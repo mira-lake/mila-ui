@@ -78,6 +78,7 @@ var navigationMessageKeys = map[string]string{
 	"分段选择器":        "navSegmented",
 	"切换按钮组":        "navToggleGroup",
 	"可调分栏":         "navResizable",
+	"设置原语":         "navSettingsPrimitives",
 	"多选卡片":         "navCheckboxCards",
 	"单选卡片":         "navRadioCards",
 	"外观设置":         "navAppearanceCards",

@@ -1,0 +1,9 @@
+// Package settings provides composable native primitives for structured settings
+// pages: page headers, optional in-page secondary navigation (horizontal tabs or
+// a vertical sub-rail), pinnable live-preview stages, grouped or flat sections,
+// and standardized setting rows with quiet inline reset affordances.
+//
+// Applications retain all setting values, default comparisons, persistence,
+// search indexing, and outer workspace navigation. Widgets in this package emit
+// explicit intent callbacks (OnReset, OnChange, OnPinChange) and perform no I/O.
+package settings

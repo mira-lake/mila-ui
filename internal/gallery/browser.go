@@ -1204,6 +1204,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.MousePointerClick()
 	case "切换按钮组":
 		return icons.Bold()
+	case "设置原语":
+		return icons.SlidersHorizontal()
 	case "快捷键":
 		return icons.Command()
 	case "可撤销操作":

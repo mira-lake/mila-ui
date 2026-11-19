@@ -1,0 +1,202 @@
+package settings
+
+import (
+	"github.com/egoist/mygo/ui"
+	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// SectionSurface chooses how a settings Section frames its rows.
+type SectionSurface uint8
+
+const (
+	// SurfaceGrouped wraps rows inside a quiet rounded card with 1px inset
+	// hairlines between rows (the default presentation).
+	SurfaceGrouped SectionSurface = iota
+	// SurfaceFlat places rows directly on the parent surface separated by
+	// crisp horizontal rules, avoiding nested boxes for dense or embedded blocks.
+	SurfaceFlat
+)
+
+// SectionOptions configures a titled group of related setting rows.
+// Title and Description are caller-localized. When ModifiedCount > 0 and
+// OnReset is non-nil, a quiet group-level reset action appears in the section
+// header. Actions renders optional custom header controls beside reset.
+// Disabled propagates muted presentation to rows created through Scope.
+type SectionOptions struct {
+	Title         string
+	Description   string
+	Surface       SectionSurface
+	ModifiedCount int
+	ResetLabel    string
+	OnReset       func()
+	Actions       func()
+	Disabled      bool
+}
+
+// Scope tracks row cadence inside a Section so consecutive rows receive
+// consistent hairlines and surface padding without manual bookkeeping.
+type Scope struct {
+	surface  SectionSurface
+	disabled bool
+	count    int
+}
+
+// Section renders a settings group header and its framed or flat body.
+// Rows constructed through the provided *Scope automatically inherit the
+// section's surface style, disabled state, and inter-row dividers.
+func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
+	t := c.Theme()
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Role(ui.RoleGroup)
+	if o.Title != "" {
+		root.Label(o.Title)
+	}
+	return root.Children(func() {
+		showReset := o.ModifiedCount > 0 && o.OnReset != nil
+		hasHeader := o.Title != "" || o.Description != "" || showReset || o.Actions != nil
+		if hasHeader {
+			ui.Row(c.Key("header")).FillWidth().MinWidth(0).Wrap().Padding(0, 2).Gap(8).
+				AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+				ui.Column(c.Key("heading")).Grow(1).MinWidth(160).Gap(2).Children(func() {
+					if o.Title != "" {
+						ink := t.Text
+						if o.Disabled {
+							ink = t.TextMuted
+						}
+						ui.Text(c, o.Title).FontSize(13).FontWeight(600).TextColor(ink)
+					}
+					if o.Description != "" {
+						ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(1.42)
+					}
+				})
+				if showReset || o.Actions != nil {
+					ui.Row(c.Key("actions")).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
+						if o.Actions != nil {
+							o.Actions()
+						}
+						if showReset {
+							label := o.ResetLabel
+							if label == "" {
+								label = i18nui.Text(c, "settingsResetCount", map[string]any{"count": o.ModifiedCount})
+							}
+							button.Button(c.Key("reset-section"), label, button.ButtonOptions{
+								Icon: icons.RotateCcw(),
+								Style: button.ButtonStyle{
+									Variant:  button.Quiet,
+									Size:     button.Small,
+									Disabled: o.Disabled,
+								},
+							}).OnClick(o.OnReset)
+						}
+					})
+				}
+			})
+		}
+
+		scope := &Scope{surface: o.Surface, disabled: o.Disabled}
+		container := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(0)
+		if o.Surface == SurfaceGrouped {
+			fill, edge := groupedSurfaceColors(t)
+			container.Radius(10).Clip().Background(fill).Border(1, edge)
+			if !t.Dark {
+				container.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, .03))
+			}
+		} else {
+			container.BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.42))
+		}
+		container.Children(func() {
+			if body != nil {
+				body(scope)
+			}
+		})
+	})
+}
+
+func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
+	if s == nil {
+		return ui.Column(c).FillWidth().MinWidth(0).Children(render)
+	}
+	showDivider := s.count > 0
+	s.count++
+	surface := s.surface
+	return ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+		if showDivider {
+			t := c.Theme()
+			edge := t.Border.Alpha(.38)
+			if !t.Dark {
+				edge = t.Border.Alpha(.44)
+			}
+			rule := ui.Box(c.Key("sep")).FillWidth().Height(1).Background(edge).AccessHidden(true)
+			if surface == SurfaceGrouped {
+				rule.Margin(0, 16)
+			}
+		}
+		render()
+	})
+}
+
+// Row adds a standard label-and-control setting row inside the section.
+func (s *Scope) Row(c *ui.Context, o RowOptions, control func()) ui.Element {
+	surface := SurfaceGrouped
+	if s != nil {
+		surface = s.surface
+		if s.disabled {
+			o.Disabled = true
+		}
+	}
+	return s.wrapItem(c, func() {
+		renderRow(c.Key("inner"), surface, o, control)
+	})
+}
+
+// StackedRow adds a header-over-control setting row inside the section, suited
+// for sliders, radio card grids, multi-line fields, or swatch matrices.
+func (s *Scope) StackedRow(c *ui.Context, o StackedRowOptions, control func()) ui.Element {
+	surface := SurfaceGrouped
+	if s != nil {
+		surface = s.surface
+		if s.disabled {
+			o.Disabled = true
+		}
+	}
+	return s.wrapItem(c, func() {
+		renderStackedRow(c.Key("inner"), surface, o, control)
+	})
+}
+
+// DisclosureRow adds a progressive-disclosure row inside the section.
+func (s *Scope) DisclosureRow(c *ui.Context, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
+	surface := SurfaceGrouped
+	if s != nil {
+		surface = s.surface
+		if s.disabled {
+			o.Disabled = true
+		}
+	}
+	return s.wrapItem(c, func() {
+		renderDisclosureRow(c.Key("inner"), surface, expanded, o, content)
+	})
+}
+
+// Block adds a custom full-width content slot inside the section.
+func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element {
+	surface := SurfaceGrouped
+	if s != nil {
+		surface = s.surface
+		if s.disabled {
+			o.Disabled = true
+		}
+	}
+	return s.wrapItem(c, func() {
+		renderBlock(c.Key("inner"), surface, o, content)
+	})
+}
+
+func groupedSurfaceColors(t *ui.Theme) (fill, edge ui.Color) {
+	if t.Dark {
+		return t.Surface.Alpha(.62), t.Border.Alpha(.50)
+	}
+	return t.Background.Mix(ui.Hex("#ffffff"), .72), t.Border.Alpha(.54)
+}

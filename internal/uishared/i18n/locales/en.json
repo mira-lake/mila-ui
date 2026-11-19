@@ -1010,5 +1010,12 @@
   "envUnclosedError": "Unclosed quote.",
   "envEscapeError": "Unsupported escape. Check the character after the backslash.",
   "envTrailingError": "Unexpected text after the closing quote.",
-  "envNotAdopted": "Import was not accepted. Your pasted text is unchanged."
+  "envNotAdopted": "Import was not accepted. Your pasted text is unchanged.",
+  "settingsReset": "Reset to default",
+  "settingsResetCount": "Reset ({count})",
+  "settingsPin": "Pin preview to top",
+  "settingsUnpin": "Unpin preview",
+  "settingsModified": "Modified",
+  "settingsExpand": "Expand",
+  "settingsCollapse": "Collapse"
 }

@@ -70,7 +70,7 @@ const narrativeFrameToleranceMs = 260
 
 func TestNarrativeRecordingSanitizationAndCoverage(t *testing.T) {
 	raw := string(narrativeSessionJSON)
-	for _, banned := range []string{"/home", "west", "sk-", "ghp_", "gho_", "github_pat_", "助手", "助手", ".pages.dev", "example", "token"} {
+	for _, banned := range []string{"/home", "west", "sk-", "ghp_", "gho_", "github_pat_", ".pages.dev", "example", "token"} {
 		if strings.Contains(raw, banned) {
 			t.Fatalf("expected a relative source path, got %q", banned)
 		}

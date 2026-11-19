@@ -72,6 +72,7 @@ type State struct {
 	StatusIndicator         statusIndicatorDemo
 	TaskChecklist           taskChecklistFamily
 	toolCall                toolCallDemo
+	settingsPrimitives      settingsPrimitivesDemo
 	AITodo                  todoDemo
 	AITodoModule            todoDemo
 	AITodoPreview           todoDemo
