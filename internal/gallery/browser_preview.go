@@ -526,7 +526,47 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		})
 		return
 	case "tool-call-story":
-		ui.Text(c, galleryText(c.Locale(), "callStoryScenario")).FontSize(13).LineHeight(1.5)
+		t := c.Theme()
+		locale := c.Locale()
+		cardStyle := prefs.selectedCardStyle()
+		nameWidth := storyToolNameWidth(c)
+		donePlan := storyPlanSteps(locale, 4)
+		bubbleBg := t.Surface
+		bubbleEdge := t.Text.Alpha(.08)
+		if !t.Dark {
+			bubbleBg = t.Background.Mix(ui.RGB(255, 255, 255), .7)
+		}
+		ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.End).Children(func() {
+				ui.Row(c).MaxWidthPercent(88).Padding(5, 10).Radius(12, 12, 4, 12).
+					Background(bubbleBg).Border(1, bubbleEdge).Children(func() {
+					ui.Text(c, galleryText(locale, "callStoryPreviewPrompt")).FontSize(11.5).LineHeight(1.35).
+						MinWidth(0).SingleLine().Ellipsis("\u2026")
+				})
+			})
+			card.ToolCall(c.Key("story-prev-plan"), nil, card.ToolCallOptions{
+				Style:      cardStyle,
+				NameWidth:  nameWidth,
+				Name:       galleryText(locale, "callPlanName"),
+				Icon:       icons.ListTodo(),
+				IconColor:  prefs.colorForCategory(t, "plan"),
+				Summary:    donePlan.summary(locale, nil),
+				Status:     galleryText(locale, "callPlanRecorded"),
+				Succeeded:  true,
+				ResultMark: toolCallPlanMark(c, 4, 4),
+			})
+			card.ToolCall(c.Key("story-prev-edit"), nil, card.ToolCallOptions{
+				Style:     cardStyle,
+				NameWidth: nameWidth,
+				Name:      galleryText(locale, "callHeadEditName"),
+				Icon:      icons.FilePenLine(),
+				IconColor: prefs.colorForCategory(t, "edit"),
+				Summary:   "export/order.go  +1 \u22121",
+				Status:    galleryText(locale, "callDone"),
+				Elapsed:   "0.2 s",
+				Succeeded: true,
+			})
+		})
 		return
 	}
 	if e.ID == "spinner-arc" {

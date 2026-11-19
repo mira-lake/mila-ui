@@ -29,6 +29,7 @@ type toolCallDemo struct {
 	group           executionGroupDemo
 	effects         executionEffectsDemo
 	iconSettings    toolCallIconSettings
+	story           toolCallStoryDemo
 	summary         summaryReplay
 	questions       map[string]*questionReplay
 	history         [4]sessionRowState
