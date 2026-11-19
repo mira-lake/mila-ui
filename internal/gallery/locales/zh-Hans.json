@@ -4317,6 +4317,8 @@
   "catalog_file_dropzone_upload_short": "文件上传投放区",
   "catalog_file_tree_actions_name": "文件对象操作",
   "catalog_file_tree_actions_purpose": "右键或打开操作菜单，体验内存模拟的新建、改名、删除和拖移。",
+  "catalog_file_tree_icons_name": "文件类型图标",
+  "catalog_file_tree_icons_purpose": "查看各类文件的默认图标，包括特殊文件名和未知后缀。",
   "catalog_file_tree_basic_name": "基础浏览",
   "catalog_file_tree_basic_purpose": "展开文件夹，选择文件并发出打开意图。",
   "catalog_file_tree_compact_name": "紧凑目录",

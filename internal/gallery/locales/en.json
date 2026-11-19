@@ -1,4 +1,6 @@
 {
+  "catalog_file_tree_icons_name": "File Type Icons",
+  "catalog_file_tree_icons_purpose": "See the default icon for each file type, including special names and unknown extensions.",
   "callSecretRequest": "New signing request",
   "callSecretPurpose": "Sign the tool card inventory",
   "callSecretField": "Signing key",

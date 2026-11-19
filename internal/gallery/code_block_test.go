@@ -150,7 +150,7 @@ func TestCodeBlockGalleryUpdatesUsageAndHiddenReadingState(t *testing.T) {
 	if before == after || !strings.Contains(after, "Wrap: true, LineNumbers: true") {
 		t.Fatal("usage did not follow settings")
 	}
-	s.RestoreBrowserLocation("#components/FileTree-01")
+	s.RestoreBrowserLocation("#components/FileTree-02")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/CodeBlock-08")
 	tt.Frame()

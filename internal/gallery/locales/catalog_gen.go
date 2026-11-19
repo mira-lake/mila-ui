@@ -7922,6 +7922,22 @@ func (msgs Messages) CatalogFileTreeActionsPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_file_tree_actions_purpose", nil)
 }
 
+// CatalogFileTreeIconsName returns a localized message.
+func CatalogFileTreeIconsName() string { return In(i18n.Locale()).CatalogFileTreeIconsName() }
+
+// CatalogFileTreeIconsName returns a localized message.
+func (msgs Messages) CatalogFileTreeIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_icons_name", nil)
+}
+
+// CatalogFileTreeIconsPurpose returns a localized message.
+func CatalogFileTreeIconsPurpose() string { return In(i18n.Locale()).CatalogFileTreeIconsPurpose() }
+
+// CatalogFileTreeIconsPurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_icons_purpose", nil)
+}
+
 // CatalogFileTreeBasicName returns a localized message.
 func CatalogFileTreeBasicName() string { return In(i18n.Locale()).CatalogFileTreeBasicName() }
 

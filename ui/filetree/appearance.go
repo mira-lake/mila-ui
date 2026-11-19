@@ -3,8 +3,6 @@ package filetree
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"path/filepath"
-	"strings"
 	"unicode"
 )
 
@@ -39,72 +37,19 @@ func fileTreeRowHeight(d FileTreeDensity) float32 {
 	return 24
 }
 
-type fileTreeGlyph struct {
-	Icon  *ui.SVG
-	Text  string
-	Color ui.Color
-}
-
-func fileTreeNodeGlyph(n *FileNode, open, monochrome bool, t *ui.Theme) fileTreeGlyph {
-	g := fileTreeGlyph{Icon: n.Icon, Color: t.TextMuted}
-	if g.Icon != nil {
-		return g
-	}
-	if n.Directory {
-		g.Icon = icons.FolderClosed()
-		if open {
-			g.Icon = icons.FolderOpen()
+func fileTreeDrawGlyph(c *ui.Context, n *FileNode, open, monochrome bool) {
+	glyph := n.Icon
+	if glyph == nil {
+		if !n.Directory {
+			icons.DrawFileType(c, n.Name, 16, monochrome || n.Ignored)
+			return
 		}
-		return g
+		glyph = icons.FolderClosed()
+		if open {
+			glyph = icons.FolderOpen()
+		}
 	}
-	g.Icon = icons.File()
-	switch strings.ToLower(filepath.Ext(n.Name)) {
-	case ".js", ".mjs", ".cjs", ".jsx":
-		g.Text, g.Color = "JS", t.Warning
-	case ".ts", ".mts", ".cts", ".tsx":
-		g.Text, g.Color = "TS", t.Accent
-	case ".go":
-		g.Text, g.Color = "Go", t.Accent.Mix(t.Success, .55)
-	case ".rs":
-		g.Text, g.Color = "Rs", t.Warning.Mix(t.Danger, .4)
-	case ".py", ".pyi":
-		g.Text, g.Color = "Py", t.Accent
-	case ".json", ".jsonc", ".json5":
-		g.Icon, g.Color = icons.Braces(), t.Success
-	case ".md", ".mdx", ".markdown":
-		g.Text, g.Color = "M↓", t.Accent
-	case ".html", ".htm", ".xml", ".vue", ".svelte":
-		g.Icon, g.Color = icons.FileCode(), t.Warning
-	case ".css", ".scss", ".sass", ".less":
-		g.Text, g.Color = "#", t.Accent
-	case ".yaml", ".yml", ".toml", ".ini", ".env":
-		g.Icon, g.Color = icons.FileSliders(), t.Warning
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico":
-		g.Icon, g.Color = icons.FileImage(), t.Accent.Mix(t.Danger, .45)
-	case ".zip", ".gz", ".tar", ".7z":
-		g.Icon, g.Color = icons.FileArchive(), t.Warning
-	case ".txt", ".log":
-		g.Icon = icons.FileText()
-	}
-	if n.Name == "go.mod" || n.Name == "go.sum" {
-		g.Text, g.Color = "Go", t.Accent.Mix(t.Success, .55)
-	}
-	if n.Name == ".gitignore" || n.Name == ".gitattributes" {
-		g.Icon, g.Color = icons.GitBranch(), t.Warning
-	}
-	if monochrome || n.Ignored {
-		g.Color = t.TextMuted
-	}
-	return g
-}
-
-func fileTreeDrawGlyph(c *ui.Context, g fileTreeGlyph) {
-	if g.Text != "" {
-		ui.Text(c, g.Text).Font("monospace").FontSize(10).FontWeight(700).TextColor(g.Color).
-			Size(16, 16).TextAlign(ui.Center).Shrink(0).AccessHidden(true)
-	} else {
-		ui.Icon(c, g.Icon).Size(16, 16).TextColor(g.Color).Shrink(0).AccessHidden(true)
-	}
+	ui.Icon(c, glyph).Size(16, 16).TextColor(c.Theme().TextMuted).Shrink(0).AccessHidden(true)
 }
 
 func fileTreeTone(t *ui.Theme, tone FileTreeStatusTone) ui.Color {

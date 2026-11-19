@@ -378,7 +378,7 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 		fileTreeRowRing(content, row.depth, t.Focus, rtl)
 	}
 	content.Children(func() {
-		fileTreeDrawGlyph(c, fileTreeNodeGlyph(n, m.Outline.Open.Has(key), o.MonochromeIcons, t))
+		fileTreeDrawGlyph(c, n, m.Outline.Open.Has(key), o.MonochromeIcons)
 		if m.Edit == key && m.editAction == FileTreeRename {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				s.fileNameEditor(c, o)
