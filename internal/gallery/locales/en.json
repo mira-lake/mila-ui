@@ -4060,5 +4060,11 @@
   "callStoryRecapDenied": "Example",
   "callStoryRecapDeniedNext": "Example",
   "callStoryContractHeading": "Example",
-  "callStoryPreviewPrompt": "Which chart fits a sequence of response-time measurements?"
+  "callStoryPreviewPrompt": "Which chart fits a sequence of response-time measurements?",
+  "callStoryPause": "Pause",
+  "callStoryResume": "Resume",
+  "callStorySkipToEnd": "Skip to end",
+  "callStoryReplay": "Replay",
+  "callStoryReplayLive": "Replay live",
+  "callStoryAwaitingInput": "Awaiting decision"
 }

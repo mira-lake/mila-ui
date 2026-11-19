@@ -3,8 +3,10 @@ package gallery
 import (
 	"bytes"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
@@ -12,10 +14,339 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
+func newStoryTester(t *testing.T, story *toolCallStoryDemo, prefs *toolCallIconSettings, locale string, width, height int, dark, reduceMotion bool) *ui.Tester {
+	t.Helper()
 	if err := galleryfont.Register(); err != nil {
 		t.Fatal(err)
 	}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		palette := theme.Theme(dark)
+		palette.Font = galleryfont.Family
+		c.SetTheme(palette)
+		ui.Column(c).Fill().Background(palette.Background).Padding(16).Children(func() {
+			renderToolCallStory(c, story, prefs)
+		})
+	}, width, height, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: reduceMotion},
+	})
+	tt.SetLocale(locale)
+	return tt
+}
+
+func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
+	for _, tc := range []struct {
+		locale       string
+		dark         bool
+		reduceMotion bool
+	}{
+		{"zh-Hans", true, false},
+		{"en", false, true},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			var story toolCallStoryDemo
+			var prefs toolCallIconSettings
+			tt := newStoryTester(t, &story, &prefs, tc.locale, 780, 2200, tc.dark, tc.reduceMotion)
+			text := func(k string) string { return galleryText(tc.locale, k) }
+			preTL := buildStoryPreTimeline(tc.locale)
+			appTL := buildStoryApprovedTimeline(tc.locale)
+
+			// Verify pre-decision arrival stays within the 9-11s pacing window.
+			if preTL.questionAt < 8500*time.Millisecond || preTL.questionAt > 11500*time.Millisecond {
+				t.Fatalf("%s questionAt=%v outside expected 9-11s pacing", tc.locale, preTL.questionAt)
+			}
+
+			// 1. User bubble immediate; opening prose starts typing rune-by-rune.
+			if !tt.HasText(text("callStoryUserPrompt")) {
+				t.Fatal("missing initial user message bubble")
+			}
+			fullOpen := text("callStoryTurnOpening")
+			if tt.HasText(fullOpen) {
+				t.Fatal("opening prose appeared all at once instead of streaming")
+			}
+			if tt.HasText(text("callPlanName")) {
+				t.Fatal("plan card appeared before opening prose finished")
+			}
+
+			// Advance mid-opening and verify valid UTF-8 growth.
+			tt.Advance(240 * time.Millisecond)
+			openMid, ok := tt.AccessByRole(ui.RoleText, "")
+			_ = openMid
+			var firstStream string
+			for _, s := range tt.Texts() {
+				trimmed := strings.TrimSuffix(s, "|")
+				if trimmed != "" && strings.HasPrefix(fullOpen, trimmed) && len([]rune(trimmed)) < len([]rune(fullOpen)) {
+					firstStream = trimmed
+					break
+				}
+			}
+			if firstStream == "" || !utf8.ValidString(firstStream) {
+				t.Fatalf("expected valid partial UTF-8 opening stream, texts=%v", tt.Texts())
+			}
+
+			tt.Advance(240 * time.Millisecond)
+			var secondStream string
+			for _, s := range tt.Texts() {
+				trimmed := strings.TrimSuffix(s, "|")
+				if trimmed != "" && strings.HasPrefix(fullOpen, trimmed) {
+					secondStream = trimmed
+					break
+				}
+			}
+			if len([]rune(secondStream)) <= len([]rune(firstStream)) {
+				t.Fatalf("opening prose did not grow across time: %q -> %q", firstStream, secondStream)
+			}
+
+			// 2. Finish opening + plan card + reach Execution Group #1 running go test.
+			inv4Mid := preTL.invRows[4].start + 600*time.Millisecond
+			tt.Advance(inv4Mid - story.phaseElapsed)
+			if !tt.HasText(fullOpen) || !tt.HasText("1/4") {
+				t.Fatal("opening prose or initial plan 1/4 missing")
+			}
+			if story.investigateGroup.Filter() != "" && !tt.HasText("go test -race ./tests/export") {
+				t.Fatal("missing running command in Group #1")
+			}
+			if tt.HasText("exit 1") {
+				t.Fatal("command leaked exit 1 before finishing")
+			}
+			// Expand go test while running and verify progressive log without exit code.
+			testRowHeader := text("callCommand") + " go test -race ./tests/export " + toolCallElapsed(story.phaseElapsed-preTL.invRows[4].start)
+			if r, ok := tt.Find("go test -race ./tests/export"); ok {
+				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			} else {
+				t.Fatalf("missing running command row %q", testRowHeader)
+			}
+			outBlock := story.investigateRows[4].blocks["out"]
+			if !story.investigateRows[4].open || outBlock == nil || !strings.Contains(outBlock.Source(), "=== RUN   TestExportOrder") || tt.HasText("exit 1") {
+				t.Fatalf("running command detail unexpected: open=%v block=%v texts=%v", story.investigateRows[4].open, outBlock, tt.Texts())
+			}
+			firstLogLen := len(outBlock.Source())
+			tt.Advance(450 * time.Millisecond)
+			if len(outBlock.Source()) <= firstLogLen {
+				t.Fatalf("running command log did not stream progressively: %q -> %q", outBlock.Source()[:firstLogLen], outBlock.Source())
+			}
+			// Fold child row back so Reading=false allows auto-fold on diagnosis prose.
+			if r, ok := tt.Find("go test -race ./tests/export"); ok {
+				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			}
+
+			// 3. Settle command failure -> exit 1 appears.
+			tt.Advance(preTL.invRows[4].end() + 50*time.Millisecond - story.phaseElapsed)
+			if !tt.HasText("exit 1") {
+				t.Fatal("failed command did not settle with exit 1")
+			}
+
+			// 4. Diagnosis prose starts -> Group #1 auto-folds & exposes failure badge.
+			tt.Advance(preTL.diagStart + 320*time.Millisecond - story.phaseElapsed)
+			invHead := text("callGroupName") + " " +
+				galleryText(tc.locale, "callGroupCount", map[string]any{"count": 4}) + " \u00b7 " +
+				galleryText(tc.locale, "callGroupFailures", map[string]any{"count": 1}) + " " +
+				text("callDone")
+			invGroup, ok := tt.AccessByRole(ui.RoleDisclosure, invHead)
+			if !ok || invGroup.Expanded {
+				t.Fatalf("expected auto-folded Group #1 %q with failure badge, ok=%v expanded=%v", invHead, ok, invGroup.Expanded)
+			}
+
+			// 5. Compaction starts Busy, then settles at 164k -> 48k.
+			tt.Advance(preTL.compactStart + 400*time.Millisecond - story.phaseElapsed)
+			if !tt.HasText(text("callCompactActive")) {
+				t.Fatal("compaction bar did not enter active particle state")
+			}
+			tt.Advance(preTL.compactEnd + 50*time.Millisecond - story.phaseElapsed)
+			if !tt.HasText("164k \u2192 48k") || tt.HasText(text("callCompactActive")) {
+				t.Fatal("compaction bar did not settle to 164k -> 48k")
+			}
+
+			// 6. Pause at Question card and verify zero FramePending idle spin.
+			tt.Advance(preTL.questionAt + 300*time.Millisecond - story.phaseElapsed)
+			if story.phase != storyPhaseWaitQuestion || !story.questionPending || !story.questionOpen {
+				t.Fatalf("expected pause at pending question, phase=%v pending=%v open=%v", story.phase, story.questionPending, story.questionOpen)
+			}
+			if tt.FramePending() {
+				t.Fatal("pending question decision must not keep FramePending spinning")
+			}
+
+			// 7. Click Reply -> Approval card arrives expanded in pending state, zero FramePending after fold animation.
+			mustClick(t, tt, text("callAskSend"))
+			if story.phase != storyPhaseWaitApproval || story.questionPending || story.questionOpen {
+				t.Fatalf("reply did not advance to pending approval, phase=%v", story.phase)
+			}
+			if story.approvalDecision != "pending" || !story.approvalOpen || !tt.HasText(text("callApprovalOnce")) {
+				t.Fatal("approval card did not open in pending state")
+			}
+			if !tc.reduceMotion {
+				tt.Advance(250 * time.Millisecond)
+			}
+			if tt.FramePending() {
+				t.Fatal("pending approval decision must not keep FramePending spinning")
+			}
+
+			// 8. Click Allow once -> Group #2 runs Edit + Command + Plan -> folds on closing prose -> /recap expands.
+			mustClick(t, tt, text("callApprovalOnce"))
+			if story.phase != storyPhaseApprovedStream || story.approvalDecision != "approved" || story.approvalOpen {
+				t.Fatalf("allow once did not start approved stream, phase=%v decision=%s", story.phase, story.approvalDecision)
+			}
+			tt.Advance(appTL.verifyRows[1].start + 500*time.Millisecond)
+			if !tt.HasText("export/order.go  +1 \u22121") || !tt.HasText("go test -race ./tests/export") {
+				t.Fatal("Execution Group #2 did not stream Edit and Command")
+			}
+			if tt.HasText("4/4") {
+				t.Fatal("Plan 4/4 arrived too early")
+			}
+
+			// Advance to closing prose -> Group #2 auto-folds, then /recap enters Busy.
+			tt.Advance(appTL.recapStart + 300*time.Millisecond - story.phaseElapsed)
+			verifyHead := text("callGroupName") + " " +
+				galleryText(tc.locale, "callGroupCount", map[string]any{"count": 3}) + " " +
+				text("callDone")
+			verifyGroup, ok := tt.AccessByRole(ui.RoleDisclosure, verifyHead)
+			if !ok || verifyGroup.Expanded {
+				t.Fatalf("expected auto-folded Group #2 %q on closing prose, ok=%v expanded=%v", verifyHead, ok, verifyGroup.Expanded)
+			}
+			if !tt.HasText(text("callRecapGenerating")) {
+				t.Fatal("/recap did not enter Busy generating state")
+			}
+
+			// Finish /recap + settle chevron animation -> FramePending must be false.
+			tt.Advance(appTL.recapEnd - story.phaseElapsed + 300*time.Millisecond)
+			if story.phase != storyPhaseDone || !tt.HasText(text("callStoryRecapApproved")) || !tt.HasText(text("callStoryRecapApprovedNext")) {
+				t.Fatalf("approved stream did not complete with expanded /recap, phase=%v", story.phase)
+			}
+			if tt.FramePending() {
+				t.Fatal("completed story must not keep FramePending spinning")
+			}
+		})
+	}
+}
+
+func TestToolCallStoryReadingProtectsAutoFold(t *testing.T) {
+	var story toolCallStoryDemo
+	var prefs toolCallIconSettings
+	tt := newStoryTester(t, &story, &prefs, "en", 780, 2200, true, true)
+	preTL := buildStoryPreTimeline("en")
+
+	// Advance into running go test and open it so Reading=true.
+	tt.Advance(preTL.invRows[4].start + 400*time.Millisecond)
+	r, ok := tt.Find("go test -race ./tests/export")
+	if !ok {
+		t.Fatal("missing go test row")
+	}
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	if !story.investigateRows[4].open {
+		t.Fatal("could not open running command row")
+	}
+
+	// Cross diagnosis prose boundary: group must remain expanded due to Reading=true.
+	tt.Advance(preTL.diagStart + 400*time.Millisecond - story.phaseElapsed)
+	invHead := galleryText("en", "callGroupName") + " Calls \u00b7 4 \u00b7 1 failed " + galleryText("en", "callDone")
+	invGroup, ok := tt.AccessByRole(ui.RoleDisclosure, invHead)
+	if !ok || !invGroup.Expanded {
+		t.Fatalf("Reading=true should keep Group #1 expanded across prose boundary, ok=%v expanded=%v", ok, invGroup.Expanded)
+	}
+}
+
+func TestToolCallStoryDeniedBranchAndApprovalReplay(t *testing.T) {
+	var story toolCallStoryDemo
+	var prefs toolCallIconSettings
+	tt := newStoryTester(t, &story, &prefs, "en", 780, 2400, true, true)
+	text := func(k string) string { return galleryText("en", k) }
+	preTL := buildStoryPreTimeline("en")
+	denTL := buildStoryDeniedTimeline("en")
+	appTL := buildStoryApprovedTimeline("en")
+
+	// Reach question, switch selection, reply, then deny.
+	tt.Advance(preTL.questionAt + 100*time.Millisecond)
+	mustClick(t, tt, text("callStoryQuestionOptID"))
+	mustClick(t, tt, text("callAskSend"))
+	if story.questionChoice != "sort_id" || !tt.HasText(text("callStoryQuestionTitle")+" \u00b7 "+text("callStoryQuestionOptID")) {
+		t.Fatal("question reply did not update summary with selected option")
+	}
+	mustClick(t, tt, text("callDeny"))
+	if story.phase != storyPhaseDeniedStream || story.approvalDecision != "denied" || story.approvalOpen {
+		t.Fatal("deny did not settle approval card and start denied stream")
+	}
+
+	tt.Advance(denTL.recapEnd + 200*time.Millisecond)
+	if story.phase != storyPhaseDone || !tt.HasText(text("callStoryCloseDenied")) || !tt.HasText(text("callStoryRecapDenied")) {
+		t.Fatalf("denied branch did not complete with diagnosis-only recap, phase=%v", story.phase)
+	}
+	if tt.HasText("export/order.go  +1 \u22121") {
+		t.Fatal("denied branch should not render Execution Group #2")
+	}
+	if tt.FramePending() {
+		t.Fatal("completed denied story left FramePending true")
+	}
+
+	// Replay approval and switch to Allow once.
+	deniedHeader := text("callHeadPermissionName") + " export/order.go " + text("callDenied")
+	mustClick(t, tt, deniedHeader)
+	mustClick(t, tt, text("callApprovalReplay"))
+	if story.phase != storyPhaseWaitApproval || story.approvalDecision != "pending" || !story.approvalOpen {
+		t.Fatal("replay approval did not re-enter pending approval")
+	}
+	mustClick(t, tt, text("callApprovalOnce"))
+	tt.Advance(appTL.recapEnd + 200*time.Millisecond)
+	if story.phase != storyPhaseDone || !tt.HasText(text("callStoryCloseApproved")) || !tt.HasText(text("callStoryRecapApproved")) {
+		t.Fatal("replayed approval did not stream approved branch to completion")
+	}
+	if tt.FramePending() {
+		t.Fatal("completed replayed approved story left FramePending true")
+	}
+}
+
+func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
+	var story toolCallStoryDemo
+	var prefs toolCallIconSettings
+	tt := newStoryTester(t, &story, &prefs, "zh-Hans", 780, 2200, true, true)
+	text := func(k string) string { return galleryText("zh-Hans", k) }
+
+	tt.Advance(300 * time.Millisecond)
+	elapsedBeforeHide := story.phaseElapsed
+
+	// Window hidden must freeze progression and schedule nothing.
+	tt.SetWindowHidden(true)
+	tt.Advance(4 * time.Second)
+	if story.phaseElapsed != elapsedBeforeHide || tt.FramePending() {
+		t.Fatalf("hidden window should pause scheduling: before=%v after=%v pending=%v", elapsedBeforeHide, story.phaseElapsed, tt.FramePending())
+	}
+	tt.SetWindowHidden(false)
+	tt.Advance(300 * time.Millisecond)
+	if story.phaseElapsed <= elapsedBeforeHide {
+		t.Fatal("unhidden window did not resume playback")
+	}
+
+	// Pause / Resume buttons.
+	mustClick(t, tt, text("callStoryPause"))
+	pausedAt := story.phaseElapsed
+	tt.Advance(5 * time.Second)
+	if story.phaseElapsed != pausedAt || tt.FramePending() {
+		t.Fatalf("paused stream should not advance or keep FramePending: before=%v after=%v pending=%v", pausedAt, story.phaseElapsed, tt.FramePending())
+	}
+	mustClick(t, tt, text("callStoryResume"))
+	tt.Advance(400 * time.Millisecond)
+	if story.phaseElapsed <= pausedAt {
+		t.Fatal("resume did not continue playback")
+	}
+
+	// Skip to end jumps cleanly to settled approved state.
+	mustClick(t, tt, text("callStorySkipToEnd"))
+	if story.phase != storyPhaseDone || story.approvalDecision != "approved" || tt.FramePending() {
+		t.Fatalf("skip to end failed: phase=%v decision=%s pending=%v", story.phase, story.approvalDecision, tt.FramePending())
+	}
+	if !tt.HasText(text("callStoryCloseApproved")) || !tt.HasText(text("callStoryRecapApproved")) || !tt.HasText(text("callStoryReplayLive")) {
+		t.Fatal("skip to end missing final recap or Replay live button")
+	}
+
+	// Replay live restarts from t=0.
+	mustClick(t, tt, text("callStoryReplayLive"))
+	if story.phase != storyPhasePreDecision || !story.playing || story.phaseElapsed != 0 {
+		t.Fatalf("replay live did not restart from phase 0: phase=%v playing=%v elapsed=%v", story.phase, story.playing, story.phaseElapsed)
+	}
+	if tt.HasText(text("callStoryCloseApproved")) {
+		t.Fatal("replay live left final prose visible")
+	}
+}
+
+func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		locale string
@@ -31,18 +362,10 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var story toolCallStoryDemo
 			var prefs toolCallIconSettings
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				palette := theme.Theme(tc.dark)
-				palette.Font = galleryfont.Family
-				c.SetTheme(palette)
-				ui.Column(c).Fill().Background(palette.Background).Padding(16).Children(func() {
-					renderToolCallStory(c, &story, &prefs)
-				})
-			}, tc.width, tc.height, ui.TesterOptions{
-				Preferences: ui.Preferences{ReduceMotion: true},
-			})
-			tt.SetLocale(tc.locale)
+			tt := newStoryTester(t, &story, &prefs, tc.locale, tc.width, tc.height, tc.dark, true)
 			text := func(k string) string { return galleryText(tc.locale, k) }
+
+			mustClick(t, tt, text("callStorySkipToEnd"))
 
 			for _, want := range []string{
 				text("callStoryUserPrompt"),
@@ -58,7 +381,7 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 				}
 			}
 
-			// Execution group #1 starts folded with FailureText visible in its header.
+			// Both Execution Group #1 and #2 fold at their respective prose boundaries in settled terminal state.
 			invHead := text("callGroupName") + " " +
 				galleryText(tc.locale, "callGroupCount", map[string]any{"count": 4}) + " \u00b7 " +
 				galleryText(tc.locale, "callGroupFailures", map[string]any{"count": 1}) + " " +
@@ -68,19 +391,15 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 				t.Fatalf("%s expected folded investigation group %q, got ok=%v expanded=%v", tc.name, invHead, ok, invGroup.Expanded)
 			}
 
-			// Execution group #2 starts expanded showing Edit, Command and completed Plan.
 			verifyHead := text("callGroupName") + " " +
 				galleryText(tc.locale, "callGroupCount", map[string]any{"count": 3}) + " " +
 				text("callDone")
 			verifyGroup, ok := tt.AccessByRole(ui.RoleDisclosure, verifyHead)
-			if !ok || !verifyGroup.Expanded {
-				t.Fatalf("%s expected expanded verification group %q, got ok=%v expanded=%v", tc.name, verifyHead, ok, verifyGroup.Expanded)
-			}
-			if !tt.HasText("export/order.go  +1 \u22121") || !tt.HasText("4/4") {
-				t.Fatalf("%s missing expanded verification group children", tc.name)
+			if !ok || verifyGroup.Expanded {
+				t.Fatalf("%s expected folded verification group %q, got ok=%v expanded=%v", tc.name, verifyHead, ok, verifyGroup.Expanded)
 			}
 
-			// Verify narrow layouts stay inside the horizontal bounds.
+			// Verify narrow layouts stay inside horizontal bounds.
 			for _, part := range toolCallNarrative {
 				r, found := tt.Find(text(part.body))
 				if !found || r.X < 0 || r.X+r.W > float32(tc.width)+1 {
@@ -93,114 +412,6 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 	}
 }
 
-func TestToolCallStoryApprovalBranchesAndReplay(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
-	}
-	var story toolCallStoryDemo
-	var prefs toolCallIconSettings
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		palette := theme.Theme(true)
-		palette.Font = galleryfont.Family
-		c.SetTheme(palette)
-		ui.Column(c).Fill().Background(palette.Background).Padding(16).Children(func() {
-			renderToolCallStory(c, &story, &prefs)
-		})
-	}, 780, 2400, ui.TesterOptions{
-		Preferences: ui.Preferences{ReduceMotion: true},
-	})
-	tt.SetLocale("en")
-	text := func(k string) string { return galleryText("en", k) }
-
-	// Expand investigation group #1 and verify failed command detail opens.
-	invHead := text("callGroupName") + " Calls \u00b7 4 \u00b7 1 failed " + text("callDone")
-	invGroup, ok := tt.AccessByRole(ui.RoleDisclosure, invHead)
-	if !ok {
-		t.Fatal("missing investigation group")
-	}
-	tt.ClickAt(invGroup.Bounds.X+18, invGroup.Bounds.Y+invGroup.Bounds.H/2)
-	if !story.investigateGroup.Includes("inv-test-fail", "command") || !tt.HasText("TestExportOrder") {
-		t.Fatal("investigation group did not expand to show child rows")
-	}
-	failLabel := text("callCommand") + " go test -race ./tests/export " + galleryText("en", "callSessionExit", map[string]any{"code": 1}) + " 1.8 s"
-	mustClick(t, tt, failLabel)
-	if !story.investigateRows[4].open || story.investigateRows[4].blocks["out"].Source() != storyFailLog || !tt.HasText("exit 1") {
-		t.Fatal("failed test row did not open failure log")
-	}
-	mustClick(t, tt, failLabel)
-	tt.ClickAt(invGroup.Bounds.X+18, invGroup.Bounds.Y+invGroup.Bounds.H/2)
-
-	// Open permission card, replay into pending, then deny.
-	approvedHeader := text("callHeadPermissionName") + " export/order.go " + text("callApprovalAllowedOnce")
-	mustClick(t, tt, approvedHeader)
-	if !tt.HasText(text("callStoryApprovalDesc")) || story.approvalReader.blocks["proposal"].Source() != storyOrderDiff {
-		t.Fatal("permission card did not open diff proposal")
-	}
-	mustClick(t, tt, text("callApprovalReplay"))
-	if story.approvalDecision != "pending" || !story.approvalOpen {
-		t.Fatal("replay did not enter pending approval state")
-	}
-	if !tt.HasText(text("callApprovalOnce")) || tt.HasText(text("callStoryCloseApproved")) || tt.HasText("export/order.go  +1 \u22121") {
-		t.Fatal("pending state should hide post-approval execution and closing prose")
-	}
-	shot(t, tt, "toolcall04-pending-en")
-
-	mustClick(t, tt, text("callDeny"))
-	if story.approvalDecision != "denied" || story.approvalOpen {
-		t.Fatal("denial did not settle the approval card")
-	}
-	if !tt.HasText(text("callStoryCloseDenied")) || !tt.HasText(text("callStoryRecapDenied")) || tt.HasText("export/order.go  +1 \u22121") {
-		t.Fatal("denied branch did not switch to diagnosis-only closing prose and recap")
-	}
-	shot(t, tt, "toolcall04-denied-en")
-
-	// Replay again and allow once to restore Execution Group #2.
-	deniedHeader := text("callHeadPermissionName") + " export/order.go " + text("callDenied")
-	mustClick(t, tt, deniedHeader)
-	mustClick(t, tt, text("callApprovalReplay"))
-	mustClick(t, tt, text("callApprovalOnce"))
-	if story.approvalDecision != "approved" || story.approvalOpen {
-		t.Fatal("allow once did not approve and fold permission card")
-	}
-	if !tt.HasText("export/order.go  +1 \u22121") || !tt.HasText(text("callStoryCloseApproved")) || !tt.HasText(text("callStoryRecapApproved")) {
-		t.Fatal("approved branch did not restore Execution Group #2 and final outcome")
-	}
-
-	// Question replay: change answer and submit.
-	askLabel := text("callHeadAskName") + " " + text("callStoryQuestionTitle") + " \u00b7 " + text("callStoryQuestionOptInput") + " " + text("callHeadAskStatus")
-	mustClick(t, tt, askLabel)
-	mustClick(t, tt, text("callAskReplay"))
-	mustClick(t, tt, text("callStoryQuestionOptID"))
-	mustClick(t, tt, text("callAskSend"))
-	if story.questionPending || story.questionChoice != "sort_id" {
-		t.Fatal("question reply did not commit new selection")
-	}
-	if !tt.HasText(text("callStoryQuestionTitle") + " \u00b7 " + text("callStoryQuestionOptID")) {
-		t.Fatal("question header did not update with committed answer")
-	}
-
-	// Compaction replay runs at 8x speed and settles cleanly.
-	compactHeader := text("callHeadCompactName") + " 164k \u2192 48k " + text("callDone") + " 14.200 s"
-	mustClick(t, tt, compactHeader)
-	if !tt.HasText("164,210") || !tt.HasText("48,120") {
-		t.Fatal("compaction detail missing token counts")
-	}
-	mustClick(t, tt, text("callCompactReplay"))
-	if !tt.HasText(text("callCompactActive")) || tt.HasText("48,120") {
-		t.Fatal("compaction replay did not enter active state")
-	}
-	tt.Advance(3 * time.Second)
-	if tt.HasText(text("callCompactActive")) || !tt.HasText("48,120") {
-		t.Fatal("compaction replay did not settle")
-	}
-
-	// Top reset button restores initial story state.
-	mustClick(t, tt, text("callStoryReset"))
-	if story.questionChoice != "keep_input" || story.compactionOpen || story.approvalDecision != "approved" {
-		t.Fatal("reset button did not restore initial story state")
-	}
-}
-
 func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 	if err := galleryfont.Register(); err != nil {
 		t.Fatal(err)
@@ -209,17 +420,8 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 	t.Cleanup(s.Close)
 
 	var story toolCallStoryDemo
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		palette := theme.Theme(true)
-		palette.Font = galleryfont.Family
-		c.SetTheme(palette)
-		ui.Column(c).Fill().Background(palette.Background).Padding(16).Children(func() {
-			renderToolCallStory(c, &story, &s.toolCall.iconSettings)
-		})
-	}, 780, 1950, ui.TesterOptions{
-		Preferences: ui.Preferences{ReduceMotion: true},
-	})
-	tt.SetLocale("en")
+	tt := newStoryTester(t, &story, &s.toolCall.iconSettings, "en", 780, 1950, true, true)
+	mustClick(t, tt, galleryText("en", "callStorySkipToEnd"))
 
 	if s.toolCall.iconSettings.selectedCardStyle() != card.ToolCallQuiet ||
 		s.toolCall.iconSettings.selectedGroupStyle() != card.ToolGroupContained {
@@ -266,38 +468,43 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 	}
 }
 
-func TestToolCallStoryVisualSweep(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name       string
-		cardStyle  string
-		groupStyle string
-		dark       bool
-		width      int
-	}{
-		{"quiet-contained-dark-780", "quiet", "contained", true, 780},
-		{"outlined-separated-dark-780", "outlined", "separated", true, 780},
-		{"soft-contained-light-780", "soft", "contained", false, 780},
-		{"outlined-separated-light-380", "outlined", "separated", false, 380},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+func TestToolCallStoryVisualMoments(t *testing.T) {
+	for _, dark := range []bool{true, false} {
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		t.Run(mode, func(t *testing.T) {
 			var story toolCallStoryDemo
 			var prefs toolCallIconSettings
-			prefs.ensureInit()
-			prefs.cardStyle = tc.cardStyle
-			prefs.groupStyle = tc.groupStyle
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				palette := theme.Theme(tc.dark)
-				palette.Font = galleryfont.Family
-				c.SetTheme(palette)
-				ui.Column(c).Fill().Background(palette.Background).Padding(16).Children(func() {
-					renderToolCallStory(c, &story, &prefs)
-				})
-			}, tc.width, 2100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			tt.SetLocale("zh-Hans")
-			shot(t, tt, fmt.Sprintf("toolcall04-%s", tc.name))
+			tt := newStoryTester(t, &story, &prefs, "zh-Hans", 780, 1950, dark, false)
+			preTL := buildStoryPreTimeline("zh-Hans")
+			appTL := buildStoryApprovedTimeline("zh-Hans")
+
+			// Moment 0: Opening prose streaming rune-by-rune with cursor.
+			tt.Advance(280 * time.Millisecond)
+			shot(t, tt, fmt.Sprintf("toolcall04-m0-typing-%s", mode))
+
+			// Moment 1: Group #1 running go test (running glow + spinner + tree rail).
+			tt.Advance(preTL.invRows[4].start + 650*time.Millisecond - story.phaseElapsed)
+			shot(t, tt, fmt.Sprintf("toolcall04-m1-running-%s", mode))
+
+			// Moment 2: Group #1 auto-folded (red 1 次失败) + settled compaction + amber pending approval.
+			tt.Advance(preTL.questionAt + 350*time.Millisecond - story.phaseElapsed)
+			mustClick(t, tt, galleryText("zh-Hans", "callAskSend"))
+			shot(t, tt, fmt.Sprintf("toolcall04-m2-approval-%s", mode))
+
+			// Moment 3: Approved branch complete with /recap expanded.
+			mustClick(t, tt, galleryText("zh-Hans", "callApprovalOnce"))
+			tt.Advance(appTL.recapEnd + 350*time.Millisecond)
+			shot(t, tt, fmt.Sprintf("toolcall04-m3-done-%s", mode))
+
+			// Moment 4: Outlined + Separated visual comparison in settled state.
+			outlined, _ := tt.AccessByRole(ui.RoleRadio, galleryText("zh-Hans", "callStyleOutlined"))
+			tt.ClickAt(outlined.Bounds.X+outlined.Bounds.W/2, outlined.Bounds.Y+outlined.Bounds.H/2)
+			separated, _ := tt.AccessByRole(ui.RoleRadio, galleryText("zh-Hans", "callStyleSeparated"))
+			tt.ClickAt(separated.Bounds.X+separated.Bounds.W/2, separated.Bounds.Y+separated.Bounds.H/2)
+			shot(t, tt, fmt.Sprintf("toolcall04-m4-outlined-separated-%s", mode))
 		})
 	}
 }

@@ -38645,3 +38645,51 @@ func CallStoryPreviewPrompt() string { return In(i18n.Locale()).CallStoryPreview
 func (msgs Messages) CallStoryPreviewPrompt() string {
 	return Catalog.Format(msgs.locale, "callStoryPreviewPrompt", nil)
 }
+
+// CallStoryPause returns a localized message.
+func CallStoryPause() string { return In(i18n.Locale()).CallStoryPause() }
+
+// CallStoryPause returns a localized message.
+func (msgs Messages) CallStoryPause() string {
+	return Catalog.Format(msgs.locale, "callStoryPause", nil)
+}
+
+// CallStoryResume returns a localized message.
+func CallStoryResume() string { return In(i18n.Locale()).CallStoryResume() }
+
+// CallStoryResume returns a localized message.
+func (msgs Messages) CallStoryResume() string {
+	return Catalog.Format(msgs.locale, "callStoryResume", nil)
+}
+
+// CallStorySkipToEnd returns a localized message.
+func CallStorySkipToEnd() string { return In(i18n.Locale()).CallStorySkipToEnd() }
+
+// CallStorySkipToEnd returns a localized message.
+func (msgs Messages) CallStorySkipToEnd() string {
+	return Catalog.Format(msgs.locale, "callStorySkipToEnd", nil)
+}
+
+// CallStoryReplay returns a localized message.
+func CallStoryReplay() string { return In(i18n.Locale()).CallStoryReplay() }
+
+// CallStoryReplay returns a localized message.
+func (msgs Messages) CallStoryReplay() string {
+	return Catalog.Format(msgs.locale, "callStoryReplay", nil)
+}
+
+// CallStoryReplayLive returns a localized message.
+func CallStoryReplayLive() string { return In(i18n.Locale()).CallStoryReplayLive() }
+
+// CallStoryReplayLive returns a localized message.
+func (msgs Messages) CallStoryReplayLive() string {
+	return Catalog.Format(msgs.locale, "callStoryReplayLive", nil)
+}
+
+// CallStoryAwaitingInput returns a localized message.
+func CallStoryAwaitingInput() string { return In(i18n.Locale()).CallStoryAwaitingInput() }
+
+// CallStoryAwaitingInput returns a localized message.
+func (msgs Messages) CallStoryAwaitingInput() string {
+	return Catalog.Format(msgs.locale, "callStoryAwaitingInput", nil)
+}

@@ -8191,5 +8191,11 @@
   "callStoryRecapDenied": "示例",
   "callStoryRecapDeniedNext": "示例",
   "callStoryContractHeading": "示例",
-  "callStoryPreviewPrompt": "一系列响应时间测量值，适合用什么图表？"
+  "callStoryPreviewPrompt": "一系列响应时间测量值，适合用什么图表？",
+  "callStoryPause": "暂停",
+  "callStoryResume": "继续",
+  "callStorySkipToEnd": "跳到终态",
+  "callStoryReplay": "重放",
+  "callStoryReplayLive": "从头演示",
+  "callStoryAwaitingInput": "等待决定"
 }
