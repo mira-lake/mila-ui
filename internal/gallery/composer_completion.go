@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 
@@ -165,66 +166,17 @@ func composerCompletionItems(locale string) []composer.CompletionItem {
 				"project":    "runtime",
 			},
 		},
-		{
-			ID:         "file-composer",
-			Trigger:    composer.TriggerMention,
-			Category:   "file",
-			Label:      "composer.go",
-			ShortToken: "ui/composer/composer.go",
-			Subtitle:   "ui/composer/",
-			Keywords:   []string{"ui/composer/composer.go"},
-			RecentRank: 40,
-		},
-		{
-			ID:         "file-toolbar",
-			Trigger:    composer.TriggerMention,
-			Category:   "file",
-			Label:      "toolbar.go",
-			ShortToken: "ui/composer/toolbar.go",
-			Subtitle:   "ui/composer/",
-			Keywords:   []string{"ui/composer/toolbar.go"},
-			RecentRank: 35,
-		},
-		{
-			ID:         "file-completion",
-			Trigger:    composer.TriggerMention,
-			Category:   "file",
-			Label:      "completion.go",
-			ShortToken: "ui/composer/completion.go",
-			Subtitle:   "ui/composer/",
-			Keywords:   []string{"ui/composer/completion.go"},
-			RecentRank: 30,
-		},
-		{
-			ID:         "file-trigger",
-			Trigger:    composer.TriggerMention,
-			Category:   "file",
-			Label:      "trigger.go",
-			ShortToken: "internal/uikernel/composercore/trigger.go",
-			Subtitle:   "internal/uikernel/composercore/",
-			Keywords:   []string{"internal/uikernel/composercore/trigger.go"},
-			RecentRank: 25,
-		},
-		{
-			ID:         "file-design",
-			Trigger:    composer.TriggerMention,
-			Category:   "file",
-			Label:      "composer-design.md",
-			ShortToken: "docs/architecture/composer-design.md",
-			Subtitle:   "tests/breadcrumb/",
-			Keywords:   []string{"docs/architecture/composer-design.md"},
-			RecentRank: 20,
-		},
-		{
-			ID:         "file-surface",
-			Trigger:    composer.TriggerMention,
-			Category:   "file",
-			Label:      "surface.go",
-			ShortToken: "ui/surface/surface.go",
-			Subtitle:   "ui/surface/",
-			Keywords:   []string{"ui/surface/surface.go"},
-			RecentRank: 15,
-		},
+		composerCompletionFile("ui/composer/composer.go"),
+		composerCompletionFile("scripts/publish-web.py"),
+		composerCompletionFile("web/src/App.tsx"),
+		composerCompletionFile("crates/core/src/lib.rs"),
+		composerCompletionFile("composer"),
+		composerCompletionFile("config/models.yaml"),
+		composerCompletionFile("package.json"),
+		composerCompletionFile("Dockerfile"),
+		composerCompletionFolder(locale, "ui/composer/"),
+		composerCompletionFolder(locale, "tests/breadcrumb/"),
+		composerCompletionFolder(locale, "internal/gallery/"),
 		{
 			ID:          "skill-go-engineering",
 			Trigger:     composer.TriggerSkill,
@@ -305,6 +257,21 @@ func composerCompletionItems(locale string) []composer.CompletionItem {
 			ExecuteOnSelect: true,
 			RecentRank:      10,
 		},
+	}
+}
+
+func composerCompletionFile(name string) composer.CompletionItem {
+	dir, base := path.Split(name)
+	return composer.CompletionItem{
+		ID: "file:" + name, Trigger: composer.TriggerMention, Category: "file",
+		Label: base, ShortToken: name, Subtitle: dir,
+	}
+}
+
+func composerCompletionFolder(locale, name string) composer.CompletionItem {
+	return composer.CompletionItem{
+		ID: "folder:" + name, Trigger: composer.TriggerMention, Category: "folder",
+		Label: name, ShortToken: name, Subtitle: composerCompletionCopy(locale, "Folder"),
 	}
 }
 
@@ -439,7 +406,9 @@ func (s *State) composerCompletionSections() []documentSection {
 								key, labelKey, sym string
 							}{
 								{"entity", "QuickEntity", "#"},
-								{"file", "QuickFile", "@"},
+								{"mention", "QuickMention", "@"},
+								{"file", "QuickFile", "@f:"},
+								{"folder", "QuickFolder", "@d:"},
 								{"skill", "QuickSkill", "$"},
 								{"command", "QuickCommand", "/"},
 							}

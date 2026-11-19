@@ -35,7 +35,7 @@ type TriggerSpec struct {
 	RejectSpaceAfter bool
 }
 
-// ParserConfig customizes trigger specs and '#' shorthand category prefixes.
+// ParserConfig customizes trigger specs and category prefixes.
 type ParserConfig struct {
 	// Triggers replaces the built-in four-symbol trigger specs when non-empty.
 	Triggers []TriggerSpec
@@ -45,6 +45,9 @@ type ParserConfig struct {
 	// CategoryPrefixes maps lowercase shorthand prefixes inside '#' queries to
 	// category identifiers (defaults: "m" -> "model", "s" -> "session").
 	CategoryPrefixes map[string]string
+	// MentionCategoryPrefixes maps shorthand prefixes inside '@' queries to
+	// category identifiers (defaults: "f" -> "file", "d" -> "folder").
+	MentionCategoryPrefixes map[string]string
 }
 
 // ActiveTrigger describes an active symbol-triggered completion span ending at
@@ -82,10 +85,11 @@ type LeadingCommand struct {
 // Parser parses active completion triggers from composer text and caret offsets.
 // A zero-value or nil *Parser behaves identically to NewParser(ParserConfig{}).
 type Parser struct {
-	byRune           map[rune]TriggerSpec
-	byKind           map[TriggerKind]TriggerSpec
-	categoryPrefixes map[string]string
-	hasAllowSpace    bool
+	byRune                  map[rune]TriggerSpec
+	byKind                  map[TriggerKind]TriggerSpec
+	categoryPrefixes        map[string]string
+	mentionCategoryPrefixes map[string]string
+	hasAllowSpace           bool
 }
 
 var defaultParser = NewParser(ParserConfig{})
@@ -127,6 +131,15 @@ func DefaultCategoryPrefixes() map[string]string {
 	}
 }
 
+// DefaultMentionCategoryPrefixes returns a fresh copy of the default '@' shorthand
+// category prefix map ("f" -> "file", "d" -> "folder").
+func DefaultMentionCategoryPrefixes() map[string]string {
+	return map[string]string{
+		"f": "file",
+		"d": "folder",
+	}
+}
+
 // NewParser builds a Parser with the provided configuration.
 func NewParser(cfg ParserConfig) *Parser {
 	specs := cfg.Triggers
@@ -134,9 +147,10 @@ func NewParser(cfg ParserConfig) *Parser {
 		specs = DefaultTriggers()
 	}
 	p := &Parser{
-		byRune:           make(map[rune]TriggerSpec, len(specs)+len(cfg.ExtraTriggers)),
-		byKind:           make(map[TriggerKind]TriggerSpec, len(specs)+len(cfg.ExtraTriggers)),
-		categoryPrefixes: DefaultCategoryPrefixes(),
+		byRune:                  make(map[rune]TriggerSpec, len(specs)+len(cfg.ExtraTriggers)),
+		byKind:                  make(map[TriggerKind]TriggerSpec, len(specs)+len(cfg.ExtraTriggers)),
+		categoryPrefixes:        resolveCategoryPrefixes(cfg.CategoryPrefixes, DefaultCategoryPrefixes),
+		mentionCategoryPrefixes: resolveCategoryPrefixes(cfg.MentionCategoryPrefixes, DefaultMentionCategoryPrefixes),
 	}
 	addSpec := func(s TriggerSpec) {
 		if s.Rune == 0 || s.Kind == TriggerNone {
@@ -154,17 +168,22 @@ func NewParser(cfg ParserConfig) *Parser {
 	for _, s := range cfg.ExtraTriggers {
 		addSpec(s)
 	}
-	if len(cfg.CategoryPrefixes) > 0 {
-		p.categoryPrefixes = make(map[string]string, len(cfg.CategoryPrefixes))
-		for k, v := range cfg.CategoryPrefixes {
-			key := strings.ToLower(strings.TrimSpace(k))
-			val := strings.TrimSpace(v)
-			if key != "" && val != "" {
-				p.categoryPrefixes[key] = val
-			}
+	return p
+}
+
+func resolveCategoryPrefixes(custom map[string]string, defaults func() map[string]string) map[string]string {
+	if len(custom) == 0 {
+		return defaults()
+	}
+	prefixes := make(map[string]string, len(custom))
+	for k, v := range custom {
+		key := strings.ToLower(strings.TrimSpace(k))
+		val := strings.TrimSpace(v)
+		if key != "" && val != "" {
+			prefixes[key] = val
 		}
 	}
-	return p
+	return prefixes
 }
 
 // TriggerRune returns the default trigger rune for kind, or 0 if unknown.
@@ -230,8 +249,14 @@ func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []Tracked
 					query := rawQuery
 					categoryFilter := ""
 					variantHint := ""
-					if spec.Kind == TriggerEntity {
+					switch spec.Kind {
+					case TriggerEntity:
 						categoryFilter, query, variantHint = parseEntityQuery(rawQuery, p.categoryPrefixes)
+					case TriggerMention:
+						head, rest, found := strings.Cut(rawQuery, ":")
+						if category, ok := p.mentionCategoryPrefixes[strings.ToLower(head)]; found && ok {
+							categoryFilter, query = category, rest
+						}
 					}
 					replaceByteEnd, replaceRuneEnd := scanReplaceEnd(text, caretByte, clampedRune, spec.Kind)
 					return ActiveTrigger{

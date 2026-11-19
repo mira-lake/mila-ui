@@ -131,10 +131,17 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if err := previewTester.Click("Message composer"); err != nil {
 		t.Fatalf("focus Composer-02 preview: %v", err)
 	}
-	previewTester.Type("@tool")
+	previewTester.Type("@d:comp")
 	previewTester.Key(0, ui.KeyEnter)
-	if s.Composers.CompletionPreview.Composer.Text != "@ui/composer/toolbar.go " {
-		t.Fatalf("Composer-02 preview completion text = %q", s.Composers.CompletionPreview.Composer.Text)
+	previewTester.Type("@f:publish")
+	previewTester.Key(0, ui.KeyEnter)
+	previewState := &s.Composers.CompletionPreview.Composer
+	if previewState.Text != "@ui/composer/ @scripts/publish-web.py " {
+		t.Fatalf("Composer-02 preview completion text = %q", previewState.Text)
+	}
+	refs := previewState.References()
+	if len(refs) != 2 || refs[0].Category != "folder" || refs[1].Category != "file" {
+		t.Fatalf("Composer-02 preview references = %+v", refs)
 	}
 	if s.Composers.CompletionForm.Composer.Text != "" {
 		t.Fatalf("Composer-02 preview mutated Form owner: %q", s.Composers.CompletionForm.Composer.Text)

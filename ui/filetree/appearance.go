@@ -1,9 +1,10 @@
 package filetree
 
 import (
+	"unicode"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"unicode"
 )
 
 // FileTreeDensity controls row geometry without changing native interaction.
@@ -40,14 +41,12 @@ func fileTreeRowHeight(d FileTreeDensity) float32 {
 func fileTreeDrawGlyph(c *ui.Context, n *FileNode, open, monochrome bool) {
 	glyph := n.Icon
 	if glyph == nil {
-		if !n.Directory {
+		if n.Directory {
+			icons.DrawFolder(c, open, 16, monochrome || n.Ignored)
+		} else {
 			icons.DrawFileType(c, n.Name, 16, monochrome || n.Ignored)
-			return
 		}
-		glyph = icons.FolderClosed()
-		if open {
-			glyph = icons.FolderOpen()
-		}
+		return
 	}
 	ui.Icon(c, glyph).Size(16, 16).TextColor(c.Theme().TextMuted).Shrink(0).AccessHidden(true)
 }

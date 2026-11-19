@@ -38,12 +38,13 @@ const (
 	TriggerCommand TriggerKind = "command"
 )
 
-// CompletionCategory configures one filter tab shown in the '#' entity
-// completion popup header (for example, Models or Sessions).
+// CompletionCategory configures a filter tab for entity or mention completion.
 type CompletionCategory struct {
 	ID    string
 	Label string
 	Icon  *ui.SVG
+	// Trigger scopes the tab to TriggerMention or TriggerEntity. Empty uses TriggerEntity.
+	Trigger TriggerKind
 }
 
 // CompletionItem describes one selectable entry shown in a trigger completion
@@ -121,16 +122,19 @@ func (k VariantCycleKey) matches(tk ui.TextKey) bool {
 // CompletionOptions configures four-symbol trigger completion ('@', '#', '$',
 // '/'), inline variant selection, and structured reference tracking.
 type CompletionOptions struct {
-	Items            []CompletionItem
-	Query            func(TriggerKind, string) []CompletionItem
-	Categories       []CompletionCategory
+	Items      []CompletionItem
+	Query      func(TriggerKind, string) []CompletionItem
+	Categories []CompletionCategory
+	// CategoryPrefixes replaces the default '#' category prefixes when non-empty.
 	CategoryPrefixes map[string]string
-	Loading          bool
-	EmptyText        string
-	MaxVisible       int
-	VariantCycleKey  VariantCycleKey
-	OnCommand        func(item CompletionItem, args string)
-	OnSelect         func(ref Reference)
+	// MentionCategoryPrefixes replaces the default '@' prefixes f: (file) and d: (folder) when non-empty.
+	MentionCategoryPrefixes map[string]string
+	Loading                 bool
+	EmptyText               string
+	MaxVisible              int
+	VariantCycleKey         VariantCycleKey
+	OnCommand               func(item CompletionItem, args string)
+	OnSelect                func(ref Reference)
 }
 
 type completionMatch struct {
@@ -146,6 +150,7 @@ type completionSession struct {
 	trigger           composercore.ActiveTrigger
 	sig               triggerSignature
 	effectiveCategory string
+	categories        []CompletionCategory
 	matches           []completionMatch
 	grouped           bool
 }
@@ -368,7 +373,8 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 	}
 
 	parser := composercore.NewParser(composercore.ParserConfig{
-		CategoryPrefixes: o.Completion.CategoryPrefixes,
+		CategoryPrefixes:        o.Completion.CategoryPrefixes,
+		MentionCategoryPrefixes: o.Completion.MentionCategoryPrefixes,
 	})
 	trig, ok := parser.ParseTriggerWithRefs(state.Text, selEnd, state.refs)
 	if !ok {
@@ -426,26 +432,26 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		}
 	}
 
-	effectiveCategory := ""
-	if trig.Kind == composercore.TriggerEntity {
-		if trig.CategoryFilter != "" {
-			effectiveCategory = trig.CategoryFilter
-		} else {
-			effectiveCategory = state.activeCategory
-		}
+	items := o.Completion.Items
+	if o.Completion.Query != nil {
+		items = o.Completion.Query(pubKind, trig.Query)
+	}
+	categories := completionCategories(pubKind, o.Completion.Categories, items)
+	effectiveCategory := trig.CategoryFilter
+	if effectiveCategory == "" {
+		effectiveCategory = state.activeCategory
 	}
 
-	matches := evaluateCompletionMatches(state, o.Completion, trig, pubKind, effectiveCategory)
+	matches := evaluateCompletionMatches(state, items, o.Completion.Query != nil, trig, pubKind, effectiveCategory)
 
-	// Group entity results by category only when browsing '#' All with an empty
-	// query so relevance ordering always stays top-first while searching.
+	// Group the All view while browsing, and retain relevance order while searching.
 	grouped := false
-	if trig.Kind == composercore.TriggerEntity &&
+	if (pubKind == TriggerEntity || len(categories) > 0) &&
 		effectiveCategory == "" &&
 		strings.TrimSpace(trig.Query) == "" &&
 		strings.TrimSpace(trig.VariantHint) == "" &&
 		len(matches) > 1 {
-		matches, grouped = groupMatchesByCategory(matches, o.Completion.Categories)
+		matches, grouped = groupMatchesByCategory(matches, categories)
 	}
 
 	assignUniqueMatchKeys(matches)
@@ -491,20 +497,73 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		trigger:           trig,
 		sig:               sig,
 		effectiveCategory: effectiveCategory,
+		categories:        categories,
 		matches:           matches,
 		grouped:           grouped,
 	}
 }
 
+func completionCategories(kind TriggerKind, configured []CompletionCategory, items []CompletionItem) []CompletionCategory {
+	if kind != TriggerEntity && kind != TriggerMention {
+		return nil
+	}
+	var categories []CompletionCategory
+	for _, cat := range configured {
+		if cat.Trigger == kind || (cat.Trigger == "" && kind == TriggerEntity) {
+			categories = append(categories, cat)
+		}
+	}
+	if kind == TriggerEntity || len(categories) >= 2 {
+		return categories
+	}
+	if len(categories) == 1 {
+		return nil
+	}
+
+	// Inspect the source before applying the selected tab, so filtering never
+	// hides the other tabs. Empty categories do not define a tab.
+	seen := make(map[string]bool)
+	for _, item := range items {
+		if (item.Trigger == "" || item.Trigger == kind) && item.Category != "" {
+			seen[strings.ToLower(item.Category)] = true
+		}
+	}
+	if len(seen) < 2 {
+		return nil
+	}
+	for _, id := range []string{"folder", "file"} {
+		if seen[id] {
+			cat := CompletionCategory{ID: id}
+			switch id {
+			case "folder":
+				cat.Icon = icons.FolderClosed()
+			case "file":
+				cat.Icon = icons.File()
+			}
+			categories = append(categories, cat)
+			delete(seen, id)
+		}
+	}
+	custom := make([]string, 0, len(seen))
+	for id := range seen {
+		custom = append(custom, id)
+	}
+	sort.Strings(custom)
+	for _, id := range custom {
+		categories = append(categories, CompletionCategory{ID: id})
+	}
+	return categories
+}
+
 func evaluateCompletionMatches(
 	state *State,
-	opts CompletionOptions,
+	items []CompletionItem,
+	presorted bool,
 	trig composercore.ActiveTrigger,
 	pubKind TriggerKind,
 	effectiveCategory string,
 ) []completionMatch {
-	if opts.Query != nil {
-		items := opts.Query(pubKind, trig.Query)
+	if presorted {
 		out := make([]completionMatch, 0, len(items))
 		catFilter := strings.ToLower(strings.TrimSpace(effectiveCategory))
 		variantHint := strings.TrimSpace(trig.VariantHint)
@@ -533,11 +592,11 @@ func evaluateCompletionMatches(
 		return out
 	}
 
-	if len(opts.Items) == 0 {
+	if len(items) == 0 {
 		return nil
 	}
-	cands := make([]composercore.Candidate, len(opts.Items))
-	for i, item := range opts.Items {
+	cands := make([]composercore.Candidate, len(items))
+	for i, item := range items {
 		cands[i] = toCoreCandidate(item)
 	}
 	results := composercore.FilterCandidates(cands, trig.Query, composercore.MatchOptions{
@@ -549,8 +608,8 @@ func evaluateCompletionMatches(
 	out := make([]completionMatch, 0, len(results))
 	for _, res := range results {
 		var item CompletionItem
-		if res.SourceIndex >= 0 && res.SourceIndex < len(opts.Items) {
-			item = opts.Items[res.SourceIndex]
+		if res.SourceIndex >= 0 && res.SourceIndex < len(items) {
+			item = items[res.SourceIndex]
 		} else {
 			item = CompletionItem{
 				ID:             res.Candidate.ID,
@@ -860,7 +919,7 @@ func renderCompletionPopup(
 		Appearance:       o.Appearance,
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
-			renderCompletionHeader(c, state, o, session, t)
+			renderCompletionHeader(c, state, session, t)
 			renderCompletionList(c, state, o, session, palette, popupWidth, t)
 		})
 	})
@@ -872,7 +931,6 @@ func renderCompletionPopup(
 func renderCompletionHeader(
 	c *ui.Context,
 	state *State,
-	o Options,
 	session completionSession,
 	t *ui.Theme,
 ) {
@@ -881,10 +939,14 @@ func renderCompletionHeader(
 		Padding(7, 10, 6, 10).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.55)).
 		Children(func() {
-			if session.trigger.Kind == composercore.TriggerEntity && len(o.Completion.Categories) > 0 {
+			if len(session.categories) > 0 {
 				renderCategoryTab(c, state, session, 0, "", i18n.Text(c, "composerCompletionAll", nil), nil, t)
-				for ci, cat := range o.Completion.Categories {
-					renderCategoryTab(c, state, session, ci+1, cat.ID, cat.Label, cat.Icon, t)
+				for ci, cat := range session.categories {
+					label := cat.Label
+					if label == "" && session.trigger.Kind == composercore.TriggerMention {
+						label = categoryGroupLabel(c, strings.ToLower(cat.ID), nil)
+					}
+					renderCategoryTab(c, state, session, ci+1, cat.ID, label, cat.Icon, t)
 				}
 			} else {
 				ui.Text(c, triggerSectionTitle(c, session.trigger.Kind)).
@@ -945,7 +1007,7 @@ func renderCategoryTab(
 		ui.Text(c, label).FontSize(11).FontWeight(weight).SingleLine()
 	})
 	tab.OnClick(func() {
-		// If a shorthand prefix like "#s:" is present in the text and the user
+		// If a shorthand prefix like "#s:" or "@d:" is present in the text and the user
 		// clicks a different category tab, strip the shorthand prefix cleanly.
 		if session.trigger.CategoryFilter != "" && !strings.EqualFold(session.trigger.CategoryFilter, catID) {
 			if colon := strings.IndexByte(session.trigger.RawQuery, ':'); colon >= 0 {
@@ -1006,7 +1068,7 @@ func renderCompletionList(
 				catKey := strings.ToLower(strings.TrimSpace(m.item.Category))
 				if catKey != lastGroup {
 					lastGroup = catKey
-					renderGroupCaption(c, catKey, o.Completion.Categories, i > 0, t)
+					renderGroupCaption(c, catKey, session.categories, i > 0, t)
 				}
 			}
 			if renderCompletionRow(c, state, o, session, i, m, palette, popupWidth, t) {
@@ -1099,11 +1161,6 @@ func renderCompletionRow(
 	}
 
 	accentColor, _ := semanticSpanStyle(session.trigger.Kind, item.Category, palette)
-	iconSVG := item.Icon
-	if iconSVG == nil {
-		iconSVG = defaultCompletionIcon(session.trigger.Kind, item.Category)
-	}
-
 	renderMainButton := func() {
 		c.Key("main")
 		mainBtn := ui.ButtonBase(c).MinWidth(0).MinHeight(26).
@@ -1122,10 +1179,13 @@ func renderCompletionRow(
 			if isActive {
 				iconColor = accentColor
 			}
-			ui.Icon(c, iconSVG).Size(15, 15).TextColor(iconColor).Shrink(0).AccessHidden(true)
+			renderCompletionIcon(c, session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor)
 
-			ui.Text(c, item.Label).
+			title := ui.Text(c, item.Label).
 				FontSize(13).FontWeight(500).TextColor(t.Text).SingleLine().MinWidth(0).Shrink(1)
+			if session.trigger.Kind == composercore.TriggerMention {
+				title.Ellipsis("…")
+			}
 
 			if item.ArgHint != "" {
 				ui.Text(c, item.ArgHint).
@@ -1133,8 +1193,11 @@ func renderCompletionRow(
 			}
 
 			if item.Subtitle != "" {
-				ui.Text(c, "· "+item.Subtitle).
+				subtitle := ui.Text(c, "· "+item.Subtitle).
 					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
+				if session.trigger.Kind == composercore.TriggerMention {
+					subtitle.Ellipsis("…")
+				}
 			} else if item.Description != "" {
 				ui.Text(c, item.Description).
 					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
@@ -1424,8 +1487,15 @@ func renderActiveReferencesStrip(
 				Border(1, pillBorder).
 				Tooltip(tip)
 			pill.Children(func() {
-				ui.Icon(c, defaultCompletionIcon(r.Trigger, r.Category)).
-					Size(11, 11).TextColor(fg).Shrink(0).AccessHidden(true)
+				token := chipLabel
+				if r.Variant != "" {
+					token = strings.TrimSuffix(token, "("+r.Variant+")")
+				}
+				iconSize := float32(11)
+				if r.Trigger == composercore.TriggerMention {
+					iconSize = 13
+				}
+				renderCompletionIcon(c, r.Trigger, r.Category, token, r.Label, nil, iconSize, fg)
 				ui.Text(c, chipLabel).
 					FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
 
@@ -1561,6 +1631,10 @@ func categoryGroupLabel(c *ui.Context, catKey string, categories []CompletionCat
 		}
 	}
 	switch catKey {
+	case "file":
+		return i18n.Text(c, "composerCompletionFileCategory", nil)
+	case "folder":
+		return i18n.Text(c, "composerCompletionFolderCategory", nil)
 	case "model":
 		return i18n.Text(c, "composerCompletionModels", nil)
 	case "session":
@@ -1570,13 +1644,28 @@ func categoryGroupLabel(c *ui.Context, catKey string, categories []CompletionCat
 	}
 }
 
+func renderCompletionIcon(c *ui.Context, kind composercore.TriggerKind, category, token, label string, glyph *ui.SVG, size float32, color ui.Color) {
+	if glyph == nil && kind == composercore.TriggerMention {
+		name := strings.TrimPrefix(strings.TrimSpace(token), "@")
+		if strings.EqualFold(category, "folder") || strings.EqualFold(category, "dir") ||
+			strings.HasSuffix(name, "/") || strings.HasSuffix(strings.TrimSpace(label), "/") {
+			icons.DrawFolder(c, false, size, false)
+			return
+		}
+		if name == "" {
+			name = label
+		}
+		icons.DrawFileType(c, name, size, false)
+		return
+	}
+	if glyph == nil {
+		glyph = defaultCompletionIcon(kind, category)
+	}
+	ui.Icon(c, glyph).Size(size, size).TextColor(color).Shrink(0).AccessHidden(true)
+}
+
 func defaultCompletionIcon(kind composercore.TriggerKind, category string) *ui.SVG {
 	switch kind {
-	case composercore.TriggerMention:
-		if strings.EqualFold(category, "folder") {
-			return icons.FolderClosed()
-		}
-		return icons.FileCode2()
 	case composercore.TriggerEntity:
 		if strings.EqualFold(category, "session") {
 			return icons.MessageSquare()

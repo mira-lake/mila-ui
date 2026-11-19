@@ -304,7 +304,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("PieChart-02", "Donut Chart", pieChartCatalogEntry(1)),
 	catalogIdentity("PieChart-03", "Metric Donut Chart", pieChartCatalogEntry(2)),
 	catalogIdentity("PieChart-04", "Linked Category Chart", pieChartCatalogEntry(3)),
-	catalogIdentity("FileTree-01", "File Type Icons", fileTypeCatalogEntry()),
+	catalogIdentity("FileTree-01", "File & Folder Icon Standard", fileTypeCatalogEntry()),
 	catalogIdentity("FileTree-02", "Basic File Tree", fileTreeCatalogEntry(0)),
 	catalogIdentity("FileTree-03", "Multiple Selection File Tree", fileTreeCatalogEntry(1)),
 	catalogIdentity("FileTree-04", "Lazy File Tree", fileTreeCatalogEntry(2)),

@@ -7,21 +7,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// DrawFileType draws the default icon for a base filename in a square slot.
-// Full names take precedence over extensions. Matching ignores case and unknown
-// types use the generic file icon. The icon is decorative; label its parent row.
+// DrawFileType draws a decorative file icon for a filename or path in a square slot.
+// Exact base names take precedence over extensions, ignoring case. Unknown types
+// use the generic file icon.
 func DrawFileType(c *ui.Context, name string, size float32, monochrome bool) {
 	t := c.Theme()
 	glyph, color := File(), t.TextMuted
 	var mark string
-	name = strings.ToLower(name)
+	name = strings.ToLower(path.Base(strings.ReplaceAll(strings.TrimSpace(name), "\\", "/")))
 	switch name {
-	case "go.mod", "go.sum", ".gitignore", ".gitattributes":
+	case "go.mod", "go.sum", "go.work", ".gitignore", ".gitattributes", "dockerfile", "makefile":
 	default:
 		name = path.Ext(name)
 	}
 	switch name {
-	case ".go", "go.mod", "go.sum":
+	case ".go", "go.mod", "go.sum", "go.work":
 		mark, color = "Go", t.Accent.Mix(t.Success, .55)
 	case ".gitignore", ".gitattributes":
 		glyph, color = GitBranch(), t.Warning
@@ -33,6 +33,16 @@ func DrawFileType(c *ui.Context, name string, size float32, monochrome bool) {
 		mark, color = "Rs", t.Warning.Mix(t.Danger, .4)
 	case ".py", ".pyi":
 		mark, color = "Py", t.Accent
+	case ".sh", ".bash", ".zsh", ".fish", ".ps1":
+		glyph, color = Terminal(), t.Success
+	case ".sql":
+		glyph, color = Database(), t.Accent
+	case "dockerfile", ".dockerfile":
+		glyph, color = Container(), t.Accent
+	case "makefile":
+		glyph, color = FileCode(), t.Success
+	case ".lock":
+		glyph, color = Lock(), t.Warning
 	case ".json", ".jsonc", ".json5":
 		glyph, color = Braces(), t.Success
 	case ".md", ".mdx", ".markdown":
@@ -54,9 +64,23 @@ func DrawFileType(c *ui.Context, name string, size float32, monochrome bool) {
 		color = t.TextMuted
 	}
 	if mark != "" {
-		ui.Text(c, mark).Font("monospace").FontSize(size*0.625).FontWeight(700).TextColor(color).
-			Size(size, size).TextAlign(ui.Center).Shrink(0).AccessHidden(true)
+		ui.Row(c).Size(size, size).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).AccessHidden(true).Children(func() {
+			ui.Text(c, mark).Font("monospace").FontSize(size*0.625).FontWeight(700).TextColor(color).SingleLine()
+		})
 		return
+	}
+	ui.Icon(c, glyph).Size(size, size).TextColor(color).Shrink(0).AccessHidden(true)
+}
+
+// DrawFolder draws a decorative open or closed folder in a square slot.
+func DrawFolder(c *ui.Context, open bool, size float32, monochrome bool) {
+	t := c.Theme()
+	glyph, color := FolderClosed(), t.TextMuted
+	if open {
+		glyph = FolderOpen()
+	}
+	if !monochrome {
+		color = t.Warning.Mix(t.TextMuted, .28)
 	}
 	ui.Icon(c, glyph).Size(size, size).TextColor(color).Shrink(0).AccessHidden(true)
 }

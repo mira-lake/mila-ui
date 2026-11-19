@@ -5,6 +5,46 @@ import (
 	"unicode/utf8"
 )
 
+func TestCategoryPrefixesAreScopedToTrigger(t *testing.T) {
+	tests := []struct {
+		text, category, query string
+		kind                  TriggerKind
+	}{
+		{"@f:view", "file", "view", TriggerMention},
+		{"@d:comp", "folder", "comp", TriggerMention},
+		{"@main.go:42", "", "main.go:42", TriggerMention},
+		{"@ui/view.go:10", "", "ui/view.go:10", TriggerMention},
+		{"@f:main.go:42", "file", "main.go:42", TriggerMention},
+		{"@m:", "", "m:", TriggerMention},
+		{"#m:gpt", "model", "gpt", TriggerEntity},
+		{"#s:queue", "session", "queue", TriggerEntity},
+		{"#f:", "", "f", TriggerEntity},
+		{"$f:view", "", "f:view", TriggerSkill},
+		{"/d:comp", "", "d:comp", TriggerCommand},
+	}
+	for _, test := range tests {
+		t.Run(test.text, func(t *testing.T) {
+			got, ok := ParseTrigger(test.text, len(test.text))
+			if !ok || got.Kind != test.kind || got.CategoryFilter != test.category || got.Query != test.query || got.VariantHint != "" {
+				t.Fatalf("ParseTrigger(%q) = %+v, %t", test.text, got, ok)
+			}
+		})
+	}
+}
+
+func TestCustomMentionCategoryPrefixes(t *testing.T) {
+	p := NewParser(ParserConfig{
+		CategoryPrefixes:        map[string]string{"r": "run"},
+		MentionCategoryPrefixes: map[string]string{" R ": " repository "},
+	})
+	for text, want := range map[string]string{"@R:app": "repository", "#r:app": "run", "@f:app": ""} {
+		got, ok := p.ParseTrigger(text, len(text))
+		if !ok || got.CategoryFilter != want {
+			t.Errorf("ParseTrigger(%q) = %+v, %t; want category %q", text, got, ok, want)
+		}
+	}
+}
+
 func TestParseTriggerFourSymbolsAndBoundaries(t *testing.T) {
 	tests := []struct {
 		name     string

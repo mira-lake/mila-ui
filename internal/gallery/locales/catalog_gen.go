@@ -7938,6 +7938,70 @@ func (msgs Messages) CatalogFileTreeIconsPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_file_tree_icons_purpose", nil)
 }
 
+// FileTreeIconsAppearance returns a localized message.
+func FileTreeIconsAppearance() string { return In(i18n.Locale()).FileTreeIconsAppearance() }
+
+// FileTreeIconsAppearance returns a localized message.
+func (msgs Messages) FileTreeIconsAppearance() string {
+	return Catalog.Format(msgs.locale, "fileTreeIconsAppearance", nil)
+}
+
+// FileTreeIconsColor returns a localized message.
+func FileTreeIconsColor() string { return In(i18n.Locale()).FileTreeIconsColor() }
+
+// FileTreeIconsColor returns a localized message.
+func (msgs Messages) FileTreeIconsColor() string {
+	return Catalog.Format(msgs.locale, "fileTreeIconsColor", nil)
+}
+
+// FileTreeIconsMonochrome returns a localized message.
+func FileTreeIconsMonochrome() string { return In(i18n.Locale()).FileTreeIconsMonochrome() }
+
+// FileTreeIconsMonochrome returns a localized message.
+func (msgs Messages) FileTreeIconsMonochrome() string {
+	return Catalog.Format(msgs.locale, "fileTreeIconsMonochrome", nil)
+}
+
+// FileTreeIconsFolders returns a localized message.
+func FileTreeIconsFolders() string { return In(i18n.Locale()).FileTreeIconsFolders() }
+
+// FileTreeIconsFolders returns a localized message.
+func (msgs Messages) FileTreeIconsFolders() string {
+	return Catalog.Format(msgs.locale, "fileTreeIconsFolders", nil)
+}
+
+// FileTreeIconsFiles returns a localized message.
+func FileTreeIconsFiles() string { return In(i18n.Locale()).FileTreeIconsFiles() }
+
+// FileTreeIconsFiles returns a localized message.
+func (msgs Messages) FileTreeIconsFiles() string {
+	return Catalog.Format(msgs.locale, "fileTreeIconsFiles", nil)
+}
+
+// FileTreeIconsClosed returns a localized message.
+func FileTreeIconsClosed() string { return In(i18n.Locale()).FileTreeIconsClosed() }
+
+// FileTreeIconsClosed returns a localized message.
+func (msgs Messages) FileTreeIconsClosed() string {
+	return Catalog.Format(msgs.locale, "fileTreeIconsClosed", nil)
+}
+
+// FileTreeIconsOpen returns a localized message.
+func FileTreeIconsOpen() string { return In(i18n.Locale()).FileTreeIconsOpen() }
+
+// FileTreeIconsOpen returns a localized message.
+func (msgs Messages) FileTreeIconsOpen() string {
+	return Catalog.Format(msgs.locale, "fileTreeIconsOpen", nil)
+}
+
+// FileTreeIconsIgnored returns a localized message.
+func FileTreeIconsIgnored() string { return In(i18n.Locale()).FileTreeIconsIgnored() }
+
+// FileTreeIconsIgnored returns a localized message.
+func (msgs Messages) FileTreeIconsIgnored() string {
+	return Catalog.Format(msgs.locale, "fileTreeIconsIgnored", nil)
+}
+
 // CatalogFileTreeBasicName returns a localized message.
 func CatalogFileTreeBasicName() string { return In(i18n.Locale()).CatalogFileTreeBasicName() }
 
@@ -38346,12 +38410,38 @@ func (msgs Messages) ComposerCompletionQuickEntity() string {
 	return Catalog.Format(msgs.locale, "composerCompletionQuickEntity", nil)
 }
 
+// ComposerCompletionQuickMention returns a localized message.
+func ComposerCompletionQuickMention() string {
+	return In(i18n.Locale()).ComposerCompletionQuickMention()
+}
+
+// ComposerCompletionQuickMention returns a localized message.
+func (msgs Messages) ComposerCompletionQuickMention() string {
+	return Catalog.Format(msgs.locale, "composerCompletionQuickMention", nil)
+}
+
 // ComposerCompletionQuickFile returns a localized message.
 func ComposerCompletionQuickFile() string { return In(i18n.Locale()).ComposerCompletionQuickFile() }
 
 // ComposerCompletionQuickFile returns a localized message.
 func (msgs Messages) ComposerCompletionQuickFile() string {
 	return Catalog.Format(msgs.locale, "composerCompletionQuickFile", nil)
+}
+
+// ComposerCompletionQuickFolder returns a localized message.
+func ComposerCompletionQuickFolder() string { return In(i18n.Locale()).ComposerCompletionQuickFolder() }
+
+// ComposerCompletionQuickFolder returns a localized message.
+func (msgs Messages) ComposerCompletionQuickFolder() string {
+	return Catalog.Format(msgs.locale, "composerCompletionQuickFolder", nil)
+}
+
+// ComposerCompletionFolder returns a localized message.
+func ComposerCompletionFolder() string { return In(i18n.Locale()).ComposerCompletionFolder() }
+
+// ComposerCompletionFolder returns a localized message.
+func (msgs Messages) ComposerCompletionFolder() string {
+	return Catalog.Format(msgs.locale, "composerCompletionFolder", nil)
 }
 
 // ComposerCompletionQuickSkill returns a localized message.

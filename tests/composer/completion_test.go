@@ -230,6 +230,9 @@ func TestMentionTriggerFilterAcceptAndSubmitReferences(t *testing.T) {
 	click(t, tt, "Message composer")
 	tt.Type("inspect @tool")
 
+	if _, ok := tt.Access("All"); ok {
+		t.Fatal("legacy file-only completion should not show category tabs")
+	}
 	if _, ok := tt.Access("toolbar.go"); !ok {
 		t.Fatal("@tool did not open completion popup with toolbar.go")
 	}
@@ -252,6 +255,81 @@ func TestMentionTriggerFilterAcceptAndSubmitReferences(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	if len(f.submits) != 1 || len(f.submits[0].References) != 1 || f.submits[0].References[0].ID != "file-toolbar" {
 		t.Fatalf("SubmitEvent.References = %+v", f.submits)
+	}
+}
+
+func TestMentionCategoryTabsGroupingAndAtomicFolderDeletion(t *testing.T) {
+	f, tt := setupCompletion(t, func(f *completionFixture) {
+		f.items = []composer.CompletionItem{
+			{ID: "file", Trigger: composer.TriggerMention, Category: "file", Label: "src.go", ShortToken: "ui/pkg_src/src.go", RecentRank: 100},
+			{ID: "folder", Trigger: composer.TriggerMention, Category: "folder", Label: "pkg_src/", ShortToken: "ui/pkg_src/"},
+		}
+	})
+	click(t, tt, "Message composer")
+	tt.Type("@")
+	file, fileOK := tt.Access("src.go")
+	folder, folderOK := tt.Access("pkg_src/")
+	if !fileOK || !folderOK || folder.Bounds.Y >= file.Bounds.Y {
+		t.Fatalf("All should group folders before files: file=%+v, folder=%+v", file, folder)
+	}
+	if _, ok := tt.Access("Models"); ok {
+		t.Fatal("entity tabs leaked into mention completion")
+	}
+
+	tt.Type("src")
+	file, fileOK = tt.Access("src.go")
+	folder, folderOK = tt.Access("pkg_src/")
+	if !fileOK || !folderOK || file.Bounds.Y >= folder.Bounds.Y {
+		t.Fatalf("search should rank the prefix-matched file ahead of the folder: file=%+v, folder=%+v", file, folder)
+	}
+
+	click(t, tt, "Files")
+	if _, ok := tt.Access("pkg_src/"); ok {
+		t.Fatal("Files tab still shows the folder")
+	}
+	click(t, tt, "Folders")
+	if _, ok := tt.Access("src.go"); ok {
+		t.Fatal("Folders tab still shows the file")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if f.state.Text != "@ui/pkg_src/ " || len(f.state.References()) != 1 {
+		t.Fatalf("accepted folder: %q, refs = %+v", f.state.Text, f.state.References())
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if f.state.Text != "@ui/pkg_src/ " || len(f.state.References()) != 1 {
+		t.Fatalf("first Backspace changed folder: %q, refs = %+v", f.state.Text, f.state.References())
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if f.state.Text != "" || len(f.state.References()) != 0 {
+		t.Fatalf("second Backspace left folder: %q, refs = %+v", f.state.Text, f.state.References())
+	}
+}
+
+func TestMentionExplicitCategoriesAndPrefixTabSwitch(t *testing.T) {
+	f, tt := setupCompletion(t, func(f *completionFixture) {
+		f.items = append(f.items, composer.CompletionItem{
+			ID: "directory", Trigger: composer.TriggerMention, Category: "folder", Label: "ui/composer/", ShortToken: "ui/composer/",
+		})
+		f.categories = append(f.categories,
+			composer.CompletionCategory{Trigger: composer.TriggerMention, ID: "folder", Label: "Directories"},
+			composer.CompletionCategory{Trigger: composer.TriggerMention, ID: "file", Label: "Source files"},
+		)
+	})
+	click(t, tt, "Message composer")
+	tt.Type("@d:comp")
+	if _, ok := tt.Access("composer.go"); ok {
+		t.Fatal("folder prefix still shows file rows")
+	}
+	click(t, tt, "Source files")
+	if f.state.Text != "@comp" {
+		t.Fatalf("switching tabs should remove the prefix: %q", f.state.Text)
+	}
+	if _, ok := tt.Access("ui/composer/"); ok {
+		t.Fatal("Source files tab still shows the folder")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if refs := f.state.References(); len(refs) != 1 || refs[0].Category != "file" {
+		t.Fatalf("expected file reference after switching tabs: %+v", refs)
 	}
 }
 

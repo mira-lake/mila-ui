@@ -1222,6 +1222,8 @@
   "composerCompletionPopupLabel": "补全候选项",
   "composerCompletionAll": "全部",
   "composerCompletionFiles": "文件与目录",
+  "composerCompletionFileCategory": "文件",
+  "composerCompletionFolderCategory": "文件夹",
   "composerCompletionEntities": "实体引用",
   "composerCompletionSkills": "技能",
   "composerCompletionCommands": "斜杠命令",

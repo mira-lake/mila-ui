@@ -1048,6 +1048,8 @@
   "composerCompletionPopupLabel": "Completion suggestions",
   "composerCompletionAll": "All",
   "composerCompletionFiles": "Files & folders",
+  "composerCompletionFileCategory": "Files",
+  "composerCompletionFolderCategory": "Folders",
   "composerCompletionEntities": "Entities",
   "composerCompletionSkills": "Skills",
   "composerCompletionCommands": "Commands",
