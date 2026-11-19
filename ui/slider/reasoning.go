@@ -449,7 +449,16 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			}
 		})
 
-		// 7. Clickable stop labels aligned to the exact 14-DIP inset centers.
+		// 7. Clickable stop labels aligned to the exact 16-DIP inset centers.
+		slotW := float32(52)
+		labelFont := float32(11)
+		if len(levels) == 5 {
+			slotW = 42
+		} else if len(levels) >= 6 {
+			slotW = 38
+			labelFont = 10.5
+		}
+		const edgePull float32 = 12
 		c.Key("reasoning-slider-labels")
 		ui.Box(c).FillWidth().Height(18).PaddingX(reasoningInset).Children(func() {
 			ui.Box(c).FillWidth().Height(18).Children(func() {
@@ -485,16 +494,16 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 						accName = text
 					}
 					btn := ui.ButtonBase(c).Absolute().Top(0).StartPercent(at * 100).
-						Width(54).Height(18).MarginStart(-27).
+						Width(slotW).Height(18).MarginStart(-slotW / 2).
 						TabStop(false).Disabled(o.Disabled).
 						Label(accName).AlignItems(ui.Center).Justify(ui.Center)
 					textAlign := ui.Center
 					if len(levels) > 1 {
 						if i == 0 {
-							btn.MarginStart(0).Justify(ui.Start)
+							btn.MarginStart(-edgePull).Justify(ui.Start)
 							textAlign = ui.Start
 						} else if i == len(levels)-1 {
-							btn.MarginStart(-54).Justify(ui.End)
+							btn.MarginStart(-slotW + edgePull).Justify(ui.End)
 							textAlign = ui.End
 						}
 					}
@@ -512,7 +521,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 						})
 					}
 					btn.Children(func() {
-						ui.Text(c, text).FontSize(11).FontWeight(weight).TextColor(color).
+						ui.Text(c, text).FontSize(labelFont).FontWeight(weight).TextColor(color).
 							SingleLine().TextAlign(textAlign).AccessHidden(true)
 					})
 				}

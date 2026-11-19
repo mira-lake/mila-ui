@@ -1146,5 +1146,31 @@
   "composerExecEffortHint": "Drag or use arrow keys to adjust reasoning depth",
   "composerExecEffortUnsupported": "This model adjusts reasoning automatically",
   "composerExecModelEmpty": "No matching models",
-  "composerExecSelectModel": "Select model"
+  "composerExecSelectModel": "Select model",
+  "composerExecFavorites": "Favorites",
+  "composerExecAllProviders": "All providers",
+  "composerExecPinFavorite": "Favorite {label}",
+  "@composerExecPinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecUnpinFavorite": "Unfavorite {label}",
+  "@composerExecUnpinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderCount": "{count} models",
+  "@composerExecProviderCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  }
 }

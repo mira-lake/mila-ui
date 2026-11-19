@@ -329,11 +329,23 @@ func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
 	if s.Composers.ToolbarModule.Fast || s.Composers.ToolbarPreview.Fast {
 		t.Fatal("ToolbarForm.Fast leaked into Module or Preview owners")
 	}
-	if err := tt.Click("Full"); err != nil {
-		t.Fatalf("select Full permission in standalone Session Execution Box: %v", err)
+	if err := tt.Click("Full Access"); err != nil {
+		t.Fatalf("select Full Access permission in standalone Session Execution Box: %v", err)
 	}
-	if s.Composers.ToolbarForm.Permission != "full" {
-		t.Fatalf("ToolbarForm.Permission = %q, want full", s.Composers.ToolbarForm.Permission)
+	if s.Composers.ToolbarForm.Permission != "full-access" {
+		t.Fatalf("ToolbarForm.Permission = %q, want full-access", s.Composers.ToolbarForm.Permission)
+	}
+	if err := tt.Click("OpenCode"); err != nil {
+		t.Fatalf("switch provider rail to OpenCode in Composer-04: %v", err)
+	}
+	if s.Composers.ToolbarForm.Provider != "opencode" {
+		t.Fatalf("ToolbarForm.Provider = %q, want opencode", s.Composers.ToolbarForm.Provider)
+	}
+	if err := tt.Click("Custom step blocks"); err != nil {
+		t.Fatalf("switch Level Slot to custom step blocks in Composer-04: %v", err)
+	}
+	if s.Composers.ToolbarForm.LevelSlotKey != "custom" {
+		t.Fatalf("ToolbarForm.LevelSlotKey = %q, want custom", s.Composers.ToolbarForm.LevelSlotKey)
 	}
 
 	// Pin Plan mode via "+" menu on Detail Form owner.

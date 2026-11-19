@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -14,12 +15,20 @@ import (
 )
 
 const (
-	execPopoverWideWidth   float32 = 520
-	execPopoverLeftWidth   float32 = 212
-	execPopoverNarrowBreak float32 = 556
-	execModelListMaxHeight float32 = 236
-	execModelListNarrowMax float32 = 148
-	execTriggerHeight      float32 = 28
+	execPopoverWideWidth         float32 = 520
+	execPopoverWithProviderWidth float32 = 600
+	execProviderRailWidth        float32 = 44
+	execPopoverLeftWidth         float32 = 212
+	execPopoverModelListWidth    float32 = 236
+	execPopoverNarrowBreak       float32 = 556
+	execPopoverProviderBreak     float32 = 632
+	execModelListMaxHeight       float32 = 256
+	execModelListNarrowMax       float32 = 148
+	execTriggerHeight            float32 = 28
+
+	// ExecutionProviderFavorites is the reserved provider rail ID representing
+	// the cross-provider Favorites (★) view.
+	ExecutionProviderFavorites = "__favorites__"
 )
 
 var (
@@ -27,10 +36,11 @@ var (
 	execUltraViolet  = ui.RGB(152, 89, 239)  // #9859ef
 	execUltraTextLgt = ui.RGB(135, 86, 232)  // #8756e8
 	execUltraTextDrk = ui.RGB(189, 164, 255) // #bda4ff
+	execStarGold     = ui.RGB(245, 166, 35)  // #f5a623
 )
 
 // ExecutionPermissionTone tunes subtle semantic tinting for a permission
-// posture in the collapsed trigger capsule and panel description.
+// posture in the collapsed trigger capsule, header description, and active tile.
 type ExecutionPermissionTone int
 
 const (
@@ -40,25 +50,71 @@ const (
 	PermissionToneDanger
 )
 
+// ExecutionProvider describes one provider or account channel in the vertical
+// left icon rail of ExecutionPicker and ExecutionPanel. Supply Providers when
+// models span multiple backends or large catalogs (such as OpenCode) so each
+// provider stays cleanly isolated while global search still matches across all
+// models. Set Badge (for example "GP" or "GU") to distinguish multiple accounts
+// that share the same brand icon.
+type ExecutionProvider struct {
+	ID       string
+	Label    string
+	Badge    string
+	Icon     *ui.SVG
+	Disabled bool
+}
+
+// ExecutionLevelContext supplies the active model, discrete reasoning levels,
+// selection state, Fast state, and callbacks to a pluggable level-slot renderer.
+type ExecutionLevelContext struct {
+	Model          ExecutionModel
+	Levels         []slider.ReasoningLevel
+	SelectedID     string
+	ActiveLevel    slider.ReasoningLevel
+	HasActiveLevel bool
+	Fast           bool
+	SupportsFast   bool
+	Disabled       bool
+	ReduceMotion   bool
+	OnSelect       func(id string)
+	OnFastChange   func(fast bool)
+}
+
+// ExecutionLevelRenderer builds the replaceable level control inside the
+// Session Execution Box's level slot. Leave RenderLevel nil to use the built-in
+// 24-DIP capsule slider.ReasoningSlider (with Ultra glow and independent Fast
+// streaming particles) and automatic-reasoning fallback card, or supply a
+// custom renderer on ExecutionOptions or individual ExecutionModels to drop in
+// custom thinking-block treatments (for example provider-specific effects).
+type ExecutionLevelRenderer func(c *ui.Context, ctx ExecutionLevelContext)
+
 // ExecutionModel describes one selectable session model inside ExecutionPicker.
-// SupportedEfforts lists the valid reasoning levels for this model in ascending
-// order; leave empty for models that manage reasoning automatically.
+// ProviderID links the model to an ExecutionProvider in the left icon rail.
+// SupportedEfforts lists the valid reasoning/level stops for this model in
+// ascending order; leave empty for models that manage reasoning automatically.
+// Set RenderLevel to override the level-slot widget for this model alone.
 type ExecutionModel struct {
 	ID               string
 	Label            string
 	ShortLabel       string
+	ProviderID       string
 	Provider         string
 	Meta             string
 	Icon             *ui.SVG
 	Shortcut         string
+	Favorite         bool
 	SupportedEfforts []slider.ReasoningLevel
 	DefaultEffort    string
 	SupportsFast     bool
 	Disabled         bool
+	RenderLevel      ExecutionLevelRenderer
 }
 
 // ExecutionPermission describes one session execution permission posture
-// (for example read-only, ask before edits, or full access).
+// (for example read-only, ask before edits, auto review, or full access).
+// Up to 3 permissions render as a single-row segmented bar on desktop; 4 or
+// more permissions automatically use a 2-column radio tile grid so full labels
+// never truncate.
 type ExecutionPermission struct {
 	ID          string
 	Label       string
@@ -69,12 +125,13 @@ type ExecutionPermission struct {
 	Disabled    bool
 }
 
-// ExecutionState holds caller-owned transient UI state for ExecutionPicker.
-// Retain one zero-ready value per picker instance and call Close when
-// discarding a host view.
+// ExecutionState holds caller-owned transient UI state for ExecutionPicker and
+// ExecutionPanel. Retain one zero-ready value per picker instance and call
+// Close when discarding a host view.
 type ExecutionState struct {
-	Open  bool
-	Query string
+	Open           bool
+	Query          string
+	ActiveProvider string
 
 	wasOpen        bool
 	highlightID    string
@@ -98,16 +155,25 @@ func (s *ExecutionState) Close() {
 }
 
 // ExecutionOptions configures ExecutionPicker and ExecutionPanel: a unified
-// session selector combining searchable Model selection, a 24-DIP capsule
-// ReasoningSlider, an independent Fast mode toggle, and a single-click
-// Permission posture selector.
+// session selector combining an optional vertical Provider icon rail (with
+// Favorites), searchable Model selection, a pluggable Level slot (defaulting to
+// the 24-DIP capsule ReasoningSlider + independent Fast toggle), and an
+// adaptive Permission posture selector (segmented bar for <= 3 modes, 2-column
+// tile grid for 4+ modes).
 type ExecutionOptions struct {
-	Models        []ExecutionModel
-	ModelID       string
-	OnModelChange func(id string)
+	Providers        []ExecutionProvider
+	ProviderID       string
+	OnProviderChange func(id string)
 
+	Models           []ExecutionModel
+	ModelID          string
+	OnModelChange    func(id string)
+	OnToggleFavorite func(modelID string)
+
+	LevelTitle     string
 	Effort         string
 	OnEffortChange func(id string)
+	RenderLevel    ExecutionLevelRenderer
 
 	Fast         bool
 	FastLabel    string
@@ -127,9 +193,10 @@ type ExecutionOptions struct {
 }
 
 // ExecutionPicker renders a calm 28-DIP session execution trigger capsule
-// paired with an upward unified control panel combining searchable model
-// selection, the 24-DIP reasoning effort slider, independent Fast acceleration,
-// and single-click permission selection. Key the picker before calling.
+// paired with an upward unified control panel combining provider filtering,
+// searchable model selection, the pluggable level slot (defaulting to the
+// 24-DIP reasoning effort slider + independent Fast switch), and single-click
+// permission selection. Key the picker before calling.
 func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) ui.Element {
 	if state == nil {
 		panic("mila: ExecutionPicker requires a non-nil *ExecutionState")
@@ -323,18 +390,25 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 	if placement == 0 {
 		placement = surface.PopoverAboveEnd
 	}
+	hasProviders := len(o.Providers) > 0
+	defaultW := execPopoverWideWidth
+	narrowBreak := execPopoverNarrowBreak
+	if hasProviders {
+		defaultW = execPopoverWithProviderWidth
+		narrowBreak = execPopoverProviderBreak
+	}
 	winW, _ := c.Size()
-	narrow := winW > 0 && winW < execPopoverNarrowBreak
-	popW := execPopoverWideWidth
+	narrow := winW > 0 && winW < narrowBreak
+	popW := defaultW
 	if narrow {
-		popW = min(352, max(284, winW-24))
+		popW = min(360, max(288, winW-24))
 	}
 
 	c.Key("execution-picker-popover")
 	surface.PopoverWith(c, trigger, &state.Open, surface.PopoverOptions{
 		Placement:  placement,
 		Width:      popW,
-		MaxHeight:  440,
+		MaxHeight:  480,
 		NoPadding:  true,
 		Appearance: o.Appearance,
 	}, func() {
@@ -346,18 +420,25 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 }
 
 // ExecutionPanel renders the unified Session Execution control panel directly
-// inline inside an elevated card surface. Use this when embedding the model,
-// reasoning slider, Fast toggle, and permission selector inside a settings
-// pane, drawer, or standalone preview stage without a trigger popover.
+// inline inside an elevated card surface. Use this when embedding the provider
+// rail, model list, pluggable level slot, Fast toggle, and permission selector
+// inside a settings pane, drawer, or standalone preview stage without a trigger
+// popover. Pass width <= 0 to use the default desktop width (600 DIP with a
+// provider rail, 520 DIP without).
 func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, width float32) ui.Element {
 	if state == nil {
 		panic("mila: ExecutionPanel requires a non-nil *ExecutionState")
 	}
-	narrow := width > 0 && width < execPopoverWideWidth
+	hasProviders := len(o.Providers) > 0
+	defaultW := execPopoverWideWidth
+	if hasProviders {
+		defaultW = execPopoverWithProviderWidth
+	}
 	panelW := width
 	if panelW <= 0 {
-		panelW = execPopoverWideWidth
+		panelW = defaultW
 	}
+	narrow := panelW < execPopoverWideWidth
 	t := c.Theme()
 	c.Key("execution-panel-card")
 	card := ui.Column(c).
@@ -375,13 +456,29 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 
 func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o ExecutionOptions, narrow, inPopover bool) {
 	t := c.Theme()
-	filtered := filterExecutionModels(o.Models, state.Query)
+	hasProviders := len(o.Providers) > 0
+	showFavorites := hasProviders && (o.OnToggleFavorite != nil || anyExecutionModelFavorite(o.Models))
+	activeProvider := resolveActiveExecutionProvider(state, o, showFavorites)
+	if hasProviders && o.ProviderID == "" {
+		state.ActiveProvider = activeProvider
+	}
+
+	queryTrimmed := strings.TrimSpace(state.Query)
+	var scopedModels []ExecutionModel
+	if queryTrimmed != "" {
+		// Global search spans every provider so users never get stranded on a single rail tab.
+		scopedModels = filterExecutionModels(o.Models, queryTrimmed)
+	} else if hasProviders {
+		scopedModels = filterExecutionModelsByProvider(o.Models, activeProvider)
+	} else {
+		scopedModels = o.Models
+	}
 
 	if state.Query != state.lastQuery {
 		state.lastQuery = state.Query
-		state.highlightID = firstEnabledExecutionModelID(filtered, o.ModelID)
-	} else if !containsEnabledExecutionModel(filtered, state.highlightID) {
-		state.highlightID = firstEnabledExecutionModelID(filtered, o.ModelID)
+		state.highlightID = firstEnabledExecutionModelID(scopedModels, o.ModelID)
+	} else if !containsEnabledExecutionModel(scopedModels, state.highlightID) {
+		state.highlightID = firstEnabledExecutionModelID(scopedModels, o.ModelID)
 	}
 
 	closeAndReturn := func() {
@@ -397,6 +494,19 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 		c.Invalidate()
 	}
 
+	selectProvider := func(id string) {
+		if o.Disabled || id == "" {
+			return
+		}
+		state.ActiveProvider = id
+		state.Query = ""
+		state.lastQuery = ""
+		if o.OnProviderChange != nil {
+			o.OnProviderChange(id)
+		}
+		c.Invalidate()
+	}
+
 	selectModel := func(id string) {
 		if o.Disabled || id == "" {
 			return
@@ -409,21 +519,21 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 	}
 
 	moveHighlight := func(delta int) {
-		if len(filtered) == 0 {
+		if len(scopedModels) == 0 {
 			return
 		}
 		cur := -1
-		for i, m := range filtered {
+		for i, m := range scopedModels {
 			if m.ID == state.highlightID {
 				cur = i
 				break
 			}
 		}
-		n := len(filtered)
+		n := len(scopedModels)
 		for step := 1; step <= n; step++ {
 			idx := (cur + delta*step + n*n) % n
-			if !filtered[idx].Disabled {
-				state.highlightID = filtered[idx].ID
+			if !scopedModels[idx].Disabled {
+				state.highlightID = scopedModels[idx].ID
 				c.Invalidate()
 				return
 			}
@@ -443,21 +553,40 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 
 	container.Children(func() {
 		if len(o.Models) > 0 {
+			// Column 1: Optional vertical Provider Icon Rail (horizontal bar in narrow mode).
+			if hasProviders {
+				renderExecutionProviderRail(c, o, activeProvider, showFavorites, narrow, selectProvider)
+				c.Key("exec-provider-divider")
+				if narrow {
+					ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.55)).AccessHidden(true)
+				} else {
+					ui.Box(c).Width(1).Shrink(0).Background(t.Border.Alpha(0.55)).AccessHidden(true)
+				}
+			}
+
+			// Column 2: Searchable Model List.
 			c.Key("exec-model-rail")
 			railBg := t.Surface.Alpha(0.55)
 			if t.Dark {
 				railBg = ui.RGBA(255, 255, 255, 0.025)
 			}
+			listW := execPopoverLeftWidth
+			if hasProviders {
+				listW = execPopoverModelListWidth
+			}
 			rail := ui.Column(c).MinWidth(0).Background(railBg)
 			if narrow {
 				rail.FillWidth()
 			} else {
-				rail.Width(execPopoverLeftWidth).Shrink(0)
+				rail.Width(listW).Shrink(0)
 			}
 			rail.Children(func() {
 				renderExecutionModelSearch(c, state, o, moveHighlight, selectModel, closeAndReturn, inPopover)
 				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
-				renderExecutionModelList(c, state, o, filtered, selectModel, narrow)
+				if hasProviders && queryTrimmed == "" {
+					renderExecutionProviderScopeHeader(c, o, activeProvider, len(scopedModels))
+				}
+				renderExecutionModelList(c, state, o, scopedModels, selectModel, narrow, queryTrimmed != "" || activeProvider == ExecutionProviderFavorites)
 			})
 
 			c.Key("exec-pane-divider")
@@ -468,6 +597,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			}
 		}
 
+		// Column 3: Right Control Stage (Model Hero + Pluggable Level Slot + Adaptive Permissions).
 		c.Key("exec-control-stage")
 		stage := ui.Column(c).MinWidth(0).Padding(16).Gap(14)
 		if narrow || len(o.Models) == 0 {
@@ -476,8 +606,159 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			stage.Grow(1)
 		}
 		stage.Children(func() {
-			renderExecutionControlStage(c, o)
+			renderExecutionControlStage(c, o, narrow)
 		})
+	})
+}
+
+func renderExecutionProviderRail(
+	c *ui.Context,
+	o ExecutionOptions,
+	activeProvider string,
+	showFavorites bool,
+	narrow bool,
+	selectProvider func(string),
+) {
+	t := c.Theme()
+	railBg := t.Surface.Alpha(0.82)
+	if t.Dark {
+		railBg = ui.RGBA(255, 255, 255, 0.04)
+	}
+
+	renderBtn := func(id, label, badge string, icon *ui.SVG, isFav, disabled bool) {
+		active := activeProvider == id
+		effDisabled := o.Disabled || disabled
+		c.Key("provider-" + id)
+
+		btn := ui.ButtonBase(c).
+			Size(34, 34).
+			Shrink(0).
+			Radius(8).
+			AlignItems(ui.Center).
+			Justify(ui.Center).
+			Disabled(effDisabled).
+			Selected(active).
+			Label(label).
+			Tooltip(label)
+
+		switch {
+		case active:
+			btn.Background(t.SurfaceHover)
+			if t.Dark {
+				btn.Background(ui.RGBA(255, 255, 255, 0.10))
+			}
+		case !effDisabled && btn.Pressed():
+			btn.Background(t.SurfacePressed)
+		case !effDisabled && (btn.Hovered() || btn.Focused()):
+			btn.Background(t.SurfaceHover)
+		}
+		if effDisabled {
+			btn.Opacity(0.4)
+		} else {
+			btn.Cursor(ui.CursorPointer)
+			pid := id
+			btn.OnClick(func() { selectProvider(pid) })
+		}
+
+		btn.Children(func() {
+			iconColor := t.TextMuted
+			if active {
+				iconColor = t.Text
+				if isFav {
+					iconColor = execStarGold
+				}
+			} else if isFav {
+				iconColor = execStarGold.Alpha(0.85)
+			} else if !effDisabled && btn.Hovered() {
+				iconColor = t.Text
+			}
+			ic := icon
+			if ic == nil {
+				ic = icons.Layers()
+			}
+			icSize := float32(17)
+			icEl := ui.Icon(c, ic).TextColor(iconColor).AccessHidden(true)
+			if badge != "" {
+				icSize = 15
+				icEl.Margin(0, 3, 3, 0)
+			}
+			icEl.Size(icSize, icSize)
+
+			// Optional 2-char corner badge (e.g. "GP", "GU") for multi-account providers.
+			if badge != "" {
+				badgeBg := t.Background
+				if t.Dark {
+					badgeBg = ui.RGB(20, 20, 22)
+				}
+				ui.Box(c).Absolute().Bottom(1).End(1).Padding(0, 3).Height(12).Radius(4).
+					Background(badgeBg).Border(1, t.Border.Alpha(0.75)).
+					AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).
+					Children(func() {
+						ui.Text(c, badge).FontSize(7.5).FontWeight(700).TextColor(t.Text).SingleLine().AccessHidden(true)
+					})
+			}
+
+			// Crisp blue active indicator bar (right edge in vertical rail, bottom edge in narrow bar).
+			if active {
+				if narrow {
+					ui.Box(c).Absolute().Bottom(0).Start(7).Width(20).Height(2.5).Radius(1.5).
+						Background(execFastBlue).AccessHidden(true)
+				} else {
+					ui.Box(c).Absolute().End(0).Top(8).Width(2.5).Height(18).Radius(1.5).
+						Background(execFastBlue).AccessHidden(true)
+				}
+			}
+		})
+	}
+
+	c.Key("exec-provider-rail")
+	if narrow {
+		ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(4).AlignItems(ui.Center).Background(railBg).Children(func() {
+			if showFavorites {
+				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
+				ui.Box(c).Width(1).Height(20).Shrink(0).Background(t.Border.Alpha(0.55)).AccessHidden(true)
+			}
+			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+					for _, p := range o.Providers {
+						renderBtn(p.ID, p.Label, p.Badge, p.Icon, false, p.Disabled)
+					}
+				})
+			})
+		})
+		return
+	}
+
+	ui.Column(c).Width(execProviderRailWidth).Shrink(0).Background(railBg).AlignItems(ui.Center).Padding(6, 0).Gap(4).Children(func() {
+		if showFavorites {
+			renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
+			ui.Box(c).Width(22).Height(1).Margin(2, 0).Background(t.Border.Alpha(0.6)).AccessHidden(true)
+		}
+		ui.Scroll(c).FillWidth().MaxHeight(execModelListMaxHeight + 24).MinHeight(0).Children(func() {
+			ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
+				for _, p := range o.Providers {
+					renderBtn(p.ID, p.Label, p.Badge, p.Icon, false, p.Disabled)
+				}
+			})
+		})
+	})
+}
+
+func renderExecutionProviderScopeHeader(c *ui.Context, o ExecutionOptions, activeProvider string, count int) {
+	t := c.Theme()
+	title := i18n.Text(c, "composerExecAllProviders", nil)
+	if activeProvider == ExecutionProviderFavorites {
+		title = i18n.Text(c, "composerExecFavorites", nil)
+	} else if p, ok := findExecutionProvider(o.Providers, activeProvider); ok {
+		title = p.Label
+	}
+	countText := i18n.Text(c, "composerExecProviderCount", map[string]any{
+		"count": fmt.Sprintf("%d", count),
+	})
+	c.Key("exec-provider-scope")
+	ui.Row(c).FillWidth().MinWidth(0).Padding(6, 10, 2, 10).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
+		ui.Text(c, title).Grow(1).MinWidth(0).FontSize(11).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, countText).FontSize(10.5).TextColor(t.TextMuted.Alpha(0.75)).SingleLine().Shrink(0)
 	})
 }
 
@@ -568,6 +849,7 @@ func renderExecutionModelList(
 	filtered []ExecutionModel,
 	selectModel func(string),
 	narrow bool,
+	showProviderInSubtitle bool,
 ) {
 	t := c.Theme()
 	maxH := execModelListMaxHeight
@@ -592,75 +874,111 @@ func renderExecutionModelList(
 			disabled := o.Disabled || model.Disabled
 
 			c.Key(model.ID)
-			row := ui.ButtonBase(c).
-				FillWidth().MinWidth(0).
-				Padding(7, 8).
-				Gap(8).
-				Radius(7).
-				AlignItems(ui.Center).
-				Justify(ui.Start).
-				Disabled(disabled).
-				Role(ui.RoleOption).
-				Selected(selected).
-				Label(model.Label)
-
+			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Radius(7).AlignItems(ui.Center).Gap(2)
 			switch {
 			case selected:
-				row.Background(t.Accent.Alpha(0.11))
+				rowWrap.Background(t.Accent.Alpha(0.11))
 			case highlighted:
-				row.Background(t.SurfaceHover)
-			case !disabled && row.Pressed():
-				row.Background(t.SurfacePressed)
-			case !disabled && row.Hovered():
-				row.Background(t.SurfaceHover)
+				rowWrap.Background(t.SurfaceHover)
+			case !disabled && rowWrap.Hovered():
+				rowWrap.Background(t.SurfaceHover)
 			}
-			if disabled {
-				row.Opacity(0.55)
-			} else {
-				row.Cursor(ui.CursorPointer)
-				row.OnClick(func() { selectModel(model.ID) })
-			}
+			rowHovered := !disabled && (rowWrap.Hovered() || rowWrap.FocusWithin())
 
-			row.Children(func() {
-				if model.Icon != nil {
-					c.Key("icon")
-					icColor := t.Text.Alpha(0.82)
-					if disabled {
-						icColor = t.TextMuted.Alpha(0.55)
-					} else if selected {
-						icColor = t.Text
+			rowWrap.Children(func() {
+				c.Key("select")
+				row := ui.ButtonBase(c).
+					Grow(1).MinWidth(0).
+					Padding(6, 8).
+					Gap(8).
+					Radius(7).
+					AlignItems(ui.Center).
+					Justify(ui.Start).
+					Disabled(disabled).
+					Role(ui.RoleOption).
+					Selected(selected).
+					Label(model.Label)
+
+				if disabled {
+					row.Opacity(0.55)
+				} else {
+					row.Cursor(ui.CursorPointer)
+					if row.Pressed() {
+						row.Background(t.SurfacePressed)
 					}
-					ui.Icon(c, model.Icon).Size(15, 15).TextColor(icColor).Shrink(0).AccessHidden(true)
+					row.OnClick(func() { selectModel(model.ID) })
 				}
-				c.Key("text")
-				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-					weight := 500
+
+				row.Children(func() {
+					if model.Icon != nil {
+						c.Key("icon")
+						icColor := t.Text.Alpha(0.82)
+						if disabled {
+							icColor = t.TextMuted.Alpha(0.55)
+						} else if selected {
+							icColor = t.Text
+						}
+						ui.Icon(c, model.Icon).Size(15, 15).TextColor(icColor).Shrink(0).AccessHidden(true)
+					}
+					c.Key("text")
+					ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+						weight := 500
+						if selected {
+							weight = 600
+						}
+						txtColor := t.Text
+						if disabled {
+							txtColor = t.TextMuted
+						}
+						ui.Text(c, model.Label).FontSize(12.5).FontWeight(weight).TextColor(txtColor).SingleLine().AccessHidden(true)
+						sub := executionModelRowSubtitle(model, showProviderInSubtitle)
+						if sub != "" {
+							ui.Text(c, sub).FontSize(10.5).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+						}
+					})
 					if selected {
-						weight = 600
-					}
-					txtColor := t.Text
-					if disabled {
-						txtColor = t.TextMuted
-					}
-					ui.Text(c, model.Label).FontSize(12.5).FontWeight(weight).TextColor(txtColor).SingleLine().AccessHidden(true)
-					sub := executionModelSubtitle(model)
-					if sub != "" {
-						ui.Text(c, sub).FontSize(11).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+						c.Key("check")
+						ui.Icon(c, icons.Check()).Size(13, 13).TextColor(t.Accent).Shrink(0).AccessHidden(true)
+					} else if model.Shortcut != "" {
+						c.Key("shortcut")
+						ui.Box(c).Padding(1, 5).Radius(4).Background(t.SurfaceHover.Alpha(0.8)).Shrink(0).AccessHidden(true).Children(func() {
+							ui.Text(c, model.Shortcut).FontSize(10).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+						})
 					}
 				})
-				if selected {
-					c.Key("check")
-					ui.Icon(c, icons.Check()).Size(14, 14).TextColor(t.Accent).Shrink(0).AccessHidden(true)
-				} else if model.Shortcut != "" {
-					c.Key("shortcut")
-					ui.Text(c, model.Shortcut).FontSize(10.5).TextColor(t.TextMuted.Alpha(0.75)).SingleLine().Shrink(0).AccessHidden(true)
+
+				// Optional favorite star toggle (visible when starred or on row hover).
+				if o.OnToggleFavorite != nil && !o.Disabled && (model.Favorite || rowHovered) {
+					c.Key("fav")
+					favLabel := i18n.Text(c, "composerExecPinFavorite", map[string]any{"label": model.Label})
+					if model.Favorite {
+						favLabel = i18n.Text(c, "composerExecUnpinFavorite", map[string]any{"label": model.Label})
+					}
+					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(4).Radius(5).Shrink(0).
+						AlignItems(ui.Center).Justify(ui.Center).
+						Cursor(ui.CursorPointer).TabStop(false).
+						Label(favLabel).Tooltip(favLabel).Selected(model.Favorite)
+					starColor := t.TextMuted.Alpha(0.6)
+					if model.Favorite {
+						starColor = execStarGold
+					} else if starBtn.Hovered() {
+						starColor = t.Text
+						starBtn.Background(t.SurfaceHover)
+					}
+					starBtn.OnClick(func() {
+						o.OnToggleFavorite(model.ID)
+						c.Invalidate()
+					})
+					starBtn.Children(func() {
+						ui.Icon(c, icons.Star()).Size(12, 12).TextColor(starColor).AccessHidden(true)
+					})
 				}
 			})
 		}
 	})
 }
 
-func renderExecutionControlStage(c *ui.Context, o ExecutionOptions) {
+func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool) {
 	t := c.Theme()
 	dark := t.Dark
 	activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
@@ -707,12 +1025,38 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions) {
 		})
 	}
 
-	// 2. Hero Reasoning Power Slider + independent Fast lightning switch.
+	// 2. Pluggable Level Slot (default: 24-DIP capsule ReasoningSlider + independent Fast switch).
 	if hasModel {
-		c.Key("exec-reasoning-section")
+		levelTitle := o.LevelTitle
+		if levelTitle == "" {
+			levelTitle = i18n.Text(c, "composerEffortLabel", nil)
+		}
+		lvlCtx := ExecutionLevelContext{
+			Model:          activeModel,
+			Levels:         activeModel.SupportedEfforts,
+			SelectedID:     o.Effort,
+			ActiveLevel:    activeEffort,
+			HasActiveLevel: hasEffort,
+			Fast:           o.Fast && activeModel.SupportsFast,
+			SupportsFast:   activeModel.SupportsFast,
+			Disabled:       o.Disabled,
+			ReduceMotion:   o.ReduceMotion,
+			OnSelect: func(id string) {
+				if o.OnEffortChange != nil {
+					o.OnEffortChange(id)
+				}
+			},
+			OnFastChange: func(on bool) {
+				if o.OnFastChange != nil {
+					o.OnFastChange(on)
+				}
+			},
+		}
+
+		c.Key("exec-level-slot")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, i18n.Text(c, "composerEffortLabel", nil)).
+				ui.Text(c, levelTitle).
 					FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 
 				if catalogHasFast {
@@ -720,74 +1064,98 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions) {
 				}
 			})
 
-			if len(activeModel.SupportedEfforts) > 0 {
-				effortVal := o.Effort
-				c.Key("exec-reasoning-slider")
-				slider.ReasoningSlider(c, &effortVal, activeModel.SupportedEfforts, slider.ReasoningSliderOptions{
-					Label:        i18n.Text(c, "composerEffortLabel", nil),
-					Fast:         o.Fast && activeModel.SupportsFast,
-					Disabled:     o.Disabled,
-					ReduceMotion: o.ReduceMotion,
-					OnChange: func(id string) {
-						if o.OnEffortChange != nil {
-							o.OnEffortChange(id)
-						}
-					},
-				})
-
-				// Fixed-height calm note line (Ultra warning / Fast status / keyboard hint).
-				noteText := i18n.Text(c, "composerExecEffortHint", nil)
-				noteColor := t.TextMuted.Alpha(0.85)
-				if isUltra && activeEffort.Warning != "" {
-					noteText = activeEffort.Warning
-					if dark {
-						noteColor = execUltraTextDrk
-					} else {
-						noteColor = execUltraTextLgt
-					}
-				} else if o.Fast && activeModel.SupportsFast {
-					noteText = i18n.Text(c, "composerExecFastOnHint", nil)
-					noteColor = execFastBlue
-				}
-				c.Key("exec-reasoning-note")
-				ui.Box(c).FillWidth().MinHeight(16).Children(func() {
-					ui.Text(c, noteText).FontSize(11).TextColor(noteColor).SingleLine()
-				})
+			renderer := activeModel.RenderLevel
+			if renderer == nil {
+				renderer = o.RenderLevel
+			}
+			if renderer != nil {
+				c.Key("exec-custom-level")
+				renderer(c, lvlCtx)
 			} else {
-				c.Key("exec-reasoning-unsupported")
-				ui.Row(c).FillWidth().Height(58).Padding(0, 12).Gap(8).Radius(10).
-					AlignItems(ui.Center).Justify(ui.Center).
-					Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
-					Children(func() {
-						ui.Icon(c, icons.Sparkles()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-						ui.Text(c, i18n.Text(c, "composerExecEffortUnsupported", nil)).
-							FontSize(12).TextColor(t.TextMuted).SingleLine()
-					})
+				renderDefaultExecutionLevel(c, lvlCtx, levelTitle)
 			}
 		})
 	}
 
-	// 3. Permission Posture (single-click segmented bar — zero nested popovers).
+	// 3. Adaptive Permission Posture (single-row segmented for <= 3; 2-column grid for 4+ or narrow).
 	if len(o.Permissions) > 0 {
 		if hasModel {
 			c.Key("exec-perm-divider")
 			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
 		}
-		activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
-		c.Key("exec-perm-section")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(7).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, i18n.Text(c, "composerPermissionLabel", nil)).
-					FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
-				if hasPerm && activePerm.Description != "" {
-					descColor := executionPermToneColor(c, activePerm.Tone)
-					if activePerm.Tone == PermissionToneDefault {
-						descColor = t.TextMuted
-					}
-					ui.Text(c, activePerm.Description).FontSize(11).TextColor(descColor).SingleLine()
-				}
-			})
+		renderExecutionPermissions(c, o, narrow)
+	}
+}
 
+func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label string) {
+	t := c.Theme()
+	dark := t.Dark
+	isUltra := ctx.HasActiveLevel && ctx.ActiveLevel.Ultra
+
+	if len(ctx.Levels) > 0 {
+		effortVal := ctx.SelectedID
+		c.Key("exec-reasoning-slider")
+		slider.ReasoningSlider(c, &effortVal, ctx.Levels, slider.ReasoningSliderOptions{
+			Label:        label,
+			Fast:         ctx.Fast,
+			Disabled:     ctx.Disabled,
+			ReduceMotion: ctx.ReduceMotion,
+			OnChange:     ctx.OnSelect,
+		})
+
+		// Fixed-height calm note line (Ultra warning / Fast status / keyboard hint).
+		noteText := i18n.Text(c, "composerExecEffortHint", nil)
+		noteColor := t.TextMuted.Alpha(0.85)
+		if isUltra && ctx.ActiveLevel.Warning != "" {
+			noteText = ctx.ActiveLevel.Warning
+			if dark {
+				noteColor = execUltraTextDrk
+			} else {
+				noteColor = execUltraTextLgt
+			}
+		} else if ctx.Fast {
+			noteText = i18n.Text(c, "composerExecFastOnHint", nil)
+			noteColor = execFastBlue
+		}
+		c.Key("exec-reasoning-note")
+		ui.Box(c).FillWidth().MinHeight(16).Children(func() {
+			ui.Text(c, noteText).FontSize(11).TextColor(noteColor).SingleLine()
+		})
+		return
+	}
+
+	c.Key("exec-reasoning-unsupported")
+	ui.Row(c).FillWidth().Height(58).Padding(0, 12).Gap(8).Radius(10).
+		AlignItems(ui.Center).Justify(ui.Center).
+		Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
+		Children(func() {
+			ui.Icon(c, icons.Sparkles()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Text(c, i18n.Text(c, "composerExecEffortUnsupported", nil)).
+				FontSize(12).TextColor(t.TextMuted).SingleLine()
+		})
+}
+
+func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) {
+	t := c.Theme()
+	activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
+	permLabel := i18n.Text(c, "composerPermissionLabel", nil)
+
+	c.Key("exec-perm-section")
+	ui.Column(c).FillWidth().MinWidth(0).Gap(7).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Text(c, permLabel).
+				FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine().Shrink(0)
+			if hasPerm && activePerm.Description != "" {
+				descColor := executionPermToneColor(c, activePerm.Tone)
+				if activePerm.Tone == PermissionToneDefault {
+					descColor = t.TextMuted
+				}
+				ui.Text(c, activePerm.Description).MinWidth(0).FontSize(11).TextColor(descColor).SingleLine()
+			}
+		})
+
+		// Up to 3 permissions on desktop: sleek single-row segmented bar.
+		if len(o.Permissions) <= 3 && !narrow {
 			permID := o.PermissionID
 			segOpts := make([]segmented.SegmentOption, 0, len(o.Permissions))
 			for _, p := range o.Permissions {
@@ -805,9 +1173,9 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions) {
 			}
 			c.Key("exec-perm-segmented")
 			segmented.Segmented(c, &permID, segOpts, segmented.SegmentedOptions{
-				Label:        i18n.Text(c, "composerPermissionLabel", nil),
+				Label:        permLabel,
 				Size:         button.Small,
-				Block:        len(segOpts) <= 4,
+				Block:        true,
 				Disabled:     o.Disabled,
 				ReduceMotion: o.ReduceMotion,
 				OnChange: func(id string) {
@@ -816,8 +1184,129 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions) {
 					}
 				},
 			})
+			return
+		}
+
+		// 4+ permissions (e.g. Read-only / Ask / Auto Review / Full Access) or narrow width:
+		// crisp 2-column radio tile grid so full names never truncate or wrap awkwardly.
+		permID := o.PermissionID
+		c.Key("exec-perm-grid")
+		group := ui.RadioGroup(c, func() {}).Label(permLabel).Column().FillWidth().MinWidth(0).Gap(6).
+			Disabled(o.Disabled).DimDisabled(false)
+		group.Children(func() {
+			for i := 0; i < len(o.Permissions); i += 2 {
+				c.Key(fmt.Sprintf("perm-row-%d", i/2))
+				ui.Row(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+					renderExecutionPermTile(c, &permID, o.Permissions[i], o)
+					if i+1 < len(o.Permissions) {
+						renderExecutionPermTile(c, &permID, o.Permissions[i+1], o)
+					} else {
+						ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+					}
+				})
+			}
+		})
+	})
+}
+
+func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermission, o ExecutionOptions) {
+	t := c.Theme()
+	active := *selected == p.ID
+	disabled := o.Disabled || p.Disabled
+
+	// Prefer clear full Label in the 2-column grid (falling back to ShortLabel).
+	display := p.Label
+	if display == "" {
+		display = p.ShortLabel
+	}
+	accLabel := p.ShortLabel
+	if accLabel == "" {
+		accLabel = p.Label
+	}
+
+	c.Key(p.ID)
+	tile := ui.RadioBase(c, selected, p.ID).
+		Row().
+		Grow(1).MinWidth(0).
+		Height(32).
+		Padding(0, 9).
+		Gap(6).
+		Radius(8).
+		AlignItems(ui.Center).
+		Justify(ui.Start).
+		Disabled(disabled).
+		Label(display).
+		Description(p.Description)
+	if accLabel != display {
+		tile.Tooltip(display)
+	}
+
+	bg := t.Surface.Alpha(0.55)
+	border := t.Border.Alpha(0.55)
+	fg := t.TextMuted
+	iconColor := t.TextMuted
+	weight := 400
+
+	if active {
+		weight = 600
+		fg = t.Text
+		tone := executionPermToneColor(c, p.Tone)
+		switch p.Tone {
+		case PermissionToneWarning:
+			bg = t.Warning.Alpha(0.11)
+			border = t.Warning.Alpha(0.45)
+			iconColor = t.Warning
+		case PermissionToneDanger:
+			bg = t.Danger.Alpha(0.11)
+			border = t.Danger.Alpha(0.45)
+			iconColor = t.Danger
+		case PermissionToneMuted:
+			bg = t.SurfaceHover
+			border = t.Border
+			iconColor = t.Text
+		default:
+			bg = t.Accent.Alpha(0.11)
+			border = t.Accent.Alpha(0.42)
+			iconColor = t.Accent
+			_ = tone
+		}
+	} else if !disabled {
+		tile.Cursor(ui.CursorPointer)
+		if tile.Pressed() {
+			bg = t.SurfacePressed
+			fg = t.Text
+		} else if tile.Hovered() || tile.Focused() {
+			bg = t.SurfaceHover
+			border = t.Border
+			fg = t.Text
+			iconColor = t.Text.Alpha(0.85)
+		}
+	}
+	if disabled {
+		tile.Opacity(0.5)
+	}
+	tile.Background(bg).Border(1, border)
+
+	if !disabled && o.OnPermissionChange != nil {
+		pid := p.ID
+		tile.OnChange(func() {
+			o.OnPermissionChange(pid)
 		})
 	}
+
+	tile.Children(func() {
+		if p.Icon != nil {
+			ui.Icon(c, p.Icon).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
+		}
+		ui.Text(c, display).Grow(1).MinWidth(0).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+		if active {
+			checkColor := iconColor
+			if p.Tone == PermissionToneMuted {
+				checkColor = t.TextMuted
+			}
+			ui.Icon(c, icons.Check()).Size(12, 12).TextColor(checkColor).Shrink(0).AccessHidden(true)
+		}
+	})
 }
 
 func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isUltra bool) {
@@ -890,6 +1379,49 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 	})
 }
 
+func resolveActiveExecutionProvider(state *ExecutionState, o ExecutionOptions, showFavorites bool) string {
+	if len(o.Providers) == 0 {
+		return ""
+	}
+	isValid := func(id string) bool {
+		if id == "" {
+			return false
+		}
+		if id == ExecutionProviderFavorites && showFavorites {
+			return true
+		}
+		_, ok := findExecutionProvider(o.Providers, id)
+		return ok
+	}
+	if isValid(o.ProviderID) {
+		return o.ProviderID
+	}
+	if isValid(state.ActiveProvider) {
+		return state.ActiveProvider
+	}
+	if activeModel, ok := findExecutionModel(o.Models, o.ModelID); ok && isValid(activeModel.ProviderID) {
+		return activeModel.ProviderID
+	}
+	if showFavorites {
+		return ExecutionProviderFavorites
+	}
+	for _, p := range o.Providers {
+		if !p.Disabled {
+			return p.ID
+		}
+	}
+	return o.Providers[0].ID
+}
+
+func findExecutionProvider(providers []ExecutionProvider, id string) (ExecutionProvider, bool) {
+	for _, p := range providers {
+		if p.ID == id && id != "" {
+			return p, true
+		}
+	}
+	return ExecutionProvider{}, false
+}
+
 func findExecutionModel(models []ExecutionModel, id string) (ExecutionModel, bool) {
 	for _, m := range models {
 		if m.ID == id && id != "" {
@@ -926,6 +1458,36 @@ func anyExecutionModelSupportsFast(models []ExecutionModel) bool {
 	return false
 }
 
+func anyExecutionModelFavorite(models []ExecutionModel) bool {
+	for _, m := range models {
+		if m.Favorite {
+			return true
+		}
+	}
+	return false
+}
+
+func filterExecutionModelsByProvider(models []ExecutionModel, providerID string) []ExecutionModel {
+	if providerID == "" {
+		return models
+	}
+	out := make([]ExecutionModel, 0, len(models))
+	if providerID == ExecutionProviderFavorites {
+		for _, m := range models {
+			if m.Favorite {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	for _, m := range models {
+		if m.ProviderID == providerID {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 func filterExecutionModels(models []ExecutionModel, query string) []ExecutionModel {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
@@ -933,7 +1495,7 @@ func filterExecutionModels(models []ExecutionModel, query string) []ExecutionMod
 	}
 	out := make([]ExecutionModel, 0, len(models))
 	for _, m := range models {
-		hay := strings.ToLower(m.Label + " " + m.ShortLabel + " " + m.Provider + " " + m.Meta + " " + m.ID)
+		hay := strings.ToLower(m.Label + " " + m.ShortLabel + " " + m.Provider + " " + m.ProviderID + " " + m.Meta + " " + m.ID)
 		if strings.Contains(hay, q) {
 			out = append(out, m)
 		}
@@ -976,6 +1538,16 @@ func executionModelSubtitle(m ExecutionModel) string {
 	default:
 		return m.Meta
 	}
+}
+
+func executionModelRowSubtitle(m ExecutionModel, includeProvider bool) string {
+	if includeProvider {
+		return executionModelSubtitle(m)
+	}
+	if m.Meta != "" {
+		return m.Meta
+	}
+	return m.Provider
 }
 
 func executionPermToneColor(c *ui.Context, tone ExecutionPermissionTone) ui.Color {

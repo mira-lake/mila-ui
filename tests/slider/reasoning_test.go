@@ -194,3 +194,54 @@ func TestReasoningSliderEdgeCasesAndDisabled(t *testing.T) {
 		t.Fatalf("expected high with 1 change, got selection=%q changes=%d", selected, changes)
 	}
 }
+
+func TestReasoningSliderSixStopsLayoutAndUltraOnly(t *testing.T) {
+	levels := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "low"},
+		{ID: "medium", Label: "Medium", ShortLabel: "med"},
+		{ID: "high", Label: "High", ShortLabel: "high"},
+		{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
+		{ID: "max", Label: "Max", ShortLabel: "max"},
+		{ID: "ultra", Label: "Ultra", ShortLabel: "ultra", Ultra: true, Warning: "Uses more tokens and takes longer"},
+	}
+	selected := "max"
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(288).Padding(0).Children(func() {
+			c.Key("reasoning-6")
+			slider.ReasoningSlider(c, &selected, levels, slider.ReasoningSliderOptions{
+				Label: "Reasoning effort",
+			})
+		})
+	}, 320, 120)
+	tt.Frame()
+	tt.Frame()
+
+	// "max" is not marked Ultra so it must not run continuous ambient glow frames.
+	if tt.FramePending() {
+		t.Fatalf("expected zero pending animation on non-Ultra max stop")
+	}
+
+	// All 6 stop buttons must lay out in ascending X order without overlap and click cleanly.
+	var prevRight float32 = -1
+	for _, lvl := range levels {
+		btn := sliderAccess(t, tt, ui.RoleButton, lvl.Label)
+		if btn.Bounds.W <= 0 || btn.Bounds.H <= 0 {
+			t.Fatalf("stop %q has degenerate bounds: %+v", lvl.ID, btn.Bounds)
+		}
+		if prevRight > 0 && btn.Bounds.X < prevRight-0.5 {
+			t.Fatalf("stop %q overlaps previous stop: prevRight=%.1f curr=%+v", lvl.ID, prevRight, btn.Bounds)
+		}
+		prevRight = btn.Bounds.X + btn.Bounds.W
+		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.Frame()
+		if selected != lvl.ID {
+			t.Fatalf("clicking stop %q selected %q", lvl.ID, selected)
+		}
+	}
+
+	// Ending on genuine Ultra stop activates gentle drift frames.
+	if !tt.FramePending() {
+		t.Fatalf("expected active ambient animation on Ultra stop")
+	}
+}

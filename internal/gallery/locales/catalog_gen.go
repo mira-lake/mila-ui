@@ -36200,6 +36200,34 @@ func (msgs Messages) ComposerToolbarExecLayoutNarrow() string {
 	return Catalog.Format(msgs.locale, "composerToolbarExecLayoutNarrow", nil)
 }
 
+// ComposerToolbarExecLevelSlot returns a localized message.
+func ComposerToolbarExecLevelSlot() string { return In(i18n.Locale()).ComposerToolbarExecLevelSlot() }
+
+// ComposerToolbarExecLevelSlot returns a localized message.
+func (msgs Messages) ComposerToolbarExecLevelSlot() string {
+	return Catalog.Format(msgs.locale, "composerToolbarExecLevelSlot", nil)
+}
+
+// ComposerToolbarExecLevelDefault returns a localized message.
+func ComposerToolbarExecLevelDefault() string {
+	return In(i18n.Locale()).ComposerToolbarExecLevelDefault()
+}
+
+// ComposerToolbarExecLevelDefault returns a localized message.
+func (msgs Messages) ComposerToolbarExecLevelDefault() string {
+	return Catalog.Format(msgs.locale, "composerToolbarExecLevelDefault", nil)
+}
+
+// ComposerToolbarExecLevelCustom returns a localized message.
+func ComposerToolbarExecLevelCustom() string {
+	return In(i18n.Locale()).ComposerToolbarExecLevelCustom()
+}
+
+// ComposerToolbarExecLevelCustom returns a localized message.
+func (msgs Messages) ComposerToolbarExecLevelCustom() string {
+	return Catalog.Format(msgs.locale, "composerToolbarExecLevelCustom", nil)
+}
+
 // ComposerToolbarExecTriggerLabel returns a localized message.
 func ComposerToolbarExecTriggerLabel() string {
 	return In(i18n.Locale()).ComposerToolbarExecTriggerLabel()
@@ -36216,6 +36244,30 @@ func ComposerToolbarExecShowPerm() string { return In(i18n.Locale()).ComposerToo
 // ComposerToolbarExecShowPerm returns a localized message.
 func (msgs Messages) ComposerToolbarExecShowPerm() string {
 	return Catalog.Format(msgs.locale, "composerToolbarExecShowPerm", nil)
+}
+
+// ComposerToolbarPermAuto returns a localized message.
+func ComposerToolbarPermAuto() string { return In(i18n.Locale()).ComposerToolbarPermAuto() }
+
+// ComposerToolbarPermAuto returns a localized message.
+func (msgs Messages) ComposerToolbarPermAuto() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPermAuto", nil)
+}
+
+// ComposerToolbarPermAutoShort returns a localized message.
+func ComposerToolbarPermAutoShort() string { return In(i18n.Locale()).ComposerToolbarPermAutoShort() }
+
+// ComposerToolbarPermAutoShort returns a localized message.
+func (msgs Messages) ComposerToolbarPermAutoShort() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPermAutoShort", nil)
+}
+
+// ComposerToolbarPermAutoDesc returns a localized message.
+func ComposerToolbarPermAutoDesc() string { return In(i18n.Locale()).ComposerToolbarPermAutoDesc() }
+
+// ComposerToolbarPermAutoDesc returns a localized message.
+func (msgs Messages) ComposerToolbarPermAutoDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPermAutoDesc", nil)
 }
 
 // ComposerToolbarPermFull returns a localized message.
@@ -36318,6 +36370,14 @@ func (msgs Messages) ComposerToolbarFieldFast() string {
 	return Catalog.Format(msgs.locale, "composerToolbarFieldFast", nil)
 }
 
+// ComposerToolbarFieldProvider returns a localized message.
+func ComposerToolbarFieldProvider() string { return In(i18n.Locale()).ComposerToolbarFieldProvider() }
+
+// ComposerToolbarFieldProvider returns a localized message.
+func (msgs Messages) ComposerToolbarFieldProvider() string {
+	return Catalog.Format(msgs.locale, "composerToolbarFieldProvider", nil)
+}
+
 // ComposerToolbarFastOn returns a localized message.
 func ComposerToolbarFastOn() string { return In(i18n.Locale()).ComposerToolbarFastOn() }
 
@@ -36332,4 +36392,12 @@ func ComposerToolbarFastOff() string { return In(i18n.Locale()).ComposerToolbarF
 // ComposerToolbarFastOff returns a localized message.
 func (msgs Messages) ComposerToolbarFastOff() string {
 	return Catalog.Format(msgs.locale, "composerToolbarFastOff", nil)
+}
+
+// ComposerToolbarCustomSlotHint returns a localized message.
+func ComposerToolbarCustomSlotHint() string { return In(i18n.Locale()).ComposerToolbarCustomSlotHint() }
+
+// ComposerToolbarCustomSlotHint returns a localized message.
+func (msgs Messages) ComposerToolbarCustomSlotHint() string {
+	return Catalog.Format(msgs.locale, "composerToolbarCustomSlotHint", nil)
 }

@@ -24,12 +24,15 @@ type composerToolbarDemo struct {
 	StandaloneTrigger composer.ExecutionState
 	Context           *meter.ContextCapacityState
 
+	Provider          string
 	Permission        string
 	Model             string
 	Effort            string
 	Fast              bool
+	Favorites         map[string]bool
 	ShowPermInTrigger bool
 	PanelWidthKey     string
+	LevelSlotKey      string
 	Branch            string
 	WidthKey          string
 	WebSearch         bool
@@ -59,11 +62,20 @@ func (d *composerToolbarDemo) seed(locale string) {
 		return
 	}
 	d.Seeded = true
-	d.Permission = "ask"
-	d.Model = "gpt-5.4"
-	d.Effort = "high"
+	d.Provider = "codex"
+	d.Permission = "auto-review"
+	d.Model = "gpt-6.2-sol"
+	d.Effort = "xhigh"
 	d.Fast = false
+	d.Favorites = map[string]bool{
+		"gpt-6.2-sol":        true,
+		"claude-opus-5-5":    true,
+		"gu/gemini-4-neon":   true,
+		"gu/gemini-4-carbon": true,
+		"kimi-code/k3.1-pro": true,
+	}
 	d.PanelWidthKey = "wide"
+	d.LevelSlotKey = "default"
 	d.Branch = "feat/ai-composer"
 	d.WidthKey = "regular"
 	d.WebSearch = true
@@ -95,87 +107,269 @@ func (d *composerToolbarDemo) seed(locale string) {
 	})
 }
 
-func composerToolbarExecutionModels(locale string) []composer.ExecutionModel {
-	low := composerToolbarCopy(locale, "EffortLow")
-	med := composerToolbarCopy(locale, "EffortMedium")
-	high := composerToolbarCopy(locale, "EffortHigh")
-	xhigh := composerToolbarCopy(locale, "EffortXHigh")
-	maxLbl := composerToolbarCopy(locale, "EffortMax")
+func composerToolbarExecutionProviders(locale string) []composer.ExecutionProvider {
+	gpLabel := "Gemini Pro (Personal)"
+	guLabel := "Gemini Ultra (Team)"
+	if strings.HasPrefix(locale, "zh") {
+		gpLabel = "Gemini Pro（个人）"
+		guLabel = "Gemini Ultra（团队）"
+	}
+	return []composer.ExecutionProvider{
+		{ID: "codex", Label: "Codex", Icon: brands.OpenAI()},
+		{ID: "claudeAgent", Label: "Claude", Icon: brands.Claude()},
+		{ID: "opencode", Label: "OpenCode", Icon: brands.OpenCode()},
+		{ID: "gemini-pro", Label: gpLabel, Badge: "GP", Icon: brands.Gemini()},
+		{ID: "gemini-ultra", Label: guLabel, Badge: "GU", Icon: brands.Gemini()},
+		{ID: "kimi31pro", Label: "Kimi 3.1 Pro", Icon: brands.Kimi()},
+	}
+}
+
+func composerToolbarExecutionModels(locale string, favs map[string]bool) []composer.ExecutionModel {
 	ultraWarn := composerToolbarCopy(locale, "EffortUltraWarn")
 
-	gptLevels := []slider.ReasoningLevel{
-		{ID: "low", Label: low},
-		{ID: "medium", Label: med},
-		{ID: "high", Label: high},
-		{ID: "xhigh", Label: xhigh, ShortLabel: maxLbl, Ultra: true, Warning: ultraWarn},
+	// Authentic vendor effort levels for the available providers.
+	// Only genuine ultra / ultrathink stops set Ultra: true.
+	codexLevels := []slider.ReasoningLevel{
+		{ID: "low", Label: "low", ShortLabel: "low"},
+		{ID: "medium", Label: "medium", ShortLabel: "med"},
+		{ID: "high", Label: "high", ShortLabel: "high"},
+		{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
+		{ID: "max", Label: "max", ShortLabel: "max"},
+		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true, Warning: ultraWarn},
 	}
 	claudeLevels := []slider.ReasoningLevel{
-		{ID: "low", Label: low},
-		{ID: "medium", Label: med},
-		{ID: "high", Label: high},
-		{ID: "max", Label: maxLbl, Ultra: true, Warning: ultraWarn},
+		{ID: "low", Label: "low", ShortLabel: "low"},
+		{ID: "medium", Label: "medium", ShortLabel: "med"},
+		{ID: "high", Label: "high", ShortLabel: "high"},
+		{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
+		{ID: "max", Label: "max", ShortLabel: "max"},
+		{ID: "ultrathink", Label: "ultrathink", ShortLabel: "ultra", Ultra: true, Warning: ultraWarn},
+	}
+	flexLevels := []slider.ReasoningLevel{
+		{ID: "none", Label: "none", ShortLabel: "none"},
+		{ID: "low", Label: "low", ShortLabel: "low"},
+		{ID: "medium", Label: "medium", ShortLabel: "med"},
+		{ID: "high", Label: "high", ShortLabel: "high"},
+		{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
+		{ID: "max", Label: "max", ShortLabel: "max"},
+	}
+	geminiUltraLevels := []slider.ReasoningLevel{
+		{ID: "low", Label: "low", ShortLabel: "low"},
+		{ID: "medium", Label: "medium", ShortLabel: "med"},
+		{ID: "high", Label: "high", ShortLabel: "high"},
+		{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
 	}
 	stdLevels := []slider.ReasoningLevel{
-		{ID: "low", Label: low},
-		{ID: "medium", Label: med},
-		{ID: "high", Label: high},
+		{ID: "low", Label: "low", ShortLabel: "low"},
+		{ID: "medium", Label: "medium", ShortLabel: "med"},
+		{ID: "high", Label: "high", ShortLabel: "high"},
+	}
+	kimiLevels := []slider.ReasoningLevel{
+		{ID: "low", Label: "low", ShortLabel: "low"},
+		{ID: "high", Label: "high", ShortLabel: "high"},
+		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true, Warning: ultraWarn},
 	}
 
-	return []composer.ExecutionModel{
+	models := []composer.ExecutionModel{
+		// Codex (OpenAI)
 		{
-			ID:               "gpt-5.4",
-			Label:            "GPT-5.4",
-			ShortLabel:       "GPT-5.4",
-			Provider:         "OpenAI",
-			Meta:             "1M ctx",
-			Icon:             brands.OpenAI(),
-			SupportedEfforts: gptLevels,
-			DefaultEffort:    "high",
-			SupportsFast:     true,
+			ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
+			ProviderID: "codex", Provider: "Codex", Meta: "1M ctx", Icon: brands.OpenAI(),
+			SupportedEfforts: codexLevels, DefaultEffort: "xhigh", SupportsFast: true,
 		},
 		{
-			ID:               "claude-opus-4-6",
-			Label:            "Claude Opus 4.6",
-			ShortLabel:       "Opus 4.6",
-			Provider:         "Anthropic",
-			Meta:             "200k ctx",
-			Icon:             brands.Claude(),
-			SupportedEfforts: claudeLevels,
-			DefaultEffort:    "high",
-			SupportsFast:     true,
+			ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
+			ProviderID: "codex", Provider: "Codex", Meta: "400k ctx", Icon: brands.OpenAI(),
+			SupportedEfforts: codexLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 		{
-			ID:               "gemini-3.1-pro",
-			Label:            "Gemini 3.1 Pro",
-			ShortLabel:       "Gemini Pro",
-			Provider:         "Google",
-			Meta:             "1M ctx",
-			Icon:             brands.Gemini(),
-			SupportedEfforts: stdLevels,
-			DefaultEffort:    "high",
-			SupportsFast:     true,
+			ID: "gpt-6.1-terra", Label: "GPT-6.1 Terra", ShortLabel: "GPT-6.1 Terra",
+			ProviderID: "codex", Provider: "Codex", Meta: "256k ctx", Icon: brands.OpenAI(),
+			SupportedEfforts: codexLevels, DefaultEffort: "medium", SupportsFast: true,
+		},
+
+		// Claude (Anthropic)
+		{
+			ID: "claude-opus-5-5", Label: "Claude Opus 5.5", ShortLabel: "Opus 5.5",
+			ProviderID: "claudeAgent", Provider: "Claude", Meta: "1M ctx", Icon: brands.Claude(),
+			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 		{
-			ID:               "kimi-k2.5",
-			Label:            "Kimi K2.5",
-			ShortLabel:       "Kimi K2.5",
-			Provider:         "Moonshot",
-			Meta:             "256k ctx",
-			Icon:             brands.Kimi(),
-			SupportedEfforts: stdLevels,
-			DefaultEffort:    "medium",
-			SupportsFast:     false,
+			ID: "claude-sonnet-5-5", Label: "Claude Sonnet 5.5", ShortLabel: "Sonnet 5.5",
+			ProviderID: "claudeAgent", Provider: "Claude", Meta: "1M ctx", Icon: brands.Claude(),
+			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 		{
-			ID:           "qwen3-coder-flash",
-			Label:        "Qwen3 Coder Flash",
-			ShortLabel:   "Qwen3 Flash",
-			Provider:     "Qwen",
-			Meta:         "128k ctx",
-			Icon:         brands.Qwen(),
+			ID: "claude-fable-5-2", Label: "Claude Fable 5.2", ShortLabel: "Fable 5.2",
+			ProviderID: "claudeAgent", Provider: "Claude", Meta: "200k ctx", Icon: brands.Claude(),
+			SupportedEfforts: claudeLevels, DefaultEffort: "medium", SupportsFast: false,
+		},
+		{
+			ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5", ShortLabel: "Haiku 5.5",
+			ProviderID: "claudeAgent", Provider: "Claude", Meta: "200k ctx", Icon: brands.Claude(),
 			SupportsFast: false,
 		},
+
+		// OpenCode (18 realistic multi-vendor models to demonstrate rail scalability)
+		{
+			ID: "openai/gpt-6.1-terra-flex", Label: "GPT-6.1 Terra Flex", ShortLabel: "Terra Flex",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 256k", Icon: brands.OpenAI(),
+			SupportedEfforts: flexLevels, DefaultEffort: "medium", SupportsFast: true,
+		},
+		{
+			ID: "openai/gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 1M", Icon: brands.OpenAI(),
+			SupportedEfforts: codexLevels, DefaultEffort: "high", SupportsFast: true,
+		},
+		{
+			ID: "openai/gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 400k", Icon: brands.OpenAI(),
+			SupportedEfforts: codexLevels, DefaultEffort: "high", SupportsFast: true,
+		},
+		{
+			ID: "openai/gpt-6.2-astra-fast", Label: "GPT-6.2 Astra Fast", ShortLabel: "Astra Fast",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · fast", Icon: brands.OpenAI(),
+			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: true,
+		},
+		{
+			ID: "openai/gpt-6.2-astra-pro", Label: "GPT-6.2 Astra Pro", ShortLabel: "Astra Pro",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 1M", Icon: brands.OpenAI(),
+			SupportedEfforts: codexLevels, DefaultEffort: "xhigh", SupportsFast: true,
+		},
+		{
+			ID: "openai/gpt-6.2-astra-ultrafast", Label: "GPT-6.2 Astra Ultrafast", ShortLabel: "Astra UltraFast",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · ultra-low latency", Icon: brands.OpenAI(),
+			SupportedEfforts: stdLevels, DefaultEffort: "low", SupportsFast: true,
+		},
+		{
+			ID: "opencode-go/deepseek-v4.1-flash", Label: "DeepSeek V4.1 Flash", ShortLabel: "DeepSeek 4.1",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "opencode-go · 256k", Icon: brands.OpenCode(),
+			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: true,
+		},
+		{
+			ID: "opencode-go/deepseek-v4.1-r1", Label: "DeepSeek V4.1 R1", ShortLabel: "DeepSeek R1",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "opencode-go · reasoning", Icon: brands.OpenCode(),
+			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: false,
+		},
+		{
+			ID: "opencode-go/glm-5.3", Label: "GLM-5.3", ShortLabel: "GLM-5.3",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "opencode-go · 256k", Icon: brands.OpenCode(),
+			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: false,
+		},
+		{
+			ID: "opencode-go/glm-5.3-flash", Label: "GLM-5.3 Flash", ShortLabel: "GLM-5.3 Flash",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "opencode-go · 128k", Icon: brands.OpenCode(),
+			SupportsFast: false,
+		},
+		{
+			ID: "anthropic/claude-opus-5-5", Label: "Claude Opus 5.5", ShortLabel: "Opus 5.5",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "anthropic · 1M", Icon: brands.Claude(),
+			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: true,
+		},
+		{
+			ID: "anthropic/claude-sonnet-5-5", Label: "Claude Sonnet 5.5", ShortLabel: "Sonnet 5.5",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "anthropic · 1M", Icon: brands.Claude(),
+			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: false,
+		},
+		{
+			ID: "google/gemini-4-neon", Label: "Gemini 4 Neon", ShortLabel: "Gemini 4 Neon",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "google · 2M", Icon: brands.Gemini(),
+			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: true,
+		},
+		{
+			ID: "google/gemini-3.8-flash", Label: "Gemini 3.8 Flash", ShortLabel: "Gemini 3.8",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "google · 1M", Icon: brands.Gemini(),
+			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: true,
+		},
+		{
+			ID: "qwen/qwen3-coder-480b", Label: "Qwen3 Coder 480B", ShortLabel: "Qwen3 480B",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "qwen · 256k", Icon: brands.Qwen(),
+			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
+		},
+		{
+			ID: "qwen/qwen3-coder-flash", Label: "Qwen3 Coder Flash", ShortLabel: "Qwen3 Flash",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "qwen · 128k", Icon: brands.Qwen(),
+			SupportsFast: false,
+		},
+		{
+			ID: "moonshot/kimi-standard", Label: "Kimi Standard", ShortLabel: "Kimi K3.1",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "moonshot · 256k", Icon: brands.Kimi(),
+			SupportedEfforts: kimiLevels, DefaultEffort: "high", SupportsFast: false,
+		},
+		{
+			ID: "volcengine/doubao-seed-2.0", Label: "Doubao Seed 2.0", ShortLabel: "Doubao 2.0",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "volcengine · 256k", Icon: brands.Volcengine(),
+			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: false,
+		},
+
+		// Gemini Pro (Personal) [GP]
+		{
+			ID: "gp/gemini-3.8-flash", Label: "Gemini 3.8 Flash", ShortLabel: "Gemini 3.8",
+			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "1M ctx", Icon: brands.Gemini(),
+			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: true,
+		},
+		{
+			ID: "gp/claude-sonnet-4-6", Label: "Claude Sonnet 4.6", ShortLabel: "Sonnet 4.6",
+			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "200k ctx", Icon: brands.Claude(),
+			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
+		},
+		{
+			ID: "gp/claude-opus-4-6-thinking", Label: "Claude Opus 4.6 Thinking", ShortLabel: "Opus 4.6",
+			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "200k ctx", Icon: brands.Claude(),
+			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
+		},
+		{
+			ID: "gp/gpt-oss-120b-medium", Label: "GPT-OSS 120B", ShortLabel: "GPT-OSS 120B",
+			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "128k ctx", Icon: brands.OpenAI(),
+			SupportsFast: false,
+		},
+
+		// Gemini Ultra (Team) [GU]
+		{
+			ID: "gu/gemini-4-neon", Label: "Gemini 4 Neon", ShortLabel: "Gemini 4 Neon",
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "2M ctx", Icon: brands.Gemini(),
+			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: true,
+		},
+		{
+			ID: "gu/gemini-4-carbon", Label: "Gemini 4 Carbon", ShortLabel: "Gemini 4 Carbon",
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "2M ctx", Icon: brands.Gemini(),
+			SupportedEfforts: geminiUltraLevels, DefaultEffort: "medium", SupportsFast: true,
+		},
+		{
+			ID: "gu/gemini-4-argon", Label: "Gemini 4 Argon", ShortLabel: "Gemini 4 Argon",
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "1M ctx", Icon: brands.Gemini(),
+			SupportedEfforts: geminiUltraLevels, DefaultEffort: "medium", SupportsFast: true,
+		},
+		{
+			ID: "gu/gemini-4-hydrogen", Label: "Gemini 4 Hydrogen", ShortLabel: "Gemini 4 Hydrogen",
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "1M ctx", Icon: brands.Gemini(),
+			SupportedEfforts: stdLevels, DefaultEffort: "low", SupportsFast: true,
+		},
+		{
+			ID: "gu/claude-opus-5-5", Label: "Claude Opus 5.5", ShortLabel: "Opus 5.5 (GU)",
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "1M ctx", Icon: brands.Claude(),
+			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
+		},
+
+		// Kimi 3.1 Pro
+		{
+			ID: "kimi-code/k3.1-pro", Label: "Kimi Standard", ShortLabel: "Kimi K3.1",
+			ProviderID: "kimi31pro", Provider: "Kimi 3.1 Pro", Meta: "256k ctx", Icon: brands.Kimi(),
+			SupportedEfforts: kimiLevels, DefaultEffort: "high", SupportsFast: false,
+		},
 	}
+
+	favRank := 0
+	for i := range models {
+		if favs != nil && favs[models[i].ID] {
+			models[i].Favorite = true
+			favRank++
+			if favRank <= 5 {
+				models[i].Shortcut = fmt.Sprintf("Ctrl+%d", favRank)
+			}
+		}
+	}
+	return models
 }
 
 func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPermission {
@@ -197,7 +391,15 @@ func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPerm
 			Tone:        composer.PermissionToneDefault,
 		},
 		{
-			ID:          "full",
+			ID:          "auto-review",
+			Label:       composerToolbarCopy(locale, "PermAuto"),
+			ShortLabel:  composerToolbarCopy(locale, "PermAutoShort"),
+			Description: composerToolbarCopy(locale, "PermAutoDesc"),
+			Icon:        icons.ShieldCheck(),
+			Tone:        composer.PermissionToneDefault,
+		},
+		{
+			ID:          "full-access",
 			Label:       composerToolbarCopy(locale, "PermFull"),
 			ShortLabel:  composerToolbarCopy(locale, "PermFullShort"),
 			Description: composerToolbarCopy(locale, "PermFullDesc"),
@@ -229,10 +431,116 @@ func (d *composerToolbarDemo) syncModelEffort(models []composer.ExecutionModel) 
 	}
 }
 
+// renderDemoCustomLevelSlot demonstrates replacing the built-in 24-DIP capsule
+// ReasoningSlider with a custom stepped energy-block control via RenderLevel.
+func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
+	return func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+		t := c.Theme()
+		if len(ctx.Levels) == 0 {
+			ui.Row(c).FillWidth().Height(58).Padding(0, 12).Gap(8).Radius(10).
+				AlignItems(ui.Center).Justify(ui.Center).
+				Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
+				Children(func() {
+					ui.Icon(c, icons.Sparkles()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+					ui.Text(c, composerToolbarCopy(locale, "EffortHidden")).FontSize(12).TextColor(t.TextMuted).SingleLine()
+				})
+			return
+		}
+
+		activeIdx := -1
+		for i, lvl := range ctx.Levels {
+			if lvl.ID == ctx.SelectedID {
+				activeIdx = i
+				break
+			}
+		}
+		isUltra := ctx.HasActiveLevel && ctx.ActiveLevel.Ultra
+
+		ui.Column(c).FillWidth().Gap(6).Children(func() {
+			ui.Row(c).FillWidth().Gap(4).AlignItems(ui.End).Height(38).Children(func() {
+				n := len(ctx.Levels)
+				for i, lvl := range ctx.Levels {
+					item := lvl
+					filled := activeIdx >= 0 && i <= activeIdx
+					selected := i == activeIdx
+					barH := float32(12) + float32(i)*float32(18)/float32(max(1, n-1))
+
+					c.Key("custom-step-" + item.ID)
+					btn := ui.ButtonBase(c).
+						Grow(1).MinWidth(0).Height(38).
+						Column().AlignItems(ui.Center).Justify(ui.End).Gap(4).
+						Radius(6).Disabled(ctx.Disabled).Selected(selected).
+						Label(item.Label)
+					if !ctx.Disabled {
+						btn.Cursor(ui.CursorPointer)
+						if btn.Hovered() {
+							btn.Background(t.SurfaceHover)
+						}
+						btn.OnClick(func() {
+							if ctx.OnSelect != nil {
+								ctx.OnSelect(item.ID)
+							}
+						})
+					}
+					btn.Children(func() {
+						barColor := t.Border.Alpha(0.6)
+						if filled {
+							switch {
+							case item.Ultra || isUltra:
+								barColor = ui.RGB(152, 89, 239)
+							case ctx.Fast:
+								barColor = ui.RGB(2, 133, 255)
+							default:
+								barColor = ui.RGB(14, 143, 255)
+							}
+						}
+						ui.Box(c).FillWidth().Margin(0, 4).Height(barH).Radius(4).Background(barColor).AccessHidden(true)
+						lbl := item.ShortLabel
+						if lbl == "" {
+							lbl = item.Label
+						}
+						lblColor := t.TextMuted
+						weight := 400
+						if selected {
+							lblColor = t.Text
+							weight = 600
+							if item.Ultra {
+								lblColor = ui.RGB(152, 89, 239)
+								if t.Dark {
+									lblColor = ui.RGB(189, 164, 255)
+								}
+							}
+						}
+						ui.Text(c, lbl).FontSize(10).FontWeight(weight).TextColor(lblColor).SingleLine().AccessHidden(true)
+					})
+				}
+			})
+			ui.Text(c, composerToolbarCopy(locale, "CustomSlotHint")).
+				FontSize(11).TextColor(t.TextMuted.Alpha(0.85)).SingleLine()
+		})
+	}
+}
+
 func (d *composerToolbarDemo) executionOptions(locale string) composer.ExecutionOptions {
-	models := composerToolbarExecutionModels(locale)
+	models := composerToolbarExecutionModels(locale, d.Favorites)
 	d.syncModelEffort(models)
+
+	var customRenderer composer.ExecutionLevelRenderer
+	if d.LevelSlotKey == "custom" {
+		customRenderer = renderDemoCustomLevelSlot(locale)
+	}
+
 	return composer.ExecutionOptions{
+		Providers:  composerToolbarExecutionProviders(locale),
+		ProviderID: d.Provider,
+		OnProviderChange: func(id string) {
+			d.Provider = id
+			d.LastAction = "provider"
+			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
+				"field": composerToolbarCopy(locale, "FieldProvider"),
+				"value": id,
+			})
+		},
 		Models:  models,
 		ModelID: d.Model,
 		OnModelChange: func(id string) {
@@ -244,6 +552,12 @@ func (d *composerToolbarDemo) executionOptions(locale string) composer.Execution
 				"value": id,
 			})
 		},
+		OnToggleFavorite: func(modelID string) {
+			if d.Favorites == nil {
+				d.Favorites = map[string]bool{}
+			}
+			d.Favorites[modelID] = !d.Favorites[modelID]
+		},
 		Effort: d.Effort,
 		OnEffortChange: func(id string) {
 			d.Effort = id
@@ -253,7 +567,8 @@ func (d *composerToolbarDemo) executionOptions(locale string) composer.Execution
 				"value": id,
 			})
 		},
-		Fast: d.Fast,
+		RenderLevel: customRenderer,
+		Fast:        d.Fast,
 		OnFastChange: func(on bool) {
 			d.Fast = on
 			d.LastAction = "fast"
@@ -366,7 +681,7 @@ func (d *composerToolbarDemo) feedback(locale string) string {
 		pinned = composerToolbarCopy(locale, "None")
 	}
 	effort := d.Effort
-	for _, m := range composerToolbarExecutionModels(locale) {
+	for _, m := range composerToolbarExecutionModels(locale, d.Favorites) {
 		if m.ID == d.Model && len(m.SupportedEfforts) == 0 {
 			effort = composerToolbarCopy(locale, "EffortHidden")
 			break
@@ -533,7 +848,7 @@ func renderStandaloneExecutionBox(c *ui.Context, d *composerToolbarDemo) {
 	locale := c.Locale()
 	d.seed(locale)
 	execOpts := d.executionOptions(locale)
-	panelW := float32(520)
+	panelW := float32(600)
 	if d.PanelWidthKey == "narrow" {
 		panelW = 340
 	}
@@ -557,14 +872,19 @@ func renderStandaloneExecutionBox(c *ui.Context, d *composerToolbarDemo) {
 
 func composerExecutionUsageSnippet() string {
 	return `composer.ExecutionPicker(c, &execState, composer.ExecutionOptions{
-	Models:             models, // each with SupportedEfforts []slider.ReasoningLevel & SupportsFast
+	Providers:          providers, // vertical icon rail + ★ Favorites
+	ProviderID:         providerID,
+	OnProviderChange:   setProvider,
+	Models:             models,    // 6-stop efforts, Favorite, optional per-model RenderLevel
 	ModelID:            modelID,
 	OnModelChange:      setModel,
+	OnToggleFavorite:   toggleFav,
 	Effort:             effortID,
 	OnEffortChange:     setEffort,
+	RenderLevel:        nil,       // nil = default 24-DIP capsule ReasoningSlider
 	Fast:               fastOn,
 	OnFastChange:       setFast,
-	Permissions:        permissions,
+	Permissions:        permissions, // <=3 segmented bar; 4+ auto 2x2 radio grid
 	PermissionID:       permID,
 	OnPermissionChange: setPerm,
 })`
@@ -580,9 +900,11 @@ func composerToolbarUsageSnippet() string {
 		OnAction:       handleAction,
 		OnPinnedChange: savePinnedIDs,
 		Execution: composer.ExecutionOptions{
+			Providers:          providers,
 			Models:             models,
 			ModelID:            model,
 			OnModelChange:      setModel,
+			OnToggleFavorite:   toggleFav,
 			Effort:             effort,
 			OnEffortChange:     setEffort,
 			Fast:               fast,
@@ -640,6 +962,20 @@ func (s *State) composerToolbarSections() []documentSection {
 							})
 						})
 
+						c.Key("exec-level-slot-mode")
+						ui.Column(c).FillWidth().Gap(6).Children(func() {
+							ui.Text(c, composerToolbarCopy(locale, "ExecLevelSlot")).
+								FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							segmented.Segmented(c, &d.LevelSlotKey, []segmented.SegmentOption{
+								{ID: "default", Label: composerToolbarCopy(locale, "ExecLevelDefault")},
+								{ID: "custom", Label: composerToolbarCopy(locale, "ExecLevelCustom")},
+							}, segmented.SegmentedOptions{
+								Label:    composerToolbarCopy(locale, "ExecLevelSlot"),
+								Size:     button.Small,
+								OnChange: func(string) { c.After(0) },
+							})
+						})
+
 						c.Key("exec-quick-toggles")
 						ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 							c.Key("toggle-perm-label")
@@ -652,9 +988,16 @@ func (s *State) composerToolbarSections() []documentSection {
 							button.Button(c, "Ultra + Fast", button.ButtonOptions{
 								Style: button.ButtonStyle{Size: button.Small},
 							}).OnClick(func() {
-								d.Model = "gpt-5.4"
-								d.Effort = "xhigh"
+								d.Provider = "codex"
+								d.Model = "gpt-6.2-sol"
+								d.Effort = "ultra"
 								d.Fast = true
+							})
+							c.Key("preset-opencode")
+							button.Button(c, "OpenCode (18)", button.ButtonOptions{
+								Style: button.ButtonStyle{Size: button.Small},
+							}).OnClick(func() {
+								d.Provider = "opencode"
 							})
 						})
 					},
@@ -724,10 +1067,12 @@ func (s *State) composerToolbarSections() []documentSection {
 							button.Button(c, composerToolbarCopy(locale, "SwitchNoEffort"), button.ButtonOptions{
 								Style: button.ButtonStyle{Size: button.Small},
 							}).OnClick(func() {
-								if d.Model == "qwen3-coder-flash" {
-									d.Model = "gpt-5.4"
+								if d.Model == "claude-haiku-5-5" {
+									d.Provider = "codex"
+									d.Model = "gpt-6.2-sol"
 								} else {
-									d.Model = "qwen3-coder-flash"
+									d.Provider = "claudeAgent"
+									d.Model = "claude-haiku-5-5"
 								}
 								d.LastAction = "model"
 								d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{

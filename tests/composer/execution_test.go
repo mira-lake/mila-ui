@@ -391,3 +391,227 @@ func TestComposerToolbarExecutionPlacement(t *testing.T) {
 		t.Fatalf("disabling Composer should close ExecutionPicker popover")
 	}
 }
+
+func TestExecutionPanelProviderRailFavoritesAndGlobalSearch(t *testing.T) {
+	providers := []composer.ExecutionProvider{
+		{ID: "codex", Label: "Codex", Icon: brands.OpenAI()},
+		{ID: "claude", Label: "Claude", Icon: brands.Claude()},
+		{ID: "opencode", Label: "OpenCode", Icon: brands.OpenCode()},
+		{ID: "gemini-ultra", Label: "Gemini Ultra", Badge: "GU", Icon: brands.Gemini()},
+	}
+	favorites := map[string]bool{
+		"gpt-6.2-sol":   true,
+		"gemini-4-neon": true,
+	}
+	buildModels := func() []composer.ExecutionModel {
+		return []composer.ExecutionModel{
+			{ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ProviderID: "codex", Provider: "Codex", Icon: brands.OpenAI(), Favorite: favorites["gpt-6.2-sol"]},
+			{ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ProviderID: "codex", Provider: "Codex", Icon: brands.OpenAI(), Favorite: favorites["gpt-6.2-astra"]},
+			{ID: "claude-opus-5-5", Label: "Claude Opus 5.5", ProviderID: "claude", Provider: "Claude", Icon: brands.Claude(), Favorite: favorites["claude-opus-5-5"]},
+			{ID: "opencode-glm-5.3", Label: "GLM-5.3", ProviderID: "opencode", Provider: "OpenCode", Icon: brands.OpenCode(), Favorite: favorites["opencode-glm-5.3"]},
+			{ID: "opencode-ds-4.1", Label: "DeepSeek V4.1", ProviderID: "opencode", Provider: "OpenCode", Icon: brands.OpenCode(), Favorite: favorites["opencode-ds-4.1"]},
+			{ID: "gemini-4-neon", Label: "Gemini 4 Neon", ProviderID: "gemini-ultra", Provider: "Gemini Ultra", Icon: brands.Gemini(), Favorite: favorites["gemini-4-neon"]},
+		}
+	}
+
+	execState := &composer.ExecutionState{}
+	modelID := "gpt-6.2-sol"
+	var lastProvider string
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).FillWidth().Padding(16).Children(func() {
+			c.Key("panel-providers")
+			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+				Providers:        providers,
+				OnProviderChange: func(id string) { lastProvider = id },
+				Models:           buildModels(),
+				ModelID:          modelID,
+				OnModelChange:    func(id string) { modelID = id },
+				OnToggleFavorite: func(id string) { favorites[id] = !favorites[id] },
+			}, 0)
+		})
+	}, 660, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Initial scope follows the active model's provider ("codex").
+	if _, ok := tt.AccessByRole(ui.RoleOption, "GPT-6.2 Sol"); !ok {
+		t.Fatalf("expected Codex model GPT-6.2 Sol visible in initial scope")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleOption, "GLM-5.3"); ok {
+		t.Fatalf("OpenCode model GLM-5.3 should not appear under Codex provider tab")
+	}
+
+	// Switch to OpenCode in the vertical provider rail.
+	ocBtn, ok := tt.AccessByRole(ui.RoleButton, "OpenCode")
+	if !ok {
+		t.Fatalf("missing OpenCode button in provider rail")
+	}
+	tt.ClickAt(ocBtn.Bounds.X+ocBtn.Bounds.W/2, ocBtn.Bounds.Y+ocBtn.Bounds.H/2)
+	tt.Frame()
+	if lastProvider != "opencode" {
+		t.Fatalf("expected OnProviderChange(opencode), got %q", lastProvider)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleOption, "GLM-5.3"); !ok {
+		t.Fatalf("expected GLM-5.3 under OpenCode provider tab")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleOption, "GPT-6.2 Sol"); ok {
+		t.Fatalf("Codex model should not appear under OpenCode tab when search is empty")
+	}
+
+	// Global search spans all providers even while OpenCode tab is active.
+	search, ok := tt.Access("Search models…")
+	if !ok {
+		t.Fatalf("missing search input")
+	}
+	tt.ClickAt(search.Bounds.X+search.Bounds.W/2, search.Bounds.Y+search.Bounds.H/2)
+	tt.Type("opus")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleOption, "Claude Opus 5.5"); !ok {
+		t.Fatalf("global search from OpenCode tab failed to match Claude Opus 5.5")
+	}
+
+	// Switch to Favorites tab (clears search) and unstar Gemini 4 Neon.
+	favBtn, ok := tt.AccessByRole(ui.RoleButton, "Favorites")
+	if !ok {
+		t.Fatalf("missing Favorites button in provider rail")
+	}
+	tt.ClickAt(favBtn.Bounds.X+favBtn.Bounds.W/2, favBtn.Bounds.Y+favBtn.Bounds.H/2)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleOption, "Gemini 4 Neon"); !ok {
+		t.Fatalf("expected starred Gemini 4 Neon in Favorites view")
+	}
+	unpinBtn, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Gemini 4 Neon")
+	if !ok {
+		t.Fatalf("missing unstar button on favorited model row")
+	}
+	tt.ClickAt(unpinBtn.Bounds.X+unpinBtn.Bounds.W/2, unpinBtn.Bounds.Y+unpinBtn.Bounds.H/2)
+	tt.Frame()
+	if favorites["gemini-4-neon"] {
+		t.Fatalf("expected clicking unstar button to remove gemini-4-neon from favorites")
+	}
+}
+
+func TestExecutionPanelFourPermissionsGridAndCustomLevelSlot(t *testing.T) {
+	perms := []composer.ExecutionPermission{
+		{ID: "read-only", Label: "Read-only", ShortLabel: "Read-only", Description: "Inspect without writes", Icon: icons.Eye(), Tone: composer.PermissionToneMuted},
+		{ID: "ask", Label: "Ask before edits", ShortLabel: "Ask", Description: "Prompt before writes", Icon: icons.Shield(), Tone: composer.PermissionToneDefault},
+		{ID: "auto-review", Label: "Auto Review", ShortLabel: "Auto Review", Description: "Auto-approve safe changes", Icon: icons.ShieldCheck(), Tone: composer.PermissionToneDefault},
+		{ID: "full-access", Label: "Full Access", ShortLabel: "Full", Description: "Run tools without prompts", Icon: icons.ShieldAlert(), Tone: composer.PermissionToneWarning},
+	}
+	efforts := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low"},
+		{ID: "high", Label: "High"},
+		{ID: "ultra", Label: "Ultra", Ultra: true},
+	}
+
+	var customRendererCalls int
+	var modelOverrideCalls int
+	models := []composer.ExecutionModel{
+		{
+			ID:               "gpt-6.2-sol",
+			Label:            "GPT-6.2 Sol",
+			SupportedEfforts: efforts,
+			SupportsFast:     true,
+		},
+		{
+			ID:               "kimi-standard",
+			Label:            "Kimi Standard",
+			SupportedEfforts: efforts,
+			RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+				modelOverrideCalls++
+				c.Key("kimi-night-sky")
+				ui.ButtonBase(c).Size(140, 24).Label("Kimi Night Sky Ultra").OnClick(func() {
+					ctx.OnSelect("ultra")
+				})
+			},
+		},
+	}
+
+	execState := &composer.ExecutionState{}
+	modelID := "gpt-6.2-sol"
+	effort := "high"
+	permID := "ask"
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).FillWidth().Padding(16).Children(func() {
+			c.Key("panel-4perm-custom")
+			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+				Models:             models,
+				ModelID:            modelID,
+				OnModelChange:      func(id string) { modelID = id },
+				Effort:             effort,
+				OnEffortChange:     func(id string) { effort = id },
+				Permissions:        perms,
+				PermissionID:       permID,
+				OnPermissionChange: func(id string) { permID = id },
+				RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+					customRendererCalls++
+					c.Key("custom-level-block")
+					ui.Row(c).Gap(6).Children(func() {
+						for _, lvl := range ctx.Levels {
+							l := lvl
+							c.Key(l.ID)
+							ui.ButtonBase(c).Size(72, 24).Label("Custom " + l.Label).OnClick(func() {
+								ctx.OnSelect(l.ID)
+							})
+						}
+					})
+				},
+			}, 560)
+		})
+	}, 620, 560)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// ExecutionOptions.RenderLevel replaced the default ReasoningSlider.
+	if customRendererCalls == 0 {
+		t.Fatalf("expected ExecutionOptions.RenderLevel to be invoked")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
+		t.Fatalf("default ReasoningSlider should not render when RenderLevel is supplied")
+	}
+	customUltra, ok := tt.AccessByRole(ui.RoleButton, "Custom Ultra")
+	if !ok {
+		t.Fatalf("missing custom level block button")
+	}
+	tt.ClickAt(customUltra.Bounds.X+customUltra.Bounds.W/2, customUltra.Bounds.Y+customUltra.Bounds.H/2)
+	tt.Frame()
+	if effort != "ultra" {
+		t.Fatalf("custom level block click: got effort=%q want ultra", effort)
+	}
+
+	// 4 permissions lay out in a 2x2 radio tile grid (row 1: Read-only & Ask; row 2: Auto Review & Full Access).
+	roTile, ok := tt.AccessByRole(ui.RoleRadio, "Read-only")
+	if !ok {
+		t.Fatalf("missing Read-only radio tile")
+	}
+	autoTile, ok := tt.AccessByRole(ui.RoleRadio, "Auto Review")
+	if !ok {
+		t.Fatalf("missing Auto Review radio tile")
+	}
+	if autoTile.Bounds.Y <= roTile.Bounds.Y+roTile.Bounds.H-2 {
+		t.Fatalf("expected Auto Review on row 2 below Read-only: ro=%+v auto=%+v", roTile.Bounds, autoTile.Bounds)
+	}
+	tt.ClickAt(autoTile.Bounds.X+autoTile.Bounds.W/2, autoTile.Bounds.Y+autoTile.Bounds.H/2)
+	tt.Frame()
+	if permID != "auto-review" {
+		t.Fatalf("clicking Auto Review tile: got permID=%q want auto-review", permID)
+	}
+
+	// Per-model ExecutionModel.RenderLevel overrides ExecutionOptions.RenderLevel.
+	kimiOpt, ok := tt.AccessByRole(ui.RoleOption, "Kimi Standard")
+	if !ok {
+		t.Fatalf("missing Kimi Standard option")
+	}
+	tt.ClickAt(kimiOpt.Bounds.X+kimiOpt.Bounds.W/2, kimiOpt.Bounds.Y+kimiOpt.Bounds.H/2)
+	tt.Frame()
+	if modelOverrideCalls == 0 {
+		t.Fatalf("expected per-model RenderLevel override to be invoked")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Kimi Night Sky Ultra"); !ok {
+		t.Fatalf("missing per-model custom level control")
+	}
+}

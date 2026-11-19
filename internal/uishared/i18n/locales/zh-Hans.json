@@ -1320,5 +1320,31 @@
   "composerExecEffortHint": "拖动或按方向键调节当前会话推理深度",
   "composerExecEffortUnsupported": "该模型自动推理 · 无需调节思考等级",
   "composerExecModelEmpty": "未找到匹配模型",
-  "composerExecSelectModel": "选择模型"
+  "composerExecSelectModel": "选择模型",
+  "composerExecFavorites": "常用收藏",
+  "composerExecAllProviders": "全部渠道",
+  "composerExecPinFavorite": "收藏 {label}",
+  "@composerExecPinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecUnpinFavorite": "取消收藏 {label}",
+  "@composerExecUnpinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderCount": "{count} 个模型",
+  "@composerExecProviderCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  }
 }
