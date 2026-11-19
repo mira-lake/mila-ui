@@ -29,7 +29,6 @@ type ActivityHeatmapState struct {
 	days     []HeatmapDay
 	dates    []time.Time
 	summary  HeatmapSummary
-	revision uint64
 }
 
 // Replace runs on the owning UI thread and adopts an inclusive range of 1–366 days. Missing dates mean zero;
@@ -100,7 +99,6 @@ func (s *ActivityHeatmapState) Replace(start, end string, days []HeatmapDay) err
 		return fmt.Errorf("heatmap total exceeds the numeric range")
 	}
 	s.days, s.dates, s.summary = snapshot, dates, summary
-	s.revision++
 	if !selectedExists {
 		s.Selected = ""
 	}
