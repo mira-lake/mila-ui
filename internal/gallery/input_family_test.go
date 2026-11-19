@@ -128,6 +128,91 @@ func TestInputCodeGalleryCompositionAndPasteKeepOriginalDraft(t *testing.T) {
 	}
 }
 
+func TestInputCodeGalleryPasteInLastCellAllowsImmediateReplacement(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/input-code")
+	tt := ui.NewTester(s.View, 390, 844)
+	d := inputExampleState(&s.InputFamily.Examples, "code-digits")
+	mustClick(t, tt, "数字验证码第6位")
+	tt.SetClipboard("12-34 56")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	if d.Code.Value() != "123456" || !tt.Focused("数字验证码第6位") {
+		t.Fatalf("paste changed the target cell or lost digits: %q", d.Code.Cells)
+	}
+	tt.Type("9")
+	if d.Code.Value() != "123459" {
+		t.Fatalf("pasted cell could not be replaced: %q", d.Code.Cells)
+	}
+}
+
+func TestInputActionGalleryReadOnlyDraftCanBeSubmittedByKeyboard(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/input-action")
+	tt := ui.NewTester(s.View, 390, 844)
+	d := inputExampleState(&s.InputFamily.Examples, "action-text")
+	mustClick(t, tt, "提交内容")
+	tt.Type("synthetic draft")
+	mustClick(t, tt, "只读此示例")
+	mustClick(t, tt, "提交内容")
+	tt.Key(0, ui.KeyEnter)
+	if d.Sent != "synthetic draft" || d.Value != d.Sent {
+		t.Fatalf("Enter did not submit the unchanged read-only draft: sent=%q value=%q", d.Sent, d.Value)
+	}
+}
+
+func TestInputNumberGalleryCompactKeyboardAndNativeFeedback(t *testing.T) {
+	const width = 390
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/input-number")
+	tt := ui.NewTester(s.View, width, 844)
+	tt.SetLocale("en")
+	d := inputExampleState(&s.InputFamily.Examples, "number")
+	editor, ok := tt.AccessByRole(ui.RoleTextField, "")
+	if !ok || editor.Value != "5" || editor.Bounds.W <= 0 {
+		t.Fatalf("missing compact integer editor: %+v", editor)
+	}
+	for _, label := range []string{"Decrease", "Increase"} {
+		step, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || step.Bounds.W <= 0 || step.Bounds.X < 0 ||
+			step.Bounds.X+step.Bounds.W > width || step.Bounds.Y < editor.Bounds.Y ||
+			step.Bounds.Y+step.Bounds.H > editor.Bounds.Y+editor.Bounds.H {
+			t.Fatalf("%s is outside the compact editor row: editor=%+v button=%+v", label, editor.Bounds, step.Bounds)
+		}
+	}
+	tt.ClickAt(editor.Bounds.X+8, editor.Bounds.Y+editor.Bounds.H/2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("3.5")
+	editor, _ = tt.AccessByRole(ui.RoleTextField, "")
+	if !editor.Focused || !editor.Invalid || editor.Value != "3.5" || d.Value != "5" ||
+		editor.Description == "" || !tt.HasText(editor.Description) {
+		t.Fatalf("overprecise draft was rounded or lost its native reason: editor=%+v value=%q", editor, d.Value)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Decrease") || d.Value != "5" {
+		t.Fatalf("Tab did not reach the decrease button with the accepted value intact: %q", d.Value)
+	}
+	tt.Key(0, ui.KeySpace)
+	editor, _ = tt.AccessByRole(ui.RoleTextField, "")
+	if editor.Invalid || editor.Value != "4" || d.Value != "4" {
+		t.Fatalf("keyboard step did not replace the invalid draft: editor=%+v value=%q", editor, d.Value)
+	}
+	title := inputSpecs("input-number", "en")[0].Title
+	copyLabel := galleryText("en", "codeAction", map[string]any{
+		"action": galleryText("en", "documentCodeCopy"), "example": title,
+	})
+	mustClick(t, tt, copyLabel)
+	if source := tt.Clipboard(); !strings.Contains(source, `Min: "0", Max: "10", Step: "1"`) ||
+		!strings.Contains(source, "input.DecimalInput(") {
+		t.Fatalf("copied usage disagrees with the integer stepper: %s", source)
+	}
+}
+
 func TestPlaceholderAndFieldHelpKeepEnglishUsageAndEditingAligned(t *testing.T) {
 	for _, id := range []string{"placeholder", "label-help"} {
 		d := &inputExample{}

@@ -94,6 +94,10 @@ func TestCodeInputPastePreservesUnrelatedCellsAndRejectsAtomically(t *testing.T)
 	if state.Value() != "DEFGHI" || !tt.Focused("Code, digit 6") {
 		t.Fatalf("full paste was overwritten by a native binding: cells=%q", state.Cells)
 	}
+	tt.Type("z")
+	if state.Value() != "DEFGHZ" {
+		t.Fatalf("paste into the focused final cell did not select it for replacement: cells=%q", state.Cells)
+	}
 }
 
 func TestCodeInputReadonlyPreservesCopyAndSuppressesNavigation(t *testing.T) {
@@ -123,5 +127,40 @@ func TestCodeInputReadonlyPreservesCopyAndSuppressesNavigation(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyC)
 	if tt.Clipboard() != "2" {
 		t.Fatal("read-only code lost native selection/copy")
+	}
+}
+
+func TestCodeInputHorizontalKeysFollowVisualOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		direction      ui.Direction
+		next, previous ui.Key
+	}{
+		{"ltr", ui.LeftToRight, ui.KeyRight, ui.KeyLeft},
+		{"rtl", ui.RightToLeft, ui.KeyLeft, ui.KeyRight},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := input.NewCodeInput(3)
+			tt := ui.NewTester(func(c *ui.Context) {
+				input.CodeInput(c, state, input.CodeInputOptions{Label: "Code"})
+			}, 200, 100)
+			tt.SetLocale("en")
+			tt.SetDirection(tc.direction)
+			if err := tt.Click("Code, digit 1"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, tc.next)
+			if !tt.Focused("Code, digit 2") {
+				t.Fatal("arrow did not focus the visually adjacent second cell")
+			}
+			tt.Key(ui.Shift, tc.next)
+			if !tt.Focused("Code, digit 2") {
+				t.Fatal("modified arrow invoked cross-cell navigation")
+			}
+			tt.Key(0, tc.previous)
+			if !tt.Focused("Code, digit 1") {
+				t.Fatal("reverse arrow did not return to the first cell")
+			}
+		})
 	}
 }

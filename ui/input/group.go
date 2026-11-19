@@ -96,6 +96,10 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 		}
 		button.OnClick(submit)
 	})
+	if o.Input.ReadOnly && !o.Input.Disabled && !o.Busy && o.Submit != nil {
+		// The read-only native editor leaves Enter to scoped shortcuts.
+		input.OnShortcut(0, ui.KeyEnter, submit)
+	}
 	wasComposing := ui.Local(input, "action-input-composing", func() bool { return false })
 	composing := *wasComposing || input.Composing()
 	*wasComposing = input.Composing()
