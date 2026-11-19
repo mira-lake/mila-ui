@@ -63,22 +63,28 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 	before, after := compactionTokens(record.Before), compactionTokens(record.After)
 	o := card.ToolCallOptions{
 		NameWidth: width, Name: text("callHeadCompactName"), Icon: icons.Layers(), CompactionField: true,
-		Summary: compactionShort(record.Before) + " → " + compactionShort(record.After) + " tokens", Status: text("callDone"), Succeeded: !running,
+		Summary: compactionShort(record.Before) + " → " + compactionShort(record.After), Status: text("callDone"), Succeeded: !running,
 		Elapsed: toolCallElapsed(elapsed), Busy: running, HideStatusText: true,
 	}
 	if running {
 		o.Summary, o.Status = text("callCompactActive"), text("callBusy")
+	} else {
+		o.Elapsed = fmt.Sprintf("%.3f s", duration.Seconds())
 	}
 	o.Detail = func() {
 		t := c.Theme()
-		ui.Text(c, text("callCompactPurpose")).FillWidth().MinWidth(0).FontSize(13).TextColor(t.Text)
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(3, 0).Children(func() {
-			compactionReading(c, text("callCompactBefore"), before, t.TextMuted)
-			ui.Icon(c, icons.ArrowRight()).Size(15, 15).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, before).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(t.TextMuted)
+			ui.Icon(c, icons.ArrowRight()).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+			value, ink := after, t.Focus.Mix(t.Text, .55)
 			if running {
-				compactionReading(c, text("callCompactAfter"), "…", t.TextMuted)
-			} else {
-				compactionReading(c, text("callCompactAfter"), after, t.Focus.Mix(t.Text, .55))
+				value, ink = "…", t.TextMuted
+			}
+			ui.Text(c, value).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(ink)
+			ui.Text(c, "tokens").FontSize(11).TextColor(t.TextMuted)
+			if !running {
+				ui.Box(c).Grow(1).AccessHidden(true)
+				button.IconButton(c.Key("replay"), text("callCompactReplay"), icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(26, 26).Tooltip(text("callCompactReplay")).OnClick(func() { r.restart = true })
 			}
 		})
 		if !running && record.Before > 0 {
@@ -87,21 +93,5 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 			})
 		}
 	}
-	if row.open && !running {
-		o.Actions = func() {
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-				receipt := text("callCompactDuration") + " · " + fmt.Sprintf("%.3f s", duration.Seconds())
-				ui.Text(c, receipt).FontFeatures("tnum").FontSize(11).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
-				button.Button(c.Key("replay"), text("callCompactReplay"), button.ButtonOptions{Icon: icons.RotateCcw(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true })
-			})
-		}
-	}
 	card.ToolCall(c.Key(m.Event), &row.open, o)
-}
-
-func compactionReading(c *ui.Context, label, value string, ink ui.Color) {
-	ui.Column(c).MinWidth(0).Gap(2).Children(func() {
-		ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Text(c, value).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(ink)
-	})
 }

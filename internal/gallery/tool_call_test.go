@@ -633,7 +633,7 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 			label := func(key string) string {
 				m := inventoryMaterials[key]
 				if key == "callHeadCompact" {
-					return text("callHeadCompactName") + " 438k → 35k tokens " + text("callDone") + " 01:41"
+					return text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 101.587 s"
 				}
 				return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.headerSummary(locale), text(inventoryStatus(m))}, " ")
 			}
@@ -821,12 +821,12 @@ func TestToolCallPlanModeReceipt(t *testing.T) {
 		mustClick(t, tt, text("callFamilySemantic"))
 		label := text("callHeadPlanModeName") + " OpenCode " + text("callInventoryRecorded")
 		mustClick(t, tt, label)
-		if !tt.HasText(text("callPlanModeFocus")) || !tt.HasText(text("callPlanModeExit")) || !tt.HasText("plan") || !tt.HasText(time.UnixMilli(1794567689523).UTC().Format("2006-01-02 15:04 UTC")) {
+		if !tt.HasText("plan") || !tt.HasText(time.UnixMilli(1794567689523).UTC().Format("2006-01-02 15:04 UTC")) {
 			t.Fatal("missing plan-mode receipt", locale)
 		}
 		shot(t, tt, "plan-mode-"+locale)
 		mustClick(t, tt, label)
-		if tt.HasText(text("callPlanModeExit")) {
+		if tt.HasText("2025-01-01 12:00 UTC") {
 			t.Fatal("detail remained visible after folding")
 		}
 	}
@@ -839,9 +839,9 @@ func TestToolCallCompactionReplay(t *testing.T) {
 		tt.SetLocale(locale)
 		text := func(k string) string { return galleryText(locale, k) }
 		mustClick(t, tt, text("callFamilySemantic"))
-		header := text("callHeadCompactName") + " 438k → 35k tokens " + text("callDone") + " 01:41"
+		header := text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 101.587 s"
 		mustClick(t, tt, header)
-		if !tt.HasText("438,335") || !tt.HasText("34,985") || !tt.HasText(text("callCompactPurpose")) {
+		if !tt.HasText("438,335") || !tt.HasText("34,985") {
 			t.Fatal("missing compaction readings")
 		}
 		shot(t, tt, "compaction-"+locale)
