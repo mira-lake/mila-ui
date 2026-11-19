@@ -36,7 +36,7 @@ func Switch(c *ui.Context, on *bool, o SwitchOptions) ui.Element {
 
 func switchInput(c *ui.Context, on *bool, o SwitchOptions) ui.Element {
 	return ui.SwitchBase(c, on).Label(o.Label).Disabled(o.Disabled || o.Busy).
-		Invalid(o.Invalid).Busy(o.Busy).Radius(12).Shrink(0)
+		DimDisabled(o.Disabled || !o.Busy).Invalid(o.Invalid).Busy(o.Busy).Radius(12).Shrink(0)
 }
 
 func switchFace(c *ui.Context, owner ui.Element, on bool, o SwitchOptions) {
@@ -90,10 +90,12 @@ func switchFace(c *ui.Context, owner ui.Element, on bool, o SwitchOptions) {
 		ui.Box(c).Absolute().Start(2+pos*(width-24)).Top(2).Size(20, 20).Radius(10).
 			Background(ui.RGB(255, 255, 255)).Center().Children(func() {
 			if o.Busy {
+				// Even a pale custom track color needs contrast on the white thumb.
+				spinnerInk := active.Mix(ui.RGB(0, 0, 0), .55)
 				if reduced {
-					ui.Icon(c, icons.LoaderCircle()).Size(14, 14).TextColor(active).AccessHidden(true)
+					ui.Icon(c, icons.LoaderCircle()).Size(14, 14).TextColor(spinnerInk).AccessHidden(true)
 				} else {
-					ui.Spinner(c).Size(14, 14).TextColor(active).AccessHidden(true)
+					ui.Spinner(c).Size(14, 14).TextColor(spinnerInk).AccessHidden(true)
 				}
 			} else if !o.TrackIcon && glyph != nil {
 				ui.Icon(c, glyph).Size(14, 14).TextColor(trackColor).AccessHidden(true)

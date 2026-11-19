@@ -105,6 +105,7 @@ func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usag
 }
 
 type usageTrackOptions struct {
+	decorate    func(*ui.Painter, ui.Rect, usageTrackItem)
 	Height, Gap float32
 	Used, Limit float64
 	Label, Unit string
@@ -183,6 +184,9 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 						usageReservePaint(p, box, color, surface, 0)
 					} else {
 						p.Fill(box, color, 0)
+					}
+					if o.decorate != nil {
+						o.decorate(p, box, item)
 					}
 				})
 				parts = append(parts, cell)

@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"image"
+	"image/color"
 	"image/png"
 	"math"
 	"os"
@@ -253,5 +254,76 @@ func TestElasticSliderFiniteDistantPointer(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	if tt.FramePending() {
 		t.Fatal("distant pointer return did not settle")
+	}
+}
+
+func TestElasticSliderPartialSegmentAndFocusedStretch(t *testing.T) {
+	for _, slim := range []bool{false, true} {
+		for _, rtl := range []bool{false, true} {
+			t.Run(fmt.Sprintf("slim=%t/rtl=%t", slim, rtl), func(t *testing.T) {
+				segments := 28
+				if slim {
+					segments = 48
+				}
+				value := 50.0 + 50.0/float64(segments)
+				fill := ui.RGB(240, 96, 32)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(true))
+					ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+						slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+							Label: "Level", Slim: slim, Color: fill,
+						}).Width(336)
+					})
+				}, 460, 140)
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				tt.Key(0, ui.KeyTab)
+				r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+				y := r.Y + r.H/2
+				pitch := r.W / float32(segments)
+				// The midpoint of the partial bar lies half a pitch
+				// from the track center, toward the empty end.
+				direction := float32(1)
+				if rtl {
+					direction = -1
+				}
+				partial := r.X + r.W/2 + direction*pitch/2
+				img := tt.Image()
+				at := func(x float32) color.RGBA { return img.RGBAAt(int(x), int(y)) }
+				filledRef, emptyRef := at(partial-direction*pitch), at(partial+direction*pitch)
+				if filledRef == emptyRef || at(partial-direction) != filledRef || at(partial+direction) != emptyRef {
+					t.Fatalf("partial bar does not split into filled and empty colors: %v / %v, want %v / %v",
+						at(partial-direction), at(partial+direction), filledRef, emptyRef)
+				}
+
+				end := r.X + r.W/2 + direction*r.W/2
+				outside := end + direction*65
+				tt.Press(end-direction, y)
+				tt.Move(outside, y)
+				tt.Advance(180 * time.Millisecond)
+				if value != 100 || !tt.Focused("Level") {
+					t.Fatalf("pull changed endpoint semantics: value=%g focus=%t", value, tt.Focused("Level"))
+				}
+				img = tt.Image()
+				var bars, ring image.Rectangle
+				for py := int(r.Y) - 5; py < int(r.Y+r.H)+5; py++ {
+					for px := int(r.X) - 20; px < int(r.X+r.W)+20; px++ {
+						pixel := img.RGBAAt(px, py)
+						p := image.Rect(px, py, px+1, py+1)
+						switch {
+						case pixel == filledRef:
+							bars = bars.Union(p)
+						case pixel.B > 190 && pixel.R < 150:
+							ring = ring.Union(p)
+						}
+					}
+				}
+				if bars.Empty() || ring.Empty() || !bars.In(ring.Inset(1)) {
+					t.Fatalf("ring does not contain focused pull: bars=%v ring=%v", bars, ring)
+				}
+				tt.Release(outside, y)
+			})
+		}
 	}
 }

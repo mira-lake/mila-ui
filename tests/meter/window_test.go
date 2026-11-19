@@ -40,7 +40,7 @@ func TestContextWindowModelTagKeepsReasoningAtNarrowWidths(t *testing.T) {
 	}
 }
 
-func TestContextWindowCompactionOutlineWithoutVisibleReceipt(t *testing.T) {
+func TestContextWindowCompactionGlyphWithoutVisibleReceipt(t *testing.T) {
 	v := windowSnapshot(false)
 	o := windowOptions(nil)
 	calls := 0
@@ -53,11 +53,11 @@ func TestContextWindowCompactionOutlineWithoutVisibleReceipt(t *testing.T) {
 	if err := tt.Click("压缩上下文"); err != nil {
 		t.Fatal(err)
 	}
-	busy, ok := tt.AccessByRole(ui.RoleButton, "压缩上下文")
+	busy, ok := tt.AccessByRole(ui.RoleButton, "正在生成摘要")
 	if !ok || !busy.Busy || !busy.Disabled || busy.Bounds != idle.Bounds {
 		t.Fatalf("running changed geometry or lost native busy state: %+v", busy)
 	}
-	if err := tt.Click("压缩上下文"); err != nil {
+	if err := tt.Click("正在生成摘要"); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 1 {
@@ -65,10 +65,27 @@ func TestContextWindowCompactionOutlineWithoutVisibleReceipt(t *testing.T) {
 	}
 	tt.Move(490, 890)
 	tt.Advance(time.Second)
-	before := bytes.Clone(tt.Image().Pix)
-	tt.Advance(time.Second)
-	if bytes.Equal(before, tt.Image().Pix) {
-		t.Fatal("running button without map targets did not animate its outline")
+	// The top strip excludes the glyph and label: changes here require face motion.
+	faceStrip := func() []byte {
+		img := tt.Image()
+		var pixels []byte
+		for y := int(busy.Bounds.Y) + 3; y < int(busy.Bounds.Y)+6; y++ {
+			left := img.PixOffset(int(busy.Bounds.X)+5, y)
+			right := img.PixOffset(int(busy.Bounds.X+busy.Bounds.W)-5, y)
+			pixels = append(pixels, img.Pix[left:right]...)
+		}
+		return pixels
+	}
+	tt.Advance(4 * time.Second)
+	before := faceStrip()
+	for range 12 {
+		tt.Advance(50 * time.Millisecond)
+		if !bytes.Equal(before, faceStrip()) {
+			break
+		}
+	}
+	if bytes.Equal(before, faceStrip()) {
+		t.Fatal("busy face stopped animating outside the summary glyph")
 	}
 	for _, phase := range []meterui.ContextCompactionPhase{meterui.ContextCompactionDone, meterui.ContextCompactionFailed, meterui.ContextCompactionCancelled} {
 		o.Compaction.Phase = phase

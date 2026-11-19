@@ -335,3 +335,37 @@ func TestTabsInactivePointerCloseKeepsEditorFocus(t *testing.T) {
 		t.Fatalf("approved inactive close interrupted editing: request=%q, pages=%d, selected=%q, editor focused=%t", request, len(items), selected, tt.Focused("Draft"))
 	}
 }
+
+func TestTabsTooltipOnlyForClippedLabelOrAttention(t *testing.T) {
+	const title = "A long tab document title with useful context"
+	const notice = "Plan updated"
+	selected := "short"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(30).Children(func() {
+			tabs.Tabs(c, &selected, []tabs.TabItem{
+				{ID: "short", Label: "Overview"},
+				{ID: "attention", Label: "Plan", Attention: notice},
+				{ID: "long", Label: title},
+			}, tabs.TabsOptions{MaxTabWidth: 110, ReduceMotion: true})
+		})
+	}, 390, 300)
+
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Overview") {
+		t.Fatal("keyboard entry did not focus the first tab")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Overview"); ok {
+		t.Fatal("a fully visible tab repeated its name on focus")
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Plan") {
+		t.Fatal("arrow key did not move native focus")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Plan\n"+notice); !ok {
+		t.Fatal("attention tooltip did not show its reason")
+	}
+	tt.Key(0, ui.KeyRight)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, title); !ok {
+		t.Fatal("clipped label lost its full-title tooltip")
+	}
+}

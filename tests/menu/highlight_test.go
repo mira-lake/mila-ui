@@ -138,3 +138,44 @@ func glyphInkDistance(pixels []byte, ink ui.Color) int {
 	}
 	return best
 }
+
+func TestDropdownMenuUsesLeadingSlotOnlyForDecoratedPanels(t *testing.T) {
+	open, decorated, checked := true, false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			first := menu.MenuEntry{ID: "toggle", Label: "Show time", KeepOpen: true}
+			if decorated {
+				first.Checked = &checked
+			}
+			menu.DropdownMenu(c, &open, []menu.MenuGroup{
+				{ID: "view", Items: []menu.MenuEntry{first}},
+				{ID: "edit", Items: []menu.MenuEntry{{ID: "rename", Label: "Rename"}}},
+			}, menu.MenuOptions{Label: "Actions", OnAction: func(string) {}})
+		})
+	}, 390, 260)
+	leadingRegion := func(row ui.Rect) image.Rectangle {
+		return image.Rect(int(row.X+10), int(row.Y+row.H/2-8), int(row.X+26), int(row.Y+row.H/2+8))
+	}
+	rename := menuAccess(t, tt, ui.RoleMenuItem, "Rename").Bounds
+	ink := theme.Theme(true).Text
+	if d := glyphInkDistance(glyphPixels(tt.Image(), leadingRegion(rename)), ink); d > 125 {
+		t.Error("text-only panel keeps a blank leading slot")
+	}
+
+	decorated = true
+	tt.Frame()
+	rename = menuAccess(t, tt, ui.RoleMenuItem, "Rename").Bounds
+	if d := glyphInkDistance(glyphPixels(tt.Image(), leadingRegion(rename)), ink); d <= 125 {
+		t.Error("plain items no longer reserve the leading slot in a mixed panel")
+	}
+	row := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Show time").Bounds
+	ink = theme.Theme(true).TextMuted
+	if d := glyphInkDistance(glyphPixels(tt.Image(), leadingRegion(row)), ink); d > 125 {
+		t.Errorf("unchecked item has no visible affordance: ink distance %d", d)
+	}
+	menuClick(t, tt, "Show time")
+	if !checked || !open {
+		t.Fatal("check affordance changed native toggle or keep-open semantics")
+	}
+}

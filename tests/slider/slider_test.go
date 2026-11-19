@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func sliderAccess(t *testing.T, tt *ui.Tester, role ui.Role, label string) ui.AccessInfo {
@@ -134,7 +135,7 @@ func TestSliderDragReleaseAndRangeEndpoints(t *testing.T) {
 }
 
 func TestSliderInputKeepsDraftAndSharesValue(t *testing.T) {
-	v, changes, disabled := 40.0, 0, false
+	v, changes, disabled := 35.0, 0, false
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Width(300).Children(func() {
@@ -151,22 +152,49 @@ func TestSliderInputKeepsDraftAndSharesValue(t *testing.T) {
 		tt.Key(ui.Ctrl, ui.KeyA)
 		tt.Type(text)
 	}
-	replace("59")
-	if v != 59 || changes != 1 {
-		t.Fatalf("typed %v changes %d", v, changes)
+	replace("1")
+	for _, digit := range []string{"5", "0"} {
+		if v != 35 || changes != 0 {
+			t.Fatalf("typed prefix committed: %v changes %d", v, changes)
+		}
+		tt.Type(digit)
 	}
-	replace("999")
 	tt.Key(0, ui.KeyEnter)
 	a := sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
-	if v != 59 || a.Value != "999" || !a.Invalid || len(a.ErrorMessage) == 0 {
+	if v != 35 || changes != 0 || a.Value != "150" || !a.Invalid || len(a.ErrorMessage) == 0 {
 		t.Fatalf("invalid draft %v %+v", v, a)
 	}
+	replace("059.0")
+	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
+	if v != 35 || changes != 0 || a.Value != "059.0" || a.Invalid {
+		t.Fatalf("editing kept a stale error or committed: %v %+v changes=%d", v, a, changes)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyEnter)
+	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
+	if v != 59 || changes != 1 || a.Value != "59" || !a.Focused {
+		t.Fatalf("Enter failed to format and commit once: %v %+v changes=%d", v, a, changes)
+	}
+	replace("65")
+	tt.Key(0, ui.KeyTab)
+	if v != 65 || changes != 2 || !tt.Focused("Next") {
+		t.Fatalf("Tab did not commit once: %v changes=%d", v, changes)
+	}
+	replace("49")
+	if err := tt.Click("Next"); err != nil {
+		t.Fatal(err)
+	}
+	if v != 49 || changes != 3 {
+		t.Fatalf("click outside did not commit once: %v changes=%d", v, changes)
+	}
+	replace("NaN")
+	tt.Key(0, ui.KeyEnter)
 	// A slider adjustment is a new value intent and clears the invalid draft.
 	s := sliderAccess(t, tt, ui.RoleSlider, "Volume")
 	x, y := sliderPoint(s, .25)
 	tt.ClickAt(x, y)
 	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
-	if v != 25 || a.Value != "25" || a.Invalid {
+	if v != 25 || changes != 4 || a.Value != "25" || a.Invalid {
 		t.Fatalf("slider sync %v %+v", v, a)
 	}
 	replace("NaN")
@@ -174,19 +202,19 @@ func TestSliderInputKeepsDraftAndSharesValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
-	if v != 25 || !a.Invalid || a.Value != "NaN" {
+	if v != 25 || changes != 4 || !a.Invalid || a.Value != "NaN" || len(a.ErrorMessage) == 0 {
 		t.Fatalf("nonfinite %+v value%v", a, v)
 	}
 	v = 80
 	tt.Frame()
 	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
-	if a.Value != "80" || a.Invalid {
+	if a.Value != "80" || a.Invalid || changes != 4 {
 		t.Fatalf("external sync %+v", a)
 	}
 	disabled = true
 	tt.Frame()
 	replace("10")
-	if v != 80 {
+	if v != 80 || changes != 4 {
 		t.Fatal("disabled input changed value")
 	}
 }
@@ -209,6 +237,10 @@ func TestSliderInputFractionalStops(t *testing.T) {
 	}
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("0.75")
+	if v != .5 {
+		t.Fatalf("draft changed fractional value: %v", v)
+	}
+	tt.Key(0, ui.KeyEnter)
 	if v != .75 {
 		t.Fatalf("fraction %v", v)
 	}
@@ -231,7 +263,6 @@ func TestSliderInputSliderIntentReplacesDraft(t *testing.T) {
 			}
 			tt.Key(ui.Ctrl, ui.KeyA)
 			tt.Type(draft)
-			changes = nil
 			a := sliderAccess(t, tt, ui.RoleSlider, "Volume")
 			x, y := sliderPoint(a, .25)
 			tt.Press(x, y)
@@ -250,14 +281,103 @@ func TestSliderInputSliderIntentReplacesDraft(t *testing.T) {
 	}
 }
 
+func TestSliderInputNoOpSliderIntentReplacesDraft(t *testing.T) {
+	value, changes := 0.0, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+			SliderOptions: slider.SliderOptions{Label: "Level", Step: 1, OnChange: func() { changes++ }},
+			InputLabel:    "Number",
+		})
+	}, 340, 180)
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("75")
+	a := sliderAccess(t, tt, ui.RoleSlider, "Level")
+	x, y := sliderPoint(a, 0)
+	tt.ClickAt(x, y)
+	number := sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if value != 0 || changes != 0 || number.Value != "0" || number.Invalid {
+		t.Fatalf("press at current value committed the draft: value=%g changes=%d number=%+v", value, changes, number)
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("150")
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !sliderAccess(t, tt, ui.RoleTextField, "Number").Invalid {
+		t.Fatal("navigation to the slider did not validate the draft")
+	}
+	tt.Key(0, ui.KeyHome)
+	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if value != 0 || changes != 0 || number.Value != "0" || number.Invalid {
+		t.Fatalf("Home at the bound did not clear the draft: value=%g changes=%d number=%+v", value, changes, number)
+	}
+	tt.Key(0, ui.KeyEnd)
+	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if value != 100 || changes != 1 || number.Value != "100" {
+		t.Fatalf("End did not update both controls once: value=%g changes=%d number=%+v", value, changes, number)
+	}
+}
+
+func TestSliderInputSameValuePressDiscardsComposition(t *testing.T) {
+	value := 0.0
+	var changes []float64
+	tt := ui.NewTester(func(c *ui.Context) {
+		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+			SliderOptions: slider.SliderOptions{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value) }},
+			InputLabel:    "Number",
+		})
+	}, 340, 180)
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Compose("7", 1)
+	x, y := sliderPoint(sliderAccess(t, tt, ui.RoleSlider, "Level"), 0)
+	tt.Press(x, y)
+	if value != 0 || len(changes) != 0 {
+		t.Fatalf("same-value press adopted composition: value=%g changes=%v", value, changes)
+	}
+	tt.Release(x, y)
+	if number := sliderAccess(t, tt, ui.RoleTextField, "Number"); number.Value != "0" {
+		t.Fatalf("same-value press retained composition: %+v", number)
+	}
+}
+
+func TestSliderInputBlurRefreshesHostReadout(t *testing.T) {
+	value := 60.0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(300).Children(func() {
+			ui.Text(c, fmt.Sprintf("Host value: %g", value))
+			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+				SliderOptions: slider.SliderOptions{Label: "Level", Step: 1},
+				InputLabel:    "Number",
+			})
+			ui.Button(c, "Next")
+		})
+	}, 340, 180)
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("59")
+	tt.KeyDown(ui.KeyTab)
+	tt.Advance(20 * time.Millisecond)
+	if value != 59 || !tt.HasText("Host value: 59") {
+		t.Fatalf("blur left stale host readout: value=%g", value)
+	}
+	tt.KeyUp(ui.KeyTab)
+}
+
 func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
 	value, disabled, hidden := 40.0, false, false
 	var changes []float64
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Hidden(hidden).Children(func() {
+		ui.Column(c).Hidden(hidden).Disabled(disabled).Children(func() {
 			c.Key("level")
 			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-				SliderOptions: slider.SliderOptions{Label: "Level", Step: 1, Disabled: disabled, OnChange: func() { changes = append(changes, value) }},
+				SliderOptions: slider.SliderOptions{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value) }},
 				InputLabel:    "Number",
 			})
 		})
@@ -269,12 +389,13 @@ func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
 	tt.Type("059.0")
 	tt.Frame()
 	number := sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "059.0" || value != 59 || !slices.Equal(changes, []float64{59}) {
+	if number.Value != "059.0" || value != 40 || len(changes) != 0 || !number.Focused {
 		t.Fatalf("ordinary build replaced valid draft: number=%+v value=%g changes=%v", number, value, changes)
 	}
 	disabled = true
 	tt.Frame()
 	tt.Type("8")
+	tt.Key(0, ui.KeyEnter)
 	disabled = false
 	tt.Frame()
 	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
@@ -287,7 +408,7 @@ func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
 	hidden = false
 	tt.Frame()
 	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "059.0" || value != 59 || !slices.Equal(changes, []float64{59}) {
+	if number.Value != "059.0" || value != 40 || len(changes) != 0 {
 		t.Fatalf("hide/disable replaced draft or edited: number=%+v value=%g changes=%v", number, value, changes)
 	}
 	if err := tt.Click("Number"); err != nil {
@@ -301,7 +422,7 @@ func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
 	hidden = false
 	tt.Frame()
 	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "59.5" || number.Invalid || value != 59 {
+	if number.Value != "59.5" || number.Invalid || value != 40 {
 		t.Fatalf("hiding finished an off-step draft: number=%+v value=%g", number, value)
 	}
 	if err := tt.Click("Number"); err != nil {
@@ -309,20 +430,66 @@ func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "59.5" || !number.Invalid || value != 59 {
+	if number.Value != "59.5" || !number.Invalid || value != 40 {
 		t.Fatalf("off-step draft was rounded or discarded: number=%+v value=%g", number, value)
 	}
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("60.0")
 	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "60.0" || number.Invalid || len(number.ErrorMessage) != 0 || value != 60 || !slices.Equal(changes, []float64{59, 60}) {
-		t.Fatalf("valid edit did not clear error once: number=%+v value=%g changes=%v", number, value, changes)
+	if number.Value != "60.0" || number.Invalid || len(number.ErrorMessage) != 0 || value != 40 || len(changes) != 0 {
+		t.Fatalf("editing did not clear error or changed host: number=%+v value=%g changes=%v", number, value, changes)
 	}
 	value = 80
 	tt.Frame()
 	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "80" || number.Invalid || !slices.Equal(changes, []float64{59, 60}) {
+	if number.Value != "80" || number.Invalid || len(changes) != 0 {
 		t.Fatalf("focused external update emitted an edit or kept draft: number=%+v changes=%v", number, changes)
+	}
+}
+
+func TestSliderInputWindowFocusAndRetainedUndoRedo(t *testing.T) {
+	value, hidden := 35.0, false
+	var changes []float64
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(hidden).Children(func() {
+			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+				SliderOptions: slider.SliderOptions{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value) }},
+				InputLabel:    "Number",
+			})
+			ui.Button(c, "Next")
+		})
+	}, 340, 180)
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("072.0")
+	tt.SetFocused(false)
+	tt.Frame()
+	tt.SetFocused(true)
+	if number := sliderAccess(t, tt, ui.RoleTextField, "Number"); value != 35 || len(changes) != 0 || number.Value != "072.0" || !number.Focused {
+		t.Fatalf("window focus changed the pending edit: value=%g changes=%v number=%+v", value, changes, number)
+	}
+	tt.Key(0, ui.KeyEnter)
+	hidden = true
+	tt.Frame()
+	hidden = false
+	tt.Frame()
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if number := sliderAccess(t, tt, ui.RoleTextField, "Number"); value != 72 || number.Value != "35" {
+		t.Fatalf("retained undo did not restore a draft: value=%g number=%+v", value, number)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+	if number := sliderAccess(t, tt, ui.RoleTextField, "Number"); value != 35 || number.Value != "72" {
+		t.Fatalf("retained redo did not restore a draft: value=%g number=%+v", value, number)
+	}
+	tt.Key(0, ui.KeyTab)
+	if value != 72 || !slices.Equal(changes, []float64{72, 35, 72}) {
+		t.Fatalf("undo and redo commits: value=%g changes=%v", value, changes)
 	}
 }
 

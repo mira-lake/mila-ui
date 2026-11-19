@@ -120,7 +120,7 @@ func TestContextWindowCurrentCallbackAndExplicitRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 3 {
-		if err := tt.Click("压缩上下文"); err != nil {
+		if err := tt.Click("正在生成摘要"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeySpace)
@@ -287,4 +287,78 @@ func TestContextWindowMapDoesNotCreateCellTabStops(t *testing.T) {
 		}
 	}
 	t.Fatal("map trapped Tab traversal instead of using category-level inspection")
+}
+
+func TestContextWindowRecallReceipt(t *testing.T) {
+	v := windowSnapshot(true)
+	o := windowOptions(nil)
+	o.Compaction = meterui.ContextCompaction{ID: "finished", Phase: meterui.ContextCompactionDone, Released: meterui.ContextAmount{Known: true, Amount: 196400}}
+	tt := windowTester(&v, &o)
+	o.Compaction = meterui.ContextCompaction{}
+	tt.Frame()
+	const tip = "上次压缩：已释放 196.4k"
+	for range 24 {
+		tt.Key(0, ui.KeyTab)
+		if tt.HasText(tip) {
+			break
+		}
+	}
+	if !tt.HasText(tip) {
+		t.Fatal("last receipt was not visible on keyboard focus")
+	}
+	tt.Key(0, ui.KeyTab)
+	o.Compaction = meterui.ContextCompaction{ID: "retry", Phase: meterui.ContextCompactionFailed, Detail: "Request timed out"}
+	tt.Frame()
+	r, ok := tt.Find("325.0k 可用")
+	if !ok {
+		t.Fatal("missing available reading")
+	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText("上次压缩：压缩未完成 · Request timed out") {
+		t.Fatalf("missing failure tooltip: %v", tt.Texts())
+	}
+}
+
+func TestContextWindowFoldedTargetMotion(t *testing.T) {
+	v := windowSnapshot(false)
+	open := false
+	o := windowOptions(&open)
+	o.Compaction = meterui.ContextCompaction{Phase: meterui.ContextCompactionRunning, Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}}}
+	tt := windowTester(&v, &o)
+	before := slices.Clone(tt.Image().Pix)
+	tt.Advance(300 * time.Millisecond)
+	if slices.Equal(before, tt.Image().Pix) {
+		t.Fatal("folded target did not pulse")
+	}
+	o.ReduceMotion = true
+	tt.Frame()
+	tt.Advance(time.Second)
+	before = slices.Clone(tt.Image().Pix)
+	tt.Advance(time.Second)
+	if tt.FramePending() || !slices.Equal(before, tt.Image().Pix) {
+		t.Fatal("folded reduced-motion target did not settle")
+	}
+}
+
+func TestContextWindowStaticTargetOutline(t *testing.T) {
+	v := windowSnapshot(false)
+	o := windowOptions(nil)
+	o.ReduceMotion = true
+	tt := windowTester(&v, &o)
+	m, _ := tt.AccessByRole(ui.RoleMeter, "")
+	row := windowGridRow(t, tt, m.Bounds, 1)
+	// Sample the top edge, where the outline sits, rather than the cell fill.
+	row[0].Y -= (row[0].H - 1) / 2
+	before := windowCellSamples(tt, row[0], row[1])
+	o.Compaction = meterui.ContextCompaction{Phase: meterui.ContextCompactionRunning, Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 20000}}}
+	tt.Frame()
+	after := windowCellSamples(tt, row[0], row[1])
+	for i := range before {
+		at := (float64(i) + .5) * 2375
+		want := at >= 61400 && at < 81400
+		if (before[i] != after[i]) != want {
+			t.Fatalf("cell %d outline differs from target range", i)
+		}
+	}
 }

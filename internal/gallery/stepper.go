@@ -75,7 +75,7 @@ func newStepperDemo(index int) stepperDemo {
 		current = ids[2]
 	}
 	if index == 1 {
-		for i, icon := range [...]*ui.SVG{icons.UserRound(), icons.BadgeCheck(), icons.CreditCard(), icons.Smile()} {
+		for i, icon := range [...]*ui.SVG{icons.UserRound(), icons.Shield(), icons.CreditCard(), icons.Smile()} {
 			items[i].Icon = icon
 		}
 	}
@@ -223,7 +223,7 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 			}
 			fmt.Fprintf(&b, "    {ID: %q, Title: %q, Detail: %q, State: %s, Disabled: %t", item.ID, item.Title, item.Detail, symbol, item.Disabled)
 			if index == 1 {
-				name := map[string]string{"login": "UserRound", "verify": "BadgeCheck", "pay": "CreditCard", "done": "Smile"}[item.ID]
+				name := map[string]string{"login": "UserRound", "verify": "Shield", "pay": "CreditCard", "done": "Smile"}[item.ID]
 				fmt.Fprintf(&b, ", Icon: icons.%s()", name)
 			}
 			b.WriteString("},\n")

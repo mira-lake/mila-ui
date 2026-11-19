@@ -3438,7 +3438,7 @@
   "timerPurpose2": "Compact toolbar, standard control and touch-friendly large sizes.",
   "timerPurpose3": "Minute/second, hundredth-second and explicit hour readings.",
   "timerPurpose4": "Shape and text distinguish ready, running, paused, ending, finished, overdue and unavailable.",
-  "timerPurpose5": "Start a 15-second countdown; the final five seconds use an attention tone.",
+  "timerPurpose5": "Choose 15 or 60 seconds. Changing the duration resets the countdown. The final five seconds use an attention tone.",
   "timerPurpose6": "A real stopwatch with start, pause, resume and reset; state belongs to this instance.",
   "timerRemaining": "Left",
   "timerState0": "Ready",
@@ -3876,6 +3876,11 @@
   "pixelButtonVariantsTitle": "Sizes and faces",
   "pixelButtonVariantsDescription": "The field follows the existing control height and face. Idle examples stay still until you point at them.",
   "pixelButtonSizes": "Sizes",
+  "pixelButtonMotion": "Touch response",
+  "pixelButtonThread": "Filament",
+  "pixelButtonDiamond": "Diamond",
+  "pixelButtonStars": "Starlight",
+  "contextWindowSimulation": "Recent messages stay available. Compact again to summarize more of the older history.",
   "pixelButtonFaces": "Faces",
   "pixelButtonSmall": "Small",
   "pixelButtonMedium": "Medium",
@@ -3897,5 +3902,8 @@
   "envEditorContractTitle": "Data and import",
   "envEditorContract": "The host adopts the complete list after each edit. Import appends the whole batch; cancellation or failure leaves existing rows intact. Unfinished names remain editable and must be resolved before export.",
   "catalog_env_editor_name": "Environment Editor",
-  "catalog_env_editor_purpose": "Edit plaintext variables, copy .env and import pasted assignments."
+  "catalog_env_editor_purpose": "Edit plaintext variables, copy .env and import pasted assignments.",
+  "usageAdd": "Switch usage",
+  "usageKnown": "Show known zero usage",
+  "sliderInputContract": "Drag the slider to change volume immediately. To set an exact value, enter an integer from 0 to 100 and press Enter or leave the field. Invalid input shows an error and keeps the previous value."
 }

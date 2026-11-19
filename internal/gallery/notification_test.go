@@ -87,6 +87,18 @@ func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
 				if _, ok := tt.Find(fmt.Sprintf("%s 4", stackTitle)); !ok {
 					t.Fatal("stack trigger did not show the latest notice")
 				}
+				title, ok := tt.Find(fmt.Sprintf("%s 2", stackTitle))
+				if !ok || title.Y < browserToolbarHeight {
+					t.Fatalf("oldest visible notification overlapped the toolbar: %+v", title)
+				}
+				dark := s.Dark
+				themeAction := "shellDark"
+				if dark {
+					themeAction = "shellLight"
+				}
+				if err := tt.Click(galleryText(locale, themeAction)); err != nil || s.Dark == dark {
+					t.Fatalf("stack blocked the toolbar's theme action: %v", err)
+				}
 				if err := tt.Click(noticeCopy(locale, "Clear")); err != nil {
 					t.Fatal(err)
 				}

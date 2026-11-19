@@ -50,6 +50,7 @@ func usageOptions(index int, d *usageDemo, locale string) meter.UsageMeterOption
 		o.Limit = 10
 	}
 	if index == 5 {
+		o.Used = 0
 		o.Unknown = !d.Known
 	}
 	if d.Added {

@@ -1,12 +1,46 @@
 package textarea_test
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestTextAreaKeepsInsetsClearWhileScrolled(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		value := strings.Repeat("Scrollable text with ascenders and descenders\n", 20)
+		var scroll ui.ScrollState
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(dark))
+			ui.Column(c).Width(320).Padding(12).Children(func() {
+				textarea.TextArea(c, &value, textarea.TextAreaOptions{
+					Label: "Draft", MinLines: 3, MaxLines: 4,
+				}).TrackScroll(&scroll)
+			})
+		}, 340, 170)
+		box, _ := tt.Find("Draft")
+		tt.Scroll(box.X+50, box.Y+20, 0, 32)
+		if scroll.Y <= 0 {
+			t.Fatal("expected an internally scrolled draft")
+		}
+		inset := theme.Colors(dark).Inset
+		want := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
+		img := tt.Image()
+		for dy := 1; dy <= 8; dy++ {
+			for x := int(box.X) + 12; x < int(box.X+box.W)-12; x++ {
+				for _, y := range []int{int(box.Y) + dy, int(box.Y+box.H) - 1 - dy} {
+					if got := img.RGBAAt(x, y); got != want {
+						t.Fatalf("dark=%v scroll=%v: text spilled into the inset at (%d,%d): got %v, want %v", dark, scroll.Y, x, y, got, want)
+					}
+				}
+			}
+		}
+	}
+}
 
 func TestTextAreaGrowsForWrappedTextCapsScrollsAndShrinks(t *testing.T) {
 	value := ""

@@ -1,13 +1,33 @@
 package button
 
 import (
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/ui"
+)
+
+// PixelMotion selects the shape of the brief pixel response to input.
+type PixelMotion uint8
+
+const (
+	// PixelRipple spreads a circular wave from the input origin.
+	PixelRipple PixelMotion = iota
+	// PixelThread traces a fine horizontal line through the input origin.
+	PixelThread
+	// PixelDiamond unfolds a diamond along the grid axes.
+	PixelDiamond
+	// PixelStars lights scattered bright cells near the input origin.
+	PixelStars
 )
 
 // PixelButtonOptions selects content for a pixel-field action. Style.Busy is
 // the host-owned running state; the field paints it without changing content,
 // size or position.
 type PixelButtonOptions struct {
+	// SummaryGlyph gathers three lines in the leading icon slot while busy.
+	SummaryGlyph  bool
+	Motion        PixelMotion
 	Style         ButtonStyle
 	Icon, EndIcon *ui.SVG
 }
@@ -21,14 +41,29 @@ func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
 	// Read inherited availability before StyleButton disables a merely busy face.
 	disabled := o.Style.Disabled || b.IsDisabled()
 	StyleButton(c, b, o.Style).Label(label)
-	RenderContent(c, b, label, ButtonOptions{Style: o.Style, Icon: o.Icon, EndIcon: o.EndIcon})
+	glyphBusy := o.SummaryGlyph && o.Style.Busy
+	reduced := o.Style.ReduceMotion || c.Preferences().ReduceMotion
+	if glyphBusy {
+		b.Children(func() {
+			summaryGlyph(c, o.Style, reduced || disabled)
+			if !o.Style.IconOnly {
+				ui.Text(c, label).SingleLine()
+				if o.EndIcon != nil {
+					ui.Icon(c, o.EndIcon).Size(o.Style.Size.IconSize(), o.Style.Size.IconSize()).AccessHidden(true)
+				}
+			}
+		})
+	} else {
+		RenderContent(c, b, label, ButtonOptions{Style: o.Style, Icon: o.Icon, EndIcon: o.EndIcon})
+	}
 	if o.Style.IconOnly {
 		b.Tooltip(label)
 	}
 	t := c.Theme()
-	reduced := o.Style.ReduceMotion || c.Preferences().ReduceMotion
 	f := ui.Local(b, pixelFieldKey{}, func() pixelField { return pixelField{} })
 	f.base, f.lit = pixelFieldInk(t, o.Style)
+	f.summary = o.SummaryGlyph
+	f.motion = o.Motion
 	f.radius = t.Radius
 	f.prepare(c.Now(), b, o.Style.Busy, reduced || disabled)
 	b.Draw(func(p *ui.Painter, r ui.Rect) { f.paint(p, r) })
@@ -54,4 +89,27 @@ func pixelFieldInk(t *ui.Theme, style ButtonStyle) (base, lit ui.Color) {
 		}
 		return t.Text, t.Accent
 	}
+}
+
+func summaryGlyph(c *ui.Context, style ButtonStyle, still bool) {
+	size := style.Size.IconSize()
+	ink, _ := pixelFieldInk(c.Theme(), style)
+	ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		const beat = 700 * time.Millisecond
+		phase := float64(p.Now().UnixNano()%int64(3*beat)) / float64(beat)
+		unit := r.W / 16
+		for row, width := range [...]float32{8, 6, 7} {
+			gap := float32(2)
+			if !still && int(phase) == row {
+				gap *= 1 - float32(math.Pow(math.Sin(math.Pi*(phase-float64(row))), 2))
+			}
+			y := r.Y + float32(3+4*row)*unit
+			x := r.X + 2*unit
+			p.Fill(ui.Rect{X: x, Y: y, W: width * unit, H: 2 * unit}, ink.Alpha(.78), unit/2)
+			p.Fill(ui.Rect{X: x + (width+gap)*unit, Y: y, W: 2 * unit, H: 2 * unit}, ink.Alpha(.85), unit/2)
+		}
+		if !still {
+			p.AnimationFrameRate(24)
+		}
+	})
 }

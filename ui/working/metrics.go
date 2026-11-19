@@ -66,6 +66,7 @@ type MetricStripOptions struct {
 	IDs        []string
 	Scroll     *ui.ScrollState
 	fitContent bool
+	edgeFill   ui.Color
 }
 
 func selectedMetrics(metrics []Metric, ids []string) []Metric {
@@ -85,13 +86,40 @@ func selectedMetrics(metrics []Metric, ids []string) []Metric {
 // no calculations and never owns adjacent actions or detail controls.
 func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 	row := ui.ScrollHorizontal(c).TrackScroll(o.Scroll).Height(30).MinWidth(0).Gap(16).AlignItems(ui.Center)
-	if !o.fitContent {
+	if o.fitContent {
+		row.ScrollSnap(ui.SnapMandatory)
+	} else {
 		row.Grow(1)
 	}
 	return row.Children(func() {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
 			c.Key(m.ID)
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
+			summary := m.summary()
+			group := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(summary)
+			if o.fitContent {
+				group.SnapAlign(ui.Start)
+			}
+			if o.edgeFill.A == 255 {
+				// Keep the description available without popping up a tooltip
+				// from a group that might be covered at the scroll edge.
+				group.Description(summary)
+				// Cover partial groups with the same opaque face as the bar.
+				// Their native text and scroll targets keep their layout.
+				group.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					clip := p.Visible()
+					// Use the current native clip, including during paint-only
+					// scrolling. An oversized reading must still be readable
+					// by panning across it.
+					// Snap animation can leave a subpixel offset at rest.
+					halfPixel := .5 / p.Scale()
+					if r.W <= clip.W && (clip.X-r.X > halfPixel || r.X+r.W-(clip.X+clip.W) > halfPixel) {
+						p.Fill(r, o.edgeFill, 0)
+					}
+				})
+			} else {
+				group.Tooltip(summary)
+			}
+			group.Children(func() {
 				metricText(c, m.Label).TextColor(c.Theme().TextMuted)
 				value := m.Missing
 				if m.Known {
@@ -252,7 +280,8 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		activeSurface := theme.Surface.Mix(theme.Accent, .065)
 		quietBorder := theme.Border.Mix(theme.Background, .55)
 		activeBorder := theme.Border.Mix(theme.Accent, .42)
-		root.Padding(0, 9).Radius(8).Background(quietSurface.Mix(activeSurface, face)).Border(1, quietBorder.Mix(activeBorder, face))
+		barSurface := quietSurface.Mix(activeSurface, face)
+		root.Padding(0, 9).Radius(8).Background(barSurface).Border(1, quietBorder.Mix(activeBorder, face))
 		c.Key("activity")
 		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: running && o.AnimateActivity, ReduceMotion: o.ReduceMotion, OrbPhase: phase})
 		c.Key("status")
@@ -274,7 +303,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		}
 		c.Key(o.Snapshot.Ref)
 		ui.Row(c).Grow(1).MinWidth(0).Gap(12).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, fitContent: true})
+			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, fitContent: true, edgeFill: barSurface})
 			b := metricsDetailButton(c, open)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})

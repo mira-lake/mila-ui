@@ -83,6 +83,11 @@ func TestSelectSearchDraftAndMultiConfirmation(t *testing.T) {
 		if single != "a" || !slices.Equal(ids, []string{"a"}) || changes != 0 {
 			t.Fatal("typing chose a value")
 		}
+		tt.Key(0, ui.KeyEscape)
+		if query != "" || single != "a" || !slices.Equal(ids, []string{"a"}) || changes != 0 {
+			t.Fatalf("multi=%v: dismiss query=%q single=%q ids=%v changes=%d", multi, query, single, ids, changes)
+		}
+		tt.Type("Gamma")
 		tt.Key(0, ui.KeyEnter)
 		if multi {
 			if !slices.Equal(ids, []string{"a", "c"}) || changes != 1 {
@@ -102,6 +107,51 @@ func TestSelectSearchDraftAndMultiConfirmation(t *testing.T) {
 		}
 	}
 }
+func TestSearchableSelectClearsQueryOnDismiss(t *testing.T) {
+	for _, mode := range []string{"escape", "outside", "arrow", "tab"} {
+		t.Run(mode, func(t *testing.T) {
+			ids := []string{"a"}
+			query := ""
+			changes := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(12).Children(func() {
+					ui.Button(c, "Outside")
+					picker.MultiSelect(c, &ids, pickerChoices(), picker.MultiSelectOptions{
+						SelectOptions: picker.SelectOptions{Label: "Choice", Query: &query, Clearable: true, OnChange: func() { changes++ }},
+					})
+				})
+			}, 440, 400)
+			pickerClickRole(t, tt, ui.RoleComboBox, "Choice")
+			tt.Type("no-match")
+			if query != "no-match" || !tt.HasText("没有匹配项") {
+				t.Fatalf("search did not filter the open list: %q", query)
+			}
+			switch mode {
+			case "escape":
+				tt.Key(0, ui.KeyEscape)
+			case "tab":
+				tt.Key(0, ui.KeyTab)
+			case "outside":
+				if err := tt.Click("Outside"); err != nil {
+					t.Fatal(err)
+				}
+			case "arrow":
+				if err := tt.Click("展开或收起选项"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			field, _ := tt.AccessByRole(ui.RoleComboBox, "Choice")
+			if field.Expanded || query != "" || !tt.HasText("Same") || !slices.Equal(ids, []string{"a"}) || changes != 0 {
+				t.Fatalf("dismiss expanded=%v query=%q ids=%v changes=%d", field.Expanded, query, ids, changes)
+			}
+			pickerClickRole(t, tt, ui.RoleComboBox, "Choice")
+			if !tt.HasText("Gamma") || tt.HasText("没有匹配项") {
+				t.Fatal("reopened popup did not show the full list")
+			}
+		})
+	}
+}
+
 func TestSelectRetainsUnknownAndUnavailableSelections(t *testing.T) {
 	ids := []string{"missing", "locked"}
 	query := ""

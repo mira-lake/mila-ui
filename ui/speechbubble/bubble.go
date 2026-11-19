@@ -125,7 +125,7 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 			if o.Metadata != "" || o.Actions != nil {
 				c.Key("footer")
 				ui.Row(c).MinWidth(0).Wrap().Justify(align).AlignItems(ui.Center).
-					Gap(theme.SpaceMicro).Children(func() {
+					Gap(8).GapY(theme.SpaceMicro).Children(func() {
 					c.Key("metadata")
 					if o.Metadata != "" {
 						ui.Text(c, o.Metadata).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)

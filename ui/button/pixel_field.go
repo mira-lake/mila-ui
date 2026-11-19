@@ -38,11 +38,13 @@ type pixelRipple struct {
 }
 
 type pixelField struct {
-	cells  []pixelCell
-	w, h   float32
-	radius float32
-	base   ui.Color
-	lit    ui.Color
+	summary bool
+	motion  PixelMotion
+	cells   []pixelCell
+	w, h    float32
+	radius  float32
+	base    ui.Color
+	lit     ui.Color
 
 	last           time.Time
 	hovering       bool
@@ -77,7 +79,14 @@ func (f *pixelField) prepare(now time.Time, b ui.Element, busy, still bool) {
 		f.foldActive = false
 		f.foldNext = now
 	}
-	if !wasStill && busy != wasBusy {
+	if f.summary && wasBusy && !busy {
+		f.foldActive = false
+		f.ripples = f.ripples[:0]
+		for i := range f.cells {
+			f.cells[i].lit = 0
+		}
+	}
+	if !wasStill && busy != wasBusy && (!f.summary || busy) {
 		strength := float32(.7)
 		if busy {
 			strength = .85
@@ -271,7 +280,25 @@ func (f *pixelField) animateRipples(now time.Time, norm float32) {
 		for i := range f.cells {
 			cell := &f.cells[i]
 			cx, cy := cell.x+pixelCellSize/2, cell.y+pixelCellSize/2
-			distance := float32(math.Hypot(float64(cx-ripple.x), float64(cy-ripple.y)))
+			dx := float32(math.Abs(float64(cx - ripple.x)))
+			dy := float32(math.Abs(float64(cy - ripple.y)))
+			var distance float32
+			switch f.motion {
+			case PixelThread:
+				if dy > pixelPitch*0.75 {
+					continue
+				}
+				distance = dx
+			case PixelDiamond:
+				distance = dx + dy
+			case PixelStars:
+				if cell.level < .22 || dx+dy > pixelHoverRange {
+					continue
+				}
+				distance = (dx + dy) * diag / pixelHoverRange
+			default:
+				distance = float32(math.Hypot(float64(dx), float64(dy)))
+			}
 			if math.Abs(float64(distance-radius)) > float64(pixelRippleBand) {
 				continue
 			}
@@ -299,7 +326,11 @@ func (f *pixelField) animateFold(now time.Time, norm float32) {
 	progress := float32(now.Sub(f.foldStart)) / float32(f.foldEnd.Sub(f.foldStart))
 	if progress >= 1 {
 		f.foldActive = false
-		f.foldNext = now.Add(time.Duration((1200 + rand.Float32()*2200) * float32(time.Millisecond)))
+		if f.summary {
+			f.foldNext = now.Add(280 * time.Millisecond)
+		} else {
+			f.foldNext = now.Add(time.Duration((1200 + rand.Float32()*2200) * float32(time.Millisecond)))
+		}
 		return
 	}
 	half := f.w / 2

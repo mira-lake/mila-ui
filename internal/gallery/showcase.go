@@ -13,6 +13,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const showcaseToolbarHeight float32 = 64
+
 func (s *State) View(c *ui.Context) {
 	s.locale = c.Locale()
 	if s.closed {
@@ -32,14 +34,18 @@ func (s *State) View(c *ui.Context) {
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 	}
 	c.SetTheme(s.Appearance.Theme)
-	defer notification.NotificationViewportWithOptions(c, &s.NoticeFamily.Stack, s.NoticeFamily.viewportOptions(s.Appearance, s.ComponentsOnly))
+	w, h := c.Size()
+	toolbarHeight := showcaseToolbarHeight
+	if s.ComponentsOnly {
+		toolbarHeight = browserToolbarHeight
+	}
+	defer notification.NotificationViewportWithOptions(c, &s.NoticeFamily.Stack, s.NoticeFamily.viewportOptions(s.Appearance, toolbarHeight, w, h))
 	if s.ComponentsOnly {
 		s.browserView(c)
 		return
 	}
-	w, h := c.Size()
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		ui.Row(c).Height(64).FillWidth().Padding(theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(showcaseToolbarHeight).FillWidth().Padding(theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 			action(c, "showcase-home", "mila / ui", button.ButtonStyle{Variant: button.Quiet}, func() { s.Recorders.stopMicrophones(); s.Mode = "catalog" })
 			if s.PreviewVersion != "" {
 				ui.Text(c, s.PreviewVersion).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -56,7 +62,7 @@ func (s *State) View(c *ui.Context) {
 				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 			})
 		})
-		remaining := max(float32(0), h-64)
+		remaining := max(float32(0), h-showcaseToolbarHeight)
 		c.Key("showcase-catalog")
 		ui.Scroll(c).Hidden(s.Mode != "catalog").FillWidth().Height(remaining).Padding(theme.SpaceSection).Gap(theme.SpaceSection).Children(func() { s.catalogView(c, w) })
 		c.Key("showcase-components")

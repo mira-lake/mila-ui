@@ -37190,6 +37190,38 @@ func (msgs Messages) PixelButtonSizes() string {
 	return Catalog.Format(msgs.locale, "pixelButtonSizes", nil)
 }
 
+// PixelButtonMotion returns a localized message.
+func PixelButtonMotion() string { return In(i18n.Locale()).PixelButtonMotion() }
+
+// PixelButtonMotion returns a localized message.
+func (msgs Messages) PixelButtonMotion() string {
+	return Catalog.Format(msgs.locale, "pixelButtonMotion", nil)
+}
+
+// PixelButtonThread returns a localized message.
+func PixelButtonThread() string { return In(i18n.Locale()).PixelButtonThread() }
+
+// PixelButtonThread returns a localized message.
+func (msgs Messages) PixelButtonThread() string {
+	return Catalog.Format(msgs.locale, "pixelButtonThread", nil)
+}
+
+// PixelButtonDiamond returns a localized message.
+func PixelButtonDiamond() string { return In(i18n.Locale()).PixelButtonDiamond() }
+
+// PixelButtonDiamond returns a localized message.
+func (msgs Messages) PixelButtonDiamond() string {
+	return Catalog.Format(msgs.locale, "pixelButtonDiamond", nil)
+}
+
+// PixelButtonStars returns a localized message.
+func PixelButtonStars() string { return In(i18n.Locale()).PixelButtonStars() }
+
+// PixelButtonStars returns a localized message.
+func (msgs Messages) PixelButtonStars() string {
+	return Catalog.Format(msgs.locale, "pixelButtonStars", nil)
+}
+
 // PixelButtonFaces returns a localized message.
 func PixelButtonFaces() string { return In(i18n.Locale()).PixelButtonFaces() }
 

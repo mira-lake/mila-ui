@@ -1,9 +1,10 @@
 package slider
 
 import (
-	"github.com/egoist/mygo/ui"
 	"math"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // ElasticSliderOptions configures a segmented horizontal slider. Color defaults
@@ -28,8 +29,10 @@ var elasticSliderSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * 
 func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSliderOptions) ui.Element {
 	checkSliderBounds(lo, hi, SliderOptions{Step: o.Step})
 	e := ui.SliderBase(c, value, lo, hi).FillWidth().MinWidth(0).Height(48).
-		Step(o.Step).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange)
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || e.IsDisabled()
+		Step(o.Step).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange).FocusRing(false)
+	disabled := e.IsDisabled()
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
+	focused := e.FocusVisible() && !disabled
 	// A captured drag remains held beyond the hit box; Pressed alone stops
 	// at its edge and would lose the rubber-band feedback.
 	button, heldByPointer := e.PressedButton()
@@ -59,7 +62,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		return e.AnimateTo(key, target, elasticSliderSpring)
 	}
 	amount := float32(0)
-	if pressed || (over && !e.IsDisabled()) {
+	if pressed || (over && !disabled) {
 		amount = 1
 	}
 	held := float32(0)
@@ -77,7 +80,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	if active == (ui.Color{}) {
 		active = c.Theme().Text
 	}
-	if e.IsDisabled() {
+	if disabled {
 		active = c.Theme().TextMuted
 	}
 	fraction := float32(math.Max(0, math.Min(1, (*value-lo)/(hi-lo))))
@@ -95,9 +98,9 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		gap := min(3, pitch*.28)
 		for i := range segments {
 			position := (float32(i) + .5) / count
-			logical := position
+			logical := i
 			if rtl {
-				logical = 1 - logical
+				logical = segments - 1 - i
 			}
 			distance := float64((position - pointer) / .12)
 			height := restingHeight + pressHeight*hold + waveHeight*bloom*float32(math.Exp(-distance*distance/2))
@@ -112,10 +115,33 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 				start += pull * float32(i) / count
 				barWidth += pull / count
 			}
-			coverage := max(0, min(1, fraction*count-logical*count+.5))
-			color := inactive.Mix(active, coverage)
+			coverage := max(0, min(1, fraction*count-float32(logical)))
 			bar := ui.Rect{X: start + gap/2, Y: r.Y + (r.H-height)/2, W: barWidth, H: height}
-			p.Fill(bar, color, min(radius, barWidth/2))
+			rounding := min(radius, barWidth/2)
+			switch coverage {
+			case 0:
+				p.Fill(bar, inactive, rounding)
+			case 1:
+				p.Fill(bar, active, rounding)
+			default:
+				fill, empty := bar, bar
+				fill.W *= coverage
+				empty.W -= fill.W
+				if rtl {
+					fill.X += empty.W
+				} else {
+					empty.X += fill.W
+				}
+				p.Clip(bar, rounding, func() {
+					p.Fill(fill, active, 0)
+					p.Fill(empty, inactive, 0)
+				})
+			}
+		}
+		if focused {
+			r.X += min(0, pull)
+			r.W += max(pull, -pull)
+			p.FocusRing(r, [4]float32{})
 		}
 	})
 	return e

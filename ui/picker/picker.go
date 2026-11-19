@@ -39,8 +39,8 @@ const (
 )
 
 // SelectOptions styles both single and multiple choice fields. Query enables
-// native editable search when non-nil; retain it outside rendering. Typing is
-// not selection and never creates a new option. Clearable enables an explicit
+// native editable search when non-nil; retain it outside rendering. Closing
+// the popup clears the query. Typing is not selection and never creates a new option. Clearable enables an explicit
 // clear action. MissingLabels retains host-known names of out-of-catalog IDs.
 // Loading/Error suppress candidates without changing existing selections.
 type SelectOptions struct {
@@ -211,7 +211,8 @@ func selectOptionFacePrefix(c *ui.Context, item ui.Element, choice SelectOption,
 	if selected {
 		item.Background(t.Accent.Alpha(.14))
 	}
-	if item.Highlighted() {
+	highlighted := item.Highlighted()
+	if highlighted {
 		item.Background(t.Accent).TextColor(t.AccentText)
 	}
 	item.Children(func() {
@@ -219,9 +220,19 @@ func selectOptionFacePrefix(c *ui.Context, item ui.Element, choice SelectOption,
 			prefix()
 		}
 		if multi {
-			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(3).Border(1, t.Border.Mix(t.Text, .25)).Center().AccessHidden(true)
+			fill, ink := t.Accent, t.AccentText
+			if highlighted {
+				fill, ink = t.AccentText, t.Accent
+			}
+			border := t.Border.Mix(t.Text, .25)
+			if selected || highlighted {
+				border = fill
+			}
+			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(3).Border(1, border).Center().AccessHidden(true)
 			if selected {
-				mark.Background(t.Accent).BorderColor(t.Accent).Children(func() { ui.Icon(c, icons.Check()).Size(12, 12).TextColor(t.AccentText).AccessHidden(true) })
+				mark.Background(fill).Children(func() {
+					ui.Icon(c, icons.Check()).Size(12, 12).TextColor(ink).AccessHidden(true)
+				})
 			}
 		}
 		if choice.Icon != nil {
@@ -231,7 +242,7 @@ func selectOptionFacePrefix(c *ui.Context, item ui.Element, choice SelectOption,
 			ui.Text(c, choice.Label).FontSize(theme.FontBody).LineHeight(1.5).AccessHidden(true)
 			if choice.Description != "" {
 				color := t.TextMuted
-				if item.Highlighted() {
+				if highlighted {
 					color = t.AccentText.Alpha(.82)
 				}
 				ui.Text(c, choice.Description).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(color).AccessHidden(true)
