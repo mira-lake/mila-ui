@@ -123,6 +123,9 @@ func TestRetrySquaresTravelAlongAllFourHeaderEdges(t *testing.T) {
 					}
 					maxRuns = max(maxRuns, runs)
 				}
+				if step == 50 && !reduced && bytes.Equal(firstEdge, edge) {
+					t.Fatal("middle squares repeated exactly when the head completed its lap")
+				}
 				if step == 0 {
 					firstEdge = edge
 				} else if !bytes.Equal(edge, firstEdge) {
@@ -134,7 +137,7 @@ func TestRetrySquaresTravelAlongAllFourHeaderEdges(t *testing.T) {
 				}
 				tt.Advance(120 * time.Millisecond)
 			}
-			if moved == reduced || maxRuns < 6 || (!reduced && seen != [4]bool{true, true, true, true}) {
+			if moved == reduced || maxRuns < 6 || (!reduced && (maxRuns < 20 || seen != [4]bool{true, true, true, true})) {
 				t.Fatalf("open=%t reduced=%t moved=%t edges=%v separated runs=%d", open, reduced, moved, seen, maxRuns)
 			}
 			busy = false
