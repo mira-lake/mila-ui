@@ -482,4 +482,5 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ToggleGroup-03", "Compact and Toolbar Toggle Groups", toggleGroupCatalogEntry(2)),
 	catalogIdentity("Composer-01", "Composer Shell", composerCatalogEntry()),
 	catalogIdentity("Composer-02", "Triggers & Entity Mentions", composerCompletionCatalogEntry()),
+	catalogIdentity("Composer-03", "Attachments & Pasted Cards", composerAttachmentsCatalogEntry()),
 })

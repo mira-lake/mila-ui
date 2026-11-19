@@ -3682,5 +3682,55 @@
   "composerCompletionLastPayloadLabel": "Last submitted structured references",
   "composerCompletionNoRefs": "No structured references yet.",
   "composerCompletionContractTitle": "Trigger grammar and structured payload",
-  "composerCompletionContract": "Markdown headings (# Heading, ## Subheading) and mid-word symbols (url#anchor) never trigger completions. Accepted references stay editable compact text styled through native TextRanges while reconciling into structured SubmitEvent.References; editing or deleting into a token automatically drops stale metadata."
+  "composerCompletionContract": "Markdown headings (# Heading, ## Subheading) and mid-word symbols (url#anchor) never trigger completions. Accepted references stay editable compact text styled through native TextRanges while reconciling into structured SubmitEvent.References; editing or deleting into a token automatically drops stale metadata.",
+  "@composerAttachmentsFeedbackIdle": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "snippets": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentsFeedbackSubmitted": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "names": {
+        "type": "String"
+      },
+      "snippets": {
+        "type": "String"
+      },
+      "lines": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_attachments_name": "Attachments & Pasted Cards",
+  "catalog_composer_attachments_purpose": "Whole-card file drag-and-drop overlay, text-safe clipboard paste, compact attachment chips with ImageViewer launch, and auto-collapsed long-paste cards.",
+  "composerAttachmentsTitle": "Attachments & Pasted Cards",
+  "composerAttachmentsPurpose": "Whole-card file drag-and-drop overlay, text-safe clipboard paste, compact attachment chips with ImageViewer launch, and auto-collapsed long-paste cards.",
+  "composerAttachmentsDescription": "Drag files directly onto the composer card, paste screenshots or long stack traces, click image chips to inspect them in ImageViewer, or expand collapsed long-paste cards to preview and restore them into the editor.",
+  "composerAttachmentsPlaceholder": "Ask about the attached files, drop more files here, or paste a long log\u2026",
+  "composerAttachmentsActionsLabel": "Attachment actions",
+  "composerAttachmentsInsertImage": "Insert screenshot",
+  "composerAttachmentsInsertLog": "Insert long log",
+  "composerAttachmentsReset": "Reset attachments",
+  "composerAttachmentsClear": "Clear attachments",
+  "composerAttachmentsThresholdLabel": "Long-paste collapse threshold",
+  "composerAttachmentsThresholdDefault": "Default (600 / 10 lines)",
+  "composerAttachmentsThresholdCompact": "Compact (120 / 4 lines)",
+  "composerAttachmentsThresholdOff": "Off",
+  "composerAttachmentsFeedbackIdle": "Ready \u00b7 {files} attached files, {snippets} collapsed pasted cards. Click the image thumbnail to open ImageViewer or click a pasted card to preview.",
+  "composerAttachmentsFeedbackSubmitted": "Submitted ({files} files [{names}], {snippets} pasted cards / {lines} lines): {text}",
+  "composerAttachmentsEmptyText": "(attachments only)",
+  "composerAttachmentsNone": "none",
+  "composerAttachmentsContractTitle": "Drag-and-drop, clipboard safety, and long-paste rules",
+  "composerAttachmentsContract": "Whole-card drag-and-drop layers an elevated veil over the card without shifting editor height. Clipboard paste attaches screenshots and file lists while preserving ordinary plain-text paste and mixed text+image copies. Long pasted text exceeding the threshold collapses into a compact card with an upward preview popover and one-click restore back into the editor."
 }

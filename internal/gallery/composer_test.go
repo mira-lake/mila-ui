@@ -140,3 +140,89 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 		t.Fatalf("Composer-02 preview mutated Form owner: %q", s.Composers.CompletionForm.Composer.Text)
 	}
 }
+
+func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-03")
+	if !ok {
+		t.Fatal("Composer-03 not registered")
+	}
+	if entry.ID != "composer-attachments" || entry.Index != 745 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-03 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-03 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt.SetLocale("en")
+
+	// Open Composer-03 detail page: verify pre-seeded attachments and collapsed card.
+	s.RestoreBrowserLocation("#components/Composer-03")
+	tt.Frame()
+	if s.Composers.AttachmentsForm.Files == nil || s.Composers.AttachmentsForm.Files.Len() != 2 {
+		t.Fatalf("expected 2 pre-seeded files on Form owner, got %v", s.Composers.AttachmentsForm.Files)
+	}
+	if len(s.Composers.AttachmentsForm.Composer.PastedSnippets()) != 1 {
+		t.Fatalf("expected 1 pre-seeded pasted snippet on Form owner, got %d", len(s.Composers.AttachmentsForm.Composer.PastedSnippets()))
+	}
+
+	// Click image thumbnail to open ImageViewer, then Escape to close.
+	if err := tt.Click("Inspect image latency-overview.png"); err != nil {
+		t.Fatalf("open ImageViewer from Composer-03 thumbnail: %v", err)
+	}
+	if !s.Composers.AttachmentsForm.Viewer.IsOpen() {
+		t.Fatal("expected ImageViewer to open on Form owner")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Composers.AttachmentsForm.Viewer.IsOpen() {
+		t.Fatal("expected Escape to close ImageViewer on Form owner")
+	}
+
+	// Expand collapsed pasted card and restore it into the editor, then submit.
+	if err := tt.Click("Preview pasted text (14 lines)"); err != nil {
+		t.Fatalf("open pasted card popover: %v", err)
+	}
+	if err := tt.Click("Restore to editor"); err != nil {
+		t.Fatalf("restore pasted card to editor: %v", err)
+	}
+	if len(s.Composers.AttachmentsForm.Composer.PastedSnippets()) != 0 {
+		t.Fatalf("expected pasted card removed after restore, got %d", len(s.Composers.AttachmentsForm.Composer.PastedSnippets()))
+	}
+	if s.Composers.AttachmentsForm.Composer.Text == "" {
+		t.Fatal("expected restored log text inside editor")
+	}
+	if err := tt.Click("Send"); err != nil {
+		t.Fatalf("submit Composer-03 detail form: %v", err)
+	}
+	if s.Composers.AttachmentsForm.LastAction != "submitted" || len(s.Composers.AttachmentsForm.LastEvent.Attachments) != 2 {
+		t.Fatalf("unexpected Composer-03 submit event: %+v", s.Composers.AttachmentsForm)
+	}
+	if s.Composers.AttachmentsModule.LastAction != "" || s.Composers.AttachmentsPreview.LastAction != "" {
+		t.Fatal("Composer-03 Form submission leaked into Module or Preview owners")
+	}
+
+	// Verify independent Preview owner in browserPreview (light theme).
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		s.browserPreview(c, entry)
+	}, 720, 460)
+	previewTester.SetLocale("en")
+	previewTester.Frame()
+	if s.Composers.AttachmentsPreview.Files == nil || s.Composers.AttachmentsPreview.Files.Len() != 2 {
+		t.Fatalf("expected 2 pre-seeded files on Preview owner")
+	}
+	if err := previewTester.Click("Send"); err != nil {
+		t.Fatalf("submit Composer-03 preview: %v", err)
+	}
+	if s.Composers.AttachmentsPreview.LastAction != "submitted" {
+		t.Fatalf("expected Preview owner submission, got %+v", s.Composers.AttachmentsPreview)
+	}
+
+	// Light theme and narrow viewport build cleanly without panic.
+	s.Dark = false
+	narrowTester := ui.NewTester(func(c *ui.Context) { s.View(c) }, 390, 844)
+	narrowTester.SetLocale("en")
+	narrowTester.Frame()
+}

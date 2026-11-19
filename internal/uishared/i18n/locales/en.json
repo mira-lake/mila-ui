@@ -1045,5 +1045,71 @@
   "composerCompletionLoading": "Loading suggestions\u2026",
   "composerCompletionEmpty": "No matching items",
   "composerCompletionVariantHint": "Tab variant",
-  "composerCompletionRemoveRef": "Remove {label}"
+  "composerCompletionRemoveRef": "Remove {label}",
+  "@composerAttachmentInspectImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRetry": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedMeta": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedDetails": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      },
+      "chars": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedInspect": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedRemove": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "composerDropFiles": "Drop files to attach",
+  "composerAttachmentsList": "Attachments",
+  "composerAttachmentInspectImage": "Inspect image {name}",
+  "composerAttachmentRemove": "Remove {name}",
+  "composerAttachmentRemoveTip": "Remove",
+  "composerAttachmentRetry": "Retry {name}",
+  "composerAttachmentDismissError": "Dismiss attachment notice",
+  "composerPastedTitle": "Pasted text",
+  "composerPastedMeta": "Pasted \u00b7 {lines} lines",
+  "composerPastedDetails": "{lines} lines \u00b7 {chars} chars",
+  "composerPastedInspect": "Preview pasted text ({lines} lines)",
+  "composerPastedRemove": "Remove pasted text ({lines} lines)",
+  "composerPastedRestore": "Restore to editor",
+  "composerPastedPopoverLabel": "Pasted text preview"
 }

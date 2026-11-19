@@ -7813,5 +7813,55 @@
   "composerCompletionLastPayloadLabel": "最近一次提交的结构化引用载荷",
   "composerCompletionNoRefs": "暂无结构化引用。",
   "composerCompletionContractTitle": "触发边界与结构化引用",
-  "composerCompletionContract": "Markdown 标题（# Heading、## Subheading）与词中符号（url#anchor）绝不会误触补全。采纳后的引用以极简短标留在原生多行编辑区并通过 TextRanges 语义着色，完整渠道与会话信息通过悬浮提示展示，并在提交时对账生成结构化 SubmitEvent.References；编辑破坏短标会自动丢弃过期引用。"
+  "composerCompletionContract": "Markdown 标题（# Heading、## Subheading）与词中符号（url#anchor）绝不会误触补全。采纳后的引用以极简短标留在原生多行编辑区并通过 TextRanges 语义着色，完整渠道与会话信息通过悬浮提示展示，并在提交时对账生成结构化 SubmitEvent.References；编辑破坏短标会自动丢弃过期引用。",
+  "@composerAttachmentsFeedbackIdle": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "snippets": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentsFeedbackSubmitted": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "names": {
+        "type": "String"
+      },
+      "snippets": {
+        "type": "String"
+      },
+      "lines": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_attachments_name": "附件、拖拽与长粘贴卡片",
+  "catalog_composer_attachments_purpose": "整卡文件拖拽蒙层、文本安全剪贴板粘贴、紧凑附件条联动图片查看器，以及超长粘贴自动折叠卡片。",
+  "composerAttachmentsTitle": "附件、拖拽与长粘贴卡片",
+  "composerAttachmentsPurpose": "整卡文件拖拽蒙层、文本安全剪贴板粘贴、紧凑附件条联动图片查看器，以及超长粘贴自动折叠卡片。",
+  "composerAttachmentsDescription": "可直接将文件拖到整个输入框卡片上，或在编辑区粘贴截图与长日志；点击图片缩略图可平滑唤起 ImageViewer 缩放查看，点击折叠的长粘贴卡片可向上预览并一键展开到输入框。",
+  "composerAttachmentsPlaceholder": "围绕附件提问，拖入更多文件，或直接粘贴长日志…",
+  "composerAttachmentsActionsLabel": "附件操作",
+  "composerAttachmentsInsertImage": "插入截图",
+  "composerAttachmentsInsertLog": "插入长日志",
+  "composerAttachmentsReset": "重置附件",
+  "composerAttachmentsClear": "清空附件",
+  "composerAttachmentsThresholdLabel": "长粘贴折叠阈值",
+  "composerAttachmentsThresholdDefault": "默认（600 字 / 10 行）",
+  "composerAttachmentsThresholdCompact": "紧凑（120 字 / 4 行）",
+  "composerAttachmentsThresholdOff": "关闭折叠",
+  "composerAttachmentsFeedbackIdle": "就绪 · 当前 {files} 个附件文件、{snippets} 张长粘贴卡片。点击图片缩略图可打开图片查看器，点击粘贴卡片可预览或还原。",
+  "composerAttachmentsFeedbackSubmitted": "已提交（{files} 个文件 [{names}]，{snippets} 张粘贴卡片 / 共 {lines} 行）：{text}",
+  "composerAttachmentsEmptyText": "（仅附件提交）",
+  "composerAttachmentsNone": "无",
+  "composerAttachmentsContractTitle": "整卡拖拽、文本安全粘贴与长文本折叠",
+  "composerAttachmentsContract": "整卡拖拽仅在卡片上方叠放克制的悬浮蒙层，绝不引起输入框高度跳动。剪贴板粘贴优先识别截图与文件列表，同时完整保留普通纯文本及图文混贴的原生编辑行为。超过阈值的长粘贴文本自动折叠为紧凑卡片，支持向上预览、一键还原到输入框或直接移除。"
 }

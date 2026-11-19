@@ -8,7 +8,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 )
@@ -39,6 +41,10 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	svc := c.Services()
+
+	files, viewer := syncAttachments(c, state, o)
+	hasAttachments := o.HasAttachments || len(state.pastedSnippets) > 0 || (files != nil && files.Len() > 0)
 
 	// Reconcile tracked references against any external or interactive text edits.
 	state.refs = composercore.ReconcileRefs(state.Text, state.refs)
@@ -98,16 +104,23 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		if o.Disabled || o.ReadOnly || status == StatusSubmitting || o.OnSubmit == nil {
 			return false
 		}
-		if !o.HasAttachments && strings.TrimSpace(text) == "" {
+		liveHasAttachments := o.HasAttachments || len(state.pastedSnippets) > 0 || (files != nil && files.Len() > 0)
+		if !liveHasAttachments && strings.TrimSpace(text) == "" {
 			return false
 		}
 		state.Text = text
 		state.refs = composercore.ReconcileRefs(text, state.refs)
+		var fileSummaries []dropzone.ItemSummary
+		if o.Attachments.Enabled && files != nil && files.Len() > 0 {
+			fileSummaries = files.Summaries()
+		}
 		o.OnSubmit(SubmitEvent{
-			Text:       text,
-			Mode:       normalizeSendMode(state.SendMode),
-			PlanMode:   state.PlanMode,
-			References: toPublicReferences(state.refs),
+			Text:           text,
+			Mode:           normalizeSendMode(state.SendMode),
+			PlanMode:       state.PlanMode,
+			References:     toPublicReferences(state.refs),
+			Attachments:    fileSummaries,
+			PastedSnippets: state.PastedSnippets(),
 		})
 		return true
 	}
@@ -135,6 +148,24 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			card.Opacity(.6)
 		}
 
+		if o.Attachments.Enabled && !o.Disabled && !o.ReadOnly && files != nil {
+			dragging := card.FileDragOver()
+			state.dragActive = dragging
+			if dragging {
+				card.Border(1, palette.dropVeilBorder)
+			}
+			if dropped := card.DroppedFiles(); len(dropped) > 0 {
+				files.EnqueuePaths(svc, dropped)
+			}
+			if !c.FocusTakesText() && (card.Hovered() || card.FocusWithin()) &&
+				c.Shortcut(ui.Cmd, ui.KeyV) && !c.ShortcutRepeated() &&
+				files.HasClipboardAttachment(svc, false) {
+				files.PasteClipboard(svc, false)
+			}
+		} else {
+			state.dragActive = false
+		}
+
 		var session completionSession
 		card.Children(func() {
 			if o.Header != nil {
@@ -143,6 +174,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					o.Header(c)
 				})
 			}
+
+			renderAttachmentErrorRow(c, state, files, o)
+			renderAttachmentsStrip(c, state, files, viewer, o, palette, reduced)
 
 			c.Key("editor-region")
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Children(func() {
@@ -189,11 +223,19 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						if textKeyComposing(k, composing) {
 							return false
 						}
+						if handleAttachmentPasteKey(k, svc, files, o) {
+							return true
+						}
 						if handleCompletionKey(k, state, o, session) {
 							return true
 						}
 						return handleTextKey(k, state, o, status, selStart, selEnd, submitText)
 					})
+					if o.Attachments.Enabled {
+						editor.OnPaste(func(pasted string) bool {
+							return handleEditorPaste(pasted, svc, state, files, o)
+						})
+					}
 					if o.OnEditor != nil {
 						o.OnEditor(editor)
 					}
@@ -207,12 +249,22 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			renderLeadingCommandHint(c, state, o, session, palette)
 			renderActiveReferencesStrip(c, state, o, palette)
 
-			buildToolbar(c, state, o, status, mode, palette, narrow, reduced, func() {
+			buildToolbar(c, state, o, status, mode, hasAttachments, palette, narrow, reduced, func() {
 				submitText(state.Text)
 			})
+
+			renderCardDropVeil(c, state, o, palette, reduced)
 		})
 
 		renderCompletionPopup(c, card, state, o, session, palette)
+
+		if o.Attachments.Enabled && viewer != nil {
+			c.Key("attachment-image-viewer")
+			imageviewer.Viewer(c, viewer, imageviewer.Options{
+				Appearance:   o.Appearance,
+				ReduceMotion: reduced,
+			})
+		}
 
 		if o.Footer != nil {
 			footerPadX := float32(12)

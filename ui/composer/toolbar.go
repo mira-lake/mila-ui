@@ -25,6 +25,7 @@ func buildToolbar(
 	o Options,
 	status Status,
 	mode SendMode,
+	hasAttachments bool,
 	palette composerPalette,
 	narrow bool,
 	reduced bool,
@@ -63,7 +64,7 @@ func buildToolbar(
 			if o.Voice.Enabled {
 				renderVoiceRecorder(c, o, toolbarRect, gap, reduced)
 			}
-			renderSendButton(c, state, o, status, mode, reduced, submit)
+			renderSendButton(c, state, o, status, mode, hasAttachments, reduced, submit)
 		})
 	})
 }
@@ -217,8 +218,8 @@ func renderVoiceRecorder(c *ui.Context, o Options, toolbarRect ui.Rect, gap floa
 	})
 }
 
-func renderSendButton(c *ui.Context, state *State, o Options, status Status, mode SendMode, reduced bool, submit func()) {
-	draftEmpty := state.DraftEmpty(o.HasAttachments)
+func renderSendButton(c *ui.Context, state *State, o Options, status Status, mode SendMode, hasAttachments, reduced bool, submit func()) {
+	draftEmpty := state.DraftEmpty(hasAttachments)
 	sendStatus := button.SendIdle
 	var labels button.SendButtonLabels
 	switch {

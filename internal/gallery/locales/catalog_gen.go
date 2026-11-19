@@ -35405,3 +35405,197 @@ func ComposerCompletionContract() string { return In(i18n.Locale()).ComposerComp
 func (msgs Messages) ComposerCompletionContract() string {
 	return Catalog.Format(msgs.locale, "composerCompletionContract", nil)
 }
+
+// CatalogComposerAttachmentsName returns a localized message.
+func CatalogComposerAttachmentsName() string {
+	return In(i18n.Locale()).CatalogComposerAttachmentsName()
+}
+
+// CatalogComposerAttachmentsName returns a localized message.
+func (msgs Messages) CatalogComposerAttachmentsName() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_attachments_name", nil)
+}
+
+// CatalogComposerAttachmentsPurpose returns a localized message.
+func CatalogComposerAttachmentsPurpose() string {
+	return In(i18n.Locale()).CatalogComposerAttachmentsPurpose()
+}
+
+// CatalogComposerAttachmentsPurpose returns a localized message.
+func (msgs Messages) CatalogComposerAttachmentsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_attachments_purpose", nil)
+}
+
+// ComposerAttachmentsTitle returns a localized message.
+func ComposerAttachmentsTitle() string { return In(i18n.Locale()).ComposerAttachmentsTitle() }
+
+// ComposerAttachmentsTitle returns a localized message.
+func (msgs Messages) ComposerAttachmentsTitle() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsTitle", nil)
+}
+
+// ComposerAttachmentsPurpose returns a localized message.
+func ComposerAttachmentsPurpose() string { return In(i18n.Locale()).ComposerAttachmentsPurpose() }
+
+// ComposerAttachmentsPurpose returns a localized message.
+func (msgs Messages) ComposerAttachmentsPurpose() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsPurpose", nil)
+}
+
+// ComposerAttachmentsDescription returns a localized message.
+func ComposerAttachmentsDescription() string {
+	return In(i18n.Locale()).ComposerAttachmentsDescription()
+}
+
+// ComposerAttachmentsDescription returns a localized message.
+func (msgs Messages) ComposerAttachmentsDescription() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsDescription", nil)
+}
+
+// ComposerAttachmentsPlaceholder returns a localized message.
+func ComposerAttachmentsPlaceholder() string {
+	return In(i18n.Locale()).ComposerAttachmentsPlaceholder()
+}
+
+// ComposerAttachmentsPlaceholder returns a localized message.
+func (msgs Messages) ComposerAttachmentsPlaceholder() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsPlaceholder", nil)
+}
+
+// ComposerAttachmentsActionsLabel returns a localized message.
+func ComposerAttachmentsActionsLabel() string {
+	return In(i18n.Locale()).ComposerAttachmentsActionsLabel()
+}
+
+// ComposerAttachmentsActionsLabel returns a localized message.
+func (msgs Messages) ComposerAttachmentsActionsLabel() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsActionsLabel", nil)
+}
+
+// ComposerAttachmentsInsertImage returns a localized message.
+func ComposerAttachmentsInsertImage() string {
+	return In(i18n.Locale()).ComposerAttachmentsInsertImage()
+}
+
+// ComposerAttachmentsInsertImage returns a localized message.
+func (msgs Messages) ComposerAttachmentsInsertImage() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsInsertImage", nil)
+}
+
+// ComposerAttachmentsInsertLog returns a localized message.
+func ComposerAttachmentsInsertLog() string { return In(i18n.Locale()).ComposerAttachmentsInsertLog() }
+
+// ComposerAttachmentsInsertLog returns a localized message.
+func (msgs Messages) ComposerAttachmentsInsertLog() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsInsertLog", nil)
+}
+
+// ComposerAttachmentsReset returns a localized message.
+func ComposerAttachmentsReset() string { return In(i18n.Locale()).ComposerAttachmentsReset() }
+
+// ComposerAttachmentsReset returns a localized message.
+func (msgs Messages) ComposerAttachmentsReset() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsReset", nil)
+}
+
+// ComposerAttachmentsClear returns a localized message.
+func ComposerAttachmentsClear() string { return In(i18n.Locale()).ComposerAttachmentsClear() }
+
+// ComposerAttachmentsClear returns a localized message.
+func (msgs Messages) ComposerAttachmentsClear() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsClear", nil)
+}
+
+// ComposerAttachmentsThresholdLabel returns a localized message.
+func ComposerAttachmentsThresholdLabel() string {
+	return In(i18n.Locale()).ComposerAttachmentsThresholdLabel()
+}
+
+// ComposerAttachmentsThresholdLabel returns a localized message.
+func (msgs Messages) ComposerAttachmentsThresholdLabel() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsThresholdLabel", nil)
+}
+
+// ComposerAttachmentsThresholdDefault returns a localized message.
+func ComposerAttachmentsThresholdDefault() string {
+	return In(i18n.Locale()).ComposerAttachmentsThresholdDefault()
+}
+
+// ComposerAttachmentsThresholdDefault returns a localized message.
+func (msgs Messages) ComposerAttachmentsThresholdDefault() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsThresholdDefault", nil)
+}
+
+// ComposerAttachmentsThresholdCompact returns a localized message.
+func ComposerAttachmentsThresholdCompact() string {
+	return In(i18n.Locale()).ComposerAttachmentsThresholdCompact()
+}
+
+// ComposerAttachmentsThresholdCompact returns a localized message.
+func (msgs Messages) ComposerAttachmentsThresholdCompact() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsThresholdCompact", nil)
+}
+
+// ComposerAttachmentsThresholdOff returns a localized message.
+func ComposerAttachmentsThresholdOff() string {
+	return In(i18n.Locale()).ComposerAttachmentsThresholdOff()
+}
+
+// ComposerAttachmentsThresholdOff returns a localized message.
+func (msgs Messages) ComposerAttachmentsThresholdOff() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsThresholdOff", nil)
+}
+
+// ComposerAttachmentsFeedbackIdle returns a localized message.
+func ComposerAttachmentsFeedbackIdle(files string, snippets string) string {
+	return In(i18n.Locale()).ComposerAttachmentsFeedbackIdle(files, snippets)
+}
+
+// ComposerAttachmentsFeedbackIdle returns a localized message.
+func (msgs Messages) ComposerAttachmentsFeedbackIdle(files string, snippets string) string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsFeedbackIdle", map[string]any{"files": files, "snippets": snippets})
+}
+
+// ComposerAttachmentsFeedbackSubmitted returns a localized message.
+func ComposerAttachmentsFeedbackSubmitted(files string, names string, snippets string, lines string, text string) string {
+	return In(i18n.Locale()).ComposerAttachmentsFeedbackSubmitted(files, names, snippets, lines, text)
+}
+
+// ComposerAttachmentsFeedbackSubmitted returns a localized message.
+func (msgs Messages) ComposerAttachmentsFeedbackSubmitted(files string, names string, snippets string, lines string, text string) string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsFeedbackSubmitted", map[string]any{"files": files, "names": names, "snippets": snippets, "lines": lines, "text": text})
+}
+
+// ComposerAttachmentsEmptyText returns a localized message.
+func ComposerAttachmentsEmptyText() string { return In(i18n.Locale()).ComposerAttachmentsEmptyText() }
+
+// ComposerAttachmentsEmptyText returns a localized message.
+func (msgs Messages) ComposerAttachmentsEmptyText() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsEmptyText", nil)
+}
+
+// ComposerAttachmentsNone returns a localized message.
+func ComposerAttachmentsNone() string { return In(i18n.Locale()).ComposerAttachmentsNone() }
+
+// ComposerAttachmentsNone returns a localized message.
+func (msgs Messages) ComposerAttachmentsNone() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsNone", nil)
+}
+
+// ComposerAttachmentsContractTitle returns a localized message.
+func ComposerAttachmentsContractTitle() string {
+	return In(i18n.Locale()).ComposerAttachmentsContractTitle()
+}
+
+// ComposerAttachmentsContractTitle returns a localized message.
+func (msgs Messages) ComposerAttachmentsContractTitle() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsContractTitle", nil)
+}
+
+// ComposerAttachmentsContract returns a localized message.
+func ComposerAttachmentsContract() string { return In(i18n.Locale()).ComposerAttachmentsContract() }
+
+// ComposerAttachmentsContract returns a localized message.
+func (msgs Messages) ComposerAttachmentsContract() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsContract", nil)
+}

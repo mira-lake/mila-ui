@@ -1,12 +1,16 @@
 package composer
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -87,12 +91,16 @@ const (
 // SubmitEvent reports an explicit user submission from the composer editor or
 // send button. The host owns clearing the draft, recording history and
 // executing the request. References contains the reconciled structured
-// references still intact in Text at submission time.
+// references still intact in Text at submission time; Attachments holds
+// zero-copy file summaries (raw bytes remain readable via dropzone.State.ItemData);
+// PastedSnippets holds a snapshot of active collapsed long-paste cards.
 type SubmitEvent struct {
-	Text       string
-	Mode       SendMode
-	PlanMode   bool
-	References []Reference
+	Text           string
+	Mode           SendMode
+	PlanMode       bool
+	References     []Reference
+	Attachments    []dropzone.ItemSummary
+	PastedSnippets []PastedSnippet
 }
 
 // VoiceOptions configures the embedded sliding voice recorder inside the
@@ -144,6 +152,17 @@ type State struct {
 	activeItemID        string
 	activeCategory      string
 	lastHoveredID       string
+
+	pastedSnippets      []PastedSnippet
+	nextSnippetID       uint64
+	expandedSnippetID   string
+	internalFiles       *dropzone.State
+	internalViewer      *imageviewer.State
+	dragActive          bool
+	lastDropError       string
+	lastDropErrorSeq    uint64
+	seenDropAnnounceSeq uint64
+	imageHandles        map[string]*ui.Handle
 }
 
 // NewState allocates an initialized State ready to pass to Composer.
@@ -152,13 +171,20 @@ func NewState() *State {
 }
 
 // DraftEmpty reports whether the composer has no sendable content given
-// hasAttachments. Whitespace-only text counts as empty unless attachments exist.
+// hasAttachments. Whitespace-only text counts as empty unless attachments or
+// collapsed pasted snippets exist.
 func (s *State) DraftEmpty(hasAttachments bool) bool {
 	if hasAttachments {
 		return false
 	}
 	if s == nil {
 		return true
+	}
+	if len(s.pastedSnippets) > 0 {
+		return false
+	}
+	if s.internalFiles != nil && s.internalFiles.Len() > 0 {
+		return false
 	}
 	return strings.TrimSpace(s.Text) == ""
 }
@@ -171,6 +197,105 @@ func (s *State) References() []Reference {
 	}
 	reconciled := composercore.ReconcileRefs(s.Text, s.refs)
 	return toPublicReferences(reconciled)
+}
+
+// PastedSnippets returns a copy of the active collapsed long-paste cards
+// currently attached to the draft.
+func (s *State) PastedSnippets() []PastedSnippet {
+	if s == nil || len(s.pastedSnippets) == 0 {
+		return nil
+	}
+	out := make([]PastedSnippet, len(s.pastedSnippets))
+	copy(out, s.pastedSnippets)
+	return out
+}
+
+// AddPastedSnippet creates and appends a collapsed pasted-text card for text.
+// Empty text returns a zero PastedSnippet without mutating State.
+func (s *State) AddPastedSnippet(text string) PastedSnippet {
+	if s == nil || text == "" {
+		return PastedSnippet{}
+	}
+	s.nextSnippetID++
+	snip := buildPastedSnippet(fmt.Sprintf("paste-%d", s.nextSnippetID), text)
+	s.pastedSnippets = append(s.pastedSnippets, snip)
+	return snip
+}
+
+// RemovePastedSnippet removes the collapsed pasted-text card matching id and
+// reports whether an entry was found and removed.
+func (s *State) RemovePastedSnippet(id string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	for i := range s.pastedSnippets {
+		if s.pastedSnippets[i].ID == id {
+			s.pastedSnippets = slices.Delete(s.pastedSnippets, i, i+1)
+			if s.expandedSnippetID == id {
+				s.expandedSnippetID = ""
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// RestorePastedSnippet removes the collapsed pasted-text card matching id and
+// restores its full text into Text, preserving any existing draft text and
+// moving the caret to the end of the restored content on the next build.
+func (s *State) RestorePastedSnippet(id string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	idx := -1
+	for i := range s.pastedSnippets {
+		if s.pastedSnippets[i].ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return false
+	}
+	snip := s.pastedSnippets[idx]
+	s.pastedSnippets = slices.Delete(s.pastedSnippets, idx, idx+1)
+	if s.expandedSnippetID == id {
+		s.expandedSnippetID = ""
+	}
+	if s.Text == "" {
+		s.Text = snip.Text
+	} else {
+		sep := ""
+		if !strings.HasSuffix(s.Text, "\n") && !strings.HasSuffix(s.Text, " ") && !strings.HasSuffix(s.Text, "\t") {
+			if strings.Contains(snip.Text, "\n") {
+				sep = "\n"
+			} else {
+				sep = " "
+			}
+		}
+		s.Text = s.Text + sep + snip.Text
+	}
+	s.refs = composercore.ReconcileRefs(s.Text, s.refs)
+	s.ResetHistoryNavigation()
+	s.pendingCaret = utf8.RuneCountInString(s.Text)
+	s.hasPendingCaret = true
+	return true
+}
+
+// ClearAttachments removes all collapsed pasted snippets, clears transient drop
+// errors, and clears files (or internal attachment state when owned).
+func (s *State) ClearAttachments(files *dropzone.State) {
+	if s != nil {
+		s.pastedSnippets = nil
+		s.expandedSnippetID = ""
+		s.lastDropError = ""
+		if s.internalFiles != nil && s.internalFiles != files {
+			s.internalFiles.Clear()
+		}
+	}
+	if files != nil {
+		files.Clear()
+	}
 }
 
 // PushHistory appends a non-empty submitted prompt to History, deduplicating
@@ -200,14 +325,21 @@ func (s *State) ResetHistoryNavigation() {
 	s.historyRecalled = ""
 }
 
-// ClearDraft clears Text, drops tracked references, resets completion and
-// history navigation state, and moves the caret to the start on the next build.
+// ClearDraft clears Text, drops tracked references and collapsed pasted cards,
+// clears any internally owned attachment files, resets completion and history
+// navigation state, and moves the caret to the start on the next build.
 func (s *State) ClearDraft() {
 	if s == nil {
 		return
 	}
 	s.Text = ""
 	s.refs = nil
+	s.pastedSnippets = nil
+	s.expandedSnippetID = ""
+	s.lastDropError = ""
+	if s.internalFiles != nil {
+		s.internalFiles.Clear()
+	}
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
 	s.pendingCaret = 0
@@ -260,6 +392,7 @@ type Options struct {
 	DisableExpand      bool
 	Voice              VoiceOptions
 	Completion         CompletionOptions
+	Attachments        AttachmentOptions
 	Disabled           bool
 	ReadOnly           bool
 	ReduceMotion       bool
