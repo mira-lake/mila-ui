@@ -1,10 +1,11 @@
 package input
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"strings"
 	"unicode"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
 // CodeInputState retains one current set of slots and native focus handles.
@@ -92,6 +93,10 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 	}
 	newlyFocused := focused != s.focused
 	s.focused = focused
+	towardPrevious, towardNext := ui.KeyLeft, ui.KeyRight
+	if c.Direction() == ui.RightToLeft {
+		towardPrevious, towardNext = towardNext, towardPrevious
+	}
 	root := ui.Row(c).Gap(8).MinWidth(0).Role(ui.RoleGroup).Label(o.Label).Disabled(o.Disabled)
 	root.Children(func() {
 		for i := range s.Cells {
@@ -131,10 +136,10 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 					s.Cells[i-1] = ""
 					move(i - 1)
 					return true
-				case k.Key == ui.KeyLeft && i > 0:
+				case k.Key == towardPrevious && i > 0:
 					move(i - 1)
 					return true
-				case k.Key == ui.KeyRight && i+1 < len(s.Cells):
+				case k.Key == towardNext && i+1 < len(s.Cells):
 					move(i + 1)
 					return true
 				}
@@ -166,7 +171,12 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 		}
 		s.pasteText = ""
 		if !o.Disabled && !o.ReadOnly {
-			s.handles[min(start+count, len(s.Cells)-1)].Focus(c)
+			target := min(start+count, len(s.Cells)-1)
+			if target == focused {
+				// Select the pasted character after its native editor reloads.
+				s.focused = -1
+			}
+			s.handles[target].Focus(c)
 		}
 		c.After(0)
 	}

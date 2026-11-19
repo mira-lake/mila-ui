@@ -80,3 +80,37 @@ func TestActionInputObserversRunOnceWithCurrentDraft(t *testing.T) {
 		t.Fatal("button activation repeated an editor notice")
 	}
 }
+
+func TestActionInputReadOnlyKeyboardSubmission(t *testing.T) {
+	value := "unchanged"
+	disabled, busy, hasAction := false, false, true
+	var sent []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		o := input.ActionInputOptions{
+			Input:  input.InputOptions{Label: "Query", ReadOnly: true, Disabled: disabled},
+			Action: "Find", Busy: busy,
+		}
+		if hasAction {
+			o.Submit = func(v string) { sent = append(sent, v) }
+		}
+		input.ActionInput(c, &value, o)
+	}, 340, 100)
+	if err := tt.Click("Query"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("discard")
+	tt.Key(ui.Shift, ui.KeyEnter)
+	tt.Key(0, ui.KeyEnter)
+	busy = true
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	busy, hasAction = false, false
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	disabled, hasAction = true, true
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if value != "unchanged" || !slices.Equal(sent, []string{"unchanged"}) {
+		t.Fatalf("read-only keyboard action changed the draft or ignored its availability: value=%q sent=%q", value, sent)
+	}
+}
