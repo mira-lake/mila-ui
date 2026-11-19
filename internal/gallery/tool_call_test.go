@@ -632,6 +632,13 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 			text := func(key string) string { return galleryText(locale, key) }
 			label := func(key string) string {
 				m := inventoryMaterials[key]
+				if m.Dispatch != nil {
+					statusKey := "callTaskAccepted"
+					if key == "callHeadDelegate" {
+						statusKey = "tcRunning"
+					}
+					return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.Dispatch.Title, text(statusKey)}, " ")
+				}
 				if key == "callHeadCompact" {
 					return text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 101.587 s"
 				}
@@ -652,9 +659,7 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					if r, ok := tt.Find(text("callInventorySubmitted")); ok && r.W > 16 {
 						t.Fatal("generic submission text takes a header slot")
 					}
-					if r, ok := tt.Find(text("callTaskAccepted")); !ok || r.W <= 16 {
-						t.Fatal("lost explicit asynchronous acceptance")
-					}
+
 				case "semantic":
 					for key, receipt := range map[string]string{
 						"callHeadNotify":      `Menu keyboard checks finished`,
@@ -693,6 +698,9 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 						}
 					}
 				case "host":
+					if r, ok := tt.Find(text("callTaskAccepted")); !ok || r.W <= 16 {
+						t.Fatal("lost explicit asynchronous acceptance")
+					}
 					mustClick(t, tt, label("callHeadRetry"))
 					if _, ok := tt.AccessByRole(ui.RoleText, text("callRetrySent")); !ok || !tt.HasText("HTTP 503") || !tt.HasText(inventoryMaterials["callHeadServerError"].eventMessage) {
 						t.Fatal("missing retry cause or recorded dispatch receipt")
@@ -936,7 +944,7 @@ func TestToolCallOverviewContentsFollowTheVisibleFamily(t *testing.T) {
 	}{
 		{"native", []string{"invocation", "callSectionFiles", "callSectionRuntime", "callSectionAgents", "callSectionWeb", "callSectionDelivery"}},
 		{"semantic", []string{"invocation", "callSectionDecisions", "callSectionSession", "callSectionEvents"}},
-		{"host", []string{"invocation", "callSectionHost"}},
+		{"host", []string{"invocation", "callSectionDispatch", "callSectionHost"}},
 		{"reference", []string{"invocation", "session"}},
 	} {
 		s.toolCall.page, s.toolCall.reference = tc.page, "session"

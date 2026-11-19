@@ -161,7 +161,7 @@ func TestDispatchAlignmentUsesTheWholeConversationColumn(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Padding(20).Children(func() { renderDispatchHost(c, &h) }) }, 1000, 1200)
 		tt.SetLocale("en")
 		tt.Frame()
-		sent, ok := tt.Find("Dispatch details")
+		sent, ok := tt.Find("Open target ↗")
 		if !ok {
 			t.Fatal("missing sent details")
 		}
@@ -176,6 +176,56 @@ func TestDispatchAlignmentUsesTheWholeConversationColumn(t *testing.T) {
 		}
 		if strings.Contains(taskcardSource(compact, h.side()), "MaxWidth: 320") != compact {
 			t.Fatal("compact usage differs")
+		}
+	}
+}
+
+func TestToolCallDispatchOpensRecordedReceiverAndReturnsToOriginal(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		d := toolCallDemo{page: "host"}
+		tt := ui.NewTester(d.render, 360, 740)
+		tt.SetLocale(locale)
+		for _, key := range []string{"callHeadTask", "callHeadDelegate"} {
+			m := inventoryMaterials[key]
+			a := m.Dispatch
+			r := d.dispatch.record(a.ID)
+			if a.SourceID != m.Session || a.ID == "" || a.TargetID == "" || a.TargetID == a.TaskID || a.TargetID == a.SourceID {
+				t.Fatal("missing independent thread identity", key)
+			}
+			status := galleryText(locale, "callTaskAccepted")
+			if r.Fact.Phase == taskcard.Running {
+				status = taskCopy(locale, "Running")
+			}
+			head := galleryText(locale, key+"Name") + " " + a.Title + " " + status
+			mustClick(t, tt, head)
+			if !r.Reading[taskcard.Sent].Expanded || d.dispatch.side() != taskcard.Sent || !tt.HasText(a.Instruction) {
+				t.Fatal("disclosure navigated or lost instructions", key)
+			}
+			jump := taskCopy(locale, "OpenTarget") + " · " + a.Target
+			link, ok := tt.Find(jump)
+			summary, found := tt.Find(head)
+			if !ok || !found || link.X < summary.X+summary.W-1 || link.X+link.W > 361 || link.H < 26 {
+				t.Fatal("overlapping or clipped target", summary, link)
+			}
+			mustClick(t, tt, jump)
+			if d.dispatch.Session != a.TargetID || d.dispatch.Location != a.ID || !r.Reading[taskcard.Sent].Expanded || r.Reading[taskcard.Received].Expanded {
+				t.Fatal("wrong receiver or shared reading", key)
+			}
+			for _, other := range d.dispatch.Records {
+				if other.Envelope.ID != a.ID && tt.HasText(other.Envelope.Title) {
+					t.Fatal("receiver includes an unrelated task")
+				}
+			}
+			mustClick(t, tt, a.Title)
+			mustClick(t, tt, galleryText(locale, "callCopyExcerpt"))
+			if tt.Clipboard() != a.Instruction {
+				t.Fatal("received instruction changed", key)
+			}
+			mustClick(t, tt, taskCopy(locale, "Origin"))
+			if d.dispatch.Session != a.SourceID || d.dispatch.Location != a.ID || !tt.HasText(a.Instruction) {
+				t.Fatal("original dispatch was not restored", key)
+			}
+			mustClick(t, tt, head)
 		}
 	}
 }

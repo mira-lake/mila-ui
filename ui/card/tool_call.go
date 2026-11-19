@@ -47,17 +47,10 @@ type ToolCallOptions struct {
 // stay visible while folded. The caller owns execution, timing and approvals.
 func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	t := c.Theme()
-	fill, edge, ink := ui.Color{}, t.Border.Alpha(.68), t.TextMuted
-	if o.StatusColor.A != 0 {
-		ink = o.StatusColor
-	}
+	fill, edge := ui.Color{}, t.Border.Alpha(.68)
 	if o.Attention {
 		fill = t.Warning.Alpha(.06)
 		edge = t.Border.Mix(t.Warning, .32)
-		ink = t.Warning.Mix(t.Text, .32)
-	}
-	if o.Failed {
-		ink = t.Danger.Mix(t.Text, .22)
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(6).Background(fill).Border(1, edge).Role(ui.RoleGroup)
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
@@ -66,87 +59,12 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		toolCallActivity(c, root)
 	}
 	return root.Children(func() {
-		c.Key("head")
-		var head ui.Element
-		disclose := expanded != nil && o.Detail != nil
-		if disclose {
-			head = ui.CollapsibleBase(c, expanded).Trigger.Cursor(ui.CursorPointer).FocusRingOffset(-max(t.FocusRingWidth, 2) - 2)
-		} else {
-			head = ui.Row(c)
+		var disclosure *bool
+		if o.Detail != nil {
+			disclosure = expanded
 		}
-		statusLabel := o.Status
-		if statusLabel == "" && !o.Busy && !o.Attention && !o.Succeeded && !o.Failed && o.StatusIcon == nil && o.StatusColor.A == 0 {
-			statusLabel = status.SessionStatusText(c, status.SessionUnknown)
-		}
-		head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, statusLabel, o.Elapsed}, " "))).FillWidth().MinWidth(0).MinHeight(28).Padding(3, 8).Gap(6).Radius(5).AlignItems(ui.Center)
-		if disclose && head.Hovered() {
-			head.Background(t.Text.Alpha(.032))
-		}
-		if o.CompactionField {
-			button.SummaryField(c, head, o.Busy)
-		} else if activeOutline && showingDetail {
-			toolCallActivity(c, head)
-		}
-		head.Children(func() {
-			nameWidth := o.NameWidth
-			if nameWidth <= 0 {
-				nameWidth = 92
-			}
-			if o.Icon != nil {
-				ui.Icon(c, o.Icon).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
-			} else {
-				ui.Box(c).Size(14, 14).Shrink(0).AccessHidden(true)
-			}
-			ui.Text(c, o.Name).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .4)).
-				Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
-			summary := o.Summary
-			if o.ExpandedSummary != "" && showingDetail {
-				summary = o.ExpandedSummary
-			}
-			ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(summary)
-			success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
-			if !success && !o.HideStatusText && o.Status != "" {
-				ui.Text(c, o.Status).FontSize(11).TextColor(ink).MaxWidthPercent(28).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)
-			}
-			if o.Elapsed != "" {
-				// Keep eight clock characters available across live updates. Longer
-				// values grow toward the summary, leaving the trailing icons anchored.
-				ui.Text(c, o.Elapsed).Font("monospace").FontSize(11).TextColor(t.TextMuted).
-					MinWidth(56).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
-			}
-			ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
-				switch {
-				case o.Busy:
-					spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: t.Focus}).AccessHidden(true)
-				case success && o.ResultMark != nil:
-					o.ResultMark()
-				case !success && o.StatusIcon != nil:
-					ui.Icon(c, o.StatusIcon).Size(16, 16).TextColor(ink).AccessHidden(true)
-				case !success && !o.Failed && !o.Attention && o.StatusColor.A != 0:
-					ui.Box(c).Size(7, 7).Radius(3.5).Background(ink)
-				default:
-					tone := status.SessionIdle
-					switch {
-					case o.Failed:
-						tone = status.SessionError
-					case o.Attention:
-						tone = status.SessionWaiting
-					case !success && o.Status == "":
-						tone = status.SessionUnknown
-					}
-					status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Label: o.Status}).AccessHidden(true)
-				}
-			})
-			if disclose {
-				arrow := icons.ChevronRight()
-				if *expanded {
-					arrow = icons.ChevronDown()
-				}
-				ui.Icon(c, arrow).Size(13, 13).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
-			} else {
-				ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
-			}
-		})
+		ToolCallHeader(c.Key("head"), disclosure, o)
+
 		if showingDetail {
 			c.Key("detail")
 			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 14).Gap(6).Children(o.Detail)
@@ -156,4 +74,103 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			ui.Row(c).FillWidth().Wrap().Justify(ui.End).Padding(2, 10, 8).Gap(6).Children(o.Actions)
 		}
 	})
+}
+
+// ToolCallHeader builds the shared single-line tool heading for hosts that
+// compose their own body or adjacent action. A non-nil expanded value enables
+// disclosure. The returned element can be bound for keyboard focus.
+func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
+	t := c.Theme()
+	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
+	ink := t.TextMuted
+	if o.StatusColor.A != 0 {
+		ink = o.StatusColor
+	}
+	if o.Attention {
+		ink = t.Warning.Mix(t.Text, .32)
+	}
+	if o.Failed {
+		ink = t.Danger.Mix(t.Text, .22)
+	}
+	var head ui.Element
+	disclose := expanded != nil
+	if disclose {
+		head = ui.CollapsibleBase(c, expanded).Trigger.Cursor(ui.CursorPointer).FocusRingOffset(-max(t.FocusRingWidth, 2) - 2)
+	} else {
+		head = ui.Row(c)
+	}
+	statusLabel := o.Status
+	if statusLabel == "" && !o.Busy && !o.Attention && !o.Succeeded && !o.Failed && o.StatusIcon == nil && o.StatusColor.A == 0 {
+		statusLabel = status.SessionStatusText(c, status.SessionUnknown)
+	}
+	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, statusLabel, o.Elapsed}, " "))).FillWidth().MinWidth(0).MinHeight(28).Padding(3, 8).Gap(6).Radius(5).AlignItems(ui.Center)
+	if disclose && head.Hovered() {
+		head.Background(t.Text.Alpha(.032))
+	}
+	if o.CompactionField {
+		button.SummaryField(c, head, o.Busy)
+	} else if o.Busy && showingDetail {
+		toolCallActivity(c, head)
+	}
+	head.Children(func() {
+		nameWidth := o.NameWidth
+		if nameWidth <= 0 {
+			nameWidth = 92
+		}
+		if o.Icon != nil {
+			ui.Icon(c, o.Icon).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+		} else {
+			ui.Box(c).Size(14, 14).Shrink(0).AccessHidden(true)
+		}
+		ui.Text(c, o.Name).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .4)).
+			Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
+		summary := o.Summary
+		if o.ExpandedSummary != "" && showingDetail {
+			summary = o.ExpandedSummary
+		}
+		ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(summary)
+		success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
+		if !success && !o.HideStatusText && o.Status != "" {
+			ui.Text(c, o.Status).FontSize(11).TextColor(ink).MaxWidthPercent(28).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)
+		}
+		if o.Elapsed != "" {
+			// Keep eight clock characters available across live updates. Longer
+			// values grow toward the summary, leaving the trailing icons anchored.
+			ui.Text(c, o.Elapsed).Font("monospace").FontSize(11).TextColor(t.TextMuted).
+				MinWidth(56).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
+		}
+		ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
+			switch {
+			case o.Busy:
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: t.Focus}).AccessHidden(true)
+			case success && o.ResultMark != nil:
+				o.ResultMark()
+			case !success && o.StatusIcon != nil:
+				ui.Icon(c, o.StatusIcon).Size(16, 16).TextColor(ink).AccessHidden(true)
+			case !success && !o.Failed && !o.Attention && o.StatusColor.A != 0:
+				ui.Box(c).Size(7, 7).Radius(3.5).Background(ink)
+			default:
+				tone := status.SessionIdle
+				switch {
+				case o.Failed:
+					tone = status.SessionError
+				case o.Attention:
+					tone = status.SessionWaiting
+				case !success && o.Status == "":
+					tone = status.SessionUnknown
+				}
+				status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Label: o.Status}).AccessHidden(true)
+			}
+		})
+		if disclose {
+			arrow := icons.ChevronRight()
+			if *expanded {
+				arrow = icons.ChevronDown()
+			}
+			ui.Icon(c, arrow).Size(13, 13).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+		} else {
+			ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
+		}
+	})
+	return head
 }

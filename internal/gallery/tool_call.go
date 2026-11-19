@@ -19,6 +19,7 @@ type toolCallDemo struct {
 	reference string
 	replay    map[string]*sessionRowState
 
+	dispatch        dispatchHost
 	commandApproval commandApprovalReplay
 	secretRequest   secretRequestReplay
 	compaction      compactionReplay
@@ -96,6 +97,11 @@ func (d *toolCallDemo) sections(locale string) []documentSection {
 					d.renderInventory(c.Key("inventory"))
 				}
 			})
+		}})
+	}
+	if r := d.dispatch.current(); d.page == "host" && r != nil && d.dispatch.Session == r.Envelope.TargetID {
+		return append(sections, documentSection{ID: "receiving-session", Title: r.Envelope.Target, Body: func(c *ui.Context, _ float32) {
+			ui.Column(c.Key(r.Envelope.ID)).FillWidth().MaxWidth(780).MinWidth(0).Children(func() { d.renderReceivedDispatch(c, r) })
 		}})
 	}
 	var width float32

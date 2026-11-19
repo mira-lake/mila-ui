@@ -508,6 +508,30 @@ func (msgs Messages) CallHostCapture() string {
 	return Catalog.Format(msgs.locale, "callHostCapture", nil)
 }
 
+// CallSectionDispatch returns a localized message.
+func CallSectionDispatch() string { return In(i18n.Locale()).CallSectionDispatch() }
+
+// CallSectionDispatch returns a localized message.
+func (msgs Messages) CallSectionDispatch() string {
+	return Catalog.Format(msgs.locale, "callSectionDispatch", nil)
+}
+
+// CallDispatchExcerpt returns a localized message.
+func CallDispatchExcerpt() string { return In(i18n.Locale()).CallDispatchExcerpt() }
+
+// CallDispatchExcerpt returns a localized message.
+func (msgs Messages) CallDispatchExcerpt() string {
+	return Catalog.Format(msgs.locale, "callDispatchExcerpt", nil)
+}
+
+// CallCopyExcerpt returns a localized message.
+func CallCopyExcerpt() string { return In(i18n.Locale()).CallCopyExcerpt() }
+
+// CallCopyExcerpt returns a localized message.
+func (msgs Messages) CallCopyExcerpt() string {
+	return Catalog.Format(msgs.locale, "callCopyExcerpt", nil)
+}
+
 // CallSectionHost returns a localized message.
 func CallSectionHost() string { return In(i18n.Locale()).CallSectionHost() }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/taskcard"
 )
 
 // Sections organize the catalog only. Recorded turns retain source order.
@@ -24,6 +25,7 @@ const (
 	humanEvents
 	sessionEvents
 	serviceEvents
+	hostDispatch
 	hostEvents
 )
 
@@ -36,6 +38,7 @@ var toolCatalogSections = [...]struct{ family, title string }{
 	humanEvents:   {"semantic", "callSectionDecisions"},
 	sessionEvents: {"semantic", "callSectionSession"},
 	serviceEvents: {"semantic", "callSectionEvents"},
+	hostDispatch:  {"host", "callSectionDispatch"},
 	hostEvents:    {"host", "callSectionHost"},
 }
 
@@ -56,14 +59,14 @@ var recordedToolHeads = [...]recordedToolHead{
 	{sessionEvents, "callHeadApproach", icons.Sparkles},
 	{sessionEvents, "callHeadPlanMode", icons.Map},
 	{sessionEvents, "callHeadMode", icons.Map},
-	{agentTools, "callHeadTask", icons.ListTodo},
+	{hostDispatch, "callHeadTask", icons.Send},
 	{fileTools, "callHeadWorktree", icons.GitBranch},
 	{runtimeTools, "callHeadSkill", icons.BookOpen},
 	{fileTools, "callHeadList", icons.Folder},
 	{fileTools, "callHeadGlob", icons.FolderSearch},
 	{fileTools, "callHeadLookup", icons.Search},
 	{agentTools, "callHeadDirectory", icons.Users},
-	{agentTools, "callHeadDelegate", icons.Users},
+	{hostDispatch, "callHeadDelegate", icons.Send},
 	{agentTools, "callHeadAgent", icons.Users},
 	{agentTools, "callHeadMessage", icons.Send},
 	{webTools, "callHeadWebSearch", icons.Globe},
@@ -116,6 +119,7 @@ type inventoryMaterial struct {
 		PreviousSteps toolPlanSteps
 		steps         toolPlanSteps
 	}
+	Dispatch     *taskcard.Attempt
 	Related      *inventoryMaterial
 	Execution    *sessionEntry
 	Compaction   *recordedCompaction
@@ -282,6 +286,10 @@ func inventoryStatus(m inventoryMaterial) string {
 
 func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, nameWidth float32, classified bool) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
+	if classified && head.section == hostDispatch {
+		d.renderDispatch(c.Key(head.key), head, nameWidth)
+		return
+	}
 	if d.replay == nil {
 		d.replay = make(map[string]*sessionRowState)
 	}
