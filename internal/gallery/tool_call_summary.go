@@ -47,7 +47,7 @@ func (r *summaryReplay) appendDelta(delta summaryDelta) {
 	r.parts[delta.Part] += delta.Text
 }
 
-func (r *summaryReplay) render(c *ui.Context, width float32) {
+func (r *summaryReplay) render(c *ui.Context, width float32, prefs *toolCallIconSettings) {
 	now := c.Now()
 	if r.restart {
 		// Play from the first visible text, preserving the recorded intervals.
@@ -79,7 +79,8 @@ func (r *summaryReplay) render(c *ui.Context, width float32) {
 	}
 	entry := sessionEntry{Item: item}
 	o := entry.header(c.Locale())
-	o.IconColor = entry.iconColor(c.Theme())
+	o.Style = prefs.selectedCardStyle()
+	o.IconColor = entry.iconColor(c.Theme(), prefs)
 	o.NameWidth, o.Elapsed = width, toolCallElapsed(elapsed)
 	o.Detail = func() { item.detail(c, &r.row) }
 	if r.row.open && !o.Busy {

@@ -97,25 +97,34 @@ var recordedToolHeads = [...]recordedToolHead{
 	{hostEvents, "callHeadRetry", icons.RotateCw},
 }
 
-func (h recordedToolHead) iconKind() toolIconKind {
+func (h recordedToolHead) categoryID() string {
 	switch h.key {
-	case "callHeadEdit", "callHeadWrite", "callHeadDelete", "callHeadWorktree",
-		"callHeadTask", "callHeadDelegate", "callHeadMessage":
-		return toolIconMutate
-	case "callTraceRead", "callHeadList", "callHeadGlob", "callHeadLookup",
-		"callHeadSkill", "callHeadNotebook",
-		"callHeadWebSearch", "callHeadFetch", "callHeadDesign",
-		"callHeadImageGen", "callHeadImageView", "callHeadBrowser":
-		return toolIconInspect
-	case "callCommand", "callHeadResources", "callHeadMcp", "callHeadWorkflow",
-		"callHeadTime", "callHeadSchedule", "callHeadMonitor", "callHeadWait", "callHeadRetry":
-		return toolIconExecute
-	case "callPlanName", "callHeadApproach", "callHeadPlanMode", "callHeadMode",
-		"callHeadCompact", "callHeadRecap", "callHeadProposal",
-		"callHeadDirectory", "callHeadAgent":
-		return toolIconThink
+	case "callTraceRead", "callHeadList", "callHeadSkill", "callHeadImageView":
+		return "read"
+	case "callHeadGlob", "callHeadLookup":
+		return "search"
+	case "callHeadEdit", "callHeadWrite", "callHeadDelete", "callHeadWorktree", "callHeadNotebook":
+		return "edit"
+	case "callCommand", "callHeadWorkflow":
+		return "command"
+	case "callHeadWebSearch", "callHeadFetch", "callHeadBrowser", "callHeadDesign":
+		return "web"
+	case "callHeadResources", "callHeadMcp":
+		return "mcp"
+	case "callHeadTask", "callHeadDelegate", "callHeadAgent", "callHeadDirectory", "callHeadMessage", "callHeadMonitor", "callHeadWait":
+		return "agent"
+	case "callHeadApproach":
+		return "think"
+	case "callPlanName", "callHeadPlanMode", "callHeadProposal":
+		return "plan"
+	case "callHeadImageGen", "callHeadArtifact", "callHeadReport":
+		return "media"
+	case "callHeadPermission", "callHeadAsk", "callHeadSecret":
+		return "interaction"
+	case "callHeadCompact", "callHeadRecap", "callHeadRetry", "callHeadMode", "callHeadTime", "callHeadSchedule", "callHeadChannel", "callHeadNotify", "callHeadServerError":
+		return "system"
 	default:
-		return toolIconNeutral
+		return "other"
 	}
 }
 
@@ -333,20 +342,21 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		state = &sessionRowState{}
 		d.replay[key] = state
 	}
+	prefs := &d.iconSettings
 	if head.key == "callHeadPermission" && classified {
-		d.commandApproval.render(c, nameWidth, m, state)
+		d.commandApproval.render(c, nameWidth, m, state, prefs)
 		return
 	}
 	if head.key == "callHeadRecap" && classified {
-		d.recap.render(c.Key(head.key), nameWidth, m)
+		d.recap.render(c.Key(head.key), nameWidth, m, prefs)
 		return
 	}
 	if m.Compaction != nil && classified {
-		d.compaction.render(c, nameWidth, m, state)
+		d.compaction.render(c, nameWidth, m, state, prefs)
 		return
 	}
 	if head.key == "callHeadSecret" && classified {
-		d.secretRequest.render(c, nameWidth, m)
+		d.secretRequest.render(c, nameWidth, m, prefs)
 		return
 	}
 	if head.key == "callHeadAsk" && classified {
@@ -359,11 +369,11 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 				r = &questionReplay{}
 				d.questions[source.Event] = r
 			}
-			r.render(c, nameWidth, source)
+			r.render(c, nameWidth, source, prefs)
 		}
 		return
 	}
-	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon(), IconColor: toolCallIconColor(c.Theme(), head.iconKind())}
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon(), IconColor: prefs.colorForCategory(c.Theme(), head.categoryID())}
 	if classified && m.Equivalent {
 		o.ExpandedSummary = m.Tool
 	}

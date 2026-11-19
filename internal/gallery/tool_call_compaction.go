@@ -40,7 +40,7 @@ type compactionReplay struct {
 	restart bool
 }
 
-func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMaterial, row *sessionRowState) {
+func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMaterial, row *sessionRowState, prefs *toolCallIconSettings) {
 	const speed = 8
 	record := m.Compaction
 	duration := time.Duration(record.CompletedAtMs-record.StartedAtMs) * time.Millisecond
@@ -62,7 +62,8 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	before, after := compactionTokens(record.Before), compactionTokens(record.After)
 	o := card.ToolCallOptions{
-		NameWidth: width, Name: text("callHeadCompactName"), Icon: icons.Layers(), IconColor: toolCallIconColor(c.Theme(), toolIconThink), CompactionField: true,
+		Style:     prefs.selectedCardStyle(),
+		NameWidth: width, Name: text("callHeadCompactName"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"), CompactionField: true,
 		Summary: compactionShort(record.Before) + " → " + compactionShort(record.After), Status: text("callDone"), Succeeded: !running,
 		Elapsed: toolCallElapsed(elapsed), Busy: running, HideStatusText: true,
 	}

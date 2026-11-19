@@ -130,10 +130,10 @@ func (d *toolCallDemo) sections(locale string) []documentSection {
 					}
 					d.renderMaterial(c, h, width, true)
 					if h.key == "callCommand" {
-						d.commandOutput.render(c, width)
+						d.commandOutput.render(c, width, &d.iconSettings)
 					}
 					if h.key == "callHeadApproach" {
-						d.summary.render(c, width)
+						d.summary.render(c, width, &d.iconSettings)
 					}
 				}
 			})
@@ -167,11 +167,13 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 		w, _ := c.MeasureText(0, ui.Span{Text: text(row.nameKey()), Font: t.Font, Size: 13, Weight: 600})
 		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
 	}
+	prefs := &d.iconSettings
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Padding(16).Gap(14).Children(func() {
 		paragraph := func(k string) { ui.Text(c, text(k)).FontSize(15).LineHeight(1.5) }
-		history := func(index int, name, summary string, icon *ui.SVG, kind toolIconKind, elapsed time.Duration, detail string) {
+		history := func(index int, name, summary string, icon *ui.SVG, catID string, elapsed time.Duration, detail string) {
 			card.ToolCall(c.Key(summary), &d.history[index].open, card.ToolCallOptions{
-				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, IconColor: toolCallIconColor(t, kind), Succeeded: true, Status: text("callDone"), Elapsed: toolCallElapsed(elapsed),
+				Style:     prefs.selectedCardStyle(),
+				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, IconColor: prefs.colorForCategory(t, catID), Succeeded: true, Status: text("callDone"), Elapsed: toolCallElapsed(elapsed),
 				Detail: func() {
 					var language string
 					if name == "callCommand" {
@@ -191,21 +193,22 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 				previous = exercisePlan(c.Locale(), done-1)
 			}
 			card.ToolCall(c.Key(fmt.Sprintf("plan-%d", index)), &d.planOpen[index], card.ToolCallOptions{
-				NameWidth: nameWidth, Name: text("callPlanName"), Icon: icons.ListTodo(), IconColor: toolCallIconColor(t, toolIconThink), Summary: steps.summary(c.Locale(), previous),
+				Style:     prefs.selectedCardStyle(),
+				NameWidth: nameWidth, Name: text("callPlanName"), Icon: icons.ListTodo(), IconColor: prefs.colorForCategory(t, "plan"), Summary: steps.summary(c.Locale(), previous),
 				Status: text("callPlanRecorded"), Succeeded: true, ResultMark: toolCallPlanMark(c, steps.completed(), len(steps)),
 				Detail: func() { steps.render(c) },
 			})
 		}
 		paragraph("callTraceIntro")
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
-			history(0, "callTraceSearch", "TestExportOrder", icons.Search(), toolIconInspect, 300*time.Millisecond, "tests/export/order_test.go:24")
-			history(1, "callTraceRead", "tests/export/order_test.go", icons.FileText(), toolIconInspect, 100*time.Millisecond, text("callTraceExpectation"))
+			history(0, "callTraceSearch", "TestExportOrder", icons.Search(), "search", 300*time.Millisecond, "tests/export/order_test.go:24")
+			history(1, "callTraceRead", "tests/export/order_test.go", icons.FileText(), "read", 100*time.Millisecond, text("callTraceExpectation"))
 			plan(0)
 		})
 		paragraph("callTraceFinding")
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
-			history(2, "callCommand", "go test -race ./tests/export", icons.Terminal(), toolIconExecute, 3*time.Minute+7*time.Second, "PASS · TestExportOrder")
-			history(3, "callCommand", "go test -fuzz=FuzzExportOrder -fuzztime=26h ./tests/export", icons.Terminal(), toolIconExecute, 26*time.Hour+4*time.Minute+12*time.Second, "PASS · FuzzExportOrder")
+			history(2, "callCommand", "go test -race ./tests/export", icons.Terminal(), "command", 3*time.Minute+7*time.Second, "PASS · TestExportOrder")
+			history(3, "callCommand", "go test -fuzz=FuzzExportOrder -fuzztime=26h ./tests/export", icons.Terminal(), "command", 26*time.Hour+4*time.Minute+12*time.Second, "PASS · FuzzExportOrder")
 		})
 		renderExecution := func(record *toolCallRecord) {
 			now := c.Now()
@@ -215,7 +218,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 				duration = 12 * time.Second
 			}
 			running := !record.started.IsZero() && elapsed < duration
-			o := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), IconColor: toolCallIconColor(t, toolIconExecute), Status: text("callDone"), Elapsed: toolCallElapsed(duration)}
+			o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), IconColor: prefs.colorForCategory(t, "command"), Status: text("callDone"), Elapsed: toolCallElapsed(duration)}
 			preface, result := "callCheckIntro", "callCheckOutput"
 			switch record.kind {
 			case callFail:
@@ -223,7 +226,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 				o.Status, o.Failed = text("callError"), true
 			case callWrite:
 				result = "callWriteOutput"
-				o.Name, o.Icon, o.IconColor, o.Summary = text("callWriteName"), icons.FilePenLine(), toolCallIconColor(t, toolIconMutate), "notes/review.md"
+				o.Name, o.Icon, o.IconColor, o.Summary = text("callWriteName"), icons.FilePenLine(), prefs.colorForCategory(t, "edit"), "notes/review.md"
 			}
 			if running {
 				o.Busy, o.Failed, o.Status, o.Elapsed = true, false, text("callBusy"), toolCallElapsed(elapsed)
@@ -295,8 +298,8 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 					} else if record.decision == "callDenied" {
 						outcome = "denied"
 					}
-					options := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
-						Icon: icons.Shield(), Status: text(label),
+					options := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
+						Icon: icons.Shield(), IconColor: prefs.colorForCategory(t, "interaction"), Status: text(label),
 						Detail: func() {
 							proposal := permissionProposal{
 								description: text("callWriteContent"), targetLabel: text("callApprovalFile"), target: "notes/review.md",

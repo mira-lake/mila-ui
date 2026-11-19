@@ -169,3 +169,143 @@ func TestToolCallIconSettingsBilingualAndNarrowLayouts(t *testing.T) {
 		})
 	}
 }
+
+func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
+	// Nil receiver falls back to defaults cleanly.
+	var nilPrefs *toolCallIconSettings
+	if nilPrefs.selectedCardStyle() != card.ToolCallQuiet ||
+		nilPrefs.selectedGroupStyle() != card.ToolGroupContained ||
+		nilPrefs.effectiveIntensity() != float32(defaultToolIconIntensity/100) ||
+		nilPrefs.colorForCategory(ui.DarkTheme(), "read") == (ui.Color{}) ||
+		nilPrefs.colorForCategory(ui.DarkTheme(), "system") != (ui.Color{}) {
+		t.Fatal("nil toolCallIconSettings did not return default values")
+	}
+
+	var src toolCallIconSettings
+	src.ensureInit()
+	src.globalEnabled = false
+	src.intensity = 85
+	src.cardStyle = "outlined"
+	src.groupStyle = "separated"
+	src.tones[toolSemanticCategoryIndex("system")] = card.ToolIconIndigo
+	src.tones[toolSemanticCategoryIndex("mcp")] = card.ToolIconTeal
+	src.tones[toolSemanticCategoryIndex("read")] = card.ToolIconNeutral
+
+	raw, err := src.encodeSnapshot()
+	if err != nil {
+		t.Fatalf("encodeSnapshot failed: %v", err)
+	}
+
+	var dst toolCallIconSettings
+	if !dst.applySnapshot(raw) {
+		t.Fatalf("applySnapshot rejected valid payload: %s", string(raw))
+	}
+	if dst.globalEnabled != false || dst.intensity != 85 ||
+		dst.selectedCardStyle() != card.ToolCallOutlined ||
+		dst.selectedGroupStyle() != card.ToolGroupSeparated ||
+		dst.tones[toolSemanticCategoryIndex("system")] != card.ToolIconIndigo ||
+		dst.tones[toolSemanticCategoryIndex("mcp")] != card.ToolIconTeal ||
+		dst.tones[toolSemanticCategoryIndex("read")] != card.ToolIconNeutral {
+		t.Fatalf("round-trip mismatch: %+v", dst)
+	}
+
+	// Clamping and resilience against malformed/unknown fields.
+	var clamped toolCallIconSettings
+	if clamped.applySnapshot([]byte(`{not-json`)) {
+		t.Fatal("applySnapshot accepted invalid JSON")
+	}
+	if !clamped.applySnapshot([]byte(`{"intensity":5,"cardStyle":"bogus","groupStyle":"bogus","tones":{"system":"moss","unknown":"slate","edit":"nope"}}`)) {
+		t.Fatal("applySnapshot failed on partial payload")
+	}
+	if clamped.intensity != minToolIconIntensity ||
+		clamped.selectedCardStyle() != card.ToolCallQuiet ||
+		clamped.selectedGroupStyle() != card.ToolGroupContained ||
+		clamped.tones[toolSemanticCategoryIndex("system")] != card.ToolIconMoss ||
+		clamped.tones[toolSemanticCategoryIndex("edit")] != card.ToolIconMutate {
+		t.Fatalf("unexpected clamped state: %+v", clamped)
+	}
+	if !clamped.applySnapshot([]byte(`{"intensity":180}`)) || clamped.intensity != 100 {
+		t.Fatalf("intensity above 100 did not clamp to 100: %v", clamped.intensity)
+	}
+}
+
+func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
+	dark := ui.DarkTheme()
+	renderStates := func(prefs *toolCallIconSettings) []byte {
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(dark)
+			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
+				renderToolCallStates(c, prefs)
+			})
+		}, 680, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		return append([]byte(nil), tt.Image().Pix...)
+	}
+	renderGroup := func(prefs *toolCallIconSettings) []byte {
+		d := executionGroupDemo{source: "approval"}
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(dark)
+			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
+				d.render(c, prefs)
+			})
+		}, 680, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		return append([]byte(nil), tt.Image().Pix...)
+	}
+	renderCompaction := func(prefs *toolCallIconSettings) []byte {
+		var r compactionReplay
+		var row sessionRowState
+		m := inventoryMaterials["callHeadCompact"]
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(dark)
+			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
+				r.render(c, 88, m, &row, prefs)
+			})
+		}, 680, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		return append([]byte(nil), tt.Image().Pix...)
+	}
+	renderEffects := func(prefs *toolCallIconSettings) []byte {
+		var d executionEffectsDemo
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(dark)
+			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
+				d.render(c, prefs)
+			})
+		}, 680, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		return append([]byte(nil), tt.Image().Pix...)
+	}
+
+	var prefs toolCallIconSettings
+	prefs.ensureInit()
+
+	statesQuiet := renderStates(&prefs)
+	groupContained := renderGroup(&prefs)
+	compactionDefault := renderCompaction(&prefs)
+	effectsQuiet := renderEffects(&prefs)
+
+	prefs.cardStyle = "outlined"
+	if string(renderStates(&prefs)) == string(statesQuiet) {
+		t.Fatal("ToolCall-01 states did not update when switching card style to outlined")
+	}
+	if string(renderCompaction(&prefs)) == string(compactionDefault) {
+		t.Fatal("Compaction card did not update when switching card style to outlined")
+	}
+	if string(renderEffects(&prefs)) == string(effectsQuiet) {
+		t.Fatal("ToolCall-05 effects did not update when switching card style to outlined")
+	}
+
+	prefs.cardStyle = "quiet"
+	prefs.groupStyle = "separated"
+	if string(renderGroup(&prefs)) == string(groupContained) {
+		t.Fatal("ToolCall-03 execution group did not update when switching group style to separated")
+	}
+
+	// Category tint propagation on Compaction ("system" category).
+	prefs.groupStyle = "contained"
+	prefs.tones[toolSemanticCategoryIndex("system")] = card.ToolIconIndigo
+	if string(renderCompaction(&prefs)) == string(compactionDefault) {
+		t.Fatal("Compaction card did not update when tinting system category")
+	}
+}

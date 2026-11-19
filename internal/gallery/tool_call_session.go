@@ -376,7 +376,7 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 				row = &sessionRowState{}
 				d.replay[i.ID] = row
 			}
-			entry.renderRow(c, row, width)
+			entry.renderRow(c, row, width, &d.iconSettings)
 		}
 	})
 }
@@ -391,38 +391,52 @@ func (i *sessionItem) renderMessage(c *ui.Context) ui.Element {
 	})
 }
 
-func (entry *sessionEntry) iconColor(t *ui.Theme) ui.Color {
+func (entry *sessionEntry) categoryID() string {
 	i := &entry.Item
 	switch i.Type {
 	case "CommandExecution":
-		if len(i.Parsed) > 1 && (i.Parsed[0].Type == "search" && i.commandCategory() == "search" || i.commandCategory() == "read") {
-			return toolCallIconColor(t, toolIconInspect)
+		if len(i.Parsed) > 1 {
+			if i.Parsed[0].Type == "search" && i.commandCategory() == "search" {
+				return "search"
+			}
+			if i.commandCategory() == "read" {
+				return "read"
+			}
 		}
 		if len(i.Parsed) == 1 {
 			switch i.Parsed[0].Type {
-			case "read", "search", "list_files":
-				return toolCallIconColor(t, toolIconInspect)
+			case "read":
+				return "read"
+			case "search", "list_files":
+				return "search"
 			}
 		}
-		return toolCallIconColor(t, toolIconExecute)
+		return "command"
 	case "McpToolCall":
-		return toolCallIconColor(t, toolIconExecute)
+		return "mcp"
 	case "ImageView":
-		return toolCallIconColor(t, toolIconInspect)
+		return "media"
 	case "FileChange":
-		return toolCallIconColor(t, toolIconMutate)
+		return "edit"
 	case "Reasoning":
-		return toolCallIconColor(t, toolIconThink)
+		return "think"
+	case "ApprovalRequest":
+		return "interaction"
 	default:
-		return ui.Color{}
+		return "other"
 	}
 }
 
-func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32) ui.Element {
+func (entry *sessionEntry) iconColor(t *ui.Theme, prefs *toolCallIconSettings) ui.Color {
+	return prefs.colorForCategory(t, entry.categoryID())
+}
+
+func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32, prefs *toolCallIconSettings) ui.Element {
 	i := &entry.Item
 	o := entry.header(c.Locale())
+	o.Style = prefs.selectedCardStyle()
 	o.NameWidth = width
-	o.IconColor = entry.iconColor(c.Theme())
+	o.IconColor = entry.iconColor(c.Theme(), prefs)
 	if i.Type != "Reasoning" || slices.ContainsFunc(i.Summary, func(part string) bool { return strings.TrimSpace(part) != "" }) {
 		o.Detail = func() { i.detail(c, row) }
 	}

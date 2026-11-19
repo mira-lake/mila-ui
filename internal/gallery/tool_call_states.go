@@ -10,20 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/progressring"
 )
 
-type toolIconKind = card.ToolIconTone
-
-const (
-	toolIconNeutral = card.ToolIconNeutral
-	toolIconInspect = card.ToolIconInspect
-	toolIconMutate  = card.ToolIconMutate
-	toolIconExecute = card.ToolIconExecute
-	toolIconThink   = card.ToolIconThink
-)
-
-func toolCallIconColor(t *ui.Theme, kind toolIconKind) ui.Color {
-	return card.ToolIconTint(t, kind, float32(defaultToolIconIntensity/100))
-}
-
 // Recorded materials and the reference card use the same outcome styling.
 // Each caller supplies the actual status text, such as an exit code.
 func applyToolCallOutcome(c *ui.Context, o *card.ToolCallOptions, outcome string) {
@@ -80,7 +66,7 @@ var stoppedCommands = readSession(stoppedCommandsJSON)
 type toolCallSpecimen struct {
 	outcome, title, meaning, tool, summary, status string
 	icon                                           func() *ui.SVG
-	kind                                           toolIconKind
+	category                                       string
 }
 
 var toolCallStateGroups = []struct {
@@ -88,27 +74,34 @@ var toolCallStateGroups = []struct {
 	rows  []toolCallSpecimen
 }{
 	{"callStatesExecution", []toolCallSpecimen{
-		{"accepted", "callTaskAccepted", "callMeaningSubmitted", "callHeadTaskName", "export/check", "callTaskAccepted", icons.ListTodo, toolIconThink},
-		{"running", "callBusy", "callMeaningRunning", "callCommand", "go test ./export", "callBusy", icons.Terminal, toolIconExecute},
-		{"completed", "callStateSettled", "callMeaningSettled", "callTraceRead", "export/order.go", "callDone", icons.FileText, toolIconInspect},
-		{"failed", "callSessionFailure", "callMeaningFailed", "callCommand", "go test ./export", "callError", icons.Terminal, toolIconExecute},
-		{"canceled", "callHeadDeleteStatus", "callMeaningCanceled", "callCommand", "", "callHeadDeleteStatus", icons.Terminal, toolIconExecute},
-		{"interrupted", "tcInterrupted", "callMeaningInterrupted", "callCommand", "", "tcInterrupted", icons.Terminal, toolIconExecute},
-		{"unknown", "callStateUnknown", "callMeaningUnknown", "callHeadMcpName", "export/check", "", icons.Plug, toolIconExecute},
+		{"accepted", "callTaskAccepted", "callMeaningSubmitted", "callHeadTaskName", "export/check", "callTaskAccepted", icons.ListTodo, "agent"},
+		{"running", "callBusy", "callMeaningRunning", "callCommand", "go test ./export", "callBusy", icons.Terminal, "command"},
+		{"completed", "callStateSettled", "callMeaningSettled", "callTraceRead", "export/order.go", "callDone", icons.FileText, "read"},
+		{"failed", "callSessionFailure", "callMeaningFailed", "callCommand", "go test ./export", "callError", icons.Terminal, "command"},
+		{"canceled", "callHeadDeleteStatus", "callMeaningCanceled", "callCommand", "", "callHeadDeleteStatus", icons.Terminal, "command"},
+		{"interrupted", "tcInterrupted", "callMeaningInterrupted", "callCommand", "", "tcInterrupted", icons.Terminal, "command"},
+		{"unknown", "callStateUnknown", "callMeaningUnknown", "callHeadMcpName", "export/check", "", icons.Plug, "mcp"},
 	}},
 	{"callStatesDecisions", []toolCallSpecimen{
-		{"waiting", "callStateNeedsInput", "callMeaningWaiting", "callPermissionName", "export/order.go", "callWaiting", icons.Shield, toolIconNeutral},
-		{"approved", "callAllowed", "callMeaningApproved", "callPermissionName", "export/order.go", "callAllowed", icons.Shield, toolIconNeutral},
-		{"denied", "callDenied", "callMeaningDenied", "callPermissionName", "export/order.go", "callDenied", icons.Shield, toolIconNeutral},
+		{"waiting", "callStateNeedsInput", "callMeaningWaiting", "callPermissionName", "export/order.go", "callWaiting", icons.Shield, "interaction"},
+		{"approved", "callAllowed", "callMeaningApproved", "callPermissionName", "export/order.go", "callAllowed", icons.Shield, "interaction"},
+		{"denied", "callDenied", "callMeaningDenied", "callPermissionName", "export/order.go", "callDenied", icons.Shield, "interaction"},
 	}},
 	{"callStatesProgress", []toolCallSpecimen{
-		{"plan", "callStateTodo", "callMeaningTodo", "callPlanName", "", "callPlanRecorded", icons.ListTodo, toolIconThink},
+		{"plan", "callStateTodo", "callMeaningTodo", "callPlanName", "", "callPlanRecorded", icons.ListTodo, "plan"},
 	}},
 }
 
-func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32) {
+func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32, prefs *toolCallIconSettings) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text(r.tool), Icon: r.icon(), IconColor: toolCallIconColor(c.Theme(), r.kind), Summary: r.summary}
+	o := card.ToolCallOptions{
+		Style:     prefs.selectedCardStyle(),
+		NameWidth: nameWidth,
+		Name:      text(r.tool),
+		Icon:      r.icon(),
+		IconColor: prefs.colorForCategory(c.Theme(), r.category),
+		Summary:   r.summary,
+	}
 	if r.status != "" {
 		o.Status = text(r.status)
 	}
@@ -116,8 +109,9 @@ func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32) {
 		for _, entry := range stoppedCommands {
 			if source, _ := stoppedToolOutcome(entry.Item.Status); source == key {
 				head := entry.header(c.Locale())
+				head.Style = prefs.selectedCardStyle()
 				head.NameWidth = nameWidth
-				head.IconColor = entry.iconColor(c.Theme())
+				head.IconColor = entry.iconColor(c.Theme(), prefs)
 				card.ToolCall(c, nil, head)
 				return
 			}
@@ -144,7 +138,7 @@ func toolCallStatesNameWidth(c *ui.Context) float32 {
 	return width + 2
 }
 
-func renderToolCallStates(c *ui.Context) {
+func renderToolCallStates(c *ui.Context, prefs *toolCallIconSettings) {
 	t := c.Theme()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	nameWidth := toolCallStatesNameWidth(c)
@@ -156,7 +150,7 @@ func renderToolCallStates(c *ui.Context) {
 				})
 				for _, row := range group.rows {
 					ui.Row(c.Key(row.outcome)).FillWidth().MinWidth(0).Wrap().GapX(20).GapY(6).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Basis(308).Grow(1).MinWidth(0).Children(func() { row.card(c, nameWidth) })
+						ui.Column(c).Basis(308).Grow(1).MinWidth(0).Children(func() { row.card(c, nameWidth, prefs) })
 						ui.Column(c).Basis(235).Grow(1).MinWidth(0).Gap(2).Children(func() {
 							ui.Text(c, text(row.title)).FontSize(13).FontWeight(600)
 							ui.Text(c, text(row.meaning)).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted)

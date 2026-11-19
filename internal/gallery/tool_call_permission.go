@@ -19,14 +19,14 @@ type commandApprovalReplay struct {
 	request, execution sessionRowState
 }
 
-func (r *commandApprovalReplay) render(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState) {
-	r.renderRequest(c, width, m, original, true)
+func (r *commandApprovalReplay) render(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState, prefs *toolCallIconSettings) {
+	r.renderRequest(c, width, m, original, true, prefs)
 	if r.outcome == "approved" {
-		r.renderExecution(c, width, m)
+		r.renderExecution(c, width, m, prefs)
 	}
 }
 
-func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState, allowReplay bool) {
+func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState, allowReplay bool, prefs *toolCallIconSettings) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	outcome, row := m.Status, original
 	if r.outcome != "" {
@@ -35,7 +35,8 @@ func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m in
 	view := m
 	view.Status = outcome
 	o := card.ToolCallOptions{
-		NameWidth: width, Name: text("callHeadPermissionName"), Icon: icons.Shield(),
+		Style:     prefs.selectedCardStyle(),
+		NameWidth: width, Name: text("callHeadPermissionName"), Icon: icons.Shield(), IconColor: prefs.colorForCategory(c.Theme(), "interaction"),
 		Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(view)),
 		Detail: func() {
 			description := m.approval.Reason
@@ -75,10 +76,11 @@ func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m in
 	card.ToolCall(c.Key("command-approval"), &row.open, o)
 }
 
-func (r *commandApprovalReplay) renderExecution(c *ui.Context, width float32, m inventoryMaterial) {
+func (r *commandApprovalReplay) renderExecution(c *ui.Context, width float32, m inventoryMaterial, prefs *toolCallIconSettings) {
 	entry := m.Execution
 	exec := entry.header(c.Locale())
-	exec.IconColor = entry.iconColor(c.Theme())
+	exec.Style = prefs.selectedCardStyle()
+	exec.IconColor = entry.iconColor(c.Theme(), prefs)
 	exec.NameWidth, exec.Summary = width, m.headerSummary(c.Locale())
 	exec.Detail = func() { entry.Item.detail(c, &r.execution) }
 	card.ToolCall(c.Key("approved-execution"), &r.execution.open, exec)

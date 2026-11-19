@@ -475,12 +475,14 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderKeybindingsPreview(c, s.Keybindings.owner(true, false))
 		return
 	}
+	prefs := &s.toolCall.iconSettings
 	switch e.ID {
 	case "tool-call":
 		for _, entry := range menuSession {
 			if entry.Item.Type == "CommandExecution" {
 				head := entry.header(c.Locale())
-				head.IconColor = entry.iconColor(c.Theme())
+				head.Style = prefs.selectedCardStyle()
+				head.IconColor = entry.iconColor(c.Theme(), prefs)
 				card.ToolCall(c, nil, head)
 				break
 			}
@@ -491,19 +493,20 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		nameWidth := toolCallStatesNameWidth(c)
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 			for _, row := range toolCallStateGroups[1].rows {
-				row.card(c.Key(row.outcome), nameWidth)
+				row.card(c.Key(row.outcome), nameWidth, prefs)
 			}
 		})
 		return
 	case "tool-call-groups":
-		o, failureText := groupHeader(c, groupRecording[1:len(groupRecording)-1], true)
+		o, failureText := groupHeader(c, groupRecording[1:len(groupRecording)-1], true, prefs)
+		o.Style = prefs.selectedCardStyle()
 		if failureText != "" {
 			o.Summary += " · " + failureText
 		}
 		card.ToolCall(c, nil, o)
 		return
 	case "tool-call-effects":
-		card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: toolCallIconColor(c.Theme(), toolIconExecute),
+		card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: prefs.colorForCategory(c.Theme(), "command"),
 			Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
 		return
 	case "tool-call-icon-colors":
@@ -511,12 +514,15 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				for _, tone := range card.ToolIconTones() {
-					col := toolCallIconColor(t, tone)
+					col := prefs.colorForKind(t, tone)
+					if col.A == 0 {
+						col = t.TextMuted
+					}
 					ui.Box(c).Size(10, 10).Radius(5).Background(col).AccessHidden(true)
 				}
 			})
-			card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callHeadEditName"), Icon: icons.FilePenLine(),
-				IconColor: toolCallIconColor(t, toolIconMutate), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
+			card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadEditName"), Icon: icons.FilePenLine(),
+				IconColor: prefs.colorForCategory(t, "edit"), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
 		})
 		return
 	case "tool-call-story":

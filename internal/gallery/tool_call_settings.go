@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 
@@ -65,6 +66,62 @@ func toolSemanticCategoryIndex(id string) int {
 	return -1
 }
 
+type toolCallPrefsSnapshot struct {
+	GlobalEnabled *bool             `json:"globalEnabled,omitempty"`
+	Intensity     *float64          `json:"intensity,omitempty"`
+	CardStyle     string            `json:"cardStyle,omitempty"`
+	GroupStyle    string            `json:"groupStyle,omitempty"`
+	Tones         map[string]string `json:"tones,omitempty"`
+}
+
+func toolIconToneID(tone card.ToolIconTone) string {
+	switch tone {
+	case card.ToolIconInspect:
+		return "slate"
+	case card.ToolIconMutate:
+		return "clay"
+	case card.ToolIconExecute:
+		return "sage"
+	case card.ToolIconThink:
+		return "plum"
+	case card.ToolIconTeal:
+		return "teal"
+	case card.ToolIconSand:
+		return "sand"
+	case card.ToolIconIndigo:
+		return "indigo"
+	case card.ToolIconMoss:
+		return "moss"
+	default:
+		return "none"
+	}
+}
+
+func parseToolIconToneID(id string) (card.ToolIconTone, bool) {
+	switch id {
+	case "none":
+		return card.ToolIconNeutral, true
+	case "slate":
+		return card.ToolIconInspect, true
+	case "clay":
+		return card.ToolIconMutate, true
+	case "sage":
+		return card.ToolIconExecute, true
+	case "plum":
+		return card.ToolIconThink, true
+	case "teal":
+		return card.ToolIconTeal, true
+	case "sand":
+		return card.ToolIconSand, true
+	case "indigo":
+		return card.ToolIconIndigo, true
+	case "moss":
+		return card.ToolIconMoss, true
+	default:
+		return card.ToolIconNeutral, false
+	}
+}
+
 type toolCallIconSettings struct {
 	initialized   bool
 	globalEnabled bool
@@ -75,14 +132,7 @@ type toolCallIconSettings struct {
 	tones         [len(toolSemanticCategories)]card.ToolIconTone
 }
 
-func (s *toolCallIconSettings) ensureInit() {
-	if s.initialized {
-		return
-	}
-	s.reset()
-}
-
-func (s *toolCallIconSettings) reset() {
+func (s *toolCallIconSettings) resetState() {
 	s.initialized = true
 	s.globalEnabled = true
 	s.intensity = defaultToolIconIntensity
@@ -90,6 +140,86 @@ func (s *toolCallIconSettings) reset() {
 	s.groupStyle = defaultToolGroupStyle
 	for i, cat := range toolSemanticCategories {
 		s.tones[i] = cat.defaultTone
+	}
+}
+
+func (s *toolCallIconSettings) ensureInit() {
+	if s.initialized {
+		return
+	}
+	s.resetState()
+	if raw, ok := loadToolCallPrefsRaw(); ok && raw != "" {
+		s.applySnapshot([]byte(raw))
+	}
+}
+
+func (s *toolCallIconSettings) reset() {
+	s.resetState()
+	clearToolCallPrefsRaw()
+}
+
+func (s *toolCallIconSettings) encodeSnapshot() ([]byte, error) {
+	s.ensureInit()
+	enabled := s.globalEnabled
+	intensity := math.Round(s.intensity)
+	tones := make(map[string]string, len(toolSemanticCategories))
+	for i, cat := range toolSemanticCategories {
+		tones[cat.id] = toolIconToneID(s.tones[i])
+	}
+	return json.Marshal(toolCallPrefsSnapshot{
+		GlobalEnabled: &enabled,
+		Intensity:     &intensity,
+		CardStyle:     s.cardStyle,
+		GroupStyle:    s.groupStyle,
+		Tones:         tones,
+	})
+}
+
+func (s *toolCallIconSettings) applySnapshot(data []byte) bool {
+	var snap toolCallPrefsSnapshot
+	if err := json.Unmarshal(data, &snap); err != nil {
+		return false
+	}
+	if !s.initialized {
+		s.resetState()
+	}
+	if snap.GlobalEnabled != nil {
+		s.globalEnabled = *snap.GlobalEnabled
+	}
+	if snap.Intensity != nil && !math.IsNaN(*snap.Intensity) && !math.IsInf(*snap.Intensity, 0) {
+		v := math.Round(*snap.Intensity)
+		if v < minToolIconIntensity {
+			v = minToolIconIntensity
+		} else if v > 100 {
+			v = 100
+		}
+		s.intensity = v
+	}
+	switch snap.CardStyle {
+	case "quiet", "soft", "outlined":
+		s.cardStyle = snap.CardStyle
+	}
+	switch snap.GroupStyle {
+	case "contained", "separated":
+		s.groupStyle = snap.GroupStyle
+	}
+	for catID, toneID := range snap.Tones {
+		idx := toolSemanticCategoryIndex(catID)
+		tone, ok := parseToolIconToneID(toneID)
+		if idx >= 0 && ok {
+			s.tones[idx] = tone
+		}
+	}
+	return true
+}
+
+func (s *toolCallIconSettings) savePersisted() {
+	if s.isDefault() {
+		clearToolCallPrefsRaw()
+		return
+	}
+	if data, err := s.encodeSnapshot(); err == nil {
+		saveToolCallPrefsRaw(string(data))
 	}
 }
 
@@ -110,6 +240,10 @@ func (s *toolCallIconSettings) isDefault() bool {
 }
 
 func (s *toolCallIconSettings) selectedCardStyle() card.ToolCallStyle {
+	if s == nil {
+		return card.ToolCallQuiet
+	}
+	s.ensureInit()
 	switch s.cardStyle {
 	case "soft":
 		return card.ToolCallSoft
@@ -121,6 +255,10 @@ func (s *toolCallIconSettings) selectedCardStyle() card.ToolCallStyle {
 }
 
 func (s *toolCallIconSettings) selectedGroupStyle() card.ToolGroupStyle {
+	if s == nil {
+		return card.ToolGroupContained
+	}
+	s.ensureInit()
 	if s.groupStyle == "separated" {
 		return card.ToolGroupSeparated
 	}
@@ -128,6 +266,9 @@ func (s *toolCallIconSettings) selectedGroupStyle() card.ToolGroupStyle {
 }
 
 func (s *toolCallIconSettings) effectiveIntensity() float32 {
+	if s == nil {
+		return float32(defaultToolIconIntensity / 100.0)
+	}
 	s.ensureInit()
 	if !s.globalEnabled || s.intensity <= 0 {
 		return 0
@@ -160,7 +301,18 @@ func (s *toolCallIconSettings) colorForCategory(t *ui.Theme, catID string) ui.Co
 	if idx < 0 {
 		return ui.Color{}
 	}
+	if s == nil {
+		return card.ToolIconTint(t, toolSemanticCategories[idx].defaultTone, intensity)
+	}
 	return card.ToolIconTint(t, s.tones[idx], intensity)
+}
+
+func (s *toolCallIconSettings) colorForKind(t *ui.Theme, kind card.ToolIconTone) ui.Color {
+	intensity := s.effectiveIntensity()
+	if intensity <= 0 {
+		return ui.Color{}
+	}
+	return card.ToolIconTint(t, kind, intensity)
 }
 
 func toolIconSwatchNameKey(tone card.ToolIconTone) string {
@@ -218,6 +370,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 				Label:        text("callStyleCardSection"),
 				MinCardWidth: 200,
 				Preview:      renderToolCardStylePreview,
+				OnChange:     func(string) { s.savePersisted() },
 			})
 
 			ui.Column(c.Key("group-head")).FillWidth().MinWidth(0).Gap(2).Padding(4, 0, 0).Children(func() {
@@ -231,6 +384,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 				Label:        text("callStyleGroupSection"),
 				MinCardWidth: 260,
 				Preview:      renderToolGroupStylePreview,
+				OnChange:     func(string) { s.savePersisted() },
 			})
 		})
 
@@ -246,7 +400,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 				})
 				toggle.Switch(c.Key("global-switch"), &s.globalEnabled, toggle.SwitchOptions{
 					Label: text("callIconSettingsMaster"),
-				})
+				}).OnChange(func() { s.savePersisted() })
 			})
 
 			pct := int(math.Round(s.intensity))
@@ -265,6 +419,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 					Step:     5,
 					Slim:     true,
 					Disabled: !s.globalEnabled,
+					OnChange: func() { s.savePersisted() },
 				})
 				scaleInk := t.TextMuted.Alpha(.78)
 				if !s.globalEnabled {
@@ -560,6 +715,7 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 							}
 							btn.OnClick(func() {
 								s.tones[idx] = tone
+								s.savePersisted()
 							})
 							btn.Children(func() {
 								if tone == card.ToolIconNeutral {

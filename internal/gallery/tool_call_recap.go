@@ -23,7 +23,7 @@ type recapReplay struct {
 	replayUntil    time.Time
 }
 
-func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMaterial) {
+func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMaterial, prefs *toolCallIconSettings) {
 	if r.event != m.Event || r.session != m.Session {
 		*r = recapReplay{event: m.Event, session: m.Session}
 	}
@@ -43,7 +43,7 @@ func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMateri
 			c.After(r.replayUntil.Sub(now))
 		}
 	}
-	o := card.ToolCallOptions{Name: galleryText(c.Locale(), "callHeadRecapName"), NameWidth: nameWidth, Icon: icons.BookOpenText(), IconColor: toolCallIconColor(c.Theme(), toolIconThink), Summary: m.Provider,
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadRecapName"), NameWidth: nameWidth, Icon: icons.BookOpenText(), IconColor: prefs.colorForCategory(c.Theme(), "system"), Summary: m.Provider,
 		Status: galleryText(c.Locale(), inventoryStatus(m))}
 	applyToolCallOutcome(c, &o, m.Status)
 	if o.Busy || m.Status == "starting" || m.Status == "submitted" {

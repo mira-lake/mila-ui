@@ -103,7 +103,7 @@ func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter 
 	return filters
 }
 
-func groupHeader(c *ui.Context, events []sessionEntry, settled bool) (card.ToolCallOptions, string) {
+func groupHeader(c *ui.Context, events []sessionEntry, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
 	count, failures, running := 0, 0, 0
 	for _, e := range events {
 		if sessionRunning(e.Item.Status) {
@@ -132,7 +132,7 @@ func groupHeader(c *ui.Context, events []sessionEntry, settled bool) (card.ToolC
 	} else if settled {
 		status = "callDone"
 	}
-	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), IconColor: toolCallIconColor(c.Theme(), toolIconThink),
+	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"),
 		Summary: countText, ExpandedSummary: countText, Status: galleryText(c.Locale(), status),
 		Succeeded: settled && running == 0, HideStatusText: true, Busy: running > 0}, failureText
 }
@@ -165,7 +165,7 @@ func directoryGroupStage(elapsed time.Duration) (items []sessionEntry, following
 	return items, following, next
 }
 
-func (d *executionGroupDemo) render(c *ui.Context) {
+func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings) {
 	if d.source == "" {
 		d.source = "directory"
 	}
@@ -179,7 +179,7 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 		OnChange: func(id string) { *d = executionGroupDemo{source: id} },
 	}).AlignSelf(ui.Start)
 	if d.source == "files" {
-		d.files.render(c)
+		d.files.render(c, prefs)
 		return
 	}
 	now := c.Now()
@@ -225,11 +225,11 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 		for _, row := range d.rows {
 			reading = reading || row.open
 		}
-		header, failureText := groupHeader(c, items, next == 0)
+		header, failureText := groupHeader(c, items, next == 0, prefs)
 		if len(reveals) > 0 {
 			header.Status, header.Attention, header.Succeeded = galleryText(c.Locale(), "callWaiting"), true, false
 		}
-		card.ToolGroup(c.Key(d.source), &d.group, card.ToolGroupOptions{Header: header, FailureText: failureText, RevealIDs: reveals,
+		card.ToolGroup(c.Key(d.source), &d.group, card.ToolGroupOptions{Style: prefs.selectedGroupStyle(), Header: header, FailureText: failureText, RevealIDs: reveals,
 			Filters: groupFilters(c.Locale(), items), FilterLabel: galleryText(c.Locale(), "callGroupCategories"), MoreLabel: galleryText(c.Locale(), "callGroupMore"),
 			FollowingText: following, Reading: reading, Rows: func() {
 				nameWidth := sessionToolNameWidth(c)
@@ -241,11 +241,11 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 					if d.source == "approval" {
 						m := inventoryMaterials["callHeadPermission"]
 						if entry.Item.Type == "ApprovalRequest" {
-							d.approval.renderRequest(c, nameWidth, m, &d.approval.request, false)
+							d.approval.renderRequest(c, nameWidth, m, &d.approval.request, false, prefs)
 							continue
 						}
 						if entry.Item.ID == m.Execution.Item.ID {
-							d.approval.renderExecution(c, nameWidth, m)
+							d.approval.renderExecution(c, nameWidth, m, prefs)
 							continue
 						}
 					}
@@ -255,7 +255,7 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 						row = &sessionRowState{}
 						d.rows[id] = row
 					}
-					node := entry.renderRow(c, row, nameWidth)
+					node := entry.renderRow(c, row, nameWidth, prefs)
 					// Animate newly arriving receipts only. Revisiting or manually
 					// reopening the group restores existing rows in place.
 					if directory && !following && j == len(items)-1 && elapsed%groupArrivalStep < 180*time.Millisecond && !c.Preferences().ReduceMotion {

@@ -148,7 +148,7 @@ func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) 
 	}
 }
 
-func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMaterial) {
+func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMaterial, prefs *toolCallIconSettings) {
 	q := m.question
 	now := c.Now()
 	switch r.phase {
@@ -161,7 +161,7 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	}
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	answer, status := "", ""
-	o := card.ToolCallOptions{NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle()}
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle(), IconColor: prefs.colorForCategory(c.Theme(), "interaction")}
 	switch r.phase {
 	case questionHistory:
 		answer, status = q.Answer, q.receipt()
