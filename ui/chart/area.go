@@ -91,9 +91,6 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 				g.valid = false
 			}
 			g.total[i] += v
-			if mode != AreaOverlay && (!lineFinite(g.total[i]) || math.Abs(g.total[i]) > math.MaxFloat64/8) {
-				g.valid = false
-			}
 		}
 	}
 	if mode == AreaOverlay {
@@ -102,12 +99,23 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 			g.high[k] = series.Values
 		}
 	} else {
+		// Missing components break their whole stack. Only complete stacks
+		// need numeric headroom, since no part of a gap is drawn.
+		for i, total := range g.total {
+			if g.complete[i] && (!lineFinite(total) || math.Abs(total) > math.MaxFloat64/8) {
+				g.valid = false
+			}
+		}
 		// Preserve native signed boundaries, but divide directly below: the
 		// SDK's reciprocal-total normalization overflows for subnormal totals.
 		stacks := chart.Stack(input, chart.StackStandard)
 		for k, stack := range stacks {
 			g.low[k], g.high[k] = make([]float64, n), make([]float64, n)
 			for i, segment := range stack {
+				if !g.complete[i] {
+					g.low[k][i], g.high[k][i] = math.NaN(), math.NaN()
+					continue
+				}
 				g.low[k][i], g.high[k][i] = segment.Lo, segment.Hi
 				if input[k][i] < 0 {
 					g.low[k][i], g.high[k][i] = segment.Hi, segment.Lo
@@ -121,9 +129,6 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 				if mode == AreaNormalized && g.total[i] > 0 {
 					g.low[k][i] /= g.total[i]
 					g.high[k][i] /= g.total[i]
-				}
-				if !g.complete[i] {
-					g.low[k][i], g.high[k][i] = math.NaN(), math.NaN()
 				}
 			}
 		}

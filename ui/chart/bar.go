@@ -29,7 +29,7 @@ type BarChartOptions struct {
 	HideLegend, Disabled, ReduceMotion bool
 	Loading                            bool
 	Error                              string
-	Range                              *LineChartRange
+	Range                              *LineChartRange // Overrides the axis of grouped and stacked bars.
 	NegativeColor                      ui.Color
 	FormatValue                        func(float64) string
 	OnInspect, OnActivate              func(categoryID string)
@@ -46,6 +46,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 	}
 	if o.Height <= 0 {
 		o.Height = 250
+	}
+	if o.Mode == BarNormalized {
+		o.Range = nil
 	}
 	format := o.FormatValue
 	if format == nil {
@@ -139,10 +142,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				return text
 			}
 			if !o.Disabled {
-				barSelect(c, area, s, xs, reading, o.Horizontal)
-			}
-			if o.OnActivate != nil && s.SelectedID() != "" && !o.Disabled && (area.Clicked() || area.Shortcut(0, ui.KeyEnter)) {
-				activated = s.SelectedID()
+				activated = barSelect(c, area, state, xs, reading, o.Horizontal, o.OnActivate != nil)
 			}
 			selected := s.selected
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -307,23 +307,33 @@ func barTargetLabel(c *ui.Context, t BarChartTarget) string {
 }
 
 type barSelection struct {
-	hovering bool
-	keyboard bool
-	x, y     float32
+	owner        *BarChartState
+	pointerOwned bool
+	known        bool
+	x, y         float32
 }
 
 // Reuse native focus/commands and nearest-point lookup for either orientation,
 // remembering absolute pointer movement so layout changes do not
 // masquerade as mouse input after a keyboard choice.
-func barSelect(c *ui.Context, area ui.Element, s *LineChartState, positions []float32, describe func(int) string, horizontal bool) {
+func barSelect(c *ui.Context, area ui.Element, state *BarChartState, positions []float32, describe func(int) string, horizontal, activatable bool) string {
 	area.Focusable()
 	// Clickable native elements also take Space by default. A chart activates
 	// only through a pointer click or Enter, not button-style Space presses.
 	area.Shortcut(0, ui.KeySpace)
 	st := ui.Local(area, "bar.selection", func() barSelection { return barSelection{} })
+	if st.owner != state {
+		// Keep the native plot's focus and pointer position. Inspection
+		// ownership belongs to the model currently bound to that plot.
+		st.owner, st.pointerOwned = state, false
+	}
+	s := &state.trend
 	old := s.selected
 	keyboard := false
-	move := func(i int) { s.selected = max(0, min(len(positions)-1, i)); keyboard = true; st.keyboard = true }
+	move := func(i int) {
+		s.selected = max(0, min(len(positions)-1, i))
+		keyboard = true
+	}
 	next, previous := ui.KeyRight, ui.KeyLeft
 	if horizontal {
 		next, previous = ui.KeyDown, ui.KeyUp
@@ -345,28 +355,36 @@ func barSelect(c *ui.Context, area ui.Element, s *LineChartState, positions []fl
 		move(0)
 	case area.Shortcut(0, ui.KeyEnd):
 		move(len(positions) - 1)
-	case area.Shortcut(0, ui.KeyEscape):
+	case s.selected >= 0 && area.Shortcut(0, ui.KeyEscape):
 		s.selected = -1
 		keyboard = true
-		st.keyboard = true
 	}
-	if x, y, over := area.PointerPosition(); over {
-		bounds := area.Bounds()
-		absoluteX, absoluteY := x+bounds.X, y+bounds.Y
-		position, extent := x, bounds.W
-		if horizontal {
-			position, extent = y, bounds.H
-		}
-		if extent > 0 && !keyboard && (area.Pressed() || (!st.hovering && !st.keyboard) || absoluteX != st.x || absoluteY != st.y) {
-			s.selected = chart.Nearest(positions, position/extent)
-			st.keyboard = false
-		}
-		st.hovering, st.x, st.y = true, absoluteX, absoluteY
-	} else if st.hovering {
-		st.hovering = false
-		if !st.keyboard {
-			s.selected = -1
-		}
+	x, y, over := area.PointerPosition()
+	bounds := area.LayoutBounds()
+	wx, wy := area.LocalToWindow(x, y)
+	position, extent := x, bounds.W
+	if horizontal {
+		position, extent = y, bounds.H
+	}
+	moved := !st.known || wx != st.x || wy != st.y
+	pressed := area.Pressed() && area.PressedInside()
+	clicked := activatable && area.Clicked()
+	pointer := -1
+	if over && extent > 0 && (moved || pressed || clicked) {
+		pointer = chart.Nearest(positions, position/extent)
+	}
+	switch {
+	case keyboard:
+		st.pointerOwned = false
+	case pointer >= 0 && (moved || pressed):
+		s.selected = pointer
+		st.pointerOwned = true
+	case !over && st.pointerOwned:
+		s.selected = -1
+		st.pointerOwned = false
+	}
+	if bounds.W > 0 && bounds.H > 0 {
+		st.known, st.x, st.y = true, wx, wy
 	}
 	if s.selected >= 0 {
 		reading := describe(s.selected)
@@ -375,6 +393,18 @@ func barSelect(c *ui.Context, area ui.Element, s *LineChartState, positions []fl
 			c.Announce(reading)
 		}
 	}
+	if activatable && s.selected >= 0 && area.Shortcut(0, ui.KeyEnter) {
+		return s.SelectedID()
+	}
+	if clicked {
+		// A key can move inspection while the pointer is held. Activation
+		// still follows the category at the pointer when the click completes.
+		if pointer >= 0 {
+			return s.data.Points[pointer].ID
+		}
+		return s.SelectedID()
+	}
+	return ""
 }
 
 func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart.Linear, []chart.Tick) {
@@ -420,15 +450,15 @@ func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart
 		scale = chart.NewLinear(0, 1)
 		scale.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
 	}
+	if scale.Format == nil && (max(math.Abs(scale.Lo), math.Abs(scale.Hi)) >= 1e12 || scale.Hi-scale.Lo < 1e-6) {
+		// Keep extreme values from consuming the plot with fixed-point labels.
+		scale.Format = func(v float64) string { return fmt.Sprintf("%g", v) }
+	}
 	if scale.Hi-scale.Lo >= 4e-308 {
 		return scale, scale.Ticks(4)
 	}
-	format := scale.Format
-	if format == nil {
-		format = func(v float64) string { return fmt.Sprintf("%g", v) }
-	}
 	return scale, []chart.Tick{
-		{At: 0, Value: scale.Lo, Label: format(scale.Lo)},
-		{At: 1, Value: scale.Hi, Label: format(scale.Hi)},
+		{At: 0, Value: scale.Lo, Label: scale.Format(scale.Lo)},
+		{At: 1, Value: scale.Hi, Label: scale.Format(scale.Hi)},
 	}
 }
