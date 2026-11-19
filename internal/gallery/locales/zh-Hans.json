@@ -170,6 +170,8 @@
   "callHeadApproachStatus": "已结束",
   "callHeadApproachIntro": "我先把问题和验证范围对齐。",
   "callHeadPlanModeName": "进入计划模式",
+  "callPlanModeFocus": "示例",
+  "callPlanModeExit": "示例",
   "callHeadPlanModeTarget": "导出一致性检查",
   "callHeadPlanModeDetail": "范围：排序约定、实现和回归验证。",
   "callHeadTaskName": "派发任务",

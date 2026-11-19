@@ -34,7 +34,7 @@ func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 		if err := json.Unmarshal([]byte(m.Input), &request); err != nil {
 			panic(err)
 		}
-	case "callHeadCompact", "callHeadMode", "callHeadPlanMode", "callHeadNotify", "callHeadServerError":
+	case "callHeadCompact", "callHeadMode", "callHeadNotify", "callHeadServerError":
 	default:
 		return nil
 	}
@@ -46,7 +46,7 @@ func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 		return []toolCallFact{{label: "callDecisionLabel", message: inventoryStatus(m)}, {label: "callTimeLabel", text: result.CompletedAt}}
 	case "callHeadCompact":
 		return []toolCallFact{{label: "callEventLabel", text: result.Title}}
-	case "callHeadPlanMode", "callHeadMode":
+	case "callHeadMode":
 		return []toolCallFact{{label: "callEventLabel", text: m.Summary}}
 	case "callHeadNotify":
 		return []toolCallFact{{label: "callReceiptLabel", text: result.Summary}}

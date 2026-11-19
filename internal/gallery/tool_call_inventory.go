@@ -90,6 +90,7 @@ type inventoryMaterial struct {
 	}
 	Related   *inventoryMaterial
 	Execution *sessionEntry
+	planMode  *recordedPlanMode
 	approval  commandApproval
 	question  *recordedQuestion
 	facts     []toolCallFact
@@ -109,6 +110,12 @@ var inventoryMaterials = func() map[string]inventoryMaterial {
 		panic(err)
 	}
 	for key, m := range materials {
+		if key == "callHeadPlanMode" {
+			m.planMode = &recordedPlanMode{}
+			if err := json.Unmarshal([]byte(m.Output), m.planMode); err != nil {
+				panic(err)
+			}
+		}
 		if key == "callHeadPermission" {
 			for _, payload := range []string{m.Input, m.Output} {
 				if err := json.Unmarshal([]byte(payload), &m.approval); err != nil {
@@ -172,6 +179,9 @@ func (h recordedToolHead) inCustomView(m inventoryMaterial) bool {
 }
 
 func (m inventoryMaterial) headerSummary(locale string) string {
+	if m.planMode != nil {
+		return m.Provider
+	}
 	if m.Plan != nil {
 		return m.Plan.steps.summary(locale, m.Plan.PreviousSteps)
 	}
@@ -298,9 +308,12 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			ui.Text(c, m.Provider+" · "+text("callInventoryProtocol")).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
 		if classified && head.family() != "native" && head.key != "callHeadApproach" {
-			if m.Plan != nil {
+			switch {
+			case m.planMode != nil:
+				m.planMode.render(c)
+			case m.Plan != nil:
 				m.Plan.steps.render(c)
-			} else {
+			default:
 				renderToolCallFacts(c, m)
 			}
 			return

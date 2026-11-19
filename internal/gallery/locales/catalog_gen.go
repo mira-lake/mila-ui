@@ -1408,6 +1408,22 @@ func (msgs Messages) CallHeadPlanModeName() string {
 	return Catalog.Format(msgs.locale, "callHeadPlanModeName", nil)
 }
 
+// CallPlanModeFocus returns a localized message.
+func CallPlanModeFocus() string { return In(i18n.Locale()).CallPlanModeFocus() }
+
+// CallPlanModeFocus returns a localized message.
+func (msgs Messages) CallPlanModeFocus() string {
+	return Catalog.Format(msgs.locale, "callPlanModeFocus", nil)
+}
+
+// CallPlanModeExit returns a localized message.
+func CallPlanModeExit() string { return In(i18n.Locale()).CallPlanModeExit() }
+
+// CallPlanModeExit returns a localized message.
+func (msgs Messages) CallPlanModeExit() string {
+	return Catalog.Format(msgs.locale, "callPlanModeExit", nil)
+}
+
 // CallHeadPlanModeTarget returns a localized message.
 func CallHeadPlanModeTarget() string { return In(i18n.Locale()).CallHeadPlanModeTarget() }
 

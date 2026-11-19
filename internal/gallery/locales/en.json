@@ -170,6 +170,8 @@
   "callHeadApproachStatus": "Finished",
   "callHeadApproachIntro": "I’ll establish the scope of the ordering check.",
   "callHeadPlanModeName": "Entered plan mode",
+  "callPlanModeFocus": "Example",
+  "callPlanModeExit": "Example",
   "callHeadPlanModeTarget": "Export consistency check",
   "callHeadPlanModeDetail": "Scope: ordering contract, implementation and regression check.",
   "callHeadTaskName": "Dispatch task",

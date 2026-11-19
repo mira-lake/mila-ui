@@ -808,3 +808,23 @@ func TestToolCallSummaryKeepsMarkdownAcrossUpdates(t *testing.T) {
 		t.Fatal("final snapshot should replace provisional content once")
 	}
 }
+
+func TestToolCallPlanModeReceipt(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		var d toolCallDemo
+		tt := ui.NewTester(d.render, 360, 1000)
+		tt.SetLocale(locale)
+		text := func(k string) string { return galleryText(locale, k) }
+		mustClick(t, tt, text("callFamilySemantic"))
+		label := text("callHeadPlanModeName") + " OpenCode " + text("callInventoryRecorded")
+		mustClick(t, tt, label)
+		if !tt.HasText(text("callPlanModeFocus")) || !tt.HasText(text("callPlanModeExit")) || !tt.HasText("plan") || !tt.HasText(time.UnixMilli(1794567689523).UTC().Format("2006-01-02 15:04 UTC")) {
+			t.Fatal("missing plan-mode receipt", locale)
+		}
+		shot(t, tt, "plan-mode-"+locale)
+		mustClick(t, tt, label)
+		if tt.HasText(text("callPlanModeExit")) {
+			t.Fatal("detail remained visible after folding")
+		}
+	}
+}
