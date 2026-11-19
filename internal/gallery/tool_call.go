@@ -22,6 +22,7 @@ type toolCallDemo struct {
 
 	commandApproval commandApprovalReplay
 	secretRequest   secretRequestReplay
+	compaction      compactionReplay
 	summary         summaryReplay
 	questions       map[string]*questionReplay
 	history         [4]sessionRowState

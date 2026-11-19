@@ -632,6 +632,9 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 			text := func(key string) string { return galleryText(locale, key) }
 			label := func(key string) string {
 				m := inventoryMaterials[key]
+				if key == "callHeadCompact" {
+					return text("callHeadCompactName") + " 438k → 35k tokens " + text("callDone") + " 01:41"
+				}
 				return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.headerSummary(locale), text(inventoryStatus(m))}, " ")
 			}
 			for _, family := range []struct{ id, title string }{
@@ -825,6 +828,33 @@ func TestToolCallPlanModeReceipt(t *testing.T) {
 		mustClick(t, tt, label)
 		if tt.HasText(text("callPlanModeExit")) {
 			t.Fatal("detail remained visible after folding")
+		}
+	}
+}
+
+func TestToolCallCompactionReplay(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		var d toolCallDemo
+		tt := ui.NewTester(d.render, 360, 1100)
+		tt.SetLocale(locale)
+		text := func(k string) string { return galleryText(locale, k) }
+		mustClick(t, tt, text("callFamilySemantic"))
+		header := text("callHeadCompactName") + " 438k → 35k tokens " + text("callDone") + " 01:41"
+		mustClick(t, tt, header)
+		if !tt.HasText("438,335") || !tt.HasText("34,985") || !tt.HasText(text("callCompactPurpose")) {
+			t.Fatal("missing compaction readings")
+		}
+		shot(t, tt, "compaction-"+locale)
+		mustClick(t, tt, text("callCompactReplay"))
+		tt.Advance(time.Second)
+		if tt.HasText("34,985") || !tt.HasText(text("callCompactActive")) {
+			t.Fatal("replay exposed terminal usage early")
+		}
+		mustClick(t, tt, text("callHeadCompactName")+" "+text("callCompactActive")+" "+text("callBusy")+" 8.0 s")
+		tt.Advance(12 * time.Second)
+		mustClick(t, tt, header)
+		if !tt.HasText("34,985") || !tt.HasText(text("callCompactReplay")) {
+			t.Fatal("folded replay failed to finish")
 		}
 	}
 }

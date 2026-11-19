@@ -88,12 +88,13 @@ type inventoryMaterial struct {
 		PreviousSteps toolPlanSteps
 		steps         toolPlanSteps
 	}
-	Related   *inventoryMaterial
-	Execution *sessionEntry
-	planMode  *recordedPlanMode
-	approval  commandApproval
-	question  *recordedQuestion
-	facts     []toolCallFact
+	Related    *inventoryMaterial
+	Execution  *sessionEntry
+	Compaction *recordedCompaction
+	planMode   *recordedPlanMode
+	approval   commandApproval
+	question   *recordedQuestion
+	facts      []toolCallFact
 }
 
 func (m inventoryMaterial) inputLanguage() string {
@@ -263,6 +264,10 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	}
 	if head.key == "callHeadPermission" && d.source == "families" {
 		d.commandApproval.render(c, nameWidth, m, state)
+		return
+	}
+	if m.Compaction != nil && d.source == "families" {
+		d.compaction.render(c, nameWidth, m, state)
 		return
 	}
 	if head.key == "callHeadSecret" && d.source == "families" {

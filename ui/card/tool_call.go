@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -33,7 +34,9 @@ type ToolCallOptions struct {
 	StatusColor                        ui.Color
 	Busy, Attention, Failed, Succeeded bool
 	HideStatusText                     bool
-	Detail, Actions, ResultMark        func()
+	// CompactionField gives the disclosure the pixel surface used for context compaction.
+	CompactionField             bool
+	Detail, Actions, ResultMark func()
 }
 
 // ToolCall renders one disclosure row. Keep expanded with the invocation so
@@ -54,7 +57,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		ink = t.Danger.Mix(t.Text, .22)
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(6).Background(fill).Border(1, edge).Role(ui.RoleGroup)
-	if o.Busy {
+	if o.Busy && !o.CompactionField {
 		toolCallActivity(c, root)
 	}
 	return root.Children(func() {
@@ -69,6 +72,9 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))).FillWidth().MinWidth(0).MinHeight(28).Padding(3, 8).Gap(6).Radius(5).AlignItems(ui.Center)
 		if disclose && head.Hovered() {
 			head.Background(t.Text.Alpha(.032))
+		}
+		if o.CompactionField {
+			button.SummaryField(c, head, o.Busy)
 		}
 		head.Children(func() {
 			nameWidth := o.NameWidth

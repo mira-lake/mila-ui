@@ -1784,6 +1784,54 @@ func (msgs Messages) CallHeadUnrecognizedStatus() string {
 	return Catalog.Format(msgs.locale, "callHeadUnrecognizedStatus", nil)
 }
 
+// CallCompactDuration returns a localized message.
+func CallCompactDuration() string { return In(i18n.Locale()).CallCompactDuration() }
+
+// CallCompactDuration returns a localized message.
+func (msgs Messages) CallCompactDuration() string {
+	return Catalog.Format(msgs.locale, "callCompactDuration", nil)
+}
+
+// CallCompactPurpose returns a localized message.
+func CallCompactPurpose() string { return In(i18n.Locale()).CallCompactPurpose() }
+
+// CallCompactPurpose returns a localized message.
+func (msgs Messages) CallCompactPurpose() string {
+	return Catalog.Format(msgs.locale, "callCompactPurpose", nil)
+}
+
+// CallCompactBefore returns a localized message.
+func CallCompactBefore() string { return In(i18n.Locale()).CallCompactBefore() }
+
+// CallCompactBefore returns a localized message.
+func (msgs Messages) CallCompactBefore() string {
+	return Catalog.Format(msgs.locale, "callCompactBefore", nil)
+}
+
+// CallCompactAfter returns a localized message.
+func CallCompactAfter() string { return In(i18n.Locale()).CallCompactAfter() }
+
+// CallCompactAfter returns a localized message.
+func (msgs Messages) CallCompactAfter() string {
+	return Catalog.Format(msgs.locale, "callCompactAfter", nil)
+}
+
+// CallCompactActive returns a localized message.
+func CallCompactActive() string { return In(i18n.Locale()).CallCompactActive() }
+
+// CallCompactActive returns a localized message.
+func (msgs Messages) CallCompactActive() string {
+	return Catalog.Format(msgs.locale, "callCompactActive", nil)
+}
+
+// CallCompactReplay returns a localized message.
+func CallCompactReplay() string { return In(i18n.Locale()).CallCompactReplay() }
+
+// CallCompactReplay returns a localized message.
+func (msgs Messages) CallCompactReplay() string {
+	return Catalog.Format(msgs.locale, "callCompactReplay", nil)
+}
+
 // CallHeadCompactName returns a localized message.
 func CallHeadCompactName() string { return In(i18n.Locale()).CallHeadCompactName() }
 
