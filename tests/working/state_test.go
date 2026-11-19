@@ -58,20 +58,25 @@ func TestWorkingValuesKeepTheirAnchorsAcrossDigitChanges(t *testing.T) {
 		o := working.WorkingBarOptions{Visible: true, AnimateActivity: true, ReduceMotion: true, Execution: working.ExecutionWorking, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: metrics}}}
 		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, width, 80)
 		detail, _ := tt.AccessByRole(ui.RoleButton, "详情")
-		before := make([]ui.Rect, 0, 3)
-		for _, label := range []string{"耗时", "总计", "速度"} {
+		expected := []string{"耗时", "总计", "速度"}
+		if width < 520 {
+			// Narrower widths hide trailing groups whole while keeping leading groups anchored.
+			expected = []string{"耗时"}
+		}
+		before := make([]ui.Rect, 0, len(expected))
+		for _, label := range expected {
 			r, ok := tt.Find(label)
 			if !ok {
-				t.Fatal("missing reading label")
+				t.Fatalf("missing reading label %s at width %d", label, width)
 			}
 			before = append(before, r)
 		}
-		metrics[0].Value, metrics[1].Value, metrics[2].Value = "10m 00s", "10.0k", "≈ 10.0"
+		metrics[0].Value, metrics[1].Value, metrics[2].Value = "10m 00s", "10.0k", "≈ 10"
 		tt.Frame()
-		for i, label := range []string{"耗时", "总计", "速度"} {
-			r, _ := tt.Find(label)
-			if r != before[i] {
-				t.Fatalf("%s moved at width %d: %v -> %v", label, width, before[i], r)
+		for i, label := range expected {
+			r, ok := tt.Find(label)
+			if !ok || r != before[i] {
+				t.Fatalf("%s moved at width %d: %v -> %v (ok=%v)", label, width, before[i], r, ok)
 			}
 		}
 		after, _ := tt.AccessByRole(ui.RoleButton, "详情")

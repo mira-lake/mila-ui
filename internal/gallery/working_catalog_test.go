@@ -13,7 +13,11 @@ import (
 
 func TestWorkingTeachingOrderAndReusedSerial(t *testing.T) {
 	prepareCatalogSearch()
-	entries := catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")][:10]
+	all := catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")]
+	if len(all) != 11 || all[0].Code != "WorkingState-01" || all[0].ID != workingStateID {
+		t.Fatalf("working module did not start with WorkingState-01: len=%d first=%v", len(all), all)
+	}
+	entries := all[1:]
 	want := []string{"working-lifecycle", "working-readings", "working-codex", "working-kimi", "working-claude", "working-gemini", "working-raster", "working-orb", "working-particles", "working-particle-ring"}
 	if len(entries) != len(want) {
 		t.Fatalf("working count=%d", len(entries))
@@ -136,8 +140,8 @@ func TestWorkingOrderedNativeSamples(t *testing.T) {
 			for _, e := range catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")] {
 				got = append(got, e.Code)
 			}
-			if !slices.IsSorted(got[:10]) || got[10] != "WorkingState-01" {
-				t.Fatal("module order drifted")
+			if len(got) != 11 || got[0] != "WorkingState-01" || !slices.IsSorted(got[1:]) {
+				t.Fatalf("module order drifted: %v", got)
 			}
 			saveWorkingEvidence(t, tt, fmt.Sprintf("ordered-module-%d-dark-%v", width, dark))
 			s.Close()

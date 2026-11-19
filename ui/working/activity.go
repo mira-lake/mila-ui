@@ -46,6 +46,10 @@ type WorkingActivityOptions struct {
 // Animation runs only during visible painting;
 // no timer, view rebuild, task execution or progress measurement is started.
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
+	return workingActivityInBar(c, o, c.Theme().Accent.Mix(c.Theme().Text, .65), nil, workingWavePeriod)
+}
+
+func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.Color, clock *workingBarClock, period time.Duration) ui.Element {
 	animate := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
 	active := o.Active && animate
 	if o.Variant == WorkingParticles || o.Variant == WorkingParticleRing {
@@ -57,7 +61,7 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	}
 	color := theme.Colors(c.Theme().Dark).Brand
 	if o.Variant == WorkingCodex {
-		color = c.Theme().Accent.Mix(c.Theme().Text, .65)
+		color = codexInk
 	}
 	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
 	if o.Variant == WorkingOrb {
@@ -82,24 +86,31 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 				motion.fade = workingAfterglow{}
 				return
 			}
-			if p.Now().Sub(motion.last) > 250*time.Millisecond {
+			now := p.Now()
+			if now.Sub(motion.last) > 250*time.Millisecond {
 				motion.fade = workingAfterglow{}
 			}
-			motion.last = p.Now()
-			if active {
-				motion.phase = workingPhase(p.Now(), 2*time.Second)
+			motion.last = now
+			if clock != nil {
+				motion.phase = clock.step(now, period, active, animate)
+				if active {
+					p.AnimationFrameRate(30)
+				}
+			} else if active {
+				motion.phase = workingPhase(now, 2*time.Second)
 				p.AnimationFrameRate(30)
 			}
-			glow := motion.fade.Step(p.Now(), active, animate)
+			glow := motion.fade.Step(now, active, animate)
 			if !active && glow > 0 {
 				p.AnimationFrameRate(30)
 			}
 			drawWorkingDotFrame(p, r, color, workingcore.WorkingDotBreath(motion.phase)*glow)
 		})
 	}
+	dark := c.Theme().Dark
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if workingPaintVisible(p, r) {
-			drawWorkingActivity(p, r, o.Variant, color, active)
+			drawWorkingActivity(p, r, o.Variant, color, dark, active)
 		}
 	})
 }
@@ -109,15 +120,6 @@ type workingDotMotion struct {
 	phase float64
 	fade  workingAfterglow
 }
-
-var workingMoonGlyphs = sync.OnceValue(func() [8]*ui.SVG {
-	paths := [8]string{"", "M10 2A8 8 0 0 1 10 18A5 8 0 0 0 10 2", "M10 2A8 8 0 0 1 10 18Z", "M10 2A8 8 0 0 1 10 18A5 8 0 0 1 10 2", "M10 2A8 8 0 1 1 10 18A8 8 0 0 1 10 2", "M10 2A8 8 0 0 0 10 18A5 8 0 0 0 10 2", "M10 2A8 8 0 0 0 10 18Z", "M10 2A8 8 0 0 0 10 18A5 8 0 0 1 10 2"}
-	var glyphs [8]*ui.SVG
-	for i, path := range paths {
-		glyphs[i] = ui.MustParseSVG([]byte(`<svg viewBox="0 0 20 20"><path d="` + path + `" fill="currentColor"/></svg>`))
-	}
-	return glyphs
-})
 
 // Vector frames keep the warm starburst optically centered independently of
 // platform font fallback. They are activity shapes, not provider logos.
@@ -147,24 +149,14 @@ func workingPhase(now time.Time, period time.Duration) float64 {
 	return float64(now.UnixNano()%int64(period)) / float64(period)
 }
 
-func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVariant, color ui.Color, active bool) {
+func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVariant, color ui.Color, dark, active bool) {
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
 	switch variant {
 	case WorkingCodex:
 		drawWorkingDot(p, r, color, active)
 	case WorkingKimi:
-		frame := 4
-		if active {
-			frame = int(workingPhase(now, 960*time.Millisecond) * 8)
-			p.After(120 * time.Millisecond)
-		}
-		// Painter.Icon uses one ink color. Paint the lunar disk separately so
-		// the dark base never becomes an opaque tinted mask over every phase.
-		disk := ui.Rect{X: mark.X + 2, Y: mark.Y + 2, W: 16, H: 16}
-		p.Fill(disk, ui.Hex("#353947"), 8)
-		p.Icon(workingMoonGlyphs()[frame], mark, ui.Hex("#e6dfc5"))
-		p.Stroke(disk, ui.Hex("#9c9eaa"), 8, .6)
+		drawWorkingMoon(p, mark, dark, active)
 	case WorkingClaude:
 		frame := 5
 		if active {
@@ -184,19 +176,19 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 			ink = colors[index].Mix(colors[(index+1)%6], float32(phase-float64(index)))
 			p.AnimationFrameRate(30)
 		}
-		for dot := range 8 {
+		// All 10 frames use the 6-dot (2x3) Braille spinner grid (bits 0..5):
+		// width = 5 + 2.5 = 7.5 DIP, height = 2*4 + 2.5 = 10.5 DIP.
+		originX := r.X + (r.W-7.5)/2
+		originY := r.Y + (r.H-10.5)/2
+		for dot := range 6 {
 			if frames[frame]&(1<<dot) == 0 {
 				continue
 			}
 			x, y := 0, dot
-			if dot >= 3 && dot <= 5 {
+			if dot >= 3 {
 				x, y = 1, dot-3
-			} else if dot == 6 {
-				x, y = 0, 3
-			} else if dot == 7 {
-				x, y = 1, 3
 			}
-			p.Fill(ui.Rect{X: mark.X + 6 + float32(x)*5, Y: mark.Y + 3 + float32(y)*4, W: 2.5, H: 2.5}, ink, 1.25)
+			p.Fill(ui.Rect{X: originX + float32(x)*5, Y: originY + float32(y)*4, W: 2.5, H: 2.5}, ink, 1.25)
 		}
 	default:
 		for i, height := range [5]float32{8, 14, 10, 14, 8} {
@@ -206,7 +198,7 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 				alpha, scale = workingRasterFrame(phase)
 			}
 			h := height * scale
-			p.Fill(ui.Rect{X: r.X + (r.W-24)/2 + float32(i)*5, Y: r.Y + (r.H-h)/2, W: 2, H: h}, color.Alpha(alpha), 1)
+			p.Fill(ui.Rect{X: r.X + (r.W-22)/2 + float32(i)*5, Y: r.Y + (r.H-h)/2, W: 2, H: h}, color.Alpha(alpha), 1)
 		}
 		if active {
 			p.AnimationFrameRate(30)

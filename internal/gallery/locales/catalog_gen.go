@@ -37905,3 +37905,35 @@ func CatalogEnvEditorPurpose() string { return In(i18n.Locale()).CatalogEnvEdito
 func (msgs Messages) CatalogEnvEditorPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_env_editor_purpose", nil)
 }
+
+// WorkingGroupIdentity returns a localized message.
+func WorkingGroupIdentity() string { return In(i18n.Locale()).WorkingGroupIdentity() }
+
+// WorkingGroupIdentity returns a localized message.
+func (msgs Messages) WorkingGroupIdentity() string {
+	return Catalog.Format(msgs.locale, "workingGroupIdentity", nil)
+}
+
+// WorkingGroupReadings returns a localized message.
+func WorkingGroupReadings() string { return In(i18n.Locale()).WorkingGroupReadings() }
+
+// WorkingGroupReadings returns a localized message.
+func (msgs Messages) WorkingGroupReadings() string {
+	return Catalog.Format(msgs.locale, "workingGroupReadings", nil)
+}
+
+// WorkingGroupQuality returns a localized message.
+func WorkingGroupQuality() string { return In(i18n.Locale()).WorkingGroupQuality() }
+
+// WorkingGroupQuality returns a localized message.
+func (msgs Messages) WorkingGroupQuality() string {
+	return Catalog.Format(msgs.locale, "workingGroupQuality", nil)
+}
+
+// WorkingGroupTokens returns a localized message.
+func WorkingGroupTokens() string { return In(i18n.Locale()).WorkingGroupTokens() }
+
+// WorkingGroupTokens returns a localized message.
+func (msgs Messages) WorkingGroupTokens() string {
+	return Catalog.Format(msgs.locale, "workingGroupTokens", nil)
+}

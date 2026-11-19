@@ -3968,5 +3968,9 @@
   "catalog_env_editor_purpose": "Edit plaintext variables, copy .env and import pasted assignments.",
   "usageAdd": "Switch usage",
   "usageKnown": "Show known zero usage",
-  "sliderInputContract": "Drag the slider to change volume immediately. To set an exact value, enter an integer from 0 to 100 and press Enter or leave the field. Invalid input shows an error and keeps the previous value."
+  "sliderInputContract": "Drag the slider to change volume immediately. To set an exact value, enter an integer from 0 to 100 and press Enter or leave the field. Invalid input shows an error and keeps the previous value.",
+  "workingGroupIdentity": "Round",
+  "workingGroupReadings": "Readings",
+  "workingGroupQuality": "Quality",
+  "workingGroupTokens": "Token breakdown"
 }

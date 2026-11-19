@@ -50,8 +50,8 @@ func (d *workingBarDemo) advanceSimulation(now time.Time, active bool) time.Dura
 }
 
 func workingSimulatedOutput(ticks int) (tokens, speed int) {
-	rates := [...]int{38, 46, 41, 53, 44, 39, 49, 42}
-	tokens = ticks / len(rates) * 352
+	rates := [...]int{42, 43, 44, 43, 42, 41, 42, 43}
+	tokens = ticks / len(rates) * 340
 	for _, rate := range rates[:ticks%len(rates)] {
 		tokens += rate
 	}

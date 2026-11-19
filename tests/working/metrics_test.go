@@ -85,12 +85,20 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 				if !ok || !hasDetail || detail.Bounds.X-(tail.X+tail.W) < 11 || detail.Bounds.X-(tail.X+tail.W) > 13 {
 					t.Fatalf("readings did not align beside detail: tail=%v detail=%v", tail, detail.Bounds)
 				}
+			} else {
+				// Narrow WorkingBar hides overflowing groups whole rather than scrolling horizontally.
+				if _, ok := tt.AccessByRole(ui.RoleGroup, "reasoning 999"); ok {
+					t.Fatal("narrow WorkingBar did not hide overflowing tail group")
+				}
+				if _, ok := tt.AccessByRole(ui.RoleGroup, "elapsed 999"); !ok {
+					t.Fatal("narrow WorkingBar dropped the first fitting group")
+				}
 			}
 			host, _ := tt.Find("Host")
 			tt.Scroll(190, 18, 500, 0)
 			tt.Frame()
-			if width == 390 && scroll.X <= 0 {
-				t.Fatal("metric row did not scroll")
+			if scroll.X != 0 {
+				t.Fatalf("WorkingBar unexpectedly scrolled metrics horizontally: %v", scroll.X)
 			}
 			status = "断线 · 末次"
 			s.Metrics[1].Value = "1000"
@@ -143,5 +151,28 @@ func TestRoundFooterNeverScrollsOrWraps(t *testing.T) {
 		if detail != next {
 			t.Fatal("summary update moved detail")
 		}
+	}
+}
+
+func TestStandaloneMetricStripRemainsScrollable(t *testing.T) {
+	var metrics []working.Metric
+	ids := []string{"elapsed", "total", "speed", "input", "read", "write", "output", "reasoning"}
+	for _, id := range ids {
+		metrics = append(metrics, working.Metric{ID: id, Label: id, Known: true, Value: "999"})
+	}
+	var scroll ui.ScrollState
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Row(c).FillWidth().Children(func() {
+			working.MetricStrip(c, working.MetricStripOptions{Metrics: metrics, IDs: ids, Scroll: &scroll})
+		})
+	}, 260, 60)
+	if scroll.MaxX <= 0 {
+		t.Fatalf("standalone MetricStrip did not expose horizontal overflow: maxX=%v", scroll.MaxX)
+	}
+	tt.Scroll(130, 15, 200, 0)
+	tt.Frame()
+	if scroll.X <= 0 {
+		t.Fatal("standalone MetricStrip did not scroll")
 	}
 }
