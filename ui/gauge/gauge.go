@@ -2,11 +2,12 @@ package gauge
 
 import (
 	"fmt"
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/gaugecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 )
 
 // GaugeTone names a semantic meter color. Zero uses the theme's accent.
@@ -28,8 +29,9 @@ type GaugeThreshold struct {
 }
 
 // GaugeOptions describes one measured quantity, not task completion.
-// Min and Max both zero select 0..100. Other bounds must be finite and increasing;
-// invalid bounds, nonfinite values and Unknown show an unavailable reading.
+// Min and Max both zero select 0..100. Other bounds must be finite and increasing
+// with a finite span. Invalid bounds, nonfinite values and Unknown show an
+// unavailable reading.
 // Values are clamped to the range. Empty Unit displays normalized percent;
 // otherwise the reading uses original units. Decimals is clamped to 0..2.
 // Size defaults to 144 DIPs (80..240); Compact uses an 18-DIP ring and inline
@@ -52,9 +54,11 @@ type GaugeOptions struct {
 // stable Context key per measurement/window; animation is native local state.
 func Gauge(c *ui.Context, o GaugeOptions) ui.Element {
 	lo, hi, value, known := gaugeReading(o)
+	rangeSpan := hi - lo
+	target := (value - lo) / rangeSpan
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	text := gaugeText(value, lo, hi, o)
-	tone, band := gaugeBand(o, value)
+	text := gaugeText(value, target, o)
+	tone, band := gaugeBand(o, func(start float64) bool { return start <= value })
 	if !known {
 		text = i18n.Text(c, "gaugeUnavailable", nil)
 		band = ""
@@ -83,8 +87,8 @@ func Gauge(c *ui.Context, o GaugeOptions) ui.Element {
 		if o.Compact {
 			// Reserve the full range's digit width so changing readings never shifts
 			// neighboring controls. Include all band labels in that same fixed slot.
-			a, _ := c.MeasureText(0, ui.Span{Text: gaugeText(lo, lo, hi, o), Size: themepkg.FontBody, Features: "tnum"})
-			b, _ := c.MeasureText(0, ui.Span{Text: gaugeText(hi, lo, hi, o), Size: themepkg.FontBody, Features: "tnum"})
+			a, _ := c.MeasureText(0, ui.Span{Text: gaugeText(lo, 0, o), Size: themepkg.FontBody, Features: "tnum"})
+			b, _ := c.MeasureText(0, ui.Span{Text: gaugeText(hi, 1, o), Size: themepkg.FontBody, Features: "tnum"})
 			width, height = 28+max(a, b), 24
 			if !known {
 				width = max(width, 100)
@@ -100,9 +104,7 @@ func Gauge(c *ui.Context, o GaugeOptions) ui.Element {
 		}
 		dial := ui.Box(c).Size(width, height).Shrink(0).AccessHidden(true)
 		motion := ui.Local(dial, "reading", func() gaugecore.Motion { return gaugecore.Motion{} })
-		target := (value - lo) / (hi - lo)
 		if !known {
-			target = 0
 			motion.Ready = false
 		}
 		motion.Retarget(c.Now(), target, reduced)
@@ -121,9 +123,16 @@ func Gauge(c *ui.Context, o GaugeOptions) ui.Element {
 			// below an equal-start threshold, besides repeating formatting.
 			readout, label, displayedTone := text, band, tone
 			if known && fraction != target {
-				reading := lo + fraction*(hi-lo)
-				displayedTone, label = gaugeBand(o, reading)
-				readout = gaugeText(reading, lo, hi, o)
+				// Compare in the ring's coordinate space. Rounding the
+				// interpolated value first can cross a band before the ring.
+				displayedTone, label = gaugeBand(o, func(start float64) bool {
+					return start <= lo || (fraction > 0 && start <= hi && (start-lo)/rangeSpan <= fraction)
+				})
+				var reading float64
+				if o.Unit != "" {
+					reading = gaugeValueAtFraction(lo, hi, fraction)
+				}
+				readout = gaugeText(reading, fraction, o)
 			}
 			color := gaugeColor(&theme, displayedTone)
 			if !known {
@@ -185,18 +194,27 @@ func gaugeReading(o GaugeOptions) (lo, hi, value float64, known bool) {
 	return lo, hi, min(max(o.Value, lo), hi), true
 }
 func gaugeFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
-func gaugeText(value, lo, hi float64, o GaugeOptions) string {
+func gaugeValueAtFraction(lo, hi, fraction float64) float64 {
+	// Work from the nearer bound so cancellation in a wide range cannot
+	// destroy the value at the other endpoint during a retarget.
+	span := hi - lo
+	if fraction <= .5 {
+		return math.FMA(fraction, span, lo)
+	}
+	return math.FMA(fraction-1, span, hi)
+}
+func gaugeText(value, fraction float64, o GaugeOptions) string {
 	unit := o.Unit
 	if unit == "" {
-		value = (value - lo) / (hi - lo) * 100
+		value = fraction * 100
 		unit = "%"
 	}
 	return fmt.Sprintf("%.*f%s", min(max(o.Decimals, 0), 2), value, unit)
 }
-func gaugeBand(o GaugeOptions, value float64) (GaugeTone, string) {
+func gaugeBand(o GaugeOptions, reached func(float64) bool) (GaugeTone, string) {
 	tone, label, from := o.Tone, "", math.Inf(-1)
 	for _, b := range o.Thresholds {
-		if gaugeFinite(b.From) && b.From <= value && b.From >= from {
+		if gaugeFinite(b.From) && b.From >= from && reached(b.From) {
 			tone, label, from = b.Tone, b.Label, b.From
 		}
 	}

@@ -94,3 +94,27 @@ func TestGaugeGalleryControlsAndHiddenState(t *testing.T) {
 		t.Fatal("usage cache did not update")
 	}
 }
+
+func TestGaugeGalleryUnavailableRevealsMeasuredZero(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Gauge-05")
+	tt := ui.NewTester(s.View, 1280, 1800)
+	label := gaugeCopy("zh-Hans", "Label")
+	if _, ok := tt.AccessByRole(ui.RoleGroup, label); !ok {
+		t.Fatal("initial reading should be unavailable")
+	}
+	toggle, ok := tt.AccessByRole(ui.RoleCheckBox, gaugeCopy("zh-Hans", "Unknown"))
+	if !ok || !toggle.Checked || toggle.Offscreen {
+		t.Fatalf("unavailable checkbox = %+v, found %t", toggle, ok)
+	}
+	tt.ClickAt(toggle.Bounds.X+9, toggle.Bounds.Y+toggle.Bounds.H/2)
+	if s.Gauges.Forms[4].Unknown {
+		t.Fatal("unavailable checkbox did not toggle")
+	}
+	fact, ok := tt.AccessByRole(ui.RoleMeter, label)
+	if !ok || fact.Value != "0%" || fact.Now != 0 {
+		t.Fatalf("revealed reading = %+v, found %t; want measured zero", fact, ok)
+	}
+}
