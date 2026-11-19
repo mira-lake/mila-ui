@@ -32,20 +32,31 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	}
 	mustClick(t, tt, "上下文容量 82.0%")
 	tt.Advance(time.Second)
-	if !tt.HasText("164k / 200k") || !tt.HasText("展开明细") || !tt.HasText("压缩上下文") {
-		t.Fatalf("the original ring did not open its two-stage capacity summary: %v", tt.Texts())
+	if !tt.HasText("164k / 200k") || !tt.HasText("展开明细") || !tt.HasText("查看完整上下文") || !tt.HasText("压缩上下文") {
+		t.Fatalf("the original ring did not open its two-stage capacity summary with direct footer icons: %v", tt.Texts())
+	}
+	// Level 1 direct full-context shortcut works without expanding details first.
+	mustClick(t, tt, "查看完整上下文")
+	tt.Frame()
+	if s.ContextPercents.Form.capacity.Expanded() || !strings.Contains(s.ContextPercents.Form.lastFeedback, percentCopy("zh-Hans", "ReadFull")) {
+		t.Fatalf("direct Level-1 read icon failed: expanded=%v feedback=%q", s.ContextPercents.Form.capacity.Expanded(), s.ContextPercents.Form.lastFeedback)
 	}
 	mustClick(t, tt, "展开明细")
 	tt.Advance(time.Second)
 	if !tt.HasText(percentCopy("zh-Hans", "System")) || !tt.HasText("预留缓冲") || !tt.HasText("剩余可用") {
 		t.Fatalf("expanded details did not show breakdown and budget rows: %v", tt.Texts())
 	}
-	// Clicking 压缩上下文 compacts usage and auto-closes the popover.
+	// Clicking 压缩上下文 auto-closes immediately, enters waiting motion, and retracts occupancy after 1.5s.
 	mustClick(t, tt, "压缩上下文")
-	tt.Advance(time.Second)
-	if s.ContextPercents.Form.capacity.Open() || s.ContextPercents.Form.Used >= 82 {
-		t.Fatalf("quick compact failed to auto-close or reduce usage: open=%v used=%v", s.ContextPercents.Form.capacity.Open(), s.ContextPercents.Form.Used)
+	tt.Advance(400 * time.Millisecond)
+	if s.ContextPercents.Form.capacity.Open() || !s.ContextPercents.Form.compacting || !tt.FramePending() {
+		t.Fatalf("quick compact failed to enter waiting animation cleanly: open=%v compacting=%v pending=%v", s.ContextPercents.Form.capacity.Open(), s.ContextPercents.Form.compacting, tt.FramePending())
 	}
+	tt.Advance(1400 * time.Millisecond)
+	if s.ContextPercents.Form.compacting || s.ContextPercents.Form.Used >= 82 {
+		t.Fatalf("quick compact did not finish reducing usage: compacting=%v used=%v", s.ContextPercents.Form.compacting, s.ContextPercents.Form.Used)
+	}
+	tt.Advance(time.Second)
 
 	// Toggle categories off -> clears categories cleanly.
 	mustClick(t, tt, percentCopy("zh-Hans", "Categories"))

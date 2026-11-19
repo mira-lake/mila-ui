@@ -552,3 +552,91 @@ func TestContextCapacitySiblingInstancesDoNotCollide(t *testing.T) {
 		t.Fatalf("sibling capacity popovers collided: s1.open=%v s2.open=%v", s1.Open(), s2.Open())
 	}
 }
+
+func TestContextCapacityLevel1ReadIconAndCompactingRingMotion(t *testing.T) {
+	ref := meter.ContextRef{Program: "p", Session: "s", Window: "w", Snapshot: "1"}
+	high := meter.ContextSnapshot{
+		Readable: true,
+		Ref:      ref,
+		Used:     meter.ContextAmount{Known: true, Amount: 164000, Text: "164k"},
+		Window:   meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+	}
+	low := high
+	low.Used = meter.ContextAmount{Known: true, Amount: 48000, Text: "48k"}
+	s := meter.NewContextCapacityState(high)
+	compacting := false
+	var reads []meter.ContextRead
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Padding(16).Children(func() {
+			meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
+				Compact:    true,
+				Compacting: compacting,
+				Read:       func(r meter.ContextRead) { reads = append(reads, r) },
+				OnCompact:  func() { compacting = true },
+			})
+		})
+	}, 420, 420)
+
+	// Open popover and click View full context directly from Level 1 (without expanding details).
+	if err := tt.Click("上下文容量 82.0%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if s.Expanded() {
+		t.Fatal("popover should start collapsed at Level 1")
+	}
+	if err := tt.Click("查看完整上下文"); err != nil {
+		t.Fatalf("Level 1 missing direct View full context icon button: %v", err)
+	}
+	if len(reads) != 1 || reads[0].Category != "" || reads[0].Ref != ref {
+		t.Fatalf("direct Level 1 read icon failed: %+v", reads)
+	}
+
+	// Trigger compact: closes popover and animates the compact ring continuously while Compacting is true.
+	if err := tt.Click("压缩上下文"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.Open() || !compacting || !tt.FramePending() {
+		t.Fatalf("compacting waiting animation did not activate: open=%v compacting=%v pending=%v", s.Open(), compacting, tt.FramePending())
+	}
+	img1 := tt.Image()
+	tt.Advance(180 * time.Millisecond)
+	img2 := tt.Image()
+	if bytesEqualImage(img1.Pix, img2.Pix) {
+		t.Fatal("compacting ring did not animate across frames while waiting")
+	}
+
+	// Complete compaction: drop occupancy 82% -> 24%; ring smoothly retracts and settles cleanly.
+	compacting = false
+	if !s.Update(ref, low) {
+		t.Fatal("failed to update snapshot after compaction")
+	}
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("ring did not schedule smooth retraction animation when usage dropped")
+	}
+	midImg := tt.Image()
+	tt.Advance(1200 * time.Millisecond)
+	endImg := tt.Image()
+	if bytesEqualImage(midImg.Pix, endImg.Pix) {
+		t.Fatal("ring did not visibly retract from high to low occupancy")
+	}
+	if tt.FramePending() {
+		t.Fatal("ring kept requesting frames after retraction and settle pulse completed")
+	}
+}
+
+func bytesEqualImage(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

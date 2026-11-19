@@ -10744,6 +10744,14 @@ func (msgs Messages) ContextPercentCompacted(from string, to string) string {
 	return Catalog.Format(msgs.locale, "contextPercentCompacted", map[string]any{"from": from, "to": to})
 }
 
+// ContextPercentCompacting returns a localized message.
+func ContextPercentCompacting() string { return In(i18n.Locale()).ContextPercentCompacting() }
+
+// ContextPercentCompacting returns a localized message.
+func (msgs Messages) ContextPercentCompacting() string {
+	return Catalog.Format(msgs.locale, "contextPercentCompacting", nil)
+}
+
 // ContextPercentContract returns a localized message.
 func ContextPercentContract() string { return In(i18n.Locale()).ContextPercentContract() }
 
@@ -10838,6 +10846,24 @@ func ContextPercentOverflow() string { return In(i18n.Locale()).ContextPercentOv
 // ContextPercentOverflow returns a localized message.
 func (msgs Messages) ContextPercentOverflow() string {
 	return Catalog.Format(msgs.locale, "contextPercentOverflow", nil)
+}
+
+// ContextPercentReadCategory returns a localized message.
+func ContextPercentReadCategory(category string) string {
+	return In(i18n.Locale()).ContextPercentReadCategory(category)
+}
+
+// ContextPercentReadCategory returns a localized message.
+func (msgs Messages) ContextPercentReadCategory(category string) string {
+	return Catalog.Format(msgs.locale, "contextPercentReadCategory", map[string]any{"category": category})
+}
+
+// ContextPercentReadFull returns a localized message.
+func ContextPercentReadFull() string { return In(i18n.Locale()).ContextPercentReadFull() }
+
+// ContextPercentReadFull returns a localized message.
+func (msgs Messages) ContextPercentReadFull() string {
+	return Catalog.Format(msgs.locale, "contextPercentReadFull", nil)
 }
 
 // ContextPercentScope returns a localized message.
@@ -36158,6 +36184,16 @@ func ComposerToolbarFeedbackCompact(from string, to string) string {
 // ComposerToolbarFeedbackCompact returns a localized message.
 func (msgs Messages) ComposerToolbarFeedbackCompact(from string, to string) string {
 	return Catalog.Format(msgs.locale, "composerToolbarFeedbackCompact", map[string]any{"from": from, "to": to})
+}
+
+// ComposerToolbarFeedbackCompacting returns a localized message.
+func ComposerToolbarFeedbackCompacting() string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackCompacting()
+}
+
+// ComposerToolbarFeedbackCompacting returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackCompacting() string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackCompacting", nil)
 }
 
 // ComposerToolbarFeedbackHost returns a localized message.

@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -35,6 +36,11 @@ type composerToolbarDemo struct {
 	BrowserTools   bool
 	MCPServers     bool
 	QuotaRefreshes int
+	Compacting     bool
+	CompactDue     time.Time
+	CompactFrom    string
+	CompactTo      string
+	CompactNext    meter.ContextSnapshot
 	LastAction     string
 	LastDetail     string
 	Seeded         bool
@@ -723,9 +729,34 @@ func (d *composerToolbarDemo) feedback(locale string) string {
 	})
 }
 
+func (d *composerToolbarDemo) advanceCompaction(c *ui.Context, locale string) {
+	if !d.Compacting {
+		return
+	}
+	if d.CompactDue.IsZero() {
+		d.CompactDue = c.Now().Add(1500 * time.Millisecond)
+	}
+	if remaining := d.CompactDue.Sub(c.Now()); remaining > 0 {
+		c.After(remaining)
+		return
+	}
+	d.Compacting = false
+	d.CompactDue = time.Time{}
+	if d.Context != nil {
+		snap := d.Context.Snapshot()
+		d.Context.Update(snap.Ref, d.CompactNext)
+	}
+	d.LastAction = "context-compact"
+	d.LastDetail = galleryText(locale, "composerToolbarFeedbackCompact", map[string]any{
+		"from": d.CompactFrom,
+		"to":   d.CompactTo,
+	})
+}
+
 func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
+	d.advanceCompaction(c, locale)
 
 	opts := composer.Options{
 		Placeholder: composerToolbarCopy(locale, "Placeholder"),
@@ -759,8 +790,9 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 			},
 			Execution: d.executionOptions(locale),
 			Context: composer.ContextOptions{
-				State:  d.Context,
-				Buffer: &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
+				State:      d.Context,
+				Buffer:     &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
+				Compacting: d.Compacting,
 				Read: func(r meter.ContextRead) {
 					target := r.Category
 					if target == "" {
@@ -772,7 +804,7 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 					})
 				},
 				OnCompact: func() {
-					if d.Context == nil {
+					if d.Context == nil || d.Compacting {
 						return
 					}
 					snap := d.Context.Snapshot()
@@ -780,14 +812,14 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 					if from == "" {
 						from = fmt.Sprintf("%.1f%%", snap.Used.Amount/snap.Window.Amount*100)
 					}
-					nextUsed := snap.Used.Amount * 0.48
-					if nextUsed < 36000 {
-						nextUsed = 36000
+					nextUsed := snap.Used.Amount * 0.36
+					if nextUsed < 28000 {
+						nextUsed = 28000
 					}
 					nextPct := fmt.Sprintf("%.1f%%", nextUsed/snap.Window.Amount*100)
-					sys := nextUsed * 0.25
-					files := nextUsed * 0.30
-					hist := nextUsed * 0.28
+					sys := nextUsed * 0.28
+					files := nextUsed * 0.28
+					hist := nextUsed * 0.26
 					tools := max(0, nextUsed-sys-files-hist)
 					rem := max(0, snap.Window.Amount-nextUsed-16000)
 					next := snap
@@ -800,12 +832,14 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 						{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: hist, Text: formatContextTokens(hist)}, Readable: true},
 						{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Readable: true},
 					}
-					d.Context.Update(snap.Ref, next)
-					d.LastAction = "context-compact"
-					d.LastDetail = galleryText(locale, "composerToolbarFeedbackCompact", map[string]any{
-						"from": from,
-						"to":   nextPct,
-					})
+					d.Compacting = true
+					d.CompactDue = c.Now().Add(1500 * time.Millisecond)
+					d.CompactFrom = from
+					d.CompactTo = nextPct
+					d.CompactNext = next
+					d.LastAction = "context-compacting"
+					d.LastDetail = composerToolbarCopy(locale, "FeedbackCompacting")
+					c.After(1500 * time.Millisecond)
 				},
 			},
 		},

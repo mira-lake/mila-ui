@@ -863,6 +863,7 @@
   "capacityCollapseDetails": "Hide details",
   "capacityCompact": "Compact context",
   "capacityCompacting": "Compacting…",
+  "capacityCompactingTooltip": "Compacting context…",
   "capacityCompositionUnknown": "Category composition unavailable",
   "capacityContextLabel": "Context",
   "capacityExpandDetails": "Details",

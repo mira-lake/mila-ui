@@ -5,11 +5,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -297,7 +299,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 		}
 	}
 
-	hasDetails := len(catRows) > 0 || bufRow != nil || remRow != nil || v.Detail != "" || (o.Read != nil && v.Readable)
+	hasDetails := len(catRows) > 0 || bufRow != nil || remRow != nil || v.Detail != ""
 	return contextCapacityLayoutData{
 		items:       items,
 		denominator: denominator,
@@ -334,13 +336,15 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 		}
 		if o.Compact && !s.open {
 			tip := label
-			if known && v.Used.Text != "" && v.Window.Text != "" {
+			if o.Compacting {
+				tip = i18n.Text(c, "capacityCompactingTooltip", nil)
+			} else if known && v.Used.Text != "" && v.Window.Text != "" {
 				tip += " · " + v.Used.Text + " / " + v.Window.Text
 			}
 			b.Tooltip(tip)
 		}
 		b.Children(func() {
-			ContextRing(c, v)
+			contextRingRender(c, v, o.Compacting)
 			if !o.Compact {
 				ContextPercent(c, v)
 			}
@@ -406,14 +410,29 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				Role(ui.RoleMeter).Range(0, data.denominator, 0).Label(meterLabel)
 		} else {
 			meterLabel := i18n.Text(c, "capacityContextLabel", nil) + " · " + contextPercentText(c, v, ratio, known) + " · " + contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
-			track, parts := usageTrack(c, data.items, data.denominator, inspect, &hovered, &focused, usageTrackOptions{
+			trackOpts := usageTrackOptions{
 				Height:   contextCapacityTrackHeight,
 				Gap:      1.5,
 				Used:     min(v.Used.Amount, data.denominator),
 				Limit:    data.denominator,
 				Label:    meterLabel,
 				Keyboard: false,
-			})
+			}
+			if o.Compacting {
+				paused := c.WindowHidden() || !c.WindowActive()
+				reduced := c.Preferences().ReduceMotion
+				surfaceCol := t.Surface
+				trackOpts.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {
+					if item.key.kind == 3 || reduced || paused {
+						return
+					}
+					sec := float64(p.Now().UnixNano()) / 1e9
+					wave := float32(0.18 + 0.24*(0.5+0.5*math.Sin(2*math.Pi*sec/1.05)))
+					p.Fill(box, item.color.Mix(surfaceCol, wave), 0)
+					p.AnimationFrameRate(30)
+				}
+			}
+			track, parts := usageTrack(c, data.items, data.denominator, inspect, &hovered, &focused, trackOpts)
 			track.Background(t.Border.Alpha(0.65)).Radius(capacityTrackRadius(contextCapacityTrackHeight))
 			cells = parts
 		}
@@ -525,18 +544,6 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				c.Key("detail-note")
 				ui.Text(c, v.Detail).FontSize(11).TextColor(t.TextMuted).Padding(4, 0, 0, 0).Selectable()
 			}
-
-			if read != nil && v.Readable {
-				c.Key("read-context")
-				ui.Row(c).FillWidth().Padding(4, 0, 0, 0).Children(func() {
-					button.StyleButton(c, ui.Button(c, i18n.Text(c, "capacityRead", nil)), button.ButtonStyle{
-						Variant: button.Quiet,
-						Size:    button.Small,
-					}).OnClick(func() {
-						read(ContextRead{Ref: v.Ref})
-					})
-				})
-			}
 		})
 	}
 
@@ -580,36 +587,65 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		target.bg.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
 	}
 
-	// Footer action strip: disclosure toggle on left, direct quick-compact button on right.
-	if data.hasDetails || o.OnCompact != nil {
+	// Footer action strip: compact tooltip icon buttons (details + full context) on left, quick-compact CTA on right.
+	canReadFull := read != nil && v.Readable
+	if data.hasDetails || canReadFull || o.OnCompact != nil {
 		c.Key("footer-sep")
 		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.65)).AccessHidden(true)
 
 		c.Key("footer")
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-			if data.hasDetails {
-				c.Key("toggle-details")
-				toggleLabel := i18n.Text(c, "capacityExpandDetails", nil)
-				chevIcon := icons.ChevronDown()
-				if s.expanded {
-					toggleLabel = i18n.Text(c, "capacityCollapseDetails", nil)
-					chevIcon = icons.ChevronUp()
-				}
-				tb := ui.ButtonBase(c).Height(26).Padding(0, 6).Radius(6).
-					AlignItems(ui.Center).Gap(4).Cursor(ui.CursorPointer).
-					Label(toggleLabel).Expanded(s.expanded)
-				fg := t.TextMuted
-				if tb.Pressed() {
-					tb.Background(t.SurfacePressed)
-					fg = t.Text
-				} else if tb.Hovered() || tb.Focused() {
-					tb.Background(t.SurfaceHover)
-					fg = t.Text
-				}
-				tb.Children(func() {
-					ui.Text(c, toggleLabel).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
-					ui.Icon(c, chevIcon).Size(13, 13).TextColor(fg).Shrink(0).AccessHidden(true)
-				}).OnClick(func() { s.expanded = !s.expanded })
+			if data.hasDetails || canReadFull {
+				ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
+					if data.hasDetails {
+						c.Key("toggle-details")
+						toggleLabel := i18n.Text(c, "capacityExpandDetails", nil)
+						if s.expanded {
+							toggleLabel = i18n.Text(c, "capacityCollapseDetails", nil)
+						}
+						tb := ui.ButtonBase(c).Size(26, 26).Radius(6).
+							AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).
+							Label(toggleLabel).Tooltip(toggleLabel).Expanded(s.expanded)
+						fg := t.TextMuted
+						switch {
+						case tb.Pressed():
+							tb.Background(t.SurfacePressed)
+							fg = t.Text
+						case s.expanded:
+							if tb.Hovered() || tb.Focused() {
+								tb.Background(t.SurfacePressed.Mix(t.Text, 0.06))
+							} else {
+								tb.Background(t.SurfacePressed)
+							}
+							fg = t.Text
+						case tb.Hovered() || tb.Focused():
+							tb.Background(t.SurfaceHover)
+							fg = t.Text
+						}
+						tb.Children(func() {
+							ui.Icon(c, icons.List()).Size(14, 14).TextColor(fg).Shrink(0).AccessHidden(true)
+						}).OnClick(func() { s.expanded = !s.expanded })
+					}
+
+					if canReadFull {
+						c.Key("read-context")
+						readLabel := i18n.Text(c, "capacityRead", nil)
+						rb := ui.ButtonBase(c).Size(26, 26).Radius(6).
+							AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).
+							Label(readLabel).Tooltip(readLabel)
+						fg := t.TextMuted
+						if rb.Pressed() {
+							rb.Background(t.SurfacePressed)
+							fg = t.Text
+						} else if rb.Hovered() || rb.Focused() {
+							rb.Background(t.SurfaceHover)
+							fg = t.Text
+						}
+						rb.Children(func() {
+							ui.Icon(c, icons.Maximize2()).Size(13.5, 13.5).TextColor(fg).Shrink(0).AccessHidden(true)
+						}).OnClick(func() { read(ContextRead{Ref: v.Ref}) })
+					}
+				})
 			}
 
 			ui.Spacer(c)
@@ -663,11 +699,17 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 					}
 				}
 				cb.Background(bg).Border(1, border)
-				if compactDisabled {
+				if o.Compacting {
+					cb.Opacity(0.75)
+				} else if compactDisabled {
 					cb.Opacity(0.45)
 				}
 				cb.Children(func() {
-					ui.Icon(c, icons.FoldVertical()).Size(13, 13).TextColor(fg).Shrink(0).AccessHidden(true)
+					if o.Compacting {
+						spinner.Spinner(c, spinner.Options{Size: spinner.XSmall, Color: fg, HideTrack: true}).AccessHidden(true)
+					} else {
+						ui.Icon(c, icons.FoldVertical()).Size(13, 13).TextColor(fg).Shrink(0).AccessHidden(true)
+					}
 					ui.Text(c, compactLabel).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
 				})
 				if !compactDisabled {
@@ -682,13 +724,94 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	}
 }
 
+type contextRingLocal struct {
+	initialized    bool
+	lastKnown      bool
+	lastRatio      float64
+	lastCompacting bool
+	fromColor      ui.Color
+	lastColor      ui.Color
+	settleAt       time.Time
+	settleColor    ui.Color
+}
+
 // ContextRing draws a small capacity ring with its fill clamped to one turn.
 // Unknown capacity shows a dashed track. This decorative geometry owns no input
 // or accessibility label; the containing control supplies those semantics.
 func ContextRing(c *ui.Context, v ContextSnapshot) {
+	contextRingRender(c, v, false)
+}
+
+func contextRingRender(c *ui.Context, v ContextSnapshot, compacting bool) {
 	ratio, known := contextPercentRatio(v)
-	base, accent := c.Theme().Border, ContextPercentColor(c, v)
-	ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+	clamped := float64(0)
+	if known {
+		clamped = min(1, max(0, ratio))
+	}
+	t := c.Theme()
+	base, accent := t.Border, ContextPercentColor(c, v)
+	reduced := c.Preferences().ReduceMotion
+	paused := c.WindowHidden() || !c.WindowActive()
+
+	box := ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0)
+	rl := ui.Local(box, "context-ring", func() contextRingLocal { return contextRingLocal{} })
+
+	if !rl.initialized {
+		rl.initialized = true
+		rl.lastKnown = known
+		rl.lastRatio = clamped
+		rl.lastCompacting = compacting
+		rl.fromColor = accent
+		rl.lastColor = accent
+		box.Jump("ring-ratio", float32(clamped))
+		box.Jump("ring-color", 1)
+	} else {
+		if rl.lastKnown != known || reduced {
+			box.Jump("ring-ratio", float32(clamped))
+		}
+		if known && !reduced && ((rl.lastKnown && clamped <= rl.lastRatio-0.05) || (rl.lastCompacting && !compacting && clamped < rl.lastRatio)) {
+			rl.settleAt = c.Now()
+			rl.settleColor = accent
+		}
+		if accent != rl.lastColor {
+			rl.fromColor = rl.lastColor
+			rl.lastColor = accent
+			if reduced {
+				box.Jump("ring-color", 1)
+			} else {
+				box.Jump("ring-color", 0)
+			}
+		}
+		rl.lastKnown = known
+		rl.lastRatio = clamped
+		rl.lastCompacting = compacting
+	}
+
+	var displayRatio float32
+	if reduced {
+		displayRatio = box.Jump("ring-ratio", float32(clamped))
+	} else {
+		displayRatio = box.AnimateTo("ring-ratio", float32(clamped), ui.Animation{Spring: ui.SpringOptions{Duration: 620 * time.Millisecond}})
+	}
+	var colorT float32
+	if reduced {
+		colorT = box.Jump("ring-color", 1)
+	} else {
+		colorT = box.AnimateTo("ring-color", 1, ui.Animation{Duration: 420 * time.Millisecond})
+	}
+	strokeColor := rl.fromColor.Mix(accent, colorT)
+	pulseColor := strokeColor
+	if !known {
+		pulseColor = t.Accent
+	}
+	settleAt, settleColor := rl.settleAt, rl.settleColor
+
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		visible := p.Visible()
+		if max(r.X, visible.X) >= min(r.X+r.W, visible.X+visible.W) ||
+			max(r.Y, visible.Y) >= min(r.Y+r.H, visible.Y+visible.H) {
+			return
+		}
 		const k float32 = .55228475
 		x, y, rad := r.X+r.W/2, r.Y+r.H/2, (r.W-2)/2
 		var path ui.Path
@@ -696,15 +819,96 @@ func ContextRing(c *ui.Context, v ContextSnapshot) {
 			CubeTo(x+rad, y+k*rad, x+k*rad, y+rad, x, y+rad).
 			CubeTo(x-k*rad, y+rad, x-rad, y+k*rad, x-rad, y).
 			CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad)
+
+		if compacting {
+			now := p.Now()
+			if !paused {
+				if reduced {
+					const step = 120 * time.Millisecond
+					sample := now.Truncate(step)
+					p.After(sample.Add(step).Sub(now))
+					now = sample
+				} else {
+					p.AnimationFrameRate(60)
+				}
+			}
+			sec := float64(now.UnixNano()) / 1e9
+			pulse := 0.5 + 0.5*math.Sin(2*math.Pi*sec/1.05)
+
+			// Soft breathing halo around the ring while compaction runs.
+			haloR := rad + 0.4
+			haloRect := ui.Rect{X: x - haloR, Y: y - haloR, W: haloR * 2, H: haloR * 2}
+			p.Stroke(haloRect, pulseColor.Alpha(float32(0.08+0.18*pulse)), haloRect.W/2, 2.2)
+
+			if !known {
+				var dashPath ui.Path
+				dashPath.MoveTo(x, y-rad).CubeTo(x+k*rad, y-rad, x+rad, y-k*rad, x+rad, y).
+					CubeTo(x+rad, y+k*rad, x+k*rad, y+rad, x, y+rad).
+					CubeTo(x-k*rad, y+rad, x-rad, y+k*rad, x-rad, y).
+					CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad).Close().Dash(0, 3, 2)
+				p.StrokePath(&dashPath, 1.5, strokeColor.Alpha(float32(0.45+0.4*pulse)))
+			} else {
+				p.StrokePath(&path, 1.8, base.Alpha(0.75))
+				if displayRatio > 0 {
+					var fillPath ui.Path
+					fillPath.MoveTo(x, y-rad).CubeTo(x+k*rad, y-rad, x+rad, y-k*rad, x+rad, y).
+						CubeTo(x+rad, y+k*rad, x+k*rad, y+rad, x, y+rad).
+						CubeTo(x-k*rad, y+rad, x-rad, y+k*rad, x-rad, y).
+						CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad).Trim(0, min(1, max(0, displayRatio)))
+					p.StrokePath(&fillPath, 2, strokeColor.Alpha(float32(0.32+0.46*pulse)))
+				}
+			}
+
+			// Orbiting luminous sweep indicating active compaction progress.
+			orbitPeriod := 0.95
+			if reduced {
+				orbitPeriod = 4.5
+			}
+			head := -math.Pi/2 + (sec/orbitPeriod)*2*math.Pi
+			const pieces = 18
+			const sweep = 0.78 * math.Pi
+			cx, cy, fr := float64(x), float64(y), float64(rad)
+			for _, layer := range [...]struct{ width, alpha float32 }{
+				{3.2, 0.16},
+				{2.0, 0.96},
+			} {
+				for i := range pieces {
+					u := float64(i+1) / pieces
+					a := head - sweep*(1-float64(i)/pieces)
+					b := head - sweep*(1-u)
+					pts := [2][2]float32{
+						{float32(cx + fr*math.Cos(a)), float32(cy + fr*math.Sin(a))},
+						{float32(cx + fr*math.Cos(b)), float32(cy + fr*math.Sin(b))},
+					}
+					p.StrokePolyline(pts[:], layer.width, pulseColor.Alpha(layer.alpha*float32(u*u)))
+				}
+			}
+			return
+		}
+
+		// Optional 1-shot completion ripple when occupancy retracts significantly.
+		if !settleAt.IsZero() && !reduced && !paused {
+			elapsed := p.Now().Sub(settleAt).Seconds()
+			const settleDuration = 0.72
+			if elapsed >= 0 && elapsed < settleDuration {
+				p.AnimationFrameRate(60)
+				u := float32(elapsed / settleDuration)
+				ease := 1 - (1-u)*(1-u)
+				hr := rad + 1.2*ease
+				halo := ui.Rect{X: x - hr, Y: y - hr, W: hr * 2, H: hr * 2}
+				p.Stroke(halo, settleColor.Alpha(0.38*(1-u)), halo.W/2, 1.6*(1-0.4*u))
+			}
+		}
+
 		if !known {
 			path.Close().Dash(0, 3, 2)
-			p.StrokePath(&path, 1.5, accent)
+			p.StrokePath(&path, 1.5, strokeColor)
 			return
 		}
 		p.StrokePath(&path, 2, base)
-		if ratio > 0 {
-			path.Trim(0, float32(min(1, ratio)))
-			p.StrokePath(&path, 2, accent)
+		if displayRatio > 0 {
+			path.Trim(0, min(1, max(0, displayRatio)))
+			p.StrokePath(&path, 2, strokeColor)
 		}
 	})
 }
