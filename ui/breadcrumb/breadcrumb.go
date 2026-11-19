@@ -1,14 +1,15 @@
 package breadcrumb
 
 import (
+	"net/url"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"net/url"
-	"time"
 )
 
 // BreadcrumbItem is a host-provided location with a stable, nonempty, unique ID. Children
@@ -71,7 +72,8 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 			// The role prefix keeps the synthetic fold key separate from host IDs.
 			key := breadcrumbKey{item.ID, fold}
 			c.Key(key)
-			ui.Row(c).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+			row := ui.Row(c).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center)
+			row.Children(func() {
 				if i > 0 {
 					breadcrumbSeparator(c, o.Separator)
 				}
@@ -89,8 +91,12 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 						popups = make([]breadcrumbPopup, 0, capacity)
 						parts = make([]ui.MenuParts, 0, capacity)
 					}
-					popups = append(popups, breadcrumbPopup{key: key, item: item, open: previous == key && !item.Disabled && !o.Disabled})
+					disabled := row.IsDisabled() || item.Disabled
+					popups = append(popups, breadcrumbPopup{key: key, item: item, open: previous == key && !disabled})
 					p := &popups[len(popups)-1]
+					// An invalidated popup must not return focus to a disabled
+					// trigger or a replacement link at the same location.
+					c.Key(disabled)
 					parts = append(parts, breadcrumbTrigger(c, &p.open, item, fold))
 					menu := parts[len(parts)-1]
 					if menu.Trigger.IsDisabled() {
@@ -132,19 +138,24 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 func breadcrumbTrigger(c *ui.Context, open *bool, item BreadcrumbItem, fold bool) ui.MenuParts {
 	if fold {
 		parts := button.MenuButton(c, open, item.Label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, IconOnly: true, ReduceMotion: true}, Icon: icons.Ellipsis()})
+		parts.Trigger.MinWidth(0).MaxWidthPercent(100).ClipX()
 		breadcrumbFace(c, parts.Trigger, *open)
 		return parts
 	}
 	parts := ui.MenuBase(c, open)
+	// Keep the insets inside the clipped content so they cannot impose a
+	// minimum width on a trigger in a narrow host.
 	button.StyleButton(c, parts.Trigger, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, ReduceMotion: true}).
-		Label(item.Label).Tooltip(item.Label).Padding(0, theme.SpaceInline).MinWidth(0).MaxWidthPercent(100).Shrink(1)
+		Label(item.Label).Tooltip(item.Label).Padding(0).MinWidth(0).MaxWidthPercent(100).Shrink(1).ClipX()
 	breadcrumbFace(c, parts.Trigger, *open)
 	parts.Trigger.Children(func() {
+		inset := theme.SpaceInline
 		if item.Icon != nil {
-			ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+			ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).MarginStart(theme.SpaceInline).AccessHidden(true)
+			inset = 0
 		}
-		ui.Text(c, item.Label).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1)
-		ui.Icon(c, icons.ChevronDown()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+		ui.Text(c, item.Label).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1).MarginStart(inset)
+		ui.Icon(c, icons.ChevronDown()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).MarginEnd(theme.SpaceInline).AccessHidden(true)
 	})
 	return parts
 }
@@ -173,7 +184,7 @@ func breadcrumbLink(c *ui.Context, item BreadcrumbItem) {
 	e := ui.Row(c).Role(ui.RoleLink).Label(item.Label).Focusable().
 		Disabled(item.Disabled).MinWidth(0).MaxWidthPercent(100).
 		MinHeight(button.Small.Height()).Padding(0, theme.SpaceInline).
-		Gap(theme.SpaceInline).AlignItems(ui.Center).
+		Gap(theme.SpaceInline).AlignItems(ui.Center).ClipX().
 		OnClick(func() { breadcrumbOpenURL(router, services, item.URL) })
 	breadcrumbFace(c, e, false)
 	// Center the whole content block, including wrapped text. Font metrics must
@@ -188,7 +199,7 @@ func breadcrumbLink(c *ui.Context, item BreadcrumbItem) {
 
 func breadcrumbText(c *ui.Context, item BreadcrumbItem, current bool) {
 	row := ui.Row(c).MinWidth(0).MinHeight(button.Small.Height()).Padding(0, theme.SpaceInline).
-		Gap(theme.SpaceInline).AlignItems(ui.Center).Role(ui.RoleGroup).Label(item.Label)
+		Gap(theme.SpaceInline).AlignItems(ui.Center).ClipX().Role(ui.RoleGroup).Label(item.Label)
 	color, weight := c.Theme().TextMuted, 400
 	if current {
 		row.Current(ui.CurrentPage)
@@ -203,15 +214,20 @@ func breadcrumbText(c *ui.Context, item BreadcrumbItem, current bool) {
 }
 
 func breadcrumbSeparator(c *ui.Context, text string) {
-	if text != "" {
-		ui.Text(c, text).TextColor(c.Theme().TextMuted).AccessHidden(true).Shrink(0)
-		return
-	}
-	icon := icons.ChevronRight()
-	if c.Direction() == ui.RightToLeft {
-		icon = icons.ChevronLeft()
-	}
-	ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).TextColor(c.Theme().TextMuted).AccessHidden(true).Shrink(0)
+	// Put the spacing inside the decoration's width so it can give up
+	// space along with the glyph before it pushes a control out of the row.
+	slot := ui.Row(c).MinWidth(0).Shrink(1).ClipX().AccessHidden(true)
+	slot.Children(func() {
+		if text != "" {
+			ui.Text(c, text).TextColor(c.Theme().TextMuted).Shrink(0).MarginEnd(theme.SpaceMicro)
+			return
+		}
+		icon := icons.ChevronRight()
+		if c.Direction() == ui.RightToLeft {
+			icon = icons.ChevronLeft()
+		}
+		ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).TextColor(c.Theme().TextMuted).Shrink(0).MarginEnd(theme.SpaceMicro)
+	})
 }
 
 func breadcrumbMenu(c *ui.Context, parts ui.MenuParts, item BreadcrumbItem, disabled bool) {

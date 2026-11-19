@@ -15,6 +15,8 @@ import (
 
 var breadcrumbIDs = []string{"breadcrumb-basic", "breadcrumb-separator", "breadcrumb-icons", "breadcrumb-dropdown", "breadcrumb-collapsed"}
 
+const breadcrumbFoundationURL = linkDemoURL + "/blob/main/docs/components/foundation.md"
+
 func breadcrumbIndex(id string) int              { return slices.Index(breadcrumbIDs, id) }
 func breadcrumbCopy(language, key string) string { return galleryText(language, "breadcrumb"+key) }
 
@@ -36,7 +38,7 @@ func breadcrumbItems(index int, language string) []breadcrumb.BreadcrumbItem {
 	if index == 4 {
 		labels = []string{"Home", "Workspace", "Design", "Components", "Current"}
 		ids = []string{"home", "workspace", "design", "components", "current"}
-		targets = []string{linkDemoURL, linkDemoURL + "/tree/main/docs", linkDemoURL + "/blob/main/docs/foundation.md", linkDemoURL + "/tree/main", ""}
+		targets = []string{linkDemoURL, linkDemoURL + "/tree/main/docs", breadcrumbFoundationURL, linkDemoURL + "/tree/main", ""}
 	}
 	items := make([]breadcrumb.BreadcrumbItem, len(labels))
 	for i, label := range labels {
@@ -50,7 +52,7 @@ func breadcrumbItems(index int, language string) []breadcrumb.BreadcrumbItem {
 	if index == 3 {
 		items[1].Children = []breadcrumb.BreadcrumbItem{
 			{ID: "documentation", Label: breadcrumbCopy(language, "Documentation"), URL: linkDemoURL + "/tree/main/docs", Icon: icons.BookOpen()},
-			{ID: "themes", Label: breadcrumbCopy(language, "Themes"), URL: linkDemoURL + "/blob/main/docs/foundation.md", Icon: icons.Palette()},
+			{ID: "themes", Label: breadcrumbCopy(language, "Themes"), URL: breadcrumbFoundationURL, Icon: icons.Palette()},
 			{ID: "repository", Label: breadcrumbCopy(language, "Repository"), URL: linkDemoURL, Icon: icons.GitBranch()},
 		}
 	}

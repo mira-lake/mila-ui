@@ -2,12 +2,14 @@ package gallery
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"go/parser"
 	"go/token"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
@@ -33,12 +35,25 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 			if len(tt.OpenedURLs()) != 1 {
 				t.Fatal("gallery replaced real navigation")
 			}
+			if index >= 3 {
+				trigger, destination := breadcrumbCopy("zh-Hans", "Components"), breadcrumbCopy("zh-Hans", "Themes")
+				if index == 4 {
+					trigger, destination = "更多层级", breadcrumbCopy("zh-Hans", "Design")
+				}
+				mustClick(t, tt, trigger)
+				mustClick(t, tt, destination)
+				want := []string{linkDemoURL + "/tree/main/docs", linkDemoURL + "/blob/main/docs/components/foundation.md"}
+				if got := tt.OpenedURLs(); !slices.Equal(got, want) {
+					t.Errorf("%s document destinations: got %v, want %v", entry.Code, got, want)
+				}
+			}
+			opened := len(tt.OpenedURLs())
 			mustClick(t, tt, breadcrumbCopy("zh-Hans", "Disabled"))
 			if !s.Breadcrumbs.Forms[index].Disabled || s.Breadcrumbs.Previews[index].Disabled || s.Breadcrumbs.Forms[(index+1)%5].Disabled {
 				t.Fatal("settings crossed instance owners")
 			}
 			mustClick(t, tt, breadcrumbCopy("zh-Hans", "Home"))
-			if len(tt.OpenedURLs()) != 1 {
+			if len(tt.OpenedURLs()) != opened {
 				t.Fatal("disabled gallery navigated")
 			}
 			s.Close()
