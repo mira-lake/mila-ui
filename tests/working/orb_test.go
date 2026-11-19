@@ -104,3 +104,44 @@ func BenchmarkWorkingActivityPaint(b *testing.B) {
 		})
 	}
 }
+
+// A single turn of the front fold is only a partial turn of the rear fold
+// and halo highlights. Compare consecutive paints across that first seam.
+func TestWorkingOrbPaintIsContinuousAcrossFrontFoldTurn(t *testing.T) {
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(true))
+		working.WorkingBar(c, working.WorkingBarOptions{
+			Visible: true, Status: "Working", Execution: working.ExecutionWorking,
+			Activity: working.WorkingOrb, AnimateActivity: true,
+		})
+	}, 320, 72)
+	// The orb starts at -28 degrees and reaches 360 at 8.435 seconds.
+	tt.Advance(8350 * time.Millisecond)
+	count := builds
+	previous := append([]byte(nil), tt.Image().Pix...)
+	var changes [3]int
+	for i := range changes {
+		tt.Advance(50 * time.Millisecond)
+		img := tt.Image()
+		// Restrict the comparison to the marker slot, independent of the word wave.
+		for y := 4; y < 32; y++ {
+			for x := 9; x < 37; x++ {
+				index := img.PixOffset(x, y)
+				for _, channel := range []int{0, 1, 2} {
+					delta := int(img.Pix[index+channel]) - int(previous[index+channel])
+					changes[i] += max(delta, -delta)
+				}
+			}
+		}
+		copy(previous, img.Pix)
+	}
+	if builds != count {
+		t.Fatal("the marker rebuilt its host while turning")
+	}
+	if changes[0] == 0 || changes[2] == 0 || changes[1] > 3*max(changes[0], changes[2]) {
+		t.Fatalf("uneven RGB changes across the orb's first turn: %v", changes)
+	}
+	t.Logf("orb RGB changes across first turn: %v", changes)
+}

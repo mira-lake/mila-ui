@@ -147,3 +147,53 @@ func encodeSubImage(t *testing.T, img image.Image, r ui.Rect) []byte {
 	}
 	return buf.Bytes()
 }
+
+func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
+	const clipWidth = 80
+	for variant := working.WorkingCodex; variant <= working.WorkingOrb; variant++ {
+		t.Run(fmt.Sprint(variant), func(t *testing.T) {
+			offset, builds := float32(0), 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				c.SetTheme(theme.Theme(true))
+				ui.Box(c).Size(clipWidth, 40).Clip().Children(func() {
+					working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, Active: true}).
+						Absolute().Left(offset).Top(0)
+				})
+			}, 160, 40)
+			tt.Advance(time.Second)
+			tt.Frame()
+			offset = clipWidth - 20
+			tt.Frame()
+			partial := append([]byte(nil), tt.Image().Pix...)
+			tt.Advance(250 * time.Millisecond)
+			if bytes.Equal(partial, tt.Image().Pix) {
+				t.Fatal("the partially visible marker did not paint a new pose")
+			}
+			offset = 0
+			tt.Frame()
+			held := append([]byte(nil), tt.Image().Pix...)
+			offset = clipWidth + 2
+			tt.Frame()
+			empty := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)) }, 160, 40)
+			if !bytes.Equal(tt.Image().Pix, empty.Image().Pix) {
+				t.Fatal("the parent did not clip the marker")
+			}
+			count := builds
+			tt.Advance(100 * time.Millisecond)
+			if tt.FramePending() || builds != count || !bytes.Equal(tt.Image().Pix, empty.Image().Pix) {
+				t.Fatal("the fully clipped marker did not settle")
+			}
+			offset = 0
+			tt.Frame()
+			if variant == working.WorkingOrb && !bytes.Equal(held, tt.Image().Pix) {
+				t.Fatal("the returning fluid orb changed its held pose")
+			}
+			before := append([]byte(nil), tt.Image().Pix...)
+			tt.Advance(240 * time.Millisecond)
+			if bytes.Equal(before, tt.Image().Pix) {
+				t.Fatal("the visible marker did not resume animation")
+			}
+		})
+	}
+}

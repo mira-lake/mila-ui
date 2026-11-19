@@ -3,6 +3,7 @@ package working
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"math"
 	"sync"
 )
 
@@ -57,7 +58,7 @@ func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *wor
 	}
 	p.Transform(ui.Translation(cx, cy), 0, 0, func() {
 		for i, ring := range workingOrbRings() {
-			p.FillPathConicGradient(ring, ui.ConicGradient{Angle: float32(motion.Angle)*.62 + float32(i)*180,
+			p.FillPathConicGradient(ring, ui.ConicGradient{Angle: float32(math.Mod(motion.Angle*.62, 360)) + float32(i)*180,
 				Stops: []ui.GradientStop{
 					{Color: ink.Alpha(.09 * weight), At: 0},
 					{Color: ink.Alpha(.34 * weight), At: .25},
@@ -91,12 +92,12 @@ func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhas
 		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .56, Y: .61}, Radius: 4.8 * scale,
 			Stops: []ui.GradientStop{{Color: shade.Alpha(.6 * luster), At: 0}, {Color: ui.Transparent, At: 1}}}, size/2)
 		spread := float32(motion.Profile.Spread)
-		angle := float32(motion.Angle)
+		angle := float32(math.Mod(motion.Angle, 360))
 		folds := workingOrbFolds()
 		for i, fold := range folds {
 			rotation := angle
 			if i == 1 {
-				rotation = -angle*.71 + 36
+				rotation = float32(math.Mod(-motion.Angle*.71+36, 360))
 			}
 			t := ui.Scaling(scale*spread, scale*(.85+.15*spread)).Then(ui.Rotation(rotation)).Then(ui.Translation(cx, cy))
 			p.Transform(t, 0, 0, func() {

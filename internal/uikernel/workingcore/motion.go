@@ -105,7 +105,9 @@ func (m *WorkingOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active boo
 		m.Profile.Speed += (target.Speed - m.Profile.Speed) * blend
 		m.Profile.Aura += (target.Aura - m.Profile.Aura) * blend
 		m.Profile.Rings += (target.Rings - m.Profile.Rings) * blend
-		m.Angle = math.Mod(m.Angle+dt*m.Profile.Speed, 360)
+		// The rear fold and halo turn at .71 and .62 times the front
+		// fold's rate. All three repeat together after 100 front turns.
+		m.Angle = math.Mod(m.Angle+dt*m.Profile.Speed, 100*360)
 	} else {
 		m.Profile = target
 		g := float64(m.Glow)
