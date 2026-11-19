@@ -262,6 +262,7 @@
   "codeBlockEmpty": "No code",
   "codeBlockExpand": "Expand code",
   "codeBlockFind": "Find in code",
+  "codeBlockLatest": "Latest output",
   "codeBlockInSelection": "Find in selection",
   "codeBlockMatchCase": "Match case",
   "codeBlockNext": "Next match",

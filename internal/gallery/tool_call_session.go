@@ -121,6 +121,10 @@ func (s *sessionRowState) feedback(c *ui.Context, key, language, value string) {
 }
 
 func (s *sessionRowState) block(c *ui.Context, key, title, language, value string, wrap bool) {
+	s.renderBlock(c, key, value, wrap, codeblock.CodeBlockOptions{Title: title, Language: language})
+}
+
+func (s *sessionRowState) renderBlock(c *ui.Context, key, value string, wrap bool, options codeblock.CodeBlockOptions) {
 	if s.blocks == nil {
 		s.blocks = make(map[string]*sessionBlock)
 	}
@@ -134,12 +138,11 @@ func (s *sessionRowState) block(c *ui.Context, key, title, language, value strin
 	if state.Source() != value {
 		state.inferredLanguage = snapshotLanguage(value)
 	}
-	if language == "" {
-		language = state.inferredLanguage
+	if options.Language == "" {
+		options.Language = state.inferredLanguage
 	}
-	codeblock.CodeBlock(c.Key(key), &state.CodeBlockState, value, codeblock.CodeBlockOptions{
-		Title: title, Language: language, Controls: true, Copy: true, MaxHeight: 300,
-	})
+	options.Controls, options.Copy, options.MaxHeight = true, true, 300
+	codeblock.CodeBlock(c.Key(key), &state.CodeBlockState, value, options)
 }
 
 // A combined read has one source language only when every path agrees.

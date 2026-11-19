@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -28,12 +29,16 @@ type CodeBlockOptions struct {
 	Title, Language, Label      string
 	Copy, Collapsible, Controls bool
 	HideHeader, Compact         bool
-	Height, MaxHeight           float32
-	Style                       CodeStyle
-	ColorMode                   CodeColorMode
-	Theme                       *editor.Theme
-	Highlights                  []CodeLineRange
-	Actions                     func(*ui.Context)
+	// FollowOutput follows incoming snapshots while the reader is at the end.
+	// Scrolling back or selecting text pauses following. The header then
+	// offers a jump to the latest output.
+	FollowOutput      bool
+	Height, MaxHeight float32
+	Style             CodeStyle
+	ColorMode         CodeColorMode
+	Theme             *editor.Theme
+	Highlights        []CodeLineRange
+	Actions           func(*ui.Context)
 }
 
 // CodeBlock displays exact source through a retained, native read-only editor.
@@ -41,7 +46,16 @@ type CodeBlockOptions struct {
 // Height is the body viewport; when zero it estimates short logical content up
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
 func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptions) ui.Element {
-	s.SetSource(source)
+	changed := !s.ready || source != s.source
+	follow := o.FollowOutput && changed && s.atEnd() && !s.hasSelection()
+	prefix := ""
+	if o.FollowOutput && changed && s.source != "" && !strings.HasPrefix(source, s.source) {
+		// A completion receipt can restore leading lines missed by the stream.
+		if before, after, ok := strings.Cut(source, s.source); ok && strings.HasSuffix(before, "\n") && !strings.Contains(after, s.source) {
+			prefix = before
+		}
+	}
+	s.setSource(source, len(prefix))
 	t, syntax := s.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
 	if s.language != o.Language {
 		s.language = o.Language
@@ -97,7 +111,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 		var find ui.Element
 		if !o.HideHeader {
 			c.Key("header")
-			find = codeBlockHeader(c, s, o)
+			find = codeBlockHeader(c, s, o, o.FollowOutput && !follow && !s.atEnd())
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
 			if o.Controls && !o.HideHeader {
@@ -115,15 +129,21 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 				editor.View(c.Key("code"), &s.view).FillWidth().MinWidth(0).Height(height)
 			}
 			if s.restoreReadingScroll {
+				if prefix != "" {
+					s.readingScroll += s.view.LineTop(strings.Count(prefix, "\n"))
+				}
 				s.view.SetScrollY(s.readingScroll)
 				s.restoreReadingScroll = false
+			}
+			if follow {
+				s.view.ScrollTo(s.lines)
 			}
 		})
 	})
 	return root
 }
 
-func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find ui.Element) {
+func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showLatest bool) (find ui.Element) {
 	t := c.Theme()
 	copyLabel, copiedLabel := i18n.Text(c, "codeBlockCopy", nil), i18n.Text(c, "codeBlockCopied", nil)
 	now, services, original := c.Now(), c.Services(), s.source
@@ -170,6 +190,14 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find
 			}
 			if o.Controls {
 				find = button("find", i18n.Text(c, "codeBlockFind", nil), icons.Search(), false, nil).Disabled(o.Collapsible && s.Collapsed)
+			}
+			if showLatest {
+				label := i18n.Text(c, "codeBlockLatest", nil)
+				button("latest", label, icons.ArrowDownToLine(), false, func() {
+					end := s.view.Buffer.Len()
+					s.view.Select(end, end)
+					s.ScrollTo(s.lines)
+				}).Tooltip(label)
 			}
 			if o.Compact || o.Controls {
 				wrap := button("wrap", i18n.Text(c, "codeBlockWrap", nil), icons.WrapText(), s.Wrap, func() { s.Wrap = !s.Wrap })

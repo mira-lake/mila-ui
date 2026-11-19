@@ -19,6 +19,8 @@
   "callAskSkipped": "已跳过",
   "callAskSkippedHint": "已跳过提问。",
   "callReplaySummary": "重放摘要",
+  "callStreamCommand": "Python 实时输出",
+  "callReplayCommand": "重放命令",
   "callAskReplay": "重放提问",
   "callAskWait": "等待回答",
   "callAskAsync": "可稍后答",

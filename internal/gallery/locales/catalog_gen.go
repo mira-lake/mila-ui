@@ -194,6 +194,22 @@ func (msgs Messages) CallReplaySummary() string {
 	return Catalog.Format(msgs.locale, "callReplaySummary", nil)
 }
 
+// CallStreamCommand returns a localized message.
+func CallStreamCommand() string { return In(i18n.Locale()).CallStreamCommand() }
+
+// CallStreamCommand returns a localized message.
+func (msgs Messages) CallStreamCommand() string {
+	return Catalog.Format(msgs.locale, "callStreamCommand", nil)
+}
+
+// CallReplayCommand returns a localized message.
+func CallReplayCommand() string { return In(i18n.Locale()).CallReplayCommand() }
+
+// CallReplayCommand returns a localized message.
+func (msgs Messages) CallReplayCommand() string {
+	return Catalog.Format(msgs.locale, "callReplayCommand", nil)
+}
+
 // CallAskReplay returns a localized message.
 func CallAskReplay() string { return In(i18n.Locale()).CallAskReplay() }
 

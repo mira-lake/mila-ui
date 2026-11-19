@@ -19,6 +19,8 @@
   "callAskSkipped": "Skipped",
   "callAskSkippedHint": "Question skipped.",
   "callReplaySummary": "Replay summary",
+  "callStreamCommand": "Stream Python output",
+  "callReplayCommand": "Replay command",
   "callAskReplay": "Replay question",
   "callAskWait": "Awaiting reply",
   "callAskAsync": "Can answer later",

@@ -21,6 +21,7 @@ type toolCallDemo struct {
 
 	dispatch        dispatchHost
 	commandApproval commandApprovalReplay
+	commandOutput   commandOutputReplay
 	secretRequest   secretRequestReplay
 	compaction      compactionReplay
 	recap           recapReplay
@@ -123,6 +124,9 @@ func (d *toolCallDemo) sections(locale string) []documentSection {
 						continue
 					}
 					d.renderMaterial(c, h, width, true)
+					if h.key == "callCommand" {
+						d.commandOutput.render(c, width)
+					}
 					if h.key == "callHeadApproach" {
 						d.summary.render(c, width)
 					}
