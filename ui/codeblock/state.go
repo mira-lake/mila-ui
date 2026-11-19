@@ -137,7 +137,13 @@ func (s *CodeBlockState) ViewOffset(rawByte int) int { return s.viewOffset(rawBy
 func (s *CodeBlockState) RawOffset(viewByte int) int { return s.rawOffset(viewByte) }
 
 // Editor returns the underlying native read-only editor state for selection and match queries.
-func (s *CodeBlockState) Editor() *editor.State { return &s.view }
+func (s *CodeBlockState) Editor() *editor.State {
+	if !s.ready {
+		// Initialize the read-only view before a native query creates its buffer.
+		s.SetSource("")
+	}
+	return &s.view
+}
 
 // ResolvedTheme returns the last resolved element theme applied to the code block chrome.
 func (s *CodeBlockState) ResolvedTheme() *ui.Theme { return s.appearance.face }
