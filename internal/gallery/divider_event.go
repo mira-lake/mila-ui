@@ -19,30 +19,31 @@ func dividerEventAction(c *ui.Context, d *dividerDemo, popover bool) {
 	anchor := button.Button(c.Key("summary-action"), dividerCopy(c.Locale(), label), button.ButtonOptions{
 		Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
 	}).FontSize(theme.FontCaption).FontWeight(400).Padding(0, theme.SpaceInline).
-		TextColor(theme.Colors(c.Theme().Dark).Secondary).
-		OnClick(func() {
-			if popover {
-				d.SummaryOpen = !d.SummaryOpen
-			} else {
-				d.Expanded = !d.Expanded
-			}
-		})
-	if popover {
-		anchor.HasPopup(ui.PopupDialog).Expanded(d.SummaryOpen)
-		surface.Popover(c.Key(anchor.ID()), anchor, &d.SummaryOpen, func() {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, dividerCopy(c.Locale(), "SummaryTitle")).Grow(1).
-					FontSize(theme.FontBody).FontWeight(600).Role(ui.RoleHeading)
-				button.StyleButton(c, ui.Button(c.Key("summary-close"), ""), button.ButtonStyle{
-					Size: button.Small, Variant: button.Quiet, IconOnly: true,
-				}).Label(dividerCopy(c.Locale(), "CloseSummary")).Children(func() {
-					ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
-				}).OnClick(func() { d.SummaryOpen = false })
-			})
-			ui.Text(c, dividerCopy(c.Locale(), "Summary")).FontSize(theme.FontBody).
-				TextColor(c.Theme().TextMuted).LineHeight(1.7).Selectable()
-		}).Role(ui.RoleDialog).Label(dividerCopy(c.Locale(), "SummaryTitle"))
+		TextColor(theme.Colors(c.Theme().Dark).Secondary)
+	if !popover {
+		anchor.Expanded(d.Expanded).OnClick(func() { d.Expanded = !d.Expanded })
+		return
 	}
+	// The summary belongs to the mounted trigger. Scrolling can hide the
+	// trigger without unmounting it, so close when it leaves the viewport too.
+	open := ui.Local(anchor, "summary-open", func() bool { return false })
+	if *open && !anchor.InView() {
+		*open = false
+	}
+	anchor.HasPopup(ui.PopupDialog).Expanded(*open).OnClick(func() { *open = !*open })
+	surface.Popover(c.Key(anchor.ID()), anchor, open, func() {
+		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, dividerCopy(c.Locale(), "SummaryTitle")).Grow(1).
+				FontSize(theme.FontBody).FontWeight(600).Role(ui.RoleHeading)
+			button.StyleButton(c, ui.Button(c.Key("summary-close"), ""), button.ButtonStyle{
+				Size: button.Small, Variant: button.Quiet, IconOnly: true,
+			}).Label(dividerCopy(c.Locale(), "CloseSummary")).Children(func() {
+				ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
+			}).OnClick(func() { *open = false })
+		})
+		ui.Text(c, dividerCopy(c.Locale(), "Summary")).FontSize(theme.FontBody).
+			TextColor(c.Theme().TextMuted).LineHeight(1.7).Selectable()
+	}).Role(ui.RoleDialog).Label(dividerCopy(c.Locale(), "SummaryTitle"))
 }
 
 func dividerEventOptions(c *ui.Context, d *dividerDemo, inset bool) divider.Options {
@@ -77,7 +78,7 @@ renderSummaryAction := func() {
     button.Button(c.Key("summary-action"), label, button.ButtonOptions{
         Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
     }).FontSize(theme.FontCaption).FontWeight(400).Padding(0, theme.SpaceInline).
-        TextColor(theme.Colors(c.Theme().Dark).Secondary).
+        TextColor(theme.Colors(c.Theme().Dark).Secondary).Expanded(model.Expanded).
         OnClick(func() { model.Expanded = !model.Expanded })
 }
 
@@ -90,15 +91,14 @@ divider.Divider(c.Key("event"), divider.Options{
     },
 })
 if model.Expanded {
-    ui.Text(c, %q).FontSize(theme.FontBody).
+    ui.Text(c.Key("summary"), %q).FontSize(theme.FontBody).
         TextColor(c.Theme().TextMuted).LineHeight(1.7)
 }`, dividerCopy(locale, "ViewSummary"), dividerCopy(locale, "HideSummary"), align,
 		dividerCopy(locale, "NoteReady"), dividerCopy(locale, "Summary"))
 }
 
 func dividerPopoverUsage(locale, align string) string {
-	return fmt.Sprintf(`// Retain model.SummaryOpen on this window's model.
-divider.Divider(c.Key("event"), divider.Options{
+	return fmt.Sprintf(`divider.Divider(c.Key("event"), divider.Options{
     Align: divider.%s,
     Inset: true,
     Content: func() {
@@ -110,10 +110,11 @@ divider.Divider(c.Key("event"), divider.Options{
         anchor := button.Button(c.Key("summary-action"), %q, button.ButtonOptions{
             Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
         }).FontSize(theme.FontCaption).FontWeight(400).Padding(0, theme.SpaceInline).
-            TextColor(theme.Colors(c.Theme().Dark).Secondary).
-            OnClick(func() { model.SummaryOpen = !model.SummaryOpen })
-        anchor.HasPopup(ui.PopupDialog).Expanded(model.SummaryOpen)
-        surface.Popover(c.Key(anchor.ID()), anchor, &model.SummaryOpen, func() {
+            TextColor(theme.Colors(c.Theme().Dark).Secondary)
+        open := ui.Local(anchor, "summary-open", func() bool { return false })
+        if *open && !anchor.InView() { *open = false }
+        anchor.HasPopup(ui.PopupDialog).Expanded(*open).OnClick(func() { *open = !*open })
+        surface.Popover(c.Key(anchor.ID()), anchor, open, func() {
             ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
                 ui.Text(c, %q).Grow(1).FontSize(theme.FontBody).
                     FontWeight(600).Role(ui.RoleHeading)
@@ -121,7 +122,7 @@ divider.Divider(c.Key("event"), divider.Options{
                     Size: button.Small, Variant: button.Quiet, IconOnly: true,
                 }).Label(%q).Children(func() {
                     ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
-                }).OnClick(func() { model.SummaryOpen = false })
+                }).OnClick(func() { *open = false })
             })
             ui.Text(c, %q).FontSize(theme.FontBody).
                 TextColor(c.Theme().TextMuted).LineHeight(1.7).Selectable()
