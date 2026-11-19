@@ -10,7 +10,7 @@ import (
 )
 
 func TestBreadcrumbOpenKeyInvalidation(t *testing.T) {
-	for _, change := range []string{"removed", "empty", "new-id", "text", "current", "folded", "item-disabled", "path-disabled", "parent-disabled"} {
+	for _, change := range []string{"removed", "empty", "new-id", "text", "link", "current", "folded", "item-disabled", "path-disabled", "parent-disabled"} {
 		t.Run(change, func(t *testing.T) {
 			items := []breadcrumb.BreadcrumbItem{
 				{ID: "home", Label: "Home", URL: "/"},
@@ -43,6 +43,8 @@ func TestBreadcrumbOpenKeyInvalidation(t *testing.T) {
 				items[1].ID = "replacement"
 			case "text":
 				items[1].Children, items[1].URL = nil, ""
+			case "link":
+				items[1].Children = nil
 			case "current":
 				items = items[:2]
 			case "folded":
@@ -58,10 +60,17 @@ func TestBreadcrumbOpenKeyInvalidation(t *testing.T) {
 			if tt.HasText("Destination") {
 				t.Fatal("invalidated path menu remained open")
 			}
+			if tt.Focused("Branch") {
+				t.Fatal("invalidated opener passed focus to a replacement or disabled control")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if len(tt.OpenedURLs()) != 0 {
+				t.Fatal("Enter after menu invalidation navigated")
+			}
 			items, options, parentDisabled = original, breadcrumb.BreadcrumbOptions{}, false
 			tt.Frame()
-			if tt.HasText("Destination") || len(tt.OpenedURLs()) != 0 {
-				t.Fatal("restoring path resurrected its invalidated menu or navigated")
+			if tt.HasText("Destination") || tt.Focused("Branch") || len(tt.OpenedURLs()) != 0 {
+				t.Fatal("restoring path resurrected its invalidated menu or focus, or navigated")
 			}
 			if err := tt.Click("Branch"); err != nil {
 				t.Fatal(err)
@@ -72,6 +81,47 @@ func TestBreadcrumbOpenKeyInvalidation(t *testing.T) {
 			tt.Key(0, ui.KeyEscape)
 			if tt.HasText("Destination") || !tt.Focused("Branch") {
 				t.Fatal("restored trigger lost native Escape/focus return")
+			}
+		})
+	}
+}
+
+func TestBreadcrumbUnfoldDropsNestedMenuAndFocus(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(direction.String(), func(t *testing.T) {
+			items := []breadcrumb.BreadcrumbItem{
+				{ID: "home", Label: "Home"},
+				{ID: "branch", Label: "Branch", Children: []breadcrumb.BreadcrumbItem{
+					{ID: "destination", Label: "Destination", URL: "/destination"},
+				}},
+				{ID: "plain", Label: "Plain"},
+				{ID: "current", Label: "Current"},
+			}
+			options := breadcrumb.BreadcrumbOptions{MaxItems: 3}
+			tt := ui.NewTester(func(c *ui.Context) {
+				breadcrumb.Breadcrumb(c, items, options)
+			}, 640, 360)
+			tt.SetDirection(direction)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			into := ui.KeyRight
+			if direction == ui.RightToLeft {
+				into = ui.KeyLeft
+			}
+			tt.Key(0, into)
+			if a, ok := tt.AccessByRole(ui.RoleMenuItem, "Destination"); !ok || !a.Focused {
+				t.Fatal("destination did not take keyboard focus in the folded submenu")
+			}
+			options.MaxItems = 0
+			tt.Frame()
+			if tt.HasText("Destination") || tt.Focused("Branch") {
+				t.Fatal("unfolding retained the folded submenu or gave focus to the revealed trigger")
+			}
+			options.MaxItems = 3
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			if tt.HasText("Destination") || tt.Focused("更多层级") || len(tt.OpenedURLs()) != 0 {
+				t.Fatal("refolding restored the old menu or its focus")
 			}
 		})
 	}
