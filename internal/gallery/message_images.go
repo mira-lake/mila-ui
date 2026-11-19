@@ -53,8 +53,11 @@ type messageImagesDemo struct {
 type messageImagesFamily struct{ Form, Module messageImagesDemo }
 
 func (f *messageImagesFamily) close() {
-	f.Form.Viewer.Close()
-	f.Module.Viewer.Close()
+	for _, d := range []*messageImagesDemo{&f.Form, &f.Module} {
+		d.Viewer.Close()
+		d.WasOpen = false
+		d.Return = imageviewer.Origin{}
+	}
 }
 func messageCopy(locale, key string, args ...map[string]any) string {
 	return galleryText(locale, "messageImages"+key, args...)
