@@ -1264,6 +1264,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Tag()
 	case "通知提醒":
 		return icons.Bell()
+	case "通知中心":
+		return icons.Inbox()
 	case "徽标":
 		return icons.Badge()
 	case "描述列表":

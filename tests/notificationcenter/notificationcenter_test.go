@@ -557,3 +557,48 @@ func TestKeyboardFocusRevealsRowIconsWithoutExpanding(t *testing.T) {
 		t.Fatal("focus reveal expanded details")
 	}
 }
+
+func TestGroupHeadersFollowVisibleProjectionAndTones(t *testing.T) {
+	var s notificationcenter.State
+	items := []notificationcenter.Item{
+		{ID: "a", Group: "Today", Tone: notificationcenter.Success, Title: "Build succeeded", Preview: "main #402", Detail: "All checks green"},
+		{ID: "b", Group: "Today", Tone: notificationcenter.Warning, Title: "Quota warning"},
+		{ID: "c", Group: "Earlier", Tone: notificationcenter.Danger, Title: "Webhook retry", Read: true},
+		{ID: "d", Group: "Today", Title: "Pinned follow-up", Read: true},
+	}
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	dark := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(dark))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true})
+		})
+	}, 640, 720)
+	click(t, tt, "Notifications, 2 Unread")
+	if !tt.HasText("Today") || !tt.HasText("Earlier") {
+		t.Fatal("missing section group headers in All projection")
+	}
+	click(t, tt, "Unread")
+	if !tt.HasText("Today") {
+		t.Fatal("Today group with unread items disappeared")
+	}
+	if tt.HasText("Earlier") {
+		t.Fatal("read-only group header remained visible in Unread projection")
+	}
+	dark = true
+	for i := range items {
+		items[i].Read = true
+	}
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("Today") || !tt.HasText("You're all caught up") {
+		t.Fatal("caught-up Unread projection retained stale group header or missed caught-up message")
+	}
+	if tt.FramePending() {
+		t.Fatal("grouped caught-up state schedules frames")
+	}
+}
