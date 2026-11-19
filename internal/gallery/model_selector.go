@@ -253,16 +253,20 @@ func renderModelSelectorSession(c *ui.Context, d *modelSelectorSessionDemo, comp
 					composer.ExecutionPicker(c, &d.Trigger, execOpts)
 				})
 
-			// Show a compact preview of the 3-tier speed pill bar synced with the picker.
-			renderCodexSpeedPillBar(c, &d.Speed, d.Effort == "ultra", false, func(id string) {
-				d.Speed = id
-				d.Fast = id != "standard"
+			// Show lightweight mutually-exclusive speed toggles synced with the picker.
+			ui.Row(c).FillWidth().MaxWidth(340).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				ui.Text(c, modelSelectorCopy(locale, "FieldSpeed")).
+					FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+				renderCodexSpeedToggles(c, &d.Speed, d.Effort == "ultra", false, func(id string) {
+					d.Speed = id
+					d.Fast = id != "standard"
+				})
 			})
 		})
 		return
 	}
 
-	panelW := float32(600)
+	panelW := float32(608)
 	if d.PanelWidthKey == "narrow" {
 		panelW = 340
 	}
@@ -514,135 +518,118 @@ func speedStringToReasoningSpeed(id string) slider.ReasoningSpeed {
 	}
 }
 
-func renderCodexSpeedPillBar(c *ui.Context, speedID *string, isUltra, disabled bool, onChange func(string)) {
+func renderCodexSpeedToggles(c *ui.Context, speedID *string, isUltra, disabled bool, onChange func(string)) {
 	t := c.Theme()
 	dark := t.Dark
-	trayBg := ui.RGBA(0, 0, 0, 0.05)
-	trayBorder := t.Border.Alpha(0.55)
-	if dark {
-		trayBg = ui.RGBA(255, 255, 255, 0.055)
-		trayBorder = ui.RGBA(255, 255, 255, 0.09)
-	}
 	modes := gptExecutionSpeedModes()
-	c.Key("codex-speed-bar")
-	group := ui.RadioGroup(c, func() {}).
-		Label(modelSelectorCopy(c.Locale(), "FieldSpeed")).
-		Row().
-		FillWidth().MinWidth(0).
-		Height(32).
-		Padding(3).
-		Gap(2).
-		Radius(9).
-		Background(trayBg).
-		Border(1, trayBorder).
-		AlignItems(ui.Center).
-		Disabled(disabled).
-		DimDisabled(false)
 
-	group.Children(func() {
-		for _, m := range modes {
+	standardID := "standard"
+	boosters := make([]composer.ExecutionSpeedMode, 0, len(modes))
+	for _, m := range modes {
+		if m.Speed == slider.ReasoningSpeedStandard {
+			standardID = m.ID
+			continue
+		}
+		boosters = append(boosters, m)
+	}
+
+	c.Key("codex-speed-toggles")
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+		for _, m := range boosters {
 			mode := m
 			active := *speedID == mode.ID
-			c.Key("codex-speed-" + mode.ID)
-			seg := ui.RadioBase(c, speedID, mode.ID).
-				Row().
-				Grow(1).
-				Height(26).
-				Padding(0, 10).
-				Gap(4.5).
-				Radius(6.5).
-				AlignItems(ui.Center).
-				Justify(ui.Center).
-				Disabled(disabled).
-				Label(mode.Label)
-
-			bg := ui.Transparent
-			border := ui.Transparent
+			bg := t.Surface
+			border := t.Border.Alpha(0.6)
 			fg := t.TextMuted
-			iconColor := t.TextMuted
-			weight := 500
 
-			if active {
-				weight = 600
+			if active && !disabled {
 				switch mode.Speed {
 				case slider.ReasoningSpeedUltrafast:
 					if isUltra {
-						bg = ui.RGB(152, 89, 239).Alpha(0.20)
-						border = ui.RGB(152, 89, 239).Alpha(0.50)
+						bg = ui.RGB(152, 89, 239).Alpha(0.18)
+						border = ui.RGB(0, 194, 255).Alpha(0.55)
 						fg = ui.RGB(135, 86, 232)
 						if dark {
-							fg = ui.RGB(189, 164, 255)
+							fg = ui.RGB(108, 224, 255)
 						}
 					} else {
-						bg = ui.RGB(0, 194, 255).Alpha(0.16)
-						border = ui.RGB(0, 194, 255).Alpha(0.46)
+						bg = ui.RGB(0, 194, 255).Alpha(0.14)
+						border = ui.RGB(0, 194, 255).Alpha(0.48)
 						fg = ui.RGB(0, 132, 199)
 						if dark {
 							fg = ui.RGB(108, 224, 255)
 						}
 					}
-					iconColor = fg
-				case slider.ReasoningSpeedFast:
+				default:
 					if isUltra {
-						bg = ui.RGB(152, 89, 239).Alpha(0.18)
+						bg = ui.RGB(152, 89, 239).Alpha(0.16)
 						border = ui.RGB(152, 89, 239).Alpha(0.45)
 						fg = ui.RGB(135, 86, 232)
 						if dark {
 							fg = ui.RGB(189, 164, 255)
 						}
 					} else {
-						bg = ui.RGB(2, 133, 255).Alpha(0.16)
-						border = ui.RGB(2, 133, 255).Alpha(0.42)
+						bg = ui.RGB(2, 133, 255).Alpha(0.14)
+						border = ui.RGB(2, 133, 255).Alpha(0.45)
 						fg = ui.RGB(2, 133, 255)
 						if dark {
 							fg = ui.RGB(92, 179, 255)
 						}
 					}
-					iconColor = fg
-				default:
-					if dark {
-						bg = ui.RGBA(255, 255, 255, 0.13)
-						border = ui.RGBA(255, 255, 255, 0.10)
-					} else {
-						bg = t.Background
-						border = t.Border.Alpha(0.75)
-					}
-					fg = t.Text
-					iconColor = t.Text
-				}
-			} else if !disabled {
-				seg.Cursor(ui.CursorPointer)
-				if seg.Pressed() {
-					bg = t.SurfacePressed
-					fg = t.Text
-					iconColor = t.Text
-				} else if seg.Hovered() || seg.Focused() {
-					if dark {
-						bg = ui.RGBA(255, 255, 255, 0.06)
-					} else {
-						bg = t.SurfaceHover
-					}
-					fg = t.Text
-					iconColor = t.Text.Alpha(0.88)
 				}
 			}
+
+			toggleVal := active
+			c.Key("codex-speed-" + mode.ID)
+			btn := ui.SwitchBase(c, &toggleVal).
+				Row().
+				Height(24).
+				Padding(0, 8).
+				Gap(4).
+				Radius(12).
+				AlignItems(ui.Center).
+				Justify(ui.Center).
+				Shrink(0).
+				Disabled(disabled).
+				Label(mode.Label).
+				Tooltip(mode.Label).
+				Background(bg).
+				Border(1, border)
+
 			if disabled {
-				seg.Opacity(0.45)
-			}
-			seg.Background(bg).Border(1, border)
-			if !disabled && onChange != nil {
+				btn.Opacity(0.5)
+			} else {
+				btn.Cursor(ui.CursorPointer)
+				if !active && (btn.Hovered() || btn.Focused()) {
+					btn.Background(t.SurfaceHover)
+					fg = t.Text
+				}
 				id := mode.ID
-				seg.OnChange(func() { onChange(id) })
+				btn.OnChange(func() {
+					next := id
+					if !toggleVal {
+						next = standardID
+					}
+					*speedID = next
+					if onChange != nil {
+						onChange(next)
+					}
+				})
 			}
-			seg.Children(func() {
+
+			btn.Children(func() {
 				if mode.Icon != nil {
 					icSize := float32(12)
 					if mode.Speed == slider.ReasoningSpeedUltrafast {
 						icSize = 13.5
 					}
-					ui.Icon(c, mode.Icon).Size(icSize, icSize).TextColor(iconColor).Shrink(0).AccessHidden(true)
+					ui.Icon(c, mode.Icon).Size(icSize, icSize).TextColor(fg).Shrink(0).AccessHidden(true)
 				}
-				ui.Text(c, mode.Label).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+				weight := 500
+				if active {
+					weight = 600
+				}
+				ui.Text(c, mode.Label).FontSize(11.5).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
 			})
 		}
 	})
@@ -675,15 +662,16 @@ func renderCodexUltraBar(c *ui.Context, d *codexUltraBarDemo, compactPreview boo
 
 	if compactPreview {
 		c.Key("codex-ultra-preview")
-		ui.Column(c).FillWidth().MaxWidth(340).Gap(10).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(340).Gap(8).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				ui.Text(c, activeLevel.Label).FontSize(12).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+				renderCodexSpeedToggles(c, &d.Speed, isUltra, false, nil)
+			})
 			c.Key("preview-slider")
 			slider.ReasoningSlider(c, &d.Effort, levels, slider.ReasoningSliderOptions{
 				Label:        modelSelectorCopy(locale, "CodexTitle"),
 				Speed:        speed,
 				ReduceMotion: d.ReduceMotion,
-			})
-			renderCodexSpeedPillBar(c, &d.Speed, isUltra, false, func(id string) {
-				d.Speed = id
 			})
 		})
 		return
@@ -720,6 +708,15 @@ func renderCodexUltraBar(c *ui.Context, d *codexUltraBarDemo, compactPreview boo
 					})
 				})
 
+				// Effort title row + mutually-exclusive lightweight speed toggles (Fast / Ultrafast).
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+					ui.Text(c, modelSelectorCopy(locale, "FieldEffort")).
+						FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+					renderCodexSpeedToggles(c, &d.Speed, isUltra, d.Disabled, func(id string) {
+						d.LastAction = fmt.Sprintf("%s · %s", d.Effort, id)
+					})
+				})
+
 				c.Key("codex-ultra-slider")
 				slider.ReasoningSlider(c, &d.Effort, levels, slider.ReasoningSliderOptions{
 					Label:        modelSelectorCopy(locale, "CodexTitle"),
@@ -752,10 +749,6 @@ func renderCodexUltraBar(c *ui.Context, d *codexUltraBarDemo, compactPreview boo
 				}
 				ui.Box(c).FillWidth().MinHeight(16).Children(func() {
 					ui.Text(c, note).FontSize(11).TextColor(noteColor).SingleLine()
-				})
-
-				renderCodexSpeedPillBar(c, &d.Speed, isUltra, d.Disabled, func(id string) {
-					d.LastAction = fmt.Sprintf("%s · %s", d.Effort, id)
 				})
 			})
 	})

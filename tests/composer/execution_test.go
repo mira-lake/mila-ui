@@ -766,17 +766,30 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	// All 3 speed radio buttons must be present without the duplicate legacy Fast switch.
-	if _, ok := tt.AccessByRole(ui.RoleSwitch, "Fast"); ok {
-		t.Fatalf("expected legacy binary Fast switch hidden when model declares multi-tier SupportedSpeeds")
+	// Both Fast and Ultrafast render as lightweight mutually-exclusive header switches (no redundant Standard button).
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "Standard"); ok {
+		t.Fatalf("did not expect bulky Standard radio button in lightweight header toggle layout")
 	}
-	ultraSpeed, ok := tt.AccessByRole(ui.RoleRadio, "Ultrafast")
+	fastSwitch, ok := tt.AccessByRole(ui.RoleSwitch, "Fast")
 	if !ok {
-		t.Fatalf("missing Ultrafast speed radio segment")
+		t.Fatalf("missing Fast header speed switch")
 	}
-	tt.ClickAt(ultraSpeed.Bounds.X+ultraSpeed.Bounds.W/2, ultraSpeed.Bounds.Y+ultraSpeed.Bounds.H/2)
-	tt.Frame()
+	ultraSwitch, ok := tt.AccessByRole(ui.RoleSwitch, "Ultrafast")
+	if !ok {
+		t.Fatalf("missing Ultrafast header speed switch")
+	}
 
+	// 1. Clicking Fast turns Fast on.
+	tt.ClickAt(fastSwitch.Bounds.X+fastSwitch.Bounds.W/2, fastSwitch.Bounds.Y+fastSwitch.Bounds.H/2)
+	tt.Frame()
+	if speedID != "fast" || !lastFast || ctxSpeed != slider.ReasoningSpeedFast {
+		t.Fatalf("clicking Fast: speedID=%q lastFast=%v ctxSpeed=%v", speedID, lastFast, ctxSpeed)
+	}
+
+	// 2. Clicking Ultrafast while Fast is active mutually excludes Fast and activates Ultrafast without altering effort.
+	ultraSwitch, _ = tt.AccessByRole(ui.RoleSwitch, "Ultrafast")
+	tt.ClickAt(ultraSwitch.Bounds.X+ultraSwitch.Bounds.W/2, ultraSwitch.Bounds.Y+ultraSwitch.Bounds.H/2)
+	tt.Frame()
 	if speedID != "ultrafast" {
 		t.Fatalf("clicking Ultrafast: got speedID=%q want ultrafast", speedID)
 	}
@@ -795,14 +808,11 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 		t.Fatalf("expected trigger accessible label to reflect Ultrafast speed tier")
 	}
 
-	// Switching back to Standard keeps effort intact and updates OnFastChange(false).
-	stdSpeed, ok := tt.AccessByRole(ui.RoleRadio, "Standard")
-	if !ok {
-		t.Fatalf("missing Standard speed radio segment")
-	}
-	tt.ClickAt(stdSpeed.Bounds.X+stdSpeed.Bounds.W/2, stdSpeed.Bounds.Y+stdSpeed.Bounds.H/2)
+	// 3. Clicking the active Ultrafast switch again toggles off cleanly back to Standard.
+	ultraSwitch, _ = tt.AccessByRole(ui.RoleSwitch, "Ultrafast")
+	tt.ClickAt(ultraSwitch.Bounds.X+ultraSwitch.Bounds.W/2, ultraSwitch.Bounds.Y+ultraSwitch.Bounds.H/2)
 	tt.Frame()
 	if speedID != "standard" || lastFast || ctxSpeed != slider.ReasoningSpeedStandard {
-		t.Fatalf("expected Standard reset: speedID=%q lastFast=%v ctxSpeed=%v", speedID, lastFast, ctxSpeed)
+		t.Fatalf("expected toggling active Ultrafast off to reset to Standard: speedID=%q lastFast=%v ctxSpeed=%v", speedID, lastFast, ctxSpeed)
 	}
 }

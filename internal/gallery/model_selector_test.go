@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -38,6 +39,19 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 		t.Fatal("SessionForm speed state leaked into Module or Preview owners")
 	}
 	tt.Frame()
+	// Hover Gemini Pro (Personal) on the left vertical provider rail and verify its tooltip opens to the right of the rail.
+	gpBtn, ok := tt.AccessByRole(ui.RoleButton, "Gemini Pro (Personal)")
+	if !ok {
+		t.Fatal("missing Gemini Pro (Personal) provider button in ModelSelector-01")
+	}
+	tt.Move(gpBtn.Bounds.X+gpBtn.Bounds.W/2, gpBtn.Bounds.Y+gpBtn.Bounds.H/2)
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		if tip.Bounds.X < gpBtn.Bounds.X+gpBtn.Bounds.W {
+			t.Fatalf("expected provider rail tooltip to open to the right of button %+v, got tooltip %+v", gpBtn.Bounds, tip.Bounds)
+		}
+	}
 	shot(t, tt, "model_selector_01_dark_ultrafast")
 
 	// Switch permission, provider, and custom RenderLevel slot.

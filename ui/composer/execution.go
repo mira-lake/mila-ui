@@ -17,12 +17,12 @@ import (
 
 const (
 	execPopoverWideWidth         float32 = 520
-	execPopoverWithProviderWidth float32 = 624
+	execPopoverWithProviderWidth float32 = 608
 	execProviderRailWidth        float32 = 44
 	execPopoverLeftWidth         float32 = 212
 	execPopoverModelListWidth    float32 = 224
 	execPopoverNarrowBreak       float32 = 556
-	execPopoverProviderBreak     float32 = 656
+	execPopoverProviderBreak     float32 = 640
 	execModelListMaxHeight       float32 = 256
 	execModelListNarrowMax       float32 = 148
 	execTriggerHeight            float32 = 28
@@ -772,7 +772,31 @@ func renderExecutionProviderRail(
 			Disabled(effDisabled).
 			AccessSelected(active).
 			Label(label).
-			Tooltip(label)
+			Description(label)
+
+		// Anchor tooltips to the right of the vertical rail so they never overlap
+		// adjacent provider icons or clip against the left panel edge.
+		if label != "" {
+			tipText := label
+			ui.TooltipBase(c, btn, func(tip ui.Element) {
+				tipBg := theme.OverlaySurfaceColor(t)
+				tipBorder := t.Border.Alpha(0.8)
+				if t.Dark {
+					tipBorder = ui.RGBA(255, 255, 255, 0.14)
+				}
+				tip.MaxWidth(220).Padding(4, 9).Radius(6).
+					Background(tipBg).Border(1, tipBorder).
+					Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, 0.28)).
+					Children(func() {
+						ui.Text(c, tipText).FontSize(12).FontWeight(500).TextColor(t.Text).SingleLine()
+					})
+				if narrow {
+					tip.AttachTo(btn, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 6, 0)
+				} else {
+					tip.AttachTo(btn, ui.AnchorEnd, ui.AnchorStart).MarginStart(8)
+				}
+			})
+		}
 
 		switch {
 		case active:
@@ -853,14 +877,14 @@ func renderExecutionProviderRail(
 		if hasStart {
 			stops = append(stops,
 				ui.GradientStop{Color: ui.Transparent, At: 0},
-				ui.GradientStop{Color: opaque, At: 0.12},
+				ui.GradientStop{Color: opaque, At: 0.14},
 			)
 		} else {
 			stops = append(stops, ui.GradientStop{Color: opaque, At: 0})
 		}
 		if hasEnd {
 			stops = append(stops,
-				ui.GradientStop{Color: opaque, At: 0.88},
+				ui.GradientStop{Color: opaque, At: 0.84},
 				ui.GradientStop{Color: ui.Transparent, At: 1},
 			)
 		} else {
@@ -909,14 +933,14 @@ func renderExecutionProviderRail(
 		}
 
 		c.Key("exec-provider-scroll-wrap")
-		ui.Box(c).FillWidth().MaxHeight(verticalMaxH).MinHeight(0).Children(func() {
-			sc := ui.Scroll(c).FillWidth().MaxHeight(verticalMaxH).MinHeight(0).
+		ui.Box(c).FillWidth().Basis(0).Grow(1).MinHeight(180).Children(func() {
+			sc := ui.Scroll(c).Fill().
 				Scrollbars(false).TrackScroll(&state.providerScroll)
 			if grad, ok := fadeMask(hasAbove, hasBelow, 180); ok {
 				sc.MaskLinearGradient(grad)
 			}
 			sc.Children(func() {
-				ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(providerGap).Children(func() {
+				ui.Column(c).FillWidth().Padding(0, 0, 8, 0).AlignItems(ui.Center).Gap(providerGap).Children(func() {
 					for _, p := range o.Providers {
 						renderBtn(p.ID, p.Label, p.Badge, p.Icon, false, p.Disabled)
 					}
@@ -926,11 +950,11 @@ func renderExecutionProviderRail(
 			// Hover micro-nudge chevrons when providers overflow vertically.
 			if railHovered && hasAbove {
 				c.Key("exec-provider-nudge-up")
-				nudgeBg := t.Background.Alpha(0.9)
+				nudgeBg := t.Background.Alpha(0.92)
 				if t.Dark {
 					nudgeBg = ui.RGBA(28, 28, 32, 0.92)
 				}
-				up := ui.ButtonBase(c).Absolute().Top(1).Start(8).Size(28, 14).Radius(7).
+				up := ui.ButtonBase(c).Absolute().Top(0).Start(9).Size(26, 13).Radius(6.5).
 					Background(nudgeBg).Border(1, t.Border.Alpha(0.65)).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
@@ -949,11 +973,11 @@ func renderExecutionProviderRail(
 			}
 			if railHovered && hasBelow {
 				c.Key("exec-provider-nudge-down")
-				nudgeBg := t.Background.Alpha(0.9)
+				nudgeBg := t.Background.Alpha(0.92)
 				if t.Dark {
 					nudgeBg = ui.RGBA(28, 28, 32, 0.92)
 				}
-				down := ui.ButtonBase(c).Absolute().Bottom(1).Start(8).Size(28, 14).Radius(7).
+				down := ui.ButtonBase(c).Absolute().Bottom(0).Start(9).Size(26, 13).Radius(6.5).
 					Background(nudgeBg).Border(1, t.Border.Alpha(0.65)).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
@@ -1309,7 +1333,9 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				ui.Text(c, levelTitle).
 					FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 
-				if !hasMultiSpeed && catalogHasFast {
+				if hasMultiSpeed {
+					renderExecutionSpeedToggles(c, activeModel.SupportedSpeeds, activeSpeedMode.ID, isUltra, o)
+				} else if catalogHasFast {
 					renderExecutionFastToggle(c, o, activeModel.SupportsFast, isUltra)
 				}
 			})
@@ -1323,10 +1349,6 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				renderer(c, lvlCtx)
 			} else {
 				renderDefaultExecutionLevel(c, lvlCtx, levelTitle)
-			}
-
-			if hasMultiSpeed {
-				renderExecutionSpeedBar(c, activeModel.SupportedSpeeds, activeSpeedMode.ID, isUltra, o)
 			}
 		})
 	}
@@ -1397,43 +1419,38 @@ func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label
 		})
 }
 
-// renderExecutionSpeedBar renders the recessed 3-tier speed pill bar
-// (Standard | ⚡ Fast | ⚡⚡ Ultrafast) for models that declare SupportedSpeeds.
-func renderExecutionSpeedBar(c *ui.Context, modes []ExecutionSpeedMode, selectedID string, isUltra bool, o ExecutionOptions) {
+// renderExecutionSpeedToggles renders lightweight, mutually-exclusive 24-DIP
+// speed toggle capsules (e.g. ⚡ Fast | ⚡⚡ Ultrafast) in the reasoning header
+// row. Turning one booster on automatically deactivates the other; clicking the
+// active booster toggles off and returns to the Standard tier.
+func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, selectedID string, isUltra bool, o ExecutionOptions) {
 	if len(modes) < 2 {
 		return
 	}
 	t := c.Theme()
 	dark := t.Dark
-	speedLabel := i18n.Text(c, "composerExecSpeedLabel", nil)
 
-	trayBg := ui.RGBA(0, 0, 0, 0.05)
-	trayBorder := t.Border.Alpha(0.55)
-	if dark {
-		trayBg = ui.RGBA(255, 255, 255, 0.055)
-		trayBorder = ui.RGBA(255, 255, 255, 0.09)
+	// Resolve the Standard fallback ID returned when toggling the active booster off.
+	standardID := ""
+	boosters := make([]ExecutionSpeedMode, 0, len(modes))
+	for _, m := range modes {
+		if m.Speed == slider.ReasoningSpeedStandard {
+			if standardID == "" {
+				standardID = m.ID
+			}
+			continue
+		}
+		boosters = append(boosters, m)
+	}
+	if len(boosters) == 0 {
+		return
 	}
 
-	current := selectedID
-	c.Key("exec-speed-bar")
-	group := ui.RadioGroup(c, func() {}).
-		Label(speedLabel).
-		Row().
-		FillWidth().MinWidth(0).
-		Height(32).
-		Padding(3).
-		Gap(2).
-		Radius(9).
-		Background(trayBg).
-		Border(1, trayBorder).
-		AlignItems(ui.Center).
-		Disabled(o.Disabled).
-		DimDisabled(false)
-
-	group.Children(func() {
-		for _, m := range modes {
+	c.Key("exec-speed-toggles")
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+		for _, m := range boosters {
 			mode := m
-			active := current == mode.ID
+			active := selectedID == mode.ID
 			disabled := o.Disabled || mode.Disabled
 			lbl := mode.Label
 			if lbl == "" {
@@ -1441,119 +1458,103 @@ func renderExecutionSpeedBar(c *ui.Context, modes []ExecutionSpeedMode, selected
 			}
 			ic := executionSpeedIcon(mode, mode.Speed)
 
-			c.Key("speed-" + mode.ID)
-			seg := ui.RadioBase(c, &current, mode.ID).
-				Row().
-				Grow(1).
-				Height(26).
-				Padding(0, 10).
-				Gap(4.5).
-				Radius(6.5).
-				AlignItems(ui.Center).
-				Justify(ui.Center).
-				Disabled(disabled).
-				Label(lbl)
-
-			bg := ui.Transparent
-			border := ui.Transparent
+			bg := t.Surface
+			border := t.Border.Alpha(0.6)
 			fg := t.TextMuted
-			iconColor := t.TextMuted
-			weight := 500
-
-			if active {
-				weight = 600
+			if active && !disabled {
 				switch mode.Speed {
 				case slider.ReasoningSpeedUltrafast:
 					if isUltra {
-						bg = execUltraViolet.Alpha(0.20)
-						border = execUltraViolet.Alpha(0.50)
+						bg = execUltraViolet.Alpha(0.18)
+						border = execUltrafastCyan.Alpha(0.55)
 						if dark {
-							fg = execUltraTextDrk
+							fg = execUltrafastTextDrk
 						} else {
 							fg = execUltraTextLgt
 						}
-						iconColor = fg
 					} else {
-						bg = execUltrafastCyan.Alpha(0.16)
-						border = execUltrafastCyan.Alpha(0.46)
+						bg = execUltrafastCyan.Alpha(0.14)
+						border = execUltrafastCyan.Alpha(0.48)
 						if dark {
 							fg = execUltrafastTextDrk
 						} else {
 							fg = execUltrafastTextLgt
 						}
-						iconColor = fg
 					}
-				case slider.ReasoningSpeedFast:
+				default: // Fast
 					if isUltra {
-						bg = execUltraViolet.Alpha(0.18)
+						bg = execUltraViolet.Alpha(0.16)
 						border = execUltraViolet.Alpha(0.45)
 						if dark {
 							fg = execUltraTextDrk
 						} else {
 							fg = execUltraTextLgt
 						}
-						iconColor = fg
 					} else {
-						bg = execFastBlue.Alpha(0.16)
-						border = execFastBlue.Alpha(0.42)
+						bg = execFastBlue.Alpha(0.14)
+						border = execFastBlue.Alpha(0.45)
 						fg = execFastBlue
 						if dark {
 							fg = ui.RGB(92, 179, 255)
 						}
-						iconColor = fg
 					}
-				default:
-					if dark {
-						bg = ui.RGBA(255, 255, 255, 0.13)
-						border = ui.RGBA(255, 255, 255, 0.10)
-					} else {
-						bg = t.Background
-						border = t.Border.Alpha(0.75)
-					}
-					fg = t.Text
-					iconColor = t.Text
-				}
-			} else if !disabled {
-				seg.Cursor(ui.CursorPointer)
-				if seg.Pressed() {
-					bg = t.SurfacePressed
-					fg = t.Text
-					iconColor = t.Text
-				} else if seg.Hovered() || seg.Focused() {
-					if dark {
-						bg = ui.RGBA(255, 255, 255, 0.06)
-					} else {
-						bg = t.SurfaceHover
-					}
-					fg = t.Text
-					iconColor = t.Text.Alpha(0.88)
 				}
 			}
-			if disabled {
-				seg.Opacity(0.45)
-			}
-			seg.Background(bg).Border(1, border)
 
-			if !disabled {
-				seg.OnChange(func() {
+			toggleVal := active
+			c.Key("speed-" + mode.ID)
+			btn := ui.SwitchBase(c, &toggleVal).
+				Row().
+				Height(24).
+				Padding(0, 8).
+				Gap(4).
+				Radius(12).
+				AlignItems(ui.Center).
+				Justify(ui.Center).
+				Shrink(0).
+				Disabled(disabled).
+				Label(lbl).
+				Tooltip(lbl).
+				Background(bg).
+				Border(1, border)
+
+			if disabled {
+				btn.Opacity(0.5)
+			} else {
+				btn.Cursor(ui.CursorPointer)
+				if !active && (btn.Hovered() || btn.Focused()) {
+					btn.Background(t.SurfaceHover)
+					fg = t.Text
+				}
+				btn.OnChange(func() {
+					nextID := mode.ID
+					nextFast := true
+					if !toggleVal {
+						nextID = standardID
+						nextFast = false
+					}
 					if o.OnSpeedChange != nil {
-						o.OnSpeedChange(mode.ID)
+						o.OnSpeedChange(nextID)
 					}
 					if o.OnFastChange != nil {
-						o.OnFastChange(mode.Speed != slider.ReasoningSpeedStandard)
+						o.OnFastChange(nextFast)
 					}
 				})
 			}
 
-			seg.Children(func() {
+			btn.Children(func() {
 				if ic != nil {
 					icSize := float32(12)
 					if mode.Speed == slider.ReasoningSpeedUltrafast {
 						icSize = 13.5
 					}
-					ui.Icon(c, ic).Size(icSize, icSize).TextColor(iconColor).Shrink(0).AccessHidden(true)
+					ui.Icon(c, ic).Size(icSize, icSize).TextColor(fg).Shrink(0).AccessHidden(true)
 				}
-				ui.Text(c, lbl).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+				weight := 500
+				if active {
+					weight = 600
+				}
+				ui.Text(c, lbl).FontSize(11.5).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
 			})
 		}
 	})
