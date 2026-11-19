@@ -98,7 +98,7 @@ const (
 // queuing, independently of the editable selection and the historical receipt.
 type questionReplay struct {
 	turnEndsAt                time.Time
-	open                      bool
+	open, noReplay            bool
 	phase                     questionPhase
 	choice                    string // An ordinal from the original question, or "free".
 	draft, submitted, receipt string

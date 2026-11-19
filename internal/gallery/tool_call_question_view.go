@@ -107,12 +107,14 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 	case questionParked:
 		action("callAskResume", true, true, icons.PencilLine(), func() { r.phase = questionPending })
 	case questionHistory, questionDelivered, questionSkipped:
-		action("callAskReplay", false, true, icons.RotateCcw(), func() {
-			*r = questionReplay{open: true, phase: questionPending}
-			if duration := q.independentTurnDuration(); duration > 0 {
-				r.turnEndsAt = c.Now().Add(duration)
-			}
-		})
+		if !r.noReplay {
+			action("callAskReplay", false, true, icons.RotateCcw(), func() {
+				*r = questionReplay{open: true, phase: questionPending}
+				if duration := q.independentTurnDuration(); duration > 0 {
+					r.turnEndsAt = c.Now().Add(duration)
+				}
+			})
+		}
 	}
 }
 

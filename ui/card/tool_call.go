@@ -13,8 +13,8 @@ import (
 )
 
 // ToolCallStyle controls how a settled resting ToolCall row frames itself.
-// Running, attention, failed, action-bearing and expanded rows always retain
-// their frame.
+// Running, attention, failed, action-bearing, compaction-field and expanded
+// rows always retain their frame.
 type ToolCallStyle uint8
 
 const (
@@ -194,8 +194,15 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	case ToolCallOutlined:
 		edge = t.Border.Alpha(.62)
 	}
-	if o.Busy || o.Actions != nil {
+	if o.Busy || o.Actions != nil || o.CompactionField {
 		edge = t.Border.Alpha(.62)
+	}
+	if o.CompactionField && fill.A == 0 {
+		if t.Dark {
+			fill = t.Surface.Alpha(.30)
+		} else {
+			fill = t.Surface.Alpha(.42)
+		}
 	}
 	if showingDetail {
 		if t.Dark {
@@ -222,7 +229,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		edge = t.Border.Mix(t.Warning, .48)
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(8).Role(ui.RoleGroup)
-	if o.Style == ToolCallQuiet && !showingDetail && !o.Failed && !o.Attention && !o.Busy && o.Actions == nil && o.Detail != nil && root.Hovered() {
+	if o.Style == ToolCallQuiet && !showingDetail && !o.Failed && !o.Attention && !o.Busy && !o.CompactionField && o.Actions == nil && o.Detail != nil && root.Hovered() {
 		edge = t.Border.Alpha(.38)
 	}
 	root.Background(fill).Border(1, edge)

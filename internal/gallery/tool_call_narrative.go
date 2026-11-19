@@ -388,6 +388,7 @@ func (d *toolCallStoryDemo) skipToEnd() {
 	d.rows = make(map[string]*sessionRowState)
 	d.groups = make(map[string]*card.ToolGroupState)
 	d.approval = commandApprovalReplay{outcome: "approved"}
+	d.question = questionReplay{noReplay: true}
 }
 
 func (d *toolCallStoryDemo) stepClock(c *ui.Context) {
@@ -615,11 +616,13 @@ func narrativeRowID(script *narrativeScript, i int) string {
 
 // The category taxonomy follows the shared group order; the recorded web
 // lookups and plan updates appear as their own filter families.
-var narrativeCategoryOrder = [...]string{"thought", "approval", "read", "search", "edit", "command", "web", "mcp", "plan", "media", "other"}
+var narrativeCategoryOrder = [...]string{"thought", "question", "approval", "read", "search", "edit", "command", "web", "mcp", "plan", "media", "other"}
 
 func (e *narrativeEvent) category() string {
 	switch e.Kind {
-	case "question", "approval":
+	case "question":
+		return "question"
+	case "approval":
 		return "approval"
 	case "plan":
 		return "plan"
@@ -723,12 +726,13 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 	var nextWakeup time.Duration
 	if script.question >= 0 && !story.answered && story.elapsed >= script.events[script.question].At {
 		if story.question.phase == questionHistory {
-			story.question = questionReplay{phase: questionPending, open: true}
+			story.question = questionReplay{phase: questionPending, open: true, noReplay: true}
 		}
 		story.playing = false
 		story.lastTick = time.Time{}
-		if story.question.phase == questionDelivered {
+		if story.question.phase == questionDelivered || story.question.phase == questionSkipped {
 			story.answered = true
+			story.question.open = false
 			story.playing = true
 		}
 	}

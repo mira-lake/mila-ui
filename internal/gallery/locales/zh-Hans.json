@@ -8182,5 +8182,6 @@
   "callStoryQuestionTopic": "请求结果图表",
   "callStoryWebFetch": "读取 {count} 个参考页",
   "callGroupRequests": "{count} 个请求",
+  "callGroupFilter_question": "提问",
   "callGroupFilter_web": "网页"
 }

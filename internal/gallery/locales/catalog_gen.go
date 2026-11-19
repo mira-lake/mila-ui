@@ -38566,6 +38566,14 @@ func (msgs Messages) CallGroupRequests(count string) string {
 	return Catalog.Format(msgs.locale, "callGroupRequests", map[string]any{"count": count})
 }
 
+// CallGroupFilterQuestion returns a localized message.
+func CallGroupFilterQuestion() string { return In(i18n.Locale()).CallGroupFilterQuestion() }
+
+// CallGroupFilterQuestion returns a localized message.
+func (msgs Messages) CallGroupFilterQuestion() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_question", nil)
+}
+
 // CallGroupFilterWeb returns a localized message.
 func CallGroupFilterWeb() string { return In(i18n.Locale()).CallGroupFilterWeb() }
 

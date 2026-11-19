@@ -253,19 +253,23 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if !tt.HasText(script.events[script.question].Question) || !tt.HasText(text("callAskWait")) {
 				t.Fatal("pending question card missing its recorded question")
 			}
+			if !tt.HasText(text("callGroupFilter_question") + " 1") {
+				t.Fatal("question group should classify the question under the question filter")
+			}
 			mustClick(t, tt, script.events[script.question].Options[0])
 			mustClick(t, tt, text("callAskSend"))
-			if !story.answered || !story.playing {
-				t.Fatalf("the reply did not resume the timeline: answered=%v playing=%v", story.answered, story.playing)
+			if !story.answered || !story.playing || story.question.open {
+				t.Fatalf("the reply did not settle, collapse, and resume: answered=%v playing=%v open=%v", story.answered, story.playing, story.question.open)
 			}
 			if !tt.HasText(script.events[script.question].Options[0]) {
 				t.Fatal("the submitted option left the settled card")
 			}
 			// The question group folds once the next prose begins.
 			advanceStory(t, tt, &story, script.events[script.question].At+1400)
-			qGroup, ok = tt.AccessByRole(ui.RoleDisclosure, qGroupHead)
-			if ok && qGroup.Expanded {
-				t.Fatal("the question group stayed open across the following prose")
+			qGroupDoneHead := text("callGroupName") + " " + galleryText(tc.locale, "callGroupRequests", map[string]any{"count": 1}) + " " + text("callDone")
+			qGroup, ok = tt.AccessByRole(ui.RoleDisclosure, qGroupDoneHead)
+			if !ok || qGroup.Expanded {
+				t.Fatalf("the question group stayed open across the following prose: ok=%v expanded=%v", ok, qGroup.Expanded)
 			}
 
 			// 6. The approval gate settles in place and continues the group.
