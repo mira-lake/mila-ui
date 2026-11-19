@@ -427,3 +427,27 @@ func TestCompactBlockSizesShortAndLongContent(t *testing.T) {
 		t.Fatalf("long compact viewport: %v", body.Bounds)
 	}
 }
+
+func TestEmbeddedBlockSizesContentAndKeepsStandardButtonRoles(t *testing.T) {
+	var s codeblock.CodeBlockState
+	source := "go test ./tests/export"
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Embedded: true, Controls: true, Copy: true, Title: "Input", Language: "sh", MaxHeight: 160})
+	}, 360, 360)
+	body, ok := tt.AccessByRole(ui.RoleTextField, "Input")
+	if !ok || body.Bounds.H < 19 || body.Bounds.H > 40 {
+		t.Fatalf("single-line embedded viewport: %v", body.Bounds)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "显示行号"); !ok {
+		t.Fatal("embedded block should retain standard button role for line numbers")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "自动换行"); !ok {
+		t.Fatal("embedded block should retain standard button role for wrap")
+	}
+	tt.Click("查找代码")
+	panel, found := tt.Find("下一个匹配")
+	body, ok = tt.AccessByRole(ui.RoleTextField, "Input")
+	if !ok || !found || panel.Y+panel.H > body.Bounds.Y+body.Bounds.H {
+		t.Fatalf("find controls clipped in embedded reader: %v in %v", panel, body.Bounds)
+	}
+}

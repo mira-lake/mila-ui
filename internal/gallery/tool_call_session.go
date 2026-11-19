@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 //
@@ -141,7 +142,7 @@ func (s *sessionRowState) renderBlock(c *ui.Context, key, value string, wrap boo
 	if options.Language == "" {
 		options.Language = state.inferredLanguage
 	}
-	options.Controls, options.Copy, options.MaxHeight = true, true, 300
+	options.Controls, options.Copy, options.Embedded, options.MaxHeight = true, true, true, 300
 	codeblock.CodeBlock(c.Key(key), &state.CodeBlockState, value, options)
 }
 
@@ -167,8 +168,12 @@ func (i *sessionItem) readLanguage() string {
 // A receipt without a payload still occupies its place below the call.
 func toolCallNotice(c *ui.Context, title, message string) {
 	t := c.Theme()
+	edge := t.Border.Alpha(.28)
+	if t.Dark {
+		edge = t.Border.Alpha(.22)
+	}
 	ui.Row(c).FillWidth().MinWidth(0).MinHeight(28).Padding(4, 8).Gap(10).AlignItems(ui.Center).
-		Border(1, t.Border.Alpha(.64)).Radius(5).Children(func() {
+		Background(theme.Colors(t.Dark).Inset).Border(1, edge).Radius(6).Children(func() {
 		ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 		ui.Text(c, message).FontSize(12).TextColor(t.TextMuted).MinWidth(0)
 	})
