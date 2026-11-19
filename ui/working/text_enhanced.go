@@ -86,6 +86,12 @@ func workingStatusText(c *ui.Context, text string, ink ui.Color, active, animate
 	m.current.ink = ink
 	*frame = m.current.frame
 	return root.TextColor(ink).ClipX().Draw(func(p *ui.Painter, r ui.Rect) {
+		if !workingPaintVisible(p, r) {
+			m.previous, m.entering = nil, false
+			m.moving, m.fade = false, workingAfterglow{}
+			frame.Active = false
+			return
+		}
 		frame.Active = m.paint(p, r, active, animate)
 	})
 }

@@ -65,6 +65,10 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 		motion := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
 		ink := c.Theme().Text.Mix(c.Theme().Surface, .24)
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
+			if !workingPaintVisible(p, r) {
+				motion.Afterglow, motion.Moving = workingAfterglow{}, false
+				return
+			}
 			if !animate {
 				motion.Afterglow, motion.Moving = workingAfterglow{}, false
 			}
@@ -74,6 +78,10 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	if o.Variant == WorkingCodex {
 		motion := ui.Local(root, "dot-motion", func() workingDotMotion { return workingDotMotion{} })
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
+			if !workingPaintVisible(p, r) {
+				motion.fade = workingAfterglow{}
+				return
+			}
 			if p.Now().Sub(motion.last) > 250*time.Millisecond {
 				motion.fade = workingAfterglow{}
 			}
@@ -90,7 +98,9 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 		})
 	}
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
-		drawWorkingActivity(p, r, o.Variant, color, active)
+		if workingPaintVisible(p, r) {
+			drawWorkingActivity(p, r, o.Variant, color, active)
+		}
 	})
 }
 

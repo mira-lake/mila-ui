@@ -171,15 +171,20 @@ func TestWorkingOutgoingStatusRetainsSingleLineDisplay(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, item := range []struct{ name, text string }{
 			{"long", "A very long status that must remain on one line"},
+			{"bidi", "جارٍ إعداد الرد مع تفاصيل إضافية 123"},
 			{"multiline", "第一行\n第二行\n第三行"},
 		} {
 			for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 				t.Run(fmt.Sprintf("%s/dark=%v/direction=%s", item.name, dark, direction), func(t *testing.T) {
 					o := working.WorkingBarOptions{Visible: true, Status: item.text, Execution: working.ExecutionWaiting, AnimateActivity: true}
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(dark))
-						ui.Column(c).FillWidth().Direction(direction).Children(func() { working.WorkingBar(c, o) })
-					}, 390, 80)
+					view := func(options *working.WorkingBarOptions) func(*ui.Context) {
+						return func(c *ui.Context) {
+							c.SetTheme(theme.Theme(dark))
+							ui.Column(c).FillWidth().Direction(direction).Children(func() { working.WorkingBar(c, *options) })
+						}
+					}
+					original := o
+					tt := ui.NewTester(view(&o), 390, 80)
 					before := append([]byte(nil), tt.Image().Pix...)
 					if path := os.Getenv("WORKING_TEXT_EVIDENCE"); path != "" {
 						writeWorkingTextFrame(t, tt.Image(), filepath.Join(path, fmt.Sprintf("outgoing-%s-dark-%v-%s-before.png", item.name, dark, direction)))
@@ -194,6 +199,11 @@ func TestWorkingOutgoingStatusRetainsSingleLineDisplay(t *testing.T) {
 					}
 					if _, ok := tt.AccessByRole(ui.RoleStatus, "Ready"); !ok {
 						t.Fatal("the outgoing drawing replaced the authoritative status")
+					}
+					tt.SetSize(780, 80)
+					wide := ui.NewTester(view(&original), 780, 80)
+					if !bytes.Equal(wide.Image().Pix, tt.Image().Pix) {
+						t.Fatal("widening the bar during the exit changed the outgoing layout")
 					}
 				})
 			}
@@ -210,5 +220,36 @@ func writeWorkingTextFrame(t *testing.T, img image.Image, path string) {
 	defer f.Close()
 	if err := png.Encode(f, img); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestWorkingStatusWaveStopsJustOutsideClip(t *testing.T) {
+	// The status starts after the 9-DIP pad, 28-DIP marker and 7-DIP gap.
+	const statusX = 44
+	o := working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWorking, Status: "Working", AnimateActivity: true}
+	// Hide the marker on the opposite side of the clip so the status wave
+	// alone determines whether another frame is requested.
+	offset := -statusX + 2
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(140, 36).Clip().Children(func() {
+			working.WorkingBar(c, o).Width(240).Absolute().Left(float32(offset)).Top(0)
+		})
+	}, 180, 70)
+	if !tt.FramePending() {
+		t.Fatal("visible status did not schedule a frame")
+	}
+	// Leave the text box's trailing edge two DIPs outside the clip.
+	offset = -statusX - 92 - 2
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("a fully clipped status kept scheduling frames")
+	}
+	offset = -statusX + 2
+	tt.Frame()
+	visible := append([]byte(nil), tt.Image().Pix...)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.FramePending() || bytes.Equal(visible, tt.Image().Pix) {
+		t.Fatal("the returning visible status did not resume its wave")
 	}
 }
