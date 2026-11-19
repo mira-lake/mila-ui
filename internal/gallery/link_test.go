@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -101,5 +102,60 @@ func TestDocumentLinkKeepsOriginalVersionAndDocument(t *testing.T) {
 	}
 	if allocs := testing.AllocsPerRun(100, func() { s.documentTarget(entry) }); allocs != 0 {
 		t.Fatal("unchanged document URL is reformatted")
+	}
+}
+
+func TestLinkFormsDoNotTransferExampleFocusAcrossRoutes(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Link-01")
+	tt := ui.NewTester(s.View, 1440, 900)
+	label := linkCopy("zh-Hans", "Label")
+	for i := 0; i < 100 && !tt.Focused(label); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(label) {
+		t.Fatal("Tab did not reach the Link-01 destination")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused(label) {
+		t.Fatal("Shift+Tab did not return to the Link-01 destination")
+	}
+	tt.Frame()
+	if !tt.Focused(label) {
+		t.Fatal("rebuilding the same form lost destination focus")
+	}
+
+	s.RestoreBrowserLocation("#components/Link-03")
+	tt.Frame()
+	a, ok := tt.AccessByRole(ui.RoleLink, label)
+	if !ok || a.Description == "" {
+		t.Fatalf("decorated Link-03 destination did not mount: %+v", a)
+	}
+	if a.Focused {
+		t.Error("Link-03 inherited focus from Link-01")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Fatalf("Enter after route replacement activated an unselected destination: %q", got)
+	}
+
+	mustClick(t, tt, linkCopy("zh-Hans", "External"))
+	s.RestoreBrowserLocation("#components/Link-02")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleLink, linkCopy("zh-Hans", "InlineLabel")); !ok {
+		t.Fatal("inline Link-02 destination did not mount")
+	}
+	s.RestoreBrowserLocation("#components/Link-03")
+	tt.Frame()
+	a, ok = tt.AccessByRole(ui.RoleLink, label)
+	if !ok || a.Focused || a.Description != "" {
+		t.Fatalf("returning lost the Link-03 setting or transferred focus: %+v", a)
+	}
+	mustClick(t, tt, label)
+	if got := tt.OpenedURLs(); !slices.Equal(got, []string{linkDemoURL}) {
+		t.Fatalf("remounted Link-03 activation: %q", got)
 	}
 }
