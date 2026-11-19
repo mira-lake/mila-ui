@@ -939,7 +939,6 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 		return
 	}
 	locale := c.Locale()
-	speed := time.Duration(narrativeSpeedValue(d.speed))
 
 	busy := make([]bool, len(visible))
 	running, failed, invocations, requests := 0, 0, 0, 0
@@ -953,9 +952,9 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 		if isBusy {
 			running++
 			span := script.events[i].At + max(script.busyDur[i], narrativeMinBusyMs) - d.elapsed
-			tick := narrativeDefaultTick - time.Duration(d.elapsed-script.events[i].At)%narrativeDefaultTick
-			*nextWakeup = storyScheduleMin(*nextWakeup, max(time.Millisecond, time.Duration(span)*time.Millisecond/speed))
-			*nextWakeup = storyScheduleMin(*nextWakeup, max(time.Millisecond, tick/speed))
+			tick := narrativeDefaultTick - (time.Duration(d.elapsed-script.events[i].At)*time.Millisecond)%narrativeDefaultTick
+			*nextWakeup = storyScheduleMin(*nextWakeup, time.Duration(span)*time.Millisecond)
+			*nextWakeup = storyScheduleMin(*nextWakeup, tick)
 		}
 		counts[e.category()]++
 		switch e.Kind {
@@ -1107,7 +1106,6 @@ func (d *toolCallStoryDemo) renderWebRow(c *ui.Context, script *narrativeScript,
 	e := &script.events[idx]
 	t := c.Theme()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	speed := time.Duration(narrativeSpeedValue(d.speed))
 	row := d.row(narrativeRowID(script, idx))
 	o := card.ToolCallOptions{
 		Style:     prefs.selectedCardStyle(),
@@ -1123,7 +1121,7 @@ func (d *toolCallStoryDemo) renderWebRow(c *ui.Context, script *narrativeScript,
 		o.Busy, o.HideStatusText = true, true
 		o.Status = text("callBusy")
 		if span := e.At + max(clampNarrativeMs(e.Web.Wall, narrativeMinBusyMs, 1500), narrativeMinBusyMs) - d.elapsed; span > 0 {
-			*nextWakeup = storyScheduleMin(*nextWakeup, max(time.Millisecond, time.Duration(span)*time.Millisecond/speed))
+			*nextWakeup = storyScheduleMin(*nextWakeup, time.Duration(span)*time.Millisecond)
 		}
 	}
 	o.Detail = func() {
@@ -1217,8 +1215,7 @@ func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScr
 	running := d.busy(script, idx) || replayRunning
 	if d.busy(script, idx) {
 		if span := e.At + narrativeCompaction.Milliseconds() - d.elapsed; span > 0 {
-			speed := time.Duration(narrativeSpeedValue(d.speed))
-			*nextWakeup = storyScheduleMin(*nextWakeup, max(time.Millisecond, time.Duration(span)*time.Millisecond/speed))
+			*nextWakeup = storyScheduleMin(*nextWakeup, time.Duration(span)*time.Millisecond)
 		}
 	}
 	o := card.ToolCallOptions{
@@ -1286,8 +1283,7 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 	running := d.busy(script, idx) || replayRunning
 	if d.busy(script, idx) {
 		if span := e.At + max(e.Dur, narrativeMinBusyMs) - d.elapsed; span > 0 {
-			speed := time.Duration(narrativeSpeedValue(d.speed))
-			*nextWakeup = storyScheduleMin(*nextWakeup, max(time.Millisecond, time.Duration(span)*time.Millisecond/speed))
+			*nextWakeup = storyScheduleMin(*nextWakeup, time.Duration(span)*time.Millisecond)
 		}
 	}
 	o := card.ToolCallOptions{
