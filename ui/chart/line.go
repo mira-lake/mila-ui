@@ -36,7 +36,7 @@ type LineChartOptions struct {
 	OnActivate               func(pointID string) // click / Enter, distinct from inspection
 }
 
-// LineChart composes MyGo Plot, Line, Select and native legend buttons. The
+// LineChart composes MyGo axes, line paths, plot inspection and legend buttons. The
 // caller retains state; the component performs no I/O or periodic data sampling.
 func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element {
 	return trendChart(c, s, o, nil)
@@ -51,7 +51,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 	}
 	format := o.FormatValue
 	if format == nil {
-		format = func(v float64) string { return fmt.Sprintf("%g", v) }
+		format = lineFormatValue
 	}
 	t := c.Theme()
 	before := s.SelectedID()
@@ -94,6 +94,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			}
 			y, ticks = areaGeometry.scale(s, *areaOptions)
 		}
+		footer, hasMarks := trendFooter(s, areaOptions)
 		xTicks := lineXTicks(s.data.Points, xs)
 		label := func(_ chart.Side, tick chart.Tick) {
 			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.TextMuted)
@@ -101,24 +102,33 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		c.Key("plot")
 		chart.Plot(c, chart.Axes{Left: ticks, Bottom: xTicks, Label: label}, func(area ui.Element) {
 			area.Key("line-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
+			clicked := false
 			if !o.Disabled {
+				if areaGeometry == nil {
+					clicked = area.Clicked()
+					// A fast click can put both edges in one build. Use
+					// the press record even after Pressed becomes false.
+					if clicked && area.PressedInside() {
+						width := area.LayoutBounds().W
+						if x, _, over := area.PointerPosition(); over && width > 0 {
+							s.selected = chart.Nearest(xs, x/width)
+						}
+					}
+				}
 				describe := func(i int) string {
 					if areaGeometry != nil {
 						return areaReading(c, s, areaGeometry, i, format, o.Unit)
 					}
 					return s.lineReading(c, i, format, o.Unit)
 				}
-				if areaGeometry != nil {
-					areaSelect(c, area, &s.selected, xs, describe)
-				} else {
-					chart.Select(c, area, &s.selected, xs, describe)
-				}
+				areaSelect(c, area, &s.selected, xs, describe)
 			}
-			if o.OnActivate != nil && !o.Disabled && s.SelectedID() != "" && (area.Clicked() || area.Shortcut(0, ui.KeyEnter)) {
+			if o.OnActivate != nil && !o.Disabled && s.SelectedID() != "" &&
+				(clicked || (areaGeometry != nil && area.Clicked()) || area.Shortcut(0, ui.KeyEnter)) {
 				activated = s.SelectedID()
 			}
 			paint := ui.Local(area, "mila.line.paint", func() lineChartPaint { return lineChartPaint{} })
-			reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+			reduced := o.ReduceMotion || c.Preferences().ReduceMotion || (areaOptions == nil && !hasMarks)
 			paint.prepare(c.Now(), s, xs, y, reduced, areaGeometry)
 			for k, series := range s.data.Series {
 				paint.series[k].color, paint.series[k].hidden = s.lineColor(t, series), s.hidden[series.ID]
@@ -168,28 +178,6 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 
 		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 28, 12, 8).GapX(10).GapY(12)
 		// A stable footer keeps selection and tooltip size out of plot layout.
-		footer := "lineInspectHelp"
-		if areaOptions != nil && areaOptions.Mode == AreaNormalized {
-			footer = "areaNormalizedHelp"
-		}
-		visible, known := false, false
-		for _, series := range s.data.Series {
-			if s.hidden[series.ID] {
-				continue
-			}
-			visible = true
-			for _, v := range series.Values {
-				if !math.IsNaN(v) {
-					known = true
-					break
-				}
-			}
-		}
-		if !visible {
-			footer = "lineAllHidden"
-		} else if !known {
-			footer = "lineAllMissing"
-		}
 		ui.Text(c, i18n.Text(c, footer, nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).MinHeight(32)
 
 	})
@@ -202,7 +190,31 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 	return root
 }
 
+func trendFooter(s *LineChartState, area *AreaChartOptions) (message string, hasMarks bool) {
+	visible := false
+	for _, series := range s.data.Series {
+		if s.hidden[series.ID] {
+			continue
+		}
+		visible = true
+		for _, v := range series.Values {
+			if !math.IsNaN(v) {
+				if area != nil && area.Mode == AreaNormalized {
+					return "areaNormalizedHelp", true
+				}
+				return "lineInspectHelp", true
+			}
+		}
+	}
+	if !visible {
+		return "lineAllHidden", false
+	}
+	return "lineAllMissing", false
+}
+
 func lineFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+func lineFormatValue(v float64) string { return fmt.Sprintf("%g", v) }
 
 func (s *LineChartState) lineColor(t *ui.Theme, series LineChartSeries) ui.Color {
 	if series.Color != (ui.Color{}) {
@@ -264,13 +276,30 @@ func (s *LineChartState) lineScale(o LineChartOptions) (chart.Linear, []chart.Ti
 		lo, hi = o.Range.Min, o.Range.Max
 	}
 	y := chart.NewLinear(lo, hi)
-	if o.Range == nil {
+	// Native nice scales and round ticks use decimal reciprocals. Keep
+	// subnormal domains in their original scale and label the endpoints.
+	const minTickSpan = 4 * 0x1p-1022
+	if o.Range == nil && hi-lo >= minTickSpan {
 		y = y.Nice(4)
 	}
-	if o.FormatValue != nil {
-		y.Format = o.FormatValue
+	y.Format = o.FormatValue
+	// Fixed decimals at extreme magnitudes can consume the entire plot.
+	if y.Format == nil && (y.Hi-y.Lo < 1e-6 || max(math.Abs(y.Lo), math.Abs(y.Hi)) >= 1e12) {
+		y.Format = lineFormatValue
 	}
-	return y, y.Ticks(4)
+	if y.Hi-y.Lo >= minTickSpan {
+		if ticks := y.Ticks(4); len(ticks) != 0 {
+			return y, ticks
+		}
+	}
+	format := y.Format
+	if format == nil {
+		format = lineFormatValue
+	}
+	return y, []chart.Tick{
+		{At: 0, Value: y.Lo, Label: format(y.Lo)},
+		{At: 1, Value: y.Hi, Label: format(y.Hi)},
+	}
 }
 
 func lineXTicks(points []LineChartPoint, xs []float32) []chart.Tick {

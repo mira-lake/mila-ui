@@ -134,11 +134,33 @@ func TestLineChartFiniteMotionAndStates(t *testing.T) {
 	if builds != before || tt.FramePending() {
 		t.Fatal("reduced motion kept frames alive")
 	}
+	reduced = false
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if err := s.Replace(next); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("system reduced motion requested another frame")
+	}
+	tt.SetPreferences(ui.Preferences{})
+	next.Series[0].Values[1] = 70
+	if err := s.Replace(next); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.SetWindowHidden(true)
+	tt.Advance(time.Second)
+	tt.SetWindowHidden(false)
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("hidden update kept frames alive after the window returned")
+	}
 	loading = true
 	failure = "Host refresh failed"
 	s.Inspect("b")
 	tt.Frame()
-	if !tt.HasText(failure) || !tt.HasText("Output  60") {
+	if !tt.HasText(failure) || !tt.HasText("Output  70") {
 		t.Fatal("refresh states cleared accepted observations")
 	}
 }

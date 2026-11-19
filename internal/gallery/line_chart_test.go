@@ -168,3 +168,39 @@ func TestLineChartSharedReadoutFitsAndKeysWinOverRestingPointer(t *testing.T) {
 		}
 	}
 }
+
+func TestLineChartGalleryCopiedUsage(t *testing.T) {
+	var source strings.Builder
+	source.WriteString(`package input_test
+import (
+	"fmt"
+	"math"
+	"testing"
+	"github.com/egoist/mygo/ui"
+	mygochart "github.com/egoist/mygo/ui/chart"
+)
+func TestCopiedLineChartUsage(t *testing.T) {
+`)
+	for i, id := range lineChartIDs {
+		d := lineChartDemo{Missing: true}
+		setup, view, ok := strings.Cut(d.source(i, "en"), "\n// View: use c.Key before construction.\n")
+		if !ok {
+			t.Fatalf("%s has no initialization/view boundary", id)
+		}
+		fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", id)
+		source.WriteString("var model struct { Chart chart.LineChartState }\n")
+		source.WriteString("if err := func() error {\n" + setup + "\nreturn nil\n}(); err != nil { t.Fatal(err) }\n")
+		source.WriteString("ui.NewTester(func(c *ui.Context) {\n" + view + "\n}, 640, 450)\n})\n")
+	}
+	source.WriteString("}\n")
+	testCopiedUsage(t, source.String(), "TestCopiedLineChartUsage")
+}
+
+func TestLineChartGalleryUsageTracksManualUpdate(t *testing.T) {
+	d := lineChartDemo{}
+	before := d.source(0, "en")
+	d.Update++
+	if after := d.source(0, "en"); after == before {
+		t.Fatal("copied usage still contains the pre-update observations")
+	}
+}
