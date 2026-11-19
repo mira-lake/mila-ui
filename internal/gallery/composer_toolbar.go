@@ -121,6 +121,11 @@ func composerToolbarExecutionProviders(locale string) []composer.ExecutionProvid
 		{ID: "gemini-pro", Label: gpLabel, Badge: "GP", Icon: brands.Gemini()},
 		{ID: "gemini-ultra", Label: guLabel, Badge: "GU", Icon: brands.Gemini()},
 		{ID: "kimi31pro", Label: "Kimi 3.1 Pro", Icon: brands.Kimi()},
+		{ID: "qwen-code", Label: "Qwen Coder", Icon: brands.Qwen()},
+		{ID: "volcengine", Label: "Volcengine Ark", Icon: brands.Volcengine()},
+		{ID: "codex-work", Label: "Codex Work", Badge: "CW", Icon: brands.OpenAI()},
+		{ID: "claude-team", Label: "Claude Team", Badge: "CT", Icon: brands.Claude()},
+		{ID: "gemini-vertex", Label: "Gemini Vertex", Badge: "GV", Icon: brands.Gemini()},
 	}
 }
 
@@ -357,6 +362,46 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 			ProviderID: "kimi31pro", Provider: "Kimi 3.1 Pro", Meta: "256k ctx", Icon: brands.Kimi(),
 			SupportedEfforts: kimiLevels, DefaultEffort: "high", SupportsFast: false,
 		},
+
+		// Qwen Coder
+		{
+			ID: "qwen-direct/qwen3-coder-480b", Label: "Qwen3 Coder 480B", ShortLabel: "Qwen3 480B",
+			ProviderID: "qwen-code", Provider: "Qwen Coder", Meta: "256k ctx", Icon: brands.Qwen(),
+			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
+		},
+		{
+			ID: "qwen-direct/qwen3-coder-flash", Label: "Qwen3 Coder Flash", ShortLabel: "Qwen3 Flash",
+			ProviderID: "qwen-code", Provider: "Qwen Coder", Meta: "128k ctx", Icon: brands.Qwen(),
+			SupportsFast: false,
+		},
+
+		// Volcengine Ark
+		{
+			ID: "ark/doubao-seed-2.0", Label: "Doubao Seed 2.0", ShortLabel: "Doubao 2.0",
+			ProviderID: "volcengine", Provider: "Volcengine Ark", Meta: "256k ctx", Icon: brands.Volcengine(),
+			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: true,
+		},
+
+		// Codex Work [CW]
+		{
+			ID: "cw/gpt-6.2-sol", Label: "GPT-6.2 Sol (Work)", ShortLabel: "Sol (CW)",
+			ProviderID: "codex-work", Provider: "Codex Work", Meta: "1M ctx", Icon: brands.OpenAI(),
+			SupportedEfforts: codexLevels, DefaultEffort: "high", SupportsFast: true,
+		},
+
+		// Claude Team [CT]
+		{
+			ID: "ct/claude-opus-5-5", Label: "Claude Opus 5.5 (Team)", ShortLabel: "Opus (CT)",
+			ProviderID: "claude-team", Provider: "Claude Team", Meta: "1M ctx", Icon: brands.Claude(),
+			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: true,
+		},
+
+		// Gemini Vertex [GV]
+		{
+			ID: "gv/gemini-4-neon", Label: "Gemini 4 Neon (Vertex)", ShortLabel: "Neon (GV)",
+			ProviderID: "gemini-vertex", Provider: "Gemini Vertex", Meta: "2M ctx", Icon: brands.Gemini(),
+			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: true,
+		},
 	}
 
 	favRank := 0
@@ -469,7 +514,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 					btn := ui.ButtonBase(c).
 						Grow(1).MinWidth(0).Height(38).
 						Column().AlignItems(ui.Center).Justify(ui.End).Gap(4).
-						Radius(6).Disabled(ctx.Disabled).Selected(selected).
+						Radius(6).Background(ui.Transparent).Disabled(ctx.Disabled).AccessSelected(selected).
 						Label(item.Label)
 					if !ctx.Disabled {
 						btn.Cursor(ui.CursorPointer)

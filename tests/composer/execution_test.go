@@ -615,3 +615,90 @@ func TestExecutionPanelFourPermissionsGridAndCustomLevelSlot(t *testing.T) {
 		t.Fatalf("missing per-model custom level control")
 	}
 }
+
+func TestExecutionPanelProviderRailOverflowScroll(t *testing.T) {
+	providers := []composer.ExecutionProvider{
+		{ID: "p1", Label: "Codex", Icon: brands.OpenAI()},
+		{ID: "p2", Label: "Claude", Icon: brands.Claude()},
+		{ID: "p3", Label: "OpenCode", Icon: brands.OpenCode()},
+		{ID: "p4", Label: "Gemini GP", Badge: "GP", Icon: brands.Gemini()},
+		{ID: "p5", Label: "Gemini GU", Badge: "GU", Icon: brands.Gemini()},
+		{ID: "p6", Label: "Kimi", Icon: brands.Kimi()},
+		{ID: "p7", Label: "Qwen", Icon: brands.Qwen()},
+		{ID: "p8", Label: "Volcengine", Icon: brands.Volcengine()},
+		{ID: "p9", Label: "Codex Work", Badge: "CW", Icon: brands.OpenAI()},
+		{ID: "p10", Label: "Claude Team", Badge: "CT", Icon: brands.Claude()},
+		{ID: "p11", Label: "Gemini Vertex", Badge: "GV", Icon: brands.Gemini()},
+	}
+	models := []composer.ExecutionModel{
+		{ID: "m1", Label: "GPT-6.2 Sol", ProviderID: "p1", Icon: brands.OpenAI(), Favorite: true},
+		{ID: "m2", Label: "GPT-6.2 Astra", ProviderID: "p1", Icon: brands.OpenAI()},
+		{ID: "m11", Label: "Gemini 4 Vertex", ProviderID: "p11", Icon: brands.Gemini()},
+	}
+
+	execState := &composer.ExecutionState{}
+	providerID := "p1"
+	modelID := "m1"
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).FillWidth().Padding(16).Children(func() {
+			c.Key("panel-overflow")
+			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+				Providers:        providers,
+				ProviderID:       providerID,
+				OnProviderChange: func(id string) { providerID = id },
+				Models:           models,
+				ModelID:          modelID,
+				OnModelChange:    func(id string) { modelID = id },
+				OnToggleFavorite: func(string) {},
+				ReduceMotion:     true,
+			}, 600)
+		})
+	}, 660, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// Hover the leftmost provider rail to reveal the bottom micro-nudge chevron.
+	p1Btn, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+	if !ok {
+		t.Fatalf("missing Codex provider button")
+	}
+	tt.Move(p1Btn.Bounds.X+p1Btn.Bounds.W/2, p1Btn.Bounds.Y+p1Btn.Bounds.H/2)
+	tt.Frame()
+
+	downBtn, ok := tt.AccessByRole(ui.RoleButton, "Scroll providers down")
+	if !ok {
+		t.Fatalf("expected Scroll providers down micro-arrow on hovered 11-provider rail")
+	}
+	tt.ClickAt(downBtn.Bounds.X+downBtn.Bounds.W/2, downBtn.Bounds.Y+downBtn.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+
+	// After scrolling down, the upward micro-nudge chevron becomes available.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Scroll providers up"); !ok {
+		t.Fatalf("expected Scroll providers up micro-arrow after scrolling down")
+	}
+
+	// Favorites star stays pinned at the top of the rail regardless of scroll offset.
+	favBtn, ok := tt.AccessByRole(ui.RoleButton, "Favorites")
+	if !ok {
+		t.Fatalf("missing sticky Favorites button")
+	}
+	if favBtn.Bounds.Y > 40 {
+		t.Fatalf("Favorites button did not stay pinned near top of rail: %+v", favBtn.Bounds)
+	}
+
+	// Programmatically switching to the 11th provider auto-scrolls it into view.
+	providerID = "p11"
+	tt.Frame()
+	tt.Frame()
+	p11Btn, ok := tt.AccessByRole(ui.RoleButton, "Gemini Vertex")
+	if !ok {
+		t.Fatalf("missing 11th provider button")
+	}
+	if p11Btn.Bounds.Y+p11Btn.Bounds.H > 320 {
+		t.Fatalf("expected 11th provider auto-scrolled into visible rail area, got bounds=%+v", p11Btn.Bounds)
+	}
+}

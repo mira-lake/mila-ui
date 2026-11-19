@@ -1346,5 +1346,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "composerExecProviderScrollUp": "向上滚动服务商",
+  "composerExecProviderScrollDown": "向下滚动服务商"
 }

@@ -1172,5 +1172,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "composerExecProviderScrollUp": "Scroll providers up",
+  "composerExecProviderScrollDown": "Scroll providers down"
 }

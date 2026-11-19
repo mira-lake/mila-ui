@@ -133,12 +133,14 @@ type ExecutionState struct {
 	Query          string
 	ActiveProvider string
 
-	wasOpen        bool
-	highlightID    string
-	lastQuery      string
-	suppressSubmit bool
-	trigger        ui.Handle
-	searchInput    ui.Handle
+	wasOpen              bool
+	highlightID          string
+	lastQuery            string
+	suppressSubmit       bool
+	lastScrolledProvider string
+	providerScroll       ui.ScrollState
+	trigger              ui.Handle
+	searchInput          ui.Handle
 }
 
 // Close resets transient popover open state, search query, and highlight.
@@ -152,6 +154,8 @@ func (s *ExecutionState) Close() {
 	s.lastQuery = ""
 	s.highlightID = ""
 	s.suppressSubmit = false
+	s.lastScrolledProvider = ""
+	s.providerScroll = ui.ScrollState{}
 }
 
 // ExecutionOptions configures ExecutionPicker and ExecutionPanel: a unified
@@ -555,7 +559,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 		if len(o.Models) > 0 {
 			// Column 1: Optional vertical Provider Icon Rail (horizontal bar in narrow mode).
 			if hasProviders {
-				renderExecutionProviderRail(c, o, activeProvider, showFavorites, narrow, selectProvider)
+				renderExecutionProviderRail(c, state, o, activeProvider, showFavorites, narrow, selectProvider)
 				c.Key("exec-provider-divider")
 				if narrow {
 					ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.55)).AccessHidden(true)
@@ -613,6 +617,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 
 func renderExecutionProviderRail(
 	c *ui.Context,
+	state *ExecutionState,
 	o ExecutionOptions,
 	activeProvider string,
 	showFavorites bool,
@@ -625,19 +630,80 @@ func renderExecutionProviderRail(
 		railBg = ui.RGBA(255, 255, 255, 0.04)
 	}
 
+	const (
+		providerBtnSize float32 = 34
+		providerGap     float32 = 4
+		providerStride  float32 = providerBtnSize + providerGap // 38 DIP
+		verticalMaxH    float32 = 224                           // 6 visible providers before overflow
+		nudgeStep       float32 = providerStride * 2.5
+	)
+
+	// Auto-scroll the active provider into view when selection changes (e.g. via global search).
+	scrollRailTo := func(x, y float32, instant bool) {
+		if instant || o.ReduceMotion {
+			state.providerScroll.X = x
+			state.providerScroll.Y = y
+		} else {
+			state.providerScroll.ScrollTo(x, y, ui.Smooth)
+		}
+	}
+	if activeProvider != state.lastScrolledProvider {
+		activeIdx := -1
+		for i, p := range o.Providers {
+			if p.ID == activeProvider {
+				activeIdx = i
+				break
+			}
+		}
+		if activeIdx < 0 {
+			state.lastScrolledProvider = activeProvider
+		} else if narrow {
+			if state.providerScroll.MaxX > 0 {
+				itemStart := float32(activeIdx) * providerStride
+				itemEnd := itemStart + providerBtnSize
+				viewW := max(float32(160), float32(len(o.Providers))*providerStride-state.providerScroll.MaxX)
+				if itemStart < state.providerScroll.X {
+					target := max(float32(0), itemStart-14)
+					scrollRailTo(target, 0, state.lastScrolledProvider == "")
+				} else if itemEnd > state.providerScroll.X+viewW {
+					target := min(state.providerScroll.MaxX, itemEnd-viewW+14)
+					scrollRailTo(target, 0, state.lastScrolledProvider == "")
+				}
+				state.lastScrolledProvider = activeProvider
+			} else if float32(len(o.Providers))*providerStride <= 260 {
+				state.lastScrolledProvider = activeProvider
+			}
+		} else {
+			if state.providerScroll.MaxY > 0 {
+				itemTop := float32(activeIdx) * providerStride
+				itemBottom := itemTop + providerBtnSize
+				if itemTop < state.providerScroll.Y {
+					target := max(float32(0), itemTop-14)
+					scrollRailTo(0, target, state.lastScrolledProvider == "")
+				} else if itemBottom > state.providerScroll.Y+verticalMaxH {
+					target := min(state.providerScroll.MaxY, itemBottom-verticalMaxH+14)
+					scrollRailTo(0, target, state.lastScrolledProvider == "")
+				}
+				state.lastScrolledProvider = activeProvider
+			} else if float32(len(o.Providers))*providerStride <= verticalMaxH {
+				state.lastScrolledProvider = activeProvider
+			}
+		}
+	}
+
 	renderBtn := func(id, label, badge string, icon *ui.SVG, isFav, disabled bool) {
 		active := activeProvider == id
 		effDisabled := o.Disabled || disabled
 		c.Key("provider-" + id)
 
 		btn := ui.ButtonBase(c).
-			Size(34, 34).
+			Size(providerBtnSize, providerBtnSize).
 			Shrink(0).
 			Radius(8).
 			AlignItems(ui.Center).
 			Justify(ui.Center).
 			Disabled(effDisabled).
-			Selected(active).
+			AccessSelected(active).
 			Label(label).
 			Tooltip(label)
 
@@ -711,15 +777,50 @@ func renderExecutionProviderRail(
 		})
 	}
 
+	fadeMask := func(hasStart, hasEnd bool, angle float32) (ui.LinearGradient, bool) {
+		if !hasStart && !hasEnd {
+			return ui.LinearGradient{}, false
+		}
+		opaque := ui.RGB(0, 0, 0)
+		stops := make([]ui.GradientStop, 0, 4)
+		if hasStart {
+			stops = append(stops,
+				ui.GradientStop{Color: ui.Transparent, At: 0},
+				ui.GradientStop{Color: opaque, At: 0.12},
+			)
+		} else {
+			stops = append(stops, ui.GradientStop{Color: opaque, At: 0})
+		}
+		if hasEnd {
+			stops = append(stops,
+				ui.GradientStop{Color: opaque, At: 0.88},
+				ui.GradientStop{Color: ui.Transparent, At: 1},
+			)
+		} else {
+			stops = append(stops, ui.GradientStop{Color: opaque, At: 1})
+		}
+		return ui.LinearGradient{Angle: angle, Stops: stops}, true
+	}
+
 	c.Key("exec-provider-rail")
 	if narrow {
-		ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(4).AlignItems(ui.Center).Background(railBg).Children(func() {
+		hasPrev := state.providerScroll.X > 2
+		hasNext := state.providerScroll.MaxX > 2 && state.providerScroll.X < state.providerScroll.MaxX-2
+		angle := float32(90)
+		if c.Direction() == ui.RightToLeft {
+			angle = 270
+		}
+		ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(providerGap).AlignItems(ui.Center).Background(railBg).Children(func() {
 			if showFavorites {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
 				ui.Box(c).Width(1).Height(20).Shrink(0).Background(t.Border.Alpha(0.55)).AccessHidden(true)
 			}
-			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+			sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Scrollbars(false).TrackScroll(&state.providerScroll)
+			if grad, ok := fadeMask(hasPrev, hasNext, angle); ok {
+				sc.MaskLinearGradient(grad)
+			}
+			sc.Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(providerGap).Children(func() {
 					for _, p := range o.Providers {
 						renderBtn(p.ID, p.Label, p.Badge, p.Icon, false, p.Disabled)
 					}
@@ -729,17 +830,79 @@ func renderExecutionProviderRail(
 		return
 	}
 
-	ui.Column(c).Width(execProviderRailWidth).Shrink(0).Background(railBg).AlignItems(ui.Center).Padding(6, 0).Gap(4).Children(func() {
+	hasAbove := state.providerScroll.Y > 2
+	hasBelow := state.providerScroll.MaxY > 2 && state.providerScroll.Y < state.providerScroll.MaxY-2
+
+	railCol := ui.Column(c).Width(execProviderRailWidth).Shrink(0).Background(railBg).AlignItems(ui.Center).Padding(6, 0).Gap(providerGap)
+	railHovered := !o.Disabled && (railCol.Hovered() || railCol.FocusWithin())
+	railCol.Children(func() {
 		if showFavorites {
 			renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
 			ui.Box(c).Width(22).Height(1).Margin(2, 0).Background(t.Border.Alpha(0.6)).AccessHidden(true)
 		}
-		ui.Scroll(c).FillWidth().MaxHeight(execModelListMaxHeight + 24).MinHeight(0).Children(func() {
-			ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
-				for _, p := range o.Providers {
-					renderBtn(p.ID, p.Label, p.Badge, p.Icon, false, p.Disabled)
-				}
+
+		c.Key("exec-provider-scroll-wrap")
+		ui.Box(c).FillWidth().MaxHeight(verticalMaxH).MinHeight(0).Children(func() {
+			sc := ui.Scroll(c).FillWidth().MaxHeight(verticalMaxH).MinHeight(0).
+				Scrollbars(false).TrackScroll(&state.providerScroll)
+			if grad, ok := fadeMask(hasAbove, hasBelow, 180); ok {
+				sc.MaskLinearGradient(grad)
+			}
+			sc.Children(func() {
+				ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(providerGap).Children(func() {
+					for _, p := range o.Providers {
+						renderBtn(p.ID, p.Label, p.Badge, p.Icon, false, p.Disabled)
+					}
+				})
 			})
+
+			// Hover micro-nudge chevrons when providers overflow vertically.
+			if railHovered && hasAbove {
+				c.Key("exec-provider-nudge-up")
+				nudgeBg := t.Background.Alpha(0.9)
+				if t.Dark {
+					nudgeBg = ui.RGBA(28, 28, 32, 0.92)
+				}
+				up := ui.ButtonBase(c).Absolute().Top(1).Start(8).Size(28, 14).Radius(7).
+					Background(nudgeBg).Border(1, t.Border.Alpha(0.65)).
+					AlignItems(ui.Center).Justify(ui.Center).
+					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
+					Label(i18n.Text(c, "composerExecProviderScrollUp", nil))
+				if up.Hovered() {
+					up.Background(t.SurfaceHover)
+				}
+				up.OnClick(func() {
+					target := max(float32(0), state.providerScroll.Y-nudgeStep)
+					scrollRailTo(0, target, false)
+					c.Invalidate()
+				})
+				up.Children(func() {
+					ui.Icon(c, icons.ChevronUp()).Size(10, 10).TextColor(t.TextMuted).AccessHidden(true)
+				})
+			}
+			if railHovered && hasBelow {
+				c.Key("exec-provider-nudge-down")
+				nudgeBg := t.Background.Alpha(0.9)
+				if t.Dark {
+					nudgeBg = ui.RGBA(28, 28, 32, 0.92)
+				}
+				down := ui.ButtonBase(c).Absolute().Bottom(1).Start(8).Size(28, 14).Radius(7).
+					Background(nudgeBg).Border(1, t.Border.Alpha(0.65)).
+					AlignItems(ui.Center).Justify(ui.Center).
+					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
+					Label(i18n.Text(c, "composerExecProviderScrollDown", nil))
+				if down.Hovered() {
+					down.Background(t.SurfaceHover)
+				}
+				down.OnClick(func() {
+					target := min(state.providerScroll.MaxY, state.providerScroll.Y+nudgeStep)
+					scrollRailTo(0, target, false)
+					c.Invalidate()
+				})
+				down.Children(func() {
+					ui.Icon(c, icons.ChevronDown()).Size(10, 10).TextColor(t.TextMuted).AccessHidden(true)
+				})
+			}
 		})
 	})
 }
@@ -876,6 +1039,8 @@ func renderExecutionModelList(
 			c.Key(model.ID)
 			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Radius(7).AlignItems(ui.Center).Gap(2)
 			switch {
+			case !disabled && rowWrap.Pressed():
+				rowWrap.Background(t.SurfacePressed)
 			case selected:
 				rowWrap.Background(t.Accent.Alpha(0.11))
 			case highlighted:
@@ -892,20 +1057,18 @@ func renderExecutionModelList(
 					Padding(6, 8).
 					Gap(8).
 					Radius(7).
+					Background(ui.Transparent).
 					AlignItems(ui.Center).
 					Justify(ui.Start).
 					Disabled(disabled).
 					Role(ui.RoleOption).
-					Selected(selected).
+					AccessSelected(selected).
 					Label(model.Label)
 
 				if disabled {
 					row.Opacity(0.55)
 				} else {
 					row.Cursor(ui.CursorPointer)
-					if row.Pressed() {
-						row.Background(t.SurfacePressed)
-					}
 					row.OnClick(func() { selectModel(model.ID) })
 				}
 
@@ -955,9 +1118,10 @@ func renderExecutionModelList(
 						favLabel = i18n.Text(c, "composerExecUnpinFavorite", map[string]any{"label": model.Label})
 					}
 					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(4).Radius(5).Shrink(0).
+						Background(ui.Transparent).
 						AlignItems(ui.Center).Justify(ui.Center).
 						Cursor(ui.CursorPointer).TabStop(false).
-						Label(favLabel).Tooltip(favLabel).Selected(model.Favorite)
+						Label(favLabel).Tooltip(favLabel).AccessSelected(model.Favorite)
 					starColor := t.TextMuted.Alpha(0.6)
 					if model.Favorite {
 						starColor = execStarGold
