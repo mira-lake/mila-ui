@@ -20,7 +20,7 @@ const (
 )
 
 func toolCallIconColor(t *ui.Theme, kind toolIconKind) ui.Color {
-	return card.ToolIconColor(t, kind)
+	return card.ToolIconTint(t, kind, float32(defaultToolIconIntensity/100))
 }
 
 // Recorded materials and the reference card use the same outcome styling.

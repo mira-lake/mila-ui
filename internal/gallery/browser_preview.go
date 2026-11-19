@@ -507,12 +507,12 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				for _, tone := range card.ToolIconTones() {
-					col := card.ToolIconColor(t, tone).Mix(t.TextMuted, .28)
+					col := toolCallIconColor(t, tone)
 					ui.Box(c).Size(10, 10).Radius(5).Background(col).AccessHidden(true)
 				}
 			})
 			card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callHeadEditName"), Icon: icons.FilePenLine(),
-				IconColor: card.ToolIconColor(t, card.ToolIconMutate), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
+				IconColor: toolCallIconColor(t, toolIconMutate), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
 		})
 		return
 	case "tool-call-story":
