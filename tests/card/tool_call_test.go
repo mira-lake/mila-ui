@@ -192,6 +192,16 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	if tint.A == 0 || card.ToolIconColor(ui.LightTheme(), card.ToolIconNeutral).A != 0 {
 		t.Fatal("unexpected ToolIconColor zero/non-zero behavior")
 	}
+	if got := card.ToolIconTint(ui.LightTheme(), card.ToolIconExecute, 0); got != (ui.Color{}) {
+		t.Fatalf("zero intensity should return monochrome zero color, got %v", got)
+	}
+	if got := card.ToolIconTint(ui.LightTheme(), card.ToolIconExecute, 1.5); got != tint {
+		t.Fatalf("intensity >= 1 should clamp to ToolIconColor, got %v want %v", got, tint)
+	}
+	mid := card.ToolIconTint(ui.LightTheme(), card.ToolIconExecute, 0.5)
+	if mid.A == 0 || mid == tint || mid == ui.LightTheme().TextMuted {
+		t.Fatalf("intermediate intensity should blend between TextMuted and base tone, got %v", mid)
+	}
 	for _, th := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
 		seen := map[ui.Color]bool{}
 		tones := card.ToolIconTones()

@@ -1,14 +1,18 @@
 package gallery
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
+
+const defaultToolIconIntensity = 55.0
 
 type toolSemanticSection int
 
@@ -29,14 +33,14 @@ type toolSemanticCategory struct {
 // Flat 13-category tool-head taxonomy for read/search/edit/command/web/MCP/agent/
 // reasoning/planning and event categories. Every category is independently
 // tintable; defaults keep resting chrome restrained to four quiet hue families
-// plus monochrome for neutral/event categories.
+// plus monochrome for infrastructure and event categories.
 var toolSemanticCategories = [...]toolSemanticCategory{
 	{"read", toolSectionCore, "callIconCatRead", "callIconCatReadEx", icons.FileText, card.ToolIconInspect},
 	{"search", toolSectionCore, "callIconCatSearch", "callIconCatSearchEx", icons.Search, card.ToolIconInspect},
 	{"edit", toolSectionCore, "callIconCatEdit", "callIconCatEditEx", icons.FilePenLine, card.ToolIconMutate},
 	{"command", toolSectionCore, "callIconCatCommand", "callIconCatCommandEx", icons.Terminal, card.ToolIconExecute},
-	{"web", toolSectionCore, "callIconCatWeb", "callIconCatWebEx", icons.Globe, card.ToolIconTeal},
-	{"mcp", toolSectionCore, "callIconCatMCP", "callIconCatMCPEx", icons.Plug, card.ToolIconIndigo},
+	{"web", toolSectionCore, "callIconCatWeb", "callIconCatWebEx", icons.Globe, card.ToolIconInspect},
+	{"mcp", toolSectionCore, "callIconCatMCP", "callIconCatMCPEx", icons.Plug, card.ToolIconNeutral},
 	{"agent", toolSectionCore, "callIconCatAgent", "callIconCatAgentEx", icons.Send, card.ToolIconMutate},
 	{"think", toolSectionCore, "callIconCatThink", "callIconCatThinkEx", icons.Sparkles, card.ToolIconThink},
 	{"plan", toolSectionCore, "callIconCatPlan", "callIconCatPlanEx", icons.ListTodo, card.ToolIconThink},
@@ -58,6 +62,7 @@ func toolSemanticCategoryIndex(id string) int {
 type toolCallIconSettings struct {
 	initialized   bool
 	globalEnabled bool
+	intensity     float64 // 0..100 percentage scaling via card.ToolIconTint
 	tones         [len(toolSemanticCategories)]card.ToolIconTone
 }
 
@@ -71,6 +76,7 @@ func (s *toolCallIconSettings) ensureInit() {
 func (s *toolCallIconSettings) reset() {
 	s.initialized = true
 	s.globalEnabled = true
+	s.intensity = defaultToolIconIntensity
 	for i, cat := range toolSemanticCategories {
 		s.tones[i] = cat.defaultTone
 	}
@@ -80,7 +86,7 @@ func (s *toolCallIconSettings) isDefault() bool {
 	if !s.initialized {
 		return true
 	}
-	if !s.globalEnabled {
+	if !s.globalEnabled || math.Round(s.intensity) != defaultToolIconIntensity {
 		return false
 	}
 	for i, cat := range toolSemanticCategories {
@@ -91,9 +97,19 @@ func (s *toolCallIconSettings) isDefault() bool {
 	return true
 }
 
-func (s *toolCallIconSettings) tintedCount() int {
+func (s *toolCallIconSettings) effectiveIntensity() float32 {
 	s.ensureInit()
-	if !s.globalEnabled {
+	if !s.globalEnabled || s.intensity <= 0 {
+		return 0
+	}
+	if s.intensity >= 100 {
+		return 1
+	}
+	return float32(s.intensity / 100.0)
+}
+
+func (s *toolCallIconSettings) tintedCount() int {
+	if s.effectiveIntensity() <= 0 {
 		return 0
 	}
 	n := 0
@@ -106,15 +122,15 @@ func (s *toolCallIconSettings) tintedCount() int {
 }
 
 func (s *toolCallIconSettings) colorForCategory(t *ui.Theme, catID string) ui.Color {
-	s.ensureInit()
-	if !s.globalEnabled {
+	intensity := s.effectiveIntensity()
+	if intensity <= 0 {
 		return ui.Color{}
 	}
 	idx := toolSemanticCategoryIndex(catID)
 	if idx < 0 {
 		return ui.Color{}
 	}
-	return card.ToolIconColor(t, s.tones[idx])
+	return card.ToolIconTint(t, s.tones[idx], intensity)
 }
 
 func toolIconSwatchNameKey(tone card.ToolIconTone) string {
@@ -146,7 +162,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
-	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(16).Children(func() {
+	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(14).Children(func() {
 		// Global master control + reset row.
 		ui.Row(c.Key("master")).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(200).Gap(2).Children(func() {
@@ -165,6 +181,30 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 				toggle.Switch(c.Key("global-switch"), &s.globalEnabled, toggle.SwitchOptions{
 					Label: text("callIconSettingsMaster"),
 				})
+			})
+		})
+
+		// Global tint intensity ("颜色浓度") slider: smoothly dials all hues from 0% monochrome to 100% clear.
+		pct := int(math.Round(s.intensity))
+		intensityColor := t.Text.Mix(t.TextMuted, .18)
+		if !s.globalEnabled {
+			intensityColor = t.TextMuted.Alpha(.62)
+		}
+		ui.Column(c.Key("intensity")).FillWidth().MinWidth(0).Padding(10, 12, 8).Gap(2).Radius(8).
+			Background(t.Surface.Alpha(.30)).Border(1, t.Border.Alpha(.48)).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				ui.Text(c, text("callIconIntensityLabel")).FontSize(12).FontWeight(600).TextColor(intensityColor)
+				ui.Text(c, fmt.Sprintf("%d%%", pct)).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(t.TextMuted)
+			})
+			slider.Slider(c.Key("intensity-slider"), &s.intensity, 0, 100, slider.SliderOptions{
+				Label:    text("callIconIntensityLabel"),
+				Step:     5,
+				Disabled: !s.globalEnabled,
+				Marks: []slider.SliderMark{
+					{Value: 0, Label: text("callIconIntensityNone")},
+					{Value: 50, Label: text("callIconIntensitySoft")},
+					{Value: 100, Label: text("callIconIntensityClear")},
+				},
 			})
 		})
 
@@ -207,10 +247,11 @@ func (s *toolCallIconSettings) renderLivePreview(c *ui.Context) {
 		surface = t.Surface.Alpha(.46)
 	}
 	statusText := galleryText(locale, "callIconPreviewStateOff")
-	if s.globalEnabled {
+	if s.effectiveIntensity() > 0 {
 		statusText = galleryText(locale, "callIconPreviewStateOn", map[string]any{
-			"tinted": s.tintedCount(),
-			"total":  len(toolSemanticCategories),
+			"tinted":    s.tintedCount(),
+			"total":     len(toolSemanticCategories),
+			"intensity": int(math.Round(s.intensity)),
 		})
 	}
 	ui.Column(c.Key("preview")).FillWidth().MinWidth(0).Padding(10, 12, 12).Gap(6).Radius(10).
@@ -240,6 +281,7 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 	t := c.Theme()
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
+	eff := s.effectiveIntensity()
 
 	ui.Column(c.Key("section-" + key)).FillWidth().MinWidth(0).Gap(6).Children(func() {
 		ui.Text(c, title).FontSize(11).FontWeight(600).TextColor(t.TextMuted).PaddingStart(2)
@@ -280,6 +322,8 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 					})
 
 					// Neutral ("none") + 8 curated dual-theme swatches + compact current tone name.
+					// Unselected swatches soften slightly so 13 rows never feel visually noisy,
+					// and swatch dots gently follow the global intensity slider.
 					ui.Row(c.Key("swatches")).Shrink(0).Wrap().Gap(5).AlignItems(ui.Center).Children(func() {
 						swatch := func(tone card.ToolIconTone) {
 							swatchName := text(toolIconSwatchNameKey(tone))
@@ -288,13 +332,16 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 							btn := ui.ButtonBase(c.Key(int(tone))).Role(ui.RoleRadio).Checked(selected).Label(label).Tooltip(swatchName).
 								Size(22, 22).Radius(11).Center().Cursor(ui.CursorPointer).Disabled(!s.globalEnabled)
 							base := card.ToolIconColor(t, tone)
-							dim := !s.globalEnabled
+							dim := eff <= 0
+							// Keep swatches identifiable even at low intensity while dialing visual warmth.
+							swatchBlend := float32(0.32) + 0.56*eff
 							if selected {
 								ring := t.TextMuted.Alpha(.65)
 								bg := t.Text.Alpha(.07)
 								if base.A != 0 && !dim {
-									ring = base.Alpha(.82)
-									bg = base.Alpha(.14)
+									accent := t.TextMuted.Mix(base, swatchBlend)
+									ring = accent.Alpha(.84)
+									bg = accent.Alpha(.14)
 								}
 								btn.Border(1.5, ring).Background(bg)
 							} else if btn.Hovered() {
@@ -311,9 +358,11 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 									}
 									ui.Icon(c, icons.Ban()).Size(11, 11).TextColor(ink).AccessHidden(true)
 								} else {
-									fill := base.Mix(t.TextMuted, .22)
+									fill := t.TextMuted.Mix(base, swatchBlend)
 									if dim {
-										fill = fill.Alpha(.40)
+										fill = fill.Alpha(.38)
+									} else if !selected && !btn.Hovered() {
+										fill = fill.Alpha(.72)
 									}
 									ui.Box(c).Size(11, 11).Radius(5.5).Background(fill).AccessHidden(true)
 								}
@@ -324,7 +373,7 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 							swatch(tone)
 						}
 						caption := text(toolIconSwatchNameKey(curTone))
-						if !s.globalEnabled {
+						if eff <= 0 {
 							caption = text("callIconSwatchOff")
 						}
 						ui.Text(c, caption).FontSize(11).TextColor(t.TextMuted).MinWidth(38).PaddingStart(3).SingleLine()

@@ -944,6 +944,38 @@ func (msgs Messages) CallIconSettingsReset() string {
 	return Catalog.Format(msgs.locale, "callIconSettingsReset", nil)
 }
 
+// CallIconIntensityLabel returns a localized message.
+func CallIconIntensityLabel() string { return In(i18n.Locale()).CallIconIntensityLabel() }
+
+// CallIconIntensityLabel returns a localized message.
+func (msgs Messages) CallIconIntensityLabel() string {
+	return Catalog.Format(msgs.locale, "callIconIntensityLabel", nil)
+}
+
+// CallIconIntensityNone returns a localized message.
+func CallIconIntensityNone() string { return In(i18n.Locale()).CallIconIntensityNone() }
+
+// CallIconIntensityNone returns a localized message.
+func (msgs Messages) CallIconIntensityNone() string {
+	return Catalog.Format(msgs.locale, "callIconIntensityNone", nil)
+}
+
+// CallIconIntensitySoft returns a localized message.
+func CallIconIntensitySoft() string { return In(i18n.Locale()).CallIconIntensitySoft() }
+
+// CallIconIntensitySoft returns a localized message.
+func (msgs Messages) CallIconIntensitySoft() string {
+	return Catalog.Format(msgs.locale, "callIconIntensitySoft", nil)
+}
+
+// CallIconIntensityClear returns a localized message.
+func CallIconIntensityClear() string { return In(i18n.Locale()).CallIconIntensityClear() }
+
+// CallIconIntensityClear returns a localized message.
+func (msgs Messages) CallIconIntensityClear() string {
+	return Catalog.Format(msgs.locale, "callIconIntensityClear", nil)
+}
+
 // CallIconPreviewLabel returns a localized message.
 func CallIconPreviewLabel() string { return In(i18n.Locale()).CallIconPreviewLabel() }
 
@@ -953,13 +985,13 @@ func (msgs Messages) CallIconPreviewLabel() string {
 }
 
 // CallIconPreviewStateOn returns a localized message.
-func CallIconPreviewStateOn(tinted string, total string) string {
-	return In(i18n.Locale()).CallIconPreviewStateOn(tinted, total)
+func CallIconPreviewStateOn(tinted string, total string, intensity string) string {
+	return In(i18n.Locale()).CallIconPreviewStateOn(tinted, total, intensity)
 }
 
 // CallIconPreviewStateOn returns a localized message.
-func (msgs Messages) CallIconPreviewStateOn(tinted string, total string) string {
-	return Catalog.Format(msgs.locale, "callIconPreviewStateOn", map[string]any{"tinted": tinted, "total": total})
+func (msgs Messages) CallIconPreviewStateOn(tinted string, total string, intensity string) string {
+	return Catalog.Format(msgs.locale, "callIconPreviewStateOn", map[string]any{"tinted": tinted, "total": total, "intensity": intensity})
 }
 
 // CallIconPreviewStateOff returns a localized message.
