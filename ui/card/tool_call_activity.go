@@ -48,3 +48,37 @@ func toolCallActivity(c *ui.Context, root ui.Element) {
 		p.AnimationFrameRate(30)
 	})
 }
+
+// toolCallRecapBeam leaves the reading surface untouched. A short band of
+// light crosses the bottom edge and fades as it clears each rounded corner.
+func toolCallRecapBeam(c *ui.Context, head ui.Element) {
+	if c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
+		return
+	}
+	t := c.Theme()
+	cool := t.Focus.Mix(t.TextMuted, .26)
+	warm := t.Accent.Mix(cool, .52)
+	stops := []ui.GradientStop{
+		{At: 0, Color: cool.Alpha(0)}, {At: .33, Color: cool.Alpha(.34)},
+		{At: .59, Color: cool.Mix(t.Text, .34).Alpha(.68)},
+		{At: .74, Color: warm.Alpha(.46)}, {At: 1, Color: warm.Alpha(0)},
+	}
+	halo := ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+		{At: 0, Color: cool.Alpha(0)}, {At: .58, Color: cool.Alpha(.13)}, {At: 1, Color: warm.Alpha(0)},
+	}}
+	head.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		v := p.Visible()
+		if r.W <= 2 || r.H <= 2 || max(v.X, r.X) >= min(v.X+v.W, r.X+r.W) || max(v.Y, r.Y) >= min(v.Y+v.H, r.Y+r.H) {
+			return
+		}
+		const period = 3900 * time.Millisecond
+		phase := float32(p.Now().UnixNano()%int64(period)) / float32(period)
+		w := min(130, r.W*.34)
+		x := r.X - w + phase*(r.W+w)
+		p.Clip(r, 5, func() {
+			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 3, W: w, H: 3}, halo, 0)
+			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 1.5, W: w, H: 1.5}, ui.LinearGradient{Angle: 90, Stops: stops}, 0)
+		})
+		p.AnimationFrameRate(30)
+	})
+}

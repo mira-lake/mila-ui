@@ -644,6 +644,38 @@ func (msgs Messages) CallHeadServerErrorName() string {
 	return Catalog.Format(msgs.locale, "callHeadServerErrorName", nil)
 }
 
+// CallHeadRecapName returns a localized message.
+func CallHeadRecapName() string { return In(i18n.Locale()).CallHeadRecapName() }
+
+// CallHeadRecapName returns a localized message.
+func (msgs Messages) CallHeadRecapName() string {
+	return Catalog.Format(msgs.locale, "callHeadRecapName", nil)
+}
+
+// CallRecapGenerating returns a localized message.
+func CallRecapGenerating() string { return In(i18n.Locale()).CallRecapGenerating() }
+
+// CallRecapGenerating returns a localized message.
+func (msgs Messages) CallRecapGenerating() string {
+	return Catalog.Format(msgs.locale, "callRecapGenerating", nil)
+}
+
+// CallRecapMissing returns a localized message.
+func CallRecapMissing() string { return In(i18n.Locale()).CallRecapMissing() }
+
+// CallRecapMissing returns a localized message.
+func (msgs Messages) CallRecapMissing() string {
+	return Catalog.Format(msgs.locale, "callRecapMissing", nil)
+}
+
+// CallRecapReplay returns a localized message.
+func CallRecapReplay() string { return In(i18n.Locale()).CallRecapReplay() }
+
+// CallRecapReplay returns a localized message.
+func (msgs Messages) CallRecapReplay() string {
+	return Catalog.Format(msgs.locale, "callRecapReplay", nil)
+}
+
 // CallHeadRetryName returns a localized message.
 func CallHeadRetryName() string { return In(i18n.Locale()).CallHeadRetryName() }
 

@@ -639,6 +639,9 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					}
 					return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.Dispatch.Title, text(statusKey)}, " ")
 				}
+				if key == "callHeadRecap" {
+					return text("callHeadRecapName") + " " + m.recap.Summary + " " + text("callDone") + " 4.3 s"
+				}
 				if key == "callHeadCompact" {
 					return text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 101.587 s"
 				}

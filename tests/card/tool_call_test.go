@@ -131,3 +131,46 @@ func TestRetryFieldLivesAcrossTheHeaderUntilTheWaitEnds(t *testing.T) {
 		}
 	}
 }
+
+func TestRecapBeamStaysAtTheBottomOfTheGeneratingHeader(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		var reading card.RecapState
+		busy := true
+		builds := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			builds++
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				card.Recap(c, &reading, card.ToolCallOptions{Name: "/recap", Summary: "Codex", Busy: busy})
+			})
+		}, 420, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		row, ok := tt.Find("/recap Codex")
+		if !ok {
+			t.Fatal("missing header")
+		}
+		first := bytes.Clone(tt.Image().Pix)
+		buildCount := builds
+		bottom := int(row.Y + row.H)
+		moved := false
+		for range 9 {
+			tt.Advance(400 * time.Millisecond)
+			frame := tt.Image()
+			for y := int(row.Y) + 1; y < bottom; y++ {
+				i, j := frame.PixOffset(50, y), frame.PixOffset(337, y)
+				changed := !bytes.Equal(first[i:j], frame.Pix[i:j])
+				if changed && y < bottom-3 {
+					t.Fatal("beam entered the reading surface")
+				}
+				moved = moved || changed
+			}
+		}
+		if reduced == moved || builds != buildCount {
+			t.Fatalf("reduced=%t moving=%t builds=%d want %d", reduced, moved, builds, buildCount)
+		}
+		busy = false
+		tt.Frame()
+		tt.Advance(time.Second)
+		if tt.FramePending() {
+			t.Fatal("settled recap kept requesting frames")
+		}
+	}
+}

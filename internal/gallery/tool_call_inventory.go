@@ -75,6 +75,7 @@ var recordedToolHeads = [...]recordedToolHead{
 	{runtimeTools, "callHeadMcp", icons.Plug},
 	{runtimeTools, "callHeadUnrecognized", icons.Box},
 	{sessionEvents, "callHeadCompact", icons.Layers},
+	{sessionEvents, "callHeadRecap", icons.BookOpenText},
 	{deliveryTools, "callHeadProposal", icons.Lightbulb},
 	{fileTools, "callHeadWrite", icons.FilePenLine},
 	{fileTools, "callHeadDelete", icons.Trash2},
@@ -128,6 +129,7 @@ type inventoryMaterial struct {
 	question     *recordedQuestion
 	eventMessage string
 	retry        *capacityRetry
+	recap        *recapResult
 }
 
 func (m inventoryMaterial) inputLanguage() string {
@@ -168,6 +170,11 @@ var inventoryMaterials = func() map[string]inventoryMaterial {
 			decodeRecord(m.Input, &request)
 			decodeRecord(m.Output, &receipt)
 			m.StartedAt, m.CompletedAt = request.StartedAt, receipt.CompletedAt
+		case "callHeadRecap":
+			if m.Output != "" {
+				m.recap = &recapResult{}
+				decodeRecord(m.Output, m.recap)
+			}
 		case "callHeadRetry":
 			m.retry = readCapacityRetry(m)
 		case "callHeadNotify", "callHeadServerError":
@@ -210,6 +217,9 @@ func (h recordedToolHead) inCustomView(m inventoryMaterial) bool {
 }
 
 func (m inventoryMaterial) headerSummary(locale string) string {
+	if m.recap != nil && m.recap.Summary != "" {
+		return m.recap.Summary
+	}
 	if m.eventMessage != "" {
 		return m.eventMessage
 	}
@@ -302,6 +312,10 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	}
 	if head.key == "callHeadPermission" && classified {
 		d.commandApproval.render(c, nameWidth, m, state)
+		return
+	}
+	if head.key == "callHeadRecap" && classified {
+		d.recap.render(c.Key(head.key), nameWidth, m)
 		return
 	}
 	if m.Compaction != nil && classified {

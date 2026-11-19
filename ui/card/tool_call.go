@@ -39,6 +39,8 @@ type ToolCallOptions struct {
 	HideStatusText                     bool
 	// CompactionField gives the disclosure the pixel surface used for context compaction.
 	CompactionField bool
+	// RecapBeam gives a generating conversation recap a narrow light along the lower header edge.
+	RecapBeam bool
 	// RetryField paints a continuous neutral pixel sweep across the busy header.
 	RetryField bool
 	// PixelOutline selects RetryField for callers using the earlier preview.
@@ -59,7 +61,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(6).Background(fill).Border(1, edge).Role(ui.RoleGroup)
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
-	activeOutline := o.Busy && !o.CompactionField && !o.RetryField && !o.PixelOutline
+	activeOutline := o.Busy && !o.RecapBeam && !o.CompactionField && !o.RetryField && !o.PixelOutline
 	if activeOutline && !showingDetail {
 		toolCallActivity(c, root)
 	}
@@ -114,6 +116,8 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	}
 	retry := o.RetryField || o.PixelOutline
 	switch {
+	case o.RecapBeam && o.Busy:
+		toolCallRecapBeam(c, head)
 	case retry && o.Busy:
 		button.RetryField(c, head)
 	case o.CompactionField && !retry:
