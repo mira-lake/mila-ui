@@ -118,7 +118,7 @@ func (d *areaChartDemo) source(index int, language string) string {
 	key := areaCodeKey{areaDemoKey{language, index, d.Update, d.Missing, d.Zero, d.Negative}, d.Reduced, d.Disabled, d.Points, d.Mode}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Retain one chart.AreaChartState per chart on the original window model.\n// Initialize or update outside View, on the UI thread.\nsnapshot := chart.AreaChartSnapshot{\n    Points: []chart.AreaChartPoint{\n")
+		b.WriteString("// Import github.com/egoist/mygo/ui/chart as mygochart.\n// Retain one chart.AreaChartState per chart on the original window model.\n// Initialize or update outside View, on the UI thread.\nsnapshot := chart.AreaChartSnapshot{\n    Points: []chart.AreaChartPoint{\n")
 		data := areaFixture(index, d.Update, d.Missing, d.Zero, d.Negative, language)
 		if d.Mode == 3 {
 			data = uichart.AreaChartSnapshot{}
@@ -140,9 +140,9 @@ func (d *areaChartDemo) source(index int, language string) string {
 		}
 		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nc.Key(\"area-chart\")\nchart.AreaChart(c, &model.Chart, chart.AreaChartOptions{\n    LineChartOptions: chart.LineChartOptions{\n")
 		o := d.options(index, language)
-		curve := "chart.CurveMonotone"
+		curve := "mygochart.CurveMonotone"
 		if index == 0 {
-			curve = "chart.CurveLinear"
+			curve = "mygochart.CurveLinear"
 		}
 		fmt.Fprintf(&b, "        Label: %q, Description: %q, Unit: %q, Height: 250,\n        Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n        Loading: %t, Error: %q,\n        FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.1f\", v) },\n    },\n    Mode: %s, Gradient: %t,\n})", o.Label, o.Description, o.Unit, curve, o.ShowPoints, o.Disabled, o.ReduceMotion, o.Loading, o.Error, []string{"chart.AreaOverlay", "chart.AreaStacked", "chart.AreaNormalized"}[o.Mode], o.Gradient)
 		return b.String()

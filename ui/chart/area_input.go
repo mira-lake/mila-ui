@@ -33,7 +33,7 @@ func areaSelect(c *ui.Context, area ui.Element, index *int, xs []float32, descri
 		*index = 0
 	case area.Shortcut(0, ui.KeyEnd):
 		*index = n - 1
-	case area.Shortcut(0, ui.KeyEscape):
+	case *index >= 0 && area.Shortcut(0, ui.KeyEscape):
 		*index = -1
 	default:
 		keyboard = false
@@ -41,12 +41,14 @@ func areaSelect(c *ui.Context, area ui.Element, index *int, xs []float32, descri
 	// A generic focusable element otherwise translates Space to Clicked.
 	area.Shortcut(0, ui.KeySpace)
 	x, y, over := area.PointerPosition()
-	r := area.Bounds()
-	wx, wy := r.X+x, r.Y+y
+	// Hit lookup uses the pointer's local axes. Movement is tracked in
+	// window coordinates so a host transform does not imitate input.
+	width := area.LayoutBounds().W
+	wx, wy := area.LocalToWindow(x, y)
 	moved := !st.known || wx != st.x || wy != st.y
 	if !keyboard {
-		if over && r.W > 0 && (moved || area.Pressed()) {
-			*index = chart.Nearest(xs, x/r.W)
+		if over && width > 0 && (moved || area.Pressed() && area.PressedInside()) {
+			*index = chart.Nearest(xs, x/width)
 		} else if !over && st.over && moved {
 			*index = -1
 		}

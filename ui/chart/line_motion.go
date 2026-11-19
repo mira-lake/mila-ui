@@ -25,6 +25,7 @@ type linePaintSeries struct {
 // Paint-only finite motion keeps the retained view at rest. The cache holds
 // only the current snapshot's paths, never a history of samples or UI elements.
 type lineChartPaint struct {
+	areaOwner  *LineChartState
 	revision   uint64
 	visibility uint64
 	kind       uint8
@@ -54,11 +55,14 @@ func lineMix(a, b linePaintPoint, q float32) linePaintPoint {
 
 func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32, y chart.Linear, reduced bool, geometry *areaChartGeometry) {
 	kind, visibility := uint8(0), uint64(0)
+	var areaOwner *LineChartState
 	if geometry != nil {
 		kind = uint8(geometry.mode) + 1
 		visibility = geometry.visibility
+		areaOwner = s
 	}
-	if m.kind != kind || m.visibility != visibility || m.revision != s.revision || m.lo != y.Lo || m.hi != y.Hi {
+	// Equal revisions can belong to different host states at the same plot.
+	if m.areaOwner != areaOwner || m.kind != kind || m.visibility != visibility || m.revision != s.revision || m.lo != y.Lo || m.hi != y.Hi {
 		old := make(map[string]map[string]linePaintPoint, len(m.series))
 		q := m.progress(now)
 		for _, series := range m.series {
@@ -69,7 +73,7 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 			old[series.id] = points
 		}
 		m.enter = m.revision == 0
-		m.kind, m.visibility = kind, visibility
+		m.areaOwner, m.kind, m.visibility = areaOwner, kind, visibility
 		m.revision, m.lo, m.hi, m.started = s.revision, y.Lo, y.Hi, now
 		m.ids = make([]string, len(xs))
 		for i, point := range s.data.Points {
