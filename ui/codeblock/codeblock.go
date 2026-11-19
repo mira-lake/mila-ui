@@ -136,7 +136,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find
 				return b
 			}
 			if o.Controls {
-				find = button("find", i18n.Text(c, "codeBlockFind", nil), icons.Search(), false, nil)
+				find = button("find", i18n.Text(c, "codeBlockFind", nil), icons.Search(), false, nil).Disabled(o.Collapsible && s.Collapsed)
 				button("wrap", i18n.Text(c, "codeBlockWrap", nil), icons.WrapText(), s.Wrap, func() { s.Wrap = !s.Wrap })
 				button("numbers", i18n.Text(c, "codeBlockNumbers", nil), icons.ListOrdered(), s.LineNumbers, func() { s.LineNumbers = !s.LineNumbers })
 			}

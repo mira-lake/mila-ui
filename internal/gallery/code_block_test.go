@@ -88,6 +88,40 @@ func TestCodeBlockGalleryOriginalCopyAndIndependentLanguages(t *testing.T) {
 	}
 }
 
+func TestCodeBlockGalleryDisablesFindWhileCollapsed(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeBlock-06")
+	tt := ui.NewTester(s.View, 1280, 900)
+	reader := s.CodeBlocks.Forms[5].reader(5)
+	if err := tt.Click("收起代码"); err != nil {
+		t.Fatal(err)
+	}
+	action, ok := tt.AccessByRole(ui.RoleButton, "查找代码")
+	if !reader.Collapsed || !ok || !action.Disabled {
+		t.Fatal("collapsed code must expose Find as disabled")
+	}
+	if err := tt.Click("复制原文"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != reader.Source() {
+		t.Fatal("collapsed code did not copy the original source")
+	}
+	if err := tt.Click("展开代码"); err != nil {
+		t.Fatal(err)
+	}
+	if _, open := tt.Find("查找内容"); open {
+		t.Fatal("expansion unexpectedly exposed an open find panel")
+	}
+	if err := tt.Click("查找代码"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("查找内容") {
+		t.Fatal("Find did not focus the query after expansion")
+	}
+}
+
 func TestCodeBlockGalleryUpdatesUsageAndHiddenReadingState(t *testing.T) {
 	s := New()
 	defer s.Close()
