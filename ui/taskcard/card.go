@@ -18,6 +18,7 @@ type State struct {
 	Expanded bool
 	Scroll   ui.ScrollState
 	trigger  ui.Handle
+	signal   dispatchSignal
 }
 
 // Labels contains caller-localized UI copy. Zero values use English defaults.
@@ -46,6 +47,9 @@ type Options struct {
 	MaxWidth     float32
 	ReduceMotion bool
 	Content      func()
+	// ToolName opts a sent occurrence into the shared tool row. NameWidth aligns adjacent tool rows.
+	ToolName  string
+	NameWidth float32
 }
 
 // Card renders a compact dispatch with independent disclosure and operation
@@ -54,6 +58,9 @@ type Options struct {
 // toggle disclosure or scroll to end.
 // There are no timers, polling, percentage guesses or session-state inference.
 func Card(c *ui.Context, state *State, o Options) ui.Element {
+	if o.Side == Sent && o.ToolName != "" {
+		return sentCall(c, state, o)
+	}
 	t := c.Theme()
 	l := defaults(o.Labels)
 	open := state == nil || state.Expanded
@@ -120,34 +127,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 		})
 		c.Key("body")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(0, 12, 10).Hidden(!open).Children(func() {
-			parts := make([]string, 0, 4)
-			for _, value := range []string{o.Attempt.Model, o.Attempt.Effort, o.Attempt.DispatchedAt} {
-				if value != "" {
-					parts = append(parts, value)
-				}
-			}
-
-			c.Key("metadata")
-			ui.Text(c, strings.Join(parts, " · ")).FillWidth().MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).Hidden(len(parts) == 0)
-			h := o.BodyHeight
-			if h <= 0 || math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
-				h = 224
-			}
-			c.Key("instruction-scroll")
-			scroll := ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(h).Label(l.Instruction)
-			if state != nil {
-				scroll.TrackScroll(&state.Scroll)
-			}
-			scroll.Children(func() {
-				c.Key("instruction")
-				ui.Column(c).FillWidth().MinWidth(0).Shrink(0).FontSize(theme.FontBody).LineHeight(1.6).Children(func() {
-					if o.Content != nil {
-						o.Content()
-					} else {
-						ui.Text(c, o.Attempt.Instruction).FillWidth().MinWidth(0).PreserveSpaces().Selectable()
-					}
-				})
-			})
+			dispatchBody(c, state, o, l)
 		})
 		c.Key("operations")
 		ui.Row(c).FillWidth().MinWidth(0).Padding(0, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -265,4 +245,37 @@ func defaults(l Labels) Labels {
 		}
 	}
 	return l
+}
+
+func dispatchBody(c *ui.Context, state *State, o Options, l Labels) {
+	t := c.Theme()
+
+	parts := make([]string, 0, 4)
+	for _, value := range []string{o.Attempt.Model, o.Attempt.Effort, o.Attempt.DispatchedAt} {
+		if value != "" {
+			parts = append(parts, value)
+		}
+	}
+
+	c.Key("metadata")
+	ui.Text(c, strings.Join(parts, " · ")).FillWidth().MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).Hidden(len(parts) == 0)
+	h := o.BodyHeight
+	if h <= 0 || math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
+		h = 224
+	}
+	c.Key("instruction-scroll")
+	scroll := ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(h).Label(l.Instruction)
+	if state != nil {
+		scroll.TrackScroll(&state.Scroll)
+	}
+	scroll.Children(func() {
+		c.Key("instruction")
+		ui.Column(c).FillWidth().MinWidth(0).Shrink(0).FontSize(theme.FontBody).LineHeight(1.6).Children(func() {
+			if o.Content != nil {
+				o.Content()
+			} else {
+				ui.Text(c, o.Attempt.Instruction).FillWidth().MinWidth(0).PreserveSpaces().Selectable()
+			}
+		})
+	})
 }

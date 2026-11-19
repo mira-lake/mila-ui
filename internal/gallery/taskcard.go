@@ -20,10 +20,11 @@ const navigationSession = "navigation-worker"
 const iconsSession = "icons-worker"
 
 type dispatchRecord struct {
-	Envelope taskcard.Attempt
-	Fact     taskcard.Observation
-	Version  uint64
-	Reading  [2]taskcard.State
+	ReceiptKey string
+	Envelope   taskcard.Attempt
+	Fact       taskcard.Observation
+	Version    uint64
+	Reading    [2]taskcard.State
 }
 
 type dispatchSession struct{ ID, Name string }
@@ -130,7 +131,7 @@ func taskLabels(language string) taskcard.Labels {
 func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 	text := func(key string) string { return taskCopy(c.Locale(), key) }
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(16)
-	cardWidth := float32(0)
+	cardWidth := float32(560)
 	if h.Narrow {
 		cardWidth = 320
 	}
@@ -175,7 +176,7 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 							actions.Session, actions.Origin = text("OpenSource"), text("Origin")
 						}
 						c.Key("task-card")
-						taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Actions: actions, Labels: taskLabels(c.Locale()), MaxWidth: cardWidth})
+						taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Actions: actions, Labels: taskLabels(c.Locale()), MaxWidth: cardWidth, ToolName: galleryText(c.Locale(), "callHeadTaskName")})
 					})
 				}
 				if session.ID != planningSession {
@@ -263,6 +264,7 @@ func taskcardSource(compact bool, side taskcard.Side) string {
 c.Key(attempt.ID)
 taskcard.Card(c, &reading, taskcard.Options{
     Attempt: attempt, Observation: snapshot, Side: taskcard.Sent,
+    ToolName: "Dispatch task",
     Actions: taskcard.Actions{
         Session: "Open conversation", Details: "Dispatch details",
         OnIntent: adoptIntent,
@@ -273,6 +275,7 @@ taskcard.Card(c, &reading, taskcard.Options{
 	}
 	if side == taskcard.Received {
 		code = strings.Replace(code, "taskcard.Sent", "taskcard.Received", 1)
+		code = strings.Replace(code, "    ToolName: \"Dispatch task\",\n", "", 1)
 	}
 	return code
 }

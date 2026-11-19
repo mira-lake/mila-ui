@@ -1,0 +1,28 @@
+[
+  {
+    "turn_id": "stopped-commands-turn",
+    "started_at_ms": 1735732800000,
+    "completed_at_ms": 1735732899197,
+    "item": {
+      "id": "stopped-commands-1",
+      "type": "CommandExecution",
+      "command": [
+        "go test ./tests/menu"
+      ],
+      "status": "cancelled"
+    }
+  },
+  {
+    "turn_id": "stopped-commands-turn",
+    "started_at_ms": 1735886201474,
+    "completed_at_ms": 1735886224049,
+    "item": {
+      "id": "stopped-commands-2",
+      "type": "CommandExecution",
+      "command": [
+        "go test ./tests/picker"
+      ],
+      "status": "interrupted"
+    }
+  }
+]

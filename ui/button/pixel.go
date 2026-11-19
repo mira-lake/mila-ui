@@ -59,20 +59,31 @@ func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
 	if o.Style.IconOnly {
 		b.Tooltip(label)
 	}
-	t := c.Theme()
-	f := ui.Local(b, pixelFieldKey{}, func() pixelField { return pixelField{} })
-	f.base, f.lit = pixelFieldInk(t, o.Style)
-	f.summary = o.SummaryGlyph
-	f.motion = o.Motion
-	f.radius = t.Radius
-	f.prepare(c.Now(), b, o.Style.Busy, reduced || disabled)
-	b.Draw(func(p *ui.Painter, r ui.Rect) { f.paint(p, r) })
+	paintPixelField(c, b, o, reduced || disabled)
 	// A reduced-motion Busy state keeps the family's static outline, since the
 	// field itself no longer moves.
 	if o.Style.Busy && reduced {
 		buttonProgress(c, b, o.Style)
 	}
 	return b
+}
+
+// SummaryField paints the compaction button's pixel texture on an existing
+// control. Running folds the cells while the host retains its own input,
+// content and accessibility. Reduced motion keeps the texture still.
+func SummaryField(c *ui.Context, target ui.Element, running bool) {
+	paintPixelField(c, target, PixelButtonOptions{SummaryGlyph: true, Style: ButtonStyle{Busy: running, Variant: Neutral}}, c.Preferences().ReduceMotion || target.IsDisabled())
+}
+
+func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bool) {
+	t := c.Theme()
+	f := ui.Local(b, pixelFieldKey{}, func() pixelField { return pixelField{} })
+	f.base, f.lit = pixelFieldInk(t, o.Style)
+	f.summary = o.SummaryGlyph
+	f.motion = o.Motion
+	f.radius = t.Radius
+	f.prepare(c.Now(), b, o.Style.Busy, still)
+	b.Draw(func(p *ui.Painter, r ui.Rect) { f.paint(p, r) })
 }
 
 // pixelFieldInk keeps the rest texture an ink tint, while light neutral faces

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -21,16 +22,23 @@ type CodeLineRange struct{ First, Last int }
 // Language is declared by the host; unknown names render as plain text.
 // Style and ColorMode scope one block independently of its enclosing window;
 // Theme optionally overrides the native code palette and its chrome roles.
+// Compact shows a short header with the title, an optional leading disclosure,
+// and soft wrap. Controls adds native find and line numbers in both layouts.
+// Short compact snapshots use a content-sized viewport.
 type CodeBlockOptions struct {
 	Title, Language, Label      string
 	Copy, Collapsible, Controls bool
-	HideHeader                  bool
-	Height, MaxHeight           float32
-	Style                       CodeStyle
-	ColorMode                   CodeColorMode
-	Theme                       *editor.Theme
-	Highlights                  []CodeLineRange
-	Actions                     func(*ui.Context)
+	HideHeader, Compact         bool
+	// FollowOutput follows incoming snapshots while the reader is at the end.
+	// Scrolling back or selecting text pauses following. The header then
+	// offers a jump to the latest output.
+	FollowOutput      bool
+	Height, MaxHeight float32
+	Style             CodeStyle
+	ColorMode         CodeColorMode
+	Theme             *editor.Theme
+	Highlights        []CodeLineRange
+	Actions           func(*ui.Context)
 }
 
 // CodeBlock displays exact source through a retained, native read-only editor.
@@ -38,7 +46,16 @@ type CodeBlockOptions struct {
 // Height is the body viewport; when zero it estimates short logical content up
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
 func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptions) ui.Element {
-	s.SetSource(source)
+	changed := !s.ready || source != s.source
+	follow := o.FollowOutput && changed && s.atEnd() && !s.hasSelection()
+	prefix := ""
+	if o.FollowOutput && changed && s.source != "" && !strings.HasPrefix(source, s.source) {
+		// A completion receipt can restore leading lines missed by the stream.
+		if before, after, ok := strings.Cut(source, s.source); ok && strings.HasSuffix(before, "\n") && !strings.Contains(after, s.source) {
+			prefix = before
+		}
+	}
+	s.setSource(source, len(prefix))
 	t, syntax := s.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
 	if s.language != o.Language {
 		s.language = o.Language
@@ -78,32 +95,55 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 			cap = 320
 		}
 		height = min(max(float32(s.lines)*19.5+12, 84), max(cap, 84))
+		if o.Compact {
+			body := float32(s.lines) * 19.5
+			if s.Wrap {
+				body = max(body, float32(s.view.LineTop(s.lines)))
+			}
+			height = min(body+12, cap)
+		}
 	}
 	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(1, t.Border).Radius(8).Clip().Background(t.Background)
+	if o.Compact {
+		root.Radius(5).Border(1, t.Border.Alpha(.64))
+	}
 	root.Children(func() {
 		var find ui.Element
 		if !o.HideHeader {
 			c.Key("header")
-			find = codeBlockHeader(c, s, o)
+			find = codeBlockHeader(c, s, o, o.FollowOutput && !follow && !s.atEnd())
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
 			if o.Controls && !o.HideHeader {
 				view, panels := codechrome.ViewWithPanels(c.Key("code"), &s.view)
+				if o.Compact && o.Height <= 0 && panels.FindOpen() {
+					// Leave space for the two find rows and a visible matching line.
+					height = max(height, 104)
+					if o.MaxHeight > 0 {
+						height = min(height, o.MaxHeight)
+					}
+				}
 				view.FillWidth().MinWidth(0).Height(height)
 				panels.Bind(c, &s.view, find, ui.Element{}, ui.Element{})
 			} else {
 				editor.View(c.Key("code"), &s.view).FillWidth().MinWidth(0).Height(height)
 			}
 			if s.restoreReadingScroll {
+				if prefix != "" {
+					s.readingScroll += s.view.LineTop(strings.Count(prefix, "\n"))
+				}
 				s.view.SetScrollY(s.readingScroll)
 				s.restoreReadingScroll = false
+			}
+			if follow {
+				s.view.ScrollTo(s.lines)
 			}
 		})
 	})
 	return root
 }
 
-func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find ui.Element) {
+func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showLatest bool) (find ui.Element) {
 	t := c.Theme()
 	copyLabel, copiedLabel := i18n.Text(c, "codeBlockCopy", nil), i18n.Text(c, "codeBlockCopied", nil)
 	now, services, original := c.Now(), c.Services(), s.source
@@ -111,23 +151,36 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find
 	if copied {
 		c.After(2*time.Second - now.Sub(s.copiedAt))
 	}
-	ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, icons.FileCode()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-		if o.Title != "" {
-			ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
+	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center)
+	if o.Compact {
+		row.MinHeight(26).Padding(1, 5).Gap(4)
+	}
+	row.Children(func() {
+		if o.Compact {
+			compactBlockTitle(c, s, o)
 		} else {
-			ui.Spacer(c)
+			ui.Icon(c, icons.FileCode()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			if o.Title != "" {
+				ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
+			} else {
+				ui.Spacer(c)
+			}
 		}
-		language := o.Language
-		if l := s.view.Buffer.Language(); l != nil {
-			language = l.Name
+		if !o.Compact || (o.Controls && s.view.Buffer.Language() != nil) {
+			language := o.Language
+			if l := s.view.Buffer.Language(); l != nil {
+				language = l.Name
+			}
+			if language == "" {
+				language = i18n.Text(c, "codeBlockPlain", nil)
+			}
+			ui.Text(c, language).FontSize(theme.FontCaption).TextColor(t.TextMuted).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		}
-		if language == "" {
-			language = i18n.Text(c, "codeBlockPlain", nil)
-		}
-		ui.Text(c, language).FontSize(theme.FontCaption).TextColor(t.TextMuted).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center).Children(func() {
 			button := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {
+				if o.Compact && o.Title != "" {
+					label += " · " + o.Title
+				}
 				b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus()
 				if on {
 					b.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
@@ -137,8 +190,26 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find
 			}
 			if o.Controls {
 				find = button("find", i18n.Text(c, "codeBlockFind", nil), icons.Search(), false, nil).Disabled(o.Collapsible && s.Collapsed)
-				button("wrap", i18n.Text(c, "codeBlockWrap", nil), icons.WrapText(), s.Wrap, func() { s.Wrap = !s.Wrap })
-				button("numbers", i18n.Text(c, "codeBlockNumbers", nil), icons.ListOrdered(), s.LineNumbers, func() { s.LineNumbers = !s.LineNumbers })
+			}
+			if showLatest {
+				label := i18n.Text(c, "codeBlockLatest", nil)
+				button("latest", label, icons.ArrowDownToLine(), false, func() {
+					end := s.view.Buffer.Len()
+					s.view.Select(end, end)
+					s.ScrollTo(s.lines)
+				}).Tooltip(label)
+			}
+			if o.Compact || o.Controls {
+				wrap := button("wrap", i18n.Text(c, "codeBlockWrap", nil), icons.WrapText(), s.Wrap, func() { s.Wrap = !s.Wrap })
+				if o.Compact {
+					wrap.Role(ui.RoleCheckBox).Checked(s.Wrap)
+				}
+			}
+			if o.Controls {
+				numbers := button("numbers", i18n.Text(c, "codeBlockNumbers", nil), icons.ListOrdered(), s.LineNumbers, func() { s.LineNumbers = !s.LineNumbers })
+				if o.Compact {
+					numbers.Role(ui.RoleCheckBox).Checked(s.LineNumbers)
+				}
 			}
 			if o.Actions != nil {
 				ui.Row(c.Key("host")).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() { o.Actions(c) })
@@ -153,7 +224,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find
 					s.copiedRevision, s.copiedAt = s.revision, now
 				})
 			}
-			if o.Collapsible {
+			if o.Collapsible && !o.Compact {
 				key, glyph := "codeBlockCollapse", icons.ChevronUp()
 				if s.Collapsed {
 					key, glyph = "codeBlockExpand", icons.ChevronDown()
@@ -163,4 +234,26 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find
 		})
 	})
 	return find
+}
+
+func compactBlockTitle(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) {
+	t := c.Theme()
+	if !o.Collapsible {
+		ui.Text(c, o.Title).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Grow(1).MinWidth(0).Padding(0, 3).SingleLine().Ellipsis("…").Tooltip(o.Title)
+		return
+	}
+	trigger := ui.ButtonBase(c.Key("collapse")).Role(ui.RoleDisclosure).Label(o.Title).Expanded(!s.Collapsed).
+		Grow(1).MinWidth(0).MinHeight(24).Padding(0, 3).Gap(4).AlignItems(ui.Center).Justify(ui.Start).Radius(3).
+		Cursor(ui.CursorPointer).OnClick(func() { s.Collapsed = !s.Collapsed })
+	if trigger.Hovered() {
+		trigger.Background(t.Text.Alpha(.04))
+	}
+	trigger.Children(func() {
+		glyph := icons.ChevronDown()
+		if s.Collapsed {
+			glyph = icons.ChevronRight()
+		}
+		ui.Icon(c, glyph).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+		ui.Text(c, o.Title).FontSize(12).FontWeight(500).TextColor(t.TextMuted).MinWidth(0).SingleLine().Ellipsis("…")
+	})
 }

@@ -1,0 +1,462 @@
+package gallery
+
+import (
+	_ "embed"
+	"encoding/json"
+	"math"
+	"strings"
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/taskcard"
+)
+
+// Sections organize the catalog only. Recorded turns retain source order.
+type toolCatalogSection int
+
+const (
+	fileTools toolCatalogSection = iota
+	runtimeTools
+	agentTools
+	webTools
+	deliveryTools
+	humanEvents
+	sessionEvents
+	serviceEvents
+	hostDispatch
+	hostEvents
+)
+
+var toolCatalogSections = [...]struct{ family, title string }{
+	fileTools:     {"native", "callSectionFiles"},
+	runtimeTools:  {"native", "callSectionRuntime"},
+	agentTools:    {"native", "callSectionAgents"},
+	webTools:      {"native", "callSectionWeb"},
+	deliveryTools: {"native", "callSectionDelivery"},
+	humanEvents:   {"semantic", "callSectionDecisions"},
+	sessionEvents: {"semantic", "callSectionSession"},
+	serviceEvents: {"semantic", "callSectionEvents"},
+	hostDispatch:  {"host", "callSectionDispatch"},
+	hostEvents:    {"host", "callSectionHost"},
+}
+
+type recordedToolHead struct {
+	section toolCatalogSection
+	key     string
+	icon    func() *ui.SVG
+}
+
+var recordedToolHeads = [...]recordedToolHead{
+	{fileTools, "callTraceRead", icons.FileText},
+	{runtimeTools, "callCommand", icons.Terminal},
+	{fileTools, "callHeadEdit", icons.FilePenLine},
+	{humanEvents, "callHeadPermission", icons.Shield},
+	{sessionEvents, "callPlanName", icons.ListTodo},
+	{humanEvents, "callHeadAsk", icons.MessageCircle},
+	{humanEvents, "callHeadSecret", icons.KeyRound},
+	{sessionEvents, "callHeadApproach", icons.Sparkles},
+	{sessionEvents, "callHeadPlanMode", icons.Map},
+	{sessionEvents, "callHeadMode", icons.Map},
+	{hostDispatch, "callHeadTask", icons.Send},
+	{fileTools, "callHeadWorktree", icons.GitBranch},
+	{runtimeTools, "callHeadSkill", icons.BookOpen},
+	{fileTools, "callHeadList", icons.Folder},
+	{fileTools, "callHeadGlob", icons.FolderSearch},
+	{fileTools, "callHeadLookup", icons.Search},
+	{agentTools, "callHeadDirectory", icons.Users},
+	{hostDispatch, "callHeadDelegate", icons.Send},
+	{agentTools, "callHeadAgent", icons.Users},
+	{agentTools, "callHeadMessage", icons.Send},
+	{webTools, "callHeadWebSearch", icons.Globe},
+	{webTools, "callHeadFetch", icons.Link},
+	{runtimeTools, "callHeadResources", icons.Database},
+	{runtimeTools, "callHeadMcp", icons.Plug},
+	{runtimeTools, "callHeadUnrecognized", icons.Box},
+	{sessionEvents, "callHeadCompact", icons.Layers},
+	{sessionEvents, "callHeadRecap", icons.BookOpenText},
+	{deliveryTools, "callHeadProposal", icons.Lightbulb},
+	{fileTools, "callHeadWrite", icons.FilePenLine},
+	{fileTools, "callHeadDelete", icons.Trash2},
+	{fileTools, "callHeadNotebook", icons.BookOpen},
+	{webTools, "callHeadDesign", icons.PanelsTopLeft},
+	{webTools, "callHeadImageGen", icons.Image},
+	{webTools, "callHeadImageView", icons.Image},
+	{webTools, "callHeadBrowser", icons.Globe},
+	{runtimeTools, "callHeadWorkflow", icons.Workflow},
+	{runtimeTools, "callHeadTime", icons.Clock},
+	{agentTools, "callHeadSchedule", icons.Clock},
+	{agentTools, "callHeadMonitor", icons.Activity},
+	{agentTools, "callHeadWait", icons.Clock},
+	{deliveryTools, "callHeadArtifact", icons.Package},
+	{deliveryTools, "callHeadReport", icons.ClipboardList},
+	{deliveryTools, "callHeadChannel", icons.Bell},
+	{serviceEvents, "callHeadNotify", icons.Bell},
+	{serviceEvents, "callHeadServerError", icons.CircleAlert},
+	{hostEvents, "callHeadRetry", icons.RotateCw},
+}
+
+//go:embed recordings/inventory.json
+var inventoryJSON []byte
+
+//go:embed recordings/tool-run-view.png
+var toolRunViewPNG []byte
+
+var capturedToolImage = sync.OnceValue(func() ui.ImageSource {
+	img, err := ui.DecodeImage(toolRunViewPNG)
+	if err != nil {
+		panic(err)
+	}
+	return img
+})
+
+type inventoryMaterial struct {
+	Origin, Provider, Session, Event, Tool string
+	Summary, Input, Output, Status         string
+	StartedAt, CompletedAt                 string
+	Equivalent                             bool
+	Plan                                   *struct {
+		PreviousSteps toolPlanSteps
+		steps         toolPlanSteps
+	}
+	Dispatch     *taskcard.Attempt
+	Related      *inventoryMaterial
+	Execution    *sessionEntry
+	Compaction   *recordedCompaction
+	planMode     *recordedPlanMode
+	approval     commandApproval
+	question     *recordedQuestion
+	eventMessage string
+	retry        *capacityRetry
+	recap        *recapResult
+}
+
+func (m inventoryMaterial) inputLanguage() string {
+	switch m.Tool {
+	case "exec_command", "exec_command · Python / Jupyter", "git worktree add", "publish-web.py":
+		return "sh"
+	}
+	return ""
+}
+
+var inventoryMaterials = func() map[string]inventoryMaterial {
+	var materials map[string]inventoryMaterial
+	if err := json.Unmarshal(inventoryJSON, &materials); err != nil {
+		panic(err)
+	}
+	for key, m := range materials {
+		m.planMode = planModeReceipt(m)
+		if key == "callHeadPermission" {
+			for _, payload := range []string{m.Input, m.Output} {
+				decodeRecord(payload, &m.approval)
+			}
+		}
+		if key == "callHeadAsk" {
+			for q := &m; q != nil; q = q.Related {
+				q.question = &recordedQuestion{}
+				for _, payload := range []string{q.Input, q.Output} {
+					decodeRecord(payload, q.question)
+				}
+				q.question.canDecline = q.Tool == "elicitation" && q.question.ResponseCapability == "live"
+			}
+		}
+		if m.Plan != nil {
+			decodeRecord(m.Output, &m.Plan.steps)
+		}
+		switch key {
+		case "callHeadSecret":
+			var request, receipt struct{ StartedAt, CompletedAt string }
+			decodeRecord(m.Input, &request)
+			decodeRecord(m.Output, &receipt)
+			m.StartedAt, m.CompletedAt = request.StartedAt, receipt.CompletedAt
+		case "callHeadRecap":
+			if m.Output != "" {
+				m.recap = &recapResult{}
+				decodeRecord(m.Output, m.recap)
+			}
+		case "callHeadRetry":
+			m.retry = readCapacityRetry(m)
+		case "callHeadNotify", "callHeadServerError":
+			var receipt struct{ Summary, Message string }
+			decodeRecord(m.Output, &receipt)
+			if key == "callHeadNotify" {
+				m.eventMessage = receipt.Summary
+			} else {
+				m.eventMessage = receipt.Message
+			}
+		}
+		materials[key] = m
+	}
+	return materials
+}()
+
+func (r recordedToolHead) nameKey() string {
+	if strings.HasPrefix(r.key, "callHead") {
+		return r.key + "Name"
+	}
+	return r.key
+}
+
+func (r recordedToolHead) family() string {
+	return toolCatalogSections[r.section].family
+}
+
+// These interaction forms also have product-specific examples to compare
+// with the recorded calls, even when the provider has a native source.
+func (r recordedToolHead) customInteraction() bool {
+	switch r.key {
+	case "callHeadPermission", "callHeadSecret", "callHeadAsk", "callPlanName":
+		return true
+	}
+	return false
+}
+
+func (h recordedToolHead) inCustomView(m inventoryMaterial) bool {
+	return h.customInteraction() || m.Related != nil || m.Equivalent || m.Origin == "capture" || m.Origin == "probe" || m.Origin == "integration"
+}
+
+func (m inventoryMaterial) headerSummary(locale string) string {
+	if m.recap != nil && m.recap.Summary != "" {
+		return m.recap.Summary
+	}
+	if m.eventMessage != "" {
+		return m.eventMessage
+	}
+	if m.Tool == "secret_request" {
+		return m.Provider
+	}
+	if m.planMode != nil {
+		return m.Provider
+	}
+	if m.Plan != nil {
+		return m.Plan.steps.summary(locale, m.Plan.PreviousSteps)
+	}
+	if m.question != nil && m.question.Answer != "" {
+		return m.Summary + " · " + m.question.Answer
+	}
+	if m.approval.Prompt != "" {
+		count := 1 + strings.Count(strings.TrimRight(m.approval.Prompt, "\n"), "\n")
+		return galleryText(locale, "callApprovalCommands", map[string]any{"count": count})
+	}
+	if m.retry != nil {
+		return m.retry.summary(locale)
+	}
+	return m.Summary
+}
+
+func inventoryStatus(m inventoryMaterial) string {
+	if m.question != nil {
+		return m.question.receipt()
+	}
+	if k, _ := stoppedToolOutcome(m.Status); k != "" {
+		return k
+	}
+	switch m.Status {
+	case "completed", "succeeded":
+		return "callDone"
+	case "failed":
+		switch m.Tool {
+		case "turn/completed":
+			if strings.Contains(m.Output, "Selected model is at capacity.") {
+				return "callCapacityReason"
+			}
+		case "bash":
+			if strings.HasPrefix(m.Output, "Model tried to call unavailable tool") {
+				return "callUnavailableTool"
+			}
+		}
+		return "callSessionFailure"
+	case "approved":
+		if m.approval.Decision == "accept" {
+			return "callApprovalAllowedOnce"
+		}
+		return "callAllowed"
+	case "denied":
+		return "callDenied"
+	case "submitted":
+		return "callInventorySubmitted"
+	case "accepted":
+		return "callTaskAccepted"
+	case "running":
+		return "callBusy"
+	case "waiting", "pending":
+		switch m.Tool {
+		case "approval_request":
+			return "callWaiting"
+		case "elicitation", "request_user_input", "request_user_input_async":
+			return "callNeedsAnswer"
+		case "secret_request":
+			return "callNeedsInput"
+		}
+		return "callAwaitingTool"
+	default:
+		return "callInventoryRecorded"
+	}
+}
+
+func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, nameWidth float32, classified bool) {
+	text := func(k string) string { return galleryText(c.Locale(), k) }
+	if classified && head.section == hostDispatch {
+		d.renderDispatch(c.Key(head.key), head, nameWidth)
+		return
+	}
+	if d.replay == nil {
+		d.replay = make(map[string]*sessionRowState)
+	}
+	m := inventoryMaterials[head.key]
+	key := "inventory/" + head.key
+	state := d.replay[key]
+	if state == nil {
+		state = &sessionRowState{}
+		d.replay[key] = state
+	}
+	if head.key == "callHeadPermission" && classified {
+		d.commandApproval.render(c, nameWidth, m, state)
+		return
+	}
+	if head.key == "callHeadRecap" && classified {
+		d.recap.render(c.Key(head.key), nameWidth, m)
+		return
+	}
+	if m.Compaction != nil && classified {
+		d.compaction.render(c, nameWidth, m, state)
+		return
+	}
+	if head.key == "callHeadSecret" && classified {
+		d.secretRequest.render(c, nameWidth, m)
+		return
+	}
+	if head.key == "callHeadAsk" && classified {
+		if d.questions == nil {
+			d.questions = make(map[string]*questionReplay)
+		}
+		for source := &m; source != nil; source = source.Related {
+			r := d.questions[source.Event]
+			if r == nil {
+				r = &questionReplay{}
+				d.questions[source.Event] = r
+			}
+			r.render(c, nameWidth, source)
+		}
+		return
+	}
+	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon()}
+	if classified && m.Equivalent {
+		o.ExpandedSummary = m.Tool
+	}
+	statusKey := inventoryStatus(m)
+	o.Status = text(statusKey)
+	if statusKey == "callAwaitingTool" {
+		o.StatusIcon = icons.CircleSmall()
+	} else {
+		applyToolCallOutcome(c, &o, m.Status)
+	}
+	if m.Plan != nil {
+		o.ResultMark = toolCallPlanMark(c, m.Plan.steps.completed(), len(m.Plan.steps))
+	}
+	if classified && m.retry != nil {
+		d.retryReplay.render(c.Key(head.key), state, o, m)
+		return
+	}
+	if classified && (head.key == "callHeadNotify" || head.key == "callHeadServerError") {
+		o.ExpandedSummary = m.Provider
+		o.Detail = func() { renderEventMessage(c, m, o.Summary) }
+		card.ToolCall(c.Key(head.key), &state.open, o)
+		return
+	}
+	o.Detail = func() {
+		if classified && m.planMode != nil {
+			m.planMode.render(c)
+			return
+		}
+		if !classified {
+			ui.Text(c, m.Provider+" · "+m.Tool).FontSize(12).FontWeight(600)
+			ref := m.Session + " / " + m.Event
+			ui.Text(c, ref).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Tooltip(ref)
+			if m.Equivalent {
+				ui.Text(c, text("callInventoryEquivalent")).FontSize(11).TextColor(c.Theme().TextMuted)
+			}
+			switch m.Origin {
+			case "capture":
+				ui.Text(c, text(" · ")).FontSize(11).TextColor(c.Theme().TextMuted)
+			case "integration":
+				ui.Text(c, text("callHostCapture")).FontSize(11).TextColor(c.Theme().TextMuted)
+			case "probe":
+				ui.Text(c, m.Provider+" · "+text("callInventoryProtocol")).FontSize(11).TextColor(c.Theme().TextMuted)
+			}
+		}
+		if classified && m.Plan != nil {
+			m.Plan.steps.render(c)
+			return
+		}
+		if m.Input != "" {
+			state.input(c, "in", m.inputLanguage(), m.Input)
+		}
+		if head.key == "callHeadApproach" {
+			state.reasoning(c, m.Output, sessionRunning(m.Status))
+		} else {
+			if head.key == "callHeadImageView" {
+				ui.Image(c, capturedToolImage()).FillWidth().Height(240).Fit(ui.Contain).Label(m.Summary)
+			}
+			state.feedback(c, "out", "", m.Output)
+		}
+		if classified {
+			return
+		}
+		if related := m.Related; related != nil {
+			source := " · "
+			if related.Origin == "probe" {
+				source = "callInventoryProtocol"
+			} else if related.Origin == "history" {
+				source = "callAskRelated"
+			}
+			ui.Text(c, text(source)+" · "+related.Provider+" · "+related.Tool).FontSize(12).FontWeight(600)
+			reference := related.Session + " / " + related.Event
+			ui.Text(c, reference).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Tooltip(reference)
+			state.input(c, "related-in", related.inputLanguage(), related.Input)
+			state.feedback(c, "related-out", "", related.Output)
+		}
+		if head.customInteraction() {
+			ui.Text(c, text("callInventoryAuthoredMark")).FontSize(11).TextColor(c.Theme().TextMuted)
+			if head.key == "callPlanName" {
+				steps := exercisePlan(c.Locale(), 2)
+				ui.Text(c, steps.summary(c.Locale(), nil)).FontSize(13).FontWeight(600)
+				steps.render(c)
+			} else {
+				ui.Text(c, text(head.key+"Target")).FontSize(13).FontWeight(600)
+				ui.Text(c, text(head.key+"Detail")).FontSize(13)
+			}
+		}
+	}
+	card.ToolCall(c.Key(head.key), &state.open, o)
+}
+
+func (d *toolCallDemo) nameWidth(c *ui.Context, classified bool) float32 {
+	var width float32
+	for _, h := range recordedToolHeads {
+		if classified && h.family() != d.page {
+			continue
+		}
+		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), h.nameKey()), Font: c.Theme().Font, Size: 13, Weight: 600})
+		width = max(width, float32(math.Ceil(float64(w))))
+	}
+	return width
+}
+
+// The reference index keeps its own recorded ordering and includes custom comparisons.
+func (d *toolCallDemo) renderInventory(c *ui.Context) {
+	authored := d.page == "reference" && d.reference == "authored"
+	width := d.nameWidth(c, false)
+	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
+		for _, h := range recordedToolHeads {
+			if !authored || h.inCustomView(inventoryMaterials[h.key]) {
+				d.renderMaterial(c, h, width, false)
+			}
+		}
+	})
+	if authored {
+		ui.Text(c, galleryText(c.Locale(), "callInventoryExercises")).Padding(16, 0, 0).FontSize(13).FontWeight(600)
+		d.renderExercise(c.Key("exercises"))
+	}
+}

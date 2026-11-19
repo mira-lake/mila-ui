@@ -150,6 +150,63 @@ func TestCodeBlockSnapshotsKeepPositionWithoutDocumentUndo(t *testing.T) {
 	}
 }
 
+func TestCodeBlockFollowsOutputUntilReading(t *testing.T) {
+	var s codeblock.CodeBlockState
+	s.Wrap = true
+	source := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{
+			Title: "Output", Compact: true, Controls: true, Copy: true, MaxHeight: 140, FollowOutput: true,
+		})
+	}, 360, 320)
+	tt.SetLocale("en")
+	nearEnd := func() bool {
+		ed := s.Editor()
+		return ed.LineTop(ed.Buffer.LineCount())-ed.ViewportHeight()-ed.ScrollY() <= 1
+	}
+	for i := range 35 {
+		source += fmt.Sprintf("line %02d\r\n", i)
+		tt.Frame()
+	}
+	if !nearEnd() || s.Editor().ScrollY() < 100 {
+		t.Fatalf("output stopped following at %v", s.Editor().ScrollY())
+	}
+	s.Editor().SetScrollY(80)
+	tt.Frame()
+	source += "new output\n"
+	tt.Frame()
+	if s.Editor().ScrollY() != 80 {
+		t.Fatalf("reading position moved to %v", s.Editor().ScrollY())
+	}
+	start := strings.Index(source, "line 05")
+	s.Select(start, start+7)
+	tt.Frame()
+	scroll := s.Editor().ScrollY()
+	source = "earlier line\r\n" + source + "last receipt line\n"
+	tt.Frame()
+	if got := s.SelectedSource(); got != "line 05" || s.Editor().ScrollY() <= scroll {
+		t.Fatalf("completion displaced selected line: %q, scroll %v -> %v", got, scroll, s.Editor().ScrollY())
+	}
+	if err := tt.Click("Latest output · Output"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	source += "last\n"
+	tt.Frame()
+	if !nearEnd() || s.SelectedSource() != "" || s.Source() != source {
+		t.Fatalf("reader failed to resume at %v", s.Editor().ScrollY())
+	}
+	// A selection at the bottom still pauses the next append.
+	start = strings.Index(source, "last")
+	s.Select(start, start+4)
+	tt.Frame()
+	source += strings.Repeat("more\n", 20)
+	tt.Frame()
+	if nearEnd() || s.SelectedSource() != "last" {
+		t.Fatal("selection failed to suspend follow")
+	}
+}
+
 func TestCodeBlockLanguageAndSharedTheme(t *testing.T) {
 	var s codeblock.CodeBlockState
 	language, dark := "go", false
@@ -334,5 +391,39 @@ func TestCodeBlockCollapsedCopyUsesCurrentSnapshot(t *testing.T) {
 	tt.Advance(3 * time.Second)
 	if tt.HasText("已复制原文") || tt.FramePending() {
 		t.Fatal("collapsed empty-source copy feedback did not settle")
+	}
+}
+
+func TestCompactBlockSizesShortAndLongContent(t *testing.T) {
+	var s codeblock.CodeBlockState
+	source := "ok"
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Compact: true, Controls: true, Title: "Result", MaxHeight: 140})
+	}, 360, 360)
+	body, ok := tt.AccessByRole(ui.RoleTextField, "Result")
+	if !ok || body.Bounds.H < 19 || body.Bounds.H > 40 {
+		t.Fatalf("single-line compact viewport: %v", body.Bounds)
+	}
+	atRest := body.Bounds.H
+	tt.Click("查找代码 · Result")
+	panel, found := tt.Find("下一个匹配")
+	body, ok = tt.AccessByRole(ui.RoleTextField, "Result")
+	if !ok || !found || panel.Y+panel.H > body.Bounds.Y+body.Bounds.H {
+		t.Fatalf("find controls clipped in a single-line reader: %v in %v", panel, body.Bounds)
+	}
+	tt.Type("ok")
+	if n, _ := s.Editor().FindMatches(); n != 1 {
+		t.Fatalf("short result has %d matches", n)
+	}
+	tt.Key(0, ui.KeyEscape)
+	body, _ = tt.AccessByRole(ui.RoleTextField, "Result")
+	if body.Bounds.H != atRest {
+		t.Fatal("short result kept the find panel space after dismissal")
+	}
+	source = strings.Repeat("result\n", 100)
+	tt.Frame()
+	body, ok = tt.AccessByRole(ui.RoleTextField, "Result")
+	if !ok || body.Bounds.H != 140 {
+		t.Fatalf("long compact viewport: %v", body.Bounds)
 	}
 }

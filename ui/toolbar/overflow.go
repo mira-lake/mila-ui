@@ -186,7 +186,7 @@ func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32
 			rowW += textColW
 
 			if it.Badge != nil && badge.BadgeVisible(*it.Badge) {
-				rowW += measureSmallBadgeWidth(c, *it.Badge) + theme.SpaceInline
+				rowW += measureTrailingBadge(c, it, *it.Badge) + theme.SpaceInline
 			}
 			if it.Icon == nil && it.IconBadge != nil && badge.BadgeVisible(*it.IconBadge) {
 				rowW += measureSmallBadgeWidth(c, *it.IconBadge) + theme.SpaceInline
@@ -311,7 +311,7 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected
 		row.KeepOpen()
 	}
 
-	menu.StyleMenuItem(c, row).Label(entry.Label).Gap(theme.SpaceInline).MinHeight(34).AlignItems(ui.Center)
+	menu.StyleMenuItem(c, row).Label(entry.accessibleLabel()).Gap(theme.SpaceInline).MinHeight(34).AlignItems(ui.Center)
 	fg, secondary := t.Text, t.TextMuted
 	cutout := t.Surface
 	row.Background(ui.Transparent)
@@ -397,7 +397,9 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected
 			c.Key("icon-badge-fallback")
 			badge.Badge(c, bo)
 		}
-		if entry.Badge != nil && badge.BadgeVisible(*entry.Badge) {
+		if value := entry.filterValue(); value != "" {
+			filterCounter(c, value)
+		} else if entry.Badge != nil && badge.BadgeVisible(*entry.Badge) {
 			bo := *entry.Badge
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true

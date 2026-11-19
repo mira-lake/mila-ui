@@ -425,6 +425,7 @@
   "codeBlockEmpty": "暂无代码",
   "codeBlockExpand": "展开代码",
   "codeBlockFind": "查找代码",
+  "codeBlockLatest": "最新输出",
   "codeBlockInSelection": "在选区中查找",
   "codeBlockMatchCase": "区分大小写",
   "codeBlockNext": "下一个匹配",

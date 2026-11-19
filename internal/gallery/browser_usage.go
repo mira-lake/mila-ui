@@ -49,7 +49,18 @@ annotation.Review(c.Key("feedback"), &model.Notes, document, annotation.ReviewOp
 	"docs/components/speech-bubble.md": `c.Key("message-73")
 speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", Metadata: "Turn 73"})`,
 	"docs/components/task-card.md": taskcardSource(false, taskcard.Sent),
-	"docs/components/timer.md":     `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
+	"docs/components/tool-call.md": `card.ToolCall(c.Key(call.ID), &row.Open, card.ToolCallOptions{
+    Name: call.Name, Summary: call.Summary, Status: call.Status,
+    Detail: func() {
+        codeblock.CodeBlock(c.Key("call"), &row.Input, call.Command, codeblock.CodeBlockOptions{
+            Title: "Input", Language: "sh", Controls: true, Copy: true, MaxHeight: 300,
+        })
+        codeblock.CodeBlock(c.Key("result"), &row.Output, call.Result, codeblock.CodeBlockOptions{
+            Title: "Output", Language: call.ResultLanguage, Controls: true, Copy: true, MaxHeight: 300,
+        })
+    },
+})`,
+	"docs/components/timer.md": `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
 	"docs/components/skeleton.md": `style := skeleton.Style{Animation: skeleton.Pulse}
 skeleton.Group(c, "Loading report", func() {
     skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 4})

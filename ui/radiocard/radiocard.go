@@ -31,15 +31,17 @@ const (
 // RadioCardsOptions configures a single native radio group. Preview is optional
 // noninteractive content above each option's label; do not nest controls in it.
 // MinCardWidth defaults to 160 DIP; narrow parents can shrink to one column.
+// DescriptionSize sets the supporting text size in DIP and defaults to the caption size.
 // OnChange runs after native input updates the caller-owned selected ID.
 type RadioCardsOptions struct {
-	Label        string
-	Layout       RadioCardsLayout
-	MinCardWidth float32
-	Disabled     bool
-	ReduceMotion bool
-	Preview      func(c *ui.Context, id string)
-	OnChange     func(id string)
+	Label           string
+	Layout          RadioCardsLayout
+	MinCardWidth    float32
+	DescriptionSize float32
+	Disabled        bool
+	ReduceMotion    bool
+	Preview         func(c *ui.Context, id string)
+	OnChange        func(id string)
 }
 
 // RadioCards selects one original ID using native RadioGroup/RadioBase behavior.
@@ -51,6 +53,10 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 	minWidth := o.MinCardWidth
 	if minWidth <= 0 {
 		minWidth = 160
+	}
+	descriptionSize := o.DescriptionSize
+	if descriptionSize <= 0 {
+		descriptionSize = theme.FontCaption
 	}
 	group := ui.RadioGroup(c, func() {}).Label(o.Label).FillWidth().MinWidth(0).
 		Gap(theme.SpaceControl).Disabled(o.Disabled).DimDisabled(false)
@@ -128,7 +134,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 						ui.Text(c, option.Label).FontSize(theme.FontBody).FontWeight(600)
 						if option.Description != "" {
-							ui.Text(c, option.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 						}
 						if option.DisabledReason != "" {
 							ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Start).Children(func() {

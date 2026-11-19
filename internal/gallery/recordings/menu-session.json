@@ -1,0 +1,388 @@
+[
+  {
+    "line": 956,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735732800000,
+    "completed_at_ms": 1735732800000,
+    "item": {
+      "type": "CommandExecution",
+      "id": "menu-session-1",
+      "command": [
+        "sh",
+        "-c",
+        "head -n 18 ui/menu/item.go\nhead -n 18 ui/menu/menu.go\nhead -n 18 internal/gallery/menu_identity.go\nhead -n 18 internal/gallery/menu.go"
+      ],
+      "cwd": ".",
+      "parsed_cmd": [
+        {
+          "type": "read",
+          "cmd": "head -n 18 ui/menu/item.go",
+          "path": "ui/menu/item.go"
+        },
+        {
+          "type": "read",
+          "cmd": "head -n 18 ui/menu/menu.go",
+          "path": "ui/menu/menu.go"
+        },
+        {
+          "type": "read",
+          "cmd": "head -n 18 internal/gallery/menu_identity.go",
+          "path": "internal/gallery/menu_identity.go"
+        },
+        {
+          "type": "read",
+          "cmd": "head -n 18 internal/gallery/menu.go",
+          "path": "internal/gallery/menu.go"
+        }
+      ],
+      "status": "completed",
+      "aggregated_output": "package menu\n\nimport (\n\t\"strings\"\n\n\t\"github.com/egoist/mygo/ui\"\n\t\"github.com/mira-lake/mila-ui/ui/badge\"\n\t\"github.com/mira-lake/mila-ui/ui/icons\"\n\t\"github.com/mira-lake/mila-ui/ui/theme\"\n)\n\nconst menuItemGap float32 = 10\n\n// menuEntryContent owns the same visible columns for dropdown and object menus.\n// legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.\nfunc menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, appearance ...*theme.Appearance) {\n\tvar app *theme.Appearance\n\tif len(appearance) > 0 {\n\npackage menu\n\nimport (\n\t\"github.com/egoist/mygo/ui\"\n\t\"github.com/mira-lake/mila-ui/internal/uishared/mount\"\n\t\"github.com/mira-lake/mila-ui/internal/uishared/overlay\"\n\t\"github.com/mira-lake/mila-ui/ui/badge\"\n\tbuttonpkg \"github.com/mira-lake/mila-ui/ui/button\"\n\t\"github.com/mira-lake/mila-ui/ui/theme\"\n)\n\n// MenuPlacement requests a side and alignment; native attachment still flips\n// and shifts the panel to keep it in the window. Start/End follow direction.\ntype MenuPlacement uint8\n\nconst (\n\tMenuBelowStart MenuPlacement = iota\n\tMenuBelowEnd\n\npackage gallery\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n\n\t\"github.com/egoist/mygo/ui\"\n\t\"github.com/mira-lake/mila-ui/ui/badge\"\n\t\"github.com/mira-lake/mila-ui/ui/checkbox\"\n\t\"github.com/mira-lake/mila-ui/ui/icons\"\n\t\"github.com/mira-lake/mila-ui/ui/menu\"\n)\n\nvar identityMenuIDs = [2]string{\"menu-team\", \"menu-account\"}\n\ntype identityMenuDemo struct {\n\tOpen, Disabled  bool\n\tAccountID, Last string\n\npackage gallery\n\nimport (\n\t\"fmt\"\n\t\"slices\"\n\t\"strings\"\n\n\t\"github.com/egoist/mygo/ui\"\n\n\t\"github.com/mira-lake/mila-ui/ui/button\"\n\t\"github.com/mira-lake/mila-ui/ui/checkbox\"\n\t\"github.com/mira-lake/mila-ui/ui/icons\"\n\t\"github.com/mira-lake/mila-ui/ui/icons/brands\"\n\t\"github.com/mira-lake/mila-ui/ui/menu\"\n\t\"github.com/mira-lake/mila-ui/ui/picker\"\n\t\"github.com/mira-lake/mila-ui/ui/theme\"\n)\n\n",
+      "exit_code": 0,
+      "duration": {
+        "secs": 0,
+        "nanos": 19824
+      }
+    }
+  },
+  {
+    "line": 962,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735732802635,
+    "completed_at_ms": 1735732821825,
+    "item": {
+      "type": "Reasoning",
+      "id": "menu-session-2",
+      "summary_text": [
+        "**Checking row-mask rendering**"
+      ]
+    }
+  },
+  {
+    "line": 966,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735732824843,
+    "completed_at_ms": 1735732824844,
+    "item": {
+      "type": "CommandExecution",
+      "id": "menu-session-3",
+      "command": [
+        "sh",
+        "-c",
+        "head -n 12 ui/menu/item.go\nhead -n 12 ui/menu/menu.go\nhead -n 12 internal/gallery/menu_identity.go"
+      ],
+      "cwd": ".",
+      "parsed_cmd": [
+        {
+          "type": "read",
+          "cmd": "head -n 12 ui/menu/item.go",
+          "path": "ui/menu/item.go"
+        },
+        {
+          "type": "read",
+          "cmd": "head -n 12 ui/menu/menu.go",
+          "path": "ui/menu/menu.go"
+        },
+        {
+          "type": "read",
+          "cmd": "head -n 12 internal/gallery/menu_identity.go",
+          "path": "internal/gallery/menu_identity.go"
+        }
+      ],
+      "status": "completed",
+      "aggregated_output": "package menu\n\nimport (\n\t\"strings\"\n\n\t\"github.com/egoist/mygo/ui\"\n\t\"github.com/mira-lake/mila-ui/ui/badge\"\n\t\"github.com/mira-lake/mila-ui/ui/icons\"\n\t\"github.com/mira-lake/mila-ui/ui/theme\"\n)\n\nconst menuItemGap float32 = 10\n\npackage menu\n\nimport (\n\t\"github.com/egoist/mygo/ui\"\n\t\"github.com/mira-lake/mila-ui/internal/uishared/mount\"\n\t\"github.com/mira-lake/mila-ui/internal/uishared/overlay\"\n\t\"github.com/mira-lake/mila-ui/ui/badge\"\n\tbuttonpkg \"github.com/mira-lake/mila-ui/ui/button\"\n\t\"github.com/mira-lake/mila-ui/ui/theme\"\n)\n\n// MenuPlacement requests a side and alignment; native attachment still flips\n\npackage gallery\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n\n\t\"github.com/egoist/mygo/ui\"\n\t\"github.com/mira-lake/mila-ui/ui/badge\"\n\t\"github.com/mira-lake/mila-ui/ui/checkbox\"\n\t\"github.com/mira-lake/mila-ui/ui/icons\"\n\t\"github.com/mira-lake/mila-ui/ui/menu\"\n)\n",
+      "exit_code": 0,
+      "duration": {
+        "secs": 0,
+        "nanos": 32298
+      }
+    }
+  },
+  {
+    "line": 968,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735732824847,
+    "completed_at_ms": 1735732824869,
+    "item": {
+      "type": "CommandExecution",
+      "id": "menu-session-4",
+      "command": [
+        "sh",
+        "-c",
+        "rg -n \"func DropdownMenu\" ui/menu"
+      ],
+      "cwd": ".",
+      "parsed_cmd": [
+        {
+          "type": "search",
+          "path": "ui/menu",
+          "query": "func DropdownMenu"
+        }
+      ],
+      "status": "completed",
+      "aggregated_output": "ui/menu/menu.go: func DropdownMenu",
+      "exit_code": 0,
+      "duration": {
+        "secs": 0,
+        "nanos": 18598
+      }
+    }
+  },
+  {
+    "line": 971,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735732828734,
+    "completed_at_ms": 1735732851511,
+    "item": {
+      "type": "Reasoning",
+      "id": "menu-session-5",
+      "summary_text": [
+        "**Checking keyboard focus**"
+      ]
+    }
+  },
+  {
+    "line": 975,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735732869317,
+    "completed_at_ms": 1735732888762,
+    "item": {
+      "type": "Reasoning",
+      "id": "menu-session-6",
+      "summary_text": [
+        "**Selecting the active row**"
+      ]
+    }
+  },
+  {
+    "line": 986,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735732917218,
+    "completed_at_ms": 1735732919620,
+    "item": {
+      "type": "AgentMessage",
+      "id": "menu-session-7",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "The menu groups related commands."
+        }
+      ],
+      "phase": "commentary"
+    }
+  },
+  {
+    "line": 990,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735732961365,
+    "completed_at_ms": 1735732961374,
+    "item": {
+      "type": "FileChange",
+      "id": "menu-session-8",
+      "changes": {
+        "internal/gallery/menu.go": {
+          "type": "update",
+          "unified_diff": "@@ -60,2 +60,3 @@\n \tcase 1:\n+\t\tcheck := entry(\"timestamps\", \"Timestamps\", nil)\n \t\tcheck.Checked = &d.Checked\n"
+        },
+        "internal/gallery/gallery.go": {
+          "type": "update",
+          "unified_diff": "@@ -26,2 +26,3 @@\n \tSearchResults      searchResultsFamily\n+\tCommandPalettes    commandPaletteFamily\n \tThreadInfoNavigate func(string)\n"
+        },
+        "ui/menu/menu.go": {
+          "type": "update",
+          "unified_diff": "@@ -54,2 +54,3 @@\n \t// Checked takes precedence when both are supplied.\n+\tSelected  *bool\n \tAvatar    *badge.PresenceAvatarOptions\n"
+        },
+        "internal/gallery/menu_descriptive.go": {
+          "type": "add",
+          "content": "package gallery\n\nfunc descriptiveMenuCode(language string) string {\n\tvar b strings.Builder\n\tb.WriteString(\"// Retain model.Open per window.\\nc.Key(\\\"add-actions\\\")\\ngroups := \")\n\tmenuGroupsCode(&b, descriptiveMenuGroups(language))\n\tfmt.Fprintf(&b, \"\\nmenu.DropdownMenu(c, &model.Open, groups, menu.Options{\\n    Label: %q, Width: 360, MaxHeight: 420, OnAction: requestedAction,\\n})\", descriptiveMenuCopy(language, \"Add\"))\n\treturn b.String()\n}\n"
+        },
+        "internal/gallery/catalog_entries.go": {
+          "type": "update",
+          "unified_diff": "@@ -108,2 +108,3 @@\n \tcatalogIdentity(\"ToolCall-06\", \"Tool Execution Effects\", toolCallEntry(754, \"tool-call-effects\", \"callEffectsTitle\", \"tool_call_effects.go\", func(s *State, c *ui.Context) {\n+\t\td := s.toolCallOwner()\n \t\td.effects.render(c, &d.iconSettings, s.documentStageActive())\n"
+        },
+        "ui/menu/item.go": {
+          "type": "update",
+          "unified_diff": "@@ -29,2 +29,3 @@\n \t\tforeground = tok.Action.DangerText\n+\t\ticonColor = foreground\n \t}\n"
+        },
+        "internal/gallery/browser_preview.go": {
+          "type": "update",
+          "unified_diff": "@@ -52,2 +52,3 @@\n \t\t}\n+\t\treturn true\n \t}\n"
+        }
+      },
+      "status": "completed",
+      "stdout": "Updated files:\ninternal/gallery/menu.go\ninternal/gallery/gallery.go\nui/menu/menu.go\ninternal/gallery/menu_descriptive.go\ninternal/gallery/catalog_entries.go\nui/menu/item.go\ninternal/gallery/browser_preview.go\n",
+      "stderr": ""
+    }
+  },
+  {
+    "line": 993,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735732963714,
+    "completed_at_ms": 1735732984649,
+    "item": {
+      "type": "Reasoning",
+      "id": "menu-session-9",
+      "summary_text": [
+        "**Measuring the visible rows**"
+      ]
+    }
+  },
+  {
+    "line": 1017,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735733075446,
+    "completed_at_ms": 1735733101178,
+    "item": {
+      "type": "CommandExecution",
+      "id": "menu-session-10",
+      "command": [
+        "sh",
+        "-c",
+        "go test ./tests/menu"
+      ],
+      "cwd": ".",
+      "parsed_cmd": [
+        {
+          "type": "unknown",
+          "cmd": "go test ./tests/menu"
+        }
+      ],
+      "status": "completed",
+      "aggregated_output": "ok  github.com/mira-lake/mila-ui/tests/menu\n",
+      "exit_code": 0,
+      "duration": {
+        "secs": 25,
+        "nanos": 731705764
+      }
+    }
+  },
+  {
+    "line": 1065,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735733185779,
+    "completed_at_ms": 1735733187496,
+    "item": {
+      "type": "AgentMessage",
+      "id": "menu-session-11",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Each row can show an icon and a description."
+        }
+      ],
+      "phase": "commentary"
+    }
+  },
+  {
+    "line": 1076,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735733195003,
+    "completed_at_ms": 1735733213196,
+    "item": {
+      "type": "Reasoning",
+      "id": "menu-session-12",
+      "summary_text": [
+        "**Checking label contrast**"
+      ]
+    }
+  },
+  {
+    "line": 1081,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735733216835,
+    "completed_at_ms": 1735733217970,
+    "item": {
+      "type": "CommandExecution",
+      "id": "menu-session-13",
+      "command": [
+        "sh",
+        "-c",
+        "go tool mygo vet ."
+      ],
+      "cwd": ".",
+      "parsed_cmd": [
+        {
+          "type": "unknown",
+          "cmd": "go tool mygo vet ."
+        }
+      ],
+      "status": "completed",
+      "aggregated_output": "",
+      "exit_code": 0,
+      "duration": {
+        "secs": 1,
+        "nanos": 134966631
+      }
+    }
+  },
+  {
+    "line": 1084,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735733217995,
+    "completed_at_ms": 1735733225406,
+    "item": {
+      "type": "CommandExecution",
+      "id": "menu-session-14",
+      "command": [
+        "sh",
+        "-c",
+        "go test ./internal/gallery -run TestMenu"
+      ],
+      "cwd": ".",
+      "parsed_cmd": [
+        {
+          "type": "unknown",
+          "cmd": "go test ./internal/gallery -run TestMenu"
+        }
+      ],
+      "status": "completed",
+      "aggregated_output": "ok  github.com/mira-lake/mila-ui/tests/menu\n",
+      "exit_code": 0,
+      "duration": {
+        "secs": 7,
+        "nanos": 410304677
+      }
+    }
+  },
+  {
+    "line": 1109,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735733282528,
+    "completed_at_ms": 1735733303382,
+    "item": {
+      "type": "Reasoning",
+      "id": "menu-session-15",
+      "summary_text": [
+        "**Comparing narrow and wide layouts**"
+      ]
+    }
+  },
+  {
+    "line": 1115,
+    "turn_id": "menu-session-turn",
+    "started_at_ms": 1735733304392,
+    "completed_at_ms": 1735733306297,
+    "item": {
+      "type": "CommandExecution",
+      "id": "menu-session-16",
+      "command": [
+        "sh",
+        "-c",
+        "git diff --check"
+      ],
+      "cwd": ".",
+      "parsed_cmd": [
+        {
+          "type": "unknown",
+          "cmd": "git diff --check"
+        }
+      ],
+      "status": "completed",
+      "aggregated_output": "",
+      "exit_code": 0,
+      "duration": {
+        "secs": 1,
+        "nanos": 904240081
+      }
+    }
+  }
+]

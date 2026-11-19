@@ -18,6 +18,9 @@ type PanelParts struct {
 	line *editor.GoToLineBar
 }
 
+// FindOpen reports whether the native view has mounted its find panel.
+func (p PanelParts) FindOpen() bool { return p.find != nil }
+
 func ViewWithPanels(c *ui.Context, s *editor.State) (ui.Element, PanelParts) {
 	find, line := s.RenderFindBar, s.RenderGoToLine
 	var observed PanelParts

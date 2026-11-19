@@ -1,0 +1,288 @@
+package card_test
+
+import (
+	"bytes"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+)
+
+func TestToolGroupMovesActivityToTheVisibleLevel(t *testing.T) {
+	var state card.ToolGroupState
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			card.ToolGroup(c, &state, card.ToolGroupOptions{
+				Header: card.ToolCallOptions{Name: "Group", Status: "Running", Busy: true, HideStatusText: true},
+				Rows: func() {
+					card.ToolCall(c, nil, card.ToolCallOptions{Name: "Process", Status: "Running", Busy: true, ActivityMarkerOnly: true, HideStatusText: true})
+				},
+			})
+		})
+	}, 410, 180)
+	const label = "Group  Running"
+	header, ok := tt.Find(label)
+	if !ok {
+		t.Fatal("missing group heading")
+	}
+	pixels := func(y0, y1 int) []byte {
+		im := tt.Image()
+		return bytes.Clone(im.Pix[y0*im.Stride : y1*im.Stride])
+	}
+	top, bottom := int(header.Y)-1, int(header.Y+header.H)+1
+	beforeHead, beforeRows := pixels(top, bottom), pixels(bottom, 155)
+	tt.Advance(180 * time.Millisecond)
+	if !bytes.Equal(beforeHead, pixels(top, bottom)) || bytes.Equal(beforeRows, pixels(bottom, 155)) {
+		t.Fatal("the running child alone should animate while expanded")
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	beforeHead = pixels(top, bottom)
+	tt.Advance(180 * time.Millisecond)
+	if bytes.Equal(beforeHead, pixels(top, bottom)) {
+		t.Fatal("the collapsed group should carry the running marker")
+	}
+}
+
+func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
+	for _, mode := range []string{"automatic", "reader", "permission", "reopened"} {
+		t.Run(mode, func(t *testing.T) {
+			var state card.ToolGroupState
+			o := card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Process", Summary: "Four calls", Status: "Recorded"}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				o.Rows = func() { ui.Text(c, "Recorded child") }
+				card.ToolGroup(c, &state, o)
+			}, 400, 160)
+			const label = "Process Four calls Recorded"
+			if !tt.HasText("Recorded child") {
+				t.Fatal("live group started folded")
+			}
+			if mode == "reopened" {
+				for range 2 {
+					if err := tt.Click(label); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			o.Reading, o.Reveal = mode == "reader", mode == "permission"
+			o.FollowingText = true
+			tt.Frame()
+			visible := func() bool { _, ok := tt.AccessByRole(ui.RoleText, "Recorded child"); return ok }
+			if visible() != (mode != "automatic") {
+				t.Fatal("wrong disclosure at prose boundary")
+			}
+			if mode == "automatic" {
+				o.Reveal = true
+				tt.Frame()
+				if !visible() {
+					t.Fatal("late request or recap stayed hidden")
+				}
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if visible() {
+				t.Fatal("an unchanged receipt overrode the reader")
+			}
+		})
+	}
+}
+
+func TestToolGroupFoldMovesLayoutAndReversesInPlace(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		var state card.ToolGroupState
+		following := false
+		rowBuilds := 0
+		const label = "Process Four calls Done"
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+				card.ToolGroup(c, &state, card.ToolGroupOptions{
+					Header:        card.ToolCallOptions{Name: "Process", Summary: "Four calls", Status: "Done", Succeeded: true},
+					FollowingText: following,
+					Rows: func() {
+						rowBuilds++
+						for _, name := range []string{"Search", "Read", "Edit", "Run"} {
+							ui.Button(c.Key(name), name).Height(30)
+						}
+					},
+				})
+				ui.Text(c, "Following paragraph")
+			})
+		}, 420, 370, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		afterY := func() float32 {
+			t.Helper()
+			r, ok := tt.Find("Following paragraph")
+			if !ok {
+				t.Fatal("missing following content")
+			}
+			return r.Y
+		}
+		openY := afterY()
+		head, ok := tt.Find(label)
+		if !ok {
+			t.Fatal("missing heading")
+		}
+		if err := tt.Click("Read"); err != nil {
+			t.Fatal(err)
+		}
+		following = true
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Read"); ok || !tt.Focused(label) {
+			t.Fatal("closing should remove child actions and restore their focus to the header")
+		}
+		atBoundary := afterY()
+		tt.Advance(90 * time.Millisecond)
+		tt.Frame() // Sample the precise input time between display refreshes.
+		mid := afterY()
+		if reduced {
+			if atBoundary != mid || openY-mid < 100 {
+				t.Fatalf("reduced motion left a partial panel: %v %v %v", openY, atBoundary, mid)
+			}
+		} else {
+			if atBoundary < openY-2 || mid >= openY-2 || mid <= head.Y+head.H+10 {
+				t.Fatalf("following text skipped the fold: open %.1f boundary %.1f mid %.1f", openY, atBoundary, mid)
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			if math.Abs(float64(afterY()-mid)) > 2 {
+				t.Fatalf("reversing jumped from %.1f to %.1f", mid, afterY())
+			}
+			tt.Advance(90 * time.Millisecond)
+			if y := afterY(); y <= mid || y >= openY {
+				t.Fatalf("opening did not continue from %.1f: %.1f", mid, y)
+			}
+			tt.Advance(time.Second)
+			if y := afterY(); y != openY {
+				t.Fatalf("open baseline changed: %.1f -> %.1f", openY, y)
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tt.Advance(time.Second)
+		closedY := afterY()
+		if h, _ := tt.Find(label); h.Y != head.Y || h.H != head.H || closedY != head.Y+head.H+9 {
+			t.Fatalf("header moved or closed gap remained: head=%v after=%v y=%.1f", head, h, closedY)
+		}
+		restBuilds := rowBuilds
+		tt.Frame()
+		if rowBuilds != restBuilds || tt.FramePending() {
+			t.Fatal("folded group kept building or animating")
+		}
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(time.Second)
+		if afterY() != openY {
+			t.Fatal("settled group could not reopen at natural height")
+		}
+	}
+}
+
+func TestToolGroupLateOutputDuringFoldKeepsTheFollowingParagraphInPlace(t *testing.T) {
+	var state card.ToolGroupState
+	var following bool
+	height := float32(120)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			card.ToolGroup(c, &state, card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Group", Summary: "Tasks", Status: "Done"},
+				FollowingText: following, Rows: func() { ui.Box(c).Height(height) }})
+			ui.Text(c, "Next")
+		})
+	}, 360, 760)
+	tt.Frame()
+	following = true
+	tt.Frame()
+	tt.Advance(70 * time.Millisecond)
+	tt.Frame()
+	before, _ := tt.Find("Next")
+	height = 520
+	tt.Frame()
+	tt.Frame()
+	after, _ := tt.Find("Next")
+	if math.Abs(float64(before.Y-after.Y)) > 1 {
+		t.Fatalf("late receipt shifted visible height during closure: %.1f to %.1f", before.Y, after.Y)
+	}
+	if err := tt.Click("Group Tasks Done"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	end, _ := tt.Find("Next")
+	if end.Y < height+28 {
+		t.Fatalf("reopened panel lost its updated content height: %v", end)
+	}
+}
+
+func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
+	var group card.ToolGroupState
+	follow := false
+	var requests []string
+	filters := []card.ToolGroupFilter{{ID: "thought", Label: "Thought", Count: 1}, {ID: "read", Label: "Read", Count: 99}}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		card.ToolGroup(c, &group, card.ToolGroupOptions{
+			Header: card.ToolCallOptions{Name: "Process", Status: "Working"}, Filters: filters, FollowingText: follow, RevealIDs: requests,
+			Rows: func() { ui.Text(c, "Viewing "+group.Filter()) },
+		})
+	}, 630, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	head, ok := tt.AccessByRole(ui.RoleDisclosure, "Process  Working")
+	if !ok {
+		t.Fatal("group disclosure missing")
+	}
+	tt.Frame()
+	first, ok := tt.AccessByRole(ui.RoleToggleButton, "Thought 1")
+	if !ok || first.Bounds.X <= head.Bounds.X+head.Bounds.W/2 {
+		t.Fatalf("filters should sit together at the trailing side: %v", first.Bounds)
+	}
+	tt.ClickAt(first.Bounds.X-16, head.Bounds.Y+head.Bounds.H/2)
+	if head, _ = tt.AccessByRole(ui.RoleDisclosure, "Process  Working"); head.Expanded {
+		t.Fatal("blank space before the toolbar must still fold the header")
+	}
+
+	if err := tt.Click("Read 99"); err != nil {
+		t.Fatal(err)
+	}
+	filters[1].Count = 200
+	follow = true
+	tt.Frame()
+	if group.Filter() != "read" || !tt.HasText("Viewing read") {
+		t.Fatal("a count update or following prose displaced the active filter")
+	}
+	requests = []string{"p1"}
+	tt.Frame()
+	if group.Filter() != "read" || !tt.HasText("Viewing read") || !group.Includes("p1", "approval") || group.Includes("p2", "approval") {
+		t.Fatal("only the new request should pass the selected filter")
+	}
+	if err := tt.Click("Thought 1"); err != nil {
+		t.Fatal(err)
+	}
+	if group.Includes("p1", "approval") {
+		t.Fatal("changing filters should retire the exception")
+	}
+	requests = []string{"p1", "p2"}
+	tt.Frame()
+	if !group.Includes("p2", "approval") || group.Includes("p1", "approval") {
+		t.Fatal("arrival should reveal only the new ID")
+	}
+	requests = nil
+	tt.Frame()
+	if !group.Includes("p2", "approval") {
+		t.Fatal("answering must leave the receipt in place")
+	}
+	if err := tt.Click("Read 200"); err != nil {
+		t.Fatal(err)
+	}
+	if group.Includes("p2", "approval") {
+		t.Fatal("a receipt leaked into the next view")
+	}
+	filters = filters[:1]
+	tt.Frame()
+	if group.Filter() != "" {
+		t.Fatal("removed category left the group filtered")
+	}
+}

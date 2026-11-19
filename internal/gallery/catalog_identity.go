@@ -14,6 +14,7 @@ func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
 }
 
 var navigationEnglishNames = map[string]string{
+	"工具调用":    "Tool Calls",
 	"长文本折叠":   "Expandable Text",
 	"搜索结果":    "Search results",
 	"工作状态":    "Working State",
