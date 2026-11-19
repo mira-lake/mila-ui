@@ -3,9 +3,10 @@ package markdown
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
-	"strconv"
 )
 
 // Heading identifies a visible heading in one exact source revision. ID is a
@@ -19,8 +20,10 @@ type Heading struct {
 }
 
 type headingMarker struct {
-	heading Heading
-	handle  ui.Handle
+	start      int
+	extensions parser.Extensions
+	heading    Heading
+	handle     ui.Handle
 }
 type outlineState struct {
 	source    string
@@ -34,19 +37,43 @@ type outlineState struct {
 	ready     bool
 }
 
-func (s *MarkdownState) trackHeading(c *ui.Context, d *parser.Document, i int) bool {
+func (o *outlineState) trackHeading(c *ui.Context, d *parser.Document, i int) {
 	b := d.Block(i)
 	if b.Kind != parser.Heading {
-		return false
+		return
 	}
-	o := &s.outline
 	n := o.cursor
 	o.cursor++
 	if n >= len(o.markers) {
-		o.markers = append(o.markers, &headingMarker{heading: Heading{ID: o.revision + ":" + strconv.Itoa(b.Start), Label: parser.PlainText(d.Inlines(i)), Level: b.Level}})
+		o.markers = append(o.markers, nil)
+	}
+	// A host renderer can replace a container and omit its nested headings
+	// while leaving the source unchanged. The ordinal alone is not an identity.
+	if m := o.markers[n]; m == nil || m.start != b.Start || m.extensions != d.Extensions() {
+		o.markers[n] = &headingMarker{
+			start:      b.Start,
+			extensions: d.Extensions(),
+			heading:    Heading{ID: o.revision + ":" + strconv.Itoa(b.Start), Label: parser.PlainText(d.Inlines(i)), Level: b.Level},
+		}
+		o.ready = false
 	}
 	ui.Box(c.Key("heading-position")).Size(0, 0).Bind(&o.markers[n].handle).AccessHidden(true)
-	return false
+}
+
+func (o *outlineState) finishMarkers() {
+	if o.cursor < len(o.markers) {
+		clear(o.markers[o.cursor:])
+		o.markers = o.markers[:o.cursor]
+		o.ready = false
+	}
+	if !o.ready && o.pinned != "" {
+		for _, marker := range o.markers {
+			if marker.heading.ID == o.pinned {
+				return
+			}
+		}
+		o.pinned = ""
+	}
 }
 
 // Headings returns a detached snapshot from the last committed native layout.
