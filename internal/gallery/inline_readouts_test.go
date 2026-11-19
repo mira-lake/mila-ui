@@ -231,6 +231,52 @@ func TestInlineReadoutClockVisibilityAndRemount(t *testing.T) {
 	}
 }
 
+func TestInlineReadoutRelativeTimeRoutes(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/RelativeTime-01")
+	tt := ui.NewTester(s.View, 1280, 1100)
+	tt.SetLocale("en")
+	chooseInlineData(t, tt, "No observation")
+	const recentDate = "2032-06-18 11:59:10 +00:00 UTC"
+	mustClick(t, tt, "Event time")
+	if !tt.HasText(recentDate) || !tt.HasText("Observation time unknown") {
+		t.Fatal("the event-time route lost the known date when the observation was missing")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if got := tt.Clipboard(); got != recentDate {
+		t.Fatalf("event-time route copied %q, want %q", got, recentDate)
+	}
+	tt.Key(0, ui.KeyEscape)
+	chooseInlineData(t, tt, "Unknown")
+	mustClick(t, tt, "Event time")
+	copy, ok := tt.AccessByRole(ui.RoleButton, "Copy full date")
+	if !ok || !copy.Disabled || !tt.HasText("Event time unknown") {
+		t.Fatalf("the event-time route exposed an unknown date as copyable: %+v", copy)
+	}
+
+	s.RestoreBrowserLocation("#components/RelativeTime-02")
+	tt.Frame()
+	chooseInlineData(t, tt, "35d")
+	if !tt.HasText("4w") || !tt.HasText("5/14") {
+		t.Fatal("the boundary route did not compare the readouts on either side of 35 days")
+	}
+	mustClick(t, tt, inlineCopy("en", "Item"))
+	mustClick(t, tt, "Event time")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if got := tt.Clipboard(); got != "2032-05-14 12:00:00 +00:00 UTC" {
+		t.Fatalf("boundary route copied the wrong event: %q", got)
+	}
+	tt.Key(0, ui.KeyEscape)
+	trigger, _ := tt.AccessByRole(ui.RoleButton, "Event time")
+	if !trigger.Focused || trigger.Expanded || s.InlineReadouts.Forms[4].Inspected != 1 || s.InlineReadouts.Forms[3].Inspected != 0 {
+		t.Fatalf("boundary route lost focus or mixed date disclosure with the item action: %+v", trigger)
+	}
+}
+
 func TestInlineReadoutGalleryRoutesAndVisuals(t *testing.T) {
 	for index, id := range inlineReadoutIDs {
 		e, ok := LookupCatalogPage(560 + index)
