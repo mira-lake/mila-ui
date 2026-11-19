@@ -66,33 +66,33 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 
 	if planMode {
 		if t.Dark {
-			surface = surface.Mix(planAccent, .055)
+			surface = surface.Mix(planAccent, .015)
 			if focused && !disabled {
-				border = planAccent.Mix(t.Text, .08)
+				border = t.Border.Mix(planAccent, .46)
 			} else {
-				border = t.Border.Mix(planAccent, .56)
+				border = t.Border.Mix(planAccent, .32)
 			}
 		} else {
-			surface = surface.Mix(planAccent, .035)
+			surface = surface.Mix(planAccent, .012)
 			if focused && !disabled {
-				border = t.Border.Mix(planAccent, .84)
+				border = t.Border.Mix(planAccent, .50)
 			} else {
-				border = t.Border.Mix(planAccent, .60)
+				border = t.Border.Mix(planAccent, .34)
 			}
 		}
 	}
 
-	planFill := planAccent.Alpha(.11)
-	planHover := planAccent.Alpha(.17)
-	planPress := planAccent.Alpha(.23)
-	planBorder := planAccent.Alpha(.30)
-	planText := planAccent
+	planFill := planAccent.Alpha(.08)
+	planHover := planAccent.Alpha(.13)
+	planPress := planAccent.Alpha(.18)
+	planBorder := planAccent.Alpha(.20)
+	planText := t.Text.Mix(planAccent, .62)
 	if t.Dark {
-		planFill = planAccent.Alpha(.16)
-		planHover = planAccent.Alpha(.23)
-		planPress = planAccent.Alpha(.30)
-		planBorder = planAccent.Alpha(.38)
-		planText = planAccent.Mix(t.Text, .14)
+		planFill = planAccent.Alpha(.10)
+		planHover = planAccent.Alpha(.16)
+		planPress = planAccent.Alpha(.22)
+		planBorder = planAccent.Alpha(.24)
+		planText = t.Text.Mix(planAccent, .54)
 	}
 
 	return composerPalette{
