@@ -38,25 +38,32 @@ func filterCounter(c *ui.Context, value string) {
 
 func styleFilter(c *ui.Context, elem ui.Element, selected, open bool) {
 	t := c.Theme()
-	ink := t.TextMuted.Mix(t.Text, .24)
+	ink := t.TextMuted.Mix(t.Text, .28)
 	if selected || open || !elem.IsDisabled() && (elem.Hovered() || elem.Focused()) {
-		ink = t.TextMuted.Mix(t.Text, .78)
+		ink = t.TextMuted.Mix(t.Text, .86)
 	}
 	elem.Background(ui.Transparent).Border(1, ui.Transparent).TextColor(ink).FocusRingOffset(-3)
-	if !elem.IsDisabled() && (elem.Hovered() || elem.Pressed()) {
+	if !elem.IsDisabled() && (selected || open || elem.Hovered() || elem.Pressed()) {
 		wash := t.Text.Alpha(.045)
+		if selected || open {
+			wash = t.Text.Alpha(.055)
+		}
+		if elem.Hovered() {
+			wash = t.Text.Alpha(.065)
+		}
 		if elem.Pressed() {
-			wash = t.Text.Alpha(.08)
+			wash = t.Text.Alpha(.095)
 		}
 		elem.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(0, r.W-2), H: max(0, r.H-8)}, wash, 4)
+			p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(0, r.W-2), H: max(0, r.H-8)}, wash, 5)
 		})
 	}
 	if selected || open {
+		accent := t.Focus.Mix(t.Text, .28)
 		elem.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			w := min(float32(22), r.W-8)
+			w := min(float32(24), r.W-10)
 			if w > 0 {
-				p.Fill(ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + r.H - 4, W: w, H: 1.5}, ink.Alpha(.76), .75)
+				p.Fill(ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + r.H - 4, W: w, H: 1.75}, accent.Alpha(.88), .875)
 			}
 		})
 	}

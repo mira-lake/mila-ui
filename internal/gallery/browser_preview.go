@@ -475,33 +475,96 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderKeybindingsPreview(c, s.Keybindings.owner(true, false))
 		return
 	}
+	prefs := &s.toolCall.iconSettings
 	switch e.ID {
 	case "tool-call":
 		for _, entry := range menuSession {
 			if entry.Item.Type == "CommandExecution" {
-				card.ToolCall(c, nil, entry.header(c.Locale()))
+				head := entry.header(c.Locale())
+				head.Style = prefs.selectedCardStyle()
+				head.IconColor = entry.iconColor(c.Theme(), prefs)
+				card.ToolCall(c, nil, head)
 				break
 			}
 		}
 		return
 	case "tool-call-states":
 		// The directory tile shows the waiting, allowed and denied cards together.
+		nameWidth := toolCallStatesNameWidth(c)
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 			for _, row := range toolCallStateGroups[1].rows {
-				row.card(c.Key(row.outcome))
+				row.card(c.Key(row.outcome), nameWidth, prefs)
 			}
 		})
 		return
 	case "tool-call-groups":
-		o := groupHeader(c, groupRecording[1:len(groupRecording)-1], true)
+		o, failureText := groupHeader(c, groupRecording[1:len(groupRecording)-1], true, prefs)
+		o.Style = prefs.selectedCardStyle()
+		if failureText != "" {
+			o.Summary += " · " + failureText
+		}
 		card.ToolCall(c, nil, o)
 		return
 	case "tool-call-effects":
-		card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(),
+		card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: prefs.colorForCategory(c.Theme(), "command"),
 			Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
 		return
+	case "tool-call-icon-colors":
+		t := c.Theme()
+		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				for _, tone := range card.ToolIconTones() {
+					col := prefs.colorForKind(t, tone)
+					if col.A == 0 {
+						col = t.TextMuted
+					}
+					ui.Box(c).Size(10, 10).Radius(5).Background(col).AccessHidden(true)
+				}
+			})
+			card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadEditName"), Icon: icons.FilePenLine(),
+				IconColor: prefs.colorForCategory(t, "edit"), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
+		})
+		return
 	case "tool-call-story":
-		ui.Text(c, galleryText(c.Locale(), "callStoryScenario")).FontSize(13).LineHeight(1.5)
+		t := c.Theme()
+		locale := c.Locale()
+		cardStyle := prefs.selectedCardStyle()
+		nameWidth := narrativeToolNameWidth(c)
+		bubbleBg := t.Surface
+		bubbleEdge := t.Text.Alpha(.08)
+		if !t.Dark {
+			bubbleBg = t.Background.Mix(ui.RGB(255, 255, 255), .7)
+		}
+		ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.End).Children(func() {
+				ui.Row(c).MaxWidthPercent(88).Padding(5, 10).Radius(12, 12, 4, 12).
+					Background(bubbleBg).Border(1, bubbleEdge).Children(func() {
+					ui.Text(c, galleryText(locale, "callStoryPreviewPrompt")).FontSize(11.5).LineHeight(1.35).
+						MinWidth(0).SingleLine().Ellipsis("\u2026")
+				})
+			})
+			card.ToolCall(c.Key("story-prev-think"), nil, card.ToolCallOptions{
+				Style:          cardStyle,
+				NameWidth:      nameWidth,
+				Name:           galleryText(locale, "callHeadApproachName"),
+				Icon:           icons.Sparkles(),
+				IconColor:      prefs.colorForCategory(t, "think"),
+				Summary:        "Refining chart variant taxonomy",
+				Status:         galleryText(locale, "callHeadApproachStatus"),
+				HideStatusText: true,
+			})
+			card.ToolCall(c.Key("story-prev-edit"), nil, card.ToolCallOptions{
+				Style:     cardStyle,
+				NameWidth: nameWidth,
+				Name:      galleryText(locale, "callHeadEditName"),
+				Icon:      icons.FilePenLine(),
+				IconColor: prefs.colorForCategory(t, "edit"),
+				Summary:   "pie_chart.go  +6 \u22128",
+				Status:    galleryText(locale, "callDone"),
+				Elapsed:   "0.1 s",
+				Succeeded: true,
+			})
+		})
 		return
 	}
 	if e.ID == "spinner-arc" {

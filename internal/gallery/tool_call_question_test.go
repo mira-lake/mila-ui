@@ -178,7 +178,7 @@ func TestToolCallQuestionRequiresIndependentTurnForQueuing(t *testing.T) {
 			tc.change(&source)
 			record.question = &source
 			r := questionReplay{open: true}
-			tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, &record) }, 780, 480)
+			tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, &record, nil) }, 780, 480)
 			tt.SetLocale("en")
 			mustClick(t, tt, "Replay question")
 			mustClick(t, tt, source.Options[0].Label)
@@ -211,7 +211,7 @@ func TestToolCallQuestionWriteInCapability(t *testing.T) {
 			q.AllowCustomAnswer = tc.allow
 			record.question = &q
 			r := questionReplay{phase: questionPending, open: true}
-			tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, &record) }, 640, 600)
+			tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, &record, nil) }, 640, 600)
 			tt.SetLocale("en")
 			if tt.HasText("Write my own answer") != tc.want {
 				t.Fatal("unexpected write-in availability")
@@ -246,7 +246,7 @@ func TestToolCallQuestionDecline(t *testing.T) {
 	q := material.question
 	for _, draft := range []string{"", "1"} {
 		r := questionReplay{phase: questionPending, open: true, choice: draft}
-		tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, material) }, 360, 720)
+		tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, material, nil) }, 360, 720)
 		tt.SetLocale("en")
 		mustClick(t, tt, "Skip question")
 		if !r.open || r.phase != questionSkipped || r.submitted != "" || !tt.HasText(galleryText("en", "callAskSkippedHint")) {

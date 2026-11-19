@@ -13,6 +13,18 @@ var (
 	groupCloseMotion = ui.Animation{Duration: 250 * time.Millisecond, Ease: ui.CubicBezier(.36, .06, .24, 1)}
 )
 
+// ToolGroupStyle selects how a ToolGroup frames its heading and child rows.
+type ToolGroupStyle uint8
+
+const (
+	// ToolGroupContained wraps the heading and rows in one unified container
+	// that closes the group tail cleanly.
+	ToolGroupContained ToolGroupStyle = iota
+	// ToolGroupSeparated frames the heading separately above indented child
+	// cards along a vertical guide rail.
+	ToolGroupSeparated
+)
+
 // ToolGroupState tracks one stage across streamed updates and navigation.
 // Keep one state for each stage's lifetime.
 type ToolGroupState struct {
@@ -29,7 +41,14 @@ type ToolGroupState struct {
 // the stage. Reading protects an expanded child. Reveal brings an actionable
 // request or newly opened result into view and protects it while outstanding.
 type ToolGroupOptions struct {
-	Header                         ToolCallOptions
+	Header ToolCallOptions
+	// Style selects unified-container (ToolGroupContained, default) or
+	// separated-cards (ToolGroupSeparated) framing.
+	Style ToolGroupStyle
+	// FailureText optionally surfaces a localized failure summary (such as
+	// "1 failed") in danger ink on the collapsed header and tints the settled
+	// group dot red without framing the whole group header in red.
+	FailureText                    string
 	FollowingText, Reading, Reveal bool
 	// RevealIDs contains stable row IDs currently requesting attention.
 	// Newly arrived IDs open the group. Includes admits those rows through
@@ -42,7 +61,7 @@ type ToolGroupOptions struct {
 	FilterLabel, MoreLabel string
 }
 
-// ToolGroup presents a wider parent heading and lightly indented child cards.
+// ToolGroup presents a parent heading and chronological child rows.
 // A new stage opens as rows arrive and folds once when the next prose starts.
 // A manually reopened group, an active reader or an outstanding request keeps
 // its place when that boundary is crossed.
@@ -102,36 +121,82 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		state.filter = ""
 		clear(state.temporary)
 	}
-	return root.Children(func() {
-		var head ui.Element
-		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(6).Border(1, c.Theme().Border).Children(func() {
-			var filters func()
-			if len(o.Filters) != 0 {
-				filters = func() { state.renderFilters(c, o) }
-			}
-			header := o.Header
-			if state.open && header.Busy {
-				// The visible invocations own the motion. Keep the aggregate
-				// status readable even when a filter hides the running rows.
-				header.Busy = false
-				header.StatusColor = c.Theme().Focus.Mix(c.Theme().TextMuted, .55)
-			}
-			head = toolCallHeader(c.Key("head"), &state.open, header, progress, filters)
-		})
+	t := c.Theme()
+	panelVisible := o.Rows != nil && (state.open || progress > 0)
+	frameFill := t.Surface.Alpha(.64)
+	containerFill := t.Surface.Alpha(.30)
+	if t.Dark {
+		frameFill = t.Surface.Alpha(.52)
+		containerFill = t.Surface.Alpha(.24)
+	}
+	containerEdge := t.Border.Alpha(.82)
+	if o.Header.Attention {
+		containerEdge = t.Border.Mix(t.Warning, .46)
+	}
+	renderHeader := func() ui.Element {
+		var filters func()
+		if len(o.Filters) != 0 {
+			filters = func() { state.renderFilters(c, o) }
+		}
+		header := o.Header
+		if state.open && header.Busy {
+			// The visible invocations own the motion. Keep the aggregate
+			// status readable even when a filter hides the running rows.
+			header.Busy = false
+			header.StatusColor = t.Focus.Mix(t.TextMuted, .55)
+		}
+		return toolCallHeader(c.Key("head"), &state.open, header, progress, o.FailureText, filters)
+	}
+	renderPanel := func(head ui.Element, contained bool) {
 		// The gap belongs to the moving panel. At zero height the next
 		// paragraph lands at its final baseline without a last-frame hop.
 		panel := ui.Column(c.Key("panel")).FillWidth().MinWidth(0).Shrink(0).ClipY()
 		if !state.open && panel.FocusWithin() {
 			head.Focus()
 		}
-		if o.Rows == nil || !state.open && progress == 0 {
+		if !panelVisible {
 			panel.Jump("height", 0)
 			panel.Hidden(true)
 			return
 		}
 		panel.Disabled(!state.open).DimDisabled(false).AccessHidden(!state.open)
+		railInk := t.Border.Alpha(.72)
+		if t.Dark {
+			railInk = t.Border.Alpha(.60)
+		}
+		rtl := c.Direction() == ui.RightToLeft
 		panel.Children(func() {
-			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0).Padding(5, 0, 0).PaddingStart(14).Gap(5)
+			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0)
+			if contained {
+				rows.Padding(4, 6, 6).PaddingStart(22).Gap(2)
+			} else {
+				rows.Padding(6, 0, 0).PaddingStart(22).Gap(5)
+			}
+			// Draw a quiet vertical tree rail aligned beneath the parent header's
+			// leading icon center (1px border + 10px inset + 7px half-icon).
+			rows.Draw(func(p *ui.Painter, r ui.Rect) {
+				if r.H <= 14 {
+					return
+				}
+				x := r.X + 18
+				if contained {
+					x = r.X + 17
+				}
+				if rtl {
+					x = r.X + r.W - 19
+					if contained {
+						x = r.X + r.W - 18
+					}
+				}
+				topPad, bottomPad := float32(1), float32(9)
+				if contained {
+					topPad, bottomPad = 6, 12
+				}
+				if r.H <= topPad+bottomPad {
+					return
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y + topPad, W: 1, H: r.H - topPad - bottomPad}, railInk, .5)
+			})
 			rows.Children(o.Rows)
 			natural := rows.LayoutBounds().H
 			if instant || state.open && progress == 1 && panel.Settled("height") {
@@ -151,6 +216,27 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			if progress < .55 {
 				rows.Opacity(.68 + .32*progress/.55)
 			}
+		})
+	}
+	return root.Children(func() {
+		if o.Style == ToolGroupSeparated {
+			var head ui.Element
+			ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(8).Background(frameFill).Border(1, containerEdge).Children(func() {
+				head = renderHeader()
+			})
+			renderPanel(head, false)
+			return
+		}
+		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(9).Clip().Background(containerFill).Border(1, containerEdge).Children(func() {
+			var head ui.Element
+			headBar := ui.Column(c.Key("head-bar")).FillWidth().MinWidth(0).Background(frameFill)
+			if panelVisible {
+				headBar.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.42))
+			}
+			headBar.Children(func() {
+				head = renderHeader()
+			})
+			renderPanel(head, true)
 		})
 	})
 }

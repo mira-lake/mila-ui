@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 //
@@ -141,7 +142,7 @@ func (s *sessionRowState) renderBlock(c *ui.Context, key, value string, wrap boo
 	if options.Language == "" {
 		options.Language = state.inferredLanguage
 	}
-	options.Controls, options.Copy, options.MaxHeight = true, true, 300
+	options.Controls, options.Copy, options.Embedded, options.MaxHeight = true, true, true, 300
 	codeblock.CodeBlock(c.Key(key), &state.CodeBlockState, value, options)
 }
 
@@ -167,8 +168,12 @@ func (i *sessionItem) readLanguage() string {
 // A receipt without a payload still occupies its place below the call.
 func toolCallNotice(c *ui.Context, title, message string) {
 	t := c.Theme()
+	edge := t.Border.Alpha(.28)
+	if t.Dark {
+		edge = t.Border.Alpha(.22)
+	}
 	ui.Row(c).FillWidth().MinWidth(0).MinHeight(28).Padding(4, 8).Gap(10).AlignItems(ui.Center).
-		Border(1, t.Border.Alpha(.64)).Radius(5).Children(func() {
+		Background(theme.Colors(t.Dark).Inset).Border(1, edge).Radius(6).Children(func() {
 		ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 		ui.Text(c, message).FontSize(12).TextColor(t.TextMuted).MinWidth(0)
 	})
@@ -347,7 +352,7 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 // reader filters the stage down to a single kind of activity.
 func sessionToolNameWidth(c *ui.Context) float32 {
 	var width float32
-	for _, key := range []string{"callTraceRead", "callTraceSearch", "callCommand", "callHeadListName", "callHeadEditName", "callHeadApproachName", "callHeadMcpName", "callHeadImageViewName"} {
+	for _, key := range []string{"callTraceRead", "callTraceSearch", "callCommand", "callHeadListName", "callHeadEditName", "callHeadApproachName", "callHeadMcpName", "callHeadImageViewName", "callHeadPermissionName"} {
 		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), key), Font: c.Theme().Font, Size: 13, Weight: 600})
 		width = max(width, float32(math.Ceil(float64(w))))
 	}
@@ -371,7 +376,7 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 				row = &sessionRowState{}
 				d.replay[i.ID] = row
 			}
-			entry.renderRow(c, row, width)
+			entry.renderRow(c, row, width, &d.iconSettings)
 		}
 	})
 }
@@ -386,10 +391,52 @@ func (i *sessionItem) renderMessage(c *ui.Context) ui.Element {
 	})
 }
 
-func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32) ui.Element {
+func (entry *sessionEntry) categoryID() string {
+	i := &entry.Item
+	switch i.Type {
+	case "CommandExecution":
+		if len(i.Parsed) > 1 {
+			if i.Parsed[0].Type == "search" && i.commandCategory() == "search" {
+				return "search"
+			}
+			if i.commandCategory() == "read" {
+				return "read"
+			}
+		}
+		if len(i.Parsed) == 1 {
+			switch i.Parsed[0].Type {
+			case "read":
+				return "read"
+			case "search", "list_files":
+				return "search"
+			}
+		}
+		return "command"
+	case "McpToolCall":
+		return "mcp"
+	case "ImageView":
+		return "media"
+	case "FileChange":
+		return "edit"
+	case "Reasoning":
+		return "think"
+	case "ApprovalRequest":
+		return "interaction"
+	default:
+		return "other"
+	}
+}
+
+func (entry *sessionEntry) iconColor(t *ui.Theme, prefs *toolCallIconSettings) ui.Color {
+	return prefs.colorForCategory(t, entry.categoryID())
+}
+
+func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32, prefs *toolCallIconSettings) ui.Element {
 	i := &entry.Item
 	o := entry.header(c.Locale())
+	o.Style = prefs.selectedCardStyle()
 	o.NameWidth = width
+	o.IconColor = entry.iconColor(c.Theme(), prefs)
 	if i.Type != "Reasoning" || slices.ContainsFunc(i.Summary, func(part string) bool { return strings.TrimSpace(part) != "" }) {
 		o.Detail = func() { i.detail(c, row) }
 	}

@@ -14,7 +14,7 @@ import (
 
 func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
 	d := executionGroupDemo{source: "parallel"}
-	tt := ui.NewTester(d.render, 620, 540)
+	tt := ui.NewTester(func(c *ui.Context) { d.render(c, nil) }, 620, 540)
 	tt.SetLocale("en")
 	tt.Advance(3 * time.Second)
 	first := tt.Image()
@@ -51,7 +51,7 @@ func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
 
 func TestExecutionGroupTracksEachParallelReceipt(t *testing.T) {
 	var d executionGroupDemo
-	tt := ui.NewTesterWith(d.render, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c, nil) }, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, "Parallel commands · 8×")
 	for _, sample := range []struct {
@@ -88,7 +88,7 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 	}
 	for _, keep := range []bool{false, true} {
 		var d executionGroupDemo
-		tt := ui.NewTesterWith(d.render, 420, 1300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c, nil) }, 420, 1300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Execution Calls · 1 Recorded"); !ok {
 			t.Fatal("waiting for the next recorded arrival must leave the group idle")
@@ -135,7 +135,7 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
-	for i, slug := range []string{"tool-call-states", "tool-call", "tool-call-groups", "tool-call-story", "tool-call-effects"} {
+	for i, slug := range []string{"tool-call-states", "tool-call", "tool-call-groups", "tool-call-story", "tool-call-effects", "tool-call-icon-colors"} {
 		e, ok := LookupCatalogID(slug)
 		if !ok || e.Code != "ToolCall-0"+string(rune('1'+i)) {
 			t.Fatal("wrong catalog position", slug, e.Code)
@@ -150,7 +150,7 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 		}
 	}
 	var d executionEffectsDemo
-	tt := ui.NewTester(d.render, 400, 300)
+	tt := ui.NewTester(func(c *ui.Context) { d.render(c, nil) }, 400, 300)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Play /recap effect")
 	if d.active != "callHeadRecapName" || d.until.IsZero() {
@@ -174,7 +174,7 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 
 func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
 	var d executionGroupDemo
-	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c) }) }, 385, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c, nil) }) }, 385, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, "Navigation review")
 	const head = "Execution Calls · 13 Done"
@@ -218,7 +218,7 @@ func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
 func TestExecutionGroupRequestsInsideThinking(t *testing.T) {
 	for _, decision := range []string{"Allow once", "Deny"} {
 		d := executionGroupDemo{source: "approval"}
-		tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c) }) }, 780, 1050, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c, nil) }) }, 780, 1050, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		mustClick(t, tt, "Thinking 1")
 		mustClick(t, tt, "Request approval")
@@ -254,7 +254,7 @@ func TestExecutionGroupRequestsInsideThinking(t *testing.T) {
 
 func TestApprovalSettlesBesideThinkingWithoutRevealingItsCommand(t *testing.T) {
 	d := executionGroupDemo{source: "approval"}
-	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c) }) }, 780, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c, nil) }) }, 780, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, "Thinking 1")
 	mustClick(t, tt, "Request approval")
@@ -297,7 +297,7 @@ func TestMenuFileHistoryKeepsRepeatedEditsAndTheirOriginalPatches(t *testing.T) 
 		t.Fatalf("unexpected history %v", lines)
 	}
 	var d fileHistoryReader
-	tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c) }, 720, 920, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c, nil) }, 720, 920, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, "Edit 8")
 	if d.path != path || d.group.Filter() != "edit" {
@@ -370,7 +370,7 @@ func TestStoppedCommandReceiptsRetainStatusAndExit(t *testing.T) {
 }
 
 func TestToolCallFormsKeepNativeHandlesAcrossModuleNavigation(t *testing.T) {
-	for _, code := range []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05"} {
+	for _, code := range []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05", "ToolCall-06"} {
 		t.Run(code, func(t *testing.T) {
 			s := New()
 			defer s.Close()

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
 func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
@@ -172,5 +173,101 @@ func TestRecapBeamStaysAtTheBottomOfTheGeneratingHeader(t *testing.T) {
 		if tt.FramePending() {
 			t.Fatal("settled recap kept requesting frames")
 		}
+	}
+}
+
+func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
+	var cur card.ToolCallOptions
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			card.ToolCall(c, nil, cur)
+		})
+	}, 360, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	render := func(o card.ToolCallOptions) []byte {
+		cur = o
+		tt.Frame()
+		return bytes.Clone(tt.Image().Pix)
+	}
+	tint := card.ToolIconColor(ui.LightTheme(), card.ToolIconExecute)
+	if tint.A == 0 || card.ToolIconColor(ui.LightTheme(), card.ToolIconNeutral).A != 0 {
+		t.Fatal("unexpected ToolIconColor zero/non-zero behavior")
+	}
+	if got := card.ToolIconTint(ui.LightTheme(), card.ToolIconExecute, 0); got != (ui.Color{}) {
+		t.Fatalf("zero intensity should return monochrome zero color, got %v", got)
+	}
+	if got := card.ToolIconTint(ui.LightTheme(), card.ToolIconExecute, 1.5); got != tint {
+		t.Fatalf("intensity >= 1 should clamp to ToolIconColor, got %v want %v", got, tint)
+	}
+	mid := card.ToolIconTint(ui.LightTheme(), card.ToolIconExecute, 0.5)
+	if mid.A == 0 || mid == tint || mid == ui.LightTheme().TextMuted {
+		t.Fatalf("intermediate intensity should blend between TextMuted and base tone, got %v", mid)
+	}
+	for _, th := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
+		seen := map[ui.Color]bool{}
+		tones := card.ToolIconTones()
+		if len(tones) != 8 {
+			t.Fatalf("expected 8 curated tones, got %d", len(tones))
+		}
+		for _, tone := range tones {
+			col := card.ToolIconColor(th, tone)
+			if col.A == 0 || seen[col] {
+				t.Fatalf("dark=%v tone=%v produced duplicate or empty color %v", th.Dark, tone, col)
+			}
+			seen[col] = true
+		}
+	}
+	plain := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Succeeded: true})
+	tinted := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), IconColor: tint, Succeeded: true})
+	if bytes.Equal(plain, tinted) {
+		t.Fatal("resting IconColor did not change rendered icon pixels")
+	}
+	for _, tc := range []struct {
+		name string
+		o    card.ToolCallOptions
+	}{
+		{"busy", card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Busy: true}},
+		{"attention", card.ToolCallOptions{Name: "Permission", Summary: "notes.md", Icon: icons.Shield(), Attention: true}},
+		{"failed", card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Failed: true}},
+	} {
+		withTint := tc.o
+		withTint.IconColor = tint
+		if !bytes.Equal(render(tc.o), render(withTint)) {
+			t.Fatalf("%s state should override resting IconColor", tc.name)
+		}
+	}
+}
+
+func TestToolCallStylesFrameSettledAndActiveStates(t *testing.T) {
+	var cur card.ToolCallOptions
+	ttt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(ui.DarkTheme())
+		ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Children(func() {
+			card.ToolCall(c, nil, cur)
+		})
+	}, 360, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	render := func(o card.ToolCallOptions) []byte {
+		cur = o
+		ttt.Frame()
+		return bytes.Clone(ttt.Image().Pix)
+	}
+	quiet := render(card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
+	soft := render(card.ToolCallOptions{Style: card.ToolCallSoft, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
+	outlined := render(card.ToolCallOptions{Style: card.ToolCallOutlined, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
+	if bytes.Equal(quiet, soft) || bytes.Equal(quiet, outlined) || bytes.Equal(soft, outlined) {
+		t.Fatal("ToolCallQuiet, ToolCallSoft and ToolCallOutlined should produce distinct resting surfaces")
+	}
+	// Quiet settled rows should blend seamlessly with the canvas along their top border edge.
+	cur = card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true}
+	ttt.Frame()
+	img := ttt.Image()
+	bg := img.RGBAAt(4, 4)
+	if img.RGBAAt(180, 12) != bg {
+		t.Fatalf("ToolCallQuiet settled row painted a resting top border: got %v want bg %v", img.RGBAAt(180, 12), bg)
+	}
+	// Active/failed states must still paint a frame even under ToolCallQuiet.
+	cur = card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Command", Summary: "go test", Icon: icons.Terminal(), Failed: true}
+	ttt.Frame()
+	if ttt.Image().RGBAAt(180, 12) == bg {
+		t.Fatal("failed ToolCallQuiet row lost its resting frame")
 	}
 }

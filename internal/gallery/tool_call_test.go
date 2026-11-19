@@ -117,7 +117,7 @@ func TestToolCallReadingColumns(t *testing.T) {
 				if !ok {
 					t.Fatal("missing subsecond duration")
 				}
-				for _, duration := range []string{"0.1 s", "03:07", "26:04:12", "2.4 s"} {
+				for _, duration := range []string{"0.1 s", "3:07", "26:04:12", "2.4 s"} {
 					r, ok := tt.Find(duration)
 					if !ok || r.X+r.W != short.X+short.W {
 						t.Fatalf("duration %q at %v, expected trailing edge %v", duration, r, short.X+short.W)
@@ -202,7 +202,7 @@ func TestToolCallInventoryStatusMarks(t *testing.T) {
 					if center.G <= center.R {
 						t.Fatal("approval lost its solid green dot")
 					}
-				case m.Status == "failed" || m.Status == "denied":
+				case m.Status == "failed":
 					if center.R <= center.G {
 						t.Fatalf("%s lost its solid red dot", h.key)
 					}
@@ -219,7 +219,8 @@ func TestToolCallElapsedPrecision(t *testing.T) {
 		want    string
 	}{
 		{0, "0.0 s"}, {100 * time.Millisecond, "0.1 s"}, {59*time.Second + 999*time.Millisecond, "59.9 s"},
-		{time.Minute, "01:00"}, {time.Hour - time.Millisecond, "59:59"},
+		{time.Minute, "1:00"}, {9*time.Minute + 59*time.Second, "9:59"}, {10 * time.Minute, "10:00"},
+		{time.Hour - time.Millisecond, "59:59"},
 		{time.Hour, "1:00:00"}, {26*time.Hour + 4*time.Minute + 12*time.Second, "26:04:12"},
 		{123 * time.Hour, "123:00:00"},
 	} {
@@ -537,10 +538,8 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 		}
 		tt := ui.NewTester(func(c *ui.Context) { entry.sections(s)[0].Body(c, 450) }, 450, 1250)
 		tt.SetLocale(locale)
-		for _, part := range toolCallNarrative {
-			if !tt.HasText(galleryText(locale, part.body)) {
-				t.Fatalf("narrative missing %s in %s", part.title, locale)
-			}
+		if !tt.HasText(galleryText(locale, "callStorySpeed")) || !tt.HasText(narrativePlayback().events[0].Text) {
+			t.Fatalf("narrative missing live playback controls or opening turn in %s", locale)
 		}
 		shot(t, tt, "narrative-definition-"+locale)
 	}

@@ -83,11 +83,14 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("StatusIndicator-01", "Task Status Indicator", statusIndicatorCatalogEntry()),
 	catalogIdentity("Spinner-01", "Arc Glow Spinner", spinnerCatalogEntry()),
 	catalogIdentity("ProgressRing-01", "Segmented Progress Ring", progressRingCatalogEntry()),
-	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", func(_ *State, c *ui.Context) { renderToolCallStates(c) })),
+	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", func(s *State, c *ui.Context) { renderToolCallStates(c, &s.toolCall.iconSettings) })),
 	catalogIdentity("ToolCall-02", "Tool Card Overview", toolCallOverviewEntry()),
-	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry(753, "tool-call-groups", "callGroupReplayTitle", func(s *State, c *ui.Context) { s.toolCall.group.render(c) })),
-	catalogIdentity("ToolCall-04", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", func(_ *State, c *ui.Context) { renderToolCallStory(c) })),
-	catalogIdentity("ToolCall-05", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", func(s *State, c *ui.Context) { s.toolCall.effects.render(c) })),
+	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry(753, "tool-call-groups", "callGroupReplayTitle", func(s *State, c *ui.Context) { s.toolCall.group.render(c, &s.toolCall.iconSettings) })),
+	catalogIdentity("ToolCall-04", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", func(s *State, c *ui.Context) {
+		renderToolCallStory(c, &s.toolCall.story, &s.toolCall.iconSettings)
+	})),
+	catalogIdentity("ToolCall-05", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", func(s *State, c *ui.Context) { s.toolCall.effects.render(c, &s.toolCall.iconSettings) })),
+	catalogIdentity("ToolCall-06", "Tool Icon Color Settings", toolCallEntry(755, "tool-call-icon-colors", "callIconSettingsTitle", func(s *State, c *ui.Context) { s.toolCall.iconSettings.render(c) })),
 	catalogIdentity("TodoList-01", "AI Todo Popover", todoCatalogEntry()),
 	catalogIdentity("TaskChecklist-01", "Task Checklist", checklistCatalogEntry()),
 	catalogIdentity("Checkbox-01", "Basic Checkbox", checkboxCatalogEntry(0, "checkbox")),

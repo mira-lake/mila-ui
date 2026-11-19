@@ -42,7 +42,7 @@ type commandOutputReplay struct {
 	output  string
 }
 
-func (r *commandOutputReplay) render(c *ui.Context, width float32) {
+func (r *commandOutputReplay) render(c *ui.Context, width float32, prefs *toolCallIconSettings) {
 	now := c.Now()
 	if r.restart {
 		r.restart, r.started, r.applied, r.output = false, now, 0, ""
@@ -77,6 +77,8 @@ func (r *commandOutputReplay) render(c *ui.Context, width float32) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	entry := sessionEntry{Item: item}
 	o := entry.header(c.Locale())
+	o.Style = prefs.selectedCardStyle()
+	o.IconColor = entry.iconColor(c.Theme(), prefs)
 	o.NameWidth, o.Summary, o.Elapsed = width, text("callStreamCommand"), toolCallElapsed(elapsed)
 	o.Detail = func() {
 		r.row.renderBlock(c, "cmd", commandStream.Command, true, codeblock.CodeBlockOptions{

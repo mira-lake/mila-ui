@@ -23,7 +23,7 @@ type recapReplay struct {
 	replayUntil    time.Time
 }
 
-func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMaterial) {
+func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMaterial, prefs *toolCallIconSettings) {
 	if r.event != m.Event || r.session != m.Session {
 		*r = recapReplay{event: m.Event, session: m.Session}
 	}
@@ -43,7 +43,7 @@ func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMateri
 			c.After(r.replayUntil.Sub(now))
 		}
 	}
-	o := card.ToolCallOptions{Name: galleryText(c.Locale(), "callHeadRecapName"), NameWidth: nameWidth, Icon: icons.BookOpenText(), Summary: m.Provider,
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadRecapName"), NameWidth: nameWidth, Icon: icons.BookOpenText(), IconColor: prefs.colorForCategory(c.Theme(), "system"), Summary: m.Provider,
 		Status: galleryText(c.Locale(), inventoryStatus(m))}
 	applyToolCallOutcome(c, &o, m.Status)
 	if o.Busy || m.Status == "starting" || m.Status == "submitted" {
@@ -60,9 +60,12 @@ func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMateri
 			if strings.TrimSpace(m.recap.Next) == "" && !playable {
 				return
 			}
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(7).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Padding(6, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.34)).Children(func() {
 				if strings.TrimSpace(m.recap.Next) != "" {
-					ui.Text(c, "Next").FontSize(11).FontWeight(600).TextColor(c.Theme().TextMuted)
+					t := c.Theme()
+					ui.Row(c).Padding(1.5, 6).Radius(4).Background(t.Focus.Alpha(.13)).Border(1, t.Focus.Alpha(.24)).Shrink(0).Children(func() {
+						ui.Text(c, "Next").FontSize(11).FontWeight(600).TextColor(t.Focus.Mix(t.Text, .32))
+					})
 					ui.Text(c, m.recap.Next).MinWidth(0).Grow(1).FontSize(13).Selectable().PreserveSpaces()
 				} else {
 					ui.Box(c).Grow(1)

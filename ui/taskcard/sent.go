@@ -20,15 +20,31 @@ type dispatchSignal struct {
 
 func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	t, l := c.Theme(), defaults(o.Labels)
-	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(6).Border(1, t.Border.Alpha(.68)).Role(ui.RoleGroup)
-	if o.MaxWidth > 0 {
-		root.MaxWidth(o.MaxWidth)
-	}
 	var expanded *bool
 	if state != nil {
 		expanded = &state.Expanded
 	}
 	open := expanded == nil || *expanded
+	fill, edge := ui.Color{}, t.Border.Alpha(.62)
+	if open {
+		if t.Dark {
+			fill = t.Surface.Alpha(.42)
+		} else {
+			fill = t.Surface.Alpha(.52)
+		}
+		edge = t.Border.Alpha(.88)
+	}
+	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(8).Background(fill).Border(1, edge).Role(ui.RoleGroup)
+	if open {
+		shade := float32(.045)
+		if t.Dark {
+			shade = .14
+		}
+		root.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, shade))
+	}
+	if o.MaxWidth > 0 {
+		root.MaxWidth(o.MaxWidth)
+	}
 	return root.Children(func() {
 		row := ui.Row(c.Key("head")).FillWidth().MinWidth(0).AlignItems(ui.Center)
 		if state != nil {
@@ -36,7 +52,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		row.Children(func() {
 			phase := o.Observation.Phase
-			heading := card.ToolCallOptions{Name: o.ToolName, NameWidth: o.NameWidth, Summary: o.Attempt.Title, Icon: icons.Send(), Status: phaseLabel(o.Observation, l)}
+			heading := card.ToolCallOptions{Name: o.ToolName, NameWidth: o.NameWidth, Summary: o.Attempt.Title, Icon: icons.Send(), IconColor: o.IconColor, Status: phaseLabel(o.Observation, l)}
 			if o.Attempt.Target != "" {
 				heading.ExpandedSummary = l.To + " " + o.Attempt.Target
 			}
@@ -70,12 +86,12 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				})
 			}
 			if o.Attempt.TargetID != "" && o.Actions.Session != "" && o.Actions.OnIntent != nil {
-				ui.Box(c.Key("divider")).Width(1).Height(12).Background(t.Border.Alpha(.7))
-				jump := ui.ButtonBase(c.Key("destination")).Size(30, 28).Shrink(0).Center().Radius(5).Cursor(ui.CursorPointer).
+				ui.Box(c.Key("divider")).Width(1).Height(14).Background(t.Border.Alpha(.55))
+				jump := ui.ButtonBase(c.Key("destination")).Size(32, 30).Shrink(0).Center().Radius(6).Cursor(ui.CursorPointer).
 					FocusRingOffset(-3).Label(o.Actions.Session).Description(o.Attempt.Target).Tooltip(l.To + " " + o.Attempt.Target)
-				ink := t.Focus.Mix(t.TextMuted, .52)
+				ink := t.Focus.Mix(t.TextMuted, .45)
 				if jump.Hovered() || jump.FocusVisible() {
-					jump.Background(t.Focus.Alpha(.08))
+					jump.Background(t.Focus.Alpha(.09))
 					ink = t.Focus
 				}
 				jump.Children(func() { ui.Icon(c, icons.ArrowUpRight()).Size(15, 15).TextColor(ink).AccessHidden(true) })
@@ -84,7 +100,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				})
 			}
 		})
-		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).Padding(6, 12, 8).Gap(6).Children(func() {
+		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.44)).Padding(10, 12, 10).Gap(8).Children(func() {
 			if o.Attempt.Title != "" {
 				ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
 			}

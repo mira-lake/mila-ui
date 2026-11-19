@@ -48,8 +48,10 @@ type Options struct {
 	ReduceMotion bool
 	Content      func()
 	// ToolName opts a sent occurrence into the shared tool row. NameWidth aligns adjacent tool rows.
+	// IconColor optionally tints the leading icon on resting tool rows.
 	ToolName  string
 	NameWidth float32
+	IconColor ui.Color
 }
 
 // Card renders a compact dispatch with independent disclosure and operation

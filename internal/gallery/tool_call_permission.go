@@ -19,14 +19,14 @@ type commandApprovalReplay struct {
 	request, execution sessionRowState
 }
 
-func (r *commandApprovalReplay) render(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState) {
-	r.renderRequest(c, width, m, original, true)
+func (r *commandApprovalReplay) render(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState, prefs *toolCallIconSettings) {
+	r.renderRequest(c, width, m, original, true, prefs)
 	if r.outcome == "approved" {
-		r.renderExecution(c, width, m)
+		r.renderExecution(c, width, m, prefs)
 	}
 }
 
-func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState, allowReplay bool) {
+func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState, allowReplay bool, prefs *toolCallIconSettings) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	outcome, row := m.Status, original
 	if r.outcome != "" {
@@ -35,7 +35,8 @@ func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m in
 	view := m
 	view.Status = outcome
 	o := card.ToolCallOptions{
-		NameWidth: width, Name: text("callHeadPermissionName"), Icon: icons.Shield(),
+		Style:     prefs.selectedCardStyle(),
+		NameWidth: width, Name: text("callHeadPermissionName"), Icon: icons.Shield(), IconColor: prefs.colorForCategory(c.Theme(), "interaction"),
 		Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(view)),
 		Detail: func() {
 			description := m.approval.Reason
@@ -75,9 +76,11 @@ func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m in
 	card.ToolCall(c.Key("command-approval"), &row.open, o)
 }
 
-func (r *commandApprovalReplay) renderExecution(c *ui.Context, width float32, m inventoryMaterial) {
+func (r *commandApprovalReplay) renderExecution(c *ui.Context, width float32, m inventoryMaterial, prefs *toolCallIconSettings) {
 	entry := m.Execution
 	exec := entry.header(c.Locale())
+	exec.Style = prefs.selectedCardStyle()
+	exec.IconColor = entry.iconColor(c.Theme(), prefs)
 	exec.NameWidth, exec.Summary = width, m.headerSummary(c.Locale())
 	exec.Detail = func() { entry.Item.detail(c, &r.execution) }
 	card.ToolCall(c.Key("approved-execution"), &r.execution.open, exec)
@@ -90,10 +93,13 @@ type permissionProposal struct {
 }
 
 func (p permissionProposal) render(c *ui.Context, row *sessionRowState) {
+	t := c.Theme()
 	ui.Text(c, p.description).FontSize(13).LineHeight(1.45).FillWidth().MinWidth(0)
-	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, p.targetLabel).FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
-		ui.Text(c, p.target).Font("monospace").FontSize(12).MinWidth(0)
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, p.targetLabel).FontSize(11).FontWeight(500).TextColor(t.TextMuted).Shrink(0)
+		ui.Row(c).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.055)).Border(1, t.Border.Alpha(.45)).MinWidth(0).Children(func() {
+			ui.Text(c, p.target).Font("monospace").FontSize(11.5).MinWidth(0).SingleLine().Ellipsis("…")
+		})
 	})
 	row.block(c, "proposal", p.title, p.language, p.body, p.wrap)
 }

@@ -25,10 +25,14 @@ type CodeLineRange struct{ First, Last int }
 // Compact shows a short header with the title, an optional leading disclosure,
 // and soft wrap. Controls adds native find and line numbers in both layouts.
 // Short compact snapshots use a content-sized viewport.
+// Embedded adapts the block for placement inside an enclosing card: it softens
+// the outer border, scales the header below the host row, and sizes short
+// snapshots to their content while keeping standard button roles intact.
 type CodeBlockOptions struct {
 	Title, Language, Label      string
 	Copy, Collapsible, Controls bool
 	HideHeader, Compact         bool
+	Embedded                    bool
 	// FollowOutput follows incoming snapshots while the reader is at the end.
 	// Scrolling back or selecting text pauses following. The header then
 	// offers a jump to the latest output.
@@ -95,7 +99,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 			cap = 320
 		}
 		height = min(max(float32(s.lines)*19.5+12, 84), max(cap, 84))
-		if o.Compact {
+		if o.Compact || o.Embedded {
 			body := float32(s.lines) * 19.5
 			if s.Wrap {
 				body = max(body, float32(s.view.LineTop(s.lines)))
@@ -107,16 +111,61 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	if o.Compact {
 		root.Radius(5).Border(1, t.Border.Alpha(.64))
 	}
+	if o.Embedded {
+		parent := c.Theme()
+		oledBlack := parent.Dark && parent.Background.R <= 12 && parent.Background.G <= 12 && parent.Background.B <= 12
+		edge := t.Border.Alpha(.24)
+		if oledBlack {
+			edge = t.Border.Alpha(.34)
+		} else if t.Dark {
+			edge = t.Border.Alpha(.18)
+		}
+		root.Radius(6).Border(1, edge)
+	}
+	focused := root.FocusWithin()
+	effectiveSyntax := syntax
+	if o.Theme == nil {
+		diffLang := strings.EqualFold(o.Language, "diff")
+		if !diffLang {
+			if l := s.view.Buffer.Language(); l != nil && strings.EqualFold(l.Name, "diff") {
+				diffLang = true
+			}
+		}
+		if diffLang || !focused {
+			if s.derivedSyntax == nil || s.derivedBase != syntax || s.derivedDiff != diffLang || s.derivedFocused != focused || s.derivedFocusColor != t.Focus {
+				cloned := *syntax
+				if diffLang {
+					// Keep diff @@ hunk headers in calm cool metadata ink so red stays
+					// reserved for deleted lines and failure semantics.
+					cloned.Tokens[editor.TokenKeyword].Color = t.Focus.Mix(t.TextMuted, .18)
+				}
+				if !focused {
+					// Suppress stray bracket-match outlines while the read-only block
+					// does not hold focus (non-zero color with zero alpha avoids
+					// editor.Theme's zero-value fallback).
+					cloned.MatchingBracket = ui.Color{R: 1}
+				}
+				s.derivedSyntax = &cloned
+				s.derivedBase = syntax
+				s.derivedDiff = diffLang
+				s.derivedFocused = focused
+				s.derivedFocusColor = t.Focus
+			}
+			effectiveSyntax = s.derivedSyntax
+		}
+	}
+	s.view.Theme = effectiveSyntax
+	quietToolbar := o.Embedded && !root.Hovered() && !focused
 	root.Children(func() {
 		var find ui.Element
 		if !o.HideHeader {
 			c.Key("header")
-			find = codeBlockHeader(c, s, o, o.FollowOutput && !follow && !s.atEnd())
+			find = codeBlockHeader(c, s, o, o.FollowOutput && !follow && !s.atEnd(), quietToolbar)
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
 			if o.Controls && !o.HideHeader {
 				view, panels := codechrome.ViewWithPanels(c.Key("code"), &s.view)
-				if o.Compact && o.Height <= 0 && panels.FindOpen() {
+				if (o.Compact || o.Embedded) && o.Height <= 0 && panels.FindOpen() {
 					// Leave space for the two find rows and a visible matching line.
 					height = max(height, 104)
 					if o.MaxHeight > 0 {
@@ -143,7 +192,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	return root
 }
 
-func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showLatest bool) (find ui.Element) {
+func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showLatest, quietToolbar bool) (find ui.Element) {
 	t := c.Theme()
 	copyLabel, copiedLabel := i18n.Text(c, "codeBlockCopy", nil), i18n.Text(c, "codeBlockCopied", nil)
 	now, services, original := c.Now(), c.Services(), s.source
@@ -154,10 +203,21 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center)
 	if o.Compact {
 		row.MinHeight(26).Padding(1, 5).Gap(4)
+	} else if o.Embedded {
+		row.MinHeight(28).Padding(2, 8).Gap(6)
+	}
+	if o.Embedded && !(o.Collapsible && s.Collapsed) {
+		row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.20))
 	}
 	row.Children(func() {
 		if o.Compact {
 			compactBlockTitle(c, s, o)
+		} else if o.Embedded {
+			if o.Title != "" {
+				ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
+			} else {
+				ui.Spacer(c)
+			}
 		} else {
 			ui.Icon(c, icons.FileCode()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 			if o.Title != "" {
@@ -174,9 +234,17 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 			if language == "" {
 				language = i18n.Text(c, "codeBlockPlain", nil)
 			}
-			ui.Text(c, language).FontSize(theme.FontCaption).TextColor(t.TextMuted).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
+			langSize, langInk := theme.FontCaption, t.TextMuted
+			if o.Embedded {
+				langSize, langInk = 11, t.TextMuted.Alpha(.78)
+			}
+			ui.Text(c, language).FontSize(langSize).TextColor(langInk).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		}
-		ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center).Children(func() {
+		tools := ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center)
+		if quietToolbar && !copied {
+			tools.Opacity(.42)
+		}
+		tools.Children(func() {
 			button := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {
 				if o.Compact && o.Title != "" {
 					label += " · " + o.Title
