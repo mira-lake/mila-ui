@@ -182,6 +182,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 
 		var session completionSession
+		armedRefIdx := -1
 		card.Children(func() {
 			if o.Header != nil {
 				c.Key("header")
@@ -232,11 +233,13 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							state.ResetHistoryNavigation()
 						}
 					}
-					if state.hasPendingCaret {
-						caret := min(max(0, state.pendingCaret), utf8.RuneCountInString(state.Text))
-						editor.SetTextSelection(caret, caret)
-						selStart, selEnd = caret, caret
-						state.hasPendingCaret = false
+					if state.hasPendingSel {
+						total := utf8.RuneCountInString(state.Text)
+						start := min(max(0, state.pendingSelStart), total)
+						end := min(max(0, state.pendingSelEnd), total)
+						editor.SetTextSelection(start, end)
+						selStart, selEnd = min(start, end), max(start, end)
+						state.hasPendingSel = false
 					}
 
 					if ranges := buildHighlightRanges(state.Text, state.refs, o.Completion.Items, state.selectedCommand, palette); len(ranges) > 0 {
@@ -246,6 +249,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					composing := editor.Composing()
 					editorFocused := editor.Focused() && c.WindowActive()
 					buildText := state.Text
+					if editorFocused && !composing && !o.Disabled && !o.ReadOnly {
+						armedRefIdx = selectedTrackedRefIndex(state.refs, selStart, selEnd)
+					}
 					session = resolveCompletionSession(state, o, selStart, selEnd, composing, editorFocused)
 
 					editor.OnChange(func() {
@@ -267,6 +273,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						if handleCompletionKey(k, state, o, session) {
 							return true
 						}
+						if handleAtomicRefDeleteKey(k, state, o, selStart, selEnd) {
+							return true
+						}
 						return handleTextKey(k, state, o, status, buildText, selStart, selEnd, submitText)
 					})
 					if o.Attachments.Enabled {
@@ -285,7 +294,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 
 			renderLeadingCommandHint(c, state, o, session, palette)
-			renderActiveReferencesStrip(c, state, o, palette)
+			renderActiveReferencesStrip(c, state, o, palette, armedRefIdx)
 
 			buildToolbar(c, state, o, status, mode, draftEmpty, preparing, palette, narrow, reduced, func() {
 				submitText(state.Text)
@@ -392,6 +401,13 @@ func handleTextKey(
 			o.Voice.OnCancel()
 			return true
 		}
+		if !o.Disabled && !o.ReadOnly && k.Text() == state.Text {
+			effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
+			if armed := selectedTrackedRefIndex(state.refs, effStart, effEnd); armed >= 0 {
+				state.setPendingCaret(refEscapeCaret(state.Text, state.refs[armed]))
+				return true
+			}
+		}
 		return false
 	}
 
@@ -440,10 +456,7 @@ func handleHistoryKey(k ui.TextKey, state *State, o Options, buildText string, s
 		state.ResetHistoryNavigation()
 	}
 
-	caretStart, caretEnd := selStart, selEnd
-	if state.hasPendingCaret {
-		caretStart, caretEnd = state.pendingCaret, state.pendingCaret
-	}
+	caretStart, caretEnd := effectiveEditorSelection(state, selStart, selEnd)
 	if caretStart != caretEnd {
 		return false
 	}
@@ -477,8 +490,7 @@ func handleHistoryKey(k ui.TextKey, state *State, o Options, buildText string, s
 		state.lastText = recalled
 		state.refs = nil
 		k.SetText(recalled)
-		state.pendingCaret = utf8.RuneCountInString(recalled)
-		state.hasPendingCaret = true
+		state.setPendingCaret(utf8.RuneCountInString(recalled))
 		return true
 	}
 
@@ -497,8 +509,7 @@ func handleHistoryKey(k ui.TextKey, state *State, o Options, buildText string, s
 		state.lastText = recalled
 		state.refs = nil
 		k.SetText(recalled)
-		state.pendingCaret = utf8.RuneCountInString(recalled)
-		state.hasPendingCaret = true
+		state.setPendingCaret(utf8.RuneCountInString(recalled))
 		return true
 	}
 	scratch := state.historyScratch
@@ -508,8 +519,7 @@ func handleHistoryKey(k ui.TextKey, state *State, o Options, buildText string, s
 	state.lastText = scratch
 	state.refs = composercore.ValidateRefs(scratch, scratchRefs)
 	k.SetText(scratch)
-	state.pendingCaret = utf8.RuneCountInString(scratch)
-	state.hasPendingCaret = true
+	state.setPendingCaret(utf8.RuneCountInString(scratch))
 	return true
 }
 

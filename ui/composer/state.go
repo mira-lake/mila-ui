@@ -164,8 +164,9 @@ type State struct {
 	branchQuery        string
 	editorHandle       ui.Handle
 	editorLines        ui.TextLines
-	hasPendingCaret    bool
-	pendingCaret       int
+	hasPendingSel      bool
+	pendingSelStart    int
+	pendingSelEnd      int
 
 	lastText            string
 	refs                []composercore.TrackedRef
@@ -461,9 +462,26 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	s.refs = composercore.ReconcileRefsAfterEdit(oldText, s.Text, -1, s.refs)
 	s.lastText = s.Text
 	s.ResetHistoryNavigation()
-	s.pendingCaret = utf8.RuneCountInString(s.Text)
-	s.hasPendingCaret = true
+	s.setPendingCaret(utf8.RuneCountInString(s.Text))
 	return true
+}
+
+func (s *State) setPendingCaret(pos int) {
+	if s == nil {
+		return
+	}
+	s.pendingSelStart = pos
+	s.pendingSelEnd = pos
+	s.hasPendingSel = true
+}
+
+func (s *State) setPendingSelection(start, end int) {
+	if s == nil {
+		return
+	}
+	s.pendingSelStart = start
+	s.pendingSelEnd = end
+	s.hasPendingSel = true
 }
 
 // ClearAttachments removes all collapsed pasted snippets, clears transient drop
@@ -529,8 +547,7 @@ func (s *State) ClearDraft() {
 	}
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
-	s.pendingCaret = 0
-	s.hasPendingCaret = true
+	s.setPendingCaret(0)
 }
 
 // ReplaceDraft directly overwrites Text with text without empty checks,
@@ -546,8 +563,7 @@ func (s *State) ReplaceDraft(text string) {
 	s.selectedCommand = nil
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
-	s.pendingCaret = utf8.RuneCountInString(text)
-	s.hasPendingCaret = true
+	s.setPendingCaret(utf8.RuneCountInString(text))
 }
 
 // ReplaceDraftWithReferences atomically overwrites Text with text and restores
@@ -566,8 +582,7 @@ func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
 	s.selectedCommand = nil
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
-	s.pendingCaret = utf8.RuneCountInString(text)
-	s.hasPendingCaret = true
+	s.setPendingCaret(utf8.RuneCountInString(text))
 }
 
 func (s *State) resetCompletionPopup() {

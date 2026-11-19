@@ -764,8 +764,7 @@ func applyCompletionSelection(
 		state.selectedCommand = nil
 		state.resetCompletionPopup()
 		state.ResetHistoryNavigation()
-		state.pendingCaret = newCaret
-		state.hasPendingCaret = true
+		state.setPendingCaret(newCaret)
 		if setText != nil {
 			setText(newText)
 		}
@@ -810,8 +809,7 @@ func applyCompletionSelection(
 	}
 	state.resetCompletionPopup()
 	state.ResetHistoryNavigation()
-	state.pendingCaret = newCaret
-	state.hasPendingCaret = true
+	state.setPendingCaret(newCaret)
 	if setText != nil {
 		setText(newText)
 	}
@@ -959,8 +957,7 @@ func renderCategoryTab(
 					newCaret := utf8.RuneCountInString(state.Text[:prefixStart]) + utf8.RuneCountInString(session.trigger.RawQuery[colon+1:])
 					state.refs = composercore.ReconcileRefsAfterEdit(oldText, state.Text, newCaret, state.refs)
 					state.lastText = state.Text
-					state.pendingCaret = newCaret
-					state.hasPendingCaret = true
+					state.setPendingCaret(newCaret)
 				}
 			}
 		}
@@ -1287,21 +1284,133 @@ func renderLeadingCommandHint(
 		})
 }
 
+func effectiveEditorSelection(state *State, selStart, selEnd int) (int, int) {
+	if state != nil && state.hasPendingSel {
+		return min(state.pendingSelStart, state.pendingSelEnd), max(state.pendingSelStart, state.pendingSelEnd)
+	}
+	if selStart > selEnd {
+		return selEnd, selStart
+	}
+	return selStart, selEnd
+}
+
+func selectedTrackedRefIndex(refs []composercore.TrackedRef, selStart, selEnd int) int {
+	if selStart >= selEnd || len(refs) == 0 {
+		return -1
+	}
+	for i, r := range refs {
+		if r.RuneEnd <= r.RuneStart {
+			continue
+		}
+		if selStart == r.RuneStart && selEnd == r.RuneEnd {
+			return i
+		}
+	}
+	return -1
+}
+
+func refEscapeCaret(text string, ref composercore.TrackedRef) int {
+	if ref.ByteEnd < len(text) && text[ref.ByteEnd] == ' ' {
+		return ref.RuneEnd + 1
+	}
+	return ref.RuneEnd
+}
+
+func atomicRefDeleteTarget(text string, refs []composercore.TrackedRef, key ui.Key, caret int) int {
+	for i, r := range refs {
+		if r.RuneEnd <= r.RuneStart {
+			continue
+		}
+		switch key {
+		case ui.KeyBackspace:
+			if caret == r.RuneEnd {
+				return i
+			}
+			if caret == r.RuneEnd+1 && r.ByteEnd < len(text) && text[r.ByteEnd] == ' ' {
+				return i
+			}
+		case ui.KeyDelete:
+			if caret == r.RuneStart {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func handleAtomicRefDeleteKey(
+	k ui.TextKey,
+	state *State,
+	o Options,
+	selStart, selEnd int,
+) bool {
+	if state == nil || o.Disabled || o.ReadOnly || k.Mods != 0 {
+		return false
+	}
+	if k.Key != ui.KeyBackspace && k.Key != ui.KeyDelete {
+		return false
+	}
+	if len(state.refs) == 0 {
+		return false
+	}
+	liveText := k.Text()
+	if liveText != state.Text {
+		return false
+	}
+	refs := composercore.ValidateRefs(liveText, state.refs)
+	if len(refs) == 0 {
+		return false
+	}
+	state.refs = refs
+
+	effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
+	if effStart < effEnd {
+		idx := selectedTrackedRefIndex(refs, effStart, effEnd)
+		if idx < 0 {
+			return false
+		}
+		removeTrackedReferenceAt(state, idx)
+		if state.historyActive && state.Text != state.historyRecalled {
+			state.ResetHistoryNavigation()
+		}
+		k.SetText(state.Text)
+		return true
+	}
+
+	idx := atomicRefDeleteTarget(liveText, refs, k.Key, effStart)
+	if idx < 0 {
+		return false
+	}
+	state.setPendingSelection(refs[idx].RuneStart, refs[idx].RuneEnd)
+	return true
+}
+
 func renderActiveReferencesStrip(
 	c *ui.Context,
 	state *State,
 	o Options,
 	palette composerPalette,
+	armedRefIdx int,
 ) {
 	if len(state.refs) == 0 {
 		return
 	}
+	t := c.Theme()
 	c.Key("active-refs")
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(4).Children(func() {
 		for idx, ref := range state.refs {
 			refIdx := idx
 			r := ref
+			armed := idx == armedRefIdx
 			accent, _ := semanticSpanStyle(r.Trigger, r.Category, palette)
+			fg := accent
+			pillBg := accent.Alpha(.09)
+			pillBorder := accent.Alpha(.20)
+			if armed {
+				fg = t.Danger
+				pillBg = t.Danger.Alpha(.14)
+				pillBorder = t.Danger.Alpha(.55)
+			}
 			chipLabel := strings.TrimPrefix(r.Token, string(composercore.TriggerRune(r.Trigger)))
 			if chipLabel == "" {
 				chipLabel = r.Label
@@ -1311,14 +1420,14 @@ func renderActiveReferencesStrip(
 			c.Key(fmt.Sprintf("ref-%d-%s", idx, r.ID))
 			pill := ui.Row(c).Height(22).Padding(0, 4, 0, 7).Radius(11).
 				AlignItems(ui.Center).Gap(4).Shrink(0).
-				Background(accent.Alpha(.09)).
-				Border(1, accent.Alpha(.20)).
+				Background(pillBg).
+				Border(1, pillBorder).
 				Tooltip(tip)
 			pill.Children(func() {
 				ui.Icon(c, defaultCompletionIcon(r.Trigger, r.Category)).
-					Size(11, 11).TextColor(accent).Shrink(0).AccessHidden(true)
+					Size(11, 11).TextColor(fg).Shrink(0).AccessHidden(true)
 				ui.Text(c, chipLabel).
-					FontSize(11).FontWeight(500).TextColor(accent).SingleLine()
+					FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
 
 				if !o.Disabled && !o.ReadOnly {
 					removeLabel := i18n.Text(c, "composerCompletionRemoveRef", map[string]any{"label": chipLabel})
@@ -1327,10 +1436,20 @@ func renderActiveReferencesStrip(
 						AlignItems(ui.Center).Justify(ui.Center).
 						Label(removeLabel).KeepFocus().TabStop(false)
 					if rm.Hovered() {
-						rm.Background(accent.Alpha(.16))
+						if armed {
+							rm.Background(t.Danger.Alpha(.24))
+						} else {
+							rm.Background(accent.Alpha(.16))
+						}
+					} else if armed {
+						rm.Background(t.Danger.Alpha(.14))
 					}
 					rm.Children(func() {
-						ui.Icon(c, icons.X()).Size(10, 10).TextColor(accent.Alpha(.85)).AccessHidden(true)
+						iconColor := accent.Alpha(.85)
+						if armed {
+							iconColor = t.Danger
+						}
+						ui.Icon(c, icons.X()).Size(10, 10).TextColor(iconColor).AccessHidden(true)
 					})
 					rm.OnClick(func() {
 						removeTrackedReferenceAt(state, refIdx)
@@ -1382,11 +1501,13 @@ func removeTrackedReferenceAt(state *State, idx int) {
 		}
 	}
 
+	if target.Trigger == composercore.TriggerCommand && target.ByteStart == 0 {
+		state.selectedCommand = nil
+	}
 	state.Text = newText
 	state.lastText = newText
 	state.refs = composercore.ValidateRefs(newText, remaining)
-	state.pendingCaret = utf8.RuneCountInString(newText[:start])
-	state.hasPendingCaret = true
+	state.setPendingCaret(utf8.RuneCountInString(newText[:start]))
 }
 
 func formatReferenceTooltip(ref composercore.TrackedRef) string {

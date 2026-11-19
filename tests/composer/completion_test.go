@@ -523,9 +523,10 @@ func TestBrokenReferenceDroppedAndChipRemoveAndDynamicQuery(t *testing.T) {
 		t.Fatalf("expected 1 tracked ref, got %+v", f.state.References())
 	}
 
-	// Deleting into the inserted token invalidates and drops the stale reference.
-	tt.Key(0, ui.KeyBackspace) // deletes trailing space
-	tt.Key(0, ui.KeyBackspace) // deletes ')'
+	// Editing inside the inserted token invalidates and drops the stale reference.
+	tt.Key(0, ui.KeyLeft) // before trailing space
+	tt.Key(0, ui.KeyLeft) // before ')'
+	tt.Key(0, ui.KeyBackspace)
 	if len(f.state.References()) != 0 {
 		t.Fatalf("broken token still retained stale reference: %+v", f.state.References())
 	}
@@ -625,11 +626,13 @@ func TestDuplicateShortTokenReconciliationAndChipRemoval(t *testing.T) {
 	if refs := f.state.References(); len(refs) != 2 || refs[0].ID != "acct-a" || refs[1].ID != "acct-b" {
 		t.Fatalf("initial duplicate refs = %+v", refs)
 	}
-	// Move caret to start and delete first "#same " (6 chars).
+	// Move caret to start and atomically delete first "#same " (select + delete).
 	tt.Key(0, ui.KeyHome)
-	for i := 0; i < 6; i++ {
-		tt.Key(0, ui.KeyDelete)
+	tt.Key(0, ui.KeyDelete)
+	if f.state.Text != "#same #same " || len(f.state.References()) != 2 {
+		t.Fatalf("first Delete should highlight without deleting: text=%q refs=%+v", f.state.Text, f.state.References())
 	}
+	tt.Key(0, ui.KeyDelete)
 	if f.state.Text != "#same " {
 		t.Fatalf("after deleting first token: text=%q", f.state.Text)
 	}
@@ -641,7 +644,7 @@ func TestDuplicateShortTokenReconciliationAndChipRemoval(t *testing.T) {
 		t.Fatalf("submit after deleting first duplicate = %+v", f.submits)
 	}
 
-	// Case 2: Delete second "#same" via backspace; Account A must survive (#1).
+	// Case 2: Atomically delete second "#same" via two Backspaces; Account A must survive (#1).
 	f2, tt2 := setupCompletion(t, func(f *completionFixture) {
 		f.items = items
 	})
@@ -650,8 +653,13 @@ func TestDuplicateShortTokenReconciliationAndChipRemoval(t *testing.T) {
 	tt2.Key(0, ui.KeyEnter)
 	tt2.Type("#beta")
 	tt2.Key(0, ui.KeyEnter)
-	for i := 0; i < 6; i++ {
-		tt2.Key(0, ui.KeyBackspace)
+	tt2.Key(0, ui.KeyBackspace)
+	if f2.state.Text != "#same #same " || len(f2.state.References()) != 2 {
+		t.Fatalf("first Backspace should highlight second token without deleting: text=%q refs=%+v", f2.state.Text, f2.state.References())
+	}
+	tt2.Key(0, ui.KeyBackspace)
+	if f2.state.Text != "#same " {
+		t.Fatalf("after deleting second token: text=%q", f2.state.Text)
 	}
 	if refs := f2.state.References(); len(refs) != 1 || refs[0].ID != "acct-a" || refs[0].Meta["account"] != "A" {
 		t.Fatalf("deleting second duplicate token misbound ref: %+v", refs)
@@ -1020,5 +1028,125 @@ func TestCustomVariantCycleKeyFallsThroughOnNonVariantRows(t *testing.T) {
 	tt.Key(ui.Shift, ui.KeyTab)
 	if !f.state.PlanMode || len(f.planChanges) != 1 || !f.planChanges[0] {
 		t.Fatalf("Shift+Tab on non-variant row did not fall through to PlanMode: active=%v changes=%+v", f.state.PlanMode, f.planChanges)
+	}
+}
+
+func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
+	state := &composer.State{}
+	items := defaultCompletionItems()
+	var selStart, selEnd int
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).FillWidth().Padding(16).Children(func() {
+			composer.Composer(c, state, composer.Options{
+				Label: "Message composer",
+				Completion: composer.CompletionOptions{
+					Items: items,
+				},
+				OnEditor: func(ed ui.Element) {
+					selStart, selEnd = ed.TextSelection()
+				},
+			})
+		})
+	}, 760, 420)
+	tt.Frame()
+
+	// 1. Insert "#gpt-5.4(high) " via completion: first Backspace highlights the
+	// entire token (0..14) without deleting; Escape cancels selection back to end.
+	click(t, tt, "Message composer")
+	tt.Type("#codex")
+	tt.Key(0, ui.KeyEnter)
+	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
+		t.Fatalf("unexpected initial insertion: text=%q refs=%+v", state.Text, state.References())
+	}
+
+	tt.Key(0, ui.KeyBackspace)
+	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
+		t.Fatalf("first Backspace mutated draft: text=%q refs=%+v", state.Text, state.References())
+	}
+	if selStart != 0 || selEnd != len("#gpt-5.4(high)") {
+		t.Fatalf("first Backspace selection = (%d,%d), want (0,%d)", selStart, selEnd, len("#gpt-5.4(high)"))
+	}
+
+	tt.Key(0, ui.KeyEscape)
+	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
+		t.Fatalf("Escape after pre-select mutated draft: text=%q refs=%+v", state.Text, state.References())
+	}
+	if selStart != len(state.Text) || selEnd != len(state.Text) {
+		t.Fatalf("Escape caret = (%d,%d), want (%d,%d)", selStart, selEnd, len(state.Text), len(state.Text))
+	}
+
+	// 2. Two consecutive Backspaces cleanly select then delete "#gpt-5.4(high) ".
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, ui.KeyBackspace)
+	if state.Text != "" || len(state.References()) != 0 {
+		t.Fatalf("second Backspace left residue: text=%q refs=%+v", state.Text, state.References())
+	}
+
+	// 3. Typing while the token is highlighted replaces the token cleanly while
+	// preserving the trailing space.
+	tt.Type("#codex")
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Type("hello")
+	if state.Text != "hello " || len(state.References()) != 0 {
+		t.Fatalf("typing over highlighted ref gave text=%q refs=%+v, want %q / 0", state.Text, state.References(), "hello ")
+	}
+
+	// 4. Two adjacent refs delete cleanly in 2+2 Backspaces without extra space presses.
+	state.ClearDraft()
+	tt.Frame()
+	click(t, tt, "Message composer")
+	tt.Type("#codex")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("@tool")
+	tt.Key(0, ui.KeyEnter)
+	if state.Text != "#gpt-5.4(high) @ui/composer/toolbar.go " || len(state.References()) != 2 {
+		t.Fatalf("unexpected adjacent refs: text=%q refs=%+v", state.Text, state.References())
+	}
+	tt.Key(0, ui.KeyBackspace) // select @ui/composer/toolbar.go
+	tt.Key(0, ui.KeyBackspace) // delete @ui/composer/toolbar.go + trailing space
+	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
+		t.Fatalf("after deleting second adjacent ref: text=%q refs=%+v", state.Text, state.References())
+	}
+	tt.Key(0, ui.KeyBackspace) // select #gpt-5.4(high)
+	tt.Key(0, ui.KeyBackspace) // delete #gpt-5.4(high) + trailing space
+	if state.Text != "" || len(state.References()) != 0 {
+		t.Fatalf("after deleting first adjacent ref: text=%q refs=%+v", state.Text, state.References())
+	}
+
+	// 5. Extra trailing space: first Backspace deletes only the 2nd space, then
+	// next two Backspaces highlight and remove the reference.
+	tt.Type("#codex")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type(" ")
+	if state.Text != "#gpt-5.4(high)  " {
+		t.Fatalf("expected double trailing space, got %q", state.Text)
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if state.Text != "#gpt-5.4(high) " || selStart != selEnd {
+		t.Fatalf("Backspace on 2nd space should delete space without selecting ref: text=%q sel=(%d,%d)", state.Text, selStart, selEnd)
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if selStart != 0 || selEnd != len("#gpt-5.4(high)") {
+		t.Fatalf("next Backspace should highlight ref: sel=(%d,%d)", selStart, selEnd)
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if state.Text != "" || len(state.References()) != 0 {
+		t.Fatalf("confirm Backspace should remove ref: text=%q refs=%+v", state.Text, state.References())
+	}
+
+	// 6. Forward Delete at reference start highlights first, then deletes cleanly.
+	tt.Type("#codex")
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDelete)
+	if state.Text != "#gpt-5.4(high) " || selStart != 0 || selEnd != len("#gpt-5.4(high)") {
+		t.Fatalf("first Delete at ref start = text=%q sel=(%d,%d)", state.Text, selStart, selEnd)
+	}
+	tt.Key(0, ui.KeyDelete)
+	if state.Text != "" || len(state.References()) != 0 {
+		t.Fatalf("second Delete should remove ref: text=%q refs=%+v", state.Text, state.References())
 	}
 }
