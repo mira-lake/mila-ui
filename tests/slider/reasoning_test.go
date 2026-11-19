@@ -286,3 +286,173 @@ func TestReasoningSliderUltrafastSpeedAndReduceMotion(t *testing.T) {
 		t.Fatalf("expected zero pending frames on Ultrafast when ReduceMotion=true")
 	}
 }
+
+func TestReasoningSliderSiblingKeysIsolated(t *testing.T) {
+	levels := sampleReasoningLevels()
+	selA := "low"
+	selB := "high"
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(300).Gap(12).Children(func() {
+			c.Key("slider-a")
+			slider.ReasoningSlider(c, &selA, levels, slider.ReasoningSliderOptions{Label: "Slider A"})
+			c.Key("slider-b")
+			slider.ReasoningSlider(c, &selB, levels, slider.ReasoningSliderOptions{Label: "Slider B"})
+		})
+	}, 340, 220)
+	tt.Frame()
+
+	slA := sliderAccess(t, tt, ui.RoleSlider, "Slider A")
+	tt.ClickAt(slA.Bounds.X+slA.Bounds.W-16, slA.Bounds.Y+slA.Bounds.H/2)
+	tt.Frame()
+	if selA != "xhigh" {
+		t.Fatalf("expected Slider A to select xhigh, got %q", selA)
+	}
+	if selB != "high" {
+		t.Fatalf("Slider A interaction mutated Slider B: %q", selB)
+	}
+}
+
+func TestReasoningSliderHitTestMatchesPaintedInsetLTRAndRTL(t *testing.T) {
+	levels := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "low"},
+		{ID: "medium", Label: "Medium", ShortLabel: "med"},
+		{ID: "high", Label: "High", ShortLabel: "high"},
+		{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
+		{ID: "max", Label: "Max", ShortLabel: "max"},
+		{ID: "ultra", Label: "Ultra", ShortLabel: "ultra", Ultra: true},
+	}
+
+	for _, tc := range []struct {
+		name string
+		dir  ui.Direction
+	}{
+		{name: "LTR", dir: ui.LeftToRight},
+		{name: "RTL", dir: ui.RightToLeft},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selected := "low"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Direction(tc.dir).Width(288).Padding(16).Children(func() {
+					c.Key("six-stop")
+					slider.ReasoningSlider(c, &selected, levels, slider.ReasoningSliderOptions{
+						Label:        "Effort",
+						ReduceMotion: true,
+					})
+				})
+			}, 340, 140)
+			tt.Frame()
+
+			sl := sliderAccess(t, tt, ui.RoleSlider, "Effort")
+			const inset = float32(16)
+			span := sl.Bounds.W - 2*inset
+			stepW := span / float32(len(levels)-1)
+			cy := sl.Bounds.Y + sl.Bounds.H/2
+			stopX := func(i int) float32 {
+				frac := float32(i) / float32(len(levels)-1)
+				if tc.dir == ui.RightToLeft {
+					frac = 1 - frac
+				}
+				return sl.Bounds.X + inset + frac*span
+			}
+			for i, want := range levels {
+				// Test both sides near the painted stop boundary (±0.42*stepW) to ensure
+				// hit testing shares the exact 16-DIP inset range with painted ticks/thumb.
+				offsets := []float32{0}
+				if i > 0 {
+					offsets = append(offsets, -0.42*stepW)
+				}
+				if i < len(levels)-1 {
+					offsets = append(offsets, 0.42*stepW)
+				}
+				for _, dx := range offsets {
+					if tc.dir == ui.RightToLeft {
+						dx = -dx
+					}
+					x := stopX(i) + dx
+					tt.ClickAt(x, cy)
+					tt.Frame()
+					if selected != want.ID {
+						t.Fatalf("%s click stop %d (%q) at x=%.1f (dx=%.1f) selected %q (bounds=%+v)", tc.name, i, want.ID, x, dx, selected, sl.Bounds)
+					}
+				}
+			}
+
+			// Verify drag near painted boundaries tracks the same inset coordinate range.
+			tt.Press(stopX(0), cy)
+			tt.Frame()
+			dragTarget := stopX(4)
+			if tc.dir == ui.RightToLeft {
+				dragTarget -= 0.40 * stepW
+			} else {
+				dragTarget += 0.40 * stepW
+			}
+			tt.Move(dragTarget, cy)
+			tt.Frame()
+			if selected != "max" {
+				t.Fatalf("%s drag near stop 4 boundary got %q, want max", tc.name, selected)
+			}
+			tt.Release(stopX(5), cy)
+			tt.Frame()
+			if selected != "ultra" {
+				t.Fatalf("%s drag release at stop 5 got %q, want ultra", tc.name, selected)
+			}
+		})
+	}
+}
+
+func TestReasoningSliderStaleAndSingleStopActivation(t *testing.T) {
+	levels := sampleReasoningLevels()
+	selected := "legacy-stale-id"
+	changes := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(288).Padding(16).Children(func() {
+			c.Key("stale")
+			slider.ReasoningSlider(c, &selected, levels, slider.ReasoningSliderOptions{
+				Label: "Stale Effort",
+				OnChange: func(string) {
+					changes++
+				},
+			})
+		})
+	}, 340, 140)
+	tt.Frame()
+
+	// Clicking stop 0 on the track must activate levels[0] even when *selected is a stale non-empty ID.
+	sl := sliderAccess(t, tt, ui.RoleSlider, "Stale Effort")
+	tt.ClickAt(sl.Bounds.X+16, sl.Bounds.Y+sl.Bounds.H/2)
+	tt.Frame()
+	if selected != "low" || changes != 1 {
+		t.Fatalf("clicking stop 0 with stale selection got selected=%q changes=%d, want low/1", selected, changes)
+	}
+
+	// Single-stop slider with stale selection should also activate stop 0 on click.
+	singleLevels := []slider.ReasoningLevel{{ID: "only", Label: "Only", ShortLabel: "only"}}
+	singleSel := "unknown"
+	singleChanges := 0
+	ttSingle := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(240).Padding(16).Children(func() {
+			c.Key("single")
+			slider.ReasoningSlider(c, &singleSel, singleLevels, slider.ReasoningSliderOptions{
+				Label: "Single Effort",
+				OnChange: func(string) {
+					singleChanges++
+				},
+			})
+		})
+	}, 280, 140)
+	ttSingle.Frame()
+
+	slSingle := sliderAccess(t, ttSingle, ui.RoleSlider, "Single Effort")
+	ttSingle.ClickAt(slSingle.Bounds.X+slSingle.Bounds.W/2, slSingle.Bounds.Y+slSingle.Bounds.H/2)
+	ttSingle.Frame()
+	if singleSel != "only" || singleChanges != 1 {
+		t.Fatalf("clicking single-stop slider with stale selection got selected=%q changes=%d, want only/1", singleSel, singleChanges)
+	}
+}
+

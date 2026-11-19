@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -1025,4 +1026,413 @@ func TestExecutionPanelStarRestoresMetaOnPointerLeave(t *testing.T) {
 		t.Fatalf("expected keyboard Tab focus on GPT-6.2 Astra to expose favorite star button")
 	}
 }
+
+func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {
+	stateA := &composer.ExecutionState{}
+	stateB := &composer.ExecutionState{}
+	panelA := &composer.ExecutionState{}
+	panelB := &composer.ExecutionState{}
+	models := sampleExecutionModels()
+	perms := sampleExecutionPermissions()
+	modelA, modelB := "gpt-5.4", "claude-opus-4-6"
+
+	tt := newStep4Tester(920, 760, true, func(c *ui.Context) {
+		ui.Column(c).FillWidth().Gap(12).Children(func() {
+			ui.Row(c).Gap(12).Children(func() {
+				c.Key("picker-a")
+				composer.ExecutionPicker(c, stateA, composer.ExecutionOptions{
+					Models:        models,
+					ModelID:       modelA,
+					Effort:        "high",
+					OnModelChange: func(id string) { modelA = id },
+					Permissions:   perms,
+					PermissionID:  "ask",
+				})
+				c.Key("picker-b")
+				composer.ExecutionPicker(c, stateB, composer.ExecutionOptions{
+					Models:        models,
+					ModelID:       modelB,
+					Effort:        "medium",
+					OnModelChange: func(id string) { modelB = id },
+					Permissions:   perms,
+					PermissionID:  "readonly",
+				})
+			})
+			ui.Row(c).Gap(12).Children(func() {
+				c.Key("panel-a")
+				composer.ExecutionPanel(c, panelA, composer.ExecutionOptions{
+					Models:  models,
+					ModelID: modelA,
+				}, 320)
+				c.Key("panel-b")
+				composer.ExecutionPanel(c, panelB, composer.ExecutionOptions{
+					Models:  models,
+					ModelID: modelB,
+				}, 320)
+			})
+		})
+	})
+
+	// Opening picker-a must not open or collide with picker-b.
+	trigA, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4 · High · Ask before edits")
+	if !ok {
+		t.Fatal("missing picker-a trigger")
+	}
+	tt.ClickAt(trigA.Bounds.X+trigA.Bounds.W/2, trigA.Bounds.Y+trigA.Bounds.H/2)
+	tt.Frame()
+	if !stateA.Open || stateB.Open {
+		t.Fatalf("expected stateA.Open=true stateB.Open=false, got %v/%v", stateA.Open, stateB.Open)
+	}
+	stateA.Close()
+	tt.Frame()
+
+	trigB, ok := tt.AccessByRole(ui.RoleButton, "Claude Opus 4.6 · Medium · Read-only")
+	if !ok {
+		t.Fatal("missing picker-b trigger")
+	}
+	tt.ClickAt(trigB.Bounds.X+trigB.Bounds.W/2, trigB.Bounds.Y+trigB.Bounds.H/2)
+	tt.Frame()
+	if stateA.Open || !stateB.Open {
+		t.Fatalf("expected stateA.Open=false stateB.Open=true, got %v/%v", stateA.Open, stateB.Open)
+	}
+}
+
+func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
+	execState := &composer.ExecutionState{}
+	models := sampleExecutionModels()
+	perms := sampleExecutionPermissions()
+	modelID := "gpt-5.4"
+	customBudget := ""
+
+	tt := newStep4Tester(820, 560, true, func(c *ui.Context) {
+		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+			c.Key("exec-custom")
+			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
+				Models:        models,
+				ModelID:       modelID,
+				Effort:        "high",
+				OnModelChange: func(id string) { modelID = id },
+				Permissions:   perms,
+				PermissionID:  "ask",
+				RenderLevel: func(c *ui.Context, _ composer.ExecutionLevelContext) {
+					ui.TextInputBase(c, &customBudget).Height(28).Label("Custom budget")
+				},
+			})
+		})
+	})
+
+	trig, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4 · High · Ask before edits")
+	if !ok {
+		t.Fatal("missing execution picker trigger")
+	}
+	tt.ClickAt(trig.Bounds.X+trig.Bounds.W/2, trig.Bounds.Y+trig.Bounds.H/2)
+	tt.Frame()
+
+	// Typing '/' from initial panel focus expands search.
+	tt.Type("/")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Clear selection"); !ok {
+		t.Fatalf("expected '/' from initial focus to expand search")
+	}
+
+	// Move focus away from the search input onto a permission tile while search is expanded.
+	permTile, ok := tt.AccessByRole(ui.RoleRadio, "Read-only")
+	if !ok {
+		t.Fatal("missing Read-only permission tile")
+	}
+	tt.ClickAt(permTile.Bounds.X+permTile.Bounds.W/2, permTile.Bounds.Y+permTile.Bounds.H/2)
+	tt.Frame()
+
+	// First Escape must collapse search (NOT close the popup).
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !execState.Open {
+		t.Fatalf("first Escape with expanded search and permission focus should keep popup open")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Search models…"); !ok {
+		t.Fatalf("first Escape should collapse search back to icon trigger")
+	}
+
+	// Typing into custom RenderLevel textbox must NOT open search or steal focus.
+	budgetInput, ok := tt.AccessByRole(ui.RoleTextField, "Custom budget")
+	if !ok {
+		t.Fatal("missing custom RenderLevel textbox")
+	}
+	tt.ClickAt(budgetInput.Bounds.X+budgetInput.Bounds.W/2, budgetInput.Bounds.Y+budgetInput.Bounds.H/2)
+	tt.Frame()
+	tt.Type("42")
+	tt.Frame()
+	if customBudget != "42" {
+		t.Fatalf("expected custom RenderLevel textbox to receive '42', got %q", customBudget)
+	}
+	if execState.Query != "" {
+		t.Fatalf("typing into custom RenderLevel textbox leaked into search Query=%q", execState.Query)
+	}
+
+	// Next Escape with search collapsed closes the popup.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if execState.Open {
+		t.Fatalf("Escape with collapsed search should close popup")
+	}
+
+	// Verify inline ExecutionPanel also collapses expanded search on Escape
+	// when focus is outside the search box (e.g. on a permission tile).
+	inlineState := &composer.ExecutionState{Query: "gpt"}
+	inlineTT := newStep4Tester(640, 420, true, func(c *ui.Context) {
+		c.Key("inline-esc")
+		composer.ExecutionPanel(c, inlineState, composer.ExecutionOptions{
+			Models:       models,
+			ModelID:      "gpt-5.4",
+			Effort:       "high",
+			Permissions:  perms,
+			PermissionID: "ask",
+		}, 560)
+	})
+	inlinePerm, ok := inlineTT.AccessByRole(ui.RoleRadio, "Read-only")
+	if !ok {
+		t.Fatal("missing inline Read-only tile")
+	}
+	inlineTT.ClickAt(inlinePerm.Bounds.X+inlinePerm.Bounds.W/2, inlinePerm.Bounds.Y+inlinePerm.Bounds.H/2)
+	inlineTT.Frame()
+	inlineTT.Key(0, ui.KeyEscape)
+	inlineTT.Frame()
+	if inlineState.Query != "" {
+		t.Fatalf("expected inline panel Escape to clear search query, got %q", inlineState.Query)
+	}
+	if _, ok := inlineTT.AccessByRole(ui.RoleButton, "Search models…"); !ok {
+		t.Fatalf("expected inline panel Escape to collapse search back to icon trigger")
+	}
+}
+
+func TestExecutionPanelKeyboardHighlightScrollIntoViewAndWrapping(t *testing.T) {
+	execState := &composer.ExecutionState{}
+	models := make([]composer.ExecutionModel, 0, 14)
+	for i := 0; i < 14; i++ {
+		id := fmt.Sprintf("m-%02d", i)
+		models = append(models, composer.ExecutionModel{
+			ID:       id,
+			Label:    fmt.Sprintf("Model %02d", i),
+			Disabled: i == 1,
+		})
+	}
+	selected := "m-00"
+
+	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+		c.Key("overflow-panel")
+		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+			Models:        models,
+			ModelID:       selected,
+			OnModelChange: func(id string) { selected = id },
+		}, 560)
+	})
+
+	// Expand search so the search input owns focus and receives ArrowDown/ArrowUp/Enter.
+	searchBtn, ok := tt.AccessByRole(ui.RoleButton, "Search models…")
+	if !ok {
+		t.Fatal("missing search trigger")
+	}
+	tt.ClickAt(searchBtn.Bounds.X+searchBtn.Bounds.W/2, searchBtn.Bounds.Y+searchBtn.Bounds.H/2)
+	tt.Frame()
+
+	listBox, ok := tt.AccessByRole(ui.RoleListBox, "Model")
+	if !ok {
+		t.Fatal("missing model listbox")
+	}
+
+	// First ArrowDown from m-00 must skip disabled m-01 and land on m-02.
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if selected != "m-02" {
+		t.Fatalf("expected ArrowDown to skip disabled m-01 and select m-02, got %q", selected)
+	}
+
+	// Step down to the last row (m-13) and verify it scrolls into the listbox viewport.
+	for i := 0; i < 11; i++ {
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+	}
+	lastOpt, ok := tt.AccessByRole(ui.RoleOption, "Model 13")
+	if !ok {
+		t.Fatal("missing Model 13 option")
+	}
+	if lastOpt.Bounds.Y+lastOpt.Bounds.H > listBox.Bounds.Y+listBox.Bounds.H+2 {
+		t.Fatalf("expected Model 13 (%+v) to scroll into listbox viewport (%+v)", lastOpt.Bounds, listBox.Bounds)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if selected != "m-13" {
+		t.Fatalf("expected Enter on revealed last row to select m-13, got %q", selected)
+	}
+
+	// One more ArrowDown wraps back to m-00.
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if selected != "m-00" {
+		t.Fatalf("expected ArrowDown at end to wrap to m-00, got %q", selected)
+	}
+}
+
+func TestExecutionPanelKeyboardFavoriteActivationAndDuplicateSourceCue(t *testing.T) {
+	execState := &composer.ExecutionState{Query: "gemini"}
+	providers := []composer.ExecutionProvider{
+		{ID: "opencode", Label: "OpenCode"},
+		{ID: "gemini-pro", Label: "Gemini Pro (Personal)", Badge: "GP"},
+	}
+	models := []composer.ExecutionModel{
+		{ID: "opencode/gemini-flash", Label: "Gemini 3.8 Flash", ProviderID: "opencode", Provider: "OpenCode", Meta: "1M"},
+		{ID: "gp/gemini-flash", Label: "Gemini 3.8 Flash", ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "1M"},
+	}
+	modelID := "opencode/gemini-flash"
+	toggledID := ""
+
+	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+		c.Key("kb-fav")
+		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+			Providers:     providers,
+			ProviderID:    "opencode",
+			Models:        models,
+			ModelID:       modelID,
+			OnModelChange: func(id string) { modelID = id },
+			OnToggleFavorite: func(id string) {
+				toggledID = id
+				for i := range models {
+					if models[i].ID == id {
+						models[i].Favorite = !models[i].Favorite
+					}
+				}
+			},
+		}, 600)
+	})
+
+	// Tab onto the first Gemini 3.8 Flash row: source cue remains visible alongside the star
+	// and accessible description preserves full "OpenCode · 1M".
+	reachedStar := false
+	for i := 0; i < 14; i++ {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Gemini 3.8 Flash"); ok {
+			if !tt.HasText("OpenCode") {
+				t.Fatalf("expected duplicate provider source cue OpenCode to stay visible alongside star")
+			}
+			opt, ok := tt.AccessByRole(ui.RoleOption, "Gemini 3.8 Flash")
+			if !ok || opt.Description != "OpenCode · 1M" {
+				t.Fatalf("expected option accessible description %q, got ok=%v desc=%q", "OpenCode · 1M", ok, opt.Description)
+			}
+			// Next Tab focuses the star button itself; Enter toggles favorite via keyboard.
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			reachedStar = true
+			break
+		}
+	}
+	if !reachedStar {
+		t.Fatalf("expected keyboard Tab to reach row and expose Favorite Gemini 3.8 Flash button")
+	}
+	if toggledID != "opencode/gemini-flash" || !models[0].Favorite {
+		t.Fatalf("expected keyboard activation on star button to favorite opencode/gemini-flash, got toggled=%q fav=%v", toggledID, models[0].Favorite)
+	}
+}
+
+func TestExecutionPanelSpeedTogglesWithoutEnabledStandard(t *testing.T) {
+	execState := &composer.ExecutionState{}
+	models := []composer.ExecutionModel{
+		{
+			ID:           "boost-only",
+			Label:        "Boost Only",
+			DefaultSpeed: "standard",
+			SupportedSpeeds: []composer.ExecutionSpeedMode{
+				{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard, Disabled: true},
+				{ID: "fast", Label: "Fast", Speed: slider.ReasoningSpeedFast},
+				{ID: "ultrafast", Label: "Ultrafast", Speed: slider.ReasoningSpeedUltrafast},
+			},
+			SupportedEfforts: []slider.ReasoningLevel{
+				{ID: "low", Label: "Low"},
+				{ID: "high", Label: "High"},
+			},
+		},
+	}
+	speed := ""
+	emitted := []string{}
+
+	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+		c.Key("no-std")
+		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+			Models:        models,
+			ModelID:       "boost-only",
+			Effort:        "high",
+			Speed:         speed,
+			OnSpeedChange: func(id string) { speed = id; emitted = append(emitted, id) },
+		}, 560)
+	})
+
+	// Fallback must skip disabled Standard and resolve Fast as active.
+	fastBtn, ok := tt.AccessByRole(ui.RoleSwitch, "Fast")
+	if !ok {
+		t.Fatal("missing Fast toggle")
+	}
+	// Clicking already-active Fast when Standard is disabled must NOT emit "" or "standard".
+	tt.ClickAt(fastBtn.Bounds.X+fastBtn.Bounds.W/2, fastBtn.Bounds.Y+fastBtn.Bounds.H/2)
+	tt.Frame()
+	if len(emitted) != 0 {
+		t.Fatalf("clicking active Fast without enabled Standard should not emit invalid speed, got %v", emitted)
+	}
+
+	// Switching to enabled Ultrafast still works cleanly.
+	ultraBtn, ok := tt.AccessByRole(ui.RoleSwitch, "Ultrafast")
+	if !ok {
+		t.Fatal("missing Ultrafast toggle")
+	}
+	tt.ClickAt(ultraBtn.Bounds.X+ultraBtn.Bounds.W/2, ultraBtn.Bounds.Y+ultraBtn.Bounds.H/2)
+	tt.Frame()
+	if speed != "ultrafast" {
+		t.Fatalf("expected switching to Ultrafast to emit ultrafast, got %q", speed)
+	}
+}
+
+func TestExecutionPanelDefaultWidthAdaptsInsideNarrowParent(t *testing.T) {
+	execState := &composer.ExecutionState{}
+	providers := []composer.ExecutionProvider{
+		{ID: "codex", Label: "Codex"},
+		{ID: "claude", Label: "Claude"},
+	}
+	models := []composer.ExecutionModel{
+		{ID: "gpt-sol", Label: "GPT-6.2 Sol", ProviderID: "codex", Meta: "1M"},
+		{ID: "claude-opus", Label: "Claude Opus", ProviderID: "claude", Meta: "1M"},
+	}
+
+	tt := newStep4Tester(800, 640, true, func(c *ui.Context) {
+		ui.Column(c).Width(340).Children(func() {
+			c.Key("constrained-panel")
+			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+				Providers:  providers,
+				ProviderID: "codex",
+				Models:     models,
+				ModelID:    "gpt-sol",
+			}, 0)
+		})
+	})
+	tt.Frame()
+
+	// In narrow stacked mode, provider buttons sit side-by-side horizontally (same Y, increasing X)
+	// rather than stacked vertically in a 44-DIP left rail.
+	codexBtn, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+	if !ok {
+		t.Fatal("missing Codex provider button")
+	}
+	claudeBtn, ok := tt.AccessByRole(ui.RoleButton, "Claude")
+	if !ok {
+		t.Fatal("missing Claude provider button")
+	}
+	if claudeBtn.Bounds.X <= codexBtn.Bounds.X {
+		t.Fatalf("expected default-width ExecutionPanel inside 340-DIP parent to switch to horizontal narrow provider bar: codex=%+v claude=%+v", codexBtn.Bounds, claudeBtn.Bounds)
+	}
+}
+
 

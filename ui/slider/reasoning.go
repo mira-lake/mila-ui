@@ -113,7 +113,9 @@ func buildReasoningParticles() [reasoningParticleCount]reasoningParticle {
 }
 
 type reasoningLocalState struct {
-	numeric float64
+	numeric     float64
+	streamPhase float64
+	lastTick    time.Time
 }
 
 // ReasoningSlider selects one discrete reasoning effort stop from levels using
@@ -141,7 +143,8 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 	isUltra := hasSelection && levels[selectedIdx].Ultra
 
 	var control ui.Element
-	c.Key("reasoning-slider-root")
+	// Consume the caller's pending c.Key directly on the root element so sibling
+	// sliders with distinct caller keys never collide.
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
 	local := ui.Local(root, "reasoning-val", func() reasoningLocalState {
 		return reasoningLocalState{}
@@ -171,11 +174,13 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			}
 		}
 
+		interactive := !o.Disabled && (len(levels) > 1 || !hasSelection)
 		e := ui.SliderBase(c, &local.numeric, 0, maxVal).
-			FillWidth().MinWidth(0).Height(reasoningControlHeight).
-			Step(1).Label(o.Label).Disabled(o.Disabled || len(levels) == 1).
+			FillWidth().MinWidth(2*reasoningInset+16).Height(reasoningControlHeight).
+			PaddingX(reasoningInset).
+			Step(1).Label(o.Label).Disabled(!interactive).
 			FocusRing(false)
-		if !o.Disabled && len(levels) > 1 {
+		if interactive {
 			e.Cursor(ui.CursorPointer)
 		}
 		e.OnChange(func() {
@@ -183,9 +188,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		})
 		if !hasSelection && !o.Disabled {
 			e.OnClick(func() {
-				if *selected == "" {
-					commitIdx(int(math.Round(local.numeric)))
-				}
+				commitIdx(int(math.Round(local.numeric)))
 			})
 		}
 		control = e
@@ -243,6 +246,9 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		streamSpeed := hasSpeed && hasSelection && !disabled
 		driftUltra := isUltra && !hasSpeed && !disabled
 		shouldTick := windowActive && !reduced && (streamSpeed || driftUltra)
+		if !streamSpeed || reduced {
+			local.lastTick = time.Time{}
+		}
 		nStops := len(levels)
 		textColor := c.Theme().Text
 
@@ -393,14 +399,25 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 								if shouldTick {
 									p.AnimationFrameRate(60)
 								}
-								nowSec := float64(p.Now().UnixNano()) / 1e9
+								now := p.Now()
+								nowSec := float64(now.UnixNano()) / 1e9
 								velMul := 1.0 + 0.85*float64(ultrafastBlend)
+								if streamSpeed {
+									if !local.lastTick.IsZero() {
+										dt := now.Sub(local.lastTick).Seconds()
+										if dt > 0 && dt < 0.25 {
+											local.streamPhase += dt * velMul
+										}
+									}
+									local.lastTick = now
+								} else {
+									local.lastTick = time.Time{}
+								}
 								for _, pt := range reasoningParticles {
 									var px, py, env float32
 									py = trackRect.Y + pt.top*trackRect.H
 									if streamSpeed {
-										effDur := pt.duration / velMul
-										cycle := math.Mod(nowSec+pt.delay, effDur) / effDur
+										cycle := math.Mod(local.streamPhase+pt.delay, pt.duration) / pt.duration
 										// Travel right-to-left in LTR (left-to-right in RTL).
 										travel := float32(1 - cycle)
 										if rtl {

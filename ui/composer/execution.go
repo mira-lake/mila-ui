@@ -178,6 +178,14 @@ type ExecutionPermission struct {
 	Disabled    bool
 }
 
+type execPopoverKey uint64
+
+type execPanelWidthTrack struct {
+	measured bool
+	lastWinW float32
+	lastW    float32
+}
+
 // ExecutionState holds caller-owned transient UI state for ExecutionPicker and
 // ExecutionPanel. Retain one zero-ready value per picker instance and call
 // Close when discarding a host view.
@@ -189,6 +197,7 @@ type ExecutionState struct {
 	wasOpen              bool
 	searchOpen           bool
 	highlightID          string
+	revealHighlight      bool
 	lastQuery            string
 	suppressSubmit       bool
 	lastScrolledProvider string
@@ -209,6 +218,7 @@ func (s *ExecutionState) Close() {
 	s.Query = ""
 	s.lastQuery = ""
 	s.highlightID = ""
+	s.revealHighlight = false
 	s.suppressSubmit = false
 	s.lastScrolledProvider = ""
 	s.providerScroll = ui.ScrollState{}
@@ -300,7 +310,8 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		accLabel = i18n.Text(c, "composerExecLabel", nil)
 	}
 
-	c.Key("execution-picker-anchor")
+	// Consume the caller's pending c.Key directly on the trigger so sibling
+	// ExecutionPickers with distinct caller keys never collide.
 	trigger := ui.ButtonBase(c).
 		Height(execTriggerHeight).
 		Padding(0, 9).
@@ -490,7 +501,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		popW = min(360, max(288, winW-24))
 	}
 
-	c.Key("execution-picker-popover")
+	c.Key(execPopoverKey(trigger.ID()))
 	surface.PopoverWith(c, trigger, &state.Open, surface.PopoverOptions{
 		Placement:  placement,
 		Width:      popW,
@@ -524,9 +535,9 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 	if panelW <= 0 {
 		panelW = defaultW
 	}
-	narrow := panelW < execPopoverWideWidth
 	t := c.Theme()
-	c.Key("execution-panel-card")
+	// Consume the caller's pending c.Key directly on the outer card so sibling
+	// panels with distinct caller keys never collide.
 	card := ui.Column(c).
 		Width(panelW).
 		MaxWidthPercent(100).
@@ -534,6 +545,28 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 		Background(t.Background).
 		Border(1, t.Border).
 		Clip()
+	track := ui.Local(card, "exec-panel-width", func() execPanelWidthTrack {
+		return execPanelWidthTrack{}
+	})
+	winW, _ := c.Size()
+	actualW := card.Bounds().W
+	effectiveW := panelW
+	if actualW > 0 {
+		effectiveW = actualW
+		if !track.measured || track.lastWinW != winW || track.lastW != actualW {
+			track.measured = true
+			if track.lastWinW != winW {
+				c.Invalidate()
+			}
+			track.lastWinW = winW
+			track.lastW = actualW
+		}
+	} else if !track.measured {
+		track.measured = true
+		track.lastWinW = winW
+		c.Invalidate()
+	}
+	narrow := effectiveW < execPopoverWideWidth
 	card.Children(func() {
 		renderExecutionPanelContent(c, state, o, narrow, false)
 	})
@@ -563,6 +596,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 	if state.Query != state.lastQuery {
 		state.lastQuery = state.Query
 		state.highlightID = firstEnabledExecutionModelID(scopedModels, o.ModelID)
+		state.revealHighlight = state.highlightID != ""
 	} else if !containsEnabledExecutionModel(scopedModels, state.highlightID) {
 		state.highlightID = firstEnabledExecutionModelID(scopedModels, o.ModelID)
 	}
@@ -576,6 +610,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 		state.Query = ""
 		state.lastQuery = ""
 		state.highlightID = ""
+		state.revealHighlight = false
 		state.suppressSubmit = false
 		state.trigger.Focus(c)
 		c.Invalidate()
@@ -622,6 +657,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			idx := (cur + delta*step + n*n) % n
 			if !scopedModels[idx].Disabled {
 				state.highlightID = scopedModels[idx].ID
+				state.revealHighlight = true
 				c.Invalidate()
 				return
 			}
@@ -630,21 +666,14 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 
 	searchExpanded := state.searchOpen || queryTrimmed != ""
 
-	c.Key("exec-root")
-	var container ui.Element
-	if narrow || len(o.Models) == 0 {
-		container = ui.Column(c).FillWidth().MinWidth(0)
-	} else {
-		container = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch)
-	}
-	container.Bind(&state.panelRoot).Focusable().TabStop(false).FocusRing(false)
-	if inPopover && !o.Disabled && !searchExpanded {
-		container.AutoFocus()
-	}
-	if !searchExpanded && !o.Disabled && len(o.Models) > 0 {
+	attachTypeToSearch := func(el ui.Element) {
+		if searchExpanded || o.Disabled || len(o.Models) == 0 {
+			return
+		}
 		// Type-to-search: typing any printable character (or '/') while the
-		// panel has focus expands the inline search header without an extra click.
-		container.ObserveInput(func(ev ui.InputEvent) {
+		// navigation target, provider rail, or model rail has focus expands the
+		// inline search header without stealing text sent to custom RenderLevel editors.
+		el.ObserveInput(func(ev ui.InputEvent) {
 			if ev.Kind != ui.InputText {
 				return
 			}
@@ -659,6 +688,23 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			state.searchInput.Focus(c)
 			c.Invalidate()
 		})
+	}
+
+	c.Key("exec-root")
+	var container ui.Element
+	if narrow || len(o.Models) == 0 {
+		container = ui.Column(c).FillWidth().MinWidth(0)
+	} else {
+		container = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch)
+	}
+	container.Bind(&state.panelRoot).Focusable().TabStop(false).FocusRing(false)
+	if inPopover && !o.Disabled && !searchExpanded {
+		container.AutoFocus()
+	}
+	if !searchExpanded && !o.Disabled && len(o.Models) > 0 {
+		if container.Focused() || (inPopover && !state.wasOpen) {
+			attachTypeToSearch(container)
+		}
 		if container.Focused() {
 			if container.Shortcut(0, ui.KeyDown) {
 				moveHighlight(1)
@@ -669,15 +715,13 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			}
 		}
 	}
-	if inPopover && container.Shortcut(0, ui.KeyEscape) {
-		closeAndReturn()
-	}
 
+	searchComposing := false
 	container.Children(func() {
 		if len(o.Models) > 0 {
 			// Column 1: Optional vertical Provider Icon Rail (horizontal bar in narrow mode).
 			if hasProviders {
-				renderExecutionProviderRail(c, state, o, activeProvider, showFavorites, narrow, selectProvider)
+				renderExecutionProviderRail(c, state, o, activeProvider, showFavorites, narrow, selectProvider, attachTypeToSearch)
 				c.Key("exec-provider-divider")
 				if narrow {
 					ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.55)).AccessHidden(true)
@@ -702,8 +746,9 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			} else {
 				rail.Width(listW).Shrink(0)
 			}
+			attachTypeToSearch(rail)
 			rail.Children(func() {
-				renderExecutionModelHeader(c, state, o, hasProviders, activeProvider, len(scopedModels), searchExpanded, moveHighlight, selectModel, closeAndReturn, inPopover)
+				renderExecutionModelHeader(c, state, o, hasProviders, activeProvider, len(scopedModels), searchExpanded, &searchComposing, moveHighlight, selectModel)
 				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
 				inFavoritesView := queryTrimmed == "" && activeProvider == ExecutionProviderFavorites
 				renderExecutionModelList(c, state, o, scopedModels, selectModel, narrow, queryTrimmed != "" || activeProvider == ExecutionProviderFavorites, inFavoritesView)
@@ -729,6 +774,20 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			renderExecutionControlStage(c, o, narrow)
 		})
 	})
+
+	// Unified Escape hierarchy: preserve active IME composition inside the search
+	// textbox; otherwise collapse expanded search first regardless of which
+	// descendant holds focus (inline or popup), and close the popup on the next Escape.
+	if !o.Disabled && !searchComposing && container.Shortcut(0, ui.KeyEscape) {
+		if searchExpanded {
+			state.Query = ""
+			state.searchOpen = false
+			state.panelRoot.Focus(c)
+			c.Invalidate()
+		} else if inPopover {
+			closeAndReturn()
+		}
+	}
 }
 
 func renderExecutionProviderRail(
@@ -739,6 +798,7 @@ func renderExecutionProviderRail(
 	showFavorites bool,
 	narrow bool,
 	selectProvider func(string),
+	attachTypeToSearch func(ui.Element),
 ) {
 	t := c.Theme()
 	railBg := t.Surface.Alpha(0.82)
@@ -950,7 +1010,9 @@ func renderExecutionProviderRail(
 		if c.Direction() == ui.RightToLeft {
 			angle = 270
 		}
-		ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(providerGap).AlignItems(ui.Center).Background(railBg).Children(func() {
+		bar := ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(providerGap).AlignItems(ui.Center).Background(railBg)
+		attachTypeToSearch(bar)
+		bar.Children(func() {
 			if showFavorites {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
 				ui.Box(c).Width(1).Height(20).Shrink(0).Background(t.Border.Alpha(0.55)).AccessHidden(true)
@@ -974,6 +1036,7 @@ func renderExecutionProviderRail(
 	hasBelow := state.providerScroll.MaxY > 2 && state.providerScroll.Y < state.providerScroll.MaxY-2
 
 	railCol := ui.Column(c).Width(execProviderRailWidth).Shrink(0).Background(railBg).AlignItems(ui.Center)
+	attachTypeToSearch(railCol)
 	railHovered := !o.Disabled && (railCol.Hovered() || railCol.FocusWithin())
 	railCol.Children(func() {
 		if showFavorites {
@@ -1057,10 +1120,9 @@ func renderExecutionModelHeader(
 	activeProvider string,
 	count int,
 	searchExpanded bool,
+	searchComposing *bool,
 	moveHighlight func(int),
 	selectModel func(string),
-	closeAndReturn func(),
-	inPopover bool,
 ) {
 	t := c.Theme()
 	placeholder := o.SearchPlaceholder
@@ -1087,6 +1149,9 @@ func renderExecutionModelHeader(
 				inp.AutoFocus()
 			}
 			composing := inp.Composing()
+			if searchComposing != nil {
+				*searchComposing = composing
+			}
 			inp.OnTextKey(func(k ui.TextKey) bool {
 				if composing && k.Key == ui.KeyEnter {
 					state.suppressSubmit = true
@@ -1098,17 +1163,6 @@ func renderExecutionModelHeader(
 					moveHighlight(1)
 				} else if inp.Shortcut(0, ui.KeyUp) {
 					moveHighlight(-1)
-				} else if inp.Shortcut(0, ui.KeyEscape) {
-					if state.Query != "" {
-						state.Query = ""
-						state.searchOpen = false
-						state.panelRoot.Focus(c)
-						c.Invalidate()
-					} else {
-						state.searchOpen = false
-						state.panelRoot.Focus(c)
-						c.Invalidate()
-					}
 				}
 			}
 			suppress := state.suppressSubmit
@@ -1225,6 +1279,10 @@ func renderExecutionModelList(
 
 			c.Key(model.ID)
 			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(32).Radius(7).AlignItems(ui.Center)
+			if state.revealHighlight && model.ID == state.highlightID {
+				rowWrap.ScrollIntoView()
+				state.revealHighlight = false
+			}
 			switch {
 			case !disabled && rowWrap.Pressed():
 				rowWrap.Background(t.SurfacePressed)
@@ -1237,6 +1295,10 @@ func renderExecutionModelList(
 			}
 			showFavDot := model.Favorite && !inFavoritesView && !disabled
 			disambiguateSource := duplicateLabels[strings.ToLower(strings.TrimSpace(model.Label))]
+			sourceBadge := ""
+			if crossProvider {
+				sourceBadge = executionModelSourceBadge(model, o.Providers, disambiguateSource)
+			}
 			meta := executionModelCompactBadge(model, o.Providers, crossProvider, disambiguateSource)
 
 			rowWrap.Children(func() {
@@ -1252,12 +1314,23 @@ func renderExecutionModelList(
 					Role(ui.RoleOption).
 					AccessSelected(selected).
 					Label(model.Label)
+				if meta != "" {
+					row.Description(meta)
+				}
 
-				// Show star toggle only on hover or keyboard FocusVisible so pointer
-				// clicks never leave a stale star hiding the right-aligned capacity
-				// spec after the pointer moves away.
-				showStar := canStar && !disabled && (rowWrap.Hovered() || row.FocusVisible())
-				showMeta := meta != "" && !showStar
+				// Show star toggle on hover or keyboard focus (either on the row or
+				// while Tab-focused on the star button itself, which uses KeepFocus
+				// so pointer clicks never focus it).
+				starFocused := rowWrap.FocusWithin() && !row.Focused()
+				showStar := canStar && !disabled && (rowWrap.Hovered() || row.FocusVisible() || starFocused)
+				displayMeta := meta
+				if showStar {
+					if disambiguateSource && sourceBadge != "" {
+						displayMeta = sourceBadge
+					} else {
+						displayMeta = ""
+					}
+				}
 				if showStar {
 					row.Padding(0, 2, 0, 8)
 				} else {
@@ -1296,12 +1369,12 @@ func renderExecutionModelList(
 							ui.Box(c).Size(4.5, 4.5).Radius(2.25).Background(execStarGold).Shrink(0).AccessHidden(true)
 						}
 					})
-					if showMeta {
+					if displayMeta != "" {
 						metaColor := t.TextMuted.Alpha(0.72)
 						if selected {
 							metaColor = t.TextMuted.Alpha(0.88)
 						}
-						ui.Text(c, meta).FontSize(10.5).FontWeight(500).TextColor(metaColor).SingleLine().Shrink(0).AccessHidden(true)
+						ui.Text(c, displayMeta).FontSize(10.5).FontWeight(500).TextColor(metaColor).SingleLine().Shrink(0).AccessHidden(true)
 					}
 				})
 
@@ -1315,17 +1388,18 @@ func renderExecutionModelList(
 					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(3).Radius(5).Shrink(0).
 						Background(ui.Transparent).
 						AlignItems(ui.Center).Justify(ui.Center).
-						Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
+						Cursor(ui.CursorPointer).KeepFocus().
 						Label(favLabel).Tooltip(favLabel).AccessSelected(model.Favorite)
 					starIcon := icons.Star()
 					starColor := t.TextMuted.Alpha(0.65)
+					starActiveVisual := starBtn.Hovered() || starBtn.FocusVisible()
 					if model.Favorite {
 						starIcon = execFilledStarIcon()
 						starColor = execStarGold
-						if starBtn.Hovered() {
+						if starActiveVisual {
 							starBtn.Background(t.SurfaceHover)
 						}
-					} else if starBtn.Hovered() {
+					} else if starActiveVisual {
 						starColor = t.Text
 						starBtn.Background(t.SurfaceHover)
 					}
@@ -1509,14 +1583,11 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 	t := c.Theme()
 	dark := t.Dark
 
-	// Resolve the Standard fallback ID returned when toggling the active booster off.
-	standardID := ""
+	// Resolve an enabled Standard fallback ID returned when toggling an active booster off.
+	stdMode, hasStandard := findEnabledExecutionStandardSpeed(modes)
 	boosters := make([]ExecutionSpeedMode, 0, len(modes))
 	for _, m := range modes {
 		if m.Speed == slider.ReasoningSpeedStandard {
-			if standardID == "" {
-				standardID = m.ID
-			}
 			continue
 		}
 		boosters = append(boosters, m)
@@ -1531,6 +1602,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 			mode := m
 			active := selectedID == mode.ID
 			disabled := o.Disabled || mode.Disabled
+			canToggle := !disabled && (!active || hasStandard)
 			lbl := mode.Label
 			if lbl == "" {
 				lbl = executionSpeedLabel(c, mode.Speed, o.FastLabel)
@@ -1600,7 +1672,9 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 			if disabled {
 				btn.Opacity(0.5)
 			} else {
-				btn.Cursor(ui.CursorPointer)
+				if canToggle {
+					btn.Cursor(ui.CursorPointer)
+				}
 				if !active && (btn.Hovered() || btn.Focused()) {
 					btn.Background(t.SurfaceHover)
 					fg = t.Text
@@ -1609,7 +1683,10 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 					nextID := mode.ID
 					nextFast := true
 					if !toggleVal {
-						nextID = standardID
+						if !hasStandard {
+							return
+						}
+						nextID = stdMode.ID
 						nextFast = false
 					}
 					if o.OnSpeedChange != nil {
@@ -2058,11 +2135,7 @@ func executionModelDuplicateLabels(models []ExecutionModel) map[string]bool {
 	return dup
 }
 
-func executionModelCompactBadge(m ExecutionModel, providers []ExecutionProvider, crossProvider, disambiguateSource bool) string {
-	meta := formatExecutionCompactMeta(m.Meta)
-	if !crossProvider {
-		return meta
-	}
+func executionModelSourceBadge(m ExecutionModel, providers []ExecutionProvider, disambiguateSource bool) string {
 	var badge string
 	if m.ProviderID != "" {
 		if p, ok := findExecutionProvider(providers, m.ProviderID); ok {
@@ -2078,7 +2151,15 @@ func executionModelCompactBadge(m ExecutionModel, providers []ExecutionProvider,
 			badge = strings.TrimSpace(m.ProviderID)
 		}
 	}
-	if badge != "" {
+	return badge
+}
+
+func executionModelCompactBadge(m ExecutionModel, providers []ExecutionProvider, crossProvider, disambiguateSource bool) string {
+	meta := formatExecutionCompactMeta(m.Meta)
+	if !crossProvider {
+		return meta
+	}
+	if badge := executionModelSourceBadge(m, providers, disambiguateSource); badge != "" {
 		if meta != "" {
 			return badge + " · " + meta
 		}
@@ -2129,11 +2210,20 @@ func buildExecutionTooltip(
 	return strings.Join(parts, " · ")
 }
 
+func findEnabledExecutionStandardSpeed(modes []ExecutionSpeedMode) (ExecutionSpeedMode, bool) {
+	for _, m := range modes {
+		if m.Speed == slider.ReasoningSpeedStandard && !m.Disabled {
+			return m, true
+		}
+	}
+	return ExecutionSpeedMode{}, false
+}
+
 func resolveExecutionSpeed(c *ui.Context, model ExecutionModel, o ExecutionOptions) (ExecutionSpeedMode, bool, slider.ReasoningSpeed) {
 	if len(model.SupportedSpeeds) > 0 {
 		if o.Speed != "" {
 			for _, m := range model.SupportedSpeeds {
-				if m.ID == o.Speed {
+				if m.ID == o.Speed && !m.Disabled {
 					return m, true, m.Speed
 				}
 			}
@@ -2147,9 +2237,14 @@ func resolveExecutionSpeed(c *ui.Context, model ExecutionModel, o ExecutionOptio
 		}
 		if model.DefaultSpeed != "" {
 			for _, m := range model.SupportedSpeeds {
-				if m.ID == model.DefaultSpeed {
+				if m.ID == model.DefaultSpeed && !m.Disabled {
 					return m, true, m.Speed
 				}
+			}
+		}
+		for _, m := range model.SupportedSpeeds {
+			if !m.Disabled {
+				return m, true, m.Speed
 			}
 		}
 		first := model.SupportedSpeeds[0]
