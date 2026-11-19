@@ -529,8 +529,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		t := c.Theme()
 		locale := c.Locale()
 		cardStyle := prefs.selectedCardStyle()
-		nameWidth := storyToolNameWidth(c)
-		donePlan := storyPlanSteps(locale, 4)
+		nameWidth := narrativeToolNameWidth(c)
 		bubbleBg := t.Surface
 		bubbleEdge := t.Text.Alpha(.08)
 		if !t.Dark {
@@ -544,16 +543,15 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 						MinWidth(0).SingleLine().Ellipsis("\u2026")
 				})
 			})
-			card.ToolCall(c.Key("story-prev-plan"), nil, card.ToolCallOptions{
-				Style:      cardStyle,
-				NameWidth:  nameWidth,
-				Name:       galleryText(locale, "callPlanName"),
-				Icon:       icons.ListTodo(),
-				IconColor:  prefs.colorForCategory(t, "plan"),
-				Summary:    donePlan.summary(locale, nil),
-				Status:     galleryText(locale, "callPlanRecorded"),
-				Succeeded:  true,
-				ResultMark: toolCallPlanMark(c, 4, 4),
+			card.ToolCall(c.Key("story-prev-think"), nil, card.ToolCallOptions{
+				Style:          cardStyle,
+				NameWidth:      nameWidth,
+				Name:           galleryText(locale, "callHeadApproachName"),
+				Icon:           icons.Sparkles(),
+				IconColor:      prefs.colorForCategory(t, "think"),
+				Summary:        "Refining chart variant taxonomy",
+				Status:         galleryText(locale, "callHeadApproachStatus"),
+				HideStatusText: true,
 			})
 			card.ToolCall(c.Key("story-prev-edit"), nil, card.ToolCallOptions{
 				Style:     cardStyle,
@@ -561,9 +559,9 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 				Name:      galleryText(locale, "callHeadEditName"),
 				Icon:      icons.FilePenLine(),
 				IconColor: prefs.colorForCategory(t, "edit"),
-				Summary:   "export/order.go  +1 \u22121",
+				Summary:   "pie_chart.go  +6 \u22128",
 				Status:    galleryText(locale, "callDone"),
-				Elapsed:   "0.2 s",
+				Elapsed:   "0.1 s",
 				Succeeded: true,
 			})
 		})

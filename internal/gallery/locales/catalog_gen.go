@@ -38454,182 +38454,6 @@ func (msgs Messages) CallStoryReset() string {
 	return Catalog.Format(msgs.locale, "callStoryReset", nil)
 }
 
-// CallStoryUserPrompt returns a localized message.
-func CallStoryUserPrompt() string { return In(i18n.Locale()).CallStoryUserPrompt() }
-
-// CallStoryUserPrompt returns a localized message.
-func (msgs Messages) CallStoryUserPrompt() string {
-	return Catalog.Format(msgs.locale, "callStoryUserPrompt", nil)
-}
-
-// CallStoryUserMeta returns a localized message.
-func CallStoryUserMeta() string { return In(i18n.Locale()).CallStoryUserMeta() }
-
-// CallStoryUserMeta returns a localized message.
-func (msgs Messages) CallStoryUserMeta() string {
-	return Catalog.Format(msgs.locale, "callStoryUserMeta", nil)
-}
-
-// CallStoryTurnOpening returns a localized message.
-func CallStoryTurnOpening() string { return In(i18n.Locale()).CallStoryTurnOpening() }
-
-// CallStoryTurnOpening returns a localized message.
-func (msgs Messages) CallStoryTurnOpening() string {
-	return Catalog.Format(msgs.locale, "callStoryTurnOpening", nil)
-}
-
-// CallStoryStep1 returns a localized message.
-func CallStoryStep1() string { return In(i18n.Locale()).CallStoryStep1() }
-
-// CallStoryStep1 returns a localized message.
-func (msgs Messages) CallStoryStep1() string {
-	return Catalog.Format(msgs.locale, "callStoryStep1", nil)
-}
-
-// CallStoryStep2 returns a localized message.
-func CallStoryStep2() string { return In(i18n.Locale()).CallStoryStep2() }
-
-// CallStoryStep2 returns a localized message.
-func (msgs Messages) CallStoryStep2() string {
-	return Catalog.Format(msgs.locale, "callStoryStep2", nil)
-}
-
-// CallStoryStep3 returns a localized message.
-func CallStoryStep3() string { return In(i18n.Locale()).CallStoryStep3() }
-
-// CallStoryStep3 returns a localized message.
-func (msgs Messages) CallStoryStep3() string {
-	return Catalog.Format(msgs.locale, "callStoryStep3", nil)
-}
-
-// CallStoryStep4 returns a localized message.
-func CallStoryStep4() string { return In(i18n.Locale()).CallStoryStep4() }
-
-// CallStoryStep4 returns a localized message.
-func (msgs Messages) CallStoryStep4() string {
-	return Catalog.Format(msgs.locale, "callStoryStep4", nil)
-}
-
-// CallStoryThinkSummary returns a localized message.
-func CallStoryThinkSummary() string { return In(i18n.Locale()).CallStoryThinkSummary() }
-
-// CallStoryThinkSummary returns a localized message.
-func (msgs Messages) CallStoryThinkSummary() string {
-	return Catalog.Format(msgs.locale, "callStoryThinkSummary", nil)
-}
-
-// CallStoryThinkDetail returns a localized message.
-func CallStoryThinkDetail() string { return In(i18n.Locale()).CallStoryThinkDetail() }
-
-// CallStoryThinkDetail returns a localized message.
-func (msgs Messages) CallStoryThinkDetail() string {
-	return Catalog.Format(msgs.locale, "callStoryThinkDetail", nil)
-}
-
-// CallStoryDiagnosisProse returns a localized message.
-func CallStoryDiagnosisProse() string { return In(i18n.Locale()).CallStoryDiagnosisProse() }
-
-// CallStoryDiagnosisProse returns a localized message.
-func (msgs Messages) CallStoryDiagnosisProse() string {
-	return Catalog.Format(msgs.locale, "callStoryDiagnosisProse", nil)
-}
-
-// CallStoryQuestionTitle returns a localized message.
-func CallStoryQuestionTitle() string { return In(i18n.Locale()).CallStoryQuestionTitle() }
-
-// CallStoryQuestionTitle returns a localized message.
-func (msgs Messages) CallStoryQuestionTitle() string {
-	return Catalog.Format(msgs.locale, "callStoryQuestionTitle", nil)
-}
-
-// CallStoryQuestionPrompt returns a localized message.
-func CallStoryQuestionPrompt() string { return In(i18n.Locale()).CallStoryQuestionPrompt() }
-
-// CallStoryQuestionPrompt returns a localized message.
-func (msgs Messages) CallStoryQuestionPrompt() string {
-	return Catalog.Format(msgs.locale, "callStoryQuestionPrompt", nil)
-}
-
-// CallStoryQuestionOptInput returns a localized message.
-func CallStoryQuestionOptInput() string { return In(i18n.Locale()).CallStoryQuestionOptInput() }
-
-// CallStoryQuestionOptInput returns a localized message.
-func (msgs Messages) CallStoryQuestionOptInput() string {
-	return Catalog.Format(msgs.locale, "callStoryQuestionOptInput", nil)
-}
-
-// CallStoryQuestionOptID returns a localized message.
-func CallStoryQuestionOptID() string { return In(i18n.Locale()).CallStoryQuestionOptID() }
-
-// CallStoryQuestionOptID returns a localized message.
-func (msgs Messages) CallStoryQuestionOptID() string {
-	return Catalog.Format(msgs.locale, "callStoryQuestionOptID", nil)
-}
-
-// CallStoryApprovalDesc returns a localized message.
-func CallStoryApprovalDesc() string { return In(i18n.Locale()).CallStoryApprovalDesc() }
-
-// CallStoryApprovalDesc returns a localized message.
-func (msgs Messages) CallStoryApprovalDesc() string {
-	return Catalog.Format(msgs.locale, "callStoryApprovalDesc", nil)
-}
-
-// CallStoryApprovalDiffBlock returns a localized message.
-func CallStoryApprovalDiffBlock() string { return In(i18n.Locale()).CallStoryApprovalDiffBlock() }
-
-// CallStoryApprovalDiffBlock returns a localized message.
-func (msgs Messages) CallStoryApprovalDiffBlock() string {
-	return Catalog.Format(msgs.locale, "callStoryApprovalDiffBlock", nil)
-}
-
-// CallStoryCloseApproved returns a localized message.
-func CallStoryCloseApproved() string { return In(i18n.Locale()).CallStoryCloseApproved() }
-
-// CallStoryCloseApproved returns a localized message.
-func (msgs Messages) CallStoryCloseApproved() string {
-	return Catalog.Format(msgs.locale, "callStoryCloseApproved", nil)
-}
-
-// CallStoryCloseDenied returns a localized message.
-func CallStoryCloseDenied() string { return In(i18n.Locale()).CallStoryCloseDenied() }
-
-// CallStoryCloseDenied returns a localized message.
-func (msgs Messages) CallStoryCloseDenied() string {
-	return Catalog.Format(msgs.locale, "callStoryCloseDenied", nil)
-}
-
-// CallStoryRecapApproved returns a localized message.
-func CallStoryRecapApproved() string { return In(i18n.Locale()).CallStoryRecapApproved() }
-
-// CallStoryRecapApproved returns a localized message.
-func (msgs Messages) CallStoryRecapApproved() string {
-	return Catalog.Format(msgs.locale, "callStoryRecapApproved", nil)
-}
-
-// CallStoryRecapApprovedNext returns a localized message.
-func CallStoryRecapApprovedNext() string { return In(i18n.Locale()).CallStoryRecapApprovedNext() }
-
-// CallStoryRecapApprovedNext returns a localized message.
-func (msgs Messages) CallStoryRecapApprovedNext() string {
-	return Catalog.Format(msgs.locale, "callStoryRecapApprovedNext", nil)
-}
-
-// CallStoryRecapDenied returns a localized message.
-func CallStoryRecapDenied() string { return In(i18n.Locale()).CallStoryRecapDenied() }
-
-// CallStoryRecapDenied returns a localized message.
-func (msgs Messages) CallStoryRecapDenied() string {
-	return Catalog.Format(msgs.locale, "callStoryRecapDenied", nil)
-}
-
-// CallStoryRecapDeniedNext returns a localized message.
-func CallStoryRecapDeniedNext() string { return In(i18n.Locale()).CallStoryRecapDeniedNext() }
-
-// CallStoryRecapDeniedNext returns a localized message.
-func (msgs Messages) CallStoryRecapDeniedNext() string {
-	return Catalog.Format(msgs.locale, "callStoryRecapDeniedNext", nil)
-}
-
 // CallStoryContractHeading returns a localized message.
 func CallStoryContractHeading() string { return In(i18n.Locale()).CallStoryContractHeading() }
 
@@ -38692,4 +38516,60 @@ func CallStoryAwaitingInput() string { return In(i18n.Locale()).CallStoryAwaitin
 // CallStoryAwaitingInput returns a localized message.
 func (msgs Messages) CallStoryAwaitingInput() string {
 	return Catalog.Format(msgs.locale, "callStoryAwaitingInput", nil)
+}
+
+// CallStorySpeed returns a localized message.
+func CallStorySpeed() string { return In(i18n.Locale()).CallStorySpeed() }
+
+// CallStorySpeed returns a localized message.
+func (msgs Messages) CallStorySpeed() string {
+	return Catalog.Format(msgs.locale, "callStorySpeed", nil)
+}
+
+// CallStoryTurn returns a localized message.
+func CallStoryTurn(turn string) string { return In(i18n.Locale()).CallStoryTurn(turn) }
+
+// CallStoryTurn returns a localized message.
+func (msgs Messages) CallStoryTurn(turn string) string {
+	return Catalog.Format(msgs.locale, "callStoryTurn", map[string]any{"turn": turn})
+}
+
+// CallStoryDeniedClose returns a localized message.
+func CallStoryDeniedClose() string { return In(i18n.Locale()).CallStoryDeniedClose() }
+
+// CallStoryDeniedClose returns a localized message.
+func (msgs Messages) CallStoryDeniedClose() string {
+	return Catalog.Format(msgs.locale, "callStoryDeniedClose", nil)
+}
+
+// CallStoryQuestionTopic returns a localized message.
+func CallStoryQuestionTopic() string { return In(i18n.Locale()).CallStoryQuestionTopic() }
+
+// CallStoryQuestionTopic returns a localized message.
+func (msgs Messages) CallStoryQuestionTopic() string {
+	return Catalog.Format(msgs.locale, "callStoryQuestionTopic", nil)
+}
+
+// CallStoryWebFetch returns a localized message.
+func CallStoryWebFetch(count string) string { return In(i18n.Locale()).CallStoryWebFetch(count) }
+
+// CallStoryWebFetch returns a localized message.
+func (msgs Messages) CallStoryWebFetch(count string) string {
+	return Catalog.Format(msgs.locale, "callStoryWebFetch", map[string]any{"count": count})
+}
+
+// CallGroupRequests returns a localized message.
+func CallGroupRequests(count string) string { return In(i18n.Locale()).CallGroupRequests(count) }
+
+// CallGroupRequests returns a localized message.
+func (msgs Messages) CallGroupRequests(count string) string {
+	return Catalog.Format(msgs.locale, "callGroupRequests", map[string]any{"count": count})
+}
+
+// CallGroupFilterWeb returns a localized message.
+func CallGroupFilterWeb() string { return In(i18n.Locale()).CallGroupFilterWeb() }
+
+// CallGroupFilterWeb returns a localized message.
+func (msgs Messages) CallGroupFilterWeb() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_web", nil)
 }
