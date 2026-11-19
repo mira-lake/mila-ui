@@ -83,9 +83,31 @@ func Block(c *ui.Context, o BlockOptions, content func()) ui.Element {
 
 func rowPadding(surface SectionSurface) (v, h float32) {
 	if surface == SurfaceFlat {
-		return 13, 2
+		return 13, 10
 	}
 	return 12, 16
+}
+
+func drawModifiedGutter(el ui.Element, t *ui.Theme, surface SectionSurface, modified, disabled bool) {
+	if !modified {
+		return
+	}
+	ink := modifiedAccent(t).Alpha(.72)
+	if disabled {
+		ink = t.TextMuted.Alpha(.30)
+	}
+	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		insetY := min(float32(10), r.H*0.24)
+		h := max(float32(0), r.H-insetY*2)
+		if h <= 0 {
+			return
+		}
+		x := r.X + 3
+		if surface == SurfaceFlat {
+			x = r.X + 1
+		}
+		p.Fill(ui.Rect{X: x, Y: r.Y + insetY, W: 2, H: h}, ink, 1)
+	})
 }
 
 func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func()) ui.Element {
@@ -101,6 +123,7 @@ func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func
 	if !o.Disabled && surface == SurfaceGrouped && row.Hovered() {
 		row.Background(t.SurfaceHover.Alpha(.24))
 	}
+	drawModifiedGutter(row, t, surface, o.Modified, o.Disabled)
 	row.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 	rowActive := !o.Disabled && (row.Hovered() || row.FocusWithin())
 
@@ -134,6 +157,7 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 	if !o.Disabled && surface == SurfaceGrouped && col.Hovered() {
 		col.Background(t.SurfaceHover.Alpha(.20))
 	}
+	drawModifiedGutter(col, t, surface, o.Modified, o.Disabled)
 	col.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 	rowActive := !o.Disabled && (col.Hovered() || col.FocusWithin())
 
@@ -204,6 +228,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 		if !o.Disabled && surface == SurfaceGrouped && header.Hovered() {
 			header.Background(t.SurfaceHover.Alpha(.28))
 		}
+		drawModifiedGutter(header, t, surface, o.Modified, o.Disabled)
 		header.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 		rowActive := !o.Disabled && (header.Hovered() || header.FocusWithin())
 
@@ -235,7 +260,9 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 						if o.Disabled {
 							titleInk = t.TextMuted
 						}
-						ui.Text(c, o.Title).FontSize(13.5).FontWeight(500).TextColor(titleInk)
+						ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, o.Title).FontSize(13.5).FontWeight(500).TextColor(titleInk)
+						})
 						if o.Description != "" {
 							descInk := t.TextMuted
 							if o.Disabled {
@@ -316,7 +343,9 @@ func renderTitleLine(c *ui.Context, title, badge string, modified bool, resetLab
 	if disabled {
 		titleInk = t.TextMuted
 	}
-	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+	// MinHeight(20) matches the inline reset micro-action so toggling Modified
+	// never changes row height (zero layout jump).
+	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 		if title != "" {
 			ui.Text(c, title).FontSize(13.5).FontWeight(500).TextColor(titleInk)
 		}
@@ -349,34 +378,38 @@ func renderInlineReset(c *ui.Context, title, resetLabel string, onReset func(), 
 	if tip == "" {
 		tip = i18nui.Text(c, "settingsReset", nil)
 	}
+	shortText := i18nui.Text(c, "settingsResetShort", nil)
 	ariaLabel := tip
 	if title != "" {
 		ariaLabel = title + " · " + tip
 	}
 
-	// Quiet borderless reset affordance: calm muted-accent icon at rest,
-	// wakes subtly when the row is hovered, and forms a crisp pill on hover/focus.
-	btn := ui.Button(c, "").Size(20, 20).Shrink(0).Center().Radius(5).
+	// Quiet borderless ghost micro-action built on ui.ButtonBase (no default
+	// bordered button chrome): subtle muted-accent link at rest, forms a gentle
+	// tinted pill on row hover and brightens crisply on hover/focus.
+	btn := ui.ButtonBase(c).Height(20).Padding(0, 6).Gap(4).Radius(5).
+		Shrink(0).AlignItems(ui.Center).
 		Label(ariaLabel).Tooltip(tip).Disabled(disabled)
 	if !disabled {
 		btn.Cursor(ui.CursorPointer)
 	}
-	iconInk := accent.Mix(t.TextMuted, .42).Alpha(.70)
+	ink := accent.Mix(t.TextMuted, .32)
 	if disabled {
-		iconInk = t.TextMuted.Alpha(.40)
+		ink = t.TextMuted.Alpha(.42)
 	} else if btn.Pressed() {
-		btn.Background(t.SurfacePressed)
-		iconInk = accent
+		btn.Background(accent.Alpha(.22))
+		ink = accent
 	} else if btn.Hovered() || btn.Focused() {
-		btn.Background(t.SurfaceHover)
-		iconInk = accent
+		btn.Background(accent.Alpha(.14))
+		ink = accent
 	} else if rowActive {
-		btn.Background(t.SurfaceHover.Alpha(.50))
-		iconInk = accent.Mix(t.Text, .20)
+		btn.Background(accent.Alpha(.08))
+		ink = accent.Mix(t.Text, .12)
 	}
 	btn.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 110 * time.Millisecond}})
 	btn.OnClick(onReset).Children(func() {
-		ui.Icon(c, icons.RotateCcw()).Size(12, 12).TextColor(iconInk).AccessHidden(true)
+		ui.Icon(c, icons.RotateCcw()).Size(11, 11).Shrink(0).TextColor(ink).AccessHidden(true)
+		ui.Text(c, shortText).FontSize(11.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
 	})
 }
 

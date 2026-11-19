@@ -204,18 +204,17 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 			Description: text("settingsDemoPageDesc"),
 			Divider:     surface == settings.SurfaceFlat,
 			Actions: func() {
-				if totalMod > 0 {
-					button.Button(c.Key("reset-all"), text("settingsDemoResetAll"), button.ButtonOptions{
-						Icon: icons.RotateCcw(),
-						Style: button.ButtonStyle{
-							Variant: button.Quiet,
-							Size:    button.Small,
-						},
-					}).OnClick(func() {
-						d.resetGeneral()
-						d.resetAdvanced()
-					})
-				}
+				button.Button(c.Key("reset-all"), text("settingsDemoResetAll"), button.ButtonOptions{
+					Icon: icons.RotateCcw(),
+					Style: button.ButtonStyle{
+						Variant:  button.Quiet,
+						Size:     button.Small,
+						Disabled: totalMod == 0,
+					},
+				}).OnClick(func() {
+					d.resetGeneral()
+					d.resetAdvanced()
+				})
 			},
 		})
 

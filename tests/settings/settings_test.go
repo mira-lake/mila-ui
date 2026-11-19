@@ -1,6 +1,7 @@
 package settings_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -269,7 +270,132 @@ func TestPinnedStageToggleBetweenPinnedAndFlow(t *testing.T) {
 	// Chinese locale exposes localized pin tooltip/label.
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "取消固定，随页面滚动"); !ok {
+	pinBtn, ok := tt.AccessByRole(ui.RoleButton, "取消固定，随页面滚动")
+	if !ok {
 		t.Fatalf("missing zh-Hans unpin button; texts=%v", tt.Texts())
 	}
+	if pinBtn.Bounds.H > 23 {
+		t.Fatalf("pin toggle height regressed: got %.1f, want <= 23", pinBtn.Bounds.H)
+	}
+}
+
+func assertNear(t *testing.T, label string, got, want float32) {
+	t.Helper()
+	if math.Abs(float64(got-want)) > 0.5 {
+		t.Fatalf("%s shifted: got %.2f, want %.2f (delta %.2f)", label, got, want, got-want)
+	}
+}
+
+func TestZeroLayoutShiftOnModifyAndReset(t *testing.T) {
+	enabled := true
+	intensity := 60.0
+	activeTab := "models"
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		modCount := 0
+		if !enabled {
+			modCount++
+		}
+		if intensity != 60 {
+			modCount++
+		}
+		settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 16}, func() {
+			settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
+				Title:       "Preferences",
+				Context:     "Auto-saved",
+				Description: "Changes take effect immediately.",
+			})
+			settings.SubNavLayout(c.Key("subnav"), &activeTab, []settings.SubNavItem{
+				{ID: "models", Label: "Models", Modified: modCount > 0},
+				{ID: "cli", Label: "CLI"},
+			}, settings.SubNavOptions{
+				Label:       "Subnav",
+				Orientation: settings.SubNavHorizontal,
+			}, func(string) {
+				settings.Section(c.Key("general"), settings.SectionOptions{
+					Title:         "General",
+					ModifiedCount: modCount,
+					OnReset: func() {
+						enabled = true
+						intensity = 60
+					},
+				}, func(s *settings.Scope) {
+					s.Row(c.Key("enabled"), settings.RowOptions{
+						Title:       "Auto save",
+						Description: "Save modified settings automatically.",
+						Modified:    !enabled,
+						OnReset:     func() { enabled = true },
+					}, func() {
+						toggle.Switch(c.Key("sw"), &enabled, toggle.SwitchOptions{Label: "Auto save"})
+					})
+					s.StackedRow(c.Key("intensity"), settings.StackedRowOptions{
+						Title:    "Tint strength",
+						Value:    "60%",
+						Modified: intensity != 60,
+						OnReset:  func() { intensity = 60 },
+					}, func() {
+						slider.ElasticSlider(c.Key("sl"), &intensity, 20, 100, slider.ElasticSliderOptions{
+							Label: "Tint strength",
+							Step:  5,
+							Slim:  true,
+						})
+					})
+				})
+			})
+		})
+	}, 780, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	getBounds := func(role ui.Role, name string) ui.Rect {
+		t.Helper()
+		n, ok := tt.AccessByRole(role, name)
+		if !ok {
+			t.Fatalf("missing %v %q", role, name)
+		}
+		return n.Bounds
+	}
+
+	// Capture baseline geometry when all settings are at defaults.
+	baseGroup := getBounds(ui.RoleGroup, "General")
+	baseSwitch := getBounds(ui.RoleSwitch, "Auto save")
+	baseSlider := getBounds(ui.RoleSlider, "Tint strength")
+	baseCLITab := getBounds(ui.RoleTab, "CLI")
+
+	// Modify both settings: section reset, inline reset, and horizontal modified dot appear.
+	enabled = false
+	intensity = 85
+	tt.Frame()
+
+	modGroup := getBounds(ui.RoleGroup, "General")
+	modSwitch := getBounds(ui.RoleSwitch, "Auto save")
+	modSlider := getBounds(ui.RoleSlider, "Tint strength")
+	modCLITab := getBounds(ui.RoleTab, "CLI")
+
+	assertNear(t, "Section group Y on modify", modGroup.Y, baseGroup.Y)
+	assertNear(t, "Section group H on modify", modGroup.H, baseGroup.H)
+	assertNear(t, "Switch X on modify", modSwitch.X, baseSwitch.X)
+	assertNear(t, "Switch Y on modify", modSwitch.Y, baseSwitch.Y)
+	assertNear(t, "Slider Y on modify", modSlider.Y, baseSlider.Y)
+	assertNear(t, "Neighbor horizontal tab X on modify", modCLITab.X, baseCLITab.X)
+
+	// Inline reset and section reset must remain compact (no default ui.Button bloat).
+	inlineReset := getBounds(ui.RoleButton, "Auto save · Reset to default")
+	if inlineReset.H > 21 {
+		t.Fatalf("inline reset height regressed: got %.1f, want <= 21", inlineReset.H)
+	}
+	sectionReset := getBounds(ui.RoleButton, "Reset (2)")
+	if sectionReset.H > 23 {
+		t.Fatalf("section reset height regressed: got %.1f, want <= 23", sectionReset.H)
+	}
+
+	// Clicking section reset returns to exact baseline geometry.
+	clickNode(t, tt, ui.RoleButton, "Reset (2)")
+	resetGroup := getBounds(ui.RoleGroup, "General")
+	resetSwitch := getBounds(ui.RoleSwitch, "Auto save")
+	resetSlider := getBounds(ui.RoleSlider, "Tint strength")
+	assertNear(t, "Section group Y after reset", resetGroup.Y, baseGroup.Y)
+	assertNear(t, "Section group H after reset", resetGroup.H, baseGroup.H)
+	assertNear(t, "Switch Y after reset", resetSwitch.Y, baseSwitch.Y)
+	assertNear(t, "Slider Y after reset", resetSlider.Y, baseSlider.Y)
 }

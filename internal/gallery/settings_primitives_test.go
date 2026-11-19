@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -47,16 +48,37 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	if !tt.HasText("Workspace preferences") || !tt.HasText("General & behavior") {
 		t.Fatalf("missing Settings-01 copy: %v", tt.Texts())
 	}
-	// Untouched defaults must not display inline reset or section Reset (N).
-	if tt.HasText("Reset all") || tt.HasText("Reset (1)") {
-		t.Fatalf("untouched Settings-01 should stay quiet: %v", tt.Texts())
+	// Untouched defaults keep Reset all disabled (mounted so PageHeader never
+	// jumps or squeezes) and keep inline/section resets hidden.
+	resetAll, ok := tt.AccessByRole(ui.RoleButton, "Reset all")
+	if !ok || !resetAll.Disabled {
+		t.Fatalf("untouched Settings-01 should keep Reset all disabled: ok=%v node=%+v", ok, resetAll)
+	}
+	if tt.HasText("Reset (1)") || tt.HasText("Reset (2)") {
+		t.Fatalf("untouched Settings-01 should hide section reset counts: %v", tt.Texts())
+	}
+	baseGen, ok := tt.AccessByRole(ui.RoleGroup, "General & behavior")
+	if !ok {
+		t.Fatal("missing General & behavior group")
+	}
+	baseAdv, ok := tt.AccessByRole(ui.RoleGroup, "Progressive disclosure & custom block")
+	if !ok {
+		t.Fatal("missing Progressive disclosure & custom block group")
 	}
 	shot(t, tt, "settings01-dark-default")
 
-	// Simulate 3 edits -> Reset all + Reset (2) + Reset (1) appear.
+	// Simulate 3 edits -> Reset all activates, Reset (2) and Reset (1) appear
+	// with zero vertical layout shift across sections.
 	mustClick(t, tt, "Simulate 3 edits")
-	if !tt.HasText("Reset all") || !tt.HasText("Reset (2)") || !tt.HasText("Reset (1)") {
-		t.Fatalf("expected modified reset affordances after Simulate 3 edits: %v", tt.Texts())
+	resetAll, ok = tt.AccessByRole(ui.RoleButton, "Reset all")
+	if !ok || resetAll.Disabled || !tt.HasText("Reset (2)") || !tt.HasText("Reset (1)") {
+		t.Fatalf("expected active Reset all + section counts after Simulate 3 edits: disabled=%v texts=%v", resetAll.Disabled, tt.Texts())
+	}
+	modGen, _ := tt.AccessByRole(ui.RoleGroup, "General & behavior")
+	modAdv, _ := tt.AccessByRole(ui.RoleGroup, "Progressive disclosure & custom block")
+	if math.Abs(float64(modGen.Bounds.Y-baseGen.Bounds.Y)) > 0.5 || math.Abs(float64(modAdv.Bounds.Y-baseAdv.Bounds.Y)) > 0.5 {
+		t.Fatalf("Settings-01 sections jumped on modify: gen %.1f->%.1f, adv %.1f->%.1f",
+			baseGen.Bounds.Y, modGen.Bounds.Y, baseAdv.Bounds.Y, modAdv.Bounds.Y)
 	}
 	shot(t, tt, "settings01-dark-modified")
 
@@ -68,6 +90,10 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
 	if !d.autoSave || d.generalModifiedCount() != 1 {
 		t.Fatalf("inline row reset failed: autoSave=%v count=%d", d.autoSave, d.generalModifiedCount())
+	}
+	afterInlineAdv, _ := tt.AccessByRole(ui.RoleGroup, "Progressive disclosure & custom block")
+	if math.Abs(float64(afterInlineAdv.Bounds.Y-baseAdv.Bounds.Y)) > 0.5 {
+		t.Fatalf("Settings-01 jumped on inline reset: adv %.1f->%.1f", baseAdv.Bounds.Y, afterInlineAdv.Bounds.Y)
 	}
 
 	// Switch to Flat dividers surface and capture light theme screenshot too.

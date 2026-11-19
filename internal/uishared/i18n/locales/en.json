@@ -1012,9 +1012,12 @@
   "envTrailingError": "Unexpected text after the closing quote.",
   "envNotAdopted": "Import was not accepted. Your pasted text is unchanged.",
   "settingsReset": "Reset to default",
+  "settingsResetShort": "Reset",
   "settingsResetCount": "Reset ({count})",
   "settingsPin": "Pin preview to top",
   "settingsUnpin": "Unpin preview",
+  "settingsPinShort": "Pin",
+  "settingsPinnedShort": "Pinned",
   "settingsModified": "Modified",
   "settingsExpand": "Expand",
   "settingsCollapse": "Collapse"

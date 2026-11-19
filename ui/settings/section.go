@@ -1,9 +1,10 @@
 package settings
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -57,9 +58,11 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 		showReset := o.ModifiedCount > 0 && o.OnReset != nil
 		hasHeader := o.Title != "" || o.Description != "" || showReset || o.Actions != nil
 		if hasHeader {
-			ui.Row(c.Key("header")).FillWidth().MinWidth(0).Wrap().Padding(0, 2).Gap(8).
+			// MinHeight(24) guarantees showing or hiding the 22 DIP section reset
+			// action never changes header height (zero vertical jump).
+			ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(24).Padding(0, 2).Gap(8).
 				AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Column(c.Key("heading")).Grow(1).MinWidth(160).Gap(2).Children(func() {
+				ui.Column(c.Key("heading")).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					if o.Title != "" {
 						ink := t.Text
 						if o.Disabled {
@@ -81,14 +84,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 							if label == "" {
 								label = i18nui.Text(c, "settingsResetCount", map[string]any{"count": o.ModifiedCount})
 							}
-							button.Button(c.Key("reset-section"), label, button.ButtonOptions{
-								Icon: icons.RotateCcw(),
-								Style: button.ButtonStyle{
-									Variant:  button.Quiet,
-									Size:     button.Small,
-									Disabled: o.Disabled,
-								},
-							}).OnClick(o.OnReset)
+							renderSectionReset(c.Key("reset-section"), label, o.Disabled, o.OnReset)
 						}
 					})
 				}
@@ -191,6 +187,32 @@ func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element 
 	}
 	return s.wrapItem(c, func() {
 		renderBlock(c.Key("inner"), surface, o, content)
+	})
+}
+
+func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func()) {
+	t := c.Theme()
+	accent := modifiedAccent(t)
+	btn := ui.ButtonBase(c).Height(22).Padding(0, 8).Gap(4).Radius(6).
+		Shrink(0).AlignItems(ui.Center).
+		Label(label).Tooltip(label).Disabled(disabled)
+	if !disabled {
+		btn.Cursor(ui.CursorPointer)
+	}
+	ink := accent.Mix(t.TextMuted, .26)
+	if disabled {
+		ink = t.TextMuted.Alpha(.42)
+	} else if btn.Pressed() {
+		btn.Background(accent.Alpha(.20))
+		ink = accent
+	} else if btn.Hovered() || btn.Focused() {
+		btn.Background(accent.Alpha(.12))
+		ink = accent
+	}
+	btn.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 110 * time.Millisecond}})
+	btn.OnClick(onReset).Children(func() {
+		ui.Icon(c, icons.RotateCcw()).Size(11.5, 11.5).Shrink(0).TextColor(ink).AccessHidden(true)
+		ui.Text(c, label).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine()
 	})
 }
 

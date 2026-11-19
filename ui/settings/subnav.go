@@ -234,7 +234,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 
 func renderSubNavButton(c *ui.Context, item SubNavItem, active, vertical bool, onClick func()) {
 	t := c.Theme()
-	btn := ui.Button(c, "").Radius(7).Gap(7).AlignItems(ui.Center).
+	btn := ui.ButtonBase(c).Radius(7).Gap(7).AlignItems(ui.Center).
 		Role(ui.RoleTab).Selected(active).Disabled(item.Disabled).Label(item.Label)
 	if vertical {
 		btn.FillWidth().MinWidth(0).Padding(7, 10).Justify(ui.Start)
@@ -264,6 +264,14 @@ func renderSubNavButton(c *ui.Context, item SubNavItem, active, vertical bool, o
 		btn.Background(t.SurfaceHover.Alpha(.55))
 		ink = t.Text
 	}
+	// In horizontal mode, paint the modified indicator via DrawOver so toggling
+	// modified state never shifts neighboring tabs horizontally.
+	if item.Modified && !vertical {
+		dotInk := modifiedAccent(t).Alpha(.85)
+		btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X + r.W - 8, Y: r.Y + 5, W: 5, H: 5}, dotInk, 2.5)
+		})
+	}
 	btn.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 110 * time.Millisecond}})
 
 	btn.OnClick(onClick).Children(func() {
@@ -278,7 +286,7 @@ func renderSubNavButton(c *ui.Context, item SubNavItem, active, vertical bool, o
 		if vertical {
 			labelEl.Grow(1).MinWidth(0)
 		}
-		if item.Modified {
+		if item.Modified && vertical {
 			ui.Box(c.Key("mod")).Size(5, 5).Radius(2.5).Shrink(0).
 				Background(modifiedAccent(t).Alpha(.85)).AccessHidden(true)
 		}

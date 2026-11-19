@@ -60,9 +60,11 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 		col.Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45))
 	}
 	return col.Children(func() {
-		ui.Row(c.Key("top")).FillWidth().MinWidth(0).Wrap().Gap(10).
+		// MinHeight(28) keeps the header height identical whether a compact
+		// trailing action (such as Reset all) is mounted or hidden.
+		ui.Row(c.Key("top")).FillWidth().MinWidth(0).MinHeight(28).Wrap().Gap(10).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-			ui.Row(c.Key("identity")).Grow(1).MinWidth(180).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("identity")).Grow(1).MinWidth(0).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				if o.Title != "" {
 					ui.Text(c, o.Title).FontSize(18).FontWeight(600).TextColor(t.Text)
 				}
@@ -221,7 +223,9 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 func renderPinToggle(c *ui.Context, pinned bool, pinLabel, unpinLabel string, onToggle func()) {
 	t := c.Theme()
 	tip := pinLabel
+	shortLabel := i18nui.Text(c, "settingsPinShort", nil)
 	if pinned {
+		shortLabel = i18nui.Text(c, "settingsPinnedShort", nil)
 		tip = unpinLabel
 		if tip == "" {
 			tip = i18nui.Text(c, "settingsUnpin", nil)
@@ -230,23 +234,26 @@ func renderPinToggle(c *ui.Context, pinned bool, pinLabel, unpinLabel string, on
 		tip = i18nui.Text(c, "settingsPin", nil)
 	}
 
-	btn := ui.Button(c, "").Size(24, 24).Shrink(0).Center().Radius(6).
+	btn := ui.ButtonBase(c).Height(22).Padding(0, 7).Gap(4).Radius(6).
+		Shrink(0).AlignItems(ui.Center).
 		Label(tip).Tooltip(tip).Selected(pinned).Cursor(ui.CursorPointer)
 	accent := modifiedAccent(t)
-	iconInk := t.TextMuted
+	ink := t.TextMuted
 	if pinned {
 		btn.Background(accent.Alpha(.12))
-		iconInk = accent
-		if btn.Hovered() || btn.Focused() {
-			btn.Background(accent.Alpha(.20))
+		ink = accent
+		if btn.Pressed() {
+			btn.Background(accent.Alpha(.24))
+		} else if btn.Hovered() || btn.Focused() {
+			btn.Background(accent.Alpha(.18))
 		}
 	} else {
 		if btn.Pressed() {
 			btn.Background(t.SurfacePressed)
-			iconInk = t.Text
+			ink = t.Text
 		} else if btn.Hovered() || btn.Focused() {
 			btn.Background(t.SurfaceHover)
-			iconInk = t.Text
+			ink = t.Text
 		}
 	}
 	btn.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 110 * time.Millisecond}})
@@ -255,6 +262,7 @@ func renderPinToggle(c *ui.Context, pinned bool, pinLabel, unpinLabel string, on
 		icon = icons.PinOff()
 	}
 	btn.OnClick(onToggle).Children(func() {
-		ui.Icon(c, icon).Size(13, 13).TextColor(iconInk).AccessHidden(true)
+		ui.Icon(c, icon).Size(12, 12).Shrink(0).TextColor(ink).AccessHidden(true)
+		ui.Text(c, shortLabel).FontSize(11.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
 	})
 }
