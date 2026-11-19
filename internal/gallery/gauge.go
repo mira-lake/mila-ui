@@ -43,6 +43,9 @@ func (d *gaugeDemo) ensure(index int) {
 		if index == 2 {
 			d.Value = 40
 		}
+		if index == 4 {
+			d.Value = 0
+		}
 		d.Unknown = index == 4
 	}
 }

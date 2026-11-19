@@ -104,3 +104,76 @@ func TestGaugeFiniteBoundsAndEqualThresholdStarts(t *testing.T) {
 		})
 	}
 }
+
+func TestGaugeAnimatedPercentFollowsRingAcrossFiniteRanges(t *testing.T) {
+	makeTester := func(lo, hi float64, compact bool) *ui.Tester {
+		return ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(themeui.Theme(false))
+			gauge.Gauge(c, gauge.GaugeOptions{
+				Value: hi, Min: lo, Max: hi, Decimals: 1, Compact: compact,
+				Thresholds: []gauge.GaugeThreshold{
+					{From: lo, Label: "Available", Tone: gauge.GaugeSuccess},
+					{From: hi, Label: "Full", Tone: gauge.GaugeWarning},
+				},
+			})
+		}, 240, 240)
+	}
+	for _, limits := range []struct {
+		name   string
+		lo, hi float64
+	}{
+		{"one-subnormal-step", -math.SmallestNonzeroFloat64, 0},
+		{"near-maximum-span", -math.MaxFloat64 / 2, math.MaxFloat64 / 2},
+	} {
+		for _, compact := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/compact=%t", limits.name, compact), func(t *testing.T) {
+				actual := makeTester(limits.lo, limits.hi, compact)
+				ordinary := makeTester(0, 100, compact)
+				for _, step := range []time.Duration{80 * time.Millisecond, 120 * time.Millisecond, time.Second} {
+					actual.Advance(step)
+					ordinary.Advance(step)
+					if !bytes.Equal(actual.Image().Pix, ordinary.Image().Pix) {
+						t.Errorf("percent readout or threshold diverges from the ring after advancing %s", step)
+					}
+				}
+				fact, ok := actual.AccessByRole(ui.RoleMeter, "")
+				if !ok || fact.Min != limits.lo || fact.Max != limits.hi || fact.Now != limits.hi || fact.Value != "100.0% · Full" {
+					t.Errorf("extreme finite range fact = %+v, found %t", fact, ok)
+				}
+				if actual.FramePending() {
+					t.Error("extreme finite range still requests frames")
+				}
+			})
+		}
+	}
+}
+
+func TestGaugeSettledThresholdDoesNotFlashOnRetarget(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		lo, hi, from, next float64
+		unit               string
+	}{
+		{"interior-threshold", 0, 100, 29, 70, ""},
+		{"subnormal-fraction", 0, 1, math.SmallestNonzeroFloat64, 1, ""},
+		{"exact-upper-endpoint", -1e17, 1, 1, -1e17, "u"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := tc.from
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(themeui.Theme(false))
+				gauge.Gauge(c, gauge.GaugeOptions{
+					Value: value, Min: tc.lo, Max: tc.hi, Unit: tc.unit,
+					Thresholds: []gauge.GaugeThreshold{{From: tc.from, Label: "Reached", Tone: gauge.GaugeWarning}},
+				})
+			}, 240, 240)
+			tt.Advance(time.Second)
+			before := bytes.Clone(tt.Image().Pix)
+			value = tc.next
+			tt.Frame()
+			if !bytes.Equal(before, tt.Image().Pix) {
+				t.Error("retarget changed the settled ring, readout or threshold before time advanced")
+			}
+		})
+	}
+}

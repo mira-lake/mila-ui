@@ -61,6 +61,10 @@ func (m *Motion) position(now time.Time) (float64, float64, bool) {
 	if m.from == m.to || elapsed >= .7 {
 		return m.to, 0, false
 	}
+	if elapsed == 0 {
+		// Reconstructing from the target can erase a small departure.
+		return m.from, m.velocity, true
+	}
 	offset := m.from - m.to
 	coefficient := m.velocity + 14*offset
 	decay := math.Exp(-14 * elapsed)
