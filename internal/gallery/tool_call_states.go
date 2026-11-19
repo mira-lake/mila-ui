@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	_ "embed"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -28,7 +30,22 @@ func applyToolCallOutcome(c *ui.Context, o *card.ToolCallOptions, outcome string
 		o.StatusColor = c.Theme().Danger.Mix(c.Theme().TextMuted, .28)
 	case "failed":
 		o.Failed = true
+	default:
+		_, mark := stoppedToolOutcome(outcome)
+		if mark != nil {
+			o.StatusIcon = mark()
+		}
 	}
+}
+
+func stoppedToolOutcome(status string) (string, func() *ui.SVG) {
+	switch status {
+	case "canceled", "cancelled":
+		return "callHeadDeleteStatus", icons.CircleSlash
+	case "interrupted":
+		return "tcInterrupted", icons.CirclePause
+	}
+	return "", nil
 }
 
 func toolCallPlanMark(c *ui.Context, completed, total int) func() {
@@ -36,6 +53,14 @@ func toolCallPlanMark(c *ui.Context, completed, total int) func() {
 		progressring.Ring(c, progressring.Options{Total: total, Completed: completed, Size: 16, Color: c.Theme().TextMuted, ReduceMotion: true})
 	}
 }
+
+// Header-only projections retain the original terminal status, timestamps
+// and one portable command excerpt from each recorded request.
+//
+//go:embed recordings/stopped-commands.json
+var stoppedCommandsJSON []byte
+
+var stoppedCommands = readSession(stoppedCommandsJSON)
 
 type toolCallSpecimen struct {
 	outcome, title, meaning, tool, summary, status string
@@ -51,6 +76,8 @@ var toolCallStateGroups = []struct {
 		{"running", "callBusy", "callMeaningRunning", "callCommand", "go test ./export", "callBusy", icons.Terminal},
 		{"completed", "callStateSettled", "callMeaningSettled", "callTraceRead", "export/order.go", "callDone", icons.FileText},
 		{"failed", "callSessionFailure", "callMeaningFailed", "callCommand", "go test ./export", "callError", icons.Terminal},
+		{"canceled", "callHeadDeleteStatus", "callMeaningCanceled", "callCommand", "", "callHeadDeleteStatus", icons.Terminal},
+		{"interrupted", "tcInterrupted", "callMeaningInterrupted", "callCommand", "", "tcInterrupted", icons.Terminal},
 		{"unknown", "callStateUnknown", "callMeaningUnknown", "callHeadMcpName", "export/check", "", icons.Plug},
 	}},
 	{"callStatesDecisions", []toolCallSpecimen{
@@ -68,6 +95,14 @@ func (r toolCallSpecimen) card(c *ui.Context) {
 	o := card.ToolCallOptions{Name: text(r.tool), Icon: r.icon(), Summary: r.summary}
 	if r.status != "" {
 		o.Status = text(r.status)
+	}
+	if key, _ := stoppedToolOutcome(r.outcome); key != "" {
+		for _, entry := range stoppedCommands {
+			if source, _ := stoppedToolOutcome(entry.Item.Status); source == key {
+				card.ToolCall(c, nil, entry.header(c.Locale()))
+				return
+			}
+		}
 	}
 	applyToolCallOutcome(c, &o, r.outcome)
 	if r.outcome == "plan" {

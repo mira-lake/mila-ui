@@ -3,6 +3,8 @@ package gallery
 import (
 	"bytes"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -158,6 +160,16 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 	if tt.FramePending() {
 		t.Fatal("effects index continued animating after playback")
 	}
+	for range 2 {
+		mustClick(t, tt, "Play Dispatch task effect")
+		if d.active != "callHeadTaskName" || d.until.IsZero() {
+			t.Fatal("missing dispatch replay")
+		}
+		tt.Advance(7 * time.Second)
+		if tt.FramePending() {
+			t.Fatal("dispatch continued animating after delivery")
+		}
+	}
 }
 
 func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
@@ -200,5 +212,133 @@ func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
 	tt.ClickAt(mark.Bounds.X+18, mark.Bounds.Y+mark.Bounds.H/2)
 	if mark, _ = tt.AccessByRole(ui.RoleDisclosure, head); !mark.Expanded {
 		t.Fatal("title did not reopen group")
+	}
+}
+
+func TestExecutionGroupRequestsInsideThinking(t *testing.T) {
+	for _, decision := range []string{"Allow once", "Deny"} {
+		d := executionGroupDemo{source: "approval"}
+		tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c) }) }, 780, 1050, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		mustClick(t, tt, "Thinking 1")
+		mustClick(t, tt, "Request approval")
+		if d.group.Filter() != "thought" || !tt.HasText("Allow once") || !tt.HasText("Waiting for gallery tests") {
+			t.Fatalf("arrival displaced the reader: %v", tt.Texts())
+		}
+		mustClick(t, tt, "Approvals 1")
+		mustClick(t, tt, "Thinking 1")
+		if tt.HasText("Allow once") {
+			t.Fatal("pending request remained in Thinking after a deliberate switch")
+		}
+		mustClick(t, tt, "Thinking 1")
+		if !tt.HasText("Allow once") {
+			t.Fatal("pending request lost on return to the timeline")
+		}
+		mustClick(t, tt, decision)
+		want := "approved"
+		if decision == "Deny" {
+			want = "denied"
+		}
+		if d.approval.outcome != want || tt.HasText("Allow once") {
+			t.Fatal("decision was not settled")
+		}
+		m := inventoryMaterials["callHeadPermission"]
+		o := m.Execution.header("en")
+		label := strings.TrimSpace(strings.Join([]string{o.Name, m.headerSummary("en"), o.Status, o.Elapsed}, " "))
+		_, visible := tt.AccessByRole(ui.RoleDisclosure, label)
+		if visible != (want == "approved") {
+			t.Fatalf("separate execution after %s: %v", decision, tt.Texts())
+		}
+	}
+}
+
+func TestMenuFileHistoryKeepsRepeatedEditsAndTheirOriginalPatches(t *testing.T) {
+	const path = "ui/menu/item.go"
+	if menuFiles.readCalls != 30 || menuFiles.editCalls != 28 || len(menuFiles.paths) != 25 {
+		t.Fatal("changed source scope")
+	}
+	var lines []int
+	for _, n := range menuFiles.byPath[path] {
+		e := menuFiles.events[n]
+		if ch, ok := e.Changes[path]; ok {
+			if ch.Body == "" || e.ID == "" || e.Turn == "" {
+				t.Fatal("missing receipt")
+			}
+			lines = append(lines, e.Line)
+		}
+	}
+	if !slices.Equal(lines, []int{252, 358, 515, 544, 990, 1374, 1384, 2057}) {
+		t.Fatalf("unexpected history %v", lines)
+	}
+	var d fileHistoryReader
+	tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c) }, 720, 920, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Edit 8")
+	if d.path != path || d.group.Filter() != "edit" {
+		t.Fatalf("wrong file or filter: %s %s", d.path, d.group.Filter())
+	}
+	e := menuFiles.events[menuFiles.byPath[path][0]]
+	for _, n := range menuFiles.byPath[path] {
+		if menuFiles.events[n].Line == 990 {
+			e = menuFiles.events[n]
+			break
+		}
+	}
+	summary := galleryText("en", "callFilePosition", map[string]any{"turn": e.TurnNumber, "line": strconv.Itoa(e.Line)})
+	summary += " · " + e.Changes[path].preview()
+	mustClick(t, tt, galleryText("en", "callHeadEditName")+" "+summary+" "+galleryText("en", "callDone"))
+	state := d.rows[path+"/"+e.ID]
+	if !state.open || state.blocks["patch"] == nil {
+		t.Fatal("missing patch reader")
+	}
+	selectFile := func(path string) {
+		field, ok := tt.AccessByRole(ui.RoleComboBox, "Choose a file")
+		if !ok {
+			t.Fatal("file picker missing")
+		}
+		tt.ClickAt(field.Bounds.X+12, field.Bounds.Y+field.Bounds.H/2)
+		tt.Type(path)
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if d.path != path {
+			t.Fatalf("picker selected %q instead of %q", d.path, path)
+		}
+	}
+	selectFile("ui/menu/action.go")
+	if tt.HasText(summary) || !tt.HasText("ui/menu/action.go") {
+		t.Fatal("another file inherited the previous patch")
+	}
+	selectFile(path)
+	if !state.open || !tt.HasText(summary) {
+		t.Fatal("return to file lost the open occurrence")
+	}
+}
+
+func TestStoppedCommandReceiptsRetainStatusAndExit(t *testing.T) {
+	if len(stoppedCommands) != 2 {
+		t.Fatal("missing recorded terminal outcomes")
+	}
+	for _, e := range stoppedCommands {
+		for _, locale := range []string{"zh-Hans", "en"} {
+			key, _ := stoppedToolOutcome(e.Item.Status)
+			want := galleryText(locale, key)
+			o := e.header(locale)
+			if o.Status != want || o.Failed || o.Busy || o.Succeeded || o.StatusIcon == nil || o.Elapsed == "" {
+				t.Fatalf("bad captured receipt %s %+v", e.Item.Status, o)
+			}
+			code := 130
+			e.Item.Exit = &code
+			o = e.header(locale)
+			if o.Failed || !strings.Contains(o.Status, want) || !strings.Contains(o.Status, "130") {
+				t.Fatal("exit code overwrote the recorded terminal status")
+			}
+			e.Item.Exit = nil
+		}
+	}
+	uk, _ := stoppedToolOutcome("cancelled")
+	us, _ := stoppedToolOutcome("canceled")
+	interrupted, _ := stoppedToolOutcome("interrupted")
+	if uk != us || interrupted == uk {
+		t.Fatal("terminal state mapping")
 	}
 }

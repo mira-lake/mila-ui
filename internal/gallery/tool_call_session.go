@@ -264,13 +264,17 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 			o.Summary = strings.TrimSpace(strings.Trim(i.Summary[0], "*"))
 		}
 	}
+	stopped, mark := stoppedToolOutcome(i.Status)
 	switch {
 	case sessionRunning(i.Status):
 		o.Busy, o.Status, o.HideStatusText = true, text("callBusy"), true
-	case i.Status == "canceled" || i.Status == "cancelled" || i.Status == "interrupted":
-		o.Status, o.HideStatusText = text("callHeadDeleteStatus"), false
-	}
-	if i.Status == "failed" || (i.Exit != nil && *i.Exit != 0) {
+	case stopped != "":
+		o.StatusIcon = mark()
+		o.Status, o.Succeeded, o.HideStatusText = text(stopped), false, false
+		if i.Exit != nil && *i.Exit != 0 {
+			o.Status += " · " + galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
+		}
+	case i.Status == "failed" || (i.Exit != nil && *i.Exit != 0):
 		o.Succeeded, o.Failed, o.Status, o.HideStatusText = false, true, text("callSessionFailure"), false
 		if i.Exit != nil && *i.Exit != 0 {
 			o.Status = galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})

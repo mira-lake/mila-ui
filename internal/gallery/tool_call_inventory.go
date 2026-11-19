@@ -249,6 +249,9 @@ func inventoryStatus(m inventoryMaterial) string {
 	if m.question != nil {
 		return m.question.receipt()
 	}
+	if k, _ := stoppedToolOutcome(m.Status); k != "" {
+		return k
+	}
 	switch m.Status {
 	case "completed", "succeeded":
 		return "callDone"
@@ -271,8 +274,6 @@ func inventoryStatus(m inventoryMaterial) string {
 		return "callAllowed"
 	case "denied":
 		return "callDenied"
-	case "canceled", "cancelled":
-		return "callHeadDeleteStatus"
 	case "submitted":
 		return "callInventorySubmitted"
 	case "accepted":

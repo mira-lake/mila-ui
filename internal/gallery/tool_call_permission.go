@@ -20,6 +20,13 @@ type commandApprovalReplay struct {
 }
 
 func (r *commandApprovalReplay) render(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState) {
+	r.renderRequest(c, width, m, original, true)
+	if r.outcome == "approved" {
+		r.renderExecution(c, width, m)
+	}
+}
+
+func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState, allowReplay bool) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	outcome, row := m.Status, original
 	if r.outcome != "" {
@@ -43,7 +50,7 @@ func (r *commandApprovalReplay) render(c *ui.Context, width float32, m inventory
 		},
 	}
 	applyToolCallOutcome(c, &o, outcome)
-	if row.open {
+	if row.open && (outcome == "pending" || allowReplay) {
 		o.Actions = func() {
 			if outcome == "pending" {
 				permissionDecisions(c, func(allow bool) {
@@ -66,13 +73,14 @@ func (r *commandApprovalReplay) render(c *ui.Context, width float32, m inventory
 		}
 	}
 	card.ToolCall(c.Key("command-approval"), &row.open, o)
-	if r.outcome == "approved" {
-		entry := m.Execution
-		exec := entry.header(c.Locale())
-		exec.NameWidth, exec.Summary = width, o.Summary
-		exec.Detail = func() { entry.Item.detail(c, &r.execution) }
-		card.ToolCall(c.Key("approved-execution"), &r.execution.open, exec)
-	}
+}
+
+func (r *commandApprovalReplay) renderExecution(c *ui.Context, width float32, m inventoryMaterial) {
+	entry := m.Execution
+	exec := entry.header(c.Locale())
+	exec.NameWidth, exec.Summary = width, m.headerSummary(c.Locale())
+	exec.Detail = func() { entry.Item.detail(c, &r.execution) }
+	card.ToolCall(c.Key("approved-execution"), &r.execution.open, exec)
 }
 
 type permissionProposal struct {

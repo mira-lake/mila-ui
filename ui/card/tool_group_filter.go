@@ -20,6 +20,13 @@ type ToolGroupFilter struct {
 // Filter returns the selected category ID. An empty ID shows all rows.
 func (s *ToolGroupState) Filter() string { return s.filter }
 
+// Includes reports whether the current filter or a temporary reveal admits
+// this row. Hosts render admitted rows in their original order and count
+// each only in its own category.
+func (s *ToolGroupState) Includes(id, category string) bool {
+	return s.filter == "" || s.filter == category || s.temporary[id]
+}
+
 func toolGroupNameWidth(c *ui.Context, label string) float32 {
 	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: 13, Weight: 600})
 	return float32(math.Ceil(float64(w))) + 2
@@ -50,6 +57,7 @@ func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions) {
 			Width: min(320, slot.LayoutBounds().W), Label: o.FilterLabel, MoreLabel: o.MoreLabel, MoreIcon: icons.Ellipsis(),
 			Size: button.Small, Align: toolbar.AlignEnd, OverflowSummary: toolbar.OverflowSummaryNone,
 			OnAction: func(id string) {
+				clear(s.temporary)
 				if s.filter == id {
 					s.filter = ""
 				} else {

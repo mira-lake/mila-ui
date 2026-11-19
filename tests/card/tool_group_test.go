@@ -221,11 +221,12 @@ func TestToolGroupLateOutputDuringFoldKeepsTheFollowingParagraphInPlace(t *testi
 
 func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	var group card.ToolGroupState
-	follow, reveal := false, false
+	follow := false
+	var requests []string
 	filters := []card.ToolGroupFilter{{ID: "thought", Label: "Thought", Count: 1}, {ID: "read", Label: "Read", Count: 99}}
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		card.ToolGroup(c, &group, card.ToolGroupOptions{
-			Header: card.ToolCallOptions{Name: "Process", Status: "Working"}, Filters: filters, FollowingText: follow, Reveal: reveal,
+			Header: card.ToolCallOptions{Name: "Process", Status: "Working"}, Filters: filters, FollowingText: follow, RevealIDs: requests,
 			Rows: func() { ui.Text(c, "Viewing "+group.Filter()) },
 		})
 	}, 630, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -252,13 +253,32 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	if group.Filter() != "read" || !tt.HasText("Viewing read") {
 		t.Fatal("a count update or following prose displaced the active filter")
 	}
-	reveal = true
+	requests = []string{"p1"}
 	tt.Frame()
-	if group.Filter() != "" || !tt.HasText("Viewing ") {
-		t.Fatal("an incoming actionable request must be visible in full chronology")
+	if group.Filter() != "read" || !tt.HasText("Viewing read") || !group.Includes("p1", "approval") || group.Includes("p2", "approval") {
+		t.Fatal("only the new request should pass the selected filter")
+	}
+	if err := tt.Click("Thought 1"); err != nil {
+		t.Fatal(err)
+	}
+	if group.Includes("p1", "approval") {
+		t.Fatal("changing filters should retire the exception")
+	}
+	requests = []string{"p1", "p2"}
+	tt.Frame()
+	if !group.Includes("p2", "approval") || group.Includes("p1", "approval") {
+		t.Fatal("arrival should reveal only the new ID")
+	}
+	requests = nil
+	tt.Frame()
+	if !group.Includes("p2", "approval") {
+		t.Fatal("answering must leave the receipt in place")
 	}
 	if err := tt.Click("Read 200"); err != nil {
 		t.Fatal(err)
+	}
+	if group.Includes("p2", "approval") {
+		t.Fatal("a receipt leaked into the next view")
 	}
 	filters = filters[:1]
 	tt.Frame()

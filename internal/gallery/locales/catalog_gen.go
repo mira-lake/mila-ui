@@ -926,6 +926,90 @@ func (msgs Messages) CallGroupCategories() string {
 	return Catalog.Format(msgs.locale, "callGroupCategories", nil)
 }
 
+// CallMeaningCanceled returns a localized message.
+func CallMeaningCanceled() string { return In(i18n.Locale()).CallMeaningCanceled() }
+
+// CallMeaningCanceled returns a localized message.
+func (msgs Messages) CallMeaningCanceled() string {
+	return Catalog.Format(msgs.locale, "callMeaningCanceled", nil)
+}
+
+// CallMeaningInterrupted returns a localized message.
+func CallMeaningInterrupted() string { return In(i18n.Locale()).CallMeaningInterrupted() }
+
+// CallMeaningInterrupted returns a localized message.
+func (msgs Messages) CallMeaningInterrupted() string {
+	return Catalog.Format(msgs.locale, "callMeaningInterrupted", nil)
+}
+
+// CallGroupFilterApproval returns a localized message.
+func CallGroupFilterApproval() string { return In(i18n.Locale()).CallGroupFilterApproval() }
+
+// CallGroupFilterApproval returns a localized message.
+func (msgs Messages) CallGroupFilterApproval() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_approval", nil)
+}
+
+// CallGroupApproval returns a localized message.
+func CallGroupApproval() string { return In(i18n.Locale()).CallGroupApproval() }
+
+// CallGroupApproval returns a localized message.
+func (msgs Messages) CallGroupApproval() string {
+	return Catalog.Format(msgs.locale, "callGroupApproval", nil)
+}
+
+// CallGroupRequest returns a localized message.
+func CallGroupRequest() string { return In(i18n.Locale()).CallGroupRequest() }
+
+// CallGroupRequest returns a localized message.
+func (msgs Messages) CallGroupRequest() string {
+	return Catalog.Format(msgs.locale, "callGroupRequest", nil)
+}
+
+// CallGroupFileHistory returns a localized message.
+func CallGroupFileHistory() string { return In(i18n.Locale()).CallGroupFileHistory() }
+
+// CallGroupFileHistory returns a localized message.
+func (msgs Messages) CallGroupFileHistory() string {
+	return Catalog.Format(msgs.locale, "callGroupFileHistory", nil)
+}
+
+// CallFileSelect returns a localized message.
+func CallFileSelect() string { return In(i18n.Locale()).CallFileSelect() }
+
+// CallFileSelect returns a localized message.
+func (msgs Messages) CallFileSelect() string {
+	return Catalog.Format(msgs.locale, "callFileSelect", nil)
+}
+
+// CallFileScope returns a localized message.
+func CallFileScope(files string, reads string, edits string) string {
+	return In(i18n.Locale()).CallFileScope(files, reads, edits)
+}
+
+// CallFileScope returns a localized message.
+func (msgs Messages) CallFileScope(files string, reads string, edits string) string {
+	return Catalog.Format(msgs.locale, "callFileScope", map[string]any{"files": files, "reads": reads, "edits": edits})
+}
+
+// CallFileTimeline returns a localized message.
+func CallFileTimeline() string { return In(i18n.Locale()).CallFileTimeline() }
+
+// CallFileTimeline returns a localized message.
+func (msgs Messages) CallFileTimeline() string {
+	return Catalog.Format(msgs.locale, "callFileTimeline", nil)
+}
+
+// CallFilePosition returns a localized message.
+func CallFilePosition(turn string, line string) string {
+	return In(i18n.Locale()).CallFilePosition(turn, line)
+}
+
+// CallFilePosition returns a localized message.
+func (msgs Messages) CallFilePosition(turn string, line string) string {
+	return Catalog.Format(msgs.locale, "callFilePosition", map[string]any{"turn": turn, "line": line})
+}
+
 // CallGroupMore returns a localized message.
 func CallGroupMore() string { return In(i18n.Locale()).CallGroupMore() }
 

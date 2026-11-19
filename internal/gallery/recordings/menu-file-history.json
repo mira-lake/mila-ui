@@ -1,0 +1,793 @@
+[
+  {
+    "line": 43,
+    "turn": "menu-1",
+    "id": "file-1",
+    "reads": [
+      "internal/gallery/menu.go"
+    ],
+    "turnNumber": 1,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 45,
+    "turn": "menu-1",
+    "id": "file-2",
+    "reads": [
+      "ui/menu/menu.go"
+    ],
+    "turnNumber": 1,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 179,
+    "turn": "menu-3",
+    "id": "file-3",
+    "reads": [
+      "internal/gallery/menu.go",
+      "tests/menu/menu_test.go"
+    ],
+    "turnNumber": 3,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 232,
+    "turn": "menu-3",
+    "id": "file-4",
+    "reads": [
+      "ui/menu/context.go"
+    ],
+    "turnNumber": 3,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 246,
+    "turn": "menu-3",
+    "id": "file-5",
+    "changes": {
+      "ui/menu/menu.go": {
+        "type": "update",
+        "body": "@@ -46,2 +46,3 @@\n \t// Both use body size; weight and color distinguish their roles.\n+\tInlineDescription          bool\n \tIcon, TrailingIcon         *ui.SVG\n"
+      },
+      "ui/menu/style.go": {
+        "type": "update",
+        "body": "@@ -43,2 +43,3 @@\n \t// placement changes update the gap immediately.\n+\tmem := ui.Local(panel, \"menu-panel-anchors\", func() menuPanelAnchorMemory { return menuPanelAnchorMemory{} })\n \taxis := menuAnchorAxis(at, self)\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 252,
+    "turn": "menu-3",
+    "id": "file-6",
+    "changes": {
+      "ui/menu/identity.go": {
+        "type": "add",
+        "body": "package menu\n\ntype MenuFooterAction struct {\n\tID, Label string\n\tIcon      *ui.SVG\n\tDisabled  bool\n}\n"
+      },
+      "ui/menu/item.go": {
+        "type": "update",
+        "body": "@@ -26,2 +26,3 @@\n \ticonColor := tok.Text.Muted\n+\thighlighted := item.Highlighted() && !item.IsDisabled()\n \tif e.Danger {\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 309,
+    "turn": "menu-3",
+    "id": "file-7",
+    "changes": {
+      "internal/gallery/menu_identity.go": {
+        "type": "add",
+        "body": "package gallery\n\ntype identityMenuCodeKey struct {\n\tlanguage string\n\tindex    int\n\tdisabled bool\n}\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 335,
+    "turn": "menu-3",
+    "id": "file-8",
+    "changes": {
+      "tests/menu/identity_test.go": {
+        "type": "add",
+        "body": "package menu_test\n\nimport (\n"
+      },
+      "internal/gallery/menu_identity_test.go": {
+        "type": "add",
+        "body": "package gallery\n\nimport (\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 342,
+    "turn": "menu-3",
+    "id": "file-9",
+    "reads": [
+      "internal/gallery/menu_identity.go"
+    ],
+    "turnNumber": 3,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 350,
+    "turn": "menu-3",
+    "id": "file-10",
+    "reads": [
+      "internal/gallery/menu_identity.go",
+      "ui/menu/item.go",
+      "tests/menu/menu_test.go"
+    ],
+    "turnNumber": 3,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 358,
+    "turn": "menu-3",
+    "id": "file-11",
+    "changes": {
+      "internal/gallery/menu_identity.go": {
+        "type": "update",
+        "body": "@@ -62,2 +62,3 @@\n \t\tchosen := i == selected\n+\t\tavatar := &badge.PresenceAvatarOptions{Name: names[i], Background: backgrounds[i]}\n \t\titems[i] = menu.Entry{ID: id, Label: names[i], Description: strings.ToLower(strings.Fields(names[i])[0]) + \"@example.com\", Avatar: avatar, Selected: &chosen}\n"
+      },
+      "ui/menu/item.go": {
+        "type": "update",
+        "body": "@@ -35,2 +35,3 @@\n \t\t\tbg = resolveDangerRowSurface(tok)\n+\t\t\tcutout = theme.Composite(bg, tok.Surface.Overlay)\n \t\t\tforeground = tok.Action.DangerText\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 371,
+    "turn": "menu-3",
+    "id": "file-12",
+    "changes": {
+      "internal/gallery/menu_identity.go": {
+        "type": "update",
+        "body": "@@ -65,2 +65,3 @@\n \t}\n+\tidentity = &menu.MenuIdentity{Name: names[selected], Detail: copy(\"Personal\"), Avatar: *items[selected].Avatar}\n \to.Label, o.TriggerIdentity, o.HeaderIdentity = copy(\"AccountActions\"), identity, identity\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 469,
+    "turn": "menu-3",
+    "id": "file-13",
+    "reads": [
+      "ui/menu/identity.go"
+    ],
+    "turnNumber": 3,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 479,
+    "turn": "menu-3",
+    "id": "file-14",
+    "changes": {
+      "ui/menu/identity.go": {
+        "type": "update",
+        "body": "@@ -71,2 +71,3 @@\n \t}\n+\ttok := theme.TokensFor(c.Theme())\n \tmenuSeparator(c)\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 515,
+    "turn": "menu-3",
+    "id": "file-15",
+    "changes": {
+      "ui/menu/item.go": {
+        "type": "update",
+        "body": "@@ -43,2 +43,3 @@\n \t\t\tif e.Highlight.Background.A > 0 || e.Highlight.Text.A > 0 {\n+\t\t\t\tsecondary = foreground\n \t\t\t}\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 536,
+    "turn": "menu-3",
+    "id": "file-16",
+    "changes": {
+      "internal/gallery/menu_identity.go": {
+        "type": "update",
+        "body": "@@ -88,2 +88,3 @@\n \t\t\tif action.ID == id {\n+\t\t\t\td.Last = action.Label\n \t\t\t}\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 544,
+    "turn": "menu-3",
+    "id": "file-17",
+    "changes": {
+      "ui/menu/item.go": {
+        "type": "update",
+        "body": "@@ -54,2 +54,3 @@\n \t}\n+\tcheckInk := tok.Selection.Mark\n \tif item.IsDisabled() || highlighted && (e.Danger || e.Highlight != nil) {\n"
+      }
+    },
+    "turnNumber": 3,
+    "status": "completed"
+  },
+  {
+    "line": 956,
+    "turn": "menu-4",
+    "id": "file-18",
+    "reads": [
+      "ui/menu/item.go",
+      "ui/menu/menu.go",
+      "internal/gallery/menu_identity.go",
+      "internal/gallery/menu.go"
+    ],
+    "turnNumber": 4,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 966,
+    "turn": "menu-4",
+    "id": "file-19",
+    "reads": [
+      "ui/menu/item.go",
+      "ui/menu/menu.go",
+      "internal/gallery/menu.go"
+    ],
+    "turnNumber": 4,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 968,
+    "turn": "menu-4",
+    "id": "file-20",
+    "reads": [
+      "internal/gallery/menu.go"
+    ],
+    "turnNumber": 4,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 981,
+    "turn": "menu-4",
+    "id": "file-21",
+    "reads": [
+      "internal/gallery/menu.go",
+      "tests/menu/menu_test.go"
+    ],
+    "turnNumber": 4,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 990,
+    "turn": "menu-4",
+    "id": "file-22",
+    "changes": {
+      "internal/gallery/menu.go": {
+        "type": "update",
+        "body": "@@ -94,2 +94,3 @@\n \t\tmove.Children = []menu.MenuGroup{{ID: \"projects\", Label: menuCopy(language, \"Projects\"), Items: []menu.Entry{{ID: \"ui\", Label: \"Mila UI\"}, {ID: \"code\", Label: \"Editor\"}, more}}}\n+\t\treturn []menu.MenuGroup{{ID: \"actions\", Items: []menu.Entry{basic[1], move, basic[2]}}}\n \tdefault:\n"
+      },
+      "ui/menu/menu.go": {
+        "type": "update",
+        "body": "@@ -103,2 +103,3 @@\n \t\tover := anchor.Hovered()\n+\t\thoverEnabled := o.Hover && !unavailable && c.Preferences().Hover()\n \t\tif hoverEnabled && hover.suppressed {\n"
+      },
+      "internal/gallery/menu_descriptive.go": {
+        "type": "add",
+        "body": "package gallery\n\nfunc descriptiveMenuCopy(language, key string) string {\n\treturn galleryText(language, \"menuDescriptive\"+key)\n}\n"
+      },
+      "ui/menu/item.go": {
+        "type": "update",
+        "body": "@@ -73,2 +73,3 @@\n \t\tif s := badge.AccessibleSummary(c, *e.IconBadge); s != \"\" {\n+\t\t\tbadgeSummaries = append(badgeSummaries, s)\n \t\t}\n"
+      }
+    },
+    "turnNumber": 4,
+    "status": "completed"
+  },
+  {
+    "line": 1004,
+    "turn": "menu-4",
+    "id": "file-23",
+    "changes": {
+      "internal/gallery/menu_descriptive.go": {
+        "type": "update",
+        "body": "@@ -15,2 +15,3 @@\n \tOpen bool\n+\tLast string\n \tcode exampleCodeCache[string]\n"
+      },
+      "internal/gallery/menu_identity_test.go": {
+        "type": "update",
+        "body": "@@ -76,2 +76,3 @@\n func TestDescriptiveMenuUsageAndOriginalAction(t *testing.T) {\n+\ts := New()\n \tdefer s.Close()\n"
+      },
+      "tests/menu/description_test.go": {
+        "type": "add",
+        "body": "package menu_test\n\nimport (\n"
+      }
+    },
+    "turnNumber": 4,
+    "status": "completed"
+  },
+  {
+    "line": 1366,
+    "turn": "menu-6",
+    "id": "file-24",
+    "reads": [
+      "tests/menu/menu_test.go",
+      "ui/menu/identity.go"
+    ],
+    "turnNumber": 6,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 1374,
+    "turn": "menu-6",
+    "id": "file-25",
+    "changes": {
+      "ui/menu/item.go": {
+        "type": "update",
+        "body": "@@ -86,2 +86,3 @@\n \n+\tdisabled := item.IsDisabled()\n \titem.Children(func() {\n"
+      },
+      "ui/menu/glyph.go": {
+        "type": "add",
+        "body": "package menu\n\nfunc menuGlyph(c *ui.Context, icon *ui.SVG, size float32, ink ui.Color, highlighted bool) {\n\tui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Children(func() {\n\t\tif highlighted && theme.ModeOf(c.Theme()) != theme.AppearanceBlack {\n\t\t\topacity := float32(.10)\n\t\t\tif c.Theme().Dark {\n\t\t\t\topacity = .24\n\t\t\t}\n\t\t\tc.Key(\"halo\")\n\t\t\tui.Icon(c, icon).Absolute().Top(0).Start(0).Size(size, size).\n\t\t\t\tTextColor(ink).Blur(1.6).Opacity(opacity).AccessHidden(true)\n\t\t}\n\t\tc.Key(\"stroke\")\n\t\tui.Icon(c, icon).Size(size, size).TextColor(ink).AccessHidden(true)\n\t})\n}\n"
+      },
+      "ui/menu/identity.go": {
+        "type": "update",
+        "body": "@@ -31,2 +31,3 @@\n \tavatar.Disabled = avatar.Disabled || disabled\n+\tavatar.CutoutColor = cutout\n \tbadge.PresenceAvatar(c, avatar)\n"
+      }
+    },
+    "turnNumber": 6,
+    "status": "completed"
+  },
+  {
+    "line": 1384,
+    "turn": "menu-6",
+    "id": "file-26",
+    "changes": {
+      "tests/menu/highlight_test.go": {
+        "type": "add",
+        "body": "package menu_test\n\nfunc glyphInkDistance(pixels []byte, ink ui.Color) int {\n\tbest := 3 * 255\n\tfor i := 0; i < len(pixels); i += 4 {\n\t\tdistance := 0\n\t\tfor j, target := range []byte{ink.R, ink.G, ink.B} {\n\t\t\tdelta := int(pixels[i+j]) - int(target)\n\t\t\tif delta < 0 {\n\t\t\t\tdelta = -delta\n\t\t\t}\n\t\t\tdistance += delta\n\t\t}\n\t\tbest = min(best, distance)\n\t}\n\treturn best\n}\n"
+      },
+      "ui/menu/item.go": {
+        "type": "update",
+        "body": "@@ -107,2 +107,3 @@\n \t\tif e.IconBadge != nil && (e.Avatar != nil || e.Icon != nil || legacyIcon != nil || (e.Checked != nil && *e.Checked)) {\n+\t\t\tbo := *e.IconBadge\n \t\t\tif e.Avatar != nil && e.Avatar.Shape == badge.AvatarCircle {\n"
+      },
+      "ui/menu/identity.go": {
+        "type": "update",
+        "body": "@@ -36,2 +36,3 @@\n func menuIdentityContent(c *ui.Context, identity MenuIdentity, size float32) {\n+\ttok := theme.TokensFor(c.Theme())\n \tavatar := identity.Avatar\n"
+      }
+    },
+    "turnNumber": 6,
+    "status": "completed"
+  },
+  {
+    "line": 1398,
+    "turn": "menu-6",
+    "id": "file-27",
+    "changes": {
+      "tests/menu/highlight_test.go": {
+        "type": "update",
+        "body": "@@ -174,2 +174,3 @@\n \t\tfor x := r.Min.X; x < r.Max.X; x++ {\n+\t\t\tp := img.RGBAAt(x, y)\n \t\t\tpixels = append(pixels, p.R, p.G, p.B, p.A)\n"
+      }
+    },
+    "turnNumber": 6,
+    "status": "completed"
+  },
+  {
+    "line": 1408,
+    "turn": "menu-6",
+    "id": "file-28",
+    "changes": {
+      "tests/menu/highlight_test.go": {
+        "type": "update",
+        "body": "@@ -175,2 +175,3 @@\n \t\t\tp := img.RGBAAt(x, y)\n+\t\t\tpixels = append(pixels, p.R, p.G, p.B, p.A)\n \t\t}\n"
+      }
+    },
+    "turnNumber": 6,
+    "status": "completed"
+  },
+  {
+    "line": 1430,
+    "turn": "menu-6",
+    "id": "file-29",
+    "changes": {
+      "tests/menu/highlight_test.go": {
+        "type": "update",
+        "body": "@@ -178,2 +178,3 @@\n \t}\n+\treturn pixels\n }\n"
+      }
+    },
+    "turnNumber": 6,
+    "status": "completed"
+  },
+  {
+    "line": 1588,
+    "turn": "menu-7",
+    "id": "file-30",
+    "reads": [
+      "ui/menu/action.go",
+      "tests/menu/hold_test.go"
+    ],
+    "turnNumber": 7,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 1601,
+    "turn": "menu-7",
+    "id": "file-31",
+    "reads": [
+      "internal/gallery/menu_hold_test.go"
+    ],
+    "turnNumber": 7,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 1668,
+    "turn": "menu-7",
+    "id": "file-32",
+    "reads": [
+      "tests/menu/hold_test.go"
+    ],
+    "turnNumber": 7,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 1699,
+    "turn": "menu-7",
+    "id": "file-33",
+    "reads": [
+      "internal/gallery/menu_hold_test.go"
+    ],
+    "turnNumber": 7,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 1720,
+    "turn": "menu-7",
+    "id": "file-34",
+    "changes": {
+      "tests/menu/hold_test.go": {
+        "type": "update",
+        "body": "@@ -336,2 +336,3 @@\n \t\t\t\t\t\t\tif tc.highlight.Background.A > 0 {\n+\t\t\t\t\t\t\t\twhitePole := tok.Status.Danger.OnFill\n \t\t\t\t\t\t\t\tdarkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)\n"
+      }
+    },
+    "turnNumber": 7,
+    "status": "completed"
+  },
+  {
+    "line": 1754,
+    "turn": "menu-7",
+    "id": "file-35",
+    "reads": [
+      "ui/menu/action.go",
+      "internal/gallery/menu_hold.go"
+    ],
+    "turnNumber": 7,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 1769,
+    "turn": "menu-7",
+    "id": "file-36",
+    "changes": {
+      "tests/menu/hold_test.go": {
+        "type": "update",
+        "body": "@@ -338,2 +338,3 @@\n \t\t\t\t\t\t\t\tdarkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)\n+\t\t\t\t\t\t\t\tfg = theme.ContrastInk(unfilled, whitePole, darkPole)\n \t\t\t\t\t\t\t\tif theme.ContrastRatio(fg, unfilled) < theme.ContrastNormalText {\n"
+      }
+    },
+    "turnNumber": 7,
+    "status": "completed"
+  },
+  {
+    "line": 2021,
+    "turn": "menu-8",
+    "id": "file-37",
+    "reads": [
+      "internal/gallery/menu_session.go",
+      "internal/gallery/menu.go"
+    ],
+    "turnNumber": 8,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2022,
+    "turn": "menu-8",
+    "id": "file-38",
+    "reads": [
+      "ui/menu/menu.go",
+      "ui/menu/item.go"
+    ],
+    "turnNumber": 8,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2030,
+    "turn": "menu-8",
+    "id": "file-39",
+    "reads": [
+      "ui/menu/action.go",
+      "ui/menu/item.go",
+      "internal/gallery/menu_test.go"
+    ],
+    "turnNumber": 8,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2039,
+    "turn": "menu-8",
+    "id": "file-40",
+    "reads": [
+      "tests/menu/glow_test.go"
+    ],
+    "turnNumber": 8,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2047,
+    "turn": "menu-8",
+    "id": "file-41",
+    "reads": [
+      "ui/menu/menu.go",
+      "tests/menu/highlight_test.go",
+      "tests/menu/action_test.go"
+    ],
+    "turnNumber": 8,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2057,
+    "turn": "menu-8",
+    "id": "file-42",
+    "changes": {
+      "ui/menu/action.go": {
+        "type": "update",
+        "body": "@@ -227,2 +227,3 @@\n \t\t\t\t\t\t\t\t}\n+\t\t\t\t\t\t\t\ts.Armed = \"\"\n \t\t\t\t\t\t\t\tif a.ConfirmLabel != \"\" {\n"
+      },
+      "internal/gallery/menu_session.go": {
+        "type": "update",
+        "body": "@@ -62,2 +62,3 @@\n func sessionCommandSpecs(d *menuDemo, language string) []sessionMenuSpec {\n+\tspecs := sessionMenuSpecs(d, language)\n \tfor i := range specs {\n"
+      },
+      "ui/menu/item.go": {
+        "type": "update",
+        "body": "@@ -167,2 +167,3 @@\n \t\t\tbo.Size = badge.BadgeSmall\n+\t\t\tbo.Decorative = true\n \t\t\tbo.NoCutout = true\n"
+      }
+    },
+    "turnNumber": 8,
+    "status": "completed"
+  },
+  {
+    "line": 2074,
+    "turn": "menu-8",
+    "id": "file-43",
+    "reads": [
+      "internal/gallery/menu_identity_test.go"
+    ],
+    "turnNumber": 8,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2095,
+    "turn": "menu-8",
+    "id": "file-44",
+    "reads": [
+      "internal/gallery/menu_session.go",
+      "tests/menu/geometry_test.go"
+    ],
+    "turnNumber": 8,
+    "status": "failed",
+    "exit": 1
+  },
+  {
+    "line": 2101,
+    "turn": "menu-8",
+    "id": "file-45",
+    "changes": {
+      "internal/gallery/menu_session.go": {
+        "type": "update",
+        "body": "@@ -75,2 +75,3 @@\n \tspecs := sessionCommandSpecs(d, c.Locale())\n+\tactions := make([]menu.ActionItem, 0, len(specs))\n \tinvoke := func(id string) {\n"
+      }
+    },
+    "turnNumber": 8,
+    "status": "completed"
+  },
+  {
+    "line": 2110,
+    "turn": "menu-8",
+    "id": "file-46",
+    "changes": {
+      "internal/gallery/menu_session_test.go": {
+        "type": "add",
+        "body": "package gallery\n\nfunc diffBoundsInRect(a, b *image.RGBA, r ui.Rect) (minY, maxY, minX, maxX int) {\n\tminX, minY = int(r.X+r.W)+1, int(r.Y+r.H)+1\n\tmaxX, maxY = -1, -1\n\tx0, x1 := max(0, int(r.X)), min(a.Bounds().Dx()-1, int(r.X+r.W))\n\ty0, y1 := max(0, int(r.Y)), min(a.Bounds().Dy()-1, int(r.Y+r.H))\n\tfor y := y0; y <= y1; y++ {\n\t\tfor x := x0; x <= x1; x++ {\n\t\t\tif a.RGBAAt(x, y) != b.RGBAAt(x, y) {\n\t\t\t\tif x < minX {\n\t\t\t\t\tminX = x\n\t\t\t\t}\n\t\t\t\tif x > maxX {\n\t\t\t\t\tmaxX = x\n\t\t\t\t}\n\t\t\t\tif y < minY {\n\t\t\t\t\tminY = y\n\t\t\t\t}\n\t\t\t\tif y > maxY {\n\t\t\t\t\tmaxY = y\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n\treturn minY, maxY, minX, maxX\n}\n"
+      },
+      "tests/menu/highlight_test.go": {
+        "type": "update",
+        "body": "@@ -17,2 +17,3 @@\n \ta := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, OverlayOpacity: .5})\n+\tbright := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Surface.Canvas\n \topen, selected := false, true\n"
+      }
+    },
+    "turnNumber": 8,
+    "status": "completed"
+  },
+  {
+    "line": 2118,
+    "turn": "menu-8",
+    "id": "file-47",
+    "reads": [
+      "ui/menu/action.go"
+    ],
+    "turnNumber": 8,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2133,
+    "turn": "menu-8",
+    "id": "file-48",
+    "changes": {
+      "internal/gallery/menu_session_test.go": {
+        "type": "update",
+        "body": "@@ -142,2 +142,3 @@\n \t\t\t\ttt.Advance(140 * time.Millisecond)\n+\t\t\t\timg140 := cloneRGBA(tt.Image())\n \t\t\t\tif shotDir != \"\" {\n"
+      }
+    },
+    "turnNumber": 8,
+    "status": "completed"
+  },
+  {
+    "line": 2151,
+    "turn": "menu-8",
+    "id": "file-49",
+    "reads": [
+      "internal/gallery/menu_context.go"
+    ],
+    "turnNumber": 8,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2158,
+    "turn": "menu-8",
+    "id": "file-50",
+    "changes": {
+      "internal/gallery/menu_session.go": {
+        "type": "update",
+        "body": "@@ -112,2 +112,3 @@\n \tfor _, x := range sessionCommandSpecs(d, c.Locale()) {\n+\t\te := x.entry\n \t\tfmt.Fprintf(&b, \"{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t,\\n LeadingIcon: %s, Shortcut: %s, TrailingIcon: %s,\\n\", e.ID, e.Label, e.Prefix, x.section, e.Danger, iconSource(e.Icon), menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon))\n"
+      }
+    },
+    "turnNumber": 8,
+    "status": "completed"
+  },
+  {
+    "line": 2266,
+    "turn": "menu-8",
+    "id": "file-51",
+    "reads": [
+      "internal/gallery/menu.go"
+    ],
+    "turnNumber": 8,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2462,
+    "turn": "menu-9",
+    "id": "file-52",
+    "changes": {
+      "internal/gallery/menu_session_test.go": {
+        "type": "update",
+        "body": "@@ -163,2 +163,3 @@\n \t\t\t\tunfilledSample := img340.RGBAAt(int(r.X+r.W-12), int(r.Y+4))\n+\t\t\t\tunfilledColor := ui.RGB(unfilledSample.R, unfilledSample.G, unfilledSample.B)\n \t\t\t\tfillSample := img340.RGBAAt(int(r.X+r.W*.35), int(r.Y+4))\n"
+      }
+    },
+    "turnNumber": 9,
+    "status": "completed"
+  },
+  {
+    "line": 2720,
+    "turn": "menu-11",
+    "id": "file-53",
+    "reads": [
+      "internal/gallery/menu_session.go",
+      "ui/menu/item.go",
+      "ui/menu/action.go"
+    ],
+    "turnNumber": 11,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2747,
+    "turn": "menu-11",
+    "id": "file-54",
+    "reads": [
+      "ui/menu/menu.go"
+    ],
+    "turnNumber": 11,
+    "status": "completed",
+    "exit": 0
+  },
+  {
+    "line": 2749,
+    "turn": "menu-11",
+    "id": "file-55",
+    "changes": {
+      "ui/menu/menu.go": {
+        "type": "update",
+        "body": "@@ -231,2 +231,3 @@\n \t\t\t\t\t\t}\n+\t\t\t\t\t\tdisabled := entry.Disabled || (len(entry.Children) == 0 && entry.Checked == nil && o.OnAction == nil)\n \t\t\t\t\t\titem.Disabled(disabled)\n"
+      },
+      "internal/gallery/menu_session.go": {
+        "type": "update",
+        "body": "@@ -48,2 +48,3 @@\n \t\tif e.ID == \"rename\" && d.ShowHints {\n+\t\t\te.Shortcut = menuShortcut(\"F2\", 0, ui.KeyF2)\n \t\t}\n"
+      },
+      "internal/gallery/menu_session_test.go": {
+        "type": "update",
+        "body": "@@ -166,2 +166,3 @@\n \t\t\t\tgot := ui.RGB(fillSample.R, fillSample.G, fillSample.B)\n+\t\t\t\twantFill := theme.Composite(tok.Status.Danger.SurfaceHover, unfilledColor)\n \t\t\t\tif mode == theme.AppearanceBlack {\n"
+      }
+    },
+    "turnNumber": 11,
+    "status": "completed"
+  },
+  {
+    "line": 2759,
+    "turn": "menu-11",
+    "id": "file-56",
+    "reads": [
+      "ui/menu/menu.go"
+    ],
+    "turnNumber": 11,
+    "status": "failed",
+    "exit": 2
+  },
+  {
+    "line": 2772,
+    "turn": "menu-11",
+    "id": "file-57",
+    "changes": {
+      "internal/gallery/menu_session.go": {
+        "type": "update",
+        "body": "@@ -54,2 +54,3 @@\n \t\tif e.ID == \"delete\" {\n+\t\t\te.Danger = true\n \t\t\tspecs[i].confirm = menuCopy(language, \"DeleteConfirm\")\n"
+      },
+      "internal/gallery/menu_session_test.go": {
+        "type": "update",
+        "body": "@@ -172,2 +172,3 @@\n \t\t\t\t\tif a > b {\n+\t\t\t\t\t\treturn int(a - b)\n \t\t\t\t\t}\n"
+      }
+    },
+    "turnNumber": 11,
+    "status": "completed"
+  },
+  {
+    "line": 3659,
+    "turn": "menu-12",
+    "id": "file-58",
+    "changes": {
+      "internal/gallery/menu_identity.go": {
+        "type": "update",
+        "body": "@@ -65,2 +65,3 @@\n \t}\n+\tidentity = &menu.MenuIdentity{Name: names[selected], Detail: copy(\"Personal\"), Avatar: *items[selected].Avatar}\n \to.Label, o.TriggerIdentity, o.HeaderIdentity = copy(\"AccountActions\"), identity, identity\n"
+      }
+    },
+    "turnNumber": 12,
+    "status": "completed"
+  }
+]

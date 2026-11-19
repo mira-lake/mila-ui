@@ -20,6 +20,8 @@ type ToolGroupState struct {
 	manualOpen, lastOpen                 bool
 	filter                               string
 	bar                                  toolbar.State
+	previousReveals                      []string
+	temporary                            map[string]bool
 }
 
 // ToolGroupOptions supplies a single stage's heading and chronological rows.
@@ -29,9 +31,13 @@ type ToolGroupState struct {
 type ToolGroupOptions struct {
 	Header                         ToolCallOptions
 	FollowingText, Reading, Reveal bool
-	Rows                           func()
+	// RevealIDs contains stable row IDs currently requesting attention.
+	// Newly arrived IDs open the group. Includes admits those rows through
+	// the current filter until the reader next changes it.
+	RevealIDs []string
+	Rows      func()
 	// Filters are nonempty categories in host-defined display order. Rows
-	// reads state.Filter to render the selected category in original order.
+	// uses state.Includes for each chronological row.
 	Filters                []ToolGroupFilter
 	FilterLabel, MoreLabel string
 }
@@ -47,19 +53,36 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			state.bar.Close()
 		}
 	}
+	arrival := false
+	if !slices.Equal(state.previousReveals, o.RevealIDs) {
+		for _, id := range o.RevealIDs {
+			if id == "" || slices.Contains(state.previousReveals, id) {
+				continue
+			}
+			arrival = true
+			if state.filter != "" {
+				if state.temporary == nil {
+					state.temporary = make(map[string]bool)
+				}
+				state.temporary[id] = true
+			}
+		}
+		state.previousReveals = append(state.previousReveals[:0], o.RevealIDs...)
+	}
+	attention := o.Reveal || len(o.RevealIDs) > 0
 	switch {
 	case !state.initialized:
-		state.open = !o.FollowingText || o.Reading || o.Reveal
-	case o.Reveal && !state.reveal:
+		state.open = !o.FollowingText || o.Reading || attention
+	case arrival || o.Reveal && !state.reveal:
 		state.open = true
-		state.filter = ""
 		state.bar.Close()
-	case o.FollowingText && !state.following && !state.manualOpen && !o.Reading && !o.Reveal && !state.bar.MoreOpen:
+	case o.FollowingText && !state.following && !state.manualOpen && !o.Reading && !attention && !state.bar.MoreOpen:
 		state.open = false
 	}
 	state.initialized, state.following, state.reveal, state.lastOpen = true, o.FollowingText, o.Reveal, state.open
 	if state.filter != "" && !slices.ContainsFunc(o.Filters, func(f ToolGroupFilter) bool { return f.ID == state.filter && f.Count > 0 }) {
 		state.filter = ""
+		clear(state.temporary)
 	}
 	root := ui.Column(c).Role(ui.RoleGroup).FillWidth().MinWidth(0)
 	target, motion := float32(0), groupCloseMotion
@@ -77,6 +100,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	// briefly mount the full timeline while the clipped viewport is moving.
 	if !state.open && progress == 0 {
 		state.filter = ""
+		clear(state.temporary)
 	}
 	return root.Children(func() {
 		var head ui.Element
