@@ -19,6 +19,8 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 				pane split.WorkbenchPane
 			}{
 				{"close", split.WorkbenchAll},
+				{"close-restore", split.WorkbenchAll},
+				{"pane-restore", split.WorkbenchConversation},
 				{"navigation", split.WorkbenchNavigation},
 				{"conversation", split.WorkbenchConversation},
 				{"tool", split.WorkbenchTool},
@@ -58,13 +60,14 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 						t.Fatalf("visible native drag: widths=%v, want %v", got, want)
 					}
 					o.Pane = transition.pane
-					if transition.name == "close" {
+					closeRail := transition.pane == split.WorkbenchAll
+					if closeRail {
 						o.NavigationClosed, o.ToolClosed = !toolRail, toolRail
 					}
 					tt.Frame()
 					rail, visible := tt.AccessByRole(ui.RoleSplitter, "")
-					if wantVisible := transition.name == "close"; visible != wantVisible {
-						t.Fatalf("hidden rail accessibility: visible=%v, want %v", visible, wantVisible)
+					if visible != closeRail {
+						t.Fatalf("hidden rail accessibility: visible=%v, want %v", visible, closeRail)
 					}
 					if visible {
 						wantX := float32(1400 - 320 - 1)
@@ -79,9 +82,16 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 						}
 					}
 					tt.Move(x+2*delta, 300)
-					tt.Release(x+2*delta, 300)
+					if transition.name == "close-restore" || transition.name == "pane-restore" {
+						o.Pane, o.NavigationClosed, o.ToolClosed = split.WorkbenchAll, false, false
+						tt.Frame()
+						tt.Move(x+3*delta, 300)
+						tt.Release(x+4*delta, 300)
+					} else {
+						tt.Release(x+2*delta, 300)
+					}
 					if got := [2]float32{navigation, tool}; got != want {
-						t.Fatalf("hidden captured rail changed preferences: widths=%v, want %v", got, want)
+						t.Fatalf("old drag changed preferences after hiding its rail: widths=%v, want %v", got, want)
 					}
 					// Hidden rails must not keep keyboard focus or regain it on
 					// restoration without a new native focus action.
@@ -299,6 +309,23 @@ func TestShellSlotsRetainNativeUndoAcrossHiddenModesAndReorder(t *testing.T) {
 			tt.Type(fmt.Sprintf("draft-%d-%d", i, j))
 		}
 	}
+	for j := range states[0] {
+		label := fmt.Sprintf("field-0-%d", j)
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		closed, pane = true, split.WorkbenchConversation
+		tt.Frame()
+		staysVisible := j == 0 || j == 2 || j == 5
+		if field, ok := tt.Access(label); ok != staysVisible || field.Focused != staysVisible {
+			t.Fatalf("slot %d in conversation mode: accessible=%v focused=%v, want %v", j, ok, field.Focused, staysVisible)
+		}
+		closed, pane = false, split.WorkbenchAll
+		tt.Frame()
+		if field, ok := tt.Access(label); !ok || field.Focused != staysVisible {
+			t.Fatalf("restored slot %d: accessible=%v focused=%v, want accessible with focus=%v", j, ok, field.Focused, staysVisible)
+		}
+	}
 	closed, reversed = true, true
 	tt.SetSize(390, 600)
 	for _, mode := range []split.WorkbenchPane{split.WorkbenchConversation, split.WorkbenchTool, split.WorkbenchNavigation, split.WorkbenchAll} {
@@ -374,13 +401,13 @@ func TestShellSlotsBuildSynchronouslyWhileHiddenAndSettleWhenIdle(t *testing.T) 
 
 func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
 	navigation, tool := float32(220), float32(320)
-	width := float32(900)
+	width, height := float32(900), float32(600)
 	cardsClosed := false
 	var conversation, cards, recovery ui.Handle
 	var b1, b2, c2 ui.Rect
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		ui.Box(c).Width(width+40).Height(600).Padding(0, 20).Children(func() {
+		ui.Box(c).Width(width+40).Height(height).Padding(0, 20).Direction(ui.RightToLeft).Children(func() {
 			c.Key("shell")
 			split.ShellLayout(c, split.ShellLayoutOptions{
 				Width: width, NavigationWidth: &navigation, ToolWidth: &tool,
@@ -393,14 +420,14 @@ func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
 		})
 		b1, b2, c2 = conversation.Bounds(c), cards.Bounds(c), recovery.Bounds(c)
 	}, 1400, 600)
-	for _, localWidth := range []float32{900, 280} {
-		width = localWidth
+	for _, size := range [][2]float32{{900, 600}, {280, 600}, {152, 600}, {280, 100}} {
+		width, height = size[0], size[1]
 		tt.Frame()
 		tt.Frame() // Read the new committed bounds through persistent handles.
-		if b1.X != 20+52 || b1.W != width-52 || b1.Y != 44 || b1.H != 556 {
+		if b1.X != 20+52 || b1.W != width-52 || b1.Y != 44 || b1.H != height-44 {
 			t.Fatalf("shell did not use local bounded width: B1=%+v, local width=%v", b1, width)
 		}
-		wantW, wantH := min(float32(224), .9*b1.W), .8*b1.H
+		wantW, wantH := min(224, .9*b1.W, b1.W-16), min(.8*b1.H, b1.H-16)
 		for name, delta := range map[string]float32{
 			"right inset": b1.X + b1.W - b2.X - b2.W - 16,
 			"top inset":   b2.Y - b1.Y - 16,
@@ -423,5 +450,64 @@ func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
 		}
 		cardsClosed = false
 		tt.Frame()
+	}
+}
+
+func TestShellCompressedRailsLeaveConversationAndIndependentDividers(t *testing.T) {
+	const wide = 1700
+	width := float32(wide)
+	navigation, tool := float32(1100), float32(320)
+	var conversation, toolRegion ui.Handle
+	var b1, c1 ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Box(c).Width(width+40).Padding(0, 20).FillHeight().Children(func() {
+			c.Key("shell")
+			split.ShellLayout(c, split.ShellLayoutOptions{
+				Width: width, NavigationWidth: &navigation, ToolWidth: &tool,
+			}, split.ShellLayoutSlots{
+				Conversation: func() { ui.Box(c).Fill().Bind(&conversation) },
+				Tool:         func() { ui.Box(c).Fill().Bind(&toolRegion) },
+			}).FillHeight()
+		})
+		b1, c1 = conversation.Bounds(c), toolRegion.Bounds(c)
+	}, wide+40, 600)
+	tt.Frame()
+	beforeB1, beforeC1 := b1, c1
+	width = 780
+	tt.Frame()
+	tt.Frame()
+	if b1.W <= 0 || c1.X+c1.W > 20+width || c1.W <= 0 {
+		t.Fatalf("compressed shell lost a region: B1=%+v C1=%+v, host width=%v", b1, c1, width)
+	}
+	if navigation != 1100 || tool != 320 {
+		t.Fatalf("compression changed preferences: A2=%v C1=%v", navigation, tool)
+	}
+	width = wide
+	tt.Frame()
+	tt.Frame()
+	if b1 != beforeB1 || c1 != beforeC1 {
+		t.Fatalf("restoring host width did not restore regions: B1=%+v C1=%+v; want %+v %+v", b1, c1, beforeB1, beforeC1)
+	}
+	width = 780
+	tt.Frame()
+	rail, ok := tt.AccessByRole(ui.RoleSplitter, "")
+	if !ok {
+		t.Fatal("compressed navigation divider is missing")
+	}
+	x, y := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
+	tt.Press(x, y)
+	tt.Move(x-30, y)
+	tt.Release(x-30, y)
+	if navigation != 616 || tool != 320 {
+		t.Fatalf("compressed navigation drag changed wrong widths: A2=%v C1=%v", navigation, tool)
+	}
+	tt.Frame()
+	x = c1.X - 7
+	tt.Press(x, y)
+	tt.Move(x+20, y)
+	tt.Release(x+20, y)
+	if navigation != 616 || tool != 50 {
+		t.Fatalf("compressed tool drag changed wrong widths: A2=%v C1=%v", navigation, tool)
 	}
 }

@@ -25,6 +25,28 @@ type WorkbenchLayoutOptions struct {
 	NavigationClosed, ToolClosed bool
 }
 
+type workbenchDividerState struct {
+	visible    bool
+	generation uint64
+}
+
+func workbenchDivider(c *ui.Context, rail ui.Element, visible bool, width *float32, reset float32) {
+	state := ui.Local(rail, "divider", func() workbenchDividerState { return workbenchDividerState{} })
+	if !visible && state.visible {
+		state.generation++
+	}
+	state.visible = visible
+	if !visible {
+		// MyGo ends the press on an omitted element. Give the next
+		// divider a fresh identity so old focus cannot return with it.
+		return
+	}
+	rail.Children(func() {
+		c.Key(state.generation)
+		ui.Split(c, width, func() {}, func() {}).SplitReset(reset).Fill()
+	})
+}
+
 // WorkbenchLayout allocates stable A/B/C slots. Native Split owns divider input,
 // focus, keyboard and reset. No routing, data, lifecycle or execution is owned here.
 // Key before construction and allocate height/Grow in a bounded parent.
@@ -35,9 +57,15 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 	all := o.Pane == WorkbenchAll
 	showA := !o.NavigationClosed && all
 	showC := !o.ToolClosed && all
+	// Give the navigation split the same room as its displayed rail so
+	// its divider leaves space for the tool split when both are visible.
+	toolRoom := float32(0)
+	if showC {
+		toolRoom = minPane + 1
+	}
 	aw := float32(0)
 	if showA {
-		aw = min(max(*o.NavigationWidth, minPane), max(minPane, o.Width-1-minPane))
+		aw = min(max(*o.NavigationWidth, minPane), max(minPane, o.Width-toolRoom-1-minPane))
 	}
 	remaining := o.Width
 	if showA {
@@ -48,20 +76,16 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 		cw = min(max(*o.ToolWidth, minPane), max(minPane, remaining-1-minPane))
 	}
 	return ui.Box(c).Direction(ui.LeftToRight).Width(o.Width).MinWidth(0).Children(func() {
-		// Hidden retains native capture state. Disable hidden rails as well
-		// so a held drag cannot change saved widths while they are absent.
 		c.Key("navigation-rail")
-		ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Hidden(!showA).Disabled(!showA).Children(func() {
-			ui.Split(c, o.NavigationWidth, func() {}, func() {}).SplitReset(o.NavigationReset).Fill()
-		})
-		c.Key("tool-rail")
+		navigationRail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(toolRoom).Hidden(!showA)
+		workbenchDivider(c, navigationRail, showA, o.NavigationWidth, o.NavigationReset)
 		left := float32(0)
 		if showA {
 			left = aw + 1
 		}
-		ui.Box(c).Absolute().Top(0).Bottom(0).Left(left).Right(0).Direction(ui.RightToLeft).Hidden(!showC).Disabled(!showC).Children(func() {
-			ui.Split(c, o.ToolWidth, func() {}, func() {}).SplitReset(o.ToolReset).Fill()
-		})
+		c.Key("tool-rail")
+		toolRail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(left).Right(0).Direction(ui.RightToLeft).Hidden(!showC)
+		workbenchDivider(c, toolRail, showC, o.ToolWidth, o.ToolReset)
 		c.Key("slots")
 		ui.Row(c).Fill().AlignItems(ui.Stretch).PassThrough().ZIndex(1).Children(func() {
 			c.Key("A")

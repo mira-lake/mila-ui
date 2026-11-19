@@ -73,14 +73,19 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 							slots.Conversation()
 						}
 					})
-					c.Key("B2")
-					ui.Column(c).Absolute().Top(16).Right(16).Width(224).MaxWidthPercent(90).
-						MaxHeightPercent(80).MinHeight(0).ZIndex(2).Hidden(o.CardsClosed).
-						Children(func() {
+					// The floating host caps the usable height after the inset.
+					// Empty space around the cards still reaches B1.
+					c.Key("cards-layer")
+					ui.Box(c).Absolute().Top(16).Bottom(0).Left(0).Right(0).
+						MaxHeightPercent(80).MinHeight(0).ZIndex(2).PassThrough().Hidden(o.CardsClosed).Children(func() {
+						c.Key("B2")
+						ui.Column(c).Absolute().Left(0).Right(16).Margin(0, 0, 0, ui.Auto).
+							MaxWidth(224).MaxWidthPercent(90).MaxHeightPercent(100).MinWidth(0).MinHeight(0).Children(func() {
 							if slots.Cards != nil {
 								slots.Cards()
 							}
 						})
+					})
 				})
 			}, func() {
 				if slots.Tool != nil {
