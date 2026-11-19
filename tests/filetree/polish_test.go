@@ -366,3 +366,36 @@ func testFileTreeDraftUndoAfterProjectionChange(t *testing.T, change string) {
 		t.Fatalf("%s discarded native name undo: %+v", change, q)
 	}
 }
+
+func TestFileTreeCompactDragHoverReadsOnceAfterSynchronousFailure(t *testing.T) {
+	s := outlineTestTree()
+	dest := &filetree.FileNode{ID: "dest", Name: "dest", Path: "/docs/dest", Directory: true}
+	s.Nodes[1].Children = []*filetree.FileNode{dest}
+	var reads []filetree.FileTreeRead
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+			Compact: true,
+			Read: func(q filetree.FileTreeRead) {
+				reads = append(reads, q)
+				if !s.Apply(q, nil, "Read failed") {
+					t.Fatal("synchronous read receipt was rejected")
+				}
+			},
+			Action: func(filetree.FileTreeActionRequest) {},
+		})
+	}, 500, 400)
+	from, fromOK := tt.Find("one.go")
+	to, toOK := tt.Find("docs / dest")
+	if !fromOK || !toOK {
+		t.Fatal("missing drag endpoints")
+	}
+	x, y := from.X+80, from.Y+from.H/2
+	tx, ty := to.X+80, to.Y+to.H/2
+	tt.Press(x, y)
+	tt.Move(x+8, y)
+	tt.Move(tx, ty)
+	tt.Advance(700 * time.Millisecond)
+	if len(reads) != 1 || reads[0].Item != s.Item(dest) {
+		t.Fatalf("hover did not issue exactly one read of the original compact target: %v", reads)
+	}
+}
