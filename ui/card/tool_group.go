@@ -1,9 +1,11 @@
 package card
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
 var (
@@ -16,6 +18,8 @@ var (
 type ToolGroupState struct {
 	open, initialized, following, reveal bool
 	manualOpen, lastOpen                 bool
+	filter                               string
+	bar                                  toolbar.State
 }
 
 // ToolGroupOptions supplies a single stage's heading and chronological rows.
@@ -26,6 +30,10 @@ type ToolGroupOptions struct {
 	Header                         ToolCallOptions
 	FollowingText, Reading, Reveal bool
 	Rows                           func()
+	// Filters are nonempty categories in host-defined display order. Rows
+	// reads state.Filter to render the selected category in original order.
+	Filters                []ToolGroupFilter
+	FilterLabel, MoreLabel string
 }
 
 // ToolGroup presents a wider parent heading and lightly indented child cards.
@@ -35,16 +43,24 @@ type ToolGroupOptions struct {
 func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	if state.initialized && state.open != state.lastOpen {
 		state.manualOpen = state.open
+		if !state.open {
+			state.bar.Close()
+		}
 	}
 	switch {
 	case !state.initialized:
 		state.open = !o.FollowingText || o.Reading || o.Reveal
 	case o.Reveal && !state.reveal:
 		state.open = true
-	case o.FollowingText && !state.following && !state.manualOpen && !o.Reading && !o.Reveal:
+		state.filter = ""
+		state.bar.Close()
+	case o.FollowingText && !state.following && !state.manualOpen && !o.Reading && !o.Reveal && !state.bar.MoreOpen:
 		state.open = false
 	}
 	state.initialized, state.following, state.reveal, state.lastOpen = true, o.FollowingText, o.Reveal, state.open
+	if state.filter != "" && !slices.ContainsFunc(o.Filters, func(f ToolGroupFilter) bool { return f.ID == state.filter && f.Count > 0 }) {
+		state.filter = ""
+	}
 	root := ui.Column(c).Role(ui.RoleGroup).FillWidth().MinWidth(0)
 	target, motion := float32(0), groupCloseMotion
 	if state.open {
@@ -57,10 +73,19 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	} else {
 		progress = root.AnimateTo("disclosure", target, motion)
 	}
+	// Keep the displayed subset during a fold; clearing it earlier would
+	// briefly mount the full timeline while the clipped viewport is moving.
+	if !state.open && progress == 0 {
+		state.filter = ""
+	}
 	return root.Children(func() {
 		var head ui.Element
 		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(6).Border(1, c.Theme().Border).Children(func() {
-			head = toolCallHeader(c.Key("head"), &state.open, o.Header, progress)
+			var filters func()
+			if len(o.Filters) != 0 {
+				filters = func() { state.renderFilters(c, o) }
+			}
+			head = toolCallHeader(c.Key("head"), &state.open, o.Header, progress, filters)
 		})
 		// The gap belongs to the moving panel. At zero height the next
 		// paragraph lands at its final baseline without a last-frame hop.

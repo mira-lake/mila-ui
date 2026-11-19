@@ -886,6 +886,102 @@ func (msgs Messages) CallGroupReplayTitle() string {
 	return Catalog.Format(msgs.locale, "callGroupReplayTitle", nil)
 }
 
+// CallGroupShort returns a localized message.
+func CallGroupShort() string { return In(i18n.Locale()).CallGroupShort() }
+
+// CallGroupShort returns a localized message.
+func (msgs Messages) CallGroupShort() string {
+	return Catalog.Format(msgs.locale, "callGroupShort", nil)
+}
+
+// CallGroupLong returns a localized message.
+func CallGroupLong() string { return In(i18n.Locale()).CallGroupLong() }
+
+// CallGroupLong returns a localized message.
+func (msgs Messages) CallGroupLong() string {
+	return Catalog.Format(msgs.locale, "callGroupLong", nil)
+}
+
+// CallGroupCategories returns a localized message.
+func CallGroupCategories() string { return In(i18n.Locale()).CallGroupCategories() }
+
+// CallGroupCategories returns a localized message.
+func (msgs Messages) CallGroupCategories() string {
+	return Catalog.Format(msgs.locale, "callGroupCategories", nil)
+}
+
+// CallGroupMore returns a localized message.
+func CallGroupMore() string { return In(i18n.Locale()).CallGroupMore() }
+
+// CallGroupMore returns a localized message.
+func (msgs Messages) CallGroupMore() string {
+	return Catalog.Format(msgs.locale, "callGroupMore", nil)
+}
+
+// CallGroupFilterThought returns a localized message.
+func CallGroupFilterThought() string { return In(i18n.Locale()).CallGroupFilterThought() }
+
+// CallGroupFilterThought returns a localized message.
+func (msgs Messages) CallGroupFilterThought() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_thought", nil)
+}
+
+// CallGroupFilterRead returns a localized message.
+func CallGroupFilterRead() string { return In(i18n.Locale()).CallGroupFilterRead() }
+
+// CallGroupFilterRead returns a localized message.
+func (msgs Messages) CallGroupFilterRead() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_read", nil)
+}
+
+// CallGroupFilterSearch returns a localized message.
+func CallGroupFilterSearch() string { return In(i18n.Locale()).CallGroupFilterSearch() }
+
+// CallGroupFilterSearch returns a localized message.
+func (msgs Messages) CallGroupFilterSearch() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_search", nil)
+}
+
+// CallGroupFilterEdit returns a localized message.
+func CallGroupFilterEdit() string { return In(i18n.Locale()).CallGroupFilterEdit() }
+
+// CallGroupFilterEdit returns a localized message.
+func (msgs Messages) CallGroupFilterEdit() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_edit", nil)
+}
+
+// CallGroupFilterCommand returns a localized message.
+func CallGroupFilterCommand() string { return In(i18n.Locale()).CallGroupFilterCommand() }
+
+// CallGroupFilterCommand returns a localized message.
+func (msgs Messages) CallGroupFilterCommand() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_command", nil)
+}
+
+// CallGroupFilterMcp returns a localized message.
+func CallGroupFilterMcp() string { return In(i18n.Locale()).CallGroupFilterMcp() }
+
+// CallGroupFilterMcp returns a localized message.
+func (msgs Messages) CallGroupFilterMcp() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_mcp", nil)
+}
+
+// CallGroupFilterMedia returns a localized message.
+func CallGroupFilterMedia() string { return In(i18n.Locale()).CallGroupFilterMedia() }
+
+// CallGroupFilterMedia returns a localized message.
+func (msgs Messages) CallGroupFilterMedia() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_media", nil)
+}
+
+// CallGroupFilterOther returns a localized message.
+func CallGroupFilterOther() string { return In(i18n.Locale()).CallGroupFilterOther() }
+
+// CallGroupFilterOther returns a localized message.
+func (msgs Messages) CallGroupFilterOther() string {
+	return Catalog.Format(msgs.locale, "callGroupFilter_other", nil)
+}
+
 // CallGroupName returns a localized message.
 func CallGroupName() string { return In(i18n.Locale()).CallGroupName() }
 

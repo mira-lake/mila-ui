@@ -179,3 +179,46 @@ func TestToolGroupLateOutputDuringFoldKeepsTheFollowingParagraphInPlace(t *testi
 		t.Fatalf("reopened panel lost its updated content height: %v", end)
 	}
 }
+
+func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
+	var group card.ToolGroupState
+	follow, reveal := false, false
+	filters := []card.ToolGroupFilter{{ID: "thought", Label: "Thought", Count: 1}, {ID: "read", Label: "Read", Count: 99}}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		card.ToolGroup(c, &group, card.ToolGroupOptions{
+			Header: card.ToolCallOptions{Name: "Process", Status: "Working"}, Filters: filters, FollowingText: follow, Reveal: reveal,
+			Rows: func() { ui.Text(c, "Viewing "+group.Filter()) },
+		})
+	}, 630, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	head, ok := tt.AccessByRole(ui.RoleDisclosure, "Process  Working")
+	if !ok {
+		t.Fatal("group disclosure missing")
+	}
+	tt.ClickAt(head.Bounds.X+head.Bounds.W-65, head.Bounds.Y+head.Bounds.H/2)
+	if head, _ = tt.AccessByRole(ui.RoleDisclosure, "Process  Working"); head.Expanded {
+		t.Fatal("blank space beyond the toolbar must still fold the header")
+	}
+
+	if err := tt.Click("Read 99"); err != nil {
+		t.Fatal(err)
+	}
+	filters[1].Count = 200
+	follow = true
+	tt.Frame()
+	if group.Filter() != "read" || !tt.HasText("Viewing read") {
+		t.Fatal("a count update or following prose displaced the active filter")
+	}
+	reveal = true
+	tt.Frame()
+	if group.Filter() != "" || !tt.HasText("Viewing ") {
+		t.Fatal("an incoming actionable request must be visible in full chronology")
+	}
+	if err := tt.Click("Read 200"); err != nil {
+		t.Fatal(err)
+	}
+	filters = filters[:1]
+	tt.Frame()
+	if group.Filter() != "" {
+		t.Fatal("removed category left the group filtered")
+	}
+}

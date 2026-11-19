@@ -79,3 +79,46 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 		t.Fatal("effects index continued animating after playback")
 	}
 }
+
+func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
+	var d executionGroupDemo
+	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c) }) }, 385, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Navigation review")
+	const head = "Execution Calls · 13 Done"
+	mark, ok := tt.AccessByRole(ui.RoleDisclosure, head)
+	if !ok || mark.Expanded {
+		t.Fatal("expected the completed navigation review")
+	}
+	toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Thinking 11")
+	if !ok {
+		bar, _ := tt.Access("Filter by activity type")
+		t.Fatalf("first category missing, bar=%+v head=%+v texts=%q", bar.Bounds, mark.Bounds, tt.Texts())
+	}
+	tt.ClickAt(toggle.Bounds.X+toggle.Bounds.W/2, toggle.Bounds.Y+toggle.Bounds.H/2)
+	if d.group.Filter() != "thought" || len(d.rows) != 11 {
+		t.Fatalf("clicking the tag should show eleven public summaries, filter=%q rows=%d", d.group.Filter(), len(d.rows))
+	}
+	mustClick(t, tt, "More activity types")
+	mustClick(t, tt, "MCP 1")
+	chosen, ok := tt.AccessByRole(ui.RoleToggleButton, "MCP 1")
+	if !ok || !chosen.Checked || d.group.Filter() != "mcp" {
+		t.Fatalf("selection from overflow should return inline: %+v, filter=%q", chosen, d.group.Filter())
+	}
+	if !tt.HasText("demo.thread_read") || tt.HasText("Checking row-mask rendering") {
+		t.Fatal("MCP filter leaked or lost rows")
+	}
+	mustClick(t, tt, "MCP 1")
+	if d.group.Filter() != "" || len(d.rows) != len(navigationReview) || !tt.HasText("Checking row-mask rendering") {
+		t.Fatal("second activation should restore chronological history")
+	}
+	mark, _ = tt.AccessByRole(ui.RoleDisclosure, head)
+	tt.ClickAt(mark.Bounds.X+mark.Bounds.W-10, mark.Bounds.Y+mark.Bounds.H/2)
+	if mark, _ = tt.AccessByRole(ui.RoleDisclosure, head); mark.Expanded {
+		t.Fatalf("arrow did not fold group: %+v", mark)
+	}
+	tt.ClickAt(mark.Bounds.X+18, mark.Bounds.Y+mark.Bounds.H/2)
+	if mark, _ = tt.AccessByRole(ui.RoleDisclosure, head); !mark.Expanded {
+		t.Fatal("title did not reopen group")
+	}
+}

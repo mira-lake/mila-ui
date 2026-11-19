@@ -25,6 +25,9 @@ var toolSessionJSON []byte
 //go:embed recordings/menu-session.json
 var menuSessionJSON []byte
 
+//go:embed recordings/navigation-review.json
+var navigationReviewJSON []byte
+
 type sessionEntry struct {
 	Line      int
 	Turn      string `json:"turn_id"`
@@ -37,6 +40,8 @@ type parsedSessionCommand struct{ Type, Path, Query string }
 
 type sessionItem struct {
 	ID, Type, Status, Cwd string
+	Server, Tool, Path    string
+	Arguments, Result     json.RawMessage
 	Command               []string
 	Parsed                []parsedSessionCommand `json:"parsed_cmd"`
 	Output                *string                `json:"aggregated_output"`
@@ -55,6 +60,7 @@ type sessionItem struct {
 var (
 	directorySession = readSession(toolSessionJSON)
 	menuSession      = readSession(menuSessionJSON)
+	navigationReview = readSession(navigationReviewJSON)
 )
 
 func readSession(data []byte) []sessionEntry {
@@ -203,7 +209,13 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 		}
 		o.Summary = sessionEnvPrefix.ReplaceAllString(o.Summary, "")
 		o.Summary = strings.TrimPrefix(o.Summary, "python3 scripts/build_job.py -- ")
-		if len(i.Parsed) > 1 && i.Parsed[0].Type == "read" && !slices.ContainsFunc(i.Parsed, func(p parsedSessionCommand) bool { return p.Type != "read" }) {
+		if len(i.Parsed) > 1 && i.Parsed[0].Type == "search" && i.commandCategory() == "search" {
+			o.Name, o.Icon = text("callTraceSearch"), icons.Search()
+			if query := i.Parsed[0].Query; query != "" {
+				o.Summary = query
+			}
+		}
+		if len(i.Parsed) > 1 && i.commandCategory() == "read" {
 			o.Name, o.Icon = text("callTraceRead"), icons.FileText()
 			paths := make(map[string]bool)
 			for _, p := range i.Parsed {
@@ -228,6 +240,11 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 				}
 			}
 		}
+	case "McpToolCall":
+		o.Name, o.Icon, o.Summary = text("callHeadMcpName"), icons.Plug(), i.Server+"."+i.Tool
+	case "ImageView":
+		o.Name, o.Icon, o.Summary = text("callHeadImageViewName"), icons.Image(), i.Path
+		o.Succeeded, o.Status = true, text("callInventoryRecorded")
 	case "FileChange":
 		paths := slices.Sorted(maps.Keys(i.Changes))
 		o.Name, o.Icon = text("callHeadEditName"), icons.FilePenLine()
@@ -283,6 +300,11 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 		if i.Exit != nil {
 			toolCallExit(c, *i.Exit)
 		}
+	case "McpToolCall":
+		row.input(c, "arguments", "json", string(i.Arguments))
+		row.feedback(c, "result", "json", string(i.Result))
+	case "ImageView":
+		row.input(c, "path", "", i.Path)
 	case "FileChange":
 		for _, path := range slices.Sorted(maps.Keys(i.Changes)) {
 			change := i.Changes[path]

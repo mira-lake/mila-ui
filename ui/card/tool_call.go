@@ -91,10 +91,10 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if expanded != nil && *expanded {
 		openness = 1
 	}
-	return toolCallHeader(c, expanded, o, openness)
+	return toolCallHeader(c, expanded, o, openness, nil)
 }
 
-func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32) ui.Element {
+func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, filters func()) ui.Element {
 	t := c.Theme()
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	ink := t.TextMuted
@@ -107,18 +107,31 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	if o.Failed {
 		ink = t.Danger.Mix(t.Text, .22)
 	}
-	var head ui.Element
+	var face, head ui.Element
 	disclose := expanded != nil
-	if disclose {
-		head = ui.CollapsibleBase(c, expanded).Trigger.Cursor(ui.CursorPointer).FocusRingOffset(-max(t.FocusRingWidth, 2) - 2)
+	if filters != nil {
+		// The toolbar and the disclosure are keyboard siblings. Passive header
+		// text and spare space still belong to the full-row disclosure target.
+		face = ui.Row(c)
+		face.Children(func() {
+			head = ui.CollapsibleBase(c.Key("disclose"), expanded).Trigger.Absolute().Start(0).End(0).Top(0).Bottom(0)
+		})
+	} else if disclose {
+		head = ui.CollapsibleBase(c, expanded).Trigger
+		face = head
 	} else {
 		head = ui.Row(c)
+		face = head
+	}
+	if disclose {
+		head.Cursor(ui.CursorPointer).FocusRingOffset(-max(t.FocusRingWidth, 2) - 2)
 	}
 	statusLabel := o.Status
 	if statusLabel == "" && !o.Busy && !o.Attention && !o.Succeeded && !o.Failed && o.StatusIcon == nil && o.StatusColor.A == 0 {
 		statusLabel = status.SessionStatusText(c, status.SessionUnknown)
 	}
-	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, statusLabel, o.Elapsed}, " "))).FillWidth().MinWidth(0).MinHeight(28).Padding(3, 8).Gap(6).Radius(5).AlignItems(ui.Center)
+	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, statusLabel, o.Elapsed}, " "))).Radius(5)
+	face.FillWidth().MinWidth(0).MinHeight(28).Padding(3, 8).Gap(6).Radius(5).AlignItems(ui.Center)
 	if disclose && head.Hovered() {
 		head.Background(t.Text.Alpha(.032))
 	}
@@ -133,7 +146,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	case o.Busy && showingDetail:
 		toolCallActivity(c, head)
 	}
-	head.Children(func() {
+	face.Children(func() {
 		nameWidth := o.NameWidth
 		if nameWidth <= 0 {
 			nameWidth = 92
@@ -143,13 +156,21 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		} else {
 			ui.Box(c).Size(14, 14).Shrink(0).AccessHidden(true)
 		}
-		ui.Text(c, o.Name).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .4)).
+		name := ui.Text(c, o.Name).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .4)).
 			Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
 		summary := o.Summary
 		if o.ExpandedSummary != "" && (openness > .5 || (expanded == nil && showingDetail)) {
 			summary = o.ExpandedSummary
 		}
-		ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(summary)
+		caption := ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(summary)
+		if filters == nil {
+			caption.Basis(0).Grow(1)
+		} else {
+			face.Padding(0, 8)
+			name.Width(min(nameWidth, toolGroupNameWidth(c, o.Name))).MaxWidthPercent(23)
+			caption.MaxWidthPercent(24)
+			filters()
+		}
 		success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
 		if !success && !o.HideStatusText && o.Status != "" {
 			ui.Text(c, o.Status).FontSize(11).TextColor(ink).MaxWidthPercent(28).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)

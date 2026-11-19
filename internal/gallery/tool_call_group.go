@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 
 func (i *sessionItem) hasProse() bool {
@@ -38,9 +40,63 @@ var groupRecording = func() []sessionEntry {
 }()
 
 type executionGroupDemo struct {
-	start time.Time
-	group card.ToolGroupState
-	rows  map[string]*sessionRowState
+	source string
+	start  time.Time
+	group  card.ToolGroupState
+	rows   map[string]*sessionRowState
+}
+
+// Order is independent of event arrival and the active locale. Mixed shell
+// scripts remain commands; structured reads and searches have their own lens.
+var groupCategoryOrder = [...]string{"thought", "read", "search", "edit", "command", "mcp", "media", "other"}
+
+func (i *sessionItem) commandCategory() string {
+	if len(i.Parsed) == 0 {
+		return "command"
+	}
+	first := i.Parsed[0].Type
+	if slices.ContainsFunc(i.Parsed, func(p parsedSessionCommand) bool { return p.Type != first }) {
+		return "command"
+	}
+	switch first {
+	case "read":
+		return "read"
+	case "search", "list_files":
+		return "search"
+	default:
+		return "command"
+	}
+}
+
+func (i *sessionItem) groupCategory() string {
+	switch i.Type {
+	case "Reasoning":
+		return "thought"
+	case "CommandExecution":
+		return i.commandCategory()
+	case "FileChange":
+		return "edit"
+	case "McpToolCall":
+		return "mcp"
+	case "ImageView":
+		return "media"
+	default:
+		return "other"
+	}
+}
+
+func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter {
+	counts := make(map[string]int)
+	for j := range entries {
+		counts[entries[j].Item.groupCategory()]++
+	}
+	var filters []card.ToolGroupFilter
+	for _, id := range groupCategoryOrder {
+		if n := counts[id]; n > 0 {
+			filters = append(filters, card.ToolGroupFilter{ID: id, Label: galleryText(locale, "callGroupFilter_"+id), Count: n})
+		}
+	}
+	return filters
 }
 
 func groupHeader(c *ui.Context, events []sessionEntry, settled bool) card.ToolCallOptions {
@@ -69,6 +125,15 @@ func groupHeader(c *ui.Context, events []sessionEntry, settled bool) card.ToolCa
 }
 
 func (d *executionGroupDemo) render(c *ui.Context) {
+	if d.source == "" {
+		d.source = "directory"
+	}
+	segmented.Segmented(c.Key("source"), &d.source, []segmented.SegmentOption{
+		{ID: "directory", Label: galleryText(c.Locale(), "callGroupShort")},
+		{ID: "navigation", Label: galleryText(c.Locale(), "callGroupLong")},
+	}, segmented.SegmentedOptions{Size: button.Small, Label: galleryText(c.Locale(), "callSessionSource"),
+		OnChange: func(id string) { *d = executionGroupDemo{source: id} },
+	}).AlignSelf(ui.Start)
 	now := c.Now()
 	if d.start.IsZero() {
 		d.start = now
@@ -79,22 +144,35 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 	const step = 1600 * time.Millisecond
 	elapsed := max(time.Duration(0), now.Sub(d.start))
 	items := groupRecording[1 : len(groupRecording)-1]
+	dense := d.source == "navigation"
+	if dense {
+		items = navigationReview
+	}
 	beat := int(elapsed / step)
+	if dense {
+		beat = len(items)
+	}
 	shown := min(1+beat, len(items))
 	following := beat >= len(items)
 	if !following && !c.WindowHidden() {
 		c.After(step - elapsed%step)
 	}
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(10).Children(func() {
-		groupRecording[0].Item.renderMessage(c)
+		if !dense {
+			groupRecording[0].Item.renderMessage(c)
+		}
 		reading := false
 		for _, row := range d.rows {
 			reading = reading || row.open
 		}
-		card.ToolGroup(c.Key("stage"), &d.group, card.ToolGroupOptions{Header: groupHeader(c, items[:shown], following),
+		card.ToolGroup(c.Key(d.source), &d.group, card.ToolGroupOptions{Header: groupHeader(c, items[:shown], following),
+			Filters: groupFilters(c.Locale(), items[:shown]), FilterLabel: galleryText(c.Locale(), "callGroupCategories"), MoreLabel: galleryText(c.Locale(), "callGroupMore"),
 			FollowingText: following, Reading: reading, Rows: func() {
 				for j := range shown {
 					entry := &items[j]
+					if selected := d.group.Filter(); selected != "" && selected != entry.Item.groupCategory() {
+						continue
+					}
 					id := entry.Item.ID
 					row := d.rows[id]
 					if row == nil {
@@ -110,6 +188,9 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 					}
 				}
 			}})
+		if dense {
+			return
+		}
 		if following {
 			paragraph := groupRecording[len(groupRecording)-1].Item.renderMessage(c)
 			if !reading && !c.Preferences().ReduceMotion {
