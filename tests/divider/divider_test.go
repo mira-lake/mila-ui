@@ -161,3 +161,38 @@ func TestInsetActionMirrorsAndKeepsFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestNarrowDividerKeepsAButtonThatFitsInsideItsBounds(t *testing.T) {
+	const label = "A lengthy section heading"
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		for _, variant := range []divider.Variant{divider.Single, divider.Double, divider.Filled} {
+			for _, align := range []divider.Alignment{divider.Start, divider.Center, divider.End} {
+				t.Run(fmt.Sprintf("%s/%d/%d", direction, variant, align), func(t *testing.T) {
+					clicks := 0
+					tt := ui.NewTester(func(c *ui.Context) {
+						ui.Column(c).Width(40).Direction(direction).Children(func() {
+							divider.Divider(c, divider.Options{
+								Variant: variant, Align: align, Inset: true,
+								Label: "Section", Text: label,
+								Action: func() { ui.Button(c, "Use").Width(40).OnClick(func() { clicks++ }) },
+							})
+						})
+					}, 160, 100)
+					group, groupOK := tt.AccessByRole(ui.RoleGroup, "Section")
+					action, actionOK := tt.AccessByRole(ui.RoleButton, "Use")
+					if !groupOK || !actionOK || group.Bounds.W != 40 || action.Bounds.W != 40 ||
+						action.Bounds.X < group.Bounds.X-.1 || action.Bounds.X+action.Bounds.W > group.Bounds.X+group.Bounds.W+.1 {
+						t.Fatalf("action must fit its divider: group=%+v button=%+v", group.Bounds, action.Bounds)
+					}
+					if _, ok := tt.AccessByRole(ui.RoleText, label); !ok {
+						t.Fatal("full label was lost at minimum width")
+					}
+					tt.ClickAt(action.Bounds.X+20, action.Bounds.Y+action.Bounds.H/2)
+					if clicks != 1 || !tt.Focused("Use") {
+						t.Fatal("button lost pointer activation or focus")
+					}
+				})
+			}
+		}
+	}
+}

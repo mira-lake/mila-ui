@@ -18,6 +18,9 @@ func TestDividerConsumerActionsAndIsolation(t *testing.T) {
 	if !d.Expanded {
 		t.Fatal("history did not expand")
 	}
+	if trigger, ok := tt.AccessByRole(ui.RoleButton, "Hide earlier activity"); !ok || !trigger.Expanded {
+		t.Fatal("active history disclosure did not report its expanded state")
+	}
 	if s.Dividers.demo(3, true, false).Expanded || s.Dividers.demo(3, false, true).Expanded {
 		t.Fatal("action escaped its instance")
 	}
@@ -47,6 +50,9 @@ func TestDividerEventsExpandTheirOwnSummary(t *testing.T) {
 			mustClick(t, tt, "View summary")
 			if !d.Expanded || family.demo(index, true, false).Expanded || family.demo(index, false, true).Expanded {
 				t.Fatal("summary action did not stay in its own example")
+			}
+			if trigger, ok := tt.AccessByRole(ui.RoleButton, "Hide summary"); !ok || !trigger.Expanded {
+				t.Fatal("active inline disclosure did not report its expanded state")
 			}
 			if _, ok := tt.AccessByRole(ui.RoleText, dividerCopy("en", "Summary")); !ok {
 				t.Fatal("expanded summary is missing")
@@ -81,7 +87,7 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 			}
 			mustClick(t, tt, "View summary")
 			popup, ok := tt.AccessByRole(ui.RoleDialog, "Review summary")
-			if !ok || !d.SummaryOpen || d.Expanded {
+			if !ok || d.Expanded {
 				t.Fatal("summary did not open in its anchored popup")
 			}
 			trigger, ok = tt.AccessByRole(ui.RoleButton, "View summary")
@@ -95,16 +101,13 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 			if !ok || before.Bounds != after.Bounds {
 				t.Fatal("opening the popup moved the transcript")
 			}
-			if family.demo(5, true, false).SummaryOpen || family.demo(5, false, true).SummaryOpen {
-				t.Fatal("opening the popup affected another presentation")
-			}
 			d.Align = "end"
 			tt.Frame()
 			if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); !ok {
 				t.Fatal("alignment change replaced the popup anchor")
 			}
 			tt.Key(0, ui.KeyEscape)
-			if d.SummaryOpen || !tt.Focused("View summary") {
+			if _, open := tt.AccessByRole(ui.RoleDialog, "Review summary"); open || !tt.Focused("View summary") {
 				t.Fatal("Escape did not close the popup and return trigger focus")
 			}
 			trigger, ok = tt.AccessByRole(ui.RoleButton, "View summary")
@@ -113,17 +116,102 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 			}
 			mustClick(t, tt, "View summary")
 			mustClick(t, tt, "Close summary")
-			if d.SummaryOpen || !tt.Focused("View summary") {
+			if _, open := tt.AccessByRole(ui.RoleDialog, "Review summary"); open || !tt.Focused("View summary") {
 				t.Fatal("close action did not return trigger focus")
 			}
 			mustClick(t, tt, "View summary")
 			tt.ClickAt(1, 1)
-			if d.SummaryOpen {
+			if _, open := tt.AccessByRole(ui.RoleDialog, "Review summary"); open {
 				t.Fatal("outside press left the popup open")
 			}
 			usage := dividerUsage(5, d, "en")
-			if !strings.Contains(usage, "surface.Popover") || !strings.Contains(usage, "model.SummaryOpen") || strings.Contains(usage, "if model.Expanded") {
-				t.Fatal("copied source still describes an inline summary")
+			if !strings.Contains(usage, "surface.Popover(c.Key(anchor.ID()), anchor, open") ||
+				!strings.Contains(usage, "ui.Local(anchor,") || !strings.Contains(usage, "anchor.InView()") {
+				t.Fatal("copied source does not match the mounted popup lifecycle")
+			}
+		})
+	}
+}
+
+func TestDividerGallerySummaryClosesOnScrollAndNavigation(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Divider-06")
+	tt := ui.NewTester(s.View, 390, 510)
+	tt.SetLocale("en")
+
+	mustClick(t, tt, "View summary")
+	before, ok := tt.AccessByRole(ui.RoleDialog, "Review summary")
+	if !ok {
+		t.Fatal("summary did not open in the detail route")
+	}
+	scroll := &s.documentState().Scroll
+	tt.Scroll(180, 470, 0, 40)
+	if after, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); !ok || after.Bounds.Y >= before.Bounds.Y {
+		t.Fatal("a visible trigger did not carry its popup along while scrolling")
+	}
+	tt.Scroll(180, 470, 0, scroll.MaxY)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); ok {
+		t.Fatal("summary stayed open while its trigger was scrolled out of view")
+	}
+	if scroll.Y != scroll.MaxY {
+		t.Error("dismissing an offscreen popup moved the document scroll")
+	}
+	tt.Scroll(180, 470, 0, -scroll.MaxY)
+	if trigger, ok := tt.AccessByRole(ui.RoleButton, "View summary"); !ok || trigger.Expanded {
+		t.Error("returning to the trigger should show a closed disclosure")
+	}
+
+	mustClick(t, tt, "View summary")
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); !ok {
+		t.Fatal("summary did not reopen on explicit activation")
+	}
+	s.RestoreBrowserLocation("#components/Divider-05")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components/Divider-06")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); ok {
+		t.Error("returning to the detail route reopened its previous summary")
+	}
+}
+
+func TestDividerGalleryAlignmentAndCopiedUsage(t *testing.T) {
+	for i := range dividerIDs {
+		code := fmt.Sprintf("Divider-%02d", i+1)
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + code)
+			*s.documentState().collapsed("usage") = true
+			tt := ui.NewTester(s.View, 390, 900)
+			tt.SetLocale("en")
+
+			role, key := ui.RoleText, "Today"
+			switch i {
+			case 3:
+				role, key = ui.RoleButton, "ShowEarlier"
+			case 4:
+				key = "NoteReady"
+			case 5:
+				key = "ReviewPoint"
+			}
+			label := dividerCopy("en", key)
+			mustClick(t, tt, "Start")
+			start, startOK := tt.AccessByRole(role, label)
+			mustClick(t, tt, "End")
+			end, endOK := tt.AccessByRole(role, label)
+			if !startOK || !endOK || start.Bounds.X >= end.Bounds.X || end.Bounds.X+end.Bounds.W > 390 {
+				t.Fatalf("form did not reflow inside the narrow gallery: start=%+v end=%+v", start.Bounds, end.Bounds)
+			}
+			copyLabel := galleryText("en", "codeAction", map[string]any{
+				"action": galleryText("en", "documentCodeCopy"), "example": dividerCopy("en", "Usage"),
+			})
+			mustClick(t, tt, copyLabel)
+			if copied := tt.Clipboard(); !strings.Contains(copied, "Align: divider.End") ||
+				copied != dividerUsage(i, &s.Dividers.Forms[i], "en") {
+				t.Fatalf("clipboard did not match the active form and alignment: %q", copied)
 			}
 		})
 	}
