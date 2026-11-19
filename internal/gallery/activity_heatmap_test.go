@@ -82,6 +82,28 @@ func TestActivityHeatmapSizeSettingsAndSource(t *testing.T) {
 	}
 }
 
+func TestActivityHeatmapGallerySizeKeepsYearEndVisible(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ActivityHeatmap-02")
+	tt := ui.NewTester(s.View, 390, 1000)
+	if err := tt.Click("2025-01-01 · 132,000 tokens"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	for _, key := range []string{"Compact", "Large"} {
+		if err := tt.Click(heatmapCopy("zh-Hans", key)); err != nil {
+			t.Fatal(err)
+		}
+		day, ok := tt.AccessByRole(ui.RoleButton, "2025-12-31 · 228,000 tokens")
+		if !ok || day.Offscreen || day.Bounds.W == 0 || s.Heatmaps.form(1).Chart.Selected != "2025-12-31" {
+			t.Fatalf("%s lost the selected year-end position: %+v", key, day)
+		}
+	}
+}
+
 func TestActivityHeatmapGalleryRoutesAndBounds(t *testing.T) {
 	for index, id := range heatmapIDs {
 		code := fmt.Sprintf("ActivityHeatmap-%02d", index+1)
@@ -208,5 +230,33 @@ func TestActivityHeatmapCatalogDoesNotMaterializeAnnualModels(t *testing.T) {
 	tt.Frame()
 	if s.Heatmaps.Forms[1] == nil || s.Heatmaps.Forms[1].Chart.Summary().Total == 0 {
 		t.Fatal("detail failed to construct its original calendar")
+	}
+}
+
+func TestActivityHeatmapGalleryRetainsKnownZeroDuringRefresh(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ActivityHeatmap-06")
+	tt := ui.NewTester(s.View, 1280, 900)
+	d := s.Heatmaps.form(5)
+	loaded := d.Chart.Summary()
+	if loaded.Total == 0 {
+		t.Fatal("initial snapshot has no activity")
+	}
+	for _, key := range []string{"Empty", "Loading", "Error"} {
+		if err := tt.Click(heatmapCopy("zh-Hans", key)); err != nil {
+			t.Fatal(err)
+		}
+		summary := d.Chart.Summary()
+		if summary.Total != 0 || summary.ActiveDays != 0 || summary.Peak.Date != "2025-01-01" {
+			t.Fatalf("%s replaced the adopted zero snapshot: %+v", key, summary)
+		}
+	}
+	if err := tt.Click(heatmapCopy("zh-Hans", "Loaded")); err != nil {
+		t.Fatal(err)
+	}
+	if d.Chart.Summary() != loaded {
+		t.Fatalf("loaded action did not restore the activity snapshot: %+v", d.Chart.Summary())
 	}
 }

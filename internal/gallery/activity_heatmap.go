@@ -29,6 +29,7 @@ type heatmapDemo struct {
 	locale       string
 	code         exampleCodeCache[heatmapSourceKey]
 	initialized  bool
+	zeroSnapshot bool
 }
 type heatmapSourceKey struct {
 	Year, Form, Tone, Status int
@@ -62,7 +63,7 @@ func (d *heatmapDemo) adopt(index int, language string) {
 		if index == 1 {
 			value *= 12000
 		}
-		if d.Status == 3 {
+		if d.zeroSnapshot {
 			value = 0
 		}
 		unit := heatmapCopy(language, "Activities")
@@ -208,10 +209,13 @@ func (s *State) heatmapSections(index int) []documentSection {
 				if index == 5 {
 					for status, key := range []string{"Loaded", "Loading", "Error", "Empty"} {
 						button.Button(c, heatmapCopy(c.Locale(), key), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
-							previous := d.Status
 							d.Status = status
-							if previous == 3 || status == 3 {
-								d.adopt(index, c.Locale())
+							if status == 0 || status == 3 {
+								zero := status == 3
+								if d.zeroSnapshot != zero {
+									d.zeroSnapshot = zero
+									d.adopt(index, c.Locale())
+								}
 							}
 						})
 					}
