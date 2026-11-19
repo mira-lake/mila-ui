@@ -43,7 +43,7 @@ func (d *toolCallDemo) renderDispatch(c *ui.Context, head recordedToolHead, name
 	}
 	row.Children(func() {
 		l := r.recordedLabels(c.Locale())
-		options := taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Labels: l, ToolName: galleryText(c.Locale(), head.nameKey()), NameWidth: nameWidth,
+		options := taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Labels: l, ToolName: galleryText(c.Locale(), head.nameKey()), NameWidth: nameWidth, IconColor: toolCallIconColor(c.Theme(), toolIconMutate),
 			Actions: taskcard.Actions{Session: taskCopy(c.Locale(), "OpenTarget") + " · " + r.Envelope.Target, OnIntent: d.openDispatch}}
 		taskcard.Card(c, &r.Reading[taskcard.Sent], options)
 	})

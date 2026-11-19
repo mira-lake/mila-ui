@@ -78,6 +78,7 @@ func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m in
 func (r *commandApprovalReplay) renderExecution(c *ui.Context, width float32, m inventoryMaterial) {
 	entry := m.Execution
 	exec := entry.header(c.Locale())
+	exec.IconColor = entry.iconColor(c.Theme())
 	exec.NameWidth, exec.Summary = width, m.headerSummary(c.Locale())
 	exec.Detail = func() { entry.Item.detail(c, &r.execution) }
 	card.ToolCall(c.Key("approved-execution"), &r.execution.open, exec)

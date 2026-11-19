@@ -77,6 +77,7 @@ func (r *commandOutputReplay) render(c *ui.Context, width float32) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	entry := sessionEntry{Item: item}
 	o := entry.header(c.Locale())
+	o.IconColor = entry.iconColor(c.Theme())
 	o.NameWidth, o.Summary, o.Elapsed = width, text("callStreamCommand"), toolCallElapsed(elapsed)
 	o.Detail = func() {
 		r.row.renderBlock(c, "cmd", commandStream.Command, true, codeblock.CodeBlockOptions{

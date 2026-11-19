@@ -9,6 +9,20 @@ import (
 	"github.com/mira-lake/mila-ui/ui/progressring"
 )
 
+type toolIconKind = card.ToolIconTone
+
+const (
+	toolIconNeutral = card.ToolIconNeutral
+	toolIconInspect = card.ToolIconInspect
+	toolIconMutate  = card.ToolIconMutate
+	toolIconExecute = card.ToolIconExecute
+	toolIconThink   = card.ToolIconThink
+)
+
+func toolCallIconColor(t *ui.Theme, kind toolIconKind) ui.Color {
+	return card.ToolIconColor(t, kind)
+}
+
 // Recorded materials and the reference card use the same outcome styling.
 // Each caller supplies the actual status text, such as an exit code.
 func applyToolCallOutcome(c *ui.Context, o *card.ToolCallOptions, outcome string) {
@@ -65,6 +79,7 @@ var stoppedCommands = readSession(stoppedCommandsJSON)
 type toolCallSpecimen struct {
 	outcome, title, meaning, tool, summary, status string
 	icon                                           func() *ui.SVG
+	kind                                           toolIconKind
 }
 
 var toolCallStateGroups = []struct {
@@ -72,34 +87,36 @@ var toolCallStateGroups = []struct {
 	rows  []toolCallSpecimen
 }{
 	{"callStatesExecution", []toolCallSpecimen{
-		{"accepted", "callTaskAccepted", "callMeaningSubmitted", "callHeadTaskName", "export/check", "callTaskAccepted", icons.ListTodo},
-		{"running", "callBusy", "callMeaningRunning", "callCommand", "go test ./export", "callBusy", icons.Terminal},
-		{"completed", "callStateSettled", "callMeaningSettled", "callTraceRead", "export/order.go", "callDone", icons.FileText},
-		{"failed", "callSessionFailure", "callMeaningFailed", "callCommand", "go test ./export", "callError", icons.Terminal},
-		{"canceled", "callHeadDeleteStatus", "callMeaningCanceled", "callCommand", "", "callHeadDeleteStatus", icons.Terminal},
-		{"interrupted", "tcInterrupted", "callMeaningInterrupted", "callCommand", "", "tcInterrupted", icons.Terminal},
-		{"unknown", "callStateUnknown", "callMeaningUnknown", "callHeadMcpName", "export/check", "", icons.Plug},
+		{"accepted", "callTaskAccepted", "callMeaningSubmitted", "callHeadTaskName", "export/check", "callTaskAccepted", icons.ListTodo, toolIconThink},
+		{"running", "callBusy", "callMeaningRunning", "callCommand", "go test ./export", "callBusy", icons.Terminal, toolIconExecute},
+		{"completed", "callStateSettled", "callMeaningSettled", "callTraceRead", "export/order.go", "callDone", icons.FileText, toolIconInspect},
+		{"failed", "callSessionFailure", "callMeaningFailed", "callCommand", "go test ./export", "callError", icons.Terminal, toolIconExecute},
+		{"canceled", "callHeadDeleteStatus", "callMeaningCanceled", "callCommand", "", "callHeadDeleteStatus", icons.Terminal, toolIconExecute},
+		{"interrupted", "tcInterrupted", "callMeaningInterrupted", "callCommand", "", "tcInterrupted", icons.Terminal, toolIconExecute},
+		{"unknown", "callStateUnknown", "callMeaningUnknown", "callHeadMcpName", "export/check", "", icons.Plug, toolIconExecute},
 	}},
 	{"callStatesDecisions", []toolCallSpecimen{
-		{"waiting", "callStateNeedsInput", "callMeaningWaiting", "callPermissionName", "export/order.go", "callWaiting", icons.Shield},
-		{"approved", "callAllowed", "callMeaningApproved", "callPermissionName", "export/order.go", "callAllowed", icons.Shield},
-		{"denied", "callDenied", "callMeaningDenied", "callPermissionName", "export/order.go", "callDenied", icons.Shield},
+		{"waiting", "callStateNeedsInput", "callMeaningWaiting", "callPermissionName", "export/order.go", "callWaiting", icons.Shield, toolIconNeutral},
+		{"approved", "callAllowed", "callMeaningApproved", "callPermissionName", "export/order.go", "callAllowed", icons.Shield, toolIconNeutral},
+		{"denied", "callDenied", "callMeaningDenied", "callPermissionName", "export/order.go", "callDenied", icons.Shield, toolIconNeutral},
 	}},
 	{"callStatesProgress", []toolCallSpecimen{
-		{"plan", "callStateTodo", "callMeaningTodo", "callPlanName", "", "callPlanRecorded", icons.ListTodo},
+		{"plan", "callStateTodo", "callMeaningTodo", "callPlanName", "", "callPlanRecorded", icons.ListTodo, toolIconThink},
 	}},
 }
 
 func (r toolCallSpecimen) card(c *ui.Context) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	o := card.ToolCallOptions{Name: text(r.tool), Icon: r.icon(), Summary: r.summary}
+	o := card.ToolCallOptions{Name: text(r.tool), Icon: r.icon(), IconColor: toolCallIconColor(c.Theme(), r.kind), Summary: r.summary}
 	if r.status != "" {
 		o.Status = text(r.status)
 	}
 	if key, _ := stoppedToolOutcome(r.outcome); key != "" {
 		for _, entry := range stoppedCommands {
 			if source, _ := stoppedToolOutcome(entry.Item.Status); source == key {
-				card.ToolCall(c, nil, entry.header(c.Locale()))
+				head := entry.header(c.Locale())
+				head.IconColor = entry.iconColor(c.Theme())
+				card.ToolCall(c, nil, head)
 				return
 			}
 		}

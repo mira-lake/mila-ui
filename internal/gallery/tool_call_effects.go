@@ -30,12 +30,13 @@ func (d *executionEffectsDemo) render(c *ui.Context) {
 		for _, effect := range []struct {
 			name, caption string
 			icon          *ui.SVG
+			kind          toolIconKind
 		}{
-			{"callCommand", "callEffectOutline", icons.Terminal()},
-			{"callHeadCompactName", "callEffectFold", icons.Layers()},
-			{"callHeadRetryName", "callEffectWave", icons.RotateCw()},
-			{"callHeadRecapName", "callEffectBeam", icons.BookOpenText()},
-			{"callHeadTaskName", "", nil},
+			{"callCommand", "callEffectOutline", icons.Terminal(), toolIconExecute},
+			{"callHeadCompactName", "callEffectFold", icons.Layers(), toolIconThink},
+			{"callHeadRetryName", "callEffectWave", icons.RotateCw(), toolIconExecute},
+			{"callHeadRecapName", "callEffectBeam", icons.BookOpenText(), toolIconThink},
+			{"callHeadTaskName", "", nil, toolIconMutate},
 		} {
 			name := galleryText(c.Locale(), effect.name)
 			busy := on && d.active == effect.name
@@ -47,11 +48,11 @@ func (d *executionEffectsDemo) render(c *ui.Context) {
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 					if effect.name == "callHeadTaskName" {
 						record := inventoryMaterials["callHeadTask"]
-						taskcard.Card(c, dispatch, taskcard.Options{Attempt: *record.Dispatch, ToolName: name,
+						taskcard.Card(c, dispatch, taskcard.Options{Attempt: *record.Dispatch, ToolName: name, IconColor: toolCallIconColor(c.Theme(), effect.kind),
 							Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Labels: taskLabels(c.Locale()), ReduceMotion: !busy})
 						return
 					}
-					card.ToolCall(c, nil, card.ToolCallOptions{Name: name, Icon: effect.icon, Summary: galleryText(c.Locale(), effect.caption),
+					card.ToolCall(c, nil, card.ToolCallOptions{Name: name, Icon: effect.icon, IconColor: toolCallIconColor(c.Theme(), effect.kind), Summary: galleryText(c.Locale(), effect.caption),
 						Status: galleryText(c.Locale(), status), Busy: busy, HideStatusText: true, CompactionField: effect.name == "callHeadCompactName",
 						RetryField: effect.name == "callHeadRetryName", RecapBeam: effect.name == "callHeadRecapName"})
 				})

@@ -52,7 +52,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		row.Children(func() {
 			phase := o.Observation.Phase
-			heading := card.ToolCallOptions{Name: o.ToolName, NameWidth: o.NameWidth, Summary: o.Attempt.Title, Icon: icons.Send(), Status: phaseLabel(o.Observation, l)}
+			heading := card.ToolCallOptions{Name: o.ToolName, NameWidth: o.NameWidth, Summary: o.Attempt.Title, Icon: icons.Send(), IconColor: o.IconColor, Status: phaseLabel(o.Observation, l)}
 			if o.Attempt.Target != "" {
 				heading.ExpandedSummary = l.To + " " + o.Attempt.Target
 			}

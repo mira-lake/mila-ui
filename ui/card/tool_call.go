@@ -9,7 +9,45 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// ToolIconTone selects an opt-in category accent for resting tool-card icons.
+// Pass ToolIconColor(c.Theme(), tone) to ToolCallOptions.IconColor when the
+// host enables icon tinting, or leave IconColor zero for monochrome resting icons.
+type ToolIconTone uint8
+
+const (
+	ToolIconNeutral ToolIconTone = iota
+	ToolIconInspect
+	ToolIconMutate
+	ToolIconExecute
+	ToolIconThink
+)
+
+// ToolIconColor returns a theme-aware base tint for a ToolIconTone.
+// ToolCall dampens resting tints into its muted ink register and keeps
+// running, attention and failed states in their semantic colors.
+func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
+	if t == nil {
+		return ui.Color{}
+	}
+	switch tone {
+	case ToolIconInspect:
+		return t.Focus
+	case ToolIconMutate:
+		return theme.Colors(t.Dark).Brand
+	case ToolIconExecute:
+		return t.Success
+	case ToolIconThink:
+		if t.Dark {
+			return ui.Hex("#b59fd6")
+		}
+		return ui.Hex("#6d5594")
+	default:
+		return ui.Color{}
+	}
+}
 
 var (
 	toolCallHoverMotion   = ui.Animation{Duration: 120 * time.Millisecond}
@@ -33,6 +71,8 @@ type toolCallChevronState struct {
 // invocation, such as a segmented plan-progress ring.
 // StatusIcon optionally overrides the symbol for a non-successful idle call.
 // The default dots use the session idle, waiting and error appearances.
+// IconColor optionally tints the leading tool icon on resting cards.
+// Running, attention and failure states retain their theme colors.
 // StatusColor optionally tints the status text and idle mark, for example
 // for an explicit approval or denial.
 // Attention and failure retain their theme colors.
@@ -44,7 +84,7 @@ type ToolCallOptions struct {
 	ExpandedSummary                    string
 	NameWidth                          float32
 	Icon, StatusIcon                   *ui.SVG
-	StatusColor                        ui.Color
+	IconColor, StatusColor             ui.Color
 	Busy, Attention, Failed, Succeeded bool
 	HideStatusText                     bool
 	// ActivityMarkerOnly suppresses the ordinary animated outline around a
@@ -234,7 +274,16 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		toolCallActivity(c, head)
 	}
 	iconInk := t.TextMuted.Alpha(.88)
-	if hovered || showingDetail {
+	if o.IconColor.A != 0 && !(o.Busy && retry) {
+		if t.Dark {
+			iconInk = o.IconColor.Mix(t.TextMuted, .52)
+		} else {
+			iconInk = o.IconColor.Mix(t.TextMuted, .48)
+		}
+		if hovered || showingDetail {
+			iconInk = o.IconColor.Mix(t.TextMuted, .24)
+		}
+	} else if hovered || showingDetail {
 		iconInk = t.Text.Mix(t.TextMuted, .32)
 	}
 	if o.Busy && !retry {

@@ -79,6 +79,7 @@ func (r *summaryReplay) render(c *ui.Context, width float32) {
 	}
 	entry := sessionEntry{Item: item}
 	o := entry.header(c.Locale())
+	o.IconColor = entry.iconColor(c.Theme())
 	o.NameWidth, o.Elapsed = width, toolCallElapsed(elapsed)
 	o.Detail = func() { item.detail(c, &r.row) }
 	if r.row.open && !o.Busy {

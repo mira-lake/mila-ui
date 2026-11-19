@@ -479,7 +479,9 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	case "tool-call":
 		for _, entry := range menuSession {
 			if entry.Item.Type == "CommandExecution" {
-				card.ToolCall(c, nil, entry.header(c.Locale()))
+				head := entry.header(c.Locale())
+				head.IconColor = entry.iconColor(c.Theme())
+				card.ToolCall(c, nil, head)
 				break
 			}
 		}
@@ -497,7 +499,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		card.ToolCall(c, nil, o)
 		return
 	case "tool-call-effects":
-		card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(),
+		card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: toolCallIconColor(c.Theme(), toolIconExecute),
 			Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
 		return
 	case "tool-call-story":

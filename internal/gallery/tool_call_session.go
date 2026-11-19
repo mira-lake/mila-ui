@@ -386,10 +386,38 @@ func (i *sessionItem) renderMessage(c *ui.Context) ui.Element {
 	})
 }
 
+func (entry *sessionEntry) iconColor(t *ui.Theme) ui.Color {
+	i := &entry.Item
+	switch i.Type {
+	case "CommandExecution":
+		if len(i.Parsed) > 1 && (i.Parsed[0].Type == "search" && i.commandCategory() == "search" || i.commandCategory() == "read") {
+			return toolCallIconColor(t, toolIconInspect)
+		}
+		if len(i.Parsed) == 1 {
+			switch i.Parsed[0].Type {
+			case "read", "search", "list_files":
+				return toolCallIconColor(t, toolIconInspect)
+			}
+		}
+		return toolCallIconColor(t, toolIconExecute)
+	case "McpToolCall":
+		return toolCallIconColor(t, toolIconExecute)
+	case "ImageView":
+		return toolCallIconColor(t, toolIconInspect)
+	case "FileChange":
+		return toolCallIconColor(t, toolIconMutate)
+	case "Reasoning":
+		return toolCallIconColor(t, toolIconThink)
+	default:
+		return ui.Color{}
+	}
+}
+
 func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32) ui.Element {
 	i := &entry.Item
 	o := entry.header(c.Locale())
 	o.NameWidth = width
+	o.IconColor = entry.iconColor(c.Theme())
 	if i.Type != "Reasoning" || slices.ContainsFunc(i.Summary, func(part string) bool { return strings.TrimSpace(part) != "" }) {
 		o.Detail = func() { i.detail(c, row) }
 	}

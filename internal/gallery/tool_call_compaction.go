@@ -62,7 +62,7 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	before, after := compactionTokens(record.Before), compactionTokens(record.After)
 	o := card.ToolCallOptions{
-		NameWidth: width, Name: text("callHeadCompactName"), Icon: icons.Layers(), CompactionField: true,
+		NameWidth: width, Name: text("callHeadCompactName"), Icon: icons.Layers(), IconColor: toolCallIconColor(c.Theme(), toolIconThink), CompactionField: true,
 		Summary: compactionShort(record.Before) + " → " + compactionShort(record.After), Status: text("callDone"), Succeeded: !running,
 		Elapsed: toolCallElapsed(elapsed), Busy: running, HideStatusText: true,
 	}

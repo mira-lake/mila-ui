@@ -97,6 +97,28 @@ var recordedToolHeads = [...]recordedToolHead{
 	{hostEvents, "callHeadRetry", icons.RotateCw},
 }
 
+func (h recordedToolHead) iconKind() toolIconKind {
+	switch h.key {
+	case "callHeadEdit", "callHeadWrite", "callHeadDelete", "callHeadWorktree",
+		"callHeadTask", "callHeadDelegate", "callHeadMessage":
+		return toolIconMutate
+	case "callTraceRead", "callHeadList", "callHeadGlob", "callHeadLookup",
+		"callHeadSkill", "callHeadNotebook",
+		"callHeadWebSearch", "callHeadFetch", "callHeadDesign",
+		"callHeadImageGen", "callHeadImageView", "callHeadBrowser":
+		return toolIconInspect
+	case "callCommand", "callHeadResources", "callHeadMcp", "callHeadWorkflow",
+		"callHeadTime", "callHeadSchedule", "callHeadMonitor", "callHeadWait", "callHeadRetry":
+		return toolIconExecute
+	case "callPlanName", "callHeadApproach", "callHeadPlanMode", "callHeadMode",
+		"callHeadCompact", "callHeadRecap", "callHeadProposal",
+		"callHeadDirectory", "callHeadAgent":
+		return toolIconThink
+	default:
+		return toolIconNeutral
+	}
+}
+
 //go:embed recordings/inventory.json
 var inventoryJSON []byte
 
@@ -341,7 +363,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		}
 		return
 	}
-	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon()}
+	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon(), IconColor: toolCallIconColor(c.Theme(), head.iconKind())}
 	if classified && m.Equivalent {
 		o.ExpandedSummary = m.Tool
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
 func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
@@ -171,6 +172,50 @@ func TestRecapBeamStaysAtTheBottomOfTheGeneratingHeader(t *testing.T) {
 		tt.Advance(time.Second)
 		if tt.FramePending() {
 			t.Fatal("settled recap kept requesting frames")
+		}
+	}
+}
+
+func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
+	render := func(o card.ToolCallOptions) []byte {
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				card.ToolCall(c, nil, o)
+			})
+		}, 360, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		return bytes.Clone(tt.Image().Pix)
+	}
+	tint := card.ToolIconColor(ui.LightTheme(), card.ToolIconExecute)
+	if tint.A == 0 || card.ToolIconColor(ui.LightTheme(), card.ToolIconNeutral).A != 0 {
+		t.Fatal("unexpected ToolIconColor zero/non-zero behavior")
+	}
+	for _, th := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
+		seen := map[ui.Color]bool{}
+		for _, tone := range []card.ToolIconTone{card.ToolIconInspect, card.ToolIconMutate, card.ToolIconExecute, card.ToolIconThink} {
+			col := card.ToolIconColor(th, tone)
+			if col.A == 0 || seen[col] {
+				t.Fatalf("dark=%v tone=%v produced duplicate or empty color %v", th.Dark, tone, col)
+			}
+			seen[col] = true
+		}
+	}
+	plain := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Succeeded: true})
+	tinted := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), IconColor: tint, Succeeded: true})
+	if bytes.Equal(plain, tinted) {
+		t.Fatal("resting IconColor did not change rendered icon pixels")
+	}
+	for _, tc := range []struct {
+		name string
+		o    card.ToolCallOptions
+	}{
+		{"busy", card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Busy: true}},
+		{"attention", card.ToolCallOptions{Name: "Permission", Summary: "notes.md", Icon: icons.Shield(), Attention: true}},
+		{"failed", card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Failed: true}},
+	} {
+		withTint := tc.o
+		withTint.IconColor = tint
+		if !bytes.Equal(render(tc.o), render(withTint)) {
+			t.Fatalf("%s state should override resting IconColor", tc.name)
 		}
 	}
 }
