@@ -252,6 +252,32 @@ func TestExecutionGroupRequestsInsideThinking(t *testing.T) {
 	}
 }
 
+func TestApprovalSettlesBesideThinkingWithoutRevealingItsCommand(t *testing.T) {
+	d := executionGroupDemo{source: "approval"}
+	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c) }) }, 780, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Thinking 1")
+	mustClick(t, tt, "Request approval")
+	mustClick(t, tt, "Allow once")
+	m := inventoryMaterials["callHeadPermission"]
+	request := galleryText("en", "callHeadPermissionName") + " " + m.headerSummary("en") + " " + galleryText("en", "callApprovalAllowedOnce")
+	o := m.Execution.header("en")
+	command := strings.TrimSpace(strings.Join([]string{o.Name, m.headerSummary("en"), o.Status, o.Elapsed}, " "))
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, request); !ok || d.group.Filter() != "thought" {
+		t.Fatal("the settled request displaced Thinking or vanished")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, command); ok {
+		t.Fatal("approval revealed an unrelated command")
+	}
+	mustClick(t, tt, "Command 2")
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, command); !ok {
+		t.Fatal("the new command did not land in its own category")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, request); ok {
+		t.Fatal("settled approval followed the reader")
+	}
+}
+
 func TestMenuFileHistoryKeepsRepeatedEditsAndTheirOriginalPatches(t *testing.T) {
 	const path = "ui/menu/item.go"
 	if menuFiles.readCalls != 30 || menuFiles.editCalls != 28 || len(menuFiles.paths) != 25 {
@@ -340,5 +366,23 @@ func TestStoppedCommandReceiptsRetainStatusAndExit(t *testing.T) {
 	interrupted, _ := stoppedToolOutcome("interrupted")
 	if uk != us || interrupted == uk {
 		t.Fatal("terminal state mapping")
+	}
+}
+
+func TestToolCallFormsKeepNativeHandlesAcrossModuleNavigation(t *testing.T) {
+	for _, code := range []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05"} {
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			e, _ := LookupCatalogCode(code)
+			mod := browserModuleSlug(browserModuleKey(e.NavigationGroup, e.NavigationModule))
+			s.RestoreBrowserLocation("#components/" + code)
+			tt := ui.NewTester(s.View, 1440, 1000)
+			s.RestoreBrowserLocation("#components/module/" + mod)
+			tt.Frame()
+			s.RestoreBrowserLocation("#components/" + code)
+			tt.Frame()
+		})
 	}
 }

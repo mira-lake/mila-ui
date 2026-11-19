@@ -11,9 +11,8 @@ import (
 )
 
 type executionEffectsDemo struct {
-	active   string
-	until    time.Time
-	dispatch taskcard.State
+	active string
+	until  time.Time
 }
 
 func (d *executionEffectsDemo) render(c *ui.Context) {
@@ -25,7 +24,9 @@ func (d *executionEffectsDemo) render(c *ui.Context) {
 	if on && !c.WindowHidden() {
 		c.After(d.until.Sub(now))
 	}
-	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(7).Children(func() {
+	owner := ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(7)
+	dispatch := ui.Local(owner, "dispatch", func() taskcard.State { return taskcard.State{} })
+	owner.Children(func() {
 		for _, effect := range []struct {
 			name, caption string
 			icon          *ui.SVG
@@ -46,7 +47,7 @@ func (d *executionEffectsDemo) render(c *ui.Context) {
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 					if effect.name == "callHeadTaskName" {
 						record := inventoryMaterials["callHeadTask"]
-						taskcard.Card(c, &d.dispatch, taskcard.Options{Attempt: *record.Dispatch, ToolName: name,
+						taskcard.Card(c, dispatch, taskcard.Options{Attempt: *record.Dispatch, ToolName: name,
 							Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Labels: taskLabels(c.Locale()), ReduceMotion: !busy})
 						return
 					}
@@ -58,7 +59,7 @@ func (d *executionEffectsDemo) render(c *ui.Context) {
 				button.IconButton(c, label, icons.Play(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Tooltip(label).OnClick(func() {
 					d.active, d.until = effect.name, time.Time{}
 					if effect.name == "callHeadTaskName" {
-						d.dispatch = taskcard.State{Expanded: d.dispatch.Expanded}
+						*dispatch = taskcard.State{Expanded: dispatch.Expanded}
 					}
 				})
 			})
