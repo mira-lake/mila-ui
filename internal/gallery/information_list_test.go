@@ -120,3 +120,32 @@ func TestInformationListWindowAndIndependentInstances(t *testing.T) {
 		}
 	}
 }
+
+func TestInformationListActionKeysOnRoutes(t *testing.T) {
+	for _, form := range []struct {
+		index int
+		code  string
+	}{{1, "List-02"}, {3, "Timeline-01"}} {
+		t.Run(form.code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + form.code)
+			d := &s.Lists.Forms[form.index]
+			d.Selected = "item-1"
+			tt := ui.NewTester(s.View, 1280, 900)
+			tt.SetLocale("en")
+			tt.Advance(time.Second)
+			mustClick(t, tt, "Pin item · Design notes")
+			for _, step := range []struct {
+				key  ui.Key
+				want string
+			}{{ui.KeyEnter, ""}, {ui.KeySpace, "item-0"}} {
+				tt.Key(0, step.key)
+				if d.Pinned != step.want || d.Selected != "item-1" || d.Activated != "" {
+					t.Fatalf("key %v leaked or missed action: pinned=%q selected=%q activated=%q", step.key, d.Pinned, d.Selected, d.Activated)
+				}
+			}
+		})
+	}
+}

@@ -23,8 +23,8 @@ func TestRevealedActionsKeepRowSelectionAndKeyboardAccess(t *testing.T) {
 		}).Width(300)
 	}, 360, 160)
 	action, ok := tt.AccessByRole(ui.RoleButton, "Copy")
-	if !ok {
-		t.Fatal("missing stable action slot")
+	if !ok || action.Disabled || action.Focusable {
+		t.Fatalf("concealed action should remain available in the semantic tree: %+v", action)
 	}
 	before := action.Bounds
 	tt.Move(before.X+before.W/2, before.Y+before.H/2)
@@ -32,7 +32,7 @@ func TestRevealedActionsKeepRowSelectionAndKeyboardAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	action, _ = tt.AccessByRole(ui.RoleButton, "Copy")
-	if calls != 1 || selected != "" || action.Bounds != before {
+	if calls != 1 || selected != "" || action.Bounds != before || !action.Focusable {
 		t.Fatal("hover action moved its slot or selected the row")
 	}
 	row, _ := tt.AccessByRole(ui.RoleListItem, "Preserve review state")
