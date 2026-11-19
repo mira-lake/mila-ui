@@ -920,6 +920,118 @@ func (msgs Messages) CallIconSettingsTitle() string {
 	return Catalog.Format(msgs.locale, "callIconSettingsTitle", nil)
 }
 
+// CallStyleCardSection returns a localized message.
+func CallStyleCardSection() string { return In(i18n.Locale()).CallStyleCardSection() }
+
+// CallStyleCardSection returns a localized message.
+func (msgs Messages) CallStyleCardSection() string {
+	return Catalog.Format(msgs.locale, "callStyleCardSection", nil)
+}
+
+// CallStyleCardHint returns a localized message.
+func CallStyleCardHint() string { return In(i18n.Locale()).CallStyleCardHint() }
+
+// CallStyleCardHint returns a localized message.
+func (msgs Messages) CallStyleCardHint() string {
+	return Catalog.Format(msgs.locale, "callStyleCardHint", nil)
+}
+
+// CallStyleQuiet returns a localized message.
+func CallStyleQuiet() string { return In(i18n.Locale()).CallStyleQuiet() }
+
+// CallStyleQuiet returns a localized message.
+func (msgs Messages) CallStyleQuiet() string {
+	return Catalog.Format(msgs.locale, "callStyleQuiet", nil)
+}
+
+// CallStyleQuietDesc returns a localized message.
+func CallStyleQuietDesc() string { return In(i18n.Locale()).CallStyleQuietDesc() }
+
+// CallStyleQuietDesc returns a localized message.
+func (msgs Messages) CallStyleQuietDesc() string {
+	return Catalog.Format(msgs.locale, "callStyleQuietDesc", nil)
+}
+
+// CallStyleSoft returns a localized message.
+func CallStyleSoft() string { return In(i18n.Locale()).CallStyleSoft() }
+
+// CallStyleSoft returns a localized message.
+func (msgs Messages) CallStyleSoft() string {
+	return Catalog.Format(msgs.locale, "callStyleSoft", nil)
+}
+
+// CallStyleSoftDesc returns a localized message.
+func CallStyleSoftDesc() string { return In(i18n.Locale()).CallStyleSoftDesc() }
+
+// CallStyleSoftDesc returns a localized message.
+func (msgs Messages) CallStyleSoftDesc() string {
+	return Catalog.Format(msgs.locale, "callStyleSoftDesc", nil)
+}
+
+// CallStyleOutlined returns a localized message.
+func CallStyleOutlined() string { return In(i18n.Locale()).CallStyleOutlined() }
+
+// CallStyleOutlined returns a localized message.
+func (msgs Messages) CallStyleOutlined() string {
+	return Catalog.Format(msgs.locale, "callStyleOutlined", nil)
+}
+
+// CallStyleOutlinedDesc returns a localized message.
+func CallStyleOutlinedDesc() string { return In(i18n.Locale()).CallStyleOutlinedDesc() }
+
+// CallStyleOutlinedDesc returns a localized message.
+func (msgs Messages) CallStyleOutlinedDesc() string {
+	return Catalog.Format(msgs.locale, "callStyleOutlinedDesc", nil)
+}
+
+// CallStyleGroupSection returns a localized message.
+func CallStyleGroupSection() string { return In(i18n.Locale()).CallStyleGroupSection() }
+
+// CallStyleGroupSection returns a localized message.
+func (msgs Messages) CallStyleGroupSection() string {
+	return Catalog.Format(msgs.locale, "callStyleGroupSection", nil)
+}
+
+// CallStyleGroupHint returns a localized message.
+func CallStyleGroupHint() string { return In(i18n.Locale()).CallStyleGroupHint() }
+
+// CallStyleGroupHint returns a localized message.
+func (msgs Messages) CallStyleGroupHint() string {
+	return Catalog.Format(msgs.locale, "callStyleGroupHint", nil)
+}
+
+// CallStyleContained returns a localized message.
+func CallStyleContained() string { return In(i18n.Locale()).CallStyleContained() }
+
+// CallStyleContained returns a localized message.
+func (msgs Messages) CallStyleContained() string {
+	return Catalog.Format(msgs.locale, "callStyleContained", nil)
+}
+
+// CallStyleContainedDesc returns a localized message.
+func CallStyleContainedDesc() string { return In(i18n.Locale()).CallStyleContainedDesc() }
+
+// CallStyleContainedDesc returns a localized message.
+func (msgs Messages) CallStyleContainedDesc() string {
+	return Catalog.Format(msgs.locale, "callStyleContainedDesc", nil)
+}
+
+// CallStyleSeparated returns a localized message.
+func CallStyleSeparated() string { return In(i18n.Locale()).CallStyleSeparated() }
+
+// CallStyleSeparated returns a localized message.
+func (msgs Messages) CallStyleSeparated() string {
+	return Catalog.Format(msgs.locale, "callStyleSeparated", nil)
+}
+
+// CallStyleSeparatedDesc returns a localized message.
+func CallStyleSeparatedDesc() string { return In(i18n.Locale()).CallStyleSeparatedDesc() }
+
+// CallStyleSeparatedDesc returns a localized message.
+func (msgs Messages) CallStyleSeparatedDesc() string {
+	return Catalog.Format(msgs.locale, "callStyleSeparatedDesc", nil)
+}
+
 // CallIconSettingsMaster returns a localized message.
 func CallIconSettingsMaster() string { return In(i18n.Locale()).CallIconSettingsMaster() }
 
@@ -952,14 +1064,6 @@ func (msgs Messages) CallIconIntensityLabel() string {
 	return Catalog.Format(msgs.locale, "callIconIntensityLabel", nil)
 }
 
-// CallIconIntensityNone returns a localized message.
-func CallIconIntensityNone() string { return In(i18n.Locale()).CallIconIntensityNone() }
-
-// CallIconIntensityNone returns a localized message.
-func (msgs Messages) CallIconIntensityNone() string {
-	return Catalog.Format(msgs.locale, "callIconIntensityNone", nil)
-}
-
 // CallIconIntensitySoft returns a localized message.
 func CallIconIntensitySoft() string { return In(i18n.Locale()).CallIconIntensitySoft() }
 
@@ -968,12 +1072,20 @@ func (msgs Messages) CallIconIntensitySoft() string {
 	return Catalog.Format(msgs.locale, "callIconIntensitySoft", nil)
 }
 
-// CallIconIntensityClear returns a localized message.
-func CallIconIntensityClear() string { return In(i18n.Locale()).CallIconIntensityClear() }
+// CallIconIntensityStandard returns a localized message.
+func CallIconIntensityStandard() string { return In(i18n.Locale()).CallIconIntensityStandard() }
 
-// CallIconIntensityClear returns a localized message.
-func (msgs Messages) CallIconIntensityClear() string {
-	return Catalog.Format(msgs.locale, "callIconIntensityClear", nil)
+// CallIconIntensityStandard returns a localized message.
+func (msgs Messages) CallIconIntensityStandard() string {
+	return Catalog.Format(msgs.locale, "callIconIntensityStandard", nil)
+}
+
+// CallIconIntensityVivid returns a localized message.
+func CallIconIntensityVivid() string { return In(i18n.Locale()).CallIconIntensityVivid() }
+
+// CallIconIntensityVivid returns a localized message.
+func (msgs Messages) CallIconIntensityVivid() string {
+	return Catalog.Format(msgs.locale, "callIconIntensityVivid", nil)
 }
 
 // CallIconPreviewLabel returns a localized message.

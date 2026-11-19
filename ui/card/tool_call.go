@@ -12,9 +12,25 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// ToolCallStyle controls how a settled resting ToolCall row frames itself.
+// Running, attention, failed, action-bearing and expanded rows always retain
+// their frame.
+type ToolCallStyle uint8
+
+const (
+	// ToolCallQuiet blends settled rows into surrounding prose without a resting
+	// outline; hovering or focusing reveals a subtle surface.
+	ToolCallQuiet ToolCallStyle = iota
+	// ToolCallSoft frames resting rows with a whisper surface tint and hairline.
+	ToolCallSoft
+	// ToolCallOutlined keeps a crisp resting outline around every card.
+	ToolCallOutlined
+)
+
 // ToolIconTone selects an opt-in category accent for resting tool-card icons.
-// Pass ToolIconColor(c.Theme(), tone) to ToolCallOptions.IconColor when the
-// host enables icon tinting, or leave IconColor zero for monochrome resting icons.
+// Pass ToolIconTint(c.Theme(), tone, intensity) or ToolIconColor(c.Theme(), tone)
+// to ToolCallOptions.IconColor when the host enables icon tinting, or leave
+// IconColor zero for monochrome resting icons.
 type ToolIconTone uint8
 
 const (
@@ -45,8 +61,9 @@ func ToolIconTones() []ToolIconTone {
 }
 
 // ToolIconColor returns a theme-aware base tint for a ToolIconTone.
-// ToolCall dampens resting tints into its muted ink register and keeps
-// running, attention and failed states in their semantic colors.
+// ToolCall renders resting IconColor directly so ToolIconTint controls the
+// final strength without double damping, while running, attention and failed
+// states retain their semantic colors.
 func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
 	if t == nil {
 		return ui.Color{}
@@ -154,7 +171,9 @@ type ToolCallOptions struct {
 	RetryField bool
 	// PixelOutline selects RetryField for callers using the earlier preview.
 	// Deprecated: use RetryField.
-	PixelOutline                bool
+	PixelOutline bool
+	// Style controls resting framing for settled rows (ToolCallQuiet default).
+	Style                       ToolCallStyle
 	Detail, Actions, ResultMark func()
 }
 
@@ -164,7 +183,20 @@ type ToolCallOptions struct {
 func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	t := c.Theme()
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
-	fill, edge := ui.Color{}, t.Border.Alpha(.62)
+	var fill, edge ui.Color
+	switch o.Style {
+	case ToolCallSoft:
+		if t.Dark {
+			fill, edge = t.Text.Alpha(.026), t.Border.Alpha(.30)
+		} else {
+			fill, edge = t.Text.Alpha(.022), t.Border.Alpha(.36)
+		}
+	case ToolCallOutlined:
+		edge = t.Border.Alpha(.62)
+	}
+	if o.Busy || o.Actions != nil {
+		edge = t.Border.Alpha(.62)
+	}
 	if showingDetail {
 		if t.Dark {
 			fill = t.Surface.Alpha(.42)
@@ -189,7 +221,11 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		}
 		edge = t.Border.Mix(t.Warning, .48)
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(8).Background(fill).Border(1, edge).Role(ui.RoleGroup)
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(8).Role(ui.RoleGroup)
+	if o.Style == ToolCallQuiet && !showingDetail && !o.Failed && !o.Attention && !o.Busy && o.Actions == nil && o.Detail != nil && root.Hovered() {
+		edge = t.Border.Alpha(.38)
+	}
+	root.Background(fill).Border(1, edge)
 	if showingDetail {
 		shade := float32(.045)
 		if t.Dark {
@@ -251,10 +287,10 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if expanded == nil {
 		openness = 0
 	}
-	return toolCallHeader(c, expanded, o, openness, nil)
+	return toolCallHeader(c, expanded, o, openness, "", nil)
 }
 
-func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, filters func()) ui.Element {
+func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func()) ui.Element {
 	t := c.Theme()
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	ink := t.TextMuted
@@ -309,7 +345,15 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		statusLabel = status.SessionStatusText(c, status.SessionUnknown)
 	}
 	hovered := disclose && head.Hovered()
-	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, statusLabel, o.Elapsed}, " "))).Radius(7)
+	fullSummary := o.Summary
+	if failureText != "" {
+		if fullSummary != "" {
+			fullSummary += " · " + failureText
+		} else {
+			fullSummary = failureText
+		}
+	}
+	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, fullSummary, statusLabel, o.Elapsed}, " "))).Radius(7)
 	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).Radius(7).AlignItems(ui.Center)
 	if hovered {
 		wash := float32(.036)
@@ -331,13 +375,9 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	}
 	iconInk := t.TextMuted.Alpha(.88)
 	if o.IconColor.A != 0 && !(o.Busy && retry) {
-		if t.Dark {
-			iconInk = o.IconColor.Mix(t.TextMuted, .52)
-		} else {
-			iconInk = o.IconColor.Mix(t.TextMuted, .48)
-		}
+		iconInk = o.IconColor
 		if hovered || showingDetail {
-			iconInk = o.IconColor.Mix(t.TextMuted, .24)
+			iconInk = o.IconColor.Mix(t.Text, .14)
 		}
 	} else if hovered || showingDetail {
 		iconInk = t.Text.Mix(t.TextMuted, .32)
@@ -372,19 +412,46 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		}
 		name := ui.Text(c, o.Name).FontSize(13).FontWeight(600).TextColor(nameInk).
 			Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
+		expandedView := (useExternalOpenness && openness > .5) || (!useExternalOpenness && showingDetail)
 		summary := o.Summary
-		if o.ExpandedSummary != "" && ((useExternalOpenness && openness > .5) || (!useExternalOpenness && showingDetail)) {
+		if o.ExpandedSummary != "" && expandedView {
 			summary = o.ExpandedSummary
 		}
+		showFailure := failureText != "" && (!expandedView || o.ExpandedSummary == "")
+		dangerInk := t.Danger.Mix(t.Text, .14)
 		if filters == nil {
-			ui.Text(c, summary).FontSize(12).TextColor(summaryInk).Basis(0).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(summary)
+			if showFailure {
+				ui.Row(c).Basis(0).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(fullSummary).Children(func() {
+					if summary != "" {
+						ui.Text(c, summary).FontSize(12).TextColor(summaryInk).MinWidth(0).SingleLine().Ellipsis("…")
+						ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted.Alpha(.72)).Shrink(0)
+					}
+					ui.Text(c, failureText).FontSize(12).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
+				})
+			} else {
+				ui.Text(c, summary).FontSize(12).TextColor(summaryInk).Basis(0).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(summary)
+			}
 		} else {
 			face.Padding(0, 8).PaddingStart(10)
 			name.Width(min(nameWidth, toolGroupNameWidth(c, o.Name))).MaxWidthPercent(23)
-			if summary != "" {
+			if summary != "" || showFailure {
+				tip := summary
+				maxPct := float32(24)
+				if showFailure {
+					tip = fullSummary
+					maxPct = 34
+				}
 				ui.Row(c.Key("group-count")).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06)).
-					MaxWidthPercent(24).MinWidth(0).AlignItems(ui.Center).Tooltip(summary).Children(func() {
-					ui.Text(c, summary).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(summaryInk).MinWidth(0).SingleLine().Ellipsis("…")
+					MaxWidthPercent(maxPct).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(tip).Children(func() {
+					if summary != "" {
+						ui.Text(c, summary).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(summaryInk).MinWidth(0).SingleLine().Ellipsis("…")
+					}
+					if showFailure {
+						if summary != "" {
+							ui.Text(c, "·").FontSize(11).TextColor(t.TextMuted.Alpha(.72)).Shrink(0)
+						}
+						ui.Text(c, failureText).FontSize(11).FontWeight(600).FontFeatures("tnum").TextColor(dangerInk).Shrink(0).SingleLine()
+					}
 				})
 			}
 			filters()
@@ -430,17 +497,17 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 				o.ResultMark()
 			case !success && o.StatusIcon != nil:
 				ui.Icon(c, o.StatusIcon).Size(16, 16).TextColor(ink).AccessHidden(true)
-			case !success && !o.Failed && !o.Attention && o.StatusColor.A != 0:
+			case !success && !o.Failed && !o.Attention && failureText == "" && o.StatusColor.A != 0:
 				ui.Box(c).Size(7, 7).Radius(3.5).Background(ink)
+			case !success && !o.Failed && !o.Attention && failureText == "" && o.Status == "":
+				ui.Icon(c, icons.CircleDashed()).Size(13, 13).TextColor(t.TextMuted.Alpha(.78)).AccessHidden(true)
 			default:
 				tone := status.SessionIdle
 				switch {
-				case o.Failed:
-					tone = status.SessionError
 				case o.Attention:
 					tone = status.SessionWaiting
-				case !success && o.Status == "":
-					tone = status.SessionUnknown
+				case o.Failed || failureText != "":
+					tone = status.SessionError
 				}
 				status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Label: o.Status}).AccessHidden(true)
 			}

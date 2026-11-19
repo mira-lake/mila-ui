@@ -451,3 +451,41 @@ func TestEmbeddedBlockSizesContentAndKeepsStandardButtonRoles(t *testing.T) {
 		t.Fatalf("find controls clipped in embedded reader: %v in %v", panel, body.Bounds)
 	}
 }
+
+func TestEmbeddedCodeBlockDiffHunkAndOLEDAdaptiveBorder(t *testing.T) {
+	var s codeblock.CodeBlockState
+	diff := "@@ -1,2 +1,2 @@\n-old\n+new\n"
+	oled := ui.DarkTheme()
+	oled.Background = ui.RGB(0, 0, 0)
+	oled.Surface = ui.RGB(0, 0, 0)
+	oled.Border = ui.RGB(120, 120, 120)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(oled)
+		ui.Column(c).Fill().Background(oled.Background).Padding(12).Children(func() {
+			codeblock.CodeBlock(c, &s, diff, codeblock.CodeBlockOptions{
+				Embedded: true, Controls: true, Copy: true, Title: "patch.diff", Language: "diff", MaxHeight: 160,
+			})
+		})
+	}, 400, 220)
+	// Managed diff theme should tint @@ hunk headers (TokenKeyword) cool blue rather than red.
+	hunkColor := s.Editor().Theme.Tokens[editor.TokenKeyword].Color
+	if hunkColor.B <= hunkColor.R {
+		t.Fatalf("diff @@ hunk color should be cool blue, got %v", hunkColor)
+	}
+	// Unfocused read-only CodeBlock suppresses stray MatchingBracket outline (alpha 0, non-zero sentinel).
+	if s.Editor().Theme.MatchingBracket.A != 0 || s.Editor().Theme.MatchingBracket == (ui.Color{}) {
+		t.Fatalf("unfocused read-only MatchingBracket should be transparent sentinel, got %v", s.Editor().Theme.MatchingBracket)
+	}
+	// Pointer identity stays stable across unchanged frames.
+	firstSyntax := s.Editor().Theme
+	tt.Frame()
+	if s.Editor().Theme != firstSyntax {
+		t.Fatal("derived diff/unfocused syntax theme was rebuilt on unchanged frame")
+	}
+	// Embedded block on pure-black OLED canvas must paint a visible outer hairline.
+	img := tt.Image()
+	bg := img.RGBAAt(2, 2)
+	if img.RGBAAt(200, 12) == bg {
+		t.Fatal("embedded CodeBlock lost its adaptive hairline border on pure-black OLED background")
+	}
+}

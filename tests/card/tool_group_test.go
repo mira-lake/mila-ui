@@ -286,3 +286,58 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 		t.Fatal("removed category left the group filtered")
 	}
 }
+
+func TestToolGroupStylesAndFailureSurfacing(t *testing.T) {
+	renderStyle := func(style card.ToolGroupStyle) []byte {
+		var group card.ToolGroupState
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(ui.DarkTheme())
+			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Children(func() {
+				card.ToolGroup(c, &group, card.ToolGroupOptions{
+					Style:  style,
+					Header: card.ToolCallOptions{Name: "Execution", Summary: "Calls · 2", Status: "Done", Succeeded: true},
+					Rows: func() {
+						card.ToolCall(c.Key("r1"), nil, card.ToolCallOptions{Name: "Read", Summary: "a.go", Succeeded: true})
+						card.ToolCall(c.Key("r2"), nil, card.ToolCallOptions{Name: "Edit", Summary: "b.go", Succeeded: true})
+					},
+				})
+			})
+		}, 420, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		return bytes.Clone(tt.Image().Pix)
+	}
+	if bytes.Equal(renderStyle(card.ToolGroupContained), renderStyle(card.ToolGroupSeparated)) {
+		t.Fatal("ToolGroupContained and ToolGroupSeparated rendered identically")
+	}
+
+	// Collapsed group surfaces FailureText inside the header and keeps Attention independent.
+	var group card.ToolGroupState
+	attention := false
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(ui.DarkTheme())
+		ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Children(func() {
+			card.ToolGroup(c, &group, card.ToolGroupOptions{
+				Header: card.ToolCallOptions{
+					Name:            "Execution",
+					Summary:         "Calls · 4",
+					ExpandedSummary: "Calls · 4",
+					Status:          "Done",
+					Succeeded:       !attention,
+					Attention:       attention,
+					HideStatusText:  true,
+				},
+				FailureText:   "1 failed",
+				FollowingText: true,
+				Rows:          func() { ui.Text(c, "Child row") },
+			})
+		})
+	}, 420, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	if !tt.HasText("1 failed") {
+		t.Fatalf("collapsed group did not surface FailureText: %v", tt.Texts())
+	}
+	collapsedNoAttn := bytes.Clone(tt.Image().Pix)
+	attention = true
+	tt.Frame()
+	if bytes.Equal(collapsedNoAttn, tt.Image().Pix) {
+		t.Fatal("FailureText masked Attention visual state on collapsed group")
+	}
+}

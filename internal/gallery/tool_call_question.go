@@ -180,7 +180,7 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	case questionSkipped:
 		status = "callAskSkipped"
 	case questionQueued:
-		answer, status, o.StatusIcon = r.submitted, "callAskQueued", icons.CircleSmall()
+		answer, status, o.StatusIcon = r.submitted, "callAskQueued", icons.Circle()
 	case questionDelivered:
 		answer, status = r.submitted, r.receipt
 	}

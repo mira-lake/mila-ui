@@ -24,6 +24,11 @@ type CodeBlockState struct {
 	copiedAt                     time.Time
 	language                     string
 	appearance                   AppearanceState
+	derivedSyntax                *editor.Theme
+	derivedBase                  *editor.Theme
+	derivedDiff                  bool
+	derivedFocused               bool
+	derivedFocusColor            ui.Color
 	highlights                   []CodeLineRange
 	highlightLines               int
 	highlightColor               ui.Color

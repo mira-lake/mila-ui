@@ -112,17 +112,55 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 		root.Radius(5).Border(1, t.Border.Alpha(.64))
 	}
 	if o.Embedded {
-		edge := t.Border.Alpha(.28)
-		if t.Dark {
-			edge = t.Border.Alpha(.22)
+		parent := c.Theme()
+		oledBlack := parent.Dark && parent.Background.R <= 12 && parent.Background.G <= 12 && parent.Background.B <= 12
+		edge := t.Border.Alpha(.24)
+		if oledBlack {
+			edge = t.Border.Alpha(.34)
+		} else if t.Dark {
+			edge = t.Border.Alpha(.18)
 		}
 		root.Radius(6).Border(1, edge)
 	}
+	focused := root.FocusWithin()
+	effectiveSyntax := syntax
+	if o.Theme == nil {
+		diffLang := strings.EqualFold(o.Language, "diff")
+		if !diffLang {
+			if l := s.view.Buffer.Language(); l != nil && strings.EqualFold(l.Name, "diff") {
+				diffLang = true
+			}
+		}
+		if diffLang || !focused {
+			if s.derivedSyntax == nil || s.derivedBase != syntax || s.derivedDiff != diffLang || s.derivedFocused != focused || s.derivedFocusColor != t.Focus {
+				cloned := *syntax
+				if diffLang {
+					// Keep diff @@ hunk headers in calm cool metadata ink so red stays
+					// reserved for deleted lines and failure semantics.
+					cloned.Tokens[editor.TokenKeyword].Color = t.Focus.Mix(t.TextMuted, .18)
+				}
+				if !focused {
+					// Suppress stray bracket-match outlines while the read-only block
+					// does not hold focus (non-zero color with zero alpha avoids
+					// editor.Theme's zero-value fallback).
+					cloned.MatchingBracket = ui.Color{R: 1}
+				}
+				s.derivedSyntax = &cloned
+				s.derivedBase = syntax
+				s.derivedDiff = diffLang
+				s.derivedFocused = focused
+				s.derivedFocusColor = t.Focus
+			}
+			effectiveSyntax = s.derivedSyntax
+		}
+	}
+	s.view.Theme = effectiveSyntax
+	quietToolbar := o.Embedded && !root.Hovered() && !focused
 	root.Children(func() {
 		var find ui.Element
 		if !o.HideHeader {
 			c.Key("header")
-			find = codeBlockHeader(c, s, o, o.FollowOutput && !follow && !s.atEnd())
+			find = codeBlockHeader(c, s, o, o.FollowOutput && !follow && !s.atEnd(), quietToolbar)
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
 			if o.Controls && !o.HideHeader {
@@ -154,7 +192,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	return root
 }
 
-func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showLatest bool) (find ui.Element) {
+func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showLatest, quietToolbar bool) (find ui.Element) {
 	t := c.Theme()
 	copyLabel, copiedLabel := i18n.Text(c, "codeBlockCopy", nil), i18n.Text(c, "codeBlockCopied", nil)
 	now, services, original := c.Now(), c.Services(), s.source
@@ -169,7 +207,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 		row.MinHeight(28).Padding(2, 8).Gap(6)
 	}
 	if o.Embedded && !(o.Collapsible && s.Collapsed) {
-		row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.22))
+		row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.20))
 	}
 	row.Children(func() {
 		if o.Compact {
@@ -202,7 +240,11 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 			}
 			ui.Text(c, language).FontSize(langSize).TextColor(langInk).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		}
-		ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center).Children(func() {
+		tools := ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center)
+		if quietToolbar && !copied {
+			tools.Opacity(.42)
+		}
+		tools.Children(func() {
 			button := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {
 				if o.Compact && o.Title != "" {
 					label += " · " + o.Title

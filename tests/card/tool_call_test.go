@@ -236,3 +236,38 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCallStylesFrameSettledAndActiveStates(t *testing.T) {
+	var cur card.ToolCallOptions
+	ttt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(ui.DarkTheme())
+		ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Children(func() {
+			card.ToolCall(c, nil, cur)
+		})
+	}, 360, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	render := func(o card.ToolCallOptions) []byte {
+		cur = o
+		ttt.Frame()
+		return bytes.Clone(ttt.Image().Pix)
+	}
+	quiet := render(card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
+	soft := render(card.ToolCallOptions{Style: card.ToolCallSoft, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
+	outlined := render(card.ToolCallOptions{Style: card.ToolCallOutlined, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
+	if bytes.Equal(quiet, soft) || bytes.Equal(quiet, outlined) || bytes.Equal(soft, outlined) {
+		t.Fatal("ToolCallQuiet, ToolCallSoft and ToolCallOutlined should produce distinct resting surfaces")
+	}
+	// Quiet settled rows should blend seamlessly with the canvas along their top border edge.
+	cur = card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true}
+	ttt.Frame()
+	img := ttt.Image()
+	bg := img.RGBAAt(4, 4)
+	if img.RGBAAt(180, 12) != bg {
+		t.Fatalf("ToolCallQuiet settled row painted a resting top border: got %v want bg %v", img.RGBAAt(180, 12), bg)
+	}
+	// Active/failed states must still paint a frame even under ToolCallQuiet.
+	cur = card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Command", Summary: "go test", Icon: icons.Terminal(), Failed: true}
+	ttt.Frame()
+	if ttt.Image().RGBAAt(180, 12) == bg {
+		t.Fatal("failed ToolCallQuiet row lost its resting frame")
+	}
+}

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	_ "embed"
+	"math"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -30,7 +31,7 @@ func applyToolCallOutcome(c *ui.Context, o *card.ToolCallOptions, outcome string
 	case "completed", "succeeded":
 		o.Succeeded = true
 	case "submitted", "accepted":
-		o.StatusIcon = icons.CircleSmall()
+		o.StatusIcon = icons.Circle()
 		o.HideStatusText = outcome == "submitted"
 	case "recorded":
 		o.HideStatusText = true
@@ -41,7 +42,7 @@ func applyToolCallOutcome(c *ui.Context, o *card.ToolCallOptions, outcome string
 	case "approved":
 		o.StatusColor = c.Theme().Success.Mix(c.Theme().TextMuted, .18)
 	case "denied":
-		o.StatusColor = c.Theme().Danger.Mix(c.Theme().TextMuted, .28)
+		o.StatusIcon = icons.CircleSlash()
 	case "failed":
 		o.Failed = true
 	default:
@@ -105,9 +106,9 @@ var toolCallStateGroups = []struct {
 	}},
 }
 
-func (r toolCallSpecimen) card(c *ui.Context) {
+func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	o := card.ToolCallOptions{Name: text(r.tool), Icon: r.icon(), IconColor: toolCallIconColor(c.Theme(), r.kind), Summary: r.summary}
+	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text(r.tool), Icon: r.icon(), IconColor: toolCallIconColor(c.Theme(), r.kind), Summary: r.summary}
 	if r.status != "" {
 		o.Status = text(r.status)
 	}
@@ -115,6 +116,7 @@ func (r toolCallSpecimen) card(c *ui.Context) {
 		for _, entry := range stoppedCommands {
 			if source, _ := stoppedToolOutcome(entry.Item.Status); source == key {
 				head := entry.header(c.Locale())
+				head.NameWidth = nameWidth
 				head.IconColor = entry.iconColor(c.Theme())
 				card.ToolCall(c, nil, head)
 				return
@@ -131,9 +133,21 @@ func (r toolCallSpecimen) card(c *ui.Context) {
 	card.ToolCall(c, nil, o)
 }
 
+func toolCallStatesNameWidth(c *ui.Context) float32 {
+	var width float32
+	for _, group := range toolCallStateGroups {
+		for _, row := range group.rows {
+			w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), row.tool), Font: c.Theme().Font, Size: 13, Weight: 600})
+			width = max(width, float32(math.Ceil(float64(w))))
+		}
+	}
+	return width + 2
+}
+
 func renderToolCallStates(c *ui.Context) {
 	t := c.Theme()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
+	nameWidth := toolCallStatesNameWidth(c)
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(26).Children(func() {
 		for _, group := range toolCallStateGroups {
 			ui.Column(c.Key(group.title)).FillWidth().MinWidth(0).Gap(10).Children(func() {
@@ -142,7 +156,7 @@ func renderToolCallStates(c *ui.Context) {
 				})
 				for _, row := range group.rows {
 					ui.Row(c.Key(row.outcome)).FillWidth().MinWidth(0).Wrap().GapX(20).GapY(6).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Basis(308).Grow(1).MinWidth(0).Children(func() { row.card(c) })
+						ui.Column(c).Basis(308).Grow(1).MinWidth(0).Children(func() { row.card(c, nameWidth) })
 						ui.Column(c).Basis(235).Grow(1).MinWidth(0).Gap(2).Children(func() {
 							ui.Text(c, text(row.title)).FontSize(13).FontWeight(600)
 							ui.Text(c, text(row.meaning)).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted)

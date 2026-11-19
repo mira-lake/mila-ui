@@ -488,14 +488,18 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	case "tool-call-states":
 		// The directory tile shows the waiting, allowed and denied cards together.
+		nameWidth := toolCallStatesNameWidth(c)
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 			for _, row := range toolCallStateGroups[1].rows {
-				row.card(c.Key(row.outcome))
+				row.card(c.Key(row.outcome), nameWidth)
 			}
 		})
 		return
 	case "tool-call-groups":
-		o := groupHeader(c, groupRecording[1:len(groupRecording)-1], true)
+		o, failureText := groupHeader(c, groupRecording[1:len(groupRecording)-1], true)
+		if failureText != "" {
+			o.Summary += " · " + failureText
+		}
 		card.ToolCall(c, nil, o)
 		return
 	case "tool-call-effects":

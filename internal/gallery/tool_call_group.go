@@ -103,7 +103,7 @@ func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter 
 	return filters
 }
 
-func groupHeader(c *ui.Context, events []sessionEntry, settled bool) card.ToolCallOptions {
+func groupHeader(c *ui.Context, events []sessionEntry, settled bool) (card.ToolCallOptions, string) {
 	count, failures, running := 0, 0, 0
 	for _, e := range events {
 		if sessionRunning(e.Item.Status) {
@@ -122,9 +122,9 @@ func groupHeader(c *ui.Context, events []sessionEntry, settled bool) card.ToolCa
 	if running > 0 {
 		countText = galleryText(c.Locale(), "callGroupRunning", map[string]any{"count": running}) + " · " + countText
 	}
-	summary := countText
+	var failureText string
 	if failures > 0 {
-		summary += " · " + galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": failures})
+		failureText = galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": failures})
 	}
 	status := "callInventoryRecorded"
 	if running > 0 {
@@ -133,8 +133,8 @@ func groupHeader(c *ui.Context, events []sessionEntry, settled bool) card.ToolCa
 		status = "callDone"
 	}
 	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), IconColor: toolCallIconColor(c.Theme(), toolIconThink),
-		Summary: summary, ExpandedSummary: countText, Status: galleryText(c.Locale(), status),
-		Succeeded: settled && running == 0, HideStatusText: true, Busy: running > 0}
+		Summary: countText, ExpandedSummary: countText, Status: galleryText(c.Locale(), status),
+		Succeeded: settled && running == 0, HideStatusText: true, Busy: running > 0}, failureText
 }
 
 const groupArrivalStep = 1600 * time.Millisecond
@@ -225,11 +225,11 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 		for _, row := range d.rows {
 			reading = reading || row.open
 		}
-		header := groupHeader(c, items, next == 0)
+		header, failureText := groupHeader(c, items, next == 0)
 		if len(reveals) > 0 {
 			header.Status, header.Attention, header.Succeeded = galleryText(c.Locale(), "callWaiting"), true, false
 		}
-		card.ToolGroup(c.Key(d.source), &d.group, card.ToolGroupOptions{Header: header, RevealIDs: reveals,
+		card.ToolGroup(c.Key(d.source), &d.group, card.ToolGroupOptions{Header: header, FailureText: failureText, RevealIDs: reveals,
 			Filters: groupFilters(c.Locale(), items), FilterLabel: galleryText(c.Locale(), "callGroupCategories"), MoreLabel: galleryText(c.Locale(), "callGroupMore"),
 			FollowingText: following, Reading: reading, Rows: func() {
 				nameWidth := sessionToolNameWidth(c)

@@ -352,7 +352,7 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 // reader filters the stage down to a single kind of activity.
 func sessionToolNameWidth(c *ui.Context) float32 {
 	var width float32
-	for _, key := range []string{"callTraceRead", "callTraceSearch", "callCommand", "callHeadListName", "callHeadEditName", "callHeadApproachName", "callHeadMcpName", "callHeadImageViewName"} {
+	for _, key := range []string{"callTraceRead", "callTraceSearch", "callCommand", "callHeadListName", "callHeadEditName", "callHeadApproachName", "callHeadMcpName", "callHeadImageViewName", "callHeadPermissionName"} {
 		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), key), Font: c.Theme().Font, Size: 13, Weight: 600})
 		width = max(width, float32(math.Ceil(float64(w))))
 	}

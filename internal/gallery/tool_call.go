@@ -57,7 +57,11 @@ const (
 
 func toolCallElapsed(elapsed time.Duration) string {
 	if elapsed >= time.Minute {
-		return timer.FormatDuration(elapsed, timer.Clock)
+		formatted := timer.FormatDuration(elapsed, timer.Clock)
+		if elapsed < 10*time.Minute && strings.HasPrefix(formatted, "0") {
+			return formatted[1:]
+		}
+		return formatted
 	}
 	tenths := max(0, elapsed) / (100 * time.Millisecond)
 	return fmt.Sprintf("%d.%d s", tenths/10, tenths%10)
