@@ -1014,7 +1014,7 @@ func TestRecordedRetryReplaysWithoutChangingTheReceipt(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, waitLabel); !ok {
 		t.Fatal("closing stopped the active retry")
 	}
-	tt.Advance(3 * time.Second)
+	tt.Advance(7 * time.Second)
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !m.retry.sent {
 		t.Fatal("recorded delivery did not settle the same row")
 	}

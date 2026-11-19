@@ -39,9 +39,9 @@ type ToolCallOptions struct {
 	HideStatusText                     bool
 	// CompactionField gives the disclosure the pixel surface used for context compaction.
 	CompactionField bool
-	// PixelOrbit renders busy activity as a traveling arc of separated squares in
-	// the status slot. The rest of the row stays still.
-	PixelOrbit                  bool
+	// PixelOutline replaces the busy outline highlight with a short trail of
+	// neutral gray squares. Open cards carry the trail around their heading.
+	PixelOutline                bool
 	Detail, Actions, ResultMark func()
 }
 
@@ -57,9 +57,9 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(6).Background(fill).Border(1, edge).Role(ui.RoleGroup)
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
-	activeOutline := o.Busy && !o.CompactionField && !o.PixelOrbit
+	activeOutline := o.Busy && (!o.CompactionField || o.PixelOutline)
 	if activeOutline && !showingDetail {
-		toolCallActivity(c, root)
+		toolCallActivity(c, root, o.PixelOutline)
 	}
 	return root.Children(func() {
 		var disclosure *bool
@@ -110,10 +110,10 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if disclose && head.Hovered() {
 		head.Background(t.Text.Alpha(.032))
 	}
-	if o.CompactionField && !o.PixelOrbit {
+	if o.CompactionField && !o.PixelOutline {
 		button.SummaryField(c, head, o.Busy)
-	} else if o.Busy && showingDetail && !o.PixelOrbit {
-		toolCallActivity(c, head)
+	} else if o.Busy && showingDetail {
+		toolCallActivity(c, head, o.PixelOutline)
 	}
 	head.Children(func() {
 		nameWidth := o.NameWidth
@@ -144,10 +144,12 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 		}
 		ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
 			switch {
-			case o.Busy && o.PixelOrbit:
-				toolCallPixelOrbit(c)
 			case o.Busy:
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: t.Focus}).AccessHidden(true)
+				ink := t.Focus
+				if o.PixelOutline {
+					ink = toolCallGray(t.TextMuted)
+				}
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: ink}).AccessHidden(true)
 			case success && o.ResultMark != nil:
 				o.ResultMark()
 			case !success && o.StatusIcon != nil:

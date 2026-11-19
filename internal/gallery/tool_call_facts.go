@@ -89,7 +89,7 @@ func (p *capacityRetryReplay) render(c *ui.Context, row *sessionRowState, o card
 	now := c.Now()
 	if p.requested {
 		p.requested = false
-		p.until = now.Add(time.Duration(r.DelaySeconds) * 4 * time.Second)
+		p.until = now.Add(time.Duration(r.DelaySeconds) * 8 * time.Second)
 	}
 	if r.sent && now.Before(p.until) {
 		r.waiting, r.sent = true, false
@@ -102,7 +102,7 @@ func (p *capacityRetryReplay) render(c *ui.Context, row *sessionRowState, o card
 	o.Attention = false
 	o.Busy = r.waiting
 	o.Succeeded = r.sent
-	o.PixelOrbit = true
+	o.PixelOutline = true
 	if r.waiting {
 		o.Status = galleryText(c.Locale(), "callRetryActive")
 		o.HideStatusText = true
