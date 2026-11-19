@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ToolCallStyle controls how a settled resting ToolCall row frames itself.
@@ -60,46 +59,56 @@ func ToolIconTones() []ToolIconTone {
 	}
 }
 
-// ToolIconColor returns a theme-aware base tint for a ToolIconTone.
+// ToolIconColor returns a theme-aware vivid (100%) base tint for a ToolIconTone.
 // ToolCall renders resting IconColor directly so ToolIconTint controls the
-// final strength without double damping, while running, attention and failed
-// states retain their semantic colors.
+// final strength from quiet (20%) through balanced (60%) to vivid (100%)
+// without double damping, while running, attention and failed states retain
+// their semantic colors.
 func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
 	if t == nil {
 		return ui.Color{}
 	}
 	switch tone {
 	case ToolIconInspect:
-		return t.Focus
+		if t.Dark {
+			return ui.Hex("#5ca8ff")
+		}
+		return ui.Hex("#1a6cd1")
 	case ToolIconMutate:
-		return theme.Colors(t.Dark).Brand
+		if t.Dark {
+			return ui.Hex("#f07448")
+		}
+		return ui.Hex("#c94a24")
 	case ToolIconExecute:
-		return t.Success
+		if t.Dark {
+			return ui.Hex("#4fd18b")
+		}
+		return ui.Hex("#1d8a52")
 	case ToolIconThink:
 		if t.Dark {
-			return ui.Hex("#b59fd6")
+			return ui.Hex("#b884ff")
 		}
-		return ui.Hex("#6d5594")
+		return ui.Hex("#7445bd")
 	case ToolIconTeal:
 		if t.Dark {
-			return ui.Hex("#79b4b1")
+			return ui.Hex("#45cdc4")
 		}
-		return ui.Hex("#2d6f6c")
+		return ui.Hex("#11807a")
 	case ToolIconSand:
 		if t.Dark {
-			return ui.Hex("#c7a77e")
+			return ui.Hex("#e5aa56")
 		}
-		return ui.Hex("#85643b")
+		return ui.Hex("#a66a19")
 	case ToolIconIndigo:
 		if t.Dark {
-			return ui.Hex("#8ea2dc")
+			return ui.Hex("#7896ff")
 		}
-		return ui.Hex("#465899")
+		return ui.Hex("#3b55c4")
 	case ToolIconMoss:
 		if t.Dark {
-			return ui.Hex("#a4b882")
+			return ui.Hex("#98cc52")
 		}
-		return ui.Hex("#586d37")
+		return ui.Hex("#58821d")
 	default:
 		return ui.Color{}
 	}

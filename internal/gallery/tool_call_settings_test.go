@@ -59,20 +59,25 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("expected Separated group style, got %v", s.groupStyle)
 	}
 
-	// ElasticSlider (20..100) scales resting colors from 20% soft to 100% full tone.
-	if _, ok := tt.AccessByRole(ui.RoleSlider, "Tint intensity"); !ok {
+	// ElasticSlider (20..100) responds to direct track clicks and scales resting colors from 20% soft to 100% vivid.
+	sl, ok := tt.AccessByRole(ui.RoleSlider, "Tint intensity")
+	if !ok {
 		t.Fatal("missing Tint intensity elastic slider")
 	}
-	s.intensity = 100
-	tt.Frame()
+	tt.ClickAt(sl.Bounds.X+sl.Bounds.W*0.98, sl.Bounds.Y+sl.Bounds.H/2)
+	if s.intensity != 100 {
+		t.Fatalf("clicking right end of intensity slider set %v, want 100", s.intensity)
+	}
 	if got, want := s.colorForCategory(dark, "read"), card.ToolIconColor(dark, card.ToolIconInspect); got != want {
 		t.Fatalf("100%% intensity should equal full ToolIconColor, got %v want %v", got, want)
 	}
 	if !tt.HasText("100%") {
 		t.Fatalf("100%% intensity should update readout: %v", tt.Texts())
 	}
-	s.intensity = minToolIconIntensity
-	tt.Frame()
+	tt.ClickAt(sl.Bounds.X+sl.Bounds.W*0.02, sl.Bounds.Y+sl.Bounds.H/2)
+	if s.intensity != minToolIconIntensity {
+		t.Fatalf("clicking left end of intensity slider set %v, want %v", s.intensity, minToolIconIntensity)
+	}
 	if got, want := s.colorForCategory(dark, "read"), card.ToolIconTint(dark, card.ToolIconInspect, float32(minToolIconIntensity/100)); got != want {
 		t.Fatalf("20%% intensity = %v, want %v", got, want)
 	}

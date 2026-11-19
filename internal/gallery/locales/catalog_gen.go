@@ -1926,78 +1926,6 @@ func (msgs Messages) CallStoryTitle() string {
 	return Catalog.Format(msgs.locale, "callStoryTitle", nil)
 }
 
-// CallStoryScenario returns a localized message.
-func CallStoryScenario() string { return In(i18n.Locale()).CallStoryScenario() }
-
-// CallStoryScenario returns a localized message.
-func (msgs Messages) CallStoryScenario() string {
-	return Catalog.Format(msgs.locale, "callStoryScenario", nil)
-}
-
-// CallStoryOpening returns a localized message.
-func CallStoryOpening() string { return In(i18n.Locale()).CallStoryOpening() }
-
-// CallStoryOpening returns a localized message.
-func (msgs Messages) CallStoryOpening() string {
-	return Catalog.Format(msgs.locale, "callStoryOpening", nil)
-}
-
-// CallStoryOpeningBody returns a localized message.
-func CallStoryOpeningBody() string { return In(i18n.Locale()).CallStoryOpeningBody() }
-
-// CallStoryOpeningBody returns a localized message.
-func (msgs Messages) CallStoryOpeningBody() string {
-	return Catalog.Format(msgs.locale, "callStoryOpeningBody", nil)
-}
-
-// CallStoryActivity returns a localized message.
-func CallStoryActivity() string { return In(i18n.Locale()).CallStoryActivity() }
-
-// CallStoryActivity returns a localized message.
-func (msgs Messages) CallStoryActivity() string {
-	return Catalog.Format(msgs.locale, "callStoryActivity", nil)
-}
-
-// CallStoryActivityBody returns a localized message.
-func CallStoryActivityBody() string { return In(i18n.Locale()).CallStoryActivityBody() }
-
-// CallStoryActivityBody returns a localized message.
-func (msgs Messages) CallStoryActivityBody() string {
-	return Catalog.Format(msgs.locale, "callStoryActivityBody", nil)
-}
-
-// CallStoryDecision returns a localized message.
-func CallStoryDecision() string { return In(i18n.Locale()).CallStoryDecision() }
-
-// CallStoryDecision returns a localized message.
-func (msgs Messages) CallStoryDecision() string {
-	return Catalog.Format(msgs.locale, "callStoryDecision", nil)
-}
-
-// CallStoryDecisionBody returns a localized message.
-func CallStoryDecisionBody() string { return In(i18n.Locale()).CallStoryDecisionBody() }
-
-// CallStoryDecisionBody returns a localized message.
-func (msgs Messages) CallStoryDecisionBody() string {
-	return Catalog.Format(msgs.locale, "callStoryDecisionBody", nil)
-}
-
-// CallStoryClose returns a localized message.
-func CallStoryClose() string { return In(i18n.Locale()).CallStoryClose() }
-
-// CallStoryClose returns a localized message.
-func (msgs Messages) CallStoryClose() string {
-	return Catalog.Format(msgs.locale, "callStoryClose", nil)
-}
-
-// CallStoryCloseBody returns a localized message.
-func CallStoryCloseBody() string { return In(i18n.Locale()).CallStoryCloseBody() }
-
-// CallStoryCloseBody returns a localized message.
-func (msgs Messages) CallStoryCloseBody() string {
-	return Catalog.Format(msgs.locale, "callStoryCloseBody", nil)
-}
-
 // CallInventoryEquivalent returns a localized message.
 func CallInventoryEquivalent() string { return In(i18n.Locale()).CallInventoryEquivalent() }
 
@@ -38452,14 +38380,6 @@ func CallStoryReset() string { return In(i18n.Locale()).CallStoryReset() }
 // CallStoryReset returns a localized message.
 func (msgs Messages) CallStoryReset() string {
 	return Catalog.Format(msgs.locale, "callStoryReset", nil)
-}
-
-// CallStoryContractHeading returns a localized message.
-func CallStoryContractHeading() string { return In(i18n.Locale()).CallStoryContractHeading() }
-
-// CallStoryContractHeading returns a localized message.
-func (msgs Messages) CallStoryContractHeading() string {
-	return Catalog.Format(msgs.locale, "callStoryContractHeading", nil)
 }
 
 // CallStoryPreviewPrompt returns a localized message.

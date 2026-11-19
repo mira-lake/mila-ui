@@ -614,11 +614,11 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 				t.Fatalf("%s expected the folded pie group with its failure badge, ok=%v expanded=%v", tc.name, ok, g8Group.Expanded)
 			}
 
-			// Narrow layouts keep the narrative contract inside the page.
-			for _, part := range toolCallNarrative {
-				r, found := tt.Find(text(part.body))
+			// Narrow layouts keep the conversation and closing reply inside the page.
+			for _, snippet := range []string{script.events[0].Text, script.events[script.final].Text} {
+				r, found := tt.Find(snippet)
 				if !found || r.X < 0 || r.X+r.W > float32(tc.width)+1 {
-					t.Fatalf("%s contract %s out of bounds: found=%v rect=%v", tc.name, part.title, found, r)
+					t.Fatalf("%s content %q out of bounds: found=%v rect=%v", tc.name, snippet, found, r)
 				}
 			}
 			shot(t, tt, "toolcall04-"+tc.name)

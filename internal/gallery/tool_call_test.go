@@ -538,10 +538,8 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 		}
 		tt := ui.NewTester(func(c *ui.Context) { entry.sections(s)[0].Body(c, 450) }, 450, 1250)
 		tt.SetLocale(locale)
-		for _, part := range toolCallNarrative {
-			if !tt.HasText(galleryText(locale, part.body)) {
-				t.Fatalf("narrative missing %s in %s", part.title, locale)
-			}
+		if !tt.HasText(galleryText(locale, "callStorySpeed")) || !tt.HasText(narrativePlayback().events[0].Text) {
+			t.Fatalf("narrative missing live playback controls or opening turn in %s", locale)
 		}
 		shot(t, tt, "narrative-definition-"+locale)
 	}

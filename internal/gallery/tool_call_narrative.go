@@ -17,14 +17,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
-// The narrative is a reading contract preserved below the interactive turn.
-var toolCallNarrative = [...]struct{ title, body string }{
-	{"callStoryOpening", "callStoryOpeningBody"},
-	{"callStoryActivity", "callStoryActivityBody"},
-	{"callStoryDecision", "callStoryDecisionBody"},
-	{"callStoryClose", "callStoryCloseBody"},
-}
-
 //go:embed recordings/narrative-session.json
 var narrativeSessionJSON []byte
 
@@ -882,19 +874,6 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 				story.renderGroup(c, script, node.group, nameWidth, groupStyle, prefs, &nextWakeup)
 			}
 		}
-
-		// Narrative design contract preserved below the conversation.
-		ui.Divider(c.Key("contract-divider"))
-		ui.Column(c.Key("contract")).FillWidth().MinWidth(0).Gap(10).Children(func() {
-			ui.Text(c, text("callStoryContractHeading")).FontSize(12).FontWeight(600).TextColor(t.TextMuted)
-			ui.Text(c, text("callStoryScenario")).FillWidth().MinWidth(0).FontSize(13).LineHeight(1.55).TextColor(t.TextMuted)
-			for _, part := range toolCallNarrative {
-				ui.Column(c.Key(part.title)).FillWidth().MinWidth(0).Gap(3).Children(func() {
-					ui.Text(c, text(part.title)).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .28))
-					ui.Text(c, text(part.body)).FillWidth().MinWidth(0).FontSize(13).LineHeight(1.5).TextColor(t.TextMuted)
-				})
-			}
-		})
 	})
 
 	speed := time.Duration(narrativeSpeedValue(story.speed))
