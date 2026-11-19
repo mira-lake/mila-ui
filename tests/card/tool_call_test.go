@@ -177,12 +177,15 @@ func TestRecapBeamStaysAtTheBottomOfTheGeneratingHeader(t *testing.T) {
 }
 
 func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
+	var cur card.ToolCallOptions
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			card.ToolCall(c, nil, cur)
+		})
+	}, 360, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	render := func(o card.ToolCallOptions) []byte {
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				card.ToolCall(c, nil, o)
-			})
-		}, 360, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		cur = o
+		tt.Frame()
 		return bytes.Clone(tt.Image().Pix)
 	}
 	tint := card.ToolIconColor(ui.LightTheme(), card.ToolIconExecute)
@@ -191,7 +194,11 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	}
 	for _, th := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
 		seen := map[ui.Color]bool{}
-		for _, tone := range []card.ToolIconTone{card.ToolIconInspect, card.ToolIconMutate, card.ToolIconExecute, card.ToolIconThink} {
+		tones := card.ToolIconTones()
+		if len(tones) != 8 {
+			t.Fatalf("expected 8 curated tones, got %d", len(tones))
+		}
+		for _, tone := range tones {
 			col := card.ToolIconColor(th, tone)
 			if col.A == 0 || seen[col] {
 				t.Fatalf("dark=%v tone=%v produced duplicate or empty color %v", th.Dark, tone, col)

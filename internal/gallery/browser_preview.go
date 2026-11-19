@@ -502,6 +502,19 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: toolCallIconColor(c.Theme(), toolIconExecute),
 			Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
 		return
+	case "tool-call-icon-colors":
+		t := c.Theme()
+		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				for _, tone := range card.ToolIconTones() {
+					col := card.ToolIconColor(t, tone).Mix(t.TextMuted, .28)
+					ui.Box(c).Size(10, 10).Radius(5).Background(col).AccessHidden(true)
+				}
+			})
+			card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callHeadEditName"), Icon: icons.FilePenLine(),
+				IconColor: card.ToolIconColor(t, card.ToolIconMutate), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
+		})
+		return
 	case "tool-call-story":
 		ui.Text(c, galleryText(c.Locale(), "callStoryScenario")).FontSize(13).LineHeight(1.5)
 		return

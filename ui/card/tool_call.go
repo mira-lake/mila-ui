@@ -23,7 +23,26 @@ const (
 	ToolIconMutate
 	ToolIconExecute
 	ToolIconThink
+	ToolIconTeal
+	ToolIconSand
+	ToolIconIndigo
+	ToolIconMoss
 )
+
+// ToolIconTones returns the curated chromatic icon tones in display order.
+// Hosts can pair these with ToolIconNeutral ("no tint") in settings pickers.
+func ToolIconTones() []ToolIconTone {
+	return []ToolIconTone{
+		ToolIconInspect,
+		ToolIconMutate,
+		ToolIconExecute,
+		ToolIconThink,
+		ToolIconTeal,
+		ToolIconSand,
+		ToolIconIndigo,
+		ToolIconMoss,
+	}
+}
 
 // ToolIconColor returns a theme-aware base tint for a ToolIconTone.
 // ToolCall dampens resting tints into its muted ink register and keeps
@@ -44,6 +63,26 @@ func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
 			return ui.Hex("#b59fd6")
 		}
 		return ui.Hex("#6d5594")
+	case ToolIconTeal:
+		if t.Dark {
+			return ui.Hex("#79b4b1")
+		}
+		return ui.Hex("#2d6f6c")
+	case ToolIconSand:
+		if t.Dark {
+			return ui.Hex("#c7a77e")
+		}
+		return ui.Hex("#85643b")
+	case ToolIconIndigo:
+		if t.Dark {
+			return ui.Hex("#8ea2dc")
+		}
+		return ui.Hex("#465899")
+	case ToolIconMoss:
+		if t.Dark {
+			return ui.Hex("#a4b882")
+		}
+		return ui.Hex("#586d37")
 	default:
 		return ui.Color{}
 	}

@@ -135,7 +135,7 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
-	for i, slug := range []string{"tool-call-states", "tool-call", "tool-call-groups", "tool-call-story", "tool-call-effects"} {
+	for i, slug := range []string{"tool-call-states", "tool-call", "tool-call-groups", "tool-call-story", "tool-call-effects", "tool-call-icon-colors"} {
 		e, ok := LookupCatalogID(slug)
 		if !ok || e.Code != "ToolCall-0"+string(rune('1'+i)) {
 			t.Fatal("wrong catalog position", slug, e.Code)
@@ -370,7 +370,7 @@ func TestStoppedCommandReceiptsRetainStatusAndExit(t *testing.T) {
 }
 
 func TestToolCallFormsKeepNativeHandlesAcrossModuleNavigation(t *testing.T) {
-	for _, code := range []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05"} {
+	for _, code := range []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05", "ToolCall-06"} {
 		t.Run(code, func(t *testing.T) {
 			s := New()
 			defer s.Close()

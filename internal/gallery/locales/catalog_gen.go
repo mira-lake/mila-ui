@@ -894,6 +894,464 @@ func (msgs Messages) CatalogToolCallEffectsPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_tool_call_effects_purpose", nil)
 }
 
+// CatalogToolCallIconColorsName returns a localized message.
+func CatalogToolCallIconColorsName() string { return In(i18n.Locale()).CatalogToolCallIconColorsName() }
+
+// CatalogToolCallIconColorsName returns a localized message.
+func (msgs Messages) CatalogToolCallIconColorsName() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_icon_colors_name", nil)
+}
+
+// CatalogToolCallIconColorsPurpose returns a localized message.
+func CatalogToolCallIconColorsPurpose() string {
+	return In(i18n.Locale()).CatalogToolCallIconColorsPurpose()
+}
+
+// CatalogToolCallIconColorsPurpose returns a localized message.
+func (msgs Messages) CatalogToolCallIconColorsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_icon_colors_purpose", nil)
+}
+
+// CallIconSettingsTitle returns a localized message.
+func CallIconSettingsTitle() string { return In(i18n.Locale()).CallIconSettingsTitle() }
+
+// CallIconSettingsTitle returns a localized message.
+func (msgs Messages) CallIconSettingsTitle() string {
+	return Catalog.Format(msgs.locale, "callIconSettingsTitle", nil)
+}
+
+// CallIconSettingsMaster returns a localized message.
+func CallIconSettingsMaster() string { return In(i18n.Locale()).CallIconSettingsMaster() }
+
+// CallIconSettingsMaster returns a localized message.
+func (msgs Messages) CallIconSettingsMaster() string {
+	return Catalog.Format(msgs.locale, "callIconSettingsMaster", nil)
+}
+
+// CallIconSettingsHint returns a localized message.
+func CallIconSettingsHint() string { return In(i18n.Locale()).CallIconSettingsHint() }
+
+// CallIconSettingsHint returns a localized message.
+func (msgs Messages) CallIconSettingsHint() string {
+	return Catalog.Format(msgs.locale, "callIconSettingsHint", nil)
+}
+
+// CallIconSettingsReset returns a localized message.
+func CallIconSettingsReset() string { return In(i18n.Locale()).CallIconSettingsReset() }
+
+// CallIconSettingsReset returns a localized message.
+func (msgs Messages) CallIconSettingsReset() string {
+	return Catalog.Format(msgs.locale, "callIconSettingsReset", nil)
+}
+
+// CallIconTabColors returns a localized message.
+func CallIconTabColors() string { return In(i18n.Locale()).CallIconTabColors() }
+
+// CallIconTabColors returns a localized message.
+func (msgs Messages) CallIconTabColors() string {
+	return Catalog.Format(msgs.locale, "callIconTabColors", nil)
+}
+
+// CallIconTabGroups returns a localized message.
+func CallIconTabGroups() string { return In(i18n.Locale()).CallIconTabGroups() }
+
+// CallIconTabGroups returns a localized message.
+func (msgs Messages) CallIconTabGroups() string {
+	return Catalog.Format(msgs.locale, "callIconTabGroups", nil)
+}
+
+// CallIconPreviewLabel returns a localized message.
+func CallIconPreviewLabel() string { return In(i18n.Locale()).CallIconPreviewLabel() }
+
+// CallIconPreviewLabel returns a localized message.
+func (msgs Messages) CallIconPreviewLabel() string {
+	return Catalog.Format(msgs.locale, "callIconPreviewLabel", nil)
+}
+
+// CallIconPreviewStateOn returns a localized message.
+func CallIconPreviewStateOn() string { return In(i18n.Locale()).CallIconPreviewStateOn() }
+
+// CallIconPreviewStateOn returns a localized message.
+func (msgs Messages) CallIconPreviewStateOn() string {
+	return Catalog.Format(msgs.locale, "callIconPreviewStateOn", nil)
+}
+
+// CallIconPreviewStateOff returns a localized message.
+func CallIconPreviewStateOff() string { return In(i18n.Locale()).CallIconPreviewStateOff() }
+
+// CallIconPreviewStateOff returns a localized message.
+func (msgs Messages) CallIconPreviewStateOff() string {
+	return Catalog.Format(msgs.locale, "callIconPreviewStateOff", nil)
+}
+
+// CallIconPreviewThinkSummary returns a localized message.
+func CallIconPreviewThinkSummary() string { return In(i18n.Locale()).CallIconPreviewThinkSummary() }
+
+// CallIconPreviewThinkSummary returns a localized message.
+func (msgs Messages) CallIconPreviewThinkSummary() string {
+	return Catalog.Format(msgs.locale, "callIconPreviewThinkSummary", nil)
+}
+
+// CallIconGroupInspect returns a localized message.
+func CallIconGroupInspect() string { return In(i18n.Locale()).CallIconGroupInspect() }
+
+// CallIconGroupInspect returns a localized message.
+func (msgs Messages) CallIconGroupInspect() string {
+	return Catalog.Format(msgs.locale, "callIconGroupInspect", nil)
+}
+
+// CallIconGroupMutate returns a localized message.
+func CallIconGroupMutate() string { return In(i18n.Locale()).CallIconGroupMutate() }
+
+// CallIconGroupMutate returns a localized message.
+func (msgs Messages) CallIconGroupMutate() string {
+	return Catalog.Format(msgs.locale, "callIconGroupMutate", nil)
+}
+
+// CallIconGroupExecute returns a localized message.
+func CallIconGroupExecute() string { return In(i18n.Locale()).CallIconGroupExecute() }
+
+// CallIconGroupExecute returns a localized message.
+func (msgs Messages) CallIconGroupExecute() string {
+	return Catalog.Format(msgs.locale, "callIconGroupExecute", nil)
+}
+
+// CallIconGroupThink returns a localized message.
+func CallIconGroupThink() string { return In(i18n.Locale()).CallIconGroupThink() }
+
+// CallIconGroupThink returns a localized message.
+func (msgs Messages) CallIconGroupThink() string {
+	return Catalog.Format(msgs.locale, "callIconGroupThink", nil)
+}
+
+// CallIconGroupNone returns a localized message.
+func CallIconGroupNone() string { return In(i18n.Locale()).CallIconGroupNone() }
+
+// CallIconGroupNone returns a localized message.
+func (msgs Messages) CallIconGroupNone() string {
+	return Catalog.Format(msgs.locale, "callIconGroupNone", nil)
+}
+
+// CallIconGroupEmpty returns a localized message.
+func CallIconGroupEmpty() string { return In(i18n.Locale()).CallIconGroupEmpty() }
+
+// CallIconGroupEmpty returns a localized message.
+func (msgs Messages) CallIconGroupEmpty() string {
+	return Catalog.Format(msgs.locale, "callIconGroupEmpty", nil)
+}
+
+// CallIconCatRead returns a localized message.
+func CallIconCatRead() string { return In(i18n.Locale()).CallIconCatRead() }
+
+// CallIconCatRead returns a localized message.
+func (msgs Messages) CallIconCatRead() string {
+	return Catalog.Format(msgs.locale, "callIconCatRead", nil)
+}
+
+// CallIconCatReadEx returns a localized message.
+func CallIconCatReadEx() string { return In(i18n.Locale()).CallIconCatReadEx() }
+
+// CallIconCatReadEx returns a localized message.
+func (msgs Messages) CallIconCatReadEx() string {
+	return Catalog.Format(msgs.locale, "callIconCatReadEx", nil)
+}
+
+// CallIconCatSearch returns a localized message.
+func CallIconCatSearch() string { return In(i18n.Locale()).CallIconCatSearch() }
+
+// CallIconCatSearch returns a localized message.
+func (msgs Messages) CallIconCatSearch() string {
+	return Catalog.Format(msgs.locale, "callIconCatSearch", nil)
+}
+
+// CallIconCatSearchEx returns a localized message.
+func CallIconCatSearchEx() string { return In(i18n.Locale()).CallIconCatSearchEx() }
+
+// CallIconCatSearchEx returns a localized message.
+func (msgs Messages) CallIconCatSearchEx() string {
+	return Catalog.Format(msgs.locale, "callIconCatSearchEx", nil)
+}
+
+// CallIconCatWeb returns a localized message.
+func CallIconCatWeb() string { return In(i18n.Locale()).CallIconCatWeb() }
+
+// CallIconCatWeb returns a localized message.
+func (msgs Messages) CallIconCatWeb() string {
+	return Catalog.Format(msgs.locale, "callIconCatWeb", nil)
+}
+
+// CallIconCatWebEx returns a localized message.
+func CallIconCatWebEx() string { return In(i18n.Locale()).CallIconCatWebEx() }
+
+// CallIconCatWebEx returns a localized message.
+func (msgs Messages) CallIconCatWebEx() string {
+	return Catalog.Format(msgs.locale, "callIconCatWebEx", nil)
+}
+
+// CallIconCatEdit returns a localized message.
+func CallIconCatEdit() string { return In(i18n.Locale()).CallIconCatEdit() }
+
+// CallIconCatEdit returns a localized message.
+func (msgs Messages) CallIconCatEdit() string {
+	return Catalog.Format(msgs.locale, "callIconCatEdit", nil)
+}
+
+// CallIconCatEditEx returns a localized message.
+func CallIconCatEditEx() string { return In(i18n.Locale()).CallIconCatEditEx() }
+
+// CallIconCatEditEx returns a localized message.
+func (msgs Messages) CallIconCatEditEx() string {
+	return Catalog.Format(msgs.locale, "callIconCatEditEx", nil)
+}
+
+// CallIconCatDispatch returns a localized message.
+func CallIconCatDispatch() string { return In(i18n.Locale()).CallIconCatDispatch() }
+
+// CallIconCatDispatch returns a localized message.
+func (msgs Messages) CallIconCatDispatch() string {
+	return Catalog.Format(msgs.locale, "callIconCatDispatch", nil)
+}
+
+// CallIconCatDispatchEx returns a localized message.
+func CallIconCatDispatchEx() string { return In(i18n.Locale()).CallIconCatDispatchEx() }
+
+// CallIconCatDispatchEx returns a localized message.
+func (msgs Messages) CallIconCatDispatchEx() string {
+	return Catalog.Format(msgs.locale, "callIconCatDispatchEx", nil)
+}
+
+// CallIconCatCommand returns a localized message.
+func CallIconCatCommand() string { return In(i18n.Locale()).CallIconCatCommand() }
+
+// CallIconCatCommand returns a localized message.
+func (msgs Messages) CallIconCatCommand() string {
+	return Catalog.Format(msgs.locale, "callIconCatCommand", nil)
+}
+
+// CallIconCatCommandEx returns a localized message.
+func CallIconCatCommandEx() string { return In(i18n.Locale()).CallIconCatCommandEx() }
+
+// CallIconCatCommandEx returns a localized message.
+func (msgs Messages) CallIconCatCommandEx() string {
+	return Catalog.Format(msgs.locale, "callIconCatCommandEx", nil)
+}
+
+// CallIconCatMCP returns a localized message.
+func CallIconCatMCP() string { return In(i18n.Locale()).CallIconCatMCP() }
+
+// CallIconCatMCP returns a localized message.
+func (msgs Messages) CallIconCatMCP() string {
+	return Catalog.Format(msgs.locale, "callIconCatMCP", nil)
+}
+
+// CallIconCatMCPEx returns a localized message.
+func CallIconCatMCPEx() string { return In(i18n.Locale()).CallIconCatMCPEx() }
+
+// CallIconCatMCPEx returns a localized message.
+func (msgs Messages) CallIconCatMCPEx() string {
+	return Catalog.Format(msgs.locale, "callIconCatMCPEx", nil)
+}
+
+// CallIconCatThink returns a localized message.
+func CallIconCatThink() string { return In(i18n.Locale()).CallIconCatThink() }
+
+// CallIconCatThink returns a localized message.
+func (msgs Messages) CallIconCatThink() string {
+	return Catalog.Format(msgs.locale, "callIconCatThink", nil)
+}
+
+// CallIconCatThinkEx returns a localized message.
+func CallIconCatThinkEx() string { return In(i18n.Locale()).CallIconCatThinkEx() }
+
+// CallIconCatThinkEx returns a localized message.
+func (msgs Messages) CallIconCatThinkEx() string {
+	return Catalog.Format(msgs.locale, "callIconCatThinkEx", nil)
+}
+
+// CallIconCatSystem returns a localized message.
+func CallIconCatSystem() string { return In(i18n.Locale()).CallIconCatSystem() }
+
+// CallIconCatSystem returns a localized message.
+func (msgs Messages) CallIconCatSystem() string {
+	return Catalog.Format(msgs.locale, "callIconCatSystem", nil)
+}
+
+// CallIconCatSystemEx returns a localized message.
+func CallIconCatSystemEx() string { return In(i18n.Locale()).CallIconCatSystemEx() }
+
+// CallIconCatSystemEx returns a localized message.
+func (msgs Messages) CallIconCatSystemEx() string {
+	return Catalog.Format(msgs.locale, "callIconCatSystemEx", nil)
+}
+
+// CallIconSwatchNone returns a localized message.
+func CallIconSwatchNone() string { return In(i18n.Locale()).CallIconSwatchNone() }
+
+// CallIconSwatchNone returns a localized message.
+func (msgs Messages) CallIconSwatchNone() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchNone", nil)
+}
+
+// CallIconSwatchSlate returns a localized message.
+func CallIconSwatchSlate() string { return In(i18n.Locale()).CallIconSwatchSlate() }
+
+// CallIconSwatchSlate returns a localized message.
+func (msgs Messages) CallIconSwatchSlate() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchSlate", nil)
+}
+
+// CallIconSwatchClay returns a localized message.
+func CallIconSwatchClay() string { return In(i18n.Locale()).CallIconSwatchClay() }
+
+// CallIconSwatchClay returns a localized message.
+func (msgs Messages) CallIconSwatchClay() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchClay", nil)
+}
+
+// CallIconSwatchSage returns a localized message.
+func CallIconSwatchSage() string { return In(i18n.Locale()).CallIconSwatchSage() }
+
+// CallIconSwatchSage returns a localized message.
+func (msgs Messages) CallIconSwatchSage() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchSage", nil)
+}
+
+// CallIconSwatchPlum returns a localized message.
+func CallIconSwatchPlum() string { return In(i18n.Locale()).CallIconSwatchPlum() }
+
+// CallIconSwatchPlum returns a localized message.
+func (msgs Messages) CallIconSwatchPlum() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchPlum", nil)
+}
+
+// CallIconSwatchTeal returns a localized message.
+func CallIconSwatchTeal() string { return In(i18n.Locale()).CallIconSwatchTeal() }
+
+// CallIconSwatchTeal returns a localized message.
+func (msgs Messages) CallIconSwatchTeal() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchTeal", nil)
+}
+
+// CallIconSwatchSand returns a localized message.
+func CallIconSwatchSand() string { return In(i18n.Locale()).CallIconSwatchSand() }
+
+// CallIconSwatchSand returns a localized message.
+func (msgs Messages) CallIconSwatchSand() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchSand", nil)
+}
+
+// CallIconSwatchIndigo returns a localized message.
+func CallIconSwatchIndigo() string { return In(i18n.Locale()).CallIconSwatchIndigo() }
+
+// CallIconSwatchIndigo returns a localized message.
+func (msgs Messages) CallIconSwatchIndigo() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchIndigo", nil)
+}
+
+// CallIconSwatchMoss returns a localized message.
+func CallIconSwatchMoss() string { return In(i18n.Locale()).CallIconSwatchMoss() }
+
+// CallIconSwatchMoss returns a localized message.
+func (msgs Messages) CallIconSwatchMoss() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchMoss", nil)
+}
+
+// CallIconSwatchPaused returns a localized message.
+func CallIconSwatchPaused() string { return In(i18n.Locale()).CallIconSwatchPaused() }
+
+// CallIconSwatchPaused returns a localized message.
+func (msgs Messages) CallIconSwatchPaused() string {
+	return Catalog.Format(msgs.locale, "callIconSwatchPaused", nil)
+}
+
+// CallIconNoGroups returns a localized message.
+func CallIconNoGroups() string { return In(i18n.Locale()).CallIconNoGroups() }
+
+// CallIconNoGroups returns a localized message.
+func (msgs Messages) CallIconNoGroups() string {
+	return Catalog.Format(msgs.locale, "callIconNoGroups", nil)
+}
+
+// CallIconManageMembers returns a localized message.
+func CallIconManageMembers(count string) string {
+	return In(i18n.Locale()).CallIconManageMembers(count)
+}
+
+// CallIconManageMembers returns a localized message.
+func (msgs Messages) CallIconManageMembers(count string) string {
+	return Catalog.Format(msgs.locale, "callIconManageMembers", map[string]any{"count": count})
+}
+
+// CallIconGroupToggleLabel returns a localized message.
+func CallIconGroupToggleLabel(group string) string {
+	return In(i18n.Locale()).CallIconGroupToggleLabel(group)
+}
+
+// CallIconGroupToggleLabel returns a localized message.
+func (msgs Messages) CallIconGroupToggleLabel(group string) string {
+	return Catalog.Format(msgs.locale, "callIconGroupToggleLabel", map[string]any{"group": group})
+}
+
+// CallIconUnassignedSummary returns a localized message.
+func CallIconUnassignedSummary(items string) string {
+	return In(i18n.Locale()).CallIconUnassignedSummary(items)
+}
+
+// CallIconUnassignedSummary returns a localized message.
+func (msgs Messages) CallIconUnassignedSummary(items string) string {
+	return Catalog.Format(msgs.locale, "callIconUnassignedSummary", map[string]any{"items": items})
+}
+
+// CallIconAssignAction returns a localized message.
+func CallIconAssignAction() string { return In(i18n.Locale()).CallIconAssignAction() }
+
+// CallIconAssignAction returns a localized message.
+func (msgs Messages) CallIconAssignAction() string {
+	return Catalog.Format(msgs.locale, "callIconAssignAction", nil)
+}
+
+// CallIconNewGroupLabel returns a localized message.
+func CallIconNewGroupLabel() string { return In(i18n.Locale()).CallIconNewGroupLabel() }
+
+// CallIconNewGroupLabel returns a localized message.
+func (msgs Messages) CallIconNewGroupLabel() string {
+	return Catalog.Format(msgs.locale, "callIconNewGroupLabel", nil)
+}
+
+// CallIconNewGroupPlaceholder returns a localized message.
+func CallIconNewGroupPlaceholder() string { return In(i18n.Locale()).CallIconNewGroupPlaceholder() }
+
+// CallIconNewGroupPlaceholder returns a localized message.
+func (msgs Messages) CallIconNewGroupPlaceholder() string {
+	return Catalog.Format(msgs.locale, "callIconNewGroupPlaceholder", nil)
+}
+
+// CallIconNewGroupAdd returns a localized message.
+func CallIconNewGroupAdd() string { return In(i18n.Locale()).CallIconNewGroupAdd() }
+
+// CallIconNewGroupAdd returns a localized message.
+func (msgs Messages) CallIconNewGroupAdd() string {
+	return Catalog.Format(msgs.locale, "callIconNewGroupAdd", nil)
+}
+
+// CallIconDeleteGroup returns a localized message.
+func CallIconDeleteGroup(group string) string { return In(i18n.Locale()).CallIconDeleteGroup(group) }
+
+// CallIconDeleteGroup returns a localized message.
+func (msgs Messages) CallIconDeleteGroup(group string) string {
+	return Catalog.Format(msgs.locale, "callIconDeleteGroup", map[string]any{"group": group})
+}
+
+// CallIconAssignLabel returns a localized message.
+func CallIconAssignLabel(category string) string {
+	return In(i18n.Locale()).CallIconAssignLabel(category)
+}
+
+// CallIconAssignLabel returns a localized message.
+func (msgs Messages) CallIconAssignLabel(category string) string {
+	return Catalog.Format(msgs.locale, "callIconAssignLabel", map[string]any{"category": category})
+}
+
 // CallGroupReplayTitle returns a localized message.
 func CallGroupReplayTitle() string { return In(i18n.Locale()).CallGroupReplayTitle() }
 

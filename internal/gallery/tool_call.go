@@ -28,6 +28,7 @@ type toolCallDemo struct {
 	retryReplay     capacityRetryReplay
 	group           executionGroupDemo
 	effects         executionEffectsDemo
+	iconSettings    toolCallIconSettings
 	summary         summaryReplay
 	questions       map[string]*questionReplay
 	history         [4]sessionRowState
