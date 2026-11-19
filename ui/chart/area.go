@@ -47,6 +47,9 @@ type AreaChartOptions struct {
 // in any visible component breaks the whole stack at that point, rather than
 // silently treating an unknown component as zero.
 func AreaChart(c *ui.Context, s *AreaChartState, o AreaChartOptions) ui.Element {
+	if o.Mode == AreaNormalized {
+		o.Range = nil
+	}
 	return trendChart(c, s, o.LineChartOptions, &o)
 }
 
@@ -130,6 +133,11 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 }
 
 func (g *areaChartGeometry) scale(s *LineChartState, o AreaChartOptions) (chart.Linear, []chart.Tick) {
+	if o.Mode == AreaNormalized {
+		y := chart.NewLinear(0, 1)
+		y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
+		return y, y.Ticks(4)
+	}
 	lo, hi := 0.0, 0.0
 	for k, series := range s.data.Series {
 		if s.hidden[series.ID] {
@@ -170,10 +178,6 @@ func (g *areaChartGeometry) scale(s *LineChartState, o AreaChartOptions) (chart.
 		y = chart.NewLinear(o.Range.Min, o.Range.Max)
 	}
 	y.Format = o.FormatValue
-	if o.Mode == AreaNormalized {
-		y = chart.NewLinear(0, 1)
-		y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
-	}
 	var ticks []chart.Tick
 	if y.Hi-y.Lo >= 4*0x1p-1022 {
 		ticks = y.Ticks(4)

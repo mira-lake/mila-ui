@@ -154,6 +154,95 @@ func TestAreaChartSubnormalAutomaticScale(t *testing.T) {
 	}
 }
 
+func TestAreaChartNormalizedIgnoresRange(t *testing.T) {
+	var s chart.AreaChartState
+	if err := s.Replace(areaPair(2)); err != nil {
+		t.Fatal(err)
+	}
+	var domain *chart.LineChartRange
+	var formatted []float64
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.AreaChart(c, &s, chart.AreaChartOptions{
+			Mode: chart.AreaNormalized,
+			LineChartOptions: chart.LineChartOptions{
+				Label: "Usage", Range: domain, ReduceMotion: true,
+				FormatValue: func(v float64) string {
+					formatted = append(formatted, v)
+					return fmt.Sprint(v)
+				},
+			},
+		})
+	}, 640, 450)
+	before := tt.Image()
+	for _, candidate := range []chart.LineChartRange{{Min: 30, Max: 40}, {Min: 40, Max: 30}} {
+		domain = &candidate
+		tt.Frame()
+		if !bytes.Equal(before.Pix, tt.Image().Pix) || !tt.HasText("100%") {
+			t.Errorf("normalized plot changed with unused range %+v", candidate)
+		}
+	}
+	if len(formatted) != 0 {
+		t.Errorf("uninspected percentage axes invoked the original-value formatter: %v", formatted)
+	}
+}
+
+func TestAreaChartHeldPointerDoesNotRetakeInspection(t *testing.T) {
+	var s chart.AreaChartState
+	if err := s.Replace(areaPair(1)); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+			Label: "Usage", HideLegend: true, ReduceMotion: true,
+		}})
+	}, 640, 450)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Usage")
+	if !ok {
+		t.Fatal("plot missing")
+	}
+	x, y := plot.Bounds.X+10, plot.Bounds.Y+plot.Bounds.H/2
+	tt.Press(x, y)
+	if s.SelectedID() != "p" {
+		t.Fatal("press did not inspect the first point")
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	if s.SelectedID() != "q" {
+		t.Fatalf("held pointer retook keyboard inspection: %q", s.SelectedID())
+	}
+	tt.Release(x, y)
+	tt.Press(x, y)
+	if s.SelectedID() != "p" {
+		t.Fatalf("fresh press did not retake inspection: %q", s.SelectedID())
+	}
+	tt.Release(x, y)
+}
+
+func TestAreaChartScaledPlotInspectsLocalX(t *testing.T) {
+	var s chart.AreaChartState
+	if err := s.Replace(areaPair(1)); err != nil {
+		t.Fatal(err)
+	}
+	var activated string
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Scale(.5, .5).Children(func() {
+			chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+				Label: "Usage", HideLegend: true, ReduceMotion: true,
+				OnActivate: func(id string) { activated = id },
+			}})
+		})
+	}, 640, 450)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Usage")
+	if !ok {
+		t.Fatal("plot missing")
+	}
+	r := plot.Bounds
+	tt.ClickAt(r.X+r.W*.35, r.Y+r.H*.5)
+	if s.SelectedID() != "p" || activated != "p" {
+		t.Fatalf("press in the left half selected %q and activated %q", s.SelectedID(), activated)
+	}
+}
+
 func TestAreaChartPointerPressRetakesInspection(t *testing.T) {
 	var s chart.AreaChartState
 	if err := s.Replace(areaPair(1)); err != nil {
@@ -201,6 +290,33 @@ func TestAreaChartSpaceDoesNotActivate(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if !reflect.DeepEqual(activated, []string{"p"}) {
 		t.Fatalf("Enter lost host activation: %v", activated)
+	}
+}
+
+func TestAreaChartEscapeYieldsAfterClearingInspection(t *testing.T) {
+	var s chart.AreaChartState
+	if err := s.Replace(areaPair(1)); err != nil {
+		t.Fatal(err)
+	}
+	escapes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.OnWindowShortcut(0, ui.KeyEscape, func() { escapes++ })
+		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+			HideLegend: true, ReduceMotion: true,
+		}})
+	}, 640, 450)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyHome)
+	if s.SelectedID() != "p" {
+		t.Fatal("keyboard did not inspect the first point")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.SelectedID() != "" || escapes != 0 {
+		t.Fatalf("Escape failed to clear inspection locally: selected %q, host calls %d", s.SelectedID(), escapes)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if escapes != 1 {
+		t.Fatalf("plot intercepted Escape with nothing selected: host calls %d", escapes)
 	}
 }
 

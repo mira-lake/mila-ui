@@ -80,9 +80,13 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		if o.Unit != "" {
 			ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 		}
-		xs, y, ticks := s.lineGeometry(o)
+		xs := lineXPositions(s.data.Points)
+		var y chart.Linear
+		var ticks []chart.Tick
 		var areaGeometry *areaChartGeometry
-		if areaOptions != nil {
+		if areaOptions == nil {
+			y, ticks = s.lineScale(o)
+		} else {
 			areaGeometry = s.areaGeometry(areaOptions.Mode)
 			if !areaGeometry.valid {
 				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).TextColor(t.Danger).Height(o.Height)
@@ -212,16 +216,19 @@ func (s *LineChartState) lineColor(t *ui.Theme, series LineChartSeries) ui.Color
 	return colors[s.colors[series.ID]%len(colors)]
 }
 
-func (s *LineChartState) lineGeometry(o LineChartOptions) ([]float32, chart.Linear, []chart.Tick) {
-	n := len(s.data.Points)
-	xs := make([]float32, n)
-	loX, hiX := s.data.Points[0].X, s.data.Points[n-1].X
-	for i, point := range s.data.Points {
+func lineXPositions(points []LineChartPoint) []float32 {
+	xs := make([]float32, len(points))
+	loX, hiX := points[0].X, points[len(points)-1].X
+	for i, point := range points {
 		xs[i] = .5
 		if hiX > loX {
 			xs[i] = .025 + .95*float32((point.X-loX)/(hiX-loX))
 		}
 	}
+	return xs
+}
+
+func (s *LineChartState) lineScale(o LineChartOptions) (chart.Linear, []chart.Tick) {
 	lo, hi, known := 0.0, 0.0, false
 	include := func(v float64) {
 		if !lineFinite(v) {
@@ -263,7 +270,7 @@ func (s *LineChartState) lineGeometry(o LineChartOptions) ([]float32, chart.Line
 	if o.FormatValue != nil {
 		y.Format = o.FormatValue
 	}
-	return xs, y, y.Ticks(4)
+	return y, y.Ticks(4)
 }
 
 func lineXTicks(points []LineChartPoint, xs []float32) []chart.Tick {
