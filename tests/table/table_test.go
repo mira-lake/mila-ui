@@ -183,6 +183,12 @@ func TestTableMenusUseCurrentSuppliedIndexes(t *testing.T) {
 		Columns: ui.TableLayout{Order: []string{"note", "name"}},
 	}
 	state.HeaderMenu = func(m *ui.Menu, col int) {
+		if col == -1 {
+			if m.Item("Inspect header area").Chosen() {
+				header = "blank"
+			}
+			return
+		}
 		if m.Item("Inspect column").Chosen() {
 			header = columns[col].ID
 		}
@@ -208,6 +214,17 @@ func TestTableMenusUseCurrentSuppliedIndexes(t *testing.T) {
 	}
 	if header != "name" {
 		t.Fatalf("header menu used visual or obsolete supplied index: %q", header)
+	}
+	name, ok := tt.Find("Name")
+	if !ok {
+		t.Fatal("missing Name header")
+	}
+	tt.RightClickAt(370, name.Y+name.H/2)
+	if err := tt.ChooseMenuItem("Inspect header area"); err != nil {
+		t.Fatal(err)
+	}
+	if header != "blank" {
+		t.Fatalf("blank header menu did not receive its own action: %q", header)
 	}
 	if err := tt.RightClick("b/note"); err != nil {
 		t.Fatal(err)
