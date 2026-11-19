@@ -7719,5 +7719,49 @@
   "envEditorContractTitle": "数据与导入",
   "envEditorContract": "宿主采纳每次编辑后的完整列表。粘贴内容整批追加，取消或失败不改变现有行；未完成的名称可继续编辑，修正后才能导出。",
   "catalog_env_editor_name": "环境变量编辑器",
-  "catalog_env_editor_purpose": "明文编辑、整组复制与粘贴导入环境变量。"
+  "catalog_env_editor_purpose": "明文编辑、整组复制与粘贴导入环境变量。",
+  "@composerShellFeedbackSubmitted": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      },
+      "plan": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_shell_name": "AI 输入框基础壳体",
+  "catalog_composer_shell_purpose": "支持规划模式、发送方式切换、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
+  "composerShellTitle": "AI 输入框基础壳体",
+  "composerShellPurpose": "支持规划模式、发送方式切换、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
+  "composerShellDescription": "单层圆角容器承载自适应多行编辑区与底部内嵌工具条，内置 Shift+Tab 规划模式、发送方式选择、行内语音录入与可选外置页脚。",
+  "composerShellStatusLabel": "会话状态",
+  "composerShellStatusIdle": "空闲",
+  "composerShellStatusStreaming": "运行中",
+  "composerShellStatusSubmitting": "提交中",
+  "composerShellShortcutLabel": "发送快捷键",
+  "composerShellShortcutModEnter": "Ctrl+Enter 发送",
+  "composerShellShortcutEnter": "Enter 发送",
+  "composerShellWidthLabel": "容器宽度",
+  "composerShellWidthRegular": "常规",
+  "composerShellWidthNarrow": "窄栏 360px",
+  "composerShellFooterHost": "west-dev",
+  "composerShellFooterBranch": "main",
+  "composerShellFeedbackIdle": "就绪。按 ↑ 回溯历史、Shift+Tab 切换规划模式，或点击麦克风开始语音录入。",
+  "composerShellFeedbackStopped": "已发出停止当前回复请求。",
+  "composerShellFeedbackSubmitted": "已提交（{mode}，规划：{plan}）：{text}",
+  "composerShellPlanOn": "开启",
+  "composerShellPlanOff": "关闭",
+  "composerShellModeQueue": "排队",
+  "composerShellModeSteer": "补充本轮",
+  "composerShellModeInterrupt": "打断并发送",
+  "composerShellVoiceTranscript": "请检查重试退避逻辑为何跳过了最后一次尝试。",
+  "composerShellHistory1": "总结 internal/router 中失败的单元测试并给出最小修复方案。",
+  "composerShellHistory2": "对比改用 sync.RWMutex 前后的锁竞争采样结果。",
+  "composerShellHistory3": "核查所有出站请求客户端的默认超时配置。",
+  "composerShellContractTitle": "交互与状态归属",
+  "composerShellContract": "宿主拥有会话状态（Status）、规划模式（PlanMode）、发送方式（SendMode）、历史记录与语音采集。运行中草稿为空时主按钮触发 OnStop，输入任何非空草稿即按所选发送方式提交；空白时的键盘快捷键绝不会误触 OnStop。输入法组字保护可防止快捷键与历史回溯拦截未上屏文本。"
 }

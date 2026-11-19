@@ -3588,5 +3588,49 @@
   "catalog_env_editor_purpose": "Edit plaintext variables, copy .env and import pasted assignments.",
   "usageAdd": "Switch usage",
   "usageKnown": "Show known zero usage",
-  "sliderInputContract": "Drag the slider to change volume immediately. To set an exact value, enter an integer from 0 to 100 and press Enter or leave the field. Invalid input shows an error and keeps the previous value."
+  "sliderInputContract": "Drag the slider to change volume immediately. To set an exact value, enter an integer from 0 to 100 and press Enter or leave the field. Invalid input shows an error and keeps the previous value.",
+  "@composerShellFeedbackSubmitted": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      },
+      "plan": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_shell_name": "Composer Shell",
+  "catalog_composer_shell_purpose": "Multiline AI composer with Plan mode, delivery mode switching, voice recording, prompt history, and narrow-width adaptation.",
+  "composerShellTitle": "Composer Shell",
+  "composerShellPurpose": "Multiline AI composer with Plan mode, delivery mode switching, voice recording, prompt history, and narrow-width adaptation.",
+  "composerShellDescription": "Single rounded surface pairing a growing multiline editor with an inner bottom toolbar, Plan mode toggle (Shift+Tab), delivery mode picker, inline voice capture, and an optional outer footer.",
+  "composerShellStatusLabel": "Session state",
+  "composerShellStatusIdle": "Idle",
+  "composerShellStatusStreaming": "Running",
+  "composerShellStatusSubmitting": "Submitting",
+  "composerShellShortcutLabel": "Submit shortcut",
+  "composerShellShortcutModEnter": "Ctrl+Enter",
+  "composerShellShortcutEnter": "Enter",
+  "composerShellWidthLabel": "Container width",
+  "composerShellWidthRegular": "Regular",
+  "composerShellWidthNarrow": "Narrow (360 px)",
+  "composerShellFooterHost": "west-dev",
+  "composerShellFooterBranch": "main",
+  "composerShellFeedbackIdle": "Ready. Press \u2191 for history, Shift+Tab for Plan mode, or record voice.",
+  "composerShellFeedbackStopped": "Stop requested for the active reply.",
+  "composerShellFeedbackSubmitted": "Submitted ({mode}, Plan: {plan}): {text}",
+  "composerShellPlanOn": "on",
+  "composerShellPlanOff": "off",
+  "composerShellModeQueue": "Queue",
+  "composerShellModeSteer": "Steer",
+  "composerShellModeInterrupt": "Interrupt",
+  "composerShellVoiceTranscript": "Check why the retry backoff skips the final attempt.",
+  "composerShellHistory1": "Summarize the failing unit tests in internal/router and propose a minimal fix.",
+  "composerShellHistory2": "Compare the lock contention profiles before and after switching to sync.RWMutex.",
+  "composerShellHistory3": "Audit the HTTP client timeout defaults across all outbound providers.",
+  "composerShellContractTitle": "Interaction and ownership",
+  "composerShellContract": "The host owns session Status, PlanMode, SendMode, History, and voice capture. Empty input while Streaming routes the primary button to OnStop, whereas any non-empty draft submits using the selected SendMode; empty keyboard shortcuts never trigger OnStop. IME composition guards prevent shortcuts and history traversal from intercepting uncommitted input."
 }

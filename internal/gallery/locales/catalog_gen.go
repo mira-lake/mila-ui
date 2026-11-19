@@ -34855,3 +34855,253 @@ func CatalogEnvEditorPurpose() string { return In(i18n.Locale()).CatalogEnvEdito
 func (msgs Messages) CatalogEnvEditorPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_env_editor_purpose", nil)
 }
+
+// CatalogComposerShellName returns a localized message.
+func CatalogComposerShellName() string { return In(i18n.Locale()).CatalogComposerShellName() }
+
+// CatalogComposerShellName returns a localized message.
+func (msgs Messages) CatalogComposerShellName() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_shell_name", nil)
+}
+
+// CatalogComposerShellPurpose returns a localized message.
+func CatalogComposerShellPurpose() string { return In(i18n.Locale()).CatalogComposerShellPurpose() }
+
+// CatalogComposerShellPurpose returns a localized message.
+func (msgs Messages) CatalogComposerShellPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_shell_purpose", nil)
+}
+
+// ComposerShellTitle returns a localized message.
+func ComposerShellTitle() string { return In(i18n.Locale()).ComposerShellTitle() }
+
+// ComposerShellTitle returns a localized message.
+func (msgs Messages) ComposerShellTitle() string {
+	return Catalog.Format(msgs.locale, "composerShellTitle", nil)
+}
+
+// ComposerShellPurpose returns a localized message.
+func ComposerShellPurpose() string { return In(i18n.Locale()).ComposerShellPurpose() }
+
+// ComposerShellPurpose returns a localized message.
+func (msgs Messages) ComposerShellPurpose() string {
+	return Catalog.Format(msgs.locale, "composerShellPurpose", nil)
+}
+
+// ComposerShellDescription returns a localized message.
+func ComposerShellDescription() string { return In(i18n.Locale()).ComposerShellDescription() }
+
+// ComposerShellDescription returns a localized message.
+func (msgs Messages) ComposerShellDescription() string {
+	return Catalog.Format(msgs.locale, "composerShellDescription", nil)
+}
+
+// ComposerShellStatusLabel returns a localized message.
+func ComposerShellStatusLabel() string { return In(i18n.Locale()).ComposerShellStatusLabel() }
+
+// ComposerShellStatusLabel returns a localized message.
+func (msgs Messages) ComposerShellStatusLabel() string {
+	return Catalog.Format(msgs.locale, "composerShellStatusLabel", nil)
+}
+
+// ComposerShellStatusIdle returns a localized message.
+func ComposerShellStatusIdle() string { return In(i18n.Locale()).ComposerShellStatusIdle() }
+
+// ComposerShellStatusIdle returns a localized message.
+func (msgs Messages) ComposerShellStatusIdle() string {
+	return Catalog.Format(msgs.locale, "composerShellStatusIdle", nil)
+}
+
+// ComposerShellStatusStreaming returns a localized message.
+func ComposerShellStatusStreaming() string { return In(i18n.Locale()).ComposerShellStatusStreaming() }
+
+// ComposerShellStatusStreaming returns a localized message.
+func (msgs Messages) ComposerShellStatusStreaming() string {
+	return Catalog.Format(msgs.locale, "composerShellStatusStreaming", nil)
+}
+
+// ComposerShellStatusSubmitting returns a localized message.
+func ComposerShellStatusSubmitting() string { return In(i18n.Locale()).ComposerShellStatusSubmitting() }
+
+// ComposerShellStatusSubmitting returns a localized message.
+func (msgs Messages) ComposerShellStatusSubmitting() string {
+	return Catalog.Format(msgs.locale, "composerShellStatusSubmitting", nil)
+}
+
+// ComposerShellShortcutLabel returns a localized message.
+func ComposerShellShortcutLabel() string { return In(i18n.Locale()).ComposerShellShortcutLabel() }
+
+// ComposerShellShortcutLabel returns a localized message.
+func (msgs Messages) ComposerShellShortcutLabel() string {
+	return Catalog.Format(msgs.locale, "composerShellShortcutLabel", nil)
+}
+
+// ComposerShellShortcutModEnter returns a localized message.
+func ComposerShellShortcutModEnter() string { return In(i18n.Locale()).ComposerShellShortcutModEnter() }
+
+// ComposerShellShortcutModEnter returns a localized message.
+func (msgs Messages) ComposerShellShortcutModEnter() string {
+	return Catalog.Format(msgs.locale, "composerShellShortcutModEnter", nil)
+}
+
+// ComposerShellShortcutEnter returns a localized message.
+func ComposerShellShortcutEnter() string { return In(i18n.Locale()).ComposerShellShortcutEnter() }
+
+// ComposerShellShortcutEnter returns a localized message.
+func (msgs Messages) ComposerShellShortcutEnter() string {
+	return Catalog.Format(msgs.locale, "composerShellShortcutEnter", nil)
+}
+
+// ComposerShellWidthLabel returns a localized message.
+func ComposerShellWidthLabel() string { return In(i18n.Locale()).ComposerShellWidthLabel() }
+
+// ComposerShellWidthLabel returns a localized message.
+func (msgs Messages) ComposerShellWidthLabel() string {
+	return Catalog.Format(msgs.locale, "composerShellWidthLabel", nil)
+}
+
+// ComposerShellWidthRegular returns a localized message.
+func ComposerShellWidthRegular() string { return In(i18n.Locale()).ComposerShellWidthRegular() }
+
+// ComposerShellWidthRegular returns a localized message.
+func (msgs Messages) ComposerShellWidthRegular() string {
+	return Catalog.Format(msgs.locale, "composerShellWidthRegular", nil)
+}
+
+// ComposerShellWidthNarrow returns a localized message.
+func ComposerShellWidthNarrow() string { return In(i18n.Locale()).ComposerShellWidthNarrow() }
+
+// ComposerShellWidthNarrow returns a localized message.
+func (msgs Messages) ComposerShellWidthNarrow() string {
+	return Catalog.Format(msgs.locale, "composerShellWidthNarrow", nil)
+}
+
+// ComposerShellFooterHost returns a localized message.
+func ComposerShellFooterHost() string { return In(i18n.Locale()).ComposerShellFooterHost() }
+
+// ComposerShellFooterHost returns a localized message.
+func (msgs Messages) ComposerShellFooterHost() string {
+	return Catalog.Format(msgs.locale, "composerShellFooterHost", nil)
+}
+
+// ComposerShellFooterBranch returns a localized message.
+func ComposerShellFooterBranch() string { return In(i18n.Locale()).ComposerShellFooterBranch() }
+
+// ComposerShellFooterBranch returns a localized message.
+func (msgs Messages) ComposerShellFooterBranch() string {
+	return Catalog.Format(msgs.locale, "composerShellFooterBranch", nil)
+}
+
+// ComposerShellFeedbackIdle returns a localized message.
+func ComposerShellFeedbackIdle() string { return In(i18n.Locale()).ComposerShellFeedbackIdle() }
+
+// ComposerShellFeedbackIdle returns a localized message.
+func (msgs Messages) ComposerShellFeedbackIdle() string {
+	return Catalog.Format(msgs.locale, "composerShellFeedbackIdle", nil)
+}
+
+// ComposerShellFeedbackStopped returns a localized message.
+func ComposerShellFeedbackStopped() string { return In(i18n.Locale()).ComposerShellFeedbackStopped() }
+
+// ComposerShellFeedbackStopped returns a localized message.
+func (msgs Messages) ComposerShellFeedbackStopped() string {
+	return Catalog.Format(msgs.locale, "composerShellFeedbackStopped", nil)
+}
+
+// ComposerShellFeedbackSubmitted returns a localized message.
+func ComposerShellFeedbackSubmitted(mode string, plan string, text string) string {
+	return In(i18n.Locale()).ComposerShellFeedbackSubmitted(mode, plan, text)
+}
+
+// ComposerShellFeedbackSubmitted returns a localized message.
+func (msgs Messages) ComposerShellFeedbackSubmitted(mode string, plan string, text string) string {
+	return Catalog.Format(msgs.locale, "composerShellFeedbackSubmitted", map[string]any{"mode": mode, "plan": plan, "text": text})
+}
+
+// ComposerShellPlanOn returns a localized message.
+func ComposerShellPlanOn() string { return In(i18n.Locale()).ComposerShellPlanOn() }
+
+// ComposerShellPlanOn returns a localized message.
+func (msgs Messages) ComposerShellPlanOn() string {
+	return Catalog.Format(msgs.locale, "composerShellPlanOn", nil)
+}
+
+// ComposerShellPlanOff returns a localized message.
+func ComposerShellPlanOff() string { return In(i18n.Locale()).ComposerShellPlanOff() }
+
+// ComposerShellPlanOff returns a localized message.
+func (msgs Messages) ComposerShellPlanOff() string {
+	return Catalog.Format(msgs.locale, "composerShellPlanOff", nil)
+}
+
+// ComposerShellModeQueue returns a localized message.
+func ComposerShellModeQueue() string { return In(i18n.Locale()).ComposerShellModeQueue() }
+
+// ComposerShellModeQueue returns a localized message.
+func (msgs Messages) ComposerShellModeQueue() string {
+	return Catalog.Format(msgs.locale, "composerShellModeQueue", nil)
+}
+
+// ComposerShellModeSteer returns a localized message.
+func ComposerShellModeSteer() string { return In(i18n.Locale()).ComposerShellModeSteer() }
+
+// ComposerShellModeSteer returns a localized message.
+func (msgs Messages) ComposerShellModeSteer() string {
+	return Catalog.Format(msgs.locale, "composerShellModeSteer", nil)
+}
+
+// ComposerShellModeInterrupt returns a localized message.
+func ComposerShellModeInterrupt() string { return In(i18n.Locale()).ComposerShellModeInterrupt() }
+
+// ComposerShellModeInterrupt returns a localized message.
+func (msgs Messages) ComposerShellModeInterrupt() string {
+	return Catalog.Format(msgs.locale, "composerShellModeInterrupt", nil)
+}
+
+// ComposerShellVoiceTranscript returns a localized message.
+func ComposerShellVoiceTranscript() string { return In(i18n.Locale()).ComposerShellVoiceTranscript() }
+
+// ComposerShellVoiceTranscript returns a localized message.
+func (msgs Messages) ComposerShellVoiceTranscript() string {
+	return Catalog.Format(msgs.locale, "composerShellVoiceTranscript", nil)
+}
+
+// ComposerShellHistory1 returns a localized message.
+func ComposerShellHistory1() string { return In(i18n.Locale()).ComposerShellHistory1() }
+
+// ComposerShellHistory1 returns a localized message.
+func (msgs Messages) ComposerShellHistory1() string {
+	return Catalog.Format(msgs.locale, "composerShellHistory1", nil)
+}
+
+// ComposerShellHistory2 returns a localized message.
+func ComposerShellHistory2() string { return In(i18n.Locale()).ComposerShellHistory2() }
+
+// ComposerShellHistory2 returns a localized message.
+func (msgs Messages) ComposerShellHistory2() string {
+	return Catalog.Format(msgs.locale, "composerShellHistory2", nil)
+}
+
+// ComposerShellHistory3 returns a localized message.
+func ComposerShellHistory3() string { return In(i18n.Locale()).ComposerShellHistory3() }
+
+// ComposerShellHistory3 returns a localized message.
+func (msgs Messages) ComposerShellHistory3() string {
+	return Catalog.Format(msgs.locale, "composerShellHistory3", nil)
+}
+
+// ComposerShellContractTitle returns a localized message.
+func ComposerShellContractTitle() string { return In(i18n.Locale()).ComposerShellContractTitle() }
+
+// ComposerShellContractTitle returns a localized message.
+func (msgs Messages) ComposerShellContractTitle() string {
+	return Catalog.Format(msgs.locale, "composerShellContractTitle", nil)
+}
+
+// ComposerShellContract returns a localized message.
+func ComposerShellContract() string { return In(i18n.Locale()).ComposerShellContract() }
+
+// ComposerShellContract returns a localized message.
+func (msgs Messages) ComposerShellContract() string {
+	return Catalog.Format(msgs.locale, "composerShellContract", nil)
+}

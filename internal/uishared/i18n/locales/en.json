@@ -1009,5 +1009,22 @@
   "envUnclosedError": "Unclosed quote.",
   "envEscapeError": "Unsupported escape. Check the character after the backslash.",
   "envTrailingError": "Unexpected text after the closing quote.",
-  "envNotAdopted": "Import was not accepted. Your pasted text is unchanged."
+  "envNotAdopted": "Import was not accepted. Your pasted text is unchanged.",
+  "composerLabel": "Message composer",
+  "composerPlaceholder": "Ask anything, or press Shift+Tab for Plan mode\u2026",
+  "composerExpand": "Expand composer",
+  "composerCollapse": "Collapse composer",
+  "composerPlanMode": "Plan",
+  "composerPlanModeActive": "Plan mode active",
+  "composerPlanModeTooltip": "Plan mode active \u00b7 Click or press Shift+Tab to exit",
+  "composerSendModeLabel": "Delivery mode",
+  "composerSendModeQueue": "Queue",
+  "composerSendModeQueueDesc": "Send after the current reply completes",
+  "composerSendModeSteer": "Steer",
+  "composerSendModeSteerDesc": "Deliver at the next safe checkpoint",
+  "composerSendModeInterrupt": "Interrupt",
+  "composerSendModeInterruptDesc": "Stop the current reply and send immediately",
+  "composerSendQueueAction": "Queue message",
+  "composerSendSteerAction": "Steer current run",
+  "composerSendInterruptAction": "Interrupt and send"
 }

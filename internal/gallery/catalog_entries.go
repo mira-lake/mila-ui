@@ -480,4 +480,5 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ToggleGroup-01", "Formatting Toggle Group", toggleGroupCatalogEntry(0)),
 	catalogIdentity("ToggleGroup-02", "Icon and Text Toggle Group", toggleGroupCatalogEntry(1)),
 	catalogIdentity("ToggleGroup-03", "Compact and Toolbar Toggle Groups", toggleGroupCatalogEntry(2)),
+	catalogIdentity("Composer-01", "Composer Shell", composerCatalogEntry()),
 })

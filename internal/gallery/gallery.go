@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	Composers  composerFamily
 	EnvEditors envEditorFamily
 	Dividers   dividerFamily
 	TagInputs  tagInputFamily

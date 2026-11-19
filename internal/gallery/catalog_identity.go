@@ -75,6 +75,7 @@ var navigationEnglishNames = map[string]string{
 	"基础控件":         "Basic Controls",
 	"专业组件":         "Specialized",
 	"AI 组件":        "AI Components",
+	"AI 输入框":       "AI Composer",
 	"editor组件":   "editor Components",
 	"布局默认":         "Workbench Layout",
 	"A2区":          "Session Action Menu (A2)",

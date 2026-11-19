@@ -1183,5 +1183,22 @@
   "envUnclosedError": "引号未闭合。",
   "envEscapeError": "不支持此转义，请检查反斜线后的字符。",
   "envTrailingError": "结束引号后有多余内容。",
-  "envNotAdopted": "导入未被采纳，粘贴内容已保留。"
+  "envNotAdopted": "导入未被采纳，粘贴内容已保留。",
+  "composerLabel": "消息输入框",
+  "composerPlaceholder": "输入消息，或按 Shift+Tab 切换规划模式…",
+  "composerExpand": "展开输入框",
+  "composerCollapse": "收起输入框",
+  "composerPlanMode": "规划",
+  "composerPlanModeActive": "规划模式已开启",
+  "composerPlanModeTooltip": "规划模式已开启 · 点击或按 Shift+Tab 退出",
+  "composerSendModeLabel": "发送方式",
+  "composerSendModeQueue": "排队",
+  "composerSendModeQueueDesc": "等当前回复完成后发送",
+  "composerSendModeSteer": "补充本轮",
+  "composerSendModeSteerDesc": "在下一个安全节点插入本轮执行",
+  "composerSendModeInterrupt": "打断并发送",
+  "composerSendModeInterruptDesc": "停止当前回复并立即发送",
+  "composerSendQueueAction": "排队发送",
+  "composerSendSteerAction": "补充本轮",
+  "composerSendInterruptAction": "打断并发送"
 }
