@@ -1026,5 +1026,24 @@
   "composerSendModeInterruptDesc": "Stop the current reply and send immediately",
   "composerSendQueueAction": "Queue message",
   "composerSendSteerAction": "Steer current run",
-  "composerSendInterruptAction": "Interrupt and send"
+  "composerSendInterruptAction": "Interrupt and send",
+  "@composerCompletionRemoveRef": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCompletionPopupLabel": "Completion suggestions",
+  "composerCompletionAll": "All",
+  "composerCompletionFiles": "Files & folders",
+  "composerCompletionEntities": "Entities",
+  "composerCompletionSkills": "Skills",
+  "composerCompletionCommands": "Commands",
+  "composerCompletionModels": "Models & channels",
+  "composerCompletionSessions": "Recent sessions",
+  "composerCompletionLoading": "Loading suggestions\u2026",
+  "composerCompletionEmpty": "No matching items",
+  "composerCompletionVariantHint": "Tab variant",
+  "composerCompletionRemoveRef": "Remove {label}"
 }

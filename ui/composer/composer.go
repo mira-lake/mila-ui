@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -38,6 +39,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+
+	// Reconcile tracked references against any external or interactive text edits.
+	state.refs = composercore.ReconcileRefs(state.Text, state.refs)
 
 	// Exit prompt-history traversal if the draft diverged or history shrank.
 	if state.historyActive && (state.Text != state.historyRecalled || state.historyIndex < 0 || state.historyIndex >= len(state.History)) {
@@ -98,10 +102,12 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			return false
 		}
 		state.Text = text
+		state.refs = composercore.ReconcileRefs(text, state.refs)
 		o.OnSubmit(SubmitEvent{
-			Text:     text,
-			Mode:     normalizeSendMode(state.SendMode),
-			PlanMode: state.PlanMode,
+			Text:       text,
+			Mode:       normalizeSendMode(state.SendMode),
+			PlanMode:   state.PlanMode,
+			References: toPublicReferences(state.refs),
 		})
 		return true
 	}
@@ -128,6 +134,8 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		if o.Disabled {
 			card.Opacity(.6)
 		}
+
+		var session completionSession
 		card.Children(func() {
 			if o.Header != nil {
 				c.Key("header")
@@ -164,8 +172,15 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						state.hasPendingCaret = false
 					}
 
+					if ranges := buildHighlightRanges(state.Text, state.refs, o.Completion.Items, palette); len(ranges) > 0 {
+						editor.TextRanges(ranges...)
+					}
+
 					composing := editor.Composing()
+					session = resolveCompletionSession(state, o, selStart, selEnd, composing)
+
 					editor.OnChange(func() {
+						state.refs = composercore.ReconcileRefs(state.Text, state.refs)
 						if state.historyActive && state.Text != state.historyRecalled {
 							state.ResetHistoryNavigation()
 						}
@@ -173,6 +188,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					editor.OnTextKey(func(k ui.TextKey) bool {
 						if textKeyComposing(k, composing) {
 							return false
+						}
+						if handleCompletionKey(k, state, o, session) {
+							return true
 						}
 						return handleTextKey(k, state, o, status, selStart, selEnd, submitText)
 					})
@@ -186,10 +204,15 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				}
 			})
 
+			renderLeadingCommandHint(c, state, o, session, palette)
+			renderActiveReferencesStrip(c, state, o, palette)
+
 			buildToolbar(c, state, o, status, mode, palette, narrow, reduced, func() {
 				submitText(state.Text)
 			})
 		})
+
+		renderCompletionPopup(c, card, state, o, session, palette)
 
 		if o.Footer != nil {
 			footerPadX := float32(12)

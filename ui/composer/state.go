@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -85,11 +86,13 @@ const (
 
 // SubmitEvent reports an explicit user submission from the composer editor or
 // send button. The host owns clearing the draft, recording history and
-// executing the request.
+// executing the request. References contains the reconciled structured
+// references still intact in Text at submission time.
 type SubmitEvent struct {
-	Text     string
-	Mode     SendMode
-	PlanMode bool
+	Text       string
+	Mode       SendMode
+	PlanMode   bool
+	References []Reference
 }
 
 // VoiceOptions configures the embedded sliding voice recorder inside the
@@ -103,6 +106,12 @@ type VoiceOptions struct {
 	OnStart   func()
 	OnConfirm func()
 	OnCancel  func()
+}
+
+type triggerSignature struct {
+	kind      composercore.TriggerKind
+	runeStart int
+	rawQuery  string
 }
 
 // State holds caller-retained editing and UI state for one composer instance.
@@ -122,6 +131,19 @@ type State struct {
 	editorHandle    ui.Handle
 	hasPendingCaret bool
 	pendingCaret    int
+
+	refs                []composercore.TrackedRef
+	lastVariants        map[string]string
+	activeVariants      map[string]string
+	completionOpen      bool
+	completionWasOpen   bool
+	completionDismissed bool
+	dismissedTrigger    triggerSignature
+	lastTrigger         triggerSignature
+	activeIndex         int
+	activeItemID        string
+	activeCategory      string
+	lastHoveredID       string
 }
 
 // NewState allocates an initialized State ready to pass to Composer.
@@ -139,6 +161,16 @@ func (s *State) DraftEmpty(hasAttachments bool) bool {
 		return true
 	}
 	return strings.TrimSpace(s.Text) == ""
+}
+
+// References returns a clean copy of the currently reconciled structured
+// references still intact in Text.
+func (s *State) References() []Reference {
+	if s == nil || len(s.refs) == 0 {
+		return nil
+	}
+	reconciled := composercore.ReconcileRefs(s.Text, s.refs)
+	return toPublicReferences(reconciled)
 }
 
 // PushHistory appends a non-empty submitted prompt to History, deduplicating
@@ -168,17 +200,49 @@ func (s *State) ResetHistoryNavigation() {
 	s.historyRecalled = ""
 }
 
+// ClearDraft clears Text, drops tracked references, resets completion and
+// history navigation state, and moves the caret to the start on the next build.
+func (s *State) ClearDraft() {
+	if s == nil {
+		return
+	}
+	s.Text = ""
+	s.refs = nil
+	s.resetCompletionPopup()
+	s.ResetHistoryNavigation()
+	s.pendingCaret = 0
+	s.hasPendingCaret = true
+}
+
 // ReplaceDraft directly overwrites Text with text without empty checks,
-// backups or concatenation, exits history navigation, and moves the caret to
-// the end of the replacement on the next build.
+// backups or concatenation, clears stale tracked references, exits history
+// navigation, and moves the caret to the end of the replacement on the next build.
 func (s *State) ReplaceDraft(text string) {
 	if s == nil {
 		return
 	}
 	s.Text = text
+	s.refs = nil
+	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
 	s.pendingCaret = utf8.RuneCountInString(text)
 	s.hasPendingCaret = true
+}
+
+func (s *State) resetCompletionPopup() {
+	if s == nil {
+		return
+	}
+	s.completionOpen = false
+	s.completionWasOpen = false
+	s.completionDismissed = false
+	s.dismissedTrigger = triggerSignature{}
+	s.lastTrigger = triggerSignature{}
+	s.activeIndex = 0
+	s.activeItemID = ""
+	s.activeCategory = ""
+	s.activeVariants = nil
+	s.lastHoveredID = ""
 }
 
 // Options configures one Composer build. All labels have localized defaults.
@@ -195,6 +259,7 @@ type Options struct {
 	ExpandedHeight     float32
 	DisableExpand      bool
 	Voice              VoiceOptions
+	Completion         CompletionOptions
 	Disabled           bool
 	ReadOnly           bool
 	ReduceMotion       bool

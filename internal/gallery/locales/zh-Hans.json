@@ -7763,5 +7763,55 @@
   "composerShellHistory2": "对比改用 sync.RWMutex 前后的锁竞争采样结果。",
   "composerShellHistory3": "核查所有出站请求客户端的默认超时配置。",
   "composerShellContractTitle": "交互与状态归属",
-  "composerShellContract": "宿主拥有会话状态（Status）、规划模式（PlanMode）、发送方式（SendMode）、历史记录与语音采集。运行中草稿为空时主按钮触发 OnStop，输入任何非空草稿即按所选发送方式提交；空白时的键盘快捷键绝不会误触 OnStop。输入法组字保护可防止快捷键与历史回溯拦截未上屏文本。"
+  "composerShellContract": "宿主拥有会话状态（Status）、规划模式（PlanMode）、发送方式（SendMode）、历史记录与语音采集。运行中草稿为空时主按钮触发 OnStop，输入任何非空草稿即按所选发送方式提交；空白时的键盘快捷键绝不会误触 OnStop。输入法组字保护可防止快捷键与历史回溯拦截未上屏文本。",
+  "@composerCompletionFeedbackSubmitted": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerCompletionFeedbackCommand": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_completion_name": "触发补全与活实体引用",
+  "catalog_composer_completion_purpose": "四符号触发补全（@、#、$、/），支持扁平化模型与通道行、行内强度胶囊、原生 TextRanges 语义高亮与结构化引用载荷。",
+  "composerCompletionTitle": "触发补全与活实体引用",
+  "composerCompletionPurpose": "四符号触发补全（@、#、$、/），支持扁平化模型与通道行、行内强度胶囊、原生 TextRanges 语义高亮与结构化引用载荷。",
+  "composerCompletionDescription": "输入 @ 引用代码文件与目录，# 引用活实体（模型与通道、最近会话；支持 #m: / #s: 速查、Tab 切换推理强度或直接点击行内胶囊），$ 调用技能，句首 / 触发斜杠命令与行内参数提示。",
+  "composerCompletionPlaceholder": "输入 #、@、$ 或 / 唤起补全…",
+  "composerCompletionCatModels": "模型",
+  "composerCompletionCatSessions": "会话",
+  "composerCompletionQuickLabel": "快捷触发",
+  "composerCompletionQuickEntity": "# 实体",
+  "composerCompletionQuickFile": "@ 文件",
+  "composerCompletionQuickSkill": "$ 技能",
+  "composerCompletionQuickCommand": "/ 命令",
+  "composerCompletionLoadingLabel": "候选状态",
+  "composerCompletionLoadingReady": "已就绪",
+  "composerCompletionLoadingActive": "加载中",
+  "composerCompletionCmdCompactHint": "[保留重点]",
+  "composerCompletionCmdCompactDesc": "压缩当前会话上下文",
+  "composerCompletionCmdPlanDesc": "立即切换规划模式",
+  "composerCompletionCmdMentionDesc": "转为 @ 文件与目录引用",
+  "composerCompletionCmdClearDesc": "清空当前草稿与引用",
+  "composerCompletionSkillGoDesc": "Go 包组织、并发、错误与测试规范",
+  "composerCompletionSkillDesignDesc": "界面层次、视觉令牌与微交互标准",
+  "composerCompletionSkillVisualDesc": "真实界面视觉验收与交互手感复核",
+  "composerCompletionSkillSimplifyDesc": "代码简化与冗余清理",
+  "composerCompletionFeedbackIdle": "试试输入 @tests/ 浏览目录、@tests/com 搜索，或输入 #codex 后按 Tab 切换强度。",
+  "composerCompletionFeedbackSubmitted": "已提交（{count} 条结构化引用）：{text}",
+  "composerCompletionFeedbackCommand": "已执行命令 {command}。",
+  "composerCompletionActiveRefsLabel": "当前草稿中的结构化引用",
+  "composerCompletionLastPayloadLabel": "最近一次提交的结构化引用载荷",
+  "composerCompletionNoRefs": "暂无结构化引用。",
+  "composerCompletionContractTitle": "触发边界与结构化引用",
+  "composerCompletionContract": "Markdown 标题（# Heading、## Subheading）与词中符号（url#anchor）绝不会误触补全。采纳后的引用以极简短标留在原生多行编辑区并通过 TextRanges 语义着色，完整渠道与会话信息通过悬浮提示展示，并在提交时对账生成结构化 SubmitEvent.References；编辑破坏短标会自动丢弃过期引用。"
 }

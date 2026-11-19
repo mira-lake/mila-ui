@@ -14,16 +14,27 @@ const (
 )
 
 type composerPalette struct {
-	surface       ui.Color
-	border        ui.Color
-	shadow        ui.Color
-	shadowBlur    float32
-	shadowOffsetY float32
-	planFill      ui.Color
-	planHover     ui.Color
-	planPress     ui.Color
-	planBorder    ui.Color
-	planText      ui.Color
+	surface             ui.Color
+	border              ui.Color
+	shadow              ui.Color
+	shadowBlur          float32
+	shadowOffsetY       float32
+	planFill            ui.Color
+	planHover           ui.Color
+	planPress           ui.Color
+	planBorder          ui.Color
+	planText            ui.Color
+	mentionColor        ui.Color
+	modelColor          ui.Color
+	sessionColor        ui.Color
+	skillColor          ui.Color
+	commandColor        ui.Color
+	rowActiveBg         ui.Color
+	rowHoverBg          ui.Color
+	capsuleBg           ui.Color
+	capsuleActiveBg     ui.Color
+	capsuleActiveBorder ui.Color
+	capsuleActiveText   ui.Color
 }
 
 func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) composerPalette {
@@ -87,24 +98,60 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 	planPress := planAccent.Alpha(.18)
 	planBorder := planAccent.Alpha(.20)
 	planText := t.Text.Mix(planAccent, .62)
+
+	mentionColor := t.Accent.Mix(t.Text, .14)
+	modelColor := planAccent.Mix(t.Text, .20)
+	sessionColor := ui.RGB(0x5B, 0x56, 0xA8)
+	skillColor := t.Success.Mix(t.Text, .18)
+	commandColor := t.Accent.Mix(t.Text, .08)
+	rowActiveBg := t.SurfaceHover.Mix(t.Text, .04)
+	rowHoverBg := t.SurfaceHover.Alpha(.72)
+	capsuleBg := t.Surface.Mix(t.SurfaceHover, .65)
+	capsuleActiveBg := planAccent.Alpha(.14)
+	capsuleActiveBorder := planAccent.Alpha(.34)
+	capsuleActiveText := t.Text.Mix(planAccent, .66)
+
 	if t.Dark {
 		planFill = planAccent.Alpha(.10)
 		planHover = planAccent.Alpha(.16)
 		planPress = planAccent.Alpha(.22)
 		planBorder = planAccent.Alpha(.24)
 		planText = t.Text.Mix(planAccent, .54)
+
+		mentionColor = t.Accent.Mix(t.Text, .20)
+		modelColor = planAccent.Mix(t.Text, .22)
+		sessionColor = ui.RGB(0x9E, 0x9B, 0xE6)
+		skillColor = t.Success.Mix(t.Text, .22)
+		commandColor = t.Accent.Mix(t.Text, .14)
+		rowActiveBg = t.SurfaceHover.Mix(t.Text, .07)
+		rowHoverBg = t.SurfaceHover.Alpha(.72)
+		capsuleBg = t.Surface.Mix(t.SurfaceHover, .55)
+		capsuleActiveBg = planAccent.Alpha(.18)
+		capsuleActiveBorder = planAccent.Alpha(.42)
+		capsuleActiveText = t.Text.Mix(planAccent, .58)
 	}
 
 	return composerPalette{
-		surface:       surface,
-		border:        border,
-		shadow:        ui.RGBA(0, 0, 0, shadowAlpha),
-		shadowBlur:    shadowBlur,
-		shadowOffsetY: shadowY,
-		planFill:      planFill,
-		planHover:     planHover,
-		planPress:     planPress,
-		planBorder:    planBorder,
-		planText:      planText,
+		surface:             surface,
+		border:              border,
+		shadow:              ui.RGBA(0, 0, 0, shadowAlpha),
+		shadowBlur:          shadowBlur,
+		shadowOffsetY:       shadowY,
+		planFill:            planFill,
+		planHover:           planHover,
+		planPress:           planPress,
+		planBorder:          planBorder,
+		planText:            planText,
+		mentionColor:        mentionColor,
+		modelColor:          modelColor,
+		sessionColor:        sessionColor,
+		skillColor:          skillColor,
+		commandColor:        commandColor,
+		rowActiveBg:         rowActiveBg,
+		rowHoverBg:          rowHoverBg,
+		capsuleBg:           capsuleBg,
+		capsuleActiveBg:     capsuleActiveBg,
+		capsuleActiveBorder: capsuleActiveBorder,
+		capsuleActiveText:   capsuleActiveText,
 	}
 }

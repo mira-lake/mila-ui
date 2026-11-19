@@ -3632,5 +3632,55 @@
   "composerShellHistory2": "Compare the lock contention profiles before and after switching to sync.RWMutex.",
   "composerShellHistory3": "Audit the HTTP client timeout defaults across all outbound providers.",
   "composerShellContractTitle": "Interaction and ownership",
-  "composerShellContract": "The host owns session Status, PlanMode, SendMode, History, and voice capture. Empty input while Streaming routes the primary button to OnStop, whereas any non-empty draft submits using the selected SendMode; empty keyboard shortcuts never trigger OnStop. IME composition guards prevent shortcuts and history traversal from intercepting uncommitted input."
+  "composerShellContract": "The host owns session Status, PlanMode, SendMode, History, and voice capture. Empty input while Streaming routes the primary button to OnStop, whereas any non-empty draft submits using the selected SendMode; empty keyboard shortcuts never trigger OnStop. IME composition guards prevent shortcuts and history traversal from intercepting uncommitted input.",
+  "@composerCompletionFeedbackSubmitted": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerCompletionFeedbackCommand": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_completion_name": "Triggers & Entity Mentions",
+  "catalog_composer_completion_purpose": "Four-symbol trigger completion (@, #, $, /) with flattened model/channel rows, inline variant capsules, native TextRanges highlights, and structured references.",
+  "composerCompletionTitle": "Triggers & Entity Mentions",
+  "composerCompletionPurpose": "Four-symbol trigger completion (@, #, $, /) with flattened model/channel rows, inline variant capsules, native TextRanges highlights, and structured references.",
+  "composerCompletionDescription": "Type @ for workspace files, # for live models/channels and recent sessions (#m: or #s: shorthand, Tab to cycle effort, or click an inline variant capsule), $ for skills, and / for leading slash commands with parameter hints.",
+  "composerCompletionPlaceholder": "Type #, @, $, or / to open completions\u2026",
+  "composerCompletionCatModels": "Models",
+  "composerCompletionCatSessions": "Sessions",
+  "composerCompletionQuickLabel": "Insert trigger",
+  "composerCompletionQuickEntity": "# Entity",
+  "composerCompletionQuickFile": "@ File",
+  "composerCompletionQuickSkill": "$ Skill",
+  "composerCompletionQuickCommand": "/ Command",
+  "composerCompletionLoadingLabel": "Candidate state",
+  "composerCompletionLoadingReady": "Ready",
+  "composerCompletionLoadingActive": "Loading",
+  "composerCompletionCmdCompactHint": "[focus]",
+  "composerCompletionCmdCompactDesc": "Compact current conversation context",
+  "composerCompletionCmdPlanDesc": "Toggle Plan mode immediately",
+  "composerCompletionCmdMentionDesc": "Switch into @ workspace file mentions",
+  "composerCompletionCmdClearDesc": "Clear current draft and references",
+  "composerCompletionSkillGoDesc": "Go package, concurrency, error, and test guidelines",
+  "composerCompletionSkillDesignDesc": "Craft-first interface hierarchy and visual tokens",
+  "composerCompletionSkillVisualDesc": "Visual inspection and interaction feel review",
+  "composerCompletionSkillSimplifyDesc": "Code simplification and redundancy cleanup",
+  "composerCompletionFeedbackIdle": "Try @tests/ to browse, @tests/com to search, or #codex and Tab to cycle effort.",
+  "composerCompletionFeedbackSubmitted": "Submitted ({count} refs): {text}",
+  "composerCompletionFeedbackCommand": "Executed command {command}.",
+  "composerCompletionActiveRefsLabel": "Active draft references",
+  "composerCompletionLastPayloadLabel": "Last submitted structured references",
+  "composerCompletionNoRefs": "No structured references yet.",
+  "composerCompletionContractTitle": "Trigger grammar and structured payload",
+  "composerCompletionContract": "Markdown headings (# Heading, ## Subheading) and mid-word symbols (url#anchor) never trigger completions. Accepted references stay editable compact text styled through native TextRanges while reconciling into structured SubmitEvent.References; editing or deleting into a token automatically drops stale metadata."
 }

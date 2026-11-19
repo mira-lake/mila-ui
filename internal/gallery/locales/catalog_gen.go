@@ -35105,3 +35105,303 @@ func ComposerShellContract() string { return In(i18n.Locale()).ComposerShellCont
 func (msgs Messages) ComposerShellContract() string {
 	return Catalog.Format(msgs.locale, "composerShellContract", nil)
 }
+
+// CatalogComposerCompletionName returns a localized message.
+func CatalogComposerCompletionName() string { return In(i18n.Locale()).CatalogComposerCompletionName() }
+
+// CatalogComposerCompletionName returns a localized message.
+func (msgs Messages) CatalogComposerCompletionName() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_completion_name", nil)
+}
+
+// CatalogComposerCompletionPurpose returns a localized message.
+func CatalogComposerCompletionPurpose() string {
+	return In(i18n.Locale()).CatalogComposerCompletionPurpose()
+}
+
+// CatalogComposerCompletionPurpose returns a localized message.
+func (msgs Messages) CatalogComposerCompletionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_completion_purpose", nil)
+}
+
+// ComposerCompletionTitle returns a localized message.
+func ComposerCompletionTitle() string { return In(i18n.Locale()).ComposerCompletionTitle() }
+
+// ComposerCompletionTitle returns a localized message.
+func (msgs Messages) ComposerCompletionTitle() string {
+	return Catalog.Format(msgs.locale, "composerCompletionTitle", nil)
+}
+
+// ComposerCompletionPurpose returns a localized message.
+func ComposerCompletionPurpose() string { return In(i18n.Locale()).ComposerCompletionPurpose() }
+
+// ComposerCompletionPurpose returns a localized message.
+func (msgs Messages) ComposerCompletionPurpose() string {
+	return Catalog.Format(msgs.locale, "composerCompletionPurpose", nil)
+}
+
+// ComposerCompletionDescription returns a localized message.
+func ComposerCompletionDescription() string { return In(i18n.Locale()).ComposerCompletionDescription() }
+
+// ComposerCompletionDescription returns a localized message.
+func (msgs Messages) ComposerCompletionDescription() string {
+	return Catalog.Format(msgs.locale, "composerCompletionDescription", nil)
+}
+
+// ComposerCompletionPlaceholder returns a localized message.
+func ComposerCompletionPlaceholder() string { return In(i18n.Locale()).ComposerCompletionPlaceholder() }
+
+// ComposerCompletionPlaceholder returns a localized message.
+func (msgs Messages) ComposerCompletionPlaceholder() string {
+	return Catalog.Format(msgs.locale, "composerCompletionPlaceholder", nil)
+}
+
+// ComposerCompletionCatModels returns a localized message.
+func ComposerCompletionCatModels() string { return In(i18n.Locale()).ComposerCompletionCatModels() }
+
+// ComposerCompletionCatModels returns a localized message.
+func (msgs Messages) ComposerCompletionCatModels() string {
+	return Catalog.Format(msgs.locale, "composerCompletionCatModels", nil)
+}
+
+// ComposerCompletionCatSessions returns a localized message.
+func ComposerCompletionCatSessions() string { return In(i18n.Locale()).ComposerCompletionCatSessions() }
+
+// ComposerCompletionCatSessions returns a localized message.
+func (msgs Messages) ComposerCompletionCatSessions() string {
+	return Catalog.Format(msgs.locale, "composerCompletionCatSessions", nil)
+}
+
+// ComposerCompletionQuickLabel returns a localized message.
+func ComposerCompletionQuickLabel() string { return In(i18n.Locale()).ComposerCompletionQuickLabel() }
+
+// ComposerCompletionQuickLabel returns a localized message.
+func (msgs Messages) ComposerCompletionQuickLabel() string {
+	return Catalog.Format(msgs.locale, "composerCompletionQuickLabel", nil)
+}
+
+// ComposerCompletionQuickEntity returns a localized message.
+func ComposerCompletionQuickEntity() string { return In(i18n.Locale()).ComposerCompletionQuickEntity() }
+
+// ComposerCompletionQuickEntity returns a localized message.
+func (msgs Messages) ComposerCompletionQuickEntity() string {
+	return Catalog.Format(msgs.locale, "composerCompletionQuickEntity", nil)
+}
+
+// ComposerCompletionQuickFile returns a localized message.
+func ComposerCompletionQuickFile() string { return In(i18n.Locale()).ComposerCompletionQuickFile() }
+
+// ComposerCompletionQuickFile returns a localized message.
+func (msgs Messages) ComposerCompletionQuickFile() string {
+	return Catalog.Format(msgs.locale, "composerCompletionQuickFile", nil)
+}
+
+// ComposerCompletionQuickSkill returns a localized message.
+func ComposerCompletionQuickSkill() string { return In(i18n.Locale()).ComposerCompletionQuickSkill() }
+
+// ComposerCompletionQuickSkill returns a localized message.
+func (msgs Messages) ComposerCompletionQuickSkill() string {
+	return Catalog.Format(msgs.locale, "composerCompletionQuickSkill", nil)
+}
+
+// ComposerCompletionQuickCommand returns a localized message.
+func ComposerCompletionQuickCommand() string {
+	return In(i18n.Locale()).ComposerCompletionQuickCommand()
+}
+
+// ComposerCompletionQuickCommand returns a localized message.
+func (msgs Messages) ComposerCompletionQuickCommand() string {
+	return Catalog.Format(msgs.locale, "composerCompletionQuickCommand", nil)
+}
+
+// ComposerCompletionLoadingLabel returns a localized message.
+func ComposerCompletionLoadingLabel() string {
+	return In(i18n.Locale()).ComposerCompletionLoadingLabel()
+}
+
+// ComposerCompletionLoadingLabel returns a localized message.
+func (msgs Messages) ComposerCompletionLoadingLabel() string {
+	return Catalog.Format(msgs.locale, "composerCompletionLoadingLabel", nil)
+}
+
+// ComposerCompletionLoadingReady returns a localized message.
+func ComposerCompletionLoadingReady() string {
+	return In(i18n.Locale()).ComposerCompletionLoadingReady()
+}
+
+// ComposerCompletionLoadingReady returns a localized message.
+func (msgs Messages) ComposerCompletionLoadingReady() string {
+	return Catalog.Format(msgs.locale, "composerCompletionLoadingReady", nil)
+}
+
+// ComposerCompletionLoadingActive returns a localized message.
+func ComposerCompletionLoadingActive() string {
+	return In(i18n.Locale()).ComposerCompletionLoadingActive()
+}
+
+// ComposerCompletionLoadingActive returns a localized message.
+func (msgs Messages) ComposerCompletionLoadingActive() string {
+	return Catalog.Format(msgs.locale, "composerCompletionLoadingActive", nil)
+}
+
+// ComposerCompletionCmdCompactHint returns a localized message.
+func ComposerCompletionCmdCompactHint() string {
+	return In(i18n.Locale()).ComposerCompletionCmdCompactHint()
+}
+
+// ComposerCompletionCmdCompactHint returns a localized message.
+func (msgs Messages) ComposerCompletionCmdCompactHint() string {
+	return Catalog.Format(msgs.locale, "composerCompletionCmdCompactHint", nil)
+}
+
+// ComposerCompletionCmdCompactDesc returns a localized message.
+func ComposerCompletionCmdCompactDesc() string {
+	return In(i18n.Locale()).ComposerCompletionCmdCompactDesc()
+}
+
+// ComposerCompletionCmdCompactDesc returns a localized message.
+func (msgs Messages) ComposerCompletionCmdCompactDesc() string {
+	return Catalog.Format(msgs.locale, "composerCompletionCmdCompactDesc", nil)
+}
+
+// ComposerCompletionCmdPlanDesc returns a localized message.
+func ComposerCompletionCmdPlanDesc() string { return In(i18n.Locale()).ComposerCompletionCmdPlanDesc() }
+
+// ComposerCompletionCmdPlanDesc returns a localized message.
+func (msgs Messages) ComposerCompletionCmdPlanDesc() string {
+	return Catalog.Format(msgs.locale, "composerCompletionCmdPlanDesc", nil)
+}
+
+// ComposerCompletionCmdMentionDesc returns a localized message.
+func ComposerCompletionCmdMentionDesc() string {
+	return In(i18n.Locale()).ComposerCompletionCmdMentionDesc()
+}
+
+// ComposerCompletionCmdMentionDesc returns a localized message.
+func (msgs Messages) ComposerCompletionCmdMentionDesc() string {
+	return Catalog.Format(msgs.locale, "composerCompletionCmdMentionDesc", nil)
+}
+
+// ComposerCompletionCmdClearDesc returns a localized message.
+func ComposerCompletionCmdClearDesc() string {
+	return In(i18n.Locale()).ComposerCompletionCmdClearDesc()
+}
+
+// ComposerCompletionCmdClearDesc returns a localized message.
+func (msgs Messages) ComposerCompletionCmdClearDesc() string {
+	return Catalog.Format(msgs.locale, "composerCompletionCmdClearDesc", nil)
+}
+
+// ComposerCompletionSkillGoDesc returns a localized message.
+func ComposerCompletionSkillGoDesc() string { return In(i18n.Locale()).ComposerCompletionSkillGoDesc() }
+
+// ComposerCompletionSkillGoDesc returns a localized message.
+func (msgs Messages) ComposerCompletionSkillGoDesc() string {
+	return Catalog.Format(msgs.locale, "composerCompletionSkillGoDesc", nil)
+}
+
+// ComposerCompletionSkillDesignDesc returns a localized message.
+func ComposerCompletionSkillDesignDesc() string {
+	return In(i18n.Locale()).ComposerCompletionSkillDesignDesc()
+}
+
+// ComposerCompletionSkillDesignDesc returns a localized message.
+func (msgs Messages) ComposerCompletionSkillDesignDesc() string {
+	return Catalog.Format(msgs.locale, "composerCompletionSkillDesignDesc", nil)
+}
+
+// ComposerCompletionSkillVisualDesc returns a localized message.
+func ComposerCompletionSkillVisualDesc() string {
+	return In(i18n.Locale()).ComposerCompletionSkillVisualDesc()
+}
+
+// ComposerCompletionSkillVisualDesc returns a localized message.
+func (msgs Messages) ComposerCompletionSkillVisualDesc() string {
+	return Catalog.Format(msgs.locale, "composerCompletionSkillVisualDesc", nil)
+}
+
+// ComposerCompletionSkillSimplifyDesc returns a localized message.
+func ComposerCompletionSkillSimplifyDesc() string {
+	return In(i18n.Locale()).ComposerCompletionSkillSimplifyDesc()
+}
+
+// ComposerCompletionSkillSimplifyDesc returns a localized message.
+func (msgs Messages) ComposerCompletionSkillSimplifyDesc() string {
+	return Catalog.Format(msgs.locale, "composerCompletionSkillSimplifyDesc", nil)
+}
+
+// ComposerCompletionFeedbackIdle returns a localized message.
+func ComposerCompletionFeedbackIdle() string {
+	return In(i18n.Locale()).ComposerCompletionFeedbackIdle()
+}
+
+// ComposerCompletionFeedbackIdle returns a localized message.
+func (msgs Messages) ComposerCompletionFeedbackIdle() string {
+	return Catalog.Format(msgs.locale, "composerCompletionFeedbackIdle", nil)
+}
+
+// ComposerCompletionFeedbackSubmitted returns a localized message.
+func ComposerCompletionFeedbackSubmitted(count string, text string) string {
+	return In(i18n.Locale()).ComposerCompletionFeedbackSubmitted(count, text)
+}
+
+// ComposerCompletionFeedbackSubmitted returns a localized message.
+func (msgs Messages) ComposerCompletionFeedbackSubmitted(count string, text string) string {
+	return Catalog.Format(msgs.locale, "composerCompletionFeedbackSubmitted", map[string]any{"count": count, "text": text})
+}
+
+// ComposerCompletionFeedbackCommand returns a localized message.
+func ComposerCompletionFeedbackCommand(command string) string {
+	return In(i18n.Locale()).ComposerCompletionFeedbackCommand(command)
+}
+
+// ComposerCompletionFeedbackCommand returns a localized message.
+func (msgs Messages) ComposerCompletionFeedbackCommand(command string) string {
+	return Catalog.Format(msgs.locale, "composerCompletionFeedbackCommand", map[string]any{"command": command})
+}
+
+// ComposerCompletionActiveRefsLabel returns a localized message.
+func ComposerCompletionActiveRefsLabel() string {
+	return In(i18n.Locale()).ComposerCompletionActiveRefsLabel()
+}
+
+// ComposerCompletionActiveRefsLabel returns a localized message.
+func (msgs Messages) ComposerCompletionActiveRefsLabel() string {
+	return Catalog.Format(msgs.locale, "composerCompletionActiveRefsLabel", nil)
+}
+
+// ComposerCompletionLastPayloadLabel returns a localized message.
+func ComposerCompletionLastPayloadLabel() string {
+	return In(i18n.Locale()).ComposerCompletionLastPayloadLabel()
+}
+
+// ComposerCompletionLastPayloadLabel returns a localized message.
+func (msgs Messages) ComposerCompletionLastPayloadLabel() string {
+	return Catalog.Format(msgs.locale, "composerCompletionLastPayloadLabel", nil)
+}
+
+// ComposerCompletionNoRefs returns a localized message.
+func ComposerCompletionNoRefs() string { return In(i18n.Locale()).ComposerCompletionNoRefs() }
+
+// ComposerCompletionNoRefs returns a localized message.
+func (msgs Messages) ComposerCompletionNoRefs() string {
+	return Catalog.Format(msgs.locale, "composerCompletionNoRefs", nil)
+}
+
+// ComposerCompletionContractTitle returns a localized message.
+func ComposerCompletionContractTitle() string {
+	return In(i18n.Locale()).ComposerCompletionContractTitle()
+}
+
+// ComposerCompletionContractTitle returns a localized message.
+func (msgs Messages) ComposerCompletionContractTitle() string {
+	return Catalog.Format(msgs.locale, "composerCompletionContractTitle", nil)
+}
+
+// ComposerCompletionContract returns a localized message.
+func ComposerCompletionContract() string { return In(i18n.Locale()).ComposerCompletionContract() }
+
+// ComposerCompletionContract returns a localized message.
+func (msgs Messages) ComposerCompletionContract() string {
+	return Catalog.Format(msgs.locale, "composerCompletionContract", nil)
+}

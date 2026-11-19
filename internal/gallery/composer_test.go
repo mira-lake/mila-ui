@@ -84,3 +84,59 @@ func TestComposerGalleryRegistrationAndIndependentOwners(t *testing.T) {
 	narrowTester.SetLocale("en")
 	narrowTester.Frame()
 }
+
+func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-02")
+	if !ok {
+		t.Fatal("Composer-02 not registered")
+	}
+	if entry.ID != "composer-completion" || entry.Index != 744 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-02 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-02 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt.SetLocale("en")
+
+	// Open Composer-02 detail page, trigger #codex, Tab to xhigh, accept and submit.
+	s.RestoreBrowserLocation("#components/Composer-02")
+	tt.Frame()
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-02 on detail page: %v", err)
+	}
+	tt.Type("#codex")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if s.Composers.CompletionForm.Composer.Text != "#gpt-5.4(xhigh) " {
+		t.Fatalf("Composer-02 detail completion text = %q", s.Composers.CompletionForm.Composer.Text)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if s.Composers.CompletionForm.LastAction != "submitted" || len(s.Composers.CompletionForm.LastEvent.References) != 1 {
+		t.Fatalf("Composer-02 detail submit failed: %+v", s.Composers.CompletionForm)
+	}
+	if s.Composers.CompletionModule.LastAction != "" || s.Composers.CompletionPreview.LastAction != "" {
+		t.Fatal("Composer-02 detail submission leaked into Module or Preview owners")
+	}
+
+	// Verify independent Preview owner in browserPreview.
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		s.browserPreview(c, entry)
+	}, 720, 460)
+	previewTester.SetLocale("en")
+	if err := previewTester.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-02 preview: %v", err)
+	}
+	previewTester.Type("@tool")
+	previewTester.Key(0, ui.KeyEnter)
+	if s.Composers.CompletionPreview.Composer.Text != "@ui/composer/toolbar.go " {
+		t.Fatalf("Composer-02 preview completion text = %q", s.Composers.CompletionPreview.Composer.Text)
+	}
+	if s.Composers.CompletionForm.Composer.Text != "" {
+		t.Fatalf("Composer-02 preview mutated Form owner: %q", s.Composers.CompletionForm.Composer.Text)
+	}
+}

@@ -1200,5 +1200,24 @@
   "composerSendModeInterruptDesc": "停止当前回复并立即发送",
   "composerSendQueueAction": "排队发送",
   "composerSendSteerAction": "补充本轮",
-  "composerSendInterruptAction": "打断并发送"
+  "composerSendInterruptAction": "打断并发送",
+  "@composerCompletionRemoveRef": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCompletionPopupLabel": "补全候选项",
+  "composerCompletionAll": "全部",
+  "composerCompletionFiles": "文件与目录",
+  "composerCompletionEntities": "实体引用",
+  "composerCompletionSkills": "技能",
+  "composerCompletionCommands": "斜杠命令",
+  "composerCompletionModels": "模型与通道",
+  "composerCompletionSessions": "最近会话",
+  "composerCompletionLoading": "正在加载候选…",
+  "composerCompletionEmpty": "无匹配项",
+  "composerCompletionVariantHint": "Tab 切换档位",
+  "composerCompletionRemoveRef": "移除 {label}"
 }

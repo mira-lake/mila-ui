@@ -35,7 +35,8 @@ type composerDemo struct {
 }
 
 type composerFamily struct {
-	Form, Module, Preview composerDemo
+	Form, Module, Preview                               composerDemo
+	CompletionForm, CompletionModule, CompletionPreview composerCompletionDemo
 }
 
 func composerCopy(language, key string) string {
