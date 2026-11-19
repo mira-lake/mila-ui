@@ -665,10 +665,18 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 							t.Fatal("folded event lost its source message", key)
 						}
 					}
+					mustClick(t, tt, label("callHeadNotify"))
 					mustClick(t, tt, label("callHeadServerError"))
 					if !tt.HasText("HTTP 503") {
 						t.Fatal("missing server error code")
 					}
+					for _, source := range []string{"Legacy provider", "Chart service"} {
+						if !tt.HasText(source) {
+							t.Fatal("missing expanded event source", source)
+						}
+					}
+					shot(t, tt, "expanded-events-"+locale)
+					mustClick(t, tt, label("callHeadNotify"))
 					mustClick(t, tt, label("callHeadServerError"))
 					mustClick(t, tt, label("callHeadAsk"))
 					if a, ok := tt.AccessByRole(ui.RoleTextField, text("callAnswerLabel")); !ok || !a.ReadOnly || a.Value != "callHeadAsk" {

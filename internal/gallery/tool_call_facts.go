@@ -50,13 +50,9 @@ func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 	case "callHeadMode":
 		return []toolCallFact{{label: "callEventLabel", text: m.Summary}}
 	case "callHeadNotify":
-		return []toolCallFact{{label: "callReceiptLabel", text: result.Summary, inHeader: true}}
+		return []toolCallFact{{text: result.Summary, inHeader: true}}
 	case "callHeadServerError":
-		facts := []toolCallFact{{label: "callReasonLabel", text: result.Message, inHeader: true}}
-		if m.Summary != "" && m.Summary != result.Message {
-			facts = append(facts, toolCallFact{text: m.Summary})
-		}
-		return facts
+		return []toolCallFact{{text: result.Message, inHeader: true}}
 	case "callHeadRetry":
 		facts := []toolCallFact{{label: "callRetryWaitLabel", message: "callRetryWait", args: map[string]any{"attempt": request.Attempt, "seconds": request.DelaySeconds}}}
 		if result.Sent {
@@ -76,4 +72,16 @@ func renderToolCallFacts(c *ui.Context, m inventoryMaterial) {
 			ui.Text(c, fact.value(c.Locale())).FontSize(13).MinWidth(0)
 		})
 	}
+}
+
+// Event messages keep the original wording as one selectable, wrapping paragraph.
+func renderEventMessage(c *ui.Context, m inventoryMaterial, message string) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(9).Padding(0, 4).Children(func() {
+		if m.Tool == "turn/completed" && m.Summary != "" && m.Summary != message {
+			ui.Text(c, m.Summary).Font("monospace").FontSize(11).TextColor(t.TextMuted).
+				Background(t.Text.Alpha(.06)).Radius(4).Padding(3, 6).Shrink(0)
+		}
+		ui.Text(c, message).FontSize(14).LineHeight(1.45).TextColor(t.Text).Grow(1).MinWidth(0)
+	})
 }

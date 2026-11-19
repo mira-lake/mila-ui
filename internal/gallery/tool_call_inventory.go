@@ -302,6 +302,12 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	if m.Plan != nil {
 		o.ResultMark = toolCallPlanMark(c, m.Plan.steps.completed(), len(m.Plan.steps))
 	}
+	if d.source == "families" && (head.key == "callHeadNotify" || head.key == "callHeadServerError") {
+		o.ExpandedSummary = m.Provider
+		o.Detail = func() { renderEventMessage(c, m, o.Summary) }
+		card.ToolCall(c.Key(head.key), &state.open, o)
+		return
+	}
 	o.Detail = func() {
 		classified := d.source == "families"
 		if !classified {

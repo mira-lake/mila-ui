@@ -28,7 +28,10 @@ import (
 // Attention and failure retain their theme colors.
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
-	Name, Summary, Status, Elapsed     string
+	Name, Summary, Status, Elapsed string
+	// ExpandedSummary replaces the visible header summary while reading the detail.
+	// The disclosure keeps the original summary in its accessible name.
+	ExpandedSummary                    string
 	NameWidth                          float32
 	Icon, StatusIcon                   *ui.SVG
 	StatusColor                        ui.Color
@@ -88,7 +91,11 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			}
 			ui.Text(c, o.Name).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .4)).
 				Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
-			ui.Text(c, o.Summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(o.Summary)
+			summary := o.Summary
+			if o.ExpandedSummary != "" && o.Detail != nil && (expanded == nil || *expanded) {
+				summary = o.ExpandedSummary
+			}
+			ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(summary)
 			success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
 			if !success && !o.HideStatusText && o.Status != "" {
 				ui.Text(c, o.Status).FontSize(11).TextColor(ink).MaxWidthPercent(28).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)
