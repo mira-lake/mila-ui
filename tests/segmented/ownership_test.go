@@ -177,3 +177,69 @@ func TestSegmentedInheritedDisabledAndNativeDirections(t *testing.T) {
 		}
 	}
 }
+
+func TestSegmentedReleaseUsesCurrentAvailabilityAndBinding(t *testing.T) {
+	type mode string
+	for _, scenario := range []struct {
+		name     string
+		disabled bool
+		reorder  bool
+	}{
+		{name: "option disabled", disabled: true},
+		{name: "reordered and rebound", reorder: true},
+		{name: "reordered and disabled", disabled: true, reorder: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			models := [2]mode{"a", "other"}
+			model := 0
+			var changes []string
+			options := []segmented.SegmentOption{
+				{ID: "a", Label: "Alpha"},
+				{ID: "b", Label: "Beta"},
+				{ID: "c", Label: "Gamma"},
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				bound := &models[model]
+				segmented.Segmented(c.Key("mode"), bound, options, segmented.SegmentedOptions{
+					Label: "Mode", ReduceMotion: true,
+					OnChange: func(id string) {
+						if mode(id) != *bound {
+							t.Fatalf("callback value %q precedes binding %q", id, *bound)
+						}
+						changes = append(changes, id)
+					},
+				})
+			}, 510, 150)
+			b := radioMotionBounds(t, tt, "Beta")
+			x, y := b.X+b.W/2, b.Y+b.H/2
+			tt.Press(x, y)
+			model = 1
+			options[1].Disabled = scenario.disabled
+			if scenario.reorder {
+				options[1], options[2] = options[2], options[1]
+			}
+			// The release is routed from the last painted frame. Availability
+			// and the bound value may already have changed in the model.
+			tt.Release(x, y)
+			beta, ok := tt.AccessByRole(ui.RoleRadio, "Beta")
+			if !ok || beta.Disabled != scenario.disabled || beta.Checked != !scenario.disabled {
+				t.Errorf("Beta semantics after release: %+v, found=%t", beta, ok)
+			}
+			if scenario.disabled {
+				if models != [2]mode{"a", "other"} || len(changes) != 0 {
+					t.Fatalf("unavailable release wrote to host: models=%v changes=%v", models, changes)
+				}
+				for i := range options {
+					options[i].Disabled = false
+				}
+				tt.Frame()
+				if err := tt.Click("Beta"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if models != [2]mode{"a", "b"} || len(changes) != 1 || changes[0] != "b" || !tt.Focused("Beta") {
+				t.Fatalf("enabled input lost its ID, binding or focus: models=%v changes=%v", models, changes)
+			}
+		})
+	}
+}

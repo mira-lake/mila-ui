@@ -191,3 +191,58 @@ func TestSegmentedBlockFaceLayoutHiddenAndReducedSettling(t *testing.T) {
 		t.Fatalf("idle control rebuilt: builds %d -> %d", before, builds)
 	}
 }
+
+func TestSegmentedRejectedSelectionAndInterruptingReduction(t *testing.T) {
+	for _, system := range []bool{false, true} {
+		name := "instance"
+		if system {
+			name = "system"
+		}
+		t.Run(name, func(t *testing.T) {
+			selected := "a"
+			reject, reduce := true, false
+			var changes []string
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				segmented.Segmented(c.Key("mode"), &selected, []segmented.SegmentOption{
+					{ID: "a", Label: "Day"}, {ID: "b", Label: "Longer week"},
+				}, segmented.SegmentedOptions{Label: "Motion", ReduceMotion: reduce, OnChange: func(id string) {
+					if id != selected {
+						t.Fatalf("callback observed %q, selected %q", id, selected)
+					}
+					changes = append(changes, id)
+					if reject {
+						selected = "a"
+					}
+				}})
+			}, 520, 160)
+			start := segmentedFaceCenter(t, tt)
+			if err := tt.Click("Longer week"); err != nil {
+				t.Fatal(err)
+			}
+			b, ok := tt.AccessByRole(ui.RoleRadio, "Longer week")
+			if !ok || b.Checked || !b.Focused || selected != "a" || len(changes) != 1 || changes[0] != "b" {
+				t.Fatalf("rejected choice changed value or lost focus: selected=%q, changes=%v, radio=%+v", selected, changes, b)
+			}
+			if math.Abs(segmentedFaceCenter(t, tt)-start) > 2 || tt.FramePending() {
+				t.Fatal("rejected choice started face motion")
+			}
+			reject = false
+			tt.Key(0, ui.KeySpace)
+			tt.Advance(70 * time.Millisecond)
+			mid, end := segmentedFaceCenter(t, tt), float64(b.Bounds.X+b.Bounds.W/2)
+			if selected != "b" || len(changes) != 2 || mid <= start+3 || mid >= end-3 {
+				t.Fatalf("fresh input failed to start face motion: selected=%q, changes=%v, face=%.1f", selected, changes, mid)
+			}
+			if system {
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			} else {
+				reduce = true
+				tt.Frame()
+			}
+			if math.Abs(segmentedFaceCenter(t, tt)-end) > 2 || tt.FramePending() {
+				t.Fatal("turning on reduced motion did not settle the moving face")
+			}
+		})
+	}
+}
