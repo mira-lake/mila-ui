@@ -27,7 +27,7 @@ type lineDemoKey struct {
 }
 type lineCodeKey struct {
 	Language                           string
-	Index, Mode                        int
+	Index, Mode, Update                int
 	Missing, Reduced, Disabled, Points bool
 }
 type lineChartDemo struct {
@@ -139,11 +139,11 @@ func renderLineChart(c *ui.Context, index int, d *lineChartDemo, compact bool) {
 	}
 }
 func (d *lineChartDemo) source(index int, language string) string {
-	key := lineCodeKey{language, index, d.Mode, d.Missing, d.Reduced, d.Disabled, d.Points}
+	key := lineCodeKey{language, index, d.Mode, d.Update, d.Missing, d.Reduced, d.Disabled, d.Points}
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Initialize outside View; retain state on the original window model.\n// Replace accepts detached snapshots; NaN is a missing observation.\nsnapshot := chart.LineChartSnapshot{\n    Points: []chart.LineChartPoint{\n")
-		fixture := lineFixture(index, 0, 0, d.Missing, language)
+		fixture := lineFixture(index, 0, d.Update, d.Missing, language)
 		if d.Mode == 3 {
 			fixture = uichart.LineChartSnapshot{}
 		}
@@ -162,8 +162,12 @@ func (d *lineChartDemo) source(index int, language string) string {
 			}
 			b.WriteString("}},\n")
 		}
-		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View: use c.Key before construction.\nc.Key(\"line-chart\")\nchart.LineChart(c, &model.Chart, chart.LineChartOptions{\n")
-		curve := []string{"chart.CurveLinear", "chart.CurveMonotone", "chart.CurveMonotone", "chart.CurveStepAfter", "chart.CurveLinear", "chart.CurveMonotone"}[index]
+		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View: use c.Key before construction.\n// Import mygochart \"github.com/egoist/mygo/ui/chart\" for the curve.\nc.Key(\"line-chart\")\nchart.LineChart(c, &model.Chart, chart.LineChartOptions{\n")
+		curve := map[chart.Curve]string{
+			chart.CurveLinear:    "mygochart.CurveLinear",
+			chart.CurveMonotone:  "mygochart.CurveMonotone",
+			chart.CurveStepAfter: "mygochart.CurveStepAfter",
+		}[lineCurve(index)]
 		o := d.options(index, language)
 		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", o.Label, o.Description, o.Unit, curve, o.ShowPoints, d.Disabled, d.Reduced, o.Loading, o.Error)
 		if index == 4 {
