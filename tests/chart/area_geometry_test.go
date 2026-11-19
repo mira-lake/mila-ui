@@ -44,6 +44,42 @@ func TestAreaChartCompositionAndMissingDenominator(t *testing.T) {
 	}
 }
 
+func TestAreaChartIncompleteStackKeepsCompletePoints(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode chart.AreaChartMode
+		top  float64
+	}{
+		{"signed", chart.AreaStacked, 6},
+		{"normalized", chart.AreaNormalized, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state chart.AreaChartState
+			const large = math.MaxFloat64 / 8
+			data := chart.AreaChartSnapshot{
+				Points: []chart.AreaChartPoint{{ID: "gap", X: 0}, {ID: "complete", X: 1}},
+				Series: []chart.AreaChartSeries{
+					{ID: "a", Values: []float64{large, 1}},
+					{ID: "b", Values: []float64{large, 2}},
+					{ID: "c", Values: []float64{math.NaN(), 3}},
+				},
+			}
+			if err := state.Replace(data); err != nil {
+				t.Fatal(err)
+			}
+			g := state.Geometry(tc.mode)
+			if !g.Valid || g.Complete[0] || !g.Complete[1] || g.Total[1] != 6 || g.High[2][1] != tc.top {
+				t.Fatalf("missing point changed the neighboring complete stack: %+v", g)
+			}
+			for i := range g.Low {
+				if !math.IsNaN(g.Low[i][0]) || !math.IsNaN(g.High[i][0]) {
+					t.Fatalf("series %d drew a segment at the missing point", i)
+				}
+			}
+		})
+	}
+}
+
 func TestAreaGeometrySnapshotsCannotMutateChart(t *testing.T) {
 	for _, mode := range []chart.AreaChartMode{chart.AreaOverlay, chart.AreaStacked, chart.AreaNormalized} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {

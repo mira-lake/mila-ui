@@ -99,6 +99,34 @@ func TestBarChartRejectsUnsupportedSignedStackBounds(t *testing.T) {
 	}
 }
 
+func TestBarChartIncompleteStackKeepsCompleteCategories(t *testing.T) {
+	var state chart.BarChartState
+	const large = math.MaxFloat64 / 8
+	if err := state.Replace(chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{{ID: "gap", Label: "Missing"}, {ID: "complete", Label: "Complete"}},
+		Series: []chart.BarChartSeries{
+			{ID: "a", Label: "Input", Values: []float64{large, 1}},
+			{ID: "b", Label: "Output", Values: []float64{large, 2}},
+			{ID: "c", Label: "Other", Values: []float64{math.NaN(), 3}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.BarChart(c, &state, chart.BarChartOptions{
+			Mode: chart.BarStacked, ReduceMotion: true, FormatValue: func(v float64) string { return fmt.Sprintf("%.3g", v) },
+		})
+	}, 640, 450)
+	for _, name := range []string{"Complete, Input: 1", "Complete, Output: 2", "Complete, Other: 3"} {
+		if mark, ok := tt.Access(name); !ok || mark.Bounds.H <= 0 {
+			t.Errorf("complete category lost its mark %q: %+v", name, mark.Bounds)
+		}
+	}
+	if _, ok := tt.Access(fmt.Sprintf("Missing, Input: %.3g", large)); ok {
+		t.Fatal("incomplete category rendered a partial stack")
+	}
+}
+
 func TestBarChartPointerAndKeyboardOwnership(t *testing.T) {
 	for _, horizontal := range []bool{false, true} {
 		for _, action := range []string{"layout", "click", "escape"} {
