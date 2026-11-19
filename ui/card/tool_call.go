@@ -87,6 +87,14 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 // compose their own body or adjacent action. A non-nil expanded value enables
 // disclosure. The returned element can be bound for keyboard focus.
 func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
+	openness := float32(0)
+	if expanded != nil && *expanded {
+		openness = 1
+	}
+	return toolCallHeader(c, expanded, o, openness)
+}
+
+func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32) ui.Element {
 	t := c.Theme()
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	ink := t.TextMuted
@@ -138,7 +146,7 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 		ui.Text(c, o.Name).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .4)).
 			Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
 		summary := o.Summary
-		if o.ExpandedSummary != "" && showingDetail {
+		if o.ExpandedSummary != "" && (openness > .5 || (expanded == nil && showingDetail)) {
 			summary = o.ExpandedSummary
 		}
 		ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(summary)
@@ -181,10 +189,11 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 		})
 		if disclose {
 			arrow := icons.ChevronRight()
-			if *expanded {
-				arrow = icons.ChevronDown()
+			angle := 90 * openness
+			if openness == 1 {
+				arrow, angle = icons.ChevronDown(), 0
 			}
-			ui.Icon(c, arrow).Size(13, 13).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Icon(c, arrow).Size(13, 13).Shrink(0).TextColor(t.TextMuted).Rotate(angle).AccessHidden(true)
 		} else {
 			ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
 		}

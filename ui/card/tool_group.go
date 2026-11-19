@@ -1,6 +1,15 @@
 package card
 
-import "github.com/egoist/mygo/ui"
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+var (
+	groupOpenMotion  = ui.Animation{Duration: 280 * time.Millisecond, Ease: ui.CubicBezier(.20, .66, .27, 1)}
+	groupCloseMotion = ui.Animation{Duration: 250 * time.Millisecond, Ease: ui.CubicBezier(.36, .06, .24, 1)}
+)
 
 // ToolGroupState tracks one stage across streamed updates and navigation.
 // Keep one state for each stage's lifetime.
@@ -36,12 +45,56 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		state.open = false
 	}
 	state.initialized, state.following, state.reveal, state.lastOpen = true, o.FollowingText, o.Reveal, state.open
-	return ui.Column(c).Role(ui.RoleGroup).FillWidth().MinWidth(0).Gap(5).Children(func() {
+	root := ui.Column(c).Role(ui.RoleGroup).FillWidth().MinWidth(0)
+	target, motion := float32(0), groupCloseMotion
+	if state.open {
+		target, motion = 1, groupOpenMotion
+	}
+	instant := c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !root.InView()
+	var progress float32
+	if instant {
+		progress = root.Jump("disclosure", target)
+	} else {
+		progress = root.AnimateTo("disclosure", target, motion)
+	}
+	return root.Children(func() {
+		var head ui.Element
 		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(6).Border(1, c.Theme().Border).Children(func() {
-			ToolCallHeader(c.Key("head"), &state.open, o.Header)
+			head = toolCallHeader(c.Key("head"), &state.open, o.Header, progress)
 		})
-		if state.open && o.Rows != nil {
-			ui.Column(c.Key("rows")).FillWidth().MinWidth(0).PaddingStart(14).Gap(5).Children(o.Rows)
+		// The gap belongs to the moving panel. At zero height the next
+		// paragraph lands at its final baseline without a last-frame hop.
+		panel := ui.Column(c.Key("panel")).FillWidth().MinWidth(0).Shrink(0).ClipY()
+		if !state.open && panel.FocusWithin() {
+			head.Focus()
 		}
+		if o.Rows == nil || !state.open && progress == 0 {
+			panel.Jump("height", 0)
+			panel.Hidden(true)
+			return
+		}
+		panel.Disabled(!state.open).DimDisabled(false).AccessHidden(!state.open)
+		panel.Children(func() {
+			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0).Padding(5, 0, 0).PaddingStart(14).Gap(5)
+			rows.Children(o.Rows)
+			natural := rows.LayoutBounds().H
+			if instant || state.open && progress == 1 && panel.Settled("height") {
+				// At rest the rows own layout, including streamed output and wrapping.
+				panel.Jump("height", natural)
+				return
+			}
+			// Animate actual occupied space. A long output arriving during a fold
+			// must not multiply the partially revealed height or shift the prose.
+			height := float32(0)
+			if state.open {
+				height = natural
+			} else if progress == 1 {
+				panel.Jump("height", natural)
+			}
+			panel.Height(panel.AnimateTo("height", height, motion))
+			if progress < .55 {
+				rows.Opacity(.68 + .32*progress/.55)
+			}
+		})
 	})
 }

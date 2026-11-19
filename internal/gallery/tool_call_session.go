@@ -338,9 +338,9 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 	})
 }
 
-func (i *sessionItem) renderMessage(c *ui.Context) {
+func (i *sessionItem) renderMessage(c *ui.Context) ui.Element {
 	message := ui.Column(c.Key(i.ID)).FillWidth().MinWidth(0).Padding(8, 0, 4)
-	message.Children(func() {
+	return message.Children(func() {
 		for index, part := range i.Content {
 			state := ui.Local(message, index, func() markdown.MarkdownState { return markdown.MarkdownState{} })
 			markdown.MarkdownReader(c.Key(index), state, part.Text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})

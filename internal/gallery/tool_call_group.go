@@ -111,7 +111,11 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 				}
 			}})
 		if following {
-			groupRecording[len(groupRecording)-1].Item.renderMessage(c)
+			paragraph := groupRecording[len(groupRecording)-1].Item.renderMessage(c)
+			if !reading && !c.Preferences().ReduceMotion {
+				paragraph.Transition(ui.ElementTransition{Duration: 210 * time.Millisecond, Ease: ui.EaseInOut,
+					Colors: true, Enter: &ui.Motion{Opacity: .22}})
+			}
 		}
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 			button.Button(c.Key("replay"), galleryText(c.Locale(), "callGroupReplay"), button.ButtonOptions{

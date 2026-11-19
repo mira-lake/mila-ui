@@ -1,7 +1,9 @@
 package card_test
 
 import (
+	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -30,13 +32,14 @@ func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
 			o.Reading, o.Reveal = mode == "reader", mode == "permission"
 			o.FollowingText = true
 			tt.Frame()
-			if tt.HasText("Recorded child") != (mode != "automatic") {
+			visible := func() bool { _, ok := tt.AccessByRole(ui.RoleText, "Recorded child"); return ok }
+			if visible() != (mode != "automatic") {
 				t.Fatal("wrong disclosure at prose boundary")
 			}
 			if mode == "automatic" {
 				o.Reveal = true
 				tt.Frame()
-				if !tt.HasText("Recorded child") {
+				if !visible() {
 					t.Fatal("late request or recap stayed hidden")
 				}
 			}
@@ -44,9 +47,135 @@ func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if tt.HasText("Recorded child") {
+			if visible() {
 				t.Fatal("an unchanged receipt overrode the reader")
 			}
 		})
+	}
+}
+
+func TestToolGroupFoldMovesLayoutAndReversesInPlace(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		var state card.ToolGroupState
+		following := false
+		rowBuilds := 0
+		const label = "Process Four calls Done"
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+				card.ToolGroup(c, &state, card.ToolGroupOptions{
+					Header:        card.ToolCallOptions{Name: "Process", Summary: "Four calls", Status: "Done", Succeeded: true},
+					FollowingText: following,
+					Rows: func() {
+						rowBuilds++
+						for _, name := range []string{"Search", "Read", "Edit", "Run"} {
+							ui.Button(c.Key(name), name).Height(30)
+						}
+					},
+				})
+				ui.Text(c, "Following paragraph")
+			})
+		}, 420, 370, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		afterY := func() float32 {
+			t.Helper()
+			r, ok := tt.Find("Following paragraph")
+			if !ok {
+				t.Fatal("missing following content")
+			}
+			return r.Y
+		}
+		openY := afterY()
+		head, ok := tt.Find(label)
+		if !ok {
+			t.Fatal("missing heading")
+		}
+		if err := tt.Click("Read"); err != nil {
+			t.Fatal(err)
+		}
+		following = true
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Read"); ok || !tt.Focused(label) {
+			t.Fatal("closing should remove child actions and restore their focus to the header")
+		}
+		atBoundary := afterY()
+		tt.Advance(90 * time.Millisecond)
+		tt.Frame() // Sample the precise input time between display refreshes.
+		mid := afterY()
+		if reduced {
+			if atBoundary != mid || openY-mid < 100 {
+				t.Fatalf("reduced motion left a partial panel: %v %v %v", openY, atBoundary, mid)
+			}
+		} else {
+			if atBoundary < openY-2 || mid >= openY-2 || mid <= head.Y+head.H+10 {
+				t.Fatalf("following text skipped the fold: open %.1f boundary %.1f mid %.1f", openY, atBoundary, mid)
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			if math.Abs(float64(afterY()-mid)) > 2 {
+				t.Fatalf("reversing jumped from %.1f to %.1f", mid, afterY())
+			}
+			tt.Advance(90 * time.Millisecond)
+			if y := afterY(); y <= mid || y >= openY {
+				t.Fatalf("opening did not continue from %.1f: %.1f", mid, y)
+			}
+			tt.Advance(time.Second)
+			if y := afterY(); y != openY {
+				t.Fatalf("open baseline changed: %.1f -> %.1f", openY, y)
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tt.Advance(time.Second)
+		closedY := afterY()
+		if h, _ := tt.Find(label); h.Y != head.Y || h.H != head.H || closedY != head.Y+head.H+9 {
+			t.Fatalf("header moved or closed gap remained: head=%v after=%v y=%.1f", head, h, closedY)
+		}
+		restBuilds := rowBuilds
+		tt.Frame()
+		if rowBuilds != restBuilds || tt.FramePending() {
+			t.Fatal("folded group kept building or animating")
+		}
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(time.Second)
+		if afterY() != openY {
+			t.Fatal("settled group could not reopen at natural height")
+		}
+	}
+}
+
+func TestToolGroupLateOutputDuringFoldKeepsTheFollowingParagraphInPlace(t *testing.T) {
+	var state card.ToolGroupState
+	var following bool
+	height := float32(120)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			card.ToolGroup(c, &state, card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Group", Summary: "Tasks", Status: "Done"},
+				FollowingText: following, Rows: func() { ui.Box(c).Height(height) }})
+			ui.Text(c, "Next")
+		})
+	}, 360, 760)
+	tt.Frame()
+	following = true
+	tt.Frame()
+	tt.Advance(70 * time.Millisecond)
+	tt.Frame()
+	before, _ := tt.Find("Next")
+	height = 520
+	tt.Frame()
+	tt.Frame()
+	after, _ := tt.Find("Next")
+	if math.Abs(float64(before.Y-after.Y)) > 1 {
+		t.Fatalf("late receipt shifted visible height during closure: %.1f to %.1f", before.Y, after.Y)
+	}
+	if err := tt.Click("Group Tasks Done"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	end, _ := tt.Find("Next")
+	if end.Y < height+28 {
+		t.Fatalf("reopened panel lost its updated content height: %v", end)
 	}
 }
