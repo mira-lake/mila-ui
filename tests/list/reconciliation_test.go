@@ -40,6 +40,44 @@ func TestReplacementAtSelectedIndexHonorsCaller(t *testing.T) {
 	}
 }
 
+func TestSameFrameHostSelectionAndNativeInput(t *testing.T) {
+	for _, tc := range []struct {
+		name                        string
+		key                         ui.Key
+		oldItem                     list.Item
+		wantID, wantTitle, wantOpen string
+	}{
+		{"Down after reorder", ui.KeyDown, list.Item{ID: "a", Title: "Alpha"}, "b", "Beta", ""},
+		{"Enter after replacement", ui.KeyEnter, list.Item{ID: "e", Title: "Epsilon"}, "d", "Delta", "d"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state list.State
+			items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
+			selected, activated := "a", ""
+			tt := ui.NewTester(func(c *ui.Context) {
+				list.List(c, &state, items, list.Options{
+					Label: "Records", SelectedID: selected,
+					OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = id },
+				}).Width(300)
+			}, 320, 120)
+			tt.Key(0, ui.KeyTab) // Focus the list itself.
+			if !tt.Focused("Records") {
+				t.Fatal("native list did not take focus")
+			}
+			items = []list.Item{{ID: "d", Title: "Delta"}, {ID: "b", Title: "Beta"}, tc.oldItem}
+			selected = "d"
+			tt.Key(0, tc.key) // No intervening frame after changing the source and choice.
+			if selected != tc.wantID || activated != tc.wantOpen {
+				t.Fatalf("native input ignored host-selected Delta: selected=%q activated=%q", selected, activated)
+			}
+			row, ok := tt.AccessByRole(ui.RoleListItem, tc.wantTitle)
+			if !ok || !row.Selected || !row.Focused {
+				t.Fatalf("active accessible row did not follow caller selection: %+v", row)
+			}
+		})
+	}
+}
+
 func TestRevealHiddenTargetTracksIDUntilExpansion(t *testing.T) {
 	var state list.State
 	items := make([]list.Item, 30)
@@ -113,18 +151,24 @@ func TestRevealMissingIDCancelsBeforeRestoration(t *testing.T) {
 
 func TestRevealRequestedAsMountHides(t *testing.T) {
 	var state list.State
+	var other ui.Handle
 	items := make([]list.Item, 30)
 	for i := range items {
 		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i)}
 	}
-	show := true
+	show, focusOther := true, false
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Hidden(!show).Children(func() {
 			list.List(c, &state, items, list.Options{}).Width(300).Height(84)
 		})
+		ui.Button(c, "Other").Bind(&other).Absolute()
+		if focusOther {
+			focusOther = false
+			other.Focus(c) // Force another build pass before the hidden layout commits.
+		}
 	}, 320, 100)
 	// The old committed viewport contains the target, but this build hides it.
-	show = false
+	show, focusOther = false, true
 	state.Reveal("0")
 	tt.Frame()
 	items[0], items[25] = items[25], items[0]
@@ -167,6 +211,36 @@ func TestMissingRevealReplacesHiddenIndexRequest(t *testing.T) {
 	}
 }
 
+func TestCollapsedRevealReplacesHiddenIndexRequest(t *testing.T) {
+	var state list.State
+	items := make([]list.Item, 30)
+	for i := range items {
+		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i)}
+	}
+	show, expanded := true, true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(!show).Children(func() {
+			list.List(c, &state, items, list.Options{Limit: 10, Expanded: expanded}).Width(300).Height(112)
+		})
+	}, 320, 120)
+	show = false
+	state.Reveal("7")
+	tt.Frame()
+	state.Reveal("25")
+	show, expanded = true, false
+	tt.Frame()
+	first, ok := tt.AccessByRole(ui.RoleListItem, "Record 0")
+	if !ok || first.Bounds.Y != 0 || first.Bounds.H != 28 {
+		t.Fatalf("superseded Reveal scrolled the collapsed viewport: %+v", first)
+	}
+	expanded = true
+	tt.Frame()
+	target, ok := tt.AccessByRole(ui.RoleListItem, "Record 25")
+	if !ok || target.Offscreen || target.Bounds.H != 28 {
+		t.Fatalf("replacement Reveal was lost on expansion: %+v", target)
+	}
+}
+
 func TestReplacementCallbacksAndDisabledSlots(t *testing.T) {
 	var state list.State
 	selected, activated, acted := "a", "", ""
@@ -187,16 +261,19 @@ func TestReplacementCallbacksAndDisabledSlots(t *testing.T) {
 		t.Fatal(err)
 	}
 	items = []list.Item{makeItem("b", "Beta revised"), makeItem("a", "Alpha revised")}
-	tt.Frame()
+	tt.Key(0, ui.KeySpace) // Deliver input during the same build that replaces the source.
 	if !tt.Focused("Action Alpha revised") {
 		t.Fatal("action focus did not follow retained ID")
 	}
-	tt.Key(0, ui.KeySpace)
 	if acted != "a" || selected != "a" || activated != "" {
 		t.Fatalf("reordered action used another row: %q %q %q", acted, selected, activated)
 	}
 	items[1] = makeItem("c", "Gamma")
-	tt.Frame()
+	acted = ""
+	tt.Key(0, ui.KeySpace)
+	if acted != "" || tt.Focused("Action Gamma") {
+		t.Fatal("removed action passed focus or input to its replacement")
+	}
 	if err := tt.Click("Action Gamma"); err != nil {
 		t.Fatal(err)
 	}

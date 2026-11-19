@@ -67,13 +67,14 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 				} else if action.Hovered() || action.FocusVisible() {
 					ink = c.Theme().Text
 				}
-				action.TextColor(ink).OnClick(func() {
+				togglePin := func() {
 					if d.Pinned == id {
 						d.Pinned = ""
 					} else {
 						d.Pinned = id
 					}
-				})
+				}
+				action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)
 			}
 		}
 		if index == 1 {
@@ -202,7 +203,7 @@ func listSource(index int, language string, d *listDemo) string {
 	}
 	b.WriteString("    }\n")
 	if index == 1 || index == 3 {
-		fmt.Fprintf(&b, "    // Also import ui/theme.\n    for i := range items {\n        id, title := items[i].ID, items[i].Title\n        items[i].Actions = func(c *ui.Context) {\n            label := %q\n            if m.Pinned == id { label = %q }\n            action := button.IconButton(c, label+\" · \"+title, icons.Pin(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small})\n            ink := c.Theme().TextMuted\n            if m.Pinned == id { ink = theme.EmphasisColor(c, ui.Transparent) } else if action.Hovered() || action.FocusVisible() { ink = c.Theme().Text }\n            action.TextColor(ink).OnClick(func() { if m.Pinned == id { m.Pinned = \"\" } else { m.Pinned = id } })\n        }\n    }\n", listCopy(language, "Action"), listCopy(language, "Unpin"))
+		fmt.Fprintf(&b, "    // Also import ui/theme.\n    for i := range items {\n        id, title := items[i].ID, items[i].Title\n        items[i].Actions = func(c *ui.Context) {\n            label := %q\n            if m.Pinned == id { label = %q }\n            action := button.IconButton(c, label+\" · \"+title, icons.Pin(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small})\n            ink := c.Theme().TextMuted\n            if m.Pinned == id { ink = theme.EmphasisColor(c, ui.Transparent) } else if action.Hovered() || action.FocusVisible() { ink = c.Theme().Text }\n            togglePin := func() { if m.Pinned == id { m.Pinned = \"\" } else { m.Pinned = id } }\n            action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)\n        }\n    }\n", listCopy(language, "Action"), listCopy(language, "Unpin"))
 	}
 	if index == 1 {
 		b.WriteString("    // Also import ui/theme for shared caption tokens.\n")
