@@ -66,14 +66,17 @@ func TestContextCapacityPopupLocaleTruthToneAndUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	for _, label := range []string{"Context window", "Used", "Window", "Remaining", "View full context"} {
+	for _, label := range []string{"Context", "95.0 / 100", "Details"} {
 		if !tt.HasText(label) {
-			t.Fatalf("library chrome failed to localize %q", label)
+			t.Fatalf("library chrome failed to localize %q in %v", label, tt.Texts())
 		}
 	}
-	value, ok := tt.Find("95.0")
+	if tt.HasText("View full context") {
+		t.Fatal("nil Read callback should not render a disabled View full context button")
+	}
+	value, ok := tt.Find("95.0%")
 	if !ok {
-		t.Fatal("host formatting lost")
+		t.Fatal("hero occupancy percentage missing")
 	}
 	found := false
 	img := tt.Image()
@@ -85,7 +88,14 @@ func TestContextCapacityPopupLocaleTruthToneAndUpdates(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("used reading lost shared occupancy tone")
+		t.Fatal("hero occupancy percentage lost shared Danger tone")
+	}
+	if err := tt.Click("Details"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("Remaining") || !tt.HasText("5.0") {
+		t.Fatalf("expanded details missing localized Remaining row: %v", tt.Texts())
 	}
 	for _, used := range []float64{110, 0} {
 		next := s.Snapshot()
@@ -97,8 +107,11 @@ func TestContextCapacityPopupLocaleTruthToneAndUpdates(t *testing.T) {
 			t.Fatal("host update rejected")
 		}
 		tt.Frame()
-		if !tt.HasText(next.Used.Text) || !s.Open() {
-			t.Fatal("update lost actual overage/zero or closed popup")
+		if !tt.HasText(next.Used.Text+" / 100") || !s.Open() {
+			t.Fatalf("update lost actual overage/zero or closed popup: %v", tt.Texts())
+		}
+		if used > 100 && !tt.HasText("Over limit") {
+			t.Fatalf("overflow missing Over limit badge: %v", tt.Texts())
 		}
 	}
 	next := s.Snapshot()
@@ -106,8 +119,8 @@ func TestContextCapacityPopupLocaleTruthToneAndUpdates(t *testing.T) {
 	next.Remaining.Known = false
 	s.Update(next.Ref, next)
 	tt.Frame()
-	if !tt.HasText("—") || !tt.HasText("Occupancy unavailable") || tt.HasText("0.0") {
-		t.Fatal("unknown presented as zero")
+	if !tt.HasText("—") || !tt.HasText("Occupancy unavailable") || tt.HasText("0.0 / 100") {
+		t.Fatalf("unknown presented as zero: %v", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
@@ -161,21 +174,21 @@ func TestContextCapacityDefaultAmountsPreserveFractions(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !tt.HasText("0.2") || !tt.HasText("0.8") {
+	if !tt.HasText("0.2 / 1") {
 		t.Fatalf("unformatted fractions were lost: %v", tt.Texts())
 	}
-	if err := tt.Click("Breakdown"); err != nil {
+	if err := tt.Click("Details"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !tt.HasText("Trace · 0.2") {
-		t.Fatal("unformatted category fraction was rounded to zero")
+	if !tt.HasText("Trace") || !tt.HasText("0.2") || !tt.HasText("0.8") {
+		t.Fatalf("unformatted category/remaining fraction was rounded to zero: %v", tt.Texts())
 	}
 	next := state.Snapshot()
 	next.Used.Text = "≈0.20"
 	state.Update(next.Ref, next)
 	tt.Frame()
-	if !tt.HasText("≈0.20") {
-		t.Fatal("host amount formatting was not preserved")
+	if !tt.HasText("≈0.20 / 1") {
+		t.Fatalf("host amount formatting was not preserved: %v", tt.Texts())
 	}
 }

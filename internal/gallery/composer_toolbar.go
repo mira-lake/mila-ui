@@ -83,19 +83,16 @@ func (d *composerToolbarDemo) seed(locale string) {
 			Request:  "req-18",
 			Source:   "observed",
 		},
-		Scope:                "editor · sess-composer-04",
-		Basis:                composerToolbarCopy(locale, "ContextBasis"),
-		At:                   "19:42 CST",
-		Percent:              "64%",
-		Used:                 meter.ContextAmount{Known: true, Amount: 128000, Text: "128k"},
+		Percent:              "67.0%",
+		Used:                 meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
 		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-		Remaining:            meter.ContextAmount{Known: true, Amount: 72000, Text: "72k"},
-		SourceLabel:          composerToolbarCopy(locale, "ContextSource"),
+		Remaining:            meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
 		CategoriesComparable: true,
 		Categories: []meter.ContextCategory{
-			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Percent: "9%", Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Readable: true},
-			{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Percent: "31%", Value: meter.ContextAmount{Known: true, Amount: 62000, Text: "62k"}, Readable: true},
-			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Percent: "24%", Value: meter.ContextAmount{Known: true, Amount: 48000, Text: "48k"}, Readable: true},
+			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: 20000, Text: "20k"}, Readable: true},
+			{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: 48000, Text: "48k"}, Readable: true},
+			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: 42000, Text: "42k"}, Readable: true},
+			{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: 24000, Text: "24k"}, Readable: true},
 		},
 	})
 }
@@ -762,7 +759,8 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 			},
 			Execution: d.executionOptions(locale),
 			Context: composer.ContextOptions{
-				State: d.Context,
+				State:  d.Context,
+				Buffer: &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
 				Read: func(r meter.ContextRead) {
 					target := r.Category
 					if target == "" {
@@ -771,6 +769,42 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 					d.LastAction = "context-read"
 					d.LastDetail = galleryText(locale, "composerToolbarFeedbackContext", map[string]any{
 						"target": target,
+					})
+				},
+				OnCompact: func() {
+					if d.Context == nil {
+						return
+					}
+					snap := d.Context.Snapshot()
+					from := snap.Percent
+					if from == "" {
+						from = fmt.Sprintf("%.1f%%", snap.Used.Amount/snap.Window.Amount*100)
+					}
+					nextUsed := snap.Used.Amount * 0.48
+					if nextUsed < 36000 {
+						nextUsed = 36000
+					}
+					nextPct := fmt.Sprintf("%.1f%%", nextUsed/snap.Window.Amount*100)
+					sys := nextUsed * 0.25
+					files := nextUsed * 0.30
+					hist := nextUsed * 0.28
+					tools := max(0, nextUsed-sys-files-hist)
+					rem := max(0, snap.Window.Amount-nextUsed-16000)
+					next := snap
+					next.Percent = nextPct
+					next.Used = meter.ContextAmount{Known: true, Amount: nextUsed, Text: formatContextTokens(nextUsed)}
+					next.Remaining = meter.ContextAmount{Known: true, Amount: rem, Text: formatContextTokens(rem)}
+					next.Categories = []meter.ContextCategory{
+						{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Readable: true},
+						{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Readable: true},
+						{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: hist, Text: formatContextTokens(hist)}, Readable: true},
+						{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Readable: true},
+					}
+					d.Context.Update(snap.Ref, next)
+					d.LastAction = "context-compact"
+					d.LastDetail = galleryText(locale, "composerToolbarFeedbackCompact", map[string]any{
+						"from": from,
+						"to":   nextPct,
 					})
 				},
 			},
@@ -898,7 +932,7 @@ func composerToolbarUsageSnippet() string {
 			PermissionID:       perm,
 			OnPermissionChange: setPerm,
 		},
-		Context: composer.ContextOptions{State: ctxState, Read: openContext},
+		Context: composer.ContextOptions{State: ctxState, Buffer: reserveBuf, Read: openContext, OnCompact: compactContext},
 	},
 	Workspace: composer.WorkspaceOptions{
 		Host:   "west-dev · ssh",

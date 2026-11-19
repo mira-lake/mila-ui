@@ -27,20 +27,27 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	if !tt.HasText("82.0%") || s.ContextPercents.Form.Used != 82 || s.ContextPercents.Preview.Used == 82 {
 		t.Fatal("state did not update locally or crossed into the directory preview")
 	}
-	mustClick(t, tt, percentCopy("zh-Hans", "Categories"))
-	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 2 || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "snapshot.Categories") || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), `Text: "49.2"`) {
-		t.Fatal("category setting did not update the actual popup snapshot and public usage")
+	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 4 || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "snapshot.Categories") || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), `Text: "164k"`) {
+		t.Fatal("default category composition did not populate popup snapshot and public usage")
 	}
 	mustClick(t, tt, "上下文容量 82.0%")
-	if !tt.HasText(percentCopy("zh-Hans", "Body")) {
-		t.Fatal("the original ring no longer opens its native capacity summary")
-	}
-	mustClick(t, tt, "分类明细")
 	tt.Advance(time.Second)
-	if !tt.HasText(percentCopy("zh-Hans", "Messages") + " · 49.2") {
-		t.Fatal("category disclosure did not show the copied amount")
+	if !tt.HasText("164k / 200k") || !tt.HasText("展开明细") || !tt.HasText("压缩上下文") {
+		t.Fatalf("the original ring did not open its two-stage capacity summary: %v", tt.Texts())
 	}
-	tt.Key(0, ui.KeyEscape)
+	mustClick(t, tt, "展开明细")
+	tt.Advance(time.Second)
+	if !tt.HasText(percentCopy("zh-Hans", "System")) || !tt.HasText("预留缓冲") || !tt.HasText("剩余可用") {
+		t.Fatalf("expanded details did not show breakdown and budget rows: %v", tt.Texts())
+	}
+	// Clicking 压缩上下文 compacts usage and auto-closes the popover.
+	mustClick(t, tt, "压缩上下文")
+	tt.Advance(time.Second)
+	if s.ContextPercents.Form.capacity.Open() || s.ContextPercents.Form.Used >= 82 {
+		t.Fatalf("quick compact failed to auto-close or reduce usage: open=%v used=%v", s.ContextPercents.Form.capacity.Open(), s.ContextPercents.Form.Used)
+	}
+
+	// Toggle categories off -> clears categories cleanly.
 	mustClick(t, tt, percentCopy("zh-Hans", "Categories"))
 	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 0 {
 		t.Fatal("category toggle retained stale popup data")
@@ -51,17 +58,8 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 		t.Fatal("overflow was clipped")
 	}
 	source := contextPercentSource(&s.ContextPercents.Form, "zh-Hans")
-	if !strings.Contains(source, "Amount: 110") || !strings.Contains(source, "meter.ContextPercent(c, snapshot)") || !strings.Contains(source, `Remaining: meter.ContextAmount{Known: true, Amount: 0, Text: "0.0"}`) {
-		t.Fatal("usage did not match the current example")
-	}
-	for _, field := range []string{"Scope", "Basis", "At", "SourceLabel", "Body"} {
-		key := field
-		if field == "SourceLabel" {
-			key = "Source"
-		}
-		if !strings.Contains(source, fmt.Sprintf("%s: %q", field, percentCopy("zh-Hans", key))) {
-			t.Errorf("copied usage omitted %s from the running capacity popup", field)
-		}
+	if !strings.Contains(source, "Amount: 220000") || !strings.Contains(source, "meter.ContextPercent(c, snapshot)") || !strings.Contains(source, `Remaining: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}`) {
+		t.Fatalf("usage did not match the current example:\n%s", source)
 	}
 	if n := testing.AllocsPerRun(20, func() { contextPercentSource(&s.ContextPercents.Form, "zh-Hans") }); n != 0 {
 		t.Fatalf("unchanged usage source allocated %g", n)

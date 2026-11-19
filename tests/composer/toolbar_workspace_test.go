@@ -209,6 +209,7 @@ func TestComposerToolbarSelectorsAndDynamicEffortHiding(t *testing.T) {
 		}
 	}
 
+	var compacts int
 	tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
 		c.Key("composer")
 		composer.Composer(c, state, composer.Options{
@@ -236,8 +237,9 @@ func TestComposerToolbarSelectorsAndDynamicEffortHiding(t *testing.T) {
 					OnChange: func(id string) { effort = id },
 				},
 				Context: composer.ContextOptions{
-					State: ctxState,
-					Read:  func(r meter.ContextRead) { reads = append(reads, r) },
+					State:     ctxState,
+					Read:      func(r meter.ContextRead) { reads = append(reads, r) },
+					OnCompact: func() { compacts++ },
 				},
 			},
 			OnSubmit: func(composer.SubmitEvent) {},
@@ -255,7 +257,7 @@ func TestComposerToolbarSelectorsAndDynamicEffortHiding(t *testing.T) {
 		t.Fatal("missing Reasoning effort selector for gpt-5.4")
 	}
 
-	// Compact ContextCapacity ring is 28x28, opens upward, and invokes Read callback.
+	// Compact ContextCapacity ring is 28x28, opens upward, expands details for Read, and auto-closes on Compact.
 	ctxRect, ok := tt.Find("Context capacity 64%")
 	if !ok {
 		t.Fatal("missing compact context capacity trigger")
@@ -264,11 +266,15 @@ func TestComposerToolbarSelectorsAndDynamicEffortHiding(t *testing.T) {
 		t.Fatalf("expected compact 28x28 context ring trigger, got %+v", ctxRect)
 	}
 	click(t, tt, "Context capacity 64%")
+	click(t, tt, "Details")
 	click(t, tt, "View full context")
 	if len(reads) != 1 || reads[0].Ref.Session != "sess-42" {
 		t.Fatalf("unexpected context reads: %+v", reads)
 	}
-	tt.Key(0, ui.KeyEscape)
+	click(t, tt, "Compact context")
+	if compacts != 1 || ctxState.Open() {
+		t.Fatalf("expected quick compact to invoke callback and auto-close popover: compacts=%d open=%v", compacts, ctxState.Open())
+	}
 
 	// Switch Model via PopupSearch to deepseek-v4.1-flash -> Reasoning effort selector hides cleanly.
 	click(t, tt, "Model")

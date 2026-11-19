@@ -209,16 +209,18 @@ func TestContextCapacityInvalidCategoryIDsCannotRequestContent(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		meterui.ContextCapacity(c, s, func(meterui.ContextRead) { reads++ })
 	}, 400, 600)
-	for _, label := range []string{"上下文容量 60.0%", "分类明细"} {
+	for _, label := range []string{"上下文容量 60.0%", "展开明细"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
 		tt.Advance(time.Second)
 	}
-	for _, label := range []string{"Tools · 30", "Messages · 20"} {
-		if !tt.HasText(label) {
-			t.Fatalf("lost category reading %q", label)
+	for _, want := range []string{"Tools", "30", "Messages", "20"} {
+		if !tt.HasText(want) {
+			t.Fatalf("lost category reading %q in %v", want, tt.Texts())
 		}
+	}
+	for _, label := range []string{"Tools, 30, 30.0%", "Messages, 20, 20.0%"} {
 		if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
 			t.Fatalf("unaddressable row %q can request content", label)
 		}

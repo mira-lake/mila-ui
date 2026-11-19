@@ -10734,6 +10734,16 @@ func (msgs Messages) ContextPercentCategories() string {
 	return Catalog.Format(msgs.locale, "contextPercentCategories", nil)
 }
 
+// ContextPercentCompacted returns a localized message.
+func ContextPercentCompacted(from string, to string) string {
+	return In(i18n.Locale()).ContextPercentCompacted(from, to)
+}
+
+// ContextPercentCompacted returns a localized message.
+func (msgs Messages) ContextPercentCompacted(from string, to string) string {
+	return Catalog.Format(msgs.locale, "contextPercentCompacted", map[string]any{"from": from, "to": to})
+}
+
 // ContextPercentContract returns a localized message.
 func ContextPercentContract() string { return In(i18n.Locale()).ContextPercentContract() }
 
@@ -10774,12 +10784,28 @@ func (msgs Messages) ContextPercentExample() string {
 	return Catalog.Format(msgs.locale, "contextPercentExample", nil)
 }
 
+// ContextPercentFiles returns a localized message.
+func ContextPercentFiles() string { return In(i18n.Locale()).ContextPercentFiles() }
+
+// ContextPercentFiles returns a localized message.
+func (msgs Messages) ContextPercentFiles() string {
+	return Catalog.Format(msgs.locale, "contextPercentFiles", nil)
+}
+
 // ContextPercentHigh returns a localized message.
 func ContextPercentHigh() string { return In(i18n.Locale()).ContextPercentHigh() }
 
 // ContextPercentHigh returns a localized message.
 func (msgs Messages) ContextPercentHigh() string {
 	return Catalog.Format(msgs.locale, "contextPercentHigh", nil)
+}
+
+// ContextPercentHistory returns a localized message.
+func ContextPercentHistory() string { return In(i18n.Locale()).ContextPercentHistory() }
+
+// ContextPercentHistory returns a localized message.
+func (msgs Messages) ContextPercentHistory() string {
+	return Catalog.Format(msgs.locale, "contextPercentHistory", nil)
 }
 
 // ContextPercentMessages returns a localized message.
@@ -10828,6 +10854,14 @@ func ContextPercentSource() string { return In(i18n.Locale()).ContextPercentSour
 // ContextPercentSource returns a localized message.
 func (msgs Messages) ContextPercentSource() string {
 	return Catalog.Format(msgs.locale, "contextPercentSource", nil)
+}
+
+// ContextPercentSystem returns a localized message.
+func ContextPercentSystem() string { return In(i18n.Locale()).ContextPercentSystem() }
+
+// ContextPercentSystem returns a localized message.
+func (msgs Messages) ContextPercentSystem() string {
+	return Catalog.Format(msgs.locale, "contextPercentSystem", nil)
 }
 
 // ContextPercentTools returns a localized message.
@@ -35696,6 +35730,14 @@ func (msgs Messages) ComposerToolbarCatHistory() string {
 	return Catalog.Format(msgs.locale, "composerToolbarCatHistory", nil)
 }
 
+// ComposerToolbarCatTools returns a localized message.
+func ComposerToolbarCatTools() string { return In(i18n.Locale()).ComposerToolbarCatTools() }
+
+// ComposerToolbarCatTools returns a localized message.
+func (msgs Messages) ComposerToolbarCatTools() string {
+	return Catalog.Format(msgs.locale, "composerToolbarCatTools", nil)
+}
+
 // ComposerToolbarPermSafe returns a localized message.
 func ComposerToolbarPermSafe() string { return In(i18n.Locale()).ComposerToolbarPermSafe() }
 
@@ -36106,6 +36148,16 @@ func ComposerToolbarFeedbackContext(target string) string {
 // ComposerToolbarFeedbackContext returns a localized message.
 func (msgs Messages) ComposerToolbarFeedbackContext(target string) string {
 	return Catalog.Format(msgs.locale, "composerToolbarFeedbackContext", map[string]any{"target": target})
+}
+
+// ComposerToolbarFeedbackCompact returns a localized message.
+func ComposerToolbarFeedbackCompact(from string, to string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackCompact(from, to)
+}
+
+// ComposerToolbarFeedbackCompact returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackCompact(from string, to string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackCompact", map[string]any{"from": from, "to": to})
 }
 
 // ComposerToolbarFeedbackHost returns a localized message.

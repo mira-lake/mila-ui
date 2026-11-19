@@ -1,17 +1,28 @@
 package meter
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+const (
+	contextCapacityPopoverWidth float32 = 296
+	contextCapacityTrackHeight  float32 = 7
+)
+
+type contextCapacityLocal struct {
+	inspection usageInspection
+}
 
 // ContextRef identifies the original program, session, window incarnation and
 // confirmed snapshot (or request). Source changes require a new snapshot ID.
@@ -119,10 +130,17 @@ func ContextRatio(v ContextSnapshot) (float64, bool) {
 func contextFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
 // ContextCapacityOptions configures ContextCapacityWith. Compact renders a
-// 28-DIP ring-only icon trigger with an automatic occupancy tooltip. Placement
-// and Appearance forward directly to surface.PopoverWith.
+// 28-DIP ring-only icon trigger with an automatic occupancy tooltip. OnCompact
+// exposes a direct quick-compact button in the popover footer that closes the
+// popover and invokes the callback; Compacting renders a busy disabled state.
+// Buffer optionally shows reserved capacity in the track and expanded budget
+// rows without adding it to observed Used. Placement and Appearance forward
+// directly to surface.PopoverWith.
 type ContextCapacityOptions struct {
 	Read       func(ContextRead)
+	OnCompact  func()
+	Compacting bool
+	Buffer     *ContextAmount
 	Compact    bool
 	Placement  surface.PopoverPlacement
 	Appearance *theme.Appearance
@@ -135,6 +153,161 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 	return ContextCapacityWith(c, s, ContextCapacityOptions{Read: read})
 }
 
+type contextCapacityCatRow struct {
+	key         usageItemKey
+	trackIndex  int
+	cat         ContextCategory
+	addressable bool
+	color       ui.Color
+	amount      string
+	share       string
+}
+
+type contextCapacityBudgetRow struct {
+	key        usageItemKey
+	trackIndex int
+	label      string
+	amount     string
+	share      string
+	isReserve  bool
+}
+
+type contextCapacityLayoutData struct {
+	items       []usageTrackItem
+	denominator float64
+	catRows     []contextCapacityCatRow
+	bufRow      *contextCapacityBudgetRow
+	remRow      *contextCapacityBudgetRow
+	hasDetails  bool
+}
+
+func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacityOptions, ratio float64, known bool) contextCapacityLayoutData {
+	t := c.Theme()
+	tone := contextPercentTone(c, ratio, known)
+	counts := contextCategoryIDCounts(v.Categories)
+
+	catRows := make([]contextCapacityCatRow, 0, len(v.Categories))
+	catTrackItems := make([]usageTrackItem, 0, len(v.Categories))
+	catsValid := len(v.Categories) > 0 && v.CategoriesComparable
+	catSum := 0.0
+
+	for i, cat := range v.Categories {
+		key, addressable := contextCategoryKey(i, cat.ID, counts)
+		color := contextCapacityCategoryColor(i, cat)
+		amt := contextCapacityAmount(cat.Value)
+		share := "—"
+		if cat.Percent != "" && v.Window.Known && contextFinite(v.Window.Amount) && v.Window.Amount > 0 && cat.Value.Known && contextFinite(cat.Value.Amount) && cat.Value.Amount >= 0 {
+			share = cat.Percent
+		} else if v.CategoriesComparable {
+			share = contextUsagePercent(cat.Value, v.Window)
+		}
+		catRows = append(catRows, contextCapacityCatRow{
+			key:         key,
+			trackIndex:  -1,
+			cat:         cat,
+			addressable: addressable,
+			color:       color,
+			amount:      amt,
+			share:       share,
+		})
+		if !cat.Value.Known || !contextFinite(cat.Value.Amount) || cat.Value.Amount < 0 {
+			catsValid = false
+		} else {
+			catSum += cat.Value.Amount
+			catTrackItems = append(catTrackItems, usageTrackItem{
+				key:         key,
+				label:       cat.Name,
+				value:       cat.Value.Amount,
+				color:       color,
+				amountLabel: amt,
+			})
+		}
+	}
+
+	var items []usageTrackItem
+	denominator := 0.0
+	if known {
+		denominator = v.Window.Amount
+		if ratio > 1 {
+			items = []usageTrackItem{{
+				key:         usageItemKey{kind: 2},
+				label:       i18n.Text(c, "capacityUsed", nil),
+				value:       v.Window.Amount,
+				color:       tone,
+				amountLabel: contextCapacityAmount(v.Used),
+			}}
+		} else {
+			useCatTrack := false
+			if catsValid && contextFinite(catSum) && catSum <= v.Window.Amount*(1+usageRelativeTolerance) {
+				if v.CategoriesEstimated {
+					useCatTrack = true
+				} else if math.Abs(catSum-v.Used.Amount) <= usageRelativeTolerance*max(1, v.Used.Amount) {
+					useCatTrack = true
+				}
+			}
+			if useCatTrack {
+				for i := range catTrackItems {
+					catRows[i].trackIndex = len(items)
+					items = append(items, catTrackItems[i])
+				}
+			} else if v.Used.Amount > 0 {
+				items = append(items, usageTrackItem{
+					key:         usageItemKey{kind: 2},
+					label:       i18n.Text(c, "capacityUsed", nil),
+					value:       v.Used.Amount,
+					color:       tone,
+					amountLabel: contextCapacityAmount(v.Used),
+				})
+			}
+		}
+	}
+
+	var bufRow *contextCapacityBudgetRow
+	if o.Buffer != nil {
+		bufKey := usageItemKey{kind: 3}
+		bufTrackIdx := -1
+		if known && ratio <= 1 && o.Buffer.Known && contextFinite(o.Buffer.Amount) && o.Buffer.Amount > 0 && v.Used.Amount+o.Buffer.Amount <= v.Window.Amount*(1+usageRelativeTolerance) {
+			bufTrackIdx = len(items)
+			items = append(items, usageTrackItem{
+				key:         bufKey,
+				label:       i18n.Text(c, "usageBuffer", nil),
+				value:       o.Buffer.Amount,
+				color:       t.TextMuted,
+				amountLabel: contextCapacityAmount(*o.Buffer),
+			})
+		}
+		bufRow = &contextCapacityBudgetRow{
+			key:        bufKey,
+			trackIndex: bufTrackIdx,
+			label:      i18n.Text(c, "usageBuffer", nil),
+			amount:     contextCapacityAmount(*o.Buffer),
+			share:      contextUsagePercent(*o.Buffer, v.Window),
+			isReserve:  true,
+		}
+	}
+
+	var remRow *contextCapacityBudgetRow
+	if v.Remaining.Known && contextWindowAmountValid(v.Remaining) {
+		remRow = &contextCapacityBudgetRow{
+			key:        usageItemKey{kind: 1},
+			trackIndex: -1,
+			label:      i18n.Text(c, "capacityAvailable", nil),
+			amount:     contextCapacityAmount(v.Remaining),
+			share:      contextUsagePercent(v.Remaining, v.Window),
+		}
+	}
+
+	hasDetails := len(catRows) > 0 || bufRow != nil || remRow != nil || v.Detail != "" || (o.Read != nil && v.Readable)
+	return contextCapacityLayoutData{
+		items:       items,
+		denominator: denominator,
+		catRows:     catRows,
+		bufRow:      bufRow,
+		remRow:      remRow,
+		hasDetails:  hasDetails,
+	}
+}
+
 // ContextCapacityWith builds a native focusable capacity trigger and anchored
 // summary configured by o. Read runs only on activation with the exact
 // displayed ref; a nil callback disables reading independently of statistics
@@ -144,9 +317,15 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 	ratio, known := contextPercentRatio(v)
 	percent := contextPercentText(c, v, ratio, known)
 	label := i18n.Text(c, "capacityTrigger", map[string]any{"percent": percent})
-	read := o.Read
-	return ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(func() {
-		c.Key("context-capacity")
+
+	root := ui.Row(c).Shrink(0).AlignItems(ui.Center)
+	local := ui.Local(root, "context-capacity", func() contextCapacityLocal { return contextCapacityLocal{} })
+	if !s.open {
+		local.inspection = usageInspection{}
+	}
+
+	return root.Children(func() {
+		c.Key("trigger")
 		style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: o.Compact}
 		b := button.StyleButton(c, ui.ButtonBase(c), style).Bind(&s.anchor).
 			Label(label).HasPopup(ui.PopupDialog).Expanded(s.open)
@@ -166,64 +345,341 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 				ContextPercent(c, v)
 			}
 		}).OnClick(func() { s.open = !s.open })
+
+		c.Key("popover")
 		surface.PopoverWith(c, b, &s.open, surface.PopoverOptions{
 			Placement:  o.Placement,
+			Width:      contextCapacityPopoverWidth,
+			Padding:    14,
+			Gap:        10,
 			Appearance: o.Appearance,
 		}, func() {
-			ui.Text(c, i18n.Text(c, "capacityTitle", nil)).FontWeight(600)
-			meta := []string{}
-			for _, text := range []string{v.Scope, v.Basis, v.At, v.SourceLabel} {
-				if text != "" {
-					meta = append(meta, text)
-				}
+			renderContextCapacityPopover(c, s, v, o, ratio, known, &local.inspection)
+		})
+	})
+}
+
+func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, o ContextCapacityOptions, ratio float64, known bool, inspect *usageInspection) {
+	t := c.Theme()
+	read := o.Read
+	data := buildContextCapacityData(c, v, o, ratio, known)
+	inspect.reconcile(data.items)
+
+	hovered, focused := -1, -1
+	var cells []ui.Element
+	type rowHighlightTarget struct {
+		mark       ui.Element
+		bg         ui.Element
+		trackIndex int
+	}
+	var rowTargets []rowHighlightTarget
+
+	// Level 1 · Hero header: percentage + semantic tag/over-limit badge on left, used / window on right.
+	c.Key("hero")
+	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(8).Children(func() {
+		ui.Row(c).AlignItems(ui.Baseline).Gap(6).Shrink(0).Children(func() {
+			ContextPercent(c, v).FontSize(20).FontWeight(600).Shrink(0).SingleLine()
+			if known && ratio > 1 {
+				ui.Box(c).Padding(1, 6).Radius(99).Background(t.Danger.Alpha(0.14)).Shrink(0).Children(func() {
+					ui.Text(c, i18n.Text(c, "capacityOverBadge", nil)).FontSize(10.5).FontWeight(600).TextColor(t.Danger).SingleLine()
+				})
+			} else {
+				ui.Text(c, i18n.Text(c, "capacityContextLabel", nil)).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 			}
-			if len(meta) > 0 {
-				ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
-			}
-			contextCapacityValues(c, v)
-			ContextCapacityTrack(c, v)
-			if v.Detail != "" {
-				ui.Text(c, v.Detail).FontSize(theme.FontCaption).Selectable()
-			}
-			if v.Body != "" {
-				ui.Text(c, v.Body).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-			}
-			c.Key("read-context")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "capacityRead", nil)), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: read == nil || !v.Readable}).AlignSelf(ui.Start).OnClick(func() {
-				if read != nil && v.Readable {
-					read(ContextRead{Ref: v.Ref})
-				}
+		})
+		ratioText := contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
+		ui.Text(c, ratioText).Grow(1).MinWidth(0).FontSize(11.5).FontFeatures("tnum").
+			TextColor(t.TextMuted).TextAlign(ui.End).SingleLine().Tooltip(ratioText).Selectable()
+	})
+
+	// Level 1 · Interactive segmented capacity track + hover micro-caption.
+	var tipSlot ui.Element
+	c.Key("track-wrap")
+	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+		if !known {
+			capacityTrack(c, contextCapacityTrackHeight).Background(t.Border).
+				Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
+			ui.Text(c, i18n.Text(c, "capacityUnknown", nil)).FontSize(11).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		} else if len(data.items) == 0 {
+			meterLabel := i18n.Text(c, "capacityContextLabel", nil) + " · " + contextPercentText(c, v, ratio, known) + " · " + contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
+			capacityTrack(c, contextCapacityTrackHeight).Background(t.Border).
+				Role(ui.RoleMeter).Range(0, data.denominator, 0).Label(meterLabel)
+		} else {
+			meterLabel := i18n.Text(c, "capacityContextLabel", nil) + " · " + contextPercentText(c, v, ratio, known) + " · " + contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
+			track, parts := usageTrack(c, data.items, data.denominator, inspect, &hovered, &focused, usageTrackOptions{
+				Height:   contextCapacityTrackHeight,
+				Gap:      1.5,
+				Used:     min(v.Used.Amount, data.denominator),
+				Limit:    data.denominator,
+				Label:    meterLabel,
+				Keyboard: false,
 			})
-			if len(v.Categories) > 0 {
-				c.Key("context-categories")
-				ui.Collapsible(c, i18n.Text(c, "usageBreakdown", nil), &s.expanded, func() {
-					counts := contextCategoryIDCounts(v.Categories)
-					for i, cat := range v.Categories {
-						key, addressable := contextCategoryKey(i, cat.ID, counts)
-						c.Key(key)
-						ui.Column(c).Gap(theme.SpaceMicro).Children(func() {
-							value := contextCapacityAmount(cat.Value)
-							label := cat.Name + " · " + value
-							if cat.Value.Quality != "" {
-								label += " · " + cat.Value.Quality
-							}
-							if v.Window.Known && contextFinite(v.Window.Amount) && v.Window.Amount > 0 && cat.Value.Known && contextFinite(cat.Value.Amount) && cat.Value.Amount >= 0 && cat.Percent != "" {
-								label += " · " + i18n.Text(c, "capacityWindowShare", map[string]any{"percent": cat.Percent})
-							}
-							ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-								ui.Box(c).Size(7, 7).Radius(2).Shrink(0).Background(contextCapacityCategoryColor(i, cat)).AccessHidden(true)
-								if addressable && cat.Readable && read != nil {
-									button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet}).Grow(1).MinWidth(0).Padding(theme.SpaceInline).Label(label).Justify(ui.Start).Children(func() { ui.Text(c, label).MinWidth(0) }).OnClick(func() { read(ContextRead{Ref: v.Ref, Category: cat.ID}) })
-								} else {
-									ui.Text(c, label).MinWidth(0).Selectable()
-								}
-							})
-						})
+			track.Background(t.Border.Alpha(0.65)).Radius(capacityTrackRadius(contextCapacityTrackHeight))
+			cells = parts
+		}
+		tipSlot = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6)
+	})
+
+	// Level 2 · Expanded breakdown table, optional reserve/remaining budget, and readable actions.
+	if s.expanded && data.hasDetails {
+		c.Key("details-sep")
+		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.65)).AccessHidden(true)
+
+		c.Key("details")
+		ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+			for _, row := range data.catRows {
+				r := row
+				c.Key(r.key)
+				rowLabel := r.cat.Name + ", " + r.amount
+				if r.cat.Value.Quality != "" && !strings.Contains(r.amount, r.cat.Value.Quality) {
+					rowLabel += ", " + r.cat.Value.Quality
+				}
+				if r.share != "—" {
+					rowLabel += ", " + r.share
+				}
+
+				var rowEl ui.Element
+				clickable := r.addressable && r.cat.Readable && read != nil
+				if clickable {
+					rowEl = ui.ButtonBase(c).FillWidth().MinWidth(0).MinHeight(24).Padding(0).Radius(6).
+						Label(rowLabel).Cursor(ui.CursorPointer).
+						OnClick(func() { read(ContextRead{Ref: v.Ref, Category: r.cat.ID}) })
+				} else {
+					rowEl = ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Radius(6)
+				}
+				if r.trackIndex >= 0 {
+					if rowEl.Hovered() {
+						hovered = r.trackIndex
 					}
+					if clickable && rowEl.Focused() {
+						focused = r.trackIndex
+					}
+				}
+				rowEl.Children(func() {
+					bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).
+						Radius(6).Background(t.SurfaceHover).AccessHidden(true)
+					if r.trackIndex < 0 {
+						if clickable && (rowEl.Hovered() || rowEl.Focused()) {
+							bg.Opacity(1)
+						} else {
+							bg.Opacity(0)
+						}
+					}
+					ui.Row(c).FillWidth().MinWidth(0).Padding(2, 6).Gap(7).AlignItems(ui.Center).ZIndex(1).Children(func() {
+						mark := ui.Box(c).Size(7, 7).Radius(2).Shrink(0).Background(r.color).AccessHidden(true)
+						rowTargets = append(rowTargets, rowHighlightTarget{mark: mark, bg: bg, trackIndex: r.trackIndex})
+						ui.Text(c, r.cat.Name).Grow(1).MinWidth(0).SingleLine().FontSize(12).TextColor(t.Text).AccessHidden(clickable)
+						amtEl := ui.Text(c, r.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
+							FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(t.TextMuted).AccessHidden(clickable)
+						if r.cat.Value.Quality != "" && !strings.Contains(r.amount, r.cat.Value.Quality) {
+							amtEl.Tooltip(r.amount + " · " + r.cat.Value.Quality)
+						}
+						ui.Text(c, r.share).Width(44).MinWidth(0).Shrink(0).SingleLine().
+							FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextAlign(ui.End).TextColor(t.Text).AccessHidden(clickable)
+					})
+				})
+			}
+
+			if data.bufRow != nil || data.remRow != nil {
+				if len(data.catRows) > 0 {
+					c.Key("budget-sep")
+					ui.Box(c).FillWidth().Height(1).Margin(3, 0).Background(t.Border.Alpha(0.5)).AccessHidden(true)
+				}
+				for _, brow := range []*contextCapacityBudgetRow{data.bufRow, data.remRow} {
+					if brow == nil {
+						continue
+					}
+					br := brow
+					c.Key(br.key)
+					rowEl := ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Radius(6)
+					if br.trackIndex >= 0 && rowEl.Hovered() {
+						hovered = br.trackIndex
+					}
+					rowEl.Children(func() {
+						bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).
+							Radius(6).Background(t.SurfaceHover).AccessHidden(true)
+						if br.trackIndex < 0 {
+							bg.Opacity(0)
+						}
+						ui.Row(c).FillWidth().MinWidth(0).Padding(2, 6).Gap(7).AlignItems(ui.Center).ZIndex(1).Children(func() {
+							mark := ui.Box(c).Size(7, 7).Radius(2).Shrink(0).AccessHidden(true)
+							if br.isReserve {
+								surf := t.Surface.Mix(t.Background, .5)
+								ink := t.TextMuted
+								mark.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, ink, surf, 2) })
+							} else {
+								mark.Background(t.Border)
+							}
+							rowTargets = append(rowTargets, rowHighlightTarget{mark: mark, bg: bg, trackIndex: br.trackIndex})
+							ui.Text(c, br.label).Grow(1).MinWidth(0).SingleLine().FontSize(12).TextColor(t.TextMuted)
+							ui.Text(c, br.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
+								FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(t.TextMuted)
+							ui.Text(c, br.share).Width(44).MinWidth(0).Shrink(0).SingleLine().
+								FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(t.TextMuted)
+						})
+					})
+				}
+			}
+
+			if v.Detail != "" {
+				c.Key("detail-note")
+				ui.Text(c, v.Detail).FontSize(11).TextColor(t.TextMuted).Padding(4, 0, 0, 0).Selectable()
+			}
+
+			if read != nil && v.Readable {
+				c.Key("read-context")
+				ui.Row(c).FillWidth().Padding(4, 0, 0, 0).Children(func() {
+					button.StyleButton(c, ui.Button(c, i18n.Text(c, "capacityRead", nil)), button.ButtonStyle{
+						Variant: button.Quiet,
+						Size:    button.Small,
+					}).OnClick(func() {
+						read(ContextRead{Ref: v.Ref})
+					})
 				})
 			}
 		})
-	})
+	}
+
+	// Bidirectional highlight between track segments and breakdown rows, plus Level 1 hover micro-caption.
+	active := inspect.active(data.items, hovered, focused)
+	if !s.expanded && active >= 0 && active < len(data.items) {
+		item := data.items[active]
+		share := contextUsagePercent(ContextAmount{Known: true, Amount: item.value}, v.Window)
+		tipSlot.Children(func() {
+			dot := ui.Box(c).Size(6, 6).Radius(2).Shrink(0).AccessHidden(true)
+			if item.key.kind == 3 {
+				surf := t.Surface.Mix(t.Background, .5)
+				ink := t.TextMuted
+				dot.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, ink, surf, 2) })
+			} else {
+				dot.Background(item.color)
+			}
+			ui.Text(c, item.label).Grow(1).MinWidth(0).SingleLine().FontSize(11).TextColor(t.TextMuted)
+			meta := item.amountLabel
+			if share != "—" {
+				meta += " · " + share
+			}
+			ui.Text(c, meta).Shrink(0).SingleLine().FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
+		})
+	} else {
+		tipSlot.Hidden(true)
+	}
+
+	for i, cell := range cells {
+		contextUsageDim(cell, active >= 0 && i != active)
+	}
+	for _, target := range rowTargets {
+		if target.trackIndex < 0 {
+			continue
+		}
+		contextUsageDim(target.mark, active >= 0 && active != target.trackIndex)
+		fade := float32(1)
+		if active == target.trackIndex {
+			fade = 0
+		}
+		target.bg.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
+	}
+
+	// Footer action strip: disclosure toggle on left, direct quick-compact button on right.
+	if data.hasDetails || o.OnCompact != nil {
+		c.Key("footer-sep")
+		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.65)).AccessHidden(true)
+
+		c.Key("footer")
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+			if data.hasDetails {
+				c.Key("toggle-details")
+				toggleLabel := i18n.Text(c, "capacityExpandDetails", nil)
+				chevIcon := icons.ChevronDown()
+				if s.expanded {
+					toggleLabel = i18n.Text(c, "capacityCollapseDetails", nil)
+					chevIcon = icons.ChevronUp()
+				}
+				tb := ui.ButtonBase(c).Height(26).Padding(0, 6).Radius(6).
+					AlignItems(ui.Center).Gap(4).Cursor(ui.CursorPointer).
+					Label(toggleLabel).Expanded(s.expanded)
+				fg := t.TextMuted
+				if tb.Pressed() {
+					tb.Background(t.SurfacePressed)
+					fg = t.Text
+				} else if tb.Hovered() || tb.Focused() {
+					tb.Background(t.SurfaceHover)
+					fg = t.Text
+				}
+				tb.Children(func() {
+					ui.Text(c, toggleLabel).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
+					ui.Icon(c, chevIcon).Size(13, 13).TextColor(fg).Shrink(0).AccessHidden(true)
+				}).OnClick(func() { s.expanded = !s.expanded })
+			}
+
+			ui.Spacer(c)
+
+			if o.OnCompact != nil {
+				c.Key("compact-context")
+				compactDisabled := !known || o.Compacting
+				compactLabel := i18n.Text(c, "capacityCompact", nil)
+				if o.Compacting {
+					compactLabel = i18n.Text(c, "capacityCompacting", nil)
+				}
+				cb := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(7).
+					AlignItems(ui.Center).Gap(5).Label(compactLabel).Disabled(compactDisabled)
+				if !compactDisabled {
+					cb.Cursor(ui.CursorPointer)
+				}
+				var bg, border, fg ui.Color
+				switch {
+				case known && ratio >= .9:
+					fg = t.Danger
+					border = t.Danger.Alpha(0.42)
+					bg = t.Danger.Alpha(0.14)
+					if !compactDisabled {
+						if cb.Pressed() {
+							bg = t.Danger.Alpha(0.28)
+						} else if cb.Hovered() || cb.Focused() {
+							bg = t.Danger.Alpha(0.22)
+						}
+					}
+				case known && ratio >= .7:
+					fg = t.Warning
+					border = t.Warning.Alpha(0.42)
+					bg = t.Warning.Alpha(0.14)
+					if !compactDisabled {
+						if cb.Pressed() {
+							bg = t.Warning.Alpha(0.28)
+						} else if cb.Hovered() || cb.Focused() {
+							bg = t.Warning.Alpha(0.22)
+						}
+					}
+				default:
+					fg = t.Text
+					border = t.Border
+					bg = t.SurfaceHover
+					if !compactDisabled {
+						if cb.Pressed() {
+							bg = t.SurfacePressed
+						} else if cb.Hovered() || cb.Focused() {
+							bg = t.SurfaceHover.Mix(t.Text, 0.08)
+						}
+					}
+				}
+				cb.Background(bg).Border(1, border)
+				if compactDisabled {
+					cb.Opacity(0.45)
+				}
+				cb.Children(func() {
+					ui.Icon(c, icons.FoldVertical()).Size(13, 13).TextColor(fg).Shrink(0).AccessHidden(true)
+					ui.Text(c, compactLabel).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
+				})
+				if !compactDisabled {
+					onCompact := o.OnCompact
+					cb.OnClick(func() {
+						s.open = false
+						onCompact()
+					})
+				}
+			}
+		})
+	}
 }
 
 // ContextRing draws a small capacity ring with its fill clamped to one turn.
@@ -316,49 +772,6 @@ func contextCapacityAmount(v ContextAmount) string {
 		return v.Text
 	}
 	return strconv.FormatFloat(v.Amount, 'g', -1, 64)
-}
-
-func contextCapacityValues(c *ui.Context, v ContextSnapshot) {
-	items := []struct {
-		label string
-		value ContextAmount
-	}{
-		{i18n.Text(c, "capacityUsed", nil), v.Used},
-		{i18n.Text(c, "capacityWindow", nil), v.Window},
-		{i18n.Text(c, "capacityRemaining", nil), v.Remaining},
-	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-		ui.Row(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-			for i, item := range items {
-				t := ui.Text(c, item.label).Grow(1).Basis(0).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-				if i > 0 {
-					t.TextAlign(ui.End)
-				}
-			}
-		})
-		ui.Row(c).FillWidth().Gap(theme.SpaceControl).AlignItems(ui.Baseline).Children(func() {
-			for i, item := range items {
-				c.Key(i)
-				text := contextCapacityAmount(item.value)
-				t := ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(text).FontFeatures("tnum").Selectable()
-				if i == 0 {
-					t.FontSize(theme.FontSection).FontWeight(600).TextColor(ContextPercentColor(c, v))
-				} else {
-					t.FontSize(theme.FontBody).TextAlign(ui.End)
-				}
-			}
-		})
-		if v.Used.Quality != "" || v.Window.Quality != "" || v.Remaining.Quality != "" {
-			ui.Row(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				for i, item := range items {
-					t := ui.Text(c, item.value.Quality).Grow(1).Basis(0).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-					if i > 0 {
-						t.TextAlign(ui.End)
-					}
-				}
-			})
-		}
-	})
 }
 
 // Open reports whether the capacity popover is currently open.
