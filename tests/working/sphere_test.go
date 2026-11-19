@@ -158,3 +158,146 @@ func TestParticleSphereSchedulingAndLongHiddenResume(t *testing.T) {
 		})
 	}
 }
+
+func TestParticleSphereFitsLayoutAtDeviceScale(t *testing.T) {
+	for _, bounds := range []struct{ width, height int }{{1, 1}, {4, 4}, {640, 8}, {8, 640}} {
+		t.Run(fmt.Sprintf("%dx%d", bounds.width, bounds.height), func(t *testing.T) {
+			const padding, scale = 16, 3
+			render := func(width, height int) *ui.Tester {
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(true))
+					ui.Column(c).Padding(padding).Children(func() {
+						working.ParticleOrb(c, working.ParticleOrbOptions{
+							Size: float32(min(width, height)), Phase: working.OrbThinking,
+						}).Size(float32(width), float32(height))
+					})
+				}, width+2*padding, height+2*padding)
+				tt.SetScale(scale)
+				return tt
+			}
+
+			tt := render(bounds.width, bounds.height)
+			img := tt.Image()
+			background := img.RGBAAt(0, 0)
+			left, top := padding*scale, padding*scale
+			right, bottom := left+bounds.width*scale, top+bounds.height*scale
+			painted := false
+			for y := range img.Bounds().Dy() {
+				for x := range img.Bounds().Dx() {
+					if img.RGBAAt(x, y) == background {
+						continue
+					}
+					if x < left || x >= right || y < top || y >= bottom {
+						t.Fatalf("sphere painted outside its box at device pixel (%d,%d)", x, y)
+					}
+					painted = true
+				}
+			}
+			if !painted {
+				t.Fatal("sphere did not paint")
+			}
+
+			edge := min(bounds.width, bounds.height)
+			square := render(edge, edge).Image()
+			for y := range edge * scale {
+				for x := range edge * scale {
+					if img.RGBAAt((left+right-edge*scale)/2+x, (top+bottom-edge*scale)/2+y) != square.RGBAAt(left+x, top+y) {
+						t.Fatalf("sphere differs from the centered %d-DIP square at (%d,%d)", edge, x, y)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestParticleSphereStopsJustOutsideClipAndResumesHeldPose(t *testing.T) {
+	const size = 80
+	offset, builds := float32(0), 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Size(size, size).Clip().Children(func() {
+			working.ParticleOrb(c, working.ParticleOrbOptions{Size: size, Phase: working.OrbThinking, Active: true}).
+				Absolute().Left(offset).Top(0)
+		})
+	}, 180, size)
+	tt.Advance(time.Second)
+	tt.Frame()
+	held := append([]byte(nil), tt.Image().Pix...)
+	offset = size / 2
+	tt.Frame()
+	partial := append([]byte(nil), tt.Image().Pix...)
+	if !tt.FramePending() {
+		t.Fatal("partial clipping stopped visible motion")
+	}
+	offset = size + 2
+	tt.Frame()
+	empty := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)) }, 180, size)
+	clipped, count := append([]byte(nil), tt.Image().Pix...), builds
+	if !bytes.Equal(clipped, empty.Image().Pix) || bytes.Equal(partial, clipped) {
+		t.Fatal("the parent did not clip the sphere correctly")
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() || builds != count || !bytes.Equal(clipped, tt.Image().Pix) {
+		t.Fatal("the fully clipped sphere did not settle")
+	}
+	offset = 0
+	tt.Frame()
+	if !bytes.Equal(held, tt.Image().Pix) {
+		t.Fatal("returning from the clip advanced or reset the held pose")
+	}
+	tt.Advance(time.Second)
+	if bytes.Equal(held, tt.Image().Pix) {
+		t.Fatal("the visible sphere did not resume animation")
+	}
+}
+
+func TestParticleSphereRetainsLightWhenRunningResumes(t *testing.T) {
+	for _, quietPhase := range []working.WorkingOrbPhase{working.OrbResting, working.OrbPaused} {
+		for _, quiet := range []time.Duration{150 * time.Millisecond, 600 * time.Millisecond} {
+			t.Run(fmt.Sprintf("phase-%d/%s", quietPhase, quiet), func(t *testing.T) {
+				phase := working.OrbWorking
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(true))
+					working.ParticleOrb(c, working.ParticleOrbOptions{Size: 28, Phase: phase, Active: true})
+				}, 28, 28)
+				capture := func() []byte { return append([]byte(nil), tt.Image().Pix...) }
+				setPhase := func(next working.WorkingOrbPhase, before []byte) {
+					t.Helper()
+					phase = next
+					tt.Frame()
+					delta := 0
+					for i, v := range tt.Image().Pix {
+						delta = max(delta, int(v)-int(before[i]), int(before[i])-int(v))
+					}
+					if delta != 0 {
+						t.Fatalf("switching to phase %d at the same time changed a color channel by %d", next, delta)
+					}
+				}
+				// Stop at the breath crest so a discontinuity is observable.
+				tt.Advance(time.Second)
+				tt.Frame()
+				running := capture()
+				setPhase(quietPhase, running)
+				tt.Advance(quiet)
+				tt.Frame()
+				held := capture()
+				if bytes.Equal(running, held) {
+					t.Fatal("quiet light did not fade")
+				}
+				setPhase(working.OrbWorking, held)
+				tt.Advance(60 * time.Millisecond)
+				tt.Frame()
+				resuming := capture()
+				if bytes.Equal(held, resuming) || !tt.FramePending() {
+					t.Fatal("resumed sphere did not start moving")
+				}
+				setPhase(quietPhase, resuming)
+				tt.Advance(350 * time.Millisecond)
+				if tt.FramePending() {
+					t.Fatal("interrupted restart did not settle after the exit fade")
+				}
+			})
+		}
+	}
+}

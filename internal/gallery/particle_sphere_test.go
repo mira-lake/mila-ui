@@ -80,3 +80,68 @@ func TestParticleSphereCallersKeepContinuousLightAndQuietState(t *testing.T) {
 		})
 	}
 }
+
+func TestParticleSphereRoutesSettleAndResumeAfterQuietObservations(t *testing.T) {
+	for _, route := range []struct {
+		code  string
+		index int
+		quiet []string
+	}{
+		{"Working-09", 9, []string{"Waiting", "Completed", "Stopped"}},
+		{"ActivityIndicator-01", 10, []string{"Resting"}},
+	} {
+		t.Run(route.code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + route.code)
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+			d := &s.WorkingBars.Forms[route.index]
+			assertQuiet := func(label string) {
+				t.Helper()
+				tt.Advance(time.Second)
+				before, count := append([]byte(nil), tt.Image().Pix...), builds
+				tt.Advance(time.Second)
+				if tt.FramePending() || builds != count || d.Tick != 0 || !bytes.Equal(before, tt.Image().Pix) {
+					t.Fatalf("%s did not settle", label)
+				}
+			}
+			assertRunning := func() {
+				t.Helper()
+				// Let the host's status transition and input feedback settle.
+				tt.Advance(450 * time.Millisecond)
+				before, count := append([]byte(nil), tt.Image().Pix...), builds
+				tt.Advance(500 * time.Millisecond)
+				if !tt.FramePending() || builds != count || d.Tick != 0 || bytes.Equal(before, tt.Image().Pix) {
+					t.Fatal("Running did not sustain paint-only motion")
+				}
+			}
+			assertRunning()
+			for _, label := range route.quiet {
+				ref := d.fixture.Ref
+				if label == "Stopped" {
+					// Supply the stopped observation through the host's phase path.
+					d.setMode(4)
+					tt.Frame()
+				} else {
+					mustClick(t, tt, workCopy("zh-Hans", label))
+				}
+				terminal := label == "Completed" || label == "Stopped"
+				if d.fixture.Ref != ref || d.fixture.Terminal != terminal {
+					t.Fatalf("%s rewrote the current round's identity or terminal state", label)
+				}
+				assertQuiet(label)
+				mustClick(t, tt, workCopy("zh-Hans", "Running"))
+				if d.fixture.Terminal || (d.fixture.Ref != ref) != terminal {
+					t.Fatalf("Running after %s did not adopt the expected round", label)
+				}
+				assertRunning()
+			}
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			assertQuiet("reduced motion")
+			tt.SetPreferences(ui.Preferences{})
+			assertRunning()
+		})
+	}
+}
