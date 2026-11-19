@@ -851,6 +851,20 @@ func TestToolCallPlanModeReceipt(t *testing.T) {
 		if tt.HasText("2025-01-01 12:00 UTC") {
 			t.Fatal("detail remained visible after folding")
 		}
+		exit := text("callHeadModeName") + " Kimi CLI " + text("callInventoryRecorded")
+		mustClick(t, tt, exit)
+		if !tt.HasText("plan · off") || !tt.HasText("2025-01-01 12:05 UTC") || tt.HasText("planMode → false") {
+			t.Fatal("missing normalized Kimi exit receipt", locale)
+		}
+		shot(t, tt, "kimi-plan-exit-"+locale)
+		mustClick(t, tt, exit)
+		if tt.HasText("plan · off") {
+			t.Fatal("exit receipt remained open")
+		}
+		if planModeReceipt(*inventoryMaterials["callHeadPlanMode"].Related) != nil {
+			t.Fatal("a status snapshot was treated as a transition")
+		}
+
 	}
 }
 

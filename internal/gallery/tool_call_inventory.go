@@ -27,6 +27,7 @@ var recordedToolHeads = [...]recordedToolHead{
 	{"callHeadSecret", icons.KeyRound},
 	{"callHeadApproach", icons.Sparkles},
 	{"callHeadPlanMode", icons.Map},
+	{"callHeadMode", icons.Map},
 	{"callHeadTask", icons.ListTodo},
 	{"callHeadWorktree", icons.GitBranch},
 	{"callHeadSkill", icons.BookOpen},
@@ -56,7 +57,6 @@ var recordedToolHeads = [...]recordedToolHead{
 	{"callHeadSchedule", icons.Clock},
 	{"callHeadMonitor", icons.Activity},
 	{"callHeadWait", icons.Clock},
-	{"callHeadMode", icons.Repeat},
 	{"callHeadArtifact", icons.Package},
 	{"callHeadReport", icons.ClipboardList},
 	{"callHeadChannel", icons.Bell},
@@ -111,12 +111,7 @@ var inventoryMaterials = func() map[string]inventoryMaterial {
 		panic(err)
 	}
 	for key, m := range materials {
-		if key == "callHeadPlanMode" {
-			m.planMode = &recordedPlanMode{}
-			if err := json.Unmarshal([]byte(m.Output), m.planMode); err != nil {
-				panic(err)
-			}
-		}
+		m.planMode = planModeReceipt(m)
 		if key == "callHeadPermission" {
 			for _, payload := range []string{m.Input, m.Output} {
 				if err := json.Unmarshal([]byte(payload), &m.approval); err != nil {
@@ -310,6 +305,10 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	}
 	o.Detail = func() {
 		classified := d.source == "families"
+		if classified && m.planMode != nil {
+			m.planMode.render(c)
+			return
+		}
 		if !classified {
 			ui.Text(c, m.Provider+" · "+m.Tool).FontSize(12).FontWeight(600)
 			ref := m.Session + " / " + m.Event
@@ -325,8 +324,6 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		}
 		if classified && head.family() != "native" && head.key != "callHeadApproach" {
 			switch {
-			case m.planMode != nil:
-				m.planMode.render(c)
 			case m.Plan != nil:
 				m.Plan.steps.render(c)
 			default:
