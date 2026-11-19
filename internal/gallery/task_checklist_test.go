@@ -140,3 +140,98 @@ func TestTaskChecklistStepperProjectionUsesCurrentFactsAndDisabledActions(t *tes
 		t.Fatal("updated projection activated another task or completed it")
 	}
 }
+
+func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TaskChecklist-01")
+	tt := ui.NewTester(s.View, 1440, 844)
+	clickChecklistSetting(t, tt, s, "反转顺序：标准任务清单")
+	clickChecklistSetting(t, tt, s, "复制代码：标准任务清单")
+	standard := tt.Clipboard()
+	if standard == "" || standard != checklistDemoCode(&s.TaskChecklist.Standard, "zh-Hans", false) {
+		t.Fatal("copy missed the current reordered checklist")
+	}
+	tt.SetClipboard("")
+
+	s.RestoreBrowserLocation("#components/TaskChecklist-02")
+	tt.Frame()
+	tt.SetLocale("en")
+	clickChecklistSetting(t, tt, s, "Show descriptions")
+	clickChecklistSetting(t, tt, s, "Simulate current failure")
+	d := &s.Steppers.Forms[7]
+	if d.Details || d.Model.Items[1].State != status.StatusFailed {
+		t.Fatal("live checklist did not adopt the current settings or failure")
+	}
+	label := stepCopy("en", "Inspect") + ": " + d.Model.Items[0].Title
+	clickChecklistSetting(t, tt, s, label)
+	if d.InspectedID != d.Model.Items[0].ID {
+		t.Fatal("actual live checklist inspected a different row")
+	}
+	clickChecklistSetting(t, tt, s, "Copy code: Usage and interaction")
+	live := tt.Clipboard()
+	if live == "" || live != stepperCode(7, d, "en") {
+		t.Fatal("copy missed the current live checklist")
+	}
+	testCopiedUsage(t, `package input_test
+import (
+	"testing"
+	"github.com/egoist/mygo/ui"
+)
+func TestCopiedTaskChecklists(t *testing.T) {
+	t.Run("standard", func(t *testing.T) {
+		taskGroupWindowKey := "review"
+		var inspected string
+		inspectOriginalTask := func(id string) { inspected = id }
+		tt := ui.NewTester(func(c *ui.Context) {
+`+standard+`
+		}, 640, 600)
+		if !tt.HasText("当前清单：1 / 4 已完成") {
+			t.Fatal("copied summary differs from the preview")
+		}
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyEnter)
+		if inspected != "spacing" {
+			t.Fatalf("copied reorder activated %q, want spacing", inspected)
+		}
+	})
+	t.Run("live", func(t *testing.T) {
+		var model stepper.StepperState
+		var planInitialized bool
+		taskGroupWindowKey := "live-plan"
+		var inspected string
+		inspectOriginalTask := func(id string) { inspected = id }
+		tt := ui.NewTester(func(c *ui.Context) {
+`+live+`
+		}, 640, 600)
+		tt.SetLocale("en")
+		if !tt.HasText("This list: 1 of 4 completed") {
+			t.Fatal("copied live summary differs from the preview")
+		}
+		title := model.Items[1].Title
+		if !model.Update("build", status.StatusRunning, "Latest host detail") {
+			t.Fatal("copied model lost the original build row")
+		}
+		tt.Frame()
+		row, ok := tt.AccessByRole(ui.RoleStatus, title+", In progress")
+		if !ok || row.Description != "" || model.Items[1].Detail != "Latest host detail" {
+			t.Fatalf("copied view leaked hidden detail or changed host facts: %+v", row)
+		}
+		if err := tt.Click("View: " + title); err != nil {
+			t.Fatal(err)
+		}
+		if inspected != "build" {
+			t.Fatalf("copied view activated %q, want build", inspected)
+		}
+		if err := model.Replace(nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !tt.HasText("No checklist items supplied") || len(model.Items) != 0 {
+			t.Fatal("copied view resurrected its sample after an empty host snapshot")
+		}
+	})
+}
+`, "TestCopiedTaskChecklists")
+}

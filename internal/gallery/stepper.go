@@ -208,8 +208,15 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 	key := stepCodeKey{index, language, d.revision, d.Disabled, d.Details, d.Reduced}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Retain model (stepper.StepperState) with the original task group/window; initialize once.\nif len(model.Items) == 0 {\n    if err := model.Replace([]stepper.StepItem{\n")
-		for _, item := range stepperItems(d) {
+		items := d.Model.Items
+		if index == 7 {
+			b.WriteString("// Retain model (stepper.StepperState) and planInitialized (bool) with the original task group/window.\nif !planInitialized {\n")
+		} else {
+			items = stepperItems(d)
+			b.WriteString("// Retain model (stepper.StepperState) with the original task group/window; initialize once.\nif len(model.Items) == 0 {\n")
+		}
+		b.WriteString("    if err := model.Replace([]stepper.StepItem{\n")
+		for _, item := range items {
 			symbol := "status.StatusUnknown"
 			switch item.State {
 			case status.StatusPending:
@@ -228,10 +235,19 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 			}
 			b.WriteString("},\n")
 		}
-		fmt.Fprintf(&b, "    }, %q); err != nil { panic(err) }\n}\n\n// View: read supplied facts. Never reset the retained model in each build.\n", d.Model.CurrentID)
+		fmt.Fprintf(&b, "    }, %q); err != nil { panic(err) }\n", d.Model.CurrentID)
+		if index == 7 {
+			b.WriteString("    planInitialized = true\n")
+		}
+		b.WriteString("}\n\n// View: read supplied facts. Never reset the retained model in each build.\n")
 		if index == 7 {
 			b.WriteString("items := make([]checklist.TaskChecklistItem, len(model.Items))\nfor i, step := range model.Items {\n")
-			fmt.Fprintf(&b, "    items[i] = checklist.TaskChecklistItem{ID: step.ID, Title: step.Title, Detail: step.Detail, State: step.State, ActionLabel: %q}\n}\n", stepCopy(language, "Inspect"))
+			detail := "step.Detail"
+			if !d.Details {
+				detail = `""`
+			}
+			fmt.Fprintf(&b, "    items[i] = checklist.TaskChecklistItem{ID: step.ID, Title: step.Title, Detail: %s, State: step.State, ActionLabel: %q}\n}\n", detail, stepCopy(language, "Inspect"))
+			b.WriteString("c.Key(taskGroupWindowKey)\n")
 			fmt.Fprintf(&b, "checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: %q, Description: %q, Items: items,\n    ShowSummary: true, ReduceMotion: %t, Action: inspectOriginalTask}).Disabled(%t)\n", stepCopy(language, "TodoTitle"), stepCopy(language, "TodoDescription"), d.Reduced, d.Disabled)
 		} else {
 			style := []string{"stepper.StepperNumbers", "stepper.StepperIcons", "stepper.StepperDots"}[stepperOptions(index, d, language).Style]
