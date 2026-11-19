@@ -54,6 +54,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/terrainnative": 0,
 	"internal/uikernel/colorcore":     0,
+	"internal/uikernel/composercore":  0,
 	"internal/uikernel/textdiffcore":  0,
 	"internal/uikernel/gaugecore":     0, "internal/uikernel/terraincore": 0, "internal/uikernel/workingcore": 0,
 	"ui/divider": 1, "ui/editabletext": 1, "ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/input": 1, "ui/link": 1,
