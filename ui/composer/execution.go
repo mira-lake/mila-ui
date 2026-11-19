@@ -130,8 +130,9 @@ type ExecutionLevelRenderer func(c *ui.Context, ctx ExecutionLevelContext)
 // SupportedEfforts lists the valid reasoning/level stops for this model in
 // ascending order; leave empty for models that manage reasoning automatically.
 // SupportedSpeeds lists multi-tier speed modes (for example Standard, Fast,
-// Ultrafast on GPT / Codex models) rendered as a segmented speed pill bar;
-// models with only a binary Fast toggle can continue setting SupportsFast.
+// Ultrafast on GPT / Codex models) rendered as lightweight mutually-exclusive
+// header toggle pills; models with only a binary Fast toggle can continue
+// setting SupportsFast.
 // Set RenderLevel to override the level-slot widget for this model alone.
 type ExecutionModel struct {
 	ID               string
@@ -141,7 +142,6 @@ type ExecutionModel struct {
 	Provider         string
 	Meta             string
 	Icon             *ui.SVG
-	Shortcut         string
 	Favorite         bool
 	SupportedEfforts []slider.ReasoningLevel
 	DefaultEffort    string
@@ -1193,11 +1193,6 @@ func renderExecutionModelList(
 					if selected {
 						c.Key("check")
 						ui.Icon(c, icons.Check()).Size(13, 13).TextColor(t.Accent).Shrink(0).AccessHidden(true)
-					} else if model.Shortcut != "" {
-						c.Key("shortcut")
-						ui.Box(c).Padding(1, 5).Radius(4).Background(t.SurfaceHover.Alpha(0.8)).Shrink(0).AccessHidden(true).Children(func() {
-							ui.Text(c, model.Shortcut).FontSize(10).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
-						})
 					}
 				})
 

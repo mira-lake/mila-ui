@@ -406,13 +406,10 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 		},
 	}
 
-	favRank := 0
-	for i := range models {
-		if favs != nil && favs[models[i].ID] {
-			models[i].Favorite = true
-			favRank++
-			if favRank <= 5 {
-				models[i].Shortcut = fmt.Sprintf("Ctrl+%d", favRank)
+	if favs != nil {
+		for i := range models {
+			if favs[models[i].ID] {
+				models[i].Favorite = true
 			}
 		}
 	}
