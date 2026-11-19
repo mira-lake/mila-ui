@@ -45,6 +45,9 @@ var (
 
 	execUltrafastIconOnce sync.Once
 	execUltrafastIconSVG  *ui.SVG
+
+	execFilledStarOnce sync.Once
+	execFilledStarSVG  *ui.SVG
 )
 
 // UltrafastIcon returns the shared interlocked double-lightning SVG glyph used
@@ -55,6 +58,13 @@ func UltrafastIcon() *ui.SVG {
 		execUltrafastIconSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.2 3.2 13.1h5.6l-1 8.7 7.1-10.7H9.4L11 2.2Z" fill="currentColor" stroke="none"/><path d="M17.8 3.2 11.4 12.6h4.7l-1 8.2 6.7-10.1h-4.6l.6-7.5Z"/></svg>`))
 	})
 	return execUltrafastIconSVG
+}
+
+func execFilledStarIcon() *ui.SVG {
+	execFilledStarOnce.Do(func() {
+		execFilledStarSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>`))
+	})
+	return execFilledStarSVG
 }
 
 // ExecutionSpeedMode describes one selectable speed tier for a model (such as
@@ -695,7 +705,8 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			rail.Children(func() {
 				renderExecutionModelHeader(c, state, o, hasProviders, activeProvider, len(scopedModels), searchExpanded, moveHighlight, selectModel, closeAndReturn, inPopover)
 				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
-				renderExecutionModelList(c, state, o, scopedModels, selectModel, narrow, queryTrimmed != "" || activeProvider == ExecutionProviderFavorites)
+				inFavoritesView := queryTrimmed == "" && activeProvider == ExecutionProviderFavorites
+				renderExecutionModelList(c, state, o, scopedModels, selectModel, narrow, queryTrimmed != "" || activeProvider == ExecutionProviderFavorites, inFavoritesView)
 			})
 
 			c.Key("exec-pane-divider")
@@ -1182,6 +1193,7 @@ func renderExecutionModelList(
 	selectModel func(string),
 	narrow bool,
 	crossProvider bool,
+	inFavoritesView bool,
 ) {
 	t := c.Theme()
 	maxH := execModelListMaxHeight
@@ -1220,11 +1232,13 @@ func renderExecutionModelList(
 				rowWrap.Background(t.SurfaceHover)
 			}
 			rowHovered := !disabled && (rowWrap.Hovered() || rowWrap.FocusWithin())
-			showStar := canStar && (model.Favorite || rowHovered)
+			// Show star toggle only on hover/focus-within so right-aligned specs
+			// form a crisp vertical column at rest; favorited items carry a subtle
+			// warm-gold jewel dot beside the model name outside the Favorites tab.
+			showStar := canStar && rowHovered
+			showFavDot := model.Favorite && !inFavoritesView && !disabled
 			meta := executionModelCompactBadge(model, o.Providers, crossProvider)
-			// On unstarred hover, swap the right-aligned spec tag for the star button
-			// in place so the model label never shifts horizontally on hover.
-			showMeta := meta != "" && !(showStar && !model.Favorite)
+			showMeta := meta != "" && !showStar
 
 			rowWrap.Children(func() {
 				padEnd := float32(8)
@@ -1271,7 +1285,12 @@ func renderExecutionModelList(
 					if disabled {
 						txtColor = t.TextMuted
 					}
-					ui.Text(c, model.Label).Grow(1).MinWidth(0).FontSize(12.5).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
+					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
+						ui.Text(c, model.Label).MinWidth(0).FontSize(12.5).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
+						if showFavDot {
+							ui.Box(c).Size(4.5, 4.5).Radius(2.25).Background(execStarGold).Shrink(0).AccessHidden(true)
+						}
+					})
 					if showMeta {
 						metaColor := t.TextMuted.Alpha(0.72)
 						if selected {
@@ -1281,21 +1300,26 @@ func renderExecutionModelList(
 					}
 				})
 
-				// Optional favorite star toggle (visible when starred or on row hover).
+				// Hover-only favorite star toggle aligned flush with the right spec margin.
 				if showStar {
 					c.Key("fav")
 					favLabel := i18n.Text(c, "composerExecPinFavorite", map[string]any{"label": model.Label})
 					if model.Favorite {
 						favLabel = i18n.Text(c, "composerExecUnpinFavorite", map[string]any{"label": model.Label})
 					}
-					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(4).Radius(5).Shrink(0).
+					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(3).Radius(5).Shrink(0).
 						Background(ui.Transparent).
 						AlignItems(ui.Center).Justify(ui.Center).
 						Cursor(ui.CursorPointer).TabStop(false).
 						Label(favLabel).Tooltip(favLabel).AccessSelected(model.Favorite)
-					starColor := t.TextMuted.Alpha(0.6)
+					starIcon := icons.Star()
+					starColor := t.TextMuted.Alpha(0.65)
 					if model.Favorite {
+						starIcon = execFilledStarIcon()
 						starColor = execStarGold
+						if starBtn.Hovered() {
+							starBtn.Background(t.SurfaceHover)
+						}
 					} else if starBtn.Hovered() {
 						starColor = t.Text
 						starBtn.Background(t.SurfaceHover)
@@ -1305,7 +1329,7 @@ func renderExecutionModelList(
 						c.Invalidate()
 					})
 					starBtn.Children(func() {
-						ui.Icon(c, icons.Star()).Size(12, 12).TextColor(starColor).AccessHidden(true)
+						ui.Icon(c, starIcon).Size(12, 12).TextColor(starColor).AccessHidden(true)
 					})
 				}
 			})

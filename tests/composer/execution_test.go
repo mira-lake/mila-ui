@@ -479,12 +479,18 @@ func TestExecutionPanelProviderRailFavoritesAndGlobalSearch(t *testing.T) {
 	}
 	tt.ClickAt(favBtn.Bounds.X+favBtn.Bounds.W/2, favBtn.Bounds.Y+favBtn.Bounds.H/2)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleOption, "Gemini 4 Neon"); !ok {
+	geminiOpt, ok := tt.AccessByRole(ui.RoleOption, "Gemini 4 Neon")
+	if !ok {
 		t.Fatalf("expected starred Gemini 4 Neon in Favorites view")
 	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Gemini 4 Neon"); ok {
+		t.Fatalf("star button should stay hidden at rest so right-aligned specs stay crisp")
+	}
+	tt.Move(geminiOpt.Bounds.X+geminiOpt.Bounds.W/2, geminiOpt.Bounds.Y+geminiOpt.Bounds.H/2)
+	tt.Frame()
 	unpinBtn, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Gemini 4 Neon")
 	if !ok {
-		t.Fatalf("missing unstar button on favorited model row")
+		t.Fatalf("missing unstar button on hovered favorited model row")
 	}
 	tt.ClickAt(unpinBtn.Bounds.X+unpinBtn.Bounds.W/2, unpinBtn.Bounds.Y+unpinBtn.Bounds.H/2)
 	tt.Frame()
