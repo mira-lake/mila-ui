@@ -656,6 +656,20 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 						t.Fatal("lost explicit asynchronous acceptance")
 					}
 				case "semantic":
+					for key, receipt := range map[string]string{
+						"callHeadNotify":      `Menu keyboard checks finished`,
+						"callHeadServerError": "Selected model is at capacity. Please try a different model.",
+					} {
+						want := text((recordedToolHead{key: key}).nameKey()) + " " + receipt + " " + text(inventoryStatus(inventoryMaterials[key]))
+						if _, ok := tt.AccessByRole(ui.RoleDisclosure, want); !ok {
+							t.Fatal("folded event lost its source message", key)
+						}
+					}
+					mustClick(t, tt, label("callHeadServerError"))
+					if !tt.HasText("HTTP 503") {
+						t.Fatal("missing server error code")
+					}
+					mustClick(t, tt, label("callHeadServerError"))
 					mustClick(t, tt, label("callHeadAsk"))
 					if a, ok := tt.AccessByRole(ui.RoleTextField, text("callAnswerLabel")); !ok || !a.ReadOnly || a.Value != "callHeadAsk" {
 						t.Fatal("missing captured answer")

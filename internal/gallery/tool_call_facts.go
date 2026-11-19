@@ -11,6 +11,7 @@ import (
 type toolCallFact struct {
 	label, text, message string
 	args                 map[string]any
+	inHeader             bool
 }
 
 func (f toolCallFact) value(locale string) string {
@@ -49,9 +50,13 @@ func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 	case "callHeadMode":
 		return []toolCallFact{{label: "callEventLabel", text: m.Summary}}
 	case "callHeadNotify":
-		return []toolCallFact{{label: "callReceiptLabel", text: result.Summary}}
+		return []toolCallFact{{label: "callReceiptLabel", text: result.Summary, inHeader: true}}
 	case "callHeadServerError":
-		return []toolCallFact{{label: "callReasonLabel", text: result.Message}}
+		facts := []toolCallFact{{label: "callReasonLabel", text: result.Message, inHeader: true}}
+		if m.Summary != "" && m.Summary != result.Message {
+			facts = append(facts, toolCallFact{text: m.Summary})
+		}
+		return facts
 	case "callHeadRetry":
 		facts := []toolCallFact{{label: "callRetryWaitLabel", message: "callRetryWait", args: map[string]any{"attempt": request.Attempt, "seconds": request.DelaySeconds}}}
 		if result.Sent {

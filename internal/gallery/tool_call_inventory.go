@@ -180,6 +180,11 @@ func (h recordedToolHead) inCustomView(m inventoryMaterial) bool {
 }
 
 func (m inventoryMaterial) headerSummary(locale string) string {
+	for _, fact := range m.facts {
+		if fact.inHeader && strings.TrimSpace(fact.text) != "" {
+			return fact.text
+		}
+	}
 	if m.planMode != nil {
 		return m.Provider
 	}
