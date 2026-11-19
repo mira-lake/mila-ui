@@ -1128,6 +1128,11 @@
   "messageNavIndex": "{indexed} / {total} 轮 · 已保存 {saved} 轮",
   "messageNavIndexed": "已索引 {indexed} 轮",
   "messageNavPartialIndex": "已索引 {indexed} 轮 · 部分历史尚未载入",
+  "floatingPanelClose": "关闭面板",
+  "floatingPanelCancel": "取消",
+  "floatingPanelBack": "返回",
+  "floatingPanelSave": "保存",
+  "floatingPanelSubmit": "提交",
   "@messageNavIndex": {
     "placeholders": {
       "indexed": {

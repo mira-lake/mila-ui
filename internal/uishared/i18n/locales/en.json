@@ -960,6 +960,11 @@
   "messageNavIndex": "{indexed} / {total} turns · {saved} saved",
   "messageNavIndexed": "{indexed} turns indexed",
   "messageNavPartialIndex": "{indexed} turns indexed · partial history",
+  "floatingPanelClose": "Close panel",
+  "floatingPanelCancel": "Cancel",
+  "floatingPanelBack": "Back",
+  "floatingPanelSave": "Save",
+  "floatingPanelSubmit": "Submit",
   "@messageNavIndex": {
     "placeholders": {
       "indexed": {

@@ -42687,3 +42687,579 @@ func ComposerRailSidebarMirrorHeading() string {
 func (msgs Messages) ComposerRailSidebarMirrorHeading() string {
 	return Catalog.Format(msgs.locale, "composerRailSidebarMirrorHeading", nil)
 }
+
+// NavFloatingPanel returns a localized message.
+func NavFloatingPanel() string { return In(i18n.Locale()).NavFloatingPanel() }
+
+// NavFloatingPanel returns a localized message.
+func (msgs Messages) NavFloatingPanel() string {
+	return Catalog.Format(msgs.locale, "navFloatingPanel", nil)
+}
+
+// CatalogFloatingPanelRenameName returns a localized message.
+func CatalogFloatingPanelRenameName() string {
+	return In(i18n.Locale()).CatalogFloatingPanelRenameName()
+}
+
+// CatalogFloatingPanelRenameName returns a localized message.
+func (msgs Messages) CatalogFloatingPanelRenameName() string {
+	return Catalog.Format(msgs.locale, "catalog_floating_panel_rename_name", nil)
+}
+
+// CatalogFloatingPanelRenameShort returns a localized message.
+func CatalogFloatingPanelRenameShort() string {
+	return In(i18n.Locale()).CatalogFloatingPanelRenameShort()
+}
+
+// CatalogFloatingPanelRenameShort returns a localized message.
+func (msgs Messages) CatalogFloatingPanelRenameShort() string {
+	return Catalog.Format(msgs.locale, "catalog_floating_panel_rename_short", nil)
+}
+
+// CatalogFloatingPanelRenamePurpose returns a localized message.
+func CatalogFloatingPanelRenamePurpose() string {
+	return In(i18n.Locale()).CatalogFloatingPanelRenamePurpose()
+}
+
+// CatalogFloatingPanelRenamePurpose returns a localized message.
+func (msgs Messages) CatalogFloatingPanelRenamePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_floating_panel_rename_purpose", nil)
+}
+
+// CatalogFloatingPanelNoteName returns a localized message.
+func CatalogFloatingPanelNoteName() string { return In(i18n.Locale()).CatalogFloatingPanelNoteName() }
+
+// CatalogFloatingPanelNoteName returns a localized message.
+func (msgs Messages) CatalogFloatingPanelNoteName() string {
+	return Catalog.Format(msgs.locale, "catalog_floating_panel_note_name", nil)
+}
+
+// CatalogFloatingPanelNoteShort returns a localized message.
+func CatalogFloatingPanelNoteShort() string { return In(i18n.Locale()).CatalogFloatingPanelNoteShort() }
+
+// CatalogFloatingPanelNoteShort returns a localized message.
+func (msgs Messages) CatalogFloatingPanelNoteShort() string {
+	return Catalog.Format(msgs.locale, "catalog_floating_panel_note_short", nil)
+}
+
+// CatalogFloatingPanelNotePurpose returns a localized message.
+func CatalogFloatingPanelNotePurpose() string {
+	return In(i18n.Locale()).CatalogFloatingPanelNotePurpose()
+}
+
+// CatalogFloatingPanelNotePurpose returns a localized message.
+func (msgs Messages) CatalogFloatingPanelNotePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_floating_panel_note_purpose", nil)
+}
+
+// CatalogFloatingPanelFormName returns a localized message.
+func CatalogFloatingPanelFormName() string { return In(i18n.Locale()).CatalogFloatingPanelFormName() }
+
+// CatalogFloatingPanelFormName returns a localized message.
+func (msgs Messages) CatalogFloatingPanelFormName() string {
+	return Catalog.Format(msgs.locale, "catalog_floating_panel_form_name", nil)
+}
+
+// CatalogFloatingPanelFormShort returns a localized message.
+func CatalogFloatingPanelFormShort() string { return In(i18n.Locale()).CatalogFloatingPanelFormShort() }
+
+// CatalogFloatingPanelFormShort returns a localized message.
+func (msgs Messages) CatalogFloatingPanelFormShort() string {
+	return Catalog.Format(msgs.locale, "catalog_floating_panel_form_short", nil)
+}
+
+// CatalogFloatingPanelFormPurpose returns a localized message.
+func CatalogFloatingPanelFormPurpose() string {
+	return In(i18n.Locale()).CatalogFloatingPanelFormPurpose()
+}
+
+// CatalogFloatingPanelFormPurpose returns a localized message.
+func (msgs Messages) CatalogFloatingPanelFormPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_floating_panel_form_purpose", nil)
+}
+
+// FloatingPanelTitle0 returns a localized message.
+func FloatingPanelTitle0() string { return In(i18n.Locale()).FloatingPanelTitle0() }
+
+// FloatingPanelTitle0 returns a localized message.
+func (msgs Messages) FloatingPanelTitle0() string {
+	return Catalog.Format(msgs.locale, "floatingPanelTitle0", nil)
+}
+
+// FloatingPanelPurpose0 returns a localized message.
+func FloatingPanelPurpose0() string { return In(i18n.Locale()).FloatingPanelPurpose0() }
+
+// FloatingPanelPurpose0 returns a localized message.
+func (msgs Messages) FloatingPanelPurpose0() string {
+	return Catalog.Format(msgs.locale, "floatingPanelPurpose0", nil)
+}
+
+// FloatingPanelTitle1 returns a localized message.
+func FloatingPanelTitle1() string { return In(i18n.Locale()).FloatingPanelTitle1() }
+
+// FloatingPanelTitle1 returns a localized message.
+func (msgs Messages) FloatingPanelTitle1() string {
+	return Catalog.Format(msgs.locale, "floatingPanelTitle1", nil)
+}
+
+// FloatingPanelPurpose1 returns a localized message.
+func FloatingPanelPurpose1() string { return In(i18n.Locale()).FloatingPanelPurpose1() }
+
+// FloatingPanelPurpose1 returns a localized message.
+func (msgs Messages) FloatingPanelPurpose1() string {
+	return Catalog.Format(msgs.locale, "floatingPanelPurpose1", nil)
+}
+
+// FloatingPanelTitle2 returns a localized message.
+func FloatingPanelTitle2() string { return In(i18n.Locale()).FloatingPanelTitle2() }
+
+// FloatingPanelTitle2 returns a localized message.
+func (msgs Messages) FloatingPanelTitle2() string {
+	return Catalog.Format(msgs.locale, "floatingPanelTitle2", nil)
+}
+
+// FloatingPanelPurpose2 returns a localized message.
+func FloatingPanelPurpose2() string { return In(i18n.Locale()).FloatingPanelPurpose2() }
+
+// FloatingPanelPurpose2 returns a localized message.
+func (msgs Messages) FloatingPanelPurpose2() string {
+	return Catalog.Format(msgs.locale, "floatingPanelPurpose2", nil)
+}
+
+// FloatingPanelContractTitle returns a localized message.
+func FloatingPanelContractTitle() string { return In(i18n.Locale()).FloatingPanelContractTitle() }
+
+// FloatingPanelContractTitle returns a localized message.
+func (msgs Messages) FloatingPanelContractTitle() string {
+	return Catalog.Format(msgs.locale, "floatingPanelContractTitle", nil)
+}
+
+// FloatingPanelContract returns a localized message.
+func FloatingPanelContract() string { return In(i18n.Locale()).FloatingPanelContract() }
+
+// FloatingPanelContract returns a localized message.
+func (msgs Messages) FloatingPanelContract() string {
+	return Catalog.Format(msgs.locale, "floatingPanelContract", nil)
+}
+
+// FloatingPanelSession0Title returns a localized message.
+func FloatingPanelSession0Title() string { return In(i18n.Locale()).FloatingPanelSession0Title() }
+
+// FloatingPanelSession0Title returns a localized message.
+func (msgs Messages) FloatingPanelSession0Title() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSession0Title", nil)
+}
+
+// FloatingPanelSession0SuggestA returns a localized message.
+func FloatingPanelSession0SuggestA() string { return In(i18n.Locale()).FloatingPanelSession0SuggestA() }
+
+// FloatingPanelSession0SuggestA returns a localized message.
+func (msgs Messages) FloatingPanelSession0SuggestA() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSession0SuggestA", nil)
+}
+
+// FloatingPanelSession0SuggestB returns a localized message.
+func FloatingPanelSession0SuggestB() string { return In(i18n.Locale()).FloatingPanelSession0SuggestB() }
+
+// FloatingPanelSession0SuggestB returns a localized message.
+func (msgs Messages) FloatingPanelSession0SuggestB() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSession0SuggestB", nil)
+}
+
+// FloatingPanelSession1Title returns a localized message.
+func FloatingPanelSession1Title() string { return In(i18n.Locale()).FloatingPanelSession1Title() }
+
+// FloatingPanelSession1Title returns a localized message.
+func (msgs Messages) FloatingPanelSession1Title() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSession1Title", nil)
+}
+
+// FloatingPanelSession1SuggestA returns a localized message.
+func FloatingPanelSession1SuggestA() string { return In(i18n.Locale()).FloatingPanelSession1SuggestA() }
+
+// FloatingPanelSession1SuggestA returns a localized message.
+func (msgs Messages) FloatingPanelSession1SuggestA() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSession1SuggestA", nil)
+}
+
+// FloatingPanelSession1SuggestB returns a localized message.
+func FloatingPanelSession1SuggestB() string { return In(i18n.Locale()).FloatingPanelSession1SuggestB() }
+
+// FloatingPanelSession1SuggestB returns a localized message.
+func (msgs Messages) FloatingPanelSession1SuggestB() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSession1SuggestB", nil)
+}
+
+// FloatingPanelSession2Title returns a localized message.
+func FloatingPanelSession2Title() string { return In(i18n.Locale()).FloatingPanelSession2Title() }
+
+// FloatingPanelSession2Title returns a localized message.
+func (msgs Messages) FloatingPanelSession2Title() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSession2Title", nil)
+}
+
+// FloatingPanelSession2SuggestA returns a localized message.
+func FloatingPanelSession2SuggestA() string { return In(i18n.Locale()).FloatingPanelSession2SuggestA() }
+
+// FloatingPanelSession2SuggestA returns a localized message.
+func (msgs Messages) FloatingPanelSession2SuggestA() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSession2SuggestA", nil)
+}
+
+// FloatingPanelSession2SuggestB returns a localized message.
+func FloatingPanelSession2SuggestB() string { return In(i18n.Locale()).FloatingPanelSession2SuggestB() }
+
+// FloatingPanelSession2SuggestB returns a localized message.
+func (msgs Messages) FloatingPanelSession2SuggestB() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSession2SuggestB", nil)
+}
+
+// FloatingPanelRenameAction returns a localized message.
+func FloatingPanelRenameAction() string { return In(i18n.Locale()).FloatingPanelRenameAction() }
+
+// FloatingPanelRenameAction returns a localized message.
+func (msgs Messages) FloatingPanelRenameAction() string {
+	return Catalog.Format(msgs.locale, "floatingPanelRenameAction", nil)
+}
+
+// FloatingPanelRenameTitle returns a localized message.
+func FloatingPanelRenameTitle() string { return In(i18n.Locale()).FloatingPanelRenameTitle() }
+
+// FloatingPanelRenameTitle returns a localized message.
+func (msgs Messages) FloatingPanelRenameTitle() string {
+	return Catalog.Format(msgs.locale, "floatingPanelRenameTitle", nil)
+}
+
+// FloatingPanelRenameFieldLabel returns a localized message.
+func FloatingPanelRenameFieldLabel() string { return In(i18n.Locale()).FloatingPanelRenameFieldLabel() }
+
+// FloatingPanelRenameFieldLabel returns a localized message.
+func (msgs Messages) FloatingPanelRenameFieldLabel() string {
+	return Catalog.Format(msgs.locale, "floatingPanelRenameFieldLabel", nil)
+}
+
+// FloatingPanelRenamePlaceholder returns a localized message.
+func FloatingPanelRenamePlaceholder() string {
+	return In(i18n.Locale()).FloatingPanelRenamePlaceholder()
+}
+
+// FloatingPanelRenamePlaceholder returns a localized message.
+func (msgs Messages) FloatingPanelRenamePlaceholder() string {
+	return Catalog.Format(msgs.locale, "floatingPanelRenamePlaceholder", nil)
+}
+
+// FloatingPanelSaveButton returns a localized message.
+func FloatingPanelSaveButton() string { return In(i18n.Locale()).FloatingPanelSaveButton() }
+
+// FloatingPanelSaveButton returns a localized message.
+func (msgs Messages) FloatingPanelSaveButton() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSaveButton", nil)
+}
+
+// FloatingPanelAIBusyText returns a localized message.
+func FloatingPanelAIBusyText() string { return In(i18n.Locale()).FloatingPanelAIBusyText() }
+
+// FloatingPanelAIBusyText returns a localized message.
+func (msgs Messages) FloatingPanelAIBusyText() string {
+	return Catalog.Format(msgs.locale, "floatingPanelAIBusyText", nil)
+}
+
+// FloatingPanelInsertPrefix returns a localized message.
+func FloatingPanelInsertPrefix() string { return In(i18n.Locale()).FloatingPanelInsertPrefix() }
+
+// FloatingPanelInsertPrefix returns a localized message.
+func (msgs Messages) FloatingPanelInsertPrefix() string {
+	return Catalog.Format(msgs.locale, "floatingPanelInsertPrefix", nil)
+}
+
+// FloatingPanelAIRename returns a localized message.
+func FloatingPanelAIRename() string { return In(i18n.Locale()).FloatingPanelAIRename() }
+
+// FloatingPanelAIRename returns a localized message.
+func (msgs Messages) FloatingPanelAIRename() string {
+	return Catalog.Format(msgs.locale, "floatingPanelAIRename", nil)
+}
+
+// FloatingPanelResetOriginal returns a localized message.
+func FloatingPanelResetOriginal() string { return In(i18n.Locale()).FloatingPanelResetOriginal() }
+
+// FloatingPanelResetOriginal returns a localized message.
+func (msgs Messages) FloatingPanelResetOriginal() string {
+	return Catalog.Format(msgs.locale, "floatingPanelResetOriginal", nil)
+}
+
+// FloatingPanelErrorRequired returns a localized message.
+func FloatingPanelErrorRequired() string { return In(i18n.Locale()).FloatingPanelErrorRequired() }
+
+// FloatingPanelErrorRequired returns a localized message.
+func (msgs Messages) FloatingPanelErrorRequired() string {
+	return Catalog.Format(msgs.locale, "floatingPanelErrorRequired", nil)
+}
+
+// FloatingPanelErrorTooLong returns a localized message.
+func FloatingPanelErrorTooLong() string { return In(i18n.Locale()).FloatingPanelErrorTooLong() }
+
+// FloatingPanelErrorTooLong returns a localized message.
+func (msgs Messages) FloatingPanelErrorTooLong() string {
+	return Catalog.Format(msgs.locale, "floatingPanelErrorTooLong", nil)
+}
+
+// FloatingPanelAddNote returns a localized message.
+func FloatingPanelAddNote() string { return In(i18n.Locale()).FloatingPanelAddNote() }
+
+// FloatingPanelAddNote returns a localized message.
+func (msgs Messages) FloatingPanelAddNote() string {
+	return Catalog.Format(msgs.locale, "floatingPanelAddNote", nil)
+}
+
+// FloatingPanelNoteCountUnit returns a localized message.
+func FloatingPanelNoteCountUnit() string { return In(i18n.Locale()).FloatingPanelNoteCountUnit() }
+
+// FloatingPanelNoteCountUnit returns a localized message.
+func (msgs Messages) FloatingPanelNoteCountUnit() string {
+	return Catalog.Format(msgs.locale, "floatingPanelNoteCountUnit", nil)
+}
+
+// FloatingPanelNoteSeed0 returns a localized message.
+func FloatingPanelNoteSeed0() string { return In(i18n.Locale()).FloatingPanelNoteSeed0() }
+
+// FloatingPanelNoteSeed0 returns a localized message.
+func (msgs Messages) FloatingPanelNoteSeed0() string {
+	return Catalog.Format(msgs.locale, "floatingPanelNoteSeed0", nil)
+}
+
+// FloatingPanelNoteSeed1 returns a localized message.
+func FloatingPanelNoteSeed1() string { return In(i18n.Locale()).FloatingPanelNoteSeed1() }
+
+// FloatingPanelNoteSeed1 returns a localized message.
+func (msgs Messages) FloatingPanelNoteSeed1() string {
+	return Catalog.Format(msgs.locale, "floatingPanelNoteSeed1", nil)
+}
+
+// FloatingPanelNoteSubtitle returns a localized message.
+func FloatingPanelNoteSubtitle() string { return In(i18n.Locale()).FloatingPanelNoteSubtitle() }
+
+// FloatingPanelNoteSubtitle returns a localized message.
+func (msgs Messages) FloatingPanelNoteSubtitle() string {
+	return Catalog.Format(msgs.locale, "floatingPanelNoteSubtitle", nil)
+}
+
+// FloatingPanelNoteFieldLabel returns a localized message.
+func FloatingPanelNoteFieldLabel() string { return In(i18n.Locale()).FloatingPanelNoteFieldLabel() }
+
+// FloatingPanelNoteFieldLabel returns a localized message.
+func (msgs Messages) FloatingPanelNoteFieldLabel() string {
+	return Catalog.Format(msgs.locale, "floatingPanelNoteFieldLabel", nil)
+}
+
+// FloatingPanelNotePlaceholder returns a localized message.
+func FloatingPanelNotePlaceholder() string { return In(i18n.Locale()).FloatingPanelNotePlaceholder() }
+
+// FloatingPanelNotePlaceholder returns a localized message.
+func (msgs Messages) FloatingPanelNotePlaceholder() string {
+	return Catalog.Format(msgs.locale, "floatingPanelNotePlaceholder", nil)
+}
+
+// FloatingPanelSubmitNote returns a localized message.
+func FloatingPanelSubmitNote() string { return In(i18n.Locale()).FloatingPanelSubmitNote() }
+
+// FloatingPanelSubmitNote returns a localized message.
+func (msgs Messages) FloatingPanelSubmitNote() string {
+	return Catalog.Format(msgs.locale, "floatingPanelSubmitNote", nil)
+}
+
+// FloatingPanelInsertChecklist returns a localized message.
+func FloatingPanelInsertChecklist() string { return In(i18n.Locale()).FloatingPanelInsertChecklist() }
+
+// FloatingPanelInsertChecklist returns a localized message.
+func (msgs Messages) FloatingPanelInsertChecklist() string {
+	return Catalog.Format(msgs.locale, "floatingPanelInsertChecklist", nil)
+}
+
+// FloatingPanelNoteRequired returns a localized message.
+func FloatingPanelNoteRequired() string { return In(i18n.Locale()).FloatingPanelNoteRequired() }
+
+// FloatingPanelNoteRequired returns a localized message.
+func (msgs Messages) FloatingPanelNoteRequired() string {
+	return Catalog.Format(msgs.locale, "floatingPanelNoteRequired", nil)
+}
+
+// FloatingPanelProjectSeedSummary returns a localized message.
+func FloatingPanelProjectSeedSummary() string {
+	return In(i18n.Locale()).FloatingPanelProjectSeedSummary()
+}
+
+// FloatingPanelProjectSeedSummary returns a localized message.
+func (msgs Messages) FloatingPanelProjectSeedSummary() string {
+	return Catalog.Format(msgs.locale, "floatingPanelProjectSeedSummary", nil)
+}
+
+// FloatingPanelEditProject returns a localized message.
+func FloatingPanelEditProject() string { return In(i18n.Locale()).FloatingPanelEditProject() }
+
+// FloatingPanelEditProject returns a localized message.
+func (msgs Messages) FloatingPanelEditProject() string {
+	return Catalog.Format(msgs.locale, "floatingPanelEditProject", nil)
+}
+
+// FloatingPanelFormTitle returns a localized message.
+func FloatingPanelFormTitle() string { return In(i18n.Locale()).FloatingPanelFormTitle() }
+
+// FloatingPanelFormTitle returns a localized message.
+func (msgs Messages) FloatingPanelFormTitle() string {
+	return Catalog.Format(msgs.locale, "floatingPanelFormTitle", nil)
+}
+
+// FloatingPanelFormSubtitle returns a localized message.
+func FloatingPanelFormSubtitle() string { return In(i18n.Locale()).FloatingPanelFormSubtitle() }
+
+// FloatingPanelFormSubtitle returns a localized message.
+func (msgs Messages) FloatingPanelFormSubtitle() string {
+	return Catalog.Format(msgs.locale, "floatingPanelFormSubtitle", nil)
+}
+
+// FloatingPanelProjectNameLabel returns a localized message.
+func FloatingPanelProjectNameLabel() string { return In(i18n.Locale()).FloatingPanelProjectNameLabel() }
+
+// FloatingPanelProjectNameLabel returns a localized message.
+func (msgs Messages) FloatingPanelProjectNameLabel() string {
+	return Catalog.Format(msgs.locale, "floatingPanelProjectNameLabel", nil)
+}
+
+// FloatingPanelProjectNamePlaceholder returns a localized message.
+func FloatingPanelProjectNamePlaceholder() string {
+	return In(i18n.Locale()).FloatingPanelProjectNamePlaceholder()
+}
+
+// FloatingPanelProjectNamePlaceholder returns a localized message.
+func (msgs Messages) FloatingPanelProjectNamePlaceholder() string {
+	return Catalog.Format(msgs.locale, "floatingPanelProjectNamePlaceholder", nil)
+}
+
+// FloatingPanelProjectNameRequired returns a localized message.
+func FloatingPanelProjectNameRequired() string {
+	return In(i18n.Locale()).FloatingPanelProjectNameRequired()
+}
+
+// FloatingPanelProjectNameRequired returns a localized message.
+func (msgs Messages) FloatingPanelProjectNameRequired() string {
+	return Catalog.Format(msgs.locale, "floatingPanelProjectNameRequired", nil)
+}
+
+// FloatingPanelProjectPrefixLabel returns a localized message.
+func FloatingPanelProjectPrefixLabel() string {
+	return In(i18n.Locale()).FloatingPanelProjectPrefixLabel()
+}
+
+// FloatingPanelProjectPrefixLabel returns a localized message.
+func (msgs Messages) FloatingPanelProjectPrefixLabel() string {
+	return Catalog.Format(msgs.locale, "floatingPanelProjectPrefixLabel", nil)
+}
+
+// FloatingPanelProjectSummaryLabel returns a localized message.
+func FloatingPanelProjectSummaryLabel() string {
+	return In(i18n.Locale()).FloatingPanelProjectSummaryLabel()
+}
+
+// FloatingPanelProjectSummaryLabel returns a localized message.
+func (msgs Messages) FloatingPanelProjectSummaryLabel() string {
+	return Catalog.Format(msgs.locale, "floatingPanelProjectSummaryLabel", nil)
+}
+
+// FloatingPanelProjectSummaryPlaceholder returns a localized message.
+func FloatingPanelProjectSummaryPlaceholder() string {
+	return In(i18n.Locale()).FloatingPanelProjectSummaryPlaceholder()
+}
+
+// FloatingPanelProjectSummaryPlaceholder returns a localized message.
+func (msgs Messages) FloatingPanelProjectSummaryPlaceholder() string {
+	return Catalog.Format(msgs.locale, "floatingPanelProjectSummaryPlaceholder", nil)
+}
+
+// FloatingPanelCancelButton returns a localized message.
+func FloatingPanelCancelButton() string { return In(i18n.Locale()).FloatingPanelCancelButton() }
+
+// FloatingPanelCancelButton returns a localized message.
+func (msgs Messages) FloatingPanelCancelButton() string {
+	return Catalog.Format(msgs.locale, "floatingPanelCancelButton", nil)
+}
+
+// FloatingPanelApplyButton returns a localized message.
+func FloatingPanelApplyButton() string { return In(i18n.Locale()).FloatingPanelApplyButton() }
+
+// FloatingPanelApplyButton returns a localized message.
+func (msgs Messages) FloatingPanelApplyButton() string {
+	return Catalog.Format(msgs.locale, "floatingPanelApplyButton", nil)
+}
+
+// FloatingPanelPlacementLabel returns a localized message.
+func FloatingPanelPlacementLabel() string { return In(i18n.Locale()).FloatingPanelPlacementLabel() }
+
+// FloatingPanelPlacementLabel returns a localized message.
+func (msgs Messages) FloatingPanelPlacementLabel() string {
+	return Catalog.Format(msgs.locale, "floatingPanelPlacementLabel", nil)
+}
+
+// FloatingPanelPlacementAuto returns a localized message.
+func FloatingPanelPlacementAuto() string { return In(i18n.Locale()).FloatingPanelPlacementAuto() }
+
+// FloatingPanelPlacementAuto returns a localized message.
+func (msgs Messages) FloatingPanelPlacementAuto() string {
+	return Catalog.Format(msgs.locale, "floatingPanelPlacementAuto", nil)
+}
+
+// FloatingPanelPlacementRight returns a localized message.
+func FloatingPanelPlacementRight() string { return In(i18n.Locale()).FloatingPanelPlacementRight() }
+
+// FloatingPanelPlacementRight returns a localized message.
+func (msgs Messages) FloatingPanelPlacementRight() string {
+	return Catalog.Format(msgs.locale, "floatingPanelPlacementRight", nil)
+}
+
+// FloatingPanelPlacementAbove returns a localized message.
+func FloatingPanelPlacementAbove() string { return In(i18n.Locale()).FloatingPanelPlacementAbove() }
+
+// FloatingPanelPlacementAbove returns a localized message.
+func (msgs Messages) FloatingPanelPlacementAbove() string {
+	return Catalog.Format(msgs.locale, "floatingPanelPlacementAbove", nil)
+}
+
+// FloatingPanelBackdropLabel returns a localized message.
+func FloatingPanelBackdropLabel() string { return In(i18n.Locale()).FloatingPanelBackdropLabel() }
+
+// FloatingPanelBackdropLabel returns a localized message.
+func (msgs Messages) FloatingPanelBackdropLabel() string {
+	return Catalog.Format(msgs.locale, "floatingPanelBackdropLabel", nil)
+}
+
+// FloatingPanelBackdropBlur returns a localized message.
+func FloatingPanelBackdropBlur() string { return In(i18n.Locale()).FloatingPanelBackdropBlur() }
+
+// FloatingPanelBackdropBlur returns a localized message.
+func (msgs Messages) FloatingPanelBackdropBlur() string {
+	return Catalog.Format(msgs.locale, "floatingPanelBackdropBlur", nil)
+}
+
+// FloatingPanelBackdropScrim returns a localized message.
+func FloatingPanelBackdropScrim() string { return In(i18n.Locale()).FloatingPanelBackdropScrim() }
+
+// FloatingPanelBackdropScrim returns a localized message.
+func (msgs Messages) FloatingPanelBackdropScrim() string {
+	return Catalog.Format(msgs.locale, "floatingPanelBackdropScrim", nil)
+}
+
+// FloatingPanelBackdropNone returns a localized message.
+func FloatingPanelBackdropNone() string { return In(i18n.Locale()).FloatingPanelBackdropNone() }
+
+// FloatingPanelBackdropNone returns a localized message.
+func (msgs Messages) FloatingPanelBackdropNone() string {
+	return Catalog.Format(msgs.locale, "floatingPanelBackdropNone", nil)
+}
+
+// FloatingPanelReduceMotion returns a localized message.
+func FloatingPanelReduceMotion() string { return In(i18n.Locale()).FloatingPanelReduceMotion() }
+
+// FloatingPanelReduceMotion returns a localized message.
+func (msgs Messages) FloatingPanelReduceMotion() string {
+	return Catalog.Format(msgs.locale, "floatingPanelReduceMotion", nil)
+}

@@ -42,6 +42,9 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Dialog-04", "Scrollable Dialog", dialogCatalogEntry(3)),
 	catalogIdentity("Dialog-05", "Confirmation Dialog", dialogCatalogEntry(4)),
 	catalogIdentity("Dialog-06", "Nested Dialog", dialogCatalogEntry(5)),
+	catalogIdentity("FloatingPanel-01", "Session Rename Panel", floatingPanelCatalogEntry(0)),
+	catalogIdentity("FloatingPanel-02", "Quick Note Panel", floatingPanelCatalogEntry(1)),
+	catalogIdentity("FloatingPanel-03", "Composable Form Panel", floatingPanelCatalogEntry(2)),
 
 	catalogIdentity("WorkingState-01", "Working State Definitions", workingStateCatalogEntry()),
 	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: "统一配色、文字、间距与控件尺度。", Doc: "docs/components/foundation.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.foundation(c) }, sections: func(s *State) []documentSection { return s.designFoundationSections() }},
