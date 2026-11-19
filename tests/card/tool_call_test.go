@@ -1,0 +1,176 @@
+package card_test
+
+import (
+	"bytes"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+)
+
+func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		busy := true
+		builds := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			builds++
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				card.ToolCall(c, nil, card.ToolCallOptions{Name: "Read", Summary: "report.txt", Busy: busy, Succeeded: !busy})
+			})
+		}, 420, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		image := tt.Image()
+		before := bytes.Clone(image.Pix)
+		beforeBuilds := builds
+		tt.Advance(900 * time.Millisecond)
+		image = tt.Image()
+		edgeChanged := false
+		for y := 11; y < 15; y++ {
+			i := image.PixOffset(24, y)
+			j := image.PixOffset(390, y)
+			edgeChanged = edgeChanged || !bytes.Equal(before[i:j], image.Pix[i:j])
+		}
+		i := image.PixOffset(200, 26)
+		if edgeChanged == reduced || !bytes.Equal(before[i:i+4], image.Pix[i:i+4]) || builds != beforeBuilds {
+			t.Fatalf("reduced=%v edge changed=%v view builds=%d, expected %d", reduced, edgeChanged, builds, beforeBuilds)
+		}
+		busy = false
+		tt.Frame()
+		still := bytes.Clone(tt.Image().Pix)
+		tt.Advance(time.Second)
+		if !bytes.Equal(still, tt.Image().Pix) || tt.FramePending() {
+			t.Fatal("completed card continued animating")
+		}
+	}
+}
+
+func TestToolCallExpandedOutputStaysStillDuringExecution(t *testing.T) {
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			card.ToolCall(c, &open, card.ToolCallOptions{Name: "Run", Summary: "go test", Status: "Running", Busy: true,
+				Detail: func() { ui.Text(c, "Output").Height(100) },
+			})
+		})
+	}, 420, 175)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeySpace)
+	if !open {
+		t.Fatal("keyboard did not open the running call")
+	}
+	before := bytes.Clone(tt.Image().Pix)
+	tt.Advance(900 * time.Millisecond)
+	after := tt.Image()
+	cut := after.PixOffset(0, 48)
+	if !bytes.Equal(before[cut:], after.Pix[cut:]) || bytes.Equal(before[:cut], after.Pix[:cut]) {
+		t.Fatal("activity should be visible only in the running header")
+	}
+}
+
+func TestRetryFieldLivesAcrossTheHeaderUntilTheWaitEnds(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		for _, reduced := range []bool{false, true} {
+			busy, builds := false, 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				ui.Column(c).Fill().Padding(12).Children(func() {
+					card.ToolCall(c, &open, card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Status: "Retrying", HideStatusText: true, Busy: busy, RetryField: true,
+						Detail: func() { ui.Text(c, "HTTP 503").Height(60) }})
+				})
+			}, 320, 130, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			header, ok := tt.Find("Retry Attempt 2 Retrying")
+			if !ok {
+				t.Fatal("missing retry header")
+			}
+			rest := bytes.Clone(tt.Image().Pix)
+			busy = true
+			tt.Frame()
+			first := bytes.Clone(tt.Image().Pix)
+			busyBuilds := builds
+			// Sample the interior above and below the glyphs, clear of the border
+			// and spinner. The wave should reach every third of the header.
+			var changed [2][3]bool
+			for range 10 {
+				tt.Advance(400 * time.Millisecond)
+				frame := tt.Image()
+				for row, y := range []int{int(header.Y) + 3, int(header.Y+header.H) - 5} {
+					for col := range 3 {
+						x := int(header.X + header.W*(float32(col)+.5)/3)
+						textured := false
+						for dy := range 2 {
+							i, j := frame.PixOffset(x-6, y+dy), frame.PixOffset(x+6, y+dy)
+							textured = textured || !bytes.Equal(first[i:j], rest[i:j])
+							changed[row][col] = changed[row][col] || !bytes.Equal(first[i:j], frame.Pix[i:j])
+						}
+						if !textured {
+							t.Fatalf("missing retry texture at row %d, column %d", row, col)
+						}
+					}
+				}
+				cut := frame.PixOffset(0, int(header.Y+header.H)+1)
+				if !bytes.Equal(rest[cut:], frame.Pix[cut:]) {
+					t.Fatal("retry field painted below the header")
+				}
+			}
+			for _, row := range changed {
+				for _, moved := range row {
+					if moved == reduced {
+						t.Fatalf("open=%t reduced=%t, interior motion %v", open, reduced, changed)
+					}
+				}
+			}
+			if builds != busyBuilds {
+				t.Fatal("animating rebuilt the view")
+			}
+			busy = false
+			tt.Frame()
+			tt.Advance(2 * time.Second)
+			if tt.FramePending() || !bytes.Equal(rest, tt.Image().Pix) {
+				t.Fatal("retry field did not settle")
+			}
+		}
+	}
+}
+
+func TestRecapBeamStaysAtTheBottomOfTheGeneratingHeader(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		var reading card.RecapState
+		busy := true
+		builds := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			builds++
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				card.Recap(c, &reading, card.ToolCallOptions{Name: "/recap", Summary: "Codex", Busy: busy})
+			})
+		}, 420, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		row, ok := tt.Find("/recap Codex")
+		if !ok {
+			t.Fatal("missing header")
+		}
+		first := bytes.Clone(tt.Image().Pix)
+		buildCount := builds
+		bottom := int(row.Y + row.H)
+		moved := false
+		for range 9 {
+			tt.Advance(400 * time.Millisecond)
+			frame := tt.Image()
+			for y := int(row.Y) + 1; y < bottom; y++ {
+				i, j := frame.PixOffset(50, y), frame.PixOffset(337, y)
+				changed := !bytes.Equal(first[i:j], frame.Pix[i:j])
+				if changed && y < bottom-3 {
+					t.Fatal("beam entered the reading surface")
+				}
+				moved = moved || changed
+			}
+		}
+		if reduced == moved || builds != buildCount {
+			t.Fatalf("reduced=%t moving=%t builds=%d want %d", reduced, moved, builds, buildCount)
+		}
+		busy = false
+		tt.Frame()
+		tt.Advance(time.Second)
+		if tt.FramePending() {
+			t.Fatal("settled recap kept requesting frames")
+		}
+	}
+}

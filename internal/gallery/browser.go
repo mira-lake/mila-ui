@@ -156,7 +156,7 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 		return
 	}
 	s.Recorders.stopMicrophones()
-	s.ImageViewers.close()
+	s.closeImageViewers()
 	s.Mode = "catalog"
 	if modTarget != "" {
 		if s.Browser.Module != modTarget {
@@ -242,7 +242,7 @@ func (s *State) browserGroupOpen(group string) *bool {
 
 func (s *State) browserNavigate(page int, group string) {
 	s.Recorders.stopMicrophones()
-	s.ImageViewers.close()
+	s.closeImageViewers()
 	s.browserRemember(true)
 	s.Mode = "catalog"
 	if page >= 0 {
@@ -267,7 +267,7 @@ func (s *State) browserNavigateModule(modKey string) {
 		return
 	}
 	s.Recorders.stopMicrophones()
-	s.ImageViewers.close()
+	s.closeImageViewers()
 	s.browserRemember(true)
 	if s.Mode != "module" || s.Browser.Module != modKey {
 		s.Browser.InfoScroll.Y = 0
@@ -1279,6 +1279,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Tag()
 	case "通知提醒":
 		return icons.Bell()
+	case "通知中心":
+		return icons.Inbox()
 	case "徽标":
 		return icons.Badge()
 	case "描述列表":
@@ -1351,6 +1353,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ChevronDown()
 	case "遮盖文本":
 		return icons.EyeOff()
+	case "工具调用":
+		return icons.Terminal()
 	case "派工卡片":
 		return icons.GitBranch()
 	case "消息与过程", "消息气泡":

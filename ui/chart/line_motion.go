@@ -25,6 +25,7 @@ type linePaintSeries struct {
 // Paint-only finite motion keeps the retained view at rest. The cache holds
 // only the current snapshot's paths, never a history of samples or UI elements.
 type lineChartPaint struct {
+	owner      *LineChartState
 	revision   uint64
 	visibility uint64
 	kind       uint8
@@ -52,24 +53,39 @@ func lineMix(a, b linePaintPoint, q float32) linePaintPoint {
 	return linePaintPoint{x: a.x + (b.x-a.x)*q, y: a.y + (b.y-a.y)*q, base: a.base + (b.base-a.base)*q}
 }
 
+func (m *lineChartPaint) pointAt(series *linePaintSeries, i int, q float32) linePaintPoint {
+	// A large outgoing Line value can round away a much smaller target
+	// in float32 interpolation. Sample the exact target once settled.
+	if m.kind == 0 && q == 1 {
+		return series.to[i]
+	}
+	return lineMix(series.from[i], series.to[i], q)
+}
+
 func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32, y chart.Linear, reduced bool, geometry *areaChartGeometry) {
 	kind, visibility := uint8(0), uint64(0)
 	if geometry != nil {
 		kind = uint8(geometry.mode) + 1
 		visibility = geometry.visibility
+	} else if m.owner != s || m.kind != kind {
+		// A Line plot can be rebound at the same MyGo key. A different
+		// state starts with its own geometry, even when sample IDs match.
+		*m = lineChartPaint{}
 	}
-	if m.kind != kind || m.visibility != visibility || m.revision != s.revision || m.lo != y.Lo || m.hi != y.Hi {
+	// Equal revisions can belong to different host states at the same plot.
+	if m.owner != s || m.kind != kind || m.visibility != visibility || m.revision != s.revision || m.lo != y.Lo || m.hi != y.Hi {
 		old := make(map[string]map[string]linePaintPoint, len(m.series))
 		q := m.progress(now)
-		for _, series := range m.series {
+		for k := range m.series {
+			series := &m.series[k]
 			points := make(map[string]linePaintPoint, len(m.ids))
 			for i, id := range m.ids {
-				points[id] = lineMix(series.from[i], series.to[i], q)
+				points[id] = m.pointAt(series, i, q)
 			}
 			old[series.id] = points
 		}
 		m.enter = m.revision == 0
-		m.kind, m.visibility = kind, visibility
+		m.owner, m.kind, m.visibility = s, kind, visibility
 		m.revision, m.lo, m.hi, m.started = s.revision, y.Lo, y.Hi, now
 		m.ids = make([]string, len(xs))
 		for i, point := range s.data.Points {
@@ -109,7 +125,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				continue
 			}
 			for i := range v.to {
-				point := lineMix(v.from[i], v.to[i], q)
+				point := m.pointAt(v, i, q)
 				v.xs[i], v.ys[i], v.lows[i] = point.x, point.y, point.base
 			}
 		}

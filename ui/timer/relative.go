@@ -19,8 +19,9 @@ type RelativeTimeOptions struct {
 	Label     string
 }
 
-// FormatRelativeTime formats an event in Chinese or English (Chinese fallback).
-// An empty language selects Chinese, consistently with RelativeTime's labels.
+// FormatRelativeTime formats an event using the requested locale and host catalog.
+// Simplified Chinese is the library source language. An empty language selects
+// Chinese, consistently with RelativeTime's labels.
 // Past ages below one minute say now; whole minutes, hours, days and weeks are
 // floored at 1m, 1h, 24h and 7d. At 35d it shows a local month/day, with year when
 // different from Now in Time's location. Future times use the same thresholds
@@ -123,12 +124,16 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	})
 	toggle := func() { *open = !*open }
 	root.Expanded(*open).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-	services := c.Services()
-	if *open {
-		root.OnShortcut(0, ui.KeyEscape, func() { *open = false })
-		c.Key(open)
+	if !*open {
+		return root
 	}
+	dismiss := func() { *open = false }
+	root.OnShortcut(0, ui.KeyEscape, dismiss)
+	c.Key(open)
+	services := c.Services()
 	ui.PopoverBase(c, root, open, func(panel ui.Element) {
+		// Focused details take Escape before another open overlay can claim it.
+		panel.OnShortcut(0, ui.KeyEscape, dismiss)
 		w, _ := c.Size()
 		surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(340, w-24))).MinWidth(0).
 			Padding(10, 12).Gap(6).Radius(6).Border(1, c.Theme().Border).Margin(4, 0, 0, 0).AttachEdgeMargin(12)

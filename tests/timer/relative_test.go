@@ -278,6 +278,54 @@ func TestRelativeTimeKeyedOwnersAndIdle(t *testing.T) {
 	}
 }
 
+func TestRelativeTimeEscapeDismissesFocusedDetail(t *testing.T) {
+	firstEvent := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Gap(100).Children(func() {
+			for i, label := range []string{"First event", "Second event"} {
+				timer.RelativeTime(c.Key(i), timer.RelativeTimeOptions{
+					Label: label, Time: firstEvent.Add(time.Duration(i) * time.Hour), Now: firstEvent,
+				})
+			}
+			ui.Button(c.Key("destination"), "Destination")
+		})
+	}, 560, 240)
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	second, _ := tt.AccessByRole(ui.RoleButton, "Second event")
+	if !second.Focused {
+		t.Fatalf("Tab did not reach the second timestamp: %+v", second)
+	}
+	tt.Key(0, ui.KeySpace)
+	first, _ := tt.AccessByRole(ui.RoleButton, "First event")
+	second, _ = tt.AccessByRole(ui.RoleButton, "Second event")
+	if !first.Expanded || !second.Expanded {
+		t.Fatalf("Enter and Space must open independent details: first %+v, second %+v", first, second)
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if got := tt.Clipboard(); got != "2032-06-18 12:00:00 +00:00 UTC" {
+		t.Fatalf("reverse Tab did not reach the first detail's copy action: %q", got)
+	}
+	tt.Key(0, ui.KeyEscape)
+	first, _ = tt.AccessByRole(ui.RoleButton, "First event")
+	second, _ = tt.AccessByRole(ui.RoleButton, "Second event")
+	if first.Expanded || !first.Focused || !second.Expanded {
+		t.Fatalf("Escape should close only the focused detail and restore its trigger: first %+v, second %+v", first, second)
+	}
+	if err := tt.Click("Destination"); err != nil {
+		t.Fatal(err)
+	}
+	destination, _ := tt.AccessByRole(ui.RoleButton, "Destination")
+	second, _ = tt.AccessByRole(ui.RoleButton, "Second event")
+	if !destination.Focused || second.Expanded {
+		t.Fatalf("outside press should close the remaining detail and focus its destination: destination %+v, second %+v", destination, second)
+	}
+}
+
 func TestRelativeTimeHostOverrides(t *testing.T) {
 	// Catalog registration is process-wide with no unregister API. Keep host
 	// overrides out of all other component tests, including repeated test runs.
@@ -316,6 +364,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 		{"en", 35 * 24 * time.Hour, "5:14"},
 		{"en", -35 * 24 * time.Hour, "later 7:23"},
 		{"en", 366 * 24 * time.Hour, "2031:6:18"},
+		{"fr", time.Minute, "1 minutes"},
 		{"", 0, "刚刚"},
 		{"zh-Hans", time.Minute, "1分钟前"},
 	} {
@@ -391,13 +440,28 @@ func TestRelativeTimeCallerClockNativeDetailsAndLifetime(t *testing.T) {
 	if a.Value != "1h" || !a.Focused {
 		t.Fatalf("caller update lost identity: %+v", a)
 	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText(a.Description) {
+		t.Fatal("Enter did not reopen the detail before unmounting")
+	}
 	shown = false
 	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); ok {
+		t.Fatal("unmounted timestamp left a copy action")
+	}
+	before = builds
 	tt.Advance(time.Hour)
+	if builds != before || tt.FramePending() {
+		t.Fatal("unmounted timestamp scheduled another frame")
+	}
 	shown = true
 	tt.Frame()
-	tt.Frame()
-	tt.Click("Updated")
+	if a, ok := tt.AccessByRole(ui.RoleButton, "Updated"); !ok || a.Expanded {
+		t.Fatalf("remount did not start with a closed detail: %+v", a)
+	}
+	if err := tt.Click("Updated"); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText(a.Description) {
 		t.Fatal("remounted timestamp cannot open details")
 	}

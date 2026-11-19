@@ -1,0 +1,283 @@
+{
+  "itemId": "number-stream",
+  "command": "python3 -u -c 'import time; [(print(\"A_%03d\" % i, flush=True), time.sleep(0.2)) for i in range(65)]; print(\"A_END\", flush=True)'",
+  "initialOutput": null,
+  "deltas": [
+    {
+      "atMs": 63,
+      "text": "A_001"
+    },
+    {
+      "atMs": 64,
+      "text": "\n"
+    },
+    {
+      "atMs": 265,
+      "text": "A_002\n"
+    },
+    {
+      "atMs": 464,
+      "text": "A_003\n"
+    },
+    {
+      "atMs": 664,
+      "text": "A_004\n"
+    },
+    {
+      "atMs": 864,
+      "text": "A_005"
+    },
+    {
+      "atMs": 864,
+      "text": "\n"
+    },
+    {
+      "atMs": 1064,
+      "text": "A_006\n"
+    },
+    {
+      "atMs": 1264,
+      "text": "A_007\n"
+    },
+    {
+      "atMs": 1464,
+      "text": "A_008\n"
+    },
+    {
+      "atMs": 1665,
+      "text": "A_009\n"
+    },
+    {
+      "atMs": 1865,
+      "text": "A_010\n"
+    },
+    {
+      "atMs": 2065,
+      "text": "A_011\n"
+    },
+    {
+      "atMs": 2265,
+      "text": "A_012\n"
+    },
+    {
+      "atMs": 2465,
+      "text": "A_013\n"
+    },
+    {
+      "atMs": 2665,
+      "text": "A_014\n"
+    },
+    {
+      "atMs": 2865,
+      "text": "A_015\n"
+    },
+    {
+      "atMs": 3065,
+      "text": "A_016\n"
+    },
+    {
+      "atMs": 3265,
+      "text": "A_017\n"
+    },
+    {
+      "atMs": 3465,
+      "text": "A_018\n"
+    },
+    {
+      "atMs": 3665,
+      "text": "A_019\n"
+    },
+    {
+      "atMs": 3866,
+      "text": "A_020\n"
+    },
+    {
+      "atMs": 4066,
+      "text": "A_021\n"
+    },
+    {
+      "atMs": 4266,
+      "text": "A_022\n"
+    },
+    {
+      "atMs": 4466,
+      "text": "A_023\n"
+    },
+    {
+      "atMs": 4666,
+      "text": "A_024\n"
+    },
+    {
+      "atMs": 4866,
+      "text": "A_025\n"
+    },
+    {
+      "atMs": 5066,
+      "text": "A_026\n"
+    },
+    {
+      "atMs": 5266,
+      "text": "A_027\n"
+    },
+    {
+      "atMs": 5466,
+      "text": "A_028\n"
+    },
+    {
+      "atMs": 5666,
+      "text": "A_029\n"
+    },
+    {
+      "atMs": 5866,
+      "text": "A_030\n"
+    },
+    {
+      "atMs": 6067,
+      "text": "A_031\n"
+    },
+    {
+      "atMs": 6267,
+      "text": "A_032\n"
+    },
+    {
+      "atMs": 6467,
+      "text": "A_033\n"
+    },
+    {
+      "atMs": 6667,
+      "text": "A_034\n"
+    },
+    {
+      "atMs": 6867,
+      "text": "A_035\n"
+    },
+    {
+      "atMs": 7067,
+      "text": "A_036\n"
+    },
+    {
+      "atMs": 7267,
+      "text": "A_037\n"
+    },
+    {
+      "atMs": 7467,
+      "text": "A_038\n"
+    },
+    {
+      "atMs": 7667,
+      "text": "A_039\n"
+    },
+    {
+      "atMs": 7867,
+      "text": "A_040\n"
+    },
+    {
+      "atMs": 8067,
+      "text": "A_041\n"
+    },
+    {
+      "atMs": 8267,
+      "text": "A_042\n"
+    },
+    {
+      "atMs": 8468,
+      "text": "A_043\n"
+    },
+    {
+      "atMs": 8668,
+      "text": "A_044"
+    },
+    {
+      "atMs": 8668,
+      "text": "\n"
+    },
+    {
+      "atMs": 8868,
+      "text": "A_045\n"
+    },
+    {
+      "atMs": 9068,
+      "text": "A_046\n"
+    },
+    {
+      "atMs": 9268,
+      "text": "A_047\n"
+    },
+    {
+      "atMs": 9468,
+      "text": "A_048\n"
+    },
+    {
+      "atMs": 9668,
+      "text": "A_049\n"
+    },
+    {
+      "atMs": 9868,
+      "text": "A_050\n"
+    },
+    {
+      "atMs": 10069,
+      "text": "A_051\n"
+    },
+    {
+      "atMs": 10269,
+      "text": "A_052\n"
+    },
+    {
+      "atMs": 10469,
+      "text": "A_053\n"
+    },
+    {
+      "atMs": 10669,
+      "text": "A_054\n"
+    },
+    {
+      "atMs": 10869,
+      "text": "A_055\n"
+    },
+    {
+      "atMs": 11069,
+      "text": "A_056\n"
+    },
+    {
+      "atMs": 11269,
+      "text": "A_057\n"
+    },
+    {
+      "atMs": 11469,
+      "text": "A_058\n"
+    },
+    {
+      "atMs": 11669,
+      "text": "A_059\n"
+    },
+    {
+      "atMs": 11869,
+      "text": "A_060\n"
+    },
+    {
+      "atMs": 12069,
+      "text": "A_061\n"
+    },
+    {
+      "atMs": 12270,
+      "text": "A_062\n"
+    },
+    {
+      "atMs": 12470,
+      "text": "A_063\n"
+    },
+    {
+      "atMs": 12670,
+      "text": "A_064\n"
+    },
+    {
+      "atMs": 12870,
+      "text": "A_END\n"
+    }
+  ],
+  "completedAtMs": 12877,
+  "durationMs": 12874,
+  "exitCode": 0,
+  "finalOutput": "A_000\nA_001\nA_002\nA_003\nA_004\nA_005\nA_006\nA_007\nA_008\nA_009\nA_010\nA_011\nA_012\nA_013\nA_014\nA_015\nA_016\nA_017\nA_018\nA_019\nA_020\nA_021\nA_022\nA_023\nA_024\nA_025\nA_026\nA_027\nA_028\nA_029\nA_030\nA_031\nA_032\nA_033\nA_034\nA_035\nA_036\nA_037\nA_038\nA_039\nA_040\nA_041\nA_042\nA_043\nA_044\nA_045\nA_046\nA_047\nA_048\nA_049\nA_050\nA_051\nA_052\nA_053\nA_054\nA_055\nA_056\nA_057\nA_058\nA_059\nA_060\nA_061\nA_062\nA_063\nA_064\nA_END\n"
+}

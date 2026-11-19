@@ -35,6 +35,10 @@ type CodeBlockState struct {
 // byte selection positions (clamped on shortening) and scroll. Read-only
 // snapshots do not accumulate an editable document's undo history.
 func (s *CodeBlockState) SetSource(source string) {
+	s.setSource(source, 0)
+}
+
+func (s *CodeBlockState) setSource(source string, prefixBytes int) {
 	if s.ready && s.source == source {
 		return
 	}
@@ -43,8 +47,8 @@ func (s *CodeBlockState) SetSource(source string) {
 	if s.ready {
 		selections = s.view.Selections()
 		for i := range selections {
-			selections[i].Anchor = s.rawOffset(selections[i].Anchor)
-			selections[i].Head = s.rawOffset(selections[i].Head)
+			selections[i].Anchor = prefixBytes + s.rawOffset(selections[i].Anchor)
+			selections[i].Head = prefixBytes + s.rawOffset(selections[i].Head)
 		}
 	}
 	s.source, s.ready = source, true
@@ -75,6 +79,21 @@ func (s *CodeBlockState) SetSource(source string) {
 		s.view.SetSelections(selections...)
 		s.readingScroll, s.restoreReadingScroll = scroll, true
 	}
+}
+
+func (s *CodeBlockState) atEnd() bool {
+	return !s.ready || s.view.ViewportHeight() <= 0 || s.view.LineTop(s.lines)-s.view.ViewportHeight()-s.view.ScrollY() <= 1
+}
+
+func (s *CodeBlockState) hasSelection() bool {
+	if s.ready {
+		for _, sel := range s.view.Selections() {
+			if sel.Anchor != sel.Head {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Source returns the exact supplied bytes, independently of normalized display,
@@ -137,7 +156,13 @@ func (s *CodeBlockState) ViewOffset(rawByte int) int { return s.viewOffset(rawBy
 func (s *CodeBlockState) RawOffset(viewByte int) int { return s.rawOffset(viewByte) }
 
 // Editor returns the underlying native read-only editor state for selection and match queries.
-func (s *CodeBlockState) Editor() *editor.State { return &s.view }
+func (s *CodeBlockState) Editor() *editor.State {
+	if !s.ready {
+		// Initialize the read-only view before a native query creates its buffer.
+		s.SetSource("")
+	}
+	return &s.view
+}
 
 // ResolvedTheme returns the last resolved element theme applied to the code block chrome.
 func (s *CodeBlockState) ResolvedTheme() *ui.Theme { return s.appearance.face }

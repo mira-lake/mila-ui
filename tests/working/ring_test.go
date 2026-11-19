@@ -148,6 +148,85 @@ func TestParticleRingResizeKeepsPoseAcrossPointDensities(t *testing.T) {
 	}
 }
 
+func TestParticleRingFitsSmallAndWideBoundsAtDeviceScale(t *testing.T) {
+	for _, size := range []struct{ width, height int }{{4, 4}, {640, 8}} {
+		t.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(t *testing.T) {
+			const padding, scale = 16, 3
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Padding(padding).Children(func() {
+					working.ParticleRing(c, working.ParticleRingOptions{Size: float32(size.height), Phase: working.OrbThinking}).
+						Width(float32(size.width))
+				})
+			}, size.width+2*padding, size.height+2*padding)
+			tt.SetScale(scale)
+			img := tt.Image()
+			background := img.RGBAAt(0, 0)
+			left, top := padding*scale, padding*scale
+			right, bottom := left+size.width*scale, top+size.height*scale
+			centerX, centerY := (left+right)/2, (top+bottom)/2
+			if img.RGBAAt(centerX, centerY) != background {
+				t.Error("dots filled the ring's center")
+			}
+			count := 0
+			for y := range img.Bounds().Dy() {
+				for x := range img.Bounds().Dx() {
+					if img.RGBAAt(x, y) == background {
+						continue
+					}
+					count++
+					if x < left || x >= right || y < top || y >= bottom {
+						t.Fatalf("ring painted outside its bounds at device pixel (%d,%d)", x, y)
+					}
+				}
+			}
+			if count == 0 {
+				t.Fatal("the ring did not paint")
+			}
+		})
+	}
+}
+
+func TestParticleRingStopsJustOutsideClipAndResumesHeldPose(t *testing.T) {
+	const size = 80
+	offset, builds := float32(0), 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Size(size, size).Clip().Children(func() {
+			working.ParticleRing(c, working.ParticleRingOptions{Size: size, Phase: working.OrbThinking, Active: true}).
+				Absolute().Left(offset).Top(0)
+		})
+	}, 180, size)
+	region := ui.Rect{W: size, H: size}
+	tt.Advance(time.Second)
+	tt.Frame()
+	held := encodeSubImage(t, tt.Image(), region)
+	offset = size / 2
+	tt.Frame()
+	partial := append([]byte(nil), tt.Image().Pix...)
+	offset = size + 2
+	tt.Frame()
+	clipped, count := append([]byte(nil), tt.Image().Pix...), builds
+	empty := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)) }, 180, size)
+	if !bytes.Equal(clipped, empty.Image().Pix) || bytes.Equal(partial, clipped) {
+		t.Fatal("the parent did not clip the ring correctly")
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() || builds != count || !bytes.Equal(clipped, tt.Image().Pix) {
+		t.Fatal("the fully clipped ring did not settle")
+	}
+	offset = 0
+	tt.Frame()
+	if !bytes.Equal(held, encodeSubImage(t, tt.Image(), region)) {
+		t.Fatal("returning from the clip advanced or reset the held pose")
+	}
+	tt.Advance(time.Second)
+	if bytes.Equal(held, encodeSubImage(t, tt.Image(), region)) {
+		t.Fatal("the visible ring did not resume animation")
+	}
+}
+
 func TestParticleRingRemainsCircularAndOpenInEveryPhase(t *testing.T) {
 	for _, size := range []int{28, 71, 72, 144} {
 		for phase := working.OrbWorking; phase <= working.OrbPaused; phase++ {

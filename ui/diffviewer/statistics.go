@@ -153,10 +153,12 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	}
 	root.Label(label).Value(value).Description(detail)
 	open := ui.Local(root, "statistics-detail", func() bool { return false })
-	if !interactive || !*open {
-		root.Tooltip(detail)
+	if !interactive {
+		*open = false
 	}
-	if interactive && *open {
+	if !*open {
+		root.Tooltip(detail)
+	} else {
 		root.Background(t.SurfaceHover)
 	}
 	if !interactive {
@@ -214,17 +216,19 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	if interactive {
 		toggle := func() { *open = !*open }
 		root.Expanded(*open).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-		if *open {
-			// Pointer/keyboard opening keeps focus on the trigger. Consume
-			// Escape here before an enclosing collapsible section sees it.
-			root.OnShortcut(0, ui.KeyEscape, func() { *open = false })
+		if !*open {
+			return root
 		}
+		closeDetail := func() { *open = false }
+		// Pointer/keyboard opening keeps focus on the trigger. Consume
+		// Escape here before an enclosing collapsible section sees it.
+		root.OnShortcut(0, ui.KeyEscape, closeDetail)
 		// Overlay siblings (including focus tooltips) appear and disappear.
 		// Key the popup to its retained owner rather than its overlay position.
-		if *open {
-			c.Key(open)
-		}
+		c.Key(open)
 		ui.PopoverBase(c, root, open, func(panel ui.Element) {
+			// Focus within this panel takes Escape before the topmost overlay.
+			panel.OnShortcut(0, ui.KeyEscape, closeDetail)
 			w, _ := c.Size()
 			surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).
 				Padding(10, 12).Gap(6).Radius(6).Border(1, t.Border).Margin(4, 0, 0, 0).AttachEdgeMargin(12)

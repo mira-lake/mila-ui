@@ -8,7 +8,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestNotificationCenterLocaleAdoptionPreservesReadFacts(t *testing.T) {
+func TestNotificationCenterModuleIdentityAndLocaleGroups(t *testing.T) {
+	entry, ok := LookupCatalogCode("NotificationCenter-01")
+	if !ok || entry.ID != "notification-center" || entry.Index != 708 || entry.NavigationGroup != "基础控件" || entry.NavigationModule != "通知中心" {
+		t.Fatalf("unexpected catalog placement: %+v", entry)
+	}
+
 	var d notificationCenterDemo
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
@@ -17,11 +22,11 @@ func TestNotificationCenterLocaleAdoptionPreservesReadFacts(t *testing.T) {
 	d.items[0].Read = true
 	d.adopt()
 	tt.SetLocale("zh-Hans")
-	if d.items[0].Title != galleryText("zh-Hans", "ncIndex") || !d.items[0].Read || d.center.UnreadCount() != 2 {
-		t.Fatal("locale adoption lost translated content or read facts")
+	if d.items[0].Title != galleryText("zh-Hans", "ncIndex") || d.items[0].Group != galleryText("zh-Hans", "ncToday") || d.items[3].Group != galleryText("zh-Hans", "ncEarlier") || !d.items[0].Read || d.center.UnreadCount() != 2 {
+		t.Fatal("locale adoption lost translated content, groups or read facts")
 	}
 	tt.SetLocale("en")
-	if d.items[0].Title != galleryText("en", "ncIndex") || !d.items[0].Read {
+	if d.items[0].Title != galleryText("en", "ncIndex") || d.items[0].Group != galleryText("en", "ncToday") || d.items[3].Group != galleryText("en", "ncEarlier") || !d.items[0].Read {
 		t.Fatal("reverse locale adoption lost host facts")
 	}
 }
@@ -56,6 +61,9 @@ func TestNotificationCenterDetailHostOwnsIntentsAndRefresh(t *testing.T) {
 
 	mustClick(t, tt, "Hold state changes")
 	mustClick(t, tt, "Notification center, 3 Unread")
+	if !tt.HasText("Today") || !tt.HasText("Earlier") {
+		t.Fatal("opened gallery center missed Today/Earlier groups")
+	}
 	mustClick(t, tt, "Mark all read")
 	if !d.center.Open || d.center.UnreadCount() != 3 {
 		t.Fatal("held bulk change altered accepted host facts")
@@ -73,6 +81,9 @@ func TestNotificationCenterDetailHostOwnsIntentsAndRefresh(t *testing.T) {
 	mustClick(t, tt, "Notification center, 1 Unread")
 	mustClick(t, tt, "Unread")
 	tt.Advance(time.Second)
+	if tt.HasText("Earlier") {
+		t.Fatal("read-only Earlier group remained visible in Unread filter")
+	}
 	row, ok := tt.AccessByRole(ui.RoleButton, "Index task completed")
 	if !ok {
 		t.Fatal("same-ID refresh did not appear in Unread")
@@ -103,7 +114,7 @@ func TestNotificationCenterDetailHostOwnsIntentsAndRefresh(t *testing.T) {
 	}
 
 	mustClick(t, tt, "Notification center, 0 Unread")
-	s.RestoreBrowserLocation("#components/module/notification")
+	s.RestoreBrowserLocation("#components/module/notification-center")
 	tt.Frame()
 	tt.Advance(time.Second)
 	if d.center.Open || s.Mode != "module" {

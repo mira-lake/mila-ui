@@ -105,22 +105,31 @@ func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usag
 }
 
 type usageTrackOptions struct {
-	decorate           func(*ui.Painter, ui.Rect, usageTrackItem)
-	Height, Gap        float32
-	Used, Limit        float64
-	Label, Unit        string
-	Keyboard           bool
-	ReduceMotion       bool
-	TransitionDuration time.Duration
+	decorate             func(*ui.Painter, ui.Rect, usageTrackItem)
+	Height, Gap          float32
+	Used, Limit          float64
+	Label, Unit          string
+	Keyboard, WatchWidth bool
+	ReduceMotion         bool
+	TransitionDuration   time.Duration
 }
 
 func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *usageInspection, hovered, focused *int, o usageTrackOptions) (ui.Element, []ui.Element) {
 	root := ui.Box(c).FillWidth().MinWidth(0).Height(o.Height).FocusGroup(ui.Horizontal | ui.Vertical)
+	railHasWidth := !o.WatchWidth || root.LayoutBounds().W > 0
+	services := c.Services()
 	var rail ui.Rect
 	var needsLeadingGap bool
 	// Draw runs before the children on each paint. All spans share this vertical
 	// plane, including when native width transitions change their own boxes.
-	root.Draw(func(_ *ui.Painter, r ui.Rect) { rail, needsLeadingGap = r, false })
+	root.Draw(func(_ *ui.Painter, r ui.Rect) {
+		rail, needsLeadingGap = r, false
+		// A host can resize the whole rail to zero independently of the values.
+		// Rebuild only when the committed width crosses that boundary.
+		if o.WatchWidth && railHasWidth != (r.W > 0) {
+			services.Invalidate()
+		}
+	})
 	var parts []ui.Element
 	surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
 	trackDur := o.TransitionDuration
@@ -144,11 +153,13 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 				if amountLabel == "" {
 					amountLabel = usageQuantity(item.value, o.Unit)
 				}
-				// Keep zero spans for width transitions without leaving an invisible focus stop.
-				keyboard := o.Keyboard && item.value > 0
-				cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(o.Height).MinWidth(0).Shrink(0).Padding(0).
+				// Keep zero spans keyed for width transitions, without invisible actions.
+				width := float32(item.value / denominator * 100)
+				actionable := item.value > 0 && (!o.WatchWidth || railHasWidth && width > 0)
+				keyboard := o.Keyboard && actionable
+				cell := ui.ToggleBase(c, &chosen).WidthPercent(width).Height(o.Height).MinWidth(0).Shrink(0).Padding(0).
 					Label(item.label + ", " + amountLabel).TabStop(keyboard).AccessHidden(!keyboard).
-					Disabled(item.value == 0).DimDisabled(false).
+					Disabled(item.value == 0).IgnoreInput(o.WatchWidth && !actionable).DimDisabled(false).
 					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) })
 				if !o.ReduceMotion {
 					cell.Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: trackDur}}})

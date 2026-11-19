@@ -1,0 +1,388 @@
+package gallery
+
+import (
+	"bytes"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
+	d := executionGroupDemo{source: "parallel"}
+	tt := ui.NewTester(d.render, 620, 540)
+	tt.SetLocale("en")
+	tt.Advance(3 * time.Second)
+	first := tt.Image()
+	before := bytes.Clone(first.Pix)
+	tt.Advance(900 * time.Millisecond)
+	after := tt.Image()
+	changed := func(left, top, right, bottom int) bool {
+		for y := top; y < bottom; y++ {
+			begin, end := after.PixOffset(left, y), after.PixOffset(right, y)
+			if !bytes.Equal(before[begin:end], after.Pix[begin:end]) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, entry := range parallelCommands {
+		entry = entry.runningCommand()
+		o := entry.header("en")
+		row, ok := tt.Find(strings.Join([]string{o.Name, o.Summary, o.Status}, " "))
+		if !ok {
+			t.Fatalf("missing running command %q", o.Summary)
+		}
+		// Sample the upper edge away from text, the spinner and the corners.
+		right, top := int(row.X+row.W), int(row.Y)
+		if !changed(int(row.X)+12, top-1, right-12, top+2) {
+			t.Fatalf("running command %q lost its animated outline", o.Summary)
+		}
+		middle := int(row.Y + row.H/2)
+		if !changed(right-48, middle-7, right-22, middle+7) {
+			t.Fatalf("running command %q lost its spinner", o.Summary)
+		}
+	}
+}
+
+func TestExecutionGroupTracksEachParallelReceipt(t *testing.T) {
+	var d executionGroupDemo
+	tt := ui.NewTesterWith(d.render, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Parallel commands · 8×")
+	for _, sample := range []struct {
+		ms, shown, active int
+	}{{0, 1, 1}, {2200, 3, 3}, {8500, 3, 2}, {10000, 3, 1}, {13000, 3, 0}} {
+		tt.Advance(d.start.Add(time.Duration(sample.ms) * time.Millisecond).Sub(tt.Now()))
+		want := fmt.Sprintf("Execution Calls · %d Done", sample.shown)
+		if sample.active > 0 {
+			want = fmt.Sprintf("Execution %d running · Calls · %d Running", sample.active, sample.shown)
+		}
+		if group, ok := tt.AccessByRole(ui.RoleDisclosure, want); !ok || !group.Expanded {
+			t.Fatalf("at %dms expected open %q", sample.ms, want)
+		}
+		for i, entry := range parallelCommands[:sample.shown] {
+			if i >= sample.shown-sample.active {
+				entry = entry.runningCommand()
+			}
+			o := entry.header("en")
+			label := strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))
+			if _, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok {
+				t.Fatalf("at %dms missing command %d with status %s", sample.ms, i, o.Status)
+			}
+		}
+	}
+	mustClick(t, tt, "Replay this stage")
+	if d.source != "parallel" || len(d.rows) != 1 {
+		t.Fatal("replay did not restart the parallel recording")
+	}
+}
+
+func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.T) {
+	if len(groupRecording) != 7 || groupRecording[5].Item.Type != "Reasoning" {
+		t.Fatal("the stage needs four consecutive calls, their public summary and both messages")
+	}
+	for _, keep := range []bool{false, true} {
+		var d executionGroupDemo
+		tt := ui.NewTesterWith(d.render, 420, 1300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Execution Calls · 1 Recorded"); !ok {
+			t.Fatal("waiting for the next recorded arrival must leave the group idle")
+		}
+		for i, line := range []int{1483, 1486, 1490, 1513} {
+			if i > 0 {
+				tt.Advance(1600 * time.Millisecond)
+			}
+			if len(d.rows) != i+1 || groupRecording[i+1].Line != line {
+				t.Fatal("wrong receipt order", line, len(d.rows))
+			}
+			if keep && i == 1 {
+				live := groupRecording[2].runningCommand()
+				o := live.header("en")
+				mustClick(t, tt, o.Name+" "+o.Summary+" "+o.Status)
+				if tt.HasText("exit 1") || !tt.HasText("Waiting for output") {
+					t.Fatal("running test leaked its final receipt")
+				}
+			}
+		}
+		tt.Advance(1600 * time.Millisecond)
+		if !tt.HasText("Waiting for gallery tests") || len(d.rows) != 5 {
+			t.Fatal("public summary became a prose boundary")
+		}
+		tt.Advance(1600 * time.Millisecond)
+		const head = "Execution Calls · 4 · 1 failed Done"
+		mark, ok := tt.AccessByRole(ui.RoleDisclosure, head)
+		if !ok || mark.Expanded != keep {
+			t.Fatalf("following prose: group found=%v expanded=%v want %v", ok, mark.Expanded, keep)
+		}
+		if !keep {
+			tt.ClickAt(mark.Bounds.X+18, mark.Bounds.Y+mark.Bounds.H/2)
+		}
+		if !tt.HasText("Waiting for gallery tests") {
+			t.Fatal("lost captured children")
+		}
+		mustClick(t, tt, "Replay this stage")
+		if len(d.rows) != 1 || tt.HasText("Waiting for gallery tests") {
+			t.Fatal("replay did not reset")
+		}
+	}
+}
+
+func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	for i, slug := range []string{"tool-call-states", "tool-call", "tool-call-groups", "tool-call-story", "tool-call-effects"} {
+		e, ok := LookupCatalogID(slug)
+		if !ok || e.Code != "ToolCall-0"+string(rune('1'+i)) {
+			t.Fatal("wrong catalog position", slug, e.Code)
+		}
+		byPage, ok := LookupCatalogPage(e.Index)
+		if !ok || byPage.ID != slug {
+			t.Fatal("numeric alias lost", slug)
+		}
+		s.RestoreBrowserLocation("#components/" + slug)
+		if s.BrowserLocation() != "#components/"+e.Code {
+			t.Fatal("slug no longer resolves", slug, s.BrowserLocation())
+		}
+	}
+	var d executionEffectsDemo
+	tt := ui.NewTester(d.render, 400, 300)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Play /recap effect")
+	if d.active != "callHeadRecapName" || d.until.IsZero() {
+		t.Fatal("missing selected recap beam")
+	}
+	tt.Advance(7 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("effects index continued animating after playback")
+	}
+	for range 2 {
+		mustClick(t, tt, "Play Dispatch task effect")
+		if d.active != "callHeadTaskName" || d.until.IsZero() {
+			t.Fatal("missing dispatch replay")
+		}
+		tt.Advance(7 * time.Second)
+		if tt.FramePending() {
+			t.Fatal("dispatch continued animating after delivery")
+		}
+	}
+}
+
+func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
+	var d executionGroupDemo
+	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c) }) }, 385, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Navigation review")
+	const head = "Execution Calls · 13 Done"
+	mark, ok := tt.AccessByRole(ui.RoleDisclosure, head)
+	if !ok || mark.Expanded {
+		t.Fatal("expected the completed navigation review")
+	}
+	toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Thinking 11")
+	if !ok {
+		bar, _ := tt.Access("Filter by activity type")
+		t.Fatalf("first category missing, bar=%+v head=%+v texts=%q", bar.Bounds, mark.Bounds, tt.Texts())
+	}
+	tt.ClickAt(toggle.Bounds.X+toggle.Bounds.W/2, toggle.Bounds.Y+toggle.Bounds.H/2)
+	if d.group.Filter() != "thought" || len(d.rows) != 11 {
+		t.Fatalf("clicking the tag should show eleven public summaries, filter=%q rows=%d", d.group.Filter(), len(d.rows))
+	}
+	mustClick(t, tt, "More activity types")
+	mustClick(t, tt, "MCP 1")
+	chosen, ok := tt.AccessByRole(ui.RoleToggleButton, "MCP 1")
+	if !ok || !chosen.Checked || d.group.Filter() != "mcp" {
+		t.Fatalf("selection from overflow should return inline: %+v, filter=%q", chosen, d.group.Filter())
+	}
+	if !tt.HasText("demo.thread_read") || tt.HasText("Checking row-mask rendering") {
+		t.Fatal("MCP filter leaked or lost rows")
+	}
+	mustClick(t, tt, "MCP 1")
+	if d.group.Filter() != "" || len(d.rows) != len(navigationReview) || !tt.HasText("Checking row-mask rendering") {
+		t.Fatal("second activation should restore chronological history")
+	}
+	mark, _ = tt.AccessByRole(ui.RoleDisclosure, head)
+	tt.ClickAt(mark.Bounds.X+mark.Bounds.W-10, mark.Bounds.Y+mark.Bounds.H/2)
+	if mark, _ = tt.AccessByRole(ui.RoleDisclosure, head); mark.Expanded {
+		t.Fatalf("arrow did not fold group: %+v", mark)
+	}
+	tt.ClickAt(mark.Bounds.X+18, mark.Bounds.Y+mark.Bounds.H/2)
+	if mark, _ = tt.AccessByRole(ui.RoleDisclosure, head); !mark.Expanded {
+		t.Fatal("title did not reopen group")
+	}
+}
+
+func TestExecutionGroupRequestsInsideThinking(t *testing.T) {
+	for _, decision := range []string{"Allow once", "Deny"} {
+		d := executionGroupDemo{source: "approval"}
+		tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c) }) }, 780, 1050, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		mustClick(t, tt, "Thinking 1")
+		mustClick(t, tt, "Request approval")
+		if d.group.Filter() != "thought" || !tt.HasText("Allow once") || !tt.HasText("Waiting for gallery tests") {
+			t.Fatalf("arrival displaced the reader: %v", tt.Texts())
+		}
+		mustClick(t, tt, "Approvals 1")
+		mustClick(t, tt, "Thinking 1")
+		if tt.HasText("Allow once") {
+			t.Fatal("pending request remained in Thinking after a deliberate switch")
+		}
+		mustClick(t, tt, "Thinking 1")
+		if !tt.HasText("Allow once") {
+			t.Fatal("pending request lost on return to the timeline")
+		}
+		mustClick(t, tt, decision)
+		want := "approved"
+		if decision == "Deny" {
+			want = "denied"
+		}
+		if d.approval.outcome != want || tt.HasText("Allow once") {
+			t.Fatal("decision was not settled")
+		}
+		m := inventoryMaterials["callHeadPermission"]
+		o := m.Execution.header("en")
+		label := strings.TrimSpace(strings.Join([]string{o.Name, m.headerSummary("en"), o.Status, o.Elapsed}, " "))
+		_, visible := tt.AccessByRole(ui.RoleDisclosure, label)
+		if visible != (want == "approved") {
+			t.Fatalf("separate execution after %s: %v", decision, tt.Texts())
+		}
+	}
+}
+
+func TestApprovalSettlesBesideThinkingWithoutRevealingItsCommand(t *testing.T) {
+	d := executionGroupDemo{source: "approval"}
+	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c) }) }, 780, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Thinking 1")
+	mustClick(t, tt, "Request approval")
+	mustClick(t, tt, "Allow once")
+	m := inventoryMaterials["callHeadPermission"]
+	request := galleryText("en", "callHeadPermissionName") + " " + m.headerSummary("en") + " " + galleryText("en", "callApprovalAllowedOnce")
+	o := m.Execution.header("en")
+	command := strings.TrimSpace(strings.Join([]string{o.Name, m.headerSummary("en"), o.Status, o.Elapsed}, " "))
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, request); !ok || d.group.Filter() != "thought" {
+		t.Fatal("the settled request displaced Thinking or vanished")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, command); ok {
+		t.Fatal("approval revealed an unrelated command")
+	}
+	mustClick(t, tt, "Command 2")
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, command); !ok {
+		t.Fatal("the new command did not land in its own category")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, request); ok {
+		t.Fatal("settled approval followed the reader")
+	}
+}
+
+func TestMenuFileHistoryKeepsRepeatedEditsAndTheirOriginalPatches(t *testing.T) {
+	const path = "ui/menu/item.go"
+	if menuFiles.readCalls != 30 || menuFiles.editCalls != 28 || len(menuFiles.paths) != 25 {
+		t.Fatal("changed source scope")
+	}
+	var lines []int
+	for _, n := range menuFiles.byPath[path] {
+		e := menuFiles.events[n]
+		if ch, ok := e.Changes[path]; ok {
+			if ch.Body == "" || e.ID == "" || e.Turn == "" {
+				t.Fatal("missing receipt")
+			}
+			lines = append(lines, e.Line)
+		}
+	}
+	if !slices.Equal(lines, []int{252, 358, 515, 544, 990, 1374, 1384, 2057}) {
+		t.Fatalf("unexpected history %v", lines)
+	}
+	var d fileHistoryReader
+	tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c) }, 720, 920, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Edit 8")
+	if d.path != path || d.group.Filter() != "edit" {
+		t.Fatalf("wrong file or filter: %s %s", d.path, d.group.Filter())
+	}
+	e := menuFiles.events[menuFiles.byPath[path][0]]
+	for _, n := range menuFiles.byPath[path] {
+		if menuFiles.events[n].Line == 990 {
+			e = menuFiles.events[n]
+			break
+		}
+	}
+	summary := galleryText("en", "callFilePosition", map[string]any{"turn": e.TurnNumber, "line": strconv.Itoa(e.Line)})
+	summary += " · " + e.Changes[path].preview()
+	mustClick(t, tt, galleryText("en", "callHeadEditName")+" "+summary+" "+galleryText("en", "callDone"))
+	state := d.rows[path+"/"+e.ID]
+	if !state.open || state.blocks["patch"] == nil {
+		t.Fatal("missing patch reader")
+	}
+	selectFile := func(path string) {
+		field, ok := tt.AccessByRole(ui.RoleComboBox, "Choose a file")
+		if !ok {
+			t.Fatal("file picker missing")
+		}
+		tt.ClickAt(field.Bounds.X+12, field.Bounds.Y+field.Bounds.H/2)
+		tt.Type(path)
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if d.path != path {
+			t.Fatalf("picker selected %q instead of %q", d.path, path)
+		}
+	}
+	selectFile("ui/menu/action.go")
+	if tt.HasText(summary) || !tt.HasText("ui/menu/action.go") {
+		t.Fatal("another file inherited the previous patch")
+	}
+	selectFile(path)
+	if !state.open || !tt.HasText(summary) {
+		t.Fatal("return to file lost the open occurrence")
+	}
+}
+
+func TestStoppedCommandReceiptsRetainStatusAndExit(t *testing.T) {
+	if len(stoppedCommands) != 2 {
+		t.Fatal("missing recorded terminal outcomes")
+	}
+	for _, e := range stoppedCommands {
+		for _, locale := range []string{"zh-Hans", "en"} {
+			key, _ := stoppedToolOutcome(e.Item.Status)
+			want := galleryText(locale, key)
+			o := e.header(locale)
+			if o.Status != want || o.Failed || o.Busy || o.Succeeded || o.StatusIcon == nil || o.Elapsed == "" {
+				t.Fatalf("bad captured receipt %s %+v", e.Item.Status, o)
+			}
+			code := 130
+			e.Item.Exit = &code
+			o = e.header(locale)
+			if o.Failed || !strings.Contains(o.Status, want) || !strings.Contains(o.Status, "130") {
+				t.Fatal("exit code overwrote the recorded terminal status")
+			}
+			e.Item.Exit = nil
+		}
+	}
+	uk, _ := stoppedToolOutcome("cancelled")
+	us, _ := stoppedToolOutcome("canceled")
+	interrupted, _ := stoppedToolOutcome("interrupted")
+	if uk != us || interrupted == uk {
+		t.Fatal("terminal state mapping")
+	}
+}
+
+func TestToolCallFormsKeepNativeHandlesAcrossModuleNavigation(t *testing.T) {
+	for _, code := range []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05"} {
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			e, _ := LookupCatalogCode(code)
+			mod := browserModuleSlug(browserModuleKey(e.NavigationGroup, e.NavigationModule))
+			s.RestoreBrowserLocation("#components/" + code)
+			tt := ui.NewTester(s.View, 1440, 1000)
+			s.RestoreBrowserLocation("#components/module/" + mod)
+			tt.Frame()
+			s.RestoreBrowserLocation("#components/" + code)
+			tt.Frame()
+		})
+	}
+}

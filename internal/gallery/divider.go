@@ -17,10 +17,9 @@ import (
 var dividerIDs = []string{"divider-single", "divider-double", "divider-filled", "divider-content", "divider-notice", "divider-inset-action"}
 
 type dividerDemo struct {
-	Align       string
-	Expanded    bool
-	SummaryOpen bool
-	code        exampleCodeCache[dividerCodeKey]
+	Align    string
+	Expanded bool
+	code     exampleCodeCache[dividerCodeKey]
 }
 
 type dividerCodeKey struct {
@@ -99,7 +98,7 @@ func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 				}
 				button.Button(c, dividerCopy(locale, label), button.ButtonOptions{
 					Icon: icon, Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
-				}).OnClick(func() { d.Expanded = !d.Expanded })
+				}).Expanded(d.Expanded).OnClick(func() { d.Expanded = !d.Expanded })
 			}})
 			activity("latest", "Latest")
 			if !preview {
@@ -140,7 +139,7 @@ divider.Divider(c, divider.Options{
         button.Button(c, label, button.ButtonOptions{
             Icon: icon,
             Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
-        }).OnClick(func() { model.Expanded = !model.Expanded })
+        }).Expanded(model.Expanded).OnClick(func() { model.Expanded = !model.Expanded })
     },
 })
 

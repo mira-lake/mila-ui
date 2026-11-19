@@ -152,8 +152,7 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 			if on {
 				b.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
 			}
-			b.OnClick(run)
-			return b
+			return diffToolbarAction(b, run)
 		}
 		ui.Row(c.Key("navigation")).Gap(2).AlignItems(ui.Center).Children(func() {
 			current, inside := s.CurrentHunk()
@@ -199,6 +198,11 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 		})
 	})
 	return
+}
+
+// Claim Enter when focused, including inside a native list that submits rows.
+func diffToolbarAction(b ui.Element, run func()) ui.Element {
+	return b.OnClick(run).OnShortcut(0, ui.KeyEnter, run)
 }
 
 func diffHunkActions(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
@@ -262,7 +266,7 @@ func (p diffPanelParts) bind(c *ui.Context, s *editor.DiffState, find, line ui.E
 			g.Close()
 		}
 	}
-	find.OnClick(func() {
+	diffToolbarAction(find, func() {
 		if len(p.find) > 0 {
 			closeFind()
 			return
@@ -270,7 +274,7 @@ func (p diffPanelParts) bind(c *ui.Context, s *editor.DiffState, find, line ui.E
 		closeLine()
 		s.Run(editor.Find)
 	})
-	line.OnClick(func() {
+	diffToolbarAction(line, func() {
 		if len(p.line) > 0 {
 			closeLine()
 			return
@@ -283,19 +287,20 @@ func (p diffPanelParts) bind(c *ui.Context, s *editor.DiffState, find, line ui.E
 // Native diff separators paint after the two editor roots. Mount the default
 // native tool face in an anchored Overlay so a separator cannot cover its query
 // or intercept its clicks. Parts and anchors remain current-build values.
-func diffToolPanel(c *ui.Context, anchor ui.Element, label string, build func(ui.Element)) {
+func diffToolPanel(c *ui.Context, anchor ui.Element, label string, close func(), build func(ui.Element)) {
 	identity := ui.Local(anchor, "mila-diff-tool", func() int { return 0 })
 	anchor.Left(6).Right(6).Height(0).AccessHidden(true)
 	width, _ := c.Size()
 	ui.Overlay(c, func() {
-		panel := ui.Box(c.Key(identity)).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false })
+		panel := ui.Box(c.Key(identity)).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false }).
+			OnShortcut(0, ui.KeyEscape, close)
 		build(panel)
 		panel.Width(min(float32(360), max(float32(0), width-24))).Left(0).Right(0).Top(0).AttachTo(anchor, ui.AnchorTopRight, ui.AnchorTopRight)
 	})
 }
 func diffFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-	diffToolPanel(c, bar, i18n.Text(c, "codeBlockFind", nil), func(panel ui.Element) { codechrome.FindBar(c, panel, f) })
+	diffToolPanel(c, bar, i18n.Text(c, "codeBlockFind", nil), f.Close, func(panel ui.Element) { codechrome.FindBar(c, panel, f) })
 }
 func diffGoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
-	diffToolPanel(c, bar, i18n.Text(c, "codeEditorGoToLine", nil), func(panel ui.Element) { codechrome.GoToLine(c, panel, g) })
+	diffToolPanel(c, bar, i18n.Text(c, "codeEditorGoToLine", nil), g.Close, func(panel ui.Element) { codechrome.GoToLine(c, panel, g) })
 }

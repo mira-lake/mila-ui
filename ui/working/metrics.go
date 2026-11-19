@@ -7,11 +7,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
+	"math"
 	"strings"
 	"time"
 )
 
-const workingStatusWidth float32 = 92
+const metricGroupGap float32 = 16
 
 // MetricsRef identifies the original observation and its local ending slot.
 // Window must distinguish simultaneously open windows.
@@ -20,10 +21,13 @@ type MetricsRef struct{ Session, Thread, Round, Window string }
 // Metric is a caller-formatted exact value. ID is stable and unique in a
 // snapshot. Missing distinguishes unknown, unavailable and end-only data.
 // Quality carries partial/estimated/stale wording; none is inferred by the UI.
+// Group optionally clusters related rows in the details popover; empty values
+// render as a single unlabelled list.
 type Metric struct {
 	ID, Label, Value, Compact, Unit, Missing    string
 	Known                                       bool
 	Quality, Source, Observed, Coverage, Detail string
+	Group                                       string
 }
 
 func (m Metric) value(compact bool) string {
@@ -39,6 +43,18 @@ func (m Metric) value(compact bool) string {
 	}
 	return v
 }
+
+func (m Metric) displayValue(compact bool) string {
+	v := m.Missing
+	if m.Known {
+		v = m.Value
+		if compact && m.Compact != "" {
+			v = m.Compact
+		}
+	}
+	return v
+}
+
 func (m Metric) summary() string {
 	v := m.Label + " " + m.value(true)
 	if m.Quality != "" {
@@ -60,13 +76,11 @@ type MetricsSnapshot struct {
 
 // MetricStripOptions selects caller IDs in caller order. nil selects the given
 // defaults in the containing component; an empty slice means all off.
-// Scroll is optional window-local state; only this strip can scroll.
+// Scroll is optional window-local state for standalone horizontal strips.
 type MetricStripOptions struct {
-	Metrics    []Metric
-	IDs        []string
-	Scroll     *ui.ScrollState
-	fitContent bool
-	edgeFill   ui.Color
+	Metrics []Metric
+	IDs     []string
+	Scroll  *ui.ScrollState
 }
 
 func selectedMetrics(metrics []Metric, ids []string) []Metric {
@@ -82,70 +96,106 @@ func selectedMetrics(metrics []Metric, ids []string) []Metric {
 	return result
 }
 
-// MetricStrip draws one horizontally scrolling row with quiet labels and clear values. It performs
-// no calculations and never owns adjacent actions or detail controls.
-func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
-	row := ui.ScrollHorizontal(c).TrackScroll(o.Scroll).Height(30).MinWidth(0).Gap(16).AlignItems(ui.Center)
-	if o.fitContent {
-		row.ScrollSnap(ui.SnapMandatory)
-	} else {
-		row.Grow(1)
+func metricValueMinWidth(id string) float32 {
+	switch id {
+	case "elapsed":
+		return 56
+	case "total":
+		return 40
+	case "speed":
+		return 48
+	default:
+		return 0
 	}
-	return row.Children(func() {
-		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
-			c.Key(m.ID)
-			summary := m.summary()
-			group := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(summary)
-			if o.fitContent {
-				group.SnapAlign(ui.Start)
-			}
-			if o.edgeFill.A == 255 {
-				// Keep the description available without popping up a tooltip
-				// from a group that might be covered at the scroll edge.
-				group.Description(summary)
-				// Cover partial groups with the same opaque face as the bar.
-				// Their native text and scroll targets keep their layout.
-				group.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					clip := p.Visible()
-					// Use the current native clip, including during paint-only
-					// scrolling. An oversized reading must still be readable
-					// by panning across it.
-					// Snap animation can leave a subpixel offset at rest.
-					halfPixel := .5 / p.Scale()
-					if r.W <= clip.W && (clip.X-r.X > halfPixel || r.X+r.W-(clip.X+clip.W) > halfPixel) {
-						p.Fill(r, o.edgeFill, 0)
-					}
-				})
-			} else {
-				group.Tooltip(summary)
-			}
-			group.Children(func() {
-				metricText(c, m.Label).TextColor(c.Theme().TextMuted)
-				value := m.Missing
-				if m.Known {
-					value = m.Value
-					if m.Compact != "" {
-						value = m.Compact
-					}
-				}
-				v := metricText(c, value).FontWeight(500).TextColor(c.Theme().Text).TextAlign(ui.End)
-				switch m.ID {
-				case "elapsed":
-					v.MinWidth(56)
-				case "total":
-					v.MinWidth(40)
-				case "speed":
-					v.MinWidth(48)
-				}
-				if m.Known && m.Unit != "" {
-					metricText(c, m.Unit).TextColor(c.Theme().TextMuted)
-				}
-				if m.Quality != "" {
-					metricText(c, "· "+m.Quality).TextColor(c.Theme().TextMuted)
-				}
-			})
+}
+
+func renderMetricGroup(c *ui.Context, m Metric, valueColor ui.Color) {
+	c.Key(m.ID)
+	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
+		metricText(c, m.Label).TextColor(c.Theme().TextMuted)
+		v := metricText(c, m.displayValue(true)).TextAlign(ui.End).FontWeight(400)
+		if m.Known {
+			v.TextColor(valueColor)
+		} else {
+			v.TextColor(c.Theme().TextMuted)
+		}
+		if minW := metricValueMinWidth(m.ID); minW > 0 {
+			v.MinWidth(minW)
+		}
+		if m.Known && m.Unit != "" {
+			metricText(c, m.Unit).FontSize(11).TextColor(c.Theme().TextMuted)
+		}
+		if m.Quality != "" {
+			metricText(c, "· "+m.Quality).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
 	})
+}
+
+func measureMetricGroupWidth(c *ui.Context, m Metric) float32 {
+	measure := func(text string, size float32) float32 {
+		if text == "" {
+			return 0
+		}
+		w, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: 400, Features: "tnum"})
+		return float32(math.Ceil(float64(w)))
+	}
+	total := measure(m.Label, themepkg.FontCaption)
+	valW := max(measure(m.displayValue(true), themepkg.FontCaption), metricValueMinWidth(m.ID))
+	total += themepkg.SpaceMicro + valW
+	if m.Known && m.Unit != "" {
+		total += themepkg.SpaceMicro + measure(m.Unit, 11)
+	}
+	if m.Quality != "" {
+		total += themepkg.SpaceMicro + measure("· "+m.Quality, 11)
+	}
+	return total + 1
+}
+
+func fitMetricCount(availW float32, widths []float32, gap float32) int {
+	if availW <= 0 || len(widths) == 0 {
+		return 0
+	}
+	used := float32(0)
+	for i, w := range widths {
+		next := used + w
+		if i > 0 {
+			next += gap
+		}
+		if next > availW {
+			return i
+		}
+		used = next
+	}
+	return len(widths)
+}
+
+// MetricStrip draws one horizontally scrolling row with quiet labels and
+// subdued regular-weight values. It performs no calculations and never owns
+// adjacent actions or detail controls.
+func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
+	row := ui.ScrollHorizontal(c).Height(30).Grow(1).MinWidth(0).Gap(metricGroupGap).AlignItems(ui.Center)
+	if o.Scroll != nil {
+		row.TrackScroll(o.Scroll)
+	}
+	secondary := themepkg.Colors(c.Theme().Dark).Secondary
+	return row.Children(func() {
+		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
+			renderMetricGroup(c, m, secondary)
+		}
+	})
+}
+
+type metricFitState struct {
+	availW   float32
+	measured bool
+	synced   bool
+}
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func metricText(c *ui.Context, text string) ui.Element {
@@ -175,6 +225,35 @@ func metricProvenance(m Metric) string {
 	return strings.Join(parts, " · ")
 }
 
+type metricDetailGroup struct {
+	title string
+	items []descriptions.DescriptionItem
+}
+
+func groupMetricDetails(metrics []Metric) []metricDetailGroup {
+	var groups []metricDetailGroup
+	index := make(map[string]int, len(metrics))
+	for _, m := range metrics {
+		detail := metricProvenance(m)
+		if m.Quality != "" {
+			if detail != "" {
+				detail = m.Quality + " · " + detail
+			} else {
+				detail = m.Quality
+			}
+		}
+		item := descriptions.DescriptionItem{ID: m.ID, Label: m.Label, Value: m.value(false), Detail: detail}
+		gIdx, ok := index[m.Group]
+		if !ok {
+			gIdx = len(groups)
+			index[m.Group] = gIdx
+			groups = append(groups, metricDetailGroup{title: m.Group})
+		}
+		groups[gIdx].items = append(groups[gIdx].items, item)
+	}
+	return groups
+}
+
 func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOptions, location string) {
 	basisOpen := ui.Local(anchor, "speed-open", func() bool { return false })
 	surface.Popover(c, anchor, open, func() {
@@ -183,35 +262,135 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		if s.Outcome != "" {
 			title = i18n.Text(c, "metricsRoundOutcome", map[string]any{"round": s.Ref.Round, "outcome": s.Outcome})
 		}
-		ui.Text(c, title).FontWeight(600)
-		items := make([]descriptions.DescriptionItem, 0, len(s.Metrics))
-		for _, m := range s.Metrics {
-			detail := metricProvenance(m)
-			if m.Quality != "" {
-				if detail != "" {
-					detail = m.Quality + " · " + detail
-				} else {
-					detail = m.Quality
-				}
+		sep := c.Theme().Border.Alpha(.55)
+		ui.Column(c).FillWidth().Padding(0, 0, 8, 0).BorderWidth(0, 0, 1, 0).BorderColor(sep).Children(func() {
+			ui.Text(c, title).FontSize(themepkg.FontBody).FontWeight(600)
+		})
+		groups := groupMetricDetails(s.Metrics)
+		showGroupChrome := len(groups) > 1 || (len(groups) == 1 && groups[0].title != "")
+		for i, g := range groups {
+			c.Key(struct {
+				I     int
+				Title string
+			}{i, g.title})
+			sec := ui.Column(c).FillWidth().Gap(2)
+			if showGroupChrome && i > 0 {
+				sec.Padding(6, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep)
 			}
-			items = append(items, descriptions.DescriptionItem{ID: m.ID, Label: m.Label, Value: m.value(false), Detail: detail})
+			sec.Children(func() {
+				if showGroupChrome && g.title != "" {
+					ui.Text(c, g.title).FontSize(11).FontWeight(500).TextColor(c.Theme().TextMuted).Padding(2, 0, 2, 0)
+				}
+				listLabel := title
+				if g.title != "" {
+					listLabel = g.title
+				}
+				descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: listLabel, Items: g.items, Compact: true, ValueEnd: true, LabelWidth: 104})
+			})
 		}
-		descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: title, Items: items, Compact: true, ValueEnd: true, LabelWidth: 104})
-		if s.RequestCount != "" {
-			ui.Text(c, i18n.Text(c, "metricsRequests", map[string]any{"count": s.RequestCount})).Selectable()
-		}
-		if s.SpeedBasis != "" {
-			ui.Collapsible(c, i18n.Text(c, "metricsSpeedBasis", nil), basisOpen, func() { ui.Text(c, s.SpeedBasis).Selectable() })
+		if s.RequestCount != "" || s.SpeedBasis != "" {
+			ui.Column(c).FillWidth().Gap(themepkg.SpaceInline).Children(func() {
+				if s.RequestCount != "" {
+					ui.Text(c, i18n.Text(c, "metricsRequests", map[string]any{"count": s.RequestCount})).FontSize(themepkg.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+				}
+				if s.SpeedBasis != "" {
+					ui.Collapsible(c, i18n.Text(c, "metricsSpeedBasis", nil), basisOpen, func() {
+						ui.Text(c, s.SpeedBasis).FontSize(themepkg.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+					})
+				}
+			})
 		}
 		if o.Settings != nil {
-			c.Key("metrics-settings")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsSettings", nil)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
+			ui.Row(c).FillWidth().Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Justify(ui.End).Children(func() {
+				c.Key("metrics-settings")
+				button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsSettings", nil)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
+			})
 		}
 	})
 }
+
 func metricsDetailButton(c *ui.Context, open *bool) ui.Element {
 	c.Key("metrics-detail")
-	return button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsDetails", nil)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).Width(52).Shrink(0).Padding(0, 6).OnClick(func() { *open = !*open })
+	b := button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsDetails", nil)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).Width(52).Shrink(0).Padding(0, 6).FontSize(themepkg.FontCaption).FontWeight(400)
+	if b.Hovered() || b.Pressed() || *open {
+		b.TextColor(c.Theme().Text)
+	} else {
+		b.TextColor(c.Theme().TextMuted)
+	}
+	return b.OnClick(func() { *open = !*open })
+}
+
+type workingFaceKind uint8
+
+const (
+	workingFaceQuiet workingFaceKind = iota
+	workingFaceActive
+	workingFaceWaiting
+	workingFaceFailed
+	workingFaceDisconnected
+)
+
+type workingFacePalette struct {
+	surface  ui.Color
+	border   ui.Color
+	codexInk ui.Color
+	sheen    float32
+}
+
+func (a workingFacePalette) mix(b workingFacePalette, t float32) workingFacePalette {
+	return workingFacePalette{
+		surface:  a.surface.Mix(b.surface, t),
+		border:   a.border.Mix(b.border, t),
+		codexInk: a.codexInk.Mix(b.codexInk, t),
+		sheen:    a.sheen + (b.sheen-a.sheen)*t,
+	}
+}
+
+type workingFaceTransition struct {
+	ready  bool
+	dark   bool
+	kind   workingFaceKind
+	from   workingFacePalette
+	target workingFacePalette
+}
+
+func workingFacePaletteFor(theme *ui.Theme, secondary ui.Color, kind workingFaceKind) workingFacePalette {
+	switch kind {
+	case workingFaceActive:
+		return workingFacePalette{
+			surface:  theme.Surface.Mix(theme.Background, .66).Mix(theme.Accent, .018),
+			border:   theme.Border.Mix(theme.Background, .42).Mix(theme.Accent, .10),
+			codexInk: theme.Accent.Mix(theme.Text, .65),
+			sheen:    1,
+		}
+	case workingFaceWaiting:
+		// Very faint cool tint — noticeably subtler than Working in both dark
+		// and light modes — setting user-reply waiting apart from neutral
+		// terminal states without demanding attention.
+		return workingFacePalette{
+			surface:  theme.Surface.Mix(theme.Background, .66).Mix(theme.Accent, .015),
+			border:   theme.Border.Mix(theme.Background, .42).Mix(theme.Accent, .07),
+			codexInk: theme.TextMuted.Mix(theme.Text, .35).Mix(theme.Accent, .25),
+		}
+	case workingFaceFailed:
+		return workingFacePalette{
+			surface:  theme.Surface.Mix(theme.Background, .68).Mix(theme.Danger, .016),
+			border:   theme.Border.Mix(theme.Background, .44).Mix(theme.Danger, .15),
+			codexInk: theme.Danger.Mix(secondary, .25),
+		}
+	case workingFaceDisconnected:
+		return workingFacePalette{
+			surface:  theme.Surface.Mix(theme.Background, .68).Mix(theme.Warning, .016),
+			border:   theme.Border.Mix(theme.Background, .44).Mix(theme.Warning, .15),
+			codexInk: theme.Warning.Mix(secondary, .25),
+		}
+	default:
+		return workingFacePalette{
+			surface:  theme.Surface.Mix(theme.Background, .72),
+			border:   theme.Border.Mix(theme.Background, .55),
+			codexInk: theme.TextMuted.Mix(theme.Surface, .15),
+		}
+	}
 }
 
 // WorkingBarOptions controls a reserved 36 DIP slot. Visible=false removes
@@ -239,7 +418,9 @@ type WorkingBarOptions struct {
 	OrbPhase WorkingOrbPhase
 }
 
-// WorkingBar keeps status, the scrolling metrics and fixed detail in one row.
+// WorkingBar keeps status prioritized on the leading edge, hides overflowing
+// metric groups whole without horizontal scrolling, and anchors the fixed
+// Details control at the trailing edge.
 func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 	slot := ui.Box(c).Height(36).Shrink(0).FillWidth().MinWidth(0)
 	if !o.Visible || o.Slot != o.Snapshot.Ref {
@@ -255,9 +436,16 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 	root := ui.Row(c).Fill().MinWidth(0).AlignItems(ui.Center).Gap(7)
 	open := ui.Local(root, "metrics-open", func() bool { return false })
+	face := ui.Local(root, "working-face-state", func() workingFaceTransition { return workingFaceTransition{} })
+	clock := ui.Local(root, "working-wave-clock", func() workingBarClock { return workingBarClock{} })
 	root.Children(func() {
 		phase, running := o.presentation()
 		motion := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+		thinking := o.Execution == ExecutionThinking
+		wavePeriod := workingWavePeriod
+		if thinking {
+			wavePeriod = thinkingWavePeriod
+		}
 		status := o.Status
 		if status == "" {
 			status = executionLabel(c, o.Execution)
@@ -265,34 +453,62 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		if o.Disconnected {
 			status = i18n.Text(c, "executionDisconnected", nil)
 		}
-		target := float32(0)
-		if running {
-			target = 1
-		}
-		face := target
-		if motion {
-			face = root.AnimateTo("working-face", target, ui.Animation{Duration: 300 * time.Millisecond})
-		} else {
-			root.Jump("working-face", target)
-		}
 		theme := c.Theme()
-		quietSurface := theme.Surface.Mix(theme.Background, .72)
-		activeSurface := theme.Surface.Mix(theme.Accent, .065)
-		quietBorder := theme.Border.Mix(theme.Background, .55)
-		activeBorder := theme.Border.Mix(theme.Accent, .42)
-		barSurface := quietSurface.Mix(activeSurface, face)
-		root.Padding(0, 9).Radius(8).Background(barSurface).Border(1, quietBorder.Mix(activeBorder, face))
+		secondary := themepkg.Colors(theme.Dark).Secondary
+		kind := workingFaceQuiet
+		switch {
+		case o.Disconnected:
+			kind = workingFaceDisconnected
+		case running:
+			kind = workingFaceActive
+		case o.Execution == ExecutionFailed:
+			kind = workingFaceFailed
+		case o.Execution == ExecutionWaiting:
+			kind = workingFaceWaiting
+		}
+		target := workingFacePaletteFor(theme, secondary, kind)
+		anim := ui.Animation{Duration: 300 * time.Millisecond}
+		var displayed workingFacePalette
+		if !face.ready || face.dark != theme.Dark || !motion {
+			face.ready, face.dark, face.kind = true, theme.Dark, kind
+			face.from, face.target = target, target
+			root.Jump("working-face-t", 1)
+			displayed = target
+		} else if face.kind != kind || face.target != target {
+			curT := root.AnimateTo("working-face-t", 1, anim)
+			cur := face.from.mix(face.target, curT)
+			face.kind, face.from, face.target = kind, cur, target
+			root.Jump("working-face-t", 0)
+			t := root.AnimateTo("working-face-t", 1, anim)
+			displayed = face.from.mix(face.target, t)
+		} else {
+			t := root.AnimateTo("working-face-t", 1, anim)
+			displayed = face.from.mix(face.target, t)
+		}
+		root.Padding(0, 9).Radius(8).Background(displayed.surface).Border(1, displayed.border)
+		if theme.Dark && displayed.sheen > 0 {
+			sheen := ui.RGBA(255, 255, 255, .045*displayed.sheen)
+			root.Draw(func(p *ui.Painter, r ui.Rect) {
+				if r.W > 20 {
+					p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 1, W: r.W - 16, H: 1}, sheen, 0)
+				}
+			})
+		}
+		statusColor := theme.Text.Mix(secondary, .28)
+		switch {
+		case o.Disconnected:
+			statusColor = theme.Warning.Mix(secondary, .12)
+		case running:
+			statusColor = theme.Text
+		case o.Execution == ExecutionFailed:
+			statusColor = theme.Danger.Mix(secondary, .12)
+		case o.Execution == ExecutionWaiting:
+			statusColor = theme.Text.Mix(secondary, .14).Mix(theme.Focus, .12)
+		}
 		c.Key("activity")
-		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: running && o.AnimateActivity, ReduceMotion: o.ReduceMotion, OrbPhase: phase})
+		workingActivityInBar(c, WorkingActivityOptions{Variant: o.Activity, Active: running && o.AnimateActivity, ReduceMotion: o.ReduceMotion, OrbPhase: phase}, displayed.codexInk, clock, wavePeriod)
 		c.Key("status")
-		statusColor := themepkg.Colors(c.Theme().Dark).Secondary
-		if running {
-			statusColor = theme.Text.Mix(statusColor, .25)
-		}
-		if o.Disconnected {
-			statusColor = theme.Warning.Mix(statusColor, .2)
-		}
-		workingStatusText(c, status, statusColor, running && o.AnimateActivity, motion && o.AnimateActivity && !o.Disconnected).Width(workingStatusWidth).Shrink(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
+		workingStatusText(c, status, statusColor, running && o.AnimateActivity, thinking, motion && o.AnimateActivity && !o.Disconnected, len(o.Snapshot.Metrics) > 0, clock).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {
 			*open = false
 			return
@@ -301,9 +517,58 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		if ids == nil {
 			ids = []string{"elapsed", "total", "speed"}
 		}
+		selected := selectedMetrics(o.Snapshot.Metrics, ids)
+		widths := make([]float32, len(selected))
+		for i, m := range selected {
+			widths[i] = measureMetricGroupWidth(c, m)
+		}
 		c.Key(o.Snapshot.Ref)
-		ui.Row(c).Grow(1).MinWidth(0).Gap(12).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, fitContent: true, edgeFill: barSurface})
+		minRow := float32(52)
+		if len(selected) > 0 {
+			// Reserve 52 DIP Details + 12 DIP gap so a collapsed 0-DIP metric slot
+			// never pushes Details outside narrow hosts (e.g., 190/230 DIP).
+			minRow = 64
+		}
+		metricsRow := ui.Row(c).Basis(minRow).Grow(1).MinWidth(minRow).Shrink(0).Gap(12).Justify(ui.End).AlignItems(ui.Center)
+		fit := ui.Local(metricsRow, "metric-fit", func() metricFitState { return metricFitState{} })
+		visible := 0
+		if len(selected) > 0 && fit.measured {
+			visible = fitMetricCount(fit.availW, widths, metricGroupGap)
+		}
+		fit.synced = true
+		if visible > 0 {
+			divider := theme.Border.Mix(theme.Background, .35)
+			rtl := c.Direction() == ui.RightToLeft
+			metricsRow.Draw(func(p *ui.Painter, r ui.Rect) {
+				if r.W <= 68 {
+					return
+				}
+				x := r.X + r.W - 58
+				if rtl {
+					x = r.X + 57
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 1, H: 14}, divider, 0)
+			})
+		}
+		metricsRow.Children(func() {
+			if len(selected) > 0 {
+				slot := ui.Row(c).Basis(0).Grow(1).MinWidth(0).Height(30).Gap(metricGroupGap).AlignItems(ui.Center).Justify(ui.End).Clip()
+				svc := c.Services()
+				slot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+					need := fitMetricCount(r.W, widths, metricGroupGap)
+					changed := !fit.measured || need != visible
+					fit.availW, fit.measured = r.W, true
+					if changed && fit.synced {
+						fit.synced = false
+						svc.Invalidate()
+					}
+				})
+				slot.Children(func() {
+					for _, m := range selected[:visible] {
+						renderMetricGroup(c, m, secondary)
+					}
+				})
+			}
 			b := metricsDetailButton(c, open)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})

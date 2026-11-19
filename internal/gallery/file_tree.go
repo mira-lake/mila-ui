@@ -155,7 +155,7 @@ func (d *fileTreeDemo) find(item filetree.FileTreeItem) *filetree.FileNode {
 	var visit func([]*filetree.FileNode)
 	visit = func(nodes []*filetree.FileNode) {
 		for _, n := range nodes {
-			if n.ID == item.ID && n.Path == item.Ref.Path {
+			if d.Tree.Item(n) == item {
 				result = n
 			}
 			visit(n.Children)
@@ -177,16 +177,16 @@ func (d *fileTreeDemo) apply(q filetree.FileTreeActionRequest) {
 		return
 	}
 	remove := func(items []filetree.FileTreeItem) []*filetree.FileNode {
-		ids := map[string]bool{}
+		chosen := make(map[filetree.FileTreeItem]bool, len(items))
 		for _, item := range items {
-			ids[item.ID] = true
+			chosen[item] = true
 		}
 		var removed []*filetree.FileNode
 		var walk func([]*filetree.FileNode) []*filetree.FileNode
 		walk = func(nodes []*filetree.FileNode) []*filetree.FileNode {
 			kept := nodes[:0]
 			for _, n := range nodes {
-				if ids[n.ID] {
+				if chosen[d.Tree.Item(n)] {
 					removed = append(removed, n)
 					continue
 				}
@@ -236,6 +236,22 @@ func (d *fileTreeDemo) apply(q filetree.FileTreeActionRequest) {
 	case filetree.FileTreeDelete:
 		remove(q.Items)
 	case filetree.FileTreeMove:
+		names := make(map[string]bool, len(target.Children)+len(q.Items))
+		for _, child := range target.Children {
+			names[child.Name] = true
+		}
+		for _, item := range q.Items {
+			node := d.find(item)
+			if node == nil {
+				d.Tree.ResolveAction(q, "对象已不在当前快照中。")
+				return
+			}
+			if names[node.Name] {
+				d.Tree.ResolveAction(q, "已存在同名文件。")
+				return
+			}
+			names[node.Name] = true
+		}
 		for _, node := range remove(q.Items) {
 			updatePaths(node, path.Join(target.Path, node.Name))
 			target.Children = append(target.Children, node)

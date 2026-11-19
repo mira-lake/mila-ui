@@ -1,0 +1,583 @@
+{
+  "callHeadApproach": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-1",
+    "tool": "reasoning",
+    "summary": "Tool card layout",
+    "input": "",
+    "output": "**Tool card layout**\n\nThe header contains an icon, an action name, a summary and the current status. The summary identifies the selected file or command. A second row contains the complete input and output when the user expands the header.\n\n**Available width**\n\nIn a narrow window the header shares its measured width among its children. Reserve space for the icon and disclosure control before assigning space to the text. The command summary may use Grow to fill unused width. Keep the full command available in the input reader when the header truncates it.\n\n**Reading an invocation**\n\nThe Input field holds the arguments that produced the result. The Output field holds the response. Copying either field uses its complete contents, including newlines. Expanding another invocation leaves the first reader's selection and scroll position on its own row.\n\n**Handling updates**\n\nKeep the invocation ID stable while additional output arrives. A stream appends chunks in order, and a terminal snapshot supplies the complete result. Each row reads its own status. A failed command can still show useful output; a successful command can have no output at all.\n\n**Keyboard and pointer navigation**\n\nThe disclosure control opens the current row. Its keyboard and pointer actions lead to the same detail. A source filename opens a reader and a diff action opens the corresponding patch. Neither action needs to change which other rows are expanded.\n\n**Showing file changes**\n\nAn updated file has a before and after side. A new file has a complete source body. The reader selects a grammar from the file type, while a unified patch uses the diff grammar. A change spanning multiple files retains separate bodies and one execution receipt.\n\n**Checking the result**\n\nOpen two adjacent readers, scroll the longer one, switch to a narrow viewport and return to the original width. Both readers should still describe the same invocations. The expand control remains visible, and a long status can wrap without obscuring the filename.",
+    "status": "recorded",
+    "startedAt": "2025-04-05T10:00:00Z",
+    "completedAt": "2025-04-05T10:00:14Z"
+  },
+  "callHeadPlanMode": {
+    "provider": "OpenCode",
+    "session": "component-tools",
+    "event": "event-2",
+    "tool": "agent-switched",
+    "summary": "Planning",
+    "input": "",
+    "output": "{\"agent\":\"plan\",\"time\":{\"created\":1735732800000}}",
+    "status": "recorded",
+    "related": {
+      "provider": "Editor",
+      "session": "component-tools",
+      "event": "event-2-state",
+      "tool": "agentPlanService/status",
+      "summary": "Plan state",
+      "input": "{\n  \"action\": \"status\"\n}",
+      "output": "{\n  \"planMode\": true\n}",
+      "status": "completed"
+    }
+  },
+  "callHeadTask": {
+    "provider": "Editor",
+    "session": "menu-editor",
+    "event": "event-3",
+    "tool": "dispatch_task",
+    "summary": "Check menu navigation",
+    "input": "{\n  \"task\": \"task-1\",\n  \"instruction\": \"Exercise the menu with arrow keys and Escape.\"\n}",
+    "output": "{\n  \"status\": \"accepted\",\n  \"task\": \"task-1\"\n}",
+    "status": "accepted",
+    "dispatch": {
+      "taskID": "task-1",
+      "id": "attempt-1",
+      "sourceID": "menu-editor",
+      "targetID": "reader-1",
+      "title": "Check menu navigation",
+      "instruction": "Exercise the menu with arrow keys and Escape.",
+      "source": "Menu editor",
+      "target": "Menu tests",
+      "model": "default",
+      "dispatchedAt": "2025-01-01T12:10:00Z"
+    }
+  },
+  "callPlanName": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-4",
+    "tool": "update_plan",
+    "summary": "Menu navigation",
+    "input": "List menu items\nCheck arrow navigation\nCheck Escape\nVerify focus restoration",
+    "output": "[\n  {\n    \"id\": \"step-1\",\n    \"text\": \"List menu items\",\n    \"status\": \"completed\"\n  },\n  {\n    \"id\": \"step-2\",\n    \"text\": \"Check arrow navigation\",\n    \"status\": \"completed\"\n  },\n  {\n    \"id\": \"step-3\",\n    \"text\": \"Check Escape\",\n    \"status\": \"completed\"\n  },\n  {\n    \"id\": \"step-4\",\n    \"text\": \"Verify focus restoration\",\n    \"status\": \"completed\"\n  }\n]",
+    "status": "completed",
+    "plan": {
+      "previousSteps": [
+        {
+          "id": "step-1",
+          "text": "List menu items",
+          "status": "completed"
+        },
+        {
+          "id": "step-2",
+          "text": "Check arrow navigation",
+          "status": "completed"
+        },
+        {
+          "id": "step-3",
+          "text": "Check Escape",
+          "status": "completed"
+        },
+        {
+          "id": "step-4",
+          "text": "Verify focus restoration",
+          "status": "in_progress"
+        }
+      ]
+    }
+  },
+  "callHeadAsk": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-5",
+    "tool": "request_user_input_async",
+    "summary": "Menu width",
+    "input": "{\n  \"questionId\": \"layout\",\n  \"header\": \"Layout\",\n  \"question\": \"Which menu width should the comparison use?\",\n  \"options\": [\n    {\n      \"label\": \"Compact\",\n      \"description\": \"Keep the menu beside the toolbar.\"\n    },\n    {\n      \"label\": \"Wide\",\n      \"description\": \"Give long item names more space.\"\n    }\n  ],\n  \"responseCapability\": \"message\",\n  \"responseMode\": \"message\",\n  \"questionTurn\": 3,\n  \"askedAt\": \"2025-01-01T12:15:00Z\"\n}",
+    "output": "{\n  \"answer\": \"Use the compact layout.\",\n  \"status\": \"resolved\",\n  \"answerTurn\": 4,\n  \"askingTurnCompletedAt\": \"2025-01-01T12:15:08Z\",\n  \"answerReceivedAt\": \"2025-01-01T12:15:27Z\"\n}",
+    "status": "completed",
+    "related": {
+      "provider": "Editor",
+      "session": "component-tools",
+      "event": "event-5-zoom",
+      "tool": "elicitation",
+      "summary": "Image zoom",
+      "input": "{\n  \"questionId\": \"zoom\",\n  \"question\": \"Which image view needs a larger preview?\",\n  \"options\": [\n    {\n      \"label\": \"Thumbnail\",\n      \"description\": \"The grid view.\",\n      \"value\": \"Thumbnail\"\n    },\n    {\n      \"label\": \"Expanded\",\n      \"description\": \"The full image.\",\n      \"value\": \"Expanded\"\n    },\n    {\n      \"label\": \"Both\",\n      \"description\": \"Both views.\",\n      \"value\": \"Both\"\n    }\n  ],\n  \"responseCapability\": \"live\",\n  \"allowCustomAnswer\": false\n}",
+      "output": "{\n  \"answer\": \"Expanded\",\n  \"status\": \"resolved\"\n}",
+      "status": "completed"
+    }
+  },
+  "callHeadWorktree": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-6",
+    "tool": "git worktree add",
+    "summary": "chart-labels",
+    "input": "git worktree add ../chart-labels -b chart-labels",
+    "output": "Preparing worktree (new branch chart-labels)",
+    "status": "completed"
+  },
+  "callHeadSkill": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-7",
+    "tool": "Skill",
+    "summary": "mila-ui",
+    "input": "Read the component catalog",
+    "output": "Components are listed by name and module.",
+    "status": "completed"
+  },
+  "callHeadList": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-8",
+    "tool": "exec_command",
+    "summary": "List menu sources",
+    "input": "ls ui/menu",
+    "output": "item.go\nmenu.go\nstyle.go\ncontext.go",
+    "status": "completed"
+  },
+  "callHeadGlob": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-9",
+    "tool": "exec_command",
+    "summary": "Filter sources",
+    "input": "rg --files ui/filter -g \"*.go\"",
+    "output": "ui/filter/editor.go\nui/filter/cascade.go",
+    "status": "completed"
+  },
+  "callTraceRead": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-10",
+    "tool": "exec_command",
+    "summary": "ui/menu/item.go",
+    "input": "head -12 ui/menu/item.go",
+    "output": "package menu\n\nimport (\n\t\"strings\"\n\n\t\"github.com/egoist/mygo/ui\"\n\t\"github.com/mira-lake/mila-ui/ui/badge\"\n\t\"github.com/mira-lake/mila-ui/ui/icons\"\n\t\"github.com/mira-lake/mila-ui/ui/theme\"\n)\n\nconst menuItemGap float32 = 10\n",
+    "status": "completed"
+  },
+  "callCommand": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-11",
+    "tool": "exec_command",
+    "summary": "Check locale keys",
+    "input": "python3 scripts/check-locales.py",
+    "output": "MyGo catalogs valid.",
+    "status": "completed"
+  },
+  "callHeadLookup": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-12",
+    "tool": "exec_command",
+    "summary": "Menu entry declaration",
+    "input": "rg -n \"type MenuEntry\" ui/menu",
+    "output": "ui/menu/item.go: type MenuEntry struct {",
+    "status": "completed"
+  },
+  "callHeadDirectory": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-13",
+    "tool": "list_agents",
+    "summary": "Available readers",
+    "input": "{}",
+    "output": "{\n  \"readers\": [\n    \"ui-checks\",\n    \"file-reader\"\n  ]\n}",
+    "status": "completed"
+  },
+  "callHeadDelegate": {
+    "provider": "Editor",
+    "session": "chart-editor",
+    "event": "event-14",
+    "tool": "dispatch_task",
+    "summary": "Inspect chart labels",
+    "input": "{\n  \"task\": \"task-2\",\n  \"instruction\": \"Compare the axis labels at narrow and wide widths.\"\n}",
+    "output": "{\n  \"status\": \"running\",\n  \"task\": \"task-2\"\n}",
+    "status": "submitted",
+    "dispatch": {
+      "taskID": "task-2",
+      "id": "attempt-2",
+      "sourceID": "chart-editor",
+      "targetID": "reader-2",
+      "title": "Inspect chart labels",
+      "instruction": "Compare the axis labels at narrow and wide widths.",
+      "source": "Chart editor",
+      "target": "Chart tests",
+      "model": "default",
+      "dispatchedAt": "2025-01-01T12:10:00Z"
+    }
+  },
+  "callHeadAgent": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-15",
+    "tool": "Agent",
+    "summary": "Run menu checks",
+    "input": "{\n  \"task\": \"Check menu keyboard input\"\n}",
+    "output": "{\n  \"status\": \"completed\",\n  \"package\": \"tests/menu\"\n}",
+    "status": "completed"
+  },
+  "callHeadMessage": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-16",
+    "tool": "send_message",
+    "summary": "Share result",
+    "input": "{\n  \"message\": \"The menu closes with Escape.\"\n}",
+    "output": "{\n  \"delivered\": true\n}",
+    "status": "completed"
+  },
+  "callHeadWebSearch": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-17",
+    "tool": "WebSearch",
+    "summary": "MyGo UI package",
+    "input": "{\n  \"query\": \"MyGo UI package\"\n}",
+    "output": "{\n  \"title\": \"MyGo\",\n  \"url\": \"https://github.com/egoist/mygo\"\n}",
+    "status": "completed"
+  },
+  "callHeadFetch": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-18",
+    "tool": "WebFetch",
+    "summary": "MyGo README",
+    "input": "{\n  \"url\": \"https://github.com/egoist/mygo\"\n}",
+    "output": "{\n  \"title\": \"MyGo\"\n}",
+    "status": "completed"
+  },
+  "callHeadResources": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-19",
+    "tool": "list_mcp_resources",
+    "summary": "Component catalog",
+    "input": "{}",
+    "output": "{\n  \"resources\": []\n}",
+    "status": "completed"
+  },
+  "callHeadMcp": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-20",
+    "tool": "search_components",
+    "summary": "Search components",
+    "input": "{\n  \"query\": \"breadcrumb\"\n}",
+    "output": "{\n  \"family\": \"Breadcrumb\"\n}",
+    "status": "completed"
+  },
+  "callHeadUnrecognized": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-21",
+    "tool": "bash",
+    "summary": "Unavailable tool",
+    "input": "{\n  \"tool\": \"diagram\"\n}",
+    "output": "Model tried to call unavailable tool 'diagram'. Available tools: read, search.",
+    "status": "failed",
+    "related": {
+      "provider": "Editor",
+      "session": "component-tools",
+      "event": "event-21-lookup",
+      "tool": "lookup",
+      "summary": "Unknown selection",
+      "input": "{\n  \"name\": \"archive\"\n}",
+      "output": "{\n  \"error\": \"Unknown selection\"\n}",
+      "status": "failed"
+    }
+  },
+  "callHeadCompact": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-22",
+    "tool": "context_compaction",
+    "summary": "Context compacted",
+    "input": "",
+    "output": "{\n  \"title\": \"Context compacted\"\n}",
+    "status": "completed",
+    "compaction": {
+      "before": 438335,
+      "after": 34985,
+      "startedAtMs": 1735732800000,
+      "completedAtMs": 1735732901587
+    }
+  },
+  "callHeadProposal": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-23",
+    "tool": "propose_layout",
+    "summary": "Arrange menu sections",
+    "input": "{\n  \"groups\": [\n    \"File\",\n    \"View\"\n  ]\n}",
+    "output": "{\n  \"layout\": \"vertical\",\n  \"groups\": 2\n}",
+    "status": "recorded"
+  },
+  "callHeadPermission": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-24",
+    "tool": "approval_request",
+    "summary": "Chart preview cleanup",
+    "input": "{\n  \"requestKind\": \"command\",\n  \"prompt\": \"git status --short\\ngit diff --stat\\nls ui/chart\\nls tests/chart\\ngo test ./tests/chart\\nrm -f -- chart-preview.tmp\",\n  \"reason\": \"Check chart sources and remove the temporary preview file.\"\n}",
+    "output": "{\n  \"kind\": \"command\",\n  \"status\": \"resolved\",\n  \"decision\": \"accept\"\n}",
+    "status": "approved",
+    "execution": {
+      "line": 2433,
+      "turn_id": "chart-check",
+      "item": {
+        "id": "event-24",
+        "type": "CommandExecution",
+        "status": "completed",
+        "cwd": "mila-ui",
+        "command": [
+          "sh",
+          "-c",
+          "git status --short\ngit diff --stat\nls ui/chart\nls tests/chart\ngo test ./tests/chart\nrm -f -- chart-preview.tmp"
+        ],
+        "exit_code": 0,
+        "duration": {
+          "secs": 0,
+          "nanos": 750000000
+        },
+        "aggregated_output": "ui/chart/line.go\nui/chart/pie.go\nok  github.com/mira-lake/mila-ui/tests/chart\n"
+      }
+    }
+  },
+  "callHeadEdit": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-25",
+    "tool": "apply_patch",
+    "summary": "internal/gallery/menu.go",
+    "input": "internal/gallery/menu.go\n@@ -4 +4 @@\n-\tLabel: \"File\",\n+\tLabel: \"Open file\",",
+    "output": "Updated internal/gallery/menu.go",
+    "status": "completed"
+  },
+  "callHeadWrite": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-26",
+    "tool": "Write",
+    "summary": "ui/menu/doc.go",
+    "input": "ui/menu/doc.go\n// Package menu provides dropdown menus, context menus, hold-to-confirm items, and row-owned action menus.\npackage menu\n",
+    "output": "Wrote ui/menu/doc.go",
+    "status": "completed"
+  },
+  "callHeadDelete": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-27",
+    "tool": "apply_patch",
+    "summary": "Remove a temporary note",
+    "input": "*** Begin Patch\n*** Delete File: menu-notes.txt\n*** End Patch",
+    "output": "Removed menu-notes.txt",
+    "status": "completed"
+  },
+  "callHeadNotebook": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-28",
+    "tool": "exec_command · Python / Jupyter",
+    "summary": "Plot row widths",
+    "input": "widths = [320, 480, 640]\nprint(max(widths))",
+    "output": "640",
+    "status": "completed",
+    "equivalent": true
+  },
+  "callHeadDesign": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-29",
+    "tool": "layout",
+    "summary": "Menu layout",
+    "input": "{\n  \"width\": 320,\n  \"sections\": 2\n}",
+    "output": "{\n  \"layout\": \"column\",\n  \"maxWidth\": 320\n}",
+    "status": "completed"
+  },
+  "callHeadImageGen": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-30",
+    "tool": "generate_image",
+    "summary": "Create a chart thumbnail",
+    "input": "{\n  \"width\": 320,\n  \"height\": 180,\n  \"subject\": \"Line chart\"\n}",
+    "output": "{\n  \"filename\": \"throughput.png\",\n  \"status\": \"ready\"\n}",
+    "status": "submitted"
+  },
+  "callHeadImageView": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-31",
+    "tool": "Read",
+    "summary": "light-384.png",
+    "input": "Open internal/gallery/preview-assets/light-384.png",
+    "output": "image/png · 520 × 300",
+    "status": "completed"
+  },
+  "callHeadBrowser": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-32",
+    "tool": "open_view",
+    "summary": "Open breadcrumb form",
+    "input": "{\n  \"route\": \"#components/Breadcrumb-04\"\n}",
+    "output": "{\n  \"heading\": \"Dropdown Breadcrumb\"\n}",
+    "status": "completed"
+  },
+  "callHeadSecret": {
+    "provider": "Application",
+    "session": "component-tools",
+    "event": "event-33",
+    "tool": "secret_request",
+    "summary": "Signing key",
+    "input": "{\n  \"type\": \"secret_request\",\n  \"startedAt\": \"2025-01-01T12:00:00Z\"\n}",
+    "output": "{\n  \"secretStatus\": \"declined\",\n  \"status\": \"cancelled\",\n  \"completedAt\": \"2025-01-01T12:01:15.613Z\"\n}",
+    "status": "denied"
+  },
+  "callHeadWorkflow": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-34",
+    "tool": "exec_command",
+    "summary": "Compile Gallery",
+    "input": "go build ./cmd/gallery",
+    "output": "Build completed.",
+    "status": "completed",
+    "equivalent": true
+  },
+  "callHeadTime": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-35",
+    "tool": "clock",
+    "summary": "Read the clock",
+    "input": "{}",
+    "output": "{\n  \"time\": \"2025-01-01T12:00:00Z\"\n}",
+    "status": "completed"
+  },
+  "callHeadSchedule": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-36",
+    "tool": "schedule_task",
+    "summary": "Check every 15 minutes",
+    "input": "{\n  \"intervalMs\": 900000\n}",
+    "output": "{\n  \"enabled\": false\n}",
+    "status": "completed"
+  },
+  "callHeadMonitor": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-37",
+    "tool": "Monitor",
+    "summary": "Menu test status",
+    "input": "{\n  \"package\": \"tests/menu\"\n}",
+    "output": "{\n  \"status\": \"running\"\n}",
+    "status": "submitted"
+  },
+  "callHeadWait": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-38",
+    "tool": "wait",
+    "summary": "Wait for menu tests",
+    "input": "{\n  \"task\": \"menu-tests\"\n}",
+    "output": "{\n  \"status\": \"completed\"\n}",
+    "status": "completed"
+  },
+  "callHeadMode": {
+    "provider": "Kimi CLI",
+    "session": "component-tools",
+    "event": "event-39",
+    "tool": "agentPlanService/clear",
+    "summary": "Planning complete",
+    "input": "POST agentPlanService/clear",
+    "output": "{\n  \"agentId\": \"main\",\n  \"planMode\": false,\n  \"timestamp\": \"2025-01-01T12:05:00Z\"\n}",
+    "status": "recorded"
+  },
+  "callHeadArtifact": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-40",
+    "tool": "build",
+    "summary": "Gallery binary",
+    "input": "{\n  \"path\": \"gallery\"\n}",
+    "output": "{\n  \"artifact\": \"gallery\",\n  \"type\": \"executable\"\n}",
+    "status": "completed"
+  },
+  "callHeadReport": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-41",
+    "tool": "report",
+    "summary": "Menu checks",
+    "input": "{\n  \"title\": \"Navigation checks\"\n}",
+    "output": "{\n  \"checks\": 3,\n  \"passed\": 3\n}",
+    "status": "completed"
+  },
+  "callHeadChannel": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-42",
+    "tool": "notification_channels",
+    "summary": "Notification channels",
+    "input": "{}",
+    "output": "{\n  \"channels\": [\n    \"browser\",\n    \"sound\"\n  ]\n}",
+    "status": "completed"
+  },
+  "callHeadNotify": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-43",
+    "tool": "notification",
+    "summary": "Menu checks",
+    "input": "{\n  \"kind\": \"task\"\n}",
+    "output": "{\n  \"outcome\": \"completed\",\n  \"summary\": \"Menu keyboard checks finished\"\n}",
+    "status": "completed",
+    "related": {
+      "provider": "Editor",
+      "session": "component-tools",
+      "event": "event-43-delivery",
+      "tool": "notify",
+      "summary": "Check complete",
+      "input": "{\n  \"title\": \"Menu checks\"\n}",
+      "output": "{\n  \"delivered\": true\n}",
+      "status": "completed"
+    }
+  },
+  "callHeadServerError": {
+    "provider": "Chart service",
+    "session": "component-tools",
+    "event": "chart-turn",
+    "tool": "turn/completed",
+    "summary": "HTTP 503",
+    "input": "{}",
+    "output": "{\n  \"message\": \"Selected model is at capacity. Please try a different model.\",\n  \"codexErrorInfo\": {\n    \"httpConnectionFailed\": {\n      \"httpStatusCode\": 503\n    }\n  }\n}",
+    "status": "failed"
+  },
+  "callHeadRetry": {
+    "provider": "Application",
+    "session": "component-tools",
+    "event": "event-45",
+    "tool": "capacity_retry",
+    "summary": "Retry request",
+    "input": "{\n  \"event\": \"capacity_wait_started\",\n  \"attempt\": 1,\n  \"delaySeconds\": 1,\n  \"turnId\": \"chart-turn\"\n}",
+    "output": "{\n  \"event\": \"capacity_retry_finished\",\n  \"sent\": true,\n  \"turnId\": \"chart-turn\"\n}",
+    "status": "completed"
+  },
+  "callHeadRecap": {
+    "provider": "Editor",
+    "session": "component-tools",
+    "event": "event-46",
+    "tool": "/recap",
+    "summary": "/recap",
+    "input": "/recap",
+    "output": "{\n  \"summary\": \"The chart displays a shared readout for visible series. Keyboard navigation follows the active point.\",\n  \"next_action\": \"Check the readout with a single visible series.\"\n}",
+    "status": "completed",
+    "startedAt": "2025-01-01T12:00:00Z",
+    "completedAt": "2025-01-01T12:00:04.352Z"
+  }
+}

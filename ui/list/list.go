@@ -66,39 +66,17 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			break
 		}
 	}
-	if state.revealPending {
-		found := false
-		for i, item := range items {
-			if item.ID == state.reveal {
-				found = true
-				if i < count {
-					// Keep the original ID until committed layout confirms it
-					// is shown. Hidden lists cannot consume an index request:
-					// their items may move again before layout resumes.
-					first, last := state.native.Visible()
-					bounds := state.native.Handle.Bounds(c)
-					if state.revealIndex == i && bounds.W > 0 && bounds.H > 0 && i >= first && i <= last {
-						state.reveal, state.revealPending = "", false
-					}
-					state.revealIndex = i
-					state.native.ScrollIntoView(i)
-				}
-				break
-			}
-		}
-		if !found {
-			state.reveal, state.revealPending = "", false
-			// A hidden list may still hold the last index request. Replace
-			// it with its previous viewport rather than locating a neighbor.
-			first, _ := state.native.Visible()
-			state.native.ScrollIntoView(first)
-		}
-	}
+	state.updateReveal(c, items, count)
 	state.native.Selected = &state.cursor
 	selected := state.cursor
 	state.native.Label = func(i int) string { return items[i].Title }
 	root := ui.Column(c).FillWidth().MinWidth(0).Disabled(o.Disabled)
 	root.Children(func() {
+		if state.revealIssued {
+			// A fresh key gets bounds only once the request's layout commits.
+			// A second build pass can still see the previous list viewport.
+			ui.Box(c.Key(state.revealKey)).Absolute().Size(1, 1).IgnoreInput(true).AccessHidden(true).Bind(&state.revealLayout)
+		}
 		if count == 0 {
 			ui.Text(c, o.EmptyMessage).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(6)
 		} else {
@@ -110,8 +88,22 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				Height(float32(count) * rowHeight).MinHeight(0).Grow(1).Children(func() {
 				native := ui.List(c, &state.native, count).Label(o.Label).FillWidth().FillHeight().MinWidth(0).MinHeight(0).
 					ItemKey(func(i int) any { return items[i].ID })
+				firstRow := true
 				native.Rows(func(r ui.ListRow) {
+					if firstRow {
+						firstRow = false
+						// MyGo follows the previous selection key during Rows,
+						// before it processes input. Restore the host's choice
+						// here so navigation starts from the right item.
+						if state.cursor != selected {
+							state.cursor = selected
+							// The first native row may have already styled the
+							// reconciled cursor. Refresh it after layout.
+							c.Invalidate()
+						}
+					}
 					item := items[r.Index]
+					chosen := r.Index == state.cursor
 					var activate func()
 					if o.OnActivate != nil {
 						activate = func() {
@@ -122,19 +114,11 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					}
 					ui.Themed(r.Context, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
 						Row(r.Context, item, RowOptions{Timeline: o.Timeline, First: r.Index == 0, Last: r.Index == count-1,
-							ReserveLeading: leading, Flush: o.Flush, Selected: r.Selected(), RevealActions: o.RevealActions,
-							ActionsRevealed: r.Selected() && r.ListFocused(),
+							ReserveLeading: leading, Flush: o.Flush, Selected: chosen, RevealActions: o.RevealActions,
+							ActionsRevealed: chosen && r.ListFocused(),
 							TrailingWidth:   o.TrailingWidth, ActionsWidth: o.ActionsWidth, OnActivate: activate})
 					})
 				})
-				// The SDK also follows its previous selection key when the
-				// numeric index is unchanged. A host-selected replacement at
-				// that index must win unless input explicitly chose another row.
-				// Request a fresh frame because Rows already styled its choice.
-				if !native.Changed() && state.cursor != selected {
-					state.cursor = selected
-					c.Invalidate()
-				}
 				native.OnChange(func() {
 					if state.cursor >= 0 && state.cursor < count && o.OnSelect != nil {
 						o.OnSelect(items[state.cursor].ID)

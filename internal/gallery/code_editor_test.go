@@ -123,7 +123,7 @@ func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
 	if d.Views[0].Buffer.String() != codeBlockSamples["go"] || d.Views[1].Buffer.String() != "config draft" {
 		t.Fatal("tab switch lost independent native undo")
 	}
-	s.RestoreBrowserLocation("#components/FileTree-01")
+	s.RestoreBrowserLocation("#components/FileTree-02")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/CodeEditor-09")
 	tt.Frame()

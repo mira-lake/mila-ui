@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/split"
@@ -14,40 +15,133 @@ import (
 )
 
 func TestResizableNativeInteraction(t *testing.T) {
-	for index := range resizableIDs {
-		t.Run(resizableIDs[index], func(t *testing.T) {
-			d := newLayoutFamily().Splits[index]
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				renderResizable(c, index, &d, 720)
-			}, 720, 360)
+	for index, id := range resizableIDs {
+		t.Run(id, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			route := fmt.Sprintf("#components/Resizable-%02d", index+1)
+			s.RestoreBrowserLocation(route)
+			tt := ui.NewTester(s.View, 1440, 1000)
+			if got := s.BrowserLocation(); got != route {
+				t.Fatalf("unexpected form route %q, want %q", got, route)
+			}
+			d := &s.Layouts.Splits[index]
 			before := d.First
 			divider, ok := tt.AccessByRole(ui.RoleSplitter, "")
 			r := divider.Bounds
-			if !ok {
-				t.Fatal("native divider missing")
+			if !ok || divider.Offscreen {
+				t.Fatal("visible native divider missing")
 			}
-			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-			key := ui.KeyRight
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			dx, dy, back := float32(20), float32(0), ui.KeyLeft
 			if index == 1 {
-				key = ui.KeyDown
+				dx, dy, back = 0, 20, ui.KeyUp
 			}
 			if index == 5 {
-				key = ui.KeyLeft
+				dx, back = -20, ui.KeyRight
 			}
-			tt.Key(0, key)
+			tt.Press(x, y)
+			tt.Move(x+dx, y+dy)
+			tt.Release(x+dx, y+dy)
 			if d.First <= before {
-				t.Fatalf("native keyboard did not resize: %v -> %v", before, d.First)
+				t.Fatalf("native pointer did not resize: %v -> %v", before, d.First)
 			}
+			dragged := d.First
+			tt.Key(0, back)
+			if d.First >= dragged {
+				t.Fatalf("native keyboard did not resize: %v -> %v", dragged, d.First)
+			}
+			if index == 3 || index == 4 {
+				first, second := d.First, d.Second
+				tt.Key(0, ui.KeyTab)
+				key := ui.KeyRight
+				if index == 4 {
+					key = ui.KeyDown
+				}
+				tt.Key(0, key)
+				if d.Second <= second || d.First != first {
+					t.Fatalf("inner divider did not resize independently: first %v -> %v, second %v -> %v", first, d.First, second, d.Second)
+				}
+			}
+			divider, ok = tt.AccessByRole(ui.RoleSplitter, "")
+			if !ok {
+				t.Fatal("native divider disappeared after resizing")
+			}
+			wide := divider.Bounds
 			saved := d.First
-			tt.SetSize(390, 360)
-			tt.Frame()
-			tt.SetSize(720, 360)
-			tt.Frame()
+			tt.SetSize(390, 1000)
+			tt.SetSize(1440, 1000)
 			if d.First != saved {
 				t.Fatal("container resize overwrote user dimension")
 			}
+			if divider, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || divider.Bounds != wide {
+				t.Fatalf("restored divider bounds = %+v, want %+v", divider.Bounds, wide)
+			}
 		})
+	}
+}
+
+func TestResizableGalleryReopenDuringDrag(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Resizable-06")
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		s.View(c)
+	}, 1440, 1000)
+	d := &s.Layouts.Splits[5]
+	divider, ok := tt.AccessByRole(ui.RoleSplitter, "")
+	if !ok || divider.Offscreen {
+		t.Fatal("visible native divider missing")
+	}
+	x, y := divider.Bounds.X+.5, divider.Bounds.Y+divider.Bounds.H/2
+	tt.Press(x, y)
+	tt.Move(x-20, y)
+	if d.First != 200 {
+		t.Fatalf("visible drag set B width to %v, want 200", d.First)
+	}
+	// Model a host presentation change while the pointer is still held.
+	d.Mode = split.SplitMain
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
+		t.Fatal("single-pane form exposed the divider")
+	}
+	d.Mode = split.SplitBoth
+	tt.Frame()
+	if divider, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || divider.Focused {
+		t.Fatalf("reopened divider present=%v, focused=%v", ok, divider.Focused)
+	}
+	tt.Move(x-40, y)
+	tt.Release(x-50, y)
+	if d.First != 200 {
+		t.Fatalf("restored form resumed the old drag: B width=%v, want 200", d.First)
+	}
+
+	for _, tc := range []struct {
+		key  string
+		mode split.SplitMode
+	}{
+		{"OnlyA", split.SplitMain},
+		{"OnlyB", split.SplitSide},
+		{"Both", split.SplitBoth},
+	} {
+		mustClick(t, tt, layoutCopy(s.locale, tc.key))
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok != (tc.mode == split.SplitBoth) || d.Mode != tc.mode || d.First != 200 {
+			t.Fatalf("%s: mode=%v, divider present=%v, saved B width=%v", tc.key, d.Mode, ok, d.First)
+		}
+	}
+	mustClick(t, tt, layoutCopy(s.locale, "Reset"))
+	if d.First != 180 || d.Mode != split.SplitBoth {
+		t.Fatalf("reset left width=%v and mode=%v", d.First, d.Mode)
+	}
+	tt.Advance(time.Second)
+	before := builds
+	tt.Advance(2 * time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatalf("settled form rebuilt: %d -> %d, pending=%v", before, builds, tt.FramePending())
 	}
 }
 

@@ -66,9 +66,12 @@ type fileTreeStableItem struct {
 }
 
 func fileTreeStableKey(item FileTreeItem) fileTreeStableItem {
-	ref := item.Ref
+	return fileTreeStableItem{fileTreeSource(item.Ref), item.ID}
+}
+
+func fileTreeSource(ref FileRef) FileRef {
 	ref.Path = ""
-	return fileTreeStableItem{ref, item.ID}
+	return ref
 }
 
 type fileTreeModel struct {
@@ -115,9 +118,13 @@ type fileTreeModel struct {
 // Item returns a node's original source, stable ID and literal path. A zero node
 // Ref inherits the tree source; no filesystem normalization is performed.
 func (s *FileTreeState) Item(n *FileNode) FileTreeItem {
+	return fileNodeItem(n, s.Ref)
+}
+
+func fileNodeItem(n *FileNode, source FileRef) FileTreeItem {
 	ref := n.Ref
 	if ref == (FileRef{}) {
-		ref = s.Ref
+		ref = source
 	}
 	ref.Path = n.Path
 	return FileTreeItem{Ref: ref, ID: n.ID}
@@ -125,6 +132,9 @@ func (s *FileTreeState) Item(n *FileNode) FileTreeItem {
 
 func (s *FileTreeState) model() *fileTreeModel {
 	if s.view == nil || s.view.ref != s.Ref {
+		if s.view != nil && s.Selected == s.view.selected && fileTreeSource(s.Ref) != fileTreeSource(s.view.ref) {
+			s.Selected = ""
+		}
 		s.view = &fileTreeModel{ref: s.Ref, dirty: true, cursor: -1}
 	}
 	return s.view
@@ -133,14 +143,21 @@ func (s *FileTreeState) model() *fileTreeModel {
 // Invalidate notifies the tree after a host changes names, status, permissions or
 // children in place. Replace and Apply do this themselves. No per-frame deep
 // content hashing or unbounded query cache is needed.
-func (s *FileTreeState) Invalidate() { s.model().dirty = true }
+func (s *FileTreeState) Invalidate() {
+	s.reconcileReads()
+	s.model().dirty = true
+}
 
 // Replace publishes a host snapshot, retaining expansion and loaded subtrees
 // for the same source, ID and literal path. A complete directory supersedes its
 // pending read; unloaded/partial nodes retain pending attempts. This does not
 // complete any write operation.
 func (s *FileTreeState) Replace(nodes []*FileNode) {
-	RetainFileNodes(s.Nodes, nodes)
+	// A reused explicit root can have cached descendants that inherited
+	// the previous tree source. Start with the new snapshot on a switch.
+	if s.view == nil || fileTreeSource(s.view.ref) == fileTreeSource(s.Ref) {
+		retainFileNodes(s.Nodes, nodes, s.Ref)
+	}
 	s.Nodes = nodes
 	s.Invalidate()
 }
@@ -154,6 +171,7 @@ func (s *FileTreeState) prepare(compact bool) *fileTreeModel {
 	}
 	previous := m.current()
 	if changed {
+		s.reconcileReads()
 		oldUnique := m.unique
 		m.index, m.parent = map[FileTreeItem]*FileNode{}, map[FileTreeItem]FileTreeItem{}
 		m.folded, m.searchText = map[FileTreeItem]string{}, map[*FileNode]string{}
@@ -169,6 +187,10 @@ func (s *FileTreeState) prepare(compact bool) *fileTreeModel {
 				key := s.Item(n)
 				if n.ID == "" {
 					panic("mila: FileTree needs a stable nonempty node ID")
+				}
+				if n.Loading && n.Request != 0 && s.reads[n.Request].Request == 0 {
+					// A previously detached snapshot can carry an obsolete token.
+					n.Request, n.Loading = 0, false
 				}
 				if _, exists := m.index[key]; exists {
 					panic("mila: FileTree contains a duplicate source, ID and path")
@@ -282,24 +304,29 @@ func (s *FileTreeState) prepare(compact bool) *fileTreeModel {
 			m.Outline.Open.Add(key)
 		}
 	}
-	if alias, ok := m.aliases[previous]; ok && s.Selected == m.selected && m.reveal == (FileTreeItem{}) {
-		visible := alias
-		for p := m.Rows[alias].parent; p != (FileTreeItem{}); p = m.Rows[p].parent {
-			if !m.Outline.Open.Has(p) {
-				visible = p
+	if previous != (FileTreeItem{}) && s.Selected == m.selected && m.reveal == (FileTreeItem{}) {
+		if alias, ok := m.aliases[previous]; ok {
+			visible := alias
+			for p := m.Rows[alias].parent; p != (FileTreeItem{}); p = m.Rows[p].parent {
+				if !m.Outline.Open.Has(p) {
+					visible = p
+				}
 			}
-		}
-		if visible != previous {
-			if m.Chosen.Has(alias) {
-				m.Chosen.Remove(alias)
-				m.Chosen.Add(visible)
+			if visible != previous {
+				if m.Chosen.Has(alias) {
+					m.Chosen.Remove(alias)
+					m.Chosen.Add(visible)
+				}
+				s.Selected, m.selected = visible.ID, visible.ID
 			}
-			s.Selected, m.selected = visible.ID, visible.ID
+			// Native List searches a bounded range for a cursor's key.
+			m.restore = visible
+		} else {
+			// A filtered cursor can be outside Chosen in multiple mode,
+			// so native List may keep its number on an unrelated row.
+			m.cursor, m.restore = -1, FileTreeItem{}
+			s.Selected, m.selected = "", ""
 		}
-		// Native List's key search is bounded. Reconcile the original
-		// cursor explicitly after any projection change, including large
-		// reorders where its item moves beyond that search window.
-		m.restore = visible
 	}
 	return m
 }
@@ -420,9 +447,7 @@ func (s *FileTreeState) CanMove(items []FileTreeItem, target FileTreeItem) bool 
 	}
 	for _, item := range items {
 		n := m.index[item]
-		from, to := item.Ref, target.Ref
-		from.Path, to.Path = "", ""
-		if n == nil || n.ReadOnly || from != to || m.parent[item] == target {
+		if n == nil || n.ReadOnly || fileTreeSource(item.Ref) != fileTreeSource(target.Ref) || m.parent[item] == target {
 			return false
 		}
 		for key := target; key != (FileTreeItem{}); key = m.parent[key] {

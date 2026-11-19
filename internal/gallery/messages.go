@@ -30,6 +30,7 @@ func galleryText(language, key string, args ...map[string]any) string {
 
 var navigationMessageKeys = map[string]string{
 	"工作状态":   "navOrganizedworking_state",
+	"工具调用":   "callNavigation",
 	"条件筛选器":  "navOrganizedcondition_filter",
 	"日期时间滚轮": "navOrganizeddate_time_reels",
 	"上下文":    "navOrganizedcontext",
@@ -118,6 +119,7 @@ var navigationMessageKeys = map[string]string{
 	"排版":           "navTypography",
 	"标签":           "navTag",
 	"通知提醒":         "navNotification",
+	"通知中心":         "ncTitle",
 	"徽标":           "navBadge",
 	"表格":           "navTable",
 	"分页":           "navPagination",

@@ -68,19 +68,25 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 		}
 		open := !overflow || *expanded
 		target := full
-		if !open || full <= 0 && o.PreviewLines >= 0 {
+		if !open {
 			target = limit
 		}
 		height := target
 		changed := state.width != bounds.W || state.height != full
-		if changed || c.Preferences().ReduceMotion || !root.InView() {
+		// When a host update removes disclosure, reveal the complete body
+		// immediately so its actions become available with the new geometry.
+		if !overflow || changed || c.Preferences().ReduceMotion || !root.InView() {
 			clip.Jump("height", target)
 		} else {
 			height = clip.AnimateTo("height", target, ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut})
 		}
 		state.width, state.height = bounds.W, full
-		if target >= 0 && (full > 0 || o.PreviewLines >= 0) {
+		if full > 0 {
 			clip.Height(height)
+		} else if o.PreviewLines >= 0 {
+			// Until layout reports the natural height, cap the preview
+			// without reserving space for a slot that may be empty.
+			clip.MaxHeight(limit)
 		}
 		cropped := overflow && (!open || height < full-.5)
 		content.IgnoreInput(cropped).AccessHidden(cropped)

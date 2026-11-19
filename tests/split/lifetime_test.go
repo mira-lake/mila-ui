@@ -115,6 +115,62 @@ func TestSplitNativeRailFollowsKeyedReorder(t *testing.T) {
 	}
 }
 
+func TestSplitReopenedRailRequiresNewPress(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode split.SplitMode
+	}{
+		{"main-only", split.SplitMain},
+		{"side-only", split.SplitSide},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			width := float32(180)
+			mode := split.SplitBoth
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				split.SplitLayout(c, split.SplitOptions{
+					Width: 720, SideWidth: &width, Reset: 180, Mode: mode,
+				}, func() { ui.Text(c, "main") }, func() { ui.Text(c, "side") }).FillHeight()
+			}, 720, 240)
+			rail, ok := tt.Find("Divider")
+			if !ok {
+				t.Fatal("native rail missing")
+			}
+			x := rail.X
+			tt.Press(x, 100)
+			tt.Move(x-20, 100)
+			if width != 200 {
+				t.Fatalf("visible drag set side width to %v, want 200", width)
+			}
+			mode = tc.mode
+			tt.Frame()
+			tt.Move(x-40, 100)
+			mode = split.SplitBoth
+			tt.Frame()
+			tt.Move(x-60, 100)
+			if width != 200 {
+				t.Errorf("reopened rail resumed the old drag: width %v, want 200", width)
+			}
+			tt.Release(x-70, 100)
+			tt.Key(0, ui.KeyLeft)
+			if width != 200 || tt.Focused("Divider") {
+				t.Fatalf("old release or focus affected reopened rail: width=%v, focused=%v", width, tt.Focused("Divider"))
+			}
+
+			rail, ok = tt.Find("Divider")
+			if !ok {
+				t.Fatal("reopened native rail missing")
+			}
+			tt.Press(rail.X, 100)
+			tt.Move(rail.X+20, 100)
+			tt.Release(rail.X+20, 100)
+			if width != 180 || !tt.Focused("Divider") {
+				t.Fatalf("fresh drag did not resize and focus the reopened rail: width=%v, focused=%v", width, tt.Focused("Divider"))
+			}
+		})
+	}
+}
+
 func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 	type layout struct {
 		key        string
@@ -164,6 +220,21 @@ func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Type(label)
+	}
+	for p, label := range []string{"first-main", "first-side"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		modes := [2]split.SplitMode{split.SplitMain, split.SplitSide}
+		for i, mode := range []split.SplitMode{modes[p], modes[1-p], split.SplitBoth} {
+			layouts[0].mode = mode
+			tt.Frame()
+			field, ok := tt.Access(label)
+			visible, wantFocus := i != 1, i == 0
+			if ok != visible || field.Focused != wantFocus {
+				t.Fatalf("%s in mode %v: accessible=%v focused=%v, want %v and %v", label, mode, ok, field.Focused, visible, wantFocus)
+			}
+		}
 	}
 	if err := tt.Click("close-first-main"); err != nil {
 		t.Fatal(err)

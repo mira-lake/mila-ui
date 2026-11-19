@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -322,6 +323,51 @@ func TestMarkdownFindFixtureAndRegistration(t *testing.T) {
 		t.Fatal("find fixture lost long formatted document")
 	}
 	t.Logf("find fixture: %d source bytes, 18 reading stages, 7 visible keyword matches", len(source))
+}
+
+func TestMarkdownFindGalleryRefreshesLanguage(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownReader-13")
+	tt := ui.NewTester(s.View, 1440, 1050)
+	if markdown.FindAvailable() {
+		if err := tt.Click("文内查找"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("压缩")
+		if !tt.HasText("1/7") {
+			t.Fatal("find did not index the displayed document")
+		}
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if mode, ok := tt.AccessByRole(ui.RolePopUpButton, "Code appearance"); !ok || mode.Value != "Follow app" {
+		t.Fatalf("appearance setting did not refresh: %+v", mode)
+	}
+	if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Code theme"); !ok {
+		t.Fatal("code theme setting did not refresh")
+	}
+	if !markdown.FindAvailable() {
+		return
+	}
+	if !tt.HasText("1/7") || !tt.Focused("Find text") {
+		t.Fatal("language refresh dropped the query or its focus")
+	}
+	for range 4 {
+		tt.Key(0, ui.KeyEnter)
+	}
+	if !tt.HasText("5/7") {
+		t.Fatal("find did not reach the code match")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	if copied := tt.Clipboard(); !strings.Contains(copied, "上下文压缩指南") ||
+		!strings.Contains(copied, "const keepOriginal = true") || !strings.Contains(copied, "阅读阶段 18") {
+		t.Fatal("closing find after a code jump lost continuous document copy")
+	}
 }
 
 func TestMarkdownStreamSelectionFormAnimatesAndRetainsCopy(t *testing.T) {

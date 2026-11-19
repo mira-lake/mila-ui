@@ -32,6 +32,55 @@ func TestMessageImagesRoutes(t *testing.T) {
 	}
 }
 
+func TestMessageImagesHistoryClosesOriginal(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/SpeechBubble-04")
+	tt := ui.NewTesterWith(s.View, 1280, 1500, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	tt.SetLocale("en")
+	d := &s.MessageImages.Form
+	mustClick(t, tt, "Show all")
+	tt.Advance(time.Second)
+	message := d.Messages[0]
+	original := message.Images[0]
+	label := messageImageLabel("en", message, original)
+	mustClick(t, tt, label)
+	tt.Advance(time.Second)
+	if !d.Viewer.IsOpen() {
+		t.Fatal("original did not open on the attachment route")
+	}
+	request := d.Viewer.Request()
+
+	s.RestoreBrowserLocation("#components/SpeechBubble-03")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.Viewer.IsOpen() || d.Viewer.Apply(request, d.item(message, original, "en")) {
+		t.Fatal("history navigation retained the original or its request")
+	}
+	s.RestoreBrowserLocation("#components/SpeechBubble-04")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if _, ok := tt.Access("Close image viewer"); ok || d.Viewer.IsOpen() {
+		t.Fatal("returning to the attachment route reopened the original")
+	}
+	if !message.Expanded || tt.Focused(label) || tt.FramePending() {
+		t.Fatal("route return lost disclosure, restored stale focus, or kept requesting frames")
+	}
+	mustClick(t, tt, label)
+	tt.Advance(time.Second)
+	if !d.Viewer.IsOpen() || d.Viewer.Apply(request, d.item(message, original, "en")) {
+		t.Fatal("reopening the original did not establish a fresh request")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if d.Viewer.IsOpen() || !tt.Focused(label) {
+		t.Fatal("Escape did not close the reopened original and return focus")
+	}
+}
+
 func TestMessageImagesComposition(t *testing.T) {
 	for _, width := range []int{260, 740} {
 		for _, count := range []float64{1, 3, 8} {

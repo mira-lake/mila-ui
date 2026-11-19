@@ -143,7 +143,7 @@ func TestWorkingCompletedRecordAndIndicatorNavigation(t *testing.T) {
 	}
 	mustClick(t, tt, "详情")
 	tt.Advance(2 * time.Second)
-	if d.Tick != tick || !tt.HasText("85.000 s") {
+	if d.Tick != tick || !tt.HasText("1m 25s") {
 		t.Fatal("quiet last round lost detail or continued counting")
 	}
 	tt.Key(0, ui.KeyEscape)

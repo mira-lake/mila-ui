@@ -489,3 +489,155 @@ func TestActivityHeatmapWeekShortcutShowsOneFocusRingAfterPointerSelection(t *te
 		t.Fatalf("native and shortcut ring differ, possibly doubled: %d vs %d", count(native), count(fallback))
 	}
 }
+
+func TestActivityHeatmapKeepsFocusedDateVisibleAfterGeometryChanges(t *testing.T) {
+	var s heatmap.ActivityHeatmapState
+	if err := s.Replace("2025-03-01", "2025-12-31", nil); err != nil {
+		t.Fatal(err)
+	}
+	options := heatmap.ActivityHeatmapOptions{CellSize: 9, ReduceMotion: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			heatmap.ActivityHeatmap(c, &s, options)
+		})
+	}, 390, 450)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	for _, size := range []float32{32, 9} {
+		options.CellSize = size
+		tt.Frame()
+		cell, found := tt.Find("2025-12-31 · 0")
+		if !found || !tt.Focused("2025-12-31 · 0") || cell.X < 24+22 || cell.X+cell.W > 367 {
+			t.Fatalf("at %g DIP focused date left the calendar viewport: %v", size, cell)
+		}
+		tip, found := tt.AccessByRole(ui.RoleTooltip, "2025-12-31 · 0")
+		if !found || tip.Bounds.X < 24+22 || tip.Bounds.X+tip.Bounds.W > 367 {
+			t.Fatalf("at %g DIP focused readout left the viewport: %+v", size, tip)
+		}
+	}
+	if err := s.Replace("2025-01-02", "2026-01-01", nil); err != nil {
+		t.Fatal(err)
+	}
+	options.WeekStartsOn = time.Monday
+	tt.Frame()
+	cell, found := tt.Find("2025-12-31 · 0")
+	if !found || !tt.Focused("2025-12-31 · 0") || cell.X < 24+22 || cell.X+cell.W > 367 {
+		t.Fatalf("range change moved focused date outside the viewport: %v", cell)
+	}
+}
+
+func TestActivityHeatmapMonthLabelFitsAtYearBoundary(t *testing.T) {
+	var s heatmap.ActivityHeatmapState
+	if err := s.Replace("2024-12-20", "2025-01-02", nil); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{CellSize: 24, ReduceMotion: true})
+	}, 390, 300)
+	tt.SetLocale("en")
+	dec, hasDec := tt.Find("Dec")
+	jan, hasJan := tt.Find("Jan")
+	day, hasDay := tt.Find("2025-01-01 · 0")
+	if !hasDec || !hasJan || !hasDay || dec.X+dec.W > jan.X || math.Abs(float64(jan.X-day.X)) > 1 {
+		t.Fatalf("unclear month labels at year boundary: Dec %v, Jan %v, Jan 1 %v", dec, jan, day)
+	}
+}
+
+func TestActivityHeatmapDoesNotShowPartialMonthLabels(t *testing.T) {
+	var s heatmap.ActivityHeatmapState
+	if err := s.Replace("2025-01-01", "2025-12-31", nil); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{CellSize: 24, ReduceMotion: true})
+		})
+	}, 348, 450)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	if nov, ok := tt.Find("11月"); ok && nov.W > 0 {
+		t.Fatalf("clipped November label could be mistaken for another month: %v", nov)
+	}
+	if dec, ok := tt.Find("12月"); !ok || dec.W == 0 {
+		t.Fatal("December label missing")
+	}
+}
+
+func TestActivityHeatmapRangeShiftStartsFromSameDatesColor(t *testing.T) {
+	var s heatmap.ActivityHeatmapState
+	days := []heatmap.HeatmapDay{{Date: "2025-03-19", Value: 100}}
+	if err := s.Replace("2025-03-12", "2025-03-31", days); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{Color: ui.Hex("#ff5533"), CellSize: 24})
+	}, 390, 330)
+	fill := func(label string) [4]uint32 {
+		t.Helper()
+		cell, ok := tt.Find(label)
+		if !ok || cell.W == 0 {
+			t.Fatalf("missing visible cell %s", label)
+		}
+		r, g, b, a := tt.Image().At(int(cell.X+cell.W/2), int(cell.Y+cell.H/2)).RGBA()
+		return [4]uint32{r, g, b, a}
+	}
+	tt.Advance(time.Second)
+	active, quiet := fill("2025-03-19 · 100"), fill("2025-03-12 · 0")
+	// The seven civil days between the starts cross the spring DST change.
+	if err := s.Replace("2025-03-05", "2025-03-31", days); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := fill("2025-03-19 · 100"); got != active {
+		t.Fatalf("retained date started from a different cell's color: got %v, want %v", got, active)
+	}
+	if got := fill("2025-03-12 · 0"); got != quiet {
+		t.Fatalf("quiet date briefly acquired another date's activity: got %v, want %v", got, quiet)
+	}
+}
+
+func TestActivityHeatmapInstancesAndHiddenActiveWave(t *testing.T) {
+	var first, second heatmap.ActivityHeatmapState
+	for _, s := range []*heatmap.ActivityHeatmapState{&first, &second} {
+		if err := s.Replace("2025-01-01", "2025-01-15", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hidden := false
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Hidden(hidden).Children(func() {
+			heatmap.ActivityHeatmap(c, &first, heatmap.ActivityHeatmapOptions{ShowLegend: true})
+		})
+		heatmap.ActivityHeatmap(c, &second, heatmap.ActivityHeatmapOptions{ShowLegend: true, ReduceMotion: true})
+	}, 390, 540)
+	if !tt.FramePending() {
+		t.Fatal("visible chart did not schedule its initial wave")
+	}
+	hidden = true
+	tt.Frame()
+	_ = tt.Image()
+	if tt.FramePending() {
+		t.Fatal("hidden chart scheduled another frame during its initial wave")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeySpace)
+	if first.Selected != "" || second.Selected != "2025-01-01" {
+		t.Fatalf("date activation crossed instances: %q, %q", first.Selected, second.Selected)
+	}
+	hidden = false
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if err := first.Replace("2025-01-01", "2025-01-15", []heatmap.HeatmapDay{{Date: "2025-01-02", Value: 8}}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	before := builds
+	tt.Advance(100 * time.Millisecond)
+	if tt.FramePending() || before != builds {
+		t.Fatal("system reduced motion scheduled frames on remount")
+	}
+	if first.Selected != "" || second.Selected != "2025-01-01" {
+		t.Fatal("remount changed host selection")
+	}
+}

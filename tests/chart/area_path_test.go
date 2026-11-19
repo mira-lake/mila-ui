@@ -1,6 +1,7 @@
 package chart_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"math"
@@ -157,6 +158,38 @@ func TestAreaChartSettledPathsMatchFreshPlot(t *testing.T) {
 	d = areaPathData(2)
 	replace()
 	check("smaller snapshot")
+}
+
+func TestAreaChartSettledPathsFollowHostState(t *testing.T) {
+	var first, second chart.AreaChartState
+	data := areaPair(1)
+	if err := first.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	data.Series[0].Values[0] = 3
+	if err := second.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	current := &first
+	view := func(c *ui.Context) {
+		chart.AreaChart(c, current, chart.AreaChartOptions{
+			Mode: chart.AreaNormalized,
+			LineChartOptions: chart.LineChartOptions{
+				HideLegend: true, ReduceMotion: true, Curve: native.CurveMonotone,
+			},
+		})
+	}
+	tt := ui.NewTester(view, 640, 450)
+	before := tt.Image()
+	current = &second
+	tt.Frame()
+	got := tt.Image()
+	if bytes.Equal(got.Pix, before.Pix) {
+		t.Fatal("replacing the host state painted the previous state's paths")
+	}
+	if want := ui.NewTester(view, 640, 450).Image(); !bytes.Equal(got.Pix, want.Pix) {
+		t.Fatal("rebinding a chart did not paint the new state's geometry")
+	}
 }
 
 func TestAreaChartSettledPathsAllocationBudget(t *testing.T) {

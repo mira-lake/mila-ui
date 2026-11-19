@@ -23,7 +23,7 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	ref := d.fixture.Ref
 	mustClick(t, tt, "详情")
 	tt.Advance(3200 * time.Millisecond)
-	if d.Tick != 3 || !tt.HasText("87.000 s") || !tt.HasText("24,925 Token") || d.fixture.Ref != ref {
+	if d.Tick != 3 || !tt.HasText("1m 27s") || !tt.HasText("24,929 Token") || d.fixture.Ref != ref {
 		t.Fatalf("original detail did not receive live readings: tick=%d", d.Tick)
 	}
 	if d.source(4, "zh-Hans") != source {
@@ -171,7 +171,7 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	mustClick(t, tt, "详情")
 	ref := d.fixture.Ref
 	tt.Advance(time.Second)
-	if d.Tick != 3 || d.fixture.Ref != ref || !tt.HasText("87.000 s") {
+	if d.Tick != 3 || d.fixture.Ref != ref || !tt.HasText("1m 27s") {
 		t.Fatal("orb resume lost the original readings or open detail")
 	}
 	if !strings.Contains(d.source(4, "zh-Hans"), "OrbPhase: working.OrbWorking") {
@@ -205,7 +205,7 @@ func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
 				t.Fatal("compact thinking state stopped host readings")
 			}
 			mustClick(t, tt, "详情")
-			if !tt.HasText("85.000 s") {
+			if !tt.HasText("1m 25s") {
 				t.Fatal("particle bar lost original readings")
 			}
 		} else if d.Tick != 0 || s.WorkingBars.Forms[9].Tick != 0 {

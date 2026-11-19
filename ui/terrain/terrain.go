@@ -2,14 +2,15 @@ package terrain
 
 import (
 	"fmt"
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
-	"time"
 )
 
 // ActivityTerrainOptions configures the native seven-by-24-hour terrain.
@@ -281,7 +282,9 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	}{{"yaw", m.Target.Yaw}, {"pitch", m.Target.Pitch}, {"zoom", m.Target.Zoom}, {"x", m.Target.X}, {"y", m.Target.Y}, {"z", m.Target.Z}} {
 		key, value := channel.key, channel.value
 		var current float32
-		if reduced || pressing || !stage.InView() || c.WindowHidden() {
+		// A plain press must keep the moving camera on its spring so picking
+		// still sees the displayed terrain. Apply drag deltas directly.
+		if reduced || (pressing && m.dragTravel > 0) || !stage.InView() || c.WindowHidden() {
 			current = stage.Jump(key, value)
 		} else {
 			current = stage.Spring(key, value, ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: .08, Precision: .0005})
@@ -405,7 +408,10 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		})
 	}
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
-		stage.OnShortcut(0, key, func() { m.keyboard = true; m.activate(s, m.Highlight, o) })
+		stage.OnShortcut(0, key, func() {
+			m.keyboard = true
+			m.activate(s, m.annotationCell(unavailable), o)
+		})
 	}
 	stage.OnShortcut(0, ui.KeyEqual, func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
 	stage.OnShortcut(ui.Shift, ui.KeyEqual, func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })

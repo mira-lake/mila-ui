@@ -6,7 +6,9 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/icons"
 
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -495,6 +497,35 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if e.ID == keybindingsSettingsID {
 		renderKeybindingsPreview(c, s.Keybindings.owner(true, false))
+		return
+	}
+	switch e.ID {
+	case "tool-call":
+		for _, entry := range menuSession {
+			if entry.Item.Type == "CommandExecution" {
+				card.ToolCall(c, nil, entry.header(c.Locale()))
+				break
+			}
+		}
+		return
+	case "tool-call-states":
+		// The directory tile shows the waiting, allowed and denied cards together.
+		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+			for _, row := range toolCallStateGroups[1].rows {
+				row.card(c.Key(row.outcome))
+			}
+		})
+		return
+	case "tool-call-groups":
+		o := groupHeader(c, groupRecording[1:len(groupRecording)-1], true)
+		card.ToolCall(c, nil, o)
+		return
+	case "tool-call-effects":
+		card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(),
+			Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
+		return
+	case "tool-call-story":
+		ui.Text(c, galleryText(c.Locale(), "callStoryScenario")).FontSize(13).LineHeight(1.5)
 		return
 	}
 	if e.ID == "spinner-arc" {

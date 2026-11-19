@@ -97,6 +97,33 @@ func TestAreaChartExampleSourceTracksActualSettings(t *testing.T) {
 	}
 }
 
+func TestAreaChartGalleryCopiedUsage(t *testing.T) {
+	var source strings.Builder
+	source.WriteString(`package input_test
+import (
+	"fmt"
+	"math"
+	"testing"
+	"github.com/egoist/mygo/ui"
+	mygochart "github.com/egoist/mygo/ui/chart"
+)
+func TestCopiedAreaChartUsage(t *testing.T) {
+`)
+	for i := range areaChartIDs {
+		d := areaChartDemo{Missing: true}
+		setup, view, ok := strings.Cut(d.source(i, "en"), "\n// View\n")
+		if !ok {
+			t.Fatal("example needs an initialization and view section")
+		}
+		fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", areaChartIDs[i])
+		source.WriteString("var model struct { Chart chart.AreaChartState }\n")
+		source.WriteString("if err := func() error {\n" + setup + "\nreturn nil\n}(); err != nil { t.Fatal(err) }\n")
+		source.WriteString("ui.NewTester(func(c *ui.Context) {\n" + view + "\n}, 640, 450)\n})\n")
+	}
+	source.WriteString("}\n")
+	testCopiedUsage(t, source.String(), "TestCopiedAreaChartUsage")
+}
+
 func TestAreaChartGalleryMissingZeroAndInvalidStates(t *testing.T) {
 	output := os.Getenv("MILA_AREA_CAPTURE")
 	for _, test := range []struct {

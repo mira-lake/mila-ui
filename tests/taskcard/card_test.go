@@ -1,6 +1,7 @@
 package taskcard_test
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
@@ -278,5 +279,55 @@ func TestCompactDispatchRetainsOriginalDetails(t *testing.T) {
 	}
 	if !tt.HasText("Original instructions") {
 		t.Fatal("folding replaced or discarded original instructions")
+	}
+}
+
+func TestSentToolRowWithoutDestinationCanReadAndCopyOriginal(t *testing.T) {
+	const original = "Inspect α.\n保留换行。"
+	state := taskcard.State{}
+	o := taskcard.Options{ToolName: "Dispatch", Attempt: taskcard.Attempt{TaskID: "task", ID: "attempt", Title: "Prepare report", Instruction: original},
+		Observation: taskcard.Observation{Phase: taskcard.Dispatched, Unread: true, Attention: true}, Actions: taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) { t.Fatal("unresolved destination") }}}
+	tt := ui.NewTester(func(c *ui.Context) { taskcard.Card(c, &state, o) }, 320, 400)
+	const name = "Dispatch Prepare report Dispatched"
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Open target"); ok {
+		t.Fatal("unresolved destination was actionable")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Unread update"); !ok {
+		t.Fatal("missing independent unread mark")
+	}
+	if err := tt.Click(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Copy instructions"); err != nil || tt.Clipboard() != original {
+		t.Fatal("original copy", err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if state.Expanded || tt.HasText(original) || !o.Observation.Attention || !o.Observation.Unread {
+		t.Fatal("folding altered the receipt")
+	}
+}
+
+func TestSentDispatchTraceSettlesAndHonorsReducedMotion(t *testing.T) {
+	for _, mode := range []struct{ local, system bool }{{false, false}, {true, false}, {false, true}} {
+		state := taskcard.State{}
+		phase := taskcard.Unknown
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			taskcard.Card(c, &state, taskcard.Options{ToolName: "Dispatch", Attempt: taskcard.Attempt{Title: "Review"},
+				Observation: taskcard.Observation{Phase: phase}, ReduceMotion: mode.local})
+		}, 320, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
+		phase = taskcard.Dispatched
+		tt.Frame()
+		first := bytes.Clone(tt.Image().Pix)
+		tt.Advance(300 * time.Millisecond)
+		moved := !bytes.Equal(first, tt.Image().Pix)
+		if moved != (!mode.local && !mode.system) {
+			t.Fatalf("local=%v system=%v moved=%v", mode.local, mode.system, moved)
+		}
+		tt.Advance(time.Second)
+		still := bytes.Clone(tt.Image().Pix)
+		tt.Advance(time.Second)
+		if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
+			t.Fatal("dispatch trace continued after delivery")
+		}
 	}
 }

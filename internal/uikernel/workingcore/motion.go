@@ -105,7 +105,9 @@ func (m *WorkingOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active boo
 		m.Profile.Speed += (target.Speed - m.Profile.Speed) * blend
 		m.Profile.Aura += (target.Aura - m.Profile.Aura) * blend
 		m.Profile.Rings += (target.Rings - m.Profile.Rings) * blend
-		m.Angle = math.Mod(m.Angle+dt*m.Profile.Speed, 360)
+		// The rear fold and halo turn at .71 and .62 times the front
+		// fold's rate. All three repeat together after 100 front turns.
+		m.Angle = math.Mod(m.Angle+dt*m.Profile.Speed, 100*360)
 	} else {
 		m.Profile = target
 		g := float64(m.Glow)
@@ -137,6 +139,10 @@ type ParticleOrbMotion struct {
 	Glow         float32
 	exitLight    float64
 	SpeedScale   float64
+
+	// BreathWeight and Dim are the sphere's breath and paused-material strengths.
+	BreathWeight, Dim         float32
+	exitBreathWeight, exitDim float32
 }
 
 // Step advances a permitted field, preserves continuity across phase changes,
@@ -172,6 +178,9 @@ func (m *ParticleOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bo
 	if m.last.IsZero() {
 		m.Angle, m.Light, m.Speed = .35, light, speed
 		m.Rate = rate
+		if figure == ParticleSphere && moving {
+			m.BreathWeight = 1
+		}
 	}
 	dt := now.Sub(m.last).Seconds()
 	if dt > .25 {
@@ -183,6 +192,9 @@ func (m *ParticleOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bo
 	m.Glow = m.Afterglow.Step(now, moving, true)
 	if !m.Moving || !moving || dt < 0 || dt > .25 {
 		dt = 0
+	}
+	if figure == ParticleSphere {
+		m.stepSphereLight(phase, moving, dt)
 	}
 	if moving {
 		blend := 1 - math.Exp(-dt/.16)
@@ -198,6 +210,25 @@ func (m *ParticleOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bo
 		m.Speed, m.Rate = 0, 0
 	}
 	m.last, m.Moving = now, moving
+}
+
+func (m *ParticleOrbMotion) stepSphereLight(phase WorkingOrbPhase, moving bool, dt float64) {
+	if moving {
+		// Resume from the displayed material, including a partially faded exit.
+		step := float32(dt / workingFadeDuration.Seconds())
+		m.BreathWeight = min(1, m.BreathWeight+step)
+		m.Dim = max(0, m.Dim-step)
+		return
+	}
+	if m.Moving {
+		m.exitBreathWeight, m.exitDim = m.BreathWeight, m.Dim
+	}
+	targetDim := float32(0)
+	if phase == OrbPaused {
+		targetDim = 1
+	}
+	m.BreathWeight = m.exitBreathWeight * m.Glow
+	m.Dim = targetDim + (m.exitDim-targetDim)*m.Glow
 }
 
 // WorkingDotBreath maps a normalized cycle to a smooth, periodic light strength.

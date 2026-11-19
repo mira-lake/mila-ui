@@ -14,7 +14,7 @@ import (
 // Internal instance slots are independent of presentation order and component codes.
 var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster", "working-orb", "", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
 var workingVariants = [...]string{"working.WorkingCodex", "working.WorkingKimi", "working.WorkingClaude", "working.WorkingGemini", "working.WorkingCodex", "working.WorkingCodex", "working.WorkingRaster", "working.WorkingOrb", "", "working.WorkingParticles", "working.WorkingParticles", "working.WorkingParticleRing", "working.WorkingParticleRing"}
-var workingMetricIDs = []string{"round", "model", "thinking", "elapsed", "total", "speed", "hit", "first", "input", "read", "write", "output", "reasoning"}
+var workingMetricIDs = []string{"model", "thinking", "elapsed", "total", "speed", "hit", "first", "input", "read", "write", "output", "reasoning"}
 
 func workingIndex(id string) int { return slices.Index(workingIDs, id) }
 func workingHasReadings(index int) bool {
@@ -74,11 +74,11 @@ func (d *workingBarDemo) options(index int, language string) working.WorkingBarO
 			d.fixture.Terminal, d.fixture.Outcome = true, workCopy(language, []string{"Completed", "Stopped", "Failed"}[mode-3])
 		}
 		if workingHasReadings(index) {
-			values := [...]string{fmt.Sprint(round), "Sol", "high", "84.000 s", "24,800", "≈ 42.200", "85.7142857143", "0.800", "22,400", "19,200", "0", "2,400", "1,200"}
-			compact := [...]string{"", "", "", "1m 24s", "24.8k", "≈ 42.2", "85.7", "0.8", "22.4k", "19.2k", "", "2.4k", "1.2k"}
+			values := [...]string{"Sol", "high", "1m 24s", "24,800", "≈ 42", "85.7", "0.8", "22,400", "19,200", "0", "2,400", "1,200"}
+			compact := [...]string{"", "", "1m 24s", "24.8k", "≈ 42", "85.7", "0.8", "22.4k", "19.2k", "", "2.4k", "1.2k"}
 			if d.Updated {
-				values[3], values[4], values[5], values[11] = "85.000 s", "24,900", "≈ 43.100", "2,500"
-				compact[3], compact[4], compact[5], compact[11] = "1m 25s", "24.9k", "≈ 43.1", "2.5k"
+				values[2], values[3], values[4], values[10] = "1m 25s", "24,900", "≈ 43", "2,500"
+				compact[2], compact[3], compact[4], compact[10] = "1m 25s", "24.9k", "≈ 43", "2.5k"
 			}
 			if d.Tick > 0 {
 				delta, speed := workingSimulatedOutput(d.Tick)
@@ -87,29 +87,35 @@ func (d *workingBarDemo) options(index int, language string) working.WorkingBarO
 					delta += 100
 					seconds++
 				}
-				values[3], compact[3] = fmt.Sprintf("%d.000 s", seconds), fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
-				for _, item := range []struct{ index, value int }{{4, 24800 + delta}, {11, 2400 + delta}, {12, 1200 + delta/2}} {
+				elapsed := fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
+				values[2], compact[2] = elapsed, elapsed
+				for _, item := range []struct{ index, value int }{{3, 24800 + delta}, {10, 2400 + delta}, {11, 1200 + delta/2}} {
 					values[item.index], compact[item.index] = workingInteger(item.value), fmt.Sprintf("%.1fk", float64(item.value)/1000)
 				}
-				values[5], compact[5] = fmt.Sprintf("≈ %d.000", speed), fmt.Sprintf("≈ %d.0", speed)
+				speedText := fmt.Sprintf("≈ %d", speed)
+				values[4], compact[4] = speedText, speedText
 				d.fixture.Observed = time.Date(2026, 11, 12, 19, 0, 0, 0, time.FixedZone("CST", 8*3600)).Add(time.Duration(d.Tick) * time.Second).Format(time.RFC3339)
+			}
+			groupKeys := [...]string{
+				"GroupIdentity", "GroupIdentity",
+				"GroupReadings", "GroupReadings", "GroupReadings",
+				"GroupQuality", "GroupQuality",
+				"GroupTokens", "GroupTokens", "GroupTokens", "GroupTokens", "GroupTokens",
 			}
 			for i, id := range workingMetricIDs {
 				unit := ""
-				if i == 4 || i >= 8 {
+				switch id {
+				case "total", "input", "read", "write", "output", "reasoning":
 					unit = "Token"
-				}
-				if i == 5 {
+				case "speed":
 					unit = "Token/s"
-				}
-				if i == 6 {
+				case "hit":
 					unit = "%"
-				}
-				if i == 7 {
+				case "first":
 					unit = "s"
 				}
-				m := working.Metric{ID: id, Label: workCopy(language, "Metric"+fmt.Sprint(i)), Value: values[i], Compact: compact[i], Known: true, Unit: unit}
-				if d.Unknown && (i == 5 || i == 6) {
+				m := working.Metric{ID: id, Label: workCopy(language, "Metric"+fmt.Sprint(i+1)), Value: values[i], Compact: compact[i], Known: true, Unit: unit, Group: workCopy(language, groupKeys[i])}
+				if d.Unknown && (id == "speed" || id == "hit") {
 					m.Known, m.Missing = false, workCopy(language, "UnknownValue")
 				}
 				d.fixture.Metrics = append(d.fixture.Metrics, m)

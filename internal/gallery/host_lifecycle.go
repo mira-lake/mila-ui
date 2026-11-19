@@ -19,14 +19,18 @@ func (s *State) publish(fn func()) {
 	}
 }
 
+func (s *State) closeImageViewers() {
+	s.ImageViewers.close()
+	s.MessageImages.close()
+}
+
 // Close permanently disposes this gallery's constructed consumers.
 func (s *State) Close() {
 	if s.closed {
 		return
 	}
 	s.closed = true
-	s.ImageViewers.close()
-	s.MessageImages.close()
+	s.closeImageViewers()
 	s.Dropzones.close()
 	s.Composers.close()
 	s.ModelSelectors.close()

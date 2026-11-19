@@ -1,0 +1,85 @@
+package gallery
+
+import (
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
+)
+
+// The native /recap result arrives as a single summary with an optional Next.
+type recapResult struct {
+	Summary string
+	Next    string `json:"next_action"`
+}
+
+type recapReplay struct {
+	event, session string
+	reading        card.RecapState
+	restart        bool
+	replayUntil    time.Time
+}
+
+func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMaterial) {
+	if r.event != m.Event || r.session != m.Session {
+		*r = recapReplay{event: m.Event, session: m.Session}
+	}
+	start, _ := time.Parse(time.RFC3339Nano, m.StartedAt)
+	end, _ := time.Parse(time.RFC3339Nano, m.CompletedAt)
+	duration := end.Sub(start)
+	hasSummary := m.recap != nil && strings.TrimSpace(m.recap.Summary) != ""
+	playable := m.Status == "completed" && hasSummary && !start.IsZero() && duration > 0
+	now := c.Now()
+	if r.restart && playable {
+		r.reading, r.restart = card.RecapState{}, false
+		r.replayUntil = now.Add(duration)
+	}
+	if playable && now.Before(r.replayUntil) {
+		m.Status = "running"
+		if !c.WindowHidden() {
+			c.After(r.replayUntil.Sub(now))
+		}
+	}
+	o := card.ToolCallOptions{Name: galleryText(c.Locale(), "callHeadRecapName"), NameWidth: nameWidth, Icon: icons.BookOpenText(), Summary: m.Provider,
+		Status: galleryText(c.Locale(), inventoryStatus(m))}
+	applyToolCallOutcome(c, &o, m.Status)
+	if o.Busy || m.Status == "starting" || m.Status == "submitted" {
+		o.Busy, o.HideStatusText = true, true
+		o.Summary = galleryText(c.Locale(), "callRecapGenerating")
+		o.Status = galleryText(c.Locale(), "callBusy")
+	} else if m.Status == "completed" && hasSummary {
+		o.Summary, o.ExpandedSummary = m.recap.Summary, m.Provider
+		if playable {
+			o.Elapsed = toolCallElapsed(duration)
+		}
+		o.Detail = func() {
+			ui.Text(c, m.recap.Summary).FillWidth().MinWidth(0).FontSize(14).LineHeight(1.5).Selectable().PreserveSpaces()
+			if strings.TrimSpace(m.recap.Next) == "" && !playable {
+				return
+			}
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(7).Children(func() {
+				if strings.TrimSpace(m.recap.Next) != "" {
+					ui.Text(c, "Next").FontSize(11).FontWeight(600).TextColor(c.Theme().TextMuted)
+					ui.Text(c, m.recap.Next).MinWidth(0).Grow(1).FontSize(13).Selectable().PreserveSpaces()
+				} else {
+					ui.Box(c).Grow(1)
+				}
+				if playable {
+					label := galleryText(c.Locale(), "callRecapReplay")
+					button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Shrink(0).Size(26, 26).Tooltip(label).OnClick(func() { r.restart = true })
+				}
+			})
+		}
+	} else if m.Status == "completed" {
+		o.Summary = galleryText(c.Locale(), "callRecapMissing")
+	} else if m.Status == "interrupted" {
+		o.Status = galleryText(c.Locale(), "tcInterrupted")
+	} else if m.Status == "unknown" || m.Status == "" {
+		o.Status = galleryText(c.Locale(), "tcUnknown")
+		o.StatusIcon = icons.CircleDashed()
+	}
+	card.Recap(c, &r.reading, o)
+}

@@ -164,6 +164,60 @@ func TestColumnLayoutCatalogAndHostUpdates(t *testing.T) {
 	}
 }
 
+func TestColumnLayoutNativeDragKeepsHiddenSlotAcrossFixedColumn(t *testing.T) {
+	catalog := []ui.TableColumn{
+		{ID: "fixed", Title: "Fixed", Width: 70, Fixed: true},
+		{ID: "name", Title: "Name", Width: 90},
+		{ID: "owner", Title: "Owner", Width: 90},
+		{ID: "due", Title: "Due", Width: 90, Sortable: true},
+		{ID: "score", Title: "Score", Width: 90, Sortable: true},
+	}
+	hidden := map[string]bool{"owner": true}
+	hostOrder := []string{"name", "owner", "fixed", "due", "score"}
+	sort := ui.SortOrder{Column: "score"}
+	list := ui.ListState{Columns: ui.TableLayout{Order: slices.Clone(hostOrder)}, Sort: &sort}
+	var projection table.ColumnLayout
+	tt := ui.NewTester(func(c *ui.Context) {
+		columns := projection.Project(&list.Columns, catalog, hidden)
+		table.Table(c, &list, columns, 1, func(_, col int) {
+			ui.Text(c, "value:"+columns[col].ID)
+		}, table.TableOptions{Label: "Records"}).Fill()
+	}, 520, 200)
+	header := func(title string) ui.Rect {
+		t.Helper()
+		a, ok := tt.AccessByRole(ui.RoleColumnHeader, title)
+		if !ok {
+			t.Fatalf("missing header %q", title)
+		}
+		return a.Bounds
+	}
+	if !slices.Equal(list.Columns.Order, hostOrder) || header("Fixed").X >= header("Name").X {
+		t.Fatalf("complete host order or native fixed placement lost: %v", list.Columns.Order)
+	}
+	h := header("Due")
+	x, y := h.X+20, h.Y+h.H/2
+	tt.Press(x, y)
+	tt.Move(x+60, y)
+	want := []string{"name", "owner", "fixed", "score", "due"}
+	if !slices.Equal(list.Columns.Order, want) {
+		t.Errorf("drag frame retained %v, want %v", list.Columns.Order, want)
+	}
+	tt.Release(x+60, y)
+	delete(hidden, "owner")
+	tt.Frame()
+	previous := float32(-1)
+	for _, title := range []string{"Fixed", "Name", "Owner", "Score", "Due"} {
+		x := header(title).X
+		if x <= previous {
+			t.Fatalf("restored column %q is out of order at x=%v (previous x=%v)", title, x, previous)
+		}
+		previous = x
+	}
+	if sort != (ui.SortOrder{Column: "score"}) {
+		t.Fatalf("header drag also sorted: %+v", sort)
+	}
+}
+
 // ExampleColumnLayout shows the native callback boundary: its integer indexes
 // always address the projected catalog slice, even after native header drags.
 func ExampleColumnLayout() {

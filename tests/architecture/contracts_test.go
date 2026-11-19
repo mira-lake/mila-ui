@@ -94,6 +94,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/checkboxcard":                 {"ui/checkbox": true},
 	"ui/toggle":                       {"ui/button": true, "ui/checkbox": true, "ui/status": true},
 	"ui/breadcrumb":                   {"ui/menu": true},
+	"ui/card":                         {"ui/toolbar": true},
 	"ui/colorpicker":                  {"ui/surface": true},
 	"ui/checklist":                    {"ui/surface": true},
 	"ui/hovercard":                    {"ui/surface": true},

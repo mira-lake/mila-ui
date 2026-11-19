@@ -14,11 +14,33 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestFileTreeIconReferenceOpensFirst(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/file-tree")
+	tt := ui.NewTester(s.View, 1440, 900)
+	if !tt.HasText("main.go") || !tt.HasText("script.py") {
+		t.Fatal("file tree module does not open on the icon reference")
+	}
+	entry, ok := LookupCatalogCode("FileTree-01")
+	if !ok || entry.ID != "file-tree-icons" || entry.NavigationOrder != 1 {
+		t.Fatalf("wrong icon reference registration: %+v", entry)
+	}
+	s.RestoreBrowserLocation("#components/FileTree-01")
+	tt.Frame()
+	for _, label := range []string{"main.go", "script.py", "go.mod", ".gitignore", "data.unknown"} {
+		if !tt.HasText(label) {
+			t.Errorf("icon reference is missing %q", label)
+		}
+	}
+}
+
 func TestFileTreeGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 	for index, id := range fileTreeIDs {
-		code := fmt.Sprintf("FileTree-%02d", index+1)
+		code := fmt.Sprintf("FileTree-%02d", index+2)
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id || entry.NavigationModule != "文件树" {
+		if !ok || entry.ID != id || entry.Index != 307+index || entry.NavigationOrder != index+2 || entry.NavigationModule != "文件树" {
 			t.Fatalf("wrong file tree registration: %+v", entry)
 		}
 		for _, width := range []int{390, 1440} {
@@ -95,7 +117,7 @@ func TestFileTreeRevealSettingUsesContentWidth(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/FileTree-04")
+	s.RestoreBrowserLocation("#components/FileTree-05")
 	tt := ui.NewTester(s.View, 1440, 900)
 	r, ok := tt.Find("定位 accessibility.md")
 	if !ok || r.W > 300 {
@@ -215,7 +237,7 @@ func TestFileTreeCatalogRenameUndoSurvivesDetailVisit(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components?q=FileTree-06")
+	s.RestoreBrowserLocation("#components?q=FileTree-07")
 	tt := ui.NewTester(s.View, 1440, 1000)
 	if err := tt.Click("theme.go"); err != nil {
 		t.Fatal(err)
@@ -236,7 +258,7 @@ func TestFileTreeCatalogRenameUndoSurvivesDetailVisit(t *testing.T) {
 	if s.FileTrees.Previews[7] != nil {
 		t.Fatal("hidden catalog initialized an unvisited large file tree")
 	}
-	s.RestoreBrowserLocation("#components?q=FileTree-06")
+	s.RestoreBrowserLocation("#components?q=FileTree-07")
 	tt.Frame()
 	if !tt.HasText("名称") {
 		t.Fatal("catalog rename editor was not retained")
@@ -249,5 +271,37 @@ func TestFileTreeCatalogRenameUndoSurvivesDetailVisit(t *testing.T) {
 	d := s.FileTrees.Previews[5]
 	if got := d.Tree.Nodes[0].Children[0].Name; got != "theme.go" || d.Last != "rename · /workspace/mila-ui/src/theme.go" {
 		t.Fatalf("catalog visit discarded native rename undo: %s; result=%s", got, d.Last)
+	}
+}
+
+func TestFileTreeGalleryMoveRejectsNameCollision(t *testing.T) {
+	d := newFileTreeDemo(5)
+	tt := ui.NewTester(func(c *ui.Context) { renderFileTree(c, 5, d) }, 500, 500)
+	if err := tt.Click("theme.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyF2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("logo.svg")
+	tt.Key(0, ui.KeyEnter)
+	moving, ok := tt.Find("logo.svg")
+	target, targetOK := tt.Find("assets")
+	if !ok || !targetOK {
+		t.Fatal("missing drag endpoints after rename")
+	}
+	x, y := moving.X+80, moving.Y+moving.H/2
+	tx, ty := target.X+80, target.Y+target.H/2
+	tt.Press(x, y)
+	tt.Move(x+8, y)
+	tt.Move(tx, ty)
+	tt.Release(tx, ty)
+	if got := d.Tree.Nodes[0].Children[0].Path; got != "/workspace/mila-ui/src/logo.svg" {
+		t.Fatalf("collision moved the source: %q", got)
+	}
+	if children := d.Tree.Nodes[2].Children; len(children) != 1 || children[0].ID != "logo.svg" {
+		t.Fatalf("collision changed the destination: %v", children)
+	}
+	if !tt.HasText("已存在同名文件。") {
+		t.Fatal("move did not surface the host rejection")
 	}
 }

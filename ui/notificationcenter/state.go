@@ -25,12 +25,14 @@ const (
 )
 
 // Item is a host-supplied fact. ID must be nonempty and unique. Icon is read-only.
-// Time is already formatted by the host; no clock or time polling is started.
+// Group optionally names a section header (such as "Today" or "Earlier"); adjacent
+// visible items with the same Group share one header. Time is already formatted by
+// the host; no clock or time polling is started.
 type Item struct {
-	ID, Title, Preview, Detail, Time, Action string
-	Icon                                     *ui.SVG
-	Read                                     bool
-	Tone                                     Tone
+	ID, Title, Preview, Detail, Time, Action, Group string
+	Icon                                            *ui.SVG
+	Read                                            bool
+	Tone                                            Tone
 }
 
 // Intent is one atomic request over IDs captured at activation time.
@@ -57,6 +59,7 @@ type State struct {
 	unread, readIDs  []string
 	trigger, filter  ui.Handle
 	markAll, clear   ui.Handle
+	header, footer   ui.Handle
 	viewport         ui.Handle
 	revealID         string
 	revealFinal      bool

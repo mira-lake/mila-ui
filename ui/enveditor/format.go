@@ -3,6 +3,7 @@ package enveditor
 import (
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -114,8 +115,9 @@ func Format(pairs []Pair) (string, error) {
 // \r and \t escapes; single quotes are literal. Unquoted inline comments start
 // at # preceded by whitespace. Unquoted quotes/backslashes and trailing quoted
 // garbage are rejected. Names must be unique. Dollars and command-like text
-// remain literal: there is no interpolation or execution. On failure no pairs
-// are returned, and Problem locates the first error for correction.
+// remain literal: there is no interpolation or execution. Parse checks for
+// invalid text before parsing assignments. On failure it returns no pairs and
+// a Problem with the location of the detected error.
 func Parse(text string) ([]Pair, error) {
 	p := envParser{text: strings.ReplaceAll(text, "\r\n", "\n"), line: 1, column: 1}
 	if line, column := invalidTextLocation(p.text); line != 0 {
@@ -144,10 +146,12 @@ func Parse(text string) ([]Pair, error) {
 		if p.peek() != '=' {
 			return nil, &Problem{Line: line, Column: column, Code: "assignment"}
 		}
-		key := strings.TrimSpace(p.text[start:p.i])
+		rawKey := strings.TrimRightFunc(p.text[start:p.i], unicode.IsSpace)
+		key := strings.TrimLeftFunc(rawKey, unicode.IsSpace)
 		if strings.HasPrefix(key, "export ") || strings.HasPrefix(key, "export\t") {
-			key = strings.TrimSpace(key[6:])
+			key = strings.TrimLeftFunc(key[6:], unicode.IsSpace)
 		}
+		column += utf8.RuneCountInString(rawKey[:len(rawKey)-len(key)])
 		if !ValidName(key) {
 			return nil, &Problem{Line: line, Column: column, Code: "name", Key: key}
 		}

@@ -21,12 +21,13 @@ type ColumnLayout struct {
 // slice's columns[col].ID in native cell and HeaderCell callbacks.
 //
 // Call before every Table build, including while all columns are visible. Native
-// drags report a visible-only order: those IDs replace their previous slots,
-// leaving hidden IDs in their slots. Host changes to layout.Order use the same
-// subset rule; a complete order replaces all slots. Fixed columns retain native
-// placement. Existing catalog IDs keep their order, removed IDs are forgotten,
-// and new IDs append in catalog order. Widths and the host's hidden map are never
-// modified, including entries for removed IDs. Prune those explicitly if needed.
+// drags report a visible-only order. A partial order permutes only the slots
+// of the movable IDs it names. Host changes to layout.Order use the same rule.
+// A complete order replaces all retained slots. Fixed columns retain native
+// placement on screen. Existing catalog IDs keep their order, removed IDs are
+// forgotten, and new IDs append in catalog order. Widths and the host's hidden
+// map are never modified, including entries for removed IDs. Prune those
+// explicitly if needed.
 // Required columns and defaults are host policy: omit required IDs from hidden.
 func (s *ColumnLayout) Project(layout *ui.TableLayout, catalog []ui.TableColumn, hidden map[string]bool) []ui.TableColumn {
 	// Native pointer/animation frames usually change neither catalog nor order.
@@ -56,13 +57,13 @@ func (s *ColumnLayout) sameCatalog(catalog []ui.TableColumn) bool {
 }
 
 func (s *ColumnLayout) reconcile(layout *ui.TableLayout, catalog []ui.TableColumn) {
-	known := make(map[string]bool, len(catalog))
+	fixedByID := make(map[string]bool, len(catalog))
 	for _, col := range catalog {
-		known[col.ID] = true
+		fixedByID[col.ID] = col.Fixed
 	}
 	order := make([]string, 0, len(catalog))
 	for _, id := range s.order {
-		if known[id] {
+		if _, known := fixedByID[id]; known {
 			order = append(order, id)
 		}
 	}
@@ -74,10 +75,23 @@ func (s *ColumnLayout) reconcile(layout *ui.TableLayout, catalog []ui.TableColum
 	var requested []string
 	named := make(map[string]bool, len(layout.Order))
 	for _, id := range layout.Order {
-		if known[id] && !named[id] {
+		if _, known := fixedByID[id]; known && !named[id] {
 			requested = append(requested, id)
 			named[id] = true
 		}
+	}
+	if len(requested) < len(catalog) {
+		// Native orders include fixed columns at their projected screen positions.
+		// Letting them take a movable slot can shift an undragged column past a hidden one.
+		movable := requested[:0]
+		for _, id := range requested {
+			if fixedByID[id] {
+				delete(named, id)
+			} else {
+				movable = append(movable, id)
+			}
+		}
+		requested = movable
 	}
 	at := 0
 	for i, id := range order {

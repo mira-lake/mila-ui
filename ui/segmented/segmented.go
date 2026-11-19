@@ -1,10 +1,11 @@
 package segmented
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // SegmentOption is one exclusive choice. IDs must be nonempty and unique;
@@ -59,8 +60,16 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		c.Key("choices")
 		segmentedTrack(c, o).Children(func() {
 			for _, option := range options {
+				binding := selected
+				if option.Disabled {
+					// RadioBase processes queued input before the item's
+					// Disabled option is applied. Isolate that input from
+					// the host while still showing its current selection.
+					snapshot := *selected
+					binding = &snapshot
+				}
 				c.Key(option.ID)
-				item := segmentedItemGeometry(ui.RadioBase(c, selected, T(option.ID)), o, innerRadius).
+				item := segmentedItemGeometry(ui.RadioBase(c, binding, T(option.ID)), o, innerRadius).
 					Label(option.Label).Description(option.Description).Disabled(o.Disabled || option.Disabled).FocusRingOffset(-3)
 				if o.IconOnly {
 					item.Tooltip(option.Label)

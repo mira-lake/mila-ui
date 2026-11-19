@@ -20,7 +20,7 @@ type State struct {
 	source                 []Variable
 	next                   uint64
 	resync                 bool
-	focus                  string
+	focus                  rowFocus
 	add, paste, pasteInput ui.Handle
 	importing              bool
 	pasteText, importError string
@@ -29,6 +29,10 @@ type State struct {
 type rowState struct {
 	key, value             string
 	keyHandle, valueHandle ui.Handle
+}
+
+type rowFocus struct {
+	targetID, removedID string
 }
 
 func (s *State) sync(values []Variable) {

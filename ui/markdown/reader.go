@@ -76,7 +76,7 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 		s.outline.cursor = 0
 		original := s.Native.Block
 		s.Native.Block = func(c *ui.Context, d *parser.Document, i int) bool {
-			s.trackHeading(c, d, i)
+			s.outline.trackHeading(c, d, i)
 			if original != nil {
 				return original(c, d, i)
 			}
@@ -145,6 +145,7 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 		}
 	})
 	if o.TrackHeadings {
+		s.outline.finishMarkers()
 		afterReaderLayout(c, s)
 	}
 	return view

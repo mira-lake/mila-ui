@@ -32,8 +32,8 @@ type Options struct {
 // Editor builds compact paired native editors with stable row identities.
 // Set a stable c.Key before calling and supply unique, nonempty Variable IDs.
 // The host owns data and adoption; State owns only native bindings and the
-// temporary import text. New rows focus their key after adoption; removal
-// focuses the preceding key, then the next key, then Add variable.
+// temporary import text. New rows focus their key after adoption. Adopted
+// removal focuses the preceding key, then the next key, then Add variable.
 // External updates reuse surviving editors; only actually changed text is
 // synchronized, leaving unrelated selection, composition and undo intact.
 // Returned layout is valid only during this build.
@@ -53,6 +53,12 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 	}
 	writable := o.OnChange != nil && !o.ReadOnly && !o.Disabled
 	idsOK := validIDs(values)
+	showImport := o.Environment && s.importing && writable && idsOK
+	focus := s.focus
+	s.focus = rowFocus{}
+	if !writable || !idsOK || s.rows[focus.removedID] != nil {
+		focus = rowFocus{}
+	}
 	emit := func(next []Variable) {
 		if writable {
 			s.resync = true
@@ -107,9 +113,8 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							c.Key("key")
 							input.Input(c, &r.key, input.InputOptions{Label: label, Placeholder: "KEY", Size: button.Small, ReadOnly: !writable, Invalid: keyInvalid}).Bind(&r.keyHandle).
 								OnChange(func() { emit(s.snapshot(values)) })
-							if s.focus == v.ID {
+							if focus.targetID == v.ID {
 								r.keyHandle.Focus(c)
-								s.focus = ""
 							}
 						})
 						c.Key("value-slot")
@@ -128,10 +133,9 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 						button.IconButton(c, text("Remove")+": "+label, icons.Trash2(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}).OnClick(func() {
 							next := s.snapshot(values)
 							next = append(next[:i:i], next[i+1:]...)
+							s.focus = rowFocus{removedID: v.ID}
 							if len(next) > 0 {
-								s.focus = next[max(0, i-1)].ID
-							} else {
-								s.focus = "@add"
+								s.focus.targetID = next[max(0, i-1)].ID
 							}
 							emit(next)
 						})
@@ -148,7 +152,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				})
 			}
 		})
-		if o.Environment && s.importing && writable {
+		if showImport {
 			c.Key("import")
 			importPanel(c, s, values, emit)
 		}
@@ -159,16 +163,15 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				next := s.snapshot(values)
 				id := s.id(next)
 				next = append(next, Variable{ID: id})
-				s.focus = id
+				s.focus = rowFocus{targetID: id}
 				emit(next)
 			})
-			if s.focus == "@add" {
+			if focus.removedID != "" && focus.targetID == "" {
 				s.add.Focus(c)
-				s.focus = ""
 			}
 			if o.Environment {
 				c.Key("paste")
-				button.Button(c, text("Paste"), button.ButtonOptions{Icon: icons.ClipboardPaste(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.paste).Expanded(s.importing).OnClick(func() {
+				button.Button(c, text("Paste"), button.ButtonOptions{Icon: icons.ClipboardPaste(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.paste).Expanded(showImport).OnClick(func() {
 					s.importing = !s.importing
 					s.importError = ""
 					if s.importing {
@@ -247,6 +250,7 @@ func importPanel(c *ui.Context, s *State, values []Variable, emit func([]Variabl
 				}
 				if len(parsed) == 0 {
 					s.importError = text("EmptyImport")
+					s.pasteInput.Focus(c)
 					return
 				}
 				next := s.snapshot(values)

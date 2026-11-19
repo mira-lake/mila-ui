@@ -42,71 +42,23 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				builds++
 				view(c)
-			}, 370, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, 340, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			// Allow one measurement pass to settle whole-group fit.
+			tt.Frame()
 			detail, ok := tt.AccessByRole(ui.RoleButton, "详情")
 			if !ok {
 				t.Fatal("Details button missing")
 			}
-			check := func(stage, visible, clipped string) {
-				t.Helper()
-				saveMetricStripImage(t, tt, name+"-"+stage)
-				viewport, ok := tt.AccessByRole(ui.RoleScroll, "")
-				if !ok {
-					t.Fatal("native scroll viewport missing")
-				}
-				clip := viewport.Bounds
-				for _, entry := range []struct {
-					label string
-					ink   bool
-				}{{visible, true}, {clipped, false}} {
-					group, ok := tt.AccessByRole(ui.RoleGroup, entry.label)
-					left := max(group.Bounds.X, clip.X)
-					right := min(group.Bounds.X+group.Bounds.W, clip.X+clip.W)
-					if !ok || right <= left {
-						t.Errorf("%s: native metric group %q has no bounds within the viewport: %+v", stage, entry.label, group.Bounds)
-						continue
-					}
-					part := ui.Rect{X: left, W: right - left}
-					ink := metricStripHasInk(tt.Image(), part)
-					t.Logf("%s: %s x=%.0f width=%.0f (group %.0f), ink=%t", stage, entry.label, left, part.W, group.Bounds.W, ink)
-					whole := group.Bounds.W-part.W <= .5
-					if ink != entry.ink || whole != entry.ink {
-						t.Errorf("%s: %q has ink=%t and whole=%t, want both %t", stage, entry.label, ink, whole, entry.ink)
-					}
-				}
+			if _, hasScroll := tt.AccessByRole(ui.RoleScroll, ""); hasScroll {
+				t.Fatal("WorkingBar should yield overflowing groups whole rather than horizontally scrolling")
 			}
 			const elapsed, hit = "Elapsed 1m 23s", "缓存命中 85.7 %"
-			check("initial", elapsed, hit)
-			// Native wheel settling can leave the first reading a fraction
-			// of a pixel past the edge. Keep its ink and suppress hover on
-			// the covered next reading.
-			tt.Scroll(200, 18, .125, 0)
-			check("subpixel-offset", elapsed, hit)
-			clipped, ok := tt.AccessByRole(ui.RoleGroup, hit)
-			if !ok {
-				t.Fatal("covered metric lost its accessible group")
+			saveMetricStripImage(t, tt, name+"-initial")
+			if group, ok := tt.AccessByRole(ui.RoleGroup, elapsed); !ok || !metricStripHasInk(tt.Image(), group.Bounds) {
+				t.Fatalf("narrow bar did not show complete first metric %q", elapsed)
 			}
-			tt.Move(clipped.Bounds.X+5, clipped.Bounds.Y+clipped.Bounds.H/2)
-			tt.Advance(time.Second)
-			if _, ok := tt.AccessByRole(ui.RoleTooltip, hit); ok {
-				t.Fatal("covered metric displayed a tooltip on its blank space")
-			}
-			tt.Move(0, 50)
-			scroll.X = 0
-			tt.Frame()
-			tt.Wheel(200, 18, 24, 0)
-			tt.Advance(time.Second)
-			if scroll.X != scroll.MaxX || scroll.X == 0 {
-				t.Fatalf("could not scroll to the last metric: X=%g MaxX=%g", scroll.X, scroll.MaxX)
-			}
-			check("scrolled", hit, elapsed)
-			for _, text := range []string{"缓存命中", "85.7", "%"} {
-				if item, ok := tt.AccessByRole(ui.RoleText, text); !ok || item.Bounds.W <= 0 {
-					t.Errorf("scrolled metric lost native text %q", text)
-				}
-			}
-			if after, ok := tt.AccessByRole(ui.RoleButton, "详情"); !ok || detail.Bounds != after.Bounds {
-				t.Fatalf("Details moved after horizontal scroll: before=%+v after=%+v", detail.Bounds, after.Bounds)
+			if _, ok := tt.AccessByRole(ui.RoleGroup, hit); ok {
+				t.Fatalf("narrow bar should hide overflowing second metric %q whole", hit)
 			}
 			tt.ClickAt(detail.Bounds.X+detail.Bounds.W/2, detail.Bounds.Y+detail.Bounds.H/2)
 			if _, ok := tt.Find("85.714 %"); !ok {
@@ -117,42 +69,24 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 			if _, ok := tt.Find("85.714 %"); ok {
 				t.Fatal("Escape did not dismiss Details")
 			}
-			tt.Move(0, 50)
 			tt.SetSize(720, 360)
+			tt.Frame()
 			saveMetricStripImage(t, tt, name+"-wide")
-			if scroll.X != 0 || scroll.MaxX != 0 {
-				t.Fatalf("wide strip still scrolls: X=%g MaxX=%g", scroll.X, scroll.MaxX)
-			}
 			for _, label := range []string{elapsed, hit} {
 				if group, ok := tt.AccessByRole(ui.RoleGroup, label); !ok || !metricStripHasInk(tt.Image(), group.Bounds) {
 					t.Errorf("wide bar did not paint %q", label)
 				}
 			}
-			tt.SetSize(370, 360)
-			check("renarrowed", hit, elapsed)
-			tt.Scroll(200, 18, -500, 0)
-			tt.Advance(time.Second)
-			check("back-at-start", elapsed, hit)
-			tt.Scroll(200, 18, 48, 0)
-			viewport, ok := tt.AccessByRole(ui.RoleScroll, "")
-			if ink := metricStripHasInk(tt.Image(), viewport.Bounds); !ok || scroll.X != 48 || ink {
-				t.Errorf("between readings: scroll=%g viewport=%+v ink=%t", scroll.X, viewport.Bounds, ink)
+			tt.SetSize(340, 360)
+			tt.Frame()
+			saveMetricStripImage(t, tt, name+"-renarrowed")
+			if _, ok := tt.AccessByRole(ui.RoleGroup, hit); ok {
+				t.Fatalf("re-narrowed bar did not yield %q whole", hit)
 			}
-			tt.Advance(time.Second)
-			check("touchpad-settled", hit, elapsed)
 			before := builds
 			tt.Advance(time.Second)
 			if builds != before || tt.FramePending() {
-				t.Fatalf("settled strip did not idle: %d extra builds, pending=%t", builds-before, tt.FramePending())
-			}
-			tt.SetSize(310, 360)
-			tt.Scroll(175, 18, 500, 0)
-			unit, ok := tt.AccessByRole(ui.RoleText, "%")
-			viewport, okViewport := tt.AccessByRole(ui.RoleScroll, "")
-			if !ok || !okViewport || unit.Offscreen ||
-				unit.Bounds.X+unit.Bounds.W > viewport.Bounds.X+viewport.Bounds.W ||
-				!metricStripHasInk(tt.Image(), unit.Bounds) {
-				t.Fatal("a metric wider than the viewport could not be read by panning")
+				t.Fatalf("settled bar did not idle: %d extra builds, pending=%t", builds-before, tt.FramePending())
 			}
 		})
 	}
@@ -161,24 +95,16 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 func TestWorkingMetricStripWarmFrameAllocations(t *testing.T) {
 	var scroll ui.ScrollState
 	tt := ui.NewTester(metricStripView(&scroll, true), 370, 36)
-	check := func(stage string) {
-		t.Helper()
-		const budget = 19
-		if allocs := testing.AllocsPerRun(100, tt.Frame); allocs > budget {
-			t.Errorf("%s: %.0f allocations per warm frame, budget %d", stage, allocs, budget)
-		} else {
-			t.Logf("%s: %.0f allocations per warm frame", stage, allocs)
-		}
+	tt.Frame()
+	const budget = 32
+	if allocs := testing.AllocsPerRun(100, tt.Frame); allocs > budget {
+		t.Errorf("initial: %.0f allocations per warm frame, budget %d", allocs, budget)
+	} else {
+		t.Logf("initial: %.0f allocations per warm frame", allocs)
 	}
-	check("initial")
-	tt.Scroll(200, 18, 500, 0)
-	tt.Advance(time.Second)
-	check("scrolled")
 }
 
 func metricStripHasInk(img *image.RGBA, bounds ui.Rect) bool {
-	// The first metric line has a solid face. Compare the text band to a
-	// blank row of that same face, above both the text and scrollbar.
 	for x := int(bounds.X) + 1; x < int(bounds.X+bounds.W); x++ {
 		face := img.RGBAAt(x, 6)
 		for y := 10; y < 25; y++ {

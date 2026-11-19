@@ -1,0 +1,397 @@
+package gallery
+
+import (
+	_ "embed"
+	"encoding/json"
+	"maps"
+	"math"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/markdown"
+)
+
+//
+//go:embed recordings/tool-session.json
+var toolSessionJSON []byte
+
+//go:embed recordings/menu-session.json
+var menuSessionJSON []byte
+
+//go:embed recordings/navigation-review.json
+var navigationReviewJSON []byte
+
+type sessionEntry struct {
+	Line      int
+	Turn      string `json:"turn_id"`
+	Started   *int64 `json:"started_at_ms"`
+	Completed *int64 `json:"completed_at_ms"`
+	Item      sessionItem
+}
+
+type parsedSessionCommand struct{ Type, Path, Query string }
+
+type sessionItem struct {
+	ID, Type, Status, Cwd string
+	Server, Tool, Path    string
+	Arguments, Result     json.RawMessage
+	Command               []string
+	Parsed                []parsedSessionCommand `json:"parsed_cmd"`
+	Output                *string                `json:"aggregated_output"`
+	Exit                  *int                   `json:"exit_code"`
+	Duration              *struct{ Secs, Nanos int64 }
+	Changes               map[string]struct {
+		Type, Content string
+		Diff          string `json:"unified_diff"`
+		MovePath      string `json:"move_path"`
+	}
+	Stdout, Stderr string
+	Summary        []string `json:"summary_text"`
+	Content        []struct{ Text string }
+}
+
+var (
+	directorySession = readSession(toolSessionJSON)
+	menuSession      = readSession(menuSessionJSON)
+	navigationReview = readSession(navigationReviewJSON)
+)
+
+func readSession(data []byte) []sessionEntry {
+	var entries []sessionEntry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		panic(err)
+	}
+	return entries
+}
+
+type sessionRowState struct {
+	open   bool
+	blocks map[string]*sessionBlock
+	reader *markdown.MarkdownState
+}
+
+type sessionBlock struct {
+	codeblock.CodeBlockState
+	inferredLanguage string
+}
+
+func snapshotLanguage(value string) string {
+	content := strings.TrimSpace(value)
+	switch {
+	case strings.HasPrefix(content, "diff --git "):
+		return "diff"
+	case (strings.HasPrefix(content, "{") || strings.HasPrefix(content, "[")) && json.Valid([]byte(content)):
+		return "json"
+	}
+	return ""
+}
+
+// Keep the reader and its scroll position with this invocation across disclosures.
+func (s *sessionRowState) reasoning(c *ui.Context, source string, streaming bool) {
+	if source == "" {
+		return
+	}
+	if s.reader == nil {
+		s.reader = &markdown.MarkdownState{}
+	}
+	ui.Scroll(c.Key("summary")).FillWidth().MinWidth(0).MaxHeight(300).TrackScroll(&s.reader.Scroll).Children(func() {
+		markdown.MarkdownReader(c.Key("text"), s.reader, source, markdown.MarkdownReaderOptions{
+			Label: galleryText(c.Locale(), "callHeadApproachName"), HideHeader: true, BodySize: 13, Streaming: streaming,
+		})
+	})
+}
+
+func sessionRunning(status string) bool {
+	return status == "running" || status == "inProgress" || status == "in_progress"
+}
+
+func (s *sessionRowState) input(c *ui.Context, key, language, value string) {
+	s.block(c, key, galleryText(c.Locale(), "callInputBlock"), language, value, true)
+}
+
+func (s *sessionRowState) feedback(c *ui.Context, key, language, value string) {
+	s.block(c, key, galleryText(c.Locale(), "callFeedbackBlock"), language, value, false)
+}
+
+func (s *sessionRowState) block(c *ui.Context, key, title, language, value string, wrap bool) {
+	s.renderBlock(c, key, value, wrap, codeblock.CodeBlockOptions{Title: title, Language: language})
+}
+
+func (s *sessionRowState) renderBlock(c *ui.Context, key, value string, wrap bool, options codeblock.CodeBlockOptions) {
+	if s.blocks == nil {
+		s.blocks = make(map[string]*sessionBlock)
+	}
+	multiline := strings.Contains(strings.TrimSuffix(value, "\n"), "\n")
+	state := s.blocks[key]
+	if state == nil {
+		state = &sessionBlock{}
+		state.Wrap, state.LineNumbers = wrap, multiline
+		s.blocks[key] = state
+	}
+	if state.Source() != value {
+		state.inferredLanguage = snapshotLanguage(value)
+	}
+	if options.Language == "" {
+		options.Language = state.inferredLanguage
+	}
+	options.Controls, options.Copy, options.MaxHeight = true, true, 300
+	codeblock.CodeBlock(c.Key(key), &state.CodeBlockState, value, options)
+}
+
+// A combined read has one source language only when every path agrees.
+func (i *sessionItem) readLanguage() string {
+	if len(i.Parsed) == 0 || i.Status != "completed" || (i.Exit != nil && *i.Exit != 0) {
+		return ""
+	}
+	var language string
+	for _, command := range i.Parsed {
+		if command.Type != "read" {
+			return ""
+		}
+		l := editor.LanguageFor(command.Path)
+		if l == nil || (language != "" && l.Name != language) {
+			return ""
+		}
+		language = l.Name
+	}
+	return language
+}
+
+// A receipt without a payload still occupies its place below the call.
+func toolCallNotice(c *ui.Context, title, message string) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(28).Padding(4, 8).Gap(10).AlignItems(ui.Center).
+		Border(1, t.Border.Alpha(.64)).Radius(5).Children(func() {
+		ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
+		ui.Text(c, message).FontSize(12).TextColor(t.TextMuted).MinWidth(0)
+	})
+}
+
+func (i *sessionItem) shellCommand() string {
+	if len(i.Command) == 3 && (i.Command[1] == "-c" || i.Command[1] == "-lc") {
+		return i.Command[2]
+	}
+	return strings.Join(i.Command, " ")
+}
+
+// Ignore plain shell environment assignments in the visual summary only.
+var sessionEnvPrefix = regexp.MustCompile(`^([A-Za-z_][A-Za-z_0-9]*=[^[:space:]"';|&()]+[[:blank:]]+)+`)
+
+func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
+	i := &entry.Item
+	text := func(k string) string { return galleryText(locale, k) }
+	o := card.ToolCallOptions{Name: text("callCommand"), Icon: icons.Terminal()}
+	if i.Status == "completed" {
+		o.Succeeded, o.Status = true, text("callDone")
+	}
+	var elapsed time.Duration
+	if i.Duration != nil {
+		elapsed = time.Duration(i.Duration.Secs)*time.Second + time.Duration(i.Duration.Nanos)
+	} else if entry.Started != nil && entry.Completed != nil {
+		elapsed = time.Duration(*entry.Completed-*entry.Started) * time.Millisecond
+	}
+	if elapsed >= 100*time.Millisecond {
+		o.Elapsed = toolCallElapsed(elapsed)
+	} else if elapsed > 0 {
+		o.Elapsed = "<0.1 s"
+	}
+	switch i.Type {
+	case "CommandExecution":
+		o.Summary = strings.TrimSpace(i.shellCommand())
+		// The last line of the captured shell script usually carries the operation,
+		// after any environment setup. The reader always has the full command.
+		if n := strings.LastIndexByte(o.Summary, '\n'); n >= 0 {
+			o.Summary = o.Summary[n+1:]
+		}
+		o.Summary = sessionEnvPrefix.ReplaceAllString(o.Summary, "")
+		o.Summary = strings.TrimPrefix(o.Summary, "python3 scripts/build_job.py -- ")
+		if len(i.Parsed) > 1 && i.Parsed[0].Type == "search" && i.commandCategory() == "search" {
+			o.Name, o.Icon = text("callTraceSearch"), icons.Search()
+			if query := i.Parsed[0].Query; query != "" {
+				o.Summary = query
+			}
+		}
+		if len(i.Parsed) > 1 && i.commandCategory() == "read" {
+			o.Name, o.Icon = text("callTraceRead"), icons.FileText()
+			paths := make(map[string]bool)
+			for _, p := range i.Parsed {
+				paths[p.Path] = true
+			}
+			o.Summary = galleryText(locale, "callSessionFiles", map[string]any{"file": i.Parsed[0].Path, "count": len(paths)})
+		}
+		if len(i.Parsed) == 1 {
+			p := i.Parsed[0]
+			switch p.Type {
+			case "read":
+				o.Name, o.Icon, o.Summary = text("callTraceRead"), icons.FileText(), p.Path
+			case "search":
+				o.Name, o.Icon = text("callTraceSearch"), icons.Search()
+				if p.Query != "" {
+					o.Summary = p.Query
+				}
+			case "list_files":
+				o.Name, o.Icon = text("callHeadListName"), icons.Folder()
+				if p.Path != "" {
+					o.Summary = p.Path
+				}
+			}
+		}
+	case "McpToolCall":
+		o.Name, o.Icon, o.Summary = text("callHeadMcpName"), icons.Plug(), i.Server+"."+i.Tool
+	case "ImageView":
+		o.Name, o.Icon, o.Summary = text("callHeadImageViewName"), icons.Image(), i.Path
+		o.Succeeded, o.Status = true, text("callInventoryRecorded")
+	case "FileChange":
+		paths := slices.Sorted(maps.Keys(i.Changes))
+		o.Name, o.Icon = text("callHeadEditName"), icons.FilePenLine()
+		if len(paths) == 1 {
+			o.Summary = paths[0]
+		}
+		if len(paths) > 1 {
+			o.Summary = galleryText(locale, "callSessionFiles", map[string]any{"file": paths[0], "count": len(paths)})
+		}
+	case "Reasoning":
+		o.HideStatusText = true
+		o.Name, o.Icon, o.Status = text("callHeadApproachName"), icons.Sparkles(), text("callHeadApproachStatus")
+		if len(i.Summary) > 0 {
+			o.Summary = strings.TrimSpace(strings.Trim(i.Summary[0], "*"))
+		}
+	}
+	stopped, mark := stoppedToolOutcome(i.Status)
+	switch {
+	case sessionRunning(i.Status):
+		o.Busy, o.Status, o.HideStatusText = true, text("callBusy"), true
+	case stopped != "":
+		o.StatusIcon = mark()
+		o.Status, o.Succeeded, o.HideStatusText = text(stopped), false, false
+		if i.Exit != nil && *i.Exit != 0 {
+			o.Status += " · " + galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
+		}
+	case i.Status == "failed" || (i.Exit != nil && *i.Exit != 0):
+		o.Succeeded, o.Failed, o.Status, o.HideStatusText = false, true, text("callSessionFailure"), false
+		if i.Exit != nil && *i.Exit != 0 {
+			o.Status = galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
+		}
+	}
+	return o
+}
+
+func toolCallExit(c *ui.Context, code int) {
+	ui.Text(c, galleryText(c.Locale(), "callSessionExit", map[string]any{"code": code})).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
+}
+
+func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
+	text := func(k string) string { return galleryText(c.Locale(), k) }
+	switch i.Type {
+	case "CommandExecution":
+		row.input(c, "cmd", "sh", i.shellCommand())
+		switch {
+		case i.Output == nil && sessionRunning(i.Status):
+			toolCallNotice(c, text("callFeedbackBlock"), text("callGroupAwaitOutput"))
+		case i.Output == nil:
+			toolCallNotice(c, text("callFeedbackBlock"), text("callOutputUnavailable"))
+		case *i.Output == "":
+			message := "callSessionEmptyOutput"
+			if i.Status == "completed" && (i.Exit == nil || *i.Exit == 0) {
+				message = "callCompletedNoOutput"
+			}
+			toolCallNotice(c, text("callFeedbackBlock"), text(message))
+		default:
+			row.feedback(c, "out", i.readLanguage(), *i.Output)
+		}
+		if i.Exit != nil {
+			toolCallExit(c, *i.Exit)
+		}
+	case "McpToolCall":
+		row.input(c, "arguments", "json", string(i.Arguments))
+		row.feedback(c, "result", "json", string(i.Result))
+	case "ImageView":
+		row.input(c, "path", "", i.Path)
+	case "FileChange":
+		for _, path := range slices.Sorted(maps.Keys(i.Changes)) {
+			change := i.Changes[path]
+			title, body, lang := path, change.Diff, "diff"
+			if change.MovePath != "" {
+				title += " → " + change.MovePath
+			}
+			if change.Type == "add" {
+				title = galleryText(c.Locale(), "callSessionAdded", map[string]any{"file": path})
+			}
+			if change.Type == "add" || change.Type == "delete" {
+				body, lang = change.Content, ""
+				if l := editor.LanguageFor(path); l != nil {
+					lang = l.Name
+				}
+			}
+			row.block(c, path, title, lang, body, false)
+		}
+		if i.Stdout != "" {
+			row.feedback(c, "stdout", "", i.Stdout)
+		}
+		if i.Stderr != "" {
+			row.block(c, "stderr", "stderr", "", i.Stderr, false)
+		}
+	case "Reasoning":
+		row.reasoning(c, strings.Join(i.Summary, "\n\n"), sessionRunning(i.Status))
+	}
+}
+
+// All recorded rows in a locale share one summary column, including when the
+// reader filters the stage down to a single kind of activity.
+func sessionToolNameWidth(c *ui.Context) float32 {
+	var width float32
+	for _, key := range []string{"callTraceRead", "callTraceSearch", "callCommand", "callHeadListName", "callHeadEditName", "callHeadApproachName", "callHeadMcpName", "callHeadImageViewName"} {
+		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), key), Font: c.Theme().Font, Size: 13, Weight: 600})
+		width = max(width, float32(math.Ceil(float64(w))))
+	}
+	return width + 2
+}
+
+func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
+	if d.replay == nil {
+		d.replay = make(map[string]*sessionRowState)
+	}
+	width := sessionToolNameWidth(c)
+	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
+		for _, entry := range entries {
+			i := &entry.Item
+			if i.Type == "AgentMessage" {
+				i.renderMessage(c)
+				continue
+			}
+			row := d.replay[i.ID]
+			if row == nil {
+				row = &sessionRowState{}
+				d.replay[i.ID] = row
+			}
+			entry.renderRow(c, row, width)
+		}
+	})
+}
+
+func (i *sessionItem) renderMessage(c *ui.Context) ui.Element {
+	message := ui.Column(c.Key(i.ID)).FillWidth().MinWidth(0).Padding(8, 0, 4)
+	return message.Children(func() {
+		for index, part := range i.Content {
+			state := ui.Local(message, index, func() markdown.MarkdownState { return markdown.MarkdownState{} })
+			markdown.MarkdownReader(c.Key(index), state, part.Text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
+		}
+	})
+}
+
+func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32) ui.Element {
+	i := &entry.Item
+	o := entry.header(c.Locale())
+	o.NameWidth = width
+	if i.Type != "Reasoning" || slices.ContainsFunc(i.Summary, func(part string) bool { return strings.TrimSpace(part) != "" }) {
+		o.Detail = func() { i.detail(c, row) }
+	}
+	return card.ToolCall(c.Key(i.ID), &row.open, o)
+}

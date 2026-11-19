@@ -84,3 +84,12 @@ func TestUnsupportedTextReportsActualUnicodeLocation(t *testing.T) {
 		t.Fatalf("valid replacement character rejected: %v", err)
 	}
 }
+
+func TestEnvParseReportsNameAfterExportPrefix(t *testing.T) {
+	const text = "A=中文\r\n  export \t数字=value"
+	parsed, err := enveditor.Parse(text)
+	var problem *enveditor.Problem
+	if parsed != nil || !errors.As(err, &problem) || problem.Code != "name" || problem.Line != 2 || problem.Column != 11 {
+		t.Fatalf("Parse(%q) returned %+v, %v; want name at 2:11", text, parsed, err)
+	}
+}

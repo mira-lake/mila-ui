@@ -2,12 +2,13 @@ package heatmap
 
 import (
 	"fmt"
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
-	"time"
 )
 
 // ActivityHeatmapOptions controls a calendar chart. The host owns Label, Unit,
@@ -19,7 +20,7 @@ type ActivityHeatmapOptions struct {
 	Label, Unit string
 	Color       ui.Color
 	Thresholds  [3]float64
-	// CellSize is the square side in DIPs, clamped to 9–32. Zero or nonfinite uses 9.
+	// CellSize is the square side in DIPs, clamped to 9–32. Nonpositive or nonfinite uses 9.
 	CellSize                           float32
 	WeekStartsOn                       time.Weekday // Sunday (default) or Monday.
 	ShowLegend, ReduceMotion, Disabled bool
@@ -33,10 +34,12 @@ type ActivityHeatmapOptions struct {
 const heatmapSweep = 600 * time.Millisecond
 
 type heatmapMotion struct {
-	revision           uint64
+	first              *time.Time // First date in the last immutable snapshot.
+	count              int
+	offset, columns    int
+	pitch, gap         float32
 	colors             [5]ui.Color
 	thresholds         [3]float64
-	week               time.Weekday
 	started            time.Time
 	from, to           [366]ui.Color
 	total              float64
@@ -88,6 +91,41 @@ func heatmapProgress(now, start time.Time, column, columns int, reduced bool) fl
 	return ui.EaseOut(max(0, min(1, progress)))
 }
 
+func (m *heatmapMotion) adopt(s *ActivityHeatmapState, first *time.Time, offset, columns int, colors [5]ui.Color, thresholds [3]float64, now time.Time, reduced bool) {
+	if m.first == first && m.offset == offset && m.colors == colors && m.thresholds == thresholds {
+		return
+	}
+	var from, to [366]ui.Color
+	shift := 0
+	if m.first != nil && first != nil {
+		shift = int(first.Sub(*m.first) / (24 * time.Hour))
+	}
+	for i, day := range s.days {
+		from[i] = colors[0]
+		// Overlap is by civil date. Sample the old wave where that date was painted.
+		if old := i + shift; old >= 0 && old < m.count {
+			progress := heatmapProgress(now, m.started, (m.offset+old)/7, m.columns, reduced)
+			from[i] = m.from[old].Mix(m.to[old], progress)
+		}
+		to[i] = colors[heatmapLevel(day.Value, thresholds)]
+	}
+	m.from, m.to = from, to
+	m.totalDown = s.summary.Total < m.total
+	m.total = s.summary.Total
+	m.initial = m.first == nil
+	m.first, m.count, m.offset, m.columns = first, len(s.days), offset, columns
+	m.started, m.colors, m.thresholds = now, colors, thresholds
+}
+
+func heatmapMonthLabel(c *ui.Context, date time.Time) (string, float32) {
+	label := date.Format("Jan")
+	if c.Locale() != "en" && c.Locale() != "en-US" {
+		label = fmt.Sprintf("%d月", date.Month())
+	}
+	width, _ := c.MeasureText(0, ui.Span{Text: label, Size: theme.FontCaption})
+	return label, float32(math.Ceil(float64(width)))
+}
+
 // ActivityHeatmap composes native chart marks, buttons, focus, scrolling and a
 // single moving readout. Up/Down use the native roving focus group; Left/Right
 // move a week, Home/End reach the range endpoints, Enter/Space select a date.
@@ -99,7 +137,8 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 		cellSize = 9
 	}
 	cellSize = max(9, min(32, cellSize))
-	pitch := cellSize + max(3, cellSize/6)
+	gap := max(3, cellSize/6)
+	pitch := cellSize + gap
 	radius := min(float32(4), cellSize*2/9)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Label(o.Label).Role(ui.RoleGroup).Busy(o.Loading)
 	motion := ui.Local(root, "activity-heatmap", func() heatmapMotion { return heatmapMotion{} })
@@ -129,24 +168,17 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 		week = time.Sunday
 	}
 	offset, columns := 0, 1
+	var first *time.Time
 	if len(s.days) > 0 {
-		offset = (int(s.dates[0].Weekday()) - int(week) + 7) % 7
+		first = &s.dates[0]
+		offset = (int(first.Weekday()) - int(week) + 7) % 7
 		columns = (offset + len(s.days) + 6) / 7
 	}
-	if motion.revision != s.revision || motion.colors != colors || motion.thresholds != thresholds || motion.week != week {
-		oldStart, initial := motion.started, motion.revision == 0
-		for i, day := range s.days {
-			progress := heatmapProgress(c.Now(), oldStart, (offset+i)/7, columns, reduced)
-			motion.from[i] = motion.from[i].Mix(motion.to[i], progress)
-			if initial {
-				motion.from[i] = colors[0]
-			}
-			motion.to[i] = colors[heatmapLevel(day.Value, thresholds)]
-		}
-		motion.totalDown = s.summary.Total < motion.total
-		motion.total = s.summary.Total
-		motion.revision, motion.started, motion.colors, motion.thresholds, motion.week, motion.initial = s.revision, c.Now(), colors, thresholds, week, initial
-	}
+	previousPitch, previousGap := motion.pitch, motion.gap
+	layoutChanged := previousPitch != pitch || motion.offset != offset ||
+		(first != nil && (motion.first == nil || *first != *motion.first))
+	motion.pitch, motion.gap = pitch, gap
+	motion.adopt(s, first, offset, columns, colors, thresholds, c.Now(), reduced)
 	if reduced {
 		motion.started = c.Now().Add(-heatmapSweep)
 	}
@@ -193,29 +225,42 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 					})
 				}
 			})
-			viewport := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&motion.scroll)
 			viewWidth := motion.scroll.Bounds(c).W
+			width := float32(columns) * pitch
+			firstLabel, firstWidth := heatmapMonthLabel(c, *first)
+			contentWidth := max(width, firstWidth)
+			if previousPitch > 0 && previousPitch != pitch && motion.scroll.MaxX > 0 {
+				// Preserve the visible weeks when an external size control takes focus.
+				if motion.scroll.MaxX-motion.scroll.X <= previousGap+.01 {
+					motion.scroll.X = max(0, contentWidth-viewWidth)
+				} else {
+					motion.scroll.X *= pitch / previousPitch
+				}
+			}
+			viewport := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&motion.scroll)
 			viewport.Children(func() {
-				width := float32(columns) * pitch
-				ui.Column(c).Width(width).Shrink(0).Gap(theme.SpaceInline).Padding(0, 0, t.ScrollbarWidth+theme.SpaceInline, 0).Children(func() {
-					months := ui.Box(c).Width(width).Height(18)
+				ui.Column(c).Width(contentWidth).Shrink(0).Gap(theme.SpaceInline).Padding(0, 0, t.ScrollbarWidth+theme.SpaceInline, 0).Children(func() {
+					months := ui.Box(c).Width(contentWidth).Height(18)
 					months.Children(func() {
-						for i, date := range s.dates {
-							if i != 0 && date.Day() != 1 {
+						showLabel := func(label string, left, labelWidth float32) {
+							// Cropping a month number can make it look like a different month.
+							if viewWidth > 0 && (left < motion.scroll.X || left+labelWidth > motion.scroll.X+viewWidth) {
+								return
+							}
+							ui.Text(c, label).Absolute().Left(left).Top(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).NoWrap()
+						}
+						showLabel(firstLabel, 0, firstWidth)
+						labelEnd := firstWidth
+						for i, date := range s.dates[1:] {
+							left := float32((offset+i+1)/7) * pitch
+							if date.Day() != 1 || left < labelEnd+theme.SpaceInline {
 								continue
 							}
-							if i > 0 && (offset+i)/7 == 0 {
-								continue
+							label, labelWidth := heatmapMonthLabel(c, date)
+							if left+labelWidth <= contentWidth {
+								showLabel(label, left, labelWidth)
+								labelEnd = left + labelWidth
 							}
-							col := (offset + i) / 7
-							if col > columns-3 && i != 0 {
-								continue
-							}
-							text := date.Format("Jan")
-							if c.Locale() != "en" && c.Locale() != "en-US" {
-								text = fmt.Sprintf("%d月", date.Month())
-							}
-							ui.Text(c, text).Absolute().Left(float32(col) * pitch).Top(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).NoWrap()
 						}
 					})
 					active, focusedDay := -1, -1
@@ -240,6 +285,9 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 								hovered, focused, pressed := cell.Hovered(), cell.Focused(), cell.Pressed()
 								if focused {
 									focusedDay = i
+									if layoutChanged {
+										cell.ScrollIntoView()
+									}
 								}
 								if hovered {
 									active = i

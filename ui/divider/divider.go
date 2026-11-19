@@ -33,8 +33,8 @@ const (
 type Options struct {
 	Variant Variant
 	Align   Alignment
-	// Inset keeps a short outer hairline beside Start or End content in the
-	// Single variant. Center, Double and Filled keep their existing geometry.
+	// Inset adds a short outer hairline beside Start or End content in the
+	// Single variant. It can shrink when horizontal space runs out.
 	Inset bool
 	// Text is an optional compact label. Long text is visually ellipsized;
 	// its full value remains in native accessibility metadata.
@@ -91,31 +91,44 @@ func Divider(c *ui.Context, o Options) ui.Element {
 		return row.Height(8)
 	}
 	if variant == Single {
-		row.MinHeight(24).Gap(theme.SpaceControl)
+		row.MinHeight(24)
 	} else {
-		row.MinHeight(32).Padding(theme.SpaceInline, theme.SpaceControl)
+		row.MinHeight(32).Padding(theme.SpaceInline, 0)
 	}
 	row.Children(func() {
 		action := func() {
 			c.Key("action")
 			ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Center).Children(o.Action)
 		}
+		// Fixed gaps and padding would overflow even when the action itself fits.
+		spacing := func(key string) {
+			ui.Box(c.Key(key)).Width(theme.SpaceControl).MinWidth(0).Shrink(1).AccessHidden(true)
+		}
 		space := func(key string, outer bool) {
 			c.Key(key)
 			e := ui.Box(c).Width(0).MinWidth(0).Grow(1).AccessHidden(true)
 			if outer {
-				e.Width(16).Basis(16).Grow(0).Shrink(0)
+				e.Width(16).Basis(16).Grow(0).Shrink(1)
 			}
 			if variant == Single {
 				e.Height(1).Background(edge)
 			}
 		}
+		if variant != Single {
+			spacing("start-padding")
+		}
 		if o.Action != nil && align == End {
 			action()
+			if variant == Single {
+				spacing("action-gap")
+			}
 		}
 		inset := o.Inset && variant == Single
 		if align != Start || inset {
 			space("before", align == Start)
+			if variant == Single {
+				spacing("before-gap")
+			}
 		}
 		c.Key("content")
 		ui.Row(c).MinWidth(0).Shrink(1).Gap(theme.SpaceInline).AlignItems(ui.Center).
@@ -128,10 +141,19 @@ func Divider(c *ui.Context, o Options) ui.Element {
 			}
 		})
 		if align != End || inset {
+			if variant == Single {
+				spacing("after-gap")
+			}
 			space("after", align == End)
 		}
 		if o.Action != nil && align != End {
+			if variant == Single {
+				spacing("action-gap")
+			}
 			action()
+		}
+		if variant != Single {
+			spacing("end-padding")
 		}
 	})
 	return row

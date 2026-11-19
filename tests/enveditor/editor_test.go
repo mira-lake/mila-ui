@@ -12,6 +12,7 @@ type fixture struct {
 	values     []enveditor.Variable
 	env, adopt bool
 	changes    int
+	transform  func([]enveditor.Variable) []enveditor.Variable
 }
 
 func setup() (*fixture, *ui.Tester) {
@@ -22,6 +23,9 @@ func setup() (*fixture, *ui.Tester) {
 		enveditor.Editor(c, &f.state, f.values, enveditor.Options{Title: "Environment variables", Environment: f.env, OnChange: func(next []enveditor.Variable) {
 			f.changes++
 			if f.adopt {
+				if f.transform != nil {
+					next = f.transform(next)
+				}
 				f.values = next
 			}
 		}})
@@ -285,5 +289,28 @@ func TestValueErrorBelongsToValueEditor(t *testing.T) {
 	value, _ = tt.AccessByRole(ui.RoleTextField, "Variable value 1")
 	if !key.Invalid || key.Description == "" || value.Invalid || value.Description != "" {
 		t.Fatalf("error did not move/clear: key=%+v value=%+v", key, value)
+	}
+}
+
+func TestDeleteLastDoesNotConfuseHostIDWithAdd(t *testing.T) {
+	f, tt := setup()
+	f.values = f.values[:1]
+	// The host removes the requested row and inserts a different row.
+	f.transform = func(next []enveditor.Variable) []enveditor.Variable {
+		return append(next, enveditor.Variable{ID: "@add", Key: "NEW"})
+	}
+	tt.Frame()
+	click(t, tt, "Remove: Variable name 1")
+	if len(f.values) != 1 || f.values[0].ID != "@add" || !tt.Focused("Add variable") {
+		t.Fatal("deleting last row did not focus Add variable")
+	}
+}
+
+func TestRejectedRemovalKeepsActionFocus(t *testing.T) {
+	f, tt := setup()
+	f.adopt = false
+	click(t, tt, "Remove: Variable name 2")
+	if len(f.values) != 2 || !tt.Focused("Remove: Variable name 2") {
+		t.Fatal("a rejected removal moved focus away from its action")
 	}
 }

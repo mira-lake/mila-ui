@@ -231,11 +231,15 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 			}
 		})
 		out.OnShortcut(0, ui.KeyF2, func() {
-			if !o.ReadOnly && o.Action != nil {
+			if m.Outline.List.Focused(c) && !o.ReadOnly && o.Action != nil {
 				s.Edit(m.current(), FileTreeRename)
 			}
 		})
-		out.OnShortcut(ui.Shift, ui.KeyF10, func() { m.menu, m.menuOpen = m.current(), true })
+		out.OnShortcut(ui.Shift, ui.KeyF10, func() {
+			if m.Outline.List.Focused(c) {
+				m.menu, m.menuOpen = m.current(), true
+			}
+		})
 		if o.HideHeader {
 			// The toolbar normally hosts the keyboard cursor's menu. An embedded
 			// tree keeps that menu on the native outline instead of losing it
@@ -374,7 +378,7 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 		fileTreeRowRing(content, row.depth, t.Focus, rtl)
 	}
 	content.Children(func() {
-		fileTreeDrawGlyph(c, fileTreeNodeGlyph(n, m.Outline.Open.Has(key), o.MonochromeIcons, t))
+		fileTreeDrawGlyph(c, n, m.Outline.Open.Has(key), o.MonochromeIcons)
 		if m.Edit == key && m.editAction == FileTreeRename {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				s.fileNameEditor(c, o)
@@ -443,11 +447,7 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 						c.After(m.hoverDue.Sub(c.Now()))
 					} else {
 						m.Outline.Open.Add(key)
-						n.Expanded = true
 						m.hover = FileTreeItem{}
-						if (!n.Loaded || n.Partial) && !n.Loading && o.Read != nil {
-							o.Read(s.Begin(n))
-						}
 						c.Invalidate()
 					}
 				}

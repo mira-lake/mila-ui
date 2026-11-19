@@ -2,11 +2,12 @@ package terrain_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/terrain"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/terrain"
 )
 
 func terrainFixture(t testing.TB) *terrain.ActivityTerrainState {
@@ -400,6 +401,35 @@ func TestActivityTerrainFlyReadoutStaysWithOriginalHourAfterPointerLeaves(t *tes
 	tt.Key(0, ui.KeyEscape)
 	if s.Selected != "" {
 		t.Fatal("second Escape did not clear selection")
+	}
+}
+
+func TestActivityTerrainEnterReturnsFromPinnedHourAfterPointerLeaves(t *testing.T) {
+	s := terrainFixture(t)
+	s.TopView = true
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{
+			Label: "Activity", Unit: "sessions", ReduceMotion: true,
+			OnSelect: func(terrain.TerrainHour) { calls++ },
+		})
+	}, 800, 600)
+	tt.Frame()
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("missing native stage")
+	}
+	fit := (stage.Bounds.W - 72) / 24
+	tt.ClickAt(stage.Bounds.X+stage.Bounds.W/2-8.5*fit, stage.Bounds.Y+stage.Bounds.H/2)
+	tt.Move(790, 590)
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Thu 03:00 · 7 sessions"); !ok || s.Selected != "hour-75" || calls != 1 {
+		t.Fatalf("expected the pinned hour, got %q with %d callbacks", s.Selected, calls)
+	}
+	tt.Key(0, ui.KeyEnter)
+	// Returning from the pinned hour leaves the selection available for Escape.
+	tt.Key(0, ui.KeyEscape)
+	if s.Selected != "" || calls != 1 {
+		t.Fatalf("Enter did not return to the week: selection=%q callbacks=%d", s.Selected, calls)
 	}
 }
 

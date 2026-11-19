@@ -36,6 +36,11 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 	if title == "" {
 		title = i18n.Text(c, "checklistLabel", nil)
 	}
+	actionKey := "action"
+	if o.Action == nil {
+		// Retiring the enabled button's identity cancels its pending press.
+		actionKey = "disabled-action"
+	}
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceSection).Role(ui.RoleGroup).Label(title).Children(func() {
 		c.Key("header")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
@@ -87,7 +92,7 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 							}
 						})
 						if item.ActionLabel != "" {
-							c.Key("action")
+							c.Key(actionKey)
 							button.Button(c, item.ActionLabel, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Action == nil, ReduceMotion: o.ReduceMotion}}).
 								Label(i18n.Text(c, "checklistAction", map[string]any{"action": item.ActionLabel, "task": item.Title})).
 								OnClick(func() {

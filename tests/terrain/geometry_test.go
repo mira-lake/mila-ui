@@ -3,10 +3,11 @@ package terrain_test
 import (
 	"bytes"
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/terrain"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/terrain"
 )
 
 // Public top-view interaction checks all 168 original coordinates through the
@@ -40,6 +41,43 @@ func TestTerrainTopViewPicksEveryOriginalHour(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Key(0, ui.KeyEscape)
+	}
+}
+
+func TestTerrainClickDuringZoomKeepsTheVisibleHour(t *testing.T) {
+	s := terrainFixture(t)
+	s.TopView = true
+	var selected terrain.TerrainHour
+	tt := ui.NewTester(func(c *ui.Context) {
+		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{
+			Label: "Activity", Unit: "sessions", OnSelect: func(h terrain.TerrainHour) { selected = h },
+		})
+	}, 800, 600)
+	tt.Advance(time.Second)
+	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("活动地形舞台") {
+		t.Fatal("stage did not receive native focus")
+	}
+	tt.Key(0, ui.KeyEqual)
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("missing native stage")
+	}
+	fit := (stage.Bounds.W - 72) / 24
+	x := stage.Bounds.X + stage.Bounds.W/2 - 9.5*fit
+	y := stage.Bounds.Y + stage.Bounds.H/2
+	tt.Move(x, y)
+	want, _ := s.Hour(3, 2)
+	label := fmt.Sprintf("Thu 02:00 · %g sessions", want.Value)
+	if _, ok := tt.AccessByRole(ui.RoleStatus, label); !ok {
+		t.Fatalf("pointer did not identify %q before the press", label)
+	}
+	tt.Press(x, y)
+	tt.Release(x, y)
+	if selected != want || s.Selected != want.ID {
+		t.Fatalf("click selected %+v, want visible hour %+v", selected, want)
 	}
 }
 
