@@ -2,74 +2,83 @@ package gallery
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
-// Facts are drawn from the recorded request and receipt. The reference view
-// retains the original payloads, including fields the card does not summarize.
-type toolCallFact struct {
-	label, text, message string
-	args                 map[string]any
-	inHeader             bool
-}
-
-func (f toolCallFact) value(locale string) string {
-	if f.message != "" {
-		return galleryText(locale, f.message, f.args)
-	}
-	return f.text
-}
-
-func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
-	var request struct {
-		Attempt, DelaySeconds int
-	}
-	var result struct {
-		CompletedAt, Title, Message, Summary string
-		Sent                                 bool
-	}
-	// Only read the schema for cards with their own presentation.
-	switch key {
-	case "callHeadSecret", "callHeadRetry":
-		if err := json.Unmarshal([]byte(m.Input), &request); err != nil {
-			panic(err)
-		}
-	case "callHeadCompact", "callHeadNotify", "callHeadServerError":
-	default:
-		return nil
-	}
-	if err := json.Unmarshal([]byte(m.Output), &result); err != nil {
+// Captures are embedded fixtures. A malformed payload is an authoring error.
+func decodeRecord(payload string, dest any) {
+	if err := json.Unmarshal([]byte(payload), dest); err != nil {
 		panic(err)
 	}
-	switch key {
-	case "callHeadSecret":
-		return []toolCallFact{{label: "callDecisionLabel", message: inventoryStatus(m)}, {label: "callTimeLabel", text: result.CompletedAt}}
-	case "callHeadCompact":
-		return []toolCallFact{{label: "callEventLabel", text: result.Title}}
-	case "callHeadNotify":
-		return []toolCallFact{{text: result.Summary, inHeader: true}}
-	case "callHeadServerError":
-		return []toolCallFact{{text: result.Message, inHeader: true}}
-	case "callHeadRetry":
-		facts := []toolCallFact{{label: "callRetryWaitLabel", message: "callRetryWait", args: map[string]any{"attempt": request.Attempt, "seconds": request.DelaySeconds}}}
-		if result.Sent {
-			facts = append(facts, toolCallFact{label: "callReceiptLabel", message: "callRetrySent"})
-		}
-		return facts
-	}
-	return nil
 }
 
-func renderToolCallFacts(c *ui.Context, m inventoryMaterial) {
-	for _, fact := range m.facts {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(3).Children(func() {
-			if fact.label != "" {
-				ui.Text(c, galleryText(c.Locale(), fact.label)).FontSize(11).TextColor(c.Theme().TextMuted)
-			}
-			ui.Text(c, fact.value(c.Locale())).FontSize(13).MinWidth(0)
-		})
+type capacityRetry struct {
+	Attempt, DelaySeconds int
+	TurnID                string
+	sent                  bool
+}
+
+func readCapacityRetry(m inventoryMaterial) *capacityRetry {
+	var r capacityRetry
+	var receipt struct {
+		TurnID string
+		Sent   bool
 	}
+	decodeRecord(m.Input, &r)
+	decodeRecord(m.Output, &receipt)
+	r.sent = receipt.Sent && receipt.TurnID != "" && receipt.TurnID == r.TurnID
+	return &r
+}
+
+func (r capacityRetry) schedule(locale string) string {
+	return galleryText(locale, "callRetryWait", map[string]any{"attempt": r.Attempt, "seconds": r.DelaySeconds})
+}
+
+func (r capacityRetry) summary(locale string) string {
+	if r.sent {
+		return r.schedule(locale) + " · " + galleryText(locale, "callRetrySent")
+	}
+	return r.schedule(locale)
+}
+
+func (r capacityRetry) render(c *ui.Context, session string, cause inventoryMaterial) {
+	if session != "" && cause.Session == session && r.TurnID != "" && cause.Event == r.TurnID && cause.eventMessage != "" {
+		renderEventMessage(c, cause, cause.eventMessage)
+	}
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Padding(0, 4).Children(func() {
+		ui.Text(c, r.schedule(c.Locale())).FontSize(12).TextColor(c.Theme().TextMuted)
+		if r.sent {
+			ui.Icon(c, icons.ArrowRight()).Size(12, 12).TextColor(c.Theme().TextMuted).AccessHidden(true)
+			ui.Text(c, galleryText(c.Locale(), "callRetrySent")).FontSize(12).FontWeight(500)
+		}
+	})
+}
+
+func secretRequestTimes(c *ui.Context, m inventoryMaterial) {
+	start, startErr := time.Parse(time.RFC3339Nano, m.StartedAt)
+	end, endErr := time.Parse(time.RFC3339Nano, m.CompletedAt)
+	start, end = start.UTC(), end.UTC()
+	full := "2006-01-02 15:04:05 UTC"
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+		stamp := func(value, original string) {
+			ui.Text(c, value).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Tooltip(original)
+		}
+		if startErr == nil {
+			stamp(start.Format(full), m.StartedAt)
+		}
+		if startErr == nil && endErr == nil {
+			ui.Icon(c, icons.ArrowRight()).Size(12, 12).TextColor(c.Theme().TextMuted).AccessHidden(true)
+			if start.Year() == end.Year() && start.YearDay() == end.YearDay() {
+				full = "15:04:05 UTC"
+			}
+		}
+		if endErr == nil {
+			stamp(end.Format(full), m.CompletedAt)
+		}
+	})
 }
 
 // Event messages keep the original wording as one selectable, wrapping paragraph.

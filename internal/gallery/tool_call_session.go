@@ -178,7 +178,10 @@ var sessionEnvPrefix = regexp.MustCompile(`^([A-Za-z_][A-Za-z_0-9]*=[^[:space:]"
 func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 	i := &entry.Item
 	text := func(k string) string { return galleryText(locale, k) }
-	o := card.ToolCallOptions{Name: text("callCommand"), Icon: icons.Terminal(), Status: text("callDone"), Succeeded: i.Status == "completed"}
+	o := card.ToolCallOptions{Name: text("callCommand"), Icon: icons.Terminal()}
+	if i.Status == "completed" {
+		o.Succeeded, o.Status = true, text("callDone")
+	}
 	var elapsed time.Duration
 	if i.Duration != nil {
 		elapsed = time.Duration(i.Duration.Secs)*time.Second + time.Duration(i.Duration.Nanos)
@@ -318,7 +321,7 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), key), Font: c.Theme().Font, Size: 13, Weight: 600})
 		width = max(width, float32(math.Ceil(float64(w))))
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Padding(16).Gap(5).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 		for _, entry := range entries {
 			i := &entry.Item
 			if i.Type == "AgentMessage" {

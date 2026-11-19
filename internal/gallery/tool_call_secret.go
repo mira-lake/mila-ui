@@ -80,7 +80,7 @@ func (r *secretRequestReplay) render(c *ui.Context, width float32, m inventoryMa
 	o := card.ToolCallOptions{Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(m))}
 	applyToolCallOutcome(c, &o, m.Status)
 	o.Detail = func() {
-		renderToolCallFacts(c, m)
+		secretRequestTimes(c, m)
 		toolCallFooter(c, func() {
 			pending := len(r.attempts) > 0 && r.attempts[len(r.attempts)-1].phase == "pending"
 			button.Button(c.Key("new-signing-request"), text("callSecretRequest"), button.ButtonOptions{Icon: icons.KeyRound(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: pending}}).

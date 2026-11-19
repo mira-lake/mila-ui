@@ -43,3 +43,26 @@ func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCallExpandedOutputStaysStillDuringExecution(t *testing.T) {
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			card.ToolCall(c, &open, card.ToolCallOptions{Name: "Run", Summary: "go test", Status: "Running", Busy: true,
+				Detail: func() { ui.Text(c, "Output").Height(100) },
+			})
+		})
+	}, 420, 175)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeySpace)
+	if !open {
+		t.Fatal("keyboard did not open the running call")
+	}
+	before := bytes.Clone(tt.Image().Pix)
+	tt.Advance(900 * time.Millisecond)
+	after := tt.Image()
+	cut := after.PixOffset(0, 48)
+	if !bytes.Equal(before[cut:], after.Pix[cut:]) || bytes.Equal(before[:cut], after.Pix[:cut]) {
+		t.Fatal("activity should be visible only in the running header")
+	}
+}

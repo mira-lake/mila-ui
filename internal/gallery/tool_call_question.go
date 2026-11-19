@@ -166,6 +166,7 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	case questionHistory:
 		answer, status = q.Answer, q.receipt()
 	case questionPending:
+		o.Attention = true
 		switch {
 		case r.turnEnded(now):
 			status = "callNeedsAnswer"
@@ -173,7 +174,6 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 			status = "callAskAsync"
 		default:
 			status = "callAskWait"
-			o.StatusColor = c.Theme().Warning.Mix(c.Theme().TextMuted, .22)
 		}
 	case questionParked:
 		status = "callAskParked"

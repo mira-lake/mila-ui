@@ -64,7 +64,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			if d.replay["inventory/callHeadAsk"].blocks["out"].Source() != m.Output || tt.HasText(text("callAskResume")) {
 				t.Fatal("replay leaked into historical data")
 			}
-			click("callFamilies")
+			click("callFamilySemantic")
 			click("callAskResume")
 			field, ok := tt.AccessByRole(ui.RoleTextField, text("callAskDraft"))
 			if !ok || field.Value != "  review before sending" {

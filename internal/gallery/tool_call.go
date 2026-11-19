@@ -15,8 +15,7 @@ import (
 )
 
 type toolCallDemo struct {
-	source    string
-	family    string
+	page      string
 	reference string
 	replay    map[string]*sessionRowState
 
@@ -57,41 +56,82 @@ func toolCallElapsed(elapsed time.Duration) string {
 	return fmt.Sprintf("%d.%d s", tenths/10, tenths%10)
 }
 
-func (d *toolCallDemo) render(c *ui.Context) {
-	if d.source == "" {
-		d.source = "families"
-		d.family = "native"
-		d.reference = "session"
-	}
+func (d *toolCallDemo) navigation(c *ui.Context) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(6).Children(func() {
-		ui.Column(c.Key("navigation")).FillWidth().Padding(0, 16).Gap(8).AlignItems(ui.Start).Children(func() {
-			segmented.Segmented(c.Key("source"), &d.source, []segmented.SegmentOption{
-				{ID: "families", Label: text("callFamilies")},
-				{ID: "reference", Label: text("callReferences")},
-			}, segmented.SegmentedOptions{Size: button.Small, Label: text("callSessionSource")})
-			if d.source == "families" {
-				segmented.Segmented(c.Key("family"), &d.family, []segmented.SegmentOption{
-					{ID: "native", Label: text("callFamilyNative")},
-					{ID: "semantic", Label: text("callFamilySemantic")},
-					{ID: "host", Label: text("callFamilyHost")},
-				}, segmented.SegmentedOptions{Size: button.Small, Label: text("callFamilies")})
-			} else {
-				segmented.Segmented(c.Key("reference"), &d.reference, []segmented.SegmentOption{
-					{ID: "session", Label: text("callSessionHistory")},
-					{ID: "directory", Label: text("callSessionDirectory")},
-					{ID: "inventory", Label: text("callSessionInventory")},
-					{ID: "authored", Label: text("callInventoryAuthored")},
-				}, segmented.SegmentedOptions{Size: button.Small, Label: text("callReferences")})
+	ui.Column(c.Key("navigation")).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Start).Children(func() {
+		segmented.Segmented(c.Key("page"), &d.page, []segmented.SegmentOption{
+			{ID: "native", Label: text("callFamilyNative")},
+			{ID: "semantic", Label: text("callFamilySemantic")},
+			{ID: "host", Label: text("callFamilyHost")},
+			{ID: "reference", Label: text("callReferences")},
+		}, segmented.SegmentedOptions{Size: button.Small, Label: text("callSessionSource")})
+		if d.page == "reference" {
+			segmented.Segmented(c.Key("reference"), &d.reference, []segmented.SegmentOption{
+				{ID: "session", Label: text("callSessionHistory")},
+				{ID: "directory", Label: text("callSessionDirectory")},
+				{ID: "inventory", Label: text("callSessionInventory")},
+				{ID: "authored", Label: text("callInventoryAuthored")},
+			}, segmented.SegmentedOptions{Size: button.Small, Label: text("callReferences")})
+		}
+	})
+}
+
+func (d *toolCallDemo) sections(locale string) []documentSection {
+	if d.page == "" {
+		d.page, d.reference = "native", "session"
+	}
+	sections := []documentSection{{ID: "invocation", Title: galleryText(locale, "callOverviewSection"),
+		Body: func(c *ui.Context, _ float32) { d.navigation(c) },
+	}}
+	if d.page == "reference" {
+		title := map[string]string{"session": "callSessionHistory", "directory": "callSessionDirectory", "inventory": "callSessionInventory", "authored": "callInventoryAuthored"}[d.reference]
+		return append(sections, documentSection{ID: d.reference, Title: galleryText(locale, title), Body: func(c *ui.Context, _ float32) {
+			ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Children(func() {
+				switch d.reference {
+				case "session":
+					d.renderSession(c.Key("session"), menuSession)
+				case "directory":
+					d.renderSession(c.Key("directory"), directorySession)
+				default:
+					d.renderInventory(c.Key("inventory"))
+				}
+			})
+		}})
+	}
+	var width float32
+	for section, spec := range toolCatalogSections {
+		if spec.family != d.page {
+			continue
+		}
+		sections = append(sections, documentSection{ID: spec.title, Title: galleryText(locale, spec.title), Body: func(c *ui.Context, _ float32) {
+			if width == 0 {
+				width = d.nameWidth(c, true)
 			}
-		})
-		switch {
-		case d.source == "reference" && d.reference == "session":
-			d.renderSession(c.Key("session"), menuSession)
-		case d.source == "reference" && d.reference == "directory":
-			d.renderSession(c.Key("directory"), directorySession)
-		default:
-			d.renderInventory(c.Key("inventory"))
+			ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(5).Children(func() {
+				for _, h := range recordedToolHeads {
+					if int(h.section) != section {
+						continue
+					}
+					d.renderMaterial(c, h, width, true)
+					if h.key == "callHeadApproach" {
+						d.summary.render(c, width)
+					}
+				}
+			})
+		}})
+	}
+	return sections
+}
+
+func (d *toolCallDemo) render(c *ui.Context) {
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(18).Children(func() {
+		for i, section := range d.sections(c.Locale()) {
+			ui.Column(c.Key(section.ID)).FillWidth().MinWidth(0).Gap(7).Children(func() {
+				if i > 0 {
+					ui.Text(c, section.Title).Role(ui.RoleHeading).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
+				}
+				section.Body(c, 0)
+			})
 		}
 	})
 }
@@ -288,6 +328,18 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			})
 		})
 	})
+}
+
+func toolCallOverviewEntry() CatalogEntry {
+	entry := toolCallEntry(750, "tool-call", "callOverviewSection", func(s *State, c *ui.Context) { s.toolCall.render(c) })
+	preview := entry.sections
+	entry.sections = func(s *State) []documentSection {
+		if s.Browser.ModuleStageOnly {
+			return preview(s)
+		}
+		return s.toolCall.sections(s.locale)
+	}
+	return entry
 }
 
 func toolCallEntry(index int, id, sectionKey string, body func(*State, *ui.Context)) CatalogEntry {

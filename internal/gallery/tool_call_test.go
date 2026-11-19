@@ -397,7 +397,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			var d toolCallDemo
 			tt := ui.NewTester(d.render, 780, 2200)
 			tt.SetLocale(locale)
-			if d.source != "families" || d.family != "native" {
+			if d.page != "native" {
 				t.Fatal("expected native tools on entry")
 			}
 			mustClick(t, tt, galleryText(locale, "callReferences"))
@@ -694,9 +694,10 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					}
 				case "host":
 					mustClick(t, tt, label("callHeadRetry"))
-					if _, ok := tt.AccessByRole(ui.RoleText, text("callRetrySent")); !ok {
-						t.Fatal("missing recorded retry receipt")
+					if _, ok := tt.AccessByRole(ui.RoleText, text("callRetrySent")); !ok || !tt.HasText("HTTP 503") || !tt.HasText(inventoryMaterials["callHeadServerError"].eventMessage) {
+						t.Fatal("missing retry cause or recorded dispatch receipt")
 					}
+					shot(t, tt, "retry-cause-"+locale)
 				}
 			}
 		})
@@ -891,6 +892,71 @@ func TestToolCallCompactionReplay(t *testing.T) {
 		mustClick(t, tt, header)
 		if !tt.HasText("34,985") || !tt.HasText(text("callCompactReplay")) {
 			t.Fatal("folded replay failed to finish")
+		}
+	}
+}
+
+func TestToolCallRetryOnlyLinksTheOriginalTurn(t *testing.T) {
+	m := inventoryMaterials["callHeadRetry"]
+	cause := inventoryMaterials["callHeadServerError"]
+	for _, changed := range []string{"session", "turn"} {
+		other := cause
+		if changed == "session" {
+			other.Session += "-unrelated"
+		} else {
+			other.Event += "-unrelated"
+		}
+		tt := ui.NewTester(func(c *ui.Context) { m.retry.render(c, m.Session, other) }, 360, 200)
+		if tt.HasText(cause.eventMessage) || tt.HasText("HTTP 503") {
+			t.Fatal("attached an unrelated error", changed)
+		}
+	}
+}
+
+func TestToolCallUnconfirmedCommandKeepsUnknownState(t *testing.T) {
+	for _, raw := range []string{"", "unrecognized"} {
+		e := sessionEntry{Item: sessionItem{Type: "CommandExecution", Status: raw}}
+		head := e.header("en")
+		if head.Status != "" || head.Succeeded || head.Failed || head.Busy {
+			t.Fatal("unconfirmed command was assigned an outcome", raw, head.Status)
+		}
+	}
+}
+
+func TestToolCallOverviewContentsFollowTheVisibleFamily(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	e, found := LookupCatalogCode("ToolCall-01")
+	if !found {
+		t.Fatal("missing overview")
+	}
+	for _, tc := range []struct {
+		page string
+		ids  []string
+	}{
+		{"native", []string{"invocation", "callSectionFiles", "callSectionRuntime", "callSectionAgents", "callSectionWeb", "callSectionDelivery"}},
+		{"semantic", []string{"invocation", "callSectionDecisions", "callSectionSession", "callSectionEvents"}},
+		{"host", []string{"invocation", "callSectionHost"}},
+		{"reference", []string{"invocation", "session"}},
+	} {
+		s.toolCall.page, s.toolCall.reference = tc.page, "session"
+		sections := e.sections(s)
+		if len(sections) != len(tc.ids) {
+			t.Fatal("unexpected contents for", tc.page, len(sections))
+		}
+		for i, id := range tc.ids {
+			if sections[i].ID != id || sections[i].Title == "" {
+				t.Fatal("missing section", tc.page, id)
+			}
+		}
+	}
+}
+
+func TestToolCallWaitingReceiptDistinguishesWhoCanAct(t *testing.T) {
+	for tool, want := range map[string]string{"exec_command": "callAwaitingTool", "approval_request": "callWaiting", "elicitation": "callNeedsAnswer", "secret_request": "callNeedsInput"} {
+		m := inventoryMaterial{Tool: tool, Status: "waiting"}
+		if got := inventoryStatus(m); got != want {
+			t.Fatalf("%s: got %s, want %s", tool, got, want)
 		}
 	}
 }

@@ -83,7 +83,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("StatusIndicator-01", "Task Status Indicator", statusIndicatorCatalogEntry()),
 	catalogIdentity("Spinner-01", "Arc Glow Spinner", spinnerCatalogEntry()),
 	catalogIdentity("ProgressRing-01", "Segmented Progress Ring", progressRingCatalogEntry()),
-	catalogIdentity("ToolCall-01", "Tool Card Overview", toolCallEntry(750, "tool-call", "callOverviewSection", func(s *State, c *ui.Context) { s.toolCall.render(c) })),
+	catalogIdentity("ToolCall-01", "Tool Card Overview", toolCallOverviewEntry()),
 	catalogIdentity("ToolCall-02", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", func(_ *State, c *ui.Context) { renderToolCallStates(c) })),
 	catalogIdentity("ToolCall-03", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", func(_ *State, c *ui.Context) { renderToolCallStory(c) })),
 	catalogIdentity("TodoList-01", "AI Todo Popover", todoCatalogEntry()),
