@@ -283,3 +283,74 @@ func focusNativeCode(t *testing.T, tt *ui.Tester, label string) {
 	tt.Press(a.Bounds.X+80, a.Bounds.Y+12)
 	tt.Release(a.Bounds.X+80, a.Bounds.Y+12)
 }
+
+func TestDiffViewerToolbarEnterInsideNativeList(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("old\n"), New: editor.NewBuffer("new\n")}
+	selected, submitted := 0, 0
+	list := ui.ListState{Selected: &selected}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.List(c, &list, 1, func(int) {
+			diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, Height: 140})
+		}).Height(332).OnSubmit(func() { submitted++ })
+	}, 680, 350)
+	tt.SetLocale("en")
+	focusButton := func(label string) {
+		t.Helper()
+		for range 20 {
+			if a, ok := tt.AccessByRole(ui.RoleButton, label); ok && a.Focused {
+				return
+			}
+			tt.Key(0, ui.KeyTab)
+		}
+		t.Fatalf("did not focus toolbar button %q", label)
+	}
+	focusButton("Unified view")
+	tt.Key(0, ui.KeyEnter)
+	if d.Layout != editor.DiffUnified || submitted != 0 {
+		t.Fatalf("layout=%v parent submissions=%d", d.Layout, submitted)
+	}
+
+	focusButton("Find in code")
+	tt.Key(0, ui.KeyEnter)
+	query, ok := tt.AccessByRole(ui.RoleTextField, "Find text")
+	if !ok || !query.Focused || submitted != 0 {
+		t.Fatalf("Find input did not receive focus: %+v, parent submissions=%d", query, submitted)
+	}
+}
+
+func TestDiffViewerEscapeFromToolButton(t *testing.T) {
+	for _, tool := range []struct {
+		trigger, input, side string
+		key                  ui.Key
+	}{
+		{"Find in code", "Find text", "Old text", ui.KeyF},
+		{"Go to line", "Go to line", "New text", ui.KeyG},
+	} {
+		t.Run(tool.trigger, func(t *testing.T) {
+			d := editor.DiffState{Old: editor.NewBuffer("old\n"), New: editor.NewBuffer("new\n")}
+			tt := ui.NewTester(func(c *ui.Context) {
+				diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, Height: 140})
+			}, 680, 350)
+			tt.SetLocale("en")
+			focusNativeCode(t, tt, tool.side)
+			tt.Key(ui.Ctrl, tool.key)
+			a, ok := tt.AccessByRole(ui.RoleTextField, tool.input)
+			if !ok || !a.Focused {
+				t.Fatalf("tool did not focus input: %+v", a)
+			}
+			tt.Key(0, ui.KeyTab)
+			closeButton, ok := tt.AccessByRole(ui.RoleButton, "Close find")
+			if !ok || !closeButton.Focused {
+				t.Fatal("did not tab to close button")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if _, ok := tt.AccessByRole(ui.RoleTextField, tool.input); ok {
+				t.Fatal("Escape left the tool open")
+			}
+			side, ok := tt.AccessByRole(ui.RoleTextField, tool.side)
+			if !ok || !side.Focused {
+				t.Fatalf("Escape failed to restore focus to %q", tool.side)
+			}
+		})
+	}
+}
