@@ -3,10 +3,65 @@ package gallery
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestShellLayoutGalleryRoute(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ShellLayout-01")
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		s.View(c)
+	}, 1440, 900)
+	if got := s.BrowserLocation(); got != "#components/ShellLayout-01" {
+		t.Fatalf("unexpected form route %q", got)
+	}
+	rail, ok := tt.AccessByRole(ui.RoleSplitter, "")
+	if !ok || rail.Offscreen {
+		t.Fatal("wide form has no visible native divider")
+	}
+	x, y := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
+	tt.Press(x, y)
+	tt.Move(x+20, y)
+	if got := s.Layouts.Code.Navigation; got != 240 {
+		t.Fatalf("wide form drag set A2 width to %v, want 240", got)
+	}
+	tt.SetSize(390, 900)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
+		t.Fatal("compact form exposed a native divider")
+	}
+	tt.SetSize(1440, 900)
+	tt.Frame()
+	tt.Release(x+40, y)
+	if got := s.Layouts.Code.Navigation; got != 240 {
+		t.Fatalf("wide form resumed the old drag after restoring wide mode: A2=%v", got)
+	}
+
+	tt.SetSize(390, 900)
+	tt.Frame()
+	mustClick(t, tt, layoutCopy("zh-Hans", "ToggleA"))
+	mustClick(t, tt, "02")
+	if s.Layouts.Code.ToolID != 1 {
+		t.Fatal("compact C2 did not select the second tool")
+	}
+	mustClick(t, tt, layoutCopy("zh-Hans", "ToggleCards"))
+	if _, ok := tt.Find("B2"); !ok {
+		t.Fatal("compact cards action did not reveal B2")
+	}
+	tt.Advance(time.Second)
+	before := builds
+	tt.Advance(2 * time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatalf("settled shell form rebuilt: %d -> %d, pending=%v", before, builds, tt.FramePending())
+	}
+}
 
 func TestShellGalleryCapturedRailPresentation(t *testing.T) {
 	for _, toolRail := range []bool{false, true} {
