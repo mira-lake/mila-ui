@@ -29,7 +29,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.LivePreview || !s.Browser.VisitedCatalogCards[e.Index] || !s.Browser.InteractedCatalogCards[e.Index] {
 		return false
 	}
-	if e.Index == 2 || e.ID == "slider-input" || e.ID == "env-editor" || e.ID == composerShellID || e.ID == composerCompletionID || e.ID == composerAttachmentsID {
+	if e.Index == 2 || e.ID == "slider-input" || e.ID == "env-editor" || e.ID == composerShellID || e.ID == composerCompletionID || e.ID == composerAttachmentsID || e.ID == composerToolbarID {
 		return true
 	}
 	if !e.Legacy && (e.Doc == "docs/components/input.md" || e.Doc == "docs/components/textarea.md") {
@@ -151,6 +151,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if e.ID == composerAttachmentsID {
 		renderComposerAttachments(c, &s.Composers.AttachmentsPreview, true)
+		return
+	}
+	if e.ID == composerToolbarID {
+		renderComposerToolbar(c, &s.Composers.ToolbarPreview, true)
 		return
 	}
 	if e.ID == "env-editor" {

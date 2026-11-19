@@ -142,11 +142,12 @@ type triggerSignature struct {
 // (AttachmentOptions.Enabled with nil Files or ImageViewer) so pending
 // background preparation work and decoded thumbnails are released promptly.
 type State struct {
-	Text     string
-	SendMode SendMode
-	PlanMode bool
-	Expanded bool
-	History  []string
+	Text          string
+	SendMode      SendMode
+	PlanMode      bool
+	Expanded      bool
+	History       []string
+	PinnedActions []string
 
 	historyActive      bool
 	historyIndex       int
@@ -154,6 +155,12 @@ type State struct {
 	historyScratchRefs []composercore.TrackedRef
 	historyRecalled    string
 	sendMenuOpen       bool
+	plusMenuOpen       bool
+	quotaPopoverOpen   bool
+	permQuery          string
+	modelQuery         string
+	effortQuery        string
+	branchQuery        string
 	editorHandle       ui.Handle
 	editorLines        ui.TextLines
 	hasPendingCaret    bool
@@ -266,10 +273,63 @@ func (s *State) Close() {
 	s.viewerImage = nil
 	s.viewerFiles = nil
 	s.viewerEpoch = 0
+	s.sendMenuOpen = false
+	s.plusMenuOpen = false
+	s.quotaPopoverOpen = false
+	s.permQuery = ""
+	s.modelQuery = ""
+	s.effortQuery = ""
+	s.branchQuery = ""
 	s.refs = nil
 	s.selectedCommand = nil
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
+}
+
+// IsActionPinned reports whether action ID id is currently present in
+// PinnedActions.
+func (s *State) IsActionPinned(id string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	return slices.Contains(s.PinnedActions, id)
+}
+
+// PinAction appends id to PinnedActions if not already pinned and reports
+// whether PinnedActions changed.
+func (s *State) PinAction(id string) bool {
+	if s == nil || id == "" || s.IsActionPinned(id) {
+		return false
+	}
+	s.PinnedActions = append(s.PinnedActions, id)
+	return true
+}
+
+// UnpinAction removes every occurrence of id from PinnedActions and reports
+// whether PinnedActions changed.
+func (s *State) UnpinAction(id string) bool {
+	if s == nil || id == "" || len(s.PinnedActions) == 0 {
+		return false
+	}
+	before := len(s.PinnedActions)
+	s.PinnedActions = slices.DeleteFunc(s.PinnedActions, func(v string) bool {
+		return v == id
+	})
+	return len(s.PinnedActions) != before
+}
+
+// TogglePinAction pins id when absent or unpins it when present, returning the
+// resulting pinned state.
+func (s *State) TogglePinAction(id string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	if s.IsActionPinned(id) {
+		s.UnpinAction(id)
+		return false
+	}
+	s.PinAction(id)
+	return true
 }
 
 func composerHasEnabledFiles(o Options, files *dropzone.State) bool {
@@ -541,6 +601,8 @@ type Options struct {
 	Voice              VoiceOptions
 	Completion         CompletionOptions
 	Attachments        AttachmentOptions
+	Toolbar            ToolbarOptions
+	Workspace          WorkspaceOptions
 	Disabled           bool
 	ReadOnly           bool
 	ReduceMotion       bool

@@ -1287,5 +1287,30 @@
   "composerPastedInspect": "预览粘贴文本（{lines} 行）",
   "composerPastedRemove": "移除粘贴文本（{lines} 行）",
   "composerPastedRestore": "展开到输入框",
-  "composerPastedPopoverLabel": "粘贴文本预览"
+  "composerPastedPopoverLabel": "粘贴文本预览",
+  "@composerPinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerUnpinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerPlusMenuLabel": "更多操作",
+  "composerPinAction": "将 {label} 钉选到工具栏",
+  "composerUnpinAction": "取消钉选 {label}",
+  "composerPermissionLabel": "权限模式",
+  "composerModelLabel": "模型",
+  "composerModelSearch": "搜索模型…",
+  "composerEffortLabel": "思考等级",
+  "composerBranchLabel": "分支与工作树",
+  "composerBranchSearch": "搜索分支…",
+  "composerQuotaTitle": "订阅额度",
+  "composerQuotaRefresh": "刷新额度"
 }

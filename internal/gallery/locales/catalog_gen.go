@@ -35599,3 +35599,555 @@ func ComposerAttachmentsContract() string { return In(i18n.Locale()).ComposerAtt
 func (msgs Messages) ComposerAttachmentsContract() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsContract", nil)
 }
+
+// CatalogComposerToolbarName returns a localized message.
+func CatalogComposerToolbarName() string { return In(i18n.Locale()).CatalogComposerToolbarName() }
+
+// CatalogComposerToolbarName returns a localized message.
+func (msgs Messages) CatalogComposerToolbarName() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_toolbar_name", nil)
+}
+
+// CatalogComposerToolbarPurpose returns a localized message.
+func CatalogComposerToolbarPurpose() string { return In(i18n.Locale()).CatalogComposerToolbarPurpose() }
+
+// CatalogComposerToolbarPurpose returns a localized message.
+func (msgs Messages) CatalogComposerToolbarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_toolbar_purpose", nil)
+}
+
+// ComposerToolbarTitle returns a localized message.
+func ComposerToolbarTitle() string { return In(i18n.Locale()).ComposerToolbarTitle() }
+
+// ComposerToolbarTitle returns a localized message.
+func (msgs Messages) ComposerToolbarTitle() string {
+	return Catalog.Format(msgs.locale, "composerToolbarTitle", nil)
+}
+
+// ComposerToolbarPurpose returns a localized message.
+func ComposerToolbarPurpose() string { return In(i18n.Locale()).ComposerToolbarPurpose() }
+
+// ComposerToolbarPurpose returns a localized message.
+func (msgs Messages) ComposerToolbarPurpose() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPurpose", nil)
+}
+
+// ComposerToolbarDescription returns a localized message.
+func ComposerToolbarDescription() string { return In(i18n.Locale()).ComposerToolbarDescription() }
+
+// ComposerToolbarDescription returns a localized message.
+func (msgs Messages) ComposerToolbarDescription() string {
+	return Catalog.Format(msgs.locale, "composerToolbarDescription", nil)
+}
+
+// ComposerToolbarPlaceholder returns a localized message.
+func ComposerToolbarPlaceholder() string { return In(i18n.Locale()).ComposerToolbarPlaceholder() }
+
+// ComposerToolbarPlaceholder returns a localized message.
+func (msgs Messages) ComposerToolbarPlaceholder() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPlaceholder", nil)
+}
+
+// ComposerToolbarContextBasis returns a localized message.
+func ComposerToolbarContextBasis() string { return In(i18n.Locale()).ComposerToolbarContextBasis() }
+
+// ComposerToolbarContextBasis returns a localized message.
+func (msgs Messages) ComposerToolbarContextBasis() string {
+	return Catalog.Format(msgs.locale, "composerToolbarContextBasis", nil)
+}
+
+// ComposerToolbarContextSource returns a localized message.
+func ComposerToolbarContextSource() string { return In(i18n.Locale()).ComposerToolbarContextSource() }
+
+// ComposerToolbarContextSource returns a localized message.
+func (msgs Messages) ComposerToolbarContextSource() string {
+	return Catalog.Format(msgs.locale, "composerToolbarContextSource", nil)
+}
+
+// ComposerToolbarContextFull returns a localized message.
+func ComposerToolbarContextFull() string { return In(i18n.Locale()).ComposerToolbarContextFull() }
+
+// ComposerToolbarContextFull returns a localized message.
+func (msgs Messages) ComposerToolbarContextFull() string {
+	return Catalog.Format(msgs.locale, "composerToolbarContextFull", nil)
+}
+
+// ComposerToolbarCatSystem returns a localized message.
+func ComposerToolbarCatSystem() string { return In(i18n.Locale()).ComposerToolbarCatSystem() }
+
+// ComposerToolbarCatSystem returns a localized message.
+func (msgs Messages) ComposerToolbarCatSystem() string {
+	return Catalog.Format(msgs.locale, "composerToolbarCatSystem", nil)
+}
+
+// ComposerToolbarCatFiles returns a localized message.
+func ComposerToolbarCatFiles() string { return In(i18n.Locale()).ComposerToolbarCatFiles() }
+
+// ComposerToolbarCatFiles returns a localized message.
+func (msgs Messages) ComposerToolbarCatFiles() string {
+	return Catalog.Format(msgs.locale, "composerToolbarCatFiles", nil)
+}
+
+// ComposerToolbarCatHistory returns a localized message.
+func ComposerToolbarCatHistory() string { return In(i18n.Locale()).ComposerToolbarCatHistory() }
+
+// ComposerToolbarCatHistory returns a localized message.
+func (msgs Messages) ComposerToolbarCatHistory() string {
+	return Catalog.Format(msgs.locale, "composerToolbarCatHistory", nil)
+}
+
+// ComposerToolbarPermSafe returns a localized message.
+func ComposerToolbarPermSafe() string { return In(i18n.Locale()).ComposerToolbarPermSafe() }
+
+// ComposerToolbarPermSafe returns a localized message.
+func (msgs Messages) ComposerToolbarPermSafe() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPermSafe", nil)
+}
+
+// ComposerToolbarPermSafeDesc returns a localized message.
+func ComposerToolbarPermSafeDesc() string { return In(i18n.Locale()).ComposerToolbarPermSafeDesc() }
+
+// ComposerToolbarPermSafeDesc returns a localized message.
+func (msgs Messages) ComposerToolbarPermSafeDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPermSafeDesc", nil)
+}
+
+// ComposerToolbarPermAsk returns a localized message.
+func ComposerToolbarPermAsk() string { return In(i18n.Locale()).ComposerToolbarPermAsk() }
+
+// ComposerToolbarPermAsk returns a localized message.
+func (msgs Messages) ComposerToolbarPermAsk() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPermAsk", nil)
+}
+
+// ComposerToolbarPermAskDesc returns a localized message.
+func ComposerToolbarPermAskDesc() string { return In(i18n.Locale()).ComposerToolbarPermAskDesc() }
+
+// ComposerToolbarPermAskDesc returns a localized message.
+func (msgs Messages) ComposerToolbarPermAskDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPermAskDesc", nil)
+}
+
+// ComposerToolbarPermReadOnly returns a localized message.
+func ComposerToolbarPermReadOnly() string { return In(i18n.Locale()).ComposerToolbarPermReadOnly() }
+
+// ComposerToolbarPermReadOnly returns a localized message.
+func (msgs Messages) ComposerToolbarPermReadOnly() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPermReadOnly", nil)
+}
+
+// ComposerToolbarPermReadOnlyDesc returns a localized message.
+func ComposerToolbarPermReadOnlyDesc() string {
+	return In(i18n.Locale()).ComposerToolbarPermReadOnlyDesc()
+}
+
+// ComposerToolbarPermReadOnlyDesc returns a localized message.
+func (msgs Messages) ComposerToolbarPermReadOnlyDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarPermReadOnlyDesc", nil)
+}
+
+// ComposerToolbarGroupBranches returns a localized message.
+func ComposerToolbarGroupBranches() string { return In(i18n.Locale()).ComposerToolbarGroupBranches() }
+
+// ComposerToolbarGroupBranches returns a localized message.
+func (msgs Messages) ComposerToolbarGroupBranches() string {
+	return Catalog.Format(msgs.locale, "composerToolbarGroupBranches", nil)
+}
+
+// ComposerToolbarGroupWorktrees returns a localized message.
+func ComposerToolbarGroupWorktrees() string { return In(i18n.Locale()).ComposerToolbarGroupWorktrees() }
+
+// ComposerToolbarGroupWorktrees returns a localized message.
+func (msgs Messages) ComposerToolbarGroupWorktrees() string {
+	return Catalog.Format(msgs.locale, "composerToolbarGroupWorktrees", nil)
+}
+
+// ComposerToolbarGroupAttach returns a localized message.
+func ComposerToolbarGroupAttach() string { return In(i18n.Locale()).ComposerToolbarGroupAttach() }
+
+// ComposerToolbarGroupAttach returns a localized message.
+func (msgs Messages) ComposerToolbarGroupAttach() string {
+	return Catalog.Format(msgs.locale, "composerToolbarGroupAttach", nil)
+}
+
+// ComposerToolbarGroupModes returns a localized message.
+func ComposerToolbarGroupModes() string { return In(i18n.Locale()).ComposerToolbarGroupModes() }
+
+// ComposerToolbarGroupModes returns a localized message.
+func (msgs Messages) ComposerToolbarGroupModes() string {
+	return Catalog.Format(msgs.locale, "composerToolbarGroupModes", nil)
+}
+
+// ComposerToolbarActionFiles returns a localized message.
+func ComposerToolbarActionFiles() string { return In(i18n.Locale()).ComposerToolbarActionFiles() }
+
+// ComposerToolbarActionFiles returns a localized message.
+func (msgs Messages) ComposerToolbarActionFiles() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionFiles", nil)
+}
+
+// ComposerToolbarActionFilesDesc returns a localized message.
+func ComposerToolbarActionFilesDesc() string {
+	return In(i18n.Locale()).ComposerToolbarActionFilesDesc()
+}
+
+// ComposerToolbarActionFilesDesc returns a localized message.
+func (msgs Messages) ComposerToolbarActionFilesDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionFilesDesc", nil)
+}
+
+// ComposerToolbarActionFolder returns a localized message.
+func ComposerToolbarActionFolder() string { return In(i18n.Locale()).ComposerToolbarActionFolder() }
+
+// ComposerToolbarActionFolder returns a localized message.
+func (msgs Messages) ComposerToolbarActionFolder() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionFolder", nil)
+}
+
+// ComposerToolbarActionFolderDesc returns a localized message.
+func ComposerToolbarActionFolderDesc() string {
+	return In(i18n.Locale()).ComposerToolbarActionFolderDesc()
+}
+
+// ComposerToolbarActionFolderDesc returns a localized message.
+func (msgs Messages) ComposerToolbarActionFolderDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionFolderDesc", nil)
+}
+
+// ComposerToolbarActionPlan returns a localized message.
+func ComposerToolbarActionPlan() string { return In(i18n.Locale()).ComposerToolbarActionPlan() }
+
+// ComposerToolbarActionPlan returns a localized message.
+func (msgs Messages) ComposerToolbarActionPlan() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionPlan", nil)
+}
+
+// ComposerToolbarActionPlanShort returns a localized message.
+func ComposerToolbarActionPlanShort() string {
+	return In(i18n.Locale()).ComposerToolbarActionPlanShort()
+}
+
+// ComposerToolbarActionPlanShort returns a localized message.
+func (msgs Messages) ComposerToolbarActionPlanShort() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionPlanShort", nil)
+}
+
+// ComposerToolbarActionPlanDesc returns a localized message.
+func ComposerToolbarActionPlanDesc() string { return In(i18n.Locale()).ComposerToolbarActionPlanDesc() }
+
+// ComposerToolbarActionPlanDesc returns a localized message.
+func (msgs Messages) ComposerToolbarActionPlanDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionPlanDesc", nil)
+}
+
+// ComposerToolbarActionWeb returns a localized message.
+func ComposerToolbarActionWeb() string { return In(i18n.Locale()).ComposerToolbarActionWeb() }
+
+// ComposerToolbarActionWeb returns a localized message.
+func (msgs Messages) ComposerToolbarActionWeb() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionWeb", nil)
+}
+
+// ComposerToolbarActionWebShort returns a localized message.
+func ComposerToolbarActionWebShort() string { return In(i18n.Locale()).ComposerToolbarActionWebShort() }
+
+// ComposerToolbarActionWebShort returns a localized message.
+func (msgs Messages) ComposerToolbarActionWebShort() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionWebShort", nil)
+}
+
+// ComposerToolbarActionWebDesc returns a localized message.
+func ComposerToolbarActionWebDesc() string { return In(i18n.Locale()).ComposerToolbarActionWebDesc() }
+
+// ComposerToolbarActionWebDesc returns a localized message.
+func (msgs Messages) ComposerToolbarActionWebDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionWebDesc", nil)
+}
+
+// ComposerToolbarActionBrowser returns a localized message.
+func ComposerToolbarActionBrowser() string { return In(i18n.Locale()).ComposerToolbarActionBrowser() }
+
+// ComposerToolbarActionBrowser returns a localized message.
+func (msgs Messages) ComposerToolbarActionBrowser() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionBrowser", nil)
+}
+
+// ComposerToolbarActionBrowserShort returns a localized message.
+func ComposerToolbarActionBrowserShort() string {
+	return In(i18n.Locale()).ComposerToolbarActionBrowserShort()
+}
+
+// ComposerToolbarActionBrowserShort returns a localized message.
+func (msgs Messages) ComposerToolbarActionBrowserShort() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionBrowserShort", nil)
+}
+
+// ComposerToolbarActionBrowserDesc returns a localized message.
+func ComposerToolbarActionBrowserDesc() string {
+	return In(i18n.Locale()).ComposerToolbarActionBrowserDesc()
+}
+
+// ComposerToolbarActionBrowserDesc returns a localized message.
+func (msgs Messages) ComposerToolbarActionBrowserDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionBrowserDesc", nil)
+}
+
+// ComposerToolbarActionMCP returns a localized message.
+func ComposerToolbarActionMCP() string { return In(i18n.Locale()).ComposerToolbarActionMCP() }
+
+// ComposerToolbarActionMCP returns a localized message.
+func (msgs Messages) ComposerToolbarActionMCP() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionMCP", nil)
+}
+
+// ComposerToolbarActionMCPShort returns a localized message.
+func ComposerToolbarActionMCPShort() string { return In(i18n.Locale()).ComposerToolbarActionMCPShort() }
+
+// ComposerToolbarActionMCPShort returns a localized message.
+func (msgs Messages) ComposerToolbarActionMCPShort() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionMCPShort", nil)
+}
+
+// ComposerToolbarActionMCPDesc returns a localized message.
+func ComposerToolbarActionMCPDesc() string { return In(i18n.Locale()).ComposerToolbarActionMCPDesc() }
+
+// ComposerToolbarActionMCPDesc returns a localized message.
+func (msgs Messages) ComposerToolbarActionMCPDesc() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionMCPDesc", nil)
+}
+
+// ComposerToolbarFieldPermission returns a localized message.
+func ComposerToolbarFieldPermission() string {
+	return In(i18n.Locale()).ComposerToolbarFieldPermission()
+}
+
+// ComposerToolbarFieldPermission returns a localized message.
+func (msgs Messages) ComposerToolbarFieldPermission() string {
+	return Catalog.Format(msgs.locale, "composerToolbarFieldPermission", nil)
+}
+
+// ComposerToolbarFieldModel returns a localized message.
+func ComposerToolbarFieldModel() string { return In(i18n.Locale()).ComposerToolbarFieldModel() }
+
+// ComposerToolbarFieldModel returns a localized message.
+func (msgs Messages) ComposerToolbarFieldModel() string {
+	return Catalog.Format(msgs.locale, "composerToolbarFieldModel", nil)
+}
+
+// ComposerToolbarFieldEffort returns a localized message.
+func ComposerToolbarFieldEffort() string { return In(i18n.Locale()).ComposerToolbarFieldEffort() }
+
+// ComposerToolbarFieldEffort returns a localized message.
+func (msgs Messages) ComposerToolbarFieldEffort() string {
+	return Catalog.Format(msgs.locale, "composerToolbarFieldEffort", nil)
+}
+
+// ComposerToolbarFieldBranch returns a localized message.
+func ComposerToolbarFieldBranch() string { return In(i18n.Locale()).ComposerToolbarFieldBranch() }
+
+// ComposerToolbarFieldBranch returns a localized message.
+func (msgs Messages) ComposerToolbarFieldBranch() string {
+	return Catalog.Format(msgs.locale, "composerToolbarFieldBranch", nil)
+}
+
+// ComposerToolbarHostTitle returns a localized message.
+func ComposerToolbarHostTitle() string { return In(i18n.Locale()).ComposerToolbarHostTitle() }
+
+// ComposerToolbarHostTitle returns a localized message.
+func (msgs Messages) ComposerToolbarHostTitle() string {
+	return Catalog.Format(msgs.locale, "composerToolbarHostTitle", nil)
+}
+
+// ComposerToolbarQuotaSummary returns a localized message.
+func ComposerToolbarQuotaSummary() string { return In(i18n.Locale()).ComposerToolbarQuotaSummary() }
+
+// ComposerToolbarQuotaSummary returns a localized message.
+func (msgs Messages) ComposerToolbarQuotaSummary() string {
+	return Catalog.Format(msgs.locale, "composerToolbarQuotaSummary", nil)
+}
+
+// ComposerToolbarQuotaDetailTitle returns a localized message.
+func ComposerToolbarQuotaDetailTitle() string {
+	return In(i18n.Locale()).ComposerToolbarQuotaDetailTitle()
+}
+
+// ComposerToolbarQuotaDetailTitle returns a localized message.
+func (msgs Messages) ComposerToolbarQuotaDetailTitle() string {
+	return Catalog.Format(msgs.locale, "composerToolbarQuotaDetailTitle", nil)
+}
+
+// ComposerToolbarQuota5h returns a localized message.
+func ComposerToolbarQuota5h() string { return In(i18n.Locale()).ComposerToolbarQuota5h() }
+
+// ComposerToolbarQuota5h returns a localized message.
+func (msgs Messages) ComposerToolbarQuota5h() string {
+	return Catalog.Format(msgs.locale, "composerToolbarQuota5h", nil)
+}
+
+// ComposerToolbarQuota5hReset returns a localized message.
+func ComposerToolbarQuota5hReset() string { return In(i18n.Locale()).ComposerToolbarQuota5hReset() }
+
+// ComposerToolbarQuota5hReset returns a localized message.
+func (msgs Messages) ComposerToolbarQuota5hReset() string {
+	return Catalog.Format(msgs.locale, "composerToolbarQuota5hReset", nil)
+}
+
+// ComposerToolbarQuotaWeekly returns a localized message.
+func ComposerToolbarQuotaWeekly() string { return In(i18n.Locale()).ComposerToolbarQuotaWeekly() }
+
+// ComposerToolbarQuotaWeekly returns a localized message.
+func (msgs Messages) ComposerToolbarQuotaWeekly() string {
+	return Catalog.Format(msgs.locale, "composerToolbarQuotaWeekly", nil)
+}
+
+// ComposerToolbarQuotaWeeklyReset returns a localized message.
+func ComposerToolbarQuotaWeeklyReset() string {
+	return In(i18n.Locale()).ComposerToolbarQuotaWeeklyReset()
+}
+
+// ComposerToolbarQuotaWeeklyReset returns a localized message.
+func (msgs Messages) ComposerToolbarQuotaWeeklyReset() string {
+	return Catalog.Format(msgs.locale, "composerToolbarQuotaWeeklyReset", nil)
+}
+
+// ComposerToolbarQuotaFootnote returns a localized message.
+func ComposerToolbarQuotaFootnote() string { return In(i18n.Locale()).ComposerToolbarQuotaFootnote() }
+
+// ComposerToolbarQuotaFootnote returns a localized message.
+func (msgs Messages) ComposerToolbarQuotaFootnote() string {
+	return Catalog.Format(msgs.locale, "composerToolbarQuotaFootnote", nil)
+}
+
+// ComposerToolbarEffortHidden returns a localized message.
+func ComposerToolbarEffortHidden() string { return In(i18n.Locale()).ComposerToolbarEffortHidden() }
+
+// ComposerToolbarEffortHidden returns a localized message.
+func (msgs Messages) ComposerToolbarEffortHidden() string {
+	return Catalog.Format(msgs.locale, "composerToolbarEffortHidden", nil)
+}
+
+// ComposerToolbarNone returns a localized message.
+func ComposerToolbarNone() string { return In(i18n.Locale()).ComposerToolbarNone() }
+
+// ComposerToolbarNone returns a localized message.
+func (msgs Messages) ComposerToolbarNone() string {
+	return Catalog.Format(msgs.locale, "composerToolbarNone", nil)
+}
+
+// ComposerToolbarQuickLabel returns a localized message.
+func ComposerToolbarQuickLabel() string { return In(i18n.Locale()).ComposerToolbarQuickLabel() }
+
+// ComposerToolbarQuickLabel returns a localized message.
+func (msgs Messages) ComposerToolbarQuickLabel() string {
+	return Catalog.Format(msgs.locale, "composerToolbarQuickLabel", nil)
+}
+
+// ComposerToolbarTogglePinPlan returns a localized message.
+func ComposerToolbarTogglePinPlan() string { return In(i18n.Locale()).ComposerToolbarTogglePinPlan() }
+
+// ComposerToolbarTogglePinPlan returns a localized message.
+func (msgs Messages) ComposerToolbarTogglePinPlan() string {
+	return Catalog.Format(msgs.locale, "composerToolbarTogglePinPlan", nil)
+}
+
+// ComposerToolbarSwitchNoEffort returns a localized message.
+func ComposerToolbarSwitchNoEffort() string { return In(i18n.Locale()).ComposerToolbarSwitchNoEffort() }
+
+// ComposerToolbarSwitchNoEffort returns a localized message.
+func (msgs Messages) ComposerToolbarSwitchNoEffort() string {
+	return Catalog.Format(msgs.locale, "composerToolbarSwitchNoEffort", nil)
+}
+
+// ComposerToolbarFeedbackIdle returns a localized message.
+func ComposerToolbarFeedbackIdle(model string, effort string, branch string, pinned string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackIdle(model, effort, branch, pinned)
+}
+
+// ComposerToolbarFeedbackIdle returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackIdle(model string, effort string, branch string, pinned string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackIdle", map[string]any{"model": model, "effort": effort, "branch": branch, "pinned": pinned})
+}
+
+// ComposerToolbarFeedbackAction returns a localized message.
+func ComposerToolbarFeedbackAction(id string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackAction(id)
+}
+
+// ComposerToolbarFeedbackAction returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackAction(id string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackAction", map[string]any{"id": id})
+}
+
+// ComposerToolbarFeedbackPinned returns a localized message.
+func ComposerToolbarFeedbackPinned(pinned string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackPinned(pinned)
+}
+
+// ComposerToolbarFeedbackPinned returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackPinned(pinned string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackPinned", map[string]any{"pinned": pinned})
+}
+
+// ComposerToolbarFeedbackSelector returns a localized message.
+func ComposerToolbarFeedbackSelector(field string, value string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackSelector(field, value)
+}
+
+// ComposerToolbarFeedbackSelector returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackSelector(field string, value string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackSelector", map[string]any{"field": field, "value": value})
+}
+
+// ComposerToolbarFeedbackContext returns a localized message.
+func ComposerToolbarFeedbackContext(target string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackContext(target)
+}
+
+// ComposerToolbarFeedbackContext returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackContext(target string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackContext", map[string]any{"target": target})
+}
+
+// ComposerToolbarFeedbackHost returns a localized message.
+func ComposerToolbarFeedbackHost() string { return In(i18n.Locale()).ComposerToolbarFeedbackHost() }
+
+// ComposerToolbarFeedbackHost returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackHost() string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackHost", nil)
+}
+
+// ComposerToolbarFeedbackQuota returns a localized message.
+func ComposerToolbarFeedbackQuota(count string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackQuota(count)
+}
+
+// ComposerToolbarFeedbackQuota returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackQuota(count string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackQuota", map[string]any{"count": count})
+}
+
+// ComposerToolbarFeedbackSubmitted returns a localized message.
+func ComposerToolbarFeedbackSubmitted(model string, branch string, text string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackSubmitted(model, branch, text)
+}
+
+// ComposerToolbarFeedbackSubmitted returns a localized message.
+func (msgs Messages) ComposerToolbarFeedbackSubmitted(model string, branch string, text string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackSubmitted", map[string]any{"model": model, "branch": branch, "text": text})
+}
+
+// ComposerToolbarContractTitle returns a localized message.
+func ComposerToolbarContractTitle() string { return In(i18n.Locale()).ComposerToolbarContractTitle() }
+
+// ComposerToolbarContractTitle returns a localized message.
+func (msgs Messages) ComposerToolbarContractTitle() string {
+	return Catalog.Format(msgs.locale, "composerToolbarContractTitle", nil)
+}
+
+// ComposerToolbarContract returns a localized message.
+func ComposerToolbarContract() string { return In(i18n.Locale()).ComposerToolbarContract() }
+
+// ComposerToolbarContract returns a localized message.
+func (msgs Messages) ComposerToolbarContract() string {
+	return Catalog.Format(msgs.locale, "composerToolbarContract", nil)
+}

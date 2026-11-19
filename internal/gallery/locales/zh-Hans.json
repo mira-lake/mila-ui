@@ -7863,5 +7863,137 @@
   "composerAttachmentsEmptyText": "（仅附件提交）",
   "composerAttachmentsNone": "无",
   "composerAttachmentsContractTitle": "整卡拖拽、文本安全粘贴与长文本折叠",
-  "composerAttachmentsContract": "整卡拖拽仅在卡片上方叠放克制的悬浮蒙层，绝不引起输入框高度跳动。剪贴板粘贴优先识别截图与文件列表，同时完整保留普通纯文本及图文混贴的原生编辑行为。超过阈值的长粘贴文本自动折叠为紧凑卡片，支持向上预览、一键还原到输入框或直接移除。"
+  "composerAttachmentsContract": "整卡拖拽仅在卡片上方叠放克制的悬浮蒙层，绝不引起输入框高度跳动。剪贴板粘贴优先识别截图与文件列表，同时完整保留普通纯文本及图文混贴的原生编辑行为。超过阈值的长粘贴文本自动折叠为紧凑卡片，支持向上预览、一键还原到输入框或直接移除。",
+  "@composerToolbarFeedbackIdle": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "effort": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      },
+      "pinned": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackAction": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackPinned": {
+    "placeholders": {
+      "pinned": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackSelector": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackContext": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackQuota": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackSubmitted": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_toolbar_name": "工具栏与工作区底栏",
+  "catalog_composer_toolbar_purpose": "带逐项 Pin-to-Toolbar 钉选的 + 菜单、权限/模型/思考等级选择器、28-DIP 上下文紧凑圆环，以及卡片外侧的主机/分支/额度底栏。",
+  "composerToolbarTitle": "工具栏与工作区底栏",
+  "composerToolbarPurpose": "带逐项 Pin-to-Toolbar 钉选的 + 菜单、权限/模型/思考等级选择器、28-DIP 上下文紧凑圆环，以及卡片外侧的主机/分支/额度底栏。",
+  "composerToolbarDescription": "打开左侧 + 菜单可点击每项右侧的钉子图标，将其钉选或取消钉选到 28-DIP 内层工具栏且不意外关闭菜单；支持向上搜索模型与工作树分支、查看紧凑上下文圆环以及卡片外侧的订阅额度弹层。",
+  "composerToolbarPlaceholder": "点开 + 钉选计划模式或联网，切换模型，或查看上下文圆环与订阅额度…",
+  "composerToolbarContextBasis": "最近一次确认请求",
+  "composerToolbarContextSource": "实测占用",
+  "composerToolbarContextFull": "完整上下文",
+  "composerToolbarCatSystem": "系统与技能",
+  "composerToolbarCatFiles": "工作区文件",
+  "composerToolbarCatHistory": "对话轮次",
+  "composerToolbarPermSafe": "自动安全",
+  "composerToolbarPermSafeDesc": "自动放行只读与低风险编辑",
+  "composerToolbarPermAsk": "编辑前询问",
+  "composerToolbarPermAskDesc": "修改文件或执行命令前先确认",
+  "composerToolbarPermReadOnly": "仅只读",
+  "composerToolbarPermReadOnlyDesc": "仅查看代码，不执行写入修改",
+  "composerToolbarGroupBranches": "分支",
+  "composerToolbarGroupWorktrees": "工作树",
+  "composerToolbarGroupAttach": "附加内容",
+  "composerToolbarGroupModes": "模式与工具",
+  "composerToolbarActionFiles": "添加文件",
+  "composerToolbarActionFilesDesc": "从当前工作区附加文件",
+  "composerToolbarActionFolder": "添加目录",
+  "composerToolbarActionFolderDesc": "附带目录结构概览",
+  "composerToolbarActionPlan": "计划模式",
+  "composerToolbarActionPlanShort": "计划",
+  "composerToolbarActionPlanDesc": "先整理分步方案，再动手修改",
+  "composerToolbarActionWeb": "联网搜索",
+  "composerToolbarActionWebShort": "联网",
+  "composerToolbarActionWebDesc": "允许本轮查询实时网页资料",
+  "composerToolbarActionBrowser": "浏览器工具",
+  "composerToolbarActionBrowserShort": "浏览器",
+  "composerToolbarActionBrowserDesc": "连接当前页面预览检查",
+  "composerToolbarActionMCP": "MCP 连接器",
+  "composerToolbarActionMCPShort": "MCP",
+  "composerToolbarActionMCPDesc": "启用工作区已配置的 MCP 服务",
+  "composerToolbarFieldPermission": "权限模式",
+  "composerToolbarFieldModel": "模型",
+  "composerToolbarFieldEffort": "思考等级",
+  "composerToolbarFieldBranch": "分支",
+  "composerToolbarHostTitle": "已连接的 SSH 工作区主机",
+  "composerToolbarQuotaSummary": "Pro · 余 64%",
+  "composerToolbarQuotaDetailTitle": "订阅额度",
+  "composerToolbarQuota5h": "5 小时滚动窗口",
+  "composerToolbarQuota5hReset": "2 小时 14 分后重置",
+  "composerToolbarQuotaWeekly": "本周额度",
+  "composerToolbarQuotaWeeklyReset": "周一 00:00 UTC 重置",
+  "composerToolbarQuotaFootnote": "额度读数由宿主提供，不在此处伪造。",
+  "composerToolbarEffortHidden": "不支持（已隐藏）",
+  "composerToolbarNone": "无",
+  "composerToolbarQuickLabel": "快捷演示",
+  "composerToolbarTogglePinPlan": "切换钉选计划模式",
+  "composerToolbarSwitchNoEffort": "切换无思考档模型",
+  "composerToolbarFeedbackIdle": "就绪 · 模型：{model}（{effort}），分支：{branch}，已钉选：{pinned}。",
+  "composerToolbarFeedbackAction": "已触发 + 菜单项：{id}。",
+  "composerToolbarFeedbackPinned": "已更新工具栏钉选项：{pinned}。",
+  "composerToolbarFeedbackSelector": "已切换{field}：{value}。",
+  "composerToolbarFeedbackContext": "已请求查看上下文：{target}。",
+  "composerToolbarFeedbackHost": "已点击工作区主机（west-dev · ssh）。",
+  "composerToolbarFeedbackQuota": "已刷新订阅额度（第 {count} 次）。",
+  "composerToolbarFeedbackSubmitted": "已通过 {model} 在 {branch} 提交：{text}",
+  "composerToolbarContractTitle": "Pin-to-Toolbar、按能力隐藏与外层底栏职责",
+  "composerToolbarContract": "钉选仅控制操作在内层 28-DIP 工具栏的常驻可见性，不改变快捷键或隐藏激活态：计划模式即便未钉选也仍可通过 Shift+Tab 切换，激活后自动浮现状态提示；已钉选时则原地高亮而不重复出现。当前模型不支持思考等级等能力时对应选择器直接隐藏，不留禁用占位符。主机、分支/工作树与额度明细归宿主所有，安静地放在卡片外侧底部。"
 }

@@ -1113,5 +1113,30 @@
   "composerPastedInspect": "Preview pasted text ({lines} lines)",
   "composerPastedRemove": "Remove pasted text ({lines} lines)",
   "composerPastedRestore": "Restore to editor",
-  "composerPastedPopoverLabel": "Pasted text preview"
+  "composerPastedPopoverLabel": "Pasted text preview",
+  "@composerPinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerUnpinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerPlusMenuLabel": "More actions",
+  "composerPinAction": "Pin {label} to toolbar",
+  "composerUnpinAction": "Unpin {label} from toolbar",
+  "composerPermissionLabel": "Permission mode",
+  "composerModelLabel": "Model",
+  "composerModelSearch": "Search models…",
+  "composerEffortLabel": "Reasoning effort",
+  "composerBranchLabel": "Branch or worktree",
+  "composerBranchSearch": "Search branches…",
+  "composerQuotaTitle": "Subscription quota",
+  "composerQuotaRefresh": "Refresh quota"
 }

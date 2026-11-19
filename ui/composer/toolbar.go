@@ -36,17 +36,73 @@ func buildToolbar(
 	if narrow {
 		gap = 4
 	}
+	selectors := hasToolbarSelectors(o.Toolbar)
+	planPinned := hasPinnedPlanAction(state, o.Toolbar.Actions)
+	selectorDisabled := o.Disabled || o.ReadOnly
+
+	renderSelectors := func(inNarrowRow bool) {
+		permMaxW, modelMaxW, effortMaxW := float32(150), float32(210), float32(124)
+		if inNarrowRow {
+			permMaxW, modelMaxW, effortMaxW = 140, 180, 112
+		}
+		renderToolbarSelector(
+			c,
+			"permission-selector",
+			o.Toolbar.Permissions,
+			&state.permQuery,
+			i18n.Text(c, "composerPermissionLabel", nil),
+			"",
+			permMaxW,
+			selectorDisabled,
+			o.Appearance,
+		)
+		renderToolbarSelector(
+			c,
+			"model-selector",
+			o.Toolbar.Model,
+			&state.modelQuery,
+			i18n.Text(c, "composerModelLabel", nil),
+			i18n.Text(c, "composerModelSearch", nil),
+			modelMaxW,
+			selectorDisabled,
+			o.Appearance,
+		)
+		renderToolbarSelector(
+			c,
+			"effort-selector",
+			o.Toolbar.Effort,
+			&state.effortQuery,
+			i18n.Text(c, "composerEffortLabel", nil),
+			"",
+			effortMaxW,
+			selectorDisabled,
+			o.Appearance,
+		)
+	}
+
+	if narrow && selectors {
+		c.Key("toolbar-selectors")
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(4).Children(func() {
+			renderSelectors(true)
+		})
+	}
+
 	c.Key("toolbar")
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(toolbarControlHeight).AlignItems(ui.Center).Gap(gap)
 	toolbarRect := row.Bounds()
 	row.Children(func() {
 		c.Key("leading-group")
 		ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(gap).Children(func() {
+			renderPlusMenu(c, state, o, palette, reduced)
+			renderPinnedActions(c, state, o, palette, narrow, reduced)
 			if o.LeadingToolbar != nil {
 				c.Key("leading-slot")
 				o.LeadingToolbar(c)
 			}
-			if state.PlanMode {
+			if !narrow && selectors {
+				renderSelectors(false)
+			}
+			if state.PlanMode && !planPinned {
 				renderPlanModePill(c, state, o, palette, narrow, reduced)
 			}
 		})
@@ -59,6 +115,7 @@ func buildToolbar(
 				c.Key("trailing-slot")
 				o.TrailingToolbar(c)
 			}
+			renderContextCapacity(c, o)
 			if showSendModeSelector(o.SendModeVisibility, status) {
 				renderSendModeMenu(c, state, o, mode, narrow, reduced)
 			}

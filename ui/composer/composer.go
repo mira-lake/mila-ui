@@ -304,16 +304,28 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 		}
 
-		if o.Footer != nil {
+		if hasWorkspaceFooter(o.Workspace) || o.Footer != nil {
 			footerPadX := float32(12)
 			if narrow {
 				footerPadX = 8
 			}
 			c.Key("footer")
-			ui.Row(c).FillWidth().MinWidth(0).Padding(6, footerPadX, 0, footerPadX).
-				AlignItems(ui.Center).Gap(8).Children(func() {
-				o.Footer(c)
+			ui.Column(c).FillWidth().MinWidth(0).Padding(6, footerPadX, 0, footerPadX).Gap(4).Children(func() {
+				if hasWorkspaceFooter(o.Workspace) {
+					c.Key("workspace-footer")
+					renderWorkspaceFooter(c, state, o, narrow, reduced)
+				} else {
+					state.quotaPopoverOpen = false
+				}
+				if o.Footer != nil {
+					c.Key("footer-slot")
+					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+						o.Footer(c)
+					})
+				}
 			})
+		} else {
+			state.quotaPopoverOpen = false
 		}
 	})
 

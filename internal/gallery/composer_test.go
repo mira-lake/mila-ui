@@ -298,3 +298,93 @@ func TestGalleryCloseCancelsComposerAttachmentPreparation(t *testing.T) {
 		t.Fatal("expected AttachmentsForm.Files cleared on Gallery.Close")
 	}
 }
+
+func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-04")
+	if !ok {
+		t.Fatal("Composer-04 not registered")
+	}
+	if entry.ID != "composer-toolbar" || entry.Index != 746 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-04 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-04 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/Composer-04")
+	tt.Frame()
+
+	// Pin Plan mode via "+" menu on Detail Form owner.
+	if err := tt.Click("More actions"); err != nil {
+		t.Fatalf("open + menu on Composer-04: %v", err)
+	}
+	if err := tt.Click("Pin Plan mode to toolbar"); err != nil {
+		t.Fatalf("pin Plan mode on Composer-04: %v", err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !s.Composers.ToolbarForm.Composer.IsActionPinned("plan") {
+		t.Fatal("expected Plan mode pinned on ToolbarForm")
+	}
+	if s.Composers.ToolbarModule.Composer.IsActionPinned("plan") || s.Composers.ToolbarPreview.Composer.IsActionPinned("plan") {
+		t.Fatal("ToolbarForm pin leaked into Module or Preview owners")
+	}
+
+	// Open Quota popover and click refresh on Detail Form owner.
+	if err := tt.Click("Pro · 64% left"); err != nil {
+		t.Fatalf("open quota popover on Composer-04: %v", err)
+	}
+	if err := tt.Click("Refresh quota"); err != nil {
+		t.Fatalf("refresh quota on Composer-04: %v", err)
+	}
+	if s.Composers.ToolbarForm.QuotaRefreshes != 1 {
+		t.Fatalf("QuotaRefreshes = %d, want 1", s.Composers.ToolbarForm.QuotaRefreshes)
+	}
+	tt.Key(0, ui.KeyEscape)
+
+	// Submit on Detail Form owner and confirm owner isolation.
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-04 editor: %v", err)
+	}
+	tt.Type("check toolbar wiring")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if s.Composers.ToolbarForm.LastAction != "submitted" {
+		t.Fatalf("expected ToolbarForm submit, got %+v", s.Composers.ToolbarForm)
+	}
+	if s.Composers.ToolbarModule.LastAction != "" || s.Composers.ToolbarPreview.LastAction != "" {
+		t.Fatal("ToolbarForm submission leaked into Module or Preview owners")
+	}
+}
+
+func TestComposerToolbarCatalogCardFitsWithoutClipping(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-04")
+	if !ok {
+		t.Fatal("Composer-04 not registered")
+	}
+	s := New()
+	t.Cleanup(s.Close)
+
+	cardW := float32(300)
+	previewH := catalogPreviewHeight(entry)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(s.Dark))
+		s.renderCatalogCard(c, entry, cardW, previewH)
+	}, 360, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	for _, lbl := range []string{"More actions", "Send", "Pro · 64% left"} {
+		rect, ok := tt.Find(lbl)
+		if !ok {
+			t.Fatalf("control %q missing in 300-DIP Composer-04 catalog card", lbl)
+		}
+		if rect.W <= 0 || rect.H <= 0 || rect.Y+rect.H > previewH+4 {
+			t.Fatalf("control %q clipped in 300-DIP Composer-04 catalog card: rect=%+v previewH=%v", lbl, rect, previewH)
+		}
+	}
+}

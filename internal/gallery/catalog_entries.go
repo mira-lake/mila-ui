@@ -483,4 +483,5 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Composer-01", "Composer Shell", composerCatalogEntry()),
 	catalogIdentity("Composer-02", "Triggers & Entity Mentions", composerCompletionCatalogEntry()),
 	catalogIdentity("Composer-03", "Attachments & Pasted Cards", composerAttachmentsCatalogEntry()),
+	catalogIdentity("Composer-04", "Toolbar & Workspace Footer", composerToolbarCatalogEntry()),
 })

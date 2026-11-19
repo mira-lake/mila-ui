@@ -81,7 +81,7 @@ var responsibilityLayer = map[string]int{
 }
 
 var peerComposition = map[string]map[string]bool{
-	"ui/composer":                     {"ui/recorder": true, "ui/dropzone": true, "ui/imageviewer": true},
+	"ui/composer":                     {"ui/recorder": true, "ui/dropzone": true, "ui/imageviewer": true, "ui/meter": true},
 	"ui/messagenav":                   {"ui/surface": true},
 	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
 	"ui/editabletext":                 {"ui/button": true},

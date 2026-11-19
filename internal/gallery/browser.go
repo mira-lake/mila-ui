@@ -780,6 +780,10 @@ func catalogPreviewHeight(e CatalogEntry) float32 {
 		// Composer-03 displays wrapping attachment chips, editor, and toolbar.
 		return 248
 	}
+	if e.ID == composerToolbarID {
+		// Composer-04 displays narrow selector + action toolbars and outer workspace footer.
+		return 236
+	}
 	if e.LivePreview {
 		if e.ID == editableTextIDs[0] {
 			// Editable Names stacks two full fields and their actions.
