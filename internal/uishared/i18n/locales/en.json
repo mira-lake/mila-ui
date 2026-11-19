@@ -589,6 +589,7 @@
   "usageEstimates": "Readable composition · estimated",
   "usageFree": "Free",
   "usageMismatch": "Breakdown differs from total; the bar shows total usage only.",
+  "usageUnidentifiedSegments": "Categories could not be identified. The bar shows total usage only.",
   "usageNear": "Approaching the limit",
   "usageNotComparable": "Categories cannot be combined into a ratio; values remain available.",
   "usageOver": "{amount} over limit · marker shows the limit",
