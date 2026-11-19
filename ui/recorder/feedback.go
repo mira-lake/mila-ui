@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func processingLabel(c *ui.Context, label string, reduced bool, started time.Time, right bool) {
+func processingLabel(c *ui.Context, label string, reduced, paused bool, started time.Time, right bool, metrics recorderMetrics) {
 	ink, base := c.Theme().Text, c.Theme().TextMuted
 	// The flexible slot aligns a content-sized label beside the time. The
 	// shimmer travels over those glyphs rather than the empty signal slot.
@@ -15,11 +15,14 @@ func processingLabel(c *ui.Context, label string, reduced bool, started time.Tim
 		slot.Justify(ui.Start)
 	}
 	slot.Children(func() {
-		ui.Text(c, label).Font("").FontSize(13).TextColor(ui.Transparent).
+		ui.Text(c, label).Font("").FontSize(metrics.busyFontSize).TextColor(ui.Transparent).
 			MinWidth(0).SingleLine().ClipX().Role(ui.RoleStatus).Busy(true).
 			Draw(func(p *ui.Painter, r ui.Rect) {
-				p.Text(r.X, r.Y, label, 13, base)
-				if reduced {
+				if !rectVisible(p, r) {
+					return
+				}
+				p.Text(r.X, r.Y, label, metrics.busyFontSize, base)
+				if reduced || paused {
 					return
 				}
 				phase := float32(max(0, p.Now().Sub(started))%(1200*time.Millisecond)) / float32(1200*time.Millisecond)
@@ -30,7 +33,7 @@ func processingLabel(c *ui.Context, label string, reduced bool, started time.Tim
 						continue
 					}
 					color := base.Mix(ink, 1-float32(max(i, -i))/5)
-					p.Clip(ui.Rect{X: x, Y: r.Y, W: 6, H: r.H}, 0, func() { p.Text(r.X, r.Y, label, 13, color) })
+					p.Clip(ui.Rect{X: x, Y: r.Y, W: 6, H: r.H}, 0, func() { p.Text(r.X, r.Y, label, metrics.busyFontSize, color) })
 				}
 				p.AnimationFrameRate(30)
 			})

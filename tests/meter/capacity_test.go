@@ -1,12 +1,15 @@
 package meter_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func contextTestSnapshot() meter.ContextSnapshot {
@@ -333,5 +336,94 @@ func TestContextShortScreenAndLongChinese(t *testing.T) {
 	tt.Frame()
 	if s.Open() {
 		t.Fatal("short screen Escape failed")
+	}
+}
+
+func TestContextCapacityWithCompactTooltipPlacementAndActiveFill(t *testing.T) {
+	v := contextTestSnapshot()
+	s := meter.NewContextCapacityState(v)
+	skin := theme.Theme(false)
+	var reads []meter.ContextRead
+	var rowBounds ui.Rect
+	var anchorFocused bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(skin)
+		ui.Column(c).Fill().Justify(ui.End).Padding(12).Children(func() {
+			row := ui.Row(c).FillWidth().Height(44).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+				c.Key("compact-capacity")
+				meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
+					Read:      func(r meter.ContextRead) { reads = append(reads, r) },
+					Compact:   true,
+					Placement: surface.PopoverAboveEnd,
+				})
+			})
+			rowBounds = row.Bounds()
+		})
+		anchorFocused = s.AnchorFocused(c)
+	}, 400, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Compact mode shows ring only without inline percentage text.
+	if _, found := tt.Find("46.4%"); found {
+		t.Fatal("compact capacity rendered inline percentage text")
+	}
+	trigger, ok := tt.AccessByRole(ui.RoleButton, "Context capacity 46.4%")
+	if !ok {
+		t.Fatal("compact capacity trigger missing")
+	}
+	if math.Abs(float64(trigger.Bounds.W-28)) > 1 || math.Abs(float64(trigger.Bounds.H-28)) > 1 {
+		t.Fatalf("compact trigger bounds = %+v, want 28x28", trigger.Bounds)
+	}
+	// Removing hardcoded AlignSelf(ui.Start) lets the trigger center in a 44-DIP toolbar row.
+	wantY := rowBounds.Y + (rowBounds.H-trigger.Bounds.H)/2
+	if math.Abs(float64(trigger.Bounds.Y-wantY)) > 1 {
+		t.Fatalf("trigger not vertically centered in 44-DIP row: trigger=%+v row=%+v", trigger.Bounds, rowBounds)
+	}
+
+	// Hovering the compact ring shows an occupancy tooltip.
+	tt.Move(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.Advance(time.Second)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || !strings.Contains(tip.Name, "46.4%") || !strings.Contains(tip.Name, "464 / 1000") {
+		t.Fatalf("compact hover tooltip = %+v (found=%v), want percentage and amounts", tip, ok)
+	}
+
+	// Open the popover and check active background fill and upward placement.
+	if err := tt.Click("Context capacity 46.4%"); err != nil {
+		t.Fatal(err)
+	}
+	// Move pointer away so active fill comes from s.open rather than hover.
+	tt.Move(2, 2)
+	tt.Advance(time.Second)
+	if !s.Open() {
+		t.Fatal("compact trigger did not open popover")
+	}
+	sampleX, sampleY := int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+trigger.Bounds.H-3)
+	bgPixel := tt.Image().RGBAAt(sampleX, sampleY)
+	if bgPixel.R != skin.SurfacePressed.R || bgPixel.G != skin.SurfacePressed.G || bgPixel.B != skin.SurfacePressed.B {
+		t.Fatalf("open trigger background = %v, want SurfacePressed %v", bgPixel, skin.SurfacePressed)
+	}
+	popup, ok := tt.AccessByRole(ui.RolePopup, "")
+	if !ok {
+		t.Fatal("compact capacity popover missing")
+	}
+	if popup.Bounds.Y < 11.5 || popup.Bounds.Y+popup.Bounds.H > trigger.Bounds.Y-3.5 {
+		t.Fatalf("expected upward capacity popover above %+v, got %+v", trigger.Bounds, popup.Bounds)
+	}
+	if err := tt.Click("View full context"); err != nil {
+		t.Fatal(err)
+	}
+	if len(reads) != 1 || reads[0] != (meter.ContextRead{Ref: v.Ref}) {
+		t.Fatalf("compact popover read = %+v, want ref %+v", reads, v.Ref)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if s.Open() || !anchorFocused || tt.FramePending() {
+		t.Fatalf("compact popover failed to dismiss/settle: open=%v focused=%v pending=%v", s.Open(), anchorFocused, tt.FramePending())
+	}
+	closedBg := tt.Image().RGBAAt(sampleX, sampleY)
+	if closedBg.R == skin.SurfacePressed.R && closedBg.G == skin.SurfacePressed.G && closedBg.B == skin.SurfacePressed.B {
+		t.Fatalf("closed trigger retained active fill: %v", closedBg)
 	}
 }

@@ -2,6 +2,7 @@ package surface_test
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -256,5 +257,221 @@ func TestSurfaceReturnsFocusFromInitialBodyFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if open || !tt.Focused("Open notes") || draft != "Retained notes" {
 		t.Errorf("dismissed = %v, launcher focused = %v, draft = %q", !open, tt.Focused("Open notes"), draft)
+	}
+}
+
+func TestPopoverWithUpwardAndEndPlacements(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		placement surface.PopoverPlacement
+		justify   ui.Align
+		align     ui.Align
+		wantAbove bool
+		wantEnd   bool
+	}{
+		{"above-start", surface.PopoverAboveStart, ui.Center, ui.Start, true, false},
+		{"above-end", surface.PopoverAboveEnd, ui.End, ui.End, true, true},
+		{"below-end", surface.PopoverBelowEnd, ui.Start, ui.End, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Justify(tc.justify).AlignItems(tc.align).Padding(20).Children(func() {
+					anchor := ui.Button(c.Key("trigger"), "Trigger").Width(96).Height(32).OnClick(func() { open = true })
+					surface.PopoverWith(c.Key("pop"), anchor, &open, surface.PopoverOptions{
+						Placement: tc.placement,
+						Width:     220,
+						Padding:   10,
+						Gap:       6,
+					}, func() {
+						for i := range 14 {
+							ui.Button(c.Key(i), fmt.Sprintf("Item %02d", i)).Height(28)
+						}
+					})
+				})
+			}, 400, 300)
+			if err := tt.Click("Trigger"); err != nil {
+				t.Fatal(err)
+			}
+			anchorInfo, ok := tt.AccessByRole(ui.RoleButton, "Trigger")
+			if !ok {
+				t.Fatal("trigger missing")
+			}
+			anchorRect := anchorInfo.Bounds
+			popup, ok := tt.AccessByRole(ui.RolePopup, "")
+			if !ok {
+				t.Fatal("popup missing")
+			}
+			r := popup.Bounds
+			if r.Y < 11.5 || r.Y+r.H > 288.5 {
+				t.Fatalf("popup escaped vertical viewport inset: %+v", r)
+			}
+			if tc.wantAbove {
+				if r.Y+r.H > anchorRect.Y-3.5 {
+					t.Fatalf("expected popup above anchor %+v with 4 DIP gap, got %+v", anchorRect, r)
+				}
+			} else {
+				if r.Y < anchorRect.Y+anchorRect.H+5.5 {
+					t.Fatalf("expected popup below anchor %+v, got %+v", anchorRect, r)
+				}
+			}
+			if tc.wantEnd {
+				if math.Abs(float64((r.X+r.W)-(anchorRect.X+anchorRect.W))) > 1 {
+					t.Fatalf("expected trailing-edge alignment with anchor %+v, got %+v", anchorRect, r)
+				}
+			} else {
+				if math.Abs(float64(r.X-anchorRect.X)) > 1 {
+					t.Fatalf("expected leading-edge alignment with anchor %+v, got %+v", anchorRect, r)
+				}
+			}
+			if tt.FramePending() {
+				t.Fatal("popover did not settle")
+			}
+		})
+	}
+}
+
+func TestPopoverWithMatchAnchorWidthAndClamping(t *testing.T) {
+	open := false
+	maxW := float32(0)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			anchor := ui.Button(c.Key("composer"), "Composer").Width(260).Height(32).OnClick(func() { open = true })
+			surface.PopoverWith(c.Key("menu"), anchor, &open, surface.PopoverOptions{
+				Placement:        surface.PopoverBelowStart,
+				MatchAnchorWidth: true,
+				MaxWidth:         maxW,
+				NoPadding:        true,
+				Gap:              4,
+			}, func() {
+				ui.Button(c.Key("opt"), "Option").FillWidth()
+			})
+		})
+	}, 420, 260)
+	if err := tt.Click("Composer"); err != nil {
+		t.Fatal(err)
+	}
+	popup, ok := tt.AccessByRole(ui.RolePopup, "")
+	if !ok || math.Abs(float64(popup.Bounds.W-260)) > 1 {
+		t.Fatalf("popup width = %+v, want 260", popup.Bounds)
+	}
+	maxW = 220
+	tt.Frame()
+	popup, ok = tt.AccessByRole(ui.RolePopup, "")
+	if !ok || math.Abs(float64(popup.Bounds.W-220)) > 1 {
+		t.Fatalf("MaxWidth clamped popup = %+v, want 220", popup.Bounds)
+	}
+	maxW = 0
+	tt.SetSize(200, 260)
+	popup, ok = tt.AccessByRole(ui.RolePopup, "")
+	if !ok || math.Abs(float64(popup.Bounds.W-176)) > 1 {
+		t.Fatalf("viewport-clamped popup = %+v, want 176", popup.Bounds)
+	}
+}
+
+func TestPopoverLiveAnchorBoundsTrackingWithoutIdleLoops(t *testing.T) {
+	open := false
+	anchorH := float32(40)
+	anchorW := float32(240)
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Justify(ui.End).AlignItems(ui.Start).Padding(16).Children(func() {
+			anchor := ui.Button(c.Key("composer"), "Composer").Width(anchorW).Height(anchorH).OnClick(func() { open = true })
+			surface.PopoverWith(c.Key("suggest"), anchor, &open, surface.PopoverOptions{
+				Placement:        surface.PopoverAboveStart,
+				MatchAnchorWidth: true,
+			}, func() {
+				for i := range 12 {
+					ui.Button(c.Key(i), fmt.Sprintf("Command %02d", i)).Height(28)
+				}
+			})
+		})
+	}, 420, 300)
+	if err := tt.Click("Composer"); err != nil {
+		t.Fatal(err)
+	}
+	anchorInfo, ok := tt.AccessByRole(ui.RoleButton, "Composer")
+	if !ok {
+		t.Fatal("anchor missing")
+	}
+	anchorRect := anchorInfo.Bounds
+	popup, ok := tt.AccessByRole(ui.RolePopup, "")
+	if !ok {
+		t.Fatal("popup missing")
+	}
+	if math.Abs(float64(popup.Bounds.W-240)) > 1 || popup.Bounds.Y < 11.5 || popup.Bounds.Y+popup.Bounds.H > anchorRect.Y-3.5 {
+		t.Fatalf("initial upward popup = %+v for anchor %+v", popup.Bounds, anchorRect)
+	}
+	settled := builds
+	tt.Advance(time.Second)
+	if builds != settled || tt.FramePending() {
+		t.Fatalf("settled popup rebuilt %d times, pending=%v", builds-settled, tt.FramePending())
+	}
+
+	// Simulate an auto-growing composer at fixed window size.
+	anchorH = 140
+	tt.Frame()
+	anchorInfo, _ = tt.AccessByRole(ui.RoleButton, "Composer")
+	anchorRect = anchorInfo.Bounds
+	popup, ok = tt.AccessByRole(ui.RolePopup, "")
+	if !ok {
+		t.Fatal("popup disappeared after anchor growth")
+	}
+	if popup.Bounds.Y < 11.5 || popup.Bounds.Y+popup.Bounds.H > anchorRect.Y-3.5 {
+		t.Fatalf("upward popup clipped after anchor growth: popup=%+v anchor=%+v", popup.Bounds, anchorRect)
+	}
+	settled = builds
+	tt.Advance(time.Second)
+	if builds != settled || tt.FramePending() {
+		t.Fatalf("popup after anchor growth rebuilt %d times, pending=%v", builds-settled, tt.FramePending())
+	}
+
+	// Simulate a split-pane widening the anchor at fixed window size.
+	anchorW = 320
+	tt.Frame()
+	tt.Frame()
+	popup, ok = tt.AccessByRole(ui.RolePopup, "")
+	if !ok || math.Abs(float64(popup.Bounds.W-320)) > 1 {
+		t.Fatalf("popup did not track resized anchor width: %+v", popup.Bounds)
+	}
+	settled = builds
+	tt.Advance(time.Second)
+	if builds != settled || tt.FramePending() {
+		t.Fatalf("popup after anchor width resize rebuilt %d times, pending=%v", builds-settled, tt.FramePending())
+	}
+}
+
+func TestStylePopoverElevatedSurfaceAndNarrowGuard(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		skin := theme.Theme(dark)
+		want := theme.OverlaySurfaceColor(skin)
+		open := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(skin)
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				anchor := ui.Button(c.Key("anchor"), "Open")
+				surface.Popover(c.Key("pop"), anchor, &open, func() {
+					ui.Box(c).Size(120, 48)
+				})
+			})
+		}, 320, 240)
+		popup, ok := tt.AccessByRole(ui.RolePopup, "")
+		if !ok {
+			t.Fatalf("dark=%v: popup missing", dark)
+		}
+		got := tt.Image().RGBAAt(int(popup.Bounds.X+popup.Bounds.W/2), int(popup.Bounds.Y+popup.Bounds.H/2))
+		if got.R != want.R || got.G != want.G || got.B != want.B {
+			t.Fatalf("dark=%v: popover surface = %v, want elevated %v", dark, got, want)
+		}
+		// Narrow window below 2*popoverEdge must not produce negative width.
+		tt.SetSize(16, 120)
+		popup, ok = tt.AccessByRole(ui.RolePopup, "")
+		if ok && popup.Bounds.W < 0 {
+			t.Fatalf("dark=%v: narrow window produced negative width %+v", dark, popup.Bounds)
+		}
 	}
 }

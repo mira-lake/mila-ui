@@ -1,0 +1,407 @@
+package dropzone_test
+
+import (
+	"bytes"
+	"image/color"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestHeadlessSyncEnqueueAndSequences(t *testing.T) {
+	dir := t.TempDir()
+	codePath := writeTempFile(t, dir, "main.go", []byte("package main\nfunc main() {}\n"))
+	shotPNG := encodeSamplePNG(t, 12, 12, color.RGBA{R: 48, G: 132, B: 214, A: 255})
+
+	st := dropzone.NewState()
+	defer st.Close()
+
+	var uploaded []string
+	var svc ui.Services
+	opts := dropzone.Options{
+		Accept:   "image/*,text/*",
+		MaxFiles: 4,
+		MaxSize:  1 << 20,
+		OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
+			uploaded = append(uploaded, item.Name)
+			attempt.Complete()
+			return nil
+		},
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		svc = c.Services()
+		// Headless host: Sync without rendering dropzone.View.
+		st.Sync(c, opts)
+	}, 480, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if !st.EnqueuePaths(svc, []string{codePath}) {
+		t.Fatal("EnqueuePaths rejected valid local file")
+	}
+	if !st.EnqueuePNGBytes(svc, "capture.png", shotPNG) {
+		t.Fatal("EnqueuePNGBytes rejected valid PNG bytes")
+	}
+	// Let background workers invalidate the window and Sync drain ready batches on UI frames.
+	deadline := time.Now().Add(3 * time.Second)
+	for st.PendingAsync() {
+		if tt.FramePending() {
+			tt.Frame()
+			continue
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("headless Sync did not drain enqueued batches before deadline")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	tt.Frame()
+
+	if st.Len() != 2 {
+		t.Fatalf("expected 2 items after headless enqueue+sync, got %d (err=%q)", st.Len(), st.Error())
+	}
+	summaries := st.Summaries()
+	if summaries[0].Name != "main.go" || summaries[0].Category != dropzone.CategoryCode || summaries[0].HasData {
+		t.Fatalf("unexpected first summary: %+v", summaries[0])
+	}
+	if summaries[1].Name != "capture.png" || summaries[1].Category != dropzone.CategoryImage || !summaries[1].HasData || summaries[1].Thumbnail == nil {
+		t.Fatalf("unexpected second summary: %+v", summaries[1])
+	}
+	if len(uploaded) != 2 || uploaded[0] != "main.go" || uploaded[1] != "capture.png" {
+		t.Fatalf("expected FIFO OnUpload calls [main.go capture.png], got %v", uploaded)
+	}
+
+	// Repeated identical errors and announcements still advance ErrorSeq and AnnounceSeq.
+	errSeq0 := st.ErrorSeq()
+	st.SetError("Limit reached")
+	errSeq1 := st.ErrorSeq()
+	st.SetError("Limit reached")
+	errSeq2 := st.ErrorSeq()
+	if errSeq1 <= errSeq0 || errSeq2 <= errSeq1 {
+		t.Fatalf("ErrorSeq must advance on repeated identical errors: %d -> %d -> %d", errSeq0, errSeq1, errSeq2)
+	}
+
+	annSeq0 := st.AnnounceSeq()
+	st.AddPNGBytes("second.png", shotPNG)
+	annSeq1 := st.AnnounceSeq()
+	st.AddPNGBytes("third.png", shotPNG)
+	annSeq2 := st.AnnounceSeq()
+	if annSeq1 <= annSeq0 || annSeq2 <= annSeq1 {
+		t.Fatalf("AnnounceSeq must advance on repeated identical announcements: %d -> %d -> %d", annSeq0, annSeq1, annSeq2)
+	}
+}
+
+func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
+	dir := t.TempDir()
+	docPath := writeTempFile(t, dir, "notes.ts", []byte("export const ready = true;\n"))
+	shotPNG := encodeSamplePNG(t, 10, 10, color.RGBA{R: 20, G: 180, B: 120, A: 255})
+
+	st := dropzone.NewState()
+	defer st.Close()
+
+	var draft string
+	var svc ui.Services
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		svc = c.Services()
+		st.Sync(c, dropzone.Options{MaxFiles: 6})
+		// Simulate a headless composer that checks clipboard attachments before text paste.
+		if c.Shortcut(ui.Cmd, ui.KeyV) && !c.ShortcutRepeated() && st.HasClipboardAttachment(svc, !c.FocusTakesText()) {
+			st.PasteClipboard(svc, !c.FocusTakesText())
+		}
+		ui.TextInput(c, &draft).Label("Prompt input").FillWidth()
+	}, 640, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Focus the text input.
+	if err := tt.Click("Prompt input"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Plain text only: HasClipboardAttachment and PasteClipboard return false; TextInput receives text.
+	tt.SetClipboard("plain prompt text")
+	if st.HasClipboardAttachment(svc, false) || st.HasClipboardAttachment(svc, true) {
+		t.Fatal("plain text clipboard must not report an attachment")
+	}
+	if st.PasteClipboard(svc, false) {
+		t.Fatal("PasteClipboard must return false for plain text only")
+	}
+	tt.Key(ui.Cmd, ui.KeyV)
+	if draft != "plain prompt text" || st.Len() != 0 {
+		t.Fatalf("plain text paste failed: draft=%q items=%d", draft, st.Len())
+	}
+
+	// 2. Clipboard with BOTH PNG and Text: allowWithText=false yields to text paste; allowWithText=true attaches PNG.
+	mixedClip := transfer.New(transfer.NewItem(
+		transfer.Bytes(transfer.Text, []byte(" + rich")),
+		transfer.Bytes(transfer.PNG, shotPNG),
+	))
+	tt.SetClipboardData(mixedClip)
+	if st.HasClipboardAttachment(svc, false) {
+		t.Fatal("PNG+Text clipboard with allowWithText=false must yield to text")
+	}
+	if !st.HasClipboardAttachment(svc, true) {
+		t.Fatal("PNG+Text clipboard with allowWithText=true must detect PNG attachment")
+	}
+	if st.PasteClipboard(svc, false) {
+		t.Fatal("PasteClipboard(allowWithText=false) must not consume PNG+Text clipboard")
+	}
+	tt.Key(ui.Cmd, ui.KeyV)
+	if draft != "plain prompt text + rich" || st.Len() != 0 {
+		t.Fatalf("PNG+Text paste should have gone to TextInput: draft=%q items=%d", draft, st.Len())
+	}
+	if !st.PasteClipboard(svc, true) {
+		t.Fatal("PasteClipboard(allowWithText=true) should enqueue PNG from mixed clipboard")
+	}
+	st.FlushAsync()
+	if st.Len() != 1 || st.Summaries()[0].MIMEType != "image/png" {
+		t.Fatalf("expected 1 PNG attachment after allowWithText=true, got %+v", st.Summaries())
+	}
+
+	// 3. Clipboard with PNG only: even with allowWithText=false (text focus active), PNG attaches!
+	pngOnly := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, shotPNG)))
+	tt.SetClipboardData(pngOnly)
+	if !st.HasClipboardAttachment(svc, false) {
+		t.Fatal("PNG-only clipboard must report attachment even when allowWithText=false")
+	}
+	if !st.PasteClipboard(svc, false) {
+		t.Fatal("PasteClipboard(allowWithText=false) must enqueue PNG-only clipboard")
+	}
+	st.FlushAsync()
+	if st.Len() != 2 {
+		t.Fatalf("expected 2 items after PNG-only paste, got %d", st.Len())
+	}
+
+	// 4. Clipboard with FileList (even alongside Text): always attaches with allowWithText=false!
+	fileClip, err := transfer.FileData(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileAndText := transfer.New(
+		transfer.NewItem(transfer.Bytes(transfer.Text, []byte("notes.ts"))),
+		transfer.NewItem(transfer.Bytes(transfer.URIList, mustReadRep(t, fileClip, transfer.URIList))),
+	)
+	tt.SetClipboardData(fileAndText)
+	if !st.HasClipboardAttachment(svc, false) {
+		t.Fatal("URIList+Text clipboard must report file attachment even when allowWithText=false")
+	}
+	if !st.PasteClipboard(svc, false) {
+		t.Fatal("PasteClipboard(allowWithText=false) must enqueue URIList clipboard")
+	}
+	st.FlushAsync()
+	if st.Len() != 3 || st.Summaries()[2].Name != "notes.ts" {
+		t.Fatalf("expected notes.ts appended from URIList clipboard, got %+v", st.Summaries())
+	}
+}
+
+func mustReadRep(t *testing.T, d transfer.Data, format transfer.Format) []byte {
+	t.Helper()
+	b, err := d.Read(format)
+	if err != nil {
+		t.Fatalf("read %s representation: %v", format, err)
+	}
+	return b
+}
+
+func TestZeroCopyForEachSummariesAndOnDemandItemData(t *testing.T) {
+	payload := bytes.Repeat([]byte{0x42}, 512<<10) // 512 KiB in-memory payload
+	st := dropzone.NewStateWithItems([]dropzone.Item{
+		{ID: "mem-1", Name: "SCREENSHOT.PNG", Size: int64(len(payload)), Data: payload},
+		{ID: "disk-1", Name: "server.go", Size: 2048, Path: "/virtual/server.go"},
+	})
+	defer st.Close()
+
+	// ForEach must perform 0 allocations per pass (even with uppercase filename and 512 KiB Data).
+	var visited int
+	allocs := testing.AllocsPerRun(50, func() {
+		visited = 0
+		st.ForEach(func(it dropzone.ItemSummary) bool {
+			visited++
+			if it.ID == "mem-1" && (!it.HasData || it.Category != dropzone.CategoryImage) {
+				t.Errorf("unexpected mem-1 summary: %+v", it)
+			}
+			if it.ID == "disk-1" && (it.HasData || it.Category != dropzone.CategoryCode) {
+				t.Errorf("unexpected disk-1 summary: %+v", it)
+			}
+			return true
+		})
+	})
+	if visited != 2 {
+		t.Fatalf("visited=%d, want 2", visited)
+	}
+	if allocs != 0 {
+		t.Fatalf("ForEach allocated %.1f times/run, want 0", allocs)
+	}
+
+	// Early stop in ForEach.
+	stopped := 0
+	st.ForEach(func(dropzone.ItemSummary) bool {
+		stopped++
+		return false
+	})
+	if stopped != 1 {
+		t.Fatalf("ForEach did not stop early: visited %d", stopped)
+	}
+
+	// Summaries must allocate only the slice header (1 alloc), never cloning the 512 KiB Data bytes.
+	summaryAllocs := testing.AllocsPerRun(20, func() {
+		s := st.Summaries()
+		if len(s) != 2 {
+			t.Fatalf("len=%d", len(s))
+		}
+	})
+	itemsAllocs := testing.AllocsPerRun(20, func() {
+		it := st.Items()
+		if len(it) != 2 {
+			t.Fatalf("len=%d", len(it))
+		}
+	})
+	if summaryAllocs >= itemsAllocs {
+		t.Fatalf("expected Summaries allocs (%.1f) < Items allocs (%.1f)", summaryAllocs, itemsAllocs)
+	}
+
+	// ItemData clones on demand and isolates caller mutations; returns false for disk-only or missing IDs.
+	gotData, ok := st.ItemData("mem-1")
+	if !ok || !bytes.Equal(gotData, payload) {
+		t.Fatalf("ItemData(mem-1) ok=%v len=%d, want %d", ok, len(gotData), len(payload))
+	}
+	gotData[0] = 0xff
+	again, ok := st.ItemData("mem-1")
+	if !ok || again[0] != 0x42 {
+		t.Fatal("mutating ItemData return slice mutated internal State bytes")
+	}
+	if d, ok := st.ItemData("disk-1"); ok || d != nil {
+		t.Fatalf("expected nil, false for path-only item, got len=%d ok=%v", len(d), ok)
+	}
+	if d, ok := st.ItemData("missing"); ok || d != nil {
+		t.Fatalf("expected nil, false for missing item, got len=%d ok=%v", len(d), ok)
+	}
+}
+
+func TestCodeFileClassificationAndIcons(t *testing.T) {
+	exts := []string{
+		".go", ".ts", ".tsx", ".js", ".jsx", ".py", ".rs",
+		".yaml", ".yml", ".toml", ".sh", ".sql", ".diff", ".patch",
+		".c", ".h", ".cpp", ".java", ".rb", ".php", ".swift", ".kt",
+	}
+	wantIcon := icons.FileCode()
+	for _, ext := range exts {
+		name := "example" + ext
+		mime := dropzone.InferMIMEType(name)
+		if mime == "" {
+			t.Errorf("InferMIMEType(%q) returned empty string", name)
+		}
+		if got := dropzone.ClassifyFile(name, ""); got != dropzone.CategoryCode {
+			t.Errorf("ClassifyFile(%q, \"\") = %v, want CategoryCode", name, got)
+		}
+		if got := dropzone.ClassifyFile("noext", mime); got != dropzone.CategoryCode {
+			t.Errorf("ClassifyFile(\"noext\", %q) = %v, want CategoryCode", mime, got)
+		}
+		if got := dropzone.FileIcon(name, ""); got != wantIcon {
+			t.Errorf("FileIcon(%q, \"\") did not return icons.FileCode()", name)
+		}
+		if !dropzone.MatchesAccept("text/*", name, "") {
+			t.Errorf("MatchesAccept(\"text/*\", %q, \"\") = false (inferred mime=%q)", name, mime)
+		}
+	}
+}
+
+func TestFolderOnlyDropSurfacesLocalizedRefusal(t *testing.T) {
+	root := t.TempDir()
+	subDirA := filepath.Join(root, "folder-a")
+	subDirB := filepath.Join(root, "folder-b")
+	if err := os.MkdirAll(subDirA, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(subDirB, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	filePath := writeTempFile(t, root, "notes.go", []byte("package notes\n"))
+
+	// 1. Synchronous AddPaths with only directories in English and Chinese.
+	for _, tc := range []struct {
+		locale string
+		want   string
+	}{
+		{locale: "en", want: "Folders cannot be attached"},
+		{locale: "zh-Hans", want: "暂不支持添加文件夹"},
+	} {
+		st := dropzone.NewState()
+		st.Configure(dropzone.Rules{Locale: tc.locale})
+		seqBefore := st.ErrorSeq()
+		added := st.AddPaths([]string{subDirA, subDirB})
+		if len(added) != 0 || st.Len() != 0 {
+			t.Fatalf("locale %s: expected 0 added items, got %d", tc.locale, st.Len())
+		}
+		if !strings.Contains(st.Error(), tc.want) {
+			t.Fatalf("locale %s: got error %q, want substring %q", tc.locale, st.Error(), tc.want)
+		}
+		if st.ErrorSeq() <= seqBefore {
+			t.Fatalf("locale %s: ErrorSeq did not advance on folder-only refusal", tc.locale)
+		}
+		st.Close()
+	}
+
+	// 2. Headless async EnqueuePaths with only a directory drains cleanly via FlushAsync -> true.
+	headless := dropzone.NewState()
+	headless.Configure(dropzone.Rules{Locale: "en"})
+	headlessSeq := headless.ErrorSeq()
+	if !headless.EnqueuePaths(ui.Services{}, []string{subDirA}) {
+		t.Fatal("headless EnqueuePaths rejected directory path")
+	}
+	if !headless.FlushAsync() {
+		t.Fatal("FlushAsync should report state change for folder-only refusal batch")
+	}
+	if headless.Len() != 0 || !strings.Contains(headless.Error(), "Folders cannot be attached") || headless.ErrorSeq() <= headlessSeq {
+		t.Fatalf("headless async folder-only drop did not surface refusal: len=%d err=%q seq=%d->%d",
+			headless.Len(), headless.Error(), headlessSeq, headless.ErrorSeq())
+	}
+	headless.Close()
+
+	// 3. Asynchronous drop via dropzone.View with only a directory surfaces refusal banner and advances ErrorSeq.
+	st := dropzone.NewState()
+	defer st.Close()
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		dropzone.View(c, st, dropzone.Options{Label: "Drop target", ReduceMotion: true})
+	}, 640, 420)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	box, ok := tt.Find("Drop target")
+	if !ok {
+		t.Fatal("Drop target not found")
+	}
+	seqBefore := st.ErrorSeq()
+	if !tt.DropFiles(box.X+box.W/2, box.Y+box.H/2, subDirA) {
+		t.Fatal("DropFiles was not accepted")
+	}
+	st.FlushAsync()
+	tt.Frame()
+	if st.Len() != 0 || !strings.Contains(st.Error(), "Folders cannot be attached") || st.ErrorSeq() <= seqBefore {
+		t.Fatalf("async folder-only drop did not surface refusal: len=%d err=%q seq=%d->%d", st.Len(), st.Error(), seqBefore, st.ErrorSeq())
+	}
+	if !tt.HasText("Folders cannot be attached") {
+		t.Fatal("folder refusal alert not rendered in dropzone.View")
+	}
+
+	// 4. Mixed batch (directory + file) skips the directory and attaches the file without error.
+	if !tt.DropFiles(box.X+box.W/2, box.Y+box.H/2, subDirA, filePath) {
+		t.Fatal("mixed DropFiles was not accepted")
+	}
+	st.FlushAsync()
+	tt.Frame()
+	if st.Len() != 1 || st.Error() != "" || st.Summaries()[0].Name != "notes.go" {
+		t.Fatalf("mixed folder+file drop should attach file cleanly: len=%d err=%q items=%+v", st.Len(), st.Error(), st.Summaries())
+	}
+}

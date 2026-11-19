@@ -79,7 +79,7 @@ func menuFooter(c *ui.Context, parts ui.MenuParts, actions []MenuFooterAction, i
 					highlighted := item.Highlighted() && !item.IsDisabled()
 					ink := c.Theme().TextMuted
 					if highlighted {
-						ink = c.Theme().AccentText
+						ink = c.Theme().Text
 					}
 					menuGlyph(c, action.Icon, 14, ink, highlighted)
 				}

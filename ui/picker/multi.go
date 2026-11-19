@@ -12,225 +12,230 @@ import (
 )
 
 // MultiSelect edits an ordered caller-owned set of IDs. Native ComboboxBase
-// keeps arrow navigation, highlight, focus and dismissal; explicit confirmation
-// toggles one ID and retains the popup for further choices. No typed value is
-// added unless it is an enabled provided option. Options OnChange observes one
-// selection action, not search edits. Clear/removal never depend on current
-// filtering and preserve other IDs, including those absent from the directory.
+// keeps arrow navigation, highlight, focus and dismissal (or a popup-hosted
+// search header when Query != nil and PopupSearch is set); explicit
+// confirmation toggles one ID and retains the popup for further choices. No
+// typed value is added unless it is an enabled provided option. Options
+// OnChange observes one selection action, not search edits. Clear/removal never
+// depend on current filtering and preserve other IDs, including those absent
+// from the directory.
 func MultiSelect(c *ui.Context, selected *[]string, choices []SelectOption, o MultiSelectOptions) ui.Element {
+	if o.Query != nil && o.PopupSearch {
+		return selectPopupSearch(c, nil, selected, choices, o.SelectOptions, o.Removable)
+	}
 	return selectCombo(c, nil, selected, choices, o.SelectOptions, o.Removable)
 }
 
 func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []SelectOption, o SelectOptions, removable bool) ui.Element {
-	frame := selectFrame(c, o)
-	disabled := frame.IsDisabled()
-	query := o.Query
-	if query == nil {
-		query = ui.Local(frame, "query", func() string { return "" })
-	}
-	ids := []string(nil)
-	if multiple != nil {
-		ids = *multiple
-	} else if *single != "" {
-		ids = []string{*single}
-	}
-	summary := selectSummary(c, ids, choices, o)
-	font := theme.FontBody
-	inputHeight, chipHeight, iconSize := float32(28), float32(28), float32(16)
-	if o.Variant == SelectMinimal {
-		font = 13
-		inputHeight, chipHeight, iconSize = 24, 24, 14
-	}
-	compactSingle := o.Variant == SelectMinimal && single != nil && len(ids) > 0 && *query == ""
-	compactMulti := o.Variant == SelectMinimal && multiple != nil && len(ids) > 0 && *query == "" && !frame.FocusWithin()
-	compactEditor := compactSingle || compactMulti
-	var cb ui.ComboboxParts
-	wasOpen := ui.Local(frame, "searchOpen", func() bool { return false })
-	frame.Children(func() {
-		vertical, insetStart, insetEnd, gap := float32(4), float32(12), float32(12), theme.SpaceMicro
+	return selectField(c, o, func(frame ui.Element) {
+		disabled := frame.IsDisabled()
+		query := o.Query
+		if query == nil {
+			query = ui.Local(frame, "query", func() string { return "" })
+		}
+		ids := []string(nil)
+		if multiple != nil {
+			ids = *multiple
+		} else if *single != "" {
+			ids = []string{*single}
+		}
+		summary := selectSummary(c, ids, choices, o)
+		font := theme.FontBody
+		inputHeight, chipHeight, iconSize := float32(28), float32(28), float32(16)
 		if o.Variant == SelectMinimal {
-			vertical, insetStart, insetEnd = 0, 8, 6
-			if removable && len(ids) > 0 {
-				insetStart = 4
-			}
-			if compactSingle {
-				// Summary text + 4px gap + 2px editor slot matches Select-09's 6px trailing inset.
-				insetEnd = 0
-			}
+			font = 13
+			inputHeight, chipHeight, iconSize = 24, 24, 14
 		}
-		values := ui.Row(c).MinWidth(0).Grow(1).Gap(gap).Padding(vertical, 0).PaddingStart(insetStart).PaddingEnd(insetEnd).AlignItems(ui.Center)
-		// Single-choice SelectMinimal stays on one 24-DIP row regardless of Clearable,
-		// so the retained editor never wraps below a long label when focused.
-		if o.Variant != SelectMinimal || single == nil {
-			values.Wrap()
-		}
-		if o.Variant == SelectMinimal && single != nil && summary != "" && *query == "" {
-			values.Tooltip(summary)
-		}
-		values.Children(func() {
-			var selectedIcon, selectedText ui.Element
-			if removable {
-				for _, id := range ids {
-					c.Key("tag:" + id)
-					label, glyph := selectLabel(c, id, choices, o)
-					ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).Background(c.Theme().SurfacePressed).AlignItems(ui.Center).Children(func() {
-						if glyph != nil {
-							ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
-						}
-						ui.Text(c, label).FontSize(font).SingleLine().MinWidth(0).Shrink(1)
-						selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading, o.Variant).OnClick(func() {
-							if i := slices.Index(*multiple, id); i >= 0 {
-								*multiple = slices.Delete(*multiple, i, i+1)
-								selectChanged(o)
-							}
-						})
-					})
-				}
-			} else if len(ids) > 0 && *query == "" {
-				if single != nil {
-					_, glyph := selectLabel(c, *single, choices, o)
-					if glyph != nil {
-						selectedIcon = ui.Icon(c, glyph).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
-					}
-				}
-				selectedText = ui.Text(c, summary).FontSize(font).SingleLine().MinWidth(0).MaxWidthPercent(75).Shrink(1).AccessHidden(true)
-				if compactEditor {
-					selectedText.MaxWidthPercent(100)
-				}
-			}
-			c.Key("query")
-			cb = ui.ComboboxBase(c, query)
-			placeholder := selectPlaceholder(c, o)
-			if len(ids) > 0 {
-				placeholder = ""
-			}
-			cb.Input.Height(inputHeight).Padding(0).FontSize(font).Label(o.Label).Description(summary).
-				Placeholder(placeholder).ReadOnly(o.Query == nil).Disabled(o.Disabled).Busy(o.Loading).Invalid(o.Invalid || o.Error != "").FocusRing(false).AutoComplete(ui.AutoCompleteList)
+		compactSingle := o.Variant == SelectMinimal && single != nil && len(ids) > 0 && *query == ""
+		compactMulti := o.Variant == SelectMinimal && multiple != nil && len(ids) > 0 && *query == "" && !frame.FocusWithin()
+		compactEditor := compactSingle || compactMulti
+		var cb ui.ComboboxParts
+		wasOpen := ui.Local(frame, "searchOpen", func() bool { return false })
+		frame.Children(func() {
+			vertical, insetStart, insetEnd, gap := float32(4), float32(12), float32(12), float32(6)
 			if o.Variant == SelectMinimal {
-				composing := cb.Input.Composing()
-				if composing && single != nil {
-					// Preedit text is not in query until the input method commits it.
-					// Give it the same space as typed search without changing the ID.
-					selectedIcon.Hidden(true)
-					selectedText.Hidden(true)
-					values.PaddingEnd(6).Tooltip("")
+				vertical, insetStart, insetEnd = 0, 8, 6
+				if removable && len(ids) > 0 {
+					insetStart = 4
 				}
-				if compactEditor && !composing {
-					// Keep the native editor mounted, so focus and query identity survive
-					// the transition from a quiet selected value to editable search.
-					cb.Input.MinWidth(0).Width(2).Shrink(0)
+				if compactSingle {
+					// Summary text + gap + 2px editor slot matches Select-09's trailing inset.
+					insetEnd = 0
+				}
+			}
+			values := ui.Row(c).MinWidth(0).Grow(1).Gap(gap).Padding(vertical, 0).PaddingStart(insetStart).PaddingEnd(insetEnd).AlignItems(ui.Center)
+			// Single-choice SelectMinimal stays on one 24-DIP row regardless of Clearable,
+			// so the retained editor never wraps below a long label when focused.
+			if o.Variant != SelectMinimal || single == nil {
+				values.Wrap()
+			}
+			if o.Variant == SelectMinimal && single != nil && summary != "" && *query == "" {
+				values.Tooltip(summary)
+			}
+			values.Children(func() {
+				var selectedIcon, selectedText ui.Element
+				if removable {
+					for _, id := range ids {
+						c.Key("tag:" + id)
+						label, glyph := selectLabel(c, id, choices, o)
+						ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).Background(c.Theme().SurfacePressed).AlignItems(ui.Center).Children(func() {
+							if glyph != nil {
+								ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
+							}
+							ui.Text(c, label).FontSize(font).SingleLine().MinWidth(0).Shrink(1)
+							selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading, o.Variant).OnClick(func() {
+								if i := slices.Index(*multiple, id); i >= 0 {
+									*multiple = slices.Delete(*multiple, i, i+1)
+									selectChanged(o)
+								}
+							})
+						})
+					}
+				} else if len(ids) > 0 && *query == "" {
+					if single != nil {
+						_, glyph := selectLabel(c, *single, choices, o)
+						if glyph != nil {
+							selectedIcon = ui.Icon(c, glyph).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
+						}
+					}
+					selectedText = ui.Text(c, summary).FontSize(font).SingleLine().MinWidth(0).MaxWidthPercent(75).Shrink(1).AccessHidden(true)
+					if compactEditor {
+						selectedText.MaxWidthPercent(100)
+					}
+				}
+				c.Key("query")
+				cb = ui.ComboboxBase(c, query)
+				placeholder := selectPlaceholder(c, o)
+				if len(ids) > 0 {
+					placeholder = ""
+				}
+				cb.Input.Height(inputHeight).Padding(0).FontSize(font).Label(o.Label).Description(summary).
+					Placeholder(placeholder).ReadOnly(o.Query == nil).Disabled(o.Disabled).Busy(o.Loading).Invalid(o.Invalid || o.Error != "").FocusRing(false).AutoComplete(ui.AutoCompleteList)
+				if o.Variant == SelectMinimal {
+					composing := cb.Input.Composing()
+					if composing && single != nil {
+						// Preedit text is not in query until the input method commits it.
+						// Give it the same space as typed search without changing the ID.
+						selectedIcon.Hidden(true)
+						selectedText.Hidden(true)
+						values.PaddingEnd(6).Tooltip("")
+					}
+					if compactEditor && !composing {
+						// Keep the native editor mounted, so focus and query identity survive
+						// the transition from a quiet selected value to editable search.
+						cb.Input.MinWidth(0).Width(2).Shrink(0)
+					} else {
+						display := *query
+						if display == "" && len(ids) == 0 && !composing {
+							display = placeholder
+						}
+						tw, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: font})
+						target := float32(math.Ceil(float64(tw))) + 2
+						if composing || *query != "" || (multiple != nil && frame.FocusWithin()) {
+							target = max(float32(math.Ceil(float64(tw)))+6, 72)
+						}
+						cb.Input.MinWidth(0).Width(target)
+					}
 				} else {
-					display := *query
-					if display == "" && len(ids) == 0 && !composing {
-						display = placeholder
-					}
-					tw, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: font})
-					target := float32(math.Ceil(float64(tw))) + 2
-					if composing || *query != "" || (multiple != nil && frame.FocusWithin()) {
-						target = max(float32(math.Ceil(float64(tw)))+6, 72)
-					}
-					cb.Input.MinWidth(0).Width(target)
+					cb.Input.MinWidth(36).Grow(1)
 				}
-			} else {
-				cb.Input.MinWidth(36).Grow(1)
-			}
-		})
-		selectClear(c, frame, o, ids, func() {
-			if multiple != nil {
-				*multiple = nil
-			} else {
-				*single = ""
-			}
-			*query = ""
-			cb.SetOpen(false)
-		})
-		c.Key("disclose")
-		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, o.Variant).OnClick(func() {
-			open := !cb.Open()
-			if !open {
-				*query = ""
-			}
-			cb.SetOpen(open)
-			cb.Input.Focus()
-		})
-	})
-	frame.OnClick(func() {
-		if !disabled {
-			cb.Input.Focus()
-			cb.SetOpen(true)
-		}
-	})
-	if disabled {
-		cb.SetOpen(false)
-	}
-	highlighted := ""
-	cb.Popup(func(panel ui.Element) {
-		panel.Role(ui.RoleListBox).Multiselectable(multiple != nil).Label(o.Label)
-		selectPopup(c, panel, frame, o, func() {
-			if selectStatus(c, o) {
-				return
-			}
-			group, count := "", 0
-			needle := ""
-			if cb.Filtering() {
-				needle = strings.ToLower(strings.TrimSpace(*query))
-			}
-			for _, choice := range choices {
-				if !MatchOption(choice, needle) {
-					continue
-				}
-				if choice.Group != group {
-					group = choice.Group
-					if group != "" {
-						selectHeading(c, group)
-					}
-				}
-				c.Key(choice.ID)
-				var item ui.Element
-				if choice.Disabled {
-					item = ui.Row(c).Role(ui.RoleOption)
-				} else {
-					item = cb.Item(choice.ID).Role(ui.RoleOption)
-				}
-				if !choice.Disabled && item.Highlighted() {
-					highlighted = choice.ID
-				}
-				selectOptionFace(c, item, choice, slices.Contains(ids, choice.ID), multiple != nil)
-				count++
-			}
-			if count == 0 {
-				ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
-			}
-		})
-	})
-	id, chosen := cb.Chosen()
-	// The native read-only editor does not emit Submitted on Enter. Keep its
-	// navigation/highlight, and confirm that highlighted option via its shortcut.
-	if o.Query == nil && cb.Open() && highlighted != "" && cb.Input.Shortcut(0, ui.KeyEnter) {
-		id, chosen = highlighted, true
-		cb.SetOpen(false)
-	}
-	if chosen && !disabled && !o.Loading && o.Error == "" {
-		for _, choice := range choices {
-			if choice.ID == id && !choice.Disabled {
+			})
+			selectClear(c, frame, o, ids, func() {
 				if multiple != nil {
-					selectToggle(multiple, id)
-					cb.SetOpen(true)
-					selectChanged(o)
-				} else if *single != id {
-					*single = id
-					selectChanged(o)
+					*multiple = nil
+				} else {
+					*single = ""
 				}
 				*query = ""
-				break
+				cb.SetOpen(false)
+			})
+			c.Key("disclose")
+			selectAction(c, i18n.Text(c, "selectOpen", nil), selectDiscloseIcon(cb.Open()), o.Disabled, o.Variant).TabStop(false).OnClick(func() {
+				open := !cb.Open()
+				if !open {
+					*query = ""
+				}
+				cb.SetOpen(open)
+				cb.Input.Focus()
+			})
+		})
+		frame.OnClick(func() {
+			if !disabled {
+				cb.Input.Focus()
+				cb.SetOpen(true)
+			}
+		})
+		if disabled {
+			cb.SetOpen(false)
+		}
+		highlighted := ""
+		cb.Popup(func(panel ui.Element) {
+			panel.Role(ui.RoleListBox).Multiselectable(multiple != nil).Label(o.Label)
+			selectPopup(c, panel, frame, o, func() {
+				if selectStatus(c, o) {
+					return
+				}
+				group, count := "", 0
+				needle := ""
+				if cb.Filtering() {
+					needle = strings.ToLower(strings.TrimSpace(*query))
+				}
+				for _, choice := range choices {
+					if !MatchOption(choice, needle) {
+						continue
+					}
+					if choice.Group != group {
+						group = choice.Group
+						if group != "" {
+							selectHeading(c, group)
+						}
+					}
+					c.Key(choice.ID)
+					var item ui.Element
+					if choice.Disabled {
+						item = ui.Row(c).Role(ui.RoleOption)
+					} else {
+						item = cb.Item(choice.ID).Role(ui.RoleOption)
+					}
+					if !choice.Disabled && item.Highlighted() {
+						highlighted = choice.ID
+					}
+					selectOptionFace(c, item, choice, slices.Contains(ids, choice.ID), multiple != nil, o.Variant == SelectMinimal)
+					count++
+				}
+				if count == 0 {
+					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+				}
+			})
+		})
+		id, chosen := cb.Chosen()
+		// The native read-only editor does not emit Submitted on Enter. Keep its
+		// navigation/highlight, and confirm that highlighted option via its shortcut.
+		if o.Query == nil && cb.Open() && highlighted != "" && cb.Input.Shortcut(0, ui.KeyEnter) {
+			id, chosen = highlighted, true
+			cb.SetOpen(false)
+		}
+		if chosen && !disabled && !o.Loading && o.Error == "" {
+			for _, choice := range choices {
+				if choice.ID == id && !choice.Disabled {
+					if multiple != nil {
+						selectToggle(multiple, id)
+						cb.SetOpen(true)
+						selectChanged(o)
+					} else if *single != id {
+						*single = id
+						selectChanged(o)
+					}
+					*query = ""
+					break
+				}
 			}
 		}
-	}
-	// MyGo may dismiss the popup before constructing the next set of parts.
-	if *wasOpen && !cb.Open() {
-		*query = ""
-	}
-	*wasOpen = cb.Open()
-	selectFrameState(c, frame, o)
-	return frame
+		// MyGo may dismiss the popup before constructing the next set of parts.
+		if *wasOpen && !cb.Open() {
+			*query = ""
+		}
+		*wasOpen = cb.Open()
+		selectFrameState(c, frame, o, cb.Open())
+	})
 }

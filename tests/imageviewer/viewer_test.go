@@ -668,3 +668,109 @@ func TestZoomPreservesRoundedImageCorners(t *testing.T) {
 	// At 150%, the 600-DIP picture crosses the 592-DIP stage width.
 	check(image.Pt(22, 74), image.Pt(32, 85))
 }
+
+func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
+	for _, width := range []int{360, 390, 420} {
+		t.Run(fmt.Sprintf("%dw", width), func(t *testing.T) {
+			var state imageviewer.State
+			state.Open(imageviewer.Item{
+				Origin:   imageviewer.Origin{Window: "w", Source: "composer", Item: "img-1"},
+				Image:    solidBitmap(1200, 800),
+				Title:    "very-long-screenshot-filename-from-attachment-composer-preview.png",
+				Metadata: "1200 × 800",
+				Caption:  "Long attachment description that must truncate cleanly inside narrow viewport bounds.",
+			})
+
+			copied, removed := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				imageviewer.Viewer(c, &state, imageviewer.Options{
+					ReduceMotion: true,
+					Actions: func() {
+						c.Key("copy")
+						button.StyleButton(c, ui.Button(c, "Copy"), button.ButtonStyle{
+							Variant: button.Quiet,
+							Size:    button.Small,
+						}).OnClick(func() { copied++ })
+						c.Key("remove")
+						button.StyleButton(c, ui.Button(c, "Remove"), button.ButtonStyle{
+							Variant: button.Quiet,
+							Size:    button.Small,
+						}).OnClick(func() { removed++ })
+					},
+				})
+			}, width, 640)
+			tt.SetLocale("en")
+			tt.Advance(250 * time.Millisecond)
+
+			const padX = float32(10)
+			maxRight := float32(width) - padX + 0.5
+			for _, label := range []string{"Zoom out", "Zoom in", "Copy", "Remove", "Close image viewer"} {
+				box, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("toolbar control %q missing at width=%d", label, width)
+				}
+				if box.X < padX-0.5 || box.X+box.W > maxRight {
+					t.Fatalf("toolbar control %q out of viewport bounds at width=%d: box=%+v (allowed [%.1f, %.1f])",
+						label, width, box, padX, maxRight)
+				}
+			}
+			// Secondary Fit / 1:1 buttons collapse when narrow + caller actions so the capsule stays compact.
+			if _, ok := tt.Find("Fit to window"); ok {
+				t.Fatalf("expected Fit preset button to collapse on narrow viewport %d with caller actions", width)
+			}
+
+			// Footer metadata and title must stay inside the viewport margins too.
+			metaBox, ok := tt.Find("1200 × 800")
+			if !ok {
+				t.Fatalf("footer metadata missing at width=%d", width)
+			}
+			if metaBox.X < padX-0.5 || metaBox.X+metaBox.W > maxRight {
+				t.Fatalf("footer metadata escaped narrow viewport %d: box=%+v", width, metaBox)
+			}
+
+			// Caller actions remain interactive.
+			if err := tt.Click("Copy"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("Remove"); err != nil {
+				t.Fatal(err)
+			}
+			if copied != 1 || removed != 1 {
+				t.Fatalf("caller actions did not fire: copied=%d removed=%d", copied, removed)
+			}
+		})
+	}
+}
+
+func TestTransparentImageCanvasMatte(t *testing.T) {
+	transparent := image.NewRGBA(image.Rect(0, 0, 240, 160)) // All pixels alpha=0.
+	bmp := ui.NewBitmap(transparent)
+	for _, dark := range []bool{false, true} {
+		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
+			var state imageviewer.State
+			state.Open(imageviewer.Item{Image: bmp})
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(dark))
+				imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
+			}, 640, 480)
+			tt.Advance(250 * time.Millisecond)
+
+			pixels := tt.Image()
+			scrimPx := pixels.RGBAAt(40, 240)
+			// Stage center: x=320, y=64+(480-64-24)/2 = 260.
+			centerPx := pixels.RGBAAt(320, 260)
+			if centerPx == scrimPx {
+				t.Fatalf("transparent PNG showed raw scrim with no canvas matte: scrim=%v center=%v", scrimPx, centerPx)
+			}
+			// Matte should remain a quiet neutral tone (not high-saturation color).
+			diffRG := int(centerPx.R) - int(centerPx.G)
+			if diffRG < 0 {
+				diffRG = -diffRG
+			}
+			if diffRG > 12 {
+				t.Fatalf("canvas matte is not neutral: %v", centerPx)
+			}
+		})
+	}
+}

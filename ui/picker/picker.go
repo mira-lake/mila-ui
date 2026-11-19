@@ -12,19 +12,23 @@ import (
 )
 
 const (
-	selectPopupPadding   = 4
-	selectPopupBorder    = 1
-	selectPopupMaxHeight = 280
-	selectRowMinHeight   = 36
+	selectPopupPadding        = 4
+	selectMinimalPopupPadding = 6
+	selectPopupBorder         = 1
+	selectPopupEdge           = 12
+	selectPopupGap            = 4
+	selectPopupMaxHeight      = 280
+	selectRowMinHeight        = 36
 )
 
 // SelectOption is a finite caller-owned choice. IDs are unique and nonempty;
-// labels may repeat. Contiguous groups receive nonselectable headings.
+// labels may repeat. Contiguous groups receive nonselectable headings. Meta
+// optionally renders quiet trailing text on popup rows.
 // Icons are read-only; business/provider identity remains with the host.
 type SelectOption struct {
-	ID, Label, Group, Description string
-	Icon                          *ui.SVG
-	Disabled                      bool
+	ID, Label, Group, Description, Meta string
+	Icon                                *ui.SVG
+	Disabled                            bool
 }
 
 // SelectVariant chooses the trigger surface without replacing native selection.
@@ -38,13 +42,37 @@ const (
 	SelectMinimal
 )
 
+// SelectPlacement selects the preferred side and alignment of the select popup.
+// The zero value is SelectAuto, which opens below the leading edge and flips when needed.
+type SelectPlacement uint8
+
+const (
+	// SelectAuto opens below the trigger's leading edge and flips when space is short.
+	SelectAuto SelectPlacement = iota
+	// SelectBelowStart anchors below the trigger, aligned to its leading edge.
+	SelectBelowStart
+	// SelectBelowEnd anchors below the trigger, aligned to its trailing edge.
+	SelectBelowEnd
+	// SelectAboveStart anchors above the trigger, aligned to its leading edge.
+	SelectAboveStart
+	// SelectAboveEnd anchors above the trigger, aligned to its trailing edge.
+	SelectAboveEnd
+)
+
 // SelectOptions styles both single and multiple choice fields. Query enables
-// native editable search when non-nil; retain it outside rendering. Closing
-// the popup clears the query. Typing is not selection and never creates a new option. Clearable enables an explicit
-// clear action. MissingLabels retains host-known names of out-of-catalog IDs.
-// Loading/Error suppress candidates without changing existing selections.
+// search when non-nil; retain it outside rendering. With PopupSearch false,
+// Query uses a native inline ComboboxBase editor; with PopupSearch true, the
+// trigger stays non-editable and hosts a compact search input inside the popup
+// header. Closing the popup clears the query. Typing is not selection and never
+// creates a new option. Clearable enables an explicit clear action.
+// MissingLabels retains host-known names of out-of-catalog IDs. Loading/Error
+// suppress candidates without changing existing selections.
 type SelectOptions struct {
 	Variant                               SelectVariant
+	Placement                             SelectPlacement
+	PopupWidth, PopupMaxHeight            float32
+	PopupSearch                           bool
+	SearchPlaceholder                     string
 	OnChange                              func()
 	Label, Placeholder                    string
 	Query                                 *string
@@ -81,19 +109,45 @@ func selectSummary(c *ui.Context, ids []string, choices []SelectOption, o Select
 	}
 	return strings.Join(names, ", ")
 }
+
+// selectField wraps the select frame in a flex-safe row so SelectMinimal stays
+// content-sized inside a stretching Column while centering vertically inside a Row.
+func selectField(c *ui.Context, o SelectOptions, build func(frame ui.Element)) ui.Element {
+	outer := ui.Row(c).MinWidth(0).AlignItems(ui.Center)
+	if o.Variant == SelectMinimal {
+		outer.Shrink(0).MaxWidthPercent(100)
+	} else {
+		outer.FillWidth()
+	}
+	outer.Children(func() {
+		frame := selectFrame(c, o)
+		build(frame)
+	})
+	return outer
+}
+
 func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
 	frame := ui.Row(c).MinWidth(0).MinHeight(button.Medium.Height()).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		Radius(c.Theme().Radius).Background(theme.Colors(c.Theme().Dark).Inset).Border(1, c.Theme().Border).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
 	if o.Variant == SelectMinimal {
-		frame.MinHeight(24).Gap(0).PaddingEnd(2).Radius(c.Theme().Radius).BorderWidth(0).Background(ui.Color{}).MaxWidthPercent(100).AlignSelf(ui.Start)
+		frame.MinHeight(24).Gap(0).PaddingEnd(2).Radius(c.Theme().Radius).BorderWidth(0).Background(ui.Color{}).MaxWidthPercent(100)
 	} else {
 		frame.FillWidth()
 	}
 	return frame
 }
-func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions) {
+
+func selectDiscloseIcon(open bool) *ui.SVG {
+	if open {
+		return icons.ChevronUp()
+	}
+	return icons.ChevronDown()
+}
+
+func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions, open bool) {
 	edge := c.Theme().Border
-	if frame.FocusWithin() {
+	disabled := frame.IsDisabled()
+	if frame.FocusWithin() && !disabled {
 		edge = c.Theme().Focus
 	}
 	if o.Invalid || o.Error != "" {
@@ -101,14 +155,17 @@ func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions) {
 	}
 	frame.BorderColor(edge)
 	if o.Variant == SelectMinimal {
-		focused := frame.FocusWithin() && !o.Disabled
-		hovered := frame.Hovered() && !o.Disabled
+		focused := frame.FocusWithin() && !disabled
+		hovered := frame.Hovered() && !disabled
+		pressed := frame.PressedInside() && !disabled
 		invalid := o.Invalid || o.Error != ""
-		if focused {
-			frame.Background(c.Theme().Text.Alpha(.045))
-		}
-		if hovered {
+		switch {
+		case pressed || (open && !disabled):
+			frame.Background(c.Theme().Text.Alpha(.09))
+		case hovered:
 			frame.Background(c.Theme().Text.Alpha(.065))
+		case focused:
+			frame.Background(c.Theme().Text.Alpha(.045))
 		}
 		if focused || invalid {
 			radius := c.Theme().Radius
@@ -156,20 +213,106 @@ func selectClear(c *ui.Context, frame ui.Element, o SelectOptions, ids []string,
 		}
 	}
 }
+
+type selectPopupTrack struct {
+	size   [2]float32
+	bounds ui.Rect
+}
+
+func selectPopupPaddingFor(o SelectOptions) float32 {
+	if o.Variant == SelectMinimal {
+		return selectMinimalPopupPadding
+	}
+	return selectPopupPadding
+}
+
+func selectPopupAnchors(p SelectPlacement) (at, self ui.Anchor, marginTop, marginBottom float32) {
+	switch p {
+	case SelectBelowEnd:
+		return ui.AnchorBottomEnd, ui.AnchorTopEnd, selectPopupGap, 0
+	case SelectAboveStart:
+		return ui.AnchorTopStart, ui.AnchorBottomStart, 0, selectPopupGap
+	case SelectAboveEnd:
+		return ui.AnchorTopEnd, ui.AnchorBottomEnd, 0, selectPopupGap
+	default:
+		return ui.AnchorBottomStart, ui.AnchorTopStart, selectPopupGap, 0
+	}
+}
+
+func selectPopupRoom(h float32, r ui.Rect, o SelectOptions) float32 {
+	pad := selectPopupPaddingFor(o)
+	chrome := 2 * (pad + selectPopupBorder)
+	limit := float32(selectPopupMaxHeight)
+	if o.PopupMaxHeight > 0 {
+		limit = o.PopupMaxHeight
+	}
+	maxPanel := max(float32(0), h-2*selectPopupEdge)
+	var panelAvail float32
+	if r.W <= 0 && r.H <= 0 {
+		panelAvail = maxPanel
+	} else {
+		up := r.Y - selectPopupEdge - selectPopupGap
+		down := h - r.Y - r.H - selectPopupEdge - selectPopupGap
+		switch o.Placement {
+		case SelectAboveStart, SelectAboveEnd:
+			if up >= 80 || up >= down {
+				panelAvail = up
+			} else {
+				panelAvail = down
+			}
+		case SelectBelowStart, SelectBelowEnd:
+			if down >= 80 || down >= up {
+				panelAvail = down
+			} else {
+				panelAvail = up
+			}
+		default:
+			panelAvail = max(up, down)
+		}
+		panelAvail = max(float32(0), min(maxPanel, panelAvail))
+	}
+	return max(float32(1), min(limit, max(float32(0), panelAvail-chrome)))
+}
+
+func selectPopupStyle(c *ui.Context, panel, frame ui.Element, o SelectOptions, width float32) {
+	avail := max(float32(80), width-2*selectPopupEdge)
+	var panelWidth float32
+	if o.PopupWidth > 0 {
+		panelWidth = min(o.PopupWidth, avail)
+	} else {
+		minimum := float32(160)
+		if o.Variant == SelectMinimal {
+			minimum = 280
+		}
+		panelWidth = min(max(minimum, frame.Bounds().W), avail)
+	}
+	at, self, mTop, mBottom := selectPopupAnchors(o.Placement)
+	pad := selectPopupPaddingFor(o)
+	radius := c.Theme().Radius
+	border := c.Theme().Border
+	if o.Variant == SelectMinimal {
+		radius = theme.RadiusPanel + 2
+		border = border.Alpha(.65)
+	}
+	surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).MinWidth(0).Width(panelWidth).
+		AttachTo(frame, at, self).AttachEdgeMargin(selectPopupEdge).Margin(mTop, 0, mBottom, 0).
+		Padding(pad).Radius(radius).Border(selectPopupBorder, border)
+}
+
 func selectPopup(c *ui.Context, panel, frame ui.Element, o SelectOptions, body func()) {
 	w, h := c.Size()
-	selectPopupViewport(c, panel, frame, o, w, max(64, min(selectPopupMaxHeight, h-40)), body)
+	r := frame.Bounds()
+	track := selectPopupTrack{size: [2]float32{w, h}, bounds: r}
+	previous := ui.Local(panel, "select-popup-geometry", func() selectPopupTrack { return selectPopupTrack{} })
+	if *previous != track {
+		*previous = track
+		c.Invalidate()
+	}
+	selectPopupViewport(c, panel, frame, o, w, selectPopupRoom(h, r, o), body)
 }
 
 func selectPopupViewport(c *ui.Context, panel, frame ui.Element, o SelectOptions, width, maxHeight float32, body func()) {
-	minimum := float32(160)
-	if o.Variant == SelectMinimal {
-		minimum = 280
-	}
-	width = min(max(minimum, frame.Bounds().W), max(float32(80), width-32))
-	surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).MinWidth(0).Width(width).
-		AttachTo(frame, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).
-		Padding(selectPopupPadding).Radius(c.Theme().Radius).Border(selectPopupBorder, c.Theme().Border)
+	selectPopupStyle(c, panel, frame, o, width)
 	ui.Scroll(c).FillWidth().MaxHeight(maxHeight).Children(body)
 }
 func selectStatus(c *ui.Context, o SelectOptions) bool {
@@ -192,28 +335,61 @@ func selectStatus(c *ui.Context, o SelectOptions) bool {
 }
 
 // MatchOption reports whether needle occurs in the option's lowercased ID,
-// label, group or description. The caller must lowercase needle once before
-// matching candidates. An empty needle matches every option, including disabled ones.
+// label, group, description or meta text. The caller must lowercase needle once
+// before matching candidates. An empty needle matches every option, including
+// disabled ones.
 func MatchOption(choice SelectOption, needle string) bool {
-	return needle == "" || strings.Contains(strings.ToLower(choice.ID+" "+choice.Label+" "+choice.Group+" "+choice.Description), needle)
+	if needle == "" {
+		return true
+	}
+	text := choice.ID + " " + choice.Label + " " + choice.Group + " " + choice.Description
+	if choice.Meta != "" {
+		text += " " + choice.Meta
+	}
+	return strings.Contains(strings.ToLower(text), needle)
 }
 func selectHeading(c *ui.Context, group string) {
 	ui.Text(c, group).Padding(8, 12, 4).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted).Role(ui.RoleHeading)
 }
-func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selected, multi bool) {
-	selectOptionFacePrefix(c, item, choice, selected, multi, nil)
+func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal bool) {
+	selectOptionFaceState(c, item, choice, selected, multi, minimal, item.Highlighted(), nil)
 }
 
 func selectOptionFacePrefix(c *ui.Context, item ui.Element, choice SelectOption, selected, multi bool, prefix func()) {
+	selectOptionFaceState(c, item, choice, selected, multi, false, item.Highlighted(), prefix)
+}
+
+func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, highlighted bool, prefix func()) {
 	t := c.Theme()
-	item.Label(choice.Label).Description(choice.Description).Padding(8, 12).MinHeight(selectRowMinHeight).MinWidth(0).FillWidth().Gap(theme.SpaceControl).Radius(t.Radius).
-		Checked(selected).Disabled(choice.Disabled)
-	if selected {
-		item.Background(t.Accent.Alpha(.14))
+	highlighted = highlighted && !choice.Disabled
+	padX, radius := float32(12), t.Radius
+	if minimal {
+		padX, radius = 10, 6
 	}
-	highlighted := item.Highlighted()
-	if highlighted {
-		item.Background(t.Accent).TextColor(t.AccentText)
+	desc := choice.Description
+	if choice.Meta != "" {
+		if desc == "" {
+			desc = choice.Meta
+		} else {
+			desc += " · " + choice.Meta
+		}
+	}
+	item.Label(choice.Label).Description(desc).Padding(8, padX).MinHeight(selectRowMinHeight).MinWidth(0).FillWidth().Gap(theme.SpaceControl).Radius(radius).
+		AlignItems(ui.Center).Checked(selected).Disabled(choice.Disabled)
+	if minimal {
+		if selected && !multi {
+			item.Background(t.Text.Alpha(.045))
+		}
+		if highlighted {
+			item.Background(t.SurfaceHover).TextColor(t.Text)
+		}
+	} else {
+		if selected {
+			item.Background(t.Accent.Alpha(.14))
+		}
+		if highlighted {
+			item.Background(t.Accent).TextColor(t.AccentText)
+		}
 	}
 	item.Children(func() {
 		if prefix != nil {
@@ -221,11 +397,11 @@ func selectOptionFacePrefix(c *ui.Context, item ui.Element, choice SelectOption,
 		}
 		if multi {
 			fill, ink := t.Accent, t.AccentText
-			if highlighted {
+			if highlighted && !minimal {
 				fill, ink = t.AccentText, t.Accent
 			}
 			border := t.Border.Mix(t.Text, .25)
-			if selected || highlighted {
+			if selected || (highlighted && !minimal) {
 				border = fill
 			}
 			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(3).Border(1, border).Center().AccessHidden(true)
@@ -242,12 +418,19 @@ func selectOptionFacePrefix(c *ui.Context, item ui.Element, choice SelectOption,
 			ui.Text(c, choice.Label).FontSize(theme.FontBody).LineHeight(1.5).AccessHidden(true)
 			if choice.Description != "" {
 				color := t.TextMuted
-				if highlighted {
+				if highlighted && !minimal {
 					color = t.AccentText.Alpha(.82)
 				}
 				ui.Text(c, choice.Description).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(color).AccessHidden(true)
 			}
 		})
+		if choice.Meta != "" {
+			color := t.TextMuted
+			if highlighted && !minimal {
+				color = t.AccentText.Alpha(.82)
+			}
+			ui.Text(c, choice.Meta).FontSize(theme.FontCaption).TextColor(color).Shrink(0).SingleLine().AccessHidden(true)
+		}
 		if selected && !multi {
 			ui.Icon(c, icons.Check()).Size(16, 16).Shrink(0).AccessHidden(true)
 		}

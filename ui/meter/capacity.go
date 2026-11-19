@@ -118,21 +118,58 @@ func ContextRatio(v ContextSnapshot) (float64, bool) {
 }
 func contextFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
+// ContextCapacityOptions configures ContextCapacityWith. Compact renders a
+// 28-DIP ring-only icon trigger with an automatic occupancy tooltip. Placement
+// and Appearance forward directly to surface.PopoverWith.
+type ContextCapacityOptions struct {
+	Read       func(ContextRead)
+	Compact    bool
+	Placement  surface.PopoverPlacement
+	Appearance *theme.Appearance
+}
+
 // ContextCapacity builds a native focusable capacity button and anchored short
 // summary. Read runs only on activation with the exact displayed ref. A nil
 // callback disables reading independently of statistics and disclosure.
 func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRead)) ui.Element {
+	return ContextCapacityWith(c, s, ContextCapacityOptions{Read: read})
+}
+
+// ContextCapacityWith builds a native focusable capacity trigger and anchored
+// summary configured by o. Read runs only on activation with the exact
+// displayed ref; a nil callback disables reading independently of statistics
+// and disclosure.
+func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapacityOptions) ui.Element {
 	v := s.snapshot
 	ratio, known := contextPercentRatio(v)
 	percent := contextPercentText(c, v, ratio, known)
-	return ui.Row(c).AlignSelf(ui.Start).Children(func() {
+	label := i18n.Text(c, "capacityTrigger", map[string]any{"percent": percent})
+	read := o.Read
+	return ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(func() {
 		c.Key("context-capacity")
-		b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).AlignSelf(ui.Start).Bind(&s.anchor).
-			Label(i18n.Text(c, "capacityTrigger", map[string]any{"percent": percent})).HasPopup(ui.PopupDialog).Expanded(s.open).Children(func() {
+		style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: o.Compact}
+		b := button.StyleButton(c, ui.ButtonBase(c), style).Bind(&s.anchor).
+			Label(label).HasPopup(ui.PopupDialog).Expanded(s.open)
+		if s.open && !b.IsDisabled() {
+			b.Background(c.Theme().SurfacePressed)
+		}
+		if o.Compact && !s.open {
+			tip := label
+			if known && v.Used.Text != "" && v.Window.Text != "" {
+				tip += " · " + v.Used.Text + " / " + v.Window.Text
+			}
+			b.Tooltip(tip)
+		}
+		b.Children(func() {
 			ContextRing(c, v)
-			ContextPercent(c, v)
+			if !o.Compact {
+				ContextPercent(c, v)
+			}
 		}).OnClick(func() { s.open = !s.open })
-		surface.Popover(c, b, &s.open, func() {
+		surface.PopoverWith(c, b, &s.open, surface.PopoverOptions{
+			Placement:  o.Placement,
+			Appearance: o.Appearance,
+		}, func() {
 			ui.Text(c, i18n.Text(c, "capacityTitle", nil)).FontWeight(600)
 			meta := []string{}
 			for _, text := range []string{v.Scope, v.Basis, v.At, v.SourceLabel} {
@@ -220,10 +257,11 @@ func ContextRing(c *ui.Context, v ContextSnapshot) {
 // falling back to observed usage when categories are absent or incomparable.
 // Known overage saturates the rail and retains a specific over-window notice;
 // unknown/invalid observations keep an empty rail and an unavailable reading.
-// Invalid comparable category compositions retain CompositionTrack's fallback.
+// Invalid comparable compositions retain CompositionTrack's fallback.
 func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
 	ratio, known := contextPercentRatio(v)
 	total := v.Window.Amount
+	tone := ContextPercentColor(c, v)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
 		unknown := !v.Window.Known || !contextFinite(total) || total <= 0
 		categories := len(v.Categories) > 0 && v.CategoriesComparable
@@ -234,7 +272,7 @@ func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
 			capacityTrack(c, 8).Background(c.Theme().Border).Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
 		} else if known && ratio > 1 {
 			// This is observed overage, not an invalid category decomposition.
-			status.CompositionTrack(c, total, []status.CompositionPart{{Amount: total, Color: c.Theme().Accent}}, "")
+			status.CompositionTrack(c, total, []status.CompositionPart{{Amount: total, Color: tone}}, "")
 		} else {
 			parts := make([]status.CompositionPart, 0, len(v.Categories)+1)
 			if categories {
@@ -246,7 +284,7 @@ func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
 					parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(i, cat)})
 				}
 			} else {
-				parts = append(parts, status.CompositionPart{Amount: v.Used.Amount, Color: c.Theme().Accent})
+				parts = append(parts, status.CompositionPart{Amount: v.Used.Amount, Color: tone})
 			}
 			status.CompositionTrack(c, total, parts, i18n.Text(c, "capacityCompositionUnknown", nil))
 		}

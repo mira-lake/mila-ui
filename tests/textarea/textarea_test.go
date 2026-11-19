@@ -295,3 +295,255 @@ func TestTextAreaEditorStopsTakingInputWhenDisabledOrUnmounted(t *testing.T) {
 		t.Fatalf("editor identity leaked after remount: first=%q second=%q", first, second)
 	}
 }
+
+func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T) {
+	surface := ui.Hex("#203040")
+	wantSurface := color.RGBA{R: surface.R, G: surface.G, B: surface.B, A: 255}
+	highlight := ui.Hex("#f59e0b")
+
+	value := ""
+	invalid := false
+	var handle ui.Handle
+	var scroll ui.ScrollState
+	var changes []string
+	var pasted []string
+	var enterIntercepted int
+	var composing bool
+	var ranges []ui.TextRange
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(300).Padding(16).Background(surface).Children(func() {
+			c.Key("embedded")
+			ed := textarea.TextArea(c, &value, textarea.TextAreaOptions{
+				Label:       "Prompt",
+				Placeholder: "Ask anything",
+				MinLines:    1,
+				MaxLines:    4,
+				Invalid:     invalid,
+				Borderless:  true,
+			}).Bind(&handle).TrackScroll(&scroll).
+				OnChange(func() { changes = append(changes, value) }).
+				OnTextKey(func(k ui.TextKey) bool {
+					if k.Key == ui.KeyEnter && k.Mods == 0 {
+						enterIntercepted++
+						return true
+					}
+					return false
+				}).
+				OnPaste(func(text string) bool {
+					pasted = append(pasted, text)
+					return true
+				})
+			if len(ranges) > 0 {
+				ed.TextRanges(ranges...)
+			}
+			composing = ed.Composing()
+		})
+	}, 360, 260)
+
+	initial, ok := tt.Find("Prompt")
+	if !ok {
+		t.Fatal("borderless textarea not found")
+	}
+	// Unfocused: transparent face and no border on all four corners.
+	img := tt.Image()
+	for _, pt := range [][2]int{
+		{int(initial.X), int(initial.Y)},
+		{int(initial.X + initial.W - 1), int(initial.Y)},
+		{int(initial.X), int(initial.Y + initial.H - 1)},
+		{int(initial.X + initial.W - 1), int(initial.Y + initial.H - 1)},
+	} {
+		if got := img.RGBAAt(pt[0], pt[1]); got != wantSurface {
+			t.Fatalf("unfocused borderless corner (%d,%d) painted %v, want parent surface %v", pt[0], pt[1], got, wantSurface)
+		}
+	}
+
+	if err := tt.Click("Prompt"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("Prompt") {
+		t.Fatal("borderless textarea did not take focus")
+	}
+
+	// Focused + Invalid: no border, no focus ring outside the box, and no Inset fill.
+	// (x == initial.X holds the blinking caret when Padding is 0.)
+	invalid = true
+	tt.Frame()
+	if info, ok := tt.Access("Prompt"); !ok || !info.Invalid || !info.Multiline {
+		t.Fatalf("borderless invalid semantics missing: %+v found=%v", info, ok)
+	}
+	img = tt.Image()
+	for _, pt := range [][2]int{
+		{int(initial.X) - 2, int(initial.Y) - 2},
+		{int(initial.X + initial.W/2), int(initial.Y) - 2},
+		{int(initial.X + initial.W + 1), int(initial.Y + initial.H/2)},
+		{int(initial.X + initial.W - 1), int(initial.Y)},
+		{int(initial.X + initial.W - 1), int(initial.Y + initial.H - 1)},
+		{int(initial.X + initial.W/2), int(initial.Y)},
+	} {
+		if got := img.RGBAAt(pt[0], pt[1]); got != wantSurface {
+			t.Fatalf("focused invalid borderless pixel (%d,%d) painted %v, want parent surface %v", pt[0], pt[1], got, wantSurface)
+		}
+	}
+
+	// Native OnTextKey, Shift+Enter newline, OnChange, OnPaste, Composing all work directly.
+	tt.Type("hello")
+	tt.Key(0, ui.KeyEnter)
+	if enterIntercepted != 1 || value != "hello" {
+		t.Fatalf("OnTextKey failed: intercepted=%d value=%q", enterIntercepted, value)
+	}
+	tt.Key(ui.Shift, ui.KeyEnter)
+	tt.Type("world")
+	if value != "hello\nworld" || len(changes) == 0 {
+		t.Fatalf("Shift+Enter or OnChange failed: value=%q changes=%q", value, changes)
+	}
+	tt.SetClipboard("pasted-snippet")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	if len(pasted) != 1 || pasted[0] != "pasted-snippet" || value != "hello\nworld" {
+		t.Fatalf("OnPaste interception failed: pasted=%q value=%q", pasted, value)
+	}
+	tt.Compose("ni", 2)
+	if !composing {
+		t.Fatal("Composing() did not report active IME composition on borderless editor")
+	}
+	tt.Compose("", 0)
+
+	// TextRanges highlight renders directly on the borderless editor.
+	beforeRange := append([]byte(nil), tt.Image().Pix...)
+	ranges = []ui.TextRange{{Start: 0, End: 5, Color: highlight, Weight: 600}}
+	tt.Frame()
+	img = tt.Image()
+	if string(beforeRange) == string(img.Pix) {
+		t.Fatal("TextRanges styling did not change rendered pixels in borderless mode")
+	}
+	foundHighlight := false
+	for y := int(initial.Y); y < int(initial.Y+initial.H) && !foundHighlight; y++ {
+		for x := int(initial.X); x < int(initial.X+initial.W); x++ {
+			got := img.RGBAAt(x, y)
+			if got.R > got.B+40 && got != wantSurface {
+				foundHighlight = true
+				break
+			}
+		}
+	}
+	if !foundHighlight {
+		t.Fatal("TextRanges color did not tint glyphs in borderless mode")
+	}
+	ranges = nil
+
+	// Visual wrapping, auto-grow up to MaxLines, internal scroll, and no Inset scroll mask.
+	value = strings.Repeat("wrapped borderless content line ", 6)
+	tt.Frame()
+	wrapped, _ := tt.Find("Prompt")
+	if wrapped.H <= initial.H {
+		t.Fatalf("borderless editor did not auto-grow: initial=%v wrapped=%v", initial, wrapped)
+	}
+	value = strings.Repeat("line\n", 16)
+	tt.Frame()
+	capped, _ := tt.Find("Prompt")
+	if scroll.MaxY <= 0 {
+		t.Fatalf("borderless editor did not enable internal scroll at cap: bounds=%v scroll=%+v", capped, scroll)
+	}
+	tt.Scroll(capped.X+capped.W/2, capped.Y+capped.H/2, 0, 48)
+	if scroll.Y <= 0 {
+		t.Fatal("wheel did not scroll borderless editor")
+	}
+	inset := theme.Colors(true).Inset
+	insetRGBA := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
+	img = tt.Image()
+	for x := int(capped.X) + 12; x < int(capped.X+capped.W)-12; x++ {
+		if got := img.RGBAAt(x, int(capped.Y)+2); got == insetRGBA {
+			t.Fatalf("borderless editor painted an Inset scroll mask pixel %v at (%d,%d)", got, x, int(capped.Y)+2)
+		}
+	}
+}
+
+func TestTextAreaFillHeightFillsContainerAndScrollsInternally(t *testing.T) {
+	value := "short"
+	var scroll ui.ScrollState
+	bounded := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		col := ui.Column(c).Width(320)
+		if bounded {
+			col.Height(320)
+		}
+		col.Children(func() {
+			ui.Box(c).Height(40).Shrink(0)
+			c.Key("expanded")
+			textarea.TextArea(c, &value, textarea.TextAreaOptions{
+				Label:      "Expanded",
+				MinLines:   2,
+				MaxLines:   4,
+				Borderless: true,
+				FillHeight: true,
+			}).TrackScroll(&scroll)
+			ui.Box(c).Height(44).Shrink(0)
+		})
+	}, 360, 400)
+
+	const wantFilledH = float32(320 - 40 - 44)
+	shortBox, ok := tt.Find("Expanded")
+	if !ok || shortBox.H != wantFilledH {
+		t.Fatalf("FillHeight short draft bounds = %+v, want H=%v", shortBox, wantFilledH)
+	}
+
+	value = strings.Repeat("expanded draft line\n", 40)
+	tt.Frame()
+	longBox, _ := tt.Find("Expanded")
+	if longBox.H != wantFilledH || scroll.MaxY <= 0 {
+		t.Fatalf("FillHeight long draft did not stay bounded and scroll: bounds=%+v scroll=%+v", longBox, scroll)
+	}
+	tt.Scroll(longBox.X+longBox.W/2, longBox.Y+longBox.H/2, 0, 120)
+	if scroll.Y <= 0 {
+		t.Fatal("FillHeight editor did not scroll via wheel")
+	}
+
+	// Unbounded parent falls back cleanly to MinLines/MaxLines without collapsing to zero.
+	bounded = false
+	tt.Frame()
+	fallback, _ := tt.Find("Expanded")
+	if fallback.H <= 0 || fallback.H >= wantFilledH {
+		t.Fatalf("unbounded FillHeight fallback bounds = %+v, want positive bounded line height < %v", fallback, wantFilledH)
+	}
+}
+
+func TestTextAreaStandaloneInvalidBorderUsesDangerColor(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		value := "draft"
+		invalid := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(dark))
+			ui.Column(c).Width(300).Padding(16).Background(c.Theme().Background).Children(func() {
+				c.Key("notes")
+				textarea.TextArea(c, &value, textarea.TextAreaOptions{
+					Label:   "Notes",
+					Invalid: invalid,
+				})
+			})
+		}, 340, 200)
+
+		box, ok := tt.Find("Notes")
+		if !ok {
+			t.Fatal("standalone textarea not found")
+		}
+		th := theme.Theme(dark)
+		danger := color.RGBA{R: th.Danger.R, G: th.Danger.G, B: th.Danger.B, A: 255}
+		borderX, borderY := int(box.X+box.W/2), int(box.Y)
+		if got := tt.Image().RGBAAt(borderX, borderY); got == danger {
+			t.Fatalf("dark=%v: valid textarea unexpectedly painted danger border %v", dark, got)
+		}
+
+		invalid = true
+		tt.Frame()
+		info, _ := tt.Access("Notes")
+		if !info.Invalid {
+			t.Fatalf("dark=%v: invalid semantics missing", dark)
+		}
+		if got := tt.Image().RGBAAt(borderX, borderY); got != danger {
+			t.Fatalf("dark=%v: invalid standalone border = %v, want danger %v", dark, got, danger)
+		}
+	}
+}

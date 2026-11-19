@@ -344,6 +344,7 @@
   "dropzoneFailedDefault": "Upload failed",
   "dropzoneFailedPrefix": "Failed: {reason}",
   "dropzoneFilesList": "Files",
+  "dropzoneFoldersUnsupported": "Folders cannot be attached. Choose individual files instead.",
   "dropzoneLabel": "Add files",
   "dropzoneLimitExceeded": "You can add up to {count} files.",
   "dropzoneLimitExceededSingle": "You can add up to 1 file.",

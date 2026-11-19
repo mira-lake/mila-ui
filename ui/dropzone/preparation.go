@@ -2,9 +2,11 @@ package dropzone
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -79,13 +81,18 @@ func releasePreparedBatch(batch *asyncPreparedBatch) {
 	batch.lease.release()
 }
 
-func (s *State) enqueueDropPaths(svc ui.Services, paths []string) {
+// EnqueuePaths admits paths into the bounded off-UI-thread preparation queue,
+// reading metadata and decoding bounded image previews before invalidating svc
+// so the next Sync or DrainAsync pass applies the batch in input order.
+// It reports whether the batch was admitted; busy or oversized batches surface
+// a localized error on State and return false.
+func (s *State) EnqueuePaths(svc ui.Services, paths []string) bool {
 	if s == nil || s.closed || len(paths) == 0 {
-		return
+		return false
 	}
 	if len(paths) > maxPreparationPaths {
 		s.SetError(s.msg("dropzonePreparationBusy", nil))
-		return
+		return false
 	}
 	size := int64(len(paths)) * 512 // Bounded path and candidate metadata allowance.
 	for _, path := range paths {
@@ -94,7 +101,7 @@ func (s *State) enqueueDropPaths(svc ui.Services, paths []string) {
 	lease := admitPreparation(size)
 	if lease == nil {
 		s.SetError(s.msg("dropzonePreparationBusy", nil))
-		return
+		return false
 	}
 	copied := make([]string, len(paths))
 	for i, path := range paths {
@@ -102,32 +109,96 @@ func (s *State) enqueueDropPaths(svc ui.Services, paths []string) {
 	}
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(svc, lease, func() []Candidate {
-		return preparePaths(copied, locale, rules, lease)
+	s.startPreparation(svc, lease, func() ([]Candidate, bool) {
+		cands, skippedDirs := preparePathsWithStats(copied, locale, rules, lease)
+		return cands, len(cands) == 0 && skippedDirs > 0
 	})
+	return true
 }
 
-func (s *State) enqueueClipboardPNG(svc ui.Services, pngBytes []byte) {
+// EnqueuePNGBytes admits pngBytes into the bounded off-UI-thread preparation queue,
+// cloning the payload and decoding a bounded preview bitmap before invalidating svc
+// so the next Sync or DrainAsync pass applies the item in input order.
+// An empty name falls back to the localized clipboard screenshot filename.
+// It reports whether the batch was admitted; busy or oversized payloads surface
+// a localized error on State and return false.
+func (s *State) EnqueuePNGBytes(svc ui.Services, name string, pngBytes []byte) bool {
 	if s == nil || s.closed || len(pngBytes) == 0 {
-		return
+		return false
 	}
 	lease := admitPreparation(int64(len(pngBytes)))
 	if lease == nil {
 		s.SetError(s.msg("dropzonePreparationBusy", nil))
-		return
+		return false
 	}
+	copiedName := strings.Clone(name)
 	copied := bytes.Clone(pngBytes)
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(svc, lease, func() []Candidate {
-		if cand, ok := preparePNGBytes("", copied, locale, rules, lease); ok {
-			return []Candidate{cand}
+	s.startPreparation(svc, lease, func() ([]Candidate, bool) {
+		if cand, ok := preparePNGBytes(copiedName, copied, locale, rules, lease); ok {
+			return []Candidate{cand}, false
 		}
-		return nil
+		return nil, false
 	})
+	return true
 }
 
-func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepare func() []Candidate) {
+// HasClipboardAttachment reports whether the clipboard currently offers attachable
+// files or PNG image data without reading payload bytes or consuming plain-text paste.
+// When allowWithText is false and plain text is also offered alongside PNG data,
+// it returns false so text-editing controls keep ordinary text paste.
+func (s *State) HasClipboardAttachment(svc ui.Services, allowWithText bool) bool {
+	if s == nil || s.closed {
+		return false
+	}
+	formats := svc.ClipboardFormats()
+	if slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList) {
+		return true
+	}
+	if !slices.Contains(formats, transfer.PNG) {
+		return false
+	}
+	if !allowWithText && slices.Contains(formats, transfer.Text) {
+		return false
+	}
+	return true
+}
+
+// PasteClipboard inspects clipboard formats and enqueues attachable files or PNG
+// bytes off the UI thread without consuming plain-text-only paste.
+// File lists (transfer.FileList or transfer.URIList) always enqueue and return true.
+// PNG data enqueues unless allowWithText is false and transfer.Text is also present,
+// in which case PasteClipboard returns false so text editors receive normal paste.
+func (s *State) PasteClipboard(svc ui.Services, allowWithText bool) bool {
+	if s == nil || s.closed {
+		return false
+	}
+	formats := svc.ClipboardFormats()
+	hasFiles := slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList)
+	hasPNG := slices.Contains(formats, transfer.PNG)
+	hasText := slices.Contains(formats, transfer.Text)
+	if !hasFiles && !hasPNG {
+		return false
+	}
+	if hasFiles {
+		data := svc.ReadClipboardData(transfer.FileList, transfer.URIList)
+		if paths, err := data.Files(); err == nil && len(paths) > 0 {
+			s.EnqueuePaths(svc, paths)
+			return true
+		}
+	}
+	if hasPNG && (allowWithText || !hasText) {
+		data := svc.ReadClipboardData(transfer.PNG)
+		if pngBytes, err := data.Read(transfer.PNG); err == nil && len(pngBytes) > 0 {
+			s.EnqueuePNGBytes(svc, "", pngBytes)
+			return true
+		}
+	}
+	return false
+}
+
+func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepare func() ([]Candidate, bool)) {
 	s.asyncMu.Lock()
 	if s.asyncCancel == nil {
 		s.asyncCancel = make(chan struct{})
@@ -143,14 +214,15 @@ func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepa
 	// work checks cancellation between files and before each costly decode.
 	go func() {
 		var prepared []Candidate
+		var foldersOnly bool
 		select {
 		case prepareWorkerSem <- struct{}{}:
 			if !lease.canceled() {
-				prepared = prepare()
+				prepared, foldersOnly = prepare()
 			}
 			<-prepareWorkerSem
 		case <-lease.cancel:
 		}
-		s.finishAsyncBatch(svc, batch, prepared)
+		s.finishAsyncBatch(svc, batch, prepared, foldersOnly)
 	}()
 }

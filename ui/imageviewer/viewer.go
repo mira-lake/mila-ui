@@ -290,6 +290,24 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		state.immediate = relative
 	}
 
+	liveTargetSpan := func() (float32, float32, bool) {
+		width, height := ui.ImageSize(state.item.Image)
+		if width <= 0 || height <= 0 {
+			return 0, 0, false
+		}
+		liveFit := fittedScale(width, height, stageW, stageH)
+		cur := state.currentScale(liveFit)
+		if state.mode == zoomCustom && finitePositive(state.resolutionScale) {
+			lo := min(minManualScale, liveFit, state.resolutionScale)
+			hi := max(maxManualScale, liveFit, state.resolutionScale)
+			cur = max(lo, min(hi, cur))
+		} else {
+			cur = clampScale(cur, liveFit)
+		}
+		tw, th := width*cur, height*cur
+		return tw, th, tw > stageW+0.5 || th > stageH+0.5
+	}
+
 	togglePointZoom := func(px, py float32) {
 		if !hasImage {
 			return
@@ -310,6 +328,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	if t.Dark {
 		scrimColor = ui.RGBA(8, 9, 12, 0.86)
 	}
+	canvasMatte := t.Surface.Mix(t.SurfaceHover, 0.35)
 
 	// Overlay 1 (bottom): Calm stage scrim (fades independently of image flight).
 	ui.Overlay(c, func() {
@@ -364,6 +383,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			fitW := max(float32(1), iw*fit)
 			fitH := max(float32(1), ih*fit)
 			flight.Left(stageCX-fitW*0.5).Top(stageCY-fitH*0.5).Size(fitW, fitH).Radius(radius).
+				Background(canvasMatte).
 				Border(1, ui.RGBA(255, 255, 255, 0.08)).
 				Shadow(0, 18, 48, 0, ui.RGBA(0, 0, 0, 0.38))
 			// Transform the fitted box so zoom frames do not relayout its image and shadow.
@@ -549,9 +569,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				if dx*dx+dy*dy > 16 {
 					state.dragMoved = true
 				}
-				if canPan {
-					state.panX = clampPanAxis(state.dragOriginPanX+dx, targetW, stageW)
-					state.panY = clampPanAxis(state.dragOriginPanY+dy, targetH, stageH)
+				if tw, th, panable := liveTargetSpan(); panable {
+					state.panX = clampPanAxis(state.dragOriginPanX+dx, tw, stageW)
+					state.panY = clampPanAxis(state.dragOriginPanY+dy, th, stageH)
 					state.immediate = true
 				}
 				return true
@@ -575,7 +595,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				return true
 
 			case ui.InputScroll:
-				if !hasImage {
+				if width, height := ui.ImageSize(state.item.Image); width <= 0 || height <= 0 {
 					return false
 				}
 				if ev.Mods&(ui.Ctrl|ui.Super) != 0 || !ev.Precise {
@@ -593,9 +613,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 					zoomAround(ev.X, ev.Y, factor, true)
 					return true
 				}
-				if canPan {
-					state.panX = clampPanAxis(state.panX-ev.DX, targetW, stageW)
-					state.panY = clampPanAxis(state.panY-ev.DY, targetH, stageH)
+				if tw, th, panable := liveTargetSpan(); panable {
+					state.panX = clampPanAxis(state.panX-ev.DX, tw, stageW)
+					state.panY = clampPanAxis(state.panY-ev.DY, th, stageH)
 					state.immediate = true
 				}
 				return true
@@ -650,10 +670,24 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		if w < 520 {
 			padX, padY = 10, 8
 		}
+		narrowBar := w <= 420
+		showPresetButtons := !(narrowBar && o.Actions != nil) && w >= 300
+		barPadX := float32(6)
+		barGap := float32(2)
+		pctMinW := float32(46)
+		divMargin := float32(3)
+		if narrowBar {
+			barPadX = 4
+			barGap = 1
+			pctMinW = 40
+			divMargin = 1
+		}
 		c.Key("viewer-toolbar")
 		bar := ui.Row(c).
 			Absolute().Top(padY).Right(padX).
-			Padding(4, 6).Gap(2).
+			MaxWidth(max(float32(120), w-2*padX)).
+			MinWidth(0).
+			Padding(4, barPadX).Gap(barGap).
 			Radius(10).
 			Border(1, t.Border).
 			AlignItems(ui.Center)
@@ -674,7 +708,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			if hasImage {
 				pctText = fmt.Sprintf("%.0f%%", scale*100)
 			}
-			ui.Box(c).MinWidth(46).Height(28).Padding(0, 4).Center().Children(func() {
+			ui.Box(c).MinWidth(pctMinW).Height(28).Padding(0, 4).Center().Children(func() {
 				ui.Text(c, pctText).
 					FontSize(theme.FontCaption).
 					FontWeight(500).
@@ -694,41 +728,43 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				Children(func() { ui.Icon(c, icons.Must("zoom-in")).Size(15, 15) }).
 				OnClick(func() { zoomAround(stageCX, stageCY, zoomInScale, false) })
 
-			toolbarDivider(c)
+			if showPresetButtons {
+				toolbarDivider(c, divMargin)
 
-			c.Key("zoom-fit")
-			fitVariant := button.Quiet
-			if atFit && hasImage {
-				fitVariant = button.Neutral
-			}
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerFit", nil)), button.ButtonStyle{
-				Variant:  fitVariant,
-				Size:     button.Small,
-				Disabled: !hasImage || atFit,
-			}).
-				Label(i18n.Text(c, "imageViewerFitHint", nil)).
-				OnClick(func() { state.resetViewport(false) })
+				c.Key("zoom-fit")
+				fitVariant := button.Quiet
+				if atFit && hasImage {
+					fitVariant = button.Neutral
+				}
+				button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerFit", nil)), button.ButtonStyle{
+					Variant:  fitVariant,
+					Size:     button.Small,
+					Disabled: !hasImage || atFit,
+				}).
+					Label(i18n.Text(c, "imageViewerFitHint", nil)).
+					OnClick(func() { state.resetViewport(false) })
 
-			c.Key("zoom-actual")
-			actualVariant := button.Quiet
-			if atActual {
-				actualVariant = button.Neutral
+				c.Key("zoom-actual")
+				actualVariant := button.Quiet
+				if atActual {
+					actualVariant = button.Neutral
+				}
+				button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerActual", nil)), button.ButtonStyle{
+					Variant:  actualVariant,
+					Size:     button.Small,
+					Disabled: !hasImage || atActual,
+				}).
+					Label(i18n.Text(c, "imageViewerActualHint", nil)).
+					OnClick(func() { zoomAround(stageCX, stageCY, 1, false) })
 			}
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerActual", nil)), button.ButtonStyle{
-				Variant:  actualVariant,
-				Size:     button.Small,
-				Disabled: !hasImage || atActual,
-			}).
-				Label(i18n.Text(c, "imageViewerActualHint", nil)).
-				OnClick(func() { zoomAround(stageCX, stageCY, 1, false) })
 
 			if o.Actions != nil {
-				toolbarDivider(c)
+				toolbarDivider(c, divMargin)
 				c.Key("caller-actions")
-				ui.Row(c).Gap(2).AlignItems(ui.Center).Children(o.Actions)
+				ui.Row(c).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Children(o.Actions)
 			}
 
-			toolbarDivider(c)
+			toolbarDivider(c, divMargin)
 
 			c.Key("viewer-close")
 			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
@@ -757,7 +793,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			surface.StyleFloating(c, pill, []*theme.Appearance{o.Appearance})
 			pill.Children(func() {
 				if item.Title != "" || item.Metadata != "" {
-					ui.Row(c).MaxWidth(float32(616)).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 						if item.Title != "" {
 							ui.Text(c, item.Title).
 								FontSize(theme.FontCaption).
@@ -793,6 +829,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 					ui.Text(c, sub).
 						FontSize(theme.FontCaption).
 						TextColor(col).
+						MaxWidthPercent(100).
 						SingleLine().Ellipsis("…").MinWidth(0)
 				}
 			})
@@ -810,6 +847,6 @@ func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float
 	return 1
 }
 
-func toolbarDivider(c *ui.Context) {
-	ui.Box(c).Size(1, 16).Shrink(0).Margin(0, 3).Background(c.Theme().Border).AccessHidden(true)
+func toolbarDivider(c *ui.Context, margin float32) {
+	ui.Box(c).Size(1, 16).Shrink(0).Margin(0, margin).Background(c.Theme().Border).AccessHidden(true)
 }

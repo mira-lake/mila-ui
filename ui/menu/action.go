@@ -272,10 +272,10 @@ func objectMenuCommandLayout(c *ui.Context, actions []ActionItem) (prefixWidth, 
 	}
 	for _, action := range actions {
 		e := MenuEntry{Label: action.Label, Prefix: action.Command, Shortcut: action.Shortcut, TrailingIcon: action.TrailingIcon}
-		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth))
+		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, true))
 		if action.ConfirmLabel != "" {
 			e.Label = action.ConfirmLabel
-			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth))
+			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, true))
 		}
 	}
 	return

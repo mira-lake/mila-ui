@@ -11,10 +11,17 @@ import (
 // Nonpositive bounds default to 3 and 8; MaxLines is raised to MinLines if needed.
 // Equal bounds give a fixed-height editor. Longer content scrolls internally;
 // these bounds never truncate the caller's text.
+//
+// Borderless removes the built-in inset face, border, padding, focus ring and
+// scroll spill mask so a host or composite surface can frame the editor directly.
+// FillHeight grows the editor to fill remaining height inside a bounded column
+// or box and scroll internally, falling back to MinLines/MaxLines when the
+// parent height is unbounded.
 type TextAreaOptions struct {
 	Label, Placeholder          string
 	MinLines, MaxLines          int
 	Disabled, ReadOnly, Invalid bool
+	Borderless, FillHeight      bool
 }
 
 // TextArea edits caller-owned text with native wrapping, selection, undo and
@@ -32,20 +39,34 @@ func TextArea(c *ui.Context, value *string, o TextAreaOptions) ui.Element {
 		maxLines = 8
 	}
 	maxLines = max(minLines, maxLines)
-	const gutter, inlinePadding = 8, 12
-	return input.StyleFace(c, ui.TextArea(c, value)).Padding(gutter, inlinePadding).MinHeight(0).LineHeight(1.5).
-		Lines(minLines, maxLines).Label(o.Label).Placeholder(o.Placeholder).
-		Disabled(o.Disabled).ReadOnly(o.ReadOnly).Invalid(o.Invalid).
-		DrawOver(func(p *ui.Painter, r ui.Rect) {
-			// MyGo paints scrolled text through the padding up to the border.
-			// Cover that spill while keeping its editor, edge and scrollbar.
-			width := r.W - 2*inlinePadding
-			height := min(float32(gutter), (r.H-2)/2)
-			if width <= 0 || height <= 0 {
-				return
-			}
-			inset := theme.Colors(p.Theme().Dark).Inset
-			p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, inset, 0)
-			p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, inset, 0)
-		})
+	var editor ui.Element
+	if o.Borderless {
+		editor = ui.TextAreaBase(c, value).MinWidth(0).FillWidth().
+			Background(ui.Transparent).Border(0, ui.Transparent).Radius(0).Padding(0).MinHeight(0).
+			FocusRing(false).FontSize(theme.FontBody).LineHeight(1.5)
+	} else {
+		const gutter, inlinePadding = 8, 12
+		editor = input.StyleFace(c, ui.TextArea(c, value)).Padding(gutter, inlinePadding).MinHeight(0).LineHeight(1.5).
+			DrawOver(func(p *ui.Painter, r ui.Rect) {
+				// MyGo paints scrolled text through the padding up to the border.
+				// Cover that spill while keeping its editor, edge and scrollbar.
+				width := r.W - 2*inlinePadding
+				height := min(float32(gutter), (r.H-2)/2)
+				if width <= 0 || height <= 0 {
+					return
+				}
+				inset := theme.Colors(p.Theme().Dark).Inset
+				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, inset, 0)
+				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, inset, 0)
+			})
+		if o.Invalid {
+			editor.BorderColor(c.Theme().Danger)
+		}
+	}
+	editor.Lines(minLines, maxLines).Label(o.Label).Placeholder(o.Placeholder).
+		Disabled(o.Disabled).ReadOnly(o.ReadOnly).Invalid(o.Invalid)
+	if o.FillHeight {
+		editor.Grow(1)
+	}
+	return editor
 }

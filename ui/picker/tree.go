@@ -162,7 +162,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 			state.trigger.Focus(c)
 		})
 		c.Key("disclose")
-		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, options.Variant).TabStop(false).
+		selectAction(c, i18n.Text(c, "selectOpen", nil), selectDiscloseIcon(state.open), o.Disabled, options.Variant).TabStop(false).
 			OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
 	})
 	if disabled {
@@ -275,7 +275,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	state.hadTreeFocus = state.open && !toTrigger && panel.Valid() && panel.FocusWithin()
 	state.shown = state.open
 	trigger.Expanded(state.open)
-	selectFrameState(c, frame, options)
+	selectFrameState(c, frame, options, state.open)
 	return frame
 }
 

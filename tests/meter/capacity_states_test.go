@@ -12,30 +12,32 @@ import (
 )
 
 func TestContextCapacityTrackKnownZeroOverageAndUnknown(t *testing.T) {
+	skin := theme.Theme(false)
 	for _, tc := range []struct {
-		name          string
-		used, window  float64
-		known, filled bool
-		notice        string
+		name         string
+		used, window float64
+		known        bool
+		want         ui.Color
+		notice       string
 	}{
-		{"zero", 0, 100, true, false, ""}, {"full", 100, 100, true, true, ""},
-		{"over", 110, 100, true, true, "已超过窗口；填充在窗口边界饱和。"},
-		{"missing", 67, 100, false, false, "占用比例未知"}, {"invalid", math.NaN(), 100, true, false, "占用比例未知"},
-		{"invalid range", 67, 0, true, false, "占用比例未知"},
+		{"zero", 0, 100, true, skin.Border, ""},
+		{"normal", 60, 100, true, skin.Success, ""},
+		{"warning", 80, 100, true, skin.Warning, ""},
+		{"full", 100, 100, true, skin.Danger, ""},
+		{"over", 110, 100, true, skin.Danger, "已超过窗口；填充在窗口边界饱和。"},
+		{"missing", 67, 100, false, skin.Border, "占用比例未知"},
+		{"invalid", math.NaN(), 100, true, skin.Border, "占用比例未知"},
+		{"invalid range", 67, 0, true, skin.Border, "占用比例未知"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: tc.known, Amount: tc.used}, Window: meter.ContextAmount{Known: true, Amount: tc.window}}
-			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(false)); meter.ContextCapacityTrack(c, v) }, 100, 80)
+			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(skin); meter.ContextCapacityTrack(c, v) }, 100, 80)
 			tt.Move(99, 79)
 			tt.Advance(time.Second)
 			img := tt.Image()
 			r, g, b, _ := img.At(50, 4).RGBA()
-			want := theme.Theme(false).Border
-			if tc.filled {
-				want = theme.Theme(false).Accent
-			}
-			if uint8(r>>8) != want.R || uint8(g>>8) != want.G || uint8(b>>8) != want.B {
-				t.Fatal("rail disappeared or fabricated an observation")
+			if uint8(r>>8) != tc.want.R || uint8(g>>8) != tc.want.G || uint8(b>>8) != tc.want.B {
+				t.Fatalf("rail color = (%d,%d,%d), want (%d,%d,%d)", r>>8, g>>8, b>>8, tc.want.R, tc.want.G, tc.want.B)
 			}
 			if tc.notice != "" && !tt.HasText(tc.notice) {
 				t.Fatalf("missing specific notice: %v", tt.Texts())

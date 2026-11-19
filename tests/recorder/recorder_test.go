@@ -808,3 +808,503 @@ func TestRecorderProcessingStopsPaintWhileHiddenOrUnmounted(t *testing.T) {
 		}
 	}
 }
+
+func TestRecorderSizesLayoutExpansionAndNarrow(t *testing.T) {
+	cases := []struct {
+		name          string
+		size          recorder.Size
+		slot          float32
+		cancelSize    float32
+		minWidth      float32
+		hideTimeWidth float32
+		twoActions    float32
+	}{
+		{"default", recorder.SizeDefault, 40, 32, 160, 160, 80},
+		{"medium", recorder.SizeMedium, 36, 28, 144, 144, 72},
+		{"small", recorder.SizeSmall, 28, 22, 128, 128, 56},
+		{"unsupported", recorder.Size(99), 40, 32, 160, 160, 80},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			phase := recorder.Idle
+			width := tc.minWidth
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Row(c).FillWidth().Padding(10).Children(func() {
+					c.Key("sized")
+					recorder.Recorder(c, recorder.RecorderOptions{
+						Phase: phase, Size: tc.size, Width: width, Elapsed: 42 * time.Second,
+						Samples:      []float32{.2, .7, .4, .9},
+						ReduceMotion: true,
+						OnStart:      func() { phase = recorder.Recording },
+						OnConfirm:    func() { phase = recorder.Processing },
+						OnCancel:     func() { phase = recorder.Idle },
+					})
+				})
+			}, 400, 100)
+			tt.SetLocale("en")
+			group, ok := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+			if !ok || group.Bounds.W != tc.slot || group.Bounds.H != tc.slot {
+				t.Fatalf("idle slot = %+v, want %vx%v", group.Bounds, tc.slot, tc.slot)
+			}
+			if err := tt.Click("Start recording"); err != nil {
+				t.Fatal(err)
+			}
+			group, _ = tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+			cancel, okCancel := tt.Find("Cancel recording")
+			finish, okFinish := tt.Find("Finish recording")
+			if group.Bounds.W != tc.minWidth || group.Bounds.H != tc.slot {
+				t.Fatalf("expanded bounds = %+v, want %vx%v", group.Bounds, tc.minWidth, tc.slot)
+			}
+			if !okCancel || !okFinish || cancel.W != tc.cancelSize || cancel.H != tc.cancelSize {
+				t.Fatalf("action bounds mismatch: cancel=%+v (want %v) finish=%+v", cancel, tc.cancelSize, finish)
+			}
+			if !tt.HasText("0:42") {
+				t.Fatal("elapsed text missing at minWidth")
+			}
+			// Exercise Processing ring and label at this size too.
+			if err := tt.Click("Finish recording"); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.HasText("Processing") {
+				t.Fatal("processing text missing at minWidth")
+			}
+		})
+	}
+
+	// Verify narrow sliding thresholds (hide time, two-actions-only, direction reversal)
+	// for both SizeMedium (36 DIP) and SizeSmall (28 DIP).
+	for _, tc := range []struct {
+		name           string
+		size           recorder.Size
+		slot           float32
+		narrowNoTime   float32
+		twoActionsOnly float32
+	}{
+		{"medium", recorder.SizeMedium, 36, 120, 72},
+		{"small", recorder.SizeSmall, 28, 100, 56},
+	} {
+		t.Run("narrow/"+tc.name, func(t *testing.T) {
+			phase := recorder.Idle
+			bounds := ui.Rect{X: 100, W: tc.narrowNoTime}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).FillWidth().Height(80).Padding(0, 10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+					// Place the slot flush at the right edge of SlideBounds.
+					ui.Box(c).Absolute().Left(bounds.X + bounds.W - tc.slot).Top(20).Children(func() {
+						c.Key("narrow-rec")
+						recorder.Recorder(c, recorder.RecorderOptions{
+							Phase: phase, Size: tc.size, Expansion: recorder.SlideLeft,
+							SlideBounds: bounds, Elapsed: 42 * time.Second,
+							Samples: []float32{.3, .8, .5}, ReduceMotion: true,
+							OnStart:   func() { phase = recorder.Recording },
+							OnConfirm: func() {},
+							OnCancel:  func() { phase = recorder.Idle },
+						})
+					})
+				})
+			}, 400, 100)
+			tt.SetLocale("en")
+			tt.Advance(time.Millisecond)
+			mic, _ := tt.Find("Start recording")
+			if err := tt.Click("Start recording"); err != nil {
+				t.Fatal(err)
+			}
+			finish, okF := tt.Find("Finish recording")
+			cancel, okC := tt.Find("Cancel recording")
+			if !okF || !okC || cancel.X < bounds.X-.1 || cancel.X+cancel.W > finish.X+.1 {
+				t.Fatalf("narrow no-time strip broke action geometry: cancel=%+v finish=%+v bounds=%+v", cancel, finish, bounds)
+			}
+			if math.Abs(float64(finish.X+finish.W/2-mic.X-mic.W/2)) > .1 {
+				t.Fatalf("anchor shifted: mic=%+v finish=%+v", mic, finish)
+			}
+			if tt.HasText("0:42") {
+				t.Fatal("elapsed text should be omitted below hide-time threshold")
+			}
+
+			// Shrink SlideBounds to exact slot*2: both actions must still fit cleanly.
+			bounds = ui.Rect{X: 100, W: tc.twoActionsOnly}
+			tt.Frame()
+			tt.Advance(time.Millisecond)
+			finish, okF = tt.Find("Finish recording")
+			cancel, okC = tt.Find("Cancel recording")
+			if !okF || !okC || cancel.X < bounds.X-.1 || cancel.X+cancel.W > finish.X+.1 {
+				t.Fatalf("two-action-only strip overlapped or clipped: cancel=%+v finish=%+v bounds=%+v", cancel, finish, bounds)
+			}
+			if err := tt.Click("Cancel recording"); err != nil {
+				t.Fatal(err)
+			}
+			if phase != recorder.Idle {
+				t.Fatal("cancel was not clickable at slot*2 width")
+			}
+
+			// If SlideLeft has < slot*2 space on the left but >= slot*2 on the right,
+			// it must reverse rightward to keep both actions reachable.
+			bounds = ui.Rect{X: 100, W: tc.twoActionsOnly + 40}
+			phase = recorder.Recording
+			tt2 := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Absolute().Left(bounds.X).Top(20).Children(func() {
+					c.Key("reverse-rec")
+					recorder.Recorder(c, recorder.RecorderOptions{
+						Phase: phase, Size: tc.size, Expansion: recorder.SlideLeft,
+						SlideBounds: bounds, ReduceMotion: true,
+						OnConfirm: func() {}, OnCancel: func() { phase = recorder.Idle },
+					})
+				})
+			}, 400, 100)
+			tt2.SetLocale("en")
+			tt2.Advance(time.Millisecond)
+			finish, _ = tt2.Find("Finish recording")
+			cancel, _ = tt2.Find("Cancel recording")
+			if cancel.X <= finish.X || cancel.X+cancel.W > bounds.X+bounds.W+.1 {
+				t.Fatalf("SlideLeft did not reverse when left space < slot*2: cancel=%+v finish=%+v", cancel, finish)
+			}
+		})
+	}
+}
+
+func TestRecorderQuietAppearanceIdleVsExpanded(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		name := "light"
+		if dark {
+			name = "dark"
+		}
+		t.Run(name, func(t *testing.T) {
+			phase := recorder.Idle
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(dark))
+				ui.Row(c).Fill().Background(c.Theme().Background).Padding(20).AlignItems(ui.Center).Children(func() {
+					c.Key("quiet-rec")
+					recorder.Recorder(c, recorder.RecorderOptions{
+						Phase: phase, Appearance: recorder.Quiet, Size: recorder.SizeSmall,
+						OnStart:   func() { phase = recorder.Recording },
+						OnConfirm: func() {},
+						OnCancel:  func() { phase = recorder.Idle },
+					})
+				})
+			}, 400, 100)
+			tt.SetLocale("en")
+
+			bg := tt.Image().RGBAAt(4, 4)
+			group, ok := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+			if !ok {
+				t.Fatal("missing recorder group")
+			}
+			// Sample just inside the capsule edge (top-center of the 28-DIP circle,
+			// well outside the centered 14-DIP mic glyph). At rest, Quiet must match
+			// the bare parent background with no border or circular fill.
+			edgeX := int(group.Bounds.X + group.Bounds.W/2)
+			edgeY := int(group.Bounds.Y + 1)
+			if got := tt.Image().RGBAAt(edgeX, edgeY); got != bg {
+				t.Fatalf("idle Quiet painted an outer border/fill at (%d,%d): got=%v bg=%v", edgeX, edgeY, got, bg)
+			}
+
+			// Hovering idle Quiet shows quiet icon-button hover feedback.
+			mic, _ := tt.Find("Start recording")
+			tt.Move(mic.X+mic.W/2, mic.Y+mic.H/2)
+			tt.Frame()
+			hoverSample := tt.Image().RGBAAt(int(mic.X+mic.W/2), int(mic.Y+2))
+			if hoverSample == bg {
+				t.Fatalf("hovered idle Quiet did not show hover face: sample=%v bg=%v", hoverSample, bg)
+			}
+			// Move away and verify hover face clears.
+			tt.Move(4, 4)
+			tt.Frame()
+			if cleared := tt.Image().RGBAAt(int(mic.X+mic.W/2), int(mic.Y+2)); cleared != bg {
+				t.Fatalf("leaving idle Quiet left hover fill behind: got=%v bg=%v", cleared, bg)
+			}
+
+			// Expanding smoothly reveals the lifted capsule surface and subtle border.
+			if err := tt.Click("Start recording"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Move(4, 4)
+			tt.Advance(time.Second)
+			expanded, _ := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+			midX := int(expanded.Bounds.X + expanded.Bounds.W/2)
+			midY := int(expanded.Bounds.Y + 3)
+			topEdgeY := int(expanded.Bounds.Y)
+			if fill := tt.Image().RGBAAt(midX, midY); fill == bg {
+				t.Fatalf("expanded Quiet did not paint a lifted capsule fill: fill=%v bg=%v", fill, bg)
+			}
+			if border := tt.Image().RGBAAt(midX, topEdgeY); border == bg {
+				t.Fatalf("expanded Quiet did not paint a capsule border: border=%v bg=%v", border, bg)
+			}
+
+			// Closing returns Quiet cleanly to transparent rest without pending frames.
+			if err := tt.Click("Cancel recording"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Move(4, 4)
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("closed Quiet recorder kept requesting frames")
+			}
+			if after := tt.Image().RGBAAt(edgeX, edgeY); after != bg {
+				t.Fatalf("closed Quiet left residual border/fill: got=%v bg=%v", after, bg)
+			}
+		})
+	}
+}
+
+func TestRecorderIdleMountHasNoFirstFrameOpacityFlash(t *testing.T) {
+	for _, appearance := range []recorder.Appearance{recorder.Outline, recorder.Quiet} {
+		t.Run(fmt.Sprint(appearance), func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Row(c).Fill().Background(c.Theme().Background).Padding(20).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+					c.Key("idle-slide")
+					recorder.Recorder(c, recorder.RecorderOptions{
+						Phase: recorder.Idle, Appearance: appearance, Size: recorder.SizeSmall,
+						Expansion: recorder.SlideLeft,
+						OnStart:   func() {},
+					})
+				})
+			}, 360, 100)
+			tt.SetLocale("en")
+			// Inspect Frame 1 immediately, before any tt.Advance remeasure.
+			bg := tt.Image().RGBAAt(4, 4)
+			group, ok := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+			if !ok {
+				t.Fatal("missing idle sliding recorder on first frame")
+			}
+			painted := false
+			for y := int(group.Bounds.Y); y < int(group.Bounds.Y+group.Bounds.H); y++ {
+				for x := int(group.Bounds.X); x < int(group.Bounds.X+group.Bounds.W); x++ {
+					if tt.Image().RGBAAt(x, y) != bg {
+						painted = true
+						break
+					}
+				}
+				if painted {
+					break
+				}
+			}
+			if !painted {
+				t.Fatal("idle sliding recorder flashed Opacity(0) on first frame")
+			}
+		})
+	}
+}
+
+func TestRecorderSlideBoundsResizeRemeasuresAndSettles(t *testing.T) {
+	phase, builds := recorder.Recording, 0
+	bounds := ui.Rect{X: 0, W: 560}
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Box(c).Fill().Children(func() {
+			// Constant window width (760), while the recording pane shrinks from the
+			// right (e.g. a right-side inspector opening) and shifts the anchor.
+			ui.Box(c).Absolute().Left(bounds.X + bounds.W - 36).Top(40).Children(func() {
+				c.Key("split-rec")
+				recorder.Recorder(c, recorder.RecorderOptions{
+					Phase: phase, Size: recorder.SizeMedium, Expansion: recorder.SlideAuto,
+					SlideBounds: bounds, ReduceMotion: true,
+					OnStart:   func() { phase = recorder.Recording },
+					OnConfirm: func() {},
+					OnCancel:  func() { phase = recorder.Idle },
+				})
+			})
+		})
+	}, 760, 140)
+	tt.SetLocale("en")
+	tt.Advance(time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("initial settled SlideBounds kept requesting frames")
+	}
+	cancel, _ := tt.Find("Cancel recording")
+	finish, _ := tt.Find("Finish recording")
+	if cancel.X >= finish.X || finish.X+finish.W-cancel.X < 250 {
+		t.Fatalf("wide split pane did not expand leftward: cancel=%+v finish=%+v", cancel, finish)
+	}
+
+	// Shrink split-pane SlideBounds while window width stays constant at 760.
+	bounds = ui.Rect{X: 0, W: 160}
+	tt.Frame()
+	beforeRemeasure := builds
+	tt.Advance(time.Millisecond)
+	if builds != beforeRemeasure+1 {
+		t.Fatalf("SlideBounds change should trigger exactly one remeasure build: before=%d after=%d", beforeRemeasure, builds)
+	}
+	cancel, _ = tt.Find("Cancel recording")
+	finish, _ = tt.Find("Finish recording")
+	if cancel.X < bounds.X-.1 || cancel.X+cancel.W > finish.X+.1 || finish.X+finish.W > bounds.X+bounds.W+.1 {
+		t.Fatalf("shrunk SlideBounds left placement stale: cancel=%+v finish=%+v bounds=%+v", cancel, finish, bounds)
+	}
+	settled := builds
+	tt.Advance(time.Second)
+	if builds != settled || tt.FramePending() {
+		t.Fatalf("SlideBounds remeasure did not settle: builds %d -> %d pending=%v", settled, builds, tt.FramePending())
+	}
+
+	// Nonfinite SlideBounds must normalize cleanly without causing a frame loop.
+	bounds = ui.Rect{X: float32(math.NaN()), W: 200}
+	tt.Frame()
+	tt.Advance(time.Millisecond)
+	settled = builds
+	tt.Advance(time.Second)
+	if builds != settled || tt.FramePending() {
+		t.Fatalf("nonfinite SlideBounds triggered a frame loop: builds %d -> %d pending=%v", settled, builds, tt.FramePending())
+	}
+}
+
+func TestRecorderSlidingActiveZIndexOverlaysSiblings(t *testing.T) {
+	phase := recorder.Recording
+	canceled, siblingClicks := 0, 0
+	siblingRed := ui.Hex("#d03030")
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Fill().Background(c.Theme().Background).Padding(20).Gap(8).AlignItems(ui.Center).Children(func() {
+			c.Key("slide-z")
+			recorder.Recorder(c, recorder.RecorderOptions{
+				Phase: phase, Size: recorder.SizeSmall, Expansion: recorder.SlideRight,
+				Width: 200, ReduceMotion: true,
+				OnConfirm: func() {},
+				OnCancel:  func() { canceled++; phase = recorder.Idle },
+			})
+			// Later sibling sitting at ZIndex(1) directly in the rightward strip's path.
+			c.Key("sibling-z1")
+			ui.Button(c, "Focused sibling").Width(200).Height(28).ZIndex(1).
+				Background(siblingRed).OnClick(func() { siblingClicks++ })
+		})
+	}, 360, 100)
+	tt.SetLocale("en")
+	tt.Advance(time.Millisecond)
+
+	cancel, ok := tt.Find("Cancel recording")
+	if !ok {
+		t.Fatal("missing Cancel recording button in expanded strip")
+	}
+	// The capsule region directly over the ZIndex(1) sibling must not show sibling red.
+	sampleX := int(cancel.X - 10)
+	sampleY := int(cancel.Y + cancel.H/2)
+	if px := tt.Image().RGBAAt(sampleX, sampleY); px.R > 180 && px.G < 80 && px.B < 80 {
+		t.Fatalf("ZIndex(1) sibling painted over active sliding capsule at (%d,%d): %v", sampleX, sampleY, px)
+	}
+	if err := tt.Click("Cancel recording"); err != nil {
+		t.Fatal(err)
+	}
+	if canceled != 1 || siblingClicks != 0 {
+		t.Fatalf("ZIndex(1) sibling intercepted active strip click: canceled=%d siblingClicks=%d", canceled, siblingClicks)
+	}
+}
+
+func TestRecorderPausesPaintWhenWindowInactiveHiddenOrOffscreen(t *testing.T) {
+	t.Run("processing", func(t *testing.T) {
+		top, builds := float32(10), 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			c.SetTheme(theme.Theme(false))
+			ui.Box(c).Size(360, 60).Clip().Children(func() {
+				ui.Box(c).Absolute().Left(10).Top(top).Children(func() {
+					c.Key("proc-pause")
+					recorder.Recorder(c, recorder.RecorderOptions{
+						Phase: recorder.Processing, Size: recorder.SizeSmall,
+						OnCancel: func() {},
+					})
+				})
+			})
+		}, 400, 120)
+		tt.SetLocale("en")
+		tt.Advance(time.Second)
+		if !tt.FramePending() {
+			t.Fatal("visible active processing did not schedule frames")
+		}
+
+		// Inactive and hidden window states pause both ring and shimmer without rebuilds.
+		for _, pause := range []func(){
+			func() { tt.SetWindowActive(false) },
+			func() { tt.SetWindowHidden(true) },
+		} {
+			pause()
+			tt.Advance(time.Second)
+			still, before := bytes.Clone(tt.Image().Pix), builds
+			tt.Advance(time.Second)
+			if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) || builds != before {
+				t.Fatal("inactive or hidden processing continued painting or rebuilding")
+			}
+			tt.SetWindowActive(true)
+			tt.SetWindowHidden(false)
+			still = bytes.Clone(tt.Image().Pix)
+			tt.Advance(200 * time.Millisecond)
+			if !tt.FramePending() || bytes.Equal(still, tt.Image().Pix) {
+				t.Fatal("restored window did not resume processing animation")
+			}
+		}
+
+		// Scrolling completely outside the clipped viewport pauses paint scheduling.
+		top = 120
+		tt.Frame()
+		still, before := bytes.Clone(tt.Image().Pix), builds
+		tt.Advance(300 * time.Millisecond)
+		if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) || builds != before {
+			t.Fatal("offscreen processing kept requesting frames")
+		}
+		top = 10
+		tt.Frame()
+		still = bytes.Clone(tt.Image().Pix)
+		tt.Advance(200 * time.Millisecond)
+		if !tt.FramePending() || bytes.Equal(still, tt.Image().Pix) {
+			t.Fatal("returning onscreen processing did not resume paint")
+		}
+	})
+
+	t.Run("waveform", func(t *testing.T) {
+		top := float32(10)
+		samples := []float32{.2, .8, .4, 1}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Box(c).Size(360, 60).Clip().Children(func() {
+				ui.Box(c).Absolute().Left(10).Top(top).Children(func() {
+					c.Key("wave-pause")
+					recorder.Recorder(c, recorder.RecorderOptions{
+						Phase: recorder.Recording, Size: recorder.SizeMedium,
+						Samples: samples,
+					})
+				})
+			})
+		}, 400, 120)
+		tt.Advance(time.Second)
+
+		// Updating samples while window is inactive must not schedule animation frames.
+		tt.SetWindowActive(false)
+		samples = []float32{1, .1, .9, .2}
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("inactive window waveform scheduled animation frames")
+		}
+		tt.SetWindowActive(true)
+		tt.Advance(time.Second)
+
+		// Updating samples while window is hidden must not schedule animation frames.
+		tt.SetWindowHidden(true)
+		samples = []float32{.3, .9, .2, .8}
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("hidden window waveform scheduled animation frames")
+		}
+		tt.SetWindowHidden(false)
+		tt.Advance(time.Second)
+
+		// Updating samples while scrolled offscreen must not schedule animation frames.
+		top = 120
+		tt.Frame()
+		samples = []float32{.9, .2, .8, .1}
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("offscreen waveform scheduled animation frames")
+		}
+
+		// Returning onscreen with fresh sample updates animates smoothly and settles.
+		top = 10
+		tt.Frame()
+		samples = []float32{.1, .9, .3, .7}
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("onscreen waveform did not animate after returning into view")
+		}
+		tt.Advance(time.Second)
+		if tt.FramePending() {
+			t.Fatal("onscreen waveform did not settle")
+		}
+	})
+}

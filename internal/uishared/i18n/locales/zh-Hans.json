@@ -507,6 +507,7 @@
   "dropzoneFailedDefault": "上传失败",
   "dropzoneFailedPrefix": "失败：{reason}",
   "dropzoneFilesList": "已选文件",
+  "dropzoneFoldersUnsupported": "暂不支持添加文件夹，请选择具体文件。",
   "dropzoneLabel": "添加文件",
   "dropzoneLimitExceeded": "最多只能添加 {count} 个文件。",
   "dropzoneLimitExceededSingle": "最多只能添加 1 个文件。",
