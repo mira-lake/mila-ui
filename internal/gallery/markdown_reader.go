@@ -402,10 +402,15 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 			o.Settings = func() {
 				switch i {
 				case 8, 16:
-					picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220)
-					modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
-					picker.Select(c, &d.Mode, modes, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220)
-					picker.Select(c, &d.Body, []picker.SelectOption{{ID: "14", Label: "14"}, {ID: "16", Label: "16"}}, picker.SelectOptions{Label: markdownCopy(c.Locale(), "BodySize")}).Width(220)
+					locale := c.Locale()
+					picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: markdownCopy(locale, "CodeTheme")}).Width(220)
+					modes := []picker.SelectOption{
+						{ID: "auto", Label: markdownCopy(locale, "ModeAuto")},
+						{ID: "light", Label: markdownCopy(locale, "ModeLight")},
+						{ID: "dark", Label: markdownCopy(locale, "ModeDark")},
+					}
+					picker.Select(c, &d.Mode, modes, picker.SelectOptions{Label: markdownCopy(locale, "CodeAppearance")}).Width(220)
+					picker.Select(c, &d.Body, []picker.SelectOption{{ID: "14", Label: "14"}, {ID: "16", Label: "16"}}, picker.SelectOptions{Label: markdownCopy(locale, "BodySize")}).Width(220)
 				case 11:
 					button.Button(c, markdownCopy(c.Locale(), "LastSection"), button.ButtonOptions{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Reader.Native.Anchor = "section-24"; d.Reader.Native.AnchorVersion++ })
 				case 13:

@@ -18754,6 +18754,22 @@ func (msgs Messages) MarkdownReaderBytesDone() string {
 	return Catalog.Format(msgs.locale, "markdownReaderBytesDone", nil)
 }
 
+// MarkdownReaderCodeAppearance returns a localized message.
+func MarkdownReaderCodeAppearance() string { return In(i18n.Locale()).MarkdownReaderCodeAppearance() }
+
+// MarkdownReaderCodeAppearance returns a localized message.
+func (msgs Messages) MarkdownReaderCodeAppearance() string {
+	return Catalog.Format(msgs.locale, "markdownReaderCodeAppearance", nil)
+}
+
+// MarkdownReaderCodeTheme returns a localized message.
+func MarkdownReaderCodeTheme() string { return In(i18n.Locale()).MarkdownReaderCodeTheme() }
+
+// MarkdownReaderCodeTheme returns a localized message.
+func (msgs Messages) MarkdownReaderCodeTheme() string {
+	return Catalog.Format(msgs.locale, "markdownReaderCodeTheme", nil)
+}
+
 // MarkdownReaderCompleteSyntax returns a localized message.
 func MarkdownReaderCompleteSyntax() string { return In(i18n.Locale()).MarkdownReaderCompleteSyntax() }
 
@@ -18808,6 +18824,30 @@ func MarkdownReaderLongHint() string { return In(i18n.Locale()).MarkdownReaderLo
 // MarkdownReaderLongHint returns a localized message.
 func (msgs Messages) MarkdownReaderLongHint() string {
 	return Catalog.Format(msgs.locale, "markdownReaderLongHint", nil)
+}
+
+// MarkdownReaderModeAuto returns a localized message.
+func MarkdownReaderModeAuto() string { return In(i18n.Locale()).MarkdownReaderModeAuto() }
+
+// MarkdownReaderModeAuto returns a localized message.
+func (msgs Messages) MarkdownReaderModeAuto() string {
+	return Catalog.Format(msgs.locale, "markdownReaderModeAuto", nil)
+}
+
+// MarkdownReaderModeDark returns a localized message.
+func MarkdownReaderModeDark() string { return In(i18n.Locale()).MarkdownReaderModeDark() }
+
+// MarkdownReaderModeDark returns a localized message.
+func (msgs Messages) MarkdownReaderModeDark() string {
+	return Catalog.Format(msgs.locale, "markdownReaderModeDark", nil)
+}
+
+// MarkdownReaderModeLight returns a localized message.
+func MarkdownReaderModeLight() string { return In(i18n.Locale()).MarkdownReaderModeLight() }
+
+// MarkdownReaderModeLight returns a localized message.
+func (msgs Messages) MarkdownReaderModeLight() string {
+	return Catalog.Format(msgs.locale, "markdownReaderModeLight", nil)
 }
 
 // MarkdownReaderPartialInput returns a localized message.
