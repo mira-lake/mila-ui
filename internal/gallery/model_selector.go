@@ -709,7 +709,7 @@ func renderCodexUltraBar(c *ui.Context, d *codexUltraBarDemo, compactPreview boo
 
 				// Effort title row + mutually-exclusive lightweight speed toggles (Fast / Ultrafast).
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-					ui.Text(c, modelSelectorCopy(locale, "FieldEffort")).
+					ui.Text(c, composerToolbarCopy(locale, "FieldEffort")).
 						FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 					renderCodexSpeedToggles(c, &d.Speed, isUltra, d.Disabled, func(id string) {
 						d.LastAction = fmt.Sprintf("%s · %s", d.Effort, id)

@@ -167,6 +167,12 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	lightTT.SetLocale("zh-Hans")
 	sLight.RestoreBrowserLocation("#components/ModelSelector-02")
 	lightTT.Frame()
+	if !lightTT.HasText("思考等级") {
+		t.Fatalf("expected ModelSelector-02 zh-Hans workbench to render localized 思考等级 heading")
+	}
+	if lightTT.HasText("modelSelectorFieldEffort") {
+		t.Fatalf("ModelSelector-02 leaked raw i18n key modelSelectorFieldEffort")
+	}
 	shot(t, lightTT, "model_selector_02_light_zh")
 
 	// Module view route #components/module/model-selector loads cleanly.

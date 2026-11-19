@@ -900,3 +900,129 @@ func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 		t.Fatalf("expected Clear button to collapse search header back to icon button")
 	}
 }
+
+func TestExecutionPanelCrossProviderDuplicateSourceDisambiguation(t *testing.T) {
+	execState := &composer.ExecutionState{}
+	providers := []composer.ExecutionProvider{
+		{ID: "opencode", Label: "OpenCode"},
+		{ID: "gemini-pro", Label: "Gemini Pro (Personal)", Badge: "GP"},
+	}
+	models := []composer.ExecutionModel{
+		{ID: "opencode/sol", Label: "GPT-6.2 Sol", ProviderID: "opencode", Provider: "OpenCode", Meta: "1M"},
+		{ID: "opencode/gemini-flash", Label: "Gemini 3.8 Flash", ProviderID: "opencode", Provider: "OpenCode", Meta: "1M"},
+		{ID: "gp/gemini-flash", Label: "Gemini 3.8 Flash", ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "1M"},
+	}
+	providerID := "opencode"
+	modelID := "opencode/sol"
+
+	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+			Providers:        providers,
+			ProviderID:       providerID,
+			Models:           models,
+			ModelID:          modelID,
+			OnModelChange:    func(id string) { modelID = id },
+			OnProviderChange: func(id string) { providerID = id },
+		}, 600)
+	})
+
+	// Single-provider OpenCode view stays compact without redundant provider prefix.
+	if tt.HasText("OpenCode · 1M") {
+		t.Fatalf("single-provider OpenCode list should not show provider prefix")
+	}
+
+	// Cross-provider search matching duplicate model names disambiguates the unbadged provider.
+	execState.Query = "gemini"
+	tt.Frame()
+	if !tt.HasText("OpenCode · 1M") {
+		t.Fatalf("expected duplicate cross-provider result to show OpenCode · 1M")
+	}
+	if !tt.HasText("GP · 1M") {
+		t.Fatalf("expected badged duplicate cross-provider result to show GP · 1M")
+	}
+
+	// Cross-provider search matching a unique model name keeps compact capacity only.
+	execState.Query = "sol"
+	tt.Frame()
+	if tt.HasText("OpenCode · 1M") {
+		t.Fatalf("unique cross-provider result without Badge should stay compact (1M)")
+	}
+	if !tt.HasText("1M") {
+		t.Fatalf("expected unique cross-provider result to display 1M")
+	}
+}
+
+func TestExecutionPanelStarRestoresMetaOnPointerLeave(t *testing.T) {
+	execState := &composer.ExecutionState{}
+	providers := []composer.ExecutionProvider{
+		{ID: "codex", Label: "Codex"},
+	}
+	models := []composer.ExecutionModel{
+		{ID: "gpt-astra", Label: "GPT-6.2 Astra", ProviderID: "codex", Meta: "400k", Favorite: true},
+		{ID: "gpt-terra", Label: "GPT-6.1 Terra", ProviderID: "codex", Meta: "256k"},
+	}
+	providerID := "codex"
+	modelID := "gpt-astra"
+
+	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+			Providers:     providers,
+			ProviderID:    providerID,
+			Models:        models,
+			ModelID:       modelID,
+			OnModelChange: func(id string) { modelID = id },
+			OnToggleFavorite: func(id string) {
+				for i := range models {
+					if models[i].ID == id {
+						models[i].Favorite = !models[i].Favorite
+					}
+				}
+			},
+		}, 600)
+	})
+
+	astra, ok := tt.AccessByRole(ui.RoleOption, "GPT-6.2 Astra")
+	if !ok {
+		t.Fatal("missing GPT-6.2 Astra option")
+	}
+	terra, ok := tt.AccessByRole(ui.RoleOption, "GPT-6.1 Terra")
+	if !ok {
+		t.Fatal("missing GPT-6.1 Terra option")
+	}
+
+	// Click Astra (pointer focus) then move pointer to Terra: Astra must immediately restore 400k.
+	tt.ClickAt(astra.Bounds.X+astra.Bounds.W/2, astra.Bounds.Y+astra.Bounds.H/2)
+	tt.Frame()
+	tt.Move(terra.Bounds.X+terra.Bounds.W/2, terra.Bounds.Y+terra.Bounds.H/2)
+	tt.Frame()
+
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite GPT-6.2 Astra"); ok {
+		t.Fatalf("clicked row should not keep favorite star visible after pointer moves away")
+	}
+	if !tt.HasText("400k") {
+		t.Fatalf("expected 400k capacity spec to restore on GPT-6.2 Astra after pointer leave")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite GPT-6.1 Terra"); !ok {
+		t.Fatalf("expected hovered GPT-6.1 Terra row to show favorite star button")
+	}
+	if tt.HasText("256k") {
+		t.Fatalf("expected hovered GPT-6.1 Terra row to swap 256k spec for favorite star")
+	}
+
+	// Move pointer away and navigate via keyboard Tab: FocusVisible should still expose the star.
+	tt.Move(1, 1)
+	tt.Frame()
+	foundKeyboardStar := false
+	for i := 0; i < 12; i++ {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite GPT-6.2 Astra"); ok {
+			foundKeyboardStar = true
+			break
+		}
+	}
+	if !foundKeyboardStar {
+		t.Fatalf("expected keyboard Tab focus on GPT-6.2 Astra to expose favorite star button")
+	}
+}
+

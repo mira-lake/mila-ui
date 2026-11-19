@@ -1213,6 +1213,10 @@ func renderExecutionModelList(
 			})
 			return
 		}
+		var duplicateLabels map[string]bool
+		if crossProvider {
+			duplicateLabels = executionModelDuplicateLabels(filtered)
+		}
 		for _, m := range filtered {
 			model := m
 			selected := model.ID == o.ModelID
@@ -1231,24 +1235,14 @@ func renderExecutionModelList(
 			case !disabled && rowWrap.Hovered():
 				rowWrap.Background(t.SurfaceHover)
 			}
-			rowHovered := !disabled && (rowWrap.Hovered() || rowWrap.FocusWithin())
-			// Show star toggle only on hover/focus-within so right-aligned specs
-			// form a crisp vertical column at rest; favorited items carry a subtle
-			// warm-gold jewel dot beside the model name outside the Favorites tab.
-			showStar := canStar && rowHovered
 			showFavDot := model.Favorite && !inFavoritesView && !disabled
-			meta := executionModelCompactBadge(model, o.Providers, crossProvider)
-			showMeta := meta != "" && !showStar
+			disambiguateSource := duplicateLabels[strings.ToLower(strings.TrimSpace(model.Label))]
+			meta := executionModelCompactBadge(model, o.Providers, crossProvider, disambiguateSource)
 
 			rowWrap.Children(func() {
-				padEnd := float32(8)
-				if showStar {
-					padEnd = 2
-				}
 				c.Key("select")
 				row := ui.ButtonBase(c).
 					Grow(1).MinWidth(0).FillHeight().
-					Padding(0, padEnd, 0, 8).
 					Gap(7).
 					Radius(7).
 					Background(ui.Transparent).
@@ -1258,6 +1252,17 @@ func renderExecutionModelList(
 					Role(ui.RoleOption).
 					AccessSelected(selected).
 					Label(model.Label)
+
+				// Show star toggle only on hover or keyboard FocusVisible so pointer
+				// clicks never leave a stale star hiding the right-aligned capacity
+				// spec after the pointer moves away.
+				showStar := canStar && !disabled && (rowWrap.Hovered() || row.FocusVisible())
+				showMeta := meta != "" && !showStar
+				if showStar {
+					row.Padding(0, 2, 0, 8)
+				} else {
+					row.Padding(0, 8, 0, 8)
+				}
 
 				if disabled {
 					row.Opacity(0.55)
@@ -1300,7 +1305,7 @@ func renderExecutionModelList(
 					}
 				})
 
-				// Hover-only favorite star toggle aligned flush with the right spec margin.
+				// Hover/keyboard-focus favorite star toggle aligned flush with the right spec margin.
 				if showStar {
 					c.Key("fav")
 					favLabel := i18n.Text(c, "composerExecPinFavorite", map[string]any{"label": model.Label})
@@ -1310,7 +1315,7 @@ func renderExecutionModelList(
 					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(3).Radius(5).Shrink(0).
 						Background(ui.Transparent).
 						AlignItems(ui.Center).Justify(ui.Center).
-						Cursor(ui.CursorPointer).TabStop(false).
+						Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
 						Label(favLabel).Tooltip(favLabel).AccessSelected(model.Favorite)
 					starIcon := icons.Star()
 					starColor := t.TextMuted.Alpha(0.65)
@@ -2023,16 +2028,61 @@ func formatExecutionCompactMeta(meta string) string {
 	return s
 }
 
-func executionModelCompactBadge(m ExecutionModel, providers []ExecutionProvider, crossProvider bool) string {
-	meta := formatExecutionCompactMeta(m.Meta)
-	if crossProvider && m.ProviderID != "" {
-		if p, ok := findExecutionProvider(providers, m.ProviderID); ok && strings.TrimSpace(p.Badge) != "" {
-			badge := strings.TrimSpace(p.Badge)
-			if meta != "" {
-				return badge + " · " + meta
-			}
-			return badge
+func executionModelDuplicateLabels(models []ExecutionModel) map[string]bool {
+	if len(models) < 2 {
+		return nil
+	}
+	firstSource := make(map[string]string, len(models))
+	var dup map[string]bool
+	for _, m := range models {
+		key := strings.ToLower(strings.TrimSpace(m.Label))
+		if key == "" {
+			continue
 		}
+		src := strings.TrimSpace(m.ProviderID)
+		if src == "" {
+			src = strings.TrimSpace(m.Provider)
+		}
+		prev, seen := firstSource[key]
+		if !seen {
+			firstSource[key] = src
+			continue
+		}
+		if prev != src {
+			if dup == nil {
+				dup = make(map[string]bool)
+			}
+			dup[key] = true
+		}
+	}
+	return dup
+}
+
+func executionModelCompactBadge(m ExecutionModel, providers []ExecutionProvider, crossProvider, disambiguateSource bool) string {
+	meta := formatExecutionCompactMeta(m.Meta)
+	if !crossProvider {
+		return meta
+	}
+	var badge string
+	if m.ProviderID != "" {
+		if p, ok := findExecutionProvider(providers, m.ProviderID); ok {
+			badge = strings.TrimSpace(p.Badge)
+			if badge == "" && disambiguateSource {
+				badge = strings.TrimSpace(p.Label)
+			}
+		}
+	}
+	if badge == "" && disambiguateSource {
+		badge = strings.TrimSpace(m.Provider)
+		if badge == "" {
+			badge = strings.TrimSpace(m.ProviderID)
+		}
+	}
+	if badge != "" {
+		if meta != "" {
+			return badge + " · " + meta
+		}
+		return badge
 	}
 	return meta
 }
