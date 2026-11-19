@@ -78,3 +78,45 @@ func TestParticleSphereBoundedMotionAndHeldExit(t *testing.T) {
 		}
 	}
 }
+
+func TestParticleSphereResumesFromPartiallyFadedMaterial(t *testing.T) {
+	now := time.Unix(1, 0)
+	var m workingcore.ParticleOrbMotion
+	step := func(elapsed time.Duration, phase workingcore.WorkingOrbPhase) {
+		now = now.Add(elapsed)
+		m.Step(now, phase, true, workingcore.ParticleSphere)
+	}
+	check := func(breath, dim float32) {
+		t.Helper()
+		if m.BreathWeight != breath || m.Dim != dim {
+			t.Fatalf("sphere breath weight/paused dim = %g/%g, want %g/%g", m.BreathWeight, m.Dim, breath, dim)
+		}
+	}
+	step(0, workingcore.OrbWorking)
+	check(1, 0)
+	step(0, workingcore.OrbPaused)
+	check(1, 0)
+	step(150*time.Millisecond, workingcore.OrbPaused)
+	check(.5, .5)
+
+	angle, breath, light := m.Angle, m.Breath, m.Light
+	step(0, workingcore.OrbWorking)
+	check(.5, .5)
+	if m.Angle != angle || m.Breath != breath || m.Light != light {
+		t.Fatal("restart changed the held pose, breath phase or surface light")
+	}
+	step(75*time.Millisecond, workingcore.OrbWorking)
+	check(.75, .25)
+	step(0, workingcore.OrbPaused)
+	check(.75, .25)
+	step(150*time.Millisecond, workingcore.OrbPaused)
+	check(.375, .625)
+	step(150*time.Millisecond, workingcore.OrbPaused)
+	check(0, 1)
+	step(0, workingcore.OrbWorking)
+	check(0, 1)
+	for range 2 {
+		step(150*time.Millisecond, workingcore.OrbWorking)
+	}
+	check(1, 0)
+}
