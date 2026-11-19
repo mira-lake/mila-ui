@@ -1232,6 +1232,8 @@
   "composerCompletionLoading": "正在加载候选…",
   "composerCompletionEmpty": "无匹配项",
   "composerCompletionVariantHint": "Tab 切换档位",
+  "composerCompletionFolderDrillHint": "Tab 展开目录 · Enter 选中",
+  "composerCompletionOpenFolder": "展开目录",
   "composerCompletionRemoveRef": "移除 {label}",
   "@composerAttachmentInspectImage": {
     "placeholders": {

@@ -1058,6 +1058,8 @@
   "composerCompletionLoading": "Loading suggestions\u2026",
   "composerCompletionEmpty": "No matching items",
   "composerCompletionVariantHint": "Tab variant",
+  "composerCompletionFolderDrillHint": "Tab open · Enter select",
+  "composerCompletionOpenFolder": "Open folder",
   "composerCompletionRemoveRef": "Remove {label}",
   "@composerAttachmentInspectImage": {
     "placeholders": {

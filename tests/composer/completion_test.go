@@ -13,20 +13,21 @@ import (
 )
 
 type completionFixture struct {
-	state           *composer.State
-	shortcut        composer.SubmitShortcut
-	loading         bool
-	emptyText       string
-	items           []composer.CompletionItem
-	categories      []composer.CompletionCategory
-	queryFn         func(composer.TriggerKind, string) []composer.CompletionItem
-	variantCycleKey composer.VariantCycleKey
-	maxVisible      int
-	width           int
-	height          int
-	voiceEnabled    bool
-	voicePhase      recorder.Phase
-	dark            bool
+	state                  *composer.State
+	shortcut               composer.SubmitShortcut
+	loading                bool
+	emptyText              string
+	items                  []composer.CompletionItem
+	categories             []composer.CompletionCategory
+	queryFn                func(composer.TriggerKind, string) []composer.CompletionItem
+	variantCycleKey        composer.VariantCycleKey
+	disableFolderDrillDown bool
+	maxVisible             int
+	width                  int
+	height                 int
+	voiceEnabled           bool
+	voicePhase             recorder.Phase
+	dark                   bool
 
 	submits      []composer.SubmitEvent
 	selectedRefs []composer.Reference
@@ -194,13 +195,14 @@ func setupCompletion(t *testing.T, configure func(*completionFixture)) (*complet
 					},
 				},
 				Completion: composer.CompletionOptions{
-					Items:           f.items,
-					Query:           f.queryFn,
-					Categories:      f.categories,
-					Loading:         f.loading,
-					EmptyText:       f.emptyText,
-					MaxVisible:      f.maxVisible,
-					VariantCycleKey: f.variantCycleKey,
+					Items:                  f.items,
+					Query:                  f.queryFn,
+					Categories:             f.categories,
+					Loading:                f.loading,
+					EmptyText:              f.emptyText,
+					MaxVisible:             f.maxVisible,
+					VariantCycleKey:        f.variantCycleKey,
+					DisableFolderDrillDown: f.disableFolderDrillDown,
 					OnSelect: func(ref composer.Reference) {
 						f.selectedRefs = append(f.selectedRefs, ref)
 					},
@@ -330,6 +332,216 @@ func TestMentionExplicitCategoriesAndPrefixTabSwitch(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if refs := f.state.References(); len(refs) != 1 || refs[0].Category != "file" {
 		t.Fatalf("expected file reference after switching tabs: %+v", refs)
+	}
+}
+
+func folderCompletionItems() []composer.CompletionItem {
+	return []composer.CompletionItem{
+		{ID: "ux", Trigger: composer.TriggerMention, Category: "file", Label: "composer-ux.md", ShortToken: "docs/research/composer-ux.md", RecentRank: 100},
+		{ID: "docs", Trigger: composer.TriggerMention, Category: "folder", Label: "docs/", ShortToken: "docs"},
+		{ID: "readme", Trigger: composer.TriggerMention, Category: "file", Label: "README.md", ShortToken: "docs/README.md"},
+		{ID: "research", Trigger: composer.TriggerMention, Category: "folder", Label: "docs/research/", ShortToken: "@docs/research/"},
+		{ID: "relative", Trigger: composer.TriggerMention, Category: "file", Label: "../mila-ui/docs/research/findings.md"},
+		{ID: "home", Trigger: composer.TriggerMention, Category: "folder", Label: "~/notes/"},
+		{ID: "home-index", Trigger: composer.TriggerMention, Category: "file", Label: "index.md", ShortToken: "~/notes/index.md"},
+	}
+}
+
+func setupFolderCompletion(t *testing.T) (*completionFixture, *ui.Tester) {
+	t.Helper()
+	f, tt := setupCompletion(t, func(f *completionFixture) { f.items = folderCompletionItems() })
+	click(t, tt, "Message composer")
+	return f, tt
+}
+
+func assertFolderBrowsing(t *testing.T, f *completionFixture, tt *ui.Tester, wantText string) {
+	t.Helper()
+	tt.Frame()
+	if f.state.Text != wantText || len(f.state.References()) != 0 || len(f.selectedRefs) != 0 {
+		t.Fatalf("browsing state = %q, refs = %+v, selected = %+v", f.state.Text, f.state.References(), f.selectedRefs)
+	}
+	if _, ok := tt.Access("Completion suggestions"); !ok || !tt.Focused("Message composer") {
+		t.Fatal("browsing should keep the popup open and editor focused")
+	}
+}
+
+func TestMentionFolderDrillDownAndSelect(t *testing.T) {
+	f, tt := setupFolderCompletion(t)
+	tt.Type("@")
+	if _, ok := tt.Access("Tab open · Enter select"); !ok {
+		t.Fatal("missing keyboard hint on the active folder")
+	}
+	tt.Type("d:docs")
+	tt.Key(0, ui.KeyTab)
+	assertFolderBrowsing(t, f, tt, "@docs/")
+
+	folder, folderOK := tt.Access("docs/research/")
+	file, fileOK := tt.Access("README.md")
+	if !folderOK || !fileOK || folder.Bounds.Y >= file.Bounds.Y {
+		t.Fatalf("expected direct folder before direct file: folder=%+v, file=%+v", folder, file)
+	}
+	for _, label := range []string{"docs/", "composer-ux.md", "~/notes/"} {
+		if _, ok := tt.Access(label); ok {
+			t.Errorf("unexpected %q while browsing docs/", label)
+		}
+	}
+
+	tt.Key(0, ui.KeyTab)
+	assertFolderBrowsing(t, f, tt, "@docs/research/")
+	if _, ok := tt.Access("composer-ux.md"); !ok {
+		t.Fatal("nested directory should show its direct file")
+	}
+	tt.Key(0, ui.KeyBackspace)
+	assertFolderBrowsing(t, f, tt, "@docs/research")
+	if _, ok := tt.Access("docs/research/"); !ok {
+		t.Fatal("removing the trailing slash should restore fuzzy folder matching")
+	}
+	// Select the original nested folder via fuzzy search after backing out.
+	click(t, tt, "Folders")
+	tt.Key(0, ui.KeyEnter)
+	refs := f.state.References()
+	if f.state.Text != "@docs/research/ " || len(refs) != 1 || refs[0].ID != "research" ||
+		refs[0].Category != "folder" || refs[0].Token != "@docs/research/" ||
+		len(f.selectedRefs) != 1 || f.selectedRefs[0].ID != "research" {
+		t.Fatalf("nested folder commit = %q, refs = %+v, selected = %+v", f.state.Text, refs, f.selectedRefs)
+	}
+	if _, ok := tt.Access("Completion suggestions"); ok {
+		t.Fatal("committing a folder should close the popup")
+	}
+}
+
+func TestMentionFolderMouseDrillAndFileTabCommit(t *testing.T) {
+	f, tt := setupFolderCompletion(t)
+	tt.Type("@docs/Res")
+	click(t, tt, "Folders")
+	click(t, tt, "Open folder")
+	assertFolderBrowsing(t, f, tt, "@docs/research/")
+
+	tt.Key(0, ui.KeyTab)
+	refs := f.state.References()
+	if f.state.Text != "@docs/research/composer-ux.md " || len(refs) != 1 || refs[0].ID != "ux" || len(f.selectedRefs) != 1 {
+		t.Fatalf("file Tab commit = %q, refs = %+v, selected = %+v", f.state.Text, refs, f.selectedRefs)
+	}
+}
+
+func TestMentionFolderBackspaceAndRowClick(t *testing.T) {
+	f, tt := setupFolderCompletion(t)
+	tt.Type("@docs")
+	tt.Key(0, ui.KeyTab)
+	assertFolderBrowsing(t, f, tt, "@docs/")
+	tt.Key(0, ui.KeyBackspace)
+	assertFolderBrowsing(t, f, tt, "@docs")
+	click(t, tt, "docs/")
+	if refs := f.state.References(); f.state.Text != "@docs/ " || len(refs) != 1 || refs[0].ID != "docs" {
+		t.Fatalf("clicking the folder name selected %q, refs = %+v", f.state.Text, refs)
+	}
+}
+
+func TestMentionFolderDrillPreservesAdjacentReferences(t *testing.T) {
+	f, tt := setupFolderCompletion(t)
+	const before = "看 @same "
+	const original = before + "@doczzz @same "
+	firstStart := utf8.RuneCountInString("看 ")
+	secondStart := utf8.RuneCountInString(before + "@doczzz ")
+	f.state.ReplaceDraftWithReferences(original, []composer.Reference{
+		{ID: "first", Trigger: composer.TriggerMention, Token: "@same", RuneStart: firstStart, RuneEnd: firstStart + 5},
+		{ID: "second", Trigger: composer.TriggerMention, Token: "@same", RuneStart: secondStart, RuneEnd: secondStart + 5},
+	})
+	tt.Frame()
+	for range len("zzz @same ") {
+		tt.Key(0, ui.KeyLeft)
+	}
+	tt.Key(0, ui.KeyTab)
+	wantStart := utf8.RuneCountInString(before + "@docs/ ")
+	refs := f.state.References()
+	if f.state.Text != before+"@docs/ @same " || len(f.selectedRefs) != 0 || len(refs) != 2 ||
+		refs[0].ID != "first" || refs[0].RuneStart != firstStart ||
+		refs[1].ID != "second" || refs[1].RuneStart != wantStart {
+		t.Fatalf("mid-token drill = %q, refs = %+v, selected = %+v", f.state.Text, refs, f.selectedRefs)
+	}
+	tt.Key(0, ui.KeyEnter)
+	refs = f.state.References()
+	if f.state.Text != before+"@docs/research/ @same " || len(refs) != 3 ||
+		refs[1].ID != "research" || refs[1].Token != "@docs/research/" {
+		t.Fatalf("Enter on child folder = %q, refs = %+v", f.state.Text, refs)
+	}
+}
+
+func TestMentionFolderDrillDisabled(t *testing.T) {
+	f, tt := setupCompletion(t, func(f *completionFixture) {
+		f.items = []composer.CompletionItem{
+			{ID: "dir", Trigger: composer.TriggerMention, Category: "DiR", Label: "Directory", ShortToken: " @docs "},
+		}
+		f.disableFolderDrillDown = true
+		f.variantCycleKey = composer.VariantCycleKey{Key: ui.KeyTab, Mods: ui.Shift}
+	})
+	click(t, tt, "Message composer")
+	tt.Type("@")
+	for _, label := range []string{"Open folder", "Tab open · Enter select"} {
+		if _, ok := tt.Access(label); ok {
+			t.Errorf("disabled folder browsing still shows %q", label)
+		}
+	}
+	tt.Key(0, ui.KeyTab)
+	if refs := f.state.References(); f.state.Text != "@docs/ " || len(refs) != 1 || refs[0].ID != "dir" {
+		t.Fatalf("disabled folder Tab commit = %q, refs = %+v", f.state.Text, refs)
+	}
+	if _, ok := tt.Access("Completion suggestions"); ok {
+		t.Fatal("disabled folder Tab should close the popup")
+	}
+}
+
+func TestMentionDirectoryQueries(t *testing.T) {
+	for _, test := range []struct {
+		query, shown, hidden string
+	}{
+		{"@DOCS/", "README.md", "composer-ux.md"},
+		{"@../mila-ui/docs/", "../mila-ui/docs/research/findings.md", "README.md"},
+		{"@~/notes/", "index.md", "~/notes/"},
+		{"@f:docs/", "README.md", "docs/research/"},
+	} {
+		t.Run(test.query, func(t *testing.T) {
+			_, tt := setupFolderCompletion(t)
+			tt.Type(test.query)
+			if _, ok := tt.Access(test.shown); !ok {
+				t.Errorf("missing %q", test.shown)
+			}
+			if _, ok := tt.Access(test.hidden); ok {
+				t.Errorf("unexpected %q", test.hidden)
+			}
+		})
+	}
+}
+
+func TestMentionFolderDrillWithDynamicQuery(t *testing.T) {
+	var lastQuery string
+	f, tt := setupCompletion(t, func(f *completionFixture) {
+		f.queryFn = func(kind composer.TriggerKind, query string) []composer.CompletionItem {
+			if kind != composer.TriggerMention {
+				return nil
+			}
+			lastQuery = query
+			if query == "" {
+				return []composer.CompletionItem{
+					{ID: "notes", Trigger: kind, Label: "~/notes/"},
+				}
+			}
+			return []composer.CompletionItem{
+				{ID: "index", Trigger: kind, Label: "Index", ShortToken: "~/notes/index.md"},
+				{ID: "archive", Trigger: kind, Label: "Archive", ShortToken: "~/notes/archive/"},
+			}
+		}
+	})
+	click(t, tt, "Message composer")
+	tt.Type("@")
+	tt.Key(0, ui.KeyTab)
+	assertFolderBrowsing(t, f, tt, "@~/notes/")
+	if lastQuery != "~/notes/" {
+		t.Fatalf("Query received %q instead of the drilled path", lastQuery)
+	}
+	tt.Key(0, ui.KeyTab)
+	if refs := f.state.References(); f.state.Text != "@~/notes/index.md " || len(refs) != 1 || refs[0].ID != "index" {
+		t.Fatalf("provider-order file Tab commit = %q, refs = %+v", f.state.Text, refs)
 	}
 }
 
@@ -469,7 +681,7 @@ func TestSkillAndSlashCommandsTransformExecuteAndArgHint(t *testing.T) {
 	if _, ok := tt.Access("go-engineering"); !ok {
 		t.Fatal("$go did not open skill completion")
 	}
-	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyTab)
 	if f.state.Text != "apply $go-engineering " {
 		t.Fatalf("skill insert text = %q", f.state.Text)
 	}
@@ -482,7 +694,7 @@ func TestSkillAndSlashCommandsTransformExecuteAndArgHint(t *testing.T) {
 	if _, ok := tt.Access("/mention"); !ok {
 		t.Fatal("/men did not list /mention command")
 	}
-	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyTab)
 	if f.state.Text != "@" {
 		t.Fatalf("/mention text = %q, want %q", f.state.Text, "@")
 	}

@@ -99,9 +99,10 @@ type Reference struct {
 // intercepted by the completion popup. Custom bindings are consumed only when
 // the highlighted row exposes at least two variants; otherwise the key falls
 // through to normal composer handling (for example, Shift+Tab continues to
-// toggle Plan Mode on rows without variants). Plain Tab cycles variants when
-// available or accepts the highlighted candidate when it has fewer than two
-// variants.
+// toggle Plan Mode on rows without variants). With the default binding, plain
+// Tab cycles variants on non-folder rows or accepts the highlighted candidate
+// when it has fewer than two variants. Folder rows use the behavior configured
+// by CompletionOptions.DisableFolderDrillDown.
 type VariantCycleKey struct {
 	Key  ui.Key
 	Mods ui.Modifiers
@@ -129,12 +130,17 @@ type CompletionOptions struct {
 	CategoryPrefixes map[string]string
 	// MentionCategoryPrefixes replaces the default '@' prefixes f: (file) and d: (folder) when non-empty.
 	MentionCategoryPrefixes map[string]string
-	Loading                 bool
-	EmptyText               string
-	MaxVisible              int
-	VariantCycleKey         VariantCycleKey
-	OnCommand               func(item CompletionItem, args string)
-	OnSelect                func(ref Reference)
+	// DisableFolderDrillDown makes plain Tab select a folder like Enter and
+	// hides the inline open action. By default, Tab and the open action continue
+	// browsing at @<folder>/ without a trailing space or a reference. Enter
+	// selects the folder, inserts a trailing space, and records its reference.
+	DisableFolderDrillDown bool
+	Loading                bool
+	EmptyText              string
+	MaxVisible             int
+	VariantCycleKey        VariantCycleKey
+	OnCommand              func(item CompletionItem, args string)
+	OnSelect               func(ref Reference)
 }
 
 type completionMatch struct {
@@ -558,21 +564,34 @@ func completionCategories(kind TriggerKind, configured []CompletionCategory, ite
 func evaluateCompletionMatches(
 	state *State,
 	items []CompletionItem,
-	presorted bool,
+	fromQuery bool,
 	trig composercore.ActiveTrigger,
 	pubKind TriggerKind,
 	effectiveCategory string,
 ) []completionMatch {
-	if presorted {
+	dirPrefix := ""
+	if !fromQuery && pubKind == TriggerMention && strings.HasSuffix(trig.Query, "/") {
+		dirPrefix = strings.ToLower(strings.TrimSpace(trig.Query))
+	}
+	if fromQuery || dirPrefix != "" {
 		out := make([]completionMatch, 0, len(items))
 		catFilter := strings.ToLower(strings.TrimSpace(effectiveCategory))
 		variantHint := strings.TrimSpace(trig.VariantHint)
+		hasDirectChildren := false
 		for _, item := range items {
 			if item.Trigger != "" && item.Trigger != pubKind {
 				continue
 			}
 			if catFilter != "" && !strings.EqualFold(item.Category, catFilter) {
 				continue
+			}
+			direct := false
+			if dirPrefix != "" {
+				underDirectory, directChild := directoryChild(item, dirPrefix)
+				if !underDirectory || (hasDirectChildren && !directChild) {
+					continue
+				}
+				direct = directChild
 			}
 			cand := toCoreCandidate(item)
 			lastUsed := ""
@@ -583,10 +602,27 @@ func evaluateCompletionMatches(
 			if !ok {
 				continue
 			}
+			if direct && !hasDirectChildren {
+				clear(out)
+				out = out[:0]
+				hasDirectChildren = true
+			}
 			out = append(out, completionMatch{
 				item:            item,
 				candidate:       cand,
 				selectedVariant: selectedVariant,
+			})
+		}
+		if dirPrefix != "" {
+			sort.SliceStable(out, func(i, j int) bool {
+				a, b := out[i].item, out[j].item
+				if aFolder, bFolder := isFolderMention(a), isFolderMention(b); aFolder != bFolder {
+					return aFolder
+				}
+				if byLabel := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); byLabel != 0 {
+					return byLabel < 0
+				}
+				return a.RecentRank > b.RecentRank
 			})
 		}
 		return out
@@ -634,6 +670,42 @@ func evaluateCompletionMatches(
 		})
 	}
 	return out
+}
+
+func isFolderMention(item CompletionItem) bool {
+	return item.Trigger == TriggerMention &&
+		(strings.EqualFold(item.Category, "folder") || strings.EqualFold(item.Category, "dir") ||
+			strings.HasSuffix(strings.TrimSpace(item.ShortToken), "/") ||
+			strings.HasSuffix(strings.TrimSpace(item.Label), "/"))
+}
+
+func folderDrillPath(item CompletionItem) string {
+	path := strings.TrimSpace(item.ShortToken)
+	if path == "" {
+		path = strings.TrimSpace(item.Label)
+	}
+	path = strings.TrimPrefix(path, "@")
+	if !strings.HasSuffix(path, "/") {
+		path += "/"
+	}
+	return path
+}
+
+func directoryChild(item CompletionItem, dirPrefix string) (underDirectory, directChild bool) {
+	if isFolderMention(item) && strings.EqualFold(folderDrillPath(item), dirPrefix) {
+		return false, false
+	}
+	for _, field := range [...]string{item.ShortToken, item.Label} {
+		path := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(field), "@"))
+		if path == dirPrefix {
+			return false, false
+		}
+		if rest, ok := strings.CutPrefix(path, dirPrefix); ok {
+			underDirectory = true
+			directChild = directChild || !strings.Contains(strings.TrimSuffix(rest, "/"), "/")
+		}
+	}
+	return underDirectory, directChild
 }
 
 func assignUniqueMatchKeys(matches []completionMatch) {
@@ -729,33 +801,27 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		return true
 	}
 
-	if o.Completion.VariantCycleKey.matches(k) {
-		if len(session.matches) > 0 {
-			idx := min(max(0, state.activeIndex), len(session.matches)-1)
-			m := session.matches[idx]
-			if len(m.item.Variants) > 1 {
-				next := nextVariant(m.item.Variants, m.selectedVariant)
-				if state.activeVariants == nil {
-					state.activeVariants = make(map[string]string)
-				}
-				state.activeVariants[m.rowKey] = next
-				return true
-			}
-			// Plain Tab on a non-variant item accepts the highlighted candidate.
-			if k.Key == ui.KeyTab && k.Mods == 0 {
-				applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, liveText, k.SetText)
-				return true
-			}
-		}
+	if len(session.matches) == 0 {
 		return false
 	}
-
-	if k.Key == ui.KeyEnter && k.Mods == 0 {
-		if len(session.matches) == 0 {
-			return false
+	idx := min(max(0, state.activeIndex), len(session.matches)-1)
+	m := session.matches[idx]
+	folder := isFolderMention(m.item)
+	plainTab := k.Key == ui.KeyTab && k.Mods == 0
+	cycleKey := o.Completion.VariantCycleKey.matches(k)
+	if plainTab && folder && !o.Completion.DisableFolderDrillDown {
+		applyFolderDrillDown(state, session.trigger, m, liveText, k.SetText)
+		return true
+	}
+	if !folder && len(m.item.Variants) > 1 && cycleKey {
+		next := nextVariant(m.item.Variants, m.selectedVariant)
+		if state.activeVariants == nil {
+			state.activeVariants = make(map[string]string)
 		}
-		idx := min(max(0, state.activeIndex), len(session.matches)-1)
-		m := session.matches[idx]
+		state.activeVariants[m.rowKey] = next
+		return true
+	}
+	if (k.Key == ui.KeyEnter && k.Mods == 0) || (plainTab && (folder || cycleKey)) {
 		applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, liveText, k.SetText)
 		return true
 	}
@@ -775,6 +841,39 @@ func nextVariant(variants []string, current string) string {
 	return variants[0]
 }
 
+func applyFolderDrillDown(
+	state *State,
+	trig composercore.ActiveTrigger,
+	m completionMatch,
+	currentText string,
+	setText func(string),
+) {
+	if !composercore.ValidateTrigger(currentText, trig) {
+		return
+	}
+	replaceEnd := max(trig.ByteEnd, trig.ReplaceByteEnd)
+	prefix := string(trig.Rune) + folderDrillPath(m.item)
+	nextText := currentText[:trig.ByteStart] + prefix + currentText[replaceEnd:]
+	newCaret := trig.RuneStart + utf8.RuneCountInString(prefix)
+
+	state.Text = nextText
+	state.lastText = nextText
+	state.refs = composercore.ValidateRefs(nextText,
+		shiftRefsForCompletion(state.refs, trig.ByteStart, replaceEnd, len(nextText)-len(currentText)))
+	state.ResetHistoryNavigation()
+	if setText != nil {
+		setText(nextText)
+	}
+	state.setPendingSelection(newCaret, newCaret)
+	state.completionOpen = true
+	state.completionWasOpen = true
+	state.completionDismissed = false
+	state.activeCategory = ""
+	state.activeIndex = 0
+	state.activeItemID = ""
+	state.scrollToActive = true
+}
+
 func applyCompletionSelection(
 	state *State,
 	o Options,
@@ -792,7 +891,14 @@ func applyCompletionSelection(
 		return
 	}
 
+	candidate := m.candidate
+	folder := isFolderMention(m.item)
 	chosenVariant = strings.TrimSpace(chosenVariant)
+	if folder {
+		candidate.ShortToken = folderDrillPath(m.item)
+		candidate.ReplaceTrigger = 0
+		chosenVariant = ""
+	}
 	if chosenVariant != "" && len(m.item.Variants) > 0 && m.item.ID != "" {
 		if state.lastVariants == nil {
 			state.lastVariants = make(map[string]string)
@@ -807,7 +913,7 @@ func applyCompletionSelection(
 	replaceEnd = max(trig.ByteEnd, min(replaceEnd, len(currentText)))
 
 	// Instant slash commands execute directly instead of inserting a ref token.
-	if m.item.ExecuteOnSelect && m.item.ReplaceTrigger == 0 {
+	if !folder && m.item.ExecuteOnSelect && m.item.ReplaceTrigger == 0 {
 		byteStart := max(0, min(trig.ByteStart, len(currentText)))
 		rawAfter := currentText[replaceEnd:]
 		args := strings.TrimSpace(rawAfter)
@@ -836,24 +942,8 @@ func applyCompletionSelection(
 		return
 	}
 
-	newText, newCaret, ref := composercore.ApplyCompletion(currentText, trig, m.candidate, chosenVariant)
-	delta := len(newText) - len(currentText)
-
-	// Shift existing tracked refs that came after the replaced trigger span so
-	// duplicate tokens remain bound to their exact positions.
-	nextRefs := make([]composercore.TrackedRef, 0, len(state.refs)+1)
-	for _, existing := range state.refs {
-		if existing.ByteEnd <= trig.ByteStart {
-			nextRefs = append(nextRefs, existing)
-			continue
-		}
-		if existing.ByteStart >= replaceEnd {
-			shifted := existing
-			shifted.ByteStart += delta
-			shifted.ByteEnd += delta
-			nextRefs = append(nextRefs, shifted)
-		}
-	}
+	newText, newCaret, ref := composercore.ApplyCompletion(currentText, trig, candidate, chosenVariant)
+	nextRefs := shiftRefsForCompletion(state.refs, trig.ByteStart, replaceEnd, len(newText)-len(currentText))
 	if ref.Token != "" {
 		nextRefs = append(nextRefs, ref)
 	}
@@ -876,6 +966,26 @@ func applyCompletionSelection(
 	if ref.Token != "" && o.Completion.OnSelect != nil {
 		o.Completion.OnSelect(toPublicReference(ref))
 	}
+}
+
+// Shift references by the known replacement range so duplicate tokens retain
+// their original identities.
+func shiftRefsForCompletion(refs []composercore.TrackedRef, start, end, delta int) []composercore.TrackedRef {
+	if len(refs) == 0 {
+		return nil
+	}
+	shifted := make([]composercore.TrackedRef, 0, len(refs)+1)
+	for _, ref := range refs {
+		switch {
+		case ref.ByteEnd <= start:
+			shifted = append(shifted, ref)
+		case ref.ByteStart >= end:
+			ref.ByteStart += delta
+			ref.ByteEnd += delta
+			shifted = append(shifted, ref)
+		}
+	}
+	return shifted
 }
 
 func renderCompletionPopup(
@@ -919,7 +1029,7 @@ func renderCompletionPopup(
 		Appearance:       o.Appearance,
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
-			renderCompletionHeader(c, state, session, t)
+			renderCompletionHeader(c, state, o, session, t)
 			renderCompletionList(c, state, o, session, palette, popupWidth, t)
 		})
 	})
@@ -931,6 +1041,7 @@ func renderCompletionPopup(
 func renderCompletionHeader(
 	c *ui.Context,
 	state *State,
+	o Options,
 	session completionSession,
 	t *ui.Theme,
 ) {
@@ -959,19 +1070,22 @@ func renderCompletionHeader(
 				queryText := string(session.trigger.Rune) + session.trigger.RawQuery
 				ui.Text(c, queryText).
 					FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(1)
-			} else if activeMatchHasVariants(state, session) {
-				ui.Text(c, i18n.Text(c, "composerCompletionVariantHint", nil)).
-					FontSize(11).TextColor(t.TextMuted.Alpha(.78)).SingleLine().Shrink(0)
+			} else if len(session.matches) > 0 {
+				item := session.matches[state.activeIndex].item
+				hint := ""
+				if isFolderMention(item) {
+					if !o.Completion.DisableFolderDrillDown {
+						hint = "composerCompletionFolderDrillHint"
+					}
+				} else if len(item.Variants) > 1 {
+					hint = "composerCompletionVariantHint"
+				}
+				if hint != "" {
+					ui.Text(c, i18n.Text(c, hint, nil)).
+						FontSize(11).TextColor(t.TextMuted.Alpha(.78)).SingleLine().MinWidth(0).Ellipsis("…")
+				}
 			}
 		})
-}
-
-func activeMatchHasVariants(state *State, session completionSession) bool {
-	if len(session.matches) == 0 {
-		return false
-	}
-	idx := min(max(0, state.activeIndex), len(session.matches)-1)
-	return len(session.matches[idx].item.Variants) > 1
 }
 
 func renderCategoryTab(
@@ -1132,7 +1246,9 @@ func renderCompletionRow(
 ) bool {
 	isActive := index == state.activeIndex
 	item := m.item
-	stackVariants := isActive && len(item.Variants) > 0 && shouldStackVariants(popupWidth, item.Variants)
+	folder := isFolderMention(item)
+	hasVariants := !folder && len(item.Variants) > 0
+	stackVariants := isActive && hasVariants && shouldStackVariants(popupWidth, item.Variants)
 
 	c.Key("item-" + m.rowKey)
 	var row ui.Element
@@ -1261,7 +1377,33 @@ func renderCompletionRow(
 
 	row.Children(func() {
 		renderMainButton()
-		if len(item.Variants) > 0 {
+		if folder && !o.Completion.DisableFolderDrillDown {
+			c.Key("open-folder")
+			label := i18n.Text(c, "composerCompletionOpenFolder", nil)
+			drill := ui.ButtonBase(c).MinWidth(24).Height(24).Padding(0, 5).Radius(5).
+				AlignItems(ui.Center).Justify(ui.Center).Gap(2).Shrink(0).
+				Label(label).KeepFocus().TabStop(false)
+			if drill.Hovered() {
+				drill.Background(t.SurfaceHover)
+			}
+			color := t.TextMuted.Alpha(.7)
+			if isActive || rowHovered {
+				color = t.TextMuted
+			}
+			drill.Children(func() {
+				if isActive {
+					ui.Text(c, "Tab").FontSize(11).TextColor(color).SingleLine().AccessHidden(true)
+				}
+				ui.Icon(c, icons.ChevronRight()).Size(13, 13).TextColor(color).AccessHidden(true)
+			})
+			drill.OnClick(func() {
+				if state.Text == session.buildText {
+					applyFolderDrillDown(state, session.trigger, m, state.Text, nil)
+					state.editorHandle.Focus(c)
+				}
+			})
+		}
+		if hasVariants {
 			if isActive {
 				renderVariantCapsules()
 			} else if m.selectedVariant != "" {
@@ -1647,8 +1789,7 @@ func categoryGroupLabel(c *ui.Context, catKey string, categories []CompletionCat
 func renderCompletionIcon(c *ui.Context, kind composercore.TriggerKind, category, token, label string, glyph *ui.SVG, size float32, color ui.Color) {
 	if glyph == nil && kind == composercore.TriggerMention {
 		name := strings.TrimPrefix(strings.TrimSpace(token), "@")
-		if strings.EqualFold(category, "folder") || strings.EqualFold(category, "dir") ||
-			strings.HasSuffix(name, "/") || strings.HasSuffix(strings.TrimSpace(label), "/") {
+		if isFolderMention(CompletionItem{Trigger: TriggerMention, Category: category, ShortToken: token, Label: label}) {
 			icons.DrawFolder(c, false, size, false)
 			return
 		}

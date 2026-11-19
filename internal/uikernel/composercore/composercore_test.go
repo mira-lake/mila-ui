@@ -45,6 +45,33 @@ func TestCustomMentionCategoryPrefixes(t *testing.T) {
 	}
 }
 
+func TestMentionPathTriggers(t *testing.T) {
+	for _, path := range []string{"docs/", "../mila-ui/docs/", "~/notes/", "ui/pkg_src/", "docs/res"} {
+		t.Run(path, func(t *testing.T) {
+			const prefix = "请看 @"
+			typed := prefix + path
+			text := typed + " next"
+			trig, ok := ParseTrigger(text, utf8.RuneCountInString(typed))
+			if !ok || trig.Kind != TriggerMention || trig.RawQuery != path || trig.Query != path ||
+				trig.CategoryFilter != "" || trig.ByteStart != len(prefix)-1 ||
+				trig.ByteEnd != len(typed) || trig.ReplaceByteEnd != len(typed) || !ValidateTrigger(text, trig) {
+				t.Fatalf("ParseTrigger(%q) = %+v, %t", text, trig, ok)
+			}
+		})
+	}
+}
+
+func TestMentionPathReplacementAcrossUnwrittenQuerySuffix(t *testing.T) {
+	const text = "@../mila-ui/docs/guide.md, rest"
+	for _, prefix := range []string{"@", "@../", "@../mila-ui/docs/"} {
+		trig, ok := ParseTrigger(text, len(prefix))
+		if !ok || trig.Kind != TriggerMention || trig.Query != prefix[1:] ||
+			trig.ReplaceByteEnd != len("@../mila-ui/docs/guide.md") || !ValidateTrigger(text, trig) {
+			t.Errorf("ParseTrigger at %q = %+v, %t", prefix, trig, ok)
+		}
+	}
+}
+
 func TestParseTriggerFourSymbolsAndBoundaries(t *testing.T) {
 	tests := []struct {
 		name     string

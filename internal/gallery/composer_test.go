@@ -131,20 +131,39 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if err := previewTester.Click("Message composer"); err != nil {
 		t.Fatalf("focus Composer-02 preview: %v", err)
 	}
-	previewTester.Type("@d:comp")
-	previewTester.Key(0, ui.KeyEnter)
-	previewTester.Type("@f:publish")
-	previewTester.Key(0, ui.KeyEnter)
+	previewTester.Type("@docs")
+	previewTester.Key(0, ui.KeyTab)
 	previewState := &s.Composers.CompletionPreview.Composer
-	if previewState.Text != "@ui/composer/ @scripts/publish-web.py " {
+	if previewState.Text != "@docs/" || len(previewState.References()) != 0 {
+		t.Fatalf("Composer-02 preview folder browse = %q, refs = %+v", previewState.Text, previewState.References())
+	}
+	previewTester.Type("res")
+	previewTester.Key(0, ui.KeyTab)
+	if previewState.Text != "@docs/research/" || len(previewState.References()) != 0 {
+		t.Fatalf("Composer-02 preview nested browse = %q, refs = %+v", previewState.Text, previewState.References())
+	}
+	previewTester.Key(0, ui.KeyTab)
+	previewTester.Type("@scripts")
+	// Fuzzy search offers the folder for direct selection before a slash is typed.
+	previewTester.Key(0, ui.KeyEnter)
+	if previewState.Text != "@docs/research/composer-ux.md @scripts/ " {
 		t.Fatalf("Composer-02 preview completion text = %q", previewState.Text)
 	}
 	refs := previewState.References()
-	if len(refs) != 2 || refs[0].Category != "folder" || refs[1].Category != "file" {
+	if len(refs) != 2 || refs[0].Category != "file" || refs[1].Category != "folder" {
 		t.Fatalf("Composer-02 preview references = %+v", refs)
 	}
 	if s.Composers.CompletionForm.Composer.Text != "" {
 		t.Fatalf("Composer-02 preview mutated Form owner: %q", s.Composers.CompletionForm.Composer.Text)
+	}
+	if err := tt.Click("@docs/ Browse docs/"); err != nil {
+		t.Fatalf("open docs with the Composer-02 quick trigger: %v", err)
+	}
+	if text := s.Composers.CompletionForm.Composer.Text; text != "@docs/" || !tt.Focused("Message composer") {
+		t.Fatalf("Composer-02 quick browse draft = %q, focused = %t", text, tt.Focused("Message composer"))
+	}
+	if _, ok := tt.Access("docs/research/"); !ok {
+		t.Fatal("Composer-02 quick browse did not show docs/research/")
 	}
 }
 
@@ -414,5 +433,91 @@ func TestComposerToolbarCatalogCardFitsWithoutClipping(t *testing.T) {
 		if rect.W <= 0 || rect.H <= 0 || rect.Y+rect.H > previewH+4 {
 			t.Fatalf("control %q clipped in 300-DIP Composer-04 catalog card: rect=%+v previewH=%v", lbl, rect, previewH)
 		}
+	}
+}
+
+func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-05")
+	if !ok {
+		t.Fatal("Composer-05 not registered")
+	}
+	if entry.ID != "composer-settings" || entry.Index != 749 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-05 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-05 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1200)
+	tt.SetLocale("en")
+
+	s.RestoreBrowserLocation("#components/Composer-05")
+	tt.Frame()
+
+	// Switch @ default group order from Files first -> Folders first and verify owner isolation.
+	if err := tt.Click("Folders first"); err != nil {
+		t.Fatalf("switch mention order to Folders first: %v", err)
+	}
+	if s.Composers.SettingsForm.MentionOrder != "folder" || s.Composers.SettingsModule.MentionOrder == "folder" {
+		t.Fatalf("SettingsForm mention order not isolated: form=%q module=%q", s.Composers.SettingsForm.MentionOrder, s.Composers.SettingsModule.MentionOrder)
+	}
+
+	// Turn on hidden dotfiles and verify .gitignore appears when typing @.git.
+	if err := tt.Click("Include hidden dotfiles"); err != nil {
+		t.Fatalf("enable hidden dotfiles: %v", err)
+	}
+	if !s.Composers.SettingsForm.IncludeHidden {
+		t.Fatal("IncludeHidden did not toggle on")
+	}
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-05 editor: %v", err)
+	}
+	tt.Type("@.gitignore")
+	if _, ok := tt.Access(".gitignore"); !ok {
+		t.Fatal("expected .gitignore in @ suggestions after enabling Include hidden dotfiles")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if s.Composers.SettingsForm.LastPicked != "@.gitignore" {
+		t.Fatalf("expected MRU LastPicked=@.gitignore, got %q", s.Composers.SettingsForm.LastPicked)
+	}
+
+	// Toggle Tab folder drill-down off and verify Tab commits a folder directly.
+	if err := tt.Click("Tab opens folders (Enter selects folder)"); err != nil {
+		t.Fatalf("toggle folder drill-down off: %v", err)
+	}
+	if s.Composers.SettingsForm.FolderDrillDown {
+		t.Fatal("FolderDrillDown did not toggle off")
+	}
+	s.Composers.SettingsForm.Composer.ClearDraft()
+	tt.Frame()
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("refocus Composer-05 editor: %v", err)
+	}
+	tt.Type("@docs")
+	tt.Key(0, ui.KeyTab)
+	if s.Composers.SettingsForm.Composer.Text != "@docs/ " {
+		t.Fatalf("with drill-down disabled, Tab should commit folder directly: got %q", s.Composers.SettingsForm.Composer.Text)
+	}
+
+	// Reset restores defaults cleanly.
+	if err := tt.Click("Reset"); err != nil {
+		t.Fatalf("click Reset: %v", err)
+	}
+	if !s.Composers.SettingsForm.isDefault() {
+		t.Fatalf("Reset did not restore default preferences: %+v", s.Composers.SettingsForm)
+	}
+
+	// Verify independent Preview owner renders cleanly in browserPreview.
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		s.browserPreview(c, entry)
+	}, 720, 720)
+	previewTester.SetLocale("en")
+	previewTester.Frame()
+	if !previewTester.HasText("Composer preferences") {
+		t.Fatal("Composer-05 browserPreview did not render settings card")
 	}
 }

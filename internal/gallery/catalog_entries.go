@@ -490,6 +490,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Composer-02", "Triggers & Entity Mentions", composerCompletionCatalogEntry()),
 	catalogIdentity("Composer-03", "Attachments & Pasted Cards", composerAttachmentsCatalogEntry()),
 	catalogIdentity("Composer-04", "Toolbar & Workspace Footer", composerToolbarCatalogEntry()),
+	catalogIdentity("Composer-05", "Composer Preferences", composerSettingsCatalogEntry()),
 	catalogIdentity("ModelSelector-01", "Session Model Selector", modelSelectorSessionCatalogEntry()),
 	catalogIdentity("ModelSelector-02", "Codex Ultra Reasoning Bar", modelSelectorCodexCatalogEntry()),
 })

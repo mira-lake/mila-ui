@@ -159,6 +159,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderComposerToolbar(c, &s.Composers.ToolbarPreview, true)
 		return
 	}
+	if e.ID == composerSettingsID {
+		renderComposerSettings(c, &s.Composers.SettingsPreview, true)
+		return
+	}
 	if e.ID == modelSelectorSessionID {
 		renderModelSelectorSession(c, &s.ModelSelectors.SessionPreview, true)
 		return
