@@ -115,17 +115,20 @@ func (r toolCallSpecimen) card(c *ui.Context) {
 }
 
 func renderToolCallStates(c *ui.Context) {
+	t := c.Theme()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(22).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(26).Children(func() {
 		for _, group := range toolCallStateGroups {
 			ui.Column(c.Key(group.title)).FillWidth().MinWidth(0).Gap(10).Children(func() {
-				ui.Text(c, text(group.title)).FontSize(14).FontWeight(600)
+				ui.Row(c).FillWidth().Padding(0, 0, 6).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45)).Children(func() {
+					ui.Text(c, text(group.title)).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .15))
+				})
 				for _, row := range group.rows {
-					ui.Row(c.Key(row.outcome)).FillWidth().MinWidth(0).Wrap().GapX(20).GapY(4).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Basis(292).Grow(1).MinWidth(0).Children(func() { row.card(c) })
+					ui.Row(c.Key(row.outcome)).FillWidth().MinWidth(0).Wrap().GapX(20).GapY(6).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Basis(308).Grow(1).MinWidth(0).Children(func() { row.card(c) })
 						ui.Column(c).Basis(235).Grow(1).MinWidth(0).Gap(2).Children(func() {
 							ui.Text(c, text(row.title)).FontSize(13).FontWeight(600)
-							ui.Text(c, text(row.meaning)).FontSize(12).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+							ui.Text(c, text(row.meaning)).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted)
 						})
 					})
 				}

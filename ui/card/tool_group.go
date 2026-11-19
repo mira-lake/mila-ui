@@ -102,9 +102,14 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		state.filter = ""
 		clear(state.temporary)
 	}
+	t := c.Theme()
 	return root.Children(func() {
 		var head ui.Element
-		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(6).Border(1, c.Theme().Border).Children(func() {
+		frameFill := t.Surface.Alpha(.68)
+		if t.Dark {
+			frameFill = t.Surface.Alpha(.54)
+		}
+		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(8).Background(frameFill).Border(1, t.Border.Alpha(.90)).Children(func() {
 			var filters func()
 			if len(o.Filters) != 0 {
 				filters = func() { state.renderFilters(c, o) }
@@ -114,7 +119,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 				// The visible invocations own the motion. Keep the aggregate
 				// status readable even when a filter hides the running rows.
 				header.Busy = false
-				header.StatusColor = c.Theme().Focus.Mix(c.Theme().TextMuted, .55)
+				header.StatusColor = t.Focus.Mix(t.TextMuted, .55)
 			}
 			head = toolCallHeader(c.Key("head"), &state.open, header, progress, filters)
 		})
@@ -130,8 +135,25 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			return
 		}
 		panel.Disabled(!state.open).DimDisabled(false).AccessHidden(!state.open)
+		railInk := t.Border.Alpha(.78)
+		if t.Dark {
+			railInk = t.Border.Alpha(.66)
+		}
+		rtl := c.Direction() == ui.RightToLeft
 		panel.Children(func() {
-			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0).Padding(5, 0, 0).PaddingStart(14).Gap(5)
+			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0).Padding(6, 0, 0).PaddingStart(22).Gap(5)
+			// Draw a quiet vertical tree rail aligned beneath the parent header's
+			// leading icon center (1px border + 10px inset + 7px half-icon).
+			rows.Draw(func(p *ui.Painter, r ui.Rect) {
+				if r.H <= 14 {
+					return
+				}
+				x := r.X + 18
+				if rtl {
+					x = r.X + r.W - 19
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y + 1, W: 1, H: r.H - 9}, railInk, .5)
+			})
 			rows.Children(o.Rows)
 			natural := rows.LayoutBounds().H
 			if instant || state.open && progress == 1 && panel.Settled("height") {

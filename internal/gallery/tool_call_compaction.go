@@ -88,8 +88,8 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 			}
 		})
 		if !running && record.Before > 0 {
-			ui.Row(c).FillWidth().Height(4).Radius(2).Clip().Background(t.Text.Alpha(.09)).AccessHidden(true).Children(func() {
-				ui.Box(c).WidthPercent(min(100, 100*float32(record.After)/float32(record.Before))).Height(4).Radius(2).Background(t.Focus.Mix(t.TextMuted, .30))
+			ui.Row(c).FillWidth().Height(5).Radius(2.5).Clip().Background(t.Text.Alpha(.09)).AccessHidden(true).Children(func() {
+				ui.Box(c).WidthPercent(min(100, 100*float32(record.After)/float32(record.Before))).Height(5).Radius(2.5).Background(t.Focus.Mix(t.TextMuted, .22))
 			})
 		}
 	}

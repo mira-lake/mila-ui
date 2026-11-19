@@ -90,10 +90,13 @@ type permissionProposal struct {
 }
 
 func (p permissionProposal) render(c *ui.Context, row *sessionRowState) {
+	t := c.Theme()
 	ui.Text(c, p.description).FontSize(13).LineHeight(1.45).FillWidth().MinWidth(0)
-	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, p.targetLabel).FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
-		ui.Text(c, p.target).Font("monospace").FontSize(12).MinWidth(0)
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, p.targetLabel).FontSize(11).FontWeight(500).TextColor(t.TextMuted).Shrink(0)
+		ui.Row(c).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.055)).Border(1, t.Border.Alpha(.45)).MinWidth(0).Children(func() {
+			ui.Text(c, p.target).Font("monospace").FontSize(11.5).MinWidth(0).SingleLine().Ellipsis("…")
+		})
 	})
 	row.block(c, "proposal", p.title, p.language, p.body, p.wrap)
 }
