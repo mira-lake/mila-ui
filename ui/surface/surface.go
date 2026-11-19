@@ -201,6 +201,7 @@ type PopoverOptions struct {
 type popoverTrack struct {
 	size   [2]float32
 	bounds ui.Rect
+	anchor ui.Handle
 }
 
 // Popover builds interactive content in a native anchored popover with a
@@ -249,11 +250,15 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 	panel := ui.PopoverBase(c.Key(overlayKey(identity.ID())), anchor, open, func(panel ui.Element) {
 		// Bounds reads the previous layout. Recompute after the anchor commits
 		// new bounds when the popup opens, the window resizes, or the anchor moves.
-		track := popoverTrack{size: [2]float32{w, h}, bounds: r}
 		previous := ui.Local(panel, "surface-popover-geometry", func() popoverTrack { return popoverTrack{} })
-		if *previous != track {
-			*previous = track
+		size := [2]float32{w, h}
+		if previous.size != size || previous.bounds != r {
+			previous.size, previous.bounds = size, r
 			c.Invalidate()
+		}
+		hasAnchor := anchor.Valid()
+		if hasAnchor {
+			anchor.Bind(&previous.anchor)
 		}
 		StylePopover(c, panel, appearance...).Width(width).Padding(padV, basePad).Gap(gap).MaxHeight(room)
 		switch o.Placement {
@@ -266,10 +271,11 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 		case PopoverAboveEnd:
 			panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, popoverAboveGap, 0)
 		}
-		panelBounds := panel.Bounds()
+		panelLayout := panel.LayoutBounds()
+		anchorLayout := anchor.LayoutBounds()
 		services := c.Services()
 		panel.DrawOver(func(_ *ui.Painter, pr ui.Rect) {
-			if pr != panelBounds {
+			if pr != panelLayout || (hasAnchor && previous.anchor.Bounds(c) != anchorLayout) {
 				services.Invalidate()
 			}
 		})

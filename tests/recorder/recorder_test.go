@@ -1308,3 +1308,49 @@ func TestRecorderPausesPaintWhenWindowInactiveHiddenOrOffscreen(t *testing.T) {
 		}
 	})
 }
+
+func TestRecorderSlideAutoRepositionedKeepsCancelVisible(t *testing.T) {
+	phase, align := recorder.Recording, ui.End
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).FillWidth().Height(100).Padding(10).Justify(align).AlignItems(ui.Center).Children(func() {
+			c.Key("moving-rec")
+			recorder.Recorder(c, recorder.RecorderOptions{
+				Phase: phase, Expansion: recorder.SlideAuto, ReduceMotion: true,
+				OnStart:   func() { phase = recorder.Recording },
+				OnConfirm: func() {},
+				OnCancel:  func() { phase = recorder.Idle },
+			})
+		})
+	}, 420, 120)
+	tt.SetLocale("en")
+	tt.Advance(time.Millisecond)
+
+	cancel, okC := tt.Find("Cancel recording")
+	finish, okF := tt.Find("Finish recording")
+	if !okC || !okF || cancel.X >= finish.X || cancel.X < 0 {
+		t.Fatalf("initial right-edge SlideAuto layout unexpected: cancel=%+v finish=%+v", cancel, finish)
+	}
+
+	// Move the active recorder from the right edge to the left edge at fixed window size.
+	align = ui.Start
+	tt.Frame()
+
+	cancel, okC = tt.Find("Cancel recording")
+	finish, okF = tt.Find("Finish recording")
+	if !okC || !okF {
+		t.Fatalf("actions missing after moving active recorder: okC=%v okF=%v", okC, okF)
+	}
+	if cancel.X < 0 || cancel.X+cancel.W > 420 || cancel.W <= 0 || cancel.X <= finish.X {
+		t.Fatalf("moving active SlideAuto recorder hid or failed to flip Cancel: cancel=%+v finish=%+v", cancel, finish)
+	}
+	if tt.FramePending() {
+		t.Fatal("repositioned reduced-motion recorder did not settle")
+	}
+	if err := tt.Click("Cancel recording"); err != nil {
+		t.Fatalf("Cancel not clickable after moving active recorder: %v", err)
+	}
+	if phase != recorder.Idle {
+		t.Fatal("clicking Cancel after repositioning did not cancel recording")
+	}
+}

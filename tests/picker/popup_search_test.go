@@ -158,7 +158,7 @@ func TestSelectPopupSearchKeepsTriggerWidthAndNavigates(t *testing.T) {
 		t.Fatal("outside click stole focus back to trigger")
 	}
 
-	// Tab dismisses PopupSearch and does not reclaim focus from the Tab target.
+	// Forward Tab dismisses PopupSearch and advances to Next (never wrapping to First).
 	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
@@ -166,8 +166,20 @@ func TestSelectPopupSearchKeepsTriggerWidthAndNavigates(t *testing.T) {
 	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); open {
 		t.Fatal("Tab did not dismiss PopupSearch")
 	}
+	if !tt.Focused("Next") {
+		t.Fatal("forward Tab from PopupSearch did not advance to Next")
+	}
+
+	// Shift+Tab dismisses PopupSearch and moves backward to First.
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
+	tt.Frame()
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); open {
+		t.Fatal("Shift+Tab did not dismiss PopupSearch")
+	}
 	if !tt.Focused("First") {
-		t.Fatal("Tab dismissal reclaimed focus instead of leaving it on the Tab target")
+		t.Fatal("Shift+Tab from PopupSearch did not move backward to First")
 	}
 }
 
@@ -281,4 +293,179 @@ func TestSelectOptionMetaAndMinimalRowCenteringAndTabOrder(t *testing.T) {
 	if !tt.Focused("After") {
 		t.Fatal("Tab from MultiSelect did not skip disclosure chevron to After")
 	}
+}
+
+func TestPopupSearchHighlightFollowsIDAcrossCatalogRefresh(t *testing.T) {
+	selected, query := "alpha", ""
+	choices := []picker.SelectOption{
+		{ID: "alpha", Label: "Alpha"},
+		{ID: "beta", Label: "Beta"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			picker.Select(c, &selected, choices, picker.SelectOptions{
+				Label:             "Model",
+				Variant:           picker.SelectMinimal,
+				Query:             &query,
+				PopupSearch:       true,
+				SearchPlaceholder: "Filter models",
+			})
+		})
+	}, 480, 320)
+
+	// 1. Highlight Beta, reorder catalog [Alpha, Beta] -> [Beta, Alpha], then Enter must still commit Beta.
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown) // highlight Beta
+	choices = []picker.SelectOption{
+		{ID: "beta", Label: "Beta"},
+		{ID: "alpha", Label: "Alpha"},
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if selected != "beta" {
+		t.Fatalf("Enter after catalog reorder committed %q, want %q", selected, "beta")
+	}
+
+	// 2. Highlight Beta, then remove Beta ([Beta, Alpha] -> [Alpha, Gamma]); Enter must NOT silently commit another option.
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
+	tt.Frame()
+	choices = []picker.SelectOption{
+		{ID: "alpha", Label: "Alpha"},
+		{ID: "gamma", Label: "Gamma"},
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if selected != "beta" {
+		t.Fatalf("Enter after highlighted option vanished committed %q, want unchanged %q", selected, "beta")
+	}
+	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); !open {
+		t.Fatal("PopupSearch closed when Enter had no valid highlighted option after refresh")
+	}
+
+	// Navigating with KeyDown after highlight cleared selects the first enabled option cleanly.
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if selected != "alpha" {
+		t.Fatalf("KeyDown+Enter after cleared highlight committed %q, want %q", selected, "alpha")
+	}
+}
+
+func TestPopupSearchIMECompositionEnterDoesNotImmediatelySelect(t *testing.T) {
+	selected, query := "beta", ""
+	choices := []picker.SelectOption{
+		{ID: "alpha", Label: "Alpha"},
+		{ID: "beta", Label: "Beta"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			picker.Select(c, &selected, choices, picker.SelectOptions{
+				Label:             "Model",
+				Variant:           picker.SelectMinimal,
+				Query:             &query,
+				PopupSearch:       true,
+				SearchPlaceholder: "Filter models",
+			})
+		})
+	}, 480, 320)
+
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
+	tt.Frame()
+	tt.Compose("Al", 2)
+	tt.Key(0, ui.KeyEnter) // Commits IME composition only; must not select Alpha yet.
+	if query != "Al" {
+		t.Fatalf("IME commit Enter did not populate query: got %q, want %q", query, "Al")
+	}
+	if selected != "beta" {
+		t.Fatalf("IME commit Enter prematurely selected %q", selected)
+	}
+	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); !open {
+		t.Fatal("IME commit Enter closed PopupSearch")
+	}
+
+	// Second Enter (no longer composing) confirms the filtered match Alpha.
+	tt.Key(0, ui.KeyEnter)
+	if selected != "alpha" || query != "" {
+		t.Fatalf("second Enter after IME commit did not confirm Alpha: selected=%q query=%q", selected, query)
+	}
+	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); open {
+		t.Fatal("second Enter did not close PopupSearch")
+	}
+}
+
+func TestSelectMinimalShrinksInRowAndCapsLongMeta(t *testing.T) {
+	t.Run("minimal-shrinks-for-sibling-button", func(t *testing.T) {
+		selected := "long"
+		choices := []picker.SelectOption{
+			{ID: "long", Label: "Very Long Model Name That Exceeds A Compact Toolbar Row Width"},
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Row(c).Width(240).Padding(8).Gap(8).AlignItems(ui.Center).Children(func() {
+				picker.Select(c, &selected, choices, picker.SelectOptions{
+					Label:   "Model",
+					Variant: picker.SelectMinimal,
+				})
+				ui.Button(c, "Send").Width(50).Shrink(0)
+			})
+		}, 240, 120)
+
+		sel, okSel := tt.AccessByRole(ui.RolePopUpButton, "Model")
+		btn, okBtn := tt.AccessByRole(ui.RoleButton, "Send")
+		if !okSel || !okBtn {
+			t.Fatalf("missing controls: sel=%v btn=%v", okSel, okBtn)
+		}
+		if btn.Bounds.W < 49 || btn.Bounds.X < 0 || btn.Bounds.X+btn.Bounds.W > 240.5 {
+			t.Fatalf("SelectMinimal pushed sibling button offscreen: btn=%+v sel=%+v", btn.Bounds, sel.Bounds)
+		}
+		if sel.Bounds.X+sel.Bounds.W > btn.Bounds.X+0.5 {
+			t.Fatalf("SelectMinimal overlapped sibling button: sel=%+v btn=%+v", sel.Bounds, btn.Bounds)
+		}
+	})
+
+	t.Run("long-meta-capped-preserves-label-and-check", func(t *testing.T) {
+		selected := "m1"
+		choices := []picker.SelectOption{
+			{
+				ID:    "m1",
+				Label: "Claude Sonnet Reasoning Model",
+				Meta:  "200k context · extended reasoning · enterprise production tier",
+			},
+			{
+				ID:    "m2",
+				Label: "Quick Draft Model With A Longer Wrapping Label Name",
+				Meta:  "128k",
+			},
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				picker.Select(c, &selected, choices, picker.SelectOptions{
+					Label:      "Model",
+					Variant:    picker.SelectMinimal,
+					PopupWidth: 240,
+				})
+			})
+		}, 480, 320)
+
+		pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
+		tt.Frame()
+		opt1, ok1 := tt.AccessByRole(ui.RoleOption, "Claude Sonnet Reasoning Model")
+		if !ok1 {
+			t.Fatal("missing option with long Meta")
+		}
+		labelBox, okLabel := tt.Find("Claude Sonnet Reasoning Model")
+		if !okLabel || labelBox.W < 60 {
+			t.Fatalf("long Meta crowded out option label: labelBox=%+v opt=%+v", labelBox, opt1.Bounds)
+		}
+		// Short Meta must remain intact alongside a long label.
+		if !tt.HasText("128k") {
+			t.Fatalf("short Meta was unexpectedly truncated: %v", tt.Texts())
+		}
+		if opt1.Description != "200k context · extended reasoning · enterprise production tier" {
+			t.Fatalf("accessible description lost full Meta: got %q", opt1.Description)
+		}
+	})
 }

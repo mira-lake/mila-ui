@@ -208,6 +208,14 @@ func TestIMECompositionGuards(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Compose("nihao", 5)
 	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Message composer") {
+		t.Fatal("Shift+Tab during IME preedit stole focus from editor")
+	}
+	tt.Compose("nihao", 5)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Message composer") {
+		t.Fatal("Tab during IME preedit stole focus from editor")
+	}
 
 	if len(f.submits) != 0 {
 		t.Fatalf("IME preedit allowed submit: %+v", f.submits)
@@ -222,8 +230,7 @@ func TestIMECompositionGuards(t *testing.T) {
 		t.Fatalf("IME preedit traversed prompt history")
 	}
 
-	// Ending composition and refocusing restores normal shortcut handling.
-	click(t, tt, "Message composer")
+	// Ending composition without re-clicking restores normal shortcut handling.
 	tt.Compose("", 0)
 	tt.Key(ui.Shift, ui.KeyTab)
 	if !f.state.PlanMode {
@@ -447,9 +454,11 @@ func TestExpandCollapsePreservesTextAndUndo(t *testing.T) {
 	if f.state.Text != "keep across expand" {
 		t.Fatalf("text lost on expand: %q", f.state.Text)
 	}
-
-	// Refocus editor and verify native undo still works across compact/expanded switch.
-	click(t, tt, "Message composer")
+	// Pointer click on Expand keeps editor focus via KeepFocus() (#8), so native
+	// undo works immediately without refocusing the editor.
+	if !tt.Focused("Message composer") {
+		t.Fatal("clicking Expand composer unexpectedly stole focus from editor")
+	}
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	if f.state.Text != "" {
 		t.Fatalf("undo lost after expand: %q", f.state.Text)
@@ -459,8 +468,28 @@ func TestExpandCollapsePreservesTextAndUndo(t *testing.T) {
 	if f.state.Expanded || len(f.expandChanges) != 2 || f.expandChanges[1] {
 		t.Fatalf("collapse failed: expanded=%v changes=%+v", f.state.Expanded, f.expandChanges)
 	}
+	if !tt.Focused("Message composer") {
+		t.Fatal("clicking Collapse composer unexpectedly stole focus from editor")
+	}
 	if f.state.Text != "after expand" {
 		t.Fatalf("text lost on collapse: %q", f.state.Text)
+	}
+
+	// Expand button remains keyboard-focusable via Tab and activatable via Enter (#8).
+	reached := false
+	for i := 0; i < 8; i++ {
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("Expand composer") {
+			reached = true
+			break
+		}
+	}
+	if !reached {
+		t.Fatal("Expand composer button was not reachable via keyboard Tab")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !f.state.Expanded {
+		t.Fatal("Enter on focused Expand composer button did not toggle Expanded")
 	}
 }
 
@@ -511,5 +540,110 @@ func TestSlotsOnEditorAndNarrowWidthConvergence(t *testing.T) {
 	click(t, tt, "Steer")
 	if f.state.SendMode != composer.SendModeSteer {
 		t.Fatalf("narrow width mode switch failed: %v", f.state.SendMode)
+	}
+}
+
+func TestSoftWrappedVisualLineHistoryNavigation(t *testing.T) {
+	longDraft := "This is a single logical paragraph without newlines that must wrap across multiple visual rows inside a narrow composer viewport."
+	longHistory := "An earlier single-paragraph prompt that also wraps across multiple visual rows inside a narrow composer viewport when recalled."
+
+	f, tt := setup(360, 480, func(f *fixture) {
+		f.state.History = []string{longHistory}
+	})
+	click(t, tt, "Message composer")
+	tt.Type(longDraft)
+
+	// Caret is on the last visual row of the wrapped single paragraph: first
+	// ArrowUp must move visually upward instead of immediately recalling history (#10).
+	tt.Key(0, ui.KeyUp)
+	if f.state.Text != longDraft {
+		t.Fatalf("first ArrowUp on wrapped paragraph prematurely recalled history: %q", f.state.Text)
+	}
+
+	// Repeated ArrowUp eventually reaches visual row 0 and recalls history.
+	recalled := false
+	for i := 0; i < 12; i++ {
+		tt.Key(0, ui.KeyUp)
+		if f.state.Text == longHistory {
+			recalled = true
+			break
+		}
+	}
+	if !recalled {
+		t.Fatalf("ArrowUp never recalled history after reaching first visual row; text=%q", f.state.Text)
+	}
+
+	// Move caret to the start of the wrapped recalled history entry: first
+	// ArrowDown must move visually downward instead of immediately restoring scratch (#10).
+	tt.Key(0, ui.KeyHome)
+	// Ensure we are at rune 0 even if Home moved to start of current visual row.
+	for i := 0; i < 12; i++ {
+		tt.Key(0, ui.KeyUp)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	if f.state.Text != longHistory {
+		t.Fatalf("ArrowDown from visual row 0 of wrapped history prematurely exited history: %q", f.state.Text)
+	}
+}
+
+func TestReplaceDraftWithReferences(t *testing.T) {
+	f, tt := setup(680, 480, nil)
+
+	text := "#same #same review"
+	refs := []composer.Reference{
+		{
+			ID:        "acct-a",
+			Trigger:   composer.TriggerEntity,
+			Category:  "model",
+			Token:     "#same",
+			RuneStart: 0,
+			RuneEnd:   5,
+			Meta:      map[string]string{"account": "A"},
+		},
+		{
+			ID:        "acct-b",
+			Trigger:   composer.TriggerEntity,
+			Category:  "model",
+			Token:     "#same",
+			RuneStart: 6,
+			RuneEnd:   11,
+			Meta:      map[string]string{"account": "B"},
+		},
+		{
+			ID:        "invalid-oob",
+			Trigger:   composer.TriggerEntity,
+			Token:     "#missing",
+			RuneStart: 50,
+			RuneEnd:   58,
+		},
+		{
+			ID:        "invalid-overlap",
+			Trigger:   composer.TriggerEntity,
+			Token:     "#same",
+			RuneStart: 0,
+			RuneEnd:   5,
+		},
+	}
+
+	f.state.ReplaceDraftWithReferences(text, refs)
+	tt.Frame()
+
+	got := f.state.References()
+	if len(got) != 2 || got[0].ID != "acct-a" || got[1].ID != "acct-b" {
+		t.Fatalf("ReplaceDraftWithReferences refs = %+v, want [acct-a, acct-b]", got)
+	}
+	if got[0].Meta["account"] != "A" || got[1].Meta["account"] != "B" {
+		t.Fatalf("ReplaceDraftWithReferences lost metadata: %+v", got)
+	}
+
+	// Submitting carries restored structured references intact (#15).
+	click(t, tt, "Message composer")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if len(f.submits) != 1 || len(f.submits[0].References) != 2 {
+		t.Fatalf("submit after ReplaceDraftWithReferences = %+v", f.submits)
+	}
+	if f.submits[0].References[0].ID != "acct-a" || f.submits[0].References[1].ID != "acct-b" {
+		t.Fatalf("submit references = %+v, want [acct-a, acct-b]", f.submits[0].References)
 	}
 }

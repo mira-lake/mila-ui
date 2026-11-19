@@ -433,15 +433,43 @@ func TestPopoverLiveAnchorBoundsTrackingWithoutIdleLoops(t *testing.T) {
 	// Simulate a split-pane widening the anchor at fixed window size.
 	anchorW = 320
 	tt.Frame()
-	tt.Frame()
 	popup, ok = tt.AccessByRole(ui.RolePopup, "")
 	if !ok || math.Abs(float64(popup.Bounds.W-320)) > 1 {
-		t.Fatalf("popup did not track resized anchor width: %+v", popup.Bounds)
+		t.Fatalf("popup did not track resized anchor width in one frame: %+v", popup.Bounds)
 	}
 	settled = builds
 	tt.Advance(time.Second)
 	if builds != settled || tt.FramePending() {
 		t.Fatalf("popup after anchor width resize rebuilt %d times, pending=%v", builds-settled, tt.FramePending())
+	}
+}
+
+func TestPopoverWithTransformedPanelDoesNotLoop(t *testing.T) {
+	open, builds := true, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			anchor := ui.Button(c.Key("anchor"), "Trigger").Size(160, 32)
+			panel := surface.PopoverWith(c.Key("pop"), anchor, &open, surface.PopoverOptions{
+				Placement:        surface.PopoverBelowStart,
+				MatchAnchorWidth: true,
+			}, func() {
+				ui.Text(c, "Transformed popover content")
+			})
+			if panel.Valid() {
+				panel.Scale(.98, .98)
+			}
+		})
+	}, 480, 320)
+
+	if _, ok := tt.AccessByRole(ui.RolePopup, ""); !ok {
+		t.Fatal("transformed popover missing")
+	}
+	settled := builds
+	tt.Advance(time.Second)
+	if builds != settled || tt.FramePending() {
+		t.Fatalf("steady transformed PopoverWith kept rebuilding: %d extra builds, pending=%v", builds-settled, tt.FramePending())
 	}
 }
 

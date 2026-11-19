@@ -39,12 +39,13 @@ type MatchOptions struct {
 	Limit          int
 }
 
-// MatchResult pairs a matched Candidate with its deterministic relevance score
-// and resolved inline variant.
+// MatchResult pairs a matched Candidate with its deterministic relevance score,
+// resolved inline variant, and original SourceIndex in the input slice.
 type MatchResult struct {
 	Candidate       Candidate
 	Score           int
 	SelectedVariant string
+	SourceIndex     int
 }
 
 // FilterCandidates filters and deterministically ranks candidates against
@@ -83,16 +84,17 @@ func FilterCandidates(candidates []Candidate, query string, opts MatchOptions) [
 			lastUsed = opts.LastVariants[cand.ID]
 		}
 		selectedVariant, variantScore := resolveVariantWithScore(cand, variantHint, lastUsed)
+		if variantHint != "" && variantScore == 0 {
+			continue
+		}
 
 		if len(tokens) == 0 {
-			if variantHint != "" && variantScore == 0 {
-				continue
-			}
 			matched = append(matched, scored{
 				result: MatchResult{
 					Candidate:       cand,
 					Score:           variantScore,
 					SelectedVariant: selectedVariant,
+					SourceIndex:     i,
 				},
 				index: i,
 			})
@@ -108,6 +110,7 @@ func FilterCandidates(candidates []Candidate, query string, opts MatchOptions) [
 				Candidate:       cand,
 				Score:           queryScore + variantScore,
 				SelectedVariant: selectedVariant,
+				SourceIndex:     i,
 			},
 			index: i,
 		})
@@ -170,6 +173,20 @@ func ResolveVariant(cand Candidate, hint, lastUsed string) string {
 	return v
 }
 
+// ResolveVariantMatch resolves the active variant for cand and reports whether
+// an explicit non-empty hint matched one of cand.Variants. When hint is empty,
+// ok is always true and the resolved default/lastUsed variant is returned. When
+// hint is non-empty and unsupported by cand, ("", false) is returned instead of
+// falling back to a different variant.
+func ResolveVariantMatch(cand Candidate, hint, lastUsed string) (variant string, ok bool) {
+	trimmedHint := strings.TrimSpace(hint)
+	v, score := resolveVariantWithScore(cand, trimmedHint, strings.TrimSpace(lastUsed))
+	if trimmedHint != "" && score == 0 {
+		return "", false
+	}
+	return v, true
+}
+
 // FormatInsertToken formats the compact human-readable token inserted into the
 // draft when cand is accepted with variant.
 func FormatInsertToken(cand Candidate, variant string) string {
@@ -199,18 +216,23 @@ func formatInsertTokenWithRune(cand Candidate, variant string, trigRune rune) st
 	return prefix + base
 }
 
-// ApplyCompletion replaces the active trigger span [trig.ByteStart:trig.ByteEnd]
-// in text with the formatted completion token (plus a trailing space unless
-// cand.ReplaceTrigger is set or a space already follows). It returns the
-// updated text, the new rune caret position right after insertion, and a
-// TrackedRef binding the inserted span to cand's structured metadata.
+// ApplyCompletion replaces the active trigger span [trig.ByteStart:replaceEnd]
+// (where replaceEnd is trig.ReplaceByteEnd when >= trig.ByteEnd, otherwise
+// trig.ByteEnd) in text with the formatted completion token (plus a trailing
+// space unless cand.ReplaceTrigger is set or a space already follows). It
+// returns the updated text, the new rune caret position right after insertion,
+// and a TrackedRef binding the inserted span to cand's structured metadata.
 //
 // When cand.ReplaceTrigger is non-zero (for example, "/mention" -> "@"), no
 // trailing space is added and a zero TrackedRef is returned so the replaced
 // trigger can immediately activate.
 func ApplyCompletion(text string, trig ActiveTrigger, cand Candidate, variant string) (newText string, newCaretRune int, ref TrackedRef) {
-	byteStart := max(0, min(trig.ByteStart, len(text)))
-	byteEnd := max(byteStart, min(trig.ByteEnd, len(text)))
+	byteStart := clampToRuneBoundary(text, max(0, min(trig.ByteStart, len(text))))
+	byteEnd := clampToRuneBoundary(text, max(byteStart, min(trig.ByteEnd, len(text))))
+	replaceEnd := byteEnd
+	if trig.ReplaceByteEnd >= trig.ByteEnd {
+		replaceEnd = clampToRuneBoundary(text, max(byteEnd, min(trig.ReplaceByteEnd, len(text))))
+	}
 	runeStart := byteToRuneOffset(text, byteStart)
 
 	kind := cand.Trigger
@@ -227,7 +249,7 @@ func ApplyCompletion(text string, trig ActiveTrigger, cand Candidate, variant st
 	token := formatInsertTokenWithRune(candCopy, variant, trigRune)
 	tokenRunes := utf8.RuneCountInString(token)
 
-	suffix := text[byteEnd:]
+	suffix := text[replaceEnd:]
 	if cand.ReplaceTrigger != 0 {
 		newText = text[:byteStart] + token + suffix
 		return newText, runeStart + tokenRunes, TrackedRef{}
@@ -264,20 +286,22 @@ func resolveVariantWithScore(cand Candidate, hint, lastUsed string) (string, int
 	}
 	if hint != "" {
 		lowHint := strings.ToLower(hint)
+		hintRunes := []rune(lowHint)
 		best := ""
 		bestScore := 0
 		for _, v := range cand.Variants {
 			lowV := strings.ToLower(v)
+			vRunes := []rune(lowV)
 			score := 0
 			switch {
 			case lowV == lowHint:
 				score = 400
 			case strings.HasPrefix(lowV, lowHint):
-				score = 260 - min(len(lowV)-len(lowHint), 40)
+				score = 260 - min(len(vRunes)-len(hintRunes), 40)
 			case strings.Contains(lowV, lowHint):
 				score = 160
 			default:
-				if s, ok := fuzzySubsequenceScore([]rune(lowV), []rune(lowHint)); ok {
+				if s, ok := fuzzySubsequenceScore(vRunes, hintRunes); ok {
 					score = 80 + s/4
 				}
 			}

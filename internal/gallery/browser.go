@@ -776,6 +776,10 @@ func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, card
 // catalogPreviewHeight groups small controls by their existing navigation module.
 // Everything else keeps the full preview viewport, including captured consumers.
 func catalogPreviewHeight(e CatalogEntry) float32 {
+	if e.ID == composerAttachmentsID {
+		// Composer-03 displays wrapping attachment chips, editor, and toolbar.
+		return 248
+	}
 	if e.LivePreview {
 		if e.ID == editableTextIDs[0] {
 			// Editable Names stacks two full fields and their actions.

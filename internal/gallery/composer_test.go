@@ -225,4 +225,76 @@ func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T
 	narrowTester := ui.NewTester(func(c *ui.Context) { s.View(c) }, 390, 844)
 	narrowTester.SetLocale("en")
 	narrowTester.Frame()
+	s.Close()
+}
+
+func TestComposerAttachmentsCatalogCardKeepsSendVisible(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-03")
+	if !ok {
+		t.Fatal("Composer-03 not registered")
+	}
+	s := New()
+	t.Cleanup(s.Close)
+
+	cardW := float32(300)
+	previewH := catalogPreviewHeight(entry)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(s.Dark))
+		s.renderCatalogCard(c, entry, cardW, previewH)
+	}, 360, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-03 catalog card editor: %v", err)
+	}
+	tt.Type("line one\nline two\nline three\nline four")
+	tt.Frame()
+
+	sendRect, ok := tt.Find("Send")
+	if !ok {
+		t.Fatal("Send button missing in 300-DIP Composer-03 catalog card")
+	}
+	if sendRect.W <= 0 || sendRect.H <= 0 || sendRect.Y+sendRect.H > previewH {
+		t.Fatalf("Send button clipped in 300-DIP Composer-03 catalog card: rect=%+v previewH=%v", sendRect, previewH)
+	}
+	if err := tt.Click("Send"); err != nil {
+		t.Fatalf("click Send in 300-DIP Composer-03 catalog card: %v", err)
+	}
+	if s.Composers.AttachmentsPreview.LastAction != "submitted" {
+		t.Fatalf("expected catalog preview submission, got %+v", s.Composers.AttachmentsPreview)
+	}
+}
+
+func TestGalleryCloseCancelsComposerAttachmentPreparation(t *testing.T) {
+	s := New()
+	s.ComponentsOnly = true
+	var svc ui.Services
+	tt := ui.NewTester(func(c *ui.Context) {
+		svc = c.Services()
+		s.View(c)
+	}, 1280, 900)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/Composer-03")
+	tt.Frame()
+
+	files := s.Composers.AttachmentsForm.Files
+	if files == nil {
+		t.Fatal("expected seeded AttachmentsForm.Files")
+	}
+	if !files.EnqueuePNGBytes(svc, "abandoned.png", composerAttachmentsChartPNG()) {
+		t.Fatal("EnqueuePNGBytes returned false")
+	}
+
+	s.Close()
+	files.FlushAsync()
+	if files.Len() != 0 {
+		t.Fatalf("expected Gallery.Close to clear items and prevent queued screenshot from applying: len=%d", files.Len())
+	}
+	if files.PendingAsync() {
+		t.Fatal("PendingAsync still true after Gallery.Close and FlushAsync")
+	}
+	if s.Composers.AttachmentsForm.Files != nil {
+		t.Fatal("expected AttachmentsForm.Files cleared on Gallery.Close")
+	}
 }

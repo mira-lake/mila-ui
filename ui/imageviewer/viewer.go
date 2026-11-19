@@ -671,7 +671,6 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			padX, padY = 10, 8
 		}
 		narrowBar := w <= 420
-		showPresetButtons := !(narrowBar && o.Actions != nil) && w >= 300
 		barPadX := float32(6)
 		barGap := float32(2)
 		pctMinW := float32(46)
@@ -682,17 +681,34 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			pctMinW = 40
 			divMargin = 1
 		}
+		maxBarW := max(float32(120), w-2*padX)
 		c.Key("viewer-toolbar")
-		bar := ui.Row(c).
+		bar := ui.Column(c).
 			Absolute().Top(padY).Right(padX).
-			MaxWidth(max(float32(120), w-2*padX)).
+			MaxWidth(maxBarW).
 			MinWidth(0).
-			Padding(4, barPadX).Gap(barGap).
+			Padding(4, barPadX).Gap(4).
 			Radius(10).
 			Border(1, t.Border).
-			AlignItems(ui.Center)
+			AlignItems(ui.End)
 		surface.StyleFloating(c, bar, []*theme.Appearance{o.Appearance})
-		bar.Children(func() {
+
+		barState := ui.Local(bar, "toolbar-layout", func() viewerToolbarState { return viewerToolbarState{} })
+		stacked := false
+		if o.Actions != nil {
+			if narrowBar {
+				stacked = true
+			} else {
+				if barState.stacked && w > barState.stackedAtW+24 {
+					barState.stacked = false
+				}
+				stacked = barState.stacked
+			}
+		} else {
+			barState.stacked = false
+		}
+
+		buildPrimary := func() {
 			c.Key("zoom-out")
 			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
 				Variant:  button.Quiet,
@@ -700,6 +716,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				IconOnly: true,
 				Disabled: !canZoomOut,
 			}).
+				Shrink(0).
 				Label(i18n.Text(c, "imageViewerZoomOut", nil)).
 				Children(func() { ui.Icon(c, icons.Must("zoom-out")).Size(15, 15) }).
 				OnClick(func() { zoomAround(stageCX, stageCY, zoomOutScale, false) })
@@ -708,7 +725,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			if hasImage {
 				pctText = fmt.Sprintf("%.0f%%", scale*100)
 			}
-			ui.Box(c).MinWidth(pctMinW).Height(28).Padding(0, 4).Center().Children(func() {
+			ui.Box(c).MinWidth(pctMinW).Height(28).Shrink(0).Padding(0, 4).Center().Children(func() {
 				ui.Text(c, pctText).
 					FontSize(theme.FontCaption).
 					FontWeight(500).
@@ -724,46 +741,43 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				IconOnly: true,
 				Disabled: !canZoomIn,
 			}).
+				Shrink(0).
 				Label(i18n.Text(c, "imageViewerZoomIn", nil)).
 				Children(func() { ui.Icon(c, icons.Must("zoom-in")).Size(15, 15) }).
 				OnClick(func() { zoomAround(stageCX, stageCY, zoomInScale, false) })
 
-			if showPresetButtons {
-				toolbarDivider(c, divMargin)
+			toolbarDivider(c, divMargin)
 
-				c.Key("zoom-fit")
-				fitVariant := button.Quiet
-				if atFit && hasImage {
-					fitVariant = button.Neutral
-				}
-				button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerFit", nil)), button.ButtonStyle{
-					Variant:  fitVariant,
-					Size:     button.Small,
-					Disabled: !hasImage || atFit,
-				}).
-					Label(i18n.Text(c, "imageViewerFitHint", nil)).
-					OnClick(func() { state.resetViewport(false) })
-
-				c.Key("zoom-actual")
-				actualVariant := button.Quiet
-				if atActual {
-					actualVariant = button.Neutral
-				}
-				button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerActual", nil)), button.ButtonStyle{
-					Variant:  actualVariant,
-					Size:     button.Small,
-					Disabled: !hasImage || atActual,
-				}).
-					Label(i18n.Text(c, "imageViewerActualHint", nil)).
-					OnClick(func() { zoomAround(stageCX, stageCY, 1, false) })
+			c.Key("zoom-fit")
+			fitVariant := button.Quiet
+			if atFit && hasImage {
+				fitVariant = button.Neutral
 			}
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerFit", nil)), button.ButtonStyle{
+				Variant:  fitVariant,
+				Size:     button.Small,
+				Disabled: !hasImage || atFit,
+			}).
+				Shrink(0).
+				Label(i18n.Text(c, "imageViewerFitHint", nil)).
+				OnClick(func() { state.resetViewport(false) })
 
-			if o.Actions != nil {
-				toolbarDivider(c, divMargin)
-				c.Key("caller-actions")
-				ui.Row(c).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Children(o.Actions)
+			c.Key("zoom-actual")
+			actualVariant := button.Quiet
+			if atActual {
+				actualVariant = button.Neutral
 			}
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerActual", nil)), button.ButtonStyle{
+				Variant:  actualVariant,
+				Size:     button.Small,
+				Disabled: !hasImage || atActual,
+			}).
+				Shrink(0).
+				Label(i18n.Text(c, "imageViewerActualHint", nil)).
+				OnClick(func() { zoomAround(stageCX, stageCY, 1, false) })
+		}
 
+		buildClose := func() {
 			toolbarDivider(c, divMargin)
 
 			c.Key("viewer-close")
@@ -772,11 +786,59 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				Size:     button.Small,
 				IconOnly: true,
 			}).
+				Bind(&barState.closeRef).
+				Shrink(0).
 				AutoFocus().
 				Label(i18n.Text(c, "imageViewerClose", nil)).
 				Children(func() { ui.Icon(c, icons.Must("x")).Size(15, 15) }).
 				OnClick(dismiss)
+		}
+
+		bar.Children(func() {
+			if o.Actions == nil {
+				c.Key("toolbar-primary")
+				ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Wrap().Justify(ui.End).Children(func() {
+					buildPrimary()
+					buildClose()
+				})
+				return
+			}
+			if !stacked {
+				c.Key("toolbar-primary")
+				ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Children(func() {
+					buildPrimary()
+					toolbarDivider(c, divMargin)
+					c.Key("caller-actions")
+					ui.Row(c).Bind(&barState.actionsRef).MinWidth(0).Shrink(0).Gap(barGap).AlignItems(ui.Center).Children(o.Actions)
+					buildClose()
+				})
+				return
+			}
+			c.Key("toolbar-primary")
+			ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Wrap().Justify(ui.End).Children(func() {
+				buildPrimary()
+				buildClose()
+			})
+			ui.Box(c).FillWidth().Height(1).Shrink(0).Background(t.Border.Alpha(0.65)).AccessHidden(true)
+			c.Key("caller-actions")
+			ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Wrap().Justify(ui.End).Children(o.Actions)
 		})
+
+		if o.Actions != nil && !stacked {
+			services := c.Services()
+			bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
+				closeBox := barState.closeRef.Bounds(c)
+				actionsBox := barState.actionsRef.Bounds(c)
+				overflows := closeBox.X+closeBox.W > br.X+br.W+0.5 ||
+					actionsBox.X+actionsBox.W > closeBox.X-1 ||
+					br.W > maxBarW+0.5
+				if overflows && !barState.stacked {
+					barState.stacked = true
+					barState.stackedAtW = w
+					services.Invalidate()
+				}
+			})
+		}
 
 		// Quiet bottom caption / metadata pill when caller provides descriptive text.
 		if hasFooter {
@@ -845,6 +907,13 @@ func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float
 		}
 	}
 	return 1
+}
+
+type viewerToolbarState struct {
+	stacked    bool
+	stackedAtW float32
+	closeRef   ui.Handle
+	actionsRef ui.Handle
 }
 
 func toolbarDivider(c *ui.Context, margin float32) {

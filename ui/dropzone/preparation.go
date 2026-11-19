@@ -109,9 +109,12 @@ func (s *State) EnqueuePaths(svc ui.Services, paths []string) bool {
 	}
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(svc, lease, func() ([]Candidate, bool) {
+	s.startPreparation(svc, lease, func() ([]Candidate, string) {
 		cands, skippedDirs := preparePathsWithStats(copied, locale, rules, lease)
-		return cands, len(cands) == 0 && skippedDirs > 0
+		if len(cands) == 0 && skippedDirs > 0 {
+			return cands, "dropzoneFoldersUnsupported"
+		}
+		return cands, ""
 	})
 	return true
 }
@@ -135,11 +138,15 @@ func (s *State) EnqueuePNGBytes(svc ui.Services, name string, pngBytes []byte) b
 	copied := bytes.Clone(pngBytes)
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(svc, lease, func() ([]Candidate, bool) {
-		if cand, ok := preparePNGBytes(copiedName, copied, locale, rules, lease); ok {
-			return []Candidate{cand}, false
+	s.startPreparation(svc, lease, func() ([]Candidate, string) {
+		cand, ok, invalid := preparePNGBytes(copiedName, copied, locale, rules, lease)
+		if ok {
+			return []Candidate{cand}, ""
 		}
-		return nil, false
+		if invalid {
+			return nil, "dropzoneInvalidClipboardImage"
+		}
+		return nil, ""
 	})
 	return true
 }
@@ -198,7 +205,7 @@ func (s *State) PasteClipboard(svc ui.Services, allowWithText bool) bool {
 	return false
 }
 
-func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepare func() ([]Candidate, bool)) {
+func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepare func() ([]Candidate, string)) {
 	s.asyncMu.Lock()
 	if s.asyncCancel == nil {
 		s.asyncCancel = make(chan struct{})
@@ -214,15 +221,15 @@ func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepa
 	// work checks cancellation between files and before each costly decode.
 	go func() {
 		var prepared []Candidate
-		var foldersOnly bool
+		var errorKey string
 		select {
 		case prepareWorkerSem <- struct{}{}:
 			if !lease.canceled() {
-				prepared, foldersOnly = prepare()
+				prepared, errorKey = prepare()
 			}
 			<-prepareWorkerSem
 		case <-lease.cancel:
 		}
-		s.finishAsyncBatch(svc, batch, prepared, foldersOnly)
+		s.finishAsyncBatch(svc, batch, prepared, errorKey)
 	}()
 }

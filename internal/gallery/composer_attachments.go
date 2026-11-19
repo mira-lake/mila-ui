@@ -196,6 +196,15 @@ func (d *composerAttachmentsDemo) resetAttachments() {
 	d.Composer.AddPastedSnippet(composerAttachmentsInitialLog)
 }
 
+func (d *composerAttachmentsDemo) close() {
+	d.Composer.Close()
+	if d.Files != nil {
+		d.Files.Close()
+		d.Files = nil
+	}
+	d.Viewer.Close()
+}
+
 func (d *composerAttachmentsDemo) thresholds() (chars, lines int) {
 	switch d.ThresholdKey {
 	case "compact":
@@ -213,7 +222,7 @@ func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compac
 
 	minLines, maxLines := 2, 7
 	if compactPreview {
-		minLines, maxLines = 2, 4
+		minLines, maxLines = 1, 2
 	}
 	charThreshold, lineThreshold := d.thresholds()
 

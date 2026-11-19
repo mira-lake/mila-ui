@@ -49,6 +49,10 @@ type CompletionCategory struct {
 // CompletionItem describes one selectable entry shown in a trigger completion
 // popup. Applications provide items statically through CompletionOptions.Items
 // or dynamically through CompletionOptions.Query.
+//
+// ID should be stable and unique across items in a completion catalog. When
+// duplicate or empty IDs are provided, Composer disambiguates widget keys
+// safely while preserving each item's original metadata and callbacks.
 type CompletionItem struct {
 	ID              string
 	Trigger         TriggerKind
@@ -88,7 +92,15 @@ type Reference struct {
 
 // VariantCycleKey configures the keyboard shortcut used to cycle inline
 // variants on the highlighted completion row while the popup is open.
-// A zero value defaults to plain Tab (Key: ui.KeyTab, Mods: 0).
+//
+// A zero value defaults to plain Tab (Key: ui.KeyTab, Mods: 0). ui.KeyLeft and
+// ui.KeyRight are reserved for native editor caret movement and are never
+// intercepted by the completion popup. Custom bindings are consumed only when
+// the highlighted row exposes at least two variants; otherwise the key falls
+// through to normal composer handling (for example, Shift+Tab continues to
+// toggle Plan Mode on rows without variants). Plain Tab cycles variants when
+// available or accepts the highlighted candidate when it has fewer than two
+// variants.
 type VariantCycleKey struct {
 	Key  ui.Key
 	Mods ui.Modifiers
@@ -122,6 +134,7 @@ type CompletionOptions struct {
 }
 
 type completionMatch struct {
+	rowKey          string
 	item            CompletionItem
 	candidate       composercore.Candidate
 	selectedVariant string
@@ -129,6 +142,7 @@ type completionMatch struct {
 
 type completionSession struct {
 	open              bool
+	buildText         string
 	trigger           composercore.ActiveTrigger
 	sig               triggerSignature
 	effectiveCategory string
@@ -213,6 +227,28 @@ func toPublicReferences(refs []composercore.TrackedRef) []Reference {
 	return out
 }
 
+func restoreTrackedReferences(text string, refs []Reference) []composercore.TrackedRef {
+	if text == "" || len(refs) == 0 {
+		return nil
+	}
+	tracked := make([]composercore.TrackedRef, 0, len(refs))
+	for _, r := range refs {
+		tracked = append(tracked, composercore.TrackedRef{
+			ID:        r.ID,
+			Trigger:   toCoreTriggerKind(r.Trigger),
+			Category:  r.Category,
+			Token:     r.Token,
+			Label:     r.Label,
+			Subtitle:  r.Subtitle,
+			Variant:   strings.TrimSpace(r.Variant),
+			Meta:      cloneStringMap(r.Meta),
+			RuneStart: r.RuneStart,
+			RuneEnd:   r.RuneEnd,
+		})
+	}
+	return composercore.ValidateRefs(text, tracked)
+}
+
 func cloneStringMap(src map[string]string) map[string]string {
 	if len(src) == 0 {
 		return nil
@@ -240,31 +276,46 @@ func hasItemsForTrigger(opts CompletionOptions, kind TriggerKind) bool {
 	return false
 }
 
-func knownCommandNames(items []CompletionItem) []string {
+func commandItemName(item CompletionItem) string {
+	name := strings.TrimPrefix(strings.TrimSpace(item.ShortToken), "/")
+	if name == "" {
+		name = strings.TrimPrefix(strings.TrimSpace(item.Label), "/")
+	}
+	if name == "" {
+		name = strings.TrimPrefix(strings.TrimSpace(item.ID), "/")
+	}
+	return name
+}
+
+func knownCommandNames(items []CompletionItem, selectedCmd *CompletionItem) []string {
 	var names []string
 	for _, item := range items {
 		if item.Trigger != TriggerCommand {
 			continue
 		}
-		name := strings.TrimPrefix(strings.TrimSpace(item.ShortToken), "/")
-		if name == "" {
-			name = strings.TrimPrefix(strings.TrimSpace(item.Label), "/")
+		if name := commandItemName(item); name != "" {
+			names = append(names, name)
 		}
-		if name == "" {
-			name = strings.TrimPrefix(strings.TrimSpace(item.ID), "/")
-		}
-		if name != "" {
+	}
+	if selectedCmd != nil {
+		if name := commandItemName(*selectedCmd); name != "" {
 			names = append(names, name)
 		}
 	}
 	return names
 }
 
-func buildHighlightRanges(text string, refs []composercore.TrackedRef, items []CompletionItem, palette composerPalette) []ui.TextRange {
+func buildHighlightRanges(
+	text string,
+	refs []composercore.TrackedRef,
+	items []CompletionItem,
+	selectedCmd *CompletionItem,
+	palette composerPalette,
+) []ui.TextRange {
 	if text == "" {
 		return nil
 	}
-	spans := composercore.ComputeHighlights(text, refs, knownCommandNames(items))
+	spans := composercore.ComputeHighlights(text, refs, knownCommandNames(items, selectedCmd))
 	if len(spans) == 0 {
 		return nil
 	}
@@ -302,8 +353,8 @@ func semanticSpanStyle(kind composercore.TriggerKind, category string, palette c
 	}
 }
 
-func resolveCompletionSession(state *State, o Options, selStart, selEnd int, composing bool) completionSession {
-	if state == nil || o.Disabled || o.ReadOnly || composing || !completionConfigured(o.Completion) {
+func resolveCompletionSession(state *State, o Options, selStart, selEnd int, composing, editorFocused bool) completionSession {
+	if state == nil || o.Disabled || o.ReadOnly || composing || !editorFocused || !completionConfigured(o.Completion) {
 		if state != nil {
 			state.completionOpen = false
 			state.completionWasOpen = false
@@ -319,7 +370,7 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 	parser := composercore.NewParser(composercore.ParserConfig{
 		CategoryPrefixes: o.Completion.CategoryPrefixes,
 	})
-	trig, ok := parser.ParseTrigger(state.Text, selEnd)
+	trig, ok := parser.ParseTriggerWithRefs(state.Text, selEnd, state.refs)
 	if !ok {
 		state.completionOpen = false
 		state.completionWasOpen = false
@@ -331,6 +382,7 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		state.activeIndex = 0
 		state.activeItemID = ""
 		state.lastHoveredID = ""
+		state.scrollToActive = false
 		return completionSession{}
 	}
 
@@ -366,6 +418,7 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		state.dismissedTrigger = triggerSignature{}
 		state.activeVariants = nil
 		state.lastHoveredID = ""
+		state.scrollToActive = true
 		if prevKind != trig.Kind {
 			state.activeCategory = ""
 			state.activeIndex = 0
@@ -395,10 +448,12 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		matches, grouped = groupMatchesByCategory(matches, o.Completion.Categories)
 	}
 
+	assignUniqueMatchKeys(matches)
+
 	// Apply live Tab-cycled variant overrides for this trigger session.
 	if len(state.activeVariants) > 0 {
 		for i := range matches {
-			if override, exists := state.activeVariants[matches[i].item.ID]; exists && override != "" {
+			if override, exists := state.activeVariants[matches[i].rowKey]; exists && override != "" {
 				matches[i].selectedVariant = override
 			}
 		}
@@ -412,7 +467,7 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		found := -1
 		if state.activeItemID != "" {
 			for i, m := range matches {
-				if m.item.ID == state.activeItemID {
+				if m.rowKey == state.activeItemID {
 					found = i
 					break
 				}
@@ -424,7 +479,7 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 			if state.activeIndex < 0 || state.activeIndex >= len(matches) {
 				state.activeIndex = 0
 			}
-			state.activeItemID = matches[state.activeIndex].item.ID
+			state.activeItemID = matches[state.activeIndex].rowKey
 		}
 	}
 
@@ -432,6 +487,7 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 	state.completionWasOpen = true
 	return completionSession{
 		open:              true,
+		buildText:         state.Text,
 		trigger:           trig,
 		sig:               sig,
 		effectiveCategory: effectiveCategory,
@@ -464,8 +520,8 @@ func evaluateCompletionMatches(
 			if state.lastVariants != nil {
 				lastUsed = state.lastVariants[item.ID]
 			}
-			selectedVariant := composercore.ResolveVariant(cand, variantHint, lastUsed)
-			if variantHint != "" && len(item.Variants) > 0 && !variantMatchesHint(selectedVariant, variantHint) {
+			selectedVariant, ok := composercore.ResolveVariantMatch(cand, variantHint, lastUsed)
+			if !ok {
 				continue
 			}
 			out = append(out, completionMatch{
@@ -481,10 +537,8 @@ func evaluateCompletionMatches(
 		return nil
 	}
 	cands := make([]composercore.Candidate, len(opts.Items))
-	byID := make(map[string]CompletionItem, len(opts.Items))
 	for i, item := range opts.Items {
 		cands[i] = toCoreCandidate(item)
-		byID[item.ID] = item
 	}
 	results := composercore.FilterCandidates(cands, trig.Query, composercore.MatchOptions{
 		Trigger:        trig.Kind,
@@ -494,8 +548,10 @@ func evaluateCompletionMatches(
 	})
 	out := make([]completionMatch, 0, len(results))
 	for _, res := range results {
-		item, ok := byID[res.Candidate.ID]
-		if !ok {
+		var item CompletionItem
+		if res.SourceIndex >= 0 && res.SourceIndex < len(opts.Items) {
+			item = opts.Items[res.SourceIndex]
+		} else {
 			item = CompletionItem{
 				ID:             res.Candidate.ID,
 				Trigger:        fromCoreTriggerKind(res.Candidate.Trigger),
@@ -521,25 +577,20 @@ func evaluateCompletionMatches(
 	return out
 }
 
-func variantMatchesHint(variant, hint string) bool {
-	if variant == "" || hint == "" {
-		return false
-	}
-	lowV := strings.ToLower(variant)
-	lowH := strings.ToLower(hint)
-	if strings.Contains(lowV, lowH) {
-		return true
-	}
-	hi := 0
-	for _, r := range lowV {
-		if r == rune(lowH[hi]) {
-			hi++
-			if hi == len(lowH) {
-				return true
-			}
+func assignUniqueMatchKeys(matches []completionMatch) {
+	seen := make(map[string]int, len(matches))
+	for i := range matches {
+		base := matches[i].item.ID
+		count := seen[base]
+		seen[base] = count + 1
+		if base == "" {
+			matches[i].rowKey = fmt.Sprintf("anon#%d", count)
+		} else if count == 0 {
+			matches[i].rowKey = base
+		} else {
+			matches[i].rowKey = fmt.Sprintf("%s#%d", base, count)
 		}
 	}
-	return false
 }
 
 func groupMatchesByCategory(matches []completionMatch, categories []CompletionCategory) ([]completionMatch, bool) {
@@ -590,6 +641,13 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		return false
 	}
 
+	liveText := k.Text()
+	if liveText != session.buildText || state.Text != session.buildText || !composercore.ValidateTrigger(liveText, session.trigger) {
+		state.completionOpen = false
+		state.completionWasOpen = false
+		return false
+	}
+
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
 		state.completionDismissed = true
 		state.dismissedTrigger = session.sig
@@ -607,30 +665,30 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		} else {
 			state.activeIndex = (state.activeIndex - 1 + len(session.matches)) % len(session.matches)
 		}
-		state.activeItemID = session.matches[state.activeIndex].item.ID
+		state.activeItemID = session.matches[state.activeIndex].rowKey
+		state.scrollToActive = true
 		return true
 	}
 
 	if o.Completion.VariantCycleKey.matches(k) {
-		if len(session.matches) == 0 {
-			return true
-		}
-		idx := min(max(0, state.activeIndex), len(session.matches)-1)
-		m := session.matches[idx]
-		if len(m.item.Variants) > 1 {
-			next := nextVariant(m.item.Variants, m.selectedVariant)
-			if state.activeVariants == nil {
-				state.activeVariants = make(map[string]string)
+		if len(session.matches) > 0 {
+			idx := min(max(0, state.activeIndex), len(session.matches)-1)
+			m := session.matches[idx]
+			if len(m.item.Variants) > 1 {
+				next := nextVariant(m.item.Variants, m.selectedVariant)
+				if state.activeVariants == nil {
+					state.activeVariants = make(map[string]string)
+				}
+				state.activeVariants[m.rowKey] = next
+				return true
 			}
-			state.activeVariants[m.item.ID] = next
-			return true
+			// Plain Tab on a non-variant item accepts the highlighted candidate.
+			if k.Key == ui.KeyTab && k.Mods == 0 {
+				applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, liveText, k.SetText)
+				return true
+			}
 		}
-		// Plain Tab on a non-variant item accepts the highlighted candidate.
-		if k.Key == ui.KeyTab && k.Mods == 0 {
-			applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, k.Text(), k.SetText)
-			return true
-		}
-		return true
+		return false
 	}
 
 	if k.Key == ui.KeyEnter && k.Mods == 0 {
@@ -639,7 +697,7 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		}
 		idx := min(max(0, state.activeIndex), len(session.matches)-1)
 		m := session.matches[idx]
-		applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, k.Text(), k.SetText)
+		applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, liveText, k.SetText)
 		return true
 	}
 
@@ -667,30 +725,46 @@ func applyCompletionSelection(
 	currentText string,
 	setText func(string),
 ) {
+	if state == nil || !composercore.ValidateTrigger(currentText, trig) {
+		if state != nil {
+			state.completionOpen = false
+			state.completionWasOpen = false
+		}
+		return
+	}
+
 	chosenVariant = strings.TrimSpace(chosenVariant)
-	if chosenVariant != "" && len(m.item.Variants) > 0 {
+	if chosenVariant != "" && len(m.item.Variants) > 0 && m.item.ID != "" {
 		if state.lastVariants == nil {
 			state.lastVariants = make(map[string]string)
 		}
 		state.lastVariants[m.item.ID] = chosenVariant
 	}
 
+	replaceEnd := trig.ReplaceByteEnd
+	if replaceEnd < trig.ByteEnd {
+		replaceEnd = trig.ByteEnd
+	}
+	replaceEnd = max(trig.ByteEnd, min(replaceEnd, len(currentText)))
+
 	// Instant slash commands execute directly instead of inserting a ref token.
 	if m.item.ExecuteOnSelect && m.item.ReplaceTrigger == 0 {
 		byteStart := max(0, min(trig.ByteStart, len(currentText)))
-		byteEnd := max(byteStart, min(trig.ByteEnd, len(currentText)))
-		rawAfter := currentText[byteEnd:]
+		rawAfter := currentText[replaceEnd:]
 		args := strings.TrimSpace(rawAfter)
 		trimmedAfter := strings.TrimLeft(rawAfter, " \t")
 		newText := currentText[:byteStart] + trimmedAfter
 		if strings.TrimSpace(newText) == "" {
 			newText = ""
 		}
+		newCaret := utf8.RuneCountInString(currentText[:byteStart])
 		state.Text = newText
-		state.refs = composercore.ReconcileRefs(newText, state.refs)
+		state.lastText = newText
+		state.refs = composercore.ReconcileRefsAfterEdit(currentText, newText, newCaret, state.refs)
+		state.selectedCommand = nil
 		state.resetCompletionPopup()
 		state.ResetHistoryNavigation()
-		state.pendingCaret = utf8.RuneCountInString(currentText[:byteStart])
+		state.pendingCaret = newCaret
 		state.hasPendingCaret = true
 		if setText != nil {
 			setText(newText)
@@ -715,7 +789,7 @@ func applyCompletionSelection(
 			nextRefs = append(nextRefs, existing)
 			continue
 		}
-		if existing.ByteStart >= trig.ByteEnd {
+		if existing.ByteStart >= replaceEnd {
 			shifted := existing
 			shifted.ByteStart += delta
 			shifted.ByteEnd += delta
@@ -727,7 +801,13 @@ func applyCompletionSelection(
 	}
 
 	state.Text = newText
-	state.refs = composercore.ReconcileRefs(newText, nextRefs)
+	state.lastText = newText
+	state.refs = composercore.ValidateRefs(newText, nextRefs)
+	if (m.item.Trigger == TriggerCommand || trig.Kind == composercore.TriggerCommand) && m.item.ReplaceTrigger == 0 {
+		itemCopy := m.item
+		itemCopy.Meta = cloneStringMap(m.item.Meta)
+		state.selectedCommand = &itemCopy
+	}
 	state.resetCompletionPopup()
 	state.ResetHistoryNavigation()
 	state.pendingCaret = newCaret
@@ -762,6 +842,16 @@ func renderCompletionPopup(
 		maxH = completionPopupMaxHeightCap
 	}
 
+	popupWidth := card.Bounds().W
+	if popupWidth <= 0 {
+		w, _ := c.Size()
+		if o.MaxWidth > 0 && o.MaxWidth < w {
+			popupWidth = o.MaxWidth
+		} else {
+			popupWidth = max(0, w-24)
+		}
+	}
+
 	t := c.Theme()
 	c.Key("completion-popover")
 	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
@@ -773,7 +863,7 @@ func renderCompletionPopup(
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
 			renderCompletionHeader(c, state, o, session, t)
-			renderCompletionList(c, state, o, session, palette, t)
+			renderCompletionList(c, state, o, session, palette, popupWidth, t)
 		})
 	})
 	if panel != (ui.Element{}) {
@@ -794,9 +884,9 @@ func renderCompletionHeader(
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.55)).
 		Children(func() {
 			if session.trigger.Kind == composercore.TriggerEntity && len(o.Completion.Categories) > 0 {
-				renderCategoryTab(c, state, session, "", i18n.Text(c, "composerCompletionAll", nil), nil, t)
-				for _, cat := range o.Completion.Categories {
-					renderCategoryTab(c, state, session, cat.ID, cat.Label, cat.Icon, t)
+				renderCategoryTab(c, state, session, 0, "", i18n.Text(c, "composerCompletionAll", nil), nil, t)
+				for ci, cat := range o.Completion.Categories {
+					renderCategoryTab(c, state, session, ci+1, cat.ID, cat.Label, cat.Icon, t)
 				}
 			} else {
 				ui.Text(c, triggerSectionTitle(c, session.trigger.Kind)).
@@ -828,13 +918,14 @@ func renderCategoryTab(
 	c *ui.Context,
 	state *State,
 	session completionSession,
+	tabIdx int,
 	catID string,
 	label string,
 	icon *ui.SVG,
 	t *ui.Theme,
 ) {
 	selected := strings.EqualFold(session.effectiveCategory, catID)
-	c.Key("cat-" + catID)
+	c.Key(fmt.Sprintf("cat-%d-%s", tabIdx, catID))
 	tab := ui.ButtonBase(c).Height(22).Padding(0, 8).Radius(6).Shrink(0).
 		AlignItems(ui.Center).Gap(4).
 		Label(label).AccessSelected(selected).KeepFocus().TabStop(false)
@@ -863,8 +954,11 @@ func renderCategoryTab(
 				prefixStart := session.trigger.ByteStart + utf8.RuneLen(session.trigger.Rune)
 				prefixEnd := prefixStart + colon + 1
 				if prefixStart >= 0 && prefixEnd <= len(state.Text) {
+					oldText := state.Text
 					state.Text = state.Text[:prefixStart] + state.Text[prefixEnd:]
 					newCaret := utf8.RuneCountInString(state.Text[:prefixStart]) + utf8.RuneCountInString(session.trigger.RawQuery[colon+1:])
+					state.refs = composercore.ReconcileRefsAfterEdit(oldText, state.Text, newCaret, state.refs)
+					state.lastText = state.Text
 					state.pendingCaret = newCaret
 					state.hasPendingCaret = true
 				}
@@ -873,6 +967,7 @@ func renderCategoryTab(
 		state.activeCategory = catID
 		state.activeIndex = 0
 		state.activeItemID = ""
+		state.scrollToActive = true
 		state.editorHandle.Focus(c)
 	})
 }
@@ -883,6 +978,7 @@ func renderCompletionList(
 	o Options,
 	session completionSession,
 	palette composerPalette,
+	popupWidth float32,
 	t *ui.Theme,
 ) {
 	c.Key("completion-list")
@@ -916,12 +1012,13 @@ func renderCompletionList(
 					renderGroupCaption(c, catKey, o.Completion.Categories, i > 0, t)
 				}
 			}
-			if renderCompletionRow(c, state, o, session, i, m, palette, t) {
-				hoveredID = m.item.ID
+			if renderCompletionRow(c, state, o, session, i, m, palette, popupWidth, t) {
+				hoveredID = m.rowKey
 			}
 		}
 		state.lastHoveredID = hoveredID
 	})
+	state.scrollToActive = false
 }
 
 func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCategory, topSpace bool, t *ui.Theme) {
@@ -939,6 +1036,30 @@ func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCat
 	})
 }
 
+func shouldStackVariants(popupWidth float32, variants []string) bool {
+	if len(variants) == 0 {
+		return false
+	}
+	var capW float32
+	for i, v := range variants {
+		if i > 0 {
+			capW += 3
+		}
+		capW += float32(utf8.RuneCountInString(v))*6.5 + 16
+	}
+	const minMainWidth float32 = 150
+	if popupWidth > 0 {
+		avail := popupWidth - 36
+		if avail-capW < minMainWidth {
+			return true
+		}
+		if popupWidth <= composerNarrowThreshold && len(variants) > 2 {
+			return true
+		}
+	}
+	return len(variants) >= 5 && capW > 260
+}
+
 func renderCompletionRow(
 	c *ui.Context,
 	state *State,
@@ -947,24 +1068,35 @@ func renderCompletionRow(
 	index int,
 	m completionMatch,
 	palette composerPalette,
+	popupWidth float32,
 	t *ui.Theme,
 ) bool {
 	isActive := index == state.activeIndex
 	item := m.item
+	stackVariants := isActive && len(item.Variants) > 0 && shouldStackVariants(popupWidth, item.Variants)
 
-	c.Key("item-" + item.ID)
-	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).
-		Padding(4, 8).Radius(8).AlignItems(ui.Center).Gap(6).KeepFocus()
+	c.Key("item-" + m.rowKey)
+	var row ui.Element
+	if stackVariants {
+		row = ui.Column(c).FillWidth().MinWidth(0).MinHeight(34).
+			Padding(5, 8).Radius(8).Gap(4).KeepFocus()
+	} else {
+		row = ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).
+			Padding(4, 8).Radius(8).AlignItems(ui.Center).Gap(6).KeepFocus()
+	}
 
 	rowHovered := row.Hovered()
-	if rowHovered && item.ID != state.lastHoveredID && !isActive {
+	if rowHovered && m.rowKey != state.lastHoveredID && !isActive {
 		state.activeIndex = index
-		state.activeItemID = item.ID
+		state.activeItemID = m.rowKey
 		isActive = true
 	}
 
 	if isActive {
 		row.Background(palette.rowActiveBg)
+		if state.scrollToActive {
+			row.ScrollIntoView()
+		}
 	} else if rowHovered {
 		row.Background(palette.rowHoverBg)
 	}
@@ -975,11 +1107,16 @@ func renderCompletionRow(
 		iconSVG = defaultCompletionIcon(session.trigger.Kind, item.Category)
 	}
 
-	row.Children(func() {
+	renderMainButton := func() {
 		c.Key("main")
-		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(26).
+		mainBtn := ui.ButtonBase(c).MinWidth(0).MinHeight(26).
 			AlignItems(ui.Center).Justify(ui.Start).Gap(8).
 			Label(item.Label).AccessSelected(isActive).KeepFocus().TabStop(false)
+		if stackVariants {
+			mainBtn.FillWidth()
+		} else {
+			mainBtn.Grow(1)
+		}
 		if item.Description != "" {
 			mainBtn.Tooltip(item.Description)
 		}
@@ -991,7 +1128,7 @@ func renderCompletionRow(
 			ui.Icon(c, iconSVG).Size(15, 15).TextColor(iconColor).Shrink(0).AccessHidden(true)
 
 			ui.Text(c, item.Label).
-				FontSize(13).FontWeight(500).TextColor(t.Text).SingleLine().Shrink(0)
+				FontSize(13).FontWeight(500).TextColor(t.Text).SingleLine().MinWidth(0).Shrink(1)
 
 			if item.ArgHint != "" {
 				ui.Text(c, item.ArgHint).
@@ -1000,10 +1137,10 @@ func renderCompletionRow(
 
 			if item.Subtitle != "" {
 				ui.Text(c, "· "+item.Subtitle).
-					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Shrink(1)
+					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
 			} else if item.Description != "" {
 				ui.Text(c, item.Description).
-					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Shrink(1)
+					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
 			}
 
 			if item.Badge != "" {
@@ -1016,44 +1153,57 @@ func renderCompletionRow(
 			applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, state.Text, nil)
 			state.editorHandle.Focus(c)
 		})
+	}
 
+	renderVariantCapsules := func() {
+		c.Key("variants")
+		var capRow ui.Element
+		if stackVariants {
+			capRow = ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Padding(0, 0, 1, 23).Gap(4)
+		} else {
+			capRow = ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(3)
+		}
+		capRow.Children(func() {
+			for vi, v := range item.Variants {
+				variant := v
+				selected := strings.EqualFold(variant, m.selectedVariant)
+				c.Key(fmt.Sprintf("var-%d-%s", vi, variant))
+				capBtn := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(11).Shrink(0).
+					AlignItems(ui.Center).Justify(ui.Center).
+					Label(variant).AccessSelected(selected).KeepFocus().TabStop(false)
+				if selected {
+					capBtn.Background(palette.capsuleActiveBg).
+						Border(1, palette.capsuleActiveBorder).
+						TextColor(palette.capsuleActiveText)
+				} else {
+					bg := palette.capsuleBg
+					if capBtn.Hovered() {
+						bg = t.SurfaceHover
+					}
+					capBtn.Background(bg).
+						Border(1, t.Border.Alpha(.55)).
+						TextColor(t.TextMuted)
+				}
+				capBtn.Children(func() {
+					weight := 400
+					if selected {
+						weight = 600
+					}
+					ui.Text(c, variant).FontSize(11).FontWeight(weight).SingleLine()
+				})
+				capBtn.OnClick(func() {
+					applyCompletionSelection(state, o, session.trigger, m, variant, state.Text, nil)
+					state.editorHandle.Focus(c)
+				})
+			}
+		})
+	}
+
+	row.Children(func() {
+		renderMainButton()
 		if len(item.Variants) > 0 {
 			if isActive {
-				c.Key("variants")
-				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(3).Children(func() {
-					for _, v := range item.Variants {
-						variant := v
-						selected := strings.EqualFold(variant, m.selectedVariant)
-						c.Key("var-" + variant)
-						capBtn := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(11).Shrink(0).
-							AlignItems(ui.Center).Justify(ui.Center).
-							Label(variant).AccessSelected(selected).KeepFocus().TabStop(false)
-						if selected {
-							capBtn.Background(palette.capsuleActiveBg).
-								Border(1, palette.capsuleActiveBorder).
-								TextColor(palette.capsuleActiveText)
-						} else {
-							bg := palette.capsuleBg
-							if capBtn.Hovered() {
-								bg = t.SurfaceHover
-							}
-							capBtn.Background(bg).
-								Border(1, t.Border.Alpha(.55)).
-								TextColor(t.TextMuted)
-						}
-						capBtn.Children(func() {
-							weight := 400
-							if selected {
-								weight = 600
-							}
-							ui.Text(c, variant).FontSize(11).FontWeight(weight).SingleLine()
-						})
-						capBtn.OnClick(func() {
-							applyCompletionSelection(state, o, session.trigger, m, variant, state.Text, nil)
-							state.editorHandle.Focus(c)
-						})
-					}
-				})
+				renderVariantCapsules()
 			} else if m.selectedVariant != "" {
 				ui.Text(c, m.selectedVariant).
 					FontSize(11).TextColor(t.TextMuted.Alpha(.82)).SingleLine().Shrink(0)
@@ -1071,20 +1221,50 @@ func renderLeadingCommandHint(
 	session completionSession,
 	palette composerPalette,
 ) {
-	if session.open || len(o.Completion.Items) == 0 || state.Text == "" {
+	if session.open || state.Text == "" || !completionConfigured(o.Completion) {
 		return
 	}
-	cands := make([]composercore.Candidate, 0, 8)
-	for _, item := range o.Completion.Items {
-		if item.Trigger == TriggerCommand {
-			cands = append(cands, toCoreCandidate(item))
+	cmd, ok := composercore.DetectLeadingCommand(state.Text)
+	if !ok {
+		state.selectedCommand = nil
+		return
+	}
+	if !cmd.HasSpaceAfterCommand {
+		return
+	}
+
+	var matched composercore.Candidate
+	found := false
+	if state.selectedCommand != nil && strings.EqualFold(commandItemName(*state.selectedCommand), cmd.Command) {
+		matched = toCoreCandidate(*state.selectedCommand)
+		found = true
+	}
+	if !found && len(o.Completion.Items) > 0 {
+		cands := make([]composercore.Candidate, 0, 8)
+		for _, item := range o.Completion.Items {
+			if item.Trigger == TriggerCommand {
+				cands = append(cands, toCoreCandidate(item))
+			}
+		}
+		if _, cand, ok := composercore.MatchLeadingCommand(state.Text, cands); ok {
+			matched = cand
+			found = true
 		}
 	}
-	if len(cands) == 0 {
-		return
+	if !found && o.Completion.Query != nil {
+		items := o.Completion.Query(TriggerCommand, cmd.Command)
+		cands := make([]composercore.Candidate, 0, len(items))
+		for _, item := range items {
+			if item.Trigger == "" || item.Trigger == TriggerCommand {
+				cands = append(cands, toCoreCandidate(item))
+			}
+		}
+		if _, cand, ok := composercore.MatchLeadingCommand(state.Text, cands); ok {
+			matched = cand
+			found = true
+		}
 	}
-	cmd, matched, ok := composercore.MatchLeadingCommand(state.Text, cands)
-	if !ok || !cmd.HasSpaceAfterCommand || (matched.ArgHint == "" && matched.Description == "") {
+	if !found || (matched.ArgHint == "" && matched.Description == "") {
 		return
 	}
 
@@ -1119,6 +1299,7 @@ func renderActiveReferencesStrip(
 	c.Key("active-refs")
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(4).Children(func() {
 		for idx, ref := range state.refs {
+			refIdx := idx
 			r := ref
 			accent, _ := semanticSpanStyle(r.Trigger, r.Category, palette)
 			chipLabel := strings.TrimPrefix(r.Token, string(composercore.TriggerRune(r.Trigger)))
@@ -1152,7 +1333,7 @@ func renderActiveReferencesStrip(
 						ui.Icon(c, icons.X()).Size(10, 10).TextColor(accent.Alpha(.85)).AccessHidden(true)
 					})
 					rm.OnClick(func() {
-						removeTrackedReference(state, r)
+						removeTrackedReferenceAt(state, refIdx)
 						state.editorHandle.Focus(c)
 					})
 				}
@@ -1161,12 +1342,17 @@ func renderActiveReferencesStrip(
 	})
 }
 
-func removeTrackedReference(state *State, target composercore.TrackedRef) {
-	if state == nil || target.ByteStart < 0 || target.ByteEnd > len(state.Text) || target.ByteStart >= target.ByteEnd {
+func removeTrackedReferenceAt(state *State, idx int) {
+	if state == nil || idx < 0 || idx >= len(state.refs) {
+		return
+	}
+	target := state.refs[idx]
+	if target.ByteStart < 0 || target.ByteEnd > len(state.Text) || target.ByteStart >= target.ByteEnd {
+		state.reconcileRefsWithCaret(-1)
 		return
 	}
 	if state.Text[target.ByteStart:target.ByteEnd] != target.Token {
-		state.refs = composercore.ReconcileRefs(state.Text, state.refs)
+		state.reconcileRefsWithCaret(-1)
 		return
 	}
 	start := target.ByteStart
@@ -1176,9 +1362,30 @@ func removeTrackedReference(state *State, target composercore.TrackedRef) {
 	} else if start > 0 && state.Text[start-1] == ' ' {
 		start--
 	}
-	state.Text = state.Text[:start] + state.Text[end:]
-	state.refs = composercore.ReconcileRefs(state.Text, state.refs)
-	state.pendingCaret = utf8.RuneCountInString(state.Text[:start])
+	newText := state.Text[:start] + state.Text[end:]
+	removed := end - start
+
+	remaining := make([]composercore.TrackedRef, 0, len(state.refs)-1)
+	for i, existing := range state.refs {
+		if i == idx {
+			continue
+		}
+		if existing.ByteEnd <= start {
+			remaining = append(remaining, existing)
+			continue
+		}
+		if existing.ByteStart >= end {
+			shifted := existing
+			shifted.ByteStart -= removed
+			shifted.ByteEnd -= removed
+			remaining = append(remaining, shifted)
+		}
+	}
+
+	state.Text = newText
+	state.lastText = newText
+	state.refs = composercore.ValidateRefs(newText, remaining)
+	state.pendingCaret = utf8.RuneCountInString(newText[:start])
 	state.hasPendingCaret = true
 }
 

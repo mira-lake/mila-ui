@@ -405,3 +405,156 @@ func TestFolderOnlyDropSurfacesLocalizedRefusal(t *testing.T) {
 		t.Fatalf("mixed folder+file drop should attach file cleanly: len=%d err=%q items=%+v", st.Len(), st.Error(), st.Summaries())
 	}
 }
+
+func TestForEachStopsSafelyOnMutation(t *testing.T) {
+	t.Run("clear-inside-callback", func(t *testing.T) {
+		st := dropzone.NewStateWithItems([]dropzone.Item{
+			{ID: "a", Name: "a.txt", Size: 1},
+			{ID: "b", Name: "b.txt", Size: 2},
+			{ID: "c", Name: "c.txt", Size: 3},
+		})
+		defer st.Close()
+
+		visited := 0
+		st.ForEach(func(dropzone.ItemSummary) bool {
+			visited++
+			st.Clear()
+			return true
+		})
+		if visited != 1 || st.Len() != 0 {
+			t.Fatalf("Clear inside ForEach: visited=%d len=%d, want 1 and 0", visited, st.Len())
+		}
+	})
+
+	t.Run("remove-inside-callback", func(t *testing.T) {
+		st := dropzone.NewStateWithItems([]dropzone.Item{
+			{ID: "a", Name: "a.txt", Size: 1},
+			{ID: "b", Name: "b.txt", Size: 2},
+			{ID: "c", Name: "c.txt", Size: 3},
+		})
+		defer st.Close()
+
+		visited := 0
+		st.ForEach(func(it dropzone.ItemSummary) bool {
+			visited++
+			st.Remove(it.ID)
+			return true
+		})
+		if visited != 1 || st.Len() != 2 {
+			t.Fatalf("Remove inside ForEach: visited=%d len=%d, want 1 and 2", visited, st.Len())
+		}
+	})
+
+	t.Run("close-inside-callback", func(t *testing.T) {
+		st := dropzone.NewStateWithItems([]dropzone.Item{
+			{ID: "a", Name: "a.txt", Size: 1},
+			{ID: "b", Name: "b.txt", Size: 2},
+		})
+
+		visited := 0
+		st.ForEach(func(dropzone.ItemSummary) bool {
+			visited++
+			st.Close()
+			return true
+		})
+		if visited != 1 || st.Len() != 0 {
+			t.Fatalf("Close inside ForEach: visited=%d len=%d, want 1 and 0", visited, st.Len())
+		}
+	})
+}
+
+func TestCorruptClipboardPNGRefusedWithNotice(t *testing.T) {
+	validPNG := encodeSamplePNG(t, 16, 16, color.RGBA{R: 52, G: 120, B: 210, A: 255})
+	truncatedPNG := append([]byte(nil), validPNG[:len(validPNG)-12]...)
+	garbagePNG := []byte("not-a-valid-png-payload")
+	oversizedValidPNG := encodeSamplePNG(t, 4200, 4, color.RGBA{R: 20, G: 160, B: 90, A: 255})
+
+	// 1. Synchronous PreparePNGBytes and AddPNGBytes reject garbage and truncated PNGs with localized error.
+	for _, tc := range []struct {
+		name    string
+		payload []byte
+		locale  string
+		want    string
+	}{
+		{name: "garbage-en", payload: garbagePNG, locale: "en", want: "Clipboard image is invalid"},
+		{name: "truncated-en", payload: truncatedPNG, locale: "en", want: "Clipboard image is invalid"},
+		{name: "garbage-zh", payload: garbagePNG, locale: "zh-Hans", want: "剪贴板图片无效或已损坏"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, ok := dropzone.PreparePNGBytes("", tc.payload, tc.locale); ok {
+				t.Fatalf("PreparePNGBytes accepted %s payload", tc.name)
+			}
+			st := dropzone.NewState()
+			defer st.Close()
+			st.Configure(dropzone.Rules{Locale: tc.locale})
+			seqBefore := st.ErrorSeq()
+			if _, ok := st.AddPNGBytes("", tc.payload); ok {
+				t.Fatalf("AddPNGBytes accepted %s payload", tc.name)
+			}
+			if st.Len() != 0 || !strings.Contains(st.Error(), tc.want) || st.ErrorSeq() <= seqBefore {
+				t.Fatalf("AddPNGBytes %s: len=%d err=%q seq=%d->%d, want substring %q",
+					tc.name, st.Len(), st.Error(), seqBefore, st.ErrorSeq(), tc.want)
+			}
+		})
+	}
+
+	// 2. Async clipboard paste: corrupt PNG-only is refused with notice; mixed corrupt PNG+Text falls back to TextInput;
+	// oversized valid PNG still attaches without a thumbnail.
+	st := dropzone.NewState()
+	defer st.Close()
+	var svc ui.Services
+	draft := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		svc = c.Services()
+		st.Sync(c, dropzone.Options{})
+		ui.TextInput(c, &draft).Label("Composer input").FillWidth()
+	}, 640, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click("Composer input"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, payload := range [][]byte{garbagePNG, truncatedPNG} {
+		seqBefore := st.ErrorSeq()
+		tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, payload))))
+		if !st.PasteClipboard(svc, false) {
+			t.Fatal("PasteClipboard did not consume PNG-only clipboard")
+		}
+		if !st.FlushAsync() {
+			t.Fatal("FlushAsync should report state change when refusing corrupt PNG")
+		}
+		if st.Len() != 0 || !strings.Contains(st.Error(), "Clipboard image is invalid") || st.ErrorSeq() <= seqBefore {
+			t.Fatalf("corrupt PNG paste did not surface refusal: len=%d err=%q seq=%d->%d",
+				st.Len(), st.Error(), seqBefore, st.ErrorSeq())
+		}
+	}
+
+	// Mixed corrupt PNG + Text with allowWithText=false falls back cleanly to text without dropzone error.
+	st.ClearError()
+	tt.SetClipboardData(transfer.New(transfer.NewItem(
+		transfer.Bytes(transfer.Text, []byte("fallback text")),
+		transfer.Bytes(transfer.PNG, garbagePNG),
+	)))
+	if st.HasClipboardAttachment(svc, false) || st.PasteClipboard(svc, false) {
+		t.Fatal("mixed corrupt PNG+Text with allowWithText=false must yield to text paste")
+	}
+	tt.Key(ui.Cmd, ui.KeyV)
+	if draft != "fallback text" || st.Len() != 0 || st.Error() != "" {
+		t.Fatalf("mixed corrupt PNG+Text did not preserve clean text fallback: draft=%q len=%d err=%q",
+			draft, st.Len(), st.Error())
+	}
+
+	// Valid oversized PNG (dimensions above thumbnail decode cap) still attaches without a thumbnail.
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, oversizedValidPNG))))
+	if !st.PasteClipboard(svc, false) {
+		t.Fatal("PasteClipboard did not consume oversized valid PNG")
+	}
+	st.FlushAsync()
+	if st.Len() != 1 || st.Error() != "" {
+		t.Fatalf("oversized valid PNG should attach cleanly: len=%d err=%q", st.Len(), st.Error())
+	}
+	if sum := st.Summaries()[0]; sum.Thumbnail != nil || sum.MIMEType != "image/png" {
+		t.Fatalf("oversized valid PNG summary unexpected: %+v", sum)
+	}
+}

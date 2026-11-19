@@ -705,7 +705,9 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 
 			const padX = float32(10)
 			maxRight := float32(width) - padX + 0.5
-			for _, label := range []string{"Zoom out", "Zoom in", "Copy", "Remove", "Close image viewer"} {
+			controls := []string{"Zoom out", "Zoom in", "Fit to window", "Actual size", "Copy", "Remove", "Close image viewer"}
+			boxes := make(map[string]ui.Rect, len(controls))
+			for _, label := range controls {
 				box, ok := tt.Find(label)
 				if !ok {
 					t.Fatalf("toolbar control %q missing at width=%d", label, width)
@@ -714,10 +716,16 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 					t.Fatalf("toolbar control %q out of viewport bounds at width=%d: box=%+v (allowed [%.1f, %.1f])",
 						label, width, box, padX, maxRight)
 				}
+				boxes[label] = box
 			}
-			// Secondary Fit / 1:1 buttons collapse when narrow + caller actions so the capsule stays compact.
-			if _, ok := tt.Find("Fit to window"); ok {
-				t.Fatalf("expected Fit preset button to collapse on narrow viewport %d with caller actions", width)
+			for i := 0; i < len(controls); i++ {
+				for j := i + 1; j < len(controls); j++ {
+					a, b := boxes[controls[i]], boxes[controls[j]]
+					if rectsOverlap(a, b) {
+						t.Fatalf("toolbar controls %q and %q overlap at width=%d: a=%+v b=%+v",
+							controls[i], controls[j], width, a, b)
+					}
+				}
 			}
 
 			// Footer metadata and title must stay inside the viewport margins too.
@@ -729,7 +737,19 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 				t.Fatalf("footer metadata escaped narrow viewport %d: box=%+v", width, metaBox)
 			}
 
-			// Caller actions remain interactive.
+			// Caller actions and Fit/1:1 presets remain interactive via pointer.
+			if err := tt.Click("Actual size"); err != nil {
+				t.Fatal(err)
+			}
+			if state.IsFitted() {
+				t.Fatalf("Actual size (1:1) button did not zoom to 1:1 at width=%d", width)
+			}
+			if err := tt.Click("Fit to window"); err != nil {
+				t.Fatal(err)
+			}
+			if !state.IsFitted() {
+				t.Fatalf("Fit to window button did not reset viewport at width=%d", width)
+			}
 			if err := tt.Click("Copy"); err != nil {
 				t.Fatal(err)
 			}
@@ -741,6 +761,86 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNarrowViewportWideCallerActionsDoNotOverlapClose(t *testing.T) {
+	for _, width := range []int{360, 480} {
+		t.Run(fmt.Sprintf("%dw", width), func(t *testing.T) {
+			var state imageviewer.State
+			state.Open(imageviewer.Item{
+				Origin: imageviewer.Origin{Window: "w", Source: "wide-actions", Item: "img-1"},
+				Image:  solidBitmap(1200, 800),
+				Title:  "Wide actions specimen",
+			})
+			actionA, actionB := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				imageviewer.Viewer(c, &state, imageviewer.Options{
+					ReduceMotion: true,
+					Actions: func() {
+						c.Key("act-a")
+						button.StyleButton(c, ui.Button(c, "Download Full"), button.ButtonStyle{
+							Variant: button.Quiet,
+							Size:    button.Small,
+						}).Width(144).Shrink(0).OnClick(func() { actionA++ })
+						c.Key("act-b")
+						button.StyleButton(c, ui.Button(c, "Copy Markdown"), button.ButtonStyle{
+							Variant: button.Quiet,
+							Size:    button.Small,
+						}).Width(144).Shrink(0).OnClick(func() { actionB++ })
+					},
+				})
+			}, width, 640)
+			tt.SetLocale("en")
+			tt.Advance(250 * time.Millisecond)
+
+			const padX = float32(10)
+			maxRight := float32(width) - padX + 0.5
+			labels := []string{"Zoom out", "Zoom in", "Fit to window", "Actual size", "Download Full", "Copy Markdown", "Close image viewer"}
+			boxes := make(map[string]ui.Rect, len(labels))
+			for _, label := range labels {
+				box, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("width=%d: missing control %q", width, label)
+				}
+				if box.X < padX-0.5 || box.X+box.W > maxRight || box.W <= 0 || box.H <= 0 {
+					t.Fatalf("width=%d: control %q out of bounds: box=%+v", width, label, box)
+				}
+				boxes[label] = box
+			}
+			for i := 0; i < len(labels); i++ {
+				for j := i + 1; j < len(labels); j++ {
+					if rectsOverlap(boxes[labels[i]], boxes[labels[j]]) {
+						t.Fatalf("width=%d: controls %q (%+v) and %q (%+v) overlap",
+							width, labels[i], boxes[labels[i]], labels[j], boxes[labels[j]])
+					}
+				}
+			}
+			if tt.FramePending() {
+				t.Fatalf("width=%d: stacked toolbar did not settle", width)
+			}
+			if err := tt.Click("Download Full"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("Copy Markdown"); err != nil {
+				t.Fatal(err)
+			}
+			if actionA != 1 || actionB != 1 {
+				t.Fatalf("width=%d: wide actions did not fire: a=%d b=%d", width, actionA, actionB)
+			}
+			if err := tt.Click("Close image viewer"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(250 * time.Millisecond)
+			if state.IsOpen() {
+				t.Fatalf("width=%d: Close button did not dismiss viewer", width)
+			}
+		})
+	}
+}
+
+func rectsOverlap(a, b ui.Rect) bool {
+	return a.X < b.X+b.W-0.5 && a.X+a.W > b.X+0.5 && a.Y < b.Y+b.H-0.5 && a.Y+a.H > b.Y+0.5
 }
 
 func TestTransparentImageCanvasMatte(t *testing.T) {

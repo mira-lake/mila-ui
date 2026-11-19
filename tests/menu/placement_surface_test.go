@@ -40,6 +40,55 @@ func TestStyleMenuPanelPreservesExplicitUpwardAnchor(t *testing.T) {
 	}
 }
 
+func TestStyleMenuPanelTracksSameAxisPlacementChange(t *testing.T) {
+	open, above := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(20).Justify(ui.Center).AlignItems(ui.Start).Children(func() {
+			m := button.MenuButton(c, &open, "Actions", button.ButtonOptions{})
+			m.Popup(func(panel ui.Element) {
+				if above {
+					panel.AttachTo(m.Trigger, ui.AnchorTopStart, ui.AnchorBottomStart)
+				} else {
+					panel.AttachTo(m.Trigger, ui.AnchorBottomStart, ui.AnchorTopStart)
+				}
+				menu.StyleMenuPanel(c, panel).Label("Dynamic")
+				menu.StyleMenuItem(c, m.Item()).Label("Open").Children(func() { ui.Text(c, "Open") })
+			})
+		})
+	}, 520, 320)
+
+	menuClick(t, tt, "Actions")
+	tt.Frame()
+	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+	panel := menuAccess(t, tt, ui.RoleMenu, "Dynamic").Bounds
+	if gap := panel.Y - (trigger.Y + trigger.H); math.Abs(float64(gap-4)) > 0.2 {
+		t.Fatalf("initial below placement drifted: trigger=%v panel=%v gap=%g", trigger, panel, gap)
+	}
+
+	// Switch from below to above on the same vertical axis while open.
+	above = true
+	for frame := 0; frame < 3; frame++ {
+		tt.Frame()
+		trigger = menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+		panel = menuAccess(t, tt, ui.RoleMenu, "Dynamic").Bounds
+		if gap := trigger.Y - (panel.Y + panel.H); math.Abs(float64(gap-4)) > 0.2 {
+			t.Fatalf("frame %d: switching to above left stale gap: trigger=%v panel=%v gap=%g", frame, trigger, panel, gap)
+		}
+	}
+
+	// Switch back from above to below while still open.
+	above = false
+	for frame := 0; frame < 3; frame++ {
+		tt.Frame()
+		trigger = menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+		panel = menuAccess(t, tt, ui.RoleMenu, "Dynamic").Bounds
+		if gap := panel.Y - (trigger.Y + trigger.H); math.Abs(float64(gap-4)) > 0.2 {
+			t.Fatalf("frame %d: switching back to below left stale gap: trigger=%v panel=%v gap=%g", frame, trigger, panel, gap)
+		}
+	}
+}
+
 func TestDropdownMenuAboveClampsHeightInShortViewport(t *testing.T) {
 	items := make([]menu.MenuEntry, 16)
 	for i := range items {

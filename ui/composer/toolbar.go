@@ -25,7 +25,8 @@ func buildToolbar(
 	o Options,
 	status Status,
 	mode SendMode,
-	hasAttachments bool,
+	draftEmpty bool,
+	preparing bool,
 	palette composerPalette,
 	narrow bool,
 	reduced bool,
@@ -64,7 +65,7 @@ func buildToolbar(
 			if o.Voice.Enabled {
 				renderVoiceRecorder(c, o, toolbarRect, gap, reduced)
 			}
-			renderSendButton(c, state, o, status, mode, hasAttachments, reduced, submit)
+			renderSendButton(c, o, status, mode, draftEmpty, preparing, reduced, submit)
 		})
 	})
 }
@@ -218,23 +219,24 @@ func renderVoiceRecorder(c *ui.Context, o Options, toolbarRect ui.Rect, gap floa
 	})
 }
 
-func renderSendButton(c *ui.Context, state *State, o Options, status Status, mode SendMode, hasAttachments, reduced bool, submit func()) {
-	draftEmpty := state.DraftEmpty(hasAttachments)
+func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, draftEmpty, preparing, reduced bool, submit func()) {
 	sendStatus := button.SendIdle
 	var labels button.SendButtonLabels
 	switch {
 	case status == StatusSubmitting:
 		sendStatus = button.SendSubmitting
-	case status == StatusStreaming && draftEmpty:
+	case status == StatusStreaming && draftEmpty && !preparing:
 		sendStatus = button.SendStreaming
 	default:
 		sendStatus = button.SendIdle
-		if status == StatusStreaming && !draftEmpty {
+		if preparing {
+			labels.Send = i18n.Text(c, "composerAttachmentPreparing", nil)
+		} else if status == StatusStreaming && !draftEmpty {
 			labels.Send = sendActionLabel(c, mode)
 		}
 	}
 	var onSend, onStop func()
-	if sendStatus == button.SendIdle && !o.Disabled && !o.ReadOnly && !draftEmpty && status != StatusSubmitting && o.OnSubmit != nil {
+	if sendStatus == button.SendIdle && !preparing && !o.Disabled && !o.ReadOnly && !draftEmpty && status != StatusSubmitting && o.OnSubmit != nil {
 		onSend = submit
 	}
 	if sendStatus == button.SendStreaming && !o.Disabled && o.OnStop != nil {
@@ -243,8 +245,8 @@ func renderSendButton(c *ui.Context, state *State, o Options, status Status, mod
 	c.Key("send-action")
 	button.SendButton(c, button.SendButtonOptions{
 		Status:       sendStatus,
-		Empty:        draftEmpty,
-		Disabled:     o.Disabled || (o.ReadOnly && sendStatus != button.SendStreaming),
+		Empty:        draftEmpty && !preparing,
+		Disabled:     o.Disabled || (preparing && sendStatus != button.SendStreaming) || (o.ReadOnly && sendStatus != button.SendStreaming),
 		ReduceMotion: reduced,
 		Size:         button.Small,
 		Shape:        button.SendRound,

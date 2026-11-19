@@ -48,7 +48,8 @@ type ParserConfig struct {
 }
 
 // ActiveTrigger describes an active symbol-triggered completion span ending at
-// the current caret position.
+// the current caret position. ReplaceByteEnd and ReplaceRuneEnd extend to the
+// right token boundary when the caret sits in the middle of an existing token.
 type ActiveTrigger struct {
 	Kind           TriggerKind
 	Rune           rune
@@ -60,6 +61,8 @@ type ActiveTrigger struct {
 	ByteEnd        int
 	RuneStart      int
 	RuneEnd        int
+	ReplaceByteEnd int
+	ReplaceRuneEnd int
 }
 
 // LeadingCommand describes a slash command parsed from the start of a draft,
@@ -96,10 +99,11 @@ func DefaultTriggers() []TriggerSpec {
 			Rune: '@',
 		},
 		{
-			Kind:             TriggerEntity,
-			Rune:             '#',
-			RejectDoubleRune: true,
-			RejectSpaceAfter: true,
+			Kind:              TriggerEntity,
+			Rune:              '#',
+			AllowSpaceInQuery: true,
+			RejectDoubleRune:  true,
+			RejectSpaceAfter:  true,
 		},
 		{
 			Kind: TriggerSkill,
@@ -182,9 +186,22 @@ func ParseTrigger(text string, caretRune int) (ActiveTrigger, bool) {
 	return defaultParser.ParseTrigger(text, caretRune)
 }
 
+// ParseTriggerWithRefs parses an active trigger at caretRune using the default
+// parser while ignoring trigger symbols owned by already-tracked references.
+func ParseTriggerWithRefs(text string, caretRune int, refs []TrackedRef) (ActiveTrigger, bool) {
+	return defaultParser.ParseTriggerWithRefs(text, caretRune, refs)
+}
+
 // ParseTrigger inspects text at caretRune (a 0-based rune index) and returns
 // the active completion trigger immediately preceding the caret, if any.
 func (p *Parser) ParseTrigger(text string, caretRune int) (ActiveTrigger, bool) {
+	return p.ParseTriggerWithRefs(text, caretRune, nil)
+}
+
+// ParseTriggerWithRefs inspects text at caretRune (a 0-based rune index) and
+// returns the active completion trigger immediately preceding the caret, while
+// ensuring committed TrackedRef spans followed by prose never reopen a trigger.
+func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []TrackedRef) (ActiveTrigger, bool) {
 	p = p.effective()
 	if text == "" || caretRune <= 0 {
 		return ActiveTrigger{}, false
@@ -209,24 +226,29 @@ func (p *Parser) ParseTrigger(text string, caretRune int) (ActiveTrigger, bool) 
 		if spec, ok := p.byRune[r]; ok {
 			if (!sawSpace || spec.AllowSpaceInQuery) && p.validTriggerAt(text, startByte, pos, spec) {
 				rawQuery := text[pos:caretByte]
-				query := rawQuery
-				categoryFilter := ""
-				variantHint := ""
-				if spec.Kind == TriggerEntity {
-					categoryFilter, query, variantHint = parseEntityQuery(rawQuery, p.categoryPrefixes)
+				if !triggerOwnedByTrackedRef(startByte, refs) && (!sawSpace || validSpaceQuery(rawQuery)) {
+					query := rawQuery
+					categoryFilter := ""
+					variantHint := ""
+					if spec.Kind == TriggerEntity {
+						categoryFilter, query, variantHint = parseEntityQuery(rawQuery, p.categoryPrefixes)
+					}
+					replaceByteEnd, replaceRuneEnd := scanReplaceEnd(text, caretByte, clampedRune, spec.Kind)
+					return ActiveTrigger{
+						Kind:           spec.Kind,
+						Rune:           spec.Rune,
+						RawQuery:       rawQuery,
+						Query:          query,
+						CategoryFilter: categoryFilter,
+						VariantHint:    variantHint,
+						ByteStart:      startByte,
+						ByteEnd:        caretByte,
+						RuneStart:      startRune,
+						RuneEnd:        clampedRune,
+						ReplaceByteEnd: replaceByteEnd,
+						ReplaceRuneEnd: replaceRuneEnd,
+					}, true
 				}
-				return ActiveTrigger{
-					Kind:           spec.Kind,
-					Rune:           spec.Rune,
-					RawQuery:       rawQuery,
-					Query:          query,
-					CategoryFilter: categoryFilter,
-					VariantHint:    variantHint,
-					ByteStart:      startByte,
-					ByteEnd:        caretByte,
-					RuneStart:      startRune,
-					RuneEnd:        clampedRune,
-				}, true
 			}
 		}
 
@@ -242,6 +264,127 @@ func (p *Parser) ParseTrigger(text string, caretRune int) (ActiveTrigger, bool) 
 	}
 
 	return ActiveTrigger{}, false
+}
+
+// ValidateTrigger reports whether trig still matches text at exact UTF-8 rune
+// boundaries before applying a completion or executing an instant command.
+func ValidateTrigger(text string, trig ActiveTrigger) bool {
+	if trig.Rune == 0 || trig.ByteStart < 0 || trig.ByteEnd < trig.ByteStart || trig.ByteEnd > len(text) {
+		return false
+	}
+	if !isUTF8Boundary(text, trig.ByteStart) || !isUTF8Boundary(text, trig.ByteEnd) {
+		return false
+	}
+	expected := string(trig.Rune) + trig.RawQuery
+	if text[trig.ByteStart:trig.ByteEnd] != expected {
+		return false
+	}
+	if trig.ReplaceByteEnd != 0 {
+		if trig.ReplaceByteEnd < trig.ByteEnd || trig.ReplaceByteEnd > len(text) || !isUTF8Boundary(text, trig.ReplaceByteEnd) {
+			return false
+		}
+	}
+	return true
+}
+
+func triggerOwnedByTrackedRef(startByte int, refs []TrackedRef) bool {
+	for _, ref := range refs {
+		if ref.ByteEnd > ref.ByteStart && startByte >= ref.ByteStart && startByte < ref.ByteEnd {
+			return true
+		}
+	}
+	return false
+}
+
+// validSpaceQuery rejects obvious prose continuations when a trigger allows
+// multi-token space queries (such as double whitespace, tabs, completed
+// "#token(variant) prose", or clause punctuation followed by space).
+func validSpaceQuery(rawQuery string) bool {
+	if rawQuery == "" {
+		return true
+	}
+	var prev rune
+	for i, r := range rawQuery {
+		if r == '\t' || r == '\n' || r == '\r' {
+			return false
+		}
+		if i > 0 && unicode.IsSpace(r) {
+			if unicode.IsSpace(prev) {
+				return false
+			}
+			if prev == ')' || prev == ']' || prev == '}' || prev == ',' || prev == ';' || prev == '!' || prev == '?' || prev == '.' ||
+				prev == '，' || prev == '。' || prev == '；' || prev == '！' || prev == '？' || prev == '）' {
+				return false
+			}
+		}
+		prev = r
+	}
+	return true
+}
+
+func scanReplaceEnd(text string, caretByte, caretRune int, kind TriggerKind) (int, int) {
+	pos := caretByte
+	runePos := caretRune
+	for pos < len(text) {
+		r, size := utf8.DecodeRuneInString(text[pos:])
+		if unicode.IsSpace(r) || r == '\n' || r == '\r' {
+			break
+		}
+		if r == '.' {
+			after := pos + size
+			if after >= len(text) {
+				break
+			}
+			nextR, _ := utf8.DecodeRuneInString(text[after:])
+			if unicode.IsSpace(nextR) || isSimpleTrailingPunct(nextR) {
+				break
+			}
+		}
+		if isReplaceStopRune(r, kind) {
+			break
+		}
+		pos += size
+		runePos++
+	}
+	return pos, runePos
+}
+
+func isReplaceStopRune(r rune, kind TriggerKind) bool {
+	if kind == TriggerEntity && r == ':' {
+		return false
+	}
+	if isSimpleTrailingPunct(r) {
+		return true
+	}
+	switch r {
+	case '(', '[', '{', '<', '>', '`', '（', '「', '『', '【', '《', '〈':
+		return true
+	default:
+		return false
+	}
+}
+
+func isUTF8Boundary(s string, off int) bool {
+	if off == 0 || off == len(s) {
+		return true
+	}
+	if off < 0 || off > len(s) {
+		return false
+	}
+	return utf8.RuneStart(s[off])
+}
+
+func clampToRuneBoundary(s string, off int) int {
+	if off <= 0 {
+		return 0
+	}
+	if off >= len(s) {
+		return len(s)
+	}
+	for off > 0 && !utf8.RuneStart(s[off]) {
+		off--
+	}
+	return off
 }
 
 // DetectLeadingCommand parses a slash command from the start of draft text.

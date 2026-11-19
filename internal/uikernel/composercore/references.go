@@ -42,17 +42,226 @@ type byteRange struct {
 	end   int
 }
 
+// CloneTrackedRefs returns a deep copy of refs (including Meta maps).
+func CloneTrackedRefs(refs []TrackedRef) []TrackedRef {
+	if len(refs) == 0 {
+		return nil
+	}
+	out := make([]TrackedRef, len(refs))
+	for i, r := range refs {
+		r.Meta = cloneMeta(r.Meta)
+		out[i] = r
+	}
+	return out
+}
+
+// ValidateRefs validates refs directly against text using each reference's
+// recorded ByteStart/ByteEnd (or RuneStart/RuneEnd when byte offsets are unset),
+// dropping entries whose text slice does not match Token at valid token
+// boundaries or that overlap an earlier valid reference.
+func ValidateRefs(text string, refs []TrackedRef) []TrackedRef {
+	if text == "" || len(refs) == 0 {
+		return nil
+	}
+	totalRunes := utf8.RuneCountInString(text)
+	type indexedRef struct {
+		ref   TrackedRef
+		start int
+		end   int
+		index int
+	}
+	candidates := make([]indexedRef, 0, len(refs))
+	for i, ref := range refs {
+		if ref.Token == "" {
+			continue
+		}
+		start, end := ref.ByteStart, ref.ByteEnd
+		if end <= start && ref.RuneEnd > ref.RuneStart {
+			rs := max(0, min(ref.RuneStart, totalRunes))
+			re := max(rs, min(ref.RuneEnd, totalRunes))
+			start, _ = runeToByteOffset(text, rs)
+			end, _ = runeToByteOffset(text, re)
+		}
+		if start < 0 || end > len(text) || start >= end {
+			continue
+		}
+		if !isUTF8Boundary(text, start) || !isUTF8Boundary(text, end) {
+			continue
+		}
+		if text[start:end] != ref.Token {
+			continue
+		}
+		if !validRefBoundaries(text, start, end, ref.Trigger) {
+			continue
+		}
+		candidates = append(candidates, indexedRef{ref: ref, start: start, end: end, index: i})
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].start != candidates[j].start {
+			return candidates[i].start < candidates[j].start
+		}
+		if candidates[i].end != candidates[j].end {
+			return candidates[i].end < candidates[j].end
+		}
+		return candidates[i].index < candidates[j].index
+	})
+	claimed := make([]byteRange, 0, len(candidates))
+	out := make([]TrackedRef, 0, len(candidates))
+	for _, c := range candidates {
+		br := byteRange{start: c.start, end: c.end}
+		if overlapsAny(br, claimed) {
+			continue
+		}
+		claimed = append(claimed, br)
+		updated := c.ref
+		updated.Meta = cloneMeta(c.ref.Meta)
+		updated.ByteStart = c.start
+		updated.ByteEnd = c.end
+		updated.RuneStart = byteToRuneOffset(text, c.start)
+		updated.RuneEnd = byteToRuneOffset(text, c.end)
+		out = append(out, updated)
+	}
+	return out
+}
+
+// ReconcileRefsAfterEdit reconciles prev against a text transition from oldText
+// to newText using common prefix/suffix edit-range diffing. References strictly
+// before or after the edited span are shifted and validated; references
+// intersecting the edited span are dropped. When an edit is string-ambiguous
+// (for example deleting one of two identical adjacent "#same " tokens),
+// newCaretRune (>= 0) disambiguates the edit position; if edit provenance is
+// unavailable (newCaretRune < 0), ambiguous bindings are dropped rather than
+// misattributing surviving tokens.
+func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []TrackedRef) []TrackedRef {
+	if newText == "" || len(prev) == 0 {
+		return nil
+	}
+	if oldText == "" {
+		return ReconcileRefs(newText, prev)
+	}
+	if oldText == newText {
+		return ValidateRefs(newText, prev)
+	}
+
+	maxPrefix := 0
+	for maxPrefix < len(oldText) && maxPrefix < len(newText) {
+		r1, s1 := utf8.DecodeRuneInString(oldText[maxPrefix:])
+		r2, s2 := utf8.DecodeRuneInString(newText[maxPrefix:])
+		if r1 != r2 || s1 != s2 {
+			break
+		}
+		maxPrefix += s1
+	}
+	maxSuffix := 0
+	for maxSuffix < len(oldText) && maxSuffix < len(newText) {
+		r1, s1 := utf8.DecodeLastRuneInString(oldText[:len(oldText)-maxSuffix])
+		r2, s2 := utf8.DecodeLastRuneInString(newText[:len(newText)-maxSuffix])
+		if r1 != r2 || s1 != s2 {
+			break
+		}
+		maxSuffix += s1
+	}
+
+	minLen := min(len(oldText), len(newText))
+	delta := len(newText) - len(oldText)
+
+	var beforeLimit, afterLimit int
+	resolved := false
+	if maxPrefix+maxSuffix <= minLen {
+		beforeLimit = maxPrefix
+		afterLimit = len(oldText) - maxSuffix
+		resolved = true
+	} else {
+		minEditStart := minLen - maxSuffix
+		maxEditStart := maxPrefix
+		if newCaretRune >= 0 {
+			caretByte, _ := runeToByteOffset(newText, newCaretRune)
+			if delta < 0 {
+				delLen := -delta
+				if caretByte >= minEditStart && caretByte <= maxEditStart {
+					beforeLimit = caretByte
+					afterLimit = caretByte + delLen
+					resolved = true
+				}
+			} else if delta > 0 {
+				insLen := delta
+				if caretByte >= minEditStart+insLen && caretByte <= maxEditStart+insLen {
+					beforeLimit = caretByte - insLen
+					afterLimit = beforeLimit
+					resolved = true
+				}
+			}
+		}
+		if !resolved {
+			beforeLimit = minEditStart
+			if delta < 0 {
+				afterLimit = maxEditStart - delta
+			} else {
+				afterLimit = maxEditStart
+			}
+		}
+	}
+
+	oldTotalRunes := utf8.RuneCountInString(oldText)
+	shifted := make([]TrackedRef, 0, len(prev))
+	for _, ref := range prev {
+		if ref.Token == "" {
+			continue
+		}
+		start, end := ref.ByteStart, ref.ByteEnd
+		if end <= start && ref.RuneEnd > ref.RuneStart {
+			rs := max(0, min(ref.RuneStart, oldTotalRunes))
+			re := max(rs, min(ref.RuneEnd, oldTotalRunes))
+			start, _ = runeToByteOffset(oldText, rs)
+			end, _ = runeToByteOffset(oldText, re)
+		}
+		if start < 0 || end > len(oldText) || start >= end {
+			continue
+		}
+
+		if end <= beforeLimit {
+			cand := ref
+			cand.ByteStart = start
+			cand.ByteEnd = end
+			shifted = append(shifted, cand)
+			continue
+		}
+		if start >= afterLimit {
+			cand := ref
+			cand.ByteStart = start + delta
+			cand.ByteEnd = end + delta
+			shifted = append(shifted, cand)
+			continue
+		}
+		// Intersects edited or ambiguous span: drop cleanly.
+	}
+
+	return ValidateRefs(newText, shifted)
+}
+
 // ReconcileRefs reconciles previously tracked references against the current
-// draft text after arbitrary user edits.
+// draft text when prior edit provenance is unavailable.
 //
 // Each TrackedRef whose exact Token still appears at a valid token boundary is
 // retained with updated byte and rune offsets. Any reference whose token was
 // edited, broken, or deleted is dropped so stale metadata never leaks into
-// submission payloads. Duplicate identical tokens are matched deterministically
-// in document order without overlapping spans.
+// submission payloads. If multiple references share an identical token and
+// fewer valid occurrences remain in text without edit provenance, those
+// ambiguous bindings are dropped rather than risking wrong-entity attribution.
 func ReconcileRefs(text string, prev []TrackedRef) []TrackedRef {
 	if text == "" || len(prev) == 0 {
 		return nil
+	}
+
+	type tokenKey struct {
+		trigger TriggerKind
+		token   string
+	}
+	tokenCounts := make(map[tokenKey]int, len(prev))
+	for _, r := range prev {
+		if r.Token != "" {
+			tokenCounts[tokenKey{trigger: r.Trigger, token: r.Token}]++
+		}
 	}
 
 	type orderedRef struct {
@@ -79,6 +288,9 @@ func ReconcileRefs(text string, prev []TrackedRef) []TrackedRef {
 			continue
 		}
 		occ := findValidTokenOccurrences(text, ref.Token, ref.Trigger)
+		if count := tokenCounts[tokenKey{trigger: ref.Trigger, token: ref.Token}]; count > 1 && len(occ) < count {
+			continue
+		}
 		bestIdx := -1
 		bestDist := 0
 		for idx, span := range occ {

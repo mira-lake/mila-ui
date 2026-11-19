@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/png"
 	"io"
 	"math"
 	"os"
@@ -269,10 +270,10 @@ const (
 )
 
 type asyncPreparedBatch struct {
-	candidates  []Candidate
-	lease       *preparationLease
-	ready       bool
-	foldersOnly bool
+	candidates []Candidate
+	lease      *preparationLease
+	ready      bool
+	errorKey   string
 }
 
 // State owns the local selection, validation feedback, preview bitmap lifetimes,
@@ -280,6 +281,7 @@ type asyncPreparedBatch struct {
 // Retain one State per component instance on its owning window and call Close when disposed.
 type State struct {
 	items        []Item
+	itemsGen     uint64
 	ownedThumbs  map[*ui.Bitmap]int // Number of selected rows using each managed bitmap.
 	cancels      map[string]func()
 	rules        Rules
@@ -384,16 +386,22 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 	return candidates, skippedDirs
 }
 
-// PreparePNGBytes clones pngData and decodes a bounded preview bitmap without touching
-// UI state, making it safe to run on a background worker goroutine.
+// PreparePNGBytes clones pngData, validates that it is a decodable PNG image,
+// and decodes a bounded preview bitmap without touching UI state, making it safe
+// to run on a background worker goroutine.
 func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, bool) {
-	return preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil)
+	cand, ok, _ := preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil)
+	return cand, ok
 }
 
 // pngData is owned by the caller; public callers clone before entering here.
-func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, lease *preparationLease) (Candidate, bool) {
+func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, lease *preparationLease) (Candidate, bool, bool) {
 	if len(pngData) == 0 || lease.canceled() {
-		return Candidate{}, false
+		return Candidate{}, false, false
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(pngData))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return Candidate{}, false, true
 	}
 	if locale == "" {
 		locale = "zh-Hans"
@@ -404,7 +412,18 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 	}
 	var bmp *ui.Bitmap
 	if MatchesAccept(rules.Accept, trimmed, "image/png") && (rules.MaxSize <= 0 || int64(len(pngData)) <= rules.MaxSize) {
-		bmp = decodeBoundedBitmapReserved(pngData, lease)
+		if len(pngData) <= maxThumbnailDecodeBytes && validBitmapDimensions(cfg.Width, cfg.Height) {
+			if lease.canceled() {
+				return Candidate{}, false, false
+			}
+			if lease.reserve(int64(cfg.Width) * int64(cfg.Height) * 4) {
+				decoded, decErr := ui.DecodeBitmap(pngData)
+				if decErr != nil {
+					return Candidate{}, false, true
+				}
+				bmp = decoded
+			}
+		}
 	}
 	return Candidate{
 		Name:         trimmed,
@@ -415,7 +434,7 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 		Thumbnail:    bmp,
 		ownedThumb:   bmp != nil,
 		thumbChecked: true,
-	}, true
+	}, true, false
 }
 
 // Configure updates validation, locale, and host callbacks used by imperative State mutations.
@@ -494,13 +513,15 @@ func (s *State) Items() []Item {
 }
 
 // ForEach visits every selected item in display order without allocating or cloning
-// in-memory Data bytes. Iteration stops early when fn returns false.
+// in-memory Data bytes. Iteration stops early when fn returns false or if fn
+// structurally mutates the selection (for example via Clear, Remove, Replace, or Add*).
 func (s *State) ForEach(fn func(ItemSummary) bool) {
 	if s == nil || fn == nil {
 		return
 	}
-	for i := range s.items {
-		if !fn(itemSummary(&s.items[i])) {
+	gen := s.itemsGen
+	for i := 0; i < len(s.items); i++ {
+		if !fn(itemSummary(&s.items[i])) || s.itemsGen != gen {
 			return
 		}
 	}
@@ -660,8 +681,11 @@ func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
 	if s == nil || s.closed || len(pngData) == 0 {
 		return Item{}, false
 	}
-	cand, ok := PreparePNGBytes(name, pngData, s.effectiveLocale())
+	cand, ok, invalid := preparePNGBytes(name, bytes.Clone(pngData), s.effectiveLocale(), s.rules, nil)
 	if !ok {
+		if invalid {
+			s.SetError(s.msg("dropzoneInvalidClipboardImage", nil))
+		}
 		return Item{}, false
 	}
 	added := s.AddCandidates([]Candidate{cand})
@@ -861,6 +885,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 	} else {
 		s.items = append(s.items, added...)
 	}
+	s.itemsGen++
 	epoch := s.epoch
 	if single {
 		s.cancelAllUploads()
@@ -931,6 +956,7 @@ func (s *State) Remove(id string) bool {
 	}
 
 	s.items = slices.Delete(s.items, idx, idx+1)
+	s.itemsGen++
 	s.errText = ""
 	s.setAnnouncement(s.msg("dropzoneAnnounceRemoved", map[string]any{"name": removed.Name}))
 	if neighborID != "" {
@@ -1009,6 +1035,7 @@ func (s *State) Close() {
 	s.cancelPreparation()
 	s.releaseAllOwnedThumbs()
 	s.items = nil
+	s.itemsGen++
 	s.rules = Rules{}
 	s.cancelAllUploads()
 }
@@ -1037,12 +1064,12 @@ func (s *State) cancelPreparation() {
 	}
 }
 
-func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, prepared []Candidate, foldersOnly bool) {
+func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, prepared []Candidate, errorKey string) {
 	s.asyncMu.Lock()
 	current := !batch.lease.canceled()
 	if current {
 		batch.candidates = prepared
-		batch.foldersOnly = foldersOnly
+		batch.errorKey = errorKey
 		batch.ready = true
 	} else {
 		s.asyncMu.Unlock()
@@ -1083,8 +1110,8 @@ func (s *State) drainAsync() bool {
 		if len(batch.candidates) > 0 {
 			s.addCandidates(batch.candidates, true)
 			applied = true
-		} else if batch.foldersOnly {
-			s.SetError(s.msg("dropzoneFoldersUnsupported", nil))
+		} else if batch.errorKey != "" {
+			s.SetError(s.msg(batch.errorKey, nil))
 			applied = true
 		}
 		batch.lease.release()
@@ -1150,6 +1177,7 @@ func (s *State) setNormalizedItems(incoming []Item) {
 	s.ownedThumbs = nil
 	clear(s.items)
 	s.items = s.items[:0]
+	s.itemsGen++
 	// First pass: reserve all explicit non-empty IDs and advance nextID past any "dz-<n>" IDs
 	// so auto-generated IDs never collide with caller-supplied or restored items.
 	reserved := make(map[string]bool, len(incoming))

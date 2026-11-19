@@ -92,8 +92,9 @@ const (
 // send button. The host owns clearing the draft, recording history and
 // executing the request. References contains the reconciled structured
 // references still intact in Text at submission time; Attachments holds
-// zero-copy file summaries (raw bytes remain readable via dropzone.State.ItemData);
-// PastedSnippets holds a snapshot of active collapsed long-paste cards.
+// zero-copy file summaries (raw bytes remain readable via
+// SubmitEvent.AttachmentData or dropzone.State.ItemData); PastedSnippets holds
+// a snapshot of active collapsed long-paste cards.
 type SubmitEvent struct {
 	Text           string
 	Mode           SendMode
@@ -101,6 +102,19 @@ type SubmitEvent struct {
 	References     []Reference
 	Attachments    []dropzone.ItemSummary
 	PastedSnippets []PastedSnippet
+
+	attachmentData func(id string) ([]byte, bool)
+}
+
+// AttachmentData returns a cloned copy of the in-memory bytes stored for the
+// attachment matching id (such as clipboard PNG screenshots captured in default
+// zero-boilerplate attachment mode or caller-owned dropzone state). Call it
+// inside OnSubmit before clearing the attachment state.
+func (e SubmitEvent) AttachmentData(id string) ([]byte, bool) {
+	if e.attachmentData == nil {
+		return nil, false
+	}
+	return e.attachmentData(id)
 }
 
 // VoiceOptions configures the embedded sliding voice recorder inside the
@@ -124,6 +138,9 @@ type triggerSignature struct {
 
 // State holds caller-retained editing and UI state for one composer instance.
 // Retain one State per object and window. A zero-value State is ready to use.
+// Call Close when discarding a State that used default implicit attachments
+// (AttachmentOptions.Enabled with nil Files or ImageViewer) so pending
+// background preparation work and decoded thumbnails are released promptly.
 type State struct {
 	Text     string
 	SendMode SendMode
@@ -131,16 +148,20 @@ type State struct {
 	Expanded bool
 	History  []string
 
-	historyActive   bool
-	historyIndex    int
-	historyScratch  string
-	historyRecalled string
-	sendMenuOpen    bool
-	editorHandle    ui.Handle
-	hasPendingCaret bool
-	pendingCaret    int
+	historyActive      bool
+	historyIndex       int
+	historyScratch     string
+	historyScratchRefs []composercore.TrackedRef
+	historyRecalled    string
+	sendMenuOpen       bool
+	editorHandle       ui.Handle
+	editorLines        ui.TextLines
+	hasPendingCaret    bool
+	pendingCaret       int
 
+	lastText            string
 	refs                []composercore.TrackedRef
+	selectedCommand     *CompletionItem
 	lastVariants        map[string]string
 	activeVariants      map[string]string
 	completionOpen      bool
@@ -152,6 +173,7 @@ type State struct {
 	activeItemID        string
 	activeCategory      string
 	lastHoveredID       string
+	scrollToActive      bool
 
 	pastedSnippets      []PastedSnippet
 	nextSnippetID       uint64
@@ -163,6 +185,13 @@ type State struct {
 	lastDropErrorSeq    uint64
 	seenDropAnnounceSeq uint64
 	imageHandles        map[string]*ui.Handle
+	chipFocusHandles    map[string]*ui.Handle
+	pendingFocusID      string
+	pendingFocusEditor  bool
+	viewerItemID        string
+	viewerImage         ui.ImageSource
+	viewerFiles         *dropzone.State
+	viewerEpoch         uint64
 }
 
 // NewState allocates an initialized State ready to pass to Composer.
@@ -189,14 +218,105 @@ func (s *State) DraftEmpty(hasAttachments bool) bool {
 	return strings.TrimSpace(s.Text) == ""
 }
 
+// AttachmentData returns a cloned copy of the in-memory bytes stored for the
+// internally owned attachment matching id (when AttachmentOptions.Files is nil).
+// It returns nil, false when the item is missing or holds no in-memory bytes.
+func (s *State) AttachmentData(id string) ([]byte, bool) {
+	if s == nil || s.internalFiles == nil {
+		return nil, false
+	}
+	return s.internalFiles.ItemData(id)
+}
+
+// FlushAttachments waits for any in-flight background preparation on internally
+// owned attachment state (when AttachmentOptions.Files is nil) and applies
+// ready batches on the calling UI thread.
+func (s *State) FlushAttachments() bool {
+	if s == nil || s.internalFiles == nil {
+		return false
+	}
+	return s.internalFiles.FlushAsync()
+}
+
+// Close permanently disposes internally owned attachment and viewer resources
+// (canceling pending background preparation jobs and releasing owned thumbnails)
+// and resets transient UI state on s. Caller-owned dropzone.State and
+// imageviewer.State passed via AttachmentOptions remain caller-managed.
+func (s *State) Close() {
+	if s == nil {
+		return
+	}
+	if s.internalFiles != nil {
+		s.internalFiles.Close()
+		s.internalFiles = nil
+	}
+	if s.internalViewer != nil {
+		s.internalViewer.Close()
+		s.internalViewer = nil
+	}
+	s.pastedSnippets = nil
+	s.expandedSnippetID = ""
+	s.dragActive = false
+	s.lastDropError = ""
+	s.imageHandles = nil
+	s.chipFocusHandles = nil
+	s.pendingFocusID = ""
+	s.pendingFocusEditor = false
+	s.viewerItemID = ""
+	s.viewerImage = nil
+	s.viewerFiles = nil
+	s.viewerEpoch = 0
+	s.refs = nil
+	s.selectedCommand = nil
+	s.resetCompletionPopup()
+	s.ResetHistoryNavigation()
+}
+
+func composerHasEnabledFiles(o Options, files *dropzone.State) bool {
+	return o.Attachments.Enabled && files != nil && files.Len() > 0
+}
+
+func composerAttachmentsPreparing(o Options, files *dropzone.State) bool {
+	return o.Attachments.Enabled && files != nil && files.PendingAsync()
+}
+
+func composerDraftEmpty(state *State, text string, o Options, files *dropzone.State) bool {
+	if o.HasAttachments || composerHasEnabledFiles(o, files) {
+		return false
+	}
+	if state != nil && len(state.pastedSnippets) > 0 {
+		return false
+	}
+	return strings.TrimSpace(text) == ""
+}
+
 // References returns a clean copy of the currently reconciled structured
 // references still intact in Text.
 func (s *State) References() []Reference {
 	if s == nil || len(s.refs) == 0 {
 		return nil
 	}
-	reconciled := composercore.ReconcileRefs(s.Text, s.refs)
+	var reconciled []composercore.TrackedRef
+	if s.Text == s.lastText {
+		reconciled = composercore.ValidateRefs(s.Text, s.refs)
+	} else {
+		reconciled = composercore.ReconcileRefsAfterEdit(s.lastText, s.Text, -1, s.refs)
+	}
 	return toPublicReferences(reconciled)
+}
+
+func (s *State) reconcileRefsWithCaret(caretRune int) {
+	if s == nil {
+		return
+	}
+	if len(s.refs) > 0 {
+		if s.Text == s.lastText {
+			s.refs = composercore.ValidateRefs(s.Text, s.refs)
+		} else {
+			s.refs = composercore.ReconcileRefsAfterEdit(s.lastText, s.Text, caretRune, s.refs)
+		}
+	}
+	s.lastText = s.Text
 }
 
 // PastedSnippets returns a copy of the active collapsed long-paste cards
@@ -262,6 +382,7 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	if s.expandedSnippetID == id {
 		s.expandedSnippetID = ""
 	}
+	oldText := s.Text
 	if s.Text == "" {
 		s.Text = snip.Text
 	} else {
@@ -275,7 +396,8 @@ func (s *State) RestorePastedSnippet(id string) bool {
 		}
 		s.Text = s.Text + sep + snip.Text
 	}
-	s.refs = composercore.ReconcileRefs(s.Text, s.refs)
+	s.refs = composercore.ReconcileRefsAfterEdit(oldText, s.Text, -1, s.refs)
+	s.lastText = s.Text
 	s.ResetHistoryNavigation()
 	s.pendingCaret = utf8.RuneCountInString(s.Text)
 	s.hasPendingCaret = true
@@ -322,6 +444,7 @@ func (s *State) ResetHistoryNavigation() {
 	s.historyActive = false
 	s.historyIndex = 0
 	s.historyScratch = ""
+	s.historyScratchRefs = nil
 	s.historyRecalled = ""
 }
 
@@ -333,7 +456,9 @@ func (s *State) ClearDraft() {
 		return
 	}
 	s.Text = ""
+	s.lastText = ""
 	s.refs = nil
+	s.selectedCommand = nil
 	s.pastedSnippets = nil
 	s.expandedSnippetID = ""
 	s.lastDropError = ""
@@ -354,7 +479,29 @@ func (s *State) ReplaceDraft(text string) {
 		return
 	}
 	s.Text = text
+	s.lastText = text
 	s.refs = nil
+	s.selectedCommand = nil
+	s.resetCompletionPopup()
+	s.ResetHistoryNavigation()
+	s.pendingCaret = utf8.RuneCountInString(text)
+	s.hasPendingCaret = true
+}
+
+// ReplaceDraftWithReferences atomically overwrites Text with text and restores
+// refs as structured references validated against text. Each reference's
+// RuneStart/RuneEnd span is clamped to text bounds and checked for an exact
+// Token match at valid token boundaries; mismatched, invalid, or overlapping
+// references are filtered out. Any active completion popup and history
+// navigation are reset, and the caret moves to the end of text on the next build.
+func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
+	if s == nil {
+		return
+	}
+	s.Text = text
+	s.lastText = text
+	s.refs = restoreTrackedReferences(text, refs)
+	s.selectedCommand = nil
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
 	s.pendingCaret = utf8.RuneCountInString(text)
@@ -375,6 +522,7 @@ func (s *State) resetCompletionPopup() {
 	s.activeCategory = ""
 	s.activeVariants = nil
 	s.lastHoveredID = ""
+	s.scrollToActive = false
 }
 
 // Options configures one Composer build. All labels have localized defaults.

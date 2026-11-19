@@ -40,6 +40,18 @@ type composerFamily struct {
 	AttachmentsForm, AttachmentsModule, AttachmentsPreview composerAttachmentsDemo
 }
 
+func (f *composerFamily) close() {
+	for _, d := range []*composerDemo{&f.Form, &f.Module, &f.Preview} {
+		d.Composer.Close()
+	}
+	for _, d := range []*composerCompletionDemo{&f.CompletionForm, &f.CompletionModule, &f.CompletionPreview} {
+		d.Composer.Close()
+	}
+	for _, d := range []*composerAttachmentsDemo{&f.AttachmentsForm, &f.AttachmentsModule, &f.AttachmentsPreview} {
+		d.close()
+	}
+}
+
 func composerCopy(language, key string) string {
 	return galleryText(language, "composerShell"+key)
 }

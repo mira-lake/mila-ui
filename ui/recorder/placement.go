@@ -13,12 +13,20 @@ func slidePlacement(c *ui.Context, root ui.Element, o RecorderOptions, m *record
 		left, end = max(0, b.X), min(window, b.X+b.W)
 	}
 	// Bounds come from the committed frame. Remeasure once after mounting,
-	// window/split-pane resize, or slot-size change, without polling.
-	if !m.boundsSet || m.windowWidth != window || m.slideLeft != left || m.slideEnd != end || m.slot != metrics.slot {
+	// window/split-pane resize, slot-size change, or anchor repositioning, without polling.
+	needsMeasure := !m.boundsSet || m.windowWidth != window || m.slideLeft != left || m.slideEnd != end || m.slot != metrics.slot
+	if needsMeasure {
 		m.boundsSet = true
 		m.windowWidth, m.slideLeft, m.slideEnd, m.slot = window, left, end, metrics.slot
 		c.After(0)
 	}
+	rootLayout := root.LayoutBounds()
+	services := c.Services()
+	root.DrawOver(func(_ *ui.Painter, pr ui.Rect) {
+		if !needsMeasure && pr != rootLayout {
+			services.Invalidate()
+		}
+	})
 	anchor := root.Bounds()
 	if anchor.W <= 0 {
 		if phase != Idle {

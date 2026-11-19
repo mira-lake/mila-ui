@@ -7,8 +7,10 @@ import (
 )
 
 type menuPanelAnchorMemory struct {
-	set      bool
-	at, self ui.Anchor
+	set                  bool
+	askedAt, askedSelf   ui.Anchor
+	placedAt, placedSelf ui.Anchor
+	hasPlaced            bool
 }
 
 func menuAnchorAxis(at, self ui.Anchor) uint8 {
@@ -33,19 +35,29 @@ func StyleMenuPanel(c *ui.Context, panel ui.Element, appearance ...*theme.Appear
 	w, _ := c.Size()
 	limit := max(float32(0), min(280, (w-48)/2))
 	at, self := panel.AttachedAnchors()
-	// Native parts and callers request anchors on the first build; later
-	// readbacks may report last frame's flipped anchors. Keep margins aligned
-	// with the initially requested side on the same axis so native flip carries
-	// the same 4 DIP gap without overwriting explicit upward attachments.
+	// Native parts and callers request anchors on build; on subsequent frames
+	// AttachedAnchors returns last frame's placed (possibly flipped) anchors
+	// when the requested AttachTo did not change, or the new requested anchors
+	// when AttachTo changed. Compare against last frame's post-layout placed
+	// anchors so native flips keep their 4 DIP gap while explicit same-axis
+	// placement changes update the gap immediately.
 	mem := ui.Local(panel, "menu-panel-anchors", func() menuPanelAnchorMemory { return menuPanelAnchorMemory{} })
 	axis := menuAnchorAxis(at, self)
-	if !mem.set || axis == 0 || menuAnchorAxis(mem.at, mem.self) != axis {
-		mem.at, mem.self = at, self
+	readbackMatchesPlaced := mem.hasPlaced && at == mem.placedAt && self == mem.placedSelf
+	if !mem.set || axis == 0 || menuAnchorAxis(mem.askedAt, mem.askedSelf) != axis || !readbackMatchesPlaced {
+		mem.askedAt, mem.askedSelf = at, self
 		mem.set = axis != 0
+		mem.hasPlaced = false
 	} else {
-		at, self = mem.at, mem.self
+		at, self = mem.askedAt, mem.askedSelf
 	}
 	menuPanelGap(panel, at, self)
+	panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		if panel.Valid() {
+			mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
+			mem.hasPlaced = true
+		}
+	})
 	return surface.StyleFloating(c, panel, appearance).MinWidth(min(120, limit)).MaxWidth(limit).
 		Padding(6).Radius(theme.RadiusPanel+2).Border(1, c.Theme().Border.Alpha(.65))
 }

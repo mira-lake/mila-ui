@@ -86,11 +86,42 @@ func resolveAttachmentViewer(state *State, opts AttachmentOptions) *imageviewer.
 	return state.internalViewer
 }
 
+func clearViewerTracking(state *State) {
+	if state == nil {
+		return
+	}
+	state.viewerItemID = ""
+	state.viewerImage = nil
+	state.viewerFiles = nil
+	state.viewerEpoch = 0
+}
+
+func invalidateOwnedViewer(state *State, viewer *imageviewer.State) {
+	if viewer == nil || !viewer.IsOpen() {
+		return
+	}
+	cur := viewer.Current()
+	if cur.Origin.Source != composerImageViewerSource {
+		return
+	}
+	if state == nil || state.viewerItemID == "" ||
+		(state.viewerItemID == cur.Origin.Item && state.viewerImage == cur.Image) {
+		viewer.Invalidate(cur.Origin)
+		clearViewerTracking(state)
+	}
+}
+
 func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *imageviewer.State) {
 	if !o.Attachments.Enabled {
 		if state != nil {
+			invalidateOwnedViewer(state, o.Attachments.ImageViewer)
+			if state.internalViewer != nil && state.internalViewer != o.Attachments.ImageViewer {
+				invalidateOwnedViewer(state, state.internalViewer)
+			}
+			clearViewerTracking(state)
 			state.dragActive = false
 			state.lastDropError = ""
+			state.pendingFocusID = ""
 		}
 		return nil, nil
 	}
@@ -127,22 +158,50 @@ func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *
 			}
 		}
 
-		// Prune cached trigger handles for removed items and close a stale lightbox.
-		activeIDs := make(map[string]bool, files.Len())
+		// Prune cached trigger/focus handles for removed items and close any stale lightbox.
+		activeThumbs := make(map[string]ui.ImageSource, files.Len())
 		files.ForEach(func(it dropzone.ItemSummary) bool {
-			activeIDs[it.ID] = true
+			activeThumbs[it.ID] = it.Thumbnail
 			return true
 		})
 		for id := range state.imageHandles {
-			if !activeIDs[id] {
+			if _, ok := activeThumbs[id]; !ok {
 				delete(state.imageHandles, id)
+			}
+		}
+		if len(state.chipFocusHandles) > 0 {
+			activeSnippets := make(map[string]bool, len(state.pastedSnippets))
+			for _, sn := range state.pastedSnippets {
+				activeSnippets["paste-"+sn.ID] = true
+			}
+			for key := range state.chipFocusHandles {
+				if id, ok := strings.CutPrefix(key, "file-"); ok {
+					if _, exists := activeThumbs[id]; !exists {
+						delete(state.chipFocusHandles, key)
+					}
+				} else if !activeSnippets[key] {
+					delete(state.chipFocusHandles, key)
+				}
 			}
 		}
 		if viewer != nil && viewer.IsOpen() {
 			cur := viewer.Current()
-			if cur.Origin.Source == composerImageViewerSource && !activeIDs[cur.Origin.Item] {
-				viewer.Invalidate(cur.Origin)
+			if cur.Origin.Source == composerImageViewerSource {
+				thumb, exists := activeThumbs[cur.Origin.Item]
+				stale := !exists || thumb == nil || thumb != cur.Image
+				ownedByUs := state.viewerItemID != "" &&
+					state.viewerItemID == cur.Origin.Item &&
+					state.viewerImage == cur.Image
+				if ownedByUs && (state.viewerFiles != files || state.viewerEpoch != files.Epoch()) {
+					stale = true
+				}
+				if stale {
+					viewer.Invalidate(cur.Origin)
+					clearViewerTracking(state)
+				}
 			}
+		} else {
+			clearViewerTracking(state)
 		}
 	}
 
@@ -159,6 +218,36 @@ func (s *State) imageHandle(id string) *ui.Handle {
 		s.imageHandles[id] = h
 	}
 	return h
+}
+
+func (s *State) chipFocusHandle(key string) *ui.Handle {
+	if s.chipFocusHandles == nil {
+		s.chipFocusHandles = make(map[string]*ui.Handle)
+	}
+	h := s.chipFocusHandles[key]
+	if h == nil {
+		h = &ui.Handle{}
+		s.chipFocusHandles[key] = h
+	}
+	return h
+}
+
+func schedulePostRemoveFocus(state *State, chipOrder []string, idx int) {
+	if state == nil {
+		return
+	}
+	if idx+1 < len(chipOrder) {
+		state.pendingFocusID = chipOrder[idx+1]
+		state.pendingFocusEditor = false
+		return
+	}
+	if idx-1 >= 0 && idx-1 < len(chipOrder) {
+		state.pendingFocusID = chipOrder[idx-1]
+		state.pendingFocusEditor = false
+		return
+	}
+	state.pendingFocusID = ""
+	state.pendingFocusEditor = true
 }
 
 func buildPastedSnippet(id, text string) PastedSnippet {
@@ -294,7 +383,10 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 		dismissLabel := i18n.Text(c, "composerAttachmentDismissError", nil)
 		btn := ui.ButtonBase(c).Size(20, 20).Radius(10).Shrink(0).
 			AlignItems(ui.Center).Justify(ui.Center).
-			Label(dismissLabel).Tooltip(dismissLabel).KeepFocus().TabStop(false)
+			Label(dismissLabel).Tooltip(dismissLabel)
+		if btn.Focused() {
+			btn.Border(1.5, t.Focus)
+		}
 		if btn.Hovered() {
 			btn.Background(t.SurfaceHover)
 		}
@@ -304,6 +396,7 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 		btn.OnClick(func() {
 			files.ClearError()
 			state.lastDropError = ""
+			state.pendingFocusEditor = true
 		})
 	})
 }
@@ -315,30 +408,56 @@ func renderAttachmentsStrip(
 	viewer *imageviewer.State,
 	o Options,
 	palette composerPalette,
+	preparing bool,
 	reduced bool,
 ) {
 	var summaries []dropzone.ItemSummary
 	if o.Attachments.Enabled && files != nil && files.Len() > 0 {
 		summaries = files.Summaries()
 	}
-	if len(summaries) == 0 && len(state.pastedSnippets) == 0 {
+	if len(summaries) == 0 && len(state.pastedSnippets) == 0 && !preparing {
 		return
+	}
+
+	chipOrder := make([]string, 0, len(summaries)+len(state.pastedSnippets))
+	for _, item := range summaries {
+		chipOrder = append(chipOrder, "file-"+item.ID)
+	}
+	for _, snip := range state.pastedSnippets {
+		chipOrder = append(chipOrder, "paste-"+snip.ID)
 	}
 
 	c.Key("attachments-strip")
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).
 		Role(ui.RoleList).Label(i18n.Text(c, "composerAttachmentsList", nil)).
 		Children(func() {
-			for _, item := range summaries {
+			for i, item := range summaries {
 				if item.Thumbnail != nil {
-					renderImageAttachmentChip(c, state, files, viewer, item, o, palette)
+					renderImageAttachmentChip(c, state, files, viewer, item, chipOrder, i, o, palette)
 				} else {
-					renderFileAttachmentChip(c, files, item, o, palette)
+					renderFileAttachmentChip(c, state, files, item, chipOrder, i, o, palette)
 				}
 			}
-			for _, snip := range state.pastedSnippets {
-				renderPastedSnippetChip(c, state, snip, o, palette, reduced)
+			for i, snip := range state.pastedSnippets {
+				renderPastedSnippetChip(c, state, snip, chipOrder, len(summaries)+i, o, palette, reduced)
 			}
+			if preparing {
+				renderPreparingAttachmentChip(c, palette)
+			}
+		})
+}
+
+func renderPreparingAttachmentChip(c *ui.Context, palette composerPalette) {
+	t := c.Theme()
+	label := i18n.Text(c, "composerAttachmentPreparing", nil)
+	c.Key("att-preparing")
+	ui.Row(c).Height(attachmentChipHeight).Shrink(0).
+		Padding(0, 10, 0, 10).Gap(6).AlignItems(ui.Center).
+		Radius(attachmentChipRadius).Background(palette.chipBg).Border(1, palette.chipBorder).
+		Role(ui.RoleStatus).Label(label).
+		Children(func() {
+			ui.Icon(c, icons.LoaderCircle()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Text(c, label).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
 		})
 }
 
@@ -348,12 +467,16 @@ func renderImageAttachmentChip(
 	files *dropzone.State,
 	viewer *imageviewer.State,
 	item dropzone.ItemSummary,
+	chipOrder []string,
+	chipIndex int,
 	o Options,
 	palette composerPalette,
 ) {
 	t := c.Theme()
 	it := item
+	chipKey := "file-" + it.ID
 	handle := state.imageHandle(it.ID)
+	focusHandle := state.chipFocusHandle(chipKey)
 	failed := it.Status == dropzone.StatusFailed
 	canRetry := failed && it.Retryable && o.Attachments.Dropzone.OnUpload != nil && !o.Disabled && !o.ReadOnly
 
@@ -379,7 +502,9 @@ func renderImageAttachmentChip(
 		if !o.Disabled && viewer != nil {
 			trigger.Cursor(ui.CursorZoomIn)
 		}
-		if !o.Disabled && trigger.Hovered() && !failed {
+		if trigger.Focused() {
+			trigger.Border(1.5, t.Focus)
+		} else if !o.Disabled && trigger.Hovered() && !failed {
 			trigger.Border(1, palette.chipActiveBorder)
 		}
 		trigger.Children(func() {
@@ -404,6 +529,10 @@ func renderImageAttachmentChip(
 				if iw, ih := ui.ImageSize(it.Thumbnail); iw > 0 && ih > 0 {
 					meta = fmt.Sprintf("%d×%d · %s", int(math.Round(float64(iw))), int(math.Round(float64(ih))), meta)
 				}
+				state.viewerItemID = it.ID
+				state.viewerImage = it.Thumbnail
+				state.viewerFiles = files
+				state.viewerEpoch = files.Epoch()
 				viewer.Open(imageviewer.Item{
 					Origin: imageviewer.Origin{
 						Source: composerImageViewerSource,
@@ -417,18 +546,23 @@ func renderImageAttachmentChip(
 			})
 		}
 
+		var removeBound bool
 		if !o.Disabled && !o.ReadOnly {
+			removeBound = true
 			removeLabel := i18n.Text(c, "composerAttachmentRemove", map[string]any{"name": it.Name})
 			c.Key("remove")
 			rm := ui.ButtonBase(c).Absolute().Top(2).Right(2).Size(18, 18).Radius(9).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Label(removeLabel).Tooltip(i18n.Text(c, "composerAttachmentRemoveTip", nil)).
-				KeepFocus().TabStop(false)
+				Bind(focusHandle)
 			bg := ui.RGBA(18, 20, 24, .70)
 			if rm.Hovered() {
 				bg = ui.RGBA(18, 20, 24, .88)
 			}
 			rm.Background(bg)
+			if rm.Focused() {
+				rm.Border(1.5, t.Focus)
+			}
 			rm.Children(func() {
 				ui.Icon(c, icons.X()).Size(10, 10).TextColor(ui.RGB(248, 249, 250)).AccessHidden(true)
 			})
@@ -439,6 +573,10 @@ func renderImageAttachmentChip(
 						Item:   it.ID,
 					})
 				}
+				if state.viewerItemID == it.ID {
+					clearViewerTracking(state)
+				}
+				schedulePostRemoveFocus(state, chipOrder, chipIndex)
 				files.Remove(it.ID)
 			})
 		}
@@ -448,8 +586,11 @@ func renderImageAttachmentChip(
 			c.Key("retry")
 			rb := ui.ButtonBase(c).Absolute().Bottom(2).Right(2).Size(18, 18).Radius(9).
 				AlignItems(ui.Center).Justify(ui.Center).
-				Label(retryLabel).Tooltip(retryLabel).KeepFocus().TabStop(false)
+				Label(retryLabel).Tooltip(retryLabel)
 			rb.Background(t.Danger.Alpha(.88))
+			if rb.Focused() {
+				rb.Border(1.5, t.Focus)
+			}
 			rb.Children(func() {
 				ui.Icon(c, icons.RotateCw()).Size(10, 10).TextColor(ui.RGB(248, 249, 250)).AccessHidden(true)
 			})
@@ -457,18 +598,32 @@ func renderImageAttachmentChip(
 				files.Retry(it.ID)
 			})
 		}
+
+		if state.pendingFocusID == chipKey {
+			state.pendingFocusID = ""
+			if removeBound {
+				focusHandle.Focus(c)
+			} else {
+				handle.Focus(c)
+			}
+		}
 	})
 }
 
 func renderFileAttachmentChip(
 	c *ui.Context,
+	state *State,
 	files *dropzone.State,
 	item dropzone.ItemSummary,
+	chipOrder []string,
+	chipIndex int,
 	o Options,
 	palette composerPalette,
 ) {
 	t := c.Theme()
 	it := item
+	chipKey := "file-" + it.ID
+	focusHandle := state.chipFocusHandle(chipKey)
 	failed := it.Status == dropzone.StatusFailed
 	canRetry := failed && it.Retryable && o.Attachments.Dropzone.OnUpload != nil && !o.Disabled && !o.ReadOnly
 
@@ -531,7 +686,10 @@ func renderFileAttachmentChip(
 			c.Key("retry")
 			rb := ui.ButtonBase(c).Size(22, 22).Radius(11).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).
-				Label(retryLabel).Tooltip(retryLabel).KeepFocus().TabStop(false)
+				Label(retryLabel).Tooltip(retryLabel)
+			if rb.Focused() {
+				rb.Border(1.5, t.Focus)
+			}
 			if rb.Hovered() {
 				rb.Background(t.SurfaceHover)
 			}
@@ -549,8 +707,12 @@ func renderFileAttachmentChip(
 			rm := ui.ButtonBase(c).Size(22, 22).Radius(11).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Label(removeLabel).Tooltip(i18n.Text(c, "composerAttachmentRemoveTip", nil)).
-				KeepFocus().TabStop(false)
+				Bind(focusHandle)
 			iconCol := t.TextMuted
+			if rm.Focused() {
+				rm.Border(1.5, t.Focus)
+				iconCol = t.Text
+			}
 			if rm.Hovered() {
 				rm.Background(t.SurfaceHover)
 				iconCol = t.Text
@@ -559,8 +721,13 @@ func renderFileAttachmentChip(
 				ui.Icon(c, icons.X()).Size(12, 12).TextColor(iconCol).AccessHidden(true)
 			})
 			rm.OnClick(func() {
+				schedulePostRemoveFocus(state, chipOrder, chipIndex)
 				files.Remove(it.ID)
 			})
+			if state.pendingFocusID == chipKey {
+				state.pendingFocusID = ""
+				focusHandle.Focus(c)
+			}
 		}
 	})
 }
@@ -577,12 +744,16 @@ func renderPastedSnippetChip(
 	c *ui.Context,
 	state *State,
 	snip PastedSnippet,
+	chipOrder []string,
+	chipIndex int,
 	o Options,
 	palette composerPalette,
 	reduced bool,
 ) {
 	t := c.Theme()
 	sn := snip
+	chipKey := "paste-" + sn.ID
+	focusHandle := state.chipFocusHandle(chipKey)
 	isOpen := state.expandedSnippetID == sn.ID
 	lineStr := fmt.Sprint(sn.LineCount)
 	charStr := fmt.Sprint(sn.CharCount)
@@ -614,6 +785,9 @@ func renderPastedSnippetChip(
 			Radius(attachmentChipRadius - 1).
 			Label(inspectLabel).Tooltip(title).
 			HasPopup(ui.PopupDialog).Expanded(isOpen).Disabled(o.Disabled)
+		if btn.Focused() {
+			btn.Border(1.5, t.Focus)
+		}
 		if !o.Disabled && btn.Hovered() && !isOpen {
 			chipRow.Background(palette.chipHoverBg)
 		}
@@ -644,8 +818,12 @@ func renderPastedSnippetChip(
 			rm := ui.ButtonBase(c).Size(22, 22).Radius(11).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Label(removeLabel).Tooltip(i18n.Text(c, "composerAttachmentRemoveTip", nil)).
-				KeepFocus().TabStop(false)
+				Bind(focusHandle)
 			iconCol := t.TextMuted
+			if rm.Focused() {
+				rm.Border(1.5, t.Focus)
+				iconCol = t.Text
+			}
 			if rm.Hovered() {
 				rm.Background(t.SurfaceHover)
 				iconCol = t.Text
@@ -654,10 +832,15 @@ func renderPastedSnippetChip(
 				ui.Icon(c, icons.X()).Size(12, 12).TextColor(iconCol).AccessHidden(true)
 			})
 			rm.OnClick(func() {
+				schedulePostRemoveFocus(state, chipOrder, chipIndex)
 				if state.RemovePastedSnippet(sn.ID) && o.Attachments.OnAttachmentsChange != nil {
 					o.Attachments.OnAttachmentsChange()
 				}
 			})
+			if state.pendingFocusID == chipKey {
+				state.pendingFocusID = ""
+				focusHandle.Focus(c)
+			}
 		}
 	})
 
@@ -716,6 +899,7 @@ func renderPastedSnippetChip(
 							},
 						}).OnClick(func() {
 							open = false
+							schedulePostRemoveFocus(state, chipOrder, chipIndex)
 							if state.RemovePastedSnippet(sn.ID) && o.Attachments.OnAttachmentsChange != nil {
 								o.Attachments.OnAttachmentsChange()
 							}

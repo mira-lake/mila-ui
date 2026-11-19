@@ -115,7 +115,7 @@ func selectSummary(c *ui.Context, ids []string, choices []SelectOption, o Select
 func selectField(c *ui.Context, o SelectOptions, build func(frame ui.Element)) ui.Element {
 	outer := ui.Row(c).MinWidth(0).AlignItems(ui.Center)
 	if o.Variant == SelectMinimal {
-		outer.Shrink(0).MaxWidthPercent(100)
+		outer.MinHeight(24).MaxWidthPercent(100)
 	} else {
 		outer.FillWidth()
 	}
@@ -429,7 +429,7 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 			if highlighted && !minimal {
 				color = t.AccentText.Alpha(.82)
 			}
-			ui.Text(c, choice.Meta).FontSize(theme.FontCaption).TextColor(color).Shrink(0).SingleLine().AccessHidden(true)
+			ui.Text(c, choice.Meta).FontSize(theme.FontCaption).TextColor(color).MinWidth(0).MaxWidthPercent(35).Shrink(0).SingleLine().Ellipsis("…").AccessHidden(true)
 		}
 		if selected && !multi {
 			ui.Icon(c, icons.Check()).Size(16, 16).Shrink(0).AccessHidden(true)

@@ -44,10 +44,13 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	svc := c.Services()
 
 	files, viewer := syncAttachments(c, state, o)
-	hasAttachments := o.HasAttachments || len(state.pastedSnippets) > 0 || (files != nil && files.Len() > 0)
+	preparing := composerAttachmentsPreparing(o, files)
+	draftEmpty := composerDraftEmpty(state, state.Text, o, files)
 
-	// Reconcile tracked references against any external or interactive text edits.
-	state.refs = composercore.ReconcileRefs(state.Text, state.refs)
+	// Reconcile tracked references against any external text edits before building the editor.
+	if state.Text != state.lastText {
+		state.reconcileRefsWithCaret(-1)
+	}
 
 	// Exit prompt-history traversal if the draft diverged or history shrank.
 	if state.historyActive && (state.Text != state.historyRecalled || state.historyIndex < 0 || state.historyIndex >= len(state.History)) {
@@ -104,15 +107,24 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		if o.Disabled || o.ReadOnly || status == StatusSubmitting || o.OnSubmit == nil {
 			return false
 		}
-		liveHasAttachments := o.HasAttachments || len(state.pastedSnippets) > 0 || (files != nil && files.Len() > 0)
-		if !liveHasAttachments && strings.TrimSpace(text) == "" {
+		if composerAttachmentsPreparing(o, files) {
+			return false
+		}
+		if composerDraftEmpty(state, text, o, files) {
 			return false
 		}
 		state.Text = text
-		state.refs = composercore.ReconcileRefs(text, state.refs)
+		state.reconcileRefsWithCaret(-1)
 		var fileSummaries []dropzone.ItemSummary
-		if o.Attachments.Enabled && files != nil && files.Len() > 0 {
-			fileSummaries = files.Summaries()
+		var readData func(string) ([]byte, bool)
+		if o.Attachments.Enabled && files != nil {
+			if files.Len() > 0 {
+				fileSummaries = files.Summaries()
+			}
+			activeFiles := files
+			readData = func(id string) ([]byte, bool) {
+				return activeFiles.ItemData(id)
+			}
 		}
 		o.OnSubmit(SubmitEvent{
 			Text:           text,
@@ -121,6 +133,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			References:     toPublicReferences(state.refs),
 			Attachments:    fileSummaries,
 			PastedSnippets: state.PastedSnippets(),
+			attachmentData: readData,
 		})
 		return true
 	}
@@ -162,6 +175,8 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				files.HasClipboardAttachment(svc, false) {
 				files.PasteClipboard(svc, false)
 			}
+			preparing = composerAttachmentsPreparing(o, files)
+			draftEmpty = composerDraftEmpty(state, state.Text, o, files)
 		} else {
 			state.dragActive = false
 		}
@@ -176,7 +191,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			}
 
 			renderAttachmentErrorRow(c, state, files, o)
-			renderAttachmentsStrip(c, state, files, viewer, o, palette, reduced)
+			renderAttachmentsStrip(c, state, files, viewer, o, palette, preparing, reduced)
 
 			c.Key("editor-region")
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Children(func() {
@@ -196,9 +211,27 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						ReadOnly:    o.ReadOnly,
 						Borderless:  true,
 						FillHeight:  state.Expanded && !o.DisableExpand,
-					}).Bind(&state.editorHandle)
+					}).Bind(&state.editorHandle).TrackLines(&state.editorLines)
+
+					if state.pendingFocusEditor || state.pendingFocusID != "" {
+						state.pendingFocusEditor = false
+						state.pendingFocusID = ""
+						if !o.Disabled {
+							state.editorHandle.Focus(c)
+						}
+					}
 
 					selStart, selEnd := editor.TextSelection()
+					if state.Text != state.lastText {
+						caret := -1
+						if selStart == selEnd {
+							caret = selEnd
+						}
+						state.reconcileRefsWithCaret(caret)
+						if state.historyActive && state.Text != state.historyRecalled {
+							state.ResetHistoryNavigation()
+						}
+					}
 					if state.hasPendingCaret {
 						caret := min(max(0, state.pendingCaret), utf8.RuneCountInString(state.Text))
 						editor.SetTextSelection(caret, caret)
@@ -206,21 +239,26 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						state.hasPendingCaret = false
 					}
 
-					if ranges := buildHighlightRanges(state.Text, state.refs, o.Completion.Items, palette); len(ranges) > 0 {
+					if ranges := buildHighlightRanges(state.Text, state.refs, o.Completion.Items, state.selectedCommand, palette); len(ranges) > 0 {
 						editor.TextRanges(ranges...)
 					}
 
 					composing := editor.Composing()
-					session = resolveCompletionSession(state, o, selStart, selEnd, composing)
+					editorFocused := editor.Focused() && c.WindowActive()
+					buildText := state.Text
+					session = resolveCompletionSession(state, o, selStart, selEnd, composing, editorFocused)
 
 					editor.OnChange(func() {
-						state.refs = composercore.ReconcileRefs(state.Text, state.refs)
+						state.reconcileRefsWithCaret(-1)
 						if state.historyActive && state.Text != state.historyRecalled {
 							state.ResetHistoryNavigation()
 						}
 					})
 					editor.OnTextKey(func(k ui.TextKey) bool {
 						if textKeyComposing(k, composing) {
+							if k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) {
+								return true
+							}
 							return false
 						}
 						if handleAttachmentPasteKey(k, svc, files, o) {
@@ -229,7 +267,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						if handleCompletionKey(k, state, o, session) {
 							return true
 						}
-						return handleTextKey(k, state, o, status, selStart, selEnd, submitText)
+						return handleTextKey(k, state, o, status, buildText, selStart, selEnd, submitText)
 					})
 					if o.Attachments.Enabled {
 						editor.OnPaste(func(pasted string) bool {
@@ -249,7 +287,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			renderLeadingCommandHint(c, state, o, session, palette)
 			renderActiveReferencesStrip(c, state, o, palette)
 
-			buildToolbar(c, state, o, status, mode, hasAttachments, palette, narrow, reduced, func() {
+			buildToolbar(c, state, o, status, mode, draftEmpty, preparing, palette, narrow, reduced, func() {
 				submitText(state.Text)
 			})
 
@@ -296,7 +334,7 @@ func renderExpandButton(c *ui.Context, state *State, o Options, reduced bool) {
 		IconOnly:     true,
 		Disabled:     o.Disabled,
 		ReduceMotion: reduced,
-	}).Tooltip(tip)
+	}).Tooltip(tip).KeepFocus()
 	if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
 		b.TextColor(c.Theme().TextMuted.Alpha(.75))
 	}
@@ -322,6 +360,7 @@ func handleTextKey(
 	state *State,
 	o Options,
 	status Status,
+	buildText string,
 	selStart, selEnd int,
 	submitText func(string) bool,
 ) bool {
@@ -356,7 +395,7 @@ func handleTextKey(
 	}
 
 	if k.Mods == 0 && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
-		return handleHistoryKey(k, state, o, selStart, selEnd)
+		return handleHistoryKey(k, state, o, buildText, selStart, selEnd)
 	}
 
 	_ = status
@@ -377,11 +416,14 @@ func isSubmitKey(k ui.TextKey, shortcut SubmitShortcut) bool {
 	}
 }
 
-func handleHistoryKey(k ui.TextKey, state *State, o Options, selStart, selEnd int) bool {
+func handleHistoryKey(k ui.TextKey, state *State, o Options, buildText string, selStart, selEnd int) bool {
 	if o.Disabled || o.ReadOnly || len(state.History) == 0 {
 		return false
 	}
 	current := k.Text()
+	if current != buildText {
+		return false
+	}
 	if state.historyActive && current != state.historyRecalled {
 		state.ResetHistoryNavigation()
 	}
@@ -396,23 +438,32 @@ func handleHistoryKey(k ui.TextKey, state *State, o Options, selStart, selEnd in
 
 	if k.Key == ui.KeyUp {
 		if !state.historyActive {
-			if current != "" && !isOnFirstLine(current, caretStart) {
+			if current != "" && !isOnFirstVisualLine(current, caretStart, &state.editorLines) {
 				return false
 			}
+			state.Text = current
+			state.reconcileRefsWithCaret(caretStart)
 			state.historyScratch = current
+			state.historyScratchRefs = composercore.CloneTrackedRefs(state.refs)
 			state.historyActive = true
 			state.historyIndex = len(state.History) - 1
 		} else {
-			if !isOnFirstLine(current, caretStart) && caretStart != utf8.RuneCountInString(current) {
+			if state.historyIndex == 0 {
+				if !isOnFirstVisualLine(current, caretStart, &state.editorLines) {
+					return false
+				}
+				return true
+			}
+			if !isOnFirstVisualLine(current, caretStart, &state.editorLines) && caretStart != utf8.RuneCountInString(current) {
 				return false
 			}
-			if state.historyIndex > 0 {
-				state.historyIndex--
-			}
+			state.historyIndex--
 		}
 		recalled := state.History[state.historyIndex]
 		state.historyRecalled = recalled
 		state.Text = recalled
+		state.lastText = recalled
+		state.refs = nil
 		k.SetText(recalled)
 		state.pendingCaret = utf8.RuneCountInString(recalled)
 		state.hasPendingCaret = true
@@ -423,7 +474,7 @@ func handleHistoryKey(k ui.TextKey, state *State, o Options, selStart, selEnd in
 	if !state.historyActive {
 		return false
 	}
-	if !isOnLastLine(current, caretStart) {
+	if !isOnLastVisualLine(current, caretStart, &state.editorLines) {
 		return false
 	}
 	if state.historyIndex+1 < len(state.History) {
@@ -431,14 +482,19 @@ func handleHistoryKey(k ui.TextKey, state *State, o Options, selStart, selEnd in
 		recalled := state.History[state.historyIndex]
 		state.historyRecalled = recalled
 		state.Text = recalled
+		state.lastText = recalled
+		state.refs = nil
 		k.SetText(recalled)
 		state.pendingCaret = utf8.RuneCountInString(recalled)
 		state.hasPendingCaret = true
 		return true
 	}
 	scratch := state.historyScratch
+	scratchRefs := composercore.CloneTrackedRefs(state.historyScratchRefs)
 	state.ResetHistoryNavigation()
 	state.Text = scratch
+	state.lastText = scratch
+	state.refs = composercore.ValidateRefs(scratch, scratchRefs)
 	k.SetText(scratch)
 	state.pendingCaret = utf8.RuneCountInString(scratch)
 	state.hasPendingCaret = true
@@ -459,10 +515,35 @@ func runeByteOffset(s string, runeIdx int) int {
 	return len(s)
 }
 
-func isOnFirstLine(s string, runeIdx int) bool {
-	return !strings.Contains(s[:runeByteOffset(s, runeIdx)], "\n")
+func isOnFirstVisualLine(s string, runeIdx int, lines *ui.TextLines) bool {
+	if strings.Contains(s[:runeByteOffset(s, runeIdx)], "\n") {
+		return false
+	}
+	if runeIdx <= 0 {
+		return true
+	}
+	if lines != nil && lines.Count() > 0 {
+		if rows := lines.Rows(0); len(rows) > 1 {
+			return runeIdx < rows[1]
+		}
+	}
+	return true
 }
 
-func isOnLastLine(s string, runeIdx int) bool {
-	return !strings.Contains(s[runeByteOffset(s, runeIdx):], "\n")
+func isOnLastVisualLine(s string, runeIdx int, lines *ui.TextLines) bool {
+	if strings.Contains(s[runeByteOffset(s, runeIdx):], "\n") {
+		return false
+	}
+	if lines != nil && lines.Count() > 0 {
+		lastPara := lines.Count() - 1
+		if rows := lines.Rows(lastPara); len(rows) > 1 {
+			lastNL := strings.LastIndexByte(s, '\n')
+			paraStartRune := 0
+			if lastNL >= 0 {
+				paraStartRune = utf8.RuneCountInString(s[:lastNL+1])
+			}
+			return runeIdx-paraStartRune >= rows[len(rows)-1]
+		}
+	}
+	return true
 }
