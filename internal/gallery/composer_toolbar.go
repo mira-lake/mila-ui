@@ -168,22 +168,22 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 	gptSpeeds := gptExecutionSpeedModes()
 
 	models := []composer.ExecutionModel{
-		// Codex (OpenAI) — 3-tier speed pill bar (Standard | Fast | Ultrafast)
+		// Codex (OpenAI) — 3-tier speed toggle pills (Fast / Ultrafast)
 		{
 			ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
-			ProviderID: "codex", Provider: "Codex", Meta: "1M ctx", Icon: brands.OpenAI(),
+			ProviderID: "codex", Provider: "Codex", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
-			ProviderID: "codex", Provider: "Codex", Meta: "400k ctx", Icon: brands.OpenAI(),
+			ProviderID: "codex", Provider: "Codex", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "gpt-6.1-terra", Label: "GPT-6.1 Terra", ShortLabel: "GPT-6.1 Terra",
-			ProviderID: "codex", Provider: "Codex", Meta: "256k ctx", Icon: brands.OpenAI(),
+			ProviderID: "codex", Provider: "Codex", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
@@ -191,202 +191,207 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 		// Claude (Anthropic)
 		{
 			ID: "claude-opus-5-5", Label: "Claude Opus 5.5", ShortLabel: "Opus 5.5",
-			ProviderID: "claudeAgent", Provider: "Claude", Meta: "1M ctx", Icon: brands.Claude(),
+			ProviderID: "claudeAgent", Provider: "Claude", Meta: "1M", Icon: brands.Claude(),
 			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 		{
 			ID: "claude-sonnet-5-5", Label: "Claude Sonnet 5.5", ShortLabel: "Sonnet 5.5",
-			ProviderID: "claudeAgent", Provider: "Claude", Meta: "1M ctx", Icon: brands.Claude(),
+			ProviderID: "claudeAgent", Provider: "Claude", Meta: "1M", Icon: brands.Claude(),
 			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 		{
 			ID: "claude-fable-5-2", Label: "Claude Fable 5.2", ShortLabel: "Fable 5.2",
-			ProviderID: "claudeAgent", Provider: "Claude", Meta: "200k ctx", Icon: brands.Claude(),
+			ProviderID: "claudeAgent", Provider: "Claude", Meta: "200k", Icon: brands.Claude(),
 			SupportedEfforts: claudeLevels, DefaultEffort: "medium", SupportsFast: false,
 		},
 		{
 			ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5", ShortLabel: "Haiku 5.5",
-			ProviderID: "claudeAgent", Provider: "Claude", Meta: "200k ctx", Icon: brands.Claude(),
+			ProviderID: "claudeAgent", Provider: "Claude", Meta: "200k", Icon: brands.Claude(),
 			SupportsFast: false,
 		},
 
 		// OpenCode (18 realistic multi-vendor models to demonstrate rail scalability)
 		{
 			ID: "openai/gpt-6.1-terra-flex", Label: "GPT-6.1 Terra Flex", ShortLabel: "Terra Flex",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 256k", Icon: brands.OpenAI(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: flexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 1M", Icon: brands.OpenAI(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 400k", Icon: brands.OpenAI(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-fast", Label: "GPT-6.2 Astra Fast", ShortLabel: "Astra Fast",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · fast", Icon: brands.OpenAI(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: stdLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "fast", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-pro", Label: "GPT-6.2 Astra Pro", ShortLabel: "Astra Pro",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 1M", Icon: brands.OpenAI(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-ultrafast", Label: "GPT-6.2 Astra Ultrafast", ShortLabel: "Astra UltraFast",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · ultra-low latency", Icon: brands.OpenAI(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: stdLevels, DefaultEffort: "low",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "ultrafast", SupportsFast: true,
 		},
 		{
-			ID: "opencode-go/deepseek-v4.1-flash", Label: "DeepSeek V4.1 Flash", ShortLabel: "DeepSeek 4.1",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "opencode-go · 256k", Icon: brands.OpenCode(),
-			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: true,
-		},
-		{
 			ID: "opencode-go/deepseek-v4.1-r1", Label: "DeepSeek V4.1 R1", ShortLabel: "DeepSeek R1",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "opencode-go · reasoning", Icon: brands.OpenCode(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.OpenCode(),
 			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 		{
+			ID: "opencode-go/deepseek-v4.1-flash", Label: "DeepSeek V4.1 Flash", ShortLabel: "DeepSeek 4.1",
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "256k", Icon: brands.OpenCode(),
+			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: true,
+		},
+		{
 			ID: "opencode-go/glm-5.3", Label: "GLM-5.3", ShortLabel: "GLM-5.3",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "opencode-go · 256k", Icon: brands.OpenCode(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "256k", Icon: brands.OpenCode(),
 			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: false,
 		},
 		{
 			ID: "opencode-go/glm-5.3-flash", Label: "GLM-5.3 Flash", ShortLabel: "GLM-5.3 Flash",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "opencode-go · 128k", Icon: brands.OpenCode(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "128k", Icon: brands.OpenCode(),
 			SupportsFast: false,
 		},
 		{
 			ID: "anthropic/claude-opus-5-5", Label: "Claude Opus 5.5", ShortLabel: "Opus 5.5",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "anthropic · 1M", Icon: brands.Claude(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.Claude(),
 			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 		{
 			ID: "anthropic/claude-sonnet-5-5", Label: "Claude Sonnet 5.5", ShortLabel: "Sonnet 5.5",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "anthropic · 1M", Icon: brands.Claude(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.Claude(),
 			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 		{
 			ID: "google/gemini-4-neon", Label: "Gemini 4 Neon", ShortLabel: "Gemini 4 Neon",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "google · 2M", Icon: brands.Gemini(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "2M", Icon: brands.Gemini(),
 			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 		{
 			ID: "google/gemini-3.8-flash", Label: "Gemini 3.8 Flash", ShortLabel: "Gemini 3.8",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "google · 1M", Icon: brands.Gemini(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.Gemini(),
 			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: true,
 		},
 		{
 			ID: "qwen/qwen3-coder-480b", Label: "Qwen3 Coder 480B", ShortLabel: "Qwen3 480B",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "qwen · 256k", Icon: brands.Qwen(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "256k", Icon: brands.Qwen(),
 			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 		{
 			ID: "qwen/qwen3-coder-flash", Label: "Qwen3 Coder Flash", ShortLabel: "Qwen3 Flash",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "qwen · 128k", Icon: brands.Qwen(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "128k", Icon: brands.Qwen(),
 			SupportsFast: false,
 		},
 		{
 			ID: "moonshot/kimi-standard", Label: "Kimi Standard", ShortLabel: "Kimi K3.1",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "moonshot · 256k", Icon: brands.Kimi(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.Kimi(),
 			SupportedEfforts: kimiLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 		{
 			ID: "volcengine/doubao-seed-2.0", Label: "Doubao Seed 2.0", ShortLabel: "Doubao 2.0",
-			ProviderID: "opencode", Provider: "OpenCode", Meta: "volcengine · 256k", Icon: brands.Volcengine(),
+			ProviderID: "opencode", Provider: "OpenCode", Meta: "256k", Icon: brands.Volcengine(),
 			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: false,
 		},
 
 		// Gemini Pro (Personal) [GP]
 		{
 			ID: "gp/gemini-3.8-flash", Label: "Gemini 3.8 Flash", ShortLabel: "Gemini 3.8",
-			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "1M ctx", Icon: brands.Gemini(),
+			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "1M", Icon: brands.Gemini(),
 			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 		{
 			ID: "gp/claude-sonnet-4-6", Label: "Claude Sonnet 4.6", ShortLabel: "Sonnet 4.6",
-			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "200k ctx", Icon: brands.Claude(),
+			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "200k", Icon: brands.Claude(),
 			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 		{
 			ID: "gp/claude-opus-4-6-thinking", Label: "Claude Opus 4.6 Thinking", ShortLabel: "Opus 4.6",
-			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "200k ctx", Icon: brands.Claude(),
+			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "200k", Icon: brands.Claude(),
 			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 		{
 			ID: "gp/gpt-oss-120b-medium", Label: "GPT-OSS 120B", ShortLabel: "GPT-OSS 120B",
-			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "128k ctx", Icon: brands.OpenAI(),
+			ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "128k", Icon: brands.OpenAI(),
 			SupportsFast: false,
 		},
 
 		// Gemini Ultra (Team) [GU]
 		{
 			ID: "gu/gemini-4-neon", Label: "Gemini 4 Neon", ShortLabel: "Gemini 4 Neon",
-			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "2M ctx", Icon: brands.Gemini(),
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "2M", Icon: brands.Gemini(),
 			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 		{
 			ID: "gu/gemini-4-carbon", Label: "Gemini 4 Carbon", ShortLabel: "Gemini 4 Carbon",
-			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "2M ctx", Icon: brands.Gemini(),
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "2M", Icon: brands.Gemini(),
 			SupportedEfforts: geminiUltraLevels, DefaultEffort: "medium", SupportsFast: true,
 		},
 		{
 			ID: "gu/gemini-4-argon", Label: "Gemini 4 Argon", ShortLabel: "Gemini 4 Argon",
-			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "1M ctx", Icon: brands.Gemini(),
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "1M", Icon: brands.Gemini(),
 			SupportedEfforts: geminiUltraLevels, DefaultEffort: "medium", SupportsFast: true,
 		},
 		{
 			ID: "gu/gemini-4-hydrogen", Label: "Gemini 4 Hydrogen", ShortLabel: "Gemini 4 Hydrogen",
-			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "1M ctx", Icon: brands.Gemini(),
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "1M", Icon: brands.Gemini(),
 			SupportedEfforts: stdLevels, DefaultEffort: "low", SupportsFast: true,
 		},
 		{
 			ID: "gu/claude-opus-5-5", Label: "Claude Opus 5.5", ShortLabel: "Opus 5.5 (GU)",
-			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "1M ctx", Icon: brands.Claude(),
+			ProviderID: "gemini-ultra", Provider: "Gemini Ultra (GU)", Meta: "1M", Icon: brands.Claude(),
 			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 
 		// Kimi 3.1 Pro
 		{
 			ID: "kimi-code/k3.1-pro", Label: "Kimi Standard", ShortLabel: "Kimi K3.1",
-			ProviderID: "kimi31pro", Provider: "Kimi 3.1 Pro", Meta: "256k ctx", Icon: brands.Kimi(),
+			ProviderID: "kimi31pro", Provider: "Kimi 3.1 Pro", Meta: "1M", Icon: brands.Kimi(),
 			SupportedEfforts: kimiLevels, DefaultEffort: "high", SupportsFast: false,
+		},
+		{
+			ID: "kimi-code/k3.1-256k", Label: "Kimi K3.1", ShortLabel: "Kimi K3.1",
+			ProviderID: "kimi31pro", Provider: "Kimi 3.1 Pro", Meta: "256k", Icon: brands.Kimi(),
+			SupportedEfforts: kimiLevels, DefaultEffort: "medium", SupportsFast: false,
 		},
 
 		// Qwen Coder
 		{
 			ID: "qwen-direct/qwen3-coder-480b", Label: "Qwen3 Coder 480B", ShortLabel: "Qwen3 480B",
-			ProviderID: "qwen-code", Provider: "Qwen Coder", Meta: "256k ctx", Icon: brands.Qwen(),
+			ProviderID: "qwen-code", Provider: "Qwen Coder", Meta: "256k", Icon: brands.Qwen(),
 			SupportedEfforts: stdLevels, DefaultEffort: "high", SupportsFast: false,
 		},
 		{
 			ID: "qwen-direct/qwen3-coder-flash", Label: "Qwen3 Coder Flash", ShortLabel: "Qwen3 Flash",
-			ProviderID: "qwen-code", Provider: "Qwen Coder", Meta: "128k ctx", Icon: brands.Qwen(),
+			ProviderID: "qwen-code", Provider: "Qwen Coder", Meta: "128k", Icon: brands.Qwen(),
 			SupportsFast: false,
 		},
 
 		// Volcengine Ark
 		{
 			ID: "ark/doubao-seed-2.0", Label: "Doubao Seed 2.0", ShortLabel: "Doubao 2.0",
-			ProviderID: "volcengine", Provider: "Volcengine Ark", Meta: "256k ctx", Icon: brands.Volcengine(),
+			ProviderID: "volcengine", Provider: "Volcengine Ark", Meta: "256k", Icon: brands.Volcengine(),
 			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: true,
 		},
 
 		// Codex Work [CW]
 		{
 			ID: "cw/gpt-6.2-sol", Label: "GPT-6.2 Sol (Work)", ShortLabel: "Sol (CW)",
-			ProviderID: "codex-work", Provider: "Codex Work", Meta: "1M ctx", Icon: brands.OpenAI(),
+			ProviderID: "codex-work", Provider: "Codex Work", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
@@ -394,14 +399,14 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 		// Claude Team [CT]
 		{
 			ID: "ct/claude-opus-5-5", Label: "Claude Opus 5.5 (Team)", ShortLabel: "Opus (CT)",
-			ProviderID: "claude-team", Provider: "Claude Team", Meta: "1M ctx", Icon: brands.Claude(),
+			ProviderID: "claude-team", Provider: "Claude Team", Meta: "1M", Icon: brands.Claude(),
 			SupportedEfforts: claudeLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 
 		// Gemini Vertex [GV]
 		{
 			ID: "gv/gemini-4-neon", Label: "Gemini 4 Neon (Vertex)", ShortLabel: "Neon (GV)",
-			ProviderID: "gemini-vertex", Provider: "Gemini Vertex", Meta: "2M ctx", Icon: brands.Gemini(),
+			ProviderID: "gemini-vertex", Provider: "Gemini Vertex", Meta: "2M", Icon: brands.Gemini(),
 			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 	}

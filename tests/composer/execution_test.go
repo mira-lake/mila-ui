@@ -816,3 +816,81 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 		t.Fatalf("expected toggling active Ultrafast off to reset to Standard: speedID=%q lastFast=%v ctxSpeed=%v", speedID, lastFast, ctxSpeed)
 	}
 }
+
+func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
+	execState := &composer.ExecutionState{}
+	models := sampleExecutionModels()
+	perms := sampleExecutionPermissions()
+	modelID := "gpt-5.4"
+	effort := "high"
+	permID := "ask"
+
+	tt := newStep4Tester(820, 560, true, func(c *ui.Context) {
+		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+			c.Key("exec")
+			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
+				Models:             models,
+				ModelID:            modelID,
+				OnModelChange:      func(id string) { modelID = id },
+				Effort:             effort,
+				OnEffortChange:     func(id string) { effort = id },
+				Permissions:        perms,
+				PermissionID:       permID,
+				OnPermissionChange: func(id string) { permID = id },
+			})
+		})
+	})
+
+	// Open the popover; header starts collapsed with a compact search icon button.
+	trigger, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4 · High · Ask before edits")
+	if !ok {
+		t.Fatalf("missing execution picker trigger")
+	}
+	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Search models…"); !ok {
+		t.Fatalf("expected collapsed header to expose compact search trigger button")
+	}
+
+	// Typing directly after opening the popover auto-expands inline search without clicking the icon.
+	tt.Type("gemini")
+	tt.Frame()
+	if execState.Query != "gemini" {
+		t.Fatalf("expected type-to-search query=gemini, got %q", execState.Query)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleOption, "Gemini 2.5 Flash"); !ok {
+		t.Fatalf("expected Gemini 2.5 Flash to match type-to-search")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleOption, "GPT-5.4"); ok {
+		t.Fatalf("expected GPT-5.4 to be filtered out")
+	}
+
+	// Escape clears the query and collapses the search header back to the icon trigger.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if execState.Query != "" {
+		t.Fatalf("expected Escape to clear search query, got %q", execState.Query)
+	}
+	if !execState.Open {
+		t.Fatalf("first Escape should collapse search while keeping popover open")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Search models…"); !ok {
+		t.Fatalf("expected header to collapse back to search trigger button")
+	}
+
+	// Pressing '/' expands empty inline search; clicking clear collapses it again.
+	tt.Type("/")
+	tt.Frame()
+	if execState.Query != "" {
+		t.Fatalf("pressing '/' should expand empty search without inserting '/', got %q", execState.Query)
+	}
+	clearBtn, ok := tt.AccessByRole(ui.RoleButton, "Clear selection")
+	if !ok {
+		t.Fatalf("expected Clear button while inline search is expanded")
+	}
+	tt.ClickAt(clearBtn.Bounds.X+clearBtn.Bounds.W/2, clearBtn.Bounds.Y+clearBtn.Bounds.H/2)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Search models…"); !ok {
+		t.Fatalf("expected Clear button to collapse search header back to icon button")
+	}
+}

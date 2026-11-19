@@ -67,6 +67,17 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	if s.ModelSelectors.SessionForm.Provider != "opencode" {
 		t.Fatalf("SessionForm.Provider = %q, want opencode", s.ModelSelectors.SessionForm.Provider)
 	}
+	tt.Frame()
+	shot(t, tt, "model_selector_01_dark_opencode")
+	// Expand inline search via compact header icon button and filter across all providers.
+	if err := tt.Click("Search models…"); err != nil {
+		t.Fatalf("click compact search icon in ModelSelector-01: %v", err)
+	}
+	tt.Type("kimi")
+	tt.Frame()
+	shot(t, tt, "model_selector_01_dark_search")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 	if err := tt.Click("Custom step blocks"); err != nil {
 		t.Fatalf("switch Level Slot to custom step blocks in ModelSelector-01: %v", err)
 	}
