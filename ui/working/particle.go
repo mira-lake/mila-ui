@@ -87,20 +87,39 @@ type particleOrbMotion struct {
 }
 
 func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase WorkingOrbPhase, active bool, figure particleFigure, motion *particleOrbMotion) {
+	size := min(r.W, r.H)
+	if figure == particleCircle {
+		// MyGo can invoke Draw just outside a clip for paint that spills.
+		// The ring fits its box, so there is nothing to animate there.
+		visible := p.Visible()
+		if size <= 0 || visible.W <= 0 || visible.H <= 0 ||
+			r.X >= visible.X+visible.W || r.X+r.W <= visible.X ||
+			r.Y >= visible.Y+visible.H || r.Y+r.H <= visible.Y {
+			return
+		}
+	}
 	motion.Step(p.Now(), phase, active, figure)
 	if motion.Moving || motion.Glow > 0 {
 		p.AnimationFrameRate(30)
 	}
+	densitySize := r.W
+	if figure == particleCircle {
+		densitySize = size
+	}
+	dot := max(.65, float64(densitySize)/150)
+	if figure == particleCircle {
+		// The orbit uses 38% of the short edge. Allow for the depth
+		// multiplier so even dots on tiny rings fit inside the box.
+		dot = min(dot, .1*float64(size))
+	}
 	set := 1
-	if r.W < 72 {
+	if densitySize < 72 {
 		set = 0
 	}
 	points := particleOrbPoints()[set]
 	angle, light := motion.Angle, motion.Light
 	sin, cos := math.Sincos(angle)
-	size := min(r.W, r.H)
 	radius := float64(size) * .38
-	dot := max(.65, float64(r.W)/150)
 	opacity := 1.0
 	if phase == OrbPaused {
 		opacity = .45 + .55*float64(motion.Glow)
