@@ -97,9 +97,24 @@ func TestStatisticsExactDetailsKeyboardAndIndependentOwners(t *testing.T) {
 	}
 	shown = false
 	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
+		t.Fatal("unmounted owner left a popup action")
+	}
+	counts[0] = 16
 	shown = true
 	tt.Frame()
-	tt.Frame()
+	a, ok := tt.AccessByRole(ui.RoleButton, "Change 0")
+	if !ok || a.Expanded || a.Value != "+16 −7" {
+		t.Fatalf("remounted trigger retained old state: %+v", a)
+	}
+	for _, label := range []string{"Change 0", "Copy exact counts"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := tt.Clipboard(); got != "≥ +16 −7" {
+		t.Fatalf("remounted copy = %q, want ≥ +16 −7", got)
+	}
 }
 
 func TestStatisticsLayoutThemesAndSigns(t *testing.T) {
@@ -406,5 +421,76 @@ func BenchmarkDiffStatsRebuild(b *testing.B) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestStatisticsDetailsCloseWhenTriggerBecomesNumbers(t *testing.T) {
+	o := diffviewer.DiffStatsOptions{Label: "Changes", Added: 12, Deleted: 7, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
+	tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffStats(c.Key("changes"), o) }, 340, 240)
+	tt.SetLocale("en")
+	if err := tt.Click("Changes"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RolePopup, ""); !ok {
+		t.Fatal("opening statistics did not mount a popup")
+	}
+	o.Variant = diffviewer.StatsNumbers
+	tt.Frame()
+	o.Variant = diffviewer.StatsCompact
+	tt.Frame()
+	trigger, ok := tt.AccessByRole(ui.RoleButton, "Changes")
+	if !ok || trigger.Expanded {
+		t.Fatalf("returning to an interactive variant reopened a dismissed disclosure: %+v", trigger)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
+		t.Fatal("copy action returned without reopening the detail")
+	}
+}
+
+func TestStatisticsEscapeUsesFocusedPopup(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Gap(60).Children(func() {
+			for i, label := range []string{"First change", "Second change"} {
+				diffviewer.DiffStats(c.Key(i), diffviewer.DiffStatsOptions{
+					Label: label, Added: uint64(i + 1), Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact,
+				})
+			}
+			ui.Button(c.Key("destination"), "Destination")
+		})
+	}, 500, 260)
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	second, ok := tt.AccessByRole(ui.RoleButton, "Second change")
+	if !ok || !second.Focused {
+		t.Fatalf("Tab did not reach the second trigger: %+v", second)
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Key(ui.Shift, ui.KeyTab)
+	copy, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts")
+	if !ok || !copy.Focused {
+		t.Fatalf("reverse Tab did not focus the first popup's copy action: %+v", copy)
+	}
+	tt.Key(0, ui.KeyEscape)
+	first, _ := tt.AccessByRole(ui.RoleButton, "First change")
+	second, _ = tt.AccessByRole(ui.RoleButton, "Second change")
+	if first.Expanded || !first.Focused || !second.Expanded {
+		t.Fatalf("Escape did not close only the focused popup and restore its trigger: first %+v, second %+v", first, second)
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	copy, ok = tt.AccessByRole(ui.RoleButton, "Copy exact counts")
+	if !ok || !copy.Focused {
+		t.Fatalf("Tab did not focus the remaining popup's copy action: %+v", copy)
+	}
+	if err := tt.Click("Destination"); err != nil {
+		t.Fatal(err)
+	}
+	destination, _ := tt.AccessByRole(ui.RoleButton, "Destination")
+	second, _ = tt.AccessByRole(ui.RoleButton, "Second change")
+	if !destination.Focused || second.Expanded {
+		t.Fatalf("outside press did not close the second popup and focus its destination: destination %+v, second %+v", destination, second)
 	}
 }
