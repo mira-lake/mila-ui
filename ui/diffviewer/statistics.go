@@ -215,18 +215,17 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	})
 	if interactive {
 		toggle := func() { *open = !*open }
-		closeDetail := func() { *open = false }
 		root.Expanded(*open).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-		if *open {
-			// Pointer/keyboard opening keeps focus on the trigger. Consume
-			// Escape here before an enclosing collapsible section sees it.
-			root.OnShortcut(0, ui.KeyEscape, closeDetail)
+		if !*open {
+			return root
 		}
+		closeDetail := func() { *open = false }
+		// Pointer/keyboard opening keeps focus on the trigger. Consume
+		// Escape here before an enclosing collapsible section sees it.
+		root.OnShortcut(0, ui.KeyEscape, closeDetail)
 		// Overlay siblings (including focus tooltips) appear and disappear.
 		// Key the popup to its retained owner rather than its overlay position.
-		if *open {
-			c.Key(open)
-		}
+		c.Key(open)
 		ui.PopoverBase(c, root, open, func(panel ui.Element) {
 			// Focus within this panel takes Escape before the topmost overlay.
 			panel.OnShortcut(0, ui.KeyEscape, closeDetail)
