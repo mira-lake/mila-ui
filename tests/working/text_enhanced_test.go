@@ -69,6 +69,49 @@ func TestWorkingTextTransitionRetainsCurrentStatusAndGeometry(t *testing.T) {
 	}
 }
 
+func TestWorkingTextReplacementHandsOffInk(t *testing.T) {
+	transition := func(from, to string) (*ui.Tester, *working.WorkingBarOptions) {
+		o := &working.WorkingBarOptions{Visible: true, Status: from, Execution: working.ExecutionReady, AnimateActivity: true}
+		tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, *o) }, 360, 60)
+		o.Status = to
+		tt.Frame()
+		return tt, o
+	}
+	// Change just the outgoing or incoming word in each control. At every
+	// sampled instant exactly one of them should contribute visible ink.
+	main, _ := transition("Working", "Thinking")
+	otherNew, _ := transition("Working", "Ready")
+	otherOld, _ := transition("Paused", "Thinking")
+	for ms := 8; ms <= 144; ms += 8 {
+		for _, tt := range []*ui.Tester{main, otherNew, otherOld} {
+			tt.Advance(8 * time.Millisecond)
+			tt.Frame()
+		}
+		oldVisible := !bytes.Equal(main.Image().Pix, otherOld.Image().Pix)
+		newVisible := !bytes.Equal(main.Image().Pix, otherNew.Image().Pix)
+		if oldVisible == newVisible || oldVisible != (ms < 64) {
+			t.Fatalf("at %d ms: outgoing ink visible=%v, incoming ink visible=%v", ms, oldVisible, newVisible)
+		}
+	}
+	rapid, options := transition("Working", "Thinking")
+	rapid.Advance(32 * time.Millisecond)
+	rapid.Frame()
+	before := bytes.Clone(rapid.Image().Pix)
+	options.Status = "Reading"
+	rapid.Frame()
+	if !bytes.Equal(rapid.Image().Pix, before) {
+		t.Fatal("retargeting a pending entrance discarded the visible word")
+	}
+	control, _ := transition("Working", "Reading")
+	rapid.Advance(48 * time.Millisecond)
+	control.Advance(80 * time.Millisecond)
+	rapid.Frame()
+	control.Frame()
+	if !bytes.Equal(rapid.Image().Pix, control.Image().Pix) {
+		t.Fatal("retargeting delayed the latest word past the original handoff")
+	}
+}
+
 func TestWorkingTextReduceMotionAndInterruptionSettleImmediately(t *testing.T) {
 	for _, mode := range []string{"option", "preference", "inactive", "disconnected", "hidden"} {
 		t.Run(mode, func(t *testing.T) {
@@ -375,10 +418,10 @@ func TestWorkingActiveExitRetainsDecorativeDotsOnFirstFrame(t *testing.T) {
 		t.Fatalf("expected visible decorative dots before exit, got peak %d", beforeDotPeak)
 	}
 
-	// Transition Working -> Completed: frame 0 must preserve both outgoing word and its decorative dots.
-	o.Status, o.Execution = "Completed", working.ExecutionCompleted
+	// A shorter completion label keeps new word ink out of the old dot area.
+	o.Status, o.Execution = "Done", working.ExecutionCompleted
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "Completed"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Done"); !ok {
 		t.Fatal("missing authoritative Completed status on frame 0")
 	}
 	frame0Status := regionBytes(tt.Image(), statusArea)
@@ -387,8 +430,9 @@ func TestWorkingActiveExitRetainsDecorativeDotsOnFirstFrame(t *testing.T) {
 			beforeDotPeak, regionPeak(tt.Image(), dotArea))
 	}
 
-	// Mid-exit (75ms): outgoing dots must be dimmer than frame 0 while still fading out cleanly.
-	tt.Advance(75 * time.Millisecond)
+	// Sample halfway through the outgoing word's fade.
+	tt.Advance(32 * time.Millisecond)
+	tt.Frame()
 	midDotPeak := regionPeak(tt.Image(), dotArea)
 	if midDotPeak >= beforeDotPeak {
 		t.Fatalf("outgoing dots did not fade at mid-exit: before=%d mid=%d", beforeDotPeak, midDotPeak)

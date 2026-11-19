@@ -15,7 +15,9 @@ import (
 
 const (
 	workingWordEnter    = 260 * time.Millisecond
-	workingWordExit     = 150 * time.Millisecond
+	workingWordExit     = 64 * time.Millisecond
+	workingWordReveal   = 64 * time.Millisecond
+	workingHandoffInk   = float32(.20)
 	workingWordStagger  = 100 * time.Millisecond
 	workingDotLeadSpace = float32(3)
 	// Fixed physical wave timings (in milliseconds) keep single-character hop
@@ -195,9 +197,14 @@ func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinkin
 	direction := c.Direction()
 	sameStyle := m.current != nil && m.current.font == font && m.current.direction == direction
 	if !sameStyle || m.current.text != text {
-		m.previous = nil
-		m.entering = animate && text != "" && sameStyle
-		if m.entering {
+		m.entering = animate && text != "" && sameStyle && m.current.text != ""
+		if !m.entering {
+			m.previous = nil
+			m.changed = c.Now()
+		} else if m.previous == nil {
+			// If an exit is already visible, it keeps its original deadline.
+			// The latest incoming label takes the next turn in that slot.
+			m.changed = c.Now()
 			m.previous = m.current
 			m.previous.exit = append(m.previous.exit[:0], m.previous.frame.Glyphs...)
 			if m.previous.dotsVisible && len(m.previous.dotsFrame.Glyphs) > 0 {
@@ -207,7 +214,6 @@ func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinkin
 			}
 		}
 		m.current = newWorkingWord(text, font, direction)
-		m.changed = c.Now()
 		m.showDots = active
 	}
 	m.current.ink = ink
@@ -279,6 +285,16 @@ func (m *workingStatusMotion) paint(p *ui.Painter, r ui.Rect, active, thinking, 
 	if m.entering && elapsed >= workingWordEnter+workingWordStagger {
 		m.entering = false
 	}
+	enterInk := float32(1)
+	if m.entering {
+		// Hand the slot over at low ink without a blank frame or two words
+		// painted together. Only the spring staggers by grapheme.
+		enterInk = 0
+		if elapsed >= workingWordExit {
+			t := workingSmoothstep(float32(elapsed-workingWordExit) / float32(workingWordReveal))
+			enterInk = workingHandoffInk + (1-workingHandoffInk)*t
+		}
+	}
 	wordCount := m.current.wordCount
 	periodMs := float64(period) / float64(time.Millisecond)
 	cycleMs := m.phase * periodMs
@@ -302,8 +318,8 @@ func (m *workingStatusMotion) paint(p *ui.Painter, r ui.Rect, active, thinking, 
 		}
 		if m.entering {
 			t := min(max(float32(elapsed-time.Duration(ordinal)*enterStep)/float32(workingWordEnter), 0), 1)
-			op, offY, blur := workingPopInPose(t)
-			pose.Opacity *= op
+			offY, blur := workingPopInPose(t)
+			pose.Opacity *= enterInk
 			pose.OffsetY += offY
 			pose.Blur = max(pose.Blur, blur)
 		}
@@ -312,14 +328,9 @@ func (m *workingStatusMotion) paint(p *ui.Painter, r ui.Rect, active, thinking, 
 	m.current.dotsVisible = false
 	paintCurrentDots := false
 	if m.current.extraDots && m.showDots && glow > 0 {
-		enterFactor := float32(1)
-		if m.entering {
-			t := min(max(float32(elapsed-time.Duration(wordCount)*enterStep)/float32(workingWordEnter), 0), 1)
-			enterFactor = workingSmoothstep(min(1, t/.55))
-		}
 		for d := range 3 {
 			pose := workingDotPose(cycleMs, dotStartMs, periodMs, d, glow, thinking, true)
-			pose.Opacity *= enterFactor
+			pose.Opacity *= enterInk
 			m.current.dotsFrame.Glyphs[d] = pose
 			if pose.Opacity > 0 {
 				paintCurrentDots = true
@@ -335,15 +346,16 @@ func (m *workingStatusMotion) paint(p *ui.Painter, r ui.Rect, active, thinking, 
 		} else {
 			paintPrevious = true
 			t := min(max(float32(elapsed)/float32(workingWordExit), 0), 1)
+			opacity := workingHandoffInk + (1-workingHandoffInk)*(1-workingSmoothstep(t))
 			blur := float32(math.Floor(float64(1.5*t)*4)) / 4
 			for i := range m.previous.frame.Glyphs {
 				start := m.previous.exit[i]
-				m.previous.frame.Glyphs[i] = ui.TextGlyphMotion{Opacity: start.Opacity * (1 - t), OffsetY: start.OffsetY - 3*t, Blur: max(start.Blur, blur)}
+				m.previous.frame.Glyphs[i] = ui.TextGlyphMotion{Opacity: start.Opacity * opacity, OffsetY: start.OffsetY - 3*t, Blur: max(start.Blur, blur)}
 			}
 			if m.previous.dotsLayout != nil && len(m.previous.dotsExit) == len(m.previous.dotsFrame.Glyphs) && len(m.previous.dotsExit) > 0 {
 				for d := range m.previous.dotsFrame.Glyphs {
 					start := m.previous.dotsExit[d]
-					m.previous.dotsFrame.Glyphs[d] = ui.TextGlyphMotion{Opacity: start.Opacity * (1 - t), OffsetY: start.OffsetY - 3*t, Blur: max(start.Blur, blur)}
+					m.previous.dotsFrame.Glyphs[d] = ui.TextGlyphMotion{Opacity: start.Opacity * opacity, OffsetY: start.OffsetY - 3*t, Blur: max(start.Blur, blur)}
 					if m.previous.dotsFrame.Glyphs[d].Opacity > 0 {
 						paintPreviousDots = true
 					}
@@ -419,18 +431,17 @@ func workingDotPose(cycleMs, dotStartMs, periodMs float64, dot int, glow float32
 	return ui.TextGlyphMotion{Opacity: 1 - (1-op)*glow}
 }
 
-func workingPopInPose(t float32) (opacity, offsetY, blur float32) {
+func workingPopInPose(t float32) (offsetY, blur float32) {
 	if t <= 0 {
-		return 0, 4.5, 1.25
+		return 4.5, 1.25
 	}
 	if t >= 1 {
-		return 1, 0, 0
+		return 0, 0
 	}
-	opacity = workingSmoothstep(min(1, t/.55))
 	offsetY = float32(4.5 * math.Pow(float64(1-t), 1.6) * math.Cos(1.45*math.Pi*float64(t)))
 	if t < .45 {
 		b := 1 - t/.45
 		blur = float32(math.Floor(float64(1.25*b*b)*4)) / 4
 	}
-	return opacity, offsetY, blur
+	return offsetY, blur
 }

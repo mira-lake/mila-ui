@@ -109,18 +109,17 @@ func metricValueMinWidth(id string) float32 {
 	}
 }
 
-func renderMetricGroup(c *ui.Context, m Metric, valueColor ui.Color) {
+func renderMetricGroup(c *ui.Context, m Metric, width float32, valueColor ui.Color) {
 	c.Key(m.ID)
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
+	// Reserve digit growth after the whole reading. The label and first
+	// digit stay anchored, and the unit sits beside the actual value.
+	ui.Row(c).MinWidth(width).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
 		metricText(c, m.Label).TextColor(c.Theme().TextMuted)
-		v := metricText(c, m.displayValue(true)).TextAlign(ui.End).FontWeight(400)
+		v := metricText(c, m.displayValue(true)).FontWeight(400)
 		if m.Known {
 			v.TextColor(valueColor)
 		} else {
 			v.TextColor(c.Theme().TextMuted)
-		}
-		if minW := metricValueMinWidth(m.ID); minW > 0 {
-			v.MinWidth(minW)
 		}
 		if m.Known && m.Unit != "" {
 			metricText(c, m.Unit).FontSize(11).TextColor(c.Theme().TextMuted)
@@ -180,7 +179,7 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 	secondary := themepkg.Colors(c.Theme().Dark).Secondary
 	return row.Children(func() {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
-			renderMetricGroup(c, m, secondary)
+			renderMetricGroup(c, m, measureMetricGroupWidth(c, m), secondary)
 		}
 	})
 }
@@ -256,7 +255,7 @@ func groupMetricDetails(metrics []Metric) []metricDetailGroup {
 
 func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOptions, location string) {
 	basisOpen := ui.Local(anchor, "speed-open", func() bool { return false })
-	surface.Popover(c, anchor, open, func() {
+	content := func() {
 		s := o.Snapshot
 		title := i18n.Text(c, "metricsRound", map[string]any{"round": s.Ref.Round})
 		if s.Outcome != "" {
@@ -306,6 +305,11 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 				button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsSettings", nil)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
 			})
 		}
+	}
+	surface.Popover(c, anchor, open, func() {
+		// The native overlay scrollbar sits inside the scroll viewport.
+		gutter := max(themepkg.SpaceControl, c.Theme().ScrollbarWidth+themepkg.SpaceInline)
+		ui.Column(c).FillWidth().MinWidth(0).PaddingEnd(gutter).Gap(themepkg.SpaceControl).Children(content)
 	})
 }
 
@@ -564,8 +568,8 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 					}
 				})
 				slot.Children(func() {
-					for _, m := range selected[:visible] {
-						renderMetricGroup(c, m, secondary)
+					for i, m := range selected[:visible] {
+						renderMetricGroup(c, m, widths[i], secondary)
 					}
 				})
 			}
