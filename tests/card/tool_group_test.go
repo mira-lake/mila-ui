@@ -194,9 +194,14 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	if !ok {
 		t.Fatal("group disclosure missing")
 	}
-	tt.ClickAt(head.Bounds.X+head.Bounds.W-65, head.Bounds.Y+head.Bounds.H/2)
+	tt.Frame()
+	first, ok := tt.AccessByRole(ui.RoleToggleButton, "Thought 1")
+	if !ok || first.Bounds.X <= head.Bounds.X+head.Bounds.W/2 {
+		t.Fatalf("filters should sit together at the trailing side: %v", first.Bounds)
+	}
+	tt.ClickAt(first.Bounds.X-16, head.Bounds.Y+head.Bounds.H/2)
 	if head, _ = tt.AccessByRole(ui.RoleDisclosure, "Process  Working"); head.Expanded {
-		t.Fatal("blank space beyond the toolbar must still fold the header")
+		t.Fatal("blank space before the toolbar must still fold the header")
 	}
 
 	if err := tt.Click("Read 99"); err != nil {

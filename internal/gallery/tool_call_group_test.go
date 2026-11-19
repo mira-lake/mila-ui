@@ -38,7 +38,7 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 			t.Fatalf("following prose: group found=%v expanded=%v want %v", ok, mark.Expanded, keep)
 		}
 		if !keep {
-			mustClick(t, tt, head)
+			tt.ClickAt(mark.Bounds.X+18, mark.Bounds.Y+mark.Bounds.H/2)
 		}
 		if !tt.HasText("Waiting for gallery tests") {
 			t.Fatal("lost captured children")

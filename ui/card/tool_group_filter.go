@@ -2,9 +2,9 @@ package card
 
 import (
 	"math"
-	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
@@ -29,9 +29,9 @@ func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions) {
 	t := c.Theme()
 	quiet := *t
 	quiet.FontSize = 12
-	quiet.Text = t.TextMuted
-	quiet.Accent, quiet.Focus, quiet.AccentPressed = t.TextMuted, t.Text, t.Text
-	slot := ui.Themed(c.Key("filters"), &quiet).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
+	quiet.SurfaceHover = t.Background.Mix(t.Text, .05)
+	quiet.SurfacePressed = t.Background.Mix(t.Text, .09)
+	slot := ui.Themed(c.Key("filters"), &quiet).Column().AlignItems(ui.End).MarginStart(6).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
 	slot.Children(func() {
 		items := make([]toolbar.Item, 0, len(o.Filters))
 		for _, f := range o.Filters {
@@ -39,13 +39,16 @@ func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions) {
 				continue
 			}
 			active := s.filter == f.ID
-			items = append(items, toolbar.Item{ID: f.ID, Label: f.Label + " " + strconv.Itoa(f.Count), Checked: &active, Pinned: active})
+			items = append(items, toolbar.Item{
+				ID: f.ID, Label: f.Label, Checked: &active, Pinned: active, Variant: toolbar.VariantFilter,
+				Badge: &badge.BadgeOptions{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral},
+			})
 		}
 		// Bound the strip even in a wide transcript so the categories stay
 		// together and the disclosure retains a generous click target.
 		toolbar.Toolbar(c, &s.bar, []toolbar.Group{{ID: "categories", Items: items}}, toolbar.Options{
 			Width: min(320, slot.LayoutBounds().W), Label: o.FilterLabel, MoreLabel: o.MoreLabel, MoreIcon: icons.Ellipsis(),
-			Size: button.Small, OverflowSummary: toolbar.OverflowSummaryNone,
+			Size: button.Small, Align: toolbar.AlignEnd, OverflowSummary: toolbar.OverflowSummaryNone,
 			OnAction: func(id string) {
 				if s.filter == id {
 					s.filter = ""

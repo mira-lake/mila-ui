@@ -133,7 +133,7 @@ func measureInlineItemWidth(c *ui.Context, item Item, o Options) float32 {
 		addPart(measureSmallBadgeWidth(c, *badges.fallbackIcon))
 	}
 	if badges.trailing != nil {
-		addPart(measureSmallBadgeWidth(c, *badges.trailing))
+		addPart(measureTrailingBadge(c, item, *badges.trailing))
 	}
 	if item.Switch && item.Checked != nil {
 		sw, _, _ := inlineSwitchTrackDims(o.Size)

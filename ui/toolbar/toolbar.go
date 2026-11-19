@@ -51,6 +51,9 @@ const (
 	VariantPrimary
 	// VariantDanger marks a destructive toolbar action.
 	VariantDanger
+	// VariantFilter underlines the checked category and sets a trailing badge
+	// value as secondary text on the same baseline.
+	VariantFilter
 )
 
 // State retains per-instance interaction state for one mounted Toolbar,
@@ -438,7 +441,7 @@ func itemAccessibleDescription(c *ui.Context, item Item) string {
 			parts = append(parts, s)
 		}
 	}
-	if item.Badge != nil {
+	if item.Badge != nil && (item.Badge.Label != "" || item.filterValue() == "") {
 		if s := formatToolbarBadgeSummary(c, *item.Badge); s != "" && (len(parts) == 0 || parts[len(parts)-1] != s) {
 			parts = append(parts, s)
 		}
@@ -490,6 +493,11 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 	restingCutout := t.Background
 	if o.Chrome {
 		restingCutout = t.Surface
+	}
+
+	if item.Variant == VariantFilter && !item.Danger {
+		styleFilter(c, elem, toggled, open)
+		return restingCutout
 	}
 
 	// Preserve subtle surface & hairline border even for icon-only VariantSubtle items.
@@ -609,7 +617,9 @@ func renderInlineItemBody(c *ui.Context, elem ui.Element, item Item, cutout ui.C
 			c.Key("fallback-icon-badge")
 			badge.Badge(c, bo)
 		}
-		if badges.trailing != nil {
+		if value := item.filterValue(); value != "" {
+			filterCounter(c, value)
+		} else if badges.trailing != nil {
 			bo := *badges.trailing
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true
@@ -628,7 +638,7 @@ func renderInlineItemBody(c *ui.Context, elem ui.Element, item Item, cutout ui.C
 }
 
 func decorateAccessibility(c *ui.Context, elem ui.Element, item Item, iconOnly bool) {
-	elem.Label(item.Label)
+	elem.Label(item.accessibleLabel())
 	if tip := itemTooltipText(item, iconOnly); tip != "" {
 		elem.Tooltip(tip)
 	}

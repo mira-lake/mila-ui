@@ -168,6 +168,7 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 		card.ToolGroup(c.Key(d.source), &d.group, card.ToolGroupOptions{Header: groupHeader(c, items[:shown], following),
 			Filters: groupFilters(c.Locale(), items[:shown]), FilterLabel: galleryText(c.Locale(), "callGroupCategories"), MoreLabel: galleryText(c.Locale(), "callGroupMore"),
 			FollowingText: following, Reading: reading, Rows: func() {
+				nameWidth := sessionToolNameWidth(c)
 				for j := range shown {
 					entry := &items[j]
 					if selected := d.group.Filter(); selected != "" && selected != entry.Item.groupCategory() {
@@ -179,7 +180,7 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 						row = &sessionRowState{}
 						d.rows[id] = row
 					}
-					node := entry.renderRow(c, row, 92)
+					node := entry.renderRow(c, row, nameWidth)
 					// Animate newly arriving receipts only. Revisiting or manually
 					// reopening the group restores existing rows in place.
 					if !following && j == shown-1 && elapsed%step < 180*time.Millisecond && !c.Preferences().ReduceMotion {

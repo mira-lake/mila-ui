@@ -168,7 +168,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		} else {
 			face.Padding(0, 8)
 			name.Width(min(nameWidth, toolGroupNameWidth(c, o.Name))).MaxWidthPercent(23)
-			caption.MaxWidthPercent(24)
+			caption.FontSize(11).FontFeatures("tnum").MaxWidthPercent(24)
 			filters()
 		}
 		success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed

@@ -334,15 +334,22 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 	}
 }
 
+// All recorded rows in a locale share one summary column, including when the
+// reader filters the stage down to a single kind of activity.
+func sessionToolNameWidth(c *ui.Context) float32 {
+	var width float32
+	for _, key := range []string{"callTraceRead", "callTraceSearch", "callCommand", "callHeadListName", "callHeadEditName", "callHeadApproachName", "callHeadMcpName", "callHeadImageViewName"} {
+		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), key), Font: c.Theme().Font, Size: 13, Weight: 600})
+		width = max(width, float32(math.Ceil(float64(w))))
+	}
+	return width + 2
+}
+
 func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 	if d.replay == nil {
 		d.replay = make(map[string]*sessionRowState)
 	}
-	var width float32
-	for _, key := range []string{"callTraceRead", "callTraceSearch", "callCommand", "callHeadListName", "callHeadEditName", "callHeadApproachName"} {
-		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), key), Font: c.Theme().Font, Size: 13, Weight: 600})
-		width = max(width, float32(math.Ceil(float64(w))))
-	}
+	width := sessionToolNameWidth(c)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 		for _, entry := range entries {
 			i := &entry.Item
