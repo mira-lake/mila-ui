@@ -28,12 +28,18 @@ type SplitOptions struct {
 	Mode      SplitMode
 }
 
+type splitRailState struct {
+	visible    bool
+	generation uint64
+}
+
 // SplitLayout retains both keyed pane subtrees, even in single-pane modes.
 // It uses MyGo Split for all divider input, focus, drawing and reset behavior.
 // Callbacks run every build, including while hidden; they must not start work.
 // Key before calling. Set its height (or Grow) and give Width the real available
 // width. The returned container is left-to-right; native RTL puts the controlled
 // first pane on the right while each content pane stays left-to-right.
+// Switching to one pane ends any in-progress divider drag.
 func SplitLayout(c *ui.Context, o SplitOptions, main, side func()) ui.Element {
 	minPane, grip := c.Theme().Space(10), c.Theme().Space(1.5)
 	gutter := grip + 2*(c.Theme().FocusRingOffset+c.Theme().FocusRingWidth)
@@ -44,13 +50,22 @@ func SplitLayout(c *ui.Context, o SplitOptions, main, side func()) ui.Element {
 		// full hit band and focus ring visible. Keeping content outside the rail
 		// wrappers lets a single pane fill the container without reparenting it.
 		c.Key("rail")
-		// Hidden removes hit testing and focus, but MyGo can still deliver an
-		// already captured drag. Disable its input actions while hidden so they
-		// cannot overwrite the caller's saved width.
-		ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Direction(ui.RightToLeft).
-			Hidden(o.Mode != SplitBoth).Disabled(o.Mode != SplitBoth).Children(func() {
-			ui.Split(c, o.SideWidth, func() {}, func() {}).SplitReset(o.Reset).Fill()
-		})
+		showRail := o.Mode == SplitBoth
+		rail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Direction(ui.RightToLeft).
+			Hidden(!showRail).Disabled(!showRail)
+		state := ui.Local(rail, "divider", func() splitRailState { return splitRailState{} })
+		if !showRail && state.visible {
+			state.generation++
+		}
+		state.visible = showRail
+		// Omitting the native divider ends capture. A fresh key also keeps
+		// prior native focus from returning when the divider is rebuilt.
+		if showRail {
+			rail.Children(func() {
+				c.Key(state.generation)
+				ui.Split(c, o.SideWidth, func() {}, func() {}).SplitReset(o.Reset).Fill()
+			})
+		}
 		c.Key("panes")
 		ui.Row(c).Fill().ZIndex(1).PassThrough().AlignItems(ui.Stretch).Children(func() {
 			c.Key("main")
