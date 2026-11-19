@@ -167,11 +167,14 @@ func TestTaskChecklistGroupsAndWindowsKeepOriginalOwners(t *testing.T) {
 }
 
 func TestTaskChecklistMotionSchedulesPaintNotRepeatedBuilds(t *testing.T) {
-	state, reduced, hidden := status.StatusRunning, false, false
+	state, reduced, hidden, mounted := status.StatusRunning, false, false, true
 	builds, calls := 0, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
 		ui.Column(c).Width(300).Hidden(hidden).Children(func() {
+			if !mounted {
+				return
+			}
 			c.Key("tasks")
 			checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
 				Items:       []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: state}},
@@ -219,6 +222,27 @@ func TestTaskChecklistMotionSchedulesPaintNotRepeatedBuilds(t *testing.T) {
 			}
 		})
 	}
+	for _, mode := range []string{"hidden-parent", "unmounted"} {
+		t.Run("resume/"+mode, func(t *testing.T) {
+			state, hidden, mounted = status.StatusRunning, mode == "hidden-parent", mode != "unmounted"
+			tt.Frame()
+			tt.Advance(time.Second)
+			before := builds
+			pixels := slices.Clone(tt.Image().Pix)
+			tt.Advance(time.Second)
+			if builds != before || tt.FramePending() || !slices.Equal(pixels, tt.Image().Pix) {
+				t.Fatal("unavailable checklist still repaints or rebuilds")
+			}
+			hidden, mounted = false, true
+			tt.Frame()
+			before = builds
+			pixels = slices.Clone(tt.Image().Pix)
+			tt.Advance(300 * time.Millisecond)
+			if builds != before || slices.Equal(pixels, tt.Image().Pix) || calls != 0 {
+				t.Fatal("visible running checklist did not resume paint independently of builds and actions")
+			}
+		})
+	}
 }
 
 func TestTaskChecklistSummaryCountsOnlySuppliedExplicitDone(t *testing.T) {
@@ -254,5 +278,78 @@ func TestTaskChecklistSummaryCountsOnlySuppliedExplicitDone(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("No checklist items supplied") || tt.HasText("This list: 0 of 0 completed") {
 		t.Fatal("empty non-nil slice claimed completion")
+	}
+}
+
+func TestTaskChecklistPressAcrossHostUpdates(t *testing.T) {
+	for _, update := range []string{"reordered", "replaced", "action-removed", "action-restored", "callback-disabled", "callback-restored", "group-disabled"} {
+		t.Run(update, func(t *testing.T) {
+			items := []checklist.TaskChecklistItem{
+				{ID: "first", Title: "First", ActionLabel: "View"},
+				{ID: "second", Title: "Second", ActionLabel: "View"},
+			}
+			var calls []string
+			current := func(id string) { calls = append(calls, "current:"+id) }
+			action := func(id string) { calls = append(calls, "earlier:"+id) }
+			disabled := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(360).Children(func() {
+					c.Key("tasks")
+					checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
+						Items: items, ReduceMotion: true, Action: action,
+					}).Disabled(disabled)
+					ui.Button(c, "After")
+				})
+			}, 390, 500)
+			tt.SetLocale("en")
+			r, ok := tt.Find("View: First")
+			if !ok {
+				t.Fatal("original action is missing")
+			}
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			tt.Press(x, y)
+			action = current
+			switch update {
+			case "reordered":
+				items = []checklist.TaskChecklistItem{items[1], items[0]}
+			case "replaced":
+				items[0].ID = "replacement"
+			case "action-removed", "action-restored":
+				items[0].ActionLabel = ""
+			case "callback-disabled", "callback-restored":
+				action = nil
+			case "group-disabled":
+				disabled = true
+			}
+			tt.Frame()
+			switch update {
+			case "callback-restored":
+				action = current
+			case "action-restored":
+				items[0].ActionLabel = "View"
+			}
+			tt.Frame()
+			tt.Release(x, y)
+			if len(calls) != 0 {
+				t.Fatalf("releasing a stale press dispatched %v", calls)
+			}
+			if update == "reordered" {
+				if !tt.Focused("View: First") {
+					t.Fatal("reordering lost the pressed row's focus")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if !slices.Equal(calls, []string{"current:first"}) {
+					t.Fatalf("keyboard activation used the wrong ID or callback: %v", calls)
+				}
+			}
+			if update == "callback-restored" || update == "action-restored" {
+				if err := tt.Click("View: First"); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(calls, []string{"current:first"}) {
+					t.Fatalf("fresh press after restoring the action dispatched %v", calls)
+				}
+			}
+		})
 	}
 }
