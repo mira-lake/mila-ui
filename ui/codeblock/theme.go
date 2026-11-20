@@ -43,6 +43,11 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 	code := editor.DefaultTheme(face)
 	code.Background, code.LineNumber = face.Background, face.TextMuted
 	if style == CodeStyleMila {
+		if theme.ModeOf(face) == theme.AppearanceBlack {
+			// Nonzero transparent ink bypasses the SDK's default caret-row
+			// tint while leaving native caller-supplied line backgrounds visible.
+			code.ActiveLine = ui.Color{R: 1}
+		}
 		if !face.Dark {
 			code.Tokens[editor.TokenFunction].Color = ui.Hex("#7842cc")
 			code.Tokens[editor.TokenMeta].Color = ui.Hex("#7842cc")

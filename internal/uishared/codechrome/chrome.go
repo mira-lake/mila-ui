@@ -51,11 +51,10 @@ func ViewWithPanels(c *ui.Context, s *editor.State) (ui.Element, PanelParts) {
 }
 
 func (p PanelParts) Bind(c *ui.Context, s *editor.State, find, replace, line ui.Element) {
-	t := c.Theme()
 	active := func(button ui.Element, on bool) {
 		button.Checked(on).Expanded(on)
 		if on {
-			button.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
+			StyleActiveTool(c, button, .1)
 		}
 	}
 	active(find, p.find != nil)
@@ -93,6 +92,16 @@ func (p PanelParts) Bind(c *ui.Context, s *editor.State, find, replace, line ui.
 	})
 }
 
+// StyleActiveTool marks a checked code tool in its local appearance.
+func StyleActiveTool(c *ui.Context, b ui.Element, alpha float32) {
+	t := c.Theme()
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		b.Background(t.Background).Border(1, t.Focus.Alpha(.7)).TextColor(t.Focus)
+		return
+	}
+	b.Background(t.Accent.Alpha(alpha)).TextColor(t.Accent)
+}
+
 // Keep native find bindings and state; only its layout and shared faces adapt.
 func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	t := c.Theme()
@@ -109,7 +118,7 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 			toggle := func(key, label, mark string, on *bool) {
 				b := buttonpkg.StyleButton(c, ui.ToggleBase(c.Key(key), on), buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true}).Size(24, 24).KeepFocus().Label(label).Tooltip(label)
 				if *on {
-					b.Background(t.Accent.Alpha(.12)).TextColor(t.Accent)
+					StyleActiveTool(c, b, .12)
 				}
 				b.Children(func() { ui.Text(c, mark).FontSize(11).FontWeight(500) }).Center()
 			}

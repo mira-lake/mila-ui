@@ -157,13 +157,12 @@ func codeEditorHeader(c *ui.Context, s *editor.State, o CodeEditorOptions, canSa
 }
 
 func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, copyEnabled bool) (find, replace, line ui.Element) {
-	t := c.Theme()
 	services, now := c.Services(), c.Now()
 	ui.Row(c.Key("tools")).FillWidth().MinWidth(0).MinHeight(32).Padding(3, 8).Gap(2).AlignItems(ui.Center).Children(func() {
 		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
 			b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled)
 			if on {
-				b.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
+				codechrome.StyleActiveTool(c, b, .1)
 			}
 			b.OnClick(run)
 			return b
