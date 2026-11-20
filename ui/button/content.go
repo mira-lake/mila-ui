@@ -20,7 +20,7 @@ type ButtonOptions struct {
 
 // Button builds a native action with shared appearance and explicit content.
 // Set c.Key before construction. OnClick runs the caller's action; the library
-// never changes Busy or claims completion. See docs/buttons.md for each form.
+// never changes Busy or claims completion. See docs/components/button.md for each form.
 func Button(c *ui.Context, label string, o ButtonOptions) ui.Element {
 	b := StyleButton(c, ui.Button(c, ""), o.Style).Label(label)
 	RenderContent(c, b, label, o)
