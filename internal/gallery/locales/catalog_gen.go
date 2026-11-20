@@ -16006,6 +16006,14 @@ func (msgs Messages) ComposerRailConfigHeading() string {
 	return Catalog.Format(msgs.locale, "composerRailConfigHeading", nil)
 }
 
+// ComposerRailControlsHeading returns a localized message.
+func ComposerRailControlsHeading() string { return In(i18n.Locale()).ComposerRailControlsHeading() }
+
+// ComposerRailControlsHeading returns a localized message.
+func (msgs Messages) ComposerRailControlsHeading() string {
+	return Catalog.Format(msgs.locale, "composerRailControlsHeading", nil)
+}
+
 // ComposerRailDescription returns a localized message.
 func ComposerRailDescription() string { return In(i18n.Locale()).ComposerRailDescription() }
 

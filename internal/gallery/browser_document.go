@@ -460,7 +460,10 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		c.Key("preview")
 		w, _ := c.Size()
 		phone := s.phonePreviewActive(w)
-		stageBox := ui.Column(c).FillWidth().Background(stage).Radius(r, r, 0, 0)
+		stageBox := ui.Column(c).FillWidth().Background(stage).Radius(r)
+		if o.Settings != nil || o.Feedback != nil || o.Code != "" {
+			stageBox.Radius(r, r, 0, 0)
+		}
 		if phone {
 			stageBox.Padding(20, inset).AlignItems(ui.Center)
 		} else {
@@ -503,6 +506,9 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 				ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Feedback()
 			})
+		}
+		if o.Code == "" {
+			return
 		}
 		bottomPad := float32(16)
 		if *s.documentState().collapsed(o.ID) {
