@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
+	"github.com/mira-lake/mila-ui/ui/toggle"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
@@ -15,22 +16,39 @@ type composerWorkingReading struct {
 	visible bool
 }
 
+type composerWorkingReadingList struct {
+	rows  []composerWorkingReading
+	order reorderlist.State
+}
+
+type composerWorkingDetailGroup struct {
+	key      string
+	readings composerWorkingReadingList
+}
+
 type composerWorkingSettings struct {
 	data          workingBarDemo
-	readings      []composerWorkingReading
-	order         reorderlist.State
+	inline        composerWorkingReadingList
+	details       []*composerWorkingDetailGroup
+	detailOrder   reorderlist.State
 	model, effort string
 }
 
 func newComposerWorkingSettings() *composerWorkingSettings {
 	d := &composerWorkingSettings{
-		data:     workingBarDemo{Activity: workingIDs[0]},
-		readings: []composerWorkingReading{{"elapsed", true}, {"total", true}, {"speed", false}},
+		data:   workingBarDemo{Activity: workingIDs[0]},
+		inline: composerWorkingReadingList{rows: []composerWorkingReading{{"elapsed", true}, {"total", true}, {"speed", false}}},
 	}
-	for _, id := range workingMetricIDs {
+	for i, id := range workingMetricIDs {
 		if id != "elapsed" && id != "total" && id != "speed" {
-			d.readings = append(d.readings, composerWorkingReading{id: id})
+			d.inline.rows = append(d.inline.rows, composerWorkingReading{id: id})
 		}
+		key := workingMetricGroupKeys[i]
+		if len(d.details) == 0 || d.details[len(d.details)-1].key != key {
+			d.details = append(d.details, &composerWorkingDetailGroup{key: key})
+		}
+		group := d.details[len(d.details)-1]
+		group.readings.rows = append(group.readings.rows, composerWorkingReading{id: id, visible: true})
 	}
 	return d
 }
@@ -55,15 +73,48 @@ func (d *composerWorkingSettings) metrics(locale string, ref working.MetricsRef,
 	snapshot := d.snapshot(locale)
 	snapshot.Ref, snapshot.Terminal, snapshot.Outcome = ref, terminal, outcome
 	// An empty non-nil list suppresses inline readings while retaining Details.
-	ids := make([]string, 0, len(d.readings))
+	ids := make([]string, 0, len(d.inline.rows))
 	if !compact {
-		for _, row := range d.readings {
-			if row.visible {
-				ids = append(ids, row.id)
-			}
+		ids = d.inline.appendVisible(ids)
+	}
+	detailIDs := make([]string, 0, len(snapshot.Metrics))
+	for _, group := range d.details {
+		detailIDs = group.readings.appendVisible(detailIDs)
+	}
+	return working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: ids, DetailIDs: detailIDs}
+}
+
+func (d *composerWorkingReadingList) appendVisible(ids []string) []string {
+	for _, row := range d.rows {
+		if row.visible {
+			ids = append(ids, row.id)
 		}
 	}
-	return working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: ids}
+	return ids
+}
+
+func (d *composerWorkingReadingList) render(c *ui.Context, label string, metrics []working.Metric, reduceMotion bool) {
+	items := make([]reorderlist.Item, len(d.rows))
+	for i := range d.rows {
+		row := &d.rows[i]
+		title := row.id
+		if j := slices.IndexFunc(metrics, func(m working.Metric) bool { return m.ID == row.id }); j >= 0 {
+			title = metrics[j].Label
+		}
+		items[i] = reorderlist.Item{
+			ID: row.id, Title: title,
+			Actions: func(c *ui.Context) {
+				c.Key("visible")
+				toggle.Switch(c, &row.visible, toggle.SwitchOptions{Label: label + " · " + title, ReduceMotion: reduceMotion})
+			},
+		}
+	}
+	reorderlist.List(c, &d.order, items, reorderlist.Options{
+		Label: label, HideNumbers: true, Compact: true, MaxHeight: 420, ReduceMotion: reduceMotion,
+		OnReorder: func(m reorderlist.Move) {
+			d.rows = reorderlist.MoveSlice(d.rows, m.From, m.To)
+		},
+	})
 }
 
 func (d *composerWorkingSettings) render(c *ui.Context, tray *composerTopTray) {
@@ -78,34 +129,31 @@ func (d *composerWorkingSettings) render(c *ui.Context, tray *composerTopTray) {
 			c.Key("reduce-motion")
 			checkbox.Checkbox(c, &d.data.Reduced, checkbox.CheckboxOptions{Label: workCopy(locale, "ReduceMotion")})
 		})
-		workingSettingGroup(c, workCopy(locale, "DataSettings"), func() {
-			metrics := d.snapshot(locale).Metrics
-			items := make([]reorderlist.Item, 0, len(d.readings))
-			for i := range d.readings {
-				row := &d.readings[i]
-				metricIndex := slices.IndexFunc(metrics, func(metric working.Metric) bool { return metric.ID == row.id })
-				if metricIndex < 0 {
-					continue
-				}
-				label := metrics[metricIndex].Label
-				items = append(items, reorderlist.Item{
-					ID: row.id, Title: label,
-					Actions: func(c *ui.Context) {
-						c.Key("visible")
-						checkbox.Checkbox(c, &row.visible, checkbox.CheckboxOptions{
-							Label: "WorkingBar · " + label, HideLabel: true,
-						})
-					},
-				})
+		metrics := d.snapshot(locale).Metrics
+		inlineLabel := composerRailCopy(locale, "InlineReadings")
+		c.Key("inline-readings")
+		workingSettingGroup(c, inlineLabel, func() {
+			d.inline.render(c, inlineLabel, metrics, d.data.Reduced)
+		})
+		c.Key("detail-groups")
+		workingSettingGroup(c, composerRailCopy(locale, "DetailGroupOrder"), func() {
+			items := make([]reorderlist.Item, len(d.details))
+			for i, group := range d.details {
+				items[i] = reorderlist.Item{ID: group.key, Title: workCopy(locale, group.key)}
 			}
-			c.Key("reading-order")
-			reorderlist.List(c, &d.order, items, reorderlist.Options{
-				Label: workCopy(locale, "DataSettings"), HideNumbers: true, Compact: true,
+			reorderlist.List(c, &d.detailOrder, items, reorderlist.Options{
+				Label: composerRailCopy(locale, "DetailGroupOrder"), HideNumbers: true, Compact: true, ReduceMotion: d.data.Reduced,
 				OnReorder: func(m reorderlist.Move) {
-					row := d.readings[m.From]
-					d.readings = slices.Insert(slices.Delete(d.readings, m.From, m.From+1), m.To, row)
+					d.details = reorderlist.MoveSlice(d.details, m.From, m.To)
 				},
 			})
+			for _, group := range d.details {
+				c.Key(group.key)
+				label := workCopy(locale, group.key)
+				workingSettingGroup(c, label, func() {
+					group.readings.render(c, label, metrics, d.data.Reduced)
+				})
+			}
 		})
 		tray.renderUtilitySettings(c, locale)
 	})

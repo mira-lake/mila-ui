@@ -11,12 +11,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/toggle"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
@@ -36,28 +36,24 @@ type composerUtilityRailDemo struct {
 }
 
 type composerTopTray struct {
-	Todo              checklist.TodoState
-	Goal              composer.GoalState
-	TasksPopover      taskmonitor.State
-	TasksSidebar      taskmonitor.State
-	Reorder           reorderlist.State
-	RailItems         []composerUtilityRailEntry
-	WorkingExecKey    string // "working", "thinking", "waiting", "failed", "stopped"
-	WorkingActKey     string // "codex", "orb", "particles", "ring"
-	ShowMetricElapsed bool
-	ShowMetricTotal   bool
-	ShowMetricSpeed   bool
-	GoalStatusKey     string // "inactive", "active", "paused", "completed"
-	GoalTitle         string
-	Todos             []checklist.TodoItem
-	Tasks             []taskmonitor.Task
-	Round             int
-	TaskSeq           int
-	OverflowOpen      bool
-	ShowTaskSidebar   bool
-	WorkingSettings   *composerWorkingSettings
-	LastAction        string
-	LastDetail        string
+	Todo            checklist.TodoState
+	Goal            composer.GoalState
+	TasksPopover    taskmonitor.State
+	TasksSidebar    taskmonitor.State
+	Reorder         reorderlist.State
+	RailItems       []composerUtilityRailEntry
+	WorkingExecKey  string
+	GoalStatusKey   string // "inactive", "active", "paused", "completed"
+	GoalTitle       string
+	Todos           []checklist.TodoItem
+	Tasks           []taskmonitor.Task
+	Round           int
+	TaskSeq         int
+	OverflowOpen    bool
+	ShowTaskSidebar bool
+	WorkingSettings *composerWorkingSettings
+	LastAction      string
+	LastDetail      string
 }
 
 func (d *composerUtilityRailDemo) close() {
@@ -89,13 +85,7 @@ func (d *composerUtilityRailDemo) seed(locale string) {
 
 func (d *composerUtilityRailDemo) resetDemo(locale string) {
 	d.Composer.ClearDraft()
-	railItems := d.RailItems
 	d.composerTopTray.reset(locale)
-	if d.WorkingSettings == nil {
-		d.WorkingSettings = newComposerWorkingSettings()
-	} else {
-		d.RailItems = railItems
-	}
 	d.ShowTaskSidebar = true
 	d.composerExecutionSettings.reset()
 	if d.Context != nil {
@@ -135,18 +125,17 @@ func (d *composerTopTray) reset(locale string) {
 	d.OverflowOpen = false
 	d.WorkingExecKey = "working"
 	d.Round = 1
-	d.WorkingActKey = "codex"
-	d.ShowMetricElapsed = true
-	d.ShowMetricTotal = true
-	d.ShowMetricSpeed = false
 	d.GoalStatusKey = "active"
 	d.GoalTitle = composerRailCopy(locale, "SeedGoalTitle")
-	d.RailItems = []composerUtilityRailEntry{
-		{ID: "todo", Mode: "auto"},
-		{ID: "goal", Mode: "auto"},
-		{ID: "tasks", Mode: "auto"},
-		{ID: "side", Mode: "off"},
-		{ID: "recap", Mode: "off"},
+	if d.WorkingSettings == nil {
+		d.WorkingSettings = newComposerWorkingSettings()
+		d.RailItems = []composerUtilityRailEntry{
+			{ID: "todo", Mode: "auto"},
+			{ID: "goal", Mode: "auto"},
+			{ID: "tasks", Mode: "auto"},
+			{ID: "side", Mode: "off"},
+			{ID: "recap", Mode: "off"},
+		}
 	}
 	d.Todos = []checklist.TodoItem{
 		{
@@ -395,6 +384,8 @@ func (d *composerTopTray) workingExecution() (working.ExecutionState, bool) {
 		return working.ExecutionThinking, true
 	case "waiting":
 		return working.ExecutionWaiting, false
+	case "paused":
+		return working.ExecutionPaused, false
 	case "failed":
 		return working.ExecutionFailed, false
 	case "completed":
@@ -406,17 +397,20 @@ func (d *composerTopTray) workingExecution() (working.ExecutionState, bool) {
 	}
 }
 
-func (d *composerTopTray) workingActivity() working.WorkingActivityVariant {
-	switch d.WorkingActKey {
-	case "orb":
-		return working.WorkingOrb
-	case "particles":
-		return working.WorkingParticles
-	case "ring":
-		return working.WorkingParticleRing
-	default:
-		return working.WorkingCodex
-	}
+func (d *composerTopTray) renderExecutionControls(c *ui.Context) {
+	locale := c.Locale()
+	c.Key("working-phase")
+	workingSettingGroup(c, workCopy(locale, "ExecutionSettings"), func() {
+		segmented.Segmented(c, &d.WorkingExecKey, []segmented.SegmentOption{
+			{ID: "working", Label: workCopy(locale, "Running")},
+			{ID: "thinking", Label: workCopy(locale, "Thinking")},
+			{ID: "waiting", Label: workCopy(locale, "Waiting")},
+			{ID: "paused", Label: workCopy(locale, "Paused")},
+			{ID: "completed", Label: workCopy(locale, "Completed")},
+			{ID: "stopped", Label: workCopy(locale, "Stopped")},
+			{ID: "failed", Label: workCopy(locale, "Failed")},
+		}, segmented.SegmentedOptions{Label: workCopy(locale, "ExecutionSettings"), Size: button.Small})
+	})
 }
 
 func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, compactPreview bool) {
@@ -430,12 +424,8 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 		trayW, _ = c.Size()
 	}
 	narrowRail := compactPreview || (trayW > 0 && trayW < 520)
-	hideVerboseMetrics := compactPreview || (trayW > 0 && trayW < 440)
 	hasUtility := d.hasVisibleUtility()
 	exec, isRunning := d.workingExecution()
-	if !isRunning && exec == working.ExecutionStopped && !hasUtility && d.WorkingSettings == nil {
-		return
-	}
 
 	tray.Children(func() {
 		ref := working.MetricsRef{
@@ -453,33 +443,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 		} else if exec == working.ExecutionCompleted {
 			outcome = stateCopy(locale, "Completed")
 		}
-		metrics := workingStateReadings(locale, "18.4s", "24.1k", "≈ 52", "")
-		var ids []string
-		if !hideVerboseMetrics {
-			if d.ShowMetricElapsed {
-				ids = append(ids, "elapsed")
-			}
-			if d.ShowMetricTotal {
-				ids = append(ids, "total")
-			}
-			if d.ShowMetricSpeed {
-				ids = append(ids, "speed")
-			}
-		}
-		if len(ids) == 0 {
-			metrics = nil
-		}
-
-		activity, reduceMotion := d.workingActivity(), compactPreview
-		readings := working.MetricsOptions{
-			Slot: ref, IDs: ids,
-			Snapshot: working.MetricsSnapshot{Ref: ref, Terminal: terminal, Outcome: outcome, Metrics: metrics},
-		}
-		if settings := d.WorkingSettings; settings != nil {
-			readings = settings.metrics(locale, ref, terminal, outcome, compactPreview)
-			activity = working.WorkingActivityVariant(settings.data.activityIndex(5))
-			reduceMotion = reduceMotion || settings.data.Reduced
-		}
+		settings := d.WorkingSettings
 
 		var trailing func(*ui.Context)
 		if hasUtility {
@@ -606,11 +570,11 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 			Visible:         true,
 			Docked:          true,
 			Execution:       exec,
-			Activity:        activity,
+			Activity:        working.WorkingActivityVariant(settings.data.activityIndex(5)),
 			AnimateActivity: isRunning,
-			ReduceMotion:    reduceMotion,
+			ReduceMotion:    compactPreview || settings.data.Reduced,
 			Trailing:        trailing,
-			MetricsOptions:  readings,
+			MetricsOptions:  settings.metrics(locale, ref, terminal, outcome, compactPreview),
 		})
 	})
 }
@@ -637,36 +601,6 @@ func (d *composerTopTray) feedback(locale string) string {
 	return composerRailCopy(locale, "FeedbackDefault")
 }
 
-func (d *composerTopTray) renderAppearanceSettings(c *ui.Context, locale string) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-		c.Key("rail-act-seg")
-		segmented.Segmented(c, &d.WorkingActKey, []segmented.SegmentOption{
-			{ID: "codex", Label: composerRailCopy(locale, "ActivityCodex")},
-			{ID: "orb", Label: composerRailCopy(locale, "ActivityOrb")},
-			{ID: "particles", Label: composerRailCopy(locale, "ActivityParticles")},
-			{ID: "ring", Label: composerRailCopy(locale, "ActivityRing")},
-		}, segmented.SegmentedOptions{})
-	})
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(14).Children(func() {
-		c.Key("rail-metric-elapsed")
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			toggle.Switch(c, &d.ShowMetricElapsed, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricElapsed")})
-			ui.Text(c, composerRailCopy(locale, "MetricElapsed")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
-		})
-		c.Key("rail-metric-total")
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			toggle.Switch(c, &d.ShowMetricTotal, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricTotal")})
-			ui.Text(c, composerRailCopy(locale, "MetricTotal")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
-		})
-		c.Key("rail-metric-speed")
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			toggle.Switch(c, &d.ShowMetricSpeed, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricSpeed")})
-			ui.Text(c, composerRailCopy(locale, "MetricSpeed")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
-		})
-	})
-}
-
 func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
@@ -683,36 +617,29 @@ func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
 				Icon:  icon,
 				Actions: func(c *ui.Context) {
 					c.Key("rail-mode-" + entry.ID)
-					opts := []segmented.SegmentOption{
+					opts := []picker.SelectOption{
 						{ID: "off", Label: composerRailCopy(locale, "ModeOff")},
 						{ID: "auto", Label: composerRailCopy(locale, "ModeAuto")},
 						{ID: "always", Label: composerRailCopy(locale, "ModeAlways")},
 					}
 					if entry.ID == "side" || entry.ID == "recap" {
-						opts = []segmented.SegmentOption{
-							{ID: "off", Label: composerRailCopy(locale, "ModeOff")},
-							{ID: "always", Label: composerRailCopy(locale, "ModeAlways")},
-						}
+						opts = append(opts[:1], opts[2])
 					}
-					segmented.Segmented(c, &d.RailItems[idx].Mode, opts, segmented.SegmentedOptions{})
+					picker.Select(c, &d.RailItems[idx].Mode, opts, picker.SelectOptions{
+						Label:   title + " · " + composerRailCopy(locale, "Visibility"),
+						Variant: picker.SelectMinimal,
+					}).Width(112)
 				},
 			}
 		}
 		c.Key("rail-reorder-list")
 		reorderlist.List(c, &d.Reorder, items, reorderlist.Options{
-			Wrap:        true,
-			HideNumbers: true,
-			Label:       composerRailCopy(locale, "ConfigHeading"),
+			Compact:      true,
+			HideNumbers:  true,
+			ReduceMotion: d.WorkingSettings.data.Reduced,
+			Label:        composerRailCopy(locale, "ConfigHeading"),
 			OnReorder: func(m reorderlist.Move) {
-				if m.From >= 0 && m.From < len(d.RailItems) && m.To >= 0 && m.To < len(d.RailItems) && m.From != m.To {
-					moved := d.RailItems[m.From]
-					rest := append(append([]composerUtilityRailEntry(nil), d.RailItems[:m.From]...), d.RailItems[m.From+1:]...)
-					next := make([]composerUtilityRailEntry, 0, len(d.RailItems))
-					next = append(next, rest[:m.To]...)
-					next = append(next, moved)
-					next = append(next, rest[m.To:]...)
-					d.RailItems = next
-				}
+				d.RailItems = reorderlist.MoveSlice(d.RailItems, m.From, m.To)
 				d.LastAction = "rail-reorder"
 				d.LastDetail = composerRailCopy(locale, "FeedbackReordered")
 			},
@@ -786,6 +713,9 @@ func renderComposerUtilityRailControls(c *ui.Context, d *composerUtilityRailDemo
 	locale := c.Locale()
 	t := c.Theme()
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(720).Gap(14).Children(func() {
+		d.renderExecutionControls(c)
+		ui.Text(c, composerRailCopy(locale, "GoalStatusHeading")).
+			FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
 			c.Key("rail-goal-seg")
 			segmented.Segmented(c, &d.GoalStatusKey, []segmented.SegmentOption{

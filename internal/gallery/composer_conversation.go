@@ -257,6 +257,8 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 func (s *State) renderComposerConversation(c *ui.Context, d *composerConversationDemo, stage ui.Element, compact bool) {
 	locale := c.Locale()
 	d.seed(locale)
+	d.tray.WorkingSettings.model = d.toolbar.Model
+	d.tray.WorkingSettings.effort = d.toolbar.Effort
 	d.advance(c)
 	d.composing = false
 	stage.Children(func() {
@@ -322,10 +324,7 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 	surface.Dialog(c, &d.traySettingsOpen, surface.DialogOptions{
 		Title: composerRailCopy(locale, "WorkingHeading"), Width: 560,
 	}, func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
-			d.tray.renderAppearanceSettings(c, locale)
-			d.tray.renderUtilitySettings(c, locale)
-		})
+		d.tray.WorkingSettings.render(c, &d.tray)
 	}, nil, &d.traySettingsScroll)
 }
 

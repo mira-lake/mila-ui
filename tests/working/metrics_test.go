@@ -67,6 +67,40 @@ func TestWorkingReadingAlignmentAndDetailGutter(t *testing.T) {
 	}
 }
 
+func TestWorkingDetailsSelectionKeepsInlineReadings(t *testing.T) {
+	ref := working.MetricsRef{Round: "4", Window: "readings"}
+	snapshot := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
+		{ID: "elapsed", Label: "Elapsed", Value: "3s", Known: true, Group: "Timing"},
+		{ID: "total", Label: "Total", Value: "19", Known: true, Group: "Tokens"},
+		{ID: "speed", Label: "Speed", Value: "9", Known: true, Group: "Timing"},
+	}}
+	detailIDs := []string{"total", "speed", "unavailable"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		working.WorkingBar(c, working.WorkingBarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
+			MetricsOptions: working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: []string{"elapsed"}, DetailIDs: detailIDs}})
+	}, 640, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click("Details"); err != nil {
+		t.Fatal(err)
+	}
+	tokens, hasTokens := tt.AccessByRole(ui.RoleList, "Tokens")
+	timing, hasTiming := tt.AccessByRole(ui.RoleList, "Timing")
+	_, hasElapsedDetail := tt.AccessByRole(ui.RoleListItem, "Elapsed")
+	if !hasTokens || !hasTiming || tokens.Bounds.Y >= timing.Bounds.Y || hasElapsedDetail {
+		t.Fatal("Details did not filter and order the snapshot groups")
+	}
+	detailIDs = []string{}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleList, "Tokens"); ok || !tt.HasText("Round 4") {
+		t.Fatal("empty Details selection did not preserve only the round information")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Elapsed 3s"); !ok {
+		t.Fatal("Details selection changed the inline readings")
+	}
+}
+
 func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
 	s := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Known: true, Value: "0"}}}

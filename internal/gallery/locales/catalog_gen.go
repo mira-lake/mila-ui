@@ -16022,6 +16022,14 @@ func (msgs Messages) ComposerRailDescription() string {
 	return Catalog.Format(msgs.locale, "composerRailDescription", nil)
 }
 
+// ComposerRailDetailGroupOrder returns a localized message.
+func ComposerRailDetailGroupOrder() string { return In(i18n.Locale()).ComposerRailDetailGroupOrder() }
+
+// ComposerRailDetailGroupOrder returns a localized message.
+func (msgs Messages) ComposerRailDetailGroupOrder() string {
+	return Catalog.Format(msgs.locale, "composerRailDetailGroupOrder", nil)
+}
+
 // ComposerRailExecFailed returns a localized message.
 func ComposerRailExecFailed() string { return In(i18n.Locale()).ComposerRailExecFailed() }
 
@@ -16226,6 +16234,22 @@ func ComposerRailGoalPaused() string { return In(i18n.Locale()).ComposerRailGoal
 // ComposerRailGoalPaused returns a localized message.
 func (msgs Messages) ComposerRailGoalPaused() string {
 	return Catalog.Format(msgs.locale, "composerRailGoalPaused", nil)
+}
+
+// ComposerRailGoalStatusHeading returns a localized message.
+func ComposerRailGoalStatusHeading() string { return In(i18n.Locale()).ComposerRailGoalStatusHeading() }
+
+// ComposerRailGoalStatusHeading returns a localized message.
+func (msgs Messages) ComposerRailGoalStatusHeading() string {
+	return Catalog.Format(msgs.locale, "composerRailGoalStatusHeading", nil)
+}
+
+// ComposerRailInlineReadings returns a localized message.
+func ComposerRailInlineReadings() string { return In(i18n.Locale()).ComposerRailInlineReadings() }
+
+// ComposerRailInlineReadings returns a localized message.
+func (msgs Messages) ComposerRailInlineReadings() string {
+	return Catalog.Format(msgs.locale, "composerRailInlineReadings", nil)
 }
 
 // ComposerRailItemGoalDetail returns a localized message.
@@ -16470,6 +16494,14 @@ func ComposerRailTitle() string { return In(i18n.Locale()).ComposerRailTitle() }
 // ComposerRailTitle returns a localized message.
 func (msgs Messages) ComposerRailTitle() string {
 	return Catalog.Format(msgs.locale, "composerRailTitle", nil)
+}
+
+// ComposerRailVisibility returns a localized message.
+func ComposerRailVisibility() string { return In(i18n.Locale()).ComposerRailVisibility() }
+
+// ComposerRailVisibility returns a localized message.
+func (msgs Messages) ComposerRailVisibility() string {
+	return Catalog.Format(msgs.locale, "composerRailVisibility", nil)
 }
 
 // ComposerRailWorkingHeading returns a localized message.

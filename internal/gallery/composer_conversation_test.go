@@ -42,14 +42,17 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 		t.Fatal("the working composer must hide the delivery menu and default to Enter")
 	}
 	clickOriginalSize(t, tt, "WorkingBar settings")
-	clickOriginalSize(t, tt, "Orb")
-	clickOriginalSize(t, tt, "Speed")
-	clickOriginalSize(t, tt, "Off")
+	clickComposerSelect(t, tt, "Activity mark")
+	clickOriginalSize(t, tt, "Fluid Orb")
+	clickOriginalSize(t, tt, "On the bar · Output speed")
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if d.tray.WorkingActKey != "orb" || !d.tray.ShowMetricSpeed || d.tray.RailItems[0].Mode != "off" ||
+	settings := d.tray.WorkingSettings
+	metrics := settings.metrics("en", settings.snapshot("en").Ref, false, "", false)
+	if settings.data.Activity != workingIDs[7] || !slices.Contains(metrics.IDs, "speed") ||
+		!slices.Equal(metrics.DetailIDs, workingMetricIDs) ||
 		d.traySettingsOpen || !s.Browser.OriginalSizeOpen {
-		t.Fatal("WorkingBar settings did not update the mounted tray")
+		t.Fatal("the complete Composer did not adopt the shared WorkingBar settings")
 	}
 	clickOriginalSize(t, tt, "Composer Preferences")
 	clickOriginalSize(t, tt, "Ctrl+Enter")
