@@ -882,19 +882,12 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 		return
 	}
 
+	opts.MaxWidth = composerAttachmentsWidth
 	if d.WidthKey == "narrow" {
 		opts.MaxWidth = 360
 	}
 	c.Key("composer-toolbar-live")
-	ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
-		wrap := ui.Column(c).FillWidth().MaxWidth(760)
-		if d.WidthKey == "narrow" {
-			wrap.MaxWidth(360)
-		}
-		wrap.Children(func() {
-			composer.Composer(c, &d.Composer, opts)
-		})
-	})
+	composer.Composer(c, &d.Composer, opts)
 }
 
 func composerToolbarUsageSnippet() string {
