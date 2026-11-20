@@ -20,6 +20,7 @@ import (
 const (
 	projectNavigationFormIndex   = 8
 	projectNavigationRowHeight   = 38
+	projectNavigationGroupGap    = 14
 	projectNavigationStatusWidth = 20
 	projectNavigationActionWidth = 28
 	projectNavigationTailGap     = 8
@@ -119,9 +120,12 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 	label := d.ItemLabels[id]
 	observation := d.Observations[id]
 	conversation := true
-	for _, project := range d.Nodes {
+	for i, project := range d.Nodes {
 		if project.ID == id {
 			conversation = false
+			if i > 0 {
+				row.Margin(projectNavigationGroupGap, 0, 0, 0)
+			}
 			break
 		}
 	}
@@ -271,8 +275,12 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
     label := model.Labels[id]
     observation := model.Observations[id]
     conversation := true
-    for _, project := range model.Nodes {
-        if project.ID == id { conversation = false; break }
+    for i, project := range model.Nodes {
+        if project.ID == id {
+            conversation = false
+            if i > 0 { row.Margin(PROJECT_GROUP_GAP, 0, 0, 0) }
+            break
+        }
     }
     primary := NEW_LABEL
     if conversation {
@@ -338,7 +346,8 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
 }
 
 `
-	return strings.NewReplacer("NEW_LABEL", strconv.Quote(projectNavigationText(language, "new")),
+	return strings.NewReplacer("PROJECT_GROUP_GAP", strconv.Itoa(projectNavigationGroupGap),
+		"NEW_LABEL", strconv.Quote(projectNavigationText(language, "new")),
 		"ARCHIVE_LABEL", strconv.Quote(projectNavigationText(language, "archive")),
 		"UNDO_LABEL", strconv.Quote(projectNavigationText(language, "undo")),
 		"ARCHIVED_LABEL", strconv.Quote(projectNavigationText(language, "archived")),
