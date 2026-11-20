@@ -374,6 +374,7 @@ func renderExpandButton(c *ui.Context, state *State, o Options, reduced bool) {
 		Disabled:     o.Disabled,
 		ReduceMotion: reduced,
 	}).Tooltip(tip).KeepFocus()
+	oledControl(c.Theme(), b, false, false)
 	if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
 		b.TextColor(c.Theme().TextMuted.Alpha(.75))
 	}

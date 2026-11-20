@@ -51,6 +51,13 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 			bg, border = t.SurfaceHover, t.Border
 		}
 	}
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		card.FocusRingColor(t.TextMuted)
+		bg, border = t.Background, t.Border
+		if o.OnOpen != nil && !o.Disabled && (card.Hovered() || card.Focused() || card.Pressed()) {
+			border = t.TextMuted
+		}
+	}
 	card.Background(bg).Border(1, border)
 	if o.OnOpen != nil && o.Disabled {
 		card.Opacity(.55)
@@ -78,8 +85,12 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 			case ".zip", ".tar", ".gz", ".7z":
 				glyph = icons.FileArchive()
 			}
+			tileBg := color.Alpha(.10)
+			if theme.ModeOf(t) == theme.AppearanceBlack {
+				tileBg = t.Background
+			}
 			ui.Column(c).Size(40, 40).Shrink(0).Radius(6).Center().Gap(2).
-				Background(color.Alpha(.10)).TextColor(color).AccessHidden(true).Children(func() {
+				Background(tileBg).TextColor(color).AccessHidden(true).Children(func() {
 				ui.Icon(c, glyph).Size(16, 16)
 				if format != "" {
 					ui.Text(c, format).FontSize(8).FontWeight(600).LineHeight(1)

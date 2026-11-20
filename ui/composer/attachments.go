@@ -350,6 +350,7 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 		if btn.Hovered() {
 			btn.Background(t.SurfaceHover)
 		}
+		oledControl(t, btn, false, false)
 		btn.Children(func() {
 			ui.Icon(c, icons.X()).Size(11, 11).TextColor(t.TextMuted).AccessHidden(true)
 		})
@@ -551,7 +552,7 @@ func renderPastedSnippetChip(
 			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Children(func() {
 				ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(208).
 					Padding(10, 12).Radius(8).
-					Background(codeBg).
+					Background(neutralFace(t, codeBg)).
 					Border(1, t.Border.Alpha(.55)).
 					Children(func() {
 						ui.Text(c, sn.Text).Font("monospace").FontSize(12).LineHeight(1.5).

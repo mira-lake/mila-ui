@@ -172,6 +172,7 @@ func renderPlanModePill(c *ui.Context, state *State, o Options, palette composer
 		}
 	}
 	b.Background(bg).Border(1, palette.planBorder).TextColor(palette.planText)
+	oledControl(c.Theme(), b, true, false)
 	b.Children(func() {
 		ui.Icon(c, icons.Compass()).Size(theme.IconSmall, theme.IconSmall).TextColor(palette.planText).Shrink(0).AccessHidden(true)
 		if !narrow {
@@ -264,6 +265,7 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, mode SendMode, n
 			}
 		},
 	})
+	oledControl(c.Theme(), trigger, false, state.sendMenuOpen)
 	trigger.FontSize(theme.FontCaption)
 	if !trigger.IsDisabled() && !trigger.Hovered() && !trigger.Pressed() && !state.sendMenuOpen {
 		trigger.TextColor(c.Theme().TextMuted)

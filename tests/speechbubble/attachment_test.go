@@ -89,3 +89,35 @@ func TestAttachmentKeyboardDisabledAndAvailability(t *testing.T) {
 		t.Fatal("attachment without a host action acquired a button")
 	}
 }
+
+func TestBlackBubbleAndAttachmentFaces(t *testing.T) {
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(appearance.Theme)
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			speechbubble.Bubble(c, speechbubble.Options{Content: func() {
+				ui.Column(c).Width(220).Children(func() {
+					speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "trace.json", OnOpen: func() {}})
+				})
+			}})
+		})
+	}, 320, 160)
+	card, ok := tt.AccessByRole(ui.RoleButton, "trace.json")
+	if !ok {
+		t.Fatal("missing attachment")
+	}
+	r := card.Bounds
+	for _, hover := range []bool{false, true} {
+		if hover {
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.Advance(time.Second)
+		}
+		img := tt.Image()
+		for _, x := range []float32{r.X - 6, r.X + r.W - 8} {
+			p := img.RGBAAt(int(x), int(r.Y+r.H/2))
+			if p.R != 0 || p.G != 0 || p.B != 0 || p.A != 255 {
+				t.Errorf("face at x=%v, hover=%v: %v", x, hover, p)
+			}
+		}
+	}
+}

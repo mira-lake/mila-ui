@@ -357,6 +357,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		trigger.Opacity(0.5)
 	}
 	trigger.Background(bg).Border(1, borderColor)
+	oledControl(t, trigger, true, state.Open)
 
 	toggleOpen := func() {
 		if o.Disabled {
@@ -744,14 +745,14 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			// Column 2: Unified Header (Scope + Expandable Inline Search) & Single-Line Model List.
 			c.Key("exec-model-rail")
 			railBg := t.Surface.Alpha(0.55)
-			if t.Dark {
+			if theme.ModeOf(t) == theme.AppearanceDark {
 				railBg = ui.RGBA(255, 255, 255, 0.025)
 			}
 			listW := execPopoverLeftWidth
 			if hasProviders {
 				listW = execPopoverModelListWidth
 			}
-			rail := ui.Column(c).MinWidth(0).Background(railBg)
+			rail := ui.Column(c).MinWidth(0).Background(neutralFace(t, railBg))
 			if narrow {
 				rail.FillWidth()
 			} else {
@@ -813,7 +814,7 @@ func renderExecutionProviderRail(
 ) {
 	t := c.Theme()
 	railBg := t.Surface.Alpha(0.82)
-	if t.Dark {
+	if theme.ModeOf(t) == theme.AppearanceDark {
 		railBg = ui.RGBA(255, 255, 255, 0.04)
 	}
 
@@ -929,6 +930,7 @@ func renderExecutionProviderRail(
 		case !effDisabled && (btn.Hovered() || btn.Focused()):
 			btn.Background(t.SurfaceHover)
 		}
+		oledControl(t, btn, false, active)
 		if effDisabled {
 			btn.Opacity(0.4)
 		} else {
@@ -964,7 +966,7 @@ func renderExecutionProviderRail(
 			// Optional 2-char corner badge (e.g. "GP", "GU") for multi-account providers.
 			if badge != "" {
 				badgeBg := t.Background
-				if t.Dark {
+				if theme.ModeOf(t) == theme.AppearanceDark {
 					badgeBg = ui.RGB(20, 20, 22)
 				}
 				ui.Box(c).Absolute().Bottom(1).End(1).Padding(0, 3).Height(12).Radius(4).
@@ -1021,7 +1023,7 @@ func renderExecutionProviderRail(
 		if c.Direction() == ui.RightToLeft {
 			angle = 270
 		}
-		bar := ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(providerGap).AlignItems(ui.Center).Background(railBg)
+		bar := ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(providerGap).AlignItems(ui.Center).Background(neutralFace(t, railBg))
 		attachTypeToSearch(bar)
 		bar.Children(func() {
 			if showFavorites {
@@ -1046,7 +1048,7 @@ func renderExecutionProviderRail(
 	hasAbove := state.providerScroll.Y > 2
 	hasBelow := state.providerScroll.MaxY > 2 && state.providerScroll.Y < state.providerScroll.MaxY-2
 
-	railCol := ui.Column(c).Width(execProviderRailWidth).Shrink(0).Background(railBg).AlignItems(ui.Center)
+	railCol := ui.Column(c).Width(execProviderRailWidth).Shrink(0).Background(neutralFace(t, railBg)).AlignItems(ui.Center)
 	attachTypeToSearch(railCol)
 	railHovered := !o.Disabled && (railCol.Hovered() || railCol.FocusWithin())
 	railCol.Children(func() {
@@ -1076,7 +1078,7 @@ func renderExecutionProviderRail(
 			if railHovered && hasAbove {
 				c.Key("exec-provider-nudge-up")
 				nudgeBg := t.Background.Alpha(0.94)
-				if t.Dark {
+				if theme.ModeOf(t) == theme.AppearanceDark {
 					nudgeBg = ui.RGBA(28, 28, 32, 0.94)
 				}
 				up := ui.ButtonBase(c).Absolute().Top(3).Start(9).Size(26, 14).Radius(7).
@@ -1088,6 +1090,7 @@ func renderExecutionProviderRail(
 				if up.Hovered() {
 					up.Background(t.SurfaceHover)
 				}
+				oledControl(t, up, true, false)
 				up.OnClick(func() {
 					target := max(float32(0), state.providerScroll.Y-nudgeStep)
 					scrollRailTo(0, target, false)
@@ -1100,7 +1103,7 @@ func renderExecutionProviderRail(
 			if railHovered && hasBelow {
 				c.Key("exec-provider-nudge-down")
 				nudgeBg := t.Background.Alpha(0.94)
-				if t.Dark {
+				if theme.ModeOf(t) == theme.AppearanceDark {
 					nudgeBg = ui.RGBA(28, 28, 32, 0.94)
 				}
 				down := ui.ButtonBase(c).Absolute().Bottom(3).Start(9).Size(26, 14).Radius(7).
@@ -1112,6 +1115,7 @@ func renderExecutionProviderRail(
 				if down.Hovered() {
 					down.Background(t.SurfaceHover)
 				}
+				oledControl(t, down, true, false)
 				down.OnClick(func() {
 					target := min(state.providerScroll.MaxY, state.providerScroll.Y+nudgeStep)
 					scrollRailTo(0, target, false)
@@ -1158,6 +1162,7 @@ func renderExecutionModelHeader(
 				FocusRing(false).
 				Disabled(o.Disabled).
 				Label(placeholder)
+			oledControl(t, inp, false, false)
 			if !o.Disabled {
 				inp.AutoFocus()
 			}
@@ -1194,6 +1199,7 @@ func renderExecutionModelHeader(
 				if clr.Hovered() {
 					clr.Background(t.SurfaceHover)
 				}
+				oledControl(t, clr, false, false)
 				clr.OnClick(func() {
 					state.Query = ""
 					state.searchOpen = false
@@ -1240,6 +1246,7 @@ func renderExecutionModelHeader(
 				btn.Background(t.SurfaceHover)
 				icColor = t.Text
 			}
+			oledControl(t, btn, false, false)
 			btn.OnClick(func() {
 				state.searchOpen = true
 				state.searchInput.Focus(c)
@@ -1306,6 +1313,7 @@ func renderExecutionModelList(
 			case !disabled && rowWrap.Hovered():
 				rowWrap.Background(t.SurfaceHover)
 			}
+			oledControl(t, rowWrap, false, model.ID == state.highlightID || rowWrap.FocusWithin())
 			showFavDot := model.Favorite && !inFavoritesView && !disabled
 			disambiguateSource := duplicateLabels[strings.ToLower(strings.TrimSpace(model.Label))]
 			sourceBadge := ""
@@ -1416,6 +1424,7 @@ func renderExecutionModelList(
 						starColor = t.Text
 						starBtn.Background(t.SurfaceHover)
 					}
+					oledControl(t, starBtn, false, false)
 					starBtn.OnClick(func() {
 						o.OnToggleFavorite(model.ID)
 						c.Invalidate()
@@ -1484,6 +1493,9 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 					} else {
 						pillFg = execUltrafastTextLgt
 					}
+				}
+				if theme.ModeOf(t) == theme.AppearanceBlack {
+					pillBg = t.Background
 				}
 				c.Key("exec-effort-badge")
 				ui.Box(c).Padding(2, 8).Radius(10).Background(pillBg).Shrink(0).Children(func() {
@@ -1719,6 +1731,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 				})
 			}
 
+			oledControl(t, btn, true, active)
 			btn.Children(func() {
 				if ic != nil {
 					icSize := float32(12)
@@ -1873,6 +1886,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		tile.Opacity(0.5)
 	}
 	tile.Background(bg).Border(1, border)
+	oledControl(t, tile, true, active)
 
 	if !disabled && o.OnPermissionChange != nil {
 		pid := p.ID
@@ -1960,6 +1974,7 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 			}
 		})
 	}
+	oledControl(t, btn, true, fastVal)
 	btn.Children(func() {
 		ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(fg).Shrink(0).AccessHidden(true)
 		weight := 500
