@@ -620,12 +620,36 @@ func (msgs Messages) CallSectionEvents() string {
 	return Catalog.Format(msgs.locale, "callSectionEvents", nil)
 }
 
-// CallReferences returns a localized message.
-func CallReferences() string { return In(i18n.Locale()).CallReferences() }
+// CallCardIndex returns a localized message.
+func CallCardIndex() string { return In(i18n.Locale()).CallCardIndex() }
 
-// CallReferences returns a localized message.
-func (msgs Messages) CallReferences() string {
-	return Catalog.Format(msgs.locale, "callReferences", nil)
+// CallCardIndex returns a localized message.
+func (msgs Messages) CallCardIndex() string {
+	return Catalog.Format(msgs.locale, "callCardIndex", nil)
+}
+
+// CallIndexRecords returns a localized message.
+func CallIndexRecords() string { return In(i18n.Locale()).CallIndexRecords() }
+
+// CallIndexRecords returns a localized message.
+func (msgs Messages) CallIndexRecords() string {
+	return Catalog.Format(msgs.locale, "callIndexRecords", nil)
+}
+
+// CallSessionCases returns a localized message.
+func CallSessionCases() string { return In(i18n.Locale()).CallSessionCases() }
+
+// CallSessionCases returns a localized message.
+func (msgs Messages) CallSessionCases() string {
+	return Catalog.Format(msgs.locale, "callSessionCases", nil)
+}
+
+// CallIndexCount returns a localized message.
+func CallIndexCount(count string) string { return In(i18n.Locale()).CallIndexCount(count) }
+
+// CallIndexCount returns a localized message.
+func (msgs Messages) CallIndexCount(count string) string {
+	return Catalog.Format(msgs.locale, "callIndexCount", map[string]any{"count": count})
 }
 
 // CallFamilyNative returns a localized message.
@@ -1958,14 +1982,6 @@ func (msgs Messages) CallInventoryCapturedRun() string {
 	return Catalog.Format(msgs.locale, "callInventoryCapturedRun", nil)
 }
 
-// CallInventoryAuthored returns a localized message.
-func CallInventoryAuthored() string { return In(i18n.Locale()).CallInventoryAuthored() }
-
-// CallInventoryAuthored returns a localized message.
-func (msgs Messages) CallInventoryAuthored() string {
-	return Catalog.Format(msgs.locale, "callInventoryAuthored", nil)
-}
-
 // CallInventoryAuthoredMark returns a localized message.
 func CallInventoryAuthoredMark() string { return In(i18n.Locale()).CallInventoryAuthoredMark() }
 
@@ -2028,14 +2044,6 @@ func CallSessionHistory() string { return In(i18n.Locale()).CallSessionHistory()
 // CallSessionHistory returns a localized message.
 func (msgs Messages) CallSessionHistory() string {
 	return Catalog.Format(msgs.locale, "callSessionHistory", nil)
-}
-
-// CallSessionInventory returns a localized message.
-func CallSessionInventory() string { return In(i18n.Locale()).CallSessionInventory() }
-
-// CallSessionInventory returns a localized message.
-func (msgs Messages) CallSessionInventory() string {
-	return Catalog.Format(msgs.locale, "callSessionInventory", nil)
 }
 
 // CallSessionSource returns a localized message.

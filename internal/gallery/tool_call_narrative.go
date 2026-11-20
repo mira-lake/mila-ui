@@ -900,8 +900,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 	}
 }
 
-// renderSolo renders the standalone session events: the recorded context
-// compaction between turns and the closing /recap receipt.
+// renderSolo renders the context operation between turns or after the closing reply.
 func (d *toolCallStoryDemo) renderSolo(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
 	switch script.events[idx].Kind {
 	case "compaction":
@@ -909,6 +908,19 @@ func (d *toolCallStoryDemo) renderSolo(c *ui.Context, script *narrativeScript, i
 	case "recap":
 		d.renderRecap(c, script, idx, nameWidth, cardStyle, prefs, nextWakeup)
 	}
+}
+
+func (d *toolCallStoryDemo) renderContextGroup(c *ui.Context, kind string, prefs *toolCallIconSettings, outcome card.ToolCallOptions, rows func()) {
+	key := "context/" + kind
+	count := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": 1})
+	card.ToolGroup(c.Key(key), d.group(key), card.ToolGroupOptions{
+		Style: prefs.selectedGroupStyle(),
+		Header: card.ToolCallOptions{
+			Name: galleryText(c.Locale(), "callSectionSession"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"),
+			Summary: count, ExpandedSummary: count, Status: outcome.Status, Busy: outcome.Busy, Succeeded: outcome.Succeeded, HideStatusText: true,
+		},
+		Rows: rows,
+	})
 }
 
 func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, g *narrativeGroup, nameWidth float32, groupStyle card.ToolGroupStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
@@ -1241,7 +1253,9 @@ func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScr
 			})
 		}
 	}
-	card.ToolCall(c.Key("compaction"), &d.row("compaction").open, o)
+	d.renderContextGroup(c, "compaction", prefs, o, func() {
+		card.ToolCall(c.Key("compaction"), &d.row("compaction").open, o)
+	})
 }
 
 // The closing /recap receipt comes from the shared inventory recording and
@@ -1307,5 +1321,7 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 		o.Status = text("callDone")
 		o.Succeeded = true
 	}
-	card.Recap(c.Key("story-recap"), &d.recapState, o)
+	d.renderContextGroup(c, "recap", prefs, o, func() {
+		card.Recap(c.Key("story-recap"), &d.recapState, o)
+	})
 }

@@ -16,9 +16,9 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-02")
-	tt := ui.NewTester(s.View, 1100, 3600)
-	mustClick(t, tt, galleryText("zh-Hans", "callReferences"))
-	mustClick(t, tt, galleryText("zh-Hans", "callInventoryAuthored"))
+	tt := ui.NewTester(s.View, 1100, 5200)
+	mustClick(t, tt, galleryText("zh-Hans", "callCardIndex"))
+	mustClick(t, tt, galleryText("zh-Hans", "callInventoryExercises"))
 	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4 s")
 	body, bodyFound := tt.Find(galleryText("zh-Hans", "callCheckIntro"))
 	if !found || !bodyFound || body.H <= 0 || head.H+2 > 1.5*body.H {
@@ -149,7 +149,7 @@ func TestToolCallInventoryStatusMarks(t *testing.T) {
 				palette := theme.Theme(tc.dark)
 				c.SetTheme(palette)
 				ui.Column(c).Fill().Background(palette.Background).Children(func() { d.renderInventory(c) })
-			}, tc.width, 2000)
+			}, tc.width, 2600)
 			const locale = "zh-Hans"
 			tt.SetLocale(locale)
 			img := tt.Image()
@@ -344,35 +344,58 @@ func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 	}
 }
 
-func TestCustomToolCardsAlsoAppearInTheInventory(t *testing.T) {
+func TestToolCallIndexUsesOneGroupedInventory(t *testing.T) {
 	var d toolCallDemo
-	tt := ui.NewTester(d.render, 780, 3700)
+	tt := ui.NewTester(d.render, 780, 3800)
 	tt.SetLocale("zh-Hans")
-	mustClick(t, tt, galleryText("zh-Hans", "callReferences"))
-	mustClick(t, tt, galleryText("zh-Hans", "callSessionInventory"))
+	mustClick(t, tt, galleryText("zh-Hans", "callCardIndex"))
 	for _, h := range recordedToolHeads {
 		if d.replay["inventory/"+h.key] == nil {
-			t.Fatal("missing from all types", h.key)
+			t.Fatalf("index is missing %s", h.key)
 		}
 	}
-	mustClick(t, tt, galleryText("zh-Hans", "callInventoryAuthored"))
-	included := map[string]bool{
-		"callHeadPlanMode": true, "callPlanName": true, "callHeadAsk": true, "callHeadResources": true,
-		"callHeadUnrecognized": true, "callHeadProposal": true, "callHeadPermission": true, "callHeadNotebook": true,
-		"callHeadDesign": true, "callHeadSecret": true, "callHeadWorkflow": true, "callHeadMode": true,
-		"callHeadChannel": true, "callHeadNotify": true, "callHeadRetry": true, "callHeadServerError": true,
+	for _, family := range toolCallFamilies {
+		if d.groups["index/"+family.id] == nil {
+			t.Fatalf("index is missing the %s group", family.id)
+		}
 	}
+	compact := inventoryMaterials["callHeadCompact"]
+	mustClick(t, tt, "压缩上下文 "+compact.headerSummary("zh-Hans")+" 已完成")
+	if !tt.HasText("438,335 → 34,985 tokens") {
+		t.Fatal("index did not show the recorded compaction counts")
+	}
+	shot(t, tt, "toolcall-index")
+}
 
-	for _, h := range recordedToolHeads {
-		m := inventoryMaterials[h.key]
-		name := galleryText("zh-Hans", h.nameKey())
-		status, subject := galleryText("zh-Hans", inventoryStatus(m)), m.headerSummary("zh-Hans")
-		_, found := tt.Find(strings.Join([]string{name, subject, status}, " "))
-		if found != included[h.key] {
-			t.Fatalf("custom membership for %s: %v", h.key, found)
-		}
+func TestToolCallIndexJumpsToCases(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ToolCall-02")
+	const width, height = 420, 840
+	tt := ui.NewTester(s.View, width, height)
+	text := func(key string) string { return galleryText("zh-Hans", key) }
+	mustClick(t, tt, text("callCardIndex"))
+	jump, ok := tt.AccessByRole(ui.RoleButton, text("callSessionCases"))
+	if !ok {
+		t.Fatal("index has no shortcut to its conversation cases")
 	}
-	shot(t, tt, "material-custom")
+	tt.ClickAt(jump.Bounds.X+jump.Bounds.W/2, jump.Bounds.Y+jump.Bounds.H/2)
+	tt.Advance(400 * time.Millisecond)
+	menu, ok := tt.AccessByRole(ui.RoleRadio, text("callSessionHistory"))
+	if !ok || !menu.Checked || menu.Bounds.Y < 0 || menu.Bounds.Y+menu.Bounds.H > height {
+		t.Fatalf("conversation cases did not scroll into view: %+v", menu)
+	}
+	shot(t, tt, "toolcall-narrow-menu-case")
+	mustClick(t, tt, text("callSessionDirectory"))
+	tt.Advance(400 * time.Millisecond)
+	count := galleryText("zh-Hans", "callGroupCount", map[string]any{"count": 5})
+	failures := galleryText("zh-Hans", "callGroupFailures", map[string]any{"count": 1})
+	group := strings.Join([]string{text("callGroupName"), count + " · " + failures, text("callDone")}, " ")
+	if heading, ok := tt.AccessByRole(ui.RoleDisclosure, group); !ok || !heading.Expanded {
+		t.Fatalf("directory regression lost its group failure summary: %q", group)
+	}
+	shot(t, tt, "toolcall-narrow-directory-case")
 }
 
 func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
@@ -396,12 +419,8 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		t.Run(locale, func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(d.render, 780, 2200)
+			tt := ui.NewTester(d.renderCases, 780, 2200)
 			tt.SetLocale(locale)
-			if d.page != "native" {
-				t.Fatal("expected native tools on entry")
-			}
-			mustClick(t, tt, galleryText(locale, "callReferences"))
 			mustClick(t, tt, galleryText(locale, "callSessionDirectory"))
 			open := func(e sessionEntry) *sessionRowState {
 				t.Helper()
@@ -434,7 +453,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			if got := open(fail); !got.open || got.blocks["out"].Source() != *fail.Item.Output || got.blocks["out"].Editor().Buffer.Language() != nil || !fail.header(locale).Failed {
 				t.Fatal("failed execution lost its exit or original output")
 			}
-			mustClick(t, tt, galleryText(locale, "callSessionInventory"))
+			mustClick(t, tt, galleryText(locale, "callSessionHistory"))
 			mustClick(t, tt, galleryText(locale, "callSessionDirectory"))
 			if !d.replay[fail.Item.ID].open || tt.HasText("TestExportOrder") {
 				t.Fatal("switching sources blended their history")
@@ -462,10 +481,9 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		t.Run(locale, func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(d.render, 780, 2400)
+			tt := ui.NewTester(d.renderCases, 780, 2400)
 			tt.SetLocale(locale)
-			mustClick(t, tt, galleryText(locale, "callReferences"))
-			if d.reference != "session" || tt.HasText("ui/messagenav/directory.go") {
+			if d.selectedCase != "session" || tt.HasText("ui/messagenav/directory.go") {
 				t.Fatal("menu session is not the default")
 			}
 			open := func(e sessionEntry) *sessionRowState {
@@ -475,6 +493,20 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 				return d.replay[e.Item.ID]
 			}
 			shot(t, tt, "menu-session-"+locale)
+			count := galleryText(locale, "callGroupCount", map[string]any{"count": 3})
+			groupLabel := strings.Join([]string{galleryText(locale, "callGroupName"), count, galleryText(locale, "callDone")}, " ")
+			trigger, found := tt.AccessByRole(ui.RoleDisclosure, groupLabel)
+			if !found || !trigger.Expanded {
+				t.Fatalf("first recorded stage has no open group: %q", groupLabel)
+			}
+			mustClick(t, tt, groupLabel)
+			tt.Advance(300 * time.Millisecond)
+			closed, found := tt.AccessByRole(ui.RoleDisclosure, groupLabel)
+			if !found || closed.Expanded || tt.HasText(read.header(locale).Summary) {
+				t.Fatal("folding the stage should hide its recorded calls")
+			}
+			mustClick(t, tt, groupLabel)
+			tt.Advance(300 * time.Millisecond)
 			row := open(read)
 			if !row.open || len(row.blocks) != 2 || row.blocks["out"].Source() != *read.Item.Output {
 				t.Fatal("batch read split or lost its single output")
@@ -774,8 +806,7 @@ func TestToolCallCommandApprovalReplay(t *testing.T) {
 			if replay.execution.blocks["out"].Source() != *entry.Item.Output || !tt.HasText("exit 0") {
 				t.Fatal("missing execution receipt")
 			}
-			mustClick(t, tt, text("callReferences"))
-			mustClick(t, tt, text("callSessionInventory"))
+			mustClick(t, tt, text("callCardIndex"))
 			if !tt.HasText(header("callApprovalAllowedOnce")) || tt.HasText(text("callApprovalReplay")) {
 				t.Fatal("reference must remain the historical decision")
 			}
@@ -947,9 +978,9 @@ func TestToolCallOverviewContentsFollowTheVisibleFamily(t *testing.T) {
 		{"native", []string{"invocation", "callSectionFiles", "callSectionRuntime", "callSectionAgents", "callSectionWeb", "callSectionDelivery"}},
 		{"semantic", []string{"invocation", "callSectionDecisions", "callSectionSession", "callSectionEvents"}},
 		{"host", []string{"invocation", "callSectionDispatch", "callSectionHost"}},
-		{"reference", []string{"invocation", "session"}},
+		{"index", []string{"invocation", "index", "cases"}},
 	} {
-		s.toolCall.page, s.toolCall.reference = tc.page, "session"
+		s.toolCall.page = tc.page
 		sections := e.sections(s)
 		if len(sections) != len(tc.ids) {
 			t.Fatal("unexpected contents for", tc.page, len(sections))

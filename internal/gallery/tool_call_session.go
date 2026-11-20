@@ -364,19 +364,33 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 		d.replay = make(map[string]*sessionRowState)
 	}
 	width := sessionToolNameWidth(c)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
-		for _, entry := range entries {
-			i := &entry.Item
-			if i.Type == "AgentMessage" {
-				i.renderMessage(c)
+	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		for start := 0; start < len(entries); {
+			first := &entries[start].Item
+			if first.Type == "AgentMessage" {
+				first.renderMessage(c)
+				start++
 				continue
 			}
-			row := d.replay[i.ID]
-			if row == nil {
-				row = &sessionRowState{}
-				d.replay[i.ID] = row
+			end := start + 1
+			for end < len(entries) && entries[end].Item.Type != "AgentMessage" {
+				end++
 			}
-			entry.renderRow(c, row, width, &d.iconSettings)
+			stage := entries[start:end]
+			head, failure := groupHeader(c, stage, true, &d.iconSettings)
+			d.renderOverviewGroup(c, "session/"+first.ID, head, failure, func() {
+				for i := range stage {
+					entry := &stage[i]
+					id := entry.Item.ID
+					row := d.replay[id]
+					if row == nil {
+						row = &sessionRowState{}
+						d.replay[id] = row
+					}
+					entry.renderRow(c, row, width, &d.iconSettings)
+				}
+			})
+			start = end
 		}
 	})
 }

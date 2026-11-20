@@ -669,18 +669,16 @@ func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 		elapsed string
 		icon    func() *ui.SVG
 	}
-	groupSamples := [...]previewSample{
+	samples := [...]previewSample{
 		{"read", "callTraceRead", "ui/card/tool_call.go", "0.1 s", icons.FileText},
 		{"edit", "callHeadEditName", "ui/card/tool_call.go", "0.2 s", icons.FilePenLine},
 		{"command", "callCommand", "go test ./tests/card", "1.4 s", icons.Terminal},
-	}
-	standaloneSamples := [...]previewSample{
 		{"web", "callHeadWebSearchName", "mygo ui.Theme", "0.4 s", icons.Globe},
 		{"mcp", "callHeadMcpName", "workspace-memory.search", "0.3 s", icons.Plug},
 		{"think", "callHeadApproachName", text("callIconPreviewThinkSummary"), "0.8 s", icons.Sparkles},
 	}
 	var nameWidth float32
-	for _, sample := range append(groupSamples[:], standaloneSamples[:]...) {
+	for _, sample := range samples {
 		w, _ := c.MeasureText(0, ui.Span{Text: text(sample.nameKey), Font: t.Font, Size: 13, Weight: 600})
 		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
 	}
@@ -689,7 +687,7 @@ func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 	cardStyle := s.selectedCardStyle()
 	groupStyle := s.selectedGroupStyle()
 
-	countText := galleryText(locale, "callGroupCount", map[string]any{"count": len(groupSamples)})
+	countText := galleryText(locale, "callGroupCount", map[string]any{"count": len(samples) - 1})
 	card.ToolGroup(c.Key("preview-group"), &s.previewGroup, card.ToolGroupOptions{
 		Style: groupStyle,
 		Header: card.ToolCallOptions{
@@ -703,7 +701,7 @@ func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 			HideStatusText:  true,
 		},
 		Rows: func() {
-			for _, sample := range groupSamples {
+			for _, sample := range samples {
 				card.ToolCall(c.Key("prev-g-"+sample.catID), nil, card.ToolCallOptions{
 					Style:     cardStyle,
 					NameWidth: nameWidth,
@@ -717,21 +715,6 @@ func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 				})
 			}
 		},
-	})
-	ui.Column(c.Key("preview-standalone")).FillWidth().MinWidth(0).Gap(4).Children(func() {
-		for _, sample := range standaloneSamples {
-			card.ToolCall(c.Key("prev-"+sample.catID), nil, card.ToolCallOptions{
-				Style:     cardStyle,
-				NameWidth: nameWidth,
-				Name:      text(sample.nameKey),
-				Icon:      sample.icon(),
-				IconColor: s.colorForCategory(t, sample.catID),
-				Summary:   sample.summary,
-				Status:    text("callDone"),
-				Elapsed:   sample.elapsed,
-				Succeeded: true,
-			})
-		}
 	})
 }
 

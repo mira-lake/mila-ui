@@ -24,7 +24,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 				palette.Font = galleryfont.Family
 				c.SetTheme(palette)
 				ui.Column(c).Fill().Background(palette.Background).Children(func() { d.render(c) })
-			}, tc.width, 1100)
+			}, tc.width, 2300)
 			tt.SetLocale(tc.locale)
 			text := func(k string) string { return galleryText(tc.locale, k) }
 			click := func(k string) { t.Helper(); mustClick(t, tt, text(k)) }
@@ -58,8 +58,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			}
 			click("callAskLater")
 			mustClick(t, tt, header(m.Summary, "callAskParked"))
-			click("callReferences")
-			click("callSessionInventory")
+			click("callCardIndex")
 			mustClick(t, tt, header(m.headerSummary(tc.locale), "callAskNext"))
 			if d.replay["inventory/callHeadAsk"].blocks["out"].Source() != m.Output || tt.HasText(text("callAskResume")) {
 				t.Fatal("replay leaked into historical data")
