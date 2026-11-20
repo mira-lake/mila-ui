@@ -153,7 +153,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	}
 	if e.ID == composerAttachmentsID {
-		renderComposerAttachments(c, &s.Composers.AttachmentsPreview, true)
+		renderComposerAttachments(c, &s.Composers.AttachmentsPreview, true, nil)
 		return
 	}
 	if e.ID == composerToolbarID {

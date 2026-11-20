@@ -40358,6 +40358,46 @@ func (msgs Messages) ComposerAttachmentsTitle() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsTitle", nil)
 }
 
+// ComposerOriginalSizeOpen returns a localized message.
+func ComposerOriginalSizeOpen() string { return In(i18n.Locale()).ComposerOriginalSizeOpen() }
+
+// ComposerOriginalSizeOpen returns a localized message.
+func (msgs Messages) ComposerOriginalSizeOpen() string {
+	return Catalog.Format(msgs.locale, "composerOriginalSizeOpen", nil)
+}
+
+// ComposerOriginalSizeBack returns a localized message.
+func ComposerOriginalSizeBack() string { return In(i18n.Locale()).ComposerOriginalSizeBack() }
+
+// ComposerOriginalSizeBack returns a localized message.
+func (msgs Messages) ComposerOriginalSizeBack() string {
+	return Catalog.Format(msgs.locale, "composerOriginalSizeBack", nil)
+}
+
+// ComposerOriginalSizeTopic returns a localized message.
+func ComposerOriginalSizeTopic() string { return In(i18n.Locale()).ComposerOriginalSizeTopic() }
+
+// ComposerOriginalSizeTopic returns a localized message.
+func (msgs Messages) ComposerOriginalSizeTopic() string {
+	return Catalog.Format(msgs.locale, "composerOriginalSizeTopic", nil)
+}
+
+// ComposerOriginalSizeRequest returns a localized message.
+func ComposerOriginalSizeRequest() string { return In(i18n.Locale()).ComposerOriginalSizeRequest() }
+
+// ComposerOriginalSizeRequest returns a localized message.
+func (msgs Messages) ComposerOriginalSizeRequest() string {
+	return Catalog.Format(msgs.locale, "composerOriginalSizeRequest", nil)
+}
+
+// ComposerOriginalSizeResponse returns a localized message.
+func ComposerOriginalSizeResponse() string { return In(i18n.Locale()).ComposerOriginalSizeResponse() }
+
+// ComposerOriginalSizeResponse returns a localized message.
+func (msgs Messages) ComposerOriginalSizeResponse() string {
+	return Catalog.Format(msgs.locale, "composerOriginalSizeResponse", nil)
+}
+
 // ComposerAttachmentsPurpose returns a localized message.
 func ComposerAttachmentsPurpose() string { return In(i18n.Locale()).ComposerAttachmentsPurpose() }
 

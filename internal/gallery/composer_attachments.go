@@ -20,6 +20,7 @@ import (
 )
 
 const composerAttachmentsID = "composer-attachments"
+const composerAttachmentsWidth float32 = 680
 
 const composerAttachmentsInitialLog = `2026-04-12T08:14:22Z ERROR router/retry: attempt 4/4 failed (upstream 503)
 goroutine 84 [running]:
@@ -216,7 +217,7 @@ func (d *composerAttachmentsDemo) thresholds() (chars, lines int) {
 	}
 }
 
-func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compactPreview bool) {
+func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compactPreview bool, onEditor func(ui.Element)) {
 	d.seed()
 	locale := c.Locale()
 
@@ -226,7 +227,7 @@ func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compac
 	}
 	charThreshold, lineThreshold := d.thresholds()
 
-	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680)
+	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth)
 	stage.Children(func() {
 		c.Key("composer-attachments")
 		composer.Composer(c, &d.Composer, composer.Options{
@@ -234,6 +235,7 @@ func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compac
 			MinLines:      minLines,
 			MaxLines:      maxLines,
 			DisableExpand: compactPreview,
+			OnEditor:      onEditor,
 			Attachments: composer.AttachmentOptions{
 				Enabled:                true,
 				Files:                  d.Files,
@@ -330,7 +332,7 @@ func (s *State) composerAttachmentsSections() []documentSection {
 				Label: composerAttachmentsCopy(c.Locale(), "Title"),
 				Code:  code,
 				Preview: func() {
-					renderComposerAttachments(c, d, false)
+					renderComposerAttachments(c, d, false, nil)
 				},
 				Settings: func() {
 					locale := c.Locale()

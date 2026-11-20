@@ -17,6 +17,7 @@ import (
 )
 
 type browserState struct {
+	OriginalSizeOpen, RestoreOriginalSizeFocus              bool
 	DocumentSourceRef, DocumentSourceDoc, DocumentSourceURL string
 	CatalogBuilt, DetailBuilt                               bool
 	Expanded                                                map[string]*bool
@@ -166,6 +167,8 @@ func (s *State) restoreBrowserLocation(fragment string, reveal bool) {
 	}
 	s.Recorders.stopMicrophones()
 	s.closeImageViewers()
+	s.Browser.OriginalSizeOpen = false
+	s.Browser.RestoreOriginalSizeFocus = false
 	s.Mode = "catalog"
 	if modTarget != "" {
 		if s.Browser.Module != modTarget {
@@ -341,6 +344,10 @@ func (s *State) browserGo(delta int) {
 }
 
 func (s *State) browserView(c *ui.Context) {
+	if s.Browser.OriginalSizeOpen && s.Mode == "" && catalogEntry(s.Page).ID == composerAttachmentsID {
+		s.composerOriginalSize(c)
+		return
+	}
 	w, h := c.Size()
 	// Keep navigation, the bounded example and its context adjacent. Spare
 	// monitor width belongs outside their shared workspace, not between them.
@@ -481,6 +488,9 @@ func (s *State) browserView(c *ui.Context) {
 						} else if entry.Legacy {
 							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+						}
+						if s.Mode == "" && entry.ID == composerAttachmentsID {
+							s.composerOriginalSizeAction(c)
 						}
 						ui.Box(c).Grow(1)
 						if len(siblings) > 1 && siblingIdx >= 0 {
