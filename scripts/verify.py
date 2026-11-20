@@ -36,6 +36,11 @@ def quick(args):
                    cwd=root, check=True)
     command = ['go', 'test', '-count=1', *args] if args else ['go', 'build', '-o', os.devnull, './cmd/gallery']
     env = dict(build_env(), CGO_ENABLED='0')
+    if 'MILA_BUILD_ROOT' not in env:
+        # The per-worktree Git directory survives branch switches and linked worktree moves.
+        git_dir = Path(git('rev-parse', '--absolute-git-dir', cwd=root)).resolve()
+        worktree = hashlib.sha256(os.fsencode(git_dir)).hexdigest()[:16]
+        env['MILA_BUILD_ROOT'] = str(Path.home()/'.cache/mila-ui/quick-build'/worktree)
     subprocess.run([sys.executable, 'scripts/build_job.py', '--', *command], cwd=root, env=env, check=True)
 
 
