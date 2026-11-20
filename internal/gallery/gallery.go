@@ -59,6 +59,7 @@ type State struct {
 	fontFamily              string
 	Appearance              *theme.Appearance
 	appearanceSelection     theme.AppearanceMode
+	HighContrast            bool
 	Dark                    bool
 	Page                    int
 	Size                    button.Size

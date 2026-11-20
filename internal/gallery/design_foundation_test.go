@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
@@ -99,9 +100,67 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 }
 
 func TestFoundationGuidanceUsageSyntax(t *testing.T) {
-	for _, source := range []string{foundationEmphasisCode, foundationStatesCode, foundationCompositionCode, foundationTypeCode, foundationReadingCode} {
+	for _, source := range []string{
+		foundationSurfaceCode,
+		foundationColorsCode,
+		foundationEmphasisCode,
+		foundationStatesCode,
+		foundationCompositionCode,
+		foundationTypeCode,
+		foundationReadingCode,
+		foundationGeometryCode,
+	} {
 		if _, err := parser.ParseFile(token.NewFileSet(), "foundation.go", "package example\nfunc view(c *ui.Context) {\n"+source+"\n}", 0); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	s.RestoreBrowserLocation("#components/DesignFoundation-01")
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	if !tt.HasText(foundationCopy("zh-Hans", "OLEDContractTitle")) {
+		t.Fatal("missing OLED contract heading on DesignFoundation-01")
+	}
+	if !tt.HasText("#000000") {
+		t.Fatal("missing live #000000 hex value in OLED mode")
+	}
+
+	// Copy a token swatch and verify clipboard + receipt.
+	mustClick(t, tt, foundationCopy("zh-Hans", "TokenBackground")+" t.Background #000000")
+	if got := tt.Clipboard(); got != "t.Background (#000000)" {
+		t.Fatalf("copied swatch = %q, want %q", got, "t.Background (#000000)")
+	}
+	if !tt.HasText(foundationCopy("zh-Hans", "CopiedToken") + ": t.Background (#000000)") {
+		t.Fatal("missing copy feedback receipt")
+	}
+
+	// Scroll settings into view, toggle High Contrast on, and verify it persists across mode switches.
+	s.documentState().Scroll.Y = 500
+	tt.Frame()
+	mustClick(t, tt, foundationCopy("zh-Hans", "HighContrast"))
+	if !s.HighContrast || s.Appearance.Theme.FocusRingWidth != 3 {
+		t.Fatalf("high contrast did not apply: HighContrast=%v FocusRingWidth=%v", s.HighContrast, s.Appearance.Theme.FocusRingWidth)
+	}
+	s.selectAppearance(theme.AppearanceLight)
+	tt.Frame()
+	if !s.HighContrast || theme.ModeOf(s.Appearance.Theme) != theme.AppearanceLight || s.Appearance.Theme.FocusRingWidth != 3 {
+		t.Fatalf("high contrast did not persist across appearance switch: HighContrast=%v mode=%v ring=%v",
+			s.HighContrast, theme.ModeOf(s.Appearance.Theme), s.Appearance.Theme.FocusRingWidth)
+	}
+
+	// Jump to Geometry section and verify spacing/radius rulers render.
+	mustClick(t, tt, galleryText("zh-Hans", "browserContents01", map[string]any{"section": foundationCopy("zh-Hans", "Geometry")}))
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("SpaceControl · 12") || !tt.HasText("RadiusPanel · 12") {
+		t.Fatal("geometry rulers did not render")
 	}
 }
