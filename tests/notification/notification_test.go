@@ -142,31 +142,29 @@ func TestNotificationUpdateCapacityAndPersistent(t *testing.T) {
 }
 
 func TestNotificationNarrowThemesAndRendering(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, width := range []float32{320, 1280} {
 			var state notification.NotificationState
 			show := true
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
+				c.SetTheme(app.Theme)
 				if show {
 					show = false
 					state.Show(c, notification.NotificationOptions{Title: "导出已完成", Description: "会话记录已准备好，可以继续当前工作。", Tone: notification.NotificationSuccess, Duration: 8 * time.Second, ShowProgress: true, Action: "查看文件"})
 				}
-				notification.NotificationViewport(c, &state)
+				notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Appearance: app})
 			}, int(width), 500)
 			tt.Move(1, 490)
 			tt.Advance(time.Second)
 			for _, label := range []string{"导出已完成", "会话记录已准备好，可以继续当前工作。", "查看文件"} {
 				r, ok := tt.Find(label)
 				if !ok || r.X < 0 || r.Y < 0 || r.X+r.W > width || r.Y+r.H > 500 {
-					t.Fatalf("content outside viewport: %s %+v", label, r)
+					t.Fatalf("content outside viewport (%s): %s %+v", mode, label, r)
 				}
 			}
 			if dir := os.Getenv("MILA_NOTIFICATION_EVIDENCE"); dir != "" {
-				name := "light"
-				if dark {
-					name = "dark"
-				}
+				name := string(mode)
 				if width == 320 {
 					name += "-narrow"
 				}

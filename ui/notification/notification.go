@@ -247,25 +247,21 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 		tone = clock.options.Tone
 	}
 	icon, color := notificationSymbol(c, tone)
-	root := surface.StyleFloating(c, parts.Root, face.appearance).Column().FillWidth().MinWidth(0).
-		Shrink(0).Padding(16).Gap(10).Radius(10).Border(1, c.Theme().Border.Alpha(.65))
-	if face.tucked && face.depth > 0 {
-		t := c.Theme()
-		base := theme.OverlayColor(theme.OverlaySurfaceColor(t), face.appearance)
-		mix := float32(.09) * float32(face.depth)
-		border := t.Border.Mix(t.TextMuted, .18).Alpha(.8)
-		if t.Dark {
-			mix = float32(.07) * float32(face.depth)
-			border = t.Border.Alpha(.65 * max(.3, 1-.25*float32(face.depth)))
-		}
-		target := t.TextMuted
-		if t.Dark {
-			target = t.Background
-		}
-		root.Background(base.Mix(target, min(.2, mix))).Border(1, border)
+	t := c.Theme()
+	palette := theme.PaletteFor(t)
+	mode := theme.ModeOf(t)
+	hasProgress := !face.tucked && clock != nil && clock.active && clock.life > 0 && clock.options.ShowProgress
+
+	padBottom := float32(14)
+	if hasProgress {
+		padBottom = 16
 	}
+	root := surface.StyleFloating(c, parts.Root, face.appearance).NoShadow().Column().FillWidth().MinWidth(0).
+		Shrink(0).Padding(14, 16, padBottom, 16).Gap(0).Radius(theme.RadiusPanel).Clip()
+	styleNotificationSurface(root, t, mode, face)
+
 	root.Children(func() {
-		row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Gap(10).AlignItems(ui.Start).
+		row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Gap(12).AlignItems(ui.Start).
 			IgnoreInput(face.tucked).AccessHidden(face.tucked)
 		if face.collapsible {
 			fade := float32(0)
@@ -277,22 +273,28 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 			row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: duration})
 		}
 		row.Children(func() {
-			const closeSize, closeGap = 24, 10
+			const closeSize, closeGap = 24, 8
+			titleMinH := float32(closeSize)
+			closeTop := float32(0)
 			if icon != nil {
-				ui.Icon(c, icon).Size(20, 20).Margin(2, 0, 0, 0).TextColor(color).Shrink(0).AccessHidden(true)
+				renderNotificationIcon(c, t, mode, icon, color)
+				titleMinH = 26
+				closeTop = 1
 			}
-			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 				// Reserve the close button's column for the title only. The
 				// button stays after the action in native keyboard order.
-				ui.Text(c, toast.Title).MinWidth(0).MinHeight(closeSize).MarginEnd(closeSize + closeGap).
-					FontSize(theme.FontBody).FontWeight(600).LineHeight(1.5)
+				ui.Row(c).FillWidth().MinWidth(0).MinHeight(titleMinH).MarginEnd(closeSize + closeGap).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, toast.Title).MinWidth(0).FontSize(theme.FontBody).FontWeight(600).LineHeight(1.35)
+				})
 				if toast.Description != "" {
-					ui.Text(c, toast.Description).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(c.Theme().Dark).Secondary)
+					ui.Text(c, toast.Description).FillWidth().MinWidth(0).FontSize(13).LineHeight(1.5).TextColor(palette.Secondary)
 				}
 				if toast.Action != "" {
 					c.Key("action")
-					b := button.StyleButton(c, parts.ActionButton(), button.ButtonStyle{Size: button.Small}).AlignSelf(ui.Start).Margin(5, 0, 0, 0).
-						MaxWidthPercent(100).MinWidth(0).Label(toast.Action)
+					b := button.StyleButton(c, parts.ActionButton(), button.ButtonStyle{Size: button.Small}).AlignSelf(ui.Start).Margin(6, 0, 0, 0).
+						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(7).FontSize(13).FontWeight(500).Label(toast.Action)
+					styleNotificationAction(b, t, mode)
 					if utf8.RuneCountInString(toast.Action) > 20 {
 						b.Tooltip(toast.Action)
 					}
@@ -307,7 +309,10 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 			})
 			c.Key("close")
 			b := button.StyleButton(c, parts.CloseButton(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-				Size(closeSize, closeSize).Absolute().Top(0).End(0).Label(i18n.Text(c, "notificationClose", nil))
+				Size(closeSize, closeSize).Radius(6).Absolute().Top(closeTop).End(0).Label(i18n.Text(c, "notificationClose", nil))
+			if !b.Hovered() && !b.Pressed() && !b.Focused() {
+				b.TextColor(palette.Muted)
+			}
 			if clock != nil && clock.controls != nil {
 				b.Bind(&clock.controls.close)
 				if s != nil && b.FocusVisible() {
@@ -316,6 +321,11 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 			}
 			button.RenderContent(c, b, "", button.ButtonOptions{Icon: icons.X(), Style: button.ButtonStyle{IconOnly: true, Size: button.Small}})
 		})
+		if hasProgress {
+			c.Key("countdown")
+			bar := ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(2.5).IgnoreInput(true).AccessHidden(true)
+			notificationCountdown(c, bar, clock, color)
+		}
 	})
 	if s != nil && clock != nil && clock.controls != nil && s.focusNext == clock.id && !face.tucked {
 		s.focusNext = ""
@@ -325,20 +335,105 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 			clock.controls.close.Focus(c)
 		}
 	}
-	if !face.tucked && clock != nil && clock.active && clock.life > 0 && clock.options.ShowProgress {
-		notificationCountdown(c, root, clock, color)
-	}
 	return root
 }
 
-func notificationCountdown(c *ui.Context, root ui.Element, clock *notificationClock, color ui.Color) {
+func styleNotificationSurface(root ui.Element, t *ui.Theme, mode theme.AppearanceMode, face notificationCardFace) {
+	base := theme.OverlayColor(theme.OverlaySurfaceColor(t), face.appearance)
+	switch mode {
+	case theme.AppearanceBlack:
+		border := theme.FloatingBorderColor(t)
+		sheen := float32(.07)
+		if face.tucked && face.depth > 0 {
+			border = t.Border.Alpha(max(.32, .80-.24*float32(face.depth)))
+			sheen = max(.02, .05-.015*float32(face.depth))
+		}
+		root.Border(1, border).InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, sheen))
+	case theme.AppearanceDark:
+		edge := t.Border.Mix(ui.RGB(255, 255, 255), .09)
+		if face.tucked && face.depth > 0 {
+			mix := min(.55, float32(.26)*float32(face.depth))
+			borderAlpha := max(.30, .74-.22*float32(face.depth))
+			sheen := max(.015, .045-.015*float32(face.depth))
+			shadowAlpha := max(.12, .24-.06*float32(face.depth))
+			root.Background(base.Mix(t.Background, mix)).
+				Border(1, edge.Alpha(borderAlpha)).
+				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, sheen)).
+				Shadow(0, 4, 12, -2, ui.RGBA(0, 0, 0, shadowAlpha))
+			return
+		}
+		root.Border(1, edge.Alpha(.86)).
+			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .065)).
+			Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, .28)).
+			Shadow(0, 8, 20, -4, ui.RGBA(0, 0, 0, .38))
+	default:
+		if face.tucked && face.depth > 0 {
+			mix := min(.90, float32(.50)*float32(face.depth))
+			borderAlpha := max(.48, .76-.12*float32(face.depth))
+			shadowAlpha := max(.02, .055-.018*float32(face.depth))
+			root.Background(base.Mix(t.Surface, mix)).
+				Border(1, t.Border.Alpha(borderAlpha)).
+				Shadow(0, 2, 8, -2, ui.RGBA(0, 0, 0, shadowAlpha))
+			return
+		}
+		root.Border(1, t.Border.Alpha(.76)).
+			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .85)).
+			Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, .05)).
+			Shadow(0, 8, 20, -4, ui.RGBA(0, 0, 0, .09))
+	}
+}
+
+func renderNotificationIcon(c *ui.Context, t *ui.Theme, mode theme.AppearanceMode, icon *ui.SVG, color ui.Color) {
+	fillAlpha := float32(.10)
+	borderAlpha := float32(.20)
+	if mode == theme.AppearanceBlack {
+		fillAlpha = .16
+		borderAlpha = .34
+	} else if t.Dark {
+		fillAlpha = .13
+		borderAlpha = .24
+	}
+	ui.Box(c).Size(26, 26).Radius(7).Shrink(0).Center().
+		Background(color.Alpha(fillAlpha)).Border(1, color.Alpha(borderAlpha)).AccessHidden(true).
+		Children(func() {
+			ui.Icon(c, icon).Size(15, 15).TextColor(color)
+		})
+}
+
+func styleNotificationAction(b ui.Element, t *ui.Theme, mode theme.AppearanceMode) {
+	if mode == theme.AppearanceBlack || b.IsDisabled() {
+		return
+	}
+	if t.Dark {
+		// Float the action above the dark overlay card (#2a2a27) instead of sinking into t.Surface (#272725).
+		edge := t.Border.Mix(ui.RGB(255, 255, 255), .10).Alpha(.82)
+		switch {
+		case b.Pressed():
+			b.Background(t.SurfacePressed.Mix(ui.RGB(255, 255, 255), .04)).Border(1, edge)
+		case b.Hovered():
+			b.Background(t.SurfacePressed).Border(1, edge)
+		default:
+			b.Background(t.SurfaceHover).Border(1, edge).
+				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .05))
+		}
+		return
+	}
+	if !b.Hovered() && !b.Pressed() {
+		b.Background(t.Background).Border(1, t.Border.Alpha(.84)).
+			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, .04))
+	}
+}
+
+func notificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, color ui.Color) {
 	left, life, at, paused := clock.left, clock.life, c.Now(), clock.paused
 	interval := time.Second / 30
 	if c.Preferences().ReduceMotion {
 		interval = time.Second
 	}
 	rtl := c.Direction() == ui.RightToLeft
-	root.DrawOver(func(p *ui.Painter, r ui.Rect) {
+	trackColor := c.Theme().Text.Alpha(.06)
+	fillColor := color.Alpha(.82)
+	bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		remaining := left
 		if !paused {
 			remaining -= max(time.Duration(0), p.Now().Sub(at))
@@ -346,13 +441,13 @@ func notificationCountdown(c *ui.Context, root ui.Element, clock *notificationCl
 				p.After(min(interval, remaining))
 			}
 		}
-		track := ui.Rect{X: r.X + 10, Y: r.Y + r.H - 3, W: max(0, r.W-20), H: 2}
-		p.Fill(track, color.Alpha(.12), 1)
+		track := ui.Rect{X: r.X, Y: r.Y, W: max(0, r.W), H: r.H}
+		p.Fill(track, trackColor, 0)
 		fill := track
 		fill.W *= max(0, min(1, float32(remaining)/float32(life)))
 		if rtl {
 			fill.X += track.W - fill.W
 		}
-		p.Fill(fill, color, 1)
+		p.Fill(fill, fillColor, 0)
 	})
 }
