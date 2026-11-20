@@ -67,6 +67,25 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 	}
 }
 
+func TestWorkingEnglishReadingsAndRoundDetails(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Working-02")
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Completed")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Completed"); !ok {
+		t.Fatal("missing English completion status")
+	}
+	mustClick(t, tt, "Details")
+	for _, want := range []string{"Round 4 · Completed", "Model settings", "Reasoning effort", "Elapsed", "Output speed", "Time to first token", "Token breakdown"} {
+		if !tt.HasText(want) {
+			t.Errorf("missing English round detail %q", want)
+		}
+	}
+}
+
 func TestWorkingGalleryModuleAndEvidence(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		for _, dark := range []bool{false, true} {

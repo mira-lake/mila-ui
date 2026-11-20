@@ -9,6 +9,64 @@ import (
 	"testing"
 )
 
+func TestWorkingReadingAlignmentAndDetailGutter(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(dir.String(), func(t *testing.T) {
+			ref := working.MetricsRef{Round: "4", Window: "readings"}
+			snap := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
+				{ID: "elapsed", Label: "Elapsed", Value: "3s", Known: true, Group: "Readings"},
+				{ID: "speed", Label: "Speed", Value: "9", Unit: "Token/s", Known: true, Group: "Readings"},
+			}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := theme.Theme(false)
+				th.ScrollbarWidth = 14
+				c.SetTheme(th)
+				working.WorkingBar(c, working.WorkingBarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
+					MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}})
+			}, 640, 144)
+			tt.SetLocale("en")
+			tt.SetDirection(dir)
+			rect := func(label string) ui.Rect {
+				t.Helper()
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing %q", label)
+				}
+				return r
+			}
+			short, label := rect("9"), rect("Speed")
+			snap.Metrics[1].Value = "100"
+			tt.Frame()
+			long, unit := rect("100"), rect("Token/s")
+			start, previousStart := long.X, short.X
+			labelGap, unitGap := long.X-label.X-label.W, unit.X-long.X-long.W
+			if dir == ui.RightToLeft {
+				start, previousStart = long.X+long.W, short.X+short.W
+				labelGap, unitGap = label.X-start, long.X-unit.X-unit.W
+			}
+			if rect("Speed") != label || start != previousStart || long.W <= short.W ||
+				labelGap != theme.SpaceMicro || unitGap != theme.SpaceMicro {
+				t.Fatalf("reading anchors or spacing changed: label %v, short %v, long %v, unit %v", label, short, long, unit)
+			}
+			if err := tt.Click("Details"); err != nil {
+				t.Fatal(err)
+			}
+			scroll, okScroll := tt.AccessByRole(ui.RoleScroll, "")
+			list, okList := tt.AccessByRole(ui.RoleList, "Readings")
+			if !okScroll || !okList || !tt.HasText("Round 4") {
+				t.Fatal("missing English round details")
+			}
+			gap := scroll.Bounds.X + scroll.Bounds.W - list.Bounds.X - list.Bounds.W
+			if dir == ui.RightToLeft {
+				gap = list.Bounds.X - scroll.Bounds.X
+			}
+			if gap < 17 {
+				t.Fatalf("list ends inside the 14-DIP scrollbar and its inset: gap %v", gap)
+			}
+		})
+	}
+}
+
 func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
 	s := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Known: true, Value: "0"}}}

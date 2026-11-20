@@ -161,13 +161,23 @@ func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
 						Absolute().Left(offset).Top(0)
 				})
 			}, 160, 40)
+			// Two samples on opposite sides of a breath can have identical
+			// pixels. Observe successive scheduled paints through the turn.
+			moves := func() bool {
+				before := bytes.Clone(tt.Image().Pix)
+				for range 8 {
+					tt.Advance(100 * time.Millisecond)
+					if !bytes.Equal(before, tt.Image().Pix) {
+						return true
+					}
+				}
+				return false
+			}
 			tt.Advance(time.Second)
 			tt.Frame()
 			offset = clipWidth - 20
 			tt.Frame()
-			partial := append([]byte(nil), tt.Image().Pix...)
-			tt.Advance(250 * time.Millisecond)
-			if bytes.Equal(partial, tt.Image().Pix) {
+			if !moves() {
 				t.Fatal("the partially visible marker did not paint a new pose")
 			}
 			offset = 0
@@ -189,9 +199,7 @@ func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
 			if variant == working.WorkingOrb && !bytes.Equal(held, tt.Image().Pix) {
 				t.Fatal("the returning fluid orb changed its held pose")
 			}
-			before := append([]byte(nil), tt.Image().Pix...)
-			tt.Advance(240 * time.Millisecond)
-			if bytes.Equal(before, tt.Image().Pix) {
+			if !moves() {
 				t.Fatal("the visible marker did not resume animation")
 			}
 		})
