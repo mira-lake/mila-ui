@@ -72,7 +72,7 @@ var responsibilityLayer = map[string]int{
 	"ui/enveditor":          3,
 	"ui/composer":           3,
 	"ui/filter":             3, "ui/recorder": 3, "ui/dropzone": 3,
-	"ui/imageviewer": 3, "ui/taskcard": 3,
+	"ui/imageviewer": 3, "ui/taskcard": 3, "ui/taskmonitor": 3,
 	"ui/calendar": 3, "ui/chart": 3, "ui/codeblock": 3, "ui/codeeditor": 3,
 	"ui/annotation": 3,
 	"ui/inlineedit": 3, "ui/textdiff": 3, "ui/diffviewer": 3, "ui/filetree": 3, "ui/gauge": 3, "ui/heatmap": 3,

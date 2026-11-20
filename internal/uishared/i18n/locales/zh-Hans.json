@@ -1419,5 +1419,90 @@
   "composerDockScopeTooltip": "勾选本次发送携带的附件与引用",
   "composerDockScopeTitle": "本次发送携带范围",
   "composerDockToggleAll": "全选 / 反选",
-  "composerDockDone": "完成"
+  "composerDockDone": "完成",
+  "taskMonitorTitle": "后台任务",
+  "taskMonitorEmpty": "暂无后台任务",
+  "taskMonitorRunningCount": "{running} 项运行中",
+  "@taskMonitorRunningCount": {
+    "placeholders": {
+      "running": { "type": "int" }
+    }
+  },
+  "taskMonitorTotalCount": "{total} 项任务",
+  "@taskMonitorTotalCount": {
+    "placeholders": {
+      "total": { "type": "int" }
+    }
+  },
+  "taskMonitorRunningOfTotal": "{running} 运行中 · 共 {total} 项",
+  "@taskMonitorRunningOfTotal": {
+    "placeholders": {
+      "running": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "taskMonitorWaitingCount": "{waiting} 项待确认",
+  "@taskMonitorWaitingCount": {
+    "placeholders": {
+      "waiting": { "type": "int" }
+    }
+  },
+  "taskMonitorFailedCount": "{failed} 项失败",
+  "@taskMonitorFailedCount": {
+    "placeholders": {
+      "failed": { "type": "int" }
+    }
+  },
+  "taskMonitorStatusRunning": "运行中",
+  "taskMonitorStatusWaiting": "待确认",
+  "taskMonitorStatusCompleted": "已完成",
+  "taskMonitorStatusFailed": "失败",
+  "taskMonitorStatusCanceled": "已取消",
+  "taskMonitorKindCommand": "命令",
+  "taskMonitorKindAgent": "子代理",
+  "taskMonitorKindBuild": "构建",
+  "taskMonitorKindSchedule": "定时任务",
+  "taskMonitorActionOpen": "查看输出：{title}",
+  "@taskMonitorActionOpen": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "taskMonitorActionStop": "停止任务：{title}",
+  "@taskMonitorActionStop": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "taskMonitorActionDismiss": "移除任务：{title}",
+  "@taskMonitorActionDismiss": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "taskMonitorClearFinished": "清理已完成",
+  "taskMonitorExpandAll": "在侧栏查看全部",
+  "taskMonitorClose": "关闭后台任务",
+  "taskMonitorRowAccessible": "{title}，{kind}，{status}",
+  "@taskMonitorRowAccessible": {
+    "placeholders": {
+      "title": { "type": "String" },
+      "kind": { "type": "String" },
+      "status": { "type": "String" }
+    }
+  },
+  "composerGoalLabel": "目标",
+  "composerGoalStatusActive": "进行中",
+  "composerGoalStatusPaused": "已暂停",
+  "composerGoalStatusCompleted": "已完成",
+  "composerGoalStatusStopped": "已中止",
+  "composerGoalPause": "暂停",
+  "composerGoalResume": "继续",
+  "composerGoalCancel": "取消目标",
+  "composerGoalClear": "清除",
+  "composerGoalClose": "关闭目标面板",
+  "composerGoalMetricElapsed": "耗时",
+  "composerGoalMetricRounds": "轮次",
+  "composerGoalMetricUsage": "消耗",
+  "composerGoalBudgetLabel": "预算"
 }

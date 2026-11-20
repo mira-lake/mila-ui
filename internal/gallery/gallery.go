@@ -77,6 +77,9 @@ type State struct {
 	AITodo                  todoDemo
 	AITodoModule            todoDemo
 	AITodoPreview           todoDemo
+	TaskMonitor             taskMonitorDemo
+	TaskMonitorModule       taskMonitorDemo
+	TaskMonitorPreview      taskMonitorDemo
 	Spinner                 spinnerDemo
 	ProgressRing            progressRingDemo
 	Steppers                stepperFamily

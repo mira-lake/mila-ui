@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
+	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -165,6 +166,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if e.ID == composerOrchestrationID {
 		renderComposerOrchestration(c, &s.Composers.OrchestrationPreview, true)
+		return
+	}
+	if e.ID == composerUtilityRailID {
+		renderComposerUtilityRail(c, &s.Composers.UtilityRailPreview, true)
 		return
 	}
 	if e.ID == modelSelectorSessionID {
@@ -549,6 +554,13 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		ui.Column(c).FillWidth().Center().Gap(12).Children(func() {
 			ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			checklist.TodoPopover(c, &s.AITodoPreview.popup, s.AITodoPreview.options(c.Locale()))
+		})
+		return
+	}
+	if e.ID == "task-monitor" {
+		ui.Column(c).FillWidth().Center().Gap(10).Children(func() {
+			ui.Text(c, galleryText(c.Locale(), "taskMonitorBarLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			taskmonitor.Popover(c, &s.TaskMonitorPreview.popover, s.TaskMonitorPreview.options(c.Locale(), s.Appearance))
 		})
 		return
 	}

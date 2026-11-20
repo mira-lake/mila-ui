@@ -89,6 +89,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ToolCall-04", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", func(_ *State, c *ui.Context) { renderToolCallStory(c) })),
 	catalogIdentity("ToolCall-05", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", func(s *State, c *ui.Context) { s.toolCall.effects.render(c) })),
 	catalogIdentity("TodoList-01", "AI Todo Popover", todoCatalogEntry()),
+	catalogIdentity("TaskMonitor-01", "Background Task Monitor", taskmonitorCatalogEntry()),
 	catalogIdentity("TaskChecklist-01", "Task Checklist", checklistCatalogEntry()),
 	catalogIdentity("Checkbox-01", "Basic Checkbox", checkboxCatalogEntry(0, "checkbox")),
 	catalogIdentity("Checkbox-02", "Descriptive Checkbox", checkboxCatalogEntry(1, "checkbox-description")),
@@ -492,6 +493,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Composer-04", "Toolbar & Model Selector", composerToolbarCatalogEntry()),
 	catalogIdentity("Composer-05", "Composer Preferences", composerSettingsCatalogEntry()),
 	catalogIdentity("Composer-06", "Input Orchestration", composerOrchestrationCatalogEntry()),
+	catalogIdentity("Composer-07", "Top Utility Rail & Quick Controls", composerUtilityRailCatalogEntry()),
 	catalogIdentity("ModelSelector-01", "Session Model Selector", modelSelectorSessionCatalogEntry()),
 	catalogIdentity("ModelSelector-02", "Codex Ultra Reasoning Bar", modelSelectorCodexCatalogEntry()),
 })

@@ -4477,5 +4477,160 @@
         "type": "String"
       }
     }
-  }
+  },
+  "catalog_task_monitor_name": "Background Task Monitor",
+  "catalog_task_monitor_purpose": "Inspect and manage running commands, subagents, builds, and scheduled jobs from a quiet toolbar popover or collapsible sidebar panel.",
+  "taskMonitorExample": "Popover trigger and sidebar panel",
+  "taskMonitorPopoverStageTitle": "Composer bar trigger",
+  "taskMonitorPopoverStageBody": "Sits quietly beside the working bar, showing live running counts and opening upward on click.",
+  "taskMonitorBarLabel": "Workspace · Background jobs",
+  "taskMonitorSettingFlat": "Flat sidebar style (Flat)",
+  "taskMonitorSettingHideEmpty": "Hide popover trigger when empty",
+  "taskMonitorActionAdd": "Add running task",
+  "taskMonitorActionComplete": "Complete next task",
+  "taskMonitorActionClear": "Clear finished",
+  "taskMonitorActionReset": "Reset list",
+  "taskMonitorDemoTaskBuild": "Run test suite",
+  "taskMonitorDemoSummaryBuild": "14/18 packages passed",
+  "taskMonitorDemoTaskAgent": "Subagent architecture check",
+  "taskMonitorDemoSummaryAgent": "Inspecting dependency layers",
+  "taskMonitorDemoTaskWait": "Staging deploy approval",
+  "taskMonitorDemoSummaryWait": "Awaiting confirmation",
+  "taskMonitorDemoTaskFail": "Static lint sweep",
+  "taskMonitorDemoTaskDone": "Format workspace",
+  "taskMonitorDemoSummaryCanceled": "Stopped by host",
+  "taskMonitorDemoAddedTitle": "Incremental build #{number}",
+  "@taskMonitorDemoAddedTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorDemoAddedSummary": "Compiling changed packages",
+  "taskMonitorFeedbackIdle": "Hover a task row or use the footer actions to inspect host callback receipts.",
+  "taskMonitorFeedbackOpen": "Requested output view for task {id}.",
+  "@taskMonitorFeedbackOpen": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackStop": "Sent stop signal to host for task {id}.",
+  "@taskMonitorFeedbackStop": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackDismiss": "Dismissed finished task {id}.",
+  "@taskMonitorFeedbackDismiss": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackClear": "Cleared {count} finished tasks.",
+  "@taskMonitorFeedbackClear": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorFeedbackExpandAll": "Expanded full task list in sidebar.",
+  "catalog_composer_utility_rail_name": "Top Utility Rail & Quick Controls",
+  "catalog_composer_utility_rail_short": "Top Utility Rail",
+  "catalog_composer_utility_rail_summary": "WorkingBar paired with TodoList-01, active-only Goal control, TaskMonitor-01 badge popover, and drag-to-reorder switches.",
+  "catalog_composer_utility_rail_purpose": "Aligns live status triggers above the composer while sharing the same background task panel with sidebar regions.",
+  "composerRailTitle": "Top Utility Rail & Quick Controls",
+  "composerRailDescription": "Pairs the real WorkingBar on the left with user-ordered live status controls on the right: Todo mounts TodoList-01 directly, Goal stays hidden while inactive (started via /goal and controlled for pause/resume/cancel here), and background tasks mount the shared TaskMonitor-01 badge popover synced with the sidebar panel below. Optional command shortcuts like /side and /recap default to off and can be toggled or reordered below.",
+  "composerRailLabel": "AI composer with top utility rail",
+  "composerRailPlaceholder": "Type /goal <objective> to start a goal, or enter a message…",
+  "composerRailSeedGoalTitle": "Align top utility rail triggers and pass full regression checks",
+  "composerRailSeedGoalSummary": "Current phase: matching TodoList-01, GoalPopover, and TaskMonitor-01 trigger metrics.",
+  "composerRailSeedTodo1": "Extract reusable TaskMonitor-01 background task component",
+  "composerRailSeedTodo2": "Wire TodoList-01, GoalPopover, and reorderable switches",
+  "composerRailSeedTodo2Active": "Aligning top utility rail with sidebar task panel",
+  "composerRailSeedTodo3": "Verify narrow layout and multi-theme visuals",
+  "composerRailSeedTask1Title": "go build ./cmd/gallery",
+  "composerRailSeedTask1Summary": "Compiling Wasm bundle",
+  "composerRailSeedTask2Title": "Composer keyboard navigation",
+  "composerRailSeedTask2Summary": "Checked 4/6 views",
+  "composerRailSeedTask3Title": "go test ./tests/composer/...",
+  "composerRailCmdGoalArg": "<objective>",
+  "composerRailCmdGoalDesc": "Start a long-running goal and reveal the Goal status pill",
+  "composerRailCmdSideArg": "<question>",
+  "composerRailCmdSideDesc": "Ask a quick side question without interrupting the main thread",
+  "composerRailCmdRecapDesc": "Generate a concise recap of the current session",
+  "composerRailFeedbackTaskOpen": "Requested task log view: {id}",
+  "@composerRailFeedbackTaskOpen": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackTaskStop": "Stopped background task: {id}",
+  "@composerRailFeedbackTaskStop": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackTaskDismiss": "Dismissed task record: {id}",
+  "@composerRailFeedbackTaskDismiss": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackTaskClear": "Cleared finished background tasks.",
+  "composerRailFeedbackTaskSidebar": "Expanded full background task panel in sidebar.",
+  "composerRailTaskStoppedSummary": "Stopped by user",
+  "composerRailFeedbackGoalPaused": "Paused goal auto-continuation (/goal pause).",
+  "composerRailFeedbackGoalResumed": "Resumed goal auto-continuation (/goal resume).",
+  "composerRailFeedbackGoalCanceled": "Canceled goal and hid the top-right pill (/goal clear).",
+  "composerRailFeedbackGoalCleared": "Cleared goal status and hid the pill.",
+  "composerRailFeedbackGoalStarted": "Started goal via /goal: {title}",
+  "@composerRailFeedbackGoalStarted": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackSubmit": "Submitted message: {text}",
+  "@composerRailFeedbackSubmit": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackDefault": "Inspect Todo / Goal / Tasks popovers above, or type /goal to reveal the Goal pill.",
+  "composerRailFeedbackReordered": "Updated top utility rail order.",
+  "composerRailFeedbackTaskAdd": "Started background command task #{n}.",
+  "@composerRailFeedbackTaskAdd": {
+    "placeholders": {
+      "n": { "type": "String" }
+    }
+  },
+  "composerRailAddedTaskTitle": "Background verification #{n}",
+  "@composerRailAddedTaskTitle": {
+    "placeholders": {
+      "n": { "type": "String" }
+    }
+  },
+  "composerRailAddedTaskSummary": "Running",
+  "composerRailItemTodoTitle": "Todo checklist",
+  "composerRailItemTodoDetail": "TodoList-01 progress ring and popover",
+  "composerRailItemGoalTitle": "Goal status",
+  "composerRailItemGoalDetail": "Hidden while inactive; pause, resume, or cancel active goals",
+  "composerRailItemTasksTitle": "Background tasks",
+  "composerRailItemTasksDetail": "TaskMonitor-01 badge popover synced with sidebar panel",
+  "composerRailItemSideDetail": "Optional shortcut (always available via /side)",
+  "composerRailItemRecapDetail": "Optional shortcut (always available via /recap)",
+  "composerRailGoalOff": "Goal off",
+  "composerRailGoalActive": "Active",
+  "composerRailGoalPaused": "Paused",
+  "composerRailGoalDone": "Done",
+  "composerRailBtnAddTask": "Add task",
+  "composerRailConfigHeading": "Top-right utility rail order & visibility (drag grip to reorder)",
+  "composerRailSidebarMirrorHeading": "Shared sidebar panel (TaskMonitor-01 ExpandableCard, synced with top-right badge)"
 }

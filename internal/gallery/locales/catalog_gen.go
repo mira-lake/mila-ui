@@ -40467,3 +40467,727 @@ func ComposerOrchFeedbackAddAtt(name string) string {
 func (msgs Messages) ComposerOrchFeedbackAddAtt(name string) string {
 	return Catalog.Format(msgs.locale, "composerOrchFeedbackAddAtt", map[string]any{"name": name})
 }
+
+// CatalogTaskMonitorName returns a localized message.
+func CatalogTaskMonitorName() string { return In(i18n.Locale()).CatalogTaskMonitorName() }
+
+// CatalogTaskMonitorName returns a localized message.
+func (msgs Messages) CatalogTaskMonitorName() string {
+	return Catalog.Format(msgs.locale, "catalog_task_monitor_name", nil)
+}
+
+// CatalogTaskMonitorPurpose returns a localized message.
+func CatalogTaskMonitorPurpose() string { return In(i18n.Locale()).CatalogTaskMonitorPurpose() }
+
+// CatalogTaskMonitorPurpose returns a localized message.
+func (msgs Messages) CatalogTaskMonitorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_task_monitor_purpose", nil)
+}
+
+// TaskMonitorExample returns a localized message.
+func TaskMonitorExample() string { return In(i18n.Locale()).TaskMonitorExample() }
+
+// TaskMonitorExample returns a localized message.
+func (msgs Messages) TaskMonitorExample() string {
+	return Catalog.Format(msgs.locale, "taskMonitorExample", nil)
+}
+
+// TaskMonitorPopoverStageTitle returns a localized message.
+func TaskMonitorPopoverStageTitle() string { return In(i18n.Locale()).TaskMonitorPopoverStageTitle() }
+
+// TaskMonitorPopoverStageTitle returns a localized message.
+func (msgs Messages) TaskMonitorPopoverStageTitle() string {
+	return Catalog.Format(msgs.locale, "taskMonitorPopoverStageTitle", nil)
+}
+
+// TaskMonitorPopoverStageBody returns a localized message.
+func TaskMonitorPopoverStageBody() string { return In(i18n.Locale()).TaskMonitorPopoverStageBody() }
+
+// TaskMonitorPopoverStageBody returns a localized message.
+func (msgs Messages) TaskMonitorPopoverStageBody() string {
+	return Catalog.Format(msgs.locale, "taskMonitorPopoverStageBody", nil)
+}
+
+// TaskMonitorBarLabel returns a localized message.
+func TaskMonitorBarLabel() string { return In(i18n.Locale()).TaskMonitorBarLabel() }
+
+// TaskMonitorBarLabel returns a localized message.
+func (msgs Messages) TaskMonitorBarLabel() string {
+	return Catalog.Format(msgs.locale, "taskMonitorBarLabel", nil)
+}
+
+// TaskMonitorSettingFlat returns a localized message.
+func TaskMonitorSettingFlat() string { return In(i18n.Locale()).TaskMonitorSettingFlat() }
+
+// TaskMonitorSettingFlat returns a localized message.
+func (msgs Messages) TaskMonitorSettingFlat() string {
+	return Catalog.Format(msgs.locale, "taskMonitorSettingFlat", nil)
+}
+
+// TaskMonitorSettingHideEmpty returns a localized message.
+func TaskMonitorSettingHideEmpty() string { return In(i18n.Locale()).TaskMonitorSettingHideEmpty() }
+
+// TaskMonitorSettingHideEmpty returns a localized message.
+func (msgs Messages) TaskMonitorSettingHideEmpty() string {
+	return Catalog.Format(msgs.locale, "taskMonitorSettingHideEmpty", nil)
+}
+
+// TaskMonitorActionAdd returns a localized message.
+func TaskMonitorActionAdd() string { return In(i18n.Locale()).TaskMonitorActionAdd() }
+
+// TaskMonitorActionAdd returns a localized message.
+func (msgs Messages) TaskMonitorActionAdd() string {
+	return Catalog.Format(msgs.locale, "taskMonitorActionAdd", nil)
+}
+
+// TaskMonitorActionComplete returns a localized message.
+func TaskMonitorActionComplete() string { return In(i18n.Locale()).TaskMonitorActionComplete() }
+
+// TaskMonitorActionComplete returns a localized message.
+func (msgs Messages) TaskMonitorActionComplete() string {
+	return Catalog.Format(msgs.locale, "taskMonitorActionComplete", nil)
+}
+
+// TaskMonitorActionClear returns a localized message.
+func TaskMonitorActionClear() string { return In(i18n.Locale()).TaskMonitorActionClear() }
+
+// TaskMonitorActionClear returns a localized message.
+func (msgs Messages) TaskMonitorActionClear() string {
+	return Catalog.Format(msgs.locale, "taskMonitorActionClear", nil)
+}
+
+// TaskMonitorActionReset returns a localized message.
+func TaskMonitorActionReset() string { return In(i18n.Locale()).TaskMonitorActionReset() }
+
+// TaskMonitorActionReset returns a localized message.
+func (msgs Messages) TaskMonitorActionReset() string {
+	return Catalog.Format(msgs.locale, "taskMonitorActionReset", nil)
+}
+
+// TaskMonitorDemoTaskBuild returns a localized message.
+func TaskMonitorDemoTaskBuild() string { return In(i18n.Locale()).TaskMonitorDemoTaskBuild() }
+
+// TaskMonitorDemoTaskBuild returns a localized message.
+func (msgs Messages) TaskMonitorDemoTaskBuild() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoTaskBuild", nil)
+}
+
+// TaskMonitorDemoSummaryBuild returns a localized message.
+func TaskMonitorDemoSummaryBuild() string { return In(i18n.Locale()).TaskMonitorDemoSummaryBuild() }
+
+// TaskMonitorDemoSummaryBuild returns a localized message.
+func (msgs Messages) TaskMonitorDemoSummaryBuild() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoSummaryBuild", nil)
+}
+
+// TaskMonitorDemoTaskAgent returns a localized message.
+func TaskMonitorDemoTaskAgent() string { return In(i18n.Locale()).TaskMonitorDemoTaskAgent() }
+
+// TaskMonitorDemoTaskAgent returns a localized message.
+func (msgs Messages) TaskMonitorDemoTaskAgent() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoTaskAgent", nil)
+}
+
+// TaskMonitorDemoSummaryAgent returns a localized message.
+func TaskMonitorDemoSummaryAgent() string { return In(i18n.Locale()).TaskMonitorDemoSummaryAgent() }
+
+// TaskMonitorDemoSummaryAgent returns a localized message.
+func (msgs Messages) TaskMonitorDemoSummaryAgent() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoSummaryAgent", nil)
+}
+
+// TaskMonitorDemoTaskWait returns a localized message.
+func TaskMonitorDemoTaskWait() string { return In(i18n.Locale()).TaskMonitorDemoTaskWait() }
+
+// TaskMonitorDemoTaskWait returns a localized message.
+func (msgs Messages) TaskMonitorDemoTaskWait() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoTaskWait", nil)
+}
+
+// TaskMonitorDemoSummaryWait returns a localized message.
+func TaskMonitorDemoSummaryWait() string { return In(i18n.Locale()).TaskMonitorDemoSummaryWait() }
+
+// TaskMonitorDemoSummaryWait returns a localized message.
+func (msgs Messages) TaskMonitorDemoSummaryWait() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoSummaryWait", nil)
+}
+
+// TaskMonitorDemoTaskFail returns a localized message.
+func TaskMonitorDemoTaskFail() string { return In(i18n.Locale()).TaskMonitorDemoTaskFail() }
+
+// TaskMonitorDemoTaskFail returns a localized message.
+func (msgs Messages) TaskMonitorDemoTaskFail() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoTaskFail", nil)
+}
+
+// TaskMonitorDemoTaskDone returns a localized message.
+func TaskMonitorDemoTaskDone() string { return In(i18n.Locale()).TaskMonitorDemoTaskDone() }
+
+// TaskMonitorDemoTaskDone returns a localized message.
+func (msgs Messages) TaskMonitorDemoTaskDone() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoTaskDone", nil)
+}
+
+// TaskMonitorDemoSummaryCanceled returns a localized message.
+func TaskMonitorDemoSummaryCanceled() string {
+	return In(i18n.Locale()).TaskMonitorDemoSummaryCanceled()
+}
+
+// TaskMonitorDemoSummaryCanceled returns a localized message.
+func (msgs Messages) TaskMonitorDemoSummaryCanceled() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoSummaryCanceled", nil)
+}
+
+// TaskMonitorDemoAddedTitle returns a localized message.
+func TaskMonitorDemoAddedTitle(number int) string {
+	return In(i18n.Locale()).TaskMonitorDemoAddedTitle(number)
+}
+
+// TaskMonitorDemoAddedTitle returns a localized message.
+func (msgs Messages) TaskMonitorDemoAddedTitle(number int) string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoAddedTitle", map[string]any{"number": number})
+}
+
+// TaskMonitorDemoAddedSummary returns a localized message.
+func TaskMonitorDemoAddedSummary() string { return In(i18n.Locale()).TaskMonitorDemoAddedSummary() }
+
+// TaskMonitorDemoAddedSummary returns a localized message.
+func (msgs Messages) TaskMonitorDemoAddedSummary() string {
+	return Catalog.Format(msgs.locale, "taskMonitorDemoAddedSummary", nil)
+}
+
+// TaskMonitorFeedbackIdle returns a localized message.
+func TaskMonitorFeedbackIdle() string { return In(i18n.Locale()).TaskMonitorFeedbackIdle() }
+
+// TaskMonitorFeedbackIdle returns a localized message.
+func (msgs Messages) TaskMonitorFeedbackIdle() string {
+	return Catalog.Format(msgs.locale, "taskMonitorFeedbackIdle", nil)
+}
+
+// TaskMonitorFeedbackOpen returns a localized message.
+func TaskMonitorFeedbackOpen(id string) string { return In(i18n.Locale()).TaskMonitorFeedbackOpen(id) }
+
+// TaskMonitorFeedbackOpen returns a localized message.
+func (msgs Messages) TaskMonitorFeedbackOpen(id string) string {
+	return Catalog.Format(msgs.locale, "taskMonitorFeedbackOpen", map[string]any{"id": id})
+}
+
+// TaskMonitorFeedbackStop returns a localized message.
+func TaskMonitorFeedbackStop(id string) string { return In(i18n.Locale()).TaskMonitorFeedbackStop(id) }
+
+// TaskMonitorFeedbackStop returns a localized message.
+func (msgs Messages) TaskMonitorFeedbackStop(id string) string {
+	return Catalog.Format(msgs.locale, "taskMonitorFeedbackStop", map[string]any{"id": id})
+}
+
+// TaskMonitorFeedbackDismiss returns a localized message.
+func TaskMonitorFeedbackDismiss(id string) string {
+	return In(i18n.Locale()).TaskMonitorFeedbackDismiss(id)
+}
+
+// TaskMonitorFeedbackDismiss returns a localized message.
+func (msgs Messages) TaskMonitorFeedbackDismiss(id string) string {
+	return Catalog.Format(msgs.locale, "taskMonitorFeedbackDismiss", map[string]any{"id": id})
+}
+
+// TaskMonitorFeedbackClear returns a localized message.
+func TaskMonitorFeedbackClear(count int) string {
+	return In(i18n.Locale()).TaskMonitorFeedbackClear(count)
+}
+
+// TaskMonitorFeedbackClear returns a localized message.
+func (msgs Messages) TaskMonitorFeedbackClear(count int) string {
+	return Catalog.Format(msgs.locale, "taskMonitorFeedbackClear", map[string]any{"count": count})
+}
+
+// TaskMonitorFeedbackExpandAll returns a localized message.
+func TaskMonitorFeedbackExpandAll() string { return In(i18n.Locale()).TaskMonitorFeedbackExpandAll() }
+
+// TaskMonitorFeedbackExpandAll returns a localized message.
+func (msgs Messages) TaskMonitorFeedbackExpandAll() string {
+	return Catalog.Format(msgs.locale, "taskMonitorFeedbackExpandAll", nil)
+}
+
+// CatalogComposerUtilityRailName returns a localized message.
+func CatalogComposerUtilityRailName() string {
+	return In(i18n.Locale()).CatalogComposerUtilityRailName()
+}
+
+// CatalogComposerUtilityRailName returns a localized message.
+func (msgs Messages) CatalogComposerUtilityRailName() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_utility_rail_name", nil)
+}
+
+// CatalogComposerUtilityRailShort returns a localized message.
+func CatalogComposerUtilityRailShort() string {
+	return In(i18n.Locale()).CatalogComposerUtilityRailShort()
+}
+
+// CatalogComposerUtilityRailShort returns a localized message.
+func (msgs Messages) CatalogComposerUtilityRailShort() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_utility_rail_short", nil)
+}
+
+// CatalogComposerUtilityRailSummary returns a localized message.
+func CatalogComposerUtilityRailSummary() string {
+	return In(i18n.Locale()).CatalogComposerUtilityRailSummary()
+}
+
+// CatalogComposerUtilityRailSummary returns a localized message.
+func (msgs Messages) CatalogComposerUtilityRailSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_utility_rail_summary", nil)
+}
+
+// CatalogComposerUtilityRailPurpose returns a localized message.
+func CatalogComposerUtilityRailPurpose() string {
+	return In(i18n.Locale()).CatalogComposerUtilityRailPurpose()
+}
+
+// CatalogComposerUtilityRailPurpose returns a localized message.
+func (msgs Messages) CatalogComposerUtilityRailPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_utility_rail_purpose", nil)
+}
+
+// ComposerRailTitle returns a localized message.
+func ComposerRailTitle() string { return In(i18n.Locale()).ComposerRailTitle() }
+
+// ComposerRailTitle returns a localized message.
+func (msgs Messages) ComposerRailTitle() string {
+	return Catalog.Format(msgs.locale, "composerRailTitle", nil)
+}
+
+// ComposerRailDescription returns a localized message.
+func ComposerRailDescription() string { return In(i18n.Locale()).ComposerRailDescription() }
+
+// ComposerRailDescription returns a localized message.
+func (msgs Messages) ComposerRailDescription() string {
+	return Catalog.Format(msgs.locale, "composerRailDescription", nil)
+}
+
+// ComposerRailLabel returns a localized message.
+func ComposerRailLabel() string { return In(i18n.Locale()).ComposerRailLabel() }
+
+// ComposerRailLabel returns a localized message.
+func (msgs Messages) ComposerRailLabel() string {
+	return Catalog.Format(msgs.locale, "composerRailLabel", nil)
+}
+
+// ComposerRailPlaceholder returns a localized message.
+func ComposerRailPlaceholder() string { return In(i18n.Locale()).ComposerRailPlaceholder() }
+
+// ComposerRailPlaceholder returns a localized message.
+func (msgs Messages) ComposerRailPlaceholder() string {
+	return Catalog.Format(msgs.locale, "composerRailPlaceholder", nil)
+}
+
+// ComposerRailSeedGoalTitle returns a localized message.
+func ComposerRailSeedGoalTitle() string { return In(i18n.Locale()).ComposerRailSeedGoalTitle() }
+
+// ComposerRailSeedGoalTitle returns a localized message.
+func (msgs Messages) ComposerRailSeedGoalTitle() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedGoalTitle", nil)
+}
+
+// ComposerRailSeedGoalSummary returns a localized message.
+func ComposerRailSeedGoalSummary() string { return In(i18n.Locale()).ComposerRailSeedGoalSummary() }
+
+// ComposerRailSeedGoalSummary returns a localized message.
+func (msgs Messages) ComposerRailSeedGoalSummary() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedGoalSummary", nil)
+}
+
+// ComposerRailSeedTodo1 returns a localized message.
+func ComposerRailSeedTodo1() string { return In(i18n.Locale()).ComposerRailSeedTodo1() }
+
+// ComposerRailSeedTodo1 returns a localized message.
+func (msgs Messages) ComposerRailSeedTodo1() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedTodo1", nil)
+}
+
+// ComposerRailSeedTodo2 returns a localized message.
+func ComposerRailSeedTodo2() string { return In(i18n.Locale()).ComposerRailSeedTodo2() }
+
+// ComposerRailSeedTodo2 returns a localized message.
+func (msgs Messages) ComposerRailSeedTodo2() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedTodo2", nil)
+}
+
+// ComposerRailSeedTodo2Active returns a localized message.
+func ComposerRailSeedTodo2Active() string { return In(i18n.Locale()).ComposerRailSeedTodo2Active() }
+
+// ComposerRailSeedTodo2Active returns a localized message.
+func (msgs Messages) ComposerRailSeedTodo2Active() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedTodo2Active", nil)
+}
+
+// ComposerRailSeedTodo3 returns a localized message.
+func ComposerRailSeedTodo3() string { return In(i18n.Locale()).ComposerRailSeedTodo3() }
+
+// ComposerRailSeedTodo3 returns a localized message.
+func (msgs Messages) ComposerRailSeedTodo3() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedTodo3", nil)
+}
+
+// ComposerRailSeedTask1Title returns a localized message.
+func ComposerRailSeedTask1Title() string { return In(i18n.Locale()).ComposerRailSeedTask1Title() }
+
+// ComposerRailSeedTask1Title returns a localized message.
+func (msgs Messages) ComposerRailSeedTask1Title() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedTask1Title", nil)
+}
+
+// ComposerRailSeedTask1Summary returns a localized message.
+func ComposerRailSeedTask1Summary() string { return In(i18n.Locale()).ComposerRailSeedTask1Summary() }
+
+// ComposerRailSeedTask1Summary returns a localized message.
+func (msgs Messages) ComposerRailSeedTask1Summary() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedTask1Summary", nil)
+}
+
+// ComposerRailSeedTask2Title returns a localized message.
+func ComposerRailSeedTask2Title() string { return In(i18n.Locale()).ComposerRailSeedTask2Title() }
+
+// ComposerRailSeedTask2Title returns a localized message.
+func (msgs Messages) ComposerRailSeedTask2Title() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedTask2Title", nil)
+}
+
+// ComposerRailSeedTask2Summary returns a localized message.
+func ComposerRailSeedTask2Summary() string { return In(i18n.Locale()).ComposerRailSeedTask2Summary() }
+
+// ComposerRailSeedTask2Summary returns a localized message.
+func (msgs Messages) ComposerRailSeedTask2Summary() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedTask2Summary", nil)
+}
+
+// ComposerRailSeedTask3Title returns a localized message.
+func ComposerRailSeedTask3Title() string { return In(i18n.Locale()).ComposerRailSeedTask3Title() }
+
+// ComposerRailSeedTask3Title returns a localized message.
+func (msgs Messages) ComposerRailSeedTask3Title() string {
+	return Catalog.Format(msgs.locale, "composerRailSeedTask3Title", nil)
+}
+
+// ComposerRailCmdGoalArg returns a localized message.
+func ComposerRailCmdGoalArg() string { return In(i18n.Locale()).ComposerRailCmdGoalArg() }
+
+// ComposerRailCmdGoalArg returns a localized message.
+func (msgs Messages) ComposerRailCmdGoalArg() string {
+	return Catalog.Format(msgs.locale, "composerRailCmdGoalArg", nil)
+}
+
+// ComposerRailCmdGoalDesc returns a localized message.
+func ComposerRailCmdGoalDesc() string { return In(i18n.Locale()).ComposerRailCmdGoalDesc() }
+
+// ComposerRailCmdGoalDesc returns a localized message.
+func (msgs Messages) ComposerRailCmdGoalDesc() string {
+	return Catalog.Format(msgs.locale, "composerRailCmdGoalDesc", nil)
+}
+
+// ComposerRailCmdSideArg returns a localized message.
+func ComposerRailCmdSideArg() string { return In(i18n.Locale()).ComposerRailCmdSideArg() }
+
+// ComposerRailCmdSideArg returns a localized message.
+func (msgs Messages) ComposerRailCmdSideArg() string {
+	return Catalog.Format(msgs.locale, "composerRailCmdSideArg", nil)
+}
+
+// ComposerRailCmdSideDesc returns a localized message.
+func ComposerRailCmdSideDesc() string { return In(i18n.Locale()).ComposerRailCmdSideDesc() }
+
+// ComposerRailCmdSideDesc returns a localized message.
+func (msgs Messages) ComposerRailCmdSideDesc() string {
+	return Catalog.Format(msgs.locale, "composerRailCmdSideDesc", nil)
+}
+
+// ComposerRailCmdRecapDesc returns a localized message.
+func ComposerRailCmdRecapDesc() string { return In(i18n.Locale()).ComposerRailCmdRecapDesc() }
+
+// ComposerRailCmdRecapDesc returns a localized message.
+func (msgs Messages) ComposerRailCmdRecapDesc() string {
+	return Catalog.Format(msgs.locale, "composerRailCmdRecapDesc", nil)
+}
+
+// ComposerRailFeedbackTaskOpen returns a localized message.
+func ComposerRailFeedbackTaskOpen(id string) string {
+	return In(i18n.Locale()).ComposerRailFeedbackTaskOpen(id)
+}
+
+// ComposerRailFeedbackTaskOpen returns a localized message.
+func (msgs Messages) ComposerRailFeedbackTaskOpen(id string) string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackTaskOpen", map[string]any{"id": id})
+}
+
+// ComposerRailFeedbackTaskStop returns a localized message.
+func ComposerRailFeedbackTaskStop(id string) string {
+	return In(i18n.Locale()).ComposerRailFeedbackTaskStop(id)
+}
+
+// ComposerRailFeedbackTaskStop returns a localized message.
+func (msgs Messages) ComposerRailFeedbackTaskStop(id string) string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackTaskStop", map[string]any{"id": id})
+}
+
+// ComposerRailFeedbackTaskDismiss returns a localized message.
+func ComposerRailFeedbackTaskDismiss(id string) string {
+	return In(i18n.Locale()).ComposerRailFeedbackTaskDismiss(id)
+}
+
+// ComposerRailFeedbackTaskDismiss returns a localized message.
+func (msgs Messages) ComposerRailFeedbackTaskDismiss(id string) string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackTaskDismiss", map[string]any{"id": id})
+}
+
+// ComposerRailFeedbackTaskClear returns a localized message.
+func ComposerRailFeedbackTaskClear() string { return In(i18n.Locale()).ComposerRailFeedbackTaskClear() }
+
+// ComposerRailFeedbackTaskClear returns a localized message.
+func (msgs Messages) ComposerRailFeedbackTaskClear() string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackTaskClear", nil)
+}
+
+// ComposerRailFeedbackTaskSidebar returns a localized message.
+func ComposerRailFeedbackTaskSidebar() string {
+	return In(i18n.Locale()).ComposerRailFeedbackTaskSidebar()
+}
+
+// ComposerRailFeedbackTaskSidebar returns a localized message.
+func (msgs Messages) ComposerRailFeedbackTaskSidebar() string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackTaskSidebar", nil)
+}
+
+// ComposerRailTaskStoppedSummary returns a localized message.
+func ComposerRailTaskStoppedSummary() string {
+	return In(i18n.Locale()).ComposerRailTaskStoppedSummary()
+}
+
+// ComposerRailTaskStoppedSummary returns a localized message.
+func (msgs Messages) ComposerRailTaskStoppedSummary() string {
+	return Catalog.Format(msgs.locale, "composerRailTaskStoppedSummary", nil)
+}
+
+// ComposerRailFeedbackGoalPaused returns a localized message.
+func ComposerRailFeedbackGoalPaused() string {
+	return In(i18n.Locale()).ComposerRailFeedbackGoalPaused()
+}
+
+// ComposerRailFeedbackGoalPaused returns a localized message.
+func (msgs Messages) ComposerRailFeedbackGoalPaused() string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackGoalPaused", nil)
+}
+
+// ComposerRailFeedbackGoalResumed returns a localized message.
+func ComposerRailFeedbackGoalResumed() string {
+	return In(i18n.Locale()).ComposerRailFeedbackGoalResumed()
+}
+
+// ComposerRailFeedbackGoalResumed returns a localized message.
+func (msgs Messages) ComposerRailFeedbackGoalResumed() string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackGoalResumed", nil)
+}
+
+// ComposerRailFeedbackGoalCanceled returns a localized message.
+func ComposerRailFeedbackGoalCanceled() string {
+	return In(i18n.Locale()).ComposerRailFeedbackGoalCanceled()
+}
+
+// ComposerRailFeedbackGoalCanceled returns a localized message.
+func (msgs Messages) ComposerRailFeedbackGoalCanceled() string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackGoalCanceled", nil)
+}
+
+// ComposerRailFeedbackGoalCleared returns a localized message.
+func ComposerRailFeedbackGoalCleared() string {
+	return In(i18n.Locale()).ComposerRailFeedbackGoalCleared()
+}
+
+// ComposerRailFeedbackGoalCleared returns a localized message.
+func (msgs Messages) ComposerRailFeedbackGoalCleared() string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackGoalCleared", nil)
+}
+
+// ComposerRailFeedbackGoalStarted returns a localized message.
+func ComposerRailFeedbackGoalStarted(title string) string {
+	return In(i18n.Locale()).ComposerRailFeedbackGoalStarted(title)
+}
+
+// ComposerRailFeedbackGoalStarted returns a localized message.
+func (msgs Messages) ComposerRailFeedbackGoalStarted(title string) string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackGoalStarted", map[string]any{"title": title})
+}
+
+// ComposerRailFeedbackSubmit returns a localized message.
+func ComposerRailFeedbackSubmit(text string) string {
+	return In(i18n.Locale()).ComposerRailFeedbackSubmit(text)
+}
+
+// ComposerRailFeedbackSubmit returns a localized message.
+func (msgs Messages) ComposerRailFeedbackSubmit(text string) string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackSubmit", map[string]any{"text": text})
+}
+
+// ComposerRailFeedbackDefault returns a localized message.
+func ComposerRailFeedbackDefault() string { return In(i18n.Locale()).ComposerRailFeedbackDefault() }
+
+// ComposerRailFeedbackDefault returns a localized message.
+func (msgs Messages) ComposerRailFeedbackDefault() string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackDefault", nil)
+}
+
+// ComposerRailFeedbackReordered returns a localized message.
+func ComposerRailFeedbackReordered() string { return In(i18n.Locale()).ComposerRailFeedbackReordered() }
+
+// ComposerRailFeedbackReordered returns a localized message.
+func (msgs Messages) ComposerRailFeedbackReordered() string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackReordered", nil)
+}
+
+// ComposerRailFeedbackTaskAdd returns a localized message.
+func ComposerRailFeedbackTaskAdd(n string) string {
+	return In(i18n.Locale()).ComposerRailFeedbackTaskAdd(n)
+}
+
+// ComposerRailFeedbackTaskAdd returns a localized message.
+func (msgs Messages) ComposerRailFeedbackTaskAdd(n string) string {
+	return Catalog.Format(msgs.locale, "composerRailFeedbackTaskAdd", map[string]any{"n": n})
+}
+
+// ComposerRailAddedTaskTitle returns a localized message.
+func ComposerRailAddedTaskTitle(n string) string {
+	return In(i18n.Locale()).ComposerRailAddedTaskTitle(n)
+}
+
+// ComposerRailAddedTaskTitle returns a localized message.
+func (msgs Messages) ComposerRailAddedTaskTitle(n string) string {
+	return Catalog.Format(msgs.locale, "composerRailAddedTaskTitle", map[string]any{"n": n})
+}
+
+// ComposerRailAddedTaskSummary returns a localized message.
+func ComposerRailAddedTaskSummary() string { return In(i18n.Locale()).ComposerRailAddedTaskSummary() }
+
+// ComposerRailAddedTaskSummary returns a localized message.
+func (msgs Messages) ComposerRailAddedTaskSummary() string {
+	return Catalog.Format(msgs.locale, "composerRailAddedTaskSummary", nil)
+}
+
+// ComposerRailItemTodoTitle returns a localized message.
+func ComposerRailItemTodoTitle() string { return In(i18n.Locale()).ComposerRailItemTodoTitle() }
+
+// ComposerRailItemTodoTitle returns a localized message.
+func (msgs Messages) ComposerRailItemTodoTitle() string {
+	return Catalog.Format(msgs.locale, "composerRailItemTodoTitle", nil)
+}
+
+// ComposerRailItemTodoDetail returns a localized message.
+func ComposerRailItemTodoDetail() string { return In(i18n.Locale()).ComposerRailItemTodoDetail() }
+
+// ComposerRailItemTodoDetail returns a localized message.
+func (msgs Messages) ComposerRailItemTodoDetail() string {
+	return Catalog.Format(msgs.locale, "composerRailItemTodoDetail", nil)
+}
+
+// ComposerRailItemGoalTitle returns a localized message.
+func ComposerRailItemGoalTitle() string { return In(i18n.Locale()).ComposerRailItemGoalTitle() }
+
+// ComposerRailItemGoalTitle returns a localized message.
+func (msgs Messages) ComposerRailItemGoalTitle() string {
+	return Catalog.Format(msgs.locale, "composerRailItemGoalTitle", nil)
+}
+
+// ComposerRailItemGoalDetail returns a localized message.
+func ComposerRailItemGoalDetail() string { return In(i18n.Locale()).ComposerRailItemGoalDetail() }
+
+// ComposerRailItemGoalDetail returns a localized message.
+func (msgs Messages) ComposerRailItemGoalDetail() string {
+	return Catalog.Format(msgs.locale, "composerRailItemGoalDetail", nil)
+}
+
+// ComposerRailItemTasksTitle returns a localized message.
+func ComposerRailItemTasksTitle() string { return In(i18n.Locale()).ComposerRailItemTasksTitle() }
+
+// ComposerRailItemTasksTitle returns a localized message.
+func (msgs Messages) ComposerRailItemTasksTitle() string {
+	return Catalog.Format(msgs.locale, "composerRailItemTasksTitle", nil)
+}
+
+// ComposerRailItemTasksDetail returns a localized message.
+func ComposerRailItemTasksDetail() string { return In(i18n.Locale()).ComposerRailItemTasksDetail() }
+
+// ComposerRailItemTasksDetail returns a localized message.
+func (msgs Messages) ComposerRailItemTasksDetail() string {
+	return Catalog.Format(msgs.locale, "composerRailItemTasksDetail", nil)
+}
+
+// ComposerRailItemSideDetail returns a localized message.
+func ComposerRailItemSideDetail() string { return In(i18n.Locale()).ComposerRailItemSideDetail() }
+
+// ComposerRailItemSideDetail returns a localized message.
+func (msgs Messages) ComposerRailItemSideDetail() string {
+	return Catalog.Format(msgs.locale, "composerRailItemSideDetail", nil)
+}
+
+// ComposerRailItemRecapDetail returns a localized message.
+func ComposerRailItemRecapDetail() string { return In(i18n.Locale()).ComposerRailItemRecapDetail() }
+
+// ComposerRailItemRecapDetail returns a localized message.
+func (msgs Messages) ComposerRailItemRecapDetail() string {
+	return Catalog.Format(msgs.locale, "composerRailItemRecapDetail", nil)
+}
+
+// ComposerRailGoalOff returns a localized message.
+func ComposerRailGoalOff() string { return In(i18n.Locale()).ComposerRailGoalOff() }
+
+// ComposerRailGoalOff returns a localized message.
+func (msgs Messages) ComposerRailGoalOff() string {
+	return Catalog.Format(msgs.locale, "composerRailGoalOff", nil)
+}
+
+// ComposerRailGoalActive returns a localized message.
+func ComposerRailGoalActive() string { return In(i18n.Locale()).ComposerRailGoalActive() }
+
+// ComposerRailGoalActive returns a localized message.
+func (msgs Messages) ComposerRailGoalActive() string {
+	return Catalog.Format(msgs.locale, "composerRailGoalActive", nil)
+}
+
+// ComposerRailGoalPaused returns a localized message.
+func ComposerRailGoalPaused() string { return In(i18n.Locale()).ComposerRailGoalPaused() }
+
+// ComposerRailGoalPaused returns a localized message.
+func (msgs Messages) ComposerRailGoalPaused() string {
+	return Catalog.Format(msgs.locale, "composerRailGoalPaused", nil)
+}
+
+// ComposerRailGoalDone returns a localized message.
+func ComposerRailGoalDone() string { return In(i18n.Locale()).ComposerRailGoalDone() }
+
+// ComposerRailGoalDone returns a localized message.
+func (msgs Messages) ComposerRailGoalDone() string {
+	return Catalog.Format(msgs.locale, "composerRailGoalDone", nil)
+}
+
+// ComposerRailBtnAddTask returns a localized message.
+func ComposerRailBtnAddTask() string { return In(i18n.Locale()).ComposerRailBtnAddTask() }
+
+// ComposerRailBtnAddTask returns a localized message.
+func (msgs Messages) ComposerRailBtnAddTask() string {
+	return Catalog.Format(msgs.locale, "composerRailBtnAddTask", nil)
+}
+
+// ComposerRailConfigHeading returns a localized message.
+func ComposerRailConfigHeading() string { return In(i18n.Locale()).ComposerRailConfigHeading() }
+
+// ComposerRailConfigHeading returns a localized message.
+func (msgs Messages) ComposerRailConfigHeading() string {
+	return Catalog.Format(msgs.locale, "composerRailConfigHeading", nil)
+}
+
+// ComposerRailSidebarMirrorHeading returns a localized message.
+func ComposerRailSidebarMirrorHeading() string {
+	return In(i18n.Locale()).ComposerRailSidebarMirrorHeading()
+}
+
+// ComposerRailSidebarMirrorHeading returns a localized message.
+func (msgs Messages) ComposerRailSidebarMirrorHeading() string {
+	return Catalog.Format(msgs.locale, "composerRailSidebarMirrorHeading", nil)
+}

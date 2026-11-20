@@ -27,6 +27,7 @@ var navigationEnglishNames = map[string]string{
 	"相对时间":    "Relative Time",
 	"快捷键":     "Shortcuts",
 	"AI 任务清单": "AI Todo List",
+	"后台任务":    "Background Tasks",
 	"任务清单":    "Task Checklist",
 	"可撤销操作":   "Reversible Actions",
 	"流式回复":    "Streaming Replies",

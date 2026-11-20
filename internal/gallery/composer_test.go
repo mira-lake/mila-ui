@@ -588,3 +588,56 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 		t.Fatal("Composer-06 browserPreview did not render orchestration rail")
 	}
 }
+
+func TestComposerUtilityRailGallery(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-07")
+	if !ok {
+		t.Fatal("Composer-07 not registered")
+	}
+	if entry.ID != composerUtilityRailID || entry.Index != 763 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-07 identity: %+v", entry)
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.locale = "en"
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		sections := entry.sections(s)
+		ui.Scroll(c).Fill().Children(func() {
+			ui.Column(c).FillWidth().Padding(16).Gap(12).Children(func() {
+				for _, sec := range sections {
+					sec.Body(c, 720)
+				}
+			})
+		})
+	}, 780, 960)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Goal starts active, then clicking "Goal off" hides the Goal trigger cleanly.
+	if _, ok := tt.Find("Goal"); !ok {
+		t.Fatal("expected active Goal trigger in Composer-07")
+	}
+	if err := tt.Click("Goal off"); err != nil {
+		t.Fatalf("click Goal off: %v", err)
+	}
+	if _, ok := tt.Find("Goal"); ok {
+		t.Fatal("expected Goal trigger to hide when switched to Goal off")
+	}
+	if s.Composers.UtilityRailModule.GoalStatusKey == "inactive" {
+		t.Fatal("expected UtilityRailForm and UtilityRailModule owners to stay isolated")
+	}
+
+	// Verify independent Preview owner renders cleanly in browserPreview.
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		s.browserPreview(c, entry)
+	}, 720, 420)
+	previewTester.SetLocale("en")
+	previewTester.Frame()
+	if _, ok := previewTester.Find("Goal"); !ok {
+		t.Fatal("Composer-07 browserPreview did not render Goal trigger")
+	}
+}

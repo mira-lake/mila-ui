@@ -8608,5 +8608,160 @@
         "type": "String"
       }
     }
-  }
+  },
+  "catalog_task_monitor_name": "后台任务监视器",
+  "catalog_task_monitor_purpose": "以顶栏轻幽灵弹层或侧栏可折叠面板查看并管理运行中的命令、子代理、构建与定时任务。",
+  "taskMonitorExample": "浮层入口与侧栏面板联动",
+  "taskMonitorPopoverStageTitle": "输入框顶栏入口",
+  "taskMonitorPopoverStageBody": "静默贴合状态栏，运行中呈现紧凑微动效计数，点击向上展开任务列表。",
+  "taskMonitorBarLabel": "当前工作区 · 后台作业",
+  "taskMonitorSettingFlat": "侧栏无框扁平样式（Flat）",
+  "taskMonitorSettingHideEmpty": "无任务时隐藏浮层入口",
+  "taskMonitorActionAdd": "新增运行任务",
+  "taskMonitorActionComplete": "完成一项任务",
+  "taskMonitorActionClear": "清理已完成",
+  "taskMonitorActionReset": "恢复初始列表",
+  "taskMonitorDemoTaskBuild": "运行测试套件",
+  "taskMonitorDemoSummaryBuild": "14/18 个包已通过",
+  "taskMonitorDemoTaskAgent": "子代理架构核查",
+  "taskMonitorDemoSummaryAgent": "正在检查依赖分层",
+  "taskMonitorDemoTaskWait": "预发环境发布审批",
+  "taskMonitorDemoSummaryWait": "等待人工确认",
+  "taskMonitorDemoTaskFail": "代码静态检查",
+  "taskMonitorDemoTaskDone": "工作区格式化",
+  "taskMonitorDemoSummaryCanceled": "已由宿主终止",
+  "taskMonitorDemoAddedTitle": "增量编译作业 #{number}",
+  "@taskMonitorDemoAddedTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorDemoAddedSummary": "正在编译变更包",
+  "taskMonitorFeedbackIdle": "点击任务行右侧悬停操作或顶部按钮，查看宿主回调回执。",
+  "taskMonitorFeedbackOpen": "已请求查看任务 {id} 的实时输出。",
+  "@taskMonitorFeedbackOpen": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackStop": "已向宿主发送停止指令：{id}。",
+  "@taskMonitorFeedbackStop": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackDismiss": "已从列表移除已结束任务：{id}。",
+  "@taskMonitorFeedbackDismiss": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackClear": "已清理 {count} 项已结束任务。",
+  "@taskMonitorFeedbackClear": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorFeedbackExpandAll": "已展开侧栏完整任务面板。",
+  "catalog_composer_utility_rail_name": "顶部工具轨与快捷入口",
+  "catalog_composer_utility_rail_short": "顶部工具轨",
+  "catalog_composer_utility_rail_summary": "WorkingBar 与 TodoList-01、按需显隐的 Goal 胶囊、TaskMonitor-01 后台任务徽标及可拖拽排序的开关配置。",
+  "catalog_composer_utility_rail_purpose": "把活跃状态入口收进输入框右上角轻幽灵轨，并与侧栏共享同一套后台任务数据与面板。",
+  "composerRailTitle": "顶部工具轨与快捷入口",
+  "composerRailDescription": "输入框上方左侧保留真实 WorkingBar，右侧按用户自定义顺序展示活状态入口：Todo 直接接入 TodoList-01，Goal 在未开启时自动隐藏（通过 /goal 命令启动后负责查看与暂停/继续/取消），后台任务接入独立的 TaskMonitor-01 徽标浮层并与下方侧栏面板共享状态。/side、/recap 等命令入口默认关闭，可通过下方拖拽排序与开关列表按需启用。",
+  "composerRailLabel": "带顶部工具轨的 AI 输入框",
+  "composerRailPlaceholder": "输入 /goal <目标> 启动长任务，或输入消息…",
+  "composerRailSeedGoalTitle": "完成输入框顶部工具轨对齐并跑通全量回归",
+  "composerRailSeedGoalSummary": "当前阶段：对齐 TodoList-01、Goal 四态浮层与 TaskMonitor-01 触发器高度。",
+  "composerRailSeedTodo1": "抽取独立 TaskMonitor-01 后台任务组件",
+  "composerRailSeedTodo2": "接入 TodoList-01、Goal 与拖拽开关配置",
+  "composerRailSeedTodo2Active": "正在对齐顶部工具轨与侧栏任务面板",
+  "composerRailSeedTodo3": "完成窄屏与多主题视觉复核",
+  "composerRailSeedTask1Title": "go build ./cmd/gallery",
+  "composerRailSeedTask1Summary": "正在编译 Wasm 产物",
+  "composerRailSeedTask2Title": "消息输入区键盘导航",
+  "composerRailSeedTask2Summary": "已核对 4/6 项",
+  "composerRailSeedTask3Title": "go test ./tests/composer/...",
+  "composerRailCmdGoalArg": "<目标描述>",
+  "composerRailCmdGoalDesc": "启动长任务目标并在右上角显示状态胶囊",
+  "composerRailCmdSideArg": "<问题>",
+  "composerRailCmdSideDesc": "发起不打断主线的旁路快问",
+  "composerRailCmdRecapDesc": "生成当前会话阶段回顾",
+  "composerRailFeedbackTaskOpen": "请求打开任务日志：{id}",
+  "@composerRailFeedbackTaskOpen": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackTaskStop": "已停止后台任务：{id}",
+  "@composerRailFeedbackTaskStop": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackTaskDismiss": "已移除任务记录：{id}",
+  "@composerRailFeedbackTaskDismiss": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackTaskClear": "已清理所有已结束的后台任务。",
+  "composerRailFeedbackTaskSidebar": "已在侧栏面板展开全部后台任务。",
+  "composerRailTaskStoppedSummary": "已手动停止",
+  "composerRailFeedbackGoalPaused": "已暂停 Goal 自动续跑（/goal pause）。",
+  "composerRailFeedbackGoalResumed": "已恢复 Goal 自动续跑（/goal resume）。",
+  "composerRailFeedbackGoalCanceled": "已取消 Goal 并隐藏右上角胶囊（/goal clear）。",
+  "composerRailFeedbackGoalCleared": "已清除 Goal 状态并隐藏胶囊。",
+  "composerRailFeedbackGoalStarted": "已通过 /goal 启动目标：{title}",
+  "@composerRailFeedbackGoalStarted": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackSubmit": "已提交消息：{text}",
+  "@composerRailFeedbackSubmit": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "composerRailFeedbackDefault": "可点击右上角 Todo / Goal / 后台任务浮层，或输入 /goal 重新唤醒目标胶囊。",
+  "composerRailFeedbackReordered": "已更新顶部工具轨顺序。",
+  "composerRailFeedbackTaskAdd": "已启动新的后台命令任务 #{n}。",
+  "@composerRailFeedbackTaskAdd": {
+    "placeholders": {
+      "n": { "type": "String" }
+    }
+  },
+  "composerRailAddedTaskTitle": "后台检查任务 #{n}",
+  "@composerRailAddedTaskTitle": {
+    "placeholders": {
+      "n": { "type": "String" }
+    }
+  },
+  "composerRailAddedTaskSummary": "运行中",
+  "composerRailItemTodoTitle": "Todo 待办",
+  "composerRailItemTodoDetail": "TodoList-01 进度圆环与浮层",
+  "composerRailItemGoalTitle": "Goal 目标",
+  "composerRailItemGoalDetail": "未开启时自动隐藏，激活后用于暂停/继续/取消",
+  "composerRailItemTasksTitle": "后台任务",
+  "composerRailItemTasksDetail": "TaskMonitor-01 徽标浮层，与侧栏共享数据",
+  "composerRailItemSideDetail": "可选快捷入口（默认通过 /side 唤醒）",
+  "composerRailItemRecapDetail": "可选快捷入口（默认通过 /recap 唤醒）",
+  "composerRailGoalOff": "Goal 关闭",
+  "composerRailGoalActive": "进行中",
+  "composerRailGoalPaused": "已暂停",
+  "composerRailGoalDone": "已完成",
+  "composerRailBtnAddTask": "新增后台任务",
+  "composerRailConfigHeading": "右上角工具轨顺序与开关（拖拽手柄排序）",
+  "composerRailSidebarMirrorHeading": "同源侧栏面板（TaskMonitor-01 ExpandableCard，与右上角徽标双向同步）"
 }

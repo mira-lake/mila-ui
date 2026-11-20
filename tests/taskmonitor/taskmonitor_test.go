@@ -1,0 +1,318 @@
+package taskmonitor_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/taskmonitor"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func sampleTasks() []taskmonitor.Task {
+	return []taskmonitor.Task{
+		{
+			ID:         "done-1",
+			Title:      "Format workspace",
+			Kind:       taskmonitor.TaskCommand,
+			Status:     taskmonitor.TaskCompleted,
+			Elapsed:    "1.2s",
+			Summary:    "exit 0",
+			CanOpen:    true,
+			CanDismiss: true,
+		},
+		{
+			ID:      "run-1",
+			Title:   "go test ./tests/...",
+			Kind:    taskmonitor.TaskBuild,
+			Status:  taskmonitor.TaskRunning,
+			Elapsed: "12.4s",
+			Summary: "14/18 packages",
+			CanOpen: true,
+			CanStop: true,
+		},
+		{
+			ID:      "wait-1",
+			Title:   "Deploy staging preview",
+			Kind:    taskmonitor.TaskSchedule,
+			Status:  taskmonitor.TaskWaiting,
+			Elapsed: "4.0s",
+			Summary: "Awaiting confirmation",
+			CanOpen: true,
+			CanStop: true,
+		},
+		{
+			ID:         "fail-1",
+			Title:      "Subagent lint sweep",
+			Kind:       taskmonitor.TaskAgent,
+			Status:     taskmonitor.TaskFailed,
+			Elapsed:    "8.7s",
+			Summary:    "exit 1 · 2 findings",
+			CanOpen:    true,
+			CanDismiss: true,
+		},
+		{
+			ID:         "cancel-1",
+			Title:      "Nightly index sync",
+			Kind:       taskmonitor.TaskSchedule,
+			Status:     taskmonitor.TaskCanceled,
+			Elapsed:    "0.8s",
+			Summary:    "Canceled by host",
+			CanDismiss: true,
+		},
+	}
+}
+
+func TestPopoverTriggerHideWhenEmptyAndToggle(t *testing.T) {
+	var state taskmonitor.State
+	tasks := []taskmonitor.Task{}
+	hideWhenEmpty := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			ui.Box(c).Grow(1)
+			ui.Row(c).FillWidth().Children(func() {
+				ui.Box(c).Grow(1)
+				c.Key("tm-popover")
+				taskmonitor.Popover(c, &state, taskmonitor.Options{
+					Tasks:         tasks,
+					HideWhenEmpty: hideWhenEmpty,
+					ReduceMotion:  true,
+				})
+			})
+		})
+	}, 640, 480)
+	tt.SetLocale("en")
+
+	// Hidden when empty and HideWhenEmpty is true.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Background tasks"); ok {
+		t.Fatal("trigger should not render when empty and HideWhenEmpty is true")
+	}
+
+	// Visible when HideWhenEmpty is false even with zero tasks.
+	hideWhenEmpty = false
+	tt.Frame()
+	trigger, ok := tt.AccessByRole(ui.RoleButton, "Background tasks")
+	if !ok {
+		t.Fatal("trigger should render when HideWhenEmpty is false")
+	}
+	if trigger.Bounds.H < 24 || trigger.Bounds.H > 28 {
+		t.Fatalf("trigger height = %.1f, want 24..28 DIP", trigger.Bounds.H)
+	}
+
+	// Populate tasks: 1 running task shows count "1".
+	tasks = sampleTasks()
+	tt.Frame()
+	if !tt.HasText("1") {
+		t.Fatal("trigger should display running count 1")
+	}
+
+	// Click opens popover; task rows appear in priority order.
+	if err := tt.Click("Background tasks"); err != nil {
+		t.Fatal(err)
+	}
+	if !state.Open {
+		t.Fatal("clicking trigger should open popover")
+	}
+	if !tt.HasText("go test ./tests/...") || !tt.HasText("Subagent lint sweep") {
+		t.Fatal("open popover should render task titles")
+	}
+
+	// State.Close() closes the popover.
+	state.Close()
+	tt.Frame()
+	if state.Open || tt.HasText("go test ./tests/...") {
+		t.Fatal("State.Close() should dismiss popover and stop building rows")
+	}
+
+	// Re-open and dismiss via close button.
+	if err := tt.Click("Background tasks"); err != nil {
+		t.Fatal(err)
+	}
+	if !state.Open {
+		t.Fatal("popover should re-open")
+	}
+	if err := tt.Click("Close background tasks"); err != nil {
+		t.Fatal(err)
+	}
+	if state.Open {
+		t.Fatal("close button should dismiss popover")
+	}
+}
+
+func TestPopoverStatusPriorityAndCallbacks(t *testing.T) {
+	var state taskmonitor.State
+	state.Open = true
+
+	var opened, stopped, dismissed string
+	var cleared, expandedAll int
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			ui.Box(c).Grow(1)
+			ui.Row(c).FillWidth().Children(func() {
+				ui.Box(c).Grow(1)
+				c.Key("tm-popover")
+				taskmonitor.Popover(c, &state, taskmonitor.Options{
+					Tasks:           sampleTasks(),
+					ReduceMotion:    true,
+					OnOpen:          func(id string) { opened = id },
+					OnStop:          func(id string) { stopped = id },
+					OnDismiss:       func(id string) { dismissed = id },
+					OnClearFinished: func() { cleared++ },
+					OnExpandAll:     func() { expandedAll++ },
+				})
+			})
+		})
+	}, 720, 560)
+	tt.SetLocale("en")
+
+	// Priority ordering: running row should appear above waiting, failed, and completed rows.
+	runRow, okRun := tt.AccessByRole(ui.RoleListItem, "go test ./tests/..., Build, Running")
+	waitRow, okWait := tt.AccessByRole(ui.RoleListItem, "Deploy staging preview, Schedule, Waiting")
+	failRow, okFail := tt.AccessByRole(ui.RoleListItem, "Subagent lint sweep, Subagent, Failed")
+	doneRow, okDone := tt.AccessByRole(ui.RoleListItem, "Format workspace, Command, Completed")
+	if !okRun || !okWait || !okFail || !okDone {
+		t.Fatalf("missing expected accessible rows: run=%v wait=%v fail=%v done=%v", okRun, okWait, okFail, okDone)
+	}
+	if !(runRow.Bounds.Y < waitRow.Bounds.Y && waitRow.Bounds.Y < failRow.Bounds.Y && failRow.Bounds.Y < doneRow.Bounds.Y) {
+		t.Fatalf("unexpected row order Y: run=%.1f wait=%.1f fail=%.1f done=%.1f",
+			runRow.Bounds.Y, waitRow.Bounds.Y, failRow.Bounds.Y, doneRow.Bounds.Y)
+	}
+
+	// Hover running row to reveal Open and Stop actions.
+	tt.Move(runRow.Bounds.X+20, runRow.Bounds.Y+runRow.Bounds.H/2)
+	if err := tt.Click("View output: go test ./tests/..."); err != nil {
+		t.Fatal(err)
+	}
+	if opened != "run-1" {
+		t.Fatalf("OnOpen got %q, want %q", opened, "run-1")
+	}
+
+	tt.Move(runRow.Bounds.X+20, runRow.Bounds.Y+runRow.Bounds.H/2)
+	if err := tt.Click("Stop task: go test ./tests/..."); err != nil {
+		t.Fatal(err)
+	}
+	if stopped != "run-1" {
+		t.Fatalf("OnStop got %q, want %q", stopped, "run-1")
+	}
+
+	// Hover failed row to reveal Dismiss action.
+	tt.Move(failRow.Bounds.X+20, failRow.Bounds.Y+failRow.Bounds.H/2)
+	if err := tt.Click("Dismiss task: Subagent lint sweep"); err != nil {
+		t.Fatal(err)
+	}
+	if dismissed != "fail-1" {
+		t.Fatalf("OnDismiss got %q, want %q", dismissed, "fail-1")
+	}
+
+	// Clear finished footer button.
+	if err := tt.Click("Clear finished"); err != nil {
+		t.Fatal(err)
+	}
+	if cleared != 1 {
+		t.Fatalf("OnClearFinished calls = %d, want 1", cleared)
+	}
+
+	// Expand all header button closes popover and triggers callback.
+	if err := tt.Click("View all in sidebar"); err != nil {
+		t.Fatal(err)
+	}
+	if expandedAll != 1 || state.Open {
+		t.Fatalf("OnExpandAll calls = %d, Open = %v; want 1, false", expandedAll, state.Open)
+	}
+}
+
+func TestPanelDefaultExpandedCollapseAndFlatVariants(t *testing.T) {
+	var cardState, flatState taskmonitor.State
+	flatState.SetExpanded(false)
+
+	var cleared int
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
+			c.Key("framed-panel")
+			taskmonitor.Panel(c, &cardState, taskmonitor.Options{
+				Title:           "Active jobs",
+				Tasks:           sampleTasks(),
+				ReduceMotion:    true,
+				OnClearFinished: func() { cleared++ },
+			})
+			c.Key("flat-panel")
+			taskmonitor.Panel(c, &flatState, taskmonitor.Options{
+				Title:        "Inspector tasks",
+				Tasks:        sampleTasks()[:2],
+				Flat:         true,
+				ReduceMotion: true,
+			})
+		})
+	}, 420, 680)
+	tt.SetLocale("en")
+
+	if !cardState.Expanded {
+		t.Fatal("zero-value State should default Panel Expanded to true")
+	}
+	if flatState.Expanded {
+		t.Fatal("SetExpanded(false) should start Panel collapsed")
+	}
+	if !tt.HasText("go test ./tests/...") {
+		t.Fatal("expanded panel should display task rows")
+	}
+
+	// Clicking disclosure collapses the framed panel.
+	if err := tt.Click("Active jobs"); err != nil {
+		t.Fatal(err)
+	}
+	if cardState.Expanded {
+		t.Fatal("clicking panel header should collapse it")
+	}
+
+	// Clicking flat panel disclosure expands it.
+	if err := tt.Click("Inspector tasks"); err != nil {
+		t.Fatal(err)
+	}
+	if !flatState.Expanded {
+		t.Fatal("clicking collapsed flat panel header should expand it")
+	}
+}
+
+func TestNarrowAndAppearancesRenderCleanly(t *testing.T) {
+	modes := []theme.AppearanceMode{
+		theme.AppearanceLight,
+		theme.AppearanceDark,
+		theme.AppearanceBlack,
+	}
+	for _, mode := range modes {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		var popState, panelState taskmonitor.State
+		popState.Open = true
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(app.Theme)
+			ui.Column(c).Fill().Padding(12).Gap(12).Children(func() {
+				c.Key("panel")
+				taskmonitor.Panel(c, &panelState, taskmonitor.Options{
+					Tasks:        sampleTasks(),
+					Flat:         true,
+					Appearance:   app,
+					ReduceMotion: true,
+				})
+				ui.Box(c).Grow(1)
+				ui.Row(c).FillWidth().Children(func() {
+					ui.Box(c).Grow(1)
+					c.Key("pop")
+					taskmonitor.Popover(c, &popState, taskmonitor.Options{
+						Tasks:        sampleTasks(),
+						Appearance:   app,
+						ReduceMotion: true,
+					})
+				})
+			})
+		}, 360, 640)
+		tt.SetLocale("zh-Hans")
+
+		if !tt.HasText("后台任务") {
+			t.Fatalf("zh-Hans title missing for appearance %s", mode)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleList, "后台任务"); !ok {
+			t.Fatalf("accessible list missing for appearance %s", mode)
+		}
+	}
+}

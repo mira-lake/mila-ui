@@ -1245,5 +1245,90 @@
   "composerDockScopeTooltip": "Select attachments and references for next send",
   "composerDockScopeTitle": "Include in next send",
   "composerDockToggleAll": "Toggle all",
-  "composerDockDone": "Done"
+  "composerDockDone": "Done",
+  "taskMonitorTitle": "Background tasks",
+  "taskMonitorEmpty": "No background tasks",
+  "taskMonitorRunningCount": "{running} running",
+  "@taskMonitorRunningCount": {
+    "placeholders": {
+      "running": { "type": "int" }
+    }
+  },
+  "taskMonitorTotalCount": "{total} tasks",
+  "@taskMonitorTotalCount": {
+    "placeholders": {
+      "total": { "type": "int" }
+    }
+  },
+  "taskMonitorRunningOfTotal": "{running} running · {total} total",
+  "@taskMonitorRunningOfTotal": {
+    "placeholders": {
+      "running": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "taskMonitorWaitingCount": "{waiting} waiting",
+  "@taskMonitorWaitingCount": {
+    "placeholders": {
+      "waiting": { "type": "int" }
+    }
+  },
+  "taskMonitorFailedCount": "{failed} failed",
+  "@taskMonitorFailedCount": {
+    "placeholders": {
+      "failed": { "type": "int" }
+    }
+  },
+  "taskMonitorStatusRunning": "Running",
+  "taskMonitorStatusWaiting": "Waiting",
+  "taskMonitorStatusCompleted": "Completed",
+  "taskMonitorStatusFailed": "Failed",
+  "taskMonitorStatusCanceled": "Canceled",
+  "taskMonitorKindCommand": "Command",
+  "taskMonitorKindAgent": "Subagent",
+  "taskMonitorKindBuild": "Build",
+  "taskMonitorKindSchedule": "Schedule",
+  "taskMonitorActionOpen": "View output: {title}",
+  "@taskMonitorActionOpen": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "taskMonitorActionStop": "Stop task: {title}",
+  "@taskMonitorActionStop": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "taskMonitorActionDismiss": "Dismiss task: {title}",
+  "@taskMonitorActionDismiss": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "taskMonitorClearFinished": "Clear finished",
+  "taskMonitorExpandAll": "View all in sidebar",
+  "taskMonitorClose": "Close background tasks",
+  "taskMonitorRowAccessible": "{title}, {kind}, {status}",
+  "@taskMonitorRowAccessible": {
+    "placeholders": {
+      "title": { "type": "String" },
+      "kind": { "type": "String" },
+      "status": { "type": "String" }
+    }
+  },
+  "composerGoalLabel": "Goal",
+  "composerGoalStatusActive": "Active",
+  "composerGoalStatusPaused": "Paused",
+  "composerGoalStatusCompleted": "Completed",
+  "composerGoalStatusStopped": "Stopped",
+  "composerGoalPause": "Pause",
+  "composerGoalResume": "Resume",
+  "composerGoalCancel": "Cancel goal",
+  "composerGoalClear": "Clear",
+  "composerGoalClose": "Close goal panel",
+  "composerGoalMetricElapsed": "Elapsed",
+  "composerGoalMetricRounds": "Rounds",
+  "composerGoalMetricUsage": "Usage",
+  "composerGoalBudgetLabel": "Budget"
 }
