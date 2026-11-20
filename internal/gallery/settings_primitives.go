@@ -23,28 +23,28 @@ type settingsPrimitivesDemo struct {
 	initialized bool
 
 	// Settings-01: C-layer sections, 4 row types, surface comparison, quiet inline reset.
-	surfaceMode      string // "grouped" | "flat"
-	autoSave         bool
-	notifyMode       string // "balanced" | "quiet" | "all"
-	contextBudget    float64
-	disclosureOpen   bool
+	surfaceMode       string // "grouped" | "flat"
+	autoSave          bool
+	notifyMode        string // "balanced" | "quiet" | "all"
+	contextBudget     float64
+	disclosureOpen    bool
 	overrideTelemetry bool
-	overrideFormat   bool
+	overrideFormat    bool
 
 	// Settings-02: B+C SubNavLayout + PinnedStage.
-	subNavMode       string // "auto" | "vertical" | "horizontal"
-	activeTab        string // "models" | "appearance" | "account" | "cli"
-	reasoningEffort  string // "standard" | "high" | "max"
-	temperature      float64
-	endpointOpen     bool
-	customEndpoint   bool
-	pinnedPreview    bool
-	densityMode      string // "comfortable" | "compact"
-	fontScale        float64
-	highContrast     bool
-	showLineNumbers  bool
-	cliAutoApprove   bool
-	cliShellHook     bool
+	subNavMode      string // "auto" | "vertical" | "horizontal"
+	activeTab       string // "models" | "appearance" | "account" | "cli"
+	reasoningEffort string // "standard" | "high" | "max"
+	temperature     float64
+	endpointOpen    bool
+	customEndpoint  bool
+	pinnedPreview   bool
+	densityMode     string // "comfortable" | "compact"
+	fontScale       float64
+	highContrast    bool
+	showLineNumbers bool
+	cliAutoApprove  bool
+	cliShellHook    bool
 }
 
 func (d *settingsPrimitivesDemo) ensureInit() {
@@ -178,7 +178,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 
 	totalMod := d.generalModifiedCount() + d.advancedModifiedCount()
 
-	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 18}, func() {
+	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 24}, func() {
 		// Showcase switcher bar: compare SurfaceGrouped vs SurfaceFlat live.
 		ui.Row(c.Key("surface-bar")).FillWidth().MinWidth(0).Wrap().Gap(10).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
@@ -286,13 +286,13 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 				Modified:    d.advancedModifiedCount() > 0,
 				OnReset:     d.resetAdvanced,
 			}, func() {
-				ui.Row(c.Key("ov-tele")).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
+				ui.Row(c.Key("ov-tele")).FillWidth().MinWidth(0).MinHeight(28).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
 					ui.Text(c, text("settingsDemoOverrideTelemetry")).FontSize(13).TextColor(t.Text)
 					toggle.Switch(c.Key("sw-tele"), &d.overrideTelemetry, toggle.SwitchOptions{
 						Label: text("settingsDemoOverrideTelemetry"),
 					})
 				})
-				ui.Row(c.Key("ov-fmt")).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
+				ui.Row(c.Key("ov-fmt")).FillWidth().MinWidth(0).MinHeight(28).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
 					ui.Text(c, text("settingsDemoOverrideFormat")).FontSize(13).TextColor(t.Text)
 					toggle.Switch(c.Key("sw-fmt"), &d.overrideFormat, toggle.SwitchOptions{
 						Label: text("settingsDemoOverrideFormat"),
@@ -331,7 +331,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 		{ID: "cli", Label: text("settingsDemoTabCLI"), Icon: icons.Terminal(), Modified: d.cliModifiedCount() > 0},
 	}
 
-	settings.Page(c, settings.PageOptions{MaxWidth: 920, Gap: 16}, func() {
+	settings.Page(c, settings.PageOptions{MaxWidth: 920, Gap: 20}, func() {
 		ui.Row(c.Key("nav-mode-bar")).FillWidth().MinWidth(0).Wrap().Gap(10).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			segmented.Segmented(c.Key("nav-orient"), &d.subNavMode, []segmented.SegmentOption{
@@ -445,7 +445,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 		Title:          text("settingsDemoLivePreview"),
 		Status:         status,
 		ViewportHeight: 420,
-		Gap:            14,
+		Gap:            18,
 	}, func() {
 		padV := float32(10)
 		if d.densityMode == "compact" {

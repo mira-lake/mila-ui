@@ -83,26 +83,27 @@ func Block(c *ui.Context, o BlockOptions, content func()) ui.Element {
 
 func rowPadding(surface SectionSurface) (v, h float32) {
 	if surface == SurfaceFlat {
-		return 13, 10
+		return 14, 12
 	}
-	return 12, 16
+	return 14, 18
 }
 
 func drawModifiedGutter(el ui.Element, t *ui.Theme, surface SectionSurface, modified, disabled bool) {
 	if !modified {
 		return
 	}
-	ink := modifiedAccent(t).Alpha(.72)
+	pv, _ := rowPadding(surface)
+	ink := modifiedAccent(t).Alpha(.78)
 	if disabled {
 		ink = t.TextMuted.Alpha(.30)
 	}
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		insetY := min(float32(10), r.H*0.24)
+		insetY := min(pv, r.H*0.24)
 		h := max(float32(0), r.H-insetY*2)
 		if h <= 0 {
 			return
 		}
-		x := r.X + 3
+		x := r.X + 5
 		if surface == SurfaceFlat {
 			x = r.X + 1
 		}
@@ -118,7 +119,7 @@ func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func
 		minLabel = 190
 	}
 
-	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(pv, ph).Gap(12).
+	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(pv, ph).Gap(16).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	if !o.Disabled && surface == SurfaceGrouped && row.Hovered() {
 		row.Background(t.SurfaceHover.Alpha(.24))
@@ -128,18 +129,18 @@ func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func
 	rowActive := !o.Disabled && (row.Hovered() || row.FocusWithin())
 
 	return row.Children(func() {
-		ui.Row(c.Key("meta")).Grow(1).MinWidth(minLabel).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("meta")).Grow(1).MinWidth(minLabel).Gap(12).AlignItems(ui.Center).Children(func() {
 			if o.Leading != nil {
 				ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
 			}
-			ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
 				renderTitleLine(c, o.Title, o.Badge, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
 				if o.Description != "" {
 					descInk := t.TextMuted
 					if o.Disabled {
 						descInk = t.TextMuted.Alpha(.58)
 					}
-					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.42)
+					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.45)
 				}
 			})
 		})
@@ -153,7 +154,7 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 	t := c.Theme()
 	pv, ph := rowPadding(surface)
 
-	col := ui.Column(c).FillWidth().MinWidth(0).Padding(pv, ph).Gap(10)
+	col := ui.Column(c).FillWidth().MinWidth(0).Padding(pv, ph).Gap(12)
 	if !o.Disabled && surface == SurfaceGrouped && col.Hovered() {
 		col.Background(t.SurfaceHover.Alpha(.20))
 	}
@@ -162,20 +163,20 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 	rowActive := !o.Disabled && (col.Hovered() || col.FocusWithin())
 
 	return col.Children(func() {
-		ui.Row(c.Key("head")).FillWidth().MinWidth(0).Wrap().Gap(8).
+		ui.Row(c.Key("head")).FillWidth().MinWidth(0).Wrap().Gap(12).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-			ui.Row(c.Key("meta")).Grow(1).MinWidth(160).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("meta")).Grow(1).MinWidth(160).Gap(12).AlignItems(ui.Center).Children(func() {
 				if o.Leading != nil {
 					ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
 				}
-				ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					renderTitleLine(c, o.Title, "", o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
 					if o.Description != "" {
 						descInk := t.TextMuted
 						if o.Disabled {
 							descInk = t.TextMuted.Alpha(.58)
 						}
-						ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.42)
+						ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.45)
 					}
 				})
 			})
@@ -198,7 +199,7 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 			}
 		})
 		if control != nil {
-			ui.Column(c.Key("control")).FillWidth().MinWidth(0).Gap(6).Children(control)
+			ui.Column(c.Key("control")).FillWidth().MinWidth(0).Gap(8).Children(control)
 		}
 	})
 }
@@ -224,7 +225,8 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 			progress = 1
 		}
 
-		header := ui.Row(c.Key("header")).FillWidth().MinWidth(0).Padding(pv, ph).Gap(8).AlignItems(ui.Center)
+		header := ui.Row(c.Key("header")).FillWidth().MinWidth(0).Padding(pv, ph).Gap(16).
+			AlignItems(ui.Center).Justify(ui.SpaceBetween)
 		if !o.Disabled && surface == SurfaceGrouped && header.Hovered() {
 			header.Background(t.SurfaceHover.Alpha(.28))
 		}
@@ -233,6 +235,10 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 		rowActive := !o.Disabled && (header.Hovered() || header.FocusWithin())
 
 		header.Children(func() {
+			// Full-bleed disclosure trigger underneath passive header text so
+			// clicking anywhere on the row toggles expansion while the inline
+			// reset button beside the title remains a non-nested sibling in
+			// higher hit-test/z order.
 			parts := ui.CollapsibleBase(c.Key("trigger"), expanded)
 			progress = parts.Progress()
 			if o.ReduceMotion || c.Preferences().ReduceMotion {
@@ -242,54 +248,50 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 					progress = 0
 				}
 			}
-			trigger := parts.Trigger.Bind(&local.trigger).Grow(1).MinWidth(0).Gap(10).
-				AlignItems(ui.Center).Justify(ui.SpaceBetween).Disabled(o.Disabled)
+			trigger := parts.Trigger.Bind(&local.trigger).
+				Absolute().Start(0).End(0).Top(0).Bottom(0).
+				FocusRingOffset(-max(t.FocusRingWidth, 2) - 2).
+				Disabled(o.Disabled)
 			if o.Title != "" {
 				trigger.Label(o.Title)
 			}
 			if !o.Disabled {
 				trigger.Cursor(ui.CursorPointer)
 			}
-			trigger.Children(func() {
-				ui.Row(c.Key("meta")).Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Center).Children(func() {
-					if o.Leading != nil {
-						ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
-					}
-					ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						titleInk := t.Text
+
+			ui.Row(c.Key("meta")).Grow(1).MinWidth(0).Gap(12).AlignItems(ui.Center).
+				ZIndex(1).HitTest(passThroughHitTest).Children(func() {
+				if o.Leading != nil {
+					ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).HitTest(passThroughHitTest).Children(o.Leading)
+				}
+				ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).HitTest(passThroughHitTest).Children(func() {
+					renderTitleLine(c, o.Title, "", o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
+					if o.Description != "" {
+						descInk := t.TextMuted
 						if o.Disabled {
-							titleInk = t.TextMuted
+							descInk = t.TextMuted.Alpha(.58)
 						}
-						ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, o.Title).FontSize(13.5).FontWeight(500).TextColor(titleInk)
-						})
-						if o.Description != "" {
-							descInk := t.TextMuted
-							if o.Disabled {
-								descInk = t.TextMuted.Alpha(.58)
-							}
-							ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.42)
-						}
-					})
-				})
-				ui.Row(c.Key("right")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-					if o.Summary != "" {
-						ui.Text(c, o.Summary).FontSize(theme.FontCaption).FontFeatures("tnum").
-							TextColor(t.TextMuted)
+						ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).
+							LineHeight(1.45).HitTest(passThroughHitTest)
 					}
-					chevron := icons.ChevronRight()
-					if *expanded {
-						chevron = icons.ChevronDown()
-					}
-					ui.Icon(c.Key("chevron"), chevron).Size(14, 14).Shrink(0).
-						TextColor(t.TextMuted.Alpha(.85)).AccessHidden(true)
 				})
 			})
-			// Inline reset stays a sibling of trigger so clicking reset never
-			// toggles the disclosure state.
-			if o.Modified {
-				renderInlineReset(c.Key("inline-reset"), o.Title, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
-			}
+			ui.Row(c.Key("right")).Shrink(0).Gap(8).AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
+				if o.Summary != "" {
+					sumInk := t.TextMuted
+					if o.Modified && !o.Disabled {
+						sumInk = t.Text.Mix(t.TextMuted, .35)
+					}
+					ui.Text(c, o.Summary).FontSize(theme.FontCaption).FontFeatures("tnum").
+						TextColor(sumInk).HitTest(passThroughHitTest)
+				}
+				chevron := icons.ChevronRight()
+				if *expanded {
+					chevron = icons.ChevronDown()
+				}
+				ui.Icon(c.Key("chevron"), chevron).Size(14, 14).Shrink(0).
+					TextColor(t.TextMuted.Alpha(.85)).AccessHidden(true).HitTest(passThroughHitTest)
+			})
 		})
 
 		closed := !*expanded
@@ -301,15 +303,17 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 		}
 		var inner ui.Element
 		clip.Children(func() {
-			inner = ui.Column(c.Key("body-inner")).FillWidth().MinWidth(0).Shrink(0).Gap(10).
-				Padding(10, ph, 14)
+			inner = ui.Column(c.Key("body-inner")).FillWidth().MinWidth(0).Shrink(0).Gap(12).
+				Padding(12, ph, 14).PaddingStart(ph + 12)
 			if surface == SurfaceGrouped {
-				inner.Background(t.Surface.Alpha(.28))
+				if t.Dark {
+					inner.Background(t.Background.Alpha(.34))
+				} else {
+					inner.Background(t.Surface.Alpha(.45))
+				}
 				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					p.Fill(ui.Rect{X: r.X + ph, Y: r.Y, W: max(0, r.W-ph*2), H: 1}, t.Border.Alpha(.34), 0)
 				})
-			} else {
-				inner.PaddingStart(ph + 12)
 			}
 			inner.Children(func() {
 				if content != nil {
@@ -337,6 +341,8 @@ func renderBlock(c *ui.Context, surface SectionSurface, o BlockOptions, content 
 	})
 }
 
+func passThroughHitTest(float32, float32, ui.Rect) bool { return false }
+
 func renderTitleLine(c *ui.Context, title, badge string, modified bool, resetLabel string, onReset func(), disabled, rowActive bool) {
 	t := c.Theme()
 	titleInk := t.Text
@@ -345,14 +351,15 @@ func renderTitleLine(c *ui.Context, title, badge string, modified bool, resetLab
 	}
 	// MinHeight(20) matches the inline reset micro-action so toggling Modified
 	// never changes row height (zero layout jump).
-	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Wrap().Gap(6).
+		AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
 		if title != "" {
-			ui.Text(c, title).FontSize(13.5).FontWeight(500).TextColor(titleInk)
+			ui.Text(c, title).FontSize(13.5).FontWeight(500).TextColor(titleInk).HitTest(passThroughHitTest)
 		}
 		if badge != "" {
 			ui.Row(c.Key("badge")).Shrink(0).Padding(1, 6).Radius(4).
-				Background(t.Surface).Border(1, t.Border.Alpha(.50)).Children(func() {
-				ui.Text(c, badge).FontSize(11).FontWeight(500).TextColor(t.TextMuted)
+				Background(t.Surface).Border(1, t.Border.Alpha(.50)).HitTest(passThroughHitTest).Children(func() {
+				ui.Text(c, badge).FontSize(11).FontWeight(500).TextColor(t.TextMuted).HitTest(passThroughHitTest)
 			})
 		}
 		if modified {
@@ -386,9 +393,11 @@ func renderInlineReset(c *ui.Context, title, resetLabel string, onReset func(), 
 
 	// Quiet borderless ghost micro-action built on ui.ButtonBase (no default
 	// bordered button chrome): subtle muted-accent link at rest, forms a gentle
-	// tinted pill on row hover and brightens crisply on hover/focus.
-	btn := ui.ButtonBase(c).Height(20).Padding(0, 6).Gap(4).Radius(5).
-		Shrink(0).AlignItems(ui.Center).
+	// tinted pill on row hover and brightens crisply on hover/focus. ZIndex(1)
+	// lifts the button above DisclosureRow's full-bleed absolute trigger so
+	// clicking reset never toggles disclosure expansion.
+	btn := ui.ButtonBase(c).Height(20).Padding(0, 5).Gap(3.5).Radius(5).
+		Shrink(0).AlignItems(ui.Center).ZIndex(1).
 		Label(ariaLabel).Tooltip(tip).Disabled(disabled)
 	if !disabled {
 		btn.Cursor(ui.CursorPointer)

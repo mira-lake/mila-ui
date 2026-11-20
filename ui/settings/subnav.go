@@ -144,9 +144,9 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				railWidth = 176
 			}
 			t := c.Theme()
-			ui.Row(c.Key("split")).FillWidth().MinWidth(0).Gap(24).AlignItems(ui.Start).Children(func() {
-				rail := ui.Column(c.Key("rail")).Width(railWidth).Shrink(0).Gap(2).
-					PaddingEnd(16).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(.42)).
+			ui.Row(c.Key("split")).FillWidth().MinWidth(0).Gap(28).AlignItems(ui.Start).Children(func() {
+				rail := ui.Column(c.Key("rail")).Width(railWidth).Shrink(0).Gap(3).
+					PaddingEnd(18).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(.42)).
 					Role(ui.RoleTabList)
 				if o.Label != "" {
 					rail.Label(o.Label)
@@ -178,7 +178,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 					}
 				})
 
-				ui.Column(c.Key("panel")).Grow(1).MinWidth(0).Gap(18).Role(ui.RoleRegion).Label(activeLabel).Children(func() {
+				ui.Column(c.Key("panel")).Grow(1).MinWidth(0).Gap(22).Role(ui.RoleRegion).Label(activeLabel).Children(func() {
 					if content != nil && currentID != "" {
 						content(currentID)
 					}
@@ -189,9 +189,9 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 
 		// Horizontal strip (B above C), matching compact pill tabs over a hairline rule.
 		t := c.Theme()
-		ui.Column(c.Key("stack")).FillWidth().MinWidth(0).Gap(18).Children(func() {
+		ui.Column(c.Key("stack")).FillWidth().MinWidth(0).Gap(20).Children(func() {
 			strip := ui.Row(c.Key("strip")).FillWidth().MinWidth(0).Wrap().Gap(6).
-				Padding(0, 0, 10).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45)).
+				Padding(0, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45)).
 				Role(ui.RoleTabList)
 			if o.Label != "" {
 				strip.Label(o.Label)
@@ -223,7 +223,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				}
 			})
 
-			ui.Column(c.Key("panel")).FillWidth().MinWidth(0).Gap(18).Role(ui.RoleRegion).Label(activeLabel).Children(func() {
+			ui.Column(c.Key("panel")).FillWidth().MinWidth(0).Gap(22).Role(ui.RoleRegion).Label(activeLabel).Children(func() {
 				if content != nil && currentID != "" {
 					content(currentID)
 				}

@@ -50,7 +50,7 @@ type Scope struct {
 // section's surface style, disabled state, and inter-row dividers.
 func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 	t := c.Theme()
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Role(ui.RoleGroup)
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Role(ui.RoleGroup)
 	if o.Title != "" {
 		root.Label(o.Title)
 	}
@@ -58,35 +58,40 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 		showReset := o.ModifiedCount > 0 && o.OnReset != nil
 		hasHeader := o.Title != "" || o.Description != "" || showReset || o.Actions != nil
 		if hasHeader {
-			// MinHeight(24) guarantees showing or hiding the 22 DIP section reset
-			// action never changes header height (zero vertical jump).
-			ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(24).Padding(0, 2).Gap(8).
-				AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Column(c.Key("heading")).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					if o.Title != "" {
-						ink := t.Text
-						if o.Disabled {
-							ink = t.TextMuted
-						}
-						ui.Text(c, o.Title).FontSize(13).FontWeight(600).TextColor(ink)
-					}
-					if o.Description != "" {
-						ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(1.42)
-					}
-				})
-				if showReset || o.Actions != nil {
-					ui.Row(c.Key("actions")).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
-						if o.Actions != nil {
-							o.Actions()
-						}
-						if showReset {
-							label := o.ResetLabel
-							if label == "" {
-								label = i18nui.Text(c, "settingsResetCount", map[string]any{"count": o.ModifiedCount})
+			ui.Column(c.Key("header")).FillWidth().MinWidth(0).Padding(0, 4).Gap(3).Children(func() {
+				// MinHeight(22) aligns the section title and trailing reset
+				// micro-action on the same baseline with zero vertical jump
+				// when ModifiedCount toggles between 0 and > 0.
+				if o.Title != "" || showReset || o.Actions != nil {
+					ui.Row(c.Key("header-top")).FillWidth().MinWidth(0).MinHeight(22).Gap(10).
+						AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+						if o.Title != "" {
+							ink := t.Text
+							if o.Disabled {
+								ink = t.TextMuted
 							}
-							renderSectionReset(c.Key("reset-section"), label, o.Disabled, o.OnReset)
+							ui.Text(c, o.Title).FontSize(13.5).FontWeight(600).TextColor(ink).Grow(1).MinWidth(0)
+						} else {
+							ui.Box(c).Grow(1)
+						}
+						if showReset || o.Actions != nil {
+							ui.Row(c.Key("actions")).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
+								if o.Actions != nil {
+									o.Actions()
+								}
+								if showReset {
+									label := o.ResetLabel
+									if label == "" {
+										label = i18nui.Text(c, "settingsResetCount", map[string]any{"count": o.ModifiedCount})
+									}
+									renderSectionReset(c.Key("reset-section"), label, o.Disabled, o.OnReset)
+								}
+							})
 						}
 					})
+				}
+				if o.Description != "" {
+					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(1.45)
 				}
 			})
 		}
@@ -126,7 +131,7 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 			}
 			rule := ui.Box(c.Key("sep")).FillWidth().Height(1).Background(edge).AccessHidden(true)
 			if surface == SurfaceGrouped {
-				rule.Margin(0, 16)
+				rule.Margin(0, 18)
 			}
 		}
 		render()
@@ -193,7 +198,7 @@ func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element 
 func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func()) {
 	t := c.Theme()
 	accent := modifiedAccent(t)
-	btn := ui.ButtonBase(c).Height(22).Padding(0, 8).Gap(4).Radius(6).
+	btn := ui.ButtonBase(c).Height(22).Padding(0, 6).Gap(4).Radius(6).
 		Shrink(0).AlignItems(ui.Center).
 		Label(label).Tooltip(label).Disabled(disabled)
 	if !disabled {

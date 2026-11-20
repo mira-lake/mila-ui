@@ -414,7 +414,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 		viewportH = max(float32(520), winH-180)
 	}
 
-	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 16}, func() {
+	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 20}, func() {
 		settings.PageHeader(c.Key("page-head"), settings.PageHeaderOptions{
 			Title:       text("callIconSettingsTitle"),
 			Description: text("callStyleCardHint"),
@@ -434,7 +434,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 			Title:          text("callIconPreviewLabel"),
 			Status:         statusText,
 			ViewportHeight: viewportH,
-			Gap:            18,
+			Gap:            22,
 		}, func() {
 			s.renderLivePreviewBody(c)
 		}, func() {

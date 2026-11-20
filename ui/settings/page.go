@@ -24,7 +24,7 @@ type PageOptions struct {
 func Page(c *ui.Context, o PageOptions, body func()) ui.Element {
 	gap := o.Gap
 	if gap <= 0 {
-		gap = 20
+		gap = 24
 	}
 	col := ui.Column(c).FillWidth().MinWidth(0).Gap(gap)
 	if o.MaxWidth == 0 {
@@ -55,9 +55,9 @@ type PageHeaderOptions struct {
 // description, and trailing actions.
 func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 	t := c.Theme()
-	col := ui.Column(c).FillWidth().MinWidth(0).Gap(4)
+	col := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
 	if o.Divider {
-		col.Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45))
+		col.Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45))
 	}
 	return col.Children(func() {
 		// MinHeight(28) keeps the header height identical whether a compact
@@ -116,7 +116,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 	}
 	gap := o.Gap
 	if gap <= 0 {
-		gap = 18
+		gap = 22
 	}
 
 	bounded := o.ViewportHeight > 0 || o.FillHeight
@@ -141,7 +141,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 			edge = t.Border.Alpha(.54)
 		}
 		card := ui.Column(c.Key("stage-card")).FillWidth().MinWidth(0).Shrink(0).
-			Padding(10, 14, 12).Gap(8).Radius(10).Background(surface).Border(1, edge)
+			Padding(12, 16, 14).Gap(10).Radius(10).Background(surface).Border(1, edge)
 		if elevated {
 			shade := float32(.08)
 			if t.Dark {
@@ -197,10 +197,10 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 
 		if isPinned {
 			elevated := scrollState.Y > 2
-			ui.Column(c.Key("pinned-slot")).FillWidth().MinWidth(0).Shrink(0).Padding(0, 0, 12).Children(func() {
+			ui.Column(c.Key("pinned-slot")).FillWidth().MinWidth(0).Shrink(0).Padding(0, 0, 14).Children(func() {
 				renderStageCard(elevated)
 			})
-			ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(2, 2, 12).Gap(gap).
+			ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(2, 2, 14).Gap(gap).
 				TrackScroll(scrollState).Children(func() {
 				if body != nil {
 					body()
@@ -210,7 +210,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 		}
 
 		// Released: preview moves cleanly into the top of the scrollable body.
-		ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(2, 2, 12).Gap(gap).
+		ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(2, 2, 14).Gap(gap).
 			TrackScroll(scrollState).Children(func() {
 			renderStageCard(false)
 			if body != nil {

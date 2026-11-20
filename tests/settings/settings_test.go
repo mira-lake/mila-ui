@@ -119,7 +119,26 @@ func TestSectionRowsInlineResetAndGroupReset(t *testing.T) {
 		t.Fatalf("expected section reset counter Reset (1), texts=%v", tt.Texts())
 	}
 
-	// Clicking inline reset on disclosure row restores value without expanding disclosure.
+	// Clicking inline reset on disclosure row restores value without expanding disclosure,
+	// and sits consistently beside the title on the left (not pushed to the far right).
+	rowResetNode, ok := tt.AccessByRole(ui.RoleButton, "Auto save · Reset to default")
+	if !ok {
+		t.Fatal("missing Auto save inline reset button")
+	}
+	discResetNode, ok := tt.AccessByRole(ui.RoleButton, "Advanced overrides · Reset to default")
+	if !ok {
+		t.Fatal("missing Advanced overrides inline reset button")
+	}
+	discTriggerNode, ok := tt.AccessByRole(ui.RoleDisclosure, "Advanced overrides")
+	if !ok {
+		t.Fatal("missing Advanced overrides disclosure trigger")
+	}
+	if discResetNode.Bounds.X > discTriggerNode.Bounds.X+discTriggerNode.Bounds.W*0.5 {
+		t.Fatalf("disclosure inline reset should sit beside the title on the left, got reset=%+v trigger=%+v", discResetNode.Bounds, discTriggerNode.Bounds)
+	}
+	if math.Abs(float64(discResetNode.Bounds.H-rowResetNode.Bounds.H)) > 0.5 {
+		t.Fatalf("disclosure inline reset height mismatch: disc=%.1f row=%.1f", discResetNode.Bounds.H, rowResetNode.Bounds.H)
+	}
 	clickNode(t, tt, ui.RoleButton, "Advanced overrides · Reset to default")
 	if !enabled {
 		t.Fatal("disclosure inline reset did not fire")
@@ -128,7 +147,7 @@ func TestSectionRowsInlineResetAndGroupReset(t *testing.T) {
 		t.Fatal("clicking disclosure inline reset must not expand the disclosure row")
 	}
 
-	// Expand disclosure via trigger.
+	// Expand disclosure via trigger (clicking header area outside inline reset).
 	clickNode(t, tt, ui.RoleDisclosure, "Advanced overrides")
 	if !advancedOpen || !tt.HasText("Hidden override details") {
 		t.Fatalf("expected disclosure body after clicking header, open=%v texts=%v", advancedOpen, tt.Texts())
