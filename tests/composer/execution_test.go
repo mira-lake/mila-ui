@@ -710,6 +710,123 @@ func TestExecutionPanelProviderRailOverflowScroll(t *testing.T) {
 	}
 }
 
+func TestExecutionPickerSpeedResolution(t *testing.T) {
+	standard := composer.ExecutionSpeedMode{ID: "standard", Label: "Standard"}
+	fast := composer.ExecutionSpeedMode{ID: "fast", Label: "Rush", Speed: slider.ReasoningSpeedFast}
+	ultra := composer.ExecutionSpeedMode{ID: "ultra", Label: "Ultra", Speed: slider.ReasoningSpeedUltrafast}
+	disabledUltra := ultra
+	disabledUltra.Disabled = true
+	tests := []struct {
+		name         string
+		modes        []composer.ExecutionSpeedMode
+		effort       string
+		speed        string
+		defaultSpeed string
+		fast         bool
+		supportsFast bool
+		want         composer.ExecutionSpeedMode
+		wantSupport  bool
+	}{
+		{name: "no tiers", effort: "obsolete", speed: "ultra", defaultSpeed: "ultra", fast: true},
+		{name: "sole disabled tier", modes: []composer.ExecutionSpeedMode{disabledUltra}},
+		{name: "all tiers disabled", modes: []composer.ExecutionSpeedMode{
+			disabledUltra,
+			{ID: "standard", Label: "Standard", Disabled: true},
+		}, speed: "ultra", defaultSpeed: "standard", fast: true, supportsFast: true},
+		{name: "sole enabled booster", modes: []composer.ExecutionSpeedMode{ultra}, want: ultra, wantSupport: true},
+		{name: "explicit standard takes precedence", modes: []composer.ExecutionSpeedMode{fast, ultra, standard},
+			speed: "standard", defaultSpeed: "ultra", fast: true, want: standard, wantSupport: true},
+		{name: "explicit booster takes precedence", modes: []composer.ExecutionSpeedMode{standard, fast, ultra},
+			speed: "ultra", defaultSpeed: "standard", fast: true, want: ultra, wantSupport: true},
+		{name: "legacy Fast resolves an enabled tier before default", modes: []composer.ExecutionSpeedMode{ultra, fast, standard},
+			speed: "stale", defaultSpeed: "ultra", fast: true, want: fast, wantSupport: true},
+		{name: "enabled default beats catalog order", modes: []composer.ExecutionSpeedMode{fast, ultra, standard},
+			defaultSpeed: "ultra", want: ultra, wantSupport: true},
+		{name: "disabled default and selection skip to enabled tier", modes: []composer.ExecutionSpeedMode{disabledUltra, fast, standard},
+			speed: "ultra", defaultSpeed: "ultra", want: fast, wantSupport: true},
+		{name: "unknown default falls back in catalog order", modes: []composer.ExecutionSpeedMode{disabledUltra, standard, fast},
+			defaultSpeed: "obsolete", want: standard, wantSupport: true},
+		{name: "binary Fast off", supportsFast: true, wantSupport: true},
+		{name: "binary Fast on", supportsFast: true, fast: true, wantSupport: true,
+			want: composer.ExecutionSpeedMode{ID: "fast", Label: "Quick", Speed: slider.ReasoningSpeedFast}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			model := composer.ExecutionModel{
+				ID: "atlas", Label: "Atlas", DefaultEffort: "high",
+				SupportedEfforts: []slider.ReasoningLevel{{ID: "high", Label: "High"}},
+			}
+			var picker, panel composer.ExecutionState
+			var level composer.ExecutionLevelContext
+			var callbacks int
+			tt := newStep4Tester(780, 590, false, func(c *ui.Context) {
+				opts := composer.ExecutionOptions{
+					Models: []composer.ExecutionModel{model}, ModelID: "atlas",
+					Effort: tc.effort, Speed: tc.speed, Fast: tc.fast, FastLabel: "Quick",
+					OnSpeedChange:  func(string) { callbacks++ },
+					OnFastChange:   func(bool) { callbacks++ },
+					OnEffortChange: func(string) { callbacks++ },
+					ReduceMotion:   true,
+					RenderLevel:    func(_ *ui.Context, ctx composer.ExecutionLevelContext) { level = ctx },
+				}
+				ui.Row(c).Children(func() {
+					c.Key("speed-picker")
+					composer.ExecutionPicker(c, &picker, opts)
+				})
+				c.Key("speed-panel")
+				composer.ExecutionPanel(c, &panel, opts, 520)
+			})
+			neutral, ok := tt.AccessByRole(ui.RoleButton, "Atlas")
+			if !ok {
+				t.Fatal("missing neutral picker trigger")
+			}
+
+			model.SupportedSpeeds = tc.modes
+			model.DefaultSpeed = tc.defaultSpeed
+			model.SupportsFast = tc.supportsFast
+			tt.Frame()
+			boosted := tc.want.Speed != slider.ReasoningSpeedStandard
+			label := "Atlas"
+			if boosted {
+				label += " · " + tc.want.Label
+			}
+			trigger, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok {
+				t.Fatalf("missing trigger accessible name %q", label)
+			}
+			if boosted && trigger.Bounds.W <= neutral.Bounds.W || !boosted && trigger.Bounds.W != neutral.Bounds.W {
+				t.Fatalf("trigger width = %v, neutral = %v, boosted = %t", trigger.Bounds.W, neutral.Bounds.W, boosted)
+			}
+			if level.SpeedID != tc.want.ID || level.ActiveSpeed.ID != tc.want.ID ||
+				level.HasActiveSpeed != (tc.want.ID != "") || level.Speed != tc.want.Speed ||
+				level.Fast != boosted || level.SupportsFast != tc.wantSupport {
+				t.Fatalf("level speed = %q/%v, has active = %v, Fast = %v, SupportsFast = %v; want %+v, SupportsFast = %v",
+					level.SpeedID, level.Speed, level.HasActiveSpeed, level.Fast, level.SupportsFast, tc.want, tc.wantSupport)
+			}
+			if level.SelectedID != tc.effort || level.HasActiveLevel {
+				t.Fatalf("picker applied host effort default: selected=%q, active=%v", level.SelectedID, level.HasActiveLevel)
+			}
+			for _, mode := range tc.modes {
+				if mode.Speed == slider.ReasoningSpeedStandard {
+					continue
+				}
+				node, ok := tt.AccessByRole(ui.RoleSwitch, mode.Label)
+				if !ok || node.Checked != (mode.ID == tc.want.ID) || node.Disabled != mode.Disabled {
+					t.Errorf("tier %q: got %+v (found=%v)", mode.ID, node, ok)
+				}
+			}
+			binary, hasBinary := tt.AccessByRole(ui.RoleSwitch, "Quick")
+			if hasBinary != (len(tc.modes) == 0) ||
+				hasBinary && (binary.Checked != boosted || binary.Disabled == tc.supportsFast) {
+				t.Errorf("legacy Fast switch = %+v (found=%v)", binary, hasBinary)
+			}
+			if callbacks != 0 {
+				t.Errorf("rendering emitted %d selection callbacks", callbacks)
+			}
+		})
+	}
+}
+
 func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 	if composer.UltrafastIcon() == nil {
 		t.Fatalf("expected non-nil UltrafastIcon SVG")
@@ -739,6 +856,8 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 	speedID := "standard"
 	var lastFast bool
 	var ctxSpeed slider.ReasoningSpeed
+	var events []string
+	adopt := false
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
@@ -748,9 +867,19 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 			Effort:         effort,
 			OnEffortChange: func(id string) { effort = id },
 			Speed:          speedID,
-			OnSpeedChange:  func(id string) { speedID = id },
-			OnFastChange:   func(on bool) { lastFast = on },
-			ReduceMotion:   true,
+			OnSpeedChange: func(id string) {
+				events = append(events, "speed="+id)
+				if adopt {
+					speedID = id
+				}
+			},
+			OnFastChange: func(on bool) {
+				events = append(events, fmt.Sprintf("fast=%t", on))
+				if adopt {
+					lastFast = on
+				}
+			},
+			ReduceMotion: true,
 			RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
 				ctxSpeed = ctx.Speed
 				val := ctx.SelectedID
@@ -786,11 +915,30 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 		t.Fatalf("missing Ultrafast header speed switch")
 	}
 
-	// 1. Clicking Fast turns Fast on.
-	tt.ClickAt(fastSwitch.Bounds.X+fastSwitch.Bounds.W/2, fastSwitch.Bounds.Y+fastSwitch.Bounds.H/2)
+	// Tab to Fast and activate it with the native switch keyboard action.
+	for i := 0; i < 12 && !fastSwitch.Focused; i++ {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		fastSwitch, _ = tt.AccessByRole(ui.RoleSwitch, "Fast")
+	}
+	if !fastSwitch.Focused {
+		t.Fatal("Fast switch is unreachable by Tab")
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	tt.Frame()
+	if len(events) != 2 || events[0] != "speed=fast" || events[1] != "fast=true" {
+		t.Fatalf("keyboard activation emitted %v", events)
+	}
+	fastSwitch, _ = tt.AccessByRole(ui.RoleSwitch, "Fast")
+	if fastSwitch.Checked || speedID != "standard" || ctxSpeed != slider.ReasoningSpeedStandard {
+		t.Fatalf("switch must keep the host selection when the host declines the change")
+	}
+	adopt = true
+	tt.Key(0, ui.KeySpace)
 	tt.Frame()
 	if speedID != "fast" || !lastFast || ctxSpeed != slider.ReasoningSpeedFast {
-		t.Fatalf("clicking Fast: speedID=%q lastFast=%v ctxSpeed=%v", speedID, lastFast, ctxSpeed)
+		t.Fatalf("activating Fast: speedID=%q lastFast=%v ctxSpeed=%v", speedID, lastFast, ctxSpeed)
 	}
 
 	// 2. Clicking Ultrafast while Fast is active mutually excludes Fast and activates Ultrafast without altering effort.
