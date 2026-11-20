@@ -2,6 +2,7 @@ package composer
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -107,6 +108,9 @@ type ExecutionProvider struct {
 
 // ExecutionLevelContext supplies the active model, discrete reasoning levels,
 // selection state, speed tier, and callbacks to a pluggable level-slot renderer.
+// With no active speed, Speed is Standard, SpeedID is empty, and HasActiveSpeed
+// is false. Fast reports an active boosted speed. SupportsFast reports whether
+// the model offers an enabled booster or the legacy binary Fast switch.
 type ExecutionLevelContext struct {
 	Model           ExecutionModel
 	Levels          []slider.ReasoningLevel
@@ -140,10 +144,13 @@ type ExecutionLevelRenderer func(c *ui.Context, ctx ExecutionLevelContext)
 // ProviderID links the model to an ExecutionProvider in the left icon rail.
 // SupportedEfforts lists the valid reasoning/level stops for this model in
 // ascending order; leave empty for models that manage reasoning automatically.
-// SupportedSpeeds lists multi-tier speed modes (for example Standard, Fast,
-// Ultrafast on GPT / Codex models) rendered as lightweight mutually-exclusive
-// header toggle pills; models with only a binary Fast toggle can continue
-// setting SupportsFast.
+// DefaultEffort is an optional host hint. The picker and panel use the host's
+// Effort selection directly.
+// SupportedSpeeds lists speed modes (for example Standard, Fast, Ultrafast)
+// with non-empty IDs. DefaultSpeed is an optional presentation fallback when
+// Speed and the compatibility Fast preference do not resolve to enabled modes.
+// An empty, unknown, or disabled default falls back to the first enabled mode.
+// With an empty SupportedSpeeds list, SupportsFast enables the binary switch.
 // Set RenderLevel to override the level-slot widget for this model alone.
 type ExecutionModel struct {
 	ID               string
@@ -293,18 +300,18 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 	activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
 	activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.Effort)
 	activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
-	activeSpeedMode, hasSpeedMode, effectiveSpeed := resolveExecutionSpeed(c, activeModel, o)
+	activeSpeed := resolveExecutionSpeed(c, activeModel, o)
+	boosted := activeSpeed.Speed != slider.ReasoningSpeedStandard
 	isUltra := hasEffort && activeEffort.Ultra
 
 	speedLabel := ""
-	if effectiveSpeed != slider.ReasoningSpeedStandard {
-		if hasSpeedMode && activeSpeedMode.Label != "" {
-			speedLabel = activeSpeedMode.Label
-		} else {
-			speedLabel = executionSpeedLabel(c, effectiveSpeed, o.FastLabel)
+	if boosted {
+		speedLabel = activeSpeed.Label
+		if speedLabel == "" {
+			speedLabel = executionSpeedLabel(c, activeSpeed.Speed, o.FastLabel)
 		}
 	}
-	tooltip := buildExecutionTooltip(activeModel, hasModel, activeEffort, hasEffort, effectiveSpeed != slider.ReasoningSpeedStandard, speedLabel, activePerm, hasPerm)
+	tooltip := buildExecutionTooltip(activeModel, hasModel, activeEffort, hasEffort, speedLabel, activePerm, hasPerm)
 	accLabel := tooltip
 	if accLabel == "" {
 		accLabel = i18n.Text(c, "composerExecLabel", nil)
@@ -335,7 +342,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		borderColor = t.Accent.Alpha(0.55)
 		if isUltra {
 			borderColor = execUltraViolet.Alpha(0.65)
-		} else if effectiveSpeed == slider.ReasoningSpeedUltrafast {
+		} else if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
 			borderColor = execUltrafastCyan.Alpha(0.65)
 		}
 	} else if !o.Disabled {
@@ -430,15 +437,15 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		}
 
 		// Speed indicator: single lightning for Fast, double lightning for Ultrafast.
-		if effectiveSpeed != slider.ReasoningSpeedStandard && !o.Disabled {
+		if boosted && !o.Disabled {
 			c.Key("fast-bolt")
-			boltIcon := executionSpeedIcon(activeSpeedMode, effectiveSpeed)
+			boltIcon := executionSpeedIcon(activeSpeed)
 			if boltIcon == nil {
 				boltIcon = icons.Zap()
 			}
 			boltColor := execFastBlue
 			boltSize := float32(12)
-			if effectiveSpeed == slider.ReasoningSpeedUltrafast {
+			if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
 				boltSize = 13
 				if dark {
 					boltColor = execUltrafastTextDrk
@@ -1427,10 +1434,16 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 	dark := t.Dark
 	activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
 	activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.Effort)
-	activeSpeedMode, hasSpeedMode, effectiveSpeed := resolveExecutionSpeed(c, activeModel, o)
-	hasMultiSpeed := len(activeModel.SupportedSpeeds) >= 2
+	activeSpeed := resolveExecutionSpeed(c, activeModel, o)
+	speedModes := activeModel.SupportedSpeeds
+	hasSpeedModes := len(speedModes) > 0
+	supportsFast := activeModel.SupportsFast
+	if hasSpeedModes {
+		supportsFast = slices.ContainsFunc(speedModes, func(mode ExecutionSpeedMode) bool {
+			return mode.ID != "" && !mode.Disabled && mode.Speed != slider.ReasoningSpeedStandard
+		})
+	}
 	isUltra := hasEffort && activeEffort.Ultra
-	catalogHasFast := o.OnFastChange != nil || anyExecutionModelSupportsFast(o.Models)
 
 	// 1. Single-line active model identity header: [Icon] Name [1M] ... [effort pill]
 	if hasModel {
@@ -1464,7 +1477,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 					} else {
 						pillFg = execUltraTextLgt
 					}
-				} else if effectiveSpeed == slider.ReasoningSpeedUltrafast {
+				} else if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
 					pillBg = execUltrafastCyan.Alpha(0.15)
 					if dark {
 						pillFg = execUltrafastTextDrk
@@ -1492,13 +1505,13 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 			SelectedID:      o.Effort,
 			ActiveLevel:     activeEffort,
 			HasActiveLevel:  hasEffort,
-			SpeedID:         activeSpeedMode.ID,
-			Speed:           effectiveSpeed,
-			ActiveSpeed:     activeSpeedMode,
-			HasActiveSpeed:  hasSpeedMode,
-			SupportedSpeeds: activeModel.SupportedSpeeds,
-			Fast:            effectiveSpeed != slider.ReasoningSpeedStandard,
-			SupportsFast:    activeModel.SupportsFast || hasMultiSpeed,
+			SpeedID:         activeSpeed.ID,
+			Speed:           activeSpeed.Speed,
+			ActiveSpeed:     activeSpeed,
+			HasActiveSpeed:  activeSpeed.ID != "",
+			SupportedSpeeds: speedModes,
+			Fast:            activeSpeed.Speed != slider.ReasoningSpeedStandard,
+			SupportsFast:    supportsFast,
 			Disabled:        o.Disabled,
 			ReduceMotion:    o.ReduceMotion,
 			OnSelect: func(id string) {
@@ -1524,9 +1537,9 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				ui.Text(c, levelTitle).
 					FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 
-				if hasMultiSpeed {
-					renderExecutionSpeedToggles(c, activeModel.SupportedSpeeds, activeSpeedMode.ID, isUltra, o)
-				} else if catalogHasFast {
+				if hasSpeedModes {
+					renderExecutionSpeedToggles(c, speedModes, activeSpeed.ID, isUltra, o)
+				} else if o.OnFastChange != nil || anyExecutionModelSupportsFast(o.Models) {
 					renderExecutionFastToggle(c, o, activeModel.SupportsFast, isUltra)
 				}
 			})
@@ -1585,11 +1598,8 @@ func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label
 // renderExecutionSpeedToggles renders lightweight, mutually-exclusive 24-DIP
 // speed toggle capsules (e.g. ⚡ Fast | ⚡⚡ Ultrafast) in the reasoning header
 // row. Turning one booster on automatically deactivates the other; clicking the
-// active booster toggles off and returns to the Standard tier.
+// active booster returns to Standard when that tier is available.
 func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, selectedID string, isUltra bool, o ExecutionOptions) {
-	if len(modes) < 2 {
-		return
-	}
 	t := c.Theme()
 	dark := t.Dark
 
@@ -1597,7 +1607,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 	stdMode, hasStandard := findEnabledExecutionStandardSpeed(modes)
 	boosters := make([]ExecutionSpeedMode, 0, len(modes))
 	for _, m := range modes {
-		if m.Speed == slider.ReasoningSpeedStandard {
+		if m.ID == "" || m.Speed == slider.ReasoningSpeedStandard {
 			continue
 		}
 		boosters = append(boosters, m)
@@ -1617,7 +1627,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 			if lbl == "" {
 				lbl = executionSpeedLabel(c, mode.Speed, o.FastLabel)
 			}
-			ic := executionSpeedIcon(mode, mode.Speed)
+			ic := executionSpeedIcon(mode)
 
 			bg := t.Surface
 			border := t.Border.Alpha(0.6)
@@ -2204,7 +2214,7 @@ func executionPermToneColor(c *ui.Context, tone ExecutionPermissionTone) ui.Colo
 func buildExecutionTooltip(
 	model ExecutionModel, hasModel bool,
 	effort slider.ReasoningLevel, hasEffort bool,
-	fastActive bool, fastLabel string,
+	speedLabel string,
 	perm ExecutionPermission, hasPerm bool,
 ) string {
 	parts := make([]string, 0, 4)
@@ -2220,8 +2230,8 @@ func buildExecutionTooltip(
 			parts = append(parts, lbl)
 		}
 	}
-	if fastActive && fastLabel != "" {
-		parts = append(parts, fastLabel)
+	if speedLabel != "" {
+		parts = append(parts, speedLabel)
 	}
 	if hasPerm {
 		parts = append(parts, perm.Label)
@@ -2231,53 +2241,53 @@ func buildExecutionTooltip(
 
 func findEnabledExecutionStandardSpeed(modes []ExecutionSpeedMode) (ExecutionSpeedMode, bool) {
 	for _, m := range modes {
-		if m.Speed == slider.ReasoningSpeedStandard && !m.Disabled {
+		if m.ID != "" && m.Speed == slider.ReasoningSpeedStandard && !m.Disabled {
 			return m, true
 		}
 	}
 	return ExecutionSpeedMode{}, false
 }
 
-func resolveExecutionSpeed(c *ui.Context, model ExecutionModel, o ExecutionOptions) (ExecutionSpeedMode, bool, slider.ReasoningSpeed) {
+func resolveExecutionSpeed(c *ui.Context, model ExecutionModel, o ExecutionOptions) ExecutionSpeedMode {
 	if len(model.SupportedSpeeds) > 0 {
-		if o.Speed != "" {
-			for _, m := range model.SupportedSpeeds {
-				if m.ID == o.Speed && !m.Disabled {
-					return m, true, m.Speed
-				}
+		var firstEnabled, defaultMode, fastMode ExecutionSpeedMode
+		for _, mode := range model.SupportedSpeeds {
+			if mode.ID == "" || mode.Disabled {
+				continue
+			}
+			if mode.ID == o.Speed {
+				return mode
+			}
+			if firstEnabled.ID == "" {
+				firstEnabled = mode
+			}
+			if mode.ID == model.DefaultSpeed && defaultMode.ID == "" {
+				defaultMode = mode
+			}
+			if o.Fast && mode.Speed == slider.ReasoningSpeedFast && fastMode.ID == "" {
+				fastMode = mode
 			}
 		}
-		if o.Fast {
-			for _, m := range model.SupportedSpeeds {
-				if m.Speed == slider.ReasoningSpeedFast && !m.Disabled {
-					return m, true, m.Speed
-				}
-			}
+		if fastMode.ID != "" {
+			return fastMode
 		}
-		if model.DefaultSpeed != "" {
-			for _, m := range model.SupportedSpeeds {
-				if m.ID == model.DefaultSpeed && !m.Disabled {
-					return m, true, m.Speed
-				}
-			}
+		if defaultMode.ID != "" {
+			return defaultMode
 		}
-		for _, m := range model.SupportedSpeeds {
-			if !m.Disabled {
-				return m, true, m.Speed
-			}
-		}
-		first := model.SupportedSpeeds[0]
-		return first, true, first.Speed
+		// A catalog without enabled modes has no active tier. The zero
+		// value supplies neutral Standard visuals without selecting a mode.
+		return firstEnabled
 	}
+
 	if o.Fast && model.SupportsFast {
 		return ExecutionSpeedMode{
 			ID:    "fast",
 			Label: executionSpeedLabel(c, slider.ReasoningSpeedFast, o.FastLabel),
 			Icon:  icons.Zap(),
 			Speed: slider.ReasoningSpeedFast,
-		}, true, slider.ReasoningSpeedFast
+		}
 	}
-	return ExecutionSpeedMode{}, false, slider.ReasoningSpeedStandard
+	return ExecutionSpeedMode{}
 }
 
 func executionSpeedLabel(c *ui.Context, speed slider.ReasoningSpeed, customFast string) string {
@@ -2294,11 +2304,11 @@ func executionSpeedLabel(c *ui.Context, speed slider.ReasoningSpeed, customFast 
 	}
 }
 
-func executionSpeedIcon(mode ExecutionSpeedMode, speed slider.ReasoningSpeed) *ui.SVG {
+func executionSpeedIcon(mode ExecutionSpeedMode) *ui.SVG {
 	if mode.Icon != nil {
 		return mode.Icon
 	}
-	switch speed {
+	switch mode.Speed {
 	case slider.ReasoningSpeedUltrafast:
 		return UltrafastIcon()
 	case slider.ReasoningSpeedFast:
