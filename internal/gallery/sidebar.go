@@ -65,6 +65,15 @@ type sidebarDemo struct {
 	Forms, Modules, Previews [9]sidebarForm
 }
 
+// sidebarExamples owns the fixtures for this window once a sidebar example is used.
+func (s *State) sidebarExamples() *sidebarDemo {
+	if s.sidebarForms == nil {
+		demo := newSidebarDemo()
+		s.sidebarForms = &demo
+	}
+	return s.sidebarForms
+}
+
 func newSidebarDemo() sidebarDemo {
 	var d sidebarDemo
 	for i := range d.Forms {
@@ -499,9 +508,9 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 }
 
 func (s *State) sidebarSections(index int) []documentSection {
-	d := &s.Sidebar.Forms[index]
+	d := &s.sidebarExamples().Forms[index]
 	if s.Browser.ModuleStageOnly {
-		d = &s.Sidebar.Modules[index]
+		d = &s.sidebarExamples().Modules[index]
 	}
 	return []documentSection{
 		{ID: "usage", Title: navCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {

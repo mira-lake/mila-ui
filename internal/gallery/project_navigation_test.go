@@ -124,7 +124,7 @@ func TestProjectNavigationModuleDetailRoundTripRetainsSeparateOwners(t *testing.
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 	tt := ui.NewTester(s.View, 1440, 1000)
-	detail := &s.Sidebar.Forms[projectNavigationFormIndex]
+	detail := &s.sidebarExamples().Forms[projectNavigationFormIndex]
 	detail.Selected = "conversation-review"
 	tt.Frame()
 	entry, ok := LookupCatalogCode("ProjectNavigation-01")
@@ -135,7 +135,7 @@ func TestProjectNavigationModuleDetailRoundTripRetainsSeparateOwners(t *testing.
 	for range 3 {
 		s.RestoreBrowserLocation(moduleRoute)
 		tt.Frame()
-		module := &s.Sidebar.Modules[projectNavigationFormIndex]
+		module := &s.sidebarExamples().Modules[projectNavigationFormIndex]
 		module.Selected = "conversation-notes"
 		tt.Frame()
 		s.RestoreBrowserLocation("#components/ProjectNavigation-01")
@@ -187,7 +187,7 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 			tt := ui.NewTesterWith(s.View, width, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			d := &s.Sidebar.Forms[projectNavigationFormIndex]
+			d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
 			if !tt.HasText("studio-app") || !tt.HasText("侧栏留白与层级") {
 				t.Fatal("project/conversation composition is absent")
 			}
@@ -216,7 +216,7 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 			if err := tt.Click("撤销归档 · 设计记录与整理"); err != nil {
 				t.Fatal(err)
 			}
-			if s.Sidebar.Previews[projectNavigationFormIndex].Last != "" {
+			if s.sidebarExamples().Previews[projectNavigationFormIndex].Last != "" {
 				t.Fatal("detail actions leaked into the card preview")
 			}
 			original := d.Observations["conversation-guide"]
@@ -292,7 +292,7 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 	tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	d := &s.Sidebar.Forms[projectNavigationFormIndex]
+	d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
 	initialCount := len(d.Nodes[0].Children)
 	reveal := func() {
 		t.Helper()
@@ -396,7 +396,7 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 			tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			d := &s.Sidebar.Forms[projectNavigationFormIndex]
+			d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
 			title := "侧栏留白与层级"
 			row, ok := tt.AccessByRole(ui.RoleTreeItem, title+" · 正在执行 · 有未读回复")
 			if !ok {
@@ -481,7 +481,7 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 	tt := ui.NewTesterWith(s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	d := &s.Sidebar.Forms[projectNavigationFormIndex]
+	d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
 	exact := func(label string) bool { _, ok := tt.Find(label); return ok }
 	more := galleryText("zh-Hans", "projectNavigationmore", map[string]any{"count": 2})
 	if len(d.Nodes[0].Children) != 7 || !exact(more) || exact("整理组件文档") || exact("滚动与性能复核") {
@@ -565,7 +565,7 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation("#components/ProjectNavigation-01")
-				d := &s.Sidebar.Forms[projectNavigationFormIndex]
+				d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
 				// Freeze the status painter while testing the finite list transitions.
 				for id, o := range d.Observations {
 					o.ReduceMotion = true

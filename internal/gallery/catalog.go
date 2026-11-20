@@ -78,7 +78,7 @@ func LookupCatalogPage(page int) (CatalogEntry, bool) {
 	if page == 223 {
 		page = 222 // Retired static-fluid numeric locator.
 	}
-	prepareCatalogSearch()
+	prepareCatalogNavigation()
 	entry, ok := catalogSearch.byPage[page]
 	return entry, ok
 }
@@ -204,7 +204,6 @@ var catalogSearch struct {
 	byModule           map[string][]CatalogEntry
 	moduleSlugs        map[string]string
 	slugModules        map[string]string
-	fields             map[string]catalogSearchFields
 }
 
 var searchCategoryAliases = map[string]string{
@@ -218,7 +217,7 @@ var searchCategoryAliases = map[string]string{
 	"设置":   "Mila 专用组合",
 }
 
-func prepareCatalogSearch() {
+func prepareCatalogNavigation() {
 	catalogSearch.once.Do(func() {
 		catalogSearch.numeric = Catalog()
 		catalogSearch.byPage = make(map[int]CatalogEntry, len(catalogSearch.numeric))
@@ -250,40 +249,46 @@ func prepareCatalogSearch() {
 				catalogSearch.byGroupSubsections[group] = buildGroupSubsections(group, entries)
 			}
 		}
-		catalogSearch.fields = make(map[string]catalogSearchFields, len(catalogSearch.numeric))
-		for _, e := range catalogSearch.numeric {
-			f := catalogSearchFields{
-				identity:    strings.ToLower(fmt.Sprintf("%s %s %d", e.Code, e.ID, e.Index)),
-				names:       []string{strings.ToLower(e.Name), strings.ToLower(e.EnglishName)},
-				module:      strings.ToLower(e.Category + " " + navigationGroup(e) + " " + e.NavigationModule + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule] + " " + retainedNavigationNames[e.NavigationModule] + " " + retainedNavigationNames[navigationGroup(e)] + " " + retainedFormNames[e.Code]),
-				description: strings.ToLower(e.Purpose + " " + e.Doc),
-			}
-			for _, language := range galleryCatalog.Languages() {
-				f.names = append(f.names, strings.ToLower(catalogText(language, e, "name")), strings.ToLower(browserName(e)))
-				f.module += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule))
-				f.description += " " + strings.ToLower(catalogText(language, e, "purpose"))
-			}
-			for alias, target := range catalogModuleAliases {
-				if target == browserModuleKey(navigationGroup(e), e.NavigationModule) {
-					f.module += " " + strings.ToLower(alias)
-				}
-			}
-			if navigationGroup(e) == "AI 组件" {
-				f.module += " ai组件"
-			}
-			for alias, code := range catalogCodeAliases {
-				if code == e.Code {
-					f.identity += " " + alias
-				}
-			}
-			f.locators = strings.Fields(f.identity)
-			catalogSearch.fields[e.ID] = f
-		}
 	})
 }
 
+// Navigation can resolve routes without materializing bilingual search text.
+var catalogFullText = sync.OnceValue(func() map[string]catalogSearchFields {
+	prepareCatalogNavigation()
+	fields := make(map[string]catalogSearchFields, len(catalogSearch.numeric))
+	for _, e := range catalogSearch.numeric {
+		f := catalogSearchFields{
+			identity:    strings.ToLower(fmt.Sprintf("%s %s %d", e.Code, e.ID, e.Index)),
+			names:       []string{strings.ToLower(e.Name), strings.ToLower(e.EnglishName)},
+			module:      strings.ToLower(e.Category + " " + navigationGroup(e) + " " + e.NavigationModule + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule] + " " + retainedNavigationNames[e.NavigationModule] + " " + retainedNavigationNames[navigationGroup(e)] + " " + retainedFormNames[e.Code]),
+			description: strings.ToLower(e.Purpose + " " + e.Doc),
+		}
+		for _, language := range galleryCatalog.Languages() {
+			f.names = append(f.names, strings.ToLower(catalogText(language, e, "name")), strings.ToLower(browserName(e)))
+			f.module += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule))
+			f.description += " " + strings.ToLower(catalogText(language, e, "purpose"))
+		}
+		for alias, target := range catalogModuleAliases {
+			if target == browserModuleKey(navigationGroup(e), e.NavigationModule) {
+				f.module += " " + strings.ToLower(alias)
+			}
+		}
+		if navigationGroup(e) == "AI 组件" {
+			f.module += " ai组件"
+		}
+		for alias, code := range catalogCodeAliases {
+			if code == e.Code {
+				f.identity += " " + alias
+			}
+		}
+		f.locators = strings.Fields(f.identity)
+		fields[e.ID] = f
+	}
+	return fields
+})
+
 func browserCatalogGroupEntries(query, category string) (int, func(string) []CatalogEntry) {
-	prepareCatalogSearch()
+	prepareCatalogNavigation()
 	if category == "全部组件" || category == "全部分类" {
 		category = ""
 	}
@@ -315,7 +320,7 @@ func browserCatalogGroupEntries(query, category string) (int, func(string) []Cat
 }
 
 func browserCatalogGroupSubsections(query, category string) (int, func(string) ([]CatalogEntry, []catalogSubsection)) {
-	prepareCatalogSearch()
+	prepareCatalogNavigation()
 	if category == "全部组件" || category == "全部分类" {
 		category = ""
 	}
@@ -352,13 +357,17 @@ func browserCatalogGroupSubsections(query, category string) (int, func(string) (
 }
 
 func searchCatalog(query, category string, navigation bool) []CatalogEntry {
-	prepareCatalogSearch()
+	prepareCatalogNavigation()
 	// Keep the earlier internal category names as search aliases.
 	if alias, ok := searchCategoryAliases[category]; ok {
 		category = alias
 	}
 	query = strings.TrimSpace(strings.ToLower(query))
 	words := strings.Fields(query)
+	var fullText map[string]catalogSearchFields
+	if len(words) > 0 {
+		fullText = catalogFullText()
+	}
 	navigationFilter := false
 	for _, group := range browserGroups {
 		navigationFilter = navigationFilter || category == group
@@ -381,7 +390,7 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 		}
 		if len(words) == 0 {
 			out = append(out, e)
-		} else if score := catalogMatchScore(e, words, query); score > 0 {
+		} else if score := catalogMatchScore(fullText[e.ID], words, query); score > 0 {
 			out = append(out, e)
 			scores[e.ID] = score
 		}
@@ -402,8 +411,7 @@ type catalogSearchFields struct {
 	names                         []string
 }
 
-func catalogMatchScore(e CatalogEntry, words []string, query string) int {
-	f := catalogSearch.fields[e.ID]
+func catalogMatchScore(f catalogSearchFields, words []string, query string) int {
 	best, total := 0, 0
 	for _, word := range words {
 		rank := 0
@@ -466,12 +474,12 @@ func splitBrowserModuleKey(modKey string) (group, module string) {
 }
 
 func browserModuleEntries(modKey string) []CatalogEntry {
-	prepareCatalogSearch()
+	prepareCatalogNavigation()
 	return catalogSearch.byModule[modKey]
 }
 
 func browserModuleSlug(modKey string) string {
-	prepareCatalogSearch()
+	prepareCatalogNavigation()
 	if slug, ok := catalogSearch.moduleSlugs[modKey]; ok {
 		return slug
 	}
@@ -479,7 +487,7 @@ func browserModuleSlug(modKey string) string {
 }
 
 func lookupBrowserModule(value string) (string, bool) {
-	prepareCatalogSearch()
+	prepareCatalogNavigation()
 	value = strings.TrimSpace(value)
 	if target, ok := catalogModuleAliases[strings.ToLower(value)]; ok {
 		value = target

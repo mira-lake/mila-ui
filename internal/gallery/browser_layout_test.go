@@ -132,20 +132,20 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	mustClick(t, tt, "代码展示")
 	for range 2 {
 		mustClick(t, tt, "显示图标")
-		if s.Sidebar.Forms[1].Selected != "code" || s.Sidebar.Forms[1].Changes != 1 || !s.Sidebar.Forms[1].Nodes[1].Expanded || !s.Sidebar.Forms[1].Nodes[2].Expanded || s.Page != 95 {
+		if s.sidebarExamples().Forms[1].Selected != "code" || s.sidebarExamples().Forms[1].Changes != 1 || !s.sidebarExamples().Forms[1].Nodes[1].Expanded || !s.sidebarExamples().Forms[1].Nodes[2].Expanded || s.Page != 95 {
 			t.Fatal("icon presentation changed navigation, disclosure or callback count")
 		}
 	}
 	tt.SetSize(1440, 900)
 	tt.Frame()
-	if !s.Sidebar.Forms[1].WithIcons || s.Sidebar.Forms[1].Selected != "code" {
+	if !s.sidebarExamples().Forms[1].WithIcons || s.sidebarExamples().Forms[1].Selected != "code" {
 		t.Fatal("responsive layout discarded the selected variant or item")
 	}
 	mustClick(t, tt, galleryText("zh-Hans", "shellLight"))
 	if s.Dark {
 		t.Fatal("the appearance segments did not apply the light theme")
 	}
-	if s.Sidebar.Forms[1].Selected != "code" || !s.Sidebar.Forms[1].WithIcons {
+	if s.sidebarExamples().Forms[1].Selected != "code" || !s.sidebarExamples().Forms[1].WithIcons {
 		t.Fatal("theme change discarded the example state")
 	}
 }

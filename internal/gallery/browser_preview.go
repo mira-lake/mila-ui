@@ -211,7 +211,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	}
 	if index := sidebarIndex(e.ID); index >= 0 {
-		renderSidebarForm(c, index, &s.Sidebar.Previews[index], true)
+		renderSidebarForm(c, index, &s.sidebarExamples().Previews[index], true)
 		return
 	}
 	if index := stepperIndex(e.ID); index >= 0 {

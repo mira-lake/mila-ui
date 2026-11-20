@@ -654,7 +654,7 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 	b.NavigationSelected = target
 
 	if b.navNodes == nil || b.navLocale != locale || b.navQuery != s.Query || (strings.TrimSpace(s.Query) == "" && b.Expanded == nil) {
-		prepareCatalogSearch()
+		prepareCatalogNavigation()
 		// Initialize the saved group defaults even when the first drawer view is filtered.
 		for _, group := range browserGroups {
 			s.browserGroupOpen(group)
@@ -949,7 +949,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 		if len(b.InteractedCatalogCards) == 0 {
 			return
 		}
-		prepareCatalogSearch()
+		prepareCatalogNavigation()
 		for _, group := range browserGroups {
 			s.renderHiddenCatalogGroup(c, group)
 		}

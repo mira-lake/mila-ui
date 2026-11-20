@@ -22,7 +22,7 @@ func TestSidebarGalleryConnectedInteractionSettles(t *testing.T) {
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
 			tt.SetLocale("en")
-			d := &s.Sidebar.Forms[index]
+			d := &s.sidebarExamples().Forms[index]
 			group, destination := d.Nodes[1].Label, d.Nodes[1].Children[1].Label
 			clickRow := func(label string) {
 				t.Helper()
@@ -85,7 +85,7 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
 			tt := ui.NewTester(s.View, width, 1000)
-			d := &s.Sidebar.Forms[index]
+			d := &s.sidebarExamples().Forms[index]
 
 			if d.Nodes[0].Label == "" {
 				t.Fatal("empty default labels")
