@@ -257,7 +257,8 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	canZoomIn := hasImage && zoomInScale > scale
 	canPan := hasImage && (targetW > stageW+0.5 || targetH > stageH+0.5)
 	atFit := state.mode == zoomFit && math.Abs(float64(state.panX)) < 0.5 && math.Abs(float64(state.panY)) < 0.5
-	atActual := hasImage && math.Abs(float64(scale-1)) < 0.005
+	// Fit can also display 100%. Choosing 1:1 keeps that scale when the window resizes.
+	atActual := hasImage && state.mode == zoomCustom && scale == 1
 
 	zoomAround := func(px, py, next float32, relative bool) {
 		// An Apply can replace the source before the next input-driven build.

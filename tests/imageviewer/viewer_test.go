@@ -314,6 +314,61 @@ func TestStageDismissalAfterCanceledPressAndRemount(t *testing.T) {
 	}
 }
 
+func TestActualSizeAtFullFitSurvivesResize(t *testing.T) {
+	for _, input := range []string{"pointer", "keyboard"} {
+		t.Run(input, func(t *testing.T) {
+			var state imageviewer.State
+			state.Open(imageviewer.Item{Image: solidBitmap(600, 320), Title: "Diagram"})
+			tt := ui.NewTester(func(c *ui.Context) {
+				imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
+			}, 900, 700)
+			tt.SetLocale("en")
+			tt.Advance(250 * time.Millisecond)
+			if !state.IsFitted() || state.EffectiveScale() != 1 {
+				t.Fatal("expected the diagram to open at 100% fit")
+			}
+
+			if input == "pointer" {
+				if err := tt.Click("Actual size"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				tt.Key(0, ui.Key1)
+			}
+			tt.SetSize(390, 560)
+			if state.IsFitted() || state.EffectiveScale() != 1 {
+				t.Fatalf("after choosing 1:1 and resizing: fitted=%v scale=%v", state.IsFitted(), state.EffectiveScale())
+			}
+			if err := tt.Click("Fit to window"); err != nil {
+				t.Fatal(err)
+			}
+			if !state.IsFitted() || state.EffectiveScale() >= 1 {
+				t.Fatalf("the diagram did not refit the narrower window: scale=%v", state.EffectiveScale())
+			}
+		})
+	}
+}
+
+func TestActualSizeRemainsAvailableAtRounded100Percent(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(600, 320)})
+	tt := ui.NewTester(func(c *ui.Context) {
+		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
+	}, 900, 700)
+	tt.SetLocale("en")
+	tt.Advance(250 * time.Millisecond)
+	tt.Pinch(450, 350, 0.998)
+	if scale := state.EffectiveScale(); scale >= 1 || scale <= 0.995 {
+		t.Fatalf("expected a scale that rounds to 100%%, got %v", scale)
+	}
+	if err := tt.Click("Actual size"); err != nil {
+		t.Fatal(err)
+	}
+	if scale := state.EffectiveScale(); scale != 1 {
+		t.Fatalf("1:1 set scale to %v", scale)
+	}
+}
+
 func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 	cases := []struct {
 		name  string
