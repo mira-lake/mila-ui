@@ -7,6 +7,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestGalleryDefersSidebarExamples(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ExpandableText-01")
+	tt := ui.NewTester(s.View, 1280, 900)
+	if s.sidebarForms != nil {
+		t.Fatal("text detail initialized unrelated sidebar fixtures")
+	}
+	s.RestoreBrowserLocation("#components/sidebar-icons")
+	tt.Frame()
+	fixtures := s.sidebarForms
+	if fixtures == nil || fixtures.Forms[1].Selected != "buttons" {
+		t.Fatal("sidebar detail failed to initialize its fixtures")
+	}
+	s.RestoreBrowserLocation("#components/ExpandableText-01")
+	tt.Frame()
+	if s.sidebarForms != fixtures {
+		t.Fatal("navigation discarded retained sidebar fixtures")
+	}
+}
+
 // Software-rendered rebuilds are not browser/GPU frame timings. These probes
 // include the actual retained catalog and detail trees at a fixed viewport.
 func BenchmarkBrowserRebuild(b *testing.B) {

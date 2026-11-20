@@ -79,7 +79,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			}
 			mustClick(t, tt, "代码展示")
 			mustClick(t, tt, "显示图标")
-			if s.Sidebar.Forms[1].Selected != "code" || s.Sidebar.Forms[0].Selected != "buttons" || tt.HasText("Icon: icons.") {
+			if s.sidebarExamples().Forms[1].Selected != "code" || s.sidebarExamples().Forms[0].Selected != "buttons" || tt.HasText("Icon: icons.") {
 				t.Fatal("variant state leaked or its matching usage did not update")
 			}
 			if tt.HasText("已切换") || tt.HasText("用法节选") {
@@ -101,7 +101,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			tt.Frame()
 			s.BrowserBack()
 			tt.Frame()
-			if s.Sidebar.Forms[1].Selected != "code" || s.Sidebar.Forms[1].WithIcons || s.documentState() != d || d.Scroll.Y != offset {
+			if s.sidebarExamples().Forms[1].Selected != "code" || s.sidebarExamples().Forms[1].WithIcons || s.documentState() != d || d.Scroll.Y != offset {
 				t.Fatal("returning discarded the document or example state")
 			}
 		})

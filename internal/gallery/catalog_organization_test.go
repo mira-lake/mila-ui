@@ -64,7 +64,7 @@ func TestCatalogRetainsEveryModuleAliasAndLocalizedSearch(t *testing.T) {
 }
 
 func TestCatalogPositionsAndAliasesAreUnambiguous(t *testing.T) {
-	prepareCatalogSearch()
+	prepareCatalogNavigation()
 	for _, module := range catalogModules {
 		entries := catalogSearch.byModule[browserModuleKey(module.group, module.name)]
 		for position, entry := range entries {

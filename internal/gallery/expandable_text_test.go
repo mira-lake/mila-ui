@@ -2,12 +2,46 @@ package gallery
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestExpandableTextOLEDPreviewSurface(t *testing.T) {
+	routes := []string{"#components?q=ExpandableText-01", "#components/module/expandable-text"}
+	for index := range expandableTextIDs {
+		routes = append(routes, fmt.Sprintf("#components/ExpandableText-%02d", index+1))
+	}
+	for _, route := range routes {
+		t.Run(route, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+			s.RestoreBrowserLocation(route)
+			tt := ui.NewTester(s.View, 1280, 900)
+			more, less := galleryText(s.locale, "etMore"), galleryText(s.locale, "etLess")
+			checkSurface := func(label string) {
+				t.Helper()
+				b, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing disclosure %q", label)
+				}
+				if got := tt.Image().RGBAAt(int(b.X+b.W+8), int(b.Y+b.H/2)); got != (color.RGBA{A: 255}) {
+					t.Errorf("preview surface beside %q = %v, want opaque black", label, got)
+				}
+			}
+			checkSurface(more)
+			mustClick(t, tt, more)
+			tt.Advance(time.Second)
+			checkSurface(less)
+		})
+	}
+}
 
 func TestExpandableTextGalleryRoutesSettle(t *testing.T) {
 	const catalog = "#components?q=ExpandableText-01"
@@ -86,6 +120,45 @@ func TestExpandableTextDurationUsage(t *testing.T) {
 			t.Fatal("usage did not reflect chosen duration")
 		}
 	}
+}
+
+func TestExpandableTextUsageCache(t *testing.T) {
+	demo := expandableTextDemo{Settings: expandableTextSettings{Duration: 240}}
+	for _, tc := range []struct {
+		index    int
+		language string
+		settings expandableTextSettings
+	}{
+		{0, "en", expandableTextSettings{Duration: 240}},
+		{0, "zh-Hans", expandableTextSettings{Duration: 240}},
+		{1, "zh-Hans", expandableTextSettings{Duration: 240}},
+		{1, "zh-Hans", expandableTextSettings{Duration: 240, Narrow: true}},
+		{1, "zh-Hans", expandableTextSettings{Duration: 600, Narrow: true}},
+	} {
+		demo.Settings = tc.settings
+		if got, want := demo.source(tc.index, tc.language), expandableTextSourceSettings(tc.index, tc.language, tc.settings); got != want {
+			t.Fatalf("stale usage for %+v", tc)
+		}
+		if n := testing.AllocsPerRun(20, func() { demo.source(tc.index, tc.language) }); n != 0 {
+			t.Fatalf("warm usage allocated %g times per call for %+v", n, tc)
+		}
+	}
+}
+
+func BenchmarkExpandableTextUsage(b *testing.B) {
+	settings := expandableTextSettings{Duration: 240}
+	b.Run("format", func(b *testing.B) {
+		for b.Loop() {
+			expandableTextSourceSettings(0, "zh-Hans", settings)
+		}
+	})
+	b.Run("cached", func(b *testing.B) {
+		demo := expandableTextDemo{Settings: settings}
+		demo.source(0, "zh-Hans")
+		for b.Loop() {
+			demo.source(0, "zh-Hans")
+		}
+	})
 }
 
 func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {

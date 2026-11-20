@@ -66,7 +66,7 @@ type State struct {
 	Count                   int
 	Last                    string
 	Scroll                  []ui.ScrollState
-	Sidebar                 sidebarDemo
+	sidebarForms            *sidebarDemo
 	ButtonFamily            buttonFamilyDemo
 	SendButtons             sendButtonFamily
 	PixelButtons            pixelButtonFamily
@@ -153,7 +153,6 @@ func New() *State {
 		PageTransitions: newPageTransitionFamily(),
 		FloatingPanels:  newFloatingPanelFamily(),
 		ToggleGroup:     newToggleGroupFamily(),
-		Sidebar:         newSidebarDemo(),
 		Steppers:        newStepperFamily(),
 		Tabs:            newTabsFamily(),
 		Tags:            newTagFamily(),

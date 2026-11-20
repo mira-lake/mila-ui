@@ -56,7 +56,7 @@ func TestProjectNavigationIdleBuilds(t *testing.T) {
 		t.Fatalf("running marks rebuilt host: %d -> %d", before, builds)
 	}
 	t.Logf("visible running marks: %d additional builds over 2s", builds-before)
-	d := &s.Sidebar.Forms[projectNavigationFormIndex]
+	d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
 	for id, o := range d.Observations {
 		o.ReduceMotion = true
 		d.Observations[id] = o

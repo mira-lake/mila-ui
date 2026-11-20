@@ -12,7 +12,7 @@ import (
 )
 
 func TestWorkingTeachingOrderAndReusedSerial(t *testing.T) {
-	prepareCatalogSearch()
+	prepareCatalogNavigation()
 	all := catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")]
 	if len(all) != 11 || all[0].Code != "WorkingState-01" || all[0].ID != workingStateID {
 		t.Fatalf("working module did not start with WorkingState-01: len=%d first=%v", len(all), all)

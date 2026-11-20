@@ -138,9 +138,9 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 				}
 			}
 			if route == "#components/project-session-navigation" {
-				for id, observation := range s.Sidebar.Forms[projectNavigationFormIndex].Observations {
+				for id, observation := range s.sidebarExamples().Forms[projectNavigationFormIndex].Observations {
 					observation.ReduceMotion = true
-					s.Sidebar.Forms[projectNavigationFormIndex].Observations[id] = observation
+					s.sidebarExamples().Forms[projectNavigationFormIndex].Observations[id] = observation
 				}
 			}
 
