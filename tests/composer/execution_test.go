@@ -370,12 +370,12 @@ func TestComposerToolbarExecutionPlacement(t *testing.T) {
 		t.Fatalf("missing toolbar ContextCapacity ring")
 	}
 
-	// Execution picker must sit on the right side: after "+" and the context capacity ring.
+	// Execution picker leads the context capacity ring in the trailing group.
 	if execBtn.Bounds.X <= plusBtn.Bounds.X+plusBtn.Bounds.W+40 {
 		t.Fatalf("expected ExecutionPicker on the right side, got exec=%+v plus=%+v", execBtn.Bounds, plusBtn.Bounds)
 	}
-	if ctxRect.X+ctxRect.W > execBtn.Bounds.X+1 {
-		t.Fatalf("expected ExecutionPicker directly right of ContextCapacity ring, got exec=%+v ctx=%+v", execBtn.Bounds, ctxRect)
+	if execBtn.Bounds.X+execBtn.Bounds.W > ctxRect.X+1 {
+		t.Fatalf("expected ContextCapacity ring to the right of ExecutionPicker, got exec=%+v ctx=%+v", execBtn.Bounds, ctxRect)
 	}
 
 	// Opening from the Composer toolbar reveals the unified popover.

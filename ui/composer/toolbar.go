@@ -99,7 +99,6 @@ func buildToolbar(
 				c.Key("trailing-slot")
 				o.TrailingToolbar(c)
 			}
-			renderContextCapacity(c, o)
 			if hasToolbarExecution(o.Toolbar) {
 				execOpts := o.Toolbar.Execution
 				execOpts.Disabled = o.Disabled || o.ReadOnly || execOpts.Disabled
@@ -115,6 +114,7 @@ func buildToolbar(
 			} else {
 				state.execState.Close()
 			}
+			renderContextCapacity(c, o)
 			if showSendModeSelector(o.SendModeVisibility, status) {
 				renderSendModeMenu(c, state, o, mode, narrow, reduced)
 			}
