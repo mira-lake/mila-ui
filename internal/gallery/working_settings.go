@@ -26,6 +26,14 @@ func workingChoice(c *ui.Context, label string, selected bool, choose func()) {
 	button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: variant}}).OnClick(choose)
 }
 
+func workingAppearanceOptions(locale string) []picker.SelectOption {
+	choices := make([]picker.SelectOption, 0, len(workingAppearanceSlots))
+	for _, slot := range workingAppearanceSlots {
+		choices = append(choices, picker.SelectOption{ID: workingIDs[slot], Label: workCopy(locale, fmt.Sprintf("Title%d", slot))})
+	}
+	return choices
+}
+
 func (d *workingBarDemo) settings(c *ui.Context, index int) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
 		independent := index == 10 || index == 12
@@ -68,14 +76,11 @@ func (d *workingBarDemo) settings(c *ui.Context, index int) {
 		}
 		if workingHasReadings(index) {
 			workingSettingGroup(c, workCopy(c.Locale(), "AppearanceSettings"), func() {
-				choices := make([]picker.SelectOption, 0, len(workingAppearanceSlots))
-				for _, slot := range workingAppearanceSlots {
-					choices = append(choices, picker.SelectOption{ID: workingIDs[slot], Label: workCopy(c.Locale(), fmt.Sprintf("Title%d", slot))})
-				}
+
 				ui.Column(c).FillWidth().MaxWidth(300).MinWidth(0).Children(func() {
 					c.Key("activity-choice")
 
-					picker.Select(c, &d.Activity, choices, picker.SelectOptions{Label: workCopy(c.Locale(), "AppearanceSettings")})
+					picker.Select(c, &d.Activity, workingAppearanceOptions(c.Locale()), picker.SelectOptions{Label: workCopy(c.Locale(), "AppearanceSettings")})
 				})
 			})
 		}
