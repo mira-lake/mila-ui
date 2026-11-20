@@ -16,145 +16,6 @@
       }
     }
   },
-  "@composerAttachmentInspectImage": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerAttachmentRemove": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerAttachmentRetry": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerCompletionRemoveRef": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerExecPinFavorite": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerExecProviderCount": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerExecUnpinFavorite": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerOrchBarrierDesc": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerOrchEditingBanner": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchEditingPill": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchMergedBadge": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchSelectedCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchSummary": {
-    "placeholders": {
-      "turns": {
-        "type": "int"
-      },
-      "messages": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchTurnTitle": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerPastedDetails": {
-    "placeholders": {
-      "lines": {
-        "type": "String"
-      },
-      "chars": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerPastedInspect": {
-    "placeholders": {
-      "lines": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerPastedRemove": {
-    "placeholders": {
-      "lines": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerPinAction": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerUnpinAction": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
   "@copyCopied": {
     "description": "Clipboard write receipt shown by CopyButton."
   },
@@ -163,96 +24,6 @@
   },
   "@linkExternal": {
     "description": "Accessible description of a link marked as an external resource; does not promise a new tab."
-  },
-  "@messageNavCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavIndex": {
-    "placeholders": {
-      "indexed": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      },
-      "saved": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavIndexed": {
-    "placeholders": {
-      "indexed": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavMatches": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavPartial": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavPartialIndex": {
-    "placeholders": {
-      "indexed": {
-        "type": "int"
-      }
-    }
-  },
-  "@paginationLabel": {
-    "description": "Default accessible name for a pagination navigation landmark."
-  },
-  "@paginationPage": {
-    "description": "Accessible name for a 1-based page button.",
-    "placeholders": {
-      "page": {
-        "type": "int"
-      }
-    }
-  },
-  "@paginationStatusTotal": {
-    "description": "Collection pagination status readout when total count is known.",
-    "placeholders": {
-      "loaded": {
-        "type": "int"
-      },
-      "page": {
-        "type": "int"
-      },
-      "pageSize": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@paginationStatusUnknown": {
-    "description": "Collection pagination status readout when total count is unknown.",
-    "placeholders": {
-      "loaded": {
-        "type": "int"
-      },
-      "page": {
-        "type": "int"
-      },
-      "pageSize": {
-        "type": "int"
-      }
-    }
   },
   "@presenceAccessible": {
     "description": "Accessible label combining an entity or node name with its presence state.",
@@ -279,61 +50,6 @@
   },
   "@presenceOnline": {
     "description": "Endpoint, CLI, server or collaborator connectivity status."
-  },
-  "@progressRingCount": {
-    "placeholders": {
-      "done": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@reorderListEmpty": {
-    "description": "Fallback empty-state caption when a reorderable list has zero items."
-  },
-  "@reorderListHandle": {
-    "description": "Accessible name of a reorder grip handle combining item title and 1-based position.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      },
-      "title": {
-        "type": "String"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@reorderListHandleHint": {
-    "description": "Accessible description on an active reorder grip handle."
-  },
-  "@reorderListLabel": {
-    "description": "Default accessible label for a reorderable priority list."
-  },
-  "@reorderListMoved": {
-    "description": "Live announcement emitted when an item moves to a new 1-based position.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      },
-      "title": {
-        "type": "String"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@reorderListUntitled": {
-    "description": "Fallback item name when Title is empty.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      }
-    }
   },
   "@saveConfirmed": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
@@ -376,41 +92,6 @@
       }
     }
   },
-  "@selectionBarAnnounce": {
-    "description": "Accessible count announcement after the host selection changes; the number and noun are host facts.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "noun": {
-        "type": "String"
-      }
-    }
-  },
-  "@selectionBarClear": {
-    "description": "Accessible name and tooltip of the selection-clearing icon button."
-  },
-  "@selectionBarItem": {
-    "description": "Default singular noun for the selected objects."
-  },
-  "@selectionBarItems": {
-    "description": "Default plural noun for the selected objects."
-  },
-  "@selectionBarLabel": {
-    "description": "Accessible name of the contextual selection action toolbar."
-  },
-  "@sendButtonEmpty": {
-    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
-  },
-  "@sendButtonSend": {
-    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
-  },
-  "@sendButtonStop": {
-    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
-  },
-  "@sendButtonSubmitting": {
-    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
-  },
   "@sliderNumberInvalid": {
     "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
   },
@@ -440,6 +121,12 @@
   "@switchRetry": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
+  "@tabsScrollBack": {
+    "description": "Accessible name for scrolling the tab strip toward its logical start."
+  },
+  "@tabsScrollForward": {
+    "description": "Accessible name for scrolling the tab strip toward its logical end."
+  },
   "@tabsAdd": {
     "description": "Native content tab actions."
   },
@@ -454,118 +141,10 @@
   "@tabsLabel": {
     "description": "Native content tab actions."
   },
-  "@tabsScrollBack": {
-    "description": "Accessible name for scrolling the tab strip toward its logical start."
-  },
-  "@tabsScrollForward": {
-    "description": "Accessible name for scrolling the tab strip toward its logical end."
-  },
   "@tagClose": {
     "description": "Accessible label for a tag's trailing remove button; host owns actual removal.",
     "placeholders": {
       "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@tagInputCreate": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@tagInputDuplicate": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorActionDismiss": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorActionOpen": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorActionStop": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorFailedCount": {
-    "placeholders": {
-      "failed": {
-        "type": "int"
-      }
-    }
-  },
-  "@taskMonitorRowAccessible": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      },
-      "kind": {
-        "type": "String"
-      },
-      "status": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorRunningCount": {
-    "placeholders": {
-      "running": {
-        "type": "int"
-      }
-    }
-  },
-  "@taskMonitorRunningOfTotal": {
-    "placeholders": {
-      "running": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@taskMonitorTotalCount": {
-    "placeholders": {
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@taskMonitorWaitingCount": {
-    "placeholders": {
-      "waiting": {
-        "type": "int"
-      }
-    }
-  },
-  "@toolbarLabel": {
-    "description": "Default accessible label for an adaptive toolbar when no explicit label is supplied."
-  },
-  "@toolbarMore": {
-    "description": "Default accessible label and tooltip for the trailing overflow menu trigger."
-  },
-  "@toolbarMoreAttention": {
-    "description": "Accessible description on the overflow trigger when hidden items carry active status or notification badges."
-  },
-  "@treeTableSelectRow": {
-    "placeholders": {
-      "name": {
         "type": "String"
       }
     }
@@ -580,16 +159,16 @@
       }
     }
   },
-  "@usageOver": {
+  "@usageReadableWindowShare": {
     "placeholders": {
-      "amount": {
+      "percent": {
         "type": "String"
       }
     }
   },
-  "@usageReadableWindowShare": {
+  "@usageOver": {
     "placeholders": {
-      "percent": {
+      "amount": {
         "type": "String"
       }
     }
@@ -665,33 +244,12 @@
   "calendarReelPlaceholder": "Select date and time",
   "calendarReelPresets": "Quick picks",
   "calendarReelReset": "Reset",
-  "calendarReelTimeClear": "Clear time",
-  "calendarReelTimeLabel": "Time",
-  "calendarReelTimePlaceholder": "Select time",
   "calendarReelYear": "Year",
+  "calendarToday": "Today",
+  "calendarThisWeek": "This week",
   "calendarThisMonth": "This month",
   "calendarThisQuarter": "This quarter",
-  "calendarThisWeek": "This week",
   "calendarThisYear": "This year",
-  "calendarToday": "Today",
-  "capacityAvailable": "Remaining",
-  "capacityCollapseDetails": "Hide details",
-  "capacityCompact": "Compact context",
-  "capacityCompacting": "Compacting…",
-  "capacityCompactingTooltip": "Compacting context…",
-  "capacityCompositionUnknown": "Category composition unavailable",
-  "capacityContextLabel": "Context",
-  "capacityExpandDetails": "Details",
-  "capacityOver": "Above window capacity; fill stops at its boundary.",
-  "capacityOverBadge": "Over limit",
-  "capacityRead": "View full context",
-  "capacityRemaining": "Remaining",
-  "capacityTitle": "Context window",
-  "capacityTrigger": "Context capacity {percent}",
-  "capacityUnknown": "Occupancy unavailable",
-  "capacityUsed": "Used",
-  "capacityWindow": "Window",
-  "capacityWindowShare": "{percent} of window",
   "checklistAction": "{action}: {task}",
   "checklistEmpty": "No checklist items supplied",
   "checklistLabel": "Task checklist",
@@ -704,8 +262,8 @@
   "codeBlockEmpty": "No code",
   "codeBlockExpand": "Expand code",
   "codeBlockFind": "Find in code",
-  "codeBlockInSelection": "Find in selection",
   "codeBlockLatest": "Latest output",
+  "codeBlockInSelection": "Find in selection",
   "codeBlockMatchCase": "Match case",
   "codeBlockNext": "Next match",
   "codeBlockNumbers": "Line numbers",
@@ -755,122 +313,6 @@
   "colorPickerSwatchRemove": "Remove swatch",
   "colorPickerSwatchSelect": "Select swatch {color}",
   "colorPickerSwatchesLabel": "Saved colors",
-  "composerAttachmentDismissError": "Dismiss attachment notice",
-  "composerAttachmentInspectImage": "Inspect image {name}",
-  "composerAttachmentPreparing": "Preparing attachments…",
-  "composerAttachmentRemove": "Remove {name}",
-  "composerAttachmentRemoveTip": "Remove",
-  "composerAttachmentRetry": "Retry {name}",
-  "composerCollapse": "Collapse composer",
-  "composerCompletionAll": "All",
-  "composerCompletionCommands": "Commands",
-  "composerCompletionEmpty": "No matching items",
-  "composerCompletionEntities": "Entities",
-  "composerCompletionFileCategory": "Files",
-  "composerCompletionFiles": "Files & folders",
-  "composerCompletionFolderCategory": "Folders",
-  "composerCompletionFolderDrillHint": "Tab open · Enter select",
-  "composerCompletionLoading": "Loading suggestions…",
-  "composerCompletionModels": "Models & channels",
-  "composerCompletionOpenFolder": "Open folder",
-  "composerCompletionPopupLabel": "Completion suggestions",
-  "composerCompletionRemoveRef": "Remove {label}",
-  "composerCompletionSessions": "Recent sessions",
-  "composerCompletionSkills": "Skills",
-  "composerCompletionVariantHint": "Tab variant",
-  "composerDockDone": "Done",
-  "composerDockScopeTitle": "Include in next send",
-  "composerDockScopeTooltip": "Select attachments and references for next send",
-  "composerDockToggleAll": "Toggle all",
-  "composerDropFiles": "Drop files to attach",
-  "composerEffortLabel": "Reasoning effort",
-  "composerExecAllProviders": "All providers",
-  "composerExecEffortHint": "Drag or use arrow keys to adjust reasoning depth",
-  "composerExecEffortUnsupported": "This model adjusts reasoning automatically",
-  "composerExecFast": "Fast",
-  "composerExecFastOnHint": "Fast mode active · keeps current reasoning effort",
-  "composerExecFastUnsupported": "Fast mode is not available for this model",
-  "composerExecFavorites": "Favorites",
-  "composerExecLabel": "Session execution settings",
-  "composerExecModelEmpty": "No matching models",
-  "composerExecPinFavorite": "Favorite {label}",
-  "composerExecProviderCount": "{count} models",
-  "composerExecProviderScrollDown": "Scroll providers down",
-  "composerExecProviderScrollUp": "Scroll providers up",
-  "composerExecSelectModel": "Select model",
-  "composerExecSpeedLabel": "Speed tier",
-  "composerExecSpeedStandard": "Standard",
-  "composerExecSpeedUltrafast": "Ultrafast",
-  "composerExecUltrafastOnHint": "Ultrafast active · maximum token speed, keeps current reasoning effort",
-  "composerExecUnpinFavorite": "Unfavorite {label}",
-  "composerExpand": "Expand composer",
-  "composerGoalBudgetLabel": "Budget",
-  "composerGoalCancel": "Cancel goal",
-  "composerGoalClear": "Clear",
-  "composerGoalClose": "Close goal panel",
-  "composerGoalLabel": "Goal",
-  "composerGoalMetricElapsed": "Elapsed",
-  "composerGoalMetricRounds": "Rounds",
-  "composerGoalMetricUsage": "Usage",
-  "composerGoalPause": "Pause",
-  "composerGoalResume": "Resume",
-  "composerGoalStatusActive": "Active",
-  "composerGoalStatusCompleted": "Completed",
-  "composerGoalStatusPaused": "Paused",
-  "composerGoalStatusStopped": "Stopped",
-  "composerLabel": "Message composer",
-  "composerModelLabel": "Model",
-  "composerModelSearch": "Search models…",
-  "composerOrchBarrierBadge": "Hard barrier",
-  "composerOrchBarrierDesc": "Runs {label} after prior turns finish. Turns cannot merge across this gate.",
-  "composerOrchBarrierTitle": "Compaction barrier",
-  "composerOrchCancelBtn": "Esc · Cancel",
-  "composerOrchCancelCheckout": "Cancel edit and restore",
-  "composerOrchCheckout": "Withdraw to edit",
-  "composerOrchClearAll": "Clear all",
-  "composerOrchCommitBtn": "Enter · Save",
-  "composerOrchEditingBanner": "Editing turn #{index}",
-  "composerOrchEditingPill": "Editing #{index}",
-  "composerOrchLabel": "Queue",
-  "composerOrchMergeSelected": "Merge selected",
-  "composerOrchMergedBadge": "Merged · {count}",
-  "composerOrchMergedSeam": "Merged in same turn",
-  "composerOrchMore": "Manage queue and batch merge",
-  "composerOrchOverviewTitle": "Queue overview · select to merge",
-  "composerOrchRejectBarrier": "Cannot merge across /compact barrier",
-  "composerOrchRemove": "Remove block",
-  "composerOrchSelectedCount": "{count} selected",
-  "composerOrchSingleBadge": "Queued",
-  "composerOrchSplit": "Split merged turn",
-  "composerOrchStashedHint": "Draft stashed",
-  "composerOrchSteer": "Send immediately",
-  "composerOrchSteerBarrier": "Compact now",
-  "composerOrchSummary": "{turns}t · {messages}m",
-  "composerOrchTurnTitle": "Turn #{index}",
-  "composerPastedDetails": "{lines} lines · {chars} chars",
-  "composerPastedInspect": "Preview pasted text ({lines} lines)",
-  "composerPastedPopoverLabel": "Pasted text preview",
-  "composerPastedRemove": "Remove pasted text ({lines} lines)",
-  "composerPastedRestore": "Restore to editor",
-  "composerPastedTitle": "Pasted text",
-  "composerPermissionLabel": "Permission mode",
-  "composerPinAction": "Pin {label} to toolbar",
-  "composerPlaceholder": "Ask anything, or press Shift+Tab for Plan mode…",
-  "composerPlanMode": "Plan",
-  "composerPlanModeActive": "Plan mode active",
-  "composerPlanModeTooltip": "Plan mode active · Click or press Shift+Tab to exit",
-  "composerPlusMenuLabel": "More actions",
-  "composerSendInterruptAction": "Interrupt and send",
-  "composerSendModeInterrupt": "Interrupt",
-  "composerSendModeInterruptDesc": "Stop the current reply and send immediately",
-  "composerSendModeLabel": "Delivery mode",
-  "composerSendModeQueue": "Queue",
-  "composerSendModeQueueDesc": "Send after the current reply completes",
-  "composerSendModeSteer": "Steer",
-  "composerSendModeSteerDesc": "Deliver at the next safe checkpoint",
-  "composerSendQueueAction": "Queue message",
-  "composerSendSteerAction": "Steer current run",
-  "composerUnpinAction": "Unpin {label} from toolbar",
   "copyCopied": "Copied",
   "copyFailed": "Copy failed",
   "dialogClose": "Close dialog",
@@ -888,7 +330,6 @@
   "diffRevertHint": "Put old lines back in New; changes the in-memory draft",
   "diffTitle": "Diff viewer",
   "diffUnified": "Unified view",
-  "drawerClose": "Close panel",
   "dropzoneAccepted": "Accepted: {accept}",
   "dropzoneAnnounceAddedMany": "{count} files added.",
   "dropzoneAnnounceAddedSingle": "1 file added.",
@@ -904,13 +345,11 @@
   "dropzoneFailedDefault": "Upload failed",
   "dropzoneFailedPrefix": "Failed: {reason}",
   "dropzoneFilesList": "Files",
-  "dropzoneFoldersUnsupported": "Folders cannot be attached. Choose individual files instead.",
-  "dropzoneInvalidClipboardImage": "Clipboard image is invalid or corrupted and could not be attached.",
   "dropzoneLabel": "Add files",
   "dropzoneLimitExceeded": "You can add up to {count} files.",
   "dropzoneLimitExceededSingle": "You can add up to 1 file.",
-  "dropzonePickerUnavailable": "Native file picker is unavailable on this platform; drag files here instead.",
   "dropzonePreparationBusy": "Attachments are busy or this batch is too large. Try fewer files or a smaller image shortly.",
+  "dropzonePickerUnavailable": "Native file picker is unavailable on this platform; drag files here instead.",
   "dropzoneRemove": "Remove",
   "dropzoneRemoveFile": "Remove {name}",
   "dropzoneRetry": "Retry",
@@ -924,32 +363,12 @@
   "dropzoneUploaded": "Uploaded",
   "dropzoneUploading": "Uploading {percent}%",
   "dropzoneUploadingFile": "Uploading {name}",
-  "editableTextCancel": "Cancel editing",
-  "editableTextConfirm": "Confirm text",
-  "editableTextEdit": "Edit text",
-  "envAdd": "Add variable",
-  "envAssignment": "Assignment",
-  "envCancel": "Cancel",
-  "envConflictError": "Name already exists. Nothing was imported.",
-  "envCopy": "Copy .env",
-  "envDuplicateError": "Duplicate name. Use a unique name.",
-  "envEmptyImport": "No variables found. Paste at least one assignment.",
-  "envEscapeError": "Unsupported escape. Check the character after the backslash.",
-  "envIDs": "Each row needs a nonempty, unique stable ID.",
-  "envImport": "Import variables",
-  "envKey": "Variable name",
-  "envLine": "Line",
-  "envNameError": "Use letters, numbers and underscores; start with a letter or underscore.",
-  "envNotAdopted": "Import was not accepted. Your pasted text is unchanged.",
-  "envPaste": "Paste .env",
-  "envPasteHelp": "Import appends to the current variables. Resolve duplicate names or invalid lines first.",
-  "envPasteTitle": "Paste a .env file",
-  "envRemove": "Remove",
-  "envSyntaxError": "Invalid assignment. Use KEY=value and check the quotes.",
-  "envTextError": "Unsupported control character or invalid text.",
-  "envTrailingError": "Unexpected text after the closing quote.",
-  "envUnclosedError": "Unclosed quote.",
-  "envValue": "Variable value",
+  "metricsDetails": "Details",
+  "metricsRequests": "Requests this round · {count}",
+  "metricsRound": "Round {round}",
+  "metricsRoundOutcome": "Round {round} · {outcome}",
+  "metricsSettings": "Displayed metrics",
+  "metricsSpeedBasis": "How speed is measured",
   "executionCompleted": "Completed",
   "executionDisconnected": "Connection interrupted",
   "executionFailed": "Failed",
@@ -986,28 +405,6 @@
   "fileTreeReveal": "Reveal active file",
   "fileTreeSearch": "Search loaded names or paths",
   "fileTreeUnloaded": "Not loaded",
-  "filterAdd condition": "Add filter",
-  "filterBackFields": "Back to fields",
-  "filterChoose a value": "Choose a value",
-  "filterChoose an available operator": "Choose an available operator",
-  "filterClear all": "Clear all",
-  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated",
-  "filterDifferentOperator": "Different predicate",
-  "filterDuplicateField": "Multiple conditions",
-  "filterEnter a value": "Enter a value",
-  "filterField": "Field",
-  "filterField unavailable": "Field unavailable",
-  "filterFiniteChoices": "Requires finite choices",
-  "filterMatch all conditions": "Active filters",
-  "filterMultiple conditions for one field": "Multiple conditions for one field",
-  "filterNeeds attention": "Needs attention",
-  "filterNo conditions": "No filters applied",
-  "filterNoValues": "No available values",
-  "filterRemove": "Remove",
-  "filterThis operator takes no value": "This operator takes no value",
-  "filterUse YYYY-MM-DD": "Use YYYY-MM-DD",
-  "filterValue editor unavailable": "Value editor unavailable",
-  "filterValue unavailable": "Value unavailable",
   "gaugeUnavailable": "Reading unavailable",
   "heatmapEmpty": "No activity data",
   "heatmapLess": "Less",
@@ -1017,18 +414,6 @@
   "heatmapSelected": "Selected date",
   "holdConfirmed": "Confirmed",
   "holdHint": "Hold for {seconds} seconds to confirm. Hold Space or Enter; release or press Escape to cancel.",
-  "imageViewerActual": "1:1",
-  "imageViewerActualHint": "Actual size",
-  "imageViewerClose": "Close image viewer",
-  "imageViewerFit": "Fit",
-  "imageViewerFitHint": "Fit to window",
-  "imageViewerLabel": "Image viewer",
-  "imageViewerLoading": "Loading high-resolution image…",
-  "imageViewerOpen": "Inspect image",
-  "imageViewerOpenNamed": "Inspect image: {title}",
-  "imageViewerUnavailable": "Image unavailable",
-  "imageViewerZoomIn": "Zoom in",
-  "imageViewerZoomOut": "Zoom out",
   "indicatorAccessible": "{label}, {state}",
   "indicatorDone": "Completed",
   "indicatorFailed": "Failed",
@@ -1077,7 +462,6 @@
   "inlineTimeLabel": "Event time",
   "inlineTimeMinutes": "{n}m",
   "inlineTimeNow": "now",
-  "inlineTimePast": "{time}",
   "inlineTimeSoon": "in <1m",
   "inlineTimeUnknown": "Event time unknown",
   "inlineTimeUnknownNow": "Observation time unknown",
@@ -1096,44 +480,10 @@
   "listMore": "{count} more",
   "markdownCopiedSource": "Original Markdown copied",
   "markdownCopySource": "Copy original Markdown",
-  "markdownFind": "Find in document",
   "markdownWrapCode": "Wrap code lines",
-  "messageNavClearSearch": "Clear search",
-  "messageNavClose": "Close turn directory",
-  "messageNavCount": "{count} entries",
-  "messageNavEmpty": "No entries yet",
-  "messageNavIncludeReverted": "Include reverted history",
-  "messageNavIndex": "{indexed} / {total} turns · {saved} saved",
-  "messageNavIndexed": "{indexed} turns indexed",
-  "messageNavLatest": "Return to latest",
-  "messageNavMatches": "{count} matches",
-  "messageNavNoMatches": "No matching entries",
-  "messageNavOpen": "Open turn directory",
-  "messageNavPartial": "{count} entries · loaded history only",
-  "messageNavPartialIndex": "{indexed} turns indexed · partial history",
-  "messageNavPin": "Pin directory",
-  "messageNavPlaceholder": "Find a prompt, chapter, or enter #turn",
-  "messageNavRefresh": "Refresh directory",
-  "messageNavRefreshing": "Refreshing directory…",
-  "messageNavReverted": "Reverted",
-  "messageNavSearch": "Search conversation",
-  "messageNavTitle": "Turns & chapters",
-  "metricsDetails": "Details",
-  "metricsRequests": "Requests this round · {count}",
-  "metricsRound": "Round {round}",
-  "metricsRoundOutcome": "Round {round} · {outcome}",
-  "metricsSettings": "Displayed metrics",
-  "metricsSpeedBasis": "How speed is measured",
   "modeHint": "{current} → {next}",
   "modeSwitch": "{current}, switch to {next}",
   "notificationClose": "Close notification",
-  "paginationLabel": "Pagination",
-  "paginationLoadMore": "Load more",
-  "paginationNext": "Next page",
-  "paginationPage": "Page {page}",
-  "paginationPrevious": "Previous page",
-  "paginationStatusTotal": "Page {page} · {pageSize} per page · {loaded} loaded · {total} total",
-  "paginationStatusUnknown": "Page {page} · {pageSize} per page · {loaded} loaded · Total unknown",
   "paletteEmpty": "No matching commands",
   "paletteLoading": "Loading commands…",
   "paletteNavigate": "navigate",
@@ -1141,9 +491,6 @@
   "paletteSearch": "search mode",
   "paletteSelect": "select",
   "paletteTitle": "Command palette",
-  "panelExpand": "Expand panel",
-  "panelFullTitle": "Show full title: {title}",
-  "panelRestore": "Restore panel",
   "passwordHide": "Hide password",
   "passwordShow": "Show password",
   "pieTotal": "Visible total",
@@ -1155,62 +502,23 @@
   "presenceError": "Connection error",
   "presenceOffline": "Offline",
   "presenceOnline": "Online",
-  "progressRingCount": "{done} / {total}",
-  "progressRingLabel": "Progress",
   "recorderBusy": "Processing",
   "recorderCancel": "Cancel recording",
   "recorderConfirm": "Finish recording",
   "recorderLabel": "Voice recorder",
   "recorderStart": "Start recording",
-  "reorderListEmpty": "No items to reorder",
-  "reorderListHandle": "{title}, item {position} of {total}",
-  "reorderListHandleHint": "Drag handle or press Up and Down arrow keys to reorder",
-  "reorderListLabel": "Reorderable list",
-  "reorderListMoved": "{title} moved to item {position} of {total}",
-  "reorderListUntitled": "Item {position}",
   "saveConfirmed": "Confirmed",
   "saveFailed": "Save failed · changes retained",
   "saveSaving": "Saving · awaiting receipt",
   "saveUnchanged": "Unchanged",
   "saveUnknown": "Result unknown · reconcile before continuing",
   "saveUnsaved": "Unsaved changes",
-  "searchResultsBack": "← Search results",
-  "searchResultsCount": "%d matches for “%s”",
-  "searchResultsEdited": "Input changed · Results for “%s”",
-  "searchResultsEmpty": "No matching text. Try another query.",
-  "searchResultsKeys": "↓ Results   ↑ ↓ Browse   Enter Preview   Esc Back   Alt+Enter Open",
-  "searchResultsKeysList": "↓ Results   ↑ ↓ Browse   Enter Preview",
-  "searchResultsKeysOpen": "Alt+Enter Open",
-  "searchResultsKeysPreview": "Esc Results",
-  "searchResultsKeysSearch": "Enter Search",
-  "searchResultsLoading": "%d matches · Searching “%s”…",
-  "searchResultsMatches": "Text matches",
-  "searchResultsNext": "Next match",
-  "searchResultsOpen": "Open source ↗",
-  "searchResultsPartial": "%d matches · Incomplete “%s”",
-  "searchResultsPlaceholder": "Search text or code…",
-  "searchResultsPrevious": "Previous match",
-  "searchResultsQuery": "Search files",
-  "searchResultsReady": "Search within source files",
-  "searchResultsRetry": "Retry search",
-  "searchResultsSearch": "Search",
-  "searchResultsSearching": "Searching “%s”…",
-  "searchResultsSelect": "Select a match to read its source.",
   "selectClear": "Clear selection",
   "selectEmpty": "No matching options",
   "selectLoading": "Loading options…",
   "selectOpen": "Toggle options",
   "selectPlaceholder": "Select…",
   "selectRemove": "Remove {label}",
-  "selectionBarAnnounce": "{count} {noun} selected",
-  "selectionBarClear": "Clear selection",
-  "selectionBarItem": "item",
-  "selectionBarItems": "items",
-  "selectionBarLabel": "Selection actions",
-  "sendButtonEmpty": "Type a message before sending",
-  "sendButtonSend": "Send",
-  "sendButtonStop": "Stop",
-  "sendButtonSubmitting": "Sending",
   "sessionAgents": "Main session idle; known subtasks are running",
   "sessionError": "Known execution error",
   "sessionIdle": "Idle, round finished or interrupted",
@@ -1222,43 +530,9 @@
   "sessionUnread": "Idle with unread replies",
   "sessionWaiting": "A question or approval needs attention; execution may continue",
   "sessionWithUnread": "{status} · Unread replies",
-  "settingsCollapse": "Collapse",
-  "settingsExpand": "Expand",
-  "settingsModified": "Modified",
-  "settingsPin": "Pin preview to top",
-  "settingsPinShort": "Pin",
-  "settingsPinnedShort": "Pinned",
-  "settingsReset": "Reset to default",
-  "settingsResetCount": "Reset ({count})",
-  "settingsResetShort": "Reset",
-  "settingsUnpin": "Unpin preview",
-  "shortcutCancel": "Cancel",
-  "shortcutCancelRecording": "Cancel recording",
-  "shortcutClear": "Clear shortcut",
-  "shortcutCleared": "Shortcut cleared",
-  "shortcutConflict": "Already used by {action}",
-  "shortcutConflictScope": "Already used by {action} ({scope})",
-  "shortcutKeepCurrent": "Keep current",
-  "shortcutLabel": "Keyboard shortcut",
-  "shortcutModifierRequired": "Include a modifier key, or press F1–F12",
-  "shortcutPlaceholder": "Record shortcut",
-  "shortcutRecordedAnnounce": "Recorded {shortcut}",
-  "shortcutRecording": "Press keys…",
-  "shortcutRecordingAnnounce": "Recording shortcut. Press Escape to cancel.",
-  "shortcutReservedBrowser": "Browsers commonly intercept this shortcut",
-  "shortcutReservedSystem": "Reserved by the operating system",
-  "shortcutReset": "Reset shortcut",
-  "shortcutUnassigned": "Unassigned",
-  "shortcutUseAnyway": "Use anyway",
   "skeletonLoading": "Loading content",
   "sliderNumberInvalid": "Enter a valid value from {min} to {max}.",
   "sliderNumberStepInvalid": "Enter a valid value from {min} to {max}, in steps of {step}.",
-  "sparklineEmpty": "No samples",
-  "speechBubbleAttachments": "{count, plural, one {# attachment} other {# attachments}}",
-  "speechBubbleLess": "Show less",
-  "speechBubbleMore": "Read more",
-  "speechBubbleMoreContent": "Show all",
-  "spinnerLoading": "Loading",
   "spoilerHide": "Hide {label}",
   "spoilerLabel": "Hidden text",
   "spoilerShow": "Show {label}",
@@ -1268,38 +542,12 @@
   "switchCheck": "Check save result",
   "switchNotLoaded": "Current setting has not been loaded",
   "switchRetry": "Retry save",
-  "tableEmpty": "No data",
+  "tabsScrollBack": "Scroll to earlier tabs",
+  "tabsScrollForward": "Scroll to later tabs",
   "tabsAdd": "Add tab",
   "tabsClose": "Close {label}",
   "tabsLabel": "Content tabs",
-  "tabsScrollBack": "Scroll to earlier tabs",
-  "tabsScrollForward": "Scroll to later tabs",
   "tagClose": "Remove {label}",
-  "tagInputCreate": "Create “{label}”",
-  "tagInputDuplicate": "{label} is already added.",
-  "taskMonitorActionDismiss": "Dismiss task: {title}",
-  "taskMonitorActionOpen": "View output: {title}",
-  "taskMonitorActionStop": "Stop task: {title}",
-  "taskMonitorClearFinished": "Clear finished",
-  "taskMonitorClose": "Close background tasks",
-  "taskMonitorEmpty": "No background tasks",
-  "taskMonitorExpandAll": "View all in sidebar",
-  "taskMonitorFailedCount": "{failed} failed",
-  "taskMonitorKindAgent": "Subagent",
-  "taskMonitorKindBuild": "Build",
-  "taskMonitorKindCommand": "Command",
-  "taskMonitorKindSchedule": "Schedule",
-  "taskMonitorRowAccessible": "{title}, {kind}, {status}",
-  "taskMonitorRunningCount": "{running} running",
-  "taskMonitorRunningOfTotal": "{running} running · {total} total",
-  "taskMonitorStatusCanceled": "Canceled",
-  "taskMonitorStatusCompleted": "Completed",
-  "taskMonitorStatusFailed": "Failed",
-  "taskMonitorStatusRunning": "Running",
-  "taskMonitorStatusWaiting": "Waiting",
-  "taskMonitorTitle": "Background tasks",
-  "taskMonitorTotalCount": "{total} tasks",
-  "taskMonitorWaitingCount": "{waiting} waiting",
   "terrainBusiest": "Busiest day",
   "terrainCoverage": "{count}/168 known hours · hatching means missing",
   "terrainEmpty": "No hourly data",
@@ -1331,24 +579,6 @@
   "timerRunning": "Running",
   "timerStart": "Start timer",
   "timerUnknown": "Unavailable",
-  "todoAllDone": "All done",
-  "todoClose": "Close todos",
-  "todoCompleted": "Completed",
-  "todoCount": "{done} of {total} completed",
-  "todoEmpty": "No execution steps yet",
-  "todoItem": "{title}, {status}",
-  "todoPending": "Pending",
-  "todoRunning": "In progress",
-  "todoTitle": "Todos",
-  "todoUnknown": "Unknown status",
-  "todoUpdating": "Updating plan…",
-  "toolbarLabel": "Toolbar",
-  "toolbarMore": "More actions",
-  "toolbarMoreAttention": "Contains actions with active status or notifications",
-  "treeTableLoad": "Load children",
-  "treeTableLoading": "Loading children…",
-  "treeTableRetry": "Retry loading",
-  "treeTableSelectRow": "Select {name}",
   "undoAction": "Undo {action}",
   "undoBusy": "Working",
   "undoFailure": "Failed, retry",
@@ -1366,37 +596,807 @@
   "usageEstimates": "Readable composition · estimated",
   "usageFree": "Free",
   "usageMismatch": "Breakdown differs from total; the bar shows total usage only.",
+  "usageUnidentifiedSegments": "Categories could not be identified. The bar shows total usage only.",
   "usageNear": "Approaching the limit",
   "usageNotComparable": "Categories cannot be combined into a ratio; values remain available.",
-  "usageObservedBudget": "Window budget",
-  "usageObservedOver": "Observed usage exceeds the context window.",
   "usageOver": "{amount} over limit · marker shows the limit",
-  "usageReadableComposition": "Readable composition · Estimated",
-  "usageReadableCompositionCaption": "Readable mix · Estimate",
-  "usageReadableUnavailable": "Readable composition unavailable; supplied categories are retained.",
-  "usageReadableWindowShare": "{percent} of window",
   "usageRemaining": "{amount} remaining",
   "usageTotalCaption": "of {limit} · {percent} used",
-  "usageUnidentifiedSegments": "Categories could not be identified. The bar shows total usage only.",
   "usageUnknown": "Usage unavailable",
   "usageUnknownValue": "—",
   "usageUsed": "used",
-  "usageWindowShare": "Of window",
   "windowAvailable": "{amount} available",
   "windowCancelled": "Compaction cancelled",
   "windowCategories": "Context categories",
   "windowCell": "About {amount} per cell",
   "windowCellUnknown": "Distribution unknown",
+  "windowSummarizing": "Summarizing…",
   "windowCompact": "Compact context",
   "windowCompacting": "Compacting",
   "windowCompleted": "Context compacted",
   "windowDone": "Compacted",
   "windowFailed": "Compaction failed",
-  "windowLastCompaction": "Last compaction: {receipt}",
   "windowMismatch": "Categories do not match the total; the grid shows total usage.",
   "windowOver": "Usage exceeds the context window; the grid shows window capacity.",
+  "windowLastCompaction": "Last compaction: {receipt}",
   "windowReleased": "Freed {amount}",
   "windowRunning": "Summarizing older messages",
-  "windowSummarizing": "Summarizing…",
-  "windowThreshold": "Compaction threshold: {percent}%"
+  "windowThreshold": "Compaction threshold: {percent}%",
+  "tagInputDuplicate": "{label} is already added.",
+  "@tagInputDuplicate": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListEmpty": {
+    "description": "Fallback empty-state caption when a reorderable list has zero items."
+  },
+  "@reorderListHandle": {
+    "description": "Accessible name of a reorder grip handle combining item title and 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListHandleHint": {
+    "description": "Accessible description on an active reorder grip handle."
+  },
+  "@reorderListLabel": {
+    "description": "Default accessible label for a reorderable priority list."
+  },
+  "@reorderListMoved": {
+    "description": "Live announcement emitted when an item moves to a new 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListUntitled": {
+    "description": "Fallback item name when Title is empty.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "reorderListEmpty": "No items to reorder",
+  "reorderListHandle": "{title}, item {position} of {total}",
+  "reorderListHandleHint": "Drag handle or press Up and Down arrow keys to reorder",
+  "reorderListLabel": "Reorderable list",
+  "reorderListMoved": "{title} moved to item {position} of {total}",
+  "reorderListUntitled": "Item {position}",
+  "sparklineEmpty": "No samples",
+  "shortcutCancel": "Cancel",
+  "shortcutCancelRecording": "Cancel recording",
+  "shortcutClear": "Clear shortcut",
+  "shortcutCleared": "Shortcut cleared",
+  "shortcutConflict": "Already used by {action}",
+  "shortcutConflictScope": "Already used by {action} ({scope})",
+  "shortcutKeepCurrent": "Keep current",
+  "shortcutLabel": "Keyboard shortcut",
+  "shortcutModifierRequired": "Include a modifier key, or press F1–F12",
+  "shortcutPlaceholder": "Record shortcut",
+  "shortcutRecordedAnnounce": "Recorded {shortcut}",
+  "shortcutRecording": "Press keys…",
+  "shortcutRecordingAnnounce": "Recording shortcut. Press Escape to cancel.",
+  "shortcutReservedBrowser": "Browsers commonly intercept this shortcut",
+  "shortcutReservedSystem": "Reserved by the operating system",
+  "shortcutReset": "Reset shortcut",
+  "shortcutUnassigned": "Unassigned",
+  "shortcutUseAnyway": "Use anyway",
+  "editableTextConfirm": "Confirm text",
+  "editableTextCancel": "Cancel editing",
+  "editableTextEdit": "Edit text",
+  "filterAdd condition": "Add filter",
+  "filterClear all": "Clear all",
+  "filterRemove": "Remove",
+  "filterField": "Field",
+  "filterMatch all conditions": "Active filters",
+  "filterNo conditions": "No filters applied",
+  "filterNeeds attention": "Needs attention",
+  "filterField unavailable": "Field unavailable",
+  "filterChoose an available operator": "Choose an available operator",
+  "filterThis operator takes no value": "This operator takes no value",
+  "filterEnter a value": "Enter a value",
+  "filterUse YYYY-MM-DD": "Use YYYY-MM-DD",
+  "filterChoose a value": "Choose a value",
+  "filterValue unavailable": "Value unavailable",
+  "filterValue editor unavailable": "Value editor unavailable",
+  "filterBackFields": "Back to fields",
+  "filterNoValues": "No available values",
+  "filterDuplicateField": "Multiple conditions",
+  "filterFiniteChoices": "Requires finite choices",
+  "filterDifferentOperator": "Different predicate",
+  "filterMultiple conditions for one field": "Multiple conditions for one field",
+  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated",
+  "@toolbarLabel": {
+    "description": "Default accessible label for an adaptive toolbar when no explicit label is supplied."
+  },
+  "@toolbarMore": {
+    "description": "Default accessible label and tooltip for the trailing overflow menu trigger."
+  },
+  "@toolbarMoreAttention": {
+    "description": "Accessible description on the overflow trigger when hidden items carry active status or notification badges."
+  },
+  "toolbarLabel": "Toolbar",
+  "toolbarMore": "More actions",
+  "toolbarMoreAttention": "Contains actions with active status or notifications",
+  "tagInputCreate": "Create “{label}”",
+  "@tagInputCreate": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "drawerClose": "Close panel",
+  "panelFullTitle": "Show full title: {title}",
+  "panelExpand": "Expand panel",
+  "panelRestore": "Restore panel",
+  "markdownFind": "Find in document",
+  "imageViewerLabel": "Image viewer",
+  "imageViewerOpen": "Inspect image",
+  "imageViewerOpenNamed": "Inspect image: {title}",
+  "imageViewerClose": "Close image viewer",
+  "imageViewerZoomIn": "Zoom in",
+  "imageViewerZoomOut": "Zoom out",
+  "imageViewerFit": "Fit",
+  "imageViewerFitHint": "Fit to window",
+  "imageViewerActual": "1:1",
+  "imageViewerActualHint": "Actual size",
+  "imageViewerLoading": "Loading high-resolution image…",
+  "imageViewerUnavailable": "Image unavailable",
+  "@paginationLabel": {
+    "description": "Default accessible name for a pagination navigation landmark."
+  },
+  "@paginationPage": {
+    "description": "Accessible name for a 1-based page button.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationStatusTotal": {
+    "description": "Collection pagination status readout when total count is known.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "page": {
+        "type": "int"
+      },
+      "pageSize": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationStatusUnknown": {
+    "description": "Collection pagination status readout when total count is unknown.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "page": {
+        "type": "int"
+      },
+      "pageSize": {
+        "type": "int"
+      }
+    }
+  },
+  "paginationLabel": "Pagination",
+  "paginationLoadMore": "Load more",
+  "paginationNext": "Next page",
+  "paginationPage": "Page {page}",
+  "paginationPrevious": "Previous page",
+  "paginationStatusTotal": "Page {page} · {pageSize} per page · {loaded} loaded · {total} total",
+  "paginationStatusUnknown": "Page {page} · {pageSize} per page · {loaded} loaded · Total unknown",
+  "searchResultsQuery": "Search files",
+  "searchResultsPlaceholder": "Search text or code…",
+  "searchResultsSearch": "Search",
+  "searchResultsReady": "Search within source files",
+  "searchResultsCount": "%d matches for “%s”",
+  "searchResultsLoading": "%d matches · Searching “%s”…",
+  "searchResultsEdited": "Input changed · Results for “%s”",
+  "searchResultsEmpty": "No matching text. Try another query.",
+  "searchResultsRetry": "Retry search",
+  "searchResultsMatches": "Text matches",
+  "searchResultsBack": "← Search results",
+  "searchResultsOpen": "Open source ↗",
+  "searchResultsSelect": "Select a match to read its source.",
+  "searchResultsKeys": "↓ Results   ↑ ↓ Browse   Enter Preview   Esc Back   Alt+Enter Open",
+  "searchResultsPrevious": "Previous match",
+  "searchResultsNext": "Next match",
+  "searchResultsPartial": "%d matches · Incomplete “%s”",
+  "searchResultsSearching": "Searching “%s”…",
+  "searchResultsKeysSearch": "Enter Search",
+  "searchResultsKeysList": "↓ Results   ↑ ↓ Browse   Enter Preview",
+  "searchResultsKeysPreview": "Esc Results",
+  "searchResultsKeysOpen": "Alt+Enter Open",
+  "@selectionBarAnnounce": {
+    "description": "Accessible count announcement after the host selection changes; the number and noun are host facts.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "noun": {
+        "type": "String"
+      }
+    }
+  },
+  "@selectionBarClear": {
+    "description": "Accessible name and tooltip of the selection-clearing icon button."
+  },
+  "@selectionBarItem": {
+    "description": "Default singular noun for the selected objects."
+  },
+  "@selectionBarItems": {
+    "description": "Default plural noun for the selected objects."
+  },
+  "@selectionBarLabel": {
+    "description": "Accessible name of the contextual selection action toolbar."
+  },
+  "selectionBarAnnounce": "{count} {noun} selected",
+  "selectionBarClear": "Clear selection",
+  "selectionBarItem": "item",
+  "selectionBarItems": "items",
+  "selectionBarLabel": "Selection actions",
+  "inlineTimePast": "{time}",
+  "calendarReelTimeLabel": "Time",
+  "calendarReelTimePlaceholder": "Select time",
+  "calendarReelTimeClear": "Clear time",
+  "capacityCompositionUnknown": "Category composition unavailable",
+  "capacityOver": "Above window capacity; fill stops at its boundary.",
+  "capacityRead": "View full context",
+  "capacityRemaining": "Remaining",
+  "capacityTitle": "Context window",
+  "capacityTrigger": "Context capacity {percent}",
+  "capacityUnknown": "Occupancy unavailable",
+  "capacityUsed": "Used",
+  "capacityWindow": "Window",
+  "capacityWindowShare": "{percent} of window",
+  "todoTitle": "Todos",
+  "todoAllDone": "All done",
+  "todoCount": "{done} of {total} completed",
+  "todoClose": "Close todos",
+  "todoUpdating": "Updating plan…",
+  "todoEmpty": "No execution steps yet",
+  "todoPending": "Pending",
+  "todoRunning": "In progress",
+  "todoCompleted": "Completed",
+  "todoUnknown": "Unknown status",
+  "todoItem": "{title}, {status}",
+  "spinnerLoading": "Loading",
+  "progressRingLabel": "Progress",
+  "@progressRingCount": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "progressRingCount": "{done} / {total}",
+  "@sendButtonSend": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonSend": "Send",
+  "@sendButtonStop": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonStop": "Stop",
+  "@sendButtonSubmitting": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonSubmitting": "Sending",
+  "@sendButtonEmpty": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonEmpty": "Type a message before sending",
+  "speechBubbleMore": "Read more",
+  "speechBubbleLess": "Show less",
+  "speechBubbleAttachments": "{count, plural, one {# attachment} other {# attachments}}",
+  "speechBubbleMoreContent": "Show all",
+  "messageNavSearch": "Search conversation",
+  "messageNavPlaceholder": "Find a prompt, chapter, or enter #turn",
+  "messageNavCount": "{count} entries",
+  "messageNavPartial": "{count} entries · loaded history only",
+  "messageNavEmpty": "No entries yet",
+  "messageNavMatches": "{count} matches",
+  "messageNavClearSearch": "Clear search",
+  "messageNavReverted": "Reverted",
+  "@messageNavMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageNavNoMatches": "No matching entries",
+  "@messageNavCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavPartial": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageNavTitle": "Turns & chapters",
+  "messageNavOpen": "Open turn directory",
+  "messageNavClose": "Close turn directory",
+  "messageNavRefresh": "Refresh directory",
+  "messageNavRefreshing": "Refreshing directory…",
+  "messageNavPin": "Pin directory",
+  "messageNavIncludeReverted": "Include reverted history",
+  "messageNavLatest": "Return to latest",
+  "messageNavIndex": "{indexed} / {total} turns · {saved} saved",
+  "messageNavIndexed": "{indexed} turns indexed",
+  "messageNavPartialIndex": "{indexed} turns indexed · partial history",
+  "@messageNavIndex": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "saved": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavIndexed": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavPartialIndex": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      }
+    }
+  },
+  "usageReadableComposition": "Readable composition · Estimated",
+  "usageReadableCompositionCaption": "Readable mix · Estimate",
+  "usageWindowShare": "Of window",
+  "usageReadableWindowShare": "{percent} of window",
+  "usageReadableUnavailable": "Readable composition unavailable; supplied categories are retained.",
+  "usageObservedOver": "Observed usage exceeds the context window.",
+  "usageObservedBudget": "Window budget",
+  "envCopy": "Copy .env",
+  "envAdd": "Add variable",
+  "envPaste": "Paste .env",
+  "envKey": "Variable name",
+  "envValue": "Variable value",
+  "envRemove": "Remove",
+  "envPasteTitle": "Paste a .env file",
+  "envPasteHelp": "Import appends to the current variables. Resolve duplicate names or invalid lines first.",
+  "envCancel": "Cancel",
+  "envImport": "Import variables",
+  "envLine": "Line",
+  "envAssignment": "Assignment",
+  "envNameError": "Use letters, numbers and underscores; start with a letter or underscore.",
+  "envDuplicateError": "Duplicate name. Use a unique name.",
+  "envTextError": "Unsupported control character or invalid text.",
+  "envSyntaxError": "Invalid assignment. Use KEY=value and check the quotes.",
+  "envConflictError": "Name already exists. Nothing was imported.",
+  "envEmptyImport": "No variables found. Paste at least one assignment.",
+  "envIDs": "Each row needs a nonempty, unique stable ID.",
+  "envUnclosedError": "Unclosed quote.",
+  "envEscapeError": "Unsupported escape. Check the character after the backslash.",
+  "envTrailingError": "Unexpected text after the closing quote.",
+  "envNotAdopted": "Import was not accepted. Your pasted text is unchanged.",
+  "settingsReset": "Reset to default",
+  "settingsResetShort": "Reset",
+  "settingsResetCount": "Reset ({count})",
+  "settingsPin": "Pin preview to top",
+  "settingsUnpin": "Unpin preview",
+  "settingsPinShort": "Pin",
+  "settingsPinnedShort": "Pinned",
+  "settingsModified": "Modified",
+  "settingsExpand": "Expand",
+  "settingsCollapse": "Collapse",
+  "dropzoneFoldersUnsupported": "Folders cannot be attached. Choose individual files instead.",
+  "dropzoneInvalidClipboardImage": "Clipboard image is invalid or corrupted and could not be attached.",
+  "capacityAvailable": "Remaining",
+  "capacityCollapseDetails": "Hide details",
+  "capacityCompact": "Compact context",
+  "capacityCompacting": "Compacting…",
+  "capacityCompactingTooltip": "Compacting context…",
+  "capacityContextLabel": "Context",
+  "capacityExpandDetails": "Details",
+  "capacityOverBadge": "Over limit",
+  "composerLabel": "Message composer",
+  "composerPlaceholder": "Ask anything, or press Shift+Tab for Plan mode…",
+  "composerExpand": "Expand composer",
+  "composerCollapse": "Collapse composer",
+  "composerPlanMode": "Plan",
+  "composerPlanModeActive": "Plan mode active",
+  "composerPlanModeTooltip": "Plan mode active · Click or press Shift+Tab to exit",
+  "composerSendModeLabel": "Delivery mode",
+  "composerSendModeQueue": "Queue",
+  "composerSendModeQueueDesc": "Send after the current reply completes",
+  "composerSendModeSteer": "Steer",
+  "composerSendModeSteerDesc": "Deliver at the next safe checkpoint",
+  "composerSendModeInterrupt": "Interrupt",
+  "composerSendModeInterruptDesc": "Stop the current reply and send immediately",
+  "composerSendQueueAction": "Queue message",
+  "composerSendSteerAction": "Steer current run",
+  "composerSendInterruptAction": "Interrupt and send",
+  "@composerCompletionRemoveRef": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCompletionPopupLabel": "Completion suggestions",
+  "composerCompletionAll": "All",
+  "composerCompletionFiles": "Files & folders",
+  "composerCompletionFileCategory": "Files",
+  "composerCompletionFolderCategory": "Folders",
+  "composerCompletionEntities": "Entities",
+  "composerCompletionSkills": "Skills",
+  "composerCompletionCommands": "Commands",
+  "composerCompletionModels": "Models & channels",
+  "composerCompletionSessions": "Recent sessions",
+  "composerCompletionLoading": "Loading suggestions…",
+  "composerCompletionEmpty": "No matching items",
+  "composerCompletionVariantHint": "Tab variant",
+  "composerCompletionFolderDrillHint": "Tab open · Enter select",
+  "composerCompletionOpenFolder": "Open folder",
+  "composerCompletionRemoveRef": "Remove {label}",
+  "@composerAttachmentInspectImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRetry": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedDetails": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      },
+      "chars": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedInspect": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedRemove": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "composerDropFiles": "Drop files to attach",
+  "composerAttachmentInspectImage": "Inspect image {name}",
+  "composerAttachmentRemove": "Remove {name}",
+  "composerAttachmentRemoveTip": "Remove",
+  "composerAttachmentRetry": "Retry {name}",
+  "composerAttachmentDismissError": "Dismiss attachment notice",
+  "composerAttachmentPreparing": "Preparing attachments…",
+  "composerPastedTitle": "Pasted text",
+  "composerPastedDetails": "{lines} lines · {chars} chars",
+  "composerPastedInspect": "Preview pasted text ({lines} lines)",
+  "composerPastedRemove": "Remove pasted text ({lines} lines)",
+  "composerPastedRestore": "Restore to editor",
+  "composerPastedPopoverLabel": "Pasted text preview",
+  "@composerPinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerUnpinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerPlusMenuLabel": "More actions",
+  "composerPinAction": "Pin {label} to toolbar",
+  "composerUnpinAction": "Unpin {label} from toolbar",
+  "composerPermissionLabel": "Permission mode",
+  "composerModelLabel": "Model",
+  "composerModelSearch": "Search models…",
+  "composerEffortLabel": "Reasoning effort",
+  "composerExecLabel": "Session execution settings",
+  "composerExecFast": "Fast",
+  "composerExecFastOnHint": "Fast mode active · keeps current reasoning effort",
+  "composerExecFastUnsupported": "Fast mode is not available for this model",
+  "composerExecEffortHint": "Drag or use arrow keys to adjust reasoning depth",
+  "composerExecEffortUnsupported": "This model adjusts reasoning automatically",
+  "composerExecModelEmpty": "No matching models",
+  "composerExecSelectModel": "Select model",
+  "composerExecFavorites": "Favorites",
+  "composerExecAllProviders": "All providers",
+  "composerExecPinFavorite": "Favorite {label}",
+  "@composerExecPinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecUnpinFavorite": "Unfavorite {label}",
+  "@composerExecUnpinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderCount": "{count} models",
+  "@composerExecProviderCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderScrollUp": "Scroll providers up",
+  "composerExecProviderScrollDown": "Scroll providers down",
+  "composerExecSpeedLabel": "Speed tier",
+  "composerExecSpeedStandard": "Standard",
+  "composerExecSpeedUltrafast": "Ultrafast",
+  "composerExecUltrafastOnHint": "Ultrafast active · maximum token speed, keeps current reasoning effort",
+  "composerOrchLabel": "Queue",
+  "composerOrchSummary": "{turns}t · {messages}m",
+  "@composerOrchSummary": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchMore": "Manage queue and batch merge",
+  "composerOrchSteer": "Send immediately",
+  "composerOrchSteerBarrier": "Compact now",
+  "composerOrchCheckout": "Withdraw to edit",
+  "composerOrchCancelCheckout": "Cancel edit and restore",
+  "composerOrchSplit": "Split merged turn",
+  "composerOrchRemove": "Remove block",
+  "composerOrchTurnTitle": "Turn #{index}",
+  "@composerOrchTurnTitle": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSingleBadge": "Queued",
+  "composerOrchMergedBadge": "Merged · {count}",
+  "@composerOrchMergedBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBarrierTitle": "Compaction barrier",
+  "composerOrchBarrierBadge": "Hard barrier",
+  "composerOrchBarrierDesc": "Runs {label} after prior turns finish. Turns cannot merge across this gate.",
+  "@composerOrchBarrierDesc": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchMergedSeam": "Merged in same turn",
+  "composerOrchEditingPill": "Editing #{index}",
+  "@composerOrchEditingPill": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchEditingBanner": "Editing turn #{index}",
+  "@composerOrchEditingBanner": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchStashedHint": "Draft stashed",
+  "composerOrchCommitBtn": "Enter · Save",
+  "composerOrchCancelBtn": "Esc · Cancel",
+  "composerOrchOverviewTitle": "Queue overview · select to merge",
+  "composerOrchSelectedCount": "{count} selected",
+  "@composerOrchSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchMergeSelected": "Merge selected",
+  "composerOrchClearAll": "Clear all",
+  "composerOrchRejectBarrier": "Cannot merge across /compact barrier",
+  "composerDockScopeTooltip": "Select attachments and references for next send",
+  "composerDockScopeTitle": "Include in next send",
+  "composerDockToggleAll": "Toggle all",
+  "composerDockDone": "Done",
+  "taskMonitorTitle": "Background tasks",
+  "taskMonitorEmpty": "No background tasks",
+  "taskMonitorRunningCount": "{running} running",
+  "@taskMonitorRunningCount": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorTotalCount": "{total} tasks",
+  "@taskMonitorTotalCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorRunningOfTotal": "{running} running · {total} total",
+  "@taskMonitorRunningOfTotal": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorWaitingCount": "{waiting} waiting",
+  "@taskMonitorWaitingCount": {
+    "placeholders": {
+      "waiting": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorFailedCount": "{failed} failed",
+  "@taskMonitorFailedCount": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorStatusRunning": "Running",
+  "taskMonitorStatusWaiting": "Waiting",
+  "taskMonitorStatusCompleted": "Completed",
+  "taskMonitorStatusFailed": "Failed",
+  "taskMonitorStatusCanceled": "Canceled",
+  "taskMonitorKindCommand": "Command",
+  "taskMonitorKindAgent": "Subagent",
+  "taskMonitorKindBuild": "Build",
+  "taskMonitorKindSchedule": "Schedule",
+  "taskMonitorActionOpen": "View output: {title}",
+  "@taskMonitorActionOpen": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorActionStop": "Stop task: {title}",
+  "@taskMonitorActionStop": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorActionDismiss": "Dismiss task: {title}",
+  "@taskMonitorActionDismiss": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorClearFinished": "Clear finished",
+  "taskMonitorExpandAll": "View all in sidebar",
+  "taskMonitorClose": "Close background tasks",
+  "taskMonitorRowAccessible": "{title}, {kind}, {status}",
+  "@taskMonitorRowAccessible": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "composerGoalLabel": "Goal",
+  "composerGoalStatusActive": "Active",
+  "composerGoalStatusPaused": "Paused",
+  "composerGoalStatusCompleted": "Completed",
+  "composerGoalStatusStopped": "Stopped",
+  "composerGoalPause": "Pause",
+  "composerGoalResume": "Resume",
+  "composerGoalCancel": "Cancel goal",
+  "composerGoalClear": "Clear",
+  "composerGoalClose": "Close goal panel",
+  "composerGoalMetricElapsed": "Elapsed",
+  "composerGoalMetricRounds": "Rounds",
+  "composerGoalMetricUsage": "Usage",
+  "composerGoalBudgetLabel": "Budget",
+  "@treeTableSelectRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tableEmpty": "No data",
+  "treeTableLoad": "Load children",
+  "treeTableLoading": "Loading children…",
+  "treeTableRetry": "Retry loading",
+  "treeTableSelectRow": "Select {name}"
 }

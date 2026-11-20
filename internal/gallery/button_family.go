@@ -28,6 +28,7 @@ type buttonExample struct {
 	Angle                              float32
 	Last                               string
 	LastArgs                           map[string]any
+	LastActionKey                      string
 }
 
 type buttonFamilyDemo struct {
@@ -81,7 +82,11 @@ func (s *State) buttonSpecimen(id, title, description, snippet string, preview f
 		}
 		if d.Last != "" {
 			o.Feedback = func() {
-				ui.Text(c, galleryText(c.Locale(), d.Last, d.LastArgs)).FontSize(theme.FontBody).LineHeight(1.5)
+				args := d.LastArgs
+				if d.LastActionKey != "" {
+					args = map[string]any{"action": galleryText(c.Locale(), d.LastActionKey)}
+				}
+				ui.Text(c, galleryText(c.Locale(), d.Last, args)).FontSize(theme.FontBody).LineHeight(1.5)
 			}
 		}
 		s.documentExample(c, o)
@@ -246,26 +251,35 @@ func buttonAPI(kind string, lang ...string) [][2]string {
 
 func renderButtonFaces(c *ui.Context, d *buttonExample) {
 	for i, item := range []struct {
-		label   string
-		variant uibutton.Variant
-	}{{galleryText(c.Locale(), "renderButtonFaces01"), uibutton.Primary}, {galleryText(c.Locale(), "renderButtonFaces02"), uibutton.Neutral}, {galleryText(c.Locale(), "renderButtonFaces03"), uibutton.Quiet}, {galleryText(c.Locale(), "renderButtonFaces04"), uibutton.Danger}} {
+		labelKey string
+		variant  uibutton.Variant
+	}{
+		{"renderButtonFaces01", uibutton.Primary},
+		{"renderButtonFaces02", uibutton.Neutral},
+		{"renderButtonFaces03", uibutton.Quiet},
+		{"renderButtonFaces04", uibutton.Danger},
+	} {
 		c.Key(i)
 		style := buttonStyle(d)
 		style.Variant = item.variant
-		uibutton.Button(c, item.label, uibutton.ButtonOptions{Style: style}).OnClick(func() {
-			d.Last, d.LastArgs = "renderButtonFaces05", map[string]any{"action": item.label}
+		uibutton.Button(c, galleryText(c.Locale(), item.labelKey), uibutton.ButtonOptions{Style: style}).OnClick(func() {
+			d.Last, d.LastActionKey = "renderButtonFaces05", item.labelKey
 		})
 	}
 }
 
 func renderButtonSizes(c *ui.Context, d *buttonExample) {
 	for i, item := range []struct {
-		label string
-		size  uibutton.Size
-	}{{galleryText(c.Locale(), "renderButtonSizes01"), uibutton.Small}, {galleryText(c.Locale(), "renderButtonSizes02"), uibutton.Medium}, {galleryText(c.Locale(), "renderButtonSizes03"), uibutton.Large}} {
+		labelKey string
+		size     uibutton.Size
+	}{
+		{"renderButtonSizes01", uibutton.Small},
+		{"renderButtonSizes02", uibutton.Medium},
+		{"renderButtonSizes03", uibutton.Large},
+	} {
 		c.Key(i)
-		uibutton.Button(c, item.label, uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Size: item.size}}).OnClick(func() {
-			d.Last, d.LastArgs = "renderButtonSizes04", map[string]any{"action": item.label}
+		uibutton.Button(c, galleryText(c.Locale(), item.labelKey), uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Size: item.size}}).OnClick(func() {
+			d.Last, d.LastActionKey = "renderButtonSizes04", item.labelKey
 		})
 	}
 }

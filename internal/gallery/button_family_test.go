@@ -166,9 +166,7 @@ func TestButton01EnglishPath(t *testing.T) {
 
 	for _, want := range []string{
 		"Text Button",
-		"Trigger an action with clear text across primary, neutral, quiet, and danger emphasis.",
 		"Action hierarchy",
-		"Primary highlights the main commit action",
 		"Sizes",
 		"Disabled",
 		"Interaction contract",
@@ -176,20 +174,33 @@ func TestButton01EnglishPath(t *testing.T) {
 		"Cancel",
 		"Later",
 		"Remove",
-		"Disable this example",
-		"Reduce motion in this example",
+		"Disable buttons",
+		"Reduce motion",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing English Button-01 text %q", want)
+		}
+	}
+	for _, key := range []string{"catalog_button_purpose", "buttonSections02"} {
+		en := galleryText("en", key)
+		if en == galleryText("zh-Hans", key) || !tt.HasText(en) {
+			t.Fatalf("missing translated Button-01 copy for %s", key)
 		}
 	}
 
 	// Click an action and verify English feedback.
 	mustClick(t, tt, "Save")
 	tt.Frame()
-	if !tt.HasText(`Triggered the "Save" example; no real data was changed.`) {
+	if !tt.HasText("You pressed “Save”.") {
 		t.Fatal("missing English action feedback after clicking Save")
 	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("已按下“保存”。") {
+		t.Fatal("switching language left the last action label in English")
+	}
+	tt.SetLocale("en")
+	tt.Frame()
 
 	// Verify TOC navigation works in English.
 	mustClick(t, tt, "Jump to Sizes")
