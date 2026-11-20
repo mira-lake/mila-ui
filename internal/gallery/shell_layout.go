@@ -9,6 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const shellLayoutID = "shell-layout"
+
 type codeLayoutDemo struct {
 	Navigation, Tool             float32
 	NavigationClosed, ToolClosed bool
@@ -121,10 +123,29 @@ split.ShellLayout(c, split.ShellLayoutOptions{
 // A1 is fixed at 52 DIP. B2 floats over B1 without changing its geometry.
 // On a narrow container, explicitly select a WorkbenchPane; retain widths.`
 
+func (s *State) shellLayoutOriginalSize(c *ui.Context) {
+	w, h := c.Size()
+	c.Key("shell-layout-original-size-stage")
+	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
+		s.originalSizeHeader(c, "shell-layout-original-size-back", w, h)
+		c.Key("workbench")
+		ui.Column(c).FillWidth().Grow(1).MinHeight(0).Clip().Children(func() {
+			renderCodeLayout(c, &s.Layouts.Code, w)
+		})
+	})
+	// Let native controls and overlays see Escape before the window shortcut.
+	if c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
+		s.closeOriginalSize()
+	}
+}
+
 func (s *State) codeLayoutSections() []documentSection {
 	d := &s.Layouts.Code
 	return []documentSection{
 		{ID: "usage", Title: layoutCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
+			if s.ComponentsOnly && s.Mode == "" && !s.Browser.ModuleStageOnly {
+				s.originalSizeAction(c, "shell-layout-original-size")
+			}
 			s.documentExample(c, documentExampleOptions{ID: "usage", Label: layoutCopy(c.Locale(), "Usage"), Code: codeLayoutUsage, Preview: func() {
 				stageWidth := width
 				if !s.Browser.ModuleStageOnly {
@@ -147,7 +168,7 @@ func (s *State) codeLayoutSections() []documentSection {
 }
 
 func codeLayoutCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 270, ID: "shell-layout", Name: layoutCopy("zh-Hans", "CodeTitle"), ShortName: layoutCopy("zh-Hans", "CodeTitle"), Purpose: layoutCopy("zh-Hans", "CodePurpose"), NavigationGroup: "editor组件", NavigationModule: "布局默认", Category: "布局与容器", Doc: "docs/components/shell-layout.md", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
+	return CatalogEntry{Index: 270, ID: shellLayoutID, Name: layoutCopy("zh-Hans", "CodeTitle"), ShortName: layoutCopy("zh-Hans", "CodeTitle"), Purpose: layoutCopy("zh-Hans", "CodePurpose"), NavigationGroup: "editor组件", NavigationModule: "布局默认", Category: "布局与容器", Doc: "docs/components/shell-layout.md", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.codeLayoutSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.codeLayoutSections() {

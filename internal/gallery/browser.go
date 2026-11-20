@@ -344,9 +344,15 @@ func (s *State) browserGo(delta int) {
 }
 
 func (s *State) browserView(c *ui.Context) {
-	if s.Browser.OriginalSizeOpen && s.Mode == "" && catalogEntry(s.Page).ID == composerAttachmentsID {
-		s.composerOriginalSize(c)
-		return
+	if s.Browser.OriginalSizeOpen && s.Mode == "" {
+		switch catalogEntry(s.Page).ID {
+		case composerAttachmentsID:
+			s.composerOriginalSize(c)
+			return
+		case shellLayoutID:
+			s.shellLayoutOriginalSize(c)
+			return
+		}
 	}
 	w, h := c.Size()
 	// Keep navigation, the bounded example and its context adjacent. Spare

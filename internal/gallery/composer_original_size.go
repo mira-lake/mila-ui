@@ -1,29 +1,12 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func (s *State) composerOriginalSizeAction(c *ui.Context) {
-	c.Key("composer-original-size")
-	trigger := button.Button(c, galleryText(c.Locale(), "composerOriginalSizeOpen"), button.ButtonOptions{
-		Icon:  icons.Maximize(),
-		Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
-	}).AlignSelf(ui.Start).OnClick(func() {
-		s.Browser.OriginalSizeOpen = true
-	})
-	if s.Browser.RestoreOriginalSizeFocus {
-		s.Browser.RestoreOriginalSizeFocus = false
-		trigger.Focus()
-	}
-}
 
 func (s *State) composerOriginalSize(c *ui.Context) {
 	locale := c.Locale()
@@ -33,28 +16,13 @@ func (s *State) composerOriginalSize(c *ui.Context) {
 		gutter = theme.SpaceControl
 	}
 	d := &s.Composers.AttachmentsForm
-	closeStage := func() {
-		s.Browser.OriginalSizeOpen = false
-		s.Browser.RestoreOriginalSizeFocus = true
-	}
 	var composing bool
 
 	// The detail and stage are mutually exclusive mounts of the same Form.
 	// The detail's tracked scroll and host settings survive on the window model.
 	c.Key("composer-original-size-stage")
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, theme.SpaceControl).
-			Gap(theme.SpaceControl).AlignItems(ui.Center).
-			BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-			c.Key("composer-original-size-back")
-			button.Button(c, galleryText(locale, "composerOriginalSizeBack"), button.ButtonOptions{
-				Icon:  icons.ArrowLeft(),
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-			}).AutoFocus().OnClick(closeStage)
-			ui.Spacer(c)
-			ui.Text(c, fmt.Sprintf("%.0f × %.0f DIP", w, h)).FontSize(theme.FontCaption).
-				FontFeatures("tnum").TextColor(c.Theme().TextMuted).SingleLine()
-		})
+		s.originalSizeHeader(c, "composer-original-size-back", w, h)
 
 		c.Key("conversation")
 		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(theme.SpaceSection, gutter).
@@ -89,6 +57,6 @@ func (s *State) composerOriginalSize(c *ui.Context) {
 	// Window-scope shortcuts run behind native overlay shortcuts. Some hosts
 	// can also deliver Escape alongside preedit; leave that key to the IME.
 	if c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() && !composing {
-		closeStage()
+		s.closeOriginalSize()
 	}
 }
