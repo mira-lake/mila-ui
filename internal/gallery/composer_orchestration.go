@@ -51,6 +51,7 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	d.Composer.ClearDraftAttachments()
 	d.Composer.ClearDraft()
 	d.composerTopTray.reset(locale)
+	d.WorkingSettings = newComposerWorkingSettings()
 	d.PlacementKey = "above"
 	d.composerExecutionSettings.reset()
 	d.Composer.PlanMode = true
@@ -148,6 +149,7 @@ func (d *composerOrchestrationDemo) feedback(locale string) string {
 func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
+	d.WorkingSettings.model, d.WorkingSettings.effort = d.Model, d.Effort
 	t := c.Theme()
 
 	status := composer.StatusIdle
@@ -270,11 +272,17 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 		})
 
 		if !compactPreview {
+			d.WorkingSettings.render(c, &d.composerTopTray)
 			// Interactive workbench controls row
 			c.Key("orch-controls")
 			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Gap(8).Radius(10).
 				Background(t.Surface).Border(1, t.Border.Alpha(.65)).Children(func() {
 				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+					c.Key("working-settings")
+					button.Button(c, composerRailCopy(locale, "WorkingHeading"), button.ButtonOptions{
+						Icon: icons.Settings(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+					}).OnClick(func() { d.WorkingSettings.open = true })
+
 					c.Key("placement-seg")
 					segmented.Segmented(c, &d.PlacementKey, []segmented.SegmentOption{
 						{ID: "above", Label: composerOrchCopy(locale, "PlacementAbove")},

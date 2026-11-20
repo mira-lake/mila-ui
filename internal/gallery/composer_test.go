@@ -549,6 +549,34 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	}
 }
 
+func TestComposerOrchestrationWorkingSettings(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-06")
+	tt := ui.NewTester(s.View, 390, 844)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	clickOriginalSize(t, tt, "Details")
+	if !tt.HasText("Token breakdown") || !tt.HasText("Cache hit rate") {
+		t.Fatal("the narrow WorkingBar lost its full round details")
+	}
+	tt.Key(0, ui.KeyEscape)
+	clickOriginalSize(t, tt, "WorkingBar settings")
+	clickOriginalSize(t, tt, "Elapsed, item 1 of 12")
+	tt.Key(0, ui.KeyDown)
+	clickOriginalSize(t, tt, "WorkingBar · Output speed")
+	settings := s.Composers.OrchestrationForm.WorkingSettings
+	options := settings.metrics("en", settings.snapshot("en").Ref, false, "", false)
+	if len(options.IDs) != 3 || options.IDs[0] != "total" || options.IDs[1] != "elapsed" || options.IDs[2] != "speed" {
+		t.Fatalf("reading settings did not reach the bar: %v", options.IDs)
+	}
+	if len(options.Snapshot.Metrics) != len(workingMetricIDs) {
+		t.Fatal("inline reading choices removed data from Details")
+	}
+}
+
 func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	entry, ok := LookupCatalogCode("Composer-06")
 	if !ok {

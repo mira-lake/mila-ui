@@ -55,6 +55,7 @@ type composerTopTray struct {
 	TaskSeq           int
 	OverflowOpen      bool
 	ShowTaskSidebar   bool
+	WorkingSettings   *composerWorkingSettings
 	LastAction        string
 	LastDetail        string
 }
@@ -426,7 +427,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 	hideVerboseMetrics := compactPreview || (trayW > 0 && trayW < 440)
 	hasUtility := d.hasVisibleUtility()
 	exec, isRunning := d.workingExecution()
-	if !isRunning && exec == working.ExecutionStopped && !hasUtility {
+	if !isRunning && exec == working.ExecutionStopped && !hasUtility && d.WorkingSettings == nil {
 		return
 	}
 
@@ -461,6 +462,17 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 		}
 		if len(ids) == 0 {
 			metrics = nil
+		}
+
+		activity, reduceMotion := d.workingActivity(), compactPreview
+		readings := working.MetricsOptions{
+			Slot: ref, IDs: ids,
+			Snapshot: working.MetricsSnapshot{Ref: ref, Terminal: terminal, Outcome: outcome, Metrics: metrics},
+		}
+		if settings := d.WorkingSettings; settings != nil {
+			readings = settings.metrics(locale, ref, terminal, outcome, compactPreview)
+			activity = working.WorkingActivityVariant(settings.data.activityIndex(5))
+			reduceMotion = reduceMotion || settings.data.Reduced
 		}
 
 		var trailing func(*ui.Context)
@@ -588,20 +600,11 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 			Visible:         true,
 			Docked:          true,
 			Execution:       exec,
-			Activity:        d.workingActivity(),
+			Activity:        activity,
 			AnimateActivity: isRunning,
-			ReduceMotion:    compactPreview,
+			ReduceMotion:    reduceMotion,
 			Trailing:        trailing,
-			MetricsOptions: working.MetricsOptions{
-				Slot: ref,
-				IDs:  ids,
-				Snapshot: working.MetricsSnapshot{
-					Ref:      ref,
-					Terminal: terminal,
-					Outcome:  outcome,
-					Metrics:  metrics,
-				},
-			},
+			MetricsOptions:  readings,
 		})
 	})
 }
@@ -672,9 +675,9 @@ func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string, co
 			entry := d.RailItems[idx]
 			title, _, icon := d.itemMeta(locale, entry.ID)
 			items[idx] = reorderlist.Item{
-				ID:     entry.ID,
-				Title:  title,
-				Icon:   icon,
+				ID:    entry.ID,
+				Title: title,
+				Icon:  icon,
 				Actions: func(c *ui.Context) {
 					c.Key("rail-mode-" + entry.ID)
 					opts := []segmented.SegmentOption{
