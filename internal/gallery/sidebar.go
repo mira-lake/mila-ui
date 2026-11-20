@@ -292,7 +292,7 @@ func sidebarNodeIconExpr(index int, id string) string {
 	}
 	switch id {
 	case "conversation-spacing", "conversation-guide", "conversation-tests", "conversation-performance":
-		return "Codex"
+		return "OpenAI"
 	case "conversation-review", "conversation-release":
 		return "Gemini"
 	case "conversation-notes", "conversation-docs":
@@ -396,7 +396,7 @@ func sidebarFormHeight(index int, compact bool) float32 {
 		// Both groups fit when opened; keep the controls below the preview steady.
 		return 380
 	case projectNavigationFormIndex:
-		return 490
+		return 360
 	default:
 		return 348
 	}
@@ -407,7 +407,7 @@ func sidebarFormWidth(index int) int {
 	case 6, 7:
 		return 384
 	case projectNavigationFormIndex:
-		return 408
+		return 340
 	default:
 		return 344
 	}
@@ -475,7 +475,9 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 		},
 	}
 	if !compact {
-		if index >= 6 {
+		if index == projectNavigationFormIndex {
+			o.ContentPadding = [4]float32{18, 16, 18, 16}
+		} else if index >= 6 {
 			o.ContentPadding = [4]float32{26, 24, 26, 24}
 		} else if index == 5 {
 			o.ContentPadding = [4]float32{10, 14, 10, 14}
@@ -519,9 +521,9 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	if !compact {
 		t := c.Theme()
 		pane.Background(t.Background).Radius(14).BorderWidth(1).BorderColor(t.Border.Alpha(.45))
-		if index >= 6 && theme.ModeOf(t) != theme.AppearanceBlack {
+		if index >= 6 && index != projectNavigationFormIndex && theme.ModeOf(t) != theme.AppearanceBlack {
 			pane.Radius(16).BorderWidth(0)
-		} else if index >= 6 {
+		} else if index >= 6 && index != projectNavigationFormIndex {
 			pane.Radius(16)
 		}
 	}
@@ -603,7 +605,9 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 			fmt.Fprintf(&b, "header := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Icon(c, icons.Layers()).Size(15, 15).AccessHidden(true)\n        ui.Text(c, %q).FontSize(13.5).FontWeight(600)\n    })\n}\nfooter := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(10, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)\n        ui.Text(c, \"v0.8\").FontSize(11.5).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted)\n    })\n}\n\n", navCopy(language, "WorkspaceTitle"), navCopy(language, "ScrollSummary"))
 		}
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, %s, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", nodesExpr, sidebarFormLabel(index, language), d.Disabled)
-		if index >= 6 {
+		if index == projectNavigationFormIndex {
+			b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{18, 16, 18, 16}")
+		} else if index >= 6 {
 			b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{26, 24, 26, 24}")
 		} else if index == 5 {
 			b.WriteString(", ContentPadding: [4]float32{10, 14, 10, 14}, Scroll: &model.Scroll, Header: header, Footer: footer")
@@ -639,8 +643,9 @@ func (s *State) sidebarSections(index int) []documentSection {
 			if index >= 2 && d.Last != "" {
 				feedback = func() {
 					label := navCopy(c.Locale(), "Intent") + " · " + d.Last
-					if index == projectNavigationFormIndex && strings.HasPrefix(d.Last, "home · ") {
-						label = projectNavigationText(c.Locale(), "home")
+					if index == projectNavigationFormIndex {
+						ui.Text(c, projectNavigationFeedback(c.Locale(), d.Last)).FontSize(theme.FontCaption).Role(ui.RoleStatus)
+						return
 					}
 					ui.Text(c, label).FontSize(theme.FontCaption)
 				}

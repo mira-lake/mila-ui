@@ -4,15 +4,42 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestProjectNavigationMatchesModelSelectorProviderIcons(t *testing.T) {
+	providers := composerToolbarExecutionProviders("en")
+	d := newSidebarForm(projectNavigationFormIndex)
+	for _, project := range d.Nodes {
+		for _, conversation := range project.Children {
+			providerID := "codex"
+			switch conversation.ID {
+			case "conversation-review", "conversation-release":
+				providerID = "gemini-pro"
+			case "conversation-notes", "conversation-docs":
+				providerID = "claudeAgent"
+			}
+			index := slices.IndexFunc(providers, func(p composer.ExecutionProvider) bool { return p.ID == providerID })
+			if index < 0 || conversation.Icon != providers[index].Icon {
+				t.Errorf("%s does not use the %s icon from ModelSelector", conversation.ID, providerID)
+			}
+		}
+	}
+	code := sidebarFormCode(projectNavigationFormIndex, &d, "en")
+	if strings.Contains(code, "brands.Codex()") || !strings.Contains(code, "brands.OpenAI()") {
+		t.Fatal("copied usage does not use the OpenAI glyph for Codex")
+	}
+}
 
 func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 	for _, width := range []int{280, 352} {
@@ -32,11 +59,11 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 					t.Fatal("long title lost its full accessible name or single row height")
 				}
 				text, ok := tt.Find(label)
-				if !ok || text.X+text.W > row.Bounds.X+row.Bounds.W-80 {
-					t.Fatal("long title overlaps the reserved status/action area")
+				if !ok || text.X+text.W > row.Bounds.X+row.Bounds.W-40 {
+					t.Fatal("long title overlaps the reserved status area")
 				}
 				shot(t, tt, fmt.Sprintf("long-title-%d-dark-%t", width, dark))
-				x, y := int(row.Bounds.X+row.Bounds.W-62), int(row.Bounds.Y+row.Bounds.H/2)
+				x, y := int(row.Bounds.X+row.Bounds.W-30), int(row.Bounds.Y+row.Bounds.H/2)
 				_, ok = tt.AccessByRole(ui.RoleTreeItem, "展开更多 · 2 · 隐藏的未读会话 · 1")
 				if !ok {
 					t.Fatal("More lost its accessible hidden-unread count")
@@ -56,9 +83,16 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 					t.Fatal("released observation retained a hollow dot or changed the row geometry")
 				}
 				tt.Move(text.X+10, text.Y+text.H/2)
+				hoverText, ok := tt.Find(label)
+				if !ok || hoverText != text {
+					t.Fatalf("long title shifted on hover: before=%+v after=%+v", text, hoverText)
+				}
 				action, ok := tt.Find(projectNavigationText("zh-Hans", "archive") + " · " + label)
-				if !ok || action.X <= text.X+text.W || action.X+action.W > row.Bounds.X+row.Bounds.W {
+				if !ok || action.X <= hoverText.X+hoverText.W || action.X+action.W > row.Bounds.X+row.Bounds.W {
 					t.Fatal("long title displaced or covered the archive action")
+				}
+				if math.Abs(float64(action.X+action.W/2-float32(x))) > 1 {
+					t.Fatalf("archive action and resting status dot do not share a centerline: action=%+v dot=%d", action, x)
 				}
 				shot(t, tt, fmt.Sprintf("long-title-%d-dark-%t-hover", width, dark))
 			})
@@ -407,7 +441,7 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 				t.Fatal("conversation title missing")
 			}
 			icon := ui.Rect{X: text.X - 24, Y: text.Y + (text.H-16)/2, W: 16, H: 16}
-			dot := ui.Rect{X: row.Bounds.X + row.Bounds.W - 68, Y: row.Bounds.Y + row.Bounds.H/2 - 7, W: 12, H: 14}
+			dot := ui.Rect{X: row.Bounds.X + row.Bounds.W - 36, Y: row.Bounds.Y + row.Bounds.H/2 - 7, W: 12, H: 14}
 			pixels := func(r ui.Rect) []byte {
 				var out []byte
 				for y := int(r.Y); y < int(r.Y+r.H); y++ {
@@ -491,6 +525,10 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	if !ok {
 		t.Fatal("hidden unread summary is missing from the more control")
 	}
+	next, ok := tt.AccessByRole(ui.RoleTreeItem, "docs-site")
+	if !ok || next.Bounds.Y-control.Bounds.Y-control.Bounds.H != 12 {
+		t.Fatalf("expected a 12-DIP gap below the expanded project, last=%+v next=%+v", control.Bounds, next.Bounds)
+	}
 	if err := tt.Click(more); err != nil {
 		t.Fatal(err)
 	}
@@ -542,6 +580,11 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	if d.Nodes[0].Expanded || exact(more) {
 		t.Fatal("the group ignored its original disclosure state")
 	}
+	first, firstOK := tt.AccessByRole(ui.RoleTreeItem, "studio-app")
+	next, nextOK := tt.AccessByRole(ui.RoleTreeItem, "docs-site")
+	if !firstOK || !nextOK || next.Bounds.Y-first.Bounds.Y-first.Bounds.H != 6 {
+		t.Fatalf("expected a 6-DIP gap between collapsed projects, first=%+v next=%+v", first.Bounds, next.Bounds)
+	}
 	if err := tt.Click("studio-app"); err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +597,6 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	if exact(more) || exact(projectNavigationText("zh-Hans", "less")) {
 		t.Fatal("show-more control remained at exactly five conversations")
 	}
-	_ = control
 }
 
 func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {

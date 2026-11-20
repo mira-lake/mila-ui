@@ -23,6 +23,10 @@ func (d *sidebarForm) projectNavigationWindow(c *ui.Context) ([]sidebar.SidebarN
 		if project.Open == nil {
 			project.Open = &d.Nodes[i].Expanded
 		}
+		project.Icon = icons.Folder()
+		if *project.Open {
+			project.Icon = icons.FolderOpen()
+		}
 		all := d.ShowAll[projectID]
 		children := project.Children
 		count := len(children)
@@ -75,6 +79,8 @@ for i := range displayNodes {
     project := &displayNodes[i]
     projectID := project.ID
     if project.Open == nil { project.Open = &model.Nodes[i].Expanded }
+    project.Icon = icons.Folder()
+    if *project.Open { project.Icon = icons.FolderOpen() }
     children := project.Children
     all := model.ShowAll[projectID]
     count := len(children)
