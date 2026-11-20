@@ -2,12 +2,46 @@ package gallery
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestExpandableTextOLEDPreviewSurface(t *testing.T) {
+	routes := []string{"#components?q=ExpandableText-01", "#components/module/expandable-text"}
+	for index := range expandableTextIDs {
+		routes = append(routes, fmt.Sprintf("#components/ExpandableText-%02d", index+1))
+	}
+	for _, route := range routes {
+		t.Run(route, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+			s.RestoreBrowserLocation(route)
+			tt := ui.NewTester(s.View, 1280, 900)
+			more, less := galleryText(s.locale, "etMore"), galleryText(s.locale, "etLess")
+			checkSurface := func(label string) {
+				t.Helper()
+				b, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing disclosure %q", label)
+				}
+				if got := tt.Image().RGBAAt(int(b.X+b.W+8), int(b.Y+b.H/2)); got != (color.RGBA{A: 255}) {
+					t.Errorf("preview surface beside %q = %v, want opaque black", label, got)
+				}
+			}
+			checkSurface(more)
+			mustClick(t, tt, more)
+			tt.Advance(time.Second)
+			checkSurface(less)
+		})
+	}
+}
 
 func TestExpandableTextGalleryRoutesSettle(t *testing.T) {
 	const catalog = "#components?q=ExpandableText-01"

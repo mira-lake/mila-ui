@@ -35,7 +35,7 @@ func (s expandableTextSettings) width() int {
 }
 
 func renderExpandableText(c *ui.Context, index int) {
-	renderExpandableTextConfigured(c, index, expandableTextSettings{Duration: expandableTextDefaultDuration}, browserCatalogSurface(c.Theme().Dark))
+	renderExpandableTextConfigured(c, index, expandableTextSettings{Duration: expandableTextDefaultDuration}, browserPreviewSurface(c.Theme(), browserCatalogSurface))
 }
 
 func renderExpandableTextConfigured(c *ui.Context, index int, settings expandableTextSettings, background ui.Color) {
@@ -75,7 +75,10 @@ func expandableTextSourceSettings(index int, language string, settings expandabl
 	light, dark := browserStageColor(false), browserStageColor(true)
 	return fmt.Sprintf(`// Match the fade to the opaque surface hosting the text.
 background := ui.RGB(%d, %d, %d)
-if c.Theme().Dark {
+switch theme.ModeOf(c.Theme()) {
+case theme.AppearanceBlack:
+    background = c.Theme().Background
+case theme.AppearanceDark:
     background = ui.RGB(%d, %d, %d)
 }
 // Keep message with its original window and stable ID.
@@ -94,7 +97,15 @@ func (s *State) expandableTextSections(index int) []documentSection {
 		root := ui.Column(c).FillWidth().MinWidth(0)
 		settings := ui.Local(root, "settings", func() expandableTextSettings { return expandableTextSettings{Duration: expandableTextDefaultDuration} })
 		root.Children(func() {
-			s.documentExample(c, documentExampleOptions{ID: expandableTextIDs[index], Label: galleryText(c.Locale(), "etUsage"), Code: expandableTextSourceSettings(index, c.Locale(), *settings), Preview: func() { renderExpandableTextConfigured(c, index, *settings, browserStageColor(c.Theme().Dark)) }, Settings: func() { renderExpandableTextSettings(c, settings) }})
+			s.documentExample(c, documentExampleOptions{
+				ID:    expandableTextIDs[index],
+				Label: galleryText(c.Locale(), "etUsage"),
+				Code:  expandableTextSourceSettings(index, c.Locale(), *settings),
+				Preview: func() {
+					renderExpandableTextConfigured(c, index, *settings, browserPreviewSurface(c.Theme(), browserStageColor))
+				},
+				Settings: func() { renderExpandableTextSettings(c, settings) },
+			})
 		})
 	}}, {ID: "contract", Title: galleryText(s.locale, "etContractTitle"), Body: func(c *ui.Context, _ float32) {
 		ui.Text(c, galleryText(c.Locale(), "etContract")).FontSize(theme.FontBody).LineHeight(1.7)
