@@ -20,7 +20,7 @@ import (
 const (
 	projectNavigationFormIndex   = 8
 	projectNavigationRowHeight   = 38
-	projectNavigationGroupGap    = 14
+	projectNavigationGroupGap    = 6
 	projectNavigationStatusWidth = 20
 	projectNavigationActionWidth = 28
 	projectNavigationTailGap     = 8

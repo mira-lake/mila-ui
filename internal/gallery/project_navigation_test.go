@@ -519,8 +519,8 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 		t.Fatal("hidden unread summary is missing from the more control")
 	}
 	next, ok := tt.AccessByRole(ui.RoleTreeItem, "docs-site")
-	if !ok || next.Bounds.Y-control.Bounds.Y-control.Bounds.H != 20 {
-		t.Fatalf("expected a 20-DIP gap below the expanded project, last=%+v next=%+v", control.Bounds, next.Bounds)
+	if !ok || next.Bounds.Y-control.Bounds.Y-control.Bounds.H != 12 {
+		t.Fatalf("expected a 12-DIP gap below the expanded project, last=%+v next=%+v", control.Bounds, next.Bounds)
 	}
 	if err := tt.Click(more); err != nil {
 		t.Fatal(err)
@@ -575,8 +575,8 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	}
 	first, firstOK := tt.AccessByRole(ui.RoleTreeItem, "studio-app")
 	next, nextOK := tt.AccessByRole(ui.RoleTreeItem, "docs-site")
-	if !firstOK || !nextOK || next.Bounds.Y-first.Bounds.Y-first.Bounds.H != 14 {
-		t.Fatalf("expected a 14-DIP gap between collapsed projects, first=%+v next=%+v", first.Bounds, next.Bounds)
+	if !firstOK || !nextOK || next.Bounds.Y-first.Bounds.Y-first.Bounds.H != 6 {
+		t.Fatalf("expected a 6-DIP gap between collapsed projects, first=%+v next=%+v", first.Bounds, next.Bounds)
 	}
 	if err := tt.Click("studio-app"); err != nil {
 		t.Fatal(err)
