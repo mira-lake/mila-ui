@@ -172,6 +172,12 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderComposerUtilityRail(c, &s.Composers.UtilityRailPreview, true)
 		return
 	}
+	if e.ID == composerConversationID {
+		c.Key("conversation-card")
+		stage := ui.Column(c).FillWidth().MinWidth(0)
+		s.renderComposerConversation(c, &s.Composers.ConversationPreview, stage, true)
+		return
+	}
 	if e.ID == modelSelectorSessionID {
 		renderModelSelectorSession(c, &s.ModelSelectors.SessionPreview, true)
 		return
