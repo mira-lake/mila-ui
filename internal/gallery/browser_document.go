@@ -217,7 +217,11 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 					heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
 					d.Pending = ""
 				}
-				section.Body(c, max(float32(0), width-2*pad))
+				sectionWidth := max(float32(0), width-2*pad)
+				if s.Browser.PhonePreview {
+					sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
+				}
+				section.Body(c, sectionWidth)
 			})
 		}
 		s.relatedControls(c, entry)
@@ -449,7 +453,21 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		stage := browserPreviewSurface(c.Theme(), browserStageColor)
 		r := max(float32(0), theme.RadiusPanel-1)
 		c.Key("preview")
-		ui.Column(c).FillWidth().Padding(24, inset).Background(stage).Radius(r, r, 0, 0).Children(o.Preview)
+		if s.Browser.PhonePreview {
+			ui.Column(c).FillWidth().Padding(20, inset).AlignItems(ui.Center).Background(stage).Radius(r, r, 0, 0).Children(func() {
+				ui.Column(c).Width(browserPhonePreviewWidth).MaxWidthPercent(100).MinWidth(0).
+					Background(c.Theme().Background).Border(1, c.Theme().Border).Radius(theme.RadiusPanel).Clip().Children(func() {
+					ui.Row(c).FillWidth().Padding(6, 12).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.6)).
+						AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+						ui.Text(c, "390 DIP").Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
+						ui.Text(c, galleryText(c.Locale(), "shellPhonePreview")).FontSize(11).TextColor(c.Theme().TextMuted)
+					})
+					ui.Column(c).FillWidth().MinWidth(0).Padding(16).Children(o.Preview)
+				})
+			})
+		} else {
+			ui.Column(c).FillWidth().Padding(24, inset).Background(stage).Radius(r, r, 0, 0).Children(o.Preview)
+		}
 		if o.Settings != nil {
 			c.Key("settings")
 			ui.Column(c).FillWidth().Padding(16, inset).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {

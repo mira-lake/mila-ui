@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -65,6 +66,13 @@ type browserState struct {
 	CatalogFilterSubsections                                map[string][]catalogSubsection
 	LastFrameVisiblePreviews                                int
 	LastFrameHiddenPreviews                                 int
+	PhonePreview                                            bool
+	Palette                                                 commandpalette.State
+	paletteItems                                            []commandpalette.Item
+	paletteLocale                                           string
+	paletteMode                                             uitheme.AppearanceMode
+	paletteHighContrast                                     bool
+	palettePhonePreview                                     bool
 }
 
 type catalogRowKey struct {
@@ -487,6 +495,10 @@ func (s *State) browserView(c *ui.Context) {
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
 						}
 						ui.Box(c).Grow(1)
+						if !narrow {
+							s.browserPhonePreviewToggle(c)
+							s.browserPaletteButton(c)
+						}
 						if len(siblings) > 1 && siblingIdx >= 0 {
 							ui.Row(c.Key("sibling-pager")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
 								c.Key("sibling-prev")
@@ -550,6 +562,7 @@ func (s *State) browserView(c *ui.Context) {
 				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellContents"), Narrow: narrow, Close: func() { b.InfoOpen = false }})
 			}, func() { s.browserContents(c, sections) }, nil, &b.InfoScroll)
 		}
+		s.browserPalette(c)
 	})
 }
 
@@ -605,6 +618,7 @@ func (s *State) browserCatalogToolbar(c *ui.Context) {
 			ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(c.Theme().TextMuted)
 		})
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			s.browserPaletteButton(c)
 			ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
 			identities := append([]string{""}, browserGroups...)
 			options := make([]string, len(identities))

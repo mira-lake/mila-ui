@@ -36288,6 +36288,78 @@ func (msgs Messages) ShellOpen() string {
 	return Catalog.Format(msgs.locale, "shellOpen", nil)
 }
 
+// ShellPaletteActions returns a localized message.
+func ShellPaletteActions() string { return In(i18n.Locale()).ShellPaletteActions() }
+
+// ShellPaletteActions returns a localized message.
+func (msgs Messages) ShellPaletteActions() string {
+	return Catalog.Format(msgs.locale, "shellPaletteActions", nil)
+}
+
+// ShellPaletteActive returns a localized message.
+func ShellPaletteActive() string { return In(i18n.Locale()).ShellPaletteActive() }
+
+// ShellPaletteActive returns a localized message.
+func (msgs Messages) ShellPaletteActive() string {
+	return Catalog.Format(msgs.locale, "shellPaletteActive", nil)
+}
+
+// ShellPaletteHint returns a localized message.
+func ShellPaletteHint() string { return In(i18n.Locale()).ShellPaletteHint() }
+
+// ShellPaletteHint returns a localized message.
+func (msgs Messages) ShellPaletteHint() string {
+	return Catalog.Format(msgs.locale, "shellPaletteHint", nil)
+}
+
+// ShellPalettePlaceholder returns a localized message.
+func ShellPalettePlaceholder() string { return In(i18n.Locale()).ShellPalettePlaceholder() }
+
+// ShellPalettePlaceholder returns a localized message.
+func (msgs Messages) ShellPalettePlaceholder() string {
+	return Catalog.Format(msgs.locale, "shellPalettePlaceholder", nil)
+}
+
+// ShellPaletteShort returns a localized message.
+func ShellPaletteShort() string { return In(i18n.Locale()).ShellPaletteShort() }
+
+// ShellPaletteShort returns a localized message.
+func (msgs Messages) ShellPaletteShort() string {
+	return Catalog.Format(msgs.locale, "shellPaletteShort", nil)
+}
+
+// ShellPaletteSwitchLanguage returns a localized message.
+func ShellPaletteSwitchLanguage() string { return In(i18n.Locale()).ShellPaletteSwitchLanguage() }
+
+// ShellPaletteSwitchLanguage returns a localized message.
+func (msgs Messages) ShellPaletteSwitchLanguage() string {
+	return Catalog.Format(msgs.locale, "shellPaletteSwitchLanguage", nil)
+}
+
+// ShellPaletteTitle returns a localized message.
+func ShellPaletteTitle() string { return In(i18n.Locale()).ShellPaletteTitle() }
+
+// ShellPaletteTitle returns a localized message.
+func (msgs Messages) ShellPaletteTitle() string {
+	return Catalog.Format(msgs.locale, "shellPaletteTitle", nil)
+}
+
+// ShellPhonePreview returns a localized message.
+func ShellPhonePreview() string { return In(i18n.Locale()).ShellPhonePreview() }
+
+// ShellPhonePreview returns a localized message.
+func (msgs Messages) ShellPhonePreview() string {
+	return Catalog.Format(msgs.locale, "shellPhonePreview", nil)
+}
+
+// ShellPhonePreviewHint returns a localized message.
+func ShellPhonePreviewHint() string { return In(i18n.Locale()).ShellPhonePreviewHint() }
+
+// ShellPhonePreviewHint returns a localized message.
+func (msgs Messages) ShellPhonePreviewHint() string {
+	return Catalog.Format(msgs.locale, "shellPhonePreviewHint", nil)
+}
+
 // ShellSearchLabel returns a localized message.
 func ShellSearchLabel() string { return In(i18n.Locale()).ShellSearchLabel() }
 
