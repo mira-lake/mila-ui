@@ -234,7 +234,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						activeBranch := branch && !selected && (!topSection || o.TreeGuides) && sidebarContainsDestination(n.Children, o.SelectedID)
 						row.Level(depth + 1).Disabled(n.Disabled).Selected(selected)
 						if !o.TreeGuides {
-							row = StyleNavigationRow(c, row, 0, selected).Padding(0, 10).PaddingStart(10 + indent)
+							row = styleNavigationRow(c, row, 0, selected, topSection).Padding(0, 10).PaddingStart(10 + indent)
 						}
 						if o.Trailing != nil {
 							row.Label(n.Label)
@@ -375,10 +375,13 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						row.Children(func() {
 							if topSection {
 								barColor := p.Brand
-								if n.Fixed {
+								height := float32(16)
+								if black && selected && !o.TreeGuides {
+									barColor, height = t.Text, 20
+								} else if n.Fixed {
 									barColor = p.Muted
 								}
-								ui.Box(c).Size(3, 16).Radius(2).Shrink(0).Background(barColor).AccessHidden(true)
+								ui.Box(c).Size(3, height).Radius(2).Shrink(0).Background(barColor).AccessHidden(true)
 							}
 
 							if n.Icon != nil {
@@ -641,6 +644,10 @@ const sidebarRowGap = 8
 // StyleNavigationRow gives sidebar destinations and tree rows a shared 40-DIP
 // full-width hit/hover/selection geometry. Apply before adding row content.
 func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element {
+	return styleNavigationRow(c, row, depth, selected, false)
+}
+
+func styleNavigationRow(c *ui.Context, row ui.Element, depth int, selected, hasChapterMark bool) ui.Element {
 	t := c.Theme()
 	row.FillWidth().MinWidth(0).Height(40).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + 16*float32(depth)).Gap(sidebarRowGap).Radius(t.Radius).Selected(selected)
 	if theme.ModeOf(t) == theme.AppearanceBlack {
@@ -648,7 +655,7 @@ func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool)
 		if selected {
 			row.TextColor(t.Text)
 		}
-		styleBlackNavigationRow(c, row, t.Radius, !row.IsDisabled(), selected)
+		styleBlackNavigationRow(c, row, t.Radius, !row.IsDisabled(), selected && !hasChapterMark)
 		return row
 	}
 	if selected {

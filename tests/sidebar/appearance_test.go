@@ -100,6 +100,13 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 				}
 				markerX, markerY := int(row.Bounds.X+4), int(row.Bounds.Y+row.Bounds.H/2)
 				marker := color.RGBA{appearance.Text.R, appearance.Text.G, appearance.Text.B, 255}
+				if black && kind == "section" {
+					// The chapter bar itself indicates selection; at its left there is only canvas.
+					if img.RGBAAt(markerX, markerY) != base {
+						t.Error("chapter and selection markers occupy separate columns")
+					}
+					markerX = int(title.X - 8 - 2)
+				}
 				if black && img.RGBAAt(markerX, markerY) != marker {
 					t.Fatal("missing selected destination marker")
 				}

@@ -308,8 +308,15 @@ func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 		if black {
 			button.AccessSelected(current)
 			if current {
-				button.Background(c.Theme().Background).TextColor(c.Theme().Text).
-					BorderWidth(0, 0, 0, 0).BorderStartWidth(2).BorderColor(c.Theme().TextMuted)
+				t := c.Theme()
+				rtl := c.Direction() == ui.RightToLeft
+				button.Background(t.Background).TextColor(t.Text).Draw(func(p *ui.Painter, r ui.Rect) {
+					x := r.X + 4
+					if rtl {
+						x = r.X + r.W - 6
+					}
+					p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-16)/2, W: 2, H: 16}, t.TextMuted, 0)
+				})
 			}
 		} else {
 			button.Selected(current)

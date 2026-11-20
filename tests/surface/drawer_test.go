@@ -2,6 +2,7 @@ package surface_test
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDrawerPresentationAndRetainedDraft(t *testing.T) {
@@ -339,6 +341,70 @@ func TestDrawerEntersFromLogicalEdgeInRTL(t *testing.T) {
 			panel, ok = tt.AccessByRole(ui.RoleDialog, "Panel")
 			if !ok || panel.Bounds.X != tc.settledX {
 				t.Fatalf("settled panel at wrong edge: %+v, found %v", panel.Bounds, ok)
+			}
+		})
+	}
+}
+
+func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		width                 int
+		panelWidth            float32
+		side                  surface.DrawerSide
+		rtl, legacy, expanded bool
+	}{
+		{name: "trailing", width: 1000},
+		{name: "leading", width: 1000, side: surface.DrawerLeft},
+		{name: "rtl-trailing", width: 1000, rtl: true},
+		{name: "rtl-leading", width: 1000, side: surface.DrawerLeft, rtl: true},
+		{name: "narrow", width: 390},
+		{name: "clamped", width: 1000, panelWidth: 1500},
+		{name: "surface-trailing", width: 1000, legacy: true},
+		{name: "surface-rtl", width: 1000, legacy: true, rtl: true},
+		{name: "surface-narrow", width: 390, legacy: true},
+		{name: "surface-expanded", width: 1000, legacy: true, expanded: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := true
+			mode := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mode.Theme)
+				host := ui.Column(c)
+				if tc.rtl {
+					host.Direction(ui.RightToLeft)
+				}
+				host.Children(func() {
+					if tc.legacy {
+						surface.Surface(c, &open, surface.SurfaceOptions{Label: "Panel", Drawer: true, Expanded: tc.expanded}, nil, nil, nil, nil)
+					} else {
+						surface.Drawer(c, &open, surface.DrawerOptions{Title: "Panel", Side: tc.side, Width: tc.panelWidth}, nil, nil, nil)
+					}
+				})
+			}, tc.width, 620)
+			tt.Advance(time.Second)
+			panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
+			if !ok {
+				t.Fatal("drawer missing")
+			}
+			b := panel.Bounds
+			black := color.RGBA{A: 255}
+			ink := mode.Theme.Border
+			seam := color.RGBA{R: ink.R, G: ink.G, B: ink.B, A: 255}
+			left, right := int(b.X), int(b.X+b.W)-1
+			for _, x := range []int{left, left + 1, right - 1, right} {
+				want := black
+				if (x == left && left > 0) || (x == right && right < tc.width-1) {
+					want = seam
+				}
+				if got := tt.Image().RGBAAt(x, 300); got != want {
+					t.Errorf("panel %v: pixel (%d,300) = %v, want %v", b, x, got, want)
+				}
+			}
+			for _, y := range []int{0, 619} {
+				if got := tt.Image().RGBAAt((left+right)/2, y); got != black {
+					t.Errorf("unexpected outside edge at y=%d: %v", y, got)
+				}
 			}
 		})
 	}

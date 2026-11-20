@@ -442,7 +442,7 @@ func (s *State) browserView(c *ui.Context) {
 		})
 		ui.Row(c).Width(workspaceWidth).Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
 			if !narrow {
-				s.browserSidebar(c).Width(navigationWidth).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5))
+				s.browserSidebar(c, 12).Width(navigationWidth).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5))
 			}
 			available := workspaceWidth
 			if !narrow {
@@ -541,7 +541,7 @@ func (s *State) browserView(c *ui.Context) {
 				s.browserSearch(c)
 				// Surface header, body padding, field, gap and panel borders.
 				navigationHeight := max(float32(0), h-44-40-button.Medium.Height()-uitheme.SpaceControl-2)
-				s.browserSidebar(c).FillWidth().Height(navigationHeight)
+				s.browserSidebar(c, 0).FillWidth().Height(navigationHeight)
 			}, nil, nil)
 		}
 		if !wide {
@@ -632,7 +632,7 @@ func (s *State) browserCatalogToolbar(c *ui.Context) {
 }
 
 // Both presentations use the same grouped index and original selection.
-func (s *State) browserSidebar(c *ui.Context) ui.Element {
+func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Element {
 	b := &s.Browser
 	locale := c.Locale()
 	if locale == "" {
@@ -733,7 +733,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		SelectedID:               target,
 		SelectOnFocus:            true,
 		SeparateBranchDisclosure: true,
-		ContentPadding:           [4]float32{16, 12, 16, 12},
+		ContentPadding:           [4]float32{16, horizontalInset, 16, horizontalInset},
 		Scroll:                   &s.NavScroll,
 		OnSelect: func(id string) {
 			b.NavigationSelected = id

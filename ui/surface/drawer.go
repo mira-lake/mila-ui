@@ -84,6 +84,7 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 		styleOverlaySurface(panel, panelSurfaceColor(c.Theme()), []*theme.Appearance{o.Appearance}).
 			Column().Size(width, h).MinWidth(0).Label(o.Title).Description(o.Description).
 			Translate(sign*width*(1-progress), 0)
+		styleDrawerEdge(c.Theme(), panel, o.Side, width < w)
 	})
 	if panel.Dismissed() {
 		*open = false
@@ -115,4 +116,20 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 				BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(actions)
 		}
 	})
+}
+
+// A black drawer needs a seam only where the underlying page remains visible.
+func styleDrawerEdge(t *ui.Theme, panel ui.Element, side DrawerSide, partial bool) {
+	if theme.ModeOf(t) != theme.AppearanceBlack {
+		return
+	}
+	panel.BorderWidth(0)
+	if partial {
+		panel.BorderColor(t.Border)
+		if side == DrawerLeft {
+			panel.BorderEndWidth(1)
+		} else {
+			panel.BorderStartWidth(1)
+		}
+	}
 }

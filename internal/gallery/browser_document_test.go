@@ -30,8 +30,13 @@ func TestOLEDContentsShowsSelectionWithALeadingLine(t *testing.T) {
 	if face := im.RGBAAt(int(b.X+b.W-8), y); face != (color.RGBA{A: 255}) {
 		t.Errorf("current section filled the row with %v", face)
 	}
-	if edge := im.RGBAAt(int(b.X+1), y); edge != (color.RGBA{168, 168, 168, 255}) {
+	if edge := im.RGBAAt(int(b.X+5), y); edge != (color.RGBA{168, 168, 168, 255}) {
 		t.Errorf("leading selection mark = %v", edge)
+	}
+	for _, pt := range [][2]int{{int(b.X), y}, {int(b.X + 5), y - 9}, {int(b.X + 5), y + 8}} {
+		if got := im.RGBAAt(pt[0], pt[1]); got != (color.RGBA{A: 255}) {
+			t.Errorf("selection mark extends into the focus perimeter at %v: %v", pt, got)
+		}
 	}
 }
 

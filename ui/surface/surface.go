@@ -115,6 +115,9 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 		if o.Drawer || full {
 			panel.Radius(0)
 		}
+		if o.Drawer {
+			styleDrawerEdge(c.Theme(), panel, DrawerRight, pw < w)
+		}
 	})
 	// DialogBase records the opener before an AutoFocus descendant is built.
 	return panel.Children(func() {
