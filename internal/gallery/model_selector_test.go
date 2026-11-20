@@ -8,6 +8,40 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestModelSelectorNarrowFirstAction(t *testing.T) {
+	const height = 844
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/ModelSelector-01")
+			tt := ui.NewTester(s.View, 390, height)
+			tt.SetLocale(locale)
+			tt.Frame()
+			label := "GPT-6.2 Sol · xhigh · " + composerToolbarCopy(locale, "PermAuto")
+			trigger, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok {
+				t.Fatalf("missing first model action %q", label)
+			}
+			x, y := trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2
+			t.Logf("model trigger center at %.0f DIP", y)
+			if height-y < height/3 {
+				t.Errorf("too little of the first viewport remains for the model panel below the trigger")
+			}
+			tt.ClickAt(x, y)
+			if !s.ModelSelectors.SessionForm.Trigger.Open {
+				t.Fatal("pressing the model trigger did not open the picker")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if s.ModelSelectors.SessionForm.Trigger.Open || !tt.Focused(label) {
+				t.Fatal("Escape did not return to the first model action")
+			}
+		})
+	}
+}
+
 func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	entry, ok := LookupCatalogCode("ModelSelector-01")
 	if !ok {

@@ -322,15 +322,13 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 
 	sections = append(sections, documentSection{
 		ID:    "usage",
-		Title: modelSelectorCopy(s.locale, "SessionTitle"),
+		Title: modelSelectorCopy(s.locale, "SessionActionTitle"),
 		Body: func(c *ui.Context, _ float32) {
 			locale := c.Locale()
 			d.seed()
 			code := ""
 			if !s.Browser.ModuleStageOnly {
 				code = modelSelectorSessionUsageSnippet()
-				ui.Text(c, modelSelectorCopy(locale, "SessionDesc")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    modelSelectorSessionID,
@@ -431,7 +429,7 @@ func modelSelectorSessionCatalogEntry() CatalogEntry {
 		ID:               modelSelectorSessionID,
 		Name:             modelSelectorCopy("zh-Hans", "SessionTitle"),
 		ShortName:        modelSelectorCopy("zh-Hans", "SessionTitle"),
-		Purpose:          modelSelectorCopy("zh-Hans", "SessionPurpose"),
+		Purpose:          galleryText("zh-Hans", "catalog_model_selector_session_purpose"),
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "模型选择器",
 		Category:         "AI 输入",
