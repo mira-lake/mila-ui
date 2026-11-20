@@ -151,7 +151,7 @@ func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
 
 func TestSpoilerGeometryStaysIdenticalAcrossDisclosure(t *testing.T) {
 	values := []string{"reader@example.com", "https://example.com/subscription/demo-only", "中文与 English 长文本\n" + strings.Repeat("long-value-", 8)}
-	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil} {
+	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil, spoiler.Pixel} {
 		for _, dark := range []bool{false, true} {
 			for _, width := range []int{140, 390, 850} {
 				for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
@@ -250,7 +250,7 @@ func TestFiniteRevealAndOriginalRecordIdentity(t *testing.T) {
 }
 
 func TestVariantsLayoutDisabledNilAndReducedMotion(t *testing.T) {
-	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil} {
+	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil, spoiler.Pixel} {
 		for _, dark := range []bool{false, true} {
 			for _, width := range []int{140, 420} {
 				for _, systemReduced := range []bool{false, true} {

@@ -424,6 +424,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 
 	catalogIdentity("Spoiler-01", "Grain Spoiler Text", spoilerCatalogEntry(0)),
 	catalogIdentity("Spoiler-02", "Frosted Blur Spoiler Text", spoilerCatalogEntry(1)),
+	catalogIdentity("Spoiler-03", "Pixel Spoiler Text", spoilerCatalogEntry(2)),
 	catalogIdentity("SpeechBubble-01", "User Speech Bubble", speechBubbleCatalogEntry(0)),
 	catalogIdentity("SpeechBubble-02", "Speech Bubble Placement", speechBubbleCatalogEntry(1)),
 	catalogIdentity("SpeechBubble-03", "Long Speech Bubble", speechBubbleCatalogEntry(2)),

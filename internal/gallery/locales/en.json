@@ -1546,6 +1546,8 @@
   "catalog_spoiler_grain_purpose": "Living specks drift and shimmer; a click-origin wave clears them as text comes into focus.",
   "catalog_spoiler_veil_name": "Frosted blur",
   "catalog_spoiler_veil_purpose": "Soft optical blur and a quiet moving sheen conceal each line until reveal.",
+  "catalog_spoiler_pixel_name": "Pixel field",
+  "catalog_spoiler_pixel_purpose": "A crisp pixel matrix wakes near the pointer and flashes away along a diamond wave.",
   "catalog_stepper_basic_name": "Horizontal Stepper",
   "catalog_stepper_basic_purpose": "Display explicit states in order without inferring completion from position.",
   "catalog_stepper_below_name": "Alternative Label Stepper",

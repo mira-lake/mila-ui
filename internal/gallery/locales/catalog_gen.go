@@ -11534,6 +11534,22 @@ func (msgs Messages) CatalogSpoilerVeilPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_spoiler_veil_purpose", nil)
 }
 
+// CatalogSpoilerPixelName returns a localized message.
+func CatalogSpoilerPixelName() string { return In(i18n.Locale()).CatalogSpoilerPixelName() }
+
+// CatalogSpoilerPixelName returns a localized message.
+func (msgs Messages) CatalogSpoilerPixelName() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_pixel_name", nil)
+}
+
+// CatalogSpoilerPixelPurpose returns a localized message.
+func CatalogSpoilerPixelPurpose() string { return In(i18n.Locale()).CatalogSpoilerPixelPurpose() }
+
+// CatalogSpoilerPixelPurpose returns a localized message.
+func (msgs Messages) CatalogSpoilerPixelPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_pixel_purpose", nil)
+}
+
 // CatalogStatusIndicatorName returns a localized message.
 func CatalogStatusIndicatorName() string { return In(i18n.Locale()).CatalogStatusIndicatorName() }
 
