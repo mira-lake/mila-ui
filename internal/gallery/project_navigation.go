@@ -21,9 +21,7 @@ const (
 	projectNavigationFormIndex   = 8
 	projectNavigationRowHeight   = 34
 	projectNavigationGroupGap    = 6
-	projectNavigationStatusWidth = 20
 	projectNavigationActionWidth = 28
-	projectNavigationTailGap     = 6
 )
 
 var projectNavigationArchiveTransition = ui.ElementTransition{
@@ -155,55 +153,42 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		}
 		archiveState = d.Archives[id]
 	}
-	ui.Row(c).Height(projectNavigationActionWidth).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-		var statusSlot ui.Element
-		if conversation {
-			statusSlot = ui.Box(c).Width(projectNavigationActionWidth).Center().Shrink(0)
-			statusSlot.Children(func() {
-				if observation.Tone != status.SessionOffline {
-					c.Key("observation")
-					status.SessionStatusDot(c, observation)
-				}
-			})
+	ui.Box(c).Size(projectNavigationActionWidth, projectNavigationActionWidth).Shrink(0).Center().Children(func() {
+		var dotEl ui.Element
+		if conversation && observation.Tone != status.SessionOffline {
+			c.Key("observation")
+			dotEl = status.SessionStatusDot(c, observation)
 		}
-		actionSlot := ui.Box(c).Height(projectNavigationActionWidth).Shrink(0).Center()
 		var actionEl ui.Element
 		active := false
-		actionSlot.Children(func() {
-			c.Key("primary-action")
-			if conversation {
-				archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
-					UndoLabel:    projectNavigationText(c.Locale(), "undo") + " · " + label,
-					SuccessLabel: projectNavigationText(c.Locale(), "archived") + " · " + label,
-					OnCommit: func(ticket uint64) {
-						// The gallery reports its local simulated receipt; hosts supply their actual result.
-						if archiveState.Complete(ticket, nil) {
-							d.Last = "archive · " + id
-							if d.Selected == id {
-								d.Selected = ""
-								d.Last = "home · " + id
-							}
+		c.Key("primary-action")
+		if conversation {
+			archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
+				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
+				UndoLabel:    projectNavigationText(c.Locale(), "undo") + " · " + label,
+				SuccessLabel: projectNavigationText(c.Locale(), "archived") + " · " + label,
+				OnCommit: func(ticket uint64) {
+					// The gallery reports its local simulated receipt; hosts supply their actual result.
+					if archiveState.Complete(ticket, nil) {
+						d.Last = "archive · " + id
+						if d.Selected == id {
+							d.Selected = ""
+							d.Last = "home · " + id
 						}
-					},
-				})
-				if archiveState.Phase() == button.UndoIdle {
-					archive.Label(primary + " · " + label)
-				}
-				active = archiveState.Phase() != button.UndoIdle
-				actionEl = sidebar.StyleRowAction(row, archive, active)
-			} else {
-				actionEl = sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { d.Last = "new · " + id })
+					}
+				},
+			})
+			if archiveState.Phase() == button.UndoIdle {
+				archive.Label(primary + " · " + label)
 			}
-		})
-		if active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible() {
-			actionSlot.Width(projectNavigationActionWidth)
-			if conversation {
-				statusSlot.Width(projectNavigationStatusWidth)
-				actionSlot.MarginStart(projectNavigationTailGap)
-			}
+			active = archiveState.Phase() != button.UndoIdle
+			actionEl = sidebar.StyleRowAction(row, archive, active)
 		} else {
-			actionSlot.Width(0)
+			actionEl = sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { d.Last = "new · " + id })
+		}
+		actionEl.Absolute().Top(0).Left(0).Right(0).Bottom(0)
+		if dotEl.Valid() && (active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible()) {
+			dotEl.Opacity(0).IgnoreInput(true)
 		}
 	})
 	if conversation && archiveState.Settled() {
@@ -309,46 +294,36 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         if model.Archives[id] == nil { model.Archives[id] = new(button.UndoButtonState) }
         archiveState = model.Archives[id]
     }
-    ui.Row(c).Height(28).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-        var statusSlot ui.Element
-        if conversation {
-            statusSlot = ui.Box(c).Width(28).Center().Shrink(0)
-            statusSlot.Children(func() {
-                if observation.Tone != status.SessionOffline {
-                    c.Key("observation")
-                    status.SessionStatusDot(c, observation)
-                }
-            })
+    ui.Box(c).Size(28, 28).Shrink(0).Center().Children(func() {
+        var dotEl ui.Element
+        if conversation && observation.Tone != status.SessionOffline {
+            c.Key("observation")
+            dotEl = status.SessionStatusDot(c, observation)
         }
-        actionSlot := ui.Box(c).Height(28).Shrink(0).Center()
         var actionEl ui.Element
         active := false
-        actionSlot.Children(func() {
-            c.Key("primary-action")
-            if conversation {
-                archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-                    Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
-                    UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
-                    // The host delivers this receipt on the UI thread.
-                    OnCommit: func(ticket uint64) {
-                        requestArchive(id, ticket, func(err error) {
-                            if !archiveState.Complete(ticket, err) { return }
-                            if err == nil && selectedID == id { selectedID = ""; requestHome() }
-                        })
-                    },
-                })
-                if archiveState.Phase() == button.UndoIdle { archive.Label(primary + " · " + label) }
-                active = archiveState.Phase() != button.UndoIdle
-                actionEl = sidebar.StyleRowAction(row, archive, active)
-            } else {
-                actionEl = sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { requestOriginalObject(id, "new") })
-            }
-        })
-        if active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible() {
-            actionSlot.Width(28)
-            if conversation { statusSlot.Width(20); actionSlot.MarginStart(6) }
+        c.Key("primary-action")
+        if conversation {
+            archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
+                Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
+                UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
+                // The host delivers this receipt on the UI thread.
+                OnCommit: func(ticket uint64) {
+                    requestArchive(id, ticket, func(err error) {
+                        if !archiveState.Complete(ticket, err) { return }
+                        if err == nil && selectedID == id { selectedID = ""; requestHome() }
+                    })
+                },
+            })
+            if archiveState.Phase() == button.UndoIdle { archive.Label(primary + " · " + label) }
+            active = archiveState.Phase() != button.UndoIdle
+            actionEl = sidebar.StyleRowAction(row, archive, active)
         } else {
-            actionSlot.Width(0)
+            actionEl = sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { requestOriginalObject(id, "new") })
+        }
+        actionEl.Absolute().Top(0).Left(0).Right(0).Bottom(0)
+        if dotEl.Valid() && (active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible()) {
+            dotEl.Opacity(0).IgnoreInput(true)
         }
     })
     if conversation && archiveState.Settled() {

@@ -84,8 +84,8 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 				}
 				tt.Move(text.X+10, text.Y+text.H/2)
 				hoverText, ok := tt.Find(label)
-				if !ok {
-					t.Fatal("long title missing on hover")
+				if !ok || hoverText != text {
+					t.Fatalf("long title shifted on hover: before=%+v after=%+v", text, hoverText)
 				}
 				action, ok := tt.Find(projectNavigationText("zh-Hans", "archive") + " · " + label)
 				if !ok || action.X <= hoverText.X+hoverText.W || action.X+action.W > row.Bounds.X+row.Bounds.W {
