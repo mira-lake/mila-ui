@@ -601,14 +601,11 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 		ReduceMotion:    d.ReduceMotion,
 		Appearance:      appearance,
 	}, func() {
-		renderCompactField(c, "field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), &d.DraftName, d.FormError != "", func() {
+		renderCompactField(c, "field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), &d.DraftName, d.FormError, func() {
 			d.FormError = ""
 		}, applyForm).Bind(&d.nameField).AutoFocus()
-		renderCompactField(c, "field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", &d.DraftTag, false, nil, applyForm)
-		renderCompactField(c, "field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), &d.DraftSummary, false, nil, applyForm)
-		if d.FormError != "" {
-			ui.Text(c, d.FormError).FontSize(theme.FontCaption).TextColor(t.Danger).Role(ui.RoleAlert)
-		}
+		renderCompactField(c, "field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", &d.DraftTag, "", nil, applyForm)
+		renderCompactField(c, "field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), &d.DraftSummary, "", nil, applyForm)
 	}, func() {
 		c.Key("form-cancel")
 		button.Button(c, floatingPanelCopy(locale, "CancelButton"), button.ButtonOptions{
@@ -623,7 +620,7 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 	})
 }
 
-func renderCompactField(c *ui.Context, key, label, placeholder string, value *string, invalid bool, onChange, onSubmit func()) ui.Element {
+func renderCompactField(c *ui.Context, key, label, placeholder string, value *string, validationMessage string, onChange, onSubmit func()) ui.Element {
 	t := c.Theme()
 	c.Key(key)
 	var inp ui.Element
@@ -633,9 +630,10 @@ func renderCompactField(c *ui.Context, key, label, placeholder string, value *st
 			FillWidth().MinWidth(0).MinHeight(34).Padding(6, 10).
 			FontSize(theme.FontBody).Label(label).Placeholder(placeholder).
 			Radius(t.Radius).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).
-			Invalid(invalid).FocusRing(false)
-		if invalid {
-			inp.BorderColor(t.Danger)
+			FocusRing(false)
+		if validationMessage != "" {
+			message := ui.Text(c, validationMessage).FontSize(theme.FontCaption).TextColor(t.Danger).Role(ui.RoleAlert)
+			inp.BorderColor(t.Danger).Invalid(true).ErrorMessage(message)
 		} else if inp.Focused() {
 			inp.BorderColor(t.Focus)
 		}

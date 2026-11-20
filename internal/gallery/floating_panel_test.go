@@ -298,13 +298,18 @@ func TestFloatingPanelProjectFormFocusAndCorrection(t *testing.T) {
 	if err := tt.Click("Save changes"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := tt.Find("Project name is required."); !ok {
+	const required = "Project name is required."
+	name, ok = tt.AccessByRole(ui.RoleTextField, "Project name")
+	if !ok || !name.Invalid || name.Description != required {
+		t.Fatalf("name should expose its validation error, got %+v", name)
+	}
+	if _, ok := tt.Find(required); !ok {
 		t.Fatal("empty project name did not show a validation message")
 	}
 	assertField("Project name", true, black.Theme.Danger)
 	tt.Type("Beacon Studio")
 	assertField("Project name", true, black.Theme.Focus)
-	if _, ok := tt.Find("Project name is required."); ok {
+	if _, ok := tt.Find(required); ok {
 		t.Fatal("validation message remained after editing the name")
 	}
 	tt.Key(0, ui.KeyEnter)
