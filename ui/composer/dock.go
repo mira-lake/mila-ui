@@ -156,6 +156,7 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 	c.Key(key)
 	chip := ui.Row(c).Height(compactDockChipHeight).MaxWidth(144).Padding(1, 4).
 		Gap(3).Radius(6).Background(bg).Border(1, border).AlignItems(ui.Center).Shrink(0)
+	oledControl(t, chip, true, spec.expanded || chip.FocusWithin())
 	if spec.excluded {
 		chip.Opacity(.44)
 	}
@@ -187,6 +188,7 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 			if body.Focused() {
 				body.Border(1, t.Focus)
 			}
+			oledControl(t, body, false, false)
 			body.Children(content)
 			body.OnClick(func() { spec.bodyAction(handle) })
 		} else {
@@ -222,6 +224,7 @@ func renderDockIconButton(c *ui.Context, label string, icon *ui.SVG, color ui.Co
 	if b.Focused() {
 		b.Border(1, t.Focus)
 	}
+	oledControl(t, b, false, false)
 	b.Children(func() {
 		ui.Icon(c, icon).Size(11, 11).TextColor(color).AccessHidden(true)
 	})
@@ -369,6 +372,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 	if btn.Hovered() || state.dockScopeOpen {
 		btn.Background(t.SurfaceHover).Border(1, t.Accent.Alpha(.55))
 	}
+	oledControl(t, btn, true, state.dockScopeOpen)
 	btn.Children(func() {
 		if includedCount < len(draftAtts) {
 			cntCol := t.Accent
@@ -423,17 +427,13 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 				if row.Focused() {
 					row.Border(1, t.Focus)
 				}
+				oledControl(t, row, false, false)
 				row.Children(func() {
-					boxBg := ui.Transparent
-					boxBorder := t.Border
-					if inc {
-						boxBg = t.Accent
-						boxBorder = t.Accent
-					}
+					boxBg, boxBorder, checkInk := scopeCheckColors(t, inc)
 					ui.Row(c).Size(14, 14).Radius(4).Background(boxBg).Border(1, boxBorder).
 						AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 						if inc {
-							ui.Icon(c, icons.Check()).Size(10, 10).TextColor(t.AccentText).AccessHidden(true)
+							ui.Icon(c, icons.Check()).Size(10, 10).TextColor(checkInk).AccessHidden(true)
 						}
 					})
 					ui.Text(c, att.Name).FontSize(12).TextColor(t.Text).
@@ -455,6 +455,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 				if tog.Hovered() {
 					tog.Background(t.SurfaceHover)
 				}
+				oledControl(t, tog, true, false)
 				tog.Children(func() {
 					ui.Text(c, i18n.Text(c, "composerDockToggleAll", nil)).FontSize(11).FontWeight(500).TextColor(t.Text).SingleLine()
 				})
@@ -475,9 +476,10 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 				c.Key("dock-done")
 				done := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(6).
 					Background(t.Accent).AlignItems(ui.Center).KeepFocus()
+				oledControl(t, done, true, false)
 				done.Children(func() {
 					ui.Text(c, i18n.Text(c, "composerDockDone", nil)).
-						FontSize(11).FontWeight(600).TextColor(t.AccentText).SingleLine()
+						FontSize(11).FontWeight(600).TextColor(actionText(t)).SingleLine()
 				})
 				done.OnClick(func() {
 					state.dockScopeOpen = false

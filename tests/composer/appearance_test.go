@@ -42,15 +42,38 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 			t.Errorf("%q row face = #%02x%02x%02x, want #%02x%02x%02x", name, pixel.R, pixel.G, pixel.B, want.R, want.G, want.B)
 		}
 	}
-	highlight := theme.PopupHighlightColor(appearance.Theme)
-	panel := theme.OverlaySurfaceColor(appearance.Theme)
+	assertCompletionEdge := func(name string, active bool) {
+		t.Helper()
+		info, ok := tt.AccessByRole(ui.RoleButton, name)
+		if !ok {
+			t.Fatalf("missing completion %q", name)
+		}
+		// Sample across the leading padding at mid-height, clear of glyphs.
+		r := info.Bounds
+		img := tt.Image()
+		var brightest uint8
+		for x := int(r.X) - 10; x < int(r.X); x++ {
+			pixel := img.RGBAAt(x, int(r.Y+r.H/2))
+			if pixel.R == pixel.G && pixel.G == pixel.B {
+				brightest = max(brightest, pixel.R)
+			}
+		}
+		if (brightest >= 80) != active {
+			t.Errorf("%q edge brightness %d, active=%v", name, brightest, active)
+		}
+	}
+	black := ui.RGB(0, 0, 0)
 
 	click(t, tt, "Message composer")
 	tt.Type("@")
-	assertFace("first.go", highlight)
+	assertFace("first.go", black)
+	assertCompletionEdge("first.go", true)
+	assertCompletionEdge("next.go", false)
 	tt.Key(0, ui.KeyDown)
-	assertFace("first.go", panel)
-	assertFace("next.go", highlight)
+	assertFace("first.go", black)
+	assertFace("next.go", black)
+	assertCompletionEdge("first.go", false)
+	assertCompletionEdge("next.go", true)
 	tt.Key(0, ui.KeyEscape)
 
 	click(t, tt, "More actions")
@@ -59,7 +82,7 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 		t.Fatal("attachment actions did not open")
 	}
 	tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
-	assertFace("Attach folder", highlight)
+	assertFace("Attach folder", black)
 	description, ok := tt.Find("Choose a directory")
 	if !ok {
 		t.Fatal("missing description on the highlighted action")
@@ -73,7 +96,66 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 			brightest = max(brightest, theme.RelativeLuminance(ui.RGB(pixel.R, pixel.G, pixel.B)))
 		}
 	}
-	if contrast := (brightest + .05) / (theme.RelativeLuminance(highlight) + .05); contrast < 4.5 {
+	if contrast := (brightest + .05) / (theme.RelativeLuminance(black) + .05); contrast < 4.5 {
 		t.Errorf("highlighted description contrast = %.2f, want at least 4.5", contrast)
+	}
+}
+
+func TestBlackExecutionChoices(t *testing.T) {
+	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	state := &composer.ExecutionState{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(a.Theme)
+		composer.ExecutionPanel(c, state, composer.ExecutionOptions{
+			Appearance:   a,
+			Providers:    []composer.ExecutionProvider{{ID: "local", Label: "Local"}},
+			Models:       []composer.ExecutionModel{{ID: "model", Label: "Standard", ProviderID: "local"}},
+			ProviderID:   "local",
+			ModelID:      "model",
+			Permissions:  append(sampleExecutionPermissions(), composer.ExecutionPermission{ID: "custom", Label: "Custom"}),
+			PermissionID: "ask",
+		}, 560)
+	}, 640, 480)
+	for _, item := range []struct {
+		role  ui.Role
+		label string
+	}{
+		{ui.RoleButton, "Local"}, {ui.RoleOption, "Standard"}, {ui.RoleRadio, "Ask before edits"},
+	} {
+		node, ok := tt.AccessByRole(item.role, item.label)
+		if !ok {
+			t.Fatalf("missing %q", item.label)
+		}
+		r := node.Bounds
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		p := tt.Image().RGBAAt(int(r.X+4), int(r.Y+r.H/2))
+		if p.R != 0 || p.G != 0 || p.B != 0 || p.A != 255 {
+			t.Errorf("%q hover face = %v", item.label, p)
+		}
+	}
+}
+
+func TestBlackAttachmentScope(t *testing.T) {
+	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	state := composer.NewState()
+	state.AddDraftAttachment(composer.QueuedAttachment{ID: "doc", Kind: "file", Name: "draft.md"})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(a.Theme)
+		composer.Composer(c, state, composer.Options{Appearance: a})
+	}, 760, 480)
+	tt.SetLocale("en")
+	click(t, tt, "Select attachments and references for next send")
+	for _, included := range []bool{true, false} {
+		item, ok := tt.AccessByRole(ui.RoleCheckBox, "draft.md")
+		if !ok || item.Checked != included {
+			t.Fatalf("draft inclusion = %v, found=%v", item.Checked, ok)
+		}
+		r := item.Bounds
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		p := tt.Image().RGBAAt(int(r.X+r.W-10), int(r.Y+r.H/2))
+		if p.R != 0 || p.G != 0 || p.B != 0 {
+			t.Errorf("scope hover face = %v", p)
+		}
+		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 	}
 }

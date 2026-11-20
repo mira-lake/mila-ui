@@ -93,10 +93,14 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 				} else {
 					background = t.Background.Mix(ui.RGB(255, 255, 255), .7)
 				}
-				body.Padding(theme.SpaceControl, 16).Radius(22).Background(background).
-					Border(1, edge).InsetShadow(0, 1, 0, 0, highlight).
-					Shadow(0, 2, 3, -1, ui.RGBA(0, 0, 0, contact)).
-					Shadow(0, 4, 10, -2, ui.RGBA(0, 0, 0, lift))
+				if theme.ModeOf(t) == theme.AppearanceBlack {
+					background, edge = t.Background, t.Border
+				} else {
+					body.InsetShadow(0, 1, 0, 0, highlight).
+						Shadow(0, 2, 3, -1, ui.RGBA(0, 0, 0, contact)).
+						Shadow(0, 4, 10, -2, ui.RGBA(0, 0, 0, lift))
+				}
+				body.Padding(theme.SpaceControl, 16).Radius(22).Background(background).Border(1, edge)
 				if o.Alignment == Start {
 					body.Radius(22, 22, 22, 8)
 				} else if o.Alignment != Center {

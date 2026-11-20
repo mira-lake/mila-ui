@@ -81,7 +81,7 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 
 	if focused && !disabled {
 		if isBlack {
-			border = t.Focus
+			border = t.TextMuted
 		} else if t.Dark {
 			border = t.Border.Mix(t.Focus, .58)
 			shadowAlpha = .18
@@ -93,7 +93,7 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		}
 	}
 
-	if planMode {
+	if planMode && !isBlack {
 		if t.Dark {
 			surface = surface.Mix(planAccent, .018)
 			if focused && !disabled {
@@ -168,10 +168,16 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		dropPillBg = dropAccent.Alpha(.18)
 	}
 	if isBlack {
-		rowActiveBg = theme.PopupHighlightColor(t)
-		rowHoverBg = rowActiveBg
-		chipBorder = t.Border.Mix(chipBg, .40)
-		chipActiveBorder = t.Focus
+		surface = t.Background
+		rowActiveBg, rowHoverBg = surface, surface
+		chipBg, chipHoverBg = surface, surface
+		chipBorder, chipActiveBorder = t.Border, t.TextMuted
+		planFill, planHover, planPress = surface, surface, surface
+		planBorder, planText = t.Border, t.Text
+		capsuleBg, capsuleActiveBg = surface, surface
+		capsuleActiveBorder, capsuleActiveText = t.TextMuted, t.Text
+		dropVeilBg, dropPillBg = surface, surface
+		dropVeilBorder, dropAccent = t.TextMuted, t.Text
 	}
 
 	return composerPalette{
@@ -208,10 +214,53 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 	}
 }
 
-// On the raised OLED row, secondary labels and checked glyphs need brighter ink.
+func actionText(t *ui.Theme) ui.Color {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		return t.Text
+	}
+	return t.AccentText
+}
+
+func scopeCheckColors(t *ui.Theme, checked bool) (face, edge, ink ui.Color) {
+	if !checked {
+		return ui.Transparent, t.Border, t.TextMuted
+	}
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		return t.Background, t.TextMuted, t.Text
+	}
+	return t.Accent, t.Accent, t.AccentText
+}
+
+func neutralFace(t *ui.Theme, color ui.Color) ui.Color {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		return t.Background
+	}
+	return color
+}
+
+// oledControl keeps neutral faces black and draws the interaction cue on the
+// existing element. Unframed rows keep an invisible edge at rest.
+func oledControl(t *ui.Theme, e ui.Element, framed, active bool) {
+	if theme.ModeOf(t) != theme.AppearanceBlack {
+		return
+	}
+	edge := ui.Transparent
+	if framed {
+		edge = t.Border
+	}
+	if active || (!e.IsDisabled() && (e.Hovered() || e.Focused() || e.Pressed())) {
+		edge = t.TextMuted
+	}
+	e.Background(t.Background).BorderColor(edge).FocusRingColor(t.TextMuted)
+	if edge.A != 0 {
+		// An inset stroke also outlines borderless rows without consuming padding.
+		e.InsetShadow(0, 0, 0, 1, edge)
+	}
+}
+
 func popupRowInk(t *ui.Theme, highlighted bool) (secondary, accent ui.Color) {
 	if highlighted && theme.ModeOf(t) == theme.AppearanceBlack {
-		return t.Text, t.Focus
+		return t.Text, t.Text
 	}
 	return t.TextMuted, t.Accent
 }

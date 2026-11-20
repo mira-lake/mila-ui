@@ -89,6 +89,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 	if state.plusMenuOpen && !plusBtn.IsDisabled() {
 		plusBtn.Background(c.Theme().SurfacePressed)
 	}
+	oledControl(c.Theme(), plusBtn, false, state.plusMenuOpen)
 	if !disabled {
 		plusBtn.OnClick(func() {
 			state.plusMenuOpen = !state.plusMenuOpen
@@ -161,6 +162,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 		}
 	}
 
+	oledControl(t, row, false, rowHovered)
 	row.Children(func() {
 		c.Key("action")
 		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(5).
@@ -259,6 +261,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 			default:
 				pinColor = t.TextMuted.Alpha(.42)
 			}
+			oledControl(t, pinBtn, false, false)
 			pinBtn.Children(func() {
 				ui.Icon(c, pinIcon).Size(13, 13).TextColor(pinColor).AccessHidden(true)
 			})
@@ -373,6 +376,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 	if border.A > 0 {
 		b.Border(1, border)
 	}
+	oledControl(t, b, active, false)
 	if disabled {
 		b.Opacity(.5)
 	}

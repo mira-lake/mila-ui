@@ -1069,7 +1069,7 @@ func renderCompletionHeader(
 			if session.trigger.RawQuery != "" {
 				queryText := string(session.trigger.Rune) + session.trigger.RawQuery
 				ui.Row(c).Shrink(1).MinWidth(0).Padding(2, 6).Radius(5).
-					Background(t.SurfaceHover.Alpha(.72)).Border(1, t.Border.Alpha(.45)).
+					Background(neutralFace(t, t.SurfaceHover.Alpha(.72))).Border(1, t.Border.Alpha(.45)).
 					Children(func() {
 						ui.Text(c, queryText).
 							Font("monospace").FontSize(11).FontWeight(500).
@@ -1116,10 +1116,11 @@ func renderCategoryTab(
 	if selected {
 		tab.Background(t.SurfaceHover).Border(1, t.Border.Alpha(.60)).TextColor(t.Text)
 	} else if tab.Hovered() {
-		tab.Background(t.SurfaceHover.Alpha(.55)).TextColor(t.Text)
+		tab.Background(neutralFace(t, t.SurfaceHover.Alpha(.55))).TextColor(t.Text)
 	} else {
 		tab.TextColor(t.TextMuted)
 	}
+	oledControl(t, tab, selected, false)
 	tab.Children(func() {
 		if icon != nil {
 			ui.Icon(c, icon).Size(12, 12).Shrink(0).AccessHidden(true)
@@ -1286,6 +1287,7 @@ func renderCompletionRow(
 		row.Background(palette.rowHoverBg)
 	}
 
+	oledControl(t, row, false, isActive)
 	secondary, _ := popupRowInk(t, isActive || rowHovered)
 	accentColor, _ := semanticSpanStyle(session.trigger.Kind, item.Category, palette)
 	renderMainButton := func() {
@@ -1321,7 +1323,7 @@ func renderCompletionRow(
 					argBg = t.Surface.Alpha(.78)
 					argBorder = t.Border.Alpha(.55)
 				}
-				ui.Row(c).Shrink(0).Padding(1, 5).Radius(4).Background(argBg).Border(1, argBorder).Children(func() {
+				ui.Row(c).Shrink(0).Padding(1, 5).Radius(4).Background(neutralFace(t, argBg)).Border(1, argBorder).Children(func() {
 					ui.Text(c, item.ArgHint).
 						Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
 				})
@@ -1345,7 +1347,7 @@ func renderCompletionRow(
 					badgeBg = t.Surface.Alpha(.82)
 					badgeBorder = t.Border.Alpha(.55)
 				}
-				ui.Row(c).Shrink(0).Padding(1, 5).Radius(4).Background(badgeBg).Border(1, badgeBorder).Children(func() {
+				ui.Row(c).Shrink(0).Padding(1, 5).Radius(4).Background(neutralFace(t, badgeBg)).Border(1, badgeBorder).Children(func() {
 					ui.Text(c, item.Badge).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
 				})
 			}
@@ -1385,6 +1387,7 @@ func renderCompletionRow(
 						Border(1, t.Border.Alpha(.55)).
 						TextColor(t.TextMuted)
 				}
+				oledControl(t, capBtn, true, selected)
 				capBtn.Children(func() {
 					weight := 400
 					if selected {
@@ -1424,6 +1427,7 @@ func renderCompletionRow(
 				drill.Background(t.SurfaceHover)
 				color = t.TextMuted
 			}
+			oledControl(t, drill, isActive, false)
 			drill.Children(func() {
 				if isActive {
 					ui.Text(c, "Tab").FontSize(11).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
@@ -1509,7 +1513,7 @@ func renderLeadingCommandHint(
 	t := c.Theme()
 	c.Key("command-hint")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
-		Padding(3, 8).Radius(6).Background(t.SurfaceHover.Alpha(.55)).
+		Padding(3, 8).Radius(6).Background(neutralFace(t, t.SurfaceHover.Alpha(.55))).
 		Children(func() {
 			ui.Icon(c, icons.Terminal()).Size(12, 12).TextColor(palette.commandColor).Shrink(0).AccessHidden(true)
 			ui.Text(c, cmd.Token).FontSize(theme.FontCaption).FontWeight(600).

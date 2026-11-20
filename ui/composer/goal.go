@@ -129,6 +129,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		}
 	}
 
+	oledControl(t, trigger, o.Status != GoalInactive, state.Open)
 	trigger.Children(func() {
 		// Compact icon-only trigger using the classic bullseye-with-arrow glyph (icons.Goal).
 		switch o.Status {
@@ -181,7 +182,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 			ui.Icon(c, icons.Goal()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
 			ui.Text(c, goalLabel).FontSize(theme.FontBody).FontWeight(600).SingleLine().Shrink(0)
 			ui.Row(c).Height(20).Padding(0, 7).Radius(999).AlignItems(ui.Center).Shrink(0).
-				Background(accentCol.Alpha(.12)).Border(1, accentCol.Alpha(.28)).Children(func() {
+				Background(neutralFace(t, accentCol.Alpha(.12))).Border(1, accentCol.Alpha(.28)).Children(func() {
 				ui.Text(c, statusText).FontSize(11).FontWeight(500).TextColor(accentCol).SingleLine()
 			})
 			ui.Spacer(c).MinWidth(4)

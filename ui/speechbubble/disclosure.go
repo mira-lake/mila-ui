@@ -143,6 +143,9 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 				ink = c.Theme().Text
 				b.Background(c.Theme().SurfaceHover)
 			}
+			if theme.ModeOf(c.Theme()) == theme.AppearanceBlack && (b.Hovered() || b.Focused() || b.Pressed()) {
+				b.Background(c.Theme().Background).InsetShadow(0, 0, 0, 1, c.Theme().TextMuted).FocusRingColor(c.Theme().TextMuted)
+			}
 			b.Radius(c.Theme().Radius).Children(func() {
 				ui.Text(c, label).FontSize(13).TextColor(ink)
 				ui.Icon(c, glyph).Size(12, 12).TextColor(ink)
