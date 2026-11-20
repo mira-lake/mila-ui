@@ -207,6 +207,7 @@ type State struct {
 	orchMoreOpen       bool
 	orchSelectedIDs    map[string]bool
 	orchHoveredID      string
+	orchPreview        orchPreviewState
 	orchDrag           orchDragState
 	draftAttachments   []QueuedAttachment
 	draftExcludedIDs   map[string]bool
@@ -302,6 +303,7 @@ func (s *State) Close() {
 	s.orchMoreOpen = false
 	s.orchSelectedIDs = nil
 	s.orchHoveredID = ""
+	s.orchPreview = orchPreviewState{}
 	s.orchDrag.resetAll()
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
