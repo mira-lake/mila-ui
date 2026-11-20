@@ -200,27 +200,34 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 		})
 	}
 
+	winW, _ := c.Size()
+	panelW := plusMenuWidth
+	if winW > 0 {
+		panelW = min(panelW, max(float32(180), winW-24))
+	}
 	surface.PopoverWith(c, plusBtn, &state.plusMenuOpen, surface.PopoverOptions{
 		Placement:  surface.PopoverAboveStart,
+		Width:      panelW,
+		MaxHeight:  380,
+		NoPadding:  true,
 		Appearance: o.Appearance,
 	}, func() {
 		t := c.Theme()
-		winW, _ := c.Size()
-		panelW := plusMenuWidth
-		if winW > 0 {
-			panelW = min(panelW, max(float32(180), winW-24))
-		}
-		ui.Column(c).Width(panelW).MinWidth(0).Gap(2).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Padding(6).Gap(2).Children(func() {
 			group := ""
 			seenKeys := make(map[string]int, len(o.Toolbar.Actions))
 			for i, a := range o.Toolbar.Actions {
 				if a.Group != group {
 					group = a.Group
 					if group != "" {
+						topPad := float32(6)
+						if i == 0 {
+							topPad = 2
+						}
 						c.Key(fmt.Sprintf("plus-group-%d", i))
 						ui.Text(c, group).
 							FontSize(11).FontWeight(600).TextColor(t.TextMuted).
-							Padding(6, 8, 2, 8).SingleLine()
+							Padding(topPad, 10, 2, 10).SingleLine()
 					}
 				}
 				rowKey := a.ID
@@ -244,22 +251,32 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	active := actionIsActive(state, a)
 	pinned := a.Pinnable && a.ID != "" && state.IsActionPinned(a.ID)
 
-	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Radius(6).Padding(3, 4).
+	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Radius(6).Padding(2, 5, 2, 4).
 		AlignItems(ui.Center).Gap(4)
 	rowHovered := !rowDisabled && (row.Hovered() || row.FocusWithin())
-	if rowHovered {
+	switch {
+	case rowHovered:
 		row.Background(palette.rowHoverBg)
+	case active && !rowDisabled:
+		if a.IsPlanMode {
+			row.Background(palette.planFill)
+		} else {
+			row.Background(t.Accent.Alpha(.09))
+		}
 	}
 
 	row.Children(func() {
 		c.Key("action")
-		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(2, 6).Radius(5).
+		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(5).
+			Background(ui.Transparent).
 			AlignItems(ui.Center).Gap(8).Label(a.Label).Disabled(rowDisabled)
 		if a.Toggle || a.IsPlanMode {
-			mainBtn.Selected(active)
+			mainBtn.AccessSelected(active)
 		}
 		if rowDisabled {
 			mainBtn.Opacity(.5)
+		} else {
+			mainBtn.Cursor(ui.CursorPointer)
 		}
 		iconColor := t.TextMuted
 		if a.IsPlanMode && active {
@@ -281,7 +298,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 						labelWeight = 500
 					}
 					ui.Text(c, a.Label).Grow(1).MinWidth(0).FontSize(13).FontWeight(labelWeight).
-						TextColor(t.Text).SingleLine().AccessHidden(true)
+						TextColor(t.Text).SingleLine().Ellipsis("…").AccessHidden(true)
 					if a.Shortcut != "" {
 						ui.Text(c, a.Shortcut).FontSize(11).TextColor(t.TextMuted).
 							SingleLine().Shrink(0).AccessHidden(true)
@@ -289,7 +306,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 				})
 				if a.Description != "" {
 					ui.Text(c, a.Description).FontSize(11).TextColor(t.TextMuted).
-						SingleLine().AccessHidden(true)
+						SingleLine().Ellipsis("…").AccessHidden(true)
 				}
 			})
 			if active {
@@ -315,8 +332,12 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 			}
 			pinDisabled := o.Disabled || o.ReadOnly
 			pinBtn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(5).
+				Background(ui.Transparent).
 				AlignItems(ui.Center).Justify(ui.Center).
-				Label(pinLabel).Tooltip(pinLabel).Selected(pinned).Disabled(pinDisabled)
+				Label(pinLabel).Tooltip(pinLabel).AccessSelected(pinned).Disabled(pinDisabled)
+			if !pinDisabled {
+				pinBtn.Cursor(ui.CursorPointer)
+			}
 			pinHovered := !pinDisabled && (pinBtn.Hovered() || pinBtn.Focused())
 			pinIcon := icons.Pin()
 			pinColor := t.TextMuted
@@ -589,7 +610,7 @@ func renderWorkspaceFooter(c *ui.Context, state *State, o Options, narrow, reduc
 					renderWorkspaceHost(c, w, o.Disabled, reduced)
 				}
 				if w.Host != "" && len(w.Branch.Choices) > 0 {
-					ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(t.TextMuted.Alpha(.6)).
+					ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(t.TextMuted.Alpha(.45)).
 						Shrink(0).AccessHidden(true)
 				}
 				if len(w.Branch.Choices) > 0 {
@@ -598,7 +619,7 @@ func renderWorkspaceFooter(c *ui.Context, state *State, o Options, narrow, reduc
 						branchMaxW = 156
 					}
 					c.Key("workspace-branch-row")
-					ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(2).Children(func() {
+					ui.Row(c).MinWidth(0).Shrink(1).Height(footerControlHeight).AlignItems(ui.Center).Gap(3).Children(func() {
 						ui.Icon(c, icons.GitBranch()).Size(13, 13).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 						renderToolbarSelector(
 							c,
@@ -645,6 +666,7 @@ func renderWorkspaceHost(c *ui.Context, w WorkspaceOptions, disabled, reduced bo
 			Label(w.Host).Tooltip(tip).Disabled(disabled)
 		fg := t.TextMuted
 		if !disabled {
+			b.Cursor(ui.CursorPointer)
 			if b.Pressed() {
 				b.Background(t.SurfacePressed)
 				fg = t.Text
@@ -657,7 +679,7 @@ func renderWorkspaceHost(c *ui.Context, w WorkspaceOptions, disabled, reduced bo
 		}
 		b.Children(func() {
 			ui.Icon(c, icon).Size(13, 13).TextColor(fg).Shrink(0).AccessHidden(true)
-			ui.Text(c, w.Host).MinWidth(0).FontSize(theme.FontCaption).TextColor(fg).SingleLine().AccessHidden(true)
+			ui.Text(c, w.Host).MinWidth(0).FontSize(theme.FontCaption).TextColor(fg).SingleLine().Ellipsis("…").AccessHidden(true)
 		})
 		if !disabled {
 			b.OnClick(w.OnHostClick)
@@ -669,7 +691,7 @@ func renderWorkspaceHost(c *ui.Context, w WorkspaceOptions, disabled, reduced bo
 	ui.Row(c).MinWidth(0).Shrink(1).Height(footerControlHeight).AlignItems(ui.Center).Gap(5).
 		Tooltip(tip).Children(func() {
 		ui.Icon(c, icon).Size(13, 13).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-		ui.Text(c, w.Host).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, w.Host).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 	})
 }
 
@@ -714,6 +736,7 @@ func renderWorkspaceQuota(c *ui.Context, state *State, o Options, reduced bool) 
 		Disabled(o.Disabled)
 	fg := tone
 	if !o.Disabled {
+		trigger.Cursor(ui.CursorPointer)
 		switch {
 		case state.quotaPopoverOpen || trigger.Pressed():
 			trigger.Background(t.SurfacePressed)
@@ -739,21 +762,22 @@ func renderWorkspaceQuota(c *ui.Context, state *State, o Options, reduced bool) 
 		})
 	}
 
+	winW, _ := c.Size()
+	panelW := quotaPopoverWidth
+	if winW > 0 {
+		panelW = min(panelW, max(float32(180), winW-24))
+	}
 	surface.PopoverWith(c, trigger, &state.quotaPopoverOpen, surface.PopoverOptions{
 		Placement:  surface.PopoverAboveEnd,
+		Width:      panelW,
 		Appearance: o.Appearance,
 	}, func() {
-		winW, _ := c.Size()
-		panelW := quotaPopoverWidth
-		if winW > 0 {
-			panelW = min(panelW, max(float32(180), winW-24))
-		}
 		title := q.DetailTitle
 		if title == "" {
 			title = i18n.Text(c, "composerQuotaTitle", nil)
 		}
 
-		ui.Column(c).Width(panelW).MinWidth(0).Padding(4, 4).Gap(8).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Padding(2, 2).Gap(10).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(t.Text).SingleLine()

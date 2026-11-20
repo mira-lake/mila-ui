@@ -212,6 +212,7 @@ type State struct {
 	draftAttachments   []QueuedAttachment
 	draftExcludedIDs   map[string]bool
 	dockScopeOpen      bool
+	dockScroll         ui.ScrollState
 	nextDraftAttachSeq uint64
 }
 
@@ -308,6 +309,7 @@ func (s *State) Close() {
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
 	s.dockScopeOpen = false
+	s.dockScroll = ui.ScrollState{}
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
 }

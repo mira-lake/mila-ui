@@ -164,34 +164,37 @@ func renderSettingsSegmentedRow(
 ) {
 	t := c.Theme()
 	c.Key(key)
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(12).Padding(6, 0).Children(func() {
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).Wrap().AlignItems(ui.Start).Gap(12).Children(func() {
 		ui.Row(c).MinWidth(200).Grow(1).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 			if icon != nil {
-				ui.Box(c).Height(24).Center().Shrink(0).Children(func() {
+				ui.Box(c).Height(36).Center().Shrink(0).Children(func() {
 					ui.Icon(c, icon).Size(theme.IconLarge, theme.IconLarge).TextColor(t.TextMuted).AccessHidden(true)
 				})
 			}
-			ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
-				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.45).TextColor(t.Text)
+			ui.Column(c).MinWidth(0).Grow(1).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
+				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.5).TextColor(t.Text)
 				if description != "" {
-					ui.Text(c, description).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(t.TextMuted)
+					ui.Text(c, description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
 				}
 			})
 		})
-		c.Key(key + "-seg")
-		segmented.Segmented(c, value, options, segmented.SegmentedOptions{
-			Label: title,
-			Size:  button.Small,
+		ui.Box(c).MinHeight(36).Width(244).MaxWidthPercent(100).Center().Shrink(0).Children(func() {
+			c.Key(key + "-seg")
+			segmented.Segmented(c, value, options, segmented.SegmentedOptions{
+				Label: title,
+				Size:  button.Small,
+				Block: true,
+			})
 		})
 	})
 }
 
 func renderSettingsDivider(c *ui.Context) {
-	ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.5)).AccessHidden(true)
+	ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.45)).AccessHidden(true)
 }
 
 func renderSettingsSectionLabel(c *ui.Context, text string) {
-	ui.Text(c, text).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+	ui.Text(c, text).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted).Padding(0, 0, 2, 0)
 }
 
 func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPreview bool) {
@@ -199,120 +202,133 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 	locale := c.Locale()
 	t := c.Theme()
 
-	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680).Gap(16)
+	sheetBg := theme.OverlaySurfaceColor(t).Mix(t.Surface, .14)
+	sheetBorder := t.Border.Alpha(.72)
+	if t.Dark {
+		sheetBg = t.Surface.Mix(t.SurfaceHover, .22)
+		sheetBorder = t.Border.Mix(t.Text, .07)
+	}
+
+	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680).Gap(18)
 	stage.Children(func() {
 		// 1. Preferences sheet card
 		c.Key("preferences-sheet")
-		ui.Column(c).FillWidth().MinWidth(0).
-			Padding(16, 18).Gap(12).Radius(12).
-			Background(t.Surface).Border(1, t.Border.Alpha(.72)).
-			Children(func() {
-				// Header row
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Box(c).Size(28, 28).Radius(8).Center().Shrink(0).
-						Background(t.Accent.Alpha(.12)).AccessHidden(true).Children(func() {
-						ui.Icon(c, icons.Sliders()).Size(15, 15).TextColor(t.Accent).AccessHidden(true)
-					})
-					ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
-						ui.Text(c, composerSettingsCopy(locale, "SheetTitle")).
-							FontSize(theme.FontBody).FontWeight(600).TextColor(t.Text)
-						ui.Text(c, composerSettingsCopy(locale, "SheetSubtitle")).
-							FontSize(theme.FontCaption).TextColor(t.TextMuted)
-					})
+		sheet := ui.Column(c).FillWidth().MinWidth(0).
+			Padding(18, 20).Gap(14).Radius(12).
+			Background(sheetBg).Border(1, sheetBorder)
+		if !t.Dark {
+			sheet.Shadow(0, 2, 10, 0, ui.RGBA(0, 0, 0, .04))
+		}
+		sheet.Children(func() {
+			// Header row
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(12).Children(func() {
+				ui.Box(c).Size(30, 30).Radius(8).Center().Shrink(0).
+					Background(t.SurfaceHover).Border(1, t.Border.Alpha(.55)).AccessHidden(true).Children(func() {
+					ui.Icon(c, icons.Sliders()).Size(15, 15).TextColor(t.TextMuted).AccessHidden(true)
+				})
+				ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
+					ui.Text(c, composerSettingsCopy(locale, "SheetTitle")).
+						FontSize(theme.FontBody).FontWeight(600).LineHeight(1.4).TextColor(t.Text)
+					ui.Text(c, composerSettingsCopy(locale, "SheetSubtitle")).
+						FontSize(theme.FontCaption).LineHeight(1.45).TextColor(t.TextMuted)
+				})
+				ui.Box(c).Height(30).Center().Shrink(0).Children(func() {
 					c.Key("reset-defaults")
 					button.Button(c, composerSettingsCopy(locale, "Reset"), button.ButtonOptions{
 						Icon:  icons.RotateCcw(),
 						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault()},
-					}).OnClick(func() {
+					}).FontSize(theme.FontCaption).OnClick(func() {
 						d.resetDefaults()
 					})
 				})
-
-				renderSettingsDivider(c)
-
-				// Group 1: Triggers & group order
-				ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-					renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionTriggers"))
-					renderSettingsSegmentedRow(
-						c, "mention-order", icons.FolderClosed(),
-						composerSettingsCopy(locale, "MentionOrderTitle"),
-						composerSettingsCopy(locale, "MentionOrderDesc"),
-						&d.MentionOrder,
-						[]segmented.SegmentOption{
-							{ID: "file", Label: composerSettingsCopy(locale, "OrderFilesFirst")},
-							{ID: "folder", Label: composerSettingsCopy(locale, "OrderFoldersFirst")},
-						},
-					)
-					renderSettingsSegmentedRow(
-						c, "entity-order", icons.Sparkles(),
-						composerSettingsCopy(locale, "EntityOrderTitle"),
-						composerSettingsCopy(locale, "EntityOrderDesc"),
-						&d.EntityOrder,
-						[]segmented.SegmentOption{
-							{ID: "model", Label: composerSettingsCopy(locale, "OrderModelsFirst")},
-							{ID: "session", Label: composerSettingsCopy(locale, "OrderSessionsFirst")},
-						},
-					)
-					c.Key("mru-toggle")
-					toggle.SwitchRow(c, &d.PrioritizeRecent, toggle.SwitchRowOptions{
-						Icon:        icons.History(),
-						Title:       composerSettingsCopy(locale, "MRUTitle"),
-						Description: composerSettingsCopy(locale, "MRUDesc"),
-					})
-				})
-
-				renderSettingsDivider(c)
-
-				// Group 2: Directory navigation & scope
-				ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-					renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionNavigation"))
-					c.Key("drill-down-toggle")
-					toggle.SwitchRow(c, &d.FolderDrillDown, toggle.SwitchRowOptions{
-						Icon:        icons.FolderOpen(),
-						Title:       composerSettingsCopy(locale, "DrillDownTitle"),
-						Description: composerSettingsCopy(locale, "DrillDownDesc"),
-					})
-					c.Key("hidden-files-toggle")
-					toggle.SwitchRow(c, &d.IncludeHidden, toggle.SwitchRowOptions{
-						Icon:        icons.Eye(),
-						Title:       composerSettingsCopy(locale, "HiddenFilesTitle"),
-						Description: composerSettingsCopy(locale, "HiddenFilesDesc"),
-					})
-					c.Key("sibling-workspace-toggle")
-					toggle.SwitchRow(c, &d.IncludeSiblingWorkspace, toggle.SwitchRowOptions{
-						Icon:        icons.GitBranch(),
-						Title:       composerSettingsCopy(locale, "SiblingTitle"),
-						Description: composerSettingsCopy(locale, "SiblingDesc"),
-					})
-				})
-
-				if !compactPreview {
-					renderSettingsDivider(c)
-
-					// Group 3: Sending & editing
-					ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-						renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionSending"))
-						renderSettingsSegmentedRow(
-							c, "submit-shortcut", icons.CornerDownLeft(),
-							composerSettingsCopy(locale, "SubmitTitle"),
-							composerSettingsCopy(locale, "SubmitDesc"),
-							&d.ShortcutKey,
-							[]segmented.SegmentOption{
-								{ID: "mod-enter", Label: "Ctrl+Enter"},
-								{ID: "enter", Label: "Enter"},
-							},
-						)
-					})
-				}
 			})
+
+			renderSettingsDivider(c)
+
+			// Group 1: Triggers & group order
+			ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+				renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionTriggers"))
+				renderSettingsSegmentedRow(
+					c, "mention-order", icons.FolderClosed(),
+					composerSettingsCopy(locale, "MentionOrderTitle"),
+					composerSettingsCopy(locale, "MentionOrderDesc"),
+					&d.MentionOrder,
+					[]segmented.SegmentOption{
+						{ID: "file", Label: composerSettingsCopy(locale, "OrderFilesFirst")},
+						{ID: "folder", Label: composerSettingsCopy(locale, "OrderFoldersFirst")},
+					},
+				)
+				renderSettingsSegmentedRow(
+					c, "entity-order", icons.Sparkles(),
+					composerSettingsCopy(locale, "EntityOrderTitle"),
+					composerSettingsCopy(locale, "EntityOrderDesc"),
+					&d.EntityOrder,
+					[]segmented.SegmentOption{
+						{ID: "model", Label: composerSettingsCopy(locale, "OrderModelsFirst")},
+						{ID: "session", Label: composerSettingsCopy(locale, "OrderSessionsFirst")},
+					},
+				)
+				c.Key("mru-toggle")
+				toggle.SwitchRow(c, &d.PrioritizeRecent, toggle.SwitchRowOptions{
+					Icon:        icons.History(),
+					Title:       composerSettingsCopy(locale, "MRUTitle"),
+					Description: composerSettingsCopy(locale, "MRUDesc"),
+				})
+			})
+
+			renderSettingsDivider(c)
+
+			// Group 2: Directory navigation & scope
+			ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+				renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionNavigation"))
+				c.Key("drill-down-toggle")
+				toggle.SwitchRow(c, &d.FolderDrillDown, toggle.SwitchRowOptions{
+					Icon:        icons.FolderOpen(),
+					Title:       composerSettingsCopy(locale, "DrillDownTitle"),
+					Description: composerSettingsCopy(locale, "DrillDownDesc"),
+				})
+				c.Key("hidden-files-toggle")
+				toggle.SwitchRow(c, &d.IncludeHidden, toggle.SwitchRowOptions{
+					Icon:        icons.Eye(),
+					Title:       composerSettingsCopy(locale, "HiddenFilesTitle"),
+					Description: composerSettingsCopy(locale, "HiddenFilesDesc"),
+				})
+				c.Key("sibling-workspace-toggle")
+				toggle.SwitchRow(c, &d.IncludeSiblingWorkspace, toggle.SwitchRowOptions{
+					Icon:        icons.GitBranch(),
+					Title:       composerSettingsCopy(locale, "SiblingTitle"),
+					Description: composerSettingsCopy(locale, "SiblingDesc"),
+				})
+			})
+
+			if !compactPreview {
+				renderSettingsDivider(c)
+
+				// Group 3: Sending & editing
+				ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+					renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionSending"))
+					renderSettingsSegmentedRow(
+						c, "submit-shortcut", icons.CornerDownLeft(),
+						composerSettingsCopy(locale, "SubmitTitle"),
+						composerSettingsCopy(locale, "SubmitDesc"),
+						&d.ShortcutKey,
+						[]segmented.SegmentOption{
+							{ID: "mod-enter", Label: "Ctrl+Enter"},
+							{ID: "enter", Label: "Enter"},
+						},
+					)
+				})
+			}
+		})
 
 		// 2. Live linked Composer preview
 		c.Key("live-composer-stage")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(6).Children(func() {
 					ui.Text(c, composerSettingsCopy(locale, "LiveStageTitle")).
-						FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).SingleLine()
+						FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).SingleLine().Shrink(0)
+					ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(t.TextMuted.Alpha(.6)).SingleLine().Shrink(0).AccessHidden(true)
 					ui.Text(c, d.summaryLine(locale)).
 						FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 				})
@@ -328,7 +344,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 						c.Key(tr.key)
 						button.Button(c, tr.label, button.ButtonOptions{
 							Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
-						}).OnClick(func() {
+						}).FontSize(theme.FontCaption).OnClick(func() {
 							d.insertTrigger(c, sym)
 						})
 					}

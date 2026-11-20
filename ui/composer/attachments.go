@@ -480,7 +480,10 @@ func renderImageAttachmentChip(
 	failed := it.Status == dropzone.StatusFailed
 	canRetry := failed && it.Retryable && o.Attachments.Dropzone.OnUpload != nil && !o.Disabled && !o.ReadOnly
 
-	borderCol := palette.chipBorder
+	borderCol := ui.RGBA(0, 0, 0, .12)
+	if t.Dark {
+		borderCol = ui.RGBA(255, 255, 255, .14)
+	}
 	if failed {
 		borderCol = t.Danger.Alpha(.65)
 	}
@@ -551,17 +554,19 @@ func renderImageAttachmentChip(
 			removeBound = true
 			removeLabel := i18n.Text(c, "composerAttachmentRemove", map[string]any{"name": it.Name})
 			c.Key("remove")
-			rm := ui.ButtonBase(c).Absolute().Top(2).Right(2).Size(18, 18).Radius(9).
+			rm := ui.ButtonBase(c).Absolute().Top(3).Right(3).Size(18, 18).Radius(9).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Label(removeLabel).Tooltip(i18n.Text(c, "composerAttachmentRemoveTip", nil)).
 				Bind(focusHandle)
-			bg := ui.RGBA(18, 20, 24, .70)
+			bg := ui.RGBA(16, 18, 22, .80)
 			if rm.Hovered() {
-				bg = ui.RGBA(18, 20, 24, .88)
+				bg = ui.RGBA(16, 18, 22, .94)
 			}
 			rm.Background(bg)
 			if rm.Focused() {
 				rm.Border(1.5, t.Focus)
+			} else {
+				rm.Border(1, ui.RGBA(255, 255, 255, .24))
 			}
 			rm.Children(func() {
 				ui.Icon(c, icons.X()).Size(10, 10).TextColor(ui.RGB(248, 249, 250)).AccessHidden(true)
@@ -633,7 +638,7 @@ func renderFileAttachmentChip(
 	}
 
 	c.Key("att-file-" + it.ID)
-	chip := ui.Row(c).Height(attachmentChipHeight).MinWidth(116).MaxWidth(204).Shrink(0).
+	chip := ui.Row(c).Height(attachmentChipHeight).MinWidth(116).MaxWidth(224).Shrink(0).
 		Padding(0, 6, 0, 7).Gap(8).AlignItems(ui.Center).
 		Radius(attachmentChipRadius).Background(palette.chipBg).Border(1, borderCol).
 		Role(ui.RoleListItem).Label(it.Name)
@@ -648,7 +653,7 @@ func renderFileAttachmentChip(
 			iconColor = palette.mentionColor
 			iconBg = palette.mentionColor.Alpha(.10)
 		}
-		ui.Box(c).Size(32, 32).Radius(8).Shrink(0).Center().Background(iconBg).Children(func() {
+		ui.Box(c).Size(32, 32).Radius(6).Shrink(0).Center().Background(iconBg).Children(func() {
 			ui.Icon(c, attachmentFileIcon(it)).Size(16, 16).TextColor(iconColor).AccessHidden(true)
 		})
 
@@ -684,7 +689,7 @@ func renderFileAttachmentChip(
 		if canRetry {
 			retryLabel := i18n.Text(c, "composerAttachmentRetry", map[string]any{"name": it.Name})
 			c.Key("retry")
-			rb := ui.ButtonBase(c).Size(22, 22).Radius(11).Shrink(0).
+			rb := ui.ButtonBase(c).Size(24, 24).Radius(12).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Label(retryLabel).Tooltip(retryLabel)
 			if rb.Focused() {
@@ -704,7 +709,7 @@ func renderFileAttachmentChip(
 		if !o.Disabled && !o.ReadOnly {
 			removeLabel := i18n.Text(c, "composerAttachmentRemove", map[string]any{"name": it.Name})
 			c.Key("remove")
-			rm := ui.ButtonBase(c).Size(22, 22).Radius(11).Shrink(0).
+			rm := ui.ButtonBase(c).Size(24, 24).Radius(12).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Label(removeLabel).Tooltip(i18n.Text(c, "composerAttachmentRemoveTip", nil)).
 				Bind(focusHandle)
@@ -786,13 +791,13 @@ func renderPastedSnippetChip(
 			Label(inspectLabel).Tooltip(title).
 			HasPopup(ui.PopupDialog).Expanded(isOpen).Disabled(o.Disabled)
 		if btn.Focused() {
-			btn.Border(1.5, t.Focus)
+			chipRow.Border(1.5, t.Focus)
 		}
 		if !o.Disabled && btn.Hovered() && !isOpen {
 			chipRow.Background(palette.chipHoverBg)
 		}
 		btn.Children(func() {
-			ui.Box(c).Size(32, 32).Radius(8).Shrink(0).Center().Background(palette.pasteIconBg).Children(func() {
+			ui.Box(c).Size(32, 32).Radius(6).Shrink(0).Center().Background(palette.pasteIconBg).Children(func() {
 				ui.Icon(c, icons.ClipboardList()).Size(15, 15).TextColor(palette.pasteAccent).AccessHidden(true)
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
@@ -815,7 +820,7 @@ func renderPastedSnippetChip(
 		if !o.Disabled && !o.ReadOnly {
 			removeLabel := i18n.Text(c, "composerPastedRemove", map[string]any{"lines": lineStr})
 			c.Key("remove")
-			rm := ui.ButtonBase(c).Size(22, 22).Radius(11).Shrink(0).
+			rm := ui.ButtonBase(c).Size(24, 24).Radius(12).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Label(removeLabel).Tooltip(i18n.Text(c, "composerAttachmentRemoveTip", nil)).
 				Bind(focusHandle)
@@ -858,7 +863,7 @@ func renderPastedSnippetChip(
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
 			c.Key("paste-popover-header")
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
-				Padding(9, 12, 8, 12).
+				Padding(9, 12, 9, 12).
 				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.55)).
 				Children(func() {
 					ui.Icon(c, icons.ClipboardList()).Size(14, 14).TextColor(palette.pasteAccent).Shrink(0).AccessHidden(true)
@@ -872,11 +877,15 @@ func renderPastedSnippetChip(
 				})
 
 			c.Key("paste-popover-body")
+			codeBg := t.SurfaceHover.Alpha(.52)
+			if t.Dark {
+				codeBg = t.Background.Alpha(.55)
+			}
 			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Children(func() {
-				ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(200).
-					Padding(8, 10).Radius(8).
-					Background(t.SurfaceHover.Alpha(.48)).
-					Border(1, t.Border.Alpha(.45)).
+				ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(208).
+					Padding(10, 12).Radius(8).
+					Background(codeBg).
+					Border(1, t.Border.Alpha(.55)).
 					Children(func() {
 						ui.Text(c, sn.Text).Font("monospace").FontSize(12).LineHeight(1.5).
 							TextColor(t.Text).Selectable()
@@ -886,7 +895,7 @@ func renderPastedSnippetChip(
 			if !o.Disabled && !o.ReadOnly {
 				c.Key("paste-popover-footer")
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
-					Padding(8, 12, 10, 12).
+					Padding(8, 12, 8, 12).
 					BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.55)).
 					Children(func() {
 						c.Key("popover-remove")
@@ -963,15 +972,15 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, palette composer
 			return
 		}
 		inset := ui.Rect{X: r.X + 5, Y: r.Y + 5, W: r.W - 10, H: r.H - 10}
-		rad := max(float32(0), min(composerCardRadius-4, min(inset.W, inset.H)/2))
+		rad := max(float32(0), min(composerCardRadius-5, min(inset.W, inset.H)/2))
 		strokeRoundedDashed(pt, dashPath, inset, rad, 1.5, palette.dropVeilBorder)
 	})
 	veil.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(6, 12).Radius(999).
-			Background(palette.dropPillBg).Border(1, palette.dropAccent.Alpha(.28)).
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(7, 14).Radius(999).
+			Background(palette.dropPillBg).Border(1, palette.dropAccent.Alpha(.38)).
 			Children(func() {
 				ui.Icon(c, icons.Upload()).Size(15, 15).TextColor(palette.dropAccent).Shrink(0)
-				ui.Text(c, dropLabel).FontSize(theme.FontBody).FontWeight(500).
+				ui.Text(c, dropLabel).FontSize(13).FontWeight(600).
 					TextColor(t.Text).SingleLine()
 			})
 	})

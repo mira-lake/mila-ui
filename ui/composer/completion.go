@@ -19,7 +19,7 @@ const (
 	defaultCompletionMaxVisible = 7
 	completionRowEstimateHeight = 36
 	completionHeaderHeight      = 36
-	completionPopupMaxHeightCap = 312
+	completionPopupMaxHeightCap = 344
 )
 
 // TriggerKind identifies one of the four symbol-triggered completion families
@@ -1047,7 +1047,7 @@ func renderCompletionHeader(
 ) {
 	c.Key("completion-header")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
-		Padding(7, 10, 6, 10).
+		Padding(6, 10, 6, 10).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.55)).
 		Children(func() {
 			if len(session.categories) > 0 {
@@ -1068,8 +1068,13 @@ func renderCompletionHeader(
 
 			if session.trigger.RawQuery != "" {
 				queryText := string(session.trigger.Rune) + session.trigger.RawQuery
-				ui.Text(c, queryText).
-					FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(1)
+				ui.Row(c).Shrink(1).MinWidth(0).Padding(2, 6).Radius(5).
+					Background(t.SurfaceHover.Alpha(.72)).Border(1, t.Border.Alpha(.45)).
+					Children(func() {
+						ui.Text(c, queryText).
+							Font("monospace").FontSize(11).FontWeight(500).
+							TextColor(t.TextMuted).SingleLine().MinWidth(0).Ellipsis("…")
+					})
 			} else if len(session.matches) > 0 {
 				item := session.matches[state.activeIndex].item
 				hint := ""
@@ -1082,7 +1087,7 @@ func renderCompletionHeader(
 				}
 				if hint != "" {
 					ui.Text(c, i18n.Text(c, hint, nil)).
-						FontSize(11).TextColor(t.TextMuted.Alpha(.78)).SingleLine().MinWidth(0).Ellipsis("…")
+						FontSize(11).TextColor(t.TextMuted.Alpha(.85)).SingleLine().MinWidth(0).Ellipsis("…")
 				}
 			}
 		})
@@ -1100,11 +1105,16 @@ func renderCategoryTab(
 ) {
 	selected := strings.EqualFold(session.effectiveCategory, catID)
 	c.Key(fmt.Sprintf("cat-%d-%s", tabIdx, catID))
-	tab := ui.ButtonBase(c).Height(22).Padding(0, 8).Radius(6).Shrink(0).
-		AlignItems(ui.Center).Gap(4).
+	tab := ui.ButtonBase(c).Height(24).Radius(6).Shrink(0).
+		AlignItems(ui.Center).
 		Label(label).AccessSelected(selected).KeepFocus().TabStop(false)
+	if icon != nil {
+		tab.Padding(0, 8, 0, 6).Gap(5)
+	} else {
+		tab.Padding(0, 9)
+	}
 	if selected {
-		tab.Background(t.SurfaceHover).TextColor(t.Text)
+		tab.Background(t.SurfaceHover).Border(1, t.Border.Alpha(.60)).TextColor(t.Text)
 	} else if tab.Hovered() {
 		tab.Background(t.SurfaceHover.Alpha(.55)).TextColor(t.Text)
 	} else {
@@ -1114,7 +1124,7 @@ func renderCategoryTab(
 		if icon != nil {
 			ui.Icon(c, icon).Size(12, 12).Shrink(0).AccessHidden(true)
 		}
-		weight := 400
+		weight := 500
 		if selected {
 			weight = 600
 		}
@@ -1304,8 +1314,16 @@ func renderCompletionRow(
 			}
 
 			if item.ArgHint != "" {
-				ui.Text(c, item.ArgHint).
-					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Shrink(0)
+				argBg := t.SurfaceHover
+				argBorder := t.Border.Alpha(.35)
+				if isActive {
+					argBg = t.Surface.Alpha(.78)
+					argBorder = t.Border.Alpha(.55)
+				}
+				ui.Row(c).Shrink(0).Padding(1, 5).Radius(4).Background(argBg).Border(1, argBorder).Children(func() {
+					ui.Text(c, item.ArgHint).
+						Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
+				})
 			}
 
 			if item.Subtitle != "" {
@@ -1320,8 +1338,14 @@ func renderCompletionRow(
 			}
 
 			if item.Badge != "" {
-				ui.Row(c).Shrink(0).Padding(1, 5).Radius(4).Background(t.SurfaceHover).Children(func() {
-					ui.Text(c, item.Badge).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				badgeBg := t.SurfaceHover
+				badgeBorder := t.Border.Alpha(.30)
+				if isActive {
+					badgeBg = t.Surface.Alpha(.82)
+					badgeBorder = t.Border.Alpha(.55)
+				}
+				ui.Row(c).Shrink(0).Padding(1, 5).Radius(4).Background(badgeBg).Border(1, badgeBorder).Children(func() {
+					ui.Text(c, item.Badge).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
 				})
 			}
 		})
@@ -1380,19 +1404,28 @@ func renderCompletionRow(
 		if folder && !o.Completion.DisableFolderDrillDown {
 			c.Key("open-folder")
 			label := i18n.Text(c, "composerCompletionOpenFolder", nil)
-			drill := ui.ButtonBase(c).MinWidth(24).Height(24).Padding(0, 5).Radius(5).
-				AlignItems(ui.Center).Justify(ui.Center).Gap(2).Shrink(0).
+			drill := ui.ButtonBase(c).MinWidth(24).Height(24).Radius(6).
+				AlignItems(ui.Center).Justify(ui.Center).Gap(3).Shrink(0).
 				Label(label).KeepFocus().TabStop(false)
-			if drill.Hovered() {
-				drill.Background(t.SurfaceHover)
+			if isActive {
+				drill.Padding(0, 4, 0, 6)
+			} else {
+				drill.Padding(0, 5)
 			}
-			color := t.TextMuted.Alpha(.7)
-			if isActive || rowHovered {
+			color := t.TextMuted.Alpha(.72)
+			if drill.Hovered() {
+				drill.Background(t.Surface).Border(1, t.Border.Alpha(.75))
+				color = t.Text
+			} else if isActive {
+				drill.Background(t.Surface.Alpha(.75)).Border(1, t.Border.Alpha(.55))
+				color = t.Text.Alpha(.82)
+			} else if rowHovered {
+				drill.Background(t.SurfaceHover)
 				color = t.TextMuted
 			}
 			drill.Children(func() {
 				if isActive {
-					ui.Text(c, "Tab").FontSize(11).TextColor(color).SingleLine().AccessHidden(true)
+					ui.Text(c, "Tab").FontSize(11).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
 				}
 				ui.Icon(c, icons.ChevronRight()).Size(13, 13).TextColor(color).AccessHidden(true)
 			})
@@ -1407,8 +1440,10 @@ func renderCompletionRow(
 			if isActive {
 				renderVariantCapsules()
 			} else if m.selectedVariant != "" {
-				ui.Text(c, m.selectedVariant).
-					FontSize(11).TextColor(t.TextMuted.Alpha(.82)).SingleLine().Shrink(0)
+				ui.Row(c).Shrink(0).Padding(0, 4).Children(func() {
+					ui.Text(c, m.selectedVariant).
+						FontSize(11).TextColor(t.TextMuted.Alpha(.85)).SingleLine()
+				})
 			}
 		}
 	})
@@ -1623,7 +1658,7 @@ func renderActiveReferencesStrip(
 			tip := formatReferenceTooltip(r)
 
 			c.Key(fmt.Sprintf("ref-%d-%s", idx, r.ID))
-			pill := ui.Row(c).Height(22).Padding(0, 4, 0, 7).Radius(11).
+			pill := ui.Row(c).Height(24).Padding(0, 4, 0, 7).Radius(12).
 				AlignItems(ui.Center).Gap(4).Shrink(0).
 				Background(pillBg).
 				Border(1, pillBorder).
@@ -1633,7 +1668,7 @@ func renderActiveReferencesStrip(
 				if r.Variant != "" {
 					token = strings.TrimSuffix(token, "("+r.Variant+")")
 				}
-				iconSize := float32(11)
+				iconSize := float32(12)
 				if r.Trigger == composercore.TriggerMention {
 					iconSize = 13
 				}
@@ -1644,7 +1679,7 @@ func renderActiveReferencesStrip(
 				if !o.Disabled && !o.ReadOnly {
 					removeLabel := i18n.Text(c, "composerCompletionRemoveRef", map[string]any{"label": chipLabel})
 					c.Key("remove")
-					rm := ui.ButtonBase(c).Size(16, 16).Radius(8).
+					rm := ui.ButtonBase(c).Size(18, 18).Radius(9).
 						AlignItems(ui.Center).Justify(ui.Center).
 						Label(removeLabel).KeepFocus().TabStop(false)
 					if rm.Hovered() {
@@ -1787,22 +1822,28 @@ func categoryGroupLabel(c *ui.Context, catKey string, categories []CompletionCat
 }
 
 func renderCompletionIcon(c *ui.Context, kind composercore.TriggerKind, category, token, label string, glyph *ui.SVG, size float32, color ui.Color) {
-	if glyph == nil && kind == composercore.TriggerMention {
-		name := strings.TrimPrefix(strings.TrimSpace(token), "@")
-		if isFolderMention(CompletionItem{Trigger: TriggerMention, Category: category, ShortToken: token, Label: label}) {
-			icons.DrawFolder(c, false, size, false)
+	slot := size
+	if slot < 16 && size >= 14 {
+		slot = 16
+	}
+	ui.Box(c).Size(slot, slot).Center().Shrink(0).AccessHidden(true).Children(func() {
+		if glyph == nil && kind == composercore.TriggerMention {
+			name := strings.TrimPrefix(strings.TrimSpace(token), "@")
+			if isFolderMention(CompletionItem{Trigger: TriggerMention, Category: category, ShortToken: token, Label: label}) {
+				icons.DrawFolder(c, false, size, false)
+				return
+			}
+			if name == "" {
+				name = label
+			}
+			icons.DrawFileType(c, name, size, false)
 			return
 		}
-		if name == "" {
-			name = label
+		if glyph == nil {
+			glyph = defaultCompletionIcon(kind, category)
 		}
-		icons.DrawFileType(c, name, size, false)
-		return
-	}
-	if glyph == nil {
-		glyph = defaultCompletionIcon(kind, category)
-	}
-	ui.Icon(c, glyph).Size(size, size).TextColor(color).Shrink(0).AccessHidden(true)
+		ui.Icon(c, glyph).Size(size, size).TextColor(color).Shrink(0).AccessHidden(true)
+	})
 }
 
 func defaultCompletionIcon(kind composercore.TriggerKind, category string) *ui.SVG {

@@ -61,43 +61,51 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 
 	var border ui.Color
 	if t.Dark {
-		border = t.Border.Mix(t.Text, .05)
+		border = t.Border.Mix(t.Text, .07)
 	} else {
 		border = t.Border.Mix(t.Text, .06)
 	}
 
+	isBlack := t.Dark && t.Background == ui.RGB(0, 0, 0)
 	shadowAlpha := float32(.055)
 	shadowBlur := float32(12)
 	shadowY := float32(3)
-	if t.Dark {
-		shadowAlpha = .24
-		shadowBlur = 14
-		shadowY = 4
+	if isBlack {
+		shadowAlpha = 0
+		shadowBlur = 0
+		shadowY = 0
+	} else if t.Dark {
+		shadowAlpha = .14
+		shadowBlur = 10
+		shadowY = 2
 	}
 
 	if focused && !disabled {
 		if t.Dark {
-			border = t.Border.Mix(t.Focus, .48)
-			shadowAlpha = .32
+			border = t.Border.Mix(t.Focus, .58)
+			if !isBlack {
+				shadowAlpha = .18
+				shadowBlur += 2
+			}
 		} else {
-			border = t.Border.Mix(t.Focus, .52)
+			border = t.Border.Mix(t.Focus, .56)
 			shadowAlpha = .085
+			shadowBlur += 2
 		}
-		shadowBlur += 2
 	}
 
 	if planMode {
 		if t.Dark {
-			surface = surface.Mix(planAccent, .015)
+			surface = surface.Mix(planAccent, .018)
 			if focused && !disabled {
-				border = t.Border.Mix(planAccent, .46)
+				border = t.Border.Mix(planAccent, .56)
 			} else {
-				border = t.Border.Mix(planAccent, .32)
+				border = t.Border.Mix(planAccent, .36)
 			}
 		} else {
 			surface = surface.Mix(planAccent, .012)
 			if focused && !disabled {
-				border = t.Border.Mix(planAccent, .50)
+				border = t.Border.Mix(planAccent, .54)
 			} else {
 				border = t.Border.Mix(planAccent, .34)
 			}
@@ -135,11 +143,11 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 	dropPillBg := dropAccent.Alpha(.12)
 
 	if t.Dark {
-		planFill = planAccent.Alpha(.10)
-		planHover = planAccent.Alpha(.16)
-		planPress = planAccent.Alpha(.22)
-		planBorder = planAccent.Alpha(.24)
-		planText = t.Text.Mix(planAccent, .54)
+		planFill = planAccent.Alpha(.13)
+		planHover = planAccent.Alpha(.19)
+		planPress = planAccent.Alpha(.25)
+		planBorder = planAccent.Alpha(.28)
+		planText = t.Text.Mix(planAccent, .50)
 
 		mentionColor = t.Accent.Mix(t.Text, .20)
 		modelColor = planAccent.Mix(t.Text, .22)

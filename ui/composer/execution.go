@@ -314,7 +314,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 	// ExecutionPickers with distinct caller keys never collide.
 	trigger := ui.ButtonBase(c).
 		Height(execTriggerHeight).
-		Padding(0, 9).
+		Padding(0, 7, 0, 9).
 		Gap(5).
 		Radius(execTriggerHeight / 2).
 		AlignItems(ui.Center).
@@ -403,7 +403,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		if o.Disabled {
 			labelColor = t.TextMuted
 		}
-		ui.Text(c, modelText).FontSize(12.5).FontWeight(500).TextColor(labelColor).SingleLine().MaxWidth(132).AccessHidden(true)
+		ui.Text(c, modelText).FontSize(12.5).FontWeight(500).TextColor(labelColor).SingleLine().Ellipsis("…").MaxWidth(132).AccessHidden(true)
 
 		// Active effort tag (quiet, or soft violet on Ultra).
 		if hasEffort && !o.CompactTrigger {
@@ -477,10 +477,14 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 
 		c.Key("chevron")
 		chev := icons.ChevronDown()
+		chevColor := t.TextMuted.Alpha(0.8)
 		if state.Open {
 			chev = icons.ChevronUp()
+			chevColor = t.Text.Alpha(0.75)
+		} else if !o.Disabled && (trigger.Hovered() || trigger.Focused()) {
+			chevColor = t.Text.Alpha(0.75)
 		}
-		ui.Icon(c, chev).Size(12, 12).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+		ui.Icon(c, chev).Size(12, 12).MarginStart(1).TextColor(chevColor).Shrink(0).AccessHidden(true)
 	})
 
 	placement := o.Placement
@@ -1050,7 +1054,7 @@ func renderExecutionProviderRail(
 		ui.Box(c).FillWidth().Basis(0).Grow(1).MinHeight(170).Children(func() {
 			sc := ui.Scroll(c).Fill().
 				Scrollbars(false).TrackScroll(&state.providerScroll)
-			if grad, ok := fadeMask(hasAbove, hasBelow, 170); ok {
+			if grad, ok := fadeMask(hasAbove, hasBelow, 180); ok {
 				sc.MaskLinearGradient(grad)
 			}
 			sc.Children(func() {
@@ -1064,12 +1068,13 @@ func renderExecutionProviderRail(
 			// Hover micro-nudge chevrons when providers overflow vertically.
 			if railHovered && hasAbove {
 				c.Key("exec-provider-nudge-up")
-				nudgeBg := t.Background.Alpha(0.92)
+				nudgeBg := t.Background.Alpha(0.94)
 				if t.Dark {
-					nudgeBg = ui.RGBA(28, 28, 32, 0.92)
+					nudgeBg = ui.RGBA(28, 28, 32, 0.94)
 				}
-				up := ui.ButtonBase(c).Absolute().Top(0).Start(9).Size(26, 13).Radius(6.5).
+				up := ui.ButtonBase(c).Absolute().Top(3).Start(9).Size(26, 14).Radius(7).
 					Background(nudgeBg).Border(1, t.Border.Alpha(0.65)).
+					Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
 					Label(i18n.Text(c, "composerExecProviderScrollUp", nil))
@@ -1087,12 +1092,13 @@ func renderExecutionProviderRail(
 			}
 			if railHovered && hasBelow {
 				c.Key("exec-provider-nudge-down")
-				nudgeBg := t.Background.Alpha(0.92)
+				nudgeBg := t.Background.Alpha(0.94)
 				if t.Dark {
-					nudgeBg = ui.RGBA(28, 28, 32, 0.92)
+					nudgeBg = ui.RGBA(28, 28, 32, 0.94)
 				}
-				down := ui.ButtonBase(c).Absolute().Bottom(0).Start(9).Size(26, 13).Radius(6.5).
+				down := ui.ButtonBase(c).Absolute().Bottom(3).Start(9).Size(26, 14).Radius(7).
 					Background(nudgeBg).Border(1, t.Border.Alpha(0.65)).
+					Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
 					Label(i18n.Text(c, "composerExecProviderScrollDown", nil))
@@ -1447,6 +1453,10 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				}
 				pillBg := execFastBlue.Alpha(0.12)
 				pillFg := execFastBlue
+				if dark {
+					pillBg = execFastBlue.Alpha(0.18)
+					pillFg = ui.RGB(92, 179, 255)
+				}
 				if isUltra {
 					pillBg = execUltraViolet.Alpha(0.16)
 					if dark {
@@ -1616,11 +1626,12 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 				switch mode.Speed {
 				case slider.ReasoningSpeedUltrafast:
 					if isUltra {
-						bg = execUltraViolet.Alpha(0.18)
-						border = execUltrafastCyan.Alpha(0.55)
+						bg = execUltraViolet.Alpha(0.16)
 						if dark {
+							border = execUltrafastCyan.Alpha(0.55)
 							fg = execUltrafastTextDrk
 						} else {
+							border = execUltraViolet.Mix(execUltrafastCyan, 0.3).Alpha(0.52)
 							fg = execUltraTextLgt
 						}
 					} else {
@@ -1814,13 +1825,17 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 	if active {
 		weight = 600
 		fg = t.Text
+		tintAlpha := float32(0.11)
+		if t.Dark {
+			tintAlpha = 0.15
+		}
 		switch p.Tone {
 		case PermissionToneWarning:
-			bg = t.Warning.Alpha(0.11)
+			bg = t.Warning.Alpha(tintAlpha)
 			border = t.Warning.Alpha(0.45)
 			iconColor = t.Warning
 		case PermissionToneDanger:
-			bg = t.Danger.Alpha(0.11)
+			bg = t.Danger.Alpha(tintAlpha)
 			border = t.Danger.Alpha(0.45)
 			iconColor = t.Danger
 		case PermissionToneMuted:
@@ -1828,7 +1843,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 			border = t.Border
 			iconColor = t.Text
 		default:
-			bg = t.Accent.Alpha(0.11)
+			bg = t.Accent.Alpha(tintAlpha)
 			border = t.Accent.Alpha(0.42)
 			iconColor = t.Accent
 		}
@@ -1891,8 +1906,12 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 		bg = accent.Alpha(0.14)
 		border = accent.Alpha(0.45)
 		fg = accent
-		if isUltra && t.Dark {
-			fg = execUltraTextDrk
+		if t.Dark {
+			if isUltra {
+				fg = execUltraTextDrk
+			} else {
+				fg = ui.RGB(92, 179, 255)
+			}
 		}
 	}
 

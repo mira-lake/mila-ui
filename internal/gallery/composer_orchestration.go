@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -33,6 +34,7 @@ type composerOrchestrationDemo struct {
 	AttachSeq      int
 	LastAction     string
 	LastDetail     string
+	GhostMenuOpen  bool
 	Seeded         bool
 }
 
@@ -204,8 +206,15 @@ func (d *composerOrchestrationDemo) feedback(locale string) string {
 func renderComposerOrchTopTray(c *ui.Context, d *composerOrchestrationDemo, locale string, compactPreview bool) {
 	t := c.Theme()
 	c.Key("orch-top-tray")
-	ui.Row(c).FillWidth().MinWidth(0).Height(36).Margin(0, 0, 6, 0).
-		AlignItems(ui.Center).Gap(8).Children(func() {
+	tray := ui.Row(c).FillWidth().MinWidth(0).Height(36).Margin(0, 0, 6, 0).
+		AlignItems(ui.Center).Gap(8)
+	trayW := tray.Bounds().W
+	if trayW <= 0 {
+		trayW, _ = c.Size()
+	}
+	hideGhostStrip := compactPreview || (trayW > 0 && trayW < 540)
+	hideVerboseMetrics := compactPreview || (trayW > 0 && trayW < 420)
+	tray.Children(func() {
 		// Left: genuine ui/working.WorkingBar in a constant 36-DIP slot
 		ui.Box(c).Grow(1).MinWidth(0).Height(36).Children(func() {
 			ref := working.MetricsRef{
@@ -225,7 +234,7 @@ func renderComposerOrchTopTray(c *ui.Context, d *composerOrchestrationDemo, loca
 			}
 			metrics := workingStateReadings(locale, "12.4s", "18.6k", "≈ 48", "")
 			ids := []string{"elapsed", "total"}
-			if compactPreview {
+			if hideVerboseMetrics {
 				ids = nil
 				metrics = nil
 			}
@@ -251,31 +260,32 @@ func renderComposerOrchTopTray(c *ui.Context, d *composerOrchestrationDemo, loca
 		})
 
 		// Right: quiet ghost utility strip (offloading B2, host-owned outside WorkingBar)
-		if !compactPreview {
+		ghostItems := []struct {
+			key   string
+			label string
+			icon  *ui.SVG
+		}{
+			{"todo", "Todo 2/3", icons.Check()},
+			{"goal", "Goal", icons.Compass()},
+			{"side", "/side", icons.MessageSquare()},
+			{"recap", "/recap", icons.History()},
+		}
+		if !hideGhostStrip {
+			d.GhostMenuOpen = false
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-				ghostItems := []struct {
-					key   string
-					label string
-					icon  *ui.SVG
-				}{
-					{"todo", "Todo 2/3", icons.Check()},
-					{"goal", "Goal", icons.Compass()},
-					{"side", "/side", icons.MessageSquare()},
-					{"recap", "/recap", icons.History()},
-				}
 				for _, it := range ghostItems {
 					it := it
 					c.Key("ghost-" + it.key)
-					b := ui.ButtonBase(c).Height(22).Padding(0, 6).Radius(6).Shrink(0).
-						AlignItems(ui.Center).Gap(3).KeepFocus().Label(it.label)
-					fg := t.TextMuted.Alpha(.72)
+					b := ui.ButtonBase(c).Height(24).Padding(0, 6).Radius(6).Shrink(0).
+						AlignItems(ui.Center).Gap(4).KeepFocus().Label(it.label)
+					fg := t.TextMuted.Alpha(.76)
 					if b.Hovered() {
 						b.Background(t.SurfaceHover)
 						fg = t.Text
 					}
 					b.Children(func() {
-						ui.Icon(c, it.icon).Size(10.5, 10.5).TextColor(fg).AccessHidden(true)
-						ui.Text(c, it.label).FontSize(10.5).TextColor(fg).SingleLine()
+						ui.Icon(c, it.icon).Size(11, 11).TextColor(fg).AccessHidden(true)
+						ui.Text(c, it.label).FontSize(11).TextColor(fg).SingleLine()
 					})
 					b.OnClick(func() {
 						d.LastAction = "utility:" + it.key
@@ -285,6 +295,58 @@ func renderComposerOrchTopTray(c *ui.Context, d *composerOrchestrationDemo, loca
 					})
 				}
 			})
+		} else if !compactPreview {
+			moreLabel := galleryText(locale, "menuBarMore")
+			c.Key("ghost-overflow-btn")
+			moreBtn := ui.ButtonBase(c).Size(24, 24).Radius(6).Shrink(0).
+				AlignItems(ui.Center).Justify(ui.Center).KeepFocus().Cursor(ui.CursorPointer).
+				HasPopup(ui.PopupMenu).Expanded(d.GhostMenuOpen).
+				Label(moreLabel).Tooltip(moreLabel)
+			fg := t.TextMuted.Alpha(.76)
+			if moreBtn.Hovered() || d.GhostMenuOpen {
+				moreBtn.Background(t.SurfaceHover)
+				fg = t.Text
+			}
+			moreBtn.Children(func() {
+				ui.Icon(c, icons.Ellipsis()).Size(13, 13).TextColor(fg).AccessHidden(true)
+			})
+			moreBtn.OnClick(func() {
+				d.GhostMenuOpen = !d.GhostMenuOpen
+			})
+			if d.GhostMenuOpen {
+				c.Key("ghost-overflow-popover")
+				surface.PopoverWith(c, moreBtn, &d.GhostMenuOpen, surface.PopoverOptions{
+					Placement: surface.PopoverBelowEnd,
+					Width:     156,
+					Padding:   4,
+					Gap:       4,
+				}, func() {
+					ui.Column(c).FillWidth().Gap(2).Children(func() {
+						for _, it := range ghostItems {
+							it := it
+							c.Key("ghost-menu-" + it.key)
+							item := ui.ButtonBase(c).FillWidth().Height(28).Padding(0, 8).Radius(6).
+								AlignItems(ui.Center).Gap(7).Cursor(ui.CursorPointer).Label(it.label)
+							itemFg := t.TextMuted
+							if item.Hovered() || item.Focused() {
+								item.Background(t.SurfaceHover)
+								itemFg = t.Text
+							}
+							item.Children(func() {
+								ui.Icon(c, it.icon).Size(12, 12).TextColor(itemFg).AccessHidden(true)
+								ui.Text(c, it.label).FontSize(12).TextColor(t.Text).SingleLine()
+							})
+							item.OnClick(func() {
+								d.GhostMenuOpen = false
+								d.LastAction = "utility:" + it.key
+								d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{
+									"label": it.label,
+								})
+							})
+						}
+					})
+				})
+			}
 		}
 	})
 }

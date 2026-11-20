@@ -168,9 +168,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 		}
 
-		padTop, padX, padBottom := float32(12), float32(14), float32(10)
+		padTop, padX, padBottom := float32(10), float32(14), float32(10)
 		if narrow {
-			padTop, padX, padBottom = 10, 10, 8
+			padTop, padX, padBottom = 8, 10, 8
 		}
 		c.Key("card")
 		card := ui.Column(c).FillWidth().MinWidth(0).
@@ -224,9 +224,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			}
 
 			c.Key("editor-region")
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
 				c.Key("editor-wrap")
-				editorWrap := ui.Column(c).Grow(1).MinWidth(0)
+				editorWrap := ui.Column(c).Grow(1).MinWidth(0).Padding(3, 0, 0, 0)
 				if state.Expanded && !o.DisableExpand {
 					editorWrap.Height(expandedHeight)
 				}
@@ -345,9 +345,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 
 		if hasWorkspaceFooter(o.Workspace) || o.Footer != nil {
-			footerPadX := float32(12)
+			footerPadX := float32(14)
 			if narrow {
-				footerPadX = 8
+				footerPadX = 10
 			}
 			c.Key("footer")
 			ui.Column(c).FillWidth().MinWidth(0).Padding(6, footerPadX, 0, footerPadX).Gap(4).Children(func() {

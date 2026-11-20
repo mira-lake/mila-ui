@@ -163,12 +163,12 @@ func renderPlanModePill(c *ui.Context, state *State, o Options, palette composer
 	tip := i18n.Text(c, "composerPlanModeTooltip", nil)
 	activeLabel := i18n.Text(c, "composerPlanModeActive", nil)
 	b := ui.ButtonBase(c).Height(toolbarControlHeight).Shrink(0).Radius(toolbarControlHeight / 2).
-		AlignItems(ui.Center).Justify(ui.Center).Gap(4).
+		AlignItems(ui.Center).Justify(ui.Center).Gap(5).
 		Label(activeLabel).Tooltip(tip).Disabled(o.Disabled || o.ReadOnly)
 	if narrow {
 		b.Width(toolbarControlHeight).Padding(0)
 	} else {
-		b.Padding(0, 9)
+		b.Padding(0, 10, 0, 8)
 	}
 	bg := palette.planFill
 	if !b.IsDisabled() {
@@ -271,6 +271,10 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, mode SendMode, n
 			}
 		},
 	})
+	trigger.FontSize(theme.FontCaption)
+	if !trigger.IsDisabled() && !trigger.Hovered() && !trigger.Pressed() && !state.sendMenuOpen {
+		trigger.TextColor(c.Theme().TextMuted)
+	}
 	if !narrow {
 		trigger.Tooltip(i18n.Text(c, "composerSendModeLabel", nil) + ": " + activeLabel)
 	}

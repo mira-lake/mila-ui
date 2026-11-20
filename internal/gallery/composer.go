@@ -35,9 +35,9 @@ type composerDemo struct {
 }
 
 type composerFamily struct {
-	Form, Module, Preview                                  composerDemo
-	CompletionForm, CompletionModule, CompletionPreview    composerCompletionDemo
-	AttachmentsForm, AttachmentsModule, AttachmentsPreview composerAttachmentsDemo
+	Form, Module, Preview                                        composerDemo
+	CompletionForm, CompletionModule, CompletionPreview          composerCompletionDemo
+	AttachmentsForm, AttachmentsModule, AttachmentsPreview       composerAttachmentsDemo
 	ToolbarForm, ToolbarModule, ToolbarPreview                   composerToolbarDemo
 	SettingsForm, SettingsModule, SettingsPreview                composerSettingsDemo
 	OrchestrationForm, OrchestrationModule, OrchestrationPreview composerOrchestrationDemo
@@ -191,12 +191,12 @@ func renderComposer(c *ui.Context, d *composerDemo, compactPreview bool) {
 					ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(1).MinWidth(0).Children(func() {
 						ui.Icon(c, icons.Server()).Size(theme.IconSmall, theme.IconSmall).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 						ui.Text(c, composerCopy(c.Locale(), "FooterHost")).
-							FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Shrink(1)
+							FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Shrink(1)
 					})
 					ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(1).MinWidth(0).Children(func() {
 						ui.Icon(c, icons.GitBranch()).Size(theme.IconSmall, theme.IconSmall).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 						ui.Text(c, composerCopy(c.Locale(), "FooterBranch")).
-							FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Shrink(1)
+							FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Shrink(1)
 					})
 				})
 			}
