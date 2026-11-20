@@ -32,11 +32,11 @@ type composerConversationDemo struct {
 	files       *dropzone.State
 	picking     bool
 
-	prefsOpen, composing bool
-	prefsScroll          ui.ScrollState
-	transcriptScroll     ui.ScrollState
-	seenMessages         int
-	messages             []composerConversationMessage
+	prefsOpen, traySettingsOpen, composing bool
+	prefsScroll, traySettingsScroll        ui.ScrollState
+	transcriptScroll                       ui.ScrollState
+	seenMessages                           int
+	messages                               []composerConversationMessage
 }
 
 func (d *composerConversationDemo) seed(locale string) {
@@ -44,6 +44,7 @@ func (d *composerConversationDemo) seed(locale string) {
 		return
 	}
 	d.files = dropzone.NewState()
+	d.preferences.DefaultShortcutKey = "enter"
 	d.preferences.seed()
 	d.toolbar.seed(locale)
 	d.tray.reset(locale)
@@ -75,7 +76,7 @@ func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent
 	_, running := d.tray.workingExecution()
 	compacting := d.toolbar.Compaction.Phase == meter.ContextCompactionRunning
 	switch {
-	case compacting || (ev.Mode == composer.SendModeQueue && (running || state.OrchestrationTurnCount() > 0)):
+	case compacting || (ev.Mode != composer.SendModeSteer && (running || state.OrchestrationTurnCount() > 0)):
 		state.EnqueueSubmission(ev)
 		d.tray.LastDetail = d.queueFeedback(locale)
 		if !running && !compacting {
@@ -93,7 +94,7 @@ func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent
 			msg.attachments = append(msg.attachments, att.Name)
 		}
 		d.messages = append(d.messages, msg)
-		if !running || ev.Mode == composer.SendModeInterrupt {
+		if !running {
 			d.tray.startTurn()
 		}
 		d.tray.LastDetail = galleryText(locale, "composerConversationSent")
@@ -212,7 +213,8 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 		maxLines = 2
 	}
 	return composer.Options{
-		Status: status, SubmitShortcut: d.preferences.submitShortcut(),
+		SendModeVisibility: composer.SendModeHidden,
+		Status:             status, SubmitShortcut: d.preferences.submitShortcut(),
 		MinLines: 2, MaxLines: maxLines, DisableExpand: compact,
 		ReduceMotion: compact, Voice: d.voice.options(c), Completion: completion,
 		Attachments: composer.AttachmentOptions{Enabled: true, Files: d.files},
@@ -289,6 +291,10 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 			button.Button(c, composerSettingsCopy(locale, "Title"), button.ButtonOptions{
 				Icon: icons.Sliders(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() { d.prefsOpen = true })
+			c.Key("working-bar-settings")
+			button.Button(c, composerRailCopy(locale, "WorkingHeading"), button.ButtonOptions{
+				Icon: icons.Settings(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+			}).OnClick(func() { d.traySettingsOpen = true })
 			if running && !compacting {
 				c.Key("complete-turn")
 				button.Button(c, galleryText(locale, "composerConversationComplete"), button.ButtonOptions{
@@ -312,6 +318,15 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 	}, func() {
 		renderComposerPreferenceSheet(c, &d.preferences, false)
 	}, nil, &d.prefsScroll)
+	c.Key("working-bar-preferences")
+	surface.Dialog(c, &d.traySettingsOpen, surface.DialogOptions{
+		Title: composerRailCopy(locale, "WorkingHeading"), Width: 560,
+	}, func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
+			d.tray.renderAppearanceSettings(c, locale, nil)
+			d.tray.renderUtilitySettings(c, locale, false)
+		})
+	}, nil, &d.traySettingsScroll)
 }
 
 func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
@@ -352,7 +367,7 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 
 func (s *State) composerConversationOriginalSize(c *ui.Context) {
 	d := &s.Composers.ConversationForm
-	handlingEscape := d.prefsOpen || d.toolbar.Composer.HasActiveCheckout() || d.voice.VoicePhase != recorder.Idle
+	handlingEscape := d.prefsOpen || d.traySettingsOpen || d.toolbar.Composer.HasActiveCheckout() || d.voice.VoicePhase != recorder.Idle
 	w, h := c.Size()
 	c.Key("composer-conversation-original-size")
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
@@ -391,6 +406,7 @@ func (s *State) composerConversationSections() []documentSection {
 
 const composerConversationSource = `c.Key("conversation-composer")
 composer.Composer(c, &m.Draft, composer.Options{
+    SendModeVisibility: composer.SendModeHidden,
     Status: m.status(),
     SubmitShortcut: m.inputPreferences.SubmitShortcut,
     Completion: m.completionOptions(),

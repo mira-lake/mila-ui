@@ -38,7 +38,24 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	d := &s.Composers.ConversationForm
 	state := &d.toolbar.Composer
 
+	if _, ok := tt.Find("Queue"); ok || d.preferences.submitShortcut() != composer.SubmitEnter {
+		t.Fatal("the working composer must hide the delivery menu and default to Enter")
+	}
+	clickOriginalSize(t, tt, "WorkingBar settings")
+	clickOriginalSize(t, tt, "Orb")
+	clickOriginalSize(t, tt, "Speed")
+	clickOriginalSize(t, tt, "Off")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if d.tray.WorkingActKey != "orb" || !d.tray.ShowMetricSpeed || d.tray.RailItems[0].Mode != "off" ||
+		d.traySettingsOpen || !s.Browser.OriginalSizeOpen {
+		t.Fatal("WorkingBar settings did not update the mounted tray")
+	}
 	clickOriginalSize(t, tt, "Composer Preferences")
+	clickOriginalSize(t, tt, "Ctrl+Enter")
+	if d.preferences.submitShortcut() != composer.SubmitModEnter {
+		t.Fatal("could not choose modified Enter to submit")
+	}
 	clickOriginalSize(t, tt, "Enter")
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
@@ -123,6 +140,11 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 		len(d.messages) != 1 || !slices.Equal(d.messages[0].attachments, []string{"queue.png", message.Attachments[1].Name}) {
 		t.Fatalf("dispatch did not adopt the edited turn: %+v", d.messages)
 	}
+	clickOriginalSize(t, tt, "Message composer")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if state.OrchestrationTurnCount() != 0 || len(d.messages) != 2 || d.messages[1].text != "keep unsent draft" {
+		t.Fatal("modified Enter did not supplement the current turn directly")
+	}
 	if s.Composers.ConversationModule.files != nil || s.Composers.ConversationPreview.files != nil {
 		t.Fatal("full-window conversation affected another placement")
 	}
@@ -155,7 +177,7 @@ func TestComposerConversationNarrowAndBarrier(t *testing.T) {
 		t.Fatalf("typed compact should queue one barrier: %+v", blocks)
 	}
 	tt.Type("Send after compact")
-	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Key(0, ui.KeyEnter)
 	clickOriginalSize(t, tt, "Complete Turn")
 	if len(d.messages) != 0 || state.OrchestrationTurnCount() != 1 {
 		t.Fatal("follow-up crossed a running compaction barrier")

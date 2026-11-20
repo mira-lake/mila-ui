@@ -30,6 +30,7 @@ type composerInputPreferences struct {
 	FolderDrillDown         bool
 	IncludeHidden           bool
 	IncludeSiblingWorkspace bool
+	DefaultShortcutKey      string
 	ShortcutKey             string // "mod-enter" or "enter"
 	RecentSeq               int
 	RecentRanks             map[string]int
@@ -56,7 +57,7 @@ func (d *composerInputPreferences) resetDefaults() {
 	d.FolderDrillDown = true
 	d.IncludeHidden = false
 	d.IncludeSiblingWorkspace = true
-	d.ShortcutKey = "mod-enter"
+	d.ShortcutKey = d.defaultShortcutKey()
 	d.RecentSeq = 0
 	d.RecentRanks = nil
 	d.LastPicked = ""
@@ -69,8 +70,15 @@ func (d *composerInputPreferences) isDefault() bool {
 		d.FolderDrillDown &&
 		!d.IncludeHidden &&
 		d.IncludeSiblingWorkspace &&
-		d.ShortcutKey == "mod-enter" &&
+		d.ShortcutKey == d.defaultShortcutKey() &&
 		len(d.RecentRanks) == 0
+}
+
+func (d *composerInputPreferences) defaultShortcutKey() string {
+	if d.DefaultShortcutKey != "" {
+		return d.DefaultShortcutKey
+	}
+	return "mod-enter"
 }
 
 func (d *composerInputPreferences) submitShortcut() composer.SubmitShortcut {
