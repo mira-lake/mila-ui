@@ -29,8 +29,14 @@ func dropzoneIndex(id string) int {
 	return -1
 }
 
-// HostFilePicker opens a native OS file picker and delivers chosen paths asynchronously.
-type HostFilePicker func(req dropzone.PickerRequest, deliver func([]string))
+// HostFileSelection carries either desktop paths or browser file contents.
+type HostFileSelection struct {
+	Paths      []string
+	Candidates []dropzone.Candidate
+}
+
+// HostFilePicker opens the platform file picker and delivers the selection asynchronously.
+type HostFilePicker func(req dropzone.PickerRequest, deliver func(HostFileSelection))
 
 type dropzoneUploadJob struct {
 	attempt  dropzone.UploadAttempt
@@ -75,7 +81,7 @@ type dropzoneCodeKey struct {
 
 const dropzoneTickPeriod = 60 * time.Millisecond
 
-// ConfigureFilePicker binds a platform file-selection dialog adapter for desktop builds.
+// ConfigureFilePicker binds the host's file-selection dialog.
 func (s *State) ConfigureFilePicker(pick HostFilePicker) {
 	if s.closed || s.Dropzones.pick != nil {
 		return
@@ -425,10 +431,10 @@ func (s *State) renderDropzone(c *ui.Context, d *dropzoneDemo) {
 			}
 			epoch := state.Epoch()
 			d.picking = true
-			s.Dropzones.pick(req, func(paths []string) {
-				var prepared []dropzone.Candidate
-				if len(paths) > 0 {
-					prepared = dropzone.PreparePaths(paths, pickLocale)
+			s.Dropzones.pick(req, func(selection HostFileSelection) {
+				prepared := selection.Candidates
+				if len(selection.Paths) > 0 {
+					prepared = append(prepared, dropzone.PreparePaths(selection.Paths, pickLocale)...)
 				}
 				s.publish(func() {
 					d.picking = false

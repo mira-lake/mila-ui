@@ -169,7 +169,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	}
 	if e.ID == composerToolbarID {
-		renderComposerToolbar(c, &s.Composers.ToolbarPreview, true)
+		s.renderComposerToolbar(c, &s.Composers.ToolbarPreview, true)
 		return
 	}
 	if e.ID == composerSettingsID {

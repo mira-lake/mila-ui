@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
-	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/recorder"
@@ -29,8 +28,6 @@ type composerConversationDemo struct {
 	preferences composerInputPreferences
 	tray        composerTopTray
 	voice       composerVoice
-	files       *dropzone.State
-	picking     bool
 
 	prefsOpen, traySettingsOpen, composing bool
 	prefsScroll, traySettingsScroll        ui.ScrollState
@@ -40,10 +37,9 @@ type composerConversationDemo struct {
 }
 
 func (d *composerConversationDemo) seed(locale string) {
-	if d.files != nil {
+	if d.toolbar.Seeded {
 		return
 	}
-	d.files = dropzone.NewState()
 	d.preferences.DefaultShortcutKey = "enter"
 	d.preferences.seed()
 	d.toolbar.seed(locale)
@@ -53,9 +49,6 @@ func (d *composerConversationDemo) seed(locale string) {
 func (d *composerConversationDemo) close() {
 	d.toolbar.close()
 	d.tray.close()
-	if d.files != nil {
-		d.files.Close()
-	}
 }
 
 func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent) {
@@ -100,7 +93,7 @@ func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent
 		d.tray.LastDetail = galleryText(locale, "composerConversationSent")
 	}
 	state.ClearDraft()
-	d.files.Clear()
+	d.toolbar.Files.Clear()
 }
 
 func (d *composerConversationDemo) queueFeedback(locale string) string {
@@ -160,23 +153,6 @@ func (d *composerConversationDemo) advance(c *ui.Context) {
 	d.voice.advance(c, &d.toolbar.Composer)
 }
 
-func (s *State) pickComposerFiles(c *ui.Context, d *composerConversationDemo) {
-	if s.Dropzones.pick == nil || d.picking {
-		return
-	}
-	files, epoch := d.files, d.files.Epoch()
-	services := c.Services()
-	d.picking = true
-	s.Dropzones.pick(dropzone.PickerRequest{Title: composerToolbarCopy(c.Locale(), "ActionFiles"), Multiple: true}, func(paths []string) {
-		s.publish(func() {
-			d.picking = false
-			if files.Epoch() == epoch && len(paths) != 0 {
-				files.EnqueuePaths(services, paths)
-			}
-		})
-	})
-}
-
 func (s *State) composerConversationOptions(c *ui.Context, d *composerConversationDemo, compact bool) composer.Options {
 	locale := c.Locale()
 	toolbar := &d.toolbar
@@ -187,27 +163,30 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 	if toolbar.Compaction.Phase == meter.ContextCompactionRunning {
 		status = composer.StatusSubmitting
 	}
-	completion := d.preferences.completionOptions(locale)
-	// The tray owns Goal and utility commands. Keep the rest of 02's catalog.
-	utilities := d.tray.completionCommands(locale)
-	completion.Items = slices.DeleteFunc(completion.Items, func(item composer.CompletionItem) bool {
-		return item.Trigger == composer.TriggerCommand && slices.ContainsFunc(utilities, func(utility composer.CompletionItem) bool {
-			return item.ShortToken == utility.ShortToken
-		})
+	items := slices.DeleteFunc(composerCompletionItems(locale), func(item composer.CompletionItem) bool {
+		return item.Trigger != composer.TriggerEntity
 	})
-	completion.Items = append(completion.Items, utilities...)
-	completion.OnCommand = func(item composer.CompletionItem, args string) {
-		if d.tray.runUtility(locale, item.ShortToken, args) {
+	items = append(items, composerWorkspaceItems(locale)...)
+	items = append(items,
+		composerCompletionFolder(locale, "../mila-ui/"),
+		composerCompletionFile("../mila-ui/README.md"),
+		composerPlanCommand(locale),
+		composer.CompletionItem{
+			ID: "cmd-goal", Trigger: composer.TriggerCommand, Label: "/goal", ShortToken: "goal",
+			ArgHint: composerRailCopy(locale, "CmdGoalArg"), Description: composerRailCopy(locale, "CmdGoalDesc"),
+		},
+		composer.CompletionItem{
+			ID: "cmd-compact", Trigger: composer.TriggerCommand, Label: "/compact", ShortToken: "compact",
+			Description: composerCompletionCopy(locale, "CmdCompactDesc"),
+		},
+	)
+	completion := d.preferences.completionOptions(locale, items)
+	completion.OnCommand = func(item composer.CompletionItem, _ string) {
+		if item.ID == "cmd-plan" {
+			toolbar.Composer.PlanMode = !toolbar.Composer.PlanMode
 		}
 	}
 
-	actions := slices.DeleteFunc(toolbar.actions(locale), func(action composer.ToolbarAction) bool {
-		return action.ID == "add-folder" || (action.ID == "add-files" && s.Dropzones.pick == nil)
-	})
-	actions = append([]composer.ToolbarAction{{
-		ID: "attach-screenshot", Label: composerAttachmentsCopy(locale, "InsertImage"),
-		Icon: icons.Image(), Group: composerToolbarCopy(locale, "GroupAttach"),
-	}}, actions...)
 	maxLines := 5
 	if compact {
 		maxLines = 2
@@ -217,10 +196,10 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 		Status:             status, SubmitShortcut: d.preferences.submitShortcut(),
 		MinLines: 2, MaxLines: maxLines, DisableExpand: compact,
 		ReduceMotion: compact, Voice: d.voice.options(c), Completion: completion,
-		Attachments: composer.AttachmentOptions{Enabled: true, Files: d.files},
+		Attachments: composer.AttachmentOptions{Enabled: true, Files: d.toolbar.Files},
 		TopTray:     func(c *ui.Context) { d.tray.renderTopTray(c, locale, "composer-08", compact) },
 		Toolbar: composer.ToolbarOptions{
-			Actions: actions, Execution: toolbar.executionOptions(locale),
+			Actions: composerContextActions(locale, s.Dropzones.pick != nil), Execution: toolbar.executionOptions(locale),
 			Context: composer.ContextOptions{
 				State: toolbar.Context, Compaction: toolbar.Compaction, ReduceMotion: compact,
 				Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
@@ -228,13 +207,8 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 				OnCompact:    func() { d.requestCompaction(c) },
 			},
 			OnAction: func(id string) {
-				switch id {
-				case "add-files":
-					s.pickComposerFiles(c, d)
-				case "attach-screenshot":
-					d.files.EnqueuePNGBytes(c.Services(), "latency-chart.png", composerAttachmentsChartPNG())
-				default:
-					toolbar.adoptAction(locale, id)
+				if id == "add-files" {
+					s.pickComposerFiles(c, toolbar)
 				}
 			},
 		},

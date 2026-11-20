@@ -66,6 +66,8 @@ type ActiveTrigger struct {
 	RuneEnd        int
 	ReplaceByteEnd int
 	ReplaceRuneEnd int
+	// Explicit marks a zero-width anchor opened by a chooser without a typed sigil.
+	Explicit bool
 }
 
 // LeadingCommand describes a slash command parsed from the start of a draft,
@@ -300,7 +302,13 @@ func ValidateTrigger(text string, trig ActiveTrigger) bool {
 	if !isUTF8Boundary(text, trig.ByteStart) || !isUTF8Boundary(text, trig.ByteEnd) {
 		return false
 	}
-	expected := string(trig.Rune) + trig.RawQuery
+	if trig.Explicit && trig.ByteStart != trig.ByteEnd {
+		return false
+	}
+	expected := ""
+	if !trig.Explicit {
+		expected = string(trig.Rune) + trig.RawQuery
+	}
 	if text[trig.ByteStart:trig.ByteEnd] != expected {
 		return false
 	}

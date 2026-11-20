@@ -248,10 +248,18 @@ func ApplyCompletion(text string, trig ActiveTrigger, cand Candidate, variant st
 
 	token := formatInsertTokenWithRune(candCopy, variant, trigRune)
 	tokenRunes := utf8.RuneCountInString(token)
+	prefix := text[:byteStart]
+	if trig.Explicit && prefix != "" {
+		if last, _ := utf8.DecodeLastRuneInString(prefix); !unicode.IsSpace(last) {
+			prefix += " "
+			byteStart++
+			runeStart++
+		}
+	}
 
 	suffix := text[replaceEnd:]
 	if cand.ReplaceTrigger != 0 {
-		newText = text[:byteStart] + token + suffix
+		newText = prefix + token + suffix
 		return newText, runeStart + tokenRunes, TrackedRef{}
 	}
 
@@ -260,7 +268,7 @@ func ApplyCompletion(text string, trig ActiveTrigger, cand Candidate, variant st
 	if strings.HasPrefix(suffix, " ") {
 		trailing = ""
 	}
-	newText = text[:byteStart] + token + trailing + suffix
+	newText = prefix + token + trailing + suffix
 	newCaretRune = runeStart + tokenRunes + advance
 
 	ref = TrackedRef{

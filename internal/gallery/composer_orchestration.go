@@ -211,14 +211,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 					ReserveLabel: windowCopy(locale, "Reserve"),
 				},
 				Actions: []composer.ToolbarAction{
-					{
-						ID:         "plan",
-						Label:      composerOrchCopy(locale, "ActionPlan"),
-						ShortLabel: "Plan",
-						Icon:       icons.Compass(),
-						Toggle:     true,
-						Active:     d.Composer.PlanMode,
-					},
+					composerPlanAction(locale),
 					{
 						ID:         "add-barrier",
 						Label:      composerOrchCopy(locale, "ActionAddBarrier"),
@@ -228,8 +221,6 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 				},
 				OnAction: func(id string) {
 					switch id {
-					case "plan":
-						d.Composer.PlanMode = !d.Composer.PlanMode
 					case "add-barrier":
 						d.Composer.EnqueueBarrier("/compact")
 						d.LastAction = "add-barrier"
