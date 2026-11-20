@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
@@ -80,13 +79,14 @@ const (
 	TurnBlockBarrier
 )
 
-// QueuedAttachment describes lightweight metadata for an attachment carried by
-// a draft or queued turn block. Raw bytes remain host-owned keyed by ID.
+// QueuedAttachment describes an attachment carried by a draft or queued turn.
+// File and PastedSnippet expose native payloads adopted by EnqueueSubmission.
 type QueuedAttachment struct {
 	ID       string
 	Kind     string // "image", "file", "paste", or "ref"
 	Name     string
 	Subtitle string
+	content  any
 }
 
 // QueuedMessage describes one message stored inside a queued TurnBlock.
@@ -172,6 +172,7 @@ func toCoreAttachments(atts []QueuedAttachment) []composercore.QueuedAttachment 
 			Kind:     a.Kind,
 			Name:     a.Name,
 			Subtitle: a.Subtitle,
+			Content:  a.content,
 		}
 	}
 	return out
@@ -188,6 +189,7 @@ func fromCoreAttachments(atts []composercore.QueuedAttachment) []QueuedAttachmen
 			Kind:     a.Kind,
 			Name:     a.Name,
 			Subtitle: a.Subtitle,
+			content:  a.Content,
 		}
 	}
 	return out
@@ -342,7 +344,8 @@ func (s *State) RemoveBlock(blockID string) (TurnBlock, bool) {
 		return TurnBlock{}, false
 	}
 	var stashed *composercore.DraftSnapshot
-	if s.orchestration.IsCheckedOut(blockID) && s.orchestration.Checkout != nil {
+	checkedOut := s.orchestration.IsCheckedOut(blockID)
+	if checkedOut {
 		stashed = s.orchestration.Checkout.StashedDraft
 	}
 	removed, ok := s.orchestration.Remove(blockID)
@@ -350,8 +353,8 @@ func (s *State) RemoveBlock(blockID string) (TurnBlock, bool) {
 		return TurnBlock{}, false
 	}
 	delete(s.orchSelectedIDs, blockID)
-	if stashed != nil {
-		s.applyDraftSnapshot(*stashed)
+	if checkedOut {
+		s.restoreDraftAfterCheckout(stashed)
 	}
 	return fromCoreTurnBlock(removed), true
 }
@@ -378,7 +381,13 @@ func (s *State) CheckoutBlock(blockID string) bool {
 	if s == nil {
 		return false
 	}
-	current := s.captureDraftSnapshot()
+	if s.orchestration.IsCheckedOut(blockID) {
+		return true
+	}
+	if s.orchestrationFiles != nil && s.orchestrationFiles.PendingAsync() {
+		return false
+	}
+	current := s.captureDraftSnapshot(!s.HasActiveCheckout())
 	block, ok := s.orchestration.BeginCheckout(blockID, current)
 	if !ok {
 		return false
@@ -392,19 +401,16 @@ func (s *State) CheckoutBlock(blockID string) bool {
 // block's exact original queue slot and restores any automatically stashed main
 // draft into the editor.
 func (s *State) CommitCheckout() bool {
-	if s == nil || s.orchestration.Checkout == nil {
+	if s == nil || s.orchestration.Checkout == nil ||
+		(s.orchestrationFiles != nil && s.orchestrationFiles.PendingAsync()) {
 		return false
 	}
-	edited := s.captureDraftSnapshot()
+	edited := s.captureDraftSnapshot(false)
 	restored, ok := s.orchestration.CommitCheckout(edited)
 	if !ok {
 		return false
 	}
-	if restored != nil {
-		s.applyDraftSnapshot(*restored)
-	} else {
-		s.ClearDraft()
-	}
+	s.restoreDraftAfterCheckout(restored)
 	s.pendingFocusEditor = true
 	return true
 }
@@ -420,11 +426,7 @@ func (s *State) CancelCheckout() bool {
 	if !ok {
 		return false
 	}
-	if restored != nil {
-		s.applyDraftSnapshot(*restored)
-	} else {
-		s.ClearDraft()
-	}
+	s.restoreDraftAfterCheckout(restored)
 	s.pendingFocusEditor = true
 	return true
 }
@@ -462,14 +464,15 @@ func (s *State) ClearOrchestration() {
 	if s == nil {
 		return
 	}
+	checkedOut := s.HasActiveCheckout()
 	stashed := s.orchestration.Clear()
 	s.orchMoreOpen = false
 	s.orchSelectedIDs = nil
 	s.orchHoveredID = ""
 	s.orchPreview = orchPreviewState{}
 	s.orchDrag.resetAll()
-	if stashed != nil {
-		s.applyDraftSnapshot(*stashed)
+	if checkedOut {
+		s.restoreDraftAfterCheckout(stashed)
 	}
 }
 
@@ -582,28 +585,6 @@ func (s *State) ClearDraftAttachments() {
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
 	s.dockScopeOpen = false
-}
-
-func (s *State) captureDraftSnapshot() composercore.DraftSnapshot {
-	s.reconcileRefsWithCaret(-1)
-	return composercore.DraftSnapshot{
-		Text:        s.Text,
-		References:  composercore.CloneTrackedRefs(s.refs),
-		Attachments: toCoreAttachments(s.IncludedDraftAttachments()),
-	}
-}
-
-func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
-	s.Text = snap.Text
-	s.lastText = snap.Text
-	s.refs = composercore.ValidateRefs(snap.Text, composercore.CloneTrackedRefs(snap.References))
-	s.selectedCommand = nil
-	s.draftAttachments = fromCoreAttachments(snap.Attachments)
-	s.draftExcludedIDs = nil
-	s.dockScopeOpen = false
-	s.resetCompletionPopup()
-	s.ResetHistoryNavigation()
-	s.setPendingCaret(utf8.RuneCountInString(snap.Text))
 }
 
 func (s *State) checkoutTurnPosition() int {
@@ -941,6 +922,10 @@ func renderOrchBlockPill(
 			case isMerged:
 				actionCount = 4
 			}
+			canSteer := o.Status != StatusSubmitting && !isCheckedOut
+			if !canSteer && !isCheckedOut {
+				actionCount--
+			}
 			fullW := float32(7) + float32(actionCount)*orchMicroBtnSize + float32(max(0, actionCount-1))*2
 			tray := ui.Row(c).Width(fullW * expandT).Height(orchPillHeight).
 				AlignItems(ui.Center).Gap(2).Shrink(0).Clip().Opacity(expandT)
@@ -953,9 +938,15 @@ func renderOrchBlockPill(
 								o.Orchestration.OnChange()
 							}
 						})
-				} else if isBarrier {
+					return
+				}
+				if canSteer {
+					steerLabel, steerTint := "composerOrchSteer", t.Accent
+					if isBarrier {
+						steerLabel, steerTint = "composerOrchSteerBarrier", t.Warning
+					}
 					renderOrchMicroAction(c, "steer-"+blk.ID, icons.Zap(),
-						i18n.Text(c, "composerOrchSteerBarrier", nil), t.Warning, &activeHint, func() {
+						i18n.Text(c, steerLabel, nil), steerTint, &activeHint, func() {
 							if popped, ok := state.SteerBlock(blk.ID); ok {
 								if o.Orchestration.OnSteer != nil {
 									o.Orchestration.OnSteer(popped)
@@ -965,24 +956,8 @@ func renderOrchBlockPill(
 								}
 							}
 						})
-					renderOrchMicroAction(c, "rm-"+blk.ID, icons.X(),
-						i18n.Text(c, "composerOrchRemove", nil), t.Danger, &activeHint, func() {
-							if _, ok := state.RemoveBlock(blk.ID); ok && o.Orchestration.OnChange != nil {
-								o.Orchestration.OnChange()
-							}
-						})
-				} else {
-					renderOrchMicroAction(c, "steer-"+blk.ID, icons.Zap(),
-						i18n.Text(c, "composerOrchSteer", nil), t.Accent, &activeHint, func() {
-							if popped, ok := state.SteerBlock(blk.ID); ok {
-								if o.Orchestration.OnSteer != nil {
-									o.Orchestration.OnSteer(popped)
-								}
-								if o.Orchestration.OnChange != nil {
-									o.Orchestration.OnChange()
-								}
-							}
-						})
+				}
+				if !isBarrier {
 					renderOrchMicroAction(c, "edit-"+blk.ID, icons.CornerUpLeft(),
 						i18n.Text(c, "composerOrchCheckout", nil), t.Text, &activeHint, func() {
 							if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
@@ -997,13 +972,13 @@ func renderOrchBlockPill(
 								}
 							})
 					}
-					renderOrchMicroAction(c, "rm-"+blk.ID, icons.X(),
-						i18n.Text(c, "composerOrchRemove", nil), t.Danger, &activeHint, func() {
-							if _, ok := state.RemoveBlock(blk.ID); ok && o.Orchestration.OnChange != nil {
-								o.Orchestration.OnChange()
-							}
-						})
 				}
+				renderOrchMicroAction(c, "rm-"+blk.ID, icons.X(),
+					i18n.Text(c, "composerOrchRemove", nil), t.Danger, &activeHint, func() {
+						if _, ok := state.RemoveBlock(blk.ID); ok && o.Orchestration.OnChange != nil {
+							o.Orchestration.OnChange()
+						}
+					})
 			})
 		}
 	})

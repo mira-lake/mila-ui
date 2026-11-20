@@ -16,20 +16,25 @@ import (
 const composerSettingsID = "composer-settings"
 
 type composerSettingsDemo struct {
-	Composer                composer.State
+	Composer composer.State
+	composerInputPreferences
+	LastAction   string
+	LastEvent    composer.SubmitEvent
+	editorHandle ui.Handle
+}
+
+type composerInputPreferences struct {
 	MentionOrder            string // "file" or "folder"
 	EntityOrder             string // "model" or "session"
 	PrioritizeRecent        bool
 	FolderDrillDown         bool
 	IncludeHidden           bool
 	IncludeSiblingWorkspace bool
+	DefaultShortcutKey      string
 	ShortcutKey             string // "mod-enter" or "enter"
 	RecentSeq               int
 	RecentRanks             map[string]int
 	LastPicked              string
-	LastAction              string
-	LastEvent               composer.SubmitEvent
-	editorHandle            ui.Handle
 	Seeded                  bool
 }
 
@@ -37,7 +42,7 @@ func composerSettingsCopy(language, key string) string {
 	return galleryText(language, "composerSettings"+key)
 }
 
-func (d *composerSettingsDemo) seed() {
+func (d *composerInputPreferences) seed() {
 	if d.Seeded {
 		return
 	}
@@ -45,38 +50,45 @@ func (d *composerSettingsDemo) seed() {
 	d.resetDefaults()
 }
 
-func (d *composerSettingsDemo) resetDefaults() {
+func (d *composerInputPreferences) resetDefaults() {
 	d.MentionOrder = "file"
 	d.EntityOrder = "model"
 	d.PrioritizeRecent = true
 	d.FolderDrillDown = true
 	d.IncludeHidden = false
 	d.IncludeSiblingWorkspace = true
-	d.ShortcutKey = "mod-enter"
+	d.ShortcutKey = d.defaultShortcutKey()
 	d.RecentSeq = 0
 	d.RecentRanks = nil
 	d.LastPicked = ""
 }
 
-func (d *composerSettingsDemo) isDefault() bool {
+func (d *composerInputPreferences) isDefault() bool {
 	return d.MentionOrder == "file" &&
 		d.EntityOrder == "model" &&
 		d.PrioritizeRecent &&
 		d.FolderDrillDown &&
 		!d.IncludeHidden &&
 		d.IncludeSiblingWorkspace &&
-		d.ShortcutKey == "mod-enter" &&
+		d.ShortcutKey == d.defaultShortcutKey() &&
 		len(d.RecentRanks) == 0
 }
 
-func (d *composerSettingsDemo) submitShortcut() composer.SubmitShortcut {
+func (d *composerInputPreferences) defaultShortcutKey() string {
+	if d.DefaultShortcutKey != "" {
+		return d.DefaultShortcutKey
+	}
+	return "mod-enter"
+}
+
+func (d *composerInputPreferences) submitShortcut() composer.SubmitShortcut {
 	if d.ShortcutKey == "enter" {
 		return composer.SubmitEnter
 	}
 	return composer.SubmitModEnter
 }
 
-func (d *composerSettingsDemo) categories(locale string) []composer.CompletionCategory {
+func (d *composerInputPreferences) categories(locale string) []composer.CompletionCategory {
 	mentionCats := []composer.CompletionCategory{
 		{ID: "file", Trigger: composer.TriggerMention, Label: composerSettingsCopy(locale, "CatFiles"), Icon: icons.File()},
 		{ID: "folder", Trigger: composer.TriggerMention, Label: composerSettingsCopy(locale, "CatFolders"), Icon: icons.FolderClosed()},
@@ -99,7 +111,7 @@ func (d *composerSettingsDemo) categories(locale string) []composer.CompletionCa
 	return out
 }
 
-func (d *composerSettingsDemo) items(locale string) []composer.CompletionItem {
+func (d *composerInputPreferences) items(locale string) []composer.CompletionItem {
 	base := composerCompletionItems(locale)
 	items := make([]composer.CompletionItem, 0, len(base)+4)
 	for _, item := range base {
@@ -133,12 +145,30 @@ func (d *composerSettingsDemo) items(locale string) []composer.CompletionItem {
 	return items
 }
 
+func (d *composerInputPreferences) completionOptions(locale string) composer.CompletionOptions {
+	return composer.CompletionOptions{
+		Items:                  d.items(locale),
+		Categories:             d.categories(locale),
+		DisableFolderDrillDown: !d.FolderDrillDown,
+		OnSelect: func(ref composer.Reference) {
+			if ref.ID != "" {
+				if d.RecentRanks == nil {
+					d.RecentRanks = make(map[string]int)
+				}
+				d.RecentSeq++
+				d.RecentRanks[ref.ID] = d.RecentSeq
+				d.LastPicked = ref.Token
+			}
+		},
+	}
+}
+
 func (d *composerSettingsDemo) insertTrigger(c *ui.Context, sym string) {
 	d.Composer.ReplaceDraft(sym)
 	d.editorHandle.Focus(c)
 }
 
-func (d *composerSettingsDemo) summaryLine(locale string) string {
+func (d *composerInputPreferences) summaryLine(locale string) string {
 	mention := composerSettingsCopy(locale, "SummaryMentionFile")
 	if d.MentionOrder == "folder" {
 		mention = composerSettingsCopy(locale, "SummaryMentionFolder")
@@ -197,8 +227,7 @@ func renderSettingsSectionLabel(c *ui.Context, text string) {
 	ui.Text(c, text).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted).Padding(0, 0, 2, 0)
 }
 
-func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPreview bool) {
-	d.seed()
+func renderComposerPreferenceSheet(c *ui.Context, d *composerInputPreferences, compactPreview bool) {
 	locale := c.Locale()
 	t := c.Theme()
 
@@ -209,117 +238,123 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 		sheetBorder = t.Border.Mix(t.Text, .07)
 	}
 
+	c.Key("preferences-sheet")
+	sheet := ui.Column(c).FillWidth().MinWidth(0).
+		Padding(18, 20).Gap(14).Radius(12).
+		Background(sheetBg).Border(1, sheetBorder)
+	if !t.Dark {
+		sheet.Shadow(0, 2, 10, 0, ui.RGBA(0, 0, 0, .04))
+	}
+	sheet.Children(func() {
+		// Header row
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(12).Children(func() {
+			ui.Box(c).Size(30, 30).Radius(8).Center().Shrink(0).
+				Background(t.SurfaceHover).Border(1, t.Border.Alpha(.55)).AccessHidden(true).Children(func() {
+				ui.Icon(c, icons.Sliders()).Size(15, 15).TextColor(t.TextMuted).AccessHidden(true)
+			})
+			ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
+				ui.Text(c, composerSettingsCopy(locale, "SheetTitle")).
+					FontSize(theme.FontBody).FontWeight(600).LineHeight(1.4).TextColor(t.Text)
+				ui.Text(c, composerSettingsCopy(locale, "SheetSubtitle")).
+					FontSize(theme.FontCaption).LineHeight(1.45).TextColor(t.TextMuted)
+			})
+			ui.Box(c).Height(30).Center().Shrink(0).Children(func() {
+				c.Key("reset-defaults")
+				button.Button(c, composerSettingsCopy(locale, "Reset"), button.ButtonOptions{
+					Icon:  icons.RotateCcw(),
+					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault()},
+				}).FontSize(theme.FontCaption).OnClick(func() {
+					d.resetDefaults()
+				})
+			})
+		})
+
+		renderSettingsDivider(c)
+
+		// Group 1: Triggers & group order
+		ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+			renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionTriggers"))
+			renderSettingsSegmentedRow(
+				c, "mention-order", icons.FolderClosed(),
+				composerSettingsCopy(locale, "MentionOrderTitle"),
+				composerSettingsCopy(locale, "MentionOrderDesc"),
+				&d.MentionOrder,
+				[]segmented.SegmentOption{
+					{ID: "file", Label: composerSettingsCopy(locale, "OrderFilesFirst")},
+					{ID: "folder", Label: composerSettingsCopy(locale, "OrderFoldersFirst")},
+				},
+			)
+			renderSettingsSegmentedRow(
+				c, "entity-order", icons.Sparkles(),
+				composerSettingsCopy(locale, "EntityOrderTitle"),
+				composerSettingsCopy(locale, "EntityOrderDesc"),
+				&d.EntityOrder,
+				[]segmented.SegmentOption{
+					{ID: "model", Label: composerSettingsCopy(locale, "OrderModelsFirst")},
+					{ID: "session", Label: composerSettingsCopy(locale, "OrderSessionsFirst")},
+				},
+			)
+			c.Key("mru-toggle")
+			toggle.SwitchRow(c, &d.PrioritizeRecent, toggle.SwitchRowOptions{
+				Icon:        icons.History(),
+				Title:       composerSettingsCopy(locale, "MRUTitle"),
+				Description: composerSettingsCopy(locale, "MRUDesc"),
+			})
+		})
+
+		renderSettingsDivider(c)
+
+		// Group 2: Directory navigation & scope
+		ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+			renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionNavigation"))
+			c.Key("drill-down-toggle")
+			toggle.SwitchRow(c, &d.FolderDrillDown, toggle.SwitchRowOptions{
+				Icon:        icons.FolderOpen(),
+				Title:       composerSettingsCopy(locale, "DrillDownTitle"),
+				Description: composerSettingsCopy(locale, "DrillDownDesc"),
+			})
+			c.Key("hidden-files-toggle")
+			toggle.SwitchRow(c, &d.IncludeHidden, toggle.SwitchRowOptions{
+				Icon:        icons.Eye(),
+				Title:       composerSettingsCopy(locale, "HiddenFilesTitle"),
+				Description: composerSettingsCopy(locale, "HiddenFilesDesc"),
+			})
+			c.Key("sibling-workspace-toggle")
+			toggle.SwitchRow(c, &d.IncludeSiblingWorkspace, toggle.SwitchRowOptions{
+				Icon:        icons.GitBranch(),
+				Title:       composerSettingsCopy(locale, "SiblingTitle"),
+				Description: composerSettingsCopy(locale, "SiblingDesc"),
+			})
+		})
+
+		if !compactPreview {
+			renderSettingsDivider(c)
+
+			// Group 3: Sending & editing
+			ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+				renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionSending"))
+				renderSettingsSegmentedRow(
+					c, "submit-shortcut", icons.CornerDownLeft(),
+					composerSettingsCopy(locale, "SubmitTitle"),
+					composerSettingsCopy(locale, "SubmitDesc"),
+					&d.ShortcutKey,
+					[]segmented.SegmentOption{
+						{ID: "mod-enter", Label: "Ctrl+Enter"},
+						{ID: "enter", Label: "Enter"},
+					},
+				)
+			})
+		}
+	})
+}
+
+func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPreview bool) {
+	d.seed()
+	locale := c.Locale()
+	t := c.Theme()
 	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680).Gap(18)
 	stage.Children(func() {
-		// 1. Preferences sheet card
-		c.Key("preferences-sheet")
-		sheet := ui.Column(c).FillWidth().MinWidth(0).
-			Padding(18, 20).Gap(14).Radius(12).
-			Background(sheetBg).Border(1, sheetBorder)
-		if !t.Dark {
-			sheet.Shadow(0, 2, 10, 0, ui.RGBA(0, 0, 0, .04))
-		}
-		sheet.Children(func() {
-			// Header row
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(12).Children(func() {
-				ui.Box(c).Size(30, 30).Radius(8).Center().Shrink(0).
-					Background(t.SurfaceHover).Border(1, t.Border.Alpha(.55)).AccessHidden(true).Children(func() {
-					ui.Icon(c, icons.Sliders()).Size(15, 15).TextColor(t.TextMuted).AccessHidden(true)
-				})
-				ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
-					ui.Text(c, composerSettingsCopy(locale, "SheetTitle")).
-						FontSize(theme.FontBody).FontWeight(600).LineHeight(1.4).TextColor(t.Text)
-					ui.Text(c, composerSettingsCopy(locale, "SheetSubtitle")).
-						FontSize(theme.FontCaption).LineHeight(1.45).TextColor(t.TextMuted)
-				})
-				ui.Box(c).Height(30).Center().Shrink(0).Children(func() {
-					c.Key("reset-defaults")
-					button.Button(c, composerSettingsCopy(locale, "Reset"), button.ButtonOptions{
-						Icon:  icons.RotateCcw(),
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault()},
-					}).FontSize(theme.FontCaption).OnClick(func() {
-						d.resetDefaults()
-					})
-				})
-			})
-
-			renderSettingsDivider(c)
-
-			// Group 1: Triggers & group order
-			ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
-				renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionTriggers"))
-				renderSettingsSegmentedRow(
-					c, "mention-order", icons.FolderClosed(),
-					composerSettingsCopy(locale, "MentionOrderTitle"),
-					composerSettingsCopy(locale, "MentionOrderDesc"),
-					&d.MentionOrder,
-					[]segmented.SegmentOption{
-						{ID: "file", Label: composerSettingsCopy(locale, "OrderFilesFirst")},
-						{ID: "folder", Label: composerSettingsCopy(locale, "OrderFoldersFirst")},
-					},
-				)
-				renderSettingsSegmentedRow(
-					c, "entity-order", icons.Sparkles(),
-					composerSettingsCopy(locale, "EntityOrderTitle"),
-					composerSettingsCopy(locale, "EntityOrderDesc"),
-					&d.EntityOrder,
-					[]segmented.SegmentOption{
-						{ID: "model", Label: composerSettingsCopy(locale, "OrderModelsFirst")},
-						{ID: "session", Label: composerSettingsCopy(locale, "OrderSessionsFirst")},
-					},
-				)
-				c.Key("mru-toggle")
-				toggle.SwitchRow(c, &d.PrioritizeRecent, toggle.SwitchRowOptions{
-					Icon:        icons.History(),
-					Title:       composerSettingsCopy(locale, "MRUTitle"),
-					Description: composerSettingsCopy(locale, "MRUDesc"),
-				})
-			})
-
-			renderSettingsDivider(c)
-
-			// Group 2: Directory navigation & scope
-			ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
-				renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionNavigation"))
-				c.Key("drill-down-toggle")
-				toggle.SwitchRow(c, &d.FolderDrillDown, toggle.SwitchRowOptions{
-					Icon:        icons.FolderOpen(),
-					Title:       composerSettingsCopy(locale, "DrillDownTitle"),
-					Description: composerSettingsCopy(locale, "DrillDownDesc"),
-				})
-				c.Key("hidden-files-toggle")
-				toggle.SwitchRow(c, &d.IncludeHidden, toggle.SwitchRowOptions{
-					Icon:        icons.Eye(),
-					Title:       composerSettingsCopy(locale, "HiddenFilesTitle"),
-					Description: composerSettingsCopy(locale, "HiddenFilesDesc"),
-				})
-				c.Key("sibling-workspace-toggle")
-				toggle.SwitchRow(c, &d.IncludeSiblingWorkspace, toggle.SwitchRowOptions{
-					Icon:        icons.GitBranch(),
-					Title:       composerSettingsCopy(locale, "SiblingTitle"),
-					Description: composerSettingsCopy(locale, "SiblingDesc"),
-				})
-			})
-
-			if !compactPreview {
-				renderSettingsDivider(c)
-
-				// Group 3: Sending & editing
-				ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
-					renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionSending"))
-					renderSettingsSegmentedRow(
-						c, "submit-shortcut", icons.CornerDownLeft(),
-						composerSettingsCopy(locale, "SubmitTitle"),
-						composerSettingsCopy(locale, "SubmitDesc"),
-						&d.ShortcutKey,
-						[]segmented.SegmentOption{
-							{ID: "mod-enter", Label: "Ctrl+Enter"},
-							{ID: "enter", Label: "Enter"},
-						},
-					)
-				})
-			}
-		})
+		renderComposerPreferenceSheet(c, &d.composerInputPreferences, compactPreview)
 
 		// 2. Live linked Composer preview
 		c.Key("live-composer-stage")
@@ -362,21 +397,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				MaxLines:       maxLines,
 				DisableExpand:  compactPreview,
 				SubmitShortcut: d.submitShortcut(),
-				Completion: composer.CompletionOptions{
-					Items:                  d.items(locale),
-					Categories:             d.categories(locale),
-					DisableFolderDrillDown: !d.FolderDrillDown,
-					OnSelect: func(ref composer.Reference) {
-						if ref.ID != "" {
-							if d.RecentRanks == nil {
-								d.RecentRanks = make(map[string]int)
-							}
-							d.RecentSeq++
-							d.RecentRanks[ref.ID] = d.RecentSeq
-							d.LastPicked = ref.Token
-						}
-					},
-				},
+				Completion:     d.completionOptions(locale),
 				OnEditor: func(ed ui.Element) {
 					ed.Bind(&d.editorHandle)
 				},

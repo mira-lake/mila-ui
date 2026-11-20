@@ -184,6 +184,12 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderComposerUtilityRail(c, &s.Composers.UtilityRailPreview, true)
 		return
 	}
+	if e.ID == composerConversationID {
+		c.Key("conversation-card")
+		stage := ui.Column(c).FillWidth().MinWidth(0)
+		s.renderComposerConversation(c, &s.Composers.ConversationPreview, stage, true)
+		return
+	}
 	if e.ID == modelSelectorSessionID {
 		renderModelSelectorSession(c, &s.ModelSelectors.SessionPreview, true)
 		return
@@ -362,8 +368,8 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderWorkingDefinitions(c)
 		return
 	}
-	if index := contextWindowIndex(e.ID); index >= 0 {
-		renderContextWindow(c, index, &s.ContextWindows.Previews[index])
+	if e.ID == contextWindowID {
+		renderContextWindow(c, &s.ContextWindows.Preview)
 		return
 	}
 	if e.ID == sessionStatusID {
@@ -671,9 +677,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		switch e.Index {
 		case 0:
+			p := theme.PaletteFor(c.Theme())
 			ui.Text(c, "Aa  清楚的层级").FontSize(22).FixedLineHeight(26).FontWeight(600)
 			ui.Row(c).Gap(8).Children(func() {
-				for _, color := range []ui.Color{c.Theme().Text, theme.Colors(s.Dark).Secondary, theme.Colors(s.Dark).Brand, c.Theme().Accent} {
+				for _, color := range []ui.Color{c.Theme().Text, p.Secondary, p.Brand, c.Theme().Accent} {
 					ui.Box(c).Size(38, 26).Radius(6).Background(color)
 				}
 			})

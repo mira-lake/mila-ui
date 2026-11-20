@@ -19,18 +19,22 @@ const (
 )
 
 type composerDemo struct {
-	Composer     composer.State
-	StatusKey    string
-	ShortcutKey  string
-	WidthKey     string
+	Composer    composer.State
+	StatusKey   string
+	ShortcutKey string
+	WidthKey    string
+	composerVoice
+	LastAction string
+	LastEvent  composer.SubmitEvent
+	Seeded     bool
+}
+
+type composerVoice struct {
 	VoicePhase   recorder.Phase
 	VoiceStarted time.Time
 	VoiceDoneAt  time.Time
 	VoiceElapsed time.Duration
 	VoiceSamples [56]float32
-	LastAction   string
-	LastEvent    composer.SubmitEvent
-	Seeded       bool
 }
 
 type composerFamily struct {
@@ -41,6 +45,7 @@ type composerFamily struct {
 	SettingsForm, SettingsModule, SettingsPreview                composerSettingsDemo
 	OrchestrationForm, OrchestrationModule, OrchestrationPreview composerOrchestrationDemo
 	UtilityRailForm, UtilityRailModule, UtilityRailPreview       composerUtilityRailDemo
+	ConversationForm, ConversationModule, ConversationPreview    composerConversationDemo
 }
 
 func (f *composerFamily) close() {
@@ -63,6 +68,9 @@ func (f *composerFamily) close() {
 		d.close()
 	}
 	for _, d := range []*composerUtilityRailDemo{&f.UtilityRailForm, &f.UtilityRailModule, &f.UtilityRailPreview} {
+		d.close()
+	}
+	for _, d := range []*composerConversationDemo{&f.ConversationForm, &f.ConversationModule, &f.ConversationPreview} {
 		d.close()
 	}
 }
@@ -104,7 +112,7 @@ func (d *composerDemo) shortcut() composer.SubmitShortcut {
 	return composer.SubmitModEnter
 }
 
-func (d *composerDemo) advanceVoice(c *ui.Context) {
+func (d *composerVoice) advance(c *ui.Context, state *composer.State) {
 	now := c.Now()
 	if d.VoicePhase == recorder.Recording {
 		if d.VoiceStarted.IsZero() {
@@ -123,17 +131,17 @@ func (d *composerDemo) advanceVoice(c *ui.Context) {
 	if d.VoicePhase == recorder.Processing && !now.Before(d.VoiceDoneAt) {
 		d.VoicePhase = recorder.Idle
 		transcript := composerCopy(c.Locale(), "VoiceTranscript")
-		if strings.TrimSpace(d.Composer.Text) == "" {
-			d.Composer.ReplaceDraft(transcript)
+		if strings.TrimSpace(state.Text) == "" {
+			state.ReplaceDraft(transcript)
 		} else {
-			d.Composer.ReplaceDraft(strings.TrimRight(d.Composer.Text, " \t") + " " + transcript)
+			state.ReplaceDraftWithReferences(state.Text+" "+transcript, state.References())
 		}
 	}
 }
 
 func renderComposer(c *ui.Context, d *composerDemo, compactPreview bool) {
 	d.seed(c.Locale())
-	d.advanceVoice(c)
+	d.composerVoice.advance(c, &d.Composer)
 
 	maxWidth := float32(680)
 	if !compactPreview && d.WidthKey == "narrow" {
@@ -149,33 +157,13 @@ func renderComposer(c *ui.Context, d *composerDemo, compactPreview bool) {
 	stage.Children(func() {
 		c.Key("composer-shell")
 		opts := composer.Options{
-			Status:         d.status(),
-			SubmitShortcut: d.shortcut(),
-			MinLines:       minLines,
-			MaxLines:       maxLines,
-			DisableExpand:  compactPreview,
-			Voice: composer.VoiceOptions{
-				Enabled: true,
-				Phase:   d.VoicePhase,
-				Elapsed: d.VoiceElapsed,
-				Samples: d.VoiceSamples[:],
-				OnStart: func() {
-					d.VoicePhase = recorder.Recording
-					d.VoiceStarted = c.Now()
-					d.VoiceElapsed = 0
-					d.VoiceSamples = [56]float32{}
-				},
-				OnConfirm: func() {
-					d.VoiceElapsed = max(0, c.Now().Sub(d.VoiceStarted))
-					d.VoicePhase = recorder.Processing
-					d.VoiceDoneAt = c.Now().Add(450 * time.Millisecond)
-				},
-				OnCancel: func() {
-					d.VoicePhase = recorder.Idle
-					d.VoiceElapsed = 0
-					d.VoiceSamples = [56]float32{}
-				},
-			},
+			SendModeVisibility: composer.SendModeHidden,
+			Status:             d.status(),
+			SubmitShortcut:     d.shortcut(),
+			MinLines:           minLines,
+			MaxLines:           maxLines,
+			DisableExpand:      compactPreview,
+			Voice:              d.composerVoice.options(c),
 			OnSubmit: func(ev composer.SubmitEvent) {
 				d.LastAction = "submitted"
 				d.LastEvent = ev
@@ -190,6 +178,35 @@ func renderComposer(c *ui.Context, d *composerDemo, compactPreview bool) {
 		composer.Composer(c, &d.Composer, opts)
 	})
 
+	d.composerVoice.schedule(c, stage)
+}
+
+func (d *composerVoice) options(c *ui.Context) composer.VoiceOptions {
+	return composer.VoiceOptions{
+		Enabled: true,
+		Phase:   d.VoicePhase,
+		Elapsed: d.VoiceElapsed,
+		Samples: d.VoiceSamples[:],
+		OnStart: func() {
+			d.VoicePhase = recorder.Recording
+			d.VoiceStarted = c.Now()
+			d.VoiceElapsed = 0
+			d.VoiceSamples = [56]float32{}
+		},
+		OnConfirm: func() {
+			d.VoiceElapsed = max(0, c.Now().Sub(d.VoiceStarted))
+			d.VoicePhase = recorder.Processing
+			d.VoiceDoneAt = c.Now().Add(450 * time.Millisecond)
+		},
+		OnCancel: func() {
+			d.VoicePhase = recorder.Idle
+			d.VoiceElapsed = 0
+			d.VoiceSamples = [56]float32{}
+		},
+	}
+}
+
+func (d *composerVoice) schedule(c *ui.Context, stage ui.Element) {
 	if !c.WindowHidden() && stage.InView() {
 		if d.VoicePhase == recorder.Recording {
 			c.After(composerVoicePeriod - d.VoiceElapsed%composerVoicePeriod)
@@ -241,6 +258,7 @@ func (d *composerDemo) source() string {
 // Retain composer.State on the host window model per conversation.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
+    SendModeVisibility: composer.SendModeHidden,
     Status:         composer.%s,
     SubmitShortcut: composer.%s,
     Voice: composer.VoiceOptions{

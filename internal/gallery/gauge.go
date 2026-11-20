@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -14,9 +13,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var gaugeIDs = []string{"gauge-basic", "gauge-threshold", "gauge-range", "gauge-compact", "gauge-unavailable", "context-gauge"}
+var gaugeIDs = [...]string{"gauge-basic", "gauge-threshold", "gauge-range", "gauge-compact", "gauge-unavailable"}
 
-func gaugeIndex(id string) int              { return slices.Index(gaugeIDs, id) }
+func gaugeIndex(id string) int              { return slices.Index(gaugeIDs[:], id) }
 func gaugeCopy(language, key string) string { return galleryText(language, "gauge"+key) }
 
 type gaugeCodeKey struct {
@@ -31,7 +30,7 @@ type gaugeDemo struct {
 	Replay           int
 	code             exampleCodeCache[gaugeCodeKey]
 }
-type gaugeFamily struct{ Forms, Previews [6]gaugeDemo }
+type gaugeFamily struct{ Forms, Previews [len(gaugeIDs)]gaugeDemo }
 
 func (d *gaugeDemo) ensure(index int) {
 	if !d.initialized {
@@ -66,13 +65,6 @@ func gaugeOptions(index int, d *gaugeDemo, language string) gauge.GaugeOptions {
 	case 3:
 		o.Compact = true
 		o.Decimals = 1
-	case 5:
-		o.Label = gaugeCopy(language, "Context")
-		o.Compact = true
-		o.Decimals = 1
-		o.Value = d.Value * 2000
-		o.Max = 200000
-		o.Thresholds = gaugeThresholds(language, 0, 140000, 180000)
 	}
 	return o
 }
@@ -81,17 +73,8 @@ func gaugeThresholds(language string, low, warn, critical float64) []gauge.Gauge
 }
 func renderGauge(c *ui.Context, index int, d *gaugeDemo) {
 	o := gaugeOptions(index, d, c.Locale())
-	if index == 5 {
-		ui.Column(c).Gap(theme.SpaceControl).MinWidth(0).Children(func() {
-			ui.Text(c, gaugeCopy(c.Locale(), "Context")).FontSize(theme.FontBody).FontWeight(500)
-			c.Key(d.Replay)
-			gauge.Gauge(c, o).AlignSelf(ui.Start)
-			ui.Text(c, fmt.Sprintf("%s / 200,000 tokens", i18n.FormatNumber("en", o.Value, i18n.NumberOptions{Integer: true}))).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-		})
-	} else {
-		c.Key(d.Replay)
-		gauge.Gauge(c, o)
-	}
+	c.Key(d.Replay)
+	gauge.Gauge(c, o)
 }
 func (d *gaugeDemo) source(index int, language string) string {
 	d.ensure(index)
@@ -125,11 +108,6 @@ func (d *gaugeDemo) source(index int, language string) string {
 			b.WriteString("    },\n")
 		}
 		b.WriteString("})")
-		if index == 5 {
-			inner := strings.ReplaceAll(b.String(), "\n", "\n    ")
-			b.Reset()
-			fmt.Fprintf(&b, "ui.Column(c).Gap(theme.SpaceControl).Children(func() {\n    ui.Text(c, %q).FontSize(theme.FontBody).FontWeight(500)\n    %s.AlignSelf(ui.Start)\n    ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)\n})", o.Label, inner, fmt.Sprintf("%s / 200,000 tokens", i18n.FormatNumber("en", o.Value, i18n.NumberOptions{Integer: true})))
-		}
 		return b.String()
 	})
 }
@@ -161,11 +139,7 @@ func (s *State) gaugeSections(index int) []documentSection {
 	}}}
 }
 func gaugeCatalogEntry(index int) CatalogEntry {
-	group, module := "专业组件", "环形仪表"
-	if index == 5 {
-		group, module = "AI 组件", "上下文与用量"
-	}
-	return CatalogEntry{Index: 372 + index, ID: gaugeIDs[index], Name: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: gaugeCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "数据展示", Doc: "docs/components/gauge.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 372 + index, ID: gaugeIDs[index], Name: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: gaugeCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "环形仪表", Category: "数据展示", Doc: "docs/components/gauge.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.gaugeSections(index) {
 				c.Key(section.ID)

@@ -15,11 +15,8 @@ import (
 func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
 	for i, id := range gaugeIDs {
 		code := fmt.Sprintf("Gauge-%02d", i+1)
-		if i == 5 {
-			code = "ContextGauge-01"
-		}
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.ID != id || (i < 5 && e.NavigationGroup != "专业组件") {
+		if !ok || e.ID != id || e.NavigationGroup != "专业组件" {
 			t.Fatalf("bad registration: %+v", e)
 		}
 		for _, width := range []int{390, 1280} {

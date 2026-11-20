@@ -222,7 +222,11 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 					heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
 					d.Pending = ""
 				}
-				section.Body(c, max(float32(0), width-2*pad))
+				sectionWidth := max(float32(0), width-2*pad)
+				if s.phonePreviewActive(width) {
+					sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
+				}
+				section.Body(c, sectionWidth)
 			})
 		}
 		s.relatedControls(c, entry)
@@ -454,7 +458,38 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		stage := browserPreviewSurface(c.Theme(), browserStageColor)
 		r := max(float32(0), theme.RadiusPanel-1)
 		c.Key("preview")
-		ui.Column(c).FillWidth().Padding(24, inset).Background(stage).Radius(r, r, 0, 0).Children(o.Preview)
+		w, _ := c.Size()
+		phone := s.phonePreviewActive(w)
+		stageBox := ui.Column(c).FillWidth().Background(stage).Radius(r, r, 0, 0)
+		if phone {
+			stageBox.Padding(20, inset).AlignItems(ui.Center)
+		} else {
+			stageBox.Padding(24, inset)
+		}
+		stageBox.Children(func() {
+			// Keep identical keyed ancestry above o.Preview in both modes so ui.Local specimen state survives toggling.
+			frame := ui.Column(c.Key("preview-frame")).MinWidth(0)
+			if phone {
+				frame.Width(browserPhonePreviewWidth).MaxWidthPercent(100).
+					Background(c.Theme().Background).Border(1, c.Theme().Border).Radius(theme.RadiusPanel).Clip()
+			} else {
+				frame.FillWidth()
+			}
+			frame.Children(func() {
+				if phone {
+					ui.Row(c.Key("phone-header")).FillWidth().Padding(6, 12).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.6)).
+						AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+						ui.Text(c, "390 DIP").Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
+						ui.Text(c, galleryText(c.Locale(), "shellPhonePreview")).FontSize(11).TextColor(c.Theme().TextMuted)
+					})
+				}
+				body := ui.Column(c.Key("preview-body")).FillWidth().MinWidth(0)
+				if phone {
+					body.Padding(16)
+				}
+				body.Children(o.Preview)
+			})
+		})
 		if o.Settings != nil {
 			c.Key("settings")
 			ui.Column(c).FillWidth().Padding(16, inset).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
