@@ -434,7 +434,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							case selected:
 								fontWeight = 500
 								textColor = theme.EmphasisColor(c, t.Accent)
-								if !o.TreeGuides && !branch {
+								if !o.TreeGuides {
 									// Move the fill accent toward readable text ink on the tinted row.
 									textColor = textColor.Mix(t.Text, .34)
 								}
