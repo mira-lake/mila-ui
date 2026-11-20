@@ -136,11 +136,18 @@ func TestBlackAppearanceKeepsSemanticColorsAndSeparatesNeutralRoles(t *testing.T
 			t.Errorf("control boundary contrast below 3:1: %v over %v", pair[0], pair[1])
 		}
 	}
+	highlight := theme.PopupHighlightColor(b)
+	selected := black.Overlay.Mix(b.Text, .045)
+	if contrastRatio(highlight, black.Overlay) < 2 || contrastRatio(highlight, selected) < 2 ||
+		contrastRatio(b.Text, highlight) < 4.5 {
+		t.Errorf("black popup highlight %v loses row or text contrast", highlight)
+	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		dark := mode == theme.AppearanceDark
 		legacy, adopted := theme.Theme(dark), theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
 		if *adopted != *legacy || theme.ModeOf(legacy) != mode || theme.PaletteFor(adopted) != theme.Colors(dark) ||
-			theme.FloatingBorderColor(adopted) != legacy.Border.Alpha(.65) {
+			theme.FloatingBorderColor(adopted) != legacy.Border.Alpha(.65) ||
+			theme.PopupHighlightColor(adopted) != legacy.SurfaceHover {
 			t.Errorf("legacy appearance changed for %s", mode)
 		}
 	}

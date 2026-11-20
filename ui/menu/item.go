@@ -29,8 +29,8 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 		cutout = t.SurfaceHover
 	}
 	if highlighted {
-		item.Background(t.SurfaceHover)
-		cutout = t.SurfaceHover
+		cutout = theme.PopupHighlightColor(t)
+		item.Background(cutout)
 		iconColor = foreground
 		if e.Danger {
 			p := theme.Colors(t.Dark)

@@ -381,7 +381,7 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 			item.Background(t.Text.Alpha(.045))
 		}
 		if highlighted {
-			item.Background(t.SurfaceHover).TextColor(t.Text)
+			item.Background(theme.PopupHighlightColor(t)).TextColor(t.Text)
 		}
 	} else {
 		if selected {

@@ -148,3 +148,66 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	assertPixel(x, y, border)
 	assertPixel(x, y+3, floating)
 }
+
+func TestGalleryPopupHighlightFollowsKeyboardAndPointer(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			s.AdoptAppearance(a)
+			s.RestoreBrowserLocation("#components/Menu-01")
+			tt := ui.NewTester(s.View, 1440, 900)
+			tt.SetLocale("en")
+
+			hover := a.Theme.SurfaceHover
+			if mode == theme.AppearanceBlack {
+				hover = ui.Hex("#5c5c5c")
+			}
+			checkRow := func(role ui.Role, label string, want ui.Color) ui.Rect {
+				t.Helper()
+				row, ok := tt.AccessByRole(role, label)
+				if !ok {
+					t.Fatalf("missing popup row %q", label)
+				}
+				b := row.Bounds
+				pixel := tt.Image().RGBAAt(int(b.X+b.W-34), int(b.Y+b.H/2))
+				if pixel != (color.RGBA{want.R, want.G, want.B, want.A}) {
+					t.Errorf("%s row %q: painted %v, want %v", mode, label, pixel, want)
+				}
+				return b
+			}
+
+			mustClick(t, tt, menuCopy("en", "Trigger"))
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyDown)
+			if !tt.Focused("Rename") {
+				t.Fatal("Down did not move menu focus to Rename")
+			}
+			checkRow(ui.RoleMenuItem, "Rename", hover)
+			export := checkRow(ui.RoleMenuItem, "Export session", a.Overlay)
+			tt.Move(export.X+export.W-34, export.Y+export.H/2)
+			checkRow(ui.RoleMenuItem, "Export session", hover)
+			checkRow(ui.RoleMenuItem, "Rename", a.Overlay)
+			tt.Key(0, ui.KeyEscape)
+
+			mustClick(t, tt, "Appearance")
+			tt.Key(0, ui.KeyHome)
+			bright := "Bright Side of the Moon"
+			brightRow := checkRow(ui.RoleOption, bright, hover)
+			oled := "Pure Black (OLED)"
+			if mode == theme.AppearanceBlack {
+				checkRow(ui.RoleOption, oled, a.Theme.Text.Alpha(.045).Over(a.Overlay))
+			}
+			tt.Key(0, ui.KeyEnd)
+			checkRow(ui.RoleOption, oled, hover)
+			tt.Move(brightRow.X+brightRow.W-34, brightRow.Y+brightRow.H/2)
+			checkRow(ui.RoleOption, bright, hover)
+			tt.Key(0, ui.KeyEscape)
+			if theme.ModeOf(s.Appearance.Theme) != mode {
+				t.Fatal("highlighting another option changed the adopted mode")
+			}
+		})
+	}
+}

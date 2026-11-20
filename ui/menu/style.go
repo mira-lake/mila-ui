@@ -82,7 +82,7 @@ func StyleMenuItem(c *ui.Context, item ui.Element) ui.Element {
 	t := c.Theme()
 	item.Padding(8, 10).Radius(t.Radius).MinWidth(0)
 	if item.Highlighted() && !item.IsDisabled() {
-		item.Background(t.SurfaceHover).TextColor(t.Text)
+		item.Background(theme.PopupHighlightColor(t)).TextColor(t.Text)
 	}
 	return item
 }
