@@ -41316,20 +41316,24 @@ func (msgs Messages) ModelSelectorSessionTitle() string {
 	return Catalog.Format(msgs.locale, "modelSelectorSessionTitle", nil)
 }
 
-// ModelSelectorSessionPurpose returns a localized message.
-func ModelSelectorSessionPurpose() string { return In(i18n.Locale()).ModelSelectorSessionPurpose() }
-
-// ModelSelectorSessionPurpose returns a localized message.
-func (msgs Messages) ModelSelectorSessionPurpose() string {
-	return Catalog.Format(msgs.locale, "modelSelectorSessionPurpose", nil)
+// CatalogModelSelectorSessionPurpose returns a localized message.
+func CatalogModelSelectorSessionPurpose() string {
+	return In(i18n.Locale()).CatalogModelSelectorSessionPurpose()
 }
 
-// ModelSelectorSessionDesc returns a localized message.
-func ModelSelectorSessionDesc() string { return In(i18n.Locale()).ModelSelectorSessionDesc() }
+// CatalogModelSelectorSessionPurpose returns a localized message.
+func (msgs Messages) CatalogModelSelectorSessionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_model_selector_session_purpose", nil)
+}
 
-// ModelSelectorSessionDesc returns a localized message.
-func (msgs Messages) ModelSelectorSessionDesc() string {
-	return Catalog.Format(msgs.locale, "modelSelectorSessionDesc", nil)
+// ModelSelectorSessionActionTitle returns a localized message.
+func ModelSelectorSessionActionTitle() string {
+	return In(i18n.Locale()).ModelSelectorSessionActionTitle()
+}
+
+// ModelSelectorSessionActionTitle returns a localized message.
+func (msgs Messages) ModelSelectorSessionActionTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorSessionActionTitle", nil)
 }
 
 // ModelSelectorSessionContractTitle returns a localized message.
