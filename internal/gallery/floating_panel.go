@@ -432,6 +432,9 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 			}
 		},
 		OnConfirm: func(ch floatingpanel.Change) error {
+			if ch.ID != active.ID || ch.Revision != active.Revision {
+				return errors.New(galleryText(locale, "editableTextChanged"))
+			}
 			trimmed := strings.TrimSpace(ch.Value)
 			if trimmed == "" {
 				return errors.New(floatingPanelCopy(locale, "ErrorRequired"))
@@ -439,10 +442,8 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 			if utf8.RuneCountInString(ch.Value) > 120 {
 				return errors.New(floatingPanelCopy(locale, "ErrorTooLong"))
 			}
-			if ch.ID == active.ID && ch.Revision == active.Revision {
-				active.Title = ch.Value
-				active.Revision++
-			}
+			active.Title = ch.Value
+			active.Revision++
 			return nil
 		},
 	})
@@ -720,6 +721,7 @@ floatingpanel.TextPanel(c, &model.Rename, model.Source, floatingpanel.TextPanelO
             })
         })
     },
+    // ConfirmRename checks the current ID and revision, then adopts the change or returns an error.
     OnConfirm: model.ConfirmRename,
 })`, placement, backdrop, d.ReduceMotion)
 		case 1:

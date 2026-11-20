@@ -90,6 +90,107 @@ func TestFloatingPanelSessionRenameAndAIHelper(t *testing.T) {
 	}
 }
 
+func TestFloatingPanelSessionRenameSourceRevision(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		refreshBefore bool
+		replaceID     bool
+	}{
+		{name: "source refreshed before Enter", refreshBefore: true},
+		{name: "host advanced revision after render"},
+		{name: "host replaced ID after render", replaceID: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			s.locale = "en"
+			d := &s.FloatingPanels.Forms[0]
+			d.ReduceMotion = true
+			entry, _ := LookupCatalogCode("FloatingPanel-01")
+			var rejection string
+			tt := ui.NewTester(func(c *ui.Context) {
+				// Capture the host's error before TextPanel consumes the new source.
+				if err := d.RenameState.Error(); err != "" {
+					rejection = err
+				}
+				c.SetTheme(theme.Theme(false))
+				entry.render(s, c, demoSize{ContentWidth: 760})
+			}, 960, 680)
+			tt.SetLocale("en")
+			session := &d.Sessions[0]
+			open := func() {
+				t.Helper()
+				if err := tt.Click("Rename session: " + session.Title); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			open()
+			tt.Type("Stale draft")
+			if got := d.RenameState.Draft(); got != "Stale draft" {
+				t.Fatalf("draft = %q, want stale draft", got)
+			}
+			token := d.RenameState.DraftToken()
+			if !token.Valid() {
+				t.Fatal("open draft did not yield a valid token")
+			}
+			const latest = "Updated session title"
+			session.Title = latest
+			if tc.replaceID {
+				session.ID = "session-104/title"
+			} else {
+				session.Revision++
+			}
+			revision := session.Revision
+			if tc.refreshBefore {
+				tt.Frame()
+				if got := d.RenameState.Draft(); got != latest {
+					t.Fatalf("source sync set draft to %q, want %q", got, latest)
+				}
+			}
+
+			// Enter uses the committed editor's callback. Without a refresh it
+			// submits the old source to the updated host.
+			tt.Key(0, ui.KeyEnter)
+			if session.Title != latest || session.Revision != revision {
+				t.Fatalf("confirmation changed the host to %q at revision %d", session.Title, session.Revision)
+			}
+			wantRejection := ""
+			if !tc.refreshBefore {
+				wantRejection = "This value changed. Review the latest text."
+			}
+			if rejection != wantRejection {
+				t.Fatalf("host error = %q, want %q", rejection, wantRejection)
+			}
+			wantOpen := !tc.refreshBefore && !tc.replaceID
+			if d.RenameState.IsOpen() != wantOpen {
+				t.Fatalf("open = %v after Enter, want %v", d.RenameState.IsOpen(), wantOpen)
+			}
+			if wantOpen {
+				if got := d.RenameState.Draft(); got != latest {
+					t.Fatalf("refreshed draft = %q, want %q", got, latest)
+				}
+			}
+			if d.RenameState.ReplaceDraftForToken(token, "Stale suggestion") {
+				t.Fatal("previous source's suggestion replaced the draft")
+			}
+			if wantOpen {
+				tt.Key(0, ui.KeyEscape)
+			}
+			open()
+			if d.RenameState.Draft() != latest || d.RenameState.Error() != "" {
+				t.Fatalf("reopened with draft %q and error %q", d.RenameState.Draft(), d.RenameState.Error())
+			}
+			tt.Type("New session title")
+			if err := tt.Click("Save name"); err != nil {
+				t.Fatal(err)
+			}
+			if d.RenameState.IsOpen() || session.Title != "New session title" || session.Revision != revision+1 {
+				t.Fatalf("save left open=%v, title=%q, revision=%d", d.RenameState.IsOpen(), session.Title, session.Revision)
+			}
+		})
+	}
+}
+
 func TestFloatingPanelQuickNoteAndComposableForm(t *testing.T) {
 	// FloatingPanel-02: Quick Note Panel
 	s2 := New()
