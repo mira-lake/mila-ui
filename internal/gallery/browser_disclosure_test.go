@@ -56,9 +56,13 @@ func TestCatalogRowsKeepDisclosureIndependentOfNavigation(t *testing.T) {
 			}
 			history := len(s.Browser.History)
 			click(group, title)
+			if s.Browser.NavigationOpen {
+				t.Fatal("reactivating the current group left its directory behind the drawer")
+			}
 			if *groupOpen || len(s.Browser.History) != history {
 				t.Fatal("second group activation toggled disclosure or duplicated history")
 			}
+			openDrawer()
 			before := s.BrowserLocation()
 			click(group, arrow)
 			if !*groupOpen || *moduleOpen || s.BrowserLocation() != before || len(s.Browser.History) != history {
@@ -74,9 +78,13 @@ func TestCatalogRowsKeepDisclosureIndependentOfNavigation(t *testing.T) {
 			}
 			history = len(s.Browser.History)
 			click(module, blank)
+			if s.Browser.NavigationOpen {
+				t.Fatal("reactivating the current module left its variants behind the drawer")
+			}
 			if *moduleOpen || len(s.Browser.History) != history {
 				t.Fatal("second module activation toggled disclosure or duplicated history")
 			}
+			openDrawer()
 			before = s.BrowserLocation()
 			click(module, arrow)
 			if !*moduleOpen || !*groupOpen || s.BrowserLocation() != before || !row(module).Selected {
