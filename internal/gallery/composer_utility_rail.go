@@ -89,8 +89,13 @@ func (d *composerUtilityRailDemo) seed(locale string) {
 
 func (d *composerUtilityRailDemo) resetDemo(locale string) {
 	d.Composer.ClearDraft()
+	railItems := d.RailItems
 	d.composerTopTray.reset(locale)
-	d.WorkingSettings = newComposerWorkingSettings()
+	if d.WorkingSettings == nil {
+		d.WorkingSettings = newComposerWorkingSettings()
+	} else {
+		d.RailItems = railItems
+	}
 	d.ShowTaskSidebar = true
 	d.composerExecutionSettings.reset()
 	if d.Context != nil {
@@ -100,10 +105,10 @@ func (d *composerUtilityRailDemo) resetDemo(locale string) {
 		Readable: true,
 		Ref: meter.ContextRef{
 			Program:  "editor",
-			Session:  "sess-composer-07",
+			Session:  "sess-composer-06",
 			Window:   "win-1",
-			Snapshot: "snap-07",
-			Request:  "req-07",
+			Snapshot: "snap-06",
+			Request:  "req-06",
 			Source:   "observed",
 		},
 		Percent:              "28.5%",
@@ -743,7 +748,7 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 			MaxLines:           maxLines,
 			ReduceMotion:       compactPreview,
 			TopTray: func(c *ui.Context) {
-				d.renderTopTray(c, locale, "composer-07", compactPreview)
+				d.renderTopTray(c, locale, "composer-06", compactPreview)
 			},
 			Completion: composer.CompletionOptions{
 				Items: d.completionCommands(locale),
@@ -887,6 +892,13 @@ func (s *State) composerUtilityRailSections() []documentSection {
 					renderComposerUtilityRail(c, d, false)
 				},
 			})
+		}},
+		{ID: "working-settings", Title: composerRailCopy(s.locale, "WorkingHeading"), Body: func(c *ui.Context, _ float32) {
+			if s.Browser.ModuleStageOnly {
+				ui.Text(c, composerRailCopy(c.Locale(), "WorkingHeading")).Role(ui.RoleHeading).
+					FontSize(theme.FontSection).FontWeight(600)
+			}
+			d.WorkingSettings.render(c, &d.composerTopTray)
 		}},
 	}
 }

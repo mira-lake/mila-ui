@@ -38,7 +38,7 @@ func TestGoalPopoverPauseResumeCancelAndClear(t *testing.T) {
 			c.Key("goal-trigger")
 			composer.GoalPopover(c, &state, composer.GoalOptions{
 				Status:      status,
-				Title:       "Complete Composer-07 top utility rail",
+				Title:       "Complete Composer-06 top utility rail",
 				Summary:     "Align Todo, Goal, and Tasks triggers",
 				Elapsed:     "4m 18s",
 				Rounds:      "6 / 12",
@@ -81,7 +81,7 @@ func TestGoalPopoverPauseResumeCancelAndClear(t *testing.T) {
 	if !state.Open {
 		t.Fatal("expected GoalPopover to open on click")
 	}
-	if !tester.HasText("Complete Composer-07 top utility rail") {
+	if !tester.HasText("Complete Composer-06 top utility rail") {
 		t.Fatal("expected goal title inside open popover")
 	}
 	if err := tester.Click("Pause"); err != nil {

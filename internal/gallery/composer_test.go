@@ -549,7 +549,7 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	}
 }
 
-func TestComposerOrchestrationWorkingSettings(t *testing.T) {
+func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
@@ -563,15 +563,15 @@ func TestComposerOrchestrationWorkingSettings(t *testing.T) {
 		t.Fatal("the narrow WorkingBar lost its full round details")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !tt.HasText("Orchestration controls") || !tt.HasText("WorkingBar settings") {
-		t.Fatal("the two sections should be present directly on the page")
+	if !tt.HasText("WorkingBar settings") {
+		t.Fatal("WorkingBar settings should be present directly on Composer-06")
 	}
 	s.documentState().Pending = "working-settings"
 	tt.Frame()
 	clickOriginalSize(t, tt, "Elapsed, item 1 of 12")
 	tt.Key(0, ui.KeyDown)
 	clickOriginalSize(t, tt, "WorkingBar · Output speed")
-	settings := s.Composers.OrchestrationForm.WorkingSettings
+	settings := s.Composers.UtilityRailForm.WorkingSettings
 	options := settings.metrics("en", settings.snapshot("en").Ref, false, "", false)
 	if len(options.IDs) != 3 || options.IDs[0] != "total" || options.IDs[1] != "elapsed" || options.IDs[2] != "speed" {
 		t.Fatalf("reading settings did not reach the bar: %v", options.IDs)
@@ -582,15 +582,15 @@ func TestComposerOrchestrationWorkingSettings(t *testing.T) {
 }
 
 func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
-	entry, ok := LookupCatalogCode("Composer-06")
+	entry, ok := LookupCatalogCode("Composer-07")
 	if !ok {
-		t.Fatal("Composer-06 not registered")
+		t.Fatal("Composer-07 not registered")
 	}
 	if entry.ID != "composer-orchestration" || entry.Index != 764 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
-		t.Fatalf("unexpected Composer-06 identity: %+v", entry)
+		t.Fatalf("unexpected Composer-07 identity: %+v", entry)
 	}
-	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
-		t.Fatalf("unexpected Composer-06 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" || sidebarBadge(entry) != "07" {
+		t.Fatalf("unexpected Composer-07 navigation: %s / %s / %s", entry.NavigationGroup, entry.NavigationModule, sidebarBadge(entry))
 	}
 
 	s := New()
@@ -599,20 +599,29 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1000)
 	tt.SetLocale("en")
 
-	s.RestoreBrowserLocation("#components/Composer-06")
+	s.RestoreBrowserLocation("#components/Composer-07")
 	tt.Frame()
 
 	// Verify default placement renders rail, genuine WorkingBar, /compact barrier, and merged turn badge.
 	if !tt.HasText("Queue") || !tt.HasText("Working") || !tt.HasText("/compact") || !tt.HasText("+2") {
-		t.Fatal("Composer-06 did not render seeded orchestration rail and WorkingBar")
+		t.Fatal("Composer-07 did not render seeded orchestration rail and WorkingBar")
 	}
+	if tt.HasText("WorkingBar settings") {
+		t.Fatal("Composer-07 should use the WorkingBar without duplicating the Composer-06 settings section")
+	}
+	clickOriginalSize(t, tt, "Details")
+	if !tt.HasText("Token breakdown") {
+		t.Fatal("Composer-07 should use the same full WorkingBar details as Composer-06")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 
 	// Switch placement to in-card placement and verify Form owner stays isolated from Module owner.
 	if err := tt.Click("Inside Card"); err != nil {
 		t.Fatalf("switch to in-card placement: %v", err)
 	}
 	if s.Composers.OrchestrationForm.PlacementKey != "card" || s.Composers.OrchestrationModule.PlacementKey == "card" {
-		t.Fatalf("Composer-06 placement not isolated: form=%q module=%q",
+		t.Fatalf("Composer-07 placement not isolated: form=%q module=%q",
 			s.Composers.OrchestrationForm.PlacementKey, s.Composers.OrchestrationModule.PlacementKey)
 	}
 
@@ -637,17 +646,20 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	previewTester.SetLocale("en")
 	previewTester.Frame()
 	if !previewTester.HasText("Queue") {
-		t.Fatal("Composer-06 browserPreview did not render orchestration rail")
+		t.Fatal("Composer-07 browserPreview did not render orchestration rail")
 	}
 }
 
 func TestComposerUtilityRailGallery(t *testing.T) {
-	entry, ok := LookupCatalogCode("Composer-07")
+	entry, ok := LookupCatalogCode("Composer-06")
 	if !ok {
-		t.Fatal("Composer-07 not registered")
+		t.Fatal("Composer-06 not registered")
 	}
 	if entry.ID != composerUtilityRailID || entry.Index != 763 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
-		t.Fatalf("unexpected Composer-07 identity: %+v", entry)
+		t.Fatalf("unexpected Composer-06 identity: %+v", entry)
+	}
+	if sidebarBadge(entry) != "06" {
+		t.Fatalf("Composer-06 sidebar badge = %q, want 06", sidebarBadge(entry))
 	}
 
 	s := New()
@@ -670,7 +682,7 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 
 	// Goal starts active, then clicking "Goal off" hides the Goal trigger cleanly.
 	if _, ok := tt.Find("Goal"); !ok {
-		t.Fatal("expected active Goal trigger in Composer-07")
+		t.Fatal("expected active Goal trigger in Composer-06")
 	}
 	if err := tt.Click("Goal off"); err != nil {
 		t.Fatalf("click Goal off: %v", err)
@@ -681,14 +693,6 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 	if s.Composers.UtilityRailModule.GoalStatusKey == "inactive" {
 		t.Fatal("expected UtilityRailForm and UtilityRailModule owners to stay isolated")
 	}
-	if tt.HasText("WorkingBar settings") {
-		t.Fatal("Composer-07 should showcase the tray without duplicating the settings")
-	}
-	clickOriginalSize(t, tt, "Details")
-	if !tt.HasText("Token breakdown") {
-		t.Fatal("Composer-07 should use the same full WorkingBar details as Composer-06")
-	}
-
 	// Verify independent Preview owner renders cleanly in browserPreview.
 	previewTester := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
@@ -697,6 +701,6 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 	previewTester.SetLocale("en")
 	previewTester.Frame()
 	if _, ok := previewTester.Find("Goal"); !ok {
-		t.Fatal("Composer-07 browserPreview did not render Goal trigger")
+		t.Fatal("Composer-06 browserPreview did not render Goal trigger")
 	}
 }
