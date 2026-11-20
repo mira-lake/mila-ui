@@ -326,6 +326,9 @@ func (s *State) composerAttachmentsSections() []documentSection {
 				code = d.source()
 				ui.Text(c, composerAttachmentsCopy(c.Locale(), "Description")).
 					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				if s.ComponentsOnly && s.Mode == "" {
+					s.composerOriginalSizeAction(c)
+				}
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    composerAttachmentsID,

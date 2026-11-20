@@ -479,9 +479,6 @@ func (s *State) browserView(c *ui.Context) {
 							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
 						}
-						if s.Mode == "" && entry.ID == composerAttachmentsID {
-							s.composerOriginalSizeAction(c)
-						}
 						ui.Box(c).Grow(1)
 						if len(siblings) > 1 && siblingIdx >= 0 {
 							ui.Row(c.Key("sibling-pager")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {

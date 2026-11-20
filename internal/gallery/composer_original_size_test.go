@@ -20,6 +20,24 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Frame()
 
+			if w == 390 {
+				firstRow := originalSizeBounds(t, tt, "Back to catalogue")
+				secondRow := originalSizeBounds(t, tt, "Previous")
+				for _, label := range []string{"Back to catalogue", "View all 7", "Previous", "Next", "On this page"} {
+					box := originalSizeBounds(t, tt, label)
+					center := box.Y + box.H/2
+					if (center < firstRow.Y || center > firstRow.Y+firstRow.H) &&
+						(center < secondRow.Y || center > secondRow.Y+secondRow.H) {
+						t.Fatalf("narrow English navigation action %q is on an extra row: %+v", label, box)
+					}
+				}
+			}
+			entry := originalSizeBounds(t, tt, "Original-size preview")
+			contents := originalSizeBounds(t, tt, "Message composer")
+			if entry.Y+entry.H > contents.Y || entry.Y < 150 {
+				t.Fatalf("preview action %+v should be above the example in the document: %+v", entry, contents)
+			}
+
 			d := &s.Composers.AttachmentsForm
 			d.ThresholdKey = "compact"
 			d.Composer.Text = "Keep this draft"
@@ -47,12 +65,22 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			if body.Y != 44 || body.Y+body.H > before.Y || body.H < float32(h)/2 {
 				t.Fatalf("conversation viewport %+v does not fill the space above editor %+v", body, before)
 			}
-			if send.X+send.W > float32(w)-documentExampleInset || send.Y+send.H < float32(h)-40 || send.Y+send.H > float32(h) {
-				t.Fatalf("send control %+v is outside the bottom dock", send)
+			// The component contributes its own border and inner padding. Measure
+			// from the editor and Send edges on opposite sides of the card.
+			wantWidth, inset := float32(680), float32(15)
+			if w == 390 {
+				wantWidth, inset = 366, 11
 			}
-			if before.W > composerAttachmentsWidth || before.W < min(600, float32(w)-110) ||
-				before.X < documentExampleInset || before.X+before.W > float32(w)-documentExampleInset {
-				t.Fatalf("editor width should respond within the host gutters: %+v", before)
+			cardLeft, cardRight := before.X-inset, send.X+send.W+inset
+			if cardRight-cardLeft != wantWidth || cardLeft != (float32(w)-wantWidth)/2 {
+				t.Fatalf("card spans %.0f–%.0f, want centered %.0f DIP", cardLeft, cardRight, wantWidth)
+			}
+			response := originalSizeBounds(t, tt, galleryText("en", "composerOriginalSizeResponse"))
+			if response.X != cardLeft || response.X+response.W > cardRight {
+				t.Fatalf("conversation response %+v should share card edges %.0f–%.0f", response, cardLeft, cardRight)
+			}
+			if send.Y+send.H < float32(h)-40 || send.Y+send.H > float32(h) {
+				t.Fatalf("send control %+v is outside the bottom dock", send)
 			}
 			clickOriginalSize(t, tt, "Message composer")
 			for range 4 {
@@ -112,6 +140,10 @@ func TestComposerOriginalSizeEscape(t *testing.T) {
 		t.Fatal("Escape during preedit should leave the preview open and draft uncommitted")
 	}
 	tt.Compose("", 0)
+	clickOriginalSize(t, tt, "Expand composer")
+	if !s.Composers.AttachmentsForm.Composer.Expanded {
+		t.Fatal("inline expansion did not reach the shared Composer")
+	}
 	tt.Key(0, ui.KeyEscape)
 	if s.Browser.OriginalSizeOpen || !tt.Focused("Original-size preview") {
 		t.Fatal("idle Escape should return focus to the detail's preview action")
