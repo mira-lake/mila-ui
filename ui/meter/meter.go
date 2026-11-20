@@ -106,7 +106,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			overview := func() {
 				label()
 				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(c.Theme().TextMuted)
-				ink := c.Theme().TextMuted
+				ink := c.Theme().TextMuted.Alpha(.65)
 				capacityTrack(c, usageTrackHeight).Draw(func(p *ui.Painter, r ui.Rect) {
 					p.StrokeDashed(r, ink, capacityTrackRadius(r.H), 1)
 				})
@@ -152,23 +152,31 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		var headline ui.Element
 		var cells, legends, backgrounds []ui.Element
 		overview := func() {
-			label()
 			clearInspection()
-			headline = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline)
-			_, cells = usageTrack(c, items, denominator, state, &hovered, &focused, usageTrackOptions{
-				Height: usageTrackHeight, Gap: usageTrackGap, Used: o.Used, Limit: o.Limit,
-				Label: o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status,
-				Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil || len(o.Segments) == 0 || !comparable,
-				WatchWidth: true,
-			})
-			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tone).Role(ui.RoleStatus)
-			if len(o.Segments) > 0 && !comparable {
-				key := "usageMismatch"
-				if aligned {
-					key = "usageUnidentifiedSegments"
-				}
-				ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			if o.Label != "" {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+					label()
+					headline = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceInline)
+				})
+			} else {
+				headline = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceInline)
 			}
+			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
+				_, cells = usageTrack(c, items, denominator, state, &hovered, &focused, usageTrackOptions{
+					Height: usageTrackHeight, Gap: usageTrackGap, Used: o.Used, Limit: o.Limit,
+					Label: o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status,
+					Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil || len(o.Segments) == 0 || !comparable,
+					WatchWidth: true,
+				})
+				ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tone).Role(ui.RoleStatus)
+				if len(o.Segments) > 0 && !comparable {
+					key := "usageMismatch"
+					if aligned {
+						key = "usageUnidentifiedSegments"
+					}
+					ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				}
+			})
 		}
 		breakdown := func() {
 			if o.Compact || len(o.Segments) == 0 {

@@ -6986,6 +6986,30 @@ func (msgs Messages) CatalogCapacityBarShort() string {
 	return Catalog.Format(msgs.locale, "catalog_capacity_bar_short", nil)
 }
 
+// CatalogCapacityBarSlimName returns a localized message.
+func CatalogCapacityBarSlimName() string { return In(i18n.Locale()).CatalogCapacityBarSlimName() }
+
+// CatalogCapacityBarSlimName returns a localized message.
+func (msgs Messages) CatalogCapacityBarSlimName() string {
+	return Catalog.Format(msgs.locale, "catalog_capacity_bar_slim_name", nil)
+}
+
+// CatalogCapacityBarSlimPurpose returns a localized message.
+func CatalogCapacityBarSlimPurpose() string { return In(i18n.Locale()).CatalogCapacityBarSlimPurpose() }
+
+// CatalogCapacityBarSlimPurpose returns a localized message.
+func (msgs Messages) CatalogCapacityBarSlimPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_capacity_bar_slim_purpose", nil)
+}
+
+// CatalogCapacityBarSlimShort returns a localized message.
+func CatalogCapacityBarSlimShort() string { return In(i18n.Locale()).CatalogCapacityBarSlimShort() }
+
+// CatalogCapacityBarSlimShort returns a localized message.
+func (msgs Messages) CatalogCapacityBarSlimShort() string {
+	return Catalog.Format(msgs.locale, "catalog_capacity_bar_slim_short", nil)
+}
+
 // CatalogCheckboxAllName returns a localized message.
 func CatalogCheckboxAllName() string { return In(i18n.Locale()).CatalogCheckboxAllName() }
 
@@ -7854,6 +7878,32 @@ func CatalogCycleReadingsShort() string { return In(i18n.Locale()).CatalogCycleR
 // CatalogCycleReadingsShort returns a localized message.
 func (msgs Messages) CatalogCycleReadingsShort() string {
 	return Catalog.Format(msgs.locale, "catalog_cycle_readings_short", nil)
+}
+
+// CatalogCycleReadingsSlimName returns a localized message.
+func CatalogCycleReadingsSlimName() string { return In(i18n.Locale()).CatalogCycleReadingsSlimName() }
+
+// CatalogCycleReadingsSlimName returns a localized message.
+func (msgs Messages) CatalogCycleReadingsSlimName() string {
+	return Catalog.Format(msgs.locale, "catalog_cycle_readings_slim_name", nil)
+}
+
+// CatalogCycleReadingsSlimPurpose returns a localized message.
+func CatalogCycleReadingsSlimPurpose() string {
+	return In(i18n.Locale()).CatalogCycleReadingsSlimPurpose()
+}
+
+// CatalogCycleReadingsSlimPurpose returns a localized message.
+func (msgs Messages) CatalogCycleReadingsSlimPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_cycle_readings_slim_purpose", nil)
+}
+
+// CatalogCycleReadingsSlimShort returns a localized message.
+func CatalogCycleReadingsSlimShort() string { return In(i18n.Locale()).CatalogCycleReadingsSlimShort() }
+
+// CatalogCycleReadingsSlimShort returns a localized message.
+func (msgs Messages) CatalogCycleReadingsSlimShort() string {
+	return Catalog.Format(msgs.locale, "catalog_cycle_readings_slim_short", nil)
 }
 
 // CatalogDatePickerBasicName returns a localized message.
@@ -11266,6 +11316,30 @@ func CatalogReadingRowsShort() string { return In(i18n.Locale()).CatalogReadingR
 // CatalogReadingRowsShort returns a localized message.
 func (msgs Messages) CatalogReadingRowsShort() string {
 	return Catalog.Format(msgs.locale, "catalog_reading_rows_short", nil)
+}
+
+// CatalogReadingRowsSlimName returns a localized message.
+func CatalogReadingRowsSlimName() string { return In(i18n.Locale()).CatalogReadingRowsSlimName() }
+
+// CatalogReadingRowsSlimName returns a localized message.
+func (msgs Messages) CatalogReadingRowsSlimName() string {
+	return Catalog.Format(msgs.locale, "catalog_reading_rows_slim_name", nil)
+}
+
+// CatalogReadingRowsSlimPurpose returns a localized message.
+func CatalogReadingRowsSlimPurpose() string { return In(i18n.Locale()).CatalogReadingRowsSlimPurpose() }
+
+// CatalogReadingRowsSlimPurpose returns a localized message.
+func (msgs Messages) CatalogReadingRowsSlimPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_reading_rows_slim_purpose", nil)
+}
+
+// CatalogReadingRowsSlimShort returns a localized message.
+func CatalogReadingRowsSlimShort() string { return In(i18n.Locale()).CatalogReadingRowsSlimShort() }
+
+// CatalogReadingRowsSlimShort returns a localized message.
+func (msgs Messages) CatalogReadingRowsSlimShort() string {
+	return Catalog.Format(msgs.locale, "catalog_reading_rows_slim_short", nil)
 }
 
 // CatalogRecorderExpandingName returns a localized message.
@@ -15606,20 +15680,20 @@ func (msgs Messages) ComposerOrchContract() string {
 	return Catalog.Format(msgs.locale, "composerOrchContract", nil)
 }
 
-// ComposerOrchControlsHeading returns a localized message.
-func ComposerOrchControlsHeading() string { return In(i18n.Locale()).ComposerOrchControlsHeading() }
-
-// ComposerOrchControlsHeading returns a localized message.
-func (msgs Messages) ComposerOrchControlsHeading() string {
-	return Catalog.Format(msgs.locale, "composerOrchControlsHeading", nil)
-}
-
 // ComposerOrchContractTitle returns a localized message.
 func ComposerOrchContractTitle() string { return In(i18n.Locale()).ComposerOrchContractTitle() }
 
 // ComposerOrchContractTitle returns a localized message.
 func (msgs Messages) ComposerOrchContractTitle() string {
 	return Catalog.Format(msgs.locale, "composerOrchContractTitle", nil)
+}
+
+// ComposerOrchControlsHeading returns a localized message.
+func ComposerOrchControlsHeading() string { return In(i18n.Locale()).ComposerOrchControlsHeading() }
+
+// ComposerOrchControlsHeading returns a localized message.
+func (msgs Messages) ComposerOrchControlsHeading() string {
+	return Catalog.Format(msgs.locale, "composerOrchControlsHeading", nil)
 }
 
 // ComposerOrchDescription returns a localized message.
@@ -42544,6 +42618,14 @@ func (msgs Messages) UsageCycleDescription() string {
 	return Catalog.Format(msgs.locale, "usageCycleDescription", nil)
 }
 
+// UsageCycleElapsed returns a localized message.
+func UsageCycleElapsed() string { return In(i18n.Locale()).UsageCycleElapsed() }
+
+// UsageCycleElapsed returns a localized message.
+func (msgs Messages) UsageCycleElapsed() string {
+	return Catalog.Format(msgs.locale, "usageCycleElapsed", nil)
+}
+
 // UsageCycleMeaning returns a localized message.
 func UsageCycleMeaning() string { return In(i18n.Locale()).UsageCycleMeaning() }
 
@@ -42558,6 +42640,14 @@ func UsageCycleName() string { return In(i18n.Locale()).UsageCycleName() }
 // UsageCycleName returns a localized message.
 func (msgs Messages) UsageCycleName() string {
 	return Catalog.Format(msgs.locale, "usageCycleName", nil)
+}
+
+// UsageCycleReset returns a localized message.
+func UsageCycleReset() string { return In(i18n.Locale()).UsageCycleReset() }
+
+// UsageCycleReset returns a localized message.
+func (msgs Messages) UsageCycleReset() string {
+	return Catalog.Format(msgs.locale, "usageCycleReset", nil)
 }
 
 // UsageDocuments returns a localized message.
@@ -42766,6 +42856,54 @@ func UsageSkills() string { return In(i18n.Locale()).UsageSkills() }
 // UsageSkills returns a localized message.
 func (msgs Messages) UsageSkills() string {
 	return Catalog.Format(msgs.locale, "usageSkills", nil)
+}
+
+// UsageSlimBarDescription returns a localized message.
+func UsageSlimBarDescription() string { return In(i18n.Locale()).UsageSlimBarDescription() }
+
+// UsageSlimBarDescription returns a localized message.
+func (msgs Messages) UsageSlimBarDescription() string {
+	return Catalog.Format(msgs.locale, "usageSlimBarDescription", nil)
+}
+
+// UsageSlimBarName returns a localized message.
+func UsageSlimBarName() string { return In(i18n.Locale()).UsageSlimBarName() }
+
+// UsageSlimBarName returns a localized message.
+func (msgs Messages) UsageSlimBarName() string {
+	return Catalog.Format(msgs.locale, "usageSlimBarName", nil)
+}
+
+// UsageSlimCycleDescription returns a localized message.
+func UsageSlimCycleDescription() string { return In(i18n.Locale()).UsageSlimCycleDescription() }
+
+// UsageSlimCycleDescription returns a localized message.
+func (msgs Messages) UsageSlimCycleDescription() string {
+	return Catalog.Format(msgs.locale, "usageSlimCycleDescription", nil)
+}
+
+// UsageSlimCycleName returns a localized message.
+func UsageSlimCycleName() string { return In(i18n.Locale()).UsageSlimCycleName() }
+
+// UsageSlimCycleName returns a localized message.
+func (msgs Messages) UsageSlimCycleName() string {
+	return Catalog.Format(msgs.locale, "usageSlimCycleName", nil)
+}
+
+// UsageSlimRowsDescription returns a localized message.
+func UsageSlimRowsDescription() string { return In(i18n.Locale()).UsageSlimRowsDescription() }
+
+// UsageSlimRowsDescription returns a localized message.
+func (msgs Messages) UsageSlimRowsDescription() string {
+	return Catalog.Format(msgs.locale, "usageSlimRowsDescription", nil)
+}
+
+// UsageSlimRowsName returns a localized message.
+func UsageSlimRowsName() string { return In(i18n.Locale()).UsageSlimRowsName() }
+
+// UsageSlimRowsName returns a localized message.
+func (msgs Messages) UsageSlimRowsName() string {
+	return Catalog.Format(msgs.locale, "usageSlimRowsName", nil)
 }
 
 // UsageStorage returns a localized message.

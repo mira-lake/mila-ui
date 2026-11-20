@@ -67,6 +67,23 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	if s.UsageMeters.Forms[6].Expanded || !tt.HasText("318.4k / 475.0k") {
 		t.Fatal("returning to context reset its local disclosure or lost the larger reading")
 	}
+	for _, tc := range []struct {
+		code  string
+		index int
+	}{
+		{"CapacityBar-02", 10},
+		{"ReadingRow-03", 11},
+		{"ReadingRow-04", 12},
+	} {
+		entry, ok := LookupCatalogCode(tc.code)
+		if !ok || entry.ID != usageMeterIDs[tc.index] {
+			t.Fatalf("missing slim catalog registration for %s", tc.code)
+		}
+		code := usageMeterSource(tc.index, &usageDemo{}, "zh-Hans")
+		if !strings.Contains(code, "meter.CapacityBarCompact") {
+			t.Fatalf("%s generated source omitted CapacityBarCompact: %s", tc.code, code)
+		}
+	}
 }
 
 func TestUsageMeterGalleryUnknownAndMeasuredZero(t *testing.T) {

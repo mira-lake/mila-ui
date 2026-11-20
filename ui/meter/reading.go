@@ -80,17 +80,21 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 		share = float32(math.Min(1, ratio))
 	}
 	root.Children(func() {
-		capacityTrack(c, geometry.track).Absolute().Left(0).Top(trackTop).WidthPercent(100).Background(c.Theme().Border).AccessHidden(true).Children(func() {
-			fill := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(ink)
-			if known {
+		track := capacityTrack(c, geometry.track).Absolute().Left(0).Top(trackTop).WidthPercent(100).AccessHidden(true)
+		if known {
+			track.Background(c.Theme().Border).Children(func() {
+				fill := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(ink)
 				fill.AnimatePose(ui.Pose{XPercent: (share - 1) * 100}, ui.Animation{Duration: 220 * time.Millisecond})
-			} else {
-				fill.TranslatePercent(-100, 0)
-			}
-			fill.Children(func() {
-				ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(c.Theme().Text.Alpha(.12)).IgnoreInput(true).AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+				fill.Children(func() {
+					ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(c.Theme().Text.Alpha(.12)).IgnoreInput(true).AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+				})
 			})
-		})
+		} else {
+			dashed := c.Theme().TextMuted.Alpha(.65)
+			track.Draw(func(p *ui.Painter, r ui.Rect) {
+				p.StrokeDashed(r, dashed, radius, 1)
+			})
+		}
 	})
 	if o.Reference != nil && contextFinite(*o.Reference) && contextFinite(o.Capacity) && o.Capacity > 0 && *o.Reference >= 0 && *o.Reference <= o.Capacity {
 		ref := *o.Reference / o.Capacity
@@ -105,7 +109,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 
 // ReadingRowOptions composes a label, CapacityBar and host-formatted trailing text.
 // Use identical LabelWidth and ValueWidth for aligned independent rows. Defaults
-// are 80 and 104 DIPs (88 for explicit compact size). Text stays on one line,
+// are 96 and 104 DIPs (88 for explicit compact size). Text stays on one line,
 // ellipsizing within its column;
 // native tooltips preserve full text. The bar takes the remaining width.
 // ValueLabel optionally separates a muted qualifier from the larger ValueText.
@@ -122,7 +126,7 @@ type ReadingRowOptions struct {
 func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	lw, vw := o.LabelWidth, o.ValueWidth
 	if lw <= 0 {
-		lw = 80
+		lw = 96
 	}
 	if vw <= 0 {
 		vw = 104
@@ -159,7 +163,7 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 			capacityBar(c, bar, hovered)
 		})
 		if o.ValueLabel == "" {
-			ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).SingleLine().Tooltip(text).TextAlign(ui.End).FontSize(fontSize).LineHeight(theme.LineHeightCaption).FontFeatures("tnum")
+			ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).SingleLine().Tooltip(text).TextAlign(ui.End).FontSize(fontSize).LineHeight(theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
 		} else {
 			ui.Row(c).Width(vw).MinWidth(0).Shrink(1).Margin(0, 0, 0, theme.SpaceInline).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
 				ui.Text(c, o.ValueLabel).MaxWidth(vw / 2).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.ValueLabel).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
