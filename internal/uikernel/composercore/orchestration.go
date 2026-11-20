@@ -26,6 +26,8 @@ type QueuedAttachment struct {
 	Kind     string
 	Name     string
 	Subtitle string
+	// Content is opaque, immutable attachment data owned by the caller.
+	Content any
 }
 
 // QueuedMessage holds the content of one queued message.
@@ -46,9 +48,10 @@ type TurnBlock struct {
 
 // DraftSnapshot holds the text, references, and attachments in the editor.
 type DraftSnapshot struct {
-	Text        string
-	References  []TrackedRef
-	Attachments []QueuedAttachment
+	Text                  string
+	References            []TrackedRef
+	Attachments           []QueuedAttachment
+	ExcludedAttachmentIDs []string
 }
 
 // HasContent reports whether the draft contains non-whitespace text, references,
@@ -66,6 +69,7 @@ func (d DraftSnapshot) Clone() DraftSnapshot {
 		d.References = slices.Clone(d.References)
 	}
 	d.Attachments = slices.Clone(d.Attachments)
+	d.ExcludedAttachmentIDs = slices.Clone(d.ExcludedAttachmentIDs)
 	return d
 }
 

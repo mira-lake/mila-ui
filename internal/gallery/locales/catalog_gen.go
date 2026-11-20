@@ -42204,6 +42204,82 @@ func (msgs Messages) TaskMonitorFeedbackExpandAll() string {
 	return Catalog.Format(msgs.locale, "taskMonitorFeedbackExpandAll", nil)
 }
 
+// CatalogComposerConversationName returns a localized message.
+func CatalogComposerConversationName() string {
+	return In(i18n.Locale()).CatalogComposerConversationName()
+}
+
+// CatalogComposerConversationName returns a localized message.
+func (msgs Messages) CatalogComposerConversationName() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_conversation_name", nil)
+}
+
+// CatalogComposerConversationPurpose returns a localized message.
+func CatalogComposerConversationPurpose() string {
+	return In(i18n.Locale()).CatalogComposerConversationPurpose()
+}
+
+// CatalogComposerConversationPurpose returns a localized message.
+func (msgs Messages) CatalogComposerConversationPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_composer_conversation_purpose", nil)
+}
+
+// ComposerConversationResponse returns a localized message.
+func ComposerConversationResponse() string { return In(i18n.Locale()).ComposerConversationResponse() }
+
+// ComposerConversationResponse returns a localized message.
+func (msgs Messages) ComposerConversationResponse() string {
+	return Catalog.Format(msgs.locale, "composerConversationResponse", nil)
+}
+
+// ComposerConversationSent returns a localized message.
+func ComposerConversationSent() string { return In(i18n.Locale()).ComposerConversationSent() }
+
+// ComposerConversationSent returns a localized message.
+func (msgs Messages) ComposerConversationSent() string {
+	return Catalog.Format(msgs.locale, "composerConversationSent", nil)
+}
+
+// ComposerConversationStopped returns a localized message.
+func ComposerConversationStopped() string { return In(i18n.Locale()).ComposerConversationStopped() }
+
+// ComposerConversationStopped returns a localized message.
+func (msgs Messages) ComposerConversationStopped() string {
+	return Catalog.Format(msgs.locale, "composerConversationStopped", nil)
+}
+
+// ComposerConversationComplete returns a localized message.
+func ComposerConversationComplete() string { return In(i18n.Locale()).ComposerConversationComplete() }
+
+// ComposerConversationComplete returns a localized message.
+func (msgs Messages) ComposerConversationComplete() string {
+	return Catalog.Format(msgs.locale, "composerConversationComplete", nil)
+}
+
+// ComposerConversationCompleted returns a localized message.
+func ComposerConversationCompleted() string { return In(i18n.Locale()).ComposerConversationCompleted() }
+
+// ComposerConversationCompleted returns a localized message.
+func (msgs Messages) ComposerConversationCompleted() string {
+	return Catalog.Format(msgs.locale, "composerConversationCompleted", nil)
+}
+
+// ComposerConversationRunNext returns a localized message.
+func ComposerConversationRunNext() string { return In(i18n.Locale()).ComposerConversationRunNext() }
+
+// ComposerConversationRunNext returns a localized message.
+func (msgs Messages) ComposerConversationRunNext() string {
+	return Catalog.Format(msgs.locale, "composerConversationRunNext", nil)
+}
+
+// ComposerConversationTitle returns a localized message.
+func ComposerConversationTitle() string { return In(i18n.Locale()).ComposerConversationTitle() }
+
+// ComposerConversationTitle returns a localized message.
+func (msgs Messages) ComposerConversationTitle() string {
+	return Catalog.Format(msgs.locale, "composerConversationTitle", nil)
+}
+
 // CatalogComposerUtilityRailName returns a localized message.
 func CatalogComposerUtilityRailName() string {
 	return In(i18n.Locale()).CatalogComposerUtilityRailName()

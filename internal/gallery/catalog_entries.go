@@ -503,6 +503,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Composer-05", "Composer Preferences", composerSettingsCatalogEntry()),
 	catalogIdentity("Composer-06", "Input Orchestration", composerOrchestrationCatalogEntry()),
 	catalogIdentity("Composer-07", "Top Utility Rail & Quick Controls", composerUtilityRailCatalogEntry()),
+	catalogIdentity("Composer-08", "Complete Composer", composerConversationCatalogEntry()),
 	catalogIdentity("ModelSelector-01", "Session Model Selector", modelSelectorSessionCatalogEntry()),
 	catalogIdentity("ModelSelector-02", "Codex Ultra Reasoning Bar", modelSelectorCodexCatalogEntry()),
 })

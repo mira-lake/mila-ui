@@ -10,34 +10,25 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 const composerOrchestrationID = "composer-orchestration"
 
 type composerOrchestrationDemo struct {
-	Composer       composer.State
-	Context        *meter.ContextCapacityState
-	PlacementKey   string // "above" (default placement) or "card" (in-card placement)
-	AgentStreaming bool
-	Provider       string
-	Model          string
-	Effort         string
-	Speed          string
-	Fast           bool
-	Favorites      map[string]bool
-	AddSeq         int
-	AttachSeq      int
-	LastAction     string
-	LastDetail     string
-	GhostMenuOpen  bool
-	Seeded         bool
+	Composer     composer.State
+	Context      *meter.ContextCapacityState
+	PlacementKey string // "above" (default placement) or "card" (in-card placement)
+	composerTopTray
+	composerExecutionSettings
+	AddSeq    int
+	AttachSeq int
+	Seeded    bool
 }
 
 func (d *composerOrchestrationDemo) close() {
 	d.Composer.Close()
+	d.composerTopTray.close()
 	if d.Context != nil {
 		d.Context.Close()
 	}
@@ -59,17 +50,9 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	d.Composer.ClearOrchestration()
 	d.Composer.ClearDraftAttachments()
 	d.Composer.ClearDraft()
+	d.composerTopTray.reset(locale)
 	d.PlacementKey = "above"
-	d.AgentStreaming = true
-	d.Provider = "codex"
-	d.Model = "gpt-6.2-sol"
-	d.Effort = "xhigh"
-	d.Speed = "standard"
-	d.Fast = false
-	d.Favorites = map[string]bool{
-		"gpt-6.2-sol":     true,
-		"claude-opus-5-5": true,
-	}
+	d.composerExecutionSettings.reset()
 	d.Composer.PlanMode = true
 	d.AddSeq = 0
 	d.AttachSeq = 0
@@ -152,44 +135,6 @@ func (d *composerOrchestrationDemo) placement() composer.OrchestrationPlacement 
 	return composer.OrchestrationAboveTopTray
 }
 
-func (d *composerOrchestrationDemo) executionOptions(locale string) composer.ExecutionOptions {
-	models := composerToolbarExecutionModels(locale, d.Favorites)
-	syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
-	return composer.ExecutionOptions{
-		Providers:        composerToolbarExecutionProviders(locale),
-		ProviderID:       d.Provider,
-		OnProviderChange: func(id string) { d.Provider = id },
-		Models:           models,
-		ModelID:          d.Model,
-		OnModelChange: func(id string) {
-			d.Model = id
-			syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
-		},
-		OnToggleFavorite: func(modelID string) {
-			if d.Favorites == nil {
-				d.Favorites = map[string]bool{}
-			}
-			d.Favorites[modelID] = !d.Favorites[modelID]
-		},
-		Effort:         d.Effort,
-		OnEffortChange: func(id string) { d.Effort = id },
-		Speed:          d.Speed,
-		OnSpeedChange: func(id string) {
-			d.Speed = id
-			d.Fast = id != "standard"
-		},
-		Fast: d.Fast,
-		OnFastChange: func(on bool) {
-			d.Fast = on
-			if !on {
-				d.Speed = "standard"
-			} else if d.Speed == "standard" || d.Speed == "" {
-				d.Speed = "fast"
-			}
-		},
-	}
-}
-
 func (d *composerOrchestrationDemo) feedback(locale string) string {
 	if d.LastDetail != "" {
 		return d.LastDetail
@@ -200,162 +145,13 @@ func (d *composerOrchestrationDemo) feedback(locale string) string {
 	})
 }
 
-func renderComposerOrchTopTray(c *ui.Context, d *composerOrchestrationDemo, locale string, compactPreview bool) {
-	t := c.Theme()
-	c.Key("orch-top-tray")
-	tray := ui.Box(c).FillWidth().MinWidth(0).Padding(0, 12, 0, 12)
-	trayW := tray.Bounds().W
-	if trayW <= 0 {
-		trayW, _ = c.Size()
-	}
-	hideGhostStrip := compactPreview || (trayW > 0 && trayW < 540)
-	hideVerboseMetrics := compactPreview || (trayW > 0 && trayW < 440)
-	tray.Children(func() {
-		ref := working.MetricsRef{
-			Session: "composer-06",
-			Thread:  "orchestration",
-			Round:   "1",
-			Window:  fmt.Sprintf("composer-06-%p", d),
-		}
-		exec := working.ExecutionWorking
-		status := ""
-		terminal := false
-		outcome := ""
-		if !d.AgentStreaming {
-			exec = working.ExecutionStopped
-			terminal = true
-			outcome = stateCopy(locale, "Stopped")
-		}
-		metrics := workingStateReadings(locale, "12.4s", "18.6k", "≈ 48", "")
-		ids := []string{"elapsed", "total"}
-		if hideVerboseMetrics {
-			ids = nil
-			metrics = nil
-		}
-
-		ghostItems := []struct {
-			key   string
-			label string
-			icon  *ui.SVG
-		}{
-			{"todo", "Todo 2/3", icons.Check()},
-			{"goal", "Goal", icons.Goal()},
-			{"side", "/side", icons.MessageSquare()},
-			{"recap", "/recap", icons.History()},
-		}
-		var trailing func(*ui.Context)
-		if !hideGhostStrip || !compactPreview {
-			trailing = func(c *ui.Context) {
-				if !hideGhostStrip {
-					d.GhostMenuOpen = false
-					for _, it := range ghostItems {
-						it := it
-						c.Key("ghost-" + it.key)
-						b := ui.ButtonBase(c).Height(24).Padding(0, 6).Radius(6).Shrink(0).
-							AlignItems(ui.Center).Gap(4).KeepFocus().Label(it.label)
-						fg := t.TextMuted.Alpha(.78)
-						if b.Hovered() {
-							b.Background(t.SurfaceHover)
-							fg = t.Text
-						}
-						b.Children(func() {
-							ui.Icon(c, it.icon).Size(11, 11).TextColor(fg).AccessHidden(true)
-							ui.Text(c, it.label).FontSize(11).TextColor(fg).SingleLine()
-						})
-						b.OnClick(func() {
-							d.LastAction = "utility:" + it.key
-							d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{
-								"label": it.label,
-							})
-						})
-					}
-					return
-				}
-				moreLabel := galleryText(locale, "menuBarMore")
-				c.Key("ghost-overflow-btn")
-				moreBtn := ui.ButtonBase(c).Size(24, 24).Radius(6).Shrink(0).
-					AlignItems(ui.Center).Justify(ui.Center).KeepFocus().Cursor(ui.CursorPointer).
-					HasPopup(ui.PopupMenu).Expanded(d.GhostMenuOpen).
-					Label(moreLabel).Tooltip(moreLabel)
-				fg := t.TextMuted.Alpha(.78)
-				if moreBtn.Hovered() || d.GhostMenuOpen {
-					moreBtn.Background(t.SurfaceHover)
-					fg = t.Text
-				}
-				moreBtn.Children(func() {
-					ui.Icon(c, icons.Ellipsis()).Size(12.5, 12.5).TextColor(fg).AccessHidden(true)
-				})
-				moreBtn.OnClick(func() {
-					d.GhostMenuOpen = !d.GhostMenuOpen
-				})
-				if d.GhostMenuOpen {
-					c.Key("ghost-overflow-popover")
-					surface.PopoverWith(c, moreBtn, &d.GhostMenuOpen, surface.PopoverOptions{
-						Placement: surface.PopoverBelowEnd,
-						Width:     156,
-						Padding:   4,
-						Gap:       4,
-					}, func() {
-						ui.Column(c).FillWidth().Gap(2).Children(func() {
-							for _, it := range ghostItems {
-								it := it
-								c.Key("ghost-menu-" + it.key)
-								item := ui.ButtonBase(c).FillWidth().Height(28).Padding(0, 8).Radius(6).
-									AlignItems(ui.Center).Gap(7).Cursor(ui.CursorPointer).Label(it.label)
-								itemFg := t.TextMuted
-								if item.Hovered() || item.Focused() {
-									item.Background(t.SurfaceHover)
-									itemFg = t.Text
-								}
-								item.Children(func() {
-									ui.Icon(c, it.icon).Size(12, 12).TextColor(itemFg).AccessHidden(true)
-									ui.Text(c, it.label).FontSize(12).TextColor(t.Text).SingleLine()
-								})
-								item.OnClick(func() {
-									d.GhostMenuOpen = false
-									d.LastAction = "utility:" + it.key
-									d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{
-										"label": it.label,
-									})
-								})
-							}
-						})
-					})
-				}
-			}
-		}
-
-		c.Key("working-bar")
-		working.WorkingBar(c, working.WorkingBarOptions{
-			Visible:         true,
-			Docked:          true,
-			Status:          status,
-			Execution:       exec,
-			Activity:        working.WorkingCodex,
-			AnimateActivity: true,
-			ReduceMotion:    compactPreview,
-			Trailing:        trailing,
-			MetricsOptions: working.MetricsOptions{
-				Slot: ref,
-				IDs:  ids,
-				Snapshot: working.MetricsSnapshot{
-					Ref:      ref,
-					Terminal: terminal,
-					Outcome:  outcome,
-					Metrics:  metrics,
-				},
-			},
-		})
-	})
-}
-
 func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
 	t := c.Theme()
 
 	status := composer.StatusIdle
-	if d.AgentStreaming {
+	if _, running := d.workingExecution(); running {
 		status = composer.StatusStreaming
 	}
 
@@ -376,7 +172,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 			MaxLines:           maxLines,
 			DisableExpand:      compactPreview,
 			TopTray: func(c *ui.Context) {
-				renderComposerOrchTopTray(c, d, locale, compactPreview)
+				d.renderTopTray(c, locale, "composer-06", compactPreview)
 			},
 			Orchestration: composer.OrchestrationOptions{
 				Enabled:   true,
@@ -408,7 +204,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 				},
 			},
 			Toolbar: composer.ToolbarOptions{
-				Execution: d.executionOptions(locale),
+				Execution: d.composerExecutionSettings.options(locale, nil),
 				Context: composer.ContextOptions{
 					State:        d.Context,
 					Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
@@ -443,7 +239,6 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 			},
 			OnSubmit: func(ev composer.SubmitEvent) {
 				text := strings.TrimSpace(ev.Text)
-				atts := d.Composer.ConsumeIncludedDraftAttachments()
 				if ev.Mode == composer.SendModeSteer {
 					d.LastAction = "steer-submit"
 					d.LastDetail = galleryText(locale, "composerOrchFeedbackSteer", map[string]any{
@@ -459,16 +254,16 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 					d.Composer.ClearDraft()
 					return
 				}
-				d.Composer.EnqueueBlock(ev.Text, ev.References, atts)
+				d.Composer.EnqueueSubmission(ev)
 				d.LastAction = "enqueue"
 				d.LastDetail = galleryText(locale, "composerOrchFeedbackEnqueued", map[string]any{
 					"turns": fmt.Sprint(d.Composer.OrchestrationTurnCount()),
-					"atts":  fmt.Sprint(len(atts)),
+					"atts":  fmt.Sprint(len(ev.DraftAttachments)),
 				})
 				d.Composer.ClearDraft()
 			},
 			OnStop: func() {
-				d.AgentStreaming = false
+				d.WorkingExecKey = "stopped"
 				d.LastAction = "stop"
 				d.LastDetail = composerOrchCopy(locale, "FeedbackStopped")
 			},
@@ -496,7 +291,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 							Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
 						}).OnClick(func() {
 							if blk, ok := d.Composer.PopNextBlock(); ok {
-								d.AgentStreaming = true
+								d.startTurn()
 								d.LastAction = "dispatched"
 								label := blk.Label
 								if blk.Kind == composer.TurnBlockMessage && len(blk.Messages) > 0 {
@@ -587,7 +382,7 @@ composer.Composer(c, &m.Composer, composer.Options{
     SendModeVisibility: composer.SendModeHidden,
     SubmitShortcut:     composer.SubmitEnter,
     MinLines:           3,
-    TopTray:            m.renderWorkingAndGhostUtilityBar,
+    TopTray:            m.renderWorkingAndUtilityBar,
     Orchestration: composer.OrchestrationOptions{
         Enabled:   true,
         Placement: composer.OrchestrationAboveTopTray,
@@ -599,12 +394,11 @@ composer.Composer(c, &m.Composer, composer.Options{
         Context:          composer.ContextOptions{State: m.Context},
     },
     OnSubmit: func(ev composer.SubmitEvent) {
-        atts := m.Composer.ConsumeIncludedDraftAttachments()
         if ev.Mode == composer.SendModeSteer {
-            m.steerImmediate(ev.Text, ev.References, atts)
+            m.steerImmediate(ev)
             return
         }
-        m.Composer.EnqueueBlock(ev.Text, ev.References, atts)
+        m.Composer.EnqueueSubmission(ev)
         m.Composer.ClearDraft()
     },
 })`

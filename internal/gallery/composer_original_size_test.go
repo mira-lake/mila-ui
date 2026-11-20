@@ -23,7 +23,7 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			if w == 390 {
 				firstRow := originalSizeBounds(t, tt, "Back to catalogue")
 				secondRow := originalSizeBounds(t, tt, "Previous")
-				for _, label := range []string{"Back to catalogue", "View all 7", "Previous", "Next", "On this page"} {
+				for _, label := range []string{"Back to catalogue", "View all 8", "Previous", "Next", "On this page"} {
 					box := originalSizeBounds(t, tt, label)
 					center := box.Y + box.H/2
 					if (center < firstRow.Y || center > firstRow.Y+firstRow.H) &&
@@ -50,7 +50,7 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			}
 
 			clickOriginalSize(t, tt, "Original-size preview")
-			if !tt.HasText(fmt.Sprintf("%d × %d DIP", w, h)) || tt.HasText("View all 7") {
+			if !tt.HasText(fmt.Sprintf("%d × %d DIP", w, h)) || tt.HasText("View all 8") {
 				t.Fatal("preview should show the window dimensions in place of the detail")
 			}
 			if location := s.BrowserLocation(); location != "#components/Composer-03" {

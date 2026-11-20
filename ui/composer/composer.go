@@ -44,6 +44,10 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	svc := c.Services()
 
 	files, viewer := syncAttachments(c, state, o)
+	state.orchestrationFiles = nil
+	if o.Orchestration.Enabled {
+		state.orchestrationFiles = files
+	}
 	preparing := composerAttachmentsPreparing(o, files)
 	draftEmpty := composerDraftEmpty(state, state.Text, o, files)
 
