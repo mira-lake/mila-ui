@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -128,6 +129,7 @@ type toolCallIconSettings struct {
 	intensity     float64 // 20..100 percentage scaling via card.ToolIconTint (master switch turns off)
 	cardStyle     string  // "quiet" | "soft" | "outlined"
 	groupStyle    string  // "contained" | "separated"
+	previewPinned bool
 	previewGroup  card.ToolGroupState
 	tones         [len(toolSemanticCategories)]card.ToolIconTone
 }
@@ -147,6 +149,7 @@ func (s *toolCallIconSettings) ensureInit() {
 	if s.initialized {
 		return
 	}
+	s.previewPinned = true
 	s.resetState()
 	if raw, ok := loadToolCallPrefsRaw(); ok && raw != "" {
 		s.applySnapshot([]byte(raw))
@@ -156,6 +159,59 @@ func (s *toolCallIconSettings) ensureInit() {
 func (s *toolCallIconSettings) reset() {
 	s.resetState()
 	clearToolCallPrefsRaw()
+}
+
+func (s *toolCallIconSettings) framingModifiedCount() int {
+	n := 0
+	if s.cardStyle != defaultToolCardStyle {
+		n++
+	}
+	if s.groupStyle != defaultToolGroupStyle {
+		n++
+	}
+	return n
+}
+
+func (s *toolCallIconSettings) resetFraming() {
+	s.cardStyle = defaultToolCardStyle
+	s.groupStyle = defaultToolGroupStyle
+	s.savePersisted()
+}
+
+func (s *toolCallIconSettings) tintingModifiedCount() int {
+	n := 0
+	if !s.globalEnabled {
+		n++
+	}
+	if math.Round(s.intensity) != defaultToolIconIntensity {
+		n++
+	}
+	return n
+}
+
+func (s *toolCallIconSettings) resetTinting() {
+	s.globalEnabled = true
+	s.intensity = defaultToolIconIntensity
+	s.savePersisted()
+}
+
+func (s *toolCallIconSettings) sectionModifiedCount(section toolSemanticSection) int {
+	n := 0
+	for i, cat := range toolSemanticCategories {
+		if cat.section == section && s.tones[i] != cat.defaultTone {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *toolCallIconSettings) resetSection(section toolSemanticSection) {
+	for i, cat := range toolSemanticCategories {
+		if cat.section == section {
+			s.tones[i] = cat.defaultTone
+		}
+	}
+	s.savePersisted()
 }
 
 func (s *toolCallIconSettings) encodeSnapshot() ([]byte, error) {
@@ -344,14 +400,25 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
-	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(18).Children(func() {
-		// Card & group framing preferences (3 single-card styles + 2 execution-group styles).
-		ui.Column(c.Key("framing")).FillWidth().MinWidth(0).Gap(12).Children(func() {
-			ui.Row(c.Key("framing-head")).FillWidth().MinWidth(0).Wrap().Gap(10).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(200).Gap(2).Children(func() {
-					ui.Text(c, text("callStyleCardSection")).FontSize(14).FontWeight(600)
-					ui.Text(c, text("callStyleCardHint")).FontSize(12).TextColor(t.TextMuted).LineHeight(1.4)
-				})
+	statusText := galleryText(locale, "callIconPreviewStateOff")
+	if s.effectiveIntensity() > 0 {
+		statusText = galleryText(locale, "callIconPreviewStateOn", map[string]any{
+			"tinted":    s.tintedCount(),
+			"total":     len(toolSemanticCategories),
+			"intensity": int(math.Round(s.intensity)),
+		})
+	}
+	_, winH := c.Size()
+	viewportH := float32(560)
+	if winH > 0 {
+		viewportH = max(float32(360), winH-250)
+	}
+
+	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 20}, func() {
+		settings.PageHeader(c.Key("page-head"), settings.PageHeaderOptions{
+			Title:       text("callIconSettingsTitle"),
+			Description: text("callStyleCardHint"),
+			Actions: func() {
 				button.Button(c.Key("reset"), text("callIconSettingsReset"), button.ButtonOptions{
 					Icon: icons.RotateCcw(),
 					Style: button.ButtonStyle{
@@ -360,79 +427,115 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 						Disabled: s.isDefault(),
 					},
 				}).OnClick(func() { s.reset() })
-			})
-
-			radiocard.RadioCards(c.Key("card-style"), &s.cardStyle, []radiocard.RadioCardOption{
-				{ID: "quiet", Label: text("callStyleQuiet"), Description: text("callStyleQuietDesc")},
-				{ID: "soft", Label: text("callStyleSoft"), Description: text("callStyleSoftDesc")},
-				{ID: "outlined", Label: text("callStyleOutlined"), Description: text("callStyleOutlinedDesc")},
-			}, radiocard.RadioCardsOptions{
-				Label:        text("callStyleCardSection"),
-				MinCardWidth: 200,
-				Preview:      renderToolCardStylePreview,
-				OnChange:     func(string) { s.savePersisted() },
-			})
-
-			ui.Column(c.Key("group-head")).FillWidth().MinWidth(0).Gap(2).Padding(4, 0, 0).Children(func() {
-				ui.Text(c, text("callStyleGroupSection")).FontSize(14).FontWeight(600)
-				ui.Text(c, text("callStyleGroupHint")).FontSize(12).TextColor(t.TextMuted).LineHeight(1.4)
-			})
-			radiocard.RadioCards(c.Key("group-style"), &s.groupStyle, []radiocard.RadioCardOption{
-				{ID: "contained", Label: text("callStyleContained"), Description: text("callStyleContainedDesc")},
-				{ID: "separated", Label: text("callStyleSeparated"), Description: text("callStyleSeparatedDesc")},
-			}, radiocard.RadioCardsOptions{
-				Label:        text("callStyleGroupSection"),
-				MinCardWidth: 260,
-				Preview:      renderToolGroupStylePreview,
-				OnChange:     func(string) { s.savePersisted() },
-			})
+			},
 		})
 
-		// Live real ToolGroup + standalone ToolCall preview strip.
-		s.renderLivePreview(c)
-
-		// Global icon tinting master toggle + ElasticSlider (20%..100%) + flat 13-category picker.
-		ui.Column(c.Key("tinting")).FillWidth().MinWidth(0).Gap(12).Children(func() {
-			ui.Row(c.Key("master")).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(200).Gap(2).Children(func() {
-					ui.Text(c, text("callIconSettingsMaster")).FontSize(14).FontWeight(600)
-					ui.Text(c, text("callIconSettingsHint")).FontSize(12).TextColor(t.TextMuted).LineHeight(1.4)
+		settings.PinnedStage(c.Key("live-stage"), &s.previewPinned, settings.PinnedStageOptions{
+			Title:          text("callIconPreviewLabel"),
+			Status:         statusText,
+			ViewportHeight: viewportH,
+			Gap:            22,
+		}, func() {
+			s.renderLivePreviewBody(c)
+		}, func() {
+			// Section 1: Card & execution-group framing.
+			settings.Section(c.Key("framing"), settings.SectionOptions{
+				Title:         text("callStyleFramingSection"),
+				ModifiedCount: s.framingModifiedCount(),
+				OnReset:       func() { s.resetFraming() },
+			}, func(sc *settings.Scope) {
+				sc.StackedRow(c.Key("card-style-row"), settings.StackedRowOptions{
+					Title:    text("callStyleCardSection"),
+					Modified: s.cardStyle != defaultToolCardStyle,
+					OnReset: func() {
+						s.cardStyle = defaultToolCardStyle
+						s.savePersisted()
+					},
+				}, func() {
+					radiocard.RadioCards(c.Key("card-style"), &s.cardStyle, []radiocard.RadioCardOption{
+						{ID: "quiet", Label: text("callStyleQuiet"), Description: text("callStyleQuietDesc")},
+						{ID: "soft", Label: text("callStyleSoft"), Description: text("callStyleSoftDesc")},
+						{ID: "outlined", Label: text("callStyleOutlined"), Description: text("callStyleOutlinedDesc")},
+					}, radiocard.RadioCardsOptions{
+						Label:        text("callStyleCardSection"),
+						MinCardWidth: 184,
+						Preview:      renderToolCardStylePreview,
+						OnChange:     func(string) { s.savePersisted() },
+					})
 				})
-				toggle.Switch(c.Key("global-switch"), &s.globalEnabled, toggle.SwitchOptions{
-					Label: text("callIconSettingsMaster"),
-				}).OnChange(func() { s.savePersisted() })
+
+				sc.StackedRow(c.Key("group-style-row"), settings.StackedRowOptions{
+					Title:       text("callStyleGroupSection"),
+					Description: text("callStyleGroupHint"),
+					Modified:    s.groupStyle != defaultToolGroupStyle,
+					OnReset: func() {
+						s.groupStyle = defaultToolGroupStyle
+						s.savePersisted()
+					},
+				}, func() {
+					radiocard.RadioCards(c.Key("group-style"), &s.groupStyle, []radiocard.RadioCardOption{
+						{ID: "contained", Label: text("callStyleContained"), Description: text("callStyleContainedDesc")},
+						{ID: "separated", Label: text("callStyleSeparated"), Description: text("callStyleSeparatedDesc")},
+					}, radiocard.RadioCardsOptions{
+						Label:        text("callStyleGroupSection"),
+						MinCardWidth: 240,
+						Preview:      renderToolGroupStylePreview,
+						OnChange:     func(string) { s.savePersisted() },
+					})
+				})
 			})
 
+			// Section 2: Global icon tinting master toggle + ElasticSlider (20%..100%).
 			pct := int(math.Round(s.intensity))
-			intensityColor := t.Text.Mix(t.TextMuted, .18)
-			if !s.globalEnabled {
-				intensityColor = t.TextMuted.Alpha(.62)
-			}
-			ui.Column(c.Key("intensity")).FillWidth().MinWidth(0).Padding(10, 12, 10).Gap(2).Radius(8).
-				Background(t.Surface.Alpha(.30)).Border(1, t.Border.Alpha(.48)).Children(func() {
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-					ui.Text(c, text("callIconIntensityLabel")).FontSize(12).FontWeight(600).TextColor(intensityColor)
-					ui.Text(c, fmt.Sprintf("%d%%", pct)).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(t.TextMuted)
+			settings.Section(c.Key("tinting"), settings.SectionOptions{
+				Title:         text("callIconSectionTinting"),
+				ModifiedCount: s.tintingModifiedCount(),
+				OnReset:       func() { s.resetTinting() },
+			}, func(sc *settings.Scope) {
+				sc.Row(c.Key("master"), settings.RowOptions{
+					Title:       text("callIconSettingsMaster"),
+					Description: text("callIconSettingsHint"),
+					Modified:    !s.globalEnabled,
+					OnReset: func() {
+						s.globalEnabled = true
+						s.savePersisted()
+					},
+				}, func() {
+					toggle.Switch(c.Key("global-switch"), &s.globalEnabled, toggle.SwitchOptions{
+						Label: text("callIconSettingsMaster"),
+					}).OnChange(func() { s.savePersisted() })
 				})
-				slider.ElasticSlider(c.Key("intensity-slider"), &s.intensity, minToolIconIntensity, 100, slider.ElasticSliderOptions{
-					Label:    text("callIconIntensityLabel"),
-					Step:     5,
-					Slim:     true,
+
+				sc.StackedRow(c.Key("intensity"), settings.StackedRowOptions{
+					Title:    text("callIconIntensityLabel"),
+					Value:    fmt.Sprintf("%d%%", pct),
+					Modified: math.Round(s.intensity) != defaultToolIconIntensity,
 					Disabled: !s.globalEnabled,
-					OnChange: func() { s.savePersisted() },
-				})
-				scaleInk := t.TextMuted.Alpha(.78)
-				if !s.globalEnabled {
-					scaleInk = t.TextMuted.Alpha(.45)
-				}
-				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, text("callIconIntensitySoft")+" 20%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, text("callIconIntensityStandard")+" 60%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, text("callIconIntensityVivid")+" 100%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
+					OnReset: func() {
+						s.intensity = defaultToolIconIntensity
+						s.savePersisted()
+					},
+				}, func() {
+					slider.ElasticSlider(c.Key("intensity-slider"), &s.intensity, minToolIconIntensity, 100, slider.ElasticSliderOptions{
+						Label:    text("callIconIntensityLabel"),
+						Step:     5,
+						Slim:     true,
+						Disabled: !s.globalEnabled,
+						OnChange: func() { s.savePersisted() },
+					})
+					scaleInk := t.TextMuted.Alpha(.78)
+					if !s.globalEnabled {
+						scaleInk = t.TextMuted.Alpha(.45)
+					}
+					ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, text("callIconIntensitySoft")+" 20%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
+						ui.Text(c, text("callIconIntensityStandard")+" 60%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
+						ui.Text(c, text("callIconIntensityVivid")+" 100%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
+					})
 				})
 			})
 
-			// Single-page flat per-category swatch picker (two quiet visual sections).
+			// Sections 3 & 4: Flat 13-category swatch pickers with per-row and per-section resets.
 			s.renderSection(c, "core", text("callIconSectionCore"), toolSectionCore)
 			s.renderSection(c, "events", text("callIconSectionEvents"), toolSectionEvents)
 		})
@@ -554,7 +657,7 @@ func renderToolGroupStylePreview(c *ui.Context, id string) {
 	})
 }
 
-func (s *toolCallIconSettings) renderLivePreview(c *ui.Context) {
+func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 	t := c.Theme()
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
@@ -573,7 +676,7 @@ func (s *toolCallIconSettings) renderLivePreview(c *ui.Context) {
 	}
 	standaloneSamples := [...]previewSample{
 		{"web", "callHeadWebSearchName", "mygo ui.Theme", "0.4 s", icons.Globe},
-		{"mcp", "callHeadMcpName", "studio-memory.search", "0.3 s", icons.Plug},
+		{"mcp", "callHeadMcpName", "workspace-memory.search", "0.3 s", icons.Plug},
 		{"think", "callHeadApproachName", text("callIconPreviewThinkSummary"), "0.8 s", icons.Sparkles},
 	}
 	var nameWidth float32
@@ -586,56 +689,22 @@ func (s *toolCallIconSettings) renderLivePreview(c *ui.Context) {
 	cardStyle := s.selectedCardStyle()
 	groupStyle := s.selectedGroupStyle()
 
-	surface := t.Surface.Alpha(.28)
-	if !t.Dark {
-		surface = t.Surface.Alpha(.42)
-	}
-	statusText := galleryText(locale, "callIconPreviewStateOff")
-	if s.effectiveIntensity() > 0 {
-		statusText = galleryText(locale, "callIconPreviewStateOn", map[string]any{
-			"tinted":    s.tintedCount(),
-			"total":     len(toolSemanticCategories),
-			"intensity": int(math.Round(s.intensity)),
-		})
-	}
-	ui.Column(c.Key("preview")).FillWidth().MinWidth(0).Padding(10, 12, 12).Gap(8).Radius(10).
-		Background(surface).Border(1, t.Border.Alpha(.52)).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			ui.Text(c, text("callIconPreviewLabel")).FontSize(11).FontWeight(600).TextColor(t.TextMuted)
-			ui.Text(c, statusText).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(.84))
-		})
-		countText := galleryText(locale, "callGroupCount", map[string]any{"count": len(groupSamples)})
-		card.ToolGroup(c.Key("preview-group"), &s.previewGroup, card.ToolGroupOptions{
-			Style: groupStyle,
-			Header: card.ToolCallOptions{
-				Name:            text("callGroupName"),
-				Icon:            icons.Layers(),
-				IconColor:       s.colorForCategory(t, "system"),
-				Summary:         countText,
-				ExpandedSummary: countText,
-				Status:          text("callDone"),
-				Succeeded:       true,
-				HideStatusText:  true,
-			},
-			Rows: func() {
-				for _, sample := range groupSamples {
-					card.ToolCall(c.Key("prev-g-"+sample.catID), nil, card.ToolCallOptions{
-						Style:     cardStyle,
-						NameWidth: nameWidth,
-						Name:      text(sample.nameKey),
-						Icon:      sample.icon(),
-						IconColor: s.colorForCategory(t, sample.catID),
-						Summary:   sample.summary,
-						Status:    text("callDone"),
-						Elapsed:   sample.elapsed,
-						Succeeded: true,
-					})
-				}
-			},
-		})
-		ui.Column(c.Key("preview-standalone")).FillWidth().MinWidth(0).Gap(4).Children(func() {
-			for _, sample := range standaloneSamples {
-				card.ToolCall(c.Key("prev-"+sample.catID), nil, card.ToolCallOptions{
+	countText := galleryText(locale, "callGroupCount", map[string]any{"count": len(groupSamples)})
+	card.ToolGroup(c.Key("preview-group"), &s.previewGroup, card.ToolGroupOptions{
+		Style: groupStyle,
+		Header: card.ToolCallOptions{
+			Name:            text("callGroupName"),
+			Icon:            icons.Layers(),
+			IconColor:       s.colorForCategory(t, "system"),
+			Summary:         countText,
+			ExpandedSummary: countText,
+			Status:          text("callDone"),
+			Succeeded:       true,
+			HideStatusText:  true,
+		},
+		Rows: func() {
+			for _, sample := range groupSamples {
+				card.ToolCall(c.Key("prev-g-"+sample.catID), nil, card.ToolCallOptions{
 					Style:     cardStyle,
 					NameWidth: nameWidth,
 					Name:      text(sample.nameKey),
@@ -647,7 +716,22 @@ func (s *toolCallIconSettings) renderLivePreview(c *ui.Context) {
 					Succeeded: true,
 				})
 			}
-		})
+		},
+	})
+	ui.Column(c.Key("preview-standalone")).FillWidth().MinWidth(0).Gap(4).Children(func() {
+		for _, sample := range standaloneSamples {
+			card.ToolCall(c.Key("prev-"+sample.catID), nil, card.ToolCallOptions{
+				Style:     cardStyle,
+				NameWidth: nameWidth,
+				Name:      text(sample.nameKey),
+				Icon:      sample.icon(),
+				IconColor: s.colorForCategory(t, sample.catID),
+				Summary:   sample.summary,
+				Status:    text("callDone"),
+				Elapsed:   sample.elapsed,
+				Succeeded: true,
+			})
+		}
 	})
 }
 
@@ -657,96 +741,95 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 	text := func(key string) string { return galleryText(locale, key) }
 	eff := s.effectiveIntensity()
 
-	ui.Column(c.Key("section-" + key)).FillWidth().MinWidth(0).Gap(6).Children(func() {
-		ui.Text(c, title).FontSize(11).FontWeight(600).TextColor(t.TextMuted).PaddingStart(2)
-		ui.Column(c.Key("list")).FillWidth().MinWidth(0).Radius(8).Border(1, t.Border.Alpha(.62)).Children(func() {
-			first := true
-			for i, cat := range toolSemanticCategories {
-				if cat.section != section {
-					continue
-				}
-				idx := i
-				catName := text(cat.nameKey)
-				examples := text(cat.examplesKey)
-				curTone := s.tones[idx]
-
-				row := ui.Row(c.Key(cat.id)).FillWidth().MinWidth(0).Wrap().Padding(9, 12).Gap(10).
-					AlignItems(ui.Center).Justify(ui.SpaceBetween)
-				if !first {
-					row.BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.40))
-				}
-				first = false
-
-				row.Children(func() {
-					// 1:1 WYSIWYG icon color matching card.ToolCall directly (no double damping).
-					iconInk := t.TextMuted.Alpha(.88)
-					if col := s.colorForCategory(t, cat.id); col.A != 0 {
-						iconInk = col
-					}
-					ui.Row(c).Grow(1).MinWidth(210).Gap(9).AlignItems(ui.Center).Children(func() {
-						ui.Icon(c, cat.icon()).Size(14, 14).Shrink(0).TextColor(iconInk).AccessHidden(true)
-						ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-							ui.Text(c, catName).FontSize(13).FontWeight(600).SingleLine().Ellipsis("…")
-							ui.Text(c, examples).FontSize(11).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(examples)
-						})
-					})
-
-					// Neutral ("none") + 8 curated dual-theme swatches + compact current tone name.
-					// Swatch dots render card.ToolIconTint(t, tone, eff) directly for 1:1 WYSIWYG fidelity.
-					ui.Row(c.Key("swatches")).Shrink(0).Wrap().Gap(5).AlignItems(ui.Center).Children(func() {
-						swatch := func(tone card.ToolIconTone) {
-							swatchName := text(toolIconSwatchNameKey(tone))
-							selected := curTone == tone
-							label := catName + " · " + swatchName
-							btn := ui.ButtonBase(c.Key(int(tone))).Role(ui.RoleRadio).Checked(selected).Label(label).Tooltip(swatchName).
-								Size(22, 22).Radius(11).Center().Cursor(ui.CursorPointer).Disabled(!s.globalEnabled)
-							dim := eff <= 0
-							tinted := card.ToolIconTint(t, tone, eff)
-							if selected {
-								ring := t.TextMuted.Alpha(.65)
-								bg := t.Text.Alpha(.07)
-								if tinted.A != 0 && !dim {
-									ring = tinted.Alpha(.88)
-									bg = tinted.Alpha(.15)
-								}
-								btn.Border(1.5, ring).Background(bg)
-							} else if btn.Hovered() {
-								btn.Background(t.Text.Alpha(.06))
-							}
-							btn.OnClick(func() {
-								s.tones[idx] = tone
-								s.savePersisted()
-							})
-							btn.Children(func() {
-								if tone == card.ToolIconNeutral {
-									ink := t.TextMuted.Alpha(.72)
-									if dim {
-										ink = t.TextMuted.Alpha(.38)
-									}
-									ui.Icon(c, icons.Ban()).Size(11, 11).TextColor(ink).AccessHidden(true)
-								} else {
-									fill := tinted
-									if dim {
-										fill = card.ToolIconTint(t, tone, .40).Alpha(.38)
-									} else if !selected && !btn.Hovered() {
-										fill = fill.Alpha(.84)
-									}
-									ui.Box(c).Size(11, 11).Radius(5.5).Background(fill).AccessHidden(true)
-								}
-							})
-						}
-						swatch(card.ToolIconNeutral)
-						for _, tone := range card.ToolIconTones() {
-							swatch(tone)
-						}
-						caption := text(toolIconSwatchNameKey(curTone))
-						if eff <= 0 {
-							caption = text("callIconSwatchOff")
-						}
-						ui.Text(c, caption).FontSize(11).TextColor(t.TextMuted).MinWidth(38).PaddingStart(3).SingleLine()
-					})
-				})
+	settings.Section(c.Key("section-"+key), settings.SectionOptions{
+		Title:         title,
+		ModifiedCount: s.sectionModifiedCount(section),
+		OnReset:       func() { s.resetSection(section) },
+	}, func(sc *settings.Scope) {
+		for i, cat := range toolSemanticCategories {
+			if cat.section != section {
+				continue
 			}
-		})
+			idx := i
+			cat := cat
+			catName := text(cat.nameKey)
+			examples := text(cat.examplesKey)
+			curTone := s.tones[idx]
+
+			// 1:1 WYSIWYG icon color matching card.ToolCall directly (no double damping).
+			iconInk := t.TextMuted.Alpha(.88)
+			if col := s.colorForCategory(t, cat.id); col.A != 0 {
+				iconInk = col
+			}
+
+			sc.Row(c.Key(cat.id), settings.RowOptions{
+				Title:         catName,
+				Description:   examples,
+				MinLabelWidth: 200,
+				Modified:      curTone != cat.defaultTone,
+				OnReset: func() {
+					s.tones[idx] = cat.defaultTone
+					s.savePersisted()
+				},
+				Leading: func() {
+					ui.Icon(c, cat.icon()).Size(14, 14).Shrink(0).TextColor(iconInk)
+				},
+			}, func() {
+				// Neutral ("none") + 8 curated dual-theme swatches + compact current tone name.
+				// Swatch dots render card.ToolIconTint(t, tone, eff) directly for 1:1 WYSIWYG fidelity.
+				ui.Row(c.Key("swatches")).Shrink(0).Wrap().Gap(5).AlignItems(ui.Center).Children(func() {
+					swatch := func(tone card.ToolIconTone) {
+						swatchName := text(toolIconSwatchNameKey(tone))
+						selected := curTone == tone
+						label := catName + " · " + swatchName
+						btn := ui.ButtonBase(c.Key(int(tone))).Role(ui.RoleRadio).Checked(selected).Label(label).Tooltip(swatchName).
+							Size(22, 22).Radius(11).Center().Cursor(ui.CursorPointer).Disabled(!s.globalEnabled)
+						dim := eff <= 0
+						tinted := card.ToolIconTint(t, tone, eff)
+						if selected {
+							ring := t.TextMuted.Alpha(.65)
+							bg := t.Text.Alpha(.07)
+							if tinted.A != 0 && !dim {
+								ring = tinted.Alpha(.88)
+								bg = tinted.Alpha(.15)
+							}
+							btn.Border(1.5, ring).Background(bg)
+						} else if btn.Hovered() {
+							btn.Background(t.Text.Alpha(.06))
+						}
+						btn.OnClick(func() {
+							s.tones[idx] = tone
+							s.savePersisted()
+						})
+						btn.Children(func() {
+							if tone == card.ToolIconNeutral {
+								ink := t.TextMuted.Alpha(.72)
+								if dim {
+									ink = t.TextMuted.Alpha(.38)
+								}
+								ui.Icon(c, icons.Ban()).Size(11, 11).TextColor(ink).AccessHidden(true)
+							} else {
+								fill := tinted
+								if dim {
+									fill = card.ToolIconTint(t, tone, .40).Alpha(.38)
+								} else if !selected && !btn.Hovered() {
+									fill = fill.Alpha(.84)
+								}
+								ui.Box(c).Size(11, 11).Radius(5.5).Background(fill).AccessHidden(true)
+							}
+						})
+					}
+					swatch(card.ToolIconNeutral)
+					for _, tone := range card.ToolIconTones() {
+						swatch(tone)
+					}
+					caption := text(toolIconSwatchNameKey(curTone))
+					if eff <= 0 {
+						caption = text("callIconSwatchOff")
+					}
+					ui.Text(c, caption).FontSize(11).TextColor(t.TextMuted).MinWidth(38).PaddingStart(3).SingleLine()
+				})
+			})
+		}
 	})
 }

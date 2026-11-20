@@ -153,4 +153,5 @@ sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
 	"docs/components/shell-layout.md":         codeLayoutUsage,
 	"docs/components/split.md":                "// Retain FirstWidth on the window model.\nui.Split(c, &model.FirstWidth, paneA, paneB).SplitReset(180).Fill()",
 	"docs/components/keybindings-settings.md": "// Compose ui/input, ui/picker, ui.Scroll, and ui/shortcut over caller-owned grouped bindings.\nc.Key(item.ID)\nshortcut.Recorder(c, &item.Chord, &item.State, shortcut.RecorderOptions{BindingID: item.ID, Scope: item.Scope, Compact: true, AutoHideActions: true, Clearable: true, HasReset: true, ResetValue: item.Default, Bindings: activeBindings})",
+	"docs/components/settings.md":             "settings.Section(c.Key(\"general\"), settings.SectionOptions{\n    Title: \"General\", ModifiedCount: modCount, OnReset: resetGroup,\n}, func(s *settings.Scope) {\n    s.Row(c.Key(\"autosave\"), settings.RowOptions{\n        Title: \"Auto save\", Modified: !autoSave, OnReset: func() { autoSave = true },\n    }, func() { toggle.Switch(c.Key(\"sw\"), &autoSave, toggle.SwitchOptions{Label: \"Auto save\"}) })\n})",
 }

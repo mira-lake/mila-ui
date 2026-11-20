@@ -1184,5 +1184,15 @@
   "envUnclosedError": "引号未闭合。",
   "envEscapeError": "不支持此转义，请检查反斜线后的字符。",
   "envTrailingError": "结束引号后有多余内容。",
-  "envNotAdopted": "导入未被采纳，粘贴内容已保留。"
+  "envNotAdopted": "导入未被采纳，粘贴内容已保留。",
+  "settingsReset": "恢复默认",
+  "settingsResetShort": "恢复",
+  "settingsResetCount": "恢复默认 ({count})",
+  "settingsPin": "固定预览到顶部",
+  "settingsUnpin": "取消固定，随页面滚动",
+  "settingsPinShort": "固定",
+  "settingsPinnedShort": "已固定",
+  "settingsModified": "已修改",
+  "settingsExpand": "展开",
+  "settingsCollapse": "收起"
 }

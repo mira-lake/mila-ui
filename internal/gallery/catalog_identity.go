@@ -67,6 +67,7 @@ var navigationEnglishNames = map[string]string{
 	"分段选择器":        "Segmented",
 	"切换按钮组":        "Toggle Group",
 	"可调分栏":         "Resizable Panels",
+	"设置原语":         "Settings Primitives",
 	"多选卡片":         "Checkbox Cards",
 	"单选卡片":         "Radio Cards",
 	"外观设置":         "Appearance Settings",

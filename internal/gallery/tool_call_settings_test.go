@@ -111,6 +111,36 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("thinking should be monochrome after clicking None, got %v", got)
 	}
 
+	// Both MCP and Thinking are modified in Core tool heads -> per-row inline reset and section Reset (N).
+	if s.sectionModifiedCount(toolSectionCore) != 2 || !tt.HasText("Reset (2)") {
+		t.Fatalf("expected Core section Reset (2), count=%d texts=%v", s.sectionModifiedCount(toolSectionCore), tt.Texts())
+	}
+	mcpReset, ok := tt.AccessByRole(ui.RoleButton, "MCP / Extension · Reset to default")
+	if !ok {
+		t.Fatal("missing inline reset button for modified MCP / Extension row")
+	}
+	tt.ClickAt(mcpReset.Bounds.X+mcpReset.Bounds.W/2, mcpReset.Bounds.Y+mcpReset.Bounds.H/2)
+	if s.tones[mcpIdx] != card.ToolIconNeutral || s.sectionModifiedCount(toolSectionCore) != 1 {
+		t.Fatalf("inline MCP reset failed: tone=%v count=%d", s.tones[mcpIdx], s.sectionModifiedCount(toolSectionCore))
+	}
+	mustClick(t, tt, "Reset (1)")
+	if s.sectionModifiedCount(toolSectionCore) != 0 {
+		t.Fatalf("core section Reset (1) did not restore Thinking: count=%d", s.sectionModifiedCount(toolSectionCore))
+	}
+
+	// Live preview is pinned by default and releases into scroll flow in one click without altering persisted defaults.
+	if !s.previewPinned {
+		t.Fatal("expected ToolCall-06 preview stage to start pinned")
+	}
+	unpinBtn, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview")
+	if !ok {
+		t.Fatal("missing Unpin preview toggle on ToolCall-06 PinnedStage")
+	}
+	tt.ClickAt(unpinBtn.Bounds.X+unpinBtn.Bounds.W/2, unpinBtn.Bounds.Y+unpinBtn.Bounds.H/2)
+	if s.previewPinned {
+		t.Fatal("clicking Unpin preview should release preview into scroll flow")
+	}
+
 	// Master switch turns all tinting off at once (the sole off-switch).
 	master, ok := tt.AccessByRole(ui.RoleSwitch, "Enable tool icon tinting")
 	if !ok {

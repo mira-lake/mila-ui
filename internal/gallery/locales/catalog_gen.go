@@ -38549,3 +38549,715 @@ func CallGroupFilterWeb() string { return In(i18n.Locale()).CallGroupFilterWeb()
 func (msgs Messages) CallGroupFilterWeb() string {
 	return Catalog.Format(msgs.locale, "callGroupFilter_web", nil)
 }
+
+// NavSettingsPrimitives returns a localized message.
+func NavSettingsPrimitives() string { return In(i18n.Locale()).NavSettingsPrimitives() }
+
+// NavSettingsPrimitives returns a localized message.
+func (msgs Messages) NavSettingsPrimitives() string {
+	return Catalog.Format(msgs.locale, "navSettingsPrimitives", nil)
+}
+
+// CatalogSettingsSectionsName returns a localized message.
+func CatalogSettingsSectionsName() string { return In(i18n.Locale()).CatalogSettingsSectionsName() }
+
+// CatalogSettingsSectionsName returns a localized message.
+func (msgs Messages) CatalogSettingsSectionsName() string {
+	return Catalog.Format(msgs.locale, "catalog_settings_sections_name", nil)
+}
+
+// CatalogSettingsSectionsPurpose returns a localized message.
+func CatalogSettingsSectionsPurpose() string {
+	return In(i18n.Locale()).CatalogSettingsSectionsPurpose()
+}
+
+// CatalogSettingsSectionsPurpose returns a localized message.
+func (msgs Messages) CatalogSettingsSectionsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_settings_sections_purpose", nil)
+}
+
+// CatalogSettingsSubnavName returns a localized message.
+func CatalogSettingsSubnavName() string { return In(i18n.Locale()).CatalogSettingsSubnavName() }
+
+// CatalogSettingsSubnavName returns a localized message.
+func (msgs Messages) CatalogSettingsSubnavName() string {
+	return Catalog.Format(msgs.locale, "catalog_settings_subnav_name", nil)
+}
+
+// CatalogSettingsSubnavPurpose returns a localized message.
+func CatalogSettingsSubnavPurpose() string { return In(i18n.Locale()).CatalogSettingsSubnavPurpose() }
+
+// CatalogSettingsSubnavPurpose returns a localized message.
+func (msgs Messages) CatalogSettingsSubnavPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_settings_subnav_purpose", nil)
+}
+
+// SettingsDemoTitle0 returns a localized message.
+func SettingsDemoTitle0() string { return In(i18n.Locale()).SettingsDemoTitle0() }
+
+// SettingsDemoTitle0 returns a localized message.
+func (msgs Messages) SettingsDemoTitle0() string {
+	return Catalog.Format(msgs.locale, "settingsDemoTitle0", nil)
+}
+
+// SettingsDemoPurpose0 returns a localized message.
+func SettingsDemoPurpose0() string { return In(i18n.Locale()).SettingsDemoPurpose0() }
+
+// SettingsDemoPurpose0 returns a localized message.
+func (msgs Messages) SettingsDemoPurpose0() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPurpose0", nil)
+}
+
+// SettingsDemoTitle1 returns a localized message.
+func SettingsDemoTitle1() string { return In(i18n.Locale()).SettingsDemoTitle1() }
+
+// SettingsDemoTitle1 returns a localized message.
+func (msgs Messages) SettingsDemoTitle1() string {
+	return Catalog.Format(msgs.locale, "settingsDemoTitle1", nil)
+}
+
+// SettingsDemoPurpose1 returns a localized message.
+func SettingsDemoPurpose1() string { return In(i18n.Locale()).SettingsDemoPurpose1() }
+
+// SettingsDemoPurpose1 returns a localized message.
+func (msgs Messages) SettingsDemoPurpose1() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPurpose1", nil)
+}
+
+// SettingsDemoSurfaceLabel returns a localized message.
+func SettingsDemoSurfaceLabel() string { return In(i18n.Locale()).SettingsDemoSurfaceLabel() }
+
+// SettingsDemoSurfaceLabel returns a localized message.
+func (msgs Messages) SettingsDemoSurfaceLabel() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSurfaceLabel", nil)
+}
+
+// SettingsDemoSurfaceGrouped returns a localized message.
+func SettingsDemoSurfaceGrouped() string { return In(i18n.Locale()).SettingsDemoSurfaceGrouped() }
+
+// SettingsDemoSurfaceGrouped returns a localized message.
+func (msgs Messages) SettingsDemoSurfaceGrouped() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSurfaceGrouped", nil)
+}
+
+// SettingsDemoSurfaceFlat returns a localized message.
+func SettingsDemoSurfaceFlat() string { return In(i18n.Locale()).SettingsDemoSurfaceFlat() }
+
+// SettingsDemoSurfaceFlat returns a localized message.
+func (msgs Messages) SettingsDemoSurfaceFlat() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSurfaceFlat", nil)
+}
+
+// SettingsDemoSimulateEdits returns a localized message.
+func SettingsDemoSimulateEdits() string { return In(i18n.Locale()).SettingsDemoSimulateEdits() }
+
+// SettingsDemoSimulateEdits returns a localized message.
+func (msgs Messages) SettingsDemoSimulateEdits() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSimulateEdits", nil)
+}
+
+// SettingsDemoPageTitle returns a localized message.
+func SettingsDemoPageTitle() string { return In(i18n.Locale()).SettingsDemoPageTitle() }
+
+// SettingsDemoPageTitle returns a localized message.
+func (msgs Messages) SettingsDemoPageTitle() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPageTitle", nil)
+}
+
+// SettingsDemoPageContext returns a localized message.
+func SettingsDemoPageContext() string { return In(i18n.Locale()).SettingsDemoPageContext() }
+
+// SettingsDemoPageContext returns a localized message.
+func (msgs Messages) SettingsDemoPageContext() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPageContext", nil)
+}
+
+// SettingsDemoPageDesc returns a localized message.
+func SettingsDemoPageDesc() string { return In(i18n.Locale()).SettingsDemoPageDesc() }
+
+// SettingsDemoPageDesc returns a localized message.
+func (msgs Messages) SettingsDemoPageDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPageDesc", nil)
+}
+
+// SettingsDemoResetAll returns a localized message.
+func SettingsDemoResetAll() string { return In(i18n.Locale()).SettingsDemoResetAll() }
+
+// SettingsDemoResetAll returns a localized message.
+func (msgs Messages) SettingsDemoResetAll() string {
+	return Catalog.Format(msgs.locale, "settingsDemoResetAll", nil)
+}
+
+// SettingsDemoSecGeneral returns a localized message.
+func SettingsDemoSecGeneral() string { return In(i18n.Locale()).SettingsDemoSecGeneral() }
+
+// SettingsDemoSecGeneral returns a localized message.
+func (msgs Messages) SettingsDemoSecGeneral() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSecGeneral", nil)
+}
+
+// SettingsDemoSecGeneralDesc returns a localized message.
+func SettingsDemoSecGeneralDesc() string { return In(i18n.Locale()).SettingsDemoSecGeneralDesc() }
+
+// SettingsDemoSecGeneralDesc returns a localized message.
+func (msgs Messages) SettingsDemoSecGeneralDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSecGeneralDesc", nil)
+}
+
+// SettingsDemoAutoSave returns a localized message.
+func SettingsDemoAutoSave() string { return In(i18n.Locale()).SettingsDemoAutoSave() }
+
+// SettingsDemoAutoSave returns a localized message.
+func (msgs Messages) SettingsDemoAutoSave() string {
+	return Catalog.Format(msgs.locale, "settingsDemoAutoSave", nil)
+}
+
+// SettingsDemoAutoSaveDesc returns a localized message.
+func SettingsDemoAutoSaveDesc() string { return In(i18n.Locale()).SettingsDemoAutoSaveDesc() }
+
+// SettingsDemoAutoSaveDesc returns a localized message.
+func (msgs Messages) SettingsDemoAutoSaveDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoAutoSaveDesc", nil)
+}
+
+// SettingsDemoNotify returns a localized message.
+func SettingsDemoNotify() string { return In(i18n.Locale()).SettingsDemoNotify() }
+
+// SettingsDemoNotify returns a localized message.
+func (msgs Messages) SettingsDemoNotify() string {
+	return Catalog.Format(msgs.locale, "settingsDemoNotify", nil)
+}
+
+// SettingsDemoNotifyDesc returns a localized message.
+func SettingsDemoNotifyDesc() string { return In(i18n.Locale()).SettingsDemoNotifyDesc() }
+
+// SettingsDemoNotifyDesc returns a localized message.
+func (msgs Messages) SettingsDemoNotifyDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoNotifyDesc", nil)
+}
+
+// SettingsDemoNotifyQuiet returns a localized message.
+func SettingsDemoNotifyQuiet() string { return In(i18n.Locale()).SettingsDemoNotifyQuiet() }
+
+// SettingsDemoNotifyQuiet returns a localized message.
+func (msgs Messages) SettingsDemoNotifyQuiet() string {
+	return Catalog.Format(msgs.locale, "settingsDemoNotifyQuiet", nil)
+}
+
+// SettingsDemoNotifyBalanced returns a localized message.
+func SettingsDemoNotifyBalanced() string { return In(i18n.Locale()).SettingsDemoNotifyBalanced() }
+
+// SettingsDemoNotifyBalanced returns a localized message.
+func (msgs Messages) SettingsDemoNotifyBalanced() string {
+	return Catalog.Format(msgs.locale, "settingsDemoNotifyBalanced", nil)
+}
+
+// SettingsDemoNotifyAll returns a localized message.
+func SettingsDemoNotifyAll() string { return In(i18n.Locale()).SettingsDemoNotifyAll() }
+
+// SettingsDemoNotifyAll returns a localized message.
+func (msgs Messages) SettingsDemoNotifyAll() string {
+	return Catalog.Format(msgs.locale, "settingsDemoNotifyAll", nil)
+}
+
+// SettingsDemoBudget returns a localized message.
+func SettingsDemoBudget() string { return In(i18n.Locale()).SettingsDemoBudget() }
+
+// SettingsDemoBudget returns a localized message.
+func (msgs Messages) SettingsDemoBudget() string {
+	return Catalog.Format(msgs.locale, "settingsDemoBudget", nil)
+}
+
+// SettingsDemoBudgetDesc returns a localized message.
+func SettingsDemoBudgetDesc() string { return In(i18n.Locale()).SettingsDemoBudgetDesc() }
+
+// SettingsDemoBudgetDesc returns a localized message.
+func (msgs Messages) SettingsDemoBudgetDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoBudgetDesc", nil)
+}
+
+// SettingsDemoSecAdvanced returns a localized message.
+func SettingsDemoSecAdvanced() string { return In(i18n.Locale()).SettingsDemoSecAdvanced() }
+
+// SettingsDemoSecAdvanced returns a localized message.
+func (msgs Messages) SettingsDemoSecAdvanced() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSecAdvanced", nil)
+}
+
+// SettingsDemoOverrides returns a localized message.
+func SettingsDemoOverrides() string { return In(i18n.Locale()).SettingsDemoOverrides() }
+
+// SettingsDemoOverrides returns a localized message.
+func (msgs Messages) SettingsDemoOverrides() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOverrides", nil)
+}
+
+// SettingsDemoOverridesDesc returns a localized message.
+func SettingsDemoOverridesDesc() string { return In(i18n.Locale()).SettingsDemoOverridesDesc() }
+
+// SettingsDemoOverridesDesc returns a localized message.
+func (msgs Messages) SettingsDemoOverridesDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOverridesDesc", nil)
+}
+
+// SettingsDemoOverrideDefault returns a localized message.
+func SettingsDemoOverrideDefault() string { return In(i18n.Locale()).SettingsDemoOverrideDefault() }
+
+// SettingsDemoOverrideDefault returns a localized message.
+func (msgs Messages) SettingsDemoOverrideDefault() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOverrideDefault", nil)
+}
+
+// SettingsDemoOverrideCustom returns a localized message.
+func SettingsDemoOverrideCustom() string { return In(i18n.Locale()).SettingsDemoOverrideCustom() }
+
+// SettingsDemoOverrideCustom returns a localized message.
+func (msgs Messages) SettingsDemoOverrideCustom() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOverrideCustom", nil)
+}
+
+// SettingsDemoOverrideTelemetry returns a localized message.
+func SettingsDemoOverrideTelemetry() string { return In(i18n.Locale()).SettingsDemoOverrideTelemetry() }
+
+// SettingsDemoOverrideTelemetry returns a localized message.
+func (msgs Messages) SettingsDemoOverrideTelemetry() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOverrideTelemetry", nil)
+}
+
+// SettingsDemoOverrideFormat returns a localized message.
+func SettingsDemoOverrideFormat() string { return In(i18n.Locale()).SettingsDemoOverrideFormat() }
+
+// SettingsDemoOverrideFormat returns a localized message.
+func (msgs Messages) SettingsDemoOverrideFormat() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOverrideFormat", nil)
+}
+
+// SettingsDemoBlockNote returns a localized message.
+func SettingsDemoBlockNote() string { return In(i18n.Locale()).SettingsDemoBlockNote() }
+
+// SettingsDemoBlockNote returns a localized message.
+func (msgs Messages) SettingsDemoBlockNote() string {
+	return Catalog.Format(msgs.locale, "settingsDemoBlockNote", nil)
+}
+
+// SettingsDemoOrientLabel returns a localized message.
+func SettingsDemoOrientLabel() string { return In(i18n.Locale()).SettingsDemoOrientLabel() }
+
+// SettingsDemoOrientLabel returns a localized message.
+func (msgs Messages) SettingsDemoOrientLabel() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOrientLabel", nil)
+}
+
+// SettingsDemoOrientAuto returns a localized message.
+func SettingsDemoOrientAuto() string { return In(i18n.Locale()).SettingsDemoOrientAuto() }
+
+// SettingsDemoOrientAuto returns a localized message.
+func (msgs Messages) SettingsDemoOrientAuto() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOrientAuto", nil)
+}
+
+// SettingsDemoOrientVertical returns a localized message.
+func SettingsDemoOrientVertical() string { return In(i18n.Locale()).SettingsDemoOrientVertical() }
+
+// SettingsDemoOrientVertical returns a localized message.
+func (msgs Messages) SettingsDemoOrientVertical() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOrientVertical", nil)
+}
+
+// SettingsDemoOrientHorizontal returns a localized message.
+func SettingsDemoOrientHorizontal() string { return In(i18n.Locale()).SettingsDemoOrientHorizontal() }
+
+// SettingsDemoOrientHorizontal returns a localized message.
+func (msgs Messages) SettingsDemoOrientHorizontal() string {
+	return Catalog.Format(msgs.locale, "settingsDemoOrientHorizontal", nil)
+}
+
+// SettingsDemoProviderTitle returns a localized message.
+func SettingsDemoProviderTitle() string { return In(i18n.Locale()).SettingsDemoProviderTitle() }
+
+// SettingsDemoProviderTitle returns a localized message.
+func (msgs Messages) SettingsDemoProviderTitle() string {
+	return Catalog.Format(msgs.locale, "settingsDemoProviderTitle", nil)
+}
+
+// SettingsDemoProviderContext returns a localized message.
+func SettingsDemoProviderContext() string { return In(i18n.Locale()).SettingsDemoProviderContext() }
+
+// SettingsDemoProviderContext returns a localized message.
+func (msgs Messages) SettingsDemoProviderContext() string {
+	return Catalog.Format(msgs.locale, "settingsDemoProviderContext", nil)
+}
+
+// SettingsDemoProviderDesc returns a localized message.
+func SettingsDemoProviderDesc() string { return In(i18n.Locale()).SettingsDemoProviderDesc() }
+
+// SettingsDemoProviderDesc returns a localized message.
+func (msgs Messages) SettingsDemoProviderDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoProviderDesc", nil)
+}
+
+// SettingsDemoSubNavLabel returns a localized message.
+func SettingsDemoSubNavLabel() string { return In(i18n.Locale()).SettingsDemoSubNavLabel() }
+
+// SettingsDemoSubNavLabel returns a localized message.
+func (msgs Messages) SettingsDemoSubNavLabel() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSubNavLabel", nil)
+}
+
+// SettingsDemoTabModels returns a localized message.
+func SettingsDemoTabModels() string { return In(i18n.Locale()).SettingsDemoTabModels() }
+
+// SettingsDemoTabModels returns a localized message.
+func (msgs Messages) SettingsDemoTabModels() string {
+	return Catalog.Format(msgs.locale, "settingsDemoTabModels", nil)
+}
+
+// SettingsDemoTabAppearance returns a localized message.
+func SettingsDemoTabAppearance() string { return In(i18n.Locale()).SettingsDemoTabAppearance() }
+
+// SettingsDemoTabAppearance returns a localized message.
+func (msgs Messages) SettingsDemoTabAppearance() string {
+	return Catalog.Format(msgs.locale, "settingsDemoTabAppearance", nil)
+}
+
+// SettingsDemoTabAccount returns a localized message.
+func SettingsDemoTabAccount() string { return In(i18n.Locale()).SettingsDemoTabAccount() }
+
+// SettingsDemoTabAccount returns a localized message.
+func (msgs Messages) SettingsDemoTabAccount() string {
+	return Catalog.Format(msgs.locale, "settingsDemoTabAccount", nil)
+}
+
+// SettingsDemoTabCLI returns a localized message.
+func SettingsDemoTabCLI() string { return In(i18n.Locale()).SettingsDemoTabCLI() }
+
+// SettingsDemoTabCLI returns a localized message.
+func (msgs Messages) SettingsDemoTabCLI() string {
+	return Catalog.Format(msgs.locale, "settingsDemoTabCLI", nil)
+}
+
+// SettingsDemoModelsSec returns a localized message.
+func SettingsDemoModelsSec() string { return In(i18n.Locale()).SettingsDemoModelsSec() }
+
+// SettingsDemoModelsSec returns a localized message.
+func (msgs Messages) SettingsDemoModelsSec() string {
+	return Catalog.Format(msgs.locale, "settingsDemoModelsSec", nil)
+}
+
+// SettingsDemoModelsSecDesc returns a localized message.
+func SettingsDemoModelsSecDesc() string { return In(i18n.Locale()).SettingsDemoModelsSecDesc() }
+
+// SettingsDemoModelsSecDesc returns a localized message.
+func (msgs Messages) SettingsDemoModelsSecDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoModelsSecDesc", nil)
+}
+
+// SettingsDemoEffort returns a localized message.
+func SettingsDemoEffort() string { return In(i18n.Locale()).SettingsDemoEffort() }
+
+// SettingsDemoEffort returns a localized message.
+func (msgs Messages) SettingsDemoEffort() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEffort", nil)
+}
+
+// SettingsDemoEffortDesc returns a localized message.
+func SettingsDemoEffortDesc() string { return In(i18n.Locale()).SettingsDemoEffortDesc() }
+
+// SettingsDemoEffortDesc returns a localized message.
+func (msgs Messages) SettingsDemoEffortDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEffortDesc", nil)
+}
+
+// SettingsDemoEffortStandard returns a localized message.
+func SettingsDemoEffortStandard() string { return In(i18n.Locale()).SettingsDemoEffortStandard() }
+
+// SettingsDemoEffortStandard returns a localized message.
+func (msgs Messages) SettingsDemoEffortStandard() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEffortStandard", nil)
+}
+
+// SettingsDemoEffortHigh returns a localized message.
+func SettingsDemoEffortHigh() string { return In(i18n.Locale()).SettingsDemoEffortHigh() }
+
+// SettingsDemoEffortHigh returns a localized message.
+func (msgs Messages) SettingsDemoEffortHigh() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEffortHigh", nil)
+}
+
+// SettingsDemoEffortMax returns a localized message.
+func SettingsDemoEffortMax() string { return In(i18n.Locale()).SettingsDemoEffortMax() }
+
+// SettingsDemoEffortMax returns a localized message.
+func (msgs Messages) SettingsDemoEffortMax() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEffortMax", nil)
+}
+
+// SettingsDemoTemp returns a localized message.
+func SettingsDemoTemp() string { return In(i18n.Locale()).SettingsDemoTemp() }
+
+// SettingsDemoTemp returns a localized message.
+func (msgs Messages) SettingsDemoTemp() string {
+	return Catalog.Format(msgs.locale, "settingsDemoTemp", nil)
+}
+
+// SettingsDemoEndpoint returns a localized message.
+func SettingsDemoEndpoint() string { return In(i18n.Locale()).SettingsDemoEndpoint() }
+
+// SettingsDemoEndpoint returns a localized message.
+func (msgs Messages) SettingsDemoEndpoint() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEndpoint", nil)
+}
+
+// SettingsDemoEndpointDesc returns a localized message.
+func SettingsDemoEndpointDesc() string { return In(i18n.Locale()).SettingsDemoEndpointDesc() }
+
+// SettingsDemoEndpointDesc returns a localized message.
+func (msgs Messages) SettingsDemoEndpointDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEndpointDesc", nil)
+}
+
+// SettingsDemoEndpointDefault returns a localized message.
+func SettingsDemoEndpointDefault() string { return In(i18n.Locale()).SettingsDemoEndpointDefault() }
+
+// SettingsDemoEndpointDefault returns a localized message.
+func (msgs Messages) SettingsDemoEndpointDefault() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEndpointDefault", nil)
+}
+
+// SettingsDemoEndpointCustom returns a localized message.
+func SettingsDemoEndpointCustom() string { return In(i18n.Locale()).SettingsDemoEndpointCustom() }
+
+// SettingsDemoEndpointCustom returns a localized message.
+func (msgs Messages) SettingsDemoEndpointCustom() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEndpointCustom", nil)
+}
+
+// SettingsDemoEndpointToggle returns a localized message.
+func SettingsDemoEndpointToggle() string { return In(i18n.Locale()).SettingsDemoEndpointToggle() }
+
+// SettingsDemoEndpointToggle returns a localized message.
+func (msgs Messages) SettingsDemoEndpointToggle() string {
+	return Catalog.Format(msgs.locale, "settingsDemoEndpointToggle", nil)
+}
+
+// SettingsDemoLivePreview returns a localized message.
+func SettingsDemoLivePreview() string { return In(i18n.Locale()).SettingsDemoLivePreview() }
+
+// SettingsDemoLivePreview returns a localized message.
+func (msgs Messages) SettingsDemoLivePreview() string {
+	return Catalog.Format(msgs.locale, "settingsDemoLivePreview", nil)
+}
+
+// SettingsDemoPreviewSample returns a localized message.
+func SettingsDemoPreviewSample() string { return In(i18n.Locale()).SettingsDemoPreviewSample() }
+
+// SettingsDemoPreviewSample returns a localized message.
+func (msgs Messages) SettingsDemoPreviewSample() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPreviewSample", nil)
+}
+
+// SettingsDemoPreviewHintPinned returns a localized message.
+func SettingsDemoPreviewHintPinned() string { return In(i18n.Locale()).SettingsDemoPreviewHintPinned() }
+
+// SettingsDemoPreviewHintPinned returns a localized message.
+func (msgs Messages) SettingsDemoPreviewHintPinned() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPreviewHintPinned", nil)
+}
+
+// SettingsDemoPreviewHintUnpinned returns a localized message.
+func SettingsDemoPreviewHintUnpinned() string {
+	return In(i18n.Locale()).SettingsDemoPreviewHintUnpinned()
+}
+
+// SettingsDemoPreviewHintUnpinned returns a localized message.
+func (msgs Messages) SettingsDemoPreviewHintUnpinned() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPreviewHintUnpinned", nil)
+}
+
+// SettingsDemoDensity returns a localized message.
+func SettingsDemoDensity() string { return In(i18n.Locale()).SettingsDemoDensity() }
+
+// SettingsDemoDensity returns a localized message.
+func (msgs Messages) SettingsDemoDensity() string {
+	return Catalog.Format(msgs.locale, "settingsDemoDensity", nil)
+}
+
+// SettingsDemoDensityDesc returns a localized message.
+func SettingsDemoDensityDesc() string { return In(i18n.Locale()).SettingsDemoDensityDesc() }
+
+// SettingsDemoDensityDesc returns a localized message.
+func (msgs Messages) SettingsDemoDensityDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoDensityDesc", nil)
+}
+
+// SettingsDemoDensityComfortable returns a localized message.
+func SettingsDemoDensityComfortable() string {
+	return In(i18n.Locale()).SettingsDemoDensityComfortable()
+}
+
+// SettingsDemoDensityComfortable returns a localized message.
+func (msgs Messages) SettingsDemoDensityComfortable() string {
+	return Catalog.Format(msgs.locale, "settingsDemoDensityComfortable", nil)
+}
+
+// SettingsDemoDensityCompact returns a localized message.
+func SettingsDemoDensityCompact() string { return In(i18n.Locale()).SettingsDemoDensityCompact() }
+
+// SettingsDemoDensityCompact returns a localized message.
+func (msgs Messages) SettingsDemoDensityCompact() string {
+	return Catalog.Format(msgs.locale, "settingsDemoDensityCompact", nil)
+}
+
+// SettingsDemoFontScale returns a localized message.
+func SettingsDemoFontScale() string { return In(i18n.Locale()).SettingsDemoFontScale() }
+
+// SettingsDemoFontScale returns a localized message.
+func (msgs Messages) SettingsDemoFontScale() string {
+	return Catalog.Format(msgs.locale, "settingsDemoFontScale", nil)
+}
+
+// SettingsDemoHighContrast returns a localized message.
+func SettingsDemoHighContrast() string { return In(i18n.Locale()).SettingsDemoHighContrast() }
+
+// SettingsDemoHighContrast returns a localized message.
+func (msgs Messages) SettingsDemoHighContrast() string {
+	return Catalog.Format(msgs.locale, "settingsDemoHighContrast", nil)
+}
+
+// SettingsDemoHighContrastDesc returns a localized message.
+func SettingsDemoHighContrastDesc() string { return In(i18n.Locale()).SettingsDemoHighContrastDesc() }
+
+// SettingsDemoHighContrastDesc returns a localized message.
+func (msgs Messages) SettingsDemoHighContrastDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoHighContrastDesc", nil)
+}
+
+// SettingsDemoLineNumbers returns a localized message.
+func SettingsDemoLineNumbers() string { return In(i18n.Locale()).SettingsDemoLineNumbers() }
+
+// SettingsDemoLineNumbers returns a localized message.
+func (msgs Messages) SettingsDemoLineNumbers() string {
+	return Catalog.Format(msgs.locale, "settingsDemoLineNumbers", nil)
+}
+
+// SettingsDemoLineNumbersDesc returns a localized message.
+func SettingsDemoLineNumbersDesc() string { return In(i18n.Locale()).SettingsDemoLineNumbersDesc() }
+
+// SettingsDemoLineNumbersDesc returns a localized message.
+func (msgs Messages) SettingsDemoLineNumbersDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoLineNumbersDesc", nil)
+}
+
+// SettingsDemoAccountSec returns a localized message.
+func SettingsDemoAccountSec() string { return In(i18n.Locale()).SettingsDemoAccountSec() }
+
+// SettingsDemoAccountSec returns a localized message.
+func (msgs Messages) SettingsDemoAccountSec() string {
+	return Catalog.Format(msgs.locale, "settingsDemoAccountSec", nil)
+}
+
+// SettingsDemoAccountSecDesc returns a localized message.
+func SettingsDemoAccountSecDesc() string { return In(i18n.Locale()).SettingsDemoAccountSecDesc() }
+
+// SettingsDemoAccountSecDesc returns a localized message.
+func (msgs Messages) SettingsDemoAccountSecDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoAccountSecDesc", nil)
+}
+
+// SettingsDemoPlan returns a localized message.
+func SettingsDemoPlan() string { return In(i18n.Locale()).SettingsDemoPlan() }
+
+// SettingsDemoPlan returns a localized message.
+func (msgs Messages) SettingsDemoPlan() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPlan", nil)
+}
+
+// SettingsDemoPlanDesc returns a localized message.
+func SettingsDemoPlanDesc() string { return In(i18n.Locale()).SettingsDemoPlanDesc() }
+
+// SettingsDemoPlanDesc returns a localized message.
+func (msgs Messages) SettingsDemoPlanDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPlanDesc", nil)
+}
+
+// SettingsDemoRegion returns a localized message.
+func SettingsDemoRegion() string { return In(i18n.Locale()).SettingsDemoRegion() }
+
+// SettingsDemoRegion returns a localized message.
+func (msgs Messages) SettingsDemoRegion() string {
+	return Catalog.Format(msgs.locale, "settingsDemoRegion", nil)
+}
+
+// SettingsDemoRegionDesc returns a localized message.
+func SettingsDemoRegionDesc() string { return In(i18n.Locale()).SettingsDemoRegionDesc() }
+
+// SettingsDemoRegionDesc returns a localized message.
+func (msgs Messages) SettingsDemoRegionDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoRegionDesc", nil)
+}
+
+// SettingsDemoCLISec returns a localized message.
+func SettingsDemoCLISec() string { return In(i18n.Locale()).SettingsDemoCLISec() }
+
+// SettingsDemoCLISec returns a localized message.
+func (msgs Messages) SettingsDemoCLISec() string {
+	return Catalog.Format(msgs.locale, "settingsDemoCLISec", nil)
+}
+
+// SettingsDemoCLISecDesc returns a localized message.
+func SettingsDemoCLISecDesc() string { return In(i18n.Locale()).SettingsDemoCLISecDesc() }
+
+// SettingsDemoCLISecDesc returns a localized message.
+func (msgs Messages) SettingsDemoCLISecDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoCLISecDesc", nil)
+}
+
+// SettingsDemoCLIAutoApprove returns a localized message.
+func SettingsDemoCLIAutoApprove() string { return In(i18n.Locale()).SettingsDemoCLIAutoApprove() }
+
+// SettingsDemoCLIAutoApprove returns a localized message.
+func (msgs Messages) SettingsDemoCLIAutoApprove() string {
+	return Catalog.Format(msgs.locale, "settingsDemoCLIAutoApprove", nil)
+}
+
+// SettingsDemoCLIAutoApproveDesc returns a localized message.
+func SettingsDemoCLIAutoApproveDesc() string {
+	return In(i18n.Locale()).SettingsDemoCLIAutoApproveDesc()
+}
+
+// SettingsDemoCLIAutoApproveDesc returns a localized message.
+func (msgs Messages) SettingsDemoCLIAutoApproveDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoCLIAutoApproveDesc", nil)
+}
+
+// SettingsDemoCLIShellHook returns a localized message.
+func SettingsDemoCLIShellHook() string { return In(i18n.Locale()).SettingsDemoCLIShellHook() }
+
+// SettingsDemoCLIShellHook returns a localized message.
+func (msgs Messages) SettingsDemoCLIShellHook() string {
+	return Catalog.Format(msgs.locale, "settingsDemoCLIShellHook", nil)
+}
+
+// SettingsDemoCLIShellHookDesc returns a localized message.
+func SettingsDemoCLIShellHookDesc() string { return In(i18n.Locale()).SettingsDemoCLIShellHookDesc() }
+
+// SettingsDemoCLIShellHookDesc returns a localized message.
+func (msgs Messages) SettingsDemoCLIShellHookDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoCLIShellHookDesc", nil)
+}
+
+// CallStyleFramingSection returns a localized message.
+func CallStyleFramingSection() string { return In(i18n.Locale()).CallStyleFramingSection() }
+
+// CallStyleFramingSection returns a localized message.
+func (msgs Messages) CallStyleFramingSection() string {
+	return Catalog.Format(msgs.locale, "callStyleFramingSection", nil)
+}
+
+// CallIconSectionTinting returns a localized message.
+func CallIconSectionTinting() string { return In(i18n.Locale()).CallIconSectionTinting() }
+
+// CallIconSectionTinting returns a localized message.
+func (msgs Messages) CallIconSectionTinting() string {
+	return Catalog.Format(msgs.locale, "callIconSectionTinting", nil)
+}
