@@ -149,6 +149,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Radius(6).Padding(2, 5, 2, 4).
 		AlignItems(ui.Center).Gap(4)
 	rowHovered := !rowDisabled && (row.Hovered() || row.FocusWithin())
+	secondary, accent := popupRowInk(t, rowHovered)
 	switch {
 	case rowHovered:
 		row.Background(palette.rowHoverBg)
@@ -177,7 +178,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 		if a.IsPlanMode && active {
 			iconColor = palette.planText
 		} else if active {
-			iconColor = t.Accent
+			iconColor = accent
 		} else if !rowDisabled && (mainBtn.Hovered() || mainBtn.Focused()) {
 			iconColor = t.Text
 		}
@@ -195,17 +196,17 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 					ui.Text(c, a.Label).Grow(1).MinWidth(0).FontSize(13).FontWeight(labelWeight).
 						TextColor(t.Text).SingleLine().Ellipsis("…").AccessHidden(true)
 					if a.Shortcut != "" {
-						ui.Text(c, a.Shortcut).FontSize(11).TextColor(t.TextMuted).
+						ui.Text(c, a.Shortcut).FontSize(11).TextColor(secondary).
 							SingleLine().Shrink(0).AccessHidden(true)
 					}
 				})
 				if a.Description != "" {
-					ui.Text(c, a.Description).FontSize(11).TextColor(t.TextMuted).
+					ui.Text(c, a.Description).FontSize(11).TextColor(secondary).
 						SingleLine().Ellipsis("…").AccessHidden(true)
 				}
 			})
 			if active {
-				checkColor := t.Accent
+				checkColor := accent
 				if a.IsPlanMode {
 					checkColor = palette.planText
 				}
@@ -239,13 +240,13 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 			switch {
 			case pinned && pinHovered:
 				pinIcon = icons.PinOff()
-				pinColor = t.Accent
+				pinColor = accent
 				if a.IsPlanMode {
 					pinColor = palette.planText
 				}
 				pinBtn.Background(t.Text.Alpha(.09))
 			case pinned:
-				pinColor = t.Accent
+				pinColor = accent
 				if a.IsPlanMode {
 					pinColor = palette.planText
 				}
@@ -254,7 +255,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 				pinColor = t.Text
 				pinBtn.Background(t.Text.Alpha(.08))
 			case rowHovered:
-				pinColor = t.TextMuted
+				pinColor = secondary
 			default:
 				pinColor = t.TextMuted.Alpha(.42)
 			}

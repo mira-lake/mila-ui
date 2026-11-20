@@ -64,11 +64,12 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		border = t.Border.Mix(t.Text, .06)
 	}
 
-	isBlack := t.Dark && t.Background == ui.RGB(0, 0, 0)
+	isBlack := theme.ModeOf(t) == theme.AppearanceBlack
 	shadowAlpha := float32(.055)
 	shadowBlur := float32(12)
 	shadowY := float32(3)
 	if isBlack {
+		border = t.Border
 		shadowAlpha = 0
 		shadowBlur = 0
 		shadowY = 0
@@ -79,12 +80,12 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 	}
 
 	if focused && !disabled {
-		if t.Dark {
+		if isBlack {
+			border = t.Focus
+		} else if t.Dark {
 			border = t.Border.Mix(t.Focus, .58)
-			if !isBlack {
-				shadowAlpha = .18
-				shadowBlur += 2
-			}
+			shadowAlpha = .18
+			shadowBlur += 2
 		} else {
 			border = t.Border.Mix(t.Focus, .56)
 			shadowAlpha = .085
@@ -166,6 +167,12 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		dropVeilBorder = dropAccent.Alpha(.64)
 		dropPillBg = dropAccent.Alpha(.18)
 	}
+	if isBlack {
+		rowActiveBg = theme.PopupHighlightColor(t)
+		rowHoverBg = rowActiveBg
+		chipBorder = t.Border.Mix(chipBg, .40)
+		chipActiveBorder = t.Focus
+	}
 
 	return composerPalette{
 		surface:             surface,
@@ -199,4 +206,12 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		dropAccent:          dropAccent,
 		dropPillBg:          dropPillBg,
 	}
+}
+
+// On the raised OLED row, secondary labels and checked glyphs need brighter ink.
+func popupRowInk(t *ui.Theme, highlighted bool) (secondary, accent ui.Color) {
+	if highlighted && theme.ModeOf(t) == theme.AppearanceBlack {
+		return t.Text, t.Focus
+	}
+	return t.TextMuted, t.Accent
 }

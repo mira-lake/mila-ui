@@ -1286,6 +1286,7 @@ func renderCompletionRow(
 		row.Background(palette.rowHoverBg)
 	}
 
+	secondary, _ := popupRowInk(t, isActive || rowHovered)
 	accentColor, _ := semanticSpanStyle(session.trigger.Kind, item.Category, palette)
 	renderMainButton := func() {
 		c.Key("main")
@@ -1328,13 +1329,13 @@ func renderCompletionRow(
 
 			if item.Subtitle != "" {
 				subtitle := ui.Text(c, "· "+item.Subtitle).
-					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
+					FontSize(theme.FontCaption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1)
 				if session.trigger.Kind == composercore.TriggerMention {
 					subtitle.Ellipsis("…")
 				}
 			} else if item.Description != "" {
 				ui.Text(c, item.Description).
-					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
+					FontSize(theme.FontCaption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1)
 			}
 
 			if item.Badge != "" {
