@@ -414,6 +414,26 @@ func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
 	}
 }
 
+func TestComposerToolbarUsesAttachmentStageAlignment(t *testing.T) {
+	var attachments composerAttachmentsDemo
+	t.Cleanup(attachments.close)
+	var toolbar composerToolbarDemo
+	t.Cleanup(toolbar.close)
+	renderBounds := func(view func(*ui.Context)) ui.Rect {
+		t.Helper()
+		tt := ui.NewTester(view, 960, 360)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		return originalSizeBounds(t, tt, "Message composer")
+	}
+	want := renderBounds(func(c *ui.Context) { renderComposerAttachments(c, &attachments, false, nil) })
+	got := renderBounds(func(c *ui.Context) { renderComposerToolbar(c, &toolbar, false) })
+	if got.X != want.X || got.W != want.W {
+		t.Fatalf("toolbar editor x=%v width=%v, attachment editor x=%v width=%v", got.X, got.W, want.X, want.W)
+	}
+}
+
 func TestComposerToolbarCatalogCardFitsWithoutClipping(t *testing.T) {
 	entry, ok := LookupCatalogCode("Composer-04")
 	if !ok {
