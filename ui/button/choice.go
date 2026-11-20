@@ -3,6 +3,7 @@ package button
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ToggleButton is a persistent on/off button, using native toggle semantics.
@@ -23,7 +24,11 @@ func ToggleButton(c *ui.Context, on *bool, label string, o ButtonOptions) ui.Ele
 				alpha = .22
 			}
 		}
-		b.Background(t.Accent.Alpha(alpha)).TextColor(ink).Border(1, t.Accent.Alpha(.5))
+		if theme.ModeOf(t) == theme.AppearanceBlack && (o.Style.Variant == Neutral || o.Style.Variant == Quiet) {
+			b.Background(t.Background).TextColor(t.Text).Border(1, t.Focus)
+		} else {
+			b.Background(t.Accent.Alpha(alpha)).TextColor(ink).Border(1, t.Accent.Alpha(.5))
+		}
 	}
 	RenderContent(c, b, label, o)
 	if o.Style.IconOnly {

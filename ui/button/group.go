@@ -68,7 +68,10 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 
 	trackBg := t.Background.Mix(t.Surface, .45)
 	activeFill := t.SurfacePressed
-	if t.Dark {
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	if black {
+		trackBg, activeFill = t.Background, t.TextMuted
+	} else if t.Dark {
 		trackBg = t.Surface
 		activeFill = t.SurfacePressed.Mix(t.Text, .06)
 	}
@@ -170,7 +173,11 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					btn.TextColor(t.Text)
 				}
 				if !on && btn.Hovered() {
-					btn.Background(t.Text.Alpha(.035))
+					if black {
+						btn.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.TextMuted, innerRadius, 1) })
+					} else {
+						btn.Background(t.Text.Alpha(.035))
+					}
 				}
 			}
 			if o.OnChange != nil && enabled {
@@ -186,7 +193,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				focusColor := t.Focus
 				ringRadius := max(innerRadius-1, 2)
 				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if joinedRun {
+					if joinedRun && !black {
 						p.Fill(r, focusColor.Alpha(.07), 0)
 						barW := max(float32(12), min(r.W-12, 24))
 						p.Fill(ui.Rect{
@@ -230,7 +237,12 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					moving := motion.advance(now)
 					if motion.curOpacity > .001 {
 						box, radii := motion.geometry(r)
-						p.FillRadii(box, radii, activeFill.Alpha(baseAlpha*motion.curOpacity))
+						ink := activeFill.Alpha(baseAlpha * motion.curOpacity)
+						if black {
+							p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + box.H - 3, W: max(0, box.W-4), H: 2}, ink, 1)
+						} else {
+							p.FillRadii(box, radii, ink)
+						}
 					}
 					if moving {
 						p.AnimationFrame()

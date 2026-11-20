@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"image/color"
 	"math"
 	"testing"
 
@@ -11,6 +12,28 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestOLEDContentsShowsSelectionWithALeadingLine(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	s.RestoreBrowserLocation("#components/Composer-04")
+	tt := ui.NewTester(s.View, 1280, 900)
+	row, ok := tt.AccessByRole(ui.RoleButton, "跳转到工具栏与模型选择器")
+	if !ok || !row.Checked {
+		t.Fatal("the current document section lost its selection semantics")
+	}
+	b := row.Bounds
+	y := int(b.Y + b.H/2)
+	im := tt.Image()
+	if face := im.RGBAAt(int(b.X+b.W-8), y); face != (color.RGBA{A: 255}) {
+		t.Errorf("current section filled the row with %v", face)
+	}
+	if edge := im.RGBAAt(int(b.X+1), y); edge != (color.RGBA{168, 168, 168, 255}) {
+		t.Errorf("leading selection mark = %v", edge)
+	}
+}
 
 func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 	for _, width := range []int{1440, 1180, 768, 390} {

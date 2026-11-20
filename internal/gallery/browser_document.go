@@ -299,19 +299,25 @@ func (s *State) activeContentsState() *documentState {
 
 func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 	d := s.activeContentsState()
+	black := theme.ModeOf(c.Theme()) == theme.AppearanceBlack
 	for _, section := range sections {
 		c.Key(section.ID)
 		current := section.ID == d.Active
 		button := uibutton.StyleButton(c, ui.Button(c, section.Title), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
-			Label(galleryText(c.Locale(), "browserContents01", map[string]any{"section": section.Title})).FillWidth().MinWidth(0).Justify(ui.Start).Height(36).Padding(8, 12).Selected(current)
-		if current {
-			color := c.Theme().Accent
-			if s.Dark {
-				color = c.Theme().Focus
+			Label(galleryText(c.Locale(), "browserContents01", map[string]any{"section": section.Title})).FillWidth().MinWidth(0).Justify(ui.Start).Height(36).Padding(8, 12)
+		if black {
+			button.AccessSelected(current)
+			if current {
+				button.Background(c.Theme().Background).TextColor(c.Theme().Text).
+					BorderWidth(0, 0, 0, 0).BorderStartWidth(2).BorderColor(c.Theme().TextMuted)
 			}
-			if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
-				button.TextColor(c.Theme().Text).Border(1, c.Theme().TextMuted).BorderWidth(0, 0, 0, 2)
-			} else {
+		} else {
+			button.Selected(current)
+			if current {
+				color := c.Theme().Accent
+				if s.Dark {
+					color = c.Theme().Focus
+				}
 				button.Background(c.Theme().Accent.Alpha(.12)).TextColor(color)
 			}
 		}
