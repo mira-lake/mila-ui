@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
-func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, visiblePhase Phase, amount float32, reduced bool) ui.Element {
+func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, visiblePhase Phase, amount float32, reduced, paused bool, metrics recorderMetrics) ui.Element {
 	label, action := recorderLabel(c, o.StartLabel, "recorderStart"), o.OnStart
 	if phase != Idle {
 		label, action = recorderLabel(c, o.ConfirmLabel, "recorderConfirm"), o.OnConfirm
@@ -18,8 +18,8 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 		}
 	}
 	b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{
-		Variant: button.Quiet, IconOnly: true, Disabled: action == nil, ReduceMotion: reduced,
-	}).Size(38, 38).Radius(19).Padding(0).Center().Label(label).Description(label).
+		Variant: button.Quiet, Size: metrics.buttonSize, IconOnly: true, Disabled: action == nil, ReduceMotion: reduced,
+	}).Size(metrics.inner, metrics.inner).Radius(metrics.inner/2).Padding(0).Center().Label(label).Description(label).
 		Background(ui.Transparent).Border(0, ui.Transparent).Busy(phase == Processing).
 		DimDisabled(phase != Processing || o.Disabled)
 	if action != nil {
@@ -59,8 +59,11 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 		}
 	}
 	face = face.Mix(inverse, activation)
-	diameter := 38 - 6*activation
+	diameter := metrics.inner - (metrics.inner-metrics.activeDiameter)*activation
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		if face == ui.Transparent {
+			return
+		}
 		p.Fill(ui.Rect{X: r.X + (r.W-diameter)/2, Y: r.Y + (r.H-diameter)/2, W: diameter, H: diameter}, face, diameter/2)
 	})
 	micAlpha := max(0, 1-amount/.45)
@@ -69,19 +72,20 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 	if activation > .5 {
 		micInk = t.Background
 	}
+	inset := (metrics.glyphBox - metrics.iconSize) / 2
 	b.Children(func() {
-		ui.Box(c).Size(20, 20).AccessHidden(true).Children(func() {
+		ui.Box(c).Size(metrics.glyphBox, metrics.glyphBox).AccessHidden(true).Children(func() {
 			if micAlpha > 0 {
-				ui.Icon(c, icons.Mic()).Absolute().Top(2).Left(2).Size(16, 16).
+				ui.Icon(c, icons.Mic()).Absolute().Top(inset).Left(inset).Size(metrics.iconSize, metrics.iconSize).
 					TextColor(micInk).Opacity(micAlpha).Scale(.88+.12*micAlpha, .88+.12*micAlpha)
 			}
 			if finishAlpha > 0 {
 				if visiblePhase == Processing {
-					ui.Box(c).Size(20, 20).Opacity(finishAlpha).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawProcessingRing(p, r, t.Background, reduced, m.processingAt)
+					ui.Box(c).Size(metrics.glyphBox, metrics.glyphBox).Opacity(finishAlpha).Draw(func(p *ui.Painter, r ui.Rect) {
+						drawProcessingRing(p, r, t.Background, reduced, paused, m.processingAt, metrics)
 					})
 				} else {
-					ui.Icon(c, icons.Check()).Absolute().Top(2).Left(2).Size(16, 16).
+					ui.Icon(c, icons.Check()).Absolute().Top(inset).Left(inset).Size(metrics.iconSize, metrics.iconSize).
 						TextColor(t.Background).Opacity(finishAlpha).Scale(.88+.12*finishAlpha, .88+.12*finishAlpha)
 				}
 			}
@@ -90,27 +94,36 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 	return b
 }
 
-var processingArc = func() [25][2]float32 {
+func makeProcessingArc(radius float32) [25][2]float32 {
 	var points [25][2]float32
 	for i := range points {
 		a := -math.Pi/2 + float64(i)/24*math.Pi*1.1
-		points[i] = [2]float32{7 * float32(math.Cos(a)), 7 * float32(math.Sin(a))}
+		points[i] = [2]float32{radius * float32(math.Cos(a)), radius * float32(math.Sin(a))}
 	}
 	return points
-}()
+}
 
-func drawProcessingRing(p *ui.Painter, r ui.Rect, ink ui.Color, reduced bool, started time.Time) {
-	const radius = float32(7)
+var processingArcs = [3][25][2]float32{
+	SizeDefault: makeProcessingArc(7),
+	SizeMedium:  makeProcessingArc(6.5),
+	SizeSmall:   makeProcessingArc(5.5),
+}
+
+func drawProcessingRing(p *ui.Painter, r ui.Rect, ink ui.Color, reduced, paused bool, started time.Time, metrics recorderMetrics) {
+	if !rectVisible(p, r) {
+		return
+	}
+	radius := metrics.ringRadius
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.Stroke(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, ink.Alpha(.2), radius, 1.4)
+	p.Stroke(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, ink.Alpha(.2), radius, metrics.ringStroke)
 	angle := float32(0)
-	if !reduced {
+	if !reduced && !paused {
 		angle = float32(max(0, p.Now().Sub(started))%(1200*time.Millisecond)) / float32(1200*time.Millisecond) * 360
 	}
 	p.Transform(ui.Rotation(angle).Then(ui.Translation(cx, cy)), 0, 0, func() {
-		p.StrokePolyline(processingArc[:], 1.4, ink)
+		p.StrokePolyline(processingArcs[metrics.size][:], metrics.ringStroke, ink)
 	})
-	if !reduced {
+	if !reduced && !paused {
 		p.AnimationFrameRate(30)
 	}
 }

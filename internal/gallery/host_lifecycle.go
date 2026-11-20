@@ -32,6 +32,8 @@ func (s *State) Close() {
 	s.closed = true
 	s.closeImageViewers()
 	s.Dropzones.close()
+	s.Composers.close()
+	s.ModelSelectors.close()
 	s.Recorders.stopMicrophones()
 	s.Switches.close()
 	s.TreeTables.close()

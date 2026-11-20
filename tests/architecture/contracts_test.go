@@ -54,6 +54,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/terrainnative": 0,
 	"internal/uikernel/colorcore":     0,
+	"internal/uikernel/composercore":  0,
 	"internal/uikernel/textdiffcore":  0,
 	"internal/uikernel/gaugecore":     0, "internal/uikernel/terraincore": 0, "internal/uikernel/workingcore": 0,
 	"ui/divider": 1, "ui/editabletext": 1, "ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/input": 1, "ui/link": 1,
@@ -70,8 +71,9 @@ var responsibilityLayer = map[string]int{
 	"ui/selectionbar":       2,
 	"ui/settings":           2,
 	"ui/enveditor":          3,
+	"ui/composer":           3,
 	"ui/filter":             3, "ui/recorder": 3, "ui/dropzone": 3,
-	"ui/imageviewer": 3, "ui/taskcard": 3,
+	"ui/imageviewer": 3, "ui/taskcard": 3, "ui/taskmonitor": 3,
 	"ui/calendar": 3, "ui/chart": 3, "ui/codeblock": 3, "ui/codeeditor": 3,
 	"ui/annotation": 3,
 	"ui/inlineedit": 3, "ui/textdiff": 3, "ui/diffviewer": 3, "ui/filetree": 3, "ui/gauge": 3, "ui/heatmap": 3,
@@ -80,6 +82,7 @@ var responsibilityLayer = map[string]int{
 }
 
 var peerComposition = map[string]map[string]bool{
+	"ui/composer":                     {"ui/recorder": true, "ui/dropzone": true, "ui/imageviewer": true, "ui/meter": true},
 	"ui/messagenav":                   {"ui/surface": true},
 	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
 	"ui/editabletext":                 {"ui/button": true},

@@ -1,0 +1,634 @@
+package composercore
+
+import (
+	"testing"
+	"unicode/utf8"
+)
+
+func TestCategoryPrefixesAreScopedToTrigger(t *testing.T) {
+	tests := []struct {
+		text, category, query string
+		kind                  TriggerKind
+	}{
+		{"@f:view", "file", "view", TriggerMention},
+		{"@d:comp", "folder", "comp", TriggerMention},
+		{"@main.go:42", "", "main.go:42", TriggerMention},
+		{"@ui/view.go:10", "", "ui/view.go:10", TriggerMention},
+		{"@f:main.go:42", "file", "main.go:42", TriggerMention},
+		{"@m:", "", "m:", TriggerMention},
+		{"#m:gpt", "model", "gpt", TriggerEntity},
+		{"#s:queue", "session", "queue", TriggerEntity},
+		{"#f:", "", "f", TriggerEntity},
+		{"$f:view", "", "f:view", TriggerSkill},
+		{"/d:comp", "", "d:comp", TriggerCommand},
+	}
+	for _, test := range tests {
+		t.Run(test.text, func(t *testing.T) {
+			got, ok := ParseTrigger(test.text, len(test.text))
+			if !ok || got.Kind != test.kind || got.CategoryFilter != test.category || got.Query != test.query || got.VariantHint != "" {
+				t.Fatalf("ParseTrigger(%q) = %+v, %t", test.text, got, ok)
+			}
+		})
+	}
+}
+
+func TestCustomMentionCategoryPrefixes(t *testing.T) {
+	p := NewParser(ParserConfig{
+		CategoryPrefixes:        map[string]string{"r": "run"},
+		MentionCategoryPrefixes: map[string]string{" R ": " repository "},
+	})
+	for text, want := range map[string]string{"@R:app": "repository", "#r:app": "run", "@f:app": ""} {
+		got, ok := p.ParseTrigger(text, len(text))
+		if !ok || got.CategoryFilter != want {
+			t.Errorf("ParseTrigger(%q) = %+v, %t; want category %q", text, got, ok, want)
+		}
+	}
+}
+
+func TestMentionPathTriggers(t *testing.T) {
+	for _, path := range []string{"docs/", "../mila-ui/docs/", "~/notes/", "ui/pkg_src/", "docs/res"} {
+		t.Run(path, func(t *testing.T) {
+			const prefix = "请看 @"
+			typed := prefix + path
+			text := typed + " next"
+			trig, ok := ParseTrigger(text, utf8.RuneCountInString(typed))
+			if !ok || trig.Kind != TriggerMention || trig.RawQuery != path || trig.Query != path ||
+				trig.CategoryFilter != "" || trig.ByteStart != len(prefix)-1 ||
+				trig.ByteEnd != len(typed) || trig.ReplaceByteEnd != len(typed) || !ValidateTrigger(text, trig) {
+				t.Fatalf("ParseTrigger(%q) = %+v, %t", text, trig, ok)
+			}
+		})
+	}
+}
+
+func TestMentionPathReplacementAcrossUnwrittenQuerySuffix(t *testing.T) {
+	const text = "@../mila-ui/docs/guide.md, rest"
+	for _, prefix := range []string{"@", "@../", "@../mila-ui/docs/"} {
+		trig, ok := ParseTrigger(text, len(prefix))
+		if !ok || trig.Kind != TriggerMention || trig.Query != prefix[1:] ||
+			trig.ReplaceByteEnd != len("@../mila-ui/docs/guide.md") || !ValidateTrigger(text, trig) {
+			t.Errorf("ParseTrigger at %q = %+v, %t", prefix, trig, ok)
+		}
+	}
+}
+
+func TestParseTriggerFourSymbolsAndBoundaries(t *testing.T) {
+	tests := []struct {
+		name     string
+		text     string
+		caret    int
+		wantOK   bool
+		wantKind TriggerKind
+		wantQ    string
+		wantCat  string
+		wantVar  string
+	}{
+		{
+			name:     "bare mention at start",
+			text:     "@",
+			caret:    1,
+			wantOK:   true,
+			wantKind: TriggerMention,
+		},
+		{
+			name:     "mention after CJK punctuation",
+			text:     "请看，@ui/tool",
+			caret:    utf8.RuneCountInString("请看，@ui/tool"),
+			wantOK:   true,
+			wantKind: TriggerMention,
+			wantQ:    "ui/tool",
+		},
+		{
+			name:   "email does not trigger mention",
+			text:   "send to foo@bar.com",
+			caret:  utf8.RuneCountInString("send to foo@bar.com"),
+			wantOK: false,
+		},
+		{
+			name:     "bare entity trigger",
+			text:     "用 #",
+			caret:    utf8.RuneCountInString("用 #"),
+			wantOK:   true,
+			wantKind: TriggerEntity,
+		},
+		{
+			name:   "markdown heading single hash space does not trigger",
+			text:   "# Heading",
+			caret:  utf8.RuneCountInString("# Heading"),
+			wantOK: false,
+		},
+		{
+			name:   "markdown heading immediate space does not trigger",
+			text:   "# ",
+			caret:  2,
+			wantOK: false,
+		},
+		{
+			name:   "markdown double hash does not trigger",
+			text:   "##",
+			caret:  2,
+			wantOK: false,
+		},
+		{
+			name:   "url anchor does not trigger entity",
+			text:   "https://example.com#section",
+			caret:  utf8.RuneCountInString("https://example.com#section"),
+			wantOK: false,
+		},
+		{
+			name:     "entity category shorthand m:",
+			text:     "#m:codex",
+			caret:    utf8.RuneCountInString("#m:codex"),
+			wantOK:   true,
+			wantKind: TriggerEntity,
+			wantCat:  "model",
+			wantQ:    "codex",
+		},
+		{
+			name:     "entity inline variant codex:xhigh",
+			text:     "让 #codex:xhigh 来审",
+			caret:    utf8.RuneCountInString("让 #codex:xhigh"),
+			wantOK:   true,
+			wantKind: TriggerEntity,
+			wantQ:    "codex",
+			wantVar:  "xhigh",
+		},
+		{
+			name:     "entity category plus inline variant",
+			text:     "#m:codex:xhigh",
+			caret:    utf8.RuneCountInString("#m:codex:xhigh"),
+			wantOK:   true,
+			wantKind: TriggerEntity,
+			wantCat:  "model",
+			wantQ:    "codex",
+			wantVar:  "xhigh",
+		},
+		{
+			name:     "skill trigger after space",
+			text:     "apply $go-eng",
+			caret:    utf8.RuneCountInString("apply $go-eng"),
+			wantOK:   true,
+			wantKind: TriggerSkill,
+			wantQ:    "go-eng",
+		},
+		{
+			name:     "slash command at draft start",
+			text:     "/comp",
+			caret:    5,
+			wantOK:   true,
+			wantKind: TriggerCommand,
+			wantQ:    "comp",
+		},
+		{
+			name:   "slash mid-sentence does not trigger command",
+			text:   "check a/b",
+			caret:  9,
+			wantOK: false,
+		},
+		{
+			name:   "slash on second line does not trigger command",
+			text:   "line1\n/comp",
+			caret:  utf8.RuneCountInString("line1\n/comp"),
+			wantOK: false,
+		},
+		{
+			name:   "double slash does not trigger command",
+			text:   "//comment",
+			caret:  9,
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := ParseTrigger(tc.text, tc.caret)
+			if ok != tc.wantOK {
+				t.Fatalf("ParseTrigger(%q, %d) ok=%v, want %v (got=%+v)", tc.text, tc.caret, ok, tc.wantOK, got)
+			}
+			if !ok {
+				return
+			}
+			if got.Kind != tc.wantKind || got.Query != tc.wantQ || got.CategoryFilter != tc.wantCat || got.VariantHint != tc.wantVar {
+				t.Fatalf("ParseTrigger(%q, %d) = %+v, want kind=%q q=%q cat=%q var=%q",
+					tc.text, tc.caret, got, tc.wantKind, tc.wantQ, tc.wantCat, tc.wantVar)
+			}
+		})
+	}
+}
+
+func TestFilterCandidatesAndVariantResolution(t *testing.T) {
+	cands := []Candidate{
+		{
+			ID:             "model-gpt54",
+			Trigger:        TriggerEntity,
+			Category:       "model",
+			Label:          "gpt-5.4",
+			ShortToken:     "gpt-5.4",
+			Subtitle:       "codex-pro",
+			Variants:       []string{"medium", "high", "xhigh"},
+			DefaultVariant: "high",
+			RecentRank:     20,
+			Meta:           map[string]string{"provider": "codex", "account": "codex-pro", "model": "gpt-5.4"},
+		},
+		{
+			ID:             "model-opus",
+			Trigger:        TriggerEntity,
+			Category:       "model",
+			Label:          "opus-4.6",
+			ShortToken:     "opus-4.6",
+			Subtitle:       "claude-max",
+			Variants:       []string{"medium", "high"},
+			DefaultVariant: "high",
+			Pinned:         true,
+			RecentRank:     10,
+		},
+		{
+			ID:         "session-router",
+			Trigger:    TriggerEntity,
+			Category:   "session",
+			Label:      "修复路由器重试逻辑",
+			ShortToken: "修复路由器重试逻辑",
+			Subtitle:   "gateway · 2h",
+			RecentRank: 15,
+			Meta:       map[string]string{"session_id": "sess-99"},
+		},
+	}
+
+	// Empty query sorts Pinned first, then RecentRank.
+	empty := FilterCandidates(cands, "", MatchOptions{Trigger: TriggerEntity})
+	if len(empty) != 3 || empty[0].Candidate.ID != "model-opus" || empty[1].Candidate.ID != "model-gpt54" {
+		t.Fatalf("empty query order = %+v", empty)
+	}
+
+	// Inline variant hint resolves xhigh and prefers matching model.
+	byHint := FilterCandidates(cands, "codex", MatchOptions{
+		Trigger:     TriggerEntity,
+		VariantHint: "xh",
+	})
+	if len(byHint) != 1 || byHint[0].Candidate.ID != "model-gpt54" || byHint[0].SelectedVariant != "xhigh" {
+		t.Fatalf("variant hint match = %+v", byHint)
+	}
+
+	// Last-used variant overrides default when no hint is given.
+	byLast := FilterCandidates(cands, "gpt", MatchOptions{
+		Trigger:      TriggerEntity,
+		LastVariants: map[string]string{"model-gpt54": "medium"},
+	})
+	if len(byLast) != 1 || byLast[0].SelectedVariant != "medium" {
+		t.Fatalf("last variant match = %+v", byLast)
+	}
+
+	// Category filter narrows to sessions only.
+	sessions := FilterCandidates(cands, "", MatchOptions{Trigger: TriggerEntity, CategoryFilter: "session"})
+	if len(sessions) != 1 || sessions[0].Candidate.ID != "session-router" {
+		t.Fatalf("category filter = %+v", sessions)
+	}
+}
+
+func TestApplyCompletionReconcileAndHighlights(t *testing.T) {
+	modelCand := Candidate{
+		ID:         "model-gpt54",
+		Trigger:    TriggerEntity,
+		Category:   "model",
+		Label:      "gpt-5.4",
+		ShortToken: "gpt-5.4",
+		Subtitle:   "codex-pro",
+		Variants:   []string{"medium", "high", "xhigh"},
+		Meta:       map[string]string{"provider": "codex", "account": "codex-pro", "model": "gpt-5.4"},
+	}
+
+	draft := "请用 #cod 审查"
+	trig, ok := ParseTrigger(draft, utf8.RuneCountInString("请用 #cod"))
+	if !ok {
+		t.Fatal("expected active # trigger")
+	}
+
+	next, caret, ref := ApplyCompletion(draft, trig, modelCand, "xhigh")
+	wantText := "请用 #gpt-5.4(xhigh) 审查"
+	if next != wantText {
+		t.Fatalf("ApplyCompletion text = %q, want %q", next, wantText)
+	}
+	if caret != utf8.RuneCountInString("请用 #gpt-5.4(xhigh) ") {
+		t.Fatalf("ApplyCompletion caret = %d, want %d", caret, utf8.RuneCountInString("请用 #gpt-5.4(xhigh) "))
+	}
+	if ref.Token != "#gpt-5.4(xhigh)" || ref.Variant != "xhigh" || ref.Meta["account"] != "codex-pro" {
+		t.Fatalf("unexpected TrackedRef = %+v", ref)
+	}
+
+	// Prepend text and verify ReconcileRefs shifts byte & rune offsets accurately.
+	edited := "优先：" + next + " 并参考 @ui/composer/state.go"
+	refs := ReconcileRefs(edited, []TrackedRef{ref})
+	if len(refs) != 1 {
+		t.Fatalf("ReconcileRefs len = %d, want 1", len(refs))
+	}
+	if edited[refs[0].ByteStart:refs[0].ByteEnd] != "#gpt-5.4(xhigh)" {
+		t.Fatalf("reconciled slice = %q", edited[refs[0].ByteStart:refs[0].ByteEnd])
+	}
+	if refs[0].RuneStart != utf8.RuneCountInString("优先：请用 ") {
+		t.Fatalf("reconciled RuneStart = %d, want %d", refs[0].RuneStart, utf8.RuneCountInString("优先：请用 "))
+	}
+
+	// ComputeHighlights covers both tracked entity ref and manually typed @path.
+	spans := ComputeHighlights(edited, refs, []string{"compact", "plan"})
+	if len(spans) != 2 {
+		t.Fatalf("ComputeHighlights len = %d, want 2 (%+v)", len(spans), spans)
+	}
+	if spans[0].Kind != TriggerEntity || spans[0].RefIndex != 0 || spans[1].Kind != TriggerMention || spans[1].RefIndex != -1 {
+		t.Fatalf("unexpected spans = %+v", spans)
+	}
+
+	// Editing inside the token drops the stale ref cleanly.
+	broken := "优先：请用 #gpt-5.4(xhig) 审查"
+	if remaining := ReconcileRefs(broken, refs); len(remaining) != 0 {
+		t.Fatalf("broken token should drop ref, got %+v", remaining)
+	}
+}
+
+func TestSlashReplaceTriggerAndLeadingCommand(t *testing.T) {
+	mentionCmd := Candidate{
+		ID:             "cmd-mention",
+		Trigger:        TriggerCommand,
+		Category:       "command",
+		Label:          "/mention",
+		ShortToken:     "mention",
+		ReplaceTrigger: '@',
+	}
+	trig, ok := ParseTrigger("/men", 4)
+	if !ok {
+		t.Fatal("expected / trigger")
+	}
+	next, caret, ref := ApplyCompletion("/men", trig, mentionCmd, "")
+	if next != "@" || caret != 1 || ref.ID != "" {
+		t.Fatalf("replace trigger = (%q, %d, %+v), want (@, 1, empty)", next, caret, ref)
+	}
+
+	cmd, ok := DetectLeadingCommand("/compact 保留关键架构决定")
+	if !ok || cmd.Command != "compact" || cmd.Args != "保留关键架构决定" || !cmd.HasSpaceAfterCommand {
+		t.Fatalf("DetectLeadingCommand = (%+v, %v)", cmd, ok)
+	}
+}
+
+func TestEntityMultiWordQueriesAndProseGuards(t *testing.T) {
+	// Multi-word entity queries (#5) work for bare queries and prefixed/variant queries.
+	trig, ok := ParseTrigger("#gpt codex", utf8.RuneCountInString("#gpt codex"))
+	if !ok || trig.Kind != TriggerEntity || trig.Query != "gpt codex" || trig.CategoryFilter != "" || trig.VariantHint != "" {
+		t.Fatalf("#gpt codex = (%+v, %v)", trig, ok)
+	}
+	trig, ok = ParseTrigger("#m:gpt codex:xh", utf8.RuneCountInString("#m:gpt codex:xh"))
+	if !ok || trig.Kind != TriggerEntity || trig.CategoryFilter != "model" || trig.Query != "gpt codex" || trig.VariantHint != "xh" {
+		t.Fatalf("#m:gpt codex:xh = (%+v, %v)", trig, ok)
+	}
+
+	// Markdown headings, double hash, and inline URL anchors remain rejected.
+	for _, s := range []string{"# Heading", "## Heading", "https://example.com#anchor", "#gpt  two spaces", "#gpt\ttab"} {
+		if got, ok := ParseTrigger(s, utf8.RuneCountInString(s)); ok {
+			t.Fatalf("expected no trigger for %q, got %+v", s, got)
+		}
+	}
+
+	// Completed token with variant followed by prose does not reopen even without refs.
+	proseVariant := "#gpt-5.4(xhigh) review this file"
+	if got, ok := ParseTrigger(proseVariant, utf8.RuneCountInString(proseVariant)); ok {
+		t.Fatalf("expected no trigger for prose after variant token, got %+v", got)
+	}
+
+	// Committed variantless tracked ref followed by prose does not reopen with ParseTriggerWithRefs.
+	proseRef := "#session review this file"
+	refs := []TrackedRef{{
+		ID:        "sess-1",
+		Trigger:   TriggerEntity,
+		Token:     "#session",
+		ByteStart: 0,
+		ByteEnd:   len("#session"),
+		RuneStart: 0,
+		RuneEnd:   utf8.RuneCountInString("#session"),
+	}}
+	if got, ok := ParseTriggerWithRefs(proseRef, utf8.RuneCountInString(proseRef), refs); ok {
+		t.Fatalf("expected ParseTriggerWithRefs to ignore committed ref, got %+v", got)
+	}
+
+	// Leading slash command with space argument does not reactivate / trigger.
+	if got, ok := ParseTrigger("/compact focus", utf8.RuneCountInString("/compact focus")); ok {
+		t.Fatalf("expected no trigger for /compact focus, got %+v", got)
+	}
+}
+
+func TestExplicitVariantRejectionAndResolveVariantMatch(t *testing.T) {
+	cands := []Candidate{
+		{
+			ID:             "model-claude",
+			Trigger:        TriggerEntity,
+			Category:       "model",
+			Label:          "claude-opus-4.6",
+			ShortToken:     "claude-opus-4.6",
+			Variants:       []string{"medium", "high"},
+			DefaultVariant: "high",
+		},
+		{
+			ID:         "sess-router",
+			Trigger:    TriggerEntity,
+			Category:   "session",
+			Label:      "router-retry",
+			ShortToken: "router-retry",
+		},
+	}
+
+	// Explicit unsupported variant with non-empty query must return 0 matches (#4).
+	trig, ok := ParseTrigger("#claude:xhigh", len("#claude:xhigh"))
+	if !ok {
+		t.Fatal("expected trigger for #claude:xhigh")
+	}
+	if res := FilterCandidates(cands, trig.Query, MatchOptions{
+		Trigger:        trig.Kind,
+		CategoryFilter: trig.CategoryFilter,
+		VariantHint:    trig.VariantHint,
+	}); len(res) != 0 {
+		t.Fatalf("#claude:xhigh should return 0 results, got %+v", res)
+	}
+
+	// Explicit unsupported variant with empty query must also filter out non-matching items.
+	trigEmpty, ok := ParseTrigger("#:xhigh", len("#:xhigh"))
+	if !ok {
+		t.Fatal("expected trigger for #:xhigh")
+	}
+	if res := FilterCandidates(cands, trigEmpty.Query, MatchOptions{
+		Trigger:        trigEmpty.Kind,
+		CategoryFilter: trigEmpty.CategoryFilter,
+		VariantHint:    trigEmpty.VariantHint,
+	}); len(res) != 0 {
+		t.Fatalf("#:xhigh should return 0 results, got %+v", res)
+	}
+
+	// Variantless candidate with explicit variant hint must reject.
+	if v, ok := ResolveVariantMatch(cands[1], "xhigh", ""); ok || v != "" {
+		t.Fatalf("ResolveVariantMatch on variantless candidate = (%q, %v), want (\"\", false)", v, ok)
+	}
+	// Supported variant hint resolves to matching variant.
+	if v, ok := ResolveVariantMatch(cands[0], "me", ""); !ok || v != "medium" {
+		t.Fatalf("ResolveVariantMatch(claude, me) = (%q, %v), want (\"medium\", true)", v, ok)
+	}
+}
+
+func TestMidTokenCompletionReplacesTrailingSuffix(t *testing.T) {
+	// @tool|zz -> @ui/composer/toolbar.go (no trailing "zz" left behind) (#6).
+	text := "check @toolzz next"
+	caret := utf8.RuneCountInString("check @tool")
+	trig, ok := ParseTrigger(text, caret)
+	if !ok {
+		t.Fatal("expected mid-token @ trigger")
+	}
+	if trig.ReplaceByteEnd != len("check @toolzz") {
+		t.Fatalf("ReplaceByteEnd = %d, want %d", trig.ReplaceByteEnd, len("check @toolzz"))
+	}
+	cand := Candidate{
+		ID:         "file-toolbar",
+		Trigger:    TriggerMention,
+		ShortToken: "ui/composer/toolbar.go",
+	}
+	next, newCaret, ref := ApplyCompletion(text, trig, cand, "")
+	want := "check @ui/composer/toolbar.go next"
+	if next != want {
+		t.Fatalf("mid-token ApplyCompletion = %q, want %q", next, want)
+	}
+	if newCaret != utf8.RuneCountInString("check @ui/composer/toolbar.go ") {
+		t.Fatalf("newCaret = %d, want %d", newCaret, utf8.RuneCountInString("check @ui/composer/toolbar.go "))
+	}
+	if next[ref.ByteStart:ref.ByteEnd] != "@ui/composer/toolbar.go" {
+		t.Fatalf("ref slice = %q", next[ref.ByteStart:ref.ByteEnd])
+	}
+
+	// Mid-token entity with variant suffix: #cod|ex:xhigh -> #gpt-5.4(high) .
+	entText := "#codex:xhigh"
+	entTrig, ok := ParseTrigger(entText, len("#cod"))
+	if !ok || entTrig.ReplaceByteEnd != len(entText) {
+		t.Fatalf("entity mid-token trigger = (%+v, %v)", entTrig, ok)
+	}
+	entNext, _, _ := ApplyCompletion(entText, entTrig, Candidate{
+		ID:         "model-gpt",
+		Trigger:    TriggerEntity,
+		ShortToken: "gpt-5.4",
+	}, "high")
+	if entNext != "#gpt-5.4(high) " {
+		t.Fatalf("entity mid-token ApplyCompletion = %q, want %q", entNext, "#gpt-5.4(high) ")
+	}
+}
+
+func TestValidateTriggerAndApplyCompletionUTF8Safety(t *testing.T) {
+	staleTrig, ok := ParseTrigger("/pl", 3)
+	if !ok {
+		t.Fatal("expected /pl trigger")
+	}
+	if ValidateTrigger("😀", staleTrig) {
+		t.Fatal("ValidateTrigger must reject stale /pl trigger against 4-byte emoji text")
+	}
+	// Even if ApplyCompletion is called directly with stale byte offsets inside a
+	// multi-byte rune, output must remain valid UTF-8 and never panic (#2).
+	next, _, _ := ApplyCompletion("😀", staleTrig, Candidate{
+		ID:         "cmd-plan",
+		Trigger:    TriggerCommand,
+		ShortToken: "plan",
+	}, "")
+	if !utf8.ValidString(next) {
+		t.Fatalf("ApplyCompletion produced invalid UTF-8: %q", next)
+	}
+}
+
+func TestDuplicateTokenReconciliationAfterEdit(t *testing.T) {
+	initial := "#same #same "
+	refA := TrackedRef{
+		ID:        "acct-a",
+		Trigger:   TriggerEntity,
+		Category:  "model",
+		Token:     "#same",
+		ByteStart: 0,
+		ByteEnd:   5,
+		RuneStart: 0,
+		RuneEnd:   5,
+		Meta:      map[string]string{"account": "A"},
+	}
+	refB := TrackedRef{
+		ID:        "acct-b",
+		Trigger:   TriggerEntity,
+		Category:  "model",
+		Token:     "#same",
+		ByteStart: 6,
+		ByteEnd:   11,
+		RuneStart: 6,
+		RuneEnd:   11,
+		Meta:      map[string]string{"account": "B"},
+	}
+	prev := []TrackedRef{refA, refB}
+
+	// Deleting the first "#same " with caret at 0 preserves B (#1).
+	got := ReconcileRefsAfterEdit(initial, "#same ", 0, prev)
+	if len(got) != 1 || got[0].ID != "acct-b" || got[0].ByteStart != 0 || got[0].ByteEnd != 5 {
+		t.Fatalf("delete first with caret 0 = %+v, want acct-b at [0:5]", got)
+	}
+
+	// Deleting the second "#same " with caret at 6 preserves A (#1).
+	got = ReconcileRefsAfterEdit(initial, "#same ", 6, prev)
+	if len(got) != 1 || got[0].ID != "acct-a" || got[0].ByteStart != 0 || got[0].ByteEnd != 5 {
+		t.Fatalf("delete second with caret 6 = %+v, want acct-a at [0:5]", got)
+	}
+
+	// Editing into the first token ("#sam #same ") unambiguously drops A and keeps B.
+	got = ReconcileRefsAfterEdit(initial, "#sam #same ", 4, prev)
+	if len(got) != 1 || got[0].ID != "acct-b" || got[0].ByteStart != 5 || got[0].ByteEnd != 10 {
+		t.Fatalf("edit first token = %+v, want acct-b at [5:10]", got)
+	}
+
+	// Without caret provenance on an ambiguous duplicate deletion, drop rather than misbind.
+	got = ReconcileRefsAfterEdit(initial, "#same ", -1, prev)
+	if len(got) != 0 {
+		t.Fatalf("ambiguous deletion without caret should drop refs, got %+v", got)
+	}
+	got = ReconcileRefs("#same ", prev)
+	if len(got) != 0 {
+		t.Fatalf("ReconcileRefs without provenance on ambiguous duplicate should drop refs, got %+v", got)
+	}
+}
+
+func TestFilterCandidatesSourceIndexWithDuplicateIDs(t *testing.T) {
+	cands := []Candidate{
+		{ID: "dup", Trigger: TriggerEntity, Label: "alpha", ShortToken: "alpha", Meta: map[string]string{"which": "first"}},
+		{ID: "dup", Trigger: TriggerEntity, Label: "beta", ShortToken: "beta", Meta: map[string]string{"which": "second"}},
+	}
+	trig, ok := ParseTrigger("#", 1)
+	if !ok {
+		t.Fatal("expected # trigger")
+	}
+	res := FilterCandidates(cands, trig.Query, MatchOptions{Trigger: trig.Kind})
+	if len(res) != 2 {
+		t.Fatalf("FilterCandidates len = %d, want 2", len(res))
+	}
+	seen := map[int]bool{}
+	for _, r := range res {
+		if r.SourceIndex < 0 || r.SourceIndex >= len(cands) {
+			t.Fatalf("invalid SourceIndex %d", r.SourceIndex)
+		}
+		if cands[r.SourceIndex].Label != r.Candidate.Label {
+			t.Fatalf("SourceIndex %d mismatched candidate %q", r.SourceIndex, r.Candidate.Label)
+		}
+		seen[r.SourceIndex] = true
+	}
+	if !seen[0] || !seen[1] {
+		t.Fatalf("expected both source indices 0 and 1, got %+v", seen)
+	}
+}
+
+func TestValidateRefsFiltersInvalidAndOverlappingSpans(t *testing.T) {
+	text := "#a #b"
+	valid := ValidateRefs(text, []TrackedRef{
+		{ID: "bad-oob", Token: "#a", ByteStart: 0, ByteEnd: 99},
+		{ID: "bad-mismatch", Token: "#z", ByteStart: 0, ByteEnd: 2},
+		{ID: "good-a", Token: "#a", ByteStart: 0, ByteEnd: 2},
+		{ID: "overlap-a", Token: "#a", ByteStart: 0, ByteEnd: 2},
+		{ID: "good-b", Token: "#b", ByteStart: 3, ByteEnd: 5},
+	})
+	if len(valid) != 2 || valid[0].ID != "good-a" || valid[1].ID != "good-b" {
+		t.Fatalf("ValidateRefs = %+v, want [good-a, good-b]", valid)
+	}
+	if valid[1].RuneStart != 3 || valid[1].RuneEnd != 5 {
+		t.Fatalf("ValidateRefs did not compute rune offsets: %+v", valid[1])
+	}
+}

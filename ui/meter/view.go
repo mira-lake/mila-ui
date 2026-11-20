@@ -110,6 +110,8 @@ type usageTrackOptions struct {
 	Used, Limit          float64
 	Label, Unit          string
 	Keyboard, WatchWidth bool
+	ReduceMotion         bool
+	TransitionDuration   time.Duration
 }
 
 func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *usageInspection, hovered, focused *int, o usageTrackOptions) (ui.Element, []ui.Element) {
@@ -130,6 +132,10 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 	})
 	var parts []ui.Element
 	surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
+	trackDur := o.TransitionDuration
+	if trackDur <= 0 {
+		trackDur = 350 * time.Millisecond
+	}
 	root.Children(func() {
 		capacityTrack(c, o.Height).Children(func() {
 			end := 0.0
@@ -154,8 +160,10 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 				cell := ui.ToggleBase(c, &chosen).WidthPercent(width).Height(o.Height).MinWidth(0).Shrink(0).Padding(0).
 					Label(item.label + ", " + amountLabel).TabStop(keyboard).AccessHidden(!keyboard).
 					Disabled(item.value == 0).IgnoreInput(o.WatchWidth && !actionable).DimDisabled(false).
-					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) }).
-					Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: 350 * time.Millisecond}}})
+					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) })
+				if !o.ReduceMotion {
+					cell.Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: trackDur}}})
+				}
 				if cell.Hovered() {
 					*hovered = i
 				}

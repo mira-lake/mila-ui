@@ -88,3 +88,89 @@ func TestMenuTriggerKeepsExpandedFeedbackAfterPointerLeaves(t *testing.T) {
 		t.Fatal("dismissed trigger did not restore its idle face")
 	}
 }
+
+func TestButtonRenderContentTruncatesWhenConstrainedWithoutShrinkingNaturalWidth(t *testing.T) {
+	const longLabel = "feature/very-long-git-branch-name-for-composer-footer"
+	bg := ui.Hex("#11161d")
+	bgRGBA := bg
+	openNatural, openMax, openShrink := false, false, false
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Padding(16).Gap(12).Background(bg).AlignItems(ui.Start).Children(func() {
+			// Unconstrained row keeps natural full width.
+			ui.Row(c).Gap(8).Children(func() {
+				c.Key("natural")
+				button.MenuButton(c, &openNatural, longLabel, button.ButtonOptions{
+					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+					Icon:  icons.FolderGit(),
+				})
+			})
+			// Explicit MaxWidth clamps trigger while keeping leading icon and trailing chevron intact.
+			ui.Row(c).Gap(8).Children(func() {
+				c.Key("maxed")
+				p := button.MenuButton(c, &openMax, longLabel, button.ButtonOptions{
+					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
+					Icon:  icons.FolderGit(),
+				})
+				p.Trigger.MaxWidth(140).Label("Maxed trigger")
+			})
+			// Narrow row with Shrink(1) + MinWidth(0) shares space with a fixed sibling without overflowing.
+			ui.Row(c).Width(200).Gap(8).Children(func() {
+				c.Key("shrunk")
+				p := button.MenuButton(c, &openShrink, longLabel, button.ButtonOptions{
+					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
+					Icon:  icons.FolderGit(),
+				})
+				p.Trigger.MinWidth(0).Shrink(1).Label("Shrunk trigger")
+				ui.Box(c).Width(80).Height(28).Shrink(0).Label("Fixed sibling")
+			})
+		})
+	}, 600, 200)
+
+	natural, ok := tt.Find(longLabel)
+	if !ok || natural.W <= 220 {
+		t.Fatalf("unconstrained MenuButton lost its natural width: bounds=%+v found=%v", natural, ok)
+	}
+
+	maxed, ok := tt.Find("Maxed trigger")
+	if !ok || maxed.W != 140 {
+		t.Fatalf("MaxWidth trigger bounds = %+v, want W=140", maxed)
+	}
+
+	// Verify nothing overflowed past the right edge of the MaxWidth button.
+	img := tt.Image()
+	for y := int(maxed.Y); y < int(maxed.Y+maxed.H); y++ {
+		for x := int(maxed.X+maxed.W) + 2; x < int(maxed.X+maxed.W)+40; x++ {
+			got := img.RGBAAt(x, y)
+			if got.R != bgRGBA.R || got.G != bgRGBA.G || got.B != bgRGBA.B {
+				t.Fatalf("constrained button painted past its right edge at (%d,%d): got %v, want background %v", x, y, got, bgRGBA)
+			}
+		}
+	}
+
+	// Verify the trailing chevron still renders inside the right end of the constrained button.
+	surface := theme.Theme(true).Surface
+	chevronInk := false
+	for y := int(maxed.Y) + 6; y < int(maxed.Y+maxed.H)-6 && !chevronInk; y++ {
+		for x := int(maxed.X+maxed.W) - 22; x < int(maxed.X+maxed.W)-6; x++ {
+			got := img.RGBAAt(x, y)
+			if got.R != surface.R || got.G != surface.G || got.B != surface.B {
+				chevronInk = true
+				break
+			}
+		}
+	}
+	if !chevronInk {
+		t.Fatal("trailing chevron disappeared inside MaxWidth button")
+	}
+
+	shrunk, ok := tt.Find("Shrunk trigger")
+	sibling, okSib := tt.Find("Fixed sibling")
+	if !ok || !okSib {
+		t.Fatalf("shrunk trigger or sibling missing: trigger=%v sibling=%v", ok, okSib)
+	}
+	if shrunk.W > 112 || sibling.W != 80 || shrunk.X+shrunk.W > sibling.X {
+		t.Fatalf("shrunk trigger overflowed narrow row: shrunk=%+v sibling=%+v", shrunk, sibling)
+	}
+}

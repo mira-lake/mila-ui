@@ -101,8 +101,8 @@ func (m *waveformMotion) update(next [waveformBars]float32, count int, now time.
 	m.target, m.count, m.changed = next, count, now
 }
 
-func waveform(c *ui.Context, samples []float32, reduced, reset bool, ink ui.Color) {
-	root := ui.Box(c).Grow(1).MinWidth(0).Height(28).ClipX().AccessHidden(true)
+func waveform(c *ui.Context, samples []float32, reduced, paused, reset bool, ink ui.Color, metrics recorderMetrics) {
+	root := ui.Box(c).Grow(1).MinWidth(0).Height(metrics.waveformHeight).ClipX().AccessHidden(true)
 	muted := c.Theme().TextMuted.Alpha(.35)
 	if c.Preferences().HighContrast {
 		muted = c.Theme().TextMuted.Alpha(.65)
@@ -124,7 +124,14 @@ func waveform(c *ui.Context, samples []float32, reduced, reset bool, ink ui.Colo
 		m.update(next, n, c.Now())
 	}
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
-		values, offset := m.values(p.Now()), m.offset(p.Now())*waveformStep
+		if !rectVisible(p, r) {
+			return
+		}
+		now := p.Now()
+		values, offset := m.target, float32(0)
+		if !paused {
+			values, offset = m.values(now), m.offset(now)*waveformStep
+		}
 		left := max(r.X, r.X+r.W-waveformBars*waveformStep)
 		fade := func(x float32) float32 { return min(1, max(0, (x+2-left)/12)) }
 		// Silence is a stationary rail, not another row of travelling particles.
@@ -149,7 +156,7 @@ func waveform(c *ui.Context, samples []float32, reduced, reset bool, ink ui.Colo
 				} else {
 					value = m.past[m.pastCount-1-(i-columns)]
 				}
-				height := value * 25
+				height := value * metrics.waveformAmp
 				if height <= 2 {
 					continue
 				}
@@ -157,7 +164,7 @@ func waveform(c *ui.Context, samples []float32, reduced, reset bool, ink ui.Colo
 				p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-height)/2, W: 2, H: height}, color, 1)
 			}
 		})
-		if !reduced && m.progress(p.Now()) < 1 {
+		if !reduced && !paused && m.progress(now) < 1 {
 			p.AnimationFrameRate(60)
 		}
 	})

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
+	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -31,7 +32,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.LivePreview || !s.Browser.VisitedCatalogCards[e.Index] || !s.Browser.InteractedCatalogCards[e.Index] {
 		return false
 	}
-	if e.Index == 2 || e.ID == "slider-input" || e.ID == "env-editor" {
+	if e.Index == 2 || e.ID == "slider-input" || e.ID == "env-editor" || e.ID == composerShellID || e.ID == composerCompletionID || e.ID == composerAttachmentsID || e.ID == composerToolbarID || e.ID == modelSelectorSessionID || e.ID == modelSelectorCodexID {
 		return true
 	}
 	if !e.Legacy && (e.Doc == "docs/components/input.md" || e.Doc == "docs/components/textarea.md") {
@@ -141,6 +142,42 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := dividerIndex(e.ID); index >= 0 {
 		renderDivider(c, index, s.Dividers.demo(index, true, false), true)
+		return
+	}
+	if e.ID == composerShellID {
+		renderComposer(c, &s.Composers.Preview, true)
+		return
+	}
+	if e.ID == composerCompletionID {
+		renderComposerCompletion(c, &s.Composers.CompletionPreview, true)
+		return
+	}
+	if e.ID == composerAttachmentsID {
+		renderComposerAttachments(c, &s.Composers.AttachmentsPreview, true)
+		return
+	}
+	if e.ID == composerToolbarID {
+		renderComposerToolbar(c, &s.Composers.ToolbarPreview, true)
+		return
+	}
+	if e.ID == composerSettingsID {
+		renderComposerSettings(c, &s.Composers.SettingsPreview, true)
+		return
+	}
+	if e.ID == composerOrchestrationID {
+		renderComposerOrchestration(c, &s.Composers.OrchestrationPreview, true)
+		return
+	}
+	if e.ID == composerUtilityRailID {
+		renderComposerUtilityRail(c, &s.Composers.UtilityRailPreview, true)
+		return
+	}
+	if e.ID == modelSelectorSessionID {
+		renderModelSelectorSession(c, &s.ModelSelectors.SessionPreview, true)
+		return
+	}
+	if e.ID == modelSelectorCodexID {
+		renderCodexUltraBar(c, &s.ModelSelectors.CodexPreview, true)
 		return
 	}
 	if e.ID == "env-editor" {
@@ -580,6 +617,13 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		ui.Column(c).FillWidth().Center().Gap(12).Children(func() {
 			ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			checklist.TodoPopover(c, &s.AITodoPreview.popup, s.AITodoPreview.options(c.Locale()))
+		})
+		return
+	}
+	if e.ID == "task-monitor" {
+		ui.Column(c).FillWidth().Center().Gap(10).Children(func() {
+			ui.Text(c, galleryText(c.Locale(), "taskMonitorBarLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			taskmonitor.Popover(c, &s.TaskMonitorPreview.popover, s.TaskMonitorPreview.options(c.Locale(), s.Appearance))
 		})
 		return
 	}

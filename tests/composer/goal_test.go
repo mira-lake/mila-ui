@@ -1,0 +1,126 @@
+package composer_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/composer"
+)
+
+func TestGoalPopoverHiddenWhenInactive(t *testing.T) {
+	var state composer.GoalState
+	state.Open = true
+
+	tester := ui.NewTester(func(c *ui.Context) {
+		composer.GoalPopover(c, &state, composer.GoalOptions{
+			Status: composer.GoalInactive,
+			Title:  "Should stay hidden",
+		})
+	}, 640, 480)
+	tester.SetLocale("en")
+	tester.Frame()
+
+	if state.Open {
+		t.Fatal("expected inactive GoalPopover to collapse Open")
+	}
+	if _, ok := tester.Find("Goal"); ok {
+		t.Fatal("expected inactive GoalPopover to emit no trigger")
+	}
+}
+
+func TestGoalPopoverPauseResumeCancelAndClear(t *testing.T) {
+	var state composer.GoalState
+	status := composer.GoalActive
+	paused, resumed, canceled, cleared := 0, 0, 0, 0
+
+	tester := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Padding(24).Children(func() {
+			c.Key("goal-trigger")
+			composer.GoalPopover(c, &state, composer.GoalOptions{
+				Status:      status,
+				Title:       "Complete Composer-07 top utility rail",
+				Summary:     "Align Todo, Goal, and Tasks triggers",
+				Elapsed:     "4m 18s",
+				Rounds:      "6 / 12",
+				Usage:       "42.8k tokens",
+				BudgetRatio: 0.45,
+				OnPause: func() {
+					paused++
+					status = composer.GoalPaused
+				},
+				OnResume: func() {
+					resumed++
+					status = composer.GoalActive
+				},
+				OnCancel: func() {
+					canceled++
+					status = composer.GoalStopped
+				},
+				OnClear: func() {
+					cleared++
+					status = composer.GoalInactive
+				},
+			})
+		})
+	}, 640, 480)
+	tester.SetLocale("en")
+	tester.Frame()
+
+	rect, ok := tester.Find("Goal")
+	if !ok {
+		t.Fatal("expected active Goal trigger")
+	}
+	if rect.H < 24 || rect.H > 28 {
+		t.Fatalf("expected trigger height 24..28 DIP, got %.1f", rect.H)
+	}
+
+	// Open popover and pause
+	if err := tester.Click("Goal"); err != nil {
+		t.Fatalf("click Goal: %v", err)
+	}
+	if !state.Open {
+		t.Fatal("expected GoalPopover to open on click")
+	}
+	if !tester.HasText("Complete Composer-07 top utility rail") {
+		t.Fatal("expected goal title inside open popover")
+	}
+	if err := tester.Click("Pause"); err != nil {
+		t.Fatalf("click Pause: %v", err)
+	}
+	if paused != 1 || status != composer.GoalPaused {
+		t.Fatalf("expected pause callback and paused state, got paused=%d status=%v", paused, status)
+	}
+
+	// Resume from paused state
+	if err := tester.Click("Resume"); err != nil {
+		t.Fatalf("click Resume: %v", err)
+	}
+	if resumed != 1 || status != composer.GoalActive {
+		t.Fatalf("expected resume callback and active state, got resumed=%d status=%v", resumed, status)
+	}
+
+	// Cancel goal transitions to stopped and closes popover
+	if err := tester.Click("Cancel goal"); err != nil {
+		t.Fatalf("click Cancel goal: %v", err)
+	}
+	if canceled != 1 || status != composer.GoalStopped {
+		t.Fatalf("expected cancel callback and stopped state, got canceled=%d status=%v", canceled, status)
+	}
+	if state.Open {
+		t.Fatal("expected Cancel goal to close popover")
+	}
+
+	// Reopen in stopped state and clear to inactive
+	if err := tester.Click("Goal"); err != nil {
+		t.Fatalf("reopen Goal: %v", err)
+	}
+	if err := tester.Click("Clear"); err != nil {
+		t.Fatalf("click Clear: %v", err)
+	}
+	if cleared != 1 || status != composer.GoalInactive {
+		t.Fatalf("expected clear callback and inactive state, got cleared=%d status=%v", cleared, status)
+	}
+	if _, ok := tester.Find("Goal"); ok {
+		t.Fatal("expected trigger to hide after clearing to GoalInactive")
+	}
+}

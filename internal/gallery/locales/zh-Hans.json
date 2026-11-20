@@ -4374,8 +4374,8 @@
   "catalog_file_dropzone_upload_short": "文件上传投放区",
   "catalog_file_tree_actions_name": "文件对象操作",
   "catalog_file_tree_actions_purpose": "右键或打开操作菜单，体验内存模拟的新建、改名、删除和拖移。",
-  "catalog_file_tree_icons_name": "文件类型图标",
-  "catalog_file_tree_icons_purpose": "查看各类文件的默认图标，包括特殊文件名和未知后缀。",
+  "catalog_file_tree_icons_name": "文件与文件夹图标规范",
+  "catalog_file_tree_icons_purpose": "查看文件树与 @ 引用共用的文件和文件夹图标。",
   "catalog_file_tree_basic_name": "基础浏览",
   "catalog_file_tree_basic_purpose": "展开文件夹，选择文件并发出打开意图。",
   "catalog_file_tree_compact_name": "紧凑目录",
@@ -5059,9 +5059,9 @@
   "contextPercentBasis": "最近确认快照",
   "contextPercentBody": "包含已加载的消息、工具定义与指令。",
   "contextPercentCategories": "显示分类组成",
-  "contextPercentContract": "颜色取自同一快照的 Used ÷ Window，与压缩阈值及执行策略分开。已知零、未知、超过 100% 分别保留；提供 Percent 时保留宿主格式，否则显示一位小数。收起时强调百分比，展开时作为方格旁的辅助读数；分类色仍表示内容类型。数字、小圈及其它自绘读数共用相同的色阶。",
+  "contextPercentContract": "颜色取自同一快照的 Used ÷ Window，与压缩阈值及执行策略分开。已知零、未知、超过 100% 分别保留；提供 Percent 时保留宿主格式，否则显示一位小数。点开浮层先呈现百分比、分段条与快捷压缩入口，底栏提供明细与完整上下文图标入口，按需二次展开完整分类与预算明细。",
   "contextPercentContractTitle": "度量与使用规则",
-  "contextPercentDescription": "统一上下文百分比的含义、柔和色阶与显示层级，数字和小圈共用同一读数。",
+  "contextPercentDescription": "统一上下文百分比的柔和色阶与二级渐进式浮层：底栏直达明细、完整上下文与一键压缩，并在压缩等待及完成后呈现圆环动效与回缩。",
   "contextPercentElevated": "偏高 82%",
   "contextPercentExample": "读数与小圈",
   "contextPercentHigh": "高占用 95%",
@@ -5071,7 +5071,7 @@
   "contextPercentOverflow": "超窗 110%",
   "contextPercentScope": "当前会话",
   "contextPercentSource": "会话统计",
-  "contextPercentTools": "工具定义",
+  "contextPercentTools": "工具输出",
   "contextPercentUnknown": "统计未知",
   "contextPercentZero": "明确零",
   "contextWindowCancel": "取消这次压缩",
@@ -7829,11 +7829,11 @@
   "workingStateConnection": "连接与轮次数据",
   "workingStateDisconnected": "连接中断",
   "workingStateDisconnectedMeaning": "工作台与后端的实时状态连接中断，后端任务可能仍在执行。",
-  "workingStateDisconnectedVisual": "柔和琥珀态底边、默认装饰点与状态文字；运动立即停止，保留最后收到的读数，重新连接后更新。",
+  "workingStateDisconnectedVisual": "仅状态文字呈柔和琥珀色；保留最后收到的读数，重新连接后更新。",
   "workingStateExecution": "执行状态",
   "workingStateFailed": "失败",
   "workingStateFailedMeaning": "执行器已确认这一轮以失败结束。",
-  "workingStateFailedVisual": "克制危险态底边、默认装饰点与文字着色；显示失败结果，保留该轮已有数据与详情。",
+  "workingStateFailedVisual": "显示失败结果，保留该轮已有数据与详情。",
   "workingStateFlow": "一次任务的状态流转",
   "workingStateFlowExample": "发起任务 → Working → 明确思考时Thinking → 需要答复时等待回复 → 答复后继续Working → 真实结束后显示结果并保留该轮读数。",
   "workingStateName": "工作状态定义",
@@ -7853,13 +7853,13 @@
   "workingStateStoppedVisual": "显示实际停止结果，保留该轮读数和详情。",
   "workingStateThinking": "Thinking",
   "workingStateThinkingMeaning": "上游明确报告正在思考时使用。工具调用本身属于Working。",
-  "workingStateThinkingVisual": "保持同一活动面与装饰语义，文字与三点波浪放缓至 2.85s、幅度更轻；圆球或粒子变体同步减速。",
+  "workingStateThinkingVisual": "保持同一圆球与材质，转得稍慢，流光更集中。",
   "workingStateWaiting": "等待回复",
   "workingStateWaitingMeaning": "任务正在等你回答问题、确认或授权，收到答复后继续。",
-  "workingStateWaitingVisual": "极淡冷色底边与清透高辨识度文字；运动立即停止，余光短暂淡出。",
+  "workingStateWaitingVisual": "中性静默面；运动立即停止，余光短暂淡出。",
   "workingStateWorking": "Working",
   "workingStateWorkingMeaning": "任务执行中，包括调用工具、读文件、运行命令和生成输出。",
-  "workingStateWorkingVisual": "微光活动底与细边；默认装饰点流光运转，状态文字与尾随三点共用 2.2s 波浪韵律。",
+  "workingStateWorkingVisual": "活动边与淡底；小球快转，整颗灰蓝呼吸，文字共用一道扫光。",
   "workingStopped": "已停止",
   "workingThinking": "Thinking",
   "workingTitle0": "Codex 微光圆点",
@@ -8267,5 +8267,693 @@
   "settingsDemoCLIShellHook": "注入终端状态提示",
   "settingsDemoCLIShellHookDesc": "在交互式 Shell 中同步当前工作区上下文。",
   "callStyleFramingSection": "卡片与分组外观",
-  "callIconSectionTinting": "图标染色"
+  "callIconSectionTinting": "图标染色",
+  "fileTreeIconsAppearance": "图标外观",
+  "fileTreeIconsColor": "彩色",
+  "fileTreeIconsMonochrome": "单色",
+  "fileTreeIconsFolders": "文件夹",
+  "fileTreeIconsFiles": "文件类型",
+  "fileTreeIconsClosed": "已折叠",
+  "fileTreeIconsOpen": "已展开",
+  "fileTreeIconsIgnored": "已忽略",
+  "contextPercentCompacted": "已完成上下文压缩（{from} → {to}）",
+  "contextPercentCompacting": "正在压缩上下文…",
+  "contextPercentFiles": "引用文件",
+  "contextPercentHistory": "对话历史",
+  "contextPercentReadCategory": "已打开分类视图：{category}",
+  "contextPercentReadFull": "已打开完整上下文视图",
+  "contextPercentSystem": "系统指令",
+  "@composerShellFeedbackSubmitted": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      },
+      "plan": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_settings_name": "输入框偏好设置",
+  "catalog_composer_settings_purpose": "集中配置 @/# 默认分组顺序、MRU 最近置顶、Tab 目录下钻、索引范围与发送快捷键，并实时联动预览 AI 输入框。",
+  "composerSettingsTitle": "输入框偏好设置",
+  "composerSettingsPurpose": "集中配置 @/# 默认分组顺序、MRU 最近置顶、Tab 目录下钻、索引范围与发送快捷键，并实时联动预览 AI 输入框。",
+  "composerSettingsDescription": "将用户偏好保留在宿主设置面板中，通过 CompletionOptions 与 SubmitShortcut 直接驱动 Composer；所有改动即时反映在下方实时预览区，不向基础输入框塞入持久化状态。",
+  "composerSettingsSheetTitle": "输入框偏好",
+  "composerSettingsSheetSubtitle": "调整后立即作用于下方实时预览区",
+  "composerSettingsReset": "恢复默认",
+  "composerSettingsSectionTriggers": "触发与默认顺序",
+  "composerSettingsSectionNavigation": "目录导航与索引范围",
+  "composerSettingsSectionSending": "发送与编辑",
+  "composerSettingsCatFiles": "文件",
+  "composerSettingsCatFolders": "文件夹",
+  "composerSettingsMentionOrderTitle": "@ 默认分组顺序",
+  "composerSettingsMentionOrderDesc": "控制输入 @ 浏览「全部」时的首组顺序与页签排布",
+  "composerSettingsOrderFilesFirst": "文件优先",
+  "composerSettingsOrderFoldersFirst": "文件夹优先",
+  "composerSettingsEntityOrderTitle": "# 默认分组顺序",
+  "composerSettingsEntityOrderDesc": "控制输入 # 浏览「全部」时模型与历史会话的先后",
+  "composerSettingsOrderModelsFirst": "模型优先",
+  "composerSettingsOrderSessionsFirst": "会话优先",
+  "composerSettingsMRUTitle": "最近使用自动置顶（MRU）",
+  "composerSettingsMRUDesc": "刚选过的模型、文件或目录自动提升到同组首位，输入触发符回车即可复用",
+  "composerSettingsDrillDownTitle": "Tab 展开目录（Enter 选中目录）",
+  "composerSettingsDrillDownDesc": "在文件夹行按 Tab 展开 @dir/ 继续浏览子项；关闭后 Tab 与 Enter 均直接插入目录",
+  "composerSettingsHiddenFilesTitle": "索引包含隐藏文件",
+  "composerSettingsHiddenFilesDesc": "在 @ 候选中显示 .gitignore、.env.local 与 .github/ 等点文件",
+  "composerSettingsSiblingTitle": "允许跨工作区路径",
+  "composerSettingsSiblingDesc": "在 @ 候选中纳入 ../mila-ui/tests/composer/ 等目录",
+  "composerSettingsSubmitTitle": "发送快捷键",
+  "composerSettingsSubmitDesc": "切换 Ctrl/Cmd+Enter 发送或单按 Enter 直接发送（Shift+Enter 换行）",
+  "composerSettingsLiveStageTitle": "实时联动预览",
+  "composerSettingsPlaceholder": "输入 @ 试文件/目录顺序与 Tab 下钻，或输入 # 试模型/会话排序…",
+  "composerSettingsSummaryMentionFile": "@ 文件优先",
+  "composerSettingsSummaryMentionFolder": "@ 文件夹优先",
+  "composerSettingsSummaryEntityModel": "# 模型优先",
+  "composerSettingsSummaryEntitySession": "# 会话优先",
+  "composerSettingsSummaryDrillOn": "Tab 展开目录",
+  "composerSettingsSummaryDrillOff": "Tab 直接选中",
+  "composerSettingsStatusIdle": "修改上方任意偏好，或点击右侧快捷符测试补全列表与 MRU 置顶。",
+  "composerSettingsStatusPicked": "已记录最近选用：{token}（开启 MRU 时下次打开同组将自动置顶）",
+  "@composerSettingsStatusPicked": {
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "composerSettingsContractTitle": "职责边界",
+  "composerSettingsContract": "偏好表单、MRU 评分表与工作区索引范围由宿主持有，通过 CompletionOptions.Categories、CompletionItem.RecentRank、DisableFolderDrillDown 与 SubmitShortcut 注入 Composer。关闭「允许跨工作区路径」或开启「索引包含隐藏文件」只改变宿主提供的候选集合，不向组件库引入文件系统或存储依赖。",
+  "catalog_composer_shell_name": "AI 输入框基础壳体",
+  "catalog_composer_shell_purpose": "支持规划模式、发送方式切换、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
+  "composerShellTitle": "AI 输入框基础壳体",
+  "composerShellPurpose": "支持规划模式、发送方式切换、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
+  "composerShellDescription": "自适应多行编辑区与底部工具栏组合，支持 Shift+Tab 切换规划模式、选择发送方式和行内语音录入。",
+  "composerShellStatusLabel": "会话状态",
+  "composerShellStatusIdle": "空闲",
+  "composerShellStatusStreaming": "运行中",
+  "composerShellStatusSubmitting": "提交中",
+  "composerShellShortcutLabel": "发送快捷键",
+  "composerShellShortcutModEnter": "Ctrl+Enter 发送",
+  "composerShellShortcutEnter": "Enter 发送",
+  "composerShellWidthLabel": "容器宽度",
+  "composerShellWidthRegular": "常规",
+  "composerShellWidthNarrow": "窄栏 360px",
+  "composerShellFeedbackIdle": "就绪。按 ↑ 回溯历史、Shift+Tab 切换规划模式，或点击麦克风开始语音录入。",
+  "composerShellFeedbackStopped": "已发出停止当前回复请求。",
+  "composerShellFeedbackSubmitted": "已提交（{mode}，规划：{plan}）：{text}",
+  "composerShellPlanOn": "开启",
+  "composerShellPlanOff": "关闭",
+  "composerShellModeQueue": "排队",
+  "composerShellModeSteer": "补充本轮",
+  "composerShellModeInterrupt": "打断并发送",
+  "composerShellVoiceTranscript": "请检查重试退避逻辑为何跳过了最后一次尝试。",
+  "composerShellHistory1": "总结 internal/router 中失败的单元测试并给出最小修复方案。",
+  "composerShellHistory2": "对比改用 sync.RWMutex 前后的锁竞争采样结果。",
+  "composerShellHistory3": "核查所有出站请求客户端的默认超时配置。",
+  "composerShellContractTitle": "交互与状态归属",
+  "composerShellContract": "宿主拥有会话状态（Status）、规划模式（PlanMode）、发送方式（SendMode）、历史记录与语音采集。运行中草稿为空时主按钮触发 OnStop，输入任何非空草稿即按所选发送方式提交；空白时的键盘快捷键绝不会误触 OnStop。输入法组字保护可防止快捷键与历史回溯拦截未上屏文本。",
+  "@composerCompletionFeedbackSubmitted": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerCompletionFeedbackCommand": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_completion_name": "触发补全与活实体引用",
+  "catalog_composer_completion_purpose": "四符号触发补全（@、#、$、/），支持扁平化模型与通道行、行内强度胶囊、原生 TextRanges 语义高亮与结构化引用载荷。",
+  "composerCompletionTitle": "触发补全与活实体引用",
+  "composerCompletionPurpose": "四符号触发补全（@、#、$、/），支持扁平化模型与通道行、行内强度胶囊、原生 TextRanges 语义高亮与结构化引用载荷。",
+  "composerCompletionDescription": "输入 @ 查找文件和文件夹、# 查找模型和会话、$ 查找技能、/ 查找命令。按 Tab 或点击箭头进入文件夹。选中的引用会出现在底栏，点击 × 同时移除芯片与正文中的引用。",
+  "composerCompletionPlaceholder": "输入 #、@、$ 或 / 唤起补全…",
+  "composerCompletionCatModels": "模型",
+  "composerCompletionCatSessions": "会话",
+  "composerCompletionQuickLabel": "快捷触发",
+  "composerCompletionQuickEntity": "# 实体",
+  "composerCompletionQuickMention": "@ 文件与目录",
+  "composerCompletionQuickBrowseDocs": "@docs/ 浏览 docs/",
+  "composerCompletionFolder": "文件夹",
+  "composerCompletionQuickSkill": "$ 技能",
+  "composerCompletionQuickCommand": "/ 命令",
+  "composerCompletionLoadingLabel": "候选状态",
+  "composerCompletionLoadingReady": "已就绪",
+  "composerCompletionLoadingActive": "加载中",
+  "composerCompletionCmdCompactHint": "[保留重点]",
+  "composerCompletionCmdCompactDesc": "压缩当前会话上下文",
+  "composerCompletionCmdPlanDesc": "立即切换规划模式",
+  "composerCompletionCmdMentionDesc": "转为 @ 文件与目录引用",
+  "composerCompletionCmdClearDesc": "清空当前草稿与引用",
+  "composerCompletionSkillGoDesc": "Go 包组织、并发、错误与测试规范",
+  "composerCompletionSkillDesignDesc": "界面层次、视觉令牌与微交互标准",
+  "composerCompletionSkillVisualDesc": "真实界面视觉验收与交互手感复核",
+  "composerCompletionSkillSimplifyDesc": "代码简化与冗余清理",
+  "composerCompletionFeedbackIdle": "试试输入 @tests/ 浏览目录、@tests/com 搜索，或输入 #codex 后按 Tab 切换强度。",
+  "composerCompletionFeedbackSubmitted": "已提交（{count} 条结构化引用）：{text}",
+  "composerCompletionFeedbackCommand": "已执行命令 {command}。",
+  "composerCompletionActiveRefsLabel": "当前草稿中的结构化引用",
+  "composerCompletionLastPayloadLabel": "最近一次提交的结构化引用载荷",
+  "composerCompletionNoRefs": "暂无结构化引用。",
+  "composerCompletionContractTitle": "触发边界与结构化引用",
+  "composerCompletionContract": "Markdown 标题（# Heading、## Subheading）与词中符号（url#anchor）绝不会误触补全。采纳后的引用以极简短标留在原生多行编辑区并通过 TextRanges 语义着色，完整渠道与会话信息通过悬浮提示展示，并在提交时对账生成结构化 SubmitEvent.References；编辑破坏短标会自动丢弃过期引用。",
+  "@composerAttachmentsFeedbackIdle": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "snippets": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentsFeedbackSubmitted": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "names": {
+        "type": "String"
+      },
+      "snippets": {
+        "type": "String"
+      },
+      "lines": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_attachments_name": "附件、拖拽与长粘贴卡片",
+  "catalog_composer_attachments_purpose": "整卡文件拖拽蒙层、文本安全剪贴板粘贴、紧凑附件条联动图片查看器，以及超长粘贴自动折叠卡片。",
+  "composerAttachmentsTitle": "附件、拖拽与长粘贴卡片",
+  "composerAttachmentsPurpose": "整卡文件拖拽蒙层、文本安全剪贴板粘贴、紧凑附件条联动图片查看器，以及超长粘贴自动折叠卡片。",
+  "composerAttachmentsDescription": "把文件拖入输入框，或粘贴截图和长文本。相应芯片会出现在底栏。点击图片查看大图，点击行数芯片预览粘贴内容或恢复到编辑器。",
+  "composerAttachmentsPlaceholder": "围绕附件提问，拖入更多文件，或直接粘贴长日志…",
+  "composerAttachmentsActionsLabel": "附件操作",
+  "composerAttachmentsInsertImage": "插入截图",
+  "composerAttachmentsInsertLog": "插入长日志",
+  "composerAttachmentsReset": "重置附件",
+  "composerAttachmentsClear": "清空附件",
+  "composerAttachmentsThresholdLabel": "长粘贴折叠阈值",
+  "composerAttachmentsThresholdDefault": "默认（600 字 / 10 行）",
+  "composerAttachmentsThresholdCompact": "紧凑（120 字 / 4 行）",
+  "composerAttachmentsThresholdOff": "关闭折叠",
+  "composerAttachmentsFeedbackIdle": "就绪 · 当前 {files} 个附件文件、{snippets} 张长粘贴卡片。点击图片缩略图可打开图片查看器，点击粘贴卡片可预览或还原。",
+  "composerAttachmentsFeedbackSubmitted": "已提交（{files} 个文件 [{names}]，{snippets} 张粘贴卡片 / 共 {lines} 行）：{text}",
+  "composerAttachmentsEmptyText": "（仅附件提交）",
+  "composerAttachmentsNone": "无",
+  "composerAttachmentsContractTitle": "整卡拖拽、文本安全粘贴与长文本折叠",
+  "composerAttachmentsContract": "整卡拖拽仅在卡片上方叠放克制的悬浮蒙层，绝不引起输入框高度跳动。剪贴板粘贴优先识别截图与文件列表，同时完整保留普通纯文本及图文混贴的原生编辑行为。超过阈值的长粘贴文本自动折叠为紧凑卡片，支持向上预览、一键还原到输入框或直接移除。",
+  "@composerToolbarFeedbackIdle": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "effort": {
+        "type": "String"
+      },
+      "pinned": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackAction": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackPinned": {
+    "placeholders": {
+      "pinned": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackSelector": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackContext": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackSubmitted": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_toolbar_name": "工具栏与模型选择器",
+  "catalog_composer_toolbar_purpose": "在 + 菜单中钉选操作，通过 ExecutionPicker 配置会话，或查看上下文容量环。",
+  "composerToolbarTitle": "工具栏与模型选择器",
+  "composerToolbarPurpose": "在 + 菜单中钉选操作，通过 ExecutionPicker 配置会话，或查看上下文容量环。",
+  "composerToolbarDescription": "在 + 菜单中钉选常用操作。打开模型选择器设置模型、思考档位、速度和权限。点击上下文容量环查看用量或发起压缩。",
+  "composerToolbarPlaceholder": "打开 + 钉选规划模式或联网，切换模型，或查看上下文…",
+  "composerToolbarContextBasis": "最近一次确认请求",
+  "composerToolbarContextSource": "实测占用",
+  "composerToolbarContextFull": "完整上下文",
+  "composerToolbarCatSystem": "系统与技能",
+  "composerToolbarCatFiles": "工作区文件",
+  "composerToolbarCatHistory": "对话轮次",
+  "composerToolbarCatTools": "工具输出",
+  "composerToolbarPermSafe": "自动安全",
+  "composerToolbarPermSafeDesc": "自动放行只读与低风险编辑",
+  "composerToolbarPermAsk": "编辑前询问",
+  "composerToolbarPermAskDesc": "修改文件或执行命令前先确认",
+  "composerToolbarPermReadOnly": "仅只读",
+  "composerToolbarPermReadOnlyDesc": "仅查看代码，不执行写入修改",
+  "composerToolbarGroupAttach": "附加内容",
+  "composerToolbarGroupModes": "模式与工具",
+  "composerToolbarActionFiles": "添加文件",
+  "composerToolbarActionFilesDesc": "从当前工作区附加文件",
+  "composerToolbarActionFolder": "添加目录",
+  "composerToolbarActionFolderDesc": "附带目录结构概览",
+  "composerToolbarActionPlan": "计划模式",
+  "composerToolbarActionPlanShort": "计划",
+  "composerToolbarActionPlanDesc": "先整理分步方案，再动手修改",
+  "composerToolbarActionWeb": "联网搜索",
+  "composerToolbarActionWebShort": "联网",
+  "composerToolbarActionWebDesc": "允许本轮查询实时网页资料",
+  "composerToolbarActionBrowser": "浏览器工具",
+  "composerToolbarActionBrowserShort": "浏览器",
+  "composerToolbarActionBrowserDesc": "连接当前页面预览检查",
+  "composerToolbarActionMCP": "MCP 连接器",
+  "composerToolbarActionMCPShort": "MCP",
+  "composerToolbarActionMCPDesc": "启用工作区已配置的 MCP 服务",
+  "composerToolbarFieldPermission": "权限模式",
+  "composerToolbarFieldModel": "模型",
+  "composerToolbarFieldEffort": "思考等级",
+  "composerToolbarEffortHidden": "不支持（已隐藏）",
+  "composerToolbarNone": "无",
+  "composerToolbarQuickLabel": "快捷演示",
+  "composerToolbarTogglePinPlan": "切换钉选计划模式",
+  "composerToolbarSwitchNoEffort": "切换无思考档模型",
+  "composerToolbarFeedbackIdle": "就绪 · 模型：{model}（{effort}），已钉选：{pinned}。",
+  "composerToolbarFeedbackAction": "已触发 + 菜单项：{id}。",
+  "composerToolbarFeedbackPinned": "已更新工具栏钉选项：{pinned}。",
+  "composerToolbarFeedbackSelector": "已切换{field}：{value}。",
+  "composerToolbarFeedbackContext": "已请求查看上下文：{target}。",
+  "composerToolbarFeedbackCompact": "已完成上下文压缩（{from} → {to}）。",
+  "composerToolbarFeedbackCompacting": "正在压缩上下文…",
+  "composerToolbarFeedbackSubmitted": "已通过 {model} 提交：{text}",
+  "composerToolbarContractTitle": "钉选操作、会话设置与上下文",
+  "composerToolbarContract": "钉选让常用操作常驻工具栏，并保留其快捷键。ExecutionPicker 汇集提供方、模型搜索、收藏、思考档位、速度和权限姿态。上下文容量环打开用量明细，并通过宿主请求压缩。",
+  "composerToolbarExecSectionTitle": "会话执行框（独立预览）",
+  "composerToolbarExecSectionDesc": "三栏统一会话执行框：左侧垂直 Provider 图标栏（★ 收藏 + Codex / Claude / OpenCode 18 模型 / Gemini GP·GU / Kimi）隔离多源大目录且支持跨源全局搜索；右侧等级栏位默认接入 24-DIP 胶囊 6 档思考滑块（仅真正的 ultra / ultrathink 触发蓝紫光晕，Fast 独立控制），也可按模型或全局通过 RenderLevel 一键替换为自定义特效块；底部 4 项权限（含自动审查）自动切换为 2×2 单选网格。",
+  "composerToolbarExecPanelLayout": "面板布局",
+  "composerToolbarExecLayoutWide": "三栏桌面（600 px）",
+  "composerToolbarExecLayoutNarrow": "窄屏堆叠（340 px）",
+  "composerToolbarExecLevelSlot": "等级栏位组件（RenderLevel）",
+  "composerToolbarExecLevelDefault": "默认 24-DIP 胶囊滑块",
+  "composerToolbarExecLevelCustom": "自定义阶梯能量块",
+  "composerToolbarExecTriggerLabel": "收起态胶囊触发器（点击向上展开）",
+  "composerToolbarExecShowPerm": "胶囊显示权限短标",
+  "composerToolbarPermAuto": "自动审查",
+  "composerToolbarPermAutoShort": "自动审查",
+  "composerToolbarPermAutoDesc": "自动评估并放行安全变更，高风险时拦截",
+  "composerToolbarPermFull": "完整访问",
+  "composerToolbarPermFullShort": "完整",
+  "composerToolbarPermFullDesc": "直接编辑文件并执行命令",
+  "composerToolbarPermAskShort": "询问",
+  "composerToolbarPermReadOnlyShort": "只读",
+  "composerToolbarEffortLow": "低",
+  "composerToolbarEffortMedium": "中",
+  "composerToolbarEffortHigh": "高",
+  "composerToolbarEffortXHigh": "超高",
+  "composerToolbarEffortMax": "极高",
+  "composerToolbarEffortUltraWarn": "会消耗更多额度并延长响应时间",
+  "composerToolbarFieldFast": "Fast 极速",
+  "composerToolbarFieldProvider": "Provider",
+  "composerToolbarFastOn": "开启",
+  "composerToolbarFastOff": "关闭",
+  "composerToolbarCustomSlotHint": "自定义 RenderLevel 栏位已生效 · 未来可按模型替换星空/流光特效",
+  "@modelSelectorSessionFeedbackIdle": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      },
+      "effort": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      },
+      "permission": {
+        "type": "String"
+      }
+    }
+  },
+  "@modelSelectorCodexFeedback": {
+    "placeholders": {
+      "effort": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "modelSelectorFieldSpeed": "速度档位",
+  "modelSelectorSessionTitle": "会话模型选择器",
+  "modelSelectorSessionPurpose": "三栏一体化会话模型选择器：左侧多渠道服务商图标轨与常用收藏，中栏跨渠道模型搜索，右侧可插拔思考条、三档速度条与四权限网格。",
+  "modelSelectorSessionDesc": "独立展示的会话模型选择器（ExecutionPanel 与上方联动的收起态胶囊 ExecutionPicker）。最左侧提供 11 个真实服务商与置顶 ★ 常用收藏，超出 6 个自动隐藏滚动条并以渐隐与悬停微箭头引导滚动；GPT / Codex 家族内置 Standard / Fast / Ultrafast 三档速度条；右侧集成可替换的思考等级栏位与 2×2 权限网格。",
+  "modelSelectorSessionContractTitle": "统一会话选择与多渠道扩展合同",
+  "modelSelectorSessionContract": "ExecutionPicker 与 ExecutionPanel 共享同一套三栏引擎：44 DIP 服务商图标轨（窄屏自动切为横向滚条）、跨渠道全局搜索模型列表、可替换的思考等级栏位（默认加载 Codex Ultra 思考条 + 三档速度条或二态 Fast 开关），以及自适应权限区（3 项以内单行分段，4 项及以上自动 2 列卡片网格）。所有模型目录、收藏、速度档位与权限均由宿主持有。",
+  "modelSelectorSessionFeedbackIdle": "当前：{provider} / {model} · 思考：{effort} · 速度：{speed} · 权限：{permission}。",
+  "modelSelectorPreviewTrigger": "收起态胶囊",
+  "modelSelectorCodexTitle": "Codex Ultra 思考条",
+  "modelSelectorCodexPurpose": "OpenAI / Codex 家族 24 DIP 胶囊思考条，支持 Ultra 蓝紫星尘与独立的 Standard / Fast / Ultrafast 三档速度动效。",
+  "modelSelectorCodexDesc": "Codex 家族专用 24 DIP 胶囊思考条（slider.ReasoningSlider）与三档速度胶囊条（Standard | Fast | Ultrafast）的独立工作台。思考深度与速度档位完全解耦：Ultra 档激活蓝紫渐变与柔和光池，Fast 档触发 14 颗白点从右向左流动，Ultrafast 档加速为电光青拖尾流星流。",
+  "modelSelectorCodexHintDefault": "拖动圆钮、点击档位标签或按方向键调节推理深度",
+  "modelSelectorCodexHintFast": "Fast 加速已开启 · 14 颗粒子从右向左流动，保持当前思考档位",
+  "modelSelectorCodexHintUltrafast": "Ultrafast 极速档已开启 · 极速拖尾流星流，保持当前思考档位",
+  "modelSelectorCodexPresetLabel": "档位预设",
+  "modelSelectorCodexPreset6": "Codex 6 档（low..ultra）",
+  "modelSelectorCodexPreset4": "精简 4 档",
+  "modelSelectorCodexPresetFlex": "Flex 6 档（none..max）",
+  "modelSelectorCodexFeedback": "当前档位：{effort} · 速度档位：{speed}。",
+  "modelSelectorCodexStatesTitle": "速度档位与 Ultra 状态对照",
+  "modelSelectorCodexStatesDesc": "同屏对照 Standard、Fast、Ultrafast 与 Ultra + Ultrafast 的色彩与粒子流差异；普通档位静止时保持零额外帧开销。",
+  "modelSelectorCodexContractTitle": "家族思考条演进架构",
+  "modelSelectorCodexContract": "slider.ReasoningSlider 采用原生 SliderBase 语义与 16 DIP 边沿安全缩进，完整遵循 ReduceMotion（减弱动效时零常驻刷新帧）。后续新增 Claude / CC 家族或自定义思考条时，可直接作为模型选择器下的新三级模块沉淀，并通过 ExecutionOptions.RenderLevel 按模型家族插拔。",
+  "modelSelectorToggleDisabled": "切换禁用态",
+  "modelSelectorToggleReduceMotion": "切换减弱动效",
+  "composerOrchTitle": "输入编排",
+  "composerOrchPurpose": "WorkingBar 上方的单行幽灵态横向方块编排轨：支持零瞄准悬浮行内微操、原生拖拽排序/合并、/compact 硬屏障、原地撤回修改 + 原草稿自动暂存，以及 4+5 合并底部工具栏。",
+  "composerOrchDescription": "在 Agent 思考或流式输出期间，不顶飞 WorkingBar、不挤压主输入区，横向编排后续多轮指令。悬停任意方块可只读预览全文并直接点击行内微操（⚡ 立即补充、↩ 撤回修改、⫘ 拆分、× 删除）；拖到缝隙调整顺序，拖到方块中心自动合并；在草稿有字时点 ↩ 撤回修改，原草稿自动暂存，按 Enter 归位或 Esc 取消即无缝还原。",
+  "composerOrchContractTitle": "编排与零丢失暂存合同",
+  "composerOrchContract": "方案 B（OrchestrationAboveTopTray）将编排轨放在 WorkingBar 上方；方案 A（OrchestrationInsideCardTop）将编排轨放在卡片顶部。底栏右侧固定容量环、模型和发送按钮，左侧横向滚动展示草稿芯片，并提供发送范围选择。撤回修改时保留原槽位，队首撤回会暂停派发。按 Enter 保存或 Esc 取消，都会恢复暂存的草稿。持久化与派发由宿主负责。",
+  "composerOrchPlaceholder": "Enter 加入编排队列 · Ctrl+Enter 立即补充插队 · Shift+Enter 换行…",
+  "composerOrchSeedDraft": "也把模型选择器胶囊与上下文容量环对齐……",
+  "composerOrchSeedTurn1": "检查 icon 垂直居中偏下 2px，并核对底部工具栏对齐基线",
+  "composerOrchSeedTurn2A": "补全 @tests/ 文件夹 Tab 下钻回归测试，覆盖空目录与深层路径",
+  "composerOrchSeedTurn2B": "顺便检查中英文 locale key 是否完全对称",
+  "composerOrchSeedTurn3": "运行输入框测试并重新生成展厅用法示例",
+  "composerOrchWorkingActive": "Working · 12s · 正在分析 ui/composer/orchestration.go",
+  "composerOrchWorkingIdle": "空闲 · 等待派发下一轮编排指令",
+  "composerOrchActionPlan": "规划模式",
+  "composerOrchActionAddBarrier": "插入 /compact 屏障",
+  "composerOrchPlacementLabel": "编排轨位置",
+  "composerOrchPlacementAbove": "Working 上方",
+  "composerOrchPlacementCard": "卡片顶部内嵌",
+  "composerOrchBtnDispatch": "模拟本轮完成",
+  "composerOrchBtnAddTurn": "添加轮次",
+  "composerOrchBtnAddBarrier": "/compact 屏障",
+  "composerOrchBtnAddAttach": "添加附件",
+  "composerOrchBtnReset": "重置演示",
+  "composerOrchAddedTurnText": "后续任务 #{n}：复核快捷键与深浅主题对比度",
+  "@composerOrchAddedTurnText": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackIdle": "就绪 · 已编排 {turns} 轮（共 {messages} 条）· 悬停方块可预览与微操，点击 ↩ 立即体验原草稿自动暂存。",
+  "@composerOrchFeedbackIdle": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "messages": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackUtility": "已触发幽灵工具栏操作：{label}。",
+  "@composerOrchFeedbackUtility": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackSteer": "已立即补充发送（绕过编排队列）：{label}",
+  "@composerOrchFeedbackSteer": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackCheckout": "已原地撤回修改（原草稿已自动暂存 · Enter 原位保存并还原，Esc 取消）。",
+  "composerOrchFeedbackQueue": "编排队列已更新 · 待发 {turns} 轮（共 {messages} 条）。",
+  "@composerOrchFeedbackQueue": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "messages": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackRejectBarrier": "已拦截合并：不可跨越 /compact 硬屏障合并轮次。",
+  "composerOrchFeedbackAddBarrier": "已在编排轨插入 /compact 硬屏障。",
+  "composerOrchFeedbackEnqueued": "已入队为第 {turns} 轮（随附 {atts} 个草稿附件）。",
+  "@composerOrchFeedbackEnqueued": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "atts": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackStopped": "已请求停止当前流式回复。",
+  "composerOrchFeedbackDispatched": "已派发队首方块：{label}",
+  "@composerOrchFeedbackDispatched": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackDispatchPaused": "自动派发已安全暂停：队首轮次正在编辑器中修改。",
+  "composerOrchFeedbackQueueEmpty": "编排队列已全部派发完毕。",
+  "composerOrchFeedbackAddAtt": "已向紧凑工具栏添加草稿附件：{name}。",
+  "@composerOrchFeedbackAddAtt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_task_monitor_name": "后台任务监视器",
+  "catalog_task_monitor_purpose": "以顶栏轻幽灵弹层或侧栏可折叠面板查看并管理运行中的命令、子代理、构建与定时任务。",
+  "taskMonitorExample": "浮层入口与侧栏面板联动",
+  "taskMonitorPopoverStageTitle": "输入框顶栏入口",
+  "taskMonitorPopoverStageBody": "静默贴合状态栏，运行中呈现紧凑微动效计数，点击向上展开任务列表。",
+  "taskMonitorBarLabel": "当前工作区 · 后台作业",
+  "taskMonitorSettingFlat": "侧栏无框扁平样式（Flat）",
+  "taskMonitorSettingHideEmpty": "无任务时隐藏浮层入口",
+  "taskMonitorActionAdd": "新增运行任务",
+  "taskMonitorActionComplete": "完成一项任务",
+  "taskMonitorActionClear": "清理已完成",
+  "taskMonitorActionReset": "恢复初始列表",
+  "taskMonitorDemoTaskBuild": "运行测试套件",
+  "taskMonitorDemoSummaryBuild": "14/18 个包已通过",
+  "taskMonitorDemoTaskAgent": "子代理架构核查",
+  "taskMonitorDemoSummaryAgent": "正在检查依赖分层",
+  "taskMonitorDemoTaskWait": "预发环境发布审批",
+  "taskMonitorDemoSummaryWait": "等待人工确认",
+  "taskMonitorDemoTaskFail": "代码静态检查",
+  "taskMonitorDemoTaskDone": "工作区格式化",
+  "taskMonitorDemoSummaryCanceled": "已由宿主终止",
+  "taskMonitorDemoAddedTitle": "增量编译作业 #{number}",
+  "@taskMonitorDemoAddedTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorDemoAddedSummary": "正在编译变更包",
+  "taskMonitorFeedbackIdle": "点击任务行右侧悬停操作或顶部按钮，查看宿主回调回执。",
+  "taskMonitorFeedbackOpen": "已请求查看任务 {id} 的实时输出。",
+  "@taskMonitorFeedbackOpen": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackStop": "已向宿主发送停止指令：{id}。",
+  "@taskMonitorFeedbackStop": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackDismiss": "已从列表移除已结束任务：{id}。",
+  "@taskMonitorFeedbackDismiss": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackClear": "已清理 {count} 项已结束任务。",
+  "@taskMonitorFeedbackClear": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorFeedbackExpandAll": "已展开侧栏完整任务面板。",
+  "catalog_composer_utility_rail_name": "顶部工具轨与快捷入口",
+  "catalog_composer_utility_rail_short": "顶部工具轨",
+  "catalog_composer_utility_rail_summary": "WorkingBar 与 TodoList-01、按需显隐的 Goal 胶囊、TaskMonitor-01 后台任务徽标及可拖拽排序的开关配置。",
+  "catalog_composer_utility_rail_purpose": "把活跃状态入口收进输入框右上角轻幽灵轨，并与侧栏共享同一套后台任务数据与面板。",
+  "composerRailTitle": "顶部工具轨与快捷入口",
+  "composerRailDescription": "输入框上方左侧保留真实 WorkingBar，右侧按用户自定义顺序展示活状态入口：Todo 直接接入 TodoList-01，Goal 在未开启时自动隐藏（通过 /goal 命令启动后负责查看与暂停/继续/取消），后台任务接入独立的 TaskMonitor-01 徽标浮层并与下方侧栏面板共享状态。/side、/recap 等命令入口默认关闭，可通过下方拖拽排序与开关列表按需启用。",
+  "composerRailLabel": "带顶部工具轨的 AI 输入框",
+  "composerRailPlaceholder": "输入 /goal <目标> 启动长任务，或输入消息…",
+  "composerRailSeedGoalTitle": "完成输入框顶部工具轨对齐并跑通全量回归",
+  "composerRailSeedGoalSummary": "当前阶段：对齐 TodoList-01、Goal 四态浮层与 TaskMonitor-01 触发器高度。",
+  "composerRailSeedTodo1": "抽取独立 TaskMonitor-01 后台任务组件",
+  "composerRailSeedTodo2": "接入 TodoList-01、Goal 与拖拽开关配置",
+  "composerRailSeedTodo2Active": "正在对齐顶部工具轨与侧栏任务面板",
+  "composerRailSeedTodo3": "完成窄屏与多主题视觉复核",
+  "composerRailSeedTask1Title": "go build ./cmd/gallery",
+  "composerRailSeedTask1Summary": "",
+  "composerRailSeedTask2Title": "消息输入区键盘导航",
+  "composerRailSeedTask2Summary": "",
+  "composerRailSeedTask3Title": "go test -count=1 ./tests/composer/...",
+  "composerRailCmdGoalArg": "<目标描述>",
+  "composerRailCmdGoalDesc": "启动长任务目标并在右上角显示状态胶囊",
+  "composerRailCmdSideArg": "<问题>",
+  "composerRailCmdSideDesc": "发起不打断主线的旁路快问",
+  "composerRailCmdRecapDesc": "生成当前会话阶段回顾",
+  "composerRailFeedbackTaskOpen": "请求打开任务日志：{id}",
+  "@composerRailFeedbackTaskOpen": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackTaskStop": "已停止后台任务：{id}",
+  "@composerRailFeedbackTaskStop": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackTaskDismiss": "已移除任务记录：{id}",
+  "@composerRailFeedbackTaskDismiss": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackTaskClear": "已清理所有已结束的后台任务。",
+  "composerRailFeedbackTaskSidebar": "已在侧栏面板展开全部后台任务。",
+  "composerRailTaskStoppedSummary": "已手动停止",
+  "composerRailFeedbackGoalPaused": "已暂停 Goal 自动续跑（/goal pause）。",
+  "composerRailFeedbackGoalResumed": "已恢复 Goal 自动续跑（/goal resume）。",
+  "composerRailFeedbackGoalCanceled": "已取消 Goal 并隐藏右上角胶囊（/goal clear）。",
+  "composerRailFeedbackGoalCleared": "已清除 Goal 状态并隐藏胶囊。",
+  "composerRailFeedbackGoalStarted": "已通过 /goal 启动目标：{title}",
+  "@composerRailFeedbackGoalStarted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackSubmit": "已提交消息：{text}",
+  "@composerRailFeedbackSubmit": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackDefault": "可点击右上角 Todo / Goal / 后台任务浮层，或输入 /goal 重新唤醒目标胶囊。",
+  "composerRailFeedbackReordered": "已更新顶部工具轨顺序。",
+  "composerRailFeedbackTaskAdd": "已启动新的后台命令任务 #{n}。",
+  "@composerRailFeedbackTaskAdd": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailAddedTaskTitle": "后台检查任务 #{n}",
+  "@composerRailAddedTaskTitle": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailAddedTaskSummary": "运行中",
+  "composerRailItemTodoTitle": "Todo 待办",
+  "composerRailItemTodoDetail": "TodoList-01 进度圆环与浮层",
+  "composerRailItemGoalTitle": "Goal 目标",
+  "composerRailItemGoalDetail": "未开启时自动隐藏，激活后用于暂停/继续/取消",
+  "composerRailItemTasksTitle": "后台任务",
+  "composerRailItemTasksDetail": "TaskMonitor-01 徽标浮层，与侧栏共享数据",
+  "composerRailItemSideDetail": "可选快捷入口（默认通过 /side 唤醒）",
+  "composerRailItemRecapDetail": "可选快捷入口（默认通过 /recap 唤醒）",
+  "composerRailGoalOff": "Goal 关闭",
+  "composerRailGoalActive": "进行中",
+  "composerRailGoalPaused": "已暂停",
+  "composerRailGoalDone": "已完成",
+  "composerRailBtnAddTask": "新增后台任务",
+  "composerRailConfigHeading": "右上角工具轨顺序与显隐策略（拖拽手柄排序）",
+  "composerRailModeOff": "关闭",
+  "composerRailModeAuto": "自动",
+  "composerRailModeAlways": "常驻",
+  "composerRailWorkingHeading": "WorkingBar 状态条设置",
+  "composerRailExecWorking": "运行中",
+  "composerRailExecThinking": "思考中",
+  "composerRailExecWaiting": "等待中",
+  "composerRailExecFailed": "失败",
+  "composerRailExecStopped": "已停止",
+  "composerRailActivityCodex": "Codex 圆点",
+  "composerRailActivityOrb": "珠光星轨",
+  "composerRailActivityParticles": "微粒云",
+  "composerRailActivityRing": "粒子环",
+  "composerRailMetricElapsed": "显示耗时",
+  "composerRailMetricTotal": "显示总计",
+  "composerRailMetricSpeed": "显示速率",
+  "composerRailSidebarMirrorHeading": "同源侧栏面板（TaskMonitor-01 ExpandableCard，与右上角徽标双向同步）"
 }

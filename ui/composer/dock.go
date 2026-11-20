@@ -1,0 +1,488 @@
+package composer
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/surface"
+)
+
+const compactDockChipHeight float32 = 24
+
+func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, o Options, palette composerPalette, armedRefIdx int, preparing, reduced bool) {
+	var images, documents []dropzone.ItemSummary
+	var previews map[string]dropzone.ItemSummary
+	if files != nil && files.Len() > 0 {
+		for _, item := range files.Summaries() {
+			if item.Category == dropzone.CategoryImage || item.Thumbnail != nil {
+				images = append(images, item)
+				if item.Thumbnail != nil && len(state.draftAttachments) > 0 {
+					if previews == nil {
+						previews = make(map[string]dropzone.ItemSummary)
+					}
+					previews[item.ID] = item
+				}
+			} else {
+				documents = append(documents, item)
+			}
+		}
+	}
+	if len(images)+len(documents)+len(state.pastedSnippets)+len(state.draftAttachments)+len(state.refs) == 0 && !preparing {
+		state.dockScopeOpen = false
+		return
+	}
+
+	chipOrder := make([]string, 0, len(images)+len(documents)+len(state.pastedSnippets))
+	for _, item := range images {
+		chipOrder = append(chipOrder, "file-"+item.ID)
+	}
+	for _, item := range documents {
+		chipOrder = append(chipOrder, "file-"+item.ID)
+	}
+	for _, sn := range state.pastedSnippets {
+		chipOrder = append(chipOrder, "paste-"+sn.ID)
+	}
+
+	c.Key("compact-draft-dock")
+	dock := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5)
+	dock.Children(func() {
+		c.Key("compact-dock-scroll")
+		scroll := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(compactDockChipHeight + 2).
+			Scrollbars(false).TrackScroll(&state.dockScroll)
+		maskDockEdges(c, scroll, state.dockScroll)
+		scroll.Children(func() {
+			ui.Row(c).Height(compactDockChipHeight+2).AlignItems(ui.Center).Gap(4).Padding(0, 2, 0, 0).Children(func() {
+				for i, item := range images {
+					renderDockFile(c, state, files, viewer, item, true, chipOrder, i, o, palette)
+				}
+				for _, att := range state.draftAttachments {
+					if att.Kind == "image" {
+						renderDockDraftAttachment(c, state, files, viewer, att, previews[att.ID], o, palette)
+					}
+				}
+				for i, item := range documents {
+					renderDockFile(c, state, files, viewer, item, false, chipOrder, len(images)+i, o, palette)
+				}
+				for _, att := range state.draftAttachments {
+					if att.Kind != "image" && att.Kind != "ref" {
+						renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, palette)
+					}
+				}
+				if preparing {
+					renderPreparingAttachmentChip(c, palette)
+				}
+				for i, sn := range state.pastedSnippets {
+					renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, o, palette, reduced)
+				}
+				for i, ref := range state.refs {
+					renderDockReference(c, state, ref, i, armedRefIdx == i, o, palette)
+				}
+				for _, att := range state.draftAttachments {
+					if att.Kind == "ref" {
+						renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, palette)
+					}
+				}
+			})
+		})
+
+		if len(state.draftAttachments) > 0 && !o.Disabled && !o.ReadOnly {
+			renderDockScope(c, state, o, palette, dock.Bounds().W > 0 && scroll.Bounds().W < 36)
+		} else {
+			state.dockScopeOpen = false
+		}
+	})
+}
+
+func maskDockEdges(c *ui.Context, scroll ui.Element, pos ui.ScrollState) {
+	width := scroll.Bounds().W
+	if width < 36 || pos.MaxX <= 2 {
+		return
+	}
+	opaque := ui.RGB(0, 0, 0)
+	stops := make([]ui.GradientStop, 0, 4)
+	fade := 12 / width
+	if pos.X > 2 {
+		stops = append(stops, ui.GradientStop{Color: ui.Transparent, At: 0}, ui.GradientStop{Color: opaque, At: fade})
+	} else {
+		stops = append(stops, ui.GradientStop{Color: opaque, At: 0})
+	}
+	if pos.X < pos.MaxX-2 {
+		stops = append(stops, ui.GradientStop{Color: opaque, At: 1 - fade}, ui.GradientStop{Color: ui.Transparent, At: 1})
+	} else {
+		stops = append(stops, ui.GradientStop{Color: opaque, At: 1})
+	}
+	angle := float32(90)
+	if c.Direction() == ui.RightToLeft {
+		angle = 270
+	}
+	scroll.MaskLinearGradient(ui.LinearGradient{Angle: angle, Stops: stops})
+}
+
+type dockChip struct {
+	text, tooltip, label string
+	status               string
+	failed               bool
+	glyph                func()
+	bodyAction           func(*ui.Handle)
+	cursor               ui.Cursor
+	popup                ui.Popup
+	expanded             bool
+	excluded             bool
+	bg, border, fg       ui.Color
+	retryLabel           string
+	retry                func()
+	removeLabel          string
+	remove               func()
+}
+
+func renderDockChip(c *ui.Context, state *State, key string, palette composerPalette, spec dockChip) ui.Element {
+	t := c.Theme()
+	bg, border, fg := palette.chipBg, palette.chipBorder, t.Text
+	if spec.bg.A > 0 {
+		bg = spec.bg
+	}
+	if spec.border.A > 0 {
+		border = spec.border
+	}
+	if spec.fg.A > 0 {
+		fg = spec.fg
+	}
+	c.Key(key)
+	chip := ui.Row(c).Height(compactDockChipHeight).MaxWidth(144).Padding(1, 4).
+		Gap(3).Radius(6).Background(bg).Border(1, border).AlignItems(ui.Center).Shrink(0)
+	if spec.excluded {
+		chip.Opacity(.44)
+	}
+	chip.Children(func() {
+		content := func() {
+			spec.glyph()
+			ui.Text(c, spec.text).FontSize(11).FontWeight(500).TextColor(fg).
+				SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(spec.bodyAction != nil)
+			if spec.failed {
+				ui.Icon(c, icons.CircleAlert()).Size(12, 12).TextColor(t.Danger).Shrink(0).AccessHidden(true)
+			}
+			if spec.status != "" {
+				ui.Text(c, spec.status).FontSize(10).FontFeatures("tnum").
+					TextColor(t.TextMuted).SingleLine().Shrink(0)
+			}
+		}
+		c.Key("body")
+		if spec.bodyAction != nil {
+			handle := ui.Local(chip, "trigger", func() ui.Handle { return ui.Handle{} })
+			body := ui.ButtonBase(c).MinWidth(0).Height(20).Shrink(1).Padding(0, 2).Radius(4).
+				Gap(4).AlignItems(ui.Center).Label(spec.label).Tooltip(spec.tooltip).
+				Cursor(spec.cursor).Bind(handle)
+			if spec.popup != 0 {
+				body.HasPopup(spec.popup).Expanded(spec.expanded)
+			}
+			if body.Hovered() {
+				body.Background(palette.chipHoverBg)
+			}
+			if body.Focused() {
+				body.Border(1, t.Focus)
+			}
+			body.Children(content)
+			body.OnClick(func() { spec.bodyAction(handle) })
+		} else {
+			ui.Row(c).MinWidth(0).Shrink(1).Padding(0, 2).Gap(4).
+				AlignItems(ui.Center).Tooltip(spec.tooltip).Children(content)
+		}
+
+		if spec.retry != nil {
+			c.Key("retry")
+			renderDockIconButton(c, spec.retryLabel, icons.RotateCw(), t.Danger).OnClick(spec.retry)
+		}
+		if spec.remove != nil {
+			handle := ui.Local(chip, "remove-focus", func() ui.Handle { return ui.Handle{} })
+			c.Key("remove")
+			renderDockIconButton(c, spec.removeLabel, icons.X(), t.TextMuted).
+				Bind(handle).OnClick(spec.remove)
+			if state.pendingFocusID == key {
+				state.pendingFocusID = ""
+				handle.Focus(c)
+			}
+		}
+	})
+	return chip
+}
+
+func renderDockIconButton(c *ui.Context, label string, icon *ui.SVG, color ui.Color) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Size(16, 18).Radius(4).Shrink(0).
+		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
+	if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	if b.Focused() {
+		b.Border(1, t.Focus)
+	}
+	b.Children(func() {
+		ui.Icon(c, icon).Size(11, 11).TextColor(color).AccessHidden(true)
+	})
+	return b
+}
+
+func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, att QueuedAttachment, preview dropzone.ItemSummary, o Options, palette composerPalette) {
+	t := c.Theme()
+	spec := dockChip{
+		text:     att.Name,
+		label:    att.Name,
+		tooltip:  att.Name,
+		excluded: !state.IsDraftAttachmentIncluded(att.ID),
+		cursor:   ui.CursorPointer,
+	}
+	if att.Subtitle != "" {
+		spec.tooltip += " · " + att.Subtitle
+	}
+	switch att.Kind {
+	case "image":
+		spec.glyph = func() { renderDockImageGlyph(c, preview.Thumbnail) }
+	case "ref":
+		kind := composercore.TriggerMention
+		switch {
+		case strings.HasPrefix(att.Name, "#"):
+			kind = composercore.TriggerEntity
+		case strings.HasPrefix(att.Name, "$"):
+			kind = composercore.TriggerSkill
+		case strings.HasPrefix(att.Name, "/"):
+			kind = composercore.TriggerCommand
+		}
+		spec.fg, _ = semanticSpanStyle(kind, "", palette)
+		spec.bg = spec.fg.Alpha(.09)
+		spec.border = spec.fg.Alpha(.20)
+		spec.glyph = func() { renderCompletionIcon(c, kind, "", att.Name, att.Name, nil, 13, spec.fg) }
+	case "paste":
+		spec.glyph = func() {
+			ui.Icon(c, icons.ClipboardList()).Size(13, 13).TextColor(palette.pasteAccent).Shrink(0).AccessHidden(true)
+		}
+	default:
+		spec.glyph = func() {
+			ui.Icon(c, dropzone.FileIcon(att.Name, "")).Size(13, 13).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+		}
+	}
+	if !o.Disabled && !o.ReadOnly {
+		spec.bodyAction = func(*ui.Handle) { state.ToggleDraftAttachmentIncluded(att.ID) }
+		spec.removeLabel = i18n.Text(c, "composerAttachmentRemove", map[string]any{"name": att.Name})
+		spec.remove = func() {
+			state.RemoveDraftAttachment(att.ID)
+			if att.Kind == "ref" {
+				if idx := linkedDraftReferenceIndex(state.refs, att); idx >= 0 {
+					removeTrackedReferenceAt(state, idx)
+					state.editorHandle.Focus(c)
+				}
+			}
+		}
+	}
+	if !o.Disabled && viewer != nil && preview.Thumbnail != nil {
+		spec.label = i18n.Text(c, "composerAttachmentInspectImage", map[string]any{"name": att.Name})
+		spec.cursor = ui.CursorZoomIn
+		spec.bodyAction = func(handle *ui.Handle) { openAttachmentImage(state, files, viewer, preview, handle, att.ID) }
+	}
+	renderDockChip(c, state, "draft-"+att.ID, palette, spec)
+}
+
+// A lightweight attachment has no text range. Only an unambiguous
+// ID-and-token match identifies the editor occurrence it represents.
+func linkedDraftReferenceIndex(refs []composercore.TrackedRef, att QueuedAttachment) int {
+	match := -1
+	for i, ref := range refs {
+		if ref.ID == att.ID && ref.Token == att.Name {
+			if match >= 0 {
+				return -1
+			}
+			match = i
+		}
+	}
+	return match
+}
+
+func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRef, idx int, armed bool, o Options, palette composerPalette) {
+	accent, _ := semanticSpanStyle(ref.Trigger, ref.Category, palette)
+	if armed {
+		accent = c.Theme().Danger
+	}
+	label := ref.Token
+	if ref.Trigger == composercore.TriggerMention {
+		label = strings.TrimPrefix(label, "@")
+	}
+	if label == "" {
+		label = ref.Label
+	}
+	spec := dockChip{
+		text:    label,
+		tooltip: formatReferenceTooltip(ref),
+		bg:      accent.Alpha(.09),
+		border:  accent.Alpha(.20),
+		fg:      accent,
+		glyph: func() {
+			token := ref.Token
+			if ref.Variant != "" {
+				token = strings.TrimSuffix(token, "("+ref.Variant+")")
+			}
+			renderCompletionIcon(c, ref.Trigger, ref.Category, token, ref.Label, nil, 13, accent)
+		},
+	}
+	if armed {
+		spec.bg = accent.Alpha(.14)
+		spec.border = accent.Alpha(.65)
+	}
+	if !o.Disabled && !o.ReadOnly {
+		removeLabel := strings.TrimPrefix(label, string(composercore.TriggerRune(ref.Trigger)))
+		spec.removeLabel = i18n.Text(c, "composerCompletionRemoveRef", map[string]any{"label": removeLabel})
+		spec.remove = func() {
+			removeTrackedReferenceAt(state, idx)
+			state.editorHandle.Focus(c)
+		}
+	}
+	// Multiple occurrences of the same token need distinct element identities.
+	renderDockChip(c, state, fmt.Sprintf("ref-%d-%s", idx, ref.ID), palette, spec)
+}
+
+// Prefer opening above the dock when there is room for the panel, as there is
+// in a bottom-anchored composer. A composer near the top can use the room below.
+func dockPopoverPlacement(c *ui.Context, anchor ui.Element, height float32) surface.PopoverPlacement {
+	r := anchor.Bounds()
+	_, windowHeight := c.Size()
+	above, below := r.Y, windowHeight-r.Y-r.H
+	if above < height && below > above {
+		return surface.PopoverBelowStart
+	}
+	return surface.PopoverAboveStart
+}
+
+func renderDockScope(c *ui.Context, state *State, o Options, palette composerPalette, scrollCollapsed bool) {
+	t := c.Theme()
+	draftAtts := state.draftAttachments
+	includedCount := len(state.IncludedDraftAttachments())
+	c.Key("dock-scope-btn")
+	tip := i18n.Text(c, "composerDockScopeTooltip", nil)
+	btn := ui.ButtonBase(c).Height(compactDockChipHeight).Padding(0, 6).Radius(6).Shrink(0).
+		AlignItems(ui.Center).Gap(3).
+		Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.dockScopeOpen).
+		Border(1, t.Border.Alpha(.82)).Background(palette.surface).KeepFocus()
+	if btn.Hovered() || state.dockScopeOpen {
+		btn.Background(t.SurfaceHover).Border(1, t.Accent.Alpha(.55))
+	}
+	btn.Children(func() {
+		if includedCount < len(draftAtts) {
+			cntCol := t.Accent
+			if t.Dark {
+				cntCol = t.Accent.Mix(t.Text, .26)
+			}
+			ui.Text(c, fmt.Sprintf("%d/%d", includedCount, len(draftAtts))).
+				FontSize(10).FontWeight(600).TextColor(cntCol).SingleLine()
+		} else if scrollCollapsed {
+			ui.Icon(c, icons.Paperclip()).Size(10.5, 10.5).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Text(c, fmt.Sprintf("%d", len(draftAtts))).
+				FontSize(10).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+		}
+		ui.Icon(c, icons.Ellipsis()).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
+	})
+	btn.OnClick(func() {
+		state.dockScopeOpen = !state.dockScopeOpen
+	})
+
+	if state.dockScopeOpen {
+		c.Key("dock-scope-popover")
+		surface.PopoverWith(c, btn, &state.dockScopeOpen, surface.PopoverOptions{
+			Placement:  dockPopoverPlacement(c, btn, 240),
+			Width:      286,
+			MaxHeight:  240,
+			Padding:    10,
+			Gap:        6,
+			Appearance: o.Appearance,
+		}, func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				ui.Text(c, i18n.Text(c, "composerDockScopeTitle", nil)).
+					FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+				cntCol := t.Accent
+				if t.Dark {
+					cntCol = t.Accent.Mix(t.Text, .26)
+				}
+				ui.Text(c, fmt.Sprintf("%d/%d", includedCount, len(draftAtts))).
+					FontSize(11).FontWeight(600).TextColor(cntCol).SingleLine()
+			})
+
+			for _, att := range draftAtts {
+				attID := att.ID
+				inc := state.IsDraftAttachmentIncluded(attID)
+				c.Key("dock-scope-row-" + attID)
+				row := ui.CheckboxBase(c, &inc).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
+					AlignItems(ui.Center).Border(1, ui.Transparent).Label(att.Name)
+				if inc {
+					row.Background(t.Accent.Alpha(.09)).Border(1, t.Accent.Alpha(.34))
+				} else if row.Hovered() {
+					row.Background(t.SurfaceHover)
+				}
+				if row.Focused() {
+					row.Border(1, t.Focus)
+				}
+				row.Children(func() {
+					boxBg := ui.Transparent
+					boxBorder := t.Border
+					if inc {
+						boxBg = t.Accent
+						boxBorder = t.Accent
+					}
+					ui.Row(c).Size(14, 14).Radius(4).Background(boxBg).Border(1, boxBorder).
+						AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+						if inc {
+							ui.Icon(c, icons.Check()).Size(10, 10).TextColor(t.AccentText).AccessHidden(true)
+						}
+					})
+					ui.Text(c, att.Name).FontSize(12).TextColor(t.Text).
+						Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					if att.Subtitle != "" {
+						ui.Text(c, att.Subtitle).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)
+					}
+				})
+				row.OnClick(func() {
+					state.ToggleDraftAttachmentIncluded(attID)
+				})
+			}
+
+			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.65)).Margin(2, 0).AccessHidden(true)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
+				c.Key("dock-toggle-all")
+				tog := ui.ButtonBase(c).Height(26).Padding(0, 9).Radius(6).
+					Border(1, t.Border).AlignItems(ui.Center).KeepFocus()
+				if tog.Hovered() {
+					tog.Background(t.SurfaceHover)
+				}
+				tog.Children(func() {
+					ui.Text(c, i18n.Text(c, "composerDockToggleAll", nil)).FontSize(11).FontWeight(500).TextColor(t.Text).SingleLine()
+				})
+				tog.OnClick(func() {
+					allIncluded := includedCount == len(draftAtts)
+					if state.draftExcludedIDs == nil {
+						state.draftExcludedIDs = make(map[string]bool)
+					}
+					for _, a := range draftAtts {
+						if allIncluded {
+							state.draftExcludedIDs[a.ID] = true
+						} else {
+							delete(state.draftExcludedIDs, a.ID)
+						}
+					}
+				})
+
+				c.Key("dock-done")
+				done := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(6).
+					Background(t.Accent).AlignItems(ui.Center).KeepFocus()
+				done.Children(func() {
+					ui.Text(c, i18n.Text(c, "composerDockDone", nil)).
+						FontSize(11).FontWeight(600).TextColor(t.AccentText).SingleLine()
+				})
+				done.OnClick(func() {
+					state.dockScopeOpen = false
+				})
+			})
+		})
+	}
+}

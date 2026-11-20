@@ -251,8 +251,8 @@ func sendButtonFace(c *ui.Context, b ui.Element, o SendButtonOptions, active, re
 		blur = 2
 	}
 
-	c.Key("send-glyph")
 	b.Children(func() {
+		c.Key("send-glyph")
 		ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Children(func() {
 			if arrow > .01 || arrowTarget > 0 {
 				c.Key("arrow")
@@ -271,7 +271,7 @@ func sendButtonFace(c *ui.Context, b ui.Element, o SendButtonOptions, active, re
 						ui.Icon(c, icons.LoaderCircle()).Size(size, size).
 							TextColor(ink).AccessHidden(true)
 					} else {
-						sendArc(c, size, ink)
+						sendArc(c, size, ink, b.IsDisabled())
 					}
 				})
 			}
@@ -300,9 +300,16 @@ func sendGlyphSize(size Size) float32 {
 }
 
 // sendArc keeps the composer's arc/glow paint local to the button package.
-func sendArc(c *ui.Context, diameter float32, ink ui.Color) {
-	paused := c.WindowHidden() || !c.WindowActive()
+func sendArc(c *ui.Context, diameter float32, ink ui.Color, disabled bool) {
+	paused := disabled || c.WindowHidden() || !c.WindowActive()
 	ui.Box(c).Size(diameter, diameter).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		// MyGo allows an extra paint margin around element bounds.
+		// The arc has no ink outside its box that needs a frame.
+		visible := p.Visible()
+		if max(r.X, visible.X) >= min(r.X+r.W, visible.X+visible.W) ||
+			max(r.Y, visible.Y) >= min(r.Y+r.H, visible.Y+visible.H) {
+			return
+		}
 		const period = 1200 * time.Millisecond
 		head := -math.Pi / 2
 		if !paused {

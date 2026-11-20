@@ -231,3 +231,69 @@ func TestZoomBeforeResolutionUpgradeLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestPanClampingUsesLiveImageSizeAfterApply(t *testing.T) {
+	// Stage in 800x600 without footer: stageW = 800 - 48 = 752, stageH = 600 - 64 - 24 = 512.
+	for _, method := range []string{"drag", "scroll"} {
+		t.Run("grow-vertical-"+method, func(t *testing.T) {
+			var s imageviewer.State
+			req := s.Open(imageviewer.Item{Image: solidBitmap(400, 250)})
+			tt := ui.NewTester(func(c *ui.Context) {
+				imageviewer.Viewer(c, &s, imageviewer.Options{ReduceMotion: true})
+			}, 800, 600)
+			// ActualSize (400x250) + ZoomIn (600x375) leaves targetH=375 <= stageH=512
+			// so vertical pan is disallowed before Apply.
+			s.ActualSize()
+			tt.Frame()
+			s.ZoomIn()
+			tt.Frame()
+
+			// Apply a taller image before next layout: scale becomes 1.5 * (400/600) = 1.0,
+			// so live span is 600x1000 -> live vertical pan limit = (1000 - 512) / 2 = 244.
+			if !s.Apply(req, imageviewer.Item{Image: solidBitmap(600, 1000)}) {
+				t.Fatal("live Apply rejected")
+			}
+			if method == "drag" {
+				tt.Press(400, 320)
+				tt.Move(400, 420)
+				tt.Release(400, 420)
+			} else {
+				tt.Scroll(400, 320, 0, -100)
+			}
+			_, py := s.Pan()
+			if math.Abs(float64(py-100)) > 1 {
+				t.Fatalf("pan before replacement layout used stale height: got panY=%g, want 100", py)
+			}
+		})
+
+		t.Run("shrink-vertical-"+method, func(t *testing.T) {
+			var s imageviewer.State
+			req := s.Open(imageviewer.Item{Image: solidBitmap(1600, 1000)})
+			tt := ui.NewTester(func(c *ui.Context) {
+				imageviewer.Viewer(c, &s, imageviewer.Options{ReduceMotion: true})
+			}, 800, 600)
+			s.ActualSize()
+			tt.Frame()
+
+			// Before Apply, targetH=1000 (> 512). Apply a shorter 1600x400 image before layout:
+			// live span is 1600x400 -> live vertical pan limit is 0!
+			if !s.Apply(req, imageviewer.Item{Image: solidBitmap(1600, 400)}) {
+				t.Fatal("live Apply rejected")
+			}
+			if method == "drag" {
+				tt.Press(400, 320)
+				tt.Move(480, 440)
+				tt.Release(480, 440)
+			} else {
+				tt.Scroll(400, 320, -80, -120)
+			}
+			px, py := s.Pan()
+			if math.Abs(float64(px-80)) > 1 {
+				t.Fatalf("expected horizontal pan to remain legal: got panX=%g, want 80", px)
+			}
+			if py != 0 {
+				t.Fatalf("vertical pan before replacement layout escaped live height bounds: got panY=%g, want 0", py)
+			}
+		})
+	}
+}

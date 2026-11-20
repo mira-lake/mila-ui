@@ -50,8 +50,11 @@ type TodoOptions struct {
 	Title             string
 	Items             []TodoItem
 	Loading, Disabled bool
-	ReduceMotion      bool
-	Appearance        *theme.Appearance
+	// HideCount renders a compact 24x24 icon-only trigger (progress ring or
+	// empty checklist glyph) while keeping the full count in tooltip and AX.
+	HideCount    bool
+	ReduceMotion bool
+	Appearance   *theme.Appearance
 }
 
 type todoMount struct{ state *TodoState }
@@ -126,31 +129,42 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	trigger := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).
-		Bind(&s.trigger).FontFeatures("tnum").Label(title).Description(summary).HasPopup(ui.PopupDialog).Expanded(s.Open)
+		Bind(&s.trigger).FontFeatures("tnum").Label(title).Description(summary).Tooltip(title + " · " + summary).HasPopup(ui.PopupDialog).Expanded(s.Open)
 	countState := ui.Local(trigger, "todo-count", func() todoCountState { return todoCountState{} })
 	down := countState.initialized && done < countState.lastDone
 	countState.initialized, countState.lastDone = true, done
-	if len(o.Items) > 0 {
+	if o.HideCount {
+		trigger.Size(24, 24).MinHeight(24).Padding(0)
+	} else if len(o.Items) > 0 {
 		trigger.Gap(6)
 	}
 	trigger.Children(func() {
+		ringSize := float32(18)
+		if o.HideCount {
+			ringSize = 16
+		}
 		if len(o.Items) > 0 {
 			c.Key("ring")
 			progressring.Ring(c, progressring.Options{
 				Total:        len(o.Items),
 				Completed:    done,
 				InProgress:   active,
-				Size:         18,
+				Size:         ringSize,
 				ReduceMotion: o.ReduceMotion,
 			}).AccessHidden(true)
 		} else {
 			c.Key("button-icon")
 			size := button.Small.IconSize()
+			if o.HideCount {
+				size = 13
+			}
 			ui.Icon(c, icons.ListTodo()).Size(size, size).AccessHidden(true)
 		}
-		txt := ui.Text(c, count).SingleLine().FontFeatures("tnum")
-		if len(o.Items) > 0 && !reduced {
-			txt.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
+		if !o.HideCount {
+			txt := ui.Text(c, count).SingleLine().FontFeatures("tnum")
+			if len(o.Items) > 0 && !reduced {
+				txt.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
+			}
 		}
 	})
 	trigger.OnClick(func() { s.Open = !s.Open })

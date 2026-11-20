@@ -3,10 +3,8 @@ package dropzone
 import (
 	"fmt"
 	"math"
-	"slices"
 	"time"
 
-	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -130,6 +128,8 @@ func FileIcon(name, mimeType string) *ui.SVG {
 		return icons.FileArchive()
 	case CategoryDocument:
 		return icons.FileText()
+	case CategoryCode:
+		return icons.FileCode()
 	default:
 		return icons.File()
 	}
@@ -141,21 +141,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	if s == nil {
 		s = NewState()
 	}
-	locale := c.Locale()
-	if locale == "" {
-		locale = "zh-Hans"
-	}
-	s.Configure(Rules{
-		Accept:     o.Accept,
-		SingleFile: o.SingleFile,
-		MaxFiles:   o.MaxFiles,
-		MaxSize:    o.MaxSize,
-		Locale:     locale,
-		OnUpload:   o.OnUpload,
-		OnChange:   o.OnChange,
-		OnRemove:   o.OnRemove,
-	})
-	s.drainAsync()
+	s.Sync(c, o)
 
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
@@ -243,7 +229,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 
 		if !o.Disabled {
 			if dropped := zone.DroppedFiles(); len(dropped) > 0 {
-				s.enqueueDropPaths(c.Services(), dropped)
+				s.EnqueuePaths(c.Services(), dropped)
 			}
 		}
 
@@ -1012,26 +998,7 @@ func tryClipboardPaste(c *ui.Context, s *State) {
 	if !c.Shortcut(ui.Cmd, ui.KeyV) || c.ShortcutRepeated() {
 		return
 	}
-	svc := c.Services()
-	formats := svc.ClipboardFormats()
-	hasFiles := slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList)
-	hasPNG := slices.Contains(formats, transfer.PNG)
-	if !hasFiles && !hasPNG {
-		return
-	}
-	if hasFiles {
-		data := svc.ReadClipboardData(transfer.FileList, transfer.URIList)
-		if paths, err := data.Files(); err == nil && len(paths) > 0 {
-			s.enqueueDropPaths(svc, paths)
-			return
-		}
-	}
-	if hasPNG {
-		data := svc.ReadClipboardData(transfer.PNG)
-		if pngBytes, err := data.Read(transfer.PNG); err == nil && len(pngBytes) > 0 {
-			s.enqueueClipboardPNG(svc, pngBytes)
-		}
-	}
+	s.PasteClipboard(c.Services(), true)
 }
 
 func clamp01(v float32) float32 {

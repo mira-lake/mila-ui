@@ -13,9 +13,11 @@ import (
 )
 
 type State struct {
-	EnvEditors envEditorFamily
-	Dividers   dividerFamily
-	TagInputs  tagInputFamily
+	Composers      composerFamily
+	ModelSelectors modelSelectorFamily
+	EnvEditors     envEditorFamily
+	Dividers       dividerFamily
+	TagInputs      tagInputFamily
 
 	EditableTexts      [2]editableTextDemo
 	EditableModules    [2]editableTextDemo
@@ -76,6 +78,9 @@ type State struct {
 	AITodo                  todoDemo
 	AITodoModule            todoDemo
 	AITodoPreview           todoDemo
+	TaskMonitor             taskMonitorDemo
+	TaskMonitorModule       taskMonitorDemo
+	TaskMonitorPreview      taskMonitorDemo
 	Spinner                 spinnerDemo
 	ProgressRing            progressRingDemo
 	Steppers                stepperFamily

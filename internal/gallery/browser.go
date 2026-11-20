@@ -776,6 +776,17 @@ func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, card
 // catalogPreviewHeight groups small controls by their existing navigation module.
 // Everything else keeps the full preview viewport, including captured consumers.
 func catalogPreviewHeight(e CatalogEntry) float32 {
+	if e.ID == composerAttachmentsID {
+		// Composer-03 previews attachment chips inside the bottom toolbar.
+		return 248
+	}
+	if e.ID == composerToolbarID {
+		// Composer-04 previews the compact execution picker and pinned actions.
+		return 236
+	}
+	if e.ID == modelSelectorSessionID || e.ID == modelSelectorCodexID {
+		return 184
+	}
 	if e.LivePreview {
 		if e.ID == editableTextIDs[0] {
 			// Editable Names stacks two full fields and their actions.
@@ -1166,6 +1177,12 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.CircleDot()
 	case "发送按钮":
 		return icons.ArrowUp()
+	case "后台任务":
+		return icons.Activity()
+	case "AI 输入框":
+		return icons.MessageSquare()
+	case "模型选择器":
+		return icons.SlidersHorizontal()
 	case "设计基础":
 		return icons.Palette()
 	case "状态定义", "工作状态":

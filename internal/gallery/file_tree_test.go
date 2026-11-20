@@ -29,9 +29,36 @@ func TestFileTreeIconReferenceOpensFirst(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/FileTree-01")
 	tt.Frame()
-	for _, label := range []string{"main.go", "script.py", "go.mod", ".gitignore", "data.unknown"} {
+	for _, label := range []string{"src/", "ui/composer/", "node_modules/", "main.go", "script.py", "go.mod",
+		"deploy.sh", "schema.sql", "Dockerfile", ".gitignore", "data.unknown"} {
 		if !tt.HasText(label) {
 			t.Errorf("icon reference is missing %q", label)
+		}
+	}
+}
+
+func TestFileTreeIconAppearanceToggle(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(dark))
+			renderFileTypeIcons(c)
+		}, 540, 560)
+		tt.SetLocale("en")
+		tt.Frame()
+		if !tt.HasText("Folders") || !tt.HasText("File types") {
+			t.Fatal("missing file and folder sections")
+		}
+		if err := tt.Click("Monochrome"); err != nil {
+			t.Fatal(err)
+		}
+		if selected, ok := tt.AccessByRole(ui.RoleRadio, "Monochrome"); !ok || !selected.Checked {
+			t.Fatalf("monochrome preview not selected: %+v", selected)
+		}
+		if err := tt.Click("Color"); err != nil {
+			t.Fatal(err)
+		}
+		if selected, ok := tt.AccessByRole(ui.RoleRadio, "Color"); !ok || !selected.Checked {
+			t.Fatalf("color preview not selected: %+v", selected)
 		}
 	}
 }

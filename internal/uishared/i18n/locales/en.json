@@ -1026,5 +1026,365 @@
   "settingsPinnedShort": "Pinned",
   "settingsModified": "Modified",
   "settingsExpand": "Expand",
-  "settingsCollapse": "Collapse"
+  "settingsCollapse": "Collapse",
+  "dropzoneFoldersUnsupported": "Folders cannot be attached. Choose individual files instead.",
+  "dropzoneInvalidClipboardImage": "Clipboard image is invalid or corrupted and could not be attached.",
+  "capacityAvailable": "Remaining",
+  "capacityCollapseDetails": "Hide details",
+  "capacityCompact": "Compact context",
+  "capacityCompacting": "Compacting…",
+  "capacityCompactingTooltip": "Compacting context…",
+  "capacityContextLabel": "Context",
+  "capacityExpandDetails": "Details",
+  "capacityOverBadge": "Over limit",
+  "composerLabel": "Message composer",
+  "composerPlaceholder": "Ask anything, or press Shift+Tab for Plan mode…",
+  "composerExpand": "Expand composer",
+  "composerCollapse": "Collapse composer",
+  "composerPlanMode": "Plan",
+  "composerPlanModeActive": "Plan mode active",
+  "composerPlanModeTooltip": "Plan mode active · Click or press Shift+Tab to exit",
+  "composerSendModeLabel": "Delivery mode",
+  "composerSendModeQueue": "Queue",
+  "composerSendModeQueueDesc": "Send after the current reply completes",
+  "composerSendModeSteer": "Steer",
+  "composerSendModeSteerDesc": "Deliver at the next safe checkpoint",
+  "composerSendModeInterrupt": "Interrupt",
+  "composerSendModeInterruptDesc": "Stop the current reply and send immediately",
+  "composerSendQueueAction": "Queue message",
+  "composerSendSteerAction": "Steer current run",
+  "composerSendInterruptAction": "Interrupt and send",
+  "@composerCompletionRemoveRef": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCompletionPopupLabel": "Completion suggestions",
+  "composerCompletionAll": "All",
+  "composerCompletionFiles": "Files & folders",
+  "composerCompletionFileCategory": "Files",
+  "composerCompletionFolderCategory": "Folders",
+  "composerCompletionEntities": "Entities",
+  "composerCompletionSkills": "Skills",
+  "composerCompletionCommands": "Commands",
+  "composerCompletionModels": "Models & channels",
+  "composerCompletionSessions": "Recent sessions",
+  "composerCompletionLoading": "Loading suggestions…",
+  "composerCompletionEmpty": "No matching items",
+  "composerCompletionVariantHint": "Tab variant",
+  "composerCompletionFolderDrillHint": "Tab open · Enter select",
+  "composerCompletionOpenFolder": "Open folder",
+  "composerCompletionRemoveRef": "Remove {label}",
+  "@composerAttachmentInspectImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRetry": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedDetails": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      },
+      "chars": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedInspect": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedRemove": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "composerDropFiles": "Drop files to attach",
+  "composerAttachmentInspectImage": "Inspect image {name}",
+  "composerAttachmentRemove": "Remove {name}",
+  "composerAttachmentRemoveTip": "Remove",
+  "composerAttachmentRetry": "Retry {name}",
+  "composerAttachmentDismissError": "Dismiss attachment notice",
+  "composerAttachmentPreparing": "Preparing attachments…",
+  "composerPastedTitle": "Pasted text",
+  "composerPastedDetails": "{lines} lines · {chars} chars",
+  "composerPastedInspect": "Preview pasted text ({lines} lines)",
+  "composerPastedRemove": "Remove pasted text ({lines} lines)",
+  "composerPastedRestore": "Restore to editor",
+  "composerPastedPopoverLabel": "Pasted text preview",
+  "@composerPinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerUnpinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerPlusMenuLabel": "More actions",
+  "composerPinAction": "Pin {label} to toolbar",
+  "composerUnpinAction": "Unpin {label} from toolbar",
+  "composerPermissionLabel": "Permission mode",
+  "composerModelLabel": "Model",
+  "composerModelSearch": "Search models…",
+  "composerEffortLabel": "Reasoning effort",
+  "composerExecLabel": "Session execution settings",
+  "composerExecFast": "Fast",
+  "composerExecFastOnHint": "Fast mode active · keeps current reasoning effort",
+  "composerExecFastUnsupported": "Fast mode is not available for this model",
+  "composerExecEffortHint": "Drag or use arrow keys to adjust reasoning depth",
+  "composerExecEffortUnsupported": "This model adjusts reasoning automatically",
+  "composerExecModelEmpty": "No matching models",
+  "composerExecSelectModel": "Select model",
+  "composerExecFavorites": "Favorites",
+  "composerExecAllProviders": "All providers",
+  "composerExecPinFavorite": "Favorite {label}",
+  "@composerExecPinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecUnpinFavorite": "Unfavorite {label}",
+  "@composerExecUnpinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderCount": "{count} models",
+  "@composerExecProviderCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderScrollUp": "Scroll providers up",
+  "composerExecProviderScrollDown": "Scroll providers down",
+  "composerExecSpeedLabel": "Speed tier",
+  "composerExecSpeedStandard": "Standard",
+  "composerExecSpeedUltrafast": "Ultrafast",
+  "composerExecUltrafastOnHint": "Ultrafast active · maximum token speed, keeps current reasoning effort",
+  "composerOrchLabel": "Queue",
+  "composerOrchSummary": "{turns}t · {messages}m",
+  "@composerOrchSummary": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchMore": "Manage queue and batch merge",
+  "composerOrchSteer": "Send immediately",
+  "composerOrchSteerBarrier": "Compact now",
+  "composerOrchCheckout": "Withdraw to edit",
+  "composerOrchCancelCheckout": "Cancel edit and restore",
+  "composerOrchSplit": "Split merged turn",
+  "composerOrchRemove": "Remove block",
+  "composerOrchTurnTitle": "Turn #{index}",
+  "@composerOrchTurnTitle": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSingleBadge": "Queued",
+  "composerOrchMergedBadge": "Merged · {count}",
+  "@composerOrchMergedBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBarrierTitle": "Compaction barrier",
+  "composerOrchBarrierBadge": "Hard barrier",
+  "composerOrchBarrierDesc": "Runs {label} after prior turns finish. Turns cannot merge across this gate.",
+  "@composerOrchBarrierDesc": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchMergedSeam": "Merged in same turn",
+  "composerOrchEditingPill": "Editing #{index}",
+  "@composerOrchEditingPill": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchEditingBanner": "Editing turn #{index}",
+  "@composerOrchEditingBanner": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchStashedHint": "Draft stashed",
+  "composerOrchCommitBtn": "Enter · Save",
+  "composerOrchCancelBtn": "Esc · Cancel",
+  "composerOrchOverviewTitle": "Queue overview · select to merge",
+  "composerOrchSelectedCount": "{count} selected",
+  "@composerOrchSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchMergeSelected": "Merge selected",
+  "composerOrchClearAll": "Clear all",
+  "composerOrchRejectBarrier": "Cannot merge across /compact barrier",
+  "composerDockScopeTooltip": "Select attachments and references for next send",
+  "composerDockScopeTitle": "Include in next send",
+  "composerDockToggleAll": "Toggle all",
+  "composerDockDone": "Done",
+  "taskMonitorTitle": "Background tasks",
+  "taskMonitorEmpty": "No background tasks",
+  "taskMonitorRunningCount": "{running} running",
+  "@taskMonitorRunningCount": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorTotalCount": "{total} tasks",
+  "@taskMonitorTotalCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorRunningOfTotal": "{running} running · {total} total",
+  "@taskMonitorRunningOfTotal": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorWaitingCount": "{waiting} waiting",
+  "@taskMonitorWaitingCount": {
+    "placeholders": {
+      "waiting": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorFailedCount": "{failed} failed",
+  "@taskMonitorFailedCount": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorStatusRunning": "Running",
+  "taskMonitorStatusWaiting": "Waiting",
+  "taskMonitorStatusCompleted": "Completed",
+  "taskMonitorStatusFailed": "Failed",
+  "taskMonitorStatusCanceled": "Canceled",
+  "taskMonitorKindCommand": "Command",
+  "taskMonitorKindAgent": "Subagent",
+  "taskMonitorKindBuild": "Build",
+  "taskMonitorKindSchedule": "Schedule",
+  "taskMonitorActionOpen": "View output: {title}",
+  "@taskMonitorActionOpen": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorActionStop": "Stop task: {title}",
+  "@taskMonitorActionStop": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorActionDismiss": "Dismiss task: {title}",
+  "@taskMonitorActionDismiss": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorClearFinished": "Clear finished",
+  "taskMonitorExpandAll": "View all in sidebar",
+  "taskMonitorClose": "Close background tasks",
+  "taskMonitorRowAccessible": "{title}, {kind}, {status}",
+  "@taskMonitorRowAccessible": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "composerGoalLabel": "Goal",
+  "composerGoalStatusActive": "Active",
+  "composerGoalStatusPaused": "Paused",
+  "composerGoalStatusCompleted": "Completed",
+  "composerGoalStatusStopped": "Stopped",
+  "composerGoalPause": "Pause",
+  "composerGoalResume": "Resume",
+  "composerGoalCancel": "Cancel goal",
+  "composerGoalClear": "Clear",
+  "composerGoalClose": "Close goal panel",
+  "composerGoalMetricElapsed": "Elapsed",
+  "composerGoalMetricRounds": "Rounds",
+  "composerGoalMetricUsage": "Usage",
+  "composerGoalBudgetLabel": "Budget"
 }

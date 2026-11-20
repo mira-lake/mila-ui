@@ -1194,5 +1194,365 @@
   "settingsPinnedShort": "已固定",
   "settingsModified": "已修改",
   "settingsExpand": "展开",
-  "settingsCollapse": "收起"
+  "settingsCollapse": "收起",
+  "dropzoneFoldersUnsupported": "暂不支持添加文件夹，请选择具体文件。",
+  "dropzoneInvalidClipboardImage": "剪贴板图片无效或已损坏，无法添加。",
+  "capacityAvailable": "剩余可用",
+  "capacityCollapseDetails": "收起明细",
+  "capacityCompact": "压缩上下文",
+  "capacityCompacting": "压缩中…",
+  "capacityCompactingTooltip": "正在压缩上下文…",
+  "capacityContextLabel": "上下文",
+  "capacityExpandDetails": "展开明细",
+  "capacityOverBadge": "已超窗",
+  "composerLabel": "消息输入框",
+  "composerPlaceholder": "输入消息，或按 Shift+Tab 切换规划模式…",
+  "composerExpand": "展开输入框",
+  "composerCollapse": "收起输入框",
+  "composerPlanMode": "规划",
+  "composerPlanModeActive": "规划模式已开启",
+  "composerPlanModeTooltip": "规划模式已开启 · 点击或按 Shift+Tab 退出",
+  "composerSendModeLabel": "发送方式",
+  "composerSendModeQueue": "排队",
+  "composerSendModeQueueDesc": "等当前回复完成后发送",
+  "composerSendModeSteer": "补充本轮",
+  "composerSendModeSteerDesc": "在下一个安全节点插入本轮执行",
+  "composerSendModeInterrupt": "打断并发送",
+  "composerSendModeInterruptDesc": "停止当前回复并立即发送",
+  "composerSendQueueAction": "排队发送",
+  "composerSendSteerAction": "补充本轮",
+  "composerSendInterruptAction": "打断并发送",
+  "@composerCompletionRemoveRef": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCompletionPopupLabel": "补全候选项",
+  "composerCompletionAll": "全部",
+  "composerCompletionFiles": "文件与目录",
+  "composerCompletionFileCategory": "文件",
+  "composerCompletionFolderCategory": "文件夹",
+  "composerCompletionEntities": "实体引用",
+  "composerCompletionSkills": "技能",
+  "composerCompletionCommands": "斜杠命令",
+  "composerCompletionModels": "模型与通道",
+  "composerCompletionSessions": "最近会话",
+  "composerCompletionLoading": "正在加载候选…",
+  "composerCompletionEmpty": "无匹配项",
+  "composerCompletionVariantHint": "Tab 切换档位",
+  "composerCompletionFolderDrillHint": "Tab 展开目录 · Enter 选中",
+  "composerCompletionOpenFolder": "展开目录",
+  "composerCompletionRemoveRef": "移除 {label}",
+  "@composerAttachmentInspectImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRetry": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedDetails": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      },
+      "chars": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedInspect": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedRemove": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "composerDropFiles": "松开以添加文件到输入框",
+  "composerAttachmentInspectImage": "查看图片 {name}",
+  "composerAttachmentRemove": "移除 {name}",
+  "composerAttachmentRemoveTip": "移除",
+  "composerAttachmentRetry": "重试 {name}",
+  "composerAttachmentDismissError": "关闭附件提示",
+  "composerAttachmentPreparing": "正在准备附件…",
+  "composerPastedTitle": "粘贴文本",
+  "composerPastedDetails": "{lines} 行 · {chars} 字符",
+  "composerPastedInspect": "预览粘贴文本（{lines} 行）",
+  "composerPastedRemove": "移除粘贴文本（{lines} 行）",
+  "composerPastedRestore": "展开到输入框",
+  "composerPastedPopoverLabel": "粘贴文本预览",
+  "@composerPinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerUnpinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerPlusMenuLabel": "更多操作",
+  "composerPinAction": "将 {label} 钉选到工具栏",
+  "composerUnpinAction": "取消钉选 {label}",
+  "composerPermissionLabel": "权限模式",
+  "composerModelLabel": "模型",
+  "composerModelSearch": "搜索模型…",
+  "composerEffortLabel": "思考等级",
+  "composerExecLabel": "会话执行设置",
+  "composerExecFast": "Fast",
+  "composerExecFastOnHint": "Fast 加速已开启 · 保持当前思考深度",
+  "composerExecFastUnsupported": "当前模型不支持 Fast 加速",
+  "composerExecEffortHint": "拖动或按方向键调节当前会话推理深度",
+  "composerExecEffortUnsupported": "该模型自动推理 · 无需调节思考等级",
+  "composerExecModelEmpty": "未找到匹配模型",
+  "composerExecSelectModel": "选择模型",
+  "composerExecFavorites": "常用收藏",
+  "composerExecAllProviders": "全部渠道",
+  "composerExecPinFavorite": "收藏 {label}",
+  "@composerExecPinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecUnpinFavorite": "取消收藏 {label}",
+  "@composerExecUnpinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderCount": "{count} 个模型",
+  "@composerExecProviderCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderScrollUp": "向上滚动服务商",
+  "composerExecProviderScrollDown": "向下滚动服务商",
+  "composerExecSpeedLabel": "速度档位",
+  "composerExecSpeedStandard": "Standard",
+  "composerExecSpeedUltrafast": "Ultrafast",
+  "composerExecUltrafastOnHint": "Ultrafast 极速档已开启 · 极速输出，保持当前思考深度",
+  "composerOrchLabel": "编排",
+  "composerOrchSummary": "{turns}轮·{messages}条",
+  "@composerOrchSummary": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchMore": "管理编排与勾选范围合并",
+  "composerOrchSteer": "立即补充发送",
+  "composerOrchSteerBarrier": "立即触发压缩",
+  "composerOrchCheckout": "撤回至输入框修改",
+  "composerOrchCancelCheckout": "取消修改并归位",
+  "composerOrchSplit": "拆分为独立方块",
+  "composerOrchRemove": "删除方块",
+  "composerOrchTurnTitle": "第 {index} 轮待发内容",
+  "@composerOrchTurnTitle": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSingleBadge": "独立待发",
+  "composerOrchMergedBadge": "同轮合并 · {count}条",
+  "@composerOrchMergedBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBarrierTitle": "上下文压缩闸门",
+  "composerOrchBarrierBadge": "硬屏障",
+  "composerOrchBarrierDesc": "左侧轮次全部完成后自动执行 {label}，前后轮次不会跨闸门合并。",
+  "@composerOrchBarrierDesc": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchMergedSeam": "同轮合并发送",
+  "composerOrchEditingPill": "编辑中 #{index}",
+  "@composerOrchEditingPill": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchEditingBanner": "正在修改第 {index} 轮",
+  "@composerOrchEditingBanner": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchStashedHint": "已暂存原草稿",
+  "composerOrchCommitBtn": "Enter 归位",
+  "composerOrchCancelBtn": "Esc 取消",
+  "composerOrchOverviewTitle": "编排总览 · 勾选范围批量合并",
+  "composerOrchSelectedCount": "已选 {count}",
+  "@composerOrchSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchMergeSelected": "合并所选",
+  "composerOrchClearAll": "清空编排",
+  "composerOrchRejectBarrier": "不能跨越 /compact 闸门合并",
+  "composerDockScopeTooltip": "勾选本次发送携带的附件与引用",
+  "composerDockScopeTitle": "本次发送携带范围",
+  "composerDockToggleAll": "全选 / 反选",
+  "composerDockDone": "完成",
+  "taskMonitorTitle": "后台任务",
+  "taskMonitorEmpty": "暂无后台任务",
+  "taskMonitorRunningCount": "{running} 项运行中",
+  "@taskMonitorRunningCount": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorTotalCount": "{total} 项任务",
+  "@taskMonitorTotalCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorRunningOfTotal": "{running} 运行中 · 共 {total} 项",
+  "@taskMonitorRunningOfTotal": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorWaitingCount": "{waiting} 项待确认",
+  "@taskMonitorWaitingCount": {
+    "placeholders": {
+      "waiting": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorFailedCount": "{failed} 项失败",
+  "@taskMonitorFailedCount": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorStatusRunning": "运行中",
+  "taskMonitorStatusWaiting": "待确认",
+  "taskMonitorStatusCompleted": "已完成",
+  "taskMonitorStatusFailed": "失败",
+  "taskMonitorStatusCanceled": "已取消",
+  "taskMonitorKindCommand": "命令",
+  "taskMonitorKindAgent": "子代理",
+  "taskMonitorKindBuild": "构建",
+  "taskMonitorKindSchedule": "定时任务",
+  "taskMonitorActionOpen": "查看输出：{title}",
+  "@taskMonitorActionOpen": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorActionStop": "停止任务：{title}",
+  "@taskMonitorActionStop": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorActionDismiss": "移除任务：{title}",
+  "@taskMonitorActionDismiss": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorClearFinished": "清理已完成",
+  "taskMonitorExpandAll": "在侧栏查看全部",
+  "taskMonitorClose": "关闭后台任务",
+  "taskMonitorRowAccessible": "{title}，{kind}，{status}",
+  "@taskMonitorRowAccessible": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "composerGoalLabel": "目标",
+  "composerGoalStatusActive": "进行中",
+  "composerGoalStatusPaused": "已暂停",
+  "composerGoalStatusCompleted": "已完成",
+  "composerGoalStatusStopped": "已中止",
+  "composerGoalPause": "暂停",
+  "composerGoalResume": "继续",
+  "composerGoalCancel": "取消目标",
+  "composerGoalClear": "清除",
+  "composerGoalClose": "关闭目标面板",
+  "composerGoalMetricElapsed": "耗时",
+  "composerGoalMetricRounds": "轮次",
+  "composerGoalMetricUsage": "消耗",
+  "composerGoalBudgetLabel": "预算"
 }

@@ -1,0 +1,610 @@
+package composer
+
+import (
+	"strings"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/textarea"
+)
+
+type composerLayoutState struct {
+	narrow    bool
+	narrowSet bool
+}
+
+// Composer renders the native AI message composer shell around caller-retained
+// state. Set c.Key before calling and keep state per object and window. The
+// returned container is valid only during this build.
+//
+// Composer owns no request execution, history storage, file upload or audio
+// capture. Keyboard submission respects active IME composition; empty drafts
+// never invoke OnStop. Slot callbacks build synchronously without retaining
+// Elements.
+func Composer(c *ui.Context, state *State, o Options) ui.Element {
+	root := ui.Column(c).FillWidth().MinWidth(0)
+	if o.MaxWidth > 0 {
+		root.MaxWidth(o.MaxWidth)
+	}
+	if state == nil {
+		state = ui.Local(root, "composer-fallback-state", func() State { return State{} })
+	}
+
+	status := normalizeStatus(o.Status)
+	mode := normalizeSendMode(state.SendMode)
+	state.SendMode = mode
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	svc := c.Services()
+
+	files, viewer := syncAttachments(c, state, o)
+	preparing := composerAttachmentsPreparing(o, files)
+	draftEmpty := composerDraftEmpty(state, state.Text, o, files)
+
+	// Reconcile tracked references against any external text edits before building the editor.
+	if state.Text != state.lastText {
+		state.reconcileRefsWithCaret(-1)
+	}
+
+	// Exit prompt-history traversal if the draft diverged or history shrank.
+	if state.historyActive && (state.Text != state.historyRecalled || state.historyIndex < 0 || state.historyIndex >= len(state.History)) {
+		state.ResetHistoryNavigation()
+	}
+
+	layout := ui.Local(root, "composer-layout", func() composerLayoutState { return composerLayoutState{} })
+	width := root.Bounds().W
+	if width <= 0 {
+		if o.MaxWidth > 0 {
+			width = o.MaxWidth
+		} else {
+			width, _ = c.Size()
+		}
+	}
+	narrow := width > 0 && width <= composerNarrowThreshold
+	if !layout.narrowSet || layout.narrow != narrow {
+		prevSet := layout.narrowSet
+		layout.narrow = narrow
+		layout.narrowSet = true
+		if prevSet {
+			c.Invalidate()
+		}
+	}
+
+	focused := state.editorHandle.Focused(c)
+	palette := resolveComposerPalette(c.Theme(), focused, state.PlanMode, o.Disabled)
+
+	minLines := o.MinLines
+	if minLines <= 0 {
+		minLines = composerDefaultMinLines
+	}
+	maxLines := o.MaxLines
+	if maxLines <= 0 {
+		maxLines = composerDefaultMaxLines
+	}
+	maxLines = max(minLines, maxLines)
+
+	expandedHeight := o.ExpandedHeight
+	if expandedHeight <= 0 {
+		expandedHeight = composerDefaultExpanded
+	}
+
+	label := o.Label
+	if label == "" {
+		label = i18n.Text(c, "composerLabel", nil)
+	}
+	placeholder := o.Placeholder
+	if placeholder == "" {
+		placeholder = i18n.Text(c, "composerPlaceholder", nil)
+	}
+
+	submitText := func(text string, explicitMode *SendMode) bool {
+		if o.Disabled || o.ReadOnly {
+			return false
+		}
+		if o.Orchestration.Enabled && state.HasActiveCheckout() {
+			state.Text = text
+			state.reconcileRefsWithCaret(-1)
+			if state.CommitCheckout() {
+				if o.Orchestration.OnChange != nil {
+					o.Orchestration.OnChange()
+				}
+				return true
+			}
+			return false
+		}
+		if status == StatusSubmitting || o.OnSubmit == nil {
+			return false
+		}
+		if composerAttachmentsPreparing(o, files) {
+			return false
+		}
+		if composerDraftEmpty(state, text, o, files) {
+			return false
+		}
+		state.Text = text
+		state.reconcileRefsWithCaret(-1)
+		var fileSummaries []dropzone.ItemSummary
+		var readData func(string) ([]byte, bool)
+		if o.Attachments.Enabled && files != nil {
+			if files.Len() > 0 {
+				fileSummaries = files.Summaries()
+			}
+			activeFiles := files
+			readData = func(id string) ([]byte, bool) {
+				return activeFiles.ItemData(id)
+			}
+		}
+		sendMode := normalizeSendMode(state.SendMode)
+		if explicitMode != nil {
+			sendMode = normalizeSendMode(*explicitMode)
+		}
+		o.OnSubmit(SubmitEvent{
+			Text:             text,
+			Mode:             sendMode,
+			PlanMode:         state.PlanMode,
+			References:       toPublicReferences(state.refs),
+			Attachments:      fileSummaries,
+			PastedSnippets:   state.PastedSnippets(),
+			DraftAttachments: state.IncludedDraftAttachments(),
+			attachmentData:   readData,
+		})
+		return true
+	}
+
+	root.Children(func() {
+		if o.Orchestration.Enabled && o.Orchestration.Placement == OrchestrationAboveTopTray {
+			renderOrchestrationRail(c, state, o, palette, false, reduced)
+		}
+		if o.TopTray != nil {
+			c.Key("top-tray")
+			ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+				o.TopTray(c)
+			})
+		}
+
+		padTop, padX, padBottom := float32(10), float32(14), float32(10)
+		if narrow {
+			padTop, padX, padBottom = 8, 10, 8
+		}
+		c.Key("card")
+		card := ui.Column(c).FillWidth().MinWidth(0).
+			Padding(padTop, padX, padBottom, padX).Gap(8).
+			Radius(composerCardRadius).
+			Background(palette.surface).
+			Border(1, palette.border).
+			Shadow(0, palette.shadowOffsetY, palette.shadowBlur, 0, palette.shadow)
+		if o.Disabled {
+			card.Opacity(.6)
+		}
+
+		if o.Attachments.Enabled && !o.Disabled && !o.ReadOnly && files != nil {
+			dragging := card.FileDragOver()
+			state.dragActive = dragging
+			if dragging {
+				card.Border(1, palette.dropVeilBorder)
+			}
+			if dropped := card.DroppedFiles(); len(dropped) > 0 {
+				files.EnqueuePaths(svc, dropped)
+			}
+			if !c.FocusTakesText() && (card.Hovered() || card.FocusWithin()) &&
+				c.Shortcut(ui.Cmd, ui.KeyV) && !c.ShortcutRepeated() &&
+				files.HasClipboardAttachment(svc, false) {
+				files.PasteClipboard(svc, false)
+			}
+			preparing = composerAttachmentsPreparing(o, files)
+			draftEmpty = composerDraftEmpty(state, state.Text, o, files)
+		} else {
+			state.dragActive = false
+		}
+
+		var session completionSession
+		armedRefIdx := -1
+		card.Children(func() {
+			if o.Orchestration.Enabled && o.Orchestration.Placement == OrchestrationInsideCardTop {
+				renderOrchestrationRail(c, state, o, palette, true, reduced)
+			}
+			renderCheckoutBanner(c, state, o)
+
+			if o.Header != nil {
+				c.Key("header")
+				ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+					o.Header(c)
+				})
+			}
+
+			renderAttachmentErrorRow(c, state, files, o)
+
+			c.Key("editor-region")
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
+				c.Key("editor-wrap")
+				editorWrap := ui.Column(c).Grow(1).MinWidth(0).Padding(3, 0, 0, 0)
+				if state.Expanded && !o.DisableExpand {
+					editorWrap.Height(expandedHeight)
+				}
+				editorWrap.Children(func() {
+					c.Key("editor")
+					editor := textarea.TextArea(c, &state.Text, textarea.TextAreaOptions{
+						Label:       label,
+						Placeholder: placeholder,
+						MinLines:    minLines,
+						MaxLines:    maxLines,
+						Disabled:    o.Disabled,
+						ReadOnly:    o.ReadOnly,
+						Borderless:  true,
+						FillHeight:  state.Expanded && !o.DisableExpand,
+					}).Bind(&state.editorHandle).TrackLines(&state.editorLines)
+
+					if state.pendingFocusEditor {
+						state.pendingFocusEditor = false
+						if !o.Disabled {
+							state.editorHandle.Focus(c)
+						}
+					}
+
+					selStart, selEnd := editor.TextSelection()
+					if state.Text != state.lastText {
+						caret := -1
+						if selStart == selEnd {
+							caret = selEnd
+						}
+						state.reconcileRefsWithCaret(caret)
+						if state.historyActive && state.Text != state.historyRecalled {
+							state.ResetHistoryNavigation()
+						}
+					}
+					if state.hasPendingSel {
+						total := utf8.RuneCountInString(state.Text)
+						start := min(max(0, state.pendingSelStart), total)
+						end := min(max(0, state.pendingSelEnd), total)
+						editor.SetTextSelection(start, end)
+						selStart, selEnd = min(start, end), max(start, end)
+						state.hasPendingSel = false
+					}
+
+					if ranges := buildHighlightRanges(state.Text, state.refs, o.Completion.Items, state.selectedCommand, palette); len(ranges) > 0 {
+						editor.TextRanges(ranges...)
+					}
+
+					composing := editor.Composing()
+					editorFocused := editor.Focused() && c.WindowActive()
+					buildText := state.Text
+					if editorFocused && !composing && !o.Disabled && !o.ReadOnly {
+						armedRefIdx = selectedTrackedRefIndex(state.refs, selStart, selEnd)
+					}
+					session = resolveCompletionSession(state, o, selStart, selEnd, composing, editorFocused)
+
+					editor.OnChange(func() {
+						state.reconcileRefsWithCaret(-1)
+						if state.historyActive && state.Text != state.historyRecalled {
+							state.ResetHistoryNavigation()
+						}
+					})
+					editor.OnTextKey(func(k ui.TextKey) bool {
+						if textKeyComposing(k, composing) {
+							if k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) {
+								return true
+							}
+							return false
+						}
+						if handleAttachmentPasteKey(k, svc, files, o) {
+							return true
+						}
+						if handleCompletionKey(k, state, o, session) {
+							return true
+						}
+						if handleAtomicRefDeleteKey(k, state, o, selStart, selEnd) {
+							return true
+						}
+						return handleTextKey(k, state, o, status, buildText, selStart, selEnd, submitText)
+					})
+					if o.Attachments.Enabled {
+						editor.OnPaste(func(pasted string) bool {
+							return handleEditorPaste(pasted, svc, state, files, o)
+						})
+					}
+					if o.OnEditor != nil {
+						o.OnEditor(editor)
+					}
+				})
+
+				if !o.DisableExpand {
+					renderExpandButton(c, state, o, reduced)
+				}
+			})
+
+			renderLeadingCommandHint(c, state, o, session, palette)
+
+			buildToolbar(c, state, files, viewer, armedRefIdx, o, status, mode, draftEmpty, preparing, palette, narrow, reduced, func() {
+				submitText(state.Text, nil)
+			})
+
+			if state.pendingFocusID != "" {
+				state.pendingFocusID = ""
+				if !o.Disabled {
+					state.editorHandle.Focus(c)
+				}
+			}
+			renderCardDropVeil(c, state, o, palette, reduced)
+		})
+
+		renderCompletionPopup(c, card, state, o, session, palette)
+
+		if o.Attachments.Enabled && viewer != nil {
+			c.Key("attachment-image-viewer")
+			imageviewer.Viewer(c, viewer, imageviewer.Options{
+				Appearance:   o.Appearance,
+				ReduceMotion: reduced,
+			})
+		}
+
+		if o.Footer != nil {
+			footerPadX := float32(14)
+			if narrow {
+				footerPadX = 10
+			}
+			c.Key("footer")
+			ui.Row(c).FillWidth().MinWidth(0).Padding(6, footerPadX, 0, footerPadX).
+				AlignItems(ui.Center).Gap(8).Children(func() {
+				o.Footer(c)
+			})
+		}
+	})
+
+	return root
+}
+
+func renderExpandButton(c *ui.Context, state *State, o Options, reduced bool) {
+	icon := icons.Maximize2()
+	tip := i18n.Text(c, "composerExpand", nil)
+	if state.Expanded {
+		icon = icons.Minimize2()
+		tip = i18n.Text(c, "composerCollapse", nil)
+	}
+	c.Key("expand-toggle")
+	b := button.IconButton(c, tip, icon, button.ButtonStyle{
+		Variant:      button.Quiet,
+		Size:         button.Small,
+		IconOnly:     true,
+		Disabled:     o.Disabled,
+		ReduceMotion: reduced,
+	}).Tooltip(tip).KeepFocus()
+	if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
+		b.TextColor(c.Theme().TextMuted.Alpha(.75))
+	}
+	if !o.Disabled {
+		b.OnClick(func() {
+			state.Expanded = !state.Expanded
+			if o.OnExpandedChange != nil {
+				o.OnExpandedChange(state.Expanded)
+			}
+		})
+	}
+}
+
+func textKeyComposing(k ui.TextKey, composing bool) bool {
+	if live, ok := any(k).(interface{ Composing() bool }); ok {
+		return live.Composing()
+	}
+	return composing
+}
+
+func handleTextKey(
+	k ui.TextKey,
+	state *State,
+	o Options,
+	status Status,
+	buildText string,
+	selStart, selEnd int,
+	submitText func(string, *SendMode) bool,
+) bool {
+	if k.Key == ui.KeyTab && k.Mods == ui.Shift {
+		if o.Disabled || o.ReadOnly {
+			return false
+		}
+		state.PlanMode = !state.PlanMode
+		if o.OnPlanModeChange != nil {
+			o.OnPlanModeChange(state.PlanMode)
+		}
+		return true
+	}
+
+	if k.Key == ui.KeyEscape && k.Mods == 0 {
+		if o.Voice.Enabled && (o.Voice.Phase == recorder.Recording || o.Voice.Phase == recorder.Processing) && o.Voice.OnCancel != nil && !o.Disabled {
+			o.Voice.OnCancel()
+			return true
+		}
+		if o.Orchestration.Enabled && state.HasActiveCheckout() && !o.Disabled && !o.ReadOnly {
+			if state.CancelCheckout() {
+				k.SetText(state.Text)
+				if o.Orchestration.OnChange != nil {
+					o.Orchestration.OnChange()
+				}
+				return true
+			}
+		}
+		if !o.Disabled && !o.ReadOnly && k.Text() == state.Text {
+			effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
+			if armed := selectedTrackedRefIndex(state.refs, effStart, effEnd); armed >= 0 {
+				state.setPendingCaret(refEscapeCaret(state.Text, state.refs[armed]))
+				return true
+			}
+		}
+		return false
+	}
+
+	if isSteerShortcutKey(k, o) && !state.HasActiveCheckout() {
+		current := k.Text()
+		if state.historyActive && current != state.historyRecalled {
+			state.ResetHistoryNavigation()
+		}
+		steer := SendModeSteer
+		if submitText(current, &steer) && state.Text != current {
+			k.SetText(state.Text)
+		}
+		return true
+	}
+
+	if isSubmitKey(k, o.SubmitShortcut) || (o.Orchestration.Enabled && state.HasActiveCheckout() && k.Key == ui.KeyEnter && k.Mods == 0) {
+		current := k.Text()
+		if state.historyActive && current != state.historyRecalled {
+			state.ResetHistoryNavigation()
+		}
+		if submitText(current, nil) && state.Text != current {
+			k.SetText(state.Text)
+		}
+		return true
+	}
+
+	if k.Mods == 0 && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
+		return handleHistoryKey(k, state, o, buildText, selStart, selEnd)
+	}
+
+	_ = status
+	return false
+}
+
+func isSubmitKey(k ui.TextKey, shortcut SubmitShortcut) bool {
+	if k.Key != ui.KeyEnter {
+		return false
+	}
+	switch shortcut {
+	case SubmitEnter:
+		return k.Mods == 0
+	default:
+		hasMod := k.Mods&(ui.Ctrl|ui.Super) != 0
+		noOther := k.Mods&(ui.Shift|ui.Alt) == 0
+		return hasMod && noOther
+	}
+}
+
+func handleHistoryKey(k ui.TextKey, state *State, o Options, buildText string, selStart, selEnd int) bool {
+	if o.Disabled || o.ReadOnly || len(state.History) == 0 {
+		return false
+	}
+	current := k.Text()
+	if current != buildText {
+		return false
+	}
+	if state.historyActive && current != state.historyRecalled {
+		state.ResetHistoryNavigation()
+	}
+
+	caretStart, caretEnd := effectiveEditorSelection(state, selStart, selEnd)
+	if caretStart != caretEnd {
+		return false
+	}
+
+	if k.Key == ui.KeyUp {
+		if !state.historyActive {
+			if current != "" && !isOnFirstVisualLine(current, caretStart, &state.editorLines) {
+				return false
+			}
+			state.Text = current
+			state.reconcileRefsWithCaret(caretStart)
+			state.historyScratch = current
+			state.historyScratchRefs = composercore.CloneTrackedRefs(state.refs)
+			state.historyActive = true
+			state.historyIndex = len(state.History) - 1
+		} else {
+			if state.historyIndex == 0 {
+				if !isOnFirstVisualLine(current, caretStart, &state.editorLines) {
+					return false
+				}
+				return true
+			}
+			if !isOnFirstVisualLine(current, caretStart, &state.editorLines) && caretStart != utf8.RuneCountInString(current) {
+				return false
+			}
+			state.historyIndex--
+		}
+		recalled := state.History[state.historyIndex]
+		state.historyRecalled = recalled
+		state.Text = recalled
+		state.lastText = recalled
+		state.refs = nil
+		k.SetText(recalled)
+		state.setPendingCaret(utf8.RuneCountInString(recalled))
+		return true
+	}
+
+	// ArrowDown only applies while actively navigating history.
+	if !state.historyActive {
+		return false
+	}
+	if !isOnLastVisualLine(current, caretStart, &state.editorLines) {
+		return false
+	}
+	if state.historyIndex+1 < len(state.History) {
+		state.historyIndex++
+		recalled := state.History[state.historyIndex]
+		state.historyRecalled = recalled
+		state.Text = recalled
+		state.lastText = recalled
+		state.refs = nil
+		k.SetText(recalled)
+		state.setPendingCaret(utf8.RuneCountInString(recalled))
+		return true
+	}
+	scratch := state.historyScratch
+	scratchRefs := composercore.CloneTrackedRefs(state.historyScratchRefs)
+	state.ResetHistoryNavigation()
+	state.Text = scratch
+	state.lastText = scratch
+	state.refs = composercore.ValidateRefs(scratch, scratchRefs)
+	k.SetText(scratch)
+	state.setPendingCaret(utf8.RuneCountInString(scratch))
+	return true
+}
+
+func runeByteOffset(s string, runeIdx int) int {
+	if runeIdx <= 0 {
+		return 0
+	}
+	count := 0
+	for i := range s {
+		if count == runeIdx {
+			return i
+		}
+		count++
+	}
+	return len(s)
+}
+
+func isOnFirstVisualLine(s string, runeIdx int, lines *ui.TextLines) bool {
+	if strings.Contains(s[:runeByteOffset(s, runeIdx)], "\n") {
+		return false
+	}
+	if runeIdx <= 0 {
+		return true
+	}
+	if lines != nil && lines.Count() > 0 {
+		if rows := lines.Rows(0); len(rows) > 1 {
+			return runeIdx < rows[1]
+		}
+	}
+	return true
+}
+
+func isOnLastVisualLine(s string, runeIdx int, lines *ui.TextLines) bool {
+	if strings.Contains(s[runeByteOffset(s, runeIdx):], "\n") {
+		return false
+	}
+	if lines != nil && lines.Count() > 0 {
+		lastPara := lines.Count() - 1
+		if rows := lines.Rows(lastPara); len(rows) > 1 {
+			lastNL := strings.LastIndexByte(s, '\n')
+			paraStartRune := 0
+			if lastNL >= 0 {
+				paraStartRune = utf8.RuneCountInString(s[:lastNL+1])
+			}
+			return runeIdx-paraStartRune >= rows[len(rows)-1]
+		}
+	}
+	return true
+}

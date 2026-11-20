@@ -1,0 +1,427 @@
+package gallery
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"math"
+	"strings"
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const composerAttachmentsID = "composer-attachments"
+
+const composerAttachmentsInitialLog = `2026-04-12T08:14:22Z ERROR router/retry: attempt 4/4 failed (upstream 503)
+goroutine 84 [running]:
+example.com/demo/router/internal/router.(*Client).DoWithBackoff(0xc0002b8100, {0x120a3c0, 0xc0001e4090}, 0xc00031c200)
+	/app/demo/router/internal/router/retry.go:142 +0x318
+example.com/demo/router/internal/router.(*Client).Dispatch(0xc0002b8100, {0x120a3c0, 0xc0001e4090}, {0xc000490040, 0x1a})
+	/app/demo/router/internal/router/dispatch.go:88 +0x194
+example.com/demo/router/internal/stream.(*Session).sendTurn(0xc000210480, {0x120a3c0, 0xc0001e4090}, 0xc0002c86c0)
+	/app/demo/router/internal/stream/session.go:211 +0x24c
+example.com/demo/router/internal/stream.(*Session).Run(0xc000210480, {0x120a3c0, 0xc0001e4090})
+	/app/demo/router/internal/stream/session.go:104 +0xd8
+created by example.com/demo/router/internal/server.(*Server).HandleStream in goroutine 51
+	/app/demo/router/internal/server/stream.go:67 +0x1d2
+upstream: edge-02.example.test · request_id: req_01js9v7k4c9x · backoff_ms: 1600
+retry_budget_remaining: 0 · fallback_pool: exhausted`
+
+const composerAttachmentsExtraLog = `=== RUN   TestRouterRetryBackoffCeiling
+    retry_test.go:88: attempt 1 elapsed=52ms expected<=60ms
+    retry_test.go:88: attempt 2 elapsed=108ms expected<=120ms
+    retry_test.go:88: attempt 3 elapsed=219ms expected<=240ms
+    retry_test.go:94: attempt 4 skipped jitter window: got 0ms want [320ms..480ms]
+    retry_test.go:101: final upstream status=503 retries_used=3 budget=4
+    retry_test.go:107: circuit breaker half-open probes=0
+    retry_test.go:112: queue depth at failure=19 active_streams=12
+    retry_test.go:118: transport reuse_count=41 tls_handshakes=2
+    retry_test.go:124: trace_id=tr_88a41f92c01b span=retry.backoff
+--- FAIL: TestRouterRetryBackoffCeiling (0.38s)
+FAIL`
+
+var (
+	composerAttachmentsPNGOnce sync.Once
+	composerAttachmentsPNGData []byte
+)
+
+func composerAttachmentsChartPNG() []byte {
+	composerAttachmentsPNGOnce.Do(func() {
+		const w, h = 320, 200
+		img := image.NewNRGBA(image.Rect(0, 0, w, h))
+		bgTop := color.NRGBA{R: 18, G: 22, B: 30, A: 255}
+		bgBot := color.NRGBA{R: 12, G: 15, B: 22, A: 255}
+		grid := color.NRGBA{R: 38, G: 46, B: 60, A: 255}
+		header := color.NRGBA{R: 26, G: 31, B: 42, A: 255}
+		accent := color.NRGBA{R: 72, G: 166, B: 255, A: 255}
+		accentFill := color.NRGBA{R: 32, G: 66, B: 108, A: 255}
+		peak := color.NRGBA{R: 255, G: 138, B: 92, A: 255}
+
+		for y := 0; y < h; y++ {
+			t := float64(y) / float64(h-1)
+			c := color.NRGBA{
+				R: uint8(float64(bgTop.R)*(1-t) + float64(bgBot.R)*t),
+				G: uint8(float64(bgTop.G)*(1-t) + float64(bgBot.G)*t),
+				B: uint8(float64(bgTop.B)*(1-t) + float64(bgBot.B)*t),
+				A: 255,
+			}
+			if y < 28 {
+				c = header
+			}
+			for x := 0; x < w; x++ {
+				img.SetNRGBA(x, y, c)
+			}
+		}
+
+		// Subtle horizontal and vertical chart gridlines.
+		for gy := 56; gy < h-20; gy += 32 {
+			for x := 20; x < w-20; x++ {
+				img.SetNRGBA(x, gy, grid)
+			}
+		}
+		for gx := 44; gx < w-20; gx += 48 {
+			for y := 40; y < h-24; y++ {
+				img.SetNRGBA(gx, y, grid)
+			}
+		}
+
+		// Header status dots.
+		dots := []color.NRGBA{
+			{R: 235, G: 96, B: 90, A: 255},
+			{R: 238, G: 185, B: 74, A: 255},
+			{R: 76, G: 196, B: 122, A: 255},
+		}
+		for i, dc := range dots {
+			cx, cy := 18+i*14, 14
+			for dy := -3; dy <= 3; dy++ {
+				for dx := -3; dx <= 3; dx++ {
+					if dx*dx+dy*dy <= 9 {
+						img.SetNRGBA(cx+dx, cy+dy, dc)
+					}
+				}
+			}
+		}
+
+		// Latency curve with shaded fill under curve and spike highlight.
+		const left, right, baseY = 20, w - 20, h - 24
+		for x := left; x < right; x++ {
+			u := float64(x-left) / float64(right-left)
+			wave := 112.0 - 24.0*math.Sin(u*math.Pi*2.3) - 10.0*math.Cos(u*math.Pi*6.1)
+			spike := 46.0 * math.Exp(-math.Pow((u-0.68)/0.075, 2))
+			cy := int(math.Round(wave - spike))
+			if cy < 42 {
+				cy = 42
+			}
+			if cy > baseY-2 {
+				cy = baseY - 2
+			}
+			for y := cy + 1; y < baseY; y++ {
+				blend := float64(y-cy) / float64(baseY-cy)
+				cur := img.NRGBAAt(x, y)
+				alpha := 0.36 * (1 - blend)
+				img.SetNRGBA(x, y, color.NRGBA{
+					R: uint8(float64(cur.R)*(1-alpha) + float64(accentFill.R)*alpha),
+					G: uint8(float64(cur.G)*(1-alpha) + float64(accentFill.G)*alpha),
+					B: uint8(float64(cur.B)*(1-alpha) + float64(accentFill.B)*alpha),
+					A: 255,
+				})
+			}
+			lineColor := accent
+			if u > 0.58 && u < 0.78 {
+				lineColor = peak
+			}
+			for dy := -1; dy <= 1; dy++ {
+				if cy+dy >= 30 && cy+dy < h-2 {
+					img.SetNRGBA(x, cy+dy, lineColor)
+				}
+			}
+		}
+
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err == nil {
+			composerAttachmentsPNGData = buf.Bytes()
+		}
+	})
+	return composerAttachmentsPNGData
+}
+
+type composerAttachmentsDemo struct {
+	Composer     composer.State
+	Files        *dropzone.State
+	Viewer       imageviewer.State
+	ThresholdKey string
+	CaptureCount int
+	LastAction   string
+	LastEvent    composer.SubmitEvent
+	Seeded       bool
+}
+
+func composerAttachmentsCopy(language, key string) string {
+	return galleryText(language, "composerAttachments"+key)
+}
+
+func (d *composerAttachmentsDemo) seed() {
+	if d.Seeded {
+		return
+	}
+	d.Seeded = true
+	d.ThresholdKey = "default"
+	if d.Files == nil {
+		d.Files = dropzone.NewState()
+	}
+	d.resetAttachments()
+}
+
+func (d *composerAttachmentsDemo) resetAttachments() {
+	if d.Files == nil {
+		d.Files = dropzone.NewState()
+	}
+	d.Composer.ClearAttachments(d.Files)
+	d.Files.AddPNGBytes("latency-overview.png", composerAttachmentsChartPNG())
+	d.Files.AddCandidates([]dropzone.Candidate{{
+		Name:     "router_retry.go",
+		Size:     4820,
+		MIMEType: "text/x-go",
+		Source:   dropzone.SourceInitial,
+	}})
+	d.Composer.AddPastedSnippet(composerAttachmentsInitialLog)
+}
+
+func (d *composerAttachmentsDemo) close() {
+	d.Composer.Close()
+	if d.Files != nil {
+		d.Files.Close()
+		d.Files = nil
+	}
+	d.Viewer.Close()
+}
+
+func (d *composerAttachmentsDemo) thresholds() (chars, lines int) {
+	switch d.ThresholdKey {
+	case "compact":
+		return 120, 4
+	case "off":
+		return -1, -1
+	default:
+		return 0, 0
+	}
+}
+
+func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compactPreview bool) {
+	d.seed()
+	locale := c.Locale()
+
+	minLines, maxLines := 2, 7
+	if compactPreview {
+		minLines, maxLines = 1, 2
+	}
+	charThreshold, lineThreshold := d.thresholds()
+
+	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680)
+	stage.Children(func() {
+		c.Key("composer-attachments")
+		composer.Composer(c, &d.Composer, composer.Options{
+			Placeholder:   composerAttachmentsCopy(locale, "Placeholder"),
+			MinLines:      minLines,
+			MaxLines:      maxLines,
+			DisableExpand: compactPreview,
+			Attachments: composer.AttachmentOptions{
+				Enabled:                true,
+				Files:                  d.Files,
+				ImageViewer:            &d.Viewer,
+				LongPasteThreshold:     charThreshold,
+				LongPasteLineThreshold: lineThreshold,
+			},
+			OnSubmit: func(ev composer.SubmitEvent) {
+				d.LastAction = "submitted"
+				d.LastEvent = ev
+				if strings.TrimSpace(ev.Text) != "" {
+					d.Composer.PushHistory(ev.Text)
+				}
+				d.Composer.ClearDraft()
+				d.Files.Clear()
+			},
+		})
+	})
+}
+
+func (d *composerAttachmentsDemo) feedback(locale string) string {
+	if d.LastAction == "submitted" {
+		names := make([]string, 0, len(d.LastEvent.Attachments))
+		for _, att := range d.LastEvent.Attachments {
+			names = append(names, att.Name)
+		}
+		nameList := strings.Join(names, ", ")
+		if nameList == "" {
+			nameList = composerAttachmentsCopy(locale, "None")
+		}
+		totalLines := 0
+		for _, sn := range d.LastEvent.PastedSnippets {
+			totalLines += sn.LineCount
+		}
+		text := strings.TrimSpace(d.LastEvent.Text)
+		if text == "" {
+			text = composerAttachmentsCopy(locale, "EmptyText")
+		}
+		return galleryText(locale, "composerAttachmentsFeedbackSubmitted", map[string]any{
+			"files":    fmt.Sprint(len(d.LastEvent.Attachments)),
+			"names":    nameList,
+			"snippets": fmt.Sprint(len(d.LastEvent.PastedSnippets)),
+			"lines":    fmt.Sprint(totalLines),
+			"text":     text,
+		})
+	}
+	fileCount := 0
+	if d.Files != nil {
+		fileCount = d.Files.Len()
+	}
+	return galleryText(locale, "composerAttachmentsFeedbackIdle", map[string]any{
+		"files":    fmt.Sprint(fileCount),
+		"snippets": fmt.Sprint(len(d.Composer.PastedSnippets())),
+	})
+}
+
+func (d *composerAttachmentsDemo) source() string {
+	return `// Imports: MyGo ui; Mila ui/composer, ui/dropzone, ui/imageviewer.
+// Retain composer.State, dropzone.State, and imageviewer.State on the host model.
+// File and long-paste chips share the bottom toolbar. Click a chip to inspect
+// an image or open the full pasted-text preview.
+c.Key("chat-composer")
+composer.Composer(c, &m.Composer, composer.Options{
+    Attachments: composer.AttachmentOptions{
+        Enabled:     true,
+        Files:       m.Files,
+        ImageViewer: &m.Viewer,
+    },
+    OnSubmit: func(ev composer.SubmitEvent) {
+        // Read raw bytes on demand from m.Files.ItemData(att.ID).
+        m.sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets)
+        m.Composer.ClearDraft()
+        m.Files.Clear()
+    },
+})`
+}
+
+func (s *State) composerAttachmentsSections() []documentSection {
+	d := &s.Composers.AttachmentsForm
+	if s.Browser.ModuleStageOnly {
+		d = &s.Composers.AttachmentsModule
+	}
+	d.seed()
+	return []documentSection{
+		{ID: "usage", Title: composerAttachmentsCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
+			code := ""
+			if !s.Browser.ModuleStageOnly {
+				code = d.source()
+				ui.Text(c, composerAttachmentsCopy(c.Locale(), "Description")).
+					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			}
+			s.documentExample(c, documentExampleOptions{
+				ID:    composerAttachmentsID,
+				Label: composerAttachmentsCopy(c.Locale(), "Title"),
+				Code:  code,
+				Preview: func() {
+					renderComposerAttachments(c, d, false)
+				},
+				Settings: func() {
+					locale := c.Locale()
+					c.Key("attachment-actions")
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, composerAttachmentsCopy(locale, "ActionsLabel")).
+							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+							c.Key("insert-image")
+							button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.ButtonOptions{
+								Style: button.ButtonStyle{Size: button.Small},
+							}).OnClick(func() {
+								d.CaptureCount++
+								name := fmt.Sprintf("capture-%02d.png", d.CaptureCount)
+								d.Files.EnqueuePNGBytes(c.Services(), name, composerAttachmentsChartPNG())
+							})
+
+							c.Key("insert-log")
+							button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.ButtonOptions{
+								Style: button.ButtonStyle{Size: button.Small},
+							}).OnClick(func() {
+								d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
+							})
+
+							c.Key("reset-attachments")
+							button.Button(c, composerAttachmentsCopy(locale, "Reset"), button.ButtonOptions{
+								Style: button.ButtonStyle{Size: button.Small},
+							}).OnClick(func() {
+								d.LastAction = ""
+								d.resetAttachments()
+							})
+
+							c.Key("clear-attachments")
+							button.Button(c, composerAttachmentsCopy(locale, "Clear"), button.ButtonOptions{
+								Style: button.ButtonStyle{Size: button.Small},
+							}).OnClick(func() {
+								d.Composer.ClearAttachments(d.Files)
+							})
+						})
+					})
+
+					c.Key("threshold-mode")
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, composerAttachmentsCopy(locale, "ThresholdLabel")).
+							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						segmented.Segmented(c, &d.ThresholdKey, []segmented.SegmentOption{
+							{ID: "default", Label: composerAttachmentsCopy(locale, "ThresholdDefault")},
+							{ID: "compact", Label: composerAttachmentsCopy(locale, "ThresholdCompact")},
+							{ID: "off", Label: composerAttachmentsCopy(locale, "ThresholdOff")},
+						}, segmented.SegmentedOptions{
+							Label:    composerAttachmentsCopy(locale, "ThresholdLabel"),
+							Size:     button.Small,
+							OnChange: func(string) { c.After(0) },
+						})
+					})
+				},
+				Feedback: func() {
+					ui.Text(c, d.feedback(c.Locale())).
+						Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				},
+			})
+		}},
+		{ID: "contract", Title: composerAttachmentsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
+			ui.Text(c, composerAttachmentsCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		}},
+	}
+}
+
+func composerAttachmentsCatalogEntry() CatalogEntry {
+	return CatalogEntry{
+		Index:            745,
+		ID:               composerAttachmentsID,
+		Name:             composerAttachmentsCopy("zh-Hans", "Title"),
+		ShortName:        composerAttachmentsCopy("zh-Hans", "Title"),
+		Purpose:          composerAttachmentsCopy("zh-Hans", "Purpose"),
+		NavigationGroup:  "AI 组件",
+		NavigationModule: "AI 输入框",
+		Category:         "AI 输入",
+		Doc:              "docs/components/composer.md",
+		Measure:          MeasureReading,
+		LivePreview:      true,
+		frame:            scrollFrame,
+		sections:         func(s *State) []documentSection { return s.composerAttachmentsSections() },
+		render: func(s *State, c *ui.Context, d demoSize) {
+			for _, section := range s.composerAttachmentsSections() {
+				c.Key(section.ID)
+				ui.Column(c).FillWidth().Gap(14).Children(func() {
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					section.Body(c, d.ContentWidth)
+				})
+			}
+		},
+	}
+}

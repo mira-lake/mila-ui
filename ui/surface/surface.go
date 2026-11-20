@@ -63,20 +63,21 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 }
 
 const (
-	popoverEdge    = 12
-	popoverGap     = 6
-	popoverPadding = 16
-	popoverBorder  = 1
+	popoverEdge     = 12
+	popoverGap      = 6
+	popoverAboveGap = 4
+	popoverPadding  = 16
+	popoverBorder   = 1
 )
 
 // StylePopover styles a native PopoverBase panel as a surface. Size the panel
 // for the available room and build a ui.Scroll child for long content.
 func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearance) ui.Element {
 	w, h := c.Size()
-	panel = styleOverlaySurface(panel, c.Theme().Surface, appearance)
-	return panel.Column().Width(min(340, w-2*popoverEdge)).MaxHeight(max(80, h-2*popoverEdge)).MinWidth(0).
+	return StyleFloating(c, panel, appearance).Column().
+		Width(min(340, max(0, w-2*popoverEdge))).MaxHeight(max(80, h-2*popoverEdge)).MinWidth(0).
 		AttachEdgeMargin(popoverEdge).Margin(popoverGap, 0, 0, 0).Padding(popoverPadding).Gap(theme.SpaceControl).Radius(theme.RadiusPanel).
-		Border(popoverBorder, c.Theme().Border).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .2))
+		Border(popoverBorder, c.Theme().Border.Alpha(.65))
 }
 
 // SurfaceOptions selects local dialog/drawer geometry without changing identity.
@@ -164,11 +165,61 @@ func Card(c *ui.Context, kind CardKind) ui.Element {
 	return e
 }
 
+// PopoverPlacement selects the preferred anchor alignment for PopoverWith.
+// The zero value is PopoverAuto.
+type PopoverPlacement uint8
+
+const (
+	// PopoverAuto anchors below the trigger's leading edge and flips when needed.
+	PopoverAuto PopoverPlacement = iota
+	// PopoverBelowStart anchors below the trigger, aligned to its leading edge.
+	PopoverBelowStart
+	// PopoverBelowEnd anchors below the trigger, aligned to its trailing edge.
+	PopoverBelowEnd
+	// PopoverAboveStart anchors above the trigger, aligned to its leading edge.
+	PopoverAboveStart
+	// PopoverAboveEnd anchors above the trigger, aligned to its trailing edge.
+	PopoverAboveEnd
+)
+
+// PopoverOptions configures placement, dimensions, spacing and surface
+// appearance for PopoverWith. Zero values use the shared Popover defaults:
+// Padding defaults to 16 DIP unless NoPadding is set, and Gap defaults to
+// theme.SpaceControl (12 DIP).
+type PopoverOptions struct {
+	Placement        PopoverPlacement
+	MatchAnchorWidth bool
+	Width            float32
+	MaxWidth         float32
+	MaxHeight        float32
+	Padding          float32
+	NoPadding        bool
+	Gap              float32
+	Appearance       *theme.Appearance
+}
+
+type popoverTrack struct {
+	size   [2]float32
+	bounds ui.Rect
+	anchor ui.Handle
+}
+
 // Popover builds interactive content in a native anchored popover with a
 // scrolling body limited to the larger available side of the anchor.
 // Key the anchor before building it. Also key the popover if its position
 // among siblings can change. Keep open/draft data on the window model.
 func Popover(c *ui.Context, anchor ui.Element, open *bool, body func(), appearance ...*theme.Appearance) ui.Element {
+	var app *theme.Appearance
+	if len(appearance) > 0 {
+		app = appearance[0]
+	}
+	return PopoverWith(c, anchor, open, PopoverOptions{Appearance: app}, body)
+}
+
+// PopoverWith builds interactive content in a native anchored popover
+// configured by o. Key the anchor before building it. Also key the popover if
+// its position among siblings can change. Keep open/draft data on the window model.
+func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions, body func()) ui.Element {
 	// Scope the popup's identity to its call site so another overlay can open
 	// or close without moving this popup's focus and scroll state.
 	identity := ui.Box(c).Hidden(true)
@@ -177,26 +228,115 @@ func Popover(c *ui.Context, anchor ui.Element, open *bool, body func(), appearan
 	}
 	w, h := c.Size()
 	r := anchor.Bounds()
-	side := max(r.Y, h-r.Y-r.H)
-	room := max(0, min(h-2*popoverEdge, side-popoverEdge-popoverGap))
+	room := popoverRoom(h, r, o.Placement, o.MaxHeight)
+	width := popoverWidth(w, r, o)
+	basePad := float32(popoverPadding)
+	if o.NoPadding {
+		basePad = 0
+	} else if o.Padding > 0 {
+		basePad = o.Padding
+	}
 	// Give a typical action room before spending any spare height on padding.
 	const actionHeight = 32
-	padding := min(popoverPadding, max(0, (room-2*popoverBorder-actionHeight)/2))
+	padV := min(basePad, max(0, (room-2*popoverBorder-actionHeight)/2))
+	gap := theme.SpaceControl
+	if o.Gap > 0 {
+		gap = o.Gap
+	}
+	var appearance []*theme.Appearance
+	if o.Appearance != nil {
+		appearance = []*theme.Appearance{o.Appearance}
+	}
 	panel := ui.PopoverBase(c.Key(overlayKey(identity.ID())), anchor, open, func(panel ui.Element) {
-		// Bounds reads the previous layout. Recompute after the anchor
-		// commits its new bounds when the popup opens or the window resizes.
+		// Bounds reads the previous layout. Recompute after the anchor commits
+		// new bounds when the popup opens, the window resizes, or the anchor moves.
+		previous := ui.Local(panel, "surface-popover-geometry", func() popoverTrack { return popoverTrack{} })
 		size := [2]float32{w, h}
-		previous := ui.Local(panel, "surface-viewport", func() [2]float32 { return [2]float32{} })
-		if *previous != size {
-			*previous = size
+		if previous.size != size || previous.bounds != r {
+			previous.size, previous.bounds = size, r
 			c.Invalidate()
 		}
-		StylePopover(c, panel, appearance...).Padding(padding, popoverPadding).MaxHeight(room)
+		hasAnchor := anchor.Valid()
+		if hasAnchor {
+			anchor.Bind(&previous.anchor)
+		}
+		StylePopover(c, panel, appearance...).Width(width).Padding(padV, basePad).Gap(gap).MaxHeight(room)
+		switch o.Placement {
+		case PopoverBelowStart:
+			panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(popoverGap, 0, 0, 0)
+		case PopoverBelowEnd:
+			panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(popoverGap, 0, 0, 0)
+		case PopoverAboveStart:
+			panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, popoverAboveGap, 0)
+		case PopoverAboveEnd:
+			panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, popoverAboveGap, 0)
+		}
+		panelLayout := panel.LayoutBounds()
+		anchorLayout := anchor.LayoutBounds()
+		services := c.Services()
+		panel.DrawOver(func(_ *ui.Painter, pr ui.Rect) {
+			if pr != panelLayout || (hasAnchor && previous.anchor.Bounds(c) != anchorLayout) {
+				services.Invalidate()
+			}
+		})
 	})
 	// Build after PopoverBase saves the opener, as with Surface.
 	return panel.Children(func() {
-		ui.Scroll(c).MaxHeight(max(0, room-2*popoverBorder-2*padding)).MinHeight(0).Gap(theme.SpaceControl).Children(body)
+		ui.Scroll(c).MaxHeight(max(0, room-2*popoverBorder-2*padV)).MinHeight(0).Gap(gap).Children(body)
 	})
+}
+
+func popoverRoom(h float32, r ui.Rect, placement PopoverPlacement, maxHeight float32) float32 {
+	maxRoom := max(0, h-2*popoverEdge)
+	var room float32
+	switch placement {
+	case PopoverAboveStart, PopoverAboveEnd:
+		if r.W <= 0 && r.H <= 0 {
+			room = maxRoom
+		} else {
+			up := r.Y - popoverEdge - popoverAboveGap
+			down := h - r.Y - r.H - popoverEdge - popoverAboveGap
+			if up >= 80 || up >= down {
+				room = max(0, min(maxRoom, up))
+			} else {
+				room = max(0, min(maxRoom, down))
+			}
+		}
+	case PopoverBelowStart, PopoverBelowEnd:
+		if r.W <= 0 && r.H <= 0 {
+			room = maxRoom
+		} else {
+			down := h - r.Y - r.H - popoverEdge - popoverGap
+			up := r.Y - popoverEdge - popoverGap
+			if down >= 80 || down >= up {
+				room = max(0, min(maxRoom, down))
+			} else {
+				room = max(0, min(maxRoom, up))
+			}
+		}
+	default:
+		side := max(r.Y, h-r.Y-r.H)
+		room = max(0, min(maxRoom, side-popoverEdge-popoverGap))
+	}
+	if maxHeight > 0 {
+		room = min(room, maxHeight)
+	}
+	return room
+}
+
+func popoverWidth(w float32, r ui.Rect, o PopoverOptions) float32 {
+	avail := max(0, w-2*popoverEdge)
+	width := float32(340)
+	if o.Width > 0 {
+		width = o.Width
+	}
+	if o.MatchAnchorWidth && r.W > 0 {
+		width = r.W
+	}
+	if o.MaxWidth > 0 {
+		width = min(width, o.MaxWidth)
+	}
+	return min(width, avail)
 }
 
 // Frost translucent overlay backgrounds without blurring the child controls.

@@ -21,6 +21,8 @@ const (
 	CategoryArchive
 	// CategoryDocument represents text, Markdown, PDF, or office documents.
 	CategoryDocument
+	// CategoryCode represents source code, scripts, configuration, or patch files.
+	CategoryCode
 )
 
 // FilterSpec holds normalized file extensions and media type patterns parsed from an Accept rule.
@@ -187,6 +189,40 @@ func InferMIMEType(name string) string {
 		return "application/vnd.rar"
 	case "7z":
 		return "application/x-7z-compressed"
+	case "go":
+		return "text/x-go"
+	case "ts", "tsx":
+		return "text/typescript"
+	case "js", "jsx":
+		return "text/javascript"
+	case "py":
+		return "text/x-python"
+	case "rs":
+		return "text/x-rust"
+	case "yaml", "yml":
+		return "text/yaml"
+	case "toml":
+		return "text/x-toml"
+	case "sh":
+		return "text/x-shellscript"
+	case "sql":
+		return "text/x-sql"
+	case "diff", "patch":
+		return "text/x-diff"
+	case "c", "h":
+		return "text/x-c"
+	case "cpp":
+		return "text/x-c++"
+	case "java":
+		return "text/x-java"
+	case "rb":
+		return "text/x-ruby"
+	case "php":
+		return "text/x-php"
+	case "swift":
+		return "text/x-swift"
+	case "kt":
+		return "text/x-kotlin"
 	default:
 		return ""
 	}
@@ -204,13 +240,31 @@ func ClassifyFile(name, mimeType string) FileCategory {
 		return CategoryArchive
 	case "pdf", "md", "markdown", "txt", "doc", "docx", "rtf", "csv", "json":
 		return CategoryDocument
+	case "go", "ts", "tsx", "js", "jsx", "py", "rs", "yaml", "yml", "toml", "sh", "sql", "diff", "patch", "c", "h", "cpp", "java", "rb", "php", "swift", "kt":
+		return CategoryCode
 	}
 	mimeLower := strings.ToLower(strings.TrimSpace(mimeType))
+	if semi := strings.IndexByte(mimeLower, ';'); semi >= 0 {
+		mimeLower = strings.TrimSpace(mimeLower[:semi])
+	}
 	switch {
 	case strings.HasPrefix(mimeLower, "image/"):
 		return CategoryImage
 	case strings.HasPrefix(mimeLower, "video/"):
 		return CategoryVideo
+	case mimeLower == "text/javascript",
+		mimeLower == "application/javascript",
+		mimeLower == "text/typescript",
+		mimeLower == "application/typescript",
+		mimeLower == "text/yaml",
+		mimeLower == "application/yaml",
+		mimeLower == "application/x-yaml",
+		mimeLower == "text/x-toml",
+		mimeLower == "application/toml",
+		mimeLower == "application/x-sh",
+		mimeLower == "application/sql",
+		strings.HasPrefix(mimeLower, "text/x-"):
+		return CategoryCode
 	case strings.HasPrefix(mimeLower, "text/"), mimeLower == "application/pdf":
 		return CategoryDocument
 	default:

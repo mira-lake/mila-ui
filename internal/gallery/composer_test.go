@@ -1,0 +1,643 @@
+package gallery
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestComposerGalleryRegistrationAndIndependentOwners(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-01")
+	if !ok {
+		t.Fatal("Composer-01 not registered")
+	}
+	if entry.ID != "composer-shell" || entry.Index != 743 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-01 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-01 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt.SetLocale("en")
+
+	// Open detail page: toggle narrow width and submit a prompt on Form owner.
+	s.RestoreBrowserLocation("#components/Composer-01")
+	tt.Frame()
+	if err := tt.Click("Narrow (360 px)"); err != nil {
+		t.Fatalf("switch narrow width on detail page: %v", err)
+	}
+	if s.Composers.Form.WidthKey != "narrow" || s.Composers.Module.WidthKey == "narrow" {
+		t.Fatalf("detail width state not isolated: form=%q module=%q", s.Composers.Form.WidthKey, s.Composers.Module.WidthKey)
+	}
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus composer on detail page: %v", err)
+	}
+	tt.Type("inspect routing")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if s.Composers.Form.LastAction != "submitted" || s.Composers.Form.LastEvent.Text != "inspect routing" {
+		t.Fatalf("detail form submission failed: %+v", s.Composers.Form)
+	}
+	if s.Composers.Module.LastAction != "" || s.Composers.Preview.LastAction != "" {
+		t.Fatal("detail submission leaked into Module or Preview owners")
+	}
+
+	// Open module view and verify independent Module owner stage.
+	s.RestoreBrowserLocation("#components/module/composer")
+	tt.Frame()
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus composer on module page: %v", err)
+	}
+	tt.Type("module prompt")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if s.Composers.Module.LastAction != "submitted" || s.Composers.Module.LastEvent.Text != "module prompt" {
+		t.Fatalf("module submission failed: %+v", s.Composers.Module)
+	}
+	if s.Composers.Form.LastEvent.Text != "inspect routing" || s.Composers.Preview.LastAction != "" {
+		t.Fatalf("module submission leaked: form=%+v preview=%+v", s.Composers.Form, s.Composers.Preview)
+	}
+
+	// Verify independent Preview owner in browserPreview (light theme).
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		s.browserPreview(c, entry)
+	}, 720, 420)
+	previewTester.SetLocale("en")
+	if err := previewTester.Click("Message composer"); err != nil {
+		t.Fatalf("focus preview composer: %v", err)
+	}
+	previewTester.Type("preview prompt")
+	previewTester.Key(ui.Ctrl, ui.KeyEnter)
+	if s.Composers.Preview.LastAction != "submitted" || s.Composers.Preview.LastEvent.Text != "preview prompt" {
+		t.Fatalf("preview submission failed: %+v", s.Composers.Preview)
+	}
+	if s.Composers.Form.LastEvent.Text != "inspect routing" {
+		t.Fatalf("preview submission mutated Form owner: %+v", s.Composers.Form)
+	}
+
+	// Light theme and narrow viewport build cleanly without panic.
+	s.Dark = false
+	narrowTester := ui.NewTester(func(c *ui.Context) { s.View(c) }, 390, 844)
+	narrowTester.SetLocale("en")
+	narrowTester.Frame()
+}
+
+func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-02")
+	if !ok {
+		t.Fatal("Composer-02 not registered")
+	}
+	if entry.ID != "composer-completion" || entry.Index != 744 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-02 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-02 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt.SetLocale("en")
+
+	// Open Composer-02 detail page, trigger #codex, Tab to xhigh, accept and submit.
+	s.RestoreBrowserLocation("#components/Composer-02")
+	tt.Frame()
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-02 on detail page: %v", err)
+	}
+	tt.Type("#codex")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if s.Composers.CompletionForm.Composer.Text != "#gpt-5.4(xhigh) " {
+		t.Fatalf("Composer-02 detail completion text = %q", s.Composers.CompletionForm.Composer.Text)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if s.Composers.CompletionForm.LastAction != "submitted" || len(s.Composers.CompletionForm.LastEvent.References) != 1 {
+		t.Fatalf("Composer-02 detail submit failed: %+v", s.Composers.CompletionForm)
+	}
+	if s.Composers.CompletionModule.LastAction != "" || s.Composers.CompletionPreview.LastAction != "" {
+		t.Fatal("Composer-02 detail submission leaked into Module or Preview owners")
+	}
+
+	// Verify independent Preview owner in browserPreview.
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		s.browserPreview(c, entry)
+	}, 720, 460)
+	previewTester.SetLocale("en")
+	if err := previewTester.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-02 preview: %v", err)
+	}
+	previewTester.Type("@docs")
+	previewTester.Key(0, ui.KeyTab)
+	previewState := &s.Composers.CompletionPreview.Composer
+	if previewState.Text != "@docs/" || len(previewState.References()) != 0 {
+		t.Fatalf("Composer-02 preview folder browse = %q, refs = %+v", previewState.Text, previewState.References())
+	}
+	previewTester.Type("res")
+	previewTester.Key(0, ui.KeyTab)
+	if previewState.Text != "@docs/research/" || len(previewState.References()) != 0 {
+		t.Fatalf("Composer-02 preview nested browse = %q, refs = %+v", previewState.Text, previewState.References())
+	}
+	previewTester.Key(0, ui.KeyTab)
+	previewTester.Type("@scripts")
+	// Fuzzy search offers the folder for direct selection before a slash is typed.
+	previewTester.Key(0, ui.KeyEnter)
+	if previewState.Text != "@docs/research/composer-ux.md @scripts/ " {
+		t.Fatalf("Composer-02 preview completion text = %q", previewState.Text)
+	}
+	refs := previewState.References()
+	if len(refs) != 2 || refs[0].Category != "file" || refs[1].Category != "folder" {
+		t.Fatalf("Composer-02 preview references = %+v", refs)
+	}
+	refChip, ok := previewTester.Find("Remove scripts/")
+	send, hasSend := previewTester.Find("Send")
+	if !ok || !hasSend || refChip.Y < send.Y || refChip.Y+refChip.H > send.Y+send.H {
+		t.Fatalf("reference remove control is outside the send row: chip=%+v send=%+v", refChip, send)
+	}
+	if err := previewTester.Click("Remove scripts/"); err != nil {
+		t.Fatalf("remove reference from Composer-02 toolbar: %v", err)
+	}
+	if previewState.Text != "@docs/research/composer-ux.md " || len(previewState.References()) != 1 {
+		t.Fatalf("Composer-02 chip removal left draft %q, refs=%+v", previewState.Text, previewState.References())
+	}
+	if s.Composers.CompletionForm.Composer.Text != "" {
+		t.Fatalf("Composer-02 preview mutated Form owner: %q", s.Composers.CompletionForm.Composer.Text)
+	}
+	if err := tt.Click("@docs/ Browse docs/"); err != nil {
+		t.Fatalf("open docs with the Composer-02 quick trigger: %v", err)
+	}
+	if text := s.Composers.CompletionForm.Composer.Text; text != "@docs/" || !tt.Focused("Message composer") {
+		t.Fatalf("Composer-02 quick browse draft = %q, focused = %t", text, tt.Focused("Message composer"))
+	}
+	if _, ok := tt.Access("docs/research/"); !ok {
+		t.Fatal("Composer-02 quick browse did not show docs/research/")
+	}
+}
+
+func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-03")
+	if !ok {
+		t.Fatal("Composer-03 not registered")
+	}
+	if entry.ID != "composer-attachments" || entry.Index != 745 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-03 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-03 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt.SetLocale("en")
+
+	// Open Composer-03 detail page: verify pre-seeded attachments and collapsed card.
+	s.RestoreBrowserLocation("#components/Composer-03")
+	tt.Frame()
+	if s.Composers.AttachmentsForm.Files == nil || s.Composers.AttachmentsForm.Files.Len() != 2 {
+		t.Fatalf("expected 2 pre-seeded files on Form owner, got %v", s.Composers.AttachmentsForm.Files)
+	}
+	if len(s.Composers.AttachmentsForm.Composer.PastedSnippets()) != 1 {
+		t.Fatalf("expected 1 pre-seeded pasted snippet on Form owner, got %d", len(s.Composers.AttachmentsForm.Composer.PastedSnippets()))
+	}
+
+	// Click image thumbnail to open ImageViewer, then Escape to close.
+	if err := tt.Click("Inspect image latency-overview.png"); err != nil {
+		t.Fatalf("open ImageViewer from Composer-03 thumbnail: %v", err)
+	}
+	if !s.Composers.AttachmentsForm.Viewer.IsOpen() {
+		t.Fatal("expected ImageViewer to open on Form owner")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Composers.AttachmentsForm.Viewer.IsOpen() {
+		t.Fatal("expected Escape to close ImageViewer on Form owner")
+	}
+
+	// Expand collapsed pasted card and restore it into the editor, then submit.
+	if err := tt.Click("Preview pasted text (14 lines)"); err != nil {
+		t.Fatalf("open pasted card popover: %v", err)
+	}
+	if err := tt.Click("Restore to editor"); err != nil {
+		t.Fatalf("restore pasted card to editor: %v", err)
+	}
+	if len(s.Composers.AttachmentsForm.Composer.PastedSnippets()) != 0 {
+		t.Fatalf("expected pasted card removed after restore, got %d", len(s.Composers.AttachmentsForm.Composer.PastedSnippets()))
+	}
+	if s.Composers.AttachmentsForm.Composer.Text == "" {
+		t.Fatal("expected restored log text inside editor")
+	}
+	if err := tt.Click("Send"); err != nil {
+		t.Fatalf("submit Composer-03 detail form: %v", err)
+	}
+	if s.Composers.AttachmentsForm.LastAction != "submitted" || len(s.Composers.AttachmentsForm.LastEvent.Attachments) != 2 {
+		t.Fatalf("unexpected Composer-03 submit event: %+v", s.Composers.AttachmentsForm)
+	}
+	if s.Composers.AttachmentsModule.LastAction != "" || s.Composers.AttachmentsPreview.LastAction != "" {
+		t.Fatal("Composer-03 Form submission leaked into Module or Preview owners")
+	}
+
+	// Verify independent Preview owner in browserPreview (light theme).
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		s.browserPreview(c, entry)
+	}, 720, 460)
+	previewTester.SetLocale("en")
+	previewTester.Frame()
+	if s.Composers.AttachmentsPreview.Files == nil || s.Composers.AttachmentsPreview.Files.Len() != 2 {
+		t.Fatalf("expected 2 pre-seeded files on Preview owner")
+	}
+	if err := previewTester.Click("Send"); err != nil {
+		t.Fatalf("submit Composer-03 preview: %v", err)
+	}
+	if s.Composers.AttachmentsPreview.LastAction != "submitted" {
+		t.Fatalf("expected Preview owner submission, got %+v", s.Composers.AttachmentsPreview)
+	}
+
+	// Light theme and narrow viewport build cleanly without panic.
+	s.Dark = false
+	narrowTester := ui.NewTester(func(c *ui.Context) { s.View(c) }, 390, 844)
+	narrowTester.SetLocale("en")
+	narrowTester.Frame()
+	s.Close()
+}
+
+func TestComposerAttachmentsCatalogCardKeepsSendVisible(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-03")
+	if !ok {
+		t.Fatal("Composer-03 not registered")
+	}
+	s := New()
+	t.Cleanup(s.Close)
+
+	cardW := float32(300)
+	previewH := catalogPreviewHeight(entry)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(s.Dark))
+		s.renderCatalogCard(c, entry, cardW, previewH)
+	}, 360, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-03 catalog card editor: %v", err)
+	}
+	tt.Type("line one\nline two\nline three\nline four")
+	tt.Frame()
+
+	sendRect, ok := tt.Find("Send")
+	if !ok {
+		t.Fatal("Send button missing in 300-DIP Composer-03 catalog card")
+	}
+	if sendRect.W <= 0 || sendRect.H <= 0 || sendRect.Y+sendRect.H > previewH {
+		t.Fatalf("Send button clipped in 300-DIP Composer-03 catalog card: rect=%+v previewH=%v", sendRect, previewH)
+	}
+	if err := tt.Click("Send"); err != nil {
+		t.Fatalf("click Send in 300-DIP Composer-03 catalog card: %v", err)
+	}
+	if s.Composers.AttachmentsPreview.LastAction != "submitted" {
+		t.Fatalf("expected catalog preview submission, got %+v", s.Composers.AttachmentsPreview)
+	}
+}
+
+func TestGalleryCloseCancelsComposerAttachmentPreparation(t *testing.T) {
+	s := New()
+	s.ComponentsOnly = true
+	var svc ui.Services
+	tt := ui.NewTester(func(c *ui.Context) {
+		svc = c.Services()
+		s.View(c)
+	}, 1280, 900)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/Composer-03")
+	tt.Frame()
+
+	files := s.Composers.AttachmentsForm.Files
+	if files == nil {
+		t.Fatal("expected seeded AttachmentsForm.Files")
+	}
+	if !files.EnqueuePNGBytes(svc, "abandoned.png", composerAttachmentsChartPNG()) {
+		t.Fatal("EnqueuePNGBytes returned false")
+	}
+
+	s.Close()
+	files.FlushAsync()
+	if files.Len() != 0 {
+		t.Fatalf("expected Gallery.Close to clear items and prevent queued screenshot from applying: len=%d", files.Len())
+	}
+	if files.PendingAsync() {
+		t.Fatal("PendingAsync still true after Gallery.Close and FlushAsync")
+	}
+	if s.Composers.AttachmentsForm.Files != nil {
+		t.Fatal("expected AttachmentsForm.Files cleared on Gallery.Close")
+	}
+}
+
+func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-04")
+	if !ok {
+		t.Fatal("Composer-04 not registered")
+	}
+	if entry.ID != "composer-toolbar" || entry.Index != 746 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-04 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-04 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1900)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/Composer-04")
+	tt.Frame()
+
+	// Open the embedded ExecutionPicker capsule inside Composer-04 toolbar and test 3-tier speed + permission.
+	if err := tt.Click("GPT-6.2 Sol · xhigh · Auto Review"); err != nil {
+		t.Fatalf("open embedded ExecutionPicker on Composer-04: %v", err)
+	}
+	if err := tt.Click("Ultrafast"); err != nil {
+		t.Fatalf("select Ultrafast speed tier in Composer-04 popover: %v", err)
+	}
+	if s.Composers.ToolbarForm.Speed != "ultrafast" || !s.Composers.ToolbarForm.Fast {
+		t.Fatalf("expected ToolbarForm.Speed=ultrafast and Fast=true, got speed=%q fast=%v", s.Composers.ToolbarForm.Speed, s.Composers.ToolbarForm.Fast)
+	}
+	if s.Composers.ToolbarModule.Fast || s.Composers.ToolbarPreview.Fast {
+		t.Fatal("ToolbarForm.Fast leaked into Module or Preview owners")
+	}
+	if err := tt.Click("Full Access"); err != nil {
+		t.Fatalf("select Full Access permission in Composer-04 popover: %v", err)
+	}
+	if s.Composers.ToolbarForm.Permission != "full-access" {
+		t.Fatalf("ToolbarForm.Permission = %q, want full-access", s.Composers.ToolbarForm.Permission)
+	}
+	tt.Key(0, ui.KeyEscape)
+
+	// Pin Plan mode via "+" menu on Detail Form owner.
+	if err := tt.Click("More actions"); err != nil {
+		t.Fatalf("open + menu on Composer-04: %v", err)
+	}
+	if err := tt.Click("Pin Plan mode to toolbar"); err != nil {
+		t.Fatalf("pin Plan mode on Composer-04: %v", err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !s.Composers.ToolbarForm.Composer.IsActionPinned("plan") {
+		t.Fatal("expected Plan mode pinned on ToolbarForm")
+	}
+	if s.Composers.ToolbarModule.Composer.IsActionPinned("plan") || s.Composers.ToolbarPreview.Composer.IsActionPinned("plan") {
+		t.Fatal("ToolbarForm pin leaked into Module or Preview owners")
+	}
+
+	if err := tt.Click("Context capacity 78.0%"); err != nil {
+		t.Fatalf("open context capacity on Composer-04: %v", err)
+	}
+	if !s.Composers.ToolbarForm.Context.Open() {
+		t.Fatal("Composer-04 context ring did not open")
+	}
+	tt.Key(0, ui.KeyEscape)
+
+	// Submit on Detail Form owner and confirm owner isolation.
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-04 editor: %v", err)
+	}
+	tt.Type("check toolbar wiring")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if s.Composers.ToolbarForm.LastAction != "submitted" {
+		t.Fatalf("expected ToolbarForm submit, got %+v", s.Composers.ToolbarForm)
+	}
+	if s.Composers.ToolbarModule.LastAction != "" || s.Composers.ToolbarPreview.LastAction != "" {
+		t.Fatal("ToolbarForm submission leaked into Module or Preview owners")
+	}
+}
+
+func TestComposerToolbarCatalogCardFitsWithoutClipping(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-04")
+	if !ok {
+		t.Fatal("Composer-04 not registered")
+	}
+	s := New()
+	t.Cleanup(s.Close)
+
+	cardW := float32(300)
+	previewH := catalogPreviewHeight(entry)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(s.Dark))
+		s.renderCatalogCard(c, entry, cardW, previewH)
+	}, 360, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	for _, lbl := range []string{"More actions", "Context capacity 78.0%", "Send"} {
+		rect, ok := tt.Find(lbl)
+		if !ok {
+			t.Fatalf("control %q missing in 300-DIP Composer-04 catalog card", lbl)
+		}
+		if rect.W <= 0 || rect.H <= 0 || rect.Y+rect.H > previewH+4 {
+			t.Fatalf("control %q clipped in 300-DIP Composer-04 catalog card: rect=%+v previewH=%v", lbl, rect, previewH)
+		}
+	}
+}
+
+func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-05")
+	if !ok {
+		t.Fatal("Composer-05 not registered")
+	}
+	if entry.ID != "composer-settings" || entry.Index != 749 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-05 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-05 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1200)
+	tt.SetLocale("en")
+
+	s.RestoreBrowserLocation("#components/Composer-05")
+	tt.Frame()
+
+	// Switch @ default group order from Files first -> Folders first and verify owner isolation.
+	if err := tt.Click("Folders first"); err != nil {
+		t.Fatalf("switch mention order to Folders first: %v", err)
+	}
+	if s.Composers.SettingsForm.MentionOrder != "folder" || s.Composers.SettingsModule.MentionOrder == "folder" {
+		t.Fatalf("SettingsForm mention order not isolated: form=%q module=%q", s.Composers.SettingsForm.MentionOrder, s.Composers.SettingsModule.MentionOrder)
+	}
+
+	// Turn on hidden dotfiles and verify .gitignore appears when typing @.git.
+	if err := tt.Click("Include hidden dotfiles"); err != nil {
+		t.Fatalf("enable hidden dotfiles: %v", err)
+	}
+	if !s.Composers.SettingsForm.IncludeHidden {
+		t.Fatal("IncludeHidden did not toggle on")
+	}
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus Composer-05 editor: %v", err)
+	}
+	tt.Type("@.gitignore")
+	if _, ok := tt.Access(".gitignore"); !ok {
+		t.Fatal("expected .gitignore in @ suggestions after enabling Include hidden dotfiles")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if s.Composers.SettingsForm.LastPicked != "@.gitignore" {
+		t.Fatalf("expected MRU LastPicked=@.gitignore, got %q", s.Composers.SettingsForm.LastPicked)
+	}
+
+	// Toggle Tab folder drill-down off and verify Tab commits a folder directly.
+	if err := tt.Click("Tab opens folders (Enter selects folder)"); err != nil {
+		t.Fatalf("toggle folder drill-down off: %v", err)
+	}
+	if s.Composers.SettingsForm.FolderDrillDown {
+		t.Fatal("FolderDrillDown did not toggle off")
+	}
+	s.Composers.SettingsForm.Composer.ClearDraft()
+	tt.Frame()
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("refocus Composer-05 editor: %v", err)
+	}
+	tt.Type("@docs")
+	tt.Key(0, ui.KeyTab)
+	if s.Composers.SettingsForm.Composer.Text != "@docs/ " {
+		t.Fatalf("with drill-down disabled, Tab should commit folder directly: got %q", s.Composers.SettingsForm.Composer.Text)
+	}
+
+	// Reset restores defaults cleanly.
+	if err := tt.Click("Reset"); err != nil {
+		t.Fatalf("click Reset: %v", err)
+	}
+	if !s.Composers.SettingsForm.isDefault() {
+		t.Fatalf("Reset did not restore default preferences: %+v", s.Composers.SettingsForm)
+	}
+
+	// Verify independent Preview owner renders cleanly in browserPreview.
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		s.browserPreview(c, entry)
+	}, 720, 720)
+	previewTester.SetLocale("en")
+	previewTester.Frame()
+	if !previewTester.HasText("Composer preferences") {
+		t.Fatal("Composer-05 browserPreview did not render settings card")
+	}
+}
+
+func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-06")
+	if !ok {
+		t.Fatal("Composer-06 not registered")
+	}
+	if entry.ID != "composer-orchestration" || entry.Index != 764 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-06 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-06 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1000)
+	tt.SetLocale("en")
+
+	s.RestoreBrowserLocation("#components/Composer-06")
+	tt.Frame()
+
+	// Verify default placement renders rail, genuine WorkingBar, /compact barrier, and merged turn badge.
+	if !tt.HasText("Queue") || !tt.HasText("Working") || !tt.HasText("/compact") || !tt.HasText("+2") {
+		t.Fatal("Composer-06 did not render seeded orchestration rail and WorkingBar")
+	}
+
+	// Switch placement to in-card placement and verify Form owner stays isolated from Module owner.
+	if err := tt.Click("Inside Card"); err != nil {
+		t.Fatalf("switch to in-card placement: %v", err)
+	}
+	if s.Composers.OrchestrationForm.PlacementKey != "card" || s.Composers.OrchestrationModule.PlacementKey == "card" {
+		t.Fatalf("Composer-06 placement not isolated: form=%q module=%q",
+			s.Composers.OrchestrationForm.PlacementKey, s.Composers.OrchestrationModule.PlacementKey)
+	}
+
+	// Checkout head turn #1 and click "Complete Turn" -> dispatch must pause safely.
+	blocks := s.Composers.OrchestrationForm.Composer.OrchestrationBlocks()
+	if len(blocks) == 0 || !s.Composers.OrchestrationForm.Composer.CheckoutBlock(blocks[0].ID) {
+		t.Fatal("failed to checkout seeded turn #1")
+	}
+	tt.Frame()
+	if err := tt.Click("Complete Turn"); err != nil {
+		t.Fatalf("click Complete Turn while checked out: %v", err)
+	}
+	if s.Composers.OrchestrationForm.LastAction != "dispatch-paused" {
+		t.Fatalf("expected dispatch-paused when head block is checked out, got %q", s.Composers.OrchestrationForm.LastAction)
+	}
+
+	// Verify independent Preview owner renders cleanly in browserPreview.
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		s.browserPreview(c, entry)
+	}, 720, 560)
+	previewTester.SetLocale("en")
+	previewTester.Frame()
+	if !previewTester.HasText("Queue") {
+		t.Fatal("Composer-06 browserPreview did not render orchestration rail")
+	}
+}
+
+func TestComposerUtilityRailGallery(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-07")
+	if !ok {
+		t.Fatal("Composer-07 not registered")
+	}
+	if entry.ID != composerUtilityRailID || entry.Index != 763 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-07 identity: %+v", entry)
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.locale = "en"
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		sections := entry.sections(s)
+		ui.Scroll(c).Fill().Children(func() {
+			ui.Column(c).FillWidth().Padding(16).Gap(12).Children(func() {
+				for _, sec := range sections {
+					sec.Body(c, 720)
+				}
+			})
+		})
+	}, 780, 960)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Goal starts active, then clicking "Goal off" hides the Goal trigger cleanly.
+	if _, ok := tt.Find("Goal"); !ok {
+		t.Fatal("expected active Goal trigger in Composer-07")
+	}
+	if err := tt.Click("Goal off"); err != nil {
+		t.Fatalf("click Goal off: %v", err)
+	}
+	if _, ok := tt.Find("Goal"); ok {
+		t.Fatal("expected Goal trigger to hide when switched to Goal off")
+	}
+	if s.Composers.UtilityRailModule.GoalStatusKey == "inactive" {
+		t.Fatal("expected UtilityRailForm and UtilityRailModule owners to stay isolated")
+	}
+
+	// Verify independent Preview owner renders cleanly in browserPreview.
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		s.browserPreview(c, entry)
+	}, 720, 420)
+	previewTester.SetLocale("en")
+	previewTester.Frame()
+	if _, ok := previewTester.Find("Goal"); !ok {
+		t.Fatal("Composer-07 browserPreview did not render Goal trigger")
+	}
+}

@@ -1,12 +1,16 @@
 package meter_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func contextTestSnapshot() meter.ContextSnapshot {
@@ -106,8 +110,15 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !tt.HasText("464") || !tt.HasText("536") {
-		t.Fatal("missing quantities")
+	if !tt.HasText("464 / 1000") {
+		t.Fatalf("missing Level 1 ratio quantity: %v", tt.Texts())
+	}
+	if err := tt.Click("展开明细"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("536") {
+		t.Fatal("missing Level 2 remaining quantity")
 	}
 	if err := tt.Click("查看完整上下文"); err != nil {
 		t.Fatal(err)
@@ -115,10 +126,6 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	if len(reads) != 1 || reads[0] != (meter.ContextRead{Ref: v.Ref}) {
 		t.Fatalf("wrong full read: %+v", reads)
 	}
-	if err := tt.Click("分类明细"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
 	next := s.Snapshot()
 	next.Used.Text = "464.0"
 	if !s.Update(v.Ref, next) {
@@ -128,7 +135,7 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	if !s.Expanded() {
 		t.Fatal("update reset disclosure")
 	}
-	if err := tt.Click("工具定义 · ≈100 · 估算 · 占窗 10%"); err != nil {
+	if err := tt.Click("工具定义, ≈100, 估算, 10%"); err != nil {
 		t.Fatal(err)
 	}
 	if reads[1] != (meter.ContextRead{Ref: v.Ref, Category: "tools"}) {
@@ -160,7 +167,7 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	var latestReads []meter.ContextRead
 	callback = func(r meter.ContextRead) { latestReads = append(latestReads, r) }
 	tt.Frame()
-	if err := tt.Click("工具定义 · ≈100 · 估算 · 占窗 10%"); err != nil {
+	if err := tt.Click("工具定义, ≈100, 估算, 10%"); err != nil {
 		t.Fatal(err)
 	}
 	if len(reads) != 2 || len(latestReads) != 1 || latestReads[0] != (meter.ContextRead{Ref: next.Ref, Category: "messages"}) {
@@ -168,9 +175,8 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	}
 	callback = nil
 	tt.Frame()
-	_ = tt.Click("查看完整上下文")
-	if len(reads) != 2 || len(latestReads) != 1 {
-		t.Fatal("nil capability dispatched")
+	if tt.HasText("查看完整上下文") {
+		t.Fatal("nil Read callback must hide full-context button instead of showing a disabled button")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
@@ -198,15 +204,14 @@ func TestContextIndependentReadingCapabilities(t *testing.T) {
 	if err := tt.Click("上下文容量 46.4%"); err != nil {
 		t.Fatal(err)
 	}
-	_ = tt.Click("查看完整上下文")
-	if len(reads) != 0 {
-		t.Fatal("unavailable full reading emitted")
-	}
-	if err := tt.Click("分类明细"); err != nil {
+	if err := tt.Click("展开明细"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if err := tt.Click("工具定义 · ≈100 · 估算 · 占窗 10%"); err != nil {
+	if tt.HasText("查看完整上下文") {
+		t.Fatal("unavailable full reading button should be omitted")
+	}
+	if err := tt.Click("工具定义, ≈100, 估算, 10%"); err != nil {
 		t.Fatal(err)
 	}
 	if len(reads) != 1 || reads[0].Category != "tools" {
@@ -248,6 +253,10 @@ func TestContextCapacityKeyboardDismissRestoresAnchorAndSettles(t *testing.T) {
 		t.Fatal("opened popup failed to settle")
 	}
 	assertPopupState(true)
+	if err := tt.Click("展开明细"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
 	if err := tt.Click("查看完整上下文"); err != nil {
 		t.Fatal(err)
 	}
@@ -311,13 +320,17 @@ func TestContextTrackUsesWindowWithoutNormalizingEstimates(t *testing.T) {
 
 func TestContextShortScreenAndLongChinese(t *testing.T) {
 	v := contextTestSnapshot()
-	v.Scope = "长中文来源与会话说明：这是为了核对较短窗口中的完整来源文字与可达入口，不应裁掉必要操作或改成另一个浮层"
+	v.Detail = "长中文补充说明：这是为了核对较短窗口中的完整说明与可达入口，不应裁掉必要操作或改成另一个浮层"
 	s := meter.NewContextCapacityState(v)
 	reads := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Padding(12).Children(func() { meter.ContextCapacity(c, s, func(meter.ContextRead) { reads++ }) })
 	}, 390, 320)
 	if err := tt.Click("上下文容量 46.4%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if err := tt.Click("展开明细"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
@@ -334,4 +347,302 @@ func TestContextShortScreenAndLongChinese(t *testing.T) {
 	if s.Open() {
 		t.Fatal("short screen Escape failed")
 	}
+}
+
+func TestContextCapacityWithCompactTooltipPlacementAndActiveFill(t *testing.T) {
+	v := contextTestSnapshot()
+	s := meter.NewContextCapacityState(v)
+	skin := theme.Theme(false)
+	var reads []meter.ContextRead
+	var rowBounds ui.Rect
+	var anchorFocused bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(skin)
+		ui.Column(c).Fill().Justify(ui.End).Padding(12).Children(func() {
+			row := ui.Row(c).FillWidth().Height(44).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+				c.Key("compact-capacity")
+				meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
+					Read:      func(r meter.ContextRead) { reads = append(reads, r) },
+					Compact:   true,
+					Placement: surface.PopoverAboveEnd,
+				})
+			})
+			rowBounds = row.Bounds()
+		})
+		anchorFocused = s.AnchorFocused(c)
+	}, 400, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Compact mode shows ring only without inline percentage text.
+	if _, found := tt.Find("46.4%"); found {
+		t.Fatal("compact capacity rendered inline percentage text")
+	}
+	trigger, ok := tt.AccessByRole(ui.RoleButton, "Context capacity 46.4%")
+	if !ok {
+		t.Fatal("compact capacity trigger missing")
+	}
+	if math.Abs(float64(trigger.Bounds.W-28)) > 1 || math.Abs(float64(trigger.Bounds.H-28)) > 1 {
+		t.Fatalf("compact trigger bounds = %+v, want 28x28", trigger.Bounds)
+	}
+	// Removing hardcoded AlignSelf(ui.Start) lets the trigger center in a 44-DIP toolbar row.
+	wantY := rowBounds.Y + (rowBounds.H-trigger.Bounds.H)/2
+	if math.Abs(float64(trigger.Bounds.Y-wantY)) > 1 {
+		t.Fatalf("trigger not vertically centered in 44-DIP row: trigger=%+v row=%+v", trigger.Bounds, rowBounds)
+	}
+
+	// Hovering the compact ring shows an occupancy tooltip.
+	tt.Move(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.Advance(time.Second)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || !strings.Contains(tip.Name, "46.4%") || !strings.Contains(tip.Name, "464 / 1000") {
+		t.Fatalf("compact hover tooltip = %+v (found=%v), want percentage and amounts", tip, ok)
+	}
+
+	// Open the popover and check active background fill and upward placement.
+	if err := tt.Click("Context capacity 46.4%"); err != nil {
+		t.Fatal(err)
+	}
+	// Move pointer away so active fill comes from s.open rather than hover.
+	tt.Move(2, 2)
+	tt.Advance(time.Second)
+	if !s.Open() {
+		t.Fatal("compact trigger did not open popover")
+	}
+	sampleX, sampleY := int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+trigger.Bounds.H-3)
+	bgPixel := tt.Image().RGBAAt(sampleX, sampleY)
+	if bgPixel.R != skin.SurfacePressed.R || bgPixel.G != skin.SurfacePressed.G || bgPixel.B != skin.SurfacePressed.B {
+		t.Fatalf("open trigger background = %v, want SurfacePressed %v", bgPixel, skin.SurfacePressed)
+	}
+	popup, ok := tt.AccessByRole(ui.RolePopup, "")
+	if !ok {
+		t.Fatal("compact capacity popover missing")
+	}
+	if popup.Bounds.Y < 11.5 || popup.Bounds.Y+popup.Bounds.H > trigger.Bounds.Y-3.5 {
+		t.Fatalf("expected upward capacity popover above %+v, got %+v", trigger.Bounds, popup.Bounds)
+	}
+	if err := tt.Click("Details"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if err := tt.Click("View full context"); err != nil {
+		t.Fatal(err)
+	}
+	if len(reads) != 1 || reads[0] != (meter.ContextRead{Ref: v.Ref}) {
+		t.Fatalf("compact popover read = %+v, want ref %+v", reads, v.Ref)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if s.Open() || !anchorFocused || tt.FramePending() {
+		t.Fatalf("compact popover failed to dismiss/settle: open=%v focused=%v pending=%v", s.Open(), anchorFocused, tt.FramePending())
+	}
+	closedBg := tt.Image().RGBAAt(sampleX, sampleY)
+	if closedBg.R == skin.SurfacePressed.R && closedBg.G == skin.SurfacePressed.G && closedBg.B == skin.SurfacePressed.B {
+		t.Fatalf("closed trigger retained active fill: %v", closedBg)
+	}
+}
+
+func TestContextCapacityTwoStageQuickCompactAutoCloseAndCompacting(t *testing.T) {
+	v := meter.ContextSnapshot{
+		Ref:                  meter.ContextRef{Program: "p", Session: "s", Window: "w", Snapshot: "1", Source: "native"},
+		Used:                 meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
+		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+		Remaining:            meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+		CategoriesComparable: true,
+		Categories: []meter.ContextCategory{
+			{ID: "system", Name: "系统指令", Value: meter.ContextAmount{Known: true, Amount: 20000, Text: "20k"}},
+			{ID: "files", Name: "引用文件", Value: meter.ContextAmount{Known: true, Amount: 48000, Text: "48k"}},
+			{ID: "history", Name: "对话历史", Value: meter.ContextAmount{Known: true, Amount: 42000, Text: "42k"}},
+			{ID: "tools", Name: "工具输出", Value: meter.ContextAmount{Known: true, Amount: 24000, Text: "24k"}},
+		},
+	}
+	buf := meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
+	s := meter.NewContextCapacityState(v)
+	compacts := 0
+	compacting := false
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
+				Buffer:     &buf,
+				Compacting: compacting,
+				OnCompact:  func() { compacts++ },
+			})
+		})
+	}, 420, 640)
+
+	if err := tt.Click("上下文容量 67.0%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+
+	// Level 1: compact hero + ratio + segmented track + footer actions, no defensive prose or dead read button.
+	texts := tt.Texts()
+	if !tt.HasText("134k / 200k") || !tt.HasText("展开明细") || !tt.HasText("压缩上下文") {
+		t.Fatalf("missing Level 1 chrome: %v", texts)
+	}
+	if tt.HasText("查看完整上下文") || slices.Contains(texts, "剩余可用") || slices.Contains(texts, "50k") || slices.Contains(texts, "系统指令") || tt.HasText("收起明细") || s.Expanded() {
+		t.Fatalf("Level 1 leaked Level 2 or disabled read button: %v", texts)
+	}
+
+	// Level 2: expand breakdown + reserve buffer + remaining.
+	if err := tt.Click("展开明细"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	texts = tt.Texts()
+	for _, want := range []string{"收起明细", "系统指令", "引用文件", "对话历史", "工具输出", "预留缓冲", "16k", "剩余可用", "50k"} {
+		if !slices.Contains(texts, want) {
+			t.Fatalf("Level 2 missing %q in %v", want, texts)
+		}
+	}
+
+	// Clicking 压缩上下文 invokes OnCompact and automatically closes the popover.
+	if err := tt.Click("压缩上下文"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if compacts != 1 {
+		t.Fatalf("compacts = %d, want 1", compacts)
+	}
+	if s.Open() {
+		t.Fatal("clicking quick compact did not automatically close the popover")
+	}
+
+	// While Compaction is Running, reopening the popover shows compacting badge + PixelButton busy label and ignores clicks.
+	compacting = true
+	if err := tt.Click("上下文容量 67.0%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("正在压缩") || !tt.HasText("正在生成摘要") {
+		t.Fatalf("expected reopened compacting badge and PixelButton busy label, got %v", tt.Texts())
+	}
+	_ = tt.Click("正在生成摘要")
+	if compacts != 1 || !s.Open() {
+		t.Fatalf("compacting button should remain disabled: compacts=%d open=%v", compacts, s.Open())
+	}
+}
+
+func TestContextCapacitySiblingInstancesDoNotCollide(t *testing.T) {
+	s1 := meter.NewContextCapacityState(meter.ContextSnapshot{
+		Ref:    meter.ContextRef{Program: "p", Session: "s1", Window: "w1", Snapshot: "1"},
+		Used:   meter.ContextAmount{Known: true, Amount: 40, Text: "40k"},
+		Window: meter.ContextAmount{Known: true, Amount: 100, Text: "100k"},
+	})
+	s2 := meter.NewContextCapacityState(meter.ContextSnapshot{
+		Ref:    meter.ContextRef{Program: "p", Session: "s2", Window: "w2", Snapshot: "1"},
+		Used:   meter.ContextAmount{Known: true, Amount: 85, Text: "85k"},
+		Window: meter.ContextAmount{Known: true, Amount: 100, Text: "100k"},
+	})
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Padding(16).Gap(12).Children(func() {
+			c.Key("first")
+			meter.ContextCapacity(c, s1, nil)
+			c.Key("second")
+			meter.ContextCapacity(c, s2, nil)
+		})
+	}, 480, 400)
+
+	if err := tt.Click("上下文容量 85.0%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if s1.Open() || !s2.Open() || !tt.HasText("85k / 100k") {
+		t.Fatalf("sibling capacity popovers collided: s1.open=%v s2.open=%v", s1.Open(), s2.Open())
+	}
+}
+
+func TestContextCapacityLevel1ReadIconAndCompactingRingMotion(t *testing.T) {
+	ref := meter.ContextRef{Program: "p", Session: "s", Window: "w", Snapshot: "1"}
+	high := meter.ContextSnapshot{
+		Readable: true,
+		Ref:      ref,
+		Used:     meter.ContextAmount{Known: true, Amount: 164000, Text: "164k"},
+		Window:   meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+	}
+	low := high
+	low.Used = meter.ContextAmount{Known: true, Amount: 48000, Text: "48k"}
+	s := meter.NewContextCapacityState(high)
+	compaction := meter.ContextCompaction{}
+	var reads []meter.ContextRead
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Padding(16).Children(func() {
+			meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
+				Compact:    true,
+				Compaction: compaction,
+				Read:       func(r meter.ContextRead) { reads = append(reads, r) },
+				OnCompact: func() {
+					compaction = meter.ContextCompaction{ID: "c-1", Phase: meter.ContextCompactionRunning}
+				},
+			})
+		})
+	}, 420, 420)
+
+	// Open popover and click View full context directly from Level 1 (without expanding details).
+	if err := tt.Click("上下文容量 82.0%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if s.Expanded() {
+		t.Fatal("popover should start collapsed at Level 1")
+	}
+	if err := tt.Click("查看完整上下文"); err != nil {
+		t.Fatalf("Level 1 missing direct View full context icon button: %v", err)
+	}
+	if len(reads) != 1 || reads[0].Category != "" || reads[0].Ref != ref {
+		t.Fatalf("direct Level 1 read icon failed: %+v", reads)
+	}
+
+	// Trigger compact: closes popover and animates the compact ring continuously while Running.
+	if err := tt.Click("压缩上下文"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.Open() || compaction.Phase != meter.ContextCompactionRunning || !tt.FramePending() {
+		t.Fatalf("compacting waiting animation did not activate: open=%v phase=%v pending=%v", s.Open(), compaction.Phase, tt.FramePending())
+	}
+	img1 := tt.Image()
+	tt.Advance(240 * time.Millisecond)
+	img2 := tt.Image()
+	if bytesEqualImage(img1.Pix, img2.Pix) {
+		t.Fatal("compacting ring did not animate across frames while waiting")
+	}
+
+	// Complete compaction: drop occupancy 82% -> 24%; ring smoothly retracts and settles cleanly.
+	compaction.Phase = meter.ContextCompactionDone
+	compaction.Released = meter.ContextAmount{Known: true, Amount: 116000, Text: "116k"}
+	if !s.Update(ref, low) {
+		t.Fatal("failed to update snapshot after compaction")
+	}
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("ring did not schedule smooth retraction animation when usage dropped")
+	}
+	midImg := tt.Image()
+	tt.Advance(1800 * time.Millisecond)
+	endImg := tt.Image()
+	if bytesEqualImage(midImg.Pix, endImg.Pix) {
+		t.Fatal("ring did not visibly retract from high to low occupancy")
+	}
+	if tt.FramePending() {
+		t.Fatal("ring kept requesting frames after retraction and settle pulse completed")
+	}
+}
+
+func bytesEqualImage(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

@@ -1,6 +1,6 @@
 {
-  "catalog_file_tree_icons_name": "File Type Icons",
-  "catalog_file_tree_icons_purpose": "See the default icon for each file type, including special names and unknown extensions.",
+  "catalog_file_tree_icons_name": "File & Folder Icon Standard",
+  "catalog_file_tree_icons_purpose": "Compare the shared file and folder icons used in trees and @ mentions.",
   "callSecretRequest": "New signing request",
   "callSecretPurpose": "Sign the tool card inventory",
   "callSecretField": "Signing key",
@@ -1726,9 +1726,9 @@
   "contextPercentBasis": "Latest confirmed snapshot",
   "contextPercentBody": "Includes loaded messages, tool definitions and instructions.",
   "contextPercentCategories": "Category composition",
-  "contextPercentContract": "Occupancy is observed Used divided by Window. Color bands are independent of compaction policy. Known zero, unknown and overage remain distinct; host formatting is preserved. Category colors identify content types.",
+  "contextPercentContract": "Occupancy is observed Used divided by Window. Color bands are independent of compaction policy. Known zero, unknown and overage remain distinct; host formatting is preserved. The popover starts compact with percentage, segmented bar, tooltip icon shortcuts for details and full context, and quick compaction.",
   "contextPercentContractTitle": "Reading semantics",
-  "contextPercentDescription": "A shared occupancy reading and compact capacity entry.",
+  "contextPercentDescription": "Shared occupancy tone and two-stage capacity popover with icon shortcuts for details and full context, quick-compact action, and live ring motion.",
   "contextPercentElevated": "Elevated 82%",
   "contextPercentExample": "Reading and capacity entry",
   "contextPercentHigh": "High 95%",
@@ -1738,7 +1738,7 @@
   "contextPercentOverflow": "Above window 110%",
   "contextPercentScope": "Current session",
   "contextPercentSource": "Session statistics",
-  "contextPercentTools": "Tool definitions",
+  "contextPercentTools": "Tool outputs",
   "contextPercentUnknown": "Observation unavailable",
   "contextPercentZero": "Known zero",
   "dialogBack": "Back to parent",
@@ -4176,5 +4176,693 @@
   "settingsDemoCLIShellHook": "Sync shell prompt context",
   "settingsDemoCLIShellHookDesc": "Expose active workspace metadata to interactive terminal sessions.",
   "callStyleFramingSection": "Card & group framing",
-  "callIconSectionTinting": "Icon tinting"
+  "callIconSectionTinting": "Icon tinting",
+  "fileTreeIconsAppearance": "Icon appearance",
+  "fileTreeIconsColor": "Color",
+  "fileTreeIconsMonochrome": "Monochrome",
+  "fileTreeIconsFolders": "Folders",
+  "fileTreeIconsFiles": "File types",
+  "fileTreeIconsClosed": "Closed",
+  "fileTreeIconsOpen": "Open",
+  "fileTreeIconsIgnored": "Ignored",
+  "contextPercentCompacted": "Compacted context ({from} → {to})",
+  "contextPercentCompacting": "Compacting context…",
+  "contextPercentFiles": "Referenced files",
+  "contextPercentHistory": "Conversation history",
+  "contextPercentReadCategory": "Opened category view: {category}",
+  "contextPercentReadFull": "Opened full context view",
+  "contextPercentSystem": "System prompt",
+  "@composerShellFeedbackSubmitted": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      },
+      "plan": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_settings_name": "Composer Preferences",
+  "catalog_composer_settings_purpose": "Configure @/# default group order, MRU ranking, Tab folder drill-down, index scope, and submit shortcut with a live-linked Composer preview.",
+  "composerSettingsTitle": "Composer Preferences",
+  "composerSettingsPurpose": "Configure @/# default group order, MRU ranking, Tab folder drill-down, index scope, and submit shortcut with a live-linked Composer preview.",
+  "composerSettingsDescription": "Host applications own preference state and feed it straight into CompletionOptions and SubmitShortcut. Every change updates the live Composer below without embedding persistence inside the input widget.",
+  "composerSettingsSheetTitle": "Composer preferences",
+  "composerSettingsSheetSubtitle": "Changes apply immediately to the live preview below",
+  "composerSettingsReset": "Reset",
+  "composerSettingsSectionTriggers": "Triggers & default order",
+  "composerSettingsSectionNavigation": "Directory navigation & scope",
+  "composerSettingsSectionSending": "Sending & editing",
+  "composerSettingsCatFiles": "Files",
+  "composerSettingsCatFolders": "Folders",
+  "composerSettingsMentionOrderTitle": "@ default group order",
+  "composerSettingsMentionOrderDesc": "Controls which group appears first when browsing All under @",
+  "composerSettingsOrderFilesFirst": "Files first",
+  "composerSettingsOrderFoldersFirst": "Folders first",
+  "composerSettingsEntityOrderTitle": "# default group order",
+  "composerSettingsEntityOrderDesc": "Controls whether models or sessions lead when browsing All under #",
+  "composerSettingsOrderModelsFirst": "Models first",
+  "composerSettingsOrderSessionsFirst": "Sessions first",
+  "composerSettingsMRUTitle": "Float recently used items (MRU)",
+  "composerSettingsMRUDesc": "Recently selected models, files, and folders rise to the top of their group automatically",
+  "composerSettingsDrillDownTitle": "Tab opens folders (Enter selects folder)",
+  "composerSettingsDrillDownDesc": "Press Tab on a folder row to expand @dir/ and browse children; turn off to commit on Tab",
+  "composerSettingsHiddenFilesTitle": "Include hidden dotfiles",
+  "composerSettingsHiddenFilesDesc": "Surface dotfiles such as .gitignore, .env.local, and .github/ in @ suggestions",
+  "composerSettingsSiblingTitle": "Include sibling workspace paths",
+  "composerSettingsSiblingDesc": "Include adjacent workspace paths like ../mila-ui/tests/composer/ in @ suggestions",
+  "composerSettingsSubmitTitle": "Submit shortcut",
+  "composerSettingsSubmitDesc": "Choose Ctrl/Cmd+Enter or plain Enter to submit (Shift+Enter inserts a newline)",
+  "composerSettingsLiveStageTitle": "Live preview",
+  "composerSettingsPlaceholder": "Type @ to test group order and Tab drill-down, or # for models and sessions…",
+  "composerSettingsSummaryMentionFile": "@ Files first",
+  "composerSettingsSummaryMentionFolder": "@ Folders first",
+  "composerSettingsSummaryEntityModel": "# Models first",
+  "composerSettingsSummaryEntitySession": "# Sessions first",
+  "composerSettingsSummaryDrillOn": "Tab opens folders",
+  "composerSettingsSummaryDrillOff": "Tab selects folder",
+  "composerSettingsStatusIdle": "Adjust any preference above or click a quick trigger to test ordering and MRU ranking.",
+  "composerSettingsStatusPicked": "Recorded recent selection: {token} (floats to top of its group when MRU is on)",
+  "@composerSettingsStatusPicked": {
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "composerSettingsContractTitle": "Ownership boundary",
+  "composerSettingsContract": "Preference storage, MRU rank tracking, and workspace indexing scope stay with the host application and flow into Composer via CompletionOptions.Categories, CompletionItem.RecentRank, DisableFolderDrillDown, and SubmitShortcut.",
+  "catalog_composer_shell_name": "Composer Shell",
+  "catalog_composer_shell_purpose": "Multiline AI composer with Plan mode, delivery mode switching, voice recording, prompt history, and narrow-width adaptation.",
+  "composerShellTitle": "Composer Shell",
+  "composerShellPurpose": "Multiline AI composer with Plan mode, delivery mode switching, voice recording, prompt history, and narrow-width adaptation.",
+  "composerShellDescription": "A growing multiline editor with a shared bottom toolbar, Plan mode (Shift+Tab), delivery modes, and inline voice capture.",
+  "composerShellStatusLabel": "Session state",
+  "composerShellStatusIdle": "Idle",
+  "composerShellStatusStreaming": "Running",
+  "composerShellStatusSubmitting": "Submitting",
+  "composerShellShortcutLabel": "Submit shortcut",
+  "composerShellShortcutModEnter": "Ctrl+Enter",
+  "composerShellShortcutEnter": "Enter",
+  "composerShellWidthLabel": "Container width",
+  "composerShellWidthRegular": "Regular",
+  "composerShellWidthNarrow": "Narrow (360 px)",
+  "composerShellFeedbackIdle": "Ready. Press ↑ for history, Shift+Tab for Plan mode, or record voice.",
+  "composerShellFeedbackStopped": "Stop requested for the active reply.",
+  "composerShellFeedbackSubmitted": "Submitted ({mode}, Plan: {plan}): {text}",
+  "composerShellPlanOn": "on",
+  "composerShellPlanOff": "off",
+  "composerShellModeQueue": "Queue",
+  "composerShellModeSteer": "Steer",
+  "composerShellModeInterrupt": "Interrupt",
+  "composerShellVoiceTranscript": "Check why the retry backoff skips the final attempt.",
+  "composerShellHistory1": "Summarize the failing unit tests in internal/router and propose a minimal fix.",
+  "composerShellHistory2": "Compare the lock contention profiles before and after switching to sync.RWMutex.",
+  "composerShellHistory3": "Audit the HTTP client timeout defaults across all outbound providers.",
+  "composerShellContractTitle": "Interaction and ownership",
+  "composerShellContract": "The host owns session Status, PlanMode, SendMode, History, and voice capture. Empty input while Streaming routes the primary button to OnStop, whereas any non-empty draft submits using the selected SendMode; empty keyboard shortcuts never trigger OnStop. IME composition guards prevent shortcuts and history traversal from intercepting uncommitted input.",
+  "@composerCompletionFeedbackSubmitted": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerCompletionFeedbackCommand": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_completion_name": "Triggers & Entity Mentions",
+  "catalog_composer_completion_purpose": "Four-symbol trigger completion (@, #, $, /) with flattened model/channel rows, inline variant capsules, native TextRanges highlights, and structured references.",
+  "composerCompletionTitle": "Triggers & Entity Mentions",
+  "composerCompletionPurpose": "Four-symbol trigger completion (@, #, $, /) with flattened model/channel rows, inline variant capsules, native TextRanges highlights, and structured references.",
+  "composerCompletionDescription": "Type @ for files and folders, # for models and sessions, $ for skills, or / for commands. Press Tab or click the chevron to open a folder. Accepted references appear in the bottom toolbar, where × removes the chip and its token.",
+  "composerCompletionPlaceholder": "Type #, @, $, or / to open completions…",
+  "composerCompletionCatModels": "Models",
+  "composerCompletionCatSessions": "Sessions",
+  "composerCompletionQuickLabel": "Insert trigger",
+  "composerCompletionQuickEntity": "# Entity",
+  "composerCompletionQuickMention": "@ Files & Folders",
+  "composerCompletionQuickBrowseDocs": "@docs/ Browse docs/",
+  "composerCompletionFolder": "Folder",
+  "composerCompletionQuickSkill": "$ Skill",
+  "composerCompletionQuickCommand": "/ Command",
+  "composerCompletionLoadingLabel": "Candidate state",
+  "composerCompletionLoadingReady": "Ready",
+  "composerCompletionLoadingActive": "Loading",
+  "composerCompletionCmdCompactHint": "[focus]",
+  "composerCompletionCmdCompactDesc": "Compact current conversation context",
+  "composerCompletionCmdPlanDesc": "Toggle Plan mode immediately",
+  "composerCompletionCmdMentionDesc": "Switch to @ mentions for workspace files and folders",
+  "composerCompletionCmdClearDesc": "Clear current draft and references",
+  "composerCompletionSkillGoDesc": "Go package, concurrency, error, and test guidelines",
+  "composerCompletionSkillDesignDesc": "Craft-first interface hierarchy and visual tokens",
+  "composerCompletionSkillVisualDesc": "Visual inspection and interaction feel review",
+  "composerCompletionSkillSimplifyDesc": "Code simplification and redundancy cleanup",
+  "composerCompletionFeedbackIdle": "Try @tests/ to browse, @tests/com to search, or #codex and Tab to cycle effort.",
+  "composerCompletionFeedbackSubmitted": "Submitted ({count} refs): {text}",
+  "composerCompletionFeedbackCommand": "Executed command {command}.",
+  "composerCompletionActiveRefsLabel": "Active draft references",
+  "composerCompletionLastPayloadLabel": "Last submitted structured references",
+  "composerCompletionNoRefs": "No structured references yet.",
+  "composerCompletionContractTitle": "Trigger grammar and structured payload",
+  "composerCompletionContract": "Markdown headings (# Heading, ## Subheading) and mid-word symbols (url#anchor) never trigger completions. Accepted references stay editable compact text styled through native TextRanges while reconciling into structured SubmitEvent.References; editing or deleting into a token automatically drops stale metadata.",
+  "@composerAttachmentsFeedbackIdle": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "snippets": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentsFeedbackSubmitted": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "names": {
+        "type": "String"
+      },
+      "snippets": {
+        "type": "String"
+      },
+      "lines": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_attachments_name": "Attachments & Pasted Cards",
+  "catalog_composer_attachments_purpose": "Whole-card file drag-and-drop overlay, text-safe clipboard paste, compact attachment chips with ImageViewer launch, and auto-collapsed long-paste cards.",
+  "composerAttachmentsTitle": "Attachments & Pasted Cards",
+  "composerAttachmentsPurpose": "Whole-card file drag-and-drop overlay, text-safe clipboard paste, compact attachment chips with ImageViewer launch, and auto-collapsed long-paste cards.",
+  "composerAttachmentsDescription": "Drop files onto the composer or paste screenshots and long text. The bottom toolbar holds the resulting chips. Click an image to inspect it, or a line-count chip to preview or restore pasted text.",
+  "composerAttachmentsPlaceholder": "Ask about the attached files, drop more files here, or paste a long log…",
+  "composerAttachmentsActionsLabel": "Attachment actions",
+  "composerAttachmentsInsertImage": "Insert screenshot",
+  "composerAttachmentsInsertLog": "Insert long log",
+  "composerAttachmentsReset": "Reset attachments",
+  "composerAttachmentsClear": "Clear attachments",
+  "composerAttachmentsThresholdLabel": "Long-paste collapse threshold",
+  "composerAttachmentsThresholdDefault": "Default (600 / 10 lines)",
+  "composerAttachmentsThresholdCompact": "Compact (120 / 4 lines)",
+  "composerAttachmentsThresholdOff": "Off",
+  "composerAttachmentsFeedbackIdle": "Ready · {files} attached files, {snippets} collapsed pasted cards. Click the image thumbnail to open ImageViewer or click a pasted card to preview.",
+  "composerAttachmentsFeedbackSubmitted": "Submitted ({files} files [{names}], {snippets} pasted cards / {lines} lines): {text}",
+  "composerAttachmentsEmptyText": "(attachments only)",
+  "composerAttachmentsNone": "none",
+  "composerAttachmentsContractTitle": "Drag-and-drop, clipboard safety, and long-paste rules",
+  "composerAttachmentsContract": "Whole-card drag-and-drop layers an elevated veil over the card without shifting editor height. Clipboard paste attaches screenshots and file lists while preserving ordinary plain-text paste and mixed text+image copies. Long pasted text exceeding the threshold collapses into a compact card with an upward preview popover and one-click restore back into the editor.",
+  "@composerToolbarFeedbackIdle": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "effort": {
+        "type": "String"
+      },
+      "pinned": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackAction": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackPinned": {
+    "placeholders": {
+      "pinned": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackSelector": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackContext": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerToolbarFeedbackSubmitted": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_composer_toolbar_name": "Toolbar & Model Selector",
+  "catalog_composer_toolbar_purpose": "Pin actions from the + menu, configure the session in ExecutionPicker, and inspect the context capacity ring.",
+  "composerToolbarTitle": "Toolbar & Model Selector",
+  "composerToolbarPurpose": "Pin actions from the + menu, configure the session in ExecutionPicker, and inspect the context capacity ring.",
+  "composerToolbarDescription": "Pin actions from the + menu. Open the model selector to set the model, reasoning effort, speed, and permissions. Use the context ring to inspect or compact context.",
+  "composerToolbarPlaceholder": "Open + to pin Plan or Web, switch models, or inspect context…",
+  "composerToolbarContextBasis": "Latest confirmed request",
+  "composerToolbarContextSource": "Observed usage",
+  "composerToolbarContextFull": "Full context",
+  "composerToolbarCatSystem": "System & skills",
+  "composerToolbarCatFiles": "Workspace files",
+  "composerToolbarCatHistory": "Conversation turns",
+  "composerToolbarCatTools": "Tool outputs",
+  "composerToolbarPermSafe": "Auto-safe",
+  "composerToolbarPermSafeDesc": "Approve reads and safe edits automatically",
+  "composerToolbarPermAsk": "Ask edits",
+  "composerToolbarPermAskDesc": "Confirm before writing files or running tools",
+  "composerToolbarPermReadOnly": "Read-only",
+  "composerToolbarPermReadOnlyDesc": "Inspect code without making modifications",
+  "composerToolbarGroupAttach": "Attachments",
+  "composerToolbarGroupModes": "Modes & tools",
+  "composerToolbarActionFiles": "Add files",
+  "composerToolbarActionFilesDesc": "Attach files from this workspace",
+  "composerToolbarActionFolder": "Add folder",
+  "composerToolbarActionFolderDesc": "Share a directory overview",
+  "composerToolbarActionPlan": "Plan mode",
+  "composerToolbarActionPlanShort": "Plan",
+  "composerToolbarActionPlanDesc": "Draft a step-by-step plan before editing",
+  "composerToolbarActionWeb": "Web search",
+  "composerToolbarActionWebShort": "Web",
+  "composerToolbarActionWebDesc": "Allow live web search for this turn",
+  "composerToolbarActionBrowser": "Browser tools",
+  "composerToolbarActionBrowserShort": "Browser",
+  "composerToolbarActionBrowserDesc": "Connect active browser preview inspection",
+  "composerToolbarActionMCP": "MCP connectors",
+  "composerToolbarActionMCPShort": "MCP",
+  "composerToolbarActionMCPDesc": "Enable workspace MCP servers",
+  "composerToolbarFieldPermission": "Permission",
+  "composerToolbarFieldModel": "Model",
+  "composerToolbarFieldEffort": "Effort",
+  "composerToolbarEffortHidden": "n/a (hidden)",
+  "composerToolbarNone": "none",
+  "composerToolbarQuickLabel": "Quick demo actions",
+  "composerToolbarTogglePinPlan": "Toggle Pin Plan",
+  "composerToolbarSwitchNoEffort": "Toggle no-effort model",
+  "composerToolbarFeedbackIdle": "Ready · Model: {model} ({effort}), Pinned: {pinned}.",
+  "composerToolbarFeedbackAction": "Triggered + menu action: {id}.",
+  "composerToolbarFeedbackPinned": "Updated pinned toolbar items: {pinned}.",
+  "composerToolbarFeedbackSelector": "Updated {field}: {value}.",
+  "composerToolbarFeedbackContext": "Requested context view: {target}.",
+  "composerToolbarFeedbackCompact": "Compacted context ({from} → {to}).",
+  "composerToolbarFeedbackCompacting": "Compacting context…",
+  "composerToolbarFeedbackSubmitted": "Submitted via {model}: {text}",
+  "composerToolbarContractTitle": "Pinned actions, session settings, and context",
+  "composerToolbarContract": "Pinning keeps an action visible in the toolbar and preserves its shortcuts. ExecutionPicker groups providers, model search, favorites, reasoning level, speed, and permission posture behind one trigger. The context ring opens the capacity breakdown and requests compaction through the host.",
+  "composerToolbarExecSectionTitle": "Session Execution Box (Standalone)",
+  "composerToolbarExecSectionDesc": "3-column unified session selector: vertical Provider icon rail (★ Favorites + Codex, Claude, 18-model OpenCode catalog, Gemini GP/GU, Kimi) with cross-provider global search; pluggable Level slot defaulting to the 24-DIP 6-stop capsule slider (genuine ultra/ultrathink glow only, independent Fast toggle) or swappable via RenderLevel; and an adaptive 2×2 permission grid covering Read-only, Ask, Auto Review, and Full Access.",
+  "composerToolbarExecPanelLayout": "Panel layout",
+  "composerToolbarExecLayoutWide": "3-column (600 px)",
+  "composerToolbarExecLayoutNarrow": "Stacked (340 px)",
+  "composerToolbarExecLevelSlot": "Level slot renderer (RenderLevel)",
+  "composerToolbarExecLevelDefault": "Default 24-DIP slider",
+  "composerToolbarExecLevelCustom": "Custom step blocks",
+  "composerToolbarExecTriggerLabel": "Collapsed capsule (click to open upward)",
+  "composerToolbarExecShowPerm": "Show permission text",
+  "composerToolbarPermAuto": "Auto Review",
+  "composerToolbarPermAutoShort": "Auto Review",
+  "composerToolbarPermAutoDesc": "Auto-approve safe edits, review risky actions",
+  "composerToolbarPermFull": "Full Access",
+  "composerToolbarPermFullShort": "Full",
+  "composerToolbarPermFullDesc": "Run edits & commands directly",
+  "composerToolbarPermAskShort": "Ask",
+  "composerToolbarPermReadOnlyShort": "Read-only",
+  "composerToolbarEffortLow": "Low",
+  "composerToolbarEffortMedium": "Medium",
+  "composerToolbarEffortHigh": "High",
+  "composerToolbarEffortXHigh": "Extra High",
+  "composerToolbarEffortMax": "Max",
+  "composerToolbarEffortUltraWarn": "Uses more tokens and takes longer to respond",
+  "composerToolbarFieldFast": "Fast mode",
+  "composerToolbarFieldProvider": "Provider",
+  "composerToolbarFastOn": "On",
+  "composerToolbarFastOff": "Off",
+  "composerToolbarCustomSlotHint": "Custom RenderLevel slot active · swap per-model visual effects freely",
+  "@modelSelectorSessionFeedbackIdle": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      },
+      "effort": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      },
+      "permission": {
+        "type": "String"
+      }
+    }
+  },
+  "@modelSelectorCodexFeedback": {
+    "placeholders": {
+      "effort": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "modelSelectorFieldSpeed": "Speed tier",
+  "modelSelectorSessionTitle": "Session Model Selector",
+  "modelSelectorSessionPurpose": "Unified 3-column session selector combining an overflow-scrolling Provider icon rail, cross-provider searchable model list, pluggable reasoning bar, 3-tier speed pill bar, and 4-mode permission grid.",
+  "modelSelectorSessionDesc": "Standalone Session Execution Box (ExecutionPanel + synced collapsed ExecutionPicker capsule). Left rail isolates multi-provider catalogs (11 live providers + sticky ★ Favorites with soft scroll fades and hover micro-nudge chevrons); GPT / Codex models expose the 3-tier speed bar (Standard / Fast / Ultrafast); right stage pairs the replaceable Level slot with a 2×2 permission grid.",
+  "modelSelectorSessionContractTitle": "Unified session execution & provider scalability",
+  "modelSelectorSessionContract": "ExecutionPicker and ExecutionPanel share one layout engine: a 44-DIP vertical Provider rail (switching to a horizontal scroll bar below 520 DIP), a cross-provider searchable model list, a pluggable Level slot (defaulting to the Codex Ultra 24-DIP capsule slider + multi-tier speed pill bar or binary Fast toggle), and an adaptive permission selector (segmented bar for <= 3 modes, 2-column radio tile grid for 4+ modes). All model catalogs, favorites, speed tiers, and permissions remain caller-owned.",
+  "modelSelectorSessionFeedbackIdle": "Ready · {provider} / {model} · effort: {effort} · speed: {speed} · permission: {permission}.",
+  "modelSelectorPreviewTrigger": "Session capsule",
+  "modelSelectorCodexTitle": "Codex Ultra Reasoning Bar",
+  "modelSelectorCodexPurpose": "OpenAI / Codex-family 24-DIP capsule reasoning effort slider with Ultra blue-violet ambient glow and independent Standard / Fast / Ultrafast speed tiers.",
+  "modelSelectorCodexDesc": "Dedicated workbench for the Codex-family 24-DIP capsule reasoning bar (slider.ReasoningSlider) paired with the 3-tier speed pill bar (Standard | Fast | Ultrafast). Effort depth and speed tier stay strictly independent: Ultra activates the blue-violet plasma gradient and soft glow pools, Fast streams 14 white particles right-to-left, and Ultrafast accelerates into electric cyan comet streaks.",
+  "modelSelectorCodexHintDefault": "Drag thumb, click stop labels, or use arrow keys to adjust reasoning depth",
+  "modelSelectorCodexHintFast": "Fast active · 14 particles streaming right-to-left, keeps current reasoning stop",
+  "modelSelectorCodexHintUltrafast": "Ultrafast active · warp-velocity comet stream, keeps current reasoning stop",
+  "modelSelectorCodexPresetLabel": "Stop preset",
+  "modelSelectorCodexPreset6": "Codex 6 stops (low..ultra)",
+  "modelSelectorCodexPreset4": "Compact 4 stops",
+  "modelSelectorCodexPresetFlex": "Flex 6 stops (none..max)",
+  "modelSelectorCodexFeedback": "Current stop: {effort} · Speed tier: {speed}.",
+  "modelSelectorCodexStatesTitle": "Speed & Ultra state comparison",
+  "modelSelectorCodexStatesDesc": "Compare Standard, Fast, Ultrafast, and Ultra + Ultrafast side by side. Non-Ultra stops stay calm on Standard with zero idle frames.",
+  "modelSelectorCodexContractTitle": "Family reasoning bar architecture",
+  "modelSelectorCodexContract": "slider.ReasoningSlider renders the Codex-family 24-DIP capsule bar using native SliderBase semantics, 16-DIP edge inset geometry (preventing thumb shadow clipping), and ReduceMotion compliance (zero pending frames when reduced). Pair it directly inside standalone panels or plug future family thinking bars (Claude/CC, custom effects) into ExecutionOptions.RenderLevel.",
+  "modelSelectorToggleDisabled": "Toggle disabled",
+  "modelSelectorToggleReduceMotion": "Toggle ReduceMotion",
+  "composerOrchTitle": "Input Orchestration",
+  "composerOrchPurpose": "Single-row ghost horizontal block orchestration rail above WorkingBar with zero-aiming hover actions, native drag reorder/merge, /compact barriers, in-place checkout + auto-stash, and 4+5 merged bottom toolbar dock.",
+  "composerOrchDescription": "Orchestrate multi-turn follow-ups while the agent is streaming without shifting WorkingBar or shrinking typing space. Hover any block to read full content and click inline actions (⚡ immediate steer, ↩ withdraw to edit, ⫘ split, × remove); drag onto edges to reorder or onto a turn core to merge; click ↩ while holding a draft to see automatic draft stashing and seamless restoration on Enter or Esc.",
+  "composerOrchContractTitle": "Orchestration & Zero-Loss Checkout Contract",
+  "composerOrchContract": "above-tray placement (OrchestrationAboveTopTray) places the queue above WorkingBar. in-card placement (OrchestrationInsideCardTop) places it inside the card. The bottom toolbar keeps context, model, and send controls on the right, with scrollable draft chips and the send scope on the left. Checking out a block holds its slot and pauses dispatch at the head. Enter saves the edit and Esc cancels it. Both restore the stashed draft. Persistence and turn dispatch stay host-owned.",
+  "composerOrchPlaceholder": "Enter queues into orchestration · Ctrl+Enter steers immediately · Shift+Enter newline…",
+  "composerOrchSeedDraft": "Also align the model selector capsule with the context ring…",
+  "composerOrchSeedTurn1": "Check the icon vertical offset (2px low) and align the bottom toolbar baseline",
+  "composerOrchSeedTurn2A": "Add Tab folder drill-down regression tests for @tests/ empty and nested folders",
+  "composerOrchSeedTurn2B": "Verify en.json and zh-Hans.json locale key parity at the same time",
+  "composerOrchSeedTurn3": "Run the composer tests and regenerate the Gallery usage examples",
+  "composerOrchWorkingActive": "Working · 12s · Inspecting ui/composer/orchestration.go",
+  "composerOrchWorkingIdle": "Idle · Ready to dispatch next orchestrated turn",
+  "composerOrchActionPlan": "Plan mode",
+  "composerOrchActionAddBarrier": "Insert /compact barrier",
+  "composerOrchPlacementLabel": "Rail placement",
+  "composerOrchPlacementAbove": "Above Working",
+  "composerOrchPlacementCard": "Inside Card",
+  "composerOrchBtnDispatch": "Complete Turn",
+  "composerOrchBtnAddTurn": "Add Turn",
+  "composerOrchBtnAddBarrier": "/compact Barrier",
+  "composerOrchBtnAddAttach": "Add Attachment",
+  "composerOrchBtnReset": "Reset",
+  "composerOrchAddedTurnText": "Follow-up task #{n}: verify keyboard shortcuts and dark theme contrast",
+  "@composerOrchAddedTurnText": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackIdle": "Ready · {turns} turns ({messages} messages) orchestrated · Hover any pill for inline actions or click ↩ to test Auto-Stash.",
+  "@composerOrchFeedbackIdle": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "messages": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackUtility": "Triggered ghost utility action: {label}.",
+  "@composerOrchFeedbackUtility": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackSteer": "Steered immediately (bypassed queue): {label}",
+  "@composerOrchFeedbackSteer": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackCheckout": "Checked out turn into main editor (original draft auto-stashed · Enter saves back, Esc cancels).",
+  "composerOrchFeedbackQueue": "Orchestration updated · {turns} turns ({messages} messages) pending.",
+  "@composerOrchFeedbackQueue": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "messages": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackRejectBarrier": "Merge blocked: cannot merge turns across a /compact hard barrier.",
+  "composerOrchFeedbackAddBarrier": "Inserted /compact hard barrier into orchestration rail.",
+  "composerOrchFeedbackEnqueued": "Enqueued turn #{turns} ({atts} attachment(s) carried from draft dock).",
+  "@composerOrchFeedbackEnqueued": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "atts": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackStopped": "Requested stop for active streaming turn.",
+  "composerOrchFeedbackDispatched": "Dispatched next head block: {label}",
+  "@composerOrchFeedbackDispatched": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackDispatchPaused": "Dispatch safely paused: head block is currently checked out for editing.",
+  "composerOrchFeedbackQueueEmpty": "Orchestration queue is empty.",
+  "composerOrchFeedbackAddAtt": "Added draft attachment {name} to compact toolbar dock.",
+  "@composerOrchFeedbackAddAtt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "catalog_task_monitor_name": "Background Task Monitor",
+  "catalog_task_monitor_purpose": "Inspect and manage running commands, subagents, builds, and scheduled jobs from a quiet toolbar popover or collapsible sidebar panel.",
+  "taskMonitorExample": "Popover trigger and sidebar panel",
+  "taskMonitorPopoverStageTitle": "Composer bar trigger",
+  "taskMonitorPopoverStageBody": "Sits quietly beside the working bar, showing live running counts and opening upward on click.",
+  "taskMonitorBarLabel": "Workspace · Background jobs",
+  "taskMonitorSettingFlat": "Flat sidebar style (Flat)",
+  "taskMonitorSettingHideEmpty": "Hide popover trigger when empty",
+  "taskMonitorActionAdd": "Add running task",
+  "taskMonitorActionComplete": "Complete next task",
+  "taskMonitorActionClear": "Clear finished",
+  "taskMonitorActionReset": "Reset list",
+  "taskMonitorDemoTaskBuild": "Run test suite",
+  "taskMonitorDemoSummaryBuild": "14/18 packages passed",
+  "taskMonitorDemoTaskAgent": "Subagent architecture check",
+  "taskMonitorDemoSummaryAgent": "Inspecting dependency layers",
+  "taskMonitorDemoTaskWait": "Staging deploy approval",
+  "taskMonitorDemoSummaryWait": "Awaiting confirmation",
+  "taskMonitorDemoTaskFail": "Static lint sweep",
+  "taskMonitorDemoTaskDone": "Format workspace",
+  "taskMonitorDemoSummaryCanceled": "Stopped by host",
+  "taskMonitorDemoAddedTitle": "Incremental build #{number}",
+  "@taskMonitorDemoAddedTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorDemoAddedSummary": "Compiling changed packages",
+  "taskMonitorFeedbackIdle": "Hover a task row or use the footer actions to inspect host callback receipts.",
+  "taskMonitorFeedbackOpen": "Requested output view for task {id}.",
+  "@taskMonitorFeedbackOpen": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackStop": "Sent stop signal to host for task {id}.",
+  "@taskMonitorFeedbackStop": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackDismiss": "Dismissed finished task {id}.",
+  "@taskMonitorFeedbackDismiss": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorFeedbackClear": "Cleared {count} finished tasks.",
+  "@taskMonitorFeedbackClear": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorFeedbackExpandAll": "Expanded full task list in sidebar.",
+  "catalog_composer_utility_rail_name": "Top Utility Rail & Quick Controls",
+  "catalog_composer_utility_rail_short": "Top Utility Rail",
+  "catalog_composer_utility_rail_summary": "WorkingBar paired with TodoList-01, active-only Goal control, TaskMonitor-01 badge popover, and drag-to-reorder switches.",
+  "catalog_composer_utility_rail_purpose": "Aligns live status triggers above the composer while sharing the same background task panel with sidebar regions.",
+  "composerRailTitle": "Top Utility Rail & Quick Controls",
+  "composerRailDescription": "Pairs the real WorkingBar on the left with user-ordered live status controls on the right: Todo mounts TodoList-01 directly, Goal stays hidden while inactive (started via /goal and controlled for pause/resume/cancel here), and background tasks mount the shared TaskMonitor-01 badge popover synced with the sidebar panel below. Optional command shortcuts like /side and /recap default to off and can be toggled or reordered below.",
+  "composerRailLabel": "AI composer with top utility rail",
+  "composerRailPlaceholder": "Type /goal <objective> to start a goal, or enter a message…",
+  "composerRailSeedGoalTitle": "Align top utility rail triggers and pass full regression checks",
+  "composerRailSeedGoalSummary": "Current phase: matching TodoList-01, GoalPopover, and TaskMonitor-01 trigger metrics.",
+  "composerRailSeedTodo1": "Extract reusable TaskMonitor-01 background task component",
+  "composerRailSeedTodo2": "Wire TodoList-01, GoalPopover, and reorderable switches",
+  "composerRailSeedTodo2Active": "Aligning top utility rail with sidebar task panel",
+  "composerRailSeedTodo3": "Verify narrow layout and multi-theme visuals",
+  "composerRailSeedTask1Title": "go build ./cmd/gallery",
+  "composerRailSeedTask1Summary": "",
+  "composerRailSeedTask2Title": "Composer keyboard navigation",
+  "composerRailSeedTask2Summary": "",
+  "composerRailSeedTask3Title": "go test -count=1 ./tests/composer/...",
+  "composerRailCmdGoalArg": "<objective>",
+  "composerRailCmdGoalDesc": "Start a long-running goal and reveal the Goal status pill",
+  "composerRailCmdSideArg": "<question>",
+  "composerRailCmdSideDesc": "Ask a quick side question without interrupting the main thread",
+  "composerRailCmdRecapDesc": "Generate a concise recap of the current session",
+  "composerRailFeedbackTaskOpen": "Requested task log view: {id}",
+  "@composerRailFeedbackTaskOpen": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackTaskStop": "Stopped background task: {id}",
+  "@composerRailFeedbackTaskStop": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackTaskDismiss": "Dismissed task record: {id}",
+  "@composerRailFeedbackTaskDismiss": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackTaskClear": "Cleared finished background tasks.",
+  "composerRailFeedbackTaskSidebar": "Expanded full background task panel in sidebar.",
+  "composerRailTaskStoppedSummary": "Stopped by user",
+  "composerRailFeedbackGoalPaused": "Paused goal auto-continuation (/goal pause).",
+  "composerRailFeedbackGoalResumed": "Resumed goal auto-continuation (/goal resume).",
+  "composerRailFeedbackGoalCanceled": "Canceled goal and hid the top-right pill (/goal clear).",
+  "composerRailFeedbackGoalCleared": "Cleared goal status and hid the pill.",
+  "composerRailFeedbackGoalStarted": "Started goal via /goal: {title}",
+  "@composerRailFeedbackGoalStarted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackSubmit": "Submitted message: {text}",
+  "@composerRailFeedbackSubmit": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailFeedbackDefault": "Inspect Todo / Goal / Tasks popovers above, or type /goal to reveal the Goal pill.",
+  "composerRailFeedbackReordered": "Updated top utility rail order.",
+  "composerRailFeedbackTaskAdd": "Started background command task #{n}.",
+  "@composerRailFeedbackTaskAdd": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailAddedTaskTitle": "Background verification #{n}",
+  "@composerRailAddedTaskTitle": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "composerRailAddedTaskSummary": "Running",
+  "composerRailItemTodoTitle": "Todo checklist",
+  "composerRailItemTodoDetail": "TodoList-01 progress ring and popover",
+  "composerRailItemGoalTitle": "Goal status",
+  "composerRailItemGoalDetail": "Hidden while inactive; pause, resume, or cancel active goals",
+  "composerRailItemTasksTitle": "Background tasks",
+  "composerRailItemTasksDetail": "TaskMonitor-01 badge popover synced with sidebar panel",
+  "composerRailItemSideDetail": "Optional shortcut (always available via /side)",
+  "composerRailItemRecapDetail": "Optional shortcut (always available via /recap)",
+  "composerRailGoalOff": "Goal off",
+  "composerRailGoalActive": "Active",
+  "composerRailGoalPaused": "Paused",
+  "composerRailGoalDone": "Done",
+  "composerRailBtnAddTask": "Add task",
+  "composerRailConfigHeading": "Top shoulder tray order & visibility (drag grip to reorder)",
+  "composerRailModeOff": "Off",
+  "composerRailModeAuto": "Auto",
+  "composerRailModeAlways": "Always",
+  "composerRailWorkingHeading": "WorkingBar settings",
+  "composerRailExecWorking": "Working",
+  "composerRailExecThinking": "Thinking",
+  "composerRailExecWaiting": "Waiting",
+  "composerRailExecFailed": "Failed",
+  "composerRailExecStopped": "Stopped",
+  "composerRailActivityCodex": "Codex dot",
+  "composerRailActivityOrb": "Orb",
+  "composerRailActivityParticles": "Particles",
+  "composerRailActivityRing": "Particle ring",
+  "composerRailMetricElapsed": "Elapsed",
+  "composerRailMetricTotal": "Total",
+  "composerRailMetricSpeed": "Speed",
+  "composerRailSidebarMirrorHeading": "Shared sidebar panel (TaskMonitor-01 ExpandableCard, synced with top-right badge)"
 }

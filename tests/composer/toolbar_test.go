@@ -1,0 +1,357 @@
+package composer_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func sampleStep4ContextState() *meter.ContextCapacityState {
+	return meter.NewContextCapacityState(meter.ContextSnapshot{
+		Readable: true,
+		Ref: meter.ContextRef{
+			Program:  "editor",
+			Session:  "sess-42",
+			Window:   "win-1",
+			Snapshot: "snap-9",
+			Request:  "req-9",
+			Source:   "observed",
+		},
+		Scope:       "editor · sess-42",
+		Basis:       "Latest confirmed request",
+		Percent:     "64%",
+		Used:        meter.ContextAmount{Known: true, Amount: 128000, Text: "128k"},
+		Window:      meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+		Remaining:   meter.ContextAmount{Known: true, Amount: 72000, Text: "72k"},
+		SourceLabel: "Observed usage",
+	})
+}
+
+func newStep4Tester(width, height int, dark bool, build func(c *ui.Context)) *ui.Tester {
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(dark))
+		ui.Column(c).FillWidth().FillHeight().Padding(24).Justify(ui.End).Children(func() {
+			build(c)
+		})
+	}, width, height)
+	tt.SetLocale("en")
+	tt.Frame()
+	return tt
+}
+
+func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
+	state := composer.NewState()
+	webEnabled := false
+	var actionsRun []string
+	var pinnedSnapshots [][]string
+	var planEvents []bool
+
+	tt := newStep4Tester(760, 520, false, func(c *ui.Context) {
+		c.Key("composer")
+		composer.Composer(c, state, composer.Options{
+			Toolbar: composer.ToolbarOptions{
+				Actions: []composer.ToolbarAction{
+					{
+						ID:       "add-files",
+						Label:    "Add files",
+						Icon:     icons.Paperclip(),
+						Pinnable: false,
+						Group:    "Attach",
+					},
+					{
+						ID:         "plan",
+						Label:      "Plan mode",
+						ShortLabel: "Plan",
+						Shortcut:   "Shift+Tab",
+						Icon:       icons.Compass(),
+						Toggle:     true,
+						Pinnable:   true,
+						IsPlanMode: true,
+						Group:      "Modes",
+					},
+					{
+						ID:         "web",
+						Label:      "Web search",
+						ShortLabel: "Web",
+						Icon:       icons.Globe(),
+						Toggle:     true,
+						Active:     webEnabled,
+						Pinnable:   true,
+						Group:      "Modes",
+					},
+				},
+				OnAction: func(id string) {
+					actionsRun = append(actionsRun, id)
+					if id == "web" {
+						webEnabled = !webEnabled
+					}
+				},
+				OnPinnedChange: func(pinned []string) {
+					pinnedSnapshots = append(pinnedSnapshots, slices.Clone(pinned))
+				},
+			},
+			OnPlanModeChange: func(on bool) {
+				planEvents = append(planEvents, on)
+			},
+			OnSubmit: func(composer.SubmitEvent) {},
+		})
+	})
+
+	// At rest, Plan and Web are tucked inside "+" menu (not on toolbar).
+	if _, ok := tt.Find("Web search"); ok {
+		t.Fatal("unpinned Web search should not render on toolbar while + menu is closed")
+	}
+	if _, ok := tt.Find("Plan mode"); ok {
+		t.Fatal("unpinned Plan mode should not render on toolbar while + menu is closed")
+	}
+
+	// Open "+" menu.
+	click(t, tt, "More actions")
+	if _, ok := tt.Find("Add files"); !ok {
+		t.Fatal("expected Add files visible in open + menu")
+	}
+	if _, ok := tt.Find("Plan mode"); !ok {
+		t.Fatal("expected Plan mode visible in open + menu")
+	}
+	if _, ok := tt.Find("Web search"); !ok {
+		t.Fatal("expected Web search visible in open + menu")
+	}
+	if _, ok := tt.Find("Pin Add files to toolbar"); ok {
+		t.Fatal("non-pinnable action should not render a pin button")
+	}
+
+	// Pin both "Plan mode" and "Web search" without closing the "+" menu.
+	click(t, tt, "Pin Plan mode to toolbar")
+	if _, ok := tt.Find("Add files"); !ok {
+		t.Fatal("pinning an item must not close the + menu")
+	}
+	click(t, tt, "Pin Web search to toolbar")
+	if !slices.Equal(state.PinnedActions, []string{"plan", "web"}) {
+		t.Fatalf("PinnedActions = %v, want [plan web]", state.PinnedActions)
+	}
+	if len(pinnedSnapshots) != 2 || !slices.Equal(pinnedSnapshots[1], []string{"plan", "web"}) {
+		t.Fatalf("OnPinnedChange snapshots = %v", pinnedSnapshots)
+	}
+
+	// Close "+" menu via Escape.
+	tt.Key(0, ui.KeyEscape)
+	if _, ok := tt.Find("Add files"); ok {
+		t.Fatal("Escape should close + menu")
+	}
+
+	// Pinned items remain accessible directly on the inner toolbar.
+	if _, ok := tt.Find("Plan mode"); !ok {
+		t.Fatal("pinned Plan mode should remain visible on toolbar after closing + menu")
+	}
+	if _, ok := tt.Find("Web search"); !ok {
+		t.Fatal("pinned Web search should remain visible on toolbar after closing + menu")
+	}
+
+	// Clicking pinned Plan mode toggles State.PlanMode without duplicating the standalone active Plan pill.
+	click(t, tt, "Plan mode")
+	if !state.PlanMode || len(planEvents) != 1 || !planEvents[0] {
+		t.Fatalf("PlanMode = %v, planEvents = %v", state.PlanMode, planEvents)
+	}
+	if _, ok := tt.Find("Plan mode active"); ok {
+		t.Fatal("pinned Plan mode must not duplicate standalone active Plan pill")
+	}
+
+	// Clicking pinned Web search toggles active state.
+	click(t, tt, "Web search")
+	if !webEnabled {
+		t.Fatal("expected Web search toggled on")
+	}
+
+	// Unpin Plan mode while PlanMode is still active: standalone active Plan pill surfaces so mode state is never hidden.
+	click(t, tt, "More actions")
+	click(t, tt, "Unpin Plan mode from toolbar")
+	tt.Key(0, ui.KeyEscape)
+	if state.IsActionPinned("plan") {
+		t.Fatal("expected plan unpinned")
+	}
+	if _, ok := tt.Find("Plan mode active"); !ok {
+		t.Fatal("active Plan mode should surface standalone pill once unpinned")
+	}
+
+	// Executing a one-shot action from "+" menu invokes OnAction and closes the menu.
+	click(t, tt, "More actions")
+	click(t, tt, "Add files")
+	if _, ok := tt.Find("Add files"); ok {
+		t.Fatal("clicking an action should close the + menu")
+	}
+	if !slices.Contains(actionsRun, "add-files") {
+		t.Fatalf("expected add-files in actionsRun, got %v", actionsRun)
+	}
+}
+
+func TestComposerToolbarContextCapacity(t *testing.T) {
+	state := composer.NewState()
+	ctxState := sampleStep4ContextState()
+	var reads []meter.ContextRead
+
+	var compacts int
+	tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+		c.Key("composer")
+		composer.Composer(c, state, composer.Options{
+			Toolbar: composer.ToolbarOptions{
+				Context: composer.ContextOptions{
+					State:     ctxState,
+					Read:      func(r meter.ContextRead) { reads = append(reads, r) },
+					OnCompact: func() { compacts++ },
+				},
+			},
+			OnSubmit: func(composer.SubmitEvent) {},
+		})
+	})
+
+	// Compact ContextCapacity ring is 28x28, opens upward, expands details for Read, and auto-closes on Compact.
+	ctxRect, ok := tt.Find("Context capacity 64%")
+	if !ok {
+		t.Fatal("missing compact context capacity trigger")
+	}
+	if ctxRect.W < 26 || ctxRect.W > 30 || ctxRect.H < 26 || ctxRect.H > 30 {
+		t.Fatalf("expected compact 28x28 context ring trigger, got %+v", ctxRect)
+	}
+	click(t, tt, "Context capacity 64%")
+	click(t, tt, "Details")
+	click(t, tt, "View full context")
+	if len(reads) != 1 || reads[0].Ref.Session != "sess-42" {
+		t.Fatalf("unexpected context reads: %+v", reads)
+	}
+	click(t, tt, "Compact context")
+	if compacts != 1 || ctxState.Open() {
+		t.Fatalf("expected quick compact to invoke callback and auto-close popover: compacts=%d open=%v", compacts, ctxState.Open())
+	}
+
+}
+
+func TestComposerToolbarReadOnlyAndDisabledStates(t *testing.T) {
+	state := composer.NewState()
+	readOnly := false
+	disabled := false
+	ctxState := sampleStep4ContextState()
+
+	tt := newStep4Tester(760, 520, false, func(c *ui.Context) {
+		c.Key("composer")
+		composer.Composer(c, state, composer.Options{
+			ReadOnly: readOnly,
+			Disabled: disabled,
+			Toolbar: composer.ToolbarOptions{
+				Actions: []composer.ToolbarAction{
+					{ID: "web", Label: "Web search", Icon: icons.Globe(), Toggle: true, Pinnable: true},
+				},
+				Context: composer.ContextOptions{State: ctxState},
+			},
+			OnSubmit: func(composer.SubmitEvent) {},
+		})
+	})
+
+	// Open "+" menu, then switch to ReadOnly. The context ring stays available for inspection.
+	click(t, tt, "More actions")
+	if _, ok := tt.Find("Web search"); !ok {
+		t.Fatal("expected + menu open")
+	}
+	readOnly = true
+	tt.Frame()
+	if _, ok := tt.Find("Web search"); ok {
+		t.Fatal("ReadOnly should close + menu")
+	}
+	click(t, tt, "Context capacity 64%")
+	if !ctxState.Open() {
+		t.Fatal("ReadOnly should permit inspecting context capacity")
+	}
+
+	disabled = true
+	tt.Frame()
+	if ctxState.Open() {
+		t.Fatal("Disabled should close the context popover")
+	}
+}
+
+func TestComposerToolbarNarrowViewportAndZeroIdleFrames(t *testing.T) {
+	state := composer.NewState()
+	state.PinAction("plan")
+	state.PinAction("web")
+	ctxState := sampleStep4ContextState()
+	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+
+	for _, width := range []int{360, 300} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(dark.Theme)
+			ui.Column(c).FillWidth().FillHeight().Padding(8).Justify(ui.End).Children(func() {
+				c.Key("composer")
+				composer.Composer(c, state, composer.Options{
+					Appearance: dark,
+					Toolbar: composer.ToolbarOptions{
+						Actions: []composer.ToolbarAction{
+							{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
+							{ID: "web", Label: "Web search", ShortLabel: "Web", Icon: icons.Globe(), Toggle: true, Active: true, Pinnable: true},
+						},
+						Execution: composer.ExecutionOptions{
+							ModelID: "gpt",
+							Models:  []composer.ExecutionModel{{ID: "gpt", Label: "GPT long model name"}},
+						},
+						Context: composer.ContextOptions{State: ctxState},
+					},
+					OnSubmit: func(composer.SubmitEvent) {},
+				})
+			})
+		}, width, 520)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		// Verify core controls stay within viewport bounds with positive visible area.
+		for _, lbl := range []string{"More actions", "Plan mode", "Web search", "Context capacity 64%", "GPT long model name", "Send"} {
+			rect, ok := tt.Find(lbl)
+			if !ok {
+				t.Fatalf("width=%d: missing control %q", width, lbl)
+			}
+			if rect.W <= 0 || rect.H <= 0 || rect.X < 0 || rect.X+rect.W > float32(width)+1 {
+				t.Fatalf("width=%d: control %q out of bounds: %+v", width, lbl, rect)
+			}
+		}
+
+		// Verify zero idle pending frames at rest.
+		if tt.FramePending() {
+			t.Fatalf("width=%d: expected zero pending frames at rest", width)
+		}
+	}
+}
+
+func TestComposerPinnedPlanSyncsWithShiftTabAndSanitizesIDs(t *testing.T) {
+	state := composer.NewState()
+	// Include duplicate and unknown pinned IDs to verify safe deduplication/filtering.
+	state.PinnedActions = []string{"plan", "plan", "nonexistent-id"}
+
+	tt := newStep4Tester(720, 480, false, func(c *ui.Context) {
+		c.Key("composer")
+		composer.Composer(c, state, composer.Options{
+			Toolbar: composer.ToolbarOptions{
+				Actions: []composer.ToolbarAction{
+					{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Shortcut: "Shift+Tab", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
+				},
+			},
+			OnSubmit: func(composer.SubmitEvent) {},
+		})
+	})
+
+	// Focus editor and press Shift+Tab -> activates Plan mode without duplicating standalone pill.
+	click(t, tt, "Message composer")
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !state.PlanMode {
+		t.Fatal("Shift+Tab should activate PlanMode")
+	}
+	if _, ok := tt.Find("Plan mode active"); ok {
+		t.Fatal("pinned Plan mode must not duplicate standalone active Plan pill after Shift+Tab")
+	}
+
+	if tt.FramePending() {
+		t.Fatal("expected zero pending frames at rest")
+	}
+}

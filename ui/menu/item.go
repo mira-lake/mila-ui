@@ -196,16 +196,38 @@ func menuCommandWidth(c *ui.Context, command string) float32 {
 	return w
 }
 
-func menuCommandRowWidth(c *ui.Context, e MenuEntry, prefixWidth float32) float32 {
-	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: 600})
-	// Row padding, leading icon slot, panel padding/border and scrollbar allowance.
-	leading := theme.IconDefault
-	if e.Avatar != nil {
-		leading = 28
+func menuBadgeWidth(c *ui.Context, o *badge.BadgeOptions) float32 {
+	if o == nil || !badge.BadgeVisible(*o) {
+		return 0
 	}
-	w := float32(20) + leading + menuItemGap + label + 22
+	text := badge.BadgeDisplayText(*o)
+	if text == "" {
+		return 10
+	}
+	w, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: 10, Weight: 600})
+	return max(float32(15), w+8)
+}
+
+func menuCommandRowWidth(c *ui.Context, e MenuEntry, prefixWidth float32, leadingSlot bool) float32 {
+	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: 600})
+	// Row padding, optional leading slot, panel padding/border and scrollbar allowance.
+	w := float32(20) + label + 22
+	if leadingSlot || e.Avatar != nil {
+		leading := theme.IconDefault
+		if e.Avatar != nil {
+			leading = 28
+		}
+		w += leading + menuItemGap
+	}
 	if e.Prefix != "" {
 		w += prefixWidth + theme.SpaceInline
+	}
+	if e.InlineDescription && e.Description != "" {
+		desc, _ := c.MeasureText(0, ui.Span{Text: "  " + e.Description, Font: c.Theme().Font, Size: theme.FontBody, Weight: 400})
+		w += min(desc, 180)
+	}
+	if bw := menuBadgeWidth(c, e.Badge); bw > 0 {
+		w += bw + menuItemGap
 	}
 	if e.Shortcut != nil && e.Shortcut.Hint != "" {
 		hint, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: c.Theme().Font, Size: theme.FontCaption})
@@ -221,19 +243,25 @@ func menuCommandRowWidth(c *ui.Context, e MenuEntry, prefixWidth float32) float3
 }
 
 func menuCommandLayout(c *ui.Context, groups []MenuGroup) (prefixWidth, panelWidth float32) {
+	measure := false
 	for _, group := range groups {
 		for _, e := range group.Items {
 			if e.Prefix != "" {
 				prefixWidth = max(prefixWidth, menuCommandWidth(c, e.Prefix))
+				measure = true
+			}
+			if (e.InlineDescription && e.Description != "") || (e.Badge != nil && badge.BadgeVisible(*e.Badge)) {
+				measure = true
 			}
 		}
 	}
-	if prefixWidth == 0 {
+	if !measure {
 		return
 	}
+	leadingSlot := menuHasLeadingSlot(groups)
 	for _, group := range groups {
 		for _, e := range group.Items {
-			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth))
+			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
 		}
 	}
 	return

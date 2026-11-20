@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/png"
 	"io"
 	"math"
 	"os"
@@ -108,10 +109,61 @@ type Item struct {
 	// the bitmap with the selection and may pass it back to the same State.
 	Thumbnail *ui.Bitmap
 
+	category   FileCategory
 	attemptSeq uint64
 	modNano    int64
 	fresh      bool
 	shakeSeq   uint64
+}
+
+// ItemSummary describes one selected item without cloning its in-memory Data bytes.
+// Use State.ForEach or State.Summaries during rendering and call State.ItemData
+// on demand when reading raw bytes for submission or upload.
+type ItemSummary struct {
+	// ID uniquely identifies this selection entry.
+	ID string
+	// Name is the human-readable file basename.
+	Name string
+	// Path is the local file path when backed by a file on disk.
+	Path string
+	// Size is the file length in bytes.
+	Size int64
+	// MIMEType is the normalized or inferred media type.
+	MIMEType string
+	// Category classifies the file for iconography and preview handling.
+	Category FileCategory
+	// Source records how this item entered the selection.
+	Source SourceKind
+	// Status reports upload or validation state.
+	Status Status
+	// Progress is upload percentage in [0, 100].
+	Progress float32
+	// Error describes why validation or upload failed when Status is StatusFailed.
+	Error string
+	// Retryable reports whether a failed item may be retried.
+	Retryable bool
+	// Thumbnail holds an optional preview bitmap retained by State.
+	Thumbnail *ui.Bitmap
+	// HasData reports whether the item holds in-memory bytes accessible via State.ItemData.
+	HasData bool
+}
+
+func itemSummary(it *Item) ItemSummary {
+	return ItemSummary{
+		ID:        it.ID,
+		Name:      it.Name,
+		Path:      it.Path,
+		Size:      it.Size,
+		MIMEType:  it.MIMEType,
+		Category:  it.category,
+		Source:    it.Source,
+		Status:    it.Status,
+		Progress:  it.Progress,
+		Error:     it.Error,
+		Retryable: it.Retryable,
+		Thumbnail: it.Thumbnail,
+		HasData:   len(it.Data) > 0,
+	}
 }
 
 // UploadHandler starts a host-owned upload for item and returns an optional cancel callback.
@@ -221,6 +273,7 @@ type asyncPreparedBatch struct {
 	candidates []Candidate
 	lease      *preparationLease
 	ready      bool
+	errorKey   string
 }
 
 // State owns the local selection, validation feedback, preview bitmap lifetimes,
@@ -228,6 +281,7 @@ type asyncPreparedBatch struct {
 // Retain one State per component instance on its owning window and call Close when disposed.
 type State struct {
 	items        []Item
+	itemsGen     uint64
 	ownedThumbs  map[*ui.Bitmap]int // Number of selected rows using each managed bitmap.
 	cancels      map[string]func()
 	rules        Rules
@@ -271,18 +325,20 @@ func NewStateWithItems(initial []Item) *State {
 // without touching UI state, making it safe to run on a background worker goroutine
 // before publishing the resulting slice to State.AddCandidates on the UI thread.
 func PreparePaths(paths []string, locale string) []Candidate {
-	return preparePaths(paths, locale, Rules{}, nil)
+	cands, _ := preparePathsWithStats(paths, locale, Rules{}, nil)
+	return cands
 }
 
-func preparePaths(paths []string, locale string, rules Rules, lease *preparationLease) []Candidate {
+func preparePathsWithStats(paths []string, locale string, rules Rules, lease *preparationLease) ([]Candidate, int) {
 	if len(paths) == 0 {
-		return nil
+		return nil, 0
 	}
 	if locale == "" {
 		locale = "zh-Hans"
 	}
 	unreadableMsg := i18n.Catalog.Format(locale, "dropzoneUnreadable", nil)
 	candidates := make([]Candidate, 0, len(paths))
+	skippedDirs := 0
 	for _, raw := range paths {
 		if lease.canceled() {
 			break
@@ -305,6 +361,7 @@ func preparePaths(paths []string, locale string, rules Rules, lease *preparation
 			continue
 		}
 		if info.IsDir() {
+			skippedDirs++
 			continue
 		}
 		mime := InferMIMEType(info.Name())
@@ -326,19 +383,25 @@ func preparePaths(paths []string, locale string, rules Rules, lease *preparation
 			modNano:      info.ModTime().UnixNano(),
 		})
 	}
-	return candidates
+	return candidates, skippedDirs
 }
 
-// PreparePNGBytes clones pngData and decodes a bounded preview bitmap without touching
-// UI state, making it safe to run on a background worker goroutine.
+// PreparePNGBytes clones pngData, validates that it is a decodable PNG image,
+// and decodes a bounded preview bitmap without touching UI state, making it safe
+// to run on a background worker goroutine.
 func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, bool) {
-	return preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil)
+	cand, ok, _ := preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil)
+	return cand, ok
 }
 
 // pngData is owned by the caller; public callers clone before entering here.
-func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, lease *preparationLease) (Candidate, bool) {
+func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, lease *preparationLease) (Candidate, bool, bool) {
 	if len(pngData) == 0 || lease.canceled() {
-		return Candidate{}, false
+		return Candidate{}, false, false
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(pngData))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return Candidate{}, false, true
 	}
 	if locale == "" {
 		locale = "zh-Hans"
@@ -349,7 +412,18 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 	}
 	var bmp *ui.Bitmap
 	if MatchesAccept(rules.Accept, trimmed, "image/png") && (rules.MaxSize <= 0 || int64(len(pngData)) <= rules.MaxSize) {
-		bmp = decodeBoundedBitmapReserved(pngData, lease)
+		if len(pngData) <= maxThumbnailDecodeBytes && validBitmapDimensions(cfg.Width, cfg.Height) {
+			if lease.canceled() {
+				return Candidate{}, false, false
+			}
+			if lease.reserve(int64(cfg.Width) * int64(cfg.Height) * 4) {
+				decoded, decErr := ui.DecodeBitmap(pngData)
+				if decErr != nil {
+					return Candidate{}, false, true
+				}
+				bmp = decoded
+			}
+		}
 	}
 	return Candidate{
 		Name:         trimmed,
@@ -360,7 +434,7 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 		Thumbnail:    bmp,
 		ownedThumb:   bmp != nil,
 		thumbChecked: true,
-	}, true
+	}, true, false
 }
 
 // Configure updates validation, locale, and host callbacks used by imperative State mutations.
@@ -370,6 +444,39 @@ func (s *State) Configure(rules Rules) {
 		return
 	}
 	s.rules = rules
+}
+
+// Sync updates State rules, upload hooks, and locale from c and o, then drains
+// any ready FIFO background preparation batches onto the UI thread without rendering View.
+// Headless hosts call Sync once per frame before reading items or rendering custom chrome.
+func (s *State) Sync(c *ui.Context, o Options) bool {
+	if s == nil || s.closed {
+		return false
+	}
+	var locale string
+	if c != nil {
+		locale = c.Locale()
+	}
+	if locale == "" {
+		locale = "zh-Hans"
+	}
+	s.Configure(Rules{
+		Accept:     o.Accept,
+		SingleFile: o.SingleFile,
+		MaxFiles:   o.MaxFiles,
+		MaxSize:    o.MaxSize,
+		Locale:     locale,
+		OnUpload:   o.OnUpload,
+		OnChange:   o.OnChange,
+		OnRemove:   o.OnRemove,
+	})
+	return s.drainAsync()
+}
+
+// DrainAsync applies any ready background preparation batches in admission order
+// on the calling UI thread without blocking on in-flight workers.
+func (s *State) DrainAsync() bool {
+	return s.drainAsync()
 }
 
 // Epoch returns the current selection generation counter.
@@ -405,12 +512,63 @@ func (s *State) Items() []Item {
 	return out
 }
 
+// ForEach visits every selected item in display order without allocating or cloning
+// in-memory Data bytes. Iteration stops early when fn returns false or if fn
+// structurally mutates the selection (for example via Clear, Remove, Replace, or Add*).
+func (s *State) ForEach(fn func(ItemSummary) bool) {
+	if s == nil || fn == nil {
+		return
+	}
+	gen := s.itemsGen
+	for i := 0; i < len(s.items); i++ {
+		if !fn(itemSummary(&s.items[i])) || s.itemsGen != gen {
+			return
+		}
+	}
+}
+
+// Summaries returns lightweight metadata views for all selected items in display order
+// without cloning in-memory Data bytes.
+func (s *State) Summaries() []ItemSummary {
+	if s == nil || len(s.items) == 0 {
+		return nil
+	}
+	out := make([]ItemSummary, len(s.items))
+	for i := range s.items {
+		out[i] = itemSummary(&s.items[i])
+	}
+	return out
+}
+
+// ItemData returns a cloned copy of the in-memory bytes stored for the item with id.
+// It returns nil, false when the item is missing or holds no in-memory bytes.
+func (s *State) ItemData(id string) ([]byte, bool) {
+	if s == nil || id == "" {
+		return nil, false
+	}
+	idx := s.indexOf(id)
+	if idx < 0 || len(s.items[idx].Data) == 0 {
+		return nil, false
+	}
+	return bytes.Clone(s.items[idx].Data), true
+}
+
 // Error returns the current dropzone-level refusal message (type mismatch, count limit, or picker boundary).
 func (s *State) Error() string {
 	if s == nil {
 		return ""
 	}
 	return s.errText
+}
+
+// ErrorSeq returns a monotonically increasing sequence number that advances each time
+// a non-empty dropzone-level error is recorded, allowing headless hosts to trigger error cues
+// even when consecutive refusals share identical text.
+func (s *State) ErrorSeq() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.shakeSeq
 }
 
 // SetError sets a dropzone-level error banner and triggers the refusal cue when non-empty.
@@ -458,6 +616,16 @@ func (s *State) Announcement() string {
 	return s.announcement
 }
 
+// AnnounceSeq returns a monotonically increasing sequence number that advances each time
+// a non-empty polite announcement is recorded, allowing headless hosts to emit c.Announce
+// even when consecutive announcements share identical text.
+func (s *State) AnnounceSeq() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.announceSeq
+}
+
 // OwnedThumbnailCount returns the number of decoded preview bitmaps currently retained by State.
 func (s *State) OwnedThumbnailCount() int {
 	if s == nil {
@@ -500,7 +668,12 @@ func (s *State) AddPaths(paths []string) []Item {
 	if s == nil || s.closed || len(paths) == 0 {
 		return nil
 	}
-	return s.AddCandidates(PreparePaths(paths, s.effectiveLocale()))
+	cands, skippedDirs := preparePathsWithStats(paths, s.effectiveLocale(), Rules{}, nil)
+	if len(cands) == 0 && skippedDirs > 0 {
+		s.SetError(s.msg("dropzoneFoldersUnsupported", nil))
+		return nil
+	}
+	return s.AddCandidates(cands)
 }
 
 // AddPNGBytes adds a pasted or captured PNG image from memory, decoding a managed preview bitmap.
@@ -508,8 +681,11 @@ func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
 	if s == nil || s.closed || len(pngData) == 0 {
 		return Item{}, false
 	}
-	cand, ok := PreparePNGBytes(name, pngData, s.effectiveLocale())
+	cand, ok, invalid := preparePNGBytes(name, bytes.Clone(pngData), s.effectiveLocale(), s.rules, nil)
 	if !ok {
+		if invalid {
+			s.SetError(s.msg("dropzoneInvalidClipboardImage", nil))
+		}
 		return Item{}, false
 	}
 	added := s.AddCandidates([]Candidate{cand})
@@ -655,6 +831,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 			Error:     errReason,
 			Retryable: retryable,
 			Thumbnail: thumb,
+			category:  ClassifyFile(cand.Name, cand.MIMEType),
 			modNano:   cand.modNano,
 			fresh:     true,
 		}
@@ -708,6 +885,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 	} else {
 		s.items = append(s.items, added...)
 	}
+	s.itemsGen++
 	epoch := s.epoch
 	if single {
 		s.cancelAllUploads()
@@ -778,6 +956,7 @@ func (s *State) Remove(id string) bool {
 	}
 
 	s.items = slices.Delete(s.items, idx, idx+1)
+	s.itemsGen++
 	s.errText = ""
 	s.setAnnouncement(s.msg("dropzoneAnnounceRemoved", map[string]any{"name": removed.Name}))
 	if neighborID != "" {
@@ -856,6 +1035,7 @@ func (s *State) Close() {
 	s.cancelPreparation()
 	s.releaseAllOwnedThumbs()
 	s.items = nil
+	s.itemsGen++
 	s.rules = Rules{}
 	s.cancelAllUploads()
 }
@@ -884,11 +1064,12 @@ func (s *State) cancelPreparation() {
 	}
 }
 
-func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, prepared []Candidate) {
+func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, prepared []Candidate, errorKey string) {
 	s.asyncMu.Lock()
 	current := !batch.lease.canceled()
 	if current {
 		batch.candidates = prepared
+		batch.errorKey = errorKey
 		batch.ready = true
 	} else {
 		s.asyncMu.Unlock()
@@ -928,6 +1109,9 @@ func (s *State) drainAsync() bool {
 
 		if len(batch.candidates) > 0 {
 			s.addCandidates(batch.candidates, true)
+			applied = true
+		} else if batch.errorKey != "" {
+			s.SetError(s.msg(batch.errorKey, nil))
 			applied = true
 		}
 		batch.lease.release()
@@ -993,6 +1177,7 @@ func (s *State) setNormalizedItems(incoming []Item) {
 	s.ownedThumbs = nil
 	clear(s.items)
 	s.items = s.items[:0]
+	s.itemsGen++
 	// First pass: reserve all explicit non-empty IDs and advance nextID past any "dz-<n>" IDs
 	// so auto-generated IDs never collide with caller-supplied or restored items.
 	reserved := make(map[string]bool, len(incoming))
@@ -1019,6 +1204,7 @@ func (s *State) setNormalizedItems(incoming []Item) {
 		if cp.MIMEType == "" {
 			cp.MIMEType = InferMIMEType(cp.Name)
 		}
+		cp.category = ClassifyFile(cp.Name, cp.MIMEType)
 		cp.Progress = clampPercent(cp.Progress)
 		if cp.Status == StatusUploaded {
 			cp.Progress = 100

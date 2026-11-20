@@ -448,3 +448,82 @@ func TestSendButtonCrossfadesWithReducedMotion(t *testing.T) {
 		})
 	}
 }
+
+func TestSendButtonSubmittingPausesWhenDisabledOrClippedOffscreen(t *testing.T) {
+	builds := 0
+	disabled := false
+	parentDisabled := false
+	left := float32(0)
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Size(44, 44).Clip().Disabled(parentDisabled).Children(func() {
+			c.Key("send")
+			button.SendButton(c, button.SendButtonOptions{
+				Status:   button.SendSubmitting,
+				Disabled: disabled,
+				Labels:   sendLabels(),
+				OnSend:   func() {},
+				OnStop:   func() {},
+			}).Absolute().Left(left).Top(0)
+		})
+	}, 120, 120)
+
+	assertMotion := func(name string, want bool) {
+		t.Helper()
+		tt.Frame()
+		before := builds
+		first := bytes.Clone(tt.Image().Pix)
+		tt.Advance(300 * time.Millisecond)
+		if moved := !bytes.Equal(first, tt.Image().Pix); moved != want || tt.FramePending() != want || builds != before {
+			t.Fatalf("%s: moved=%v pending=%v builds %d->%d, want motion=%v", name, moved, tt.FramePending(), before, builds, want)
+		}
+	}
+
+	assertMotion("visible enabled", true)
+
+	disabled = true
+	assertMotion("disabled option", false)
+
+	disabled = false
+	assertMotion("re-enabled", true)
+
+	parentDisabled = true
+	assertMotion("disabled ancestor", false)
+
+	parentDisabled = false
+	assertMotion("enabled ancestor", true)
+
+	// Offset just outside the 44x44 clip (still inside MyGo's paint margin).
+	left = 45
+	assertMotion("clipped offscreen", false)
+
+	left = 0
+	assertMotion("visible again", true)
+}
+
+func TestSendButtonKeyDoesNotLeakToFollowingSibling(t *testing.T) {
+	firstClicks, secondClicks := 0, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Gap(8).Padding(12).Children(func() {
+			c.Key("send-1")
+			button.SendButton(c, button.SendButtonOptions{Status: button.SendIdle, Labels: sendLabels(), OnSend: func() {}})
+			ui.Button(c, "After 1").OnClick(func() { firstClicks++ })
+			c.Key("send-2")
+			button.SendButton(c, button.SendButtonOptions{Status: button.SendStreaming, Labels: sendLabels(), OnStop: func() {}})
+			ui.Button(c, "After 2").OnClick(func() { secondClicks++ })
+		})
+	}, 420, 100)
+
+	if err := tt.Click("After 1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("After 2"); err != nil {
+		t.Fatal(err)
+	}
+	if firstClicks != 1 || secondClicks != 1 {
+		t.Fatalf("sibling clicks = (%d, %d), want (1, 1)", firstClicks, secondClicks)
+	}
+}

@@ -90,30 +90,33 @@ type MenuOptions struct {
 // Opening, highlighting and hovering never invoke an action. Disabled actions
 // remain readable and are skipped by native keyboard/typeahead navigation.
 func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) ui.Element {
-	root := ui.Box(c).AlignSelf(ui.Start).MinWidth(0).Disabled(o.Trigger.Style.Disabled || o.Trigger.Style.Busy)
-	hover := ui.Local(root, "hover", func() menuHoverState { return menuHoverState{} })
-	over := root.Hovered()
-	hoverEnabled := o.Hover && !o.Trigger.Style.Disabled && !o.Trigger.Style.Busy && c.Preferences().Hover()
-	openedByHover := hover.before(c, open, hoverEnabled, over)
+	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Disabled(o.Trigger.Style.Disabled || o.Trigger.Style.Busy)
 	var trigger ui.Element
-	inside := false
 	root.Children(func() {
-		var m ui.MenuParts
-		if o.TriggerIdentity == nil {
-			m = buttonpkg.MenuButton(c, open, o.Label, o.Trigger)
-		} else {
-			m = ui.MenuBase(c, open)
-			styleIdentityTrigger(c, m.Trigger, *o.TriggerIdentity, o, m.Open())
-		}
-		trigger = m.Trigger
-		if openedByHover && m.Open() {
-			// Native Popup remembers the focused opener. Hover has no
-			// trigger press to give it that focus.
-			trigger.Focus()
-		}
-		inside = buildPopup(c, m, groups, o, true, nil, hover)
+		anchor := ui.Box(c).MinWidth(0)
+		hover := ui.Local(anchor, "hover", func() menuHoverState { return menuHoverState{} })
+		over := anchor.Hovered()
+		hoverEnabled := o.Hover && !anchor.IsDisabled() && c.Preferences().Hover()
+		openedByHover := hover.before(c, open, hoverEnabled, over)
+		inside := false
+		anchor.Children(func() {
+			var m ui.MenuParts
+			if o.TriggerIdentity == nil {
+				m = buttonpkg.MenuButton(c, open, o.Label, o.Trigger)
+			} else {
+				m = ui.MenuBase(c, open)
+				styleIdentityTrigger(c, m.Trigger, *o.TriggerIdentity, o, m.Open())
+			}
+			trigger = m.Trigger
+			if openedByHover && m.Open() {
+				// Native Popup remembers the focused opener. Hover has no
+				// trigger press to give it that focus.
+				trigger.Focus()
+			}
+			inside = buildPopup(c, m, groups, o, true, nil, hover)
+		})
+		hover.after(c, open, hoverEnabled, over || inside)
 	})
-	hover.after(c, open, hoverEnabled, over || inside)
 	return trigger
 }
 
@@ -143,7 +146,8 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions
 		if width > 0 {
 			width = menuPanelWidth(c, width, menuHasChildren(groups))
 		}
-		styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
+		maxHeight := menuPopupMaxHeight(c, panel, m.Trigger, button, o.Placement, o.MaxHeight)
+		styleMenuPopup(c, panel, width, maxHeight, o.Appearance)
 		if button {
 			attachMenu(panel, m.Trigger, width, o.Placement)
 		}
@@ -241,6 +245,52 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions
 		}
 	})
 	return inside
+}
+
+type menuPopupTrack struct {
+	size   [2]float32
+	bounds ui.Rect
+}
+
+func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, placement MenuPlacement, requested float32) float32 {
+	w, h := c.Size()
+	if requested <= 0 {
+		requested = 360
+	}
+	maxPanel := max(float32(0), h-24)
+	if !button || placement == MenuAfter || placement == MenuBefore {
+		return min(requested, maxPanel)
+	}
+	r := trigger.Bounds()
+	track := ui.Local(panel, "menu-popup-track", func() menuPopupTrack { return menuPopupTrack{} })
+	if track.size != [2]float32{w, h} || track.bounds != r {
+		track.size = [2]float32{w, h}
+		track.bounds = r
+		c.Invalidate()
+	}
+	if r.W <= 0 && r.H <= 0 {
+		return min(requested, maxPanel)
+	}
+	const edge, gap float32 = 12, 4
+	up := r.Y - edge - gap
+	down := h - r.Y - r.H - edge - gap
+	var avail float32
+	switch placement {
+	case MenuAboveStart, MenuAboveEnd:
+		if up >= 96 || up >= down {
+			avail = up
+		} else {
+			avail = down
+		}
+	default:
+		if down >= 96 || down >= up {
+			avail = down
+		} else {
+			avail = up
+		}
+	}
+	avail = max(float32(0), min(maxPanel, avail))
+	return min(requested, avail)
 }
 
 func styleMenuPopup(c *ui.Context, panel ui.Element, width, height float32, appearance *theme.Appearance) ui.Element {

@@ -52,9 +52,9 @@ func RenderContent(c *ui.Context, b ui.Element, label string, o ButtonOptions) {
 			buttonIcon(c, o)
 		}
 		if !o.Style.IconOnly {
-			ui.Text(c, label).SingleLine()
+			ui.Text(c, label).SingleLine().MinWidth(0).Shrink(1)
 			if o.EndIcon != nil {
-				ui.Icon(c, o.EndIcon).Size(o.Style.Size.IconSize(), o.Style.Size.IconSize()).AccessHidden(true)
+				ui.Icon(c, o.EndIcon).Size(o.Style.Size.IconSize(), o.Style.Size.IconSize()).Shrink(0).AccessHidden(true)
 			}
 		}
 	})

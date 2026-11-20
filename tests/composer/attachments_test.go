@@ -1,0 +1,859 @@
+package composer_test
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func makeTestPNG(t *testing.T, w, h int, fill color.RGBA) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetRGBA(x, y, fill)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode test png: %v", err)
+	}
+	return buf.Bytes()
+}
+
+type attachmentFixture struct {
+	state               *composer.State
+	files               *dropzone.State
+	viewer              *imageviewer.State
+	status              composer.Status
+	dzOpts              dropzone.Options
+	longChars           int
+	longLines           int
+	dark                bool
+	zeroBoilerplate     bool
+	attachmentsDisabled bool
+	submits             []composer.SubmitEvent
+	onSubmit            func(composer.SubmitEvent)
+	stops               int
+	attachmentEvents    int
+	svc                 ui.Services
+}
+
+func setupAttachments(t *testing.T, width, height int, configure func(*attachmentFixture)) (*attachmentFixture, *ui.Tester) {
+	t.Helper()
+	f := &attachmentFixture{
+		state:  composer.NewState(),
+		files:  dropzone.NewState(),
+		viewer: &imageviewer.State{},
+	}
+	if configure != nil {
+		configure(f)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		f.svc = c.Services()
+		c.SetTheme(theme.Theme(f.dark))
+		attOpts := composer.AttachmentOptions{
+			Enabled:                !f.attachmentsDisabled,
+			Dropzone:               f.dzOpts,
+			LongPasteThreshold:     f.longChars,
+			LongPasteLineThreshold: f.longLines,
+			OnAttachmentsChange: func() {
+				f.attachmentEvents++
+			},
+		}
+		if !f.zeroBoilerplate {
+			attOpts.Files = f.files
+			attOpts.ImageViewer = f.viewer
+		}
+		c.Key("composer-att-root")
+		composer.Composer(c, f.state, composer.Options{
+			Status:      f.status,
+			Attachments: attOpts,
+			OnSubmit: func(ev composer.SubmitEvent) {
+				f.submits = append(f.submits, ev)
+				if f.onSubmit != nil {
+					f.onSubmit(ev)
+				}
+			},
+			OnStop: func() {
+				f.stops++
+			},
+		})
+	}, width, height)
+	tt.SetLocale("en")
+	tt.Frame()
+	t.Cleanup(func() {
+		f.state.Close()
+		if f.files != nil {
+			f.files.Close()
+		}
+		if f.viewer != nil {
+			f.viewer.Close()
+		}
+	})
+	return f, tt
+}
+
+func TestAttachmentChipsNonEmptySubmitAndRemove(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
+		f.status = composer.StatusStreaming
+	})
+
+	// Empty draft during Streaming shows Stop.
+	if _, ok := tt.Find("Stop"); !ok {
+		t.Fatal("expected Stop button when draft and attachments are empty during streaming")
+	}
+
+	// Enqueue PNG bytes + add code file candidate.
+	pngBytes := makeTestPNG(t, 64, 48, color.RGBA{R: 56, G: 132, B: 228, A: 255})
+	if !f.files.EnqueuePNGBytes(f.svc, "diagram.png", pngBytes) {
+		t.Fatal("EnqueuePNGBytes returned false")
+	}
+	f.files.FlushAsync()
+	f.files.AddCandidates([]dropzone.Candidate{{
+		Name: "router_retry.go",
+		Size: 4096,
+		Data: []byte("package router\n"),
+	}})
+	tt.Frame()
+
+	// Attachments make the draft non-empty: Streaming Stop switches to Send ("Queue message").
+	if _, ok := tt.Find("Queue message"); !ok {
+		t.Fatal("expected Queue message send action while streaming with attachments")
+	}
+	if _, ok := tt.Find("Inspect image diagram.png"); !ok {
+		t.Fatal("image thumbnail chip not rendered")
+	}
+	if _, ok := tt.Find("router_retry.go"); !ok {
+		t.Fatal("code file chip not rendered")
+	}
+
+	// Submit via send button and verify zero-copy summaries + readable raw data.
+	if err := tt.Click("Queue message"); err != nil {
+		t.Fatalf("click send with attachments: %v", err)
+	}
+	if len(f.submits) != 1 {
+		t.Fatalf("submit count = %d, want 1", len(f.submits))
+	}
+	ev := f.submits[0]
+	if len(ev.Attachments) != 2 {
+		t.Fatalf("SubmitEvent.Attachments len = %d, want 2", len(ev.Attachments))
+	}
+	if ev.Attachments[0].Name != "diagram.png" || ev.Attachments[1].Name != "router_retry.go" {
+		t.Fatalf("unexpected attachment names: %+v", ev.Attachments)
+	}
+	if raw, ok := f.files.ItemData(ev.Attachments[0].ID); !ok || len(raw) != len(pngBytes) {
+		t.Fatalf("ItemData for diagram.png failed: ok=%v len=%d", ok, len(raw))
+	}
+
+	// Remove both chips via their remove buttons; Stop should return.
+	prevEvents := f.attachmentEvents
+	if err := tt.Click("Remove diagram.png"); err != nil {
+		t.Fatalf("remove image chip: %v", err)
+	}
+	if err := tt.Click("Remove router_retry.go"); err != nil {
+		t.Fatalf("remove code chip: %v", err)
+	}
+	tt.Frame()
+	if f.files.Len() != 0 {
+		t.Fatalf("files.Len() = %d, want 0 after removal", f.files.Len())
+	}
+	if f.attachmentEvents <= prevEvents {
+		t.Fatal("OnAttachmentsChange did not fire on chip removal")
+	}
+	if _, ok := tt.Find("Stop"); !ok {
+		t.Fatal("expected Stop button to return once all attachments are removed")
+	}
+}
+
+func TestImageAttachmentOpensAndInvalidatesImageViewer(t *testing.T) {
+	f, tt := setupAttachments(t, 800, 560, nil)
+	pngBytes := makeTestPNG(t, 120, 80, color.RGBA{R: 28, G: 168, B: 120, A: 255})
+	f.files.AddPNGBytes("chart.png", pngBytes)
+	tt.Frame()
+
+	if f.viewer.IsOpen() {
+		t.Fatal("image viewer should start closed")
+	}
+	if err := tt.Click("Inspect image chart.png"); err != nil {
+		t.Fatalf("click image chip: %v", err)
+	}
+	tt.Frame()
+
+	if !f.viewer.IsOpen() {
+		t.Fatal("clicking image attachment chip did not open ImageViewer")
+	}
+	cur := f.viewer.Current()
+	if cur.Title != "chart.png" || cur.Image == nil {
+		t.Fatalf("unexpected ImageViewer item: %+v", cur)
+	}
+
+	// Escape closes the lightbox cleanly.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if f.viewer.IsOpen() {
+		t.Fatal("Escape did not close ImageViewer")
+	}
+
+	// Re-open, then remove the item externally: next frame must invalidate stale lightbox.
+	if err := tt.Click("Inspect image chart.png"); err != nil {
+		t.Fatalf("re-open image chip: %v", err)
+	}
+	tt.Frame()
+	if !f.viewer.IsOpen() {
+		t.Fatal("ImageViewer failed to reopen")
+	}
+	f.files.Clear()
+	tt.Frame()
+	if f.viewer.IsOpen() {
+		t.Fatal("removing attached image did not close stale ImageViewer")
+	}
+}
+
+func TestWholeCardFileDropAndValidationFeedback(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
+		f.dzOpts = dropzone.Options{
+			Accept: "image/*,.go",
+		}
+	})
+
+	dir := t.TempDir()
+	goPath := filepath.Join(dir, "worker.go")
+	if err := os.WriteFile(goPath, []byte("package worker\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pngPath := filepath.Join(dir, "capture.png")
+	if err := os.WriteFile(pngPath, makeTestPNG(t, 32, 32, color.RGBA{R: 220, G: 90, B: 60, A: 255}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	badPath := filepath.Join(dir, "archive.zip")
+	if err := os.WriteFile(badPath, []byte("PK"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	subDir := filepath.Join(dir, "folder")
+	if err := os.Mkdir(subDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	editorRect, ok := tt.Find("Message composer")
+	if !ok {
+		t.Fatal("composer editor not found")
+	}
+	dropX := editorRect.X + editorRect.W/2
+	dropY := editorRect.Y + editorRect.H/2
+
+	// Drop valid files onto the composer card.
+	if !tt.DropFiles(dropX, dropY, goPath, pngPath) {
+		t.Fatal("composer card did not accept DropFiles")
+	}
+	f.files.FlushAsync()
+	tt.Frame()
+	if f.files.Len() != 2 {
+		t.Fatalf("files.Len() = %d, want 2", f.files.Len())
+	}
+
+	// Drop a directory -> surfaces quiet dismissible inline refusal.
+	if !tt.DropFiles(dropX, dropY, subDir) {
+		t.Fatal("DropFiles for folder not delivered")
+	}
+	f.files.FlushAsync()
+	tt.Frame()
+	if f.files.Error() == "" {
+		t.Fatal("expected folder refusal error on dropzone.State")
+	}
+	if _, ok := tt.Find("Dismiss attachment notice"); !ok {
+		t.Fatal("dismiss button for validation notice not rendered")
+	}
+	if err := tt.Click("Dismiss attachment notice"); err != nil {
+		t.Fatalf("dismiss error notice: %v", err)
+	}
+	tt.Frame()
+	if f.files.Error() != "" {
+		t.Fatalf("error not cleared after dismiss: %q", f.files.Error())
+	}
+
+	// Drop unsupported file type -> surfaces refusal notice.
+	tt.DropFiles(dropX, dropY, badPath)
+	f.files.FlushAsync()
+	tt.Frame()
+	if f.files.Error() == "" {
+		t.Fatal("expected unsupported file type refusal error")
+	}
+}
+
+func TestLongPasteAutoCollapsePopoverRestoreAndShortPasteNative(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 520, nil)
+
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor: %v", err)
+	}
+
+	// 1. Short plain text pastes natively into State.Text without collapsing.
+	tt.SetClipboard("short inline paste")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if f.state.Text != "short inline paste" {
+		t.Fatalf("short paste text = %q, want %q", f.state.Text, "short inline paste")
+	}
+	if len(f.state.PastedSnippets()) != 0 {
+		t.Fatalf("short paste should not collapse, got %d snippets", len(f.state.PastedSnippets()))
+	}
+
+	// 2. Long multi-line text (>= 10 lines) collapses into a PastedSnippet card.
+	var lines []string
+	for i := 1; i <= 14; i++ {
+		lines = append(lines, "goroutine 1 [running]: github.com/example/service/handler.go")
+	}
+	longTrace := strings.Join(lines, "\n")
+	prevEvents := f.attachmentEvents
+	tt.SetClipboard(longTrace)
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+
+	if f.state.Text != "short inline paste" {
+		t.Fatalf("long paste leaked into editor text: %q", f.state.Text)
+	}
+	snips := f.state.PastedSnippets()
+	if len(snips) != 1 {
+		t.Fatalf("pasted snippets len = %d, want 1", len(snips))
+	}
+	if snips[0].LineCount != 14 || snips[0].Text != longTrace {
+		t.Fatalf("unexpected pasted snippet: lines=%d len=%d", snips[0].LineCount, len(snips[0].Text))
+	}
+	if f.attachmentEvents <= prevEvents {
+		t.Fatal("OnAttachmentsChange did not fire on long-paste collapse")
+	}
+
+	// 3. Submit includes PastedSnippets cleanly.
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Frame()
+	if len(f.submits) != 1 || len(f.submits[0].PastedSnippets) != 1 {
+		t.Fatalf("SubmitEvent.PastedSnippets missing: %+v", f.submits)
+	}
+
+	// 4. Click collapsed card -> upward popover opens -> Restore to editor moves full text into draft.
+	if err := tt.Click("Preview pasted text (14 lines)"); err != nil {
+		t.Fatalf("open pasted snippet popover: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("Pasted text preview"); !ok {
+		t.Fatal("pasted text preview popover did not open")
+	}
+	if err := tt.Click("Restore to editor"); err != nil {
+		t.Fatalf("click Restore to editor: %v", err)
+	}
+	tt.Frame()
+	if len(f.state.PastedSnippets()) != 0 {
+		t.Fatalf("pasted snippet not removed after restore: %d", len(f.state.PastedSnippets()))
+	}
+	if !strings.Contains(f.state.Text, longTrace) {
+		t.Fatalf("restored text missing from editor draft: %q", f.state.Text)
+	}
+
+	// 5. Add a card programmatically and remove it from chip X button.
+	f.state.AddPastedSnippet(strings.Repeat("a", 650))
+	tt.Frame()
+	if len(f.state.PastedSnippets()) != 1 {
+		t.Fatal("AddPastedSnippet failed")
+	}
+	if err := tt.Click("Remove pasted text (1 lines)"); err != nil {
+		t.Fatalf("remove pasted chip: %v", err)
+	}
+	tt.Frame()
+	if len(f.state.PastedSnippets()) != 0 {
+		t.Fatal("pasted chip remove button did not remove snippet")
+	}
+
+	// 6. Add another card, open its popover, and remove it from the popover footer button.
+	f.state.AddPastedSnippet(strings.Repeat("b", 650))
+	tt.Frame()
+	if err := tt.Click("Preview pasted text (1 lines)"); err != nil {
+		t.Fatalf("open pasted card popover for remove: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Remove"); err != nil {
+		t.Fatalf("click Remove inside pasted popover footer: %v", err)
+	}
+	tt.Frame()
+	if len(f.state.PastedSnippets()) != 0 {
+		t.Fatal("popover footer Remove button did not remove snippet")
+	}
+	if _, ok := tt.Find("Pasted text preview"); ok {
+		t.Fatal("pasted text preview popover remained open after footer Remove")
+	}
+}
+
+func TestLongPasteDisabledThresholdPastesNatively(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 460, func(f *attachmentFixture) {
+		f.longChars = -1
+	})
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor: %v", err)
+	}
+	big := strings.Repeat("line of text\n", 15)
+	tt.SetClipboard(big)
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if len(f.state.PastedSnippets()) != 0 {
+		t.Fatalf("expected long-paste collapse disabled when LongPasteThreshold < 0, got %d snippets", len(f.state.PastedSnippets()))
+	}
+	if f.state.Text != big {
+		t.Fatalf("expected full text pasted natively when disabled; got len=%d want=%d", len(f.state.Text), len(big))
+	}
+}
+
+func TestTextSafeClipboardAttachmentPaste(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 480, nil)
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor: %v", err)
+	}
+
+	// 1. PNG-only clipboard attaches image on Ctrl+V without polluting editor text.
+	pngBytes := makeTestPNG(t, 48, 48, color.RGBA{R: 120, G: 80, B: 220, A: 255})
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, pngBytes))))
+	tt.Key(ui.Ctrl, ui.KeyV)
+	f.files.FlushAsync()
+	tt.Frame()
+	if f.files.Len() != 1 || f.state.Text != "" {
+		t.Fatalf("PNG-only paste failed: files=%d text=%q", f.files.Len(), f.state.Text)
+	}
+
+	// 2. Mixed PNG + Text clipboard yields to text paste inside focused editor (text-safe).
+	tt.SetClipboardData(transfer.New(transfer.NewItem(
+		transfer.Bytes(transfer.PNG, pngBytes),
+		transfer.Bytes(transfer.Text, []byte("copied spreadsheet cell")),
+	)))
+	tt.Key(ui.Ctrl, ui.KeyV)
+	f.files.FlushAsync()
+	tt.Frame()
+	if f.files.Len() != 1 {
+		t.Fatalf("mixed PNG+Text clipboard must not hijack text paste: files=%d", f.files.Len())
+	}
+	if f.state.Text != "copied spreadsheet cell" {
+		t.Fatalf("mixed clipboard text = %q, want %q", f.state.Text, "copied spreadsheet cell")
+	}
+
+	// 3. FileList clipboard (even alongside text) attaches the file.
+	tmpFile := filepath.Join(t.TempDir(), "notes.md")
+	if err := os.WriteFile(tmpFile, []byte("# notes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fileClip, err := transfer.FileData(tmpFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uriBytes, err := fileClip.Read(transfer.URIList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt.SetClipboardData(transfer.New(
+		transfer.NewItem(transfer.Bytes(transfer.Text, []byte(tmpFile))),
+		transfer.NewItem(transfer.Bytes(transfer.URIList, uriBytes)),
+	))
+	tt.Key(ui.Ctrl, ui.KeyV)
+	f.files.FlushAsync()
+	tt.Frame()
+	if f.files.Len() != 2 {
+		t.Fatalf("FileList clipboard did not attach file: files=%d", f.files.Len())
+	}
+	if f.state.Text != "copied spreadsheet cell" {
+		t.Fatalf("FileList paste leaked path into editor text: %q", f.state.Text)
+	}
+
+	// 4. ClearAttachments clears both external dropzone files and pasted snippets while preserving draft text.
+	f.state.AddPastedSnippet(strings.Repeat("z", 700))
+	f.state.ClearAttachments(f.files)
+	tt.Frame()
+	if f.files.Len() != 0 || len(f.state.PastedSnippets()) != 0 {
+		t.Fatalf("ClearAttachments left items behind: files=%d snippets=%d", f.files.Len(), len(f.state.PastedSnippets()))
+	}
+	if f.state.Text != "copied spreadsheet cell" {
+		t.Fatalf("ClearAttachments unexpectedly modified draft text: %q", f.state.Text)
+	}
+}
+
+func TestZeroBoilerplateModeAndClearHelpers(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
+		f.zeroBoilerplate = true
+		f.dark = true
+	})
+
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor: %v", err)
+	}
+
+	// Paste a PNG screenshot with nil Files and nil ImageViewer (zero-boilerplate mode).
+	pngBytes := makeTestPNG(t, 40, 40, color.RGBA{R: 70, G: 180, B: 210, A: 255})
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, pngBytes))))
+	tt.Key(ui.Ctrl, ui.KeyV)
+	f.state.AddPastedSnippet(strings.Repeat("x", 700))
+	tt.Frame()
+
+	if f.state.DraftEmpty(false) {
+		t.Fatal("DraftEmpty(false) should be false when pasted snippets exist")
+	}
+
+	f.state.ClearDraft()
+	tt.Frame()
+	if len(f.state.PastedSnippets()) != 0 || !f.state.DraftEmpty(false) {
+		t.Fatal("ClearDraft did not clear pasted snippets and internal files")
+	}
+}
+
+func TestUploadFailureRetryChip(t *testing.T) {
+	attempts := 0
+	var lastAttempt dropzone.UploadAttempt
+	f, tt := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
+		f.dzOpts = dropzone.Options{
+			OnUpload: func(_ dropzone.Item, attempt dropzone.UploadAttempt) func() {
+				attempts++
+				lastAttempt = attempt
+				return nil
+			},
+		}
+	})
+
+	f.files.AddCandidates([]dropzone.Candidate{{
+		Name: "trace.log",
+		Size: 1024,
+	}})
+	tt.Frame()
+	if attempts != 1 {
+		t.Fatalf("upload attempts = %d, want 1", attempts)
+	}
+
+	lastAttempt.SetProgress(55)
+	tt.Frame()
+	if !tt.HasText("55%") {
+		t.Fatal("upload progress is missing from the file chip")
+	}
+
+	lastAttempt.Fail("network timeout", true)
+	tt.Frame()
+
+	if err := tt.Click("Retry trace.log"); err != nil {
+		t.Fatalf("click retry on failed attachment chip: %v", err)
+	}
+	tt.Frame()
+	if attempts != 2 {
+		t.Fatalf("retry upload attempts = %d, want 2", attempts)
+	}
+}
+
+func TestZeroBoilerplateScreenshotOnlyDeliversOriginalBytes(t *testing.T) {
+	var submittedBytes []byte
+	var submittedBytesOK bool
+	f, tt := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
+		f.zeroBoilerplate = true
+		f.onSubmit = func(ev composer.SubmitEvent) {
+			if len(ev.Attachments) == 1 {
+				submittedBytes, submittedBytesOK = ev.AttachmentData(ev.Attachments[0].ID)
+			}
+		}
+	})
+
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor: %v", err)
+	}
+
+	pngBytes := makeTestPNG(t, 48, 36, color.RGBA{R: 70, G: 180, B: 210, A: 255})
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, pngBytes))))
+	tt.Key(ui.Ctrl, ui.KeyV)
+	f.state.FlushAttachments()
+	tt.Frame()
+
+	if f.state.Text != "" || len(f.state.PastedSnippets()) != 0 {
+		t.Fatalf("expected screenshot-only draft, got text=%q snippets=%d", f.state.Text, len(f.state.PastedSnippets()))
+	}
+	if f.state.DraftEmpty(false) {
+		t.Fatal("DraftEmpty(false) should be false with a pasted screenshot in zero-boilerplate mode")
+	}
+
+	if err := tt.Click("Send"); err != nil {
+		t.Fatalf("click Send for screenshot-only draft: %v", err)
+	}
+	tt.Frame()
+
+	if len(f.submits) != 1 {
+		t.Fatalf("submits = %d, want 1", len(f.submits))
+	}
+	if len(f.submits[0].Attachments) != 1 {
+		t.Fatalf("submitted attachments = %d, want 1", len(f.submits[0].Attachments))
+	}
+	if !submittedBytesOK || !bytes.Equal(submittedBytes, pngBytes) {
+		t.Fatalf("AttachmentData ok=%v len=%d, want exact %d-byte PNG", submittedBytesOK, len(submittedBytes), len(pngBytes))
+	}
+	directBytes, ok := f.state.AttachmentData(f.submits[0].Attachments[0].ID)
+	if !ok || !bytes.Equal(directBytes, pngBytes) {
+		t.Fatalf("State.AttachmentData ok=%v len=%d, want exact %d-byte PNG", ok, len(directBytes), len(pngBytes))
+	}
+
+	f.state.Close()
+	tt.Frame()
+	if _, ok := f.state.AttachmentData(f.submits[0].Attachments[0].ID); ok {
+		t.Fatal("State.Close must release internally owned attachment data")
+	}
+}
+
+func TestPendingPreparationGatesSubmitUntilReady(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 480, nil)
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor: %v", err)
+	}
+	tt.Type("inspect chart")
+	tt.Frame()
+
+	pngBytes := makeTestPNG(t, 64, 64, color.RGBA{R: 120, G: 180, B: 90, A: 255})
+	if !f.files.EnqueuePNGBytes(f.svc, "chart.png", pngBytes) {
+		t.Fatal("EnqueuePNGBytes returned false")
+	}
+	if !f.files.PendingAsync() {
+		t.Fatal("expected PendingAsync to be true immediately after EnqueuePNGBytes")
+	}
+
+	// Keyboard submit while preparation batch is still pending must not omit the attachment.
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if len(f.submits) != 0 {
+		t.Fatalf("submits while preparing = %d, want 0", len(f.submits))
+	}
+
+	f.files.FlushAsync()
+	tt.Frame()
+
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Frame()
+	if len(f.submits) != 1 {
+		t.Fatalf("submits after preparation = %d, want 1", len(f.submits))
+	}
+	if len(f.submits[0].Attachments) != 1 || f.submits[0].Attachments[0].Name != "chart.png" {
+		t.Fatalf("submitted attachments = %+v, want chart.png", f.submits[0].Attachments)
+	}
+}
+
+func TestImageViewerInvalidatesOnSameIDReplacementAndDisable(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 480, nil)
+	pngA := makeTestPNG(t, 32, 32, color.RGBA{R: 200, G: 60, B: 60, A: 255})
+	pngB := makeTestPNG(t, 32, 32, color.RGBA{R: 60, G: 60, B: 200, A: 255})
+
+	added := f.files.AddCandidates([]dropzone.Candidate{{
+		Name:     "old.png",
+		MIMEType: "image/png",
+		Data:     pngA,
+	}})
+	if len(added) != 1 {
+		t.Fatalf("added = %d, want 1", len(added))
+	}
+	sameID := added[0].ID
+	tt.Frame()
+
+	if err := tt.Click("Inspect image old.png"); err != nil {
+		t.Fatalf("open image viewer: %v", err)
+	}
+	tt.Frame()
+	if !f.viewer.IsOpen() {
+		t.Fatal("expected image viewer to open")
+	}
+
+	// 1. Replace image with a text file under the exact same ID -> viewer must close.
+	f.files.Replace([]dropzone.Item{{
+		ID:       sameID,
+		Name:     "notes.txt",
+		MIMEType: "text/plain",
+		Size:     128,
+	}})
+	tt.Frame()
+	if f.viewer.IsOpen() {
+		t.Fatal("viewer remained open after replacing image with text file under same ID")
+	}
+
+	// 2. Replace image with a different bitmap under the exact same ID -> viewer must close.
+	addedA := f.files.AddCandidates([]dropzone.Candidate{{Name: "a.png", MIMEType: "image/png", Data: pngA}})
+	addedB := f.files.AddCandidates([]dropzone.Candidate{{Name: "b.png", MIMEType: "image/png", Data: pngB}})
+	if len(addedA) != 1 || len(addedB) != 1 {
+		t.Fatalf("failed to seed images: %d %d", len(addedA), len(addedB))
+	}
+	itemA, itemB := addedA[0], addedB[0]
+	f.files.Replace([]dropzone.Item{itemA})
+	tt.Frame()
+	if err := tt.Click("Inspect image a.png"); err != nil {
+		t.Fatalf("open image viewer on a.png: %v", err)
+	}
+	tt.Frame()
+	if !f.viewer.IsOpen() {
+		t.Fatal("expected image viewer to open on a.png")
+	}
+	itemB.ID = itemA.ID
+	f.files.Replace([]dropzone.Item{itemB})
+	tt.Frame()
+	if f.viewer.IsOpen() {
+		t.Fatal("viewer remained open after replacing bitmap under same ID")
+	}
+
+	// 3. Disabling attachments while open -> viewer must close.
+	if err := tt.Click("Inspect image b.png"); err != nil {
+		t.Fatalf("open image viewer on b.png: %v", err)
+	}
+	tt.Frame()
+	if !f.viewer.IsOpen() {
+		t.Fatal("expected image viewer to open on b.png")
+	}
+	f.attachmentsDisabled = true
+	tt.Frame()
+	if f.viewer.IsOpen() {
+		t.Fatal("viewer remained open after disabling Attachments.Enabled")
+	}
+}
+
+func TestDisablingAttachmentsRestoresStreamingStopAction(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
+		f.zeroBoilerplate = true
+		f.status = composer.StatusStreaming
+	})
+
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor: %v", err)
+	}
+	pngBytes := makeTestPNG(t, 32, 32, color.RGBA{R: 40, G: 160, B: 220, A: 255})
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, pngBytes))))
+	tt.Key(ui.Ctrl, ui.KeyV)
+	f.state.FlushAttachments()
+	tt.Frame()
+
+	if _, ok := tt.Find("Queue message"); !ok {
+		t.Fatal("expected Queue message button while screenshot is attached during streaming")
+	}
+
+	f.attachmentsDisabled = true
+	tt.Frame()
+
+	if _, ok := tt.Find("Stop"); !ok {
+		t.Fatal("expected Stop button after disabling Attachments.Enabled with empty text")
+	}
+	if err := tt.Click("Stop"); err != nil {
+		t.Fatalf("click Stop after disabling attachments: %v", err)
+	}
+	tt.Frame()
+	if f.stops != 1 || len(f.submits) != 0 {
+		t.Fatalf("stops=%d submits=%d, want stops=1 submits=0", f.stops, len(f.submits))
+	}
+}
+
+func TestKeyboardTabReachesAttachmentRemoveAndRestoresFocus(t *testing.T) {
+	f, tt := setupAttachments(t, 760, 480, nil)
+	f.files.AddCandidates([]dropzone.Candidate{
+		{Name: "notes.txt", Size: 64, MIMEType: "text/plain"},
+		{Name: "plan.md", Size: 128, MIMEType: "text/markdown"},
+	})
+	tt.Frame()
+
+	reached := false
+	for i := 0; i < 16; i++ {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tt.Focused("Remove notes.txt") {
+			reached = true
+			break
+		}
+	}
+	if !reached {
+		t.Fatal("Tab traversal never reached Remove notes.txt")
+	}
+
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if f.files.Len() != 1 {
+		t.Fatalf("files after keyboard remove = %d, want 1", f.files.Len())
+	}
+	if !tt.Focused("Remove plan.md") {
+		t.Fatal("expected focus to move to next chip's Remove plan.md after removing notes.txt")
+	}
+
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if f.files.Len() != 0 {
+		t.Fatalf("files after removing last chip = %d, want 0", f.files.Len())
+	}
+	if !tt.Focused("Message composer") {
+		t.Fatal("expected focus to return to editor after removing the last attachment chip")
+	}
+}
+
+func TestLongPasteThresholdBoundariesAndDisableRule(t *testing.T) {
+	// Inclusive rune boundary: 599 stays inline, 600 collapses when line threshold is disabled (-1).
+	f, tt := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
+		f.longChars = 600
+		f.longLines = -1
+	})
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor: %v", err)
+	}
+	underChars := strings.Repeat("a", 599)
+	tt.SetClipboard(underChars)
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if len(f.state.PastedSnippets()) != 0 || f.state.Text != underChars {
+		t.Fatalf("599-rune paste should stay inline: snippets=%d len=%d", len(f.state.PastedSnippets()), len(f.state.Text))
+	}
+
+	f.state.ClearDraft()
+	tt.Frame()
+	exactChars := strings.Repeat("b", 600)
+	tt.SetClipboard(exactChars)
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if len(f.state.PastedSnippets()) != 1 {
+		t.Fatalf("exact 600-rune paste with LongPasteLineThreshold=-1 should collapse: snippets=%d", len(f.state.PastedSnippets()))
+	}
+
+	// Inclusive line boundary: 9 lines stays inline, 10 lines collapses when char threshold is disabled.
+	f2, tt2 := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
+		f.longChars = -1
+		f.longLines = 10
+	})
+	if err := tt2.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor 2: %v", err)
+	}
+	nineLines := strings.TrimSuffix(strings.Repeat("x\n", 9), "\n")
+	tt2.SetClipboard(nineLines)
+	tt2.Key(ui.Ctrl, ui.KeyV)
+	tt2.Frame()
+	if len(f2.state.PastedSnippets()) != 0 {
+		t.Fatalf("9-line paste should stay inline: snippets=%d", len(f2.state.PastedSnippets()))
+	}
+	f2.state.ClearDraft()
+	tt2.Frame()
+	tenLines := strings.TrimSuffix(strings.Repeat("y\n", 10), "\n")
+	tt2.SetClipboard(tenLines)
+	tt2.Key(ui.Ctrl, ui.KeyV)
+	tt2.Frame()
+	if len(f2.state.PastedSnippets()) != 1 {
+		t.Fatalf("exact 10-line paste should collapse: snippets=%d", len(f2.state.PastedSnippets()))
+	}
+
+	// Both -1 disables auto-collapse completely.
+	f3, tt3 := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
+		f.longChars = -1
+		f.longLines = -1
+	})
+	if err := tt3.Click("Message composer"); err != nil {
+		t.Fatalf("focus editor 3: %v", err)
+	}
+	tt3.SetClipboard(exactChars)
+	tt3.Key(ui.Ctrl, ui.KeyV)
+	tt3.Frame()
+	if len(f3.state.PastedSnippets()) != 0 || f3.state.Text != exactChars {
+		t.Fatalf("both -1 should disable auto-collapse: snippets=%d len=%d", len(f3.state.PastedSnippets()), len(f3.state.Text))
+	}
+}
