@@ -58,6 +58,8 @@ const (
 	callPlan
 )
 
+const toolCallExerciseShortRun = 2400 * time.Millisecond
+
 func toolCallElapsed(elapsed time.Duration) string {
 	if elapsed >= time.Minute {
 		formatted := timer.FormatDuration(elapsed, timer.Clock)
@@ -269,7 +271,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 		renderExecution := func(record *toolCallRecord, key string) {
 			now := c.Now()
 			elapsed := now.Sub(record.started)
-			duration := 2400 * time.Millisecond
+			duration := toolCallExerciseShortRun
 			if record.kind == callCheck && !record.started.IsZero() {
 				duration = 12 * time.Second
 			}
@@ -391,17 +393,31 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 							})
 						}
 					}
-					count := 1
+					summary := galleryText(c.Locale(), "callGroupRequests", map[string]any{"count": 1})
+					writeRunning := false
 					if record.result != nil {
-						count++
+						summary = galleryText(c.Locale(), "callGroupCount", map[string]any{"count": 1})
+						remaining := record.result.started.Add(toolCallExerciseShortRun).Sub(c.Now())
+						writeRunning = remaining > 0
+						label = "callDone"
+						if writeRunning {
+							label = "callBusy"
+							if !c.WindowHidden() {
+								// The approval group may close while its write is still running.
+								c.After(remaining)
+							}
+						}
 					}
-					exerciseGroup(key, count, func() {
+					d.renderOverviewGroup(c, "practice/"+key, card.ToolCallOptions{
+						Name: text("callPermissionName"), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary,
+						Status: text(label), Attention: pending, Busy: writeRunning, Succeeded: !pending && !writeRunning, HideStatusText: true,
+					}, "", func() {
 						card.ToolCall(c.Key("permission"), &record.expanded, options)
 						if record.result != nil {
 							renderExecution(record.result, key)
 						}
 					})
-					if record.result != nil && c.Now().Sub(record.result.started) >= 2400*time.Millisecond {
+					if record.result != nil && !writeRunning {
 						ui.Text(c, text("callWriteOutput")).FontSize(14).LineHeight(1.5)
 					}
 				default:

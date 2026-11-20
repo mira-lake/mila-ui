@@ -66,7 +66,14 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	}
 	mustClick(t, tt, "请求写入")
 	mustClick(t, tt, "允许一次")
+	mustClick(t, tt, "写入授权 1 次调用 运行中")
 	tt.Advance(3 * time.Second)
+	groupLabel := "写入授权 1 次调用 已完成"
+	if group, ok := tt.AccessByRole(ui.RoleDisclosure, groupLabel); !ok || group.Expanded || !tt.HasText("检查结论已追加到审阅记录。") {
+		t.Fatal("the write should report completion while its approval group stays folded")
+	}
+	mustClick(t, tt, groupLabel)
+	tt.Advance(350 * time.Millisecond)
 	if !tt.HasText("写入授权 notes/review.md 已允许 · 仅本次") || !tt.HasText("写入授权 notes/review.md 已拒绝") || !tt.HasText("追加记录 notes/review.md 已完成") || !tt.HasText("检查结论已追加到审阅记录。") {
 		t.Fatal("approved invocation did not complete")
 	}

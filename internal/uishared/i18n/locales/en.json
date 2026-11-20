@@ -1029,6 +1029,8 @@
   "settingsUnpin": "Unpin preview",
   "settingsPinShort": "Pin",
   "settingsPinnedShort": "Pinned",
+  "settingsPinInFlow": "Scrolling",
+  "settingsCancelAutoPin": "Preview scrolls in this window. Turn off automatic pinning",
   "settingsModified": "Modified",
   "settingsExpand": "Expand",
   "settingsCollapse": "Collapse",

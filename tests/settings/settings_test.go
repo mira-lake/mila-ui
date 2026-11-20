@@ -298,6 +298,49 @@ func TestPinnedStageToggleBetweenPinnedAndFlow(t *testing.T) {
 	}
 }
 
+func TestPinnedStageReportsAutomaticScrolling(t *testing.T) {
+	pinned := true
+	var scroll ui.ScrollState
+	height := float32(360)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+			Title: "Preview", Scroll: &scroll, ViewportHeight: height,
+		}, func() {
+			ui.Box(c).FillWidth().Height(250)
+		}, func() {
+			ui.Box(c).FillWidth().Height(720)
+		})
+	}, 360, 720, ui.TesterOptions{})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	label := "当前随页面滚动，点击取消自动固定"
+	before, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok || !tt.HasText("随页滚动") || tt.HasText("已固定") || !pinned {
+		t.Fatal("short viewport should report scrolling and retain the pin preference")
+	}
+	scroll.Y = 40
+	tt.Frame()
+	after, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok || after.Bounds.Y >= before.Bounds.Y {
+		t.Fatal("preview should move with the body at the short height")
+	}
+	height = 620
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "取消固定，随页面滚动"); !ok || !tt.HasText("已固定") || !pinned {
+		t.Fatal("the existing pin preference should take effect at the taller height")
+	}
+	height = 360
+	tt.Frame()
+	tt.Frame()
+	scroll.Y = 0
+	tt.Frame()
+	clickNode(t, tt, ui.RoleButton, label)
+	if pinned {
+		t.Fatal("the scrolling indicator should let the user cancel automatic pinning")
+	}
+}
+
 func assertNear(t *testing.T, label string, got, want float32) {
 	t.Helper()
 	if math.Abs(float64(got-want)) > 0.5 {

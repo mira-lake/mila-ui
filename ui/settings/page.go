@@ -119,6 +119,7 @@ type pinnedStageLocal struct {
 // the preview fixed at the top until the user clicks to release it). If a tall
 // preview would leave less than a usable body viewport while bounded, it falls
 // back to scrolling flow automatically so settings controls stay reachable.
+// The caller's pin preference applies again when enough space is available.
 func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func(), body func()) ui.Element {
 	t := c.Theme()
 	isPinned := true
@@ -196,7 +197,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 							o.HeaderExtra()
 						}
 						if canToggle {
-							renderPinToggle(c.Key("pin-toggle"), &local.pinBtn, isPinned, o.PinLabel, o.UnpinLabel, func() {
+							renderPinToggle(c.Key("pin-toggle"), &local.pinBtn, isPinned, effectivePinned, o.PinLabel, o.UnpinLabel, func() {
 								next := !*pinned
 								*pinned = next
 								// Anchor released previews to the top of the flow so the
@@ -263,7 +264,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 	return el
 }
 
-func renderPinToggle(c *ui.Context, handle *ui.Handle, pinned bool, pinLabel, unpinLabel string, onToggle func()) {
+func renderPinToggle(c *ui.Context, handle *ui.Handle, wantsPin, pinned bool, pinLabel, unpinLabel string, onToggle func()) {
 	t := c.Theme()
 	tip := pinLabel
 	shortLabel := i18nui.Text(c, "settingsPinShort", nil)
@@ -273,6 +274,9 @@ func renderPinToggle(c *ui.Context, handle *ui.Handle, pinned bool, pinLabel, un
 		if tip == "" {
 			tip = i18nui.Text(c, "settingsUnpin", nil)
 		}
+	} else if wantsPin {
+		shortLabel = i18nui.Text(c, "settingsPinInFlow", nil)
+		tip = i18nui.Text(c, "settingsCancelAutoPin", nil)
 	} else if tip == "" {
 		tip = i18nui.Text(c, "settingsPin", nil)
 	}
