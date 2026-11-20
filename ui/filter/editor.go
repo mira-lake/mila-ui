@@ -103,10 +103,12 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		s.announcement = announcement
 		o.OnChange(next)
 	}
-	root := ui.Row(c).FillWidth().MinWidth(0).Gap(12).Padding(12, 16).Radius(18).Background(c.Theme().Surface).Border(1, c.Theme().Border).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
+	t := c.Theme()
+	pal := resolveFilterPalette(t)
+	root := ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 8).Radius(theme.RadiusPanel).Background(pal.barBg).Border(1, pal.barBorder).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
 	narrow := o.Stacked || (root.Bounds().W > 0 && root.Bounds().W < 520)
 	if narrow {
-		root.Column().AlignItems(ui.Stretch)
+		root.Column().Gap(8).Padding(8, 10).AlignItems(ui.Stretch)
 	} else {
 		root.AlignItems(ui.Center)
 	}
@@ -126,7 +128,10 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		}
 		chips.Children(func() {
 			if len(conditions) == 0 {
-				ui.Text(c, l.Empty).FontSize(13).TextColor(c.Theme().TextMuted)
+				ui.Row(c).MinHeight(filterControlHeight).AlignItems(ui.Center).Gap(6).Padding(0, 4).Children(func() {
+					ui.Icon(c, icons.ListFilter()).Size(13, 13).TextColor(t.TextMuted.Alpha(.8)).Shrink(0).AccessHidden(true)
+					ui.Text(c, l.Empty).FontSize(13).TextColor(t.TextMuted)
+				})
 			}
 			seen := map[string]int{}
 			for i, v := range conditions {
@@ -147,19 +152,61 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				if problem := problems[i]; problem != "" {
 					description = i18n.Text(c, "filter"+problem, nil) + ": " + description
 				}
-				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).AlignItems(ui.Center).Gap(6).Padding(3, 4, 3, 12).Radius(16).Border(1, c.Theme().Border).Background(theme.PaletteFor(c.Theme()).Inset).Tooltip(description)
+				hasLeadingGlyph := problems[i] != "" || f.Icon != nil
+				padLeft := float32(10)
+				if hasLeadingGlyph {
+					padLeft = 8
+				}
+				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(filterControlHeight).AlignItems(ui.Center).Gap(5).Padding(2, 4, 2, padLeft).Radius(filterChipRadius).Border(1, pal.chipBorder).Background(pal.chipBg).Tooltip(description)
+				if problems[i] == "" {
+					if pal.light {
+						chip.Shadow(0, 1, 2, 0, pal.chipShadow)
+					} else if pal.dark {
+						chip.InsetShadow(0, 1, 0, 0, pal.chipSheen)
+					}
+				}
 				if !c.Preferences().ReduceMotion {
 					chip.Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, Position: true, Enter: &ui.Motion{Opacity: 0, Collapse: true}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
 				}
 				if problems[i] != "" {
-					chip.BorderColor(c.Theme().Danger.Alpha(.5))
+					chip.Background(pal.chipDangerBg).BorderColor(pal.chipDangerBorder)
+				} else if chip.Hovered() && !o.Disabled {
+					chip.BorderColor(pal.chipHoverBorder)
 				}
 				chip.Children(func() {
 					if problems[i] != "" {
-						ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(c.Theme().Danger).AccessHidden(true)
+						ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(t.Danger).Shrink(0).AccessHidden(true)
+					} else if f.Icon != nil {
+						ui.Icon(c, f.Icon).Size(13, 13).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 					}
-					ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: c.Theme().TextMuted, Weight: 400}, ui.Span{Text: value, Color: c.Theme().Text, Weight: 500}).FontSize(13).MinWidth(0).Shrink(1).LineHeight(1.4)
-					button.IconButton(c, l.Remove+" "+f.Label+": "+value, icons.X(), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil, ReduceMotion: true}).Description(description).Size(24, 24).Radius(12).Bind(handle).OnClick(func() {
+					ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: t.TextMuted, Weight: 400}, ui.Span{Text: value, Color: t.Text, Weight: 500}).FontSize(13).MinWidth(0).Shrink(1).LineHeight(1.3)
+					removeBtn := ui.ButtonBase(c).Label(l.Remove+" "+f.Label+": "+value).Description(description).Size(20, 20).Radius(filterRemoveRadius).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Disabled(o.Disabled || o.OnChange == nil).Bind(handle)
+					removeInk := t.TextMuted.Alpha(.68)
+					if pal.black {
+						removeInk = t.TextMuted
+					}
+					if !removeBtn.IsDisabled() {
+						if pal.black {
+							removeBtn.Background(ui.Transparent).FocusRing(false)
+							if removeBtn.Hovered() || removeBtn.Pressed() || removeBtn.FocusVisible() {
+								removeInk = t.Text
+								edge := t.TextMuted
+								if removeBtn.FocusVisible() {
+									edge = t.Focus
+								}
+								removeBtn.Border(1, edge)
+							}
+						} else if removeBtn.Pressed() {
+							removeBtn.Background(t.SurfacePressed)
+							removeInk = t.Text
+						} else if removeBtn.Hovered() || removeBtn.FocusVisible() {
+							removeBtn.Background(t.SurfaceHover)
+							removeInk = t.Text
+						}
+					}
+					removeBtn.Children(func() {
+						ui.Icon(c, icons.X()).Size(12, 12).TextColor(removeInk).AccessHidden(true)
+					}).OnClick(func() {
 						out := slices.Delete(copyConditions(conditions), i, i+1)
 						if len(out) > 0 {
 							s.focusRemove = keyAt(out, min(i, len(out)-1))
@@ -169,12 +216,12 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				})
 			}
 		})
-		actions := ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0)
+		actions := ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0)
 		if narrow {
-			actions.AlignSelf(ui.End)
+			actions.FillWidth().Justify(ui.SpaceBetween).Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(pal.menuDivider)
 		} else if len(conditions) > 0 {
-			// Keep actions beside the first 32 DIP chip row when chips wrap.
-			actions.AlignSelf(ui.Start).Margin(1, 0, 0, 0)
+			// Keep actions beside the first 28 DIP chip row when chips wrap.
+			actions.AlignSelf(ui.Start)
 		}
 		actions.Children(func() {
 			c.Key("add")
@@ -184,7 +231,33 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			} else {
 				add = ui.ButtonBase(c)
 			}
-			add = button.StyleButton(c, add, button.ButtonStyle{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Label(l.Add).Radius(16).MinHeight(30).Bind(&s.add).Children(func() { ui.Icon(c, icons.Plus()).Size(14, 14).AccessHidden(true); ui.Text(c, l.Add).FontSize(13) })
+			add = button.StyleButton(c, add, button.ButtonStyle{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Label(l.Add).Height(filterControlHeight).Padding(0, 10, 0, 8).Gap(5).Radius(filterChipRadius).Bind(&s.add)
+			if !addDisabled {
+				bg, edge := ui.Transparent, pal.addQuietBorder
+				if len(conditions) == 0 {
+					bg, edge = pal.addBg, pal.addBorder
+				}
+				switch {
+				case s.open:
+					bg, edge = pal.addOpenBg, pal.addOpenBorder
+				case add.Pressed():
+					bg, edge = pal.addPressBg, pal.addHoverBorder
+				case add.Hovered():
+					bg, edge = pal.addHoverBg, pal.addHoverBorder
+				}
+				add.Background(bg).Border(1, edge)
+				if pal.light && len(conditions) == 0 && !s.open {
+					add.Shadow(0, 1, 2, 0, pal.chipShadow)
+				}
+			}
+			add.Children(func() {
+				plusInk := t.TextMuted
+				if s.open || (!addDisabled && add.Hovered()) {
+					plusInk = t.Text
+				}
+				ui.Icon(c, icons.Plus()).Size(13, 13).TextColor(plusInk).AccessHidden(true)
+				ui.Text(c, l.Add).FontSize(13).FontWeight(500)
+			})
 			if !cascade {
 				add.HasPopup(ui.PopupMenu).Expanded(s.open).OnClick(func() {
 					if s.open {
@@ -195,7 +268,13 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
 			}
 			if len(conditions) > 0 {
-				button.StyleButton(c, ui.Button(c, l.Clear), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil}).FontSize(13).TextColor(c.Theme().TextMuted).OnClick(func() { emit(nil, l.Clear) })
+				clearBtn := button.StyleButton(c, ui.Button(c, l.Clear), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(filterChipRadius).FontSize(12.5)
+				if clearBtn.Hovered() && !clearBtn.IsDisabled() {
+					clearBtn.TextColor(t.Text)
+				} else {
+					clearBtn.TextColor(t.TextMuted)
+				}
+				clearBtn.OnClick(func() { emit(nil, l.Clear) })
 			}
 		})
 	})
@@ -216,7 +295,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	}
 	if cascade {
 		if !addDisabled {
-			cascadingPopup(c, cascadeMenu, root, narrow, conditions, fields, o, l, func(f Field, id string) {
+			cascadingPopup(c, pal, cascadeMenu, root, narrow, conditions, fields, o, l, func(f Field, id string) {
 				if next, ok := s.selectValue(conditions, f, id); ok {
 					current, _ := fieldCondition(next, f.ID)
 					emit(next, f.Label+": "+valueSummary(f, current, i18n.Text(c, "filterValue unavailable", nil)))
@@ -229,8 +308,8 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	c.Key(facetMotionKey{s})
 	ui.PopoverBase(c, add, &s.open, func(panel ui.Element) {
 		w, h := c.Size()
-		width := min(float32(256), w-24)
-		surface.StylePopover(c, panel).Width(width).Padding(8).Gap(4).Radius(16).Clip().AttachedOrigin().Role(ui.RoleDialog).Label(l.Add).Disabled(o.Disabled)
+		width := min(float32(248), w-24)
+		surface.StylePopover(c, panel).Width(width).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachedOrigin().Role(ui.RoleDialog).Label(l.Add).Disabled(o.Disabled)
 		if narrow {
 			panel.AttachTo(root, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		} else if add.Bounds().X+add.Bounds().W-width >= root.Bounds().X {
@@ -250,7 +329,9 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		title := l.Field
 		listState, active := &s.fieldsList, &s.fieldIndex
 		if s.field == "" {
-			ui.Text(c, l.Add).FontSize(13).FontWeight(500).Padding(6, 8)
+			ui.Row(c).FillWidth().Padding(4, 8, 6, 8).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(pal.menuDivider).Children(func() {
+				ui.Text(c, l.Add).FontSize(11.5).FontWeight(500).TextColor(pal.menuHeaderInk).SingleLine()
+			})
 			for _, f := range fields {
 				hint, disabled := fieldHint(c, f, conditions)
 				rows = append(rows, facetRow{id: f.ID, label: f.Label, hint: hint, icon: f.Icon, disabled: disabled})
@@ -264,10 +345,15 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			}
 			title = f.Label
 			listState, active = &s.valuesList, &s.valueIndex
-			button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled}).FillWidth().Justify(ui.Start).Radius(8).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
-				ui.Icon(c, icons.ChevronLeft()).Size(14, 14).AccessHidden(true)
-				ui.Text(c, f.Label).FontSize(13).FontWeight(500)
-			}).OnClick(s.back)
+			ui.Row(c).FillWidth().Padding(0, 0, 4, 0).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(pal.menuDivider).Children(func() {
+				button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(filterRowRadius).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
+					ui.Icon(c, icons.ChevronLeft()).Size(13, 13).TextColor(t.TextMuted).AccessHidden(true)
+					if f.Icon != nil {
+						ui.Icon(c, f.Icon).Size(13, 13).TextColor(t.TextMuted).AccessHidden(true)
+					}
+					ui.Text(c, f.Label).FontSize(13).FontWeight(500)
+				}).OnClick(s.back)
+			})
 			_, disabled := fieldHint(c, f, conditions)
 			current, _ := fieldCondition(conditions, f.ID)
 			for _, v := range f.Options {
@@ -299,7 +385,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			s.lastItem = false
 		}
 		if len(rows) == 0 {
-			ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(13).TextColor(c.Theme().TextMuted).Padding(8)
+			ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(13).TextColor(t.TextMuted).Padding(8)
 			// Keep the list in place as the keyboard target even when empty.
 		}
 		x, y, inside := c.Root().PointerPosition()
@@ -315,13 +401,14 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			}
 			return rows[i].label
 		}
-		// Native List paints its chosen row with Accent. Use the existing menu
-		// hover token locally so facet focus stays neutral in both themes.
-		menuTheme := *c.Theme()
-		menuTheme.Accent, menuTheme.AccentText = menuTheme.SurfaceHover, menuTheme.Text
+		// Native List paints its own unrounded selection and hover faces. Keep
+		// them transparent here so each rounded row owns one clean highlight.
+		menuTheme := *t
+		menuTheme.Accent, menuTheme.AccentText = ui.Transparent, menuTheme.Text
+		menuTheme.SurfaceHover, menuTheme.SurfacePressed = ui.Transparent, ui.Transparent
 		c.Key(facetMenuKey{s, s.stage})
 		ui.Themed(c, &menuTheme).FillWidth().MinHeight(0).Background(ui.Transparent).Children(func() {
-			list := ui.List(c, listState, len(rows)).Role(ui.RoleMenu).Label(title).Height(min(float32(len(rows))*32, min(float32(320), h*.55))).MinHeight(0).FillWidth().FocusRing(false).ItemKey(func(i int) any { return rows[i].id }).OnChange(func() { s.keyboard = true; reconcileActive(rows, active) })
+			list := ui.List(c, listState, len(rows)).Role(ui.RoleMenu).Label(title).Height(min(float32(len(rows))*filterRowHeight, min(float32(320), h*.55))).MinHeight(0).FillWidth().FocusRing(false).ItemKey(func(i int) any { return rows[i].id }).OnChange(func() { s.keyboard = true; reconcileActive(rows, active) })
 			// Register every key on the list itself before Rows builds native list
 			// input. This preserves native typeahead while owning facet navigation.
 			down, up := list.Shortcut(0, ui.KeyDown), list.Shortcut(0, ui.KeyUp)
@@ -373,20 +460,20 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				if s.field != "" {
 					role = ui.RoleMenuItemRadio
 				}
-				row := ui.ButtonBase(c).Role(role).Label(data.label).Description(data.id).FillWidth().MinWidth(0).Height(32).Padding(7, 10).Gap(8).Radius(8).Disabled(data.disabled).KeepFocus().TabStop(false).FocusRing(false)
+				row := ui.ButtonBase(c).Role(role).Label(data.label).Description(data.id).FillWidth().MinWidth(0).Height(filterRowHeight).Padding(0, 8).Gap(8).Radius(filterRowRadius).AlignItems(ui.Center).Disabled(data.disabled).KeepFocus().TabStop(false).FocusRing(false)
 				if s.field != "" {
 					row.Checked(data.selected)
 				}
-				if !s.keyboard && moved && row.Hovered() && !data.disabled {
+				if !s.keyboard && moved && row.Hovered() && !data.disabled && *active != r.Index {
 					*active = r.Index
-					c.After(0)
+					c.Invalidate()
 				}
 				if *active == r.Index && !data.disabled {
-					row.Background(c.Theme().SurfaceHover)
+					styleFilterRowHighlight(t, pal, row, true)
 					list.ActiveDescendant(row)
 				}
 				row.Children(func() {
-					facetRowChildren(c, data.label, data.hint, data.icon, s.field == "", data.selected)
+					facetRowChildren(c, pal, data.label, data.hint, data.icon, s.field == "", data.selected, data.disabled)
 				}).OnClick(func() { *active = r.Index; choose(r.Index) })
 			})
 			if s.focusList {
