@@ -278,6 +278,43 @@ func TestGroupsKeyboardSkipsRejectIncomingAndCustomCanMove(t *testing.T) {
 	if tt.FramePending() {
 		t.Fatal("grouped keyboard skip left pending frames")
 	}
+
+	// 4. Custom GroupOptions.CanMove blocks cross-group transfer into "bot-ok" and makes
+	//    items with zero legal destinations expose an inert grip.
+	var canState reorderlist.State
+	canGroups := []reorderlist.Group{
+		{ID: "a", Title: "Alpha", Items: []reorderlist.Item{{ID: "solo", Title: "Solo"}, {ID: "free", Title: "Free"}}},
+		{ID: "b", Title: "Beta", Items: []reorderlist.Item{{ID: "b1", Title: "Beta One"}}},
+	}
+	canMoves := 0
+	ttCan := ui.NewTester(func(c *ui.Context) {
+		c.Key("g-can")
+		reorderlist.Groups(c, &canState, canGroups, reorderlist.GroupOptions{
+			List: reorderlist.Options{Compact: true},
+			CanMove: func(m reorderlist.GroupMove) bool {
+				if m.ID == "solo" {
+					return false
+				}
+				return m.ToGroup != "b"
+			},
+			OnMove: func(m reorderlist.GroupMove) {
+				canMoves++
+				canGroups = reorderlist.ApplyGroupMove(canGroups, m)
+			},
+		})
+	}, 420, 420)
+	ttCan.SetLocale("en")
+	ttCan.Frame()
+	if g, ok := ttCan.AccessByRole(ui.RoleButton, "Solo, item 1 of 3"); !ok || !g.Disabled {
+		t.Fatalf("item blocked by GroupOptions.CanMove for all destinations should expose inert grip: %+v", g)
+	}
+	canState.FocusHandle(nil, "free")
+	ttCan.Frame()
+	ttCan.Key(0, ui.KeyDown) // blocked from entering "b" by CanMove
+	ttCan.Advance(500 * time.Millisecond)
+	if canMoves != 0 {
+		t.Fatalf("GroupOptions.CanMove allowed forbidden keyboard cross-group move: %d", canMoves)
+	}
 }
 
 func TestGroupsCollapseEmptyPlaceholderShowNumbersHeaderActionsAndMoveToGroup(t *testing.T) {
@@ -489,5 +526,314 @@ func TestHostDrivenPermutationFLIPAndCustomBody(t *testing.T) {
 	}
 	if tt.FramePending() {
 		t.Fatal("host-driven FLIP left pending frames after settle")
+	}
+}
+
+func TestHandleRowWidthSwitchDoesNotPrematurelyCommitAndDisableDoesNotResurrect(t *testing.T) {
+	// Shrinking container across the 440 DIP narrow breakpoint mid-body-drag must NOT commit while held.
+	var state reorderlist.State
+	entries := []modelEntry{
+		{id: "a", title: "Alpha"},
+		{id: "b", title: "Beta"},
+		{id: "c", title: "Gamma"},
+	}
+	boxW := float32(520)
+	moves := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Width(boxW).Children(func() {
+			items := make([]reorderlist.Item, len(entries))
+			for i, e := range entries {
+				e := e
+				items[i] = reorderlist.Item{
+					ID:       e.id,
+					Title:    e.title,
+					Disabled: e.disabled,
+					Actions: func(c *ui.Context) {
+						ui.Text(c, "Tag")
+					},
+				}
+			}
+			c.Key("resize-drag")
+			reorderlist.List(c, &state, items, reorderlist.Options{
+				DragHandle: reorderlist.HandleRow,
+				OnReorder: func(m reorderlist.Move) {
+					moves++
+					entries = reorderlist.MoveSlice(entries, m.From, m.To)
+				},
+			})
+		})
+	}, 560, 420)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	tA, ok := tt.Find("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha")
+	}
+	tC, ok := tt.Find("Gamma")
+	if !ok {
+		t.Fatal("missing Gamma")
+	}
+	tt.Press(tA.X+20, tA.Y+tA.H/2)
+	tt.Move(tA.X+20, tC.Y+tC.H/2+6)
+	if !state.Dragging() {
+		t.Fatal("expected active HandleRow drag before width switch")
+	}
+	// Shrink across narrow breakpoint while pointer is still held!
+	boxW = 370
+	tt.Frame()
+	tt.Frame()
+	if moves != 0 {
+		t.Fatalf("width breakpoint switch mid-drag prematurely committed move: moves=%d order=%v", moves, entryIDs(entries))
+	}
+	tt.Release(tA.X+20, tC.Y+tC.H/2+6)
+	tt.Advance(500 * time.Millisecond)
+	if moves != 0 {
+		t.Fatalf("lost source node after width switch committed on release: moves=%d", moves)
+	}
+
+	// Disabling and re-enabling the active item mid-press must NOT resurrect the canceled gesture.
+	boxW = 520
+	tt.Frame()
+	tt.Frame()
+	gxA, gyA, _ := gripCenter(t, tt, "Alpha", 1, 3)
+	_, gyC, _ := gripCenter(t, tt, "Gamma", 3, 3)
+	tt.Press(gxA, gyA)
+	tt.Move(gxA, gyC)
+	entries[0].disabled = true
+	tt.Frame()
+	if state.Dragging() {
+		t.Fatal("disabling active item did not cancel drag")
+	}
+	// Re-enable before releasing pointer: same press must stay canceled!
+	entries[0].disabled = false
+	tt.Frame()
+	tt.Move(gxA, gyC+10)
+	if state.Dragging() {
+		t.Fatal("re-enabling disabled item mid-press resurrected canceled gesture")
+	}
+	tt.Release(gxA, gyC+10)
+	tt.Advance(500 * time.Millisecond)
+	if moves != 0 {
+		t.Fatalf("resurrected gesture emitted move: %d", moves)
+	}
+}
+
+func TestGroupsUpwardDragOntoCollapsedOrFirstHeaderAndHiddenMutationCancel(t *testing.T) {
+	// Dragging UP from Open onto collapsed RejectIncoming middle header must mark
+	//        TargetDisallowed and must NOT drop into Previous!
+	var state reorderlist.State
+	groups := []reorderlist.Group{
+		{ID: "prev", Title: "Previous", Items: []reorderlist.Item{{ID: "p1", Title: "Prev One"}}},
+		{ID: "restricted", Title: "Restricted", Collapsed: true, RejectIncoming: true, Items: []reorderlist.Item{{ID: "r1", Title: "Hidden R1"}, {ID: "r2", Title: "Hidden R2"}}},
+		{ID: "open", Title: "Open", Items: []reorderlist.Item{{ID: "o1", Title: "Open One"}}},
+	}
+	var moves []reorderlist.GroupMove
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("upward-hdr")
+		reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{
+			List: reorderlist.Options{Compact: true},
+			OnMove: func(m reorderlist.GroupMove) {
+				moves = append(moves, m)
+				groups = reorderlist.ApplyGroupMove(groups, m)
+			},
+		})
+	}, 420, 460)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	gx, gy, _ := gripCenter(t, tt, "Open One", 2, 2)
+	restrHdr, ok := tt.AccessByRole(ui.RoleHeading, "Restricted · 2")
+	if !ok {
+		t.Fatal("missing Restricted header")
+	}
+	tt.Press(gx, gy)
+	tt.Move(gx, restrHdr.Bounds.Y+restrHdr.Bounds.H/2)
+	if !state.Dragging() || !state.TargetDisallowed() {
+		t.Fatalf("dragging upward onto collapsed RejectIncoming header should flag disallowed: dragging=%v disallowed=%v target=%d", state.Dragging(), state.TargetDisallowed(), state.TargetIndex())
+	}
+	tt.Release(gx, restrHdr.Bounds.Y+restrHdr.Bounds.H/2)
+	tt.Advance(500 * time.Millisecond)
+	if len(moves) != 0 || len(groups[0].Items) != 1 {
+		t.Fatalf("upward drop onto collapsed RejectIncoming header leaked into Previous: moves=%+v prev=%+v", moves, groups[0].Items)
+	}
+
+	// Dragging UP onto collapsed ACCEPTING FIRST group header drops into Group 0!
+	var firstState reorderlist.State
+	firstGroups := []reorderlist.Group{
+		{ID: "first", Title: "First", Collapsed: true, Items: []reorderlist.Item{{ID: "f1", Title: "First Hidden"}, {ID: "f2", Title: "Second Hidden"}}},
+		{ID: "open", Title: "Open", Items: []reorderlist.Item{{ID: "o1", Title: "Open Item"}}},
+	}
+	var firstMoves []reorderlist.GroupMove
+	ttFirst := ui.NewTester(func(c *ui.Context) {
+		c.Key("first-collapsed")
+		reorderlist.Groups(c, &firstState, firstGroups, reorderlist.GroupOptions{
+			List: reorderlist.Options{Compact: true},
+			OnMove: func(m reorderlist.GroupMove) {
+				firstMoves = append(firstMoves, m)
+				firstGroups = reorderlist.ApplyGroupMove(firstGroups, m)
+			},
+		})
+	}, 420, 360)
+	ttFirst.SetLocale("en")
+	ttFirst.Frame()
+
+	fx, fy, _ := gripCenter(t, ttFirst, "Open Item", 1, 1)
+	firstHdr, ok := ttFirst.AccessByRole(ui.RoleHeading, "First · 2")
+	if !ok {
+		t.Fatal("missing First header")
+	}
+	// First test that mutating hidden items inside collapsed First mid-drag cancels the gesture!
+	ttFirst.Press(fx, fy)
+	ttFirst.Move(fx, firstHdr.Bounds.Y+firstHdr.Bounds.H/2)
+	if !firstState.Dragging() || firstState.TargetDisallowed() {
+		t.Fatalf("upward drag onto accepting collapsed first header failed: dragging=%v disallowed=%v", firstState.Dragging(), firstState.TargetDisallowed())
+	}
+	firstGroups[0].Items[0], firstGroups[0].Items[1] = firstGroups[0].Items[1], firstGroups[0].Items[0]
+	ttFirst.Frame()
+	if firstState.Dragging() {
+		t.Fatal("mutating hidden items inside collapsed group did not cancel active gesture")
+	}
+	ttFirst.Release(fx, firstHdr.Bounds.Y+firstHdr.Bounds.H/2)
+	ttFirst.Advance(500 * time.Millisecond)
+	if len(firstMoves) != 0 {
+		t.Fatalf("stale gesture after collapsed-group mutation emitted move: %+v", firstMoves)
+	}
+
+	// Now perform clean upward drop onto accepting collapsed first header -> commits into "first"!
+	fx, fy, _ = gripCenter(t, ttFirst, "Open Item", 1, 1)
+	ttFirst.Press(fx, fy)
+	ttFirst.Move(fx, firstHdr.Bounds.Y+firstHdr.Bounds.H/2)
+	ttFirst.Release(fx, firstHdr.Bounds.Y+firstHdr.Bounds.H/2)
+	ttFirst.Advance(500 * time.Millisecond)
+	if len(firstMoves) != 1 || firstMoves[0].ToGroup != "first" || len(firstGroups[0].Items) != 3 {
+		t.Fatalf("upward drop onto accepting collapsed first header failed: moves=%+v len=%d", firstMoves, len(firstGroups[0].Items))
+	}
+}
+
+func TestHandleRowHorizontalSwipeOutsideReleaseAndReadOnlyFLIP(t *testing.T) {
+	// Horizontal swipe (20 DIP) and releasing outside row body must NOT fire OnSelect.
+	var state reorderlist.State
+	entries := []modelEntry{
+		{id: "a", title: "Alpha"},
+		{id: "b", title: "Beta"},
+	}
+	selects := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		items := make([]reorderlist.Item, len(entries))
+		for i, e := range entries {
+			items[i] = reorderlist.Item{ID: e.id, Title: e.title}
+		}
+		c.Key("swipe-select")
+		reorderlist.List(c, &state, items, reorderlist.Options{
+			Surface:    reorderlist.SurfaceInset,
+			DragHandle: reorderlist.HandleRow,
+			OnSelect:   func(string) { selects++ },
+			OnReorder:  func(m reorderlist.Move) { entries = reorderlist.MoveSlice(entries, m.From, m.To) },
+		})
+	}, 420, 260)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	tA, ok := tt.Find("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha")
+	}
+	// Horizontal 20 DIP swipe within row -> must NOT select!
+	tt.Press(tA.X+10, tA.Y+tA.H/2)
+	tt.Move(tA.X+30, tA.Y+tA.H/2)
+	tt.Release(tA.X+30, tA.Y+tA.H/2)
+	tt.Frame()
+	if selects != 0 {
+		t.Fatalf("horizontal 20 DIP swipe falsely fired OnSelect: %d", selects)
+	}
+	// Press on row, move outside window/row, release -> must NOT select!
+	tt.Press(tA.X+10, tA.Y+tA.H/2)
+	tt.Move(-20, tA.Y+tA.H/2)
+	tt.Release(-20, tA.Y+tA.H/2)
+	tt.Frame()
+	if selects != 0 {
+		t.Fatalf("releasing outside row falsely fired OnSelect: %d", selects)
+	}
+
+	// Read-only list (OnReorder == nil) still animates host-driven FLIP and consecutive reversals smoothly!
+	var roState reorderlist.State
+	roEntries := []modelEntry{
+		{id: "a", title: "Alpha"},
+		{id: "b", title: "Beta"},
+		{id: "c", title: "Gamma"},
+	}
+	ttRO := ui.NewTester(func(c *ui.Context) {
+		items := make([]reorderlist.Item, len(roEntries))
+		for i, e := range roEntries {
+			items[i] = reorderlist.Item{ID: e.id, Title: e.title}
+		}
+		c.Key("ro-flip")
+		reorderlist.List(c, &roState, items, reorderlist.Options{
+			Surface: reorderlist.SurfaceFlush,
+		})
+	}, 420, 300)
+	ttRO.SetLocale("en")
+	ttRO.Frame()
+
+	_, _, beforeA := gripCenter(t, ttRO, "Alpha", 1, 3)
+	slices.Reverse(roEntries)
+	ttRO.Frame()
+	_, _, immA := gripCenter(t, ttRO, "Alpha", 3, 3)
+	if immA.Y-beforeA.Y > 10 {
+		t.Fatalf("read-only list skipped FLIP and snapped immediately: before=%v immediate=%v", beforeA.Y, immA.Y)
+	}
+	// Mid-flight reverse back while Alpha is still gliding down: must stay on-screen and settle cleanly!
+	ttRO.Advance(80 * time.Millisecond)
+	_, _, midA := gripCenter(t, ttRO, "Alpha", 3, 3)
+	slices.Reverse(roEntries)
+	ttRO.Frame()
+	_, _, revImmA := gripCenter(t, ttRO, "Alpha", 1, 3)
+	if diff := revImmA.Y - midA.Y; diff < -12 || diff > 12 {
+		t.Fatalf("consecutive mid-flight host reorder jumped discontinuously: mid=%v immediate=%v", midA.Y, revImmA.Y)
+	}
+	ttRO.Advance(700 * time.Millisecond)
+	if ttRO.FramePending() {
+		t.Fatal("read-only consecutive FLIP left pending frames")
+	}
+}
+
+func TestFlatSurfaceLiftPreservesRowContentWidth(t *testing.T) {
+	// Lifting a row on SurfaceInset / SurfaceFlush must paint an overlay stroke
+	//       rather than adding a layout Border(1), preserving exact inner content width.
+	for _, surf := range []reorderlist.Surface{reorderlist.SurfaceInset, reorderlist.SurfaceFlush} {
+		var state reorderlist.State
+		items := []reorderlist.Item{
+			{ID: "a", Title: "Wrapped row title that measures inner layout width"},
+			{ID: "b", Title: "Second row"},
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.Key("flat-width")
+			reorderlist.List(c, &state, items, reorderlist.Options{
+				Surface:   surf,
+				Wrap:      true,
+				OnReorder: func(reorderlist.Move) {},
+			})
+		}, 360, 260)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		titleRest, ok := tt.Find(items[0].Title)
+		if !ok {
+			t.Fatal("missing title at rest")
+		}
+		gx, gy, _ := gripCenter(t, tt, items[0].Title, 1, 2)
+		tt.Press(gx, gy)
+		tt.Move(gx, gy+24)
+		tt.Frame()
+		titleLifted, ok := tt.Find(items[0].Title)
+		if !ok {
+			t.Fatal("missing title while lifted")
+		}
+		if diff := titleLifted.W - titleRest.W; diff < -0.5 || diff > 0.5 {
+			t.Fatalf("surface %d changed inner title width on lift: rest=%v lifted=%v", surf, titleRest.W, titleLifted.W)
+		}
+		tt.Release(gx, gy+24)
+		tt.Advance(500 * time.Millisecond)
 	}
 }

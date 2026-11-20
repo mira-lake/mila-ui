@@ -1,6 +1,7 @@
 package reorderlist
 
 import (
+	"math"
 	"slices"
 	"time"
 
@@ -73,10 +74,12 @@ type settlePose struct {
 
 type dragState struct {
 	pressID          string
-	startIDs         []string
+	startSnapshot    []string
 	fromIndex        int
 	toIndex          int
+	rawDX            float32
 	rawDY            float32
+	maxTravel        float32
 	grabOffsetY      float32
 	dragVisualY      float32
 	lastVelocityY    float32
@@ -106,13 +109,15 @@ type dragState struct {
 
 func (d *dragState) resetActive() {
 	d.pressID = ""
-	d.startIDs = nil
+	d.startSnapshot = nil
 	d.lifted = false
 	d.canceled = false
 	d.fromSurface = false
 	d.disallowedTarget = false
 	d.disallowedSlot = -1
+	d.rawDX = 0
 	d.rawDY = 0
+	d.maxTravel = 0
 	d.lastVelocityY = 0
 	d.slots = nil
 	d.lastAutoScroll = time.Time{}
@@ -156,6 +161,20 @@ func snapshotIDs(items []Item) []string {
 		ids[i] = items[i].ID
 	}
 	return ids
+}
+
+func currentGestureSnapshot(items []Item, config listConfig) []string {
+	if len(config.fullSnapshot) > 0 {
+		return config.fullSnapshot
+	}
+	return snapshotIDs(items)
+}
+
+func matchesGestureSnapshot(start []string, items []Item, config listConfig) bool {
+	if len(config.fullSnapshot) > 0 {
+		return slices.Equal(start, config.fullSnapshot)
+	}
+	return equalIDs(start, items)
 }
 
 func equalIDs(ids []string, items []Item) bool {
@@ -231,6 +250,18 @@ func itemIndexByID(items []Item, id string) int {
 	return -1
 }
 
+func hasAnyAllowedSlot(from, count int, allow func(int, int) bool) bool {
+	if allow == nil {
+		return count > 1
+	}
+	for to := range count {
+		if to != from && allow(from, to) {
+			return true
+		}
+	}
+	return false
+}
+
 func resolveKeyboardTarget(from, count int, dir keyMoveDir, allow func(int, int) bool) int {
 	if from < 0 || from >= count || dir == keyMoveNone {
 		return -1
@@ -267,47 +298,11 @@ func resolveKeyboardTarget(from, count int, dir keyMoveDir, allow func(int, int)
 	return -1
 }
 
-func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, idsValid, reduced bool, o Options, config listConfig) {
+func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bool, o Options, config listConfig) {
 	d := &state.drag
 	d.skipNeighborPose = false
 	topPad, gap := surfaceMetrics(o.Surface)
 	if d.awaitCommitID == "" {
-		// Detect host-driven permutation (e.g., Switch group transfer, Reverse, or Pin-to-top)
-		// when idle so rows glide smoothly via FLIP rather than snapping abruptly.
-		if d.pressID == "" && !reduced && idsValid && len(state.lastIDs) == len(items) && len(items) > 1 &&
-			!equalIDs(state.lastIDs, items) && sameIDSet(state.lastIDs, items) && len(state.lastVisualYs) == len(items) {
-			newYByID := make(map[string]float32, len(items))
-			cursor := topPad
-			for _, it := range items {
-				h := state.lastHeights[it.ID]
-				if h <= 0 {
-					h = fallbackRowHeight(it, o.Compact, config.grouped)
-				}
-				newYByID[it.ID] = cursor
-				cursor += h + gap
-			}
-			d.settleDeclined = false
-			clear(d.settles)
-			seeded := false
-			for _, it := range items {
-				oldY, ok := state.lastVisualYs[it.ID]
-				if !ok {
-					continue
-				}
-				res := oldY - newYByID[it.ID]
-				if abs32(res) > .5 {
-					d.setSettle(it.ID, settlePose{
-						residual:  res,
-						needBreak: true,
-					})
-					seeded = true
-				}
-			}
-			if seeded {
-				d.skipNeighborPose = true
-			}
-			state.clearIdleGeometry()
-		}
 		return
 	}
 
@@ -434,6 +429,50 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, idsValid, 
 	}
 }
 
+func detectHostPermutationFLIP(state *State, list ui.Element, rows []ui.Element, items []Item, idsValid, reduced bool, o Options, config listConfig) {
+	d := &state.drag
+	if d.pressID != "" || d.awaitCommitID != "" || reduced || o.Disabled || !idsValid ||
+		len(state.lastIDs) != len(items) || len(items) <= 1 ||
+		equalIDs(state.lastIDs, items) || !sameIDSet(state.lastIDs, items) {
+		return
+	}
+	lb := list.Bounds()
+	if lb.W <= 0 || len(rows) != len(items) {
+		return
+	}
+	topPad, gap := surfaceMetrics(o.Surface)
+	cursor := topPad
+	d.settleDeclined = false
+	clear(d.settles)
+	seeded := false
+	for i, it := range items {
+		// Element.Bounds() includes live transformed s.world from paint-only
+		// repose() frames, so consecutive mid-flight host reorders start from
+		// each row's exact painted Y coordinate with zero discontinuity.
+		b := rows[i].Bounds()
+		h := b.H
+		if h <= 0 {
+			h = fallbackRowHeight(it, o.Compact, config.grouped)
+		}
+		if b.H > 0 {
+			oldY := b.Y - lb.Y
+			res := oldY - cursor
+			if abs32(res) > .5 {
+				d.setSettle(it.ID, settlePose{
+					residual:  res,
+					needBreak: true,
+				})
+				seeded = true
+			}
+		}
+		cursor += h + gap
+	}
+	if seeded {
+		d.skipNeighborPose = true
+	}
+	state.clearIdleGeometry()
+}
+
 func previewVisualOrder(d *dragState, count int) (active bool, from, to int) {
 	if d.lifted && !d.canceled && d.fromIndex >= 0 && d.fromIndex < count && d.toIndex >= 0 && d.toIndex < count {
 		return true, d.fromIndex, d.toIndex
@@ -460,7 +499,8 @@ func previewOrdinal(index int, active bool, from, to int) int {
 	return index + 1
 }
 
-type dragInputSample struct {
+type sourceSample struct {
+	dx          float32
 	dy          float32
 	velY        float32
 	endVelY     float32
@@ -468,51 +508,45 @@ type dragInputSample struct {
 	pressed     bool
 	sysCanceled bool
 	ended       bool
-	fromSurface bool
+	clicked     bool
 }
 
-func pollRowDragInput(grip, surface ui.Element, allowSurface bool) dragInputSample {
-	_, gdy, gDrag := grip.Dragged()
-	_, gvy := grip.DragVelocity()
-	_, gEndVY, gEnded := grip.DragEnded()
-	gPress := grip.Pressed()
-	gCancel := grip.PressCanceled()
+type rowSamples struct {
+	grip    sourceSample
+	surface sourceSample
+}
 
-	var sdy, svy, sEndVY float32
-	var sDrag, sPress, sCancel, sEnded bool
-	if allowSurface && surface.Valid() {
-		_, sdy, sDrag = surface.Dragged()
-		_, svy = surface.DragVelocity()
-		_, sEndVY, sEnded = surface.DragEnded()
-		sPress = surface.Pressed()
-		sCancel = surface.PressCanceled()
+func pollElementSource(el ui.Element, readClick bool) sourceSample {
+	if !el.Valid() {
+		return sourceSample{}
 	}
+	dx, dy, dragging := el.Dragged()
+	_, velY := el.DragVelocity()
+	_, endVelY, ended := el.DragEnded()
+	pressed := el.Pressed()
+	sysCanceled := el.PressCanceled()
+	clicked := false
+	if readClick {
+		clicked = el.Clicked()
+	}
+	return sourceSample{
+		dx:          dx,
+		dy:          dy,
+		velY:        velY,
+		endVelY:     endVelY,
+		dragging:    dragging,
+		pressed:     pressed,
+		sysCanceled: sysCanceled,
+		ended:       ended,
+		clicked:     clicked,
+	}
+}
 
-	if gDrag || gPress || gCancel || gEnded {
-		return dragInputSample{
-			dy:          gdy,
-			velY:        gvy,
-			endVelY:     gEndVY,
-			dragging:    gDrag,
-			pressed:     gPress,
-			sysCanceled: gCancel,
-			ended:       gEnded,
-			fromSurface: false,
-		}
+func (r rowSamples) forSource(fromSurface bool) sourceSample {
+	if fromSurface {
+		return r.surface
 	}
-	if sDrag || sPress || sCancel || sEnded {
-		return dragInputSample{
-			dy:          sdy,
-			velY:        svy,
-			endVelY:     sEndVY,
-			dragging:    sDrag,
-			pressed:     sPress,
-			sysCanceled: sCancel,
-			ended:       sEnded,
-			fromSurface: true,
-		}
-	}
-	return dragInputSample{}
+	return r.grip
 }
 
 func clampVelocity(vy float32) float32 {
@@ -535,45 +569,72 @@ func stepReorderDrag(
 	config listConfig,
 ) {
 	d := &state.drag
+	topPad, gap := surfaceMetrics(o.Surface)
 	if !canReorder {
-		if d.pressID != "" || d.lifted || d.awaitCommitID != "" || len(d.settles) > 0 || d.dropGlowID != "" {
-			d.resetAll()
+		if d.pressID != "" || d.lifted || d.awaitCommitID != "" || d.dropGlowID != "" {
+			d.resetActive()
+			d.awaitCommitID = ""
+			d.awaitSlots = nil
+			d.awaitVisualYs = nil
+			d.awaitVelocity = 0
+			d.dropGlowID = ""
+			d.dropGlowUntil = time.Time{}
 		}
+		if o.Disabled || reduced {
+			clear(d.settles)
+			d.settleDeclined = false
+			d.skipNeighborPose = false
+			return
+		}
+		// Keep host-driven FLIP transitions animating smoothly to rest even on read-only lists.
+		applyRowPoses(c, list, rows, grips, surfaces, items, d, false, -1, -1, nil, gap, reduced, o)
 		return
 	}
 
 	allowSurface := o.DragHandle == HandleRow
-	topPad, gap := surfaceMetrics(o.Surface)
 	prevLifted := d.lifted && !d.canceled
 	prevTo := d.toIndex
 	prevDisallowed := d.disallowedTarget
 
 	// Always poll every movable drag source once per frame so MyGo keeps
-	// flagDraggable active across idle and commit transition frames.
-	samples := make([]dragInputSample, len(items))
+	// flagDraggable active across idle and commit transition frames. Also poll
+	// the currently pressed item even if it became disabled mid-press so we keep
+	// tracking its release and prevent a canceled gesture from resurrecting.
+	samples := make([]rowSamples, len(items))
 	for i, item := range items {
-		if item.Disabled || (config.movableAt != nil && !config.movableAt(i)) {
+		isActivePress := d.pressID != "" && item.ID == d.pressID
+		movable := !item.Disabled && (config.movableAt == nil || config.movableAt(i))
+		if !movable && !isActivePress {
 			continue
 		}
-		samples[i] = pollRowDragInput(grips[i], surfaces[i], allowSurface)
+		samples[i].grip = pollElementSource(grips[i], false)
+		if allowSurface || (isActivePress && d.fromSurface) {
+			samples[i].surface = pollElementSource(surfaces[i], o.OnSelect != nil)
+		}
 	}
 
 	if d.pressID != "" {
 		cur := itemIndexByID(items, d.pressID)
-		if cur < 0 || items[cur].Disabled || (config.movableAt != nil && !config.movableAt(cur)) || !equalIDs(d.startIDs, items) {
-			// Item vanished, became disabled, or host mutated list order/membership mid-gesture:
-			// mark canceled while held so no stale or wrong-item Move can fire on release.
-			if cur >= 0 && cur < len(samples) && (samples[cur].dragging || samples[cur].pressed) {
-				d.canceled = true
-				d.lifted = false
-				d.disallowedTarget = false
-				d.disallowedSlot = -1
-				d.lastAutoScroll = time.Time{}
+		if cur < 0 || items[cur].Disabled || (config.movableAt != nil && !config.movableAt(cur)) || !matchesGestureSnapshot(d.startSnapshot, items, config) {
+			// Item vanished, became disabled, or host mutated visible/hidden group
+			// order or membership mid-gesture: stay canceled until the original
+			// press actually ends so a mid-press re-enable cannot resurrect it.
+			if cur >= 0 && cur < len(samples) {
+				sm := samples[cur].forSource(d.fromSurface)
+				if sm.dragging || sm.pressed {
+					d.canceled = true
+					d.lifted = false
+					d.disallowedTarget = false
+					d.disallowedSlot = -1
+					d.lastAutoScroll = time.Time{}
+				} else {
+					d.resetActive()
+				}
 			} else {
 				d.resetActive()
 			}
 		} else {
-			sm := samples[cur]
+			sm := samples[cur].forSource(d.fromSurface)
 			held := sm.dragging || sm.pressed
 			sysCanceled := sm.sysCanceled
 			if held && !sysCanceled {
@@ -595,7 +656,11 @@ func stepReorderDrag(
 					d.toIndex = cur
 					d.lifted = false
 				} else if !d.canceled && sm.dragging {
+					d.rawDX += sm.dx
 					d.rawDY += sm.dy
+					if travel := float32(math.Hypot(float64(d.rawDX), float64(d.rawDY))); travel > d.maxTravel {
+						d.maxTravel = travel
+					}
 					if sm.velY != 0 {
 						d.lastVelocityY = clampVelocity(sm.velY)
 					}
@@ -625,7 +690,7 @@ func stepReorderDrag(
 						h := d.slots[cur].h
 						d.dragVisualY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-h+4))
 						d.fromIndex = cur
-						target, rawTarget, disallowed := allowedLandingSlot(d.slots, cur, d.toIndex, d.dragVisualY, config.allowMove)
+						target, rawTarget, disallowed := allowedLandingSlot(d.slots, cur, d.toIndex, d.dragVisualY, config.normalizeTarget, config.allowMove)
 						d.toIndex = target
 						d.disallowedTarget = disallowed
 						if disallowed {
@@ -637,10 +702,14 @@ func stepReorderDrag(
 				}
 			} else {
 				priorLifted := d.lifted
-				wasLifted := priorLifted && !d.canceled && !sysCanceled
-				wasSurfaceTap := !priorLifted && !d.canceled && !sysCanceled && d.fromSurface
+				// Only commit a lifted drag when the originating input source itself
+				// genuinely ended the drag (DragEnded). If the element disappeared or
+				// swapped identity mid-drag (e.g. wide/narrow layout switch), abort
+				// cleanly instead of committing while the pointer is still held.
+				wasGenuineDrop := priorLifted && !d.canceled && !sysCanceled && sm.ended
+				wasSurfaceTap := !priorLifted && !d.canceled && !sysCanceled && d.fromSurface && sm.clicked && d.maxTravel < dragThreshold
 				releasedID := d.pressID
-				startSnap := slices.Clone(d.startIDs)
+				startSnap := slices.Clone(d.startSnapshot)
 				from := cur
 				to := d.toIndex
 				visY := d.dragVisualY
@@ -650,7 +719,7 @@ func stepReorderDrag(
 				}
 				slotsCopy := slices.Clone(d.slots)
 				visualYs := captureRowVisualYs(list, rows, items)
-				if visualYs != nil && wasLifted {
+				if visualYs != nil && wasGenuineDrop {
 					visualYs[releasedID] = visY
 				}
 				d.resetActive()
@@ -660,7 +729,7 @@ func stepReorderDrag(
 					root.SetChanged().OnChange(func() {
 						o.OnSelect(selectID)
 					})
-				} else if wasLifted && len(slotsCopy) == len(items) && equalIDs(startSnap, items) {
+				} else if wasGenuineDrop && len(slotsCopy) == len(items) && matchesGestureSnapshot(startSnap, items, config) {
 					if to != from && to >= 0 && to < len(items) && (config.allowMove == nil || config.allowMove(from, to)) {
 						d.awaitCommitID = releasedID
 						d.awaitCommitFrom = from
@@ -685,7 +754,8 @@ func stepReorderDrag(
 							})
 						}
 					}
-				} else if priorLifted && sysCanceled && len(slotsCopy) == len(items) && from >= 0 && from < len(slotsCopy) {
+				} else if priorLifted && len(slotsCopy) == len(items) && from >= 0 && from < len(slotsCopy) {
+					// System PressCanceled or lost source node mid-drag: spring cleanly home.
 					d.settleDeclined = false
 					residual := visY - slotsCopy[from].y
 					if !reduced && abs32(residual) > .5 {
@@ -702,19 +772,35 @@ func stepReorderDrag(
 			if item.Disabled || (config.movableAt != nil && !config.movableAt(i)) {
 				continue
 			}
-			sm := samples[i]
-			if !sm.dragging && !sm.pressed {
+			var sm sourceSample
+			fromSurface := false
+			switch {
+			case samples[i].grip.dragging || samples[i].grip.pressed:
+				sm = samples[i].grip
+			case allowSurface && (samples[i].surface.dragging || samples[i].surface.pressed):
+				sm = samples[i].surface
+				fromSurface = true
+			case allowSurface && o.OnSelect != nil && samples[i].surface.clicked:
+				// Same-frame press+release click on body surface without drag movement.
+				selectID := item.ID
+				root.SetChanged().OnChange(func() {
+					o.OnSelect(selectID)
+				})
+				continue
+			default:
 				continue
 			}
 			d.pressID = item.ID
-			d.startIDs = snapshotIDs(items)
+			d.startSnapshot = slices.Clone(currentGestureSnapshot(items, config))
 			d.fromIndex = i
 			d.toIndex = i
+			d.rawDX = sm.dx
 			d.rawDY = sm.dy
+			d.maxTravel = float32(math.Hypot(float64(sm.dx), float64(sm.dy)))
 			d.lastVelocityY = clampVelocity(sm.velY)
 			d.lifted = false
 			d.canceled = false
-			d.fromSurface = sm.fromSurface
+			d.fromSurface = fromSurface
 			d.disallowedTarget = false
 			d.disallowedSlot = -1
 			d.slots = captureRowSlots(list, rows, items, topPad, gap)
@@ -730,7 +816,7 @@ func stepReorderDrag(
 					d.dropGlowID = ""
 					minY, maxBottom := rowSlotsSpan(d.slots)
 					d.dragVisualY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-d.slots[i].h+4))
-					target, rawTarget, disallowed := allowedLandingSlot(d.slots, i, i, d.dragVisualY, config.allowMove)
+					target, rawTarget, disallowed := allowedLandingSlot(d.slots, i, i, d.dragVisualY, config.normalizeTarget, config.allowMove)
 					d.toIndex = target
 					d.disallowedTarget = disallowed
 					if disallowed {
@@ -783,6 +869,7 @@ func applyRowPoses(
 	t := c.Theme()
 	black := theme.ModeOf(t) == theme.AppearanceBlack
 	accent := theme.EmphasisColor(c, o.Accent)
+	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
 
 	if visualActive && activeIdx >= 0 && activeIdx < len(rows) && len(slots) == len(rows) {
 		visY := d.dragVisualY
@@ -799,7 +886,7 @@ func applyRowPoses(
 		if surfaces[activeIdx].Valid() {
 			surfaces[activeIdx].Cursor(cursor)
 		}
-		styleLiftedRow(t, rows[activeIdx], grips[activeIdx], accent, true, d.disallowedTarget)
+		styleLiftedRow(t, rows[activeIdx], grips[activeIdx], accent, true, d.disallowedTarget, flatSurface)
 
 		step := slots[activeIdx].h + gap
 		for i := range rows {
@@ -830,7 +917,6 @@ func applyRowPoses(
 			fill = ui.RGBA(0, 0, 0, .28)
 			rim = ui.RGBA(255, 255, 255, .085)
 		}
-		flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
 		disallowed := d.disallowedTarget
 		railColor := accent.Alpha(.72)
 		if disallowed {
@@ -888,7 +974,7 @@ func applyRowPoses(
 		if pressIdx >= 0 && pressIdx < len(rows) {
 			rows[pressIdx].ZIndex(10)
 			grips[pressIdx].Cursor(ui.CursorGrabbing)
-			styleLiftedRow(t, rows[pressIdx], grips[pressIdx], accent, false, false)
+			styleLiftedRow(t, rows[pressIdx], grips[pressIdx], accent, false, false, flatSurface)
 		}
 		clear(d.settles)
 		d.settleDeclined = false
@@ -906,7 +992,7 @@ func applyRowPoses(
 		if i == pressIdx {
 			rows[i].ZIndex(10)
 			grips[i].Cursor(ui.CursorGrabbing)
-			styleLiftedRow(t, rows[i], grips[i], accent, false, false)
+			styleLiftedRow(t, rows[i], grips[i], accent, false, false, flatSurface)
 			if sp, ok := d.settles[item.ID]; ok {
 				rows[i].Translate(0, sp.residual)
 			}
@@ -917,7 +1003,14 @@ func applyRowPoses(
 			if t.Dark {
 				glowBorder = ui.RGBA(255, 255, 255, .12).Mix(accent, .38)
 			}
-			rows[i].Border(1, glowBorder)
+			if flatSurface {
+				gb := glowBorder
+				rows[i].DrawOver(func(p *ui.Painter, r ui.Rect) {
+					p.Stroke(r, gb, theme.RadiusPanel, 1)
+				})
+			} else {
+				rows[i].Border(1, glowBorder)
+			}
 		}
 		if sp, ok := d.settles[item.ID]; ok {
 			anim := neighborSpring
@@ -968,7 +1061,7 @@ func applyRowPoses(
 	d.skipNeighborPose = false
 }
 
-func styleLiftedRow(t *ui.Theme, row, grip ui.Element, accent ui.Color, fullLift, disallowed bool) {
+func styleLiftedRow(t *ui.Theme, row, grip ui.Element, accent ui.Color, fullLift, disallowed, flatSurface bool) {
 	cardBase := cardSurfaceColor(t)
 	gripFill := gripActiveSurface(t)
 	borderAccent := accent
@@ -976,37 +1069,44 @@ func styleLiftedRow(t *ui.Theme, row, grip ui.Element, accent ui.Color, fullLift
 		borderAccent = t.TextMuted.Mix(t.Danger, .55)
 	}
 	row.Radius(theme.RadiusPanel)
+	var border ui.Color
 	if fullLift {
 		if t.Dark {
 			elevated := cardBase.Mix(t.SurfaceHover, .65).Mix(t.Text, .04)
-			border := ui.RGBA(255, 255, 255, .14).Mix(borderAccent, .32)
+			border = ui.RGBA(255, 255, 255, .14).Mix(borderAccent, .32)
 			row.Background(elevated).
-				Border(1, border).
 				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .09)).
 				Shadow(0, 14, 30, -8, ui.RGBA(0, 0, 0, .58)).
 				Shadow(0, 3, 8, -2, ui.RGBA(0, 0, 0, .34))
 		} else {
-			border := t.Border.Mix(borderAccent, .34)
+			border = t.Border.Mix(borderAccent, .34)
 			row.Background(cardBase).
-				Border(1, border).
 				Shadow(0, 12, 28, -8, ui.RGBA(24, 22, 16, .16)).
 				Shadow(0, 2, 6, -1, ui.RGBA(24, 22, 16, .08))
 		}
 	} else {
 		if t.Dark {
 			elevated := cardBase.Mix(t.SurfaceHover, .38)
-			border := ui.RGBA(255, 255, 255, .12).Mix(borderAccent, .24)
+			border = ui.RGBA(255, 255, 255, .12).Mix(borderAccent, .24)
 			row.Background(elevated).
-				Border(1, border).
 				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .06)).
 				Shadow(0, 6, 16, -4, ui.RGBA(0, 0, 0, .44))
 		} else {
-			border := t.Border.Mix(borderAccent, .26)
+			border = t.Border.Mix(borderAccent, .26)
 			row.Background(cardBase).
-				Border(1, border).
 				Shadow(0, 5, 14, -4, ui.RGBA(24, 22, 16, .11)).
 				Shadow(0, 1, 3, 0, ui.RGBA(24, 22, 16, .05))
 		}
+	}
+	if flatSurface {
+		// Paint border as an overlay stroke so borderless inset/flush rows never
+		// lose 2 DIP of inner layout width or reflow wrapped text when lifted.
+		b := border
+		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Stroke(r, b, theme.RadiusPanel, 1)
+		})
+	} else {
+		row.Border(1, border)
 	}
 	grip.Background(gripFill).TextColor(t.Text)
 }
@@ -1190,8 +1290,11 @@ func abs32(v float32) float32 {
 	return v
 }
 
-func allowedLandingSlot(slots []rowSlot, from, currentTo int, y float32, allow func(int, int) bool) (target, rawTarget int, disallowed bool) {
+func allowedLandingSlot(slots []rowSlot, from, currentTo int, y float32, normalize func(int, int) int, allow func(int, int) bool) (target, rawTarget int, disallowed bool) {
 	rawTarget = nearestLandingSlotY(slots, from, currentTo, y)
+	if normalize != nil {
+		rawTarget = normalize(from, rawTarget)
+	}
 	if allow != nil && rawTarget != from && !allow(from, rawTarget) {
 		return from, rawTarget, true
 	}

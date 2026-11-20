@@ -8,7 +8,7 @@ import (
 )
 
 // State retains one mounted reorderable list's scroll viewport, per-item
-// grip handles, rolling ordinal history, previous idle geometry for host-driven
+// grip handles, rolling ordinal history, previous order for host-driven
 // reorder transitions, and in-flight drag gesture across frames. Give every
 // mounted instance its own State; its zero value is ready to use.
 type State struct {
@@ -17,8 +17,6 @@ type State struct {
 	prevPositions  map[string]int
 	prunedIDs      []string
 	lastIDs        []string
-	lastVisualYs   map[string]float32
-	lastHeights    map[string]float32
 	pendingFocusID string
 	revealID       string
 	drag           dragState
@@ -90,7 +88,6 @@ func (s *State) Cancel() {
 		s.drag.lifted = false
 		s.drag.disallowedTarget = false
 		s.drag.disallowedSlot = -1
-		s.drag.fromSurface = false
 	}
 	s.drag.awaitCommitID = ""
 	s.drag.awaitSlots = nil
@@ -175,33 +172,21 @@ func (s *State) syncIDSlice(dst *[]string, items []Item) {
 	}
 }
 
-func (s *State) recordIdleGeometry(list ui.Element, rows []ui.Element, items []Item) {
+func (s *State) recordIdleOrder(list ui.Element, rows []ui.Element, items []Item) {
 	lb := list.Bounds()
 	if lb.W <= 0 || len(rows) != len(items) || len(items) == 0 {
 		return
 	}
-	if s.lastVisualYs == nil {
-		s.lastVisualYs = make(map[string]float32, len(items))
-		s.lastHeights = make(map[string]float32, len(items))
-	} else {
-		clear(s.lastVisualYs)
-		clear(s.lastHeights)
-	}
 	for i, el := range rows {
-		b := el.Bounds()
-		if b.H <= 0 || items[i].ID == "" {
+		if el.Bounds().H <= 0 || items[i].ID == "" {
 			return
 		}
-		s.lastVisualYs[items[i].ID] = b.Y - lb.Y
-		s.lastHeights[items[i].ID] = b.H
 	}
 	s.syncIDSlice(&s.lastIDs, items)
 }
 
 func (s *State) clearIdleGeometry() {
 	s.lastIDs = nil
-	clear(s.lastVisualYs)
-	clear(s.lastHeights)
 }
 
 func (s *State) recordPosition(id string, pos int) (prev int) {

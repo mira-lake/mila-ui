@@ -478,6 +478,24 @@ func reorderListCatalogEntry(index int) CatalogEntry {
 	}
 }
 
+func (d *reorderListDemo) surfaceCode() string {
+	switch d.SurfaceKey {
+	case "inset":
+		return "Surface: reorderlist.SurfaceInset, "
+	case "flush":
+		return "Surface: reorderlist.SurfaceFlush, "
+	default:
+		return ""
+	}
+}
+
+func (d *reorderListDemo) handleCode() string {
+	if d.RowDrag {
+		return "DragHandle: reorderlist.HandleRow, "
+	}
+	return ""
+}
+
 func reorderListSource(index int, language string, d *reorderListDemo) string {
 	if index == 4 {
 		return visibilityReorderSource(d, language)
@@ -497,7 +515,7 @@ func reorderListSource(index int, language string, d *reorderListDemo) string {
 		}
 		b.WriteString("        }\n    }\n")
 		b.WriteString("    c.Key(\"model-priority\")\n")
-		fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, m.Items, reorderlist.Options{\n        Label: %q,\n        Disabled: %t, Wrap: %t, HideNumbers: %t, ReduceMotion: %t,\n", reorderListCopy(language, "Section0"), d.Disabled, d.Wrap, d.HideNumbers, d.ReduceMotion)
+		fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, m.Items, reorderlist.Options{\n        %s%sLabel: %q,\n        Disabled: %t, Wrap: %t, HideNumbers: %t, ReduceMotion: %t,\n", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section0"), d.Disabled, d.Wrap, d.HideNumbers, d.ReduceMotion)
 		if d.GuardTop {
 			b.WriteString("        OnReorder: func(mv reorderlist.Move) {\n            if mv.From == 0 || mv.To == 0 {\n                return // Host policy keeps slot #1 locked.\n            }\n            m.Items = reorderlist.MoveSlice(m.Items, mv.From, mv.To)\n        },\n    })")
 		} else {
@@ -532,7 +550,7 @@ func reorderListSource(index int, language string, d *reorderListDemo) string {
 	b.WriteString("                })\n")
 	b.WriteString("            },\n        }\n    }\n")
 	b.WriteString("    c.Key(\"quick-commands\")\n")
-	fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, items, reorderlist.Options{\n        Label: %q,\n        MaxHeight: 320, Disabled: %t, Wrap: %t, ReduceMotion: %t,\n        OnReorder: func(mv reorderlist.Move) {\n            m.Commands = reorderlist.MoveSlice(m.Commands, mv.From, mv.To)\n        },\n    })", reorderListCopy(language, "Section1"), d.Disabled, d.Wrap, d.ReduceMotion)
+	fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, items, reorderlist.Options{\n        %s%sLabel: %q,\n        MaxHeight: 320, Disabled: %t, Wrap: %t, ReduceMotion: %t,\n        OnReorder: func(mv reorderlist.Move) {\n            m.Commands = reorderlist.MoveSlice(m.Commands, mv.From, mv.To)\n        },\n    })", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section1"), d.Disabled, d.Wrap, d.ReduceMotion)
 	if !d.Wide {
 		b.WriteString(".MaxWidth(600)")
 	}

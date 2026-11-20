@@ -99,26 +99,30 @@ func compactReorderSource(index int, d *reorderListDemo) string {
 		return fmt.Sprintf(`// Retain state and items in the host model.
 c.Key("quick-access")
 reorderlist.List(c, &state, items, reorderlist.Options{
-    Compact: true, HideNumbers: true, MaxHeight: 420,
+    %s%sCompact: true, HideNumbers: true, MaxHeight: 420,
     Disabled: %t, ReduceMotion: %t,
     OnReorder: func(m reorderlist.Move) {
         items = reorderlist.MoveSlice(items, m.From, m.To)
     },
-})%s`, d.Disabled, d.ReduceMotion, suffix)
+})%s`, d.surfaceCode(), d.handleCode(), d.Disabled, d.ReduceMotion, suffix)
 	}
 	policy := ""
 	if d.GuardTop {
 		policy = "return // Host policy keeps membership and order unchanged.\n        "
+	}
+	showNums := ""
+	if d.ShowGroupNumbers {
+		showNums = "\n    ShowNumbers: true,"
 	}
 	return fmt.Sprintf(`// Retain state and groups in the host model. Item IDs are globally unique.
 groups[0].RejectIncoming = %t
 c.Key("personal-commands")
 reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{
     List: reorderlist.Options{
-        Compact: true, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,
-    },
+        %s%sCompact: true, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,
+    },%s
     OnMove: func(m reorderlist.GroupMove) {
         %sgroups = reorderlist.ApplyGroupMove(groups, m)
     },
-})%s`, d.RejectIncoming, d.Disabled, d.ReduceMotion, policy, suffix)
+})%s`, d.RejectIncoming, d.surfaceCode(), d.handleCode(), d.Disabled, d.ReduceMotion, showNums, policy, suffix)
 }

@@ -75,7 +75,7 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	if state == nil {
 		panic("reorderlist: a retained State is required")
 	}
-	items, headers, itemGroupTitles, valid := groupRows(groups)
+	items, headers, itemGroupTitles, fullSnap, valid := groupRows(groups)
 	opts := o.List
 	opts.HideNumbers = !o.ShowNumbers
 	opts.CanMove = nil
@@ -84,14 +84,35 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		grouped:          true,
 		headers:          headers,
 		itemGroupTitles:  itemGroupTitles,
+		fullSnapshot:     fullSnap,
 		onToggleCollapse: o.OnToggleCollapse,
+	}
+
+	// Map dragging upward onto the top header (slot 0) or onto any collapsed/empty
+	// group header to entering THAT group (slot header+1) rather than placing the
+	// item before the header into the previous group.
+	config.normalizeTarget = func(from, rawSlot int) int {
+		if rawSlot < 0 || rawSlot >= len(items) || rawSlot == from {
+			return rawSlot
+		}
+		if rawSlot == 0 && from > 0 && len(items) > 1 {
+			return 1
+		}
+		if rawSlot < from && isGroupHeader(items[rawSlot]) && rawSlot < len(headers) {
+			if hdr := headers[rawSlot]; hdr != nil && (hdr.collapsed || hdr.count == 0) {
+				if rawSlot+1 < len(items) {
+					return rawSlot + 1
+				}
+			}
+		}
+		return rawSlot
 	}
 
 	positions := make([]int, len(items))
 	ordinals := make([]int, len(items))
 	total := 0
 	// Awaiting host adoption is not a second preview of the adopted sequence.
-	previewing := state.Dragging() && equalIDs(state.drag.startIDs, items)
+	previewing := state.Dragging() && slices.Equal(state.drag.startSnapshot, fullSnap)
 	groupOrd := 0
 	for i := range items {
 		source := i
@@ -140,6 +161,11 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		return groupID
 	}
 
+	allowMove := func(from, to int) bool {
+		_, ok := groupIntent(groups, items, from, to, o.CanMove)
+		return ok
+	}
+
 	accepting := 0
 	for _, g := range groups {
 		if !g.RejectIncoming {
@@ -160,6 +186,9 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		}
 		for _, it := range g.Items {
 			canMove := !it.Disabled && (len(g.Items) > 1 || otherReceivers > 0)
+			if canMove && o.CanMove != nil && valid {
+				canMove = hasAnyAllowedSlot(rowIdx, len(items), allowMove)
+			}
 			if rowIdx < len(movableByRow) {
 				movableByRow[rowIdx] = canMove
 			}
@@ -173,10 +202,7 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 
 	opts.OnReorder = nil
 	if valid && anyMovable && o.OnMove != nil {
-		config.allowMove = func(from, to int) bool {
-			_, ok := groupIntent(groups, items, from, to, o.CanMove)
-			return ok
-		}
+		config.allowMove = allowMove
 		opts.OnReorder = func(m Move) {
 			if intent, ok := groupIntent(groups, items, m.From, m.To, o.CanMove); ok {
 				o.OnMove(intent)
@@ -186,9 +212,11 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	return renderList(c, state, items, opts, config)
 }
 
-func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, bool) {
+func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string, bool) {
 	capRows := len(groups)
+	capSnap := len(groups)
 	for _, g := range groups {
+		capSnap += len(g.Items)
 		if !g.Collapsed {
 			capRows += len(g.Items)
 		}
@@ -196,8 +224,9 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, bool) {
 	rows := make([]Item, 0, capRows)
 	headers := make([]*groupHeaderMeta, 0, capRows)
 	itemGroupTitles := make([]string, 0, capRows)
+	fullSnap := make([]string, 0, capSnap)
 	valid := true
-	seen := make(map[string]struct{}, capRows)
+	seen := make(map[string]struct{}, capSnap)
 	groupIDs := make(map[string]struct{}, len(groups))
 	for _, g := range groups {
 		if g.ID == "" {
@@ -206,6 +235,12 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, bool) {
 			valid = false
 		}
 		groupIDs[g.ID] = struct{}{}
+
+		stateTag := "\x00open:"
+		if g.Collapsed {
+			stateTag = "\x00closed:"
+		}
+		fullSnap = append(fullSnap, stateTag+g.ID)
 
 		headingLabel := fmt.Sprintf("%s · %d", g.Title, len(g.Items))
 		rows = append(rows, Item{ID: "\x00group:" + g.ID, Title: headingLabel, Disabled: true})
@@ -229,6 +264,7 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, bool) {
 				valid = false
 			}
 			seen[it.ID] = struct{}{}
+			fullSnap = append(fullSnap, it.ID)
 			if !g.Collapsed {
 				rows = append(rows, it)
 				headers = append(headers, nil)
@@ -236,7 +272,7 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, bool) {
 			}
 		}
 	}
-	return rows, headers, itemGroupTitles, valid
+	return rows, headers, itemGroupTitles, fullSnap, valid
 }
 
 func groupIntent(groups []Group, rows []Item, from, to int, canMove func(GroupMove) bool) (GroupMove, bool) {
@@ -291,7 +327,7 @@ func ApplyGroupMove(groups []Group, m GroupMove) []Group {
 	for i := range out {
 		out[i].Items = slices.Clone(out[i].Items)
 	}
-	_, _, _, valid := groupRows(groups)
+	_, _, _, _, valid := groupRows(groups)
 	if !valid {
 		return out
 	}

@@ -130,6 +130,15 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			}
 			return o.CanMove(Move{ID: items[from].ID, From: from, To: to})
 		}
+		movable := make([]bool, len(items))
+		for i := range items {
+			if !items[i].Disabled {
+				movable[i] = hasAnyAllowedSlot(i, len(items), cfg.allowMove)
+			}
+		}
+		cfg.movableAt = func(i int) bool {
+			return i >= 0 && i < len(movable) && movable[i]
+		}
 	}
 	return renderList(c, state, items, o, cfg)
 }
@@ -138,11 +147,13 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 type listConfig struct {
 	grouped          bool
 	allowMove        func(int, int) bool
+	normalizeTarget  func(from, rawSlot int) int
 	position         func(int) (int, int)
 	ordinal          func(int) int
 	movableAt        func(int) bool
 	headers          []*groupHeaderMeta
 	itemGroupTitles  []string
+	fullSnapshot     []string
 	groupIDAt        func(slot int, previewActive bool, from, to int) string
 	onToggleCollapse func(groupID string, collapsed bool)
 }
@@ -166,7 +177,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	idsValid := validUniqueIDs(items)
 	state.pruneItems(items)
-	resolvePostCommitDrag(c, state, items, idsValid, reduced, o, config)
+	resolvePostCommitDrag(c, state, items, reduced, o, config)
 
 	if len(items) == 0 {
 		state.drag.resetAll()
@@ -812,10 +823,12 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				}
 			}
 
+			detectHostPermutationFLIP(state, list, rows, items, idsValid, reduced, o, config)
+
 			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced, o, config)
 
 			if idsValid && state.drag.pressID == "" && state.drag.awaitCommitID == "" {
-				state.recordIdleGeometry(list, rows, items)
+				state.recordIdleOrder(list, rows, items)
 			}
 		})
 
@@ -841,42 +854,42 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				c.Key("list")
 				listEl, rowEls = buildStack()
 			})
-			fadeColor := trayFill
-			if o.Surface == SurfaceInset {
-				fadeColor = cardSurfaceColor(tRoot)
-				if blackRoot {
-					fadeColor = tRoot.Background
+			if o.Surface != SurfaceFlush {
+				fadeColor := trayFill
+				if o.Surface == SurfaceInset {
+					fadeColor = cardSurfaceColor(tRoot)
+					if blackRoot {
+						fadeColor = tRoot.Background
+					}
 				}
-			} else if o.Surface == SurfaceFlush {
-				fadeColor = tRoot.Background
+				scroller.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					lb := listEl.Bounds()
+					if r.W <= 0 || r.H <= 0 || lb.H <= r.H+1 {
+						return
+					}
+					fadeH := min(float32(16), r.H*.14)
+					if overTop := r.Y - lb.Y; overTop > 1 {
+						alpha := min(float32(1), overTop/12)
+						topBox := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}
+						p.FillGradient(topBox, ui.LinearGradient{
+							From:  fadeColor.Alpha(alpha),
+							To:    fadeColor.Alpha(0),
+							Angle: 180,
+							Oklab: true,
+						}, 0)
+					}
+					if overBottom := (lb.Y + lb.H) - (r.Y + r.H); overBottom > 1 {
+						alpha := min(float32(1), overBottom/12)
+						botBox := ui.Rect{X: r.X, Y: r.Y + r.H - fadeH, W: r.W, H: fadeH}
+						p.FillGradient(botBox, ui.LinearGradient{
+							From:  fadeColor.Alpha(alpha),
+							To:    fadeColor.Alpha(0),
+							Angle: 0,
+							Oklab: true,
+						}, 0)
+					}
+				})
 			}
-			scroller.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				lb := listEl.Bounds()
-				if r.W <= 0 || r.H <= 0 || lb.H <= r.H+1 {
-					return
-				}
-				fadeH := min(float32(16), r.H*.14)
-				if overTop := r.Y - lb.Y; overTop > 1 {
-					alpha := min(float32(1), overTop/12)
-					topBox := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}
-					p.FillGradient(topBox, ui.LinearGradient{
-						From:  fadeColor.Alpha(alpha),
-						To:    fadeColor.Alpha(0),
-						Angle: 180,
-						Oklab: true,
-					}, 0)
-				}
-				if overBottom := (lb.Y + lb.H) - (r.Y + r.H); overBottom > 1 {
-					alpha := min(float32(1), overBottom/12)
-					botBox := ui.Rect{X: r.X, Y: r.Y + r.H - fadeH, W: r.W, H: fadeH}
-					p.FillGradient(botBox, ui.LinearGradient{
-						From:  fadeColor.Alpha(alpha),
-						To:    fadeColor.Alpha(0),
-						Angle: 0,
-						Oklab: true,
-					}, 0)
-				}
-			})
 		} else {
 			c.Key("list")
 			_, rowEls = buildStack()

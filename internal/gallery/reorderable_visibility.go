@@ -243,7 +243,7 @@ func visibilityReorderSource(d *reorderListDemo, language string) string {
 	b.WriteString("                    m.MoveToGroup(model.ID, model.Visible)\n                })\n")
 	b.WriteString("            }\n        }\n    }\n")
 	b.WriteString("    c.Key(\"model-visibility\")\n")
-	fmt.Fprintf(&b, "    reorderlist.Groups(c, &m.List, m.Groups, reorderlist.GroupOptions{\n        List: reorderlist.Options{\n            Label: %q, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,\n        },\n", reorderListCopy(language, "Section4"), d.Disabled, d.ReduceMotion)
+	fmt.Fprintf(&b, "    reorderlist.Groups(c, &m.List, m.Groups, reorderlist.GroupOptions{\n        List: reorderlist.Options{\n            %s%sLabel: %q, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,\n        },\n", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section4"), d.Disabled, d.ReduceMotion)
 	b.WriteString("        OnMove: func(mv reorderlist.GroupMove) {\n")
 	b.WriteString("            m.Groups = reorderlist.ApplyGroupMove(m.Groups, mv)\n")
 	b.WriteString("            m.SyncVisible()\n")
