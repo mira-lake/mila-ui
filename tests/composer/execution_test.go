@@ -370,12 +370,12 @@ func TestComposerToolbarExecutionPlacement(t *testing.T) {
 		t.Fatalf("missing toolbar ContextCapacity ring")
 	}
 
-	// Execution picker must sit on the right side: right of "+" and directly left of ContextCapacity ring.
+	// Execution picker must sit on the right side: after "+" and the context capacity ring.
 	if execBtn.Bounds.X <= plusBtn.Bounds.X+plusBtn.Bounds.W+40 {
 		t.Fatalf("expected ExecutionPicker on the right side, got exec=%+v plus=%+v", execBtn.Bounds, plusBtn.Bounds)
 	}
-	if execBtn.Bounds.X+execBtn.Bounds.W > ctxRect.X+1 {
-		t.Fatalf("expected ExecutionPicker directly left of ContextCapacity ring, got exec=%+v ctx=%+v", execBtn.Bounds, ctxRect)
+	if ctxRect.X+ctxRect.W > execBtn.Bounds.X+1 {
+		t.Fatalf("expected ExecutionPicker directly right of ContextCapacity ring, got exec=%+v ctx=%+v", execBtn.Bounds, ctxRect)
 	}
 
 	// Opening from the Composer toolbar reveals the unified popover.
@@ -1434,5 +1434,3 @@ func TestExecutionPanelDefaultWidthAdaptsInsideNarrowParent(t *testing.T) {
 		t.Fatalf("expected default-width ExecutionPanel inside 340-DIP parent to switch to horizontal narrow provider bar: codex=%+v claude=%+v", codexBtn.Bounds, claudeBtn.Bounds)
 	}
 }
-
-

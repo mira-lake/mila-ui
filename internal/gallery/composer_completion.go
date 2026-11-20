@@ -378,6 +378,7 @@ func (d *composerCompletionDemo) insertTrigger(c *ui.Context, sym string) {
 func (d *composerCompletionDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer.
 // Retain composer.State on the host window model per conversation.
+// Composer shows inserted references in the bottom toolbar with a remove control.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
     Completion: composer.CompletionOptions{

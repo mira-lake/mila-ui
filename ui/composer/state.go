@@ -157,12 +157,7 @@ type State struct {
 	historyRecalled    string
 	sendMenuOpen       bool
 	plusMenuOpen       bool
-	quotaPopoverOpen   bool
 	execState          ExecutionState
-	permQuery          string
-	modelQuery         string
-	effortQuery        string
-	branchQuery        string
 	editorHandle       ui.Handle
 	editorLines        ui.TextLines
 	hasPendingSel      bool
@@ -194,11 +189,10 @@ type State struct {
 	lastDropError       string
 	lastDropErrorSeq    uint64
 	seenDropAnnounceSeq uint64
-	imageHandles        map[string]*ui.Handle
-	chipFocusHandles    map[string]*ui.Handle
 	pendingFocusID      string
 	pendingFocusEditor  bool
 	viewerItemID        string
+	viewerDraftID       string
 	viewerImage         ui.ImageSource
 	viewerFiles         *dropzone.State
 	viewerEpoch         uint64
@@ -283,22 +277,12 @@ func (s *State) Close() {
 	s.expandedSnippetID = ""
 	s.dragActive = false
 	s.lastDropError = ""
-	s.imageHandles = nil
-	s.chipFocusHandles = nil
 	s.pendingFocusID = ""
 	s.pendingFocusEditor = false
-	s.viewerItemID = ""
-	s.viewerImage = nil
-	s.viewerFiles = nil
-	s.viewerEpoch = 0
+	clearViewerTracking(s)
 	s.sendMenuOpen = false
 	s.plusMenuOpen = false
-	s.quotaPopoverOpen = false
 	s.execState.Close()
-	s.permQuery = ""
-	s.modelQuery = ""
-	s.effortQuery = ""
-	s.branchQuery = ""
 	s.refs = nil
 	s.selectedCommand = nil
 	s.orchMoreOpen = false
@@ -646,7 +630,6 @@ type Options struct {
 	Completion         CompletionOptions
 	Attachments        AttachmentOptions
 	Toolbar            ToolbarOptions
-	Workspace          WorkspaceOptions
 	Orchestration      OrchestrationOptions
 	Disabled           bool
 	ReadOnly           bool

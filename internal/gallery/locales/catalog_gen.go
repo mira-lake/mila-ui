@@ -38588,22 +38588,6 @@ func (msgs Messages) ComposerShellWidthNarrow() string {
 	return Catalog.Format(msgs.locale, "composerShellWidthNarrow", nil)
 }
 
-// ComposerShellFooterHost returns a localized message.
-func ComposerShellFooterHost() string { return In(i18n.Locale()).ComposerShellFooterHost() }
-
-// ComposerShellFooterHost returns a localized message.
-func (msgs Messages) ComposerShellFooterHost() string {
-	return Catalog.Format(msgs.locale, "composerShellFooterHost", nil)
-}
-
-// ComposerShellFooterBranch returns a localized message.
-func ComposerShellFooterBranch() string { return In(i18n.Locale()).ComposerShellFooterBranch() }
-
-// ComposerShellFooterBranch returns a localized message.
-func (msgs Messages) ComposerShellFooterBranch() string {
-	return Catalog.Format(msgs.locale, "composerShellFooterBranch", nil)
-}
-
 // ComposerShellFeedbackIdle returns a localized message.
 func ComposerShellFeedbackIdle() string { return In(i18n.Locale()).ComposerShellFeedbackIdle() }
 
@@ -39386,22 +39370,6 @@ func (msgs Messages) ComposerToolbarPermReadOnlyDesc() string {
 	return Catalog.Format(msgs.locale, "composerToolbarPermReadOnlyDesc", nil)
 }
 
-// ComposerToolbarGroupBranches returns a localized message.
-func ComposerToolbarGroupBranches() string { return In(i18n.Locale()).ComposerToolbarGroupBranches() }
-
-// ComposerToolbarGroupBranches returns a localized message.
-func (msgs Messages) ComposerToolbarGroupBranches() string {
-	return Catalog.Format(msgs.locale, "composerToolbarGroupBranches", nil)
-}
-
-// ComposerToolbarGroupWorktrees returns a localized message.
-func ComposerToolbarGroupWorktrees() string { return In(i18n.Locale()).ComposerToolbarGroupWorktrees() }
-
-// ComposerToolbarGroupWorktrees returns a localized message.
-func (msgs Messages) ComposerToolbarGroupWorktrees() string {
-	return Catalog.Format(msgs.locale, "composerToolbarGroupWorktrees", nil)
-}
-
 // ComposerToolbarGroupAttach returns a localized message.
 func ComposerToolbarGroupAttach() string { return In(i18n.Locale()).ComposerToolbarGroupAttach() }
 
@@ -39582,82 +39550,6 @@ func (msgs Messages) ComposerToolbarFieldEffort() string {
 	return Catalog.Format(msgs.locale, "composerToolbarFieldEffort", nil)
 }
 
-// ComposerToolbarFieldBranch returns a localized message.
-func ComposerToolbarFieldBranch() string { return In(i18n.Locale()).ComposerToolbarFieldBranch() }
-
-// ComposerToolbarFieldBranch returns a localized message.
-func (msgs Messages) ComposerToolbarFieldBranch() string {
-	return Catalog.Format(msgs.locale, "composerToolbarFieldBranch", nil)
-}
-
-// ComposerToolbarHostTitle returns a localized message.
-func ComposerToolbarHostTitle() string { return In(i18n.Locale()).ComposerToolbarHostTitle() }
-
-// ComposerToolbarHostTitle returns a localized message.
-func (msgs Messages) ComposerToolbarHostTitle() string {
-	return Catalog.Format(msgs.locale, "composerToolbarHostTitle", nil)
-}
-
-// ComposerToolbarQuotaSummary returns a localized message.
-func ComposerToolbarQuotaSummary() string { return In(i18n.Locale()).ComposerToolbarQuotaSummary() }
-
-// ComposerToolbarQuotaSummary returns a localized message.
-func (msgs Messages) ComposerToolbarQuotaSummary() string {
-	return Catalog.Format(msgs.locale, "composerToolbarQuotaSummary", nil)
-}
-
-// ComposerToolbarQuotaDetailTitle returns a localized message.
-func ComposerToolbarQuotaDetailTitle() string {
-	return In(i18n.Locale()).ComposerToolbarQuotaDetailTitle()
-}
-
-// ComposerToolbarQuotaDetailTitle returns a localized message.
-func (msgs Messages) ComposerToolbarQuotaDetailTitle() string {
-	return Catalog.Format(msgs.locale, "composerToolbarQuotaDetailTitle", nil)
-}
-
-// ComposerToolbarQuota5h returns a localized message.
-func ComposerToolbarQuota5h() string { return In(i18n.Locale()).ComposerToolbarQuota5h() }
-
-// ComposerToolbarQuota5h returns a localized message.
-func (msgs Messages) ComposerToolbarQuota5h() string {
-	return Catalog.Format(msgs.locale, "composerToolbarQuota5h", nil)
-}
-
-// ComposerToolbarQuota5hReset returns a localized message.
-func ComposerToolbarQuota5hReset() string { return In(i18n.Locale()).ComposerToolbarQuota5hReset() }
-
-// ComposerToolbarQuota5hReset returns a localized message.
-func (msgs Messages) ComposerToolbarQuota5hReset() string {
-	return Catalog.Format(msgs.locale, "composerToolbarQuota5hReset", nil)
-}
-
-// ComposerToolbarQuotaWeekly returns a localized message.
-func ComposerToolbarQuotaWeekly() string { return In(i18n.Locale()).ComposerToolbarQuotaWeekly() }
-
-// ComposerToolbarQuotaWeekly returns a localized message.
-func (msgs Messages) ComposerToolbarQuotaWeekly() string {
-	return Catalog.Format(msgs.locale, "composerToolbarQuotaWeekly", nil)
-}
-
-// ComposerToolbarQuotaWeeklyReset returns a localized message.
-func ComposerToolbarQuotaWeeklyReset() string {
-	return In(i18n.Locale()).ComposerToolbarQuotaWeeklyReset()
-}
-
-// ComposerToolbarQuotaWeeklyReset returns a localized message.
-func (msgs Messages) ComposerToolbarQuotaWeeklyReset() string {
-	return Catalog.Format(msgs.locale, "composerToolbarQuotaWeeklyReset", nil)
-}
-
-// ComposerToolbarQuotaFootnote returns a localized message.
-func ComposerToolbarQuotaFootnote() string { return In(i18n.Locale()).ComposerToolbarQuotaFootnote() }
-
-// ComposerToolbarQuotaFootnote returns a localized message.
-func (msgs Messages) ComposerToolbarQuotaFootnote() string {
-	return Catalog.Format(msgs.locale, "composerToolbarQuotaFootnote", nil)
-}
-
 // ComposerToolbarEffortHidden returns a localized message.
 func ComposerToolbarEffortHidden() string { return In(i18n.Locale()).ComposerToolbarEffortHidden() }
 
@@ -39699,13 +39591,13 @@ func (msgs Messages) ComposerToolbarSwitchNoEffort() string {
 }
 
 // ComposerToolbarFeedbackIdle returns a localized message.
-func ComposerToolbarFeedbackIdle(model string, effort string, branch string, pinned string) string {
-	return In(i18n.Locale()).ComposerToolbarFeedbackIdle(model, effort, branch, pinned)
+func ComposerToolbarFeedbackIdle(model string, effort string, pinned string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackIdle(model, effort, pinned)
 }
 
 // ComposerToolbarFeedbackIdle returns a localized message.
-func (msgs Messages) ComposerToolbarFeedbackIdle(model string, effort string, branch string, pinned string) string {
-	return Catalog.Format(msgs.locale, "composerToolbarFeedbackIdle", map[string]any{"model": model, "effort": effort, "branch": branch, "pinned": pinned})
+func (msgs Messages) ComposerToolbarFeedbackIdle(model string, effort string, pinned string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackIdle", map[string]any{"model": model, "effort": effort, "pinned": pinned})
 }
 
 // ComposerToolbarFeedbackAction returns a localized message.
@@ -39768,32 +39660,14 @@ func (msgs Messages) ComposerToolbarFeedbackCompacting() string {
 	return Catalog.Format(msgs.locale, "composerToolbarFeedbackCompacting", nil)
 }
 
-// ComposerToolbarFeedbackHost returns a localized message.
-func ComposerToolbarFeedbackHost() string { return In(i18n.Locale()).ComposerToolbarFeedbackHost() }
-
-// ComposerToolbarFeedbackHost returns a localized message.
-func (msgs Messages) ComposerToolbarFeedbackHost() string {
-	return Catalog.Format(msgs.locale, "composerToolbarFeedbackHost", nil)
-}
-
-// ComposerToolbarFeedbackQuota returns a localized message.
-func ComposerToolbarFeedbackQuota(count string) string {
-	return In(i18n.Locale()).ComposerToolbarFeedbackQuota(count)
-}
-
-// ComposerToolbarFeedbackQuota returns a localized message.
-func (msgs Messages) ComposerToolbarFeedbackQuota(count string) string {
-	return Catalog.Format(msgs.locale, "composerToolbarFeedbackQuota", map[string]any{"count": count})
+// ComposerToolbarFeedbackSubmitted returns a localized message.
+func ComposerToolbarFeedbackSubmitted(model string, text string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackSubmitted(model, text)
 }
 
 // ComposerToolbarFeedbackSubmitted returns a localized message.
-func ComposerToolbarFeedbackSubmitted(model string, branch string, text string) string {
-	return In(i18n.Locale()).ComposerToolbarFeedbackSubmitted(model, branch, text)
-}
-
-// ComposerToolbarFeedbackSubmitted returns a localized message.
-func (msgs Messages) ComposerToolbarFeedbackSubmitted(model string, branch string, text string) string {
-	return Catalog.Format(msgs.locale, "composerToolbarFeedbackSubmitted", map[string]any{"model": model, "branch": branch, "text": text})
+func (msgs Messages) ComposerToolbarFeedbackSubmitted(model string, text string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackSubmitted", map[string]any{"model": model, "text": text})
 }
 
 // ComposerToolbarContractTitle returns a localized message.

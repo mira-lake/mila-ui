@@ -10,21 +10,19 @@ import (
 )
 
 type orchFixture struct {
-	state       *composer.State
-	placement   composer.OrchestrationPlacement
-	compactDock bool
-	dark        bool
-	submits     []composer.SubmitEvent
-	steers      []composer.TurnBlock
-	changes     int
-	rejects     []string
+	state     *composer.State
+	placement composer.OrchestrationPlacement
+	dark      bool
+	submits   []composer.SubmitEvent
+	steers    []composer.TurnBlock
+	changes   int
+	rejects   []string
 }
 
 func setupOrchestration(width, height int, configure func(*orchFixture)) (*orchFixture, *ui.Tester) {
 	f := &orchFixture{
-		state:       composer.NewState(),
-		placement:   composer.OrchestrationAboveTopTray,
-		compactDock: true,
+		state:     composer.NewState(),
+		placement: composer.OrchestrationAboveTopTray,
 	}
 	if configure != nil {
 		configure(f)
@@ -52,9 +50,6 @@ func setupOrchestration(width, height int, configure func(*orchFixture)) (*orchF
 				OnReject: func(reason string) {
 					f.rejects = append(f.rejects, reason)
 				},
-			},
-			Toolbar: composer.ToolbarOptions{
-				CompactDraftDock: f.compactDock,
 			},
 			OnSubmit: func(ev composer.SubmitEvent) {
 				f.submits = append(f.submits, ev)
@@ -249,7 +244,7 @@ func TestOrchestrationBarrierRejectsCrossMergeAndSplitWorks(t *testing.T) {
 	}
 }
 
-func TestOrchestrationCompactDraftDockScopeFiltering(t *testing.T) {
+func TestOrchestrationDraftDockScopeFiltering(t *testing.T) {
 	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
 		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "a1", Kind: "image", Name: "keep.png"})
 		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "a2", Kind: "file", Name: "defer.md"})
@@ -259,11 +254,26 @@ func TestOrchestrationCompactDraftDockScopeFiltering(t *testing.T) {
 		t.Fatal("expected compact toolbar dock chips to render")
 	}
 
-	// Exclude defer.md from next send.
-	if f.state.ToggleDraftAttachmentIncluded("a2") {
-		t.Fatal("expected a2 to become excluded")
+	click(t, tt, "defer.md")
+	if f.state.IsDraftAttachmentIncluded("a2") {
+		t.Fatal("clicking the file chip should exclude it")
 	}
-	tt.Frame()
+
+	click(t, tt, "Select attachments and references for next send")
+	scopeImage, ok := tt.AccessByRole(ui.RoleCheckBox, "keep.png")
+	if !ok || !scopeImage.Checked {
+		t.Fatal("scope picker should show the included image attachment")
+	}
+	r := scopeImage.Bounds
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	if f.state.IsDraftAttachmentIncluded("a1") {
+		t.Fatal("scope picker should toggle the image attachment")
+	}
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	if !f.state.IsDraftAttachmentIncluded("a1") {
+		t.Fatal("scope picker should restore the image attachment")
+	}
+	click(t, tt, "Done")
 
 	if err := tt.Click("Message composer"); err != nil {
 		t.Fatalf("focus composer: %v", err)

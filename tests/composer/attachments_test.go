@@ -536,6 +536,9 @@ func TestUploadFailureRetryChip(t *testing.T) {
 
 	lastAttempt.SetProgress(55)
 	tt.Frame()
+	if !tt.HasText("55%") {
+		t.Fatal("upload progress is missing from the file chip")
+	}
 
 	lastAttempt.Fail("network timeout", true)
 	tt.Frame()

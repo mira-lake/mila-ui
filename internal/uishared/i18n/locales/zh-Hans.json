@@ -1256,13 +1256,6 @@
       }
     }
   },
-  "@composerPastedMeta": {
-    "placeholders": {
-      "lines": {
-        "type": "String"
-      }
-    }
-  },
   "@composerPastedDetails": {
     "placeholders": {
       "lines": {
@@ -1288,7 +1281,6 @@
     }
   },
   "composerDropFiles": "松开以添加文件到输入框",
-  "composerAttachmentsList": "附件列表",
   "composerAttachmentInspectImage": "查看图片 {name}",
   "composerAttachmentRemove": "移除 {name}",
   "composerAttachmentRemoveTip": "移除",
@@ -1296,7 +1288,6 @@
   "composerAttachmentDismissError": "关闭附件提示",
   "composerAttachmentPreparing": "正在准备附件…",
   "composerPastedTitle": "粘贴文本",
-  "composerPastedMeta": "粘贴文本 · {lines} 行",
   "composerPastedDetails": "{lines} 行 · {chars} 字符",
   "composerPastedInspect": "预览粘贴文本（{lines} 行）",
   "composerPastedRemove": "移除粘贴文本（{lines} 行）",
@@ -1323,10 +1314,6 @@
   "composerModelLabel": "模型",
   "composerModelSearch": "搜索模型…",
   "composerEffortLabel": "思考等级",
-  "composerBranchLabel": "分支与工作树",
-  "composerBranchSearch": "搜索分支…",
-  "composerQuotaTitle": "订阅额度",
-  "composerQuotaRefresh": "刷新额度",
   "composerExecLabel": "会话执行设置",
   "composerExecFast": "Fast",
   "composerExecFastOnHint": "Fast 加速已开启 · 保持当前思考深度",

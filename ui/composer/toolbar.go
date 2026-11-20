@@ -6,8 +6,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,10 +23,41 @@ const (
 	recorderExpandedW    float32 = 220
 )
 
+// ContextOptions configures the compact 28-DIP context-capacity ring in the
+// trailing inner toolbar. When State is nil, the ring is omitted. Compaction
+// shares meter.ContextWindow's host-owned compaction lifecycle contract.
+type ContextOptions struct {
+	State           *meter.ContextCapacityState
+	Read            func(meter.ContextRead)
+	Compaction      meter.ContextCompaction
+	OnCompact       func()
+	CompactDisabled bool
+	Compacting      bool
+	Buffer          *meter.ContextAmount
+	ReserveLabel    string
+	ReduceMotion    bool
+}
+
+// ToolbarOptions configures the leading action menu and pinned actions,
+// context capacity ring, and session execution picker.
+type ToolbarOptions struct {
+	Actions        []ToolbarAction
+	OnAction       func(id string)
+	OnPinnedChange func(pinned []string)
+	Execution      ExecutionOptions
+	Context        ContextOptions
+}
+
+func hasToolbarExecution(o ToolbarOptions) bool {
+	return len(o.Execution.Models) > 0 || len(o.Execution.Permissions) > 0
+}
+
 func buildToolbar(
 	c *ui.Context,
 	state *State,
 	files *dropzone.State,
+	viewer *imageviewer.State,
+	armedRefIdx int,
 	o Options,
 	status Status,
 	mode SendMode,
@@ -38,66 +72,14 @@ func buildToolbar(
 	if narrow {
 		gap = 4
 	}
-	selectors := hasToolbarSelectors(o.Toolbar)
 	planPinned := hasPinnedPlanAction(state, o.Toolbar.Actions)
-	selectorDisabled := o.Disabled || o.ReadOnly
-
-	renderSelectors := func(inNarrowRow bool) {
-		permMaxW, modelMaxW, effortMaxW := float32(150), float32(210), float32(124)
-		if inNarrowRow {
-			permMaxW, modelMaxW, effortMaxW = 140, 180, 112
-		}
-		renderToolbarSelector(
-			c,
-			"permission-selector",
-			o.Toolbar.Permissions,
-			&state.permQuery,
-			i18n.Text(c, "composerPermissionLabel", nil),
-			"",
-			permMaxW,
-			selectorDisabled,
-			o.Appearance,
-		)
-		renderToolbarSelector(
-			c,
-			"model-selector",
-			o.Toolbar.Model,
-			&state.modelQuery,
-			i18n.Text(c, "composerModelLabel", nil),
-			i18n.Text(c, "composerModelSearch", nil),
-			modelMaxW,
-			selectorDisabled,
-			o.Appearance,
-		)
-		renderToolbarSelector(
-			c,
-			"effort-selector",
-			o.Toolbar.Effort,
-			&state.effortQuery,
-			i18n.Text(c, "composerEffortLabel", nil),
-			"",
-			effortMaxW,
-			selectorDisabled,
-			o.Appearance,
-		)
-	}
-
-	if narrow && selectors {
-		c.Key("toolbar-selectors")
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(4).Children(func() {
-			renderSelectors(true)
-		})
-	}
 
 	c.Key("toolbar")
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(toolbarControlHeight).AlignItems(ui.Center).Gap(gap)
 	toolbarRect := row.Bounds()
 	row.Children(func() {
 		c.Key("leading-group")
-		leading := ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(gap)
-		if o.Toolbar.CompactDraftDock {
-			leading.Grow(1)
-		}
+		leading := ui.Row(c).MinWidth(0).Grow(1).Shrink(1).AlignItems(ui.Center).Gap(gap)
 		leading.Children(func() {
 			renderPlusMenu(c, state, o, palette, reduced)
 			renderPinnedActions(c, state, o, palette, narrow, reduced)
@@ -105,20 +87,11 @@ func buildToolbar(
 				c.Key("leading-slot")
 				o.LeadingToolbar(c)
 			}
-			if !narrow && selectors {
-				renderSelectors(false)
-			}
 			if state.PlanMode && !planPinned {
 				renderPlanModePill(c, state, o, palette, narrow, reduced)
 			}
-			if o.Toolbar.CompactDraftDock {
-				renderCompactToolbarDock(c, state, files, o, palette)
-			}
+			renderCompactToolbarDock(c, state, files, viewer, o, palette, armedRefIdx, preparing, reduced)
 		})
-
-		if !o.Toolbar.CompactDraftDock {
-			ui.Spacer(c).MinWidth(4)
-		}
 
 		c.Key("trailing-group")
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(gap).Children(func() {
@@ -126,9 +99,7 @@ func buildToolbar(
 				c.Key("trailing-slot")
 				o.TrailingToolbar(c)
 			}
-			if o.Toolbar.CompactDraftDock {
-				renderContextCapacity(c, o)
-			}
+			renderContextCapacity(c, o)
 			if hasToolbarExecution(o.Toolbar) {
 				execOpts := o.Toolbar.Execution
 				execOpts.Disabled = o.Disabled || o.ReadOnly || execOpts.Disabled
@@ -144,9 +115,6 @@ func buildToolbar(
 			} else {
 				state.execState.Close()
 			}
-			if !o.Toolbar.CompactDraftDock {
-				renderContextCapacity(c, o)
-			}
 			if showSendModeSelector(o.SendModeVisibility, status) {
 				renderSendModeMenu(c, state, o, mode, narrow, reduced)
 			}
@@ -154,6 +122,31 @@ func buildToolbar(
 				renderVoiceRecorder(c, o, toolbarRect, gap, reduced)
 			}
 			renderSendButton(c, o, status, mode, draftEmpty, preparing, o.Orchestration.Enabled && state.HasActiveCheckout(), reduced, submit)
+		})
+	})
+}
+
+func renderContextCapacity(c *ui.Context, o Options) {
+	if o.Toolbar.Context.State == nil {
+		return
+	}
+	if o.Disabled {
+		o.Toolbar.Context.State.Close()
+	}
+	c.Key("context-capacity-wrap")
+	ui.Row(c).Shrink(0).AlignItems(ui.Center).Disabled(o.Disabled).Children(func() {
+		meter.ContextCapacityWith(c, o.Toolbar.Context.State, meter.ContextCapacityOptions{
+			Read:            o.Toolbar.Context.Read,
+			Compaction:      o.Toolbar.Context.Compaction,
+			OnCompact:       o.Toolbar.Context.OnCompact,
+			CompactDisabled: o.Toolbar.Context.CompactDisabled,
+			Compacting:      o.Toolbar.Context.Compacting,
+			Buffer:          o.Toolbar.Context.Buffer,
+			ReserveLabel:    o.Toolbar.Context.ReserveLabel,
+			ReduceMotion:    o.Toolbar.Context.ReduceMotion,
+			Compact:         true,
+			Placement:       surface.PopoverAboveEnd,
+			Appearance:      o.Appearance,
 		})
 	})
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -29,7 +28,6 @@ type composerOrchestrationDemo struct {
 	Speed          string
 	Fast           bool
 	Favorites      map[string]bool
-	Branch         string
 	AddSeq         int
 	AttachSeq      int
 	LastAction     string
@@ -72,7 +70,6 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 		"gpt-6.2-sol":     true,
 		"claude-opus-5-5": true,
 	}
-	d.Branch = "feat/ai-composer"
 	d.Composer.PlanMode = true
 	d.AddSeq = 0
 	d.AttachSeq = 0
@@ -410,8 +407,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 				},
 			},
 			Toolbar: composer.ToolbarOptions{
-				CompactDraftDock: true,
-				Execution:        d.executionOptions(locale),
+				Execution: d.executionOptions(locale),
 				Context: composer.ContextOptions{
 					State:        d.Context,
 					Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
@@ -442,21 +438,6 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 						d.LastAction = "add-barrier"
 						d.LastDetail = composerOrchCopy(locale, "FeedbackAddBarrier")
 					}
-				},
-			},
-			Workspace: composer.WorkspaceOptions{
-				Host:      "node-a · mila-ui (worktree)",
-				HostTitle: "node-a",
-				HostIcon:  icons.Server(),
-				Branch: composer.SelectorOptions{
-					Value: d.Branch,
-					Choices: []picker.SelectOption{
-						{ID: "feat/ai-composer", Label: "feat/ai-composer"},
-						{ID: "main", Label: "main"},
-					},
-					OnChange: func(name string) {
-						d.Branch = name
-					},
 				},
 			},
 			OnSubmit: func(ev composer.SubmitEvent) {
@@ -613,7 +594,6 @@ composer.Composer(c, &m.Composer, composer.Options{
         OnReject:  m.showBarrierToast,
     },
     Toolbar: composer.ToolbarOptions{
-        CompactDraftDock: true,
         Execution:        m.executionOptions(),
         Context:          composer.ContextOptions{State: m.Context},
     },

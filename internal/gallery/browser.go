@@ -777,11 +777,11 @@ func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, card
 // Everything else keeps the full preview viewport, including captured consumers.
 func catalogPreviewHeight(e CatalogEntry) float32 {
 	if e.ID == composerAttachmentsID {
-		// Composer-03 displays wrapping attachment chips, editor, and toolbar.
+		// Composer-03 previews attachment chips inside the bottom toolbar.
 		return 248
 	}
 	if e.ID == composerToolbarID {
-		// Composer-04 displays narrow selector + action toolbars and outer workspace footer.
+		// Composer-04 previews the compact execution picker and pinned actions.
 		return 236
 	}
 	if e.ID == modelSelectorSessionID || e.ID == modelSelectorCodexID {

@@ -219,9 +219,6 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			}
 
 			renderAttachmentErrorRow(c, state, files, o)
-			if !o.Toolbar.CompactDraftDock {
-				renderAttachmentsStrip(c, state, files, viewer, o, palette, preparing, reduced)
-			}
 
 			c.Key("editor-region")
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
@@ -243,9 +240,8 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						FillHeight:  state.Expanded && !o.DisableExpand,
 					}).Bind(&state.editorHandle).TrackLines(&state.editorLines)
 
-					if state.pendingFocusEditor || state.pendingFocusID != "" {
+					if state.pendingFocusEditor {
 						state.pendingFocusEditor = false
-						state.pendingFocusID = ""
 						if !o.Disabled {
 							state.editorHandle.Focus(c)
 						}
@@ -323,14 +319,17 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 
 			renderLeadingCommandHint(c, state, o, session, palette)
-			if !o.Toolbar.CompactDraftDock {
-				renderActiveReferencesStrip(c, state, o, palette, armedRefIdx)
-			}
 
-			buildToolbar(c, state, files, o, status, mode, draftEmpty, preparing, palette, narrow, reduced, func() {
+			buildToolbar(c, state, files, viewer, armedRefIdx, o, status, mode, draftEmpty, preparing, palette, narrow, reduced, func() {
 				submitText(state.Text, nil)
 			})
 
+			if state.pendingFocusID != "" {
+				state.pendingFocusID = ""
+				if !o.Disabled {
+					state.editorHandle.Focus(c)
+				}
+			}
 			renderCardDropVeil(c, state, o, palette, reduced)
 		})
 
@@ -344,28 +343,16 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 		}
 
-		if hasWorkspaceFooter(o.Workspace) || o.Footer != nil {
+		if o.Footer != nil {
 			footerPadX := float32(14)
 			if narrow {
 				footerPadX = 10
 			}
 			c.Key("footer")
-			ui.Column(c).FillWidth().MinWidth(0).Padding(6, footerPadX, 0, footerPadX).Gap(4).Children(func() {
-				if hasWorkspaceFooter(o.Workspace) {
-					c.Key("workspace-footer")
-					renderWorkspaceFooter(c, state, o, narrow, reduced)
-				} else {
-					state.quotaPopoverOpen = false
-				}
-				if o.Footer != nil {
-					c.Key("footer-slot")
-					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-						o.Footer(c)
-					})
-				}
+			ui.Row(c).FillWidth().MinWidth(0).Padding(6, footerPadX, 0, footerPadX).
+				AlignItems(ui.Center).Gap(8).Children(func() {
+				o.Footer(c)
 			})
-		} else {
-			state.quotaPopoverOpen = false
 		}
 	})
 

@@ -39,8 +39,6 @@ type composerPalette struct {
 	chipHoverBg         ui.Color
 	chipBorder          ui.Color
 	chipActiveBorder    ui.Color
-	chipIconBg          ui.Color
-	pasteIconBg         ui.Color
 	pasteAccent         ui.Color
 	dropVeilBg          ui.Color
 	dropVeilBorder      ui.Color
@@ -134,9 +132,7 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 	chipHoverBg := t.SurfaceHover.Mix(t.Text, .03)
 	chipBorder := t.Border.Mix(t.Text, .05)
 	chipActiveBorder := t.Accent.Alpha(.50)
-	chipIconBg := t.SurfaceHover.Mix(t.Text, .04)
 	pasteAccent := planAccent.Mix(t.Text, .24)
-	pasteIconBg := planAccent.Alpha(.11)
 	dropAccent := t.Accent
 	dropVeilBg := theme.OverlaySurfaceColor(t).Mix(dropAccent, .04).Alpha(.90)
 	dropVeilBorder := dropAccent.Alpha(.58)
@@ -165,9 +161,7 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		chipHoverBg = t.SurfaceHover.Mix(t.Text, .06)
 		chipBorder = t.Border.Mix(t.Text, .08)
 		chipActiveBorder = t.Accent.Alpha(.58)
-		chipIconBg = t.SurfaceHover.Mix(t.Text, .08)
 		pasteAccent = planAccent.Mix(t.Text, .30)
-		pasteIconBg = planAccent.Alpha(.16)
 		dropVeilBg = t.Surface.Mix(dropAccent, .06).Alpha(.92)
 		dropVeilBorder = dropAccent.Alpha(.64)
 		dropPillBg = dropAccent.Alpha(.18)
@@ -199,8 +193,6 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		chipHoverBg:         chipHoverBg,
 		chipBorder:          chipBorder,
 		chipActiveBorder:    chipActiveBorder,
-		chipIconBg:          chipIconBg,
-		pasteIconBg:         pasteIconBg,
 		pasteAccent:         pasteAccent,
 		dropVeilBg:          dropVeilBg,
 		dropVeilBorder:      dropVeilBorder,

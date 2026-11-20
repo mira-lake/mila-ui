@@ -489,7 +489,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Composer-01", "Composer Shell", composerCatalogEntry()),
 	catalogIdentity("Composer-02", "Triggers & Entity Mentions", composerCompletionCatalogEntry()),
 	catalogIdentity("Composer-03", "Attachments & Pasted Cards", composerAttachmentsCatalogEntry()),
-	catalogIdentity("Composer-04", "Toolbar & Workspace Footer", composerToolbarCatalogEntry()),
+	catalogIdentity("Composer-04", "Toolbar & Model Selector", composerToolbarCatalogEntry()),
 	catalogIdentity("Composer-05", "Composer Preferences", composerSettingsCatalogEntry()),
 	catalogIdentity("Composer-06", "Input Orchestration", composerOrchestrationCatalogEntry()),
 	catalogIdentity("ModelSelector-01", "Session Model Selector", modelSelectorSessionCatalogEntry()),

@@ -8188,7 +8188,7 @@
   "catalog_composer_shell_purpose": "支持规划模式、发送方式切换、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
   "composerShellTitle": "AI 输入框基础壳体",
   "composerShellPurpose": "支持规划模式、发送方式切换、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
-  "composerShellDescription": "单层圆角容器承载自适应多行编辑区与底部内嵌工具条，内置 Shift+Tab 规划模式、发送方式选择、行内语音录入与可选外置页脚。",
+  "composerShellDescription": "自适应多行编辑区与底部工具栏组合，支持 Shift+Tab 切换规划模式、选择发送方式和行内语音录入。",
   "composerShellStatusLabel": "会话状态",
   "composerShellStatusIdle": "空闲",
   "composerShellStatusStreaming": "运行中",
@@ -8199,8 +8199,6 @@
   "composerShellWidthLabel": "容器宽度",
   "composerShellWidthRegular": "常规",
   "composerShellWidthNarrow": "窄栏 360px",
-  "composerShellFooterHost": "west-dev",
-  "composerShellFooterBranch": "main",
   "composerShellFeedbackIdle": "就绪。按 ↑ 回溯历史、Shift+Tab 切换规划模式，或点击麦克风开始语音录入。",
   "composerShellFeedbackStopped": "已发出停止当前回复请求。",
   "composerShellFeedbackSubmitted": "已提交（{mode}，规划：{plan}）：{text}",
@@ -8236,7 +8234,7 @@
   "catalog_composer_completion_purpose": "四符号触发补全（@、#、$、/），支持扁平化模型与通道行、行内强度胶囊、原生 TextRanges 语义高亮与结构化引用载荷。",
   "composerCompletionTitle": "触发补全与活实体引用",
   "composerCompletionPurpose": "四符号触发补全（@、#、$、/），支持扁平化模型与通道行、行内强度胶囊、原生 TextRanges 语义高亮与结构化引用载荷。",
-  "composerCompletionDescription": "输入 @ 查找工作区文件和目录。按 Tab 或点击右箭头展开目录，按 Enter 选中目录。用 # 查找模型、通道和最近会话，用 $ 查找技能，用 / 调用命令。",
+  "composerCompletionDescription": "输入 @ 查找文件和文件夹、# 查找模型和会话、$ 查找技能、/ 查找命令。按 Tab 或点击箭头进入文件夹。选中的引用会出现在底栏，点击 × 同时移除芯片与正文中的引用。",
   "composerCompletionPlaceholder": "输入 #、@、$ 或 / 唤起补全…",
   "composerCompletionCatModels": "模型",
   "composerCompletionCatSessions": "会话",
@@ -8300,7 +8298,7 @@
   "catalog_composer_attachments_purpose": "整卡文件拖拽蒙层、文本安全剪贴板粘贴、紧凑附件条联动图片查看器，以及超长粘贴自动折叠卡片。",
   "composerAttachmentsTitle": "附件、拖拽与长粘贴卡片",
   "composerAttachmentsPurpose": "整卡文件拖拽蒙层、文本安全剪贴板粘贴、紧凑附件条联动图片查看器，以及超长粘贴自动折叠卡片。",
-  "composerAttachmentsDescription": "可直接将文件拖到整个输入框卡片上，或在编辑区粘贴截图与长日志；点击图片缩略图可平滑唤起 ImageViewer 缩放查看，点击折叠的长粘贴卡片可向上预览并一键展开到输入框。",
+  "composerAttachmentsDescription": "把文件拖入输入框，或粘贴截图和长文本。相应芯片会出现在底栏。点击图片查看大图，点击行数芯片预览粘贴内容或恢复到编辑器。",
   "composerAttachmentsPlaceholder": "围绕附件提问，拖入更多文件，或直接粘贴长日志…",
   "composerAttachmentsActionsLabel": "附件操作",
   "composerAttachmentsInsertImage": "插入截图",
@@ -8323,9 +8321,6 @@
         "type": "String"
       },
       "effort": {
-        "type": "String"
-      },
-      "branch": {
         "type": "String"
       },
       "pinned": {
@@ -8364,19 +8359,9 @@
       }
     }
   },
-  "@composerToolbarFeedbackQuota": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
   "@composerToolbarFeedbackSubmitted": {
     "placeholders": {
       "model": {
-        "type": "String"
-      },
-      "branch": {
         "type": "String"
       },
       "text": {
@@ -8384,12 +8369,12 @@
       }
     }
   },
-  "catalog_composer_toolbar_name": "工具栏与工作区底栏",
-  "catalog_composer_toolbar_purpose": "带逐项 Pin-to-Toolbar 钉选的 + 菜单、权限/模型/思考等级选择器、28-DIP 上下文紧凑圆环，以及卡片外侧的主机/分支/额度底栏。",
-  "composerToolbarTitle": "工具栏与工作区底栏",
-  "composerToolbarPurpose": "带逐项 Pin-to-Toolbar 钉选的 + 菜单、权限/模型/思考等级选择器、28-DIP 上下文紧凑圆环，以及卡片外侧的主机/分支/额度底栏。",
-  "composerToolbarDescription": "打开左侧 + 菜单可点击每项右侧的钉子图标，将其钉选或取消钉选到 28-DIP 内层工具栏且不意外关闭菜单；支持向上搜索模型与工作树分支、查看紧凑上下文圆环以及卡片外侧的订阅额度弹层。",
-  "composerToolbarPlaceholder": "点开 + 钉选计划模式或联网，切换模型，或查看上下文圆环与订阅额度…",
+  "catalog_composer_toolbar_name": "工具栏与模型选择器",
+  "catalog_composer_toolbar_purpose": "在 + 菜单中钉选操作，通过 ExecutionPicker 配置会话，或查看上下文容量环。",
+  "composerToolbarTitle": "工具栏与模型选择器",
+  "composerToolbarPurpose": "在 + 菜单中钉选操作，通过 ExecutionPicker 配置会话，或查看上下文容量环。",
+  "composerToolbarDescription": "在 + 菜单中钉选常用操作。打开模型选择器设置模型、思考档位、速度和权限。点击上下文容量环查看用量或发起压缩。",
+  "composerToolbarPlaceholder": "打开 + 钉选规划模式或联网，切换模型，或查看上下文…",
   "composerToolbarContextBasis": "最近一次确认请求",
   "composerToolbarContextSource": "实测占用",
   "composerToolbarContextFull": "完整上下文",
@@ -8403,8 +8388,6 @@
   "composerToolbarPermAskDesc": "修改文件或执行命令前先确认",
   "composerToolbarPermReadOnly": "仅只读",
   "composerToolbarPermReadOnlyDesc": "仅查看代码，不执行写入修改",
-  "composerToolbarGroupBranches": "分支",
-  "composerToolbarGroupWorktrees": "工作树",
   "composerToolbarGroupAttach": "附加内容",
   "composerToolbarGroupModes": "模式与工具",
   "composerToolbarActionFiles": "添加文件",
@@ -8426,32 +8409,21 @@
   "composerToolbarFieldPermission": "权限模式",
   "composerToolbarFieldModel": "模型",
   "composerToolbarFieldEffort": "思考等级",
-  "composerToolbarFieldBranch": "分支",
-  "composerToolbarHostTitle": "已连接的 SSH 工作区主机",
-  "composerToolbarQuotaSummary": "Pro · 余 64%",
-  "composerToolbarQuotaDetailTitle": "订阅额度",
-  "composerToolbarQuota5h": "5 小时滚动窗口",
-  "composerToolbarQuota5hReset": "2 小时 14 分后重置",
-  "composerToolbarQuotaWeekly": "本周额度",
-  "composerToolbarQuotaWeeklyReset": "周一 00:00 UTC 重置",
-  "composerToolbarQuotaFootnote": "额度读数由宿主提供，不在此处伪造。",
   "composerToolbarEffortHidden": "不支持（已隐藏）",
   "composerToolbarNone": "无",
   "composerToolbarQuickLabel": "快捷演示",
   "composerToolbarTogglePinPlan": "切换钉选计划模式",
   "composerToolbarSwitchNoEffort": "切换无思考档模型",
-  "composerToolbarFeedbackIdle": "就绪 · 模型：{model}（{effort}），分支：{branch}，已钉选：{pinned}。",
+  "composerToolbarFeedbackIdle": "就绪 · 模型：{model}（{effort}），已钉选：{pinned}。",
   "composerToolbarFeedbackAction": "已触发 + 菜单项：{id}。",
   "composerToolbarFeedbackPinned": "已更新工具栏钉选项：{pinned}。",
   "composerToolbarFeedbackSelector": "已切换{field}：{value}。",
   "composerToolbarFeedbackContext": "已请求查看上下文：{target}。",
   "composerToolbarFeedbackCompact": "已完成上下文压缩（{from} → {to}）。",
   "composerToolbarFeedbackCompacting": "正在压缩上下文…",
-  "composerToolbarFeedbackHost": "已点击工作区主机（west-dev · ssh）。",
-  "composerToolbarFeedbackQuota": "已刷新订阅额度（第 {count} 次）。",
-  "composerToolbarFeedbackSubmitted": "已通过 {model} 在 {branch} 提交：{text}",
-  "composerToolbarContractTitle": "Pin-to-Toolbar、统一会话执行框与外层底栏职责",
-  "composerToolbarContract": "钉选仅控制操作在内层 28-DIP 工具栏的常驻可见性，不改变快捷键或隐藏激活态。右侧紧邻上下文圆环的统一会话执行框以三栏桌面布局（左侧垂直 Provider 图标栏含 ★ 收藏、中间跨源搜索与模型列表、右侧可替换等级栏位与自适应权限网格）承载多源海量模型与 4 项权限，同时保持收起态胶囊冷静克制。主机、分支/工作树与额度明细归宿主所有，安静地放在卡片外侧底部。",
+  "composerToolbarFeedbackSubmitted": "已通过 {model} 提交：{text}",
+  "composerToolbarContractTitle": "钉选操作、会话设置与上下文",
+  "composerToolbarContract": "钉选让常用操作常驻工具栏，并保留其快捷键。ExecutionPicker 汇集提供方、模型搜索、收藏、思考档位、速度和权限姿态。上下文容量环打开用量明细，并通过宿主请求压缩。",
   "composerToolbarExecSectionTitle": "会话执行框（独立预览）",
   "composerToolbarExecSectionDesc": "三栏统一会话执行框：左侧垂直 Provider 图标栏（★ 收藏 + Codex / Claude / OpenCode 18 模型 / Gemini GP·GU / Kimi）隔离多源大目录且支持跨源全局搜索；右侧等级栏位默认接入 24-DIP 胶囊 6 档思考滑块（仅真正的 ultra / ultrathink 触发蓝紫光晕，Fast 独立控制），也可按模型或全局通过 RenderLevel 一键替换为自定义特效块；底部 4 项权限（含自动审查）自动切换为 2×2 单选网格。",
   "composerToolbarExecPanelLayout": "面板布局",
@@ -8539,9 +8511,9 @@
   "composerOrchPurpose": "WorkingBar 上方的单行幽灵态横向方块编排轨：支持零瞄准悬浮行内微操、原生拖拽排序/合并、/compact 硬屏障、原地撤回修改 + 原草稿自动暂存，以及 4+5 合并底部工具栏。",
   "composerOrchDescription": "在 Agent 思考或流式输出期间，不顶飞 WorkingBar、不挤压主输入区，横向编排后续多轮指令。悬停任意方块可只读预览全文并直接点击行内微操（⚡ 立即补充、↩ 撤回修改、⫘ 拆分、× 删除）；拖到缝隙调整顺序，拖到方块中心自动合并；在草稿有字时点 ↩ 撤回修改，原草稿自动暂存，按 Enter 归位或 Esc 取消即无缝还原。",
   "composerOrchContractTitle": "编排与零丢失暂存合同",
-  "composerOrchContract": "默认方案 B（OrchestrationAboveTopTray）将编排轨置于 WorkingBar 上方，保持主输入框 3 行以上呼吸感且 WorkingBar 永不跳动；方案 A（OrchestrationInsideCardTop）可将同款单行轨嵌入卡片顶部。底部工具栏开启 CompactDraftDock 后，右侧固定上下文容量环、模型与发送按钮，左侧流式承载模式胶囊、24 DIP 紧凑附件/引用条与 ··· 发送范围勾选。撤回修改时原地钉住槽位（若在队首则自动暂停派发），自动暂存主编辑器草稿，提交或取消后原样恢复。所有持久化与真实派发仍归宿主负责。",
+  "composerOrchContract": "方案 B（OrchestrationAboveTopTray）将编排轨放在 WorkingBar 上方；方案 A（OrchestrationInsideCardTop）将编排轨放在卡片顶部。底栏右侧固定容量环、模型和发送按钮，左侧横向滚动展示草稿芯片，并提供发送范围选择。撤回修改时保留原槽位，队首撤回会暂停派发。按 Enter 保存或 Esc 取消，都会恢复暂存的草稿。持久化与派发由宿主负责。",
   "composerOrchPlaceholder": "Enter 加入编排队列 · Ctrl+Enter 立即补充插队 · Shift+Enter 换行…",
-  "composerOrchSeedDraft": "继续把 Footer 里的 Worktree 切换弹窗样式也一起统一了…",
+  "composerOrchSeedDraft": "也把模型选择器胶囊与上下文容量环对齐……",
   "composerOrchSeedTurn1": "检查 icon 垂直居中偏下 2px，并核对底部工具栏对齐基线",
   "composerOrchSeedTurn2A": "补全 @tests/ 文件夹 Tab 下钻回归测试，覆盖空目录与深层路径",
   "composerOrchSeedTurn2B": "顺便检查中英文 locale key 是否完全对称",

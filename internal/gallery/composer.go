@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -183,23 +182,6 @@ func renderComposer(c *ui.Context, d *composerDemo, compactPreview bool) {
 				d.LastAction = "stopped"
 				d.StatusKey = "idle"
 			},
-		}
-		if !compactPreview {
-			opts.Footer = func(c *ui.Context) {
-				t := c.Theme()
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(12).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(1).MinWidth(0).Children(func() {
-						ui.Icon(c, icons.Server()).Size(theme.IconSmall, theme.IconSmall).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-						ui.Text(c, composerCopy(c.Locale(), "FooterHost")).
-							FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Shrink(1)
-					})
-					ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(1).MinWidth(0).Children(func() {
-						ui.Icon(c, icons.GitBranch()).Size(theme.IconSmall, theme.IconSmall).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-						ui.Text(c, composerCopy(c.Locale(), "FooterBranch")).
-							FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Shrink(1)
-					})
-				})
-			}
 		}
 		composer.Composer(c, &d.Composer, opts)
 	})

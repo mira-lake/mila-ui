@@ -12,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -24,19 +23,17 @@ type composerToolbarDemo struct {
 	Composer composer.State
 	Context  *meter.ContextCapacityState
 
-	Provider       string
-	Permission     string
-	Model          string
-	Effort         string
-	Speed          string
-	Fast           bool
-	Favorites      map[string]bool
-	Branch         string
-	WidthKey       string
-	WebSearch      bool
-	BrowserTools   bool
-	MCPServers     bool
-	QuotaRefreshes  int
+	Provider        string
+	Permission      string
+	Model           string
+	Effort          string
+	Speed           string
+	Fast            bool
+	Favorites       map[string]bool
+	WidthKey        string
+	WebSearch       bool
+	BrowserTools    bool
+	MCPServers      bool
 	Compaction      meter.ContextCompaction
 	CompactRequest  int
 	CompactDue      time.Time
@@ -78,7 +75,6 @@ func (d *composerToolbarDemo) seed(locale string) {
 		"gu/gemini-4-carbon": true,
 		"kimi-code/k3.1-pro": true,
 	}
-	d.Branch = "feat/ai-composer"
 	d.WidthKey = "regular"
 	d.WebSearch = true
 	d.Composer.PinnedActions = []string{"web"}
@@ -633,17 +629,6 @@ func (d *composerToolbarDemo) executionOptions(locale string) composer.Execution
 	}
 }
 
-func composerToolbarBranchChoices(locale string) []picker.SelectOption {
-	branches := composerToolbarCopy(locale, "GroupBranches")
-	worktrees := composerToolbarCopy(locale, "GroupWorktrees")
-	return []picker.SelectOption{
-		{ID: "main", Label: "main", Group: branches, Meta: "origin"},
-		{ID: "feat/ai-composer", Label: "feat/ai-composer", Group: worktrees, Meta: "active"},
-		{ID: "wt/router-retry", Label: "wt/router-retry", Group: worktrees, Meta: "+42 -8"},
-		{ID: "wt/wasm-cache", Label: "wt/wasm-cache", Group: worktrees, Meta: "clean"},
-	}
-}
-
 func (d *composerToolbarDemo) actions(locale string) []composer.ToolbarAction {
 	attachGroup := composerToolbarCopy(locale, "GroupAttach")
 	modesGroup := composerToolbarCopy(locale, "GroupModes")
@@ -728,7 +713,6 @@ func (d *composerToolbarDemo) feedback(locale string) string {
 	return galleryText(locale, "composerToolbarFeedbackIdle", map[string]any{
 		"model":  d.Model,
 		"effort": effort,
-		"branch": d.Branch,
 		"pinned": pinned,
 	})
 }
@@ -878,59 +862,6 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 				},
 			},
 		},
-		Workspace: composer.WorkspaceOptions{
-			Host:      "west-dev · ssh",
-			HostIcon:  icons.Server(),
-			HostTitle: composerToolbarCopy(locale, "HostTitle"),
-			OnHostClick: func() {
-				d.LastAction = "host"
-				d.LastDetail = composerToolbarCopy(locale, "FeedbackHost")
-			},
-			Branch: composer.SelectorOptions{
-				Value:      d.Branch,
-				Choices:    composerToolbarBranchChoices(locale),
-				Searchable: true,
-				PopupWidth: 244,
-				OnChange: func(id string) {
-					d.Branch = id
-					d.LastAction = "branch"
-					d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-						"field": composerToolbarCopy(locale, "FieldBranch"),
-						"value": id,
-					})
-				},
-			},
-			Quota: composer.QuotaOptions{
-				Label:       composerToolbarCopy(locale, "QuotaSummary"),
-				DetailTitle: composerToolbarCopy(locale, "QuotaDetailTitle"),
-				DetailMeta:  "Pro Plan · codex-pro",
-				Entries: []composer.QuotaEntry{
-					{
-						Label:     composerToolbarCopy(locale, "Quota5h"),
-						Value:     "36%",
-						ShowBar:   true,
-						UsedRatio: 0.36,
-						ResetAt:   composerToolbarCopy(locale, "Quota5hReset"),
-					},
-					{
-						Label:     composerToolbarCopy(locale, "QuotaWeekly"),
-						Value:     "78%",
-						ShowBar:   true,
-						UsedRatio: 0.78,
-						Warning:   true,
-						ResetAt:   composerToolbarCopy(locale, "QuotaWeeklyReset"),
-					},
-				},
-				Footnote: composerToolbarCopy(locale, "QuotaFootnote"),
-				OnRefresh: func() {
-					d.QuotaRefreshes++
-					d.LastAction = "quota-refresh"
-					d.LastDetail = galleryText(locale, "composerToolbarFeedbackQuota", map[string]any{
-						"count": fmt.Sprintf("%d", d.QuotaRefreshes),
-					})
-				},
-			},
-		},
 		OnPlanModeChange: func(on bool) {
 			d.LastAction = "plan"
 			stateWord := composerCopy(locale, "PlanOff")
@@ -947,9 +878,8 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 			d.Composer.ClearDraft()
 			d.LastAction = "submitted"
 			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSubmitted", map[string]any{
-				"model":  d.Model,
-				"branch": d.Branch,
-				"text":   ev.Text,
+				"model": d.Model,
+				"text":  ev.Text,
 			})
 		},
 	}
@@ -1002,11 +932,6 @@ func composerToolbarUsageSnippet() string {
 			OnPermissionChange: setPerm,
 		},
 		Context: composer.ContextOptions{State: ctxState, Buffer: reserveBuf, Read: openContext, OnCompact: compactContext},
-	},
-	Workspace: composer.WorkspaceOptions{
-		Host:   "west-dev · ssh",
-		Branch: composer.SelectorOptions{Value: branch, Choices: branchChoices, Searchable: true, OnChange: setBranch},
-		Quota:  composer.QuotaOptions{Label: "Pro · 64% left", Entries: quotaEntries, OnRefresh: refreshQuota},
 	},
 	OnSubmit: handleSubmit,
 })`

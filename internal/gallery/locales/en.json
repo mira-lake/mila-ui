@@ -4057,7 +4057,7 @@
   "catalog_composer_shell_purpose": "Multiline AI composer with Plan mode, delivery mode switching, voice recording, prompt history, and narrow-width adaptation.",
   "composerShellTitle": "Composer Shell",
   "composerShellPurpose": "Multiline AI composer with Plan mode, delivery mode switching, voice recording, prompt history, and narrow-width adaptation.",
-  "composerShellDescription": "Single rounded surface pairing a growing multiline editor with an inner bottom toolbar, Plan mode toggle (Shift+Tab), delivery mode picker, inline voice capture, and an optional outer footer.",
+  "composerShellDescription": "A growing multiline editor with a shared bottom toolbar, Plan mode (Shift+Tab), delivery modes, and inline voice capture.",
   "composerShellStatusLabel": "Session state",
   "composerShellStatusIdle": "Idle",
   "composerShellStatusStreaming": "Running",
@@ -4068,8 +4068,6 @@
   "composerShellWidthLabel": "Container width",
   "composerShellWidthRegular": "Regular",
   "composerShellWidthNarrow": "Narrow (360 px)",
-  "composerShellFooterHost": "west-dev",
-  "composerShellFooterBranch": "main",
   "composerShellFeedbackIdle": "Ready. Press ↑ for history, Shift+Tab for Plan mode, or record voice.",
   "composerShellFeedbackStopped": "Stop requested for the active reply.",
   "composerShellFeedbackSubmitted": "Submitted ({mode}, Plan: {plan}): {text}",
@@ -4105,7 +4103,7 @@
   "catalog_composer_completion_purpose": "Four-symbol trigger completion (@, #, $, /) with flattened model/channel rows, inline variant capsules, native TextRanges highlights, and structured references.",
   "composerCompletionTitle": "Triggers & Entity Mentions",
   "composerCompletionPurpose": "Four-symbol trigger completion (@, #, $, /) with flattened model/channel rows, inline variant capsules, native TextRanges highlights, and structured references.",
-  "composerCompletionDescription": "Type @ to find workspace files and folders. Press Tab or click the chevron to open a folder, and press Enter to select it. Use # for models, channels and recent sessions, $ for skills, and / for commands.",
+  "composerCompletionDescription": "Type @ for files and folders, # for models and sessions, $ for skills, or / for commands. Press Tab or click the chevron to open a folder. Accepted references appear in the bottom toolbar, where × removes the chip and its token.",
   "composerCompletionPlaceholder": "Type #, @, $, or / to open completions…",
   "composerCompletionCatModels": "Models",
   "composerCompletionCatSessions": "Sessions",
@@ -4169,7 +4167,7 @@
   "catalog_composer_attachments_purpose": "Whole-card file drag-and-drop overlay, text-safe clipboard paste, compact attachment chips with ImageViewer launch, and auto-collapsed long-paste cards.",
   "composerAttachmentsTitle": "Attachments & Pasted Cards",
   "composerAttachmentsPurpose": "Whole-card file drag-and-drop overlay, text-safe clipboard paste, compact attachment chips with ImageViewer launch, and auto-collapsed long-paste cards.",
-  "composerAttachmentsDescription": "Drag files directly onto the composer card, paste screenshots or long stack traces, click image chips to inspect them in ImageViewer, or expand collapsed long-paste cards to preview and restore them into the editor.",
+  "composerAttachmentsDescription": "Drop files onto the composer or paste screenshots and long text. The bottom toolbar holds the resulting chips. Click an image to inspect it, or a line-count chip to preview or restore pasted text.",
   "composerAttachmentsPlaceholder": "Ask about the attached files, drop more files here, or paste a long log…",
   "composerAttachmentsActionsLabel": "Attachment actions",
   "composerAttachmentsInsertImage": "Insert screenshot",
@@ -4192,9 +4190,6 @@
         "type": "String"
       },
       "effort": {
-        "type": "String"
-      },
-      "branch": {
         "type": "String"
       },
       "pinned": {
@@ -4233,19 +4228,9 @@
       }
     }
   },
-  "@composerToolbarFeedbackQuota": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
   "@composerToolbarFeedbackSubmitted": {
     "placeholders": {
       "model": {
-        "type": "String"
-      },
-      "branch": {
         "type": "String"
       },
       "text": {
@@ -4253,12 +4238,12 @@
       }
     }
   },
-  "catalog_composer_toolbar_name": "Toolbar & Workspace Footer",
-  "catalog_composer_toolbar_purpose": "Leading + menu with per-item Pin-to-Toolbar, permission/model/effort selectors, compact 28-DIP ContextCapacity ring, and outer workspace footer (host, branch/worktree, and quota popover).",
-  "composerToolbarTitle": "Toolbar & Workspace Footer",
-  "composerToolbarPurpose": "Leading + menu with per-item Pin-to-Toolbar, permission/model/effort selectors, compact 28-DIP ContextCapacity ring, and outer workspace footer (host, branch/worktree, and quota popover).",
-  "composerToolbarDescription": "Open the + menu to pin or unpin toggles onto the inner 28-DIP toolbar without closing the menu, search models or branches upward, inspect the compact context ring, or view subscription quota details below the card.",
-  "composerToolbarPlaceholder": "Open + to pin Plan or Web, switch models, or inspect context and quota…",
+  "catalog_composer_toolbar_name": "Toolbar & Model Selector",
+  "catalog_composer_toolbar_purpose": "Pin actions from the + menu, configure the session in ExecutionPicker, and inspect the context capacity ring.",
+  "composerToolbarTitle": "Toolbar & Model Selector",
+  "composerToolbarPurpose": "Pin actions from the + menu, configure the session in ExecutionPicker, and inspect the context capacity ring.",
+  "composerToolbarDescription": "Pin actions from the + menu. Open the model selector to set the model, reasoning effort, speed, and permissions. Use the context ring to inspect or compact context.",
+  "composerToolbarPlaceholder": "Open + to pin Plan or Web, switch models, or inspect context…",
   "composerToolbarContextBasis": "Latest confirmed request",
   "composerToolbarContextSource": "Observed usage",
   "composerToolbarContextFull": "Full context",
@@ -4272,8 +4257,6 @@
   "composerToolbarPermAskDesc": "Confirm before writing files or running tools",
   "composerToolbarPermReadOnly": "Read-only",
   "composerToolbarPermReadOnlyDesc": "Inspect code without making modifications",
-  "composerToolbarGroupBranches": "Branches",
-  "composerToolbarGroupWorktrees": "Worktrees",
   "composerToolbarGroupAttach": "Attachments",
   "composerToolbarGroupModes": "Modes & tools",
   "composerToolbarActionFiles": "Add files",
@@ -4295,32 +4278,21 @@
   "composerToolbarFieldPermission": "Permission",
   "composerToolbarFieldModel": "Model",
   "composerToolbarFieldEffort": "Effort",
-  "composerToolbarFieldBranch": "Branch",
-  "composerToolbarHostTitle": "Connected SSH workspace host",
-  "composerToolbarQuotaSummary": "Pro · 64% left",
-  "composerToolbarQuotaDetailTitle": "Subscription quota",
-  "composerToolbarQuota5h": "5-hour window",
-  "composerToolbarQuota5hReset": "Resets in 2h 14m",
-  "composerToolbarQuotaWeekly": "Weekly cap",
-  "composerToolbarQuotaWeeklyReset": "Resets Mon 00:00 UTC",
-  "composerToolbarQuotaFootnote": "Quota readings are host-supplied telemetry.",
   "composerToolbarEffortHidden": "n/a (hidden)",
   "composerToolbarNone": "none",
   "composerToolbarQuickLabel": "Quick demo actions",
   "composerToolbarTogglePinPlan": "Toggle Pin Plan",
   "composerToolbarSwitchNoEffort": "Toggle no-effort model",
-  "composerToolbarFeedbackIdle": "Ready · Model: {model} ({effort}), Branch: {branch}, Pinned: {pinned}.",
+  "composerToolbarFeedbackIdle": "Ready · Model: {model} ({effort}), Pinned: {pinned}.",
   "composerToolbarFeedbackAction": "Triggered + menu action: {id}.",
   "composerToolbarFeedbackPinned": "Updated pinned toolbar items: {pinned}.",
   "composerToolbarFeedbackSelector": "Updated {field}: {value}.",
   "composerToolbarFeedbackContext": "Requested context view: {target}.",
   "composerToolbarFeedbackCompact": "Compacted context ({from} → {to}).",
   "composerToolbarFeedbackCompacting": "Compacting context…",
-  "composerToolbarFeedbackHost": "Clicked workspace host selector (west-dev · ssh).",
-  "composerToolbarFeedbackQuota": "Refreshed subscription quota ({count}).",
-  "composerToolbarFeedbackSubmitted": "Submitted via {model} on {branch}: {text}",
-  "composerToolbarContractTitle": "Pin-to-Toolbar, unified session execution, and outer footer ownership",
-  "composerToolbarContract": "Pinning controls resting visibility on the inner 28-DIP toolbar without altering keyboard shortcuts or hiding active state. The unified right-side Session Execution Box uses a 3-column desktop layout (vertical Provider icon rail with ★ Favorites, cross-provider searchable model list, pluggable Level slot, and adaptive 2×2 permission grid for 4+ modes) while collapsing into one calm 28-DIP capsule next to the context ring. Host, branch/worktree, and quota telemetry stay host-owned in the quiet outer footer below the card.",
+  "composerToolbarFeedbackSubmitted": "Submitted via {model}: {text}",
+  "composerToolbarContractTitle": "Pinned actions, session settings, and context",
+  "composerToolbarContract": "Pinning keeps an action visible in the toolbar and preserves its shortcuts. ExecutionPicker groups providers, model search, favorites, reasoning level, speed, and permission posture behind one trigger. The context ring opens the capacity breakdown and requests compaction through the host.",
   "composerToolbarExecSectionTitle": "Session Execution Box (Standalone)",
   "composerToolbarExecSectionDesc": "3-column unified session selector: vertical Provider icon rail (★ Favorites + Codex, Claude, 18-model OpenCode catalog, Gemini GP/GU, Kimi) with cross-provider global search; pluggable Level slot defaulting to the 24-DIP 6-stop capsule slider (genuine ultra/ultrathink glow only, independent Fast toggle) or swappable via RenderLevel; and an adaptive 2×2 permission grid covering Read-only, Ask, Auto Review, and Full Access.",
   "composerToolbarExecPanelLayout": "Panel layout",
@@ -4408,9 +4380,9 @@
   "composerOrchPurpose": "Single-row ghost horizontal block orchestration rail above WorkingBar with zero-aiming hover actions, native drag reorder/merge, /compact barriers, in-place checkout + auto-stash, and 4+5 merged bottom toolbar dock.",
   "composerOrchDescription": "Orchestrate multi-turn follow-ups while the agent is streaming without shifting WorkingBar or shrinking typing space. Hover any block to read full content and click inline actions (⚡ immediate steer, ↩ withdraw to edit, ⫘ split, × remove); drag onto edges to reorder or onto a turn core to merge; click ↩ while holding a draft to see automatic draft stashing and seamless restoration on Enter or Esc.",
   "composerOrchContractTitle": "Orchestration & Zero-Loss Checkout Contract",
-  "composerOrchContract": "above-tray placement (OrchestrationAboveTopTray) keeps the composer card at constant height with 3+ breathing typing lines and never displaces WorkingBar; in-card placement (OrchestrationInsideCardTop) embeds the same single-row rail inside the card top. The bottom toolbar merges draft attachments and references onto the left fluid lane (CompactDraftDock) while pinning Context Capacity, ExecutionPicker, and Send on the right. Checking out a queued block pins its exact slot (pausing dispatch if at head), silently stashes any unsent draft, and restores it automatically on Enter commit or Esc cancel. All persistence and turn dispatch stay host-owned.",
+  "composerOrchContract": "above-tray placement (OrchestrationAboveTopTray) places the queue above WorkingBar. in-card placement (OrchestrationInsideCardTop) places it inside the card. The bottom toolbar keeps context, model, and send controls on the right, with scrollable draft chips and the send scope on the left. Checking out a block holds its slot and pauses dispatch at the head. Enter saves the edit and Esc cancels it. Both restore the stashed draft. Persistence and turn dispatch stay host-owned.",
   "composerOrchPlaceholder": "Enter queues into orchestration · Ctrl+Enter steers immediately · Shift+Enter newline…",
-  "composerOrchSeedDraft": "Also unify the worktree switcher popover styling in the workspace footer…",
+  "composerOrchSeedDraft": "Also align the model selector capsule with the context ring…",
   "composerOrchSeedTurn1": "Check the icon vertical offset (2px low) and align the bottom toolbar baseline",
   "composerOrchSeedTurn2A": "Add Tab folder drill-down regression tests for @tests/ empty and nested folders",
   "composerOrchSeedTurn2B": "Verify en.json and zh-Hans.json locale key parity at the same time",

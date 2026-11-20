@@ -1082,13 +1082,6 @@
       }
     }
   },
-  "@composerPastedMeta": {
-    "placeholders": {
-      "lines": {
-        "type": "String"
-      }
-    }
-  },
   "@composerPastedDetails": {
     "placeholders": {
       "lines": {
@@ -1114,7 +1107,6 @@
     }
   },
   "composerDropFiles": "Drop files to attach",
-  "composerAttachmentsList": "Attachments",
   "composerAttachmentInspectImage": "Inspect image {name}",
   "composerAttachmentRemove": "Remove {name}",
   "composerAttachmentRemoveTip": "Remove",
@@ -1122,7 +1114,6 @@
   "composerAttachmentDismissError": "Dismiss attachment notice",
   "composerAttachmentPreparing": "Preparing attachments…",
   "composerPastedTitle": "Pasted text",
-  "composerPastedMeta": "Pasted \u00b7 {lines} lines",
   "composerPastedDetails": "{lines} lines \u00b7 {chars} chars",
   "composerPastedInspect": "Preview pasted text ({lines} lines)",
   "composerPastedRemove": "Remove pasted text ({lines} lines)",
@@ -1149,10 +1140,6 @@
   "composerModelLabel": "Model",
   "composerModelSearch": "Search models…",
   "composerEffortLabel": "Reasoning effort",
-  "composerBranchLabel": "Branch or worktree",
-  "composerBranchSearch": "Search branches…",
-  "composerQuotaTitle": "Subscription quota",
-  "composerQuotaRefresh": "Refresh quota",
   "composerExecLabel": "Session execution settings",
   "composerExecFast": "Fast",
   "composerExecFastOnHint": "Fast mode active · keeps current reasoning effort",

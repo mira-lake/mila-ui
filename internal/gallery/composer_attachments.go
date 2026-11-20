@@ -33,7 +33,7 @@ example.com/demo/router/internal/stream.(*Session).Run(0xc000210480, {0x120a3c0,
 	/app/demo/router/internal/stream/session.go:104 +0xd8
 created by example.com/demo/router/internal/server.(*Server).HandleStream in goroutine 51
 	/app/demo/router/internal/server/stream.go:67 +0x1d2
-upstream: edge-west-02 · request_id: req_01js9v7k4c9x · backoff_ms: 1600
+upstream: edge-02.example.test · request_id: req_01js9v7k4c9x · backoff_ms: 1600
 retry_budget_remaining: 0 · fallback_pool: exhausted`
 
 const composerAttachmentsExtraLog = `=== RUN   TestRouterRetryBackoffCeiling
@@ -293,6 +293,8 @@ func (d *composerAttachmentsDemo) feedback(locale string) string {
 func (d *composerAttachmentsDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer, ui/dropzone, ui/imageviewer.
 // Retain composer.State, dropzone.State, and imageviewer.State on the host model.
+// File and long-paste chips share the bottom toolbar. Click a chip to inspect
+// an image or open the full pasted-text preview.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
     Attachments: composer.AttachmentOptions{

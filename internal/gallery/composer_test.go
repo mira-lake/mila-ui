@@ -153,6 +153,17 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if len(refs) != 2 || refs[0].Category != "file" || refs[1].Category != "folder" {
 		t.Fatalf("Composer-02 preview references = %+v", refs)
 	}
+	refChip, ok := previewTester.Find("Remove scripts/")
+	send, hasSend := previewTester.Find("Send")
+	if !ok || !hasSend || refChip.Y < send.Y || refChip.Y+refChip.H > send.Y+send.H {
+		t.Fatalf("reference remove control is outside the send row: chip=%+v send=%+v", refChip, send)
+	}
+	if err := previewTester.Click("Remove scripts/"); err != nil {
+		t.Fatalf("remove reference from Composer-02 toolbar: %v", err)
+	}
+	if previewState.Text != "@docs/research/composer-ux.md " || len(previewState.References()) != 1 {
+		t.Fatalf("Composer-02 chip removal left draft %q, refs=%+v", previewState.Text, previewState.References())
+	}
 	if s.Composers.CompletionForm.Composer.Text != "" {
 		t.Fatalf("Composer-02 preview mutated Form owner: %q", s.Composers.CompletionForm.Composer.Text)
 	}
@@ -381,15 +392,11 @@ func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
 		t.Fatal("ToolbarForm pin leaked into Module or Preview owners")
 	}
 
-	// Open Quota popover and click refresh on Detail Form owner.
-	if err := tt.Click("Pro · 64% left"); err != nil {
-		t.Fatalf("open quota popover on Composer-04: %v", err)
+	if err := tt.Click("Context capacity 78.0%"); err != nil {
+		t.Fatalf("open context capacity on Composer-04: %v", err)
 	}
-	if err := tt.Click("Refresh quota"); err != nil {
-		t.Fatalf("refresh quota on Composer-04: %v", err)
-	}
-	if s.Composers.ToolbarForm.QuotaRefreshes != 1 {
-		t.Fatalf("QuotaRefreshes = %d, want 1", s.Composers.ToolbarForm.QuotaRefreshes)
+	if !s.Composers.ToolbarForm.Context.Open() {
+		t.Fatal("Composer-04 context ring did not open")
 	}
 	tt.Key(0, ui.KeyEscape)
 
@@ -425,7 +432,7 @@ func TestComposerToolbarCatalogCardFitsWithoutClipping(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	for _, lbl := range []string{"More actions", "Send", "Pro · 64% left"} {
+	for _, lbl := range []string{"More actions", "Context capacity 78.0%", "Send"} {
 		rect, ok := tt.Find(lbl)
 		if !ok {
 			t.Fatalf("control %q missing in 300-DIP Composer-04 catalog card", lbl)
