@@ -18,7 +18,7 @@ import (
 const (
 	minToolIconIntensity     = 20.0
 	defaultToolIconIntensity = 60.0
-	defaultToolCardStyle     = "quiet"
+	defaultToolCardStyle     = "outlined"
 	defaultToolGroupStyle    = "contained"
 )
 
@@ -297,16 +297,16 @@ func (s *toolCallIconSettings) isDefault() bool {
 
 func (s *toolCallIconSettings) selectedCardStyle() card.ToolCallStyle {
 	if s == nil {
-		return card.ToolCallQuiet
+		return card.ToolCallOutlined
 	}
 	s.ensureInit()
 	switch s.cardStyle {
+	case "quiet":
+		return card.ToolCallQuiet
 	case "soft":
 		return card.ToolCallSoft
-	case "outlined":
-		return card.ToolCallOutlined
 	default:
-		return card.ToolCallQuiet
+		return card.ToolCallOutlined
 	}
 }
 
@@ -453,9 +453,9 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 					},
 				}, func() {
 					radiocard.RadioCards(c.Key("card-style"), &s.cardStyle, []radiocard.RadioCardOption{
+						{ID: "outlined", Label: text("callStyleOutlined"), Description: text("callStyleOutlinedDesc")},
 						{ID: "quiet", Label: text("callStyleQuiet"), Description: text("callStyleQuietDesc")},
 						{ID: "soft", Label: text("callStyleSoft"), Description: text("callStyleSoftDesc")},
-						{ID: "outlined", Label: text("callStyleOutlined"), Description: text("callStyleOutlinedDesc")},
 					}, radiocard.RadioCardsOptions{
 						Label:        text("callStyleCardSection"),
 						MinCardWidth: 184,

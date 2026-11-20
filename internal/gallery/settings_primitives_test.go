@@ -48,6 +48,11 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	if !tt.HasText("Workspace preferences") || !tt.HasText("General & behavior") {
 		t.Fatalf("missing Settings-01 copy: %v", tt.Texts())
 	}
+	grouped, groupedOK := tt.AccessByRole(ui.RoleRadio, "Grouped card")
+	flat, flatOK := tt.AccessByRole(ui.RoleRadio, "Flat dividers")
+	if !groupedOK || !flatOK || !grouped.Checked || grouped.Bounds.X >= flat.Bounds.X {
+		t.Fatalf("Grouped card should be selected before Flat dividers: grouped=%+v flat=%+v", grouped, flat)
+	}
 	// Untouched defaults keep Reset all disabled (mounted so PageHeader never
 	// jumps or squeezes) and keep inline/section resets hidden.
 	resetAll, ok := tt.AccessByRole(ui.RoleButton, "Reset all")
@@ -97,7 +102,7 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	}
 
 	// Switch to Flat dividers surface and capture light theme screenshot too.
-	flat, ok := tt.AccessByRole(ui.RoleRadio, "Flat dividers")
+	flat, ok = tt.AccessByRole(ui.RoleRadio, "Flat dividers")
 	if !ok {
 		t.Fatal("missing Flat dividers radio")
 	}

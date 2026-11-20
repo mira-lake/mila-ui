@@ -767,9 +767,9 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Row(c.Key("styles")).MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				segmented.Segmented(c.Key("card-style"), &prefs.cardStyle, []segmented.SegmentOption{
+					{ID: "outlined", Label: text("callStyleOutlined")},
 					{ID: "quiet", Label: text("callStyleQuiet")},
 					{ID: "soft", Label: text("callStyleSoft")},
-					{ID: "outlined", Label: text("callStyleOutlined")},
 				}, segmented.SegmentedOptions{
 					Size:     button.Small,
 					Label:    text("callStyleCardSection"),

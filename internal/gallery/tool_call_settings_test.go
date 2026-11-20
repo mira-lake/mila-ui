@@ -20,12 +20,12 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	dark := ui.DarkTheme()
 	light := ui.LightTheme()
 
-	// Defaults: quiet single cards, contained group, 13 canonical categories, 8 core tinted, 5 neutral, 60% intensity.
+	// Defaults: outlined single cards, contained group, 13 categories, 8 tinted, 60% intensity.
 	if len(toolSemanticCategories) != 13 {
 		t.Fatalf("expected 13 canonical categories, got %d", len(toolSemanticCategories))
 	}
 	if !s.isDefault() || !s.globalEnabled || s.tintedCount() != 8 || s.intensity != defaultToolIconIntensity ||
-		s.selectedCardStyle() != card.ToolCallQuiet || s.selectedGroupStyle() != card.ToolGroupContained {
+		s.selectedCardStyle() != card.ToolCallOutlined || s.selectedGroupStyle() != card.ToolGroupContained {
 		t.Fatalf("unexpected initial state: default=%v global=%v tinted=%d intensity=%v card=%v group=%v",
 			s.isDefault(), s.globalEnabled, s.tintedCount(), s.intensity, s.cardStyle, s.groupStyle)
 	}
@@ -41,19 +41,23 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("missing default settings copy: %v", tt.Texts())
 	}
 
-	// Switch single-card style (Quiet -> Outlined) and execution-group style (Contained -> Separated) via RadioCards.
+	// Both defaults lead their RadioCards groups.
 	outlined, ok := tt.AccessByRole(ui.RoleRadio, "Outlined")
-	if !ok {
-		t.Fatal("missing Outlined card style radio card")
+	quiet, quietOK := tt.AccessByRole(ui.RoleRadio, "Quiet")
+	if !ok || !quietOK || !outlined.Checked || outlined.Bounds.X >= quiet.Bounds.X {
+		t.Fatalf("Outlined should be selected before Quiet: outlined=%+v quiet=%+v", outlined, quiet)
 	}
-	tt.ClickAt(outlined.Bounds.X+outlined.Bounds.W/2, outlined.Bounds.Y+outlined.Bounds.H/2)
-	if s.selectedCardStyle() != card.ToolCallOutlined || s.isDefault() {
-		t.Fatalf("expected Outlined style to activate and mark non-default, got %v (default=%v)", s.cardStyle, s.isDefault())
+	contained, ok := tt.AccessByRole(ui.RoleRadio, "Contained")
+	separated, separatedOK := tt.AccessByRole(ui.RoleRadio, "Separated")
+	if !ok || !separatedOK || !contained.Checked || contained.Bounds.X >= separated.Bounds.X {
+		t.Fatalf("Contained should be selected before Separated: contained=%+v separated=%+v", contained, separated)
 	}
-	separated, ok := tt.AccessByRole(ui.RoleRadio, "Separated")
-	if !ok {
-		t.Fatal("missing Separated group style radio card")
+
+	tt.ClickAt(quiet.Bounds.X+quiet.Bounds.W/2, quiet.Bounds.Y+quiet.Bounds.H/2)
+	if s.selectedCardStyle() != card.ToolCallQuiet || s.isDefault() {
+		t.Fatalf("expected Quiet style to activate and mark non-default, got %v (default=%v)", s.cardStyle, s.isDefault())
 	}
+	separated, _ = tt.AccessByRole(ui.RoleRadio, "Separated")
 	tt.ClickAt(separated.Bounds.X+separated.Bounds.W/2, separated.Bounds.Y+separated.Bounds.H/2)
 	if s.selectedGroupStyle() != card.ToolGroupSeparated {
 		t.Fatalf("expected Separated group style, got %v", s.groupStyle)
@@ -157,10 +161,10 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("global off should zero every category tint, got %v", got)
 	}
 
-	// Reset defaults restores quiet/contained styles, master toggle, 60% intensity, and all 13 default tones.
+	// Reset defaults restores outlined/contained styles, master toggle, 60% intensity, and all 13 default tones.
 	mustClick(t, tt, "Reset defaults")
 	if !s.isDefault() || !s.globalEnabled || s.intensity != defaultToolIconIntensity ||
-		s.selectedCardStyle() != card.ToolCallQuiet || s.selectedGroupStyle() != card.ToolGroupContained ||
+		s.selectedCardStyle() != card.ToolCallOutlined || s.selectedGroupStyle() != card.ToolGroupContained ||
 		s.tones[mcpIdx] != card.ToolIconNeutral || s.tintedCount() != 8 {
 		t.Fatalf("reset did not restore defaults: default=%v global=%v intensity=%v card=%v group=%v mcp=%v tinted=%d",
 			s.isDefault(), s.globalEnabled, s.intensity, s.cardStyle, s.groupStyle, s.tones[mcpIdx], s.tintedCount())
@@ -208,7 +212,7 @@ func TestToolCallIconSettingsBilingualAndNarrowLayouts(t *testing.T) {
 func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	// Nil receiver falls back to defaults cleanly.
 	var nilPrefs *toolCallIconSettings
-	if nilPrefs.selectedCardStyle() != card.ToolCallQuiet ||
+	if nilPrefs.selectedCardStyle() != card.ToolCallOutlined ||
 		nilPrefs.selectedGroupStyle() != card.ToolGroupContained ||
 		nilPrefs.effectiveIntensity() != float32(defaultToolIconIntensity/100) ||
 		nilPrefs.colorForCategory(ui.DarkTheme(), "read") == (ui.Color{}) ||
@@ -220,7 +224,7 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	src.ensureInit()
 	src.globalEnabled = false
 	src.intensity = 85
-	src.cardStyle = "outlined"
+	src.cardStyle = "quiet"
 	src.groupStyle = "separated"
 	src.tones[toolSemanticCategoryIndex("system")] = card.ToolIconIndigo
 	src.tones[toolSemanticCategoryIndex("mcp")] = card.ToolIconTeal
@@ -236,7 +240,7 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("applySnapshot rejected valid payload: %s", string(raw))
 	}
 	if dst.globalEnabled != false || dst.intensity != 85 ||
-		dst.selectedCardStyle() != card.ToolCallOutlined ||
+		dst.selectedCardStyle() != card.ToolCallQuiet ||
 		dst.selectedGroupStyle() != card.ToolGroupSeparated ||
 		dst.tones[toolSemanticCategoryIndex("system")] != card.ToolIconIndigo ||
 		dst.tones[toolSemanticCategoryIndex("mcp")] != card.ToolIconTeal ||
@@ -253,7 +257,7 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 		t.Fatal("applySnapshot failed on partial payload")
 	}
 	if clamped.intensity != minToolIconIntensity ||
-		clamped.selectedCardStyle() != card.ToolCallQuiet ||
+		clamped.selectedCardStyle() != card.ToolCallOutlined ||
 		clamped.selectedGroupStyle() != card.ToolGroupContained ||
 		clamped.tones[toolSemanticCategoryIndex("system")] != card.ToolIconMoss ||
 		clamped.tones[toolSemanticCategoryIndex("edit")] != card.ToolIconMutate {
@@ -315,23 +319,23 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 	var prefs toolCallIconSettings
 	prefs.ensureInit()
 
-	statesQuiet := renderStates(&prefs)
+	statesDefault := renderStates(&prefs)
 	groupContained := renderGroup(&prefs)
 	compactionDefault := renderCompaction(&prefs)
-	effectsQuiet := renderEffects(&prefs)
-
-	prefs.cardStyle = "outlined"
-	if string(renderStates(&prefs)) == string(statesQuiet) {
-		t.Fatal("ToolCall-01 states did not update when switching card style to outlined")
-	}
-	if string(renderCompaction(&prefs)) == string(compactionDefault) {
-		t.Fatal("Compaction card did not update when switching card style to outlined")
-	}
-	if string(renderEffects(&prefs)) == string(effectsQuiet) {
-		t.Fatal("ToolCall-05 effects did not update when switching card style to outlined")
-	}
+	effectsDefault := renderEffects(&prefs)
 
 	prefs.cardStyle = "quiet"
+	if string(renderStates(&prefs)) == string(statesDefault) {
+		t.Fatal("ToolCall-01 states did not update when switching card style to quiet")
+	}
+	if string(renderCompaction(&prefs)) == string(compactionDefault) {
+		t.Fatal("Compaction card did not update when switching card style to quiet")
+	}
+	if string(renderEffects(&prefs)) == string(effectsDefault) {
+		t.Fatal("ToolCall-05 effects did not update when switching card style to quiet")
+	}
+
+	prefs.cardStyle = defaultToolCardStyle
 	prefs.groupStyle = "separated"
 	if string(renderGroup(&prefs)) == string(groupContained) {
 		t.Fatal("ToolCall-03 execution group did not update when switching group style to separated")
