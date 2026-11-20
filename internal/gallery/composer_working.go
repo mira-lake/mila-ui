@@ -24,6 +24,7 @@ type composerWorkingSettings struct {
 
 func newComposerWorkingSettings() *composerWorkingSettings {
 	d := &composerWorkingSettings{
+		data:     workingBarDemo{Activity: workingIDs[0]},
 		readings: []composerWorkingReading{{"elapsed", true}, {"total", true}, {"speed", false}},
 	}
 	for _, id := range workingMetricIDs {
