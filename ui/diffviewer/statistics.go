@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -242,8 +243,8 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 			if o.Status == StatsPartial {
 				copied = "≥ " + value
 			}
-			button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !counted}}).
-				AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(copied) })
+			button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.ButtonOptions{Icon: icons.Copy(), Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
+				Margin(2, 0, 0, 0).AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(copied) })
 		})
 	}
 	return root

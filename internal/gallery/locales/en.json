@@ -3195,6 +3195,7 @@
   "inlineReadoutTime8": "Unknown",
   "inlineReadoutTime9": "No observation",
   "inlineReadoutTimeData": "Event sample",
+  "inlineReadoutTimeHelp": "Use alone or in any trailing slot. Choose a time sample below to compare alignment and boundaries in a narrow sidebar; activate a timestamp for the full date and zone.",
   "inlineReadoutTitle0": "Exact Change Statistics",
   "inlineReadoutTitle1": "Five-Cell Change Overview",
   "inlineReadoutTitle2": "Compact Change Statistics",

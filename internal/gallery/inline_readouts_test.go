@@ -277,6 +277,63 @@ func TestInlineReadoutRelativeTimeRoutes(t *testing.T) {
 	}
 }
 
+func TestInlineReadoutModuleStageHidesHelpAndAlignsReadouts(t *testing.T) {
+	for _, tc := range []struct {
+		index   int
+		helpKey string
+	}{
+		{0, "Help"},
+		{1, "Help"},
+		{3, "TimeHelp"},
+		{4, "TimeHelp"},
+	} {
+		s := New()
+		s.ComponentsOnly = true
+		s.Browser.ModuleStageOnly = true
+		tt := ui.NewTester(func(c *ui.Context) {
+			for _, sec := range s.inlineReadoutSections(tc.index) {
+				sec.Body(c, 720)
+			}
+		}, 720, 600)
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if tt.HasText(inlineCopy("zh-Hans", tc.helpKey)) {
+			t.Fatalf("index %d leaked help text into module stage", tc.index)
+		}
+		s.Browser.ModuleStageOnly = false
+		tt.Frame()
+		if !tt.HasText(inlineCopy("zh-Hans", tc.helpKey)) {
+			t.Fatalf("index %d missing help text in detail view", tc.index)
+		}
+		s.Close()
+	}
+
+	// Verify standalone and sidebar readouts share the same horizontal right edge.
+	for _, index := range []int{1, 3} {
+		d := inlineReadoutDemo{}
+		tt := ui.NewTester(func(c *ui.Context) {
+			renderInlineReadout(c, index, &d, false, true)
+		}, 420, 420)
+		tt.SetLocale("en")
+		tt.Frame()
+		label, refLabel := "Change statistics", inlineCopy("en", "ReferenceStats")
+		if index == 3 {
+			label, refLabel = "Event time", inlineCopy("en", "ReferenceTime")
+		}
+		standaloneNode, ok1 := tt.AccessByRole(ui.RoleButton, label)
+		sidebarNode, ok2 := tt.AccessByRole(ui.RoleButton, refLabel)
+		if !ok1 || !ok2 {
+			t.Fatalf("index %d missing standalone (%v) or sidebar (%v) readout", index, ok1, ok2)
+		}
+		standaloneRight := standaloneNode.Bounds.X + standaloneNode.Bounds.W
+		sidebarRight := sidebarNode.Bounds.X + sidebarNode.Bounds.W
+		diff := standaloneRight - sidebarRight
+		if diff < -0.5 || diff > 0.5 {
+			t.Fatalf("index %d standalone right edge %.2f misaligned with sidebar readout %.2f", index, standaloneRight, sidebarRight)
+		}
+	}
+}
+
 func TestInlineReadoutGalleryRoutesAndVisuals(t *testing.T) {
 	for index, id := range inlineReadoutIDs {
 		e, ok := LookupCatalogPage(560 + index)

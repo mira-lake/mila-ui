@@ -24250,6 +24250,14 @@ func (msgs Messages) InlineReadoutTimeData() string {
 	return Catalog.Format(msgs.locale, "inlineReadoutTimeData", nil)
 }
 
+// InlineReadoutTimeHelp returns a localized message.
+func InlineReadoutTimeHelp() string { return In(i18n.Locale()).InlineReadoutTimeHelp() }
+
+// InlineReadoutTimeHelp returns a localized message.
+func (msgs Messages) InlineReadoutTimeHelp() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTimeHelp", nil)
+}
+
 // InlineReadoutTitle0 returns a localized message.
 func InlineReadoutTitle0() string { return In(i18n.Locale()).InlineReadoutTitle0() }
 
