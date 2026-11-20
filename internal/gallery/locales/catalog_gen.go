@@ -15606,6 +15606,14 @@ func (msgs Messages) ComposerOrchContract() string {
 	return Catalog.Format(msgs.locale, "composerOrchContract", nil)
 }
 
+// ComposerOrchControlsHeading returns a localized message.
+func ComposerOrchControlsHeading() string { return In(i18n.Locale()).ComposerOrchControlsHeading() }
+
+// ComposerOrchControlsHeading returns a localized message.
+func (msgs Messages) ComposerOrchControlsHeading() string {
+	return Catalog.Format(msgs.locale, "composerOrchControlsHeading", nil)
+}
+
 // ComposerOrchContractTitle returns a localized message.
 func ComposerOrchContractTitle() string { return In(i18n.Locale()).ComposerOrchContractTitle() }
 

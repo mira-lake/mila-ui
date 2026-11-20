@@ -7,7 +7,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
@@ -20,8 +19,6 @@ type composerWorkingSettings struct {
 	data          workingBarDemo
 	readings      []composerWorkingReading
 	order         reorderlist.State
-	open          bool
-	scroll        ui.ScrollState
 	model, effort string
 }
 
@@ -65,58 +62,50 @@ func (d *composerWorkingSettings) metrics(locale string, ref working.MetricsRef,
 			}
 		}
 	}
-	options := working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: ids}
-	if !compact {
-		options.Settings = func(working.MetricsRef, string) { d.open = true }
-	}
-	return options
+	return working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: ids}
 }
 
 func (d *composerWorkingSettings) render(c *ui.Context, tray *composerTopTray) {
 	locale := c.Locale()
 	c.Key("working-display-settings")
-	surface.Dialog(c, &d.open, surface.DialogOptions{
-		Title: composerRailCopy(locale, "WorkingHeading"), Width: 600,
-	}, func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(18).Children(func() {
-			workingSettingGroup(c, workCopy(locale, "AppearanceSettings"), func() {
-				c.Key("activity")
-				picker.Select(c, &d.data.Activity, workingAppearanceOptions(locale), picker.SelectOptions{
-					Label: workCopy(locale, "AppearanceSettings"),
-				})
-				c.Key("reduce-motion")
-				checkbox.Checkbox(c, &d.data.Reduced, checkbox.CheckboxOptions{Label: workCopy(locale, "ReduceMotion")})
+	ui.Column(c).FillWidth().MaxWidth(720).MinWidth(0).Gap(18).Children(func() {
+		workingSettingGroup(c, workCopy(locale, "AppearanceSettings"), func() {
+			c.Key("activity")
+			picker.Select(c, &d.data.Activity, workingAppearanceOptions(locale), picker.SelectOptions{
+				Label: workCopy(locale, "AppearanceSettings"),
 			})
-			workingSettingGroup(c, workCopy(locale, "DataSettings"), func() {
-				metrics := d.snapshot(locale).Metrics
-				items := make([]reorderlist.Item, 0, len(d.readings))
-				for i := range d.readings {
-					row := &d.readings[i]
-					metricIndex := slices.IndexFunc(metrics, func(metric working.Metric) bool { return metric.ID == row.id })
-					if metricIndex < 0 {
-						continue
-					}
-					label := metrics[metricIndex].Label
-					items = append(items, reorderlist.Item{
-						ID: row.id, Title: label,
-						Actions: func(c *ui.Context) {
-							c.Key("visible")
-							checkbox.Checkbox(c, &row.visible, checkbox.CheckboxOptions{
-								Label: "WorkingBar · " + label, HideLabel: true,
-							})
-						},
-					})
+			c.Key("reduce-motion")
+			checkbox.Checkbox(c, &d.data.Reduced, checkbox.CheckboxOptions{Label: workCopy(locale, "ReduceMotion")})
+		})
+		workingSettingGroup(c, workCopy(locale, "DataSettings"), func() {
+			metrics := d.snapshot(locale).Metrics
+			items := make([]reorderlist.Item, 0, len(d.readings))
+			for i := range d.readings {
+				row := &d.readings[i]
+				metricIndex := slices.IndexFunc(metrics, func(metric working.Metric) bool { return metric.ID == row.id })
+				if metricIndex < 0 {
+					continue
 				}
-				c.Key("reading-order")
-				reorderlist.List(c, &d.order, items, reorderlist.Options{
-					Label: workCopy(locale, "DataSettings"), HideNumbers: true, Compact: true,
-					OnReorder: func(m reorderlist.Move) {
-						row := d.readings[m.From]
-						d.readings = slices.Insert(slices.Delete(d.readings, m.From, m.From+1), m.To, row)
+				label := metrics[metricIndex].Label
+				items = append(items, reorderlist.Item{
+					ID: row.id, Title: label,
+					Actions: func(c *ui.Context) {
+						c.Key("visible")
+						checkbox.Checkbox(c, &row.visible, checkbox.CheckboxOptions{
+							Label: "WorkingBar · " + label, HideLabel: true,
+						})
 					},
 				})
+			}
+			c.Key("reading-order")
+			reorderlist.List(c, &d.order, items, reorderlist.Options{
+				Label: workCopy(locale, "DataSettings"), HideNumbers: true, Compact: true,
+				OnReorder: func(m reorderlist.Move) {
+					row := d.readings[m.From]
+					d.readings = slices.Insert(slices.Delete(d.readings, m.From, m.From+1), m.To, row)
+				},
 			})
-			tray.renderUtilitySettings(c, locale, false)
 		})
-	}, nil, &d.scroll)
+		tray.renderUtilitySettings(c, locale)
+	})
 }

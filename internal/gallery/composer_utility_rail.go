@@ -90,6 +90,7 @@ func (d *composerUtilityRailDemo) seed(locale string) {
 func (d *composerUtilityRailDemo) resetDemo(locale string) {
 	d.Composer.ClearDraft()
 	d.composerTopTray.reset(locale)
+	d.WorkingSettings = newComposerWorkingSettings()
 	d.ShowTaskSidebar = true
 	d.composerExecutionSettings.reset()
 	if d.Context != nil {
@@ -631,12 +632,9 @@ func (d *composerTopTray) feedback(locale string) string {
 	return composerRailCopy(locale, "FeedbackDefault")
 }
 
-func (d *composerTopTray) renderAppearanceSettings(c *ui.Context, locale string, renderPhase func()) {
+func (d *composerTopTray) renderAppearanceSettings(c *ui.Context, locale string) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-		if renderPhase != nil {
-			renderPhase()
-		}
 		c.Key("rail-act-seg")
 		segmented.Segmented(c, &d.WorkingActKey, []segmented.SegmentOption{
 			{ID: "codex", Label: composerRailCopy(locale, "ActivityCodex")},
@@ -664,7 +662,7 @@ func (d *composerTopTray) renderAppearanceSettings(c *ui.Context, locale string,
 	})
 }
 
-func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string, compact bool) {
+func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 		ui.Text(c, composerRailCopy(locale, "ConfigHeading")).
@@ -697,8 +695,7 @@ func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string, co
 		}
 		c.Key("rail-reorder-list")
 		reorderlist.List(c, &d.Reorder, items, reorderlist.Options{
-			Compact:     compact,
-			Wrap:        !compact,
+			Wrap:        true,
 			HideNumbers: true,
 			Label:       composerRailCopy(locale, "ConfigHeading"),
 			OnReorder: func(m reorderlist.Move) {
@@ -721,6 +718,7 @@ func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string, co
 func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
+	d.WorkingSettings.model, d.WorkingSettings.effort = d.Model, d.Effort
 	t := c.Theme()
 
 	status := composer.StatusIdle
@@ -780,24 +778,6 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 
 		if !compactPreview {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
-				// WorkingBar settings section
-				ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-					ui.Text(c, composerRailCopy(locale, "WorkingHeading")).
-						FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-
-					d.renderAppearanceSettings(c, locale, func() {
-						c.Key("rail-exec-seg")
-						segmented.Segmented(c, &d.WorkingExecKey, []segmented.SegmentOption{
-							{ID: "working", Label: composerRailCopy(locale, "ExecWorking")},
-							{ID: "thinking", Label: composerRailCopy(locale, "ExecThinking")},
-							{ID: "waiting", Label: composerRailCopy(locale, "ExecWaiting")},
-							{ID: "failed", Label: composerRailCopy(locale, "ExecFailed")},
-							{ID: "stopped", Label: composerRailCopy(locale, "ExecStopped")},
-						}, segmented.SegmentedOptions{})
-
-					})
-				})
-
 				// Goal & background task simulation controls
 				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
 					c.Key("rail-goal-seg")
@@ -837,8 +817,6 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 						d.resetDemo(locale)
 					})
 				})
-
-				d.renderUtilitySettings(c, locale, true)
 
 				// Shared sidebar panel mirror (proves same Tasks model works in C1/B2 ExpandableCard)
 				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
