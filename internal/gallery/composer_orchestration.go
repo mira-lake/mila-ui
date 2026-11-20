@@ -50,8 +50,13 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	d.Composer.ClearOrchestration()
 	d.Composer.ClearDraftAttachments()
 	d.Composer.ClearDraft()
+	railItems := d.RailItems
 	d.composerTopTray.reset(locale)
-	d.WorkingSettings = newComposerWorkingSettings()
+	if d.WorkingSettings == nil {
+		d.WorkingSettings = newComposerWorkingSettings()
+	} else {
+		d.RailItems = railItems
+	}
 	d.PlacementKey = "above"
 	d.composerExecutionSettings.reset()
 	d.Composer.PlanMode = true
@@ -272,17 +277,23 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 		})
 
 		if !compactPreview {
-			d.WorkingSettings.render(c, &d.composerTopTray)
 			// Interactive workbench controls row
 			c.Key("orch-controls")
 			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Gap(8).Radius(10).
 				Background(t.Surface).Border(1, t.Border.Alpha(.65)).Children(func() {
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-					c.Key("working-settings")
-					button.Button(c, composerRailCopy(locale, "WorkingHeading"), button.ButtonOptions{
-						Icon: icons.Settings(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(func() { d.WorkingSettings.open = true })
+				ui.Text(c, composerOrchCopy(locale, "ControlsHeading")).Role(ui.RoleHeading).
+					FontSize(theme.FontBody).FontWeight(600)
+				c.Key("working-phase")
+				segmented.Segmented(c, &d.WorkingExecKey, []segmented.SegmentOption{
+					{ID: "working", Label: workCopy(locale, "Running")},
+					{ID: "thinking", Label: workCopy(locale, "Thinking")},
+					{ID: "waiting", Label: workCopy(locale, "Waiting")},
+					{ID: "completed", Label: workCopy(locale, "Completed")},
+					{ID: "stopped", Label: workCopy(locale, "Stopped")},
+					{ID: "failed", Label: workCopy(locale, "Failed")},
+				}, segmented.SegmentedOptions{Label: workCopy(locale, "ExecutionSettings"), Size: button.Small})
 
+				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 					c.Key("placement-seg")
 					segmented.Segmented(c, &d.PlacementKey, []segmented.SegmentOption{
 						{ID: "above", Label: composerOrchCopy(locale, "PlacementAbove")},
@@ -434,6 +445,13 @@ func (s *State) composerOrchestrationSections() []documentSection {
 					renderComposerOrchestration(c, d, false)
 				},
 			})
+		}},
+		{ID: "working-settings", Title: composerRailCopy(s.locale, "WorkingHeading"), Body: func(c *ui.Context, _ float32) {
+			if s.Browser.ModuleStageOnly {
+				ui.Text(c, composerRailCopy(c.Locale(), "WorkingHeading")).Role(ui.RoleHeading).
+					FontSize(theme.FontSection).FontWeight(600)
+			}
+			d.WorkingSettings.render(c, &d.composerTopTray)
 		}},
 		{ID: "contract", Title: composerOrchCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
 			ui.Text(c, composerOrchCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)

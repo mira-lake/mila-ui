@@ -5630,6 +5630,7 @@
   "composerOrchBtnDispatch": "模拟本轮完成",
   "composerOrchBtnReset": "重置演示",
   "composerOrchContract": "方案 B（OrchestrationAboveTopTray）将编排轨放在 WorkingBar 上方；方案 A（OrchestrationInsideCardTop）将编排轨放在卡片顶部。底栏右侧固定容量环、模型和发送按钮，左侧横向滚动展示草稿芯片，并提供发送范围选择。撤回修改时保留原槽位，队首撤回会暂停派发。按 Enter 保存或 Esc 取消，都会恢复暂存的草稿。持久化与派发由宿主负责。",
+  "composerOrchControlsHeading": "输入编排调试",
   "composerOrchContractTitle": "编排与零丢失暂存合同",
   "composerOrchDescription": "在 Agent 思考或流式输出期间，不顶飞 WorkingBar、不挤压主输入区，横向编排后续多轮指令。悬停任意方块可只读预览全文并直接点击行内微操（⚡ 立即补充、↩ 撤回修改、⫘ 拆分、× 删除）；拖到缝隙调整顺序，拖到方块中心自动合并；在草稿有字时点 ↩ 撤回修改，原草稿自动暂存，按 Enter 归位或 Esc 取消即无缝还原。",
   "composerOrchFeedbackAddAtt": "已向紧凑工具栏添加草稿附件：{name}。",

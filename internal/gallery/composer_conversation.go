@@ -323,8 +323,8 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 		Title: composerRailCopy(locale, "WorkingHeading"), Width: 560,
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
-			d.tray.renderAppearanceSettings(c, locale, nil)
-			d.tray.renderUtilitySettings(c, locale, false)
+			d.tray.renderAppearanceSettings(c, locale)
+			d.tray.renderUtilitySettings(c, locale)
 		})
 	}, nil, &d.traySettingsScroll)
 }

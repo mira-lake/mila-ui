@@ -563,7 +563,11 @@ func TestComposerOrchestrationWorkingSettings(t *testing.T) {
 		t.Fatal("the narrow WorkingBar lost its full round details")
 	}
 	tt.Key(0, ui.KeyEscape)
-	clickOriginalSize(t, tt, "WorkingBar settings")
+	if !tt.HasText("Orchestration controls") || !tt.HasText("WorkingBar settings") {
+		t.Fatal("the two sections should be present directly on the page")
+	}
+	s.documentState().Pending = "working-settings"
+	tt.Frame()
 	clickOriginalSize(t, tt, "Elapsed, item 1 of 12")
 	tt.Key(0, ui.KeyDown)
 	clickOriginalSize(t, tt, "WorkingBar · Output speed")
@@ -676,6 +680,13 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 	}
 	if s.Composers.UtilityRailModule.GoalStatusKey == "inactive" {
 		t.Fatal("expected UtilityRailForm and UtilityRailModule owners to stay isolated")
+	}
+	if tt.HasText("WorkingBar settings") {
+		t.Fatal("Composer-07 should showcase the tray without duplicating the settings")
+	}
+	clickOriginalSize(t, tt, "Details")
+	if !tt.HasText("Token breakdown") {
+		t.Fatal("Composer-07 should use the same full WorkingBar details as Composer-06")
 	}
 
 	// Verify independent Preview owner renders cleanly in browserPreview.

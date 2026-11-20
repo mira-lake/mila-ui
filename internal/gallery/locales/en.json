@@ -2324,6 +2324,7 @@
   "composerOrchBtnDispatch": "Complete Turn",
   "composerOrchBtnReset": "Reset",
   "composerOrchContract": "above-tray placement (OrchestrationAboveTopTray) places the queue above WorkingBar. in-card placement (OrchestrationInsideCardTop) places it inside the card. The bottom toolbar keeps context, model, and send controls on the right, with scrollable draft chips and the send scope on the left. Checking out a block holds its slot and pauses dispatch at the head. Enter saves the edit and Esc cancels it. Both restore the stashed draft. Persistence and turn dispatch stay host-owned.",
+  "composerOrchControlsHeading": "Orchestration controls",
   "composerOrchContractTitle": "Orchestration & Zero-Loss Checkout Contract",
   "composerOrchDescription": "Orchestrate multi-turn follow-ups while the agent is streaming without shifting WorkingBar or shrinking typing space. Hover any block to read full content and click inline actions (⚡ immediate steer, ↩ withdraw to edit, ⫘ split, × remove); drag onto edges to reorder or onto a turn core to merge; click ↩ while holding a draft to see automatic draft stashing and seamless restoration on Enter or Esc.",
   "composerOrchFeedbackAddAtt": "Added draft attachment {name} to compact toolbar dock.",
