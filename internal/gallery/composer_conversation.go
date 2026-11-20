@@ -324,7 +324,7 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
 			d.tray.renderAppearanceSettings(c, locale, nil)
-			d.tray.renderUtilitySettings(c, locale)
+			d.tray.renderUtilitySettings(c, locale, false)
 		})
 	}, nil, &d.traySettingsScroll)
 }

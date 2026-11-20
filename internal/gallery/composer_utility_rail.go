@@ -661,7 +661,7 @@ func (d *composerTopTray) renderAppearanceSettings(c *ui.Context, locale string,
 	})
 }
 
-func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
+func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string, compact bool) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 		ui.Text(c, composerRailCopy(locale, "ConfigHeading")).
@@ -670,11 +670,10 @@ func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
 		for i := range d.RailItems {
 			idx := i
 			entry := d.RailItems[idx]
-			title, detail, icon := d.itemMeta(locale, entry.ID)
+			title, _, icon := d.itemMeta(locale, entry.ID)
 			items[idx] = reorderlist.Item{
 				ID:     entry.ID,
 				Title:  title,
-				Detail: detail,
 				Icon:   icon,
 				Actions: func(c *ui.Context) {
 					c.Key("rail-mode-" + entry.ID)
@@ -695,7 +694,8 @@ func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
 		}
 		c.Key("rail-reorder-list")
 		reorderlist.List(c, &d.Reorder, items, reorderlist.Options{
-			Compact:     true,
+			Compact:     compact,
+			Wrap:        !compact,
 			HideNumbers: true,
 			Label:       composerRailCopy(locale, "ConfigHeading"),
 			OnReorder: func(m reorderlist.Move) {
@@ -835,7 +835,7 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 					})
 				})
 
-				d.renderUtilitySettings(c, locale)
+				d.renderUtilitySettings(c, locale, true)
 
 				// Shared sidebar panel mirror (proves same Tasks model works in C1/B2 ExpandableCard)
 				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
