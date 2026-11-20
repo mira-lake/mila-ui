@@ -107,9 +107,9 @@ func (s *State) buttonSections(kind string) []documentSection {
 	switch kind {
 	case "button":
 		sections = []documentSection{
-			spec("button-faces", galleryText(s.locale, "buttonSections01"), galleryText(s.locale, "buttonSections02"), buttonCode("faces"), renderButtonFaces, true),
-			spec("button-sizes", galleryText(s.locale, "buttonSections03"), galleryText(s.locale, "buttonSections04"), buttonCode("sizes"), renderButtonSizes, false),
-			spec("button-disabled", galleryText(s.locale, "buttonSections05"), galleryText(s.locale, "buttonSections06"), buttonCode("disabled"), func(c *ui.Context, d *buttonExample) {
+			spec("button-faces", galleryText(s.locale, "buttonSections01"), galleryText(s.locale, "buttonSections02"), buttonCode("faces", s.locale), renderButtonFaces, true),
+			spec("button-sizes", galleryText(s.locale, "buttonSections03"), galleryText(s.locale, "buttonSections04"), buttonCode("sizes", s.locale), renderButtonSizes, false),
+			spec("button-disabled", galleryText(s.locale, "buttonSections05"), galleryText(s.locale, "buttonSections06"), buttonCode("disabled", s.locale), func(c *ui.Context, d *buttonExample) {
 				uibutton.Button(c, galleryText(c.Locale(), "buttonSections07"), uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Disabled: true}})
 			}, false),
 		}

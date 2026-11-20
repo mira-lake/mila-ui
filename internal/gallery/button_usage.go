@@ -1,41 +1,53 @@
 package gallery
 
+import "fmt"
+
 // Every excerpt names the actual public composition used by its specimen.
 // State and callbacks below belong to the consuming host, not demo tools.
-func buttonCode(id string) string {
+func buttonCode(id string, lang ...string) string {
+	language := exampleLocale(lang)
 	base := `// c.Key supplies stable identity; callbacks belong to the host.
 `
 	switch id {
 	case "faces":
-		return base + `for i, action := range []struct {
+		return base + fmt.Sprintf(`for i, action := range []struct {
     label string
     variant button.Variant
     run func()
 }{
-    {"保存", button.Primary, save},
-    {"取消", button.Neutral, cancel},
-    {"稍后处理", button.Quiet, deferAction},
-    {"移除", button.Danger, remove},
+    {%q, button.Primary, save},
+    {%q, button.Neutral, cancel},
+    {%q, button.Quiet, deferAction},
+    {%q, button.Danger, remove},
 } {
     c.Key(i)
     button.Button(c, action.label, button.ButtonOptions{
         Style: button.ButtonStyle{Variant: action.variant, Disabled: disabled},
     }).OnClick(action.run)
-}`
+}`,
+			galleryText(language, "renderButtonFaces01"),
+			galleryText(language, "renderButtonFaces02"),
+			galleryText(language, "renderButtonFaces03"),
+			galleryText(language, "renderButtonFaces04"),
+		)
 	case "sizes":
-		return `for i, item := range []struct { label string; size button.Size }{
-    {"紧凑", button.Small}, {"标准", button.Medium}, {"宽松", button.Large},
+		return fmt.Sprintf(`for i, item := range []struct { label string; size button.Size }{
+    {%q, button.Small}, {%q, button.Medium}, {%q, button.Large},
 } {
     c.Key(i)
     button.Button(c, item.label, button.ButtonOptions{
         Style: button.ButtonStyle{Size: item.size},
     }).OnClick(run)
-}`
+}`,
+			galleryText(language, "renderButtonSizes01"),
+			galleryText(language, "renderButtonSizes02"),
+			galleryText(language, "renderButtonSizes03"),
+		)
 	case "disabled":
-		return `c.Key("unavailable")
-button.Button(c, "暂不可保存", button.ButtonOptions{
+		return fmt.Sprintf(`c.Key("unavailable")
+button.Button(c, %q, button.ButtonOptions{
     Style: button.ButtonStyle{Disabled: true},
-})`
+})`, galleryText(language, "buttonSections07"))
 	case "leading":
 		return `c.Key("add-project")
 button.Button(c, "添加项目", button.ButtonOptions{

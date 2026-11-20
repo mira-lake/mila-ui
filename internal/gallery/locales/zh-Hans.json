@@ -3992,7 +3992,7 @@
   "buttonMenu03": "归档",
   "buttonMenu04": "已选择“{action}”；仅记录本地示例意图。",
   "buttonSections01": "动作层级",
-  "buttonSections02": "用文字清楚表达动作。主要动作、普通动作、轻操作和危险动作分别展示。",
+  "buttonSections02": "按视觉权重安排操作：主要突出核心提交，普通承接并列选择，轻量保持低干扰，危险提示不可逆移除。",
   "buttonSections03": "尺寸",
   "buttonSections04": "紧凑、标准和宽松三种高度；同一行的图标与文字沿用对应尺度。",
   "buttonSections05": "禁用",
