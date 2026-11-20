@@ -239,3 +239,12 @@ func FloatingBorderColor(t *ui.Theme) ui.Color {
 	}
 	return t.Border.Alpha(.65)
 }
+
+// PopupHighlightColor returns the active row face for pointer and keyboard
+// navigation on a floating surface.
+func PopupHighlightColor(t *ui.Theme) ui.Color {
+	if ModeOf(t) == AppearanceBlack {
+		return ui.Hex("#5c5c5c")
+	}
+	return t.SurfaceHover
+}

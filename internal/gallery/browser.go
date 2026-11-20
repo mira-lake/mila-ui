@@ -413,9 +413,10 @@ func (s *State) browserView(c *ui.Context) {
 				if strings.HasPrefix(c.Locale(), "en") {
 					language = "English"
 				}
-				languagePicker := ui.Select(c, &language, []string{"简体中文", "English"}).Width(96).MinWidth(0).Height(28)
+				languagePicker := ui.Select(c, &language, []string{"简体中文", "English"}).
+					Width(96).MinWidth(0).Height(28).Padding(0, 10).Gap(4).Shrink(0)
 				if narrow {
-					languagePicker.Width(80).Padding(0, 3).Gap(2).Shrink(0)
+					languagePicker.Width(80).Padding(0, 3).Gap(2)
 					if language == "English" {
 						languagePicker.Width(73)
 					}
