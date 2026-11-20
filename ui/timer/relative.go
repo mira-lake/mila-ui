@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -142,8 +143,8 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 		if note != "" {
 			ui.Text(c, note).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		}
-		button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Time.IsZero()}}).
-			AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(date) })
+		button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.ButtonOptions{Icon: icons.Copy(), Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: o.Time.IsZero()}}).
+			Margin(2, 0, 0, 0).AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(date) })
 	})
 	return root
 }

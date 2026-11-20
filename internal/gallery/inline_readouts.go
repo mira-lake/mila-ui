@@ -125,7 +125,11 @@ func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact
 			o.Label = label
 			return timer.RelativeTime(c, o)
 		}
-		ui.Row(c.Key("standalone")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+		standalone := ui.Row(c.Key("standalone")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(12)
+		if !compact {
+			standalone.Padding(0, 13)
+		}
+		standalone.Children(func() {
 			if !compact {
 				ui.Text(c, inlineCopy(c.Locale(), "Standalone")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
 			}
@@ -138,7 +142,7 @@ func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact
 			primary(c.Key("primary"))
 			return
 		}
-		ui.Column(c.Key("sidebar")).FillWidth().MinWidth(0).Padding(8).Gap(4).Radius(8).
+		ui.Column(c.Key("sidebar")).FillWidth().MinWidth(0).Padding(8, 12).Gap(4).Radius(8).
 			Border(1, c.Theme().Border.Alpha(.6)).Background(c.Theme().Background).Children(func() {
 			if index == 4 {
 				o := d.eventTime(index, now)
@@ -191,12 +195,12 @@ func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact
 }
 
 func inlineReadoutRow(c *ui.Context, name string, action func(), trailing func(*ui.Context)) {
-	ui.Row(c).FillWidth().MinWidth(0).MinHeight(28).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(30).Gap(12).AlignItems(ui.Center).Children(func() {
 		if action != nil {
 			b := button.StyleButton(c, ui.ButtonBase(c.Key("original-item")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
 				Width(0).Grow(1).MinWidth(0).Padding(0).Justify(ui.Start).Label(name).Tooltip(name)
 			b.Children(func() {
-				ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).AccessHidden(true)
+				ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).FontWeight(400).AccessHidden(true)
 			})
 			b.OnClick(action)
 		} else {
@@ -243,7 +247,13 @@ func (s *State) inlineReadoutSections(index int) []documentSection {
 		d = &s.InlineReadouts.Modules[index]
 	}
 	return []documentSection{{ID: "usage", Title: inlineCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-		ui.Text(c, inlineCopy(c.Locale(), "Help")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+		if !s.Browser.ModuleStageOnly {
+			helpKey := "Help"
+			if index >= 3 {
+				helpKey = "TimeHelp"
+			}
+			ui.Text(c, inlineCopy(c.Locale(), helpKey)).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+		}
 		code := ""
 		if index < 3 {
 			o := d.statistics()
