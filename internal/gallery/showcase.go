@@ -51,7 +51,7 @@ func (s *State) View(c *ui.Context) {
 			if s.PreviewVersion != "" {
 				ui.Text(c, s.PreviewVersion).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}
-			s.appearancePicker(c, false)
+			s.appearanceSegments(c, w)
 		})
 		remaining := max(float32(0), h-showcaseToolbarHeight)
 		c.Key("showcase-catalog")

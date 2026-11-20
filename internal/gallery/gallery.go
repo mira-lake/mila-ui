@@ -58,6 +58,7 @@ type State struct {
 
 	fontFamily              string
 	Appearance              *theme.Appearance
+	appearanceSelection     theme.AppearanceMode
 	Dark                    bool
 	Page                    int
 	Size                    button.Size
@@ -168,11 +169,10 @@ func New() *State {
 		AITodo:          todoDemo{completed: 1},
 		AITodoModule:    todoDemo{completed: 1},
 		AITodoPreview:   todoDemo{completed: 1},
-		Appearance:      theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
 		Scroll:          make([]ui.ScrollState, len(pageNames)),
-		Dark:            true,
 		Last:            "尚未触发示例动作",
 	}
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 	s.ThreadInfoNavigate = func(code string) {
 		if entry, ok := LookupCatalogCode(code); ok {
 			s.browserNavigate(entry.Index, "~")
@@ -195,7 +195,8 @@ func (s *State) AdoptAppearance(a *theme.Appearance) {
 	}
 	s.Appearance = a
 	s.Dark = a.Theme.Dark
-	s.RadioCards.Forms[6].Mode = theme.ModeOf(a.Theme)
+	s.appearanceSelection = theme.ModeOf(a.Theme)
+	s.RadioCards.Forms[6].Mode = s.appearanceSelection
 }
 
 // pageNames is a derived compatibility view for indexed entries.

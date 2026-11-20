@@ -408,7 +408,7 @@ func (s *State) browserView(c *ui.Context) {
 					action(c, "browser-home", galleryText(c.Locale(), "shellLibrary"), button.ButtonStyle{Variant: button.Quiet}, func() { s.browserNavigate(-1, "~") })
 				}
 				if !narrow {
-					s.browserSearch(c)
+					s.browserSearch(c).MinWidth(328)
 				}
 				ui.Box(c).Grow(1)
 				if !narrow && s.PreviewVersion != "" {
@@ -437,7 +437,7 @@ func (s *State) browserView(c *ui.Context) {
 						s.setLocale(tag)
 					}
 				})
-				s.appearancePicker(c, narrow)
+				s.appearanceSegments(c, workspaceWidth)
 			})
 		})
 		ui.Row(c).Width(workspaceWidth).Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
@@ -553,7 +553,7 @@ func (s *State) browserView(c *ui.Context) {
 	})
 }
 
-func (s *State) browserSearch(c *ui.Context) {
+func (s *State) browserSearch(c *ui.Context) ui.Element {
 	c.Key("catalog-search")
 	changed := func() {
 		s.Recorders.stopMicrophones()
@@ -590,6 +590,7 @@ func (s *State) browserSearch(c *ui.Context) {
 	if frame.FocusWithin() {
 		frame.BorderColor(c.Theme().Focus)
 	}
+	return frame
 }
 
 func (s *State) browserCatalogToolbar(c *ui.Context) {

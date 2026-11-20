@@ -36,9 +36,9 @@ func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 				if d.Value == "中文 draft" {
 					t.Fatal("translation reset native undo")
 				}
-				appearance, ok := tt.AccessByRole(ui.RolePopUpButton, "Appearance")
 				wantAppearance := map[bool]string{true: "Dark Side of the Moon", false: "Bright Side of the Moon"}[dark]
-				if !ok || appearance.Value != wantAppearance {
+				appearance, ok := tt.AccessByRole(ui.RoleRadio, wantAppearance)
+				if !ok || !appearance.Checked {
 					t.Fatalf("localized toolbar appearance = %+v, want %q", appearance, wantAppearance)
 				}
 				for _, label := range []string{"Language", "Appearance"} {

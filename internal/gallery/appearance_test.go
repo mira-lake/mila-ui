@@ -5,76 +5,135 @@ import (
 	"image/color"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestGalleryAppearancePickerAdoptsAndRetainsAllThreeModes(t *testing.T) {
-	for _, width := range []int{360, 1440} {
+func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
+	if err := galleryfont.Register(); err != nil {
+		t.Fatal(err)
+	}
+	modes := []struct {
+		mode theme.AppearanceMode
+		key  string
+		face color.RGBA
+	}{
+		{theme.AppearanceLight, "shellLight", color.RGBA{247, 246, 242, 255}},
+		{theme.AppearanceDark, "shellDark", color.RGBA{30, 30, 28, 255}},
+		{theme.AppearanceBlack, "shellBlack", color.RGBA{0, 0, 0, 255}},
+	}
+	for _, width := range []int{360, 900, 1280, 1440} {
 		for _, locale := range []string{"zh-Hans", "en"} {
 			t.Run(fmt.Sprintf("%d/%s", width, locale), func(t *testing.T) {
 				s := New()
 				defer s.Close()
-				s.ComponentsOnly = true
-				s.RestoreBrowserLocation("#components/Button-01")
+				s.ComponentsOnly, s.PreviewVersion = true, "build-123"
+				s.ConfigureTypeface(galleryfont.Family)
+				s.ConfigureLanguage(func(string) {})
+				s.RestoreBrowserLocation("#components")
 				tt := ui.NewTester(s.View, width, 900)
 				tt.SetLocale(locale)
-
 				label := func(key string) string { return galleryText(locale, key) }
-				assertMode := func(want theme.AppearanceMode, textKey string, canvas color.RGBA) {
+				radio := func(i int) ui.AccessInfo {
 					t.Helper()
-					trigger, ok := tt.AccessByRole(ui.RolePopUpButton, label("shellAppearance"))
-					if !ok || trigger.Value != label(textKey) || trigger.Expanded ||
-						trigger.Bounds.W < 45 || trigger.Bounds.X+trigger.Bounds.W > float32(width) {
-						t.Fatalf("appearance trigger at %d: %+v", width, trigger)
+					info, ok := tt.AccessByRole(ui.RoleRadio, label(modes[i].key))
+					if !ok {
+						t.Fatalf("missing theme segment %q", label(modes[i].key))
 					}
-					if got := tt.Image().RGBAAt(width-2, 50); got != canvas {
-						t.Errorf("%s painted canvas = %v, want %v", want, got, canvas)
+					return info
+				}
+				assertMode := func(selected int) {
+					t.Helper()
+					want := modes[selected]
+					group, ok := tt.AccessByRole(ui.RoleRadioGroup, label("shellAppearance"))
+					if !ok || !group.Horizontal || group.Bounds.Y+group.Bounds.H > browserToolbarHeight {
+						t.Fatalf("missing horizontal appearance group in toolbar: %+v", group)
 					}
-					if theme.ModeOf(s.Appearance.Theme) != want || s.RadioCards.Forms[6].Mode != want ||
-						s.Dark != (want != theme.AppearanceLight) {
-						t.Fatalf("window and Appearance Cards disagree with %s", want)
+					language, ok := tt.AccessByRole(ui.RolePopUpButton, label("shellLanguage"))
+					if !ok || language.Bounds.X < 0 || language.Bounds.X+language.Bounds.W > group.Bounds.X {
+						t.Fatalf("language selector overlaps appearance: %+v", language)
+					}
+					previousRight := language.Bounds.X + language.Bounds.W
+					for i := range modes {
+						item := radio(i)
+						b := item.Bounds
+						if item.Checked != (i == selected) || b.X < previousRight ||
+							b.X+b.W > float32(width) || b.Y+b.H > browserToolbarHeight ||
+							b.W < 28 || b.H < 28 || b.H > 32 || b.Y != radio(0).Bounds.Y {
+							t.Fatalf("theme segment %q at %d: %+v", item.Name, width, item)
+						}
+						previousRight = b.X + b.W
+					}
+					if theme.ModeOf(s.Appearance.Theme) != want.mode || s.RadioCards.Forms[6].Mode != want.mode ||
+						s.Dark != (want.mode != theme.AppearanceLight) {
+						t.Fatalf("window and Appearance Cards disagree with %s", want.mode)
+					}
+					if got := tt.Image().RGBAAt(width-2, 2); got != want.face {
+						t.Errorf("%s painted canvas = %v, want %v", want.mode, got, want.face)
+					}
+				}
+				if width == 360 {
+					menu, ok := tt.AccessByRole(ui.RoleButton, label("shellDirectory"))
+					if !ok || menu.Bounds.W < 28 || menu.Bounds.X+menu.Bounds.W > radio(0).Bounds.X {
+						t.Fatalf("clipped or overlapping navigation menu: %+v", menu)
+					}
+				} else {
+					search, ok := tt.AccessByRole(ui.RoleTextField, label("shellSearchLabel"))
+					if !ok || search.Bounds.W < 306 {
+						t.Fatalf("desktop search lacks room: %+v", search)
 					}
 				}
 
-				dark := color.RGBA{30, 30, 28, 255}
-				light := color.RGBA{247, 246, 242, 255}
-				black := color.RGBA{0, 0, 0, 255}
-				assertMode(theme.AppearanceDark, "shellDark", dark)
-				mustClick(t, tt, label("shellAppearance"))
-				for _, key := range []string{"shellLight", "shellDark", "shellBlack"} {
-					option, ok := tt.AccessByRole(ui.RoleOption, label(key))
-					if !ok || option.Bounds.W <= 0 || option.Bounds.X < 0 ||
-						option.Bounds.X+option.Bounds.W > float32(width) {
-						t.Errorf("option %s missing or clipped: %+v", label(key), option)
-					}
+				assertMode(1)
+				for _, i := range []int{0, 2, 1} {
+					b := radio(i).Bounds
+					tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+					assertMode(i)
 				}
-				tt.Key(0, ui.KeyEnd)
-				tt.Key(0, ui.KeyEnter)
-				assertMode(theme.AppearanceBlack, "shellBlack", black)
-				mustClick(t, tt, label("shellAppearance"))
-				mustClick(t, tt, label("shellLight"))
-				assertMode(theme.AppearanceLight, "shellLight", light)
+				tt.Key(ui.Shift, ui.KeyTab)
+				if !tt.Focused(label("shellLanguage")) {
+					t.Fatal("Shift+Tab did not leave the appearance group")
+				}
+				tt.Key(0, ui.KeyTab)
+				if !radio(1).Focused {
+					t.Fatal("Tab did not enter at the active appearance")
+				}
+				tt.Key(0, ui.KeyRight)
+				assertMode(2)
+				if !radio(2).Focused {
+					t.Fatal("Right did not focus the newly selected appearance")
+				}
+				tt.Key(0, ui.KeyTab)
+				if radio(0).Focused || radio(1).Focused || radio(2).Focused {
+					t.Fatal("Tab did not leave the appearance group")
+				}
 
 				entry, _ := LookupCatalogCode("AppearanceCards-01")
 				s.browserNavigate(entry.Index, "~")
 				tt.Frame()
-				current, ok := tt.AccessByRole(ui.RoleRadio, label("shellLight"))
-				if !ok || !current.Checked {
-					t.Fatalf("Appearance Cards did not reflect the toolbar choice: %+v", current)
+				assertMode(2)
+				// MyGo's accessibility lookup returns the first named radio.
+				// Tab to the selected card with the same name below the toolbar.
+				for range 40 {
+					tt.Key(0, ui.KeyTab)
+					if tt.Focused(label("shellBlack")) && !radio(2).Focused {
+						break
+					}
 				}
-				mustClick(t, tt, label("shellBlack"))
-				assertMode(theme.AppearanceBlack, "shellBlack", black)
+				if !tt.Focused(label("shellBlack")) || radio(2).Focused {
+					t.Fatal("Appearance Cards did not offer a Tab stop on the adopted mode")
+				}
+				tt.Key(0, ui.KeyHome)
+				assertMode(0)
 				s.BrowserBack()
 				tt.Frame()
-				if s.BrowserLocation() != "#components/Button-01" {
+				if s.BrowserLocation() != "#components" {
 					t.Fatalf("Back returned to %s", s.BrowserLocation())
 				}
-				assertMode(theme.AppearanceBlack, "shellBlack", black)
-				mustClick(t, tt, label("shellAppearance"))
-				mustClick(t, tt, label("shellDark"))
-				assertMode(theme.AppearanceDark, "shellDark", dark)
+				assertMode(0)
 			})
 		}
 	}
@@ -128,16 +187,26 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	assertPixel(x, y+4, black)
 	tt.Key(0, ui.KeyEscape)
 
-	mustClick(t, tt, "Appearance")
-	option, ok := tt.AccessByRole(ui.RoleOption, "Bright Side of the Moon")
-	if !ok {
-		t.Fatal("missing actual appearance popup")
+	tt.Advance(time.Second)
+	selected, ok := tt.AccessByRole(ui.RoleRadio, "Pure Black (OLED)")
+	if !ok || !selected.Checked {
+		t.Fatal("missing selected OLED segment")
 	}
-	// The first row is inset by the minimal popup's padding plus its border.
-	x, y = int(option.Bounds.X+option.Bounds.W/2), int(option.Bounds.Y)-6
-	assertPixel(x, y, border)
-	assertPixel(x, y+4, black)
-	tt.Key(0, ui.KeyEscape)
+	resting, ok := tt.AccessByRole(ui.RoleRadio, "Bright Side of the Moon")
+	if !ok || resting.Checked {
+		t.Fatal("missing unselected light segment")
+	}
+	for _, item := range []ui.AccessInfo{selected, resting} {
+		b := item.Bounds
+		x, y := int(b.X+b.W/2), int(math.Round(float64(b.Y)))
+		assertPixel(x, y+3, black)
+		edge := black
+		if item.Checked {
+			muted := s.Appearance.Theme.TextMuted
+			edge = color.RGBA{muted.R, muted.G, muted.B, muted.A}
+		}
+		assertPixel(x, y, edge)
+	}
 
 	s.RestoreBrowserLocation("#components/Menu-01")
 	tt.Frame()
@@ -151,7 +220,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	assertPixel(x, y+3, black)
 }
 
-func TestGalleryPopupHighlightFollowsKeyboardAndPointer(t *testing.T) {
+func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			s := New()
@@ -204,23 +273,6 @@ func TestGalleryPopupHighlightFollowsKeyboardAndPointer(t *testing.T) {
 			checkRow(ui.RoleMenuItem, "Export session", true)
 			checkRow(ui.RoleMenuItem, "Rename", false)
 			tt.Key(0, ui.KeyEscape)
-
-			mustClick(t, tt, "Appearance")
-			tt.Key(0, ui.KeyHome)
-			bright := "Bright Side of the Moon"
-			brightRow := checkRow(ui.RoleOption, bright, true).Bounds
-			oled := "Pure Black (OLED)"
-			if black && !checkRow(ui.RoleOption, oled, false).Selected {
-				t.Fatal("moving the highlight removed the current appearance mark")
-			}
-			tt.Key(0, ui.KeyEnd)
-			checkRow(ui.RoleOption, oled, true)
-			tt.Move(brightRow.X+brightRow.W-34, brightRow.Y+brightRow.H/2)
-			checkRow(ui.RoleOption, bright, true)
-			tt.Key(0, ui.KeyEscape)
-			if theme.ModeOf(s.Appearance.Theme) != mode {
-				t.Fatal("highlighting another option changed the adopted mode")
-			}
 		})
 	}
 }
