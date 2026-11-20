@@ -198,6 +198,7 @@ type State struct {
 	viewerEpoch         uint64
 
 	orchestration      composercore.OrchestrationQueue
+	orchestrationFiles *dropzone.State
 	orchMoreOpen       bool
 	orchSelectedIDs    map[string]bool
 	orchHoveredID      string
@@ -286,6 +287,8 @@ func (s *State) Close() {
 	s.refs = nil
 	s.selectedCommand = nil
 	s.orchMoreOpen = false
+	s.orchestration = composercore.OrchestrationQueue{}
+	s.orchestrationFiles = nil
 	s.orchSelectedIDs = nil
 	s.orchHoveredID = ""
 	s.orchPreview = orchPreviewState{}

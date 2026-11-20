@@ -23,13 +23,7 @@ type composerToolbarDemo struct {
 	Composer composer.State
 	Context  *meter.ContextCapacityState
 
-	Provider        string
-	Permission      string
-	Model           string
-	Effort          string
-	Speed           string
-	Fast            bool
-	Favorites       map[string]bool
+	composerExecutionSettings
 	WidthKey        string
 	WebSearch       bool
 	BrowserTools    bool
@@ -44,6 +38,16 @@ type composerToolbarDemo struct {
 	LastAction      string
 	LastDetail      string
 	Seeded          bool
+}
+
+type composerExecutionSettings struct {
+	Provider   string
+	Permission string
+	Model      string
+	Effort     string
+	Speed      string
+	Fast       bool
+	Favorites  map[string]bool
 }
 
 func (d *composerToolbarDemo) close() {
@@ -62,19 +66,7 @@ func (d *composerToolbarDemo) seed(locale string) {
 		return
 	}
 	d.Seeded = true
-	d.Provider = "codex"
-	d.Permission = "auto-review"
-	d.Model = "gpt-6.2-sol"
-	d.Effort = "xhigh"
-	d.Speed = "standard"
-	d.Fast = false
-	d.Favorites = map[string]bool{
-		"gpt-6.2-sol":        true,
-		"claude-opus-5-5":    true,
-		"gu/gemini-4-neon":   true,
-		"gu/gemini-4-carbon": true,
-		"kimi-code/k3.1-pro": true,
-	}
+	d.composerExecutionSettings.reset()
 	d.WidthKey = "regular"
 	d.WebSearch = true
 	d.Composer.PinnedActions = []string{"web"}
@@ -547,86 +539,79 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 	}
 }
 
-func (d *composerToolbarDemo) executionOptions(locale string) composer.ExecutionOptions {
+func (d *composerExecutionSettings) reset() {
+	*d = composerExecutionSettings{
+		Provider: "codex", Permission: "auto-review", Model: "gpt-6.2-sol",
+		Effort: "xhigh", Speed: "standard", Favorites: map[string]bool{
+			"gpt-6.2-sol": true, "claude-opus-5-5": true,
+			"gu/gemini-4-neon": true, "gu/gemini-4-carbon": true, "kimi-code/k3.1-pro": true,
+		},
+	}
+}
+
+func (d *composerExecutionSettings) options(locale string, onChange func(string, string, string)) composer.ExecutionOptions {
 	models := composerToolbarExecutionModels(locale, d.Favorites)
 	syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
-
+	changed := func(field, label, value string) {
+		if onChange != nil {
+			onChange(field, label, value)
+		}
+	}
 	return composer.ExecutionOptions{
-		Providers:  composerToolbarExecutionProviders(locale),
-		ProviderID: d.Provider,
+		Providers: composerToolbarExecutionProviders(locale), ProviderID: d.Provider,
 		OnProviderChange: func(id string) {
 			d.Provider = id
-			d.LastAction = "provider"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldProvider"),
-				"value": id,
-			})
+			changed("provider", composerToolbarCopy(locale, "FieldProvider"), id)
 		},
-		Models:  models,
-		ModelID: d.Model,
+		Models: models, ModelID: d.Model,
 		OnModelChange: func(id string) {
 			d.Model = id
 			syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
-			d.LastAction = "model"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldModel"),
-				"value": id,
-			})
+			changed("model", composerToolbarCopy(locale, "FieldModel"), id)
 		},
 		OnToggleFavorite: func(modelID string) {
-			if d.Favorites == nil {
-				d.Favorites = map[string]bool{}
-			}
 			d.Favorites[modelID] = !d.Favorites[modelID]
 		},
 		Effort: d.Effort,
 		OnEffortChange: func(id string) {
 			d.Effort = id
-			d.LastAction = "effort"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldEffort"),
-				"value": id,
-			})
+			changed("effort", composerToolbarCopy(locale, "FieldEffort"), id)
 		},
 		Speed: d.Speed,
 		OnSpeedChange: func(id string) {
 			d.Speed = id
 			d.Fast = id != "standard"
-			d.LastAction = "speed"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": modelSelectorCopy(locale, "FieldSpeed"),
-				"value": id,
-			})
+			changed("speed", modelSelectorCopy(locale, "FieldSpeed"), id)
 		},
 		Fast: d.Fast,
 		OnFastChange: func(on bool) {
 			d.Fast = on
+			value := composerToolbarCopy(locale, "FastOff")
 			if !on {
 				d.Speed = "standard"
-			} else if d.Speed == "standard" || d.Speed == "" {
-				d.Speed = "fast"
+			} else {
+				value = composerToolbarCopy(locale, "FastOn")
+				if d.Speed == "standard" || d.Speed == "" {
+					d.Speed = "fast"
+				}
 			}
-			d.LastAction = "fast"
-			val := composerToolbarCopy(locale, "FastOff")
-			if on {
-				val = composerToolbarCopy(locale, "FastOn")
-			}
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldFast"),
-				"value": val,
-			})
+			changed("fast", composerToolbarCopy(locale, "FieldFast"), value)
 		},
-		Permissions:  composerToolbarExecutionPermissions(locale),
-		PermissionID: d.Permission,
+		Permissions: composerToolbarExecutionPermissions(locale), PermissionID: d.Permission,
 		OnPermissionChange: func(id string) {
 			d.Permission = id
-			d.LastAction = "permission"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldPermission"),
-				"value": id,
-			})
+			changed("permission", composerToolbarCopy(locale, "FieldPermission"), id)
 		},
 	}
+}
+
+func (d *composerToolbarDemo) executionOptions(locale string) composer.ExecutionOptions {
+	return d.composerExecutionSettings.options(locale, func(field, label, value string) {
+		d.LastAction = field
+		d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
+			"field": label, "value": value,
+		})
+	})
 }
 
 func (d *composerToolbarDemo) actions(locale string) []composer.ToolbarAction {
@@ -747,6 +732,84 @@ func (d *composerToolbarDemo) advanceCompaction(c *ui.Context, locale string) {
 	})
 }
 
+func (d *composerToolbarDemo) adoptAction(locale, id string) {
+	switch id {
+	case "web":
+		d.WebSearch = !d.WebSearch
+	case "browser":
+		d.BrowserTools = !d.BrowserTools
+	case "mcp":
+		d.MCPServers = !d.MCPServers
+	}
+	d.LastAction = "action:" + id
+	d.LastDetail = galleryText(locale, "composerToolbarFeedbackAction", map[string]any{
+		"id": id,
+	})
+}
+
+func (d *composerToolbarDemo) startCompaction(c *ui.Context, locale string) {
+	if d.Context == nil || d.Compaction.Phase == meter.ContextCompactionRunning {
+		return
+	}
+	snap := d.Context.Snapshot()
+	from := snap.Percent
+	if from == "" {
+		from = fmt.Sprintf("%.1f%%", snap.Used.Amount/snap.Window.Amount*100)
+	}
+	var sys, files, tools, summary, hist float64
+	for _, cat := range snap.Categories {
+		switch cat.ID {
+		case "system":
+			sys = cat.Value.Amount
+		case "files":
+			files = cat.Value.Amount
+		case "tools":
+			tools = cat.Value.Amount
+		case "summary":
+			summary = cat.Value.Amount
+		case "history":
+			hist = cat.Value.Amount
+		}
+	}
+	fold := math.Round(max(0, hist-10000) * 0.85)
+	if fold < 4000 && hist > 4000 {
+		fold = math.Round(hist * 0.5)
+	}
+	summaryAdd := math.Round(fold * 0.14)
+	released := max(0, fold-summaryAdd)
+	nextHist := max(0, hist-fold)
+	nextSummary := summary + summaryAdd
+	nextUsed := sys + files + tools + nextSummary + nextHist
+	nextPct := fmt.Sprintf("%.1f%%", nextUsed/snap.Window.Amount*100)
+	rem := max(0, snap.Window.Amount-nextUsed-16000)
+	next := snap
+	next.Percent = nextPct
+	next.Used = meter.ContextAmount{Known: true, Amount: nextUsed, Text: formatContextTokens(nextUsed)}
+	next.Remaining = meter.ContextAmount{Known: true, Amount: rem, Text: formatContextTokens(rem)}
+	next.Categories = []meter.ContextCategory{
+		{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
+		{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
+		{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
+		{ID: "summary", Name: windowCopy(locale, "Summary"), Value: meter.ContextAmount{Known: true, Amount: nextSummary, Text: formatContextTokens(nextSummary)}, Color: meter.UsageColor(contextDemoColorSlot("summary")), Readable: nextSummary > 0},
+		{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: nextHist, Text: formatContextTokens(nextHist)}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
+	}
+	d.CompactRequest++
+	d.Compaction = meter.ContextCompaction{
+		ID:                fmt.Sprintf("composer-compact-%d", d.CompactRequest),
+		Phase:             meter.ContextCompactionRunning,
+		Targets:           []meter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}},
+		SummaryCategoryID: "summary",
+	}
+	d.CompactDue = c.Now().Add(contextPercentCompactDelay)
+	d.CompactFrom = from
+	d.CompactTo = nextPct
+	d.CompactReleased = released
+	d.CompactNext = next
+	d.LastAction = "context-compacting"
+	d.LastDetail = composerToolbarCopy(locale, "FeedbackCompacting")
+	c.After(contextPercentCompactDelay)
+}
+
 func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
@@ -757,21 +820,8 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 		MinLines:    2,
 		MaxLines:    6,
 		Toolbar: composer.ToolbarOptions{
-			Actions: d.actions(locale),
-			OnAction: func(id string) {
-				switch id {
-				case "web":
-					d.WebSearch = !d.WebSearch
-				case "browser":
-					d.BrowserTools = !d.BrowserTools
-				case "mcp":
-					d.MCPServers = !d.MCPServers
-				}
-				d.LastAction = "action:" + id
-				d.LastDetail = galleryText(locale, "composerToolbarFeedbackAction", map[string]any{
-					"id": id,
-				})
-			},
+			Actions:  d.actions(locale),
+			OnAction: func(id string) { d.adoptAction(locale, id) },
 			OnPinnedChange: func(pinned []string) {
 				joined := strings.Join(pinned, ", ")
 				if joined == "" {
@@ -798,68 +848,7 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 						"target": target,
 					})
 				},
-				OnCompact: func() {
-					if d.Context == nil || d.Compaction.Phase == meter.ContextCompactionRunning {
-						return
-					}
-					snap := d.Context.Snapshot()
-					from := snap.Percent
-					if from == "" {
-						from = fmt.Sprintf("%.1f%%", snap.Used.Amount/snap.Window.Amount*100)
-					}
-					var sys, files, tools, summary, hist float64
-					for _, cat := range snap.Categories {
-						switch cat.ID {
-						case "system":
-							sys = cat.Value.Amount
-						case "files":
-							files = cat.Value.Amount
-						case "tools":
-							tools = cat.Value.Amount
-						case "summary":
-							summary = cat.Value.Amount
-						case "history":
-							hist = cat.Value.Amount
-						}
-					}
-					fold := math.Round(max(0, hist-10000) * 0.85)
-					if fold < 4000 && hist > 4000 {
-						fold = math.Round(hist * 0.5)
-					}
-					summaryAdd := math.Round(fold * 0.14)
-					released := max(0, fold-summaryAdd)
-					nextHist := max(0, hist-fold)
-					nextSummary := summary + summaryAdd
-					nextUsed := sys + files + tools + nextSummary + nextHist
-					nextPct := fmt.Sprintf("%.1f%%", nextUsed/snap.Window.Amount*100)
-					rem := max(0, snap.Window.Amount-nextUsed-16000)
-					next := snap
-					next.Percent = nextPct
-					next.Used = meter.ContextAmount{Known: true, Amount: nextUsed, Text: formatContextTokens(nextUsed)}
-					next.Remaining = meter.ContextAmount{Known: true, Amount: rem, Text: formatContextTokens(rem)}
-					next.Categories = []meter.ContextCategory{
-						{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
-						{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
-						{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
-						{ID: "summary", Name: windowCopy(locale, "Summary"), Value: meter.ContextAmount{Known: true, Amount: nextSummary, Text: formatContextTokens(nextSummary)}, Color: meter.UsageColor(contextDemoColorSlot("summary")), Readable: nextSummary > 0},
-						{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: nextHist, Text: formatContextTokens(nextHist)}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
-					}
-					d.CompactRequest++
-					d.Compaction = meter.ContextCompaction{
-						ID:                fmt.Sprintf("composer-compact-%d", d.CompactRequest),
-						Phase:             meter.ContextCompactionRunning,
-						Targets:           []meter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}},
-						SummaryCategoryID: "summary",
-					}
-					d.CompactDue = c.Now().Add(contextPercentCompactDelay)
-					d.CompactFrom = from
-					d.CompactTo = nextPct
-					d.CompactReleased = released
-					d.CompactNext = next
-					d.LastAction = "context-compacting"
-					d.LastDetail = composerToolbarCopy(locale, "FeedbackCompacting")
-					c.After(contextPercentCompactDelay)
-				},
+				OnCompact: func() { d.startCompaction(c, locale) },
 			},
 		},
 		OnPlanModeChange: func(on bool) {
