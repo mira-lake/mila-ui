@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 const composerOrchestrationID = "composer-orchestration"
@@ -200,58 +201,91 @@ func (d *composerOrchestrationDemo) feedback(locale string) string {
 	})
 }
 
-func renderComposerOrchTopTray(c *ui.Context, d *composerOrchestrationDemo, locale string) {
+func renderComposerOrchTopTray(c *ui.Context, d *composerOrchestrationDemo, locale string, compactPreview bool) {
 	t := c.Theme()
 	c.Key("orch-top-tray")
-	ui.Row(c).FillWidth().MinWidth(0).Height(26).Padding(0, 4).Margin(0, 0, 4, 0).
-		AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-		// Left: calm constant-position Working status strip
-		ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(6).Children(func() {
-			dotColor := t.Accent
-			statusText := composerOrchCopy(locale, "WorkingActive")
-			if !d.AgentStreaming {
-				dotColor = t.TextMuted.Alpha(.55)
-				statusText = composerOrchCopy(locale, "WorkingIdle")
+	ui.Row(c).FillWidth().MinWidth(0).Height(36).Margin(0, 0, 6, 0).
+		AlignItems(ui.Center).Gap(8).Children(func() {
+		// Left: genuine ui/working.WorkingBar in a constant 36-DIP slot
+		ui.Box(c).Grow(1).MinWidth(0).Height(36).Children(func() {
+			ref := working.MetricsRef{
+				Session: "composer-06",
+				Thread:  "orchestration",
+				Round:   "1",
+				Window:  fmt.Sprintf("composer-06-%p", d),
 			}
-			ui.Box(c).Size(7, 7).Radius(4).Background(dotColor).Shrink(0).AccessHidden(true)
-			ui.Text(c, statusText).FontSize(11.5).FontWeight(500).
-				TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+			exec := working.ExecutionWorking
+			status := ""
+			terminal := false
+			outcome := ""
+			if !d.AgentStreaming {
+				exec = working.ExecutionStopped
+				terminal = true
+				outcome = stateCopy(locale, "Stopped")
+			}
+			metrics := workingStateReadings(locale, "12.4s", "18.6k", "≈ 48", "")
+			ids := []string{"elapsed", "total"}
+			if compactPreview {
+				ids = nil
+				metrics = nil
+			}
+			c.Key("working-bar")
+			working.WorkingBar(c, working.WorkingBarOptions{
+				Visible:         true,
+				Status:          status,
+				Execution:       exec,
+				Activity:        working.WorkingCodex,
+				AnimateActivity: true,
+				ReduceMotion:    compactPreview,
+				MetricsOptions: working.MetricsOptions{
+					Slot: ref,
+					IDs:  ids,
+					Snapshot: working.MetricsSnapshot{
+						Ref:      ref,
+						Terminal: terminal,
+						Outcome:  outcome,
+						Metrics:  metrics,
+					},
+				},
+			})
 		})
 
-		// Right: quiet ghost utility strip (offloading B2)
-		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-			ghostItems := []struct {
-				key   string
-				label string
-				icon  *ui.SVG
-			}{
-				{"todo", "Todo 2/3", icons.Check()},
-				{"goal", "Goal", icons.Compass()},
-				{"side", "/side", icons.MessageSquare()},
-				{"recap", "/recap", icons.History()},
-			}
-			for _, it := range ghostItems {
-				it := it
-				c.Key("ghost-" + it.key)
-				b := ui.ButtonBase(c).Height(20).Padding(0, 6).Radius(5).Shrink(0).
-					AlignItems(ui.Center).Gap(3).KeepFocus().Label(it.label)
-				fg := t.TextMuted.Alpha(.72)
-				if b.Hovered() {
-					b.Background(t.SurfaceHover)
-					fg = t.Text
+		// Right: quiet ghost utility strip (offloading B2, host-owned outside WorkingBar)
+		if !compactPreview {
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
+				ghostItems := []struct {
+					key   string
+					label string
+					icon  *ui.SVG
+				}{
+					{"todo", "Todo 2/3", icons.Check()},
+					{"goal", "Goal", icons.Compass()},
+					{"side", "/side", icons.MessageSquare()},
+					{"recap", "/recap", icons.History()},
 				}
-				b.Children(func() {
-					ui.Icon(c, it.icon).Size(10.5, 10.5).TextColor(fg).AccessHidden(true)
-					ui.Text(c, it.label).FontSize(10.5).TextColor(fg).SingleLine()
-				})
-				b.OnClick(func() {
-					d.LastAction = "utility:" + it.key
-					d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{
-						"label": it.label,
+				for _, it := range ghostItems {
+					it := it
+					c.Key("ghost-" + it.key)
+					b := ui.ButtonBase(c).Height(22).Padding(0, 6).Radius(6).Shrink(0).
+						AlignItems(ui.Center).Gap(3).KeepFocus().Label(it.label)
+					fg := t.TextMuted.Alpha(.72)
+					if b.Hovered() {
+						b.Background(t.SurfaceHover)
+						fg = t.Text
+					}
+					b.Children(func() {
+						ui.Icon(c, it.icon).Size(10.5, 10.5).TextColor(fg).AccessHidden(true)
+						ui.Text(c, it.label).FontSize(10.5).TextColor(fg).SingleLine()
 					})
-				})
-			}
-		})
+					b.OnClick(func() {
+						d.LastAction = "utility:" + it.key
+						d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{
+							"label": it.label,
+						})
+					})
+				}
+			})
+		}
 	})
 }
 
@@ -282,7 +316,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 			MaxLines:           maxLines,
 			DisableExpand:      compactPreview,
 			TopTray: func(c *ui.Context) {
-				renderComposerOrchTopTray(c, d, locale)
+				renderComposerOrchTopTray(c, d, locale, compactPreview)
 			},
 			Orchestration: composer.OrchestrationOptions{
 				Enabled:   true,
@@ -418,6 +452,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 							Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
 						}).OnClick(func() {
 							if blk, ok := d.Composer.PopNextBlock(); ok {
+								d.AgentStreaming = true
 								d.LastAction = "dispatched"
 								label := blk.Label
 								if blk.Kind == composer.TurnBlockMessage && len(blk.Messages) > 0 {

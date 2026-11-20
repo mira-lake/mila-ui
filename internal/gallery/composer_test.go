@@ -543,9 +543,9 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Composer-06")
 	tt.Frame()
 
-	// Verify default placement renders rail, /compact barrier, and merged turn badge.
-	if !tt.HasText("Queue") || !tt.HasText("/compact") || !tt.HasText("+2") {
-		t.Fatal("Composer-06 did not render seeded orchestration rail")
+	// Verify default placement renders rail, genuine WorkingBar, /compact barrier, and merged turn badge.
+	if !tt.HasText("Queue") || !tt.HasText("Working") || !tt.HasText("/compact") || !tt.HasText("+2") {
+		t.Fatal("Composer-06 did not render seeded orchestration rail and WorkingBar")
 	}
 
 	// Switch placement to in-card placement and verify Form owner stays isolated from Module owner.
