@@ -32,6 +32,7 @@ type CodeBlockState struct {
 	highlights                   []CodeLineRange
 	highlightLines               int
 	highlightColor               ui.Color
+	highlightMarks               bool
 	readingScroll                float64
 	restoreReadingScroll         bool
 }

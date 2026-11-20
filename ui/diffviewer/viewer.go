@@ -36,6 +36,20 @@ type diffViewerLocal struct {
 	copiedBuffer           *editor.Buffer
 	copiedVersion          uint64
 	copiedAt               time.Time
+	untinted               *editor.DiffState
+}
+
+func (l *diffViewerLocal) updateLineTint(s *editor.DiffState, untinted bool) {
+	// The SDK reads this field during paint. Retain an override only while
+	// using the automatic black appearance and an explicit change indicator.
+	if l.untinted != nil && (l.untinted != s || !untinted) {
+		l.untinted.NoBackground = false
+		l.untinted = nil
+	}
+	if untinted && !s.NoBackground {
+		s.NoBackground = true
+		l.untinted = s
+	}
 }
 
 func (l *diffViewerLocal) expireCopy(buffer *editor.Buffer, enabled bool, now time.Time) {
@@ -80,6 +94,10 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o DiffViewerOptions) ui.Elem
 	local.expireCopy(s.New, o.Controls && o.CopyNew, c.Now())
 	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
 	s.Theme = syntax
+	automaticBlack := o.Theme == nil && codeblock.ResolveStyle(o.Style) == codeblock.CodeStyleMila &&
+		o.ColorMode != codeblock.CodeColorLight && o.ColorMode != codeblock.CodeColorDark &&
+		theme.ModeOf(c.Theme()) == theme.AppearanceBlack
+	local.updateLineTint(s, automaticBlack && s.Indicators != editor.DiffNoIndicators)
 	local.update(s)
 	height := o.Height
 	if height <= 0 {
@@ -150,7 +168,7 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
 			b := buttonpkg.IconButton(c.Key(key), i18n.Text(c, label, nil), glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled).Checked(on)
 			if on {
-				b.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
+				codechrome.StyleActiveTool(c, b, .1)
 			}
 			return diffToolbarAction(b, run)
 		}
@@ -251,7 +269,7 @@ func (p diffPanelParts) bind(c *ui.Context, s *editor.DiffState, find, line ui.E
 	active := func(b ui.Element, on bool) {
 		b.Checked(on).Expanded(on)
 		if on {
-			b.Background(c.Theme().Accent.Alpha(.1)).TextColor(c.Theme().Accent)
+			codechrome.StyleActiveTool(c, b, .1)
 		}
 	}
 	active(find, len(p.find) > 0)

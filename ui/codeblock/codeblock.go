@@ -83,12 +83,28 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	if t.Dark {
 		shade = t.Accent.Alpha(.15)
 	}
-	if !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade {
+	markLines := len(o.Highlights) > 0 && o.Theme == nil && ResolveStyle(o.Style) == CodeStyleMila &&
+		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && theme.ModeOf(c.Theme()) == theme.AppearanceBlack
+	if markLines {
+		shade = t.Focus
+	}
+	if !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines {
 		s.highlights, s.highlightLines, s.highlightColor = slices.Clone(o.Highlights), s.lines, shade
 		s.view.LineBackgrounds = s.view.LineBackgrounds[:0]
+		if markLines || s.highlightMarks {
+			s.view.GutterMarks = s.view.GutterMarks[:0]
+		}
+		s.highlightMarks = markLines
 		for _, r := range o.Highlights {
 			if r.First > 0 && r.Last >= r.First && r.First <= s.lines {
-				s.view.LineBackgrounds = append(s.view.LineBackgrounds, editor.LineBackground{First: r.First - 1, Last: min(r.Last, s.lines) - 1, Color: shade})
+				first, last := r.First-1, min(r.Last, s.lines)-1
+				if markLines {
+					for line := first; line <= last; line++ {
+						s.view.GutterMarks = append(s.view.GutterMarks, editor.GutterMark{Line: line, Color: shade})
+					}
+				} else {
+					s.view.LineBackgrounds = append(s.view.LineBackgrounds, editor.LineBackground{First: first, Last: last, Color: shade})
+				}
 			}
 		}
 	}
@@ -107,7 +123,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 			height = min(body+12, cap)
 		}
 	}
-	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(1, t.Border).Radius(8).Clip().Background(t.Background)
+	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(1, t.Border).Radius(8).Clip()
 	if o.Compact {
 		root.Radius(5).Border(1, t.Border.Alpha(.64))
 	}
@@ -251,7 +267,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 				}
 				b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus()
 				if on {
-					b.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
+					codechrome.StyleActiveTool(c, b, .1)
 				}
 				b.OnClick(action)
 				return b
