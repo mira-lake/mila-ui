@@ -4864,5 +4864,50 @@
   "composerRailMetricElapsed": "Elapsed",
   "composerRailMetricTotal": "Total",
   "composerRailMetricSpeed": "Speed",
-  "composerRailSidebarMirrorHeading": "Shared sidebar panel (TaskMonitor-01 ExpandableCard, synced with top-right badge)"
+  "composerRailSidebarMirrorHeading": "Shared sidebar panel (TaskMonitor-01 ExpandableCard, synced with top-right badge)",
+  "@renderButtonFaces05": {
+    "description": "internal/gallery/button_family.go · renderButtonFaces; keep API identifiers unchanged.",
+    "placeholders": {
+      "action": {
+        "example": "Save",
+        "type": "String"
+      }
+    }
+  },
+  "@renderButtonSizes04": {
+    "description": "internal/gallery/button_family.go · renderButtonSizes; keep API identifiers unchanged.",
+    "placeholders": {
+      "action": {
+        "example": "Compact",
+        "type": "String"
+      }
+    }
+  },
+  "buttonAPI01": "Variant, Size, Disabled, Busy, ReduceMotion; unifies appearance and availability.",
+  "buttonAPI02": "Style, Icon, EndIcon, Progress, IconAngle; icons are decorative, and the host owns assets and motion targets.",
+  "buttonAPI09": "Standard native action; OnClick attaches the host callback. EndIcon sets a trailing icon, and IconAngle sets the rotation target for the leading icon.",
+  "buttonContract06": "Tab / Shift+Tab moves focus; Enter / Space activates. Disabled and busy buttons ignore activation. Icon-only buttons require an explicit accessible name and tooltip; icons inherit the current text color, and the host owns execution and results.",
+  "buttonFamilyPreview01": "Save",
+  "buttonFamilyPreview02": "Cancel",
+  "buttonSections01": "Action hierarchy",
+  "buttonSections02": "Keep one primary action in a group. Give alternatives less emphasis and reserve danger styling for destructive actions.",
+  "buttonSections03": "Sizes",
+  "buttonSections04": "Compare the Compact, Standard, and Comfortable button heights.",
+  "buttonSections05": "Disabled",
+  "buttonSections06": "Keep the action name visible when unavailable and block pointer and keyboard activation.",
+  "buttonSections07": "Save unavailable",
+  "buttonSections60": "Interaction contract",
+  "buttonSpecimen01": "Disable buttons",
+  "buttonSpecimen02": "Reduce motion",
+  "catalog_button_name": "Text Button",
+  "catalog_button_purpose": "Use a text button to save edits, cancel a change, or remove an item.",
+  "renderButtonFaces01": "Save",
+  "renderButtonFaces02": "Cancel",
+  "renderButtonFaces03": "Later",
+  "renderButtonFaces04": "Remove",
+  "renderButtonFaces05": "You pressed “{action}”.",
+  "renderButtonSizes01": "Compact",
+  "renderButtonSizes02": "Standard",
+  "renderButtonSizes03": "Comfortable",
+  "renderButtonSizes04": "You pressed “{action}”."
 }

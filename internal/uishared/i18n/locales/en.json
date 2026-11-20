@@ -1386,5 +1386,17 @@
   "composerGoalMetricElapsed": "Elapsed",
   "composerGoalMetricRounds": "Rounds",
   "composerGoalMetricUsage": "Usage",
-  "composerGoalBudgetLabel": "Budget"
+  "composerGoalBudgetLabel": "Budget",
+  "@treeTableSelectRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tableEmpty": "No data",
+  "treeTableLoad": "Load children",
+  "treeTableLoading": "Loading children…",
+  "treeTableRetry": "Retry loading",
+  "treeTableSelectRow": "Select {name}"
 }

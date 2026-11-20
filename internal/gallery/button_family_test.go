@@ -147,3 +147,79 @@ func TestButtonMenuExamplesFitAndAlign(t *testing.T) {
 		}
 	}
 }
+
+func TestButton01EnglishPath(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.locale = "en"
+	tt := ui.NewTester(s.View, 1440, 844)
+	tt.SetLocale("en")
+
+	// Search in English to locate Button-01.
+	matches := browserMatches("Text Button", "")
+	if len(matches) == 0 || matches[0].Code != "Button-01" {
+		t.Fatalf("expected Button-01 first for English search, got %+v", matches)
+	}
+	s.RestoreBrowserLocation("#components/Button-01")
+	tt.Frame()
+
+	for _, want := range []string{
+		"Text Button",
+		"Action hierarchy",
+		"Sizes",
+		"Disabled",
+		"Interaction contract",
+		"Save",
+		"Cancel",
+		"Later",
+		"Remove",
+		"Disable buttons",
+		"Reduce motion",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing English Button-01 text %q", want)
+		}
+	}
+	for _, key := range []string{"catalog_button_purpose", "buttonSections02"} {
+		en := galleryText("en", key)
+		if en == galleryText("zh-Hans", key) || !tt.HasText(en) {
+			t.Fatalf("missing translated Button-01 copy for %s", key)
+		}
+	}
+
+	// Click an action and verify English feedback.
+	mustClick(t, tt, "Save")
+	tt.Frame()
+	if !tt.HasText("You pressed “Save”.") {
+		t.Fatal("missing English action feedback after clicking Save")
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("已按下“保存”。") {
+		t.Fatal("switching language left the last action label in English")
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Verify TOC navigation works in English.
+	mustClick(t, tt, "Jump to Sizes")
+	tt.Frame()
+
+	// Verify copyable Go snippets reflect English labels and parse as valid Go.
+	for _, id := range []string{"faces", "sizes", "disabled"} {
+		snippet := buttonCode(id, "en")
+		if _, err := parser.ParseFile(token.NewFileSet(), "button-example.go", "package example\nfunc view(c *ui.Context) {\n"+snippet+"\n}", 0); err != nil {
+			t.Fatalf("invalid English usage %s: %v", id, err)
+		}
+		if id == "faces" && !strings.Contains(snippet, `"Save"`) {
+			t.Fatalf("faces English snippet missing Save: %s", snippet)
+		}
+		if id == "sizes" && !strings.Contains(snippet, `"Compact"`) {
+			t.Fatalf("sizes English snippet missing Compact: %s", snippet)
+		}
+		if id == "disabled" && !strings.Contains(snippet, `"Save unavailable"`) {
+			t.Fatalf("disabled English snippet missing Save unavailable: %s", snippet)
+		}
+	}
+}
