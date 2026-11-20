@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const compactDockChipHeight float32 = 24
@@ -153,10 +154,16 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 	if spec.fg.A > 0 {
 		fg = spec.fg
 	}
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	if black {
+		bg, border = t.Background, palette.chipBorder
+		if spec.expanded {
+			border = palette.chipActiveBorder
+		}
+	}
 	c.Key(key)
 	chip := ui.Row(c).Height(compactDockChipHeight).MaxWidth(144).Padding(1, 4).
 		Gap(3).Radius(6).Background(bg).Border(1, border).AlignItems(ui.Center).Shrink(0)
-	oledControl(t, chip, true, spec.expanded || chip.FocusWithin())
 	if spec.excluded {
 		chip.Opacity(.44)
 	}
@@ -182,13 +189,21 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 			if spec.popup != 0 {
 				body.HasPopup(spec.popup).Expanded(spec.expanded)
 			}
-			if body.Hovered() {
+			if black {
+				// Inspecting the attachment highlights its perimeter. Remove and retry
+				// remain separate targets with their own indicators.
+				body.Background(ui.Transparent).FocusRing(false)
+				if body.Focused() {
+					chip.BorderColor(t.Focus)
+				} else if body.Hovered() {
+					chip.BorderColor(t.TextMuted)
+				}
+			} else if body.Hovered() {
 				body.Background(palette.chipHoverBg)
 			}
-			if body.Focused() {
+			if !black && body.Focused() {
 				body.Border(1, t.Focus)
 			}
-			oledControl(t, body, false, false)
 			body.Children(content)
 			body.OnClick(func() { spec.bodyAction(handle) })
 		} else {

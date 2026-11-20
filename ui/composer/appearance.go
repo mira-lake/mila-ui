@@ -81,7 +81,7 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 
 	if focused && !disabled {
 		if isBlack {
-			border = t.TextMuted
+			border = t.Focus
 		} else if t.Dark {
 			border = t.Border.Mix(t.Focus, .58)
 			shadowAlpha = .18
@@ -251,9 +251,12 @@ func oledControl(t *ui.Theme, e ui.Element, framed, active bool) {
 	if active || (!e.IsDisabled() && (e.Hovered() || e.Focused() || e.Pressed())) {
 		edge = t.TextMuted
 	}
-	e.Background(t.Background).BorderColor(edge).FocusRingColor(t.TextMuted)
+	if !e.IsDisabled() && e.FocusVisible() {
+		edge = t.Focus
+	}
+	e.Background(t.Background).BorderColor(ui.Transparent).FocusRing(false)
 	if edge.A != 0 {
-		// An inset stroke also outlines borderless rows without consuming padding.
+		// The inset supplies the single stroke for framed and borderless controls.
 		e.InsetShadow(0, 0, 0, 1, edge)
 	}
 }

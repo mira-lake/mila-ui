@@ -1,12 +1,26 @@
 package composer_test
 
 import (
+	"image"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// Count bright, neutral pixels across the top edge, away from text and corners.
+func topEdgePixels(img *image.RGBA, bounds ui.Rect) int {
+	x, y := int(bounds.X+bounds.W/2), int(bounds.Y)
+	var count int
+	for offset := -5; offset <= 3; offset++ {
+		p := img.RGBAAt(x, y+offset)
+		if p.R >= 96 && p.R == p.G && p.G == p.B {
+			count++
+		}
+	}
+	return count
+}
 
 func TestBlackAppearancePopupRows(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
@@ -22,7 +36,7 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 				}},
 				Toolbar: composer.ToolbarOptions{Actions: []composer.ToolbarAction{
 					{ID: "attach", Label: "Attach file", Description: "Choose a file"},
-					{ID: "folder", Label: "Attach folder", Description: "Choose a directory"},
+					{ID: "folder", Label: "Attach folder", Description: "Choose a directory", Pinnable: true},
 				}},
 			})
 		})
@@ -99,6 +113,30 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 	if contrast := (brightest + .05) / (theme.RelativeLuminance(black) + .05); contrast < 4.5 {
 		t.Errorf("highlighted description contrast = %.2f, want at least 4.5", contrast)
 	}
+
+	tt.Move(1, 1)
+	for i := 0; i < 12 && !tt.Focused("Attach folder"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("Attach folder") {
+		t.Fatal("Tab did not reach the folder action")
+	}
+	if n := topEdgePixels(tt.Image(), row.Bounds); n != 1 {
+		t.Errorf("keyboard action has %d bright edge pixels, want one", n)
+	}
+	tt.Key(0, ui.KeyTab)
+	pin, ok := tt.AccessByRole(ui.RoleButton, "Pin Attach folder to toolbar")
+	if !ok || !pin.Focused {
+		t.Fatal("Tab did not reach the separate pin")
+	}
+	img = tt.Image()
+	if main, button := topEdgePixels(img, row.Bounds), topEdgePixels(img, pin.Bounds); main != 0 || button != 1 {
+		t.Errorf("pin focus edges: main=%d pin=%d, want 0 and 1", main, button)
+	}
+	tt.Key(0, ui.KeySpace)
+	if !state.IsActionPinned("folder") {
+		t.Error("Space on the pin did not pin the action")
+	}
 }
 
 func TestBlackExecutionChoices(t *testing.T) {
@@ -144,6 +182,14 @@ func TestBlackAttachmentScope(t *testing.T) {
 		composer.Composer(c, state, composer.Options{Appearance: a})
 	}, 760, 480)
 	tt.SetLocale("en")
+	chip, ok := tt.AccessByRole(ui.RoleButton, "draft.md")
+	if !ok {
+		t.Fatal("draft attachment chip is missing")
+	}
+	tt.Move(chip.Bounds.X+chip.Bounds.W/2, chip.Bounds.Y+chip.Bounds.H/2)
+	if n := topEdgePixels(tt.Image(), chip.Bounds); n != 1 {
+		t.Errorf("hovered attachment chip has %d bright edge pixels, want one", n)
+	}
 	click(t, tt, "Select attachments and references for next send")
 	for _, included := range []bool{true, false} {
 		item, ok := tt.AccessByRole(ui.RoleCheckBox, "draft.md")

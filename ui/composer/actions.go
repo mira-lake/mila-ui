@@ -143,6 +143,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 
 func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, palette composerPalette) {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	rowDisabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
 	pinned := a.Pinnable && a.ID != "" && state.IsActionPinned(a.ID)
@@ -152,6 +153,8 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	rowHovered := !rowDisabled && (row.Hovered() || row.FocusWithin())
 	secondary, accent := popupRowInk(t, rowHovered)
 	switch {
+	case black:
+		row.Background(t.Background)
 	case rowHovered:
 		row.Background(palette.rowHoverBg)
 	case active && !rowDisabled:
@@ -162,12 +165,16 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 		}
 	}
 
-	oledControl(t, row, false, rowHovered)
+	var mainFocus, pinTarget bool
 	row.Children(func() {
 		c.Key("action")
 		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(5).
 			Background(ui.Transparent).
 			AlignItems(ui.Center).Gap(8).Label(a.Label).Disabled(rowDisabled)
+		if black {
+			mainBtn.FocusRing(false)
+			mainFocus = mainBtn.FocusVisible()
+		}
 		if a.Toggle || a.IsPlanMode {
 			mainBtn.AccessSelected(active)
 		}
@@ -237,6 +244,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 				pinBtn.Cursor(ui.CursorPointer)
 			}
 			pinHovered := !pinDisabled && (pinBtn.Hovered() || pinBtn.Focused())
+			pinTarget = pinHovered
 			pinIcon := icons.Pin()
 			pinColor := t.TextMuted
 			switch {
@@ -276,6 +284,14 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 			}
 		}
 	})
+	// The action uses the row perimeter. The independent pin draws its own cue.
+	if black && rowHovered && !pinTarget {
+		edge := t.TextMuted
+		if mainFocus {
+			edge = t.Focus
+		}
+		row.InsetShadow(0, 0, 0, 1, edge)
+	}
 }
 
 func renderPinnedActions(c *ui.Context, state *State, o Options, palette composerPalette, narrow, reduced bool) {
@@ -328,7 +344,11 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 		AlignItems(ui.Center).Justify(ui.Center).Gap(4).
 		Label(a.Label).Tooltip(tip).Disabled(disabled)
 	if a.Toggle || a.IsPlanMode {
-		b.Selected(active)
+		if theme.ModeOf(t) == theme.AppearanceBlack {
+			b.AccessSelected(active)
+		} else {
+			b.Selected(active)
+		}
 	}
 	if iconOnly {
 		b.Width(toolbarControlHeight).Padding(0)
