@@ -43,7 +43,9 @@ def main():
         check_main_checkout()
         if subprocess.run(['git', 'merge-base', '--is-ancestor', 'HEAD', target]).returncode:
             raise ValueError('Local main contains commits outside origin/main. Preserve and reconcile them before syncing.')
-        git('merge', '--ff-only', target)
+        git('merge', '--ff-only', '--no-overwrite-ignore', target)
+        if git('rev-parse', 'HEAD') != target:
+            raise ValueError('The checkout changed during synchronization. Check its current revision.')
     print(target)
 
 

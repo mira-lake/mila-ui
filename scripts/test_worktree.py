@@ -66,6 +66,19 @@ class WorktreeCommandsTest(unittest.TestCase):
         self.assertNotEqual(subprocess.run(hook, cwd=r.primary, capture_output=True).returncode, 0)
         self.assertEqual(subprocess.run(hook, cwd=task, capture_output=True).returncode, 0)
 
+    def test_fast_forward_preserves_a_local_ignored_file_at_a_new_tracked_path(self):
+        r = self.repo
+        local = r.primary/'ignored.go'
+        local.write_text('local generated file')
+        before = r.git(r.primary, 'rev-parse', 'HEAD')
+        (r.peer/'ignored.go').write_text('tracked upstream')
+        r.git(r.peer, 'add', '--force', 'ignored.go')
+        r.commit(r.peer, 'Track the generated file')
+        r.git(r.peer, 'push', 'origin', 'main')
+        self.assertNotEqual(self.workflow('sync-main').returncode, 0)
+        self.assertEqual(local.read_text(), 'local generated file')
+        self.assertEqual(r.git(r.primary, 'rev-parse', 'HEAD'), before)
+
     def test_local_commits_and_ongoing_operations_survive_sync(self):
         r = self.repo
         local = r.commit(r.primary, 'Keep this work')
