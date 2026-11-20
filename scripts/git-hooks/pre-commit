@@ -1,0 +1,5 @@
+#!/bin/sh
+if test "$(git symbolic-ref --quiet HEAD)" = refs/heads/main; then
+    echo 'The shared main checkout is for integration. Commit this work on a task branch.' >&2
+    exit 1
+fi

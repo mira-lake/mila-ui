@@ -2,6 +2,7 @@
 """Build and publish the real MyGo component gallery to an existing Pages account."""
 import argparse
 import base64
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import fcntl
 import gzip
@@ -74,9 +75,9 @@ def confirms_version(url, expected):
                for key in ('version', 'commit', 'working_tree_dirty', 'wasm_sha256'))
 
 
-def copy_typeface_assets(public):
+def copy_typeface_assets(public, source_root=ROOT):
     """Package full, licensed host fonts separately from the Wasm module."""
-    source = ROOT / 'internal/galleryfont'
+    source = source_root / 'internal/galleryfont'
     faces = json.loads((source / 'manifest.json').read_text())
     for face in faces:
         data = (source / 'assets' / face['file']).read_bytes()
@@ -87,17 +88,57 @@ def copy_typeface_assets(public):
         face['asset'] = 'assets/' + filename
         (public / face['asset']).write_bytes(data)
     (public / 'fonts.json').write_text(json.dumps(faces, indent=2) + '\n')
-    shutil.copytree(ROOT / 'licenses/interface-fonts', public / 'font-licenses')
+    shutil.copytree(source_root / 'licenses/interface-fonts', public / 'font-licenses')
     script = 'window.milaFontFaces=' + json.dumps(faces) + ';\n'
-    script += (ROOT / 'scripts/web-typeface.js').read_text()
+    script += (source_root / 'scripts/web-typeface.js').read_text()
     filename = 'typeface.' + hashlib.sha256(script.encode()).hexdigest()[:12] + '.js'
     (public / 'assets' / filename).write_text(script)
     return filename
 
 
+def source_revision():
+    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    changes = subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all',
+                                       '--ignore-submodules=none'], cwd=ROOT)
+    return commit, bool(changes.strip())
+
+
+def verify_main_source(expected=None):
+    commit, dirty = source_revision()
+    if dirty:
+        raise RuntimeError('Shared publication requires a clean checkout, including untracked files.')
+    if expected is not None and commit != expected:
+        raise RuntimeError('The source revision changed during the build. Start again from the new main.')
+    ref = 'refs/heads/main'
+    remote = subprocess.check_output(['git', 'ls-remote', '--exit-code', 'origin', ref],
+                                     cwd=ROOT, text=True).splitlines()
+    if remote != [commit + '\t' + ref]:
+        raise RuntimeError('Shared publication requires HEAD to match the live origin/main.')
+    return commit
+
+
+@contextmanager
+def main_build(project):
+    # Coordinate shared publishes across worktrees and output directories on this host.
+    locks = Path(os.environ.get('XDG_CACHE_HOME') or Path.home()/'.cache')/'mila-ui/publish-locks'
+    locks.mkdir(parents=True, exist_ok=True)
+    lock_name = hashlib.sha256(project.encode()).hexdigest() + '.lock'
+    with (locks/lock_name).open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        commit = verify_main_source()
+        # Build the committed tree, including when the caller has ignored local inputs.
+        with tempfile.TemporaryDirectory(prefix='main-source-') as directory:
+            source = Path(directory)
+            subprocess.run(['git', 'clone', '--quiet', '--local', '--no-checkout', '--', str(ROOT), str(source)], check=True)
+            subprocess.run(['git', 'checkout', '--quiet', '--detach', commit], cwd=source, check=True)
+            yield source, commit, False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--build-only', action='store_true', help='build without publishing')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--build-only', action='store_true', help='build without publishing')
+    mode.add_argument('--publish-main', action='store_true', help='publish the live origin/main to the shared Gallery')
     parser.add_argument('--config', type=Path, help='optional local configuration; required for publishing')
     parser.add_argument('--output', type=Path, help='preview records/output directory')
     args = parser.parse_args()
@@ -119,32 +160,64 @@ def main():
         if missing:
             parser.error('publishing requires configuration keys: '+', '.join(missing)
                          +'; use --build-only for a local preview without credentials')
+        if not args.publish_main and (config.get('branch') or 'main') == 'main':
+            parser.error('configure a named preview branch or use --publish-main for the shared Gallery')
+    if args.publish_main:
+        source_context = main_build(config['project'])
+    else:
+        commit, dirty = source_revision()
+        source_context = nullcontext((ROOT, commit, dirty))
+    with source_context as (source, commit, dirty):
+        build_and_publish(config, args.build_only, args.publish_main, source, commit, dirty)
+
+
+def pages_destination(config, publish_main):
+    settings = {}
+    for line in Path(config['credentials']).read_text().splitlines():
+        if '=' in line and not line.lstrip().startswith('#'):
+            key, value = line.split('=', 1)
+            settings[key.strip()] = value.strip().strip('\"\'')
+    account, token = settings['CLOUDFLARE_ACCOUNT_ID'], settings['CLOUDFLARE_API_TOKEN']
+    project = config['project']
+    base = f'/accounts/{account}/pages/projects'
+    projects = api(base, token)
+    target = base + '/' + project
+    if not any(x['name'] == project for x in projects):
+        api(base, token, 'POST', {'name': project, 'production_branch': 'main'})
+    production = api(target, token)['production_branch']
+    branch = production if publish_main else config['branch']
+    if not publish_main and branch == production:
+        raise RuntimeError('This is the Pages production branch. Use --publish-main for the shared Gallery.')
+    return target, token, production, branch
+
+
+def build_and_publish(config, build_only, publish_main, source, commit, dirty):
+    if not build_only:
+        target, token, production, branch = pages_destination(config, publish_main)
     env = dict(os.environ)
     if config.get('go_binary'):
         env['PATH'] = str(Path(config['go_binary']).parent) + os.pathsep + env.get('PATH', '')
     # Validate the same embedded messages used by direct Go/Wasm compilation,
     # before consuming a build number or uploading anything.
-    subprocess.run(['python3', str(ROOT/'scripts/check-locales.py')], cwd=ROOT, env=env, check=True)
-    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT).strip())
+    subprocess.run(['python3', str(source/'scripts/check-locales.py')], cwd=source, env=env, check=True)
     now = datetime.now(timezone.utc)
     build_number = next_build_number(Path(config['output']))
     version = 'build-' + str(build_number)
     record = Path(config['output']) / version
     record.mkdir()
     # Published payloads are disposable; only explicit build-only output persists.
-    output = record if args.build_only else Path(tempfile.mkdtemp(prefix="preview-", dir=os.environ["TMPDIR"]))
+    output = record if build_only else Path(tempfile.mkdtemp(prefix="preview-", dir=os.environ["TMPDIR"]))
     public = output / 'public'
     assets = public / 'assets'
     assets.mkdir(parents=True)
     print('Building component preview', version, flush=True)
     build_env = dict(env, GOOS='js', GOARCH='wasm')
-    subprocess.run(['python3', str(ROOT/'enhancements/mygo-v0.8.3/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w -X main.previewVersion='+version+' -X main.previewCommit='+commit, '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=ROOT, env=build_env, check=True)
+    subprocess.run(['python3', str(source/'enhancements/mygo-v0.8.3/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w -X main.previewVersion='+version+' -X main.previewCommit='+commit, '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=source, env=build_env, check=True)
     wasm = (output/'app.wasm').read_bytes()
     compressed = gzip.compress(wasm, compresslevel=6, mtime=0)
     wasm_name = 'app.' + hashlib.sha256(wasm).hexdigest()[:12] + '.wasm.gz'
     (assets/wasm_name).write_bytes(compressed)
-    goroot = Path(subprocess.check_output(['go', 'env', 'GOROOT'], cwd=ROOT, env=env, text=True).strip())
+    goroot = Path(subprocess.check_output(['go', 'env', 'GOROOT'], cwd=source, env=env, text=True).strip())
     runtime = (goroot/'lib/wasm/wasm_exec.js').read_bytes()
     runtime_name = 'wasm_exec.' + hashlib.sha256(runtime).hexdigest()[:12] + '.js'
     (assets/runtime_name).write_bytes(runtime)
@@ -158,32 +231,21 @@ const source=new Response(response.body.pipeThrough(new DecompressionStream('gzi
 const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.importObject);await go.run(app.instance);
 }catch(error){const p=document.createElement('div');p.id='error';p.textContent='组件展厅暂时未能载入，请刷新重试。\\n'+error;document.body.replaceChildren(p)}})();
 </script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('WASM', wasm_name)
-    typeface_name = copy_typeface_assets(public)
+    typeface_name = copy_typeface_assets(public, source)
     html = html.replace('<script>\n', '<script src="assets/' + typeface_name + '"></script><script>\n', 1)
     html = html.replace('(async()=>{try{', '(async()=>{try{\nawait window.prepareMilaTypeface();', 1)
     (public/'index.html').write_text(html)
     info = {'version': version, 'build_number': build_number, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty, 'interface_font': 'geist-noto-sc'}
     (public/'version.json').write_text(json.dumps(info, indent=2)+'\n')
-    if not args.build_only:
+    if not build_only:
         (record/'version.json').write_text(json.dumps(info, indent=2)+'\n')
     (public/'_headers').write_text('/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/version.json\n  Cache-Control: no-store\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n')
     (record/'README.md').write_text('Mila UI preview '+version+'. Source and version metadata are persistent. Published payload/compiler scratch are reclaimed by the owning build job; deployment.json retains the immutable URL and hashes. Explicit --build-only output is retained as a requested local artifact.\n')
     print('Built:', len(wasm), 'Wasm bytes;', len(compressed), 'download bytes', flush=True)
-    if args.build_only:
+    if build_only:
         print(public)
         return
-    settings = {}
-    for line in Path(config['credentials']).read_text().splitlines():
-        if '=' in line and not line.lstrip().startswith('#'):
-            key, value = line.split('=', 1)
-            settings[key.strip()] = value.strip().strip('\"\'')
-    account, token = settings['CLOUDFLARE_ACCOUNT_ID'], settings['CLOUDFLARE_API_TOKEN']
     project = config['project']
-    base = f'/accounts/{account}/pages/projects'
-    projects = api(base, token)
-    if not any(x['name'] == project for x in projects):
-        api(base, token, 'POST', {'name': project, 'production_branch': 'main'})
-    target = base + '/' + project
     jwt = api(target+'/upload-token', token)['jwt']
     uploads, manifest = [], {}
     for file in sorted(public.rglob('*')):
@@ -201,10 +263,15 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
         api('/pages/assets/upload', jwt, 'POST', pending, timeout=180)
     api('/pages/assets/upsert-hashes', jwt, 'POST', {'hashes': list(manifest.values())})
     boundary = 'mila-'+uuid.uuid4().hex
-    fields = {'manifest': json.dumps(manifest), 'branch': config.get('branch', 'main'), 'commit_hash': commit, 'commit_message': 'Component preview '+version, 'commit_dirty': str(dirty).lower()}
+    fields = {'manifest': json.dumps(manifest), 'branch': branch, 'commit_hash': commit, 'commit_message': 'Component preview '+version, 'commit_dirty': str(dirty).lower()}
     parts = [(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n').encode() for name, value in fields.items()]
     parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="_headers"; filename="_headers"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()+(public/'_headers').read_bytes()+b'\r\n')
     parts.append(f'--{boundary}--\r\n'.encode())
+    # Project settings and the live main can both change while assets are uploading.
+    if api(target, token)['production_branch'] != production:
+        raise RuntimeError('The Pages production branch changed during publication. Check the target and retry.')
+    if publish_main:
+        verify_main_source(commit)
     deployment = api(target+'/deployments', token, 'POST', b''.join(parts), 'multipart/form-data; boundary='+boundary)
     for _ in range(15):
         deployment = api(target+'/deployments/'+deployment['id'], token)
@@ -214,8 +281,14 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
         time.sleep(1)
     if status != 'success':
         raise RuntimeError('Deployment did not reach success; inspect before retrying')
-    public_url = (config.get('public_url') or ('https://'+project+'.pages.dev/')).rstrip('/') + '/'
-    info.update(project=project, deployment_id=deployment['id'], deployment_url=deployment['url'], url=public_url, files={str(p.relative_to(public)): hashlib.sha256(p.read_bytes()).hexdigest() for p in public.rglob('*') if p.is_file()})
+    if publish_main:
+        public_url = config.get('main_url') or (config.get('public_url') if config.get('branch', production) == production else None)
+        public_url = public_url or f'https://{project}.pages.dev/'
+    else:
+        aliases = deployment.get('aliases') or []
+        public_url = config.get('public_url') or next(iter(aliases), f'https://{branch}.{project}.pages.dev/')
+    public_url = public_url.rstrip('/') + '/'
+    info.update(project=project, branch=branch, deployment_id=deployment['id'], deployment_url=deployment['url'], url=public_url, files={str(p.relative_to(public)): hashlib.sha256(p.read_bytes()).hexdigest() for p in public.rglob('*') if p.is_file()})
     (record/'deployment.json').write_text(json.dumps(info, indent=2)+'\n')
     Path(config['output']).joinpath('latest.json').write_text(json.dumps(info, indent=2)+'\n')
     verified = False
@@ -237,7 +310,10 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
 
 if __name__ == '__main__':
     if active_job():
-        main()
+        try:
+            main()
+        except RuntimeError as error:
+            sys.exit(str(error))
     else:
         try:
             raise SystemExit(run_owned([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]]))

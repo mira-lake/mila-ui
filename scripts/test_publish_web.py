@@ -1,10 +1,13 @@
+from contextlib import nullcontext
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
+from test_worktree import Repository
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('publisher', Path(__file__).with_name('publish-web.py'))
@@ -27,42 +30,171 @@ class DeploymentVersionTest(unittest.TestCase):
 
 
 class PayloadLifecycleTest(unittest.TestCase):
-    def test_publication_keeps_receipt_not_payload(self):
-        import os
-        import subprocess
-        import tempfile
+    def test_publication_and_guard_failures(self):
         from build_job import BuildJob
-        for fail, branch in ((False, 'main'), (True, 'main'), (False, 'typeface-trial')):
-            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as temp:
-                root=Path(temp);record=root/'records';goroot=root/'go'
+        cases = ('main', 'preview', 'compile-error', 'main-advanced', 'custom-production',
+                 'production-changed')
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                records = root/'records'
+                goroot = root/'go'
                 (goroot/'lib/wasm').mkdir(parents=True)
                 (goroot/'lib/wasm/wasm_exec.js').write_text('runtime')
-                credentials=root/'credentials';credentials.write_text('CLOUDFLARE_ACCOUNT_ID=fixture\nCLOUDFLARE_API_TOKEN=fixture\n')
-                config=root/'config.json';config.write_text(json.dumps({'output':str(record),'credentials':str(credentials),'project':'example','branch':branch}))
+                credentials = root/'credentials'
+                credentials.write_text('CLOUDFLARE_ACCOUNT_ID=fixture\nCLOUDFLARE_API_TOKEN=fixture\n')
+                production = 'stable' if case == 'custom-production' else 'main'
+                shared = case in ('main', 'main-advanced')
+                branch = production if case == 'custom-production' else 'trial'
+                config = root/'config.json'
+                config.write_text(json.dumps(dict(output=str(records), credentials=str(credentials),
+                                                  project='example', branch=branch, main_url='https://shared.example/')))
+                argv = ['publish-web.py', '--config', str(config)] + (['--publish-main'] if shared else [])
+                requests = []
+                checks = []
+
                 def output(args, **_):
-                    if args[:2]==['git','rev-parse']:return 'sha\n'
-                    if args[:2]==['git','status']:return ''
+                    if args[:2] == ['git', 'rev-parse']:
+                        return 'sha\n'
+                    if args[:2] == ['git', 'status']:
+                        return ''
                     return str(goroot)+'\n'
+
                 def build(args, **_):
                     if '-o' in args:
-                        payload=Path(args[args.index('-o')+1]);payload.write_bytes(b'wasm')
-                        if fail:raise subprocess.CalledProcessError(1,args)
-                def api(path,*args,**_):
-                    if path.endswith('/projects'):return [{'name':'example'}]
-                    if path.endswith('upload-token'):return {'jwt':'fixture'}
-                    if path.endswith('check-missing'):return []
+                        Path(args[args.index('-o')+1]).write_bytes(b'wasm')
+                        if case == 'compile-error':
+                            raise subprocess.CalledProcessError(1, args)
+
+                def verify(expected=None):
+                    checks.append(expected)
+                    if case == 'main-advanced' and expected:
+                        raise RuntimeError('live origin/main advanced')
+                    return 'sha'
+
+                def api(path, *args, **_):
+                    requests.append(path)
+                    if path.endswith('/projects'):
+                        return [{'name': 'example'}]
+                    if path.endswith('/projects/example'):
+                        current = 'trial' if case == 'production-changed' and requests.count(path) > 1 else production
+                        return {'production_branch': current}
+                    if path.endswith('upload-token'):
+                        return {'jwt': 'fixture'}
+                    if path.endswith('check-missing'):
+                        return []
                     if path.endswith('/deployments'):
-                        self.assertIn(('\r\n\r\n'+branch+'\r\n').encode(),args[2])
-                    return {'id':'deployment','url':'https://fixed.example','latest_stage':{'status':'success'}}
-                with BuildJob(root/'scratch', root/'cache-store') as job, patch.dict(os.environ,job.env), patch.object(publisher.sys,'argv',['publish-web.py','--config',str(config)]), patch.object(publisher.subprocess,'run',side_effect=build), patch.object(publisher.subprocess,'check_output',side_effect=output), patch.object(publisher,'api',side_effect=api), patch.object(publisher,'confirms_version',return_value=True):
-                    scratch=job.path
-                    if fail:
-                        with self.assertRaises(subprocess.CalledProcessError):publisher.main()
-                    else:publisher.main()
+                        expected_branch = production if shared else branch
+                        self.assertIn(('\r\n\r\n'+expected_branch+'\r\n').encode(), args[2])
+                    return {'id': 'deployment', 'url': 'https://fixed.example', 'latest_stage': {'status': 'success'}}
+
+                def source_context(project):
+                    return nullcontext((publisher.ROOT, verify(), False))
+
+                with (BuildJob(root/'scratch', root/'cache') as job,
+                      patch.dict(os.environ, job.env),
+                      patch.object(publisher.sys, 'argv', argv),
+                      patch.object(publisher.subprocess, 'run', side_effect=build),
+                      patch.object(publisher.subprocess, 'check_output', side_effect=output),
+                      patch.object(publisher, 'verify_main_source', side_effect=verify),
+                      patch.object(publisher, 'main_build', side_effect=source_context),
+                      patch.object(publisher, 'api', side_effect=api),
+                      patch.object(publisher, 'confirms_version', return_value=True)):
+                    scratch = job.path
+                    if case == 'compile-error':
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            publisher.main()
+                    elif case in ('main-advanced', 'custom-production', 'production-changed'):
+                        with self.assertRaises(RuntimeError):
+                            publisher.main()
+                    else:
+                        publisher.main()
                 self.assertFalse(scratch.exists())
-                self.assertEqual(list(record.rglob('*.wasm')),[])
-                self.assertEqual(list(record.rglob('*.gz')),[])
-                self.assertEqual((record/'build-1/deployment.json').exists(),not fail)
+                self.assertFalse(list(records.rglob('*.wasm')))
+                self.assertFalse(list(records.rglob('*.gz')))
+                published = case in ('main', 'preview')
+                self.assertEqual(any(p.endswith('/deployments') for p in requests), published)
+                receipt = records/'build-1/deployment.json'
+                self.assertEqual(receipt.exists(), published)
+                if published:
+                    url = 'https://shared.example/' if shared else 'https://trial.example.pages.dev/'
+                    self.assertEqual(json.loads(receipt.read_text())['url'], url)
+                if shared:
+                    self.assertEqual(checks, [None, 'sha'])
+                if case == 'custom-production':
+                    self.assertFalse(records.exists())
+                    self.assertFalse(any(p.endswith('upload-token') for p in requests))
+
+
+class SharedSourceTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.repo = Repository(temp.name)
+        root = patch.object(publisher, 'ROOT', self.repo.primary)
+        root.start()
+        self.addCleanup(root.stop)
+
+    def test_clean_detached_commit_builds_only_tracked_files(self):
+        r = self.repo
+        expected = r.git(r.primary, 'rev-parse', 'HEAD')
+        r.git(r.primary, 'switch', '--detach', expected)
+        (r.primary/'ignored.go').write_text('workspace only')
+        with patch.dict(os.environ, {'XDG_CACHE_HOME': str(r.root/'cache')}), publisher.main_build('test') as (source, sha, dirty):
+            self.assertEqual(sha, expected)
+            self.assertFalse(dirty)
+            self.assertEqual(r.git(source, 'rev-parse', 'HEAD'), expected)
+            self.assertFalse((source/'ignored.go').exists())
+            self.assertTrue((source/'.gitignore').is_file())
+        self.assertFalse(source.exists())
+
+    def test_dirty_staged_untracked_and_unpushed_states_are_rejected(self):
+        r = self.repo
+        tracked = r.primary/'.gitignore'
+        tracked.write_text('changed\n')
+        with self.assertRaisesRegex(RuntimeError, 'clean checkout'):
+            publisher.verify_main_source()
+        r.git(r.primary, 'add', '.gitignore')
+        with self.assertRaisesRegex(RuntimeError, 'clean checkout'):
+            publisher.verify_main_source()
+        r.git(r.primary, 'restore', '--staged', '--worktree', '.gitignore')
+        draft = r.primary/'new'
+        draft.write_text('draft')
+        with self.assertRaisesRegex(RuntimeError, 'clean checkout'):
+            publisher.verify_main_source()
+        draft.unlink()
+        self.repo.commit(r.primary, 'Local only')
+        with self.assertRaisesRegex(RuntimeError, 'live origin/main'):
+            publisher.verify_main_source()
+
+    def test_remote_advance_local_switch_and_unreachable_remote_reject_promotion(self):
+        r = self.repo
+        expected = publisher.verify_main_source()
+        newer = r.advance()
+        self.assertEqual(r.git(r.primary, 'rev-parse', 'origin/main'), expected)
+        with self.assertRaisesRegex(RuntimeError, 'live origin/main'):
+            publisher.verify_main_source(expected)
+        r.git(r.primary, 'fetch', 'origin')
+        r.git(r.primary, 'switch', '--detach', newer)
+        with self.assertRaisesRegex(RuntimeError, 'changed during'):
+            publisher.verify_main_source(expected)
+        r.git(r.primary, 'remote', 'remove', 'origin')
+        with self.assertRaises(subprocess.CalledProcessError):
+            publisher.verify_main_source()
+
+    def test_shared_or_unspecified_target_needs_explicit_opt_in(self):
+        r = self.repo
+        for branch in ('main', None):
+            config = {'output': str(r.root/'records'), 'credentials': 'unused', 'project': 'example'}
+            if branch:
+                config['branch'] = branch
+            file = r.root/'config.json'
+            file.write_text(json.dumps(config))
+            with patch.object(publisher.sys, 'argv', ['publish-web.py', '--config', str(file)]), patch('sys.stderr', new_callable=io.StringIO), patch.object(publisher, 'build_and_publish') as build:
+                with self.assertRaises(SystemExit):
+                    publisher.main()
+                build.assert_not_called()
+            self.assertFalse((r.root/'records').exists())
 
 
 class TypefaceAssetsTest(unittest.TestCase):
