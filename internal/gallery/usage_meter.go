@@ -12,8 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings"}
-var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle"}
+var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim"}
+var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle"}
 
 func usageMeterIndex(id string) int       { return slices.Index(usageMeterIDs, id) }
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
@@ -26,7 +26,7 @@ type usageDemo struct {
 	Added, Known, Expanded, Unknown, initialized bool
 	code                                         exampleCodeCache[usageCodeKey]
 }
-type usageFamily struct{ Forms, Previews [10]usageDemo }
+type usageFamily struct{ Forms, Previews [13]usageDemo }
 
 func (d *usageDemo) init() {
 	if !d.initialized {
@@ -133,7 +133,7 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 		width = 360
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start)
-	if index != 9 {
+	if index != 9 && index != 12 {
 		root.MaxWidth(width)
 	}
 	root.Children(func() {
@@ -198,7 +198,7 @@ func (s *State) usageMeterSections(index int) []documentSection {
 			}
 			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
 				if index >= 7 {
-					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}})
+					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
 					checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "ReadingUnknown")})
 				} else if index == 5 {
 					checkbox.Checkbox(c, &d.Known, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Known")})
@@ -225,7 +225,9 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 		group, module = "AI 组件", "上下文与用量"
 	}
 	page := 238 + index
-	if index >= 7 {
+	if index >= 10 {
+		page = 771 + index - 10
+	} else if index >= 7 {
 		page = 480 + index - 7
 	}
 	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Doc: "docs/components/usage-meter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {

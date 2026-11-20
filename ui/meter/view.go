@@ -261,12 +261,12 @@ func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterO
 			b.Children(func() {
 				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(c.Theme().SurfaceHover).AccessHidden(true)
 				backgrounds = append(backgrounds, bg)
-				ui.Row(c).FillWidth().Padding(8).Gap(theme.SpaceInline).AlignItems(ui.Start).MinWidth(0).ZIndex(1).Children(func() {
-					ui.Box(c).Size(7, 7).Radius(2).Margin(theme.SpaceMicro, 0, 0, 0).Background(item.color).Shrink(0)
-					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-						ui.Text(c, item.label).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-						ui.Text(c, quantity).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").FontWeight(500)
+				ui.Column(c).FillWidth().Padding(6, 8).Gap(theme.SpaceMicro).MinWidth(0).ZIndex(1).Children(func() {
+					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+						ui.Box(c).Size(7, 7).Radius(2).Background(item.color).Shrink(0)
+						ui.Text(c, item.label).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 					})
+					ui.Text(c, quantity).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").FontWeight(500)
 				})
 			})
 			elements = append(elements, b)
