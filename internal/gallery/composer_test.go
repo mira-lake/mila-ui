@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -483,6 +484,11 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 
 	s.RestoreBrowserLocation("#components/Composer-05")
 	tt.Frame()
+	editor := originalSizeBounds(t, tt, "Message composer")
+	preferences := originalSizeBounds(t, tt, "Composer preferences")
+	if preferences.Y < editor.Y+editor.H {
+		t.Fatal("the preference sheet must follow the live composer")
+	}
 
 	// Switch @ default group order from Files first -> Folders first and verify owner isolation.
 	if err := tt.Click("Folders first"); err != nil {
@@ -579,19 +585,83 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 	if !tt.HasText("WorkingBar settings") {
 		t.Fatal("WorkingBar settings should be present directly on Composer-06")
 	}
+	clickOriginalSize(t, tt, "Paused")
+	d := &s.Composers.UtilityRailForm
+	if d.WorkingExecKey != "paused" || d.GoalStatusKey != "active" {
+		t.Fatal("execution controls should pause WorkingBar independently of Goal")
+	}
+	clickOriginalSize(t, tt, "Working")
 	s.documentState().Pending = "working-settings"
 	tt.Frame()
 	clickOriginalSize(t, tt, "Elapsed, item 1 of 12")
 	tt.Key(0, ui.KeyDown)
-	clickOriginalSize(t, tt, "WorkingBar · Output speed")
-	settings := s.Composers.UtilityRailForm.WorkingSettings
+	clickOriginalSize(t, tt, "On the bar · Output speed")
+	settings := d.WorkingSettings
 	options := settings.metrics("en", settings.snapshot("en").Ref, false, "", false)
 	if len(options.IDs) != 3 || options.IDs[0] != "total" || options.IDs[1] != "elapsed" || options.IDs[2] != "speed" {
 		t.Fatalf("reading settings did not reach the bar: %v", options.IDs)
 	}
-	if len(options.Snapshot.Metrics) != len(workingMetricIDs) {
+	if !slices.Equal(options.DetailIDs, workingMetricIDs) {
 		t.Fatal("inline reading choices removed data from Details")
 	}
+
+	scrollTo := func(label string) {
+		box := originalSizeBounds(t, tt, label)
+		tt.Scroll(373, 645, 0, box.Y-330)
+		tt.Frame()
+	}
+	const groupGrip = "Model settings, item 1 of 4"
+	scrollTo(groupGrip)
+	clickOriginalSize(t, tt, groupGrip)
+	tt.Key(0, ui.KeyDown)
+	const cacheHit = "Quality · Cache hit rate"
+	scrollTo(cacheHit)
+	clickOriginalSize(t, tt, cacheHit)
+
+	const todoGrip = "Todo checklist, item 1 of 5"
+	scrollTo(todoGrip)
+	first := originalSizeBounds(t, tt, todoGrip)
+	second := originalSizeBounds(t, tt, "Goal status, item 2 of 5")
+	if first.H != 32 {
+		t.Fatalf("tool sorting grip = %.0f DIP, want the 32-DIP compact grip", first.H)
+	}
+	x, y := first.X+first.W/2, first.Y+first.H/2
+	toY := second.Y + second.H - 1
+	tt.Press(x, y)
+	tt.Move(x, toY)
+	tt.Release(x, toY)
+	tt.Frame()
+	if d.RailItems[0].ID != "goal" {
+		t.Fatalf("compact tool drag did not change the toolbar order: %v", d.RailItems)
+	}
+	clickComposerSelect(t, tt, "Todo checklist · Visibility")
+	tt.Key(0, ui.KeyUp)
+	tt.Key(0, ui.KeyEnter)
+	if d.RailItems[1].Mode != "off" {
+		t.Fatalf("tool mode did not reach the reordered item: %v", d.RailItems)
+	}
+
+	s.documentState().Pending = "preview"
+	tt.Frame()
+	clickOriginalSize(t, tt, "Details")
+	options = settings.metrics("en", options.Slot, false, "", false)
+	if len(options.DetailIDs) == 0 || options.DetailIDs[0] != "elapsed" ||
+		slices.Contains(options.DetailIDs, "hit") || tt.HasText("85.7") {
+		t.Fatal("the Details popover did not adopt the new group order and reading visibility")
+	}
+	if !slices.Equal(options.IDs, []string{"total", "elapsed", "speed"}) {
+		t.Fatal("changing Details also changed the inline readings")
+	}
+}
+
+func clickComposerSelect(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+	if !ok {
+		t.Fatalf("missing picker %q", label)
+	}
+	b := trigger.Bounds
+	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
 }
 
 func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
@@ -621,6 +691,11 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	}
 	if tt.HasText("WorkingBar settings") {
 		t.Fatal("Composer-07 should use the WorkingBar without duplicating the Composer-06 settings section")
+	}
+	controls, ok := tt.AccessByRole(ui.RoleHeading, "Orchestration controls")
+	usage, hasUsage := tt.AccessByRole(ui.RoleHeading, "Usage")
+	if !ok || !hasUsage || controls.Bounds.Y >= usage.Bounds.Y {
+		t.Fatal("Composer-07 controls must be a section before the usage code")
 	}
 	clickOriginalSize(t, tt, "Details")
 	if !tt.HasText("Token breakdown") {

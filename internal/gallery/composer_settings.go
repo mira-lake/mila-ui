@@ -354,9 +354,6 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 	t := c.Theme()
 	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680).Gap(18)
 	stage.Children(func() {
-		renderComposerPreferenceSheet(c, &d.composerInputPreferences, compactPreview)
-
-		// 2. Live linked Composer preview
 		c.Key("live-composer-stage")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
@@ -426,6 +423,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 			}
 		})
+		renderComposerPreferenceSheet(c, &d.composerInputPreferences, compactPreview)
 	})
 }
 

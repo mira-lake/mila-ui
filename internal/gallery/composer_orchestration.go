@@ -50,13 +50,7 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	d.Composer.ClearOrchestration()
 	d.Composer.ClearDraftAttachments()
 	d.Composer.ClearDraft()
-	railItems := d.RailItems
 	d.composerTopTray.reset(locale)
-	if d.WorkingSettings == nil {
-		d.WorkingSettings = newComposerWorkingSettings()
-	} else {
-		d.RailItems = railItems
-	}
 	d.PlacementKey = "above"
 	d.composerExecutionSettings.reset()
 	d.Composer.PlanMode = true
@@ -155,7 +149,6 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 	locale := c.Locale()
 	d.seed(locale)
 	d.WorkingSettings.model, d.WorkingSettings.effort = d.Model, d.Effort
-	t := c.Theme()
 
 	status := composer.StatusIdle
 	if _, running := d.workingExecution(); running {
@@ -167,7 +160,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 		minLines, maxLines = 2, 4
 	}
 
-	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(720).Gap(14)
+	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(720)
 	stage.Children(func() {
 		c.Key("composer-orchestration-live")
 		composer.Composer(c, &d.Composer, composer.Options{
@@ -275,120 +268,108 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 				d.LastDetail = composerOrchCopy(locale, "FeedbackStopped")
 			},
 		})
+	})
+}
 
-		if !compactPreview {
-			// Interactive workbench controls row
-			c.Key("orch-controls")
-			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Gap(8).Radius(10).
-				Background(t.Surface).Border(1, t.Border.Alpha(.65)).Children(func() {
-				ui.Text(c, composerOrchCopy(locale, "ControlsHeading")).Role(ui.RoleHeading).
-					FontSize(theme.FontBody).FontWeight(600)
-				c.Key("working-phase")
-				segmented.Segmented(c, &d.WorkingExecKey, []segmented.SegmentOption{
-					{ID: "working", Label: workCopy(locale, "Running")},
-					{ID: "thinking", Label: workCopy(locale, "Thinking")},
-					{ID: "waiting", Label: workCopy(locale, "Waiting")},
-					{ID: "completed", Label: workCopy(locale, "Completed")},
-					{ID: "stopped", Label: workCopy(locale, "Stopped")},
-					{ID: "failed", Label: workCopy(locale, "Failed")},
-				}, segmented.SegmentedOptions{Label: workCopy(locale, "ExecutionSettings"), Size: button.Small})
+func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestrationDemo) {
+	locale := c.Locale()
+	t := c.Theme()
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(720).Gap(14).Children(func() {
+		d.renderExecutionControls(c)
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			c.Key("placement-seg")
+			segmented.Segmented(c, &d.PlacementKey, []segmented.SegmentOption{
+				{ID: "above", Label: composerOrchCopy(locale, "PlacementAbove")},
+				{ID: "card", Label: composerOrchCopy(locale, "PlacementCard")},
+			}, segmented.SegmentedOptions{
+				Label: composerOrchCopy(locale, "PlacementLabel"),
+				Size:  button.Small,
+			})
 
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-					c.Key("placement-seg")
-					segmented.Segmented(c, &d.PlacementKey, []segmented.SegmentOption{
-						{ID: "above", Label: composerOrchCopy(locale, "PlacementAbove")},
-						{ID: "card", Label: composerOrchCopy(locale, "PlacementCard")},
-					}, segmented.SegmentedOptions{
-						Label: composerOrchCopy(locale, "PlacementLabel"),
-						Size:  button.Small,
-					})
-
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-						c.Key("sim-dispatch")
-						button.Button(c, composerOrchCopy(locale, "BtnDispatch"), button.ButtonOptions{
-							Icon:  icons.Play(),
-							Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
-						}).OnClick(func() {
-							if blk, ok := d.Composer.PopNextBlock(); ok {
-								d.startTurn()
-								d.LastAction = "dispatched"
-								label := blk.Label
-								if blk.Kind == composer.TurnBlockMessage && len(blk.Messages) > 0 {
-									label = blk.Messages[0].Text
-								}
-								d.LastDetail = galleryText(locale, "composerOrchFeedbackDispatched", map[string]any{
-									"label": label,
-								})
-							} else if d.Composer.HasActiveCheckout() {
-								d.LastAction = "dispatch-paused"
-								d.LastDetail = composerOrchCopy(locale, "FeedbackDispatchPaused")
-							} else {
-								d.LastAction = "dispatch-empty"
-								d.LastDetail = composerOrchCopy(locale, "FeedbackQueueEmpty")
-							}
+			ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+				c.Key("sim-dispatch")
+				button.Button(c, composerOrchCopy(locale, "BtnDispatch"), button.ButtonOptions{
+					Icon:  icons.Play(),
+					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+				}).OnClick(func() {
+					if blk, ok := d.Composer.PopNextBlock(); ok {
+						d.startTurn()
+						d.LastAction = "dispatched"
+						label := blk.Label
+						if blk.Kind == composer.TurnBlockMessage && len(blk.Messages) > 0 {
+							label = blk.Messages[0].Text
+						}
+						d.LastDetail = galleryText(locale, "composerOrchFeedbackDispatched", map[string]any{
+							"label": label,
 						})
+					} else if d.Composer.HasActiveCheckout() {
+						d.LastAction = "dispatch-paused"
+						d.LastDetail = composerOrchCopy(locale, "FeedbackDispatchPaused")
+					} else {
+						d.LastAction = "dispatch-empty"
+						d.LastDetail = composerOrchCopy(locale, "FeedbackQueueEmpty")
+					}
+				})
 
-						c.Key("sim-add-turn")
-						button.Button(c, composerOrchCopy(locale, "BtnAddTurn"), button.ButtonOptions{
-							Icon:  icons.Plus(),
-							Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
-						}).OnClick(func() {
-							d.AddSeq++
-							d.Composer.EnqueueBlock(
-								galleryText(locale, "composerOrchAddedTurnText", map[string]any{
-									"n": fmt.Sprint(d.AddSeq),
-								}),
-								nil, nil,
-							)
-							d.LastAction = "add-turn"
-							d.LastDetail = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
-								"turns":    fmt.Sprint(d.Composer.OrchestrationTurnCount()),
-								"messages": fmt.Sprint(d.Composer.OrchestrationMessageCount()),
-							})
-						})
-
-						c.Key("sim-add-barrier")
-						button.Button(c, composerOrchCopy(locale, "BtnAddBarrier"), button.ButtonOptions{
-							Icon:  icons.Zap(),
-							Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
-						}).OnClick(func() {
-							d.Composer.EnqueueBarrier("/compact")
-							d.LastAction = "add-barrier"
-							d.LastDetail = composerOrchCopy(locale, "FeedbackAddBarrier")
-						})
-
-						c.Key("sim-add-att")
-						button.Button(c, composerOrchCopy(locale, "BtnAddAttach"), button.ButtonOptions{
-							Icon:  icons.Paperclip(),
-							Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
-						}).OnClick(func() {
-							d.AttachSeq++
-							name := fmt.Sprintf("capture-%d.png", d.AttachSeq)
-							d.Composer.AddDraftAttachment(composer.QueuedAttachment{
-								Kind:     "image",
-								Name:     name,
-								Subtitle: "PNG",
-							})
-							d.LastAction = "add-att"
-							d.LastDetail = galleryText(locale, "composerOrchFeedbackAddAtt", map[string]any{
-								"name": name,
-							})
-						})
-
-						c.Key("sim-reset")
-						button.Button(c, composerOrchCopy(locale, "BtnReset"), button.ButtonOptions{
-							Icon:  icons.RotateCcw(),
-							Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-						}).OnClick(func() {
-							d.resetDemo(locale)
-						})
+				c.Key("sim-add-turn")
+				button.Button(c, composerOrchCopy(locale, "BtnAddTurn"), button.ButtonOptions{
+					Icon:  icons.Plus(),
+					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+				}).OnClick(func() {
+					d.AddSeq++
+					d.Composer.EnqueueBlock(
+						galleryText(locale, "composerOrchAddedTurnText", map[string]any{
+							"n": fmt.Sprint(d.AddSeq),
+						}),
+						nil, nil,
+					)
+					d.LastAction = "add-turn"
+					d.LastDetail = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
+						"turns":    fmt.Sprint(d.Composer.OrchestrationTurnCount()),
+						"messages": fmt.Sprint(d.Composer.OrchestrationMessageCount()),
 					})
 				})
 
-				ui.Text(c, d.feedback(locale)).Role(ui.RoleStatus).
-					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+				c.Key("sim-add-barrier")
+				button.Button(c, composerOrchCopy(locale, "BtnAddBarrier"), button.ButtonOptions{
+					Icon:  icons.Zap(),
+					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+				}).OnClick(func() {
+					d.Composer.EnqueueBarrier("/compact")
+					d.LastAction = "add-barrier"
+					d.LastDetail = composerOrchCopy(locale, "FeedbackAddBarrier")
+				})
+
+				c.Key("sim-add-att")
+				button.Button(c, composerOrchCopy(locale, "BtnAddAttach"), button.ButtonOptions{
+					Icon:  icons.Paperclip(),
+					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+				}).OnClick(func() {
+					d.AttachSeq++
+					name := fmt.Sprintf("capture-%d.png", d.AttachSeq)
+					d.Composer.AddDraftAttachment(composer.QueuedAttachment{
+						Kind:     "image",
+						Name:     name,
+						Subtitle: "PNG",
+					})
+					d.LastAction = "add-att"
+					d.LastDetail = galleryText(locale, "composerOrchFeedbackAddAtt", map[string]any{
+						"name": name,
+					})
+				})
+
+				c.Key("sim-reset")
+				button.Button(c, composerOrchCopy(locale, "BtnReset"), button.ButtonOptions{
+					Icon:  icons.RotateCcw(),
+					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+				}).OnClick(func() {
+					d.resetDemo(locale)
+				})
 			})
-		}
+		})
+
+		ui.Text(c, d.feedback(locale)).Role(ui.RoleStatus).
+			FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 	})
 }
 
@@ -429,27 +410,38 @@ func (s *State) composerOrchestrationSections() []documentSection {
 		d = &s.Composers.OrchestrationModule
 	}
 	d.seed(s.locale)
-	return []documentSection{
-		{ID: "usage", Title: composerOrchCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			code := ""
+	sections := []documentSection{
+		{ID: "preview", Title: galleryText(s.locale, "documentSections01"), Body: func(c *ui.Context, _ float32) {
 			if !s.Browser.ModuleStageOnly {
-				code = d.source()
 				ui.Text(c, composerOrchCopy(c.Locale(), "Description")).
 					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
-				ID:    composerOrchestrationID,
-				Label: composerOrchCopy(c.Locale(), "Title"),
-				Code:  code,
+				ID: composerOrchestrationID,
 				Preview: func() {
 					renderComposerOrchestration(c, d, false)
 				},
 			})
 		}},
-		{ID: "contract", Title: composerOrchCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerOrchCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		{ID: "state-controls", Title: composerOrchCopy(s.locale, "ControlsHeading"), Body: func(c *ui.Context, _ float32) {
+			if s.Browser.ModuleStageOnly {
+				ui.Text(c, composerOrchCopy(c.Locale(), "ControlsHeading")).Role(ui.RoleHeading).
+					FontSize(theme.FontSection).FontWeight(600)
+			}
+			renderComposerOrchestrationControls(c, d)
 		}},
 	}
+	if s.Browser.ModuleStageOnly {
+		return sections
+	}
+	return append(sections,
+		documentSection{ID: "usage", Title: galleryText(s.locale, "documentSections02"), Body: func(c *ui.Context, _ float32) {
+			s.documentCode(c, composerOrchestrationID, composerOrchCopy(c.Locale(), "Title"), d.source())
+		}},
+		documentSection{ID: "contract", Title: composerOrchCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
+			ui.Text(c, composerOrchCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		}},
+	)
 }
 
 func composerOrchestrationCatalogEntry() CatalogEntry {

@@ -15,6 +15,12 @@ import (
 var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster", "working-orb", "", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
 var workingVariants = [...]string{"working.WorkingCodex", "working.WorkingKimi", "working.WorkingClaude", "working.WorkingGemini", "working.WorkingCodex", "working.WorkingCodex", "working.WorkingRaster", "working.WorkingOrb", "", "working.WorkingParticles", "working.WorkingParticles", "working.WorkingParticleRing", "working.WorkingParticleRing"}
 var workingMetricIDs = []string{"model", "thinking", "elapsed", "total", "speed", "hit", "first", "input", "read", "write", "output", "reasoning"}
+var workingMetricGroupKeys = [...]string{
+	"GroupIdentity", "GroupIdentity",
+	"GroupReadings", "GroupReadings", "GroupReadings",
+	"GroupQuality", "GroupQuality",
+	"GroupTokens", "GroupTokens", "GroupTokens", "GroupTokens", "GroupTokens",
+}
 
 func workingIndex(id string) int { return slices.Index(workingIDs, id) }
 func workingHasReadings(index int) bool {
@@ -96,12 +102,6 @@ func (d *workingBarDemo) options(index int, language string) working.WorkingBarO
 				values[4], compact[4] = speedText, speedText
 				d.fixture.Observed = time.Date(2026, 11, 12, 19, 0, 0, 0, time.FixedZone("CST", 8*3600)).Add(time.Duration(d.Tick) * time.Second).Format(time.RFC3339)
 			}
-			groupKeys := [...]string{
-				"GroupIdentity", "GroupIdentity",
-				"GroupReadings", "GroupReadings", "GroupReadings",
-				"GroupQuality", "GroupQuality",
-				"GroupTokens", "GroupTokens", "GroupTokens", "GroupTokens", "GroupTokens",
-			}
 			for i, id := range workingMetricIDs {
 				unit := ""
 				switch id {
@@ -114,7 +114,7 @@ func (d *workingBarDemo) options(index int, language string) working.WorkingBarO
 				case "first":
 					unit = "s"
 				}
-				m := working.Metric{ID: id, Label: workCopy(language, "Metric"+fmt.Sprint(i+1)), Value: values[i], Compact: compact[i], Known: true, Unit: unit, Group: workCopy(language, groupKeys[i])}
+				m := working.Metric{ID: id, Label: workCopy(language, "Metric"+fmt.Sprint(i+1)), Value: values[i], Compact: compact[i], Known: true, Unit: unit, Group: workCopy(language, workingMetricGroupKeys[i])}
 				if d.Unknown && (id == "speed" || id == "hit") {
 					m.Known, m.Missing = false, workCopy(language, "UnknownValue")
 				}

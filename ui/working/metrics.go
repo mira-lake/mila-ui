@@ -209,9 +209,13 @@ type MetricsOptions struct {
 	Snapshot MetricsSnapshot
 	Slot     MetricsRef
 	IDs      []string
-	Scroll   *ui.ScrollState
-	Actions  func()
-	Settings func(MetricsRef, string)
+	// DetailIDs selects and orders the readings in Details independently of
+	// IDs. Nil shows all readings in snapshot order. An empty slice hides the
+	// reading groups and keeps the round heading and available metadata.
+	DetailIDs []string
+	Scroll    *ui.ScrollState
+	Actions   func()
+	Settings  func(MetricsRef, string)
 }
 
 func metricProvenance(m Metric) string {
@@ -265,7 +269,11 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		ui.Column(c).FillWidth().Padding(0, 0, 8, 0).BorderWidth(0, 0, 1, 0).BorderColor(sep).Children(func() {
 			ui.Text(c, title).FontSize(themepkg.FontBody).FontWeight(600)
 		})
-		groups := groupMetricDetails(s.Metrics)
+		details := s.Metrics
+		if o.DetailIDs != nil {
+			details = selectedMetrics(details, o.DetailIDs)
+		}
+		groups := groupMetricDetails(details)
 		showGroupChrome := len(groups) > 1 || (len(groups) == 1 && groups[0].title != "")
 		for i, g := range groups {
 			c.Key(struct {
