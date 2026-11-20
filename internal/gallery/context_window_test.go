@@ -19,14 +19,28 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	if entry.ID != contextWindowID || entry.Code != "ContextWindow-01" || entry.sections == nil || entry.Legacy {
 		t.Fatalf("bad registration: %+v", entry)
 	}
-	for _, locator := range []string{"ContextWindow-01", "ContextWindow-02", "context-window-details", "context-window-compaction", "228", "229"} {
-		if resolved, ok := catalogLocator(locator); !ok || resolved.Code != entry.Code {
-			t.Errorf("%q resolved to %q, want %q", locator, resolved.Code, entry.Code)
-		}
-	}
-	for _, locator := range []string{"ContextGauge-01", "context-gauge", "377"} {
-		if resolved, ok := catalogLocator(locator); !ok || resolved.Code != "ContextPercent-01" {
-			t.Errorf("%q resolved to %q, want ContextPercent-01", locator, resolved.Code)
+	for _, form := range []struct {
+		code     string
+		locators []string
+	}{
+		{entry.Code, []string{"ContextWindow-01", "ContextWindow-02", "context-window-details", "context-window-compaction", "228", "229"}},
+		{"ContextPercent-01", []string{"ContextGauge-01", "context-gauge", "377"}},
+	} {
+		for _, locator := range form.locators {
+			resolved, ok := catalogLocator(locator)
+			if !ok || resolved.Code != form.code {
+				t.Errorf("%q resolved to %q, want %q", locator, resolved.Code, form.code)
+				continue
+			}
+			results := SearchCatalog(locator, "")
+			if len(results) == 0 || results[0].Code != form.code {
+				t.Errorf("%q did not rank %s first", locator, form.code)
+			}
+			var state State
+			state.RestoreBrowserLocation("#components/" + locator)
+			if state.Page != resolved.Index || state.Mode != "" {
+				t.Errorf("%q did not open %s", locator, form.code)
+			}
 		}
 	}
 	for _, registered := range Catalog() {

@@ -462,9 +462,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	})
 
 	// Level 1 · Interactive segmented capacity track.
-	meterLabel := i18n.Text(c, "capacityMeterReading", map[string]any{
-		"percent": contextPercentText(c, v, ratio, known), "amounts": ratioText,
-	})
+	meterLabel := i18n.Text(c, "capacityContextLabel", nil) + " · " + contextPercentText(c, v, ratio, known) + " · " + ratioText
 	c.Key("track-wrap")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 		if !known {

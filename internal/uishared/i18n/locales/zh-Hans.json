@@ -1207,7 +1207,7 @@
   "capacityCompact": "压缩上下文",
   "capacityCompacting": "压缩中…",
   "capacityCompactingTooltip": "正在压缩上下文…",
-  "capacityMeterReading": "上下文 · {percent} · {amounts}",
+  "capacityContextLabel": "上下文",
   "capacityExpandDetails": "展开明细",
   "capacityOverBadge": "已超窗",
   "composerLabel": "消息输入框",

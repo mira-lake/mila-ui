@@ -2,11 +2,12 @@ package gallery
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // CatalogEntry registers one discoverable form, its fixed English name, stable
@@ -69,18 +70,33 @@ func catalogEntry(page int) CatalogEntry {
 	panic(fmt.Sprintf("unregistered gallery page %d", page))
 }
 
+// Retired locators point to the surviving form for both routing and search.
+var catalogPageAliases = map[int]int{
+	223: 222, // Retired static-fluid form.
+	228: 229, // Read-only context window.
+	377: 230, // Context gauge.
+	633: 632, // Attachment count is content within the unified form.
+	634: 632,
+	711: 632,
+}
+
+var catalogIDAliases = map[string]string{
+	"context-window-details":    contextWindowID,
+	"context-gauge":             contextPercentID,
+	"message-images-compact":    messageAttachmentsID,
+	"message-images-collected":  messageAttachmentsID,
+	"message-attachments-mixed": messageAttachmentsID,
+	"message-search":            "message-chapter-rail",
+	"message-chapter-directory": "message-chapter-rail",
+	"mila-code-03":              "shell-layout",
+	"working-orb-static":        "working-orb",
+	"spoiler-account":           "spoiler-veil",
+}
+
 // LookupCatalogPage resolves retained numeric locators, including retired aliases.
 func LookupCatalogPage(page int) (CatalogEntry, bool) {
-	switch page {
-	case 228:
-		page = 229
-	case 377:
-		page = 230
-	case 633, 634, 711:
-		page = 632 // Attachment count is content, not a separate form.
-	}
-	if page == 223 {
-		page = 222 // Retired static-fluid numeric locator.
+	if canonical, ok := catalogPageAliases[page]; ok {
+		page = canonical
 	}
 	prepareCatalogNavigation()
 	entry, ok := catalogSearch.byPage[page]
@@ -89,24 +105,8 @@ func LookupCatalogPage(page int) (CatalogEntry, bool) {
 
 // LookupCatalogID resolves stable component identity without depending on row order.
 func LookupCatalogID(id string) (CatalogEntry, bool) {
-	switch id {
-	case "context-window-details":
-		id = contextWindowID
-	case "context-gauge":
-		id = contextPercentID
-	case "message-images-compact", "message-images-collected", "message-attachments-mixed":
-		id = messageAttachmentsID
-	case "message-search", "message-chapter-directory":
-		id = "message-chapter-rail"
-	}
-	if id == "mila-code-03" {
-		id = "shell-layout"
-	}
-	if id == "working-orb-static" {
-		id = "working-orb"
-	}
-	if id == "spoiler-account" {
-		id = "spoiler-veil"
+	if canonical, ok := catalogIDAliases[id]; ok {
+		id = canonical
 	}
 	for _, e := range catalogEntries {
 		if e.ID == id {
@@ -287,6 +287,16 @@ var catalogFullText = sync.OnceValue(func() map[string]catalogSearchFields {
 		for alias, code := range catalogCodeAliases {
 			if code == e.Code {
 				f.identity += " " + alias
+			}
+		}
+		for alias, id := range catalogIDAliases {
+			if id == e.ID {
+				f.identity += " " + alias
+			}
+		}
+		for alias, page := range catalogPageAliases {
+			if page == e.Index {
+				f.identity += fmt.Sprintf(" %d", alias)
 			}
 		}
 		f.locators = strings.Fields(f.identity)
