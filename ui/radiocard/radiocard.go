@@ -86,10 +86,20 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 			}
 			chosen := string(*selected) == option.ID
 			tone := t.Accent
+			black := theme.ModeOf(t) == theme.AppearanceBlack
+			if black {
+				tone = t.Focus
+			}
 			if card.IsDisabled() {
 				tone = t.TextMuted
 			}
-			if chosen {
+			if black {
+				if chosen {
+					card.BorderColor(ui.Transparent).ZIndex(1)
+				} else if !card.IsDisabled() && card.Hovered() {
+					card.BorderColor(t.TextMuted)
+				}
+			} else if chosen {
 				strength := float32(.07)
 				if t.Dark {
 					strength = .16

@@ -3,6 +3,7 @@ package button
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // MenuButton builds a styled native menu trigger. Fill its Popup with native
@@ -23,6 +24,11 @@ func styleMenuButton(c *ui.Context, p ui.MenuParts, label string, o ButtonOption
 			background = t.AccentPressed
 		case Danger:
 			background = t.Danger.Alpha(.24)
+		default:
+			if theme.ModeOf(t) == theme.AppearanceBlack {
+				background = t.Background
+				p.Trigger.BorderColor(t.TextMuted)
+			}
 		}
 		p.Trigger.Background(background)
 	}

@@ -12,7 +12,7 @@ import (
 func Kbd(c *ui.Context, hint string) ui.Element {
 	return ui.Text(c, hint).Font("monospace").FontSize(theme.FontCaption).
 		Padding(3, 6).Radius(4).Border(1, c.Theme().Border).
-		Background(theme.Colors(c.Theme().Dark).Inset)
+		Background(theme.PaletteFor(c.Theme()).Inset)
 }
 
 // ValueOptions contains caller-formatted values and provenance. Known keeps

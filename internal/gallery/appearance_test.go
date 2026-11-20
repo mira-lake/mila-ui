@@ -98,14 +98,15 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 		}
 	}
 	border := color.RGBA{107, 107, 107, 255}
-	floating := color.RGBA{32, 32, 32, 255}
+	black := color.RGBA{0, 0, 0, 255}
 	fieldX, fieldY := int(field.Bounds.X+field.Bounds.W/2), int(field.Bounds.Y)
 	assertPixel(fieldX, fieldY-1, border)
+	assertPixel(fieldX, fieldY+3, black)
 	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
 	if !tt.Focused("Project name") {
 		t.Fatal("project name did not receive focus")
 	}
-	assertPixel(fieldX, fieldY-1, color.RGBA{136, 185, 240, 255})
+	assertPixel(fieldX, fieldY-1, color.RGBA{222, 222, 222, 255})
 
 	s.RestoreBrowserLocation("#components/Dialog-01")
 	tt.Frame()
@@ -115,7 +116,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 		t.Fatal("missing actual dialog opener")
 	}
 	assertPixel(int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y)+1, border)
-	assertPixel(int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+3), color.RGBA{21, 21, 21, 255})
+	assertPixel(int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+3), black)
 	mustClick(t, tt, open)
 	dialog, ok := tt.AccessByRole(ui.RoleDialog, dialogCopy("en", "Heading0"))
 	if !ok {
@@ -123,7 +124,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	}
 	x, y := int(dialog.Bounds.X+dialog.Bounds.W/2), int(dialog.Bounds.Y)
 	assertPixel(x, y, border)
-	assertPixel(x, y+4, floating)
+	assertPixel(x, y+4, black)
 	tt.Key(0, ui.KeyEscape)
 
 	mustClick(t, tt, "Appearance")
@@ -134,7 +135,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	// The first row is inset by the minimal popup's padding plus its border.
 	x, y = int(option.Bounds.X+option.Bounds.W/2), int(option.Bounds.Y)-6
 	assertPixel(x, y, border)
-	assertPixel(x, y+4, floating)
+	assertPixel(x, y+4, black)
 	tt.Key(0, ui.KeyEscape)
 
 	s.RestoreBrowserLocation("#components/Menu-01")
@@ -146,7 +147,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	}
 	x, y = int(menu.Bounds.X+menu.Bounds.W/2), int(menu.Bounds.Y)
 	assertPixel(x, y, border)
-	assertPixel(x, y+3, floating)
+	assertPixel(x, y+3, black)
 }
 
 func TestGalleryPopupHighlightFollowsKeyboardAndPointer(t *testing.T) {

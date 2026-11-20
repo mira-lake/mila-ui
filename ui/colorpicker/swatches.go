@@ -223,7 +223,7 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 			addBtn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(7).
 				Center().Label(addLabel).
 				Disabled(!canMutate).DimDisabled(o.Disabled).
-				Background(theme.Colors(t.Dark).Inset).
+				Background(theme.PaletteFor(t).Inset).
 				Border(1, t.Border)
 			if canMutate && focus.adopted(o.Swatches, -1) {
 				addBtn.Focus()

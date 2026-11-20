@@ -61,7 +61,7 @@ func ReadingMarkdown() markdown.Options {
 // No copy action or I/O is attached. The returned element expires this build.
 func RawBlock(c *ui.Context, source string, scroll *ui.ScrollState, height float32) ui.Element {
 	return ui.ScrollBoth(c).TrackScroll(scroll).FillWidth().MinWidth(0).Height(height).
-		Background(theme.Colors(c.Theme().Dark).Inset).Radius(c.Theme().Radius).Padding(12).KeepScrollbars(true).Children(func() {
+		Background(theme.PaletteFor(c.Theme()).Inset).Radius(c.Theme().Radius).Padding(12).KeepScrollbars(true).Children(func() {
 		ui.Text(c, source).Font("monospace").FontSize(13).LineHeight(1.5).NoWrap().Shrink(0).Selectable()
 	})
 }

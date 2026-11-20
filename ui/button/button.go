@@ -15,7 +15,7 @@ const (
 	Neutral Variant = iota
 	// Primary identifies the main action in an area.
 	Primary
-	// Quiet is a low emphasis action, with a face on hover and press.
+	// Quiet is a low-emphasis action. Hover and press reveal its boundary.
 	Quiet
 	// Danger is a destructive action, identified by text as well as color.
 	Danger
@@ -132,11 +132,16 @@ func StyleFace(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 	if o.IconOnly && o.Variant != Primary {
 		bg, edge = ui.Transparent, ui.Transparent
 	}
+	hoverEdge, pressEdge := edge, edge
+	if theme.ModeOf(t) == theme.AppearanceBlack && (o.Variant == Neutral || o.Variant == Quiet) {
+		hover, press = t.Background, t.Background
+		hoverEdge, pressEdge = t.TextMuted, t.Focus
+	}
 	if !b.IsDisabled() {
 		if b.Pressed() {
-			bg = press
+			bg, edge = press, pressEdge
 		} else if b.Hovered() {
-			bg = hover
+			bg, edge = hover, hoverEdge
 		}
 	}
 	b.Background(bg).TextColor(fg).Border(1, edge)

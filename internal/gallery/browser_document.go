@@ -309,7 +309,11 @@ func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 			if s.Dark {
 				color = c.Theme().Focus
 			}
-			button.Background(c.Theme().Accent.Alpha(.12)).TextColor(color)
+			if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
+				button.TextColor(c.Theme().Text).Border(1, c.Theme().TextMuted).BorderWidth(0, 0, 0, 2)
+			} else {
+				button.Background(c.Theme().Accent.Alpha(.12)).TextColor(color)
+			}
 		}
 		button.OnClick(func() {
 			d.Pending = section.ID

@@ -28,7 +28,7 @@ func PaletteFor(t *ui.Theme) Palette {
 		p.Secondary = ui.Hex("#c6c6c6")
 		p.Tertiary = ui.Hex("#a8a8a8")
 		p.Muted = ui.Hex("#808080")
-		p.Inset = ui.Hex("#0c0c0c")
+		p.Inset = t.Background
 	}
 	return p
 }
@@ -156,12 +156,14 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 	t := Theme(o.Mode == AppearanceDark || o.Mode == AppearanceBlack)
 	if o.Mode == AppearanceBlack {
 		t.Background = ui.Hex("#000000")
-		t.Surface = ui.Hex("#151515")
+		t.Surface = t.Background
 		t.SurfaceHover = ui.Hex("#232323")
 		t.SurfacePressed = ui.Hex("#303030")
 		t.Border = ui.Hex("#6b6b6b")
 		t.Text = ui.Hex("#ededed")
 		t.TextMuted = PaletteFor(t).Tertiary
+		t.Focus = ui.Hex("#dedede")
+		t.Selection = t.Focus.Alpha(.32)
 		t.Scrollbar = t.Text.Alpha(.16)
 	}
 	if o.HighContrast {
@@ -218,12 +220,12 @@ func EmphasisColor(c *ui.Context, color ui.Color) ui.Color {
 	return c.Theme().Accent
 }
 
-// OverlaySurfaceColor returns the shared opaque floating-surface color for
-// the adopted theme, separate from page and inset field surfaces.
+// OverlaySurfaceColor returns the adopted theme's opaque floating surface.
+// Black panels use the canvas color and a visible perimeter.
 func OverlaySurfaceColor(t *ui.Theme) ui.Color {
 	switch ModeOf(t) {
 	case AppearanceBlack:
-		return ui.Hex("#202020")
+		return t.Background
 	case AppearanceDark:
 		return ui.Hex("#2a2a27")
 	default:
@@ -240,8 +242,8 @@ func FloatingBorderColor(t *ui.Theme) ui.Color {
 	return t.Border.Alpha(.65)
 }
 
-// PopupHighlightColor returns the active row face for pointer and keyboard
-// navigation on a floating surface.
+// PopupHighlightColor returns a contrasting fill for callers that request a
+// filled highlight. Standard black menus mark the active item with a line.
 func PopupHighlightColor(t *ui.Theme) ui.Color {
 	if ModeOf(t) == AppearanceBlack {
 		return ui.Hex("#5c5c5c")

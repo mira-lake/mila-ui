@@ -268,7 +268,7 @@ func renderKeybindingsPreview(c *ui.Context, d *keybindingsDemo) {
 	plat := d.platform()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
-			Padding(6, 10).Radius(t.Radius).Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).
+			Padding(6, 10).Radius(t.Radius).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).
 			Children(func() {
 				ui.Icon(c, icons.Search()).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
 				ui.Text(c, txt("SearchPlaceholder")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
@@ -376,7 +376,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 				renderSearchInput := func() {
 					c.Key("search-box")
 					searchFrame := ui.Row(c).MinWidth(0).Height(button.Medium.Height()).AlignItems(ui.Center).Gap(0).
-						Background(theme.Colors(t.Dark).Inset).Radius(t.Radius).Border(1, t.Border)
+						Background(theme.PaletteFor(t).Inset).Radius(t.Radius).Border(1, t.Border)
 					if isNarrow {
 						searchFrame.FillWidth()
 					} else {
@@ -538,7 +538,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 											ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 												ui.Text(c, itemTitle).FontSize(theme.FontBody).FontWeight(500).MinWidth(0)
 												if item.Custom {
-													ui.Box(c).Padding(1, 6).Radius(4).Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).Children(func() {
+													ui.Box(c).Padding(1, 6).Radius(4).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).Children(func() {
 														ui.Text(c, txt("CustomBadge")).FontSize(11).TextColor(t.TextMuted).SingleLine()
 													})
 												}
@@ -558,7 +558,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 													},
 												}).Font("monospace").FontSize(theme.FontCaption).Radius(5)
 												if !sel.Hovered() && !sel.FocusWithin() {
-													sel.Background(theme.Colors(t.Dark).Inset).Border(1, t.Border.Alpha(0.5)).TextColor(t.TextMuted)
+													sel.Background(theme.PaletteFor(t).Inset).Border(1, t.Border.Alpha(0.5)).TextColor(t.TextMuted)
 												} else {
 													sel.Border(1, t.Border)
 												}
@@ -747,7 +747,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					ui.Text(c, txt("JSONEmptyHint")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 				}
 				ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).
-					Radius(t.Radius).Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).
+					Radius(t.Radius).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).
 					Children(func() {
 						ui.Text(c, jsonText).Font("monospace").FontSize(theme.FontCaption).LineHeight(1.55)
 					})

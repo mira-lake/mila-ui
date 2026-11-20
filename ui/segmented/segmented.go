@@ -46,6 +46,12 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	group := ui.RadioGroup(c, func() {}).Label(o.Label).Column().MinWidth(0).MaxWidthPercent(100).
 		Gap(0).Padding(theme.SpaceMicro).Radius(innerRadius + theme.SpaceMicro).
 		Background(t.Surface).Disabled(o.Disabled).DimDisabled(false)
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	if black {
+		group.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Stroke(r, t.Border.Alpha(.55), innerRadius+theme.SpaceMicro, 1)
+		})
+	}
 	orientation := ui.Horizontal
 	if o.Vertical {
 		orientation = ui.Vertical
@@ -77,12 +83,16 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 				item.TextColor(t.TextMuted)
 				if string(*selected) == option.ID {
 					item.TextColor(t.Text)
-				} else if !item.IsDisabled() && item.Hovered() {
+				} else if !black && !item.IsDisabled() && item.Hovered() {
 					item.Background(t.Text.Alpha(.025))
 				}
 				if !item.IsDisabled() {
 					item.Cursor(ui.CursorPointer)
-					if item.Pressed() {
+					if black && (item.Hovered() || item.Pressed()) {
+						item.TextColor(t.Text).DrawOver(func(p *ui.Painter, r ui.Rect) {
+							p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, t.TextMuted, 0)
+						})
+					} else if item.Pressed() {
 						item.TextColor(t.Text).Background(t.Text.Alpha(.06))
 					}
 				}
@@ -163,7 +173,9 @@ func segmentedThumb(c *ui.Context, owner *segmentedMotionOwner, radius float32, 
 	t := c.Theme()
 	face := t.Background
 	edge := t.Border.Alpha(.55)
-	if t.Dark {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		edge = t.TextMuted
+	} else if t.Dark {
 		face = t.SurfacePressed.Mix(t.Text, .08)
 		edge = t.Border.Mix(t.Text, .14)
 	}

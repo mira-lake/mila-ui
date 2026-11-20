@@ -19,7 +19,7 @@ func TestAppearanceWindowRoles(t *testing.T) {
 		{"unknown", "unknown", false, "#f7f6f2", "#ffffff"},
 		{"light", theme.AppearanceLight, false, "#f7f6f2", "#ffffff"},
 		{"dark", theme.AppearanceDark, true, "#1e1e1c", "#2a2a27"},
-		{"black", theme.AppearanceBlack, true, "#000000", "#202020"},
+		{"black", theme.AppearanceBlack, true, "#000000", "#000000"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
@@ -110,13 +110,13 @@ func contrastRatio(foreground, background ui.Color) float64 {
 	return (max(fg, bg) + .05) / (min(fg, bg) + .05)
 }
 
-func TestBlackAppearanceKeepsSemanticColorsAndSeparatesNeutralRoles(t *testing.T) {
+func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 	dark := theme.Theme(true)
 	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	b := black.Theme
 	if b.Accent != dark.Accent || b.AccentHover != dark.AccentHover || b.AccentPressed != dark.AccentPressed ||
-		b.Danger != dark.Danger || b.Success != dark.Success || b.Warning != dark.Warning || b.Focus != dark.Focus {
-		t.Fatal("black appearance changed accent, focus or status meaning")
+		b.Danger != dark.Danger || b.Success != dark.Success || b.Warning != dark.Warning {
+		t.Fatal("black appearance changed action or status colors")
 	}
 	p := theme.PaletteFor(b)
 	for _, col := range []ui.Color{b.Background, b.Surface, b.SurfaceHover, b.SurfacePressed, b.Text, b.TextMuted, b.Border, black.Overlay, p.Inset, p.Secondary, p.Tertiary, p.Muted} {
@@ -124,12 +124,13 @@ func TestBlackAppearanceKeepsSemanticColorsAndSeparatesNeutralRoles(t *testing.T
 			t.Errorf("non-neutral or transparent black appearance role: %v", col)
 		}
 	}
-	if !(theme.RelativeLuminance(b.Background) < theme.RelativeLuminance(p.Inset) &&
-		theme.RelativeLuminance(p.Inset) < theme.RelativeLuminance(b.Surface) &&
-		theme.RelativeLuminance(b.Surface) < theme.RelativeLuminance(black.Overlay) &&
-		theme.RelativeLuminance(black.Overlay) < theme.RelativeLuminance(b.SurfaceHover) &&
-		theme.RelativeLuminance(b.SurfaceHover) < theme.RelativeLuminance(b.SurfacePressed)) {
-		t.Fatal("black appearance collapses its neutral levels")
+	for _, face := range []ui.Color{b.Background, b.Surface, black.Overlay, p.Inset, black.Editor.Background} {
+		if face != ui.RGB(0, 0, 0) {
+			t.Errorf("ordinary surface = %v, want opaque black", face)
+		}
+	}
+	if b.Focus.R != b.Focus.G || b.Focus.G != b.Focus.B || contrastRatio(b.Focus, b.Border) < 3 {
+		t.Errorf("focus line %v is indistinct from the resting edge %v", b.Focus, b.Border)
 	}
 	for _, pair := range [][2]ui.Color{{b.Border, b.Surface}, {theme.FloatingBorderColor(b), black.Overlay}, {b.Focus, p.Inset}} {
 		if contrastRatio(pair[0], pair[1]) < 3 {

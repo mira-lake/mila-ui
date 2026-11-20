@@ -170,7 +170,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 				editor.BorderColor(c.Theme().Focus.Alpha(.55))
 			}
 			if s.editing {
-				editor.Background(theme.Colors(c.Theme().Dark).Inset).BorderColor(c.Theme().Focus)
+				editor.Background(theme.PaletteFor(c.Theme()).Inset).BorderColor(c.Theme().Focus)
 			}
 			if s.errorText != "" {
 				editor.BorderColor(c.Theme().Danger)

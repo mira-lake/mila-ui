@@ -634,7 +634,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 
 		if !o.Compact {
 			emphasis := theme.EmphasisColor(c, ui.Color{})
-			bg := theme.Colors(t.Dark).Inset
+			bg := theme.PaletteFor(t).Inset
 			edge := t.Border
 			if !o.Disabled {
 				if triggerHovered {

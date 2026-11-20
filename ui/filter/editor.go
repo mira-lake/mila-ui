@@ -147,7 +147,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				if problem := problems[i]; problem != "" {
 					description = i18n.Text(c, "filter"+problem, nil) + ": " + description
 				}
-				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).AlignItems(ui.Center).Gap(6).Padding(3, 4, 3, 12).Radius(16).Border(1, c.Theme().Border).Background(theme.Colors(c.Theme().Dark).Inset).Tooltip(description)
+				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).AlignItems(ui.Center).Gap(6).Padding(3, 4, 3, 12).Radius(16).Border(1, c.Theme().Border).Background(theme.PaletteFor(c.Theme()).Inset).Tooltip(description)
 				if !c.Preferences().ReduceMotion {
 					chip.Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, Position: true, Enter: &ui.Motion{Opacity: 0, Collapse: true}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
 				}

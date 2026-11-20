@@ -284,7 +284,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 				_ = list.Changed()
 			})
 			if o.Variant == TabsDeck {
-				railFill := theme.Colors(c.Theme().Dark).Inset
+				railFill := theme.PaletteFor(c.Theme()).Inset
 				railRadius := max(float32(0), c.Theme().Radius+2)
 				hasAdd := o.OnAdd != nil
 				scrollView.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -479,7 +479,7 @@ func styleTabStrip(c *ui.Context, o TabsOptions) ui.Element {
 	t := c.Theme()
 	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 	if o.Variant == TabsDeck {
-		railFill := theme.Colors(t.Dark).Inset
+		railFill := theme.PaletteFor(t).Inset
 		railBorder := t.Border.Alpha(.72)
 		if t.Dark {
 			railBorder = t.Border.Alpha(.88)
@@ -525,7 +525,11 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o T
 				tab.Shadow(0, 1, 2, 0, t.Text.Alpha(.08))
 			}
 		} else if tab.Hovered() && !tab.IsDisabled() {
-			tab.Background(t.Text.Alpha(.045)).TextColor(t.Text.Alpha(.88))
+			if theme.ModeOf(t) == theme.AppearanceBlack {
+				tab.BorderColor(t.TextMuted).TextColor(t.Text)
+			} else {
+				tab.Background(t.Text.Alpha(.045)).TextColor(t.Text.Alpha(.88))
+			}
 		}
 		if tab.IsDisabled() {
 			tab.TextColor(t.TextMuted.Alpha(.52))
@@ -561,7 +565,11 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o T
 		tab.TextColor(ink).FontWeight(600)
 	}
 	if !tab.IsDisabled() {
-		if tab.Pressed() {
+		if theme.ModeOf(t) == theme.AppearanceBlack && (tab.Pressed() || tab.Hovered()) {
+			tab.TextColor(t.Text).DrawOver(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + 2, W: max(0, r.W-12), H: 1}, t.TextMuted, 0)
+			})
+		} else if tab.Pressed() {
 			tab.Background(t.SurfacePressed)
 		} else if tab.Hovered() && !on {
 			tab.Background(t.Text.Alpha(.045)).TextColor(t.Text)
@@ -611,7 +619,9 @@ func styleDraggedTab(c *ui.Context, tab ui.Element, o TabsOptions) {
 func deckElevatedColors(t *ui.Theme, customAccent bool, accent ui.Color) (face, edge ui.Color) {
 	face = theme.OverlaySurfaceColor(t)
 	edge = t.Border.Alpha(.78)
-	if t.Dark {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		edge = t.TextMuted
+	} else if t.Dark {
 		face = t.SurfaceHover.Mix(t.Text, .06)
 		edge = t.Border.Mix(t.Text, .15)
 	}

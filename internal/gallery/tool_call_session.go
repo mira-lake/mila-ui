@@ -173,7 +173,7 @@ func toolCallNotice(c *ui.Context, title, message string) {
 		edge = t.Border.Alpha(.22)
 	}
 	ui.Row(c).FillWidth().MinWidth(0).MinHeight(28).Padding(4, 8).Gap(10).AlignItems(ui.Center).
-		Background(theme.Colors(t.Dark).Inset).Border(1, edge).Radius(6).Children(func() {
+		Background(theme.PaletteFor(t).Inset).Border(1, edge).Radius(6).Children(func() {
 		ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 		ui.Text(c, message).FontSize(12).TextColor(t.TextMuted).MinWidth(0)
 	})

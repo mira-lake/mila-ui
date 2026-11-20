@@ -55,7 +55,7 @@ func TextArea(c *ui.Context, value *string, o TextAreaOptions) ui.Element {
 				if width <= 0 || height <= 0 {
 					return
 				}
-				inset := theme.Colors(p.Theme().Dark).Inset
+				inset := theme.PaletteFor(p.Theme()).Inset
 				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, inset, 0)
 				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, inset, 0)
 			})

@@ -274,7 +274,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 							ui.Text(c, t(row.Title)).FontSize(theme.FontBody).FontWeight(500)
 							ui.Row(c).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
 								ui.Text(c, t("WhenLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-								ui.Text(c, row.Scope).Font("monospace").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Padding(1, 6).Radius(5).Background(theme.Colors(c.Theme().Dark).Inset).Border(1, c.Theme().Border.Alpha(0.5))
+								ui.Text(c, row.Scope).Font("monospace").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Padding(1, 6).Radius(5).Background(theme.PaletteFor(c.Theme()).Inset).Border(1, c.Theme().Border.Alpha(0.5))
 							})
 						})
 						c.Key("recorder")

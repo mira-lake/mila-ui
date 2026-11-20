@@ -117,6 +117,9 @@ func inputControl(c *ui.Context, value *string, o InputOptions, before, after fu
 	switch o.Appearance {
 	case InputFilled:
 		frame.Background(t.Surface).BorderColor(ui.Transparent)
+		if theme.ModeOf(t) == theme.AppearanceBlack {
+			frame.BorderColor(edge)
+		}
 	case InputUnderlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, 1, 0)
 	}

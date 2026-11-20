@@ -51,7 +51,12 @@ func SettingsGroup(c *ui.Context, title, description string, build func()) ui.El
 		if description != "" {
 			ui.Text(c, description).LineHeight(1.55).TextColor(c.Theme().TextMuted)
 		}
-		ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(theme.RadiusPanel).Background(c.Theme().Surface).Children(build)
+		panel := ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(theme.RadiusPanel).Background(c.Theme().Surface)
+		if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
+			edge := c.Theme().Border.Alpha(.5)
+			panel.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, theme.RadiusPanel, 1) })
+		}
+		panel.Children(build)
 	})
 }
 

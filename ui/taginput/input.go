@@ -127,7 +127,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		}
 		c.Key("field")
 		frame := ui.Row(c).FillWidth().MinWidth(0).MinHeight(38).Wrap().Gap(6).Padding(6).
-			AlignItems(ui.Center).Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).Radius(t.Radius)
+			AlignItems(ui.Center).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).Radius(t.Radius)
 		field = frame
 		frame.Children(func() {
 			for index, value := range *values {

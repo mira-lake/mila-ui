@@ -2,11 +2,13 @@ package radiocard_test
 
 import (
 	"fmt"
+	"image/color"
+	"testing"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
 )
 
 func TestRadioCardsNativeSelectionIdentityAndDisabled(t *testing.T) {
@@ -177,5 +179,16 @@ func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
 	tt.Frame()
 	if calls != 2 {
 		t.Fatal("adoption repeated during rendering")
+	}
+	for _, label := range []string{"Black", "Dark"} {
+		row, ok := tt.AccessByRole(ui.RoleRadio, label)
+		if !ok {
+			t.Fatalf("missing appearance option %q", label)
+		}
+		b := row.Bounds
+		x, y := int(b.X+b.W/2), int(b.Y+8)
+		if face := tt.Image().RGBAAt(x, y); face != (color.RGBA{A: 255}) {
+			t.Errorf("option %q has a tinted interior: %v", label, face)
+		}
 	}
 }
