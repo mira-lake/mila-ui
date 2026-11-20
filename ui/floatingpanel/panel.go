@@ -217,7 +217,7 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 			}
 		}
 
-		styleBackdrop(back, t.Dark, o.Backdrop)
+		styleBackdrop(back, t, o.Backdrop)
 		if !state.open {
 			back.IgnoreInput(true).AccessHidden(true)
 		}
@@ -425,24 +425,27 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions) {
 	})
 }
 
-func styleBackdrop(back ui.Element, dark bool, style BackdropStyle) {
+func styleBackdrop(back ui.Element, t *ui.Theme, style BackdropStyle) {
 	back.Justify(ui.Start).AlignItems(ui.Start)
-	switch style {
-	case BackdropNone:
+	if style == BackdropNone {
 		back.Background(ui.Transparent)
-	case BackdropBlur:
-		alpha := float32(0.06)
-		if dark {
-			alpha = 0.22
-		}
-		back.Background(ui.RGBA(12, 16, 22, alpha)).Material(glass.Blur{Radius: backdropBlurRadius})
-	default:
-		alpha := float32(0.08)
-		if dark {
-			alpha = 0.28
-		}
-		back.Background(ui.RGBA(8, 12, 18, alpha))
+		return
 	}
+	tint := ui.RGB(8, 12, 18)
+	light, dark := float32(0.08), float32(0.28)
+	if style == BackdropBlur {
+		tint = ui.RGB(12, 16, 22)
+		light, dark = 0.06, 0.22
+		back.Material(glass.Blur{Radius: backdropBlurRadius})
+	}
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		tint = t.Background
+	}
+	alpha := light
+	if t.Dark {
+		alpha = dark
+	}
+	back.Background(tint.Alpha(alpha))
 }
 
 func resolveAnchorRect(c *ui.Context, state *State) ui.Rect {

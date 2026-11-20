@@ -239,6 +239,14 @@ func renderFloatingPanel(c *ui.Context, index int, d *floatingPanelDemo, preview
 	}
 }
 
+func floatingPanelBadge(c *ui.Context, fill ui.Color) ui.Element {
+	badge := ui.Row(c).Padding(2, 6).Radius(6)
+	if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
+		return badge.Border(1, c.Theme().Border)
+	}
+	return badge.Background(fill)
+}
+
 func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, appearance *theme.Appearance) {
 	locale := c.Locale()
 	t := c.Theme()
@@ -299,7 +307,7 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 				ui.Icon(c, icons.Must("folder")).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
 				ui.Text(c, "Atlas Workspace").FontSize(theme.FontCaption).FontWeight(600).SingleLine().MinWidth(0)
 			})
-			ui.Row(c).Padding(2, 6).Radius(6).Background(t.Text.Alpha(0.06)).Children(func() {
+			floatingPanelBadge(c, t.Text.Alpha(0.06)).Children(func() {
 				ui.Text(c, d.ProjectPrefix).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			})
 		})
@@ -314,7 +322,11 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 				Label(item.Title).
 				Bind(&item.Handle).
 				OnShortcut(0, ui.KeyF2, func() { openSession(idx) })
-			if isActive {
+			if theme.ModeOf(t) == theme.AppearanceBlack {
+				if isActive || row.Hovered() {
+					row.Border(1, t.TextMuted)
+				}
+			} else if isActive {
 				row.Background(t.Accent.Alpha(0.10))
 			} else if row.Hovered() {
 				row.Background(t.Text.Alpha(0.04))
@@ -536,7 +548,7 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 				ui.Row(c).AlignItems(ui.Center).Gap(8).MinWidth(0).Children(func() {
 					ui.Text(c, d.ProjectName).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
 					if d.ProjectTag != "" {
-						ui.Row(c).Padding(2, 6).Radius(6).Background(t.Accent.Alpha(0.12)).Children(func() {
+						floatingPanelBadge(c, t.Accent.Alpha(0.12)).Children(func() {
 							ui.Text(c, d.ProjectTag).FontSize(11).FontWeight(500).TextColor(t.Accent).SingleLine()
 						})
 					}
@@ -616,7 +628,7 @@ func renderCompactField(c *ui.Context, key, label, placeholder string, value *st
 		inp := ui.TextInputBase(c, value).
 			FillWidth().MinWidth(0).MinHeight(34).Padding(6, 10).
 			FontSize(theme.FontBody).Label(label).Placeholder(placeholder).
-			Radius(t.Radius).Background(theme.Colors(t.Dark).Inset).Border(1, border).
+			Radius(t.Radius).Background(theme.PaletteFor(t).Inset).Border(1, border).
 			Invalid(invalid)
 		composing := inp.Composing()
 		inp.OnTextKey(func(k ui.TextKey) bool {

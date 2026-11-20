@@ -1051,3 +1051,31 @@ func TestComposablePanelCustomForm(t *testing.T) {
 		t.Fatalf("Apply did not save and close: saved=%v open=%v", saved, state.IsOpen())
 	}
 }
+
+func TestOLEDTextPanelPreservesBlackCanvasAndEditor(t *testing.T) {
+	for _, backdrop := range []floatingpanel.BackdropStyle{floatingpanel.BackdropScrim, floatingpanel.BackdropBlur, floatingpanel.BackdropNone} {
+		var state floatingpanel.State
+		source := floatingpanel.Source{ID: "title", Value: "Draft"}
+		window := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+		state.OpenDraft(nil, source)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(window)
+			ui.Box(c).Fill().Background(window.Background)
+			floatingpanel.TextPanel(c, &state, source, floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{Title: "Edit", Backdrop: backdrop, ReduceMotion: true},
+				Label:        "Title",
+			})
+		}, 640, 480)
+		editor, ok := tt.AccessByRole(ui.RoleTextField, "Title")
+		if !ok {
+			t.Fatal("missing open editor")
+		}
+		b := editor.Bounds
+		pixels := tt.Image()
+		for _, px := range [][2]int{{5, 240}, {int(b.X+b.W) - 8, int(b.Y + b.H/2)}} {
+			if color := pixels.RGBAAt(px[0], px[1]); color.R != 0 || color.G != 0 || color.B != 0 {
+				t.Errorf("backdrop %v at %v = %v, want black", backdrop, px, color)
+			}
+		}
+	}
+}
