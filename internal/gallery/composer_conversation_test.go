@@ -19,7 +19,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	for _, entry := range browserModuleEntries(module) {
 		codes = append(codes, entry.Code)
 	}
-	want := strings.Fields("Composer-01 Composer-02 Composer-05 Composer-03 Composer-04 Composer-07 Composer-06 Composer-08")
+	want := strings.Fields("Composer-01 Composer-02 Composer-05 Composer-03 Composer-04 Composer-06 Composer-07 Composer-08")
 	if !slices.Equal(codes, want) {
 		t.Fatalf("Composer navigation order = %v, want %v", codes, want)
 	}
@@ -33,7 +33,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	tt.Frame()
 	clickOriginalSize(t, tt, "Original-size preview")
 	if _, ok := tt.Find("Goal"); !ok || !tt.HasText("Working") {
-		t.Fatal("the assembled conversation must use 07's working tray")
+		t.Fatal("the assembled conversation must use Composer-06's working tray")
 	}
 	d := &s.Composers.ConversationForm
 	state := &d.toolbar.Composer

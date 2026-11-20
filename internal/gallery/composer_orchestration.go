@@ -114,10 +114,10 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 		Readable: true,
 		Ref: meter.ContextRef{
 			Program:  "editor",
-			Session:  "sess-composer-06",
+			Session:  "sess-composer-07",
 			Window:   "win-1",
-			Snapshot: "snap-06",
-			Request:  "req-06",
+			Snapshot: "snap-07",
+			Request:  "req-07",
 			Source:   "observed",
 		},
 		Percent:              "67.0%",
@@ -179,7 +179,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 			MaxLines:           maxLines,
 			DisableExpand:      compactPreview,
 			TopTray: func(c *ui.Context) {
-				d.renderTopTray(c, locale, "composer-06", compactPreview)
+				d.renderTopTray(c, locale, "composer-07", compactPreview)
 			},
 			Orchestration: composer.OrchestrationOptions{
 				Enabled:   true,
@@ -445,13 +445,6 @@ func (s *State) composerOrchestrationSections() []documentSection {
 					renderComposerOrchestration(c, d, false)
 				},
 			})
-		}},
-		{ID: "working-settings", Title: composerRailCopy(s.locale, "WorkingHeading"), Body: func(c *ui.Context, _ float32) {
-			if s.Browser.ModuleStageOnly {
-				ui.Text(c, composerRailCopy(c.Locale(), "WorkingHeading")).Role(ui.RoleHeading).
-					FontSize(theme.FontSection).FontWeight(600)
-			}
-			d.WorkingSettings.render(c, &d.composerTopTray)
 		}},
 		{ID: "contract", Title: composerOrchCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
 			ui.Text(c, composerOrchCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
