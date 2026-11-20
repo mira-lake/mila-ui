@@ -729,16 +729,24 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		ContentPadding:           [4]float32{16, 12, 16, 12},
 		Scroll:                   &s.NavScroll,
 		OnSelect: func(id string) {
-			if id == target {
-				b.NavigationOpen = false
-				return
-			}
 			b.NavigationSelected = id
 			switch {
+			case slices.Contains(browserGroups, id):
+				open := b.SearchExpanded[id]
+				if open == nil {
+					open = s.browserGroupOpen(id)
+				}
+				*open = !*open
+				if id != target {
+					// Keep the tree available to choose a module in this group.
+					drawerOpen := b.NavigationOpen
+					s.browserNavigate(-1, id)
+					b.NavigationOpen = drawerOpen
+				}
+			case id == target:
+				b.NavigationOpen = false
 			case id == "catalog-overview":
 				s.browserNavigate(-1, "")
-			case slices.Contains(browserGroups, id):
-				s.browserNavigate(-1, id)
 			default:
 				if entry, ok := LookupCatalogID(id); ok {
 					s.browserNavigate(entry.Index, "~")

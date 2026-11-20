@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestCatalogRowsKeepDisclosureIndependentOfNavigation(t *testing.T) {
+func TestCatalogGroupRowsToggleAndModuleRowsNavigate(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			s := New()
@@ -18,8 +18,9 @@ func TestCatalogRowsKeepDisclosureIndependentOfNavigation(t *testing.T) {
 			const group, module = "基础控件", "按钮"
 			groupOpen, moduleOpen := s.browserGroupOpen(group), s.browserModuleOpen(group, module)
 			tt := ui.NewTesterWith(s.View, width, 844, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			narrow := float32(width) < browserNarrowWidth
 			openDrawer := func() {
-				if width < 900 && !s.Browser.NavigationOpen {
+				if narrow && !s.Browser.NavigationOpen {
 					mustClick(t, tt, "组件目录")
 				}
 			}
@@ -47,20 +48,20 @@ func TestCatalogRowsKeepDisclosureIndependentOfNavigation(t *testing.T) {
 				t.Fatal("basic group or its module started open")
 			}
 			click(group, marker)
-			if s.Mode != "catalog" || s.Category != group || *groupOpen {
-				t.Fatal("closed group marker did not open the group directory with disclosure intact")
+			if s.Mode != "catalog" || s.Category != group || !*groupOpen || *moduleOpen {
+				t.Fatal("group marker did not open its directory and reveal just its modules")
+			}
+			if s.Browser.NavigationOpen != narrow {
+				t.Fatal("group activation hid navigation before a module could be chosen")
 			}
 			openDrawer()
-			if current := row(group); !current.Selected || current.Expanded {
-				t.Fatalf("closed and selected group states were conflated: %+v", current)
+			if current := row(group); !current.Selected || !current.Expanded {
+				t.Fatalf("activated group is not both selected and expanded: %+v", current)
 			}
 			history := len(s.Browser.History)
 			click(group, title)
-			if s.Browser.NavigationOpen {
-				t.Fatal("reactivating the current group left its directory behind the drawer")
-			}
-			if *groupOpen || len(s.Browser.History) != history {
-				t.Fatal("second group activation toggled disclosure or duplicated history")
+			if *groupOpen || len(s.Browser.History) != history || s.Browser.NavigationOpen != narrow {
+				t.Fatal("repeating the group title did not fold it in place with the tree still visible")
 			}
 			openDrawer()
 			before := s.BrowserLocation()
@@ -69,7 +70,7 @@ func TestCatalogRowsKeepDisclosureIndependentOfNavigation(t *testing.T) {
 				t.Fatal("group chevron changed the route or a child branch")
 			}
 			click(module, moduleIcon)
-			if s.BrowserLocation() != "#components/module/button?group="+url.QueryEscape(group) || *moduleOpen {
+			if s.BrowserLocation() != "#components/module/button?group="+url.QueryEscape(group) || *moduleOpen || s.Browser.NavigationOpen {
 				t.Fatal("closed module icon did not open its variants page with disclosure intact")
 			}
 			openDrawer()
@@ -91,10 +92,11 @@ func TestCatalogRowsKeepDisclosureIndependentOfNavigation(t *testing.T) {
 				t.Fatal("module chevron changed the route, selection or parent branch")
 			}
 			click(group, blank)
-			if !*groupOpen || !*moduleOpen || s.Mode != "catalog" || s.Category != group {
-				t.Fatal("open group row changed disclosure or failed to navigate")
+			if *groupOpen || !*moduleOpen || s.Mode != "catalog" || s.Category != group {
+				t.Fatal("group row space did not fold its branch and preserve its child's expansion")
 			}
 			openDrawer()
+			click(group, arrow)
 			click(module, title)
 			if !*groupOpen || !*moduleOpen || s.Mode != "module" {
 				t.Fatal("open module row changed disclosure or failed to navigate")
@@ -136,8 +138,13 @@ func TestCatalogBranchKeyboardActivationAndDisclosure(t *testing.T) {
 	tt.Key(0, ui.KeyDown) // Basic Controls
 	tt.Key(0, ui.KeyEnter)
 	group, _ := tt.AccessByRole(ui.RoleTreeItem, "基础控件")
-	if !group.Selected || group.Expanded || s.Category != "基础控件" {
-		t.Fatalf("Enter did not select the closed group: %+v", group)
+	if !group.Selected || !group.Expanded || s.Category != "基础控件" {
+		t.Fatalf("Enter did not select and expand the group: %+v", group)
+	}
+	tt.Key(0, ui.KeySpace)
+	group, _ = tt.AccessByRole(ui.RoleTreeItem, "基础控件")
+	if !group.Selected || group.Expanded {
+		t.Fatalf("Space did not fold the selected group: %+v", group)
 	}
 	tt.Key(0, ui.KeyRight)
 	group, _ = tt.AccessByRole(ui.RoleTreeItem, "基础控件")
@@ -176,6 +183,16 @@ func TestCatalogSearchAndDetailRevealDoNotSetModuleDefaults(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86))); !ok {
 		t.Fatal("search hid matching form")
 	}
+	group, ok := tt.AccessByRole(ui.RoleTreeItem, "基础控件")
+	if !ok || !group.Expanded {
+		t.Fatal("missing expanded search group")
+	}
+	tt.ClickAt(group.Bounds.X+72, group.Bounds.Y+group.Bounds.H/2)
+	group, _ = tt.AccessByRole(ui.RoleTreeItem, "基础控件")
+	if group.Expanded || !group.Selected || *s.browserGroupOpen("基础控件") {
+		t.Fatal("toggling the search group did not fold just the filtered branch")
+	}
+	tt.ClickAt(group.Bounds.X+72, group.Bounds.Y+group.Bounds.H/2)
 	module, ok := tt.AccessByRole(ui.RoleTreeItem, "按钮")
 	if !ok || !module.Expanded || *s.browserModuleOpen("基础控件", "按钮") {
 		t.Fatal("search did not open the module independently of normal disclosure")
@@ -186,8 +203,8 @@ func TestCatalogSearchAndDetailRevealDoNotSetModuleDefaults(t *testing.T) {
 	}
 	s.Query = ""
 	tt.Frame()
-	if *s.browserModuleOpen("基础控件", "按钮") {
-		t.Fatal("clearing search opened normal module")
+	if *s.browserGroupOpen("基础控件") || *s.browserModuleOpen("基础控件", "按钮") {
+		t.Fatal("clearing the search opened a saved branch")
 	}
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
