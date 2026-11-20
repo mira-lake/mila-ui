@@ -659,9 +659,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		switch e.Index {
 		case 0:
+			p := theme.PaletteFor(c.Theme())
 			ui.Text(c, "Aa  清楚的层级").FontSize(22).FixedLineHeight(26).FontWeight(600)
 			ui.Row(c).Gap(8).Children(func() {
-				for _, color := range []ui.Color{c.Theme().Text, theme.Colors(s.Dark).Secondary, theme.Colors(s.Dark).Brand, c.Theme().Accent} {
+				for _, color := range []ui.Color{c.Theme().Text, p.Secondary, p.Brand, c.Theme().Accent} {
 					ui.Box(c).Size(38, 26).Radius(6).Background(color)
 				}
 			})

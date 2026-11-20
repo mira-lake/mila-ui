@@ -13,8 +13,16 @@ const appearanceTextWidth = 1280
 
 func (s *State) selectAppearance(mode theme.AppearanceMode) {
 	if theme.ModeOf(s.Appearance.Theme) != mode {
-		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: s.HighContrast}))
 	}
+}
+
+func (s *State) setHighContrast(enabled bool) {
+	s.HighContrast = enabled
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{
+		Mode:         theme.ModeOf(s.Appearance.Theme),
+		HighContrast: enabled,
+	}))
 }
 
 func (s *State) appearanceSegments(c *ui.Context, width float32) {
