@@ -2,6 +2,8 @@ package sidebar_test
 
 import (
 	"fmt"
+	"image/color"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -61,4 +63,75 @@ func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPlainSelectedLeafInkContrastAndIndependentFocus(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+			appearance := theme.Theme(dark)
+			// Wide, repeated glyph strokes include opaque foreground pixels.
+			nodes := []sidebar.SidebarNode{
+				{ID: "current", Label: "Current WWWMMM"},
+				{ID: "other", Label: "Other destination"},
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance)
+				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{SelectedID: "current"}).
+					Width(320).Height(160).Background(appearance.Background)
+			}, 340, 180)
+			row, ok := tt.AccessByRole(ui.RoleTreeItem, nodes[0].Label)
+			title, found := tt.Find(nodes[0].Label)
+			if !ok || !found || !row.Selected {
+				t.Fatal("selected leaf or its title is missing")
+			}
+			img := tt.Image()
+			x, y := int(row.Bounds.X+row.Bounds.W-16), int(row.Bounds.Y+12)
+			background := img.RGBAAt(x, y)
+			if background == (color.RGBA{R: appearance.Background.R, G: appearance.Background.G, B: appearance.Background.B, A: 255}) {
+				t.Fatal("selected tint was not painted")
+			}
+			ratio := 1.0
+			for y := int(title.Y); y < int(title.Y+title.H); y++ {
+				for x := int(title.X); x < int(title.X+title.W); x++ {
+					ratio = max(ratio, sidebarContrast(img.RGBAAt(x, y), background))
+				}
+			}
+			t.Logf("selected title contrast: %.3f:1 (background %v)", ratio, background)
+			if ratio < 4.5 {
+				t.Fatalf("selected title contrast %.3f:1 is below 4.5:1", ratio)
+			}
+
+			tt.Key(0, ui.KeyTab)
+			if current, _ := tt.AccessByRole(ui.RoleTreeItem, nodes[0].Label); !current.Focused || !current.Selected {
+				t.Fatal("the selected row did not receive keyboard focus")
+			}
+			border := tt.Image().RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y))
+			tt.Key(0, ui.KeyDown)
+			if other, _ := tt.AccessByRole(ui.RoleTreeItem, nodes[1].Label); !other.Focused || other.Selected {
+				t.Fatal("keyboard focus did not move independently of selection")
+			}
+			if current, _ := tt.AccessByRole(ui.RoleTreeItem, nodes[0].Label); current.Focused || !current.Selected {
+				t.Fatal("moving focus changed the selected destination")
+			}
+			img = tt.Image()
+			if img.RGBAAt(x, y) != background || img.RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y)) == border {
+				t.Fatal("the focus outline did not leave independently of the selection tint")
+			}
+		})
+	}
+}
+
+func sidebarContrast(a, b color.RGBA) float64 {
+	linear := func(u uint8) float64 {
+		v := float64(u) / 255
+		if v <= 0.04045 {
+			return v / 12.92
+		}
+		return math.Pow((v+0.055)/1.055, 2.4)
+	}
+	luminance := func(c color.RGBA) float64 {
+		return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
+	}
+	la, lb := luminance(a), luminance(b)
+	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 }

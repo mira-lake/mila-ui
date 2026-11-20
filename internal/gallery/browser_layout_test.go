@@ -84,7 +84,15 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	s.ComponentsOnly, s.Page = true, 86
 	tt := ui.NewTester(s.View, 1440, 900)
 	before := s.BrowserLocation()
-	mustClick(t, tt, navigationText("zh-Hans", browserGroup(86)))
+	clickGroupArrow := func() {
+		t.Helper()
+		row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))
+		if !ok {
+			t.Fatal("missing group row")
+		}
+		tt.ClickAt(row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2)
+	}
+	clickGroupArrow()
 	if *s.browserGroupOpen(browserGroup(86)) || s.BrowserLocation() != before {
 		t.Fatal("section disclosure navigated or failed to fold")
 	}
@@ -96,7 +104,7 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	}
 	s.Query = ""
 	tt.Frame()
-	mustClick(t, tt, navigationText("zh-Hans", browserGroup(86)))
+	clickGroupArrow()
 	// These retained entries remain adjacent within their original module;
 	// foundation now has its own explicit Visual Standards destination.
 	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(86)))
@@ -212,8 +220,8 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		t.Fatal("group and current component selection are ambiguous")
 	}
 	mustClick(t, tt, "返回目录")
-	overview, _ := tt.AccessByRole(ui.RoleTreeItem, "全部组件")
-	if s.Category != browserGroup(86) || !(overview.Selected || overview.Checked) {
+	group, _ = tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))
+	if s.Category != browserGroup(86) || !group.Selected {
 		t.Fatal("overview lost the retained group filter or original example state")
 	}
 }

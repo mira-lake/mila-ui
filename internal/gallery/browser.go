@@ -130,8 +130,17 @@ func (s *State) BrowserLocation() string {
 	return "#" + path
 }
 
-// RestoreBrowserLocation applies browser history without publishing a new entry.
+// RestoreBrowserLocation opens an explicit location and reveals its destination.
 func (s *State) RestoreBrowserLocation(fragment string) {
+	s.restoreBrowserLocation(fragment, true)
+}
+
+// RestoreBrowserHistory restores a visited route with the current disclosure state.
+func (s *State) RestoreBrowserHistory(fragment string) {
+	s.restoreBrowserLocation(fragment, false)
+}
+
+func (s *State) restoreBrowserLocation(fragment string, reveal bool) {
 	u, err := url.Parse(strings.TrimPrefix(fragment, "#"))
 	if err != nil {
 		return
@@ -178,12 +187,12 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 			s.Category = group
 		}
 	}
-	if modTarget != "" {
-		group, module := splitBrowserModuleKey(modTarget)
-		*s.browserGroupOpen(group) = true
-		*s.browserModuleOpen(group, module) = true
-	} else if page >= 0 {
-		s.expandGroup(browserGroup(page))
+	if reveal {
+		if modTarget != "" {
+			s.revealBrowserModule(modTarget)
+		} else if page >= 0 {
+			s.expandGroup(browserGroup(page))
+		}
 	}
 	s.Browser.InfoOpen = false
 	s.Browser.NavigationOpen = false
@@ -262,7 +271,7 @@ func (s *State) browserNavigate(page int, group string) {
 	s.browserRemember(false)
 }
 
-func (s *State) browserNavigateModule(modKey string) {
+func (s *State) browserNavigateModule(modKey string, reveal bool) {
 	if len(browserModuleEntries(modKey)) == 0 {
 		return
 	}
@@ -274,12 +283,18 @@ func (s *State) browserNavigateModule(modKey string) {
 	}
 	s.Browser.Module = modKey
 	s.Mode = "module"
-	group, module := splitBrowserModuleKey(modKey)
-	*s.browserGroupOpen(group) = true
-	*s.browserModuleOpen(group, module) = true
+	if reveal {
+		s.revealBrowserModule(modKey)
+	}
 	s.Browser.InfoOpen = false
 	s.Browser.NavigationOpen = false
 	s.browserRemember(false)
+}
+
+func (s *State) revealBrowserModule(modKey string) {
+	group, module := splitBrowserModuleKey(modKey)
+	*s.browserGroupOpen(group) = true
+	*s.browserModuleOpen(group, module) = true
 }
 
 func (s *State) browserRemember(replace bool) {
@@ -322,7 +337,7 @@ func (s *State) browserGo(delta int) {
 		return
 	}
 	b.HistoryAt = i
-	s.RestoreBrowserLocation(b.History[i])
+	s.RestoreBrowserHistory(b.History[i])
 }
 
 func (s *State) browserView(c *ui.Context) {
@@ -462,7 +477,7 @@ func (s *State) browserView(c *ui.Context) {
 							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": len(siblings)}), button.ButtonOptions{
 								Icon:  icons.LayoutGrid(),
 								Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-							}).OnClick(func() { s.browserNavigateModule(modKey) })
+							}).OnClick(func() { s.browserNavigateModule(modKey, true) })
 						} else if entry.Legacy {
 							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -555,7 +570,7 @@ func (s *State) browserSearch(c *ui.Context) {
 				s.browserNavigate(entry.Index, "~")
 			} else if modKey, ok := lookupBrowserModule(s.Query); ok {
 				s.Category = ""
-				s.browserNavigateModule(modKey)
+				s.browserNavigateModule(modKey, true)
 			}
 		})
 		if s.Query != "" {
@@ -628,11 +643,17 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		target = b.Module
 	} else if s.Mode == "" {
 		target = catalogEntry(s.Page).ID
+	} else if s.Mode == "catalog" && slices.Contains(browserGroups, s.Category) {
+		target = s.Category
 	}
 	b.NavigationSelected = target
 
 	if b.navNodes == nil || b.navLocale != locale || b.navQuery != s.Query || (strings.TrimSpace(s.Query) == "" && b.Expanded == nil) {
 		prepareCatalogSearch()
+		// Initialize the saved group defaults even when the first drawer view is filtered.
+		for _, group := range browserGroups {
+			s.browserGroupOpen(group)
+		}
 		searchOpen := func(key string) *bool {
 			if b.SearchExpanded == nil {
 				b.SearchExpanded = make(map[string]*bool)
@@ -656,11 +677,12 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				continue
 			}
 			g := sidebar.SidebarNode{
-				ID:       group,
-				Label:    navigationText(locale, group),
-				Section:  true,
-				Open:     s.browserGroupOpen(group),
-				Children: []sidebar.SidebarNode{},
+				ID:         group,
+				Label:      navigationText(locale, group),
+				Section:    true,
+				Selectable: true,
+				Open:       s.browserGroupOpen(group),
+				Children:   []sidebar.SidebarNode{},
 			}
 			if strings.TrimSpace(s.Query) != "" {
 				g.Open = searchOpen(group)
@@ -702,19 +724,25 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	}
 	c.Key("component-sidebar")
 	return sidebar.Sidebar(c, b.navNodes, sidebar.SidebarOptions{
-		Label:          galleryText(c.Locale(), "shellBrowse"),
-		SelectedID:     target,
-		SelectOnFocus:  true,
-		ContentPadding: [4]float32{16, 12, 16, 12},
-		Scroll:         &s.NavScroll,
+		Label:                    galleryText(c.Locale(), "shellBrowse"),
+		SelectedID:               target,
+		SelectOnFocus:            true,
+		SeparateBranchDisclosure: true,
+		ContentPadding:           [4]float32{16, 12, 16, 12},
+		Scroll:                   &s.NavScroll,
 		OnSelect: func(id string) {
 			b.NavigationSelected = id
-			if id == "catalog-overview" {
+			switch {
+			case id == "catalog-overview":
 				s.browserNavigate(-1, "")
-			} else if entry, ok := LookupCatalogID(id); ok {
-				s.browserNavigate(entry.Index, "~")
-			} else if modKey, ok := lookupBrowserModule(id); ok {
-				s.browserNavigateModule(modKey)
+			case slices.Contains(browserGroups, id):
+				s.browserNavigate(-1, id)
+			default:
+				if entry, ok := LookupCatalogID(id); ok {
+					s.browserNavigate(entry.Index, "~")
+				} else if modKey, ok := lookupBrowserModule(id); ok {
+					s.browserNavigateModule(modKey, false)
+				}
 			}
 		},
 	}).Background(browserNavigationColor(s.Dark))
@@ -1097,7 +1125,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": totalInMod}), button.ButtonOptions{
 								EndIcon: icons.ArrowRight(),
 								Style:   button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-							}).OnClick(func() { s.browserNavigateModule(modKey) })
+							}).OnClick(func() { s.browserNavigateModule(modKey, true) })
 						})
 					}
 					c.Key("cards")

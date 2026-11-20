@@ -67,9 +67,16 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
 			}
-			// The selected foundation now contains multiple button forms. Collapse
-			// it before locating the later families, as a user can do.
-			mustClick(t, tt, navigationText("zh-Hans", "基础控件"))
+			clickGroupArrow := func(group string) {
+				t.Helper()
+				row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", group))
+				if !ok {
+					t.Fatalf("missing group row %q", group)
+				}
+				tt.ClickAt(row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2)
+			}
+			// Collapse the revealed group before comparing the top-level order.
+			clickGroupArrow("基础控件")
 			lastY := float32(-1)
 			for _, group := range browserGroups {
 				label := navigationText("zh-Hans", group)
@@ -85,7 +92,7 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 				}
 				lastY = heading.Bounds.Y
 			}
-			mustClick(t, tt, navigationText("zh-Hans", "视觉标准"))
+			clickGroupArrow("视觉标准")
 			modRow, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "设计基础"))
 			if !ok {
 				t.Fatal("missing design foundation module row")

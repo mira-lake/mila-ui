@@ -34,7 +34,7 @@ type SidebarNode struct {
 	IconBadge, TrailingBadge *badge.BadgeOptions
 	Section, Fixed           bool
 	// Selectable allows a branch node to also act as a navigable destination
-	// via OnSelect while retaining independent disclosure.
+	// via OnSelect. Its chevron and tree arrow keys control disclosure.
 	Selectable       bool
 	Disabled, Danger bool
 	Expanded         bool
@@ -47,8 +47,8 @@ type SidebarNode struct {
 
 // SidebarOptions separates destinations, disclosure and object actions.
 //
-// SelectedID highlights the active leaf destination; OnSelect requests navigation
-// to a leaf's original ID. By default, moving keyboard focus across tree items
+// SelectedID highlights the active destination; OnSelect requests navigation
+// to its original ID. By default, moving keyboard focus across tree items
 // does not navigate, and Enter, Space or pointer click activates a leaf. Setting
 // SelectOnFocus also selects enabled leaves when keyboard focus moves within the
 // tree (as in catalog or settings sidebars).
@@ -73,8 +73,13 @@ type SidebarOptions struct {
 	// NeutralSelection uses normal foreground ink for the selected title and
 	// icon, retaining selected weight, native semantics and focus treatment.
 	NeutralSelection bool
-	// HideDisclosure omits the chevron while preserving branch-row disclosure
-	// and native tree keyboard navigation. The trailing slot remains available.
+	// SeparateBranchDisclosure makes selectable branch rows navigate without
+	// changing disclosure. Re-activating the selected branch leaves it open
+	// or closed as it was; the chevron and tree arrow keys still work.
+	SeparateBranchDisclosure bool
+	// HideDisclosure omits the chevron while preserving the configured
+	// row activation and native tree keyboard navigation. The trailing slot
+	// remains available.
 	HideDisclosure      bool
 	Label, SelectedID   string
 	Disabled, Accordion bool
@@ -240,6 +245,8 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 							if n.Fixed {
 								row.Background(ui.Transparent)
+							} else if selected {
+								row.Background(t.Accent.Alpha(.14)).BorderWidth(1).BorderColor(t.Border.Alpha(.55))
 							} else if row.Hovered() {
 								row.Background(t.SurfaceHover).BorderWidth(1).BorderColor(t.Border.Alpha(.85))
 							} else {
@@ -321,7 +328,11 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								if chevronToggled {
 									return
 								}
-								if n.Selectable {
+								if n.Selectable && o.SeparateBranchDisclosure {
+									if n.ID != o.SelectedID && o.OnSelect != nil {
+										o.OnSelect(n.ID)
+									}
+								} else if n.Selectable {
 									if n.ID != o.SelectedID {
 										if collapsible && !*open {
 											*open = true
@@ -423,6 +434,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							case selected:
 								fontWeight = 500
 								textColor = theme.EmphasisColor(c, t.Accent)
+								if !o.TreeGuides && !branch {
+									// Move the fill accent toward readable text ink on the tinted row.
+									textColor = textColor.Mix(t.Text, .34)
+								}
 								if o.NeutralSelection {
 									textColor = t.Text
 								}
@@ -637,9 +652,9 @@ func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool)
 
 func sidebarRowCutout(t *ui.Theme, topSection, fixed, selected, hovered bool) ui.Color {
 	switch {
-	case topSection && !fixed && hovered:
+	case topSection && !fixed && !selected && hovered:
 		return t.SurfaceHover
-	case topSection && !fixed:
+	case topSection && !fixed && !selected:
 		return t.Surface
 	case selected:
 		return t.Background.Mix(t.Accent, .14)
