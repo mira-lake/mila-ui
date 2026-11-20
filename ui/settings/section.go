@@ -56,13 +56,15 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 	}
 	return root.Children(func() {
 		showReset := o.ModifiedCount > 0 && o.OnReset != nil
-		hasHeader := o.Title != "" || o.Description != "" || showReset || o.Actions != nil
+		// Reserve the header bar whenever OnReset is wired, even without Title,
+		// so toggling ModifiedCount from 0 to >0 never shifts content downward.
+		hasHeader := o.Title != "" || o.Description != "" || o.Actions != nil || o.OnReset != nil
 		if hasHeader {
 			ui.Column(c.Key("header")).FillWidth().MinWidth(0).Padding(0, 4).Gap(3).Children(func() {
 				// MinHeight(22) aligns the section title and trailing reset
 				// micro-action on the same baseline with zero vertical jump
 				// when ModifiedCount toggles between 0 and > 0.
-				if o.Title != "" || showReset || o.Actions != nil {
+				if o.Title != "" || o.Actions != nil || o.OnReset != nil {
 					ui.Row(c.Key("header-top")).FillWidth().MinWidth(0).MinHeight(22).Gap(10).
 						AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						if o.Title != "" {
@@ -75,7 +77,8 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 							ui.Box(c).Grow(1)
 						}
 						if showReset || o.Actions != nil {
-							ui.Row(c.Key("actions")).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
+							ui.Row(c.Key("actions")).Shrink(0).Gap(6).AlignItems(ui.Center).
+								Disabled(o.Disabled).Children(func() {
 								if o.Actions != nil {
 									o.Actions()
 								}
@@ -129,9 +132,18 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 			if !t.Dark {
 				edge = t.Border.Alpha(.44)
 			}
-			rule := ui.Box(c.Key("sep")).FillWidth().Height(1).Background(edge).AccessHidden(true)
+			rule := ui.Box(c.Key("sep")).FillWidth().Height(1).AccessHidden(true)
 			if surface == SurfaceGrouped {
-				rule.Margin(0, 18)
+				// Paint symmetric 18-DIP horizontal insets directly so LTR and RTL
+				// both leave equal breathing room on both card edges.
+				rule.Draw(func(p *ui.Painter, r ui.Rect) {
+					w := max(float32(0), r.W-36)
+					if w > 0 {
+						p.Fill(ui.Rect{X: r.X + 18, Y: r.Y, W: w, H: r.H}, edge, 0)
+					}
+				})
+			} else {
+				rule.Background(edge)
 			}
 		}
 		render()

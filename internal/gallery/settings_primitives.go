@@ -463,11 +463,16 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 				if d.showLineNumbers {
 					title = "01  " + title
 				}
-				ui.Text(c, title).FontSize(fontSize).FontWeight(500).TextColor(t.Text)
+				ui.Text(c, title).FontSize(fontSize).FontWeight(500).TextColor(t.Text).
+					Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(d.fontScale)))).
-					FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
+					FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).Shrink(0)
 			})
-			ui.Text(c, text("settingsDemoPreviewHint")).FontSize(max(11, fontSize-1.5)).TextColor(t.TextMuted)
+			hintKey := "settingsDemoPreviewHintPinned"
+			if !d.pinnedPreview {
+				hintKey = "settingsDemoPreviewHintUnpinned"
+			}
+			ui.Text(c, text(hintKey)).FontSize(max(11, fontSize-1.5)).TextColor(t.TextMuted)
 		})
 	}, func() {
 		settings.Section(c.Key("app-sec"), settings.SectionOptions{

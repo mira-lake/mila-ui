@@ -409,9 +409,9 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 		})
 	}
 	_, winH := c.Size()
-	viewportH := float32(620)
+	viewportH := float32(560)
 	if winH > 0 {
-		viewportH = max(float32(520), winH-180)
+		viewportH = max(float32(360), winH-250)
 	}
 
 	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 20}, func() {
@@ -440,7 +440,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 		}, func() {
 			// Section 1: Card & execution-group framing.
 			settings.Section(c.Key("framing"), settings.SectionOptions{
-				Title:         text("callStyleCardSection"),
+				Title:         text("callStyleFramingSection"),
 				ModifiedCount: s.framingModifiedCount(),
 				OnReset:       func() { s.resetFraming() },
 			}, func(sc *settings.Scope) {
@@ -488,7 +488,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 			// Section 2: Global icon tinting master toggle + ElasticSlider (20%..100%).
 			pct := int(math.Round(s.intensity))
 			settings.Section(c.Key("tinting"), settings.SectionOptions{
-				Title:         text("callIconSettingsMaster"),
+				Title:         text("callIconSectionTinting"),
 				ModifiedCount: s.tintingModifiedCount(),
 				OnReset:       func() { s.resetTinting() },
 			}, func(sc *settings.Scope) {

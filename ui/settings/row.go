@@ -11,8 +11,9 @@ import (
 
 // RowOptions configures a standard horizontal setting row (label and
 // description on the leading side, interactive control on the trailing side).
-// When Modified is true, a quiet borderless inline reset icon appears beside
+// When Modified is true, a quiet borderless inline reset action appears beside
 // Title (or a subtle accent dot when OnReset is nil) and brightens on hover.
+// Disabled natively disables both row chrome and the control subtree.
 type RowOptions struct {
 	Title         string
 	Description   string
@@ -28,6 +29,7 @@ type RowOptions struct {
 // StackedRowOptions configures a vertically stacked setting row with title,
 // optional inline reset, and optional tabular value readout above a full-width
 // control slot (for sliders, card selectors, swatch rows, or text areas).
+// Disabled natively disables row chrome, HeaderTrailing, and the control subtree.
 type StackedRowOptions struct {
 	Title          string
 	Description    string
@@ -41,7 +43,9 @@ type StackedRowOptions struct {
 }
 
 // DisclosureRowOptions configures a collapsible progressive-disclosure setting
-// row. Folded content stays inert and inaccessible until expanded.
+// row. Folded content stays inert and inaccessible until expanded. When
+// expanded is nil, DisclosureRow retains its toggle state in keyed local state.
+// Disabled natively disables the trigger, inline reset, and expanded content.
 type DisclosureRowOptions struct {
 	Title        string
 	Description  string
@@ -88,11 +92,12 @@ func rowPadding(surface SectionSurface) (v, h float32) {
 	return 14, 18
 }
 
-func drawModifiedGutter(el ui.Element, t *ui.Theme, surface SectionSurface, modified, disabled bool) {
+func drawModifiedGutter(c *ui.Context, el ui.Element, t *ui.Theme, surface SectionSurface, modified, disabled bool) {
 	if !modified {
 		return
 	}
 	pv, _ := rowPadding(surface)
+	rtl := c.Direction() == ui.RightToLeft
 	ink := modifiedAccent(t).Alpha(.78)
 	if disabled {
 		ink = t.TextMuted.Alpha(.30)
@@ -103,9 +108,17 @@ func drawModifiedGutter(el ui.Element, t *ui.Theme, surface SectionSurface, modi
 		if h <= 0 {
 			return
 		}
-		x := r.X + 5
-		if surface == SurfaceFlat {
-			x = r.X + 1
+		var x float32
+		if rtl {
+			x = r.X + r.W - 7
+			if surface == SurfaceFlat {
+				x = r.X + r.W - 3
+			}
+		} else {
+			x = r.X + 5
+			if surface == SurfaceFlat {
+				x = r.X + 1
+			}
 		}
 		p.Fill(ui.Rect{X: x, Y: r.Y + insetY, W: 2, H: h}, ink, 1)
 	})
@@ -124,7 +137,7 @@ func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func
 	if !o.Disabled && surface == SurfaceGrouped && row.Hovered() {
 		row.Background(t.SurfaceHover.Alpha(.24))
 	}
-	drawModifiedGutter(row, t, surface, o.Modified, o.Disabled)
+	drawModifiedGutter(c, row, t, surface, o.Modified, o.Disabled)
 	row.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 	rowActive := !o.Disabled && (row.Hovered() || row.FocusWithin())
 
@@ -134,7 +147,7 @@ func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func
 				ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
 			}
 			ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				renderTitleLine(c, o.Title, o.Badge, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
+				renderTitleLine(c, o.Title, o.Badge, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, false)
 				if o.Description != "" {
 					descInk := t.TextMuted
 					if o.Disabled {
@@ -145,7 +158,8 @@ func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func
 			})
 		})
 		if control != nil {
-			ui.Row(c.Key("control")).Shrink(0).AlignItems(ui.Center).Gap(8).Children(control)
+			ui.Row(c.Key("control")).Shrink(0).AlignItems(ui.Center).Gap(8).
+				Disabled(o.Disabled).Children(control)
 		}
 	})
 }
@@ -158,7 +172,7 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 	if !o.Disabled && surface == SurfaceGrouped && col.Hovered() {
 		col.Background(t.SurfaceHover.Alpha(.20))
 	}
-	drawModifiedGutter(col, t, surface, o.Modified, o.Disabled)
+	drawModifiedGutter(c, col, t, surface, o.Modified, o.Disabled)
 	col.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 	rowActive := !o.Disabled && (col.Hovered() || col.FocusWithin())
 
@@ -170,7 +184,7 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 					ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
 				}
 				ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					renderTitleLine(c, o.Title, "", o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
+					renderTitleLine(c, o.Title, "", o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, false)
 					if o.Description != "" {
 						descInk := t.TextMuted
 						if o.Disabled {
@@ -181,7 +195,8 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 				})
 			})
 			if o.Value != "" || o.HeaderTrailing != nil {
-				ui.Row(c.Key("trailing")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Row(c.Key("trailing")).Shrink(0).Gap(8).AlignItems(ui.Center).
+					Disabled(o.Disabled).Children(func() {
 					if o.Value != "" {
 						valInk := t.TextMuted
 						if o.Modified && !o.Disabled {
@@ -199,25 +214,27 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 			}
 		})
 		if control != nil {
-			ui.Column(c.Key("control")).FillWidth().MinWidth(0).Gap(8).Children(control)
+			ui.Column(c.Key("control")).FillWidth().MinWidth(0).Gap(8).
+				Disabled(o.Disabled).Children(control)
 		}
 	})
 }
 
 type disclosureLocal struct {
-	trigger ui.Handle
+	trigger      ui.Handle
+	fallbackOpen bool
 }
 
 func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
 	t := c.Theme()
 	pv, ph := rowPadding(surface)
-	var fallbackOpen bool
-	if expanded == nil {
-		expanded = &fallbackOpen
-	}
+	rtl := c.Direction() == ui.RightToLeft
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	local := ui.Local(root, "settings-disclosure", func() disclosureLocal { return disclosureLocal{} })
+	if expanded == nil {
+		expanded = &local.fallbackOpen
+	}
 
 	return root.Children(func() {
 		progress := float32(0)
@@ -225,20 +242,51 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 			progress = 1
 		}
 
-		header := ui.Row(c.Key("header")).FillWidth().MinWidth(0).Padding(pv, ph).Gap(16).
-			AlignItems(ui.Center).Justify(ui.SpaceBetween)
+		header := ui.Column(c.Key("header")).FillWidth().MinWidth(0).Gap(0)
 		if !o.Disabled && surface == SurfaceGrouped && header.Hovered() {
 			header.Background(t.SurfaceHover.Alpha(.28))
 		}
-		drawModifiedGutter(header, t, surface, o.Modified, o.Disabled)
+		drawModifiedGutter(c, header, t, surface, o.Modified, o.Disabled)
 		header.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 		rowActive := !o.Disabled && (header.Hovered() || header.FocusWithin())
 
+		renderTrailingMeta := func(hidden bool) {
+			right := ui.Row(c.Key("right")).Shrink(0).Gap(6).AlignItems(ui.Center)
+			if hidden {
+				right.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
+			}
+			right.Children(func() {
+				if o.Summary != "" {
+					sumInk := t.TextMuted
+					if o.Modified && !o.Disabled {
+						sumInk = t.Text.Mix(t.TextMuted, .35)
+					}
+					sum := ui.Text(c, o.Summary).FontSize(theme.FontCaption).FontFeatures("tnum").
+						TextColor(sumInk).MaxWidth(96).MinWidth(0).SingleLine().Ellipsis("…")
+					if !hidden {
+						sum.Tooltip(o.Summary)
+					} else {
+						sum.HitTest(passThroughHitTest)
+					}
+				}
+				chevron := icons.ChevronRight()
+				if rtl {
+					chevron = icons.ChevronLeft()
+				}
+				if *expanded {
+					chevron = icons.ChevronDown()
+				}
+				ic := ui.Icon(c.Key("chevron"), chevron).Size(14, 14).Shrink(0).
+					TextColor(t.TextMuted.Alpha(.85)).AccessHidden(true)
+				if hidden {
+					ic.HitTest(passThroughHitTest)
+				}
+			})
+		}
+
 		header.Children(func() {
-			// Full-bleed disclosure trigger underneath passive header text so
-			// clicking anywhere on the row toggles expansion while the inline
-			// reset button beside the title remains a non-nested sibling in
-			// higher hit-test/z order.
+			// Primary flow child: CollapsibleBase.Trigger owns full-row sizing,
+			// click/hover/focus ring, and comes FIRST in keyboard Tab order.
 			parts := ui.CollapsibleBase(c.Key("trigger"), expanded)
 			progress = parts.Progress()
 			if o.ReduceMotion || c.Preferences().ReduceMotion {
@@ -249,7 +297,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 				}
 			}
 			trigger := parts.Trigger.Bind(&local.trigger).
-				Absolute().Start(0).End(0).Top(0).Bottom(0).
+				FillWidth().MinWidth(0).Column().Padding(pv, ph).Gap(4).
 				FocusRingOffset(-max(t.FocusRingWidth, 2) - 2).
 				Disabled(o.Disabled)
 			if o.Title != "" {
@@ -258,45 +306,55 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 			if !o.Disabled {
 				trigger.Cursor(ui.CursorPointer)
 			}
-
-			ui.Row(c.Key("meta")).Grow(1).MinWidth(0).Gap(12).AlignItems(ui.Center).
-				ZIndex(1).HitTest(passThroughHitTest).Children(func() {
-				if o.Leading != nil {
-					ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).HitTest(passThroughHitTest).Children(o.Leading)
-				}
-				ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).HitTest(passThroughHitTest).Children(func() {
-					renderTitleLine(c, o.Title, "", o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
-					if o.Description != "" {
-						descInk := t.TextMuted
-						if o.Disabled {
-							descInk = t.TextMuted.Alpha(.58)
+			trigger.Children(func() {
+				// Top line: [Leading + Title (+ invisible reset spacer if Modified)] ... [Summary + Chevron].
+				// Description sits full-width below so changing Summary or Modified
+				// never squeezes description lines or alters row height.
+				ui.Row(c.Key("top")).FillWidth().MinWidth(0).MinHeight(20).Gap(10).
+					AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+					ui.Row(c.Key("meta")).Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Center).Children(func() {
+						if o.Leading != nil {
+							ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
 						}
-						ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).
-							LineHeight(1.45).HitTest(passThroughHitTest)
-					}
+						renderTitleLine(c, o.Title, "", o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, true)
+					})
+					renderTrailingMeta(false)
 				})
-			})
-			ui.Row(c.Key("right")).Shrink(0).Gap(8).AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
-				if o.Summary != "" {
-					sumInk := t.TextMuted
-					if o.Modified && !o.Disabled {
-						sumInk = t.Text.Mix(t.TextMuted, .35)
+				if o.Description != "" {
+					descInk := t.TextMuted
+					if o.Disabled {
+						descInk = t.TextMuted.Alpha(.58)
 					}
-					ui.Text(c, o.Summary).FontSize(theme.FontCaption).FontFeatures("tnum").
-						TextColor(sumInk).HitTest(passThroughHitTest)
+					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.45)
 				}
-				chevron := icons.ChevronRight()
-				if *expanded {
-					chevron = icons.ChevronDown()
-				}
-				ui.Icon(c.Key("chevron"), chevron).Size(14, 14).Shrink(0).
-					TextColor(t.TextMuted.Alpha(.85)).AccessHidden(true).HitTest(passThroughHitTest)
 			})
+
+			// Sibling overlay (mounted only when Modified): places the interactive
+			// inline reset button at the exact title-adjacent coordinate without
+			// nesting interactive controls inside trigger, keeping trigger 1st and
+			// reset 2nd in keyboard Tab order.
+			if o.Modified {
+				overlay := ui.Row(c.Key("reset-overlay")).
+					Absolute().Start(0).End(0).Top(0).Padding(pv, ph).Gap(10).
+					MinHeight(20 + pv*2).AlignItems(ui.Start).Justify(ui.SpaceBetween).
+					ZIndex(1).HitTest(passThroughHitTest)
+				overlay.Children(func() {
+					ui.Row(c.Key("meta-mirror")).Grow(1).MinWidth(0).MinHeight(20).Gap(10).
+						AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
+						if o.Leading != nil {
+							ui.Row(c.Key("leading-mirror")).Shrink(0).Center().
+								Opacity(0).AccessHidden(true).HitTest(passThroughHitTest).Children(o.Leading)
+						}
+						renderOverlayResetLine(c, o.Title, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
+					})
+					renderTrailingMeta(true)
+				})
+			}
 		})
 
 		closed := !*expanded
 		clip := ui.Column(c.Key("body-clip")).FillWidth().MinWidth(0).Shrink(0).Gap(0).ClipY().
-			Disabled(closed).DimDisabled(false).AccessHidden(closed).
+			Disabled(closed || o.Disabled).DimDisabled(!closed && o.Disabled).AccessHidden(closed).
 			Hidden(content == nil || (closed && progress == 0))
 		if closed && clip.FocusWithin() {
 			local.trigger.Focus(c)
@@ -343,28 +401,62 @@ func renderBlock(c *ui.Context, surface SectionSurface, o BlockOptions, content 
 
 func passThroughHitTest(float32, float32, ui.Rect) bool { return false }
 
-func renderTitleLine(c *ui.Context, title, badge string, modified bool, resetLabel string, onReset func(), disabled, rowActive bool) {
+func renderTitleLine(c *ui.Context, title, badge string, modified bool, resetLabel string, onReset func(), disabled, rowActive, reserveResetOnly bool) {
 	t := c.Theme()
 	titleInk := t.Text
 	if disabled {
 		titleInk = t.TextMuted
 	}
-	// MinHeight(20) matches the inline reset micro-action so toggling Modified
-	// never changes row height (zero layout jump).
-	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Wrap().Gap(6).
-		AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
+	// Single-line title row with locked MinHeight(20) ensures toggling Modified
+	// or narrow container widths never wrap Reset onto a new line or shift row height.
+	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Gap(6).
+		AlignItems(ui.Center).Children(func() {
 		if title != "" {
-			ui.Text(c, title).FontSize(13.5).FontWeight(500).TextColor(titleInk).HitTest(passThroughHitTest)
+			el := ui.Text(c, title).FontSize(13.5).FontWeight(500).TextColor(titleInk).
+				MinWidth(0).SingleLine().Ellipsis("…")
+			if !reserveResetOnly {
+				el.Tooltip(title)
+			}
 		}
 		if badge != "" {
-			ui.Row(c.Key("badge")).Shrink(0).Padding(1, 6).Radius(4).
-				Background(t.Surface).Border(1, t.Border.Alpha(.50)).HitTest(passThroughHitTest).Children(func() {
-				ui.Text(c, badge).FontSize(11).FontWeight(500).TextColor(t.TextMuted).HitTest(passThroughHitTest)
+			ui.Row(c.Key("badge")).Shrink(0).MaxWidth(96).Padding(1, 6).Radius(4).
+				Background(t.Surface).Border(1, t.Border.Alpha(.50)).Children(func() {
+				ui.Text(c, badge).FontSize(11).FontWeight(500).TextColor(t.TextMuted).
+					MinWidth(0).SingleLine().Ellipsis("…")
 			})
 		}
 		if modified {
-			renderInlineReset(c.Key("reset"), title, resetLabel, onReset, disabled, rowActive)
+			if reserveResetOnly {
+				renderInlineResetSpacer(c.Key("reset-spacer"), onReset)
+			} else {
+				renderInlineReset(c.Key("reset"), title, resetLabel, onReset, disabled, rowActive)
+			}
 		}
+	})
+}
+
+func renderOverlayResetLine(c *ui.Context, title, resetLabel string, onReset func(), disabled, rowActive bool) {
+	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Gap(6).
+		AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
+		if title != "" {
+			ui.Text(c, title).FontSize(13.5).FontWeight(500).
+				MinWidth(0).SingleLine().Ellipsis("…").
+				Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
+		}
+		renderInlineReset(c.Key("reset"), title, resetLabel, onReset, disabled, rowActive)
+	})
+}
+
+func renderInlineResetSpacer(c *ui.Context, onReset func()) {
+	if onReset == nil {
+		ui.Box(c).Size(6, 6).Shrink(0).Opacity(0).AccessHidden(true)
+		return
+	}
+	shortText := i18nui.Text(c, "settingsResetShort", nil)
+	ui.Row(c).Height(20).Padding(0, 5).Gap(3.5).Shrink(0).AlignItems(ui.Center).
+		Opacity(0).AccessHidden(true).Children(func() {
+		ui.Box(c).Size(11, 11).Shrink(0)
+		ui.Text(c, shortText).FontSize(11.5).FontWeight(500).SingleLine()
 	})
 }
 
@@ -373,7 +465,11 @@ func renderInlineReset(c *ui.Context, title, resetLabel string, onReset func(), 
 	accent := modifiedAccent(t)
 	if onReset == nil {
 		// Read-only modified marker when no reset callback is supplied.
-		dot := ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(accent.Alpha(.80)).
+		dotInk := accent.Alpha(.80)
+		if disabled {
+			dotInk = t.TextMuted.Alpha(.30)
+		}
+		dot := ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dotInk).
 			Tooltip(i18nui.Text(c, "settingsModified", nil))
 		if title != "" {
 			dot.Label(title + " · " + i18nui.Text(c, "settingsModified", nil))
@@ -393,11 +489,9 @@ func renderInlineReset(c *ui.Context, title, resetLabel string, onReset func(), 
 
 	// Quiet borderless ghost micro-action built on ui.ButtonBase (no default
 	// bordered button chrome): subtle muted-accent link at rest, forms a gentle
-	// tinted pill on row hover and brightens crisply on hover/focus. ZIndex(1)
-	// lifts the button above DisclosureRow's full-bleed absolute trigger so
-	// clicking reset never toggles disclosure expansion.
+	// tinted pill on row hover and brightens crisply on hover/focus.
 	btn := ui.ButtonBase(c).Height(20).Padding(0, 5).Gap(3.5).Radius(5).
-		Shrink(0).AlignItems(ui.Center).ZIndex(1).
+		Shrink(0).AlignItems(ui.Center).
 		Label(ariaLabel).Tooltip(tip).Disabled(disabled)
 	if !disabled {
 		btn.Cursor(ui.CursorPointer)

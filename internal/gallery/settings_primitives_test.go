@@ -61,21 +61,21 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	if !ok {
 		t.Fatal("missing General & behavior group")
 	}
-	baseAdv, ok := tt.AccessByRole(ui.RoleGroup, "Progressive disclosure & custom block")
+	baseAdv, ok := tt.AccessByRole(ui.RoleGroup, "Advanced overrides")
 	if !ok {
-		t.Fatal("missing Progressive disclosure & custom block group")
+		t.Fatal("missing Advanced overrides group")
 	}
 	shot(t, tt, "settings01-dark-default")
 
-	// Simulate 3 edits -> Reset all activates, Reset (2) and Reset (1) appear
+	// Apply preset edits -> Reset all activates, Reset (2) and Reset (1) appear
 	// with zero vertical layout shift across sections.
-	mustClick(t, tt, "Simulate 3 edits")
+	mustClick(t, tt, "Apply preset edits")
 	resetAll, ok = tt.AccessByRole(ui.RoleButton, "Reset all")
 	if !ok || resetAll.Disabled || !tt.HasText("Reset (2)") || !tt.HasText("Reset (1)") {
-		t.Fatalf("expected active Reset all + section counts after Simulate 3 edits: disabled=%v texts=%v", resetAll.Disabled, tt.Texts())
+		t.Fatalf("expected active Reset all + section counts after Apply preset edits: disabled=%v texts=%v", resetAll.Disabled, tt.Texts())
 	}
 	modGen, _ := tt.AccessByRole(ui.RoleGroup, "General & behavior")
-	modAdv, _ := tt.AccessByRole(ui.RoleGroup, "Progressive disclosure & custom block")
+	modAdv, _ := tt.AccessByRole(ui.RoleGroup, "Advanced overrides")
 	if math.Abs(float64(modGen.Bounds.Y-baseGen.Bounds.Y)) > 0.5 || math.Abs(float64(modAdv.Bounds.Y-baseAdv.Bounds.Y)) > 0.5 {
 		t.Fatalf("Settings-01 sections jumped on modify: gen %.1f->%.1f, adv %.1f->%.1f",
 			baseGen.Bounds.Y, modGen.Bounds.Y, baseAdv.Bounds.Y, modAdv.Bounds.Y)
@@ -91,7 +91,7 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	if !d.autoSave || d.generalModifiedCount() != 1 {
 		t.Fatalf("inline row reset failed: autoSave=%v count=%d", d.autoSave, d.generalModifiedCount())
 	}
-	afterInlineAdv, _ := tt.AccessByRole(ui.RoleGroup, "Progressive disclosure & custom block")
+	afterInlineAdv, _ := tt.AccessByRole(ui.RoleGroup, "Advanced overrides")
 	if math.Abs(float64(afterInlineAdv.Bounds.Y-baseAdv.Bounds.Y)) > 0.5 {
 		t.Fatalf("Settings-01 jumped on inline reset: adv %.1f->%.1f", baseAdv.Bounds.Y, afterInlineAdv.Bounds.Y)
 	}

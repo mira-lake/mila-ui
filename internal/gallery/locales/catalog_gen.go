@@ -39056,12 +39056,22 @@ func (msgs Messages) SettingsDemoPreviewSample() string {
 	return Catalog.Format(msgs.locale, "settingsDemoPreviewSample", nil)
 }
 
-// SettingsDemoPreviewHint returns a localized message.
-func SettingsDemoPreviewHint() string { return In(i18n.Locale()).SettingsDemoPreviewHint() }
+// SettingsDemoPreviewHintPinned returns a localized message.
+func SettingsDemoPreviewHintPinned() string { return In(i18n.Locale()).SettingsDemoPreviewHintPinned() }
 
-// SettingsDemoPreviewHint returns a localized message.
-func (msgs Messages) SettingsDemoPreviewHint() string {
-	return Catalog.Format(msgs.locale, "settingsDemoPreviewHint", nil)
+// SettingsDemoPreviewHintPinned returns a localized message.
+func (msgs Messages) SettingsDemoPreviewHintPinned() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPreviewHintPinned", nil)
+}
+
+// SettingsDemoPreviewHintUnpinned returns a localized message.
+func SettingsDemoPreviewHintUnpinned() string {
+	return In(i18n.Locale()).SettingsDemoPreviewHintUnpinned()
+}
+
+// SettingsDemoPreviewHintUnpinned returns a localized message.
+func (msgs Messages) SettingsDemoPreviewHintUnpinned() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPreviewHintUnpinned", nil)
 }
 
 // SettingsDemoDensity returns a localized message.
@@ -39234,4 +39244,20 @@ func SettingsDemoCLIShellHookDesc() string { return In(i18n.Locale()).SettingsDe
 // SettingsDemoCLIShellHookDesc returns a localized message.
 func (msgs Messages) SettingsDemoCLIShellHookDesc() string {
 	return Catalog.Format(msgs.locale, "settingsDemoCLIShellHookDesc", nil)
+}
+
+// CallStyleFramingSection returns a localized message.
+func CallStyleFramingSection() string { return In(i18n.Locale()).CallStyleFramingSection() }
+
+// CallStyleFramingSection returns a localized message.
+func (msgs Messages) CallStyleFramingSection() string {
+	return Catalog.Format(msgs.locale, "callStyleFramingSection", nil)
+}
+
+// CallIconSectionTinting returns a localized message.
+func CallIconSectionTinting() string { return In(i18n.Locale()).CallIconSectionTinting() }
+
+// CallIconSectionTinting returns a localized message.
+func (msgs Messages) CallIconSectionTinting() string {
+	return Catalog.Format(msgs.locale, "callIconSectionTinting", nil)
 }

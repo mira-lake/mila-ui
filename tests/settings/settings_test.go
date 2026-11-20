@@ -418,3 +418,263 @@ func TestZeroLayoutShiftOnModifyAndReset(t *testing.T) {
 	assertNear(t, "Switch Y after reset", resetSwitch.Y, baseSwitch.Y)
 	assertNear(t, "Slider Y after reset", resetSlider.Y, baseSlider.Y)
 }
+
+func TestDisabledSectionBlocksEditsAcrossAllRows(t *testing.T) {
+	rowHits, stackedHits, discHits, actionHits := 0, 0, 0, 0
+	discOpen := true
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		settings.Section(c.Key("sec"), settings.SectionOptions{
+			Title:         "Locked policy",
+			Disabled:      true,
+			ModifiedCount: 1,
+			OnReset:       func() { actionHits++ },
+			Actions: func() {
+				ui.Button(c.Key("extra"), "Extra").OnClick(func() { actionHits++ })
+			},
+		}, func(s *settings.Scope) {
+			s.Row(c.Key("r"), settings.RowOptions{
+				Title:    "Row item",
+				Modified: true,
+				OnReset:  func() { rowHits++ },
+			}, func() {
+				ui.Button(c.Key("row-btn"), "Row action").OnClick(func() { rowHits++ })
+			})
+			s.StackedRow(c.Key("sr"), settings.StackedRowOptions{
+				Title: "Stacked item",
+			}, func() {
+				ui.Button(c.Key("stacked-btn"), "Stacked action").OnClick(func() { stackedHits++ })
+			})
+			s.DisclosureRow(c.Key("dr"), &discOpen, settings.DisclosureRowOptions{
+				Title:        "Expanded item",
+				ReduceMotion: true,
+			}, func() {
+				ui.Button(c.Key("disc-btn"), "Inner action").OnClick(func() { discHits++ })
+			})
+		})
+	}, 720, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	for _, name := range []string{"Extra", "Row action", "Stacked action", "Inner action"} {
+		node, ok := tt.AccessByRole(ui.RoleButton, name)
+		if !ok {
+			t.Fatalf("missing disabled button %q", name)
+		}
+		if !node.Disabled {
+			t.Fatalf("button %q inside disabled Section must report Disabled=true", name)
+		}
+		tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+	}
+	if rowHits != 0 || stackedHits != 0 || discHits != 0 || actionHits != 0 {
+		t.Fatalf("disabled Section controls fired callbacks: row=%d stacked=%d disc=%d action=%d",
+			rowHits, stackedHits, discHits, actionHits)
+	}
+}
+
+func TestSubNavKeyboardNavigationRovingFocusAndNarrowCap(t *testing.T) {
+	active := "models"
+	orientation := settings.SubNavHorizontal
+	var changes []string
+	items := []settings.SubNavItem{
+		{ID: "models", Label: "Models with an intentionally very long navigation label that must ellipsize inside narrow strips"},
+		{ID: "locked", Label: "Locked", Disabled: true},
+		{ID: "account", Label: "Account"},
+		{ID: "cli", Label: "CLI"},
+	}
+
+	render := func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+			settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
+				Label:       "Topics",
+				Orientation: orientation,
+				OnChange:    func(id string) { changes = append(changes, id) },
+			}, func(id string) {
+				ui.Button(c.Key("inside"), "Inside "+id)
+			})
+		})
+	}
+
+	// Narrow 360-DIP strip caps long horizontal tab within container width.
+	tt := ui.NewTesterWith(render, 360, 400, ui.TesterOptions{})
+	firstTab, ok := tt.AccessByRole(ui.RoleTab, items[0].Label)
+	if !ok {
+		t.Fatal("missing long horizontal tab")
+	}
+	if firstTab.Bounds.W > 361 {
+		t.Fatalf("long horizontal tab overflowed 360 DIP strip: width=%.1f", firstTab.Bounds.W)
+	}
+
+	// Horizontal keyboard navigation: focus active tab, Right skips Locked -> Account, End -> CLI, Home -> Models.
+	tt.ClickAt(firstTab.Bounds.X+16, firstTab.Bounds.Y+firstTab.Bounds.H/2)
+	tt.Key(0, ui.KeyRight)
+	if active != "account" {
+		t.Fatalf("Right arrow did not skip disabled tab to account: active=%q changes=%v", active, changes)
+	}
+	tt.Key(0, ui.KeyEnd)
+	if active != "cli" {
+		t.Fatalf("End key did not jump to cli: active=%q", active)
+	}
+	tt.Key(0, ui.KeyHome)
+	if active != "models" {
+		t.Fatalf("Home key did not return to models: active=%q", active)
+	}
+	// Roving single Tab stop: pressing Tab leaves the tablist directly to the panel control.
+	tt.Key(0, ui.KeyTab)
+	insideBtn, ok := tt.AccessByRole(ui.RoleButton, "Inside models")
+	if !ok || !insideBtn.Focused {
+		t.Fatalf("Tab should leave roving tablist directly to panel button: ok=%v focused=%v", ok, insideBtn.Focused)
+	}
+
+	// Switch orientation to vertical while keeping active tab key intact; Down/Up switch tabs.
+	orientation = settings.SubNavVertical
+	tt.Frame()
+	modelsTab, ok := tt.AccessByRole(ui.RoleTab, items[0].Label)
+	if !ok {
+		t.Fatal("missing models tab in vertical rail")
+	}
+	tt.ClickAt(modelsTab.Bounds.X+16, modelsTab.Bounds.Y+modelsTab.Bounds.H/2)
+	tt.Key(0, ui.KeyDown)
+	if active != "account" {
+		t.Fatalf("Down arrow in vertical rail did not switch to account: active=%q", active)
+	}
+	tt.Key(0, ui.KeyUp)
+	if active != "models" {
+		t.Fatalf("Up arrow in vertical rail did not return to models: active=%q", active)
+	}
+}
+
+func TestNarrowDisclosureZeroShiftTabOrderAndNilState(t *testing.T) {
+	modified := false
+	open := false
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		summary := "Default"
+		if modified {
+			summary = "Customized with an unusually long caller summary string"
+		}
+		settings.Page(c, settings.PageOptions{MaxWidth: 360}, func() {
+			// Titleless resettable section reserves header geometry so toggling
+			// ModifiedCount from 0 to 1 causes zero shift.
+			modCount := 0
+			if modified {
+				modCount = 1
+			}
+			settings.Section(c.Key("sec"), settings.SectionOptions{
+				ModifiedCount: modCount,
+				OnReset:       func() { modified = false },
+			}, func(s *settings.Scope) {
+				s.DisclosureRow(c.Key("adv"), &open, settings.DisclosureRowOptions{
+					Title:        "Advanced workspace overrides",
+					Description:  "Optional per-workspace toggles for diagnostics and save formatting.",
+					Summary:      summary,
+					Modified:     modified,
+					OnReset:      func() { modified = false },
+					ReduceMotion: true,
+				}, func() {
+					ui.Text(c, "Expanded content").FontSize(12)
+				})
+				// Nil expanded retains toggle state locally across builds.
+				s.DisclosureRow(c.Key("local-disc"), nil, settings.DisclosureRowOptions{
+					Title:        "Local disclosure",
+					ReduceMotion: true,
+				}, func() {
+					ui.Text(c, "Local disclosure body").FontSize(12)
+				})
+			})
+		})
+	}, 360, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	baseAdv, ok := tt.AccessByRole(ui.RoleDisclosure, "Advanced workspace overrides")
+	if !ok {
+		t.Fatal("missing Advanced workspace overrides disclosure")
+	}
+	baseLocal, ok := tt.AccessByRole(ui.RoleDisclosure, "Local disclosure")
+	if !ok {
+		t.Fatal("missing Local disclosure")
+	}
+
+	// Modify at 360 DIP: folded disclosure height and sibling Y must stay identical (0 shift).
+	modified = true
+	tt.Frame()
+	modAdv, _ := tt.AccessByRole(ui.RoleDisclosure, "Advanced workspace overrides")
+	modLocal, _ := tt.AccessByRole(ui.RoleDisclosure, "Local disclosure")
+	assertNear(t, "360-DIP disclosure Y on modify", modAdv.Bounds.Y, baseAdv.Bounds.Y)
+	assertNear(t, "360-DIP disclosure H on modify", modAdv.Bounds.H, baseAdv.Bounds.H)
+	assertNear(t, "360-DIP sibling row Y on modify", modLocal.Bounds.Y, baseLocal.Bounds.Y)
+
+	// Tab order: disclosure trigger MUST come before its sibling inline Reset button.
+	tt.Key(0, ui.KeyTab) // Section Reset (1)
+	tt.Key(0, ui.KeyTab) // Disclosure trigger (first stop in row)
+	advFocused, _ := tt.AccessByRole(ui.RoleDisclosure, "Advanced workspace overrides")
+	if !advFocused.Focused {
+		t.Fatalf("expected disclosure trigger to receive Tab before inline Reset; adv=%+v", advFocused)
+	}
+	tt.Key(0, ui.KeyTab) // Inline Reset button (second stop in row)
+	resetFocused, ok := tt.AccessByRole(ui.RoleButton, "Advanced workspace overrides · Reset to default")
+	if !ok || !resetFocused.Focused {
+		t.Fatalf("expected inline Reset button to receive Tab right after disclosure trigger; ok=%v reset=%+v", ok, resetFocused)
+	}
+
+	// Nil-expanded DisclosureRow retains its open state locally across frames.
+	clickNode(t, tt, ui.RoleDisclosure, "Local disclosure")
+	if !tt.HasText("Local disclosure body") {
+		t.Fatalf("nil-expanded DisclosureRow did not retain open state; texts=%v", tt.Texts())
+	}
+}
+
+func TestPinnedStageUnboundedHidesToggleAndFocusPreserved(t *testing.T) {
+	pinned := true
+	unbounded := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+			Title: "Preview",
+		}, func() {
+			ui.Text(c, "Stage preview").FontSize(12)
+		}, func() {
+			ui.Text(c, "Stage body").FontSize(12)
+		})
+	}, 600, 400, ui.TesterOptions{})
+	unbounded.SetLocale("en")
+	if _, ok := unbounded.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
+		t.Fatal("unbounded PinnedStage must hide non-functional pin toggle")
+	}
+
+	// Bounded PinnedStage preserves focus on the toggle button and resets scroll to 0 on unpin.
+	var scroll ui.ScrollState
+	scroll.Y = 240
+	bounded := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+			Title:          "Preview",
+			Scroll:         &scroll,
+			ViewportHeight: 380,
+		}, func() {
+			ui.Box(c).FillWidth().Height(64).Children(func() {
+				ui.Text(c, "Compact preview").FontSize(12)
+			})
+		}, func() {
+			for i := 0; i < 14; i++ {
+				ui.Box(c.Key(i)).FillWidth().Height(40).Children(func() {
+					ui.Text(c, "Row").FontSize(12)
+				})
+			}
+		})
+	}, 600, 420, ui.TesterOptions{})
+	bounded.SetLocale("en")
+
+	clickNode(t, bounded, ui.RoleButton, "Unpin preview")
+	if pinned {
+		t.Fatal("expected unpin to set pinned=false")
+	}
+	if scroll.Y != 0 {
+		t.Fatalf("unpinning should anchor scroll.Y to 0 so toggle stays visible, got %.1f", scroll.Y)
+	}
+	pinBtn, ok := bounded.AccessByRole(ui.RoleButton, "Pin preview to top")
+	if !ok || !pinBtn.Focused || pinBtn.Bounds.Y < 0 {
+		t.Fatalf("pin toggle should keep focus and stay visible after unpin: ok=%v focused=%v bounds=%+v", ok, pinBtn.Focused, pinBtn.Bounds)
+	}
+}
