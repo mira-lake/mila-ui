@@ -89,6 +89,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 	if showTrigger {
 		m = ui.MenuBase(c, &s.Open)
 		trigger = button.StyleButton(c, m.Trigger, button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).Label(o.TriggerLabel)
+		styleBlackMenuTrigger(c, trigger, button.Quiet, m.Open())
 		trigger.Children(func() { ui.Text(c, "⋯") })
 	} else {
 		s.Open = false

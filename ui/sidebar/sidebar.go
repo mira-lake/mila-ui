@@ -135,6 +135,7 @@ func sidebarContainsDestination(items []SidebarNode, target string) bool {
 func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 
 	pad := o.ContentPadding
 	if pad == ([4]float32{}) {
@@ -243,7 +244,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							if above {
 								row.Margin(14, 0, 2, 0)
 							}
-							if n.Fixed {
+							if black && !n.Fixed {
+								// Keep the chapter's content inset without boxing idle rows.
+								row.Border(1, ui.Transparent)
+							} else if n.Fixed {
 								row.Background(ui.Transparent)
 							} else if selected {
 								row.Background(t.Accent.Alpha(.14)).BorderWidth(1).BorderColor(t.Border.Alpha(.55))
@@ -384,7 +388,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 									iconColor = t.Danger
 								case selected:
 									iconColor = theme.EmphasisColor(c, t.Accent)
-									if o.NeutralSelection {
+									if o.NeutralSelection || black {
 										iconColor = t.Text
 									}
 								case topSection || activeBranch || hovered:
@@ -434,11 +438,11 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							case selected:
 								fontWeight = 500
 								textColor = theme.EmphasisColor(c, t.Accent)
-								if !o.TreeGuides {
+								if !o.TreeGuides && !black {
 									// Move the fill accent toward readable text ink on the tinted row.
 									textColor = textColor.Mix(t.Text, .34)
 								}
-								if o.NeutralSelection {
+								if o.NeutralSelection || black {
 									textColor = t.Text
 								}
 							case branch:
@@ -639,6 +643,14 @@ const sidebarRowGap = 8
 func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element {
 	t := c.Theme()
 	row.FillWidth().MinWidth(0).Height(40).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + 16*float32(depth)).Gap(sidebarRowGap).Radius(t.Radius).Selected(selected)
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		row.Background(ui.Transparent)
+		if selected {
+			row.TextColor(t.Text)
+		}
+		styleBlackNavigationRow(c, row, t.Radius, !row.IsDisabled(), selected)
+		return row
+	}
 	if selected {
 		row.Background(t.Accent.Alpha(.14)).TextColor(theme.EmphasisColor(c, t.Accent))
 	} else if row.Hovered() {
@@ -650,8 +662,34 @@ func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool)
 	return row
 }
 
+func styleBlackNavigationRow(c *ui.Context, row ui.Element, radius float32, interactive, selected bool) {
+	t := c.Theme()
+	if selected {
+		rtl := c.Direction() == ui.RightToLeft
+		row.Draw(func(p *ui.Painter, r ui.Rect) {
+			x := r.X + 3
+			if rtl {
+				x = r.X + r.W - 5
+			}
+			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-16)/2, W: 2, H: 16}, t.Text, 1)
+		})
+	}
+	var edge ui.Color
+	switch {
+	case row.FocusVisible() || (interactive && row.Pressed()):
+		edge = t.Text
+	case interactive && row.Hovered():
+		edge = t.TextMuted
+	default:
+		return
+	}
+	row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
+}
+
 func sidebarRowCutout(t *ui.Theme, topSection, fixed, selected, hovered bool) ui.Color {
 	switch {
+	case theme.ModeOf(t) == theme.AppearanceBlack:
+		return t.Background
 	case topSection && !fixed && !selected && hovered:
 		return t.SurfaceHover
 	case topSection && !fixed && !selected:

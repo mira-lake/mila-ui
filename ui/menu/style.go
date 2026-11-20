@@ -2,6 +2,7 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -81,8 +82,32 @@ func menuPanelGap(panel ui.Element, at, self ui.Anchor) {
 func StyleMenuItem(c *ui.Context, item ui.Element) ui.Element {
 	t := c.Theme()
 	item.Padding(8, 10).Radius(t.Radius).MinWidth(0)
-	if item.Highlighted() && !item.IsDisabled() {
+	highlighted := item.Highlighted() && !item.IsDisabled()
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		item.Background(ui.Transparent).TextColor(t.Text)
+		if highlighted {
+			radius, ink := t.Radius, t.TextMuted
+			item.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, ink, radius, 1) })
+		}
+	} else if highlighted {
 		item.Background(theme.PopupHighlightColor(t)).TextColor(t.Text)
 	}
 	return item
+}
+
+func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Variant, open bool) {
+	t := c.Theme()
+	if theme.ModeOf(t) != theme.AppearanceBlack || (variant != button.Neutral && variant != button.Quiet) {
+		return
+	}
+	trigger.Background(ui.Transparent).FocusRing(false)
+	if trigger.IsDisabled() {
+		return
+	}
+	switch {
+	case open || trigger.Pressed() || trigger.FocusVisible():
+		trigger.BorderColor(t.Text)
+	case trigger.Hovered():
+		trigger.BorderColor(t.TextMuted)
+	}
 }

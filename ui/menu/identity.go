@@ -56,6 +56,7 @@ func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdenti
 	if open && !trigger.IsDisabled() {
 		trigger.Background(t.SurfaceHover)
 	}
+	styleBlackMenuTrigger(c, trigger, face.Variant, open)
 	trigger.Children(func() {
 		menuIdentityContent(c, identity, 32)
 		chevron := icons.ChevronsUpDown()

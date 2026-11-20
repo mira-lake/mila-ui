@@ -78,7 +78,8 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 					for _, id := range ids {
 						c.Key("tag:" + id)
 						label, glyph := selectLabel(c, id, choices, o)
-						ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).Background(c.Theme().SurfacePressed).AlignItems(ui.Center).Children(func() {
+						chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).AlignItems(ui.Center)
+						styleSelectChip(c, chip).Children(func() {
 							if glyph != nil {
 								ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
 							}

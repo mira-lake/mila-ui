@@ -67,7 +67,7 @@ func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
 
 func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		for _, kind := range []string{"leaf", "branch"} {
+		for _, kind := range []string{"leaf", "branch", "section"} {
 			t.Run(string(mode)+"/"+kind, func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
 				// Wide, repeated glyph strokes include opaque foreground pixels.
@@ -75,8 +75,9 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 					{ID: "current", Label: "Current WWWMMM"},
 					{ID: "other", Label: "Other destination"},
 				}
-				if kind == "branch" {
+				if kind != "leaf" {
 					nodes[0].Selectable = true
+					nodes[0].Section = kind == "section"
 					nodes[0].Children = []sidebar.SidebarNode{{ID: "child", Label: "Child destination"}}
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
@@ -92,8 +93,15 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 				img := tt.Image()
 				x, y := int(row.Bounds.X+row.Bounds.W-60), int(row.Bounds.Y+12)
 				background := img.RGBAAt(x, y)
-				if background == (color.RGBA{R: appearance.Background.R, G: appearance.Background.G, B: appearance.Background.B, A: 255}) {
-					t.Fatal("selected tint was not painted")
+				base := color.RGBA{R: appearance.Background.R, G: appearance.Background.G, B: appearance.Background.B, A: 255}
+				black := mode == theme.AppearanceBlack
+				if (background == base) != black {
+					t.Fatalf("selected surface = %v, page surface = %v, resolved mode = %s", background, base, mode)
+				}
+				markerX, markerY := int(row.Bounds.X+4), int(row.Bounds.Y+row.Bounds.H/2)
+				marker := color.RGBA{appearance.Text.R, appearance.Text.G, appearance.Text.B, 255}
+				if black && img.RGBAAt(markerX, markerY) != marker {
+					t.Fatal("missing selected destination marker")
 				}
 				ratio := 1.0
 				for y := int(title.Y); y < int(title.Y+title.H); y++ {
@@ -112,7 +120,8 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 				}
 				border := tt.Image().RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y))
 				tt.Key(0, ui.KeyDown)
-				if other, _ := tt.AccessByRole(ui.RoleTreeItem, nodes[1].Label); !other.Focused || other.Selected {
+				other, _ := tt.AccessByRole(ui.RoleTreeItem, nodes[1].Label)
+				if !other.Focused || other.Selected {
 					t.Fatal("keyboard focus did not move independently of selection")
 				}
 				if current, _ := tt.AccessByRole(ui.RoleTreeItem, nodes[0].Label); current.Focused || !current.Selected {
@@ -120,7 +129,19 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 				}
 				img = tt.Image()
 				if img.RGBAAt(x, y) != background || img.RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y)) == border {
-					t.Fatal("the focus outline did not leave independently of the selection tint")
+					t.Fatal("the focus outline did not leave independently of selection")
+				}
+				if black {
+					x, y := int(other.Bounds.X+other.Bounds.W/2), int(other.Bounds.Y)
+					if img.RGBAAt(x, y) != marker || img.RGBAAt(markerX, markerY) != marker {
+						t.Fatal("keyboard focus and selection must remain visible on different rows")
+					}
+					tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+					hover := color.RGBA{appearance.TextMuted.R, appearance.TextMuted.G, appearance.TextMuted.B, 255}
+					img = tt.Image()
+					if img.RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y)) != hover || img.RGBAAt(markerX, markerY) != marker {
+						t.Fatal("pointer stroke and selected marker must coexist on the same row")
+					}
 				}
 			})
 		}

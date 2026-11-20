@@ -1,11 +1,13 @@
 package picker
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"slices"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // TreeMultiSelectOptions configures a finite tree multiple picker.
@@ -136,7 +138,8 @@ func treeMultiTags(c *ui.Context, selected *[]string, nodes []TreeSelectNode, o 
 			for _, id := range *selected {
 				c.Key("tag:" + id)
 				label, _ := treeSelectLabel(id, nodes, o.MissingLabels)
-				ui.Row(c).FillWidth().MinWidth(0).Radius(4).Background(c.Theme().SurfacePressed).AlignItems(ui.Center).PaddingStart(8).Children(func() {
+				tag := ui.Row(c).FillWidth().MinWidth(0).Radius(4).AlignItems(ui.Center).PaddingStart(8)
+				styleSelectChip(c, tag).Children(func() {
 					ui.Text(c, label).SingleLine().MinWidth(0).Grow(1).Tooltip(label)
 					selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading || o.Error != "", SelectDefault).OnClick(func() { treeMultiRemove(selected, id, o.OnChange) })
 				})
@@ -146,6 +149,8 @@ func treeMultiTags(c *ui.Context, selected *[]string, nodes []TreeSelectNode, o 
 }
 
 func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, selected []string, cascade, disabled bool, depth int, confirm func(string)) {
+	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	for _, n := range nodes {
 		ns := s.node(n.ID)
 		blocked := disabled || n.Disabled
@@ -187,7 +192,11 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			if open != nil {
 				arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
 				if !blocked && arrow.Hovered() {
-					arrow.Background(c.Theme().SurfaceHover).Radius(4)
+					if black {
+						selectOutline(arrow, t.TextMuted, 4)
+					} else {
+						arrow.Background(t.SurfaceHover).Radius(4)
+					}
 				}
 				glyph := icons.ChevronRight()
 				if c.Direction() == ui.RightToLeft {
@@ -201,8 +210,10 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			if len(targets) > 0 || blocked {
 				value := check
 				color := ui.Color{}
-				if highlighted {
-					color = c.Theme().AccentText
+				if black {
+					color = t.TextMuted
+				} else if highlighted {
+					color = t.AccentText
 				}
 				checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: n.Label, HideLabel: true, Disabled: blocked, Color: color}).TabStop(false).OnClick(func() {
 					if !blocked {
@@ -218,7 +229,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		}
 		row.PaddingStart(12 + min(treeMaxIndent, treeIndent*float32(depth)))
 		if highlighted {
-			row.Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
+			selectAccentHighlight(t, row)
 		}
 		row.OnClick(func() {
 			if !blocked {
