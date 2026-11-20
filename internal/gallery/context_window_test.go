@@ -15,34 +15,49 @@ import (
 )
 
 func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
-	for i, id := range contextWindowIDs {
-		entry := catalogEntry(228 + i)
-		if entry.ID != id || entry.Code != fmt.Sprintf("ContextWindow-%02d", i+1) || entry.sections == nil || entry.Legacy {
-			t.Fatalf("bad registration: %+v", entry)
-		}
-		d := contextWindowDemo{}
-		source := contextWindowSource(i, &d, "zh-Hans")
-		if !strings.Contains(source, "meter.ContextWindow") || !strings.Contains(source, `ModelIcon: brands.OpenAI(), Reasoning: "xhigh"`) {
-			t.Fatal("missing public usage or model identity")
-		}
-		if n := testing.AllocsPerRun(20, func() { contextWindowSource(i, &d, "zh-Hans") }); n != 0 {
-			t.Fatalf("cached source allocated %g", n)
-		}
-		d.Open, d.Completed, d.Unknown, d.Mismatch = false, true, true, true
-		if source != contextWindowSource(i, &d, "zh-Hans") {
-			t.Fatal("host snapshot changes regenerated model-bound usage")
+	entry := catalogEntry(229)
+	if entry.ID != contextWindowID || entry.Code != "ContextWindow-01" || entry.sections == nil || entry.Legacy {
+		t.Fatalf("bad registration: %+v", entry)
+	}
+	for _, locator := range []string{"ContextWindow-01", "ContextWindow-02", "context-window-details", "context-window-compaction", "228", "229"} {
+		if resolved, ok := catalogLocator(locator); !ok || resolved.Code != entry.Code {
+			t.Errorf("%q resolved to %q, want %q", locator, resolved.Code, entry.Code)
 		}
 	}
+	for _, locator := range []string{"ContextGauge-01", "context-gauge", "377"} {
+		if resolved, ok := catalogLocator(locator); !ok || resolved.Code != "ContextPercent-01" {
+			t.Errorf("%q resolved to %q, want ContextPercent-01", locator, resolved.Code)
+		}
+	}
+	for _, registered := range Catalog() {
+		if registered.Code == "ContextWindow-02" || registered.Code == "ContextGauge-01" {
+			t.Errorf("retired form is still registered: %s", registered.Code)
+		}
+	}
+
+	d := &contextWindowDemo{}
+	source := contextWindowSource(d, "zh-Hans")
+	if !strings.Contains(source, "meter.ContextWindow") || !strings.Contains(source, `ModelIcon: brands.OpenAI(), Reasoning: "xhigh"`) || !strings.Contains(source, "OnCompact: model.RequestCompact") {
+		t.Fatal("missing public usage, model identity or compaction callback")
+	}
+	if n := testing.AllocsPerRun(20, func() { contextWindowSource(d, "zh-Hans") }); n != 0 {
+		t.Fatalf("cached source allocated %g", n)
+	}
+	d.Open, d.Completed, d.Unknown, d.Mismatch = false, true, true, true
+	if source != contextWindowSource(d, "zh-Hans") {
+		t.Fatal("host snapshot changes regenerated model-bound usage")
+	}
+
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ContextWindow-02")
+	s.RestoreBrowserLocation("#components/ContextWindow-01")
 	tt := ui.NewTester(s.View, 1280, 1400)
-	d := &s.ContextWindows.Forms[1]
+	d = &s.ContextWindows.Form
 	mustClick(t, tt, "文件与记忆, 21.2k, 4.5%")
 	tt.Advance(250 * time.Millisecond)
 	mustClick(t, tt, "压缩上下文")
-	if d.Compaction.Phase != uimeter.ContextCompactionRunning || s.ContextWindows.Previews[1].Compaction.Phase != uimeter.ContextCompactionIdle {
+	if d.Compaction.Phase != uimeter.ContextCompactionRunning || s.ContextWindows.Preview.Compaction.Phase != uimeter.ContextCompactionIdle {
 		t.Fatal("intent crossed consumer/preview ownership")
 	}
 	tt.Advance(9 * time.Second)
@@ -84,7 +99,7 @@ func TestContextWindowGalleryResetClearsReceipt(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ContextWindow-02")
+	s.RestoreBrowserLocation("#components/ContextWindow-01")
 	tt := ui.NewTester(s.View, 1280, 1400)
 
 	mustClick(t, tt, "压缩上下文")
@@ -105,8 +120,8 @@ func TestContextWindowGalleryStopsAtRetainedMessages(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ContextWindow-02")
-	d := &s.ContextWindows.Forms[1]
+	s.RestoreBrowserLocation("#components/ContextWindow-01")
+	d := &s.ContextWindows.Form
 	// Start with the last token of the fixture's older prefix.
 	d.Completed, d.extraReleased = true, 29999
 	tt := ui.NewTester(s.View, 1280, 1400)
@@ -144,49 +159,47 @@ func contextWindowEvidence(t *testing.T, tt *ui.Tester, name string) {
 func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		for _, dark := range []bool{false, true} {
-			for index := range contextWindowIDs {
-				d := contextWindowDemo{}
-				d.init()
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).FillWidth().Padding(16).Children(func() { renderContextWindow(c, index, &d) })
-				}, width, 1000)
-				name := fmt.Sprintf("window-%d-%d-dark%t-", index+1, width, dark)
-				meter, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
-				if !ok || meter.Bounds.X < 16 || meter.Bounds.X+meter.Bounds.W > float32(width)-16 {
-					t.Fatalf("map escaped host: %+v", meter)
-				}
-				contextWindowEvidence(t, tt, name+"initial")
-				if index == 0 {
-					d.Open = false
-					tt.Frame()
-					tt.Advance(time.Second)
-					contextWindowEvidence(t, tt, name+"closed")
-					continue
-				}
-				d.start()
-				tt.Frame()
-				tt.Advance(250 * time.Millisecond)
-				contextWindowEvidence(t, tt, name+"running")
-				tt.Advance(8 * time.Second)
-				contextWindowEvidence(t, tt, name+"releasing")
-				tt.Advance(time.Second)
-				contextWindowEvidence(t, tt, name+"completed")
-				d.Completed = false
-				d.Compaction = uimeter.ContextCompaction{ID: "failed", Phase: uimeter.ContextCompactionFailed}
-				tt.Frame()
-				tt.Advance(time.Second)
-				contextWindowEvidence(t, tt, name+"failed")
-				d.Unknown = true
-				tt.Frame()
-				tt.Advance(time.Second)
-				contextWindowEvidence(t, tt, name+"unknown")
+			d := contextWindowDemo{}
+			d.init()
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(dark))
+				ui.Column(c).FillWidth().Padding(16).Children(func() { renderContextWindow(c, &d) })
+			}, width, 1000)
+			name := fmt.Sprintf("window-01-%d-dark%t-", width, dark)
+			meter, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
+			if !ok || meter.Bounds.X < 16 || meter.Bounds.X+meter.Bounds.W > float32(width)-16 {
+				t.Fatalf("map escaped host: %+v", meter)
 			}
+			contextWindowEvidence(t, tt, name+"initial")
+			d.Open = false
+			tt.Frame()
+			tt.Advance(time.Second)
+			contextWindowEvidence(t, tt, name+"closed")
+			d.Open = true
+			tt.Frame()
+			tt.Advance(time.Second)
+			d.start()
+			tt.Frame()
+			tt.Advance(250 * time.Millisecond)
+			contextWindowEvidence(t, tt, name+"running")
+			tt.Advance(8 * time.Second)
+			contextWindowEvidence(t, tt, name+"releasing")
+			tt.Advance(time.Second)
+			contextWindowEvidence(t, tt, name+"completed")
+			d.Completed = false
+			d.Compaction = uimeter.ContextCompaction{ID: "failed", Phase: uimeter.ContextCompactionFailed}
+			tt.Frame()
+			tt.Advance(time.Second)
+			contextWindowEvidence(t, tt, name+"failed")
+			d.Unknown = true
+			tt.Frame()
+			tt.Advance(time.Second)
+			contextWindowEvidence(t, tt, name+"unknown")
 		}
 	}
 }
 func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
-	for _, route := range []string{"ContextWindow-01", "ContextWindow-02", "module/context-window"} {
+	for _, route := range []string{"ContextWindow-01", "module/context-window"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + route)
@@ -199,8 +212,8 @@ func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
 			t.Fatalf("idle %s did not settle", route)
 		}
 		contextWindowEvidence(t, tt, "gallery-"+strings.ReplaceAll(route, "/", "-"))
-		d := &s.ContextWindows.Forms[1]
-		if route == "ContextWindow-02" {
+		d := &s.ContextWindows.Form
+		if route == "ContextWindow-01" {
 			mustClick(t, tt, "压缩上下文")
 			if d.Compaction.Phase != uimeter.ContextCompactionRunning {
 				t.Fatal("leaving route did not have an active request")
@@ -214,11 +227,11 @@ func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
 		if builds != before || tt.FramePending() {
 			t.Fatalf("hidden %s kept rebuilding", route)
 		}
-		if route == "ContextWindow-02" {
-			if d.Completed || s.ContextWindows.Previews[1].Compaction.Phase != uimeter.ContextCompactionIdle {
+		if route == "ContextWindow-01" {
+			if d.Completed || s.ContextWindows.Preview.Compaction.Phase != uimeter.ContextCompactionIdle {
 				t.Fatal("a departed form's request executed in another route or preview")
 			}
-			s.RestoreBrowserLocation("#components/ContextWindow-02")
+			s.RestoreBrowserLocation("#components/ContextWindow-01")
 			tt.Frame()
 			tt.Advance(time.Second)
 			if !d.Completed || !tt.HasText("122.0k") {

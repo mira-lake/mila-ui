@@ -72,6 +72,10 @@ func catalogEntry(page int) CatalogEntry {
 // LookupCatalogPage resolves retained numeric locators, including retired aliases.
 func LookupCatalogPage(page int) (CatalogEntry, bool) {
 	switch page {
+	case 228:
+		page = 229
+	case 377:
+		page = 230
 	case 633, 634, 711:
 		page = 632 // Attachment count is content, not a separate form.
 	}
@@ -86,6 +90,10 @@ func LookupCatalogPage(page int) (CatalogEntry, bool) {
 // LookupCatalogID resolves stable component identity without depending on row order.
 func LookupCatalogID(id string) (CatalogEntry, bool) {
 	switch id {
+	case "context-window-details":
+		id = contextWindowID
+	case "context-gauge":
+		id = contextPercentID
 	case "message-images-compact", "message-images-collected", "message-attachments-mixed":
 		id = messageAttachmentsID
 	case "message-search", "message-chapter-directory":

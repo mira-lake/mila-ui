@@ -350,8 +350,8 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderWorkingDefinitions(c)
 		return
 	}
-	if index := contextWindowIndex(e.ID); index >= 0 {
-		renderContextWindow(c, index, &s.ContextWindows.Previews[index])
+	if e.ID == contextWindowID {
+		renderContextWindow(c, &s.ContextWindows.Preview)
 		return
 	}
 	if e.ID == sessionStatusID {

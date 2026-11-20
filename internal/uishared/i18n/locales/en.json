@@ -1039,7 +1039,7 @@
   "capacityCompact": "Compact context",
   "capacityCompacting": "Compacting…",
   "capacityCompactingTooltip": "Compacting context…",
-  "capacityContextLabel": "Context",
+  "capacityMeterReading": "Context · {percent} · {amounts}",
   "capacityExpandDetails": "Details",
   "capacityOverBadge": "Over limit",
   "composerLabel": "Message composer",

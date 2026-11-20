@@ -439,31 +439,32 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	var rowMarks, rowBackgrounds []ui.Element
 	var rowIndices []int
 
-	// Level 1 · Hero header: percentage + semantic tag/compacting/over-limit badge on left, used / window on right.
+	// Build the middle slot here and fill it after the track resolves inspection.
+	var inspectionSlot ui.Element
+	ratioText := contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
 	c.Key("hero")
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(8).Children(func() {
-		ui.Row(c).AlignItems(ui.Baseline).Gap(6).Shrink(0).Children(func() {
-			ContextPercent(c, v).FontSize(20).FontWeight(600).Shrink(0).SingleLine()
-			switch {
-			case running:
-				ui.Box(c).Padding(1, 6).Radius(99).Background(t.Accent.Alpha(0.14)).Shrink(0).Children(func() {
-					ui.Text(c, i18n.Text(c, "windowCompacting", nil)).FontSize(10.5).FontWeight(600).TextColor(t.Accent).SingleLine()
-				})
-			case known && ratio > 1:
-				ui.Box(c).Padding(1, 6).Radius(99).Background(t.Danger.Alpha(0.14)).Shrink(0).Children(func() {
-					ui.Text(c, i18n.Text(c, "capacityOverBadge", nil)).FontSize(10.5).FontWeight(600).TextColor(t.Danger).SingleLine()
-				})
-			default:
-				ui.Text(c, i18n.Text(c, "capacityContextLabel", nil)).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
-			}
-		})
-		ratioText := contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
-		ui.Text(c, ratioText).Grow(1).MinWidth(0).FontSize(11.5).FontFeatures("tnum").
+	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+		ContextPercent(c, v).FontSize(20).FontWeight(600).Shrink(0).SingleLine()
+		switch {
+		case running:
+			ui.Box(c).Padding(1, 6).Radius(99).Background(t.Accent.Alpha(0.14)).Shrink(0).Children(func() {
+				ui.Text(c, i18n.Text(c, "windowCompacting", nil)).FontSize(10.5).FontWeight(600).TextColor(t.Accent).SingleLine()
+			})
+		case known && ratio > 1:
+			ui.Box(c).Padding(1, 6).Radius(99).Background(t.Danger.Alpha(0.14)).Shrink(0).Children(func() {
+				ui.Text(c, i18n.Text(c, "capacityOverBadge", nil)).FontSize(10.5).FontWeight(600).TextColor(t.Danger).SingleLine()
+			})
+		}
+		inspectionSlot = ui.Row(c).Width(0).Grow(1).MinWidth(0).Height(16).AlignItems(ui.Center).
+			Gap(4).Clip().IgnoreInput(true)
+		ui.Text(c, ratioText).MinWidth(0).FontSize(11.5).FontFeatures("tnum").
 			TextColor(t.TextMuted).TextAlign(ui.End).SingleLine().Tooltip(ratioText).Selectable()
 	})
 
-	// Level 1 · Interactive segmented capacity track + hover micro-caption.
-	var tipSlot ui.Element
+	// Level 1 · Interactive segmented capacity track.
+	meterLabel := i18n.Text(c, "capacityMeterReading", map[string]any{
+		"percent": contextPercentText(c, v, ratio, known), "amounts": ratioText,
+	})
 	c.Key("track-wrap")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 		if !known {
@@ -471,11 +472,9 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
 			ui.Text(c, i18n.Text(c, "capacityUnknown", nil)).FontSize(11).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		} else if len(data.items) == 0 {
-			meterLabel := i18n.Text(c, "capacityContextLabel", nil) + " · " + contextPercentText(c, v, ratio, known) + " · " + contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
 			capacityTrack(c, contextCapacityTrackHeight).Background(t.Border).
 				Role(ui.RoleMeter).Range(0, data.denominator, 0).Label(meterLabel)
 		} else {
-			meterLabel := i18n.Text(c, "capacityContextLabel", nil) + " · " + contextPercentText(c, v, ratio, known) + " · " + contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
 			trackOpts := usageTrackOptions{
 				Height:             contextCapacityTrackHeight,
 				Gap:                1.5,
@@ -516,7 +515,6 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 			track.Background(t.Border.Alpha(0.65)).Radius(capacityTrackRadius(contextCapacityTrackHeight))
 			cells = parts
 		}
-		tipSlot = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6)
 	})
 
 	// Level 2 · Expanded breakdown table, optional reserve/remaining budget, and readable actions.
@@ -639,12 +637,11 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		})
 	}
 
-	// Bidirectional highlight between track segments and breakdown rows, plus Level 1 hover micro-caption.
+	// Resolve the highlight and update the header without moving the track or actions.
 	active := inspect.active(data.items, hovered, focused)
 	if !s.expanded && active >= 0 && active < len(data.items) {
 		item := data.items[active]
-		share := contextUsagePercent(ContextAmount{Known: true, Amount: item.value}, v.Window)
-		tipSlot.Children(func() {
+		inspectionSlot.Children(func() {
 			dot := ui.Box(c).Size(6, 6).Radius(2).Shrink(0).AccessHidden(true)
 			if item.key.kind == 3 {
 				surf := t.Surface.Mix(t.Background, .5)
@@ -653,15 +650,13 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 			} else {
 				dot.Background(item.color)
 			}
-			ui.Text(c, item.label).Grow(1).MinWidth(0).SingleLine().FontSize(11).TextColor(t.TextMuted)
-			meta := item.amountLabel
-			if share != "—" {
-				meta += " · " + share
+			caption := item.label + " · " + item.amountLabel
+			if share := contextUsagePercent(ContextAmount{Known: true, Amount: item.value}, v.Window); share != "—" {
+				caption += " · " + share
 			}
-			ui.Text(c, meta).Shrink(0).SingleLine().FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
+			ui.Text(c, caption).MinWidth(0).SingleLine().
+				FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
 		})
-	} else {
-		tipSlot.Hidden(true)
 	}
 
 	for i, cell := range cells {
@@ -677,7 +672,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	}
 
 	// Footer action strip: 28-DIP tooltip icon buttons (details + full context) on left,
-	// unified PixelButton quick-compact CTA aligned with ContextWindow-02 on right.
+	// unified PixelButton quick-compact CTA on right.
 	canReadFull := read != nil && v.Readable
 	if data.hasDetails || canReadFull || o.OnCompact != nil {
 		c.Key("footer-sep")

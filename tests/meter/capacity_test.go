@@ -442,6 +442,70 @@ func TestContextCapacityWithCompactTooltipPlacementAndActiveFill(t *testing.T) {
 	}
 }
 
+func TestContextCapacityInspectionKeepsPopoverGeometry(t *testing.T) {
+	for _, tc := range []struct {
+		name, locale, trigger, label, track, caption, action string
+		placement                                            surface.PopoverPlacement
+		width                                                int
+	}{
+		{"below", "zh-Hans", "上下文容量 46.4%", "上下文", "上下文 · 46.4% · 464 / 1000", "工具定义 · ≈100 · 10.0%", "压缩上下文", surface.PopoverBelowStart, 390},
+		{"above", "en", "Context capacity 46.4%", "Context", "Context · 46.4% · 464 / 1000", "Tools · ≈100 · 10.0%", "Compact context", surface.PopoverAboveEnd, 270},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := contextTestSnapshot()
+			v.Categories = append(v.Categories, meter.ContextCategory{
+				ID: "messages", Name: "Messages", Value: meter.ContextAmount{Known: true, Amount: 364},
+			})
+			if tc.locale == "en" {
+				v.Categories[0].Name = "Tools"
+			}
+			s := meter.NewContextCapacityState(v)
+			tt := ui.NewTester(func(c *ui.Context) {
+				column := ui.Column(c).Fill().Padding(12)
+				if tc.placement == surface.PopoverAboveEnd {
+					column.Justify(ui.End)
+				}
+				column.Children(func() {
+					meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
+						Compact: tc.placement == surface.PopoverAboveEnd, Placement: tc.placement, OnCompact: func() {},
+					})
+				})
+			}, tc.width, 430)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			if err := tt.Click(tc.trigger); err != nil {
+				t.Fatal(err)
+			}
+			tt.Move(1, 1)
+			tt.Advance(time.Second)
+			bounds := func(role ui.Role, name string) ui.Rect {
+				t.Helper()
+				info, ok := tt.AccessByRole(role, name)
+				if !ok {
+					t.Fatalf("missing %q: %v", name, tt.Texts())
+				}
+				return info.Bounds
+			}
+			popup := bounds(ui.RolePopup, "")
+			track := bounds(ui.RoleMeter, tc.track)
+			action := bounds(ui.RoleButton, tc.action)
+			if slices.Contains(tt.Texts(), tc.label) || tt.HasText(tc.caption) {
+				t.Fatalf("idle header contains a caption: %v", tt.Texts())
+			}
+			for _, x := range []float32{track.X + 3, 1, track.X + 3, 1} {
+				tt.Move(x, track.Y+track.H/2)
+				tt.Advance(time.Second)
+				if tt.HasText(tc.caption) != (x != 1) {
+					t.Fatalf("caption visibility for x=%g: %v", x, tt.Texts())
+				}
+				if bounds(ui.RolePopup, "") != popup || bounds(ui.RoleMeter, tc.track) != track || bounds(ui.RoleButton, tc.action) != action {
+					t.Fatalf("inspection moved the popup, track or compact action at x=%g", x)
+				}
+			}
+		})
+	}
+}
+
 func TestContextCapacityTwoStageQuickCompactAutoCloseAndCompacting(t *testing.T) {
 	v := meter.ContextSnapshot{
 		Ref:                  meter.ContextRef{Program: "p", Session: "s", Window: "w", Snapshot: "1", Source: "native"},

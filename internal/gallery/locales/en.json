@@ -4060,6 +4060,8 @@
   "pixelButtonThread": "Filament",
   "pixelButtonDiamond": "Diamond",
   "pixelButtonStars": "Starlight",
+  "contextWindowName": "Advanced Context Window",
+  "contextWindowPurpose": "Inspect what fills the context window, compact older messages, and see how much space was released.",
   "contextWindowSimulation": "Recent messages stay available. Compact again to summarize more of the older history.",
   "pixelButtonFaces": "Faces",
   "pixelButtonSmall": "Small",

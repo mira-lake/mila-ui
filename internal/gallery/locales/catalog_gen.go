@@ -14412,36 +14412,20 @@ func (msgs Messages) ContextWindowMismatch() string {
 	return Catalog.Format(msgs.locale, "contextWindowMismatch", nil)
 }
 
-// ContextWindowName0 returns a localized message.
-func ContextWindowName0() string { return In(i18n.Locale()).ContextWindowName0() }
+// ContextWindowName returns a localized message.
+func ContextWindowName() string { return In(i18n.Locale()).ContextWindowName() }
 
-// ContextWindowName0 returns a localized message.
-func (msgs Messages) ContextWindowName0() string {
-	return Catalog.Format(msgs.locale, "contextWindowName0", nil)
+// ContextWindowName returns a localized message.
+func (msgs Messages) ContextWindowName() string {
+	return Catalog.Format(msgs.locale, "contextWindowName", nil)
 }
 
-// ContextWindowName1 returns a localized message.
-func ContextWindowName1() string { return In(i18n.Locale()).ContextWindowName1() }
+// ContextWindowPurpose returns a localized message.
+func ContextWindowPurpose() string { return In(i18n.Locale()).ContextWindowPurpose() }
 
-// ContextWindowName1 returns a localized message.
-func (msgs Messages) ContextWindowName1() string {
-	return Catalog.Format(msgs.locale, "contextWindowName1", nil)
-}
-
-// ContextWindowPurpose0 returns a localized message.
-func ContextWindowPurpose0() string { return In(i18n.Locale()).ContextWindowPurpose0() }
-
-// ContextWindowPurpose0 returns a localized message.
-func (msgs Messages) ContextWindowPurpose0() string {
-	return Catalog.Format(msgs.locale, "contextWindowPurpose0", nil)
-}
-
-// ContextWindowPurpose1 returns a localized message.
-func ContextWindowPurpose1() string { return In(i18n.Locale()).ContextWindowPurpose1() }
-
-// ContextWindowPurpose1 returns a localized message.
-func (msgs Messages) ContextWindowPurpose1() string {
-	return Catalog.Format(msgs.locale, "contextWindowPurpose1", nil)
+// ContextWindowPurpose returns a localized message.
+func (msgs Messages) ContextWindowPurpose() string {
+	return Catalog.Format(msgs.locale, "contextWindowPurpose", nil)
 }
 
 // ContextWindowReserve returns a localized message.
@@ -17560,14 +17544,6 @@ func (msgs Messages) FoundationWorkspace() string {
 	return Catalog.Format(msgs.locale, "foundationWorkspace", nil)
 }
 
-// GaugeContext returns a localized message.
-func GaugeContext() string { return In(i18n.Locale()).GaugeContext() }
-
-// GaugeContext returns a localized message.
-func (msgs Messages) GaugeContext() string {
-	return Catalog.Format(msgs.locale, "gaugeContext", nil)
-}
-
 // GaugeContract returns a localized message.
 func GaugeContract() string { return In(i18n.Locale()).GaugeContract() }
 
@@ -17664,14 +17640,6 @@ func (msgs Messages) GaugePurpose4() string {
 	return Catalog.Format(msgs.locale, "gaugePurpose4", nil)
 }
 
-// GaugePurpose5 returns a localized message.
-func GaugePurpose5() string { return In(i18n.Locale()).GaugePurpose5() }
-
-// GaugePurpose5 returns a localized message.
-func (msgs Messages) GaugePurpose5() string {
-	return Catalog.Format(msgs.locale, "gaugePurpose5", nil)
-}
-
 // GaugeRangeDetail returns a localized message.
 func GaugeRangeDetail() string { return In(i18n.Locale()).GaugeRangeDetail() }
 
@@ -17742,14 +17710,6 @@ func GaugeTitle4() string { return In(i18n.Locale()).GaugeTitle4() }
 // GaugeTitle4 returns a localized message.
 func (msgs Messages) GaugeTitle4() string {
 	return Catalog.Format(msgs.locale, "gaugeTitle4", nil)
-}
-
-// GaugeTitle5 returns a localized message.
-func GaugeTitle5() string { return In(i18n.Locale()).GaugeTitle5() }
-
-// GaugeTitle5 returns a localized message.
-func (msgs Messages) GaugeTitle5() string {
-	return Catalog.Format(msgs.locale, "gaugeTitle5", nil)
 }
 
 // GaugeUnknown returns a localized message.
