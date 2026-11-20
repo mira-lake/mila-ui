@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toggle"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
@@ -26,30 +27,34 @@ type composerUtilityRailEntry struct {
 }
 
 type composerUtilityRailDemo struct {
-	Composer       composer.State
-	Context        *meter.ContextCapacityState
-	Todo           checklist.TodoState
-	Goal           composer.GoalState
-	TasksPopover   taskmonitor.State
-	TasksSidebar   taskmonitor.State
-	Reorder        reorderlist.State
-	RailItems      []composerUtilityRailEntry
-	AgentStreaming bool
-	GoalStatusKey  string // "inactive", "active", "paused", "completed"
-	GoalTitle      string
-	Todos          []checklist.TodoItem
-	Tasks          []taskmonitor.Task
-	TaskSeq        int
-	Provider       string
-	Model          string
-	Effort         string
-	Speed          string
-	Fast           bool
-	Favorites      map[string]bool
-	OverflowOpen   bool
-	LastAction     string
-	LastDetail     string
-	Seeded         bool
+	Composer          composer.State
+	Context           *meter.ContextCapacityState
+	Todo              checklist.TodoState
+	Goal              composer.GoalState
+	TasksPopover      taskmonitor.State
+	TasksSidebar      taskmonitor.State
+	Reorder           reorderlist.State
+	RailItems         []composerUtilityRailEntry
+	WorkingExecKey    string // "working", "thinking", "waiting", "failed", "stopped"
+	WorkingActKey     string // "codex", "orb", "particles", "ring"
+	ShowMetricElapsed bool
+	ShowMetricTotal   bool
+	ShowMetricSpeed   bool
+	GoalStatusKey     string // "inactive", "active", "paused", "completed"
+	GoalTitle         string
+	Todos             []checklist.TodoItem
+	Tasks             []taskmonitor.Task
+	TaskSeq           int
+	Provider          string
+	Model             string
+	Effort            string
+	Speed             string
+	Fast              bool
+	Favorites         map[string]bool
+	OverflowOpen      bool
+	LastAction        string
+	LastDetail        string
+	Seeded            bool
 }
 
 func (d *composerUtilityRailDemo) close() {
@@ -82,7 +87,11 @@ func (d *composerUtilityRailDemo) resetDemo(locale string) {
 	d.TasksPopover.Close()
 	d.TasksSidebar.SetExpanded(true)
 	d.OverflowOpen = false
-	d.AgentStreaming = true
+	d.WorkingExecKey = "working"
+	d.WorkingActKey = "codex"
+	d.ShowMetricElapsed = true
+	d.ShowMetricTotal = true
+	d.ShowMetricSpeed = false
 	d.GoalStatusKey = "active"
 	d.GoalTitle = composerRailCopy(locale, "SeedGoalTitle")
 	d.RailItems = []composerUtilityRailEntry{
@@ -241,7 +250,7 @@ func (d *composerUtilityRailDemo) completionCommands(locale string) []composer.C
 			ShortToken:  "/goal",
 			ArgHint:     composerRailCopy(locale, "CmdGoalArg"),
 			Description: composerRailCopy(locale, "CmdGoalDesc"),
-			Icon:        icons.Target(),
+			Icon:        icons.Goal(),
 		},
 		{
 			ID:              "cmd-side",
@@ -370,6 +379,34 @@ func (d *composerUtilityRailDemo) hasVisibleUtility() bool {
 	return false
 }
 
+func (d *composerUtilityRailDemo) workingExecution() (working.ExecutionState, bool) {
+	switch d.WorkingExecKey {
+	case "thinking":
+		return working.ExecutionThinking, true
+	case "waiting":
+		return working.ExecutionWaiting, false
+	case "failed":
+		return working.ExecutionFailed, false
+	case "stopped":
+		return working.ExecutionStopped, false
+	default:
+		return working.ExecutionWorking, true
+	}
+}
+
+func (d *composerUtilityRailDemo) workingActivity() working.WorkingActivityVariant {
+	switch d.WorkingActKey {
+	case "orb":
+		return working.WorkingOrb
+	case "particles":
+		return working.WorkingParticles
+	case "ring":
+		return working.WorkingParticleRing
+	default:
+		return working.WorkingCodex
+	}
+}
+
 func (d *composerUtilityRailDemo) renderTopTray(c *ui.Context, locale string, compactPreview bool) {
 	t := c.Theme()
 	c.Key("utility-top-tray")
@@ -383,7 +420,8 @@ func (d *composerUtilityRailDemo) renderTopTray(c *ui.Context, locale string, co
 	narrowRail := compactPreview || (trayW > 0 && trayW < 520)
 	hideVerboseMetrics := compactPreview || (trayW > 0 && trayW < 440)
 	hasUtility := d.hasVisibleUtility()
-	if !d.AgentStreaming && !hasUtility {
+	exec, isRunning := d.workingExecution()
+	if !isRunning && exec == working.ExecutionStopped && !hasUtility {
 		return
 	}
 
@@ -394,18 +432,27 @@ func (d *composerUtilityRailDemo) renderTopTray(c *ui.Context, locale string, co
 			Round:   "1",
 			Window:  fmt.Sprintf("composer-07-%p", d),
 		}
-		exec := working.ExecutionWorking
-		terminal := false
+		terminal := exec == working.ExecutionStopped || exec == working.ExecutionFailed
 		outcome := ""
-		if !d.AgentStreaming {
-			exec = working.ExecutionStopped
-			terminal = true
+		if exec == working.ExecutionStopped {
 			outcome = stateCopy(locale, "Stopped")
+		} else if exec == working.ExecutionFailed {
+			outcome = stateCopy(locale, "Failed")
 		}
 		metrics := workingStateReadings(locale, "18.4s", "24.1k", "≈ 52", "")
-		ids := []string{"elapsed", "total"}
-		if hideVerboseMetrics {
-			ids = nil
+		var ids []string
+		if !hideVerboseMetrics {
+			if d.ShowMetricElapsed {
+				ids = append(ids, "elapsed")
+			}
+			if d.ShowMetricTotal {
+				ids = append(ids, "total")
+			}
+			if d.ShowMetricSpeed {
+				ids = append(ids, "speed")
+			}
+		}
+		if len(ids) == 0 {
 			metrics = nil
 		}
 
@@ -425,6 +472,7 @@ func (d *composerUtilityRailDemo) renderTopTray(c *ui.Context, locale string, co
 						c.Key("rail-todo")
 						checklist.TodoPopover(c, &d.Todo, checklist.TodoOptions{
 							Items:        d.Todos,
+							HideCount:    true,
 							ReduceMotion: compactPreview,
 						})
 					case "goal":
@@ -534,8 +582,8 @@ func (d *composerUtilityRailDemo) renderTopTray(c *ui.Context, locale string, co
 			Visible:         true,
 			Docked:          true,
 			Execution:       exec,
-			Activity:        working.WorkingCodex,
-			AnimateActivity: true,
+			Activity:        d.workingActivity(),
+			AnimateActivity: isRunning,
 			ReduceMotion:    compactPreview,
 			Trailing:        trailing,
 			MetricsOptions: working.MetricsOptions{
@@ -557,7 +605,7 @@ func (d *composerUtilityRailDemo) itemMeta(locale, id string) (title, detail str
 	case "todo":
 		return composerRailCopy(locale, "ItemTodoTitle"), composerRailCopy(locale, "ItemTodoDetail"), icons.ListTodo()
 	case "goal":
-		return composerRailCopy(locale, "ItemGoalTitle"), composerRailCopy(locale, "ItemGoalDetail"), icons.Target()
+		return composerRailCopy(locale, "ItemGoalTitle"), composerRailCopy(locale, "ItemGoalDetail"), icons.Goal()
 	case "tasks":
 		return composerRailCopy(locale, "ItemTasksTitle"), composerRailCopy(locale, "ItemTasksDetail"), icons.Activity()
 	case "side":
@@ -580,7 +628,7 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 	t := c.Theme()
 
 	status := composer.StatusIdle
-	if d.AgentStreaming {
+	if _, running := d.workingExecution(); running {
 		status = composer.StatusStreaming
 	}
 	minLines, maxLines := 3, 6
@@ -651,30 +699,59 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 				d.Composer.ClearDraft()
 			},
 			OnStop: func() {
-				d.AgentStreaming = false
+				d.WorkingExecKey = "stopped"
 				d.LastAction = "stop"
 				d.LastDetail = composerOrchCopy(locale, "FeedbackStop")
 			},
 		})
 
 		if !compactPreview {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-				// Live state & simulation controls
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
-					streamKey := "streaming"
-					if !d.AgentStreaming {
-						streamKey = "idle"
-					}
-					c.Key("rail-stream-seg")
-					segmented.Segmented(c, &streamKey, []segmented.SegmentOption{
-						{ID: "streaming", Label: composerOrchCopy(locale, "StateStreaming")},
-						{ID: "idle", Label: composerOrchCopy(locale, "StateIdle")},
-					}, segmented.SegmentedOptions{
-						OnChange: func(id string) {
-							d.AgentStreaming = id == "streaming"
-						},
+			ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
+				// WorkingBar settings section
+				ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
+					ui.Text(c, composerRailCopy(locale, "WorkingHeading")).
+						FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+
+					ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+						c.Key("rail-exec-seg")
+						segmented.Segmented(c, &d.WorkingExecKey, []segmented.SegmentOption{
+							{ID: "working", Label: composerRailCopy(locale, "ExecWorking")},
+							{ID: "thinking", Label: composerRailCopy(locale, "ExecThinking")},
+							{ID: "waiting", Label: composerRailCopy(locale, "ExecWaiting")},
+							{ID: "failed", Label: composerRailCopy(locale, "ExecFailed")},
+							{ID: "stopped", Label: composerRailCopy(locale, "ExecStopped")},
+						}, segmented.SegmentedOptions{})
+
+						c.Key("rail-act-seg")
+						segmented.Segmented(c, &d.WorkingActKey, []segmented.SegmentOption{
+							{ID: "codex", Label: composerRailCopy(locale, "ActivityCodex")},
+							{ID: "orb", Label: composerRailCopy(locale, "ActivityOrb")},
+							{ID: "particles", Label: composerRailCopy(locale, "ActivityParticles")},
+							{ID: "ring", Label: composerRailCopy(locale, "ActivityRing")},
+						}, segmented.SegmentedOptions{})
 					})
 
+					ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(14).Children(func() {
+						c.Key("rail-metric-elapsed")
+						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+							toggle.Switch(c, &d.ShowMetricElapsed, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricElapsed")})
+							ui.Text(c, composerRailCopy(locale, "MetricElapsed")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+						})
+						c.Key("rail-metric-total")
+						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+							toggle.Switch(c, &d.ShowMetricTotal, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricTotal")})
+							ui.Text(c, composerRailCopy(locale, "MetricTotal")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+						})
+						c.Key("rail-metric-speed")
+						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+							toggle.Switch(c, &d.ShowMetricSpeed, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricSpeed")})
+							ui.Text(c, composerRailCopy(locale, "MetricSpeed")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+						})
+					})
+				})
+
+				// Goal & background task simulation controls
+				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
 					c.Key("rail-goal-seg")
 					segmented.Segmented(c, &d.GoalStatusKey, []segmented.SegmentOption{
 						{ID: "inactive", Label: composerRailCopy(locale, "GoalOff")},

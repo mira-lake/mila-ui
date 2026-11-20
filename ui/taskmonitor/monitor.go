@@ -184,8 +184,8 @@ func renderTaskRow(c *ui.Context, task Task, opts Options) {
 	canDismiss := task.CanDismiss && opts.OnDismiss != nil && task.Status.isFinished()
 	hasActions := canOpen || canStop || canDismiss
 
-	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Padding(5, 8).Gap(8).
-		Radius(6).AlignItems(ui.Center).Role(ui.RoleListItem).Label(rowLabel).Description(task.Summary)
+	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(32).Padding(4, 8).Gap(7).
+		Radius(6).AlignItems(ui.Center).Role(ui.RoleListItem).Label(rowLabel)
 	if row.Hovered() || row.FocusWithin() {
 		row.Background(t.Text.Alpha(.04))
 	}
@@ -195,30 +195,18 @@ func renderTaskRow(c *ui.Context, task Task, opts Options) {
 		c.Key("status")
 		renderStatusMark(c, task.Status, reduced)
 
-		c.Key("body")
-		ui.Column(c).Grow(1).MinWidth(0).Gap(1).AccessHidden(true).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, kindIcon(task.Kind)).Size(12, 12).Shrink(0).TextColor(t.TextMuted.Alpha(.75))
-				titleText := ui.Text(c, task.Title).FontSize(13).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-				switch task.Status {
-				case TaskRunning, TaskWaiting, TaskFailed:
-					titleText.FontWeight(500).TextColor(t.Text)
-				default:
-					titleText.TextColor(t.TextMuted)
-				}
-			})
-			if task.Summary != "" {
-				sumColor := t.TextMuted
-				switch task.Status {
-				case TaskFailed:
-					sumColor = t.Danger
-				case TaskWaiting:
-					sumColor = t.Warning
-				}
-				ui.Text(c, task.Summary).FontSize(theme.FontCaption).TextColor(sumColor).
-					SingleLine().Ellipsis("…").MinWidth(0)
-			}
-		})
+		c.Key("kind-tag")
+		renderKindTag(c, task.Kind)
+
+		c.Key("title")
+		titleText := ui.Text(c, task.Title).FontSize(12.5).SingleLine().Ellipsis("…").
+			Grow(1).MinWidth(0).AccessHidden(true)
+		switch task.Status {
+		case TaskRunning, TaskWaiting, TaskFailed:
+			titleText.FontWeight(500).TextColor(t.Text)
+		default:
+			titleText.TextColor(t.TextMuted)
+		}
 
 		if task.Elapsed != "" {
 			c.Key("elapsed")
@@ -321,5 +309,31 @@ func renderCountBadge(c *ui.Context, count int, bg, fg ui.Color) {
 		AlignItems(ui.Center).Justify(ui.Center).Background(bg).Shrink(0).Children(func() {
 		ui.Text(c, fmt.Sprint(count)).FontSize(10).FontWeight(600).
 			FontFeatures("tnum").TextColor(fg).SingleLine()
+	})
+}
+
+func renderKindTag(c *ui.Context, kind TaskKind) {
+	t := c.Theme()
+	bg := t.Text.Alpha(.06)
+	fg := t.TextMuted
+	switch kind {
+	case TaskAgent:
+		accent := t.Accent
+		if t.Dark {
+			accent = t.Accent.Mix(t.Text, .22)
+		}
+		bg = accent.Alpha(.11)
+		fg = accent
+	case TaskBuild:
+		bg = t.Text.Alpha(.07)
+		fg = t.Text.Alpha(.76)
+	case TaskSchedule:
+		bg = t.Text.Alpha(.06)
+		fg = t.TextMuted
+	}
+	ui.Row(c).Height(18).Padding(0, 5).Radius(4).Shrink(0).
+		AlignItems(ui.Center).Background(bg).AccessHidden(true).Children(func() {
+		ui.Text(c, kindLabel(c, kind)).FontSize(10).FontWeight(500).
+			TextColor(fg).SingleLine()
 	})
 }

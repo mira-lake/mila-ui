@@ -41206,6 +41206,110 @@ func (msgs Messages) ComposerRailModeAlways() string {
 	return Catalog.Format(msgs.locale, "composerRailModeAlways", nil)
 }
 
+// ComposerRailWorkingHeading returns a localized message.
+func ComposerRailWorkingHeading() string { return In(i18n.Locale()).ComposerRailWorkingHeading() }
+
+// ComposerRailWorkingHeading returns a localized message.
+func (msgs Messages) ComposerRailWorkingHeading() string {
+	return Catalog.Format(msgs.locale, "composerRailWorkingHeading", nil)
+}
+
+// ComposerRailExecWorking returns a localized message.
+func ComposerRailExecWorking() string { return In(i18n.Locale()).ComposerRailExecWorking() }
+
+// ComposerRailExecWorking returns a localized message.
+func (msgs Messages) ComposerRailExecWorking() string {
+	return Catalog.Format(msgs.locale, "composerRailExecWorking", nil)
+}
+
+// ComposerRailExecThinking returns a localized message.
+func ComposerRailExecThinking() string { return In(i18n.Locale()).ComposerRailExecThinking() }
+
+// ComposerRailExecThinking returns a localized message.
+func (msgs Messages) ComposerRailExecThinking() string {
+	return Catalog.Format(msgs.locale, "composerRailExecThinking", nil)
+}
+
+// ComposerRailExecWaiting returns a localized message.
+func ComposerRailExecWaiting() string { return In(i18n.Locale()).ComposerRailExecWaiting() }
+
+// ComposerRailExecWaiting returns a localized message.
+func (msgs Messages) ComposerRailExecWaiting() string {
+	return Catalog.Format(msgs.locale, "composerRailExecWaiting", nil)
+}
+
+// ComposerRailExecFailed returns a localized message.
+func ComposerRailExecFailed() string { return In(i18n.Locale()).ComposerRailExecFailed() }
+
+// ComposerRailExecFailed returns a localized message.
+func (msgs Messages) ComposerRailExecFailed() string {
+	return Catalog.Format(msgs.locale, "composerRailExecFailed", nil)
+}
+
+// ComposerRailExecStopped returns a localized message.
+func ComposerRailExecStopped() string { return In(i18n.Locale()).ComposerRailExecStopped() }
+
+// ComposerRailExecStopped returns a localized message.
+func (msgs Messages) ComposerRailExecStopped() string {
+	return Catalog.Format(msgs.locale, "composerRailExecStopped", nil)
+}
+
+// ComposerRailActivityCodex returns a localized message.
+func ComposerRailActivityCodex() string { return In(i18n.Locale()).ComposerRailActivityCodex() }
+
+// ComposerRailActivityCodex returns a localized message.
+func (msgs Messages) ComposerRailActivityCodex() string {
+	return Catalog.Format(msgs.locale, "composerRailActivityCodex", nil)
+}
+
+// ComposerRailActivityOrb returns a localized message.
+func ComposerRailActivityOrb() string { return In(i18n.Locale()).ComposerRailActivityOrb() }
+
+// ComposerRailActivityOrb returns a localized message.
+func (msgs Messages) ComposerRailActivityOrb() string {
+	return Catalog.Format(msgs.locale, "composerRailActivityOrb", nil)
+}
+
+// ComposerRailActivityParticles returns a localized message.
+func ComposerRailActivityParticles() string { return In(i18n.Locale()).ComposerRailActivityParticles() }
+
+// ComposerRailActivityParticles returns a localized message.
+func (msgs Messages) ComposerRailActivityParticles() string {
+	return Catalog.Format(msgs.locale, "composerRailActivityParticles", nil)
+}
+
+// ComposerRailActivityRing returns a localized message.
+func ComposerRailActivityRing() string { return In(i18n.Locale()).ComposerRailActivityRing() }
+
+// ComposerRailActivityRing returns a localized message.
+func (msgs Messages) ComposerRailActivityRing() string {
+	return Catalog.Format(msgs.locale, "composerRailActivityRing", nil)
+}
+
+// ComposerRailMetricElapsed returns a localized message.
+func ComposerRailMetricElapsed() string { return In(i18n.Locale()).ComposerRailMetricElapsed() }
+
+// ComposerRailMetricElapsed returns a localized message.
+func (msgs Messages) ComposerRailMetricElapsed() string {
+	return Catalog.Format(msgs.locale, "composerRailMetricElapsed", nil)
+}
+
+// ComposerRailMetricTotal returns a localized message.
+func ComposerRailMetricTotal() string { return In(i18n.Locale()).ComposerRailMetricTotal() }
+
+// ComposerRailMetricTotal returns a localized message.
+func (msgs Messages) ComposerRailMetricTotal() string {
+	return Catalog.Format(msgs.locale, "composerRailMetricTotal", nil)
+}
+
+// ComposerRailMetricSpeed returns a localized message.
+func ComposerRailMetricSpeed() string { return In(i18n.Locale()).ComposerRailMetricSpeed() }
+
+// ComposerRailMetricSpeed returns a localized message.
+func (msgs Messages) ComposerRailMetricSpeed() string {
+	return Catalog.Format(msgs.locale, "composerRailMetricSpeed", nil)
+}
+
 // ComposerRailSidebarMirrorHeading returns a localized message.
 func ComposerRailSidebarMirrorHeading() string {
 	return In(i18n.Locale()).ComposerRailSidebarMirrorHeading()

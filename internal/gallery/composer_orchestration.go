@@ -239,7 +239,7 @@ func renderComposerOrchTopTray(c *ui.Context, d *composerOrchestrationDemo, loca
 			icon  *ui.SVG
 		}{
 			{"todo", "Todo 2/3", icons.Check()},
-			{"goal", "Goal", icons.Target()},
+			{"goal", "Goal", icons.Goal()},
 			{"side", "/side", icons.MessageSquare()},
 			{"recap", "/recap", icons.History()},
 		}

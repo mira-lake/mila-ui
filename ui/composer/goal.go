@@ -100,55 +100,53 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		}
 	}
 
+	tooltip := goalLabel
+	if desc != "" {
+		tooltip = goalLabel + " · " + desc
+	}
+
 	trigger := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: o.ReduceMotion,
-	}).Bind(&state.trigger).Height(24).MinHeight(24).Padding(0, 6).Gap(4).
-		FontFeatures("tnum").Label(goalLabel).Description(desc)
+	}).Bind(&state.trigger).Size(24, 24).MinHeight(24).Padding(0).
+		Label(goalLabel).Description(desc).Tooltip(tooltip)
 
 	if o.Status != GoalInactive {
 		trigger.HasPopup(ui.PopupDialog).Expanded(state.Open)
 	}
 
 	if o.Status == GoalActive {
-		trigger.Border(1, accentCol.Alpha(.26)).Background(accentCol.Alpha(.09))
+		trigger.Border(1, accentCol.Alpha(.28)).Background(accentCol.Alpha(.10))
 		if trigger.Hovered() || state.Open {
-			trigger.Border(1, accentCol.Alpha(.44)).Background(accentCol.Alpha(.15))
+			trigger.Border(1, accentCol.Alpha(.48)).Background(accentCol.Alpha(.16))
 		}
 	} else if o.Status == GoalPaused {
-		trigger.Border(1, t.Warning.Alpha(.28)).Background(t.Warning.Alpha(.08))
+		// Calm neutral gray for paused goals (avoid dark/muddy amber).
+		trigger.Border(1, t.Border.Alpha(.72)).Background(t.Text.Alpha(.06))
 		if trigger.Hovered() || state.Open {
-			trigger.Border(1, t.Warning.Alpha(.46)).Background(t.Warning.Alpha(.14))
+			trigger.Border(1, t.Border).Background(t.Text.Alpha(.11))
 		}
 	}
 
 	trigger.Children(func() {
-		// Static, calm lighting without spinning so WorkingBar stays the sole motion focal point.
+		// Compact icon-only trigger using the classic bullseye-with-arrow glyph (icons.Goal).
 		switch o.Status {
 		case GoalActive:
 			c.Key("goal-active-indicator")
-			ui.Icon(c, icons.Target()).Size(12, 12).TextColor(accentCol).AccessHidden(true)
-			ui.Text(c, goalLabel).FontSize(11).FontWeight(500).
-				TextColor(accentCol).SingleLine()
+			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(accentCol).AccessHidden(true)
 		case GoalPaused:
 			c.Key("goal-paused-indicator")
-			ui.Icon(c, icons.Pause()).Size(11, 11).TextColor(accentCol).AccessHidden(true)
-			ui.Text(c, goalLabel).FontSize(11).FontWeight(500).
-				TextColor(accentCol).SingleLine()
+			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(t.TextMuted).AccessHidden(true)
 		case GoalCompleted:
 			c.Key("goal-completed-indicator")
-			ui.Icon(c, icons.Check()).Size(12, 12).TextColor(accentCol).AccessHidden(true)
-			ui.Text(c, goalLabel).FontSize(11).FontWeight(500).
-				TextColor(t.TextMuted).SingleLine()
+			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(accentCol).AccessHidden(true)
 		case GoalInactive:
 			c.Key("goal-inactive-indicator")
-			ui.Icon(c, icons.Target()).Size(12, 12).TextColor(t.TextMuted.Alpha(.58)).AccessHidden(true)
+			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(t.TextMuted.Alpha(.52)).AccessHidden(true)
 		default:
 			c.Key("goal-stopped-indicator")
-			ui.Icon(c, icons.Target()).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
-			ui.Text(c, goalLabel).FontSize(11).FontWeight(500).
-				TextColor(t.TextMuted).SingleLine()
+			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(t.TextMuted.Alpha(.75)).AccessHidden(true)
 		}
 	})
 
@@ -180,7 +178,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		// Header: icon + Goal + status pill + close
 		ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.35)).Children(func() {
-			ui.Icon(c, icons.Target()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icons.Goal()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
 			ui.Text(c, goalLabel).FontSize(theme.FontBody).FontWeight(600).SingleLine().Shrink(0)
 			ui.Row(c).Height(20).Padding(0, 7).Radius(999).AlignItems(ui.Center).Shrink(0).
 				Background(accentCol.Alpha(.12)).Border(1, accentCol.Alpha(.28)).Children(func() {
@@ -365,7 +363,7 @@ func goalStatusColor(t *ui.Theme, st GoalStatus) ui.Color {
 		}
 		return t.Accent
 	case GoalPaused:
-		return t.Warning
+		return t.TextMuted
 	case GoalCompleted:
 		return t.Success
 	default:
