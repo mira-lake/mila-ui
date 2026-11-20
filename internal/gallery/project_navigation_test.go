@@ -4,15 +4,42 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestProjectNavigationMatchesModelSelectorProviderIcons(t *testing.T) {
+	providers := composerToolbarExecutionProviders("en")
+	d := newSidebarForm(projectNavigationFormIndex)
+	for _, project := range d.Nodes {
+		for _, conversation := range project.Children {
+			providerID := "codex"
+			switch conversation.ID {
+			case "conversation-review", "conversation-release":
+				providerID = "gemini-pro"
+			case "conversation-notes", "conversation-docs":
+				providerID = "claudeAgent"
+			}
+			index := slices.IndexFunc(providers, func(p composer.ExecutionProvider) bool { return p.ID == providerID })
+			if index < 0 || conversation.Icon != providers[index].Icon {
+				t.Errorf("%s does not use the %s icon from ModelSelector", conversation.ID, providerID)
+			}
+		}
+	}
+	code := sidebarFormCode(projectNavigationFormIndex, &d, "en")
+	if strings.Contains(code, "brands.Codex()") || !strings.Contains(code, "brands.OpenAI()") {
+		t.Fatal("copied usage does not use the OpenAI glyph for Codex")
+	}
+}
 
 func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 	for _, width := range []int{280, 352} {

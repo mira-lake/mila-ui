@@ -35,16 +35,16 @@ var projectNavigationArchiveTransition = ui.ElementTransition{
 func projectNavigationNodes() []sidebar.SidebarNode {
 	return []sidebar.SidebarNode{
 		{ID: "project-studio", Expanded: true, Children: []sidebar.SidebarNode{
-			{ID: "conversation-spacing", Icon: brands.Codex()},
+			{ID: "conversation-spacing", Icon: brands.OpenAI()},
 			{ID: "conversation-review", Icon: brands.Gemini()},
 			{ID: "conversation-notes", Icon: brands.Claude()},
-			{ID: "conversation-tests", Icon: brands.Codex()},
+			{ID: "conversation-tests", Icon: brands.OpenAI()},
 			{ID: "conversation-release", Icon: brands.Gemini()},
 			{ID: "conversation-docs", Icon: brands.Claude()},
-			{ID: "conversation-performance", Icon: brands.Codex()},
+			{ID: "conversation-performance", Icon: brands.OpenAI()},
 		}},
 		{ID: "project-docs", Children: []sidebar.SidebarNode{
-			{ID: "conversation-guide", Icon: brands.Codex()},
+			{ID: "conversation-guide", Icon: brands.OpenAI()},
 		}},
 	}
 }
@@ -73,6 +73,28 @@ func projectNavigationText(language, id string) string {
 	}
 }
 
+func projectNavigationFeedback(language, event string) string {
+	action, id, ok := strings.Cut(event, " · ")
+	if !ok {
+		return ""
+	}
+	switch action {
+	case "home":
+		return projectNavigationText(language, "home")
+	case "view":
+		action = "opened"
+	case "archive":
+		action = "archived"
+	case "new":
+		action = "newRequested"
+	case "rename":
+		action = "renameRequested"
+	default:
+		return ""
+	}
+	return projectNavigationText(language, action) + " · " + projectNavigationText(language, id)
+}
+
 func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element, moreBadge badge.BadgeOptions) {
 	if remaining := d.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
 		row.Transition(projectNavigationArchiveTransition)
@@ -81,7 +103,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 	if strings.HasPrefix(id, "project-more:") {
 		row.Margin(4, 0, 0, 0)
 		if moreBadge.Count > 0 {
-			row.Label(moreBadge.Label)
+			row.Label(moreBadge.Label).Tooltip(moreBadge.Label)
 		}
 		ui.Row(c).Width(projectNavigationTailWidth).Height(projectNavigationActionWidth).Shrink(0).Gap(projectNavigationTailGap).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Width(projectNavigationStatusWidth).Center().Shrink(0).Children(func() {
@@ -103,7 +125,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 			break
 		}
 	}
-	action, icon := "new", icons.Plus()
+	action := "new"
 	if conversation {
 		row.OnClick(func() {
 			// This standalone demo treats opening a row as a successful local read.
@@ -117,7 +139,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 			}
 			d.Observations[id] = observation
 		})
-		action, icon = "archive", icons.Archive()
+		action = "archive"
 		rowLabel := label + " · " + status.SessionStatusText(c, observation.Tone)
 		if status.SessionHasUnread(observation.Tone, observation.Unread) {
 			rowLabel += " · " + projectNavigationText(c.Locale(), "unread")
@@ -144,7 +166,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		c.Key("primary-action")
 		if conversation {
 			archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icon,
+				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
 				UndoLabel:    projectNavigationText(c.Locale(), "undo") + " · " + label,
 				SuccessLabel: projectNavigationText(c.Locale(), "archived") + " · " + label,
 				OnCommit: func(ticket uint64) {
@@ -163,7 +185,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 			}
 			sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
 		} else {
-			sidebar.RowAction(c, row, primary, icon).Label(primary + " · " + label).OnClick(func() { d.Last = "new · " + id })
+			sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { d.Last = "new · " + id })
 		}
 	})
 	if conversation && archiveState.Settled() {
@@ -180,9 +202,9 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 	if d.RowMenus[id] == nil {
 		d.RowMenus[id] = new(menu.ActionMenuState)
 	}
-	actions := []menu.ActionItem{{ID: "rename", Label: projectNavigationText(c.Locale(), "rename"), Invoke: func(original string) { d.Last = "rename · " + original }}}
+	actions := []menu.ActionItem{{ID: "rename", Label: projectNavigationText(c.Locale(), "rename"), LeadingIcon: icons.Pencil(), Invoke: func(original string) { d.Last = "rename · " + original }}}
 	if !conversation {
-		actions = append(actions, menu.ActionItem{ID: "new", Label: primary, Invoke: func(original string) { d.Last = "new · " + original }})
+		actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), Invoke: func(original string) { d.Last = "new · " + original }})
 	}
 	c.Key("object-menu")
 	menu.ActionMenu(c, d.RowMenus[id], menu.ActionMenuOptions{
@@ -234,7 +256,7 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
     if strings.HasPrefix(id, "project-more:") {
         row.Margin(4, 0, 0, 0)
         moreBadge := moreBadges[id]
-        if moreBadge.Count > 0 { row.Label(moreBadge.Label) }
+        if moreBadge.Count > 0 { row.Label(moreBadge.Label).Tooltip(moreBadge.Label) }
         ui.Row(c).Width(56).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
             ui.Box(c).Width(20).Center().Shrink(0).Children(func() {
                 if moreBadge.Count > 0 {
@@ -252,12 +274,12 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
     for _, project := range model.Nodes {
         if project.ID == id { conversation = false; break }
     }
-    icon, primary := icons.Plus(), NEW_LABEL
+    primary := NEW_LABEL
     if conversation {
         // Opening the current row must still request a read; OnSelect deduplicates navigation.
         // The host confirms readiness and updates the original observation only after acceptance.
         row.OnClick(func() { confirmOriginalRead(id) })
-        icon, primary = icons.Archive(), ARCHIVE_LABEL
+        primary = ARCHIVE_LABEL
         rowLabel := label + " · " + status.SessionStatusText(c, observation.Tone)
         if status.SessionHasUnread(observation.Tone, observation.Unread) { rowLabel += " · " + UNREAD_LABEL }
         row.Label(rowLabel)
@@ -279,7 +301,7 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         c.Key("primary-action")
         if conversation {
             archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-                Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icon,
+                Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
                 UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
                 // The host delivers this receipt on the UI thread.
                 OnCommit: func(ticket uint64) {
@@ -292,7 +314,7 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
             if archiveState.Phase() == button.UndoIdle { archive.Label(primary + " · " + label) }
             sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
         } else {
-            sidebar.RowAction(c, row, primary, icon).Label(primary + " · " + label).OnClick(func() { requestOriginalObject(id, "new") })
+            sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { requestOriginalObject(id, "new") })
         }
     })
     if conversation && archiveState.Settled() {
@@ -306,8 +328,8 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         c.After(time.Nanosecond)
     }
     if model.RowMenus[id] == nil { model.RowMenus[id] = new(menu.ActionMenuState) }
-    actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, Invoke: func(original string) { requestOriginalObject(original, "rename") }}}
-    if !conversation { actions = append(actions, menu.ActionItem{ID: "new", Label: primary, Invoke: func(original string) { requestOriginalObject(original, "new") }}) }
+    actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, LeadingIcon: icons.Pencil(), Invoke: func(original string) { requestOriginalObject(original, "rename") }}}
+    if !conversation { actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), Invoke: func(original string) { requestOriginalObject(original, "new") }}) }
     c.Key("object-menu")
     menu.ActionMenu(c, model.RowMenus[id], menu.ActionMenuOptions{
         ObjectID: id, Title: label, ContextOnly: true, TriggerLabel: ACTIONS_LABEL + " · " + label,

@@ -27158,12 +27158,38 @@ func (msgs Messages) ProjectNavigationnew() string {
 	return Catalog.Format(msgs.locale, "projectNavigationnew", nil)
 }
 
+// ProjectNavigationnewRequested returns a localized message.
+func ProjectNavigationnewRequested() string { return In(i18n.Locale()).ProjectNavigationnewRequested() }
+
+// ProjectNavigationnewRequested returns a localized message.
+func (msgs Messages) ProjectNavigationnewRequested() string {
+	return Catalog.Format(msgs.locale, "projectNavigationnewRequested", nil)
+}
+
+// ProjectNavigationopened returns a localized message.
+func ProjectNavigationopened() string { return In(i18n.Locale()).ProjectNavigationopened() }
+
+// ProjectNavigationopened returns a localized message.
+func (msgs Messages) ProjectNavigationopened() string {
+	return Catalog.Format(msgs.locale, "projectNavigationopened", nil)
+}
+
 // ProjectNavigationrename returns a localized message.
 func ProjectNavigationrename() string { return In(i18n.Locale()).ProjectNavigationrename() }
 
 // ProjectNavigationrename returns a localized message.
 func (msgs Messages) ProjectNavigationrename() string {
 	return Catalog.Format(msgs.locale, "projectNavigationrename", nil)
+}
+
+// ProjectNavigationrenameRequested returns a localized message.
+func ProjectNavigationrenameRequested() string {
+	return In(i18n.Locale()).ProjectNavigationrenameRequested()
+}
+
+// ProjectNavigationrenameRequested returns a localized message.
+func (msgs Messages) ProjectNavigationrenameRequested() string {
+	return Catalog.Format(msgs.locale, "projectNavigationrenameRequested", nil)
 }
 
 // ProjectNavigationundo returns a localized message.
