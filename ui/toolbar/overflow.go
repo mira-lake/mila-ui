@@ -113,7 +113,10 @@ func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, width 
 	if o.Chrome {
 		cutout = t.Surface
 	}
-	if !trig.IsDisabled() {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		styleBlackToolbarAction(t, trig, parts.Open())
+		cutout = t.Background
+	} else if !trig.IsDisabled() {
 		if parts.Open() || trig.Pressed() {
 			trig.Background(t.SurfacePressed)
 			cutout = t.SurfacePressed

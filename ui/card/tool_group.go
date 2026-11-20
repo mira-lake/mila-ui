@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -128,6 +129,9 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	if t.Dark {
 		frameFill = t.Surface.Alpha(.52)
 		containerFill = t.Surface.Alpha(.24)
+	}
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		frameFill, containerFill = t.Background, t.Background
 	}
 	containerEdge := t.Border.Alpha(.82)
 	if o.Header.Attention {

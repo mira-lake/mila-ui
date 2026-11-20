@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestPageTransitionGalleryFormAndIsolation(t *testing.T) {
@@ -91,5 +92,34 @@ func TestPageTransitionGalleryKeyboardAndReducedMotion(t *testing.T) {
 	tt.Advance(400 * time.Millisecond)
 	if !tt.HasText(copy("ConversationTitle")) || tt.HasText(copy("ChangesTitle")) || tt.FramePending() {
 		t.Fatal("returning to the detail did not settle on its own page")
+	}
+}
+
+func TestPageTransitionDetailShowsWholeQuestion(t *testing.T) {
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	for _, locale := range []string{"zh-Hans", "en"} {
+		for _, width := range []int{300, 660} {
+			d := newPageTransitionFamily()
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(black.Theme)
+				ui.Column(c).Fill().Children(func() {
+					renderPageTransition(c, &d.Forms[0], false)
+					ui.Text(c, "After the stage")
+				})
+			}, width, 850)
+			tt.SetLocale(locale)
+			label := pageTransitionCopy(locale, "OpenQuestionBody")
+			r, ok := tt.Find(label)
+			after, _ := tt.Find("After the stage")
+			if !ok || r.H < 14 || after.Y-(r.Y+r.H) < 8 {
+				t.Errorf("width %d, %s: question body clipped to %v, present=%t", width, locale, r, ok)
+				continue
+			}
+			// The padding between the text and the card border belongs to the page surface.
+			px := tt.Image().RGBAAt(int(r.X-3), int(r.Y+r.H/2))
+			if px.R != 0 || px.G != 0 || px.B != 0 {
+				t.Errorf("width %d, %s: OLED question surface %v", width, locale, px)
+			}
+		}
 	}
 }

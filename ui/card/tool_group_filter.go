@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -36,8 +37,10 @@ func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions) {
 	t := c.Theme()
 	quiet := *t
 	quiet.FontSize = 12
-	quiet.SurfaceHover = t.Background.Mix(t.Text, .05)
-	quiet.SurfacePressed = t.Background.Mix(t.Text, .09)
+	if theme.ModeOf(t) != theme.AppearanceBlack {
+		quiet.SurfaceHover = t.Background.Mix(t.Text, .05)
+		quiet.SurfacePressed = t.Background.Mix(t.Text, .09)
+	}
 	slot := ui.Themed(c.Key("filters"), &quiet).Column().AlignItems(ui.End).MarginStart(6).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
 	slot.Children(func() {
 		items := make([]toolbar.Item, 0, len(o.Filters))

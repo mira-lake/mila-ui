@@ -221,8 +221,12 @@ func (s *LineChartState) lineColor(t *ui.Theme, series LineChartSeries) ui.Color
 		return series.Color
 	}
 	ink := t.Accent
-	if t.Dark {
+	switch theme.ModeOf(t) {
+	case theme.AppearanceDark:
 		ink = t.Focus
+	case theme.AppearanceBlack:
+		// The OLED focus outline is neutral. Lift the data accent for small marks and readouts.
+		ink = t.Accent.Mix(t.Text, .36)
 	}
 	colors := [...]ui.Color{ink, t.Success, theme.Colors(t.Dark).Brand, t.Warning, t.Danger}
 	return colors[s.colors[series.ID]%len(colors)]

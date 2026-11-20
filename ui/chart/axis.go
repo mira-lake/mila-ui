@@ -25,6 +25,9 @@ func chartLegend(c *ui.Context, s *LineChartState, o LineChartOptions) string {
 				color := s.lineColor(t, series)
 				if !visible {
 					color = t.TextMuted
+					if theme.ModeOf(t) == theme.AppearanceBlack {
+						b.Strikethrough().BorderColor(t.Border.Alpha(.65))
+					}
 				}
 				b.TextColor(color).OnClick(func() { s.SetSeriesVisible(series.ID, visible) })
 			}

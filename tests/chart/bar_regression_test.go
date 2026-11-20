@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	nativechart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestBarChartNormalizedExtremeReadingsAndMarks(t *testing.T) {
@@ -686,5 +687,34 @@ func TestBarChartExtremeDefaultTicksKeepPlotUsable(t *testing.T) {
 				t.Fatalf("supported value squeezed the plot or erased the bar: %+v, %+v", plot.Bounds, mark.Bounds)
 			}
 		})
+	}
+}
+
+func TestBarChartOLEDSeriesColor(t *testing.T) {
+	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	var state chart.BarChartState
+	if err := state.Replace(chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{{ID: "day", Label: "Day"}},
+		Series:     []chart.BarChartSeries{{ID: "auto", Label: "Default", Values: []float64{20}}, {ID: "host", Label: "Custom", Color: ui.Hex("#bb6633"), Values: []float64{18}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(a.Theme)
+		chart.BarChart(c, &state, chart.BarChartOptions{ReduceMotion: true, FormatValue: func(v float64) string { return fmt.Sprint(v) }})
+	}, 640, 420)
+	for _, label := range []string{"Day, Default: 20", "Day, Custom: 18"} {
+		mark, ok := tt.Access(label)
+		if !ok {
+			t.Fatalf("missing observation %s", label)
+		}
+		r := mark.Bounds
+		px := tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2))
+		if label == "Day, Default: 20" && !(px.B > px.G && px.G > px.R) {
+			t.Errorf("default series lost its blue on black: %v", px)
+		}
+		if label == "Day, Custom: 18" && !(px.R == 0xbb && px.G == 0x66 && px.B == 0x33) {
+			t.Errorf("host color changed: %v", px)
+		}
 	}
 }

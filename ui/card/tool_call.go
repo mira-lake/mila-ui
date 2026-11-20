@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ToolCallStyle controls how a settled resting ToolCall row frames itself.
@@ -18,9 +19,9 @@ type ToolCallStyle uint8
 
 const (
 	// ToolCallQuiet blends settled rows into surrounding prose without a resting
-	// outline; hovering or focusing reveals a subtle surface.
+	// outline. Hover or keyboard focus reveals the disclosure target.
 	ToolCallQuiet ToolCallStyle = iota
-	// ToolCallSoft frames resting rows with a whisper surface tint and hairline.
+	// ToolCallSoft adds a subtle surface tint and hairline. OLED keeps the face black.
 	ToolCallSoft
 	// ToolCallOutlined keeps a crisp resting outline around every card.
 	ToolCallOutlined
@@ -237,6 +238,9 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		}
 		edge = t.Border.Mix(t.Warning, .48)
 	}
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		fill = t.Background
+	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(8).Role(ui.RoleGroup)
 	if o.Style == ToolCallQuiet && !showingDetail && !o.Failed && !o.Attention && !o.Busy && !o.CompactionField && o.Actions == nil && o.Detail != nil && root.Hovered() {
 		edge = t.Border.Alpha(.38)
@@ -323,10 +327,10 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	disclose := expanded != nil
 	if filters != nil {
 		// The toolbar and the disclosure are keyboard siblings. Passive header
-		// text and spare space still belong to the full-row disclosure target.
-		face = ui.Row(c)
-		face.Children(func() {
-			head = ui.CollapsibleBase(c.Key("disclose"), expanded).Trigger.Absolute().Start(0).End(0).Top(0).Bottom(0)
+		// text and spare space pass through to the full-row disclosure underneath.
+		ui.Grid(c).Columns(1).FillWidth().MinWidth(0).Children(func() {
+			head = ui.CollapsibleBase(c.Key("disclose"), expanded).Trigger.ColumnStart(1).RowStart(1)
+			face = ui.Row(c.Key("content")).ColumnStart(1).RowStart(1).HitTest(filterStripHitTest)
 		})
 	} else if disclose {
 		head = ui.CollapsibleBase(c, expanded).Trigger
@@ -371,7 +375,22 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	}
 	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, fullSummary, statusLabel, o.Elapsed}, " "))).Radius(7)
 	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).Radius(7).AlignItems(ui.Center)
-	if hovered {
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	if black && disclose {
+		// Mark the active heading, including when its card encloses an open detail.
+		// A short leading stroke stays distinct from the perimeter of the whole card.
+		head.FocusRing(false)
+		if hovered || head.FocusVisible() {
+			ink, width := t.TextMuted, float32(1)
+			if head.FocusVisible() {
+				ink, width = t.Focus, max(2, t.FocusRingWidth)
+			}
+			head.Children(func() {
+				ui.Box(c.Key("heading-mark")).Absolute().Start(4).Top(5).Bottom(5).Width(width).
+					Background(ink).Radius(1).PassThrough().AccessHidden(true)
+			})
+		}
+	} else if hovered {
 		wash := float32(.036)
 		if t.Dark {
 			wash = .044
@@ -422,11 +441,11 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			nameWidth = 92
 		}
 		if o.Icon != nil {
-			ui.Icon(c, o.Icon).Size(14, 14).Shrink(0).TextColor(iconInk).AccessHidden(true)
+			ui.Icon(c, o.Icon).Size(14, 14).IgnoreInput(filters != nil).Shrink(0).TextColor(iconInk).AccessHidden(true)
 		} else {
-			ui.Box(c).Size(14, 14).Shrink(0).AccessHidden(true)
+			ui.Box(c).Size(14, 14).IgnoreInput(filters != nil).Shrink(0).AccessHidden(true)
 		}
-		name := ui.Text(c, o.Name).FontSize(13).FontWeight(600).TextColor(nameInk).
+		name := ui.Text(c, o.Name).IgnoreInput(filters != nil).FontSize(13).FontWeight(600).TextColor(nameInk).
 			Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
 		expandedView := (useExternalOpenness && openness > .5) || (!useExternalOpenness && showingDetail)
 		summary := o.Summary
@@ -457,8 +476,11 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 					tip = fullSummary
 					maxPct = 34
 				}
-				ui.Row(c.Key("group-count")).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06)).
-					MaxWidthPercent(maxPct).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(tip).Children(func() {
+				count := ui.Row(c.Key("group-count")).IgnoreInput(true).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06))
+				if black {
+					count.Background(t.Background).Border(1, t.Border)
+				}
+				count.MaxWidthPercent(maxPct).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(tip).Children(func() {
 					if summary != "" {
 						ui.Text(c, summary).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(summaryInk).MinWidth(0).SingleLine().Ellipsis("…")
 					}
@@ -490,7 +512,10 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			default:
 				pillInk = t.TextMuted.Mix(t.Text, .22)
 			}
-			ui.Row(c.Key("status-pill")).Padding(1, 6).Radius(4).Background(pillBg).Border(1, pillEdge).
+			if black {
+				pillBg = t.Background
+			}
+			ui.Row(c.Key("status-pill")).IgnoreInput(filters != nil).Padding(1, 6).Radius(4).Background(pillBg).Border(1, pillEdge).
 				MaxWidthPercent(28).MinWidth(0).AlignItems(ui.Center).Tooltip(o.Status).Children(func() {
 				ui.Text(c, o.Status).FontSize(11).FontWeight(500).TextColor(pillInk).MinWidth(0).SingleLine().Ellipsis("…")
 			})
@@ -498,10 +523,10 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		if o.Elapsed != "" {
 			// Keep eight clock characters available across live updates. Longer
 			// values grow toward the summary, leaving the trailing icons anchored.
-			ui.Text(c, o.Elapsed).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(.82)).
+			ui.Text(c, o.Elapsed).IgnoreInput(filters != nil).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(.82)).
 				MinWidth(56).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 		}
-		ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
+		ui.Box(c).Size(16, 16).IgnoreInput(filters != nil).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
 			switch {
 			case o.Busy:
 				ink := t.Focus
@@ -534,7 +559,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			if openness == 1 {
 				arrow, angle = icons.ChevronDown(), 0
 			}
-			ui.Icon(c, arrow).Size(13, 13).Shrink(0).TextColor(chevronInk).Rotate(angle).AccessHidden(true)
+			ui.Icon(c, arrow).IgnoreInput(filters != nil).Size(13, 13).Shrink(0).TextColor(chevronInk).Rotate(angle).AccessHidden(true)
 		} else {
 			ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
 		}

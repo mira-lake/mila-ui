@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestToolGroupMovesActivityToTheVisibleLevel(t *testing.T) {
@@ -339,5 +340,51 @@ func TestToolGroupStylesAndFailureSurfacing(t *testing.T) {
 	tt.Frame()
 	if bytes.Equal(collapsedNoAttn, tt.Image().Pix) {
 		t.Fatal("FailureText masked Attention visual state on collapsed group")
+	}
+}
+
+func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
+	var group card.ToolGroupState
+	const header = "Process Three calls Done"
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(black.Theme)
+		ui.Column(c).Fill().Background(black.Theme.Background).Children(func() {
+			card.ToolGroup(c, &group, card.ToolGroupOptions{
+				Header:  card.ToolCallOptions{Name: "Process", Summary: "Three calls", Status: "Done", Succeeded: true},
+				Filters: []card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 3}},
+				Rows:    func() { ui.Button(c, "Child") },
+			})
+		})
+	}, 640, 180)
+	tt.Frame()
+	for _, step := range []struct {
+		mods  ui.Modifiers
+		label string
+	}{
+		{0, header}, {0, "Read 3"}, {0, "Child"}, {ui.Shift, "Read 3"}, {ui.Shift, header},
+	} {
+		tt.Key(step.mods, ui.KeyTab)
+		if !tt.Focused(step.label) {
+			t.Fatalf("Tab with modifiers %v did not reach %q", step.mods, step.label)
+		}
+	}
+	head, _ := tt.Find(header)
+	x, y := head.X+head.W/3, head.Y+head.H/2
+	tt.Move(x, y)
+	tt.Advance(time.Second)
+	if px := tt.Image().RGBAAt(int(x), int(y)); px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Errorf("hover filled ordinary group row %v", px)
+	}
+	for _, label := range []string{"Process", "Three calls"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %s", label)
+		}
+		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		head, _ := tt.AccessByRole(ui.RoleDisclosure, header)
+		if head.Expanded != (label == "Three calls") {
+			t.Fatalf("%s did not toggle the disclosure", label)
+		}
 	}
 }

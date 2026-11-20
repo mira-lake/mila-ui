@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const filterValueSize = 11
@@ -43,7 +44,9 @@ func styleFilter(c *ui.Context, elem ui.Element, selected, open bool) {
 		ink = t.TextMuted.Mix(t.Text, .86)
 	}
 	elem.Background(ui.Transparent).Border(1, ui.Transparent).TextColor(ink).FocusRingOffset(-3)
-	if !elem.IsDisabled() && (selected || open || elem.Hovered() || elem.Pressed()) {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		styleBlackToolbarAction(t, elem, open)
+	} else if !elem.IsDisabled() && (selected || open || elem.Hovered() || elem.Pressed()) {
 		wash := t.Text.Alpha(.045)
 		if selected || open {
 			wash = t.Text.Alpha(.055)
@@ -67,4 +70,16 @@ func styleFilter(c *ui.Context, elem ui.Element, selected, open bool) {
 			}
 		})
 	}
+}
+
+func styleBlackToolbarAction(t *ui.Theme, elem ui.Element, open bool) {
+	edge, width := ui.Transparent, float32(1)
+	if !elem.IsDisabled() {
+		if elem.FocusVisible() {
+			edge, width = t.Focus, max(1, t.FocusRingWidth)
+		} else if open || elem.Hovered() || elem.Pressed() {
+			edge = t.TextMuted
+		}
+	}
+	elem.FocusRing(false).Background(t.Background).Border(width, edge)
 }

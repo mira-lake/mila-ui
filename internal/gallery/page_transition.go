@@ -147,8 +147,17 @@ func pageTransitionSubtitle(page string) string {
 	return "ConversationBody"
 }
 
+func pageTransitionSurface(c *ui.Context, box ui.Element, fill ui.Color) ui.Element {
+	t := c.Theme()
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		return box.Background(t.Background).Border(1, t.Border.Alpha(.72))
+	}
+	return box.Background(fill)
+}
+
 func pageTransitionPill(c *ui.Context, background ui.Color, body func()) {
-	ui.Row(c).Padding(3, 8).Radius(8).Background(background).AlignItems(ui.Center).Children(body)
+	pill := ui.Row(c).Padding(3, 8).Radius(8).AlignItems(ui.Center)
+	pageTransitionSurface(c, pill, background).Children(body)
 }
 
 func pageTransitionAvatar(c *ui.Context, name string, tone ui.Color) {
@@ -156,7 +165,8 @@ func pageTransitionAvatar(c *ui.Context, name string, tone ui.Color) {
 	if runes := []rune(name); len(runes) > 0 {
 		initial = string(runes[0])
 	}
-	ui.Box(c).Size(28, 28).Shrink(0).Radius(14).Background(tone.Alpha(.14)).Center().Children(func() {
+	avatar := ui.Box(c).Size(28, 28).Shrink(0).Radius(14).Center()
+	pageTransitionSurface(c, avatar, tone.Alpha(.14)).Children(func() {
 		ui.Text(c, initial).FontSize(11).FontWeight(600).TextColor(tone)
 	})
 }
@@ -204,7 +214,11 @@ func pageTransitionPage(c *ui.Context, page string, compact bool) {
 		padding, gap = 16, 10
 		titleSize, barHeight = 17, 30
 	}
-	ui.Column(c).Fill().Clip().Padding(padding).Gap(gap).Background(t.Background).Children(func() {
+	container := ui.Column
+	if !compact {
+		container = ui.Scroll
+	}
+	container(c).Fill().Clip().Padding(padding).Gap(gap).Background(t.Background).Children(func() {
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Width(3).Height(barHeight).Radius(2).Background(t.Accent)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
@@ -245,7 +259,8 @@ func pageTransitionPage(c *ui.Context, page string, compact bool) {
 		pageTransitionRow(c, "row2", "Rowan", pageTransitionCopy(locale, "OneMin"), pageTransitionCopy(locale, "Message2"), t.Warning)
 		pageTransitionRow(c, "row3", "Nora", pageTransitionCopy(locale, "JustNow"), pageTransitionCopy(locale, "Message3"), t.Accent)
 		ui.Box(c).Grow(1)
-		ui.Column(c).FillWidth().Padding(8, 10).Gap(2).Radius(8).Background(t.Accent.Alpha(.06)).Border(1, t.Accent.Alpha(.16)).Children(func() {
+		question := ui.Column(c).FillWidth().Padding(8, 10).Gap(2).Radius(8).Border(1, t.Accent.Alpha(.16))
+		pageTransitionSurface(c, question, t.Accent.Alpha(.06)).Children(func() {
 			ui.Text(c, pageTransitionCopy(locale, "OpenQuestion")).FontSize(10).FontWeight(600).TextColor(t.Accent)
 			ui.Text(c, pageTransitionCopy(locale, "OpenQuestionBody")).FontSize(12).TextColor(t.Text)
 		})
@@ -253,7 +268,7 @@ func pageTransitionPage(c *ui.Context, page string, compact bool) {
 }
 
 func renderPageTransition(c *ui.Context, d *pageTransitionDemo, preview bool) {
-	height, gap := float32(320), float32(12)
+	height, gap := float32(380), float32(12)
 	if preview {
 		height, gap = 96, 8
 	}
