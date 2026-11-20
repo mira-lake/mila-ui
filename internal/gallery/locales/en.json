@@ -4276,10 +4276,10 @@
   "composerSettingsContractTitle": "Ownership boundary",
   "composerSettingsContract": "Preference storage, MRU rank tracking, and workspace indexing scope stay with the host application and flow into Composer via CompletionOptions.Categories, CompletionItem.RecentRank, DisableFolderDrillDown, and SubmitShortcut.",
   "catalog_composer_shell_name": "Composer Shell",
-  "catalog_composer_shell_purpose": "Multiline AI composer with Plan mode, delivery mode switching, voice recording, prompt history, and narrow-width adaptation.",
+  "catalog_composer_shell_purpose": "Multiline AI composer with Plan mode, voice recording, prompt history, and narrow-width adaptation.",
   "composerShellTitle": "Composer Shell",
-  "composerShellPurpose": "Multiline AI composer with Plan mode, delivery mode switching, voice recording, prompt history, and narrow-width adaptation.",
-  "composerShellDescription": "A growing multiline editor with a shared bottom toolbar, Plan mode (Shift+Tab), delivery modes, and inline voice capture.",
+  "composerShellPurpose": "Multiline AI composer with Plan mode, voice recording, prompt history, and narrow-width adaptation.",
+  "composerShellDescription": "A growing multiline editor with a shared bottom toolbar, Plan mode (Shift+Tab), and inline voice capture.",
   "composerShellStatusLabel": "Session state",
   "composerShellStatusIdle": "Idle",
   "composerShellStatusStreaming": "Running",
@@ -4303,7 +4303,7 @@
   "composerShellHistory2": "Compare the lock contention profiles before and after switching to sync.RWMutex.",
   "composerShellHistory3": "Audit the HTTP client timeout defaults across all outbound providers.",
   "composerShellContractTitle": "Interaction and ownership",
-  "composerShellContract": "The host owns session Status, PlanMode, SendMode, History, and voice capture. Empty input while Streaming routes the primary button to OnStop, whereas any non-empty draft submits using the selected SendMode; empty keyboard shortcuts never trigger OnStop. IME composition guards prevent shortcuts and history traversal from intercepting uncommitted input.",
+  "composerShellContract": "The host owns session Status, PlanMode, History, and voice capture. Empty input while Streaming routes the primary button to OnStop, whereas any non-empty draft submits to the host; empty keyboard shortcuts never trigger OnStop. IME composition guards prevent shortcuts and history traversal from intercepting uncommitted input.",
   "@composerCompletionFeedbackSubmitted": {
     "placeholders": {
       "count": {

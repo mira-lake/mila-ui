@@ -157,12 +157,13 @@ func renderComposer(c *ui.Context, d *composerDemo, compactPreview bool) {
 	stage.Children(func() {
 		c.Key("composer-shell")
 		opts := composer.Options{
-			Status:         d.status(),
-			SubmitShortcut: d.shortcut(),
-			MinLines:       minLines,
-			MaxLines:       maxLines,
-			DisableExpand:  compactPreview,
-			Voice:          d.composerVoice.options(c),
+			SendModeVisibility: composer.SendModeHidden,
+			Status:             d.status(),
+			SubmitShortcut:     d.shortcut(),
+			MinLines:           minLines,
+			MaxLines:           maxLines,
+			DisableExpand:      compactPreview,
+			Voice:              d.composerVoice.options(c),
 			OnSubmit: func(ev composer.SubmitEvent) {
 				d.LastAction = "submitted"
 				d.LastEvent = ev
@@ -257,6 +258,7 @@ func (d *composerDemo) source() string {
 // Retain composer.State on the host window model per conversation.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
+    SendModeVisibility: composer.SendModeHidden,
     Status:         composer.%s,
     SubmitShortcut: composer.%s,
     Voice: composer.VoiceOptions{

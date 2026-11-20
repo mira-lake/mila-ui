@@ -8366,10 +8366,10 @@
   "composerSettingsContractTitle": "职责边界",
   "composerSettingsContract": "偏好表单、MRU 评分表与工作区索引范围由宿主持有，通过 CompletionOptions.Categories、CompletionItem.RecentRank、DisableFolderDrillDown 与 SubmitShortcut 注入 Composer。关闭「允许跨工作区路径」或开启「索引包含隐藏文件」只改变宿主提供的候选集合，不向组件库引入文件系统或存储依赖。",
   "catalog_composer_shell_name": "AI 输入框基础壳体",
-  "catalog_composer_shell_purpose": "支持规划模式、发送方式切换、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
+  "catalog_composer_shell_purpose": "支持规划模式、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
   "composerShellTitle": "AI 输入框基础壳体",
-  "composerShellPurpose": "支持规划模式、发送方式切换、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
-  "composerShellDescription": "自适应多行编辑区与底部工具栏组合，支持 Shift+Tab 切换规划模式、选择发送方式和行内语音录入。",
+  "composerShellPurpose": "支持规划模式、语音录入、输入历史回溯与窄栏收敛的 AI 输入框基础壳体。",
+  "composerShellDescription": "自适应多行编辑区与底部工具栏组合，支持 Shift+Tab 切换规划模式和行内语音录入。",
   "composerShellStatusLabel": "会话状态",
   "composerShellStatusIdle": "空闲",
   "composerShellStatusStreaming": "运行中",
@@ -8393,7 +8393,7 @@
   "composerShellHistory2": "对比改用 sync.RWMutex 前后的锁竞争采样结果。",
   "composerShellHistory3": "核查所有出站请求客户端的默认超时配置。",
   "composerShellContractTitle": "交互与状态归属",
-  "composerShellContract": "宿主拥有会话状态（Status）、规划模式（PlanMode）、发送方式（SendMode）、历史记录与语音采集。运行中草稿为空时主按钮触发 OnStop，输入任何非空草稿即按所选发送方式提交；空白时的键盘快捷键绝不会误触 OnStop。输入法组字保护可防止快捷键与历史回溯拦截未上屏文本。",
+  "composerShellContract": "宿主拥有会话状态（Status）、规划模式（PlanMode）、历史记录与语音采集。运行中草稿为空时主按钮触发 OnStop，输入任何非空草稿即交给宿主提交；空白时的键盘快捷键绝不会误触 OnStop。输入法组字保护可防止快捷键与历史回溯拦截未上屏文本。",
   "@composerCompletionFeedbackSubmitted": {
     "placeholders": {
       "count": {

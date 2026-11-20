@@ -628,6 +628,93 @@ func (d *composerTopTray) feedback(locale string) string {
 	return composerRailCopy(locale, "FeedbackDefault")
 }
 
+func (d *composerTopTray) renderAppearanceSettings(c *ui.Context, locale string, renderPhase func()) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+		if renderPhase != nil {
+			renderPhase()
+		}
+		c.Key("rail-act-seg")
+		segmented.Segmented(c, &d.WorkingActKey, []segmented.SegmentOption{
+			{ID: "codex", Label: composerRailCopy(locale, "ActivityCodex")},
+			{ID: "orb", Label: composerRailCopy(locale, "ActivityOrb")},
+			{ID: "particles", Label: composerRailCopy(locale, "ActivityParticles")},
+			{ID: "ring", Label: composerRailCopy(locale, "ActivityRing")},
+		}, segmented.SegmentedOptions{})
+	})
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(14).Children(func() {
+		c.Key("rail-metric-elapsed")
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			toggle.Switch(c, &d.ShowMetricElapsed, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricElapsed")})
+			ui.Text(c, composerRailCopy(locale, "MetricElapsed")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+		})
+		c.Key("rail-metric-total")
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			toggle.Switch(c, &d.ShowMetricTotal, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricTotal")})
+			ui.Text(c, composerRailCopy(locale, "MetricTotal")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+		})
+		c.Key("rail-metric-speed")
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			toggle.Switch(c, &d.ShowMetricSpeed, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricSpeed")})
+			ui.Text(c, composerRailCopy(locale, "MetricSpeed")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+		})
+	})
+}
+
+func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+		ui.Text(c, composerRailCopy(locale, "ConfigHeading")).
+			FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+		items := make([]reorderlist.Item, len(d.RailItems))
+		for i := range d.RailItems {
+			idx := i
+			entry := d.RailItems[idx]
+			title, detail, icon := d.itemMeta(locale, entry.ID)
+			items[idx] = reorderlist.Item{
+				ID:     entry.ID,
+				Title:  title,
+				Detail: detail,
+				Icon:   icon,
+				Actions: func(c *ui.Context) {
+					c.Key("rail-mode-" + entry.ID)
+					opts := []segmented.SegmentOption{
+						{ID: "off", Label: composerRailCopy(locale, "ModeOff")},
+						{ID: "auto", Label: composerRailCopy(locale, "ModeAuto")},
+						{ID: "always", Label: composerRailCopy(locale, "ModeAlways")},
+					}
+					if entry.ID == "side" || entry.ID == "recap" {
+						opts = []segmented.SegmentOption{
+							{ID: "off", Label: composerRailCopy(locale, "ModeOff")},
+							{ID: "always", Label: composerRailCopy(locale, "ModeAlways")},
+						}
+					}
+					segmented.Segmented(c, &d.RailItems[idx].Mode, opts, segmented.SegmentedOptions{})
+				},
+			}
+		}
+		c.Key("rail-reorder-list")
+		reorderlist.List(c, &d.Reorder, items, reorderlist.Options{
+			Compact:     true,
+			HideNumbers: true,
+			Label:       composerRailCopy(locale, "ConfigHeading"),
+			OnReorder: func(m reorderlist.Move) {
+				if m.From >= 0 && m.From < len(d.RailItems) && m.To >= 0 && m.To < len(d.RailItems) && m.From != m.To {
+					moved := d.RailItems[m.From]
+					rest := append(append([]composerUtilityRailEntry(nil), d.RailItems[:m.From]...), d.RailItems[m.From+1:]...)
+					next := make([]composerUtilityRailEntry, 0, len(d.RailItems))
+					next = append(next, rest[:m.To]...)
+					next = append(next, moved)
+					next = append(next, rest[m.To:]...)
+					d.RailItems = next
+				}
+				d.LastAction = "rail-reorder"
+				d.LastDetail = composerRailCopy(locale, "FeedbackReordered")
+			},
+		})
+	})
+}
+
 func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
@@ -695,7 +782,7 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 					ui.Text(c, composerRailCopy(locale, "WorkingHeading")).
 						FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 
-					ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+					d.renderAppearanceSettings(c, locale, func() {
 						c.Key("rail-exec-seg")
 						segmented.Segmented(c, &d.WorkingExecKey, []segmented.SegmentOption{
 							{ID: "working", Label: composerRailCopy(locale, "ExecWorking")},
@@ -705,31 +792,6 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 							{ID: "stopped", Label: composerRailCopy(locale, "ExecStopped")},
 						}, segmented.SegmentedOptions{})
 
-						c.Key("rail-act-seg")
-						segmented.Segmented(c, &d.WorkingActKey, []segmented.SegmentOption{
-							{ID: "codex", Label: composerRailCopy(locale, "ActivityCodex")},
-							{ID: "orb", Label: composerRailCopy(locale, "ActivityOrb")},
-							{ID: "particles", Label: composerRailCopy(locale, "ActivityParticles")},
-							{ID: "ring", Label: composerRailCopy(locale, "ActivityRing")},
-						}, segmented.SegmentedOptions{})
-					})
-
-					ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(14).Children(func() {
-						c.Key("rail-metric-elapsed")
-						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-							toggle.Switch(c, &d.ShowMetricElapsed, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricElapsed")})
-							ui.Text(c, composerRailCopy(locale, "MetricElapsed")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
-						})
-						c.Key("rail-metric-total")
-						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-							toggle.Switch(c, &d.ShowMetricTotal, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricTotal")})
-							ui.Text(c, composerRailCopy(locale, "MetricTotal")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
-						})
-						c.Key("rail-metric-speed")
-						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-							toggle.Switch(c, &d.ShowMetricSpeed, toggle.SwitchOptions{Label: composerRailCopy(locale, "MetricSpeed")})
-							ui.Text(c, composerRailCopy(locale, "MetricSpeed")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
-						})
 					})
 				})
 
@@ -773,57 +835,7 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 					})
 				})
 
-				// Drag-to-reorder & toggle switches via ui/reorderlist + ui/toggle
-				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, composerRailCopy(locale, "ConfigHeading")).
-						FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-					items := make([]reorderlist.Item, len(d.RailItems))
-					for i := range d.RailItems {
-						idx := i
-						entry := d.RailItems[idx]
-						title, detail, icon := d.itemMeta(locale, entry.ID)
-						items[idx] = reorderlist.Item{
-							ID:     entry.ID,
-							Title:  title,
-							Detail: detail,
-							Icon:   icon,
-							Actions: func(c *ui.Context) {
-								c.Key("rail-mode-" + entry.ID)
-								opts := []segmented.SegmentOption{
-									{ID: "off", Label: composerRailCopy(locale, "ModeOff")},
-									{ID: "auto", Label: composerRailCopy(locale, "ModeAuto")},
-									{ID: "always", Label: composerRailCopy(locale, "ModeAlways")},
-								}
-								if entry.ID == "side" || entry.ID == "recap" {
-									opts = []segmented.SegmentOption{
-										{ID: "off", Label: composerRailCopy(locale, "ModeOff")},
-										{ID: "always", Label: composerRailCopy(locale, "ModeAlways")},
-									}
-								}
-								segmented.Segmented(c, &d.RailItems[idx].Mode, opts, segmented.SegmentedOptions{})
-							},
-						}
-					}
-					c.Key("rail-reorder-list")
-					reorderlist.List(c, &d.Reorder, items, reorderlist.Options{
-						Compact:     true,
-						HideNumbers: true,
-						Label:       composerRailCopy(locale, "ConfigHeading"),
-						OnReorder: func(m reorderlist.Move) {
-							if m.From >= 0 && m.From < len(d.RailItems) && m.To >= 0 && m.To < len(d.RailItems) && m.From != m.To {
-								moved := d.RailItems[m.From]
-								rest := append(append([]composerUtilityRailEntry(nil), d.RailItems[:m.From]...), d.RailItems[m.From+1:]...)
-								next := make([]composerUtilityRailEntry, 0, len(d.RailItems))
-								next = append(next, rest[:m.To]...)
-								next = append(next, moved)
-								next = append(next, rest[m.To:]...)
-								d.RailItems = next
-							}
-							d.LastAction = "rail-reorder"
-							d.LastDetail = composerRailCopy(locale, "FeedbackReordered")
-						},
-					})
-				})
+				d.renderUtilitySettings(c, locale)
 
 				// Shared sidebar panel mirror (proves same Tasks model works in C1/B2 ExpandableCard)
 				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
