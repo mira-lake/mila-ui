@@ -15,8 +15,8 @@ func (s *State) composerOriginalSizeAction(c *ui.Context) {
 	c.Key("composer-original-size")
 	trigger := button.Button(c, galleryText(c.Locale(), "composerOriginalSizeOpen"), button.ButtonOptions{
 		Icon:  icons.Maximize(),
-		Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-	}).Shrink(0).OnClick(func() {
+		Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+	}).AlignSelf(ui.Start).OnClick(func() {
 		s.Browser.OriginalSizeOpen = true
 	})
 	if s.Browser.RestoreOriginalSizeFocus {
@@ -28,6 +28,10 @@ func (s *State) composerOriginalSizeAction(c *ui.Context) {
 func (s *State) composerOriginalSize(c *ui.Context) {
 	locale := c.Locale()
 	w, h := c.Size()
+	gutter := documentExampleInset
+	if w < composerAttachmentsWidth+2*documentExampleInset {
+		gutter = theme.SpaceControl
+	}
 	d := &s.Composers.AttachmentsForm
 	closeStage := func() {
 		s.Browser.OriginalSizeOpen = false
@@ -53,7 +57,7 @@ func (s *State) composerOriginalSize(c *ui.Context) {
 		})
 
 		c.Key("conversation")
-		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(theme.SpaceSection, documentExampleInset).
+		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(theme.SpaceSection, gutter).
 			AlignItems(ui.Center).Label(galleryText(locale, "composerOriginalSizeTopic")).Children(func() {
 			ui.Column(c).FillWidth().MaxWidth(composerAttachmentsWidth).MinWidth(0).Gap(20).Children(func() {
 				ui.Text(c, galleryText(locale, "composerOriginalSizeTopic")).
@@ -74,7 +78,7 @@ func (s *State) composerOriginalSize(c *ui.Context) {
 			})
 		})
 		c.Key("composer")
-		ui.Column(c).FillWidth().Shrink(0).Padding(0, documentExampleInset, theme.SpaceControl).
+		ui.Column(c).FillWidth().Shrink(0).Padding(0, gutter, theme.SpaceControl).
 			AlignItems(ui.Center).Children(func() {
 			renderComposerAttachments(c, d, false, func(editor ui.Element) {
 				composing = editor.Composing()
