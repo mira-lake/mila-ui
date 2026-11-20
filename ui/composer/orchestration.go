@@ -29,6 +29,7 @@ const (
 	compactDockChipHeight  float32 = 24
 
 	orchPreviewGraceDuration = 135 * time.Millisecond
+	orchHintGraceDuration    = 85 * time.Millisecond
 )
 
 var (
@@ -40,6 +41,8 @@ type orchPreviewState struct {
 	lastBlock     composercore.TurnBlock
 	lastTurnIdx   int
 	lastHint      orchActionHint
+	hintLeaving   bool
+	hintLeaveAt   time.Time
 	lastTargetX   float32
 	hasTargetX    bool
 	lastRailTop   float32
@@ -1079,13 +1082,41 @@ func stepOrchHoverPreview(
 	wantOpen := false
 	if hoveredIdx >= 0 && hoveredIdx < len(blocks) {
 		blk := blocks[hoveredIdx]
+		sameBlock := pv.shownID == blk.ID
 		pv.shownID = blk.ID
 		pv.lastBlock = blk
 		pv.lastTurnIdx = turnNumberAt(blocks, hoveredIdx)
-		pv.lastHint = hoveredHint
 		pv.leaving = false
 		pv.open = true
 		wantOpen = true
+
+		// Bridge the 2px gap between adjacent micro-action icons inside the same
+		// pill so the bottom-right status badge switches cleanly without flashing
+		// back to the turn badge mid-sweep.
+		if !sameBlock {
+			pv.lastHint = hoveredHint
+			pv.hintLeaving = false
+		} else if hoveredHint.label != "" {
+			pv.lastHint = hoveredHint
+			pv.hintLeaving = false
+		} else if pv.lastHint.label != "" {
+			if reduced {
+				pv.lastHint = orchActionHint{}
+				pv.hintLeaving = false
+			} else {
+				if !pv.hintLeaving {
+					pv.hintLeaving = true
+					pv.hintLeaveAt = now
+				}
+				hintElapsed := now.Sub(pv.hintLeaveAt)
+				if hintElapsed < orchHintGraceDuration {
+					c.After(orchHintGraceDuration - hintElapsed)
+				} else {
+					pv.lastHint = orchActionHint{}
+					pv.hintLeaving = false
+				}
+			}
+		}
 
 		if hoveredIdx < len(pillEls) && pillEls[hoveredIdx].Valid() {
 			br := pillEls[hoveredIdx].Bounds()
@@ -1110,10 +1141,14 @@ func stepOrchHoverPreview(
 		if !stillExists {
 			pv.open = false
 			pv.leaving = false
+			pv.hintLeaving = false
+			pv.lastHint = orchActionHint{}
 			pv.shownID = ""
 		} else if reduced {
 			pv.open = false
 			pv.leaving = false
+			pv.hintLeaving = false
+			pv.lastHint = orchActionHint{}
 			pv.shownID = ""
 		} else {
 			if !pv.leaving {
@@ -1124,10 +1159,13 @@ func stepOrchHoverPreview(
 			if elapsed < orchPreviewGraceDuration {
 				wantOpen = true
 				pv.lastHint = orchActionHint{}
+				pv.hintLeaving = false
 				c.After(orchPreviewGraceDuration - elapsed)
 			} else {
 				pv.open = false
 				pv.leaving = false
+				pv.hintLeaving = false
+				pv.lastHint = orchActionHint{}
 			}
 		}
 	}
@@ -1219,26 +1257,20 @@ func renderOrchHoverPreviewOverlay(
 				body.Opacity(contentAlpha)
 			}
 			body.Children(func() {
+				// 1. Content first: message body / attachments or barrier description
+				var footerTitle, defaultBadge string
 				if blk.Kind == composercore.TurnBlockBarrier {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-						ui.Text(c, i18n.Text(c, "composerOrchBarrierTitle", nil)).
-							FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-						renderOrchBadge(c, i18n.Text(c, "composerOrchBarrierBadge", nil), t.TextMuted)
-					})
+					footerTitle = i18n.Text(c, "composerOrchBarrierTitle", nil)
+					defaultBadge = i18n.Text(c, "composerOrchBarrierBadge", nil)
 					desc := i18n.Text(c, "composerOrchBarrierDesc", map[string]any{"label": blk.Label})
 					ui.Text(c, desc).FontSize(12).LineHeight(1.45).TextColor(t.Text).FillWidth().MinWidth(0)
 				} else {
-					isMerged := len(blk.Messages) > 1
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-						title := i18n.Text(c, "composerOrchTurnTitle", map[string]any{"index": turnIdx})
-						ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-						if isMerged {
-							badge := i18n.Text(c, "composerOrchMergedBadge", map[string]any{"count": len(blk.Messages)})
-							renderOrchBadge(c, badge, t.TextMuted)
-						} else {
-							renderOrchBadge(c, i18n.Text(c, "composerOrchSingleBadge", nil), t.TextMuted)
-						}
-					})
+					footerTitle = i18n.Text(c, "composerOrchTurnTitle", map[string]any{"index": turnIdx})
+					if len(blk.Messages) > 1 {
+						defaultBadge = i18n.Text(c, "composerOrchMergedBadge", map[string]any{"count": len(blk.Messages)})
+					} else {
+						defaultBadge = i18n.Text(c, "composerOrchSingleBadge", nil)
+					}
 
 					for idx, msg := range blk.Messages {
 						if idx > 0 {
@@ -1266,17 +1298,21 @@ func renderOrchHoverPreviewOverlay(
 					}
 				}
 
-				if actionHint.label != "" {
-					ui.Row(c).FillWidth().Padding(6, 0, 0, 0).Margin(2, 0, 0, 0).
-						BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.55)).
-						AlignItems(ui.Center).Gap(5).Children(func() {
-						if actionHint.icon != nil {
-							ui.Icon(c, actionHint.icon).Size(11, 11).TextColor(actionHint.tint).Shrink(0).AccessHidden(true)
-						}
-						ui.Text(c, actionHint.label).FontSize(11).FontWeight(500).
-							TextColor(actionHint.tint).SingleLine().Ellipsis("…")
-					})
-				}
+				// 2. Constant-height meta/action footer anchored right above the
+				// hovered pill: left shows turn/gate title; right swaps in place
+				// between the default turn badge and the hovered micro-action hint
+				// with zero height change.
+				ui.Row(c).FillWidth().MinWidth(0).Padding(6, 0, 0, 0).Margin(2, 0, 0, 0).
+					BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.50)).
+					AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+					ui.Text(c, footerTitle).
+						FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+					if actionHint.label != "" {
+						renderOrchActionBadge(c, actionHint.icon, actionHint.label, actionHint.tint)
+					} else {
+						renderOrchBadge(c, defaultBadge, t.TextMuted)
+					}
+				})
 			})
 		})
 	})
@@ -1287,6 +1323,16 @@ func renderOrchBadge(c *ui.Context, text string, accent ui.Color) {
 	ui.Row(c).Height(18).Padding(0, 7).Radius(9).Background(accent.Alpha(.14)).
 		AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, text).FontSize(10).FontWeight(600).TextColor(accent).SingleLine()
+	})
+}
+
+func renderOrchActionBadge(c *ui.Context, icon *ui.SVG, text string, tint ui.Color) {
+	ui.Row(c).Height(18).Padding(0, 7).Gap(4).Radius(9).Background(tint.Alpha(.14)).
+		AlignItems(ui.Center).Shrink(0).Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).Size(10, 10).TextColor(tint).Shrink(0).AccessHidden(true)
+		}
+		ui.Text(c, text).FontSize(10).FontWeight(600).TextColor(tint).SingleLine()
 	})
 }
 
