@@ -846,18 +846,23 @@ func rectsOverlap(a, b ui.Rect) bool {
 func TestTransparentImageCanvasMatte(t *testing.T) {
 	transparent := image.NewRGBA(image.Rect(0, 0, 240, 160)) // All pixels alpha=0.
 	bmp := ui.NewBitmap(transparent)
-	for _, dark := range []bool{false, true} {
-		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
 			var state imageviewer.State
 			state.Open(imageviewer.Item{Image: bmp})
+			window := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
+				c.SetTheme(window)
+				ui.Box(c).Fill().Background(window.Background)
 				imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
 			}, 640, 480)
 			tt.Advance(250 * time.Millisecond)
 
 			pixels := tt.Image()
 			scrimPx := pixels.RGBAAt(40, 240)
+			if mode == theme.AppearanceBlack && (scrimPx.R != 0 || scrimPx.G != 0 || scrimPx.B != 0) {
+				t.Errorf("scrim lifts the OLED canvas to %v", scrimPx)
+			}
 			// Stage center: x=320, y=64+(480-64-24)/2 = 260.
 			centerPx := pixels.RGBAAt(320, 260)
 			if centerPx == scrimPx {

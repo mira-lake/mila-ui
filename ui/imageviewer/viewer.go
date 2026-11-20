@@ -325,7 +325,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 	t := c.Theme()
 	scrimColor := ui.RGBA(14, 16, 20, 0.78)
-	if t.Dark {
+	switch theme.ModeOf(t) {
+	case theme.AppearanceBlack:
+		scrimColor = ui.RGBA(0, 0, 0, .90)
+	case theme.AppearanceDark:
 		scrimColor = ui.RGBA(8, 9, 12, 0.86)
 	}
 	canvasMatte := t.Surface.Mix(t.SurfaceHover, 0.35)
