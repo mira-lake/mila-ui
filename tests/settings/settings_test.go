@@ -721,3 +721,82 @@ func TestPinnedStageUnboundedHidesToggleAndFocusPreserved(t *testing.T) {
 		t.Fatalf("pin toggle should keep focus and stay visible after unpin: ok=%v focused=%v bounds=%+v", ok, pinBtn.Focused, pinBtn.Bounds)
 	}
 }
+
+func TestDisclosureDescriptionStartAlignedAndPinnedStageHorizontalAlignment(t *testing.T) {
+	open := false
+	pinned := true
+	var scroll ui.ScrollState
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		settings.Page(c, settings.PageOptions{MaxWidth: 780}, func() {
+			settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+				Title:          "Live preview",
+				Status:         "Ready",
+				Scroll:         &scroll,
+				ViewportHeight: 420,
+			}, func() {
+				ui.Text(c, "Preview line").FontSize(13)
+			}, func() {
+				settings.Section(c.Key("sec"), settings.SectionOptions{
+					Title: "Overrides",
+				}, func(s *settings.Scope) {
+					s.DisclosureRow(c.Key("disc"), &open, settings.DisclosureRowOptions{
+						Title:        "Workspace override rules",
+						Description:  "Short aligned description.",
+						Summary:      "Default",
+						ReduceMotion: true,
+					}, func() {
+						ui.Text(c, "Inner option").FontSize(13)
+					})
+				})
+			})
+		})
+	}, 780, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	discNode, ok := tt.AccessByRole(ui.RoleDisclosure, "Workspace override rules")
+	if !ok {
+		t.Fatalf("missing disclosure trigger; texts=%v", tt.Texts())
+	}
+	// Verify the rendered description glyphs paint near the leading 18-DIP edge
+	// rather than horizontally centered inside the disclosure trigger.
+	img := tt.Image()
+	bg := img.RGBAAt(int(discNode.Bounds.X+4), int(discNode.Bounds.Y+discNode.Bounds.H-6))
+	descY0 := int(discNode.Bounds.Y + 34)
+	descY1 := int(discNode.Bounds.Y + discNode.Bounds.H - 6)
+	firstInkX := -1
+	for x := int(discNode.Bounds.X + 8); x < int(discNode.Bounds.X+discNode.Bounds.W-8); x++ {
+		for y := descY0; y < descY1; y++ {
+			px := img.RGBAAt(x, y)
+			dr := int(px.R) - int(bg.R)
+			dg := int(px.G) - int(bg.G)
+			db := int(px.B) - int(bg.B)
+			if dr*dr+dg*dg+db*db > 400 {
+				firstInkX = x
+				break
+			}
+		}
+		if firstInkX >= 0 {
+			break
+		}
+	}
+	if firstInkX < 0 {
+		t.Fatal("expected painted description glyphs inside disclosure row")
+	}
+	if float32(firstInkX) > discNode.Bounds.X+40 {
+		t.Fatalf("disclosure description painted too far right (firstInkX=%d, triggerX=%.1f); expected leading alignment", firstInkX, discNode.Bounds.X)
+	}
+
+	// Stage preview text X must not step horizontally when switching between pinned and released flow.
+	pinnedPrev, ok := tt.AccessByRole(ui.RoleText, "Preview line")
+	if !ok {
+		t.Fatal("missing preview text while pinned")
+	}
+	clickNode(t, tt, ui.RoleButton, "Unpin preview")
+	releasedPrev, ok := tt.AccessByRole(ui.RoleText, "Preview line")
+	if !ok {
+		t.Fatal("missing preview text after unpin")
+	}
+	assertNear(t, "PinnedStage preview X on unpin", releasedPrev.Bounds.X, pinnedPrev.Bounds.X)
+}

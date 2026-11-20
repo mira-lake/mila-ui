@@ -179,8 +179,10 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 	totalMod := d.generalModifiedCount() + d.advancedModifiedCount()
 
 	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 24}, func() {
-		// Showcase switcher bar: compare SurfaceGrouped vs SurfaceFlat live.
+		// Showcase switcher bar: compare SurfaceGrouped vs SurfaceFlat live,
+		// visually separated from the Settings PageHeader below.
 		ui.Row(c.Key("surface-bar")).FillWidth().MinWidth(0).Wrap().Gap(10).
+			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.34)).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			segmented.Segmented(c.Key("surface-seg"), &d.surfaceMode, []segmented.SegmentOption{
 				{ID: "grouped", Label: text("settingsDemoSurfaceGrouped")},
@@ -190,7 +192,8 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 				Size:  button.Small,
 			})
 			button.Button(c.Key("sample-modify"), text("settingsDemoSimulateEdits"), button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+				Icon:  icons.SlidersHorizontal(),
+				Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
 			}).OnClick(func() {
 				d.autoSave = false
 				d.contextBudget = 85
@@ -286,13 +289,14 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 				Modified:    d.advancedModifiedCount() > 0,
 				OnReset:     d.resetAdvanced,
 			}, func() {
-				ui.Row(c.Key("ov-tele")).FillWidth().MinWidth(0).MinHeight(28).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
+				ui.Row(c.Key("ov-tele")).FillWidth().MinWidth(0).MinHeight(32).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
 					ui.Text(c, text("settingsDemoOverrideTelemetry")).FontSize(13).TextColor(t.Text)
 					toggle.Switch(c.Key("sw-tele"), &d.overrideTelemetry, toggle.SwitchOptions{
 						Label: text("settingsDemoOverrideTelemetry"),
 					})
 				})
-				ui.Row(c.Key("ov-fmt")).FillWidth().MinWidth(0).MinHeight(28).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
+				ui.Box(c.Key("ov-sep")).FillWidth().Height(1).Background(t.Border.Alpha(.30)).AccessHidden(true)
+				ui.Row(c.Key("ov-fmt")).FillWidth().MinWidth(0).MinHeight(32).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
 					ui.Text(c, text("settingsDemoOverrideFormat")).FontSize(13).TextColor(t.Text)
 					toggle.Switch(c.Key("sw-fmt"), &d.overrideFormat, toggle.SwitchOptions{
 						Label: text("settingsDemoOverrideFormat"),
@@ -333,6 +337,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 
 	settings.Page(c, settings.PageOptions{MaxWidth: 920, Gap: 20}, func() {
 		ui.Row(c.Key("nav-mode-bar")).FillWidth().MinWidth(0).Wrap().Gap(10).
+			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.34)).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			segmented.Segmented(c.Key("nav-orient"), &d.subNavMode, []segmented.SegmentOption{
 				{ID: "auto", Label: text("settingsDemoOrientAuto")},
@@ -444,20 +449,32 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 	settings.PinnedStage(c.Key("appearance-stage"), &d.pinnedPreview, settings.PinnedStageOptions{
 		Title:          text("settingsDemoLivePreview"),
 		Status:         status,
-		ViewportHeight: 420,
+		ViewportHeight: 456,
 		Gap:            18,
 	}, func() {
-		padV := float32(10)
+		padV := float32(11)
 		if d.densityMode == "compact" {
-			padV = 6
+			padV = 7
 		}
 		fontSize := float32(13 * (d.fontScale / 100.0))
-		borderColor := t.Border.Alpha(.55)
-		if d.highContrast {
-			borderColor = t.Text.Alpha(.48)
+		black := theme.ModeOf(t) == theme.AppearanceBlack
+		cardBg := ui.Hex("#ffffff").Mix(t.Background, .12)
+		if t.Dark {
+			cardBg = t.Background
 		}
-		ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 12).Gap(4).Radius(8).
-			Background(t.Background).Border(1, borderColor).Children(func() {
+		borderColor := t.Border.Alpha(.62)
+		if black {
+			borderColor = t.Border.Alpha(.78)
+		}
+		if d.highContrast {
+			borderColor = t.Text.Alpha(.52)
+		}
+		card := ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 14).Gap(6).Radius(8).
+			Background(cardBg).Border(1, borderColor)
+		if !t.Dark {
+			card.Shadow(0, 1, 2, 0, ui.RGBA(24, 22, 18, .04))
+		}
+		card.Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				title := text("settingsDemoPreviewSample")
 				if d.showLineNumbers {
@@ -465,14 +482,17 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 				}
 				ui.Text(c, title).FontSize(fontSize).FontWeight(500).TextColor(t.Text).
 					Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(d.fontScale)))).
-					FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).Shrink(0)
+				ui.Row(c).Shrink(0).Padding(1.5, 6).Radius(5).Background(t.Text.Alpha(.05)).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(d.fontScale)))).
+						FontSize(11).FontWeight(600).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
+				})
 			})
+			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.34)).AccessHidden(true)
 			hintKey := "settingsDemoPreviewHintPinned"
 			if !d.pinnedPreview {
 				hintKey = "settingsDemoPreviewHintUnpinned"
 			}
-			ui.Text(c, text(hintKey)).FontSize(max(11, fontSize-1.5)).TextColor(t.TextMuted)
+			ui.Text(c, text(hintKey)).FontSize(max(11, fontSize-1.5)).TextColor(t.TextMuted).LineHeight(1.4)
 		})
 	}, func() {
 		settings.Section(c.Key("app-sec"), settings.SectionOptions{
@@ -535,12 +555,25 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 
 func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
 	// Demonstrates SurfaceFlat inside an existing framed container (no card-in-card).
-	ui.Column(c.Key("acct-shell")).FillWidth().MinWidth(0).Padding(16).Radius(12).
-		Background(t.Surface.Alpha(.55)).Border(1, t.Border.Alpha(.55)).Children(func() {
+	shellBg := ui.Hex("#ffffff").Mix(t.Background, .15)
+	shellEdge := t.Border.Alpha(.62)
+	if black {
+		shellBg = t.Background
+		shellEdge = t.Border.Alpha(.78)
+	} else if t.Dark {
+		shellBg = t.Background.Mix(t.Surface, .86)
+	}
+	shell := ui.Column(c.Key("acct-shell")).FillWidth().MinWidth(0).Padding(18, 20).Radius(theme.RadiusPanel).
+		Background(shellBg).Border(1, shellEdge)
+	if !t.Dark {
+		shell.Shadow(0, 1, 2, 0, ui.RGBA(24, 22, 18, .04))
+	}
+	shell.Children(func() {
 		settings.Section(c.Key("acct-sec"), settings.SectionOptions{
 			Title:       text("settingsDemoAccountSec"),
 			Description: text("settingsDemoAccountSecDesc"),
@@ -550,13 +583,21 @@ func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
 				Title:       text("settingsDemoPlan"),
 				Description: text("settingsDemoPlanDesc"),
 			}, func() {
-				ui.Text(c, "Pro").FontSize(13).FontWeight(600).TextColor(t.Text)
+				pillBg := t.Text.Alpha(.06)
+				pillEdge := t.Border.Alpha(.48)
+				if black {
+					pillBg = t.Background
+					pillEdge = t.Border.Alpha(.78)
+				}
+				ui.Row(c).Shrink(0).Padding(2, 8).Radius(6).Background(pillBg).Border(1, pillEdge).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, "Pro").FontSize(12).FontWeight(600).TextColor(t.Text).SingleLine()
+				})
 			})
 			sc.Row(c.Key("region"), settings.RowOptions{
 				Title:       text("settingsDemoRegion"),
 				Description: text("settingsDemoRegionDesc"),
 			}, func() {
-				ui.Text(c, "US-West").FontSize(13).TextColor(t.TextMuted)
+				ui.Text(c, "US-West").FontSize(13).FontFeatures("tnum").TextColor(t.TextMuted)
 			})
 		})
 	})

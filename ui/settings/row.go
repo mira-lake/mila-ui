@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -85,60 +83,83 @@ func Block(c *ui.Context, o BlockOptions, content func()) ui.Element {
 	return renderBlock(c, SurfaceGrouped, o, content)
 }
 
-func rowPadding(surface SectionSurface) (v, h float32) {
+func rowPadding(surface SectionSurface) (v, start, end float32) {
 	if surface == SurfaceFlat {
-		return 14, 12
+		// Leave a clean 12-DIP leading track for the modified accent bar while
+		// aligning trailing controls flush with section reset and page actions.
+		return 14, 12, 0
 	}
-	return 14, 18
+	return 14, 18, 18
+}
+
+func rowHoverColor(t *ui.Theme) ui.Color {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		return ui.Transparent
+	}
+	if t.Dark {
+		return t.Text.Alpha(.032)
+	}
+	return t.Text.Alpha(.024)
 }
 
 func drawModifiedGutter(c *ui.Context, el ui.Element, t *ui.Theme, surface SectionSurface, modified, disabled bool) {
 	if !modified {
 		return
 	}
-	pv, _ := rowPadding(surface)
+	pv, _, _ := rowPadding(surface)
 	rtl := c.Direction() == ui.RightToLeft
-	ink := modifiedAccent(t).Alpha(.78)
+	ink := modifiedAccent(t).Alpha(.86)
 	if disabled {
 		ink = t.TextMuted.Alpha(.30)
 	}
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		insetY := min(pv, r.H*0.24)
-		h := max(float32(0), r.H-insetY*2)
+		var y, h float32
+		if r.H > 76 {
+			// On tall stacked rows (sliders, radio card grids), anchor a calm
+			// header-height capsule beside title+description instead of a tall pole.
+			y = r.Y + pv
+			h = min(float32(38), max(float32(0), r.H-pv*2))
+		} else {
+			insetY := min(pv, r.H*0.24)
+			y = r.Y + insetY
+			h = max(float32(0), r.H-insetY*2)
+		}
 		if h <= 0 {
 			return
 		}
+		const barW float32 = 2.5
 		var x float32
 		if rtl {
-			x = r.X + r.W - 7
+			x = r.X + r.W - 1.5 - barW
 			if surface == SurfaceFlat {
-				x = r.X + r.W - 3
+				x = r.X + r.W - barW
 			}
 		} else {
-			x = r.X + 5
+			x = r.X + 1.5
 			if surface == SurfaceFlat {
-				x = r.X + 1
+				x = r.X
 			}
 		}
-		p.Fill(ui.Rect{X: x, Y: r.Y + insetY, W: 2, H: h}, ink, 1)
+		p.Fill(ui.Rect{X: x, Y: y, W: barW, H: h}, ink, 1.25)
 	})
 }
 
 func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func()) ui.Element {
 	t := c.Theme()
-	pv, ph := rowPadding(surface)
+	pv, phStart, phEnd := rowPadding(surface)
 	minLabel := o.MinLabelWidth
 	if minLabel <= 0 {
 		minLabel = 190
 	}
 
-	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(pv, ph).Gap(16).
+	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(16).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	if !o.Disabled && surface == SurfaceGrouped && row.Hovered() {
-		row.Background(t.SurfaceHover.Alpha(.24))
+		if hoverBg := rowHoverColor(t); hoverBg.A != 0 {
+			row.Background(hoverBg)
+		}
 	}
 	drawModifiedGutter(c, row, t, surface, o.Modified, o.Disabled)
-	row.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 	rowActive := !o.Disabled && (row.Hovered() || row.FocusWithin())
 
 	return row.Children(func() {
@@ -166,14 +187,17 @@ func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func
 
 func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions, control func()) ui.Element {
 	t := c.Theme()
-	pv, ph := rowPadding(surface)
+	p := theme.PaletteFor(t)
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	pv, phStart, phEnd := rowPadding(surface)
 
-	col := ui.Column(c).FillWidth().MinWidth(0).Padding(pv, ph).Gap(12)
+	col := ui.Column(c).FillWidth().MinWidth(0).Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(10)
 	if !o.Disabled && surface == SurfaceGrouped && col.Hovered() {
-		col.Background(t.SurfaceHover.Alpha(.20))
+		if hoverBg := rowHoverColor(t); hoverBg.A != 0 {
+			col.Background(hoverBg)
+		}
 	}
 	drawModifiedGutter(c, col, t, surface, o.Modified, o.Disabled)
-	col.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 	rowActive := !o.Disabled && (col.Hovered() || col.FocusWithin())
 
 	return col.Children(func() {
@@ -198,14 +222,37 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 				ui.Row(c.Key("trailing")).Shrink(0).Gap(8).AlignItems(ui.Center).
 					Disabled(o.Disabled).Children(func() {
 					if o.Value != "" {
-						valInk := t.TextMuted
-						if o.Modified && !o.Disabled {
-							valInk = modifiedAccent(t)
-						} else if o.Disabled {
+						accent := modifiedAccent(t)
+						valBg, valEdge, valInk := t.Text.Alpha(.048), ui.Transparent, p.Secondary
+						switch {
+						case o.Disabled:
+							valBg = t.Text.Alpha(.03)
 							valInk = t.TextMuted.Alpha(.55)
+							if black {
+								valBg = ui.Transparent
+								valEdge = t.Border.Alpha(.45)
+							}
+						case black && o.Modified:
+							valBg = t.Background
+							valEdge = t.Focus
+							valInk = t.Text
+						case black:
+							valBg = t.Background
+							valEdge = t.Border.Alpha(.65)
+							valInk = t.TextMuted
+						case o.Modified:
+							valBg = accent.Alpha(.12)
+							valInk = accent
 						}
-						ui.Text(c, o.Value).FontSize(theme.FontCaption).FontWeight(500).
-							FontFeatures("tnum").TextColor(valInk)
+						pill := ui.Row(c.Key("value-pill")).Shrink(0).Padding(2, 7).Radius(6).AlignItems(ui.Center).
+							Background(valBg)
+						if valEdge.A != 0 {
+							pill.Border(1, valEdge)
+						}
+						pill.Children(func() {
+							ui.Text(c, o.Value).FontSize(theme.FontCaption).FontWeight(600).
+								FontFeatures("tnum").TextColor(valInk).SingleLine()
+						})
 					}
 					if o.HeaderTrailing != nil {
 						o.HeaderTrailing()
@@ -227,7 +274,8 @@ type disclosureLocal struct {
 
 func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
 	t := c.Theme()
-	pv, ph := rowPadding(surface)
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	pv, phStart, phEnd := rowPadding(surface)
 	rtl := c.Direction() == ui.RightToLeft
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
@@ -244,24 +292,30 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 
 		header := ui.Column(c.Key("header")).FillWidth().MinWidth(0).Gap(0)
 		if !o.Disabled && surface == SurfaceGrouped && header.Hovered() {
-			header.Background(t.SurfaceHover.Alpha(.28))
+			if hoverBg := rowHoverColor(t); hoverBg.A != 0 {
+				header.Background(hoverBg)
+			}
 		}
 		drawModifiedGutter(c, header, t, surface, o.Modified, o.Disabled)
-		header.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 		rowActive := !o.Disabled && (header.Hovered() || header.FocusWithin())
 
-		renderTrailingMeta := func(hidden bool) {
-			right := ui.Row(c.Key("right")).Shrink(0).Gap(6).AlignItems(ui.Center)
+		renderTrailingMeta := func(hidden bool, chevronProgress float32) {
+			right := ui.Row(c.Key("right")).Shrink(0).Gap(8).AlignItems(ui.Center)
 			if hidden {
 				right.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
 			}
 			right.Children(func() {
 				if o.Summary != "" {
+					accent := modifiedAccent(t)
 					sumInk := t.TextMuted
 					if o.Modified && !o.Disabled {
-						sumInk = t.Text.Mix(t.TextMuted, .35)
+						if black {
+							sumInk = t.Text
+						} else {
+							sumInk = accent.Mix(t.Text, .18)
+						}
 					}
-					sum := ui.Text(c, o.Summary).FontSize(theme.FontCaption).FontFeatures("tnum").
+					sum := ui.Text(c, o.Summary).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").
 						TextColor(sumInk).MaxWidth(96).MinWidth(0).SingleLine().Ellipsis("…")
 					if !hidden {
 						sum.Tooltip(o.Summary)
@@ -269,15 +323,16 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 						sum.HitTest(passThroughHitTest)
 					}
 				}
-				chevron := icons.ChevronRight()
+				chevron, rotation := icons.ChevronRight(), 90*chevronProgress
 				if rtl {
-					chevron = icons.ChevronLeft()
+					chevron, rotation = icons.ChevronLeft(), -90*chevronProgress
 				}
-				if *expanded {
-					chevron = icons.ChevronDown()
+				chevInk := t.TextMuted.Alpha(.82)
+				if rowActive {
+					chevInk = t.Text.Mix(t.TextMuted, .28)
 				}
 				ic := ui.Icon(c.Key("chevron"), chevron).Size(14, 14).Shrink(0).
-					TextColor(t.TextMuted.Alpha(.85)).AccessHidden(true)
+					TextColor(chevInk).Rotate(rotation).AccessHidden(true)
 				if hidden {
 					ic.HitTest(passThroughHitTest)
 				}
@@ -297,7 +352,8 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 				}
 			}
 			trigger := parts.Trigger.Bind(&local.trigger).
-				FillWidth().MinWidth(0).Column().Padding(pv, ph).Gap(4).
+				FillWidth().MinWidth(0).Column().AlignItems(ui.Stretch).
+				Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(4).
 				FocusRingOffset(-max(t.FocusRingWidth, 2) - 2).
 				Disabled(o.Disabled)
 			if o.Title != "" {
@@ -318,14 +374,14 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 						}
 						renderTitleLine(c, o.Title, "", o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, true)
 					})
-					renderTrailingMeta(false)
+					renderTrailingMeta(false, progress)
 				})
 				if o.Description != "" {
 					descInk := t.TextMuted
 					if o.Disabled {
 						descInk = t.TextMuted.Alpha(.58)
 					}
-					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.45)
+					ui.Text(c, o.Description).FillWidth().FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.45)
 				}
 			})
 
@@ -335,7 +391,8 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 			// reset 2nd in keyboard Tab order.
 			if o.Modified {
 				overlay := ui.Row(c.Key("reset-overlay")).
-					Absolute().Start(0).End(0).Top(0).Padding(pv, ph).Gap(10).
+					Absolute().Start(0).End(0).Top(0).
+					Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(10).
 					MinHeight(20 + pv*2).AlignItems(ui.Start).Justify(ui.SpaceBetween).
 					ZIndex(1).HitTest(passThroughHitTest)
 				overlay.Children(func() {
@@ -347,7 +404,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 						}
 						renderOverlayResetLine(c, o.Title, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
 					})
-					renderTrailingMeta(true)
+					renderTrailingMeta(true, progress)
 				})
 			}
 		})
@@ -361,16 +418,47 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 		}
 		var inner ui.Element
 		clip.Children(func() {
-			inner = ui.Column(c.Key("body-inner")).FillWidth().MinWidth(0).Shrink(0).Gap(12).
-				Padding(12, ph, 14).PaddingStart(ph + 12)
+			inner = ui.Column(c.Key("body-inner")).FillWidth().MinWidth(0).Shrink(0).Gap(10).
+				Padding(12, 0, 14).PaddingStart(phStart + 14).PaddingEnd(phEnd)
+			railInk := t.Border.Alpha(.56)
+			if black {
+				railInk = t.Border.Alpha(.72)
+			}
 			if surface == SurfaceGrouped {
-				if t.Dark {
-					inner.Background(t.Background.Alpha(.34))
+				if black {
+					inner.Background(t.Background)
+				} else if t.Dark {
+					inner.Background(t.Background.Alpha(.45))
 				} else {
-					inner.Background(t.Surface.Alpha(.45))
+					inner.Background(t.Surface.Alpha(.48))
+				}
+				seamInk := t.Border.Alpha(.42)
+				if black {
+					seamInk = t.Border.Alpha(.62)
 				}
 				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X + ph, Y: r.Y, W: max(0, r.W-ph*2), H: 1}, t.Border.Alpha(.34), 0)
+					// Full-bleed top seam aligns cleanly with the recessed band edges.
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, seamInk, 0)
+					// Structural indent guide rail anchors nested controls to the parent title edge.
+					railH := max(float32(0), r.H-24)
+					if railH > 0 {
+						railX := r.X + phStart
+						if rtl {
+							railX = r.X + r.W - phStart - 2
+						}
+						p.Fill(ui.Rect{X: railX, Y: r.Y + 12, W: 2, H: railH}, railInk, 1)
+					}
+				})
+			} else {
+				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					railH := max(float32(0), r.H-20)
+					if railH > 0 {
+						railX := r.X + phStart
+						if rtl {
+							railX = r.X + r.W - phStart - 2
+						}
+						p.Fill(ui.Rect{X: railX, Y: r.Y + 8, W: 2, H: railH}, railInk, 1)
+					}
 				})
 			}
 			inner.Children(func() {
@@ -387,10 +475,10 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 }
 
 func renderBlock(c *ui.Context, surface SectionSurface, o BlockOptions, content func()) ui.Element {
-	pv, ph := rowPadding(surface)
+	pv, phStart, phEnd := rowPadding(surface)
 	box := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Disabled(o.Disabled)
 	if !o.Flush {
-		box.Padding(pv, ph)
+		box.Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd)
 	}
 	return box.Children(func() {
 		if content != nil {
@@ -453,7 +541,7 @@ func renderInlineResetSpacer(c *ui.Context, onReset func()) {
 		return
 	}
 	shortText := i18nui.Text(c, "settingsResetShort", nil)
-	ui.Row(c).Height(20).Padding(0, 5).Gap(3.5).Shrink(0).AlignItems(ui.Center).
+	ui.Row(c).Height(20).Padding(0, 6).Gap(3.5).Shrink(0).AlignItems(ui.Center).
 		Opacity(0).AccessHidden(true).Children(func() {
 		ui.Box(c).Size(11, 11).Shrink(0)
 		ui.Text(c, shortText).FontSize(11.5).FontWeight(500).SingleLine()
@@ -462,10 +550,11 @@ func renderInlineResetSpacer(c *ui.Context, onReset func()) {
 
 func renderInlineReset(c *ui.Context, title, resetLabel string, onReset func(), disabled, rowActive bool) {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	accent := modifiedAccent(t)
 	if onReset == nil {
 		// Read-only modified marker when no reset callback is supplied.
-		dotInk := accent.Alpha(.80)
+		dotInk := accent.Alpha(.85)
 		if disabled {
 			dotInk = t.TextMuted.Alpha(.30)
 		}
@@ -487,29 +576,45 @@ func renderInlineReset(c *ui.Context, title, resetLabel string, onReset func(), 
 		ariaLabel = title + " · " + tip
 	}
 
-	// Quiet borderless ghost micro-action built on ui.ButtonBase (no default
-	// bordered button chrome): subtle muted-accent link at rest, forms a gentle
-	// tinted pill on row hover and brightens crisply on hover/focus.
-	btn := ui.ButtonBase(c).Height(20).Padding(0, 5).Gap(3.5).Radius(5).
+	// Quiet tinted ghost micro-action built on ui.ButtonBase: restrained chip
+	// at rest, deepening gently on row hover and brightening crisply on direct
+	// hover/focus/press.
+	btn := ui.ButtonBase(c).Height(20).Padding(0, 6).Gap(3.5).Radius(5).
 		Shrink(0).AlignItems(ui.Center).
 		Label(ariaLabel).Tooltip(tip).Disabled(disabled)
 	if !disabled {
 		btn.Cursor(ui.CursorPointer)
 	}
-	ink := accent.Mix(t.TextMuted, .32)
-	if disabled {
+	bg, edge, ink := ui.Transparent, ui.Transparent, accent.Mix(t.TextMuted, .22)
+	switch {
+	case disabled:
 		ink = t.TextMuted.Alpha(.42)
-	} else if btn.Pressed() {
-		btn.Background(accent.Alpha(.22))
+	case black:
+		ink = t.TextMuted
+		edge = t.Border.Alpha(.65)
+		if btn.Pressed() || btn.Hovered() || btn.Focused() {
+			edge = t.Focus
+			ink = t.Text
+		} else if rowActive {
+			edge = t.Border.Alpha(.85)
+			ink = t.Text
+		}
+	case btn.Pressed():
+		bg = accent.Alpha(.24)
 		ink = accent
-	} else if btn.Hovered() || btn.Focused() {
-		btn.Background(accent.Alpha(.14))
+	case btn.Hovered() || btn.Focused():
+		bg = accent.Alpha(.16)
 		ink = accent
-	} else if rowActive {
-		btn.Background(accent.Alpha(.08))
-		ink = accent.Mix(t.Text, .12)
+	case rowActive:
+		bg = accent.Alpha(.11)
+		ink = accent.Mix(t.Text, .08)
+	default:
+		bg = accent.Alpha(.06)
 	}
-	btn.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 110 * time.Millisecond}})
+	btn.Background(bg)
+	if edge.A != 0 {
+		btn.Border(1, edge)
+	}
 	btn.OnClick(onReset).Children(func() {
 		ui.Icon(c, icons.RotateCcw()).Size(11, 11).Shrink(0).TextColor(ink).AccessHidden(true)
 		ui.Text(c, shortText).FontSize(11.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)

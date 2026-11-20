@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -50,6 +48,7 @@ type Scope struct {
 // section's surface style, disabled state, and inter-row dividers.
 func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Role(ui.RoleGroup)
 	if o.Title != "" {
 		root.Label(o.Title)
@@ -60,7 +59,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 		// so toggling ModifiedCount from 0 to >0 never shifts content downward.
 		hasHeader := o.Title != "" || o.Description != "" || o.Actions != nil || o.OnReset != nil
 		if hasHeader {
-			ui.Column(c.Key("header")).FillWidth().MinWidth(0).Padding(0, 4).Gap(3).Children(func() {
+			ui.Column(c.Key("header")).FillWidth().MinWidth(0).Gap(4).Children(func() {
 				// MinHeight(22) aligns the section title and trailing reset
 				// micro-action on the same baseline with zero vertical jump
 				// when ModifiedCount toggles between 0 and > 0.
@@ -72,7 +71,8 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 							if o.Disabled {
 								ink = t.TextMuted
 							}
-							ui.Text(c, o.Title).FontSize(13.5).FontWeight(600).TextColor(ink).Grow(1).MinWidth(0)
+							ui.Text(c, o.Title).FontSize(15).FontWeight(600).LineHeight(theme.LineHeightHeading).
+								TextColor(ink).Grow(1).MinWidth(0)
 						} else {
 							ui.Box(c).Grow(1)
 						}
@@ -94,7 +94,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 					})
 				}
 				if o.Description != "" {
-					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(1.45)
+					ui.Text(c, o.Description).FontSize(12.5).TextColor(t.TextMuted).LineHeight(1.48)
 				}
 			})
 		}
@@ -103,12 +103,25 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 		container := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(0)
 		if o.Surface == SurfaceGrouped {
 			fill, edge := groupedSurfaceColors(t)
-			container.Radius(10).Clip().Background(fill).Border(1, edge)
-			if !t.Dark {
-				container.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, .03))
+			container.Radius(theme.RadiusPanel).Clip().Background(fill).Border(1, edge)
+			if !black {
+				if t.Dark {
+					container.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						if r.W > theme.RadiusPanel*2 {
+							p.Fill(ui.Rect{X: r.X + theme.RadiusPanel, Y: r.Y + 1, W: r.W - theme.RadiusPanel*2, H: 1}, ui.RGBA(255, 255, 255, .045), 0)
+						}
+					})
+				} else {
+					container.Shadow(0, 1, 2, 0, ui.RGBA(24, 22, 18, .04)).
+						Shadow(0, 2, 6, -1, ui.RGBA(24, 22, 18, .025))
+				}
 			}
 		} else {
-			container.BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.42))
+			flatEdge := t.Border.Alpha(.48)
+			if black {
+				flatEdge = t.Border.Alpha(.68)
+			}
+			container.BorderWidth(1, 0, 0, 0).BorderColor(flatEdge)
 		}
 		container.Children(func() {
 			if body != nil {
@@ -128,9 +141,11 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 	return ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 		if showDivider {
 			t := c.Theme()
-			edge := t.Border.Alpha(.38)
-			if !t.Dark {
-				edge = t.Border.Alpha(.44)
+			edge := t.Border.Alpha(.42)
+			if theme.ModeOf(t) == theme.AppearanceBlack {
+				edge = t.Border.Alpha(.55)
+			} else if !t.Dark {
+				edge = t.Border.Alpha(.48)
 			}
 			rule := ui.Box(c.Key("sep")).FillWidth().Height(1).AccessHidden(true)
 			if surface == SurfaceGrouped {
@@ -209,24 +224,40 @@ func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element 
 
 func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func()) {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	accent := modifiedAccent(t)
-	btn := ui.ButtonBase(c).Height(22).Padding(0, 6).Gap(4).Radius(6).
+	btn := ui.ButtonBase(c).Height(22).Padding(0, 7).Gap(4).Radius(6).
 		Shrink(0).AlignItems(ui.Center).
 		Label(label).Tooltip(label).Disabled(disabled)
 	if !disabled {
 		btn.Cursor(ui.CursorPointer)
 	}
-	ink := accent.Mix(t.TextMuted, .26)
-	if disabled {
+	bg, edge, ink := ui.Transparent, ui.Transparent, accent.Mix(t.TextMuted, .14)
+	switch {
+	case disabled:
 		ink = t.TextMuted.Alpha(.42)
-	} else if btn.Pressed() {
-		btn.Background(accent.Alpha(.20))
+	case black:
+		ink = t.TextMuted
+		edge = t.Border.Alpha(.72)
+		if btn.Pressed() || btn.Hovered() || btn.Focused() {
+			edge = t.Focus
+			ink = t.Text
+		}
+	case btn.Pressed():
+		bg = accent.Alpha(.22)
+		edge = accent.Alpha(.34)
 		ink = accent
-	} else if btn.Hovered() || btn.Focused() {
-		btn.Background(accent.Alpha(.12))
+	case btn.Hovered() || btn.Focused():
+		bg = accent.Alpha(.15)
+		edge = accent.Alpha(.26)
 		ink = accent
+	default:
+		bg = accent.Alpha(.08)
 	}
-	btn.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 110 * time.Millisecond}})
+	btn.Background(bg)
+	if edge.A != 0 {
+		btn.Border(1, edge)
+	}
 	btn.OnClick(onReset).Children(func() {
 		ui.Icon(c, icons.RotateCcw()).Size(11.5, 11.5).Shrink(0).TextColor(ink).AccessHidden(true)
 		ui.Text(c, label).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine()
@@ -234,8 +265,11 @@ func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func
 }
 
 func groupedSurfaceColors(t *ui.Theme) (fill, edge ui.Color) {
-	if t.Dark {
-		return t.Surface.Alpha(.62), t.Border.Alpha(.50)
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		return t.Background, t.Border.Alpha(.78)
 	}
-	return t.Background.Mix(ui.Hex("#ffffff"), .72), t.Border.Alpha(.54)
+	if t.Dark {
+		return t.Background.Mix(t.Surface, .86), t.Border.Alpha(.62)
+	}
+	return ui.Hex("#ffffff").Mix(t.Background, .15), t.Border.Alpha(.62)
 }

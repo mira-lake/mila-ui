@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -55,9 +53,15 @@ type PageHeaderOptions struct {
 // description, and trailing actions.
 func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 	t := c.Theme()
+	p := theme.PaletteFor(t)
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	col := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
 	if o.Divider {
-		col.Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45))
+		divEdge := t.Border.Alpha(.48)
+		if black {
+			divEdge = t.Border.Alpha(.68)
+		}
+		col.Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(divEdge)
 	}
 	return col.Children(func() {
 		// MinHeight(28) keeps the header height identical whether a compact
@@ -66,11 +70,24 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Row(c.Key("identity")).Grow(1).MinWidth(0).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				if o.Title != "" {
-					ui.Text(c, o.Title).FontSize(18).FontWeight(600).TextColor(t.Text)
+					ui.Text(c, o.Title).FontSize(20).FontWeight(600).LineHeight(theme.LineHeightHeading).
+						TextColor(t.Text)
 				}
 				if o.Context != "" {
-					ui.Text(c.Key("context"), o.Context).FontSize(theme.FontCaption).
-						TextColor(t.TextMuted).LineHeight(1.35)
+					ctxBg := t.Surface.Alpha(.88)
+					ctxEdge := t.Border.Alpha(.54)
+					if black {
+						ctxBg = t.Background
+						ctxEdge = t.Border.Alpha(.75)
+					} else if t.Dark {
+						ctxBg = t.Surface
+						ctxEdge = t.Border.Alpha(.54)
+					}
+					ui.Row(c.Key("context")).Shrink(0).Padding(2, 8).Radius(999).AlignItems(ui.Center).
+						Background(ctxBg).Border(1, ctxEdge).Children(func() {
+						ui.Text(c, o.Context).FontSize(11.5).FontWeight(500).
+							TextColor(p.Secondary).LineHeight(1.3).SingleLine()
+					})
 				}
 			})
 			if o.Actions != nil {
@@ -78,7 +95,7 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 			}
 		})
 		if o.Description != "" {
-			ui.Text(c.Key("desc"), o.Description).FontSize(13).TextColor(t.TextMuted).LineHeight(1.45)
+			ui.Text(c.Key("desc"), o.Description).FontSize(13).TextColor(t.TextMuted).LineHeight(1.5)
 		}
 	})
 }
@@ -163,33 +180,62 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 	}
 
 	renderStageCard := func(elevated bool) {
-		surface := t.Surface.Alpha(.44)
-		edge := t.Border.Alpha(.56)
-		if t.Dark {
-			surface = t.Surface.Alpha(.68)
-			edge = t.Border.Alpha(.54)
+		black := theme.ModeOf(t) == theme.AppearanceBlack
+		p := theme.PaletteFor(t)
+		var surface, edge ui.Color
+		switch {
+		case black:
+			surface = t.Background
+			edge = t.Border.Alpha(.78)
+			if elevated {
+				edge = t.Border
+			}
+		case t.Dark:
+			surface = t.Background.Mix(t.Surface, .82)
+			edge = t.Border.Alpha(.60)
+			if elevated {
+				edge = t.Border.Alpha(.78)
+			}
+		default:
+			surface = t.Surface.Mix(t.Background, .38)
+			edge = t.Border.Alpha(.62)
+			if elevated {
+				edge = t.Border.Alpha(.78)
+			}
 		}
 		card := ui.Column(c.Key("stage-card")).Bind(&local.stageCard).FillWidth().MinWidth(0).Shrink(0).
-			Padding(12, 16, 14).Gap(10).Radius(10).Background(surface).Border(1, edge)
-		if elevated {
-			shade := float32(.08)
+			Padding(12, 16, 14).Gap(10).Radius(theme.RadiusPanel).Background(surface).Border(1, edge)
+		if !black && t.Dark {
+			card.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+				if r.W > theme.RadiusPanel*2 {
+					pt.Fill(ui.Rect{X: r.X + theme.RadiusPanel, Y: r.Y + 1, W: r.W - theme.RadiusPanel*2, H: 1}, ui.RGBA(255, 255, 255, .045), 0)
+				}
+			})
+		}
+		if elevated && !black {
 			if t.Dark {
-				shade = .28
+				card.Shadow(0, 6, 18, -2, ui.RGBA(0, 0, 0, .42))
+			} else {
+				card.Shadow(0, 4, 12, -2, ui.RGBA(24, 22, 18, .08)).
+					Shadow(0, 1, 3, 0, ui.RGBA(24, 22, 18, .04))
 			}
-			card.Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, shade))
 		}
 		card.Children(func() {
 			if o.Title != "" || o.Status != "" || o.HeaderExtra != nil || canToggle {
 				ui.Row(c.Key("stage-head")).FillWidth().MinWidth(0).Wrap().Gap(8).
 					AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-					ui.Row(c.Key("stage-meta")).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key("stage-meta")).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 						if o.Title != "" {
-							ui.Text(c, o.Title).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).
+							ui.Text(c, o.Title).FontSize(12).FontWeight(600).TextColor(p.Secondary).
 								Shrink(0).SingleLine()
 						}
+						if o.Title != "" && o.Status != "" {
+							ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted.Alpha(.55)).
+								Shrink(0).SingleLine().AccessHidden(true)
+						}
 						if o.Status != "" {
-							ui.Text(c.Key("status"), o.Status).FontSize(11.5).FontFeatures("tnum").
-								TextColor(t.TextMuted.Alpha(.84)).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)
+							ui.Text(c.Key("status"), o.Status).FontSize(11.5).FontWeight(500).FontFeatures("tnum").
+								TextColor(t.TextMuted).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)
 						}
 					})
 					ui.Row(c.Key("stage-actions")).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -233,11 +279,29 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 
 		if effectivePinned {
 			elevated := scrollState.Y > 2
-			ui.Column(c.Key("pinned-slot")).FillWidth().MinWidth(0).Shrink(0).Padding(0, 0, 14).Children(func() {
+			// Match body-scroll's 2-DIP horizontal inset so the pinned stage card
+			// and settings cards below share laser-aligned outer edges and never
+			// step inward on pin/unpin.
+			ui.Column(c.Key("pinned-slot")).FillWidth().MinWidth(0).Shrink(0).Padding(0, 2, 0).ZIndex(1).Children(func() {
 				renderStageCard(elevated)
 			})
-			ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(2, 2, 14).Gap(gap).
-				TrackScroll(scrollState).Children(func() {
+			bodyScroll := ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(16, 2, 16).Gap(gap).
+				TrackScroll(scrollState)
+			if elevated {
+				fadeBg := t.Background
+				bodyScroll.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+					fadeH := min(float32(22), r.H*0.28)
+					if fadeH > 0 && r.W > 0 {
+						pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
+							From:  fadeBg,
+							To:    fadeBg.Alpha(0),
+							Angle: 180,
+							Start: 0.15,
+						}, 0)
+					}
+				})
+			}
+			bodyScroll.Children(func() {
 				if body != nil {
 					body()
 				}
@@ -246,8 +310,8 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 		}
 
 		// Released (or auto-flow when preview is tall): preview moves cleanly into
-		// the top of the scrollable body.
-		ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(2, 2, 14).Gap(gap).
+		// the top of the scrollable body with identical horizontal bounds.
+		ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(2, 2, 16).Gap(gap).
 			TrackScroll(scrollState).Children(func() {
 			renderStageCard(false)
 			if body != nil {
@@ -266,6 +330,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 
 func renderPinToggle(c *ui.Context, handle *ui.Handle, wantsPin, pinned bool, pinLabel, unpinLabel string, onToggle func()) {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	tip := pinLabel
 	shortLabel := i18nui.Text(c, "settingsPinShort", nil)
 	if pinned {
@@ -285,25 +350,55 @@ func renderPinToggle(c *ui.Context, handle *ui.Handle, wantsPin, pinned bool, pi
 		Shrink(0).AlignItems(ui.Center).
 		Label(tip).Tooltip(tip).Selected(pinned).Cursor(ui.CursorPointer)
 	accent := modifiedAccent(t)
-	ink := t.TextMuted
-	if pinned {
-		btn.Background(accent.Alpha(.12))
+	bg, edge, ink := ui.Transparent, t.Border.Alpha(.48), t.TextMuted
+	switch {
+	case black:
+		bg = t.Background
+		if pinned {
+			edge = t.Focus
+			ink = t.Text
+		} else if btn.Pressed() || btn.Focused() {
+			edge = t.Focus
+			ink = t.Text
+		} else if btn.Hovered() {
+			edge = t.TextMuted
+			ink = t.Text
+		} else {
+			edge = t.Border.Alpha(.72)
+		}
+	case pinned:
+		bg = accent.Alpha(.12)
+		edge = accent.Alpha(.28)
 		ink = accent
 		if btn.Pressed() {
-			btn.Background(accent.Alpha(.24))
+			bg = accent.Alpha(.24)
+			edge = accent.Alpha(.42)
 		} else if btn.Hovered() || btn.Focused() {
-			btn.Background(accent.Alpha(.18))
+			bg = accent.Alpha(.18)
+			edge = accent.Alpha(.36)
 		}
-	} else {
+	case wantsPin:
+		bg = t.Surface.Alpha(.65)
+		edge = t.Border.Alpha(.58)
 		if btn.Pressed() {
-			btn.Background(t.SurfacePressed)
+			bg = t.SurfacePressed
 			ink = t.Text
 		} else if btn.Hovered() || btn.Focused() {
-			btn.Background(t.SurfaceHover)
+			bg = t.SurfaceHover
+			ink = t.Text
+		}
+	default:
+		if btn.Pressed() {
+			bg = t.SurfacePressed
+			edge = t.Border.Alpha(.70)
+			ink = t.Text
+		} else if btn.Hovered() || btn.Focused() {
+			bg = t.SurfaceHover
+			edge = t.Border.Alpha(.65)
 			ink = t.Text
 		}
 	}
-	btn.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 110 * time.Millisecond}})
+	btn.Background(bg).Border(1, edge)
 	icon := icons.Pin()
 	if !pinned {
 		icon = icons.PinOff()

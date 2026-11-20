@@ -54,6 +54,13 @@ type subNavLocal struct {
 	fallbackID string
 }
 
+type subNavPillMatch struct {
+	owner    *subNavLocal
+	vertical bool
+}
+
+var subNavPillSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: .06}}
+
 // SubNavLayout composes in-page secondary navigation (horizontal tabs or a
 // vertical rail) with the active content panel using native MyGo TabsBase for
 // roving keyboard focus, arrowWorkspace navigation, and tab-to-panel ARIA
@@ -63,6 +70,8 @@ type subNavLocal struct {
 func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavOptions, content func(activeID string)) ui.Element {
 	t := c.Theme()
 	rtl := c.Direction() == ui.RightToLeft
+	reduced := c.Preferences().ReduceMotion
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	local := ui.Local(root, "settings-subnav", func() subNavLocal { return subNavLocal{} })
@@ -113,54 +122,96 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	return root.Children(func() {
 		layout := ui.Column(c.Key("layout")).FillWidth().MinWidth(0)
 		if vertical {
-			layout.Row().Gap(24).AlignItems(ui.Start)
+			layout.Row().Gap(24).AlignItems(ui.Stretch)
 		} else {
 			layout.Gap(20)
 		}
 		layout.Children(func() {
-			tabs := ui.TabsBase(c.Key("tablist"), &index, len(items))
-			list := tabs.List.MinWidth(0)
-			if o.Label != "" {
-				list.Label(o.Label)
-			}
+			navFrame := ui.Column(c.Key("nav-frame")).MinWidth(0).Shrink(0)
 			if vertical {
-				list.Column().Width(railWidth).Shrink(0).Gap(3).
-					PaddingEnd(16).FocusGroup(ui.Vertical).Orientation(ui.Vertical).
-					BorderColor(t.Border.Alpha(.42))
+				railEdge := t.Border.Alpha(.34)
+				if black {
+					railEdge = t.Border.Alpha(.68)
+				}
+				navFrame.Width(railWidth).PaddingEnd(16).BorderColor(railEdge)
 				if rtl {
-					list.BorderWidth(0, 0, 0, 1)
+					navFrame.BorderWidth(0, 0, 0, 1)
 				} else {
-					list.BorderWidth(0, 1, 0, 0)
+					navFrame.BorderWidth(0, 1, 0, 0)
 				}
 			} else {
-				list.Row().FillWidth().Wrap().Gap(6).
-					Padding(0, 0, 12).FocusGroup(ui.Horizontal).Orientation(ui.Horizontal).
-					BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45))
+				deckFill, deckEdge := subNavHorizontalDeckColors(t)
+				navFrame.AlignSelf(ui.Start).MaxWidthPercent(100).Padding(4).Radius(10).
+					Background(deckFill).Border(1, deckEdge)
 			}
 
-			tabEls := make([]ui.Element, len(items))
-			list.Children(func() {
-				for i, item := range items {
-					active := resolvedIdx >= 0 && i == index && !item.Disabled
-					c.Key(item.ID)
-					tab := tabs.Tab(i)
-					styleSubNavTab(c, tab, item, active, vertical, rtl)
-					tabEls[i] = tab
+			var tabEls []ui.Element
+			var listEl ui.Element
+			navFrame.Children(func() {
+				tabs := ui.TabsBase(c.Key("tablist"), &index, len(items))
+				list := tabs.List.MinWidth(0)
+				if o.Label != "" {
+					list.Label(o.Label)
 				}
-			})
+				if vertical {
+					list.Column().FillWidth().Gap(3).FocusGroup(ui.Vertical).Orientation(ui.Vertical)
+				} else {
+					list.Row().Wrap().MaxWidthPercent(100).Gap(3).AlignItems(ui.Stretch).
+						FocusGroup(ui.Horizontal).Orientation(ui.Horizontal)
+				}
+				listEl = list
 
-			// Flush native tab input (pointer clicks + arrowWorkspace keys) so
-			// activeID, OnChange, and the panel reflect the new selection in the
-			// same build pass.
-			if list.Changed() && index >= 0 && index < len(items) && !items[index].Disabled {
-				next := items[index].ID
-				if *activeID != next {
-					*activeID = next
-					if o.OnChange != nil {
-						o.OnChange(next)
+				tabEls = make([]ui.Element, len(items))
+				list.Children(func() {
+					for i, item := range items {
+						active := resolvedIdx >= 0 && i == index && !item.Disabled
+						c.Key(item.ID)
+						tab := tabs.Tab(i)
+						styleSubNavTab(c, tab, item, active, vertical, rtl)
+						tabEls[i] = tab
+					}
+				})
+
+				// Flush native tab input (pointer clicks + arrowWorkspace keys) so
+				// activeID, OnChange, the spring pill underlay, and the panel all
+				// reflect the new selection in the same build pass.
+				if listEl.Changed() && index >= 0 && index < len(items) && !items[index].Disabled {
+					next := items[index].ID
+					if *activeID != next {
+						*activeID = next
+						if o.OnChange != nil {
+							o.OnChange(next)
+						}
 					}
 				}
-			}
+
+				activeUnderlayIdx := resolveSubNavIndex(*activeID, items)
+
+				// Non-interactive matched-geometry underlay paints the gliding
+				// active pill behind all real tabs so mid-flight motion never
+				// obscures neighboring labels.
+				underlay := ui.Row(c.Key("underlay")).Absolute().ZIndex(-1).
+					AccessHidden(true).HitTest(passThroughHitTest)
+				if vertical {
+					underlay.Column().Top(0).Bottom(0).Start(0).End(16).Gap(3)
+				} else {
+					underlay.Wrap().Top(4).Bottom(4).Start(4).End(4).Gap(3).AlignItems(ui.Stretch)
+				}
+				underlay.Children(func() {
+					for i, item := range items {
+						active := activeUnderlayIdx >= 0 && i == activeUnderlayIdx && !item.Disabled
+						c.Key(item.ID)
+						slot := styleSubNavGeometry(ui.Row(c), vertical).
+							AccessHidden(true).HitTest(passThroughHitTest)
+						slot.Children(func() {
+							if active {
+								renderSubNavActivePill(c, local, vertical, rtl, reduced)
+							}
+							renderSubNavTabContent(c, item, active, vertical, true)
+						})
+					}
+				})
+			})
 
 			finalIdx := resolveSubNavIndex(*activeID, items)
 			currentID := ""
@@ -192,44 +243,147 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	})
 }
 
-func styleSubNavTab(c *ui.Context, tab ui.Element, item SubNavItem, active, vertical, rtl bool) {
-	t := c.Theme()
-	tab.Radius(7).Gap(7).AlignItems(ui.Center).MinWidth(0).
-		Selected(active).Disabled(item.Disabled).Label(item.Label)
+func subNavHorizontalDeckColors(t *ui.Theme) (fill, edge ui.Color) {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		return t.Background, t.Border.Alpha(.72)
+	}
+	if t.Dark {
+		return theme.PaletteFor(t).Inset, t.Border.Alpha(.50)
+	}
+	return t.Surface.Mix(t.Background, .24), t.Border.Alpha(.50)
+}
+
+func styleSubNavGeometry(el ui.Element, vertical bool) ui.Element {
+	el.AlignItems(ui.Center).MinWidth(0)
 	if vertical {
-		tab.FillWidth().Padding(7, 10).Justify(ui.Start)
+		el.FillWidth().MinHeight(34).Padding(7, 10).PaddingStart(12).Gap(8).Radius(8).Justify(ui.Start)
 	} else {
+		// Concentric with the 10-DIP deck and 4-DIP padding (10 - 4 = 6).
 		// Cap horizontal pill width to 100% of the strip so long labels ellipsize
 		// cleanly instead of overflowing narrow containers.
-		tab.Shrink(1).MaxWidthPercent(100).Padding(6, 11)
+		el.Shrink(1).MaxWidthPercent(100).MinHeight(30).Padding(5, 11).Gap(6.5).Radius(6)
 	}
+	return el
+}
+
+func renderSubNavActivePill(c *ui.Context, owner *subNavLocal, vertical, rtl, reduced bool) {
+	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	radius := float32(6)
+	if vertical {
+		radius = 8
+	}
+
+	var face, edge ui.Color
+	switch {
+	case black:
+		face = t.Background
+		edge = t.Focus
+		if vertical {
+			edge = t.Border.Alpha(.88)
+		}
+	case t.Dark:
+		if vertical {
+			face = t.Surface.Mix(t.SurfaceHover, .28)
+			edge = t.Border.Alpha(.60)
+		} else {
+			face = t.SurfaceHover.Mix(t.Surface, .42)
+			edge = t.Border.Mix(t.Text, .10).Alpha(.72)
+		}
+	default:
+		if vertical {
+			face = ui.Hex("#ffffff").Mix(t.Background, .12)
+			edge = t.Border.Alpha(.56)
+		} else {
+			face = ui.Hex("#ffffff")
+			edge = t.Border.Alpha(.58)
+		}
+	}
+
+	pill := ui.Box(c.Key("active-pill")).Absolute().Top(0).Right(0).Bottom(0).Left(0).
+		Radius(radius).Background(face).Border(1, edge).
+		AccessHidden(true).HitTest(passThroughHitTest)
+
+	if !black {
+		if t.Dark {
+			if !vertical {
+				pill.Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, .30))
+			}
+			// Subtle top inner specular highlight on dark active pills.
+			pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if r.W > radius*2 {
+					p.Fill(ui.Rect{X: r.X + radius, Y: r.Y + 1, W: r.W - radius*2, H: 1}, ui.RGBA(255, 255, 255, .045), 0)
+				}
+			})
+		} else {
+			pill.Shadow(0, 1, 2, 0, ui.RGBA(24, 22, 18, .06))
+		}
+	}
+
+	if vertical {
+		barInk := modifiedAccent(t)
+		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			barH := min(float32(16), max(float32(10), r.H-16))
+			y := r.Y + (r.H-barH)/2
+			x := r.X + 3
+			if rtl {
+				x = r.X + r.W - 5.5
+			}
+			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, barInk, 1.25)
+		})
+	}
+
+	transition := ui.ElementTransition{
+		Match:     subNavPillMatch{owner: owner, vertical: vertical},
+		Animation: &subNavPillSpring,
+	}
+	if reduced {
+		transition.Animation = nil
+		transition.Duration = -1
+	}
+	pill.Transition(transition)
+}
+
+func styleSubNavTab(c *ui.Context, tab ui.Element, item SubNavItem, active, vertical, rtl bool) {
+	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	styleSubNavGeometry(tab, vertical).
+		Selected(active).Disabled(item.Disabled).Label(item.Label).
+		Background(ui.Transparent).FocusRingOffset(-2)
 	if !item.Disabled {
 		tab.Cursor(ui.CursorPointer)
 	}
 
-	ink := t.TextMuted
-	weight := 500
-	if item.Disabled {
-		ink = t.TextMuted.Alpha(.45)
-	} else if active {
-		if t.Dark {
-			tab.Background(t.Surface)
-		} else {
-			tab.Background(t.Surface.Mix(t.Background, .15))
+	if !item.Disabled && !active {
+		if black {
+			if tab.Pressed() {
+				tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					radius := float32(6)
+					if vertical {
+						radius = 8
+					}
+					p.Stroke(r, t.Text, radius, 1)
+				})
+			} else if tab.Hovered() {
+				tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					radius := float32(6)
+					if vertical {
+						radius = 8
+					}
+					p.Stroke(r, t.Border.Alpha(.78), radius, 1)
+				})
+			}
+		} else if tab.Pressed() {
+			tab.Background(t.Text.Alpha(.065))
+		} else if tab.Hovered() {
+			tab.Background(t.Text.Alpha(.038))
 		}
-		ink = t.Text
-		weight = 600
-	} else if tab.Pressed() {
-		tab.Background(t.SurfacePressed.Alpha(.65))
-		ink = t.Text
-	} else if tab.Hovered() {
-		tab.Background(t.SurfaceHover.Alpha(.55))
-		ink = t.Text
 	}
+
 	// In horizontal mode, paint the modified indicator via DrawOver so toggling
 	// modified state never shifts neighboring tabs horizontally.
 	if item.Modified && !vertical {
-		dotInk := modifiedAccent(t).Alpha(.85)
+		dotInk := modifiedAccent(t).Alpha(.90)
 		tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			x := r.X + r.W - 8
 			if rtl {
@@ -238,30 +392,71 @@ func styleSubNavTab(c *ui.Context, tab ui.Element, item SubNavItem, active, vert
 			p.Fill(ui.Rect{X: x, Y: r.Y + 5, W: 5, H: 5}, dotInk, 2.5)
 		})
 	}
-	tab.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 110 * time.Millisecond}})
 
 	tab.Children(func() {
-		if item.Icon != nil {
-			iconInk := ink
-			if !active && !item.Disabled {
-				iconInk = t.TextMuted.Alpha(.85)
-			}
-			ui.Icon(c, item.Icon).Size(14, 14).Shrink(0).TextColor(iconInk).AccessHidden(true)
-		}
-		labelEl := ui.Text(c, item.Label).FontSize(13).FontWeight(weight).TextColor(ink).
-			MinWidth(0).SingleLine().Ellipsis("…")
-		if vertical {
-			labelEl.Grow(1)
-		}
-		if item.Modified && vertical {
-			ui.Box(c.Key("mod")).Size(5, 5).Radius(2.5).Shrink(0).
-				Background(modifiedAccent(t).Alpha(.85)).AccessHidden(true)
-		}
-		if item.Badge != "" {
-			ui.Text(c.Key("badge"), item.Badge).FontSize(11).FontFeatures("tnum").
-				TextColor(t.TextMuted.Alpha(.80)).Shrink(0)
-		}
+		renderSubNavTabContent(c, item, active, vertical, false)
 	})
+}
+
+func renderSubNavTabContent(c *ui.Context, item SubNavItem, active, vertical, mirror bool) {
+	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	ink := t.TextMuted
+	weight := 500
+	if item.Disabled {
+		ink = t.TextMuted.Alpha(.45)
+	} else if active {
+		ink = t.Text
+		weight = 600
+	}
+
+	if item.Icon != nil {
+		iconInk := ink
+		if !active && !item.Disabled {
+			iconInk = t.TextMuted.Alpha(.82)
+		}
+		ic := ui.Icon(c, item.Icon).Size(14, 14).Shrink(0).TextColor(iconInk).AccessHidden(true)
+		if mirror {
+			ic.Opacity(0).HitTest(passThroughHitTest)
+		}
+	}
+	labelEl := ui.Text(c, item.Label).FontSize(13).FontWeight(weight).TextColor(ink).
+		MinWidth(0).SingleLine().Ellipsis("…")
+	if vertical {
+		labelEl.Grow(1)
+	}
+	if mirror {
+		labelEl.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
+	}
+	if item.Modified && vertical {
+		dot := ui.Box(c.Key("mod")).Size(5, 5).Radius(2.5).Shrink(0).
+			Background(modifiedAccent(t).Alpha(.90)).AccessHidden(true)
+		if mirror {
+			dot.Opacity(0).HitTest(passThroughHitTest)
+		}
+	}
+	if item.Badge != "" {
+		badge := ui.Row(c.Key("badge")).Shrink(0).Padding(1, 5.5).Radius(999).AlignItems(ui.Center)
+		if black {
+			badge.Border(1, t.Border.Alpha(.65))
+		} else {
+			badgeBg := t.Text.Alpha(.06)
+			if active {
+				badgeBg = t.Text.Alpha(.08)
+			}
+			badge.Background(badgeBg)
+		}
+		if mirror {
+			badge.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
+		}
+		badge.Children(func() {
+			txt := ui.Text(c, item.Badge).FontSize(10.5).FontWeight(500).FontFeatures("tnum").
+				TextColor(t.TextMuted).SingleLine()
+			if mirror {
+				txt.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
+			}
+		})
+	}
 }
 
 func resolveSubNavIndex(activeID string, items []SubNavItem) int {
