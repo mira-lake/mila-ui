@@ -11,12 +11,21 @@ import (
 // Group is a host-owned ordered collection. IDs must be nonempty and unique;
 // item IDs must be unique across all groups and must not contain NUL.
 // RejectIncoming prevents transfers into this group, while allowing its items
-// to leave or reorder. Empty groups keep a visible receiving header.
+// to leave or reorder. Empty groups keep a visible receiving header and can
+// display a quiet EmptyMessage placeholder. Collapsed hides this group's items
+// behind its header while still allowing drops onto an accepting header.
+// HeaderActions builds synchronously within the current frame and must not
+// retain Context or returned elements.
 type Group struct {
 	ID             string
 	Title          string
+	Description    string
+	Icon           *ui.SVG
 	Items          []Item
 	RejectIncoming bool
+	EmptyMessage   string
+	Collapsed      bool
+	HeaderActions  func(*ui.Context)
 }
 
 // GroupMove requests moving one original item. To is its zero-based position
@@ -29,69 +38,147 @@ type GroupMove struct {
 	To        int
 }
 
-// GroupOptions configures Groups. List options control the shared viewport and
-// row presentation; OnReorder is ignored. OnMove fires once on a valid drop or
-// keyboard move. The host adopts by updating its groups before the next build.
+// GroupOptions configures Groups. List options control the shared viewport,
+// surface, drag handle, selection, and row presentation; List.OnReorder and
+// List.CanMove are ignored in favor of OnMove and CanMove. ShowNumbers enables
+// per-group two-digit 1-based ordinals. OnToggleCollapse makes group headers
+// interactive fold toggles whose collapsed state remains host-owned. OnMove
+// fires once on a valid drop or keyboard move.
 type GroupOptions struct {
-	List   Options
-	OnMove func(GroupMove)
+	List             Options
+	ShowNumbers      bool
+	CanMove          func(GroupMove) bool
+	OnToggleCollapse func(groupID string, collapsed bool)
+	OnMove           func(GroupMove)
+}
+
+type groupHeaderMeta struct {
+	id             string
+	title          string
+	description    string
+	icon           *ui.SVG
+	count          int
+	rejectIncoming bool
+	emptyMessage   string
+	collapsed      bool
+	headerActions  func(*ui.Context)
 }
 
 // Groups renders a finite vertical group sequence through the same keyed row,
 // grip, preview and AnimatePose machinery as List. Headers participate in flow
-// displacement but cannot be dragged. Up/Down cross a group boundary one step;
-// Home/End move to the first/last receiving position. Only grips initiate moves.
-// Retain one State per mounted instance. Local row state and focused handles
-// follow item IDs across groups because all rows share one keyed parent.
+// displacement but cannot be dragged. Up/Down cross group boundaries one legal
+// step at a time, skipping RejectIncoming groups; Home/End move to the first or
+// last legal receiving position. Retain one State per mounted instance. Local
+// row state and focused handles follow item IDs across groups because all rows
+// share one keyed parent.
 func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Element {
 	if state == nil {
 		panic("reorderlist: a retained State is required")
 	}
-	items, valid := groupRows(groups)
+	items, headers, itemGroupTitles, valid := groupRows(groups)
 	opts := o.List
-	opts.HideNumbers = true
-	config := listConfig{grouped: true}
-	positions := make(map[string]int, len(items))
+	opts.HideNumbers = !o.ShowNumbers
+	opts.CanMove = nil
+
+	config := listConfig{
+		grouped:          true,
+		headers:          headers,
+		itemGroupTitles:  itemGroupTitles,
+		onToggleCollapse: o.OnToggleCollapse,
+	}
+
+	positions := make([]int, len(items))
+	ordinals := make([]int, len(items))
 	total := 0
 	// Awaiting host adoption is not a second preview of the adopted sequence.
 	previewing := state.Dragging() && equalIDs(state.drag.startIDs, items)
+	groupOrd := 0
 	for i := range items {
 		source := i
 		if previewing {
 			source = movedRowIndex(i, state.drag.fromIndex, state.drag.toIndex)
 		}
 		it := items[source]
-		if !isGroupHeader(it) {
-			total++
-			positions[it.ID] = total
+		if isGroupHeader(it) {
+			groupOrd = 0
+			continue
+		}
+		total++
+		groupOrd++
+		positions[source] = total
+		ordinals[source] = groupOrd
+	}
+	config.position = func(i int) (int, int) {
+		if i < 0 || i >= len(positions) {
+			return 0, total
+		}
+		return positions[i], total
+	}
+	if o.ShowNumbers {
+		config.ordinal = func(i int) int {
+			if i < 0 || i >= len(ordinals) {
+				return i + 1
+			}
+			return ordinals[i]
 		}
 	}
-	config.position = func(i int) (int, int) { return positions[items[i].ID], total }
+
+	config.groupIDAt = func(slot int, previewActive bool, from, to int) string {
+		if slot < 0 || slot >= len(items) {
+			return ""
+		}
+		groupID := ""
+		for i := 0; i <= slot; i++ {
+			src := i
+			if previewActive {
+				src = movedRowIndex(i, from, to)
+			}
+			if isGroupHeader(items[src]) {
+				groupID = strings.TrimPrefix(items[src].ID, "\x00group:")
+			}
+		}
+		return groupID
+	}
+
 	accepting := 0
 	for _, g := range groups {
 		if !g.RejectIncoming {
 			accepting++
 		}
 	}
-	movable := make(map[string]bool, total)
+	movableByRow := make([]bool, len(items))
 	anyMovable := false
+	rowIdx := 0
 	for _, g := range groups {
+		rowIdx++ // skip header
+		if g.Collapsed {
+			continue
+		}
 		otherReceivers := accepting
 		if !g.RejectIncoming {
 			otherReceivers--
 		}
 		for _, it := range g.Items {
 			canMove := !it.Disabled && (len(g.Items) > 1 || otherReceivers > 0)
-			movable[it.ID] = canMove
+			if rowIdx < len(movableByRow) {
+				movableByRow[rowIdx] = canMove
+			}
 			anyMovable = anyMovable || canMove
+			rowIdx++
 		}
 	}
-	config.movable = func(id string) bool { return movable[id] }
+	config.movableAt = func(i int) bool {
+		return i >= 0 && i < len(movableByRow) && movableByRow[i]
+	}
+
 	opts.OnReorder = nil
 	if valid && anyMovable && o.OnMove != nil {
-		config.allowMove = func(from, to int) bool { _, ok := groupIntent(groups, items, from, to); return ok }
+		config.allowMove = func(from, to int) bool {
+			_, ok := groupIntent(groups, items, from, to, o.CanMove)
+			return ok
+		}
 		opts.OnReorder = func(m Move) {
-			if intent, ok := groupIntent(groups, items, m.From, m.To); ok {
+			if intent, ok := groupIntent(groups, items, m.From, m.To, o.CanMove); ok {
 				o.OnMove(intent)
 			}
 		}
@@ -99,33 +186,60 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	return renderList(c, state, items, opts, config)
 }
 
-func groupRows(groups []Group) ([]Item, bool) {
-	var rows []Item
-	valid := true
-	seen := map[string]bool{}
-	groupIDs := map[string]bool{}
+func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, bool) {
+	capRows := len(groups)
 	for _, g := range groups {
-		if g.ID == "" || groupIDs[g.ID] {
-			valid = false
-		}
-		groupIDs[g.ID] = true
-		title := fmt.Sprintf("%s · %d", g.Title, len(g.Items))
-		if g.RejectIncoming {
-			title += " · ⊘"
-		}
-		rows = append(rows, Item{ID: "\x00group:" + g.ID, Title: title, Disabled: true})
-		for _, it := range g.Items {
-			if it.ID == "" || seen[it.ID] || strings.ContainsRune(it.ID, 0) {
-				valid = false
-			}
-			seen[it.ID] = true
-			rows = append(rows, it)
+		if !g.Collapsed {
+			capRows += len(g.Items)
 		}
 	}
-	return rows, valid
+	rows := make([]Item, 0, capRows)
+	headers := make([]*groupHeaderMeta, 0, capRows)
+	itemGroupTitles := make([]string, 0, capRows)
+	valid := true
+	seen := make(map[string]struct{}, capRows)
+	groupIDs := make(map[string]struct{}, len(groups))
+	for _, g := range groups {
+		if g.ID == "" {
+			valid = false
+		} else if _, dup := groupIDs[g.ID]; dup {
+			valid = false
+		}
+		groupIDs[g.ID] = struct{}{}
+
+		headingLabel := fmt.Sprintf("%s · %d", g.Title, len(g.Items))
+		rows = append(rows, Item{ID: "\x00group:" + g.ID, Title: headingLabel, Disabled: true})
+		headers = append(headers, &groupHeaderMeta{
+			id:             g.ID,
+			title:          g.Title,
+			description:    g.Description,
+			icon:           g.Icon,
+			count:          len(g.Items),
+			rejectIncoming: g.RejectIncoming,
+			emptyMessage:   g.EmptyMessage,
+			collapsed:      g.Collapsed,
+			headerActions:  g.HeaderActions,
+		})
+		itemGroupTitles = append(itemGroupTitles, g.Title)
+
+		for _, it := range g.Items {
+			if it.ID == "" || strings.ContainsRune(it.ID, 0) {
+				valid = false
+			} else if _, dup := seen[it.ID]; dup {
+				valid = false
+			}
+			seen[it.ID] = struct{}{}
+			if !g.Collapsed {
+				rows = append(rows, it)
+				headers = append(headers, nil)
+				itemGroupTitles = append(itemGroupTitles, g.Title)
+			}
+		}
+	}
+	return rows, headers, itemGroupTitles, valid
 }
 
-func groupIntent(groups []Group, rows []Item, from, to int) (GroupMove, bool) {
+func groupIntent(groups []Group, rows []Item, from, to int, canMove func(GroupMove) bool) (GroupMove, bool) {
 	if from < 0 || from >= len(rows) || to <= 0 || to >= len(rows) || from == to || rows[from].Disabled || isGroupHeader(rows[from]) {
 		return GroupMove{}, false
 	}
@@ -163,6 +277,9 @@ func groupIntent(groups []Group, rows []Item, from, to int) (GroupMove, bool) {
 			return GroupMove{}, false
 		}
 	}
+	if canMove != nil && !canMove(m) {
+		return GroupMove{}, false
+	}
 	return m, true
 }
 
@@ -174,7 +291,7 @@ func ApplyGroupMove(groups []Group, m GroupMove) []Group {
 	for i := range out {
 		out[i].Items = slices.Clone(out[i].Items)
 	}
-	_, valid := groupRows(groups)
+	_, _, _, valid := groupRows(groups)
 	if !valid {
 		return out
 	}
@@ -201,6 +318,56 @@ func ApplyGroupMove(groups []Group, m GroupMove) []Group {
 	out[a].Items = slices.Delete(out[a].Items, m.From, m.From+1)
 	out[b].Items = slices.Insert(out[b].Items, m.To, it)
 	return out
+}
+
+// MoveToGroup returns a copied group/item slice with the item matching id moved
+// into targetGroupID at index toIndex. Passing a negative toIndex or an index
+// past the target group's end appends the item to the target group. Missing
+// IDs, disabled items, or RejectIncoming destinations return unchanged copied
+// slices.
+func MoveToGroup(groups []Group, id, targetGroupID string, toIndex int) []Group {
+	fromGroup, fromIdx := "", -1
+	targetLen := -1
+	for _, g := range groups {
+		if g.ID == targetGroupID {
+			targetLen = len(g.Items)
+		}
+		for i, it := range g.Items {
+			if it.ID == id {
+				fromGroup = g.ID
+				fromIdx = i
+			}
+		}
+	}
+	if fromGroup == "" || fromIdx < 0 || targetLen < 0 {
+		out := slices.Clone(groups)
+		for i := range out {
+			out[i].Items = slices.Clone(out[i].Items)
+		}
+		return out
+	}
+	to := toIndex
+	if fromGroup == targetGroupID {
+		if to < 0 || to >= targetLen {
+			to = max(0, targetLen-1)
+		}
+		if to == fromIdx {
+			out := slices.Clone(groups)
+			for i := range out {
+				out[i].Items = slices.Clone(out[i].Items)
+			}
+			return out
+		}
+	} else if to < 0 || to > targetLen {
+		to = targetLen
+	}
+	return ApplyGroupMove(groups, GroupMove{
+		ID:        id,
+		FromGroup: fromGroup,
+		ToGroup:   targetGroupID,
+		From:      fromIdx,
+		To:        to,
+	})
 }
 
 func isGroupHeader(item Item) bool { return strings.HasPrefix(item.ID, "\x00group:") }

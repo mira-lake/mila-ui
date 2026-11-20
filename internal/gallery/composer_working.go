@@ -110,6 +110,7 @@ func (d *composerWorkingReadingList) render(c *ui.Context, label string, metrics
 		}
 	}
 	reorderlist.List(c, &d.order, items, reorderlist.Options{
+		Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
 		Label: label, HideNumbers: true, Compact: true, MaxHeight: 420, ReduceMotion: reduceMotion,
 		OnReorder: func(m reorderlist.Move) {
 			d.rows = reorderlist.MoveSlice(d.rows, m.From, m.To)
@@ -142,6 +143,7 @@ func (d *composerWorkingSettings) render(c *ui.Context, tray *composerTopTray) {
 				items[i] = reorderlist.Item{ID: group.key, Title: workCopy(locale, group.key)}
 			}
 			reorderlist.List(c, &d.detailOrder, items, reorderlist.Options{
+				Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
 				Label: composerRailCopy(locale, "DetailGroupOrder"), HideNumbers: true, Compact: true, ReduceMotion: d.data.Reduced,
 				OnReorder: func(m reorderlist.Move) {
 					d.details = reorderlist.MoveSlice(d.details, m.From, m.To)

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -61,21 +62,43 @@ func reorderListCopy(language, key string, args ...map[string]any) string {
 }
 
 type reorderListDemo struct {
-	State          reorderlist.State
-	Groups         []reorderlist.Group
-	Ready          bool
-	Order          []int
-	Enabled        [8]bool
-	Visible        [5]bool
-	Disabled       bool
-	Wrap           bool
-	HideNumbers    bool
-	ReduceMotion   bool
-	GuardTop       bool
-	Wide           bool
-	Narrow         bool
-	RejectIncoming bool
-	LastReceipt    string
+	State            reorderlist.State
+	Groups           []reorderlist.Group
+	Collapsed        map[string]bool
+	Ready            bool
+	Order            []int
+	Enabled          [8]bool
+	Visible          [5]bool
+	SurfaceKey       string
+	RowDrag          bool
+	ShowGroupNumbers bool
+	Disabled         bool
+	Wrap             bool
+	HideNumbers      bool
+	ReduceMotion     bool
+	GuardTop         bool
+	Wide             bool
+	Narrow           bool
+	RejectIncoming   bool
+	LastReceipt      string
+}
+
+func (d *reorderListDemo) surface() reorderlist.Surface {
+	switch d.SurfaceKey {
+	case "inset":
+		return reorderlist.SurfaceInset
+	case "flush":
+		return reorderlist.SurfaceFlush
+	default:
+		return reorderlist.SurfaceCards
+	}
+}
+
+func (d *reorderListDemo) dragHandle() reorderlist.DragHandle {
+	if d.RowDrag {
+		return reorderlist.HandleRow
+	}
+	return reorderlist.HandleGripOnly
 }
 
 type reorderListFamily struct {
@@ -87,6 +110,9 @@ func (d *reorderListDemo) ensure(index int) {
 		return
 	}
 	d.Ready = true
+	if d.SurfaceKey == "" {
+		d.SurfaceKey = "cards"
+	}
 	if index >= 2 {
 		d.Order = []int{0, 1, 2, 3, 4}
 		for i := range d.Enabled {
@@ -123,6 +149,7 @@ func (d *reorderListDemo) reset(index int) {
 	d.LastReceipt = ""
 	d.State.Cancel()
 	d.Groups = nil
+	d.Collapsed = nil
 	d.ensure(index)
 }
 
@@ -243,6 +270,8 @@ func renderReorderableList(c *ui.Context, index int, d *reorderListDemo, compact
 		}
 		frame.Children(func() {
 			opts := reorderlist.Options{
+				Surface:      d.surface(),
+				DragHandle:   d.dragHandle(),
 				Label:        reorderListCopy(language, fmt.Sprintf("Section%d", index)),
 				EmptyMessage: reorderListCopy(language, "Empty"),
 				Disabled:     d.Disabled,
@@ -300,6 +329,18 @@ func (s *State) reorderListSections(index int) []documentSection {
 					Preview: func() { renderReorderableList(c, index, d, false) },
 					Settings: func() {
 						ui.Column(c).Gap(8).Children(func() {
+							ui.Row(c).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
+								c.Key("surface")
+								segmented.Segmented(c, &d.SurfaceKey, []segmented.SegmentOption{
+									{ID: "cards", Label: reorderListCopy(lang, "SurfaceCards")},
+									{ID: "inset", Label: reorderListCopy(lang, "SurfaceInset")},
+									{ID: "flush", Label: reorderListCopy(lang, "SurfaceFlush")},
+								}, segmented.SegmentedOptions{
+									Label: reorderListCopy(lang, "Surface"),
+									Size:  button.Small,
+								})
+								checkbox.Checkbox(c, &d.RowDrag, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "RowDrag")})
+							})
 							ui.Row(c).Wrap().Gap(12).Children(func() {
 								checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Disabled")})
 								if index < 2 {
@@ -312,6 +353,7 @@ func (s *State) reorderListSections(index int) []documentSection {
 										checkbox.Checkbox(c, &d.HideNumbers, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "HideNumbers")})
 									}
 									if index == 3 {
+										checkbox.Checkbox(c, &d.ShowGroupNumbers, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "ShowGroupNumbers")})
 										checkbox.Checkbox(c, &d.RejectIncoming, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "RejectIncoming")})
 									}
 									guardLabel := reorderListCopy(lang, "GuardTop")

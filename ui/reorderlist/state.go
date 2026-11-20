@@ -8,13 +8,17 @@ import (
 )
 
 // State retains one mounted reorderable list's scroll viewport, per-item
-// grip handles, rolling ordinal history and in-flight drag gesture across
-// frames. Give every mounted instance its own State; its zero value is ready
-// to use.
+// grip handles, rolling ordinal history, previous idle geometry for host-driven
+// reorder transitions, and in-flight drag gesture across frames. Give every
+// mounted instance its own State; its zero value is ready to use.
 type State struct {
 	scroll         ui.ScrollState
 	handles        map[string]*ui.Handle
 	prevPositions  map[string]int
+	prunedIDs      []string
+	lastIDs        []string
+	lastVisualYs   map[string]float32
+	lastHeights    map[string]float32
 	pendingFocusID string
 	revealID       string
 	drag           dragState
@@ -50,7 +54,7 @@ func (s *State) Dragging() bool {
 }
 
 // ActiveID returns the stable Item.ID currently pressed or lifted via its
-// grip handle, or "" when no pointer reorder gesture is active.
+// drag handle, or "" when no pointer reorder gesture is active.
 func (s *State) ActiveID() string {
 	if s == nil || s.drag.canceled {
 		return ""
@@ -68,7 +72,13 @@ func (s *State) TargetIndex() int {
 	return s.drag.toIndex
 }
 
-// Cancel aborts any active grip press or lifted pointer drag without emitting
+// TargetDisallowed reports whether an active pointer drag is currently hovering
+// over a candidate slot rejected by CanMove or Group.RejectIncoming.
+func (s *State) TargetDisallowed() bool {
+	return s.Dragging() && s.drag.disallowedTarget
+}
+
+// Cancel aborts any active press or lifted pointer drag without emitting
 // OnReorder or OnMove. Call Cancel before hiding a still-mounted parent panel;
 // native Hidden preserves the subtree rather than unmounting it.
 func (s *State) Cancel() {
@@ -78,10 +88,14 @@ func (s *State) Cancel() {
 	if s.drag.pressID != "" {
 		s.drag.canceled = true
 		s.drag.lifted = false
+		s.drag.disallowedTarget = false
+		s.drag.disallowedSlot = -1
+		s.drag.fromSurface = false
 	}
 	s.drag.awaitCommitID = ""
 	s.drag.awaitSlots = nil
 	s.drag.awaitVisualYs = nil
+	s.drag.awaitVelocity = 0
 	s.drag.lastAutoScroll = time.Time{}
 }
 
@@ -99,32 +113,95 @@ func (s *State) handleFor(id string) *ui.Handle {
 
 func (s *State) pruneItems(items []Item) {
 	if len(s.handles) == 0 && len(s.prevPositions) == 0 && len(s.drag.settles) == 0 {
+		s.syncIDSlice(&s.prunedIDs, items)
 		return
 	}
-	keep := make(map[string]struct{}, len(items))
-	for _, it := range items {
-		if it.ID != "" {
-			keep[it.ID] = struct{}{}
-		}
+	if equalIDs(s.prunedIDs, items) {
+		return
 	}
-	for id := range s.handles {
-		if _, ok := keep[id]; !ok {
-			delete(s.handles, id)
+	s.syncIDSlice(&s.prunedIDs, items)
+	if len(items) <= 24 {
+		for id := range s.handles {
+			if itemIndexByID(items, id) < 0 {
+				delete(s.handles, id)
+			}
 		}
-	}
-	for id := range s.prevPositions {
-		if _, ok := keep[id]; !ok {
-			delete(s.prevPositions, id)
+		for id := range s.prevPositions {
+			if itemIndexByID(items, id) < 0 {
+				delete(s.prevPositions, id)
+			}
 		}
-	}
-	for id := range s.drag.settles {
-		if _, ok := keep[id]; !ok {
-			delete(s.drag.settles, id)
+		for id := range s.drag.settles {
+			if itemIndexByID(items, id) < 0 {
+				delete(s.drag.settles, id)
+			}
+		}
+	} else {
+		keep := make(map[string]struct{}, len(items))
+		for _, it := range items {
+			if it.ID != "" {
+				keep[it.ID] = struct{}{}
+			}
+		}
+		for id := range s.handles {
+			if _, ok := keep[id]; !ok {
+				delete(s.handles, id)
+			}
+		}
+		for id := range s.prevPositions {
+			if _, ok := keep[id]; !ok {
+				delete(s.prevPositions, id)
+			}
+		}
+		for id := range s.drag.settles {
+			if _, ok := keep[id]; !ok {
+				delete(s.drag.settles, id)
+			}
 		}
 	}
 	if len(s.drag.settles) == 0 {
 		s.drag.settleDeclined = false
 	}
+}
+
+func (s *State) syncIDSlice(dst *[]string, items []Item) {
+	if cap(*dst) < len(items) {
+		*dst = make([]string, len(items))
+	} else {
+		*dst = (*dst)[:len(items)]
+	}
+	for i := range items {
+		(*dst)[i] = items[i].ID
+	}
+}
+
+func (s *State) recordIdleGeometry(list ui.Element, rows []ui.Element, items []Item) {
+	lb := list.Bounds()
+	if lb.W <= 0 || len(rows) != len(items) || len(items) == 0 {
+		return
+	}
+	if s.lastVisualYs == nil {
+		s.lastVisualYs = make(map[string]float32, len(items))
+		s.lastHeights = make(map[string]float32, len(items))
+	} else {
+		clear(s.lastVisualYs)
+		clear(s.lastHeights)
+	}
+	for i, el := range rows {
+		b := el.Bounds()
+		if b.H <= 0 || items[i].ID == "" {
+			return
+		}
+		s.lastVisualYs[items[i].ID] = b.Y - lb.Y
+		s.lastHeights[items[i].ID] = b.H
+	}
+	s.syncIDSlice(&s.lastIDs, items)
+}
+
+func (s *State) clearIdleGeometry() {
+	s.lastIDs = nil
+	clear(s.lastVisualYs)
+	clear(s.lastHeights)
 }
 
 func (s *State) recordPosition(id string, pos int) (prev int) {
@@ -174,6 +251,8 @@ type mountGuard struct {
 func (g *mountGuard) Close() error {
 	if g != nil && g.state != nil {
 		g.state.drag.resetAll()
+		g.state.clearIdleGeometry()
+		g.state.prunedIDs = nil
 		g.state.pendingFocusID = ""
 		g.state.revealID = ""
 	}

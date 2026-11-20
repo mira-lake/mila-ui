@@ -28,7 +28,16 @@ func renderCompactReorder(c *ui.Context, index int, d *reorderListDemo, preview 
 		}
 	}
 	frame.Children(func() {
-		opts := reorderlist.Options{Compact: true, HideNumbers: true, Disabled: d.Disabled, ReduceMotion: d.ReduceMotion, MaxHeight: 420, Label: reorderListCopy(lang, "Section2")}
+		opts := reorderlist.Options{
+			Surface:      d.surface(),
+			DragHandle:   d.dragHandle(),
+			Compact:      true,
+			HideNumbers:  true,
+			Disabled:     d.Disabled,
+			ReduceMotion: d.ReduceMotion,
+			MaxHeight:    420,
+			Label:        reorderListCopy(lang, "Section2"),
+		}
 		c.Key(reorderListIDs[index])
 		if index == 2 {
 			opts.OnReorder = func(m reorderlist.Move) { d.Order = reorderlist.MoveSlice(d.Order, m.From, m.To) }
@@ -40,8 +49,10 @@ func renderCompactReorder(c *ui.Context, index int, d *reorderListDemo, preview 
 		}
 		for i, key := range []string{"Favorites", "Available", "Later"} {
 			d.Groups[i].Title = reorderListCopy(lang, key)
+			d.Groups[i].Collapsed = d.Collapsed[d.Groups[i].ID]
 		}
 		d.Groups[0].RejectIncoming = d.RejectIncoming
+		d.Groups[2].EmptyMessage = reorderListCopy(lang, "LaterEmpty")
 		// Rebuild text and callbacks from stable domain IDs without replacing membership.
 		for gi := range d.Groups {
 			for ii, it := range d.Groups[gi].Items {
@@ -54,14 +65,24 @@ func renderCompactReorder(c *ui.Context, index int, d *reorderListDemo, preview 
 			}
 		}
 		opts.Label = reorderListCopy(lang, "Section3")
-		reorderlist.Groups(c, &d.State, d.Groups, reorderlist.GroupOptions{List: opts, OnMove: func(m reorderlist.GroupMove) {
-			if d.GuardTop {
-				d.LastReceipt = reorderListCopy(lang, "GroupDeclined")
-				return
-			}
-			d.Groups = reorderlist.ApplyGroupMove(d.Groups, m)
-			d.LastReceipt = reorderListCopy(lang, "GroupMoved")
-		}})
+		reorderlist.Groups(c, &d.State, d.Groups, reorderlist.GroupOptions{
+			List:        opts,
+			ShowNumbers: d.ShowGroupNumbers,
+			OnToggleCollapse: func(groupID string, collapsed bool) {
+				if d.Collapsed == nil {
+					d.Collapsed = map[string]bool{}
+				}
+				d.Collapsed[groupID] = collapsed
+			},
+			OnMove: func(m reorderlist.GroupMove) {
+				if d.GuardTop {
+					d.LastReceipt = reorderListCopy(lang, "GroupDeclined")
+					return
+				}
+				d.Groups = reorderlist.ApplyGroupMove(d.Groups, m)
+				d.LastReceipt = reorderListCopy(lang, "GroupMoved")
+			},
+		})
 	})
 }
 
