@@ -18,6 +18,8 @@ const (
 	Grain Variant = iota
 	// Veil covers text with Gaussian-blurred synthetic shapes and a soft sheen.
 	Veil
+	// Pixel covers text with a crisp pixel-cell matrix that flashes and decodes along a diamond wave.
+	Pixel
 )
 
 // Options configures a concealed value. Label names the field, never its secret
@@ -113,9 +115,15 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 		// start from the host's current visibility.
 		b.Jump(revealChannel, amount)
 	} else {
-		duration := 300 * time.Millisecond
+		duration := 240 * time.Millisecond
 		if shown {
-			duration = 880 * time.Millisecond
+			duration = 480 * time.Millisecond
+			switch o.Variant {
+			case Veil:
+				duration = 380 * time.Millisecond
+			case Pixel:
+				duration = 460 * time.Millisecond
+			}
 		}
 		amount = b.AnimateTo(revealChannel, amount, ui.Animation{Duration: duration, Ease: ui.Linear})
 	}
@@ -128,9 +136,11 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	if shown {
 		glyph = icons.EyeOff()
 	}
+	px, py, over := b.PointerPosition()
 	// Paint-only motion retains values, never the build's Context or elements.
-	cover := coverStyle{variant: o.Variant, origin: origin, ink: ink, secondary: p.Secondary,
-		rtl: rtl, fromPointer: local.origin.pointer, animate: !reduced && !disabled, epoch: local.epoch, hovered: hovered}
+	cover := coverStyle{variant: o.Variant, origin: origin, pointer: ui.Point{X: px, Y: py}, ink: ink,
+		secondary: p.Secondary, surface: t.SurfaceHover, rtl: rtl, fromPointer: local.origin.pointer,
+		animate: !reduced && !disabled, epoch: local.epoch, hovered: hovered && over}
 	b.Children(func() {
 		c.Key("value")
 		body := ui.Box(c).FillWidth().MinWidth(0).Shrink(1).Padding(4, 8).
@@ -141,8 +151,14 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 				FontSize(theme.FontBody).LineHeight(20.0 / theme.FontBody).TextColor(t.Text).
 				AccessHidden(true).Unselectable()
 			if shown {
-				focus := ui.EaseOut(min(1, amount*880/450))
-				text.Opacity(focus).Blur(6 * (1 - focus))
+				// Stagger text sharpening slightly behind the cover's front so
+				// dark glyphs do not muddle against dissolving frost bands.
+				revealProgress := max(0, (amount-.18)/.82)
+				if o.Variant == Grain {
+					revealProgress = min(1, amount*1.25)
+				}
+				focus := ui.EaseOut(min(1, revealProgress))
+				text.Opacity(focus).Blur(4 * (1 - focus))
 			} else {
 				// Invisible preserves native shaping and wrapping while excluding
 				// glyph painting, input, accessible content and parent selection.
@@ -151,7 +167,7 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 			if o.Variant == Veil && amount < 1 {
 				c.Key("frost")
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-					Blur(3.2).AccessHidden(true).Unselectable().
+					Blur(8).AccessHidden(true).Unselectable().
 					Draw(func(painter *ui.Painter, r ui.Rect) { cover.paintFrost(painter, r, amount) })
 			}
 		})

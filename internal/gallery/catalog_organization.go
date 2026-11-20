@@ -65,7 +65,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "通知提醒", "notification", strings.Fields("Notification-01 Notification-02 Notification-03 Notification-04 Notification-05 Notification-06 Notification-07")},
 	{"基础控件", "通知中心", "notification-center", strings.Fields("NotificationCenter-01")},
 	{"基础控件", "长文本折叠", "expandable-text", strings.Fields("ExpandableText-01 ExpandableText-02 ExpandableText-03")},
-	{"基础控件", "遮盖文本", "spoiler-text", strings.Fields("Spoiler-01 Spoiler-02")},
+	{"基础控件", "遮盖文本", "spoiler-text", strings.Fields("Spoiler-01 Spoiler-02 Spoiler-03")},
 	{"基础控件", "抽屉", "drawer", strings.Fields("Drawer-01 Drawer-02")},
 	{"基础控件", "对话框", "dialog", strings.Fields("Dialog-01 Dialog-02 Dialog-03 Dialog-04 Dialog-05 Dialog-06")},
 	{"基础控件", "浮动面板", "floating-panel", strings.Fields("FloatingPanel-01 FloatingPanel-02 FloatingPanel-03")},

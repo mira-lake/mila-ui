@@ -12,14 +12,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var spoilerIDs = []string{"spoiler-grain", "spoiler-veil"}
+var spoilerIDs = []string{"spoiler-grain", "spoiler-veil", "spoiler-pixel"}
 
 type spoilerDemo struct {
 	Value, URL spoiler.State
 }
 
 type spoilerFamily struct {
-	Details, Modules, Previews [2]spoilerDemo
+	Details, Modules, Previews [3]spoilerDemo
 }
 
 func spoilerIndex(id string) int { return slices.Index(spoilerIDs, id) }
@@ -31,9 +31,12 @@ const spoilerSubscription = "https://example.com/subscription/demo-only"
 
 func spoilerOptions(index int, language string) spoiler.Options {
 	o := spoiler.Options{Label: spoilerCopy(language, "Label"), Width: 320}
-	if index > 0 {
+	switch index {
+	case 1:
 		o.Variant = spoiler.Veil
 		o.Label = spoilerCopy(language, "Account")
+	case 2:
+		o.Variant = spoiler.Pixel
 	}
 	return o
 }
@@ -72,10 +75,10 @@ func renderSpoiler(c *ui.Context, index int, d *spoilerDemo, preview bool) {
 	})
 }
 
-var spoilerUsage = sync.OnceValue(func() map[string][2]string {
-	result := make(map[string][2]string)
+var spoilerUsage = sync.OnceValue(func() map[string][3]string {
+	result := make(map[string][3]string)
 	for _, language := range galleryCatalog.Languages() {
-		var forms [2]string
+		var forms [3]string
 		for index := range forms {
 			o := spoilerOptions(index, language)
 			if index == 1 {
@@ -109,11 +112,15 @@ var spoilerUsage = sync.OnceValue(func() map[string][2]string {
 				forms[index] = code.String()
 				continue
 			}
+			variantName := "spoiler.Grain"
+			if index == 2 {
+				variantName = "spoiler.Pixel"
+			}
 			forms[index] = fmt.Sprintf(`// model.Value is a retained spoiler.State for this record and window.
 c.Key("value")
 spoiler.Text(c, &model.Value, %q, spoiler.Options{
-    Label: %q, Variant: spoiler.Grain, Width: 320,
-})`, spoilerCopy(language, "Body"), o.Label)
+    Label: %q, Variant: %s, Width: 320,
+})`, spoilerCopy(language, "Body"), o.Label, variantName)
 		}
 		result[language] = forms
 	}
@@ -149,7 +156,11 @@ func (s *State) spoilerSections(index int) []documentSection {
 func spoilerCatalogEntry(index int) CatalogEntry {
 	id := spoilerIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 413 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
+	page := 413 + index
+	if index == 2 {
+		page = 769
+	}
+	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "遮盖文本", Category: "阅读与媒体", Doc: "docs/components/spoiler.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.spoilerSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {

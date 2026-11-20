@@ -1,6 +1,7 @@
 package pagetransition_test
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ type harness struct {
 	effect    pagetransition.Effect
 	direction pagetransition.Direction
 	reduced   bool
+	width     float32
 
 	unmounted   bool
 	actionFocus ui.Handle
@@ -34,10 +36,10 @@ func (r pageResource) Close() error {
 
 func newHarness(t *testing.T, effect pagetransition.Effect, direction pagetransition.Direction) *harness {
 	t.Helper()
-	h := &harness{page: "a", effect: effect, direction: direction}
+	h := &harness{page: "a", effect: effect, direction: direction, width: 480}
 	h.tester = ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
+		ui.Column(c).Width(h.width).FillHeight().MinWidth(0).MinHeight(0).Children(func() {
 			ui.Button(c, "Navigation")
 			if h.unmounted {
 				return
@@ -52,7 +54,7 @@ func newHarness(t *testing.T, effect pagetransition.Effect, direction pagetransi
 				})
 				body.Children(func() {
 					ui.Text(c, "Page "+page).FontSize(24)
-					ui.Button(c, "Action "+strings.ToUpper(page)).Bind(&h.actionFocus).
+					ui.Button(c, "Action "+strings.ToUpper(page)).FillWidth().Bind(&h.actionFocus).
 						OnClick(func() { h.clicks = append(h.clicks, page) })
 				})
 			}).Grow(1)
@@ -127,6 +129,26 @@ func TestSlideMovesInTheNavigationDirection(t *testing.T) {
 	incoming, ok = h.text("b")
 	if !ok || incoming.X >= before.X {
 		t.Fatalf("back slide did not enter from the leading edge: before=%v incoming=%+v", before.X, incoming)
+	}
+}
+
+func TestSlideKeepsPageSurfacesOpaque(t *testing.T) {
+	page := 0
+	tester := ui.NewTester(func(c *ui.Context) {
+		pagetransition.Region(c, page, pagetransition.Options{Effect: pagetransition.Slide}, func() {
+			fills := [...]ui.Color{ui.Hex("#ff0000"), ui.Hex("#0000ff")}
+			ui.Box(c).Fill().Background(fills[page])
+		})
+	}, 240, 120)
+	page = 1
+	tester.Frame()
+	tester.Advance(16 * time.Millisecond)
+	frame := tester.Image()
+	if got := frame.RGBAAt(4, 60); got != (color.RGBA{R: 255, A: 255}) {
+		t.Errorf("the exposed outgoing page dimmed: %v", got)
+	}
+	if got := frame.RGBAAt(120, 60); got != (color.RGBA{B: 255, A: 255}) {
+		t.Errorf("incoming page blended with the outgoing page: %v", got)
 	}
 }
 
@@ -238,6 +260,21 @@ func TestSamePageIdentityDoesNotAnimate(t *testing.T) {
 	h.goTo("a")
 	if h.tester.FramePending() {
 		t.Fatal("rebuilding the same page started a transition")
+	}
+}
+
+func TestPaneResizeImmediatelyLaysOutThePage(t *testing.T) {
+	h := newHarness(t, pagetransition.Slide, pagetransition.Forward)
+	before, ok := h.tester.AccessByRole(ui.RoleButton, "Action A")
+	if !ok {
+		t.Fatal("initial action missing")
+	}
+	h.width -= 120
+	h.tester.Frame()
+	after, ok := h.tester.AccessByRole(ui.RoleButton, "Action A")
+	if !ok || after.Bounds.W != before.Bounds.W-120 || h.tester.FramePending() {
+		t.Fatalf("resizing the pane animated its page: before=%+v after=%+v pending=%t",
+			before.Bounds, after.Bounds, h.tester.FramePending())
 	}
 }
 

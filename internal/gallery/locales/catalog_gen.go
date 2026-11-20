@@ -11534,6 +11534,22 @@ func (msgs Messages) CatalogSpoilerVeilPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_spoiler_veil_purpose", nil)
 }
 
+// CatalogSpoilerPixelName returns a localized message.
+func CatalogSpoilerPixelName() string { return In(i18n.Locale()).CatalogSpoilerPixelName() }
+
+// CatalogSpoilerPixelName returns a localized message.
+func (msgs Messages) CatalogSpoilerPixelName() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_pixel_name", nil)
+}
+
+// CatalogSpoilerPixelPurpose returns a localized message.
+func CatalogSpoilerPixelPurpose() string { return In(i18n.Locale()).CatalogSpoilerPixelPurpose() }
+
+// CatalogSpoilerPixelPurpose returns a localized message.
+func (msgs Messages) CatalogSpoilerPixelPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_pixel_purpose", nil)
+}
+
 // CatalogStatusIndicatorName returns a localized message.
 func CatalogStatusIndicatorName() string { return In(i18n.Locale()).CatalogStatusIndicatorName() }
 
@@ -26244,6 +26260,14 @@ func (msgs Messages) PageTransitionRise() string {
 	return Catalog.Format(msgs.locale, "pageTransitionRise", nil)
 }
 
+// PageTransitionNone returns a localized message.
+func PageTransitionNone() string { return In(i18n.Locale()).PageTransitionNone() }
+
+// PageTransitionNone returns a localized message.
+func (msgs Messages) PageTransitionNone() string {
+	return Catalog.Format(msgs.locale, "pageTransitionNone", nil)
+}
+
 // PageTransitionForward returns a localized message.
 func PageTransitionForward() string { return In(i18n.Locale()).PageTransitionForward() }
 
@@ -26258,14 +26282,6 @@ func PageTransitionBack() string { return In(i18n.Locale()).PageTransitionBack()
 // PageTransitionBack returns a localized message.
 func (msgs Messages) PageTransitionBack() string {
 	return Catalog.Format(msgs.locale, "pageTransitionBack", nil)
-}
-
-// PageTransitionAcross returns a localized message.
-func PageTransitionAcross() string { return In(i18n.Locale()).PageTransitionAcross() }
-
-// PageTransitionAcross returns a localized message.
-func (msgs Messages) PageTransitionAcross() string {
-	return Catalog.Format(msgs.locale, "pageTransitionAcross", nil)
 }
 
 // PageTransitionReduceMotion returns a localized message.

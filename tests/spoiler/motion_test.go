@@ -10,7 +10,7 @@ import (
 )
 
 func TestConcealedMotionPaintsWithoutRebuildingAndPauses(t *testing.T) {
-	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil} {
+	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil, spoiler.Pixel} {
 		var state spoiler.State
 		options := spoiler.Options{Label: "Account", Variant: variant}
 		builds := 0
