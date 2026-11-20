@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
@@ -50,13 +51,16 @@ func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for _, dark := range []bool{false, true} {
+			for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 				for _, width := range []int{390, 1280} {
-					t.Run(fmt.Sprintf("%s/%s/%t/%d", code, language, dark, width), func(t *testing.T) {
+					if mode == theme.AppearanceBlack && width == 390 {
+						continue
+					}
+					t.Run(fmt.Sprintf("%s/%s/%s/%d", code, language, mode, width), func(t *testing.T) {
 						s := New()
 						defer s.Close()
 						s.ComponentsOnly = true
-						s.Dark = dark
+						s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 						s.RestoreBrowserLocation("#components/" + code)
 						tt := ui.NewTester(s.View, width, 900)
 						tt.SetLocale(language)
@@ -72,7 +76,7 @@ func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 							if err := os.MkdirAll(dir, 0755); err != nil {
 								t.Fatal(err)
 							}
-							shot(t, tt, fmt.Sprintf("%s-%s-%d-dark-%t", code, language, width, dark))
+							shot(t, tt, fmt.Sprintf("%s-%s-%d-%s", code, language, width, mode))
 						}
 					})
 				}

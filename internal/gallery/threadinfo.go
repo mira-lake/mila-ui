@@ -82,14 +82,16 @@ func (d *threadInfoModel) rows(c *ui.Context, id, label string, items []list.Ite
 		limit = 5
 	}
 	c.Key(id)
-	list.List(c, state, items, list.Options{
-		Label: label, SelectedID: d.Selected[id], Timeline: timeline, Flush: true,
-		Limit: limit, Expanded: d.Expanded[id], TrailingWidth: trailing, ActionsWidth: 24,
-		RevealActions:    true,
-		MoreLabel:        fmt.Sprintf(threadInfoText(c.Locale(), "MoreItems"), max(0, len(items)-limit)),
-		LessLabel:        threadInfoText(c.Locale(), "LessItems"),
-		OnSelect:         func(key string) { d.Selected[id] = key },
-		OnExpandedChange: func(value bool) { d.Expanded[id] = value },
+	ui.Column(c).FillWidth().MinWidth(0).Margin(0, -6).Children(func() {
+		list.List(c, state, items, list.Options{
+			Label: label, SelectedID: d.Selected[id], Timeline: timeline,
+			Limit: limit, Expanded: d.Expanded[id], TrailingWidth: trailing, ActionsWidth: 24,
+			RevealActions:    true,
+			MoreLabel:        fmt.Sprintf(threadInfoText(c.Locale(), "MoreItems"), max(0, len(items)-limit)),
+			LessLabel:        threadInfoText(c.Locale(), "LessItems"),
+			OnSelect:         func(key string) { d.Selected[id] = key },
+			OnExpandedChange: func(value bool) { d.Expanded[id] = value },
+		})
 	})
 }
 

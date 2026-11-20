@@ -20,6 +20,8 @@ import (
 type Options struct {
 	Label, SelectedID, EmptyMessage string
 	Disabled, Timeline              bool
+	// Bordered frames standalone lists in a quiet container; ignored when Flush is true.
+	Bordered bool
 	// Flush leaves row and expansion-control horizontal insets to the host.
 	Flush bool
 	// RevealActions reveals reserved action slots on row hover or keyboard focus.
@@ -56,9 +58,11 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 		}
 	}
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	quiet := *t
-	quiet.Accent, quiet.AccentText = t.Surface.Mix(t.Accent, .14), t.Text
-	quiet.InactiveAccent = t.SurfaceHover
+	quiet.Accent, quiet.AccentText = ui.Transparent, t.Text
+	quiet.InactiveAccent = ui.Transparent
+	quiet.SurfaceHover = ui.Transparent
 	state.cursor = -1
 	for i := range count {
 		if items[i].ID == o.SelectedID {
@@ -71,6 +75,17 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 	selected := state.cursor
 	state.native.Label = func(i int) string { return items[i].Title }
 	root := ui.Column(c).FillWidth().MinWidth(0).Disabled(o.Disabled)
+	if o.Bordered && !o.Flush {
+		switch {
+		case black:
+			root.Background(t.Background).Border(1, theme.FloatingBorderColor(t))
+		case t.Dark:
+			root.Background(t.Surface.Mix(t.Background, .35)).Border(1, t.Border.Alpha(.58))
+		default:
+			root.Background(theme.OverlaySurfaceColor(t).Mix(t.Background, .28)).Border(1, t.Border.Alpha(.65))
+		}
+		root.Radius(8).Padding(4)
+	}
 	root.Children(func() {
 		if state.revealIssued {
 			// A fresh key gets bounds only once the request's layout commits.
@@ -78,7 +93,11 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			ui.Box(c.Key(state.revealKey)).Absolute().Size(1, 1).IgnoreInput(true).AccessHidden(true).Bind(&state.revealLayout)
 		}
 		if count == 0 {
-			ui.Text(c, o.EmptyMessage).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(6)
+			padX := float32(6)
+			if o.Flush {
+				padX = 0
+			}
+			ui.Text(c, o.EmptyMessage).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(8, padX)
 		} else {
 			c.Key("items")
 			// Themed scopes also cover rows built later during native layout.
@@ -144,25 +163,46 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				}
 				description = ""
 			}
+			if o.Bordered && !o.Flush && count > 0 {
+				sepEdge := t.Border.Alpha(.42)
+				if black {
+					sepEdge = t.Border.Alpha(.55)
+				}
+				ui.Box(c.Key("expansion-sep")).FillWidth().Height(1).Margin(3, 4, 2, 4).Background(sepEdge).AccessHidden(true)
+			}
 			c.Key("expansion")
-			control := ui.ButtonBase(c).Label(label).Description(description).Height(28).FillWidth().MinWidth(0).Shrink(0).
-				Padding(0, 6).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(t.Radius).FocusRingOffset(0).
+			control := ui.ButtonBase(c).Label(label).Description(description).Height(26).AlignSelf(ui.Start).MinWidth(0).MaxWidthPercent(100).Shrink(0).
+				Padding(0, 8, 0, 6).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(t.Radius).FocusRingOffset(0).
 				TextColor(t.TextMuted).Expanded(o.Expanded).Disabled(o.OnExpandedChange == nil).OnClick(func() {
 				if o.OnExpandedChange != nil {
 					o.OnExpandedChange(!o.Expanded)
 				}
 			})
+			if !o.Bordered || o.Flush {
+				control.Margin(2, 0, 0, 0)
+			}
 			if o.Flush {
-				control.Padding(0)
+				control.Padding(0, 6, 0, 0)
 			}
 			if !control.IsDisabled() {
-				if control.Pressed() {
-					control.Background(t.SurfacePressed)
-				} else if control.Hovered() {
-					control.Background(t.SurfaceHover)
-				}
-				if control.Hovered() || control.FocusVisible() {
-					control.TextColor(t.Text)
+				hovered, pressed, focused := control.Hovered(), control.Pressed(), control.FocusVisible()
+				if black {
+					if pressed || focused {
+						edge, radius := t.Text, t.Radius
+						control.TextColor(t.Text).DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
+					} else if hovered {
+						edge, radius := t.TextMuted, t.Radius
+						control.TextColor(t.Text).DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
+					}
+				} else {
+					if pressed {
+						control.Background(t.SurfacePressed)
+					} else if hovered {
+						control.Background(t.SurfaceHover.Alpha(.75))
+					}
+					if hovered || focused {
+						control.TextColor(t.Text)
+					}
 				}
 			}
 			control.Children(func() {
@@ -170,8 +210,8 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				if o.Expanded {
 					glyph = icons.ChevronUp()
 				}
-				ui.Box(c).Size(leadingWidth, 28).Shrink(0).Center().AccessHidden(true).Children(func() { ui.Icon(c, glyph).Size(12, 12).AccessHidden(true) })
-				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(400).FontFeatures("tnum").SingleLine().Ellipsis("…").MinWidth(0)
+				ui.Box(c).Size(leadingWidth, 26).Shrink(0).Center().AccessHidden(true).Children(func() { ui.Icon(c, glyph).Size(12, 12).AccessHidden(true) })
+				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").SingleLine().Ellipsis("…").MinWidth(0)
 			})
 		}
 	})

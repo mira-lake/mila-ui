@@ -420,6 +420,71 @@ func TestTimelineRailContinuityAndHollowMarker(t *testing.T) {
 	}
 }
 
+func TestAppearanceBlackBorderedAndDisabledHover(t *testing.T) {
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	var state list.State
+	items := []list.Item{
+		{ID: "a", Title: "Alpha", Context: "docs/alpha", Icon: icons.FileText()},
+		{ID: "b", Title: "Beta", Context: "docs/beta", Icon: icons.Globe()},
+		{ID: "c", Title: "Archived", Context: "docs/archive", Icon: icons.Package(), Disabled: true},
+	}
+	bordered, flush := true, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(black)
+		ui.Column(c).Fill().Background(black.Background).Children(func() {
+			list.List(c, &state, items, list.Options{
+				Label: "Records", SelectedID: "a", Bordered: bordered, Flush: flush,
+				Limit: 3, OnExpandedChange: func(bool) {}, OnActivate: func(string) {},
+			}).Width(300)
+		})
+	}, 320, 140)
+	first, ok := tt.AccessByRole(ui.RoleButton, "Alpha")
+	if !ok || first.Bounds.X != 31 {
+		t.Fatalf("bordered inset reading edge: %+v", first)
+	}
+	second, _ := tt.AccessByRole(ui.RoleListItem, "Beta")
+	tt.Move(second.Bounds.X+second.Bounds.W/2, second.Bounds.Y+second.Bounds.H/2)
+	img := tt.Image()
+	// Selected and hovered interiors must remain pure OLED black (#000000).
+	for _, y := range []int{int(first.Bounds.Y + first.Bounds.H/2), int(second.Bounds.Y + second.Bounds.H/2)} {
+		px := img.RGBAAt(240, y)
+		if px.R != 0 || px.G != 0 || px.B != 0 {
+			t.Fatalf("OLED black row interior washed out at y=%d: %+v", y, px)
+		}
+	}
+	// Disabled item must not acquire a hover outline in black or a hover fill in dark.
+	third, _ := tt.AccessByRole(ui.RoleListItem, "Archived")
+	tt.Move(315, 135)
+	restBorder := tt.Image().RGBAAt(int(third.Bounds.X+third.Bounds.W/2), int(third.Bounds.Y))
+	tt.Move(third.Bounds.X+third.Bounds.W/2, third.Bounds.Y+third.Bounds.H/2)
+	hoverBorder := tt.Image().RGBAAt(int(third.Bounds.X+third.Bounds.W/2), int(third.Bounds.Y))
+	if hoverBorder != restBorder {
+		t.Fatalf("disabled item painted a black-mode hover outline: rest=%+v hover=%+v", restBorder, hoverBorder)
+	}
+	flush = true
+	tt.Frame()
+	flushed, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
+	if flushed.Bounds.X != 20 {
+		t.Fatalf("flush did not override bordered container padding: %+v", flushed)
+	}
+
+	var darkState list.State
+	darkTheme := theme.Theme(true)
+	ttDark := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(darkTheme)
+		ui.Column(c).Fill().Background(darkTheme.Background).Children(func() {
+			list.List(c, &darkState, items[2:], list.Options{Label: "Disabled"}).Width(300)
+		})
+	}, 320, 60)
+	ttDark.Move(315, 55)
+	restFill := ttDark.Image().RGBAAt(240, 14)
+	ttDark.Move(150, 14)
+	hoverFill := ttDark.Image().RGBAAt(240, 14)
+	if hoverFill != restFill {
+		t.Fatalf("disabled item painted a dark-mode hover fill: rest=%+v hover=%+v", restFill, hoverFill)
+	}
+}
+
 func colorContrast(a, b ui.Color) float64 {
 	luminance := func(c ui.Color) float64 {
 		linear := func(v uint8) float64 {

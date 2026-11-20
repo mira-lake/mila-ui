@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type threadInfoArtifactState struct {
@@ -121,11 +122,27 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 						m.open(artifact.ID)
 					}
 				}
+				tTheme := c.Theme()
+				black := theme.ModeOf(tTheme) == theme.AppearanceBlack
 				anchor := button.Button(c, "v"+state.Version, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
 					Bind(&state.anchor).
-					Label(t("ArtifactDetails")+": "+t(artifact.Title)).Description(t("ArtifactDetails")).Padding(0, 4).Size(32, 24).
-					FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).
+					Label(t("ArtifactDetails")+": "+t(artifact.Title)).Description(t("ArtifactDetails")).
+					Padding(0, 6).Height(20).MinWidth(28).Radius(4).
+					Font("monospace").FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(tTheme.TextMuted).
 					OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
+				active := state.Open || anchor.Hovered() || anchor.FocusVisible()
+				if black {
+					edge := tTheme.Border.Alpha(.55)
+					if active {
+						edge = tTheme.TextMuted
+						anchor.TextColor(tTheme.Text)
+					}
+					anchor.Border(1, edge).Background(ui.Transparent)
+				} else if active {
+					anchor.Background(tTheme.SurfaceHover).Border(1, tTheme.Border.Alpha(.65)).TextColor(tTheme.Text)
+				} else {
+					anchor.Background(tTheme.Text.Alpha(.045)).Border(1, tTheme.Border.Alpha(.35))
+				}
 				if state.Open {
 					c.Key(state)
 				} else {
@@ -148,8 +165,10 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 				}
 			}})
 		}
-		list.List(c, &m.List, items, list.Options{Label: t("Artifacts"), Flush: true, TrailingWidth: 32, SelectedID: m.Selected, EmptyMessage: t("NoArtifacts"),
-			OnSelect: func(id string) { m.Selected = id }, OnActivate: m.open,
+		ui.Column(c.Key("artifact-list")).FillWidth().MinWidth(0).Margin(0, -6).Children(func() {
+			list.List(c, &m.List, items, list.Options{Label: t("Artifacts"), TrailingWidth: 36, SelectedID: m.Selected, EmptyMessage: t("NoArtifacts"),
+				OnSelect: func(id string) { m.Selected = id }, OnActivate: m.open,
+			})
 		})
 	})
 }

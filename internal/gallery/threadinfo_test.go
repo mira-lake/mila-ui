@@ -239,6 +239,11 @@ func TestThreadInfoGalleryOwnersAndRoute(t *testing.T) {
 	if s.ThreadInfos[0].Parent != "review" {
 		t.Fatal("detail state lost across host switch")
 	}
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	tt.Frame()
+	if _, ok := tt.Access("产物"); !ok {
+		t.Fatal("Thread Info lost sections under pure black appearance")
+	}
 }
 
 func TestThreadInfoDisclosureFromInitialFrame(t *testing.T) {

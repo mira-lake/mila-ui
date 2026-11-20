@@ -15,7 +15,30 @@ import (
 
 var listIDs = []string{"information-list", "information-list-actions", "information-list-window", "information-timeline"}
 
-var listContexts = [...]string{"docs/design", "guides/internationalization", "services/import", "reviews/layout", "assets/export", "tests/layout", "assets/icons", "releases/notes"}
+var listContexts = [...]string{"docs/design", "guides/i18n", "services/import", "reviews/layout", "assets/export", "tests/layout", "assets/icons", "releases/notes"}
+
+var listRevisions = [...]string{"v2.4", "v1.8", "v3.1", "v1.5", "v2.0", "v1.2", "v0.9", "v2.6"}
+
+func listItemIcon(n int) (*ui.SVG, string) {
+	switch n {
+	case 1:
+		return icons.Globe(), "icons.Globe()"
+	case 2:
+		return icons.Database(), "icons.Database()"
+	case 3:
+		return icons.GitCompare(), "icons.GitCompare()"
+	case 4:
+		return icons.Package(), "icons.Package()"
+	case 5:
+		return icons.Layers(), "icons.Layers()"
+	case 6:
+		return icons.Images(), "icons.Images()"
+	case 7:
+		return icons.BookOpen(), "icons.BookOpen()"
+	default:
+		return icons.FileText(), "icons.FileText()"
+	}
+}
 
 func listIndex(id string) int              { return slices.Index(listIDs, id) }
 func listCopy(language, key string) string { return galleryText(language, "list"+key) }
@@ -50,7 +73,8 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 		if n == 0 && d.Renamed {
 			title = listCopy(language, "Renamed")
 		}
-		item := list.Item{ID: id, Title: title, Context: listContexts[n], Icon: icons.FileText(), Time: fmt.Sprintf("%dm", (n+1)*3), Disabled: n == 2}
+		glyph, _ := listItemIcon(n)
+		item := list.Item{ID: id, Title: title, Context: listContexts[n], Icon: glyph, Time: fmt.Sprintf("%dm", (n+1)*3), Disabled: n == 6}
 		if index == 0 {
 			item.Time = ""
 		}
@@ -61,9 +85,10 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 					label = listCopy(language, "Unpin")
 				}
 				action := button.IconButton(c, label+" · "+title, icons.Pin(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small})
-				ink := c.Theme().TextMuted
+				palette := theme.PaletteFor(c.Theme())
+				ink := palette.Muted.Alpha(.55)
 				if d.Pinned == id {
-					ink = theme.EmphasisColor(c, ui.Transparent)
+					ink = palette.Brand
 				} else if action.Hovered() || action.FocusVisible() {
 					ink = c.Theme().Text
 				}
@@ -78,8 +103,9 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 			}
 		}
 		if index == 1 {
+			revision := listRevisions[n]
 			item.Trailing = func(c *ui.Context) {
-				ui.Text(c, fmt.Sprintf("r%d", n+1)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, revision).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 			}
 		}
 		items = append(items, item)
@@ -96,7 +122,7 @@ func renderInformationList(c *ui.Context, index int, d *listDemo, compact bool) 
 			frame.MaxWidth(380)
 		}
 		frame.Children(func() {
-			o := list.Options{Label: listCopy(language, fmt.Sprintf("Title%d", index)), SelectedID: d.Selected, Disabled: d.Disabled, Timeline: index == 3,
+			o := list.Options{Label: listCopy(language, fmt.Sprintf("Title%d", index)), SelectedID: d.Selected, Disabled: d.Disabled, Bordered: index < 3, Timeline: index == 3,
 				EmptyMessage: listCopy(language, "Empty"), OnSelect: func(id string) { d.Selected = id }, OnActivate: func(id string) { d.Activated = id },
 				Expanded: d.Expanded, OnExpandedChange: func(open bool) { d.Expanded = open }}
 			if index == 2 {
@@ -198,20 +224,26 @@ func listCatalogEntry(index int) CatalogEntry {
 func listSource(index int, language string, d *listDemo) string {
 	var b strings.Builder
 	b.WriteString("// Retain one Example per instance/window.\n// Imports: MyGo ui; Mila ui/list, ui/icons, ui/button.\ntype Example struct {\n    List list.State\n    Selected, Activated, Pinned string\n    Expanded bool\n}\nfunc (m *Example) View(c *ui.Context) {\n    items := []list.Item{\n")
-	for _, item := range d.items(index, language, false) {
-		fmt.Fprintf(&b, "        {ID: %q, Title: %q, Context: %q, Time: %q, Icon: icons.FileText(), Disabled: %t},\n", item.ID, item.Title, item.Context, item.Time, item.Disabled)
+	items := d.items(index, language, false)
+	order := d.Order
+	if index != 2 {
+		order = order[:min(len(order), 4)]
+	}
+	for i, item := range items {
+		_, iconExpr := listItemIcon(order[i])
+		fmt.Fprintf(&b, "        {ID: %q, Title: %q, Context: %q, Time: %q, Icon: %s, Disabled: %t},\n", item.ID, item.Title, item.Context, item.Time, iconExpr, item.Disabled)
 	}
 	b.WriteString("    }\n")
 	if index == 1 || index == 3 {
-		fmt.Fprintf(&b, "    // Also import ui/theme.\n    for i := range items {\n        id, title := items[i].ID, items[i].Title\n        items[i].Actions = func(c *ui.Context) {\n            label := %q\n            if m.Pinned == id { label = %q }\n            action := button.IconButton(c, label+\" · \"+title, icons.Pin(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small})\n            ink := c.Theme().TextMuted\n            if m.Pinned == id { ink = theme.EmphasisColor(c, ui.Transparent) } else if action.Hovered() || action.FocusVisible() { ink = c.Theme().Text }\n            togglePin := func() { if m.Pinned == id { m.Pinned = \"\" } else { m.Pinned = id } }\n            action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)\n        }\n    }\n", listCopy(language, "Action"), listCopy(language, "Unpin"))
+		fmt.Fprintf(&b, "    // Also import ui/theme.\n    for i := range items {\n        id, title := items[i].ID, items[i].Title\n        items[i].Actions = func(c *ui.Context) {\n            label := %q\n            if m.Pinned == id { label = %q }\n            action := button.IconButton(c, label+\" · \"+title, icons.Pin(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small})\n            palette := theme.PaletteFor(c.Theme())\n            ink := palette.Muted.Alpha(.55)\n            if m.Pinned == id { ink = palette.Brand } else if action.Hovered() || action.FocusVisible() { ink = c.Theme().Text }\n            togglePin := func() { if m.Pinned == id { m.Pinned = \"\" } else { m.Pinned = id } }\n            action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)\n        }\n    }\n", listCopy(language, "Action"), listCopy(language, "Unpin"))
 	}
 	if index == 1 {
 		b.WriteString("    // Also import ui/theme for shared caption tokens.\n")
-		for i, n := range d.Order[:min(len(d.Order), 4)] {
-			fmt.Fprintf(&b, "    items[%d].Trailing = func(c *ui.Context) { ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted) }\n", i, fmt.Sprintf("r%d", n+1))
+		for i, n := range order {
+			fmt.Fprintf(&b, "    items[%d].Trailing = func(c *ui.Context) { ui.Text(c, %q).FontSize(theme.FontCaption).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted) }\n", i, listRevisions[n])
 		}
 	}
-	fmt.Fprintf(&b, "    o := list.Options{\n        Label: %q, SelectedID: m.Selected, Disabled: %t, Timeline: %t,\n        EmptyMessage: %q,\n        Expanded: m.Expanded, OnExpandedChange: func(open bool) { m.Expanded = open },\n        OnSelect: func(id string) { m.Selected = id },\n        OnActivate: func(id string) { m.Activated = id },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled, index == 3, listCopy(language, "Empty"))
+	fmt.Fprintf(&b, "    o := list.Options{\n        Label: %q, SelectedID: m.Selected, Disabled: %t, Bordered: %t, Timeline: %t,\n        EmptyMessage: %q,\n        Expanded: m.Expanded, OnExpandedChange: func(open bool) { m.Expanded = open },\n        OnSelect: func(id string) { m.Selected = id },\n        OnActivate: func(id string) { m.Activated = id },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled, index < 3, index == 3, listCopy(language, "Empty"))
 	if index == 2 {
 		b.WriteString("    o.Limit = 5 // This example's policy, not a library default.\n")
 	}
