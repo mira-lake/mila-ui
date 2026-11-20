@@ -10,9 +10,19 @@ import (
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const browserPhonePreviewWidth float32 = 390
+const (
+	browserPhonePreviewWidth    float32 = 390
+	browserPhonePreviewMinWidth float32 = 600
+)
+
+func (s *State) phonePreviewActive(width float32) bool {
+	return s.Browser.PhonePreview && !s.Browser.ModuleStageOnly && width >= browserPhonePreviewMinWidth
+}
 
 func (s *State) openBrowserPalette() {
+	if s.CommandPalettes.Form.Palette.Open {
+		return
+	}
 	s.Browser.Palette.Query = ""
 	s.Browser.Palette.Open = true
 }
@@ -36,17 +46,22 @@ func (s *State) browserPhonePreviewToggle(c *ui.Context) {
 // browserPalette mounts the global Command Palette lazily. When closed, zero
 // items are built and zero overlay elements are mounted.
 func (s *State) browserPalette(c *ui.Context) {
-	// Let CommandPalette-01 keep Cmd/Ctrl+K for its own interactive specimen.
-	if !(s.Mode == "" && catalogEntry(s.Page).Code == "CommandPalette-01") {
-		c.OnWindowShortcut(ui.Cmd, ui.KeyK, s.openBrowserPalette)
-		c.OnWindowShortcut(ui.Ctrl, ui.KeyK, s.openBrowserPalette)
-	}
 	b := &s.Browser
+	if b.paletteOpenFn == nil {
+		b.paletteOpenFn = s.openBrowserPalette
+	}
+	// Register window fallback; element-scoped shortcuts inside CommandPalette-01 take precedence when focused.
+	c.OnWindowShortcut(ui.Cmd, ui.KeyK, b.paletteOpenFn)
+	c.OnWindowShortcut(ui.Ctrl, ui.KeyK, b.paletteOpenFn)
 	if !b.Palette.Open {
-		c.Key("browser-command-palette")
-		commandpalette.Palette(c, &b.Palette, nil, commandpalette.Options{})
+		if b.paletteMounted {
+			b.paletteMounted = false
+			c.Key("browser-command-palette")
+			commandpalette.Palette(c, &b.Palette, nil, commandpalette.Options{})
+		}
 		return
 	}
+	b.paletteMounted = true
 	locale := c.Locale()
 	mode := uitheme.ModeOf(c.Theme())
 	if b.paletteItems == nil || b.paletteLocale != locale || b.paletteMode != mode ||

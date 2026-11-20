@@ -68,11 +68,13 @@ type browserState struct {
 	LastFrameHiddenPreviews                                 int
 	PhonePreview                                            bool
 	Palette                                                 commandpalette.State
+	paletteMounted                                          bool
 	paletteItems                                            []commandpalette.Item
 	paletteLocale                                           string
 	paletteMode                                             uitheme.AppearanceMode
 	paletteHighContrast                                     bool
 	palettePhonePreview                                     bool
+	paletteOpenFn                                           func()
 }
 
 type catalogRowKey struct {
@@ -497,7 +499,6 @@ func (s *State) browserView(c *ui.Context) {
 						ui.Box(c).Grow(1)
 						if !narrow {
 							s.browserPhonePreviewToggle(c)
-							s.browserPaletteButton(c)
 						}
 						if len(siblings) > 1 && siblingIdx >= 0 {
 							ui.Row(c.Key("sibling-pager")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {

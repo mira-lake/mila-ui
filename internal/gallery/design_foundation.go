@@ -74,8 +74,11 @@ func foundationSwatchCard(c *ui.Context, item foundationTokenSwatch, copied *str
 		Tooltip(item.token + " (" + hex + ")").
 		OnClick(func() {
 			value := item.token + " (" + hex + ")"
-			c.Services().WriteClipboard(value)
-			*copied = value
+			c.WriteClipboardThen(value, func(err error) {
+				if err == nil {
+					*copied = value
+				}
+			})
 		})
 	if uitheme.ModeOf(t) == uitheme.AppearanceBlack {
 		card.Border(1, t.Border)
@@ -170,7 +173,7 @@ func (s *State) designFoundationSections() []documentSection {
 										})
 										// Focused outline specimen
 										ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), t.Radius-2)).
-											Background(t.Background).Border(2, t.Focus).Children(func() {
+											Background(t.Background).Border(t.FocusRingWidth, t.Focus).Children(func() {
 											ui.Text(c, foundationCopy(c.Locale(), "SurfaceFocusedItem")).FontSize(uitheme.FontCaption).TextColor(t.Text)
 										})
 									})
@@ -257,7 +260,7 @@ func (s *State) designFoundationSections() []documentSection {
 							}{
 								{"TextPrimary", "t.Text", t.Text},
 								{"TextSecondary", "p.Secondary", palette.Secondary},
-								{"TextTertiary", "p.Tertiary / t.TextMuted", palette.Tertiary},
+								{"TextTertiary", "t.TextMuted", t.TextMuted},
 								{"TextMuted", "p.Muted", palette.Muted},
 							} {
 								c.Key(row.key)

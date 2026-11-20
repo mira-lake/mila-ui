@@ -170,7 +170,20 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 					AccessSelected(selected).TabStop(false).KeepFocus().Disabled(item.Disabled).
 					FillWidth().MinHeight(38).Padding(8, 10).Gap(12).AlignItems(ui.Center).Radius(6).
 					OnClick(func() { choose(item.ID) })
-				if selected {
+				if theme.ModeOf(t) == theme.AppearanceBlack {
+					if selected {
+						rtl := c.Direction() == ui.RightToLeft
+						row.Background(t.Background).Border(1, t.Border).Draw(func(p *ui.Painter, r ui.Rect) {
+							x := r.X + 4
+							if rtl {
+								x = r.X + r.W - 6
+							}
+							p.Fill(ui.Rect{X: x, Y: r.Y + 7, W: 2, H: max(float32(4), r.H-14)}, t.Text, 0)
+						})
+					} else if row.Hovered() {
+						row.Background(t.Background).Border(1, t.Border.Alpha(.55))
+					}
+				} else if selected {
 					row.Background(t.SurfaceHover)
 				} else if row.Hovered() {
 					row.Background(t.Surface)
