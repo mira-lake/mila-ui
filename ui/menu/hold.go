@@ -17,14 +17,17 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem) bool {
 	item.KeepOpen().Description(hint)
 	fired := hold.Input(c, item, panel, item.Highlighted() && panel.Focused(), a.HoldDuration)
 	if start := hold.Start(item); !start.IsZero() {
-		color := c.Theme().Focus.Alpha(.22)
-		if a.Danger {
-			color = theme.Colors(c.Theme().Dark).OnDestructive.Alpha(.24)
-		}
-		if a.Highlight != nil {
+		t := c.Theme()
+		color := t.Focus.Alpha(.22)
+		switch {
+		case theme.ModeOf(t) == theme.AppearanceBlack:
+			color = t.TextMuted.Alpha(.24)
+		case a.Highlight != nil:
 			color = a.Highlight.Text.Alpha(.24)
+		case a.Danger:
+			color = theme.Colors(t.Dark).OnDestructive.Alpha(.24)
 		}
-		hold.Fill(item, start, a.HoldDuration, c.Theme().Radius, color)
+		hold.Fill(item, start, a.HoldDuration, t.Radius, color)
 	}
 	return fired
 }

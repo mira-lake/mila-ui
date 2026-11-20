@@ -22,7 +22,7 @@ const (
 	MenuBefore
 )
 
-// MenuHighlight customizes the highlighted row, for both pointer and keyboard.
+// MenuHighlight customizes the pointer and keyboard highlight in light and dark appearances.
 // Supply contrasting text/background colors from the host's semantic palette.
 type MenuHighlight struct{ Background, Text ui.Color }
 
@@ -103,6 +103,7 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) 
 			var m ui.MenuParts
 			if o.TriggerIdentity == nil {
 				m = buttonpkg.MenuButton(c, open, o.Label, o.Trigger)
+				styleBlackMenuTrigger(c, m.Trigger, o.Trigger.Style.Variant, m.Open())
 			} else {
 				m = ui.MenuBase(c, open)
 				styleIdentityTrigger(c, m.Trigger, *o.TriggerIdentity, o, m.Open())

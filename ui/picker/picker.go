@@ -127,10 +127,15 @@ func selectField(c *ui.Context, o SelectOptions, build func(frame ui.Element)) u
 }
 
 func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
+	t := c.Theme()
+	inset := theme.Colors(t.Dark).Inset
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		inset = t.Background
+	}
 	frame := ui.Row(c).MinWidth(0).MinHeight(button.Medium.Height()).AlignItems(ui.Center).Gap(theme.SpaceMicro).
-		Radius(c.Theme().Radius).Background(theme.Colors(c.Theme().Dark).Inset).Border(1, c.Theme().Border).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
+		Radius(t.Radius).Background(inset).Border(1, t.Border).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
 	if o.Variant == SelectMinimal {
-		frame.MinHeight(24).Gap(0).PaddingEnd(2).Radius(c.Theme().Radius).BorderWidth(0).Background(ui.Color{}).MaxWidthPercent(100)
+		frame.MinHeight(24).Gap(0).PaddingEnd(2).BorderWidth(0).Background(ui.Transparent).MaxWidthPercent(100)
 	} else {
 		frame.FillWidth()
 	}
@@ -145,36 +150,64 @@ func selectDiscloseIcon(open bool) *ui.SVG {
 }
 
 func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions, open bool) {
-	edge := c.Theme().Border
+	t := c.Theme()
+	edge := t.Border
 	disabled := frame.IsDisabled()
-	if frame.FocusWithin() && !disabled {
-		edge = c.Theme().Focus
+	focused := frame.FocusWithin() && !disabled
+	hovered := frame.Hovered() && !disabled
+	pressed := frame.PressedInside() && !disabled
+	invalid := o.Invalid || o.Error != ""
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		active := focused || hovered || pressed || (open && !disabled)
+		switch {
+		case invalid:
+			edge = t.Danger
+		case focused || pressed || (open && !disabled):
+			edge = t.Text
+		case hovered:
+			edge = t.TextMuted
+		}
+		if o.Variant != SelectMinimal {
+			frame.BorderColor(edge)
+		} else if active || invalid {
+			selectOutline(frame, edge, t.Radius)
+		}
+		return
 	}
-	if o.Invalid || o.Error != "" {
-		edge = c.Theme().Danger
+	if focused {
+		edge = t.Focus
+	}
+	if invalid {
+		edge = t.Danger
 	}
 	frame.BorderColor(edge)
 	if o.Variant == SelectMinimal {
-		focused := frame.FocusWithin() && !disabled
-		hovered := frame.Hovered() && !disabled
-		pressed := frame.PressedInside() && !disabled
-		invalid := o.Invalid || o.Error != ""
 		switch {
 		case pressed || (open && !disabled):
-			frame.Background(c.Theme().Text.Alpha(.09))
+			frame.Background(t.Text.Alpha(.09))
 		case hovered:
-			frame.Background(c.Theme().Text.Alpha(.065))
+			frame.Background(t.Text.Alpha(.065))
 		case focused:
-			frame.Background(c.Theme().Text.Alpha(.045))
+			frame.Background(t.Text.Alpha(.045))
 		}
 		if focused || invalid {
-			radius := c.Theme().Radius
-			frame.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Stroke(r, edge, radius, 1)
-			})
+			selectOutline(frame, edge, t.Radius)
 		}
 	}
 }
+
+func selectOutline(element ui.Element, ink ui.Color, radius float32) {
+	element.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, ink, radius, 1) })
+}
+
+func selectAccentHighlight(t *ui.Theme, row ui.Element) {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		selectOutline(row, t.TextMuted, t.Radius)
+		return
+	}
+	row.Background(t.Accent).TextColor(t.AccentText)
+}
+
 func selectPlaceholder(c *ui.Context, o SelectOptions) string {
 	if o.Placeholder != "" {
 		return o.Placeholder
@@ -197,8 +230,33 @@ func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool, var
 			action.TextColor(c.Theme().TextMuted)
 		}
 	}
+	if t := c.Theme(); theme.ModeOf(t) == theme.AppearanceBlack {
+		action.Background(ui.Transparent).FocusRing(false)
+		radius := t.Radius
+		if variant == SelectMinimal {
+			radius = 4
+		}
+		if !action.IsDisabled() {
+			switch {
+			case action.Pressed() || action.FocusVisible():
+				selectOutline(action, t.Text, radius)
+			case action.Hovered():
+				selectOutline(action, t.TextMuted, radius)
+			}
+		}
+	}
 	return action
 }
+
+func styleSelectChip(c *ui.Context, chip ui.Element) ui.Element {
+	t := c.Theme()
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		selectOutline(chip, t.Border, 4)
+		return chip
+	}
+	return chip.Background(t.SurfacePressed)
+}
+
 func selectClear(c *ui.Context, frame ui.Element, o SelectOptions, ids []string, clear func()) {
 	if o.Clearable && len(ids) > 0 {
 		c.Key("clear")
@@ -361,7 +419,9 @@ func selectOptionFacePrefix(c *ui.Context, item ui.Element, choice SelectOption,
 
 func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, highlighted bool, prefix func()) {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	highlighted = highlighted && !choice.Disabled
+	inverted := highlighted && !minimal && !black
 	padX, radius := float32(12), t.Radius
 	if minimal {
 		padX, radius = 10, 6
@@ -376,7 +436,12 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 	}
 	item.Label(choice.Label).Description(desc).Padding(8, padX).MinHeight(selectRowMinHeight).MinWidth(0).FillWidth().Gap(theme.SpaceControl).Radius(radius).
 		AlignItems(ui.Center).Checked(selected).Disabled(choice.Disabled)
-	if minimal {
+	if black {
+		item.Background(ui.Transparent).TextColor(t.Text)
+		if highlighted {
+			selectOutline(item, t.TextMuted, radius)
+		}
+	} else if minimal {
 		if selected && !multi {
 			item.Background(t.Text.Alpha(.045))
 		}
@@ -397,11 +462,16 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 		}
 		if multi {
 			fill, ink := t.Accent, t.AccentText
-			if highlighted && !minimal {
+			if inverted {
 				fill, ink = t.AccentText, t.Accent
 			}
 			border := t.Border.Mix(t.Text, .25)
-			if selected || (highlighted && !minimal) {
+			if black {
+				fill, ink = ui.Transparent, t.Text
+				if selected {
+					border = t.TextMuted
+				}
+			} else if selected || inverted {
 				border = fill
 			}
 			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(3).Border(1, border).Center().AccessHidden(true)
@@ -418,7 +488,7 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 			ui.Text(c, choice.Label).FontSize(theme.FontBody).LineHeight(1.5).AccessHidden(true)
 			if choice.Description != "" {
 				color := t.TextMuted
-				if highlighted && !minimal {
+				if inverted {
 					color = t.AccentText.Alpha(.82)
 				}
 				ui.Text(c, choice.Description).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(color).AccessHidden(true)
@@ -426,7 +496,7 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 		})
 		if choice.Meta != "" {
 			color := t.TextMuted
-			if highlighted && !minimal {
+			if inverted {
 				color = t.AccentText.Alpha(.82)
 			}
 			ui.Text(c, choice.Meta).FontSize(theme.FontCaption).TextColor(color).MinWidth(0).MaxWidthPercent(35).Shrink(0).SingleLine().Ellipsis("…").AccessHidden(true)

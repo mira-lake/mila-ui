@@ -1,11 +1,12 @@
 package menu
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
 )
 
 const menuItemGap float32 = 10
@@ -19,32 +20,36 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 	iconColor := t.TextMuted
 	highlighted := item.Highlighted() && !item.IsDisabled()
 	cutout := t.Surface
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	if black {
+		cutout = theme.OverlaySurfaceColor(t)
+	}
 	item.Background(ui.Transparent)
 	if e.Danger {
 		foreground = t.Danger
 		iconColor = foreground
 	}
-	if e.Checked == nil && e.Selected != nil && *e.Selected && !item.IsDisabled() {
+	if !black && e.Checked == nil && e.Selected != nil && *e.Selected && !item.IsDisabled() {
 		item.Background(t.SurfaceHover)
 		cutout = t.SurfaceHover
 	}
-	if highlighted {
+	if highlighted && !black {
 		cutout = theme.PopupHighlightColor(t)
 		item.Background(cutout)
-		iconColor = foreground
 		if e.Danger {
 			p := theme.Colors(t.Dark)
 			item.Background(p.DestructiveFill)
 			cutout = p.DestructiveFill
 			foreground, secondary = p.OnDestructive, p.OnDestructive.Alpha(.8)
-			iconColor = foreground
 		}
 		if e.Highlight != nil {
 			item.Background(e.Highlight.Background)
 			cutout = e.Highlight.Background
 			foreground, secondary = e.Highlight.Text, e.Highlight.Text.Alpha(.8)
-			iconColor = foreground
 		}
+	}
+	if highlighted {
+		iconColor = foreground
 	}
 	item.TextColor(foreground)
 	if e.Shortcut != nil {

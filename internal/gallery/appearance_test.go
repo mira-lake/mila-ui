@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -134,7 +135,9 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	// The first row is inset by the minimal popup's padding plus its border.
 	x, y = int(option.Bounds.X+option.Bounds.W/2), int(option.Bounds.Y)-6
 	assertPixel(x, y, border)
-	assertPixel(x, y+4, floating)
+	overlay := s.Appearance.Overlay
+	popupFace := color.RGBA{overlay.R, overlay.G, overlay.B, overlay.A}
+	assertPixel(x, y+4, popupFace)
 	tt.Key(0, ui.KeyEscape)
 
 	s.RestoreBrowserLocation("#components/Menu-01")
@@ -146,7 +149,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	}
 	x, y = int(menu.Bounds.X+menu.Bounds.W/2), int(menu.Bounds.Y)
 	assertPixel(x, y, border)
-	assertPixel(x, y+3, floating)
+	assertPixel(x, y+3, popupFace)
 }
 
 func TestGalleryPopupHighlightFollowsKeyboardAndPointer(t *testing.T) {
@@ -161,22 +164,33 @@ func TestGalleryPopupHighlightFollowsKeyboardAndPointer(t *testing.T) {
 			tt := ui.NewTester(s.View, 1440, 900)
 			tt.SetLocale("en")
 
-			hover := a.Theme.SurfaceHover
-			if mode == theme.AppearanceBlack {
-				hover = ui.Hex("#5c5c5c")
-			}
-			checkRow := func(role ui.Role, label string, want ui.Color) ui.Rect {
+			black := mode == theme.AppearanceBlack
+			checkRow := func(role ui.Role, label string, pointed bool) ui.AccessInfo {
 				t.Helper()
 				row, ok := tt.AccessByRole(role, label)
 				if !ok {
 					t.Fatalf("missing popup row %q", label)
 				}
 				b := row.Bounds
-				pixel := tt.Image().RGBAAt(int(b.X+b.W-34), int(b.Y+b.H/2))
+				want := a.Overlay
+				if pointed && !black {
+					want = a.Theme.SurfaceHover
+				}
+				img := tt.Image()
+				pixel := img.RGBAAt(int(b.X+b.W-34), int(b.Y+b.H/2))
 				if pixel != (color.RGBA{want.R, want.G, want.B, want.A}) {
 					t.Errorf("%s row %q: painted %v, want %v", mode, label, pixel, want)
 				}
-				return b
+				if black {
+					if pointed {
+						want = a.Theme.TextMuted
+					}
+					edge := img.RGBAAt(int(b.X+b.W/2), int(math.Round(float64(b.Y))))
+					if edge != (color.RGBA{want.R, want.G, want.B, want.A}) {
+						t.Errorf("OLED row %q at %v: edge = %v, want %v", label, b, edge, want)
+					}
+				}
+				return row
 			}
 
 			mustClick(t, tt, menuCopy("en", "Trigger"))
@@ -185,25 +199,25 @@ func TestGalleryPopupHighlightFollowsKeyboardAndPointer(t *testing.T) {
 			if !tt.Focused("Rename") {
 				t.Fatal("Down did not move menu focus to Rename")
 			}
-			checkRow(ui.RoleMenuItem, "Rename", hover)
-			export := checkRow(ui.RoleMenuItem, "Export session", a.Overlay)
+			checkRow(ui.RoleMenuItem, "Rename", true)
+			export := checkRow(ui.RoleMenuItem, "Export session", false).Bounds
 			tt.Move(export.X+export.W-34, export.Y+export.H/2)
-			checkRow(ui.RoleMenuItem, "Export session", hover)
-			checkRow(ui.RoleMenuItem, "Rename", a.Overlay)
+			checkRow(ui.RoleMenuItem, "Export session", true)
+			checkRow(ui.RoleMenuItem, "Rename", false)
 			tt.Key(0, ui.KeyEscape)
 
 			mustClick(t, tt, "Appearance")
 			tt.Key(0, ui.KeyHome)
 			bright := "Bright Side of the Moon"
-			brightRow := checkRow(ui.RoleOption, bright, hover)
+			brightRow := checkRow(ui.RoleOption, bright, true).Bounds
 			oled := "Pure Black (OLED)"
-			if mode == theme.AppearanceBlack {
-				checkRow(ui.RoleOption, oled, a.Theme.Text.Alpha(.045).Over(a.Overlay))
+			if black && !checkRow(ui.RoleOption, oled, false).Selected {
+				t.Fatal("moving the highlight removed the current appearance mark")
 			}
 			tt.Key(0, ui.KeyEnd)
-			checkRow(ui.RoleOption, oled, hover)
+			checkRow(ui.RoleOption, oled, true)
 			tt.Move(brightRow.X+brightRow.W-34, brightRow.Y+brightRow.H/2)
-			checkRow(ui.RoleOption, bright, hover)
+			checkRow(ui.RoleOption, bright, true)
 			tt.Key(0, ui.KeyEscape)
 			if theme.ModeOf(s.Appearance.Theme) != mode {
 				t.Fatal("highlighting another option changed the adopted mode")

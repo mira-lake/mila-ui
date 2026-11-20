@@ -3,6 +3,7 @@ package menu_test
 import (
 	"bytes"
 	"image"
+	"image/color"
 	"testing"
 	"time"
 
@@ -11,6 +12,57 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
+	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	a.Overlay = a.Theme.Background
+	open, selected := false, true
+	actions := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(a.Theme)
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{
+				{ID: "current", Label: "Current", Selected: &selected},
+				{ID: "remove", Label: "Remove", Danger: true, Highlight: &menu.MenuHighlight{Background: ui.RGB(255, 0, 0), Text: ui.RGB(0, 255, 0)}},
+			}}}, menu.MenuOptions{Label: "Actions", Appearance: a, OnAction: func(string) { actions++ }})
+		})
+	}, 500, 360)
+	menuClick(t, tt, "Actions")
+	current := menuAccess(t, tt, ui.RoleMenuItemRadio, "Current")
+	if !current.Checked {
+		t.Fatal("current selection is missing")
+	}
+	remove := menuAccess(t, tt, ui.RoleMenuItem, "Remove").Bounds
+	tt.Key(0, ui.KeyEnd)
+	checkFaces := func(active, idle ui.Rect) {
+		t.Helper()
+		img := tt.Image()
+		edge := a.Theme.TextMuted
+		if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y)); got != (color.RGBA{edge.R, edge.G, edge.B, 255}) {
+			t.Fatalf("active menu edge = %v", got)
+		}
+		black := color.RGBA{A: 255}
+		for _, r := range []ui.Rect{active, idle} {
+			if got := img.RGBAAt(int(r.X+r.W-32), int(r.Y+r.H/2)); got != black {
+				t.Fatalf("menu row interior = %v", got)
+			}
+		}
+		if got := img.RGBAAt(int(idle.X+idle.W/2), int(idle.Y)); got != black {
+			t.Fatalf("idle menu edge = %v", got)
+		}
+		r := current.Bounds
+		mark := image.Rect(int(r.X+r.W-26), int(r.Y+r.H/2-7), int(r.X+r.W-10), int(r.Y+r.H/2+7))
+		if glyphInkDistance(glyphPixels(img, mark), a.Theme.Text) > 125 {
+			t.Fatal("selected check mark is missing")
+		}
+	}
+	checkFaces(remove, current.Bounds)
+	tt.Move(current.Bounds.X+current.Bounds.W/2, current.Bounds.Y+current.Bounds.H/2)
+	checkFaces(current.Bounds, remove)
+	if actions != 0 || !selected || !open {
+		t.Fatal("pointing changed menu or selection state")
+	}
+}
 
 func TestMenuGlyphPointerAndKeyboardShareHighlightAndSettle(t *testing.T) {
 	for _, dark := range []bool{false, true} {

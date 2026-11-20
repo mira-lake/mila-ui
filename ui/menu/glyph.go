@@ -1,12 +1,16 @@
 package menu
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
 
 // menuGlyph keeps the sharp stroke above a small, decorative halo. Only the
-// highlighted native row mounts the blurred copy; no animation schedules frames.
+// highlighted native row mounts the blurred copy in light and dark. No animation
+// schedules frames.
 func menuGlyph(c *ui.Context, icon *ui.SVG, size float32, ink ui.Color, highlighted bool) {
 	ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Children(func() {
-		if highlighted {
+		if highlighted && theme.ModeOf(c.Theme()) != theme.AppearanceBlack {
 			opacity := float32(.10)
 			if c.Theme().Dark {
 				opacity = .24

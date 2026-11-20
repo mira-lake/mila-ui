@@ -2,6 +2,7 @@ package picker
 
 import (
 	"fmt"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -145,7 +146,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 			c.Key("value-chip")
 			chip := ui.Row(c).MinWidth(0).Grow(1).Height(button.Medium.Height() - 2).AlignItems(ui.Center).Radius(4)
 			if len(*multiple) > 0 {
-				chip.Background(c.Theme().SurfacePressed)
+				styleSelectChip(c, chip)
 			}
 			chip.Children(buildValue)
 		}
@@ -390,7 +391,7 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 		})
 		row.PaddingStart(12 + min(treeMaxIndent, treeIndent*float32(depth))).AccessSelected(selected == n.ID)
 		if !blocked && (row.Hovered() || row.FocusVisible()) {
-			row.Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
+			selectAccentHighlight(c.Theme(), row)
 		}
 		row.OnClick(func() {
 			if !blocked {

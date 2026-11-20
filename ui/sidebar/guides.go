@@ -1,6 +1,9 @@
 package sidebar
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
 
 const (
 	connectedIndent     float32 = 40
@@ -25,6 +28,12 @@ type guideHandlePoolKey uint64
 
 func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive bool) ui.Color {
 	t := c.Theme()
+	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
+		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(8).Radius(6).Background(ui.Transparent)
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		styleBlackNavigationRow(c, row, 6, interactive, false)
+		return ui.Transparent
+	}
 	fill := ui.Transparent
 	switch {
 	case interactive && row.Pressed():
@@ -32,8 +41,6 @@ func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32,
 	case interactive && row.Hovered():
 		fill = t.SurfaceHover.Alpha(.55)
 	}
-	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
-		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(8).Radius(6).Background(ui.Transparent)
 	if fill.A != 0 {
 		row.Draw(func(p *ui.Painter, r ui.Rect) { p.Fill(r, fill, 6) })
 	}

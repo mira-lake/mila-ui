@@ -1,11 +1,12 @@
 package picker
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
 )
 
 // SearchOption is a local directory entry. ID must be nonempty and unique;
@@ -49,6 +50,16 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 		cb.SetOpen(false)
 	}
 	t := c.Theme()
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		in.Background(t.Background).FocusRing(false)
+		if !disabled {
+			if in.Focused() {
+				in.BorderColor(t.Text)
+			} else if in.Hovered() {
+				in.BorderColor(t.TextMuted)
+			}
+		}
+	}
 	width, height := c.Size()
 	cb.Popup(func(panel ui.Element) {
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Width(min(480, width-40)).Padding(4).Radius(t.Radius).Border(1, t.Border)
@@ -95,7 +106,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					}
 					item := cb.Item(option.ID).Padding(8, 12).Radius(t.Radius).Label(option.Label)
 					if item.Highlighted() {
-						item.Background(t.Accent).TextColor(t.AccentText)
+						selectAccentHighlight(t, item)
 					}
 					item.Children(func() {
 						ui.Column(c).MinWidth(0).Grow(1).Gap(theme.SpaceMicro).Children(func() {
