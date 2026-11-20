@@ -558,6 +558,19 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
+	var previousBottom float32
+	for _, title := range []string{"Interactive example", "State controls", "WorkingBar settings", "Usage"} {
+		heading, ok := tt.AccessByRole(ui.RoleHeading, title)
+		if !ok || heading.Bounds.Y < previousBottom {
+			t.Fatalf("Composer-06 section %q is missing or out of order: %v", title, heading.Bounds)
+		}
+		previousBottom = heading.Bounds.Y + heading.Bounds.H
+	}
+	code, ok := tt.AccessByRole(ui.RoleButton, "Copy code: Top Utility Rail & Quick Controls")
+	if !ok || code.Bounds.Y < previousBottom {
+		t.Fatal("Composer-06 usage code must follow the WorkingBar settings")
+	}
+
 	clickOriginalSize(t, tt, "Details")
 	if !tt.HasText("Token breakdown") || !tt.HasText("Cache hit rate") {
 		t.Fatal("the narrow WorkingBar lost its full round details")

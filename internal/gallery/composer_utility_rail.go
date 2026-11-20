@@ -724,7 +724,6 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 	locale := c.Locale()
 	d.seed(locale)
 	d.WorkingSettings.model, d.WorkingSettings.effort = d.Model, d.Effort
-	t := c.Theme()
 
 	status := composer.StatusIdle
 	if _, running := d.workingExecution(); running {
@@ -735,7 +734,7 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 		minLines, maxLines = 2, 4
 	}
 
-	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(720).Gap(14)
+	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(720)
 	stage.Children(func() {
 		c.Key("composer-utility-rail-live")
 		composer.Composer(c, &d.Composer, composer.Options{
@@ -780,61 +779,61 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 				d.LastDetail = composerOrchCopy(locale, "FeedbackStop")
 			},
 		})
+	})
+}
 
-		if !compactPreview {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
-				// Goal & background task simulation controls
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
-					c.Key("rail-goal-seg")
-					segmented.Segmented(c, &d.GoalStatusKey, []segmented.SegmentOption{
-						{ID: "inactive", Label: composerRailCopy(locale, "GoalOff")},
-						{ID: "active", Label: composerRailCopy(locale, "GoalActive")},
-						{ID: "paused", Label: composerRailCopy(locale, "GoalPaused")},
-						{ID: "completed", Label: composerRailCopy(locale, "GoalDone")},
-					}, segmented.SegmentedOptions{})
+func renderComposerUtilityRailControls(c *ui.Context, d *composerUtilityRailDemo) {
+	locale := c.Locale()
+	t := c.Theme()
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(720).Gap(14).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
+			c.Key("rail-goal-seg")
+			segmented.Segmented(c, &d.GoalStatusKey, []segmented.SegmentOption{
+				{ID: "inactive", Label: composerRailCopy(locale, "GoalOff")},
+				{ID: "active", Label: composerRailCopy(locale, "GoalActive")},
+				{ID: "paused", Label: composerRailCopy(locale, "GoalPaused")},
+				{ID: "completed", Label: composerRailCopy(locale, "GoalDone")},
+			}, segmented.SegmentedOptions{})
 
-					c.Key("rail-add-task")
-					button.Button(c, composerRailCopy(locale, "BtnAddTask"), button.ButtonOptions{
-						Icon:  icons.Plus(),
-						Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
-					}).OnClick(func() {
-						d.TaskSeq++
-						id := fmt.Sprintf("task-%d", d.TaskSeq)
-						d.Tasks = append([]taskmonitor.Task{{
-							ID:      id,
-							Title:   galleryText(locale, "composerRailAddedTaskTitle", map[string]any{"n": fmt.Sprint(d.TaskSeq)}),
-							Kind:    taskmonitor.TaskCommand,
-							Status:  taskmonitor.TaskRunning,
-							Elapsed: "0.4s",
-							Summary: composerRailCopy(locale, "AddedTaskSummary"),
-							CanStop: true,
-							CanOpen: true,
-						}}, d.Tasks...)
-						d.LastAction = "task-add"
-						d.LastDetail = galleryText(locale, "composerRailFeedbackTaskAdd", map[string]any{"n": fmt.Sprint(d.TaskSeq)})
-					})
-
-					c.Key("rail-reset")
-					button.Button(c, composerOrchCopy(locale, "BtnReset"), button.ButtonOptions{
-						Icon:  icons.RotateCcw(),
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(func() {
-						d.resetDemo(locale)
-					})
-				})
-
-				// Shared sidebar panel mirror (proves same Tasks model works in C1/B2 ExpandableCard)
-				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, composerRailCopy(locale, "SidebarMirrorHeading")).
-						FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-					c.Key("rail-sidebar-panel")
-					taskmonitor.Panel(c, &d.TasksSidebar, d.taskMonitorOptions(locale, true))
-				})
-
-				ui.Text(c, d.feedback(locale)).Role(ui.RoleStatus).
-					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+			c.Key("rail-add-task")
+			button.Button(c, composerRailCopy(locale, "BtnAddTask"), button.ButtonOptions{
+				Icon:  icons.Plus(),
+				Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+			}).OnClick(func() {
+				d.TaskSeq++
+				id := fmt.Sprintf("task-%d", d.TaskSeq)
+				d.Tasks = append([]taskmonitor.Task{{
+					ID:      id,
+					Title:   galleryText(locale, "composerRailAddedTaskTitle", map[string]any{"n": fmt.Sprint(d.TaskSeq)}),
+					Kind:    taskmonitor.TaskCommand,
+					Status:  taskmonitor.TaskRunning,
+					Elapsed: "0.4s",
+					Summary: composerRailCopy(locale, "AddedTaskSummary"),
+					CanStop: true,
+					CanOpen: true,
+				}}, d.Tasks...)
+				d.LastAction = "task-add"
+				d.LastDetail = galleryText(locale, "composerRailFeedbackTaskAdd", map[string]any{"n": fmt.Sprint(d.TaskSeq)})
 			})
-		}
+
+			c.Key("rail-reset")
+			button.Button(c, composerOrchCopy(locale, "BtnReset"), button.ButtonOptions{
+				Icon:  icons.RotateCcw(),
+				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+			}).OnClick(func() {
+				d.resetDemo(locale)
+			})
+		})
+
+		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+			ui.Text(c, composerRailCopy(locale, "SidebarMirrorHeading")).
+				FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+			c.Key("rail-sidebar-panel")
+			taskmonitor.Panel(c, &d.TasksSidebar, d.taskMonitorOptions(locale, true))
+		})
+
+		ui.Text(c, d.feedback(locale)).Role(ui.RoleStatus).
+			FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 	})
 }
 
@@ -876,22 +875,25 @@ func (s *State) composerUtilityRailSections() []documentSection {
 		d = &s.Composers.UtilityRailModule
 	}
 	d.seed(s.locale)
-	return []documentSection{
-		{ID: "usage", Title: composerRailCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			code := ""
+	sections := []documentSection{
+		{ID: "preview", Title: galleryText(s.locale, "documentSections01"), Body: func(c *ui.Context, _ float32) {
 			if !s.Browser.ModuleStageOnly {
-				code = d.source()
 				ui.Text(c, composerRailCopy(c.Locale(), "Description")).
 					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
-				ID:    composerUtilityRailID,
-				Label: composerRailCopy(c.Locale(), "Title"),
-				Code:  code,
+				ID: composerUtilityRailID,
 				Preview: func() {
 					renderComposerUtilityRail(c, d, false)
 				},
 			})
+		}},
+		{ID: "state-controls", Title: composerRailCopy(s.locale, "ControlsHeading"), Body: func(c *ui.Context, _ float32) {
+			if s.Browser.ModuleStageOnly {
+				ui.Text(c, composerRailCopy(c.Locale(), "ControlsHeading")).Role(ui.RoleHeading).
+					FontSize(theme.FontSection).FontWeight(600)
+			}
+			renderComposerUtilityRailControls(c, d)
 		}},
 		{ID: "working-settings", Title: composerRailCopy(s.locale, "WorkingHeading"), Body: func(c *ui.Context, _ float32) {
 			if s.Browser.ModuleStageOnly {
@@ -901,6 +903,16 @@ func (s *State) composerUtilityRailSections() []documentSection {
 			d.WorkingSettings.render(c, &d.composerTopTray)
 		}},
 	}
+	if s.Browser.ModuleStageOnly {
+		return sections
+	}
+	return append(sections, documentSection{
+		ID:    "usage",
+		Title: galleryText(s.locale, "documentSections02"),
+		Body: func(c *ui.Context, _ float32) {
+			s.documentCode(c, composerUtilityRailID, composerRailCopy(c.Locale(), "Title"), d.source())
+		},
+	})
 }
 
 func composerUtilityRailCatalogEntry() CatalogEntry {
