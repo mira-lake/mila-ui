@@ -177,7 +177,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 			focusVisible, focusedLeaf, focusedDisabled := false, false, false
 			rowCount := 0
 
-			rowGap := float32(theme.SpaceMicro)
+			rowGap := float32(2)
 			if o.TreeGuides {
 				rowGap = 0
 			}
@@ -232,9 +232,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 
 						selected := n.ID == o.SelectedID && n.isDestination()
 						activeBranch := branch && !selected && (!topSection || o.TreeGuides) && sidebarContainsDestination(n.Children, o.SelectedID)
-						row.Level(depth + 1).Disabled(n.Disabled).Selected(selected)
+						row.Level(depth + 1).Disabled(rowDisabled).Selected(selected)
 						if !o.TreeGuides {
-							row = styleNavigationRow(c, row, 0, selected, topSection).Padding(0, 10).PaddingStart(10 + indent)
+							row = styleNavigationRow(c, row, indent, selected, topSection).Padding(0, 12).PaddingStart(12 + indent)
 						}
 						if o.Trailing != nil {
 							row.Label(n.Label)
@@ -242,19 +242,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 
 						if topSection {
 							if above {
-								row.Margin(14, 0, 2, 0)
+								row.Margin(12, 0, 2, 0)
 							}
-							if black && !n.Fixed {
-								// Keep the chapter's content inset without boxing idle rows.
-								row.Border(1, ui.Transparent)
-							} else if n.Fixed {
+							if n.Fixed {
 								row.Background(ui.Transparent)
-							} else if selected {
-								row.Background(t.Accent.Alpha(.14)).BorderWidth(1).BorderColor(t.Border.Alpha(.55))
-							} else if row.Hovered() {
-								row.Background(t.SurfaceHover).BorderWidth(1).BorderColor(t.Border.Alpha(.85))
-							} else {
-								row.Background(t.Surface).BorderWidth(1).BorderColor(t.Border.Alpha(.55))
 							}
 						} else {
 							if branch && n.Section && above && !o.TreeGuides {
@@ -371,17 +362,21 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							focusedDisabled = rowDisabled
 						}
 
-						hovered := row.Hovered()
+						hovered := row.Hovered() && !rowDisabled
 						row.Children(func() {
 							if topSection {
 								barColor := p.Brand
-								height := float32(16)
+								height := float32(14)
+								barRadius := float32(1.5)
 								if black && selected && !o.TreeGuides {
-									barColor, height = t.Text, 20
+									barColor, height, barRadius = t.Text, 18, 0
 								} else if n.Fixed {
 									barColor = p.Muted
 								}
-								ui.Box(c).Size(3, height).Radius(2).Shrink(0).Background(barColor).AccessHidden(true)
+								if rowDisabled {
+									barColor = barColor.Alpha(.42)
+								}
+								ui.Box(c).Size(3, height).Radius(barRadius).Shrink(0).Background(barColor).AccessHidden(true)
 							}
 
 							if n.Icon != nil {
@@ -391,6 +386,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 									iconColor = t.Danger
 								case selected:
 									iconColor = theme.EmphasisColor(c, t.Accent)
+									if !o.TreeGuides && !black {
+										iconColor = iconColor.Mix(t.Text, .35)
+									}
 									if o.NeutralSelection || black {
 										iconColor = t.Text
 									}
@@ -402,13 +400,16 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								if n.IconColor.A > 0 && !n.Danger {
 									iconColor = n.IconColor
 								}
+								if rowDisabled {
+									iconColor = iconColor.Alpha(.42)
+								}
 								if n.IconBadge != nil {
 									bo := *n.IconBadge
 									bo.Size = badge.BadgeSmall
 									bo.Decorative = true
 									bo.Disabled = bo.Disabled || rowDisabled
 									if bo.CutoutColor.A == 0 && !bo.NoCutout {
-										bo.CutoutColor = sidebarRowCutout(t, topSection, n.Fixed, selected, hovered)
+										bo.CutoutColor = sidebarRowCutout(t, n.Fixed, selected, hovered)
 										if o.TreeGuides {
 											bo.CutoutColor = t.Background.Mix(connectedFill.Alpha(1), float32(connectedFill.A)/255)
 										}
@@ -432,7 +433,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 							switch {
 							case topSection:
-								fontSize = 15
+								fontSize = theme.FontBody
 								fontWeight = 600
 								textColor = t.Text
 								if n.Fixed {
@@ -443,7 +444,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								textColor = theme.EmphasisColor(c, t.Accent)
 								if !o.TreeGuides && !black {
 									// Move the fill accent toward readable text ink on the tinted row.
-									textColor = textColor.Mix(t.Text, .34)
+									textColor = textColor.Mix(t.Text, .42)
 								}
 								if o.NeutralSelection || black {
 									textColor = t.Text
@@ -458,6 +459,13 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								}
 							case depth == 0:
 								textColor = p.Secondary
+								if hovered {
+									textColor = t.Text
+								}
+							default:
+								if hovered {
+									textColor = t.Text
+								}
 							}
 							if o.TreeGuides && branch && depth == 0 {
 								fontSize, fontWeight = 15, 600
@@ -468,6 +476,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 							if n.Danger {
 								textColor = t.Danger
+							}
+							if rowDisabled {
+								textColor = textColor.Alpha(.42)
 							}
 							if command {
 								fontSize = theme.FontCaption
@@ -504,10 +515,32 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								badge.Badge(c, bo)
 							}
 							if n.Badge != "" {
-								ui.Text(c, n.Badge).FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+								badgeColor := t.TextMuted
+								if selected {
+									badgeColor = p.Secondary
+								}
+								if rowDisabled {
+									badgeColor = badgeColor.Alpha(.42)
+								}
+								ui.Text(c, n.Badge).FontSize(11.5).FontFeatures("tnum").TextColor(badgeColor).Shrink(0).AccessHidden(true)
 							}
 							if n.Status != "" {
-								ui.Text(c, n.Status).FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0).SingleLine().AccessHidden(true)
+								statusText := theme.EmphasisColor(c, t.Accent).Mix(t.Text, .25)
+								statusBg := t.Accent.Alpha(.12)
+								if black {
+									statusText = p.Secondary
+									statusBg = t.Background
+								}
+								if rowDisabled {
+									statusText = statusText.Alpha(.42)
+								}
+								chip := ui.Box(c).Height(18).Padding(0, 6).Radius(4).Shrink(0).Center().Background(statusBg).AccessHidden(true)
+								if black {
+									chip.Border(1, t.Border.Alpha(.75))
+								}
+								chip.Children(func() {
+									ui.Text(c, n.Status).FontSize(11).FontWeight(500).TextColor(statusText).SingleLine().AccessHidden(true)
+								})
 							}
 							if o.Trailing != nil {
 								o.Trailing(c, n.ID, row)
@@ -526,6 +559,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								if topSection || hovered || row.FocusVisible() {
 									chevronColor = p.Secondary
 								}
+								if rowDisabled {
+									chevronColor = chevronColor.Alpha(.42)
+								}
 								if n.Selectable {
 									c.Key("disclosure")
 									ui.Box(c).Size(24, 24).Margin(0, -4, 0, -2).Shrink(0).Center().Radius(t.Radius).AccessHidden(true).OnClick(func() {
@@ -543,20 +579,38 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 						})
 
-						step := float32(14)
-						switch {
-						case o.TreeGuides:
-							step = connectedIndent
-						default:
-							// Count the parent's decorations before the next title inset.
-							if n.Icon != nil {
-								step += theme.IconDefault + sidebarRowGap
-							}
+						var childIndent float32
+						if o.TreeGuides {
+							childIndent = indent + connectedIndent
+						} else {
+							titleStart := indent
 							if topSection {
-								step += 3 + sidebarRowGap
+								titleStart += 3 + sidebarRowGap
+							}
+							if n.Icon != nil {
+								titleStart += theme.IconDefault + sidebarRowGap
+							}
+							childLeafIcon := false
+							for j := range n.Children {
+								if n.Children[j].Children == nil && n.Children[j].Icon != nil {
+									childLeafIcon = true
+									break
+								}
+							}
+							allChildIcons := len(n.Children) > 0
+							for j := range n.Children {
+								hasSlot := n.Children[j].Icon != nil || (n.Children[j].Children == nil && childLeafIcon)
+								if !hasSlot {
+									allChildIcons = false
+									break
+								}
+							}
+							if allChildIcons {
+								childIndent = max(indent+14, titleStart)
+							} else {
+								childIndent = max(indent+14, titleStart+12)
 							}
 						}
-						childIndent := indent + step
 						var group ui.Element
 						if collapsible && !rowDisabled {
 							group = part.Group(func() { build(n.Children, depth+1, childIndent, false, guideIndex) })
@@ -641,27 +695,32 @@ type sidebarTitleMeasurement struct {
 
 const sidebarRowGap = 8
 
-// StyleNavigationRow gives sidebar destinations and tree rows a shared 40-DIP
+// StyleNavigationRow gives sidebar destinations and tree rows a shared 34-DIP
 // full-width hit/hover/selection geometry. Apply before adding row content.
 func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element {
-	return styleNavigationRow(c, row, depth, selected, false)
+	return styleNavigationRow(c, row, 16*float32(depth), selected, false)
 }
 
-func styleNavigationRow(c *ui.Context, row ui.Element, depth int, selected, hasChapterMark bool) ui.Element {
+func styleNavigationRow(c *ui.Context, row ui.Element, indent float32, selected, hasChapterMark bool) ui.Element {
 	t := c.Theme()
-	row.FillWidth().MinWidth(0).Height(40).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + 16*float32(depth)).Gap(sidebarRowGap).Radius(t.Radius).Selected(selected)
+	interactive := !row.IsDisabled()
+	row.FillWidth().MinWidth(0).Height(34).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + indent).Gap(sidebarRowGap).Radius(t.Radius).Selected(selected)
 	if theme.ModeOf(t) == theme.AppearanceBlack {
 		row.Background(ui.Transparent)
 		if selected {
 			row.TextColor(t.Text)
 		}
-		styleBlackNavigationRow(c, row, t.Radius, !row.IsDisabled(), selected && !hasChapterMark)
+		styleBlackNavigationRow(c, row, t.Radius, indent, interactive, selected && !hasChapterMark)
 		return row
 	}
 	if selected {
-		row.Background(t.Accent.Alpha(.14)).TextColor(theme.EmphasisColor(c, t.Accent))
-	} else if row.Hovered() {
-		row.Background(t.SurfaceHover)
+		fill := t.Accent.Alpha(.11)
+		if interactive && row.Hovered() {
+			fill = t.Accent.Alpha(.15)
+		}
+		row.Background(fill).TextColor(theme.EmphasisColor(c, t.Accent))
+	} else if interactive && row.Hovered() {
+		row.Background(t.SurfaceHover.Alpha(.72))
 	}
 	if row.FocusVisible() {
 		row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.Focus, t.Radius, 1) })
@@ -669,16 +728,16 @@ func styleNavigationRow(c *ui.Context, row ui.Element, depth int, selected, hasC
 	return row
 }
 
-func styleBlackNavigationRow(c *ui.Context, row ui.Element, radius float32, interactive, selected bool) {
+func styleBlackNavigationRow(c *ui.Context, row ui.Element, radius, indent float32, interactive, selected bool) {
 	t := c.Theme()
 	if selected {
 		rtl := c.Direction() == ui.RightToLeft
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			x := r.X + 3
+			x := r.X + 3 + indent
 			if rtl {
-				x = r.X + r.W - 5
+				x = r.X + r.W - 5 - indent
 			}
-			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-16)/2, W: 2, H: 16}, t.Text, 1)
+			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 2, H: 14}, t.Text, 0)
 		})
 	}
 	var edge ui.Color
@@ -693,18 +752,14 @@ func styleBlackNavigationRow(c *ui.Context, row ui.Element, radius float32, inte
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
 }
 
-func sidebarRowCutout(t *ui.Theme, topSection, fixed, selected, hovered bool) ui.Color {
+func sidebarRowCutout(t *ui.Theme, fixed, selected, hovered bool) ui.Color {
 	switch {
 	case theme.ModeOf(t) == theme.AppearanceBlack:
 		return t.Background
-	case topSection && !fixed && !selected && hovered:
-		return t.SurfaceHover
-	case topSection && !fixed && !selected:
-		return t.Surface
 	case selected:
-		return t.Background.Mix(t.Accent, .14)
+		return t.Background.Mix(t.Accent, .11)
 	case hovered && !fixed:
-		return t.SurfaceHover
+		return t.Background.Mix(t.SurfaceHover, .72)
 	default:
 		return t.Background
 	}

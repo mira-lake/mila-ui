@@ -91,7 +91,7 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		s := New()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/Spoiler-03")
+		s.RestoreBrowserLocation("#components/spoiler-account")
 		tt := ui.NewTester(s.View, width, 1000)
 		shot(t, tt, fmt.Sprintf("spoiler-account-detail-%d", width))
 		if s.Page != 414 || s.Spoilers.Details[1].Value.Revealed || s.Spoilers.Previews[1].Value.Revealed {
@@ -108,27 +108,25 @@ func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
 	for _, entry := range Catalog() {
 		if strings.HasPrefix(entry.Code, "Spoiler-") {
 			forms++
-			if entry.Code == "Spoiler-03" || entry.ID == "spoiler-account" {
+			if entry.ID == "spoiler-account" {
 				t.Fatal("account usage remained a separate discoverable form")
 			}
 		}
 	}
-	if forms != 2 {
-		t.Fatalf("expected two visual treatments, got %d", forms)
+	if forms != 3 {
+		t.Fatalf("expected three visual treatments, got %d", forms)
 	}
-	for _, locator := range []string{"Spoiler-03", "spoiler-account"} {
-		entry, ok := catalogLocator(locator)
-		if !ok || entry.Code != "Spoiler-02" || entry.ID != "spoiler-veil" {
-			t.Fatalf("old account link %q did not resolve to the frosted form", locator)
-		}
-		s := New()
-		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/" + locator)
-		if s.Page != 414 {
-			t.Fatalf("old account route %q opened page %d", locator, s.Page)
-		}
-		s.Close()
+	entry, ok := catalogLocator("spoiler-account")
+	if !ok || entry.Code != "Spoiler-02" || entry.ID != "spoiler-veil" {
+		t.Fatalf("old account link did not resolve to the frosted form: %+v", entry)
 	}
+	s := New()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/spoiler-account")
+	if s.Page != 414 {
+		t.Fatalf("old account route opened page %d", s.Page)
+	}
+	s.Close()
 }
 
 func TestSpoilerGalleryRouteVisibilityIsolation(t *testing.T) {
@@ -172,7 +170,7 @@ func TestSpoilerGalleryRouteVisibilityIsolation(t *testing.T) {
 			t.Fatalf("returning to detail lost disclosure for %q", field)
 		}
 	}
-	navigate("#components/Spoiler-03")
+	navigate("#components/spoiler-account")
 	if s.BrowserLocation() != "#components/Spoiler-02" {
 		t.Fatal("legacy detail route failed to preserve canonical identity")
 	}

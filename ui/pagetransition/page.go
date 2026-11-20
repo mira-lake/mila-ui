@@ -14,7 +14,7 @@ const (
 	Fade Effect = iota
 	// Slide moves the new page in from the side the navigation came from
 	// while the old page leaves the other way, for drilling into a detail or
-	// coming back. The pages overlap for the length of the motion.
+	// coming back. The pages overlap without fading.
 	Slide
 	// Rise lifts the new page into place while the old page fades out, for a
 	// top-level navigation change. Pages do not overlap.
@@ -94,11 +94,11 @@ func Region(c *ui.Context, page any, o Options, body func()) ui.Element {
 		state.layerKey = !state.layerKey
 	}
 	state.page = page
-	motion := transition(effect, slideSign(o.Direction, c.Direction()))
+	motion := transition(effect, o.Direction, c.Direction())
 	root.Children(func() {
 		layer := ui.Column(c.Key(state.layerKey)).Fill().MinWidth(0).MinHeight(0)
 		if motion.Exit != nil {
-			// The navigation action supplies the exit direction for this swap.
+			// The current navigation action supplies the outgoing motion.
 			layer.ChildExit(*motion.Exit)
 		}
 		layer.Children(func() {

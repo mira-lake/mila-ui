@@ -169,3 +169,47 @@ func sidebarContrast(a, b color.RGBA) float64 {
 	la, lb := luminance(a), luminance(b)
 	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 }
+
+func TestBlackNestedSelectionMarkerAndOutlinedStatusChip(t *testing.T) {
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	nodes := []sidebar.SidebarNode{
+		{ID: "group", Label: "Components", Icon: icons.Boxes(), Expanded: true, Children: []sidebar.SidebarNode{
+			{ID: "actions", Label: "Actions", Icon: icons.MousePointer(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "buttons", Label: "Buttons"},
+				{ID: "menus", Label: "Menus", Status: "New"},
+			}},
+		}},
+		{ID: "archive", Label: "Archive", Disabled: true},
+		{ID: "files", Label: "Files"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(appearance)
+		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{SelectedID: "buttons"}).
+			Width(320).Height(280).Background(appearance.Background)
+	}, 340, 300)
+
+	selectedRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+	title, found := tt.Find("Buttons")
+	if !ok || !found || !selectedRow.Selected {
+		t.Fatal("missing nested selected destination")
+	}
+	img := tt.Image()
+	black := color.RGBA{0, 0, 0, 255}
+	marker := color.RGBA{appearance.Text.R, appearance.Text.G, appearance.Text.B, 255}
+	// Outer left wall stays black while the nested marker sits beside its own label.
+	if got := img.RGBAAt(int(selectedRow.Bounds.X+4), int(selectedRow.Bounds.Y+selectedRow.Bounds.H/2)); got != black {
+		t.Fatalf("nested OLED selection left a stray outer-wall bar: %v", got)
+	}
+	nearTitleX := int(title.X - 8)
+	if got := img.RGBAAt(nearTitleX, int(selectedRow.Bounds.Y+selectedRow.Bounds.H/2)); got != marker {
+		t.Fatalf("nested OLED selection marker missing beside title at x=%d: got %v, want %v", nearTitleX, got, marker)
+	}
+
+	statusBox, ok := tt.Find("New")
+	if !ok {
+		t.Fatal("missing status label")
+	}
+	if got := img.RGBAAt(int(statusBox.X-2), int(statusBox.Y+statusBox.H/2)); got != black {
+		t.Fatalf("OLED status chip interior is not pure black: %v", got)
+	}
+}
