@@ -731,6 +731,10 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		ContentPadding:           [4]float32{16, 12, 16, 12},
 		Scroll:                   &s.NavScroll,
 		OnSelect: func(id string) {
+			if id == target {
+				b.NavigationOpen = false
+				return
+			}
 			b.NavigationSelected = id
 			switch {
 			case id == "catalog-overview":

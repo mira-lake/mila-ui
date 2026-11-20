@@ -73,9 +73,9 @@ type SidebarOptions struct {
 	// NeutralSelection uses normal foreground ink for the selected title and
 	// icon, retaining selected weight, native semantics and focus treatment.
 	NeutralSelection bool
-	// SeparateBranchDisclosure makes selectable branch rows navigate without
-	// changing disclosure. Re-activating the selected branch leaves it open
-	// or closed as it was; the chevron and tree arrow keys still work.
+	// SeparateBranchDisclosure sends each selectable branch activation to
+	// OnSelect, including the current branch. Only its chevron and tree
+	// arrow keys change disclosure.
 	SeparateBranchDisclosure bool
 	// HideDisclosure omits the chevron while preserving the configured
 	// row activation and native tree keyboard navigation. The trailing slot
@@ -329,7 +329,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 									return
 								}
 								if n.Selectable && o.SeparateBranchDisclosure {
-									if n.ID != o.SelectedID && o.OnSelect != nil {
+									if o.OnSelect != nil {
 										o.OnSelect(n.ID)
 									}
 								} else if n.Selectable {
