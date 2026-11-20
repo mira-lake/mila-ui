@@ -41182,6 +41182,30 @@ func (msgs Messages) ComposerRailConfigHeading() string {
 	return Catalog.Format(msgs.locale, "composerRailConfigHeading", nil)
 }
 
+// ComposerRailModeOff returns a localized message.
+func ComposerRailModeOff() string { return In(i18n.Locale()).ComposerRailModeOff() }
+
+// ComposerRailModeOff returns a localized message.
+func (msgs Messages) ComposerRailModeOff() string {
+	return Catalog.Format(msgs.locale, "composerRailModeOff", nil)
+}
+
+// ComposerRailModeAuto returns a localized message.
+func ComposerRailModeAuto() string { return In(i18n.Locale()).ComposerRailModeAuto() }
+
+// ComposerRailModeAuto returns a localized message.
+func (msgs Messages) ComposerRailModeAuto() string {
+	return Catalog.Format(msgs.locale, "composerRailModeAuto", nil)
+}
+
+// ComposerRailModeAlways returns a localized message.
+func ComposerRailModeAlways() string { return In(i18n.Locale()).ComposerRailModeAlways() }
+
+// ComposerRailModeAlways returns a localized message.
+func (msgs Messages) ComposerRailModeAlways() string {
+	return Catalog.Format(msgs.locale, "composerRailModeAlways", nil)
+}
+
 // ComposerRailSidebarMirrorHeading returns a localized message.
 func ComposerRailSidebarMirrorHeading() string {
 	return In(i18n.Locale()).ComposerRailSidebarMirrorHeading()

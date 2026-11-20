@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -51,19 +50,20 @@ func (s *GoalState) Close() {
 // transitions stay host-owned; GoalPopover only presents the active goal and
 // emits pause, resume, cancel, or clear intents.
 type GoalOptions struct {
-	Status       GoalStatus
-	Title        string
-	Summary      string
-	Elapsed      string
-	Rounds       string
-	Usage        string
-	BudgetRatio  float64
-	Appearance   *theme.Appearance
-	ReduceMotion bool
-	OnPause      func()
-	OnResume     func()
-	OnCancel     func()
-	OnClear      func()
+	Status           GoalStatus
+	ShowWhenInactive bool
+	Title            string
+	Summary          string
+	Elapsed          string
+	Rounds           string
+	Usage            string
+	BudgetRatio      float64
+	Appearance       *theme.Appearance
+	ReduceMotion     bool
+	OnPause          func()
+	OnResume         func()
+	OnCancel         func()
+	OnClear          func()
 }
 
 type goalPopoverMount struct{ state *GoalState }
@@ -74,11 +74,12 @@ func (m *goalPopoverMount) Close() error {
 	return nil
 }
 
-// GoalPopover renders a compact ghost status pill and upward control popover
-// for an active, paused, completed, or stopped /goal run. When state is nil or
-// o.Status is GoalInactive, GoalPopover collapses Open and emits no element.
+// GoalPopover renders a calm, non-spinning status pill and upward control
+// popover for an active, paused, completed, or stopped /goal run. When state is
+// nil or o.Status is GoalInactive with ShowWhenInactive false, GoalPopover
+// collapses Open and emits no element.
 func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
-	if state == nil || o.Status == GoalInactive {
+	if state == nil || (o.Status == GoalInactive && !o.ShowWhenInactive) {
 		if state != nil {
 			state.Open = false
 		}
@@ -86,64 +87,75 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 	}
 
 	t := c.Theme()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	goalLabel := i18n.Text(c, "composerGoalLabel", nil)
 	statusText := goalStatusLabel(c, o.Status)
 	accentCol := goalStatusColor(t, o.Status)
 	title := strings.TrimSpace(o.Title)
 	desc := statusText
 	if title != "" {
-		desc = statusText + " · " + title
+		if desc != "" {
+			desc = desc + " · " + title
+		} else {
+			desc = title
+		}
 	}
 
 	trigger := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: o.ReduceMotion,
-	}).Bind(&state.trigger).Height(26).MinHeight(26).Padding(0, 7).Gap(5).
-		FontFeatures("tnum").Label(goalLabel).Description(desc).
-		HasPopup(ui.PopupDialog).Expanded(state.Open)
+	}).Bind(&state.trigger).Height(24).MinHeight(24).Padding(0, 6).Gap(4).
+		FontFeatures("tnum").Label(goalLabel).Description(desc)
+
+	if o.Status != GoalInactive {
+		trigger.HasPopup(ui.PopupDialog).Expanded(state.Open)
+	}
 
 	if o.Status == GoalActive {
-		trigger.Border(1, t.Accent.Alpha(.28)).Background(t.Accent.Alpha(.08))
+		trigger.Border(1, accentCol.Alpha(.26)).Background(accentCol.Alpha(.09))
 		if trigger.Hovered() || state.Open {
-			trigger.Border(1, t.Accent.Alpha(.48)).Background(t.Accent.Alpha(.14))
+			trigger.Border(1, accentCol.Alpha(.44)).Background(accentCol.Alpha(.15))
 		}
 	} else if o.Status == GoalPaused {
-		trigger.Border(1, t.Warning.Alpha(.30)).Background(t.Warning.Alpha(.07))
+		trigger.Border(1, t.Warning.Alpha(.28)).Background(t.Warning.Alpha(.08))
 		if trigger.Hovered() || state.Open {
-			trigger.Border(1, t.Warning.Alpha(.48)).Background(t.Warning.Alpha(.13))
+			trigger.Border(1, t.Warning.Alpha(.46)).Background(t.Warning.Alpha(.14))
 		}
 	}
 
 	trigger.Children(func() {
+		// Static, calm lighting without spinning so WorkingBar stays the sole motion focal point.
 		switch o.Status {
 		case GoalActive:
 			c.Key("goal-active-indicator")
-			spinner.Spinner(c, spinner.Options{
-				Size:         spinner.XSmall,
-				Color:        accentCol,
-				ReduceMotion: reduced,
-			}).AccessHidden(true)
-			ui.Text(c, goalLabel).FontSize(theme.FontCaption).FontWeight(500).
+			ui.Icon(c, icons.Target()).Size(12, 12).TextColor(accentCol).AccessHidden(true)
+			ui.Text(c, goalLabel).FontSize(11).FontWeight(500).
 				TextColor(accentCol).SingleLine()
 		case GoalPaused:
 			c.Key("goal-paused-indicator")
 			ui.Icon(c, icons.Pause()).Size(11, 11).TextColor(accentCol).AccessHidden(true)
-			ui.Text(c, goalLabel).FontSize(theme.FontCaption).FontWeight(500).
+			ui.Text(c, goalLabel).FontSize(11).FontWeight(500).
 				TextColor(accentCol).SingleLine()
 		case GoalCompleted:
 			c.Key("goal-completed-indicator")
 			ui.Icon(c, icons.Check()).Size(12, 12).TextColor(accentCol).AccessHidden(true)
-			ui.Text(c, goalLabel).FontSize(theme.FontCaption).FontWeight(500).
+			ui.Text(c, goalLabel).FontSize(11).FontWeight(500).
 				TextColor(t.TextMuted).SingleLine()
+		case GoalInactive:
+			c.Key("goal-inactive-indicator")
+			ui.Icon(c, icons.Target()).Size(12, 12).TextColor(t.TextMuted.Alpha(.58)).AccessHidden(true)
 		default:
 			c.Key("goal-stopped-indicator")
 			ui.Icon(c, icons.Target()).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
-			ui.Text(c, goalLabel).FontSize(theme.FontCaption).FontWeight(500).
+			ui.Text(c, goalLabel).FontSize(11).FontWeight(500).
 				TextColor(t.TextMuted).SingleLine()
 		}
 	})
+
+	if o.Status == GoalInactive {
+		state.Open = false
+		return trigger
+	}
 
 	trigger.OnClick(func() { state.Open = !state.Open })
 	ui.Local(trigger, "goal-popover-mount", func() goalPopoverMount { return goalPopoverMount{state} })

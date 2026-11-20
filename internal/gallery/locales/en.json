@@ -4631,6 +4631,9 @@
   "composerRailGoalPaused": "Paused",
   "composerRailGoalDone": "Done",
   "composerRailBtnAddTask": "Add task",
-  "composerRailConfigHeading": "Top-right utility rail order & visibility (drag grip to reorder)",
+  "composerRailConfigHeading": "Top shoulder tray order & visibility (drag grip to reorder)",
+  "composerRailModeOff": "Off",
+  "composerRailModeAuto": "Auto",
+  "composerRailModeAlways": "Always",
   "composerRailSidebarMirrorHeading": "Shared sidebar panel (TaskMonitor-01 ExpandableCard, synced with top-right badge)"
 }

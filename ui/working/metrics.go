@@ -416,13 +416,23 @@ type WorkingBarOptions struct {
 	ReduceMotion    bool
 	// OrbPhase affects the orb and particle variants and does not infer the host status.
 	OrbPhase WorkingOrbPhase
+	// Docked renders the bar as a 32-DIP top shoulder tray with rounded top
+	// corners and no bottom border so it seats flush above a rounded composer card.
+	Docked bool
+	// Trailing renders optional host utility controls inside the trailing edge
+	// of the bar, sharing the same semantic surface and border transition.
+	Trailing func(*ui.Context)
 }
 
 // WorkingBar keeps status prioritized on the leading edge, hides overflowing
 // metric groups whole without horizontal scrolling, and anchors the fixed
 // Details control at the trailing edge.
 func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
-	slot := ui.Box(c).Height(36).Shrink(0).FillWidth().MinWidth(0)
+	barH := float32(36)
+	if o.Docked {
+		barH = 32
+	}
+	slot := ui.Box(c).Height(barH).Shrink(0).FillWidth().MinWidth(0)
 	if !o.Visible || o.Slot != o.Snapshot.Ref {
 		return slot
 	}
@@ -485,7 +495,12 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			t := root.AnimateTo("working-face-t", 1, anim)
 			displayed = face.from.mix(face.target, t)
 		}
-		root.Padding(0, 9).Radius(8).Background(displayed.surface).Border(1, displayed.border)
+		if o.Docked {
+			root.Padding(0, 10).Radius(10, 10, 0, 0).Background(displayed.surface).
+				BorderWidth(1, 1, 0, 1).BorderColor(displayed.border)
+		} else {
+			root.Padding(0, 9).Radius(8).Background(displayed.surface).Border(1, displayed.border)
+		}
 		if theme.Dark && displayed.sheen > 0 {
 			sheen := ui.RGBA(255, 255, 255, .045*displayed.sheen)
 			root.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -511,6 +526,13 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		workingStatusText(c, status, statusColor, running && o.AnimateActivity, thinking, motion && o.AnimateActivity && !o.Disconnected, len(o.Snapshot.Metrics) > 0, clock).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {
 			*open = false
+			if o.Trailing != nil {
+				ui.Spacer(c).MinWidth(4)
+				c.Key("working-trailing")
+				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
+					o.Trailing(c)
+				})
+			}
 			return
 		}
 		ids := o.IDs
@@ -572,6 +594,13 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			b := metricsDetailButton(c, open)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})
+		if o.Trailing != nil {
+			ui.Box(c).Width(1).Height(14).Shrink(0).Background(theme.Border.Mix(theme.Background, .35)).AccessHidden(true)
+			c.Key("working-trailing")
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
+				o.Trailing(c)
+			})
+		}
 	})
 }
 

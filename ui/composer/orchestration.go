@@ -659,7 +659,7 @@ func renderOrchestrationRail(
 			Background(t.SurfaceHover.Alpha(.38)).
 			Border(1, t.Border.Alpha(.48))
 	} else {
-		rail.Padding(0, 4, 0, 8).Margin(0, 0, 4, 0).Radius(8)
+		rail.Padding(0, 12, 0, 12).Margin(0, 0, 4, 0).Radius(8)
 	}
 
 	awake := inCard || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()

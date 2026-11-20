@@ -38,45 +38,43 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 	t := c.Theme()
 	title := resolveTitle(c, opts)
 	desc := triggerDescription(c, counts)
-	reduced := opts.ReduceMotion || c.Preferences().ReduceMotion
 
 	trigger := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: opts.ReduceMotion,
-	}).Bind(&state.trigger).Height(26).MinHeight(26).Padding(0, 7).Gap(5).
+	}).Bind(&state.trigger).Height(24).MinHeight(24).Padding(0, 6).Gap(4).
 		FontFeatures("tnum").Label(title).Description(desc).
 		HasPopup(ui.PopupDialog).Expanded(state.Open)
 
 	trigger.Children(func() {
+		// Quiet numeric badge: never spins in the trigger so WorkingBar
+		// remains the sole motion focal point in the top shoulder tray.
 		switch {
 		case counts.running > 0:
 			c.Key("trigger-running")
-			spinner.Spinner(c, spinner.Options{
-				Size:         spinner.XSmall,
-				Color:        t.Text,
-				ReduceMotion: reduced,
-			}).AccessHidden(true)
-			ui.Text(c, fmt.Sprint(counts.running)).FontSize(theme.FontCaption).FontWeight(500).
-				FontFeatures("tnum").TextColor(t.Text).SingleLine()
+			accent := t.Accent
+			if t.Dark {
+				accent = t.Accent.Mix(t.Text, .22)
+			}
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.Text.Alpha(.82)).AccessHidden(true)
+			renderCountBadge(c, counts.running, accent.Alpha(.15), accent)
 		case counts.failed > 0:
 			c.Key("trigger-failed")
-			statusDot(c, t.Danger)
-			ui.Text(c, fmt.Sprint(counts.failed)).FontSize(theme.FontCaption).FontWeight(500).
-				FontFeatures("tnum").TextColor(t.Danger).SingleLine()
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.Danger.Alpha(.85)).AccessHidden(true)
+			renderCountBadge(c, counts.failed, t.Danger.Alpha(.15), t.Danger)
 		case counts.waiting > 0:
 			c.Key("trigger-waiting")
-			statusDot(c, t.Warning)
-			ui.Text(c, fmt.Sprint(counts.waiting)).FontSize(theme.FontCaption).FontWeight(500).
-				FontFeatures("tnum").TextColor(t.Warning).SingleLine()
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.Warning.Alpha(.88)).AccessHidden(true)
+			renderCountBadge(c, counts.waiting, t.Warning.Alpha(.16), t.Warning)
 		case counts.total > 0:
 			c.Key("trigger-idle")
-			ui.Icon(c, icons.Activity()).Size(13, 13).TextColor(t.TextMuted).AccessHidden(true)
-			ui.Text(c, fmt.Sprint(counts.total)).FontSize(theme.FontCaption).FontFeatures("tnum").
-				TextColor(t.TextMuted).SingleLine()
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.TextMuted.Alpha(.78)).AccessHidden(true)
+			ui.Text(c, fmt.Sprint(counts.total)).FontSize(11).FontFeatures("tnum").
+				TextColor(t.TextMuted.Alpha(.82)).SingleLine()
 		default:
 			c.Key("trigger-empty")
-			ui.Icon(c, icons.Activity()).Size(13, 13).TextColor(t.TextMuted.Alpha(.65)).AccessHidden(true)
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.TextMuted.Alpha(.58)).AccessHidden(true)
 		}
 	})
 
@@ -315,5 +313,13 @@ func renderTaskFooter(c *ui.Context, opts Options, bordered bool) ui.Element {
 		}).Height(24).MinHeight(24).OnClick(func() {
 			opts.OnClearFinished()
 		})
+	})
+}
+
+func renderCountBadge(c *ui.Context, count int, bg, fg ui.Color) {
+	ui.Row(c).MinWidth(16).Height(16).Padding(0, 4).Radius(999).
+		AlignItems(ui.Center).Justify(ui.Center).Background(bg).Shrink(0).Children(func() {
+		ui.Text(c, fmt.Sprint(count)).FontSize(10).FontWeight(600).
+			FontFeatures("tnum").TextColor(fg).SingleLine()
 	})
 }

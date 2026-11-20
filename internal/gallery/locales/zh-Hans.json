@@ -8762,6 +8762,9 @@
   "composerRailGoalPaused": "已暂停",
   "composerRailGoalDone": "已完成",
   "composerRailBtnAddTask": "新增后台任务",
-  "composerRailConfigHeading": "右上角工具轨顺序与开关（拖拽手柄排序）",
+  "composerRailConfigHeading": "右上角工具轨顺序与显隐策略（拖拽手柄排序）",
+  "composerRailModeOff": "关闭",
+  "composerRailModeAuto": "自动",
+  "composerRailModeAlways": "常驻",
   "composerRailSidebarMirrorHeading": "同源侧栏面板（TaskMonitor-01 ExpandableCard，与右上角徽标双向同步）"
 }
