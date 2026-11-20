@@ -217,6 +217,32 @@ func TestCodeThemeOwnershipAndParentMutation(t *testing.T) {
 	}
 }
 
+func TestCodeSurfaceFollowsBlackWindowAndHonorsLocalOverrides(t *testing.T) {
+	parent := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack}).Theme
+	inset := themeui.PaletteFor(parent).Inset
+	if got := codeblock.CodeTheme(parent).Background; got != inset {
+		t.Errorf("standalone code theme background = %v, want OLED inset %v", got, inset)
+	}
+	var state codeblock.AppearanceState
+	for _, test := range []struct {
+		style codeblock.CodeStyle
+		mode  codeblock.CodeColorMode
+		want  ui.Color
+	}{
+		{codeblock.CodeStyleMila, codeblock.CodeColorAuto, inset},
+		{codeblock.CodeStyleMila, codeblock.CodeColorDark, themeui.Colors(true).Inset},
+		{codeblock.CodeStyleMila, codeblock.CodeColorLight, themeui.Colors(false).Inset},
+		{codeblock.CodeStyleClassic, codeblock.CodeColorAuto, ui.Hex("#1e1e1e")},
+		{codeblock.CodeStyleCatppuccin, codeblock.CodeColorAuto, ui.Hex("#1e1e2e")},
+		{codeblock.CodeStyleMila, codeblock.CodeColorAuto, inset},
+	} {
+		face, syntax := state.Resolve(parent, test.style, test.mode, nil)
+		if face.Background != test.want || syntax.Background != test.want {
+			t.Errorf("%s/%q chrome %v and syntax %v, want %v", test.style, test.mode, face.Background, syntax.Background, test.want)
+		}
+	}
+}
+
 func TestCodeAppearanceConsumersSwitchCustomTheme(t *testing.T) {
 	for _, name := range []string{"block", "editor", "diff"} {
 		t.Run(name, func(t *testing.T) {
