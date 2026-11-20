@@ -195,6 +195,9 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 				body.Background(ui.Transparent).FocusRing(false)
 				if body.Focused() {
 					chip.BorderColor(t.Focus)
+					if body.FocusVisible() && oledFocusWidth(t) > 1 {
+						chip.InsetShadow(0, 0, 0, oledFocusWidth(t)-1, t.Focus)
+					}
 				} else if body.Hovered() {
 					chip.BorderColor(t.TextMuted)
 				}

@@ -238,6 +238,15 @@ func neutralFace(t *ui.Theme, color ui.Color) ui.Color {
 	return color
 }
 
+// The default OLED outline is one DIP. Honor a stronger focus width requested
+// by the high-contrast appearance or the host.
+func oledFocusWidth(t *ui.Theme) float32 {
+	if t.FocusRingWidth > 2 {
+		return t.FocusRingWidth
+	}
+	return 1
+}
+
 // oledControl keeps neutral faces black and draws the interaction cue on the
 // existing element. Unframed rows keep an invisible edge at rest.
 func oledControl(t *ui.Theme, e ui.Element, framed, active bool) {
@@ -251,13 +260,15 @@ func oledControl(t *ui.Theme, e ui.Element, framed, active bool) {
 	if active || (!e.IsDisabled() && (e.Hovered() || e.Focused() || e.Pressed())) {
 		edge = t.TextMuted
 	}
+	width := float32(1)
 	if !e.IsDisabled() && e.FocusVisible() {
 		edge = t.Focus
+		width = oledFocusWidth(t)
 	}
 	e.Background(t.Background).BorderColor(ui.Transparent).FocusRing(false)
 	if edge.A != 0 {
 		// The inset supplies the single stroke for framed and borderless controls.
-		e.InsetShadow(0, 0, 0, 1, edge)
+		e.InsetShadow(0, 0, 0, width, edge)
 	}
 }
 

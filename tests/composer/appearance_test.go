@@ -133,6 +133,11 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 	if main, button := topEdgePixels(img, row.Bounds), topEdgePixels(img, pin.Bounds); main != 0 || button != 1 {
 		t.Errorf("pin focus edges: main=%d pin=%d, want 0 and 1", main, button)
 	}
+	appearance = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true})
+	tt.Frame()
+	if n := topEdgePixels(tt.Image(), pin.Bounds); n != 3 {
+		t.Errorf("high-contrast focus edge has %d bright pixels, want three", n)
+	}
 	tt.Key(0, ui.KeySpace)
 	if !state.IsActionPinned("folder") {
 		t.Error("Space on the pin did not pin the action")

@@ -179,6 +179,10 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 		t.Scrollbar = t.TextMuted
 		t.FocusRingWidth = 3
 	}
+	if o.Mode == AppearanceBlack {
+		// Native tooltips and toasts otherwise invert the window text and canvas.
+		t.Inverse, t.InverseText = t.Background, t.Text
+	}
 	alpha := o.OverlayOpacity
 	if alpha == 0 || math.IsNaN(float64(alpha)) {
 		alpha = 1

@@ -286,11 +286,11 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	})
 	// The action uses the row perimeter. The independent pin draws its own cue.
 	if black && rowHovered && !pinTarget {
-		edge := t.TextMuted
+		edge, width := t.TextMuted, float32(1)
 		if mainFocus {
-			edge = t.Focus
+			edge, width = t.Focus, oledFocusWidth(t)
 		}
-		row.InsetShadow(0, 0, 0, 1, edge)
+		row.InsetShadow(0, 0, 0, width, edge)
 	}
 }
 
