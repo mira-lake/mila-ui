@@ -396,7 +396,7 @@ func sidebarFormHeight(index int, compact bool) float32 {
 		// Both groups fit when opened; keep the controls below the preview steady.
 		return 380
 	case projectNavigationFormIndex:
-		return 420
+		return 360
 	default:
 		return 348
 	}
@@ -407,7 +407,7 @@ func sidebarFormWidth(index int) int {
 	case 6, 7:
 		return 384
 	case projectNavigationFormIndex:
-		return 408
+		return 340
 	default:
 		return 344
 	}
@@ -521,9 +521,9 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	if !compact {
 		t := c.Theme()
 		pane.Background(t.Background).Radius(14).BorderWidth(1).BorderColor(t.Border.Alpha(.45))
-		if index >= 6 && theme.ModeOf(t) != theme.AppearanceBlack {
+		if index >= 6 && index != projectNavigationFormIndex && theme.ModeOf(t) != theme.AppearanceBlack {
 			pane.Radius(16).BorderWidth(0)
-		} else if index >= 6 {
+		} else if index >= 6 && index != projectNavigationFormIndex {
 			pane.Radius(16)
 		}
 	}

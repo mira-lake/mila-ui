@@ -19,12 +19,11 @@ import (
 
 const (
 	projectNavigationFormIndex   = 8
-	projectNavigationRowHeight   = 38
+	projectNavigationRowHeight   = 34
 	projectNavigationGroupGap    = 6
 	projectNavigationStatusWidth = 20
 	projectNavigationActionWidth = 28
-	projectNavigationTailGap     = 8
-	projectNavigationTailWidth   = projectNavigationStatusWidth + projectNavigationTailGap + projectNavigationActionWidth
+	projectNavigationTailGap     = 6
 )
 
 var projectNavigationArchiveTransition = ui.ElementTransition{
@@ -106,14 +105,12 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		if moreBadge.Count > 0 {
 			row.Label(moreBadge.Label).Tooltip(moreBadge.Label)
 		}
-		ui.Row(c).Width(projectNavigationTailWidth).Height(projectNavigationActionWidth).Shrink(0).Gap(projectNavigationTailGap).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(projectNavigationStatusWidth).Center().Shrink(0).Children(func() {
-				if moreBadge.Count > 0 {
-					moreBadge.Decorative = true
-					moreBadge.Disabled = row.IsDisabled()
-					badge.Badge(c, moreBadge)
-				}
-			})
+		ui.Box(c).Width(projectNavigationStatusWidth).Height(projectNavigationActionWidth).Center().Shrink(0).Children(func() {
+			if moreBadge.Count > 0 {
+				moreBadge.Decorative = true
+				moreBadge.Disabled = row.IsDisabled()
+				badge.Badge(c, moreBadge)
+			}
 		})
 		return
 	}
@@ -158,7 +155,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		}
 		archiveState = d.Archives[id]
 	}
-	ui.Row(c).Width(projectNavigationTailWidth).Height(projectNavigationActionWidth).Shrink(0).Gap(projectNavigationTailGap).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+	ui.Row(c).Height(projectNavigationActionWidth).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		if conversation {
 			ui.Box(c).Width(projectNavigationStatusWidth).Center().Shrink(0).Children(func() {
 				if observation.Tone != status.SessionOffline {
@@ -167,29 +164,43 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 				}
 			})
 		}
-		c.Key("primary-action")
-		if conversation {
-			archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
-				UndoLabel:    projectNavigationText(c.Locale(), "undo") + " · " + label,
-				SuccessLabel: projectNavigationText(c.Locale(), "archived") + " · " + label,
-				OnCommit: func(ticket uint64) {
-					// The gallery reports its local simulated receipt; hosts supply their actual result.
-					if archiveState.Complete(ticket, nil) {
-						d.Last = "archive · " + id
-						if d.Selected == id {
-							d.Selected = ""
-							d.Last = "home · " + id
+		actionSlot := ui.Box(c).Height(projectNavigationActionWidth).Shrink(0).Center()
+		var actionEl ui.Element
+		active := false
+		actionSlot.Children(func() {
+			c.Key("primary-action")
+			if conversation {
+				archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
+					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
+					UndoLabel:    projectNavigationText(c.Locale(), "undo") + " · " + label,
+					SuccessLabel: projectNavigationText(c.Locale(), "archived") + " · " + label,
+					OnCommit: func(ticket uint64) {
+						// The gallery reports its local simulated receipt; hosts supply their actual result.
+						if archiveState.Complete(ticket, nil) {
+							d.Last = "archive · " + id
+							if d.Selected == id {
+								d.Selected = ""
+								d.Last = "home · " + id
+							}
 						}
-					}
-				},
-			})
-			if archiveState.Phase() == button.UndoIdle {
-				archive.Label(primary + " · " + label)
+					},
+				})
+				if archiveState.Phase() == button.UndoIdle {
+					archive.Label(primary + " · " + label)
+				}
+				active = archiveState.Phase() != button.UndoIdle
+				actionEl = sidebar.StyleRowAction(row, archive, active)
+			} else {
+				actionEl = sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { d.Last = "new · " + id })
 			}
-			sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
+		})
+		if active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible() {
+			actionSlot.Width(projectNavigationActionWidth)
+			if conversation {
+				actionSlot.MarginStart(projectNavigationTailGap)
+			}
 		} else {
-			sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { d.Last = "new · " + id })
+			actionSlot.Width(0)
 		}
 	})
 	if conversation && archiveState.Settled() {
@@ -261,14 +272,12 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         row.Margin(4, 0, 0, 0)
         moreBadge := moreBadges[id]
         if moreBadge.Count > 0 { row.Label(moreBadge.Label).Tooltip(moreBadge.Label) }
-        ui.Row(c).Width(56).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-            ui.Box(c).Width(20).Center().Shrink(0).Children(func() {
-                if moreBadge.Count > 0 {
-                    moreBadge.Decorative = true
-                    moreBadge.Disabled = row.IsDisabled()
-                    badge.Badge(c, moreBadge)
-                }
-            })
+        ui.Box(c).Width(20).Height(28).Center().Shrink(0).Children(func() {
+            if moreBadge.Count > 0 {
+                moreBadge.Decorative = true
+                moreBadge.Disabled = row.IsDisabled()
+                badge.Badge(c, moreBadge)
+            }
         })
         return
     }
@@ -297,7 +306,7 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         if model.Archives[id] == nil { model.Archives[id] = new(button.UndoButtonState) }
         archiveState = model.Archives[id]
     }
-    ui.Row(c).Width(56).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+    ui.Row(c).Height(28).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
         if conversation {
             ui.Box(c).Width(20).Center().Shrink(0).Children(func() {
                 if observation.Tone != status.SessionOffline {
@@ -306,23 +315,35 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
                 }
             })
         }
-        c.Key("primary-action")
-        if conversation {
-            archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-                Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
-                UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
-                // The host delivers this receipt on the UI thread.
-                OnCommit: func(ticket uint64) {
-                    requestArchive(id, ticket, func(err error) {
-                        if !archiveState.Complete(ticket, err) { return }
-                        if err == nil && selectedID == id { selectedID = ""; requestHome() }
-                    })
-                },
-            })
-            if archiveState.Phase() == button.UndoIdle { archive.Label(primary + " · " + label) }
-            sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
+        actionSlot := ui.Box(c).Height(28).Shrink(0).Center()
+        var actionEl ui.Element
+        active := false
+        actionSlot.Children(func() {
+            c.Key("primary-action")
+            if conversation {
+                archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
+                    Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
+                    UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
+                    // The host delivers this receipt on the UI thread.
+                    OnCommit: func(ticket uint64) {
+                        requestArchive(id, ticket, func(err error) {
+                            if !archiveState.Complete(ticket, err) { return }
+                            if err == nil && selectedID == id { selectedID = ""; requestHome() }
+                        })
+                    },
+                })
+                if archiveState.Phase() == button.UndoIdle { archive.Label(primary + " · " + label) }
+                active = archiveState.Phase() != button.UndoIdle
+                actionEl = sidebar.StyleRowAction(row, archive, active)
+            } else {
+                actionEl = sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { requestOriginalObject(id, "new") })
+            }
+        })
+        if active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible() {
+            actionSlot.Width(28)
+            if conversation { actionSlot.MarginStart(6) }
         } else {
-            sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { requestOriginalObject(id, "new") })
+            actionSlot.Width(0)
         }
     })
     if conversation && archiveState.Settled() {

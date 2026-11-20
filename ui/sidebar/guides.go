@@ -7,6 +7,8 @@ import (
 
 const (
 	connectedIndent     float32 = 40
+	guideTrunkTextInset float32 = 14
+	guideTrunkIconInset float32 = theme.IconDefault / 2
 	guideMarkerInset    float32 = 8
 	guideLeadingPadding         = guideMarkerInset + 2
 )
@@ -18,6 +20,7 @@ type guideRow struct {
 	depth                int
 	children             []int
 	target               guideTarget
+	trunkInset           float32
 	trunk, elbow, marker float32
 	group, current       bool
 }
@@ -95,7 +98,7 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow) {
 				continue
 			}
 			start := bounds[i].Y + bounds[i].H
-			x := xAt(i, 14)
+			x := xAt(i, row.trunkInset)
 			last := row.children[len(row.children)-1]
 			vertical(x, start, center(last), 1, base)
 			for _, child := range row.children {
@@ -110,7 +113,7 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow) {
 				continue
 			}
 			start := bounds[i].Y + bounds[i].H
-			x := xAt(i, 14)
+			x := xAt(i, row.trunkInset)
 			reach := min(row.trunk, float32(len(row.children)))
 			stop := int(reach)
 			end := start

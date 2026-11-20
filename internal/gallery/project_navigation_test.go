@@ -59,11 +59,11 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 					t.Fatal("long title lost its full accessible name or single row height")
 				}
 				text, ok := tt.Find(label)
-				if !ok || text.X+text.W > row.Bounds.X+row.Bounds.W-80 {
-					t.Fatal("long title overlaps the reserved status/action area")
+				if !ok || text.X+text.W > row.Bounds.X+row.Bounds.W-40 {
+					t.Fatal("long title overlaps the reserved status area")
 				}
 				shot(t, tt, fmt.Sprintf("long-title-%d-dark-%t", width, dark))
-				x, y := int(row.Bounds.X+row.Bounds.W-62), int(row.Bounds.Y+row.Bounds.H/2)
+				x, y := int(row.Bounds.X+row.Bounds.W-26), int(row.Bounds.Y+row.Bounds.H/2)
 				_, ok = tt.AccessByRole(ui.RoleTreeItem, "展开更多 · 2 · 隐藏的未读会话 · 1")
 				if !ok {
 					t.Fatal("More lost its accessible hidden-unread count")
@@ -83,8 +83,12 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 					t.Fatal("released observation retained a hollow dot or changed the row geometry")
 				}
 				tt.Move(text.X+10, text.Y+text.H/2)
+				hoverText, ok := tt.Find(label)
+				if !ok {
+					t.Fatal("long title missing on hover")
+				}
 				action, ok := tt.Find(projectNavigationText("zh-Hans", "archive") + " · " + label)
-				if !ok || action.X <= text.X+text.W || action.X+action.W > row.Bounds.X+row.Bounds.W {
+				if !ok || action.X <= hoverText.X+hoverText.W || action.X+action.W > row.Bounds.X+row.Bounds.W {
 					t.Fatal("long title displaced or covered the archive action")
 				}
 				shot(t, tt, fmt.Sprintf("long-title-%d-dark-%t-hover", width, dark))
@@ -434,7 +438,7 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 				t.Fatal("conversation title missing")
 			}
 			icon := ui.Rect{X: text.X - 24, Y: text.Y + (text.H-16)/2, W: 16, H: 16}
-			dot := ui.Rect{X: row.Bounds.X + row.Bounds.W - 68, Y: row.Bounds.Y + row.Bounds.H/2 - 7, W: 12, H: 14}
+			dot := ui.Rect{X: row.Bounds.X + row.Bounds.W - 32, Y: row.Bounds.Y + row.Bounds.H/2 - 7, W: 12, H: 14}
 			pixels := func(r ui.Rect) []byte {
 				var out []byte
 				for y := int(r.Y); y < int(r.Y+r.H); y++ {

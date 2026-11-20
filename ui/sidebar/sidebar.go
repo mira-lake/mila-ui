@@ -270,7 +270,11 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							handle := (*handles)[guideIndex]
 							row.Bind(handle)
 							current := selected || activeBranch
-							guide := guideRow{handle: handle, depth: depth, group: branch && depth == 0, current: current}
+							trunkInset := guideTrunkTextInset
+							if n.Icon != nil {
+								trunkInset = guideTrunkIconInset
+							}
+							guide := guideRow{handle: handle, depth: depth, trunkInset: trunkInset, group: branch && depth == 0, current: current}
 							if parentGuide >= 0 && !command {
 								parent := &guideRows[parentGuide]
 								parent.children = append(parent.children, guideIndex)

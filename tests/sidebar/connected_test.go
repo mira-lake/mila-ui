@@ -369,3 +369,42 @@ func TestConnectedSidebarFullyClippedTitleKeepsTooltip(t *testing.T) {
 		t.Fatalf("fully visible title kept a redundant tooltip: %q", row.Description)
 	}
 }
+
+func TestConnectedSidebarIconTrunkAlignment(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rtl=%t", rtl), func(t *testing.T) {
+			nodes := []sidebar.SidebarNode{{
+				ID: "project", Label: "studio-app", Icon: icons.FolderOpen(), Expanded: true,
+				Children: []sidebar.SidebarNode{{ID: "conv", Label: "Conversation", Icon: icons.File()}},
+			}}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+					TreeGuides: true, HideDisclosure: true, SelectedID: "conv", NeutralSelection: true,
+				}).Width(300).Height(180)
+			}, 300, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			child, ok := tt.AccessByRole(ui.RoleTreeItem, "Conversation")
+			if !ok {
+				t.Fatal("missing child row")
+			}
+			iconCenterX := int(child.Bounds.X + 8)
+			oldTextTrunkX := int(child.Bounds.X + 14)
+			if rtl {
+				iconCenterX = int(child.Bounds.X + child.Bounds.W - 8)
+				oldTextTrunkX = int(child.Bounds.X + child.Bounds.W - 14)
+			}
+			y := int(child.Bounds.Y + 4)
+			img := tt.Image()
+			bg := img.RGBAAt(int(child.Bounds.X+2), y)
+			if img.RGBAAt(iconCenterX, y) == bg {
+				t.Fatalf("icon-backed branch trunk is missing at icon center x=%d", iconCenterX)
+			}
+			if img.RGBAAt(oldTextTrunkX, y) != bg {
+				t.Fatalf("icon-backed branch trunk stayed at text inset x=%d", oldTextTrunkX)
+			}
+		})
+	}
+}
