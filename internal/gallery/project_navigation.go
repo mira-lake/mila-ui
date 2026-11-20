@@ -105,7 +105,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		if moreBadge.Count > 0 {
 			row.Label(moreBadge.Label).Tooltip(moreBadge.Label)
 		}
-		ui.Box(c).Width(projectNavigationStatusWidth).Height(projectNavigationActionWidth).Center().Shrink(0).Children(func() {
+		ui.Box(c).Width(projectNavigationActionWidth).Height(projectNavigationActionWidth).Center().Shrink(0).Children(func() {
 			if moreBadge.Count > 0 {
 				moreBadge.Decorative = true
 				moreBadge.Disabled = row.IsDisabled()
@@ -156,8 +156,10 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		archiveState = d.Archives[id]
 	}
 	ui.Row(c).Height(projectNavigationActionWidth).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+		var statusSlot ui.Element
 		if conversation {
-			ui.Box(c).Width(projectNavigationStatusWidth).Center().Shrink(0).Children(func() {
+			statusSlot = ui.Box(c).Width(projectNavigationActionWidth).Center().Shrink(0)
+			statusSlot.Children(func() {
 				if observation.Tone != status.SessionOffline {
 					c.Key("observation")
 					status.SessionStatusDot(c, observation)
@@ -197,6 +199,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		if active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible() {
 			actionSlot.Width(projectNavigationActionWidth)
 			if conversation {
+				statusSlot.Width(projectNavigationStatusWidth)
 				actionSlot.MarginStart(projectNavigationTailGap)
 			}
 		} else {
@@ -272,7 +275,7 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         row.Margin(4, 0, 0, 0)
         moreBadge := moreBadges[id]
         if moreBadge.Count > 0 { row.Label(moreBadge.Label).Tooltip(moreBadge.Label) }
-        ui.Box(c).Width(20).Height(28).Center().Shrink(0).Children(func() {
+        ui.Box(c).Width(28).Height(28).Center().Shrink(0).Children(func() {
             if moreBadge.Count > 0 {
                 moreBadge.Decorative = true
                 moreBadge.Disabled = row.IsDisabled()
@@ -307,8 +310,10 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         archiveState = model.Archives[id]
     }
     ui.Row(c).Height(28).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+        var statusSlot ui.Element
         if conversation {
-            ui.Box(c).Width(20).Center().Shrink(0).Children(func() {
+            statusSlot = ui.Box(c).Width(28).Center().Shrink(0)
+            statusSlot.Children(func() {
                 if observation.Tone != status.SessionOffline {
                     c.Key("observation")
                     status.SessionStatusDot(c, observation)
@@ -341,7 +346,7 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         })
         if active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible() {
             actionSlot.Width(28)
-            if conversation { actionSlot.MarginStart(6) }
+            if conversation { statusSlot.Width(20); actionSlot.MarginStart(6) }
         } else {
             actionSlot.Width(0)
         }
