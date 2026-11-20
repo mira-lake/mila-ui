@@ -70,6 +70,17 @@ const (
 	popoverBorder   = 1
 )
 
+func popoverBorderColor(t *ui.Theme) ui.Color {
+	switch theme.ModeOf(t) {
+	case theme.AppearanceBlack:
+		return theme.FloatingBorderColor(t)
+	case theme.AppearanceDark:
+		return t.Border.Mix(ui.RGB(255, 255, 255), 0.08)
+	default:
+		return t.Border.Alpha(0.82)
+	}
+}
+
 // StylePopover styles a native PopoverBase panel as a surface. Size the panel
 // for the available room and build a ui.Scroll child for long content.
 func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearance) ui.Element {
@@ -77,7 +88,7 @@ func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearan
 	return StyleFloating(c, panel, appearance).Column().
 		Width(min(340, max(0, w-2*popoverEdge))).MaxHeight(max(80, h-2*popoverEdge)).MinWidth(0).
 		AttachEdgeMargin(popoverEdge).Margin(popoverGap, 0, 0, 0).Padding(popoverPadding).Gap(theme.SpaceControl).Radius(theme.RadiusPanel).
-		Border(popoverBorder, theme.FloatingBorderColor(c.Theme()))
+		Border(popoverBorder, popoverBorderColor(c.Theme()))
 }
 
 // SurfaceOptions selects local dialog/drawer geometry without changing identity.
@@ -360,14 +371,24 @@ func styleOverlaySurface(panel ui.Element, fallback ui.Color, appearance []*them
 	return panel
 }
 
-// StyleFloating applies shared floating material and shadow to this build's
-// panel. Appearance overrides control translucency; placement and content remain
-// with the caller.
+// StyleFloating applies shared floating material and elevation to this build's
+// panel. Light mode layers a subtle contact shadow with an ambient drop shadow;
+// dark mode adds a 1-DIP top inner highlight with a deep ambient shadow; OLED
+// black stays shadow-free and relies on its perimeter border. Appearance
+// overrides control translucency; placement and content remain with the caller.
 func StyleFloating(c *ui.Context, panel ui.Element, appearance []*theme.Appearance) ui.Element {
-	alpha := float32(.12)
-	if c.Theme().Dark {
-		alpha = .4
+	t := c.Theme()
+	styleOverlaySurface(panel, theme.OverlaySurfaceColor(t), appearance)
+	switch theme.ModeOf(t) {
+	case theme.AppearanceBlack:
+		return panel.NoShadow()
+	case theme.AppearanceDark:
+		return panel.
+			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.05)).
+			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, 0.34))
+	default:
+		return panel.
+			Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, 0.04)).
+			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, 0.09))
 	}
-	return styleOverlaySurface(panel, theme.OverlaySurfaceColor(c.Theme()), appearance).
-		Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, alpha))
 }
