@@ -292,7 +292,7 @@ func selectPopupStyle(c *ui.Context, panel, frame ui.Element, o SelectOptions, w
 	border := c.Theme().Border
 	if o.Variant == SelectMinimal {
 		radius = theme.RadiusPanel + 2
-		border = border.Alpha(.65)
+		border = theme.FloatingBorderColor(c.Theme())
 	}
 	surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).MinWidth(0).Width(panelWidth).
 		AttachTo(frame, at, self).AttachEdgeMargin(selectPopupEdge).Margin(mTop, 0, mBottom, 0).

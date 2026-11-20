@@ -58,7 +58,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			panel.Role(ui.RoleAlertDialog).TabStop(false)
 		}
 		back.Background(ui.RGBA(0, 0, 0, .4))
-		styleOverlaySurface(panel, c.Theme().Background, []*theme.Appearance{o.Appearance}).
+		styleOverlaySurface(panel, panelSurfaceColor(c.Theme()), []*theme.Appearance{o.Appearance}).
 			Column().Width(min(width, max(0, w-24))).MaxHeight(height).MinWidth(0).
 			Label(o.Title).Description(o.Description).Radius(theme.RadiusPanel).
 			Border(1, c.Theme().Border).Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, .16))

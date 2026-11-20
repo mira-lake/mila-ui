@@ -39,7 +39,8 @@ func (s *State) View(c *ui.Context) {
 	if s.ComponentsOnly {
 		toolbarHeight = browserToolbarHeight
 	}
-	defer notification.NotificationViewportWithOptions(c, &s.NoticeFamily.Stack, s.NoticeFamily.viewportOptions(s.Appearance, toolbarHeight, w, h))
+	// Build the toast layer before the shell's interactive popups.
+	notification.NotificationViewportWithOptions(c, &s.NoticeFamily.Stack, s.NoticeFamily.viewportOptions(s.Appearance, toolbarHeight, w, h))
 	if s.ComponentsOnly {
 		s.browserView(c)
 		return
@@ -50,17 +51,7 @@ func (s *State) View(c *ui.Context) {
 			if s.PreviewVersion != "" {
 				ui.Text(c, s.PreviewVersion).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}
-			themeLabel := "浅色主题"
-			if !s.Dark {
-				themeLabel = "深色主题"
-			}
-			action(c, "showcase-theme", themeLabel, button.ButtonStyle{Variant: button.Quiet}, func() {
-				mode := theme.AppearanceLight
-				if !s.Dark {
-					mode = theme.AppearanceDark
-				}
-				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-			})
+			s.appearancePicker(c, false)
 		})
 		remaining := max(float32(0), h-showcaseToolbarHeight)
 		c.Key("showcase-catalog")

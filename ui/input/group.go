@@ -147,7 +147,7 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 	}
 	t := c.Theme()
 	inner := *t
-	inner.Surface = theme.Colors(t.Dark).Inset
+	inner.Surface = theme.PaletteFor(t).Inset
 	inner.Border = ui.Transparent
 	inner.Accent = t.Focus
 	inner.Radius = max(float32(0), t.Radius-4)

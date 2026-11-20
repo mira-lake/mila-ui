@@ -141,7 +141,7 @@ func (s *State) moduleSections(modKey string) []documentSection {
 			ID:    e.ID,
 			Title: tocTitle,
 			Body: func(c *ui.Context, width float32) {
-				stage := browserStageColor(c.Theme().Dark)
+				stage := browserPreviewSurface(c.Theme(), browserStageColor)
 				stageInset := float32(28)
 				if width < 720 {
 					stageInset = 20
@@ -205,7 +205,7 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 			ui.Column(c).FillWidth().Gap(8).Children(func() {
 				ui.Text(c, entry.Code).Font("monospace").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 				ui.Text(c, displayName(c.Locale(), entry)).FontSize(theme.FontTitle).FontWeight(600)
-				ui.Text(c, catalogText(c.Locale(), entry, "purpose")).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary)
+				ui.Text(c, catalogText(c.Locale(), entry, "purpose")).FontSize(theme.FontBody).TextColor(theme.PaletteFor(c.Theme()).Secondary)
 			})
 		}
 		for _, section := range sections {
@@ -239,7 +239,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 		pad = 20
 	}
 	contentWidth := max(float32(0), width-2*pad)
-	p := theme.Colors(s.Dark)
+	p := theme.PaletteFor(c.Theme())
 
 	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(28, pad, 44).Gap(36).TrackScroll(&d.Scroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
@@ -320,7 +320,7 @@ func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 
 func documentCodeButton(c *ui.Context, icon *ui.SVG, label string, positive bool) ui.Element {
 	t := c.Theme()
-	p := theme.Colors(t.Dark)
+	p := theme.PaletteFor(t)
 	b := uibutton.StyleButton(c, ui.Button(c, ""), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
 		Height(26).Padding(0, 9).Gap(5).Radius(t.Radius)
 	fg := p.Secondary
@@ -391,7 +391,7 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 			OnClick(func() { *collapsed = !*collapsed })
 	})
 	if !*collapsed {
-		box := ui.Column(c.Key("syntax")).FillWidth().MinWidth(0).Background(theme.Colors(s.Dark).Inset).Radius(c.Theme().Radius).Clip()
+		box := ui.Column(c.Key("syntax")).FillWidth().MinWidth(0).Background(theme.PaletteFor(c.Theme()).Inset).Radius(c.Theme().Radius).Clip()
 		syntax := *ui.Local(box, "usage-syntax", func() *usageSyntax {
 			x := &usageSyntax{}
 			x.Reader.Native.CodeBlock = func(c *ui.Context, b *markdown.CodeBlockView) { b.Body(c) }
@@ -429,7 +429,7 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 	}
 	c.Key(o.ID)
 	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.RadiusPanel).Children(func() {
-		stage := browserStageColor(c.Theme().Dark)
+		stage := browserPreviewSurface(c.Theme(), browserStageColor)
 		r := max(float32(0), theme.RadiusPanel-1)
 		c.Key("preview")
 		ui.Column(c).FillWidth().Padding(24, inset).Background(stage).Radius(r, r, 0, 0).Children(o.Preview)
@@ -477,6 +477,13 @@ func (s *State) documentLink(c *ui.Context, entry CatalogEntry) {
 	c.Key("document-source")
 	link.Link(c, galleryText(c.Locale(), "documentLink01"), s.documentTarget(entry),
 		link.LinkOptions{Underline: true, External: true})
+}
+
+func browserPreviewSurface(t *ui.Theme, standard func(bool) ui.Color) ui.Color {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		return theme.PaletteFor(t).Inset
+	}
+	return standard(t.Dark)
 }
 
 func browserStageColor(dark bool) ui.Color {

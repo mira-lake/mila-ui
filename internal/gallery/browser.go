@@ -355,7 +355,7 @@ func (s *State) browserView(c *ui.Context) {
 	toolbarHeight := browserToolbarHeight
 	toolbarPad, toolbarGap := float32(24), float32(12)
 	if narrow {
-		toolbarPad, toolbarGap = 16, 8
+		toolbarPad, toolbarGap = 8, 3
 	}
 	if !narrow {
 		b.NavigationOpen = false
@@ -369,7 +369,10 @@ func (s *State) browserView(c *ui.Context) {
 	ui.Column(c).Fill().AlignItems(ui.Center).Background(c.Theme().Background).Children(func() {
 		ui.Column(c).FillWidth().Height(toolbarHeight).AlignItems(ui.Center).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 			ui.Row(c).Width(workspaceWidth).Height(36).Padding(0, toolbarPad).Gap(toolbarGap).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(uitheme.Colors(s.Dark).Brand)
+				wordmark := ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(uitheme.PaletteFor(c.Theme()).Brand).SingleLine().Shrink(0)
+				if narrow {
+					wordmark.FontSize(16)
+				}
 				if narrow {
 					c.Key("browser-home")
 					button.IconButton(c, galleryText(c.Locale(), "shellDirectory"), icons.Menu(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { b.NavigationOpen = true })
@@ -388,7 +391,14 @@ func (s *State) browserView(c *ui.Context) {
 				if strings.HasPrefix(c.Locale(), "en") {
 					language = "English"
 				}
-				ui.Select(c, &language, []string{"简体中文", "English"}).Width(96).Height(28).
+				languagePicker := ui.Select(c, &language, []string{"简体中文", "English"}).Width(96).MinWidth(0).Height(28)
+				if narrow {
+					languagePicker.Width(80).Padding(0, 3).Gap(2).Shrink(0)
+					if language == "English" {
+						languagePicker.Width(73)
+					}
+				}
+				languagePicker.
 					Label(galleryText(c.Locale(), "shellLanguage")).Disabled(s.setLocale == nil).OnChange(func() {
 					tag := "zh-Hans"
 					if language == "English" {
@@ -398,27 +408,7 @@ func (s *State) browserView(c *ui.Context) {
 						s.setLocale(tag)
 					}
 				})
-				theme := galleryText(c.Locale(), "shellDark")
-				if s.Dark {
-					theme = galleryText(c.Locale(), "shellLight")
-				}
-				switchTheme := func() {
-					mode := uitheme.AppearanceDark
-					if s.Dark {
-						mode = uitheme.AppearanceLight
-					}
-					s.AdoptAppearance(uitheme.NewAppearance(uitheme.AppearanceOptions{Mode: mode}))
-				}
-				glyph := icons.Moon()
-				if s.Dark {
-					glyph = icons.Sun()
-				}
-				c.Key("showcase-theme")
-				if narrow {
-					button.IconButton(c, theme, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(switchTheme)
-				} else {
-					button.Button(c, theme, button.ButtonOptions{Icon: glyph, Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(switchTheme)
-				}
+				s.appearancePicker(c, narrow)
 			})
 		})
 		ui.Row(c).Width(workspaceWidth).Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
@@ -717,7 +707,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				s.browserNavigateModule(modKey)
 			}
 		},
-	}).Background(browserNavigationColor(s.Dark))
+	}).Background(navigationBackground(c.Theme()))
 }
 
 var catalogRowSpacerKeys = func() [64]string {
@@ -819,7 +809,7 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, prev
 	b.VisitedCatalogCards[e.Index] = true
 	hdl := b.cardHandles(e.Index)
 	c.Key(e.Index)
-	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.35)).Background(browserCatalogSurface(s.Dark)).Clip().Children(func() {
+	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.35)).Background(browserPreviewSurface(c.Theme(), browserCatalogSurface)).Clip().Children(func() {
 		c.Key("preview")
 		ui.Column(c).Bind(&hdl.preview).FillWidth().Height(previewHeight).Clip().Padding(16).Center().Children(func() { s.browserPreview(c, e) })
 		ui.Column(c).FillWidth().Grow(1).Padding(0, 16, 12, 16).Gap(4).Children(func() {
@@ -830,12 +820,12 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, prev
 				title.Tooltip(name)
 			}
 			if !strings.HasPrefix(c.Locale(), "en") {
-				ui.Text(c, e.EnglishName).Width(cardWidth - 34).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).Selectable()
+				ui.Text(c, e.EnglishName).Width(cardWidth - 34).FontSize(12).TextColor(uitheme.PaletteFor(c.Theme()).Secondary).Selectable()
 			}
-			ui.Text(c, catalogSummary(c.Locale(), e)).Width(cardWidth - 34).FontSize(13).LineHeight(1.4).TextColor(uitheme.Colors(s.Dark).Secondary)
+			ui.Text(c, catalogSummary(c.Locale(), e)).Width(cardWidth - 34).FontSize(13).LineHeight(1.4).TextColor(uitheme.PaletteFor(c.Theme()).Secondary)
 			ui.Box(c).Grow(1)
 			ui.Row(c).FillWidth().Margin(4, 0, 0, 0).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(uitheme.Colors(s.Dark).Secondary).Selectable()
+				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(uitheme.PaletteFor(c.Theme()).Secondary).Selectable()
 				ui.Box(c).Grow(1)
 				c.Key("example")
 				button.Button(c, galleryText(c.Locale(), "shellOpen"), button.ButtonOptions{EndIcon: icons.ArrowRight(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).FontSize(12).Height(26).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
@@ -919,7 +909,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 	if hasFilterBar {
 		ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 			if s.Query != "" {
-				ui.Text(c, galleryText(c.Locale(), "searchQuery", map[string]any{"query": s.Query})).FontSize(14).TextColor(uitheme.Colors(s.Dark).Secondary)
+				ui.Text(c, galleryText(c.Locale(), "searchQuery", map[string]any{"query": s.Query})).FontSize(14).TextColor(uitheme.PaletteFor(c.Theme()).Secondary)
 			}
 			action(c, "browser-reset", galleryText(c.Locale(), "shellClear"), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}, func() { s.Query = ""; s.browserNavigate(-1, "") })
 		})
@@ -1091,7 +1081,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 					if sub.module != "" {
 						totalInMod := len(browserModuleEntries(modKey))
 						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, navigationText(c.Locale(), sub.module)+" · "+strconv.Itoa(len(sub.entries))).FontSize(14).FontWeight(600).TextColor(uitheme.Colors(s.Dark).Secondary)
+							ui.Text(c, navigationText(c.Locale(), sub.module)+" · "+strconv.Itoa(len(sub.entries))).FontSize(14).FontWeight(600).TextColor(uitheme.PaletteFor(c.Theme()).Secondary)
 							ui.Box(c).Grow(1)
 							c.Key("open-module")
 							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": totalInMod}), button.ButtonOptions{
@@ -1388,8 +1378,11 @@ func browserModuleIcon(module string) *ui.SVG {
 	}
 }
 
-func browserNavigationColor(dark bool) ui.Color {
-	if dark {
+func navigationBackground(t *ui.Theme) ui.Color {
+	if uitheme.ModeOf(t) == uitheme.AppearanceBlack {
+		return t.Background
+	}
+	if t.Dark {
 		return ui.Hex("#1a1a18")
 	}
 	return ui.Hex("#f2f1ec")

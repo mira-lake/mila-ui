@@ -77,7 +77,7 @@ func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearan
 	return StyleFloating(c, panel, appearance).Column().
 		Width(min(340, max(0, w-2*popoverEdge))).MaxHeight(max(80, h-2*popoverEdge)).MinWidth(0).
 		AttachEdgeMargin(popoverEdge).Margin(popoverGap, 0, 0, 0).Padding(popoverPadding).Gap(theme.SpaceControl).Radius(theme.RadiusPanel).
-		Border(popoverBorder, c.Theme().Border.Alpha(.65))
+		Border(popoverBorder, theme.FloatingBorderColor(c.Theme()))
 }
 
 // SurfaceOptions selects local dialog/drawer geometry without changing identity.
@@ -111,7 +111,7 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 		if full {
 			pw, ph = w, h
 		}
-		styleOverlaySurface(panel, c.Theme().Background, []*theme.Appearance{o.Appearance}).Column().Size(pw, ph).MinWidth(0).Label(o.Label).Border(1, c.Theme().Border).Radius(theme.RadiusPanel)
+		styleOverlaySurface(panel, panelSurfaceColor(c.Theme()), []*theme.Appearance{o.Appearance}).Column().Size(pw, ph).MinWidth(0).Label(o.Label).Border(1, c.Theme().Border).Radius(theme.RadiusPanel)
 		if o.Drawer || full {
 			panel.Radius(0)
 		}
@@ -341,6 +341,13 @@ func popoverWidth(w float32, r ui.Rect, o PopoverOptions) float32 {
 
 // Frost translucent overlay backgrounds without blurring the child controls.
 // This official material has both software and GPU renderer implementations.
+func panelSurfaceColor(t *ui.Theme) ui.Color {
+	if theme.ModeOf(t) == theme.AppearanceBlack {
+		return theme.OverlaySurfaceColor(t)
+	}
+	return t.Background
+}
+
 func styleOverlaySurface(panel ui.Element, fallback ui.Color, appearance []*theme.Appearance) ui.Element {
 	color := theme.OverlayColor(fallback, appearance)
 	panel.Background(color)

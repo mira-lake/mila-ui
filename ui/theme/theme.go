@@ -1,9 +1,10 @@
 package theme
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"math"
 )
 
 // Palette adds roles not represented separately by ui.Theme.
@@ -18,6 +19,18 @@ func Colors(dark bool) Palette {
 		return Palette{ui.Hex("#d97757"), ui.Hex("#c2bfb6"), ui.Hex("#a19e95"), ui.Hex("#77756e"), ui.Hex("#191918"), ui.Hex("#a6303c"), ui.Hex("#ffffff")}
 	}
 	return Palette{ui.Hex("#a64e35"), ui.Hex("#58564f"), ui.Hex("#706d65"), ui.Hex("#969188"), ui.Hex("#eeece6"), ui.Hex("#a6303c"), ui.Hex("#ffffff")}
+}
+
+// PaletteFor returns the supplemental roles for the adopted window theme.
+func PaletteFor(t *ui.Theme) Palette {
+	p := Colors(t.Dark)
+	if ModeOf(t) == AppearanceBlack {
+		p.Secondary = ui.Hex("#c6c6c6")
+		p.Tertiary = ui.Hex("#a8a8a8")
+		p.Muted = ui.Hex("#808080")
+		p.Inset = ui.Hex("#0c0c0c")
+	}
+	return p
 }
 
 // Theme returns an independent MyGo theme. Font remains the system family,
@@ -108,6 +121,18 @@ const (
 	AppearanceBlack AppearanceMode = "black"
 )
 
+// ModeOf classifies a window's adopted theme. A dark theme with an opaque
+// black background uses the black appearance roles.
+func ModeOf(t *ui.Theme) AppearanceMode {
+	if !t.Dark {
+		return AppearanceLight
+	}
+	if t.Background == ui.Hex("#000000") {
+		return AppearanceBlack
+	}
+	return AppearanceDark
+}
+
 // AppearanceOptions are visual roles, separate from saved preference receipts.
 // OverlayOpacity zero selects opaque; explicit values clamp to 0.5–1.
 type AppearanceOptions struct {
@@ -131,9 +156,13 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 	t := Theme(o.Mode == AppearanceDark || o.Mode == AppearanceBlack)
 	if o.Mode == AppearanceBlack {
 		t.Background = ui.Hex("#000000")
-		t.Surface = ui.Hex("#0b0b0b")
-		t.SurfaceHover = ui.Hex("#1a1a1a")
-		t.SurfacePressed = ui.Hex("#252525")
+		t.Surface = ui.Hex("#151515")
+		t.SurfaceHover = ui.Hex("#232323")
+		t.SurfacePressed = ui.Hex("#303030")
+		t.Border = ui.Hex("#6b6b6b")
+		t.Text = ui.Hex("#ededed")
+		t.TextMuted = PaletteFor(t).Tertiary
+		t.Scrollbar = t.Text.Alpha(.16)
 	}
 	if o.HighContrast {
 		if t.Dark {
@@ -190,10 +219,23 @@ func EmphasisColor(c *ui.Context, color ui.Color) ui.Color {
 }
 
 // OverlaySurfaceColor returns the shared opaque floating-surface color for
-// the theme's dark/light mode, separate from page and inset field surfaces.
+// the adopted theme, separate from page and inset field surfaces.
 func OverlaySurfaceColor(t *ui.Theme) ui.Color {
-	if t.Dark {
+	switch ModeOf(t) {
+	case AppearanceBlack:
+		return ui.Hex("#202020")
+	case AppearanceDark:
 		return ui.Hex("#2a2a27")
+	default:
+		return ui.Hex("#ffffff")
 	}
-	return ui.Hex("#ffffff")
+}
+
+// FloatingBorderColor returns the perimeter color for floating panels.
+// The black appearance uses the full edge to separate the panel from its surroundings.
+func FloatingBorderColor(t *ui.Theme) ui.Color {
+	if ModeOf(t) == AppearanceBlack {
+		return t.Border
+	}
+	return t.Border.Alpha(.65)
 }

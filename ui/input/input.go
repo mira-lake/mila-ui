@@ -56,7 +56,7 @@ func PasswordInput(c *ui.Context, value *string, o InputOptions) ui.Element {
 func inputControl(c *ui.Context, value *string, o InputOptions, before, after func()) (ui.Element, ui.Element) {
 	t := c.Theme()
 	frame := ui.Row(c).FillWidth().MinWidth(0).Height(o.Size.Height()).AlignItems(ui.Center).Gap(0).
-		Background(theme.Colors(t.Dark).Inset).Radius(t.Radius).Border(1, t.Border).Disabled(o.Disabled)
+		Background(theme.PaletteFor(t).Inset).Radius(t.Radius).Border(1, t.Border).Disabled(o.Disabled)
 	var editor ui.Element
 	frame.Children(func() {
 		if before != nil {

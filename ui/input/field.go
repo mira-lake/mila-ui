@@ -67,7 +67,7 @@ func StyleInput(c *ui.Context, input ui.Element) ui.Element {
 func StyleFace(c *ui.Context, input ui.Element) ui.Element {
 	t := c.Theme()
 	return input.MinWidth(0).FillWidth().Padding(8, 12).
-		Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).Radius(t.Radius).FontSize(theme.FontBody)
+		Background(theme.PaletteFor(t).Inset).Border(1, t.Border).Radius(t.Radius).FontSize(theme.FontBody)
 }
 
 // SecretIntent distinguishes leaving a saved secret alone, replacing it with
