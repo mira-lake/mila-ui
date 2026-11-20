@@ -31,7 +31,7 @@ func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32,
 	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
 		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(8).Radius(6).Background(ui.Transparent)
 	if theme.ModeOf(t) == theme.AppearanceBlack {
-		styleBlackNavigationRow(c, row, 6, interactive, false)
+		styleBlackNavigationRow(c, row, 6, 0, interactive, false)
 		return ui.Transparent
 	}
 	fill := ui.Transparent

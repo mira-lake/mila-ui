@@ -90,17 +90,77 @@ func newSidebarForm(index int) sidebarForm {
 					{ID: "fields"},
 				}},
 			}},
-		}
-		if index == 1 {
-			d.Nodes = append(d.Nodes, sidebar.SidebarNode{
-				ID: "reading", Section: true, Expanded: true,
-				Children: []sidebar.SidebarNode{
-					{ID: "markdown"},
-					{ID: "code"},
-				},
-			})
+			{ID: "reading", Section: true, Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "markdown"},
+				{ID: "code"},
+			}},
 		}
 		d.syncIcons(index)
+	case 3:
+		d.Selected = "production"
+		d.Nodes = []sidebar.SidebarNode{
+			{ID: "overview", Icon: icons.LayoutDashboard()},
+			{ID: "deployments", Icon: icons.GitBranch(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "production"},
+				{ID: "preview"},
+			}},
+			{ID: "observability", Icon: icons.Activity(), Children: []sidebar.SidebarNode{
+				{ID: "metrics"},
+				{ID: "traces"},
+			}},
+			{ID: "storage", Icon: icons.Database(), Children: []sidebar.SidebarNode{
+				{ID: "buckets"},
+				{ID: "backups"},
+			}},
+			{ID: "security", Icon: icons.Shield(), Children: []sidebar.SidebarNode{
+				{ID: "tokens"},
+				{ID: "audit"},
+			}},
+		}
+	case 4:
+		d.Nodes = []sidebar.SidebarNode{
+			{ID: "overview", Icon: icons.LayoutDashboard(), Badge: "12"},
+			{ID: "components", Icon: icons.Boxes(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "buttons", Icon: icons.MousePointer()},
+				{ID: "menus", Icon: icons.Layers(), Status: "new"},
+				{ID: "inputs", Icon: icons.TextCursorInput()},
+			}},
+			{ID: "resources", Icon: icons.Folder(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "files", Icon: icons.FileText()},
+				{ID: "archive", Icon: icons.Archive(), Disabled: true},
+				{ID: "trash", Icon: icons.Trash(), Danger: true},
+			}},
+		}
+	case 5:
+		d.Nodes = []sidebar.SidebarNode{
+			{ID: "overview", Icon: icons.LayoutDashboard()},
+			{ID: "components", Icon: icons.Boxes(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "buttons"},
+				{ID: "fields"},
+				{ID: "menus"},
+				{ID: "selects"},
+			}},
+			{ID: "deployments", Icon: icons.GitBranch(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "production"},
+				{ID: "preview"},
+			}},
+			{ID: "observability", Icon: icons.Activity(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "metrics"},
+				{ID: "traces"},
+			}},
+			{ID: "storage", Icon: icons.Database(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "buckets"},
+				{ID: "backups"},
+			}},
+			{ID: "security", Icon: icons.Shield(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "tokens"},
+				{ID: "audit"},
+			}},
+			{ID: "resources", Icon: icons.Folder(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "files"},
+				{ID: "archive", Disabled: true},
+			}},
+		}
 	case 6, 7:
 		d.WithIcons = true
 		d.Nodes = []sidebar.SidebarNode{
@@ -128,16 +188,6 @@ func newSidebarForm(index int) sidebarForm {
 				{ID: "inputs", Icon: icons.TextCursorInput(), Children: []sidebar.SidebarNode{{ID: "fields"}, {ID: "selects"}}},
 			}},
 			{ID: "resources", Icon: icons.Folder(), Children: []sidebar.SidebarNode{{ID: "files"}, {ID: "archive", Disabled: true}}},
-		}
-		if index == 4 {
-			d.Nodes[0].Badge = "12"
-			d.Nodes[1].Children[0].Children[1].Status = "new"
-			d.Nodes[2].Children = append(d.Nodes[2].Children, sidebar.SidebarNode{ID: "trash", Danger: true})
-		}
-		if index == 5 {
-			for i := 0; i < 24; i++ {
-				d.Nodes = append(d.Nodes, sidebar.SidebarNode{ID: fmt.Sprintf("resource-%02d", i+1), Icon: icons.FileText()})
-			}
 		}
 	}
 	return d
@@ -170,9 +220,9 @@ func sidebarNodeIcon(index int, id string) *ui.SVG {
 		case "actions":
 			return icons.MousePointerClick()
 		case "buttons":
-			return icons.MousePointer()
+			return icons.Type()
 		case "fields":
-			return icons.TextCursorInput()
+			return icons.Layers()
 		case "markdown":
 			return icons.BookOpen()
 		case "code":
@@ -185,12 +235,26 @@ func sidebarNodeIcon(index int, id string) *ui.SVG {
 		return icons.LayoutDashboard()
 	case "components":
 		return icons.Boxes()
-	case "actions":
+	case "actions", "buttons":
 		return icons.MousePointer()
+	case "menus":
+		return icons.Layers()
 	case "inputs":
 		return icons.TextCursorInput()
+	case "deployments":
+		return icons.GitBranch()
+	case "observability":
+		return icons.Activity()
+	case "storage":
+		return icons.Database()
+	case "security":
+		return icons.Shield()
 	case "resources":
 		return icons.Folder()
+	case "archive":
+		return icons.Archive()
+	case "trash":
+		return icons.Trash()
 	default:
 		if strings.HasPrefix(id, "resource-") {
 			return icons.FileText()
@@ -207,9 +271,9 @@ func sidebarNodeIconExpr(index int, id string) string {
 		case "actions":
 			return "MousePointerClick"
 		case "buttons":
-			return "MousePointer"
+			return "Type"
 		case "fields":
-			return "TextCursorInput"
+			return "Layers"
 		case "markdown":
 			return "BookOpen"
 		case "code":
@@ -230,8 +294,18 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "Boxes"
 	case "actions":
 		return "MousePointer"
+	case "menus":
+		return "Layers"
 	case "inputs":
 		return "TextCursorInput"
+	case "deployments":
+		return "GitBranch"
+	case "observability":
+		return "Activity"
+	case "storage":
+		return "Database"
+	case "security":
+		return "Shield"
 	case "resources":
 		return "Folder"
 	case "buttons":
@@ -240,6 +314,8 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "TextCursorInput"
 	case "archive":
 		return "Archive"
+	case "trash":
+		return "Trash"
 	default:
 		return "FileText"
 	}
@@ -297,15 +373,23 @@ func sidebarFormHeight(index int, compact bool) float32 {
 		return 148
 	}
 	switch index {
-	case 1:
-		return 460
+	case 0, 1:
+		return 344
+	case 2:
+		return 304
+	case 3:
+		return 316
+	case 4:
+		return 364
+	case 5:
+		return 384
 	case 6, 7:
 		// Both groups fit when opened; keep the controls below the preview steady.
 		return 380
 	case projectNavigationFormIndex:
 		return 490
 	default:
-		return 360
+		return 348
 	}
 }
 
@@ -316,7 +400,7 @@ func sidebarFormWidth(index int) int {
 	case projectNavigationFormIndex:
 		return 408
 	default:
-		return 320
+		return 344
 	}
 }
 
@@ -381,8 +465,35 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 			d.Last = "view · " + id
 		},
 	}
-	if index >= 6 && !compact {
-		o.ContentPadding = [4]float32{26, 24, 26, 24}
+	if !compact {
+		if index >= 6 {
+			o.ContentPadding = [4]float32{26, 24, 26, 24}
+		} else if index == 5 {
+			o.ContentPadding = [4]float32{10, 14, 10, 14}
+		} else {
+			o.ContentPadding = [4]float32{16, 14, 16, 14}
+		}
+	}
+	if index == 5 {
+		o.Scroll = &d.Scroll
+		if !compact {
+			t := c.Theme()
+			p := theme.PaletteFor(t)
+			o.Header = func(c *ui.Context) {
+				ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).
+					BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45)).Children(func() {
+					ui.Icon(c, icons.Layers()).Size(15, 15).Shrink(0).TextColor(p.Secondary).AccessHidden(true)
+					ui.Text(c, navCopy(c.Locale(), "WorkspaceTitle")).FontSize(13.5).FontWeight(600).TextColor(t.Text)
+				})
+			}
+			o.Footer = func(c *ui.Context) {
+				ui.Row(c).FillWidth().Padding(10, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).
+					BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.45)).Children(func() {
+					ui.Text(c, navCopy(c.Locale(), "ScrollSummary")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, "v0.8").FontSize(11.5).FontFeatures("tnum").TextColor(t.TextMuted)
+				})
+			}
+		}
 	}
 	nodes := d.Nodes
 	if index == projectNavigationFormIndex {
@@ -397,9 +508,12 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	c.Key("sidebar")
 	pane := sidebar.Sidebar(c, nodes, o).Width(float32(sidebarFormWidth(index))).MaxWidthPercent(100).Height(sidebarFormHeight(index, compact))
 	if !compact {
-		pane.Background(c.Theme().Background).Radius(theme.RadiusPanel).BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.5))
-		if index >= 6 {
+		t := c.Theme()
+		pane.Background(t.Background).Radius(14).BorderWidth(1).BorderColor(t.Border.Alpha(.45))
+		if index >= 6 && theme.ModeOf(t) != theme.AppearanceBlack {
 			pane.Radius(16).BorderWidth(0)
+		} else if index >= 6 {
+			pane.Radius(16)
 		}
 	}
 }
@@ -476,9 +590,16 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 			b.WriteString(projectNavigationTrailingCode(language))
 			nodesExpr = "displayNodes"
 		}
+		if index == 5 {
+			fmt.Fprintf(&b, "header := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Icon(c, icons.Layers()).Size(15, 15).AccessHidden(true)\n        ui.Text(c, %q).FontSize(13.5).FontWeight(600)\n    })\n}\nfooter := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(10, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)\n        ui.Text(c, \"v0.8\").FontSize(11.5).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted)\n    })\n}\n\n", navCopy(language, "WorkspaceTitle"), navCopy(language, "ScrollSummary"))
+		}
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, %s, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", nodesExpr, sidebarFormLabel(index, language), d.Disabled)
 		if index >= 6 {
 			b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{26, 24, 26, 24}")
+		} else if index == 5 {
+			b.WriteString(", ContentPadding: [4]float32{10, 14, 10, 14}, Scroll: &model.Scroll, Header: header, Footer: footer")
+		} else {
+			b.WriteString(", ContentPadding: [4]float32{16, 14, 16, 14}")
 		}
 		if index >= 7 {
 			b.WriteString(", HideDisclosure: true")

@@ -24260,6 +24260,14 @@ func (msgs Messages) NavDemoRunning() string {
 	return Catalog.Format(msgs.locale, "navDemoRunning", nil)
 }
 
+// NavDemoScrollSummary returns a localized message.
+func NavDemoScrollSummary() string { return In(i18n.Locale()).NavDemoScrollSummary() }
+
+// NavDemoScrollSummary returns a localized message.
+func (msgs Messages) NavDemoScrollSummary() string {
+	return Catalog.Format(msgs.locale, "navDemoScrollSummary", nil)
+}
+
 // NavDemoUnread returns a localized message.
 func NavDemoUnread() string { return In(i18n.Locale()).NavDemoUnread() }
 
@@ -24284,6 +24292,14 @@ func (msgs Messages) NavDemoUsage() string {
 	return Catalog.Format(msgs.locale, "navDemoUsage", nil)
 }
 
+// NavDemoWorkspaceTitle returns a localized message.
+func NavDemoWorkspaceTitle() string { return In(i18n.Locale()).NavDemoWorkspaceTitle() }
+
+// NavDemoWorkspaceTitle returns a localized message.
+func (msgs Messages) NavDemoWorkspaceTitle() string {
+	return Catalog.Format(msgs.locale, "navDemoWorkspaceTitle", nil)
+}
+
 // NavDemoactions returns a localized message.
 func NavDemoactions() string { return In(i18n.Locale()).NavDemoactions() }
 
@@ -24300,6 +24316,30 @@ func (msgs Messages) NavDemoarchive() string {
 	return Catalog.Format(msgs.locale, "navDemoarchive", nil)
 }
 
+// NavDemoaudit returns a localized message.
+func NavDemoaudit() string { return In(i18n.Locale()).NavDemoaudit() }
+
+// NavDemoaudit returns a localized message.
+func (msgs Messages) NavDemoaudit() string {
+	return Catalog.Format(msgs.locale, "navDemoaudit", nil)
+}
+
+// NavDemobackups returns a localized message.
+func NavDemobackups() string { return In(i18n.Locale()).NavDemobackups() }
+
+// NavDemobackups returns a localized message.
+func (msgs Messages) NavDemobackups() string {
+	return Catalog.Format(msgs.locale, "navDemobackups", nil)
+}
+
+// NavDemobuckets returns a localized message.
+func NavDemobuckets() string { return In(i18n.Locale()).NavDemobuckets() }
+
+// NavDemobuckets returns a localized message.
+func (msgs Messages) NavDemobuckets() string {
+	return Catalog.Format(msgs.locale, "navDemobuckets", nil)
+}
+
 // NavDemobuttons returns a localized message.
 func NavDemobuttons() string { return In(i18n.Locale()).NavDemobuttons() }
 
@@ -24314,6 +24354,14 @@ func NavDemocomponents() string { return In(i18n.Locale()).NavDemocomponents() }
 // NavDemocomponents returns a localized message.
 func (msgs Messages) NavDemocomponents() string {
 	return Catalog.Format(msgs.locale, "navDemocomponents", nil)
+}
+
+// NavDemodeployments returns a localized message.
+func NavDemodeployments() string { return In(i18n.Locale()).NavDemodeployments() }
+
+// NavDemodeployments returns a localized message.
+func (msgs Messages) NavDemodeployments() string {
+	return Catalog.Format(msgs.locale, "navDemodeployments", nil)
 }
 
 // NavDemofields returns a localized message.
@@ -24348,12 +24396,44 @@ func (msgs Messages) NavDemomenus() string {
 	return Catalog.Format(msgs.locale, "navDemomenus", nil)
 }
 
+// NavDemometrics returns a localized message.
+func NavDemometrics() string { return In(i18n.Locale()).NavDemometrics() }
+
+// NavDemometrics returns a localized message.
+func (msgs Messages) NavDemometrics() string {
+	return Catalog.Format(msgs.locale, "navDemometrics", nil)
+}
+
+// NavDemoobservability returns a localized message.
+func NavDemoobservability() string { return In(i18n.Locale()).NavDemoobservability() }
+
+// NavDemoobservability returns a localized message.
+func (msgs Messages) NavDemoobservability() string {
+	return Catalog.Format(msgs.locale, "navDemoobservability", nil)
+}
+
 // NavDemooverview returns a localized message.
 func NavDemooverview() string { return In(i18n.Locale()).NavDemooverview() }
 
 // NavDemooverview returns a localized message.
 func (msgs Messages) NavDemooverview() string {
 	return Catalog.Format(msgs.locale, "navDemooverview", nil)
+}
+
+// NavDemopreview returns a localized message.
+func NavDemopreview() string { return In(i18n.Locale()).NavDemopreview() }
+
+// NavDemopreview returns a localized message.
+func (msgs Messages) NavDemopreview() string {
+	return Catalog.Format(msgs.locale, "navDemopreview", nil)
+}
+
+// NavDemoproduction returns a localized message.
+func NavDemoproduction() string { return In(i18n.Locale()).NavDemoproduction() }
+
+// NavDemoproduction returns a localized message.
+func (msgs Messages) NavDemoproduction() string {
+	return Catalog.Format(msgs.locale, "navDemoproduction", nil)
 }
 
 // NavDemoprojectEmpty returns a localized message.
@@ -24386,6 +24466,14 @@ func NavDemoresources() string { return In(i18n.Locale()).NavDemoresources() }
 // NavDemoresources returns a localized message.
 func (msgs Messages) NavDemoresources() string {
 	return Catalog.Format(msgs.locale, "navDemoresources", nil)
+}
+
+// NavDemosecurity returns a localized message.
+func NavDemosecurity() string { return In(i18n.Locale()).NavDemosecurity() }
+
+// NavDemosecurity returns a localized message.
+func (msgs Messages) NavDemosecurity() string {
+	return Catalog.Format(msgs.locale, "navDemosecurity", nil)
 }
 
 // NavDemoselects returns a localized message.
@@ -24434,6 +24522,30 @@ func NavDemosessionUi() string { return In(i18n.Locale()).NavDemosessionUi() }
 // NavDemosessionUi returns a localized message.
 func (msgs Messages) NavDemosessionUi() string {
 	return Catalog.Format(msgs.locale, "navDemosession_ui", nil)
+}
+
+// NavDemostorage returns a localized message.
+func NavDemostorage() string { return In(i18n.Locale()).NavDemostorage() }
+
+// NavDemostorage returns a localized message.
+func (msgs Messages) NavDemostorage() string {
+	return Catalog.Format(msgs.locale, "navDemostorage", nil)
+}
+
+// NavDemotokens returns a localized message.
+func NavDemotokens() string { return In(i18n.Locale()).NavDemotokens() }
+
+// NavDemotokens returns a localized message.
+func (msgs Messages) NavDemotokens() string {
+	return Catalog.Format(msgs.locale, "navDemotokens", nil)
+}
+
+// NavDemotraces returns a localized message.
+func NavDemotraces() string { return In(i18n.Locale()).NavDemotraces() }
+
+// NavDemotraces returns a localized message.
+func (msgs Messages) NavDemotraces() string {
+	return Catalog.Format(msgs.locale, "navDemotraces", nil)
 }
 
 // NavDemotrash returns a localized message.
