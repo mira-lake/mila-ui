@@ -26132,6 +26132,14 @@ func (msgs Messages) PageTransitionRise() string {
 	return Catalog.Format(msgs.locale, "pageTransitionRise", nil)
 }
 
+// PageTransitionNone returns a localized message.
+func PageTransitionNone() string { return In(i18n.Locale()).PageTransitionNone() }
+
+// PageTransitionNone returns a localized message.
+func (msgs Messages) PageTransitionNone() string {
+	return Catalog.Format(msgs.locale, "pageTransitionNone", nil)
+}
+
 // PageTransitionForward returns a localized message.
 func PageTransitionForward() string { return In(i18n.Locale()).PageTransitionForward() }
 
@@ -26146,14 +26154,6 @@ func PageTransitionBack() string { return In(i18n.Locale()).PageTransitionBack()
 // PageTransitionBack returns a localized message.
 func (msgs Messages) PageTransitionBack() string {
 	return Catalog.Format(msgs.locale, "pageTransitionBack", nil)
-}
-
-// PageTransitionAcross returns a localized message.
-func PageTransitionAcross() string { return In(i18n.Locale()).PageTransitionAcross() }
-
-// PageTransitionAcross returns a localized message.
-func (msgs Messages) PageTransitionAcross() string {
-	return Catalog.Format(msgs.locale, "pageTransitionAcross", nil)
 }
 
 // PageTransitionReduceMotion returns a localized message.

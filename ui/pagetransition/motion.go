@@ -25,51 +25,59 @@ const (
 	riseShift = 10
 )
 
-// settle decelerates an entering page without overshoot. It is the curve the
-// library already uses for settled popovers and navigation rails.
-var settle = ui.CubicBezier(.23, 1, .32, 1)
-
-// slideSign maps a navigation direction to a physical horizontal offset.
-func slideSign(d Direction, layout ui.Direction) float32 {
-	if (d == Back) != (layout == ui.RightToLeft) {
-		return -1
+var (
+	settle     = ui.CubicBezier(.23, 1, .32, 1)
+	instant    = ui.ElementTransition{Duration: -1, ExitDuration: -1}
+	fadeMotion = ui.ElementTransition{
+		Duration:     fadeEnter,
+		Ease:         settle,
+		ExitDuration: fadeExit,
+		ExitEase:     ui.EaseIn,
+		Position:     true,
+		Enter:        &ui.Motion{Opacity: 0},
+		Exit:         &ui.Motion{Opacity: 0},
+		AfterExits:   true,
 	}
-	return 1
+	riseMotion = ui.ElementTransition{
+		Duration:     riseEnter,
+		Ease:         settle,
+		ExitDuration: riseExit,
+		ExitEase:     ui.EaseIn,
+		Position:     true,
+		Enter:        &ui.Motion{Opacity: 0, Y: riseShift},
+		Exit:         &ui.Motion{Opacity: 0},
+		AfterExits:   true,
+	}
+	slideRight = slideMotion(1)
+	slideLeft  = slideMotion(-1)
+)
+
+// Slide keeps page surfaces opaque, avoiding a full-page opacity layer
+// and keeping text from the two pages from blending together.
+func slideMotion(sign float32) ui.ElementTransition {
+	return ui.ElementTransition{
+		Duration:     slideEnter,
+		Ease:         settle,
+		ExitDuration: slideExit,
+		ExitEase:     ui.EaseIn,
+		Position:     true,
+		Enter:        &ui.Motion{Opacity: 1, X: slideEnterShift * sign},
+		Exit:         &ui.Motion{Opacity: 1, X: -slideExitShift * sign},
+	}
 }
 
-// transition returns the complete transition for a page of effect e.
-func transition(e Effect, sign float32) ui.ElementTransition {
-	switch e {
+func transition(effect Effect, direction Direction, layout ui.Direction) ui.ElementTransition {
+	switch effect {
 	case None:
-		return ui.ElementTransition{Duration: -1, ExitDuration: -1}
+		return instant
 	case Slide:
-		return ui.ElementTransition{
-			Duration:     slideEnter,
-			Ease:         settle,
-			ExitDuration: slideExit,
-			ExitEase:     ui.EaseIn,
-			Enter:        &ui.Motion{Opacity: 0, X: slideEnterShift * sign},
-			Exit:         &ui.Motion{Opacity: 0, X: -slideExitShift * sign},
+		if (direction == Back) != (layout == ui.RightToLeft) {
+			return slideLeft
 		}
+		return slideRight
 	case Rise:
-		return ui.ElementTransition{
-			Duration:     riseEnter,
-			Ease:         settle,
-			ExitDuration: riseExit,
-			ExitEase:     ui.EaseIn,
-			Enter:        &ui.Motion{Opacity: 0, Y: riseShift},
-			Exit:         &ui.Motion{Opacity: 0},
-			AfterExits:   true,
-		}
+		return riseMotion
 	default: // Fade
-		return ui.ElementTransition{
-			Duration:     fadeEnter,
-			Ease:         settle,
-			ExitDuration: fadeExit,
-			ExitEase:     ui.EaseIn,
-			Enter:        &ui.Motion{Opacity: 0},
-			Exit:         &ui.Motion{Opacity: 0},
-			AfterExits:   true,
-		}
+		return fadeMotion
 	}
 }

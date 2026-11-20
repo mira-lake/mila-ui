@@ -42,7 +42,7 @@ func TestPageTransitionGalleryFormAndIsolation(t *testing.T) {
 	if s.PageTransitions.Forms[0].Effect != "rise" {
 		t.Fatal("effect control did not update the form")
 	}
-	source := pageTransitionCode(&s.PageTransitions.Forms[0], "zh-Hans")
+	source := pageTransitionCode(&s.PageTransitions.Forms[0])
 	if !strings.Contains(source, "pagetransition.Rise") || !strings.Contains(source, "pagetransition.Forward") {
 		t.Fatalf("usage source does not reflect the form: %s", source)
 	}
@@ -59,6 +59,9 @@ func TestPageTransitionGalleryKeyboardAndReducedMotion(t *testing.T) {
 	mustClick(t, tt, copy("ReduceMotion"))
 	if !form.Reduced || form.Effect != "slide" {
 		t.Fatal("the detail controls did not keep the selected effect and motion preference")
+	}
+	if back, ok := tt.AccessByRole(ui.RoleRadio, copy("Back")); !ok || !back.Disabled {
+		t.Fatal("slide direction remained available with reduced motion")
 	}
 	title, ok := tt.Find(copy("ConversationTitle"))
 	if !ok {
@@ -92,6 +95,27 @@ func TestPageTransitionGalleryKeyboardAndReducedMotion(t *testing.T) {
 	tt.Advance(400 * time.Millisecond)
 	if !tt.HasText(copy("ConversationTitle")) || tt.HasText(copy("ChangesTitle")) || tt.FramePending() {
 		t.Fatal("returning to the detail did not settle on its own page")
+	}
+}
+
+func TestPageTransitionGalleryInstantAndDirection(t *testing.T) {
+	d := newPageTransitionFamily()
+	form := &d.Forms[0]
+	tt := ui.NewTester(func(c *ui.Context) { renderPageTransition(c, form, false) }, 440, 580)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Back")
+	mustClick(t, tt, "Instant")
+	if back, ok := tt.AccessByRole(ui.RoleRadio, "Back"); !ok || !back.Disabled || !back.Checked {
+		t.Fatal("Instant did not keep the previous direction disabled and selected")
+	}
+	tt.Advance(300 * time.Millisecond)
+	mustClick(t, tt, "Changes")
+	if !tt.HasText("Changed files") || tt.HasText("Review the release") {
+		t.Fatal("Instant did not show the new page on the same frame")
+	}
+	mustClick(t, tt, "Slide")
+	if back, ok := tt.AccessByRole(ui.RoleRadio, "Back"); !ok || back.Disabled || !back.Checked {
+		t.Fatal("Slide did not restore the previous direction")
 	}
 }
 
