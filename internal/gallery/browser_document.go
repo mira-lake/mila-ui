@@ -16,8 +16,9 @@ import (
 )
 
 type documentSection struct {
-	ID, Title string
-	Body      func(*ui.Context, float32)
+	ID, Title     string
+	HeadingInBody bool
+	Body          func(*ui.Context, float32)
 }
 
 type documentState struct {
@@ -210,9 +211,13 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 		}
 		for _, section := range sections {
 			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(14).Children(func() {
-				c.Key("heading")
-				heading := ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600).Role(ui.RoleHeading).Bind(d.heading(section.ID))
+			container := ui.Column(c).FillWidth().Gap(14)
+			container.Children(func() {
+				heading := container
+				if !section.HeadingInBody {
+					heading = ui.Text(c.Key("heading"), section.Title).FontSize(theme.FontSection).FontWeight(600).Role(ui.RoleHeading)
+				}
+				heading.Bind(d.heading(section.ID))
 				if d.Pending == section.ID {
 					heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
 					d.Pending = ""

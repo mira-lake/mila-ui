@@ -112,6 +112,18 @@ func (s *State) renderExcludedCatalogPreviews(c *ui.Context, entries, projected 
 
 // Only small primitives run in directory cards. Complex consumers are rendered
 // once as explicit static excerpts; their original body runs on selection only.
+func renderToolCallTileGroup(c *ui.Context, prefs *toolCallIconSettings, rows func()) {
+	owner := ui.Column(c.Key("tool-preview-group")).FillWidth().MinWidth(0)
+	state := ui.Local(owner, "group", func() card.ToolGroupState { return card.ToolGroupState{} })
+	owner.Children(func() {
+		card.ToolGroup(c.Key("group"), state, card.ToolGroupOptions{
+			Style:  prefs.selectedGroupStyle(),
+			Header: card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), Succeeded: true, HideStatusText: true},
+			Rows:   rows,
+		})
+	})
+}
+
 func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	b := &s.Browser
 	if !e.LivePreview {
@@ -530,7 +542,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 				head := entry.header(c.Locale())
 				head.Style = prefs.selectedCardStyle()
 				head.IconColor = entry.iconColor(c.Theme(), prefs)
-				card.ToolCall(c, nil, head)
+				renderToolCallTileGroup(c, prefs, func() { card.ToolCall(c.Key("read"), nil, head) })
 				break
 			}
 		}
@@ -538,7 +550,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	case "tool-call-states":
 		// The directory tile shows the waiting, allowed and denied cards together.
 		nameWidth := toolCallStatesNameWidth(c)
-		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+		renderToolCallTileGroup(c, prefs, func() {
 			for _, row := range toolCallStateGroups[1].rows {
 				row.card(c.Key(row.outcome), nameWidth, prefs)
 			}
@@ -553,8 +565,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		card.ToolCall(c, nil, o)
 		return
 	case "tool-call-effects":
-		card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: prefs.colorForCategory(c.Theme(), "command"),
-			Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
+		renderToolCallTileGroup(c, prefs, func() {
+			card.ToolCall(c.Key("outline"), nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: prefs.colorForCategory(c.Theme(), "command"),
+				Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
+		})
 		return
 	case "tool-call-icon-colors":
 		t := c.Theme()
@@ -568,8 +582,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 					ui.Box(c).Size(10, 10).Radius(5).Background(col).AccessHidden(true)
 				}
 			})
-			card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadEditName"), Icon: icons.FilePenLine(),
-				IconColor: prefs.colorForCategory(t, "edit"), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
+			renderToolCallTileGroup(c, prefs, func() {
+				card.ToolCall(c.Key("edit"), nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadEditName"), Icon: icons.FilePenLine(),
+					IconColor: prefs.colorForCategory(t, "edit"), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
+			})
 		})
 		return
 	case "tool-call-story":
@@ -590,26 +606,28 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 						MinWidth(0).SingleLine().Ellipsis("\u2026")
 				})
 			})
-			card.ToolCall(c.Key("story-prev-think"), nil, card.ToolCallOptions{
-				Style:          cardStyle,
-				NameWidth:      nameWidth,
-				Name:           galleryText(locale, "callHeadApproachName"),
-				Icon:           icons.Sparkles(),
-				IconColor:      prefs.colorForCategory(t, "think"),
-				Summary:        "Refining chart variant taxonomy",
-				Status:         galleryText(locale, "callHeadApproachStatus"),
-				HideStatusText: true,
-			})
-			card.ToolCall(c.Key("story-prev-edit"), nil, card.ToolCallOptions{
-				Style:     cardStyle,
-				NameWidth: nameWidth,
-				Name:      galleryText(locale, "callHeadEditName"),
-				Icon:      icons.FilePenLine(),
-				IconColor: prefs.colorForCategory(t, "edit"),
-				Summary:   "pie_chart.go  +6 \u22128",
-				Status:    galleryText(locale, "callDone"),
-				Elapsed:   "0.1 s",
-				Succeeded: true,
+			renderToolCallTileGroup(c, prefs, func() {
+				card.ToolCall(c.Key("story-prev-think"), nil, card.ToolCallOptions{
+					Style:          cardStyle,
+					NameWidth:      nameWidth,
+					Name:           galleryText(locale, "callHeadApproachName"),
+					Icon:           icons.Sparkles(),
+					IconColor:      prefs.colorForCategory(t, "think"),
+					Summary:        "Refining chart variant taxonomy",
+					Status:         galleryText(locale, "callHeadApproachStatus"),
+					HideStatusText: true,
+				})
+				card.ToolCall(c.Key("story-prev-edit"), nil, card.ToolCallOptions{
+					Style:     cardStyle,
+					NameWidth: nameWidth,
+					Name:      galleryText(locale, "callHeadEditName"),
+					Icon:      icons.FilePenLine(),
+					IconColor: prefs.colorForCategory(t, "edit"),
+					Summary:   "pie_chart.go  +6 \u22128",
+					Status:    galleryText(locale, "callDone"),
+					Elapsed:   "0.1 s",
+					Succeeded: true,
+				})
 			})
 		})
 		return

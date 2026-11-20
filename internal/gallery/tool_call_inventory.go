@@ -243,11 +243,10 @@ func (r recordedToolHead) customInteraction() bool {
 	return false
 }
 
-func (h recordedToolHead) inCustomView(m inventoryMaterial) bool {
-	return h.customInteraction() || m.Related != nil || m.Equivalent || m.Origin == "capture" || m.Origin == "probe" || m.Origin == "integration"
-}
-
 func (m inventoryMaterial) headerSummary(locale string) string {
+	if m.Compaction != nil {
+		return compactionShort(m.Compaction.Before) + " → " + compactionShort(m.Compaction.After)
+	}
 	if m.recap != nil && m.recap.Summary != "" {
 		return m.recap.Summary
 	}
@@ -417,6 +416,9 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			case "probe":
 				ui.Text(c, m.Provider+" · "+text("callInventoryProtocol")).FontSize(11).TextColor(c.Theme().TextMuted)
 			}
+			if record := m.Compaction; record != nil {
+				ui.Text(c, compactionTokens(record.Before)+" → "+compactionTokens(record.After)+" tokens").FontSize(13).FontFeatures("tnum")
+			}
 		}
 		if classified && m.Plan != nil {
 			m.Plan.steps.render(c)
@@ -464,10 +466,10 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	card.ToolCall(c.Key(head.key), &state.open, o)
 }
 
-func (d *toolCallDemo) nameWidth(c *ui.Context, classified bool) float32 {
+func toolCatalogNameWidth(c *ui.Context, family string) float32 {
 	var width float32
 	for _, h := range recordedToolHeads {
-		if classified && h.family() != d.page {
+		if h.family() != family {
 			continue
 		}
 		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), h.nameKey()), Font: c.Theme().Font, Size: 13, Weight: 600})
@@ -476,19 +478,30 @@ func (d *toolCallDemo) nameWidth(c *ui.Context, classified bool) float32 {
 	return width
 }
 
-// The reference index keeps its own recorded ordering and includes custom comparisons.
 func (d *toolCallDemo) renderInventory(c *ui.Context) {
-	authored := d.page == "reference" && d.reference == "authored"
-	width := d.nameWidth(c, false)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
-		for _, h := range recordedToolHeads {
-			if !authored || h.inCustomView(inventoryMaterials[h.key]) {
-				d.renderMaterial(c, h, width, false)
+	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(12).Children(func() {
+		for _, family := range toolCallFamilies {
+			count := 0
+			for _, h := range recordedToolHeads {
+				if h.family() == family.id {
+					count++
+				}
 			}
+			d.renderCatalogGroup(c, "index/"+family.id, family.title, count, func() {
+				width := toolCatalogNameWidth(c, family.id)
+				for section, spec := range toolCatalogSections {
+					if spec.family != family.id {
+						continue
+					}
+					ui.Text(c.Key(spec.title), galleryText(c.Locale(), spec.title)).Role(ui.RoleHeading).
+						Padding(8, 0, 4).FontSize(12).FontWeight(600).TextColor(c.Theme().TextMuted)
+					for _, h := range recordedToolHeads {
+						if int(h.section) == section {
+							d.renderMaterial(c, h, width, false)
+						}
+					}
+				}
+			})
 		}
 	})
-	if authored {
-		ui.Text(c, galleryText(c.Locale(), "callInventoryExercises")).Padding(16, 0, 0).FontSize(13).FontWeight(600)
-		d.renderExercise(c.Key("exercises"))
-	}
 }

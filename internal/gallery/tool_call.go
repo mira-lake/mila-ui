@@ -15,9 +15,10 @@ import (
 )
 
 type toolCallDemo struct {
-	page      string
-	reference string
-	replay    map[string]*sessionRowState
+	page         string
+	selectedCase string
+	replay       map[string]*sessionRowState
+	groups       map[string]*card.ToolGroupState
 
 	dispatch        dispatchHost
 	commandApproval commandApprovalReplay
@@ -41,6 +42,7 @@ type toolCallDemo struct {
 
 type toolCallRecord struct {
 	reader    sessionRowState
+	result    *toolCallRecord
 	kind      int
 	expanded  bool
 	started   time.Time
@@ -56,6 +58,8 @@ const (
 	callPlan
 )
 
+const toolCallExerciseShortRun = 2400 * time.Millisecond
+
 func toolCallElapsed(elapsed time.Duration) string {
 	if elapsed >= time.Minute {
 		formatted := timer.FormatDuration(elapsed, timer.Clock)
@@ -68,51 +72,48 @@ func toolCallElapsed(elapsed time.Duration) string {
 	return fmt.Sprintf("%d.%d s", tenths/10, tenths%10)
 }
 
+var toolCallFamilies = [...]struct{ id, title string }{
+	{"native", "callFamilyNative"},
+	{"semantic", "callFamilySemantic"},
+	{"host", "callFamilyHost"},
+}
+
 func (d *toolCallDemo) navigation(c *ui.Context) {
-	text := func(k string) string { return galleryText(c.Locale(), k) }
-	ui.Column(c.Key("navigation")).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Start).Children(func() {
-		segmented.Segmented(c.Key("page"), &d.page, []segmented.SegmentOption{
-			{ID: "native", Label: text("callFamilyNative")},
-			{ID: "semantic", Label: text("callFamilySemantic")},
-			{ID: "host", Label: text("callFamilyHost")},
-			{ID: "reference", Label: text("callReferences")},
-		}, segmented.SegmentedOptions{Size: button.Small, Label: text("callSessionSource")})
-		if d.page == "reference" {
-			segmented.Segmented(c.Key("reference"), &d.reference, []segmented.SegmentOption{
-				{ID: "session", Label: text("callSessionHistory")},
-				{ID: "directory", Label: text("callSessionDirectory")},
-				{ID: "inventory", Label: text("callSessionInventory")},
-				{ID: "authored", Label: text("callInventoryAuthored")},
-			}, segmented.SegmentedOptions{Size: button.Small, Label: text("callReferences")})
-		}
+	options := make([]segmented.SegmentOption, 0, len(toolCallFamilies)+1)
+	for _, family := range toolCallFamilies {
+		options = append(options, segmented.SegmentOption{ID: family.id, Label: galleryText(c.Locale(), family.title)})
+	}
+	options = append(options, segmented.SegmentOption{ID: "index", Label: galleryText(c.Locale(), "callCardIndex")})
+	segmented.Segmented(c.Key("page"), &d.page, options, segmented.SegmentedOptions{
+		Size: button.Small, Label: galleryText(c.Locale(), "callOverviewSection"),
 	})
 }
 
-func (d *toolCallDemo) sections(locale string) []documentSection {
+func (d *toolCallDemo) sections(locale string, jumpToCases func()) []documentSection {
 	if d.page == "" {
-		d.page, d.reference = "native", "session"
+		d.page = "native"
 	}
 	sections := []documentSection{{ID: "invocation", Title: galleryText(locale, "callOverviewSection"),
-		Body: func(c *ui.Context, _ float32) { d.navigation(c) },
-	}}
-	if d.page == "reference" {
-		title := map[string]string{"session": "callSessionHistory", "directory": "callSessionDirectory", "inventory": "callSessionInventory", "authored": "callInventoryAuthored"}[d.reference]
-		return append(sections, documentSection{ID: d.reference, Title: galleryText(locale, title), Body: func(c *ui.Context, _ float32) {
-			ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Children(func() {
-				switch d.reference {
-				case "session":
-					d.renderSession(c.Key("session"), menuSession)
-				case "directory":
-					d.renderSession(c.Key("directory"), directorySession)
-				default:
-					d.renderInventory(c.Key("inventory"))
+		Body: func(c *ui.Context, _ float32) {
+			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+				d.navigation(c)
+				if d.page == "index" && jumpToCases != nil {
+					button.Button(c.Key("cases-link"), galleryText(c.Locale(), "callSessionCases"), button.ButtonOptions{
+						Icon: icons.ArrowDown(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+					}).OnClick(jumpToCases)
 				}
 			})
-		}})
+		},
+	}}
+	if d.page == "index" {
+		return append(sections,
+			documentSection{ID: "index", Title: galleryText(locale, "callIndexRecords"), Body: func(c *ui.Context, _ float32) { d.renderInventory(c) }},
+			documentSection{ID: "cases", Title: galleryText(locale, "callSessionCases"), Body: func(c *ui.Context, _ float32) { d.renderCases(c) }},
+		)
 	}
 	if r := d.dispatch.current(); d.page == "host" && r != nil && d.dispatch.Session == r.Envelope.TargetID {
 		return append(sections, documentSection{ID: "receiving-session", Title: r.Envelope.Target, Body: func(c *ui.Context, _ float32) {
-			ui.Column(c.Key(r.Envelope.ID)).FillWidth().MaxWidth(780).MinWidth(0).Children(func() { d.renderReceivedDispatch(c, r) })
+			d.renderCatalogGroup(c, "received/"+r.Envelope.ID, "callSectionDispatch", 1, func() { d.renderReceivedDispatch(c, r) })
 		}})
 	}
 	var width float32
@@ -120,11 +121,17 @@ func (d *toolCallDemo) sections(locale string) []documentSection {
 		if spec.family != d.page {
 			continue
 		}
-		sections = append(sections, documentSection{ID: spec.title, Title: galleryText(locale, spec.title), Body: func(c *ui.Context, _ float32) {
+		sections = append(sections, documentSection{ID: spec.title, Title: galleryText(locale, spec.title), HeadingInBody: true, Body: func(c *ui.Context, _ float32) {
 			if width == 0 {
-				width = d.nameWidth(c, true)
+				width = toolCatalogNameWidth(c, spec.family)
 			}
-			ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(5).Children(func() {
+			count := 0
+			for _, h := range recordedToolHeads {
+				if int(h.section) == section {
+					count++
+				}
+			}
+			d.renderCatalogGroup(c, "family/"+spec.title, spec.title, count, func() {
 				for _, h := range recordedToolHeads {
 					if int(h.section) != section {
 						continue
@@ -145,15 +152,59 @@ func (d *toolCallDemo) sections(locale string) []documentSection {
 
 func (d *toolCallDemo) render(c *ui.Context) {
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(18).Children(func() {
-		for i, section := range d.sections(c.Locale()) {
+		for i, section := range d.sections(c.Locale(), nil) {
 			ui.Column(c.Key(section.ID)).FillWidth().MinWidth(0).Gap(7).Children(func() {
-				if i > 0 {
+				if i > 0 && !section.HeadingInBody {
 					ui.Text(c, section.Title).Role(ui.RoleHeading).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
 				}
 				section.Body(c, 0)
 			})
 		}
 	})
+}
+
+func (d *toolCallDemo) renderCases(c *ui.Context) {
+	text := func(key string) string { return galleryText(c.Locale(), key) }
+	if d.selectedCase == "" {
+		d.selectedCase = "session"
+	}
+	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(12).Children(func() {
+		segmented.Segmented(c.Key("case"), &d.selectedCase, []segmented.SegmentOption{
+			{ID: "session", Label: text("callSessionHistory")},
+			{ID: "directory", Label: text("callSessionDirectory")},
+			{ID: "practice", Label: text("callInventoryExercises")},
+		}, segmented.SegmentedOptions{Size: button.Small, Label: text("callSessionCases")})
+		switch d.selectedCase {
+		case "directory":
+			d.renderSession(c.Key("directory"), directorySession)
+		case "practice":
+			d.renderExercise(c.Key("practice"))
+		default:
+			d.renderSession(c.Key("session"), menuSession)
+		}
+	})
+}
+
+func (d *toolCallDemo) renderOverviewGroup(c *ui.Context, key string, head card.ToolCallOptions, failure string, rows func()) {
+	if d.groups == nil {
+		d.groups = make(map[string]*card.ToolGroupState)
+	}
+	group := d.groups[key]
+	if group == nil {
+		group = &card.ToolGroupState{}
+		d.groups[key] = group
+	}
+	card.ToolGroup(c.Key(key), group, card.ToolGroupOptions{
+		Header: head, Style: d.iconSettings.selectedGroupStyle(), FailureText: failure, Rows: rows,
+	})
+}
+
+func (d *toolCallDemo) renderCatalogGroup(c *ui.Context, key, title string, count int, rows func()) {
+	summary := galleryText(c.Locale(), "callIndexCount", map[string]any{"count": count})
+	d.renderOverviewGroup(c, key, card.ToolCallOptions{
+		Name: galleryText(c.Locale(), title), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary,
+		Succeeded: true, HideStatusText: true,
+	}, "", rows)
 }
 
 func (d *toolCallDemo) renderExercise(c *ui.Context) {
@@ -171,6 +222,12 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 	prefs := &d.iconSettings
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Padding(16).Gap(14).Children(func() {
 		paragraph := func(k string) { ui.Text(c, text(k)).FontSize(15).LineHeight(1.5) }
+		exerciseGroup := func(key string, count int, rows func()) {
+			summary := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": count})
+			d.renderOverviewGroup(c, "practice/"+key, card.ToolCallOptions{
+				Name: text("callGroupName"), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary, Succeeded: true, HideStatusText: true,
+			}, "", rows)
+		}
 		history := func(index int, name, summary string, icon *ui.SVG, catID string, elapsed time.Duration, detail string) {
 			card.ToolCall(c.Key(summary), &d.history[index].open, card.ToolCallOptions{
 				Style:     prefs.selectedCardStyle(),
@@ -201,20 +258,20 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			})
 		}
 		paragraph("callTraceIntro")
-		ui.Column(c).FillWidth().Gap(5).Children(func() {
+		exerciseGroup("inspect", 3, func() {
 			history(0, "callTraceSearch", "TestExportOrder", icons.Search(), "search", 300*time.Millisecond, "tests/export/order_test.go:24")
 			history(1, "callTraceRead", "tests/export/order_test.go", icons.FileText(), "read", 100*time.Millisecond, text("callTraceExpectation"))
 			plan(0)
 		})
 		paragraph("callTraceFinding")
-		ui.Column(c).FillWidth().Gap(5).Children(func() {
+		exerciseGroup("history", 2, func() {
 			history(2, "callCommand", "go test -race ./tests/export", icons.Terminal(), "command", 3*time.Minute+7*time.Second, "PASS · TestExportOrder")
 			history(3, "callCommand", "go test -fuzz=FuzzExportOrder -fuzztime=26h ./tests/export", icons.Terminal(), "command", 26*time.Hour+4*time.Minute+12*time.Second, "PASS · FuzzExportOrder")
 		})
-		renderExecution := func(record *toolCallRecord) {
+		renderExecution := func(record *toolCallRecord, key string) {
 			now := c.Now()
 			elapsed := now.Sub(record.started)
-			duration := 2400 * time.Millisecond
+			duration := toolCallExerciseShortRun
 			if record.kind == callCheck && !record.started.IsZero() {
 				duration = 12 * time.Second
 			}
@@ -277,19 +334,29 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			}
 			if record.kind != callWrite {
 				ui.Text(c, text(preface)).FontSize(15).LineHeight(1.5)
+				failure := ""
+				if o.Failed {
+					failure = galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": 1})
+				}
+				summary := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": 1})
+				d.renderOverviewGroup(c, "practice/"+key, card.ToolCallOptions{
+					Name: text("callGroupName"), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary,
+					Busy: running, Status: o.Status, HideStatusText: true,
+				}, failure, func() { card.ToolCall(c.Key("execution"), &record.expanded, o) })
+			} else {
+				card.ToolCall(c.Key("execution"), &record.expanded, o)
 			}
-			card.ToolCall(c.Key("execution"), &record.expanded, o)
-			if !running {
+			if !running && record.kind != callWrite {
 				ui.Text(c, text(result)).FontSize(14).LineHeight(1.5)
 			}
 		}
-		renderExecution(&d.initial)
+		renderExecution(&d.initial, "initial")
 		for i, record := range d.events {
-			c.Key(fmt.Sprintf("event-%d", i))
-			ui.Column(c).FillWidth().Gap(5).Children(func() {
+			key := fmt.Sprintf("event-%d", i)
+			ui.Column(c.Key(key)).FillWidth().Gap(7).Children(func() {
 				switch record.kind {
 				case callPlan:
-					plan(record.planIndex)
+					exerciseGroup(key, 1, func() { plan(record.planIndex) })
 				case callPermission:
 					paragraph("callWriteIntro")
 					pending := record.decision == ""
@@ -319,16 +386,42 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 								record.expanded = false
 								if allow {
 									record.decision = "callApprovalAllowedOnce"
-									d.events = append(d.events, &toolCallRecord{kind: callWrite, started: c.Now()})
+									record.result = &toolCallRecord{kind: callWrite, started: c.Now()}
 								} else {
 									record.decision = "callDenied"
 								}
 							})
 						}
 					}
-					card.ToolCall(c.Key("permission"), &record.expanded, options)
+					summary := galleryText(c.Locale(), "callGroupRequests", map[string]any{"count": 1})
+					writeRunning := false
+					if record.result != nil {
+						summary = galleryText(c.Locale(), "callGroupCount", map[string]any{"count": 1})
+						remaining := record.result.started.Add(toolCallExerciseShortRun).Sub(c.Now())
+						writeRunning = remaining > 0
+						label = "callDone"
+						if writeRunning {
+							label = "callBusy"
+							if !c.WindowHidden() {
+								// The approval group may close while its write is still running.
+								c.After(remaining)
+							}
+						}
+					}
+					d.renderOverviewGroup(c, "practice/"+key, card.ToolCallOptions{
+						Name: text("callPermissionName"), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary,
+						Status: text(label), Attention: pending, Busy: writeRunning, Succeeded: !pending && !writeRunning, HideStatusText: true,
+					}, "", func() {
+						card.ToolCall(c.Key("permission"), &record.expanded, options)
+						if record.result != nil {
+							renderExecution(record.result, key)
+						}
+					})
+					if record.result != nil && !writeRunning {
+						ui.Text(c, text("callWriteOutput")).FontSize(14).LineHeight(1.5)
+					}
 				default:
-					renderExecution(record)
+					renderExecution(record, key)
 				}
 			})
 		}
@@ -360,7 +453,7 @@ func toolCallOverviewEntry() CatalogEntry {
 		if s.Browser.ModuleStageOnly {
 			return preview(s)
 		}
-		return s.toolCall.sections(s.locale)
+		return s.toolCall.sections(s.locale, func() { s.documentState().Pending = "cases" })
 	}
 	return entry
 }

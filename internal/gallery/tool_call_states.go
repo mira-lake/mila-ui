@@ -139,24 +139,28 @@ func toolCallStatesNameWidth(c *ui.Context) float32 {
 }
 
 func renderToolCallStates(c *ui.Context, prefs *toolCallIconSettings) {
-	t := c.Theme()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	nameWidth := toolCallStatesNameWidth(c)
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(26).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(16).Children(func() {
 		for _, group := range toolCallStateGroups {
-			ui.Column(c.Key(group.title)).FillWidth().MinWidth(0).Gap(10).Children(func() {
-				ui.Row(c).FillWidth().Padding(0, 0, 6).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45)).Children(func() {
-					ui.Text(c, text(group.title)).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .15))
+			owner := ui.Column(c.Key(group.title)).FillWidth().MinWidth(0)
+			state := ui.Local(owner, "group", func() card.ToolGroupState { return card.ToolGroupState{} })
+			owner.Children(func() {
+				card.ToolGroup(c.Key("states"), state, card.ToolGroupOptions{
+					Style:  prefs.selectedGroupStyle(),
+					Header: card.ToolCallOptions{Name: text(group.title), Icon: icons.Layers(), Succeeded: true, HideStatusText: true},
+					Rows: func() {
+						for _, row := range group.rows {
+							ui.Row(c.Key(row.outcome)).FillWidth().MinWidth(0).Wrap().GapX(20).GapY(6).Padding(3, 0).AlignItems(ui.Center).Children(func() {
+								ui.Column(c).Basis(308).Grow(1).MinWidth(0).Children(func() { row.card(c, nameWidth, prefs) })
+								ui.Column(c).Basis(235).Grow(1).MinWidth(0).Gap(2).Children(func() {
+									ui.Text(c, text(row.title)).FontSize(13).FontWeight(600)
+									ui.Text(c, text(row.meaning)).FontSize(12).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+								})
+							})
+						}
+					},
 				})
-				for _, row := range group.rows {
-					ui.Row(c.Key(row.outcome)).FillWidth().MinWidth(0).Wrap().GapX(20).GapY(6).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Basis(308).Grow(1).MinWidth(0).Children(func() { row.card(c, nameWidth, prefs) })
-						ui.Column(c).Basis(235).Grow(1).MinWidth(0).Gap(2).Children(func() {
-							ui.Text(c, text(row.title)).FontSize(13).FontWeight(600)
-							ui.Text(c, text(row.meaning)).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted)
-						})
-					})
-				}
 			})
 		}
 	})

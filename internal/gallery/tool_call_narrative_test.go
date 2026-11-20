@@ -637,38 +637,40 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 	tt := newStoryTester(t, &story, &s.toolCall.iconSettings, "en", 780, 2600, true, true)
 	mustClick(t, tt, galleryText("en", "callStorySkipToEnd"))
 
-	if s.toolCall.iconSettings.selectedCardStyle() != card.ToolCallQuiet ||
+	if s.toolCall.iconSettings.selectedCardStyle() != card.ToolCallOutlined ||
 		s.toolCall.iconSettings.selectedGroupStyle() != card.ToolGroupContained {
 		t.Fatal("unexpected initial ToolCall-06 preferences")
 	}
 	beforePix := bytes.Clone(tt.Image().Pix)
 
 	outlined, ok := tt.AccessByRole(ui.RoleRadio, galleryText("en", "callStyleOutlined"))
-	if !ok {
-		t.Fatal("missing Outlined segment in ToolCall-04 control bar")
+	quiet, quietOK := tt.AccessByRole(ui.RoleRadio, galleryText("en", "callStyleQuiet"))
+	if !ok || !quietOK || !outlined.Checked || outlined.Bounds.X >= quiet.Bounds.X {
+		t.Fatalf("Outlined should be selected before Quiet: outlined=%+v quiet=%+v", outlined, quiet)
 	}
-	tt.ClickAt(outlined.Bounds.X+outlined.Bounds.W/2, outlined.Bounds.Y+outlined.Bounds.H/2)
-	if s.toolCall.iconSettings.selectedCardStyle() != card.ToolCallOutlined {
-		t.Fatalf("cardStyle did not sync to Outlined, got %q", s.toolCall.iconSettings.cardStyle)
+	tt.ClickAt(quiet.Bounds.X+quiet.Bounds.W/2, quiet.Bounds.Y+quiet.Bounds.H/2)
+	if s.toolCall.iconSettings.selectedCardStyle() != card.ToolCallQuiet {
+		t.Fatalf("cardStyle did not sync to Quiet, got %q", s.toolCall.iconSettings.cardStyle)
 	}
-	afterOutlinedPix := bytes.Clone(tt.Image().Pix)
-	if bytes.Equal(beforePix, afterOutlinedPix) {
-		t.Fatal("switching card style to Outlined produced no visual pixel change")
+	afterQuietPix := bytes.Clone(tt.Image().Pix)
+	if bytes.Equal(beforePix, afterQuietPix) {
+		t.Fatal("switching card style to Quiet produced no visual pixel change")
 	}
 
-	separated, ok := tt.AccessByRole(ui.RoleRadio, galleryText("en", "callStyleSeparated"))
-	if !ok {
-		t.Fatal("missing Separated segment in ToolCall-04 control bar")
+	contained, ok := tt.AccessByRole(ui.RoleRadio, galleryText("en", "callStyleContained"))
+	separated, separatedOK := tt.AccessByRole(ui.RoleRadio, galleryText("en", "callStyleSeparated"))
+	if !ok || !separatedOK || !contained.Checked || contained.Bounds.X >= separated.Bounds.X {
+		t.Fatalf("Contained should be selected before Separated: contained=%+v separated=%+v", contained, separated)
 	}
 	tt.ClickAt(separated.Bounds.X+separated.Bounds.W/2, separated.Bounds.Y+separated.Bounds.H/2)
 	if s.toolCall.iconSettings.selectedGroupStyle() != card.ToolGroupSeparated {
 		t.Fatalf("groupStyle did not sync to Separated, got %q", s.toolCall.iconSettings.groupStyle)
 	}
 	afterSeparatedPix := bytes.Clone(tt.Image().Pix)
-	if bytes.Equal(afterOutlinedPix, afterSeparatedPix) {
+	if bytes.Equal(afterQuietPix, afterSeparatedPix) {
 		t.Fatal("switching group style to Separated produced no visual pixel change")
 	}
-	shot(t, tt, "toolcall04-outlined-separated-dark")
+	shot(t, tt, "toolcall04-quiet-separated-dark")
 
 	// Nil story and prefs receivers fall back safely without panicking.
 	nilTester := ui.NewTesterWith(func(c *ui.Context) {
@@ -716,12 +718,12 @@ func TestToolCallStoryVisualMoments(t *testing.T) {
 			advanceToEnd(t, tt, &story)
 			shot(t, tt, fmt.Sprintf("toolcall04-m4-done-%s", mode))
 
-			// Moment 5: Outlined + Separated in the settled state.
-			outlined, _ := tt.AccessByRole(ui.RoleRadio, galleryText("zh-Hans", "callStyleOutlined"))
-			tt.ClickAt(outlined.Bounds.X+outlined.Bounds.W/2, outlined.Bounds.Y+outlined.Bounds.H/2)
+			// Moment 5: Quiet + Separated in the settled state.
+			quiet, _ := tt.AccessByRole(ui.RoleRadio, galleryText("zh-Hans", "callStyleQuiet"))
+			tt.ClickAt(quiet.Bounds.X+quiet.Bounds.W/2, quiet.Bounds.Y+quiet.Bounds.H/2)
 			separated, _ := tt.AccessByRole(ui.RoleRadio, galleryText("zh-Hans", "callStyleSeparated"))
 			tt.ClickAt(separated.Bounds.X+separated.Bounds.W/2, separated.Bounds.Y+separated.Bounds.H/2)
-			shot(t, tt, fmt.Sprintf("toolcall04-m5-outlined-separated-%s", mode))
+			shot(t, tt, fmt.Sprintf("toolcall04-m5-quiet-separated-%s", mode))
 		})
 	}
 }
@@ -751,10 +753,10 @@ func TestToolCallStoryCatalogPreviewSyncsPrefs(t *testing.T) {
 		}
 		return bytes.Clone(tt.Image().Pix)
 	}
-	quietPix := renderPreview()
+	defaultPix := renderPreview()
 	s.toolCall.iconSettings.ensureInit()
-	s.toolCall.iconSettings.cardStyle = "outlined"
-	if bytes.Equal(quietPix, renderPreview()) {
+	s.toolCall.iconSettings.cardStyle = "quiet"
+	if bytes.Equal(defaultPix, renderPreview()) {
 		t.Fatal("ToolCall-04 catalog preview did not reflect ToolCall-06 cardStyle change")
 	}
 }
