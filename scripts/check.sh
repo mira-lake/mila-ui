@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-case "${1:-official}" in
+case "${1:-quick}" in
+  quick)
+    if (( $# )); then shift; fi
+    exec python3 scripts/verify.py --quick "$@"
+    ;;
+  pre-push)
+    [[ $# == 1 ]] || exit 2
+    exec python3 scripts/verify.py --check-head
+    ;;
   official) check_go=(go) ;;
   enhanced) check_go=(python3 enhancements/mygo-v0.8.3/build.py) ;;
-  *) echo 'usage: scripts/check.sh [official|enhanced]' >&2; exit 2 ;;
+  *) echo 'usage: scripts/check.sh [quick [go test arguments]|pre-push|official|enhanced]' >&2; exit 2 ;;
 esac
 if ! python3 scripts/build_job.py --is-active; then
   exec python3 scripts/build_job.py -- bash scripts/check.sh "${1:-official}"
@@ -27,7 +35,6 @@ python3 scripts/check-doc-examples.py "${1:-official}"
 "${check_go[@]}" test -count=1 -timeout=20m -coverpkg=./ui/... ./...
 "${check_go[@]}" tool mygo vet .
 check_output="$(mktemp -d "${TMPDIR:-/tmp}/mila-ui-check.XXXXXX")"
-trap 'rm -rf -- "$check_output"' EXIT
 printf '%s\n' 'Temporary native/Wasm compiler outputs for Mila UI checks; removed on exit.' > "$check_output/README.md"
 "${check_go[@]}" build -o "$check_output/gallery" ./cmd/gallery
 GOOS=js GOARCH=wasm "${check_go[@]}" build -o "$check_output/gallery.wasm" ./cmd/gallery
