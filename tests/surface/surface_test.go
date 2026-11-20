@@ -503,3 +503,36 @@ func TestStylePopoverElevatedSurfaceAndNarrowGuard(t *testing.T) {
 		}
 	}
 }
+
+func TestStyleFloatingUnifiedElevationAndOLEDBlack(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		want := theme.OverlaySurfaceColor(app.Theme)
+		open := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(app.Theme)
+			ui.Column(c).Fill().Padding(24).Background(app.Theme.Background).Children(func() {
+				anchor := ui.Button(c.Key("anchor"), "Open")
+				surface.Popover(c.Key("pop"), anchor, &open, func() {
+					ui.Box(c).Size(120, 48)
+				})
+			})
+		}, 320, 240)
+		popup, ok := tt.AccessByRole(ui.RolePopup, "")
+		if !ok {
+			t.Fatalf("mode=%s: popup missing", mode)
+		}
+		img := tt.Image()
+		got := img.RGBAAt(int(popup.Bounds.X+popup.Bounds.W/2), int(popup.Bounds.Y+popup.Bounds.H/2))
+		if got.R != want.R || got.G != want.G || got.B != want.B {
+			t.Fatalf("mode=%s: floating center = %v, want %v", mode, got, want)
+		}
+		if mode == theme.AppearanceBlack {
+			// OLED black floating panels stay shadow-free outside their perimeter.
+			below := img.RGBAAt(int(popup.Bounds.X+popup.Bounds.W/2), int(popup.Bounds.Y+popup.Bounds.H+8))
+			if below.R != 0 || below.G != 0 || below.B != 0 {
+				t.Fatalf("mode=black: unexpected shadow bleed below panel = %v", below)
+			}
+		}
+	}
+}

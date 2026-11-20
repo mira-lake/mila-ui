@@ -6,20 +6,39 @@ import (
 )
 
 // facetRowChildren shares presentation while each native host owns its input.
-func facetRowChildren(c *ui.Context, label, hint string, icon *ui.SVG, branch, checked bool) {
+func facetRowChildren(c *ui.Context, pal filterPalette, label, hint string, icon *ui.SVG, branch, checked, disabled bool) {
+	t := c.Theme()
+	activeBranch := branch && !disabled && hint != ""
 	if icon != nil {
-		ui.Icon(c, icon).Size(14, 14).TextColor(c.Theme().TextMuted).AccessHidden(true)
+		ink := t.TextMuted
+		switch {
+		case checked:
+			ink = t.Text
+		case activeBranch:
+			ink = pal.activeIconInk
+		}
+		ui.Icon(c, icon).Size(14, 14).TextColor(ink).Shrink(0).AccessHidden(true)
 	}
-	ui.Text(c, label).FontSize(13).Grow(1).MinWidth(0).SingleLine()
+	weight := 400
+	if checked {
+		weight = 500
+	}
+	ui.Text(c, label).FontSize(13).FontWeight(weight).Grow(1).MinWidth(0).SingleLine()
 	if hint != "" {
-		ui.Text(c, hint).FontSize(12).TextColor(c.Theme().TextMuted).MaxWidth(104).MinWidth(0).SingleLine()
+		if activeBranch && !pal.black {
+			ui.Box(c).Padding(1, 6).Radius(4).Background(pal.hintBg).Border(1, pal.hintBorder).Shrink(0).Children(func() {
+				ui.Text(c, hint).FontSize(11.5).TextColor(pal.hintInk).MaxWidth(96).MinWidth(0).SingleLine()
+			})
+		} else {
+			ui.Text(c, hint).FontSize(11.5).TextColor(t.TextMuted).MaxWidth(104).MinWidth(0).SingleLine()
+		}
 	}
 	switch {
 	case branch:
-		ui.Icon(c, icons.ChevronRight()).Size(14, 14).TextColor(c.Theme().TextMuted).AccessHidden(true)
+		ui.Icon(c, icons.ChevronRight()).Size(12, 12).TextColor(t.TextMuted.Alpha(.72)).Shrink(0).AccessHidden(true)
 	case checked:
-		ui.Icon(c, icons.Check()).Size(14, 14).TextColor(c.Theme().Text).AccessHidden(true)
+		ui.Icon(c, icons.Check()).Size(14, 14).TextColor(pal.checkInk).Shrink(0).AccessHidden(true)
 	default:
-		ui.Box(c).Size(14, 14)
+		ui.Box(c).Size(14, 14).Shrink(0)
 	}
 }

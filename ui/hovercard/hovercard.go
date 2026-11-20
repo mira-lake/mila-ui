@@ -470,19 +470,17 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		t := c.Theme()
 		rawBg := theme.OverlayColor(theme.OverlaySurfaceColor(t), appearances)
 		cardBg := ui.RGB(rawBg.R, rawBg.G, rawBg.B)
-		surface.StyleFloating(c, panel, nil).NoShadow()
+		surface.StyleFloating(c, panel, nil)
 		panel.Background(cardBg).
 			Radius(theme.RadiusPanel).
 			Clip()
-		if t.Dark {
-			edge := t.Border.Mix(ui.RGB(255, 255, 255), 0.08)
-			panel.Border(1, edge).
-				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.05)).
-				Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, 0.34))
-		} else {
-			panel.Border(1, t.Border.Alpha(0.82)).
-				Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, 0.04)).
-				Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, 0.09))
+		switch theme.ModeOf(t) {
+		case theme.AppearanceBlack:
+			panel.Border(1, theme.FloatingBorderColor(t))
+		case theme.AppearanceDark:
+			panel.Border(1, t.Border.Mix(ui.RGB(255, 255, 255), 0.08))
+		default:
+			panel.Border(1, t.Border.Alpha(0.82))
 		}
 
 		exitDur := 110 * time.Millisecond

@@ -6,22 +6,28 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type cascadeChoiceKey struct{ Field, Option string }
 
 // cascadingPopup delegates hover, pointer ownership, menu dismissal and keyboard
 // levels to the native menu. Its parent stays visible while a value panel opens.
-func cascadingPopup(c *ui.Context, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, o Options, l Labels, selectValue func(Field, string)) {
-	style := func(panel ui.Element) {
+func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, o Options, l Labels, selectValue func(Field, string)) {
+	style := func(panel ui.Element, width float32) {
 		_, h := c.Size()
-		surface.StylePopover(c, panel).Width(256).MaxHeight(min(float32(320), h*.55)).Padding(8).Gap(2).Radius(16).AttachEdgeMargin(12).FocusRing(false)
+		surface.StylePopover(c, panel).Width(width).MaxHeight(min(float32(320), h*.55)).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachEdgeMargin(12).FocusRing(false)
 		if !c.Preferences().ReduceMotion {
 			panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, ExitDuration: 80 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, Scale: .98}, Exit: &ui.Motion{Opacity: 0, Scale: .98}}).AttachedOrigin()
 		}
 	}
+	header := func(text string) {
+		ui.Row(c).FillWidth().Padding(4, 8, 6, 8).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(pal.menuDivider).Children(func() {
+			ui.Text(c, text).FontSize(11.5).FontWeight(500).TextColor(pal.menuHeaderInk).SingleLine()
+		})
+	}
 	m.Popup(func(panel ui.Element) {
-		style(panel)
+		style(panel, 248)
 		panel.Label(l.Add)
 		// Keep an offset sidebar's parent menu within the toolbar's width.
 		if narrow {
@@ -29,18 +35,20 @@ func cascadingPopup(c *ui.Context, m ui.MenuParts, toolbar ui.Element, narrow bo
 		} else {
 			panel.AttachTo(m.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		}
-		ui.Text(c, l.Add).FontSize(13).FontWeight(500).Padding(6, 8)
+		header(l.Add)
 		for _, f := range fields {
 			c.Key(f.ID)
 			hint, disabled := fieldHint(c, f, conditions)
-			item := m.SubmenuItem().Disabled(disabled || o.Disabled).Description(f.ID)
-			cascadeRow(c, item, f.Label, hint, f.Icon, true, false)
+			itemDisabled := disabled || o.Disabled
+			item := m.SubmenuItem().Disabled(itemDisabled).Description(f.ID)
+			cascadeRow(c, pal, item, f.Label, hint, f.Icon, true, false, itemDisabled)
 			m.Submenu(item, func(child ui.Element) {
-				style(child)
+				style(child, 220)
 				child.Label(f.Label)
 				// Native attachment flips when required. Bridge the parent inset
-				// (8 DIP plus its border) so the two menu edges meet.
-				child.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopStart).Margin(-9, 0, 0, 0).MarginStart(9)
+				// (6 DIP padding + 1 DIP border) plus a 4 DIP breathing gap so the
+				// two floating cards separate cleanly without breaking horizontal entry.
+				child.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopStart).Margin(-7, 0, 0, 0).MarginStart(11)
 				if len(f.Options) == 0 {
 					ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(13).TextColor(c.Theme().TextMuted).Padding(8)
 				}
@@ -48,8 +56,9 @@ func cascadingPopup(c *ui.Context, m ui.MenuParts, toolbar ui.Element, narrow bo
 				for _, v := range f.Options {
 					c.Key(cascadeChoiceKey{f.ID, v.ID})
 					checked := len(current.Values) == 1 && current.Values[0] == v.ID
-					leaf := m.RadioItem(checked).Disabled(disabled || v.Disabled || o.Disabled || o.OnChange == nil).Description(v.ID)
-					cascadeRow(c, leaf, v.Label, v.Hint, v.Icon, false, checked)
+					leafDisabled := disabled || v.Disabled || o.Disabled || o.OnChange == nil
+					leaf := m.RadioItem(checked).Disabled(leafDisabled).Description(v.ID)
+					cascadeRow(c, pal, leaf, v.Label, v.Hint, v.Icon, false, checked, leafDisabled)
 					leaf.OnClick(func() { selectValue(f, v.ID) })
 				}
 			})
@@ -57,12 +66,10 @@ func cascadingPopup(c *ui.Context, m ui.MenuParts, toolbar ui.Element, narrow bo
 	})
 }
 
-func cascadeRow(c *ui.Context, row ui.Element, label, hint string, icon *ui.SVG, branch, checked bool) {
-	row.Label(label).FillWidth().MinWidth(0).Height(32).Padding(7, 10).Gap(8).Radius(8)
-	if row.Highlighted() {
-		row.Background(c.Theme().SurfaceHover)
-	}
+func cascadeRow(c *ui.Context, pal filterPalette, row ui.Element, label, hint string, icon *ui.SVG, branch, checked, disabled bool) {
+	row.Label(label).FillWidth().MinWidth(0).Height(filterRowHeight).Padding(0, 8).Gap(8).Radius(filterRowRadius).AlignItems(ui.Center)
+	styleFilterRowHighlight(c.Theme(), pal, row, row.Highlighted() && !row.IsDisabled())
 	row.Children(func() {
-		facetRowChildren(c, label, hint, icon, branch, checked)
+		facetRowChildren(c, pal, label, hint, icon, branch, checked, disabled)
 	})
 }
