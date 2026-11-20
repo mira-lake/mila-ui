@@ -367,12 +367,19 @@ func semanticSpanStyle(kind composercore.TriggerKind, category string, palette c
 func resolveCompletionSession(state *State, o Options, selStart, selEnd int, composing, editorFocused bool) completionSession {
 	if state == nil || o.Disabled || o.ReadOnly || composing || !editorFocused || !completionConfigured(o.Completion) {
 		if state != nil {
+			if state.chooserKind != "" && (state.completionWasOpen || o.Disabled || o.ReadOnly || composing) {
+				state.resetCompletionPopup()
+			}
 			state.completionOpen = false
 			state.completionWasOpen = false
 		}
 		return completionSession{}
 	}
-	if selStart != selEnd {
+	if state.chooserKind != "" && (state.Text != state.chooserDraft || (state.completionWasOpen && !state.completionOpen)) {
+		state.resetCompletionPopup()
+		return completionSession{}
+	}
+	if selStart != selEnd && state.chooserKind == "" {
 		state.completionOpen = false
 		state.completionWasOpen = false
 		return completionSession{}
@@ -382,7 +389,29 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		CategoryPrefixes:        o.Completion.CategoryPrefixes,
 		MentionCategoryPrefixes: o.Completion.MentionCategoryPrefixes,
 	})
-	trig, ok := parser.ParseTriggerWithRefs(state.Text, selEnd, state.refs)
+	var trig composercore.ActiveTrigger
+	var ok bool
+	if state.chooserKind != "" {
+		kind := toCoreTriggerKind(state.chooserKind)
+		byteOffset, runeOffset := len(state.Text), utf8.RuneCountInString(state.Text)
+		replaceEnd, replaceRuneEnd := byteOffset, runeOffset
+		if kind == composercore.TriggerCommand {
+			byteOffset, runeOffset, replaceEnd, replaceRuneEnd = 0, 0, 0, 0
+			if cmd, found := composercore.DetectLeadingCommand(state.Text); found {
+				byteOffset, runeOffset = cmd.ByteStart, cmd.RuneStart
+				replaceEnd, replaceRuneEnd = cmd.ByteEnd, cmd.RuneEnd
+			}
+		}
+		trig = composercore.ActiveTrigger{
+			Kind: kind, Rune: parser.RuneForKind(kind), Explicit: true,
+			RawQuery: state.chooserQuery, Query: state.chooserQuery,
+			ByteStart: byteOffset, ByteEnd: byteOffset, ReplaceByteEnd: replaceEnd,
+			RuneStart: runeOffset, RuneEnd: runeOffset, ReplaceRuneEnd: replaceRuneEnd,
+		}
+		ok = trig.Rune != 0
+	} else {
+		trig, ok = parser.ParseTriggerWithRefs(state.Text, selEnd, state.refs)
+	}
 	if !ok {
 		state.completionOpen = false
 		state.completionWasOpen = false
@@ -400,6 +429,9 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 
 	pubKind := fromCoreTriggerKind(trig.Kind)
 	if !hasItemsForTrigger(o.Completion, pubKind) {
+		if trig.Explicit {
+			state.resetCompletionPopup()
+		}
 		state.completionOpen = false
 		state.completionWasOpen = false
 		return completionSession{}
@@ -432,7 +464,9 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		state.lastHoveredID = ""
 		state.scrollToActive = true
 		if prevKind != trig.Kind {
-			state.activeCategory = ""
+			if !trig.Explicit {
+				state.activeCategory = ""
+			}
 			state.activeIndex = 0
 			state.activeItemID = ""
 		}
@@ -780,6 +814,10 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 	}
 
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
+		if session.trigger.Explicit {
+			state.resetCompletionPopup()
+			return true
+		}
 		state.completionDismissed = true
 		state.dismissedTrigger = session.sig
 		state.completionOpen = false
@@ -802,7 +840,7 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 	}
 
 	if len(session.matches) == 0 {
-		return false
+		return session.trigger.Explicit && k.Key == ui.KeyEnter && k.Mods == 0
 	}
 	idx := min(max(0, state.activeIndex), len(session.matches)-1)
 	m := session.matches[idx]
@@ -851,6 +889,13 @@ func applyFolderDrillDown(
 	if !composercore.ValidateTrigger(currentText, trig) {
 		return
 	}
+	if trig.Explicit {
+		if state.chooserKind == TriggerMention && currentText == state.chooserDraft {
+			state.chooserQuery = folderDrillPath(m.item)
+			state.activeCategory = ""
+		}
+		return
+	}
 	replaceEnd := max(trig.ByteEnd, trig.ReplaceByteEnd)
 	prefix := string(trig.Rune) + folderDrillPath(m.item)
 	nextText := currentText[:trig.ByteStart] + prefix + currentText[replaceEnd:]
@@ -890,6 +935,9 @@ func applyCompletionSelection(
 		}
 		return
 	}
+	if trig.Explicit && (state.chooserKind == "" || currentText != state.chooserDraft) {
+		return
+	}
 
 	candidate := m.candidate
 	folder := isFolderMention(m.item)
@@ -914,6 +962,13 @@ func applyCompletionSelection(
 
 	// Instant slash commands execute directly instead of inserting a ref token.
 	if !folder && m.item.ExecuteOnSelect && m.item.ReplaceTrigger == 0 {
+		if trig.Explicit {
+			state.resetCompletionPopup()
+			if o.Completion.OnCommand != nil {
+				o.Completion.OnCommand(m.item, "")
+			}
+			return
+		}
 		byteStart := max(0, min(trig.ByteStart, len(currentText)))
 		rawAfter := currentText[replaceEnd:]
 		args := strings.TrimSpace(rawAfter)

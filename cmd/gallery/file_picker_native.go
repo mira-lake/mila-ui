@@ -10,7 +10,7 @@ import (
 )
 
 func configureFilePicker(s *gallery.State, window *mygo.Window) {
-	s.ConfigureFilePicker(func(req dropzone.PickerRequest, deliver func([]string)) {
+	s.ConfigureFilePicker(func(req dropzone.PickerRequest, deliver func(gallery.HostFileSelection)) {
 		var filters []mygo.FileFilter
 		if len(req.Filter.Extensions) > 0 || len(req.Filter.MIMETypes) > 0 {
 			filters = []mygo.FileFilter{{
@@ -28,10 +28,10 @@ func configureFilePicker(s *gallery.State, window *mygo.Window) {
 		go func() {
 			paths, err := mygo.Dialog.Open(opts)
 			if err != nil {
-				deliver(nil)
+				deliver(gallery.HostFileSelection{})
 				return
 			}
-			deliver(paths)
+			deliver(gallery.HostFileSelection{Paths: paths})
 		}()
 	})
 }

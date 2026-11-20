@@ -165,6 +165,9 @@ type State struct {
 	pendingSelEnd      int
 
 	lastText            string
+	chooserKind         TriggerKind
+	chooserDraft        string
+	chooserQuery        string
 	refs                []composercore.TrackedRef
 	selectedCommand     *CompletionItem
 	lastVariants        map[string]string
@@ -604,6 +607,9 @@ func (s *State) resetCompletionPopup() {
 		return
 	}
 	s.completionOpen = false
+	s.chooserKind = ""
+	s.chooserDraft = ""
+	s.chooserQuery = ""
 	s.completionWasOpen = false
 	s.completionDismissed = false
 	s.dismissedTrigger = triggerSignature{}

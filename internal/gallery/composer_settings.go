@@ -111,8 +111,7 @@ func (d *composerInputPreferences) categories(locale string) []composer.Completi
 	return out
 }
 
-func (d *composerInputPreferences) items(locale string) []composer.CompletionItem {
-	base := composerCompletionItems(locale)
+func (d *composerInputPreferences) items(locale string, base []composer.CompletionItem) []composer.CompletionItem {
 	items := make([]composer.CompletionItem, 0, len(base)+4)
 	for _, item := range base {
 		if item.Trigger == composer.TriggerMention && !d.IncludeSiblingWorkspace && strings.HasPrefix(item.ShortToken, "../") {
@@ -129,9 +128,8 @@ func (d *composerInputPreferences) items(locale string) []composer.CompletionIte
 		hidden := []composer.CompletionItem{
 			composerCompletionFolder(locale, ".github/"),
 			composerCompletionFolder(locale, ".github/workflows/"),
-			composerCompletionFile(".github/workflows/ci.yml"),
+			composerCompletionFile(".github/workflows/checks.yml"),
 			composerCompletionFile(".gitignore"),
-			composerCompletionFile(".env.local"),
 		}
 		for _, item := range hidden {
 			if d.PrioritizeRecent && d.RecentRanks != nil {
@@ -145,9 +143,9 @@ func (d *composerInputPreferences) items(locale string) []composer.CompletionIte
 	return items
 }
 
-func (d *composerInputPreferences) completionOptions(locale string) composer.CompletionOptions {
+func (d *composerInputPreferences) completionOptions(locale string, items []composer.CompletionItem) composer.CompletionOptions {
 	return composer.CompletionOptions{
-		Items:                  d.items(locale),
+		Items:                  d.items(locale, items),
 		Categories:             d.categories(locale),
 		DisableFolderDrillDown: !d.FolderDrillDown,
 		OnSelect: func(ref composer.Reference) {
@@ -394,7 +392,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				MaxLines:       maxLines,
 				DisableExpand:  compactPreview,
 				SubmitShortcut: d.submitShortcut(),
-				Completion:     d.completionOptions(locale),
+				Completion:     d.completionOptions(locale, composerCompletionItems(locale)),
 				OnEditor: func(ed ui.Element) {
 					ed.Bind(&d.editorHandle)
 				},

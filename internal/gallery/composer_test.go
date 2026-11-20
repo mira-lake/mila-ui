@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -420,6 +421,8 @@ func TestComposerToolbarUsesAttachmentStageAlignment(t *testing.T) {
 	t.Cleanup(attachments.close)
 	var toolbar composerToolbarDemo
 	t.Cleanup(toolbar.close)
+	s := New()
+	t.Cleanup(s.Close)
 	renderBounds := func(view func(*ui.Context)) ui.Rect {
 		t.Helper()
 		tt := ui.NewTester(view, 960, 360)
@@ -429,9 +432,73 @@ func TestComposerToolbarUsesAttachmentStageAlignment(t *testing.T) {
 		return originalSizeBounds(t, tt, "Message composer")
 	}
 	want := renderBounds(func(c *ui.Context) { renderComposerAttachments(c, &attachments, false, nil) })
-	got := renderBounds(func(c *ui.Context) { renderComposerToolbar(c, &toolbar, false) })
+	got := renderBounds(func(c *ui.Context) { s.renderComposerToolbar(c, &toolbar, false) })
 	if got.X != want.X || got.W != want.W {
 		t.Fatalf("toolbar editor x=%v width=%v, attachment editor x=%v width=%v", got.X, got.W, want.X, want.W)
+	}
+}
+
+func TestComposerToolbarAddContextUsesDraftAndFilePicker(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ConfigureHost(func(fn func()) { fn() })
+	payload := []byte("package example\n")
+	s.ConfigureFilePicker(func(_ dropzone.PickerRequest, deliver func(HostFileSelection)) {
+		deliver(HostFileSelection{Candidates: []dropzone.Candidate{
+			{Name: "snippet.go", Size: int64(len(payload)), Data: payload},
+		}})
+	})
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-04")
+	tt := ui.NewTester(s.View, 960, 990)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Message composer")
+	tt.Type("Check the draft")
+	d := &s.Composers.ToolbarForm
+
+	mustClick(t, tt, "More actions")
+	for _, label := range []string{"Web search", "Browser tools", "MCP connectors"} {
+		if tt.HasText(label) {
+			t.Fatalf("the add context menu contains %q", label)
+		}
+	}
+	shot(t, tt, "composer-04-add-context")
+	tt.Key(0, ui.KeyEscape)
+
+	openAction := func(label string) {
+		t.Helper()
+		mustClick(t, tt, "More actions")
+		mustClick(t, tt, label)
+	}
+	openAction("Commands")
+	if d.Composer.Text != "Check the draft" || !tt.HasText("/plan") {
+		t.Fatal("opening Commands changed the draft or failed to show /plan")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if d.Composer.Text != "Check the draft" {
+		t.Fatal("dismissing Commands changed the draft")
+	}
+	openAction("Commands")
+	tt.Key(0, ui.KeyEnter)
+	if !d.Composer.PlanMode || d.Composer.Text != "Check the draft" {
+		t.Fatal("selecting /plan did not toggle Plan while retaining the draft")
+	}
+	openAction("Skills")
+	tt.Key(0, ui.KeyEnter)
+	if refs := d.Composer.References(); len(refs) != 1 || refs[0].ID != "skill-mila-ui" {
+		t.Fatalf("skill selection did not register a reference: %+v", refs)
+	}
+	openAction("Reference a folder")
+	if tt.HasText("README.md") {
+		t.Fatal("the folder action did not open the folder category")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if refs := d.Composer.References(); len(refs) != 2 || refs[1].Category != "folder" {
+		t.Fatalf("folder action did not attach a workspace reference: %+v", refs)
+	}
+	openAction("Add images or files")
+	if items := d.Files.Items(); len(items) != 1 || items[0].Name != "snippet.go" || !slices.Equal(items[0].Data, payload) {
+		t.Fatalf("file contents did not reach the current Composer: %+v", items)
 	}
 }
 

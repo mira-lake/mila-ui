@@ -91,8 +91,8 @@ func TestDropzoneSimulatedUploadRetryReplaceClearAndPicker(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ConfigureHost(func(fn func()) { fn() })
-	s.ConfigureFilePicker(func(_ dropzone.PickerRequest, deliver func([]string)) {
-		deliver([]string{pickedPNG})
+	s.ConfigureFilePicker(func(_ dropzone.PickerRequest, deliver func(HostFileSelection)) {
+		deliver(HostFileSelection{Paths: []string{pickedPNG}})
 	})
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/FileDropzone-01")
@@ -244,9 +244,9 @@ func TestDropzonePickerDropsSupersededResults(t *testing.T) {
 			s := New()
 			defer s.Close()
 			var published func()
-			var deliver func([]string)
+			var deliver func(HostFileSelection)
 			s.ConfigureHost(func(fn func()) { published = fn })
-			s.ConfigureFilePicker(func(_ dropzone.PickerRequest, fn func([]string)) { deliver = fn })
+			s.ConfigureFilePicker(func(_ dropzone.PickerRequest, fn func(HostFileSelection)) { deliver = fn })
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/FileDropzone-01")
 			tt := ui.NewTester(s.View, 1180, 1320)
@@ -264,7 +264,7 @@ func TestDropzonePickerDropsSupersededResults(t *testing.T) {
 			if deliver == nil {
 				t.Fatal("picker did not open")
 			}
-			deliver([]string{picked})
+			deliver(HostFileSelection{Paths: []string{picked}})
 			if published == nil {
 				t.Fatal("picker did not queue its result on the host")
 			}
@@ -281,7 +281,7 @@ func TestDropzonePickerDropsSupersededResults(t *testing.T) {
 			if deliver == nil {
 				t.Fatal("stale picker completion prevented reopening the picker")
 			}
-			deliver(nil)
+			deliver(HostFileSelection{})
 			published()
 			if d.State.Len() != count || d.LastSummary != receipt {
 				t.Fatal("canceling the next picker changed selection or receipt")

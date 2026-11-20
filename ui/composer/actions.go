@@ -32,6 +32,10 @@ type ToolbarAction struct {
 	IsPlanMode  bool
 	Disabled    bool
 	Group       string
+	// Completion opens the matching completion list. CompletionCategory can
+	// preselect a category, such as folder. Opening the list preserves Text.
+	Completion         TriggerKind
+	CompletionCategory string
 }
 
 func hasPinnedPlanAction(state *State, actions []ToolbarAction) bool {
@@ -53,7 +57,14 @@ func actionIsActive(state *State, a ToolbarAction) bool {
 	return a.Toggle && a.Active
 }
 
-func invokeToolbarAction(state *State, o Options, a ToolbarAction) {
+func invokeToolbarAction(c *ui.Context, state *State, o Options, a ToolbarAction) {
+	if a.Completion != "" {
+		state.resetCompletionPopup()
+		state.chooserKind, state.chooserDraft = a.Completion, state.Text
+		state.activeCategory = a.CompletionCategory
+		state.editorHandle.Focus(c)
+		return
+	}
 	if a.IsPlanMode {
 		state.PlanMode = !state.PlanMode
 		if o.OnPlanModeChange != nil {
@@ -224,7 +235,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 		})
 		if !rowDisabled {
 			mainBtn.OnClick(func() {
-				invokeToolbarAction(state, o, a)
+				invokeToolbarAction(c, state, o, a)
 				state.plusMenuOpen = false
 			})
 		}
@@ -416,7 +427,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 	})
 	if !disabled {
 		b.OnClick(func() {
-			invokeToolbarAction(state, o, a)
+			invokeToolbarAction(c, state, o, a)
 		})
 	}
 	_ = reduced

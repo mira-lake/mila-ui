@@ -17102,32 +17102,12 @@ func (msgs Messages) ComposerShellWidthRegular() string {
 	return Catalog.Format(msgs.locale, "composerShellWidthRegular", nil)
 }
 
-// ComposerToolbarActionBrowser returns a localized message.
-func ComposerToolbarActionBrowser() string { return In(i18n.Locale()).ComposerToolbarActionBrowser() }
+// ComposerToolbarActionCommands returns a localized message.
+func ComposerToolbarActionCommands() string { return In(i18n.Locale()).ComposerToolbarActionCommands() }
 
-// ComposerToolbarActionBrowser returns a localized message.
-func (msgs Messages) ComposerToolbarActionBrowser() string {
-	return Catalog.Format(msgs.locale, "composerToolbarActionBrowser", nil)
-}
-
-// ComposerToolbarActionBrowserDesc returns a localized message.
-func ComposerToolbarActionBrowserDesc() string {
-	return In(i18n.Locale()).ComposerToolbarActionBrowserDesc()
-}
-
-// ComposerToolbarActionBrowserDesc returns a localized message.
-func (msgs Messages) ComposerToolbarActionBrowserDesc() string {
-	return Catalog.Format(msgs.locale, "composerToolbarActionBrowserDesc", nil)
-}
-
-// ComposerToolbarActionBrowserShort returns a localized message.
-func ComposerToolbarActionBrowserShort() string {
-	return In(i18n.Locale()).ComposerToolbarActionBrowserShort()
-}
-
-// ComposerToolbarActionBrowserShort returns a localized message.
-func (msgs Messages) ComposerToolbarActionBrowserShort() string {
-	return Catalog.Format(msgs.locale, "composerToolbarActionBrowserShort", nil)
+// ComposerToolbarActionCommands returns a localized message.
+func (msgs Messages) ComposerToolbarActionCommands() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionCommands", nil)
 }
 
 // ComposerToolbarActionFiles returns a localized message.
@@ -17166,28 +17146,12 @@ func (msgs Messages) ComposerToolbarActionFolderDesc() string {
 	return Catalog.Format(msgs.locale, "composerToolbarActionFolderDesc", nil)
 }
 
-// ComposerToolbarActionMCP returns a localized message.
-func ComposerToolbarActionMCP() string { return In(i18n.Locale()).ComposerToolbarActionMCP() }
+// ComposerToolbarActionMentions returns a localized message.
+func ComposerToolbarActionMentions() string { return In(i18n.Locale()).ComposerToolbarActionMentions() }
 
-// ComposerToolbarActionMCP returns a localized message.
-func (msgs Messages) ComposerToolbarActionMCP() string {
-	return Catalog.Format(msgs.locale, "composerToolbarActionMCP", nil)
-}
-
-// ComposerToolbarActionMCPDesc returns a localized message.
-func ComposerToolbarActionMCPDesc() string { return In(i18n.Locale()).ComposerToolbarActionMCPDesc() }
-
-// ComposerToolbarActionMCPDesc returns a localized message.
-func (msgs Messages) ComposerToolbarActionMCPDesc() string {
-	return Catalog.Format(msgs.locale, "composerToolbarActionMCPDesc", nil)
-}
-
-// ComposerToolbarActionMCPShort returns a localized message.
-func ComposerToolbarActionMCPShort() string { return In(i18n.Locale()).ComposerToolbarActionMCPShort() }
-
-// ComposerToolbarActionMCPShort returns a localized message.
-func (msgs Messages) ComposerToolbarActionMCPShort() string {
-	return Catalog.Format(msgs.locale, "composerToolbarActionMCPShort", nil)
+// ComposerToolbarActionMentions returns a localized message.
+func (msgs Messages) ComposerToolbarActionMentions() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionMentions", nil)
 }
 
 // ComposerToolbarActionPlan returns a localized message.
@@ -17216,28 +17180,12 @@ func (msgs Messages) ComposerToolbarActionPlanShort() string {
 	return Catalog.Format(msgs.locale, "composerToolbarActionPlanShort", nil)
 }
 
-// ComposerToolbarActionWeb returns a localized message.
-func ComposerToolbarActionWeb() string { return In(i18n.Locale()).ComposerToolbarActionWeb() }
+// ComposerToolbarActionSkills returns a localized message.
+func ComposerToolbarActionSkills() string { return In(i18n.Locale()).ComposerToolbarActionSkills() }
 
-// ComposerToolbarActionWeb returns a localized message.
-func (msgs Messages) ComposerToolbarActionWeb() string {
-	return Catalog.Format(msgs.locale, "composerToolbarActionWeb", nil)
-}
-
-// ComposerToolbarActionWebDesc returns a localized message.
-func ComposerToolbarActionWebDesc() string { return In(i18n.Locale()).ComposerToolbarActionWebDesc() }
-
-// ComposerToolbarActionWebDesc returns a localized message.
-func (msgs Messages) ComposerToolbarActionWebDesc() string {
-	return Catalog.Format(msgs.locale, "composerToolbarActionWebDesc", nil)
-}
-
-// ComposerToolbarActionWebShort returns a localized message.
-func ComposerToolbarActionWebShort() string { return In(i18n.Locale()).ComposerToolbarActionWebShort() }
-
-// ComposerToolbarActionWebShort returns a localized message.
-func (msgs Messages) ComposerToolbarActionWebShort() string {
-	return Catalog.Format(msgs.locale, "composerToolbarActionWebShort", nil)
+// ComposerToolbarActionSkills returns a localized message.
+func (msgs Messages) ComposerToolbarActionSkills() string {
+	return Catalog.Format(msgs.locale, "composerToolbarActionSkills", nil)
 }
 
 // ComposerToolbarCatFiles returns a localized message.
@@ -17567,13 +17515,13 @@ func (msgs Messages) ComposerToolbarFeedbackSelector(field string, value string)
 }
 
 // ComposerToolbarFeedbackSubmitted returns a localized message.
-func ComposerToolbarFeedbackSubmitted(model string, text string) string {
-	return In(i18n.Locale()).ComposerToolbarFeedbackSubmitted(model, text)
+func ComposerToolbarFeedbackSubmitted(files string, text string) string {
+	return In(i18n.Locale()).ComposerToolbarFeedbackSubmitted(files, text)
 }
 
 // ComposerToolbarFeedbackSubmitted returns a localized message.
-func (msgs Messages) ComposerToolbarFeedbackSubmitted(model string, text string) string {
-	return Catalog.Format(msgs.locale, "composerToolbarFeedbackSubmitted", map[string]any{"model": model, "text": text})
+func (msgs Messages) ComposerToolbarFeedbackSubmitted(files string, text string) string {
+	return Catalog.Format(msgs.locale, "composerToolbarFeedbackSubmitted", map[string]any{"files": files, "text": text})
 }
 
 // ComposerToolbarFieldEffort returns a localized message.

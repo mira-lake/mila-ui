@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -22,12 +23,11 @@ const composerToolbarID = "composer-toolbar"
 type composerToolbarDemo struct {
 	Composer composer.State
 	Context  *meter.ContextCapacityState
+	Files    *dropzone.State
 
 	composerExecutionSettings
 	WidthKey        string
-	WebSearch       bool
-	BrowserTools    bool
-	MCPServers      bool
+	picking         bool
 	Compaction      meter.ContextCompaction
 	CompactRequest  int
 	CompactDue      time.Time
@@ -52,6 +52,9 @@ type composerExecutionSettings struct {
 
 func (d *composerToolbarDemo) close() {
 	d.Composer.Close()
+	if d.Files != nil {
+		d.Files.Close()
+	}
 	if d.Context != nil {
 		d.Context.Close()
 	}
@@ -68,8 +71,7 @@ func (d *composerToolbarDemo) seed(locale string) {
 	d.Seeded = true
 	d.composerExecutionSettings.reset()
 	d.WidthKey = "regular"
-	d.WebSearch = true
-	d.Composer.PinnedActions = []string{"web"}
+	d.Files = dropzone.NewState()
 	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
 		Readable: true,
 		Ref: meter.ContextRef{
@@ -614,72 +616,6 @@ func (d *composerToolbarDemo) executionOptions(locale string) composer.Execution
 	})
 }
 
-func (d *composerToolbarDemo) actions(locale string) []composer.ToolbarAction {
-	attachGroup := composerToolbarCopy(locale, "GroupAttach")
-	modesGroup := composerToolbarCopy(locale, "GroupModes")
-	return []composer.ToolbarAction{
-		{
-			ID:          "add-files",
-			Label:       composerToolbarCopy(locale, "ActionFiles"),
-			Description: composerToolbarCopy(locale, "ActionFilesDesc"),
-			Icon:        icons.Paperclip(),
-			Group:       attachGroup,
-		},
-		{
-			ID:          "add-folder",
-			Label:       composerToolbarCopy(locale, "ActionFolder"),
-			Description: composerToolbarCopy(locale, "ActionFolderDesc"),
-			Icon:        icons.FolderPlus(),
-			Group:       attachGroup,
-		},
-		{
-			ID:          "plan",
-			Label:       composerToolbarCopy(locale, "ActionPlan"),
-			ShortLabel:  composerToolbarCopy(locale, "ActionPlanShort"),
-			Description: composerToolbarCopy(locale, "ActionPlanDesc"),
-			Shortcut:    "Shift+Tab",
-			Icon:        icons.Compass(),
-			Toggle:      true,
-			Pinnable:    true,
-			IsPlanMode:  true,
-			Group:       modesGroup,
-		},
-		{
-			ID:          "web",
-			Label:       composerToolbarCopy(locale, "ActionWeb"),
-			ShortLabel:  composerToolbarCopy(locale, "ActionWebShort"),
-			Description: composerToolbarCopy(locale, "ActionWebDesc"),
-			Icon:        icons.Globe(),
-			Toggle:      true,
-			Active:      d.WebSearch,
-			Pinnable:    true,
-			Group:       modesGroup,
-		},
-		{
-			ID:          "browser",
-			Label:       composerToolbarCopy(locale, "ActionBrowser"),
-			ShortLabel:  composerToolbarCopy(locale, "ActionBrowserShort"),
-			Description: composerToolbarCopy(locale, "ActionBrowserDesc"),
-			Icon:        icons.Monitor(),
-			Toggle:      true,
-			Active:      d.BrowserTools,
-			Pinnable:    true,
-			Group:       modesGroup,
-		},
-		{
-			ID:          "mcp",
-			Label:       composerToolbarCopy(locale, "ActionMCP"),
-			ShortLabel:  composerToolbarCopy(locale, "ActionMCPShort"),
-			Description: composerToolbarCopy(locale, "ActionMCPDesc"),
-			Icon:        icons.Plug(),
-			Toggle:      true,
-			Active:      d.MCPServers,
-			Pinnable:    true,
-			Group:       modesGroup,
-		},
-	}
-}
-
 func (d *composerToolbarDemo) feedback(locale string) string {
 	if d.LastAction != "" {
 		return d.LastDetail
@@ -729,21 +665,6 @@ func (d *composerToolbarDemo) advanceCompaction(c *ui.Context, locale string) {
 	d.LastDetail = galleryText(locale, "composerToolbarFeedbackCompact", map[string]any{
 		"from": d.CompactFrom,
 		"to":   d.CompactTo,
-	})
-}
-
-func (d *composerToolbarDemo) adoptAction(locale, id string) {
-	switch id {
-	case "web":
-		d.WebSearch = !d.WebSearch
-	case "browser":
-		d.BrowserTools = !d.BrowserTools
-	case "mcp":
-		d.MCPServers = !d.MCPServers
-	}
-	d.LastAction = "action:" + id
-	d.LastDetail = galleryText(locale, "composerToolbarFeedbackAction", map[string]any{
-		"id": id,
 	})
 }
 
@@ -810,18 +731,45 @@ func (d *composerToolbarDemo) startCompaction(c *ui.Context, locale string) {
 	c.After(contextPercentCompactDelay)
 }
 
-func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview bool) {
+func (s *State) renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
 	d.advanceCompaction(c, locale)
+	onPlanChange := func(on bool) {
+		d.LastAction = "plan"
+		stateWord := composerCopy(locale, "PlanOff")
+		if on {
+			stateWord = composerCopy(locale, "PlanOn")
+		}
+		d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
+			"field": composerToolbarCopy(locale, "ActionPlanShort"),
+			"value": stateWord,
+		})
+	}
 
 	opts := composer.Options{
-		Placeholder: composerToolbarCopy(locale, "Placeholder"),
-		MinLines:    2,
-		MaxLines:    6,
+		SendModeVisibility: composer.SendModeHidden,
+		Placeholder:        composerToolbarCopy(locale, "Placeholder"),
+		MinLines:           2,
+		MaxLines:           6,
+		Attachments:        composer.AttachmentOptions{Enabled: true, Files: d.Files},
+		Completion: composer.CompletionOptions{
+			Items:      append(composerWorkspaceItems(locale), composerPlanCommand(locale)),
+			Categories: composerCompletionCategories(locale),
+			OnCommand: func(item composer.CompletionItem, _ string) {
+				if item.ID == "cmd-plan" {
+					d.Composer.PlanMode = !d.Composer.PlanMode
+					onPlanChange(d.Composer.PlanMode)
+				}
+			},
+		},
 		Toolbar: composer.ToolbarOptions{
-			Actions:  d.actions(locale),
-			OnAction: func(id string) { d.adoptAction(locale, id) },
+			Actions: composerContextActions(locale, s.Dropzones.pick != nil),
+			OnAction: func(id string) {
+				if id == "add-files" {
+					s.pickComposerFiles(c, d)
+				}
+			},
 			OnPinnedChange: func(pinned []string) {
 				joined := strings.Join(pinned, ", ")
 				if joined == "" {
@@ -851,23 +799,14 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 				OnCompact: func() { d.startCompaction(c, locale) },
 			},
 		},
-		OnPlanModeChange: func(on bool) {
-			d.LastAction = "plan"
-			stateWord := composerCopy(locale, "PlanOff")
-			if on {
-				stateWord = composerCopy(locale, "PlanOn")
-			}
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "ActionPlanShort"),
-				"value": stateWord,
-			})
-		},
+		OnPlanModeChange: onPlanChange,
 		OnSubmit: func(ev composer.SubmitEvent) {
 			d.Composer.PushHistory(ev.Text)
 			d.Composer.ClearDraft()
+			d.Files.Clear()
 			d.LastAction = "submitted"
 			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSubmitted", map[string]any{
-				"model": d.Model,
+				"files": fmt.Sprint(len(ev.Attachments)),
 				"text":  ev.Text,
 			})
 		},
@@ -892,10 +831,16 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 
 func composerToolbarUsageSnippet() string {
 	return `composer.Composer(c, state, composer.Options{
+	Completion: composer.CompletionOptions{Items: workspaceItems, OnCommand: applyCommand},
+	Attachments: composer.AttachmentOptions{Enabled: true, Files: files},
 	Toolbar: composer.ToolbarOptions{
 		Actions: []composer.ToolbarAction{
-			{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Shortcut: "Shift+Tab", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
-			{ID: "web", Label: "Web search", ShortLabel: "Web", Icon: icons.Globe(), Toggle: true, Active: webOn, Pinnable: true},
+			{ID: "add-files", Label: "Add images or files", Icon: icons.Paperclip()},
+			{ID: "add-folder", Label: "Reference a folder", Completion: composer.TriggerMention, CompletionCategory: "folder"},
+			{ID: "mentions", Label: "References", Shortcut: "@", Completion: composer.TriggerMention},
+			{ID: "commands", Label: "Commands", Shortcut: "/", Completion: composer.TriggerCommand},
+			{ID: "skills", Label: "Skills", Shortcut: "$", Completion: composer.TriggerSkill},
+			{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Toggle: true, Pinnable: true, IsPlanMode: true},
 		},
 		OnAction:       handleAction,
 		OnPinnedChange: savePinnedIDs,
@@ -943,7 +888,7 @@ func (s *State) composerToolbarSections() []documentSection {
 				Label: composerToolbarCopy(locale, "Title"),
 				Code:  code,
 				Preview: func() {
-					renderComposerToolbar(c, d, false)
+					s.renderComposerToolbar(c, d, false)
 				},
 				Settings: func() {
 					c.Key("toolbar-width")
@@ -957,45 +902,6 @@ func (s *State) composerToolbarSections() []documentSection {
 							Label:    composerCopy(locale, "WidthLabel"),
 							Size:     button.Small,
 							OnChange: func(string) { c.After(0) },
-						})
-					})
-
-					c.Key("toolbar-quick-pins")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, composerToolbarCopy(locale, "QuickLabel")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-						ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-							c.Key("pin-plan-demo")
-							button.Button(c, composerToolbarCopy(locale, "TogglePinPlan"), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
-							}).OnClick(func() {
-								d.Composer.TogglePinAction("plan")
-								d.LastAction = "pinned"
-								summary := strings.Join(d.Composer.PinnedActions, ", ")
-								if summary == "" {
-									summary = composerToolbarCopy(locale, "None")
-								}
-								d.LastDetail = galleryText(locale, "composerToolbarFeedbackPinned", map[string]any{
-									"pinned": summary,
-								})
-							})
-							c.Key("switch-no-effort")
-							button.Button(c, composerToolbarCopy(locale, "SwitchNoEffort"), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
-							}).OnClick(func() {
-								if d.Model == "claude-haiku-5-5" {
-									d.Provider = "codex"
-									d.Model = "gpt-6.2-sol"
-								} else {
-									d.Provider = "claudeAgent"
-									d.Model = "claude-haiku-5-5"
-								}
-								d.LastAction = "model"
-								d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-									"field": composerToolbarCopy(locale, "FieldModel"),
-									"value": d.Model,
-								})
-							})
 						})
 					})
 				},

@@ -65,6 +65,12 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	if d.preferences.submitShortcut() != composer.SubmitEnter || !s.Browser.OriginalSizeOpen {
 		t.Fatal("preferences did not configure the mounted composer or closed the conversation")
 	}
+	clickOriginalSize(t, tt, "More actions")
+	clickOriginalSize(t, tt, "Commands")
+	if !tt.HasText("/compact") || !tt.HasText("/goal") || state.Text != "" {
+		t.Fatal("complete Composer did not open its actual commands while preserving the draft")
+	}
+	tt.Key(0, ui.KeyEscape)
 
 	clickOriginalSize(t, tt, "Message composer")
 	tt.Type("@docs")
@@ -77,14 +83,14 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	tt.SetClipboard(paste)
 	tt.Key(ui.Ctrl, ui.KeyV)
 	png := composerAttachmentsChartPNG()
-	if _, ok := d.files.AddPNGBytes("queue.png", png); !ok {
+	if _, ok := d.toolbar.Files.AddPNGBytes("queue.png", png); !ok {
 		t.Fatal("failed to attach PNG")
 	}
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	blocks := state.OrchestrationBlocks()
-	if len(blocks) != 1 || state.Text != "" || d.files.Len() != 0 {
+	if len(blocks) != 1 || state.Text != "" || d.toolbar.Files.Len() != 0 {
 		t.Fatalf("Enter did not enqueue and clear the sent draft: blocks=%+v, text=%q", blocks, state.Text)
 	}
 	message := blocks[0].Messages[0]
@@ -108,14 +114,14 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	state.AddPastedSnippet("unsent pasted text")
 	excluded := state.AddDraftAttachment(composer.QueuedAttachment{Kind: "file", Name: "excluded.md"})
 	state.ToggleDraftAttachmentIncluded(excluded.ID)
-	if _, ok := d.files.AddPNGBytes("unsent.png", png); !ok {
+	if _, ok := d.toolbar.Files.AddPNGBytes("unsent.png", png); !ok {
 		t.Fatal("failed to attach unsent image")
 	}
 	if !state.CheckoutBlock(blocks[0].ID) {
 		t.Fatal("failed to check out queued message")
 	}
 	tt.Frame()
-	if items, pastes := d.files.Summaries(), state.PastedSnippets(); len(items) != 1 || items[0].Name != "queue.png" ||
+	if items, pastes := d.toolbar.Files.Summaries(), state.PastedSnippets(); len(items) != 1 || items[0].Name != "queue.png" ||
 		len(pastes) != 1 || pastes[0].Text != paste || len(state.References()) != 1 {
 		t.Fatalf("checkout did not restore the selected payload: files=%+v, pastes=%+v", items, pastes)
 	}
@@ -128,7 +134,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 		t.Fatal("cancel checkout failed")
 	}
 	tt.Frame()
-	if items, pastes := d.files.Summaries(), state.PastedSnippets(); state.Text != "keep unsent draft" ||
+	if items, pastes := d.toolbar.Files.Summaries(), state.PastedSnippets(); state.Text != "keep unsent draft" ||
 		len(items) != 1 || items[0].Name != "unsent.png" || len(pastes) != 1 || pastes[0].Text != "unsent pasted text" ||
 		len(state.DraftAttachments()) != 1 || state.IsDraftAttachmentIncluded(excluded.ID) {
 		t.Fatal("cancel lost part of the stashed draft")
@@ -148,7 +154,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	if state.OrchestrationTurnCount() != 0 || len(d.messages) != 2 || d.messages[1].text != "keep unsent draft" {
 		t.Fatal("modified Enter did not supplement the current turn directly")
 	}
-	if s.Composers.ConversationModule.files != nil || s.Composers.ConversationPreview.files != nil {
+	if s.Composers.ConversationModule.toolbar.Files != nil || s.Composers.ConversationPreview.toolbar.Files != nil {
 		t.Fatal("full-window conversation affected another placement")
 	}
 }
