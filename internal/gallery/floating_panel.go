@@ -70,6 +70,7 @@ type floatingPanelDemo struct {
 	DraftTag       string
 	DraftSummary   string
 	FormError      string
+	nameField      ui.Handle
 
 	code exampleCodeCache[floatingPanelCodeKey]
 }
@@ -550,7 +551,11 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 					ui.Text(c, d.ProjectName).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
 					if d.ProjectTag != "" {
 						floatingPanelBadge(c, t.Accent.Alpha(0.12)).Children(func() {
-							ui.Text(c, d.ProjectTag).FontSize(11).FontWeight(500).TextColor(t.Accent).SingleLine()
+							ink := t.Accent
+							if theme.ModeOf(t) == theme.AppearanceBlack {
+								ink = t.TextMuted
+							}
+							ui.Text(c, d.ProjectTag).FontSize(11).FontWeight(500).TextColor(ink).SingleLine()
 						})
 					}
 				})
@@ -574,6 +579,7 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 	applyForm := func() {
 		if strings.TrimSpace(d.DraftName) == "" {
 			d.FormError = floatingPanelCopy(locale, "ProjectNameRequired")
+			d.nameField.Focus(c)
 			return
 		}
 		d.ProjectName = strings.TrimSpace(d.DraftName)
@@ -595,11 +601,11 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 		ReduceMotion:    d.ReduceMotion,
 		Appearance:      appearance,
 	}, func() {
-		renderCompactField(c, "field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), &d.DraftName, d.FormError != "", true, func() {
+		renderCompactField(c, "field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), &d.DraftName, d.FormError != "", func() {
 			d.FormError = ""
-		}, applyForm)
-		renderCompactField(c, "field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", &d.DraftTag, false, false, nil, applyForm)
-		renderCompactField(c, "field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), &d.DraftSummary, false, false, nil, applyForm)
+		}, applyForm).Bind(&d.nameField).AutoFocus()
+		renderCompactField(c, "field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", &d.DraftTag, false, nil, applyForm)
+		renderCompactField(c, "field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), &d.DraftSummary, false, nil, applyForm)
 		if d.FormError != "" {
 			ui.Text(c, d.FormError).FontSize(theme.FontCaption).TextColor(t.Danger).Role(ui.RoleAlert)
 		}
@@ -617,20 +623,22 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 	})
 }
 
-func renderCompactField(c *ui.Context, key, label, placeholder string, value *string, invalid, autoFocus bool, onChange, onSubmit func()) {
+func renderCompactField(c *ui.Context, key, label, placeholder string, value *string, invalid bool, onChange, onSubmit func()) ui.Element {
 	t := c.Theme()
 	c.Key(key)
+	var inp ui.Element
 	ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted)
-		border := t.Border
-		if invalid {
-			border = t.Danger
-		}
-		inp := ui.TextInputBase(c, value).
+		inp = ui.TextInputBase(c, value).
 			FillWidth().MinWidth(0).MinHeight(34).Padding(6, 10).
 			FontSize(theme.FontBody).Label(label).Placeholder(placeholder).
-			Radius(t.Radius).Background(theme.PaletteFor(t).Inset).Border(1, border).
-			Invalid(invalid)
+			Radius(t.Radius).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).
+			Invalid(invalid).FocusRing(false)
+		if invalid {
+			inp.BorderColor(t.Danger)
+		} else if inp.Focused() {
+			inp.BorderColor(t.Focus)
+		}
 		composing := inp.Composing()
 		inp.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key == ui.KeyEnter && k.Mods == 0 && onSubmit != nil {
@@ -646,10 +654,8 @@ func renderCompactField(c *ui.Context, key, label, placeholder string, value *st
 		if onChange != nil {
 			inp.OnChange(onChange)
 		}
-		if autoFocus {
-			inp.AutoFocus()
-		}
 	})
+	return inp
 }
 
 func floatingPanelSettings(c *ui.Context, d *floatingPanelDemo) {

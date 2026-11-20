@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -252,6 +253,63 @@ func TestFloatingPanelQuickNoteAndComposableForm(t *testing.T) {
 	}
 	if d3.ProjectName != "Beacon Studio" || d3.ProjectTag != "beacon-" {
 		t.Fatalf("unexpected project fields: name=%q tag=%q", d3.ProjectName, d3.ProjectTag)
+	}
+}
+
+func TestFloatingPanelProjectFormFocusAndCorrection(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	s.AdoptAppearance(black)
+	s.FloatingPanels.Forms[2].ReduceMotion = true
+	s.RestoreBrowserLocation("#components/FloatingPanel-03")
+	tt := ui.NewTester(s.View, 390, 844)
+	tt.SetLocale("en")
+	if err := tt.Click("Edit project"); err != nil {
+		t.Fatal(err)
+	}
+	assertField := func(label string, focused bool, edge ui.Color) {
+		t.Helper()
+		field, ok := tt.AccessByRole(ui.RoleTextField, label)
+		if !ok || field.Focused != focused {
+			t.Errorf("%s: present=%t focused=%t, want focus=%t", label, ok, field.Focused, focused)
+			return
+		}
+		b := field.Bounds
+		if got := tt.Image().RGBAAt(int(b.X), int(b.Y+b.H/2)); got != (color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}) {
+			t.Errorf("%s: border %v, want %v", label, got, edge)
+		}
+	}
+	assertField("Project name", true, black.Theme.Focus)
+	tt.Key(0, ui.KeyTab)
+	assertField("Default session prefix", true, black.Theme.Focus)
+	assertField("Project name", false, black.Theme.Border)
+	tt.Key(0, ui.KeyTab)
+	assertField("Summary", true, black.Theme.Focus)
+
+	name, ok := tt.AccessByRole(ui.RoleTextField, "Project name")
+	if !ok {
+		t.Fatal("missing project name field")
+	}
+	tt.ClickAt(name.Bounds.X+15, name.Bounds.Y+name.Bounds.H/2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	if err := tt.Click("Save changes"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.Find("Project name is required."); !ok {
+		t.Fatal("empty project name did not show a validation message")
+	}
+	assertField("Project name", true, black.Theme.Danger)
+	tt.Type("Beacon Studio")
+	assertField("Project name", true, black.Theme.Focus)
+	if _, ok := tt.Find("Project name is required."); ok {
+		t.Fatal("validation message remained after editing the name")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if _, ok := tt.Find("Beacon Studio"); !ok || !tt.Focused("Edit project") {
+		t.Fatal("correcting the name and pressing Enter should save it and return focus to Edit project")
 	}
 }
 
