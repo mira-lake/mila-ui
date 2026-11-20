@@ -96,6 +96,7 @@ func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
 				if dark {
 					themeAction = "shellLight"
 				}
+				mustClick(t, tt, galleryText(locale, "shellAppearance"))
 				if err := tt.Click(galleryText(locale, themeAction)); err != nil || s.Dark == dark {
 					t.Fatalf("stack blocked the toolbar's theme action: %v", err)
 				}

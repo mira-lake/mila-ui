@@ -195,14 +195,7 @@ func (s *State) AdoptAppearance(a *theme.Appearance) {
 	}
 	s.Appearance = a
 	s.Dark = a.Theme.Dark
-	mode := theme.AppearanceLight
-	if a.Theme.Dark {
-		mode = theme.AppearanceDark
-	}
-	if a.Theme.Background == ui.Hex("#000000") {
-		mode = theme.AppearanceBlack
-	}
-	s.RadioCards.Forms[6].Mode = mode
+	s.RadioCards.Forms[6].Mode = theme.ModeOf(a.Theme)
 }
 
 // pageNames is a derived compatibility view for indexed entries.

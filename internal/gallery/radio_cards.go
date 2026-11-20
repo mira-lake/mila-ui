@@ -96,10 +96,10 @@ func radioLayoutPreview(c *ui.Context, id string) {
 func (s *State) renderRadioCards(c *ui.Context, index int, d *radioCardDemo, adopt bool) {
 	if index == 6 {
 		radiocard.AppearanceCards(c, &d.Mode, radiocard.AppearanceCardsOptions{
-			Label: radioCopy(c.Locale(), "ThemeLabel"), LightLabel: radioCopy(c.Locale(), "Light"), DarkLabel: radioCopy(c.Locale(), "Dark"), BlackLabel: radioCopy(c.Locale(), "Black"), Disabled: d.Disabled, ReduceMotion: d.Reduced,
+			Label: galleryText(c.Locale(), "shellAppearance"), LightLabel: galleryText(c.Locale(), "shellLight"), DarkLabel: galleryText(c.Locale(), "shellDark"), BlackLabel: galleryText(c.Locale(), "shellBlack"), Disabled: d.Disabled, ReduceMotion: d.Reduced,
 			OnChange: func(mode theme.AppearanceMode) {
 				if adopt {
-					s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+					s.selectAppearance(mode)
 				}
 			},
 		})
@@ -128,7 +128,7 @@ radiocard.AppearanceCards(c, &model.Mode, radiocard.AppearanceCardsOptions{
         host.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
         // Dispatch persistence separately if required by the host.
     },
-})`, radioCopy(locale, "ThemeLabel"), radioCopy(locale, "Light"), radioCopy(locale, "Dark"), radioCopy(locale, "Black"), d.Disabled, d.Reduced)
+})`, galleryText(locale, "shellAppearance"), galleryText(locale, "shellLight"), galleryText(locale, "shellDark"), galleryText(locale, "shellBlack"), d.Disabled, d.Reduced)
 		}
 		var b strings.Builder
 		b.WriteString("// Keep model.Selected on the original window model; IDs survive reordering.\noptions := []radiocard.RadioCardOption{\n")

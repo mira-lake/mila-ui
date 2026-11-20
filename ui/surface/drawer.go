@@ -81,7 +81,7 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 	present := true
 	panel := ui.DialogBase(c, &present, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, .4*progress)).Justify(ui.Start).AlignItems(align)
-		styleOverlaySurface(panel, c.Theme().Background, []*theme.Appearance{o.Appearance}).
+		styleOverlaySurface(panel, panelSurfaceColor(c.Theme()), []*theme.Appearance{o.Appearance}).
 			Column().Size(width, h).MinWidth(0).Label(o.Title).Description(o.Description).
 			Translate(sign*width*(1-progress), 0)
 	})

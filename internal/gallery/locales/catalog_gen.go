@@ -29796,6 +29796,22 @@ func (msgs Messages) ShellAll() string {
 	return Catalog.Format(msgs.locale, "shellAll", nil)
 }
 
+// ShellAppearance returns a localized message.
+func ShellAppearance() string { return In(i18n.Locale()).ShellAppearance() }
+
+// ShellAppearance returns a localized message.
+func (msgs Messages) ShellAppearance() string {
+	return Catalog.Format(msgs.locale, "shellAppearance", nil)
+}
+
+// ShellBlack returns a localized message.
+func ShellBlack() string { return In(i18n.Locale()).ShellBlack() }
+
+// ShellBlack returns a localized message.
+func (msgs Messages) ShellBlack() string {
+	return Catalog.Format(msgs.locale, "shellBlack", nil)
+}
+
 // ShellBack returns a localized message.
 func ShellBack() string { return In(i18n.Locale()).ShellBack() }
 

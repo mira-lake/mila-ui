@@ -3097,6 +3097,12 @@
   "@shellAll": {
     "description": "Component browser"
   },
+  "@shellAppearance": {
+    "description": "Accessible name for the gallery window appearance selector."
+  },
+  "@shellBlack": {
+    "description": "Explicit pure black gallery window appearance."
+  },
   "@shellBack": {
     "description": "Component browser"
   },
@@ -5429,7 +5435,7 @@
   "foundationBodySample": "正文 14 · 解释当前任务与下一步操作。文字换行后，也保留清楚的阅读节奏。",
   "foundationBrand": "品牌 · clay",
   "foundationBusy": "处理中",
-  "foundationColorMeaning": "暖灰承托内容，陶土色识别品牌，蓝色表达交互与选择。成功、警示和危险对应真实含义，不用来装饰。",
+  "foundationColorMeaning": "中性色承托内容。陶土色识别品牌，蓝色表达交互与选择，状态色标记成功、警示和危险。",
   "foundationColors": "语义配色",
   "foundationComposition": "放在一起看",
   "foundationCompositionHint": "试着切换模式与快速选项，再点击应用。只有主操作使用实色强调。",
@@ -6986,6 +6992,8 @@
   "sessionStandardunread": "绿色 · 空闲且有未读回复",
   "sessionStandardwaiting": "橙色常亮 · 有问题或许可待处理，执行可能仍在继续",
   "shellAll": "全部组件",
+  "shellAppearance": "选择外观",
+  "shellBlack": "纯黑（OLED）",
   "shellBack": "返回目录",
   "shellBrowse": "按用途浏览组件",
   "shellCategory": "分组",

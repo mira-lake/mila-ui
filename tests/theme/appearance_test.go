@@ -19,7 +19,7 @@ func TestAppearanceWindowRoles(t *testing.T) {
 		{"unknown", "unknown", false, "#f7f6f2", "#ffffff"},
 		{"light", theme.AppearanceLight, false, "#f7f6f2", "#ffffff"},
 		{"dark", theme.AppearanceDark, true, "#1e1e1c", "#2a2a27"},
-		{"black", theme.AppearanceBlack, true, "#000000", "#2a2a27"},
+		{"black", theme.AppearanceBlack, true, "#000000", "#202020"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
@@ -108,4 +108,40 @@ func contrastRatio(foreground, background ui.Color) float64 {
 	fg := theme.RelativeLuminance(foreground)
 	bg := theme.RelativeLuminance(background)
 	return (max(fg, bg) + .05) / (min(fg, bg) + .05)
+}
+
+func TestBlackAppearanceKeepsSemanticColorsAndSeparatesNeutralRoles(t *testing.T) {
+	dark := theme.Theme(true)
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	b := black.Theme
+	if b.Accent != dark.Accent || b.AccentHover != dark.AccentHover || b.AccentPressed != dark.AccentPressed ||
+		b.Danger != dark.Danger || b.Success != dark.Success || b.Warning != dark.Warning || b.Focus != dark.Focus {
+		t.Fatal("black appearance changed accent, focus or status meaning")
+	}
+	p := theme.PaletteFor(b)
+	for _, col := range []ui.Color{b.Background, b.Surface, b.SurfaceHover, b.SurfacePressed, b.Text, b.TextMuted, b.Border, black.Overlay, p.Inset, p.Secondary, p.Tertiary, p.Muted} {
+		if col.R != col.G || col.G != col.B || col.A != 255 {
+			t.Errorf("non-neutral or transparent black appearance role: %v", col)
+		}
+	}
+	if !(theme.RelativeLuminance(b.Background) < theme.RelativeLuminance(p.Inset) &&
+		theme.RelativeLuminance(p.Inset) < theme.RelativeLuminance(b.Surface) &&
+		theme.RelativeLuminance(b.Surface) < theme.RelativeLuminance(black.Overlay) &&
+		theme.RelativeLuminance(black.Overlay) < theme.RelativeLuminance(b.SurfaceHover) &&
+		theme.RelativeLuminance(b.SurfaceHover) < theme.RelativeLuminance(b.SurfacePressed)) {
+		t.Fatal("black appearance collapses its neutral levels")
+	}
+	for _, pair := range [][2]ui.Color{{b.Border, b.Surface}, {theme.FloatingBorderColor(b), black.Overlay}, {b.Focus, p.Inset}} {
+		if contrastRatio(pair[0], pair[1]) < 3 {
+			t.Errorf("control boundary contrast below 3:1: %v over %v", pair[0], pair[1])
+		}
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		dark := mode == theme.AppearanceDark
+		legacy, adopted := theme.Theme(dark), theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
+		if *adopted != *legacy || theme.ModeOf(legacy) != mode || theme.PaletteFor(adopted) != theme.Colors(dark) ||
+			theme.FloatingBorderColor(adopted) != legacy.Border.Alpha(.65) {
+			t.Errorf("legacy appearance changed for %s", mode)
+		}
+	}
 }

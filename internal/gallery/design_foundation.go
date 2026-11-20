@@ -14,8 +14,8 @@ func (s *State) designFoundationSections() []documentSection {
 	return []documentSection{
 		{ID: "colors", Title: foundationCopy(s.locale, "Colors"), Body: func(c *ui.Context, width float32) {
 			ui.Text(c, foundationCopy(c.Locale(), "ColorMeaning")).FontSize(uitheme.FontBody).LineHeight(1.6)
-			s.documentExample(c, documentExampleOptions{ID: "foundation-colors", Label: foundationCopy(c.Locale(), "Colors"), Code: "palette, theme := theme.Colors(dark), c.Theme()\nfor _, color := range []ui.Color{\n    palette.Brand, theme.Accent,\n    theme.Danger, theme.Success, theme.Warning,\n} {\n    ui.Box(c).Size(44, 24).Radius(theme.Radius).Background(color)\n}", Preview: func() {
-				palette, theme := uitheme.Colors(s.Dark), c.Theme()
+			s.documentExample(c, documentExampleOptions{ID: "foundation-colors", Label: foundationCopy(c.Locale(), "Colors"), Code: "palette, theme := theme.PaletteFor(c.Theme()), c.Theme()\nfor _, color := range []ui.Color{\n    palette.Brand, theme.Accent,\n    theme.Danger, theme.Success, theme.Warning,\n} {\n    ui.Box(c).Size(44, 24).Radius(theme.Radius).Background(color)\n}", Preview: func() {
+				palette, theme := uitheme.PaletteFor(c.Theme()), c.Theme()
 				ui.Row(c).Wrap().Gap(uitheme.SpaceSection).Children(func() {
 					for _, item := range []struct {
 						key   string
@@ -96,7 +96,7 @@ func (s *State) designFoundationSections() []documentSection {
 		{ID: "type", Title: foundationCopy(s.locale, "Typography"), Body: func(c *ui.Context, width float32) {
 			ui.Text(c, foundationCopy(c.Locale(), "TypeMeaning")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
 			s.documentExample(c, documentExampleOptions{ID: "foundation-type", Label: foundationCopy(c.Locale(), "Typography"), Code: foundationTypeCode, Preview: func() {
-				palette := uitheme.Colors(s.Dark)
+				palette := uitheme.PaletteFor(c.Theme())
 				ui.Column(c).FillWidth().Gap(16).Children(func() {
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						ui.Text(c, foundationCopy(c.Locale(), "UIRole")).FontSize(uitheme.FontCaption).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightCaption)
