@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -55,18 +54,6 @@ func TestFoundationCardCaptionFitsPreview(t *testing.T) {
 	}
 	if caption.Y+caption.H > preview.Y+preview.H-15 {
 		t.Fatalf("caption clipped by preview: caption=%+v preview=%+v", caption, preview)
-	}
-}
-
-func TestContextGaugeGroupedReadingAndCopiedSource(t *testing.T) {
-	d := gaugeDemo{}
-	d.ensure(5)
-	tt := ui.NewTester(func(c *ui.Context) { renderGauge(c, 5, &d) }, 500, 250)
-	if !strings.Contains(d.source(5, "zh-Hans"), "134,000 / 200,000 tokens") {
-		t.Fatal("copied source differs from the grouped reading")
-	}
-	if !tt.HasText("134,000 / 200,000 tokens") {
-		t.Fatal("context quantities use inconsistent digit grouping")
 	}
 }
 

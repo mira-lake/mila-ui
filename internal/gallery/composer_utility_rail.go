@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -27,8 +28,14 @@ type composerUtilityRailEntry struct {
 }
 
 type composerUtilityRailDemo struct {
-	Composer          composer.State
-	Context           *meter.ContextCapacityState
+	Composer composer.State
+	Context  *meter.ContextCapacityState
+	composerTopTray
+	composerExecutionSettings
+	Seeded bool
+}
+
+type composerTopTray struct {
 	Todo              checklist.TodoState
 	Goal              composer.GoalState
 	TasksPopover      taskmonitor.State
@@ -44,28 +51,27 @@ type composerUtilityRailDemo struct {
 	GoalTitle         string
 	Todos             []checklist.TodoItem
 	Tasks             []taskmonitor.Task
+	Round             int
 	TaskSeq           int
-	Provider          string
-	Model             string
-	Effort            string
-	Speed             string
-	Fast              bool
-	Favorites         map[string]bool
 	OverflowOpen      bool
+	ShowTaskSidebar   bool
 	LastAction        string
 	LastDetail        string
-	Seeded            bool
 }
 
 func (d *composerUtilityRailDemo) close() {
 	d.Composer.Close()
+	d.composerTopTray.close()
+	if d.Context != nil {
+		d.Context.Close()
+	}
+}
+
+func (d *composerTopTray) close() {
 	d.Todo.Open = false
 	d.Goal.Close()
 	d.TasksPopover.Close()
 	d.TasksSidebar.Close()
-	if d.Context != nil {
-		d.Context.Close()
-	}
 }
 
 func composerRailCopy(language, key string) string {
@@ -82,12 +88,46 @@ func (d *composerUtilityRailDemo) seed(locale string) {
 
 func (d *composerUtilityRailDemo) resetDemo(locale string) {
 	d.Composer.ClearDraft()
+	d.composerTopTray.reset(locale)
+	d.ShowTaskSidebar = true
+	d.composerExecutionSettings.reset()
+	if d.Context != nil {
+		d.Context.Close()
+	}
+	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
+		Readable: true,
+		Ref: meter.ContextRef{
+			Program:  "editor",
+			Session:  "sess-composer-07",
+			Window:   "win-1",
+			Snapshot: "snap-07",
+			Request:  "req-07",
+			Source:   "observed",
+		},
+		Percent:              "28.5%",
+		Used:                 meter.ContextAmount{Known: true, Amount: 57000, Text: "57k"},
+		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+		Remaining:            meter.ContextAmount{Known: true, Amount: 143000, Text: "143k"},
+		CategoriesComparable: true,
+		Categories: []meter.ContextCategory{
+			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: 14000, Text: "14k"}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
+			{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
+			{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: 9000, Text: "9k"}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
+			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
+		},
+	})
+	d.LastAction = ""
+	d.LastDetail = ""
+}
+
+func (d *composerTopTray) reset(locale string) {
 	d.Todo.Open = false
 	d.Goal.Close()
 	d.TasksPopover.Close()
 	d.TasksSidebar.SetExpanded(true)
 	d.OverflowOpen = false
 	d.WorkingExecKey = "working"
+	d.Round = 1
 	d.WorkingActKey = "codex"
 	d.ShowMetricElapsed = true
 	d.ShowMetricTotal = true
@@ -152,45 +192,11 @@ func (d *composerUtilityRailDemo) resetDemo(locale string) {
 		},
 	}
 	d.TaskSeq = 3
-	d.Provider = "codex"
-	d.Model = "gpt-6.2-sol"
-	d.Effort = "xhigh"
-	d.Speed = "standard"
-	d.Fast = false
-	d.Favorites = map[string]bool{
-		"gpt-6.2-sol":     true,
-		"claude-opus-4.6": true,
-	}
-	if d.Context != nil {
-		d.Context.Close()
-	}
-	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
-		Readable: true,
-		Ref: meter.ContextRef{
-			Program:  "editor",
-			Session:  "sess-composer-07",
-			Window:   "win-1",
-			Snapshot: "snap-07",
-			Request:  "req-07",
-			Source:   "observed",
-		},
-		Percent:              "28.5%",
-		Used:                 meter.ContextAmount{Known: true, Amount: 57000, Text: "57k"},
-		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-		Remaining:            meter.ContextAmount{Known: true, Amount: 143000, Text: "143k"},
-		CategoriesComparable: true,
-		Categories: []meter.ContextCategory{
-			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: 14000, Text: "14k"}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
-			{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
-			{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: 9000, Text: "9k"}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
-			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
-		},
-	})
 	d.LastAction = ""
 	d.LastDetail = ""
 }
 
-func (d *composerUtilityRailDemo) goalStatus() composer.GoalStatus {
+func (d *composerTopTray) goalStatus() composer.GoalStatus {
 	switch d.GoalStatusKey {
 	case "active":
 		return composer.GoalActive
@@ -203,45 +209,7 @@ func (d *composerUtilityRailDemo) goalStatus() composer.GoalStatus {
 	}
 }
 
-func (d *composerUtilityRailDemo) executionOptions(locale string) composer.ExecutionOptions {
-	models := composerToolbarExecutionModels(locale, d.Favorites)
-	syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
-	return composer.ExecutionOptions{
-		Providers:        composerToolbarExecutionProviders(locale),
-		ProviderID:       d.Provider,
-		OnProviderChange: func(id string) { d.Provider = id },
-		Models:           models,
-		ModelID:          d.Model,
-		OnModelChange: func(id string) {
-			d.Model = id
-			syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
-		},
-		OnToggleFavorite: func(modelID string) {
-			if d.Favorites == nil {
-				d.Favorites = map[string]bool{}
-			}
-			d.Favorites[modelID] = !d.Favorites[modelID]
-		},
-		Effort:         d.Effort,
-		OnEffortChange: func(id string) { d.Effort = id },
-		Speed:          d.Speed,
-		OnSpeedChange: func(id string) {
-			d.Speed = id
-			d.Fast = id != "standard"
-		},
-		Fast: d.Fast,
-		OnFastChange: func(on bool) {
-			d.Fast = on
-			if !on {
-				d.Speed = "standard"
-			} else if d.Speed == "standard" || d.Speed == "" {
-				d.Speed = "fast"
-			}
-		},
-	}
-}
-
-func (d *composerUtilityRailDemo) completionCommands(locale string) []composer.CompletionItem {
+func (d *composerTopTray) completionCommands(locale string) []composer.CompletionItem {
 	return []composer.CompletionItem{
 		{
 			ID:          "cmd-goal",
@@ -274,8 +242,36 @@ func (d *composerUtilityRailDemo) completionCommands(locale string) []composer.C
 	}
 }
 
-func (d *composerUtilityRailDemo) taskMonitorOptions(locale string, flat bool) taskmonitor.Options {
-	return taskmonitor.Options{
+func splitComposerCommand(text string) (token, args string) {
+	text = strings.TrimSpace(text)
+	firstSpace := strings.IndexAny(text, " \t\n\r")
+	if firstSpace < 0 {
+		return text, ""
+	}
+	return text[:firstSpace], strings.TrimSpace(text[firstSpace:])
+}
+
+func (d *composerTopTray) runUtility(locale, token, args string) bool {
+	switch token {
+	case "/goal":
+		if args == "" {
+			args = composerRailCopy(locale, "SeedGoalTitle")
+		}
+		d.GoalTitle = args
+		d.GoalStatusKey = "active"
+		d.LastAction = "goal:start"
+		d.LastDetail = galleryText(locale, "composerRailFeedbackGoalStarted", map[string]any{"title": args})
+	case "/side", "/recap":
+		d.LastAction = "utility:" + strings.TrimPrefix(token, "/")
+		d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{"label": token})
+	default:
+		return false
+	}
+	return true
+}
+
+func (d *composerTopTray) taskMonitorOptions(locale string, flat bool) taskmonitor.Options {
+	opts := taskmonitor.Options{
 		Tasks:         d.Tasks,
 		HideWhenEmpty: false,
 		Flat:          flat,
@@ -318,15 +314,18 @@ func (d *composerUtilityRailDemo) taskMonitorOptions(locale string, flat bool) t
 			d.LastAction = "task-clear"
 			d.LastDetail = composerRailCopy(locale, "FeedbackTaskClear")
 		},
-		OnExpandAll: func() {
+	}
+	if d.ShowTaskSidebar {
+		opts.OnExpandAll = func() {
 			d.TasksSidebar.SetExpanded(true)
 			d.LastAction = "task-expand-sidebar"
 			d.LastDetail = composerRailCopy(locale, "FeedbackTaskSidebar")
-		},
+		}
 	}
+	return opts
 }
 
-func (d *composerUtilityRailDemo) renderShortcutButton(c *ui.Context, locale, id string, compact bool) {
+func (d *composerTopTray) renderShortcutButton(c *ui.Context, locale, id string, compact bool) {
 	label := "/side"
 	icon := icons.MessageSquare()
 	if id == "recap" {
@@ -349,12 +348,11 @@ func (d *composerUtilityRailDemo) renderShortcutButton(c *ui.Context, locale, id
 		ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
 	})
 	b.OnClick(func() {
-		d.LastAction = "utility:" + id
-		d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{"label": label})
+		d.runUtility(locale, label, "")
 	})
 }
 
-func (d *composerUtilityRailDemo) hasVisibleUtility() bool {
+func (d *composerTopTray) hasVisibleUtility() bool {
 	for _, item := range d.RailItems {
 		if item.Mode == "off" {
 			continue
@@ -379,7 +377,12 @@ func (d *composerUtilityRailDemo) hasVisibleUtility() bool {
 	return false
 }
 
-func (d *composerUtilityRailDemo) workingExecution() (working.ExecutionState, bool) {
+func (d *composerTopTray) startTurn() {
+	d.WorkingExecKey = "working"
+	d.Round++
+}
+
+func (d *composerTopTray) workingExecution() (working.ExecutionState, bool) {
 	switch d.WorkingExecKey {
 	case "thinking":
 		return working.ExecutionThinking, true
@@ -387,6 +390,8 @@ func (d *composerUtilityRailDemo) workingExecution() (working.ExecutionState, bo
 		return working.ExecutionWaiting, false
 	case "failed":
 		return working.ExecutionFailed, false
+	case "completed":
+		return working.ExecutionCompleted, false
 	case "stopped":
 		return working.ExecutionStopped, false
 	default:
@@ -394,7 +399,7 @@ func (d *composerUtilityRailDemo) workingExecution() (working.ExecutionState, bo
 	}
 }
 
-func (d *composerUtilityRailDemo) workingActivity() working.WorkingActivityVariant {
+func (d *composerTopTray) workingActivity() working.WorkingActivityVariant {
 	switch d.WorkingActKey {
 	case "orb":
 		return working.WorkingOrb
@@ -407,7 +412,7 @@ func (d *composerUtilityRailDemo) workingActivity() working.WorkingActivityVaria
 	}
 }
 
-func (d *composerUtilityRailDemo) renderTopTray(c *ui.Context, locale string, compactPreview bool) {
+func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, compactPreview bool) {
 	t := c.Theme()
 	c.Key("utility-top-tray")
 	// Docked shoulder tray: inset 12 DIP on each side so the 16-DIP composer card
@@ -427,17 +432,19 @@ func (d *composerUtilityRailDemo) renderTopTray(c *ui.Context, locale string, co
 
 	tray.Children(func() {
 		ref := working.MetricsRef{
-			Session: "composer-07",
+			Session: session,
 			Thread:  "utility-rail",
-			Round:   "1",
-			Window:  fmt.Sprintf("composer-07-%p", d),
+			Round:   strconv.Itoa(d.Round),
+			Window:  fmt.Sprintf("%s-%p", session, d),
 		}
-		terminal := exec == working.ExecutionStopped || exec == working.ExecutionFailed
+		terminal := exec == working.ExecutionStopped || exec == working.ExecutionFailed || exec == working.ExecutionCompleted
 		outcome := ""
 		if exec == working.ExecutionStopped {
 			outcome = stateCopy(locale, "Stopped")
 		} else if exec == working.ExecutionFailed {
 			outcome = stateCopy(locale, "Failed")
+		} else if exec == working.ExecutionCompleted {
+			outcome = stateCopy(locale, "Completed")
 		}
 		metrics := workingStateReadings(locale, "18.4s", "24.1k", "≈ 52", "")
 		var ids []string
@@ -564,8 +571,7 @@ func (d *composerUtilityRailDemo) renderTopTray(c *ui.Context, locale string, co
 									})
 									row.OnClick(func() {
 										d.OverflowOpen = false
-										d.LastAction = "utility:" + cmdID
-										d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{"label": label})
+										d.runUtility(locale, label, "")
 									})
 								}
 							})
@@ -600,7 +606,7 @@ func (d *composerUtilityRailDemo) renderTopTray(c *ui.Context, locale string, co
 	})
 }
 
-func (d *composerUtilityRailDemo) itemMeta(locale, id string) (title, detail string, icon *ui.SVG) {
+func (d *composerTopTray) itemMeta(locale, id string) (title, detail string, icon *ui.SVG) {
 	switch id {
 	case "todo":
 		return composerRailCopy(locale, "ItemTodoTitle"), composerRailCopy(locale, "ItemTodoDetail"), icons.ListTodo()
@@ -615,7 +621,7 @@ func (d *composerUtilityRailDemo) itemMeta(locale, id string) (title, detail str
 	}
 }
 
-func (d *composerUtilityRailDemo) feedback(locale string) string {
+func (d *composerTopTray) feedback(locale string) string {
 	if d.LastDetail != "" {
 		return d.LastDetail
 	}
@@ -649,32 +655,16 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 			MaxLines:           maxLines,
 			ReduceMotion:       compactPreview,
 			TopTray: func(c *ui.Context) {
-				d.renderTopTray(c, locale, compactPreview)
+				d.renderTopTray(c, locale, "composer-07", compactPreview)
 			},
 			Completion: composer.CompletionOptions{
 				Items: d.completionCommands(locale),
 				OnCommand: func(item composer.CompletionItem, args string) {
-					switch item.ID {
-					case "cmd-goal":
-						goalText := strings.TrimSpace(args)
-						if goalText == "" {
-							goalText = composerRailCopy(locale, "SeedGoalTitle")
-						}
-						d.GoalTitle = goalText
-						d.GoalStatusKey = "active"
-						d.LastAction = "goal:start"
-						d.LastDetail = galleryText(locale, "composerRailFeedbackGoalStarted", map[string]any{"title": goalText})
-					case "cmd-side":
-						d.LastAction = "utility:side"
-						d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{"label": "/side"})
-					case "cmd-recap":
-						d.LastAction = "utility:recap"
-						d.LastDetail = galleryText(locale, "composerOrchFeedbackUtility", map[string]any{"label": "/recap"})
-					}
+					d.runUtility(locale, item.ShortToken, args)
 				},
 			},
 			Toolbar: composer.ToolbarOptions{
-				Execution: d.executionOptions(locale),
+				Execution: d.composerExecutionSettings.options(locale, nil),
 				Context: composer.ContextOptions{
 					State:        d.Context,
 					ReduceMotion: compactPreview,
@@ -682,16 +672,9 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 			},
 			OnSubmit: func(ev composer.SubmitEvent) {
 				trimmed := strings.TrimSpace(ev.Text)
-				if strings.HasPrefix(trimmed, "/goal") {
-					goalText := strings.TrimSpace(strings.TrimPrefix(trimmed, "/goal"))
-					if goalText == "" {
-						goalText = composerRailCopy(locale, "SeedGoalTitle")
-					}
-					d.GoalTitle = goalText
-					d.GoalStatusKey = "active"
+				token, args := splitComposerCommand(trimmed)
+				if d.runUtility(locale, token, args) {
 					d.Composer.ClearDraft()
-					d.LastAction = "goal:start"
-					d.LastDetail = galleryText(locale, "composerRailFeedbackGoalStarted", map[string]any{"title": goalText})
 					return
 				}
 				d.LastAction = "submit"
@@ -862,27 +845,24 @@ func (d *composerUtilityRailDemo) source() string {
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
     TopTray: func(c *ui.Context) {
-        ui.Row(c).FillWidth().Height(36).AlignItems(ui.Center).Gap(8).Children(func() {
-            ui.Box(c).Grow(1).MinWidth(0).Height(36).Children(func() {
-                working.WorkingBar(c, m.workingOptions())
+        bar := m.workingOptions()
+        bar.Docked = true
+        bar.Trailing = func(c *ui.Context) {
+            checklist.TodoPopover(c, &m.Todo, checklist.TodoOptions{Items: m.Todos})
+            composer.GoalPopover(c, &m.Goal, composer.GoalOptions{
+                Status:   m.GoalStatus,
+                Title:    m.GoalTitle,
+                OnPause:  m.pauseGoal,
+                OnResume: m.resumeGoal,
+                OnCancel: m.cancelGoal,
             })
-            ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-                checklist.TodoPopover(c, &m.Todo, checklist.TodoOptions{Items: m.Todos})
-                // GoalPopover hides completely when Status == composer.GoalInactive.
-                composer.GoalPopover(c, &m.Goal, composer.GoalOptions{
-                    Status:   m.GoalStatus,
-                    Title:    m.GoalTitle,
-                    OnPause:  m.pauseGoal,
-                    OnResume: m.resumeGoal,
-                    OnCancel: m.cancelGoal,
-                })
-                taskmonitor.Popover(c, &m.TasksPopover, taskmonitor.Options{
-                    Tasks:  m.Tasks,
-                    OnOpen: m.openTaskLog,
-                    OnStop: m.stopTask,
-                })
+            taskmonitor.Popover(c, &m.TasksPopover, taskmonitor.Options{
+                Tasks:  m.Tasks,
+                OnOpen: m.openTaskLog,
+                OnStop: m.stopTask,
             })
-        })
+        }
+        working.WorkingBar(c, bar)
     },
     Toolbar: composer.ToolbarOptions{
         Execution: m.executionOptions(),

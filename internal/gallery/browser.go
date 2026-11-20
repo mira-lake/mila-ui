@@ -359,6 +359,9 @@ func (s *State) browserView(c *ui.Context) {
 		case composerAttachmentsID:
 			s.composerOriginalSize(c)
 			return
+		case composerConversationID:
+			s.composerConversationOriginalSize(c)
+			return
 		case shellLayoutID:
 			s.shellLayoutOriginalSize(c)
 			return

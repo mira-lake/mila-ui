@@ -10,7 +10,7 @@ import (
 func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 	// An independent scan verifies current descriptors, translated aliases,
 	// multi-word matching, retained categories and both ordering contracts.
-	for _, query := range []string{"", "保持", "INPUT", "  Input  docs/components/input.md ", "111", "MenuBar-01", "menubar-basic", "Menu Bar", "Unsorted", "（旧）", "not-a-component"} {
+	for _, query := range []string{"", "保持", "INPUT", "  Input  docs/components/input.md ", "111", "MenuBar-01", "menubar-basic", "Menu Bar", "context-window-details", "377", "Unsorted", "（旧）", "not-a-component"} {
 		for _, category := range []string{"", "全部分类", "基础控件", "待整理", "基础", "输入与选择", "unknown"} {
 			var want []string
 			for _, e := range Catalog() {
@@ -26,7 +26,7 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 					continue
 				}
 				text := strings.ToLower(strings.Join([]string{fmt.Sprint(e.Index), e.ID, e.Code, e.EnglishName, navigationEnglishNames[navigationGroup(e)], navigationEnglishNames[e.NavigationModule], e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule, catalogText("en", e, "name"), catalogText("en", e, "purpose")}, " "))
-				// The retained module/code aliases are part of the search contract too.
+				// The retained module and locator aliases are part of the search contract too.
 				for alias, target := range catalogModuleAliases {
 					if target == browserModuleKey(navigationGroup(e), e.NavigationModule) {
 						text += " " + alias
@@ -35,6 +35,16 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 				for alias, code := range catalogCodeAliases {
 					if code == e.Code {
 						text += " " + alias
+					}
+				}
+				for alias, id := range catalogIDAliases {
+					if id == e.ID {
+						text += " " + alias
+					}
+				}
+				for alias, page := range catalogPageAliases {
+					if page == e.Index {
+						text += fmt.Sprintf(" %d", alias)
 					}
 				}
 				for _, language := range galleryCatalog.Languages() {
