@@ -634,6 +634,8 @@ func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
 		}
 		c.Key("rail-reorder-list")
 		reorderlist.List(c, &d.Reorder, items, reorderlist.Options{
+			Surface:      reorderlist.SurfaceInset,
+			DragHandle:   reorderlist.HandleRow,
 			Compact:      true,
 			HideNumbers:  true,
 			ReduceMotion: d.WorkingSettings.data.Reduced,

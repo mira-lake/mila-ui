@@ -19,8 +19,10 @@ func renderVisibilityReorder(c *ui.Context, d *reorderListDemo, preview bool) {
 		switch group.ID {
 		case "visible":
 			group.Title = reorderListCopy(lang, "VisibilityVisibleGroup")
+			group.EmptyMessage = reorderListCopy(lang, "VisibilityVisibleEmpty")
 		case "hidden":
 			group.Title = reorderListCopy(lang, "VisibilityHiddenGroup")
+			group.EmptyMessage = reorderListCopy(lang, "VisibilityHiddenEmpty")
 		}
 		for ii, item := range group.Items {
 			group.Items[ii] = d.visibilityItem(lang, item.ID)
@@ -47,6 +49,8 @@ func renderVisibilityReorder(c *ui.Context, d *reorderListDemo, preview bool) {
 				FontSize(theme.FontCaption).
 				TextColor(c.Theme().TextMuted)
 			opts := reorderlist.Options{
+				Surface:      d.surface(),
+				DragHandle:   d.dragHandle(),
 				Label:        reorderListCopy(lang, "Section4"),
 				EmptyMessage: reorderListCopy(lang, "Empty"),
 				Disabled:     d.Disabled,
@@ -139,27 +143,10 @@ func (d *reorderListDemo) moveVisibility(id, target string) bool {
 	if target != "visible" && target != "hidden" {
 		return false
 	}
-	fromGroup, fromIndex, toIndex := "", -1, 0
-	for _, group := range d.Groups {
-		if group.ID == target {
-			toIndex = len(group.Items)
-		}
-		for i, item := range group.Items {
-			if item.ID == id {
-				fromGroup, fromIndex = group.ID, i
-			}
-		}
-	}
-	if fromGroup == "" || fromGroup == target {
+	if fromGroup := d.visibilityGroupOf(id); fromGroup == "" || fromGroup == target {
 		return false
 	}
-	d.Groups = reorderlist.ApplyGroupMove(d.Groups, reorderlist.GroupMove{
-		ID:        id,
-		FromGroup: fromGroup,
-		ToGroup:   target,
-		From:      fromIndex,
-		To:        toIndex,
-	})
+	d.Groups = reorderlist.MoveToGroup(d.Groups, id, target, -1)
 	d.syncVisibility()
 	return d.visibilityGroupOf(id) == target
 }
@@ -233,13 +220,7 @@ func visibilityReorderSource(d *reorderListDemo, language string) string {
 	b.WriteString("type ModelPrefs struct {\n    List   reorderlist.State\n    Groups []reorderlist.Group\n}\n\n")
 	b.WriteString("func (m *ModelPrefs) MoveToGroup(id string, visible bool) {\n")
 	b.WriteString("    target := \"hidden\"\n    if visible {\n        target = \"visible\"\n    }\n")
-	b.WriteString("    fromGroup, from, to := \"\", 0, 0\n")
-	b.WriteString("    for _, group := range m.Groups {\n")
-	b.WriteString("        if group.ID == target {\n            to = len(group.Items)\n        }\n")
-	b.WriteString("        for i, item := range group.Items {\n            if item.ID == id {\n                fromGroup, from = group.ID, i\n            }\n        }\n    }\n")
-	b.WriteString("    if fromGroup == \"\" || fromGroup == target {\n        return\n    }\n")
-	b.WriteString("    m.Groups = reorderlist.ApplyGroupMove(m.Groups, reorderlist.GroupMove{\n")
-	b.WriteString("        ID: id, FromGroup: fromGroup, ToGroup: target, From: from, To: to,\n    })\n")
+	b.WriteString("    m.Groups = reorderlist.MoveToGroup(m.Groups, id, target, -1)\n")
 	b.WriteString("    m.SyncVisible()\n}\n\n")
 	b.WriteString("func (m *ModelPrefs) SyncVisible() {\n")
 	b.WriteString("    for _, group := range m.Groups {\n")
@@ -262,7 +243,7 @@ func visibilityReorderSource(d *reorderListDemo, language string) string {
 	b.WriteString("                    m.MoveToGroup(model.ID, model.Visible)\n                })\n")
 	b.WriteString("            }\n        }\n    }\n")
 	b.WriteString("    c.Key(\"model-visibility\")\n")
-	fmt.Fprintf(&b, "    reorderlist.Groups(c, &m.List, m.Groups, reorderlist.GroupOptions{\n        List: reorderlist.Options{\n            Label: %q, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,\n        },\n", reorderListCopy(language, "Section4"), d.Disabled, d.ReduceMotion)
+	fmt.Fprintf(&b, "    reorderlist.Groups(c, &m.List, m.Groups, reorderlist.GroupOptions{\n        List: reorderlist.Options{\n            %s%sLabel: %q, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,\n        },\n", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section4"), d.Disabled, d.ReduceMotion)
 	b.WriteString("        OnMove: func(mv reorderlist.GroupMove) {\n")
 	b.WriteString("            m.Groups = reorderlist.ApplyGroupMove(m.Groups, mv)\n")
 	b.WriteString("            m.SyncVisible()\n")

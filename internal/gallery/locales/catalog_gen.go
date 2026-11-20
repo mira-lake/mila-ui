@@ -34092,6 +34092,14 @@ func (msgs Messages) ReorderListDemoLater() string {
 	return Catalog.Format(msgs.locale, "reorderListDemoLater", nil)
 }
 
+// ReorderListDemoLaterEmpty returns a localized message.
+func ReorderListDemoLaterEmpty() string { return In(i18n.Locale()).ReorderListDemoLaterEmpty() }
+
+// ReorderListDemoLaterEmpty returns a localized message.
+func (msgs Messages) ReorderListDemoLaterEmpty() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoLaterEmpty", nil)
+}
+
 // ReorderListDemoLocateLast returns a localized message.
 func ReorderListDemoLocateLast() string { return In(i18n.Locale()).ReorderListDemoLocateLast() }
 
@@ -34306,6 +34314,56 @@ func (msgs Messages) ReorderListDemoReverse() string {
 	return Catalog.Format(msgs.locale, "reorderListDemoReverse", nil)
 }
 
+// ReorderListDemoRowDrag returns a localized message.
+func ReorderListDemoRowDrag() string { return In(i18n.Locale()).ReorderListDemoRowDrag() }
+
+// ReorderListDemoRowDrag returns a localized message.
+func (msgs Messages) ReorderListDemoRowDrag() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoRowDrag", nil)
+}
+
+// ReorderListDemoShowGroupNumbers returns a localized message.
+func ReorderListDemoShowGroupNumbers() string {
+	return In(i18n.Locale()).ReorderListDemoShowGroupNumbers()
+}
+
+// ReorderListDemoShowGroupNumbers returns a localized message.
+func (msgs Messages) ReorderListDemoShowGroupNumbers() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoShowGroupNumbers", nil)
+}
+
+// ReorderListDemoSurface returns a localized message.
+func ReorderListDemoSurface() string { return In(i18n.Locale()).ReorderListDemoSurface() }
+
+// ReorderListDemoSurface returns a localized message.
+func (msgs Messages) ReorderListDemoSurface() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSurface", nil)
+}
+
+// ReorderListDemoSurfaceCards returns a localized message.
+func ReorderListDemoSurfaceCards() string { return In(i18n.Locale()).ReorderListDemoSurfaceCards() }
+
+// ReorderListDemoSurfaceCards returns a localized message.
+func (msgs Messages) ReorderListDemoSurfaceCards() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSurfaceCards", nil)
+}
+
+// ReorderListDemoSurfaceFlush returns a localized message.
+func ReorderListDemoSurfaceFlush() string { return In(i18n.Locale()).ReorderListDemoSurfaceFlush() }
+
+// ReorderListDemoSurfaceFlush returns a localized message.
+func (msgs Messages) ReorderListDemoSurfaceFlush() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSurfaceFlush", nil)
+}
+
+// ReorderListDemoSurfaceInset returns a localized message.
+func ReorderListDemoSurfaceInset() string { return In(i18n.Locale()).ReorderListDemoSurfaceInset() }
+
+// ReorderListDemoSurfaceInset returns a localized message.
+func (msgs Messages) ReorderListDemoSurfaceInset() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSurfaceInset", nil)
+}
+
 // ReorderListDemoSection0 returns a localized message.
 func ReorderListDemoSection0() string { return In(i18n.Locale()).ReorderListDemoSection0() }
 
@@ -34404,6 +34462,16 @@ func ReorderListDemoVisibilityHiddenAllReceipt() string {
 // ReorderListDemoVisibilityHiddenAllReceipt returns a localized message.
 func (msgs Messages) ReorderListDemoVisibilityHiddenAllReceipt() string {
 	return Catalog.Format(msgs.locale, "reorderListDemoVisibilityHiddenAllReceipt", nil)
+}
+
+// ReorderListDemoVisibilityHiddenEmpty returns a localized message.
+func ReorderListDemoVisibilityHiddenEmpty() string {
+	return In(i18n.Locale()).ReorderListDemoVisibilityHiddenEmpty()
+}
+
+// ReorderListDemoVisibilityHiddenEmpty returns a localized message.
+func (msgs Messages) ReorderListDemoVisibilityHiddenEmpty() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoVisibilityHiddenEmpty", nil)
 }
 
 // ReorderListDemoVisibilityHiddenGroup returns a localized message.
@@ -34512,6 +34580,16 @@ func ReorderListDemoVisibilitySummary(hidden int, total int) string {
 // ReorderListDemoVisibilitySummary returns a localized message.
 func (msgs Messages) ReorderListDemoVisibilitySummary(hidden int, total int) string {
 	return Catalog.Format(msgs.locale, "reorderListDemoVisibilitySummary", map[string]any{"hidden": hidden, "total": total})
+}
+
+// ReorderListDemoVisibilityVisibleEmpty returns a localized message.
+func ReorderListDemoVisibilityVisibleEmpty() string {
+	return In(i18n.Locale()).ReorderListDemoVisibilityVisibleEmpty()
+}
+
+// ReorderListDemoVisibilityVisibleEmpty returns a localized message.
+func (msgs Messages) ReorderListDemoVisibilityVisibleEmpty() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoVisibilityVisibleEmpty", nil)
 }
 
 // ReorderListDemoVisibilityVisibleGroup returns a localized message.

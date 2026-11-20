@@ -675,7 +675,29 @@
       }
     }
   },
+  "@reorderListGroupCollapse": {
+    "description": "Accessible label for collapsing a reorderable group.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListGroupExpand": {
+    "description": "Accessible label for expanding a reorderable group.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListGroupRejectIncoming": {
+    "description": "Accessible note for a reorderable group that rejects incoming transfers."
+  },
   "reorderListEmpty": "No items to reorder",
+  "reorderListGroupCollapse": "Collapse group {title}",
+  "reorderListGroupExpand": "Expand group {title}",
+  "reorderListGroupRejectIncoming": "Does not accept incoming drops",
   "reorderListHandle": "{title}, item {position} of {total}",
   "reorderListHandleHint": "Drag handle or press Up and Down arrow keys to reorder",
   "reorderListLabel": "Reorderable list",
