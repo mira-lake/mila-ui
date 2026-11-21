@@ -845,9 +845,8 @@ func applyRowPoses(
 	reduced bool,
 	o Options,
 ) {
-	t := c.Theme()
-	black := theme.ModeOf(t) == theme.AppearanceBlack
-	accent := theme.EmphasisColor(c, o.Accent)
+	tok := theme.TokensFor(c.Theme())
+	selection := reorderSelection(tok, o.Accent)
 	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
 
 	if visualActive && activeIdx >= 0 && activeIdx < len(rows) && len(slots) == len(rows) {
@@ -865,7 +864,7 @@ func applyRowPoses(
 		if surfaces[activeIdx].Valid() {
 			surfaces[activeIdx].Cursor(cursor)
 		}
-		styleLiftedRow(t, rows[activeIdx], grips[activeIdx], accent, true, d.disallowedTarget, flatSurface)
+		styleLiftedRow(tok, rows[activeIdx], grips[activeIdx], selection, true, d.disallowedTarget, flatSurface)
 
 		step := slots[activeIdx].h + gap
 		for i := range rows {
@@ -887,20 +886,12 @@ func applyRowPoses(
 		landY := slotLandingY(slots, activeIdx, targetIdx)
 		landW := slots[activeIdx].w
 		landH := slots[activeIdx].h
-		fill := ui.RGBA(32, 30, 24, .05)
-		rim := t.Border.Alpha(.38)
-		if black {
-			fill = ui.RGBA(255, 255, 255, .045)
-			rim = t.Border.Mix(t.Text, .22).Alpha(.65)
-		} else if t.Dark {
-			fill = ui.RGBA(0, 0, 0, .28)
-			rim = ui.RGBA(255, 255, 255, .085)
-		}
 		disallowed := d.disallowedTarget
-		railColor := accent.Alpha(.72)
+		fill, rim := tok.Surface.Inset, selection.Border
 		if disallowed {
-			railColor = t.TextMuted.Alpha(.45)
+			rim = tok.Status.Danger.Border
 		}
+		rtl := c.Direction() == ui.RightToLeft
 		list.Draw(func(p *ui.Painter, r ui.Rect) {
 			if landW <= 12 || landH <= 12 {
 				return
@@ -925,7 +916,10 @@ func applyRowPoses(
 					W: 2.5,
 					H: max(6, well.H-12),
 				}
-				p.Fill(rail, railColor, 1.25)
+				if rtl {
+					rail.X = well.X + well.W - 4 - rail.W
+				}
+				p.Fill(rail, selection.Mark, 1.25)
 			}
 		})
 		return
@@ -953,7 +947,7 @@ func applyRowPoses(
 		if pressIdx >= 0 && pressIdx < len(rows) {
 			rows[pressIdx].ZIndex(10)
 			grips[pressIdx].Cursor(ui.CursorGrabbing)
-			styleLiftedRow(t, rows[pressIdx], grips[pressIdx], accent, false, false, flatSurface)
+			styleLiftedRow(tok, rows[pressIdx], grips[pressIdx], selection, false, false, flatSurface)
 		}
 		clear(d.settles)
 		d.settleDeclined = false
@@ -971,17 +965,14 @@ func applyRowPoses(
 		if i == pressIdx {
 			rows[i].ZIndex(10)
 			grips[i].Cursor(ui.CursorGrabbing)
-			styleLiftedRow(t, rows[i], grips[i], accent, false, false, flatSurface)
+			styleLiftedRow(tok, rows[i], grips[i], selection, false, false, flatSurface)
 			if sp, ok := d.settles[item.ID]; ok {
 				rows[i].Translate(0, sp.residual)
 			}
 			continue
 		}
 		if i == dropGlowIdx {
-			glowBorder := t.Border.Mix(accent, .42)
-			if t.Dark {
-				glowBorder = ui.RGBA(255, 255, 255, .12).Mix(accent, .38)
-			}
+			glowBorder := selection.Mark
 			if flatSurface {
 				gb := glowBorder
 				rows[i].DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -1040,42 +1031,20 @@ func applyRowPoses(
 	d.skipNeighborPose = false
 }
 
-func styleLiftedRow(t *ui.Theme, row, grip ui.Element, accent ui.Color, fullLift, disallowed, flatSurface bool) {
-	cardBase := cardSurfaceColor(t)
-	gripFill := gripActiveSurface(t)
-	borderAccent := accent
-	if disallowed {
-		borderAccent = t.TextMuted.Mix(t.Danger, .55)
-	}
-	row.Radius(theme.RadiusPanel)
-	var border ui.Color
+func styleLiftedRow(tok theme.Tokens, row, grip ui.Element, selection theme.SelectionTokens, fullLift, disallowed, flatSurface bool) {
+	fill, border, shadow := tok.Surface.Raised, selection.Border, tok.Shadow.Card
 	if fullLift {
-		if t.Dark {
-			elevated := cardBase.Mix(t.SurfaceHover, .65).Mix(t.Text, .04)
-			border = ui.RGBA(255, 255, 255, .14).Mix(borderAccent, .32)
-			row.Background(elevated).
-				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .09)).
-				Shadow(0, 14, 30, -8, ui.RGBA(0, 0, 0, .58)).
-				Shadow(0, 3, 8, -2, ui.RGBA(0, 0, 0, .34))
-		} else {
-			border = t.Border.Mix(borderAccent, .34)
-			row.Background(cardBase).
-				Shadow(0, 12, 28, -8, ui.RGBA(24, 22, 16, .16)).
-				Shadow(0, 2, 6, -1, ui.RGBA(24, 22, 16, .08))
-		}
-	} else {
-		if t.Dark {
-			elevated := cardBase.Mix(t.SurfaceHover, .38)
-			border = ui.RGBA(255, 255, 255, .12).Mix(borderAccent, .24)
-			row.Background(elevated).
-				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .06)).
-				Shadow(0, 6, 16, -4, ui.RGBA(0, 0, 0, .44))
-		} else {
-			border = t.Border.Mix(borderAccent, .26)
-			row.Background(cardBase).
-				Shadow(0, 5, 14, -4, ui.RGBA(24, 22, 16, .11)).
-				Shadow(0, 1, 3, 0, ui.RGBA(24, 22, 16, .05))
-		}
+		fill, border, shadow = tok.Surface.Overlay, selection.Mark, tok.Shadow.Floating
+	}
+	if disallowed {
+		border = tok.Status.Danger.Mark
+	}
+	if tok.Mode == theme.AppearanceBlack {
+		fill = tok.Surface.Hover
+	}
+	shadow.Apply(row.Radius(theme.RadiusPanel).Background(fill))
+	if tok.Mode == theme.AppearanceDark {
+		row.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
 	}
 	if flatSurface {
 		// Paint border as an overlay stroke so borderless inset/flush rows never
@@ -1087,7 +1056,7 @@ func styleLiftedRow(t *ui.Theme, row, grip ui.Element, accent ui.Color, fullLift
 	} else {
 		row.Border(1, border)
 	}
-	grip.Background(gripFill).TextColor(t.Text)
+	grip.Background(tok.Action.GhostPressed).TextColor(tok.Text.Primary)
 }
 
 func rowVisualTop(list, row ui.Element, fallback float32) float32 {

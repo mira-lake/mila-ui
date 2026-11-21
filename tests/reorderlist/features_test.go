@@ -2,6 +2,7 @@ package reorderlist_test
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"testing"
 	"time"
@@ -22,15 +23,19 @@ func TestSurfaceVariantsAndCompactIconInAllAppearances(t *testing.T) {
 		{"inset", reorderlist.SurfaceInset},
 		{"flush", reorderlist.SurfaceFlush},
 	}
-	appearances := []theme.AppearanceMode{
-		theme.AppearanceLight,
-		theme.AppearanceDark,
-		theme.AppearanceBlack,
+	appearances := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
 	}
 
 	for _, surf := range surfaces {
 		for _, app := range appearances {
-			t.Run(fmt.Sprintf("%s-%s", surf.name, app), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/%s/contrast=%t", surf.name, app.Mode, app.HighContrast), func(t *testing.T) {
+				appearance := theme.NewAppearance(app)
+				mark := theme.TokensForAppearance(appearance).Selection.Mark
+				wantMark := color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: 255}
 				var state reorderlist.State
 				entries := []modelEntry{
 					{id: "a", title: "Alpha"},
@@ -38,7 +43,7 @@ func TestSurfaceVariantsAndCompactIconInAllAppearances(t *testing.T) {
 					{id: "c", title: "Gamma"},
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: app}).Theme)
+					c.SetTheme(appearance.Theme)
 					items := make([]reorderlist.Item, len(entries))
 					for i, e := range entries {
 						items[i] = reorderlist.Item{
@@ -49,8 +54,9 @@ func TestSurfaceVariantsAndCompactIconInAllAppearances(t *testing.T) {
 					}
 					c.Key("surf")
 					reorderlist.List(c, &state, items, reorderlist.Options{
-						Surface: surf.s,
-						Compact: true,
+						Surface:    surf.s,
+						Compact:    true,
+						SelectedID: "a",
 						OnReorder: func(m reorderlist.Move) {
 							entries = reorderlist.MoveSlice(entries, m.From, m.To)
 						},
@@ -60,6 +66,19 @@ func TestSurfaceVariantsAndCompactIconInAllAppearances(t *testing.T) {
 				tt.Frame()
 
 				gx0, gy0, _ := gripCenter(t, tt, "Alpha", 1, 3)
+				img := tt.Image()
+				marked := false
+				for x := 0; x < int(gx0)-10; x++ {
+					marked = marked || img.RGBAAt(x, int(gy0)) == wantMark
+				}
+				if !marked {
+					t.Fatalf("selected row is missing its leading token mark %v", wantMark)
+				}
+				if app.Mode == theme.AppearanceBlack {
+					if px := img.RGBAAt(300, int(gy0)); px != (color.RGBA{A: 255}) {
+						t.Fatalf("OLED selected row interior = %v, want opaque black", px)
+					}
+				}
 				_, gy2, _ := gripCenter(t, tt, "Gamma", 3, 3)
 				tt.Press(gx0, gy0)
 				tt.Move(gx0, gy2+8)

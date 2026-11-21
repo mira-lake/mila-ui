@@ -46,10 +46,11 @@ type WorkingActivityOptions struct {
 // Animation runs only during visible painting;
 // no timer, view rebuild, task execution or progress measurement is started.
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
-	return workingActivityInBar(c, o, c.Theme().Accent.Mix(c.Theme().Text, .65), nil, workingWavePeriod)
+	tok := theme.TokensFor(c.Theme())
+	return workingActivityInBar(c, o, tok.Status.Info.Mark.Mix(tok.Text.Primary, .65), nil, workingWavePeriod, tok)
 }
 
-func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.Color, clock *workingBarClock, period time.Duration) ui.Element {
+func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.Color, clock *workingBarClock, period time.Duration, tok theme.Tokens) ui.Element {
 	animate := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
 	active := o.Active && animate
 	if o.Variant == WorkingParticles || o.Variant == WorkingParticleRing {
@@ -59,15 +60,12 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 		}
 		return ParticleOrb(c, opts)
 	}
-	color := theme.Colors(c.Theme().Dark).Brand
-	if o.Variant == WorkingCodex {
-		color = codexInk
-	}
+	light := workingSpecular(tok)
 	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
 	if o.Variant == WorkingOrb {
 		root.Height(28)
 		motion := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
-		ink := c.Theme().Text.Mix(c.Theme().Surface, .24)
+		ink := tok.Text.Primary.Mix(tok.Surface.Base, .24)
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !workingPaintVisible(p, r) {
 				motion.Afterglow, motion.Moving = workingAfterglow{}, false
@@ -76,7 +74,7 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 			if !animate {
 				motion.Afterglow, motion.Moving = workingAfterglow{}, false
 			}
-			drawWorkingOrb(p, r, ink, o.OrbPhase, active, motion)
+			drawWorkingOrb(p, r, ink, light, tok, o.OrbPhase, active, motion)
 		})
 	}
 	if o.Variant == WorkingCodex {
@@ -104,13 +102,12 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 			if !active && glow > 0 {
 				p.AnimationFrameRate(30)
 			}
-			drawWorkingDotFrame(p, r, color, workingcore.WorkingDotBreath(motion.phase)*glow)
+			drawWorkingDotFrame(p, r, codexInk, light, tok.Border.Hairline, workingcore.WorkingDotBreath(motion.phase)*glow)
 		})
 	}
-	dark := c.Theme().Dark
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if workingPaintVisible(p, r) {
-			drawWorkingActivity(p, r, o.Variant, color, dark, active)
+			drawWorkingActivity(p, r, o.Variant, tok, active)
 		}
 	})
 }
@@ -149,28 +146,26 @@ func workingPhase(now time.Time, period time.Duration) float64 {
 	return float64(now.UnixNano()%int64(period)) / float64(period)
 }
 
-func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVariant, color ui.Color, dark, active bool) {
+func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVariant, tok theme.Tokens, active bool) {
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
 	switch variant {
-	case WorkingCodex:
-		drawWorkingDot(p, r, color, active)
 	case WorkingKimi:
-		drawWorkingMoon(p, mark, dark, active)
+		drawWorkingMoon(p, mark, tok.Mode != theme.AppearanceLight, active)
 	case WorkingClaude:
 		frame := 5
 		if active {
 			frame = int(workingPhase(now, 2*time.Second) * 10)
 			p.After(200 * time.Millisecond)
 		}
-		p.Icon(workingStarGlyphs()[frame], mark, ui.Hex("#d77757"))
+		p.Icon(workingStarGlyphs()[frame], mark, tok.Accent.Brand.Mark)
 	case WorkingGemini:
 		frames := [10]uint8{0x0b, 0x19, 0x39, 0x38, 0x3c, 0x34, 0x26, 0x27, 0x07, 0x0f}
 		frame := 0
-		ink := ui.Hex("#87afff")
+		ink := tok.Accent.Blue.Mark
 		if active {
 			frame = int(workingPhase(now, 800*time.Millisecond) * 10)
-			colors := [6]ui.Color{ui.Hex("#b98aee"), ui.Hex("#6597ee"), ui.Hex("#58bbbf"), ui.Hex("#76b981"), ui.Hex("#c7a344"), ui.Hex("#e580aa")}
+			colors := [6]ui.Color{tok.Accent.Purple.Mark, tok.Accent.Blue.Mark, tok.Accent.Teal.Mark, tok.Accent.Green.Mark, tok.Accent.Amber.Mark, tok.Accent.Rose.Mark}
 			phase := workingPhase(now, 4*time.Second) * 6
 			index := int(phase)
 			ink = colors[index].Mix(colors[(index+1)%6], float32(phase-float64(index)))
@@ -198,7 +193,7 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 				alpha, scale = workingRasterFrame(phase)
 			}
 			h := height * scale
-			p.Fill(ui.Rect{X: r.X + (r.W-22)/2 + float32(i)*5, Y: r.Y + (r.H-h)/2, W: 2, H: h}, color.Alpha(alpha), 1)
+			p.Fill(ui.Rect{X: r.X + (r.W-22)/2 + float32(i)*5, Y: r.Y + (r.H-h)/2, W: 2, H: h}, tok.Accent.Brand.Mark.Alpha(alpha), 1)
 		}
 		if active {
 			p.AnimationFrameRate(30)
@@ -208,23 +203,13 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 
 // The dot's silhouette never changes. Only its interior fill and the position
 // of a clipped highlight vary, following the painter's shared two-second clock.
-func drawWorkingDot(p *ui.Painter, r ui.Rect, ink ui.Color, active bool) {
-	t := float32(0)
-	if active {
-		t = workingcore.WorkingDotBreath(workingPhase(p.Now(), 2*time.Second))
-		p.AnimationFrameRate(30)
-	}
-	drawWorkingDotFrame(p, r, ink, t)
-}
-
-func drawWorkingDotFrame(p *ui.Painter, r ui.Rect, ink ui.Color, t float32) {
+func drawWorkingDotFrame(p *ui.Painter, r ui.Rect, ink, light, rim ui.Color, t float32) {
 	dot := ui.Rect{X: r.X + (r.W-8)/2, Y: r.Y + (r.H-8)/2, W: 8, H: 8}
 	core := .76 - .66*t
-	stops := [...]ui.GradientStop{{Color: ink.Alpha(core), At: 0}, {Color: ink.Alpha(core), At: .76}, {Color: ink.Alpha(.7), At: 1}}
+	stops := [...]ui.GradientStop{{Color: ink.Alpha(core), At: 0}, {Color: ink.Alpha(core), At: .76}, {Color: rim.Mix(ink, .65), At: 1}}
 	p.FillRadialGradient(dot, ui.RadialGradient{Center: ui.Point{X: .5, Y: .5}, Radius: 4, Stops: stops[:]}, 4)
-	p.Stroke(dot, ink.Alpha(.52), 4, .65)
-	light := ink.Mix(ui.RGB(255, 255, 255), .45)
-	sheen := [...]ui.GradientStop{{Color: light.Alpha(.24), At: 0}, {Color: light.Alpha(0), At: 1}}
+	p.Stroke(dot, rim, 4, .65)
+	sheen := [...]ui.GradientStop{{Color: light.Alpha(.24 + .12*t), At: 0}, {Color: ui.Transparent, At: 1}}
 	position := .28 + .44*t
 	p.FillRadialGradient(dot, ui.RadialGradient{Center: ui.Point{X: position, Y: position}, Radius: 3.3, Stops: sheen[:]}, 4)
 }
@@ -240,4 +225,16 @@ func workingRasterFrame(phase float64) (float32, float32) {
 		}
 	}
 	return .4, 1
+}
+
+// The specular light uses the light face of each appearance's surface pair.
+func workingSpecular(tok theme.Tokens) ui.Color {
+	switch tok.Mode {
+	case theme.AppearanceDark:
+		return tok.Surface.Inverse
+	case theme.AppearanceBlack:
+		return tok.Text.OnInverse
+	default:
+		return tok.Surface.Overlay
+	}
 }

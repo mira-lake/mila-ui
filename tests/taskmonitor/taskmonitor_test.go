@@ -1,6 +1,7 @@
 package taskmonitor_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -276,45 +277,43 @@ func TestPanelDefaultExpandedCollapseAndFlatVariants(t *testing.T) {
 }
 
 func TestNarrowAndAppearancesRenderCleanly(t *testing.T) {
-	modes := []theme.AppearanceMode{
-		theme.AppearanceLight,
-		theme.AppearanceDark,
-		theme.AppearanceBlack,
-	}
-	for _, mode := range modes {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		var popState, panelState taskmonitor.State
-		popState.Open = true
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
-			ui.Column(c).Fill().Padding(12).Gap(12).Children(func() {
-				c.Key("panel")
-				taskmonitor.Panel(c, &panelState, taskmonitor.Options{
-					Tasks:        sampleTasks(),
-					Flat:         true,
-					Appearance:   app,
-					ReduceMotion: true,
-				})
-				ui.Box(c).Grow(1)
-				ui.Row(c).FillWidth().Children(func() {
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack, OverlayOpacity: .5},
+		{Mode: theme.AppearanceBlack, HighContrast: true, OverlayOpacity: .5},
+	} {
+		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			var popState, panelState taskmonitor.State
+			popState.Open = true
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Background(ui.Hex("#ffffff")).Padding(12).Gap(12).Children(func() {
+					c.Key("panel")
+					taskmonitor.Panel(c, &panelState, taskmonitor.Options{
+						Title: "Inspector", Tasks: sampleTasks(), Flat: true, Appearance: app, ReduceMotion: true,
+					})
 					ui.Box(c).Grow(1)
-					c.Key("pop")
-					taskmonitor.Popover(c, &popState, taskmonitor.Options{
-						Tasks:        sampleTasks(),
-						Appearance:   app,
-						ReduceMotion: true,
+					ui.Row(c).FillWidth().Children(func() {
+						ui.Box(c).Grow(1)
+						c.Key("pop")
+						taskmonitor.Popover(c, &popState, taskmonitor.Options{
+							Tasks: sampleTasks(), Appearance: app, ReduceMotion: true,
+						})
 					})
 				})
-			})
-		}, 360, 640)
-		tt.SetLocale("zh-Hans")
-
-		if !tt.HasText("后台任务") {
-			t.Fatalf("zh-Hans title missing for appearance %s", mode)
-		}
-		if _, ok := tt.AccessByRole(ui.RoleList, "后台任务"); !ok {
-			t.Fatalf("accessible list missing for appearance %s", mode)
-		}
+			}, 360, 640)
+			tt.SetLocale("zh-Hans")
+			list, ok := tt.AccessByRole(ui.RoleList, "后台任务")
+			if !ok || !tt.HasText("后台任务") {
+				t.Fatal("missing localized popover heading or accessible list")
+			}
+			want := theme.TokensForAppearance(app).Surface.Overlay
+			got := tt.Image().RGBAAt(int(list.Bounds.X)+1, int(list.Bounds.Y)+12)
+			if got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
+				t.Fatalf("popover face over a white backdrop = %v, want opaque %v", got, want)
+			}
+		})
 	}
 }
 

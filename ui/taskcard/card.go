@@ -66,15 +66,15 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	if o.Side == Sent && o.ToolName != "" {
 		return sentCall(c, state, o)
 	}
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	l := defaults(o.Labels)
 	open := state == nil || state.Expanded
 	width := o.MaxWidth
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
 		width = 560
 	}
-	root := ui.Column(c).Width(width).MaxWidthPercent(100).MinWidth(0).Radius(theme.RadiusPanel).
-		Background(t.Surface).Border(1, t.Border.Mix(t.Surface, .7)).Gap(0).Role(ui.RoleGroup)
+	root := ui.Column(c).Width(width).MaxWidthPercent(100).MinWidth(0).Gap(0).Role(ui.RoleGroup)
+	tok.ApplyPanel(root).Radius(theme.RadiusPanel)
 	if o.Side == Received {
 		root.MaxWidthPercent(90).AlignSelf(ui.End)
 	} else {
@@ -100,13 +100,13 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 			Gap(9).AlignItems(ui.Center).Radius(theme.RadiusPanel).
 			Label(o.Attempt.Title).Description(description)
 		if state != nil {
-			trigger.Bind(&state.trigger).OnClick(func() { state.Expanded = !state.Expanded })
+			tok.ConfigureFocusRing(trigger, false).Bind(&state.trigger).OnClick(func() { state.Expanded = !state.Expanded })
 		}
 		trigger.Children(func() {
 			c.Key("status-marks")
 			ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
 				c.Key("execution")
-				phaseMark(c, o, description)
+				phaseMark(c, o, description, tok)
 				if o.Observation.Attention {
 					c.Key("attention")
 					status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: l.Waiting})
@@ -117,7 +117,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 			if o.Observation.Unread {
 				c.Key("unread")
 				ui.Box(c).Size(12, 14).Shrink(0).Center().Role(ui.RoleStatus).Label(l.Unread).Tooltip(l.Unread).Children(func() {
-					ui.Box(c).Size(5, 5).Radius(3).Background(status.SessionUnreadColor(t)).AccessHidden(true)
+					ui.Box(c).Size(5, 5).Radius(3).Background(status.SessionUnreadColor(c.Theme())).AccessHidden(true)
 				})
 			}
 			arrow := icons.ChevronDown()
@@ -125,18 +125,18 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 				arrow = icons.ChevronUp()
 			}
 			c.Key("chevron")
-			chevron := ui.Icon(c, arrow).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true).Hidden(state == nil)
+			chevron := ui.Icon(c, arrow).Size(12, 12).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true).Hidden(state == nil)
 			if state != nil && (trigger.Hovered() || trigger.FocusVisible() || trigger.Pressed()) {
-				chevron.TextColor(t.Text)
+				chevron.TextColor(tok.Text.Primary)
 			}
 		})
 		c.Key("body")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(0, 12, 10).Hidden(!open).Children(func() {
-			dispatchBody(c, state, o, l)
+			dispatchBody(c, state, o, l, tok.Text.Muted)
 		})
 		c.Key("operations")
 		ui.Row(c).FillWidth().MinWidth(0).Padding(0, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
-			sessionAction(c, o, l)
+			sessionAction(c, o, l, tok.Text.Muted)
 			c.Key("copy")
 			button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 			if o.Side == Received {
@@ -150,7 +150,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	})
 }
 
-func phaseMark(c *ui.Context, o Options, label string) {
+func phaseMark(c *ui.Context, o Options, label string, tok theme.Tokens) {
 	if o.Observation.Phase == Running || o.Observation.Phase == Unknown || o.Observation.Phase > Canceled {
 		tone := status.SessionUnknown
 		if o.Observation.Phase == Running {
@@ -174,14 +174,17 @@ func phaseMark(c *ui.Context, o Options, label string) {
 	case Canceled:
 		icon = icons.CircleSlash()
 	}
-	ink := c.Theme().TextMuted
-	if o.Observation.Phase == Failed {
-		ink = c.Theme().Danger
+	ink := tok.Status.Neutral.Mark
+	switch o.Observation.Phase {
+	case Returned:
+		ink = tok.Status.Success.Mark
+	case Failed:
+		ink = tok.Status.Danger.Mark
 	}
 	ui.Icon(c, icon).Size(16, 16).Shrink(0).TextColor(ink).Role(ui.RoleStatus).Label(label).Tooltip(label)
 }
 
-func sessionAction(c *ui.Context, o Options, l Labels) {
+func sessionAction(c *ui.Context, o Options, l Labels, ink ui.Color) {
 	c.Key("session")
 	if o.Actions.Session == "" || o.Actions.OnIntent == nil {
 		ui.Box(c).Grow(1)
@@ -194,8 +197,8 @@ func sessionAction(c *ui.Context, o Options, l Labels) {
 	b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
 		Grow(1).Shrink(1).MinWidth(0).Justify(ui.Start).AlignItems(ui.Center).Label(o.Actions.Session).Description(relation + " " + name).Tooltip(relation + " " + name)
 	b.Children(func() {
-		ui.Icon(c, icon).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
-		ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).AccessHidden(true)
+		ui.Icon(c, icon).Size(14, 14).Shrink(0).TextColor(ink).AccessHidden(true)
+		ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).TextColor(ink).AccessHidden(true)
 	})
 	b.OnClick(func() {
 		o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: OpenSession})
@@ -252,8 +255,7 @@ func defaults(l Labels) Labels {
 	return l
 }
 
-func dispatchBody(c *ui.Context, state *State, o Options, l Labels) {
-	t := c.Theme()
+func dispatchBody(c *ui.Context, state *State, o Options, l Labels, muted ui.Color) {
 
 	parts := make([]string, 0, 4)
 	for _, value := range []string{o.Attempt.Model, o.Attempt.Effort, o.Attempt.DispatchedAt} {
@@ -263,7 +265,7 @@ func dispatchBody(c *ui.Context, state *State, o Options, l Labels) {
 	}
 
 	c.Key("metadata")
-	ui.Text(c, strings.Join(parts, " · ")).FillWidth().MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).Hidden(len(parts) == 0)
+	ui.Text(c, strings.Join(parts, " · ")).FillWidth().MinWidth(0).FontSize(theme.FontCaption).TextColor(muted).Hidden(len(parts) == 0)
 	h := o.BodyHeight
 	if h <= 0 || math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
 		h = 224

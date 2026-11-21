@@ -176,7 +176,7 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 	if o.Scroll != nil {
 		row.TrackScroll(o.Scroll)
 	}
-	secondary := themepkg.Colors(c.Theme().Dark).Secondary
+	secondary := themepkg.TokensFor(c.Theme()).Text.Secondary
 	return row.Children(func() {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
 			renderMetricGroup(c, m, measureMetricGroupWidth(c, m), secondary)
@@ -268,7 +268,7 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		if s.Outcome != "" {
 			title = i18n.Text(c, "metricsRoundOutcome", map[string]any{"round": s.Ref.Round, "outcome": s.Outcome})
 		}
-		sep := c.Theme().Border.Alpha(.55)
+		sep := themepkg.TokensFor(c.Theme()).Border.Hairline
 		ui.Column(c).FillWidth().Padding(0, 0, 8, 0).BorderWidth(0, 0, 1, 0).BorderColor(sep).Children(func() {
 			ui.Text(c, title).FontSize(themepkg.FontBody).FontWeight(600)
 		})
@@ -364,49 +364,32 @@ func (a workingFacePalette) mix(b workingFacePalette, t float32) workingFacePale
 type workingFaceTransition struct {
 	ready  bool
 	hidden bool
-	dark   bool
+	mode   themepkg.AppearanceMode
 	kind   workingFaceKind
 	from   workingFacePalette
 	target workingFacePalette
 }
 
-func workingFacePaletteFor(theme *ui.Theme, secondary ui.Color, kind workingFaceKind) workingFacePalette {
+func workingFacePaletteFor(tok themepkg.Tokens, kind workingFaceKind) workingFacePalette {
+	face := workingFacePalette{
+		surface: tok.Surface.Subtle, border: tok.Border.Base, codexInk: tok.Text.Muted,
+	}
 	switch kind {
 	case workingFaceActive:
-		return workingFacePalette{
-			surface:  theme.Surface.Mix(theme.Background, .66).Mix(theme.Accent, .018),
-			border:   theme.Border.Mix(theme.Background, .42).Mix(theme.Accent, .10),
-			codexInk: theme.Accent.Mix(theme.Text, .65),
-			sheen:    1,
-		}
+		face.border = tok.Status.Info.Border
+		face.codexInk = tok.Status.Info.Mark.Mix(tok.Text.Primary, .65)
+		face.sheen = 1
 	case workingFaceWaiting:
-		// Very faint cool tint — noticeably subtler than Working in both dark
-		// and light modes — setting user-reply waiting apart from neutral
-		// terminal states without demanding attention.
-		return workingFacePalette{
-			surface:  theme.Surface.Mix(theme.Background, .66).Mix(theme.Accent, .015),
-			border:   theme.Border.Mix(theme.Background, .42).Mix(theme.Accent, .07),
-			codexInk: theme.TextMuted.Mix(theme.Text, .35).Mix(theme.Accent, .25),
-		}
+		face.border = tok.Selection.Border
+		face.codexInk = tok.Text.Secondary
 	case workingFaceFailed:
-		return workingFacePalette{
-			surface:  theme.Surface.Mix(theme.Background, .68).Mix(theme.Danger, .016),
-			border:   theme.Border.Mix(theme.Background, .44).Mix(theme.Danger, .15),
-			codexInk: theme.Danger.Mix(secondary, .25),
-		}
+		face.border = tok.Status.Danger.Border
+		face.codexInk = tok.Status.Danger.Mark
 	case workingFaceDisconnected:
-		return workingFacePalette{
-			surface:  theme.Surface.Mix(theme.Background, .68).Mix(theme.Warning, .016),
-			border:   theme.Border.Mix(theme.Background, .44).Mix(theme.Warning, .15),
-			codexInk: theme.Warning.Mix(secondary, .25),
-		}
-	default:
-		return workingFacePalette{
-			surface:  theme.Surface.Mix(theme.Background, .72),
-			border:   theme.Border.Mix(theme.Background, .55),
-			codexInk: theme.TextMuted.Mix(theme.Surface, .15),
-		}
+		face.border = tok.Status.Warning.Border
+		face.codexInk = tok.Status.Warning.Mark
 	}
+	return face
 }
 
 // WorkingBarOptions controls a reserved 36 DIP slot. Visible=false removes
@@ -483,8 +466,8 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		if o.Disconnected {
 			status = i18n.Text(c, "executionDisconnected", nil)
 		}
-		theme := c.Theme()
-		secondary := themepkg.Colors(theme.Dark).Secondary
+		tok := themepkg.TokensFor(c.Theme())
+		secondary := tok.Text.Secondary
 		kind := workingFaceQuiet
 		switch {
 		case o.Disconnected:
@@ -496,11 +479,11 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		case o.Execution == ExecutionWaiting:
 			kind = workingFaceWaiting
 		}
-		target := workingFacePaletteFor(theme, secondary, kind)
+		target := workingFacePaletteFor(tok, kind)
 		anim := ui.Animation{Duration: 300 * time.Millisecond}
 		var displayed workingFacePalette
-		if !face.ready || face.dark != theme.Dark || !motion {
-			face.ready, face.dark, face.kind = true, theme.Dark, kind
+		if !face.ready || face.mode != tok.Mode || !motion {
+			face.ready, face.mode, face.kind = true, tok.Mode, kind
 			face.from, face.target = target, target
 			root.Jump("working-face-t", 1)
 			displayed = target
@@ -521,28 +504,28 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		} else {
 			root.Padding(0, 9).Radius(8).Background(displayed.surface).Border(1, displayed.border)
 		}
-		if theme.Dark && displayed.sheen > 0 {
-			sheen := ui.RGBA(255, 255, 255, .045*displayed.sheen)
+		if tok.Mode == themepkg.AppearanceDark && displayed.sheen > 0 {
+			sheen := tok.Border.Hairline.Alpha(displayed.sheen)
 			root.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W > 20 {
 					p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 1, W: r.W - 16, H: 1}, sheen, 0)
 				}
 			})
 		}
-		statusColor := theme.Text.Mix(secondary, .28)
+		statusColor := tok.Text.Secondary
 		switch {
 		case o.Disconnected:
-			statusColor = theme.Warning.Mix(secondary, .12)
+			statusColor = tok.Status.Warning.Text
 		case running:
-			statusColor = theme.Text
+			statusColor = tok.Text.Primary
 		case o.Execution == ExecutionFailed:
-			statusColor = theme.Danger.Mix(secondary, .12)
+			statusColor = tok.Status.Danger.Text
 		case o.Execution == ExecutionWaiting:
-			statusColor = theme.Text.Mix(secondary, .14).Mix(theme.Focus, .12)
+			statusColor = tok.Status.Info.Text
 		}
 		c.Key("activity")
 		active := running && o.AnimateActivity
-		workingActivityInBar(c, WorkingActivityOptions{Variant: o.Activity, Active: active, ReduceMotion: o.ReduceMotion || (settling && !active), OrbPhase: phase}, displayed.codexInk, clock, wavePeriod)
+		workingActivityInBar(c, WorkingActivityOptions{Variant: o.Activity, Active: active, ReduceMotion: o.ReduceMotion || (settling && !active), OrbPhase: phase}, displayed.codexInk, clock, wavePeriod, tok)
 		c.Key("status")
 		statusMotion := animate && o.AnimateActivity && !o.Disconnected
 		animateStatus := statusMotion && (active || !settling)
@@ -584,7 +567,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		}
 		fit.synced = true
 		if visible > 0 {
-			divider := theme.Border.Mix(theme.Background, .35)
+			divider := tok.Border.Hairline
 			rtl := c.Direction() == ui.RightToLeft
 			metricsRow.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W <= 68 {
@@ -620,7 +603,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})
 		if o.Trailing != nil {
-			ui.Box(c).Width(1).Height(14).Shrink(0).Background(theme.Border.Mix(theme.Background, .35)).AccessHidden(true)
+			ui.Box(c).Width(1).Height(14).Shrink(0).Background(tok.Border.Hairline).AccessHidden(true)
 			c.Key("working-trailing")
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
 				o.Trailing(c)

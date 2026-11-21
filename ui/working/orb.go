@@ -3,6 +3,7 @@ package working
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"sync"
 )
@@ -70,7 +71,7 @@ func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *wor
 	})
 }
 
-func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhase, active bool, motion *workingOrbMotion) {
+func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink, pearl ui.Color, tok theme.Tokens, phase WorkingOrbPhase, active bool, motion *workingOrbMotion) {
 	motion.Step(p.Now(), phase, active)
 	if motion.Moving || motion.Glow > 0 {
 		p.AnimationFrameRate(30)
@@ -80,8 +81,11 @@ func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhas
 	ball := ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}
 	cx, cy := ball.X+size/2, ball.Y+size/2
 	drawWorkingOrbHalo(p, cx, cy, ink, motion)
-	pearl := ui.RGB(247, 249, 250)
-	shade := ui.RGB(24, 29, 34).Mix(ink, .18)
+	shade := tok.Surface.Inset
+	if tok.Mode == theme.AppearanceLight {
+		shade = tok.Surface.Inverse
+	}
+	shade = shade.Mix(ink, .18)
 	luster := float32(motion.Profile.Luster)
 	// Small markers need broad dark and light surfaces: a bright base and
 	// reflection together would flatten the moving folds into one pale pixel mass.
@@ -114,5 +118,5 @@ func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhas
 		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .29, Y: .22}, Radius: 5.3 * scale,
 			Stops: []ui.GradientStop{{Color: pearl.Alpha(.24 * luster), At: 0}, {Color: pearl.Alpha(.06 * luster), At: .42}, {Color: ui.Transparent, At: 1}}}, size/2)
 	})
-	p.Stroke(ball, ink.Mix(pearl, .48).Alpha(.6), size/2, .65)
+	p.Stroke(ball, tok.Border.Hairline, size/2, .65)
 }

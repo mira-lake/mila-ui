@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"slices"
 	"sync"
@@ -50,13 +51,14 @@ func particleFigureView(c *ui.Context, o ParticleOrbOptions, figure particleFigu
 	motion := ui.Local(root, figure, func() particleOrbMotion { return particleOrbMotion{} })
 	animate := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
 	active := o.Active && animate
-	ink, accent := c.Theme().Text, c.Theme().Accent
+	tok := theme.TokensFor(c.Theme())
+	ink, accent, light := tok.Text.Primary, tok.Action.Primary, workingSpecular(tok)
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !animate {
 			motion.Afterglow, motion.Moving = workingAfterglow{}, false
 		}
 		motion.SpeedScale = 1 - .7*float64(min(max((size-28)/116, 0), 1))
-		drawParticleOrb(p, r, ink, accent, o.Phase, active, figure, motion)
+		drawParticleOrb(p, r, ink, accent, light, o.Phase, active, figure, motion)
 	})
 }
 
@@ -86,7 +88,7 @@ type particleOrbMotion struct {
 	projected [256]orbProjection
 }
 
-func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase WorkingOrbPhase, active bool, figure particleFigure, motion *particleOrbMotion) {
+func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular ui.Color, phase WorkingOrbPhase, active bool, figure particleFigure, motion *particleOrbMotion) {
 	size := min(r.W, r.H)
 	// MyGo can invoke Draw just outside a clip for paint that spills.
 	// Both figures fit their boxes, so there is nothing to animate there.
@@ -156,7 +158,7 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase Worki
 		alpha := float32((.12 + .65*math.Pow(depth, .8) + .2*beam*light) * opacity)
 		pointColor := ink.Mix(accent, float32(tint))
 		if figure == particleSphere {
-			pointColor = pointColor.Mix(ui.RGB(255, 255, 255), float32(.22*focus*beam))
+			pointColor = pointColor.Mix(specular, float32(.22*focus*beam))
 		}
 		motion.projected[i] = orbProjection{
 			x: r.X + r.W/2 + float32(x*radius),
@@ -182,7 +184,7 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase Worki
 			p.Stroke(dot, point.color.Alpha(point.alpha*.62*detail), point.radius, min(.4, point.radius*.35))
 			glint := point.radius * .28
 			position := .28 + .44*breath
-			p.Fill(ui.Rect{X: dot.X + dot.W*position - glint, Y: dot.Y + dot.H*position - glint, W: 2 * glint, H: 2 * glint}, point.color.Mix(ui.RGB(255, 255, 255), .45).Alpha(point.alpha*.18*detail), glint)
+			p.Fill(ui.Rect{X: dot.X + dot.W*position - glint, Y: dot.Y + dot.H*position - glint, W: 2 * glint, H: 2 * glint}, point.color.Mix(specular, .45).Alpha(point.alpha*.18*detail), glint)
 		}
 	}
 }

@@ -186,6 +186,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	pool = handlepool.For(c)
 	resolvePostCommitDrag(c, state, items, reduced, o, config)
 
+	tok := theme.TokensFor(c.Theme())
 	if len(items) == 0 {
 		state.drag.resetAll()
 		state.clearIdleGeometry()
@@ -194,8 +195,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		if empty == "" {
 			empty = i18n.Text(c, "reorderListEmpty", nil)
 		}
-		t := c.Theme()
-		edge := t.Border.Mix(t.Surface, .4)
 		root.Role(ui.RoleList).Label(label).Children(func() {
 			c.Key("empty")
 			emptyRow := ui.Row(c).FillWidth().MinWidth(0).MinHeight(rowMinHeight).
@@ -203,10 +202,10 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				AlignItems(ui.Center).Justify(ui.Center)
 			if o.Surface != SurfaceFlush {
 				emptyRow.Radius(theme.RadiusPanel).
-					Border(1, edge).Background(t.Surface.Mix(t.Background, .45))
+					Border(1, tok.Border.Base).Background(tok.Surface.Subtle)
 			}
 			emptyRow.Children(func() {
-				ui.Text(c, empty).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, empty).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 			})
 		})
 		return root
@@ -248,25 +247,22 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		}
 	}
 
-	tRoot := c.Theme()
-	blackRoot := theme.ModeOf(tRoot) == theme.AppearanceBlack
-	trayFill := traySurfaceColor(tRoot)
-	trayEdge := trayBorderColor(tRoot, trayFill)
+	selection := reorderSelection(tok, o.Accent)
+	trayFill := tok.Surface.Subtle
+	if o.Surface == SurfaceInset {
+		trayFill = tok.Surface.Inset
+	}
+	rowEdge := tok.Border.Subtle
+	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		rowEdge = tok.Border.Base
+	}
 	switch o.Surface {
 	case SurfaceInset:
-		insetFill := cardSurfaceColor(tRoot)
-		insetEdge := tRoot.Border.Mix(insetFill, .42)
-		if blackRoot {
-			insetFill = tRoot.Background
-			insetEdge = theme.FloatingBorderColor(tRoot)
-		} else if tRoot.Dark {
-			insetEdge = tRoot.Border.Mix(insetFill, .22)
-		}
-		root.Radius(theme.RadiusPanel).Border(1, insetEdge).Background(insetFill)
+		root.Radius(theme.RadiusPanel).Border(1, rowEdge).Background(trayFill)
 	case SurfaceFlush:
-		// Intentionally borderless/transparent so host sections own framing.
+		// The host section owns framing.
 	default:
-		root.Radius(trayRadius).Border(1, trayEdge).Background(trayFill)
+		root.Radius(trayRadius).Border(1, rowEdge).Background(trayFill)
 	}
 	if boundedScroll {
 		root.Clip()
@@ -282,9 +278,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		keyDirs := make([]keyMoveDir, len(items))
 
 		visActive, visFrom, visTo := previewVisualOrder(&state.drag, len(items))
-		t := c.Theme()
-		black := theme.ModeOf(t) == theme.AppearanceBlack
-		accent := theme.EmphasisColor(c, o.Accent)
 		minRowHeight := rowMinHeight
 		if o.Compact {
 			minRowHeight = compactRowMinHeight
@@ -327,7 +320,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 
 				if config.grouped && config.headers[i] != nil {
 					hdr := config.headers[i]
-					row := renderGroupHeaderRow(c, t, black, accent, item, hdr, o, config.onToggleCollapse, targetGroupID, sourceGroupID, disallowedGroupID, i == 0)
+					row := renderGroupHeaderRow(c, tok, selection, item, hdr, o, config.onToggleCollapse, targetGroupID, sourceGroupID, disallowedGroupID, i == 0)
 					rows[i] = row
 					continue
 				}
@@ -347,14 +340,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				stackAccessories := !o.Compact && guard.narrow && (item.Trailing != nil || item.Actions != nil)
 				allowTextSelect := o.DragHandle == HandleGripOnly && o.OnSelect == nil
 
-				cardFill := cardSurfaceColor(t)
-				edge := t.Border.Mix(cardFill, .48)
-				shadeColor := ui.RGBA(24, 22, 16, .048)
-				if t.Dark {
-					edge = t.Border.Mix(cardFill, .22)
-					shadeColor = ui.RGBA(0, 0, 0, .22)
-				}
-
 				row := ui.Row(c).
 					FillWidth().
 					MinWidth(0).
@@ -368,36 +353,17 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				rowHovered := !visActive && row.Hovered()
 				if flatSurface {
 					row.Radius(0).Background(ui.Transparent)
+					if tok.Mode == theme.AppearanceBlack {
+						row.Background(tok.Surface.Canvas)
+					}
 					prevIsHeader := i > 0 && config.grouped && config.headers[i-1] != nil
 					showTopDivider := i > 0 && !prevIsHeader && !selectedRow && (!visActive || (i != visFrom && i != visTo))
 					if selectedRow {
-						if black {
-							selEdge := t.Text
-							row.Radius(6).DrawOver(func(p *ui.Painter, r ui.Rect) {
-								p.Stroke(r, selEdge, 6, 1)
-							})
-						} else {
-							wash := accent.Alpha(.08)
-							if t.Dark {
-								wash = accent.Alpha(.12)
-							}
-							barColor := accent.Alpha(.85)
-							row.Background(wash).DrawOver(func(p *ui.Painter, r ui.Rect) {
-								p.Fill(ui.Rect{X: r.X, Y: r.Y + 4, W: 2, H: max(4, r.H-8)}, barColor, 1)
-							})
-						}
+						styleSelectedRow(c, row, selection, rowHovered && !o.Disabled, true, tok.Mode == theme.AppearanceBlack)
 					} else if rowHovered && !o.Disabled {
-						if black {
-							row.Background(t.SurfaceHover.Alpha(.38))
-						} else {
-							row.Background(t.SurfaceHover.Alpha(.55))
-						}
+						row.Background(tok.Surface.Hover)
 					}
 					if showTopDivider {
-						divColor := t.Border.Alpha(.42)
-						if black {
-							divColor = t.Border.Alpha(.56)
-						}
 						insetX := float32(12)
 						if o.Surface == SurfaceFlush {
 							insetX = 0
@@ -406,30 +372,16 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 							if r.W <= insetX*2 {
 								return
 							}
-							p.Fill(ui.Rect{X: r.X + insetX, Y: r.Y, W: r.W - insetX*2, H: 1}, divColor, 0)
+							p.Fill(ui.Rect{X: r.X + insetX, Y: r.Y, W: r.W - insetX*2, H: 1}, tok.Border.Hairline, 0)
 						})
 					}
 				} else {
-					row.Radius(theme.RadiusPanel).
-						Border(1, edge).
-						Background(cardFill).
-						Shadow(0, 1, 2, 0, shadeColor)
+					row.Radius(theme.RadiusPanel).Border(1, rowEdge).Background(tok.Surface.Raised)
+					tok.Shadow.Subtle.Apply(row)
 					if selectedRow {
-						if black {
-							row.Border(1, t.Text)
-						} else {
-							selBg := cardFill.Mix(accent, .06)
-							if t.Dark {
-								selBg = cardFill.Mix(accent, .10)
-							}
-							row.Background(selBg).Border(1, t.Border.Mix(accent, .48))
-						}
+						styleSelectedRow(c, row, selection, rowHovered && !o.Disabled, false, false)
 					} else if rowHovered && !o.Disabled {
-						hoverEdge := t.Border.Mix(cardFill, .20)
-						if t.Dark {
-							hoverEdge = t.Border.Mix(t.TextMuted, .16)
-						}
-						row.BorderColor(hoverEdge)
+						row.BorderColor(tok.Border.Control)
 					}
 				}
 
@@ -486,9 +438,9 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 							item.Leading(c)
 							return
 						}
-						iconInk := t.Text.Mix(t.TextMuted, .26)
+						iconInk := tok.Text.Secondary
 						if o.Disabled {
-							iconInk = t.TextMuted.Alpha(.55)
+							iconInk = tok.Disabled.Icon
 						}
 						if o.Compact {
 							ui.Row(c).Size(20, 20).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -506,17 +458,13 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 							chipSz = 28
 							chipRad = 7
 						}
-						chipBg := t.Background.Mix(cardFill, .35)
-						if t.Dark {
-							chipBg = t.Surface.Mix(cardFill, .35)
-						}
 						iconChip := ui.Row(c).
 							Size(chipSz, chipSz).
 							Radius(chipRad).
 							AlignItems(ui.Center).
 							Justify(ui.Center).
-							Background(chipBg).
-							Border(1, edge.Alpha(.72))
+							Background(tok.Surface.Inset).
+							Border(1, tok.Border.Hairline)
 						iconChip.Children(func() {
 							ui.Icon(c, item.Icon).
 								Size(theme.IconDefault, theme.IconDefault).
@@ -536,9 +484,9 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 							return
 						}
 						c.Key("title")
-						titleColor := t.Text
+						titleColor := tok.Text.Primary
 						if o.Disabled {
-							titleColor = t.Text.Mix(t.TextMuted, .45)
+							titleColor = tok.Disabled.Text
 						}
 						titleEl := ui.Text(c, item.Title).
 							FontSize(theme.FontBody).
@@ -556,9 +504,9 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						}
 
 						c.Key("detail")
-						detailColor := t.TextMuted
+						detailColor := tok.Text.Muted
 						if o.Disabled {
-							detailColor = t.TextMuted.Alpha(.7)
+							detailColor = tok.Disabled.Text
 						}
 						detailEl := ui.Text(c, item.Detail).
 							FontSize(theme.FontCaption).
@@ -613,11 +561,11 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 					}
 					c.Key("ordinal")
 					ordText := formatOrdinal(ordPos)
-					ordColor := t.TextMuted
+					ordColor := tok.Text.Muted
 					if visActive && i == visFrom {
-						ordColor = accent
+						ordColor = selection.Text
 					} else if pinnedRow {
-						ordColor = t.TextMuted.Alpha(.75)
+						ordColor = tok.Text.Tertiary
 					}
 					ordWrap := ui.Row(c).Shrink(0).AlignItems(ui.Center).Justify(ui.End)
 					if showDivider {
@@ -628,7 +576,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 					ordWrap.Children(func() {
 						if showDivider {
 							c.Key("sep")
-							ui.Row(c).Size(1, 14).Shrink(0).Background(t.Border.Alpha(.48))
+							ui.Row(c).Size(1, 14).Shrink(0).Background(tok.Border.Hairline)
 						}
 						c.Key("num")
 						numEl := ui.Text(c, ordText).
@@ -653,7 +601,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						Size(gSize, gSize).
 						Shrink(0).
 						Radius(gripRadius).
-						FocusRingOffset(2).
 						AlignItems(ui.Center).
 						Justify(ui.Center).
 						Label(handleLabel).
@@ -664,23 +611,20 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 					if idsValid && item.ID != "" {
 						grip.Bind(state.handleFor(pool, item.ID))
 					}
-					gripFill := gripRestSurface(t, cardFill, flatSurface)
-					gripInk := gripRestInk(t, cardFill)
+					tok.ConfigureFocusRing(grip, false)
+					gripFill, gripInk := ui.Transparent, tok.Text.Secondary
+					if tok.Mode != theme.AppearanceLight && !flatSurface {
+						gripFill = tok.Surface.Inset
+					}
 					if !rowReorderable {
-						if t.Dark && !flatSurface {
-							gripFill = gripFill.Alpha(.55)
-						} else {
-							gripFill = ui.Transparent
-						}
-						gripInk = t.TextMuted.Alpha(.5)
+						gripInk = tok.Disabled.Icon
 					} else {
 						grip.Cursor(ui.CursorGrab)
 						if grip.Hovered() || grip.FocusVisible() {
-							gripFill = gripHoverSurface(t)
-							gripInk = t.Text
+							gripFill = tok.Action.GhostHover
+							gripInk = tok.Text.Primary
 						} else if rowHovered {
-							gripFill = gripRowHoverSurface(t, cardFill)
-							gripInk = t.Text.Mix(t.TextMuted, .38)
+							gripFill = tok.Surface.Subtle
 						}
 						grip.KeyShortcuts(0, ui.KeyUp).
 							KeyShortcuts(0, ui.KeyDown).
@@ -857,13 +801,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				listEl, rowEls = buildStack()
 			})
 			if o.Surface != SurfaceFlush {
-				fadeColor := trayFill
-				if o.Surface == SurfaceInset {
-					fadeColor = cardSurfaceColor(tRoot)
-					if blackRoot {
-						fadeColor = tRoot.Background
-					}
-				}
 				scroller.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					lb := listEl.Bounds()
 					if r.W <= 0 || r.H <= 0 || lb.H <= r.H+1 {
@@ -874,8 +811,8 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						alpha := min(float32(1), overTop/12)
 						topBox := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}
 						p.FillGradient(topBox, ui.LinearGradient{
-							From:  fadeColor.Alpha(alpha),
-							To:    fadeColor.Alpha(0),
+							From:  trayFill.Alpha(alpha),
+							To:    ui.Transparent,
 							Angle: 180,
 							Oklab: true,
 						}, 0)
@@ -884,8 +821,8 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						alpha := min(float32(1), overBottom/12)
 						botBox := ui.Rect{X: r.X, Y: r.Y + r.H - fadeH, W: r.W, H: fadeH}
 						p.FillGradient(botBox, ui.LinearGradient{
-							From:  fadeColor.Alpha(alpha),
-							To:    fadeColor.Alpha(0),
+							From:  trayFill.Alpha(alpha),
+							To:    ui.Transparent,
 							Angle: 0,
 							Oklab: true,
 						}, 0)
@@ -926,9 +863,8 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 
 func renderGroupHeaderRow(
 	c *ui.Context,
-	t *ui.Theme,
-	black bool,
-	accent ui.Color,
+	tok theme.Tokens,
+	selection theme.SelectionTokens,
 	item Item,
 	hdr *groupHeaderMeta,
 	o Options,
@@ -947,24 +883,12 @@ func renderGroupHeaderRow(
 	}
 	wrap.Padding(padTop, 10, 4, 10).Radius(theme.RadiusPanel - 2)
 	if isTarget {
-		tint := accent.Alpha(.08)
-		if t.Dark {
-			tint = accent.Alpha(.13)
-		}
-		wrap.Background(tint)
+		wrap.Background(selection.SurfaceHover)
 	} else if isDisallowed {
-		tint := t.Danger.Alpha(.07)
-		if t.Dark {
-			tint = t.Danger.Alpha(.11)
-		}
-		wrap.Background(tint)
+		wrap.Background(tok.Status.Danger.Surface)
 	} else if flatSurface && !first {
-		divColor := t.Border.Alpha(.48)
-		if black {
-			divColor = t.Border.Alpha(.62)
-		}
 		wrap.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, divColor, 0)
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, tok.Border.Hairline, 0)
 		})
 	}
 
@@ -982,11 +906,11 @@ func renderGroupHeaderRow(
 				btn := ui.ButtonBase(c).Size(20, 20).Shrink(0).Radius(4).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Label(toggleLabel).Expanded(!hdr.collapsed).
-					Cursor(ui.CursorPointer).TextColor(t.TextMuted)
+					Cursor(ui.CursorPointer).TextColor(tok.Text.Muted)
 				if btn.Hovered() || btn.FocusVisible() {
-					btn.Background(t.SurfaceHover).TextColor(t.Text)
+					btn.Background(tok.Action.GhostHover).TextColor(tok.Text.Primary)
 				}
-				btn.OnClick(func() {
+				tok.ConfigureFocusRing(btn, false).OnClick(func() {
 					onToggleCollapse(gid, nextCollapsed)
 				})
 				btn.Children(func() {
@@ -999,18 +923,18 @@ func renderGroupHeaderRow(
 			}
 
 			if hdr.icon != nil {
-				icColor := t.TextMuted
+				icColor := tok.Text.Muted
 				if isTarget {
-					icColor = accent
+					icColor = selection.Mark
 				}
 				ui.Icon(c, hdr.icon).Size(13, 13).Shrink(0).TextColor(icColor).AccessHidden(true)
 			}
 
-			headingTitleColor := t.TextMuted
+			headingTitleColor := tok.Text.Muted
 			if isTarget {
-				headingTitleColor = accent
+				headingTitleColor = selection.Text
 			} else if isDisallowed {
-				headingTitleColor = t.TextMuted.Mix(t.Danger, .55)
+				headingTitleColor = tok.Status.Danger.Text
 			}
 
 			c.Key("heading")
@@ -1028,12 +952,9 @@ func renderGroupHeaderRow(
 					MinWidth(0).
 					Tooltip(hdr.title)
 
-				pillBg := t.Border.Alpha(.28)
-				if t.Dark {
-					pillBg = ui.RGBA(255, 255, 255, .08)
-				}
+				pillBg := tok.Surface.Inset
 				if isTarget {
-					pillBg = accent.Alpha(.16)
+					pillBg = selection.SurfacePressed
 				}
 				ui.Row(c).Shrink(0).Padding(1, 6).Radius(999).Background(pillBg).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, strconv.Itoa(hdr.count)).
@@ -1045,9 +966,9 @@ func renderGroupHeaderRow(
 				})
 
 				if hdr.rejectIncoming {
-					banColor := t.TextMuted.Alpha(.72)
+					banColor := tok.Text.Secondary
 					if isDisallowed {
-						banColor = t.TextMuted.Mix(t.Danger, .65)
+						banColor = tok.Status.Danger.Mark
 					}
 					ui.Icon(c, icons.Ban()).
 						Size(12, 12).
@@ -1060,7 +981,7 @@ func renderGroupHeaderRow(
 				if hdr.description != "" {
 					ui.Text(c, hdr.description).
 						FontSize(11).
-						TextColor(t.TextMuted.Alpha(.78)).
+						TextColor(tok.Text.Muted).
 						SingleLine().
 						MinWidth(0).
 						Tooltip(hdr.description)
@@ -1077,15 +998,11 @@ func renderGroupHeaderRow(
 
 		if hdr.count == 0 && !hdr.collapsed && hdr.emptyMessage != "" {
 			c.Key("empty-drop-hint")
-			dropBorder := t.Border.Alpha(.45)
-			dropBg := t.Surface.Mix(t.Background, .45)
-			dropText := t.TextMuted.Alpha(.85)
+			dropBorder, dropBg, dropText := tok.Border.Subtle, tok.Surface.Inset, tok.Text.Muted
 			if isTarget {
-				dropBorder = accent.Alpha(.65)
-				dropBg = accent.Alpha(.08)
-				dropText = accent
+				dropBorder, dropBg, dropText = selection.Border, selection.SurfaceHover, selection.Text
 			} else if isDisallowed {
-				dropBorder = t.Danger.Alpha(.45)
+				dropBorder = tok.Status.Danger.Border
 			}
 			ui.Row(c).FillWidth().MinWidth(0).MinHeight(38).
 				Padding(8, 12).Radius(theme.RadiusPanel-2).
@@ -1115,67 +1032,43 @@ func finitePositive(v float32) bool {
 	return v > 0 && !math.IsInf(float64(v), 0) && !math.IsNaN(float64(v))
 }
 
-func traySurfaceColor(t *ui.Theme) ui.Color {
-	if t.Dark {
-		if t.Background == ui.Hex("#000000") {
-			return ui.Hex("#0a0a0a")
+func reorderSelection(tok theme.Tokens, accent ui.Color) theme.SelectionTokens {
+	selection := tok.Selection
+	if accent.A == 0 {
+		return selection
+	}
+	tone := theme.ToneFromSeed(accent, tok.Mode, tok.HighContrast)
+	selection.Border, selection.Mark, selection.Text = tone.Border, tone.Mark, tone.Text
+	selection.SurfaceHover, selection.SurfacePressed = tone.SurfaceHover, tone.SurfacePressed
+	if tok.Mode != theme.AppearanceBlack {
+		selection.Surface = tone.Surface
+	}
+	return selection
+}
+
+func styleSelectedRow(c *ui.Context, row ui.Element, selection theme.SelectionTokens, hovered, flat, outline bool) {
+	fill := selection.Surface
+	if hovered {
+		fill = selection.SurfaceHover
+	}
+	row.Background(fill)
+	if !flat {
+		row.BorderColor(selection.Border)
+	} else if outline {
+		row.Radius(theme.RadiusControl)
+	}
+	rtl := c.Direction() == ui.RightToLeft
+	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if flat && outline {
+			p.Stroke(r, selection.Border, theme.RadiusControl, 1)
 		}
-		return t.Background.Mix(t.Surface, .18)
-	}
-	return t.Background.Mix(ui.Hex("#ffffff"), .28)
-}
-
-func trayBorderColor(t *ui.Theme, trayFill ui.Color) ui.Color {
-	if t.Dark {
-		return t.Border.Mix(trayFill, .42)
-	}
-	return t.Border.Mix(trayFill, .46)
-}
-
-func cardSurfaceColor(t *ui.Theme) ui.Color {
-	if t.Dark && t.Background == ui.Hex("#000000") {
-		return t.Surface.Mix(t.SurfaceHover, .42)
-	}
-	return theme.OverlaySurfaceColor(t)
-}
-
-func gripRestSurface(t *ui.Theme, cardFill ui.Color, flat bool) ui.Color {
-	if flat {
-		return ui.Transparent
-	}
-	if t.Dark {
-		if t.Background == ui.Hex("#000000") {
-			return ui.Hex("#161616")
+		x := r.X
+		if !flat || outline {
+			x += 2
 		}
-		return t.Background.Mix(cardFill, .24)
-	}
-	return ui.Transparent
-}
-
-func gripRestInk(t *ui.Theme, cardFill ui.Color) ui.Color {
-	if t.Dark {
-		return t.TextMuted.Mix(cardFill, .24)
-	}
-	return t.TextMuted.Alpha(.82)
-}
-
-func gripRowHoverSurface(t *ui.Theme, cardFill ui.Color) ui.Color {
-	if t.Dark {
-		return t.SurfaceHover.Mix(cardFill, .35)
-	}
-	return t.Background.Mix(t.Surface, .48)
-}
-
-func gripHoverSurface(t *ui.Theme) ui.Color {
-	if t.Dark {
-		return t.SurfaceHover.Mix(t.SurfacePressed, .35)
-	}
-	return t.Surface.Mix(t.SurfaceHover, .55)
-}
-
-func gripActiveSurface(t *ui.Theme) ui.Color {
-	if t.Dark {
-		return t.SurfacePressed
-	}
-	return t.SurfaceHover.Mix(t.SurfacePressed, .45)
+		if rtl {
+			x = r.X + r.W - (x - r.X) - 2
+		}
+		p.Fill(ui.Rect{X: x, Y: r.Y + 4, W: 2, H: max(4, r.H-8)}, selection.Mark, 1)
+	})
 }

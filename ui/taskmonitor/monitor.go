@@ -29,7 +29,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		state.Open = false
 		return ui.Element{}
 	}
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	title := resolveTitle(c, opts)
 	desc := triggerDescription(c, counts)
 
@@ -47,28 +47,24 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		switch {
 		case counts.running > 0:
 			c.Key("trigger-running")
-			accent := t.Accent
-			if t.Dark {
-				accent = t.Accent.Mix(t.Text, .22)
-			}
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.Text.Alpha(.82)).AccessHidden(true)
-			renderCountBadge(c, counts.running, accent.Alpha(.15), accent)
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Secondary).AccessHidden(true)
+			renderCountBadge(c, counts.running, tok.Status.Info.Surface, tok.Status.Info.Text)
 		case counts.failed > 0:
 			c.Key("trigger-failed")
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.Danger.Alpha(.85)).AccessHidden(true)
-			renderCountBadge(c, counts.failed, t.Danger.Alpha(.15), t.Danger)
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Status.Danger.Mark).AccessHidden(true)
+			renderCountBadge(c, counts.failed, tok.Status.Danger.Surface, tok.Status.Danger.Text)
 		case counts.waiting > 0:
 			c.Key("trigger-waiting")
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.Warning.Alpha(.88)).AccessHidden(true)
-			renderCountBadge(c, counts.waiting, t.Warning.Alpha(.16), t.Warning)
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Status.Warning.Mark).AccessHidden(true)
+			renderCountBadge(c, counts.waiting, tok.Status.Warning.Surface, tok.Status.Warning.Text)
 		case counts.total > 0:
 			c.Key("trigger-idle")
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.TextMuted.Alpha(.78)).AccessHidden(true)
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Muted).AccessHidden(true)
 			ui.Text(c, fmt.Sprint(counts.total)).FontSize(11).FontFeatures("tnum").
-				TextColor(t.TextMuted.Alpha(.82)).SingleLine()
+				TextColor(tok.Text.Muted).SingleLine()
 		default:
 			c.Key("trigger-empty")
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(t.TextMuted.Alpha(.58)).AccessHidden(true)
+			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Tertiary).AccessHidden(true)
 		}
 	})
 
@@ -91,21 +87,15 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(440, room))).MinWidth(0).
 			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
-		borderCol := t.Border.Alpha(.82)
-		if theme.ModeOf(t) == theme.AppearanceBlack {
-			borderCol = theme.FloatingBorderColor(t)
-		} else if t.Dark {
-			borderCol = t.Border.Mix(ui.RGB(255, 255, 255), .08)
-		}
-		surface.StyleFloating(c, panel, []*theme.Appearance{opts.Appearance}).Border(1, borderCol)
+		surface.StyleFloating(c, panel, []*theme.Appearance{opts.Appearance}).Border(1, tok.Border.Floating)
 
 		// Popover header
 		ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
-			BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.35)).Children(func() {
+			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 			if counts.total > 0 {
 				ui.Text(c, triggerDescription(c, counts)).FontSize(theme.FontCaption).FontFeatures("tnum").
-					TextColor(t.TextMuted).SingleLine().Shrink(0)
+					TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			}
 			if opts.OnExpandAll != nil {
 				c.Key("expand-all")
@@ -132,12 +122,12 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		// Scrollable task list
 		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(max(1, min(320, room-96))).
 			TrackScroll(&state.scroll).Scrollbars(true).Children(func() {
-			renderTaskList(c, opts, tasks, title).Padding(6, 8, 8, 8)
+			renderTaskList(c, opts, tasks, title, tok).Padding(6, 8, 8, 8)
 		})
 
 		// Optional footer when finished tasks can be cleared
 		if counts.finished > 0 && opts.OnClearFinished != nil {
-			renderTaskFooter(c, opts, true)
+			renderTaskFooter(c, opts, true, tok)
 		}
 	})
 
@@ -151,12 +141,11 @@ func statusDot(c *ui.Context, color ui.Color) ui.Element {
 	return ui.Box(c).Size(6, 6).Shrink(0).Radius(3).Background(color).AccessHidden(true)
 }
 
-func renderTaskList(c *ui.Context, opts Options, tasks []Task, listLabel string) ui.Element {
-	t := c.Theme()
+func renderTaskList(c *ui.Context, opts Options, tasks []Task, listLabel string, tok theme.Tokens) ui.Element {
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(2).Role(ui.RoleList).Label(listLabel).Children(func() {
 		if len(tasks) == 0 {
 			ui.Text(c, i18n.Text(c, "taskMonitorEmpty", nil)).FontSize(theme.FontCaption).
-				TextColor(t.TextMuted).Padding(12, 6)
+				TextColor(tok.Text.Muted).Padding(12, 6)
 			return
 		}
 		for i, task := range tasks {
@@ -165,13 +154,12 @@ func renderTaskList(c *ui.Context, opts Options, tasks []Task, listLabel string)
 				key = fmt.Sprintf("task-%d", i)
 			}
 			c.Key(key)
-			renderTaskRow(c, task, opts)
+			renderTaskRow(c, task, opts, tok)
 		}
 	})
 }
 
-func renderTaskRow(c *ui.Context, task Task, opts Options) {
-	t := c.Theme()
+func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens) {
 	reduced := opts.ReduceMotion || c.Preferences().ReduceMotion
 	rowLabel := i18n.Text(c, "taskMonitorRowAccessible", map[string]any{
 		"title":  task.Title,
@@ -187,31 +175,31 @@ func renderTaskRow(c *ui.Context, task Task, opts Options) {
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(32).Padding(4, 8).Gap(7).
 		Radius(6).AlignItems(ui.Center).Role(ui.RoleListItem).Label(rowLabel)
 	if row.Hovered() || row.FocusWithin() {
-		row.Background(t.Text.Alpha(.04))
+		row.Background(tok.Surface.Hover)
 	}
 	row.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 
 	row.Children(func() {
 		c.Key("status")
-		renderStatusMark(c, task.Status, reduced)
+		renderStatusMark(c, task.Status, reduced, tok)
 
 		c.Key("kind-tag")
-		renderKindTag(c, task.Kind)
+		renderKindTag(c, task.Kind, tok)
 
 		c.Key("title")
 		titleText := ui.Text(c, task.Title).FontSize(12.5).SingleLine().Ellipsis("…").
 			Grow(1).MinWidth(0).AccessHidden(true)
 		switch task.Status {
 		case TaskRunning, TaskWaiting, TaskFailed:
-			titleText.FontWeight(500).TextColor(t.Text)
+			titleText.FontWeight(500).TextColor(tok.Text.Primary)
 		default:
-			titleText.TextColor(t.TextMuted)
+			titleText.TextColor(tok.Text.Muted)
 		}
 
 		if task.Elapsed != "" {
 			c.Key("elapsed")
 			ui.Text(c, task.Elapsed).FontSize(theme.FontCaption).FontFeatures("tnum").
-				TextColor(t.TextMuted).SingleLine().Shrink(0).AccessHidden(true)
+				TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
 		}
 
 		if hasActions {
@@ -250,42 +238,40 @@ func renderTaskRow(c *ui.Context, task Task, opts Options) {
 	})
 }
 
-func renderStatusMark(c *ui.Context, status TaskStatus, reduced bool) ui.Element {
-	t := c.Theme()
+func renderStatusMark(c *ui.Context, status TaskStatus, reduced bool, tok theme.Tokens) ui.Element {
 	box := ui.Box(c).Size(16, 16).Shrink(0).Radius(8).Center().AccessHidden(true)
 	switch status {
 	case TaskRunning:
 		return box.Children(func() {
 			spinner.Spinner(c, spinner.Options{
 				Size:         spinner.XSmall,
-				Color:        t.Text,
+				Color:        tok.Status.Info.Mark,
 				ReduceMotion: reduced,
 			}).AccessHidden(true)
 		})
 	case TaskWaiting:
-		return box.Background(t.Warning.Alpha(.14)).Children(func() {
-			ui.Box(c).Size(6, 6).Radius(3).Background(t.Warning)
+		return box.Background(tok.Status.Warning.Surface).Children(func() {
+			ui.Box(c).Size(6, 6).Radius(3).Background(tok.Status.Warning.Mark)
 		})
 	case TaskFailed:
-		return box.Background(t.Danger.Alpha(.12)).Children(func() {
-			ui.Icon(c, icons.X()).Size(11, 11).TextColor(t.Danger)
+		return box.Background(tok.Status.Danger.Surface).Children(func() {
+			ui.Icon(c, icons.X()).Size(11, 11).TextColor(tok.Status.Danger.Mark)
 		})
 	case TaskCompleted:
-		return box.Background(t.Text.Alpha(.08)).Children(func() {
-			ui.Icon(c, icons.Check()).Size(11, 11).TextColor(t.TextMuted)
+		return box.Background(tok.Status.Success.Surface).Children(func() {
+			ui.Icon(c, icons.Check()).Size(11, 11).TextColor(tok.Status.Success.Mark)
 		})
 	default: // TaskCanceled
-		return box.Background(t.Text.Alpha(.06)).Children(func() {
-			ui.Icon(c, icons.Slash()).Size(10, 10).TextColor(t.TextMuted.Alpha(.75))
+		return box.Background(tok.Surface.Subtle).Children(func() {
+			ui.Icon(c, icons.Slash()).Size(10, 10).TextColor(tok.Status.Neutral.Mark)
 		})
 	}
 }
 
-func renderTaskFooter(c *ui.Context, opts Options, bordered bool) ui.Element {
-	t := c.Theme()
+func renderTaskFooter(c *ui.Context, opts Options, bordered bool, tok theme.Tokens) ui.Element {
 	footer := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).AlignItems(ui.Center).Gap(8)
 	if bordered {
-		footer.Padding(6, 10).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.35))
+		footer.Padding(6, 10).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
 	} else {
 		footer.Padding(4, 2, 0, 2)
 	}
@@ -312,24 +298,13 @@ func renderCountBadge(c *ui.Context, count int, bg, fg ui.Color) {
 	})
 }
 
-func renderKindTag(c *ui.Context, kind TaskKind) {
-	t := c.Theme()
-	bg := t.Text.Alpha(.06)
-	fg := t.TextMuted
+func renderKindTag(c *ui.Context, kind TaskKind, tok theme.Tokens) {
+	bg, fg := tok.Surface.Subtle, tok.Text.Muted
 	switch kind {
 	case TaskAgent:
-		accent := t.Accent
-		if t.Dark {
-			accent = t.Accent.Mix(t.Text, .22)
-		}
-		bg = accent.Alpha(.11)
-		fg = accent
+		bg, fg = tok.Selection.TextSurface, tok.Selection.Text
 	case TaskBuild:
-		bg = t.Text.Alpha(.07)
-		fg = t.Text.Alpha(.76)
-	case TaskSchedule:
-		bg = t.Text.Alpha(.06)
-		fg = t.TextMuted
+		bg, fg = tok.Surface.Inset, tok.Text.Secondary
 	}
 	ui.Row(c).Height(18).Padding(0, 5).Radius(4).Shrink(0).
 		AlignItems(ui.Center).Background(bg).AccessHidden(true).Children(func() {

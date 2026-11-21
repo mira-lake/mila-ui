@@ -20,7 +20,7 @@ type dispatchSignal struct {
 
 func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	t, l := c.Theme(), defaults(o.Labels)
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := theme.TokensFor(t)
 	var expanded *bool
 	if state != nil {
 		expanded = &state.Expanded
@@ -33,100 +33,48 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	var fill, edge ui.Color
 	switch o.Style {
 	case card.ToolCallSoft:
-		if t.Dark {
-			fill, edge = t.Text.Alpha(.024), t.Border.Alpha(.26)
-		} else {
-			fill, edge = t.Text.Alpha(.022), t.Border.Alpha(.30)
-		}
+		fill, edge = tok.Surface.Subtle, tok.Border.Hairline
 	case card.ToolCallOutlined:
-		if black {
-			edge = t.Border.Alpha(.58)
-		} else if t.Dark {
-			edge = t.Border.Alpha(.42)
-		} else {
-			edge = t.Border.Alpha(.48)
-		}
+		edge = tok.Border.Subtle
 	}
 	if busy {
-		if black {
-			edge = t.Border.Alpha(.72)
-		} else if t.Dark {
-			edge = t.Border.Alpha(.54)
-		} else {
-			edge = t.Border.Alpha(.58)
-		}
+		edge = tok.Selection.Border
 	}
 	if open {
-		if t.Dark {
-			fill = t.Surface.Alpha(.50)
-		} else {
-			fill = t.Surface.Alpha(.64)
-		}
-		edge = t.Border.Alpha(.84)
-		if black {
-			edge = t.Border
-		}
+		fill, edge = tok.Surface.Base, tok.Border.Base
 	}
 	if failed {
+		edge = tok.Status.Danger.Border
+		fill = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
 		if open {
-			fill = t.Surface.Mix(t.Danger, .06).Alpha(.68)
-			edge = t.Border.Mix(t.Danger, .52)
-		} else {
-			fill = t.Danger.Alpha(.05)
-			edge = t.Border.Mix(t.Danger, .46)
-		}
-		if black {
-			edge = t.Border.Mix(t.Danger, .58)
+			fill = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
 		}
 	}
-	if black {
-		fill = t.Background
+	if tok.Mode == theme.AppearanceBlack {
+		fill = tok.Surface.Canvas
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(7).Role(ui.RoleGroup)
 	if !open && !failed && !busy && expanded != nil && root.Hovered() {
 		switch o.Style {
 		case card.ToolCallQuiet:
-			if black {
-				edge = t.Border.Alpha(.52)
-			} else {
-				edge = t.Border.Alpha(.38)
-			}
+			edge = tok.Border.Subtle
 		case card.ToolCallSoft:
-			if black {
-				edge = t.Border.Alpha(.68)
-			} else {
-				edge = t.Border.Alpha(.46)
-			}
+			edge = tok.Border.Base
 		case card.ToolCallOutlined:
-			if black {
-				edge = t.Border.Alpha(.80)
-			} else {
-				edge = t.Border.Alpha(.60)
-			}
+			edge = tok.Border.Strong
 		}
 	}
 	root.Background(fill).Border(1, edge)
-	if open && !black {
-		shade := float32(.055)
-		if t.Dark {
-			shade = .14
-		}
-		root.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, shade))
+	if open {
+		tok.Shadow.Subtle.Apply(root)
 	}
 	if o.MaxWidth > 0 {
 		root.MaxWidth(o.MaxWidth)
 	}
-	detailBg := t.Background.Alpha(.54)
-	if t.Dark {
-		detailBg = t.Background.Alpha(.46)
-	}
-	if black {
-		detailBg = t.Background
-	}
 	return root.Children(func() {
 		row := ui.Row(c.Key("head")).FillWidth().MinWidth(0).AlignItems(ui.Center)
 		if state != nil {
-			state.signal.paint(c, row, o)
+			state.signal.paint(c, row, o, tok.Status.Info.Mark)
 		}
 		row.Children(func() {
 			heading := card.ToolCallOptions{
@@ -149,7 +97,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				heading.HideStatusText = true
 				if reduced {
 					heading.StatusIcon = icons.LoaderCircle()
-					heading.StatusColor = t.Focus
+					heading.StatusColor = tok.Status.Info.Mark
 				} else {
 					heading.Busy = true
 				}
@@ -177,18 +125,15 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				})
 			}
 			if o.Attempt.TargetID != "" && o.Actions.Session != "" && o.Actions.OnIntent != nil {
-				ui.Box(c.Key("divider")).Width(1).Height(12).Background(t.Border.Alpha(.42))
+				ui.Box(c.Key("divider")).Width(1).Height(12).Background(tok.Border.Hairline)
 				ui.Row(c.Key("dest-wrap")).Padding(0, 4, 0, 2).Shrink(0).AlignItems(ui.Center).Children(func() {
 					jump := ui.ButtonBase(c.Key("destination")).Size(26, 26).Shrink(0).Center().Radius(5).Cursor(ui.CursorPointer).
-						FocusRingOffset(-2).Label(o.Actions.Session).Description(o.Attempt.Target).Tooltip(l.To + " " + o.Attempt.Target)
-					ink := t.TextMuted.Mix(t.Text, .18)
+						Label(o.Actions.Session).Description(o.Attempt.Target).Tooltip(l.To + " " + o.Attempt.Target)
+					tok.ConfigureFocusRing(jump, false).FocusRingOffset(-2)
+					ink := tok.Text.Secondary
 					if jump.Hovered() || jump.FocusVisible() {
-						if black {
-							jump.Border(1, t.Focus)
-						} else {
-							jump.Background(t.Focus.Alpha(.10))
-						}
-						ink = t.Focus
+						jump.Background(tok.Action.GhostHover)
+						ink = tok.Action.InlineText
 					}
 					jump.Children(func() { ui.Icon(c, icons.ArrowUpRight()).Size(14, 14).TextColor(ink).AccessHidden(true) })
 					jump.OnClick(func() {
@@ -197,14 +142,14 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				})
 			}
 		})
-		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).Background(detailBg).Radius(0, 0, 6, 6).
-			BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.44)).Padding(10, 12, 10).Gap(8).Children(func() {
+		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).Background(tok.Surface.Inset).Radius(0, 0, 6, 6).
+			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Padding(10, 12, 10).Gap(8).Children(func() {
 			if o.Attempt.Title != "" {
 				ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
 			}
-			dispatchBody(c, state, o, l)
+			dispatchBody(c, state, o, l, tok.Text.Muted)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, l.Instruction).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, l.Instruction).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 				button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true}})
 				action(c, o, OpenDetails, o.Actions.Details)
 			})
@@ -217,7 +162,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 
 // A single short trace travels away from the dispatch icon when delivery is
 // observed. Reading, opening a session and unrelated updates do not restart it.
-func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options) {
+func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options, ink ui.Color) {
 	phase := o.Observation.Phase
 	if !s.seen || s.phase != phase {
 		s.seen, s.phase, s.start = true, phase, time.Time{}
@@ -229,7 +174,7 @@ func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options) {
 	if s.start.IsZero() || c.Now().Sub(s.start) >= duration || o.ReduceMotion || c.Preferences().ReduceMotion || !c.WindowActive() || c.WindowHidden() {
 		return
 	}
-	start, ink := s.start, c.Theme().Focus
+	start := s.start
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		v := p.Visible()
 		if max(v.X, r.X) >= min(v.X+v.W, r.X+r.W) || max(v.Y, r.Y) >= min(v.Y+v.H, r.Y+r.H) {

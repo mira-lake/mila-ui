@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 	"image"
+	"image/color"
 	"image/png"
 	"math"
 	"testing"
@@ -73,6 +74,48 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 						t.Fatalf("static moon lost its light surface: %+v", pixel)
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestActivityPrismAndStarUseAppearanceAccents(t *testing.T) {
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack}, {Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			acc := theme.TokensForAppearance(app).Accent
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Row(c).Children(func() {
+					working.WorkingActivity(c.Key("star"), working.WorkingActivityOptions{Variant: working.WorkingClaude})
+					working.WorkingActivity(c.Key("prism"), working.WorkingActivityOptions{Variant: working.WorkingGemini, Active: true})
+				})
+			}, 56, 20)
+			assertInk := func(x0, x1 int, ink ui.Color) {
+				t.Helper()
+				img := tt.Image()
+				want := color.RGBA{R: ink.R, G: ink.G, B: ink.B, A: 255}
+				for y := 0; y < 20; y++ {
+					for x := x0; x < x1; x++ {
+						if img.RGBAAt(x, y) == want {
+							return
+						}
+					}
+				}
+				t.Fatalf("no fully painted pixel with accent %v in x=%d..%d", want, x0, x1)
+			}
+			assertInk(0, 28, acc.Brand.Mark)
+			const cycle = 4 * time.Second
+			tt.Advance(cycle - time.Duration(tt.Now().UnixNano()%int64(cycle)))
+			start := tt.Now()
+			for i, ink := range []ui.Color{acc.Purple.Mark, acc.Blue.Mark, acc.Teal.Mark, acc.Green.Mark, acc.Amber.Mark, acc.Rose.Mark} {
+				target := start.Add(time.Duration(i) * cycle / 6)
+				tt.Advance(target.Sub(tt.Now()))
+				tt.Frame()
+				assertInk(28, 56, ink)
 			}
 		})
 	}

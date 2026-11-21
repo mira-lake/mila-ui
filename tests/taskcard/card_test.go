@@ -2,6 +2,7 @@ package taskcard_test
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -367,13 +368,26 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 		t.Fatalf("running sent card should use the spinner alone instead of visible text: %+v", r)
 	}
 
-	// OLED pure-black appearance keeps the resting sent row interior pure black.
-	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	oledTT, _ := renderStyle(black.Theme, card.ToolCallOutlined, taskcard.Dispatched)
-	if px := oledTT.Image().RGBAAt(200, 26); px.R != 0 || px.G != 0 || px.B != 0 {
-		t.Fatalf("OLED sent card filled resting interior: %v", px)
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack}, {Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		app := theme.NewAppearance(opts)
+		tok := theme.TokensForAppearance(app)
+		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			for _, phase := range []taskcard.Phase{taskcard.Dispatched, taskcard.Failed} {
+				tt, _ := renderStyle(app.Theme, card.ToolCallSoft, phase)
+				want := tok.Surface.Subtle
+				if phase == taskcard.Failed && opts.Mode != theme.AppearanceBlack {
+					want = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
+				}
+				got := tt.Image().RGBAAt(200, 26)
+				if got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
+					t.Fatalf("phase %v resting face = %v, want opaque %v", phase, got, want)
+				}
+			}
+		})
 	}
-
 }
 
 func TestSentRunningHonorsReducedMotion(t *testing.T) {
