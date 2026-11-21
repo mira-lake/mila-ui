@@ -27,7 +27,7 @@ func TestNavigatorKeepsScrolledTextClearOfFooter(t *testing.T) {
 					} else {
 						c.SetTheme(ui.LightTheme())
 					}
-					messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{ReducedMotion: true, OnNavigate: func(id string) { chosen = id }}})
+					messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { chosen = id }}})
 				}, 640, height)
 				tt.SetLocale("en")
 				first, ok := tt.Find(entries[0].Detail)
@@ -90,7 +90,7 @@ func TestNavigatorSearchNumberPinAndOriginalHistory(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Row(c).FillWidth().Gap(30).Children(func() {
-			messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{Label: "Turns", ActiveID: "turn-a", ReducedMotion: true, OnNavigate: func(id string) { chosen = id }}, TotalTurns: 2, SavedTurns: 3, OnRefresh: func() { refreshes++ }, OnLatest: func() { chosen = "latest" }})
+			messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{Label: "Turns", ActiveID: "turn-a", ReduceMotion: true, OnNavigate: func(id string) { chosen = id }}, TotalTurns: 2, SavedTurns: 3, OnRefresh: func() { refreshes++ }, OnLatest: func() { chosen = "latest" }})
 			ui.Button(c, "Reader action").MarginStart(440).OnClick(func() { outside++ })
 		})
 	}, 800, 650)
@@ -222,7 +222,7 @@ func TestNavigatorSearchStartsAtFirstMatchWithPinnedFocus(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{
-			Label: "Turns", ActiveID: "chapter", ReducedMotion: true,
+			Label: "Turns", ActiveID: "chapter", ReduceMotion: true,
 			OnNavigate: func(id string) { chosen = append(chosen, id) },
 		}})
 	}, 360, 540)
@@ -258,7 +258,7 @@ func TestNavigatorEscapeFromRailClosesPinnedPanel(t *testing.T) {
 	var chosen []string
 	tt := ui.NewTester(func(c *ui.Context) {
 		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{
-			Label: "Turns", ReducedMotion: true, OnNavigate: func(id string) { chosen = append(chosen, id) },
+			Label: "Turns", ReduceMotion: true, OnNavigate: func(id string) { chosen = append(chosen, id) },
 		}})
 	}, 800, 550)
 	tt.SetLocale("en")
@@ -280,7 +280,7 @@ func TestNavigatorEscapeFromRailClosesPinnedPanel(t *testing.T) {
 func TestNavigatorSmallWindowAndHostFailure(t *testing.T) {
 	state := messagenav.NavigatorState{Open: true}
 	tt := ui.NewTester(func(c *ui.Context) {
-		messagenav.Navigator(c, &state, []messagenav.Entry{{ID: "a", Round: 1, Label: "A long source prompt that wraps in the narrow directory"}}, messagenav.NavigatorOptions{Options: messagenav.Options{ReducedMotion: true}, TotalTurns: -1, SavedTurns: -1, Error: "Index unavailable", Refreshing: true, OnRefresh: func() { t.Fatal("busy refresh activated") }})
+		messagenav.Navigator(c, &state, []messagenav.Entry{{ID: "a", Round: 1, Label: "A long source prompt that wraps in the narrow directory"}}, messagenav.NavigatorOptions{Options: messagenav.Options{ReduceMotion: true}, TotalTurns: -1, SavedTurns: -1, Error: "Index unavailable", Refreshing: true, OnRefresh: func() { t.Fatal("busy refresh activated") }})
 	}, 300, 400)
 	tt.SetLocale("en")
 	panel, ok := tt.AccessByRole(ui.RolePopup, "Turns & chapters")
@@ -303,10 +303,10 @@ func TestNavigatorKeepsDistinctPopupOwnersAcrossResizeAndReopen(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).Children(func() {
 			messagenav.Navigator(c.Key("first"), &first, []messagenav.Entry{{ID: "a", Round: 4, Label: "First source"}}, messagenav.NavigatorOptions{
-				Options: messagenav.Options{Label: "First directory", ReducedMotion: true},
+				Options: messagenav.Options{Label: "First directory", ReduceMotion: true},
 			})
 			messagenav.Navigator(c.Key("second"), &second, []messagenav.Entry{{ID: "b", Round: 7, Label: "Second source"}}, messagenav.NavigatorOptions{
-				Options: messagenav.Options{Label: "Second directory", ReducedMotion: true},
+				Options: messagenav.Options{Label: "Second directory", ReduceMotion: true},
 			})
 		})
 	}, 820, 500)
@@ -361,7 +361,7 @@ func BenchmarkNavigatorRebuild(b *testing.B) {
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
 					messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{
-						Options: messagenav.Options{ActiveID: entries[count-1].ID, ReducedMotion: true},
+						Options: messagenav.Options{ActiveID: entries[count-1].ID, ReduceMotion: true},
 					})
 				}, 640, 480)
 				b.ReportAllocs()

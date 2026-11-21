@@ -76,7 +76,7 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	setRow("Initial row")
 	var registered int
 	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, &state, rows, tableofcontents.Reading{}, tableofcontents.Options{ReducedMotion: true})
+		tableofcontents.Navigation(c, &state, rows, tableofcontents.Reading{}, tableofcontents.Options{ReduceMotion: true})
 		// MyGo registers native focus handles for the lifetime of the window.
 		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
 	}, 640, 480)

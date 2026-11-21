@@ -96,7 +96,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 	}
 	t := c.Theme()
 	chapterInk := theme.EmphasisColor(c, ui.Color{})
-	reduced := o.ReducedMotion || c.Preferences().ReduceMotion
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	black := theme.ModeOf(t) == theme.AppearanceBlack
 	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Role(ui.RoleNavigation).Label(o.Label)
 	root.Children(func() {
@@ -137,7 +137,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			ui.Column(c).FillWidth().Padding(16, 4).Gap(8).Children(func() {
 				ui.Text(c, i18n.Text(c, key, nil)).FontSize(13).TextColor(t.TextMuted).Role(ui.RoleStatus)
 				if query != "" {
-					button.Button(c.Key("clear-search"), i18n.Text(c, "messageNavClearSearch", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReducedMotion}}).AlignSelf(ui.Start).OnClick(func() {
+					button.Button(c.Key("clear-search"), i18n.Text(c, "messageNavClearSearch", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}}).AlignSelf(ui.Start).OnClick(func() {
 						s.Query = ""
 						s.input.Focus(c)
 					})

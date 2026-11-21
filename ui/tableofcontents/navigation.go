@@ -32,13 +32,13 @@ type activeRow struct {
 }
 
 // Options configures navigation. OnNavigate receives a heading identity; the
-// host performs the real scroll using the same Offset as Reading. ReducedMotion
+// host performs the real scroll using the same Offset as Reading. ReduceMotion
 // makes the reading marker immediate. Height bounds the directory independently.
 type Options struct {
-	Label         string
-	Height        float32
-	ReducedMotion bool
-	OnNavigate    func(string)
+	Label        string
+	Height       float32
+	ReduceMotion bool
+	OnNavigate   func(string)
 }
 
 // Navigation draws a compact directory whose labels and continuous lane share
@@ -62,7 +62,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 		target = -1
 	}
 	now := c.Now()
-	if s.stamp.IsZero() || o.ReducedMotion || c.Preferences().ReduceMotion || c.Instant() || c.WindowHidden() {
+	if s.stamp.IsZero() || o.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() || c.WindowHidden() {
 		s.value = target
 	} else {
 		dt := now.Sub(s.stamp).Seconds()

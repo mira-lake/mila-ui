@@ -244,7 +244,7 @@ func TestDirectorySearchFactsAndClearRecovery(t *testing.T) {
 	calls := 0
 	entries := []messagenav.Entry{{ID: "a", Label: "Paper"}, {ID: "b", Label: "Paper binding"}}
 	tt := ui.NewTester(func(c *ui.Context) {
-		messagenav.Directory(c, &state, entries, messagenav.DirectoryOptions{Options: messagenav.Options{ReducedMotion: true, OnNavigate: func(string) { calls++ }}, Search: true, Numbered: true, Summary: "2 indexed · 3 saved"})
+		messagenav.Directory(c, &state, entries, messagenav.DirectoryOptions{Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(string) { calls++ }}, Search: true, Numbered: true, Summary: "2 indexed · 3 saved"})
 	}, 340, 360)
 	tt.SetLocale("en")
 	if !tt.HasText("0 matches") || !tt.HasText("2 indexed · 3 saved") || !tt.HasText("No matching entries") {
@@ -312,7 +312,7 @@ func TestRailWaveIsFiniteAndReducedMotionIsImmediate(t *testing.T) {
 	reduced := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(ui.LightTheme())
-		messagenav.Rail(c, &state, entries, messagenav.Options{Height: 180, ReducedMotion: reduced})
+		messagenav.Rail(c, &state, entries, messagenav.Options{Height: 180, ReduceMotion: reduced})
 	}, 400, 240)
 	mark := func() (int, int) {
 		img := tt.Image()
@@ -374,7 +374,7 @@ func TestRailKeepsHostSurfaceAndCompactAlignedMarks(t *testing.T) {
 			} else {
 				c.SetTheme(ui.LightTheme())
 			}
-			ui.Column(c).Fill().Background(c.Theme().Surface).Children(func() { messagenav.Rail(c, &state, entries, messagenav.Options{ActiveID: "a", ReducedMotion: true}) })
+			ui.Column(c).Fill().Background(c.Theme().Surface).Children(func() { messagenav.Rail(c, &state, entries, messagenav.Options{ActiveID: "a", ReduceMotion: true}) })
 		}, 200, 200)
 		row, ok := tt.Find("Opening")
 		if !ok || row.W > 36 {
@@ -512,7 +512,7 @@ func TestRailPreviewUsesWindowAppearanceAndFitsCenteredNarrowRail(t *testing.T) 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(black.Theme)
 		ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
-			messagenav.Rail(c, &state, []messagenav.Entry{{ID: "t", Label: "Original turn", Detail: "Source preview"}}, messagenav.Options{ReducedMotion: true})
+			messagenav.Rail(c, &state, []messagenav.Entry{{ID: "t", Label: "Original turn", Detail: "Source preview"}}, messagenav.Options{ReduceMotion: true})
 		})
 	}, 420, 250)
 	row, ok := tt.Find("Original turn")
@@ -577,7 +577,7 @@ func TestRailColdHoverDwellAndTouchOnlyActivation(t *testing.T) {
 		{ID: "b", Label: "Second source", Detail: "Second preview"},
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		messagenav.Rail(c, &state, entries, messagenav.Options{ReducedMotion: true, OnNavigate: func(id string) { chosen = id }})
+		messagenav.Rail(c, &state, entries, messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { chosen = id }})
 	}, 420, 250)
 	moveTo := func(label string) {
 		t.Helper()
@@ -628,7 +628,7 @@ func TestRailPreviewGlideHonorsBothReducedMotionSettings(t *testing.T) {
 			}
 			reduced := false
 			tt := ui.NewTester(func(c *ui.Context) {
-				messagenav.Rail(c, &state, entries, messagenav.Options{ReducedMotion: reduced})
+				messagenav.Rail(c, &state, entries, messagenav.Options{ReduceMotion: reduced})
 			}, 460, 250)
 			moveTo := func(i int) {
 				t.Helper()

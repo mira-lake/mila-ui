@@ -240,10 +240,10 @@ func formatTrackSignature(f *ast.File, signature *ast.FuncType, receiver ast.Exp
 	return out.String()
 }
 
-// TestPublicMotionOptionNaming reserves ReduceMotion for new exported fields.
+// TestPublicMotionOptionNaming enforces ReduceMotion for public motion options.
 func TestPublicMotionOptionNaming(t *testing.T) {
 	err := walkUISource(t, nil, func(name string, f uiSource) {
-		for _, problem := range motionOptionProblems(path.Dir(name), f.syntax) {
+		for _, problem := range motionOptionProblems(f.syntax) {
 			t.Errorf("%s: %s", name, problem)
 		}
 	})
@@ -252,7 +252,7 @@ func TestPublicMotionOptionNaming(t *testing.T) {
 	}
 }
 
-func motionOptionProblems(pkg string, f *ast.File) []string {
+func motionOptionProblems(f *ast.File) []string {
 	var problems []string
 	for _, decl := range f.Decls {
 		group, ok := decl.(*ast.GenDecl)
@@ -266,9 +266,6 @@ func motionOptionProblems(pkg string, f *ast.File) []string {
 				continue
 			}
 			for _, field := range body.Fields.List {
-				if typ.Name.Name == "Options" && (pkg == "ui/messagenav" || pkg == "ui/tableofcontents") && len(field.Names) > 0 {
-					continue // Existing Options.ReducedMotion public fields.
-				}
 				for _, name := range field.Names {
 					if name.Name == "ReducedMotion" {
 						problems = append(problems, typ.Name.Name+".ReducedMotion: use ReduceMotion")

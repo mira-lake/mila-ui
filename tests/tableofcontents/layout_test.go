@@ -19,7 +19,7 @@ func TestActiveRowRemainsVisibleAfterDirectoryResize(t *testing.T) {
 	reading := tableofcontents.Reading{Y: 1900, Max: 1900, Height: 100}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.DisableAnimations()
-		tableofcontents.Navigation(c, &state, items, reading, tableofcontents.Options{Label: "Directory", Height: height, ReducedMotion: true})
+		tableofcontents.Navigation(c, &state, items, reading, tableofcontents.Options{Label: "Directory", Height: height, ReduceMotion: true})
 	}, 280, 420)
 	assertVisible := func() {
 		t.Helper()

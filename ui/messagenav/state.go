@@ -50,11 +50,11 @@ type State struct {
 // Options configures a bounded navigator. ActiveID and PendingID describe
 // host-reported reading and locating states, independently of keyboard focus.
 // OnNavigate reports the exact original anchor; it never assumes a scroll or
-// load succeeded. Height defaults to 320 DIPs. ReducedMotion disables waves.
+// load succeeded. Height defaults to 320 DIPs. ReduceMotion disables waves.
 type Options struct {
 	Label, ActiveID, PendingID string
 	Height                     float32
-	ReducedMotion              bool
+	ReduceMotion               bool
 	OnNavigate                 func(string)
 }
 

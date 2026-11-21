@@ -80,8 +80,8 @@ func TestPublicMotionOptionNamingFixtures(t *testing.T) {
 		pkg, decl string
 		want      int
 	}{
-		{"ui/messagenav", "type Options struct { ReducedMotion bool }", 0},
-		{"ui/tableofcontents", "type Options struct { ReducedMotion bool }", 0},
+		{"ui/messagenav", "type Options struct { ReducedMotion bool }", 1},
+		{"ui/tableofcontents", "type Options struct { ReducedMotion bool }", 1},
 		{"ui/messagenav", "type Config struct { ReducedMotion bool }", 1},
 		{"ui/tableofcontents", "type Options struct { ReducedMotion }", 1},
 		{"ui/example", "type Options struct { ReducedMotion bool }", 1},
@@ -89,7 +89,7 @@ func TestPublicMotionOptionNamingFixtures(t *testing.T) {
 		{"ui/example", "type Config struct { ReduceMotion bool }; type state struct { ReducedMotion bool }", 0},
 	} {
 		f := parseFixture(t, "package fixture; "+tc.decl)
-		if problems := motionOptionProblems(tc.pkg, f); len(problems) != tc.want {
+		if problems := motionOptionProblems(f); len(problems) != tc.want {
 			t.Errorf("%s %s: got %v, want %d naming problems", tc.pkg, tc.decl, problems, tc.want)
 		}
 	}

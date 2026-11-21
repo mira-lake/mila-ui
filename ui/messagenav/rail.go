@@ -55,7 +55,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	t := c.Theme()
 	chapterInk := theme.EmphasisColor(c, ui.Color{})
 	prefs := c.Preferences()
-	reduced := o.ReducedMotion || prefs.ReduceMotion
+	reduced := o.ReduceMotion || prefs.ReduceMotion
 	hidden := c.WindowHidden()
 	if hidden {
 		s.resetPreview()
