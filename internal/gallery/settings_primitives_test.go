@@ -45,7 +45,7 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	}, 860, 1080, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
-	if !tt.HasText("Workspace preferences") || !tt.HasText("General & behavior") {
+	if !tt.HasText("Workspace preferences") || !tt.HasText("General & behavior") || !tt.HasText("Danger zone") {
 		t.Fatalf("missing Settings-01 copy: %v", tt.Texts())
 	}
 	grouped, groupedOK := tt.AccessByRole(ui.RoleRadio, "Grouped card")
@@ -133,9 +133,20 @@ func TestSettings02SubNavAndPinnedStage(t *testing.T) {
 	}, 960, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
-	if !tt.HasText("Models & runtime") || !tt.HasText("Reasoning & sampling") {
+	if !tt.HasText("Models & runtime") || !tt.HasText("Reasoning & sampling") || !tt.HasText("Connection & retries") {
 		t.Fatalf("missing Settings-02 initial tab copy: %v", tt.Texts())
 	}
+	// ContextSlot interactive profile toggle beside PageHeader title.
+	mustClick(t, tt, "Default profile · Connected")
+	if !d.altProfile || !tt.HasText("Private gateway · Isolated") {
+		t.Fatalf("Settings-02 ContextSlot switcher did not toggle profile: alt=%v texts=%v", d.altProfile, tt.Texts())
+	}
+	// Pin nav toggle engages bounded SubNavLayout viewport.
+	mustClick(t, tt, "Pin nav")
+	if !d.pinSubNav || !tt.HasText("Nav pinned") {
+		t.Fatalf("Settings-02 Pin nav toggle failed: pin=%v texts=%v", d.pinSubNav, tt.Texts())
+	}
+	mustClick(t, tt, "Nav pinned")
 	shot(t, tt, "settings02-dark-vertical-models")
 
 	// Switch to Appearance tab -> PinnedStage starts pinned.

@@ -35748,6 +35748,22 @@ func (msgs Messages) SettingsDemoAutoSaveDesc() string {
 	return Catalog.Format(msgs.locale, "settingsDemoAutoSaveDesc", nil)
 }
 
+// SettingsDemoBadgeDanger returns a localized message.
+func SettingsDemoBadgeDanger() string { return In(i18n.Locale()).SettingsDemoBadgeDanger() }
+
+// SettingsDemoBadgeDanger returns a localized message.
+func (msgs Messages) SettingsDemoBadgeDanger() string {
+	return Catalog.Format(msgs.locale, "settingsDemoBadgeDanger", nil)
+}
+
+// SettingsDemoBadgeWorkspace returns a localized message.
+func SettingsDemoBadgeWorkspace() string { return In(i18n.Locale()).SettingsDemoBadgeWorkspace() }
+
+// SettingsDemoBadgeWorkspace returns a localized message.
+func (msgs Messages) SettingsDemoBadgeWorkspace() string {
+	return Catalog.Format(msgs.locale, "settingsDemoBadgeWorkspace", nil)
+}
+
 // SettingsDemoBlockNote returns a localized message.
 func SettingsDemoBlockNote() string { return In(i18n.Locale()).SettingsDemoBlockNote() }
 
@@ -35770,6 +35786,46 @@ func SettingsDemoBudgetDesc() string { return In(i18n.Locale()).SettingsDemoBudg
 // SettingsDemoBudgetDesc returns a localized message.
 func (msgs Messages) SettingsDemoBudgetDesc() string {
 	return Catalog.Format(msgs.locale, "settingsDemoBudgetDesc", nil)
+}
+
+// SettingsDemoClearCache returns a localized message.
+func SettingsDemoClearCache() string { return In(i18n.Locale()).SettingsDemoClearCache() }
+
+// SettingsDemoClearCache returns a localized message.
+func (msgs Messages) SettingsDemoClearCache() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCache", nil)
+}
+
+// SettingsDemoClearCacheAction returns a localized message.
+func SettingsDemoClearCacheAction() string { return In(i18n.Locale()).SettingsDemoClearCacheAction() }
+
+// SettingsDemoClearCacheAction returns a localized message.
+func (msgs Messages) SettingsDemoClearCacheAction() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCacheAction", nil)
+}
+
+// SettingsDemoClearCacheDesc returns a localized message.
+func SettingsDemoClearCacheDesc() string { return In(i18n.Locale()).SettingsDemoClearCacheDesc() }
+
+// SettingsDemoClearCacheDesc returns a localized message.
+func (msgs Messages) SettingsDemoClearCacheDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCacheDesc", nil)
+}
+
+// SettingsDemoClearCacheDone returns a localized message.
+func SettingsDemoClearCacheDone() string { return In(i18n.Locale()).SettingsDemoClearCacheDone() }
+
+// SettingsDemoClearCacheDone returns a localized message.
+func (msgs Messages) SettingsDemoClearCacheDone() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCacheDone", nil)
+}
+
+// SettingsDemoClearCacheNotice returns a localized message.
+func SettingsDemoClearCacheNotice() string { return In(i18n.Locale()).SettingsDemoClearCacheNotice() }
+
+// SettingsDemoClearCacheNotice returns a localized message.
+func (msgs Messages) SettingsDemoClearCacheNotice() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCacheNotice", nil)
 }
 
 // SettingsDemoCLIAutoApprove returns a localized message.
@@ -36144,6 +36200,22 @@ func (msgs Messages) SettingsDemoPageTitle() string {
 	return Catalog.Format(msgs.locale, "settingsDemoPageTitle", nil)
 }
 
+// SettingsDemoPinSubNav returns a localized message.
+func SettingsDemoPinSubNav() string { return In(i18n.Locale()).SettingsDemoPinSubNav() }
+
+// SettingsDemoPinSubNav returns a localized message.
+func (msgs Messages) SettingsDemoPinSubNav() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPinSubNav", nil)
+}
+
+// SettingsDemoPinSubNavActive returns a localized message.
+func SettingsDemoPinSubNavActive() string { return In(i18n.Locale()).SettingsDemoPinSubNavActive() }
+
+// SettingsDemoPinSubNavActive returns a localized message.
+func (msgs Messages) SettingsDemoPinSubNavActive() string {
+	return Catalog.Format(msgs.locale, "settingsDemoPinSubNavActive", nil)
+}
+
 // SettingsDemoPlan returns a localized message.
 func SettingsDemoPlan() string { return In(i18n.Locale()).SettingsDemoPlan() }
 
@@ -36184,6 +36256,22 @@ func SettingsDemoPreviewSample() string { return In(i18n.Locale()).SettingsDemoP
 // SettingsDemoPreviewSample returns a localized message.
 func (msgs Messages) SettingsDemoPreviewSample() string {
 	return Catalog.Format(msgs.locale, "settingsDemoPreviewSample", nil)
+}
+
+// SettingsDemoProfileAlt returns a localized message.
+func SettingsDemoProfileAlt() string { return In(i18n.Locale()).SettingsDemoProfileAlt() }
+
+// SettingsDemoProfileAlt returns a localized message.
+func (msgs Messages) SettingsDemoProfileAlt() string {
+	return Catalog.Format(msgs.locale, "settingsDemoProfileAlt", nil)
+}
+
+// SettingsDemoProfileSwitchTip returns a localized message.
+func SettingsDemoProfileSwitchTip() string { return In(i18n.Locale()).SettingsDemoProfileSwitchTip() }
+
+// SettingsDemoProfileSwitchTip returns a localized message.
+func (msgs Messages) SettingsDemoProfileSwitchTip() string {
+	return Catalog.Format(msgs.locale, "settingsDemoProfileSwitchTip", nil)
 }
 
 // SettingsDemoProviderContext returns a localized message.
@@ -36250,12 +36338,68 @@ func (msgs Messages) SettingsDemoResetAll() string {
 	return Catalog.Format(msgs.locale, "settingsDemoResetAll", nil)
 }
 
+// SettingsDemoRetryLimit returns a localized message.
+func SettingsDemoRetryLimit() string { return In(i18n.Locale()).SettingsDemoRetryLimit() }
+
+// SettingsDemoRetryLimit returns a localized message.
+func (msgs Messages) SettingsDemoRetryLimit() string {
+	return Catalog.Format(msgs.locale, "settingsDemoRetryLimit", nil)
+}
+
+// SettingsDemoRetryLimitDesc returns a localized message.
+func SettingsDemoRetryLimitDesc() string { return In(i18n.Locale()).SettingsDemoRetryLimitDesc() }
+
+// SettingsDemoRetryLimitDesc returns a localized message.
+func (msgs Messages) SettingsDemoRetryLimitDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoRetryLimitDesc", nil)
+}
+
+// SettingsDemoRetryNotice returns a localized message.
+func SettingsDemoRetryNotice() string { return In(i18n.Locale()).SettingsDemoRetryNotice() }
+
+// SettingsDemoRetryNotice returns a localized message.
+func (msgs Messages) SettingsDemoRetryNotice() string {
+	return Catalog.Format(msgs.locale, "settingsDemoRetryNotice", nil)
+}
+
 // SettingsDemoSecAdvanced returns a localized message.
 func SettingsDemoSecAdvanced() string { return In(i18n.Locale()).SettingsDemoSecAdvanced() }
 
 // SettingsDemoSecAdvanced returns a localized message.
 func (msgs Messages) SettingsDemoSecAdvanced() string {
 	return Catalog.Format(msgs.locale, "settingsDemoSecAdvanced", nil)
+}
+
+// SettingsDemoSecConn returns a localized message.
+func SettingsDemoSecConn() string { return In(i18n.Locale()).SettingsDemoSecConn() }
+
+// SettingsDemoSecConn returns a localized message.
+func (msgs Messages) SettingsDemoSecConn() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSecConn", nil)
+}
+
+// SettingsDemoSecConnDesc returns a localized message.
+func SettingsDemoSecConnDesc() string { return In(i18n.Locale()).SettingsDemoSecConnDesc() }
+
+// SettingsDemoSecConnDesc returns a localized message.
+func (msgs Messages) SettingsDemoSecConnDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSecConnDesc", nil)
+}
+
+// SettingsDemoSecDanger returns a localized message.
+func SettingsDemoSecDanger() string { return In(i18n.Locale()).SettingsDemoSecDanger() }
+
+// SettingsDemoSecDanger returns a localized message.
+func (msgs Messages) SettingsDemoSecDanger() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSecDanger", nil)
+}
+
+// SettingsDemoSecDangerDesc returns a localized message.
+func SettingsDemoSecDangerDesc() string { return In(i18n.Locale()).SettingsDemoSecDangerDesc() }
+
+// SettingsDemoSecDangerDesc returns a localized message.
+func (msgs Messages) SettingsDemoSecDangerDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoSecDangerDesc", nil)
 }
 
 // SettingsDemoSecGeneral returns a localized message.
@@ -36280,6 +36424,24 @@ func SettingsDemoSimulateEdits() string { return In(i18n.Locale()).SettingsDemoS
 // SettingsDemoSimulateEdits returns a localized message.
 func (msgs Messages) SettingsDemoSimulateEdits() string {
 	return Catalog.Format(msgs.locale, "settingsDemoSimulateEdits", nil)
+}
+
+// SettingsDemoStreamKeepalive returns a localized message.
+func SettingsDemoStreamKeepalive() string { return In(i18n.Locale()).SettingsDemoStreamKeepalive() }
+
+// SettingsDemoStreamKeepalive returns a localized message.
+func (msgs Messages) SettingsDemoStreamKeepalive() string {
+	return Catalog.Format(msgs.locale, "settingsDemoStreamKeepalive", nil)
+}
+
+// SettingsDemoStreamKeepaliveDesc returns a localized message.
+func SettingsDemoStreamKeepaliveDesc() string {
+	return In(i18n.Locale()).SettingsDemoStreamKeepaliveDesc()
+}
+
+// SettingsDemoStreamKeepaliveDesc returns a localized message.
+func (msgs Messages) SettingsDemoStreamKeepaliveDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoStreamKeepaliveDesc", nil)
 }
 
 // SettingsDemoSubNavLabel returns a localized message.

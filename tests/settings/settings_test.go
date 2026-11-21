@@ -721,3 +721,305 @@ func TestPinnedStageUnboundedHidesToggleAndFocusPreserved(t *testing.T) {
 		t.Fatalf("pin toggle should keep focus and stay visible after unpin: ok=%v focused=%v bounds=%+v", ok, pinBtn.Focused, pinBtn.Bounds)
 	}
 }
+
+func TestDisclosureDescriptionStartAlignedAndPinnedStageHorizontalAlignment(t *testing.T) {
+	open := false
+	pinned := true
+	var scroll ui.ScrollState
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		settings.Page(c, settings.PageOptions{MaxWidth: 780}, func() {
+			settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+				Title:          "Live preview",
+				Status:         "Ready",
+				Scroll:         &scroll,
+				ViewportHeight: 420,
+			}, func() {
+				ui.Text(c, "Preview line").FontSize(13)
+			}, func() {
+				settings.Section(c.Key("sec"), settings.SectionOptions{
+					Title: "Overrides",
+				}, func(s *settings.Scope) {
+					s.DisclosureRow(c.Key("disc"), &open, settings.DisclosureRowOptions{
+						Title:        "Workspace override rules",
+						Description:  "Short aligned description.",
+						Summary:      "Default",
+						ReduceMotion: true,
+					}, func() {
+						ui.Text(c, "Inner option").FontSize(13)
+					})
+				})
+			})
+		})
+	}, 780, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	discNode, ok := tt.AccessByRole(ui.RoleDisclosure, "Workspace override rules")
+	if !ok {
+		t.Fatalf("missing disclosure trigger; texts=%v", tt.Texts())
+	}
+	// Verify the rendered description glyphs paint near the leading 18-DIP edge
+	// rather than horizontally centered inside the disclosure trigger.
+	img := tt.Image()
+	bg := img.RGBAAt(int(discNode.Bounds.X+4), int(discNode.Bounds.Y+discNode.Bounds.H-6))
+	descY0 := int(discNode.Bounds.Y + 34)
+	descY1 := int(discNode.Bounds.Y + discNode.Bounds.H - 6)
+	firstInkX := -1
+	for x := int(discNode.Bounds.X + 8); x < int(discNode.Bounds.X+discNode.Bounds.W-8); x++ {
+		for y := descY0; y < descY1; y++ {
+			px := img.RGBAAt(x, y)
+			dr := int(px.R) - int(bg.R)
+			dg := int(px.G) - int(bg.G)
+			db := int(px.B) - int(bg.B)
+			if dr*dr+dg*dg+db*db > 400 {
+				firstInkX = x
+				break
+			}
+		}
+		if firstInkX >= 0 {
+			break
+		}
+	}
+	if firstInkX < 0 {
+		t.Fatal("expected painted description glyphs inside disclosure row")
+	}
+	if float32(firstInkX) > discNode.Bounds.X+40 {
+		t.Fatalf("disclosure description painted too far right (firstInkX=%d, triggerX=%.1f); expected leading alignment", firstInkX, discNode.Bounds.X)
+	}
+
+	// Stage preview text X must not step horizontally when switching between pinned and released flow.
+	pinnedPrev, ok := tt.AccessByRole(ui.RoleText, "Preview line")
+	if !ok {
+		t.Fatal("missing preview text while pinned")
+	}
+	clickNode(t, tt, ui.RoleButton, "Unpin preview")
+	releasedPrev, ok := tt.AccessByRole(ui.RoleText, "Preview line")
+	if !ok {
+		t.Fatal("missing preview text after unpin")
+	}
+	assertNear(t, "PinnedStage preview X on unpin", releasedPrev.Bounds.X, pinnedPrev.Bounds.X)
+}
+
+func TestOLEDBlackSurfaceDisciplineAndNarrowSubNavWrap(t *testing.T) {
+	blackTheme := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	active := "models"
+	pinned := true
+	modified := true
+	var scroll ui.ScrollState
+	items := []settings.SubNavItem{
+		{ID: "models", Label: "Models & defaults", Badge: "3", Modified: true},
+		{ID: "appearance", Label: "Appearance preview"},
+		{ID: "account", Label: "Account & quota"},
+		{ID: "cli", Label: "CLI integration"},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(blackTheme)
+		ui.Column(c).Fill().Background(blackTheme.Background).Padding(12).Children(func() {
+			settings.Page(c, settings.PageOptions{MaxWidth: 360, Gap: 16}, func() {
+				settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
+					Title:   "Runtime",
+					Context: "Default · Connected",
+				})
+				settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
+					Label:       "Runtime topics",
+					Orientation: settings.SubNavHorizontal,
+				}, func(id string) {
+					settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+						Title:          "Live preview",
+						Status:         id,
+						Scroll:         &scroll,
+						ViewportHeight: 360,
+					}, func() {
+						ui.Text(c, "Stage "+id).FontSize(13)
+					}, func() {
+						settings.Section(c.Key("sec"), settings.SectionOptions{
+							Title:         "Sampling",
+							ModifiedCount: 1,
+							OnReset:       func() { modified = false },
+						}, func(s *settings.Scope) {
+							s.StackedRow(c.Key("temp"), settings.StackedRowOptions{
+								Title:    "Temperature",
+								Value:    "0.30",
+								Modified: modified,
+								OnReset:  func() { modified = false },
+							}, func() {
+								ui.Box(c).FillWidth().Height(20)
+							})
+						})
+					})
+				})
+			})
+		})
+	}, 384, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	// Wrapped narrow tabs must stay within container bounds and allow clicking a row-2 tab.
+	for _, it := range items {
+		tab, ok := tt.AccessByRole(ui.RoleTab, it.Label)
+		if !ok {
+			t.Fatalf("missing wrapped tab %q", it.Label)
+		}
+		if tab.Bounds.X+tab.Bounds.W > 384.5 {
+			t.Fatalf("tab %q overflowed narrow viewport: %+v", it.Label, tab.Bounds)
+		}
+	}
+	cliTab, _ := tt.AccessByRole(ui.RoleTab, "CLI integration")
+	modelsTab, _ := tt.AccessByRole(ui.RoleTab, "Models & defaults")
+	if cliTab.Bounds.Y <= modelsTab.Bounds.Y {
+		t.Fatalf("expected 4 tabs at 360 DIP to wrap onto multiple lines: models=%+v cli=%+v", modelsTab.Bounds, cliTab.Bounds)
+	}
+	clickNode(t, tt, ui.RoleTab, "CLI integration")
+	if active != "cli" || !tt.HasText("Stage cli") {
+		t.Fatalf("clicking wrapped row-2 tab failed: active=%q texts=%v", active, tt.Texts())
+	}
+
+	// OLED black section canvas stays pure #000000 (no gray card fill).
+	sec, ok := tt.AccessByRole(ui.RoleGroup, "Sampling")
+	if !ok {
+		t.Fatal("missing Sampling section in OLED black render")
+	}
+	img := tt.Image()
+	px := img.RGBAAt(int(sec.Bounds.X+sec.Bounds.W-10), int(sec.Bounds.Y+sec.Bounds.H-10))
+	if px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Fatalf("expected pure #000000 interior inside OLED black Section card, got rgb(%d,%d,%d)", px.R, px.G, px.B)
+	}
+
+	// Scrolled PinnedStage keeps preview fixed and stays crisp under scroll.
+	scroll.Y = 36
+	tt.Frame()
+	if !tt.HasText("Stage cli") {
+		t.Fatal("pinned stage preview missing while scrolled")
+	}
+}
+
+func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
+	blackTheme := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	active := "models"
+	profile := "Default"
+	open := true
+	subFlag := true
+	var scroll ui.ScrollState
+	items := []settings.SubNavItem{
+		{ID: "models", Label: "Models", Icon: icons.Sparkles()},
+		{ID: "danger", Label: "Danger", Icon: icons.ShieldAlert()},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(blackTheme)
+		ui.Column(c).Fill().Background(blackTheme.Background).Padding(12).Children(func() {
+			settings.Page(c, settings.PageOptions{MaxWidth: 820, Gap: 16}, func() {
+				settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
+					Title: "Runtime",
+					ContextSlot: func() {
+						ui.Button(c.Key("ctx-btn"), "Profile: "+profile).OnClick(func() {
+							profile = "Isolated"
+						})
+					},
+				})
+				settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
+					Label:          "Bounded sections",
+					Orientation:    settings.SubNavVertical,
+					ViewportHeight: 320,
+					Scroll:         &scroll,
+				}, func(id string) {
+					if id == "danger" {
+						settings.Section(c.Key("danger-sec"), settings.SectionOptions{
+							Title:       "Danger zone",
+							Description: "Irreversible operations.",
+							Tone:        settings.ToneDanger,
+						}, func(s *settings.Scope) {
+							s.Row(c.Key("purge"), settings.RowOptions{
+								Title:      "Clear index",
+								Badge:      "Irreversible",
+								BadgeTone:  settings.ToneDanger,
+								Notice:     "Search pauses while rebuilding.",
+								NoticeTone: settings.ToneWarning,
+							}, func() {
+								ui.Button(c.Key("purge-btn"), "Purge")
+							})
+						})
+						return
+					}
+					settings.Section(c.Key("models-sec"), settings.SectionOptions{
+						Title: "Models",
+					}, func(s *settings.Scope) {
+						s.DisclosureRow(c.Key("adv"), &open, settings.DisclosureRowOptions{
+							Title:        "Gateway rules",
+							Summary:      "Custom",
+							Modified:     subFlag,
+							ReduceMotion: true,
+						}, func() {
+							settings.Nested(c.Key("nested-rules"), func(sub *settings.Scope) {
+								sub.Row(c.Key("sub-row"), settings.RowOptions{
+									Title:      "Enable custom gateway",
+									Badge:      "Workspace",
+									BadgeTone:  settings.ToneAccent,
+									Notice:     "Endpoint must start with https://",
+									NoticeTone: settings.ToneDanger,
+									Modified:   subFlag,
+									OnReset:    func() { subFlag = false },
+								}, func() {
+									toggle.Switch(c.Key("sub-sw"), &subFlag, toggle.SwitchOptions{Label: "Enable custom gateway"})
+								})
+							})
+						})
+						for i := 0; i < 6; i++ {
+							s.Row(c.Key(i), settings.RowOptions{
+								Title:       "Model option",
+								Description: "Scrollable body content to verify sticky rail.",
+							}, func() {
+								ui.Box(c).Size(24, 16)
+							})
+						}
+					})
+				})
+			})
+		})
+	}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	// ContextSlot renders an interactive button right beside Title.
+	clickNode(t, tt, ui.RoleButton, "Profile: Default")
+	if profile != "Isolated" || !tt.HasText("Profile: Isolated") {
+		t.Fatalf("PageHeader ContextSlot button did not trigger: profile=%q texts=%v", profile, tt.Texts())
+	}
+
+	// Nested row inside DisclosureRow renders badge, danger notice, and independent inline reset.
+	if !tt.HasText("Workspace") || !tt.HasText("Endpoint must start with https://") {
+		t.Fatalf("missing nested badge or notice: %v", tt.Texts())
+	}
+	clickNode(t, tt, ui.RoleButton, "Enable custom gateway · Reset to default")
+	if subFlag {
+		t.Fatal("nested row inline reset did not reset subFlag")
+	}
+
+	// Bounded vertical SubNav keeps rail pinned at identical Y while panel scrolls.
+	modelsTabBefore, ok := tt.AccessByRole(ui.RoleTab, "Models")
+	if !ok {
+		t.Fatal("missing Models tab")
+	}
+	scroll.Y = 140
+	tt.Frame()
+	modelsTabAfter, ok := tt.AccessByRole(ui.RoleTab, "Models")
+	if !ok {
+		t.Fatal("missing Models tab after scroll")
+	}
+	assertNear(t, "Bounded vertical SubNav tab Y while panel scrolled", modelsTabAfter.Bounds.Y, modelsTabBefore.Bounds.Y)
+
+	// Switching to Danger tab renders ToneDanger section with pure #000000 interior in OLED black.
+	clickNode(t, tt, ui.RoleTab, "Danger")
+	if active != "danger" || !tt.HasText("Danger zone") || !tt.HasText("Search pauses while rebuilding.") {
+		t.Fatalf("failed to switch to Danger tab: active=%q texts=%v", active, tt.Texts())
+	}
+	sec, ok := tt.AccessByRole(ui.RoleGroup, "Danger zone")
+	if !ok {
+		t.Fatal("missing Danger zone section")
+	}
+	img := tt.Image()
+	px := img.RGBAAt(int(sec.Bounds.X+sec.Bounds.W-10), int(sec.Bounds.Y+sec.Bounds.H-10))
+	if px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Fatalf("expected pure #000000 interior inside OLED black ToneDanger section, got rgb(%d,%d,%d)", px.R, px.G, px.B)
+	}
+}
