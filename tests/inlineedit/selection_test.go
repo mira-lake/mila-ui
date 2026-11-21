@@ -538,3 +538,48 @@ func TestInlineEditSelectionDragDoesNotCrossOwnerSwap(t *testing.T) {
 		t.Fatal("a new drag could not select text in the replacement editor")
 	}
 }
+
+func TestHostStartedRewriteSurvivesHiddenRoute(t *testing.T) {
+	const source = "Rewrite this sentence."
+	var state inlineedit.State
+	selectText(t, &state, source, 0, len(source))
+	state.Instruction = "Shorten"
+	req, err := state.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden := false
+	var canceled []inlineedit.Request
+	tester := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(390).Hidden(hidden).Children(func() {
+			inlineedit.View(c.Key("rewrite"), &state, inlineedit.Options{
+				Text: source, ReduceMotion: true,
+				OnCancel: func(r inlineedit.Request) { canceled = append(canceled, r) },
+			})
+		})
+	}, 420, 480)
+	tester.SetLocale("en")
+	if _, ok := tester.Access("Stop"); !ok {
+		t.Fatal("missing Stop action while visible")
+	}
+	hidden = true
+	for range 3 {
+		tester.Frame()
+	}
+	if len(canceled) != 0 || state.Phase() != inlineedit.Generating {
+		t.Fatalf("hidden route discarded host-started request: phase=%v cancellations=%+v", state.Phase(), canceled)
+	}
+	if _, ok := tester.Access("Stop"); ok {
+		t.Fatal("hidden route kept floating Stop action mounted")
+	}
+	hidden = false
+	for range 2 {
+		tester.Frame()
+	}
+	if _, ok := tester.Access("Stop"); !ok {
+		t.Fatal("re-shown route did not restore Stop action for host-started request")
+	}
+	if !state.Fail(req, "demo") {
+		t.Fatal("host-started request no longer accepted replies after route returned")
+	}
+}

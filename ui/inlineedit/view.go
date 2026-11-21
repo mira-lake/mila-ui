@@ -88,9 +88,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		notify(r, pending)
 		c.After(0)
 	} else if unavailable {
-		if s.phase != Idle || s.capture || s.conflict {
-			s.cancellation(o.OnCancel)(s.Discard())
-		}
+		s.retire()
 	} else if o.ReadOnly && s.phase == Generating {
 		notify := s.cancellation(o.OnCancel)
 		r, pending := s.Stop()
