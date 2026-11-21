@@ -2,7 +2,9 @@ package settings_test
 
 import (
 	"math"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -1021,5 +1023,107 @@ func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
 	px := img.RGBAAt(int(sec.Bounds.X+sec.Bounds.W-10), int(sec.Bounds.Y+sec.Bounds.H-10))
 	if px.R != 0 || px.G != 0 || px.B != 0 {
 		t.Fatalf("expected pure #000000 interior inside OLED black ToneDanger section, got rgb(%d,%d,%d)", px.R, px.G, px.B)
+	}
+}
+
+func TestDisclosureLeadingIdentity(t *testing.T) {
+	var icon ui.Handle
+	width := float32(18)
+	open := false
+	resets := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		settings.DisclosureRow(c, &open, settings.DisclosureRowOptions{
+			Title: "Options", Modified: true, ResetLabel: "Reset",
+			OnReset: func() { resets++ },
+			Leading: func() { ui.Box(c).Size(width, 18).Bind(&icon) },
+		}, nil)
+	}, 320, 240)
+	before, ok := tt.AccessByRole(ui.RoleButton, "Options · Reset")
+	if !ok {
+		t.Fatal("missing inline reset")
+	}
+	width += 16
+	tt.Frame()
+	after, _ := tt.AccessByRole(ui.RoleButton, "Options · Reset")
+	assertNear(t, "reset offset after leading slot resize", after.Bounds.X-before.Bounds.X, 16)
+	clickNode(t, tt, ui.RoleButton, "Options · Reset")
+	if open || resets != 1 {
+		t.Fatalf("inline reset: open=%v resets=%d", open, resets)
+	}
+}
+
+func TestNestedDisclosureRetainsEditorUndo(t *testing.T) {
+	var draft, profile string
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			settings.PageHeader(c.Key("header"), settings.PageHeaderOptions{
+				Context: profile,
+				ContextSlot: func() {
+					ui.Button(c.Key("control"), "Switch profile").OnClick(func() { profile = "Private" })
+				},
+			})
+			settings.DisclosureRow(c.Key("options"), &open, settings.DisclosureRowOptions{Title: "Options"}, func() {
+				settings.Nested(c.Key("options"), func(s *settings.Scope) {
+					s.Block(c.Key("editor"), settings.BlockOptions{}, func() {
+						ui.TextArea(c.Key("control"), &draft).Label("Notes").Height(64)
+					})
+				})
+			})
+		})
+	}, 480, 400)
+	clickNode(t, tt, ui.RoleTextField, "Notes")
+	tt.Type("Draft")
+	if draft != "Draft" {
+		t.Fatalf("typing produced %q", draft)
+	}
+	clickNode(t, tt, ui.RoleDisclosure, "Options")
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Notes"); ok {
+		t.Fatal("closing editor is accessible")
+	}
+	tt.Advance(time.Second)
+	clickNode(t, tt, ui.RoleButton, "Switch profile")
+	if profile != "Private" || tt.FramePending() {
+		t.Fatal("profile switch or closed disclosure failed to settle")
+	}
+	clickNode(t, tt, ui.RoleDisclosure, "Options")
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("open disclosure failed to settle")
+	}
+	clickNode(t, tt, ui.RoleTextField, "Notes")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if draft != "" {
+		t.Fatalf("reopened editor lost undo history: %q", draft)
+	}
+}
+
+func TestPinnedStageShortensWithoutAnotherInput(t *testing.T) {
+	pinned := true
+	var changes []bool
+	height := float32(480)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Column(c).Width(320).Height(height).Children(func() {
+			settings.PinnedStage(c, &pinned, settings.PinnedStageOptions{
+				FillHeight:  true,
+				OnPinChange: func(next bool) { changes = append(changes, next) },
+			}, func() {
+				ui.Box(c).Height(126)
+			}, func() {
+				ui.Box(c).Height(600)
+			})
+		})
+	}, 400, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeyTab)
+	height = 230
+	tt.Frame()
+	short, ok := tt.AccessByRole(ui.RoleButton, "Preview scrolls in this window. Turn off automatic pinning")
+	if !ok || !short.Focused || short.Checked || !pinned || len(changes) != 0 {
+		t.Fatalf("auto-flow on resize: toggle=%+v preference=%v changes=%v", short, pinned, changes)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if pinned || !slices.Equal(changes, []bool{false}) {
+		t.Fatalf("cancel auto-pin: preference=%v changes=%v", pinned, changes)
 	}
 }
