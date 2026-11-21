@@ -138,9 +138,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				movable[i] = hasAnyAllowedSlot(i, len(items), cfg.allowMove)
 			}
 		}
-		cfg.movableAt = func(i int) bool {
-			return i >= 0 && i < len(movable) && movable[i]
-		}
+		cfg.movableAt = func(i int) bool { return movable[i] }
 	}
 	return renderList(c, state, items, o, cfg)
 }
@@ -182,6 +180,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	})
 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	windowHidden := c.WindowHidden()
 	idsValid := validUniqueIDs(items)
 	state.pruneItems(pool, items)
 	pool = handlepool.For(c)
@@ -190,7 +189,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	if len(items) == 0 {
 		state.drag.resetAll()
 		state.clearIdleGeometry()
-		state.pendingFocusID = ""
 		state.revealID = ""
 		empty := o.EmptyMessage
 		if empty == "" {
@@ -214,7 +212,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		return root
 	}
 
-	canReorder := o.OnReorder != nil && !o.Disabled && len(items) > 1 && idsValid
+	canReorder := o.OnReorder != nil && !o.Disabled && !windowHidden && len(items) > 1 && idsValid
 	fixedH := finitePositive(o.Height)
 	maxH := finitePositive(o.MaxHeight)
 	boundedScroll := fixedH || maxH
@@ -327,14 +325,10 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				}
 				c.Key(rowKey)
 
-				if config.grouped && isGroupHeader(item) {
-					var hdr *groupHeaderMeta
-					if i < len(config.headers) {
-						hdr = config.headers[i]
-					}
+				if config.grouped && config.headers[i] != nil {
+					hdr := config.headers[i]
 					row := renderGroupHeaderRow(c, t, black, accent, item, hdr, o, config.onToggleCollapse, targetGroupID, sourceGroupID, disallowedGroupID, i == 0)
 					rows[i] = row
-					grips[i] = ui.Row(c).Size(0, 0).AccessHidden(true)
 					continue
 				}
 
@@ -374,7 +368,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				rowHovered := !visActive && row.Hovered()
 				if flatSurface {
 					row.Radius(0).Background(ui.Transparent)
-					prevIsHeader := i > 0 && config.grouped && isGroupHeader(items[i-1])
+					prevIsHeader := i > 0 && config.grouped && config.headers[i-1] != nil
 					showTopDivider := i > 0 && !prevIsHeader && !selectedRow && (!visActive || (i != visFrom && i != visTo))
 					if selectedRow {
 						if black {
@@ -833,7 +827,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 
 			detectHostPermutationFLIP(state, list, rows, items, idsValid, reduced, o, config)
 
-			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced, o, config)
+			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced || windowHidden, o, config)
 
 			if idsValid && state.drag.pressID == "" && state.drag.awaitCommitID == "" {
 				state.recordIdleOrder(list, rows, items)
@@ -906,10 +900,12 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 
 	if state.pendingFocusID != "" {
 		idx := itemIndexByID(items, state.pendingFocusID)
-		if idx >= 0 && canReorder && !items[idx].Disabled {
+		if idx >= 0 && canReorder && !items[idx].Disabled && (config.movableAt == nil || config.movableAt(idx)) {
 			state.handleFor(pool, state.pendingFocusID).Focus(c)
+			state.pendingFocusID = ""
+			// The SDK can defer focus until the grip's enabled state commits.
+			c.Invalidate()
 		}
-		state.pendingFocusID = ""
 	}
 	if state.revealID != "" {
 		idx := itemIndexByID(items, state.revealID)
@@ -941,8 +937,8 @@ func renderGroupHeaderRow(
 	first bool,
 ) ui.Element {
 	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
-	isTarget := hdr != nil && targetGroupID != "" && targetGroupID == hdr.id && targetGroupID != sourceGroupID
-	isDisallowed := hdr != nil && disallowedGroupID != "" && disallowedGroupID == hdr.id
+	isTarget := targetGroupID != "" && targetGroupID == hdr.id && targetGroupID != sourceGroupID
+	isDisallowed := disallowedGroupID != "" && disallowedGroupID == hdr.id
 
 	wrap := ui.Column(c).FillWidth().MinWidth(0).Gap(4).TransformOrigin(.5, .5)
 	padTop := float32(6)
@@ -975,7 +971,7 @@ func renderGroupHeaderRow(
 	wrap.Children(func() {
 		topBar := ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Gap(6).AlignItems(ui.Center)
 		topBar.Children(func() {
-			if hdr != nil && onToggleCollapse != nil {
+			if onToggleCollapse != nil {
 				gid := hdr.id
 				nextCollapsed := !hdr.collapsed
 				toggleLabel := i18n.Text(c, "reorderListGroupCollapse", map[string]any{"title": hdr.title})
@@ -1002,7 +998,7 @@ func renderGroupHeaderRow(
 				})
 			}
 
-			if hdr != nil && hdr.icon != nil {
+			if hdr.icon != nil {
 				icColor := t.TextMuted
 				if isTarget {
 					icColor = accent
@@ -1020,64 +1016,58 @@ func renderGroupHeaderRow(
 			c.Key("heading")
 			headingRow := ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).
 				Role(ui.RoleHeading).Label(item.Title)
-			if hdr != nil && hdr.rejectIncoming {
+			if hdr.rejectIncoming {
 				headingRow.Description(i18n.Text(c, "reorderListGroupRejectIncoming", nil))
 			}
 			headingRow.Children(func() {
-				titleText := item.Title
-				if hdr != nil {
-					titleText = hdr.title
-				}
-				ui.Text(c, titleText).
+				ui.Text(c, hdr.title).
 					FontSize(theme.FontCaption).
 					FontWeight(600).
 					TextColor(headingTitleColor).
 					SingleLine().
 					MinWidth(0).
-					Tooltip(titleText)
+					Tooltip(hdr.title)
 
-				if hdr != nil {
-					pillBg := t.Border.Alpha(.28)
-					if t.Dark {
-						pillBg = ui.RGBA(255, 255, 255, .08)
-					}
-					if isTarget {
-						pillBg = accent.Alpha(.16)
-					}
-					ui.Row(c).Shrink(0).Padding(1, 6).Radius(999).Background(pillBg).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, strconv.Itoa(hdr.count)).
-							FontSize(11).
-							FontWeight(500).
-							FontFeatures("tnum").
-							TextColor(headingTitleColor).
-							SingleLine()
-					})
+				pillBg := t.Border.Alpha(.28)
+				if t.Dark {
+					pillBg = ui.RGBA(255, 255, 255, .08)
+				}
+				if isTarget {
+					pillBg = accent.Alpha(.16)
+				}
+				ui.Row(c).Shrink(0).Padding(1, 6).Radius(999).Background(pillBg).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, strconv.Itoa(hdr.count)).
+						FontSize(11).
+						FontWeight(500).
+						FontFeatures("tnum").
+						TextColor(headingTitleColor).
+						SingleLine()
+				})
 
-					if hdr.rejectIncoming {
-						banColor := t.TextMuted.Alpha(.72)
-						if isDisallowed {
-							banColor = t.TextMuted.Mix(t.Danger, .65)
-						}
-						ui.Icon(c, icons.Ban()).
-							Size(12, 12).
-							Shrink(0).
-							TextColor(banColor).
-							Tooltip(i18n.Text(c, "reorderListGroupRejectIncoming", nil)).
-							AccessHidden(true)
+				if hdr.rejectIncoming {
+					banColor := t.TextMuted.Alpha(.72)
+					if isDisallowed {
+						banColor = t.TextMuted.Mix(t.Danger, .65)
 					}
+					ui.Icon(c, icons.Ban()).
+						Size(12, 12).
+						Shrink(0).
+						TextColor(banColor).
+						Tooltip(i18n.Text(c, "reorderListGroupRejectIncoming", nil)).
+						AccessHidden(true)
+				}
 
-					if hdr.description != "" {
-						ui.Text(c, hdr.description).
-							FontSize(11).
-							TextColor(t.TextMuted.Alpha(.78)).
-							SingleLine().
-							MinWidth(0).
-							Tooltip(hdr.description)
-					}
+				if hdr.description != "" {
+					ui.Text(c, hdr.description).
+						FontSize(11).
+						TextColor(t.TextMuted.Alpha(.78)).
+						SingleLine().
+						MinWidth(0).
+						Tooltip(hdr.description)
 				}
 			})
 
-			if hdr != nil && hdr.headerActions != nil {
+			if hdr.headerActions != nil {
 				c.Key("header-actions")
 				ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
 					hdr.headerActions(c)
@@ -1085,7 +1075,7 @@ func renderGroupHeaderRow(
 			}
 		})
 
-		if hdr != nil && hdr.count == 0 && !hdr.collapsed && hdr.emptyMessage != "" {
+		if hdr.count == 0 && !hdr.collapsed && hdr.emptyMessage != "" {
 			c.Key("empty-drop-hint")
 			dropBorder := t.Border.Alpha(.45)
 			dropBg := t.Surface.Mix(t.Background, .45)

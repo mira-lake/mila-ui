@@ -98,7 +98,7 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		if rawSlot == 0 && from > 0 && len(items) > 1 {
 			return 1
 		}
-		if rawSlot < from && isGroupHeader(items[rawSlot]) && rawSlot < len(headers) {
+		if rawSlot < from {
 			if hdr := headers[rawSlot]; hdr != nil && (hdr.collapsed || hdr.count == 0) {
 				if rawSlot+1 < len(items) {
 					return rawSlot + 1
@@ -109,7 +109,10 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	}
 
 	positions := make([]int, len(items))
-	ordinals := make([]int, len(items))
+	var ordinals []int
+	if o.ShowNumbers {
+		ordinals = make([]int, len(items))
+	}
 	total := 0
 	// Awaiting host adoption is not a second preview of the adopted sequence.
 	previewing := state.Dragging() && slices.Equal(state.drag.startSnapshot, fullSnap)
@@ -119,15 +122,16 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		if previewing {
 			source = movedRowIndex(i, state.drag.fromIndex, state.drag.toIndex)
 		}
-		it := items[source]
-		if isGroupHeader(it) {
+		if headers[source] != nil {
 			groupOrd = 0
 			continue
 		}
 		total++
 		groupOrd++
 		positions[source] = total
-		ordinals[source] = groupOrd
+		if o.ShowNumbers {
+			ordinals[source] = groupOrd
+		}
 	}
 	config.position = func(i int) (int, int) {
 		if i < 0 || i >= len(positions) {
@@ -154,15 +158,15 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 			if previewActive {
 				src = movedRowIndex(i, from, to)
 			}
-			if isGroupHeader(items[src]) {
-				groupID = strings.TrimPrefix(items[src].ID, "\x00group:")
+			if h := headers[src]; h != nil {
+				groupID = h.id
 			}
 		}
 		return groupID
 	}
 
 	allowMove := func(from, to int) bool {
-		_, ok := groupIntent(groups, items, from, to, o.CanMove)
+		_, ok := groupIntent(items, headers, from, to, o.CanMove)
 		return ok
 	}
 
@@ -204,7 +208,7 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	if valid && anyMovable && o.OnMove != nil {
 		config.allowMove = allowMove
 		opts.OnReorder = func(m Move) {
-			if intent, ok := groupIntent(groups, items, m.From, m.To, o.CanMove); ok {
+			if intent, ok := groupIntent(items, headers, m.From, m.To, o.CanMove); ok {
 				o.OnMove(intent)
 			}
 		}
@@ -275,31 +279,28 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string, 
 	return rows, headers, itemGroupTitles, fullSnap, valid
 }
 
-func groupIntent(groups []Group, rows []Item, from, to int, canMove func(GroupMove) bool) (GroupMove, bool) {
-	if from < 0 || from >= len(rows) || to <= 0 || to >= len(rows) || from == to || rows[from].Disabled || isGroupHeader(rows[from]) {
+func groupIntent(rows []Item, headers []*groupHeaderMeta, from, to int, canMove func(GroupMove) bool) (GroupMove, bool) {
+	if from <= 0 || from >= len(rows) || to <= 0 || to >= len(rows) || from == to || rows[from].Disabled || headers[from] != nil {
 		return GroupMove{}, false
 	}
-	var m GroupMove
-	m.ID = rows[from].ID
-	for _, g := range groups {
-		for i, it := range g.Items {
-			if it.ID == m.ID {
-				m.FromGroup = g.ID
-				m.From = i
-			}
-		}
+	// Only expanded groups contribute draggable rows, so their visible item
+	// offsets are also their authoritative source indices.
+	source := from - 1
+	for headers[source] == nil {
+		source--
 	}
-	groupID := ""
+	m := GroupMove{ID: rows[from].ID, FromGroup: headers[source].id, From: from - source - 1}
+	var target *groupHeaderMeta
 	index := 0
 	for i := 0; i <= to; i++ {
-		it := rows[movedRowIndex(i, from, to)]
-		if isGroupHeader(it) {
-			groupID = strings.TrimPrefix(it.ID, "\x00group:")
+		src := movedRowIndex(i, from, to)
+		if h := headers[src]; h != nil {
+			target = h
 			index = 0
 			continue
 		}
-		if it.ID == m.ID {
-			m.ToGroup = groupID
+		if src == from {
+			m.ToGroup = target.id
 			m.To = index
 			break
 		}
@@ -308,10 +309,8 @@ func groupIntent(groups []Group, rows []Item, from, to int, canMove func(GroupMo
 	if m.ToGroup == "" || (m.FromGroup == m.ToGroup && m.From == m.To) {
 		return GroupMove{}, false
 	}
-	for _, g := range groups {
-		if g.ID == m.ToGroup && g.RejectIncoming && m.FromGroup != m.ToGroup {
-			return GroupMove{}, false
-		}
+	if target.rejectIncoming && m.FromGroup != m.ToGroup {
+		return GroupMove{}, false
 	}
 	if canMove != nil && !canMove(m) {
 		return GroupMove{}, false
@@ -323,10 +322,7 @@ func groupIntent(groups []Group, rows []Item, from, to int, canMove func(GroupMo
 // Invalid or stale intents return unchanged copied slices. Item values and
 // callback closures are shallow-copied; host-owned objects remain authoritative.
 func ApplyGroupMove(groups []Group, m GroupMove) []Group {
-	out := slices.Clone(groups)
-	for i := range out {
-		out[i].Items = slices.Clone(out[i].Items)
-	}
+	out := cloneGroups(groups)
 	_, _, _, _, valid := groupRows(groups)
 	if !valid {
 		return out
@@ -376,11 +372,7 @@ func MoveToGroup(groups []Group, id, targetGroupID string, toIndex int) []Group 
 		}
 	}
 	if fromGroup == "" || fromIdx < 0 || targetLen < 0 {
-		out := slices.Clone(groups)
-		for i := range out {
-			out[i].Items = slices.Clone(out[i].Items)
-		}
-		return out
+		return cloneGroups(groups)
 	}
 	to := toIndex
 	if fromGroup == targetGroupID {
@@ -388,11 +380,7 @@ func MoveToGroup(groups []Group, id, targetGroupID string, toIndex int) []Group 
 			to = max(0, targetLen-1)
 		}
 		if to == fromIdx {
-			out := slices.Clone(groups)
-			for i := range out {
-				out[i].Items = slices.Clone(out[i].Items)
-			}
-			return out
+			return cloneGroups(groups)
 		}
 	} else if to < 0 || to > targetLen {
 		to = targetLen
@@ -406,7 +394,13 @@ func MoveToGroup(groups []Group, id, targetGroupID string, toIndex int) []Group 
 	})
 }
 
-func isGroupHeader(item Item) bool { return strings.HasPrefix(item.ID, "\x00group:") }
+func cloneGroups(groups []Group) []Group {
+	out := slices.Clone(groups)
+	for i := range out {
+		out[i].Items = slices.Clone(out[i].Items)
+	}
+	return out
+}
 
 // movedRowIndex maps a visual slot back to its source without copying Item values.
 func movedRowIndex(i, from, to int) int {

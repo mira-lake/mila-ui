@@ -13,7 +13,7 @@ type cascadeChoiceKey struct{ Field, Option string }
 
 // cascadingPopup delegates hover, pointer ownership, menu dismissal and keyboard
 // levels to the native menu. Its parent stays visible while a value panel opens.
-func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, o Options, l Labels, selectValue func(Field, string)) {
+func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, o Options, l Labels, selectValue func(Field, facetRow)) {
 	style := func(panel ui.Element, width float32) {
 		_, h := c.Size()
 		surface.StylePopover(c, panel).Width(width).MaxHeight(min(float32(320), h*.55)).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachEdgeMargin(12).FocusRing(false)
@@ -22,11 +22,6 @@ func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui
 			// the overlay root. Keep the entrance without an unowned exit copy.
 			panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, Scale: .98}}).AttachedOrigin()
 		}
-	}
-	header := func(text string) {
-		ui.Row(c).FillWidth().Padding(4, 8, 6, 8).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(pal.menuDivider).Children(func() {
-			ui.Text(c, text).FontSize(11.5).FontWeight(500).TextColor(pal.menuHeaderInk).SingleLine()
-		})
 	}
 	m.Popup(func(panel ui.Element) {
 		style(panel, 248)
@@ -37,7 +32,7 @@ func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui
 		} else {
 			panel.AttachTo(m.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		}
-		header(l.Add)
+		facetMenuHeader(c, pal, l.Add)
 		for _, f := range fields {
 			c.Key(f.ID)
 			hint, disabled := fieldHint(c, f, conditions)
@@ -57,11 +52,10 @@ func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui
 				current, _ := fieldCondition(conditions, f.ID)
 				for _, v := range f.Options {
 					c.Key(cascadeChoiceKey{f.ID, v.ID})
-					checked := len(current.Values) == 1 && current.Values[0] == v.ID
-					leafDisabled := disabled || v.Disabled || o.Disabled || o.OnChange == nil
-					leaf := m.RadioItem(checked).Disabled(leafDisabled).Description(v.ID)
-					cascadeRow(c, pal, leaf, v.Label, v.Hint, v.Icon, false, checked, leafDisabled)
-					leaf.OnClick(func() { selectValue(f, v.ID) })
+					row := valueRow(v, current, itemDisabled || o.OnChange == nil)
+					leaf := m.RadioItem(row.selected).Disabled(row.disabled).Description(row.id)
+					cascadeRow(c, pal, leaf, row.label, row.hint, row.icon, false, row.selected, row.disabled)
+					leaf.OnClick(func() { selectValue(f, row) })
 				}
 			})
 		}

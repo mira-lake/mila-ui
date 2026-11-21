@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -77,6 +78,7 @@ type facetMotionKey struct{ Owner *State }
 // date and multi-value conditions remain visible/removable without conversion.
 // Key before calling; keep one stable State per mounted instance.
 func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o Options) ui.Element {
+	wasOpen := s.open
 	s.sync(o.Scope, o.Revision, conditions)
 	width, _ := c.Size()
 	// Resize commits toolbar bounds after this build. Follow once so responsive
@@ -91,10 +93,10 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	}
 	if s.menuStyle != menuStyle {
 		s.open, s.field, s.menuStyle = false, "", menuStyle
-		s.stage++
+		s.focusAdd = s.focusAdd || wasOpen
 	}
 	addDisabled := o.Disabled || len(fields) == 0
-	if addDisabled {
+	if addDisabled || c.WindowHidden() {
 		s.open = false
 	}
 	cascade := menuStyle == CascadingMenu
@@ -108,17 +110,26 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		s.announcement = announcement
 		o.OnChange(next)
 	}
+	chooseValue := func(f Field, row facetRow) {
+		if next, ok := s.selectValue(conditions, f, row.id); ok {
+			emit(next, f.Label+": "+row.label)
+		}
+	}
 	t := c.Theme()
 	pal := resolveFilterPalette(t)
 	root := ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 8).Radius(theme.RadiusPanel).Background(pal.barBg).Border(1, pal.barBorder).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
+	mount.Bind(c, root, "filter-mount", s, func(s *State) { *s = State{} })
 	narrow := o.Stacked || (root.Bounds().W > 0 && root.Bounds().W < 520)
 	if narrow {
 		root.Column().Gap(8).Padding(8, 10).AlignItems(ui.Stretch)
 	} else {
 		root.AlignItems(ui.Center)
 	}
-	problems := make([]*conditionIssue, len(conditions))
+	var problems []*conditionIssue
 	validateConditions(fields, conditions, func(index int, issue *conditionIssue) {
+		if problems == nil {
+			problems = make([]*conditionIssue, len(conditions))
+		}
 		problems[index] = issue
 	})
 	var add, focusRemove ui.Element
@@ -148,7 +159,10 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}
 				description := f.Label + " · " + valueSummary(f, v, "")
 				value := valueSummary(f, v, localizedIssue(c, issueUnavailableValue))
-				problem := problems[i]
+				var problem *conditionIssue
+				if problems != nil {
+					problem = problems[i]
+				}
 				invalid := problem != nil
 				if invalid {
 					description = localizedIssue(c, problem) + ": " + description
@@ -298,12 +312,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	}
 	if cascade {
 		if !addDisabled {
-			cascadingPopup(c, pal, cascadeMenu, root, narrow, conditions, fields, o, l, func(f Field, id string) {
-				if next, ok := s.selectValue(conditions, f, id); ok {
-					current, _ := fieldCondition(next, f.ID)
-					emit(next, f.Label+": "+valueSummary(f, current, localizedIssue(c, issueUnavailableValue)))
-				}
-			})
+			cascadingPopup(c, pal, cascadeMenu, root, narrow, conditions, fields, o, l, chooseValue)
 		}
 		return root
 	}
@@ -345,9 +354,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		title := l.Field
 		listState, active := &s.fieldsList, &s.fieldIndex
 		if s.field == "" {
-			ui.Row(c).FillWidth().Padding(4, 8, 6, 8).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(pal.menuDivider).Children(func() {
-				ui.Text(c, l.Add).FontSize(11.5).FontWeight(500).TextColor(pal.menuHeaderInk).SingleLine()
-			})
+			facetMenuHeader(c, pal, l.Add)
 			for _, f := range fields {
 				hint, disabled := fieldHint(c, f, conditions)
 				rows = append(rows, facetRow{id: f.ID, label: f.Label, hint: hint, icon: f.Icon, disabled: disabled})
@@ -377,7 +384,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			_, disabled := fieldHint(c, f, conditions)
 			current, _ := fieldCondition(conditions, f.ID)
 			for _, v := range f.Options {
-				rows = append(rows, facetRow{id: v.ID, label: v.Label, hint: v.Hint, icon: v.Icon, selected: len(current.Values) == 1 && current.Values[0] == v.ID, disabled: disabled || v.Disabled || o.Disabled || o.OnChange == nil})
+				rows = append(rows, valueRow(v, current, disabled || o.Disabled || o.OnChange == nil))
 			}
 		}
 		choose := func(index int) {
@@ -393,11 +400,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			if !ok {
 				return
 			}
-			out, ok := s.selectValue(conditions, f, r.id)
-			if !ok {
-				return
-			}
-			emit(out, f.Label+": "+r.label)
+			chooseValue(f, r)
 		}
 		reconcileActive(rows, active)
 		if s.lastItem {
@@ -577,6 +580,20 @@ type facetRow struct {
 	id, label, hint    string
 	icon               *ui.SVG
 	disabled, selected bool
+}
+
+func valueRow(v Option, current Condition, disabled bool) facetRow {
+	return facetRow{
+		id: v.ID, label: v.Label, hint: v.Hint, icon: v.Icon,
+		selected: len(current.Values) == 1 && current.Values[0] == v.ID,
+		disabled: disabled || v.Disabled,
+	}
+}
+
+func facetMenuHeader(c *ui.Context, pal filterPalette, text string) {
+	ui.Row(c).FillWidth().Padding(4, 8, 6, 8).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(pal.menuDivider).Children(func() {
+		ui.Text(c, text).FontSize(11.5).FontWeight(500).TextColor(pal.menuHeaderInk).SingleLine()
+	})
 }
 
 func firstEnabled(rows []facetRow) int {

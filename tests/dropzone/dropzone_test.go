@@ -705,3 +705,186 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 		t.Fatal("refusal shake animation must settle completely with zero lingering frame requests")
 	}
 }
+
+func TestDropzoneKeepsFallbackStateAcrossFrames(t *testing.T) {
+	path := writeTempFile(t, t.TempDir(), "notes.txt", []byte("notes"))
+	mounted := true
+	var changes [][]dropzone.Item
+	tt := ui.NewTester(func(c *ui.Context) {
+		if mounted {
+			dropzone.View(c.Key("files"), nil, dropzone.Options{
+				Label: "Attachments", ReduceMotion: true,
+				OnChange: func(items []dropzone.Item) { changes = append(changes, items) },
+			})
+		}
+	}, 640, 480)
+	tt.SetLocale("en")
+	prompt, ok := tt.AccessByRole(ui.RoleButton, "Attachments")
+	if !ok || !tt.DropFiles(prompt.Bounds.X+prompt.Bounds.W/2, prompt.Bounds.Y+prompt.Bounds.H/2, path) {
+		t.Fatal("fallback prompt did not accept the drop")
+	}
+	deadline := time.Now().Add(time.Second)
+	for len(changes) == 0 && time.Now().Before(deadline) {
+		tt.Frame()
+		time.Sleep(time.Millisecond)
+	}
+	if len(changes) != 1 || len(changes[0]) != 1 || !tt.HasText("notes.txt") {
+		t.Fatalf("next frame did not adopt the fallback selection: %v", changes)
+	}
+	mounted = false
+	tt.Frame()
+	mounted = true
+	tt.Frame()
+	if tt.HasText("notes.txt") {
+		t.Fatal("remount retained the previous fallback selection")
+	}
+}
+
+func TestClosedDropzoneCannotOpenPickerOrAcceptDrop(t *testing.T) {
+	s := dropzone.NewState()
+	picks := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		dropzone.View(c, s, dropzone.Options{
+			Label: "Attachments", ReduceMotion: true,
+			OnPickFiles: func(dropzone.PickerRequest) { picks++ },
+		})
+	}, 640, 480)
+	s.Close()
+	tt.Frame()
+	prompt, ok := tt.AccessByRole(ui.RoleButton, "Attachments")
+	if !ok {
+		t.Fatal("closed dropzone prompt missing")
+	}
+	x, y := prompt.Bounds.X+prompt.Bounds.W/2, prompt.Bounds.Y+prompt.Bounds.H/2
+	tt.ClickAt(x, y)
+	if !prompt.Disabled || picks != 0 || tt.DropFiles(x, y, "notes.txt") {
+		t.Fatalf("closed dropzone remained interactive: disabled=%v picks=%d", prompt.Disabled, picks)
+	}
+}
+
+func TestRemoveDeliversOriginalCallbackAfterReentrantClose(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	var removed []dropzone.Item
+	s.Configure(dropzone.Rules{
+		OnChange: func(items []dropzone.Item) {
+			if len(items) == 0 {
+				s.Close()
+			}
+		},
+		OnRemove: func(item dropzone.Item) { removed = append(removed, item) },
+	})
+	id := s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt", Data: []byte("notes")}})[0].ID
+	if !s.Remove(id) || len(removed) != 1 || removed[0].ID != id || string(removed[0].Data) != "notes" {
+		t.Fatalf("explicit removal lost its receipt after OnChange closed the state: %v", removed)
+	}
+}
+
+func TestInMemoryCandidateSizeUsesPayloadBytes(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	s.Configure(dropzone.Rules{
+		MaxSize: 3,
+		OnUpload: func(dropzone.Item, dropzone.UploadAttempt) func() {
+			t.Error("oversized in-memory attachment began uploading")
+			return nil
+		},
+	})
+	s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt", Data: []byte("notes")}})
+	items := s.Summaries()
+	if len(items) != 1 || items[0].Size != 5 || items[0].Status != dropzone.StatusFailed || items[0].Retryable {
+		t.Fatalf("in-memory size limit result = %+v", items)
+	}
+}
+
+func TestPathPreparationKeepsSignificantWhitespace(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	padded := " notes.txt"
+	writeTempFile(t, dir, "notes.txt", []byte("different file"))
+	writeTempFile(t, dir, padded, []byte("notes"))
+	candidates := dropzone.PreparePaths([]string{padded}, "en")
+	if len(candidates) != 1 || candidates[0].Path != padded || candidates[0].Size != 5 || candidates[0].ReadError != "" {
+		t.Fatalf("preparing %q selected a different file: %+v", padded, candidates)
+	}
+}
+
+func TestDropzoneStateReplacementAnnouncesNewSelection(t *testing.T) {
+	a, b := dropzone.NewState(), dropzone.NewState()
+	defer a.Close()
+	defer b.Close()
+	current := a
+	tt := ui.NewTester(func(c *ui.Context) {
+		dropzone.View(c.Key("files"), current, dropzone.Options{ReduceMotion: true})
+	}, 640, 480)
+	tt.SetLocale("en")
+	a.AddCandidates([]dropzone.Candidate{{Name: "first.txt"}})
+	tt.Frame()
+	if len(tt.Announcements()) != 1 {
+		t.Fatal("first State did not announce its selection")
+	}
+	b.AddCandidates([]dropzone.Candidate{{Name: "second.txt"}})
+	current = b
+	tt.Frame()
+	if got := tt.Announcements(); len(got) != 1 {
+		t.Fatalf("new State's first announcement was suppressed: %v", got)
+	}
+}
+
+func TestUploadRetryRestartsProgressAnimation(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	var attempt dropzone.UploadAttempt
+	tt := ui.NewTester(func(c *ui.Context) {
+		dropzone.View(c, s, dropzone.Options{OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() {
+			attempt = a
+			return nil
+		}})
+	}, 640, 480)
+	tt.SetLocale("en")
+	id := s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}})[0].ID
+	tt.Frame()
+	attempt.SetProgress(80)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if bar, ok := tt.AccessByRole(ui.RoleProgress, "Uploading notes.txt"); !ok || bar.Now != 80 {
+		t.Fatalf("first upload did not reach 80%%: %+v", bar)
+	}
+	// Host callbacks can fail and restart an attempt before a view rebuild.
+	if !attempt.Fail("Try again", true) || !s.Retry(id) || !attempt.SetProgress(10) {
+		t.Fatal("could not start the next upload attempt")
+	}
+	tt.Frame()
+	if bar, ok := tt.AccessByRole(ui.RoleProgress, "Uploading notes.txt"); !ok || bar.Now > 10 {
+		t.Fatalf("retry reused the prior attempt's progress: %+v", bar)
+	}
+	tt.Advance(time.Second)
+	if bar, ok := tt.AccessByRole(ui.RoleProgress, "Uploading notes.txt"); !ok || bar.Now != 10 {
+		t.Fatalf("retry did not settle at 10%%: %+v", bar)
+	}
+}
+
+func TestPickerAcceptWildcardOverridesOtherRules(t *testing.T) {
+	for _, accept := range []string{".pdf, */*, image/png", "*.ignored, *, .pdf"} {
+		t.Run(accept, func(t *testing.T) {
+			s := dropzone.NewState()
+			defer s.Close()
+			var request dropzone.PickerRequest
+			tt := ui.NewTester(func(c *ui.Context) {
+				dropzone.View(c, s, dropzone.Options{
+					Label: "Attachments", Accept: accept, ReduceMotion: true,
+					OnPickFiles: func(req dropzone.PickerRequest) { request = req },
+				})
+			}, 640, 480)
+			if err := tt.Click("Attachments"); err != nil {
+				t.Fatal(err)
+			}
+			if request.Accept != accept || len(request.Filter.Extensions) != 0 || len(request.Filter.MIMETypes) != 0 {
+				t.Fatalf("picker restricted a wildcard accept rule: %+v", request)
+			}
+			if added := s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}}); len(added) != 1 {
+				t.Fatal("validator did not accept a file permitted by the wildcard")
+			}
+		})
+	}
+}

@@ -184,41 +184,44 @@ func (a UploadAttempt) ItemID() string { return a.itemID }
 
 // Active reports whether this upload attempt still matches the live item and selection epoch.
 func (a UploadAttempt) Active() bool {
+	return a.activeItem() != nil
+}
+
+func (a UploadAttempt) activeItem() *Item {
 	s := a.state
 	if s == nil || s.closed || s.epoch != a.epoch {
-		return false
+		return nil
 	}
 	idx := s.indexOf(a.itemID)
 	if idx < 0 {
-		return false
+		return nil
 	}
 	it := &s.items[idx]
-	return it.attemptSeq == a.seq && it.Status == StatusUploading
+	if it.attemptSeq != a.seq || it.Status != StatusUploading {
+		return nil
+	}
+	return it
 }
 
 // SetProgress monotonically updates the item's upload percentage in [0, 100].
 // It returns false without mutating state if the attempt is no longer active.
 func (a UploadAttempt) SetProgress(percent float32) bool {
-	if !a.Active() {
+	it := a.activeItem()
+	if it == nil {
 		return false
 	}
-	idx := a.state.indexOf(a.itemID)
-	clamped := clampPercent(percent)
-	if clamped > a.state.items[idx].Progress {
-		a.state.items[idx].Progress = clamped
-	}
+	it.Progress = max(it.Progress, clampPercent(percent))
 	return true
 }
 
 // Complete marks the upload as StatusUploaded at 100% if this attempt is still active.
 func (a UploadAttempt) Complete() bool {
-	if !a.Active() {
+	it := a.activeItem()
+	if it == nil {
 		return false
 	}
 	s := a.state
-	idx := s.indexOf(a.itemID)
 	delete(s.cancels, a.itemID)
-	it := &s.items[idx]
 	it.Status = StatusUploaded
 	it.Progress = 100
 	it.Error = ""
@@ -229,13 +232,12 @@ func (a UploadAttempt) Complete() bool {
 
 // Fail marks the upload as StatusFailed with reason if this attempt is still active.
 func (a UploadAttempt) Fail(reason string, retryable bool) bool {
-	if !a.Active() {
+	it := a.activeItem()
+	if it == nil {
 		return false
 	}
 	s := a.state
-	idx := s.indexOf(a.itemID)
 	delete(s.cancels, a.itemID)
-	it := &s.items[idx]
 	msg := strings.TrimSpace(reason)
 	if msg == "" {
 		msg = s.msg("dropzoneFailedDefault", nil)
@@ -339,20 +341,19 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 	unreadableMsg := i18n.Catalog.Format(locale, "dropzoneUnreadable", nil)
 	candidates := make([]Candidate, 0, len(paths))
 	skippedDirs := 0
-	for _, raw := range paths {
+	for _, path := range paths {
 		if lease.canceled() {
 			break
 		}
-		cleaned := strings.TrimSpace(raw)
-		if cleaned == "" {
+		if path == "" {
 			continue
 		}
-		base := filepath.Base(cleaned)
-		info, err := os.Stat(cleaned)
+		base := filepath.Base(path)
+		info, err := os.Stat(path)
 		if err != nil {
 			candidates = append(candidates, Candidate{
 				Name:         base,
-				Path:         cleaned,
+				Path:         path,
 				MIMEType:     InferMIMEType(base),
 				Source:       SourcePath,
 				ReadError:    unreadableMsg,
@@ -369,13 +370,13 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 		if !lease.canceled() && MatchesAccept(rules.Accept, info.Name(), mime) &&
 			(rules.MaxSize <= 0 || info.Size() <= rules.MaxSize) &&
 			decodableBitmapExtension(info.Name(), mime) && info.Size() > 0 && info.Size() <= maxThumbnailDecodeBytes {
-			bmp = decodeFileBitmapReserved(cleaned, lease)
+			bmp = decodeFileBitmapReserved(path, lease)
 		}
 		candidates = append(candidates, Candidate{
 			Name:         info.Name(),
 			Size:         info.Size(),
 			MIMEType:     mime,
-			Path:         cleaned,
+			Path:         path,
 			Source:       SourcePath,
 			Thumbnail:    bmp,
 			ownedThumb:   bmp != nil,
@@ -503,13 +504,14 @@ func (s *State) Items() []Item {
 	}
 	out := make([]Item, len(s.items))
 	for i, it := range s.items {
-		cp := it
-		if len(it.Data) > 0 {
-			cp.Data = bytes.Clone(it.Data)
-		}
-		out[i] = cp
+		out[i] = cloneItem(it)
 	}
 	return out
+}
+
+func cloneItem(it Item) Item {
+	it.Data = bytes.Clone(it.Data)
+	return it
 }
 
 // ForEach visits every selected item in display order without allocating or cloning
@@ -668,7 +670,7 @@ func (s *State) AddPaths(paths []string) []Item {
 	if s == nil || s.closed || len(paths) == 0 {
 		return nil
 	}
-	cands, skippedDirs := preparePathsWithStats(paths, s.effectiveLocale(), Rules{}, nil)
+	cands, skippedDirs := preparePathsWithStats(paths, s.effectiveLocale(), s.rules, nil)
 	if len(cands) == 0 && skippedDirs > 0 {
 		s.SetError(s.msg("dropzoneFoldersUnsupported", nil))
 		return nil
@@ -706,7 +708,27 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		releasePreparedCandidates(incoming)
 		return nil
 	}
-	matching := make([]Candidate, 0, len(incoming))
+	single := s.rules.SingleFile
+	upload := s.rules.OnUpload
+	maxFiles := s.effectiveMaxFiles()
+	room := maxFiles
+	// Distinct paths or disk revisions stay distinct, as do in-memory items.
+	var diskFiles map[pathIdentity]struct{}
+	if !single {
+		room = max(0, maxFiles-len(s.items))
+		for _, it := range s.items {
+			if it.Path != "" {
+				if diskFiles == nil {
+					diskFiles = make(map[pathIdentity]struct{})
+				}
+				diskFiles[pathIdentity{it.Path, it.Size, it.modNano}] = struct{}{}
+			}
+		}
+	}
+	rejectedCount := 0
+	firstRejectedName := ""
+	overflow := false
+	added := make([]Item, 0, min(len(incoming), room))
 	for _, cand := range incoming {
 		name := strings.TrimSpace(cand.Name)
 		if name == "" && cand.Path != "" {
@@ -719,65 +741,34 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		if cand.MIMEType == "" {
 			cand.MIMEType = InferMIMEType(name)
 		}
-		if MatchesAccept(s.rules.Accept, cand.Name, cand.MIMEType) {
-			matching = append(matching, cand)
-		} else {
-			releaseCandidateThumb(&cand)
-		}
-	}
-
-	single := s.rules.SingleFile
-	upload := s.rules.OnUpload
-	maxFiles := s.effectiveMaxFiles()
-	var kept []Item
-	if !single {
-		kept = s.items
-	}
-
-	// Deduplicate only exact same OS path + size + mtime occurrences; identically named
-	// distinct files or repeated clipboard pastes retain distinct identities.
-	fresh := make([]Candidate, 0, len(matching))
-	for i, cand := range matching {
-		dupInBatch := false
-		for j := 0; j < i; j++ {
-			if samePathObject(matching[j], cand) {
-				dupInBatch = true
-				break
+		if !MatchesAccept(s.rules.Accept, cand.Name, cand.MIMEType) {
+			rejectedCount++
+			if rejectedCount == 1 {
+				firstRejectedName = cand.Name
 			}
-		}
-		if dupInBatch {
 			releaseCandidateThumb(&cand)
 			continue
 		}
-		dupInKept := false
-		for _, existing := range kept {
-			if sameExistingPathObject(existing, cand) {
-				dupInKept = true
-				break
-			}
+		if len(cand.Data) > 0 && cand.Path == "" {
+			cand.Size = int64(len(cand.Data))
 		}
-		if dupInKept {
+		cand.Size = max(0, cand.Size)
+		if cand.Path != "" {
+			key := pathIdentity{cand.Path, cand.Size, cand.modNano}
+			if _, duplicate := diskFiles[key]; duplicate {
+				releaseCandidateThumb(&cand)
+				continue
+			}
+			if diskFiles == nil {
+				diskFiles = make(map[pathIdentity]struct{})
+			}
+			diskFiles[key] = struct{}{}
+		}
+		if len(added) == room {
+			overflow = true
 			releaseCandidateThumb(&cand)
 			continue
 		}
-		fresh = append(fresh, cand)
-	}
-
-	room := 1
-	if !single {
-		room = max(0, maxFiles-len(kept))
-	}
-	limit := min(len(fresh), room)
-	for i := limit; i < len(fresh); i++ {
-		releaseCandidateThumb(&fresh[i])
-	}
-
-	added := make([]Item, 0, limit)
-	batchUsed := make(map[string]bool, limit)
-
-	for _, cand := range fresh[:limit] {
-		id := s.allocIDAvoiding(nil, batchUsed)
-		batchUsed[id] = true
 
 		source := cand.Source
 		if source == SourceInitial {
@@ -796,13 +787,16 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		}
 		cand.Data = dataCopy
 
-		thumb, owned := s.resolveThumbnail(cand)
+		tooLarge := s.rules.MaxSize > 0 && cand.Size > s.rules.MaxSize
+		unreadable := cand.ReadError != ""
+		thumb, owned := cand.Thumbnail, cand.ownedThumb
+		if !tooLarge && !unreadable {
+			thumb, owned = s.resolveThumbnail(cand)
+		}
 		if owned || s.ownedThumbs[thumb] > 0 {
 			s.retainThumbnail(thumb)
 		}
 
-		tooLarge := s.rules.MaxSize > 0 && cand.Size > s.rules.MaxSize
-		unreadable := cand.ReadError != ""
 		status := StatusNone
 		errReason := ""
 		retryable := true
@@ -819,9 +813,9 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		}
 
 		it := Item{
-			ID:        id,
+			ID:        s.allocIDAvoiding(nil, nil),
 			Name:      cand.Name,
-			Size:      max(0, cand.Size),
+			Size:      cand.Size,
 			MIMEType:  cand.MIMEType,
 			Source:    source,
 			Path:      cand.Path,
@@ -841,29 +835,21 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		added = append(added, it)
 	}
 
-	rejectedCount := len(incoming) - len(matching)
-	overflow := len(fresh) > len(added)
 	switch {
 	case rejectedCount > 0:
 		if rejectedCount == 1 && len(incoming) == 1 {
-			firstName := strings.TrimSpace(incoming[0].Name)
-			if firstName == "" && incoming[0].Path != "" {
-				firstName = filepath.Base(incoming[0].Path)
-			}
-			s.errText = s.msg("dropzoneTypeRejectedSingle", map[string]any{"name": firstName})
+			s.SetError(s.msg("dropzoneTypeRejectedSingle", map[string]any{"name": firstRejectedName}))
 		} else {
-			s.errText = s.msg("dropzoneTypeRejectedMany", nil)
+			s.SetError(s.msg("dropzoneTypeRejectedMany", nil))
 		}
-		s.shakeSeq++
 	case overflow:
 		if maxFiles == 1 {
-			s.errText = s.msg("dropzoneLimitExceededSingle", nil)
+			s.SetError(s.msg("dropzoneLimitExceededSingle", nil))
 		} else {
-			s.errText = s.msg("dropzoneLimitExceeded", map[string]any{"count": maxFiles})
+			s.SetError(s.msg("dropzoneLimitExceeded", map[string]any{"count": maxFiles}))
 		}
-		s.shakeSeq++
 	default:
-		s.errText = ""
+		s.ClearError()
 	}
 
 	if len(added) == 0 {
@@ -923,11 +909,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 
 	out := make([]Item, len(added))
 	for i, it := range added {
-		cp := it
-		if len(it.Data) > 0 {
-			cp.Data = bytes.Clone(it.Data)
-		}
-		out[i] = cp
+		out[i] = cloneItem(it)
 	}
 	return out
 }
@@ -944,6 +926,7 @@ func (s *State) Remove(id string) bool {
 		return false
 	}
 	removed := s.items[idx]
+	onRemove := s.rules.OnRemove
 	cancel := s.cancels[id]
 	delete(s.cancels, id)
 	s.releaseOwnedThumb(removed.Thumbnail)
@@ -973,9 +956,8 @@ func (s *State) Remove(id string) bool {
 		cancel()
 	}
 	s.notifyChange()
-	if s.rules.OnRemove != nil {
-		removed.Data = bytes.Clone(removed.Data)
-		s.rules.OnRemove(removed)
+	if onRemove != nil {
+		onRemove(cloneItem(removed))
 	}
 	return true
 }
@@ -1137,10 +1119,7 @@ func (s *State) beginUpload(id string, upload UploadHandler, notifyStart bool) {
 	it.Error = ""
 	seq := it.attemptSeq
 	epoch := s.epoch
-	snapshot := *it
-	if len(it.Data) > 0 {
-		snapshot.Data = bytes.Clone(it.Data)
-	}
+	snapshot := cloneItem(*it)
 	attempt := UploadAttempt{
 		state:  s,
 		itemID: id,
@@ -1430,12 +1409,10 @@ func (s *State) msg(key string, args map[string]any) string {
 	return i18n.Catalog.Format(s.effectiveLocale(), key, args)
 }
 
-func samePathObject(a, b Candidate) bool {
-	return a.Path != "" && b.Path != "" && a.Path == b.Path && a.Size == b.Size && a.modNano == b.modNano
-}
-
-func sameExistingPathObject(existing Item, cand Candidate) bool {
-	return existing.Path != "" && cand.Path != "" && existing.Path == cand.Path && existing.Size == cand.Size && existing.modNano == cand.modNano
+type pathIdentity struct {
+	path    string
+	size    int64
+	modNano int64
 }
 
 func clampPercent(v float32) float32 {

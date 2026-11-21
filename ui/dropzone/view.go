@@ -79,15 +79,23 @@ type rowHandles struct {
 	entered   bool
 	filled100 bool
 	seenPhase Status
+	attempt   uint64
 }
+
+type fileRowKey struct {
+	owner *State
+	id    string
+}
+
+type fileCopyKey struct{ attempt uint64 }
 
 type viewLocal struct {
 	pool            *handlepool.Pool
-	root            ui.Handle
-	zone            ui.Handle
+	owner           *State
+	fallback        *State
 	trigger         ui.Handle
-	list            ui.Handle
 	rows            map[string]*rowHandles
+	itemsGen        uint64
 	dashPath        ui.Path
 	hovered         bool
 	focusInside     bool
@@ -97,15 +105,46 @@ type viewLocal struct {
 
 // Close returns view and row handles when the dropzone unmounts.
 func (l *viewLocal) Close() error {
+	l.resetRows()
+	l.pool.Put(l.trigger)
+	if l.fallback != nil {
+		l.fallback.Close()
+	}
+	return nil
+}
+
+func (l *viewLocal) resetRows() {
 	for _, row := range l.rows {
 		l.pool.Put(row.retry)
 		l.pool.Put(row.remove)
 	}
-	l.pool.Put(l.root)
-	l.pool.Put(l.zone)
-	l.pool.Put(l.trigger)
-	l.pool.Put(l.list)
-	return nil
+	clear(l.rows)
+}
+
+func (l *viewLocal) syncRows(s *State) {
+	if l.owner != s {
+		l.resetRows()
+		l.owner = s
+		l.seenAnnounceSeq = 0
+	}
+	if l.itemsGen == s.itemsGen {
+		return
+	}
+	l.itemsGen = s.itemsGen
+	if len(l.rows) == 0 {
+		return
+	}
+	active := make(map[string]struct{}, len(s.items))
+	for _, item := range s.items {
+		active[item.ID] = struct{}{}
+	}
+	for id, row := range l.rows {
+		if _, ok := active[id]; !ok {
+			l.pool.Put(row.retry)
+			l.pool.Put(row.remove)
+			delete(l.rows, id)
+		}
+	}
 }
 
 const (
@@ -133,7 +172,11 @@ var (
 
 // FileIcon returns the semantic icon SVG corresponding to name and mimeType.
 func FileIcon(name, mimeType string) *ui.SVG {
-	switch ClassifyFile(name, mimeType) {
+	return categoryIcon(ClassifyFile(name, mimeType))
+}
+
+func categoryIcon(category FileCategory) *ui.SVG {
+	switch category {
 	case CategoryImage:
 		return icons.FileImage()
 	case CategoryVideo:
@@ -151,11 +194,29 @@ func FileIcon(name, mimeType string) *ui.SVG {
 
 // View renders a FileDropzone bound to s with options o.
 // Set c.Key before calling when multiple dropzones can appear under the same parent.
+// If s is nil, the view owns its state for the lifetime of the mounted element.
 func View(c *ui.Context, s *State, o Options) ui.Element {
+	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleGroup)
+	local := ui.Local(root, "dropzone-local", func() viewLocal {
+		p := handlepool.For(c)
+		return viewLocal{
+			pool:        p,
+			trigger:     p.Take(),
+			rows:        make(map[string]*rowHandles),
+			pointerNorm: [2]float32{0.5, 0.35},
+		}
+	})
 	if s == nil {
-		s = NewState()
+		if local.fallback == nil {
+			local.fallback = NewState()
+		}
+		s = local.fallback
+	} else if local.fallback != nil {
+		local.fallback.Close()
+		local.fallback = nil
 	}
 	s.Sync(c, o)
+	o.Disabled = o.Disabled || s.closed
 
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
@@ -195,22 +256,9 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 	}
 
-	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleGroup).Label(label).Disabled(o.Disabled)
-	local := ui.Local(root, "dropzone-local", func() viewLocal {
-		p := handlepool.For(c)
-		return viewLocal{
-			pool:        p,
-			root:        p.Take(),
-			zone:        p.Take(),
-			trigger:     p.Take(),
-			list:        p.Take(),
-			rows:        make(map[string]*rowHandles),
-			pointerNorm: [2]float32{0.5, 0.35},
-		}
-	})
-	root.Bind(&local.root)
+	root.Label(label).Disabled(o.Disabled)
 
-	wasFocusInside := local.focusInside || local.root.FocusWithin(c)
+	wasFocusInside := local.focusInside || root.FocusWithin()
 	wasHovered := local.hovered
 
 	// Paste works while hovered or focused inside the dropzone, and never intercepts
@@ -223,27 +271,13 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	compact := o.CompactAt > 0 && len(s.items) >= o.CompactAt
 	rowsInside := inside && len(s.items) > 0
 
-	// Prune stale row handle entries for items no longer in s.items.
-	if len(local.rows) > 0 {
-		activeIDs := make(map[string]bool, len(s.items))
-		for _, it := range s.items {
-			activeIDs[it.ID] = true
-		}
-		for id, row := range local.rows {
-			if !activeIDs[id] {
-				local.pool.Put(row.retry)
-				local.pool.Put(row.remove)
-				delete(local.rows, id)
-			}
-		}
-	}
+	local.syncRows(s)
 
 	var zoneHoveredNow bool
 
 	root.Children(func() {
 		c.Key("zone")
 		zone := ui.Column(c).FillWidth().MinWidth(0)
-		zone.Bind(&local.zone)
 
 		dragging := !o.Disabled && zone.FileDragOver()
 		zoneHoveredNow = zone.Hovered()
@@ -275,7 +309,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 
 		if px, py, ok := zone.PointerPosition(); ok {
-			zb := local.zone.Bounds(c)
+			zb := zone.Bounds()
 			if zb.W > 0 && zb.H > 0 {
 				local.pointerNorm = [2]float32{
 					clamp01(px / zb.W),
@@ -339,7 +373,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			btn.Label(heading)
 
 			btn.OnClick(func() {
-				if o.Disabled {
+				if s.closed {
 					return
 				}
 				if o.OnPickFiles != nil {
@@ -462,7 +496,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			strokePerimeterDashed(pt, &local.dashPath, inset, strokeRad, dragGlow, strokeCol)
 		})
 
-		if errMsg := s.Error(); errMsg != "" {
+		if errMsg := s.Error(); errMsg != "" && !s.closed {
 			c.Key("error-row")
 			ui.Row(c).FillWidth().MinWidth(0).Padding(10, 2, 0, 2).Gap(6).
 				AlignItems(ui.Start).Role(ui.RoleAlert).Children(func() {
@@ -479,13 +513,13 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			renderFileList(c, s, o, local, false, reduced, rtl, t, p, accent)
 		}
 
-		if ann := s.Announcement(); ann != "" {
+		if ann := s.Announcement(); ann != "" && !s.closed {
 			c.Key("live-status")
 			ui.Box(c).Size(1, 1).Clip().Opacity(0).Role(ui.RoleStatus).Label(ann)
 		}
 	})
 
-	if s.announceSeq > local.seenAnnounceSeq {
+	if !s.closed && s.announceSeq > local.seenAnnounceSeq {
 		local.seenAnnounceSeq = s.announceSeq
 		if ann := s.Announcement(); ann != "" {
 			c.Announce(ann)
@@ -502,7 +536,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		toPrompt := s.pendingFocusPrompt
 		s.pendingFocusID = ""
 		s.pendingFocusPrompt = false
-		if wasFocusInside || nowFocusInside {
+		if !o.Disabled && (wasFocusInside || nowFocusInside) {
 			if toPrompt {
 				local.trigger.Focus(c)
 			} else if rh, ok := local.rows[targetID]; ok {
@@ -698,9 +732,7 @@ func renderFileList(
 	list := ui.Column(c).FillWidth().MinWidth(0).
 		Padding(padTop, padHoriz, padBot, padHoriz).
 		Role(ui.RoleList).Label(i18n.Text(c, "dropzoneFilesList", nil))
-	list.Bind(&local.list)
-
-	listW := local.list.Bounds(c).W
+	listW := list.Bounds().W
 	if listW <= 0 {
 		winW, _ := c.Size()
 		listW = winW
@@ -708,15 +740,10 @@ func renderFileList(
 	narrowRetry := listW > 0 && listW <= 440
 	hideLeading := listW > 0 && listW <= 300
 
-	ids := make([]string, len(s.items))
-	for i := range s.items {
-		ids[i] = s.items[i].ID
-	}
-
 	var (
-		pendingRemoveID  string
-		pendingFocusRow  = -1
-		pendingFocusKind string
+		pendingRemoveID string
+		pendingFocusRow = -1
+		preferRetry     bool
 	)
 
 	list.Children(func() {
@@ -732,17 +759,18 @@ func renderFileList(
 				}
 				local.rows[itemID] = rh
 			}
-			if rh.seenPhase != item.Status {
+			if rh.seenPhase != item.Status || rh.attempt != item.attemptSeq {
 				rh.seenPhase = item.Status
+				rh.attempt = item.attemptSeq
 				if item.Status == StatusUploading {
 					rh.filled100 = false
 				}
 			}
 
-			c.Key(itemID)
+			c.Key(fileRowKey{s, itemID})
 			renderFileRow(
-				c, s, o, item, rh, rowIdx, len(ids),
-				&pendingRemoveID, &pendingFocusRow, &pendingFocusKind,
+				c, s, o, item, rh, rowIdx, len(s.items),
+				&pendingRemoveID, &pendingFocusRow, &preferRetry,
 				inside, narrowRetry, hideLeading, reduced, rtl,
 				t, p, accent,
 			)
@@ -752,9 +780,9 @@ func renderFileList(
 	if pendingRemoveID != "" {
 		s.Remove(pendingRemoveID)
 		c.After(0)
-	} else if pendingFocusRow >= 0 && pendingFocusRow < len(ids) {
-		if targetHandles := local.rows[ids[pendingFocusRow]]; targetHandles != nil {
-			if pendingFocusKind == "retry" && targetHandles.hasRetry {
+	} else if pendingFocusRow >= 0 && pendingFocusRow < len(s.items) {
+		if targetHandles := local.rows[s.items[pendingFocusRow].ID]; targetHandles != nil {
+			if preferRetry && targetHandles.hasRetry {
 				targetHandles.retry.Focus(c)
 			} else {
 				targetHandles.remove.Focus(c)
@@ -774,7 +802,7 @@ func renderFileRow(
 	totalRows int,
 	pendingRemoveID *string,
 	pendingFocusRow *int,
-	pendingFocusKind *string,
+	preferRetry *bool,
 	inside, narrowRetry, hideLeading, reduced, rtl bool,
 	t *ui.Theme,
 	p theme.Palette,
@@ -859,36 +887,31 @@ func renderFileRow(
 					})
 				} else {
 					ui.Box(c).Size(40, 40).Shrink(0).Center().Children(func() {
-						ui.Icon(c, FileIcon(item.Name, item.MIMEType)).Size(20, 20).TextColor(p.Secondary).AccessHidden(true)
+						ui.Icon(c, categoryIcon(item.category)).Size(20, 20).TextColor(p.Secondary).AccessHidden(true)
 					})
 				}
 			}
 
-			targetPct := clampPercent(item.Progress)
-			if item.Status == StatusUploaded {
-				targetPct = 100
-			}
-			shownPct := targetPct
-			if (item.Status == StatusUploading || (item.Status == StatusUploaded && !rh.filled100)) && !reduced {
-				if item.Status == StatusUploading && targetPct == 0 {
-					shownPct = 0
-				} else {
-					shownPct = card.AnimateTo("progress", targetPct, smoothSpring)
-				}
-				if item.Status == StatusUploaded && shownPct >= 99.5 {
-					rh.filled100 = true
-				}
-			} else if item.Status == StatusUploaded {
-				rh.filled100 = true
-			}
-
+			// Upload retries get a fresh motion channel without remounting
+			// the row or its focusable actions.
+			fileCopy := ui.Column(c.Key(fileCopyKey{item.attemptSeq})).Grow(1).MinWidth(0).Gap(2)
 			phase := item.Status
-			if item.Status == StatusUploaded && !rh.filled100 && !reduced {
-				phase = StatusUploading
+			shownPct := clampPercent(item.Progress)
+			if phase == StatusUploading && !reduced {
+				shownPct = fileCopy.AnimateTo("progress", shownPct, smoothSpring)
+			}
+			if phase == StatusUploaded && !rh.filled100 {
+				shownPct = 100
+				if !reduced {
+					shownPct = fileCopy.AnimateTo("progress", shownPct, smoothSpring)
+				}
+				rh.filled100 = shownPct >= 99.5
+				if !rh.filled100 {
+					phase = StatusUploading
+				}
 			}
 
-			c.Key("copy")
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			fileCopy.Children(func() {
 				ui.Text(c, itemName).FontSize(theme.FontBody).FontWeight(500).
 					TextColor(t.Text).SingleLine().Ellipsis("\u2026").Tooltip(itemName)
 
@@ -1000,22 +1023,16 @@ func renderFileRow(
 			})
 		})
 		if !o.Disabled && *pendingRemoveID == "" && *pendingFocusRow < 0 {
-			if card.Shortcut(0, ui.KeyDelete) || card.Shortcut(0, ui.KeyBackspace) {
+			switch {
+			case card.Shortcut(0, ui.KeyDelete), card.Shortcut(0, ui.KeyBackspace):
 				*pendingRemoveID = itemID
-			} else if card.Shortcut(0, ui.KeyUp) && rowIdx > 0 {
+			case card.Shortcut(0, ui.KeyUp) && rowIdx > 0:
 				*pendingFocusRow = rowIdx - 1
-				if rh.retry.Focused(c) {
-					*pendingFocusKind = "retry"
-				} else {
-					*pendingFocusKind = "remove"
-				}
-			} else if card.Shortcut(0, ui.KeyDown) && rowIdx+1 < totalRows {
+			case card.Shortcut(0, ui.KeyDown) && rowIdx+1 < totalRows:
 				*pendingFocusRow = rowIdx + 1
-				if rh.retry.Focused(c) {
-					*pendingFocusKind = "retry"
-				} else {
-					*pendingFocusKind = "remove"
-				}
+			}
+			if *pendingFocusRow >= 0 {
+				*preferRetry = rh.retry.Focused(c)
 			}
 		}
 	})

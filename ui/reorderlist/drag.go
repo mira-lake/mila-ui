@@ -82,7 +82,6 @@ type dragState struct {
 	maxTravel        float32
 	grabOffsetY      float32
 	dragVisualY      float32
-	lastVelocityY    float32
 	lifted           bool
 	canceled         bool
 	fromSurface      bool
@@ -119,9 +118,24 @@ func (d *dragState) resetActive() {
 	d.rawDX = 0
 	d.rawDY = 0
 	d.maxTravel = 0
-	d.lastVelocityY = 0
 	d.slots = nil
 	d.lastAutoScroll = time.Time{}
+}
+
+func (d *dragState) cancelActive() {
+	d.canceled = true
+	d.lifted = false
+	d.disallowedTarget = false
+	d.disallowedSlot = -1
+	d.lastAutoScroll = time.Time{}
+}
+
+func (d *dragState) clearCommit() {
+	d.awaitCommitID = ""
+	d.awaitSlots = nil
+	d.awaitVisualYs = nil
+	d.awaitVelocity = 0
+	d.awaitKeyboard = false
 }
 
 func (d *dragState) resetAll() {
@@ -139,6 +153,26 @@ func (d *dragState) setSettle(id string, sp settlePose) {
 	d.settles[id] = sp
 }
 
+func (d *dragState) lift() {
+	d.lifted = true
+	delete(d.settles, d.pressID)
+	d.settleDeclined = false
+	d.dropGlowID = ""
+}
+
+func (d *dragState) updateLanding(from int, pointerY float32, config listConfig) {
+	minY, maxBottom := rowSlotsSpan(d.slots)
+	h := d.slots[from].h
+	d.dragVisualY = max(minY-4, min(pointerY-d.grabOffsetY, maxBottom-h+4))
+	target, rawTarget, disallowed := allowedLandingSlot(d.slots, from, d.toIndex, d.dragVisualY, config.normalizeTarget, config.allowMove)
+	d.fromIndex, d.toIndex = from, target
+	d.disallowedTarget = disallowed
+	d.disallowedSlot = -1
+	if disallowed {
+		d.disallowedSlot = rawTarget
+	}
+}
+
 func surfaceMetrics(s Surface) (topPad, gap float32) {
 	if s == SurfaceInset || s == SurfaceFlush {
 		return 0, 0
@@ -146,8 +180,8 @@ func surfaceMetrics(s Surface) (topPad, gap float32) {
 	return trayPad, rowGap
 }
 
-func fallbackRowHeight(item Item, compact, grouped bool) float32 {
-	if grouped && isGroupHeader(item) {
+func fallbackRowHeight(compact, header bool) float32 {
+	if header {
 		return groupHeaderMinHeight
 	}
 	if compact {
@@ -166,7 +200,7 @@ func snapshotIDs(items []Item) []string {
 
 func currentGestureSnapshot(items []Item, config listConfig) []string {
 	if len(config.fullSnapshot) > 0 {
-		return config.fullSnapshot
+		return slices.Clone(config.fullSnapshot)
 	}
 	return snapshotIDs(items)
 }
@@ -314,11 +348,7 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bo
 	slots := d.awaitSlots
 	oldVisualYs := d.awaitVisualYs
 	wasKeyboard := d.awaitKeyboard
-	d.awaitCommitID = ""
-	d.awaitSlots = nil
-	d.awaitVisualYs = nil
-	d.awaitVelocity = 0
-	d.awaitKeyboard = false
+	d.clearCommit()
 	state.clearIdleGeometry()
 
 	movedTo := itemIndexByID(items, committedID)
@@ -353,10 +383,10 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bo
 		}
 		newYByID := make(map[string]float32, len(items))
 		cursor := topPad
-		for _, it := range items {
+		for i, it := range items {
 			h := heightByID[it.ID]
 			if h <= 0 {
-				h = fallbackRowHeight(it, o.Compact, config.grouped)
+				h = fallbackRowHeight(o.Compact, config.grouped && config.headers[i] != nil)
 			}
 			newYByID[it.ID] = cursor
 			cursor += h + gap
@@ -453,7 +483,7 @@ func detectHostPermutationFLIP(state *State, list ui.Element, rows []ui.Element,
 		b := rows[i].Bounds()
 		h := b.H
 		if h <= 0 {
-			h = fallbackRowHeight(it, o.Compact, config.grouped)
+			h = fallbackRowHeight(o.Compact, config.grouped && config.headers[i] != nil)
 		}
 		if b.H > 0 {
 			oldY := b.Y - lb.Y
@@ -478,9 +508,6 @@ func previewVisualOrder(d *dragState, count int) (active bool, from, to int) {
 	if d.lifted && !d.canceled && d.fromIndex >= 0 && d.fromIndex < count && d.toIndex >= 0 && d.toIndex < count {
 		return true, d.fromIndex, d.toIndex
 	}
-	if d.awaitCommitID != "" && !d.awaitKeyboard && d.awaitCommitFrom >= 0 && d.awaitCommitFrom < count && d.awaitCommitTo >= 0 && d.awaitCommitTo < count {
-		return true, d.awaitCommitFrom, d.awaitCommitTo
-	}
 	return false, -1, -1
 }
 
@@ -503,7 +530,6 @@ func previewOrdinal(index int, active bool, from, to int) int {
 type sourceSample struct {
 	dx          float32
 	dy          float32
-	velY        float32
 	endVelY     float32
 	dragging    bool
 	pressed     bool
@@ -512,17 +538,11 @@ type sourceSample struct {
 	clicked     bool
 }
 
-type rowSamples struct {
-	grip    sourceSample
-	surface sourceSample
-}
-
 func pollElementSource(el ui.Element, readClick bool) sourceSample {
 	if !el.Valid() {
 		return sourceSample{}
 	}
 	dx, dy, dragging := el.Dragged()
-	_, velY := el.DragVelocity()
 	_, endVelY, ended := el.DragEnded()
 	pressed := el.Pressed()
 	sysCanceled := el.PressCanceled()
@@ -533,7 +553,6 @@ func pollElementSource(el ui.Element, readClick bool) sourceSample {
 	return sourceSample{
 		dx:          dx,
 		dy:          dy,
-		velY:        velY,
 		endVelY:     endVelY,
 		dragging:    dragging,
 		pressed:     pressed,
@@ -543,12 +562,7 @@ func pollElementSource(el ui.Element, readClick bool) sourceSample {
 	}
 }
 
-func (r rowSamples) forSource(fromSurface bool) sourceSample {
-	if fromSurface {
-		return r.surface
-	}
-	return r.grip
-}
+func (s sourceSample) held() bool { return s.dragging || s.pressed }
 
 func clampVelocity(vy float32) float32 {
 	return max(-maxReleaseVelocity, min(maxReleaseVelocity, vy))
@@ -572,14 +586,30 @@ func stepReorderDrag(
 	d := &state.drag
 	topPad, gap := surfaceMetrics(o.Surface)
 	if !canReorder {
-		if d.pressID != "" || d.lifted || d.awaitCommitID != "" || d.dropGlowID != "" {
-			d.resetActive()
-			d.awaitCommitID = ""
-			d.awaitSlots = nil
-			d.awaitVisualYs = nil
-			d.awaitVelocity = 0
-			d.dropGlowID = ""
-			d.dropGlowUntil = time.Time{}
+		wasLifted := d.lifted
+		if d.pressID != "" {
+			// Disabling or hiding the list does not necessarily release the
+			// SDK's pointer capture. Keep the canceled press until it ends.
+			cur := itemIndexByID(items, d.pressID)
+			var sm sourceSample
+			if cur >= 0 {
+				source := grips[cur]
+				if d.fromSurface {
+					source = surfaces[cur]
+				}
+				sm = pollElementSource(source, false)
+			}
+			if sm.held() {
+				d.cancelActive()
+			} else {
+				d.resetActive()
+			}
+		}
+		d.clearCommit()
+		d.dropGlowID = ""
+		d.dropGlowUntil = time.Time{}
+		if wasLifted {
+			c.Invalidate()
 		}
 		if o.Disabled || reduced {
 			clear(d.settles)
@@ -601,50 +631,55 @@ func stepReorderDrag(
 	// flagDraggable active across idle and commit transition frames. Also poll
 	// the currently pressed item even if it became disabled mid-press so we keep
 	// tracking its release and prevent a canceled gesture from resurrecting.
-	samples := make([]rowSamples, len(items))
+	cur := itemIndexByID(items, d.pressID)
+	pressedIndex := -1
+	fromSurface := false
+	var sm sourceSample
 	for i, item := range items {
-		isActivePress := d.pressID != "" && item.ID == d.pressID
+		isActivePress := i == cur
 		movable := !item.Disabled && (config.movableAt == nil || config.movableAt(i))
 		if !movable && !isActivePress {
 			continue
 		}
-		samples[i].grip = pollElementSource(grips[i], false)
+		grip := pollElementSource(grips[i], false)
+		var surface sourceSample
 		if allowSurface || (isActivePress && d.fromSurface) {
-			samples[i].surface = pollElementSource(surfaces[i], o.OnSelect != nil)
+			surface = pollElementSource(surfaces[i], o.OnSelect != nil)
+		}
+		switch {
+		case isActivePress:
+			sm = grip
+			if d.fromSurface {
+				sm = surface
+			}
+		case d.pressID != "" || d.awaitCommitID != "" || pressedIndex >= 0:
+		case grip.held():
+			pressedIndex, sm = i, grip
+		case surface.held():
+			pressedIndex, sm, fromSurface = i, surface, true
+		case surface.clicked:
+			// Same-frame press and release on the body without a drag.
+			root.SetChanged().OnChange(func() {
+				o.OnSelect(item.ID)
+			})
 		}
 	}
 
 	if d.pressID != "" {
-		cur := itemIndexByID(items, d.pressID)
 		if cur < 0 || items[cur].Disabled || (config.movableAt != nil && !config.movableAt(cur)) || !matchesGestureSnapshot(d.startSnapshot, items, config) {
 			// Item vanished, became disabled, or host mutated visible/hidden group
 			// order or membership mid-gesture: stay canceled until the original
 			// press actually ends so a mid-press re-enable cannot resurrect it.
-			if cur >= 0 && cur < len(samples) {
-				sm := samples[cur].forSource(d.fromSurface)
-				if sm.dragging || sm.pressed {
-					d.canceled = true
-					d.lifted = false
-					d.disallowedTarget = false
-					d.disallowedSlot = -1
-					d.lastAutoScroll = time.Time{}
-				} else {
-					d.resetActive()
-				}
+			if sm.held() {
+				d.cancelActive()
 			} else {
 				d.resetActive()
 			}
 		} else {
-			sm := samples[cur].forSource(d.fromSurface)
-			held := sm.dragging || sm.pressed
 			sysCanceled := sm.sysCanceled
-			if held && !sysCanceled {
+			if sm.held() && !sysCanceled {
 				if !d.canceled && (list.Shortcut(0, ui.KeyEscape) || c.Shortcut(0, ui.KeyEscape)) {
-					d.canceled = true
 					d.settleDeclined = false
-					d.disallowedTarget = false
-					d.disallowedSlot = -1
-					d.lastAutoScroll = time.Time{}
 					if d.lifted && len(d.slots) == len(items) {
 						residual := d.dragVisualY - d.slots[cur].y
 						if !reduced && abs32(residual) > .5 {
@@ -655,15 +690,12 @@ func stepReorderDrag(
 						}
 					}
 					d.toIndex = cur
-					d.lifted = false
+					d.cancelActive()
 				} else if !d.canceled && sm.dragging {
 					d.rawDX += sm.dx
 					d.rawDY += sm.dy
 					if travel := float32(math.Hypot(float64(d.rawDX), float64(d.rawDY))); travel > d.maxTravel {
 						d.maxTravel = travel
-					}
-					if sm.velY != 0 {
-						d.lastVelocityY = clampVelocity(sm.velY)
 					}
 					// Refresh clean slot heights if copy reflowed while IDs stayed identical.
 					if fresh := captureRowSlots(list, rows, items, topPad, gap); len(fresh) == len(items) {
@@ -676,29 +708,14 @@ func stepReorderDrag(
 							grab := (ptrY - d.rawDY) - visTop
 							d.grabOffsetY = max(4, min(grab, d.slots[cur].h-4))
 						}
-						d.lifted = true
-						d.fromIndex = cur
-						delete(d.settles, d.pressID)
-						d.settleDeclined = false
-						d.dropGlowID = ""
+						d.lift()
 					}
 					if d.lifted && len(d.slots) == len(items) {
 						if scrollTarget != nil {
 							autoScrollViewportOnDrag(c, scrollTarget, list, d)
 						}
 						_, ptrY, _ := list.PointerPosition()
-						minY, maxBottom := rowSlotsSpan(d.slots)
-						h := d.slots[cur].h
-						d.dragVisualY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-h+4))
-						d.fromIndex = cur
-						target, rawTarget, disallowed := allowedLandingSlot(d.slots, cur, d.toIndex, d.dragVisualY, config.normalizeTarget, config.allowMove)
-						d.toIndex = target
-						d.disallowedTarget = disallowed
-						if disallowed {
-							d.disallowedSlot = rawTarget
-						} else {
-							d.disallowedSlot = -1
-						}
+						d.updateLanding(cur, ptrY, config)
 					}
 				}
 			} else {
@@ -708,21 +725,16 @@ func stepReorderDrag(
 				// swapped identity mid-drag (e.g. wide/narrow layout switch), abort
 				// cleanly instead of committing while the pointer is still held.
 				wasGenuineDrop := priorLifted && !d.canceled && !sysCanceled && sm.ended
+				if wasGenuineDrop {
+					_, _, wasGenuineDrop = c.Root().PointerPosition()
+				}
 				wasSurfaceTap := !priorLifted && !d.canceled && !sysCanceled && d.fromSurface && sm.clicked && d.maxTravel < dragThreshold
 				releasedID := d.pressID
-				startSnap := slices.Clone(d.startSnapshot)
 				from := cur
 				to := d.toIndex
 				visY := d.dragVisualY
-				relVY := d.lastVelocityY
-				if sm.ended {
-					relVY = clampVelocity(sm.endVelY)
-				}
-				slotsCopy := slices.Clone(d.slots)
-				visualYs := captureRowVisualYs(list, rows, items)
-				if visualYs != nil && wasGenuineDrop {
-					visualYs[releasedID] = visY
-				}
+				relVY := clampVelocity(sm.endVelY)
+				slots := d.slots
 				d.resetActive()
 
 				if wasSurfaceTap && o.OnSelect != nil {
@@ -730,15 +742,15 @@ func stepReorderDrag(
 					root.SetChanged().OnChange(func() {
 						o.OnSelect(selectID)
 					})
-				} else if wasGenuineDrop && len(slotsCopy) == len(items) && matchesGestureSnapshot(startSnap, items, config) {
+				} else if wasGenuineDrop && len(slots) == len(items) {
 					if to != from && to >= 0 && to < len(items) && (config.allowMove == nil || config.allowMove(from, to)) {
 						d.awaitCommitID = releasedID
 						d.awaitCommitFrom = from
 						d.awaitCommitTo = to
 						d.awaitVisualY = visY
 						d.awaitVelocity = relVY
-						d.awaitSlots = slotsCopy
-						d.awaitVisualYs = visualYs
+						d.awaitSlots = slots
+						d.awaitVisualYs = captureRowVisualYs(list, rows, items)
 						d.awaitKeyboard = false
 						emitMove := Move{ID: releasedID, From: from, To: to}
 						root.SetChanged().OnChange(func() {
@@ -746,7 +758,7 @@ func stepReorderDrag(
 						})
 					} else {
 						d.settleDeclined = false
-						residual := visY - slotsCopy[from].y
+						residual := visY - slots[from].y
 						if !reduced && abs32(residual) > .5 {
 							d.setSettle(releasedID, settlePose{
 								residual: residual,
@@ -755,10 +767,10 @@ func stepReorderDrag(
 							})
 						}
 					}
-				} else if priorLifted && len(slotsCopy) == len(items) && from >= 0 && from < len(slotsCopy) {
-					// System PressCanceled or lost source node mid-drag: spring cleanly home.
+				} else if priorLifted && len(slots) == len(items) {
+					// Cancellation, outside release, or a lost source node returns home.
 					d.settleDeclined = false
-					residual := visY - slotsCopy[from].y
+					residual := visY - slots[from].y
 					if !reduced && abs32(residual) > .5 {
 						d.setSettle(releasedID, settlePose{
 							residual: residual,
@@ -768,64 +780,30 @@ func stepReorderDrag(
 				}
 			}
 		}
-	} else if d.awaitCommitID == "" {
-		for i, item := range items {
-			if item.Disabled || (config.movableAt != nil && !config.movableAt(i)) {
-				continue
+	} else if pressedIndex >= 0 {
+		i := pressedIndex
+		d.pressID = items[i].ID
+		d.startSnapshot = currentGestureSnapshot(items, config)
+		d.fromIndex = i
+		d.toIndex = i
+		d.rawDX = sm.dx
+		d.rawDY = sm.dy
+		d.maxTravel = float32(math.Hypot(float64(sm.dx), float64(sm.dy)))
+		d.lifted = false
+		d.canceled = false
+		d.fromSurface = fromSurface
+		d.disallowedTarget = false
+		d.disallowedSlot = -1
+		d.slots = captureRowSlots(list, rows, items, topPad, gap)
+		if len(d.slots) == len(items) {
+			_, ptrY, _ := list.PointerPosition()
+			visTop := rowVisualTop(list, rows[i], d.slots[i].y)
+			grab := (ptrY - sm.dy) - visTop
+			d.grabOffsetY = max(4, min(grab, d.slots[i].h-4))
+			if sm.dragging && abs32(d.rawDY) >= dragThreshold {
+				d.lift()
+				d.updateLanding(i, ptrY, config)
 			}
-			var sm sourceSample
-			fromSurface := false
-			switch {
-			case samples[i].grip.dragging || samples[i].grip.pressed:
-				sm = samples[i].grip
-			case allowSurface && (samples[i].surface.dragging || samples[i].surface.pressed):
-				sm = samples[i].surface
-				fromSurface = true
-			case allowSurface && o.OnSelect != nil && samples[i].surface.clicked:
-				// Same-frame press+release click on body surface without drag movement.
-				selectID := item.ID
-				root.SetChanged().OnChange(func() {
-					o.OnSelect(selectID)
-				})
-				continue
-			default:
-				continue
-			}
-			d.pressID = item.ID
-			d.startSnapshot = slices.Clone(currentGestureSnapshot(items, config))
-			d.fromIndex = i
-			d.toIndex = i
-			d.rawDX = sm.dx
-			d.rawDY = sm.dy
-			d.maxTravel = float32(math.Hypot(float64(sm.dx), float64(sm.dy)))
-			d.lastVelocityY = clampVelocity(sm.velY)
-			d.lifted = false
-			d.canceled = false
-			d.fromSurface = fromSurface
-			d.disallowedTarget = false
-			d.disallowedSlot = -1
-			d.slots = captureRowSlots(list, rows, items, topPad, gap)
-			if len(d.slots) == len(items) {
-				_, ptrY, _ := list.PointerPosition()
-				visTop := rowVisualTop(list, rows[i], d.slots[i].y)
-				grab := (ptrY - sm.dy) - visTop
-				d.grabOffsetY = max(4, min(grab, d.slots[i].h-4))
-				if sm.dragging && abs32(d.rawDY) >= dragThreshold {
-					d.lifted = true
-					delete(d.settles, d.pressID)
-					d.settleDeclined = false
-					d.dropGlowID = ""
-					minY, maxBottom := rowSlotsSpan(d.slots)
-					d.dragVisualY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-d.slots[i].h+4))
-					target, rawTarget, disallowed := allowedLandingSlot(d.slots, i, i, d.dragVisualY, config.normalizeTarget, config.allowMove)
-					d.toIndex = target
-					d.disallowedTarget = disallowed
-					if disallowed {
-						d.disallowedSlot = rawTarget
-					}
-				}
-			}
-			break
 		}
 	}
 

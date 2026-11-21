@@ -294,3 +294,25 @@ func TestPreparationSkipsPreviewsRejectedByValidation(t *testing.T) {
 		}()
 	}
 }
+
+func TestImperativeIngestionSkipsPreviewsForOversizedFiles(t *testing.T) {
+	p := blockPreparation(t)
+	close(p.release)
+	path := writeTempFile(t, t.TempDir(), "oversized.png", []byte("mila-dz-test"))
+	for _, source := range []string{"path", "candidate"} {
+		t.Run(source, func(t *testing.T) {
+			s := dropzone.NewState()
+			defer s.Close()
+			s.Configure(dropzone.Rules{MaxSize: 1})
+			var added []dropzone.Item
+			if source == "path" {
+				added = s.AddPaths([]string{path})
+			} else {
+				added = s.AddCandidates([]dropzone.Candidate{{Path: path, Size: 12}})
+			}
+			if len(added) != 1 || added[0].Status != dropzone.StatusFailed || added[0].Thumbnail != nil || p.calls.Load() != 0 {
+				t.Fatalf("oversized %s entered preview decoding: added=%+v decodes=%d", source, added, p.calls.Load())
+			}
+		})
+	}
+}

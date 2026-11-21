@@ -239,3 +239,29 @@ func TestGroupedPointerDropReversalAndNativeChildIdentity(t *testing.T) {
 		t.Fatal("newly rejecting group received stale drop")
 	}
 }
+
+func TestInvalidGroupedItemIDLeavesBodyAndActionsUsable(t *testing.T) {
+	var state reorderlist.State
+	clicks := 0
+	groups := []reorderlist.Group{
+		{ID: "first", Title: "First group", Items: []reorderlist.Item{{
+			ID: "\x00group:first", Title: "Invalid item", Actions: func(c *ui.Context) {
+				ui.Button(c, "Open invalid item").OnClick(func() { clicks++ })
+			},
+		}}},
+		{ID: "second", Title: "Second group", Items: []reorderlist.Item{{ID: "valid", Title: "Valid item"}}},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{
+			List:   reorderlist.Options{ReduceMotion: true},
+			OnMove: func(reorderlist.GroupMove) { t.Error("invalid identities allowed a move") },
+		})
+	}, 640, 480)
+	tt.SetLocale("en")
+	if !tt.HasText("Invalid item") {
+		t.Fatal("invalid item ID replaced the item body with a group header")
+	}
+	if err := tt.Click("Open invalid item"); err != nil || clicks != 1 {
+		t.Fatalf("invalid ID blocked the independent action: clicks=%d, err=%v", clicks, err)
+	}
+}

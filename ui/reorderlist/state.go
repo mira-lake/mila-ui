@@ -2,7 +2,6 @@ package reorderlist
 
 import (
 	"slices"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
@@ -31,7 +30,7 @@ func (s *State) FocusHandle(c *ui.Context, id string) {
 	}
 	s.pendingFocusID = id
 	if c != nil {
-		s.handles[id].Focus(c)
+		c.Invalidate()
 	}
 }
 
@@ -85,16 +84,9 @@ func (s *State) Cancel() {
 		return
 	}
 	if s.drag.pressID != "" {
-		s.drag.canceled = true
-		s.drag.lifted = false
-		s.drag.disallowedTarget = false
-		s.drag.disallowedSlot = -1
+		s.drag.cancelActive()
 	}
-	s.drag.awaitCommitID = ""
-	s.drag.awaitSlots = nil
-	s.drag.awaitVisualYs = nil
-	s.drag.awaitVelocity = 0
-	s.drag.lastAutoScroll = time.Time{}
+	s.drag.clearCommit()
 }
 
 func (s *State) handleFor(pool *handlepool.Pool, id string) *ui.Handle {
@@ -119,45 +111,31 @@ func (s *State) pruneItems(pool *handlepool.Pool, items []Item) {
 		return
 	}
 	s.syncIDSlice(&s.prunedIDs, items)
-	if len(items) <= 24 {
-		for id, handle := range s.handles {
-			if itemIndexByID(items, id) < 0 {
-				pool.Put(*handle)
-				delete(s.handles, id)
-			}
-		}
-		for id := range s.prevPositions {
-			if itemIndexByID(items, id) < 0 {
-				delete(s.prevPositions, id)
-			}
-		}
-		for id := range s.drag.settles {
-			if itemIndexByID(items, id) < 0 {
-				delete(s.drag.settles, id)
-			}
-		}
-	} else {
+	present := func(id string) bool { return itemIndexByID(items, id) >= 0 }
+	if len(items) > 24 {
 		keep := make(map[string]struct{}, len(items))
 		for _, it := range items {
-			if it.ID != "" {
-				keep[it.ID] = struct{}{}
-			}
+			keep[it.ID] = struct{}{}
 		}
-		for id, handle := range s.handles {
-			if _, ok := keep[id]; !ok {
-				pool.Put(*handle)
-				delete(s.handles, id)
-			}
+		present = func(id string) bool {
+			_, ok := keep[id]
+			return ok
 		}
-		for id := range s.prevPositions {
-			if _, ok := keep[id]; !ok {
-				delete(s.prevPositions, id)
-			}
+	}
+	for id, handle := range s.handles {
+		if !present(id) {
+			pool.Put(*handle)
+			delete(s.handles, id)
 		}
-		for id := range s.drag.settles {
-			if _, ok := keep[id]; !ok {
-				delete(s.drag.settles, id)
-			}
+	}
+	for id := range s.prevPositions {
+		if !present(id) {
+			delete(s.prevPositions, id)
+		}
+	}
+	for id := range s.drag.settles {
+		if !present(id) {
+			delete(s.drag.settles, id)
 		}
 	}
 	if len(s.drag.settles) == 0 {
@@ -169,6 +147,9 @@ func (s *State) syncIDSlice(dst *[]string, items []Item) {
 	if cap(*dst) < len(items) {
 		*dst = make([]string, len(items))
 	} else {
+		if len(*dst) > len(items) {
+			clear((*dst)[len(items):])
+		}
 		*dst = (*dst)[:len(items)]
 	}
 	for i := range items {
@@ -239,6 +220,7 @@ func (s *State) retire() {
 	s.drag.resetAll()
 	s.clearIdleGeometry()
 	s.prunedIDs = nil
+	clear(s.prevPositions)
 	s.pendingFocusID = ""
 	s.revealID = ""
 }

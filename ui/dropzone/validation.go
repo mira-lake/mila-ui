@@ -63,7 +63,10 @@ func ParseAccept(accept string) FilterSpec {
 	var spec FilterSpec
 	for part := range strings.SplitSeq(accept, ",") {
 		token := strings.ToLower(strings.TrimSpace(part))
-		if token == "" || token == "*" || token == "*/*" {
+		if token == "*" || token == "*/*" {
+			return FilterSpec{}
+		}
+		if token == "" {
 			continue
 		}
 		if strings.HasPrefix(token, ".") {
@@ -89,7 +92,6 @@ func MatchesAccept(accept, name, mimeType string) bool {
 	if trimmed == "" {
 		return true
 	}
-	tokens := strings.Split(trimmed, ",")
 	hasRule := false
 	lowerName := strings.ToLower(strings.TrimSpace(name))
 	resolvedMIME := strings.ToLower(strings.TrimSpace(mimeType))
@@ -99,7 +101,7 @@ func MatchesAccept(accept, name, mimeType string) bool {
 	if semi := strings.IndexByte(resolvedMIME, ';'); semi >= 0 {
 		resolvedMIME = strings.TrimSpace(resolvedMIME[:semi])
 	}
-	for _, raw := range tokens {
+	for raw := range strings.SplitSeq(trimmed, ",") {
 		rule := strings.ToLower(strings.TrimSpace(raw))
 		if rule == "" {
 			continue

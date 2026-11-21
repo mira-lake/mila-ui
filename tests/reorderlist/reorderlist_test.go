@@ -927,3 +927,123 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestFocusHandleWaitsForAnEnabledGrip(t *testing.T) {
+	for _, start := range []string{"empty", "missing", "disabled", "blocked"} {
+		t.Run(start, func(t *testing.T) {
+			var state reorderlist.State
+			ready := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
+				if !ready {
+					switch start {
+					case "empty":
+						items = nil
+					case "missing":
+						items[1] = reorderlist.Item{ID: "c", Title: "Gamma"}
+					case "disabled":
+						items[1].Disabled = true
+					}
+				}
+				reorderlist.List(c, &state, items, reorderlist.Options{
+					ReduceMotion: true,
+					OnReorder:    func(reorderlist.Move) {},
+					CanMove:      func(m reorderlist.Move) bool { return ready || start != "blocked" || m.ID != "b" },
+				})
+			}, 640, 480)
+			tt.SetLocale("en")
+			state.FocusHandle(nil, "b")
+			tt.Frame()
+			ready = true
+			tt.Frame()
+			if !tt.Focused("Beta, item 2 of 2") {
+				t.Fatal("focus request was lost before Beta had an enabled grip")
+			}
+		})
+	}
+}
+
+func TestNativeWindowHideCancelsLiftedReorder(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
+	var moves []reorderlist.Move
+	tt := ui.NewTester(func(c *ui.Context) {
+		reorderlist.List(c, &state, items, reorderlist.Options{
+			ReduceMotion: true, OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+		})
+	}, 600, 440)
+	tt.SetLocale("en")
+	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
+	_, bottom, _ := gripCenter(t, tt, "Gamma", 3, 3)
+	tt.Press(x, y)
+	tt.Move(x, bottom)
+	if !state.Dragging() {
+		t.Fatal("drag did not lift")
+	}
+	tt.SetWindowHidden(true)
+	if state.Dragging() || state.ActiveID() != "" {
+		t.Error("native window hide left the drag active")
+	}
+	tt.SetWindowHidden(false)
+	tt.Release(x, bottom)
+	if len(moves) != 0 {
+		t.Fatalf("release after hide committed a move: %v", moves)
+	}
+}
+
+func TestDisablingListUntilNextBuildCancelsPress(t *testing.T) {
+	var state reorderlist.State
+	disabled := false
+	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
+	var moves []reorderlist.Move
+	tt := ui.NewTester(func(c *ui.Context) {
+		reorderlist.List(c, &state, items, reorderlist.Options{
+			Disabled: disabled, ReduceMotion: true, OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+		})
+	}, 600, 440)
+	tt.SetLocale("en")
+	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
+	_, middle, _ := gripCenter(t, tt, "Beta", 2, 3)
+	_, bottom, _ := gripCenter(t, tt, "Gamma", 3, 3)
+	tt.Press(x, y)
+	tt.Move(x, middle)
+	if !state.Dragging() {
+		t.Fatal("drag did not lift")
+	}
+	disabled = true
+	tt.Frame()
+	disabled = false
+	tt.Frame()
+	tt.Move(x, bottom)
+	if state.Dragging() || state.ActiveID() != "" {
+		t.Error("re-enabling the list resurrected the original press")
+	}
+	tt.Release(x, bottom)
+	if len(moves) != 0 {
+		t.Fatalf("release of canceled press = %v", moves)
+	}
+}
+
+func TestReleaseOutsideWindowCancelsDrag(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
+	var moves []reorderlist.Move
+	tt := ui.NewTester(func(c *ui.Context) {
+		reorderlist.List(c, &state, items, reorderlist.Options{
+			ReduceMotion: true, OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+		})
+	}, 600, 440)
+	tt.SetLocale("en")
+	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
+	_, bottom, _ := gripCenter(t, tt, "Gamma", 3, 3)
+	tt.Press(x, y)
+	tt.Move(x, bottom)
+	if state.TargetIndex() != 2 {
+		t.Fatal("drag did not preview the last slot")
+	}
+	tt.Move(-20, bottom)
+	tt.Release(-20, bottom)
+	if state.Dragging() || len(moves) != 0 {
+		t.Fatalf("releasing outside the window did not cancel: moves=%v dragging=%v", moves, state.Dragging())
+	}
+}

@@ -921,3 +921,106 @@ func TestFilterHostResetReturnsFocusFromMenu(t *testing.T) {
 		t.Fatal("revision reset lost focus from the closing menu")
 	}
 }
+
+func TestFilterRemountStartsWithClosedMenu(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		style   filter.MenuStyle
+		trigger ui.Role
+	}{
+		{"click", filter.ClickMenu, ui.RoleButton},
+		{"cascade", filter.CascadingMenu, ui.RoleMenuButton},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state filter.State
+			mounted := true
+			changes := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				if mounted {
+					filter.Editor(c.Key("filters"), &state, nil, fields(), filter.Options{
+						MenuStyle: tc.style, OnChange: func([]filter.Condition) { changes++ },
+					})
+				}
+			}, 960, 480)
+			tt.SetLocale("en")
+			click(t, tt, tc.trigger, "Add filter")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			access(t, tt, ui.RoleMenuItemRadio, "Atlas")
+
+			mounted = false
+			tt.Frame()
+			mounted = true
+			tt.Frame()
+			tt.Advance(time.Second)
+			if a := access(t, tt, tc.trigger, "Add filter"); a.Expanded {
+				t.Fatal("remount reopened the retired menu")
+			}
+			absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+			click(t, tt, tc.trigger, "Add filter")
+			access(t, tt, ui.RoleMenuItem, "Project")
+			if changes != 0 {
+				t.Fatalf("navigation or remount emitted %d changes", changes)
+			}
+		})
+	}
+}
+
+func TestFilterResizeReturnsFocusToNewTrigger(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		from, to int
+		trigger  ui.Role
+	}{
+		{"click to cascade", 640, 960, ui.RoleButton},
+		{"cascade to click", 960, 640, ui.RoleMenuButton},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state filter.State
+			tt := ui.NewTester(func(c *ui.Context) {
+				filter.Editor(c, &state, nil, fields(), filter.Options{MenuStyle: filter.CascadingMenu})
+			}, tc.from, 480)
+			tt.SetLocale("en")
+			click(t, tt, tc.trigger, "Add filter")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			access(t, tt, ui.RoleMenuItemRadio, "Atlas")
+			tt.SetSize(tc.to, 480)
+			tt.Advance(time.Second)
+			absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+			if !tt.Focused("Add filter") {
+				t.Fatal("resizing across menu styles lost keyboard focus")
+			}
+		})
+	}
+}
+
+func TestFilterWindowHideDismissesOpenMenu(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		style   filter.MenuStyle
+		trigger ui.Role
+	}{
+		{"click", filter.ClickMenu, ui.RoleButton},
+		{"cascade", filter.CascadingMenu, ui.RoleMenuButton},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state filter.State
+			tt := ui.NewTester(func(c *ui.Context) {
+				filter.Editor(c, &state, nil, fields(), filter.Options{MenuStyle: tc.style})
+			}, 960, 480)
+			tt.SetLocale("en")
+			click(t, tt, tc.trigger, "Add filter")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			access(t, tt, ui.RoleMenuItemRadio, "Atlas")
+			tt.SetWindowHidden(true)
+			tt.SetWindowHidden(false)
+			tt.Advance(time.Second)
+			absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+			if a := access(t, tt, tc.trigger, "Add filter"); a.Expanded {
+				t.Fatal("menu remained open after the window was hidden")
+			}
+		})
+	}
+}
