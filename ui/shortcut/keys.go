@@ -81,7 +81,7 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 	bottomBorder := float32(2)
 	weight := 600
 	if o.Size == CapSmall {
-		bg = t.SurfaceHover.Alpha(0.35)
+		bg = t.SurfaceHover.Alpha(0.45)
 		border = t.Border
 		bottomBorder = 1
 		weight = 500
@@ -252,7 +252,11 @@ func Keys(c *ui.Context, chord Chord, o KeysOptions) ui.Element {
 	})
 
 	spoken := n.Spoken(o.Platform)
-	group := ui.Row(c).Gap(5).AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(spoken)
+	capGap := float32(5)
+	if o.Size == CapSmall {
+		capGap = 4
+	}
+	group := ui.Row(c).Gap(capGap).AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(spoken)
 	group.Children(func() {
 		for i, tok := range tokens {
 			c.Key(i)

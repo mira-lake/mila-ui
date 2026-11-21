@@ -673,6 +673,45 @@ func TestRecorderCompactAutoHideActionsKeepsRightEdgeFlush(t *testing.T) {
 	}
 }
 
+func TestSmallCompactRecorderKeepsItsWidthAsClearAppears(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			value := shortcut.NewChord(ui.Ctrl|ui.Alt|ui.Shift|ui.Super, ui.KeyForward)
+			var state shortcut.RecorderState
+			var outer ui.Handle
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			var bounds ui.Rect
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				bounds = outer.Bounds(c)
+				ui.Row(c).Width(330).Justify(ui.End).Children(func() {
+					shortcut.Recorder(c, &value, &state, shortcut.RecorderOptions{
+						Label: "Forward", Platform: shortcut.PlatformStandard, Size: button.Small, Compact: true,
+						AutoHideActions: true, Clearable: true, HasReset: true,
+					}).Bind(&outer)
+				})
+			}, 330, 100)
+			tt.SetLocale("en")
+			tt.Frame()
+			label := "Forward: " + value.Spoken(shortcut.PlatformStandard)
+			trigger, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || bounds.W <= 0 {
+				t.Fatal("missing compact recorder before hover")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Clear shortcut"); ok {
+				t.Fatal("the reserved action slot exposed a clear button while idle")
+			}
+			before := bounds
+			tt.Move(trigger.Bounds.X+8, trigger.Bounds.Y+8)
+			tt.Frame()
+			clear, ok := tt.AccessByRole(ui.RoleButton, "Clear shortcut")
+			if !ok || clear.Bounds.W != 24 || bounds != before {
+				t.Fatalf("clear action or recorder bounds shifted on hover: clear=%+v, before=%+v, after=%+v", clear.Bounds, before, bounds)
+			}
+		})
+	}
+}
+
 func TestRecorderPhysicalAndCodeFallbackAndIMESafety(t *testing.T) {
 	bound := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 	var state shortcut.RecorderState
