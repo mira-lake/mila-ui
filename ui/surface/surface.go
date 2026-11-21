@@ -351,11 +351,29 @@ func panelSurfaceColor(t *ui.Theme) ui.Color {
 	return t.Background
 }
 
+type tintedBlur struct {
+	radius float32
+	tint   ui.Color
+}
+
+// PaintMaterial paints the backdrop blur and composites tint over box.
+func (m tintedBlur) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	if p.Preferences().ReduceTransparency {
+		p.FillRadii(box, radii, ui.RGB(m.tint.R, m.tint.G, m.tint.B))
+		return
+	}
+	glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
+	if m.tint.A > 0 {
+		p.FillRadii(box, radii, m.tint)
+	}
+}
+
 func styleOverlaySurface(panel ui.Element, fallback ui.Color, appearance []*theme.Appearance) ui.Element {
 	color := theme.OverlayColor(fallback, appearance)
-	panel.Background(color)
 	if color.A < 255 {
-		panel.Material(glass.Blur{Radius: 12})
+		panel.Material(tintedBlur{radius: 12, tint: color})
+	} else {
+		panel.Background(color)
 	}
 	return panel
 }

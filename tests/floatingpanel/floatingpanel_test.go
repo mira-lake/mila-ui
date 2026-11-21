@@ -2,6 +2,7 @@ package floatingpanel_test
 
 import (
 	"errors"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -1077,5 +1078,73 @@ func TestOLEDTextPanelPreservesBlackCanvasAndEditor(t *testing.T) {
 				t.Errorf("backdrop %v at %v = %v, want black", backdrop, px, color)
 			}
 		}
+	}
+}
+
+func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) {
+	// Light High Contrast preserves the full border token.
+	hc := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true})
+	var stateHC floatingpanel.State
+	stateHC.Open(nil)
+	ttHC := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(hc.Theme)
+		ui.Box(c).Fill().Background(hc.Theme.Background)
+		floatingpanel.Panel(c, &stateHC, floatingpanel.PanelOptions{
+			Title:        "HC Panel",
+			Backdrop:     floatingpanel.BackdropNone,
+			ReduceMotion: true,
+			Appearance:   hc,
+		}, func() { ui.Text(c, "Body") }, nil)
+	}, 520, 360)
+	dlg, ok := ttHC.AccessByRole(ui.RoleDialog, "HC Panel")
+	if !ok {
+		t.Fatal("missing high-contrast floating panel")
+	}
+	wantEdge := color.RGBA{R: hc.Theme.Border.R, G: hc.Theme.Border.G, B: hc.Theme.Border.B, A: hc.Theme.Border.A}
+	edgeX := int(dlg.Bounds.X + dlg.Bounds.W/2)
+	imgHC := ttHC.Image()
+	matchedEdge := false
+	for dy := 0; dy <= 1; dy++ {
+		if imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)+dy) == wantEdge {
+			matchedEdge = true
+			break
+		}
+	}
+	if !matchedEdge {
+		t.Fatalf("light high-contrast panel top border near y=%v = (%v, %v), want full border %v",
+			dlg.Bounds.Y, imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)), imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)+1), wantEdge)
+	}
+
+	// Translucent OverlayOpacity values must produce distinct panel pixels.
+	samplePanel := func(opacity float32, backdrop floatingpanel.BackdropStyle) (panelPx, backPx color.RGBA) {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, OverlayOpacity: opacity})
+		var st floatingpanel.State
+		st.Open(nil)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(app.Theme)
+			ui.Box(c).Fill().Background(ui.RGB(210, 120, 40))
+			floatingpanel.Panel(c, &st, floatingpanel.PanelOptions{
+				Title:        "Glass Panel",
+				Backdrop:     backdrop,
+				ReduceMotion: true,
+				Appearance:   app,
+			}, func() { ui.Box(c).Size(120, 60) }, nil)
+		}, 520, 360)
+		p, ok := tt.AccessByRole(ui.RoleDialog, "Glass Panel")
+		if !ok {
+			t.Fatal("missing translucent floating panel")
+		}
+		img := tt.Image()
+		return img.RGBAAt(int(p.Bounds.X+p.Bounds.W/2), int(p.Bounds.Y+p.Bounds.H-16)), img.RGBAAt(8, 8)
+	}
+	lowPanel, _ := samplePanel(0.5, floatingpanel.BackdropNone)
+	highPanel, _ := samplePanel(0.9, floatingpanel.BackdropNone)
+	if lowPanel == highPanel {
+		t.Fatalf("floating panel ignored OverlayOpacity: 0.5=%v 0.9=%v", lowPanel, highPanel)
+	}
+	_, blurBack := samplePanel(1.0, floatingpanel.BackdropBlur)
+	_, noneBack := samplePanel(1.0, floatingpanel.BackdropNone)
+	if blurBack == noneBack {
+		t.Fatalf("BackdropBlur did not composite scrim tint over blur: blur=%v none=%v", blurBack, noneBack)
 	}
 }

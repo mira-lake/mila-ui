@@ -2,7 +2,9 @@ package surface_test
 
 import (
 	"fmt"
+	"image/color"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -213,5 +215,99 @@ func TestAlertDialogWithoutEnabledActionsBlocksBackgroundTyping(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if open || !tt.Focused("Background input") {
 		t.Fatal("alert did not restore the original field")
+	}
+}
+
+func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
+	// Light High Contrast must preserve the full adopted border token.
+	hc := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true})
+	open := true
+	ttHC := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(hc.Theme)
+		ui.Box(c).Fill().Background(hc.Theme.Background)
+		surface.Dialog(c, &open, surface.DialogOptions{Title: "HC Dialog", Appearance: hc}, func() {
+			ui.Text(c, "Body")
+		}, nil, nil)
+	}, 520, 360)
+	dlg, ok := ttHC.AccessByRole(ui.RoleDialog, "HC Dialog")
+	if !ok {
+		t.Fatal("missing high-contrast dialog")
+	}
+	wantEdge := color.RGBA{R: hc.Theme.Border.R, G: hc.Theme.Border.G, B: hc.Theme.Border.B, A: hc.Theme.Border.A}
+	edgeX := int(dlg.Bounds.X + dlg.Bounds.W/2)
+	imgHC := ttHC.Image()
+	matchedEdge := false
+	for dy := 0; dy <= 1; dy++ {
+		if imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)+dy) == wantEdge {
+			matchedEdge = true
+			break
+		}
+	}
+	if !matchedEdge {
+		t.Fatalf("light high-contrast dialog top border near y=%v = (%v, %v), want full border %v",
+			dlg.Bounds.Y, imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)), imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)+1), wantEdge)
+	}
+
+	// Translucent OverlayOpacity values must produce visibly distinct surfaces.
+	sampleSurface := func(opacity float32) color.RGBA {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, OverlayOpacity: opacity})
+		shown := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(app.Theme)
+			ui.Box(c).Fill().Background(ui.RGB(20, 80, 180))
+			surface.Dialog(c, &shown, surface.DialogOptions{Title: "Glass", Appearance: app}, func() {
+				ui.Box(c).Size(120, 80)
+			}, nil, nil)
+		}, 520, 360)
+		panel, ok := tt.AccessByRole(ui.RoleDialog, "Glass")
+		if !ok {
+			t.Fatal("missing translucent dialog")
+		}
+		return tt.Image().RGBAAt(int(panel.Bounds.X+panel.Bounds.W/2), int(panel.Bounds.Y+panel.Bounds.H-20))
+	}
+	if low, high := sampleSurface(0.5), sampleSurface(0.9); low == high {
+		t.Fatalf("translucent dialog ignored OverlayOpacity: 0.5=%v 0.9=%v", low, high)
+	}
+
+	// Scrolling with nil scroll state keeps body geometry unchanged (paint-only divider).
+	scrollOpen := true
+	ttScroll := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		surface.Dialog(c, &scrollOpen, surface.DialogOptions{Title: "Scroll Nil", Width: 360}, func() {
+			for i := range 20 {
+				c.Key(i)
+				ui.Text(c, fmt.Sprintf("Line %02d", i))
+			}
+		}, func() {
+			button.StyleButton(c, ui.Button(c, "Close"), button.ButtonStyle{Variant: button.Primary})
+		}, nil)
+	}, 420, 260)
+	dlgScroll, ok := ttScroll.AccessByRole(ui.RoleDialog, "Scroll Nil")
+	if !ok {
+		t.Fatal("missing scrollable dialog")
+	}
+	lineBefore, ok := ttScroll.Find("Line 00")
+	if !ok {
+		t.Fatal("missing Line 00 before scroll")
+	}
+	closeBefore, ok := ttScroll.Find("Close")
+	if !ok {
+		t.Fatal("missing Close button before scroll")
+	}
+	ttScroll.Wheel(dlgScroll.Bounds.X+dlgScroll.Bounds.W/2, dlgScroll.Bounds.Y+dlgScroll.Bounds.H/2, 0, 80)
+	ttScroll.Advance(500 * time.Millisecond)
+	lineAfter, ok := ttScroll.Find("Line 00")
+	if !ok {
+		t.Fatal("missing Line 00 after scroll")
+	}
+	closeAfter, ok := ttScroll.Find("Close")
+	if !ok {
+		t.Fatal("missing Close button after scroll")
+	}
+	if lineAfter.Y >= lineBefore.Y {
+		t.Fatalf("nil-scroll dialog did not scroll: before=%v after=%v", lineBefore.Y, lineAfter.Y)
+	}
+	if closeAfter.Y != closeBefore.Y {
+		t.Fatalf("scroll divider shifted footer layout: before=%v after=%v", closeBefore.Y, closeAfter.Y)
 	}
 }

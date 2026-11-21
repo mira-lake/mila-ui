@@ -40,12 +40,34 @@ func AlertDialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(
 }
 
 func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), scroll *ui.ScrollState, alert bool) ui.Element {
+	const dialogRadius float32 = 14
 	w, h := c.Size()
 	width := o.Width
 	if width <= 0 {
 		width = 440
 	}
 	height := max(0, h-24)
+	t := c.Theme()
+	mode := theme.ModeOf(t)
+	highContrast := t.FocusRingWidth >= 3 || c.Preferences().HighContrast
+
+	scrim := ui.RGB(14, 13, 11).Alpha(0.22)
+	borderColor := theme.FloatingBorderColor(t)
+	if highContrast {
+		borderColor = t.Border
+	}
+	shadowY, shadowBlur, shadowSpread, shadowAlpha := float32(20), float32(48), float32(-8), float32(0.16)
+	switch mode {
+	case theme.AppearanceDark:
+		scrim = ui.RGB(14, 13, 11).Alpha(0.52)
+		borderColor = t.Border
+		shadowY, shadowBlur, shadowSpread, shadowAlpha = 24, 56, -8, 0.56
+	case theme.AppearanceBlack:
+		scrim = t.Background.Alpha(0.72)
+		borderColor = t.Border
+		shadowY, shadowBlur, shadowSpread, shadowAlpha = 24, 56, -8, 0.56
+	}
+
 	panel := ui.DialogBase(c, open, func(back, panel ui.Element) {
 		if alert {
 			// Catch backdrop presses before DialogBase sees them. Keep its
@@ -57,50 +79,125 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			// Hold focus in the alert even when every action is disabled.
 			panel.Role(ui.RoleAlertDialog).TabStop(false)
 		}
-		back.Background(ui.RGBA(0, 0, 0, .4))
-		styleOverlaySurface(panel, panelSurfaceColor(c.Theme()), []*theme.Appearance{o.Appearance}).
+		back.Background(scrim)
+		styleOverlaySurface(panel, theme.OverlaySurfaceColor(t), []*theme.Appearance{o.Appearance}).
 			Column().Width(min(width, max(0, w-24))).MaxHeight(height).MinWidth(0).
-			Label(o.Title).Description(o.Description).Radius(theme.RadiusPanel).
-			Border(1, c.Theme().Border).Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, .16))
+			Label(o.Title).Description(o.Description).Radius(dialogRadius).
+			Border(1, borderColor).
+			Shadow(0, shadowY, shadowBlur, shadowSpread, ui.RGBA(0, 0, 0, shadowAlpha)).
+			Clip()
+		if mode == theme.AppearanceDark {
+			panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if r.W > dialogRadius*2 {
+					p.Line(r.X+dialogRadius, r.Y+1.5, r.X+r.W-dialogRadius, r.Y+1.5, 1, ui.RGBA(255, 255, 255, 0.06))
+				}
+			})
+		}
 	})
+
+	activeScroll := scroll
+	if activeScroll == nil && panel.Valid() {
+		activeScroll = ui.Local(panel, "dialog-scroll", func() ui.ScrollState { return ui.ScrollState{} })
+	}
+
+	gutter := float32(24)
+	if w < 360 {
+		gutter = 18
+	}
+	if w < 300 {
+		gutter = 16
+	}
+	sepColor := t.Border.Alpha(0.45)
+	if mode == theme.AppearanceBlack || highContrast {
+		sepColor = t.Border
+	}
+
 	// MyGo records the opener when DialogBase returns. Build descendants after
 	// that boundary so their AutoFocus cannot replace the saved return target.
 	return panel.Children(func() {
 		// Oversized chrome scrolls independently, leaving space for the body
 		// in short windows. Ordinary headers and footers keep their natural size.
 		c.Key("dialog-header")
-		ui.Scroll(c).Shrink(0).MaxHeight(height * .4).Children(func() {
-			ui.Row(c).Padding(20, 20, 12, 20).Gap(12).AlignItems(ui.Start).Children(func() {
+		header := ui.Scroll(c).Shrink(0).MaxHeight(height * .4)
+		if activeScroll != nil && activeScroll.Y > 0 {
+			header.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, sepColor)
+			})
+		}
+		header.Children(func() {
+			align := ui.Start
+			if o.Description == "" {
+				align = ui.Center
+			}
+			ui.Row(c).Padding(20, gutter, 12, gutter).Gap(14).AlignItems(align).Children(func() {
 				if o.Icon != nil {
-					ui.Box(c).Size(36, 36).Shrink(0).Center().Radius(10).Background(c.Theme().Surface).AccessHidden(true).
-						Children(func() { ui.Icon(c, o.Icon).Size(18, 18).TextColor(c.Theme().TextMuted) })
-				}
-				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, o.Title).FontSize(theme.FontSection).FontWeight(600).LineHeight(1.3)
+					tile := ui.Box(c).Size(36, 36).Shrink(0).Center().Radius(10).AccessHidden(true)
 					if o.Description != "" {
-						ui.Text(c, o.Description).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.55)
+						tile.Margin(1, 0, 0, 0)
+					}
+					iconColor := theme.PaletteFor(t).Secondary
+					switch {
+					case alert && mode == theme.AppearanceBlack:
+						tile.Border(1, t.Danger)
+						iconColor = t.Danger
+					case alert:
+						edge := t.Danger.Alpha(0.28)
+						if highContrast {
+							edge = t.Danger
+						}
+						tile.Background(t.Danger.Alpha(0.12)).Border(1, edge)
+						iconColor = t.Danger
+					case mode == theme.AppearanceBlack:
+						tile.Border(1, t.Border)
+					case mode == theme.AppearanceDark:
+						edge := t.Border.Alpha(0.65)
+						if highContrast {
+							edge = t.Border
+						}
+						tile.Background(t.Text.Alpha(0.06)).Border(1, edge)
+					default:
+						edge := t.Border.Alpha(0.55)
+						if highContrast {
+							edge = t.Border
+						}
+						tile.Background(t.Surface).Border(1, edge)
+					}
+					tile.Children(func() { ui.Icon(c, o.Icon).Size(18, 18).TextColor(iconColor) })
+				}
+				ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+					ui.Text(c, o.Title).FontSize(17).FontWeight(600).LineHeight(1.35)
+					if o.Description != "" {
+						ui.Text(c, o.Description).FontSize(13).TextColor(t.TextMuted).LineHeight(1.5)
 					}
 				})
 				if !alert {
 					c.Key("dialog-close")
 					button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-						Label(i18n.Text(c, "dialogClose", nil)).Children(func() { ui.Icon(c, panelClose).Size(16, 16) }).
+						Size(28, 28).Radius(8).
+						Label(i18n.Text(c, "dialogClose", nil)).Children(func() { ui.Icon(c, panelClose).Size(15, 15) }).
 						OnClick(func() { *open = false })
 				}
 			})
 		})
 		if body != nil {
 			c.Key("dialog-body")
-			ui.Scroll(c).TrackScroll(scroll).MinHeight(0).Shrink(1).Children(func() {
-				ui.Column(c).Padding(8, 20, 20, 20).Gap(16).Children(body)
+			ui.Scroll(c).TrackScroll(activeScroll).MinHeight(0).Shrink(1).Children(func() {
+				ui.Column(c).Padding(10, gutter, 20, gutter).Gap(16).Children(body)
 			})
 		}
 		if actions != nil {
 			c.Key("dialog-actions")
-			ui.Scroll(c).Shrink(0).MaxHeight(height/2).
-				BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+			footer := ui.Scroll(c).Shrink(0).MaxHeight(height/2).
+				BorderWidth(1, 0, 0, 0).BorderColor(sepColor)
+			switch mode {
+			case theme.AppearanceLight:
+				footer.Background(t.Surface.Alpha(0.55))
+			case theme.AppearanceDark:
+				footer.Background(ui.RGBA(0, 0, 0, 0.14))
+			}
+			footer.Children(func() {
 				ui.Row(c).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(8).
-					Padding(12, 20, 16, 20).Children(actions)
+					Padding(13, gutter).Children(actions)
 			})
 		}
 	})
