@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestNumberedDirectoryFitsSourceTextWithoutRepeatedMetadata(t *testing.T) {
@@ -51,6 +52,23 @@ func TestNumberedDirectoryFitsSourceTextWithoutRepeatedMetadata(t *testing.T) {
 	short, _ = tt.AccessByRole(ui.RoleButton, entries[0].Label)
 	if short.Bounds.H < 44 {
 		t.Fatalf("compact coarse-pointer target too small: %+v", short.Bounds)
+	}
+}
+
+func TestNumberedDirectoryKeepsLargeTurnOnOneLine(t *testing.T) {
+	var state messagenav.State
+	entries := []messagenav.Entry{
+		{ID: "short", Round: 8, Label: "Short source"},
+		{ID: "long", Round: 12345, Label: "Long numbered source"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Directory(c, &state, entries, messagenav.DirectoryOptions{Numbered: true})
+	}, 320, 240)
+	short, shortOK := tt.Find("8")
+	long, longOK := tt.Find("12345")
+	longRow, rowOK := tt.AccessByRole(ui.RoleButton, "Long numbered source")
+	if !shortOK || !longOK || !rowOK || long.W <= 16 || short.X+short.W != long.X+long.W || long.H != short.H || longRow.Bounds.H > 40 {
+		t.Fatalf("long turn number must fit on one line: short=%+v long=%+v row=%+v", short, long, longRow.Bounds)
 	}
 }
 
@@ -466,10 +484,11 @@ func TestRailPreviewGlidesBetweenTicksAndSuppressesWhileDirectoryOpen(t *testing
 	if !tt.HasText("Chapter detail") || tt.HasText("First detail") {
 		t.Fatalf("warm handoff did not switch preview cleanly: %v", tt.Texts())
 	}
+	mid, midOK := tt.AccessByRole(ui.RoleTooltip, "")
 	tt.Advance(300 * time.Millisecond)
 	tip2, ok := tt.AccessByRole(ui.RoleTooltip, "")
-	if !ok || tip2.Bounds.Y <= tip1.Bounds.Y {
-		t.Fatalf("gliding preview did not advance vertically: before=%+v after=%+v", tip1.Bounds, tip2.Bounds)
+	if !midOK || !ok || mid.Bounds.Y <= tip1.Bounds.Y || mid.Bounds.Y >= tip2.Bounds.Y {
+		t.Fatalf("gliding preview must pass between anchors: before=%+v midway=%+v after=%+v", tip1.Bounds, mid.Bounds, tip2.Bounds)
 	}
 	// Opening the anchored directory suppresses rail hover previews so they never collide.
 	state.Open = true
@@ -484,5 +503,206 @@ func TestRailPreviewGlidesBetweenTicksAndSuppressesWhileDirectoryOpen(t *testing
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("dismissed rail and directory continue requesting frames")
+	}
+}
+
+func TestRailPreviewUsesWindowAppearanceAndFitsCenteredNarrowRail(t *testing.T) {
+	var state messagenav.State
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(black.Theme)
+		ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
+			messagenav.Rail(c, &state, []messagenav.Entry{{ID: "t", Label: "Original turn", Detail: "Source preview"}}, messagenav.Options{ReducedMotion: true})
+		})
+	}, 420, 250)
+	row, ok := tt.Find("Original turn")
+	if !ok {
+		t.Fatal("rail row is missing")
+	}
+	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.Advance(time.Second)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || tip.Bounds.W <= 0 || tip.Bounds.H <= 0 {
+		t.Fatalf("preview is missing: %+v", tip.Bounds)
+	}
+	if tip.Bounds.X < 12 || tip.Bounds.X+tip.Bounds.W > 408 {
+		t.Errorf("centered rail preview escapes window margins: %+v", tip.Bounds)
+	}
+	img := tt.Image()
+	x, y := int(tip.Bounds.X+tip.Bounds.W)-14, int(tip.Bounds.Y)+10
+	if got, want := img.RGBAAt(x, y), img.RGBAAt(0, 249); got != want {
+		t.Errorf("pure black preview body = %v, window canvas = %v", got, want)
+	}
+}
+
+func TestNavigatorOpeningDirectoryImmediatelySuppressesPaintedRailPreview(t *testing.T) {
+	var state messagenav.NavigatorState
+	entries := make([]messagenav.Entry, 25)
+	for i := range entries {
+		entries[i] = messagenav.Entry{ID: fmt.Sprint(i), Label: fmt.Sprintf("Source %d", i+1), Detail: "Original preview detail"}
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Background(ui.Hex("#ccddee")).Children(func() {
+			messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{PanelHeight: 180})
+		})
+	}, 640, 480)
+	row, ok := tt.Find("Source 25")
+	if !ok {
+		t.Fatal("preview source missing")
+	}
+	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.Advance(400 * time.Millisecond)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || tip.Bounds.Y < 240 || tip.Bounds.W < 100 {
+		t.Fatalf("preview missing or overlaps directory fixture: %+v", tip.Bounds)
+	}
+	x, y := int(tip.Bounds.X+tip.Bounds.W)-14, int(tip.Bounds.Y)+12
+	before := tt.Image()
+	canvas := before.RGBAAt(639, y)
+	if before.RGBAAt(x, y) == canvas {
+		t.Fatal("sample misses the painted preview")
+	}
+	state.Open = true
+	tt.Frame()
+	if got := tt.Image().RGBAAt(x, y); got != canvas {
+		t.Fatalf("opening left the preview's exit copy painted: got %v, want %v", got, canvas)
+	}
+}
+
+func TestRailColdHoverDwellAndTouchOnlyActivation(t *testing.T) {
+	var state messagenav.State
+	var chosen string
+	entries := []messagenav.Entry{
+		{ID: "a", Label: "First source", Detail: "First preview"},
+		{ID: "b", Label: "Second source", Detail: "Second preview"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Rail(c, &state, entries, messagenav.Options{ReducedMotion: true, OnNavigate: func(id string) { chosen = id }})
+	}, 420, 250)
+	moveTo := func(label string) {
+		t.Helper()
+		row, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	}
+	moveTo("First source")
+	tt.Advance(50 * time.Millisecond)
+	moveTo("Second source")
+	tt.Advance(50 * time.Millisecond)
+	if tt.HasText("Second preview") {
+		t.Error("cold hover inherited the previous tick's dwell")
+	}
+	tt.Advance(70 * time.Millisecond)
+	if !tt.HasText("Second preview") {
+		t.Error("preview is missing after the second tick's dwell")
+	}
+
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, AnyPointer: ui.PointerCoarse, NoHover: true, NoAnyHover: true})
+	tt.UsePointer(ui.PointerTouch, .5)
+	first, _ := tt.Find("First source")
+	x, y := first.X+first.W/2, first.Y+first.H/2
+	tt.Press(x, y)
+	tt.Advance(200 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Error("touch-only press opened a hover preview")
+	}
+	tt.Release(x, y)
+	if chosen != "a" {
+		t.Fatalf("tap chose %q, want a", chosen)
+	}
+	tt.Key(0, ui.KeyDown)
+	if chosen != "b" || !tt.HasText("Second preview") {
+		t.Fatalf("keyboard inspection on a touch-capable window: chose %q, texts %v", chosen, tt.Texts())
+	}
+}
+
+func TestRailPreviewGlideHonorsBothReducedMotionSettings(t *testing.T) {
+	for _, system := range []bool{false, true} {
+		t.Run(fmt.Sprintf("system=%v", system), func(t *testing.T) {
+			var state messagenav.State
+			entries := make([]messagenav.Entry, 16)
+			for i := range entries {
+				entries[i] = messagenav.Entry{ID: fmt.Sprint(i), Label: fmt.Sprintf("Source %02d", i)}
+			}
+			reduced := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				messagenav.Rail(c, &state, entries, messagenav.Options{ReducedMotion: reduced})
+			}, 460, 250)
+			moveTo := func(i int) {
+				t.Helper()
+				row, ok := tt.Find(entries[i].Label)
+				if !ok {
+					t.Fatalf("missing source %d", i)
+				}
+				tt.Move(row.X+row.W/2, row.Y+row.H/2)
+			}
+			tipY := func() float32 {
+				t.Helper()
+				tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+				if !ok || tip.Bounds.H <= 0 {
+					t.Fatal("preview missing")
+				}
+				return tip.Bounds.Y
+			}
+			moveTo(4)
+			tt.Advance(400 * time.Millisecond)
+			before := tipY()
+			moveTo(14)
+			tt.Advance(40 * time.Millisecond)
+			mid := tipY()
+			if system {
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			} else {
+				reduced = true
+				tt.Frame()
+			}
+			after := tipY()
+			if !(before < mid && mid < after) {
+				t.Fatalf("reducing in-flight movement should snap to target: before=%v mid=%v after=%v", before, mid, after)
+			}
+			tt.Advance(time.Second)
+			if settled := tipY(); settled != after || tt.FramePending() {
+				t.Fatalf("reduced preview did not immediately settle: after=%v settled=%v", after, settled)
+			}
+		})
+	}
+}
+
+func TestDirectoryRefreshesMatchesAfterInPlaceSourceEdit(t *testing.T) {
+	state := messagenav.State{Query: "journal"}
+	entries := []messagenav.Entry{
+		{ID: "before", Label: "First source", Detail: "journal notes", Round: 4},
+		{ID: "after", Label: "Second source", Detail: "reading list", Round: 5},
+	}
+	var chosen string
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Directory(c, &state, entries, messagenav.DirectoryOptions{
+			Options: messagenav.Options{OnNavigate: func(id string) { chosen = id }},
+			Search:  true, Numbered: true,
+		})
+	}, 460, 300)
+	tt.SetLocale("en")
+	if _, ok := tt.Find("First source"); !ok {
+		t.Fatal("original match is missing")
+	}
+	entries[0].Detail, entries[1].Detail = entries[1].Detail, entries[0].Detail
+	tt.Frame()
+	if _, ok := tt.Find("First source"); ok {
+		t.Fatal("stale match survived source edit")
+	}
+	if err := tt.Click("Second source"); err != nil || chosen != "after" {
+		t.Fatalf("updated result chose %q, click error %v", chosen, err)
+	}
+	state.Query = "#4"
+	tt.Frame()
+	if err := tt.Click("First source"); err != nil || chosen != "before" {
+		t.Fatalf("numeric result chose %q, click error %v", chosen, err)
+	}
+	entries[0].Round, entries[1].Round = entries[1].Round, entries[0].Round
+	tt.Frame()
+	if err := tt.Click("Second source"); err != nil || chosen != "after" {
+		t.Fatalf("updated numeric result chose %q, click error %v", chosen, err)
 	}
 }

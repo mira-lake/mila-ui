@@ -1,6 +1,7 @@
 package messagenav
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,58 @@ import (
 )
 
 var rowHoverAnim = ui.Animation{Duration: 110 * time.Millisecond, Ease: ui.EaseOut}
+
+type directoryProjection struct {
+	input, matches     []Entry
+	query              string
+	numbered, chapters bool
+	maxRound           int
+}
+
+func (p *directoryProjection) apply(entries []Entry, query string, numbered, chapters bool) ([]Entry, int) {
+	if query == "" && !chapters {
+		*p = directoryProjection{}
+		maxRound := 0
+		if numbered {
+			for _, e := range entries {
+				maxRound = max(maxRound, e.Round)
+			}
+		}
+		return entries, maxRound
+	}
+	if p.query == query && p.numbered == numbered && p.chapters == chapters && slices.Equal(p.input, entries) {
+		return p.matches, p.maxRound
+	}
+
+	p.input = resizeEntries(p.input, len(entries))
+	copy(p.input, entries)
+	p.query, p.numbered, p.chapters = query, numbered, chapters
+	if cap(p.matches)/2 > len(entries) {
+		p.matches = nil
+	}
+	matches := p.matches[:0]
+	p.maxRound = 0
+	round, numeric := queryRound(query)
+	for _, e := range entries {
+		if chapters && e.Kind != Chapter {
+			continue
+		}
+		if numbered && numeric {
+			if e.Round != round {
+				continue
+			}
+		} else if query != "" && !strings.Contains(strings.ToLower(e.Label+"\n"+e.Detail+"\n"+e.Meta), query) {
+			continue
+		}
+		matches = append(matches, e)
+		p.maxRound = max(p.maxRound, e.Round)
+	}
+	if len(matches) < len(p.matches) {
+		clear(p.matches[len(matches):])
+	}
+	p.matches = matches
+	return matches, p.maxRound
+}
 
 // DirectoryOptions configures the textual navigator. Search filters only the
 // supplied entries, literally and case-insensitively, including Detail and Meta.
@@ -51,23 +104,14 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		if o.Search {
 			editor = input.Input(c.Key("query"), &s.Query, input.InputOptions{Label: i18n.Text(c, "messageNavSearch", nil), Placeholder: i18n.Text(c, "messageNavPlaceholder", nil), Icon: icons.Search()}).Bind(&s.input)
 		}
-		visible := make([]Entry, 0, len(entries))
 		query := ""
 		if o.Search {
 			query = strings.ToLower(strings.TrimSpace(s.Query))
 		}
-		round, numeric := queryRound(query)
-		for _, e := range entries {
-			if o.ChaptersOnly && e.Kind != Chapter {
-				continue
-			}
-			matches := query == "" || strings.Contains(strings.ToLower(e.Label+"\n"+e.Detail+"\n"+e.Meta), query)
-			if o.Numbered && numeric {
-				matches = e.Round == round
-			}
-			if matches {
-				visible = append(visible, e)
-			}
+		visible, maxRound := s.directory.apply(entries, query, o.Numbered, o.ChaptersOnly)
+		var numberWidth float32
+		if o.Numbered {
+			numberWidth = turnNumberWidth(c, root, maxRound)
 		}
 		if o.Summary != "" {
 			ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(6, 2, 4, 2).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -218,7 +262,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				})
 				b.Children(func() {
 					if o.Numbered {
-						sourceRow(row.Context, e, query, current, chapterInk, t)
+						sourceRow(row.Context, e, query, current, numberWidth, chapterInk, t)
 						return
 					}
 					ui.Column(row.Context).FillWidth().MinWidth(0).Gap(5).Children(func() {
@@ -271,7 +315,29 @@ func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState) {
 	}})
 }
 
-func sourceRow(c *ui.Context, e Entry, query string, current bool, chapterInk ui.Color, t *ui.Theme) {
+type turnNumberMeasure struct {
+	digits int
+	width  float32
+}
+
+func turnNumberWidth(c *ui.Context, root ui.Element, maxRound int) float32 {
+	if maxRound < 100 {
+		return 16
+	}
+	digits := len(strconv.Itoa(maxRound))
+	m := ui.Local(root, "turn-number-measure", func() turnNumberMeasure { return turnNumberMeasure{} })
+	if m.digits != digits {
+		m.digits = digits
+		sample := ui.Span{Text: strings.Repeat("8", digits), Font: "monospace", Size: 11}
+		regular, _ := c.MeasureText(0, sample)
+		sample.Weight = 600
+		bold, _ := c.MeasureText(0, sample)
+		m.width = max(16, regular, bold) + 1
+	}
+	return m.width
+}
+
+func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth float32, chapterInk ui.Color, t *ui.Theme) {
 	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 		number := "—"
 		if e.Round > 0 {
@@ -289,7 +355,7 @@ func sourceRow(c *ui.Context, e Entry, query string, current bool, chapterInk ui
 				numColor = chapterInk
 			}
 		}
-		ui.Text(c, number).Font("monospace").FontSize(11).FontWeight(numWeight).TextColor(numColor).TextAlign(ui.End).Width(16).Padding(3, 0, 0, 0).Shrink(0)
+		ui.Text(c, number).Font("monospace").FontSize(11).FontWeight(numWeight).TextColor(numColor).TextAlign(ui.End).Width(numberWidth).Padding(3, 0, 0, 0).SingleLine().Shrink(0)
 		ink := t.Text
 		weight := 400
 		if current {

@@ -24,6 +24,7 @@ var (
 const (
 	previewOpenDelay  = 70 * time.Millisecond
 	previewWarmWindow = 350 * time.Millisecond
+	previewExitTime   = 100 * time.Millisecond
 	waveSigma2        = 2.2
 )
 
@@ -52,12 +53,21 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	height = min(height, max(pitch, float32(len(entries))*pitch))
 	t := c.Theme()
 	chapterInk := theme.EmphasisColor(c, ui.Color{})
-	reduced := o.ReducedMotion || c.Preferences().ReduceMotion
+	prefs := c.Preferences()
+	reduced := o.ReducedMotion || prefs.ReduceMotion
+	hidden := c.WindowHidden()
+	if hidden {
+		s.resetPreview()
+	}
+	canHover := prefs.AnyHover() && !hidden
 	quiet := *t
 	quiet.Accent, quiet.InactiveAccent = ui.Transparent, ui.Transparent
 	quiet.Background = ui.Transparent
 	quiet.SurfaceHover, quiet.SurfacePressed = ui.Transparent, ui.Transparent
 	root := ui.Themed(c, &quiet).Column().Background(ui.Transparent).Width(railWidth).Height(height).Role(ui.RoleNavigation).Label(o.Label)
+	var hoveredEntry, kbEntry Entry
+	var hoveredAnchor, kbAnchor ui.Element
+	var over, keyboardActive bool
 	root.Children(func() {
 		list := ui.List(c.Key("ticks"), &s.list, len(entries)).Background(ui.Transparent).Fill().MinHeight(0).ItemKey(func(i int) any { return entries[i].ID }).Label(o.Label)
 		choose := func() {
@@ -68,14 +78,10 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				}
 			}
 		}
-		hoveredID := ""
-		var hoveredEntry, kbEntry Entry
-		var hoveredAnchor, kbAnchor ui.Element
-		keyboardActive := false
 		list.OnChange(func() { s.preview = true; choose() }).OnSubmit(choose).OnShortcut(0, ui.KeyEscape, func() {
 			s.preview = false
-			if hoveredID != "" {
-				s.dismissedHover = hoveredID
+			if hoveredEntry.ID != "" {
+				s.dismissedHover = hoveredEntry.ID
 			} else if s.hoveredID != "" {
 				s.dismissedHover = s.hoveredID
 			}
@@ -83,7 +89,9 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				dismiss()
 			}
 		})
-		_, _, over := list.PointerPosition()
+		if canHover {
+			_, _, over = list.PointerPosition()
+		}
 		if !over {
 			s.dismissedHover = ""
 		}
@@ -107,13 +115,15 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				choose()
 				s.list.Focus(c)
 			})
-			_, y, hovered := b.PointerPosition()
-			if hovered {
-				hoveredID = entry.ID
-				hoveredEntry = entry
-				hoveredAnchor = b
-				if entry.ID != s.dismissedHover {
-					s.dismissedHover = ""
+			var y float32
+			if over {
+				var hovered bool
+				_, y, hovered = b.PointerPosition()
+				if hovered {
+					hoveredEntry, hoveredAnchor = entry, b
+					if entry.ID != s.dismissedHover {
+						s.dismissedHover = ""
+					}
 				}
 			}
 			if keyboard && row.Selected() {
@@ -199,90 +209,121 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				p.Fill(ui.Rect{X: r.X + inset, Y: r.Y + (r.H-h)/2, W: drawW, H: h}, ink, h/2)
 			})
 		})
-		s.hoveredID = hoveredID
-
-		now := c.Now()
-		var previewAnchor ui.Element
-		var previewEntry Entry
-		showPreview := false
-		if !suppressPreview {
-			switch {
-			case keyboardActive && kbAnchor.Valid():
-				previewAnchor, previewEntry, showPreview = kbAnchor, kbEntry, true
-			case !keyboardActive && over && hoveredID != "" && hoveredID != s.dismissedHover && hoveredAnchor.Valid():
-				warm := s.previewShowing || (!s.lastPreviewAt.IsZero() && now.Sub(s.lastPreviewAt) <= previewWarmWindow)
-				if warm {
-					previewAnchor, previewEntry, showPreview = hoveredAnchor, hoveredEntry, true
-				} else {
-					if s.hoverSince.IsZero() {
-						s.hoverSince = now
-					}
-					if wait := previewOpenDelay - now.Sub(s.hoverSince); wait > 0 {
-						c.After(wait)
-					} else {
-						previewAnchor, previewEntry, showPreview = hoveredAnchor, hoveredEntry, true
-					}
-				}
-			}
-		}
-		if !over || hoveredID == "" {
-			s.hoverSince = time.Time{}
-		}
-		if showPreview {
-			s.previewShowing = true
-			s.lastPreviewAt = now
-			ui.Overlay(c.Key("rail-preview"), func() {
-				tip := ui.Column(c.Key("rail-preview-card")).Absolute().IgnoreInput(true).Role(ui.RoleTooltip)
-				w, _ := c.Size()
-				tip.AttachTo(previewAnchor, ui.AnchorEnd, ui.AnchorStart).MarginStart(8).AttachEdgeMargin(12).AttachedOrigin().
-					Width(min(288, max(80, w-80))).Padding(10, 13).Gap(5).Clip()
-				styleFloatingCard(c, tip, true)
-				transition := ui.ElementTransition{
-					Position:     true,
-					Animation:    &previewAnim,
-					ExitDuration: 100 * time.Millisecond,
-					ExitEase:     ui.EaseIn,
-					Enter:        &ui.Motion{Opacity: 0, X: -6, Scale: .965, Flip: true},
-					Exit:         &ui.Motion{Opacity: 0, X: -4, Scale: .985, Flip: true},
-				}
-				if reduced {
-					transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
-				}
-				tip.Transition(transition)
-				tip.Children(func() {
-					if previewEntry.Meta != "" {
-						ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-							metaColor := t.TextMuted
-							metaWeight := 400
-							if previewEntry.Kind == Chapter {
-								ui.Box(c).Size(5, 5).Radius(1.5).Background(chapterInk).Shrink(0)
-								metaColor = chapterInk
-								metaWeight = 500
-							} else if previewEntry.ID == o.ActiveID {
-								ui.Box(c).Size(4, 4).Radius(2).Background(t.Text.Alpha(.72)).Shrink(0)
-							}
-							ui.Text(c, previewEntry.Meta).FontSize(11).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-						})
-					}
-					ui.Text(c, previewEntry.Label).FontSize(13).FontWeight(600).LineHeight(1.38).TextColor(t.Text).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
-					if previewEntry.Detail != "" {
-						ui.Text(c, previewEntry.Detail).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
-					}
-				})
-				if tip.OverlayShortcut(0, ui.KeyEscape) {
-					s.preview = false
-					s.dismissedHover = previewEntry.ID
-					if dismiss != nil {
-						dismiss()
-					}
-				}
-			})
-		} else if s.previewShowing {
+	})
+	if hidden {
+		return root
+	}
+	if s.hoveredID != hoveredEntry.ID {
+		s.hoverSince = time.Time{}
+	}
+	s.hoveredID = hoveredEntry.ID
+	now := c.Now()
+	key := railPreviewKey(root.ID())
+	if suppressPreview {
+		if s.previewShowing {
 			s.previewShowing = false
 			s.lastPreviewAt = now
 		}
-	})
+		if !s.lastPreviewAt.IsZero() && now.Sub(s.lastPreviewAt) <= previewExitTime {
+			// Retire any native exit copy immediately when the directory opens.
+			ui.Overlay(c, func() {
+				ui.Column(c.Key(key)).Absolute().Hidden(true).Transition(ui.ElementTransition{})
+			})
+		}
+		s.hoverSince = time.Time{}
+		return root
+	}
+	var previewAnchor ui.Element
+	var previewEntry Entry
+	switch {
+	case keyboardActive && kbAnchor.Valid():
+		previewAnchor, previewEntry = kbAnchor, kbEntry
+	case !keyboardActive && hoveredAnchor.Valid() && hoveredEntry.ID != s.dismissedHover:
+		warm := s.previewShowing || (!s.lastPreviewAt.IsZero() && now.Sub(s.lastPreviewAt) <= previewWarmWindow)
+		if s.hoverSince.IsZero() {
+			s.hoverSince = now
+		}
+		if wait := previewOpenDelay - now.Sub(s.hoverSince); !warm && wait > 0 {
+			c.After(wait)
+		} else {
+			previewAnchor, previewEntry = hoveredAnchor, hoveredEntry
+		}
+	}
+	if previewAnchor.Valid() {
+		s.previewShowing = true
+		s.lastPreviewAt = now
+		if railPreview(c, key, previewAnchor, previewEntry, o.ActiveID, reduced) {
+			s.preview = false
+			s.dismissedHover = hoveredEntry.ID
+		}
+	} else if s.previewShowing {
+		s.previewShowing = false
+		s.lastPreviewAt = now
+	}
 	return root
+}
+
+type railPreviewKey uint64
+
+func railPreview(c *ui.Context, key railPreviewKey, anchor ui.Element, entry Entry, activeID string, reduced bool) (dismissed bool) {
+	const edge, gap = 12, 8
+	ui.Overlay(c, func() {
+		tip := ui.Column(c.Key(key)).Absolute().IgnoreInput(true).Role(ui.RoleTooltip)
+		w, h := c.Size()
+		bounds := anchor.Bounds()
+		width := min(288, max(80, w-80))
+		side := max(bounds.X, w-bounds.X-bounds.W) - edge - gap
+		if side >= 80 || width <= side {
+			tip.AttachTo(anchor, ui.AnchorEnd, ui.AnchorStart).MarginStart(gap)
+			width = min(width, side)
+		} else {
+			tip.AttachTo(anchor, ui.AnchorStart, ui.AnchorStart)
+			width = min(width, max(1, w-2*edge))
+		}
+		tip.AttachEdgeMargin(edge).AttachedOrigin().Width(width).MaxHeight(max(1, h-2*edge)).
+			Padding(10, 13).Gap(5).Clip()
+		styleFloatingCard(c, tip, true)
+		transition := ui.ElementTransition{
+			Position:     true,
+			Animation:    &previewAnim,
+			ExitDuration: previewExitTime,
+			ExitEase:     ui.EaseIn,
+			Enter:        &ui.Motion{Opacity: 0, X: -6, Scale: .965, Flip: true},
+			Exit:         &ui.Motion{Opacity: 0, X: -4, Scale: .985, Flip: true},
+		}
+		if reduced {
+			transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
+		} else if height := tip.LayoutBounds().H; height > 0 {
+			// Anchored layout restores the final attachment after native position
+			// transitions. Move the card in the paint pose, around that attachment.
+			y := max(edge, min(bounds.Y+(bounds.H-height)/2, h-height-edge))
+			tip.Top(-y).AnimatePose(ui.Pose{Y: y}, previewAnim)
+		}
+		tip.Transition(transition)
+		t := c.Theme()
+		tip.Children(func() {
+			if entry.Meta != "" {
+				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+					metaColor := t.TextMuted
+					metaWeight := 400
+					if entry.Kind == Chapter {
+						metaColor = theme.EmphasisColor(c, ui.Color{})
+						ui.Box(c).Size(5, 5).Radius(1.5).Background(metaColor).Shrink(0)
+						metaWeight = 500
+					} else if entry.ID == activeID {
+						ui.Box(c).Size(4, 4).Radius(2).Background(t.Text.Alpha(.72)).Shrink(0)
+					}
+					ui.Text(c, entry.Meta).FontSize(11).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				})
+			}
+			ui.Text(c, entry.Label).FontSize(13).FontWeight(600).LineHeight(1.38).TextColor(t.Text).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
+			if entry.Detail != "" {
+				ui.Text(c, entry.Detail).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
+			}
+		})
+		dismissed = tip.OverlayShortcut(0, ui.KeyEscape)
+	})
+	return dismissed
 }
 
 func styleFloatingCard(c *ui.Context, panel ui.Element, compact bool) ui.Element {

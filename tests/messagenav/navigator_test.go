@@ -295,3 +295,81 @@ func TestNavigatorSmallWindowAndHostFailure(t *testing.T) {
 		t.Fatal("refreshing state lost native availability")
 	}
 }
+
+func TestNavigatorKeepsDistinctPopupOwnersAcrossResizeAndReopen(t *testing.T) {
+	first := messagenav.NavigatorState{Open: true, Pinned: true}
+	first.Directory.Query = "#4"
+	second := messagenav.NavigatorState{Pinned: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).Children(func() {
+			messagenav.Navigator(c.Key("first"), &first, []messagenav.Entry{{ID: "a", Round: 4, Label: "First source"}}, messagenav.NavigatorOptions{
+				Options: messagenav.Options{Label: "First directory", ReducedMotion: true},
+			})
+			messagenav.Navigator(c.Key("second"), &second, []messagenav.Entry{{ID: "b", Round: 7, Label: "Second source"}}, messagenav.NavigatorOptions{
+				Options: messagenav.Options{Label: "Second directory", ReducedMotion: true},
+			})
+		})
+	}, 820, 500)
+	tt.SetLocale("en")
+	second.Open = true
+	tt.Frame()
+	check := func(label string, width, height float32) {
+		t.Helper()
+		const edge = 12
+		popup, ok := tt.AccessByRole(ui.RolePopup, label)
+		r := popup.Bounds
+		if !ok || r.W <= 0 || r.H <= 0 || r.X < edge || r.Y < edge || r.X+r.W > width-edge || r.Y+r.H > height-edge {
+			t.Fatalf("popup %q outside %dx%d: %+v", label, int(width), int(height), r)
+		}
+	}
+	check("First directory", 820, 500)
+	check("Second directory", 820, 500)
+	tt.SetSize(320, 132)
+	check("First directory", 320, 132)
+	check("Second directory", 320, 132)
+	tt.SetSize(820, 500)
+	tt.SetWindowHidden(true)
+	tt.SetWindowHidden(false)
+	if first.Open || second.Open || first.Directory.Query != "#4" || !first.Pinned {
+		t.Fatal("hide/show did not dismiss both popups and retain query and pin")
+	}
+	first.Open = true
+	tt.Frame()
+	check("First directory", 820, 500)
+	if field, ok := tt.AccessByRole(ui.RoleTextField, "Search conversation"); !ok || !field.Focused {
+		t.Fatal("reopen did not focus the retained search")
+	}
+}
+
+func BenchmarkNavigatorRebuild(b *testing.B) {
+	for _, count := range []int{100, 10000} {
+		entries := make([]messagenav.Entry, count)
+		for i := range entries {
+			entries[i] = messagenav.Entry{
+				ID: fmt.Sprint(i), Round: i + 1, Label: fmt.Sprintf("Source %d", i+1),
+				Detail: "Arrange the photographs and notes for the journal.", Reverted: i%8 == 0,
+			}
+		}
+		for _, panel := range []string{"closed", "open", "literal", "numeric"} {
+			b.Run(fmt.Sprintf("%d/%s", count, panel), func(b *testing.B) {
+				state := messagenav.NavigatorState{Open: panel != "closed"}
+				switch panel {
+				case "literal":
+					state.Directory.Query = "journal"
+				case "numeric":
+					state.Directory.Query = fmt.Sprintf("#%d", count)
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{
+						Options: messagenav.Options{ActiveID: entries[count-1].ID, ReducedMotion: true},
+					})
+				}, 640, 480)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for range b.N {
+					tt.Frame()
+				}
+			})
+		}
+	}
+}

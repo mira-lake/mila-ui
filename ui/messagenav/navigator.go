@@ -22,13 +22,18 @@ type NavigatorState struct {
 	trigger                       ui.Handle
 	wasOpen                       bool
 	returnFocus                   bool
+	history                       []Entry
 }
 
 type navigatorMount struct{ state *NavigatorState }
 
 // Close dismisses the panel when its original trigger unmounts.
 func (m *navigatorMount) Close() error {
-	m.state.Open, m.state.wasOpen, m.state.returnFocus = false, false, false
+	s := m.state
+	s.Open, s.wasOpen, s.returnFocus = false, false, false
+	s.history = nil
+	s.Rail.resetPreview()
+	s.Directory.directory = directoryProjection{}
 	return nil
 }
 
@@ -56,15 +61,9 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	if label == "" {
 		label = text("Title")
 	}
-	shown := make([]Entry, 0, len(entries))
-	indexed := 0
-	for _, e := range entries {
-		if !e.Reverted && e.Kind == Turn {
-			indexed++
-		}
-		if !e.Reverted || s.IncludeReverted {
-			shown = append(shown, e)
-		}
+	shown, indexed := s.sources(entries)
+	if c.WindowHidden() {
+		s.Open = false
 	}
 	railWidth, _, _ := railDimensions(c)
 	coarse := c.Preferences().Pointer == ui.PointerCoarse
@@ -113,15 +112,13 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		}
 		rail(c.Key("rail"), &s.Rail, shown, railOptions, s.Open, dismissFromRail)
 	})
-	if c.WindowHidden() {
-		s.Open = false
-	}
 	if !s.Open {
 		if s.returnFocus {
 			s.trigger.Focus(c)
 			s.returnFocus = false
 		}
 		s.wasOpen = false
+		s.Directory.directory = directoryProjection{}
 		return root
 	}
 	opening := !s.wasOpen
@@ -135,11 +132,11 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		height = 500
 	}
 	width = min(width, max(1, w-24))
-	height = min(height, max(120, h-24))
-	ui.Overlay(c.Key("directory-overlay"), func() {
+	height = min(height, max(1, h-24))
+	ui.Overlay(c, func() {
 		// PopoverBase always dismisses outside presses. The same native overlay,
 		// anchor and dismissal primitives let a pinned directory remain nonmodal.
-		panel := ui.Column(c.Key("directory-panel")).Width(width).Height(height).MinWidth(0).Padding(0).Gap(0).Role(ui.RolePopup).Label(label).AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart).MarginStart(10).AttachEdgeMargin(12).AttachedOrigin().Clip().OnClick(func() {})
+		panel := ui.Column(c.Key(directoryOverlayKey(root.ID()))).Width(width).Height(height).MinWidth(0).Padding(0).Gap(0).Role(ui.RolePopup).Label(label).AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart).MarginStart(10).AttachEdgeMargin(12).AttachedOrigin().Clip().OnClick(func() {})
 		bounds := anchor.Bounds()
 		if bounds.X+bounds.W+10+width > w-12 && bounds.X-10-width < 12 {
 			// Native placement flips beside an anchor but only slides along it.
@@ -233,4 +230,34 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		}
 	})
 	return root
+}
+
+type directoryOverlayKey uint64
+
+func (s *NavigatorState) sources(entries []Entry) ([]Entry, int) {
+	var filtered []Entry
+	indexed := 0
+	for i, e := range entries {
+		if e.Reverted {
+			if !s.IncludeReverted && filtered == nil {
+				filtered = resizeEntries(s.history, len(entries))[:i]
+				copy(filtered, entries[:i])
+			}
+			continue
+		}
+		if e.Kind == Turn {
+			indexed++
+		}
+		if filtered != nil {
+			filtered = append(filtered, e)
+		}
+	}
+	if len(filtered) < len(s.history) {
+		clear(s.history[len(filtered):])
+	}
+	s.history = filtered
+	if filtered == nil {
+		return entries, indexed
+	}
+	return filtered, indexed
 }
