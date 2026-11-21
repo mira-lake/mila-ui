@@ -154,39 +154,6 @@ func chartReadoutRow(c *ui.Context, color ui.Color, label, value string, showDot
 	})
 }
 
-// chartReadoutAnchorX places the floating readout beside the active crosshair
-// (never directly covering the selected point) while clamping inside plot bounds.
-func chartReadoutAnchorX(plotW, rawX, width float32) (x float32, align ui.Align) {
-	effectiveW := plotW
-	if effectiveW <= 0 {
-		effectiveW = 480
-	}
-	const gapF = float32(.028)
-	const marginF = float32(.015)
-	widthF := width / effectiveW
-	if widthF+2*marginF >= 1 {
-		return .5, ui.Center
-	}
-	if rawX < .50 {
-		target := rawX + gapF
-		if target+widthF <= 1-marginF {
-			return target, ui.Start
-		}
-		if rawX-gapF-widthF >= marginF {
-			return rawX - gapF, ui.End
-		}
-		return max(marginF, 1-marginF-widthF), ui.Start
-	}
-	target := rawX - gapF
-	if target-widthF >= marginF {
-		return target, ui.End
-	}
-	if rawX+gapF+widthF <= 1-marginF {
-		return rawX + gapF, ui.Start
-	}
-	return min(1-marginF, marginF+widthF), ui.End
-}
-
 func chartReadoutWidth(plotW float32) float32 {
 	if plotW <= 0 {
 		return 184
