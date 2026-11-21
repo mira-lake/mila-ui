@@ -100,6 +100,51 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 	}
 }
 
+func TestProjectNavigationTailRevealsAndArchivesOriginalRow(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(fmt.Sprint(direction), func(t *testing.T) {
+			d := newSidebarForm(projectNavigationFormIndex)
+			const id = "conversation-review"
+			var statusLabel string
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				statusLabel = status.SessionStatusText(c, status.SessionWaiting)
+				renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+			}, 280, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.SetDirection(direction)
+			label := d.ItemLabels[id]
+			rowName := label + " · " + statusLabel
+			archive := projectNavigationText("en", "archive") + " · " + label
+			dot, ok := tt.Find(statusLabel)
+			if !ok {
+				t.Fatal("resting row is missing its status")
+			}
+			x, y := dot.X+dot.W/2, dot.Y+dot.H/2
+			tt.Move(x, y)
+			if _, ok := tt.Find(archive); !ok {
+				t.Fatal("moving into the tail did not reveal its action")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, rowName); !ok {
+				t.Fatal("row lost its status when the action replaced the dot")
+			}
+			tt.ClickAt(x, y)
+			if d.Archives[id].Phase() != button.UndoPending || d.Selected != "conversation-spacing" || d.Last != "" {
+				t.Fatal("tail press did not start archive for the original row without navigating")
+			}
+			// Reorder the original rows while the undo window is mounted.
+			children := d.Nodes[0].Children
+			children[1], children[3] = children[3], children[1]
+			tt.Frame()
+			tt.Move(0, 0)
+			tt.Advance(3100 * time.Millisecond)
+			tt.Advance(time.Millisecond)
+			if d.Last != "archive · "+id || !d.Archived[id] || d.Archived["conversation-tests"] {
+				t.Fatalf("reordered archive lost its original ID: last=%q archived=%v", d.Last, d.Archived)
+			}
+		})
+	}
+}
+
 func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 	d := newSidebarForm(projectNavigationFormIndex)
 	visible := true
@@ -211,6 +256,43 @@ func TestProjectNavigationArchiveCurrentReturnsHomeAfterAcceptance(t *testing.T)
 	tt.Advance(2500 * time.Millisecond)
 	if d.Selected != "" || d.Last != "home · conversation-spacing" || d.Changes != 0 {
 		t.Fatal("accepted archive did not return home without selecting another conversation")
+	}
+}
+
+func TestProjectNavigationAcceptedArchiveSurvivesFolding(t *testing.T) {
+	d := newSidebarForm(projectNavigationFormIndex)
+	const id = "conversation-review"
+	var waitLabel string
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		waitLabel = status.SessionStatusText(c, status.SessionWaiting)
+		renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	label := d.ItemLabels[id]
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatal("conversation missing")
+	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	if err := tt.Click(projectNavigationText("zh-Hans", "archive") + " · " + label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2500 * time.Millisecond)
+	if d.Archives[id].Phase() != button.UndoSucceeded || !tt.HasText(label) {
+		t.Fatal("expected the accepted archive to show its success feedback")
+	}
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+waitLabel); !ok || !row.Disabled {
+		t.Fatal("archived destination should be unavailable during its visible feedback")
+	}
+	for range 2 {
+		if err := tt.Click("studio-app"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tt.HasText(label) || slices.ContainsFunc(d.Nodes[0].Children, func(n sidebar.SidebarNode) bool { return n.ID == id }) {
+		t.Fatal("folding during success feedback restored an already archived conversation")
+	}
+	if !tt.HasText(d.ItemLabels["conversation-docs"]) || d.Selected != "conversation-spacing" {
+		t.Fatal("archive removal lost the fifth-row replacement or changed the current destination")
 	}
 }
 

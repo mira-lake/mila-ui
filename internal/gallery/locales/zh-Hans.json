@@ -1597,6 +1597,9 @@
   "@documentCodeCopy": {
     "description": "Component browser · copy full Go snippet to clipboard"
   },
+  "@documentCodeCopyFailed": {
+    "description": "Component browser · clipboard write failure, retry action"
+  },
   "@documentExample01": {
     "description": "internal/gallery/browser_document.go · documentExample; keep API identifiers unchanged."
   },
@@ -6075,6 +6078,7 @@
   "documentCode02": "收起代码",
   "documentCodeCopied": "已复制",
   "documentCodeCopy": "复制代码",
+  "documentCodeCopyFailed": "复制失败",
   "documentExample01": "演示设置",
   "documentExample02": "操作反馈",
   "documentLink01": "查看示例源码",

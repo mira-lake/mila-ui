@@ -2712,6 +2712,7 @@
   "documentCode02": "Collapse code",
   "documentCodeCopied": "Copied",
   "documentCodeCopy": "Copy code",
+  "documentCodeCopyFailed": "Copy failed",
   "documentExample01": "Demo settings",
   "documentExample02": "Action feedback",
   "documentLink01": "View example source",

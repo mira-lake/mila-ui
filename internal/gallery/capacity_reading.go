@@ -38,8 +38,12 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 		target := 50.0
 		bar.Reference = &target
 	}
+	valueText := ""
+	if kind != 7 || !bar.Unknown {
+		valueText = fmt.Sprintf("%.0f / 100 GB", value)
+	}
 	rows := []capacityReadingDemoRow{{
-		row: meter.ReadingRowOptions{Label: usageCopy(locale, "Storage"), ValueText: fmt.Sprintf("%.0f / 100 GB", value), Bar: bar},
+		row: meter.ReadingRowOptions{Label: usageCopy(locale, "Storage"), ValueText: valueText, Bar: bar},
 	}}
 	if kind == 8 {
 		rows = append(rows,
@@ -118,7 +122,11 @@ func capacityReadingSource(index int, d *usageDemo, locale string) string {
 			}
 		}
 		if kind == 7 {
-			fmt.Fprintf(&b, "meter.CapacityBar(c, %s, Label: %q, Text: %q})\n", bar, row.Label, row.ValueText)
+			fmt.Fprintf(&b, "meter.CapacityBar(c, %s, Label: %q", bar, row.Label)
+			if row.ValueText != "" {
+				fmt.Fprintf(&b, ", Text: %q", row.ValueText)
+			}
+			b.WriteString("})\n")
 		} else {
 			component := "ReadingRow"
 			if kind == 9 {

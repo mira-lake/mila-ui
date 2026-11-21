@@ -62,7 +62,10 @@ type SubNavOptions struct {
 }
 
 type subNavLocal struct {
-	root        ui.Handle
+	vertical    bool
+	width       float32
+	height      float32
+	lastIndex   int
 	fallbackID  string
 	panelScroll ui.ScrollState
 	navScroll   ui.ScrollState
@@ -96,7 +99,6 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 		root.Height(o.ViewportHeight).MinHeight(0)
 	}
 	local := ui.Local(root, "settings-subnav", func() subNavLocal { return subNavLocal{} })
-	root.Bind(&local.root)
 	panelScroll := o.Scroll
 	if panelScroll == nil {
 		panelScroll = &local.panelScroll
@@ -119,27 +121,33 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	if breakpoint <= 0 {
 		breakpoint = 720
 	}
+	bounds := root.LayoutBounds()
+	width := bounds.W
+	if bounded || o.Orientation != SubNavHorizontal {
+		services := c.Services()
+		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+			if r.W != width || (bounded && r.H != bounds.H) {
+				services.Invalidate()
+			}
+		})
+	}
 	vertical := o.Orientation == SubNavVertical
 	if o.Orientation == SubNavAuto {
-		w := local.root.Bounds(c).W
+		w := width
 		if w <= 0 {
-			// Resolve initial orientation from window width on frame 1 so wide
-			// containers do not flash horizontal before settling into the rail.
 			w, _ = c.Size()
 		}
 		vertical = w >= breakpoint
 	}
+	resized := vertical != local.vertical || width != local.width || bounds.H != local.height
+	local.vertical, local.width, local.height = vertical, width, bounds.H
 
 	railWidth := o.RailWidth
 	if railWidth <= 0 {
 		railWidth = 176
 	}
-	// When a forced vertical rail is mounted in a very narrow container, cap
-	// railWidth so the adjacent settings panel retains usable reading width.
-	if vertical {
-		if availW := local.root.Bounds(c).W; availW > 0 && availW < railWidth+220 {
-			railWidth = max(float32(108), min(railWidth, availW*0.38))
-		}
+	if vertical && width > 0 && width < railWidth+220 {
+		railWidth = max(float32(108), min(railWidth, width*0.38))
 	}
 
 	// Single unified container keyed identically in both orientations so crossing
@@ -157,7 +165,13 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 			layout.Gap(20)
 		}
 		layout.Children(func() {
-			navFrame := ui.Column(c.Key("nav-frame")).MinWidth(0).Shrink(0)
+			var navFrame ui.Element
+			if bounded {
+				navFrame = ui.Scroll(c.Key("nav-frame")).TrackScroll(&local.navScroll)
+			} else {
+				navFrame = ui.Column(c.Key("nav-frame"))
+			}
+			navFrame.MinWidth(0).Shrink(0)
 			if vertical {
 				railEdge := t.Border.Alpha(.34)
 				if black {
@@ -180,11 +194,14 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				if black {
 					stripEdge = t.Border.Alpha(.38)
 				}
+				if bounded {
+					// Long wrapped tab lists scroll within their half of a short window.
+					navFrame.MaxHeightPercent(50)
+				}
 				navFrame.FillWidth().Padding(0, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(stripEdge)
 			}
 
 			var tabEls []ui.Element
-			var listEl ui.Element
 			renderTabDeck := func() {
 				tabs := ui.TabsBase(c.Key("tablist"), &index, len(items))
 				list := tabs.List.MinWidth(0)
@@ -197,7 +214,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 					list.Row().Wrap().FillWidth().Gap(4).AlignItems(ui.Stretch).
 						FocusGroup(ui.Horizontal).Orientation(ui.Horizontal)
 				}
-				listEl = list
+				hadFocus := list.FocusWithin()
 
 				tabEls = make([]ui.Element, len(items))
 				list.Children(func() {
@@ -213,7 +230,8 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				// Flush native tab input (pointer clicks + arrowWorkspace keys) so
 				// activeID, OnChange, the spring pill underlay, and the panel all
 				// reflect the new selection in the same build pass.
-				if listEl.Changed() && index >= 0 && index < len(items) && !items[index].Disabled {
+				changed := list.Changed()
+				if changed && index >= 0 && index < len(items) && !items[index].Disabled {
 					next := items[index].ID
 					if *activeID != next {
 						*activeID = next
@@ -224,6 +242,22 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				}
 
 				activeUnderlayIdx := resolveSubNavIndex(*activeID, items)
+				if hadFocus {
+					if activeUnderlayIdx < 0 {
+						// Keep focus off disabled tabs and let Tab leave the empty group.
+						list.TabStop(false).Focus()
+					} else {
+						tab := tabEls[activeUnderlayIdx]
+						moved := !tab.Focused()
+						if moved {
+							tab.Focus()
+						}
+						if bounded && (moved || resized || activeUnderlayIdx != local.lastIndex) {
+							tab.ScrollIntoView()
+						}
+					}
+				}
+				local.lastIndex = activeUnderlayIdx
 
 				// Non-interactive matched-geometry underlay paints the gliding
 				// active pill behind all real tabs so mid-flight motion never
@@ -231,13 +265,9 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				underlay := ui.Row(c.Key("underlay")).Absolute().ZIndex(-1).
 					AccessHidden(true).HitTest(passThroughHitTest)
 				if vertical {
-					endInset := float32(16)
-					if bounded {
-						endInset = 0
-					}
-					underlay.Column().Top(0).Bottom(0).Start(0).End(endInset).Gap(3)
+					underlay.Column().Top(0).Bottom(0).Start(0).End(0).Gap(3)
 				} else {
-					underlay.Wrap().Top(0).Bottom(12).Start(0).End(0).Gap(4).AlignItems(ui.Stretch)
+					underlay.Wrap().Top(0).Bottom(0).Start(0).End(0).Gap(4).AlignItems(ui.Stretch)
 				}
 				underlay.Children(func() {
 					for i, item := range items {
@@ -256,14 +286,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 			}
 
 			navFrame.Children(func() {
-				if bounded && vertical {
-					ui.Scroll(c.Key("nav-scroll")).FillWidth().Grow(1).MinHeight(0).
-						TrackScroll(&local.navScroll).Children(func() {
-						ui.Column(c.Key("nav-deck")).FillWidth().MinWidth(0).Children(renderTabDeck)
-					})
-				} else {
-					renderTabDeck()
-				}
+				ui.Column(c.Key("nav-deck")).FillWidth().MinWidth(0).Shrink(0).Children(renderTabDeck)
 			})
 
 			finalIdx := resolveSubNavIndex(*activeID, items)

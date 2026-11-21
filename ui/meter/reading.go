@@ -151,7 +151,8 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	return root.Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(theme.SpaceMicro).Background(c.Theme().SurfaceHover.Alpha(.5)).IgnoreInput(true).AccessHidden(true).AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
 		ui.Text(c, o.Label).Width(lw).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.Label).FontSize(fontSize).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
-		ui.Box(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
+		// Keep the track visible when the text columns need to truncate.
+		ui.Box(c).Grow(1).Basis(0).MinWidthPercent(8).Children(func() {
 			bar := o.Bar
 			bar.Label = o.Label
 			if bar.Text == "" {

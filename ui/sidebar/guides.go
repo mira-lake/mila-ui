@@ -11,6 +11,8 @@ const (
 	guideTrunkIconInset float32 = theme.IconDefault / 2
 	guideMarkerInset    float32 = 8
 	guideLeadingPadding         = guideMarkerInset + 2
+	connectedRowGap     float32 = 8
+	sectionMarkWidth    float32 = 3
 )
 
 // Only handles cross the build/paint boundary. Their committed geometry keeps
@@ -32,7 +34,7 @@ type guideHandlePoolKey uint64
 func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive bool) ui.Color {
 	t := c.Theme()
 	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
-		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(8).Radius(6).Background(ui.Transparent)
+		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(connectedRowGap).Radius(6).Background(ui.Transparent)
 	if theme.ModeOf(t) == theme.AppearanceBlack {
 		styleBlackNavigationRow(c, row, 6, 0, interactive, false)
 		return ui.Transparent

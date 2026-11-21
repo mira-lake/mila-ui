@@ -19318,6 +19318,14 @@ func (msgs Messages) DocumentCodeCopy() string {
 	return Catalog.Format(msgs.locale, "documentCodeCopy", nil)
 }
 
+// DocumentCodeCopyFailed returns a localized message.
+func DocumentCodeCopyFailed() string { return In(i18n.Locale()).DocumentCodeCopyFailed() }
+
+// DocumentCodeCopyFailed returns a localized message.
+func (msgs Messages) DocumentCodeCopyFailed() string {
+	return Catalog.Format(msgs.locale, "documentCodeCopyFailed", nil)
+}
+
 // DocumentExample01 returns a localized message.
 func DocumentExample01() string { return In(i18n.Locale()).DocumentExample01() }
 

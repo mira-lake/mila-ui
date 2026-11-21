@@ -113,6 +113,48 @@ func TestUsageMeterGalleryUnknownAndMeasuredZero(t *testing.T) {
 	}
 }
 
+func TestCapacityBarGalleryUnavailableClearsObservedText(t *testing.T) {
+	for _, tc := range []struct {
+		route     string
+		reference bool
+	}{{"CapacityBar-01", false}, {"CapacityBar-02", true}} {
+		t.Run(tc.route, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.route)
+			tt := ui.NewTester(s.View, 1280, 1100)
+			tt.SetLocale("en")
+			label := usageCopy("en", "Storage")
+			const amount = "62 / 100 GB"
+			checkKnown := func() {
+				t.Helper()
+				meter, ok := tt.AccessByRole(ui.RoleMeter, label+" · 62.0% · "+amount)
+				if !ok || meter.Now != 62 || meter.Max != 100 {
+					t.Fatalf("known storage reading = %+v", meter)
+				}
+			}
+			checkKnown()
+			mustClick(t, tt, "Observation unavailable")
+			if _, ok := tt.AccessByRole(ui.RoleGroup, label+" · —"); !ok {
+				stale, _ := tt.AccessByRole(ui.RoleGroup, label+" · — · "+amount)
+				t.Fatalf("missing unavailable reading without stale text: %+v", stale)
+			}
+			if meter, ok := tt.AccessByRole(ui.RoleMeter, ""); ok {
+				t.Fatalf("unavailable storage still exposed a native range: %+v", meter)
+			}
+			mustClick(t, tt, "Copy code")
+			code := tt.Clipboard()
+			if !strings.Contains(code, "Unknown: true") || strings.Contains(code, amount) ||
+				strings.Contains(code, "Reference: &reference") != tc.reference {
+				t.Fatalf("copied usage differed from the unavailable reading: %s", code)
+			}
+			mustClick(t, tt, "Observation unavailable")
+			checkKnown()
+		})
+	}
+}
+
 func TestContextUsageGalleryCapturedComposition(t *testing.T) {
 	for _, alternate := range []bool{false, true} {
 		d := usageDemo{Added: alternate}

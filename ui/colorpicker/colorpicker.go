@@ -133,11 +133,6 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 			AttachEdgeMargin(edgeMargin).AttachedOrigin().
 			Radius(theme.RadiusPanel).Border(1, t.Border).
 			Label(label)
-		if t.Dark {
-			panel.Shadow(0, 14, 34, -4, ui.RGBA(0, 0, 0, 0.52))
-		} else {
-			panel.Shadow(0, 12, 30, -4, ui.RGBA(0, 0, 0, 0.16))
-		}
 		if !reduced {
 			panel.Transition(ui.ElementTransition{
 				Animation:    &panelExpandSpring,
