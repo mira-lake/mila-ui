@@ -95,9 +95,15 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 
 	panel := ui.PopoverBase(c, trigger, &state.Open, func(panel ui.Element) {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(440, room))).MinWidth(0).
-			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(8, 0, 0, 0).
+			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
-		surface.StyleFloating(c, panel, []*theme.Appearance{opts.Appearance}).Border(1, t.Border.Alpha(.65))
+		borderCol := t.Border.Alpha(.82)
+		if theme.ModeOf(t) == theme.AppearanceBlack {
+			borderCol = theme.FloatingBorderColor(t)
+		} else if t.Dark {
+			borderCol = t.Border.Mix(ui.RGB(255, 255, 255), .08)
+		}
+		surface.StyleFloating(c, panel, []*theme.Appearance{opts.Appearance}).Border(1, borderCol)
 
 		// Popover header
 		ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).

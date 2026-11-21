@@ -58,7 +58,7 @@ shortcut.Recorder(c, &model.Chord, &model.RecorderState, shortcut.RecorderOption
     Disabled:       %t,
     OnChange:       host.ApplyShortcutChange,
 })`, currentExpr, shortcutCopy(language, "PrimaryActionTitle"), platExpr, d.AllowSingleKey, d.Disabled)
-		default:
+		case 2:
 			return fmt.Sprintf(`// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
 bindings := host.CurrentBindings()
 for i := range rows {
@@ -85,6 +85,48 @@ for i := range rows {
             ui.Text(c, row.Title)
             c.Key("recorder")
             shortcut.Recorder(c, &row.Chord, state, opts)
+        })
+        if state.HasConflict() {
+            c.Key("conflict")
+            shortcut.ConflictBanner(c, &row.Chord, state, opts)
+        }
+    })
+}`, platExpr, d.Disabled)
+		default:
+			return fmt.Sprintf(`// Fit against the parent content width. Allow long chords to move to a second line.
+bindings := host.CurrentBindings()
+showGlobalScope := parentWidth > 330
+for i := range rows {
+    row := &rows[i]
+    c.Key(row.ID)
+    state := host.RecorderState(row.ID)
+    opts := shortcut.RecorderOptions{
+        BindingID:          row.ID,
+        Scope:              row.Scope,
+        Label:              row.Title,
+        Platform:           %s,
+        Size:               button.Small,
+        Compact:            true,
+        AutoHideActions:    true,
+        HideConflictBanner: true,
+        Clearable:          true,
+        HasReset:           true,
+        ResetValue:         row.Default,
+        Disabled:           %t,
+        Bindings:           bindings,
+        OnChange:           host.ResolveScopedChange,
+    }
+    ui.Column(c).FillWidth().Gap(6).Padding(5, 12).Children(func() {
+        ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).GapX(10).GapY(4).Children(func() {
+            ui.Row(c).Basis(116).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Clip().Children(func() {
+                ui.Text(c, row.Title).FontSize(13).FontWeight(500).SingleLine().Ellipsis("…").
+                    MinWidth(0).MaxWidthPercent(100).Shrink(0).Tooltip(row.Title)
+                if row.Scope != "Always" || showGlobalScope {
+                    ui.Text(c, row.Scope).Font("monospace").FontSize(11).SingleLine().Ellipsis("…").MinWidth(0)
+                }
+            })
+            c.Key("recorder")
+            shortcut.Recorder(c, &row.Chord, state, opts).MarginStart(ui.Auto)
         })
         if state.HasConflict() {
             c.Key("conflict")

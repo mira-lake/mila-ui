@@ -647,3 +647,151 @@ func TestReplaceDraftWithReferences(t *testing.T) {
 		t.Fatalf("submit references = %+v, want [acct-a, acct-b]", f.submits[0].References)
 	}
 }
+
+func TestInPlaceVoiceButtonStaysFixedAndSameFrameDraftUpdatesSend(t *testing.T) {
+	f, tt := setup(680, 480, func(f *fixture) {
+		f.status = composer.StatusStreaming
+		f.voiceEnabled = true
+	})
+
+	// Fixed 28x28 in-place voice button does not grow or cover siblings when Recording or Processing.
+	idleRect, ok := tt.Find("Start recording")
+	if !ok {
+		t.Fatal("missing idle voice button")
+	}
+	click(t, tt, "Start recording")
+	recRect, ok := tt.Find("Finish recording")
+	if !ok {
+		t.Fatal("missing active voice finish button")
+	}
+	if recRect.W != idleRect.W || recRect.H != idleRect.H || recRect.X != idleRect.X {
+		t.Fatalf("voice button shifted/expanded in-place: idle=%+v recording=%+v", idleRect, recRect)
+	}
+	// Cancel via Escape while voice button itself holds focus.
+	tt.Key(0, ui.KeyEscape)
+	if f.voiceCancels != 1 || f.voicePhase != recorder.Idle {
+		t.Fatalf("Escape on focused voice button did not cancel: cancels=%d phase=%v", f.voiceCancels, f.voicePhase)
+	}
+
+	// Typing into an empty streaming composer must update Send/Stop on the same frame without 1-frame lag.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Stop"); !ok {
+		t.Fatal("expected Stop button while streaming with empty draft")
+	}
+	click(t, tt, "Message composer")
+	tt.Type("hi")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Stop"); ok {
+		t.Fatal("primary button lagged on Stop after typing into streaming composer")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Queue message"); !ok {
+		t.Fatal("expected Queue message button immediately after typing into streaming composer")
+	}
+}
+
+func TestHistoryRecallPreservesStructuredReferences(t *testing.T) {
+	f, tt := setup(680, 480, nil)
+	text := "#sol(xhigh) review"
+	refs := []composer.Reference{{
+		ID:        "model-sol",
+		Trigger:   composer.TriggerEntity,
+		Category:  "model",
+		Token:     "#sol(xhigh)",
+		Label:     "GPT-6.2 Sol",
+		Variant:   "xhigh",
+		RuneStart: 0,
+		RuneEnd:   11,
+		Meta:      map[string]string{"provider": "openai"},
+	}}
+	f.state.ReplaceDraftWithReferences(text, refs)
+	tt.Frame()
+
+	click(t, tt, "Message composer")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if len(f.submits) != 1 || len(f.submits[0].References) != 1 {
+		t.Fatalf("initial submit failed: %+v", f.submits)
+	}
+	f.state.PushHistory(f.submits[0].Text)
+	f.state.ClearDraft()
+	tt.Frame()
+
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyUp)
+	if f.state.Text != text {
+		t.Fatalf("recalled text = %q, want %q", f.state.Text, text)
+	}
+	gotRefs := f.state.References()
+	if len(gotRefs) != 1 || gotRefs[0].ID != "model-sol" || gotRefs[0].Variant != "xhigh" || gotRefs[0].Meta["provider"] != "openai" {
+		t.Fatalf("history recall lost structured references: %+v", gotRefs)
+	}
+}
+
+func TestVoiceEscapeOwnership(t *testing.T) {
+	f, tt := setup(680, 480, func(f *fixture) {
+		f.voiceEnabled = true
+		f.voicePhase = recorder.Recording
+		f.withSlots = true
+	})
+	click(t, tt, "Attach")
+	tt.Key(0, ui.KeyEscape)
+	if f.voiceCancels != 0 {
+		t.Fatal("Escape from a different button canceled recording")
+	}
+	f.readOnly = true
+	tt.Frame()
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyEscape)
+	if f.voiceCancels != 0 {
+		t.Fatal("Escape from a read-only editor canceled recording")
+	}
+}
+
+func TestHistoryReferencesBelongToAnEntry(t *testing.T) {
+	f, tt := setup(680, 480, nil)
+	const draft = "@issue inspect"
+	click(t, tt, "Message composer")
+	for _, id := range []string{"older", "", "newer"} {
+		var refs []composer.Reference
+		if id != "" {
+			refs = []composer.Reference{{ID: id, Trigger: composer.TriggerMention, Token: "@issue", RuneEnd: 6}}
+		}
+		f.state.ReplaceDraftWithReferences(draft, refs)
+		tt.Frame()
+		tt.Key(ui.Ctrl, ui.KeyEnter)
+		if id != "newer" {
+			f.state.PushHistory("separator")
+		}
+	}
+	for _, want := range []string{"newer", "", "older"} {
+		tt.Key(0, ui.KeyUp)
+		refs := f.state.References()
+		if f.state.Text != draft || (want == "" && len(refs) != 0) || (want != "" && (len(refs) != 1 || refs[0].ID != want)) {
+			t.Fatalf("history entry %q recalled %q with %+v", want, f.state.Text, refs)
+		}
+		if want != "older" {
+			tt.Key(0, ui.KeyUp)
+		}
+	}
+	// A host may load legacy, plain-text history with the same prompt.
+	f.state.History = []string{draft}
+	f.state.ClearDraft()
+	tt.Frame()
+	tt.Key(0, ui.KeyUp)
+	if f.state.Text != draft || len(f.state.References()) != 0 {
+		t.Fatalf("legacy entry inherited references: %+v", f.state.References())
+	}
+}
+
+func TestVoicePressDoesNotCrossHostPhaseChange(t *testing.T) {
+	f, tt := setup(680, 480, func(f *fixture) { f.voiceEnabled = true })
+	r, ok := tt.Find("Start recording")
+	if !ok {
+		t.Fatal("missing record button")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	f.voicePhase = recorder.Recording
+	tt.Frame()
+	tt.Release(x, y)
+	if f.voiceConfirms != 0 || f.voiceStarts != 0 {
+		t.Fatalf("press crossed phases: starts=%d confirms=%d", f.voiceStarts, f.voiceConfirms)
+	}
+}

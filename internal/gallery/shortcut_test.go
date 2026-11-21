@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestShortcutGalleryKeycapsAndRecorderHostActions(t *testing.T) {
@@ -81,6 +82,7 @@ func TestShortcutCatalogFormsAndOwnerIsolation(t *testing.T) {
 		{"ShortcutKeys-01", "shortcut-keys", 602},
 		{"ShortcutRecorder-01", "shortcut-recorder", 603},
 		{"ShortcutRecorder-02", "shortcut-recorder-conflict", 604},
+		{"ShortcutRecorder-03", "shortcut-recorder-compact", 774},
 	}
 	for _, want := range expected {
 		entry, ok := LookupCatalogCode(want.code)
@@ -89,6 +91,9 @@ func TestShortcutCatalogFormsAndOwnerIsolation(t *testing.T) {
 		}
 		if entry.ID != want.id || entry.Index != want.page {
 			t.Fatalf("%s resolved %+v, want id=%q page=%d", want.code, entry, want.id, want.page)
+		}
+		if page, ok := LookupCatalogPage(want.page); !ok || page.Code != want.code {
+			t.Fatalf("numeric page %d resolved %+v, want %s", want.page, page, want.code)
 		}
 	}
 
@@ -115,7 +120,7 @@ func TestShortcutCatalogFormsAndOwnerIsolation(t *testing.T) {
 		t.Fatal("module/preview owners leaked recording state from detail form")
 	}
 
-	// Switch to Chinese and verify ShortcutRecorder-02 renders scoped rows cleanly.
+	// Switch to Chinese and verify ShortcutRecorder-02 and ShortcutRecorder-03 render cleanly.
 	tt.SetLocale("zh-Hans")
 	s.RestoreBrowserLocation("#components/ShortcutRecorder-02")
 	tt.Frame()
@@ -125,6 +130,28 @@ func TestShortcutCatalogFormsAndOwnerIsolation(t *testing.T) {
 	// Navigating away from ShortcutRecorder-01 must cancel its active capture on unmount.
 	if s.Shortcuts.Forms[1].PrimaryState.Recording() {
 		t.Fatal("unmounted ShortcutRecorder-01 failed to cancel active capture")
+	}
+
+	s.RestoreBrowserLocation("#components/ShortcutRecorder-03")
+	tt.Frame()
+	if !tt.HasText("ShortcutRecorder-03") || !tt.HasText("紧凑单行快捷键行") {
+		t.Fatal("ShortcutRecorder-03 Chinese view missing expected title")
+	}
+	compact := &s.Shortcuts.Forms[3]
+	if !compact.Rows[4].Chord.IsZero() {
+		t.Fatalf("expected ShortcutRecorder-03 fifth row to start unassigned, got %v", compact.Rows[4].Chord)
+	}
+	compactLabel := "打开命令面板: " + compact.Rows[0].Chord.Spoken(compact.platform())
+	compactTrigger, ok := tt.AccessByRole(ui.RoleButton, compactLabel)
+	if !ok {
+		t.Fatalf("missing compact row trigger %q", compactLabel)
+	}
+	if compactTrigger.Bounds.H > 30 {
+		t.Fatalf("expected compact single-line trigger height <= 30 DIP, got %v", compactTrigger.Bounds.H)
+	}
+	snippet := shortcutCode(3, compact, "en")
+	if !strings.Contains(snippet, "row := &rows[i]") || !strings.Contains(snippet, "Size:               button.Small") {
+		t.Fatalf("unexpected ShortcutRecorder-03 snippet:\n%s", snippet)
 	}
 
 	// Verify zero-value State renders preview cards without panicking.
@@ -139,5 +166,117 @@ func TestShortcutCatalogFormsAndOwnerIsolation(t *testing.T) {
 	zeroTester.Frame()
 	if zeroState.Shortcuts.Previews[1].PrimaryChord != shortcut.NewChord(ui.Ctrl, ui.KeyK) {
 		t.Fatalf("unexpected preview default chord: %v", zeroState.Shortcuts.Previews[1].PrimaryChord)
+	}
+}
+
+func TestShortcutScopedFormsUseTheirOwnBindingRows(t *testing.T) {
+	for _, form := range []struct {
+		name  string
+		index int
+	}{
+		{"two-line", 2}, {"compact", 3},
+	} {
+		t.Run(form.name, func(t *testing.T) {
+			d := newShortcutDemo()
+			d.ReplaceOnConflict = true
+			fifth := &d.Rows[4]
+			candidate := shortcut.NewChord(ui.Ctrl|ui.Alt, ui.KeyJ)
+			fifth.Chord = candidate
+			row := &d.Rows[0]
+			tt := ui.NewTester(func(c *ui.Context) { renderShortcutExample(c, form.index, &d, false) }, 600, 490)
+			tt.SetLocale("en")
+			trigger, ok := tt.AccessByRole(ui.RoleButton, shortcutCopy("en", row.Title)+": "+row.Chord.Spoken(d.platform()))
+			if !ok {
+				t.Fatal("missing recorder trigger")
+			}
+			tt.ClickAt(trigger.Bounds.X+8, trigger.Bounds.Y+8)
+			tt.Key(candidate.Modifiers, candidate.Key)
+			if form.index == 2 {
+				if row.State.HasConflict() || !row.Chord.Equal(candidate) || !fifth.Chord.Equal(candidate) {
+					t.Fatal("the two-line form included a binding outside its four rows")
+				}
+				return
+			}
+			if !row.State.HasConflict() || !fifth.Chord.Equal(candidate) {
+				t.Fatal("the compact form did not detect its fifth binding")
+			}
+			if err := tt.Click("Use anyway"); err != nil || !row.Chord.Equal(candidate) || !fifth.Chord.IsZero() {
+				t.Fatalf("the compact form did not adopt the confirmed binding and clear its previous owner: err=%v", err)
+			}
+		})
+	}
+}
+
+func TestShortcutCompactUsesNarrowParent(t *testing.T) {
+	var width float32 = 330
+	d := newShortcutDemo()
+	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(a.Theme)
+		ui.Column(c).Width(width).Children(func() { renderShortcutExample(c, 3, &d, false) })
+	}, 900, 500)
+	tt.SetLocale("en")
+	tt.Frame()
+	if tt.HasText("Always") {
+		t.Error("the compact form kept the global scope label in a narrow parent")
+	}
+
+	row := &d.Rows[1]
+	title := shortcutCopy("en", row.Title)
+	row.Chord = shortcut.NewChord(ui.Ctrl|ui.Alt|ui.Shift|ui.Super, ui.KeyBackspace)
+	tt.Frame()
+	trigger, ok := tt.AccessByRole(ui.RoleButton, title+": "+row.Chord.Spoken(d.platform()))
+	if !ok {
+		t.Fatal("missing the long chord recorder")
+	}
+	tt.Move(trigger.Bounds.X+8, trigger.Bounds.Y+8)
+	tt.Frame()
+	name, nameVisible := tt.Find(title)
+	clear, clearVisible := tt.AccessByRole(ui.RoleButton, "Clear shortcut")
+	reset, resetVisible := tt.AccessByRole(ui.RoleButton, "Reset shortcut")
+	if !nameVisible || name.W < 48 || !clearVisible || !resetVisible {
+		t.Fatalf("the long chord and its actions displaced the title: title=%+v, clear=%+v, reset=%+v", name, clear.Bounds, reset.Bounds)
+	}
+	hovered, ok := tt.AccessByRole(ui.RoleButton, title+": "+row.Chord.Spoken(d.platform()))
+	if !ok || hovered.Bounds != trigger.Bounds {
+		t.Fatalf("revealing clear moved the long chord from %+v to %+v", trigger.Bounds, hovered.Bounds)
+	}
+	for _, action := range []ui.Rect{hovered.Bounds, clear.Bounds, reset.Bounds} {
+		if action.X < 0 || action.X+action.W > width {
+			t.Fatalf("recorder or action escaped the parent: %+v", action)
+		}
+	}
+	longChord := row.Chord
+	tt.ClickAt(hovered.Bounds.X+8, hovered.Bounds.Y+8)
+	armed, armedVisible := tt.AccessByRole(ui.RoleButton, title+": Press keys…")
+	cancel, cancelVisible := tt.AccessByRole(ui.RoleButton, "Cancel recording")
+	if !row.State.Recording() || !armedVisible || !cancelVisible || armed.Bounds.X+armed.Bounds.W > width || cancel.Bounds.X < 0 {
+		t.Fatal("the narrow recorder did not keep capture and cancel available")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if row.State.Recording() || !row.Chord.Equal(longChord) || !tt.Focused(title+": "+longChord.Spoken(d.platform())) {
+		t.Fatal("Escape did not restore the bound shortcut and trigger focus")
+	}
+	if err := tt.Click("Clear shortcut"); err != nil || !row.Chord.IsZero() {
+		t.Fatalf("clear failed in the narrow layout: chord=%v, err=%v", row.Chord, err)
+	}
+	if err := tt.Click("Reset shortcut"); err != nil || !row.Chord.Equal(row.Default) {
+		t.Fatalf("reset failed in the narrow layout: chord=%v, err=%v", row.Chord, err)
+	}
+	trigger, _ = tt.AccessByRole(ui.RoleButton, title+": "+row.Chord.Spoken(d.platform()))
+	tt.ClickAt(trigger.Bounds.X+8, trigger.Bounds.Y+8)
+	conflicting := d.Rows[0].Chord
+	tt.Key(conflicting.Modifiers, conflicting.Key)
+	if !row.State.HasConflict() || !row.Chord.Equal(row.Default) {
+		t.Fatal("conflict did not preserve the committed narrow-row binding")
+	}
+	if err := tt.Click("Keep current"); err != nil || row.State.HasConflict() || !row.Chord.Equal(row.Default) {
+		t.Fatalf("could not reject the conflict in the narrow layout: err=%v", err)
+	}
+	width = 600
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("Always") {
+		t.Fatal("the global scope label did not return with room")
 	}
 }

@@ -340,14 +340,16 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 
 func (s *State) composerConversationOriginalSize(c *ui.Context) {
 	d := &s.Composers.ConversationForm
-	handlingEscape := d.prefsOpen || d.traySettingsOpen || d.toolbar.Composer.HasActiveCheckout() || d.voice.VoicePhase != recorder.Idle
+	handlingEscape := d.prefsOpen || d.traySettingsOpen ||
+		d.tray.Goal.Open || d.tray.Todo.Open || d.tray.TasksPopover.Open || d.toolbar.Context.Open() ||
+		d.toolbar.Composer.HasActiveCheckout() || d.voice.VoicePhase != recorder.Idle
 	w, h := c.Size()
 	c.Key("composer-conversation-original-size")
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
 		s.originalSizeHeader(c, "composer-conversation-back", w, h)
 		s.renderComposerConversation(c, d, ui.Column(c).FillWidth().Grow(1).MinHeight(0), false)
 	})
-	if c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() && !handlingEscape && !d.composing {
+	if !handlingEscape && !d.composing && c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
 		s.closeOriginalSize()
 	}
 }
@@ -405,6 +407,7 @@ composer.Composer(c, &m.Draft, composer.Options{
 func composerConversationCatalogEntry() CatalogEntry {
 	return CatalogEntry{
 		Index: 770, ID: composerConversationID, Name: galleryText("zh-Hans", "composerConversationTitle"),
+		ShortName:       galleryText("zh-Hans", "composerConversationTitle"),
 		Purpose:         galleryText("zh-Hans", "catalog_composer_conversation_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "AI 输入框", Category: "AI 输入",
 		Doc: "docs/components/composer.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,

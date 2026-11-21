@@ -1582,3 +1582,49 @@ func TestExecutionPanelDefaultWidthAdaptsInsideNarrowParent(t *testing.T) {
 		t.Fatalf("expected default-width ExecutionPanel inside 340-DIP parent to switch to horizontal narrow provider bar: codex=%+v claude=%+v", codexBtn.Bounds, claudeBtn.Bounds)
 	}
 }
+
+func TestExecutionModelArrowsFromFocusedOption(t *testing.T) {
+	state := &composer.ExecutionState{}
+	selected := "first"
+	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+		composer.ExecutionPanel(c, state, composer.ExecutionOptions{
+			Models: []composer.ExecutionModel{
+				{ID: "first", Label: "First model"},
+				{ID: "second", Label: "Second model"},
+			},
+			ModelID:       selected,
+			OnModelChange: func(id string) { selected = id },
+		}, 560)
+	})
+	click(t, tt, "First model")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if selected != "second" {
+		t.Fatalf("Down then Enter selected %q", selected)
+	}
+}
+
+func TestExecutionProviderArrowsMoveButtonFocus(t *testing.T) {
+	for _, width := range []float32{360, 640} {
+		state := &composer.ExecutionState{}
+		provider := "first"
+		tt := newStep4Tester(int(width), 480, true, func(c *ui.Context) {
+			composer.ExecutionPanel(c, state, composer.ExecutionOptions{
+				Providers:        []composer.ExecutionProvider{{ID: "first", Label: "First provider"}, {ID: "second", Label: "Second provider"}},
+				Models:           []composer.ExecutionModel{{ID: "a", Label: "Alpha", ProviderID: "first"}, {ID: "b", Label: "Beta", ProviderID: "second"}},
+				ProviderID:       provider,
+				OnProviderChange: func(id string) { provider = id },
+			}, width)
+		})
+		click(t, tt, "First provider")
+		dir := ui.KeyDown
+		if width == 360 {
+			dir = ui.KeyRight
+		}
+		tt.Key(0, dir)
+		tt.Key(0, ui.KeyEnter)
+		if provider != "second" || !tt.Focused("Second provider") {
+			t.Fatalf("width %v focused %v selected %q", width, tt.Focused("Second provider"), provider)
+		}
+	}
+}

@@ -851,10 +851,11 @@
   "searchResultsNext": "Next match",
   "searchResultsPartial": "%d matches · Incomplete “%s”",
   "searchResultsSearching": "Searching “%s”…",
-  "searchResultsKeysSearch": "Enter Search",
-  "searchResultsKeysList": "↓ Results   ↑ ↓ Browse   Enter Preview",
-  "searchResultsKeysPreview": "Esc Results",
-  "searchResultsKeysOpen": "Alt+Enter Open",
+  "searchResultsHintResults": "Results",
+  "searchResultsHintBrowse": "Browse",
+  "searchResultsHintPreview": "Preview",
+  "searchResultsHintBack": "Back to results",
+  "searchResultsHintOpen": "Open",
   "@selectionBarAnnounce": {
     "description": "Accessible count announcement after the host selection changes; the number and noun are host facts.",
     "placeholders": {
@@ -1290,7 +1291,41 @@
   },
   "composerOrchStashedHint": "Draft stashed",
   "composerOrchCommitBtn": "Enter · Save",
+  "composerOrchCommitModBtn": "Ctrl+↵ · Save",
+  "composerOrchCommitShortBtn": "Save",
   "composerOrchCancelBtn": "Esc · Cancel",
+  "composerOrchCancelShortBtn": "Cancel",
+  "composerOrchMsgCount": "{count} msg",
+  "@composerOrchMsgCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerVoiceCancelHint": "{label} · {elapsed} (Esc to cancel)",
+  "@composerVoiceCancelHint": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCompletionFilterPlaceholder": "Filter…",
+  "composerSendTooltipShortcut": "{label} ({shortcut})",
+  "@composerSendTooltipShortcut": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
   "composerOrchOverviewTitle": "Queue overview · select to merge",
   "composerOrchSelectedCount": "{count} selected",
   "@composerOrchSelectedCount": {

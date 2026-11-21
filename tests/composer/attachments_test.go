@@ -857,3 +857,46 @@ func TestLongPasteThresholdBoundariesAndDisableRule(t *testing.T) {
 		t.Fatalf("both -1 should disable auto-collapse: snippets=%d len=%d", len(f3.state.PastedSnippets()), len(f3.state.Text))
 	}
 }
+
+func TestHiddenQueueCheckoutWaitsForFilePreparation(t *testing.T) {
+	state := composer.NewState()
+	files := dropzone.NewState()
+	defer files.Close()
+	enabled := true
+	var svc ui.Services
+	var submits int
+	tt := ui.NewTester(func(c *ui.Context) {
+		svc = c.Services()
+		composer.Composer(c, state, composer.Options{
+			SubmitShortcut: composer.SubmitEnter,
+			Orchestration:  composer.OrchestrationOptions{Enabled: enabled},
+			Attachments:    composer.AttachmentOptions{Enabled: true, Files: files},
+			OnSubmit:       func(composer.SubmitEvent) { submits++ },
+		})
+	}, 720, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+	block := state.EnqueueBlock("queued", nil, nil)
+	if !state.CheckoutBlock(block.ID) {
+		t.Fatal("checkout failed")
+	}
+	enabled = false
+	tt.Frame()
+	click(t, tt, "Message composer")
+	if !files.EnqueuePNGBytes(svc, "plot.png", makeTestPNG(t, 64, 64, color.RGBA{A: 255})) || !files.PendingAsync() {
+		t.Fatal("expected pending file")
+	}
+	if state.CommitCheckout() {
+		t.Fatal("checkout committed while file preparation was pending")
+	}
+	tt.Key(0, ui.KeyEnter)
+	files.FlushAsync()
+	tt.Frame()
+	if state.HasActiveCheckout() {
+		tt.Key(0, ui.KeyEnter)
+	}
+	atts := state.OrchestrationBlocks()[0].Messages[0].Attachments
+	if submits != 0 || state.HasActiveCheckout() || len(atts) != 1 || atts[0].Name != "plot.png" {
+		t.Fatalf("submits %d checkout %v attachments %+v", submits, state.HasActiveCheckout(), atts)
+	}
+}

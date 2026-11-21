@@ -164,6 +164,16 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 	c.Key(key)
 	chip := ui.Row(c).Height(compactDockChipHeight).MaxWidth(144).Padding(1, 4).
 		Gap(3).Radius(6).Background(bg).Border(1, border).AlignItems(ui.Center).Shrink(0)
+	if !black {
+		if palette.chipSheen.A > 0 {
+			chip.InsetShadow(0, 1, 0, 0, palette.chipSheen)
+		} else if palette.chipShadow.A > 0 {
+			chip.Shadow(0, 1, 2, 0, palette.chipShadow)
+		}
+		if spec.border.A == 0 && (chip.Hovered() || chip.FocusWithin()) {
+			chip.BorderColor(palette.chipHoverBorder)
+		}
+	}
 	if spec.excluded {
 		chip.Opacity(.44)
 	}
@@ -236,6 +246,7 @@ func renderDockIconButton(c *ui.Context, label string, icon *ui.SVG, color ui.Co
 	t := c.Theme()
 	b := ui.ButtonBase(c).Size(16, 18).Radius(4).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
+	hot := b.Hovered() || b.Focused() || b.Pressed()
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -243,8 +254,16 @@ func renderDockIconButton(c *ui.Context, label string, icon *ui.SVG, color ui.Co
 		b.Border(1, t.Focus)
 	}
 	oledControl(t, b, false, false)
+	ink := color
+	if color == t.TextMuted {
+		if hot {
+			ink = t.Text
+		} else if theme.ModeOf(t) != theme.AppearanceBlack {
+			ink = t.TextMuted.Alpha(.62)
+		}
+	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(11, 11).TextColor(color).AccessHidden(true)
+		ui.Icon(c, icon).Size(11, 11).TextColor(ink).AccessHidden(true)
 	})
 	return b
 }

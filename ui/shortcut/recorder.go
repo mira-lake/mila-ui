@@ -30,6 +30,7 @@ type RecorderOptions struct {
 	Compact bool
 	// AutoHideActions places secondary clear/reset buttons before a compact trigger and hides
 	// the idle clear button until the recorder is hovered or focused, keeping right-aligned keycap columns flush.
+	// A Small recorder reserves the hidden clear button's space to keep flexible rows from reflowing on hover.
 	AutoHideActions bool
 	// HideConflictBanner omits the built-in conflict alert inside Recorder so multi-column
 	// settings rows can render ConflictBanner as a full-width row footer.
@@ -156,6 +157,10 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 	cand := state.Candidate()
 	conf, _ := state.Conflict()
 	msg := conflictText(c, conf)
+	padY, padX := float32(8), float32(12)
+	if o.Size == button.Small {
+		padY, padX = 6, 10
+	}
 	banner := ui.Row(c).
 		FillWidth().
 		MaxWidthPercent(100).
@@ -164,7 +169,7 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 		AlignItems(ui.Center).
 		Justify(ui.SpaceBetween).
 		Gap(8).
-		Padding(8, 12).
+		Padding(padY, padX).
 		Radius(t.Radius).
 		Background(t.Warning.Alpha(0.10)).
 		Border(1, t.Warning.Alpha(0.45)).
@@ -221,8 +226,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 	*value = current
 
 	t := c.Theme()
+	small := o.Size == button.Small
 	capSize := CapMedium
-	if o.Size == button.Small || o.Compact {
+	if small || o.Compact {
 		capSize = CapSmall
 	}
 	controlHeight := o.Size.Height()
@@ -302,6 +308,10 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 
 		barActive := bar.Hovered() || bar.FocusWithin()
 		leadingActions := o.Compact && o.AutoHideActions
+		actionSize := float32(26)
+		if small {
+			actionSize = 24
+		}
 
 		renderClearButton := func() {
 			c.Key("clear")
@@ -309,7 +319,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			btn := button.Button(c, clearLabel, button.ButtonOptions{
 				Icon:  icons.X(),
 				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
-			}).Size(26, 26).Shrink(0).Tooltip(clearLabel)
+			}).Size(actionSize, actionSize).Shrink(0).Tooltip(clearLabel)
 			if !btn.Hovered() && !btn.Focused() {
 				btn.TextColor(t.TextMuted)
 			}
@@ -325,7 +335,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			btn := button.Button(c, resetLabel, button.ButtonOptions{
 				Icon:  icons.RotateCcw(),
 				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
-			}).Size(26, 26).Shrink(0).Tooltip(resetLabel)
+			}).Size(actionSize, actionSize).Shrink(0).Tooltip(resetLabel)
 			if !btn.Hovered() && !btn.Focused() {
 				btn.TextColor(t.TextMuted)
 			}
@@ -341,7 +351,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			btn := button.Button(c, cancelLabel, button.ButtonOptions{
 				Icon:  icons.X(),
 				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
-			}).Size(26, 26).Shrink(0).Tooltip(cancelLabel).KeepFocus()
+			}).Size(actionSize, actionSize).Shrink(0).Tooltip(cancelLabel).KeepFocus()
 			btn.OnClick(func() {
 				state.Cancel()
 				state.focusTrigger = true
@@ -358,8 +368,12 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 					if o.HasReset && !value.Equal(o.ResetValue) {
 						renderResetButton()
 					}
-					if o.Clearable && !value.IsZero() && barActive {
-						renderClearButton()
+					if o.Clearable && !value.IsZero() {
+						if barActive {
+							renderClearButton()
+						} else if small {
+							ui.Box(c.Key("clear-space")).Size(actionSize, actionSize).Shrink(0).AccessHidden(true)
+						}
 					}
 				}
 			}
@@ -374,14 +388,22 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				Role(ui.RoleButton)
 
 			if o.Compact {
+				padY := float32(3)
+				recMinW := float32(120)
+				emptyMinW := float32(72)
+				if small {
+					padY = 2
+					recMinW = 112
+					emptyMinW = 60
+				}
 				trigger.MinHeight(controlHeight).Radius(t.Radius).Border(1, t.Border)
 				switch {
 				case state.recording:
-					trigger.Padding(3, 10).MinWidth(120).Justify(ui.Center)
+					trigger.Padding(padY, 10).MinWidth(recMinW).Justify(ui.Center)
 				case value.IsZero():
-					trigger.Padding(3, 8).MinWidth(72).Justify(ui.Center)
+					trigger.Padding(padY, 8).MinWidth(emptyMinW).Justify(ui.Center)
 				default:
-					trigger.Padding(3, 5).Justify(ui.Center)
+					trigger.Padding(padY, 5).Justify(ui.Center)
 				}
 			} else {
 				trigger.MinHeight(controlHeight-2).MinWidth(0).Grow(1).Padding(2, 6, 2, 0).Justify(ui.Start)
@@ -531,11 +553,18 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				edge := ui.Color{}
 				if activeCurrent.IsZero() && !state.recording && !state.hasConflict {
 					edge = t.Border.Alpha(0.55)
+					if small && theme.ModeOf(t) != theme.AppearanceBlack {
+						bg = t.Text.Alpha(0.025)
+						edge = t.Border.Alpha(0.38)
+					}
 				}
 				if !o.Disabled {
 					if triggerHovered {
 						bg = t.SurfaceHover
 						edge = t.Border
+						if small {
+							edge = t.Border.Alpha(0.85)
+						}
 					}
 					if triggerFocused {
 						edge = t.Focus
@@ -576,8 +605,14 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			trigger.Children(func() {
 				if state.recording {
 					c.Key("recording-body")
+					dotSize := float32(7)
+					modGap := float32(5)
+					if capSize == CapSmall {
+						dotSize = 6
+						modGap = 4
+					}
 					ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-						dot := ui.Box(c).Size(7, 7).Shrink(0).AccessHidden(true)
+						dot := ui.Box(c).Size(dotSize, dotSize).Shrink(0).AccessHidden(true)
 						dot.Draw(func(p *ui.Painter, r ui.Rect) {
 							alpha := float32(1)
 							if animatePulse {
@@ -590,7 +625,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 						})
 						modCaps := ModifierParts(heldMods, o.Platform)
 						if len(modCaps) > 0 {
-							ui.Row(c).Gap(5).AlignItems(ui.Center).Shrink(0).Children(func() {
+							ui.Row(c).Gap(modGap).AlignItems(ui.Center).Shrink(0).Children(func() {
 								for idx, part := range modCaps {
 									c.Key(idx)
 									renderKbd(c, part, KbdOptions{Size: capSize, Pressed: true}, true)

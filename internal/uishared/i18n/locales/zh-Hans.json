@@ -1019,10 +1019,11 @@
   "searchResultsNext": "下一处命中",
   "searchResultsPartial": "%d 处命中 · “%s” 尚未完成",
   "searchResultsSearching": "正在搜索 “%s”…",
-  "searchResultsKeysSearch": "Enter 搜索",
-  "searchResultsKeysList": "↓ 结果   ↑ ↓ 浏览   Enter 预览",
-  "searchResultsKeysPreview": "Esc 返回结果",
-  "searchResultsKeysOpen": "Alt+Enter 打开",
+  "searchResultsHintResults": "结果",
+  "searchResultsHintBrowse": "浏览",
+  "searchResultsHintPreview": "预览",
+  "searchResultsHintBack": "返回结果",
+  "searchResultsHintOpen": "打开",
   "@selectionBarAnnounce": {
     "description": "宿主选择变化后的无障碍数量播报；数量和名词均为宿主事实。",
     "placeholders": {
@@ -1458,7 +1459,41 @@
   },
   "composerOrchStashedHint": "已暂存原草稿",
   "composerOrchCommitBtn": "Enter 归位",
+  "composerOrchCommitModBtn": "Ctrl+↵ 归位",
+  "composerOrchCommitShortBtn": "归位",
   "composerOrchCancelBtn": "Esc 取消",
+  "composerOrchCancelShortBtn": "取消",
+  "composerOrchMsgCount": "{count} 条",
+  "@composerOrchMsgCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerVoiceCancelHint": "{label} · {elapsed}（Esc 取消）",
+  "@composerVoiceCancelHint": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCompletionFilterPlaceholder": "筛选…",
+  "composerSendTooltipShortcut": "{label} ({shortcut})",
+  "@composerSendTooltipShortcut": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
   "composerOrchOverviewTitle": "编排总览 · 勾选范围批量合并",
   "composerOrchSelectedCount": "已选 {count}",
   "@composerOrchSelectedCount": {

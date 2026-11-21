@@ -8,8 +8,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+var directoryEnterAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .04}}
 
 // NavigatorState retains the unified rail and anchored directory. Pinned keeps
 // the panel open across selections and outside presses; closing preserves the
@@ -20,13 +22,18 @@ type NavigatorState struct {
 	trigger                       ui.Handle
 	wasOpen                       bool
 	returnFocus                   bool
+	history                       []Entry
 }
 
 type navigatorMount struct{ state *NavigatorState }
 
 // Close dismisses the panel when its original trigger unmounts.
 func (m *navigatorMount) Close() error {
-	m.state.Open, m.state.wasOpen, m.state.returnFocus = false, false, false
+	s := m.state
+	s.Open, s.wasOpen, s.returnFocus = false, false, false
+	s.history = nil
+	s.Rail.resetPreview()
+	s.Directory.directory = directoryProjection{}
 	return nil
 }
 
@@ -54,18 +61,18 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	if label == "" {
 		label = text("Title")
 	}
-	shown := make([]Entry, 0, len(entries))
-	indexed := 0
-	for _, e := range entries {
-		if !e.Reverted && e.Kind == Turn {
-			indexed++
-		}
-		if !e.Reverted || s.IncludeReverted {
-			shown = append(shown, e)
-		}
+	shown, indexed := s.sources(entries)
+	if c.WindowHidden() {
+		s.Open = false
 	}
-	railWidth, _ := railDimensions(c)
-	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(6).AlignItems(ui.Center).Role(ui.RoleNavigation).Label(label)
+	railWidth, _, _ := railDimensions(c)
+	coarse := c.Preferences().Pointer == ui.PointerCoarse
+	gap := float32(6)
+	if coarse {
+		gap = 4
+	}
+	t := c.Theme()
+	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(gap).AlignItems(ui.Start).Role(ui.RoleNavigation).Label(label)
 	ui.Local(root, "navigator-mount", func() navigatorMount { return navigatorMount{s} })
 	dismiss := func() {
 		s.Open = false
@@ -75,15 +82,21 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	var anchor ui.Element
 	root.Children(func() {
 		triggerOptions := button.ButtonOptions{Icon: icons.ListTree(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReducedMotion}}
-		triggerSize := float32(32)
-		if c.Preferences().Pointer == ui.PointerCoarse {
+		triggerSize := float32(28)
+		if coarse {
 			triggerSize = 44
 		}
-		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).HasPopup(ui.PopupDialog).Expanded(s.Open)
-		anchor.Justify(ui.Start).Padding(0, railInset-(railWidth-triggerSize)/2)
-		anchor.TextColor(c.Theme().TextMuted)
-		if s.Open || anchor.Hovered() {
-			anchor.TextColor(c.Theme().Text)
+		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(7).HasPopup(ui.PopupDialog).Expanded(s.Open)
+		anchor.TextColor(t.TextMuted)
+		if s.Open {
+			anchor.TextColor(t.Text)
+			if theme.ModeOf(t) == theme.AppearanceBlack {
+				anchor.Background(t.Background).Border(1, t.Focus)
+			} else if !anchor.Pressed() {
+				anchor.Background(t.SurfaceHover)
+			}
+		} else if anchor.Hovered() {
+			anchor.TextColor(t.Text)
 		}
 		button.RenderContent(c, anchor, text("Open"), triggerOptions)
 		if !s.Open {
@@ -97,17 +110,15 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			s.Rail.preview = false
 			dismissFromRail = dismiss
 		}
-		rail(c.Key("rail"), &s.Rail, shown, railOptions, dismissFromRail)
+		rail(c.Key("rail"), &s.Rail, shown, railOptions, s.Open, dismissFromRail)
 	})
-	if c.WindowHidden() {
-		s.Open = false
-	}
 	if !s.Open {
 		if s.returnFocus {
 			s.trigger.Focus(c)
 			s.returnFocus = false
 		}
 		s.wasOpen = false
+		s.Directory.directory = directoryProjection{}
 		return root
 	}
 	opening := !s.wasOpen
@@ -121,33 +132,38 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		height = 500
 	}
 	width = min(width, max(1, w-24))
-	height = min(height, max(120, h-24))
-	ui.Overlay(c.Key("directory-overlay"), func() {
+	height = min(height, max(1, h-24))
+	ui.Overlay(c, func() {
 		// PopoverBase always dismisses outside presses. The same native overlay,
 		// anchor and dismissal primitives let a pinned directory remain nonmodal.
-		panel := ui.Column(c.Key("directory-panel")).Width(width).Height(height).MinWidth(0).Padding(0).Gap(0).Role(ui.RolePopup).Label(label).AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart).MarginStart(10).AttachEdgeMargin(12).OnClick(func() {})
+		panel := ui.Column(c.Key(directoryOverlayKey(root.ID()))).Width(width).Height(height).MinWidth(0).Padding(0).Gap(0).Role(ui.RolePopup).Label(label).AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart).MarginStart(10).AttachEdgeMargin(12).AttachedOrigin().Clip().OnClick(func() {})
 		bounds := anchor.Bounds()
 		if bounds.X+bounds.W+10+width > w-12 && bounds.X-10-width < 12 {
 			// Native placement flips beside an anchor but only slides along it.
 			// An aligned attachment allows narrow windows to slide fully inside.
 			panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorTopStart).MarginStart(0)
 		}
-		surface.StyleFloating(c, panel, nil).Border(1, c.Theme().Border).Radius(10)
-		transition := ui.ElementTransition{Duration: 150 * time.Millisecond, ExitDuration: 90 * time.Millisecond, Ease: ui.CubicBezier(.23, 1, .32, 1), Enter: &ui.Motion{Opacity: 0, Scale: .985}, Exit: &ui.Motion{Opacity: 0}}
+		styleFloatingCard(c, panel, false)
+		transition := ui.ElementTransition{
+			Animation:    &directoryEnterAnim,
+			ExitDuration: 100 * time.Millisecond,
+			ExitEase:     ui.EaseIn,
+			Enter:        &ui.Motion{Opacity: 0, Scale: .96, X: -8, Flip: true},
+			Exit:         &ui.Motion{Opacity: 0, Scale: .98, X: -4, Flip: true},
+		}
 		if o.ReducedMotion || c.Preferences().ReduceMotion {
-			transition.Duration = -1
-			transition.ExitDuration = -1
+			transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
 		}
 		panel.Transition(transition)
 		panel.Children(func() {
-			ui.Row(c.Key("header")).FillWidth().Height(44).Shrink(0).Padding(8, 12).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).FontSize(13).FontWeight(600).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+			ui.Row(c.Key("header")).FillWidth().Height(42).Shrink(0).Padding(10, 12, 4, 14).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReducedMotion}
 				if o.OnRefresh != nil {
-					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(24, 24).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(o.OnRefresh)
+					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(6).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(o.OnRefresh)
 				}
-				button.ToggleButton(c.Key("pin"), &s.Pinned, text("Pin"), button.ButtonOptions{Icon: icons.Pin(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReducedMotion}}).Size(24, 24)
-				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(24, 24).OnClick(dismiss)
+				button.ToggleButton(c.Key("pin"), &s.Pinned, text("Pin"), button.ButtonOptions{Icon: icons.Pin(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReducedMotion}}).Size(26, 26).Radius(6)
+				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(26, 26).Radius(6).OnClick(dismiss)
 			})
 			summary := i18n.Text(c, "messageNavIndex", map[string]any{"indexed": indexed, "total": o.TotalTurns, "saved": o.SavedTurns})
 			if o.TotalTurns < 0 || o.SavedTurns < 0 {
@@ -173,23 +189,29 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 					dismiss()
 				}
 			}
-			ui.Column(c.Key("directory-body")).FillWidth().Grow(1).MinHeight(0).Padding(0, 12, 8).Clip().Children(func() {
+			ui.Column(c.Key("directory-body")).FillWidth().Grow(1).MinHeight(0).Padding(4, 14, 8, 14).Clip().Children(func() {
 				Directory(c.Key("source-directory"), &s.Directory, shown, directoryOptions).FillHeight().MinHeight(0)
 				if opening {
 					s.Directory.input.Focus(c)
 				}
 			})
-			ui.Column(c.Key("footer")).FillWidth().Shrink(0).Padding(8, 12).Gap(6).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.6)).Children(func() {
-				checkbox.Checkbox(c.Key("reverted"), &s.IncludeReverted, checkbox.CheckboxOptions{Label: text("IncludeReverted")}).OnChange(func() {
-					if o.OnIncludeRevertedChange != nil {
-						o.OnIncludeRevertedChange(s.IncludeReverted)
-					}
+			ui.Column(c.Key("footer")).FillWidth().Shrink(0).Padding(8, 10, 10, 10).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(theme.FloatingBorderColor(t).Alpha(.7)).Children(func() {
+				ui.Box(c).FillWidth().Padding(0, 4).Children(func() {
+					checkbox.Checkbox(c.Key("reverted"), &s.IncludeReverted, checkbox.CheckboxOptions{Label: text("IncludeReverted")}).OnChange(func() {
+						if o.OnIncludeRevertedChange != nil {
+							o.OnIncludeRevertedChange(s.IncludeReverted)
+						}
+					})
 				})
-				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReducedMotion}).FillWidth().Label(text("Latest")).Justify(ui.Start).Padding(0, 8).Gap(8)
+				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReducedMotion}).FillWidth().Height(30).Radius(7).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
+				arrowColor := t.TextMuted
+				if latest.Hovered() && !latest.IsDisabled() {
+					arrowColor = t.Text
+				}
 				latest.Children(func() {
-					ui.Icon(c, icons.ArrowDown()).Size(14, 14).Shrink(0).AccessHidden(true)
+					ui.Icon(c, icons.ArrowDownToLine()).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
 					ui.Text(c, text("Latest")).FontSize(13).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-					ui.Icon(c, icons.ArrowRight()).Size(14, 14).Shrink(0).AccessHidden(true)
+					ui.Icon(c, icons.ArrowRight()).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
 				})
 				latest.OnClick(func() {
 					if o.OnLatest != nil {
@@ -208,4 +230,34 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		}
 	})
 	return root
+}
+
+type directoryOverlayKey uint64
+
+func (s *NavigatorState) sources(entries []Entry) ([]Entry, int) {
+	var filtered []Entry
+	indexed := 0
+	for i, e := range entries {
+		if e.Reverted {
+			if !s.IncludeReverted && filtered == nil {
+				filtered = resizeEntries(s.history, len(entries))[:i]
+				copy(filtered, entries[:i])
+			}
+			continue
+		}
+		if e.Kind == Turn {
+			indexed++
+		}
+		if filtered != nil {
+			filtered = append(filtered, e)
+		}
+	}
+	if len(filtered) < len(s.history) {
+		clear(s.history[len(filtered):])
+	}
+	s.history = filtered
+	if filtered == nil {
+		return entries, indexed
+	}
+	return filtered, indexed
 }

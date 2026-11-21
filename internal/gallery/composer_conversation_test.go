@@ -5,9 +5,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/recorder"
 )
 
 func TestComposerConversationOrderAndPayload(t *testing.T) {
@@ -195,5 +197,63 @@ func TestComposerConversationNarrowAndBarrier(t *testing.T) {
 	tt.Frame()
 	if len(d.messages) != 1 || d.messages[0].text != "Send after compact" || state.OrchestrationTurnCount() != 0 {
 		t.Fatalf("compaction did not resume the queue: %+v", d.messages)
+	}
+}
+
+func TestComposerVoiceRebuildsAtElapsedSeconds(t *testing.T) {
+	voice := composerVoice{VoicePhase: recorder.Recording}
+	state := composer.NewState()
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		voice.advance(c, state)
+		stage := ui.Column(c).FillWidth().FillHeight()
+		stage.Children(func() {
+			composer.Composer(c, state, composer.Options{ReduceMotion: true, Voice: voice.options(c)})
+		})
+		voice.schedule(c, stage)
+	}, 640, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+	before := builds
+	tt.Advance(990 * time.Millisecond)
+	if got := builds - before; got != 0 {
+		t.Fatalf("recording clock rebuilt %d times before the displayed second changed", got)
+	}
+	tt.Advance(10 * time.Millisecond)
+	if item, ok := tt.Access("Finish recording"); !ok || item.Value != "0:01" {
+		t.Fatalf("recording readout after one second = %q", item.Value)
+	}
+	if err := tt.Click("Finish recording"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(449 * time.Millisecond)
+	if state.Text != "" {
+		t.Fatal("transcript committed early")
+	}
+	tt.Advance(time.Millisecond)
+	if state.Text == "" || voice.VoicePhase != recorder.Idle {
+		t.Fatal("transcript did not complete")
+	}
+}
+
+func TestComposerConversationEscapeCancelsRecordingBeforeLeaving(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-08")
+	tt := ui.NewTester(s.View, 430, 780)
+	tt.SetLocale("en")
+	tt.Frame()
+	clickOriginalSize(t, tt, "Original-size preview")
+	clickOriginalSize(t, tt, "Start recording")
+	clickOriginalSize(t, tt, "Message composer")
+	tt.Key(0, ui.KeyEscape)
+	if s.Composers.ConversationForm.voice.VoicePhase != recorder.Idle || !s.Browser.OriginalSizeOpen {
+		t.Fatal("Escape must cancel recording and leave the composer open")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Browser.OriginalSizeOpen {
+		t.Fatal("Escape did not leave the composer after recording ended")
 	}
 }

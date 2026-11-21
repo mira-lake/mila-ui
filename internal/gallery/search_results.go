@@ -10,7 +10,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -136,8 +138,17 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 	}
 	ui.Column(c).Width(width).MaxWidthPercent(100).MinWidth(0).Gap(10).Children(func() {
 		ui.Row(c.Key("entry")).Gap(8).AlignItems(ui.Center).Children(func() {
-			button.StyleButton(c, ui.Button(c.Key("palette-entry"), text("Palette")), button.ButtonStyle{Variant: button.Neutral, Size: button.Small}).OnClick(func() { d.Palette.Query = d.Search.Query; d.Palette.Open = true })
-			ui.Text(c, "Ctrl K → Tab").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			paletteBtn := button.StyleButton(c, ui.ButtonBase(c.Key("palette-entry")).Label(text("Palette")), button.ButtonStyle{Variant: button.Neutral, Size: button.Small}).OnClick(func() { d.Palette.Query = d.Search.Query; d.Palette.Open = true })
+			paletteBtn.Children(func() {
+				ui.Icon(c, icons.Search()).Size(14, 14).TextColor(c.Theme().TextMuted).Shrink(0).AccessHidden(true)
+				ui.Text(c, text("Palette")).FontSize(theme.FontCaption).SingleLine()
+			})
+			ui.Row(c.Key("palette-keys")).Gap(4).AlignItems(ui.Center).AccessHidden(true).Children(func() {
+				shortcut.Kbd(c.Key("ctrl"), "Ctrl", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
+				shortcut.Kbd(c.Key("k"), "K", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
+				ui.Text(c, "→").FontSize(11).TextColor(c.Theme().TextMuted)
+				shortcut.Kbd(c.Key("tab"), "Tab", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
+			})
 		})
 		panel := ui.Column(c.Key("workspace")).FillWidth().MinWidth(0).Hidden(d.Opened != nil)
 		panel.Children(func() {
@@ -161,7 +172,7 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 						}
 						frame := ui.Column(c.Key(original.ID())).FillWidth().MinWidth(0).Hidden(original != doc)
 						frame.Children(func() {
-							e := codeeditor.CodeEditor(c.Key("preview"), reader.State, codeeditor.CodeEditorOptions{Title: original.Title(), Label: text("Preview"), Height: p.Height - 62}).Bind(&reader.Handle)
+							e := codeeditor.CodeEditor(c.Key("preview"), reader.State, codeeditor.CodeEditorOptions{Title: original.Title(), Label: text("Preview"), Height: p.Height - 28, HideHeader: true}).Bind(&reader.Handle)
 							if original == doc {
 								selectedEditor = e
 							}
@@ -174,17 +185,22 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 				},
 			})
 		})
-		ui.Column(c.Key("destination")).FillWidth().MinWidth(0).Hidden(d.Opened == nil).Children(func() {
+		ui.Column(c.Key("destination")).FillWidth().MinWidth(0).Gap(8).Hidden(d.Opened == nil).Children(func() {
 			if d.Opened == nil {
 				return
 			}
 			doc := d.Opened
 			r := d.reader(doc)
-			ui.Row(c.Key("source-tools")).FillWidth().Height(38).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("source-tools")).FillWidth().Height(36).Gap(8).AlignItems(ui.Center).Children(func() {
 				button.StyleButton(c, ui.Button(c, text("Return")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Opened = nil; d.Search.FocusQuery(c) })
+				sep := c.Theme().Border.Alpha(.6)
+				if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
+					sep = c.Theme().Border
+				}
+				ui.Box(c).Size(1, 14).Shrink(0).Background(sep)
+				ui.Text(c, doc.Path()).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(doc.Path())
 			})
-			ui.Text(c, doc.Path()).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FillWidth().SingleLine().Ellipsis("…").Tooltip(doc.Path())
-			source := codeeditor.CodeEditor(c.Key(doc.ID()), r.Source, codeeditor.CodeEditorOptions{Title: doc.Title(), Label: text("Source"), Height: 350, Controls: true, Copy: true})
+			source := codeeditor.CodeEditor(c.Key(doc.ID()), r.Source, codeeditor.CodeEditorOptions{Title: doc.Title(), Label: text("Source"), Height: 380, Controls: true, Copy: true})
 			if d.FocusSource {
 				source.Focus()
 				d.FocusSource = false

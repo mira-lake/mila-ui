@@ -1,6 +1,10 @@
 package messagenav
 
-import "github.com/egoist/mygo/ui"
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // Kind distinguishes ordinary turns from independently anchored chapters.
 type Kind uint8
@@ -36,6 +40,11 @@ type State struct {
 	revealed       string
 	preview        bool
 	dismissedHover string
+	hoveredID      string
+	hoverSince     time.Time
+	lastPreviewAt  time.Time
+	previewShowing bool
+	directory      directoryProjection
 }
 
 // Options configures a bounded navigator. ActiveID and PendingID describe
@@ -49,16 +58,24 @@ type Options struct {
 	OnNavigate                 func(string)
 }
 
+func (s *State) resetPreview() {
+	s.preview, s.previewShowing = false, false
+	s.dismissedHover, s.hoveredID = "", ""
+	s.hoverSince, s.lastPreviewAt = time.Time{}, time.Time{}
+}
+
 func (s *State) inspect(entries []Entry, active string) {
-	s.cursor = -1
 	id := s.inspected
 	if id == "" {
 		id = active
 	}
-	for i, entry := range entries {
-		if entry.ID == id {
-			s.cursor = i
-			break
+	if s.cursor < 0 || s.cursor >= len(entries) || entries[s.cursor].ID != id {
+		s.cursor = -1
+		for i := range entries {
+			if entries[i].ID == id {
+				s.cursor = i
+				break
+			}
 		}
 	}
 	if active != s.revealed {
@@ -72,4 +89,14 @@ func (s *State) inspect(entries []Entry, active string) {
 	}
 	s.list.Selected = &s.cursor
 	s.list.Label = func(i int) string { return entries[i].Meta + " · " + entries[i].Label }
+}
+
+func resizeEntries(entries []Entry, n int) []Entry {
+	if cap(entries) < n || cap(entries)/2 > n {
+		return make([]Entry, n)
+	}
+	if n < len(entries) {
+		clear(entries[n:])
+	}
+	return entries[:n]
 }

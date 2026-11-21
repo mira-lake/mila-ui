@@ -181,9 +181,15 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	panelWidth := min(float32(388), max(float32(1), w-24))
 	panel := ui.PopoverBase(c, trigger, &s.Open, func(panel ui.Element) {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(480, room))).MinWidth(0).
-			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(8, 0, 0, 0).
+			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, c.Theme().Border.Alpha(.65))
+		borderCol := c.Theme().Border.Alpha(.82)
+		if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
+			borderCol = theme.FloatingBorderColor(c.Theme())
+		} else if c.Theme().Dark {
+			borderCol = c.Theme().Border.Mix(ui.RGB(255, 255, 255), .08)
+		}
+		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, borderCol)
 		ui.Column(c).FillWidth().Shrink(0).Padding(14, 18, 12, 18).
 			BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {

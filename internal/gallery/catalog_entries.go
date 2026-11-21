@@ -473,6 +473,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ShortcutKeys-01", "Shortcut Keycaps", shortcutCatalogEntry(0)),
 	catalogIdentity("ShortcutRecorder-01", "Shortcut Recorder", shortcutCatalogEntry(1)),
 	catalogIdentity("ShortcutRecorder-02", "Scoped Shortcut Rows", shortcutCatalogEntry(2)),
+	catalogIdentity("ShortcutRecorder-03", "Compact Shortcut Rows", shortcutCatalogEntry(3)),
 	catalogIdentity("Keybindings-01", "Keybindings Settings", keybindingsCatalogEntry()),
 
 	catalogIdentity("HoverCard-01", "Inline Reference Hover Card", hoverCardCatalogEntry(0)),

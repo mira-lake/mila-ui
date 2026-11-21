@@ -293,3 +293,129 @@ func TestOrchestrationDraftDockScopeFiltering(t *testing.T) {
 		t.Fatalf("expected excluded attachment a2 to remain in draft dock, got %+v", remaining)
 	}
 }
+
+func TestOrchestrationCheckoutRespectsSubmitModEnterAndOverviewCheckboxes(t *testing.T) {
+	state := composer.NewState()
+	state.EnqueueBlock("first queued line", nil, nil)
+	state.EnqueueBlock("second queued line", nil, nil)
+	blocks := state.OrchestrationBlocks()
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).FillWidth().FillHeight().Padding(16).Justify(ui.End).Children(func() {
+			c.Key("orch-mod-enter")
+			composer.Composer(c, state, composer.Options{
+				Status:         composer.StatusStreaming,
+				SubmitShortcut: composer.SubmitModEnter,
+				Orchestration: composer.OrchestrationOptions{
+					Enabled:   true,
+					Placement: composer.OrchestrationAboveTopTray,
+				},
+				OnSubmit: func(composer.SubmitEvent) {},
+			})
+		})
+	}, 720, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Overview popover exposes accessible checkboxes and message count unit.
+	click(t, tt, "Manage queue and batch merge")
+	cb, ok := tt.AccessByRole(ui.RoleCheckBox, "#1 first queued line")
+	if !ok || cb.Checked {
+		t.Fatalf("expected unchecked checkbox for #1 in overview popover, got ok=%v checked=%v", ok, cb.Checked)
+	}
+	if !tt.HasText("1 msg") {
+		t.Fatal("expected explicit message count unit in overview popover")
+	}
+	tt.Key(0, ui.KeyEscape)
+
+	// Checkout #1 under SubmitModEnter: plain Enter inserts a newline instead of committing; Ctrl+Enter commits.
+	if !state.CheckoutBlock(blocks[0].ID) {
+		t.Fatal("CheckoutBlock(#1) failed")
+	}
+	tt.Frame()
+	if !tt.HasText("Ctrl+↵ · Save") {
+		t.Fatal("expected checkout banner to display Ctrl+↵ shortcut under SubmitModEnter")
+	}
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus composer: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !state.HasActiveCheckout() {
+		t.Fatal("plain Enter must not commit checkout when SubmitShortcut == SubmitModEnter")
+	}
+	tt.Type("second line")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if state.HasActiveCheckout() {
+		t.Fatal("Ctrl+Enter should commit checkout under SubmitModEnter")
+	}
+	updated := state.OrchestrationBlocks()[0].Messages[0].Text
+	if !strings.Contains(updated, "\n") || !strings.Contains(updated, "second line") {
+		t.Fatalf("expected multiline edit preserved in committed block, got %q", updated)
+	}
+}
+
+func TestCheckoutSurvivesQueueHide(t *testing.T) {
+	state := composer.NewState()
+	enabled := true
+	var sent []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		composer.Composer(c, state, composer.Options{
+			SubmitShortcut: composer.SubmitEnter,
+			Orchestration:  composer.OrchestrationOptions{Enabled: enabled},
+			OnSubmit:       func(ev composer.SubmitEvent) { sent = append(sent, ev.Text) },
+		})
+	}, 720, 480)
+	tt.SetLocale("en")
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
+		state.ClearOrchestration()
+		block := state.EnqueueBlock("queued", nil, nil)
+		enabled = true
+		state.ReplaceDraft("ordinary draft")
+		tt.Frame()
+		if !state.CheckoutBlock(block.ID) {
+			t.Fatal("checkout failed")
+		}
+		state.ReplaceDraft("edited")
+		enabled = false
+		tt.Frame()
+		click(t, tt, "Message composer")
+		tt.Key(0, key)
+		if len(sent) != 0 || state.HasActiveCheckout() || state.Text != "ordinary draft" {
+			t.Fatalf("hidden queue, key %v: submitted %v, checkout %v, draft %q", key, sent, state.HasActiveCheckout(), state.Text)
+		}
+		want := "edited"
+		if key == ui.KeyEscape {
+			want = "queued"
+		}
+		if got := state.OrchestrationBlocks()[0].Messages[0].Text; got != want {
+			t.Fatalf("queue entry = %q, want %q", got, want)
+		}
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(sent) != 1 || sent[0] != "ordinary draft" {
+		t.Fatalf("normal draft after checkout submitted as %v", sent)
+	}
+}
+
+func TestQueueKeyboardReorderKeepsFocusedBlock(t *testing.T) {
+	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+		for _, name := range []string{"alpha", "beta", "gamma"} {
+			f.state.EnqueueBlock(name, nil, nil)
+		}
+	})
+	for i := 0; i < 30 && !tt.Focused("#1 alpha"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("#1 alpha") {
+		t.Fatal("could not focus first queue block")
+	}
+	tt.Key(ui.Alt, ui.KeyRight)
+	if !tt.Focused("#2 alpha") || f.changes != 1 || f.state.OrchestrationBlocks()[1].Messages[0].Text != "alpha" {
+		t.Fatalf("keyboard reorder crossed block identities: changes %d, blocks %+v", f.changes, f.state.OrchestrationBlocks())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if f.state.Text != "alpha" || !f.state.HasActiveCheckout() {
+		t.Fatalf("Enter checked out %q", f.state.Text)
+	}
+}

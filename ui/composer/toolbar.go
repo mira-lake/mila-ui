@@ -1,6 +1,10 @@
 package composer
 
 import (
+	"fmt"
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -10,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,7 +25,6 @@ const (
 	sendModeIDInterrupt = "interrupt"
 
 	toolbarControlHeight float32 = 28
-	recorderExpandedW    float32 = 220
 )
 
 // ContextOptions configures the compact 28-DIP context-capacity ring in the
@@ -76,7 +80,6 @@ func buildToolbar(
 
 	c.Key("toolbar")
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(toolbarControlHeight).AlignItems(ui.Center).Gap(gap)
-	toolbarRect := row.Bounds()
 	row.Children(func() {
 		c.Key("leading-group")
 		leading := ui.Row(c).MinWidth(0).Grow(1).Shrink(1).AlignItems(ui.Center).Gap(gap)
@@ -119,9 +122,9 @@ func buildToolbar(
 				renderSendModeMenu(c, state, o, mode, narrow, reduced)
 			}
 			if o.Voice.Enabled {
-				renderVoiceRecorder(c, o, toolbarRect, gap, reduced)
+				renderVoiceButton(c, state, o, reduced)
 			}
-			renderSendButton(c, o, status, mode, draftEmpty, preparing, o.Orchestration.Enabled && state.HasActiveCheckout(), reduced, submit)
+			renderSendButton(c, o, status, mode, draftEmpty, preparing, state.HasActiveCheckout(), reduced, submit)
 		})
 	})
 }
@@ -275,44 +278,177 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, mode SendMode, n
 	}
 }
 
-func renderVoiceRecorder(c *ui.Context, o Options, toolbarRect ui.Rect, gap float32, reduced bool) {
-	// Bound the sliding capsule to the toolbar lane left of SendButton so
-	// expansion never shifts or covers the send/stop control.
-	var slideBounds ui.Rect
-	if toolbarRect.W > 0 {
-		availW := max(toolbarControlHeight*2, toolbarRect.W-toolbarControlHeight-gap)
-		slideBounds = ui.Rect{
-			X: toolbarRect.X,
-			Y: toolbarRect.Y,
-			W: availW,
-			H: toolbarRect.H,
+func renderVoiceButton(c *ui.Context, state *State, o Options, reduced bool) {
+	phase := o.Voice.Phase
+	if phase > recorder.Processing {
+		phase = recorder.Idle
+	}
+	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	disabled := o.Disabled || o.ReadOnly
+
+	label := i18n.Text(c, "recorderStart", nil)
+	tip := label
+	var onClick func()
+	switch phase {
+	case recorder.Idle:
+		if !disabled {
+			onClick = o.Voice.OnStart
+		}
+	case recorder.Recording:
+		label = i18n.Text(c, "recorderConfirm", nil)
+		seconds := int64(max(0, o.Voice.Elapsed) / time.Second)
+		reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+		tip = i18n.Text(c, "composerVoiceCancelHint", map[string]any{
+			"label":   label,
+			"elapsed": reading,
+		})
+		if !disabled {
+			onClick = o.Voice.OnConfirm
+		}
+	case recorder.Processing:
+		label = i18n.Text(c, "recorderBusy", nil)
+		tip = label
+	}
+
+	hadFocus := state.voiceHandle.Focused(c)
+	c.Key(fmt.Sprintf("voice-recorder-%d", phase))
+	btnDisabled := disabled || phase == recorder.Processing || onClick == nil
+	b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{
+		Variant:      button.Quiet,
+		Size:         button.Small,
+		IconOnly:     true,
+		Disabled:     btnDisabled,
+		ReduceMotion: reduced,
+	}).Size(toolbarControlHeight, toolbarControlHeight).Radius(toolbarControlHeight / 2).
+		Padding(0).Center().Label(label).Description(label).Tooltip(tip).
+		Busy(phase == recorder.Processing).DimDisabled(phase != recorder.Processing || disabled).
+		Bind(&state.voiceHandle)
+	if hadFocus && !b.Focused() && !disabled {
+		if btnDisabled {
+			state.editorHandle.Focus(c)
+		} else {
+			b.Focus()
 		}
 	}
-	c.Key("voice-recorder")
-	recorder.Recorder(c, recorder.RecorderOptions{
-		Phase:        o.Voice.Phase,
-		Appearance:   recorder.Quiet,
-		Size:         recorder.SizeSmall,
-		Expansion:    recorder.SlideAuto,
-		Elapsed:      o.Voice.Elapsed,
-		Samples:      o.Voice.Samples,
-		Width:        recorderExpandedW,
-		SlideBounds:  slideBounds,
-		Disabled:     o.Disabled || o.ReadOnly,
-		ReduceMotion: reduced,
-		OnStart:      o.Voice.OnStart,
-		OnConfirm:    o.Voice.OnConfirm,
-		OnCancel:     o.Voice.OnCancel,
+
+	if phase == recorder.Recording {
+		seconds := int64(max(0, o.Voice.Elapsed) / time.Second)
+		b.Value(fmt.Sprintf("%d:%02d", seconds/60, seconds%60))
+	}
+	if (phase == recorder.Recording || phase == recorder.Processing) && !disabled && o.Voice.OnCancel != nil {
+		b.OnShortcut(0, ui.KeyEscape, func() {
+			if !c.ShortcutRepeated() {
+				o.Voice.OnCancel()
+			}
+		})
+	}
+
+	switch phase {
+	case recorder.Recording:
+		if black {
+			b.Background(t.Background).Border(1, t.Danger).TextColor(t.Danger).FocusRing(false)
+			if b.FocusVisible() {
+				b.BorderColor(ui.Transparent).InsetShadow(0, 0, 0, oledFocusWidth(t), t.Focus)
+			}
+		} else {
+			face := t.Danger
+			if t.Dark {
+				// Use a deeper saturated crimson in dark mode so white Check keeps crisp >= 5:1 contrast.
+				face = ui.RGB(217, 45, 58)
+			}
+			if !b.IsDisabled() {
+				if b.Pressed() {
+					face = face.Mix(ui.RGB(0, 0, 0), .18)
+				} else if b.Hovered() {
+					face = face.Mix(ui.RGB(0, 0, 0), .09)
+				}
+			}
+			b.Background(face).Border(1, ui.Transparent).TextColor(ui.RGB(255, 255, 255))
+		}
+		if !reduced && !c.WindowHidden() && c.WindowActive() && !black {
+			b.Draw(func(p *ui.Painter, r ui.Rect) {
+				// Confined inner breathing halo inside the 28-DIP circle; never shifts or overlaps siblings.
+				phaseRad := float64(p.Now().UnixMilli()%1400) / 1400.0 * 2 * math.Pi
+				pulse := float32(0.5 - 0.5*math.Cos(phaseRad))
+				ring := ui.Rect{X: r.X + 1.5, Y: r.Y + 1.5, W: r.W - 3, H: r.H - 3}
+				p.Stroke(ring, ui.RGBA(255, 255, 255, 0.34*pulse), ring.H/2, 1.5)
+				p.AnimationFrameRate(30)
+			})
+		}
+	case recorder.Processing:
+		if black {
+			b.Background(t.Background).Border(1, t.Border).TextColor(t.TextMuted)
+		} else {
+			b.Background(t.SurfaceHover).Border(1, t.Border.Alpha(.65)).TextColor(t.TextMuted)
+		}
+	default:
+		oledControl(t, b, false, false)
+	}
+
+	if onClick != nil {
+		b.OnClick(onClick)
+	}
+
+	b.Children(func() {
+		switch phase {
+		case recorder.Recording:
+			glyphCol := ui.RGB(255, 255, 255)
+			if black {
+				glyphCol = t.Danger
+			}
+			ui.Icon(c, icons.Check()).Size(14, 14).TextColor(glyphCol).AccessHidden(true)
+		case recorder.Processing:
+			spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: reduced}).AccessHidden(true)
+		default:
+			icCol := t.TextMuted
+			if !b.IsDisabled() && (b.Hovered() || b.Pressed() || b.Focused()) {
+				icCol = t.Text
+			}
+			ui.Icon(c, icons.Mic()).Size(14, 14).TextColor(icCol).AccessHidden(true)
+		}
 	})
 }
 
+func submitShortcutHint(shortcut SubmitShortcut) string {
+	if shortcut == SubmitEnter {
+		return "Enter"
+	}
+	return "Ctrl+Enter"
+}
+
+func checkoutCommitLabel(c *ui.Context, shortcut SubmitShortcut, short bool) string {
+	if short {
+		return i18n.Text(c, "composerOrchCommitShortBtn", nil)
+	}
+	if shortcut == SubmitEnter {
+		return i18n.Text(c, "composerOrchCommitBtn", nil)
+	}
+	return i18n.Text(c, "composerOrchCommitModBtn", nil)
+}
+
 func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, draftEmpty, preparing, checkoutActive, reduced bool, submit func()) {
+	if checkoutActive {
+		commitLabel := checkoutCommitLabel(c, o.SubmitShortcut, false)
+		disabled := o.Disabled || o.ReadOnly || preparing
+		c.Key("send-action")
+		b := button.IconButton(c, commitLabel, icons.Check(), button.ButtonStyle{
+			Variant:      button.Primary,
+			Size:         button.Small,
+			IconOnly:     true,
+			Disabled:     disabled,
+			ReduceMotion: reduced,
+		}).Size(toolbarControlHeight, toolbarControlHeight).Radius(toolbarControlHeight / 2).
+			Tooltip(commitLabel)
+		if !disabled && submit != nil {
+			b.OnClick(submit)
+		}
+		return
+	}
+
 	sendStatus := button.SendIdle
 	var labels button.SendButtonLabels
 	switch {
-	case checkoutActive:
-		sendStatus = button.SendIdle
-		labels.Send = i18n.Text(c, "composerOrchCommitBtn", nil)
 	case status == StatusSubmitting:
 		sendStatus = button.SendSubmitting
 	case status == StatusStreaming && draftEmpty && !preparing:
@@ -326,22 +462,18 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 		}
 	}
 	var onSend, onStop func()
-	if checkoutActive {
-		if !o.Disabled && !o.ReadOnly {
-			onSend = submit
-		}
-	} else if sendStatus == button.SendIdle && !preparing && !o.Disabled && !o.ReadOnly && !draftEmpty && status != StatusSubmitting && o.OnSubmit != nil {
+	if sendStatus == button.SendIdle && !preparing && !o.Disabled && !o.ReadOnly && !draftEmpty && status != StatusSubmitting && o.OnSubmit != nil {
 		onSend = submit
 	}
 	if sendStatus == button.SendStreaming && !o.Disabled && o.OnStop != nil {
 		onStop = o.OnStop
 	}
-	empty := draftEmpty && !preparing && !checkoutActive
+	empty := draftEmpty && !preparing
 	c.Key("send-action")
-	button.SendButton(c, button.SendButtonOptions{
+	btn := button.SendButton(c, button.SendButtonOptions{
 		Status:       sendStatus,
 		Empty:        empty,
-		Disabled:     o.Disabled || (!checkoutActive && preparing && sendStatus != button.SendStreaming) || (o.ReadOnly && sendStatus != button.SendStreaming),
+		Disabled:     o.Disabled || (preparing && sendStatus != button.SendStreaming) || (o.ReadOnly && sendStatus != button.SendStreaming),
 		ReduceMotion: reduced,
 		Size:         button.Small,
 		Shape:        button.SendRound,
@@ -349,6 +481,16 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 		OnSend:       onSend,
 		OnStop:       onStop,
 	})
+	if sendStatus == button.SendIdle && !preparing {
+		baseLabel := labels.Send
+		if baseLabel == "" {
+			baseLabel = i18n.Text(c, "sendButtonSend", nil)
+		}
+		btn.Tooltip(i18n.Text(c, "composerSendTooltipShortcut", map[string]any{
+			"label":    baseLabel,
+			"shortcut": submitShortcutHint(o.SubmitShortcut),
+		}))
+	}
 }
 
 func sendModeLabel(c *ui.Context, mode SendMode) string {

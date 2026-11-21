@@ -19,7 +19,7 @@ const (
 	defaultCompletionMaxVisible = 7
 	completionRowEstimateHeight = 36
 	completionHeaderHeight      = 36
-	completionPopupMaxHeightCap = 344
+	completionPopupMaxHeightCap = 372
 )
 
 // TriggerKind identifies one of the four symbol-triggered completion families
@@ -158,7 +158,7 @@ type completionSession struct {
 	effectiveCategory string
 	categories        []CompletionCategory
 	matches           []completionMatch
-	grouped           bool
+	groupHeaders      int
 }
 
 func toCoreTriggerKind(kind TriggerKind) composercore.TriggerKind {
@@ -485,13 +485,13 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 	matches := evaluateCompletionMatches(state, items, o.Completion.Query != nil, trig, pubKind, effectiveCategory)
 
 	// Group the All view while browsing, and retain relevance order while searching.
-	grouped := false
+	groupHeaders := 0
 	if (pubKind == TriggerEntity || len(categories) > 0) &&
 		effectiveCategory == "" &&
 		strings.TrimSpace(trig.Query) == "" &&
 		strings.TrimSpace(trig.VariantHint) == "" &&
 		len(matches) > 1 {
-		matches, grouped = groupMatchesByCategory(matches, categories)
+		matches, groupHeaders = groupMatchesByCategory(matches, categories)
 	}
 
 	assignUniqueMatchKeys(matches)
@@ -539,7 +539,7 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		effectiveCategory: effectiveCategory,
 		categories:        categories,
 		matches:           matches,
-		grouped:           grouped,
+		groupHeaders:      groupHeaders,
 	}
 }
 
@@ -758,7 +758,7 @@ func assignUniqueMatchKeys(matches []completionMatch) {
 	}
 }
 
-func groupMatchesByCategory(matches []completionMatch, categories []CompletionCategory) ([]completionMatch, bool) {
+func groupMatchesByCategory(matches []completionMatch, categories []CompletionCategory) ([]completionMatch, int) {
 	catOrder := make([]string, 0, len(categories)+2)
 	seenCat := make(map[string]bool, len(categories)+2)
 	for _, cat := range categories {
@@ -786,14 +786,14 @@ func groupMatchesByCategory(matches []completionMatch, categories []CompletionCa
 		buckets[key] = append(buckets[key], m)
 	}
 	if nonEmpty <= 1 {
-		return matches, false
+		return matches, 0
 	}
 
 	out := make([]completionMatch, 0, len(matches))
 	for _, key := range catOrder {
 		out = append(out, buckets[key]...)
 	}
-	return out, true
+	return out, nonEmpty
 }
 
 func handleCompletionKey(k ui.TextKey, state *State, o Options, session completionSession) bool {
@@ -801,15 +801,22 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		return false
 	}
 
-	// Never intercept Left/Right caret movement so native editing stays smooth.
-	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight {
-		return false
-	}
-
 	liveText := k.Text()
 	if liveText != session.buildText || state.Text != session.buildText || !composercore.ValidateTrigger(liveText, session.trigger) {
 		state.completionOpen = false
 		state.completionWasOpen = false
+		return false
+	}
+
+	return navigateCompletion(k, state, o, session, liveText, k.SetText)
+}
+
+// navigateCompletion shares category, row and variant navigation between the
+// draft editor and the explicit chooser. Only the editor can replace draft text
+// through the live text key.
+func navigateCompletion(k ui.TextKey, state *State, o Options, session completionSession, liveText string, setDraft func(string)) bool {
+	// Never intercept Left/Right caret movement so native editing stays smooth.
+	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight {
 		return false
 	}
 
@@ -839,18 +846,14 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		return true
 	}
 
-	if len(session.matches) == 0 {
-		return session.trigger.Explicit && k.Key == ui.KeyEnter && k.Mods == 0
+	var m completionMatch
+	if len(session.matches) > 0 {
+		idx := min(max(0, state.activeIndex), len(session.matches)-1)
+		m = session.matches[idx]
 	}
-	idx := min(max(0, state.activeIndex), len(session.matches)-1)
-	m := session.matches[idx]
 	folder := isFolderMention(m.item)
 	plainTab := k.Key == ui.KeyTab && k.Mods == 0
 	cycleKey := o.Completion.VariantCycleKey.matches(k)
-	if plainTab && folder && !o.Completion.DisableFolderDrillDown {
-		applyFolderDrillDown(state, session.trigger, m, liveText, k.SetText)
-		return true
-	}
 	if !folder && len(m.item.Variants) > 1 && cycleKey {
 		next := nextVariant(m.item.Variants, m.selectedVariant)
 		if state.activeVariants == nil {
@@ -859,12 +862,76 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		state.activeVariants[m.rowKey] = next
 		return true
 	}
+
+	if k.Key == ui.KeyTab && len(session.categories) > 0 && (k.Mods == ui.Ctrl || k.Mods == ui.Ctrl|ui.Shift) {
+		delta := 1
+		if k.Mods&ui.Shift != 0 {
+			delta = -1
+		}
+		cycleCompletionCategory(state, session, delta, setDraft)
+		return true
+	}
+
+	if len(session.matches) == 0 {
+		return session.trigger.Explicit && k.Key == ui.KeyEnter && k.Mods == 0
+	}
+	if plainTab && folder && !o.Completion.DisableFolderDrillDown {
+		applyFolderDrillDown(state, session.trigger, m, liveText, setDraft)
+		return true
+	}
 	if (k.Key == ui.KeyEnter && k.Mods == 0) || (plainTab && (folder || cycleKey)) {
-		applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, liveText, k.SetText)
+		applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, liveText, setDraft)
 		return true
 	}
 
 	return false
+}
+
+func cycleCompletionCategory(state *State, session completionSession, delta int, setText func(string)) {
+	if state == nil || len(session.categories) == 0 {
+		return
+	}
+	// The All tab is position zero, followed by the supplied categories.
+	cur := 0
+	for i, cat := range session.categories {
+		if strings.EqualFold(session.effectiveCategory, cat.ID) {
+			cur = i + 1
+			break
+		}
+	}
+	count := len(session.categories) + 1
+	next := (cur + delta + count) % count
+	nextID := ""
+	if next > 0 {
+		nextID = session.categories[next-1].ID
+	}
+	selectCompletionCategory(state, session, nextID, setText)
+}
+
+func selectCompletionCategory(state *State, session completionSession, catID string, setText func(string)) {
+	// If a shorthand prefix like "#s:" or "@d:" is present in the text and the user
+	// switches to a different category tab, strip the shorthand prefix cleanly.
+	if session.trigger.CategoryFilter != "" && !strings.EqualFold(session.trigger.CategoryFilter, catID) {
+		if colon := strings.IndexByte(session.trigger.RawQuery, ':'); colon >= 0 {
+			prefixStart := session.trigger.ByteStart + utf8.RuneLen(session.trigger.Rune)
+			prefixEnd := prefixStart + colon + 1
+			if prefixStart >= 0 && prefixEnd <= len(state.Text) {
+				oldText := state.Text
+				state.Text = state.Text[:prefixStart] + state.Text[prefixEnd:]
+				newCaret := utf8.RuneCountInString(state.Text[:prefixStart]) + utf8.RuneCountInString(session.trigger.RawQuery[colon+1:])
+				state.refs = composercore.ReconcileRefsAfterEdit(oldText, state.Text, newCaret, state.refs)
+				state.lastText = state.Text
+				state.setPendingCaret(newCaret)
+				if setText != nil {
+					setText(state.Text)
+				}
+			}
+		}
+	}
+	state.activeCategory = catID
+	state.activeIndex = 0
+	state.activeItemID = ""
+	state.scrollToActive = true
 }
 
 func nextVariant(variants []string, current string) string {
@@ -1059,7 +1126,8 @@ func renderCompletionPopup(
 	if maxVisible <= 0 {
 		maxVisible = defaultCompletionMaxVisible
 	}
-	maxH := float32(completionHeaderHeight + maxVisible*completionRowEstimateHeight + 12)
+	groupExtra := float32(session.groupHeaders) * 24
+	maxH := float32(completionHeaderHeight) + float32(maxVisible*completionRowEstimateHeight) + groupExtra + 16
 	if maxH > completionPopupMaxHeightCap {
 		maxH = completionPopupMaxHeightCap
 	}
@@ -1089,7 +1157,10 @@ func renderCompletionPopup(
 		})
 	})
 	if panel != (ui.Element{}) {
-		panel.Role(ui.RolePopup).Label(i18n.Text(c, "composerCompletionPopupLabel", nil)).KeepFocus()
+		panel.Role(ui.RolePopup).Label(i18n.Text(c, "composerCompletionPopupLabel", nil))
+		if !session.trigger.Explicit {
+			panel.KeepFocus()
+		}
 	}
 }
 
@@ -1121,7 +1192,9 @@ func renderCompletionHeader(
 
 			ui.Spacer(c).MinWidth(4)
 
-			if session.trigger.RawQuery != "" {
+			if session.trigger.Explicit {
+				renderChooserFilterInput(c, state, o, session, t)
+			} else if session.trigger.RawQuery != "" {
 				queryText := string(session.trigger.Rune) + session.trigger.RawQuery
 				ui.Row(c).Shrink(1).MinWidth(0).Padding(2, 6).Radius(5).
 					Background(neutralFace(t, t.SurfaceHover.Alpha(.72))).Border(1, t.Border.Alpha(.45)).
@@ -1146,6 +1219,57 @@ func renderCompletionHeader(
 				}
 			}
 		})
+}
+
+func renderChooserFilterInput(
+	c *ui.Context,
+	state *State,
+	o Options,
+	session completionSession,
+	t *ui.Theme,
+) {
+	placeholder := i18n.Text(c, "composerCompletionFilterPlaceholder", nil)
+	c.Key("chooser-filter-wrap")
+	box := ui.Row(c).Width(136).MinWidth(76).Shrink(1).Height(24).Padding(0, 6).Gap(4).Radius(6).
+		AlignItems(ui.Center).
+		Background(neutralFace(t, t.SurfaceHover.Alpha(.55))).
+		Border(1, t.Border.Alpha(.55))
+	box.Children(func() {
+		ui.Icon(c, icons.Search()).Size(11.5, 11.5).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+		c.Key("chooser-filter-input")
+		inp := ui.TextInputBase(c, &state.chooserQuery).
+			Bind(&state.chooserFilterInput).
+			Grow(1).MinWidth(0).Height(22).
+			Placeholder(placeholder).
+			FontSize(11.5).
+			TextColor(t.Text).
+			Padding(0).
+			FocusRing(false).
+			Label(placeholder)
+		oledControl(t, inp, false, false)
+		if !state.chooserAutoFocused {
+			inp.AutoFocus()
+			state.chooserAutoFocused = true
+		}
+		composing := inp.Composing()
+		inp.OnTextKey(func(k ui.TextKey) bool {
+			if textKeyComposing(k, composing) {
+				if k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) {
+					return true
+				}
+				return false
+			}
+			if k.Text() != session.trigger.RawQuery {
+				// Results still describe the previous filter in this input batch.
+				return k.Key == ui.KeyEnter && k.Mods == 0
+			}
+			handled := navigateCompletion(k, state, o, session, state.Text, nil)
+			if handled && state.chooserKind == "" {
+				state.editorHandle.Focus(c)
+			}
+			return handled
+		})
+	})
 }
 
 func renderCategoryTab(
@@ -1187,27 +1311,12 @@ func renderCategoryTab(
 		ui.Text(c, label).FontSize(11).FontWeight(weight).SingleLine()
 	})
 	tab.OnClick(func() {
-		// If a shorthand prefix like "#s:" or "@d:" is present in the text and the user
-		// clicks a different category tab, strip the shorthand prefix cleanly.
-		if session.trigger.CategoryFilter != "" && !strings.EqualFold(session.trigger.CategoryFilter, catID) {
-			if colon := strings.IndexByte(session.trigger.RawQuery, ':'); colon >= 0 {
-				prefixStart := session.trigger.ByteStart + utf8.RuneLen(session.trigger.Rune)
-				prefixEnd := prefixStart + colon + 1
-				if prefixStart >= 0 && prefixEnd <= len(state.Text) {
-					oldText := state.Text
-					state.Text = state.Text[:prefixStart] + state.Text[prefixEnd:]
-					newCaret := utf8.RuneCountInString(state.Text[:prefixStart]) + utf8.RuneCountInString(session.trigger.RawQuery[colon+1:])
-					state.refs = composercore.ReconcileRefsAfterEdit(oldText, state.Text, newCaret, state.refs)
-					state.lastText = state.Text
-					state.setPendingCaret(newCaret)
-				}
-			}
+		selectCompletionCategory(state, session, catID, nil)
+		if session.trigger.Explicit {
+			state.chooserFilterInput.Focus(c)
+		} else {
+			state.editorHandle.Focus(c)
 		}
-		state.activeCategory = catID
-		state.activeIndex = 0
-		state.activeItemID = ""
-		state.scrollToActive = true
-		state.editorHandle.Focus(c)
 	})
 }
 
@@ -1221,7 +1330,7 @@ func renderCompletionList(
 	t *ui.Theme,
 ) {
 	c.Key("completion-list")
-	ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6).Gap(2).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 8, 6).Gap(2).Children(func() {
 		if o.Completion.Loading && len(session.matches) == 0 {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(10, 8).Children(func() {
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
@@ -1244,7 +1353,7 @@ func renderCompletionList(
 		hoveredID := ""
 		lastGroup := ""
 		for i, m := range session.matches {
-			if session.grouped {
+			if session.groupHeaders > 0 {
 				catKey := strings.ToLower(strings.TrimSpace(m.item.Category))
 				if catKey != lastGroup {
 					lastGroup = catKey
@@ -1275,7 +1384,8 @@ func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCat
 	})
 }
 
-func shouldStackVariants(popupWidth float32, variants []string) bool {
+func shouldStackVariants(popupWidth float32, item CompletionItem) bool {
+	variants := item.Variants
 	if len(variants) == 0 {
 		return false
 	}
@@ -1286,13 +1396,17 @@ func shouldStackVariants(popupWidth float32, variants []string) bool {
 		}
 		capW += float32(utf8.RuneCountInString(v))*6.5 + 16
 	}
-	const minMainWidth float32 = 150
+	badgeW := float32(0)
+	if item.Badge != "" {
+		badgeW = float32(utf8.RuneCountInString(item.Badge))*6.5 + 18
+	}
+	const minMainWidth float32 = 160
 	if popupWidth > 0 {
-		avail := popupWidth - 36
+		avail := popupWidth - 36 - badgeW
 		if avail-capW < minMainWidth {
 			return true
 		}
-		if popupWidth <= composerNarrowThreshold && len(variants) > 2 {
+		if popupWidth <= composerNarrowThreshold && len(variants) >= 2 {
 			return true
 		}
 	}
@@ -1314,7 +1428,7 @@ func renderCompletionRow(
 	item := m.item
 	folder := isFolderMention(item)
 	hasVariants := !folder && len(item.Variants) > 0
-	stackVariants := isActive && hasVariants && shouldStackVariants(popupWidth, item.Variants)
+	stackVariants := isActive && hasVariants && shouldStackVariants(popupWidth, item)
 
 	c.Key("item-" + m.rowKey)
 	var row ui.Element
@@ -1365,11 +1479,8 @@ func renderCompletionRow(
 			}
 			renderCompletionIcon(c, session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor)
 
-			title := ui.Text(c, item.Label).
-				FontSize(13).FontWeight(500).TextColor(t.Text).SingleLine().MinWidth(0).Shrink(1)
-			if session.trigger.Kind == composercore.TriggerMention {
-				title.Ellipsis("…")
-			}
+			ui.Text(c, item.Label).
+				FontSize(13).FontWeight(500).TextColor(t.Text).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 
 			if item.ArgHint != "" {
 				argBg := t.SurfaceHover
@@ -1385,14 +1496,11 @@ func renderCompletionRow(
 			}
 
 			if item.Subtitle != "" {
-				subtitle := ui.Text(c, "· "+item.Subtitle).
-					FontSize(theme.FontCaption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1)
-				if session.trigger.Kind == composercore.TriggerMention {
-					subtitle.Ellipsis("…")
-				}
+				ui.Text(c, "· "+item.Subtitle).
+					FontSize(theme.FontCaption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 			} else if item.Description != "" {
 				ui.Text(c, item.Description).
-					FontSize(theme.FontCaption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1)
+					FontSize(theme.FontCaption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 			}
 
 			if item.Badge != "" {
@@ -1492,7 +1600,11 @@ func renderCompletionRow(
 			drill.OnClick(func() {
 				if state.Text == session.buildText {
 					applyFolderDrillDown(state, session.trigger, m, state.Text, nil)
-					state.editorHandle.Focus(c)
+					if session.trigger.Explicit {
+						state.chooserFilterInput.Focus(c)
+					} else {
+						state.editorHandle.Focus(c)
+					}
 				}
 			})
 		}
