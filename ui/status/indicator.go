@@ -93,8 +93,10 @@ func Presentation(c *ui.Context, state StatusState) (string, *ui.SVG, ui.Color) 
 
 // Symbol builds a decorative status glyph or text inside this build's marker.
 // The caller owns marker geometry. Running spins and Done reveals its check
-// unless reduced is true; no animation changes the supplied status.
+// unless reduced is true or the system requests reduced motion. No animation
+// changes the supplied status.
 func Symbol(c *ui.Context, marker ui.Element, state StatusState, glyph *ui.SVG, text string, color ui.Color, size float32, reduced bool) {
+	reduced = reduced || c.Preferences().ReduceMotion
 	target := float32(0)
 	if state == StatusDone {
 		target = 1

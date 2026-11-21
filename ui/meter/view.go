@@ -136,6 +136,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 	if trackDur <= 0 {
 		trackDur = 350 * time.Millisecond
 	}
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	root.Children(func() {
 		capacityTrack(c, o.Height).Children(func() {
 			end := 0.0
@@ -161,7 +162,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 					Label(item.label + ", " + amountLabel).TabStop(keyboard).AccessHidden(!keyboard).
 					Disabled(item.value == 0).IgnoreInput(o.WatchWidth && !actionable).DimDisabled(false).
 					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) })
-				if !o.ReduceMotion {
+				if !reduced {
 					cell.Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: trackDur}}})
 				}
 				if cell.Hovered() {

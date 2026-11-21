@@ -125,6 +125,59 @@ func windowTester(v *meterui.ContextSnapshot, o *meterui.ContextWindowOptions) *
 	}, 500, 900)
 }
 
+func TestFoldedContextWindowTrackHonorsReducedMotion(t *testing.T) {
+	for _, mode := range []struct {
+		name          string
+		local, system bool
+	}{
+		{name: "normal"},
+		{name: "instance", local: true},
+		{name: "system", system: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			v := windowSnapshot(false)
+			open := false
+			o := windowOptions(&open)
+			o.ReduceMotion = mode.local
+			ink := v.Categories[len(v.Categories)-1].Color
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Width(360).Children(func() { meterui.ContextWindow(c, v, o) })
+			}, 500, 150, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
+			trackPixels := func() int {
+				img := tt.Image()
+				count := 0
+				for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+					for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
+						p := img.RGBAAt(x, y)
+						if p.R == ink.R && p.G == ink.G && p.B == ink.B {
+							count++
+						}
+					}
+				}
+				return count
+			}
+			tt.Advance(time.Second)
+			before := trackPixels()
+			v = windowSnapshot(true)
+			tt.Frame()
+			first := trackPixels()
+			tt.Advance(2 * time.Second)
+			settled := trackPixels()
+			if settled == 0 || settled >= before {
+				t.Fatalf("fixture did not shrink the painted Messages span: %d -> %d", before, settled)
+			}
+			if mode.local || mode.system {
+				if first != settled {
+					t.Fatalf("reduced track painted %d pixels before reaching %d", first, settled)
+				}
+			} else if first <= settled {
+				t.Fatalf("normal track skipped its width transition: %d -> %d", first, settled)
+			}
+		})
+	}
+}
+
 // Find the known-category cells in the actual first painted row, independently
 // of the component's sizing formula or the amount of unused edge space.
 func windowGridRow(t *testing.T, tt *ui.Tester, b ui.Rect, scale float32) []ui.Rect {

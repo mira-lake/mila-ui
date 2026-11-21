@@ -494,7 +494,15 @@ func (s *FileTreeState) fileTreeAccessories(c *ui.Context, n *FileNode, o FileTr
 			})
 		}
 		if n.Loading {
-			slot(func() { ui.Spinner(c).Size(12, 12).Label(fileTreeText(c, "Loading")) })
+			slot(func() {
+				label := fileTreeText(c, "Loading")
+				if c.Preferences().ReduceMotion {
+					ui.Icon(c, icons.LoaderCircle()).Size(12, 12).Shrink(0).TextColor(t.TextMuted).
+						Role(ui.RoleProgress).Range(0, 1, -1).Label(label)
+				} else {
+					ui.Spinner(c).Size(12, 12).Label(label)
+				}
+			})
 		} else if n.Error != "" && o.Read != nil {
 			slot(func() {
 				button.IconButton(c, fileTreeText(c, "Retry"), icons.RotateCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(fileTreeSlot, fileTreeSlot).OnClick(func() { o.Read(s.Begin(n)) })

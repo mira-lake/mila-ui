@@ -111,6 +111,7 @@ type ExecutionProvider struct {
 // With no active speed, Speed is Standard, SpeedID is empty, and HasActiveSpeed
 // is false. Fast reports an active boosted speed. SupportsFast reports whether
 // the model offers an enabled booster or the legacy binary Fast switch.
+// ReduceMotion reflects both the instance option and the system preference.
 type ExecutionLevelContext struct {
 	Model           ExecutionModel
 	Levels          []slider.ReasoningLevel
@@ -211,6 +212,7 @@ type ExecutionState struct {
 	suppressSubmit       bool
 	lastScrolledProvider string
 	providerScroll       ui.ScrollState
+	providerScrollTarget ui.Point
 	trigger              ui.Handle
 	panelRoot            ui.Handle
 	searchInput          ui.Handle
@@ -878,13 +880,24 @@ func renderExecutionProviderRail(
 	}
 
 	// Auto-scroll the active provider into view when selection changes (e.g. via global search).
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	scrollRailTo := func(x, y float32, instant bool) {
-		if instant || o.ReduceMotion {
-			state.providerScroll.X = x
-			state.providerScroll.Y = y
+		scroll := &state.providerScroll
+		if instant || reduced {
+			if scroll.Scrolling() {
+				// A pending native glide overrides direct X/Y assignments. Keep
+				// the rail binding and measured extent when discarding the glide.
+				*scroll = ui.ScrollState{Handle: scroll.Handle, MaxX: scroll.MaxX, MaxY: scroll.MaxY}
+			}
+			scroll.X, scroll.Y = x, y
 		} else {
-			state.providerScroll.ScrollTo(x, y, ui.Smooth)
+			state.providerScrollTarget = ui.Point{X: x, Y: y}
+			scroll.ScrollTo(x, y, ui.Smooth)
 		}
+	}
+	if reduced && state.providerScroll.Scrolling() {
+		target := state.providerScrollTarget
+		scrollRailTo(target.X, target.Y, true)
 	}
 	if activeProvider != state.lastScrolledProvider {
 		activeIdx := -1
@@ -1605,7 +1618,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 			Fast:            activeSpeed.Speed != slider.ReasoningSpeedStandard,
 			SupportsFast:    supportsFast,
 			Disabled:        o.Disabled,
-			ReduceMotion:    o.ReduceMotion,
+			ReduceMotion:    o.ReduceMotion || c.Preferences().ReduceMotion,
 			OnSelect: func(id string) {
 				if o.OnEffortChange != nil {
 					o.OnEffortChange(id)

@@ -374,30 +374,43 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 		t.Fatalf("OLED sent card filled resting interior: %v", px)
 	}
 
-	// Caller-level Options.ReduceMotion keeps Running visually distinct from Returned with zero idle frames.
-	renderReduced := func(phase taskcard.Phase) (*ui.Tester, []byte) {
+}
+
+func TestSentRunningHonorsReducedMotion(t *testing.T) {
+	dark := ui.DarkTheme()
+	render := func(phase taskcard.Phase, local, system bool) *ui.Tester {
 		var st taskcard.State
-		tt := ui.NewTester(func(c *ui.Context) {
+		return ui.NewTesterWith(func(c *ui.Context) {
 			c.SetTheme(dark)
 			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
 				taskcard.Card(c, &st, taskcard.Options{
 					ToolName:     "Dispatch",
 					Style:        card.ToolCallOutlined,
-					ReduceMotion: true,
+					ReduceMotion: local,
 					Attempt:      taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
 					Observation:  taskcard.Observation{Phase: phase},
 					Actions:      taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) {}},
 				})
 			})
-		}, 420, 80)
-		return tt, bytes.Clone(tt.Image().Pix)
+		}, 420, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: system}})
 	}
-	runReducedTT, runReducedPix := renderReduced(taskcard.Running)
-	_, retReducedPix := renderReduced(taskcard.Returned)
-	if bytes.Equal(runReducedPix, retReducedPix) {
-		t.Fatal("Options.ReduceMotion made Running sent row visually identical to Returned")
+	instance := render(taskcard.Running, true, false)
+	system := render(taskcard.Running, false, true)
+	returned := render(taskcard.Returned, false, true)
+	if !bytes.Equal(system.Image().Pix, instance.Image().Pix) || bytes.Equal(system.Image().Pix, returned.Image().Pix) {
+		t.Fatal("system and instance preferences must show the same distinct static running mark")
 	}
-	if runReducedTT.FramePending() {
-		t.Fatal("Options.ReduceMotion Running sent row kept requesting animation frames")
+	for _, tt := range []*ui.Tester{instance, system} {
+		still := bytes.Clone(tt.Image().Pix)
+		tt.Advance(500 * time.Millisecond)
+		if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
+			t.Fatal("reduced running mark kept animating")
+		}
+	}
+	normal := render(taskcard.Running, false, false)
+	first := bytes.Clone(normal.Image().Pix)
+	normal.Advance(500 * time.Millisecond)
+	if bytes.Equal(first, normal.Image().Pix) {
+		t.Fatal("normal running mark did not animate")
 	}
 }

@@ -173,6 +173,30 @@ func TestStatusIndicatorReducedMotionAndWrapping(t *testing.T) {
 	}
 }
 
+func TestStatusSymbolHonorsReducedMotion(t *testing.T) {
+	for _, mode := range []struct {
+		name          string
+		local, system bool
+	}{
+		{name: "normal"},
+		{name: "instance", local: true},
+		{name: "system", system: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				marker := ui.Box(c).Size(24, 24).Center()
+				_, glyph, color := statusui.Presentation(c, statusui.StatusRunning)
+				statusui.Symbol(c, marker, statusui.StatusRunning, glyph, "", color, 16, mode.local)
+			}, 100, 60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
+			first := bytes.Clone(tt.Image().Pix)
+			tt.Advance(250 * time.Millisecond)
+			if moved := !bytes.Equal(first, tt.Image().Pix); moved != (!mode.local && !mode.system) {
+				t.Fatalf("standalone running symbol animated=%t", moved)
+			}
+		})
+	}
+}
+
 func BenchmarkStatusIndicatorHiddenCompletion(b *testing.B) {
 	state := statusui.StatusRunning
 	builds := 0

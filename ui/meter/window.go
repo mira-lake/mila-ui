@@ -191,7 +191,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			}
 			used, limit, known := contextUsageTrackReading(v, items)
 			if !open && known {
-				options := usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount}
+				options := usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount, ReduceMotion: reduced}
 				if o.Compaction.Phase == ContextCompactionRunning && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
 					epoch, surface, outline := s.phaseAt, c.Theme().Surface, c.Theme().Text.Alpha(.55)
 					options.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {

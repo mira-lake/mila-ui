@@ -1,6 +1,7 @@
 package filetree_test
 
 import (
+	"bytes"
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/filetree"
@@ -10,7 +11,30 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestFileTreeLoadingHonorsSystemReducedMotion(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			s := filetree.FileTreeState{Nodes: []*filetree.FileNode{
+				{ID: "folder", Name: "Folder", Path: "/folder", Directory: true, Loading: true},
+			}}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				filetree.FileTree(c, &s, filetree.FileTreeOptions{HideHeader: true, Height: 120})
+			}, 240, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			tt.SetLocale("en")
+			if r, ok := tt.Find("Loading"); !ok || r.W != 12 || r.H != 12 {
+				t.Fatalf("missing labeled 12-DIP loading indicator: %+v", r)
+			}
+			first := bytes.Clone(tt.Image().Pix)
+			tt.Advance(250 * time.Millisecond)
+			if moved := !bytes.Equal(first, tt.Image().Pix); moved == reduced {
+				t.Fatalf("loading indicator animated=%t", moved)
+			}
+		})
+	}
+}
 
 func TestFileTreeToolbarAndDecorationAlignment(t *testing.T) {
 	for _, width := range []int{280, 390, 620} {

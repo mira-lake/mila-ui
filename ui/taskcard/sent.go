@@ -28,7 +28,8 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	open := expanded == nil || *expanded
 	phase := o.Observation.Phase
 	failed := phase == Failed
-	busy := phase == Running && !o.ReduceMotion
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	busy := phase == Running && !reduced
 	var fill, edge ui.Color
 	switch o.Style {
 	case card.ToolCallSoft:
@@ -146,7 +147,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				heading.StatusIcon = icons.Clock()
 			case Running:
 				heading.HideStatusText = true
-				if o.ReduceMotion {
+				if reduced {
 					heading.StatusIcon = icons.LoaderCircle()
 					heading.StatusColor = t.Focus
 				} else {

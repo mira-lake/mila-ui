@@ -3,6 +3,7 @@ package composer_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
@@ -707,6 +708,76 @@ func TestExecutionPanelProviderRailOverflowScroll(t *testing.T) {
 	}
 	if p11Btn.Bounds.Y+p11Btn.Bounds.H > 320 {
 		t.Fatalf("expected 11th provider auto-scrolled into visible rail area, got bounds=%+v", p11Btn.Bounds)
+	}
+}
+
+func TestExecutionPanelProviderRevealHonorsReducedMotion(t *testing.T) {
+	providers := make([]composer.ExecutionProvider, 14)
+	models := make([]composer.ExecutionModel, len(providers))
+	for i := range providers {
+		provider := fmt.Sprintf("Provider %02d", i+1)
+		providers[i] = composer.ExecutionProvider{ID: provider, Label: provider}
+		models[i] = composer.ExecutionModel{ID: provider, Label: "Model " + provider, ProviderID: provider}
+	}
+	for _, mode := range []struct {
+		name                  string
+		local, system, midway bool
+	}{
+		{name: "normal"},
+		{name: "instance", local: true},
+		{name: "system", system: true},
+		{name: "instance enabled during scroll", local: true, midway: true},
+		{name: "system enabled during scroll", system: true, midway: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			var state composer.ExecutionState
+			active := providers[0].ID
+			local := mode.local && !mode.midway
+			var levelRendered, levelReduced bool
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
+					Providers: providers, ProviderID: active, Models: models, ModelID: active, ReduceMotion: local,
+					RenderLevel: func(c *ui.Context, level composer.ExecutionLevelContext) {
+						levelRendered, levelReduced = true, level.ReduceMotion
+						ui.Box(c).Height(56)
+					},
+				}, 600)
+			}, 660, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system && !mode.midway}})
+			tt.SetLocale("en")
+			tt.Advance(time.Second)
+			firstProvider, ok := tt.AccessByRole(ui.RoleButton, active)
+			if !ok {
+				t.Fatal("missing initial provider")
+			}
+			tt.Move(firstProvider.Bounds.X+firstProvider.Bounds.W/2, firstProvider.Bounds.Y+firstProvider.Bounds.H/2)
+			active = providers[len(providers)-1].ID
+			levelRendered = false
+			tt.Frame()
+			if mode.midway {
+				tt.Advance(65 * time.Millisecond)
+				levelRendered = false
+				if mode.system {
+					tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				} else {
+					local = true
+					tt.Frame()
+				}
+			}
+			initial, _ := tt.AccessByRole(ui.RoleButton, active)
+			_, immediatelyCanScrollBack := tt.AccessByRole(ui.RoleButton, "Scroll providers up")
+			reduced := mode.local || mode.system
+			if !levelRendered || levelReduced != reduced {
+				t.Errorf("custom level renderer got reduced motion %t, want %t", levelReduced, reduced)
+			}
+			tt.Advance(time.Second)
+			settled, ok := tt.AccessByRole(ui.RoleButton, active)
+			if !ok || settled.Bounds.Y+settled.Bounds.H > 300 {
+				t.Fatal("selected provider never scrolled into view")
+			}
+			if (initial.Bounds == settled.Bounds) != reduced || immediatelyCanScrollBack != reduced {
+				t.Fatalf("initial provider reveal: bounds=%v settled=%v can scroll up=%t, reduced=%t", initial.Bounds, settled.Bounds, immediatelyCanScrollBack, reduced)
+			}
+		})
 	}
 }
 

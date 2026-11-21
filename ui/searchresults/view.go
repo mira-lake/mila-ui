@@ -460,15 +460,18 @@ func rich(c *ui.Context, text string, ranges []Range, bg, fg ui.Color) ui.Elemen
 // FadePreview applies a finite paint-only fade to host preview content. Call on
 // the current-build element, keyed by stable document identity. It requests one
 // initial build on a new reveal; subsequent animation frames only repaint.
+// The instance option and system preference both suppress the fade.
 func FadePreview(c *ui.Context, e ui.Element, reveal uint64, reduceMotion bool) {
 	local := ui.Local(e, "search-fade", func() uint64 { return 0 })
+	if reduceMotion || c.Preferences().ReduceMotion {
+		*local = reveal
+		return
+	}
 	fade := float32(0)
 	if *local != reveal {
 		*local = reveal
-		if !reduceMotion {
-			fade = .18
-			c.Invalidate()
-		}
+		fade = .18
+		c.Invalidate()
 	}
 	e.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 100 * time.Millisecond})
 }

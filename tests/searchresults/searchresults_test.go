@@ -258,33 +258,45 @@ func BenchmarkSearchResultsRebuild(b *testing.B) {
 }
 
 func TestFadePaintsWithoutViewLoop(t *testing.T) {
-	var reveal uint64 = 1
-	reduced := false
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		e := ui.Box(c).Size(120, 60).Background(ui.RGB(90, 120, 150))
-		searchresults.FadePreview(c, e, reveal, reduced)
-	}, 160, 80)
-	tt.Advance(time.Second)
-	reveal++
-	tt.Frame()
-	before := builds
-	tt.Advance(40 * time.Millisecond)
-	if builds != before {
-		t.Fatalf("pose fade rebuilt view: %d -> %d", before, builds)
-	}
-	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("fade did not settle")
-	}
-	reduced = true
-	reveal++
-	tt.Frame()
-	before = builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatal("reduced fade scheduled builds")
+	for _, mode := range []struct {
+		name          string
+		local, system bool
+	}{
+		{name: "normal"},
+		{name: "instance", local: true},
+		{name: "system", system: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			var reveal uint64
+			builds := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				e := ui.Box(c.Key(reveal)).Size(120, 60).Background(ui.RGB(90, 120, 150))
+				searchresults.FadePreview(c, e, reveal, mode.local)
+			}, 160, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
+			settled := tt.Image().RGBAAt(20, 20)
+			before := builds
+			reveal++
+			tt.Frame()
+			if mode.local || mode.system {
+				if builds != before+1 || tt.FramePending() || tt.Image().RGBAAt(20, 20) != settled {
+					t.Fatal("reduced reveal faded or requested an extra frame")
+				}
+				return
+			}
+			if !tt.FramePending() || tt.Image().RGBAAt(20, 20) == settled {
+				t.Fatal("normal reveal did not start a fade")
+			}
+			before = builds
+			tt.Advance(40 * time.Millisecond)
+			if builds != before {
+				t.Fatalf("pose fade rebuilt view: %d -> %d", before, builds)
+			}
+			tt.Advance(time.Second)
+			if tt.FramePending() || tt.Image().RGBAAt(20, 20) != settled {
+				t.Fatal("fade did not settle")
+			}
+		})
 	}
 }
 
