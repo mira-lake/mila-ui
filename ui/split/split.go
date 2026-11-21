@@ -1,7 +1,10 @@
 package split
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // SplitMode selects a local presentation without changing pane identity.
@@ -28,9 +31,92 @@ type SplitOptions struct {
 	Mode      SplitMode
 }
 
-type splitRailState struct {
-	visible    bool
+type dividerState struct {
+	width      *float32
+	inView     bool
+	disabled   bool
 	generation uint64
+}
+
+// nativeDivider owns only the lifetime of the native divider. Pane contents
+// stay under their existing parents when the divider loses its input owner.
+func nativeDivider(c *ui.Context, rail ui.Element, visible bool, width *float32, reset, minPane, room float32) {
+	state := ui.Local(rail, "divider", func() dividerState { return dividerState{} })
+	inView := rail.InView()
+	present := visible && width != nil && !c.WindowHidden()
+	active := present && !rail.IsDisabled() && !state.disabled
+	lostView := state.inView && !inView
+	if state.width != nil && (!active || state.width != width || lostView) {
+		// Omitting the old identity ends native capture and prevents its
+		// keyboard focus from returning. InView also observes committed hiding
+		// of an ancestor, whose Children still execute in MyGo.
+		state.generation++
+	}
+	state.width, state.inView = nil, inView
+	if active {
+		state.width = width
+	}
+	if !present {
+		return
+	}
+	anchor := handlepool.Local(c, rail, "divider-rail")
+	rail.Bind(anchor).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		// The host may disable a parent after constructing its children.
+		if committed := c.Resolve(*anchor); committed.Valid() {
+			state.disabled = committed.IsDisabled()
+		}
+	})
+	if math.IsNaN(float64(reset)) || math.IsInf(float64(reset), 0) {
+		reset = minPane
+	}
+	rail.Children(func() {
+		c.Key(state.generation)
+		if *width >= minPane && *width <= room {
+			ui.Split(c, width, emptyPane, emptyPane).SplitReset(reset).Fill()
+			return
+		}
+		// Keep invalid or oversized preferences out of native flex arithmetic.
+		// Only a native user edit can replace the caller's saved value.
+		size := fittedWidth(width, minPane, room)
+		if *width > room {
+			// Stay just outside the visible range so resetting to the shown
+			// width still delivers a change, even while compressed.
+			size = math.Nextafter32(size, math.MaxFloat32)
+			if size == reset {
+				size = math.Nextafter32(size, math.MaxFloat32)
+			}
+		}
+		ui.Split(c, &size, emptyPane, emptyPane).SplitReset(reset).Fill().OnChange(func() { *width = size })
+	})
+}
+
+func emptyPane() {}
+
+func dividerMetrics(t *ui.Theme) (minPane, gutter float32) {
+	minPane = t.Space(10)
+	gutter = min(2*minPane+1, t.Space(1.5)+2*(t.FocusRingOffset+t.FocusRingWidth))
+	return minPane, gutter
+}
+
+func fittedWidth(width *float32, minPane, room float32) float32 {
+	if width == nil || !(*width >= minPane) {
+		return minPane
+	}
+	return min(*width, max(minPane, room-1-minPane))
+}
+
+func boundedWidth(c *ui.Context, width float32) float32 {
+	switch {
+	case !(width > 0):
+		return 0
+	case width+1 == width:
+		// The layout needs to distinguish a one-DIP divider. Use the
+		// viewport if the proposed width has lost that precision.
+		w, _ := c.Size()
+		return w
+	default:
+		return width
+	}
 }
 
 // SplitLayout retains both keyed pane subtrees, even in single-pane modes.
@@ -41,52 +127,43 @@ type splitRailState struct {
 // first pane on the right while each content pane stays left-to-right.
 // Switching to one pane ends any in-progress divider drag.
 func SplitLayout(c *ui.Context, o SplitOptions, main, side func()) ui.Element {
-	minPane, grip := c.Theme().Space(10), c.Theme().Space(1.5)
-	gutter := grip + 2*(c.Theme().FocusRingOffset+c.Theme().FocusRingWidth)
-	inset := (gutter - 1) / 2
-	shown := min(max(*o.SideWidth, minPane), max(minPane, o.Width-1-minPane))
-	return ui.Box(c).Direction(ui.LeftToRight).Width(o.Width).MinWidth(0).Children(func() {
+	width := boundedWidth(c, o.Width)
+	minPane, gutter := dividerMetrics(c.Theme())
+	showRail := o.Mode == SplitBoth && width >= 2*minPane+1
+	mainWidth, sideWidth := width/2, width-width/2
+	if showRail {
+		inset := (gutter - 1) / 2
+		shown := fittedWidth(o.SideWidth, minPane, width)
+		mainWidth, sideWidth = max(0, width-shown-1-inset), max(0, shown-inset)
+	}
+	return ui.Box(c).Direction(ui.LeftToRight).Width(width).MinWidth(0).Children(func() {
 		// The native rail sits behind the content. A pass-through gap leaves its
 		// full hit band and focus ring visible. Keeping content outside the rail
 		// wrappers lets a single pane fill the container without reparenting it.
 		c.Key("rail")
-		showRail := o.Mode == SplitBoth
 		rail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Direction(ui.RightToLeft).
-			Hidden(!showRail).Disabled(!showRail)
-		state := ui.Local(rail, "divider", func() splitRailState { return splitRailState{} })
-		if !showRail && state.visible {
-			state.generation++
-		}
-		state.visible = showRail
-		// Omitting the native divider ends capture. A fresh key also keeps
-		// prior native focus from returning when the divider is rebuilt.
-		if showRail {
-			rail.Children(func() {
-				c.Key(state.generation)
-				ui.Split(c, o.SideWidth, func() {}, func() {}).SplitReset(o.Reset).Fill()
-			})
-		}
+			Hidden(!showRail)
+		nativeDivider(c, rail, showRail, o.SideWidth, o.Reset, minPane, width)
 		c.Key("panes")
 		ui.Row(c).Fill().ZIndex(1).PassThrough().AlignItems(ui.Stretch).Children(func() {
 			c.Key("main")
 			m := ui.Column(c).MinWidth(0).Clip().Hidden(o.Mode == SplitSide)
 			if o.Mode == SplitBoth {
-				m.Width(max(0, o.Width-shown-1-inset)).Shrink(0)
+				m.Width(mainWidth).Shrink(0)
 			} else {
 				m.Grow(1)
 			}
 			m.Children(main)
 			c.Key("gap")
-			ui.Box(c).PassThrough().Width(gutter).Shrink(0).Hidden(o.Mode != SplitBoth)
+			ui.Box(c).PassThrough().Width(gutter).Shrink(0).Hidden(!showRail)
 			c.Key("side")
 			s := ui.Column(c).MinWidth(0).Clip().Hidden(o.Mode == SplitMain)
 			if o.Mode == SplitBoth {
-				s.Width(max(0, shown-inset)).Shrink(0)
+				s.Width(sideWidth).Shrink(0)
 			} else {
 				s.Grow(1)
 			}
 			s.Children(side)
 		})
-
 	})
 }

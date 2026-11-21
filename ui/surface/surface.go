@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -86,10 +87,29 @@ func popoverBorderColor(t *ui.Theme) ui.Color {
 // for the available room and build a ui.Scroll child for long content.
 func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearance) ui.Element {
 	w, h := c.Size()
-	return StyleFloating(c, panel, appearance).Column().
-		Width(min(340, max(0, w-2*popoverEdge))).MaxHeight(max(80, h-2*popoverEdge)).MinWidth(0).
-		AttachEdgeMargin(popoverEdge).Margin(popoverGap, 0, 0, 0).Padding(popoverPadding).Gap(theme.SpaceControl).Radius(theme.RadiusPanel).
-		Border(popoverBorder, popoverBorderColor(c.Theme()))
+	edge := popoverMargin(w, h)
+	width, height := min(340, max(0, w-2*edge)), max(0, h-2*edge)
+	border, padV, padH := popoverInsets(width, height, popoverPadding)
+	return stylePopover(c, panel, appearance, edge, border).
+		Width(width).MaxHeight(height).Padding(padV, padH).Gap(theme.SpaceControl)
+}
+
+func stylePopover(c *ui.Context, panel ui.Element, appearance []*theme.Appearance, edge, border float32) ui.Element {
+	return StyleFloating(c, panel, appearance).Column().MinWidth(0).
+		AttachEdgeMargin(edge).Margin(popoverGap, 0, 0, 0).Radius(theme.RadiusPanel).
+		Border(border, popoverBorderColor(c.Theme()))
+}
+
+func popoverMargin(w, h float32) float32 {
+	return min(popoverEdge, max(0, min(w, h)/4))
+}
+
+func popoverInsets(w, h, padding float32) (border, vertical, horizontal float32) {
+	border = min(popoverBorder, w/2, h/2)
+	// Leave room for a typical action before spending spare space on padding.
+	const actionSize = 32
+	return border, min(padding, max(0, (h-2*border-actionSize)/2)),
+		min(padding, max(0, (w-2*border-actionSize)/2))
 }
 
 // SurfaceOptions selects local dialog/drawer geometry without changing identity.
@@ -100,21 +120,79 @@ type SurfaceOptions struct {
 	Appearance       *theme.Appearance
 }
 
-type overlayKey uint64
+type popoverKey struct {
+	owner, anchor uint64
+}
+
+type modalKey struct {
+	owner uint64
+	open  *bool
+}
+
+func modalOwner(c *ui.Context) ui.Element {
+	return ui.Box(c).Absolute().Top(0).Left(0).Size(1, 0).PassThrough().AccessHidden(true)
+}
+
+type anchorWatchKey uint64
+
+func modalAvailable(c *ui.Context, owner ui.Element) bool {
+	return !owner.IsDisabled() && watchAnchor(c, owner, owner, ui.Rect{}, false)
+}
+
+// watchAnchor follows committed layout without retaining an Element. A
+// window-layer probe runs even when the source is hidden or clipped, so a
+// suspended overlay can return without polling or drawing over its source.
+func watchAnchor(c *ui.Context, owner, source ui.Element, bounds ui.Rect, trackBounds bool) bool {
+	probe := overlay.Owner(c, anchorWatchKey(owner.ID())).AccessHidden(true)
+	anchor := handlepool.Local(c, probe, "overlay-anchor")
+	source.Bind(anchor)
+	ready := ui.Local(probe, "overlay-visible", func() bool { return true })
+	services := c.Services()
+	probe.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		target := c.Resolve(*anchor)
+		if !target.Valid() {
+			return
+		}
+		layout := target.LayoutBounds()
+		available := (layout.W > 0 || layout.H > 0) && !target.IsDisabled()
+		if *ready != available {
+			*ready = available
+			services.Invalidate()
+		} else if available && trackBounds && target.Bounds() != bounds {
+			// Match the visual anchor used by native AttachTo, including
+			// changes to its transform with the same layout rectangle.
+			services.Invalidate()
+		}
+	})
+	return *ready
+}
+
+func ownedDialog(c *ui.Context, owner ui.Element, binding, present *bool, style func(back, panel ui.Element)) ui.Element {
+	return ui.DialogBase(c.Key(modalKey{owner.ID(), binding}), present, func(back, panel ui.Element) {
+		w, h := c.Size()
+		// A viewport-sized attachment clamps to the whole window and also
+		// inherits Hidden from its original owner in the same layout pass.
+		back.AttachTo(owner, ui.AnchorTopLeft, ui.AnchorTopLeft).AttachEdgeMargin(0).Size(w, h)
+		// The attachment inherits its anchor's scope. Establish the native
+		// modal focus scope inside it, on the panel itself.
+		panel.Modal()
+		style(back, panel)
+	})
+}
 
 // Surface uses native DialogBase for modal focus, top-layer dismissal and return
 // focus. It only changes *open; submission, cancellation and persistence belong
 // to the caller. Key before calling. Callbacks build while the panel is mounted.
 func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer func(), scroll *ui.ScrollState) ui.Element {
 	// Consume the caller's key in its own scope whether the overlay is open or closed.
-	identity := ui.Box(c).Hidden(true)
-	if !*open {
+	owner := modalOwner(c)
+	if !*open || !modalAvailable(c, owner) {
 		return ui.Element{}
 	}
 	w, h := c.Size()
-	panel := ui.DialogBase(c.Key(overlayKey(identity.ID())), open, func(back, panel ui.Element) {
+	panel := ownedDialog(c, owner, nil, open, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, .4))
-		pw, ph := min(float32(560), w-24), min(float32(620), h-24)
+		pw, ph := min(float32(560), max(0, w-24)), min(float32(620), max(0, h-24))
 		full := o.Expanded || (o.Drawer && w < 720)
 		if o.Drawer {
 			pw, ph = min(float32(460), w), h
@@ -123,7 +201,7 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 		if full {
 			pw, ph = w, h
 		}
-		styleOverlaySurface(panel, panelSurfaceColor(c.Theme()), []*theme.Appearance{o.Appearance}).Column().Size(pw, ph).MinWidth(0).Label(o.Label).Border(1, c.Theme().Border).Radius(theme.RadiusPanel)
+		styleOverlaySurface(panel, panelSurfaceColor(c.Theme()), []*theme.Appearance{o.Appearance}).Column().Size(pw, ph).MinWidth(0).Label(o.Label).Border(min(1, pw/2, ph/2), c.Theme().Border).Radius(theme.RadiusPanel)
 		if o.Drawer || full {
 			panel.Radius(0)
 		}
@@ -213,25 +291,6 @@ type PopoverOptions struct {
 	Appearance       *theme.Appearance
 }
 
-type popoverTrack struct {
-	size   [2]float32
-	bounds ui.Rect
-	anchor ui.Handle
-	pool   *handlepool.Pool
-}
-
-func newPopoverTrack(c *ui.Context) popoverTrack {
-	pool := handlepool.For(c)
-	return popoverTrack{anchor: pool.Take(), pool: pool}
-}
-
-// Close returns the anchor handle after the panel leaves the window.
-func (p *popoverTrack) Close() error {
-	p.pool.Put(p.anchor)
-	p.anchor = ui.Handle{}
-	return nil
-}
-
 // Popover builds interactive content in a native anchored popover with a
 // scrolling body limited to the larger available side of the anchor.
 // Key the anchor before building it. Also key the popover if its position
@@ -251,109 +310,77 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 	// Scope the popup's identity to its call site so another overlay can open
 	// or close without moving this popup's focus and scroll state.
 	identity := ui.Box(c).Hidden(true)
-	if !*open {
+	if !*open || !anchor.Valid() || anchor.IsDisabled() {
+		return ui.Element{}
+	}
+	r := anchor.Bounds()
+	if !watchAnchor(c, identity, anchor, r, true) {
 		return ui.Element{}
 	}
 	w, h := c.Size()
-	r := anchor.Bounds()
-	room := popoverRoom(h, r, o.Placement, o.MaxHeight)
-	width := popoverWidth(w, r, o)
-	basePad := float32(popoverPadding)
+	edge := popoverMargin(w, h)
+	room := popoverRoom(h, r, o.Placement, o.MaxHeight, edge)
+	width := popoverWidth(w, r, o, edge)
+	padding := float32(popoverPadding)
 	if o.NoPadding {
-		basePad = 0
+		padding = 0
 	} else if o.Padding > 0 {
-		basePad = o.Padding
+		padding = o.Padding
 	}
-	// Give a typical action room before spending any spare height on padding.
-	const actionHeight = 32
-	padV := min(basePad, max(0, (room-2*popoverBorder-actionHeight)/2))
+	border, padV, padH := popoverInsets(width, room, padding)
 	gap := theme.SpaceControl
 	if o.Gap > 0 {
-		gap = o.Gap
+		gap = min(o.Gap, h)
 	}
 	var appearance []*theme.Appearance
 	if o.Appearance != nil {
 		appearance = []*theme.Appearance{o.Appearance}
 	}
-	panel := ui.PopoverBase(c.Key(overlayKey(identity.ID())), anchor, open, func(panel ui.Element) {
-		// Bounds reads the previous layout. Recompute after the anchor commits
-		// new bounds when the popup opens, the window resizes, or the anchor moves.
-		previous := ui.Local(panel, "surface-popover-geometry", func() popoverTrack { return newPopoverTrack(c) })
-		size := [2]float32{w, h}
-		if previous.size != size || previous.bounds != r {
-			previous.size, previous.bounds = size, r
-			c.Invalidate()
-		}
-		hasAnchor := anchor.Valid()
-		if hasAnchor {
-			anchor.Bind(&previous.anchor)
-		}
-		StylePopover(c, panel, appearance...).Width(width).Padding(padV, basePad).Gap(gap).MaxHeight(room)
+	panel := ui.PopoverBase(c.Key(popoverKey{identity.ID(), anchor.ID()}), anchor, open, func(panel ui.Element) {
+		stylePopover(c, panel, appearance, edge, border).Width(width).Padding(padV, padH).Gap(gap).MaxHeight(room).Clip()
 		switch o.Placement {
 		case PopoverBelowStart:
-			panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(popoverGap, 0, 0, 0)
+			panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart)
 		case PopoverBelowEnd:
-			panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(popoverGap, 0, 0, 0)
+			panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		case PopoverAboveStart:
 			panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, popoverAboveGap, 0)
 		case PopoverAboveEnd:
 			panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, popoverAboveGap, 0)
 		}
-		panelLayout := panel.LayoutBounds()
-		anchorLayout := anchor.LayoutBounds()
-		services := c.Services()
-		panel.DrawOver(func(_ *ui.Painter, pr ui.Rect) {
-			if pr != panelLayout || (hasAnchor && previous.anchor.Bounds(c) != anchorLayout) {
-				services.Invalidate()
-			}
-		})
 	})
 	// Build after PopoverBase saves the opener, as with Surface.
 	return panel.Children(func() {
-		ui.Scroll(c).MaxHeight(max(0, room-2*popoverBorder-2*padV)).MinHeight(0).Gap(gap).Children(body)
+		ui.Scroll(c).MaxHeight(max(0, room-2*border-2*padV)).MinHeight(0).Gap(gap).Children(body)
 	})
 }
 
-func popoverRoom(h float32, r ui.Rect, placement PopoverPlacement, maxHeight float32) float32 {
-	maxRoom := max(0, h-2*popoverEdge)
-	var room float32
+func popoverRoom(h float32, r ui.Rect, placement PopoverPlacement, maxHeight, edge float32) float32 {
+	limit := max(0, h-2*edge)
+	if maxHeight > 0 {
+		limit = min(limit, maxHeight)
+	}
+	if r.W <= 0 && r.H <= 0 {
+		return limit
+	}
+	up, down := r.Y, h-r.Y-r.H
+	side, gap := max(up, down), float32(popoverGap)
 	switch placement {
 	case PopoverAboveStart, PopoverAboveEnd:
-		if r.W <= 0 && r.H <= 0 {
-			room = maxRoom
-		} else {
-			up := r.Y - popoverEdge - popoverAboveGap
-			down := h - r.Y - r.H - popoverEdge - popoverAboveGap
-			if up >= 80 || up >= down {
-				room = max(0, min(maxRoom, up))
-			} else {
-				room = max(0, min(maxRoom, down))
-			}
+		gap = popoverAboveGap
+		if up-edge-gap >= 80 {
+			side = up
 		}
 	case PopoverBelowStart, PopoverBelowEnd:
-		if r.W <= 0 && r.H <= 0 {
-			room = maxRoom
-		} else {
-			down := h - r.Y - r.H - popoverEdge - popoverGap
-			up := r.Y - popoverEdge - popoverGap
-			if down >= 80 || down >= up {
-				room = max(0, min(maxRoom, down))
-			} else {
-				room = max(0, min(maxRoom, up))
-			}
+		if down-edge-gap >= 80 {
+			side = down
 		}
-	default:
-		side := max(r.Y, h-r.Y-r.H)
-		room = max(0, min(maxRoom, side-popoverEdge-popoverGap))
 	}
-	if maxHeight > 0 {
-		room = min(room, maxHeight)
-	}
-	return room
+	return max(0, min(limit, side-edge-gap))
 }
 
-func popoverWidth(w float32, r ui.Rect, o PopoverOptions) float32 {
-	avail := max(0, w-2*popoverEdge)
+func popoverWidth(w float32, r ui.Rect, o PopoverOptions, edge float32) float32 {
+	avail := max(0, w-2*edge)
 	width := float32(340)
 	if o.Width > 0 {
 		width = o.Width

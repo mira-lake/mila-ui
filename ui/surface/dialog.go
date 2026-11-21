@@ -39,19 +39,23 @@ func AlertDialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(
 	return dialog(c, open, o, body, actions, scroll, true)
 }
 
-type dialogOverlayKey *bool
-
 func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), scroll *ui.ScrollState, alert bool) ui.Element {
-	if !*open {
+	owner := modalOwner(c)
+	if !*open || !modalAvailable(c, owner) {
 		return ui.Element{}
 	}
 	const dialogRadius float32 = 14
 	w, h := c.Size()
 	width := o.Width
-	if width <= 0 {
+	if !(width > 0) {
 		width = 440
 	}
-	height := max(0, h-24)
+	// Let the inset give way before the close control in very narrow windows.
+	const closeSize = 28
+	width = min(width, w-2*min(12, max(0, (w-closeSize-2)/2)))
+	height := h - 2*min(12, h/4)
+	border := min(1, width/2, height/2)
+	innerWidth, innerHeight := width-2*border, height-2*border
 	t := c.Theme()
 	mode := theme.ModeOf(t)
 	highContrast := t.FocusRingWidth >= 3 || c.Preferences().HighContrast
@@ -73,7 +77,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 		shadowY, shadowBlur, shadowSpread, shadowAlpha = 24, 56, -8, 0.56
 	}
 
-	panel := ui.DialogBase(c.Key(dialogOverlayKey(open)), open, func(back, panel ui.Element) {
+	panel := ownedDialog(c, owner, open, open, func(back, panel ui.Element) {
 		if alert {
 			// Catch backdrop presses before DialogBase sees them. Keep its
 			// native Escape dismissal and focus return.
@@ -86,9 +90,9 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 		}
 		back.Background(scrim)
 		styleOverlaySurface(panel, theme.OverlaySurfaceColor(t), []*theme.Appearance{o.Appearance}).
-			Column().Width(min(width, max(0, w-24))).MaxHeight(height).MinWidth(0).
+			Column().Width(width).MaxHeight(height).MinWidth(0).
 			Label(o.Title).Description(o.Description).Radius(dialogRadius).
-			Border(1, borderColor).
+			Border(border, borderColor).
 			Shadow(0, shadowY, shadowBlur, shadowSpread, ui.RGBA(0, 0, 0, shadowAlpha)).
 			Clip()
 		if mode == theme.AppearanceDark {
@@ -112,6 +116,20 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	if w < 300 {
 		gutter = 16
 	}
+	gutter = min(gutter, innerWidth/2)
+	headerGutter := gutter
+	headerHeight := innerHeight * .4
+	free := innerWidth
+	closeWidth := float32(0)
+	if !alert {
+		closeWidth = min(closeSize, innerWidth)
+		free -= closeWidth
+		headerGutter = min(gutter, free/4)
+		headerHeight = max(headerHeight, min(closeSize, innerHeight))
+	}
+	free -= 2 * headerGutter
+	headerGap := min(14, free/2)
+	showIcon := o.Icon != nil && free >= 36+2*headerGap
 	sepColor := t.Border.Alpha(0.45)
 	if mode == theme.AppearanceBlack || highContrast {
 		sepColor = t.Border
@@ -123,7 +141,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 		// Oversized chrome scrolls independently, leaving space for the body
 		// in short windows. Ordinary headers and footers keep their natural size.
 		c.Key("dialog-header")
-		header := ui.Scroll(c).Shrink(0).MaxHeight(height * .4)
+		header := ui.Scroll(c).Shrink(0).MaxHeight(headerHeight)
 		if activeScroll != nil && activeScroll.Y > 0 {
 			header.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, sepColor)
@@ -134,8 +152,8 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			if o.Description == "" {
 				align = ui.Center
 			}
-			ui.Row(c).Padding(20, gutter, 12, gutter).Gap(14).AlignItems(align).Children(func() {
-				if o.Icon != nil {
+			ui.Row(c).Padding(min(20, max(0, headerHeight-closeSize)), headerGutter, 12, headerGutter).Gap(headerGap).AlignItems(align).Children(func() {
+				if showIcon {
 					tile := ui.Box(c).Size(36, 36).Shrink(0).Center().Radius(10).AccessHidden(true)
 					if o.Description != "" {
 						tile.Margin(1, 0, 0, 0)
@@ -169,16 +187,18 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 					}
 					tile.Children(func() { ui.Icon(c, o.Icon).Size(18, 18).TextColor(iconColor) })
 				}
-				ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-					ui.Text(c, o.Title).FontSize(17).FontWeight(600).LineHeight(1.35)
-					if o.Description != "" {
-						ui.Text(c, o.Description).FontSize(13).TextColor(t.TextMuted).LineHeight(1.5)
-					}
-				})
+				if free > 0 {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+						ui.Text(c, o.Title).FontSize(17).FontWeight(600).LineHeight(1.35)
+						if o.Description != "" {
+							ui.Text(c, o.Description).FontSize(13).TextColor(t.TextMuted).LineHeight(1.5)
+						}
+					})
+				}
 				if !alert {
 					c.Key("dialog-close")
 					button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-						Size(28, 28).Radius(8).
+						Size(closeWidth, closeSize).AlignSelf(ui.Start).Radius(8).
 						Label(i18n.Text(c, "dialogClose", nil)).Children(func() { ui.Icon(c, panelClose).Size(15, 15) }).
 						OnClick(func() { *open = false })
 				}
@@ -192,7 +212,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 		}
 		if actions != nil {
 			c.Key("dialog-actions")
-			footer := ui.Scroll(c).Shrink(0).MaxHeight(height/2).
+			footer := ui.Scroll(c).Shrink(0).MaxHeight(min(height/2, max(0, innerHeight-headerHeight))).
 				BorderWidth(1, 0, 0, 0).BorderColor(sepColor)
 			switch mode {
 			case theme.AppearanceLight:
