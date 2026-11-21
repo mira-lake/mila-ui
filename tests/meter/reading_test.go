@@ -111,6 +111,29 @@ func TestReadingRowsAlignmentUnknownAndOverage(t *testing.T) {
 	}
 }
 
+func TestReadingRowKeepsRailAtConstrainedWidth(t *testing.T) {
+	for _, tc := range []struct {
+		width float32
+		size  meter.CapacityBarSize
+	}{{208, meter.CapacityBarDefault}, {96, meter.CapacityBarCompact}} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Width(tc.width).Children(func() {
+				meter.ReadingRow(c, meter.ReadingRowOptions{
+					Label: "Storage", ValueText: "62 / 100 GB",
+					Bar: meter.CapacityBarOptions{Value: 62, Capacity: 100, Size: tc.size},
+				})
+			})
+		}, 400, 100)
+		rail, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 62.0% · 62 / 100 GB")
+		label, _ := tt.Find("Storage")
+		value, _ := tt.Find("62 / 100 GB")
+		if !ok || rail.Bounds.W < 4 || label.X+label.W > rail.Bounds.X ||
+			rail.Bounds.X+rail.Bounds.W > value.X || value.X+value.W > tc.width+.5 {
+			t.Fatalf("width %v lost the three reading regions: label=%+v rail=%+v value=%+v", tc.width, label, rail.Bounds, value)
+		}
+	}
+}
+
 func TestCapacityBarReducedMotionAndInvalidReference(t *testing.T) {
 	ref := math.NaN()
 	o := meter.CapacityBarOptions{Value: 20, Capacity: 100, Reference: &ref, Label: "Storage"}

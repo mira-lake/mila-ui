@@ -350,9 +350,18 @@ func TestContextShortScreenAndLongChinese(t *testing.T) {
 }
 
 func TestContextCapacityWithCompactTooltipPlacementAndActiveFill(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			checkCompactTooltipPlacementAndActiveFill(t, mode)
+		})
+	}
+}
+
+func checkCompactTooltipPlacementAndActiveFill(t *testing.T, mode theme.AppearanceMode) {
+	t.Helper()
 	v := contextTestSnapshot()
 	s := meter.NewContextCapacityState(v)
-	skin := theme.Theme(false)
+	skin := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
 	var reads []meter.ContextRead
 	var rowBounds ui.Rect
 	var anchorFocused bool
@@ -390,6 +399,8 @@ func TestContextCapacityWithCompactTooltipPlacementAndActiveFill(t *testing.T) {
 	if math.Abs(float64(trigger.Bounds.Y-wantY)) > 1 {
 		t.Fatalf("trigger not vertically centered in 44-DIP row: trigger=%+v row=%+v", trigger.Bounds, rowBounds)
 	}
+	sampleX, sampleY := int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+trigger.Bounds.H-3)
+	initialBg := tt.Image().RGBAAt(sampleX, sampleY)
 
 	// Hovering the compact ring shows an occupancy tooltip.
 	tt.Move(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
@@ -406,13 +417,18 @@ func TestContextCapacityWithCompactTooltipPlacementAndActiveFill(t *testing.T) {
 	// Move pointer away so active fill comes from s.open rather than hover.
 	tt.Move(2, 2)
 	tt.Advance(time.Second)
-	if !s.Open() {
-		t.Fatal("compact trigger did not open popover")
+	trigger, _ = tt.AccessByRole(ui.RoleButton, "Context capacity 46.4%")
+	if !s.Open() || !trigger.Expanded {
+		t.Fatalf("compact trigger did not expose its open state: %+v", trigger)
 	}
-	sampleX, sampleY := int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+trigger.Bounds.H-3)
-	bgPixel := tt.Image().RGBAAt(sampleX, sampleY)
-	if bgPixel.R != skin.SurfacePressed.R || bgPixel.G != skin.SurfacePressed.G || bgPixel.B != skin.SurfacePressed.B {
-		t.Fatalf("open trigger background = %v, want SurfacePressed %v", bgPixel, skin.SurfacePressed)
+	activeBg := tt.Image().RGBAAt(sampleX, sampleY)
+	if activeBg == initialBg {
+		t.Fatalf("open trigger has its idle background: %v", activeBg)
+	}
+	// Light mode composites the floating shadow over the trigger. The
+	// shadow-free OLED popover isolates the actual pressed fill.
+	if mode == theme.AppearanceBlack && (activeBg.R != skin.SurfacePressed.R || activeBg.G != skin.SurfacePressed.G || activeBg.B != skin.SurfacePressed.B) {
+		t.Fatalf("open trigger background = %v, want SurfacePressed %v", activeBg, skin.SurfacePressed)
 	}
 	popup, ok := tt.AccessByRole(ui.RolePopup, "")
 	if !ok {
@@ -437,8 +453,8 @@ func TestContextCapacityWithCompactTooltipPlacementAndActiveFill(t *testing.T) {
 		t.Fatalf("compact popover failed to dismiss/settle: open=%v focused=%v pending=%v", s.Open(), anchorFocused, tt.FramePending())
 	}
 	closedBg := tt.Image().RGBAAt(sampleX, sampleY)
-	if closedBg.R == skin.SurfacePressed.R && closedBg.G == skin.SurfacePressed.G && closedBg.B == skin.SurfacePressed.B {
-		t.Fatalf("closed trigger retained active fill: %v", closedBg)
+	if closedBg != initialBg {
+		t.Fatalf("closed trigger background = %v, want initial idle fill %v", closedBg, initialBg)
 	}
 }
 

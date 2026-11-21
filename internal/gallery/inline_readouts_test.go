@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -10,6 +11,50 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestInlineReadoutCopyEscapeThenGalleryDrawer(t *testing.T) {
+	for _, tc := range []struct{ route, trigger, copy, payload string }{
+		{"RelativeTime-01", "Event time", "Copy full date", "2032-06-18 11:59:10 +00:00 UTC"},
+		{"RelativeTime-02", "Event time", "Copy full date", "2032-06-18 11:59:00 +00:00 UTC"},
+		{"DiffStats-02", "Change statistics", "Copy exact counts", "+37 −8"},
+		{"DiffStats-03", "Change statistics", "Copy exact counts", "+37 −8"},
+	} {
+		t.Run(tc.route, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.route)
+			tt := ui.NewTesterWith(s.View, 390, 844, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			mustClick(t, tt, tc.trigger)
+			tt.Key(0, ui.KeyTab)
+			tt.SetClipboard("previous clipboard")
+			tt.FailClipboard(errors.New("clipboard unavailable"))
+			tt.Key(0, ui.KeyEnter)
+			if got := tt.Clipboard(); got != "previous clipboard" || !tt.Focused(tc.copy) {
+				t.Fatalf("failed copy changed the clipboard or lost focus: %q", got)
+			}
+			tt.FailClipboard(nil)
+			tt.Key(0, ui.KeyEnter)
+			if got := tt.Clipboard(); got != tc.payload || !tt.Focused(tc.copy) {
+				t.Fatalf("copy = %q, focused on copy = %v", got, tt.Focused(tc.copy))
+			}
+			tt.Key(0, ui.KeyEscape)
+			trigger, _ := tt.AccessByRole(ui.RoleButton, tc.trigger)
+			if trigger.Expanded || !trigger.Focused {
+				t.Fatalf("closing detail did not restore its trigger: %+v", trigger)
+			}
+			mustClick(t, tt, "Components")
+			if !s.Browser.NavigationOpen {
+				t.Fatal("navigation drawer did not open")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if s.Browser.NavigationOpen || !tt.Focused("Components") {
+				t.Fatal("Escape did not dismiss the drawer and return to its opener")
+			}
+		})
+	}
+}
 
 func mountInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, active bool) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
@@ -229,6 +274,42 @@ func TestInlineReadoutClockVisibilityAndRemount(t *testing.T) {
 			t.Fatalf("%s clock failed to resume", mode)
 		}
 	}
+}
+
+func TestInlineReadoutClockRefreshesOnlyOnItsGalleryRoute(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/RelativeTime-01")
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		s.View(c)
+	}, 1280, 1100)
+	tt.SetLocale("en")
+	checkReading := func(want string) {
+		t.Helper()
+		reading, ok := tt.AccessByRole(ui.RoleButton, "Event time")
+		if !ok || reading.Value != want {
+			t.Fatalf("event time = %q, want %q", reading.Value, want)
+		}
+	}
+	checkReading("now")
+	mustClick(t, tt, "Run example clock")
+	tt.Advance(12 * time.Second)
+	checkReading("1m")
+
+	s.RestoreBrowserLocation("#components/DiffStats-01")
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	before := builds
+	tt.Advance(67 * time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("departed RelativeTime route kept scheduling frames")
+	}
+	s.RestoreBrowserLocation("#components/RelativeTime-01")
+	tt.Frame()
+	checkReading("2m")
 }
 
 func TestInlineReadoutRelativeTimeRoutes(t *testing.T) {
