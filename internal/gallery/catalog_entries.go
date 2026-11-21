@@ -86,13 +86,20 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("StatusIndicator-01", "Task Status Indicator", statusIndicatorCatalogEntry()),
 	catalogIdentity("Spinner-01", "Arc Glow Spinner", spinnerCatalogEntry()),
 	catalogIdentity("ProgressRing-01", "Segmented Progress Ring", progressRingCatalogEntry()),
-	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", func(s *State, c *ui.Context) { renderToolCallStates(c, &s.toolCall.iconSettings) })),
+	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", func(s *State, c *ui.Context) { renderToolCallStates(c, &s.toolCallOwner().iconSettings) })),
 	catalogIdentity("ToolCall-02", "Tool Card Overview", toolCallOverviewEntry()),
-	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry(753, "tool-call-groups", "callGroupReplayTitle", func(s *State, c *ui.Context) { s.toolCall.group.render(c, &s.toolCall.iconSettings) })),
-	catalogIdentity("ToolCall-04", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", func(s *State, c *ui.Context) {
-		renderToolCallStory(c, &s.toolCall.story, &s.toolCall.iconSettings)
+	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry(753, "tool-call-groups", "callGroupReplayTitle", func(s *State, c *ui.Context) {
+		d := s.toolCallOwner()
+		d.group.render(c, &d.iconSettings, s.documentStageActive())
 	})),
-	catalogIdentity("ToolCall-05", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", func(s *State, c *ui.Context) { s.toolCall.effects.render(c, &s.toolCall.iconSettings) })),
+	catalogIdentity("ToolCall-04", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", func(s *State, c *ui.Context) {
+		d := s.toolCallOwner()
+		renderToolCallStory(c, &d.story, &d.iconSettings, s.documentStageActive())
+	})),
+	catalogIdentity("ToolCall-05", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", func(s *State, c *ui.Context) {
+		d := s.toolCallOwner()
+		d.effects.render(c, &d.iconSettings, s.documentStageActive())
+	})),
 	catalogIdentity("ToolCall-06", "Tool Icon Color Settings", toolCallSettingsEntry()),
 	catalogIdentity("TodoList-01", "AI Todo Popover", todoCatalogEntry()),
 	catalogIdentity("TaskMonitor-01", "Background Task Monitor", taskmonitorCatalogEntry()),

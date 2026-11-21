@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -15,7 +14,6 @@ import (
 
 var terrainIDs = []string{"terrain-week", "terrain-tokens", "terrain-top", "terrain-states"}
 
-func terrainIndex(id string) int              { return slices.Index(terrainIDs, id) }
 func terrainCopy(language, key string) string { return galleryText(language, "terrain"+key) }
 
 type terrainFamily struct{ Forms [4]*terrainDemo }
@@ -40,15 +38,21 @@ func (f *terrainFamily) form(index int) *terrainDemo {
 	return f.Forms[index]
 }
 
-func (d *terrainDemo) adopt(index int, language string) {
-	days := [7]string{}
+const terrainFirstDay, terrainMissingInterval = 14, 11
+
+func terrainDayLabels(language string) (days [7]string) {
 	for day := range days {
 		days[day] = terrainCopy(language, fmt.Sprintf("Day%d", day))
 	}
+	return days
+}
+
+func (d *terrainDemo) adopt(index int, language string) {
+	days := terrainDayLabels(language)
 	hours := make([]terrain.TerrainHour, 0, 168)
 	for day := 0; day < 7; day++ {
 		for hour := 0; hour < 24; hour++ {
-			if index == 3 && (day*24+hour)%11 == 0 {
+			if index == 3 && (day*24+hour)%terrainMissingInterval == 0 {
 				continue
 			}
 			// Synthetic business-hour ridges, not measured account activity.
@@ -69,7 +73,7 @@ func (d *terrainDemo) adopt(index int, language string) {
 			if d.Status == 3 {
 				value = 0
 			}
-			hours = append(hours, terrain.TerrainHour{ID: fmt.Sprintf("2026-09-%02dT%02d", 14+day, hour), Day: day, Hour: hour, Value: value})
+			hours = append(hours, terrain.TerrainHour{ID: fmt.Sprintf("2026-09-%02dT%02d", terrainFirstDay+day, hour), Day: day, Hour: hour, Value: value})
 		}
 	}
 	if err := d.Chart.Replace(days, hours); err != nil {
@@ -130,6 +134,26 @@ func (d *terrainDemo) source(index int, language string) string {
 		if index == 1 {
 			unit = "tokens"
 		}
+		dayLabels := terrainDayLabels(language)
+		days := make([]string, len(dayLabels))
+		for i, day := range dayLabels {
+			days[i] = fmt.Sprintf("%q", day)
+		}
+		fixture := ""
+		if index == 3 && d.Status == 3 {
+			fixture = fmt.Sprintf(`var hours []terrain.TerrainHour
+for day := range days {
+    for hour := 0; hour < 24; hour++ {
+        if (day*24+hour)%%%d == 0 {
+            continue
+        }
+        hours = append(hours, terrain.TerrainHour{
+            ID: fmt.Sprintf("2026-09-%%02dT%%02d", %d+day, hour), Day: day, Hour: hour, Value: 0,
+        })
+    }
+}
+`, terrainMissingInterval, terrainFirstDay)
+		}
 		var extra string
 		if index == 2 {
 			extra = "chart.TopView = true\n"
@@ -143,10 +167,10 @@ func (d *terrainDemo) source(index int, language string) string {
 		}
 		return fmt.Sprintf(`// Retain chart on the window model. Adopt host snapshots outside rendering.
 var chart terrain.ActivityTerrainState
-days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+days := [7]string{%s}
 // Each known hour supplies its original ID, Day (0–6), Hour (0–23) and Value.
 // Omitted coordinates remain unknown; explicit zero means no activity.
-if err := chart.Replace(days, hours); err != nil {
+%sif err := chart.Replace(days, hours); err != nil {
     return err
 }
 %s
@@ -155,7 +179,7 @@ terrain.ActivityTerrain(c, &chart, terrain.ActivityTerrainOptions{
     Label: %q, Unit: %q, Color: %s,
     ShowSummary: %t, ReduceMotion: %t, FormatValue: formatQuantity,
 %s    OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
-})`, extra, terrainCopy(language, "ChartLabel"), unit, color, index != 2, d.Reduced, status)
+})`, strings.Join(days, ", "), fixture, extra, terrainCopy(language, "ChartLabel"), unit, color, index != 2, d.Reduced, status)
 	})
 }
 

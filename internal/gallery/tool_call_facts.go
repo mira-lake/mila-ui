@@ -84,18 +84,16 @@ type capacityRetryReplay struct {
 	until     time.Time
 }
 
-func (p *capacityRetryReplay) render(c *ui.Context, row *sessionRowState, o card.ToolCallOptions, m inventoryMaterial) {
+func (p *capacityRetryReplay) render(c *ui.Context, row *sessionRowState, o card.ToolCallOptions, m inventoryMaterial, frame toolReplayFrame) {
 	r := *m.retry
-	now := c.Now()
+	now := frame.now
 	if p.requested {
 		p.requested = false
 		p.until = now.Add(time.Duration(r.DelaySeconds) * 8 * time.Second)
 	}
 	if r.sent && now.Before(p.until) {
 		r.waiting, r.sent = true, false
-		if !c.WindowHidden() {
-			c.After(p.until.Sub(now))
-		}
+		frame.after(c, p.until.Sub(now))
 	}
 	o.Summary = r.summary(c.Locale())
 	o.ExpandedSummary = m.Provider

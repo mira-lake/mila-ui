@@ -405,59 +405,48 @@ func buildCompactEmblemBitmap() *ui.Bitmap {
 	return ui.NewBitmap(img)
 }
 
-func (d *imageViewerDemo) specimenItem(index int, language string, windowKey string) (imageviewer.Item, float32, float32) {
-	assets := sharedImageViewerAssets()
+type imageViewerSpecimen struct {
+	id, source, title, caption, metadata string
+	width, height                        int
+}
+
+var standardImageSpecimen = imageViewerSpecimen{"latency-schematic", "pipeline-note", "StdTitle", "StdCaption", "1600 × 1000", 420, 248}
+
+var boundsImageSpecimens = map[string]imageViewerSpecimen{
+	"wide":    {"wide-topology", "bounds-stage", "WideTitle", "WideCaption", "2400 × 860", 440, 172},
+	"compact": {"compact-emblem", "bounds-stage", "CompactTitle", "CompactCaption", "72 × 72", 96, 96},
+	"tall":    {"tall-trace", "bounds-stage", "TallTitle", "TallCaption", "920 × 2640", 236, 292},
+}
+
+func imageSpecimen(index int, selection string) imageViewerSpecimen {
 	if index == 0 {
-		return imageviewer.Item{
-			Origin: imageviewer.Origin{
-				Window: windowKey,
-				Source: "pipeline-note",
-				Item:   "latency-schematic",
-			},
-			Image:    assets.standard,
-			Title:    imageViewerCopy(language, "StdTitle"),
-			Caption:  imageViewerCopy(language, "StdCaption"),
-			Metadata: "1600 × 1000",
-		}, 420, 248
+		return standardImageSpecimen
 	}
-	switch d.Specimen {
-	case "wide":
-		return imageviewer.Item{
-			Origin: imageviewer.Origin{
-				Window: windowKey,
-				Source: "bounds-stage",
-				Item:   "wide-topology",
-			},
-			Image:    assets.wide,
-			Title:    imageViewerCopy(language, "WideTitle"),
-			Caption:  imageViewerCopy(language, "WideCaption"),
-			Metadata: "2400 × 860",
-		}, 440, 172
-	case "compact":
-		return imageviewer.Item{
-			Origin: imageviewer.Origin{
-				Window: windowKey,
-				Source: "bounds-stage",
-				Item:   "compact-emblem",
-			},
-			Image:    assets.compact,
-			Title:    imageViewerCopy(language, "CompactTitle"),
-			Caption:  imageViewerCopy(language, "CompactCaption"),
-			Metadata: "72 × 72",
-		}, 96, 96
-	default:
-		return imageviewer.Item{
-			Origin: imageviewer.Origin{
-				Window: windowKey,
-				Source: "bounds-stage",
-				Item:   "tall-trace",
-			},
-			Image:    assets.tall,
-			Title:    imageViewerCopy(language, "TallTitle"),
-			Caption:  imageViewerCopy(language, "TallCaption"),
-			Metadata: "920 × 2640",
-		}, 236, 292
+	if specimen, ok := boundsImageSpecimens[selection]; ok {
+		return specimen
 	}
+	return boundsImageSpecimens["tall"]
+}
+
+func (d *imageViewerDemo) specimenItem(index int, language string, windowKey string) (imageviewer.Item, float32, float32) {
+	specimen := imageSpecimen(index, d.Specimen)
+	assets := sharedImageViewerAssets()
+	bitmap := assets.tall
+	switch specimen.id {
+	case "latency-schematic":
+		bitmap = assets.standard
+	case "wide-topology":
+		bitmap = assets.wide
+	case "compact-emblem":
+		bitmap = assets.compact
+	}
+	return imageviewer.Item{
+		Origin:   imageviewer.Origin{Window: windowKey, Source: specimen.source, Item: specimen.id},
+		Image:    bitmap,
+		Title:    imageViewerCopy(language, specimen.title),
+		Caption:  imageViewerCopy(language, specimen.caption),
+		Metadata: specimen.metadata,
+	}, float32(specimen.width), float32(specimen.height)
 }
 
 func renderImageViewerPreview(c *ui.Context, index int, d *imageViewerDemo, app *theme.Appearance) {
@@ -560,27 +549,24 @@ func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, app *t
 }
 
 func imageViewerSource(index int, language string, key imageViewerCodeKey) string {
-	if index == 1 {
-		itemID := "tall-trace"
-		meta := "920 × 2640"
-		titleKey := "TallTitle"
-		w, h := 236, 292
-		switch key.Specimen {
-		case "wide":
-			itemID = "wide-topology"
-			meta = "2400 × 860"
-			titleKey = "WideTitle"
-			w, h = 440, 172
-		case "compact":
-			itemID = "compact-emblem"
-			meta = "72 × 72"
-			titleKey = "CompactTitle"
-			w, h = 96, 96
-		}
-		return fmt.Sprintf(`item := imageviewer.Item{
-    Origin:   imageviewer.Origin{Window: windowID, Source: "inspection-stage", Item: %q},
-    Image:    bitmap,
+	specimen := imageSpecimen(index, key.Specimen)
+	actions, bitmap := "", "bitmap"
+	if index == 0 {
+		bitmap = "schematicBitmap"
+		actions = fmt.Sprintf(`    Actions: func() {
+        c.Key("pin")
+        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{
+            Variant: button.Quiet,
+            Size:    button.Small,
+        }).OnClick(pinFigure)
+    },
+`, imageViewerCopy(language, "PinAction"))
+	}
+	return fmt.Sprintf(`item := imageviewer.Item{
+    Origin:   imageviewer.Origin{Window: windowID, Source: %q, Item: %q},
+    Image:    %s,
     Title:    %q,
+    Caption:  %q,
     Metadata: %q,
 }
 c.Key(item.Origin.Item)
@@ -593,34 +579,8 @@ imageviewer.Viewer(c, &viewerState, imageviewer.Options{
     Appearance:   app,
     ReduceMotion: %t,
     HideCaption:  %t,
-})`, itemID, imageViewerCopy(language, titleKey), meta, w, h, key.Reduced, key.Reduced, !key.ShowCaption)
-	}
-
-	return fmt.Sprintf(`item := imageviewer.Item{
-    Origin:   imageviewer.Origin{Window: windowID, Source: "pipeline-note", Item: "latency-schematic"},
-    Image:    schematicBitmap,
-    Title:    %q,
-    Caption:  %q,
-    Metadata: "1600 × 1000",
-}
-c.Key("latency-schematic")
-imageviewer.Thumbnail(c, &viewerState, item, imageviewer.ThumbnailOptions{
-    Width:        420,
-    Height:       248,
-    ReduceMotion: %t,
-})
-imageviewer.Viewer(c, &viewerState, imageviewer.Options{
-    Appearance:   app,
-    ReduceMotion: %t,
-    HideCaption:  %t,
-    Actions: func() {
-        c.Key("pin")
-        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{
-            Variant: button.Quiet,
-            Size:    button.Small,
-        }).OnClick(pinFigure)
-    },
-})`, imageViewerCopy(language, "StdTitle"), imageViewerCopy(language, "StdCaption"), key.Reduced, key.Reduced, !key.ShowCaption, imageViewerCopy(language, "PinAction"))
+%s})`, specimen.source, specimen.id, bitmap, imageViewerCopy(language, specimen.title), imageViewerCopy(language, specimen.caption),
+		specimen.metadata, specimen.width, specimen.height, key.Reduced, key.Reduced, !key.ShowCaption, actions)
 }
 
 func (s *State) imageViewerSections(index int) []documentSection {

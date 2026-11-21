@@ -43,8 +43,14 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 			if s.Mode != "module" || s.BrowserLocation() != "#components/module/button" || s.Browser.NavigationOpen {
 				t.Fatalf("clicking module row did not open Level-2 module page: mode=%q loc=%q drawer=%v", s.Mode, s.BrowserLocation(), s.Browser.NavigationOpen)
 			}
-			if !tt.HasText("Button-01") || !tt.HasText("Button-09") {
-				t.Fatal("Level-2 module page did not render all button variants")
+			if !tt.HasText("Button-01") {
+				t.Fatal("module did not mount its first button variant")
+			}
+			entry, _ := LookupCatalogCode("Button-09")
+			s.activeContentsState().Pending = entry.ID
+			tt.Frame()
+			if !tt.HasText(entry.Code) {
+				t.Fatal("module contents could not reveal a later button variant")
 			}
 
 			if width < 900 {

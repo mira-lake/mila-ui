@@ -101,10 +101,14 @@ func (d *settingsPrimitivesDemo) resetGeneral() {
 }
 
 func (d *settingsPrimitivesDemo) advancedModifiedCount() int {
-	if d.overrideTelemetry || !d.overrideFormat {
-		return 1
+	n := 0
+	if d.overrideTelemetry {
+		n++
 	}
-	return 0
+	if !d.overrideFormat {
+		n++
+	}
+	return n
 }
 
 func (d *settingsPrimitivesDemo) resetAdvanced() {

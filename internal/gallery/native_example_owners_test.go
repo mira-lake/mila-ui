@@ -28,6 +28,7 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 				if s.Mode != "module" {
 					t.Fatal("module row did not navigate")
 				}
+				s.activeContentsState().Pending = id
 				tt.Frame()
 				if !tt.HasText(displayName("zh-Hans", entry)) {
 					t.Fatal("module lost its form")

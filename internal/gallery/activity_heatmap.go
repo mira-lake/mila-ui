@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math/rand/v2"
-	"slices"
 	"strings"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 
 var heatmapIDs = []string{"heatmap-year", "heatmap-tokens", "heatmap-levels", "heatmap-colors", "heatmap-quarter", "heatmap-states"}
 
-func heatmapIndex(id string) int              { return slices.Index(heatmapIDs, id) }
 func heatmapCopy(language, key string) string { return galleryText(language, "heatmap"+key) }
 
 type heatmapFamily struct{ Forms [6]*heatmapDemo }
@@ -33,7 +31,7 @@ type heatmapDemo struct {
 }
 type heatmapSourceKey struct {
 	Year, Form, Tone, Status int
-	Reduced                  bool
+	Reduced, ZeroSnapshot    bool
 	CellSize                 float32
 	Locale                   string
 }
@@ -49,11 +47,15 @@ func (f *heatmapFamily) form(index int) *heatmapDemo {
 	}
 	return forms[index]
 }
-func (d *heatmapDemo) adopt(index int, language string) {
-	first, last := fmt.Sprintf("%d-01-01", d.Year), fmt.Sprintf("%d-12-31", d.Year)
+func heatmapDateRange(index, year int) (first, last string) {
 	if index == 4 {
-		first, last = fmt.Sprintf("%d-09-01", d.Year), fmt.Sprintf("%d-11-30", d.Year)
+		return fmt.Sprintf("%d-09-01", year), fmt.Sprintf("%d-11-30", year)
 	}
+	return fmt.Sprintf("%d-01-01", year), fmt.Sprintf("%d-12-31", year)
+}
+
+func (d *heatmapDemo) adopt(index int, language string) {
+	first, last := heatmapDateRange(index, d.Year)
 	start, _ := time.Parse(time.DateOnly, first)
 	end, _ := time.Parse(time.DateOnly, last)
 	points := []heatmap.HeatmapDay{}
@@ -152,10 +154,18 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 	})
 }
 func (d *heatmapDemo) source(index int, language string) string {
-	return d.code.get(heatmapSourceKey{Year: d.Year, Form: index, Tone: d.Tone, Status: d.Status, Reduced: d.Reduced, CellSize: d.CellSize, Locale: language}, func() string {
-		start, end := fmt.Sprintf("%d-01-01", d.Year), fmt.Sprintf("%d-12-31", d.Year)
-		if index == 4 {
-			start, end = fmt.Sprintf("%d-09-01", d.Year), fmt.Sprintf("%d-11-30", d.Year)
+	return d.code.get(heatmapSourceKey{Year: d.Year, Form: index, Tone: d.Tone, Status: d.Status, Reduced: d.Reduced, ZeroSnapshot: d.zeroSnapshot, CellSize: d.CellSize, Locale: language}, func() string {
+		start, end := heatmapDateRange(index, d.Year)
+		fixture := ""
+		if d.zeroSnapshot {
+			fixture = fmt.Sprintf(`start, _ := time.Parse(time.DateOnly, %q)
+end, _ := time.Parse(time.DateOnly, %q)
+var days []heatmap.HeatmapDay
+for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
+    key := date.Format(time.DateOnly)
+    days = append(days, heatmap.HeatmapDay{Date: key, Value: 0, Label: key + %q})
+}
+`, start, end, " · 0 "+heatmapCopy(language, "Activities"))
 		}
 		extra := fmt.Sprintf("    Unit: %q, FormatValue: formatQuantity,\n", heatmapCopy(language, "Activities")+fmt.Sprintf(" · %d", d.Year))
 		switch index {
@@ -173,7 +183,7 @@ func (d *heatmapDemo) source(index int, language string) string {
 		}
 		return fmt.Sprintf(`// Keep chart on the window model. Adopt host data outside rendering.
 var chart heatmap.ActivityHeatmapState
-if err := chart.Replace(%q, %q, days); err != nil {
+%sif err := chart.Replace(%q, %q, days); err != nil {
     return err
 }
 
@@ -181,7 +191,7 @@ if err := chart.Replace(%q, %q, days); err != nil {
 heatmap.ActivityHeatmap(c, &chart, heatmap.ActivityHeatmapOptions{
     Label: %q, ShowLegend: true, ReduceMotion: %t,
 %s    OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
-})`, start, end, heatmapCopy(language, "ChartLabel"), d.Reduced, extra)
+})`, fixture, start, end, heatmapCopy(language, "ChartLabel"), d.Reduced, extra)
 	})
 }
 func (s *State) heatmapSections(index int) []documentSection {

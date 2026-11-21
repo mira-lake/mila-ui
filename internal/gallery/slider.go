@@ -24,12 +24,19 @@ type sliderDemo struct {
 	code                          exampleCodeCache[sliderCodeKey]
 }
 
-type sliderFamily struct{ Forms, Previews [8]sliderDemo }
+type sliderFamily struct {
+	Forms, Previews [8]sliderDemo
+	Modules         [8]*sliderDemo
+}
+
+func newSliderDemo() sliderDemo {
+	return sliderDemo{Value: 60, Low: 20, High: 80}
+}
 
 func newSliderFamily() sliderFamily {
 	var f sliderFamily
 	for i := range f.Forms {
-		f.Forms[i] = sliderDemo{Value: 60, Low: 20, High: 80}
+		f.Forms[i] = newSliderDemo()
 		f.Previews[i] = f.Forms[i]
 	}
 	return f
@@ -142,6 +149,14 @@ func buildSliderCode(index int, d *sliderDemo, language string) string {
 
 func (s *State) sliderSections(index int) []documentSection {
 	d := &s.Sliders.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		slot := &s.Sliders.Modules[index]
+		if *slot == nil {
+			value := newSliderDemo()
+			*slot = &value
+		}
+		d = *slot
+	}
 	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "sliderUsage"), Body: func(c *ui.Context, width float32) {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "sliderUsage"), Code: sliderCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSlider(c, index, d) })

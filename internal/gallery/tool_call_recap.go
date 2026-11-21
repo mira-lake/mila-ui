@@ -23,7 +23,7 @@ type recapReplay struct {
 	replayUntil    time.Time
 }
 
-func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMaterial, prefs *toolCallIconSettings) {
+func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	if r.event != m.Event || r.session != m.Session {
 		*r = recapReplay{event: m.Event, session: m.Session}
 	}
@@ -32,16 +32,14 @@ func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMateri
 	duration := end.Sub(start)
 	hasSummary := m.recap != nil && strings.TrimSpace(m.recap.Summary) != ""
 	playable := m.Status == "completed" && hasSummary && !start.IsZero() && duration > 0
-	now := c.Now()
+	now := frame.now
 	if r.restart && playable {
 		r.reading, r.restart = card.RecapState{}, false
 		r.replayUntil = now.Add(duration)
 	}
 	if playable && now.Before(r.replayUntil) {
 		m.Status = "running"
-		if !c.WindowHidden() {
-			c.After(r.replayUntil.Sub(now))
-		}
+		frame.after(c, r.replayUntil.Sub(now))
 	}
 	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadRecapName"), NameWidth: nameWidth, Icon: icons.BookOpenText(), IconColor: prefs.colorForCategory(c.Theme(), "system"), Summary: m.Provider,
 		Status: galleryText(c.Locale(), inventoryStatus(m))}

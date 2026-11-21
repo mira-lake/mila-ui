@@ -11,18 +11,20 @@ import (
 )
 
 type executionEffectsDemo struct {
+	clock  stageClock
 	active string
 	until  time.Time
 }
 
-func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings) {
-	now := c.Now()
+func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings, active bool) {
+	frame := d.clock.toolFrame(c, active)
+	now := frame.now
 	if d.active != "" && d.until.IsZero() {
 		d.until = now.Add(6 * time.Second)
 	}
 	on := now.Before(d.until)
-	if on && !c.WindowHidden() {
-		c.After(d.until.Sub(now))
+	if on {
+		frame.after(c, d.until.Sub(now))
 	}
 	owner := ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(7)
 	dispatch := ui.Local(owner, "dispatch", func() taskcard.State { return taskcard.State{} })

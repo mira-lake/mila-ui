@@ -107,7 +107,7 @@ func TestToolCallReadingColumns(t *testing.T) {
 					palette := theme.Theme(viewport.dark)
 					palette.Font = galleryfont.Family
 					c.SetTheme(palette)
-					ui.Column(c).Fill().Background(palette.Background).Children(func() { d.renderExercise(c) })
+					ui.Column(c).Fill().Background(palette.Background).Children(func() { d.renderExercise(c, true) })
 				}, viewport.width, 2400)
 				tt.SetLocale(locale)
 				first, ok := tt.Find("TestExportOrder")
@@ -241,7 +241,7 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 	var d toolCallDemo
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		d.renderExercise(c)
+		d.renderExercise(c, true)
 	}, 780, 2600)
 	tt.SetLocale("zh-Hans")
 	initial := "更新待办 2/5 · 进行中 · 检查并发问题 已更新"
@@ -426,7 +426,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		t.Run(locale, func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(d.renderCases, 780, 2200)
+			tt := ui.NewTester(func(c *ui.Context) { d.renderCases(c, true) }, 780, 2200)
 			tt.SetLocale(locale)
 			mustClick(t, tt, galleryText(locale, "callSessionDirectory"))
 			open := func(e sessionEntry) *sessionRowState {
@@ -488,7 +488,7 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		t.Run(locale, func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(d.renderCases, 780, 2400)
+			tt := ui.NewTester(func(c *ui.Context) { d.renderCases(c, true) }, 780, 2400)
 			tt.SetLocale(locale)
 			if d.selectedCase != "session" || tt.HasText("ui/messagenav/directory.go") {
 				t.Fatal("menu session is not the default")

@@ -100,8 +100,13 @@ func TestWorkingGalleryModuleAndEvidence(t *testing.T) {
 			if s.Mode != "module" || tt.HasText(workCopy("zh-Hans", "ReduceMotion")) || tt.HasText(workCopy("zh-Hans", "Contract")) {
 				t.Fatal("module stage leaked settings or contract")
 			}
-			if !tt.HasText("Codex Sheen Dot") || !tt.HasText("Gemini Color Dots") {
-				t.Fatal("module lost forms")
+			for _, code := range []string{"Working-03", "Working-06"} {
+				entry, _ := LookupCatalogCode(code)
+				s.activeContentsState().Pending = entry.ID
+				tt.Frame()
+				if !tt.HasText(entry.EnglishName) {
+					t.Fatalf("module contents could not reveal %s", entry.EnglishName)
+				}
 			}
 			saveWorkingEvidence(t, tt, fmt.Sprintf("module-%d-dark-%v", width, dark))
 			s.RestoreBrowserLocation("#components/Working-01")

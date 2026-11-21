@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -11,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (r *questionReplay) detail(c *ui.Context, q *recordedQuestion, answer string) {
+func (r *questionReplay) detail(c *ui.Context, q *recordedQuestion, answer string, now time.Time) {
 	ui.Column(c).FillWidth().MinWidth(0).Padding(2, 0, 0).Gap(10).Children(func() {
 		ui.Text(c, q.Question).FillWidth().MinWidth(0).FontSize(14).FontWeight(550).LineHeight(1.45)
 		if r.phase == questionParked {
@@ -21,18 +22,18 @@ func (r *questionReplay) detail(c *ui.Context, q *recordedQuestion, answer strin
 		} else {
 			r.choices(c, q, answer)
 		}
-		r.footer(c, q)
+		r.footer(c, q, now)
 	})
 }
 
-func (r *questionReplay) hint(c *ui.Context, q *recordedQuestion) string {
+func (r *questionReplay) hint(c *ui.Context, q *recordedQuestion, now time.Time) string {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	switch r.phase {
 	case questionPending:
 		switch {
-		case r.turnEnded(c.Now()):
+		case r.turnEnded(now):
 			return text("callAskIdleHint")
-		case r.canQueue(q, c.Now()):
+		case r.canQueue(q, now):
 			return text("callAskAsyncHint")
 		case q.message():
 			return text("callAskReplyHere")
@@ -40,7 +41,7 @@ func (r *questionReplay) hint(c *ui.Context, q *recordedQuestion) string {
 			return text("callAskNativeHint")
 		}
 	case questionParked:
-		if r.turnEnded(c.Now()) {
+		if r.turnEnded(now) {
 			return text("callAskParkedHint") + " " + text("callAskIdleHint")
 		}
 		return text("callAskParkedHint")
@@ -62,8 +63,8 @@ func (r *questionReplay) hint(c *ui.Context, q *recordedQuestion) string {
 	return ""
 }
 
-func (r *questionReplay) footer(c *ui.Context, q *recordedQuestion) {
-	hint := r.hint(c, q)
+func (r *questionReplay) footer(c *ui.Context, q *recordedQuestion, now time.Time) {
+	hint := r.hint(c, q, now)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.44)).AccessHidden(true)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(6).Justify(ui.End).AlignItems(ui.Center).Children(func() {
@@ -71,13 +72,13 @@ func (r *questionReplay) footer(c *ui.Context, q *recordedQuestion) {
 				ui.Text(c, hint).MinWidth(0).Basis(170).Grow(1).FontSize(12).LineHeight(1.4).TextColor(c.Theme().TextMuted)
 			}
 			if r.phase != questionQueued {
-				ui.Row(c).MinWidth(0).MaxWidthPercent(100).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(6).Children(func() { r.actions(c, q) })
+				ui.Row(c).MinWidth(0).MaxWidthPercent(100).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(6).Children(func() { r.actions(c, q, now) })
 			}
 		})
 	})
 }
 
-func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
+func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion, now time.Time) {
 	action := func(key string, primary, enabled bool, icon *ui.SVG, click func()) {
 		variant := button.Quiet
 		if primary {
@@ -91,16 +92,16 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 	switch r.phase {
 	case questionPending:
 		valid := r.answer(q) != ""
-		if r.canQueue(q, c.Now()) {
+		if r.canQueue(q, now) {
 			action("callAskLater", false, true, nil, func() { r.phase, r.open = questionParked, false })
-			action("callAskQueue", false, valid, nil, func() { r.submit(q, true, c.Now()) })
+			action("callAskQueue", false, valid, nil, func() { r.submit(q, true, now) })
 		}
 		if q.canDecline {
 			action("callAskSkip", false, true, nil, func() {
 				*r = questionReplay{open: true, phase: questionSkipped}
 			})
 		}
-		action("callAskSend", true, valid, icons.ArrowUp(), func() { r.submit(q, false, c.Now()) })
+		action("callAskSend", true, valid, icons.ArrowUp(), func() { r.submit(q, false, now) })
 	case questionParked:
 		action("callAskResume", true, true, icons.PencilLine(), func() { r.phase = questionPending })
 	case questionHistory, questionDelivered, questionSkipped:
@@ -108,7 +109,7 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 			action("callAskReplay", false, true, icons.RotateCcw(), func() {
 				*r = questionReplay{open: true, phase: questionPending}
 				if duration := q.independentTurnDuration(); duration > 0 {
-					r.turnEndsAt = c.Now().Add(duration)
+					r.turnEndsAt = now.Add(duration)
 				}
 			})
 		}

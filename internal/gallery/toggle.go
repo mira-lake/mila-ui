@@ -35,35 +35,43 @@ type switchDemo struct {
 	outcome                          status.SaveState
 	code, iconCode                   exampleCodeCache[switchCodeKey]
 }
-type switchFamily struct{ Forms, Previews [10]switchDemo }
+type switchFamily struct {
+	Forms, Previews [10]switchDemo
+	Modules         [10]*switchDemo
+}
+
+func newSwitchDemo(index int, window string) switchDemo {
+	d := switchDemo{Values: [5]bool{true, false, true, true, true}, Field: status.PreferenceField[bool]{
+		Ref: status.PreferenceRef{Target: "demo-settings", Window: window, Scope: "memory", Source: "local-example"}, ID: "notifications", Known: true, StoredKnown: true,
+	}}
+	switch index {
+	case 1:
+		d.Values = [5]bool{true, true, true, true, true}
+	case 2, 3, 8, 9:
+		d.Values[0] = false
+	}
+	return d
+}
 
 func newSwitchFamily() switchFamily {
 	var f switchFamily
 	for i := range f.Forms {
-		d := switchDemo{Values: [5]bool{true, false, true, true, true}, Field: status.PreferenceField[bool]{
-			Ref: status.PreferenceRef{Target: "demo-settings", Window: "switch-gallery", Scope: "memory", Source: "local-example"}, ID: "notifications", Known: true, StoredKnown: true,
-		}}
-		if i == 1 {
-			d.Values = [5]bool{true, true, true, true, true}
-		}
-		if i == 2 || i == 3 || i == 8 || i == 9 {
-			d.Values[0] = false
-		}
-		f.Forms[i] = d
-		d.Field.Ref.Window = "switch-preview"
-		f.Previews[i] = d
+		f.Forms[i] = newSwitchDemo(i, "switch-gallery")
+		f.Previews[i] = newSwitchDemo(i, "switch-preview")
 	}
 	return f
 }
+
 func (f *switchFamily) close() {
 	for i := range f.Forms {
-		f.Forms[i].Field.Close()
-		f.Previews[i].Field.Close()
-		f.Forms[i].pending = status.PreferenceRequest{}
-		f.Previews[i].pending = status.PreferenceRequest{}
-		f.Forms[i].unacknowledged = status.PreferenceRequest{}
-		f.Previews[i].unacknowledged = status.PreferenceRequest{}
+		for _, d := range []*switchDemo{&f.Forms[i], &f.Previews[i], f.Modules[i]} {
+			if d != nil {
+				d.Field.Close()
+				d.pending, d.unacknowledged = status.PreferenceRequest{}, status.PreferenceRequest{}
+			}
+		}
 	}
+	clear(f.Modules[:])
 }
 
 // This is a bounded in-memory host fixture, not a persistence service. Its clock
@@ -277,6 +285,14 @@ toggle.SwitchRow(c, &model.Values[1], toggle.SwitchRowOptions{
 
 func (s *State) switchSections(index int) []documentSection {
 	d := &s.Switches.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		slot := &s.Switches.Modules[index]
+		if *slot == nil {
+			value := newSwitchDemo(index, "switch-module")
+			*slot = &value
+		}
+		d = *slot
+	}
 	sections := []documentSection{
 		{ID: "usage", Title: galleryText(s.locale, "switchUsage"), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "switchUsage"), Code: switchCode(index, d, c.Locale()), Preview: func() {

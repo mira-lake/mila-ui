@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,7 @@ type composerToolbarDemo struct {
 	LastAction      string
 	LastDetail      string
 	Seeded          bool
+	contextLocale   string
 }
 
 type composerExecutionSettings struct {
@@ -66,9 +68,10 @@ func composerToolbarCopy(language, key string) string {
 
 func (d *composerToolbarDemo) seed(locale string) {
 	if d.Seeded {
+		d.localizeContext(locale)
 		return
 	}
-	d.Seeded = true
+	d.Seeded, d.contextLocale = true, locale
 	d.composerExecutionSettings.reset()
 	d.WidthKey = "regular"
 	d.Files = dropzone.NewState()
@@ -88,13 +91,46 @@ func (d *composerToolbarDemo) seed(locale string) {
 		Remaining:            meter.ContextAmount{Known: true, Amount: 28000, Text: "28k"},
 		CategoriesComparable: true,
 		Categories: []meter.ContextCategory{
-			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
-			{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: 28000, Text: "28k"}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
-			{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
-			{ID: "summary", Name: windowCopy(locale, "Summary"), Value: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Color: meter.UsageColor(contextDemoColorSlot("summary")), Readable: false},
-			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: 94000, Text: "94k"}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
+			{ID: "system", Name: composerToolbarCategoryName(locale, "system"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
+			{ID: "files", Name: composerToolbarCategoryName(locale, "files"), Value: meter.ContextAmount{Known: true, Amount: 28000, Text: "28k"}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
+			{ID: "tools", Name: composerToolbarCategoryName(locale, "tools"), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
+			{ID: "summary", Name: composerToolbarCategoryName(locale, "summary"), Value: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Color: meter.UsageColor(contextDemoColorSlot("summary")), Readable: false},
+			{ID: "history", Name: composerToolbarCategoryName(locale, "history"), Value: meter.ContextAmount{Known: true, Amount: 94000, Text: "94k"}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
 		},
 	})
+}
+
+func composerToolbarCategoryName(locale, id string) string {
+	switch id {
+	case "system":
+		return composerToolbarCopy(locale, "CatSystem")
+	case "files":
+		return composerToolbarCopy(locale, "CatFiles")
+	case "tools":
+		return composerToolbarCopy(locale, "CatTools")
+	case "summary":
+		return windowCopy(locale, "Summary")
+	case "history":
+		return composerToolbarCopy(locale, "CatHistory")
+	}
+	return id
+}
+
+func (d *composerToolbarDemo) localizeContext(locale string) {
+	if d.contextLocale == locale {
+		return
+	}
+	d.contextLocale = locale
+	snapshot := d.Context.Snapshot()
+	for i := range snapshot.Categories {
+		cat := &snapshot.Categories[i]
+		cat.Name = composerToolbarCategoryName(locale, cat.ID)
+	}
+	d.Context.Update(snapshot.Ref, snapshot)
+	for i := range d.CompactNext.Categories {
+		cat := &d.CompactNext.Categories[i]
+		cat.Name = composerToolbarCategoryName(locale, cat.ID)
+	}
 }
 
 func composerToolbarExecutionProviders(locale string) []composer.ExecutionProvider {
@@ -551,9 +587,52 @@ func (d *composerExecutionSettings) reset() {
 	}
 }
 
+func (d *composerExecutionSettings) selectModel(model composer.ExecutionModel) {
+	if len(model.SupportedEfforts) == 0 {
+		d.Effort = ""
+	} else if !slices.ContainsFunc(model.SupportedEfforts, func(level slider.ReasoningLevel) bool { return level.ID == d.Effort }) {
+		d.Effort = model.DefaultEffort
+		if d.Effort == "" {
+			d.Effort = model.SupportedEfforts[0].ID
+		}
+	}
+	if len(model.SupportedSpeeds) == 0 {
+		d.Speed = ""
+		d.Fast = d.Fast && model.SupportsFast
+		return
+	}
+	if !d.selectSpeed(model, d.Speed) && !d.selectSpeed(model, model.DefaultSpeed) {
+		d.selectSpeed(model, model.SupportedSpeeds[0].ID)
+	}
+}
+
+func (d *composerExecutionSettings) selectSpeed(model composer.ExecutionModel, id string) bool {
+	for _, mode := range model.SupportedSpeeds {
+		if mode.ID == id {
+			d.Speed = id
+			d.Fast = mode.Speed != slider.ReasoningSpeedStandard
+			return true
+		}
+	}
+	return false
+}
+
+func executionChangeFeedback(locale, label, value string) string {
+	return galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{"field": label, "value": value})
+}
+
 func (d *composerExecutionSettings) options(locale string, onChange func(string, string, string)) composer.ExecutionOptions {
 	models := composerToolbarExecutionModels(locale, d.Favorites)
-	syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
+	model := func(id string) composer.ExecutionModel {
+		for _, model := range models {
+			if model.ID == id {
+				return model
+			}
+		}
+		return composer.ExecutionModel{}
+	}
+	active := model(d.Model)
+	d.selectModel(active)
 	changed := func(field, label, value string) {
 		if onChange != nil {
 			onChange(field, label, value)
@@ -568,7 +647,7 @@ func (d *composerExecutionSettings) options(locale string, onChange func(string,
 		Models: models, ModelID: d.Model,
 		OnModelChange: func(id string) {
 			d.Model = id
-			syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
+			d.selectModel(model(id))
 			changed("model", composerToolbarCopy(locale, "FieldModel"), id)
 		},
 		OnToggleFavorite: func(modelID string) {
@@ -581,21 +660,20 @@ func (d *composerExecutionSettings) options(locale string, onChange func(string,
 		},
 		Speed: d.Speed,
 		OnSpeedChange: func(id string) {
-			d.Speed = id
-			d.Fast = id != "standard"
-			changed("speed", modelSelectorCopy(locale, "FieldSpeed"), id)
+			if d.selectSpeed(model(d.Model), id) {
+				changed("speed", modelSelectorCopy(locale, "FieldSpeed"), id)
+			}
 		},
 		Fast: d.Fast,
 		OnFastChange: func(on bool) {
+			model := model(d.Model)
+			if len(model.SupportedSpeeds) != 0 || !model.SupportsFast {
+				return
+			}
 			d.Fast = on
 			value := composerToolbarCopy(locale, "FastOff")
-			if !on {
-				d.Speed = "standard"
-			} else {
+			if on {
 				value = composerToolbarCopy(locale, "FastOn")
-				if d.Speed == "standard" || d.Speed == "" {
-					d.Speed = "fast"
-				}
 			}
 			changed("fast", composerToolbarCopy(locale, "FieldFast"), value)
 		},
@@ -609,10 +687,7 @@ func (d *composerExecutionSettings) options(locale string, onChange func(string,
 
 func (d *composerToolbarDemo) executionOptions(locale string) composer.ExecutionOptions {
 	return d.composerExecutionSettings.options(locale, func(field, label, value string) {
-		d.LastAction = field
-		d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-			"field": label, "value": value,
-		})
+		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
 	})
 }
 
@@ -708,11 +783,11 @@ func (d *composerToolbarDemo) startCompaction(c *ui.Context, locale string) {
 	next.Used = meter.ContextAmount{Known: true, Amount: nextUsed, Text: formatContextTokens(nextUsed)}
 	next.Remaining = meter.ContextAmount{Known: true, Amount: rem, Text: formatContextTokens(rem)}
 	next.Categories = []meter.ContextCategory{
-		{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
-		{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
-		{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
-		{ID: "summary", Name: windowCopy(locale, "Summary"), Value: meter.ContextAmount{Known: true, Amount: nextSummary, Text: formatContextTokens(nextSummary)}, Color: meter.UsageColor(contextDemoColorSlot("summary")), Readable: nextSummary > 0},
-		{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: nextHist, Text: formatContextTokens(nextHist)}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
+		{ID: "system", Name: composerToolbarCategoryName(locale, "system"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
+		{ID: "files", Name: composerToolbarCategoryName(locale, "files"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
+		{ID: "tools", Name: composerToolbarCategoryName(locale, "tools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
+		{ID: "summary", Name: composerToolbarCategoryName(locale, "summary"), Value: meter.ContextAmount{Known: true, Amount: nextSummary, Text: formatContextTokens(nextSummary)}, Color: meter.UsageColor(contextDemoColorSlot("summary")), Readable: nextSummary > 0},
+		{ID: "history", Name: composerToolbarCategoryName(locale, "history"), Value: meter.ContextAmount{Known: true, Amount: nextHist, Text: formatContextTokens(nextHist)}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
 	}
 	d.CompactRequest++
 	d.Compaction = meter.ContextCompaction{

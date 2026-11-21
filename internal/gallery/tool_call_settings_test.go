@@ -285,7 +285,7 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			c.SetTheme(dark)
 			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
-				d.render(c, prefs)
+				d.render(c, prefs, true)
 			})
 		}, 680, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
@@ -298,7 +298,7 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			c.SetTheme(dark)
 			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
-				r.render(c, 88, m, &row, prefs)
+				r.render(c, 88, m, &row, prefs, toolReplayFrame{c.Now(), !c.WindowHidden()})
 			})
 		}, 680, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
@@ -309,7 +309,7 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			c.SetTheme(dark)
 			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
-				d.render(c, prefs)
+				d.render(c, prefs, true)
 			})
 		}, 680, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")

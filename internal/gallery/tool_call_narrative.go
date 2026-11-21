@@ -116,19 +116,22 @@ type narrativeNode struct {
 
 // narrativeScript is the immutable parsed recording with derived pacing.
 type narrativeScript struct {
-	events   []narrativeEvent
-	synth    []*sessionItem // think and edit rows without a recorded item
-	nodes    []narrativeNode
-	proseDur []int64 // assistant typing span per event
-	busyDur  []int64 // running span per event
-	prevPlan []int   // preceding plan snapshot per plan event, -1 when none
-	turnOf   []int   // 1-based user turn per event
-	endAt    int64
+	events         []narrativeEvent
+	synth          []*sessionItem // think and edit rows without a recorded item
+	nodes          []narrativeNode
+	proseDur       []int64 // assistant typing span per event
+	text           []narrativeText
+	thinkPrefixes  [][][1]string
+	outputPrefixes [][]string
+	deniedText     [2]narrativeText
+	busyDur        []int64 // running span per event
+	prevPlan       []int   // preceding plan snapshot per plan event, -1 when none
+	turnOf         []int   // 1-based user turn per event
+	endAt          int64
 
 	question, approval int // gate event indices
 	final              int // prose replaced after a denial
 	compaction, recap  int
-	solo               map[int]bool
 }
 
 var narrativePlayback = sync.OnceValue(func() *narrativeScript { return readNarrativePlayback() })
@@ -139,13 +142,19 @@ func readNarrativePlayback() *narrativeScript {
 		panic(err)
 	}
 	s := &narrativeScript{
-		events:     doc.Events,
-		synth:      make([]*sessionItem, len(doc.Events)),
-		proseDur:   make([]int64, len(doc.Events)),
+		events:         doc.Events,
+		synth:          make([]*sessionItem, len(doc.Events)),
+		proseDur:       make([]int64, len(doc.Events)),
+		text:           make([]narrativeText, len(doc.Events)),
+		thinkPrefixes:  make([][][1]string, len(doc.Events)),
+		outputPrefixes: make([][]string, len(doc.Events)),
+		deniedText: [2]narrativeText{
+			newNarrativeText(galleryText("zh-Hans", "callStoryDeniedClose")),
+			newNarrativeText(galleryText("en", "callStoryDeniedClose")),
+		},
 		busyDur:    make([]int64, len(doc.Events)),
 		prevPlan:   make([]int, len(doc.Events)),
 		turnOf:     make([]int, len(doc.Events)),
-		solo:       make(map[int]bool),
 		question:   -1,
 		approval:   -1,
 		final:      -1,
@@ -171,15 +180,28 @@ func readNarrativePlayback() *narrativeScript {
 		e := &s.events[i]
 		switch e.Kind {
 		case "prose":
-			s.proseDur[i] = storyTextDuration(e.Text).Milliseconds()
+			s.text[i] = newNarrativeText(e.Text)
+			s.proseDur[i] = s.text[i].duration().Milliseconds()
 		case "user":
 			turn++
 		case "tool":
 			if e.Item != nil {
 				s.busyDur[i] = narrativeBusySpan(e.Item)
+				if e.Item.Output != nil {
+					s.outputPrefixes[i] = narrativeOutputPrefixes(*e.Item.Output)
+				}
 			} else {
-				s.busyDur[i] = narrativeSynthBusy(e)
 				s.synth[i] = narrativeSynthItem(i, e)
+				s.busyDur[i] = 240
+				if len(e.Think) > 0 {
+					reasoning := newNarrativeText(strings.Join(e.Think, "\n\n"))
+					s.busyDur[i] = clampNarrativeMs(reasoning.duration().Milliseconds(), narrativeMinBusyMs, narrativeBusyCapMs)
+					prefixes := make([][1]string, max(0, len(reasoning.ends)-1))
+					for j := range prefixes {
+						prefixes[j][0] = reasoning.full[:reasoning.ends[j]]
+					}
+					s.thinkPrefixes[i] = prefixes
+				}
 			}
 		}
 		switch e.Kind {
@@ -192,7 +214,6 @@ func readNarrativePlayback() *narrativeScript {
 			s.nodes = append(s.nodes, narrativeNode{kind: kind, event: i})
 		case "compaction", "recap":
 			closeGroup(-1)
-			s.solo[i] = true
 			s.nodes = append(s.nodes, narrativeNode{kind: narrativeNodeSolo, event: i})
 			if e.Kind == "compaction" {
 				s.compaction = i
@@ -235,16 +256,6 @@ func readNarrativePlayback() *narrativeScript {
 		}
 	}
 	return s
-}
-
-// Think rows stream their recorded summary; edit rows settle from their
-// patches, which the recorded session applied in well under a second.
-func narrativeSynthBusy(e *narrativeEvent) int64 {
-	if len(e.Think) > 0 {
-		d := storyTextDuration(strings.Join(e.Think, "\n\n")).Milliseconds()
-		return clampNarrativeMs(d, narrativeMinBusyMs, narrativeBusyCapMs)
-	}
-	return 240
 }
 
 func narrativeSynthItem(i int, e *narrativeEvent) *sessionItem {
@@ -321,6 +332,8 @@ type toolCallStoryDemo struct {
 	approval commandApprovalReplay
 	question questionReplay
 
+	clock             stageClock
+	nameWidth         narrativeNameWidth
 	compactionStart   time.Time
 	compactionRestart bool
 
@@ -383,12 +396,11 @@ func (d *toolCallStoryDemo) skipToEnd() {
 	d.question = questionReplay{noReplay: true}
 }
 
-func (d *toolCallStoryDemo) stepClock(c *ui.Context) {
-	if !d.playing || d.paused || c.WindowHidden() {
+func (d *toolCallStoryDemo) stepClock(now time.Time, active bool) {
+	if !d.playing || d.paused || !active {
 		d.lastTick = time.Time{}
 		return
 	}
-	now := c.Now()
 	if !d.lastTick.IsZero() && now.After(d.lastTick) {
 		d.elapsed += now.Sub(d.lastTick).Milliseconds() * narrativeSpeedValue(d.speed)
 	}
@@ -435,43 +447,49 @@ func storyNextChunkEnd(runes []rune, pos int) int {
 	return end
 }
 
-// storyTextSteps returns the cumulative rune end offsets for each 32ms step.
-func storyTextSteps(full string) []int {
+type narrativeText struct {
+	full string
+	ends []int // Byte offsets after each complete typing step.
+}
+
+func newNarrativeText(full string) narrativeText {
+	text := narrativeText{full: full}
 	runes := []rune(full)
-	if len(runes) == 0 {
-		return nil
+	offsets := make([]int, 0, len(runes)+1)
+	for offset := range full {
+		offsets = append(offsets, offset)
 	}
-	steps := make([]int, 0, len(runes)/2+1)
+	offsets = append(offsets, len(full))
 	for pos := 0; pos < len(runes); {
 		pos = storyNextChunkEnd(runes, pos)
-		steps = append(steps, pos)
+		text.ends = append(text.ends, offsets[pos])
 	}
-	return steps
+	return text
 }
 
-func storyTextDuration(full string) time.Duration {
-	steps := storyTextSteps(full)
-	if len(steps) <= 1 {
-		return storyStreamTick
-	}
-	return time.Duration(len(steps)-1) * storyStreamTick
+func (text narrativeText) duration() time.Duration {
+	return time.Duration(max(1, len(text.ends)-1)) * storyStreamTick
 }
 
-func storyTextAt(full string, elapsed time.Duration) (visible string, typing bool, next time.Duration) {
+func (text narrativeText) at(elapsed time.Duration) (visible string, typing bool, next time.Duration) {
 	if elapsed < 0 {
 		return "", false, 0
 	}
-	runes := []rune(full)
-	steps := storyTextSteps(full)
-	if len(steps) == 0 {
-		return "", false, 0
-	}
 	idx := int(elapsed / storyStreamTick)
-	if idx >= len(steps)-1 {
-		return full, false, 0
+	if idx >= len(text.ends)-1 {
+		return text.full, false, 0
 	}
-	end := steps[idx]
-	return string(runes[:end]), true, storyStreamTick - elapsed%storyStreamTick
+	return text.full[:text.ends[idx]], true, storyStreamTick - elapsed%storyStreamTick
+}
+
+func (s *narrativeScript) prose(index int, decision, locale string) narrativeText {
+	if index == s.final && decision == "denied" {
+		if strings.HasPrefix(locale, "en") {
+			return s.deniedText[1]
+		}
+		return s.deniedText[0]
+	}
+	return s.text[index]
 }
 
 func ternaryStr(cond bool, a, b string) string {
@@ -481,41 +499,46 @@ func ternaryStr(cond bool, a, b string) string {
 	return b
 }
 
-// narrativePartialOutput reveals a recorded command's output lines in
-// proportion to the row's live span, after a brief initial wait, so the
-// expanded detail streams like the original run.
-func narrativePartialOutput(full string, elapsedMs, busyMs int64) string {
-	if busyMs <= 0 || elapsedMs <= 0 {
-		return ""
+func narrativeOutputPrefixes(full string) []string {
+	body := strings.TrimSuffix(full, "\n")
+	var prefixes []string
+	for i := range len(body) {
+		if body[i] == '\n' {
+			prefixes = append(prefixes, body[:i])
+		}
 	}
-	const initialWait = 220
-	if elapsedMs < initialWait || busyMs <= initialWait {
-		return ""
+	if len(prefixes) == 0 {
+		return nil
 	}
-	lines := strings.Split(strings.TrimSuffix(full, "\n"), "\n")
-	if len(lines) <= 1 {
-		return ""
-	}
-	prog := float64(elapsedMs-initialWait) / float64(busyMs-initialWait)
-	count := min(len(lines), 1+int(prog*float64(len(lines))))
-	return strings.Join(lines[:count], "\n")
+	return append(prefixes, body)
 }
 
-func renderStoryProse(c *ui.Context, key, full string, live bool, elapsed time.Duration) (next time.Duration) {
-	if !live {
-		ui.Text(c.Key(key), full).FillWidth().MinWidth(0).FontSize(15).LineHeight(1.55)
-		return 0
+// Reveal complete recorded output lines over the live command span.
+func narrativePartialOutput(prefixes []string, elapsedMs, busyMs int64) *string {
+	const initialWait = 220
+	if len(prefixes) == 0 || elapsedMs < initialWait || busyMs <= initialWait {
+		return nil
 	}
-	visible, typing, stepNext := storyTextAt(full, elapsed)
-	if typing {
-		t := c.Theme()
-		ui.RichText(c.Key(key),
-			ui.Span{Text: visible},
-			ui.Span{Text: "|", Weight: 600, Color: t.Focus.Alpha(.82)},
-		).FillWidth().MinWidth(0).FontSize(15).LineHeight(1.55)
-		return stepNext
+	progress := float64(elapsedMs-initialWait) / float64(busyMs-initialWait)
+	count := min(len(prefixes), 1+int(progress*float64(len(prefixes))))
+	if prefixes[count-1] == "" {
+		return nil
 	}
-	ui.Text(c.Key(key), full).FillWidth().MinWidth(0).FontSize(15).LineHeight(1.55)
+	return &prefixes[count-1]
+}
+
+func renderStoryProse(c *ui.Context, key string, text narrativeText, live bool, elapsed time.Duration) time.Duration {
+	if live {
+		if visible, typing, next := text.at(elapsed); typing {
+			t := c.Theme()
+			ui.RichText(c.Key(key),
+				ui.Span{Text: visible},
+				ui.Span{Text: "|", Weight: 600, Color: t.Focus.Alpha(.82)},
+			).FillWidth().MinWidth(0).FontSize(15).LineHeight(1.55)
+			return next
+		}
+	}
+	ui.Text(c.Key(key), text.full).FillWidth().MinWidth(0).FontSize(15).LineHeight(1.55)
 	return 0
 }
 
@@ -530,17 +553,27 @@ func storyRowEnterTransition(c *ui.Context, row ui.Element, fresh bool) {
 
 // All recorded rows in a locale share one summary column, including when a
 // category filter reduces the stage to a single kind of activity.
-func narrativeToolNameWidth(c *ui.Context) float32 {
+type narrativeNameWidth struct {
+	locale, font string
+	width        float32
+}
+
+func (cache *narrativeNameWidth) measure(c *ui.Context) float32 {
+	locale, font := c.Locale(), c.Theme().Font
+	if cache.width > 0 && cache.locale == locale && cache.font == font {
+		return cache.width
+	}
 	var width float32
 	for _, key := range []string{
 		"callPlanName", "callHeadApproachName", "callTraceSearch", "callTraceRead",
 		"callCommand", "callHeadCompactName", "callHeadAskName", "callHeadPermissionName",
 		"callHeadEditName", "callHeadRecapName", "callHeadFetchName",
 	} {
-		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), key), Font: c.Theme().Font, Size: 13, Weight: 600})
+		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(locale, key), Font: font, Size: 13, Weight: 600})
 		width = max(width, float32(math.Ceil(float64(w))))
 	}
-	return width + 2
+	*cache = narrativeNameWidth{locale, font, width + 2}
+	return cache.width
 }
 
 func (d *toolCallStoryDemo) row(id string) *sessionRowState {
@@ -693,7 +726,7 @@ func (s *narrativeScript) questionMaterial(locale string) inventoryMaterial {
 }
 
 // renderToolCallStory replays the recorded session on the compressed clock.
-func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCallIconSettings) {
+func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCallIconSettings, active bool) {
 	t := c.Theme()
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
@@ -712,7 +745,8 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 	script := narrativePlayback()
 
 	// Advance the deterministic timeline clock at the selected speed.
-	story.stepClock(c)
+	frame := story.clock.toolFrame(c, active)
+	story.stepClock(frame.now, frame.active)
 
 	// recorded question and the inserted approval request.
 	var nextWakeup time.Duration
@@ -754,7 +788,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 		story.lastTick = time.Time{}
 	}
 
-	nameWidth := narrativeToolNameWidth(c)
+	nameWidth := story.nameWidth.measure(c)
 	cardStyle := prefs.selectedCardStyle()
 	groupStyle := prefs.selectedGroupStyle()
 
@@ -857,27 +891,24 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 					continue
 				}
 				e := &script.events[node.event]
-				full := e.Text
-				if node.event == script.final && story.decision == "denied" {
-					full = text("callStoryDeniedClose")
-				}
+				prose := script.prose(node.event, story.decision, locale)
 				live := story.elapsed < e.At+script.proseDur[node.event]
-				if step := renderStoryProse(c, fmt.Sprintf("prose-%d", node.event), full, live, time.Duration(story.elapsed-e.At)*time.Millisecond); step > 0 {
+				if step := renderStoryProse(c, fmt.Sprintf("prose-%d", node.event), prose, live, time.Duration(story.elapsed-e.At)*time.Millisecond); step > 0 {
 					nextWakeup = storyScheduleMin(nextWakeup, step)
 				}
 			case narrativeNodeSolo:
 				if !story.arrived(script, node.event) {
 					continue
 				}
-				story.renderSolo(c, script, node.event, nameWidth, cardStyle, prefs, &nextWakeup)
+				story.renderSolo(c, script, node.event, nameWidth, cardStyle, prefs, &nextWakeup, frame)
 			case narrativeNodeGroup:
-				story.renderGroup(c, script, node.group, nameWidth, groupStyle, prefs, &nextWakeup)
+				story.renderGroup(c, script, node.group, nameWidth, groupStyle, prefs, &nextWakeup, frame)
 			}
 		}
 	})
 
 	speed := time.Duration(narrativeSpeedValue(story.speed))
-	if story.playing && !story.paused && !c.WindowHidden() {
+	if story.playing && !story.paused && frame.active {
 		// Idle spans still schedule: the next future beat, the completion
 		// boundary, or the finer live spans collected during the walk. A
 		// short heartbeat keeps the clock frame-dense across long recorded
@@ -901,12 +932,12 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 }
 
 // renderSolo renders the context operation between turns or after the closing reply.
-func (d *toolCallStoryDemo) renderSolo(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
+func (d *toolCallStoryDemo) renderSolo(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	switch script.events[idx].Kind {
 	case "compaction":
-		d.renderCompaction(c, script, idx, nameWidth, cardStyle, prefs, nextWakeup)
+		d.renderCompaction(c, script, idx, nameWidth, cardStyle, prefs, nextWakeup, frame)
 	case "recap":
-		d.renderRecap(c, script, idx, nameWidth, cardStyle, prefs, nextWakeup)
+		d.renderRecap(c, script, idx, nameWidth, cardStyle, prefs, nextWakeup, frame)
 	}
 }
 
@@ -923,7 +954,7 @@ func (d *toolCallStoryDemo) renderContextGroup(c *ui.Context, kind string, prefs
 	})
 }
 
-func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, g *narrativeGroup, nameWidth float32, groupStyle card.ToolGroupStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
+func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, g *narrativeGroup, nameWidth float32, groupStyle card.ToolGroupStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	visible := make([]int, 0, len(g.events))
 	for _, i := range g.events {
 		if d.arrived(script, i) {
@@ -1030,7 +1061,7 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 				if !state.Includes(narrativeRowID(script, i), e.category()) {
 					continue
 				}
-				d.renderGroupRow(c, script, i, busy[j], nameWidth, prefs, nextWakeup)
+				d.renderGroupRow(c, script, i, busy[j], nameWidth, prefs, nextWakeup, frame)
 			}
 		},
 	})
@@ -1046,7 +1077,7 @@ func narrativeFilters(locale string, counts map[string]int) []card.ToolGroupFilt
 	return filters
 }
 
-func (d *toolCallStoryDemo) renderGroupRow(c *ui.Context, script *narrativeScript, idx int, busy bool, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
+func (d *toolCallStoryDemo) renderGroupRow(c *ui.Context, script *narrativeScript, idx int, busy bool, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	e := &script.events[idx]
 	fresh := d.elapsed-e.At < 180
 	switch {
@@ -1056,7 +1087,7 @@ func (d *toolCallStoryDemo) renderGroupRow(c *ui.Context, script *narrativeScrip
 		d.renderPlanRow(c, script, idx, busy, nameWidth, prefs, nextWakeup)
 	case e.Kind == "question":
 		material := script.questionMaterial(c.Locale())
-		d.question.render(c, nameWidth, &material, prefs)
+		d.question.render(c, nameWidth, &material, prefs, frame)
 	case e.Kind == "approval":
 		m := inventoryMaterials["callHeadPermission"]
 		d.approval.renderRequest(c, nameWidth, m, &d.approval.request, false, prefs)
@@ -1084,16 +1115,13 @@ func narrativeEntryView(script *narrativeScript, i int, elapsed int64, busy bool
 	entry = entry.runningCommand()
 	live := clampNarrativeMs(elapsed-e.At, narrativeMinBusyMs, narrativeBusyCapMs)
 	entry.Item.Duration = &struct{ Secs, Nanos int64 }{live / 1000, (live % 1000) * 1e6}
-	if entry.Item.Type == "Reasoning" && len(e.Think) > 0 {
-		if visible, typing, _ := storyTextAt(strings.Join(e.Think, "\n\n"), time.Duration(elapsed-e.At)*time.Millisecond); typing {
-			entry.Item.Summary = []string{visible}
+	if prefixes := script.thinkPrefixes[i]; len(prefixes) > 0 {
+		step := int(time.Duration(elapsed-e.At) * time.Millisecond / storyStreamTick)
+		if step >= 0 && step < len(prefixes) {
+			entry.Item.Summary = prefixes[step][:]
 		}
 	}
-	if entry.Item.Type == "CommandExecution" && e.Item != nil && e.Item.Output != nil {
-		if partial := narrativePartialOutput(*e.Item.Output, elapsed-e.At, script.busyDur[i]); partial != "" {
-			entry.Item.Output = &partial
-		}
-	}
+	entry.Item.Output = narrativePartialOutput(script.outputPrefixes[i], elapsed-e.At, script.busyDur[i])
 	return entry
 }
 
@@ -1189,24 +1217,21 @@ func (d *toolCallStoryDemo) renderPlanRow(c *ui.Context, script *narrativeScript
 
 // The compaction card shares Button-20's folding pixel field with the
 // context-window action and replays its recorded interval locally.
-func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
+func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	e := &script.events[idx]
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	now := c.Now()
 	if d.compactionRestart {
-		d.compactionStart, d.compactionRestart = now, false
+		d.compactionStart, d.compactionRestart = frame.now, false
 	}
 	replayElapsed := narrativeCompactionReplay
 	replayRunning := false
 	if !d.compactionStart.IsZero() {
-		replayElapsed = min(narrativeCompactionReplay, now.Sub(d.compactionStart))
+		replayElapsed = min(narrativeCompactionReplay, frame.now.Sub(d.compactionStart))
 		if replayElapsed >= narrativeCompactionReplay {
 			d.compactionStart = time.Time{}
 		} else {
 			replayRunning = true
-			if !c.WindowHidden() {
-				c.After(narrativeCompactionReplay - replayElapsed)
-			}
+			frame.after(c, narrativeCompactionReplay-replayElapsed)
 		}
 	}
 	running := d.busy(script, idx) || replayRunning
@@ -1242,22 +1267,21 @@ func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScr
 
 // The closing /recap receipt comes from the shared inventory recording and
 // replays its observed generating interval.
-func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
+func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	e := &script.events[idx]
 	m := inventoryMaterials["callHeadRecap"]
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	now := c.Now()
 	interval := time.Duration(e.Dur) * time.Millisecond
 	if interval <= 0 {
 		interval = time.Duration(e.Real) * time.Millisecond
 	}
 	if d.recapRestart {
 		d.recapState, d.recapRestart = card.RecapState{}, false
-		d.recapReplayUntil = now.Add(interval)
+		d.recapReplayUntil = frame.now.Add(interval)
 	}
-	replayRunning := now.Before(d.recapReplayUntil)
-	if replayRunning && !c.WindowHidden() {
-		c.After(d.recapReplayUntil.Sub(now))
+	replayRunning := frame.now.Before(d.recapReplayUntil)
+	if replayRunning {
+		frame.after(c, d.recapReplayUntil.Sub(frame.now))
 	}
 	running := d.busy(script, idx) || replayRunning
 	if d.busy(script, idx) {

@@ -77,6 +77,7 @@ type State struct {
 	StatusIndicator         statusIndicatorDemo
 	TaskChecklist           taskChecklistFamily
 	toolCall                toolCallDemo
+	toolCallModule          *toolCallDemo
 	settingsPrimitives      settingsPrimitivesDemo
 	AITodo                  todoDemo
 	AITodoModule            todoDemo
@@ -293,7 +294,7 @@ func (s *State) componentView(c *ui.Context) {
 // componentBody renders an interactive example under its configured frame.
 func (s *State) componentBody(c *ui.Context, viewportWidth, pad float32, narrow bool) {
 	entry := catalogEntry(s.Page)
-	size := demoSize{viewportWidth, max(float32(0), viewportWidth-2*pad), pad, narrow}
+	size := demoSize{max(float32(0), viewportWidth-2*pad), pad, narrow}
 	c.Key(fmt.Sprint("page", s.Page))
 	var container ui.Element
 	if entry.frame == scrollFrame {

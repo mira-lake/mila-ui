@@ -54,6 +54,7 @@ type inlineEditReply struct {
 	Frames  []*textdiff.Comparison
 	Step    int
 	Due     time.Time
+	Clock   stageClock
 }
 
 func (d *inlineEditDemo) reset() {
@@ -140,15 +141,20 @@ func (d *inlineEditDemo) request(r inlineedit.Request) {
 	d.Pending = &inlineEditReply{Request: r, Frames: frames}
 }
 
-func (d *inlineEditDemo) advance(c *ui.Context) {
+func (d *inlineEditDemo) advance(c *ui.Context, active bool) {
 	p := d.Pending
 	if p == nil {
 		return
 	}
-	if p.Due.IsZero() {
-		p.Due = c.Now().Add(300 * time.Millisecond)
+	active = active && !c.WindowHidden()
+	now := p.Clock.now(c.Now(), active)
+	if !active {
+		return
 	}
-	if !c.Now().Before(p.Due) {
+	if p.Due.IsZero() {
+		p.Due = now.Add(300 * time.Millisecond)
+	}
+	if !now.Before(p.Due) {
 		comparison := p.Frames[p.Step]
 		p.Step++
 		var err error
@@ -161,9 +167,9 @@ func (d *inlineEditDemo) advance(c *ui.Context) {
 			d.Pending = nil
 			return
 		}
-		p.Due = c.Now().Add(90 * time.Millisecond)
+		p.Due = now.Add(90 * time.Millisecond)
 	}
-	c.After(p.Due.Sub(c.Now()))
+	c.After(p.Due.Sub(now))
 }
 
 func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
@@ -245,7 +251,7 @@ func (s *State) inlineEditSections(i int) []documentSection {
 	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "inlineEditUsage"), Body: func(c *ui.Context, width float32) {
 		// Publish before building the example so its controls and source use
 		// the same phase, including on the last scheduled stream frame.
-		d.advance(c)
+		d.advance(c, s.documentStageActive())
 		inset := float32(0)
 		if width < 600 {
 			inset = 12

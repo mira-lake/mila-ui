@@ -325,7 +325,7 @@ func inventoryStatus(m inventoryMaterial) string {
 	}
 }
 
-func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, nameWidth float32, classified bool) {
+func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, nameWidth float32, classified bool, frame toolReplayFrame) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	if classified && head.section == hostDispatch {
 		d.renderDispatch(c.Key(head.key), head, nameWidth)
@@ -347,11 +347,11 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		return
 	}
 	if head.key == "callHeadRecap" && classified {
-		d.recap.render(c.Key(head.key), nameWidth, m, prefs)
+		d.recap.render(c.Key(head.key), nameWidth, m, prefs, frame)
 		return
 	}
 	if m.Compaction != nil && classified {
-		d.compaction.render(c, nameWidth, m, state, prefs)
+		d.compaction.render(c, nameWidth, m, state, prefs, frame)
 		return
 	}
 	if head.key == "callHeadSecret" && classified {
@@ -368,7 +368,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 				r = &questionReplay{}
 				d.questions[source.Event] = r
 			}
-			r.render(c, nameWidth, source, prefs)
+			r.render(c, nameWidth, source, prefs, frame)
 		}
 		return
 	}
@@ -387,7 +387,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		o.ResultMark = toolCallPlanMark(c, m.Plan.steps.completed(), len(m.Plan.steps))
 	}
 	if classified && m.retry != nil {
-		d.retryReplay.render(c.Key(head.key), state, o, m)
+		d.retryReplay.render(c.Key(head.key), state, o, m, frame)
 		return
 	}
 	if classified && (head.key == "callHeadNotify" || head.key == "callHeadServerError") {
@@ -497,7 +497,7 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 						Padding(8, 0, 4).FontSize(12).FontWeight(600).TextColor(c.Theme().TextMuted)
 					for _, h := range recordedToolHeads {
 						if int(h.section) == section {
-							d.renderMaterial(c, h, width, false)
+							d.renderMaterial(c, h, width, false, toolReplayFrame{})
 						}
 					}
 				}

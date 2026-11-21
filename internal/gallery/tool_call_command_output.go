@@ -42,8 +42,8 @@ type commandOutputReplay struct {
 	output  string
 }
 
-func (r *commandOutputReplay) render(c *ui.Context, width float32, prefs *toolCallIconSettings) {
-	now := c.Now()
+func (r *commandOutputReplay) render(c *ui.Context, width float32, prefs *toolCallIconSettings, frame toolReplayFrame) {
+	now := frame.now
 	if r.restart {
 		r.restart, r.started, r.applied, r.output = false, now, 0, ""
 		if commandStream.InitialOutput != nil {
@@ -69,7 +69,7 @@ func (r *commandOutputReplay) render(c *ui.Context, width float32, prefs *toolCa
 			r.applied++
 		}
 		result = r.output
-		c.After(min(next-elapsed, 100*time.Millisecond-elapsed%(100*time.Millisecond)))
+		frame.after(c, min(next-elapsed, 100*time.Millisecond-elapsed%(100*time.Millisecond)))
 	}
 
 	// Completion replaces the provisional stream. The first line appears

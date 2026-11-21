@@ -85,8 +85,10 @@ func TestDiffViewerDetailModuleDraftOwnership(t *testing.T) {
 	if err := tt.Click(navigationText("zh-Hans", "差异对比")); err != nil {
 		t.Fatal(err)
 	}
+	s.activeContentsState().Pending = diffViewerIDs[5]
+	tt.Frame()
 	module := s.DiffViewers.Modules[5]
-	if module == detail || module.Views[0].New == detail.Views[0].New {
+	if module == nil || module == detail || module.Views[0].New == detail.Views[0].New {
 		t.Fatal("native owners shared")
 	}
 	s.RestoreBrowserLocation("#components/DiffViewer-06")

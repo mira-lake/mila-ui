@@ -36,6 +36,14 @@ func (s *State) Close() {
 	s.ModelSelectors.close()
 	s.Recorders.stopMicrophones()
 	s.Switches.close()
+	s.toolCallModule = nil
+	s.ContextWindows.Module = nil
+	clear(s.Selects.Modules[:])
+	clear(s.Sliders.Modules[:])
+	clear(s.Tabs.Modules[:])
+	clear(s.Menus.Modules[:])
+	clear(s.Layouts.ModuleSplits[:])
+	s.Browser.ModuleDocuments = nil
 	s.TreeTables.close()
 	s.Timers = timerFamily{}
 	s.CodeEditors.close()
@@ -48,6 +56,7 @@ func (s *State) Close() {
 	s.Browser.CatalogCardHandles = nil
 	s.Browser.CatalogRowHeights = nil
 	s.Browser.CatalogMountedRows = nil
+	s.Browser.catalogPlan = catalogLayoutPlan{}
 	s.Browser.CatalogTitleOverflow = nil
 	s.Browser.CatalogFilterGroups = nil
 	s.Browser.CatalogFilterReady = false

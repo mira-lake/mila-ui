@@ -31,13 +31,12 @@ type exampleFrame uint8
 
 const (
 	scrollFrame exampleFrame = iota
-	plainFrame
 	insetFrame
 )
 
 type demoSize struct {
-	ViewportWidth, ContentWidth, Padding float32
-	Narrow                               bool
+	ContentWidth, Padding float32
+	Narrow                bool
 }
 
 const pendingGroup = "待整理"
@@ -129,9 +128,8 @@ func legacyPageNames() []string {
 	names[223] = names[222]
 	return names
 }
-func browserEntry(page int) CatalogEntry { return catalogEntry(page) }
-func browserGroup(page int) string       { return navigationGroup(catalogEntry(page)) }
-func browserName(e CatalogEntry) string  { return displayName("zh-Hans", e) }
+func browserGroup(page int) string      { return navigationGroup(catalogEntry(page)) }
+func browserName(e CatalogEntry) string { return displayName("zh-Hans", e) }
 
 // Labels carry lifecycle annotations without changing names or route identity.
 func catalogLabel(e CatalogEntry, name string) string {
@@ -304,38 +302,6 @@ var catalogFullText = sync.OnceValue(func() map[string]catalogSearchFields {
 	}
 	return fields
 })
-
-func browserCatalogGroupEntries(query, category string) (int, func(string) []CatalogEntry) {
-	prepareCatalogNavigation()
-	if category == "全部组件" || category == "全部分类" {
-		category = ""
-	}
-	if strings.TrimSpace(query) == "" {
-		if category == "" {
-			return len(catalogSearch.navigation), func(group string) []CatalogEntry {
-				return catalogSearch.byGroup[group]
-			}
-		}
-		if slices.Contains(browserGroups, category) {
-			entries := catalogSearch.byGroup[category]
-			return len(entries), func(group string) []CatalogEntry {
-				if group == category {
-					return entries
-				}
-				return nil
-			}
-		}
-	}
-	matches := browserMatches(query, category)
-	grouped := make(map[string][]CatalogEntry, len(browserGroups))
-	for _, e := range matches {
-		g := navigationGroup(e)
-		grouped[g] = append(grouped[g], e)
-	}
-	return len(matches), func(group string) []CatalogEntry {
-		return grouped[group]
-	}
-}
 
 func browserCatalogGroupSubsections(query, category string) (int, func(string) ([]CatalogEntry, []catalogSubsection)) {
 	prepareCatalogNavigation()

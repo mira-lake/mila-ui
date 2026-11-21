@@ -217,8 +217,12 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			if s.Mode != "module" || s.BrowserLocation() != "#components/module/badge" {
 				t.Fatalf("unexpected module state: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 			}
+			// Reveal each variant through the contents navigation. Offscreen
+			// module sections have no live preview until they enter the window.
 			for _, id := range badgeIDs {
 				e, _ := LookupCatalogID(id)
+				s.activeContentsState().Pending = id
+				tt.Frame()
 				if !tt.HasText(e.Code) {
 					t.Fatalf("missing badge variant %s on module page", e.Code)
 				}
@@ -248,6 +252,9 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			tt.Frame()
 
 			// Clicking 查看用法 (or the variant heading) opens the Level-3 single page for usage & code.
+			if s.activeContentsState().Active != entry1.ID {
+				t.Fatalf("return to first form left contents at %s", s.activeContentsState().Active)
+			}
 			mustClick(t, tt, "查看用法")
 			tt.Frame()
 			if s.Mode != "" || s.BrowserLocation() != "#components/Badge-01" {

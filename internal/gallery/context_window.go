@@ -35,7 +35,10 @@ type contextWindowDemo struct {
 	due                                                        time.Time
 	code                                                       exampleCodeCache[string]
 }
-type contextWindowFamily struct{ Form, Preview contextWindowDemo }
+type contextWindowFamily struct {
+	Form, Preview contextWindowDemo
+	Module        *contextWindowDemo
+}
 
 func (d *contextWindowDemo) init() {
 	if !d.initialized {
@@ -133,7 +136,7 @@ func contextWindowSource(d *contextWindowDemo, locale string) string {
 		b.WriteString("// Keep model.Snapshot, preferences and compaction receipt on the original window.\n// A snapshot uses one common unit and source; unknown amounts remain unknown.\nc.Key(model.ID)\nmeter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{\n    Usage: meter.ContextUsageOptions{\n        Expanded: &model.Open, Buffer: &model.Reserve,\n    },\n")
 		fmt.Fprintf(&b, "    Model: \"GPT-6.1\", ModelIcon: brands.OpenAI(), Reasoning: \"xhigh\",\n    ReserveLabel: %q, Threshold: 0.8,\n", windowCopy(locale, "Reserve"))
 		b.WriteString("    CategoriesExpanded: &model.CategoriesOpen, // initialize true outside View\n")
-		b.WriteString("    Compaction: model.Compaction,\n    CompactDisabled: model.NoOlderMessages,\n    OnCompact: model.RequestCompact,\n")
+		b.WriteString("    Compaction: model.Compaction,\n    CompactDisabled: model.Unknown || model.Mismatch || model.NoOlderMessages,\n    OnCompact: model.RequestCompact,\n")
 		b.WriteString("})")
 		b.WriteString("\n\n// RequestCompact emits host work and publishes a new request ID + Running.\n// Targets identify the older prefix: {CategoryID: \"messages\", Amount: 215000}.\n// Match the result to that original request before updating the model.\n// On success: replace Snapshot, then publish Done + explicit Released.\n// Example receipt: 196400 released; SummaryCategoryID: \"summary\".\n// On failure/cancel: publish that phase without shrinking Snapshot.\n// No timer in this component changes an operation into success.")
 		return b.String()
@@ -141,6 +144,12 @@ func contextWindowSource(d *contextWindowDemo, locale string) string {
 }
 func (s *State) contextWindowSections() []documentSection {
 	d := &s.ContextWindows.Form
+	if s.Browser.ModuleStageOnly {
+		if s.ContextWindows.Module == nil {
+			s.ContextWindows.Module = &contextWindowDemo{}
+		}
+		d = s.ContextWindows.Module
+	}
 	d.init()
 	return []documentSection{{ID: "usage", Title: windowCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
 		if !s.Browser.ModuleStageOnly {

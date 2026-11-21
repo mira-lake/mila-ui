@@ -18,16 +18,29 @@ type resizableDemo struct {
 }
 
 type layoutFamily struct {
-	Splits [6]resizableDemo
-	Code   codeLayoutDemo
+	Splits       [6]resizableDemo
+	ModuleSplits [6]*resizableDemo
+	Code         codeLayoutDemo
+}
+
+func newResizableDemo(index int) resizableDemo {
+	d := resizableDemo{First: 180, Second: 180}
+	switch index {
+	case 1:
+		d.First = 130
+	case 2:
+		d.First = 40
+	case 4:
+		d.Second = 130
+	}
+	return d
 }
 
 func newLayoutFamily() layoutFamily {
 	var f layoutFamily
 	for i := range f.Splits {
-		f.Splits[i] = resizableDemo{First: 180, Second: 180}
+		f.Splits[i] = newResizableDemo(i)
 	}
-	f.Splits[1].First, f.Splits[2].First, f.Splits[4].Second = 130, 40, 130
 	f.Code.Navigation, f.Code.Tool = 220, 320
 	return f
 }
@@ -102,6 +115,14 @@ split.SplitLayout(c, split.SplitOptions{
 
 func (s *State) resizableSections(index int) []documentSection {
 	d := &s.Layouts.Splits[index]
+	if s.Browser.ModuleStageOnly {
+		slot := &s.Layouts.ModuleSplits[index]
+		if *slot == nil {
+			value := newResizableDemo(index)
+			*slot = &value
+		}
+		d = *slot
+	}
 	return []documentSection{
 		{ID: "usage", Title: layoutCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: "usage", Label: layoutCopy(c.Locale(), "Usage"), Code: resizableCode(index, d), Preview: func() {
@@ -123,7 +144,7 @@ func (s *State) resizableSections(index int) []documentSection {
 						}
 					}
 					button.Button(c, layoutCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
-						*d = newLayoutFamily().Splits[index]
+						*d = newResizableDemo(index)
 					})
 				})
 			}})

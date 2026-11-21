@@ -42,6 +42,7 @@ var groupRecording = func() []sessionEntry {
 type executionGroupDemo struct {
 	source   string
 	start    time.Time
+	clock    stageClock
 	group    card.ToolGroupState
 	rows     map[string]*sessionRowState
 	approval commandApprovalReplay
@@ -172,7 +173,7 @@ func directoryGroupStage(elapsed time.Duration) (items []sessionEntry, following
 	return items, following, next
 }
 
-func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings) {
+func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, active bool) {
 	if d.source == "" {
 		d.source = "directory"
 	}
@@ -189,7 +190,8 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings) 
 		d.files.render(c, prefs)
 		return
 	}
-	now := c.Now()
+	frame := d.clock.toolFrame(c, active)
+	now := frame.now
 	if d.start.IsZero() {
 		d.start = now
 		d.rows = make(map[string]*sessionRowState)
@@ -221,8 +223,8 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings) 
 	default:
 		items, following, next = directoryGroupStage(elapsed)
 	}
-	if next > 0 && !c.WindowHidden() {
-		c.After(next)
+	if next > 0 {
+		frame.after(c, next)
 	}
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(10).Children(func() {
 		if directory {

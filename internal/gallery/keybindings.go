@@ -171,7 +171,15 @@ func (d *keybindingsDemo) changeScope(locale string, item *keybindingItem, scope
 
 func (d *keybindingsDemo) applyChordChange(locale string, item *keybindingItem, detail shortcut.ChangeDetail) {
 	var replaced string
-	if detail.Reason == shortcut.ChangeUseAnyway {
+	switch detail.Reason {
+	case shortcut.ChangeReset:
+		if conflict := d.firstConflict(item.ID, item.Scope, detail.Current); conflict != nil && !d.ReplaceOnConflict {
+			item.Chord = detail.Previous
+			d.LastChange = keybindingsConflictFeedback(locale, conflict)
+			return
+		}
+		replaced = d.replaceConflicts(locale, item.ID, item.Scope, detail.Current)
+	case shortcut.ChangeUseAnyway:
 		replaced = d.replaceConflicts(locale, item.ID, item.Scope, detail.Current)
 	}
 	item.Chord = detail.Current
@@ -591,7 +599,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 															}
 															btn.OnClick(func() {
 																item.State.Cancel()
-																d.applyChordChange(locale, item, shortcut.ChangeDetail{Current: item.Default, Reason: shortcut.ChangeReset})
+																d.applyChordChange(locale, item, shortcut.ChangeDetail{Previous: item.Chord, Current: item.Default, Reason: shortcut.ChangeReset})
 															})
 														}
 														if !item.Chord.IsZero() {

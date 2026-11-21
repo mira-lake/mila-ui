@@ -30,12 +30,19 @@ type menuDemo struct {
 	Rows                                             [2]menu.ActionMenuState
 	Current                                          string
 }
-type menuFamily struct{ Forms, Previews [15]menuDemo }
+type menuFamily struct {
+	Forms, Previews [15]menuDemo
+	Modules         [15]*menuDemo
+}
+
+func newMenuDemo() menuDemo {
+	return menuDemo{Placement: "below-start", Custom: true, ShowHints: true, Current: "design"}
+}
 
 func newMenuFamily() menuFamily {
 	var f menuFamily
 	for i := range f.Forms {
-		f.Forms[i] = menuDemo{Placement: "below-start", Custom: true, ShowHints: true, Current: "design"}
+		f.Forms[i] = newMenuDemo()
 		f.Previews[i] = f.Forms[i]
 	}
 	return f
@@ -260,6 +267,14 @@ func buildMenuCode(c *ui.Context, index int, d *menuDemo) string {
 }
 func (s *State) menuSections(index int) []documentSection {
 	d := &s.Menus.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		slot := &s.Menus.Modules[index]
+		if *slot == nil {
+			value := newMenuDemo()
+			*slot = &value
+		}
+		d = *slot
+	}
 	return []documentSection{{ID: "usage", Title: menuCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		var feedback func()
 		if d.Last != "" {

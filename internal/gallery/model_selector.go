@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -30,15 +31,9 @@ func (f *modelSelectorFamily) close() {
 }
 
 type modelSelectorSessionDemo struct {
-	Panel             composer.ExecutionState
-	Trigger           composer.ExecutionState
-	Provider          string
-	Model             string
-	Effort            string
-	Speed             string
-	Fast              bool
-	Permission        string
-	Favorites         map[string]bool
+	Panel   composer.ExecutionState
+	Trigger composer.ExecutionState
+	composerExecutionSettings
 	ShowPermInTrigger bool
 	PanelWidthKey     string
 	LevelSlotKey      string
@@ -57,21 +52,9 @@ func (d *modelSelectorSessionDemo) seed() {
 		return
 	}
 	d.Seeded = true
-	d.Provider = "codex"
-	d.Model = "gpt-6.2-sol"
-	d.Effort = "xhigh"
-	d.Speed = "standard"
-	d.Fast = false
-	d.Permission = "auto-review"
+	d.composerExecutionSettings.reset()
 	d.PanelWidthKey = "wide"
 	d.LevelSlotKey = "default"
-	d.Favorites = map[string]bool{
-		"gpt-6.2-sol":        true,
-		"claude-opus-5-5":    true,
-		"gu/gemini-4-neon":   true,
-		"gu/gemini-4-carbon": true,
-		"kimi-code/k3.1-pro": true,
-	}
 }
 
 func modelSelectorCopy(language, key string) string {
@@ -86,136 +69,15 @@ func gptExecutionSpeedModes() []composer.ExecutionSpeedMode {
 	}
 }
 
-func syncExecutionModelSelection(models []composer.ExecutionModel, modelID string, effort *string, speed *string, fast *bool) {
-	for _, m := range models {
-		if m.ID != modelID {
-			continue
-		}
-		if len(m.SupportedEfforts) > 0 {
-			found := false
-			for _, lvl := range m.SupportedEfforts {
-				if lvl.ID == *effort {
-					found = true
-					break
-				}
-			}
-			if !found {
-				if m.DefaultEffort != "" {
-					*effort = m.DefaultEffort
-				} else {
-					*effort = m.SupportedEfforts[0].ID
-				}
-			}
-		}
-		if len(m.SupportedSpeeds) > 0 {
-			found := false
-			for _, sp := range m.SupportedSpeeds {
-				if sp.ID == *speed {
-					found = true
-					*fast = sp.Speed != slider.ReasoningSpeedStandard
-					break
-				}
-			}
-			if !found {
-				if m.DefaultSpeed != "" {
-					*speed = m.DefaultSpeed
-				} else {
-					*speed = m.SupportedSpeeds[0].ID
-				}
-				*fast = false
-			}
-		}
-		return
-	}
-}
-
 func (d *modelSelectorSessionDemo) executionOptions(locale string) composer.ExecutionOptions {
-	models := composerToolbarExecutionModels(locale, d.Favorites)
-	syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
-
-	var customRenderer composer.ExecutionLevelRenderer
+	opts := d.composerExecutionSettings.options(locale, func(field, label, value string) {
+		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
+	})
 	if d.LevelSlotKey == "custom" {
-		customRenderer = renderDemoCustomLevelSlot(locale)
+		opts.RenderLevel = renderDemoCustomLevelSlot(locale)
 	}
-
-	return composer.ExecutionOptions{
-		Providers:  composerToolbarExecutionProviders(locale),
-		ProviderID: d.Provider,
-		OnProviderChange: func(id string) {
-			d.Provider = id
-			d.LastAction = "provider"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldProvider"),
-				"value": id,
-			})
-		},
-		Models:  models,
-		ModelID: d.Model,
-		OnModelChange: func(id string) {
-			d.Model = id
-			syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
-			d.LastAction = "model"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldModel"),
-				"value": id,
-			})
-		},
-		OnToggleFavorite: func(modelID string) {
-			if d.Favorites == nil {
-				d.Favorites = map[string]bool{}
-			}
-			d.Favorites[modelID] = !d.Favorites[modelID]
-		},
-		Effort: d.Effort,
-		OnEffortChange: func(id string) {
-			d.Effort = id
-			d.LastAction = "effort"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldEffort"),
-				"value": id,
-			})
-		},
-		RenderLevel: customRenderer,
-		Speed:       d.Speed,
-		OnSpeedChange: func(id string) {
-			d.Speed = id
-			d.Fast = id != "standard"
-			d.LastAction = "speed"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": modelSelectorCopy(locale, "FieldSpeed"),
-				"value": id,
-			})
-		},
-		Fast: d.Fast,
-		OnFastChange: func(on bool) {
-			d.Fast = on
-			if !on {
-				d.Speed = "standard"
-			} else if d.Speed == "standard" || d.Speed == "" {
-				d.Speed = "fast"
-			}
-			d.LastAction = "fast"
-			val := composerToolbarCopy(locale, "FastOff")
-			if on {
-				val = composerToolbarCopy(locale, "FastOn")
-			}
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldFast"),
-				"value": val,
-			})
-		},
-		Permissions:  composerToolbarExecutionPermissions(locale),
-		PermissionID: d.Permission,
-		OnPermissionChange: func(id string) {
-			d.Permission = id
-			d.LastAction = "permission"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-				"field": composerToolbarCopy(locale, "FieldPermission"),
-				"value": id,
-			})
-		},
-		ShowPermissionInTrigger: d.ShowPermInTrigger,
-	}
+	opts.ShowPermissionInTrigger = d.ShowPermInTrigger
+	return opts
 }
 
 func (d *modelSelectorSessionDemo) feedback(locale string) string {
@@ -750,19 +612,25 @@ func renderCodexStateMatrix(c *ui.Context, locale string, reduceMotion bool) {
 			ui.Row(c).FillWidth().Wrap().Gap(12).Children(func() {
 				for col := 0; col < 2 && row+col < len(cards); col++ {
 					card := cards[row+col]
-					eff := card.effort
-					c.Key("matrix-" + card.key)
-					ui.Column(c).Grow(1).MinWidth(260).Padding(14).Gap(8).
-						Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border.Alpha(0.6)).
-						Children(func() {
-							ui.Text(c, card.title).FontSize(12).FontWeight(600).TextColor(t.Text).SingleLine()
-							c.Key("slider")
-							slider.ReasoningSlider(c, &eff, levels, slider.ReasoningSliderOptions{
-								Label:        card.title,
-								Speed:        card.speed,
-								ReduceMotion: reduceMotion,
-							})
+					frame := ui.Column(c.Key("matrix-"+card.key)).Grow(1).MinWidth(260).Padding(14).Gap(8).
+						Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border.Alpha(0.6))
+					effort := ui.Local(frame, "effort", func() string { return card.effort })
+					frame.Children(func() {
+						title := card.title
+						if *effort != card.effort {
+							title = strings.Replace(title, card.effort, *effort, 1)
+							if card.key == "ultra-warp" {
+								title = *effort + " + Ultrafast"
+							}
+						}
+						ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(t.Text).SingleLine()
+						c.Key("slider")
+						slider.ReasoningSlider(c, effort, levels, slider.ReasoningSliderOptions{
+							Label:        card.title,
+							Speed:        card.speed,
+							ReduceMotion: reduceMotion,
 						})
+					})
 				}
 			})
 		}

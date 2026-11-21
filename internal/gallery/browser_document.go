@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -22,16 +23,25 @@ type documentSection struct {
 }
 
 type documentState struct {
-	Scroll        ui.ScrollState
-	Headings      map[string]*ui.Handle
-	CodeCollapsed map[string]*bool
-	copyID        string
-	copyCode      string
-	copyResultKey string
-	copyAttempt   uint64
-	Pending       string
-	Active        string
-	LastY, Width  float32
+	Scroll                   ui.ScrollState
+	Headings                 map[string]*ui.Handle
+	CodeCollapsed            map[string]*bool
+	copyID                   string
+	copyCode                 string
+	copyResultKey            string
+	copyAttempt              uint64
+	Pending                  string
+	Active                   string
+	LastY, Width             float32
+	moduleHeader             ui.Handle
+	moduleSections           []moduleSectionState
+	moduleLocale, moduleFont string
+}
+
+type moduleSectionState struct {
+	box, body                 ui.Handle
+	height                    float32
+	mounted, active, retained bool
 }
 
 type documentExampleOptions struct {
@@ -61,6 +71,32 @@ func (s *State) withModuleStage(page int, fn func()) {
 	s.Browser.ModuleStageOnly = true
 	defer func() { s.Browser.ModuleStageOnly = prevStage }()
 	s.withDocPage(page, fn)
+}
+
+func (s *State) documentStageActive() bool {
+	if s.Browser.ModuleStageOnly {
+		return s.Mode == "module" && !s.Browser.ModuleStageHidden
+	}
+	return s.Mode == ""
+}
+
+// stageClock removes time spent outside a replay's visible stage.
+type stageClock struct {
+	pausedAt time.Time
+	offset   time.Duration
+}
+
+func (clock *stageClock) now(now time.Time, active bool) time.Time {
+	if !active {
+		if clock.pausedAt.IsZero() {
+			clock.pausedAt = now
+		}
+		now = clock.pausedAt
+	} else if !clock.pausedAt.IsZero() {
+		clock.offset += now.Sub(clock.pausedAt)
+		clock.pausedAt = time.Time{}
+	}
+	return now.Add(-clock.offset)
 }
 
 func (s *State) documentStateFor(page int) *documentState {
@@ -252,8 +288,68 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	contentWidth := max(float32(0), width-2*pad)
 	p := theme.PaletteFor(c.Theme())
 
-	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(28, pad, 44).Gap(36).TrackScroll(&d.Scroll).Children(func() {
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
+	const topPad, gap, overscan = float32(28), float32(36), float32(200)
+	if len(d.moduleSections) != len(sections) {
+		d.moduleSections = make([]moduleSectionState, len(sections))
+	}
+	stableLayout := width == d.Width && c.Locale() == d.moduleLocale && c.Theme().Font == d.moduleFont
+	d.moduleLocale, d.moduleFont = c.Locale(), c.Theme().Font
+	headerHeight := d.moduleHeader.Bounds(c).H
+	if headerHeight <= 0 {
+		headerHeight = 56
+	}
+	start := topPad + headerHeight + gap
+	viewport := d.Scroll.Bounds(c)
+	viewportHeight := viewport.H
+	if viewportHeight <= 0 {
+		_, h := c.Size()
+		viewportHeight = max(1, h-browserToolbarHeight-44)
+	}
+	scrollY := d.Scroll.Y
+	pending := d.Pending
+	heightsChanged := false
+	for i := range d.moduleSections {
+		slot := &d.moduleSections[i]
+		height := slot.height
+		if !stableLayout {
+			height = 0
+		} else if slot.mounted {
+			if measured := slot.box.Bounds(c).H; measured > 0 {
+				height = measured
+			}
+		}
+		if height <= 0 {
+			height = estimatedModuleSectionHeight(entries[i])
+		}
+		heightsChanged = heightsChanged || height != slot.height
+		slot.height = height
+	}
+	// Bring a contents target into the window before building. Its native
+	// ScrollIntoView below aligns the heading using the committed layout.
+	if pending != "" {
+		y := start
+		for i, section := range sections {
+			if section.ID == pending {
+				scrollY = y
+				break
+			}
+			y += d.moduleSections[i].height + gap
+		}
+	}
+	end := start
+	for i := range d.moduleSections {
+		end += d.moduleSections[i].height + gap
+	}
+	scrollY = min(scrollY, max(0, end-gap+44-viewportHeight))
+	if pending != "" {
+		// MyGo can rebuild while closing the contents drawer before it
+		// commits ScrollIntoView. Keep the target in the incoming viewport.
+		d.Scroll.Y = scrollY
+	}
+	windowTop, windowBottom := scrollY-overscan, scrollY+viewportHeight+overscan
+
+	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(topPad, pad, 44).Gap(gap).TrackScroll(&d.Scroll).Children(func() {
+		ui.Column(c.Key("module-header")).Bind(&d.moduleHeader).FillWidth().Gap(6).Children(func() {
 			ui.Text(c, navigationText(c.Locale(), group)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
 				ui.Text(c, navigationText(c.Locale(), module)).FontSize(theme.FontTitle).FontWeight(600)
@@ -263,14 +359,41 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 			})
 		})
 
+		y := start
+		active := sections[0].ID
 		for i, section := range sections {
-			if i >= len(entries) {
-				break
+			entry, slot := entries[i], &d.moduleSections[i]
+			sectionTop := y
+			y += slot.height + gap
+			if sectionTop <= scrollY+40 || section.ID == d.Pending {
+				active = section.ID
 			}
-			entry := entries[i]
-			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(14).Children(func() {
-				row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Bind(d.heading(section.ID))
+			slot.retained = slot.retained || (moduleRetainsNativeState(entry) && slot.body.FocusWithin(c))
+			visible := section.ID == pending || (sectionTop <= windowBottom && sectionTop+slot.height >= windowTop)
+			inViewport := section.ID == pending || (sectionTop <= scrollY+viewportHeight && sectionTop+slot.height >= scrollY)
+			if slot.active && !inViewport {
+				s.pauseModulePlayback(entry, c.Now())
+			}
+			slot.mounted, slot.active = visible, inViewport
+
+			body := func() {
+				ui.Column(c.Key("module-body")).Bind(&slot.body).Hidden(!visible).FillWidth().Children(func() {
+					previous := s.Browser.ModuleStageHidden
+					s.Browser.ModuleStageHidden = !inViewport
+					defer func() { s.Browser.ModuleStageHidden = previous }()
+					section.Body(c, contentWidth)
+				})
+			}
+			container := ui.Column(c.Key(section.ID)).FillWidth().Gap(14).Bind(&slot.box)
+			if !visible {
+				container.Height(slot.height).Shrink(0)
+				if slot.retained {
+					container.Children(body)
+				}
+				continue
+			}
+			container.Children(func() {
+				row := ui.Row(c.Key("module-heading")).FillWidth().AlignItems(ui.Center).Gap(10).Wrap()
 				if d.Pending == section.ID {
 					row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
 					d.Pending = ""
@@ -294,11 +417,62 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 						Style:   uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small},
 					}).TextColor(p.Secondary).OnClick(func() { s.browserNavigate(entry.Index, "~") })
 				})
-				section.Body(c, contentWidth)
+				body()
 			})
 		}
+		if pending == "" && d.Scroll.MaxY > 0 && d.Scroll.Y >= d.Scroll.MaxY-1 {
+			active = sections[len(sections)-1].ID
+		}
+		d.Active = active
 	})
-	s.trackDocumentScroll(c, d, width, sections)
+	if heightsChanged || d.LastY != d.Scroll.Y || !stableLayout {
+		d.LastY, d.Width = d.Scroll.Y, width
+		c.After(0)
+	}
+}
+
+func estimatedModuleSectionHeight(entry CatalogEntry) float32 {
+	switch entry.Doc {
+	case "docs/components/code-editor.md", "docs/components/diff-viewer.md", "docs/components/markdown-reader.md":
+		return 440
+	}
+	return max(180, catalogPreviewHeight(entry)+100)
+}
+
+func moduleRetainsNativeState(entry CatalogEntry) bool {
+	switch entry.Doc {
+	case "docs/components/code-editor.md", "docs/components/diff-viewer.md", "docs/components/markdown-reader.md",
+		"docs/components/inline-edit.md", "docs/components/code-block.md", "docs/components/file-tree.md",
+		"docs/components/input.md", "docs/components/textarea.md", "docs/components/picker.md", "docs/components/tabs.md":
+		return true
+	}
+	return false
+}
+
+func (s *State) pauseModulePlayback(entry CatalogEntry, now time.Time) {
+	if d := s.toolCallModule; d != nil {
+		switch entry.ID {
+		case "tool-call":
+			d.overviewClock.now(now, false)
+		case "tool-call-story":
+			d.story.clock.now(now, false)
+			d.story.lastTick = time.Time{}
+		case "tool-call-groups":
+			d.group.clock.now(now, false)
+		case "tool-call-effects":
+			d.effects.clock.now(now, false)
+		}
+	}
+	if i := inlineEditIndex(entry.ID); i >= 0 {
+		if d := s.InlineEdits.Modules[i]; d != nil && d.Pending != nil {
+			d.Pending.Clock.now(now, false)
+		}
+	}
+	if i := markdownReaderIndex(entry.ID); i >= 0 {
+		if d := s.MarkdownReaders.Modules[i]; d != nil && d.Running && d.PausedAt.IsZero() {
+			d.PausedAt = now
+		}
+	}
 }
 
 func (s *State) activeContentsState() *documentState {

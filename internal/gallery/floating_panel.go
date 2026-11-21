@@ -761,7 +761,11 @@ floatingpanel.TextPanel(c, &model.Note, model.Source, floatingpanel.TextPanelOpt
     ConfirmUnchanged: true, // route blank submission through OnConfirm validation
     Actions: func() {
         button.Button(c, "Add checklist item", smallNeutral).OnClick(func() {
-            model.Note.ReplaceDraft(model.Source.ID, model.Note.Draft()+"- [ ] ")
+            draft := model.Note.Draft()
+            if draft != "" && !strings.HasSuffix(draft, "\n") {
+                draft += "\n"
+            }
+            model.Note.ReplaceDraft(model.Source.ID, draft+"- [ ] ")
         })
     },
     OnConfirm: model.AppendNote,

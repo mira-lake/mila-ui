@@ -31,34 +31,36 @@ type selectDemo struct {
 	code                      exampleCodeCache[selectCodeKey]
 }
 type selectFamily struct {
-	Forms, Previews  [11]selectDemo
-	TreeModule       selectDemo
-	TreeMultiModules [2]selectDemo
+	Forms, Previews [11]selectDemo
+	Modules         [11]*selectDemo
+}
+
+func newSelectDemo(index int, preview bool) selectDemo {
+	d := selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
+	switch {
+	case index == 8:
+		d.Single = ""
+	case index >= 9:
+		d.Multiple = []string{"guidelines", "research", "platform", "shared"}
+		d.Tree.SetExpanded("resources", true)
+		if preview {
+			d.Multiple = d.Multiple[:2]
+		} else {
+			d.Tree.SetExpanded("design", true)
+		}
+	}
+	return d
 }
 
 func newSelectFamily() selectFamily {
 	var f selectFamily
 	for i := range f.Forms {
-		f.Forms[i] = selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
-		f.Previews[i] = selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
+		f.Forms[i] = newSelectDemo(i, false)
+		f.Previews[i] = newSelectDemo(i, true)
 	}
-	for i := 9; i < 11; i++ {
-		f.Forms[i].Multiple = []string{"guidelines", "research", "platform", "shared"}
-		f.Previews[i].Multiple = []string{"guidelines", "research"}
-		f.Forms[i].Tree.SetExpanded("resources", true)
-		f.Forms[i].Tree.SetExpanded("design", true)
-		f.Previews[i].Tree.SetExpanded("resources", true)
-	}
-	for i := range f.TreeMultiModules {
-		d := &f.TreeMultiModules[i]
-		d.Multiple = []string{"guidelines", "research", "platform", "shared"}
-		d.Tree.SetExpanded("resources", true)
-		d.Tree.SetExpanded("design", true)
-	}
-	f.Forms[8].Single = ""
-	f.Previews[8].Single = ""
 	return f
 }
+
 func selectChoices(index int) []picker.SelectOption {
 	choices := []picker.SelectOption{{ID: "claude", Label: "Claude", Group: "Hosted"}, {ID: "openai", Label: "OpenAI", Group: "Hosted"}, {ID: "kimi", Label: "Kimi", Group: "Hosted"}, {ID: "qwen", Label: "Qwen", Group: "Local"}, {ID: "locked", Label: "Unavailable", Group: "Local", Disabled: true}}
 	if index != 3 {
@@ -140,11 +142,12 @@ func buildSelectCode(index int, d *selectDemo, language string) string {
 func (s *State) selectSections(index int) []documentSection {
 	d := &s.Selects.Forms[index]
 	if s.Browser.ModuleStageOnly {
-		if index == 8 {
-			d = &s.Selects.TreeModule
-		} else if index >= 9 {
-			d = &s.Selects.TreeMultiModules[index-9]
+		slot := &s.Selects.Modules[index]
+		if *slot == nil {
+			value := newSelectDemo(index, false)
+			*slot = &value
 		}
+		d = *slot
 	}
 	contractTitle := "selectContractTitle"
 	if index >= 8 {

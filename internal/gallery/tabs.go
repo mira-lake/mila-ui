@@ -59,7 +59,10 @@ type tabsDemo struct {
 	code                                        exampleCodeCache[tabsCodeKey]
 }
 
-type tabsFamily struct{ Forms, Previews [7]tabsDemo }
+type tabsFamily struct {
+	Forms, Previews [7]tabsDemo
+	Modules         [7]*tabsDemo
+}
 
 func defaultTabsKeys(index int) []string {
 	keys := []string{"Overview", "Plan", "Notes"}
@@ -272,6 +275,14 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 
 func (s *State) tabsSections(index int) []documentSection {
 	d := &s.Tabs.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		slot := &s.Tabs.Modules[index]
+		if *slot == nil {
+			value := newTabsDemo(index)
+			*slot = &value
+		}
+		d = *slot
+	}
 	return []documentSection{{ID: "usage", Title: tabsCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		s.documentExample(c, documentExampleOptions{ID: tabsIDs[index], Label: tabsCopy(c.Locale(), "Usage"), Code: tabsCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).Children(func() { renderTabs(c, index, d, false) })

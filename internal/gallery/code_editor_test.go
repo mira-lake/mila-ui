@@ -390,8 +390,13 @@ func TestCodeEditorDetailSaveReceiptStaysWithOriginalOwnerAfterModuleNavigation(
 		t.Fatal("missing original pending save")
 	}
 	token := detail.Pending.Token
-	tt.Click(navigationText("zh-Hans", "代码编辑器"))
+	mustClick(t, tt, navigationText("zh-Hans", "代码编辑器"))
+	s.activeContentsState().Pending = codeEditorIDs[10]
+	tt.Frame()
 	module := s.CodeEditors.Modules[10]
+	if module == nil {
+		t.Fatal("module save example did not mount")
+	}
 	tt.Advance(time.Second)
 	if detail.Document.Disk.Text != token.Text || detail.Document.Dirty() {
 		t.Fatal("original save did not settle while detail was hidden")

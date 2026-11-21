@@ -11,7 +11,7 @@ func TestRecapOpensCompleteNativeReceiptOnce(t *testing.T) {
 	m := inventoryMaterials["callHeadRecap"]
 	for _, reduced := range []bool{false, true} {
 		var r recapReplay
-		tt := ui.NewTesterWith(func(c *ui.Context) { r.render(c, 92, m, nil) }, 360, 460,
+		tt := ui.NewTesterWith(func(c *ui.Context) { r.render(c, 92, m, nil, toolReplayFrame{c.Now(), !c.WindowHidden()}) }, 360, 460,
 			ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 		tt.SetLocale("en")
 		label := "/recap " + m.recap.Summary + " Done 4.3 s"
@@ -43,7 +43,7 @@ func TestRecapRequiresAResultAndTreatsNextAsOptional(t *testing.T) {
 	m := inventoryMaterials["callHeadRecap"]
 	m.Status = "running"
 	var r recapReplay
-	tt := ui.NewTester(func(c *ui.Context) { r.render(c, 92, m, nil) }, 320, 320)
+	tt := ui.NewTester(func(c *ui.Context) { r.render(c, 92, m, nil, toolReplayFrame{c.Now(), !c.WindowHidden()}) }, 320, 320)
 	for _, phase := range []string{"starting", "running", "interrupted", "failed", "unknown"} {
 		m.Status = phase
 		tt.Frame()

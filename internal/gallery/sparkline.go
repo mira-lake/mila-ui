@@ -25,7 +25,7 @@ type sparklineFixtureKey struct {
 
 type sparklineCodeKey struct {
 	Language                                             string
-	Index, RangeIdx, DataState                           int
+	Index, RangeIdx, Step, DataState                     int
 	Area, IncludeZero, Missing, StaticRows, Reduced, Dis bool
 }
 
@@ -52,11 +52,11 @@ type sparklineDemo struct {
 	InspectedID, ActivatedID      string
 	Inspected, Activated          sparklineReceipt
 
-	primarySnap, secondarySnap, tertiarySnap       uichart.SparklineSnapshot
-	primaryChange, secondaryChange, tertiaryChange string
-	initialized                                    bool
-	fixtureKey                                     sparklineFixtureKey
-	code                                           exampleCodeCache[sparklineCodeKey]
+	primarySnap, secondarySnap, tertiarySnap, rowExample uichart.SparklineSnapshot
+	primaryChange, secondaryChange, tertiaryChange       string
+	initialized                                          bool
+	fixtureKey                                           sparklineFixtureKey
+	code                                                 exampleCodeCache[sparklineCodeKey]
 }
 
 type sparklineFamily struct {
@@ -305,6 +305,7 @@ func (d *sparklineDemo) prepare(index int) {
 		return
 	}
 	d.fixtureKey, d.initialized = key, true
+	d.ActivatedID, d.Activated = "", sparklineReceipt{}
 	if d.DataState == 3 {
 		d.InspectedID, d.Inspected = "", sparklineReceipt{}
 	}
@@ -347,7 +348,11 @@ func (d *sparklineDemo) prepare(index int) {
 				hour := 14 + ((seqStart+i)*5)/60
 				labels[i] = fmt.Sprintf("%02d:%02d", hour%24, minute)
 			}
-			_ = d.Rows[rIdx].Replace(sparklineSeriesPoints(vals, fmt.Sprintf("row%d", rIdx), seqStart, labels))
+			snapshot := sparklineSeriesPoints(vals, fmt.Sprintf("row%d", rIdx), seqStart, labels)
+			if rIdx == 0 {
+				d.rowExample = snapshot
+			}
+			_ = d.Rows[rIdx].Replace(snapshot)
 		}
 
 	case 2:
@@ -451,9 +456,9 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth fl
 	}
 	recordActivate := func(metricKey, unit string, signed bool, pts []uichart.SparklinePoint) func(string) {
 		return func(id string) {
-			d.ActivatedID = id
+			d.ActivatedID, d.Activated = "", sparklineReceipt{}
 			if r, ok := makeSparklineReceipt(metricKey, id, unit, signed, pts); ok {
-				d.Activated = r
+				d.ActivatedID, d.Activated = id, r
 			}
 		}
 	}
@@ -694,10 +699,12 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth fl
 }
 
 func (d *sparklineDemo) source(index int, language string) string {
+	d.prepare(index)
 	key := sparklineCodeKey{
 		Language:    language,
 		Index:       index,
 		RangeIdx:    d.RangeIdx,
+		Step:        d.Step,
 		DataState:   d.DataState,
 		Area:        d.Area,
 		IncludeZero: d.IncludeZero,
@@ -712,23 +719,11 @@ func (d *sparklineDemo) source(index int, language string) string {
 		b.WriteString("// 0 is a true baseline observation; math.NaN() marks a missing sample.\n")
 		b.WriteString("snapshot := chart.SparklineSnapshot{\n    Points: []chart.SparklinePoint{\n")
 
-		var sample uichart.SparklineSnapshot
-		switch index {
-		case 0:
-			sample, _ = sparklinePrimaryFixture(d.RangeIdx, 0, d.DataState, d.Missing)
-		case 1:
-			sample = sparklineSeriesPoints([]float64{48, 51, 49, 54, 57, 60, 64}, "row0", 0, []string{"14:00", "14:05", "14:10", "14:15", "14:20", "14:25", "14:30"})
-		case 2:
-			vals := []float64{112, 138, 126, 164, 88, 0, 148}
-			if d.Missing {
-				vals[4] = math.NaN()
-			}
-			sample = sparklineSeriesPoints(vals, "day", 0, []string{"11/08", "11/09", "11/10", "11/11", "11/12", "11/13", "11/14"})
+		sample := d.primarySnap
+		if index == 1 {
+			sample = d.rowExample
 		}
-
-		limit := min(8, len(sample.Points))
-		for i := range limit {
-			p := sample.Points[i]
+		for _, p := range sample.Points {
 			if math.IsNaN(p.Value) {
 				fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: math.NaN()},\n", p.ID, p.Label)
 			} else {
@@ -742,17 +737,17 @@ func (d *sparklineDemo) source(index int, language string) string {
 
 		switch index {
 		case 0:
-			fmt.Fprintf(&b, "    Label: %q, Change: \"+11.4%%\", Unit: \"tok/s\", Height: 54,\n", sparklineCopy(language, "MetricSpeed"))
+			fmt.Fprintf(&b, "    Label: %q, Change: %q, Unit: \"tok/s\", Height: 54,\n", sparklineCopy(language, "MetricSpeed"), d.primaryChange)
 			fmt.Fprintf(&b, "    Tone: chart.SparklineSuccess, Area: %t, IncludeZero: %t,\n", d.Area, d.IncludeZero)
 			fmt.Fprintf(&b, "    Disabled: %t, ReduceMotion: %t,\n", d.Disabled, d.Reduced)
 			b.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
 		case 1:
 			fmt.Fprintf(&b, "    Label: %q, Unit: \"tok/s\",\n", sparklineCopy(language, "Row0"))
 			fmt.Fprintf(&b, "    Inline: true, ShowValue: true, Width: 104, Height: 24, ReadoutWidth: 104,\n")
-			fmt.Fprintf(&b, "    Static: %t, Area: %t, Disabled: %t, ReduceMotion: %t,\n", d.StaticRows, d.Area, d.Disabled, d.Reduced)
+			fmt.Fprintf(&b, "    Static: %t, Area: %t, IncludeZero: %t, Disabled: %t, ReduceMotion: %t,\n", d.StaticRows, d.Area, d.IncludeZero, d.Disabled, d.Reduced)
 			b.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
 		case 2:
-			fmt.Fprintf(&b, "    Label: %q, Change: \"+8.5%%\", Unit: \"k tok\", Height: 56,\n", sparklineCopy(language, "BarDaily"))
+			fmt.Fprintf(&b, "    Label: %q, Change: %q, Unit: \"k tok\", Height: 56,\n", sparklineCopy(language, "BarDaily"), d.primaryChange)
 			fmt.Fprintf(&b, "    Kind: chart.SparklineBar, Tone: chart.SparklineAccent,\n")
 			fmt.Fprintf(&b, "    Disabled: %t, ReduceMotion: %t,\n", d.Disabled, d.Reduced)
 			b.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")

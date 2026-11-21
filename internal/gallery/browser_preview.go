@@ -596,7 +596,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		t := c.Theme()
 		locale := c.Locale()
 		cardStyle := prefs.selectedCardStyle()
-		nameWidth := narrativeToolNameWidth(c)
+		nameWidth := s.toolCall.story.nameWidth.measure(c)
 		bubbleBg := t.Surface
 		bubbleEdge := t.Text.Alpha(.08)
 		if !t.Dark {

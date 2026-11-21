@@ -148,13 +148,13 @@ func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) 
 	}
 }
 
-func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMaterial, prefs *toolCallIconSettings) {
+func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	q := m.question
-	now := c.Now()
+	now := frame.now
 	switch r.phase {
 	case questionPending, questionParked, questionQueued:
 		if r.canQueue(q, now) {
-			c.After(r.turnEndsAt.Sub(now))
+			frame.after(c, r.turnEndsAt.Sub(now))
 		} else if r.phase == questionQueued && r.turnEnded(now) {
 			r.phase, r.receipt = questionDelivered, "callAskNext"
 		}
@@ -188,7 +188,7 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 		o.Summary += " · " + strings.Join(strings.Fields(answer), " ")
 	}
 	o.Status = text(status)
-	o.Detail = func() { r.detail(c, q, answer) }
+	o.Detail = func() { r.detail(c, q, answer, now) }
 
 	card.ToolCall(c.Key(m.Event), &r.open, o)
 }

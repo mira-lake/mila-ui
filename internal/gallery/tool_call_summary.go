@@ -47,8 +47,8 @@ func (r *summaryReplay) appendDelta(delta summaryDelta) {
 	r.parts[delta.Part] += delta.Text
 }
 
-func (r *summaryReplay) render(c *ui.Context, width float32, prefs *toolCallIconSettings) {
-	now := c.Now()
+func (r *summaryReplay) render(c *ui.Context, width float32, prefs *toolCallIconSettings, frame toolReplayFrame) {
+	now := frame.now
 	if r.restart {
 		// Play from the first visible text, preserving the recorded intervals.
 		r.started = now.Add(-time.Duration(summaryStream.Deltas[0].AtMS) * time.Millisecond)
@@ -72,7 +72,7 @@ func (r *summaryReplay) render(c *ui.Context, width float32, prefs *toolCallIcon
 				r.applied++
 			}
 			item.Status, item.Summary = "inProgress", r.parts
-			c.After(next - elapsed)
+			frame.after(c, next-elapsed)
 		} else {
 			r.started = time.Time{}
 		}

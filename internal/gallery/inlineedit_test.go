@@ -28,7 +28,7 @@ func TestInlineEditFormsOwnersAndStreaming(t *testing.T) {
 			t.Fatal("draft escaped original owner")
 		}
 		tt := ui.NewTester(func(c *ui.Context) {
-			module.advance(c)
+			module.advance(c, true)
 			renderInlineEdit(c, module, false)
 		}, 820, 760)
 		tt.SetLocale("en")
@@ -47,7 +47,7 @@ func TestInlineEditStopDiscardsPendingAndResetKeepsOwner(t *testing.T) {
 	defer s.Close()
 	d := s.InlineEdits.owner(2, false, false, "en")
 	tt := ui.NewTester(func(c *ui.Context) {
-		d.advance(c)
+		d.advance(c, true)
 		renderInlineEdit(c, d, false)
 	}, 820, 760)
 	tt.SetLocale("en")

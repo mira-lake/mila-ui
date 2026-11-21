@@ -386,10 +386,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 	} else {
 		d = s.MarkdownReaders.form(i, false)
 	}
-	active := s.Mode == "" && s.Page == markdownReaderPage(i)
-	if module {
-		active = s.Mode == "module"
-	}
+	active := s.documentStageActive()
 	return []documentSection{{ID: "usage", Title: markdownCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		available := width - 2
 		if !module {

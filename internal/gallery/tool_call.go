@@ -14,11 +14,28 @@ import (
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
+type toolReplayFrame struct {
+	now    time.Time
+	active bool
+}
+
+func (frame toolReplayFrame) after(c *ui.Context, delay time.Duration) {
+	if frame.active {
+		c.After(delay)
+	}
+}
+
+func (clock *stageClock) toolFrame(c *ui.Context, active bool) toolReplayFrame {
+	active = active && !c.WindowHidden()
+	return toolReplayFrame{now: clock.now(c.Now(), active), active: active}
+}
+
 type toolCallDemo struct {
-	page         string
-	selectedCase string
-	replay       map[string]*sessionRowState
-	groups       map[string]*card.ToolGroupState
+	overviewClock stageClock
+	page          string
+	selectedCase  string
+	replay        map[string]*sessionRowState
+	groups        map[string]*card.ToolGroupState
 
 	dispatch        dispatchHost
 	commandApproval commandApprovalReplay
@@ -89,12 +106,13 @@ func (d *toolCallDemo) navigation(c *ui.Context) {
 	})
 }
 
-func (d *toolCallDemo) sections(locale string, jumpToCases func()) []documentSection {
+func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) []documentSection {
 	if d.page == "" {
 		d.page = "native"
 	}
 	sections := []documentSection{{ID: "invocation", Title: galleryText(locale, "callOverviewSection"),
 		Body: func(c *ui.Context, _ float32) {
+			d.overviewClock.toolFrame(c, active)
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 				d.navigation(c)
 				if d.page == "index" && jumpToCases != nil {
@@ -108,7 +126,7 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func()) []documentSec
 	if d.page == "index" {
 		return append(sections,
 			documentSection{ID: "index", Title: galleryText(locale, "callIndexRecords"), Body: func(c *ui.Context, _ float32) { d.renderInventory(c) }},
-			documentSection{ID: "cases", Title: galleryText(locale, "callSessionCases"), Body: func(c *ui.Context, _ float32) { d.renderCases(c) }},
+			documentSection{ID: "cases", Title: galleryText(locale, "callSessionCases"), Body: func(c *ui.Context, _ float32) { d.renderCases(c, active) }},
 		)
 	}
 	if r := d.dispatch.current(); d.page == "host" && r != nil && d.dispatch.Session == r.Envelope.TargetID {
@@ -131,17 +149,18 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func()) []documentSec
 					count++
 				}
 			}
+			frame := d.overviewClock.toolFrame(c, active)
 			d.renderCatalogGroup(c, "family/"+spec.title, spec.title, count, func() {
 				for _, h := range recordedToolHeads {
 					if int(h.section) != section {
 						continue
 					}
-					d.renderMaterial(c, h, width, true)
+					d.renderMaterial(c, h, width, true, frame)
 					if h.key == "callCommand" {
-						d.commandOutput.render(c, width, &d.iconSettings)
+						d.commandOutput.render(c, width, &d.iconSettings, frame)
 					}
 					if h.key == "callHeadApproach" {
-						d.summary.render(c, width, &d.iconSettings)
+						d.summary.render(c, width, &d.iconSettings, frame)
 					}
 				}
 			})
@@ -150,9 +169,11 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func()) []documentSec
 	return sections
 }
 
-func (d *toolCallDemo) render(c *ui.Context) {
+func (d *toolCallDemo) render(c *ui.Context) { d.renderStage(c, true) }
+
+func (d *toolCallDemo) renderStage(c *ui.Context, active bool) {
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(18).Children(func() {
-		for i, section := range d.sections(c.Locale(), nil) {
+		for i, section := range d.sections(c.Locale(), nil, active) {
 			ui.Column(c.Key(section.ID)).FillWidth().MinWidth(0).Gap(7).Children(func() {
 				if i > 0 && !section.HeadingInBody {
 					ui.Text(c, section.Title).Role(ui.RoleHeading).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
@@ -163,7 +184,7 @@ func (d *toolCallDemo) render(c *ui.Context) {
 	})
 }
 
-func (d *toolCallDemo) renderCases(c *ui.Context) {
+func (d *toolCallDemo) renderCases(c *ui.Context, active bool) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	if d.selectedCase == "" {
 		d.selectedCase = "session"
@@ -178,7 +199,7 @@ func (d *toolCallDemo) renderCases(c *ui.Context) {
 		case "directory":
 			d.renderSession(c.Key("directory"), directorySession)
 		case "practice":
-			d.renderExercise(c.Key("practice"))
+			d.renderExercise(c.Key("practice"), active)
 		default:
 			d.renderSession(c.Key("session"), menuSession)
 		}
@@ -207,7 +228,9 @@ func (d *toolCallDemo) renderCatalogGroup(c *ui.Context, key, title string, coun
 	}, "", rows)
 }
 
-func (d *toolCallDemo) renderExercise(c *ui.Context) {
+func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
+	frame := d.overviewClock.toolFrame(c, active)
+	now := frame.now
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	t := c.Theme()
 	var nameWidth float32
@@ -269,7 +292,6 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			history(3, "callCommand", "go test -fuzz=FuzzExportOrder -fuzztime=26h ./tests/export", icons.Terminal(), "command", 26*time.Hour+4*time.Minute+12*time.Second, "PASS · FuzzExportOrder")
 		})
 		renderExecution := func(record *toolCallRecord, key string) {
-			now := c.Now()
 			elapsed := now.Sub(record.started)
 			duration := toolCallExerciseShortRun
 			if record.kind == callCheck && !record.started.IsZero() {
@@ -289,17 +311,17 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			if running {
 				o.Busy, o.Failed, o.Status, o.Elapsed = true, false, text("callBusy"), toolCallElapsed(elapsed)
 				o.HideStatusText = true
-				c.After(100*time.Millisecond - elapsed%(100*time.Millisecond))
+				frame.after(c, 100*time.Millisecond-elapsed%(100*time.Millisecond))
 				if elapsed < 700*time.Millisecond {
 					result = "callStarting"
 					if record.kind == callCheck || record.kind == callFail {
 						o.Summary = "go test"
 					}
-					c.After(700*time.Millisecond - elapsed)
+					frame.after(c, 700*time.Millisecond-elapsed)
 				} else {
 					result = []string{"callCheckProgress", "callCheckProgress", "callWriteProgress"}[record.kind]
 				}
-				c.After(duration - elapsed)
+				frame.after(c, duration-elapsed)
 			}
 			o.Succeeded = !running && !o.Failed
 			o.Detail = func() {
@@ -386,7 +408,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 								record.expanded = false
 								if allow {
 									record.decision = "callApprovalAllowedOnce"
-									record.result = &toolCallRecord{kind: callWrite, started: c.Now()}
+									record.result = &toolCallRecord{kind: callWrite, started: now}
 								} else {
 									record.decision = "callDenied"
 								}
@@ -397,15 +419,13 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 					writeRunning := false
 					if record.result != nil {
 						summary = galleryText(c.Locale(), "callGroupCount", map[string]any{"count": 1})
-						remaining := record.result.started.Add(toolCallExerciseShortRun).Sub(c.Now())
+						remaining := record.result.started.Add(toolCallExerciseShortRun).Sub(now)
 						writeRunning = remaining > 0
 						label = "callDone"
 						if writeRunning {
 							label = "callBusy"
-							if !c.WindowHidden() {
-								// The approval group may close while its write is still running.
-								c.After(remaining)
-							}
+							// The approval group may close while its write is still running.
+							frame.after(c, remaining)
 						}
 					}
 					d.renderOverviewGroup(c, "practice/"+key, card.ToolCallOptions{
@@ -432,7 +452,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 					if i == callWrite {
 						d.events = append(d.events, &toolCallRecord{kind: callPermission, expanded: true})
 					} else {
-						d.events = append(d.events, &toolCallRecord{kind: i, started: c.Now()})
+						d.events = append(d.events, &toolCallRecord{kind: i, started: now})
 					}
 				})
 			}
@@ -446,22 +466,32 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 	})
 }
 
+func (s *State) toolCallOwner() *toolCallDemo {
+	if !s.Browser.ModuleStageOnly {
+		return &s.toolCall
+	}
+	if s.toolCallModule == nil {
+		s.toolCallModule = &toolCallDemo{}
+	}
+	return s.toolCallModule
+}
+
 func toolCallOverviewEntry() CatalogEntry {
-	entry := toolCallEntry(750, "tool-call", "callOverviewSection", func(s *State, c *ui.Context) { s.toolCall.render(c) })
+	entry := toolCallEntry(750, "tool-call", "callOverviewSection", func(s *State, c *ui.Context) { s.toolCallOwner().renderStage(c, s.documentStageActive()) })
 	preview := entry.sections
 	entry.sections = func(s *State) []documentSection {
 		if s.Browser.ModuleStageOnly {
 			return preview(s)
 		}
-		return s.toolCall.sections(s.locale, func() { s.documentState().Pending = "cases" })
+		return s.toolCall.sections(s.locale, func() { s.documentState().Pending = "cases" }, s.documentStageActive())
 	}
 	return entry
 }
 
 func toolCallSettingsEntry() CatalogEntry {
-	entry := toolCallEntry(755, "tool-call-icon-colors", "callIconSettingsTitle", func(s *State, c *ui.Context) { s.toolCall.iconSettings.render(c) })
+	entry := toolCallEntry(755, "tool-call-icon-colors", "callIconSettingsTitle", func(s *State, c *ui.Context) { s.toolCallOwner().iconSettings.render(c) })
 	entry.sections = func(s *State) []documentSection {
-		return []documentSection{{ID: "invocation", Title: galleryText(s.locale, "callIconSettingsTitle"), HeadingInBody: true, Body: func(c *ui.Context, _ float32) { s.toolCall.iconSettings.render(c) }}}
+		return []documentSection{{ID: "invocation", Title: galleryText(s.locale, "callIconSettingsTitle"), HeadingInBody: true, Body: func(c *ui.Context, _ float32) { s.toolCallOwner().iconSettings.render(c) }}}
 	}
 	return entry
 }

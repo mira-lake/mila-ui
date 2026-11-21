@@ -41,11 +41,11 @@ type compactionReplay struct {
 	restart bool
 }
 
-func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMaterial, row *sessionRowState, prefs *toolCallIconSettings) {
+func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMaterial, row *sessionRowState, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	const speed = 8
 	record := m.Compaction
 	duration := time.Duration(record.CompletedAtMs-record.StartedAtMs) * time.Millisecond
-	now := c.Now()
+	now := frame.now
 	if r.restart {
 		r.start, r.restart = now, false
 	}
@@ -54,9 +54,9 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 		elapsed = min(duration, now.Sub(r.start)*speed)
 		if elapsed >= duration {
 			r.start = time.Time{}
-		} else if !c.WindowHidden() {
+		} else {
 			// The clock ticks once per recorded second; the field paints independently.
-			c.After(min(time.Second-elapsed%time.Second, duration-elapsed) / speed)
+			frame.after(c, min(time.Second-elapsed%time.Second, duration-elapsed)/speed)
 		}
 	}
 	running := !r.start.IsZero()

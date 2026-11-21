@@ -24,7 +24,7 @@ func newStoryTester(t *testing.T, story *toolCallStoryDemo, prefs *toolCallIconS
 		palette.Font = galleryfont.Family
 		c.SetTheme(palette)
 		ui.Column(c).Fill().Background(palette.Background).Padding(16).Children(func() {
-			renderToolCallStory(c, story, prefs)
+			renderToolCallStory(c, story, prefs, true)
 		})
 	}, width, height, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: reduceMotion},
@@ -689,7 +689,7 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 	// Nil story and prefs receivers fall back safely without panicking.
 	nilTester := ui.NewTesterWith(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
-			renderToolCallStory(c, nil, nil)
+			renderToolCallStory(c, nil, nil, true)
 		})
 	}, 640, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	nilTester.SetLocale("zh-Hans")
