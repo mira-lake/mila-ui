@@ -2,6 +2,7 @@ package divider_test
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 
@@ -9,6 +10,44 @@ import (
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestDividerUsesSemanticRuleAndFilledSurface(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+				tok := theme.TokensForAppearance(app)
+				edge := tok.Border.Subtle
+				if highContrast {
+					edge = tok.Border.Base
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Column(c).Fill().Children(func() {
+						divider.Divider(c, divider.Options{})
+						divider.Divider(c, divider.Options{Variant: divider.Double})
+						divider.Divider(c, divider.Options{Variant: divider.Filled})
+						ui.Box(c).FillWidth().Height(1).Background(edge)
+						ui.Box(c).FillWidth().Height(3).BorderWidth(1, 0).BorderColor(edge)
+					})
+				}, 160, 40)
+				img := tt.Image()
+				if got, want := img.RGBAAt(80, 0), img.RGBAAt(80, 17); got != want {
+					t.Errorf("single rule = %v, want %v", got, want)
+				}
+				for _, y := range []int{1, 8} {
+					if got, want := img.RGBAAt(80, y), img.RGBAAt(80, 18); got != want {
+						t.Errorf("double rule at y=%d = %v, want %v", y, got, want)
+					}
+				}
+				face := tok.Surface.Base
+				if got, want := img.RGBAAt(80, 12), (color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}); got != want {
+					t.Errorf("filled strip = %v, want %v", got, want)
+				}
+			})
+		}
+	}
+}
 
 func TestPlainAndPopulatedSemantics(t *testing.T) {
 	for _, variant := range []divider.Variant{divider.Single, divider.Double, divider.Filled} {

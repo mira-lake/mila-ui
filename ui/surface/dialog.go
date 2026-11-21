@@ -56,25 +56,12 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	height := h - 2*min(12, h/4)
 	border := min(1, width/2, height/2)
 	innerWidth, innerHeight := width-2*border, height-2*border
-	t := c.Theme()
-	mode := theme.ModeOf(t)
-	highContrast := t.FocusRingWidth >= 3 || c.Preferences().HighContrast
-
-	scrim := ui.RGB(14, 13, 11).Alpha(0.22)
-	borderColor := theme.FloatingBorderColor(t)
-	if highContrast {
-		borderColor = t.Border
-	}
-	shadowY, shadowBlur, shadowSpread, shadowAlpha := float32(20), float32(48), float32(-8), float32(0.16)
-	switch mode {
-	case theme.AppearanceDark:
-		scrim = ui.RGB(14, 13, 11).Alpha(0.52)
-		borderColor = t.Border
-		shadowY, shadowBlur, shadowSpread, shadowAlpha = 24, 56, -8, 0.56
-	case theme.AppearanceBlack:
-		scrim = t.Background.Alpha(0.72)
-		borderColor = t.Border
-		shadowY, shadowBlur, shadowSpread, shadowAlpha = 24, 56, -8, 0.56
+	appearance := []*theme.Appearance{o.Appearance}
+	tok := overlayTokens(c, appearance)
+	highContrast := tok.HighContrast || c.Preferences().HighContrast
+	borderColor := tok.Border.Floating
+	if highContrast || tok.Mode == theme.AppearanceDark {
+		borderColor = tok.Border.Base
 	}
 
 	panel := ownedDialog(c, owner, open, open, func(back, panel ui.Element) {
@@ -88,17 +75,18 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			// Hold focus in the alert even when every action is disabled.
 			panel.Role(ui.RoleAlertDialog).TabStop(false)
 		}
-		back.Background(scrim)
-		styleOverlaySurface(panel, theme.OverlaySurfaceColor(t), []*theme.Appearance{o.Appearance}).
+		back.Background(tok.Surface.Scrim)
+		styleOverlaySurface(panel, tok, theme.OverlayColor(tok.Surface.Overlay, appearance)).
 			Column().Width(width).MaxHeight(height).MinWidth(0).
 			Label(o.Title).Description(o.Description).Radius(dialogRadius).
 			Border(border, borderColor).
-			Shadow(0, shadowY, shadowBlur, shadowSpread, ui.RGBA(0, 0, 0, shadowAlpha)).
 			Clip()
-		if mode == theme.AppearanceDark {
+		tok.Shadow.Modal.Apply(panel)
+		if tok.Mode == theme.AppearanceDark {
+			highlight := tok.Border.Hairline
 			panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				if r.W > dialogRadius*2 {
-					p.Line(r.X+dialogRadius, r.Y+1.5, r.X+r.W-dialogRadius, r.Y+1.5, 1, ui.RGBA(255, 255, 255, 0.06))
+					p.Line(r.X+dialogRadius, r.Y+1.5, r.X+r.W-dialogRadius, r.Y+1.5, 1, highlight)
 				}
 			})
 		}
@@ -130,9 +118,9 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	free -= 2 * headerGutter
 	headerGap := min(14, free/2)
 	showIcon := o.Icon != nil && free >= 36+2*headerGap
-	sepColor := t.Border.Alpha(0.45)
-	if mode == theme.AppearanceBlack || highContrast {
-		sepColor = t.Border
+	sepColor := tok.Border.Hairline
+	if tok.Mode == theme.AppearanceBlack || highContrast {
+		sepColor = tok.Border.Base
 	}
 
 	// MyGo records the opener when DialogBase returns. Build descendants after
@@ -158,32 +146,21 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 					if o.Description != "" {
 						tile.Margin(1, 0, 0, 0)
 					}
-					iconColor := theme.PaletteFor(t).Secondary
-					switch {
-					case alert && mode == theme.AppearanceBlack:
-						tile.Border(1, t.Danger)
-						iconColor = t.Danger
-					case alert:
-						edge := t.Danger.Alpha(0.28)
+					iconColor := tok.Text.Secondary
+					if alert {
+						danger := tok.Status.Danger
+						edge := danger.Border
 						if highContrast {
-							edge = t.Danger
+							edge = danger.Text
 						}
-						tile.Background(t.Danger.Alpha(0.12)).Border(1, edge)
-						iconColor = t.Danger
-					case mode == theme.AppearanceBlack:
-						tile.Border(1, t.Border)
-					case mode == theme.AppearanceDark:
-						edge := t.Border.Alpha(0.65)
-						if highContrast {
-							edge = t.Border
+						tile.Background(danger.Surface).Border(theme.BorderWidthBase, edge)
+						iconColor = danger.Mark
+					} else {
+						edge := tok.Border.Subtle
+						if tok.Mode == theme.AppearanceBlack || highContrast {
+							edge = tok.Border.Base
 						}
-						tile.Background(t.Text.Alpha(0.06)).Border(1, edge)
-					default:
-						edge := t.Border.Alpha(0.55)
-						if highContrast {
-							edge = t.Border
-						}
-						tile.Background(t.Surface).Border(1, edge)
+						tile.Background(tok.Surface.Base).Border(theme.BorderWidthBase, edge)
 					}
 					tile.Children(func() { ui.Icon(c, o.Icon).Size(18, 18).TextColor(iconColor) })
 				}
@@ -191,7 +168,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 					ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 						ui.Text(c, o.Title).FontSize(17).FontWeight(600).LineHeight(1.35)
 						if o.Description != "" {
-							ui.Text(c, o.Description).FontSize(13).TextColor(t.TextMuted).LineHeight(1.5)
+							ui.Text(c, o.Description).FontSize(13).TextColor(tok.Text.Muted).LineHeight(1.5)
 						}
 					})
 				}
@@ -213,13 +190,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 		if actions != nil {
 			c.Key("dialog-actions")
 			footer := ui.Scroll(c).Shrink(0).MaxHeight(min(height/2, max(0, innerHeight-headerHeight))).
-				BorderWidth(1, 0, 0, 0).BorderColor(sepColor)
-			switch mode {
-			case theme.AppearanceLight:
-				footer.Background(t.Surface.Alpha(0.55))
-			case theme.AppearanceDark:
-				footer.Background(ui.RGBA(0, 0, 0, 0.14))
-			}
+				BorderWidth(1, 0, 0, 0).BorderColor(sepColor).Background(tok.Surface.Subtle)
 			footer.Children(func() {
 				ui.Row(c).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(8).
 					Padding(13, gutter).Children(actions)

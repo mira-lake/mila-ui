@@ -2,6 +2,7 @@ package surface_test
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"testing"
 	"time"
@@ -533,6 +534,120 @@ func TestStyleFloatingUnifiedElevationAndOLEDBlack(t *testing.T) {
 			if below.R != 0 || below.G != 0 || below.B != 0 {
 				t.Fatalf("mode=black: unexpected shadow bleed below panel = %v", below)
 			}
+		}
+	}
+}
+
+func TestStyleFloatingRespectsOverlayMaterialAndClearsOLEDShadows(t *testing.T) {
+	page := ui.RGB(218, 119, 86)
+	pagePixel := color.RGBA{R: page.R, G: page.G, B: page.B, A: 255}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast, OverlayOpacity: .5})
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Box(c).Fill().Background(page).Padding(32).Children(func() {
+						panel := ui.Box(c).Size(120, 80).
+							Shadow(0, 0, 14, 8, ui.Hex("#ff0000")).
+							InsetShadow(0, 1, 0, 0, ui.Hex("#ff0000"))
+						surface.StyleFloating(c, panel, []*theme.Appearance{app})
+					})
+				}, 200, 160)
+				img := tt.Image()
+				face := img.RGBAAt(90, 70)
+				if mode == theme.AppearanceBlack {
+					black := color.RGBA{A: 255}
+					if top := img.RGBAAt(90, 32); face != black || top != black {
+						t.Errorf("OLED face = %v, top = %v, want %v", face, top, black)
+					}
+					if got := img.RGBAAt(90, 119); got != pagePixel {
+						t.Errorf("OLED shadow outside the panel = %v, want backdrop %v", got, pagePixel)
+					}
+					return
+				}
+				if got := img.RGBAAt(90, 119); got == pagePixel {
+					t.Error("Light/Dark floating panel did not cast an elevation shadow")
+				}
+				tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+				tint := app.Overlay
+				want := color.RGBA{R: tint.R, G: tint.G, B: tint.B, A: 255}
+				if got := tt.Image().RGBAAt(90, 70); got != want || face == got {
+					t.Errorf("translucent face = %v, with ReduceTransparency = %v, want %v", face, got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestOLEDCardUsesBlackCanvasWithCustomThemeSurface(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	app.Theme.Surface = ui.Hex("#272725")
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Row(c).Fill().Background(ui.Hex("#ffffff")).Padding(16).Gap(16).Children(func() {
+			surface.Card(c, surface.CardInfo).Size(80, 80)
+			surface.Card(c, surface.CardQuestion).Size(80, 80)
+		})
+	}, 208, 112)
+	img := tt.Image()
+	for _, x := range []int{56, 152} {
+		if got := img.RGBAAt(x, 56); got != (color.RGBA{A: 255}) {
+			t.Errorf("OLED card face at x=%d = %v, want opaque black", x, got)
+		}
+		if got := img.RGBAAt(x, 100); got != (color.RGBA{R: 255, G: 255, B: 255, A: 255}) {
+			t.Errorf("OLED card shadow at x=%d = %v, want white backdrop", x, got)
+		}
+	}
+}
+
+func TestModalSurfacesUseSemanticScrimAndOLEDMaterial(t *testing.T) {
+	panels := []struct {
+		name  string
+		build func(*ui.Context, *bool, *theme.Appearance)
+	}{
+		{"Surface", func(c *ui.Context, open *bool, app *theme.Appearance) {
+			surface.Surface(c, open, surface.SurfaceOptions{Label: "Panel", Appearance: app}, nil, nil, nil, nil)
+		}},
+		{"Dialog", func(c *ui.Context, open *bool, app *theme.Appearance) {
+			surface.Dialog(c, open, surface.DialogOptions{Title: "Panel", Appearance: app}, func() { ui.Box(c).Height(160) }, nil, nil)
+		}},
+		{"Drawer", func(c *ui.Context, open *bool, app *theme.Appearance) {
+			surface.Drawer(c, open, surface.DrawerOptions{Title: "Panel", Appearance: app}, nil, nil, nil)
+		}},
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5})
+		for _, panel := range panels {
+			t.Run(string(mode)+"/"+panel.name, func(t *testing.T) {
+				open := true
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Box(c).Fill().Background(ui.Hex("#ffffff"))
+					panel.build(c, &open, app)
+				}, 960, 540)
+				tt.Advance(time.Second)
+				info, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
+				if !ok {
+					t.Fatal("missing modal")
+				}
+				img := tt.Image()
+				scrim := theme.TokensForAppearance(app).Surface.Scrim
+				level := 255 - scrim.A
+				want := color.RGBA{R: level, G: level, B: level, A: 255}
+				if got := img.RGBAAt(8, 8); got != want {
+					t.Errorf("scrim over white = %v, want %v", got, want)
+				}
+				if mode == theme.AppearanceBlack {
+					b := info.Bounds
+					if got := img.RGBAAt(int(b.X+b.W/2), int(b.Y+b.H*3/4)); got != (color.RGBA{A: 255}) {
+						t.Errorf("OLED modal face = %v, want opaque black", got)
+					}
+					if got := img.RGBAAt(int(b.X)-6, int(b.Y+b.H/2)); got != want {
+						t.Errorf("OLED modal shadow over scrim = %v, want %v", got, want)
+					}
+				}
+			})
 		}
 	}
 }

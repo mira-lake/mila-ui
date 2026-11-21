@@ -58,8 +58,11 @@ type Options struct {
 // an element valid only for the current build. Use ui.Divider for a plain
 // orientation-adaptive native rule or a vertical toolbar separator.
 func Divider(c *ui.Context, o Options) ui.Element {
-	t := c.Theme()
-	edge := theme.ScaleAlpha(t.Border, .65)
+	tok := theme.TokensFor(c.Theme())
+	edge := tok.Border.Subtle
+	if tok.HighContrast {
+		edge = tok.Border.Base
+	}
 	variant := o.Variant
 	if variant > Filled {
 		variant = Single
@@ -80,13 +83,13 @@ func Divider(c *ui.Context, o Options) ui.Element {
 	}
 	switch variant {
 	case Double:
-		row.BorderWidth(1, 0).BorderColor(edge)
+		row.BorderWidth(theme.BorderWidthBase, 0).BorderColor(edge)
 	case Filled:
-		row.Background(t.Surface).Radius(theme.SpaceMicro)
+		row.Background(tok.Surface.Base).Radius(theme.RadiusSmall)
 	}
 	if !populated {
 		if variant == Single {
-			return row.Height(1).Background(edge)
+			return row.Height(theme.BorderWidthBase).Background(edge)
 		}
 		return row.Height(8)
 	}
@@ -111,7 +114,7 @@ func Divider(c *ui.Context, o Options) ui.Element {
 				e.Width(16).Basis(16).Grow(0).Shrink(1)
 			}
 			if variant == Single {
-				e.Height(1).Background(edge)
+				e.Height(theme.BorderWidthBase).Background(edge)
 			}
 		}
 		if variant != Single {
@@ -132,7 +135,7 @@ func Divider(c *ui.Context, o Options) ui.Element {
 		}
 		c.Key("content")
 		ui.Row(c).MinWidth(0).Shrink(1).Gap(theme.SpaceInline).AlignItems(ui.Center).
-			FontSize(theme.FontCaption).TextColor(t.TextMuted).Children(func() {
+			FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Children(func() {
 			if o.Content != nil {
 				o.Content()
 			} else {

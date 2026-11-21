@@ -2,6 +2,7 @@ package hovercard_test
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
@@ -1080,12 +1081,22 @@ func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T
 }
 
 func TestMountedPreviewKeepsOpaqueFaceAndNormalFade(t *testing.T) {
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5})
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight, HighContrast: true},
+		{Mode: theme.AppearanceDark, HighContrast: true},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/highContrast=%t", options.Mode, options.HighContrast), func(t *testing.T) {
+			options.OverlayOpacity = .5
+			app := theme.NewAppearance(options)
+			tok := theme.TokensForAppearance(app)
+			backdrop := color.RGBA{R: 95, G: 126, B: 152, A: 255}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Background(ui.RGB(95, 126, 152)).Padding(24).Children(func() {
+				ui.Column(c).Fill().Background(ui.RGB(backdrop.R, backdrop.G, backdrop.B)).Padding(24).Children(func() {
 					anchor := ui.Button(c.Key("ref"), "reference")
 					hovercard.HoverCard(c, anchor, hovercard.Options{OpenDelay: -1, Appearance: app, Label: "Preview"},
 						func() { ui.Box(c).Size(80, 40) })
@@ -1098,17 +1109,35 @@ func TestMountedPreviewKeepsOpaqueFaceAndNormalFade(t *testing.T) {
 				t.Fatal("missing preview")
 			}
 			x, y := int(panel.Bounds.X+panel.Bounds.W/2), int(panel.Bounds.Y+panel.Bounds.H/2)
-			face := tt.Image().RGBAAt(x, y)
-			want := app.Overlay
-			if face.R != want.R || face.G != want.G || face.B != want.B || face.A != 255 {
-				t.Fatalf("opaque face = %v, want RGB of %v", face, want)
+			img := tt.Image()
+			face := img.RGBAAt(x, y)
+			overlay := tok.Surface.Overlay
+			want := color.RGBA{R: overlay.R, G: overlay.G, B: overlay.B, A: 255}
+			outside := img.RGBAAt(x, int(panel.Bounds.Y+panel.Bounds.H)+6)
+			if options.Mode == theme.AppearanceBlack {
+				want = color.RGBA{A: 255}
+				if outside != backdrop {
+					t.Errorf("OLED shadow outside preview = %v, want backdrop %v", outside, backdrop)
+				}
+			} else if outside == backdrop {
+				t.Error("Light/Dark preview did not cast an elevation shadow")
+			}
+			if face != want {
+				t.Fatalf("opaque face = %v, want %v", face, want)
+			}
+			if options.HighContrast {
+				edge := tok.Border.Base
+				want := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}
+				if got := img.RGBAAt(int(panel.Bounds.X), y); got != want {
+					t.Errorf("high-contrast perimeter = %v, want %v", got, want)
+				}
 			}
 			tt.Move(490, 310)
 			tt.Advance(hovercard.DefaultCloseDelay + 55*time.Millisecond)
 			fading := tt.Image().RGBAAt(x, y)
 			tt.Advance(120 * time.Millisecond)
 			page := tt.Image().RGBAAt(x, y)
-			if fading == face || fading == page || page.R != 95 || page.G != 126 || page.B != 152 {
+			if fading == face || fading == page || page != backdrop {
 				t.Fatalf("mounted exit: face=%v fading=%v page=%v", face, fading, page)
 			}
 		})

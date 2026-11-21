@@ -27,8 +27,9 @@ var panelRestore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/sv
 // opens the full text for pointer and keyboard users. Actions precede expand/close.
 // Actions are built now; do not retain Elements or Parts in a callback.
 func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	return ui.Row(c).Height(44).Shrink(0).Padding(0, 12).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border).Children(func() {
+		BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Base).Children(func() {
 		c.Key("panel-title")
 		title := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(32).Justify(ui.Start).
 			Label(i18n.Text(c, "panelFullTitle", map[string]any{"title": o.Title}))
@@ -38,7 +39,7 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 			OnClick(func() { *show = !*show })
 		Popover(c, title, show, func() { ui.Text(c, o.Title).Selectable() }).Role(ui.RoleDialog).Label(o.Title)
 		if o.Status != "" {
-			ui.Text(c, o.Status).FontSize(theme.FontCaption).TextColor(theme.Colors(c.Theme().Dark).Secondary).SingleLine().MaxWidth(90)
+			ui.Text(c, o.Status).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).SingleLine().MaxWidth(90)
 		}
 		if o.Actions != nil {
 			o.Actions()
@@ -72,17 +73,6 @@ const (
 	popoverBorder   = 1
 )
 
-func popoverBorderColor(t *ui.Theme) ui.Color {
-	switch theme.ModeOf(t) {
-	case theme.AppearanceBlack:
-		return theme.FloatingBorderColor(t)
-	case theme.AppearanceDark:
-		return t.Border.Mix(ui.RGB(255, 255, 255), 0.08)
-	default:
-		return t.Border.Alpha(0.82)
-	}
-}
-
 // StylePopover styles a native PopoverBase panel as a surface. Size the panel
 // for the available room and build a ui.Scroll child for long content.
 func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearance) ui.Element {
@@ -95,9 +85,14 @@ func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearan
 }
 
 func stylePopover(c *ui.Context, panel ui.Element, appearance []*theme.Appearance, edge, border float32) ui.Element {
-	return StyleFloating(c, panel, appearance).Column().MinWidth(0).
+	tok := overlayTokens(c, appearance)
+	borderColor := tok.Border.Floating
+	if tok.HighContrast {
+		borderColor = tok.Border.Base
+	}
+	return styleFloating(panel, tok, appearance).Column().MinWidth(0).
 		AttachEdgeMargin(edge).Margin(popoverGap, 0, 0, 0).Radius(theme.RadiusPanel).
-		Border(border, popoverBorderColor(c.Theme()))
+		Border(border, borderColor)
 }
 
 func popoverMargin(w, h float32) float32 {
@@ -190,8 +185,10 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 		return ui.Element{}
 	}
 	w, h := c.Size()
+	appearance := []*theme.Appearance{o.Appearance}
+	tok := overlayTokens(c, appearance)
 	panel := ownedDialog(c, owner, nil, open, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, .4))
+		back.Background(tok.Surface.Scrim)
 		pw, ph := min(float32(560), max(0, w-24)), min(float32(620), max(0, h-24))
 		full := o.Expanded || (o.Drawer && w < 720)
 		if o.Drawer {
@@ -201,12 +198,15 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 		if full {
 			pw, ph = w, h
 		}
-		styleOverlaySurface(panel, panelSurfaceColor(c.Theme()), []*theme.Appearance{o.Appearance}).Column().Size(pw, ph).MinWidth(0).Label(o.Label).Border(min(1, pw/2, ph/2), c.Theme().Border).Radius(theme.RadiusPanel)
+		styleOverlaySurface(panel, tok, theme.OverlayColor(tok.Surface.Canvas, appearance)).
+			Column().Size(pw, ph).MinWidth(0).Label(o.Label).
+			Border(min(theme.BorderWidthBase, pw/2, ph/2), tok.Border.Base).Radius(theme.RadiusPanel)
+		tok.Shadow.None.Apply(panel)
 		if o.Drawer || full {
 			panel.Radius(0)
 		}
 		if o.Drawer {
-			styleDrawerEdge(c.Theme(), panel, DrawerRight, pw < w)
+			styleDrawerEdge(tok, panel, DrawerRight, pw < w)
 		}
 	})
 	// DialogBase records the opener before an AutoFocus descendant is built.
@@ -217,7 +217,7 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 		c.Key("surface-body")
 		ui.Scroll(c).TrackScroll(scroll).Grow(1).MinHeight(0).Padding(20).Gap(theme.SpaceControl).Children(body)
 		if footer != nil {
-			ui.Column(c).Shrink(0).Padding(12, 20).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(footer)
+			ui.Column(c).Shrink(0).Padding(12, 20).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(footer)
 		}
 	})
 }
@@ -251,11 +251,16 @@ func Card(c *ui.Context, kind CardKind) ui.Element {
 	case CardRequest, CardQuestion:
 		padding = 20
 	}
-	e := ui.Column(c).Gap(theme.SpaceControl).Padding(padding).Radius(theme.RadiusPanel).Background(c.Theme().Surface)
+	tok := theme.TokensFor(c.Theme())
+	e := ui.Column(c).Gap(theme.SpaceControl).Padding(padding).Radius(theme.RadiusPanel).Background(tok.Surface.Base)
 	if kind != CardQuestion {
-		e.Border(1, c.Theme().Border)
+		edge := tok.Border.Subtle
+		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+			edge = tok.Border.Base
+		}
+		e.Border(theme.BorderWidthBase, edge)
 	}
-	return e
+	return tok.Shadow.None.Apply(e)
 }
 
 // PopoverPlacement selects the preferred anchor alignment for PopoverWith.
@@ -394,13 +399,14 @@ func popoverWidth(w float32, r ui.Rect, o PopoverOptions, edge float32) float32 
 	return min(width, avail)
 }
 
-// Frost translucent overlay backgrounds without blurring the child controls.
-// This official material has both software and GPU renderer implementations.
-func panelSurfaceColor(t *ui.Theme) ui.Color {
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		return theme.OverlaySurfaceColor(t)
+func overlayTokens(c *ui.Context, appearances []*theme.Appearance) theme.Tokens {
+	t := c.Theme()
+	// An overlay-only override leaves the surrounding native theme in charge
+	// of mode and contrast. An adopted appearance carries both explicitly.
+	if len(appearances) > 0 && appearances[0] != nil && appearances[0].Theme == t {
+		return theme.TokensForAppearance(appearances[0])
 	}
-	return t.Background
+	return theme.TokensFor(t)
 }
 
 type tintedBlur struct {
@@ -411,7 +417,9 @@ type tintedBlur struct {
 // PaintMaterial paints the backdrop blur and composites tint over box.
 func (m tintedBlur) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	if p.Preferences().ReduceTransparency {
-		p.FillRadii(box, radii, ui.RGB(m.tint.R, m.tint.G, m.tint.B))
+		opaque := m.tint
+		opaque.A = 255
+		p.FillRadii(box, radii, opaque)
 		return
 	}
 	glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
@@ -420,34 +428,29 @@ func (m tintedBlur) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) 
 	}
 }
 
-func styleOverlaySurface(panel ui.Element, fallback ui.Color, appearance []*theme.Appearance) ui.Element {
-	color := theme.OverlayColor(fallback, appearance)
-	if color.A < 255 {
-		panel.Material(tintedBlur{radius: 12, tint: color})
-	} else {
-		panel.Background(color)
+func styleOverlaySurface(panel ui.Element, tok theme.Tokens, color ui.Color) ui.Element {
+	if tok.Mode == theme.AppearanceBlack {
+		return panel.Background(tok.Surface.Canvas)
 	}
-	return panel
+	if color.A < 255 {
+		return panel.Material(tintedBlur{radius: 12, tint: color})
+	}
+	return panel.Background(color)
 }
 
 // StyleFloating applies shared floating material and elevation to this build's
-// panel. Light mode layers a subtle contact shadow with an ambient drop shadow;
-// dark mode adds a 1-DIP top inner highlight with a deep ambient shadow; OLED
-// black stays shadow-free and relies on its perimeter border. Appearance
-// overrides control translucency; placement and content remain with the caller.
+// panel. Dark mode adds a 1-DIP top inner highlight; OLED black stays opaque
+// and shadow-free. Appearance overrides control Light and Dark translucency.
+// Border, radius, placement, and content remain with the caller.
 func StyleFloating(c *ui.Context, panel ui.Element, appearance []*theme.Appearance) ui.Element {
-	t := c.Theme()
-	styleOverlaySurface(panel, theme.OverlaySurfaceColor(t), appearance)
-	switch theme.ModeOf(t) {
-	case theme.AppearanceBlack:
-		return panel.NoShadow()
-	case theme.AppearanceDark:
-		return panel.
-			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.05)).
-			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, 0.34))
-	default:
-		return panel.
-			Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, 0.04)).
-			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, 0.09))
+	return styleFloating(panel, overlayTokens(c, appearance), appearance)
+}
+
+func styleFloating(panel ui.Element, tok theme.Tokens, appearance []*theme.Appearance) ui.Element {
+	styleOverlaySurface(panel, tok, theme.OverlayColor(tok.Surface.Overlay, appearance))
+	tok.Shadow.Floating.Apply(panel)
+	if tok.Mode == theme.AppearanceDark {
+		panel.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
 	}
+	return panel
 }

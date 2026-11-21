@@ -88,13 +88,16 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 
 	// DialogBase builds in the shared overlay root. Use a stable key there too,
 	// so another overlay appearing or leaving cannot change this modal's focus.
+	appearance := []*theme.Appearance{o.Appearance}
+	tok := overlayTokens(c, appearance)
 	present := true
 	panel := ownedDialog(c, anchor, open, &present, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, .4*progress)).Justify(ui.Start).AlignItems(align)
-		styleOverlaySurface(panel, panelSurfaceColor(c.Theme()), []*theme.Appearance{o.Appearance}).
+		back.Background(tok.Surface.Scrim.Alpha(progress)).Justify(ui.Start).AlignItems(align)
+		styleOverlaySurface(panel, tok, theme.OverlayColor(tok.Surface.Canvas, appearance)).
 			Column().Size(width, h).MinWidth(0).Label(o.Title).Description(o.Description).
 			Translate(sign*width*(1-progress), 0)
-		styleDrawerEdge(c.Theme(), panel, o.Side, width < w)
+		tok.Shadow.None.Apply(panel)
+		styleDrawerEdge(tok, panel, o.Side, width < w)
 	})
 	if panel.Dismissed() {
 		*open = false
@@ -116,11 +119,11 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 	return panel.Children(func() {
 		ui.Row(c).Shrink(0).MaxHeight(headerHeight).Clip().
 			Padding(min(18, headerPad), gutter, min(14, headerPad), gutter).Gap(min(12, room)).AlignItems(ui.Start).
-			BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border).Children(func() {
+			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Base).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 				ui.Text(c, o.Title).FontSize(theme.FontSection).FontWeight(600).MaxHeight(max(28, h*.2)).Clip()
 				if o.Description != "" {
-					ui.Text(c, o.Description).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).MaxHeight(h * .15).Clip()
+					ui.Text(c, o.Description).FontSize(theme.FontBody).TextColor(tok.Text.Muted).MaxHeight(h * .15).Clip()
 				}
 			})
 			c.Key("drawer-close")
@@ -134,7 +137,7 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 		if actions != nil {
 			footerPad := max(0, (footerHeight-33)/2)
 			c.Key("drawer-actions")
-			ui.Scroll(c).Shrink(0).MaxHeight(footerHeight).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+			ui.Scroll(c).Shrink(0).MaxHeight(footerHeight).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
 				ui.Row(c).Wrap().Justify(ui.End).Gap(8).
 					Padding(min(12, footerPad), gutter, min(16, footerPad), gutter).Children(actions)
 			})
@@ -143,13 +146,13 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 }
 
 // A black drawer needs a seam only where the underlying page remains visible.
-func styleDrawerEdge(t *ui.Theme, panel ui.Element, side DrawerSide, partial bool) {
-	if theme.ModeOf(t) != theme.AppearanceBlack {
+func styleDrawerEdge(tok theme.Tokens, panel ui.Element, side DrawerSide, partial bool) {
+	if tok.Mode != theme.AppearanceBlack {
 		return
 	}
 	panel.BorderWidth(0)
 	if partial {
-		panel.BorderColor(t.Border)
+		panel.BorderColor(tok.Border.Base)
 		if side == DrawerLeft {
 			panel.BorderEndWidth(1)
 		} else {

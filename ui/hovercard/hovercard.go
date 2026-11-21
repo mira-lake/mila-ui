@@ -528,20 +528,26 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		}
 
 		t := c.Theme()
-		rawBg := theme.OverlayColor(theme.OverlaySurfaceColor(t), []*theme.Appearance{o.Appearance})
-		cardBg := ui.RGB(rawBg.R, rawBg.G, rawBg.B)
-		surface.StyleFloating(c, panel, nil)
-		panel.Background(cardBg).
+		var tok theme.Tokens
+		if o.Appearance != nil && o.Appearance.Theme == t {
+			tok = theme.TokensForAppearance(o.Appearance)
+		} else {
+			tok = theme.TokensFor(t)
+		}
+		face := tok.Surface.Canvas
+		if tok.Mode != theme.AppearanceBlack {
+			face = theme.OverlayColor(tok.Surface.Overlay, []*theme.Appearance{o.Appearance})
+			// A preview's reading surface stays opaque over the page behind it.
+			face.A = 255
+		}
+		border := tok.Border.Floating
+		if tok.HighContrast {
+			border = tok.Border.Base
+		}
+		surface.StyleFloating(c, panel, nil).Background(face).
+			Border(theme.BorderWidthBase, border).
 			Radius(theme.RadiusPanel).
 			Clip()
-		switch theme.ModeOf(t) {
-		case theme.AppearanceBlack:
-			panel.Border(1, theme.FloatingBorderColor(t))
-		case theme.AppearanceDark:
-			panel.Border(1, t.Border.Mix(ui.RGB(255, 255, 255), 0.08))
-		default:
-			panel.Border(1, t.Border.Alpha(0.82))
-		}
 
 		exitDur, warmExit := coldExitDuration, 90*time.Millisecond
 		if o.Scope != nil && o.Scope.hasPendingOther(st.token) {
