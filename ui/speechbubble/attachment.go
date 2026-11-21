@@ -32,38 +32,37 @@ type AttachmentOptions struct {
 // an image viewer needs an activation origin. Loading, retries and file I/O
 // remain host-owned; they may update Metadata and OnOpen without changing keys.
 func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	var card ui.Element
 	if o.OnOpen != nil {
-		card = ui.ButtonBase(c).Disabled(o.Disabled).OnClick(o.OnOpen)
+		card = ui.ButtonBase(c).Disabled(o.Disabled).DimDisabled(false).OnClick(o.OnOpen)
 	} else {
 		card = ui.Row(c).Role(ui.RoleGroup)
 	}
 	card.FillWidth().MinWidth(0).Height(66).Shrink(0).Padding(12).
 		Gap(12).AlignItems(ui.Center).Radius(16).Label(o.Name).Description(o.Metadata)
-	bg := t.Background.Mix(t.Surface, .35)
-	border := t.Border.Mix(bg, .65)
-	if o.OnOpen != nil && !o.Disabled {
-		card.Cursor(ui.CursorPointer)
-		if card.Pressed() {
-			bg, border = t.SurfacePressed, t.Accent.Alpha(.4)
-		} else if card.Hovered() {
-			bg, border = t.SurfaceHover, t.Border
+	bg, border := tok.Surface.Subtle, tok.Border.Subtle
+	if o.OnOpen != nil {
+		tok.ConfigureFocusRing(card, false)
+		if o.Disabled {
+			bg, border = tok.Disabled.Surface, tok.Disabled.Border
+		} else {
+			card.Cursor(ui.CursorPointer)
+			border = tok.Border.Control
+			switch {
+			case card.Pressed():
+				bg, border = tok.Action.SecondaryPressed, tok.Action.SecondaryBorderPressed
+			case card.Hovered():
+				bg, border = tok.Action.SecondaryHover, tok.Action.SecondaryBorderHover
+			}
 		}
 	}
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		card.FocusRingColor(t.TextMuted)
-		bg, border = t.Background, t.Border
-		if o.OnOpen != nil && !o.Disabled && (card.Hovered() || card.Focused() || card.Pressed()) {
-			border = t.TextMuted
-		}
+	if tok.Mode == theme.AppearanceBlack {
+		bg = tok.Surface.Base
 	}
 	card.Background(bg).Border(1, border)
-	if o.OnOpen != nil && o.Disabled {
-		card.Opacity(.55)
-	}
-	if !t.Dark {
-		card.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, .04))
+	if tok.Mode == theme.AppearanceLight {
+		tok.Shadow.Subtle.Apply(card)
 	}
 	if !c.Preferences().ReduceMotion {
 		card.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
@@ -72,25 +71,25 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 		if o.Image != nil {
 			ui.Image(c, o.Image).Size(40, 40).Shrink(0).Fit(ui.Cover).Radius(6).AccessHidden(true)
 		} else {
-			glyph, color, format := icons.File(), t.Warning, ""
+			glyph, tone, format := icons.File(), tok.Accent.Amber, ""
 			switch strings.ToLower(path.Ext(o.Name)) {
 			case ".pdf":
-				glyph, color, format = icons.FileText(), t.Danger, "PDF"
+				glyph, tone, format = icons.FileText(), tok.Accent.Rose, "PDF"
 			case ".doc", ".docx", ".txt", ".md", ".rtf", ".odt":
-				glyph, color = icons.FileText(), t.Accent
+				glyph, tone = icons.FileText(), tok.Accent.Blue
 			case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".heic":
-				glyph, color = icons.FileImage(), t.Accent.Mix(t.Danger, .45)
+				glyph, tone = icons.FileImage(), tok.Accent.Purple
 			case ".json", ".csv", ".xls", ".xlsx":
-				glyph, color = icons.FileCode(), t.Success
+				glyph, tone = icons.FileCode(), tok.Accent.Green
 			case ".zip", ".tar", ".gz", ".7z":
 				glyph = icons.FileArchive()
 			}
-			tileBg := color.Alpha(.10)
-			if theme.ModeOf(t) == theme.AppearanceBlack {
-				tileBg = t.Background
+			ink := tone.Text
+			if card.IsDisabled() {
+				ink = tok.Disabled.Icon
 			}
 			ui.Column(c).Size(40, 40).Shrink(0).Radius(6).Center().Gap(2).
-				Background(tileBg).TextColor(color).AccessHidden(true).Children(func() {
+				Background(tone.Surface).TextColor(ink).AccessHidden(true).Children(func() {
 				ui.Icon(c, glyph).Size(16, 16)
 				if format != "" {
 					ui.Text(c, format).FontSize(8).FontWeight(600).LineHeight(1)
@@ -98,15 +97,18 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 			})
 		}
 		ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			nameInk, metadataInk := tok.Text.Primary, tok.Text.Muted
+			if o.Unavailable {
+				metadataInk = tok.Status.Danger.Text
+			}
+			if card.IsDisabled() {
+				nameInk, metadataInk = tok.Disabled.Text, tok.Disabled.Text
+			}
 			ui.Text(c, o.Name).FillWidth().MinWidth(0).SingleLine().FontSize(theme.FontBody).
-				FontWeight(500).LineHeight(1.4).TextColor(t.Text)
+				FontWeight(500).LineHeight(1.4).TextColor(nameInk)
 			if o.Metadata != "" {
-				color := t.TextMuted
-				if o.Unavailable {
-					color = t.Danger
-				}
 				ui.Text(c, o.Metadata).FillWidth().MinWidth(0).SingleLine().
-					FontSize(theme.FontCaption).LineHeight(1.5).TextColor(color)
+					FontSize(theme.FontCaption).LineHeight(1.5).TextColor(metadataInk)
 			}
 		})
 	})

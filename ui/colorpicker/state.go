@@ -290,5 +290,7 @@ func toCoreRGBA(c ui.Color) colorcore.RGBA8 {
 }
 
 func fromCoreRGBA(c colorcore.RGBA8) ui.Color {
-	return ui.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+	var color ui.Color
+	color.R, color.G, color.B, color.A = c.R, c.G, c.B, c.A
+	return color
 }

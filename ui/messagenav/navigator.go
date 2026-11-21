@@ -68,7 +68,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	if coarse {
 		gap = 4
 	}
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(gap).AlignItems(ui.Start).Role(ui.RoleNavigation).Label(label)
 	mount.Bind(c, root, "navigator-mount", s, (*NavigatorState).retire)
 	dismiss := func() {
@@ -84,16 +84,16 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			triggerSize = 44
 		}
 		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(7).HasPopup(ui.PopupDialog).Expanded(s.Open)
-		anchor.TextColor(t.TextMuted)
+		anchor.TextColor(tok.Text.Muted)
 		if s.Open {
-			anchor.TextColor(t.Text)
-			if theme.ModeOf(t) == theme.AppearanceBlack {
-				anchor.Background(t.Background).Border(1, t.Focus)
+			anchor.TextColor(tok.Text.Primary)
+			if tok.Mode == theme.AppearanceBlack {
+				anchor.Background(tok.Selection.Surface).Border(1, tok.Selection.Border)
 			} else if !anchor.Pressed() {
-				anchor.Background(t.SurfaceHover)
+				anchor.Background(tok.Selection.Surface)
 			}
 		} else if anchor.Hovered() {
-			anchor.TextColor(t.Text)
+			anchor.TextColor(tok.Text.Primary)
 		}
 		button.RenderContent(c, anchor, text("Open"), triggerOptions)
 		if !s.Open {
@@ -141,7 +141,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			// An aligned attachment allows narrow windows to slide fully inside.
 			panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorTopStart).MarginStart(0)
 		}
-		styleFloatingCard(c, panel, false)
+		styleFloatingCard(panel, &tok, false)
 		transition := ui.ElementTransition{
 			Animation:    &directoryEnterAnim,
 			ExitDuration: 100 * time.Millisecond,
@@ -155,7 +155,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		panel.Transition(transition)
 		panel.Children(func() {
 			ui.Row(c.Key("header")).FillWidth().Height(42).Shrink(0).Padding(10, 12, 4, 14).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}
 				if o.OnRefresh != nil {
 					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(6).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(o.OnRefresh)
@@ -193,7 +193,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 					s.Directory.input.Focus(c)
 				}
 			})
-			ui.Column(c.Key("footer")).FillWidth().Shrink(0).Padding(8, 10, 10, 10).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(theme.FloatingBorderColor(t).Alpha(.7)).Children(func() {
+			ui.Column(c.Key("footer")).FillWidth().Shrink(0).Padding(8, 10, 10, 10).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 				ui.Box(c).FillWidth().Padding(0, 4).Children(func() {
 					checkbox.Checkbox(c.Key("reverted"), &s.IncludeReverted, checkbox.CheckboxOptions{Label: text("IncludeReverted")}).OnChange(func() {
 						if o.OnIncludeRevertedChange != nil {
@@ -202,9 +202,11 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 					})
 				})
 				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(7).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
-				arrowColor := t.TextMuted
-				if latest.Hovered() && !latest.IsDisabled() {
-					arrowColor = t.Text
+				arrowColor := tok.Text.Muted
+				if latest.IsDisabled() {
+					arrowColor = tok.Disabled.Icon
+				} else if latest.Hovered() {
+					arrowColor = tok.Text.Primary
 				}
 				latest.Children(func() {
 					ui.Icon(c, icons.ArrowDownToLine()).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)

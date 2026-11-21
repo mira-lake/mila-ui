@@ -95,9 +95,9 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		height = 320
 	}
 	t := c.Theme()
-	chapterInk := theme.EmphasisColor(c, ui.Color{})
+	tok := theme.TokensFor(t)
+	chapterInk := tok.Action.InlineText
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	black := theme.ModeOf(t) == theme.AppearanceBlack
 	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Role(ui.RoleNavigation).Label(o.Label)
 	root.Children(func() {
 		var editor ui.Element
@@ -115,10 +115,10 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		}
 		if o.Summary != "" {
 			ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(6, 2, 4, 2).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, o.Summary).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
+				ui.Text(c, o.Summary).FontSize(11).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
 				if query != "" {
-					ui.Box(c).Padding(1, 6).Radius(4).Background(t.SurfaceHover.Alpha(.85)).Shrink(0).Children(func() {
-						ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(11).TextColor(t.Text.Alpha(.82)).SingleLine().Role(ui.RoleStatus)
+					ui.Box(c).Padding(1, 6).Radius(4).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
+						ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(11).TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
 					})
 				}
 			})
@@ -127,7 +127,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			if o.Incomplete {
 				key = "messageNavPartial"
 			}
-			ui.Text(c, i18n.Text(c, key, map[string]any{"count": len(visible)})).FontSize(11).TextColor(t.TextMuted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
+			ui.Text(c, i18n.Text(c, key, map[string]any{"count": len(visible)})).FontSize(11).TextColor(tok.Text.Muted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
 		}
 		if len(visible) == 0 {
 			key := "messageNavEmpty"
@@ -135,7 +135,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				key = "messageNavNoMatches"
 			}
 			ui.Column(c).FillWidth().Padding(16, 4).Gap(8).Children(func() {
-				ui.Text(c, i18n.Text(c, key, nil)).FontSize(13).TextColor(t.TextMuted).Role(ui.RoleStatus)
+				ui.Text(c, i18n.Text(c, key, nil)).FontSize(13).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 				if query != "" {
 					button.Button(c.Key("clear-search"), i18n.Text(c, "messageNavClearSearch", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}}).AlignSelf(ui.Start).OnClick(func() {
 						s.Query = ""
@@ -174,13 +174,13 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		// clean rounded surface without stacking a square highlight beneath it.
 		quiet := *t
 		quiet.Accent, quiet.InactiveAccent = ui.Transparent, ui.Transparent
-		quiet.AccentText = t.Text
+		quiet.AccentText = tok.Text.Primary
 		quiet.SurfaceHover, quiet.SurfacePressed = ui.Transparent, ui.Transparent
 		ui.Themed(c.Key("results"), &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
 			list := ui.List(c.Key("entries"), &s.list, len(visible)).Background(ui.Transparent).Fill().MinHeight(0).Label(o.Label).ItemKey(func(i int) any { return visible[i].ID })
 			if o.Numbered {
 				s.list.Visible() // Rebuild the edge mask when filtering changes the viewport.
-				sourceEdges(c, list, &s.viewport)
+				sourceEdges(c, list, &s.viewport, tok.Border.Control)
 			}
 			list.OnChange(choose).OnSubmit(choose)
 			if o.Search {
@@ -213,31 +213,27 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				pressed := b.Pressed()
 				selected := row.Selected() && row.ListFocused()
 
-				rowBg := ui.Transparent
-				rowBorder := ui.Transparent
-				if black {
-					if current || selected {
-						rowBorder = t.Focus
+				rowBg, rowBorder := ui.Transparent, ui.Transparent
+				switch {
+				case current || selected:
+					rowBg, rowBorder = tok.Selection.Surface, tok.Selection.Border
+					if pressed {
+						rowBg = tok.Selection.SurfacePressed
 					} else if hovered {
-						rowBorder = t.TextMuted
+						rowBg = tok.Selection.SurfaceHover
 					}
-				} else {
+				case pressed:
+					rowBg = tok.Action.GhostPressed
+				case hovered:
+					rowBg = tok.Action.GhostHover
+				}
+				if tok.Mode == theme.AppearanceBlack && !(current || selected) {
+					rowBg = tok.Surface.Base
 					switch {
-					case current:
-						alpha := float32(.09)
-						if t.Dark {
-							alpha = .13
-						}
-						if hovered {
-							alpha += .04
-						}
-						rowBg = t.Accent.Alpha(alpha)
 					case pressed:
-						rowBg = t.SurfacePressed.Alpha(.85)
-					case selected:
-						rowBg = t.SurfaceHover.Alpha(.9)
+						rowBorder = tok.Action.GhostBorderPressed
 					case hovered:
-						rowBg = t.SurfaceHover.Alpha(.72)
+						rowBorder = tok.Action.GhostBorderHover
 					}
 				}
 				if !reduced {
@@ -249,7 +245,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				}
 				if current {
 					b.Current(ui.CurrentLocation)
-					marker := chapterInk
+					marker := tok.Selection.Mark
 					b.DrawOver(func(p *ui.Painter, r ui.Rect) {
 						h := min(float32(16), max(float32(12), r.H-20))
 						p.Fill(ui.Rect{X: r.X + 3, Y: r.Y + (r.H-h)/2, W: 2.5, H: h}, marker, 1.25)
@@ -262,7 +258,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				})
 				b.Children(func() {
 					if o.Numbered {
-						sourceRow(row.Context, e, query, current, numberWidth, chapterInk, t)
+						sourceRow(row.Context, e, query, current, numberWidth, chapterInk, &tok)
 						return
 					}
 					ui.Column(row.Context).FillWidth().MinWidth(0).Gap(5).Children(func() {
@@ -270,10 +266,10 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 							if e.Kind == Chapter {
 								ui.Box(row.Context).Size(5, 5).Radius(1.5).Background(chapterInk).Shrink(0)
 							}
-							highlight(row.Context, e.Meta, query, matchHighlightColor(t)).FontSize(10).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+							highlight(row.Context, e.Meta, query, &tok).FontSize(10).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 						})
-						highlight(row.Context, excerpt(e.Label, query), query, matchHighlightColor(t)).FontSize(13).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
-						highlight(row.Context, excerpt(e.Detail, query), query, matchHighlightColor(t)).FontSize(11).TextColor(t.TextMuted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+						highlight(row.Context, excerpt(e.Label, query), query, &tok).FontSize(13).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+						highlight(row.Context, excerpt(e.Detail, query), query, &tok).FontSize(11).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
 					})
 				})
 			})
@@ -282,25 +278,18 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 	return root
 }
 
-func matchHighlightColor(t *ui.Theme) ui.Color {
-	if t.Dark {
-		return t.Focus.Alpha(.26)
-	}
-	return t.Accent.Alpha(.20)
-}
-
 func queryRound(query string) (int, bool) {
 	n, err := strconv.Atoi(strings.TrimPrefix(query, "#"))
 	return n, err == nil && n > 0
 }
 
-func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState) {
+func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState, opaque ui.Color) {
 	list.TrackScroll(viewport)
 	height := viewport.Bounds(c).H
 	if height <= 0 || viewport.MaxY <= 0 {
 		return
 	}
-	opaque := ui.RGB(0, 0, 0)
+	// MyGo gradient masks use the alpha channel only.
 	top, bottom := opaque, opaque
 	if viewport.Y > 0 {
 		top = ui.Transparent
@@ -337,26 +326,23 @@ func turnNumberWidth(c *ui.Context, root ui.Element, maxRound int) float32 {
 	return m.width
 }
 
-func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth float32, chapterInk ui.Color, t *ui.Theme) {
+func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth float32, chapterInk ui.Color, tok *theme.Tokens) {
 	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 		number := "—"
 		if e.Round > 0 {
 			number = strconv.Itoa(e.Round)
 		}
-		numColor := t.TextMuted
+		numColor := tok.Text.Muted
 		numWeight := 400
-		if e.Kind == Chapter {
-			numColor = t.TextMuted.Alpha(.62)
-		}
 		if current {
-			numColor = t.Text.Alpha(.82)
+			numColor = tok.Text.Secondary
 			numWeight = 600
 			if e.Kind == Chapter {
 				numColor = chapterInk
 			}
 		}
 		ui.Text(c, number).Font("monospace").FontSize(11).FontWeight(numWeight).TextColor(numColor).TextAlign(ui.End).Width(numberWidth).Padding(3, 0, 0, 0).SingleLine().Shrink(0)
-		ink := t.Text
+		ink := tok.Text.Primary
 		weight := 400
 		if current {
 			weight = 500
@@ -369,17 +355,17 @@ func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth f
 			}
 		}
 		if e.Reverted {
-			ink = t.TextMuted
+			ink = tok.Text.Muted
 			weight = 400
 		}
 		source := e.Label
 		if query != "" && !strings.Contains(strings.ToLower(e.Label), query) && strings.Contains(strings.ToLower(e.Detail), query) {
 			source = e.Detail
 		}
-		highlight(c, excerpt(source, query), query, matchHighlightColor(t)).FontSize(13).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
+		highlight(c, excerpt(source, query), query, tok).FontSize(13).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
 		if e.Reverted {
-			ui.Box(c).Padding(1, 5).Margin(2, 0, 0, 0).Radius(4).Background(t.SurfaceHover.Alpha(.85)).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(10).TextColor(t.TextMuted).SingleLine()
+			ui.Box(c).Padding(1, 5).Margin(2, 0, 0, 0).Radius(4).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
+				ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(10).TextColor(tok.Text.Muted).SingleLine()
 			})
 		}
 	})
@@ -403,7 +389,7 @@ func excerpt(text, query string) string {
 
 // Rune offsets avoid slicing UTF-8 using offsets into a lowercased byte string,
 // whose encoding length can differ from the original (for example İ and K).
-func highlight(c *ui.Context, text, query string, color ui.Color) ui.Element {
+func highlight(c *ui.Context, text, query string, tok *theme.Tokens) ui.Element {
 	runes := []rune(text)
 	folded := append([]rune(nil), runes...)
 	for i, r := range folded {
@@ -427,7 +413,7 @@ func highlight(c *ui.Context, text, query string, color ui.Color) ui.Element {
 		if start < i {
 			spans = append(spans, ui.Span{Text: string(runes[start:i])})
 		}
-		spans = append(spans, ui.Span{Text: string(runes[i : i+len(needle)]), Background: color, Color: c.Theme().Text, Weight: 600})
+		spans = append(spans, ui.Span{Text: string(runes[i : i+len(needle)]), Background: tok.Selection.TextSurface, Color: tok.Text.Primary, Weight: 600})
 		i += len(needle)
 		start = i
 	}

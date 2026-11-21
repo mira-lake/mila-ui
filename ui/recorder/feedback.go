@@ -4,10 +4,11 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func processingLabel(c *ui.Context, label string, reduced, paused bool, started time.Time, right bool, metrics recorderMetrics) {
-	ink, base := c.Theme().Text, c.Theme().TextMuted
+func processingLabel(c *ui.Context, label string, reduced, paused bool, started time.Time, right bool, metrics recorderMetrics, tok *theme.Tokens) {
+	ink, base := tok.Text.Primary, tok.Text.Muted
 	// The flexible slot aligns a content-sized label beside the time. The
 	// shimmer travels over those glyphs rather than the empty signal slot.
 	slot := ui.Row(c).Grow(1).MinWidth(0).Justify(ui.End).AlignItems(ui.Center)

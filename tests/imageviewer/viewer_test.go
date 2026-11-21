@@ -23,6 +23,51 @@ func solidBitmap(w, h int) *ui.Bitmap {
 	return ui.NewBitmap(img)
 }
 
+func TestMediaMatteAndScrimAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			name := string(mode)
+			if highContrast {
+				name += "/high-contrast"
+			}
+			t.Run(name, func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+				mediaMode := mode
+				if mediaMode == theme.AppearanceLight {
+					mediaMode = theme.AppearanceDark
+				}
+				tok := theme.TokensForOptions(theme.AppearanceOptions{Mode: mediaMode, HighContrast: highContrast})
+				backdrop := ui.Hex("#c0c0c0")
+				var state imageviewer.State
+				state.Open(imageviewer.Item{Image: solidBitmap(80, 60)})
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Box(c).Fill().Background(backdrop)
+					imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true, Appearance: app})
+				}, 480, 320)
+				tt.Advance(time.Second)
+				img := tt.Image()
+				// The transparent center of the fitted image exposes the matte.
+				if got, want := img.RGBAAt(240, 180), tok.Surface.Base; got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
+					t.Errorf("media matte = %v, want %v", got, want)
+				}
+				scrim := img.RGBAAt(4, 4)
+				want := tok.Surface.Scrim.Over(backdrop)
+				for _, pair := range [][2]uint8{{scrim.R, want.R}, {scrim.G, want.G}, {scrim.B, want.B}} {
+					if math.Abs(float64(pair[0])-float64(pair[1])) > 1 {
+						t.Fatalf("scrim = %v, want %v", scrim, want)
+					}
+				}
+				if mode == theme.AppearanceBlack {
+					if got := img.RGBAAt(240, 215); got != scrim {
+						t.Errorf("outside OLED matte = %v, want scrim without shadow %v", got, scrim)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestOriginIdentityAndStaleUpdates(t *testing.T) {
 	preview := solidBitmap(400, 250)
 	fullRes := solidBitmap(1600, 1000)
@@ -920,7 +965,14 @@ func TestTransparentImageCanvasMatte(t *testing.T) {
 			}
 			// Stage center: x=320, y=64+(480-64-24)/2 = 260.
 			centerPx := pixels.RGBAAt(320, 260)
-			if centerPx == scrimPx {
+			if mode == theme.AppearanceBlack {
+				if centerPx != scrimPx {
+					t.Errorf("OLED matte lifts the black canvas: scrim=%v center=%v", scrimPx, centerPx)
+				}
+				if edge := pixels.RGBAAt(200, 260); edge == scrimPx {
+					t.Error("OLED matte perimeter disappeared against the scrim")
+				}
+			} else if centerPx == scrimPx {
 				t.Fatalf("transparent PNG showed raw scrim with no canvas matte: scrim=%v center=%v", scrimPx, centerPx)
 			}
 			// Matte should remain a quiet neutral tone (not high-saturation color).

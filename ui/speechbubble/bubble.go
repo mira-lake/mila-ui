@@ -71,7 +71,7 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
 		width = 640
 	}
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	root := ui.Row(c).FillWidth().MinWidth(0).Justify(align).Role(ui.RoleGroup)
 	expanded := o.Expanded
 	if expanded == nil {
@@ -80,27 +80,13 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 	return root.Children(func() {
 		ui.Column(c).MinWidth(0).MaxWidth(width).Shrink(1).Gap(8).Children(func() {
 			c.Key("body")
-			body := ui.Column(c).MinWidth(0).Gap(theme.SpaceControl).TextColor(t.Text).
+			body := ui.Column(c).MinWidth(0).Gap(theme.SpaceControl).TextColor(tok.Text.Primary).
 				FontSize(theme.FontBody).LineHeight(1.6)
 			background := ui.Transparent
 			if !o.Unframed {
-				background = t.Surface
-				edge, highlight := t.Text.Alpha(.07), ui.RGB(255, 255, 255).Alpha(.75)
-				contact, lift := float32(.07), float32(.035)
-				if t.Dark {
-					edge, highlight = t.Text.Alpha(.09), t.Text.Alpha(.045)
-					contact, lift = .24, .12
-				} else {
-					background = t.Background.Mix(ui.RGB(255, 255, 255), .7)
-				}
-				if theme.ModeOf(t) == theme.AppearanceBlack {
-					background, edge = t.Background, t.Border
-				} else {
-					body.InsetShadow(0, 1, 0, 0, highlight).
-						Shadow(0, 2, 3, -1, ui.RGBA(0, 0, 0, contact)).
-						Shadow(0, 4, 10, -2, ui.RGBA(0, 0, 0, lift))
-				}
-				body.Padding(theme.SpaceControl, 16).Radius(22).Background(background).Border(1, edge)
+				background = tok.Surface.Raised
+				body.Padding(theme.SpaceControl, 16).Radius(22).Background(background).Border(1, tok.Border.Subtle)
+				tok.Shadow.Card.Apply(body)
 				if o.Alignment == Start {
 					body.Radius(22, 22, 22, 8)
 				} else if o.Alignment != Center {
@@ -109,7 +95,7 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 			}
 			body.Children(func() {
 				if o.Content != nil || o.Attachments != nil {
-					messageContent(c, expanded, o, background)
+					messageContent(c, expanded, o, background, &tok)
 				} else if o.PreviewLines < 0 {
 					ui.Text(c, o.Text).MinWidth(0).Selectable()
 				} else if o.Text != "" {
@@ -132,7 +118,7 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 					Gap(8).GapY(theme.SpaceMicro).Children(func() {
 					c.Key("metadata")
 					if o.Metadata != "" {
-						ui.Text(c, o.Metadata).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+						ui.Text(c, o.Metadata).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 					}
 					c.Key("actions")
 					if o.Actions != nil {

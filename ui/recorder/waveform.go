@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const waveformBars = 56
@@ -101,11 +102,11 @@ func (m *waveformMotion) update(next [waveformBars]float32, count int, now time.
 	m.target, m.count, m.changed = next, count, now
 }
 
-func waveform(c *ui.Context, samples []float32, reduced, paused, reset bool, ink ui.Color, metrics recorderMetrics) {
+func waveform(c *ui.Context, samples []float32, reduced, paused, reset bool, metrics recorderMetrics, tok *theme.Tokens) {
 	root := ui.Box(c).Grow(1).MinWidth(0).Height(metrics.waveformHeight).ClipX().AccessHidden(true)
-	muted := c.Theme().TextMuted.Alpha(.35)
-	if c.Preferences().HighContrast {
-		muted = c.Theme().TextMuted.Alpha(.65)
+	muted, ink := tok.Chart.Grid, tok.Text.Primary
+	if tok.HighContrast || c.Preferences().HighContrast {
+		muted = tok.Chart.Baseline
 	}
 	var next [waveformBars]float32
 	n := min(len(samples), waveformBars)

@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,7 +55,10 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 	}
 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
+	if o.Appearance != nil {
+		tok = theme.TokensForAppearance(o.Appearance)
+	}
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "colorPickerLabel", nil)
@@ -72,38 +74,43 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 		Row().Height(44).MinWidth(184).Shrink(1).
 		Padding(5, 12, 5, 5).Gap(10).AlignItems(ui.Center).
 		Radius(theme.RadiusPanel).
-		Background(t.Surface).Border(1, t.Border).
+		Background(tok.Action.Secondary).Border(1, tok.Border.Control).
 		Role(ui.RoleColorWell).
 		Label(label).
 		Value(formatted).
 		HasPopup(ui.PopupDialog).
 		Expanded(state.Open).
-		Disabled(o.Disabled)
+		Disabled(o.Disabled).DimDisabled(false)
 
-	if !t.Dark {
-		trigger.Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.05))
+	tok.ConfigureFocusRing(trigger, false)
+	if tok.Mode == theme.AppearanceLight {
+		tok.Shadow.Subtle.Apply(trigger)
+	}
+	labelInk, valueInk := tok.Text.Primary, tok.Text.Muted
+	if trigger.IsDisabled() {
+		trigger.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
+		labelInk, valueInk = tok.Disabled.Text, tok.Disabled.Text
 	}
 	if !o.Disabled {
 		if trigger.Pressed() {
-			trigger.Background(t.SurfacePressed)
+			trigger.Background(tok.Action.SecondaryPressed)
 		} else if trigger.Hovered() {
-			trigger.Background(t.SurfaceHover)
+			trigger.Background(tok.Action.SecondaryHover)
 		}
 		trigger.OnClick(func() {
 			state.Open = !state.Open
 		})
 	}
 
-	dark := t.Dark
 	trigger.Children(func() {
 		c.Key("well")
 		ui.Box(c).Size(32, 32).Shrink(0).Radius(8).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-			paintColorWell(p, r, 8, current, dark)
+			paintColorWell(p, r, 8, current, tok.Mode, tok.Border.Subtle)
 		})
 		c.Key("meta")
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
-			ui.Text(c, label).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(t.Text).SingleLine().MinWidth(0)
-			ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			ui.Text(c, label).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(labelInk).SingleLine().MinWidth(0)
+			ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(valueInk).SingleLine().MinWidth(0)
 		})
 	})
 
@@ -129,11 +136,10 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 			}
 		}
 
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).
+		stylePickerPanel(panel, &tok, o.Appearance).
 			Column().Width(pw).MaxHeight(maxH).MinWidth(0).
 			AttachTo(trigger, anchor, anchor).
 			AttachEdgeMargin(edgeMargin).AttachedOrigin().
-			Radius(theme.RadiusPanel).Border(1, t.Border).
 			Label(label)
 		if !reduced {
 			panel.Transition(ui.ElementTransition{
@@ -162,10 +168,11 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 				Padding(5, 9, 5, 5).Gap(10).AlignItems(ui.Center).
 				Radius(10).Background(ui.Transparent).
 				Label(collapseLabel)
+			tok.ConfigureFocusRing(hdr, false)
 			if hdr.Pressed() {
-				hdr.Background(t.SurfacePressed)
+				hdr.Background(tok.Action.GhostPressed)
 			} else if hdr.Hovered() {
-				hdr.Background(t.SurfaceHover.Alpha(0.65)).Tooltip(collapseLabel)
+				hdr.Background(tok.Action.GhostHover).Tooltip(collapseLabel)
 			}
 			hdr.OnClick(func() {
 				state.Open = false
@@ -178,14 +185,14 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 			hdr.Children(func() {
 				c.Key("hdr-well")
 				ui.Box(c).Size(32, 32).Shrink(0).Radius(8).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-					paintColorWell(p, r, 8, current, dark)
+					paintColorWell(p, r, 8, current, tok.Mode, tok.Border.Subtle)
 				})
 				c.Key("hdr-meta")
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
-					ui.Text(c, label).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(t.Text).SingleLine().MinWidth(0)
-					ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+					ui.Text(c, label).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(tok.Text.Primary).SingleLine().MinWidth(0)
+					ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
 				})
-				ui.Icon(c, chevron).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
+				ui.Icon(c, chevron).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
 			})
 		}
 
@@ -199,17 +206,17 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 			ui.Scroll(c).FillWidth().MaxHeight(scrollMaxH).MinHeight(0).Children(func() {
 				c.Key("body")
 				ui.Column(c).FillWidth().MinWidth(0).Padding(padTop, 10, padBottom, 10).Gap(10).Children(func() {
-					spectrumCanvas(c, state, color, o, reduced)
+					spectrumCanvas(c, state, color, o, reduced, &tok)
 
 					c.Key("sliders")
 					ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-						hueSlider(c, state, color, o, reduced)
-						opacitySlider(c, state, color, o, reduced)
+						hueSlider(c, state, color, o, reduced, &tok)
+						opacitySlider(c, state, color, o, reduced, &tok)
 					})
 
-					formatAndInputSection(c, state, color, o, reduced)
-					contrastSection(c, *color, o)
-					swatchesStrip(c, state, color, o, reduced)
+					formatAndInputSection(c, state, color, o, reduced, &tok)
+					contrastSection(c, *color, o, &tok)
+					swatchesStrip(c, state, color, o, reduced, &tok)
 				})
 			})
 		}
@@ -263,9 +270,16 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 	return trigger
 }
 
-func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool) {
-	t := c.Theme()
-	pal := theme.Colors(t.Dark)
+func stylePickerPanel(panel ui.Element, tok *theme.Tokens, appearance *theme.Appearance) ui.Element {
+	tok.ApplyFloating(panel, appearance)
+	if tok.HighContrast {
+		panel.BorderColor(tok.Border.Control)
+	}
+	return panel
+}
+
+func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) {
+	radius := c.Theme().Radius
 	editable := !o.Disabled && !o.ReadOnly
 
 	c.Key("input-section")
@@ -279,15 +293,15 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 			fmtBtn := ui.ButtonBase(c).
 				Row().MinWidth(68).Height(32).Shrink(0).Padding(0, 8).Gap(4).
 				AlignItems(ui.Center).Justify(ui.SpaceBetween).
-				Radius(t.Radius).Background(pal.Inset).Border(1, t.Border).
 				Label(i18n.Text(c, "colorPickerFormatLabel", nil)).
 				Description(fmtName).
 				Disabled(o.Disabled)
+			tok.ConfigureFocusRing(tok.ApplyControl(fmtBtn).Radius(radius), false)
 			if !o.Disabled {
 				if fmtBtn.Pressed() {
-					fmtBtn.Background(t.SurfacePressed)
+					fmtBtn.Background(tok.Action.SecondaryPressed)
 				} else if fmtBtn.Hovered() {
-					fmtBtn.Background(t.SurfaceHover)
+					fmtBtn.Background(tok.Action.SecondaryHover)
 				}
 				fmtBtn.OnClick(func() {
 					next := state.Format.Next()
@@ -300,16 +314,17 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 				})
 			}
 			fmtBtn.Children(func() {
-				txt := ui.Text(c, fmtName).FontSize(12).FontWeight(600).TextColor(t.Text).SingleLine().AccessHidden(true)
+				txt := ui.Text(c, fmtName).FontSize(12).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
 				if !reduced {
 					txt.ContentTransition(ui.ContentTransition{Morph: true})
 				}
-				ui.Icon(c, icons.ChevronsUpDown()).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
+				ui.Icon(c, icons.ChevronsUpDown()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 			})
 
 			c.Key("draft-frame")
 			frame := ui.Row(c).Grow(1).MinWidth(0).Height(32).AlignItems(ui.Center).
-				Background(pal.Inset).Radius(t.Radius).Border(1, t.Border).Disabled(o.Disabled)
+				Disabled(o.Disabled)
+			tok.ApplyControl(frame).Radius(radius)
 			if o.ReadOnly {
 				frame.Background(ui.Transparent)
 			}
@@ -322,7 +337,7 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 				c.Key("draft-editor")
 				editor = ui.TextInputBase(c, &state.draft).
 					Grow(1).MinWidth(0).Height(30).Padding(0, 7).
-					FontSize(inputFontSize).FontFeatures("tnum").
+					FontSize(inputFontSize).FontFeatures("tnum").TextColor(tok.Text.Primary).
 					Label(i18n.Text(c, "colorPickerInputLabel", nil)).
 					ReadOnly(o.ReadOnly).Disabled(o.Disabled).
 					Invalid(state.invalid).FocusRing(false).MaxLength(64)
@@ -384,32 +399,31 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 			})
 
 			if frame.FocusWithin() && !frame.IsDisabled() {
-				frame.BorderColor(t.Focus).Shadow(0, 0, 0, 2, t.Focus.Alpha(0.22)).ZIndex(1)
+				tok.ApplyFocusRing(frame, state.invalid).ZIndex(1)
 			}
 			if state.invalid {
-				frame.BorderColor(t.Danger)
+				frame.BorderColor(tok.Focus.InvalidRing)
 			}
 		})
 
 		if state.invalid {
 			c.Key("draft-error")
 			errNode := ui.Text(c, i18n.Text(c, "colorPickerInvalid", nil)).
-				FontSize(11.5).LineHeight(1.35).TextColor(t.Danger)
+				FontSize(11.5).LineHeight(1.35).TextColor(tok.Status.Danger.Text)
 			editor.ErrorMessage(errNode)
 		} else if state.gamutClamped {
 			c.Key("draft-clamped")
 			noteNode := ui.Text(c, i18n.Text(c, "colorPickerGamutClamped", nil)).
-				FontSize(11.5).LineHeight(1.35).TextColor(t.TextMuted)
+				FontSize(11.5).LineHeight(1.35).TextColor(tok.Text.Muted)
 			editor.DescribedBy(noteNode)
 		}
 	})
 }
 
-func contrastSection(c *ui.Context, foreground ui.Color, o ColorPickerOptions) {
+func contrastSection(c *ui.Context, foreground ui.Color, o ColorPickerOptions, tok *theme.Tokens) {
 	if !o.ShowContrast && o.Background == nil {
 		return
 	}
-	t := c.Theme()
 	var reading ContrastReading
 	if o.Background != nil {
 		reading = Contrast(foreground, *o.Background)
@@ -424,52 +438,46 @@ func contrastSection(c *ui.Context, foreground ui.Color, o ColorPickerOptions) {
 				if reading.Grade != ContrastUnknown && o.Background != nil {
 					bg := o.Background.SRGB()
 					comp := reading.Composited
-					dark := t.Dark
 					ui.Box(c).Size(14, 14).Shrink(0).Radius(4).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 						p.Clip(r, 4, func() {
 							p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W / 2, H: r.H}, bg, 0)
 							p.Fill(ui.Rect{X: r.X + r.W/2, Y: r.Y, W: r.W / 2, H: r.H}, comp, 0)
 						})
-						rim := ui.RGBA(0, 0, 0, 0.14)
-						if dark {
-							rim = ui.RGBA(255, 255, 255, 0.18)
-						}
-						p.Stroke(r, rim, 4, 1)
+						p.Stroke(r, tok.Border.Subtle, 4, 1)
 					})
 				}
 				ui.Text(c, i18n.Text(c, "colorPickerContrastLabel", nil)).
-					FontSize(12).TextColor(t.TextMuted).SingleLine()
+					FontSize(12).TextColor(tok.Text.Muted).SingleLine()
 			})
 
 			if reading.Grade == ContrastUnknown {
 				ui.Text(c, i18n.Text(c, "colorPickerContrastUnknown", nil)).
-					FontSize(12).TextColor(t.TextMuted).SingleLine()
+					FontSize(12).TextColor(tok.Text.Muted).SingleLine()
 				return
 			}
 
-			gradeText, badgeBg, badgeFg := contrastBadgeTokens(c, reading.Grade)
+			gradeText, tone := contrastBadge(c, reading.Grade, tok)
 			displayRatio := math.Floor(reading.Ratio*100+1e-9) / 100
 			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%.2f:1", displayRatio)).
-					FontSize(12).FontWeight(600).FontFeatures("tnum").TextColor(t.Text).SingleLine()
+					FontSize(12).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
 				ui.Row(c).Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).
-					Background(badgeBg).Border(1, badgeFg.Alpha(0.24)).Children(func() {
-					ui.Text(c, gradeText).FontSize(11).FontWeight(600).TextColor(badgeFg).SingleLine()
+					Background(tone.Surface).Border(1, tone.Border).Children(func() {
+					ui.Text(c, gradeText).FontSize(11).FontWeight(600).TextColor(tone.Text).SingleLine()
 				})
 			})
 		})
 }
 
-func contrastBadgeTokens(c *ui.Context, grade ContrastGrade) (text string, bg, fg ui.Color) {
-	t := c.Theme()
+func contrastBadge(c *ui.Context, grade ContrastGrade, tok *theme.Tokens) (string, theme.Tone) {
 	switch grade {
 	case ContrastAAA:
-		return i18n.Text(c, "colorPickerGradeAAA", nil), t.Success.Alpha(0.14), t.Success
+		return i18n.Text(c, "colorPickerGradeAAA", nil), tok.Status.Success
 	case ContrastAA:
-		return i18n.Text(c, "colorPickerGradeAA", nil), t.Success.Alpha(0.14), t.Success
+		return i18n.Text(c, "colorPickerGradeAA", nil), tok.Status.Success
 	case ContrastAALarge:
-		return i18n.Text(c, "colorPickerGradeAALarge", nil), t.Warning.Alpha(0.15), t.Warning
+		return i18n.Text(c, "colorPickerGradeAALarge", nil), tok.Status.Warning
 	default:
-		return i18n.Text(c, "colorPickerGradeFail", nil), t.Danger.Alpha(0.13), t.Danger
+		return i18n.Text(c, "colorPickerGradeFail", nil), tok.Status.Danger
 	}
 }

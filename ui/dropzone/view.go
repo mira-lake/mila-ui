@@ -51,7 +51,7 @@ type Options struct {
 	ListPlacement ListPlacement
 	// CompactAt folds the prompt into a slim horizontal strip once at least CompactAt files are present (when > 0).
 	CompactAt int
-	// Accent overrides the active drag/progress emphasis color; zero uses theme.EmphasisColor.
+	// Accent overrides the active drag/progress emphasis color; zero uses the window action tokens.
 	Accent ui.Color
 	// Disabled blocks click, drag-drop, paste, retry, and remove interactions.
 	Disabled bool
@@ -218,9 +218,14 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	s.Sync(c, o)
 	o.Disabled = o.Disabled || s.closed
 
-	t := c.Theme()
-	p := theme.Colors(t.Dark)
-	accent := theme.EmphasisColor(c, o.Accent)
+	tok := theme.TokensFor(c.Theme())
+	accent := o.Accent
+	if accent.A == 0 {
+		accent = tok.Action.Primary
+		if tok.Mode != theme.AppearanceLight {
+			accent = tok.Action.InlineText
+		}
+	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	rtl := c.Direction() == ui.RightToLeft
 
@@ -256,7 +261,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 	}
 
-	root.Label(label).Disabled(o.Disabled)
+	root.Label(label).Disabled(o.Disabled).DimDisabled(false)
 
 	wasFocusInside := local.focusInside || root.FocusWithin()
 	wasHovered := local.hovered
@@ -352,7 +357,8 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			btn := ui.ButtonBase(c).Column().FillWidth().MinWidth(0).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Radius(zoneRadius).Background(ui.Transparent).
-				Cursor(ui.CursorPointer).Disabled(o.Disabled)
+				Cursor(ui.CursorPointer).Disabled(o.Disabled).DimDisabled(false)
+			tok.ConfigureFocusRing(btn, false)
 			if dragging {
 				btn.Cursor(ui.CursorCopy)
 			}
@@ -395,17 +401,21 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			var descElem, noteElem ui.Element
 			btn.Children(func() {
 				showIllustration := !compact || dragging
-				renderPromptIllustration(c, showIllustration, promptHover, dragging, reduced, rtl, t, p, accent)
+				renderPromptIllustration(c, showIllustration, promptHover, dragging, reduced, rtl, &tok, accent)
 
+				headingInk, descriptionInk, noteInk := tok.Text.Primary, tok.Text.Secondary, tok.Text.Muted
+				if btn.IsDisabled() {
+					headingInk, descriptionInk, noteInk = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Text
+				}
 				c.Key("heading")
 				ui.Text(c, heading).FontSize(theme.FontBody).FontWeight(500).
-					TextColor(t.Text).TextAlign(ui.Center).
+					TextColor(headingInk).TextAlign(ui.Center).
 					MaxWidthPercent(100).SingleLine().Ellipsis("\u2026")
 
 				c.Key("description")
 				ui.Column(c).Padding(6, 0, 0, 0).AlignItems(ui.Center).MaxWidthPercent(100).Children(func() {
 					descElem = ui.Text(c, desc).FontSize(theme.FontBody).LineHeight(1.45).
-						TextColor(p.Secondary).TextAlign(ui.Center)
+						TextColor(descriptionInk).TextAlign(ui.Center)
 				})
 
 				noteOpenTarget := float32(1)
@@ -423,7 +433,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					noteSlot.Children(func() {
 						ui.Box(c).Height(6)
 						noteElem = ui.Text(c, noteCopy).FontSize(theme.FontCaption).LineHeight(1.35).
-							TextColor(t.TextMuted).TextAlign(ui.Center).SingleLine().Ellipsis("\u2026")
+							TextColor(noteInk).TextAlign(ui.Center).SingleLine().Ellipsis("\u2026")
 					})
 				}
 			})
@@ -436,32 +446,22 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 
 			if inside && len(s.items) > 0 {
 				c.Key("list-inside")
-				renderFileList(c, s, o, local, true, reduced, rtl, t, p, accent)
+				renderFileList(c, s, o, local, true, reduced, rtl, &tok, accent)
 			}
 		})
 
-		surfaceFill := t.Surface
+		surfaceFill, edgeColor := tok.Surface.Base, tok.Border.Control
 		if promptHover {
-			surfaceFill = t.SurfaceHover
+			surfaceFill, edgeColor = tok.Action.SecondaryHover, tok.Border.Strong
 		}
 		if dragging {
-			surfaceFill = t.Surface.Mix(accent, 0.045)
+			surfaceFill = tok.Selection.Surface
 		}
 		if o.Disabled {
-			zone.Opacity(0.52)
+			surfaceFill, edgeColor = tok.Disabled.Surface, tok.Disabled.Border
 		}
 		zone.Background(surfaceFill)
-
-		// Keep the border contrast and fit dashes to the measured perimeter.
-		strongBorderMix := float32(0.28)
-		if t.Dark {
-			strongBorderMix = 0.44
-		}
-		edgeColor := t.Border.Mix(t.TextMuted, strongBorderMix)
-		if promptHover {
-			edgeColor = t.TextMuted.Mix(p.Secondary, 0.35)
-		}
-		solidEdgeColor := accent.Mix(t.Border, 0.4)
+		solidEdgeColor := accent
 
 		zone.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 			if r.W <= 2 || r.H <= 2 {
@@ -470,7 +470,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			rad := min(zoneRadius, min(r.W, r.H)/2)
 			if dragGlow > 0.01 {
 				washAlpha := float32(0.085) * dragGlow
-				if !t.Dark {
+				if tok.Mode == theme.AppearanceLight {
 					washAlpha = float32(0.065) * dragGlow
 				}
 				pt.FillRadialGradient(r, ui.RadialGradient{
@@ -479,7 +479,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					Oklab:  true,
 					Stops: []ui.GradientStop{
 						{Color: accent.Alpha(washAlpha), At: 0},
-						{Color: accent.Alpha(0), At: 0.72},
+						{Color: ui.Transparent, At: 0.72},
 					},
 				}, rad)
 			}
@@ -501,16 +501,16 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			ui.Row(c).FillWidth().MinWidth(0).Padding(10, 2, 0, 2).Gap(6).
 				AlignItems(ui.Start).Role(ui.RoleAlert).Children(func() {
 				ui.Box(c).Padding(2, 0, 0, 0).Shrink(0).Children(func() {
-					ui.Icon(c, icons.CircleAlert()).Size(14, 14).TextColor(t.Danger).AccessHidden(true)
+					ui.Icon(c, icons.CircleAlert()).Size(14, 14).TextColor(tok.Status.Danger.Text).AccessHidden(true)
 				})
 				ui.Text(c, errMsg).Grow(1).MinWidth(0).
-					FontSize(theme.FontBody).LineHeight(1.45).TextColor(t.Danger)
+					FontSize(theme.FontBody).LineHeight(1.45).TextColor(tok.Status.Danger.Text)
 			})
 		}
 
 		if !inside && len(s.items) > 0 {
 			c.Key("list-below")
-			renderFileList(c, s, o, local, false, reduced, rtl, t, p, accent)
+			renderFileList(c, s, o, local, false, reduced, rtl, &tok, accent)
 		}
 
 		if ann := s.Announcement(); ann != "" && !s.closed {
@@ -598,8 +598,7 @@ func strokePerimeterDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, dragGl
 func renderPromptIllustration(
 	c *ui.Context,
 	visible, hovered, dragging, reduced, rtl bool,
-	t *ui.Theme,
-	p theme.Palette,
+	tok *theme.Tokens,
 	accent ui.Color,
 ) {
 	openTarget := float32(0)
@@ -639,17 +638,9 @@ func renderPromptIllustration(
 			frontY = -2
 		}
 
-		sheetFill := theme.OverlaySurfaceColor(t)
-		sheetEdge := t.Border.Mix(t.TextMuted, 0.18)
-		sheetInk := t.TextMuted.Mix(p.Secondary, 0.18)
-		if t.Dark {
-			sheetFill = theme.OverlaySurfaceColor(t).Mix(t.SurfaceHover, 0.42)
-			sheetEdge = t.Border.Mix(t.TextMuted, 0.36)
-			sheetInk = t.TextMuted.Mix(p.Secondary, 0.42)
-		}
+		sheetFill, sheetEdge, sheetInk := tok.Surface.Raised, tok.Border.Subtle, tok.Text.Muted
 		if dragging {
-			sheetEdge = accent.Mix(t.Border, 0.45)
-			sheetInk = p.Secondary
+			sheetEdge, sheetInk = accent, tok.Text.Secondary
 		}
 
 		stage.Children(func() {
@@ -658,11 +649,7 @@ func renderPromptIllustration(
 				card := ui.Box(c).Absolute().Left(20).Top(0).Size(36, 44).
 					Radius(7).Background(sheetFill).Border(1, sheetEdge).
 					TransformOrigin(0.5, 1.0)
-				if !t.Dark {
-					card.Shadow(0, 2, 6, 0, ui.Hex("#000000").Alpha(0.055))
-				} else {
-					card.Shadow(0, 2, 6, 0, ui.Hex("#000000").Alpha(0.22))
-				}
+				tok.Shadow.Subtle.Apply(card)
 				rot, tx, ty := targetRot, targetX, targetY
 				if !reduced {
 					rot = card.AnimateTo("rot", targetRot, snappySpring)
@@ -670,7 +657,7 @@ func renderPromptIllustration(
 					ty = card.AnimateTo("ty", targetY, snappySpring)
 				}
 				card.Translate(tx*dirSign, ty).Rotate(rot * dirSign)
-				ruleColor := sheetInk.Alpha(0.34)
+				ruleColor := tok.Border.Control
 				card.Draw(func(pt *ui.Painter, r ui.Rect) {
 					if r.W < 24 || r.H < 20 {
 						return
@@ -721,8 +708,7 @@ func renderFileList(
 	o Options,
 	local *viewLocal,
 	inside, reduced, rtl bool,
-	t *ui.Theme,
-	p theme.Palette,
+	tok *theme.Tokens,
 	accent ui.Color,
 ) {
 	padTop, padHoriz, padBot := float32(4), float32(0), float32(0)
@@ -772,7 +758,7 @@ func renderFileList(
 				c, s, o, item, rh, rowIdx, len(s.items),
 				&pendingRemoveID, &pendingFocusRow, &preferRetry,
 				inside, narrowRetry, hideLeading, reduced, rtl,
-				t, p, accent,
+				tok, accent,
 			)
 		}
 	})
@@ -804,8 +790,7 @@ func renderFileRow(
 	pendingFocusRow *int,
 	preferRetry *bool,
 	inside, narrowRetry, hideLeading, reduced, rtl bool,
-	t *ui.Theme,
-	p theme.Palette,
+	tok *theme.Tokens,
 	accent ui.Color,
 ) {
 	itemID := item.ID
@@ -833,13 +818,13 @@ func renderFileRow(
 		rh.entered = true
 	}
 
-	rowFill := t.Surface
+	rowFill := tok.Surface.Base
 	if inside {
-		rowFill = theme.OverlaySurfaceColor(t).Mix(t.Surface, 0.42)
+		rowFill = tok.Surface.Raised
 	}
-	rowEdge := t.Border
+	rowEdge := tok.Border.Subtle
 	if failed {
-		rowEdge = t.Danger.Mix(t.Border, 0.7)
+		rowEdge = tok.Status.Danger.Border
 	}
 
 	padStart := float32(9)
@@ -878,16 +863,16 @@ func renderFileRow(
 			if !hideLeading {
 				c.Key("leading")
 				if item.Thumbnail != nil {
-					thumbBox := ui.Box(c).Size(40, 40).Shrink(0).Radius(10).Clip().Background(t.SurfaceHover)
+					thumbBox := ui.Box(c).Size(40, 40).Shrink(0).Radius(10).Clip().Background(tok.Surface.Inset)
 					thumbBox.Children(func() {
 						ui.Image(c, item.Thumbnail).Size(40, 40).Fit(ui.Cover).AccessHidden(true)
 					})
 					thumbBox.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-						pt.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, t.Text.Alpha(0.08), 9.5, 1)
+						pt.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, tok.Border.Hairline, 9.5, 1)
 					})
 				} else {
 					ui.Box(c).Size(40, 40).Shrink(0).Center().Children(func() {
-						ui.Icon(c, categoryIcon(item.category)).Size(20, 20).TextColor(p.Secondary).AccessHidden(true)
+						ui.Icon(c, categoryIcon(item.category)).Size(20, 20).TextColor(tok.Text.Secondary).AccessHidden(true)
 					})
 				}
 			}
@@ -913,25 +898,25 @@ func renderFileRow(
 
 			fileCopy.Children(func() {
 				ui.Text(c, itemName).FontSize(theme.FontBody).FontWeight(500).
-					TextColor(t.Text).SingleLine().Ellipsis("\u2026").Tooltip(itemName)
+					TextColor(tok.Text.Primary).SingleLine().Ellipsis("\u2026").Tooltip(itemName)
 
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
 					ui.Text(c, FormatFileSize(item.Size)).FontSize(theme.FontCaption).
-						FontFeatures("tnum").TextColor(t.TextMuted).Shrink(0).SingleLine()
+						FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0).SingleLine()
 
 					if phase != StatusNone {
-						ui.Text(c, "\u00b7").FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+						ui.Text(c, "\u00b7").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						switch phase {
 						case StatusUploading:
 							pctInt := int(math.Round(float64(clampPercent(shownPct))))
 							ui.Text(c, i18n.Text(c, "dropzoneUploading", map[string]any{"percent": pctInt})).
 								FontSize(theme.FontCaption).FontFeatures("tnum").
-								TextColor(t.TextMuted).SingleLine().Ellipsis("\u2026")
+								TextColor(tok.Text.Muted).SingleLine().Ellipsis("\u2026")
 						case StatusUploaded:
 							ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
-								ui.Icon(c, icons.CircleCheck()).Size(14, 14).TextColor(t.Success).Shrink(0).AccessHidden(true)
+								ui.Icon(c, icons.CircleCheck()).Size(14, 14).TextColor(tok.Status.Success.Mark).Shrink(0).AccessHidden(true)
 								ui.Text(c, i18n.Text(c, "dropzoneUploaded", nil)).
-									FontSize(theme.FontCaption).TextColor(p.Secondary).SingleLine().Ellipsis("\u2026")
+									FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("\u2026")
 							})
 						case StatusFailed:
 							reason := item.Error
@@ -942,9 +927,9 @@ func renderFileRow(
 							// Show the concise error reason beside the alert icon visually,
 							// while exposing the full "Failed: <reason>" phrase to assistive technology.
 							ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Label(failedText).Children(func() {
-								ui.Icon(c, icons.CircleAlert()).Size(14, 14).TextColor(t.Danger).Shrink(0).AccessHidden(true)
+								ui.Icon(c, icons.CircleAlert()).Size(14, 14).TextColor(tok.Status.Danger.Text).Shrink(0).AccessHidden(true)
 								ui.Text(c, reason).Grow(1).MinWidth(0).
-									FontSize(theme.FontCaption).TextColor(t.Danger).
+									FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).
 									SingleLine().Ellipsis("\u2026").Tooltip(reason).AccessHidden(true)
 							})
 						}
@@ -957,7 +942,7 @@ func renderFileRow(
 					c.Key("progress-bar")
 					ui.Box(c).FillWidth().Padding(5, 0, 2, 0).Children(func() {
 						ui.Row(c).FillWidth().Height(4).Radius(999).Clip().
-							Background(t.Border).
+							Background(tok.Border.Control).
 							Role(ui.RoleProgress).Label(barLabel).
 							Range(0, 100, float64(pctInt)).Value(fmt.Sprintf("%d%%", pctInt)).
 							Children(func() {
@@ -977,26 +962,33 @@ func renderFileRow(
 					c.Key("retry")
 					rb := ui.ButtonBase(c).Row().Height(30).Radius(15).
 						AlignItems(ui.Center).Justify(ui.Center).
-						Border(1, t.Border).Background(t.Surface).
-						Cursor(ui.CursorPointer).Disabled(o.Disabled).
+						Border(1, tok.Border.Control).Background(tok.Surface.Base).
+						Cursor(ui.CursorPointer).Disabled(o.Disabled).DimDisabled(false).
 						Label(retryAria).Tooltip(retryLabel)
+					tok.ConfigureFocusRing(rb, false)
 					if narrowRetry {
 						rb.Width(30).Padding(0)
 					} else {
 						rb.Padding(0).PaddingStart(10).PaddingEnd(12).Gap(5)
 					}
-					if !o.Disabled && rb.Hovered() {
-						rb.Background(t.SurfaceHover).BorderColor(t.TextMuted)
+					retryInk := tok.Text.Primary
+					if rb.IsDisabled() {
+						rb.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
+						retryInk = tok.Disabled.Text
+					} else if rb.Pressed() {
+						rb.Background(tok.Action.SecondaryPressed).BorderColor(tok.Action.SecondaryBorderPressed)
+					} else if rb.Hovered() {
+						rb.Background(tok.Action.SecondaryHover).BorderColor(tok.Action.SecondaryBorderHover)
 					}
 					if rh.retry == (ui.Handle{}) {
 						rh.retry = handlepool.For(c).Take()
 					}
 					rb.Bind(&rh.retry).OnClick(doRetry)
 					rb.Children(func() {
-						ui.Icon(c, icons.RotateCw()).Size(14, 14).TextColor(t.Text).Shrink(0).AccessHidden(true)
+						ui.Icon(c, icons.RotateCw()).Size(14, 14).TextColor(retryInk).Shrink(0).AccessHidden(true)
 						if !narrowRetry {
 							ui.Text(c, retryLabel).FontSize(theme.FontCaption).FontWeight(500).
-								TextColor(t.Text).SingleLine().AccessHidden(true)
+								TextColor(retryInk).SingleLine().AccessHidden(true)
 						}
 					})
 				}
@@ -1006,12 +998,19 @@ func renderFileRow(
 				c.Key("remove")
 				xb := ui.ButtonBase(c).Row().Size(32, 32).Radius(16).
 					AlignItems(ui.Center).Justify(ui.Center).
-					Background(ui.Transparent).Cursor(ui.CursorPointer).Disabled(o.Disabled).
+					Background(ui.Transparent).Cursor(ui.CursorPointer).Disabled(o.Disabled).DimDisabled(false).
 					Label(removeAria).Tooltip(removeTip)
-				xColor := p.Secondary
-				if !o.Disabled && xb.Hovered() {
-					xb.Background(t.SurfaceHover)
-					xColor = t.Text
+				tok.ConfigureFocusRing(xb, false)
+				xColor := tok.Text.Secondary
+				switch {
+				case xb.IsDisabled():
+					xColor = tok.Disabled.Icon
+				case xb.Pressed():
+					xb.Background(tok.Action.GhostPressed)
+					xColor = tok.Action.OnGhost
+				case xb.Hovered():
+					xb.Background(tok.Action.GhostHover)
+					xColor = tok.Action.OnGhost
 				}
 				if rh.remove == (ui.Handle{}) {
 					rh.remove = handlepool.For(c).Take()

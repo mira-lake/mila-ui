@@ -962,6 +962,41 @@ func TestRecorderSizesLayoutExpansionAndNarrow(t *testing.T) {
 	}
 }
 
+func TestOLEDRecorderCapsuleHasBlackFaceAndNoShadow(t *testing.T) {
+	for _, highContrast := range []bool{false, true} {
+		t.Run(fmt.Sprintf("high-contrast=%v", highContrast), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast})
+			tok := theme.TokensForAppearance(app)
+			backdrop := ui.Hex("#c0c0c0")
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Row(c).Fill().Background(backdrop).Center().Children(func() {
+					recorder.Recorder(c, recorder.RecorderOptions{
+						Phase: recorder.Recording, Appearance: recorder.Soft, ReduceMotion: true,
+						OnConfirm: func() {}, OnCancel: func() {},
+					})
+				})
+			}, 400, 100)
+			tt.SetLocale("en")
+			group, ok := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+			if !ok {
+				t.Fatal("missing recorder group")
+			}
+			img := tt.Image()
+			x, y := int(group.Bounds.X+group.Bounds.W/2), int(group.Bounds.Y)
+			if got := img.RGBAAt(x, y+3); got.R != 0 || got.G != 0 || got.B != 0 || got.A != 255 {
+				t.Errorf("OLED capsule face = %v, want opaque black", got)
+			}
+			if got, want := img.RGBAAt(x, y), tok.Border.Subtle; got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
+				t.Errorf("OLED capsule border = %v, want %v", got, want)
+			}
+			if got, want := img.RGBAAt(x, int(group.Bounds.Y+group.Bounds.H)+2), img.RGBAAt(4, 4); got != want {
+				t.Errorf("outside OLED capsule = %v, want backdrop %v", got, want)
+			}
+		})
+	}
+}
+
 func TestRecorderQuietAppearanceIdleVsExpanded(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		name := "light"

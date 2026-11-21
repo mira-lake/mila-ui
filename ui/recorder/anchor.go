@@ -7,9 +7,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, visiblePhase Phase, amount float32, reduced, paused bool, metrics recorderMetrics) ui.Element {
+func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, visiblePhase Phase, amount float32, reduced, paused bool, metrics recorderMetrics, tok *theme.Tokens) ui.Element {
 	label, action := recorderLabel(c, o.StartLabel, "recorderStart"), o.OnStart
 	if phase != Idle {
 		label, action = recorderLabel(c, o.ConfirmLabel, "recorderConfirm"), o.OnConfirm
@@ -40,22 +41,21 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 	if b.Bounds().W > 0 {
 		m.hovered = over
 	}
-	t := c.Theme()
 	activation := min(1, amount/.35)
 	face := ui.Transparent
 	if !b.IsDisabled() {
 		if b.Pressed() {
-			face = t.SurfacePressed
+			face = tok.Action.GhostPressed
 		} else if b.Hovered() {
-			face = t.SurfaceHover
+			face = tok.Action.GhostHover
 		}
 	}
-	inverse := t.Text
+	inverse := tok.Surface.Inverse
 	if !b.IsDisabled() {
 		if b.Pressed() {
-			inverse = inverse.Mix(t.Background, .18)
+			inverse = inverse.Mix(tok.Text.OnInverse, .18)
 		} else if b.Hovered() {
-			inverse = inverse.Mix(t.Background, .08)
+			inverse = inverse.Mix(tok.Text.OnInverse, .08)
 		}
 	}
 	face = face.Mix(inverse, activation)
@@ -68,9 +68,9 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 	})
 	micAlpha := max(0, 1-amount/.45)
 	finishAlpha := max(0, (amount-.4)/.6)
-	micInk := t.Text
+	micInk := tok.Text.Primary
 	if activation > .5 {
-		micInk = t.Background
+		micInk = tok.Text.OnInverse
 	}
 	inset := (metrics.glyphBox - metrics.iconSize) / 2
 	b.Children(func() {
@@ -82,11 +82,11 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 			if finishAlpha > 0 {
 				if visiblePhase == Processing {
 					ui.Box(c).Size(metrics.glyphBox, metrics.glyphBox).Opacity(finishAlpha).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawProcessingRing(p, r, t.Background, reduced, paused, m.processingAt, metrics)
+						drawProcessingRing(p, r, tok.Text.OnInverse, tok.Border.Control, reduced, paused, m.processingAt, metrics)
 					})
 				} else {
 					ui.Icon(c, icons.Check()).Absolute().Top(inset).Left(inset).Size(metrics.iconSize, metrics.iconSize).
-						TextColor(t.Background).Opacity(finishAlpha).Scale(.88+.12*finishAlpha, .88+.12*finishAlpha)
+						TextColor(tok.Text.OnInverse).Opacity(finishAlpha).Scale(.88+.12*finishAlpha, .88+.12*finishAlpha)
 				}
 			}
 		})
@@ -109,13 +109,13 @@ var processingArcs = [3][25][2]float32{
 	SizeSmall:   makeProcessingArc(5.5),
 }
 
-func drawProcessingRing(p *ui.Painter, r ui.Rect, ink ui.Color, reduced, paused bool, started time.Time, metrics recorderMetrics) {
+func drawProcessingRing(p *ui.Painter, r ui.Rect, ink, track ui.Color, reduced, paused bool, started time.Time, metrics recorderMetrics) {
 	if !rectVisible(p, r) {
 		return
 	}
 	radius := metrics.ringRadius
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.Stroke(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, ink.Alpha(.2), radius, metrics.ringStroke)
+	p.Stroke(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, track, radius, metrics.ringStroke)
 	angle := float32(0)
 	if !reduced && !paused {
 		angle = float32(max(0, p.Now().Sub(started))%(1200*time.Millisecond)) / float32(1200*time.Millisecond) * 360

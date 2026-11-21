@@ -95,6 +95,54 @@ func TestOLEDColorPickerUsesShadowFreeFloatingSurface(t *testing.T) {
 	}
 }
 
+func TestColorPickerPanelAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			name := string(mode)
+			if highContrast {
+				name += "/high-contrast"
+			}
+			t.Run(name, func(t *testing.T) {
+				options := theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}
+				if mode == theme.AppearanceBlack {
+					options.OverlayOpacity = .55
+				}
+				app := theme.NewAppearance(options)
+				tok := theme.TokensForAppearance(app)
+				state := colorpicker.ColorPickerState{Open: true}
+				value := ui.Hex("#2f6bff")
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Column(c).Fill().Padding(16).Background(ui.Hex("#c0c0c0")).Children(func() {
+						colorpicker.ColorPicker(c, &state, &value, colorpicker.ColorPickerOptions{
+							Label: "Accent", Appearance: app, ReduceMotion: true,
+						})
+					})
+				}, 420, 560)
+				popup, ok := tt.AccessByRole(ui.RolePopup, "Accent")
+				if !ok {
+					t.Fatal("picker popup missing")
+				}
+				img := tt.Image()
+				x, y := int(popup.Bounds.X), int(popup.Bounds.Y+popup.Bounds.H/2)
+				want := tok.Surface.Overlay
+				if mode == theme.AppearanceBlack {
+					want = ui.Hex("#000000")
+				}
+				if got := img.RGBAAt(x+4, y); got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
+					t.Errorf("popup face = %v, want %v", got, want)
+				}
+				if highContrast {
+					want := tok.Border.Control
+					if got := img.RGBAAt(x, y); got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
+						t.Errorf("popup perimeter = %v, want %v", got, want)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestContinuous2DSVSlidersGrayscaleHueRetentionAndFormatCycle(t *testing.T) {
 	var state colorpicker.ColorPickerState
 	state.Open = true

@@ -8,17 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var hueGradientStops = [7]ui.GradientStop{
-	{Color: ui.RGB(255, 0, 0), At: 0},
-	{Color: ui.RGB(255, 255, 0), At: 1.0 / 6.0},
-	{Color: ui.RGB(0, 255, 0), At: 2.0 / 6.0},
-	{Color: ui.RGB(0, 255, 255), At: 3.0 / 6.0},
-	{Color: ui.RGB(0, 0, 255), At: 4.0 / 6.0},
-	{Color: ui.RGB(255, 0, 255), At: 5.0 / 6.0},
-	{Color: ui.RGB(255, 0, 0), At: 1},
-}
 
 type spectrumPress struct {
 	saturation, brightness float64
@@ -41,33 +32,27 @@ func (r *railInput) sync(shown float64, pressed bool) railInput {
 	return previous
 }
 
-func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color ui.Color, dark bool) {
+func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color ui.Color, mode theme.AppearanceMode, rim ui.Color) {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
 	if color.A < 255 {
 		p.Clip(r, radius, func() {
-			paintCheckerPattern(p, r, 5, dark)
+			paintCheckerPattern(p, r, 5, mode)
 			p.Fill(r, color, 0)
 		})
 	} else {
 		p.Fill(r, color, radius)
 	}
-	rim := ui.RGBA(0, 0, 0, 0.11)
-	if dark {
-		rim = ui.RGBA(255, 255, 255, 0.15)
-	}
 	p.Stroke(r, rim, radius, 1)
 }
 
-func paintCheckerPattern(p *ui.Painter, r ui.Rect, cell float32, dark bool) {
-	lightCheck := ui.RGB(255, 255, 255)
-	darkCheck := ui.RGB(220, 218, 211)
-	if dark {
-		lightCheck = ui.RGB(52, 52, 48)
-		darkCheck = ui.RGB(34, 34, 31)
+func paintCheckerPattern(p *ui.Painter, r ui.Rect, cell float32, mode theme.AppearanceMode) {
+	pair := lightChecker
+	if mode != theme.AppearanceLight {
+		pair = darkChecker
 	}
-	p.Fill(r, lightCheck, 0)
+	p.Fill(r, pair[0], 0)
 	if cell <= 0 {
 		return
 	}
@@ -79,13 +64,12 @@ func paintCheckerPattern(p *ui.Painter, r ui.Rect, cell float32, dark bool) {
 		for col := row % 2; col < cols; col += 2 {
 			x := r.X + float32(col)*cell
 			w := min(cell, r.X+r.W-x)
-			p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, darkCheck, 0)
+			p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, pair[1], 0)
 		}
 	}
 }
 
-func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool) ui.Element {
-	t := c.Theme()
+func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) ui.Element {
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
 	satPct := math.Round(state.hsv.S * 100)
@@ -185,46 +169,26 @@ func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o C
 		horizAngle = 270
 	}
 	focusVis := sq.FocusVisible()
-	dark := t.Dark
 
 	sq.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Clip(r, 8, func() {
 			p.FillGradient(r, ui.LinearGradient{
-				From:  ui.RGB(255, 255, 255),
+				From:  spectrumWhite,
 				To:    pureHue,
 				Angle: horizAngle,
 			}, 0)
-			p.FillGradient(r, ui.LinearGradient{
-				From:  ui.RGBA(0, 0, 0, 0),
-				To:    ui.RGB(0, 0, 0),
-				Angle: 180,
-			}, 0)
+			p.FillGradient(r, valueGradient, 0)
 		})
-		rim := ui.RGBA(0, 0, 0, 0.09)
-		if dark {
-			rim = ui.RGBA(255, 255, 255, 0.12)
-		}
-		p.Stroke(r, rim, 8, 1)
+		p.Stroke(r, tok.Border.Control, 8, 1)
 
 		cx := r.X + satFrac*r.W
 		cy := r.Y + valFrac*r.H
-		rad := 9.5 * activeScale
-		thumb := ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}
-		p.Shadow(thumb, rad, 0, 1.5, 4.5, 0, ui.RGBA(0, 0, 0, 0.34))
-		p.Fill(thumb, ui.RGB(255, 255, 255), rad)
-		inner := rad - 2.5
-		if inner > 1 {
-			p.Fill(ui.Rect{X: cx - inner, Y: cy - inner, W: inner * 2, H: inner * 2}, opaqueSample, inner)
-		}
-		p.Stroke(thumb, ui.RGBA(0, 0, 0, 0.16), rad, 0.75)
-		if focusVis {
-			p.FocusRing(thumb, [4]float32{rad, rad, rad, rad})
-		}
+		paintSliderThumb(p, cx, cy, 9.5*activeScale, opaqueSample, false, focusVis, tok)
 	})
 	return sq
 }
 
-func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool) ui.Element {
+func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) ui.Element {
 	const thumbRadius float32 = 9.5
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
@@ -294,7 +258,6 @@ func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorP
 	}
 	pureHue := fromCoreRGBA((colorcore.HSVA{H: state.hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
 	focusVis := s.FocusVisible()
-	dark := c.Theme().Dark
 
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		const trackH float32 = 12
@@ -303,20 +266,16 @@ func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorP
 			Angle: angle,
 			Stops: hueGradientStops[:],
 		}, trackH/2)
-		rim := ui.RGBA(0, 0, 0, 0.10)
-		if dark {
-			rim = ui.RGBA(255, 255, 255, 0.14)
-		}
-		p.Stroke(track, rim, trackH/2, 1)
+		p.Stroke(track, tok.Border.Control, trackH/2, 1)
 
 		cx := r.X + thumbRadius + (r.W-2*thumbRadius)*frac
 		cy := r.Y + r.H/2
-		paintSliderThumb(p, cx, cy, thumbRadius*thumbScale, pureHue, false, dark, focusVis)
+		paintSliderThumb(p, cx, cy, thumbRadius*thumbScale, pureHue, false, focusVis, tok)
 	})
 	return s
 }
 
-func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool) ui.Element {
+func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) ui.Element {
 	const thumbRadius float32 = 9.5
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
@@ -387,50 +346,59 @@ func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 	opaqueRGB := fromCoreRGBA((colorcore.HSVA{H: state.hsv.H, S: state.hsv.S, V: state.hsv.V, A: 1}).ToRGBA8())
 	current := color.SRGB()
 	focusVis := s.FocusVisible()
-	dark := c.Theme().Dark
 
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		const trackH float32 = 12
 		track := ui.Rect{X: r.X, Y: r.Y + (r.H-trackH)/2, W: r.W, H: trackH}
 		p.Clip(track, trackH/2, func() {
-			paintCheckerPattern(p, track, 6, dark)
+			paintCheckerPattern(p, track, 6, tok.Mode)
 			p.FillGradient(track, ui.LinearGradient{
-				From:  opaqueRGB.Alpha(0),
+				From:  spectrumTransparent,
 				To:    opaqueRGB,
 				Angle: angle,
 			}, 0)
 		})
-		rim := ui.RGBA(0, 0, 0, 0.10)
-		if dark {
-			rim = ui.RGBA(255, 255, 255, 0.14)
-		}
-		p.Stroke(track, rim, trackH/2, 1)
+		p.Stroke(track, tok.Border.Control, trackH/2, 1)
 
 		cx := r.X + thumbRadius + (r.W-2*thumbRadius)*frac
 		cy := r.Y + r.H/2
-		paintSliderThumb(p, cx, cy, thumbRadius*thumbScale, current, true, dark, focusVis)
+		paintSliderThumb(p, cx, cy, thumbRadius*thumbScale, current, true, focusVis, tok)
 	})
 	return s
 }
 
-func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill ui.Color, checker, dark, focusVis bool) {
+func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill ui.Color, checker, focusVis bool, tok *theme.Tokens) {
 	thumb := ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}
-	p.Shadow(thumb, rad, 0, 1.5, 4, 0, ui.RGBA(0, 0, 0, 0.30))
-	p.Fill(thumb, ui.RGB(255, 255, 255), rad)
+	shadow := tok.Shadow.Subtle
+	if shadow.Color.A > 0 {
+		p.Shadow(thumb, rad, shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
+	}
+	p.Fill(thumb, sampleLightInk, rad)
 	inner := rad - 2.5
 	if inner > 1 {
 		ir := ui.Rect{X: cx - inner, Y: cy - inner, W: inner * 2, H: inner * 2}
 		if checker && fill.A < 255 {
 			p.Clip(ir, inner, func() {
-				paintCheckerPattern(p, ir, 3.5, dark)
+				paintCheckerPattern(p, ir, 3.5, tok.Mode)
 				p.Fill(ir, fill, 0)
 			})
 		} else {
 			p.Fill(ir, fill, inner)
 		}
 	}
-	p.Stroke(thumb, ui.RGBA(0, 0, 0, 0.16), rad, 0.75)
+	p.Stroke(thumb, sampleDarkInk, rad, 0.75)
 	if focusVis {
-		p.FocusRing(thumb, [4]float32{rad, rad, rad, rad})
+		paintSampleFocus(p, thumb, rad, tok.Focus)
 	}
+}
+
+// Paint the ring around the sampled color, which moves independently of its control.
+func paintSampleFocus(p *ui.Painter, r ui.Rect, radius float32, focus theme.FocusTokens) {
+	width := focus.Width
+	if width <= 0 {
+		width = theme.BorderWidthStrong
+	}
+	expand := focus.Offset + width
+	outer := ui.Rect{X: r.X - expand, Y: r.Y - expand, W: r.W + 2*expand, H: r.H + 2*expand}
+	p.Stroke(outer, focus.Ring, max(0, radius+expand), width)
 }

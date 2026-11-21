@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Phase describes the caller-reported recording state.
@@ -308,19 +309,15 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 	} else {
 		root.Width(span).MaxWidth(width)
 	}
-	t := c.Theme()
-	fill, edge := t.Surface, t.Border.Mix(t.Surface, .35)
+	tok := theme.TokensFor(c.Theme())
+	fill, edge := tok.Surface.Base, tok.Border.Subtle
 	if o.Appearance == Soft {
-		fill, edge = t.SurfaceHover, ui.Transparent
-	}
-	if t.Dark {
-		fill = fill.Mix(t.Text, .025*amount)
-		if o.Appearance != Soft {
-			edge = edge.Mix(t.Border, .25*amount)
+		fill, edge = tok.Surface.Subtle, ui.Transparent
+		if tok.Mode == theme.AppearanceBlack {
+			edge = tok.Border.Subtle
 		}
-	} else {
-		fill = fill.Mix(ui.Hex("#ffffff"), .5*amount)
 	}
+	fill = fill.Mix(tok.Surface.Raised, amount)
 	if o.Appearance == Quiet {
 		reveal := min(1, amount/.35)
 		if reveal <= 0 {
@@ -341,13 +338,9 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 				pane.Right(0)
 			}
 		}
-		if amount > 0 {
-			shadowAlpha := float32(.065)
-			if t.Dark {
-				shadowAlpha = .22
-			}
-			pane.Shadow(0, 1, 4, 0, ui.Hex("#000000").Alpha(shadowAlpha*amount))
-		}
+		shadow := tok.Shadow.Subtle
+		shadow.Color = shadow.Color.Alpha(amount)
+		shadow.Apply(pane)
 		pane.Children(func() {
 			if active && !o.Disabled && o.OnCancel != nil {
 				c.OnShortcut(0, ui.KeyEscape, o.OnCancel)
@@ -378,10 +371,10 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 						}
 						c.Key("signal")
 						if visiblePhase == Processing {
-							processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced, paused, m.processingAt, right, metrics)
+							processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced, paused, m.processingAt, right, metrics, &tok)
 						} else {
 							// A new recording can reopen before the old strip has finished closing.
-							waveform(c, samples, reduced, paused, phase == Recording && phaseChanged, t.Text, metrics)
+							waveform(c, samples, reduced, paused, phase == Recording && phaseChanged, metrics, &tok)
 						}
 					}
 					seconds := int64(max(0, elapsed) / time.Second)
@@ -391,7 +384,7 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 					}
 					timeLabel := func() {
 						if width >= metrics.hideTimeWidth {
-							ui.Text(c, reading).FontFeatures("tnum").FontSize(metrics.timeFontSize).TextColor(t.TextMuted).
+							ui.Text(c, reading).FontFeatures("tnum").FontSize(metrics.timeFontSize).TextColor(tok.Text.Muted).
 								MinWidth(metrics.timeMinWidth).MaxWidth(metrics.timeMaxWidth).Shrink(0).TextAlign(ui.End).
 								SingleLine().Ellipsis("…").Tooltip(reading).AccessHidden(true)
 						}
@@ -414,7 +407,7 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 				key = "confirm"
 			}
 			c.Key(key)
-			anchor := recorderAnchor(c, o, m, phase, visiblePhase, amount, reduced, paused, metrics).Absolute().Top(0)
+			anchor := recorderAnchor(c, o, m, phase, visiblePhase, amount, reduced, paused, metrics, &tok).Absolute().Top(0)
 			if right {
 				anchor.Left(0)
 			} else {

@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -30,7 +29,7 @@ var swatchItemSpring = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.08},
 }
 
-func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool) {
+func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) {
 	focus := state.swatchFocus
 	state.swatchFocus = nil
 	canMutate := !o.Disabled && !o.ReadOnly && o.OnSwatchesChange != nil
@@ -45,7 +44,6 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 		return
 	}
 
-	t := c.Theme()
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
 	current := color.SRGB()
@@ -56,7 +54,7 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 	}
 
 	c.Key("swatches-divider")
-	ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.65)).AccessHidden(true)
+	ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
 
 	c.Key("swatches-row")
 	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(6).AlignItems(ui.Center).
@@ -165,18 +163,18 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 				menuOpen := ui.Local(btn, "swatch-ctx", func() bool { return false })
 				cm := ui.ContextMenuBase(c, btn, menuOpen)
 				cm.Popup(func(panel ui.Element) {
-					surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).
-						Column().MinWidth(164).Padding(4).Gap(2).Radius(8).Border(1, t.Border)
-					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveLeft", nil), earlierIcon, idx == 0, false, func() {
+					stylePickerPanel(panel, tok, o.Appearance).
+						Column().MinWidth(164).Padding(4).Gap(2).Radius(8)
+					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveLeft", nil), earlierIcon, idx == 0, false, tok, func() {
 						*menuOpen = false
 						stepOrder(-1)
 					})
-					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveRight", nil), laterIcon, idx >= len(o.Swatches)-1, false, func() {
+					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveRight", nil), laterIcon, idx >= len(o.Swatches)-1, false, tok, func() {
 						*menuOpen = false
 						stepOrder(1)
 					})
-					ui.Box(c).FillWidth().Height(1).Margin(2, 4).Background(t.Border.Alpha(0.6)).AccessHidden(true)
-					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchRemove", nil), icons.Trash(), false, true, func() {
+					ui.Box(c).FillWidth().Height(1).Margin(2, 4).Background(tok.Border.Hairline).AccessHidden(true)
+					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchRemove", nil), icons.Trash(), false, true, tok, func() {
 						*menuOpen = false
 						removeAt()
 					})
@@ -196,19 +194,18 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 			btn.Scale(hoverScale, hoverScale)
 
 			focusVis := btn.FocusVisible()
-			dark := t.Dark
 			btn.Draw(func(p *ui.Painter, r ui.Rect) {
-				paintColorWell(p, r, 7, projected, dark)
+				paintColorWell(p, r, 7, projected, tok.Mode, tok.Border.Subtle)
 				if selected {
-					ring := ui.RGB(255, 255, 255)
+					ring := sampleLightInk
 					if projected.A > 140 && colorcore.RelativeLuminance(toCoreRGBA(projected)) > 0.45 {
-						ring = ui.RGB(24, 24, 22)
+						ring = sampleDarkInk
 					}
 					inset := ui.Rect{X: r.X + 3.5, Y: r.Y + 3.5, W: r.W - 7, H: r.H - 7}
 					p.Stroke(inset, ring, 4, 1.75)
 				}
 				if focusVis {
-					p.FocusRing(r, [4]float32{7, 7, 7, 7})
+					paintSampleFocus(p, r, 7, tok.Focus)
 				}
 			})
 		}
@@ -222,17 +219,16 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 			addLabel := i18n.Text(c, "colorPickerSwatchAdd", nil)
 			addBtn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(7).
 				Center().Label(addLabel).
-				Disabled(!canMutate).DimDisabled(o.Disabled).
-				Background(theme.PaletteFor(t).Inset).
-				Border(1, t.Border)
+				Disabled(!canMutate).DimDisabled(o.Disabled)
+			tok.ConfigureFocusRing(tok.ApplyControl(addBtn).Radius(7), false)
 			if canMutate && focus.adopted(o.Swatches, -1) {
 				addBtn.Focus()
 			}
 			if canMutate {
 				if addBtn.Pressed() {
-					addBtn.Background(t.SurfacePressed)
+					addBtn.Background(tok.Action.SecondaryPressed)
 				} else if addBtn.Hovered() {
-					addBtn.Background(t.SurfaceHover).Tooltip(addLabel)
+					addBtn.Background(tok.Action.SecondaryHover).Tooltip(addLabel)
 				}
 				addBtn.OnClick(func() {
 					next := append(slices.Clone(o.Swatches), *color)
@@ -240,7 +236,7 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 				})
 			}
 			addBtn.Children(func() {
-				ui.Icon(c, icons.Plus()).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
+				ui.Icon(c, icons.Plus()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
 			})
 		}
 	})
@@ -250,21 +246,19 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 	}
 }
 
-func swatchMenuItem(c *ui.Context, item ui.Element, label string, icon *ui.SVG, disabled, danger bool, action func()) {
-	t := c.Theme()
-	fg := t.Text
+func swatchMenuItem(c *ui.Context, item ui.Element, label string, icon *ui.SVG, disabled, danger bool, tok *theme.Tokens, action func()) {
+	fg := tok.Text.Primary
 	if danger {
-		fg = t.Danger
+		fg = tok.Action.DangerText
 	}
 	item.Row().FillWidth().MinHeight(30).Padding(0, 8).Gap(8).Radius(6).AlignItems(ui.Center).
 		Label(label).Disabled(disabled).TextColor(fg)
 	if item.Highlighted() && !item.IsDisabled() {
 		if danger {
-			pal := theme.Colors(t.Dark)
-			item.Background(pal.DestructiveFill).TextColor(pal.OnDestructive)
-			fg = pal.OnDestructive
+			fg = tok.Action.OnDangerFill
+			item.Background(tok.Action.DangerFill).TextColor(fg)
 		} else {
-			item.Background(t.SurfaceHover)
+			item.Background(tok.Action.GhostHover)
 		}
 	}
 	item.Children(func() {

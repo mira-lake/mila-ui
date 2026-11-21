@@ -18,7 +18,7 @@ type contentGeometry struct {
 // messageContent clips the combined message, including attachment controls.
 // A cropped preview is inert: invisible or partially painted controls cannot
 // receive pointer, keyboard or accessibility actions before expansion finishes.
-func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Color) {
+func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Color, tok *theme.Tokens) {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Role(ui.RoleGroup)
 	state := ui.Local(root, "geometry", func() contentGeometry { return contentGeometry{} })
 	contentHandle := handlepool.Local(c, root, "content-handle")
@@ -107,7 +107,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 				clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					h := min(lineHeight, r.H)
 					r.Y, r.H = r.Y+r.H-h, h
-					p.FillGradient(r, ui.LinearGradient{From: bg.Alpha(0), To: bg, Angle: 180}, 0)
+					p.FillGradient(r, ui.LinearGradient{From: ui.Transparent, To: bg, Angle: 180}, 0)
 				})
 			}
 			if contentHandle.FocusWithin(c) {
@@ -137,16 +137,17 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 			c.Key("toggle")
 			b := ui.ButtonBase(c).Shrink(0).MinWidth(max(moreWidth, lessWidth)+12+5+8).MinHeight(28).Padding(2, 4).Gap(5).
 				AlignItems(ui.Center).Justify(ui.Start).Label(label).Expanded(open).Bind(toggleHandle).Cursor(ui.CursorPointer)
-			ink := c.Theme().TextMuted
+			tok.ConfigureFocusRing(b, false)
+			ink := tok.Text.Muted
 			if b.Pressed() {
-				ink = c.Theme().Text
-				b.Background(c.Theme().SurfacePressed)
+				ink = tok.Text.Primary
+				b.Background(tok.Action.GhostPressed)
 			} else if b.Hovered() {
-				ink = c.Theme().Text
-				b.Background(c.Theme().SurfaceHover)
+				ink = tok.Text.Primary
+				b.Background(tok.Action.GhostHover)
 			}
-			if theme.ModeOf(c.Theme()) == theme.AppearanceBlack && (b.Hovered() || b.Focused() || b.Pressed()) {
-				b.Background(c.Theme().Background).InsetShadow(0, 0, 0, 1, c.Theme().TextMuted).FocusRingColor(c.Theme().TextMuted)
+			if tok.Mode == theme.AppearanceBlack && (b.Hovered() || b.Focused() || b.Pressed()) {
+				b.Background(tok.Surface.Base).InsetShadow(0, 0, 0, 1, tok.Border.Control)
 			}
 			b.Radius(c.Theme().Radius).Children(func() {
 				ui.Text(c, label).FontSize(13).TextColor(ink)
@@ -156,7 +157,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 			if o.AttachmentCount > 0 {
 				c.Key("attachment-count")
 				ui.Text(c, i18n.Text(c, "speechBubbleAttachments", map[string]any{"count": o.AttachmentCount})).
-					MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").FontSize(13).TextColor(c.Theme().TextMuted)
+					MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").FontSize(13).TextColor(tok.Text.Muted)
 			}
 		})
 	})

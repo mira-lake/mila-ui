@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,6 +37,24 @@ type ThumbnailOptions struct {
 }
 
 const flightExitDuration = 210 * time.Millisecond
+
+// Media backing and the over-image badge use dark roles in light windows.
+var (
+	darkMediaTokens         = theme.TokensFor(theme.Theme(true))
+	darkMediaContrastTokens = theme.TokensForOptions(theme.AppearanceOptions{
+		Mode: theme.AppearanceDark, HighContrast: true,
+	})
+)
+
+func mediaTokens(window *theme.Tokens) *theme.Tokens {
+	if window.Mode != theme.AppearanceLight {
+		return window
+	}
+	if window.HighContrast {
+		return &darkMediaContrastTokens
+	}
+	return &darkMediaTokens
+}
 
 type viewerPaintKey struct{ state *State }
 type viewerModalKey struct{ state *State }
@@ -67,7 +84,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		}
 	}
 
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	btn := ui.ButtonBase(c).
 		Size(w, h).
 		Padding(0).
@@ -94,18 +111,18 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		btn.Cursor(ui.CursorZoomIn)
 	}
 
-	border := t.Border
-	bg := t.Surface
+	border := tok.Border.Control
+	bg := tok.Surface.Base
 	hovered := !disabled && btn.Hovered()
 	pressed := !disabled && btn.Pressed()
 	if pressed {
-		border = t.Accent.Alpha(0.55)
-		bg = t.SurfacePressed
+		border = tok.Selection.Border
+		bg = tok.Action.SecondaryPressed
 	} else if hovered {
-		border = t.TextMuted.Alpha(0.45)
-		bg = t.SurfaceHover
+		border = tok.Border.Strong
+		bg = tok.Action.SecondaryHover
 	}
-	btn.Background(bg).Border(1, border)
+	tok.ConfigureFocusRing(btn.Background(bg).Border(1, border), false)
 	if !o.ReduceMotion && !c.Preferences().ReduceMotion {
 		btn.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
 	}
@@ -122,26 +139,23 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		} else {
 			ui.Text(c, i18n.Text(c, "imageViewerUnavailable", nil)).
 				FontSize(theme.FontCaption).
-				TextColor(t.TextMuted)
+				TextColor(tok.Text.Muted)
 		}
 		if !disabled && !isLifted {
-			badgeAlpha := float32(0.72)
+			media := mediaTokens(&tok)
+			badgeBg := media.Surface.Raised
 			if hovered || pressed {
-				badgeAlpha = 0.92
-			}
-			badgeBg := ui.RGBA(12, 14, 18, badgeAlpha)
-			if !t.Dark {
-				badgeBg = ui.RGBA(20, 24, 30, badgeAlpha*0.88)
+				badgeBg = media.Action.SecondaryPressed
 			}
 			ui.Box(c).
 				Absolute().Right(8).Bottom(8).
 				Size(26, 26).Radius(8).Center().
 				Background(badgeBg).
-				Border(1, ui.RGBA(255, 255, 255, 0.14)).
+				Border(1, media.Border.Control).
 				IgnoreInput(true).
 				AccessHidden(true).
 				Children(func() {
-					ui.Icon(c, icons.Must("zoom-in")).Size(14, 14).TextColor(ui.RGB(246, 247, 249))
+					ui.Icon(c, icons.Must("zoom-in")).Size(14, 14).TextColor(media.Text.Primary)
 				})
 		}
 	})
@@ -320,15 +334,15 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		zoomAround(px, py, goal, false)
 	}
 
-	t := c.Theme()
-	scrimColor := ui.RGBA(14, 16, 20, 0.78)
-	switch theme.ModeOf(t) {
-	case theme.AppearanceBlack:
-		scrimColor = ui.RGBA(0, 0, 0, .90)
-	case theme.AppearanceDark:
-		scrimColor = ui.RGBA(8, 9, 12, 0.86)
+	tok := theme.TokensFor(c.Theme())
+	if o.Appearance != nil {
+		tok = theme.TokensForAppearance(o.Appearance)
 	}
-	canvasMatte := t.Surface.Mix(t.SurfaceHover, 0.35)
+	media := mediaTokens(&tok)
+	matteBorder := media.Border.Subtle
+	if media.HighContrast {
+		matteBorder = media.Border.Control
+	}
 
 	paintLayer := overlay.Owner(c, viewerPaintKey{state})
 
@@ -337,7 +351,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		c.Key("viewer-scrim")
 		ui.Box(c).
 			Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Background(scrimColor).
+			Background(media.Surface.Scrim).
 			IgnoreInput(true).
 			AccessHidden(true).
 			Transition(chromeFade)
@@ -390,9 +404,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			fitW := iw * fit
 			fitH := ih * fit
 			flight.Left(stageCX-fitW*0.5).Top(stageCY-fitH*0.5).Size(fitW, fitH).Radius(radius).
-				Background(canvasMatte).
-				Border(1, ui.RGBA(255, 255, 255, 0.08)).
-				Shadow(0, 18, 48, 0, ui.RGBA(0, 0, 0, 0.38))
+				Background(media.Surface.Base).
+				Border(1, matteBorder)
+			media.Shadow.Modal.Apply(flight)
 			// Transform the fitted box so zoom frames do not relayout its image and shadow.
 			flight.Translate(shownPanX, shownPanY).Scale(shownScale/fit, shownScale/fit)
 
@@ -661,13 +675,12 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			card := ui.Column(c).
 				Absolute().Left(w*0.5).Top(h*0.5).TranslatePercent(-50, -50).
 				MaxWidth(min(float32(360), max(float32(160), w-32))).
-				Padding(16, 20).Radius(theme.RadiusPanel).
-				Border(1, t.Border).
+				Padding(16, 20).
 				AlignItems(ui.Center).Gap(6)
-			surface.StyleFloating(c, card, []*theme.Appearance{o.Appearance})
+			styleViewerFloating(card, &tok, o.Appearance)
 			card.Children(func() {
-				ui.Icon(c, icons.Must("image")).Size(20, 20).TextColor(t.TextMuted)
-				ui.Text(c, emptyMsg).FontSize(theme.FontBody).TextColor(t.Text).LineHeight(1.5)
+				ui.Icon(c, icons.Must("image")).Size(20, 20).TextColor(tok.Text.Muted)
+				ui.Text(c, emptyMsg).FontSize(theme.FontBody).TextColor(tok.Text.Primary).LineHeight(1.5)
 			})
 		}
 
@@ -695,10 +708,8 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			MaxWidth(maxBarW).
 			MinWidth(0).
 			Padding(4, barPadX).Gap(4).
-			Radius(10).
-			Border(1, t.Border).
 			AlignItems(ui.End)
-		surface.StyleFloating(c, bar, []*theme.Appearance{o.Appearance})
+		styleViewerFloating(bar, &tok, o.Appearance).Radius(10)
 
 		barState := ui.Local(bar, "toolbar-layout", func() viewerToolbarState { return viewerToolbarState{} })
 		closeRef := handlepool.Local(c, bar, "close-handle")
@@ -739,7 +750,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 					FontSize(theme.FontCaption).
 					FontWeight(500).
 					FontFeatures("tnum").
-					TextColor(t.Text).
+					TextColor(tok.Text.Primary).
 					SingleLine()
 			})
 
@@ -755,7 +766,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				Children(func() { ui.Icon(c, icons.Must("zoom-in")).Size(15, 15) }).
 				OnClick(state.ZoomIn)
 
-			toolbarDivider(c, divMargin)
+			toolbarDivider(c, divMargin, tok.Border.Hairline)
 
 			c.Key("zoom-fit")
 			fitVariant := button.Quiet
@@ -787,7 +798,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 
 		buildClose := func() {
-			toolbarDivider(c, divMargin)
+			toolbarDivider(c, divMargin, tok.Border.Hairline)
 
 			c.Key("viewer-close")
 			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
@@ -816,7 +827,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				c.Key("toolbar-primary")
 				ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Children(func() {
 					buildPrimary()
-					toolbarDivider(c, divMargin)
+					toolbarDivider(c, divMargin, tok.Border.Hairline)
 					c.Key("caller-actions")
 					ui.Row(c).Bind(actionsRef).MinWidth(0).Shrink(0).Gap(barGap).AlignItems(ui.Center).Children(o.Actions)
 					buildClose()
@@ -828,7 +839,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				buildPrimary()
 				buildClose()
 			})
-			ui.Box(c).FillWidth().Height(1).Shrink(0).Background(t.Border.Alpha(0.65)).AccessHidden(true)
+			ui.Box(c).FillWidth().Height(1).Shrink(0).Background(tok.Border.Hairline).AccessHidden(true)
 			c.Key("caller-actions")
 			ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Wrap().Justify(ui.End).Children(o.Actions)
 		})
@@ -857,11 +868,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				MaxWidth(min(float32(640), max(float32(180), w-2*padX))).
 				MinWidth(0).
 				Padding(6, 12).Gap(2).
-				Radius(10).
-				Border(1, t.Border).
 				AlignItems(ui.Center).
 				IgnoreInput(true)
-			surface.StyleFloating(c, pill, []*theme.Appearance{o.Appearance})
+			styleViewerFloating(pill, &tok, o.Appearance).Radius(10)
 			pill.Children(func() {
 				if title != "" || metadata != "" {
 					ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -869,7 +878,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 							ui.Text(c, title).
 								FontSize(theme.FontCaption).
 								FontWeight(600).
-								TextColor(t.Text).
+								TextColor(tok.Text.Primary).
 								SingleLine().Ellipsis("…").MinWidth(0)
 						}
 						if metadata != "" {
@@ -877,7 +886,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 								Shrink(0).
 								FontSize(theme.FontCaption).
 								FontFeatures("tnum").
-								TextColor(t.TextMuted).
+								TextColor(tok.Text.Muted).
 								SingleLine()
 						}
 					})
@@ -893,9 +902,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 					}
 				}
 				if sub != "" {
-					col := t.TextMuted
+					col := tok.Text.Muted
 					if item.Error != "" {
-						col = t.Danger
+						col = tok.Status.Danger.Text
 					}
 					ui.Text(c, sub).
 						FontSize(theme.FontCaption).
@@ -906,6 +915,14 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 		}
 	})
+}
+
+func styleViewerFloating(panel ui.Element, tok *theme.Tokens, appearance *theme.Appearance) ui.Element {
+	tok.ApplyFloating(panel, appearance)
+	if tok.HighContrast {
+		panel.BorderColor(tok.Border.Control)
+	}
+	return panel
 }
 
 func viewerFlightLayer(c *ui.Context, generation uint64) ui.Element {
@@ -927,6 +944,6 @@ type viewerToolbarState struct {
 	stackedAtW float32
 }
 
-func toolbarDivider(c *ui.Context, margin float32) {
-	ui.Box(c).Size(1, 16).Shrink(0).Margin(0, margin).Background(c.Theme().Border).AccessHidden(true)
+func toolbarDivider(c *ui.Context, margin float32, border ui.Color) {
+	ui.Box(c).Size(1, 16).Shrink(0).Margin(0, margin).Background(border).AccessHidden(true)
 }

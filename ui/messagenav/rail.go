@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -53,7 +52,8 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	railWidth, pitch, inset := railDimensions(c)
 	height = min(height, max(pitch, float32(len(entries))*pitch))
 	t := c.Theme()
-	chapterInk := theme.EmphasisColor(c, ui.Color{})
+	tok := theme.TokensFor(t)
+	chapterInk := tok.Action.InlineText
 	prefs := c.Preferences()
 	reduced := o.ReduceMotion || prefs.ReduceMotion
 	hidden := c.WindowHidden()
@@ -143,51 +143,43 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				influence = float32(math.Exp(-distance * distance / waveSigma2))
 			}
 
-			baseInk := t.Text
-			restAlpha, peakAlpha := float32(.24), float32(.92)
+			restInk, peakInk := tok.Border.Control, tok.Text.Primary
 			baseW, peakW := float32(9), float32(26)
 			baseH, peakH := float32(2), float32(2.8)
 			if entry.Kind == Chapter {
-				baseInk = chapterInk
-				restAlpha, peakAlpha = .62, 1
+				restInk, peakInk = chapterInk, tok.Action.InlineHover
 				baseW, peakW = 13, 27
 				baseH, peakH = 2, 3
 			}
 			if current {
+				restInk, peakInk = tok.Text.Primary, tok.Text.Primary
 				baseW, peakW = 16, 27
 				baseH, peakH = 2.4, 3
 				if entry.Kind == Chapter {
-					baseInk = chapterInk
+					restInk, peakInk = chapterInk, tok.Action.InlineHover
 					baseW = 17
 					baseH = 2.5
-					restAlpha, peakAlpha = 1, 1
-				} else {
-					baseInk = t.Text
-					restAlpha, peakAlpha = .90, 1
 				}
 			}
 			if pending {
-				baseInk = chapterInk
+				restInk, peakInk = tok.Selection.Mark, tok.Action.InlineHover
 				baseW, peakW = 17, 27
 				baseH, peakH = 2.5, 3
-				restAlpha, peakAlpha = .95, 1
 			}
-
 			targetW := baseW + (peakW-baseW)*influence
 			targetH := baseH + (peakH-baseH)*influence*influence
 			glow := float32(math.Pow(float64(influence), 1.35))
 			if reduced && activeWave && distance < .55 {
 				glow = 1
 			}
-			targetAlpha := restAlpha + (peakAlpha-restAlpha)*glow
 
 			var w, h float32
 			var ink ui.Color
 			if reduced {
 				w = b.Jump("wave-w", baseW)
 				h = b.Jump("wave-h", baseH)
-				alpha := b.Jump("wave-a", targetAlpha)
-				ink = baseInk.Alpha(alpha)
+				mix := b.Jump("wave-a", glow)
+				ink = restInk.Mix(peakInk, mix)
 			} else {
 				wAnim, hAnim, aAnim := waveRest, thickRest, alphaRest
 				if activeWave {
@@ -199,9 +191,9 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				}
 				w = b.AnimateTo("wave-w", targetW, wAnim)
 				h = b.AnimateTo("wave-h", targetH, hAnim)
-				alpha := b.AnimateTo("wave-a", targetAlpha, aAnim)
-				hue := b.AnimateColor("wave-hue", baseInk, inkAnim)
-				ink = hue.Alpha(max(float32(0), min(float32(1), alpha)))
+				mix := b.AnimateTo("wave-a", glow, aAnim)
+				base := b.AnimateColor("wave-hue", restInk, inkAnim)
+				ink = base.Mix(peakInk, min(1, max(0, mix)))
 			}
 
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -280,7 +272,8 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 	}
 	tip.AttachEdgeMargin(edge).AttachedOrigin().Width(width).MaxHeight(max(1, h-2*edge)).
 		Padding(10, 13).Gap(5).Clip()
-	styleFloatingCard(c, tip, true)
+	tok := theme.TokensFor(c.Theme())
+	styleFloatingCard(tip, &tok, true)
 	transition := ui.ElementTransition{
 		Position:     true,
 		Animation:    &previewAnim,
@@ -298,51 +291,35 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 		tip.Top(-y).AnimatePose(ui.Pose{Y: y}, previewAnim)
 	}
 	tip.Transition(transition)
-	t := c.Theme()
 	tip.Children(func() {
 		if entry.Meta != "" {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-				metaColor := t.TextMuted
+				metaColor := tok.Text.Muted
 				metaWeight := 400
 				if entry.Kind == Chapter {
-					metaColor = theme.EmphasisColor(c, ui.Color{})
+					metaColor = tok.Action.InlineText
 					ui.Box(c).Size(5, 5).Radius(1.5).Background(metaColor).Shrink(0)
 					metaWeight = 500
 				} else if entry.ID == activeID {
-					ui.Box(c).Size(4, 4).Radius(2).Background(t.Text.Alpha(.72)).Shrink(0)
+					ui.Box(c).Size(4, 4).Radius(2).Background(tok.Selection.Mark).Shrink(0)
 				}
 				ui.Text(c, entry.Meta).FontSize(11).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 			})
 		}
-		ui.Text(c, entry.Label).FontSize(13).FontWeight(600).LineHeight(1.38).TextColor(t.Text).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
+		ui.Text(c, entry.Label).FontSize(13).FontWeight(600).LineHeight(1.38).TextColor(tok.Text.Primary).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
 		if entry.Detail != "" {
-			ui.Text(c, entry.Detail).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
+			ui.Text(c, entry.Detail).FontSize(12).LineHeight(1.5).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
 		}
 	})
 	return tip.OverlayShortcut(0, ui.KeyEscape)
 }
 
-func styleFloatingCard(c *ui.Context, panel ui.Element, compact bool) ui.Element {
-	t := c.Theme()
-	radius := theme.RadiusPanel
+func styleFloatingCard(panel ui.Element, tok *theme.Tokens, compact bool) {
+	tok.ApplyFloating(panel)
 	if compact {
-		radius = 10
+		tok.Shadow.Card.Apply(panel.Radius(10))
 	}
-	surface.StyleFloating(c, panel, nil).NoShadow().Radius(radius)
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		return panel.Border(1, theme.FloatingBorderColor(t))
+	if tok.HighContrast {
+		panel.BorderColor(tok.Border.Control)
 	}
-	if t.Dark {
-		edge := t.Border.Mix(ui.RGB(255, 255, 255), .08)
-		panel.Border(1, edge).InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .05))
-		if compact {
-			return panel.Shadow(0, 3, 8, -1, ui.RGBA(0, 0, 0, .34))
-		}
-		return panel.Shadow(0, 14, 32, -4, ui.RGBA(0, 0, 0, .42))
-	}
-	panel.Border(1, theme.FloatingBorderColor(t))
-	if compact {
-		return panel.Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, .05)).Shadow(0, 3, 7, -1, ui.RGBA(0, 0, 0, .08))
-	}
-	return panel.Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, .04)).Shadow(0, 14, 32, -4, ui.RGBA(0, 0, 0, .10))
 }
