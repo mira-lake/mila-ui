@@ -1127,3 +1127,84 @@ func TestPinnedStageShortensWithoutAnotherInput(t *testing.T) {
 		t.Fatalf("cancel auto-pin: preference=%v changes=%v", pinned, changes)
 	}
 }
+
+func TestDisabledSettingsIncludeRawSectionContentAndLeadingSlots(t *testing.T) {
+	hits := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		leading := func(name string) func() {
+			// A decorative slot can still contain a native control. It must stay inert.
+			return func() { ui.Button(c, name).OnClick(func() { hits++ }) }
+		}
+		settings.Row(c.Key("row"), settings.RowOptions{Title: "Row", Disabled: true, Leading: leading("Row icon")}, nil)
+		settings.StackedRow(c.Key("stacked"), settings.StackedRowOptions{Title: "Stacked", Disabled: true, Leading: leading("Stacked icon")}, nil)
+		settings.Section(c.Key("section"), settings.SectionOptions{Title: "Section", Disabled: true}, func(*settings.Scope) {
+			ui.Button(c, "Direct section action").OnClick(func() { hits++ })
+		})
+		ui.Button(c, "After settings")
+	}, 460, 340)
+	for _, name := range []string{"Row icon", "Stacked icon", "Direct section action"} {
+		bounds, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("missing %q", name)
+		}
+		tt.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+	}
+	if hits != 0 {
+		t.Errorf("disabled slots ran %d click actions", hits)
+	}
+	action, ok := tt.AccessByRole(ui.RoleButton, "Direct section action")
+	if !ok || !action.Disabled {
+		t.Fatalf("section action did not expose disabled state: %+v", action)
+	}
+}
+
+func TestNarrowSettingRowsConstrainMetadataAndControls(t *testing.T) {
+	width := float32(420)
+	const title = "A long workspace configuration title"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(width).Children(func() {
+			settings.Row(c.Key("row"), settings.RowOptions{Title: title}, func() {
+				ui.Button(c.Key("first"), "First").Size(74, 26)
+				ui.Button(c.Key("second"), "Second").Size(74, 26)
+			})
+			settings.StackedRow(c.Key("stacked"), settings.StackedRowOptions{
+				Title:          "Stacked workspace configuration",
+				HeaderTrailing: func() { ui.Button(c, "Details").Size(74, 26) },
+			}, nil)
+		})
+	}, 460, 440)
+
+	name, _ := tt.Find(title)
+	first, _ := tt.Find("First")
+	if first.Y > name.Y+10 {
+		t.Errorf("long metadata wrapped controls despite room for the preferred label width: title=%+v first=%+v", name, first)
+	}
+
+	width = 144
+	tt.Frame()
+	for _, label := range []string{title, "First", "Second", "Stacked workspace configuration", "Details"} {
+		r, ok := tt.Find(label)
+		if !ok || r.W <= 0 || r.X < 17.5 || r.X+r.W > width-17.5 {
+			t.Errorf("%q overflowed the narrow row padding: %+v", label, r)
+		}
+	}
+}
+
+func TestNestedDisclosureUsesNestedRowInsets(t *testing.T) {
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		settings.Nested(c, func(s *settings.Scope) {
+			s.Row(c.Key("row"), settings.RowOptions{
+				Title: "Nested row", Leading: func() { ui.Box(c).Size(12, 12).Label("Row marker") },
+			}, nil)
+			s.DisclosureRow(c.Key("disclosure"), nil, settings.DisclosureRowOptions{
+				Title: "Nested disclosure", Modified: true, ReduceMotion: true,
+				Leading: func() { ui.Box(c).Size(12, 12).Label("Disclosure marker") },
+			}, nil)
+		})
+	}, 420, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	row, rowOK := tt.Find("Row marker")
+	disclosure, disclosureOK := tt.Find("Disclosure marker")
+	if !rowOK || !disclosureOK || disclosure.X != row.X {
+		t.Fatalf("nested disclosure did not align with its peers: row=%+v disclosure=%+v", row, disclosure)
+	}
+}

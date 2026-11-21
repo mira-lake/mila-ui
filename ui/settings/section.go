@@ -133,7 +133,8 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 		}
 
 		scope := &Scope{surface: o.Surface, disabled: o.Disabled, tone: o.Tone}
-		container := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(0)
+		container := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(0).
+			Disabled(o.Disabled).DimDisabled(false)
 		if o.Surface == SurfaceGrouped {
 			fill, edge := groupedSurfaceColors(t, o.Tone)
 			container.Radius(theme.RadiusPanel).Clip().Background(fill).Border(1, edge)
@@ -227,14 +228,16 @@ func (s *Scope) StackedRow(c *ui.Context, o StackedRowOptions, control func()) u
 // DisclosureRow adds a progressive-disclosure row inside the section.
 func (s *Scope) DisclosureRow(c *ui.Context, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
 	surface := SurfaceGrouped
+	nested := false
 	if s != nil {
 		surface = s.surface
+		nested = s.nested
 		if s.disabled {
 			o.Disabled = true
 		}
 	}
 	return s.wrapItem(c, func() {
-		renderDisclosureRow(c.Key("inner"), surface, expanded, o, content)
+		renderDisclosureRow(c.Key("inner"), surface, nested, expanded, o, content)
 	})
 }
 

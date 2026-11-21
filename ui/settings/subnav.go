@@ -146,8 +146,12 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	if railWidth <= 0 {
 		railWidth = 176
 	}
-	if vertical && width > 0 && width < railWidth+220 {
-		railWidth = max(float32(108), min(railWidth, width*0.38))
+	railGap := float32(24)
+	if vertical && width > 0 {
+		if width < railWidth+220 {
+			railWidth = min(railWidth, max(float32(108), width*0.38), width/2)
+		}
+		railGap = min(railGap, width*0.15)
 	}
 
 	// Single unified container keyed identically in both orientations so crossing
@@ -158,7 +162,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 			layout.Grow(1).MinHeight(0)
 		}
 		if vertical {
-			layout.Row().Gap(24).AlignItems(ui.Stretch)
+			layout.Row().Gap(railGap).AlignItems(ui.Stretch)
 		} else if bounded {
 			layout.Gap(12)
 		} else {
@@ -177,7 +181,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				if black {
 					railEdge = t.Border.Alpha(.40)
 				}
-				navFrame.Width(railWidth).PaddingEnd(16).BorderColor(railEdge)
+				navFrame.Width(railWidth).PaddingEnd(min(16, railWidth/4)).BorderColor(railEdge)
 				if bounded {
 					navFrame.FillHeight().MinHeight(0)
 				}
@@ -201,7 +205,8 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				navFrame.FillWidth().Padding(0, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(stripEdge)
 			}
 
-			var tabEls []ui.Element
+			var activeTab ui.Element
+			selectedIdx := resolvedIdx
 			renderTabDeck := func() {
 				tabs := ui.TabsBase(c.Key("tablist"), &index, len(items))
 				list := tabs.List.MinWidth(0)
@@ -216,7 +221,11 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				}
 				hadFocus := list.FocusWithin()
 
-				tabEls = make([]ui.Element, len(items))
+				var inlineTabs [16]ui.Element
+				tabEls := inlineTabs[:min(len(items), len(inlineTabs))]
+				if len(items) > len(inlineTabs) {
+					tabEls = make([]ui.Element, len(items))
+				}
 				list.Children(func() {
 					for i, item := range items {
 						active := resolvedIdx >= 0 && i == index && !item.Disabled
@@ -231,7 +240,10 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				// activeID, OnChange, the spring pill underlay, and the panel all
 				// reflect the new selection in the same build pass.
 				changed := list.Changed()
-				if changed && index >= 0 && index < len(items) && !items[index].Disabled {
+				// TabsBase reports index changes. Clicking the displayed fallback
+				// selects it explicitly even though that index was already shown.
+				pickedFallback := resolvedIdx >= 0 && *activeID != items[resolvedIdx].ID && tabEls[resolvedIdx].Clicked()
+				if (changed || pickedFallback) && index >= 0 && index < len(items) && !items[index].Disabled {
 					next := items[index].ID
 					if *activeID != next {
 						*activeID = next
@@ -241,23 +253,23 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 					}
 				}
 
-				activeUnderlayIdx := resolveSubNavIndex(*activeID, items)
-				if hadFocus {
-					if activeUnderlayIdx < 0 {
+				selectedIdx = resolveSubNavIndex(*activeID, items)
+				if selectedIdx < 0 {
+					if hadFocus {
 						// Keep focus off disabled tabs and let Tab leave the empty group.
 						list.TabStop(false).Focus()
-					} else {
-						tab := tabEls[activeUnderlayIdx]
-						moved := !tab.Focused()
-						if moved {
-							tab.Focus()
-						}
-						if bounded && (moved || resized || activeUnderlayIdx != local.lastIndex) {
-							tab.ScrollIntoView()
-						}
+					}
+				} else {
+					activeTab = tabEls[selectedIdx]
+					moved := hadFocus && !activeTab.Focused()
+					if moved {
+						activeTab.Focus()
+					}
+					if bounded && (moved || resized || selectedIdx != local.lastIndex || items[selectedIdx].ID != local.lastTabID) {
+						activeTab.ScrollIntoView()
 					}
 				}
-				local.lastIndex = activeUnderlayIdx
+				local.lastIndex = selectedIdx
 
 				// Non-interactive matched-geometry underlay paints the gliding
 				// active pill behind all real tabs so mid-flight motion never
@@ -271,7 +283,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				}
 				underlay.Children(func() {
 					for i, item := range items {
-						active := activeUnderlayIdx >= 0 && i == activeUnderlayIdx && !item.Disabled
+						active := i == selectedIdx
 						c.Key(item.ID)
 						slot := styleSubNavGeometry(ui.Row(c), vertical).
 							AccessHidden(true).HitTest(passThroughHitTest)
@@ -289,12 +301,11 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				ui.Column(c.Key("nav-deck")).FillWidth().MinWidth(0).Shrink(0).Children(renderTabDeck)
 			})
 
-			finalIdx := resolveSubNavIndex(*activeID, items)
 			currentID := ""
 			activeLabel := ""
-			if finalIdx >= 0 {
-				currentID = items[finalIdx].ID
-				activeLabel = items[finalIdx].Label
+			if selectedIdx >= 0 {
+				currentID = items[selectedIdx].ID
+				activeLabel = items[selectedIdx].Label
 			}
 			if currentID != "" && local.lastTabID != "" && local.lastTabID != currentID && o.Scroll == nil {
 				local.panelScroll.Y = 0
@@ -339,9 +350,9 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 			if activeLabel != "" {
 				panel.Label(activeLabel)
 			}
-			if finalIdx >= 0 && finalIdx < len(tabEls) {
-				panel.LabelledBy(tabEls[finalIdx])
-				tabEls[finalIdx].Controls(panel)
+			if activeTab.Valid() {
+				panel.LabelledBy(activeTab)
+				activeTab.Controls(panel)
 			}
 			panel.Children(func() {
 				if content != nil && currentID != "" {

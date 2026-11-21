@@ -1,6 +1,7 @@
 package floatingpanel
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
@@ -44,7 +45,7 @@ type TriggerOptions struct {
 // motion in addition to the system preference.
 //
 // FallbackFocus optionally supplies a mounted handle to receive focus on close
-// if the active anchor is no longer mounted (otherwise Panel falls back to
+// if the active anchor is unmounted or disabled (otherwise Panel falls back to
 // State.Anchor() when distinct and mounted, or leaves focus unforced without
 // queueing a pending request on an absent handle).
 //
@@ -111,6 +112,21 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 	if state == nil {
 		return ui.Element{}
 	}
+	defer func() {
+		// A host may close and reopen between builds. Deliver each close
+		// after constructing this generation's controls and callbacks.
+		n := state.pendingCloses
+		if n == 0 {
+			return
+		}
+		state.pendingCloses = 0
+		if o.OnClose != nil {
+			for range n {
+				o.OnClose()
+			}
+		}
+		c.Invalidate()
+	}()
 
 	if state.cancelFocus != nil {
 		state.cancelFocus.CancelFocus(c)
@@ -122,35 +138,29 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		if !pf.Focused(c) {
 			pf.CancelFocus(c)
 			if !state.open {
-				focusFallbackAnchor(c, state, o, pf)
+				requestCloseFocus(c, state, o, state.focusReturnNext)
 			}
 		}
 	}
 
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	hidden := c.WindowHidden()
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || hidden
 	now := c.Now()
-	if state.open {
-		state.wasOpen = true
-		state.closingUntil = time.Time{}
-	} else if state.wasOpen {
+	if state.returnFocus {
 		beginClose(c, state, o, reduceMotion, now)
 	}
 
-	closing := !state.open && !reduceMotion && !state.closingUntil.IsZero() && now.Before(state.closingUntil)
+	closing := !state.open && !reduceMotion && now.Before(state.closingUntil)
 	if closing {
 		c.After(state.closingUntil.Sub(now))
 	} else if !state.open {
 		state.closingUntil = time.Time{}
-		if state.returnFocus {
-			restoreFocusOnClose(c, state, o)
-		}
 		return ui.Element{}
 	}
 
-	if state.open {
-		if measured := state.panelHandle.Bounds(c); measured.H > 0 {
-			state.lastPanelH = measured.H
-		}
+	measuredHeight := state.panelHandle.Bounds(c).H
+	if state.open && measuredHeight > 0 {
+		state.lastPanelH = measuredHeight
 	}
 
 	winW, winH := c.Size()
@@ -161,32 +171,34 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		winH = 480
 	}
 
-	edgeMarginX := min(panelEdgeMargin, winW*0.5)
-	edgeMarginY := min(panelEdgeMargin, winH*0.5)
-	maxAvailW := max(float32(0), winW-2*edgeMarginX)
-	maxAvailH := max(float32(0), winH-2*edgeMarginY)
+	edgeMarginX := min(panelEdgeMargin, max(0, (winW-1)*0.5))
+	edgeMarginY := min(panelEdgeMargin, max(0, (winH-1)*0.5))
+	maxAvailW := winW - 2*edgeMarginX
+	maxAvailH := winH - 2*edgeMarginY
 
 	panelW := o.Width
 	if panelW <= 0 {
 		panelW = defaultPanelWidth
 	}
-	if maxAvailW > 0 {
-		panelW = min(panelW, maxAvailW)
-		if maxAvailW >= minPanelWidth {
-			panelW = max(panelW, minPanelWidth)
-		}
-	}
+	panelW = min(max(panelW, minPanelWidth), maxAvailW)
 
 	estH := state.lastPanelH
 	if estH <= 0 {
 		estH = defaultEstPanelH
 	}
-	if maxAvailH > 0 {
-		estH = min(estH, maxAvailH)
-	}
+	estH = min(estH, maxAvailH)
 
-	anchorRect := resolveAnchorRect(c, state)
-	layout := resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH, anchorRect, o.Placement)
+	anchor := state.activeAnchor
+	var measuredAnchor ui.Rect
+	if anchor != nil {
+		measuredAnchor = anchor.Bounds(c)
+		if measuredAnchor.W > 0 && measuredAnchor.H > 0 {
+			state.anchorRect = measuredAnchor
+		}
+	}
+	anchorRect := state.anchorRect
+	rtl := c.Direction() == ui.RightToLeft
+	layout := resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH, anchorRect, o.Placement, rtl)
 
 	t := c.Theme()
 	mode := theme.ModeOf(t)
@@ -215,13 +227,12 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 			if dismissed {
 				state.Close()
 				beginClose(c, state, o, reduceMotion, now)
-				if reduceMotion {
+				if !now.Before(state.closingUntil) {
 					back.IgnoreInput(true).AccessHidden(true)
 					c.Invalidate()
 					return
 				}
-				closing = true
-				c.After(exitMotionDuration)
+				c.After(state.closingUntil.Sub(now))
 			} else {
 				back.Modal()
 			}
@@ -254,6 +265,16 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 			if state.open {
 				card.Role(ui.RoleDialog).Bind(&state.panelHandle)
 				_ = card.Clicked()
+				if !hidden {
+					// Placement uses committed geometry. Follow a size or anchor
+					// change discovered during layout, including reduced-motion builds.
+					services := c.Services()
+					card.Draw(func(_ *ui.Painter, r ui.Rect) {
+						if r.H != measuredHeight || (anchor != nil && anchor.Bounds(c) != measuredAnchor) {
+							services.Invalidate()
+						}
+					})
+				}
 			}
 			return card
 		}
@@ -350,7 +371,7 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 			if mode == theme.AppearanceBlack || highContrast {
 				footerBorder = t.Border
 			}
-			bar := ui.Row(c).FillWidth().Shrink(0).Padding(10, 16).Gap(8).
+			bar := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Wrap().Padding(10, min(16, panelW/10)).Gap(8).
 				AlignItems(ui.Center).Justify(ui.End).
 				BorderWidth(1, 0, 0, 0).BorderColor(footerBorder)
 			switch mode {
@@ -365,64 +386,33 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 }
 
 func beginClose(c *ui.Context, state *State, o PanelOptions, reduceMotion bool, now time.Time) {
-	state.wasOpen = false
-	if !reduceMotion {
+	if !reduceMotion && state.enteredGen == state.openGeneration {
 		state.closingUntil = now.Add(exitMotionDuration)
-	} else {
-		state.closingUntil = time.Time{}
-	}
-	restoreFocusOnClose(c, state, o)
-	fireOnClose(state, o)
-}
-
-func fireOnClose(state *State, o PanelOptions) {
-	if state.closeNotifiedGen == state.openGeneration {
-		return
-	}
-	state.closeNotifiedGen = state.openGeneration
-	if o.OnClose != nil {
-		o.OnClose()
-	}
-}
-
-func restoreFocusOnClose(c *ui.Context, state *State, o PanelOptions) {
-	if !state.returnFocus {
-		return
 	}
 	state.returnFocus = false
-	target := state.activeAnchor
-	if target != nil {
-		if c.Resolve(*target).Valid() {
-			target.Focus(c)
-			return
-		}
-		if r := target.Bounds(c); r.W > 0 || r.H > 0 {
-			target.Focus(c)
-			state.pendingFocus = target
-			c.Invalidate()
-			return
-		}
-		target.CancelFocus(c)
-	}
-	focusFallbackAnchor(c, state, o, target)
+	requestCloseFocus(c, state, o, 0)
 }
 
-func focusFallbackAnchor(c *ui.Context, state *State, o PanelOptions, skip *ui.Handle) {
-	candidates := [2]*ui.Handle{o.FallbackFocus, &state.anchor}
-	for _, h := range candidates {
-		if h == nil || h == skip {
+func requestCloseFocus(c *ui.Context, state *State, o PanelOptions, first int) {
+	candidates := [3]*ui.Handle{state.activeAnchor, o.FallbackFocus, &state.anchor}
+	for i := first; i < len(candidates); i++ {
+		h := candidates[i]
+		if h == nil || slices.Contains(candidates[:i], h) {
 			continue
 		}
-		if c.Resolve(*h).Valid() {
-			h.Focus(c)
-			return
+		el := c.Resolve(*h)
+		if el.Valid() {
+			if el.IsDisabled() {
+				continue
+			}
+		} else if r := h.Bounds(c); r.W <= 0 && r.H <= 0 {
+			continue
 		}
-		if r := h.Bounds(c); r.W > 0 || r.H > 0 {
-			h.Focus(c)
-			state.pendingFocus = h
-			c.Invalidate()
-			return
-		}
+		h.Focus(c)
+		state.pendingFocus = h
+		state.focusReturnNext = i + 1
+		c.Invalidate()
+		return
 	}
 }
 
@@ -537,21 +527,6 @@ func styleBackdrop(back ui.Element, t *ui.Theme, style BackdropStyle) {
 	back.Background(scrim)
 }
 
-func resolveAnchorRect(c *ui.Context, state *State) ui.Rect {
-	if state.activeAnchor == nil {
-		return ui.Rect{}
-	}
-	if r := state.activeAnchor.Bounds(c); r.W > 0 && r.H > 0 {
-		state.anchorRect = r
-		state.anchorRectHandle = state.activeAnchor
-		return r
-	}
-	if state.anchorRectHandle == state.activeAnchor {
-		return state.anchorRect
-	}
-	return ui.Rect{}
-}
-
 type panelLayout struct {
 	panelX     float32
 	topGap     float32
@@ -561,7 +536,7 @@ type panelLayout struct {
 	hasAnchor  bool
 }
 
-func resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH float32, anchor ui.Rect, placement Placement) panelLayout {
+func resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH float32, anchor ui.Rect, placement Placement, rtl bool) panelLayout {
 	maxAvailH := max(float32(0), winH-2*edgeMarginY)
 	if anchor.W <= 0 || anchor.H <= 0 {
 		x := clampAxis((winW-panelW)*0.5, edgeMarginX, winW-edgeMarginX-panelW)
@@ -573,7 +548,10 @@ func resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH float
 		}
 	}
 
-	var x float32
+	x := anchor.X
+	if rtl {
+		x += anchor.W - panelW
+	}
 	var placeAbove bool
 	var desiredTop float32
 
@@ -581,19 +559,20 @@ func resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH float
 	case PlacementRight:
 		rightX := anchor.X + anchor.W + panelAnchorGap
 		leftX := anchor.X - panelAnchorGap - panelW
-		if rightX+panelW <= winW-edgeMarginX {
+		fitsRight, fitsLeft := rightX+panelW <= winW-edgeMarginX, leftX >= edgeMarginX
+		if fitsRight && (!rtl || !fitsLeft) {
 			x = rightX
 			desiredTop = anchor.Y - 4
-		} else if leftX >= edgeMarginX {
+		} else if fitsLeft {
 			x = leftX
 			desiredTop = anchor.Y - 4
 		} else {
-			x, placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, anchor, false)
+			placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, anchor, false)
 		}
 	case PlacementAbove:
-		x, placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, anchor, true)
+		placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, anchor, true)
 	default:
-		x, placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, anchor, false)
+		placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, anchor, false)
 	}
 
 	x = clampAxis(x, edgeMarginX, winW-edgeMarginX-panelW)
@@ -618,21 +597,20 @@ func resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH float
 	}
 }
 
-func verticalAnchorPlacement(winH, edgeMarginY, estH float32, anchor ui.Rect, preferAbove bool) (x float32, placeAbove bool, desiredTop float32) {
+func verticalAnchorPlacement(winH, edgeMarginY, estH float32, anchor ui.Rect, preferAbove bool) (placeAbove bool, desiredTop float32) {
 	belowY := anchor.Y + anchor.H + panelAnchorGap
 	belowRoom := winH - edgeMarginY - belowY
 	aboveRoom := anchor.Y - panelAnchorGap - edgeMarginY
-	x = anchor.X
 	if preferAbove {
 		if aboveRoom >= estH || aboveRoom >= belowRoom {
-			return x, true, 0
+			return true, 0
 		}
-		return x, false, belowY
+		return false, belowY
 	}
 	if belowRoom >= estH || belowRoom >= aboveRoom {
-		return x, false, belowY
+		return false, belowY
 	}
-	return x, true, 0
+	return true, 0
 }
 
 func morphStartOffset(panelX, panelY, panelW, panelH float32, anchor ui.Rect, hasAnchor bool) (tx, ty float32) {

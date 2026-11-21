@@ -31,8 +31,11 @@ type Scope struct {
 	activeID     string
 	activeY      float32
 	warmUntil    time.Time
+	lastNow      time.Time
 	lastClosed   uint64
 	pendingToken uint64
+	closeEpoch   uint64
+	services     ui.Services
 
 	// Alternate bindings so a successor can hide a panel already built
 	// in this pass. Reuse the pair across triggers in this scope.
@@ -54,18 +57,28 @@ func (s *Scope) ActiveID() string {
 	return s.activeID
 }
 
-// Close immediately dismisses any open HoverCard in s and clears its warm
-// handoff window.
+// Close immediately dismisses any open HoverCard in s, cancels pending hover,
+// and clears the warm handoff window.
 func (s *Scope) Close() {
 	if s == nil {
 		return
 	}
+	if s.activeToken != 0 || s.pendingToken != 0 {
+		s.closeEpoch++
+		s.services.Invalidate()
+	}
 	s.activeToken = 0
 	s.activeID = ""
 	s.activeY = 0
-	s.warmUntil = time.Time{}
-	s.lastClosed = 0
 	s.pendingToken = 0
+	s.clearWarmth()
+}
+
+func (s *Scope) clearWarmth() {
+	if s != nil {
+		s.warmUntil = time.Time{}
+		s.lastClosed = 0
+	}
 }
 
 func (s *Scope) owns(token uint64) bool {
@@ -82,12 +95,13 @@ func (s *Scope) isWarm(token uint64, now time.Time) bool {
 	return !now.After(s.warmUntil) && s.lastClosed != token
 }
 
-func (s *Scope) armPending(token uint64) bool {
+func (s *Scope) armPending(token uint64, services ui.Services) bool {
 	if s == nil {
 		return false
 	}
 	notify := s.pendingToken != token && s.activeToken != 0 && s.activeToken != token
 	s.pendingToken = token
+	s.services = services
 	return notify
 }
 
@@ -120,14 +134,10 @@ func (s *Scope) claim(c *ui.Context, token uint64, id string, anchorY float32, n
 		prevY = s.activeY
 	}
 	s.activeToken = token
-	s.activeID = id
 	s.activeY = anchorY
+	s.services = c.Services()
 	s.clearPending(token)
-	if warmWindow > 0 && !now.IsZero() {
-		s.warmUntil = now.Add(warmWindow)
-	} else {
-		s.warmUntil = time.Time{}
-	}
+	s.touch(token, id, anchorY, now, warmWindow)
 	return evicted, swapped, warm, prevY
 }
 

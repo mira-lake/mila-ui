@@ -135,3 +135,65 @@ func TestBoundedSubNavResizeAndIndependentScroll(t *testing.T) {
 		t.Fatalf("reordered tab is outside the rail: %+v", moved)
 	}
 }
+
+func TestSubNavRevealsHostSelectionInBoundedRail(t *testing.T) {
+	items := make([]settings.SubNavItem, 12)
+	for i := range items {
+		label := fmt.Sprintf("Page %02d", i)
+		items[i] = settings.SubNavItem{ID: label, Label: label}
+	}
+	active := items[0].ID
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Button(c, "Change page").OnClick(func() { active = items[len(items)-1].ID })
+		settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
+			Orientation: settings.SubNavVertical, ViewportHeight: 180,
+		}, func(id string) { ui.Text(c, "Options for "+id) })
+	}, 620, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	if err := tt.Click("Change page"); err != nil {
+		t.Fatal(err)
+	}
+	tab, ok := tt.AccessByRole(ui.RoleTab, active)
+	if !ok || !tab.Selected || tab.Offscreen || tab.Bounds.H == 0 || tab.Bounds.Y >= 210 {
+		t.Fatalf("host-selected tab should scroll into view: %+v", tab)
+	}
+	if !tt.Focused("Change page") {
+		t.Fatal("revealing the selected tab stole focus from the host control")
+	}
+}
+
+func TestSubNavCanSelectDisplayedFallback(t *testing.T) {
+	items := []settings.SubNavItem{{ID: "available", Label: "Available"}, {ID: "removed", Label: "Unavailable", Disabled: true}}
+	active := "removed"
+	var changes []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
+			OnChange: func(id string) { changes = append(changes, id) },
+		}, func(id string) { ui.Text(c, "Options for "+id) })
+	}, 480, 300)
+	if active != "removed" || !tt.HasText("Options for available") {
+		t.Fatalf("fallback display should leave caller selection alone: active=%q", active)
+	}
+	clickNode(t, tt, ui.RoleTab, "Available")
+	if active != "available" || !slices.Equal(changes, []string{"available"}) {
+		t.Fatalf("explicitly selecting the displayed fallback: active=%q, changes=%v", active, changes)
+	}
+	items[1].Disabled = false
+	tt.Frame()
+	if !tt.HasText("Options for available") {
+		t.Fatal("re-enabling the previous tab unexpectedly changed the displayed selection")
+	}
+}
+
+func TestForcedSubNavRailLeavesRoomForNarrowPanel(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(112).Children(func() {
+			settings.SubNavLayout(c, nil, []settings.SubNavItem{{ID: "a", Label: "Appearance"}},
+				settings.SubNavOptions{Orientation: settings.SubNavVertical, ViewportHeight: 180},
+				func(string) { ui.Box(c).FillWidth().Height(20).Label("Panel content") })
+		})
+	}, 300, 250)
+	panel, ok := tt.AccessByRole(ui.RoleRegion, "Appearance")
+	if !ok || panel.Bounds.W < 30 || panel.Bounds.X+panel.Bounds.W > 112.5 {
+		t.Fatalf("forced rail squeezed the panel outside its container: %+v", panel)
+	}
+}

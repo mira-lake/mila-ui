@@ -212,24 +212,14 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 					state.inputHandle.Focus(c)
 					state.focusInput = false
 				}
-				if state.selectAll {
-					editor.SetTextSelection(utf8.RuneCountInString(state.draft), 0)
-					state.selectAll = false
-					state.selectOnOpen = false
-					state.cursorToEnd = false
-				} else if state.selectOnOpen {
+				if sel := state.selection; sel != selectionNone {
 					n := utf8.RuneCountInString(state.draft)
-					if !o.Multiline {
-						editor.SetTextSelection(n, 0)
-					} else {
-						editor.SetTextSelection(n, n)
+					end := n
+					if sel == selectionAll || (sel == selectionOnOpen && !o.Multiline) {
+						end = 0
 					}
-					state.selectOnOpen = false
-					state.cursorToEnd = false
-				} else if state.cursorToEnd {
-					n := utf8.RuneCountInString(state.draft)
-					editor.SetTextSelection(n, n)
-					state.cursorToEnd = false
+					editor.SetTextSelection(n, end)
+					state.selection = selectionNone
 				}
 			}
 

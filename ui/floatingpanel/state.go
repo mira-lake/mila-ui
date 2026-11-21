@@ -67,6 +67,15 @@ type DraftToken struct {
 	generation uint64
 }
 
+type draftSelection uint8
+
+const (
+	selectionNone draftSelection = iota
+	selectionOnOpen
+	selectionAll
+	selectionEnd
+)
+
 // Valid reports whether the token identifies an active editing session captured
 // from an open TextPanel with a nonempty Source ID.
 func (t DraftToken) Valid() bool {
@@ -77,35 +86,33 @@ func (t DraftToken) Valid() bool {
 // state for one floating panel instance. Retain State at a stable address per
 // panel and window; never copy a State after its first use.
 type State struct {
-	open             bool
-	wasOpen          bool
-	closingUntil     time.Time
-	anchor           ui.Handle
-	activeAnchor     *ui.Handle
-	anchorRect       ui.Rect
-	anchorRectHandle *ui.Handle
-	panelHandle      ui.Handle
-	lastPanelH       float32
-	bodyScroll       ui.ScrollState
-	returnFocus      bool
-	pendingFocus     *ui.Handle
-	cancelFocus      *ui.Handle
-	inputHandle      ui.Handle
-	draft            string
-	errorText        string
-	source           Source
-	hasSource        bool
-	epoch            uint64
-	focusInput       bool
-	selectOnOpen     bool
-	selectAll        bool
-	cursorToEnd      bool
-	openGeneration   uint64
-	syncedOpenGen    uint64
-	enteredGen       uint64
-	closeNotifiedGen uint64
-	exitDX           float32
-	exitDY           float32
+	open            bool
+	closingUntil    time.Time
+	anchor          ui.Handle
+	activeAnchor    *ui.Handle
+	anchorRect      ui.Rect
+	panelHandle     ui.Handle
+	lastPanelH      float32
+	bodyScroll      ui.ScrollState
+	returnFocus     bool
+	pendingFocus    *ui.Handle
+	focusReturnNext int
+	cancelFocus     *ui.Handle
+	inputHandle     ui.Handle
+	draft           string
+	errorText       string
+	source          Source
+	hasSource       bool
+	awaitingSource  bool
+	presetDraft     bool
+	epoch           uint64
+	focusInput      bool
+	selection       draftSelection
+	openGeneration  uint64
+	enteredGen      uint64
+	pendingCloses   int
+	exitDX          float32
+	exitDY          float32
 }
 
 // Anchor returns the built-in trigger handle bound by Trigger when
@@ -136,21 +143,22 @@ func (s *State) Open(anchor *ui.Handle) {
 	if nextAnchor == nil {
 		nextAnchor = &s.anchor
 	}
-	if s.activeAnchor != nextAnchor {
-		s.anchorRect = ui.Rect{}
-		s.anchorRectHandle = nil
-	}
 	if s.pendingFocus != nil {
 		s.cancelFocus = s.pendingFocus
 		s.pendingFocus = nil
 	}
 	s.activeAnchor = nextAnchor
+	s.anchorRect = ui.Rect{}
 	s.bodyScroll.X = 0
 	s.bodyScroll.Y = 0
 	s.open = true
 	s.closingUntil = time.Time{}
 	s.returnFocus = false
 	s.openGeneration++
+	s.awaitingSource = true
+	s.presetDraft = false
+	s.focusInput = false
+	s.selection = selectionNone
 }
 
 // OpenDraft opens a TextPanel anchored to anchor and initializes its draft from
@@ -162,16 +170,8 @@ func (s *State) OpenDraft(anchor *ui.Handle, source Source) {
 		return
 	}
 	s.Open(anchor)
-	s.source = source
-	s.hasSource = true
-	s.draft = source.Value
-	s.errorText = ""
-	s.epoch++
-	s.focusInput = true
-	s.selectOnOpen = true
-	s.selectAll = false
-	s.cursorToEnd = false
-	s.syncedOpenGen = s.openGeneration
+	s.awaitingSource = false
+	s.resetDraft(source)
 }
 
 // Close closes the panel and schedules immediate focus return to its anchor
@@ -184,11 +184,10 @@ func (s *State) Close() {
 	if s.open {
 		s.open = false
 		s.returnFocus = true
+		s.pendingCloses++
 	}
 	s.focusInput = false
-	s.selectOnOpen = false
-	s.selectAll = false
-	s.cursorToEnd = false
+	s.selection = selectionNone
 }
 
 // Draft returns the panel's current unconfirmed text draft.
@@ -209,11 +208,9 @@ func (s *State) SetDraft(text string) {
 	s.errorText = ""
 	s.epoch++
 	if s.open {
-		s.syncedOpenGen = s.openGeneration
+		s.presetDraft = s.awaitingSource
 		s.focusInput = true
-		s.selectOnOpen = false
-		s.selectAll = false
-		s.cursorToEnd = true
+		s.selection = selectionEnd
 	}
 }
 
@@ -222,7 +219,7 @@ func (s *State) SetDraft(text string) {
 // asynchronous work, then pass it to ReplaceDraftForToken on the UI thread
 // (e.g. inside Window.Update). Returns a zero token when closed or unbound.
 func (s *State) DraftToken() DraftToken {
-	if s == nil || !s.open || !s.hasSource || s.source.ID == "" {
+	if s == nil || !s.open || s.awaitingSource || !s.hasSource || s.source.ID == "" {
 		return DraftToken{}
 	}
 	return DraftToken{
@@ -241,17 +238,10 @@ func (s *State) DraftToken() DraftToken {
 // State.ReplaceDraftForToken on the UI thread so late results for a reopened or
 // updated revision of the same item are also rejected.
 func (s *State) ReplaceDraft(id, text string) bool {
-	if s == nil || !s.open || id == "" || !s.hasSource || s.source.ID != id {
+	if s == nil || !s.open || s.awaitingSource || id == "" || !s.hasSource || s.source.ID != id {
 		return false
 	}
-	s.draft = text
-	s.errorText = ""
-	s.epoch++
-	s.syncedOpenGen = s.openGeneration
-	s.focusInput = true
-	s.selectOnOpen = false
-	s.selectAll = false
-	s.cursorToEnd = true
+	s.SetDraft(text)
 	return true
 }
 
@@ -261,20 +251,10 @@ func (s *State) ReplaceDraft(id, text string) bool {
 // background goroutines, dispatch through Window.Update). Returns true when the
 // replacement was applied.
 func (s *State) ReplaceDraftForToken(token DraftToken, text string) bool {
-	if s == nil || !s.open || !s.hasSource || !token.Valid() {
+	if !token.Valid() || token != s.DraftToken() {
 		return false
 	}
-	if s != token.owner || s.openGeneration != token.generation || s.source.ID != token.id || s.source.Revision != token.revision {
-		return false
-	}
-	s.draft = text
-	s.errorText = ""
-	s.epoch++
-	s.syncedOpenGen = s.openGeneration
-	s.focusInput = true
-	s.selectOnOpen = false
-	s.selectAll = false
-	s.cursorToEnd = true
+	s.SetDraft(text)
 	return true
 }
 
@@ -285,9 +265,7 @@ func (s *State) SelectDraft() {
 		return
 	}
 	s.focusInput = true
-	s.selectOnOpen = false
-	s.selectAll = true
-	s.cursorToEnd = false
+	s.selection = selectionAll
 }
 
 // Error returns the current inline validation message, if any.
@@ -320,24 +298,21 @@ func (s *State) ClearError() {
 
 // Source returns the currently bound Source value for an active TextPanel.
 func (s *State) Source() Source {
-	if s == nil {
+	if s == nil || s.open && s.awaitingSource {
 		return Source{}
 	}
 	return s.source
 }
 
 func (s *State) syncSource(source Source) {
-	if s.open && s.syncedOpenGen != s.openGeneration {
-		s.source = source
-		s.hasSource = true
-		s.draft = source.Value
-		s.errorText = ""
-		s.epoch++
-		s.focusInput = true
-		s.selectOnOpen = true
-		s.selectAll = false
-		s.cursorToEnd = false
-		s.syncedOpenGen = s.openGeneration
+	if s.open && s.awaitingSource {
+		s.awaitingSource = false
+		if s.presetDraft {
+			s.source, s.hasSource = source, true
+			s.presetDraft = false
+		} else {
+			s.resetDraft(source)
+		}
 		return
 	}
 	if !s.hasSource {
@@ -347,25 +322,25 @@ func (s *State) syncSource(source Source) {
 		return
 	}
 	if s.source.ID != source.ID {
-		s.source = source
-		s.draft = source.Value
-		s.errorText = ""
-		s.epoch++
 		if s.open {
 			s.Close()
 		}
+		s.resetDraft(source)
 		return
 	}
 	if s.source.Revision != source.Revision || (!s.open && s.source.Value != source.Value) {
-		s.source = source
-		s.draft = source.Value
-		s.errorText = ""
-		s.epoch++
-		if s.open {
-			s.focusInput = true
-			s.selectOnOpen = true
-			s.selectAll = false
-			s.cursorToEnd = false
-		}
+		s.resetDraft(source)
+	}
+}
+
+func (s *State) resetDraft(source Source) {
+	s.source = source
+	s.hasSource = true
+	s.draft = source.Value
+	s.errorText = ""
+	s.epoch++
+	if s.open {
+		s.focusInput = true
+		s.selection = selectionOnOpen
 	}
 }

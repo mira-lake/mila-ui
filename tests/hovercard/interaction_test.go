@@ -288,3 +288,246 @@ func TestPointerCanReadChildPreviewOutsideParent(t *testing.T) {
 		t.Fatal("leaving both previews did not settle")
 	}
 }
+
+func TestScopeCloseCancelsPendingHoverUntilPointerLeaves(t *testing.T) {
+	for _, withActiveCard := range []bool{false, true} {
+		name := "cold hover"
+		delay := hovercard.DefaultOpenDelay
+		if withActiveCard {
+			name = "warm successor"
+			delay = hovercard.DefaultWarmDelay
+		}
+		t.Run(name, func(t *testing.T) {
+			var scope hovercard.Scope
+			var events []bool
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).Padding(20).Gap(24).Children(func() {
+					if withActiveCard {
+						anchor := ui.Button(c.Key("active"), "Active")
+						hovercard.HoverCard(c, anchor, hovercard.Options{ID: "active", Scope: &scope, ReduceMotion: true},
+							func() { ui.Text(c, "Active preview") })
+					}
+					anchor := ui.Button(c.Key("pending"), "Pending")
+					hovercard.HoverCard(c, anchor, hovercard.Options{
+						ID: "pending", Scope: &scope, ReduceMotion: true,
+						OnOpenChange: func(open bool) { events = append(events, open) },
+					}, func() { ui.Text(c, "Pending preview") })
+				})
+			}, 480, 300)
+			if withActiveCard {
+				tt.Key(0, ui.KeyTab)
+				if scope.ActiveID() != "active" {
+					t.Fatal("setup: keyboard did not open the active card")
+				}
+			}
+			moveToHoverTrigger(t, tt, "Pending")
+			tt.Advance(delay / 2)
+			scope.Close()
+			tt.Frame()
+			tt.Advance(time.Second)
+			if scope.IsOpen() || len(events) != 0 || tt.FramePending() {
+				t.Fatalf("cancelled pending intent reopened the scope: active=%q events=%v", scope.ActiveID(), events)
+			}
+			tt.Move(460, 280)
+			moveToHoverTrigger(t, tt, "Pending")
+			tt.Advance(hovercard.DefaultOpenDelay + time.Millisecond)
+			if scope.ActiveID() != "pending" || !slices.Equal(events, []bool{true}) {
+				t.Fatalf("a fresh pointer interaction did not reopen the scope: active=%q events=%v", scope.ActiveID(), events)
+			}
+		})
+	}
+}
+
+func TestWindowHideClearsResidualScopeWarmth(t *testing.T) {
+	t.Run("recently closed", func(t *testing.T) { testWindowHideClearsScopeWarmth(t, false) })
+	t.Run("unmount during hide", func(t *testing.T) { testWindowHideClearsScopeWarmth(t, true) })
+}
+
+func testWindowHideClearsScopeWarmth(t *testing.T, unmount bool) {
+	t.Helper()
+	var scope hovercard.Scope
+	mountFirst := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Padding(20).Gap(100).Children(func() {
+			for _, name := range []string{"First", "Second"} {
+				if name == "First" && !mountFirst {
+					continue
+				}
+				anchor := ui.Button(c.Key(name), name)
+				hovercard.HoverCard(c, anchor, hovercard.Options{
+					ID: name, Scope: &scope, ReduceMotion: true, CloseDelay: -1,
+				}, func() { ui.Text(c, name+" preview") })
+			}
+		})
+	}, 480, 300)
+	moveToHoverTrigger(t, tt, "First")
+	tt.Advance(hovercard.DefaultOpenDelay + time.Millisecond)
+	if scope.ActiveID() != "First" {
+		t.Fatal("setup: first preview did not open")
+	}
+	if unmount {
+		mountFirst = false
+	} else {
+		tt.Move(460, 280)
+		if scope.IsOpen() {
+			t.Fatal("setup: leaving the preview should close it")
+		}
+	}
+	tt.SetWindowHidden(true)
+	if scope.IsOpen() {
+		t.Fatal("hiding the window did not release the preview")
+	}
+	tt.SetWindowHidden(false)
+	moveToHoverTrigger(t, tt, "Second")
+	tt.Advance(hovercard.DefaultWarmDelay + time.Millisecond)
+	if scope.IsOpen() {
+		t.Fatalf("hidden window retained a previous interaction's warm delay: %q", scope.ActiveID())
+	}
+	tt.Advance(hovercard.DefaultOpenDelay)
+	if scope.ActiveID() != "Second" {
+		t.Fatalf("fresh hover did not open after the cold delay: %q", scope.ActiveID())
+	}
+}
+
+func TestScopeCloseRedrawsAnIdlePreview(t *testing.T) {
+	var scope hovercard.Scope
+	var events []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		anchor := ui.Button(c, "Reference")
+		hovercard.HoverCard(c, anchor, hovercard.Options{
+			Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) { events = append(events, open) },
+		}, func() { ui.Text(c, "Preview") })
+	}, 480, 300)
+	tt.Key(0, ui.KeyTab)
+	tt.Advance(time.Second)
+	if !tt.HasText("Preview") || tt.FramePending() {
+		t.Fatal("setup: keyboard preview should be visible and idle")
+	}
+	scope.Close()
+	tt.Advance(50 * time.Millisecond)
+	if tt.HasText("Preview") || !slices.Equal(events, []bool{true, false}) || !tt.Focused("Reference") {
+		t.Fatalf("Scope.Close left stale preview or focus: events=%v texts=%v", events, tt.Texts())
+	}
+}
+
+func TestHoverCardReturnsZeroOnEscape(t *testing.T) {
+	var scope hovercard.Scope
+	returnedClosedPanel := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		anchor := ui.Button(c, "Reference")
+		panel := hovercard.HoverCard(c, anchor, hovercard.Options{Scope: &scope, ReduceMotion: true},
+			func() { ui.Text(c, "Preview") })
+		if !scope.IsOpen() && panel.Valid() {
+			returnedClosedPanel = true
+		}
+	}, 480, 300)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEscape)
+	if returnedClosedPanel {
+		t.Fatal("HoverCard returned a panel during a build that dismissed it")
+	}
+}
+
+func TestDisabledTriggerClosesPreviewImmediately(t *testing.T) {
+	var scope hovercard.Scope
+	disabled := false
+	var events []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		anchor := ui.Button(c, "Reference").Disabled(disabled)
+		hovercard.HoverCard(c, anchor, hovercard.Options{
+			Scope: &scope, OpenDelay: -1, ReduceMotion: true,
+			OnOpenChange: func(open bool) { events = append(events, open) },
+		}, func() { ui.Text(c, "Preview") })
+	}, 480, 300)
+	moveToHoverTrigger(t, tt, "Reference")
+	if !scope.IsOpen() {
+		t.Fatal("setup: pointer did not open preview")
+	}
+	disabled = true
+	tt.Frame()
+	if scope.IsOpen() || tt.HasText("Preview") || !slices.Equal(events, []bool{true, false}) {
+		t.Fatalf("disabled trigger kept preview open: active=%q events=%v", scope.ActiveID(), events)
+	}
+}
+
+func TestOutsidePressWithRetainedFocusDismissesPreview(t *testing.T) {
+	var scope hovercard.Scope
+	var events []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().AlignItems(ui.Start).Children(func() {
+			anchor := ui.Button(c, "Reference")
+			hovercard.HoverCard(c, anchor, hovercard.Options{
+				Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) { events = append(events, open) },
+			}, func() { ui.Text(c, "Preview") })
+			ui.Button(c, "Auxiliary").Absolute().Left(350).Top(225).KeepFocus()
+		})
+	}, 480, 300)
+	tt.Key(0, ui.KeyTab)
+	if !scope.IsOpen() || !tt.Focused("Reference") {
+		t.Fatal("setup: keyboard focus did not open the preview")
+	}
+	if err := tt.Click("Auxiliary"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if scope.IsOpen() || !slices.Equal(events, []bool{true, false}) {
+		t.Fatalf("outside press kept reopening preview: open=%v events=%v", scope.IsOpen(), events)
+	}
+}
+
+func TestHoverCardOpenCallbackCanCloseScopeBeforeBuildingContent(t *testing.T) {
+	var scope hovercard.Scope
+	var events []bool
+	contentBuilds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		anchor := ui.Button(c, "Reference")
+		hovercard.HoverCard(c, anchor, hovercard.Options{
+			Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) {
+				events = append(events, open)
+				if open {
+					scope.Close()
+				}
+			},
+		}, func() {
+			contentBuilds++
+			ui.Text(c, "Preview")
+		})
+	}, 480, 300)
+	tt.Key(0, ui.KeyTab)
+	tt.Advance(time.Second)
+	if contentBuilds != 0 || scope.IsOpen() || !slices.Equal(events, []bool{true, false}) {
+		t.Fatalf("preview was built after its open callback closed the scope: builds=%d open=%v events=%v", contentBuilds, scope.IsOpen(), events)
+	}
+}
+
+func TestUnmountTimeStartsWarmHandoffToMountedSibling(t *testing.T) {
+	var scope hovercard.Scope
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Padding(20).Gap(40).Children(func() {
+			if mounted {
+				anchor := ui.Button(c.Key("first"), "First")
+				hovercard.HoverCard(c, anchor, hovercard.Options{ID: "first", Scope: &scope, ReduceMotion: true},
+					func() { ui.Text(c, "First preview") })
+			}
+			anchor := ui.Button(c.Key("second"), "Second")
+			hovercard.HoverCard(c, anchor, hovercard.Options{ID: "second", Scope: &scope, ReduceMotion: true},
+				func() { ui.Text(c, "Second preview") })
+		})
+	}, 480, 300)
+	tt.Key(0, ui.KeyTab)
+	tt.Advance(time.Second)
+	if scope.ActiveID() != "first" {
+		t.Fatal("setup: keyboard preview did not remain open while idle")
+	}
+	mounted = false
+	tt.Frame()
+	if scope.IsOpen() {
+		t.Fatal("unmount should release the first preview")
+	}
+	moveToHoverTrigger(t, tt, "Second")
+	tt.Advance(hovercard.DefaultWarmDelay + time.Millisecond)
+	if scope.ActiveID() != "second" {
+		t.Fatalf("recent unmount should leave its sibling warm: active=%q", scope.ActiveID())
+	}
+}

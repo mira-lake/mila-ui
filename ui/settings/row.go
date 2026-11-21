@@ -88,7 +88,7 @@ func StackedRow(c *ui.Context, o StackedRowOptions, control func()) ui.Element {
 
 // DisclosureRow renders a standalone collapsible setting row.
 func DisclosureRow(c *ui.Context, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
-	return renderDisclosureRow(c, SurfaceGrouped, expanded, o, content)
+	return renderDisclosureRow(c, SurfaceGrouped, false, expanded, o, content)
 }
 
 // Block renders a standalone full-width custom settings block.
@@ -186,32 +186,40 @@ func renderRow(c *ui.Context, surface SectionSurface, nested bool, o RowOptions,
 	rowActive := !o.Disabled && (row.Hovered() || row.FocusWithin())
 
 	return row.Children(func() {
-		ui.Row(c.Key("meta")).Grow(1).MinWidth(minLabel).Gap(12).AlignItems(ui.Center).Children(func() {
-			if o.Leading != nil {
-				ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
-			}
-			ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				renderTitleLine(c, o.Title, o.Badge, o.BadgeTone, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, false, nested)
-				if o.Description != "" {
-					descInk := t.TextMuted
-					if o.Disabled {
-						descInk = t.TextMuted.Alpha(.58)
-					}
-					descSize := theme.FontCaption
-					if nested {
-						descSize = 11.5
-					}
-					ui.Text(c, o.Description).FontSize(descSize).TextColor(descInk).LineHeight(1.45)
-				}
-				if o.Notice != "" {
-					renderRowNotice(c, o.Notice, o.NoticeTone, o.Disabled)
-				}
-			})
-		})
+		renderRowMetadata(c, o, minLabel, nested, rowActive)
 		if control != nil {
-			ui.Row(c.Key("control")).Shrink(0).AlignItems(ui.Center).Gap(8).
+			ui.Row(c.Key("control")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Wrap().AlignItems(ui.Center).Gap(8).
 				Disabled(o.Disabled).Children(control)
 		}
+	})
+}
+
+func renderRowMetadata(c *ui.Context, o RowOptions, labelWidth float32, nested, active bool) {
+	// Use the preferred label width to decide where the row wraps, then let
+	// the label fill whatever actually fits, including widths below that basis.
+	ui.Row(c.Key("meta")).Basis(labelWidth).Grow(1).MinWidth(0).MaxWidthPercent(100).
+		Gap(12).AlignItems(ui.Center).Children(func() {
+		if o.Leading != nil {
+			ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).
+				Disabled(o.Disabled).Children(o.Leading)
+		}
+		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			renderTitleLine(c, o.Title, o.Badge, o.BadgeTone, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, active, false, nested)
+			if o.Description != "" {
+				ink := c.Theme().TextMuted
+				if o.Disabled {
+					ink = ink.Alpha(.58)
+				}
+				size := theme.FontCaption
+				if nested {
+					size = 11.5
+				}
+				ui.Text(c, o.Description).FontSize(size).TextColor(ink).LineHeight(1.45)
+			}
+			if o.Notice != "" {
+				renderRowNotice(c, o.Notice, o.NoticeTone, o.Disabled)
+			}
+		})
 	})
 }
 
@@ -235,27 +243,12 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o Stac
 	return col.Children(func() {
 		ui.Row(c.Key("head")).FillWidth().MinWidth(0).Wrap().Gap(12).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-			ui.Row(c.Key("meta")).Grow(1).MinWidth(160).Gap(12).AlignItems(ui.Center).Children(func() {
-				if o.Leading != nil {
-					ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
-				}
-				ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					renderTitleLine(c, o.Title, o.Badge, o.BadgeTone, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, false, nested)
-					if o.Description != "" {
-						descInk := t.TextMuted
-						if o.Disabled {
-							descInk = t.TextMuted.Alpha(.58)
-						}
-						descSize := theme.FontCaption
-						if nested {
-							descSize = 11.5
-						}
-						ui.Text(c, o.Description).FontSize(descSize).TextColor(descInk).LineHeight(1.45)
-					}
-				})
-			})
+			renderRowMetadata(c, RowOptions{
+				Title: o.Title, Description: o.Description, Leading: o.Leading, Badge: o.Badge, BadgeTone: o.BadgeTone,
+				Modified: o.Modified, ResetLabel: o.ResetLabel, OnReset: o.OnReset, Disabled: o.Disabled,
+			}, 160, nested, rowActive)
 			if o.Value != "" || o.HeaderTrailing != nil {
-				ui.Row(c.Key("trailing")).Shrink(0).Gap(8).AlignItems(ui.Center).
+				ui.Row(c.Key("trailing")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Wrap().Gap(8).AlignItems(ui.Center).
 					Disabled(o.Disabled).Children(func() {
 					if o.Value != "" {
 						accent := modifiedAccent(t)
@@ -284,10 +277,10 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o Stac
 							valBg = accent.Alpha(.12)
 							valInk = accent
 						}
-						ui.Row(c.Key("value-pill")).Shrink(0).Padding(2, padH).Radius(6).AlignItems(ui.Center).
+						ui.Row(c.Key("value-pill")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Padding(2, padH).Radius(6).AlignItems(ui.Center).
 							Background(valBg).Children(func() {
 							ui.Text(c, o.Value).FontSize(theme.FontCaption).FontWeight(600).
-								FontFeatures("tnum").TextColor(valInk).SingleLine()
+								FontFeatures("tnum").TextColor(valInk).MinWidth(0).SingleLine().Ellipsis("…")
 						})
 					}
 					if o.HeaderTrailing != nil {
@@ -310,10 +303,10 @@ type disclosureLocal struct {
 	fallbackOpen bool
 }
 
-func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
+func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
 	t := c.Theme()
 	black := theme.ModeOf(t) == theme.AppearanceBlack
-	pv, phStart, phEnd := rowPadding(surface, false)
+	pv, phStart, phEnd := rowPadding(surface, nested)
 	rtl := c.Direction() == ui.RightToLeft
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
@@ -324,18 +317,15 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 	}
 
 	return root.Children(func() {
-		progress := float32(0)
-		if *expanded {
-			progress = 1
-		}
-
 		header := ui.Column(c.Key("header")).FillWidth().MinWidth(0).Gap(0)
 		if !o.Disabled && surface == SurfaceGrouped && header.Hovered() {
 			if hoverBg := rowHoverColor(t); hoverBg.A != 0 {
 				header.Background(hoverBg)
 			}
 		}
-		drawModifiedGutter(c, header, t, surface, o.Modified, o.Disabled)
+		if !nested {
+			drawModifiedGutter(c, header, t, surface, o.Modified, o.Disabled)
+		}
 		rowActive := !o.Disabled && (header.Hovered() || header.FocusWithin())
 
 		renderTrailingMeta := func(hidden bool, chevronProgress float32) {
@@ -378,6 +368,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 			})
 		}
 
+		var progress float32
 		header.Children(func() {
 			// Primary flow child: CollapsibleBase.Trigger owns full-row sizing,
 			// click/hover/focus ring, and comes FIRST in keyboard Tab order.
@@ -446,7 +437,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 								})
 							}
 						}
-						renderTitleLine(c, o.Title, "", ToneNeutral, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, true, false)
+						renderTitleLine(c, o.Title, "", ToneNeutral, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, true, nested)
 					})
 					renderTrailingMeta(false, progress)
 				})
@@ -477,7 +468,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 							ui.Box(c.Key("leading-mirror")).Size(leadingBounds.W, leadingBounds.H).
 								Shrink(0).AccessHidden(true).HitTest(passThroughHitTest)
 						}
-						renderOverlayResetLine(c, o.Title, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
+						renderOverlayResetLine(c, o.Title, o.ResetLabel, o.OnReset, o.Disabled, rowActive, nested)
 					})
 					renderTrailingMeta(true, progress)
 				})
@@ -561,22 +552,25 @@ func renderBlock(c *ui.Context, surface SectionSurface, nested bool, o BlockOpti
 
 func passThroughHitTest(float32, float32, ui.Rect) bool { return false }
 
+func rowTitleSize(nested bool) float32 {
+	if nested {
+		return 13
+	}
+	return 13.5
+}
+
 func renderTitleLine(c *ui.Context, title, badge string, badgeTone Tone, modified bool, resetLabel string, onReset func(), disabled, rowActive, reserveResetOnly, nested bool) {
 	t := c.Theme()
 	titleInk := t.Text
 	if disabled {
 		titleInk = t.TextMuted
 	}
-	titleSize := float32(13.5)
-	if nested {
-		titleSize = 13
-	}
 	// Single-line title row with locked MinHeight(20) ensures toggling Modified
 	// or narrow container widths never wrap Reset onto a new line or shift row height.
 	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Gap(6).
 		AlignItems(ui.Center).Children(func() {
 		if title != "" {
-			el := ui.Text(c, title).FontSize(titleSize).FontWeight(500).TextColor(titleInk).
+			el := ui.Text(c, title).FontSize(rowTitleSize(nested)).FontWeight(500).TextColor(titleInk).
 				MinWidth(0).SingleLine().Ellipsis("…")
 			if !reserveResetOnly {
 				el.Tooltip(title)
@@ -668,11 +662,11 @@ func renderRowNotice(c *ui.Context, notice string, tone Tone, disabled bool) {
 	})
 }
 
-func renderOverlayResetLine(c *ui.Context, title, resetLabel string, onReset func(), disabled, rowActive bool) {
+func renderOverlayResetLine(c *ui.Context, title, resetLabel string, onReset func(), disabled, rowActive, nested bool) {
 	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Gap(6).
 		AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
 		if title != "" {
-			ui.Text(c, title).FontSize(13.5).FontWeight(500).
+			ui.Text(c, title).FontSize(rowTitleSize(nested)).FontWeight(500).
 				MinWidth(0).SingleLine().Ellipsis("…").
 				Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
 		}
