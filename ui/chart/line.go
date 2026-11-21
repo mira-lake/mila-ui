@@ -2,12 +2,13 @@ package chart
 
 import (
 	"fmt"
+	"math"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
-	"strings"
 )
 
 // LineChartRange is an explicit finite increasing Y domain.
@@ -56,29 +57,31 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 	t := c.Theme()
 	before := s.SelectedID()
 	activated := ""
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Disabled(o.Disabled).Children(func() {
-		if o.Label != "" {
-			ui.Text(c, o.Label).FontSize(theme.FontBody).FontWeight(600)
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled).Children(func() {
+		hasData := len(s.data.Points) > 0 && len(s.data.Series) > 0
+		highlighted := ""
+		if hasData {
+			highlighted = chartHeader(c, s, o.Label, o.Unit, o.HideLegend, o.Disabled)
+		} else if o.Label != "" || o.Unit != "" {
+			chartHeader(c, s, o.Label, o.Unit, true, o.Disabled)
 		}
 		if o.Loading {
-			ui.Text(c, i18n.Text(c, "lineLoading", nil)).TextColor(t.TextMuted)
+			ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 		}
 		if o.Error != "" {
-			ui.Text(c, o.Error).TextColor(t.Danger).Selectable()
+			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Danger).Selectable()
 		}
 		if o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Max <= o.Range.Min || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8) {
-			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).TextColor(t.Danger)
+			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Danger)
 			return
 		}
-		if len(s.data.Points) == 0 || len(s.data.Series) == 0 {
+		if !hasData {
 			if !o.Loading && o.Error == "" {
-				ui.Text(c, i18n.Text(c, "lineEmpty", nil)).TextColor(t.TextMuted).Height(o.Height).AlignSelf(ui.Center)
+				ui.Box(c).FillWidth().Height(o.Height).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				})
 			}
 			return
-		}
-		highlighted := chartLegend(c, s, o)
-		if o.Unit != "" {
-			ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 		}
 		xs := lineXPositions(s.data.Points)
 		var y chart.Linear
@@ -89,7 +92,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		} else {
 			areaGeometry = s.areaGeometry(areaOptions.Mode)
 			if !areaGeometry.valid {
-				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).TextColor(t.Danger).Height(o.Height)
+				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).FontSize(theme.FontCaption).TextColor(t.Danger).Height(o.Height)
 				return
 			}
 			y, ticks = areaGeometry.scale(s, *areaOptions)
@@ -97,7 +100,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		footer, hasMarks := trendFooter(s, areaOptions)
 		xTicks := lineXTicks(s.data.Points, xs)
 		label := func(_ chart.Side, tick chart.Tick) {
-			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.TextMuted.Alpha(.85)).FontFeatures("tnum")
 		}
 		c.Key("plot")
 		chart.Plot(c, chart.Axes{Left: ticks, Bottom: xTicks, Label: label}, func(area ui.Element) {
@@ -135,9 +138,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			}
 			selected := s.selected
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
-				for _, tick := range ticks {
-					p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, t.Border.Alpha(.5))
-				}
+				drawAxisGridH(p, r, ticks, t)
 				p.Clip(r, 0, func() {
 					for _, threshold := range o.Thresholds {
 						if !lineFinite(threshold.Value) || math.Abs(threshold.Value) > math.MaxFloat64/8 {
@@ -148,38 +149,49 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 							color = t.Warning
 						}
 						yy := chart.Y(r, y.At(threshold.Value))
-						for xx := r.X; xx < r.X+r.W; xx += 9 {
-							p.Line(xx, yy, min(xx+5, r.X+r.W), yy, 1, color)
-						}
+						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, color.Alpha(.8))
 					}
 					paint.draw(p, r, o, areaOptions, highlighted, selected, reduced, t)
 				})
+				paint.drawMarkers(p, r, o, highlighted, selected, reduced, t)
 			})
 			for i, threshold := range o.Thresholds {
 				if !lineFinite(threshold.Value) || y.At(threshold.Value) < 0 || y.At(threshold.Value) > 1 {
 					continue
 				}
+				color := threshold.Color
+				if color == (ui.Color{}) {
+					color = t.Warning
+				}
 				c.Key(fmt.Sprintf("threshold-%d", i))
-				chart.Anchor(c, 1, y.At(threshold.Value), ui.End, ui.End, func() {
-					ui.Text(c, threshold.Label+" · "+format(threshold.Value)).NoWrap().FontSize(11).TextColor(t.TextMuted).Background(t.Background).Padding(2, 4)
-				})
+				chart.Anchor(c, .99, y.At(threshold.Value), ui.End, ui.End, func() {
+					ui.Text(c, threshold.Label+" · "+format(threshold.Value)).
+						NoWrap().
+						FontSize(10.5).
+						FontWeight(500).
+						FontFeatures("tnum").
+						TextColor(color).
+						Background(theme.OverlaySurfaceColor(t).Alpha(.92)).
+						Border(1, color.Alpha(.35)).
+						Radius(4).
+						Padding(2, 6)
+				}).IgnoreInput(true)
 			}
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
 				// Native plot anchoring keeps one shared readout inside the plot.
 				// It ignores pointer input so it cannot steal the plot's hover.
-				width := min(float32(208), max(float32(100), area.Bounds().W-16))
-				edge := min(float32(.5), (width/2+8)/max(float32(1), area.Bounds().W))
-				x := max(edge, min(1-edge, xs[s.selected]))
+				plotW := area.Bounds().W
+				width := chartReadoutWidth(plotW)
+				x, align := chartReadoutAnchorX(plotW, xs[s.selected], width)
 				c.Key("shared-readout")
-				chart.Anchor(c, x, .96, ui.Center, ui.Start, func() {
+				chart.Anchor(c, x, .96, align, ui.Start, func() {
 					chartReadout(c, s, areaGeometry, s.selected, format, width, nil)
 				}).IgnoreInput(true).ZIndex(2)
 			}
-
-		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 28, 12, 8).GapX(10).GapY(12)
-		// A stable footer keeps selection and tooltip size out of plot layout.
-		ui.Text(c, i18n.Text(c, footer, nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).MinHeight(32)
-
+		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 14, 6, 4).GapX(10).GapY(8)
+		if !hasMarks {
+			ui.Text(c, i18n.Text(c, footer, nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
+		}
 	})
 	if before != s.SelectedID() && o.OnInspect != nil {
 		o.OnInspect(s.SelectedID())
@@ -220,16 +232,7 @@ func (s *LineChartState) lineColor(t *ui.Theme, series LineChartSeries) ui.Color
 	if series.Color != (ui.Color{}) {
 		return series.Color
 	}
-	ink := t.Accent
-	switch theme.ModeOf(t) {
-	case theme.AppearanceDark:
-		ink = t.Focus
-	case theme.AppearanceBlack:
-		// The OLED focus outline is neutral. Lift the data accent for small marks and readouts.
-		ink = t.Accent.Mix(t.Text, .36)
-	}
-	colors := [...]ui.Color{ink, t.Success, theme.Colors(t.Dark).Brand, t.Warning, t.Danger}
-	return colors[s.colors[series.ID]%len(colors)]
+	return chartPaletteColor(t, s.colors[series.ID])
 }
 
 func lineXPositions(points []LineChartPoint) []float32 {

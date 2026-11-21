@@ -1,10 +1,12 @@
 package chart
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
 	"math"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type linePaintPoint struct{ x, y, base float32 }
@@ -139,11 +141,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				}
 				factor := float32(1)
 				if highlight != "" && highlight != v.id {
-					factor = .2
-				}
-				alpha := float32(.16)
-				if area.Mode != AreaOverlay {
-					alpha = .4
+					factor = .22
 				}
 				// Share the boundary's settled key: prepare replaces the series
 				// on revision/domain/mode/visibility changes. Animated geometry
@@ -152,15 +150,27 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 					v.fill = chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
 				}
 				if area.Gradient {
-					p.FillPathGradient(v.fill, ui.LinearGradient{Angle: 180, From: v.color.Alpha(.3 * factor), To: v.color.Alpha(.02 * factor)})
+					fromAlpha, toAlpha := float32(.34), float32(.02)
+					if area.Mode != AreaOverlay {
+						fromAlpha, toAlpha = .52, .20
+					}
+					p.FillPathGradient(v.fill, ui.LinearGradient{
+						Angle: 180,
+						From:  v.color.Alpha(fromAlpha * factor),
+						To:    v.color.Alpha(toAlpha * factor),
+					})
 				} else {
+					alpha := float32(.16)
+					if area.Mode != AreaOverlay {
+						alpha = .34
+					}
 					p.FillPath(v.fill, v.color.Alpha(alpha*factor))
 				}
 			}
 		}
 		if selected >= 0 && selected < len(m.ids) {
 			x := chart.X(r, m.series[0].to[selected].x)
-			p.Line(x, r.Y, x, r.Y+r.H, 1, t.TextMuted.Alpha(.45))
+			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, t.TextMuted.Alpha(.42))
 		}
 		for k := range m.series {
 			v := &m.series[k]
@@ -168,8 +178,14 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				continue
 			}
 			color := v.color
-			if highlight != "" && highlight != v.id {
-				color = color.Alpha(.2)
+			strokeW := float32(2.25)
+			if highlight != "" {
+				if highlight == v.id {
+					strokeW = 2.6
+				} else {
+					color = color.Alpha(.25)
+					strokeW = 1.75
+				}
 			}
 			// Inspection and highlighting do not change settled line geometry.
 			// prepare replaces series on data/domain/mode/visibility changes.
@@ -177,21 +193,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve)
 				v.pathRect, v.pathCurve, v.pathSettled = r, o.Curve, q == 1
 			}
-			p.StrokePath(&v.path, 2, color)
-			for i := range v.xs {
-				if math.IsNaN(float64(v.ys[i])) {
-					continue
-				}
-				isolated := (i == 0 || math.IsNaN(float64(v.ys[i-1]))) && (i == len(v.ys)-1 || math.IsNaN(float64(v.ys[i+1])))
-				if o.ShowPoints || isolated || i == selected {
-					size := float32(5)
-					if i == selected {
-						size = 8
-					}
-					x, y := chart.X(r, v.xs[i]), chart.Y(r, v.ys[i])
-					p.Fill(ui.Rect{X: x - size/2, Y: y - size/2, W: size, H: size}, color, size/2)
-				}
-			}
+			p.StrokePath(&v.path, strokeW, color)
 		}
 	}
 	if m.enter && q < 1 {
@@ -204,4 +206,43 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 	if q < 1 {
 		p.AnimationFrame()
 	}
+}
+
+func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, reduced bool, t *ui.Theme) {
+	q := m.progress(p.Now())
+	if reduced {
+		q = 1
+	}
+	ringColor := theme.OverlaySurfaceColor(t)
+	clip := ui.Rect{X: r.X - 8, Y: r.Y - 8, W: r.W + 16, H: r.H + 16}
+	if m.enter && q < 1 {
+		clip.W = r.W*q + 16
+	}
+	p.Clip(clip, 0, func() {
+		for k := range m.series {
+			v := &m.series[k]
+			if v.hidden {
+				continue
+			}
+			color := v.color
+			if highlight != "" && highlight != v.id {
+				color = color.Alpha(.25)
+			}
+			for i := range v.xs {
+				if math.IsNaN(float64(v.ys[i])) || v.ys[i] < 0 || v.ys[i] > 1 {
+					continue
+				}
+				isolated := (i == 0 || math.IsNaN(float64(v.ys[i-1]))) && (i == len(v.ys)-1 || math.IsNaN(float64(v.ys[i+1])))
+				x, y := chart.X(r, v.xs[i]), chart.Y(r, v.ys[i])
+				if i == selected {
+					p.Fill(ui.Rect{X: x - 7, Y: y - 7, W: 14, H: 14}, color.Alpha(.18), 7)
+					p.Fill(ui.Rect{X: x - 4.5, Y: y - 4.5, W: 9, H: 9}, ringColor, 4.5)
+					p.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, color, 2.75)
+				} else if o.ShowPoints || isolated {
+					p.Fill(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, ringColor, 3.5)
+					p.Fill(ui.Rect{X: x - 2.25, Y: y - 2.25, W: 4.5, H: 4.5}, color, 2.25)
+				}
+			}
+		}
+	})
 }

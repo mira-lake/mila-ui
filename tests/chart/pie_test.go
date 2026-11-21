@@ -24,7 +24,7 @@ func TestPieChartAtomicDetachedSnapshotAndIdentity(t *testing.T) {
 	data.Items[0].Value = 999
 	data.Items[0].ID = "changed"
 	tt := ui.NewTester(func(c *ui.Context) { chart.PieChart(c, &s, chart.PieChartOptions{ReduceMotion: true}) }, 500, 480)
-	if !tt.HasText("Alpha  10  · 25.0%") {
+	if !hasReadoutPair(tt, "Alpha", "10") || !tt.HasText("25.0%") {
 		t.Fatal("snapshot aliases host data", tt.Texts())
 	}
 	for _, items := range [][]chart.PieChartItem{
@@ -73,7 +73,7 @@ func TestPieChartMissingZeroAndVisibilityAreDistinct(t *testing.T) {
 	}
 	s.Inspect("z")
 	tt.Frame()
-	if !tt.HasText("Zero  0  · 0.0%") {
+	if !hasReadoutPair(tt, "Zero", "0") || !tt.HasText("0.0%") {
 		t.Fatal("known zero lost", tt.Texts())
 	}
 	data.Items[0].Value = 0

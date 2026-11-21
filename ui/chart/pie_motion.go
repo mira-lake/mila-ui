@@ -8,6 +8,8 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 )
 
+const pieActiveLift = float32(5)
+
 // Only the current angle transition is retained. Reordered topology snaps;
 // ordinary value updates resume from the angles currently being painted.
 type pieChartPaint struct {
@@ -29,6 +31,7 @@ func (m *pieChartPaint) progress(now time.Time) float64 {
 	q := min(1, max(0, float64(now.Sub(m.started))/float64(lineMotionDuration)))
 	return 1 - (1-q)*(1-q)*(1-q)
 }
+
 func (m *pieChartPaint) angles(q float64) []chart.Slice {
 	target := m.geometry.slices
 	if q >= 1 || m.enter {
@@ -40,6 +43,7 @@ func (m *pieChartPaint) angles(q float64) []chart.Slice {
 	}
 	return m.current
 }
+
 func (m *pieChartPaint) prepare(now time.Time, g *pieChartGeometry, reduced bool) {
 	// Each state has its own revision counter. The published geometry identifies
 	// the actual snapshot even when a host swaps states under the same UI key.
@@ -64,7 +68,7 @@ func (m *pieChartPaint) prepare(now time.Time, g *pieChartGeometry, reduced bool
 }
 
 func pieRadii(r ui.Rect, innerRatio float32) (inner, outer float32) {
-	outer = max(float32(0), min(r.W, r.H)/2-8)
+	outer = max(float32(0), min(r.W, r.H)/2-10)
 	return outer * innerRatio, outer
 }
 

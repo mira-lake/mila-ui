@@ -42,7 +42,7 @@ func TestAreaChartNormalizedExtremeGeometryAndReading(t *testing.T) {
 				})
 			}, 640, 450)
 			for _, label := range []string{"A", "B"} {
-				if !tt.HasText(label + "  " + fmt.Sprint(value) + " · 50.0%") {
+				if !hasReadoutPair(tt, label, fmt.Sprint(value)+" · 50.0%") {
 					t.Errorf("original reading/share missing: %v", tt.Texts())
 				}
 			}
@@ -107,7 +107,7 @@ func TestAreaChartAllHiddenTotalIsUnknown(t *testing.T) {
 					LineChartOptions: chart.LineChartOptions{ReduceMotion: true}, Mode: mode,
 				})
 			}, 640, 450)
-			if !tt.HasText("合计  缺测") || tt.HasText("合计  0") {
+			if !hasReadoutPair(tt, "合计", "缺测") || hasReadoutPair(tt, "合计", "0") {
 				t.Fatal("all-hidden total invented zero", tt.Texts())
 			}
 		})
@@ -384,7 +384,7 @@ func TestAreaChartSnapshotRefreshAndCacheOwnership(t *testing.T) {
 			Mode:             chart.AreaStacked,
 		})
 	}, 640, 450)
-	if !tt.HasText("B  2") || tt.HasText("900") || !tt.HasText("Refresh failed") {
+	if !hasReadoutPair(tt, "B", "2") || tt.HasText("900") || !tt.HasText("Refresh failed") {
 		t.Fatal("refresh facts replaced accepted readings", tt.Texts())
 	}
 	next := areaPair(3)
@@ -529,7 +529,7 @@ func TestAreaChartDisabledAndCurrentActivation(t *testing.T) {
 	}, 640, 450)
 	s.Inspect("q")
 	tt.Frame()
-	if !tt.HasText("A  2") {
+	if !hasReadoutPair(tt, "A", "2") {
 		t.Fatal("disabled chart lost readings")
 	}
 	if err := tt.Click("A"); err != nil {

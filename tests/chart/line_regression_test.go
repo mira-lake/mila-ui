@@ -199,7 +199,7 @@ func TestLineChartUnpaintedDataSettles(t *testing.T) {
 			s.SetSeriesVisible("s", true)
 			tt.Frame()
 			tt.Advance(time.Second)
-			if tt.FramePending() || !tt.HasText("Output  42") {
+			if tt.FramePending() || !hasReadoutPair(tt, "Output", "42") {
 				t.Fatal("restored geometry did not settle or lost its readout", tt.Texts())
 			}
 		})

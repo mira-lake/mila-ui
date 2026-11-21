@@ -107,6 +107,7 @@ func (s *PieChartState) ItemVisible(id string) bool { return s.legend.SeriesVisi
 
 type pieChartGeometry struct {
 	revision, visibility uint64
+	donut                bool
 	total                float64
 	complete             bool
 	visible              []string
@@ -115,11 +116,11 @@ type pieChartGeometry struct {
 	slices               []chart.Slice
 }
 
-func (s *PieChartState) composition() *pieChartGeometry {
-	if g := s.geometry; g != nil && g.revision == s.legend.revision && g.visibility == s.legend.visibility {
+func (s *PieChartState) composition(donut bool) *pieChartGeometry {
+	if g := s.geometry; g != nil && g.revision == s.legend.revision && g.visibility == s.legend.visibility && g.donut == donut {
 		return g
 	}
-	g := &pieChartGeometry{revision: s.legend.revision, visibility: s.legend.visibility, complete: true}
+	g := &pieChartGeometry{revision: s.legend.revision, visibility: s.legend.visibility, donut: donut, complete: true}
 	values := []float64{}
 	for i, item := range s.legend.data.Series {
 		if s.legend.hidden[item.ID] {
@@ -146,9 +147,12 @@ func (s *PieChartState) composition() *pieChartGeometry {
 				values[i] /= g.total
 			}
 		}
-		pad := .025
-		if len(values) == 1 {
-			pad = 0
+		// Solid pies have inner radius 0, where angular padding creates tapered
+		// V-shaped cracks. Keep solid pies flush and seamless; reserve parallel
+		// padding for donuts where inner > 0 produces uniform-width gaps.
+		pad := 0.0
+		if donut && len(values) > 1 {
+			pad = .02
 		}
 		g.slices = chart.Pie(values, pad)
 	} else {

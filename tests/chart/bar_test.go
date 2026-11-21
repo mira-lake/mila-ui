@@ -26,7 +26,7 @@ func TestBarChartDetachedAtomicSnapshotsAndRankIdentity(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		chart.BarChart(c, &s, chart.BarChartOptions{Label: "Usage plot", ReduceMotion: true})
 	}, 640, 450)
-	if s.SelectedID() != "a" || !tt.HasText("Usage  10") || !tt.HasText("Goal  12") {
+	if s.SelectedID() != "a" || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "Goal", "12") {
 		t.Fatal("snapshot aliases host data", tt.Texts())
 	}
 	bad := barData()
@@ -46,7 +46,7 @@ func TestBarChartDetachedAtomicSnapshotsAndRankIdentity(t *testing.T) {
 		t.Fatal("rank replaced original category", err)
 	}
 	tt.Frame()
-	if !tt.HasText("Goal  12") {
+	if !hasReadoutPair(tt, "Goal", "12") {
 		t.Fatal("reordering moved target to another category")
 	}
 }
@@ -69,14 +69,14 @@ func TestBarChartNativeHorizontalKeysAndStatusFocus(t *testing.T) {
 	r := plot.Bounds
 	tt.ClickAt(r.X+r.W*.6, r.Y+8)
 	tt.Key(0, ui.KeyEnd)
-	if s.SelectedID() != "c" || !tt.HasText("Usage  缺测") {
+	if s.SelectedID() != "c" || !hasReadoutPair(tt, "Usage", "缺测") {
 		t.Fatal("End did not read missing last category", s.SelectedID(), tt.Texts())
 	}
 	loading = true
 	failure = "Refresh failed"
 	tt.Frame()
 	tt.Key(0, ui.KeyUp)
-	if s.SelectedID() != "b" || !tt.HasText("Usage  0") {
+	if s.SelectedID() != "b" || !hasReadoutPair(tt, "Usage", "0") {
 		t.Fatal("refresh lost focus or resting pointer stole keyboard selection", s.SelectedID(), tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -107,12 +107,12 @@ func TestBarChartNormalizedMissingAndLegend(t *testing.T) {
 		tt.Key(0, ui.KeyTab)
 	}
 	tt.Key(0, ui.KeyHome)
-	if !tt.HasText("Input  10 · 25.0%") || !tt.HasText("Output  30 · 75.0%") {
+	if !hasReadoutPair(tt, "Input", "10 · 25.0%") || !hasReadoutPair(tt, "Output", "30 · 75.0%") {
 		t.Fatal("shares disagree with values", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnd)
 	plot, _ := tt.AccessByRole(ui.RoleGroup, "Shares")
-	if !strings.Contains(plot.Value, "占比未知") || !tt.HasText("合计  缺测") {
+	if !strings.Contains(plot.Value, "占比未知") || !hasReadoutPair(tt, "合计", "缺测") {
 		t.Fatal("missing share became zero", tt.Texts())
 	}
 	if err := tt.Click("Input"); err != nil {
@@ -120,7 +120,7 @@ func TestBarChartNormalizedMissingAndLegend(t *testing.T) {
 	}
 	s.Inspect("b")
 	tt.Frame()
-	if !tt.HasText("Output  5 · 100.0%") {
+	if !hasReadoutPair(tt, "Output", "5 · 100.0%") {
 		t.Fatal("hidden source remained in denominator", tt.Texts())
 	}
 }

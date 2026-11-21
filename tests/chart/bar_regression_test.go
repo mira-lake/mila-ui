@@ -33,8 +33,8 @@ func TestBarChartNormalizedExtremeReadingsAndMarks(t *testing.T) {
 				})
 			}, 640, 450)
 			for _, label := range []string{"Input", "Output"} {
-				if want := label + "  " + format(value) + " · 50.0%"; !tt.HasText(want) {
-					t.Errorf("normalized reading missing %q: %v", want, tt.Texts())
+				if want := format(value) + " · 50.0%"; !hasReadoutPair(tt, label, want) {
+					t.Errorf("normalized reading missing %q %q: %v", label, want, tt.Texts())
 				}
 				mark, ok := tt.Access("First, " + label + ": " + format(value))
 				if !ok || !(mark.Bounds.H > 10 && mark.Bounds.H <= 250) {
@@ -204,7 +204,7 @@ func TestBarChartAllHiddenDoesNotInventStackTotal(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				chart.BarChart(c, &state, chart.BarChartOptions{Label: "Hidden", Mode: mode, ReduceMotion: true})
 			}, 640, 450)
-			if tt.HasText("合计  0") {
+			if hasReadoutPair(tt, "合计", "0") {
 				t.Fatal("no visible observations were reported as a measured zero total")
 			}
 			plot, ok := tt.AccessByRole(ui.RoleGroup, "Hidden")
@@ -256,7 +256,7 @@ func TestBarChartInvalidRefreshRetainsObservationsTargetsAndVisibility(t *testin
 				t.Fatal("invalid refresh was accepted")
 			}
 			tt.Frame()
-			if state.SelectedID() != "a" || state.SeriesVisible("hidden") || !tt.HasText("Usage  10") || !tt.HasText("Goal  12") || tt.HasText("Replacement") {
+			if state.SelectedID() != "a" || state.SeriesVisible("hidden") || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "Goal", "12") || tt.HasText("Replacement") {
 				t.Fatal("invalid refresh changed accepted presentation", state.SelectedID(), tt.Texts())
 			}
 		})
@@ -318,7 +318,7 @@ func TestBarChartNormalizedVisibilityRangeAndTargetExclusion(t *testing.T) {
 	}
 	state.SetSeriesVisible("negative", false)
 	tt.Frame()
-	if !tt.HasText("Positive  4 · 100.0%") || !tt.HasText("100%") || !tt.HasText("合计  4") {
+	if !hasReadoutPair(tt, "Positive", "4 · 100.0%") || !tt.HasText("100%") || !hasReadoutPair(tt, "合计", "4") {
 		t.Fatal("visibility did not recover the percentage domain", tt.Texts())
 	}
 	data.Targets = []chart.BarChartTarget{{CategoryID: "a", Label: "Goal", Value: 6}}
@@ -335,7 +335,7 @@ func TestBarChartNormalizedVisibilityRangeAndTargetExclusion(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("Positive  0 · —") || !tt.HasText("合计  0") {
+	if !hasReadoutPair(tt, "Positive", "0 · —") || !hasReadoutPair(tt, "合计", "0") {
 		t.Fatal("known zero lost its distinction from an undefined share", tt.Texts())
 	}
 }
@@ -405,7 +405,7 @@ func TestBarChartOriginalIDsThroughReorderAndRemoval(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
-	if state.SelectedID() != "a" || state.SeriesVisible("hidden") || !tt.HasText("Usage  10") || !tt.HasText("First goal  12") || len(activated) != 1 || activated[0] != "a" {
+	if state.SelectedID() != "a" || state.SeriesVisible("hidden") || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "First goal", "12") || len(activated) != 1 || activated[0] != "a" {
 		t.Fatal("reorder changed original associations", state.SelectedID(), activated, tt.Texts())
 	}
 	data.Categories = data.Categories[:1]
@@ -457,7 +457,7 @@ func TestBarChartSignedStacksAndVisibleTargetDomain(t *testing.T) {
 	n, nok := tt.Access("First, Negative: -3")
 	n2, n2ok := tt.Access("First, Negative two: -2")
 	goal, gok := tt.Access("Goal: 40")
-	if !pok || !p2ok || !nok || !n2ok || !gok || !tt.HasText("合计  13") {
+	if !pok || !p2ok || !nok || !n2ok || !gok || !hasReadoutPair(tt, "合计", "13") {
 		t.Fatal("signed components or known target missing", tt.Texts())
 	}
 	if math.Abs(float64(p2.Bounds.Y+p2.Bounds.H-p.Bounds.Y)) > 1 || math.Abs(float64(n.Bounds.Y+n.Bounds.H-n2.Bounds.Y)) > 1 || goal.Bounds.Y >= p2.Bounds.Y {
@@ -465,7 +465,7 @@ func TestBarChartSignedStacksAndVisibleTargetDomain(t *testing.T) {
 	}
 	state.SetSeriesVisible("p2", false)
 	tt.Frame()
-	if !tt.HasText("合计  5") {
+	if !hasReadoutPair(tt, "合计", "5") {
 		t.Fatal("hidden component stayed in signed total", tt.Texts())
 	}
 	domain = &chart.LineChartRange{Min: -10, Max: 20}
@@ -473,7 +473,7 @@ func TestBarChartSignedStacksAndVisibleTargetDomain(t *testing.T) {
 	if _, ok := tt.Access("Goal: 40"); ok {
 		t.Fatal("out-of-range target was drawn inside explicit domain")
 	}
-	if !tt.HasText("Goal  40") {
+	if !hasReadoutPair(tt, "Goal", "40") {
 		t.Fatal("explicit domain changed the target observation", tt.Texts())
 	}
 }
@@ -640,7 +640,7 @@ func TestBarChartRebindKeepsIncomingStateUnderSameKey(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	mark, ok := tt.Access("Second, Usage: 5")
-	if second.SelectedID() != "b" || !ok || mark.Bounds.H < 10 || !tt.HasText("New goal  12") {
+	if second.SelectedID() != "b" || !ok || mark.Bounds.H < 10 || !hasReadoutPair(tt, "New goal", "12") {
 		t.Errorf("same key reused prior inspection or geometry: selected %q, mark %+v, labels %v", second.SelectedID(), mark.Bounds, tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnd)
@@ -663,7 +663,7 @@ func TestBarChartNormalizedIgnoresOriginalUnitRange(t *testing.T) {
 			Range: &chart.LineChartRange{Min: 40, Max: 30},
 		})
 	}, 640, 450)
-	if !tt.HasText("100%") || !tt.HasText("Usage  10 · 100.0%") {
+	if !tt.HasText("100%") || !hasReadoutPair(tt, "Usage", "10 · 100.0%") {
 		t.Fatal("unused original-unit range displaced the percentage domain", tt.Texts())
 	}
 }

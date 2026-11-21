@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func captureBar(t *testing.T, tt *ui.Tester, dir, name string) {
@@ -32,12 +33,12 @@ func captureBar(t *testing.T, tt *ui.Tester, dir, name string) {
 }
 func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 	dir := os.Getenv("MILA_BAR_CAPTURE")
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, width := range []int{390, 1280} {
 			for index := range barChartIDs {
 				s := New()
 				s.ComponentsOnly = true
-				s.Dark = dark
+				s.selectAppearance(mode)
 				s.RestoreBrowserLocation(fmt.Sprintf("#components/BarChart-%02d", index+1))
 				tt := ui.NewTester(s.View, width, 1000)
 				tt.Advance(400 * time.Millisecond)
@@ -50,7 +51,7 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 					t.Fatal("native plot missing or squeezed", index, width, plot)
 				}
 				if dir != "" {
-					captureBar(t, tt, dir, fmt.Sprintf("bar-%02d-%t-%d", index+1, dark, width))
+					captureBar(t, tt, dir, fmt.Sprintf("bar-%02d-%s-%d", index+1, mode, width))
 				}
 				if index == 1 || index == 4 || index == 6 {
 					r := plot.Bounds
@@ -63,9 +64,9 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 						t.Fatal("keyboard selection missing")
 					}
 					if dir != "" {
-						captureBar(t, tt, dir, fmt.Sprintf("shared-%02d-%t-%d", index+1, dark, width))
+						captureBar(t, tt, dir, fmt.Sprintf("shared-%02d-%s-%d", index+1, mode, width))
 					}
-					if index == 6 && !tt.HasText(barCopy("zh-Hans", "Target")+"  ") {
+					if index == 6 && !tt.HasText(barCopy("zh-Hans", "Target")) {
 						t.Fatal("goal not included in shared readout")
 					}
 					d.Reversed = true
@@ -103,12 +104,13 @@ func TestBarChartMissingZeroAndFailedRefresh(t *testing.T) {
 		index         int
 		missing, zero bool
 		mode          int
+		expectedLabel string
 		expected      string
 	}{
-		{"stack-gap", 3, true, false, 0, "合计  缺测"},
-		{"percent-zero", 4, false, true, 0, "合计  0.0"},
-		{"goal-missing", 6, true, false, 0, "目标  45.0"},
-		{"ranking-failed", 1, false, false, 2, "刷新失败"},
+		{"stack-gap", 3, true, false, 0, "合计", "缺测"},
+		{"percent-zero", 4, false, true, 0, "合计", "0.0"},
+		{"goal-missing", 6, true, false, 0, "目标", "45.0"},
+		{"ranking-failed", 1, false, false, 2, "", "刷新失败"},
 	} {
 		s := New()
 		s.ComponentsOnly = true
@@ -121,7 +123,11 @@ func TestBarChartMissingZeroAndFailedRefresh(t *testing.T) {
 		d.Chart.Inspect("category-3")
 		tt.Frame()
 		tt.Advance(400 * time.Millisecond)
-		if !tt.HasText(test.expected) {
+		matched := tt.HasText(test.expected)
+		if test.expectedLabel != "" {
+			matched = hasGalleryReadoutPair(tt, test.expectedLabel, test.expected)
+		}
+		if !matched {
 			t.Fatalf("%s: %v", test.name, tt.Texts())
 		}
 		if dir != "" {

@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func barValueFormat(c *ui.Context, g *areaChartGeometry, index int, format func(float64) string) func(float64) string {
@@ -59,8 +58,8 @@ func barReading(c *ui.Context, s *LineChartState, g *areaChartGeometry, index in
 func barReadout(c *ui.Context, s *LineChartState, g *areaChartGeometry, index int, format func(float64) string, width float32, extra func()) {
 	chartReadout(c, s, nil, index, barValueFormat(c, g, index, format), width, func() {
 		if g.mode != AreaOverlay {
-			ui.Text(c, i18n.Text(c, "areaTotal", nil)+"  "+barTotal(c, g, index, format)).
-				FontSize(theme.FontCaption).FontWeight(600).FontFeatures("tnum")
+			chartReadoutDivider(c)
+			chartReadoutRow(c, ui.Color{}, i18n.Text(c, "areaTotal", nil), barTotal(c, g, index, format), false, true)
 		}
 		extra()
 	})

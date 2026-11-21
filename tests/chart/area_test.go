@@ -24,16 +24,16 @@ func TestAreaChartNativeSharesAndLegend(t *testing.T) {
 		tt.Key(0, ui.KeyTab)
 	}
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "day" || !tt.HasText("A  10 · 25.0%") || !tt.HasText("B  30 · 75.0%") || !tt.HasText("合计  40") {
+	if s.SelectedID() != "day" || !hasReadoutPair(tt, "A", "10 · 25.0%") || !hasReadoutPair(tt, "B", "30 · 75.0%") || !hasReadoutPair(tt, "合计", "40") {
 		t.Fatal("raw values and shares disagree", tt.Texts())
 	}
 	tt.Key(0, ui.KeyRight)
-	if !tt.HasText("A  0 · —") || !tt.HasText("合计  0") {
+	if !hasReadoutPair(tt, "A", "0 · —") || !hasReadoutPair(tt, "合计", "0") {
 		t.Fatal("all-zero day became 100 percent", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnd)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
-	if !ok || !strings.Contains(plot.Value, "占比未知") || !tt.HasText("合计  缺测") {
+	if !ok || !strings.Contains(plot.Value, "占比未知") || !hasReadoutPair(tt, "合计", "缺测") {
 		t.Fatal("incomplete total presented as known", plot, tt.Texts())
 	}
 	if err := tt.Click("A"); err != nil {
@@ -41,7 +41,7 @@ func TestAreaChartNativeSharesAndLegend(t *testing.T) {
 	}
 	s.Inspect("gap")
 	tt.Frame()
-	if !tt.HasText("B  5 · 100.0%") || !tt.HasText("合计  5") {
+	if !hasReadoutPair(tt, "B", "5 · 100.0%") || !hasReadoutPair(tt, "合计", "5") {
 		t.Fatal("legend did not recompute visible composition", tt.Texts())
 	}
 	s.SetSeriesVisible("b", false)
@@ -64,7 +64,7 @@ func TestAreaChartInvalidCompositionCanRecover(t *testing.T) {
 	}
 	s.Inspect("day")
 	tt.Frame()
-	if !tt.HasText("Positive  4 · 100.0%") || tt.HasText("百分比组成须为非负值") {
+	if !hasReadoutPair(tt, "Positive", "4 · 100.0%") || tt.HasText("百分比组成须为非负值") {
 		t.Fatal("legend could not recover from invalid visible component", tt.Texts())
 	}
 }
