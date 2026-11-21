@@ -421,24 +421,34 @@ func TestExplicitCreationBesideMatchesAndDuplicate(t *testing.T) {
 }
 
 func TestSuggestionsPopupFitsWindowAndField(t *testing.T) {
-	for _, width := range []float32{120, 200, 520} {
-		var state taginput.State
-		var values []string
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Width(460).Children(func() {
-				taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", Suggestions: []string{"Alpha", "Beta"}})
-			})
-		}, int(width), 300)
-		_ = tt.Click("Tags")
-		tt.Type("A")
-		panel, ok := tt.AccessByRole(ui.RoleListBox, "")
-		if !ok || panel.Bounds.X < 0 || panel.Bounds.X+panel.Bounds.W > width || panel.Bounds.W > 460 {
-			t.Fatalf("window %v popup: %+v exists=%v", width, panel.Bounds, ok)
-		}
-		if width == 520 && panel.Bounds.W != 460 {
-			t.Fatalf("popup no longer matches field: %+v", panel.Bounds)
-		}
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%v/highContrast=%t", options.Mode, options.HighContrast), func(t *testing.T) {
+			appearance := theme.NewAppearance(options)
+			for _, width := range []float32{120, 200, 520} {
+				var state taginput.State
+				var values []string
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Column(c).Width(460).Children(func() {
+						taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", Suggestions: []string{"Alpha", "Beta"}})
+					})
+				}, int(width), 300)
+				_ = tt.Click("Tags")
+				tt.Type("A")
+				panel, ok := tt.AccessByRole(ui.RoleListBox, "")
+				if !ok || panel.Bounds.X < 0 || panel.Bounds.X+panel.Bounds.W > width || panel.Bounds.W > 460 {
+					t.Fatalf("window %v popup: %+v exists=%v", width, panel.Bounds, ok)
+				}
+				if width == 520 && panel.Bounds.W != 460 {
+					t.Fatalf("popup no longer matches field: %+v", panel.Bounds)
+				}
+			}
+		})
 	}
 }
 

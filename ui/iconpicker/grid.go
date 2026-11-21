@@ -8,7 +8,7 @@ import (
 
 // groupedGrid keeps headers and icon rows in one native virtual list. A header
 // is not an icon candidate; only visible rows and native overscan build SVGs.
-func groupedGrid(c *ui.Context, s *State, value string, width, height float32, label string, confirm func(string)) {
+func groupedGrid(c *ui.Context, s *State, value string, width, height float32, label string, tok theme.Tokens, confirm func(string)) {
 	const cell = 36
 	const gap = 6
 	columns := max(1, int((width+gap)/(cell+gap)))
@@ -31,7 +31,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width, height float32, l
 		if r.header {
 			ui.Text(c, cat.categories[r.group].Label).Role(ui.RoleHeading).Level(3).
 				FillWidth().Height(28).Padding(5, 4).FontSize(12).FontWeight(600).
-				TextColor(t.TextMuted).Background(theme.OverlaySurfaceColor(t))
+				TextColor(tok.Text.Muted).Background(tok.Surface.Overlay)
 			return
 		}
 		ui.Row(c).FillWidth().Height(42).Gap(gap).AlignItems(ui.Center).Children(func() {
@@ -44,14 +44,17 @@ func groupedGrid(c *ui.Context, s *State, value string, width, height float32, l
 					tile.Tooltip(name)
 				}
 				if name == value {
-					tile.Background(t.Accent).TextColor(t.AccentText)
+					tile.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).Border(1, tok.Selection.Border)
 				} else if tile.Hovered() {
-					tile.Background(t.SurfaceHover)
+					tile.Background(tok.Action.GhostHover)
 				}
 				if j == s.cursor {
 					active = tile
 					if s.list.Focused(c) {
-						tile.Border(2, t.Focus).Shadow(0, 0, 0, 2, t.Focus.Alpha(0.22))
+						tile.Border(max(2, tok.Focus.Width), tok.Focus.Ring)
+						if tok.Mode != theme.AppearanceBlack {
+							tile.Shadow(0, 0, 0, 2, tok.Focus.Halo)
+						}
 					}
 				}
 				tile.Children(func() {

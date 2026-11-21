@@ -1,6 +1,7 @@
 package annotation_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -77,37 +78,47 @@ func TestCompactEditingRetainsUndoAcrossReorderAndReadMode(t *testing.T) {
 }
 
 func TestMarkerLayoutsKeepSourceWidthAndCopy(t *testing.T) {
-	for _, width := range []int{390, 820} {
-		d := document(t, "v1")
-		var s annotation.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Width(float32(width - 24)).Children(func() {
-				annotation.Reader(c, &s, d, annotation.ReaderOptions{ReduceMotion: true})
-			})
-		}, width, 900)
-		tt.SetLocale("en")
-		before, _ := tt.Find("Same text.")
-		s.Add(selected("first", 0, 9), "Outer")
-		s.Add(selected("first", 5, 9), "Inner")
-		tt.Frame()
-		after, _ := tt.Find("Same text.")
-		one, ok := tt.Find("Open annotation 1")
-		two, ok2 := tt.Find("Open annotation 2")
-		if !ok || !ok2 || one.Y != two.Y || before.X != after.X || before.W != after.W || before.H != after.H {
-			t.Fatalf("markers rewrapped source or stacked: before=%v after=%v markers=%v,%v", before, after, one, two)
-		}
-		if width == 390 && one.Y < after.Y+after.H {
-			t.Fatal("narrow markers covered selectable text")
-		}
-		if err := tt.Click("Same text."); err != nil {
-			t.Fatal(err)
-		}
-		tt.Key(ui.Ctrl, ui.KeyA)
-		tt.Key(ui.Ctrl, ui.KeyC)
-		if tt.Clipboard() != "Same text.\nSame text. 中文 e\u0301 👩‍💻\r\n" {
-			t.Fatalf("marker layout changed copied source: %q", tt.Clipboard())
-		}
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%v/highContrast=%t", options.Mode, options.HighContrast), func(t *testing.T) {
+			appearance := theme.NewAppearance(options)
+			for _, width := range []int{390, 820} {
+				d := document(t, "v1")
+				var s annotation.State
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Column(c).Width(float32(width - 24)).Children(func() {
+						annotation.Reader(c, &s, d, annotation.ReaderOptions{ReduceMotion: true})
+					})
+				}, width, 900)
+				tt.SetLocale("en")
+				before, _ := tt.Find("Same text.")
+				s.Add(selected("first", 0, 9), "Outer")
+				s.Add(selected("first", 5, 9), "Inner")
+				tt.Frame()
+				after, _ := tt.Find("Same text.")
+				one, ok := tt.Find("Open annotation 1")
+				two, ok2 := tt.Find("Open annotation 2")
+				if !ok || !ok2 || one.Y != two.Y || before.X != after.X || before.W != after.W || before.H != after.H {
+					t.Fatalf("markers rewrapped source or stacked: before=%v after=%v markers=%v,%v", before, after, one, two)
+				}
+				if width == 390 && one.Y < after.Y+after.H {
+					t.Fatal("narrow markers covered selectable text")
+				}
+				if err := tt.Click("Same text."); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(ui.Ctrl, ui.KeyA)
+				tt.Key(ui.Ctrl, ui.KeyC)
+				if tt.Clipboard() != "Same text.\nSame text. 中文 e\u0301 👩‍💻\r\n" {
+					t.Fatalf("marker layout changed copied source: %q", tt.Clipboard())
+				}
+			}
+		})
 	}
 }
 

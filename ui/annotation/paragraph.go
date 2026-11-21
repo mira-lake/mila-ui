@@ -17,7 +17,7 @@ type paragraphRenderer struct {
 	onTab            func()
 }
 
-func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int) (anchor ui.Element) {
+func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok theme.Tokens) (anchor ui.Element) {
 	s := v.state
 	onLocate := v.options.OnLocate
 	stacked := v.compact || p.Heading > 0
@@ -49,18 +49,17 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int) (anchor
 			for j, run := range s.runs[index].text {
 				span := run.span
 				if len(run.notes) > 0 {
-					alpha := float32(.10) + .09*float32(min(len(run.notes)-1, 3))
+					span.Background = tok.Accent.Blue.SurfaceHover
 					if len(run.notes) > 1 {
 						span.Underline = true
 					}
 					if slices.Contains(run.notes, s.selected) {
-						alpha += .08
+						span.Background = tok.Accent.Blue.SurfacePressed
 					}
-					span.Background = c.Theme().Accent.Alpha(alpha)
 				}
 				if run.draft {
 					if len(run.notes) == 0 {
-						span.Background = c.Theme().Accent.Alpha(.06)
+						span.Background = tok.Accent.Blue.Surface
 					}
 					span.DottedUnderline = true
 				}
@@ -86,7 +85,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int) (anchor
 					MinWidth(28).Padding(0, 6).Radius(14).Label(note.openLabel).Tooltip(note.openLabel)
 				v.state.bindNote(c, marker, &note.marker)
 				if s.selected == note.ID {
-					marker.Background(c.Theme().Accent.Alpha(.14)).TextColor(theme.EmphasisColor(c, ui.Color{})).Border(1, theme.EmphasisColor(c, ui.Color{}).Alpha(.4))
+					marker.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).Border(1, tok.Selection.Border)
 				}
 				marker.OnClick(func() {
 					if s.LocateNote(note.ID) && onLocate != nil {

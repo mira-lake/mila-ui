@@ -67,13 +67,14 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 		width = 240
 	}
 	t := c.Theme()
-	p := theme.Colors(t.Dark)
+	tok := theme.TokensFor(t)
 	const eyeSize, eyeInset = 28, 4
 	// Put the eye's clearance at the focus edge without changing the text box.
 	b := ui.ButtonBase(c).Width(width).MaxWidthPercent(100).MinWidth(0).Shrink(1).
 		AlignSelf(ui.Start).AlignItems(ui.Start).Padding(0).PaddingEnd(eyeInset).Radius(4).MinHeight(eyeSize).
 		ClipX().Label(actionLabel).Expanded(shown).
 		Disabled(o.Disabled || s == nil || value == "")
+	tok.ConfigureFocusRing(b, false)
 	if shown {
 		b.Description(value)
 	} else {
@@ -81,19 +82,19 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 		// a native tooltip consume it as its own dismissal shortcut.
 		b.Tooltip(actionLabel)
 	}
-	ink := t.Text
+	ink := tok.Text.Primary
 	eyeBackground := ui.Transparent
 	disabled := b.IsDisabled()
 	hovered := !disabled && b.Hovered()
 	if !disabled {
 		b.Cursor(ui.CursorPointer)
 		if b.Pressed() {
-			eyeBackground = t.SurfacePressed
+			eyeBackground = tok.Action.GhostPressed
 		} else if hovered {
-			eyeBackground = t.SurfaceHover
+			eyeBackground = tok.Action.GhostHover
 		}
 	} else {
-		ink = theme.ScaleAlpha(ink, .45)
+		ink = tok.Disabled.Icon
 	}
 	amount := float32(0)
 	if shown {
@@ -139,7 +140,7 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	px, py, over := b.PointerPosition()
 	// Paint-only motion retains values, never the build's Context or elements.
 	cover := coverStyle{variant: o.Variant, origin: origin, pointer: ui.Point{X: px, Y: py}, ink: ink,
-		secondary: p.Secondary, surface: t.SurfaceHover, rtl: rtl, fromPointer: local.origin.pointer,
+		secondary: tok.Text.Secondary, surface: tok.Action.GhostHover, rtl: rtl, fromPointer: local.origin.pointer,
 		animate: !reduced && !disabled, epoch: local.epoch, hovered: hovered && over}
 	b.Children(func() {
 		c.Key("value")
@@ -148,7 +149,7 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 		body.Children(func() {
 			c.Key("text")
 			text := ui.Text(c, value).FillWidth().MinWidth(0).
-				FontSize(theme.FontBody).LineHeight(20.0 / theme.FontBody).TextColor(t.Text).
+				FontSize(theme.FontBody).LineHeight(20.0 / theme.FontBody).TextColor(tok.Text.Primary).
 				AccessHidden(true).Unselectable()
 			if shown {
 				// Stagger text sharpening slightly behind the cover's front so

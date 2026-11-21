@@ -114,10 +114,11 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 	if lines <= 0 {
 		lines = 4
 	}
+	tok := theme.TokensFor(c.Theme())
 	root.Children(func() {
 		row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Bind(&s.group)
 		if !s.editing && row.Hovered() && writable {
-			row.Background(c.Theme().Text.Alpha(.035)).Radius(6)
+			row.Background(tok.Action.GhostHover).Radius(6)
 		}
 		row.Children(func() {
 			c.Key(struct {
@@ -134,7 +135,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 				editor = ui.Text(c, display).SingleLine().Focusable().Tooltip(s.draft).
 					OnShortcut(0, ui.KeyEnter, begin).OnShortcut(0, ui.KeyF2, begin)
 				if s.draft == "" {
-					editor.TextColor(c.Theme().TextMuted)
+					editor.TextColor(tok.Text.Muted)
 				} else {
 					editor.Selectable()
 				}
@@ -178,13 +179,13 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 					return false
 				})
 			if !s.editing && !unavailable && (editor.FocusVisible() || s.showFocus && (s.editor.Focused(c) || s.focus)) {
-				editor.BorderColor(c.Theme().Focus.Alpha(.55))
+				editor.BorderColor(tok.Focus.Ring)
 			}
 			if s.editing {
-				editor.Background(theme.PaletteFor(c.Theme()).Inset).BorderColor(c.Theme().Focus)
+				tok.ApplyControl(editor).Radius(5).BorderColor(tok.Focus.Ring)
 			}
 			if s.errorText != "" {
-				editor.BorderColor(c.Theme().Danger)
+				editor.BorderColor(tok.Focus.InvalidRing)
 			}
 			if s.focus {
 				s.editor.Focus(c)
@@ -219,7 +220,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			})
 		})
 		if s.errorText != "" {
-			ui.Text(c, s.errorText).FontSize(theme.FontCaption).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+			ui.Text(c, s.errorText).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 		}
 	})
 	return root

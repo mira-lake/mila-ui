@@ -84,23 +84,22 @@ func metrics(size Size) (height, font, icon float32) {
 	}
 }
 
-func presentation(c *ui.Context, status Status) (string, *ui.SVG, ui.Color) {
-	t := c.Theme()
+func presentation(tok theme.Tokens, status Status) (string, *ui.SVG, theme.Tone) {
 	switch status {
 	case Idle:
-		return "timerIdle", icons.Timer(), t.TextMuted
+		return "timerIdle", icons.Timer(), tok.Status.Neutral
 	case Running:
-		return "timerRunning", icons.Timer(), t.Focus
+		return "timerRunning", icons.Timer(), tok.Status.Info
 	case Paused:
-		return "timerPaused", icons.Pause(), t.TextMuted
+		return "timerPaused", icons.Pause(), tok.Status.Neutral
 	case Ending:
-		return "timerEnding", icons.Timer(), t.Warning
+		return "timerEnding", icons.Timer(), tok.Status.Warning
 	case Finished:
-		return "timerFinished", icons.Check(), t.Success
+		return "timerFinished", icons.Check(), tok.Status.Success
 	case Overdue:
-		return "timerOverdue", icons.TimerOff(), t.Danger
+		return "timerOverdue", icons.TimerOff(), tok.Status.Danger
 	default:
-		return "timerUnknown", icons.CircleHelp(), t.TextMuted
+		return "timerUnknown", icons.CircleHelp(), tok.Status.Neutral
 	}
 }
 
@@ -136,35 +135,36 @@ type widthCache struct {
 // each instance and retain no returned element beyond the current build.
 func Timer(c *ui.Context, o TimerOptions) ui.Element {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	height, font, iconSize := metrics(o.Size)
-	stateKey, glyph, ink := presentation(c, o.Status)
+	stateKey, glyph, tone := presentation(tok, o.Status)
+	ink := tone.Text
 	text := reading(o)
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "timerLabel", nil)
 	}
 	stateText := i18n.Text(c, stateKey, nil)
-	bg := t.Surface
-	if o.Status == Running || o.Status == Ending || o.Status == Finished || o.Status == Overdue {
-		bg = ink.Alpha(.10)
-	}
-	foreground := t.Text
+	bg, border := tone.Surface, tone.Border
+	foreground := tok.Text.Primary
 	if o.Status == Ending || o.Status == Finished || o.Status == Overdue {
 		foreground = ink
 	}
-	if o.Disabled {
-		foreground = theme.ScaleAlpha(foreground, .45)
-		ink = theme.ScaleAlpha(ink, .45)
-	}
 	row := ui.Row(c).Height(height).Shrink(0).Gap(theme.SpaceInline).AlignItems(ui.Center).
-		Padding(0, 12).Radius(height / 2).Role(ui.RoleTimer).Label(label).Value(text).Description(stateText).Disabled(o.Disabled)
+		Padding(0, 12).Radius(height / 2).Role(ui.RoleTimer).Label(label).Value(text).Description(stateText).Disabled(o.Disabled).DimDisabled(false)
+	outline := tok.Border.Base
+	if row.IsDisabled() {
+		foreground, ink = tok.Disabled.Text, tok.Disabled.Icon
+		bg, border = tok.Disabled.Surface, tok.Disabled.Border
+		outline = tok.Disabled.Border
+	}
 	switch o.Variant {
 	case Outline:
-		row.Border(1, t.Border)
+		row.Border(1, outline)
 	case Plain:
 		row.Padding(0)
 	default:
-		row.Background(bg).Border(1, ink.Alpha(.12))
+		row.Background(bg).Border(1, border)
 	}
 	// Cache a digit-shaped reservation: ordinary ticks do not measure or resize
 	// the capsule, while a wider hour field can grow without clipping.

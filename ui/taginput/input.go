@@ -53,6 +53,7 @@ type Options struct {
 // Give each instance a stable Context key and its own State. Returns the frame.
 func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	disabled := o.Disabled || state == nil || values == nil
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Disabled(disabled)
 	if state == nil {
@@ -149,7 +150,8 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		}
 		c.Key("field")
 		frame := ui.Row(c).FillWidth().MinWidth(0).MinHeight(38).Wrap().Gap(6).Padding(6).
-			AlignItems(ui.Center).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).Radius(t.Radius)
+			AlignItems(ui.Center)
+		tok.ApplyControl(frame).Radius(t.Radius)
 		field = frame
 		frame.Children(func() {
 			for index, value := range *values {
@@ -161,31 +163,31 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				}
 				chip := ui.ButtonBase(c).Bind(h).Label(name).
 					MinWidth(0).MaxWidthPercent(100).Height(24).Padding(0, 7).Gap(5).
-					Radius(5).Border(1, t.Border).Background(t.Surface).Disabled(disabled || o.ReadOnly).DimDisabled(false)
-				edge := t.Border
+					Radius(5).Border(1, tok.Border.Control).Background(tok.Surface.Base).Disabled(disabled || o.ReadOnly).DimDisabled(false)
+				edge := tok.Border.Control
 				if state.duplicate == value {
-					edge = t.TextMuted
-					chip.Background(t.SurfaceHover)
+					edge = tok.Text.Muted
+					chip.Background(tok.Action.GhostHover)
 				}
 				if h.Focused(c) {
-					edge = t.Focus
+					edge = tok.Focus.Ring
 				}
 				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
 					edge = chip.AnimateColor("edge", edge, ui.Animation{Duration: 120 * time.Millisecond})
 				}
 				chip.BorderColor(edge)
-				closeColor := t.TextMuted
+				closeColor := tok.Text.Muted
 				if editable {
 					chip.Cursor(ui.CursorPointer)
 					if chip.Hovered() || chip.Pressed() {
-						chip.Background(t.SurfaceHover)
+						chip.Background(tok.Action.GhostHover)
 						if !h.Focused(c) {
-							chip.BorderColor(t.TextMuted)
+							chip.BorderColor(tok.Text.Muted)
 						}
-						closeColor = t.Text
+						closeColor = tok.Text.Primary
 					}
 					if chip.Pressed() {
-						chip.Background(t.SurfacePressed)
+						chip.Background(tok.Action.GhostPressed)
 					}
 				}
 				var text ui.Element
@@ -261,15 +263,22 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			})
 		})
 		if state.editor.Focused(c) && !disabled {
-			frame.BorderColor(t.Focus).Shadow(0, 0, 0, 2, t.Focus.Alpha(.22))
+			ring, halo := tok.Focus.Ring, tok.Focus.Halo
+			if o.Invalid {
+				ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
+			}
+			frame.BorderColor(ring)
+			if tok.Mode != theme.AppearanceBlack {
+				frame.Shadow(0, 0, 0, 2, halo)
+			}
 		}
 		if o.Invalid {
-			frame.BorderColor(t.Danger)
+			frame.BorderColor(tok.Focus.InvalidRing)
 		}
 		if state.duplicate != "" {
-			ui.Text(c, i18n.Text(c, "tagInputDuplicate", map[string]any{"label": state.duplicate})).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, i18n.Text(c, "tagInputDuplicate", map[string]any{"label": state.duplicate})).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 		} else if o.Description != "" {
-			ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 		}
 	})
 	if completion {

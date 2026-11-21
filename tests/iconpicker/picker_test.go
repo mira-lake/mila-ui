@@ -1,12 +1,14 @@
 package iconpicker_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func click(t *testing.T, tt *ui.Tester, role ui.Role, label string) {
@@ -64,34 +66,45 @@ func TestCustomCatalogOwnsInputsAndCopies(t *testing.T) {
 }
 
 func TestExplicitConfirmationAndCancellation(t *testing.T) {
-	var s iconpicker.State
-	value := "folder"
-	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(260).Children(func() {
-			c.Key("picker")
-			iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Project", OnChange: func(string) { changes++ }})
-			ui.Button(c, "Next")
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%v/highContrast=%t", options.Mode, options.HighContrast), func(t *testing.T) {
+			appearance := theme.NewAppearance(options)
+			var s iconpicker.State
+			value := "folder"
+			changes := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Width(260).Children(func() {
+					c.Key("picker")
+					iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Project", OnChange: func(string) { changes++ }})
+					ui.Button(c, "Next")
+				})
+			}, 400, 550)
+			click(t, tt, ui.RolePopUpButton, "Project")
+			if !s.Open {
+				t.Fatal("not open")
+			}
+			s.Query = "alarm-clock-check"
+			tt.Frame()
+			if value != "folder" || changes != 0 {
+				t.Fatal("search adopted")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if s.Open || value != "folder" {
+				t.Fatal("escape adopted")
+			}
+			click(t, tt, ui.RolePopUpButton, "Project")
+			click(t, tt, ui.RoleButton, "alarm-clock-check")
+			if value != "alarm-clock-check" || changes != 1 || s.Open {
+				t.Fatalf("%q %d %v", value, changes, s.Open)
+			}
 		})
-	}, 400, 550)
-	click(t, tt, ui.RolePopUpButton, "Project")
-	if !s.Open {
-		t.Fatal("not open")
-	}
-	s.Query = "alarm-clock-check"
-	tt.Frame()
-	if value != "folder" || changes != 0 {
-		t.Fatal("search adopted")
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if s.Open || value != "folder" {
-		t.Fatal("escape adopted")
-	}
-	click(t, tt, ui.RolePopUpButton, "Project")
-	click(t, tt, ui.RoleButton, "alarm-clock-check")
-	if value != "alarm-clock-check" || changes != 1 || s.Open {
-		t.Fatalf("%q %d %v", value, changes, s.Open)
 	}
 }
 func TestReplacementAndBoundedGrid(t *testing.T) {

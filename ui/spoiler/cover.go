@@ -136,9 +136,9 @@ func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
 				sheen := ui.Rect{X: band.X - sheenW + phase*(band.W+sheenW), Y: band.Y, W: sheenW, H: band.H}
 				p.Clip(band, radius, func() {
 					p.FillGradient(sheen, ui.LinearGradient{Angle: 108, Stops: []ui.GradientStop{
-						{Color: s.ink.Alpha(0), At: 0},
+						{Color: ui.Transparent, At: 0},
 						{Color: s.ink.Alpha(sheenAlpha * fade), At: .5},
-						{Color: s.ink.Alpha(0), At: 1},
+						{Color: ui.Transparent, At: 1},
 					}}, 0)
 				})
 			} else if s.hovered {

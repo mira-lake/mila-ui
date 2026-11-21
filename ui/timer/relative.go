@@ -115,10 +115,11 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	if !*open {
 		root.Tooltip(description)
 	}
-	ink := c.Theme().TextMuted
+	tok := theme.TokensFor(c.Theme())
+	ink := tok.Text.Muted
 	if *open {
-		root.Background(c.Theme().SurfaceHover)
-		ink = c.Theme().Text
+		root.Background(tok.Action.GhostHover)
+		ink = tok.Action.OnGhost
 	}
 	root.Children(func() {
 		ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(ink).SingleLine().AccessHidden(true)
@@ -136,12 +137,16 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 		// Focused details take Escape before another open overlay can claim it.
 		panel.OnShortcut(0, ui.KeyEscape, dismiss)
 		w, _ := c.Size()
+		border := tok.Border.Floating
+		if tok.HighContrast {
+			border = tok.Border.Base
+		}
 		surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(340, w-24))).MinWidth(0).
-			Padding(10, 12).Gap(6).Radius(6).Border(1, c.Theme().Border).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
-		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			Padding(10, 12).Gap(6).Radius(6).Border(1, border).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 		ui.Text(c, detail).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").Selectable()
 		if note != "" {
-			ui.Text(c, note).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, note).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 		}
 		button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.ButtonOptions{Icon: icons.Copy(), Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: o.Time.IsZero()}}).
 			Margin(2, 0, 0, 0).AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(date) })

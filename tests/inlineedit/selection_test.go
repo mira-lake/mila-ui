@@ -18,15 +18,21 @@ import (
 
 func TestNativeSelectionAndFloatingEscape(t *testing.T) {
 	for _, size := range []struct {
-		w, h int
-		dark bool
-	}{{900, 680, false}, {390, 620, true}} {
+		w, h       int
+		appearance theme.AppearanceOptions
+	}{
+		{900, 680, theme.AppearanceOptions{Mode: theme.AppearanceLight}},
+		{390, 620, theme.AppearanceOptions{Mode: theme.AppearanceDark}},
+		{390, 620, theme.AppearanceOptions{Mode: theme.AppearanceBlack}},
+		{390, 620, theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}},
+	} {
+		appearance := theme.NewAppearance(size.appearance)
 		var state inlineedit.State
 		const source = "First line.\r\n第二行 👩‍💻 with spaces."
 		var requests []inlineedit.Request
 		cancels := 0
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(size.dark))
+			c.SetTheme(appearance.Theme)
 			ui.Column(c).Width(float32(size.w) - 48).Padding(20).Children(func() {
 				inlineedit.View(c.Key("doc"), &state, inlineedit.Options{Text: source,
 					OnRequest: func(r inlineedit.Request) { requests = append(requests, r) },
@@ -63,8 +69,11 @@ func TestNativeSelectionAndFloatingEscape(t *testing.T) {
 		}
 		if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
 			name := "inline-edit-desktop-light.png"
-			if size.dark {
+			switch size.appearance.Mode {
+			case theme.AppearanceDark:
 				name = "inline-edit-narrow-dark.png"
+			case theme.AppearanceBlack:
+				name = fmt.Sprintf("inline-edit-narrow-oled-hc-%t.png", size.appearance.HighContrast)
 			}
 			f, err := os.Create(filepath.Join(dir, name))
 			if err != nil {

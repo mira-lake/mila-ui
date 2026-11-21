@@ -386,3 +386,37 @@ func TestEscapeFromFocusedActionsCancelsDraft(t *testing.T) {
 		}
 	}
 }
+
+func TestEditingSurfaceUsesSemanticFocus(t *testing.T) {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		appearance := theme.NewAppearance(options)
+		tok := theme.TokensForAppearance(appearance)
+		var state editabletext.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(appearance.Theme)
+			ui.Column(c).Width(300).Padding(12).Children(func() {
+				editabletext.Text(c, &state, editabletext.Source{ID: "title", Value: "Project"},
+					editabletext.Options{Label: "Title", OnConfirm: func(editabletext.Change) error { return nil }})
+			})
+		}, 340, 120)
+		click(t, tt, "Title")
+		editor, ok := tt.Access("Title")
+		if !ok || !state.Editing() {
+			t.Fatal("editor did not open")
+		}
+		r := editor.Bounds
+		x, y := int(r.X+r.W/2), int(r.Y)
+		img := tt.Image()
+		if got, want := img.RGBAAt(x, y), tok.Focus.Ring; got.R != want.R || got.G != want.G || got.B != want.B {
+			t.Errorf("mode %v, high contrast %t: focus border = %v, want %v", options.Mode, options.HighContrast, got, want)
+		}
+		if got, want := img.RGBAAt(x, y+3), tok.Surface.Inset; got.R != want.R || got.G != want.G || got.B != want.B {
+			t.Errorf("mode %v, high contrast %t: editor face = %v, want %v", options.Mode, options.HighContrast, got, want)
+		}
+	}
+}

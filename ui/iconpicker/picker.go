@@ -52,23 +52,24 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	}
 	label := text(o.Label, "Icon")
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	if o.Disabled {
 		s.Open = false
 	}
 	c.Key("trigger")
 	b := ui.ButtonBase(c).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
-		Background(t.Surface).Border(1, t.Border).Radius(t.Radius).Label(label).Value(*value).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
+		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(*value).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
 	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
 	// is a focus exit, just like Tab to any other control outside the panel.
 	wasOpen := s.Open
 	if s.Open && s.shown && s.hadFocus && !s.panel.FocusWithin(c) && !b.Pressed() {
 		s.Open = false
 	}
-	b.Expanded(s.Open)
+	tok.ConfigureFocusRing(b, false).Expanded(s.Open)
 	if o.IconOnly {
 		b.Width(36).Padding(0).Center()
 		if *value == "" {
-			b.BorderStyle(ui.BorderDashed).TextColor(t.TextMuted)
+			b.BorderStyle(ui.BorderDashed).TextColor(tok.Text.Muted)
 		}
 		if !s.Open {
 			b.Tooltip(label)
@@ -76,7 +77,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	}
 	b.OnClick(func() { s.Open = !wasOpen }).OnShortcut(0, ui.KeyDown, func() { s.Open = true })
 	if b.Hovered() {
-		b.Background(t.SurfaceHover)
+		b.Background(tok.Action.SecondaryHover)
 	}
 	b.Children(func() {
 		glyph, ok := icons.ByName(*value)
@@ -93,7 +94,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				v = text(o.Placeholder, "Choose icon")
 			}
 			ui.Text(c, v).SingleLine().MinWidth(0).Grow(1).AccessHidden(true)
-			ui.Icon(c, icons.ChevronsUpDown()).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Icon(c, icons.ChevronsUpDown()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
 		}
 	})
 	confirm := func(name string) {
@@ -136,7 +137,11 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			height = min(float32(380), h-24)
 			panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart)
 		}
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().Width(min(float32(344), w-24)).MaxHeight(height).Padding(8).Gap(8).Radius(theme.RadiusPanel).Border(1, t.Border).AttachEdgeMargin(12).Label(label)
+		border := tok.Border.Floating
+		if tok.HighContrast {
+			border = tok.Border.Base
+		}
+		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().Width(min(float32(344), w-24)).MaxHeight(height).Padding(8).Gap(8).Radius(theme.RadiusPanel).Border(1, border).AttachEdgeMargin(12).Label(label)
 		c.Key("search-frame")
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 			c.Key("search")
@@ -157,7 +162,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		})
 		if *value != "" {
 			if _, ok := cat.index[*value]; !ok {
-				ui.Text(c, text(o.UnavailableText, "Current icon is outside this set")).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, text(o.UnavailableText, "Current icon is outside this set")).FontSize(11).TextColor(tok.Text.Muted)
 			}
 		}
 		bodyHeight := max(float32(42), height-94)
@@ -172,10 +177,10 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			}
 			c.Key("empty")
 			ui.Box(c).FillWidth().Height(min(float32(112), bodyHeight)).Center().Children(func() {
-				ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(12).TextColor(tok.Text.Muted)
 			})
 		} else {
-			groupedGrid(c, s, *value, min(float32(344), w-24)-18, bodyHeight, label, confirm)
+			groupedGrid(c, s, *value, min(float32(344), w-24)-18, bodyHeight, label, tok, confirm)
 		}
 		c.Key("footer")
 		ui.Row(c).FillWidth().Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -183,7 +188,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			if s.list.Focused(c) && s.cursor >= 0 && s.cursor < len(s.results) {
 				reading = cat.entries[s.results[s.cursor]].Name
 			}
-			ui.Text(c, reading).Role(ui.RoleStatus).FontSize(11).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(t.TextMuted)
+			ui.Text(c, reading).Role(ui.RoleStatus).FontSize(11).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
 			if o.Clearable && *value != "" {
 				clear := text(o.ClearLabel, "Clear icon")
 				ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(11).SingleLine() })

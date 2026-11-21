@@ -199,3 +199,47 @@ func fileTreeVisualSample(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(err)
 	}
 }
+
+func TestFileTreeInactiveOLEDSelectionHasBlackFaceAndVisibleEdge(t *testing.T) {
+	for _, highContrast := range []bool{false, true} {
+		t.Run(fmt.Sprintf("highContrast=%t", highContrast), func(t *testing.T) {
+			appearance := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack, HighContrast: highContrast})
+			tok := themeui.TokensForAppearance(appearance)
+			s := outlineTestTree()
+			host := ui.RGB(56, 52, 48)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Background(host).Padding(12).Children(func() {
+					filetree.FileTree(c, &s, filetree.FileTreeOptions{HideHeader: true, Multiple: true})
+				})
+			}, 400, 260)
+			if err := tt.Click("one.go"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Shift, ui.KeyDown)
+			tt.Move(1, 1)
+			tt.SetWindowActive(false)
+			img := tt.Image()
+			for _, label := range []string{"one.go", "two.go"} {
+				row, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+				if !ok || !row.Selected {
+					t.Fatalf("missing selected row %q: %+v", label, row)
+				}
+				r := row.Bounds
+				x, y := int(r.X+r.W-24), int(r.Y)
+				if got := img.RGBAAt(x, y+int(r.H/2)); got.R != 0 || got.G != 0 || got.B != 0 || got.A != 255 {
+					t.Errorf("%s OLED face = %v, want opaque black", label, got)
+				}
+				// The accessory body may be inset inside the native tree row.
+				var borderVisible bool
+				for offset := range 4 {
+					got, want := img.RGBAAt(x, y+offset), tok.Selection.Border
+					borderVisible = borderVisible || got.R == want.R && got.G == want.G && got.B == want.B
+				}
+				if !borderVisible {
+					t.Errorf("%s has no semantic selection edge near the top of %v", label, r)
+				}
+			}
+		})
+	}
+}

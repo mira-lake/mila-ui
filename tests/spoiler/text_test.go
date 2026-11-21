@@ -2,6 +2,7 @@ package spoiler_test
 
 import (
 	"bytes"
+	"fmt"
 	"image/png"
 	"math"
 	"strings"
@@ -120,32 +121,42 @@ func TestDisclosureKeyboardPointerAndImmediateConcealment(t *testing.T) {
 }
 
 func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
-	var images [][]byte
-	for _, value := range []string{"alpha", "bravo"} {
-		var state spoiler.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Padding(16).Selectable().Children(func() {
-				ui.Text(c, "Public heading")
-				c.Key("hidden")
-				spoiler.Text(c, &state, value, spoiler.Options{Label: "Account", ReduceMotion: true})
-			})
-		}, 360, 160)
-		tt.SetLocale("en")
-		if _, found := tt.Access(value); found || tt.HasText(value) {
-			t.Fatal("concealed text remained exposed to accessibility or visible text queries")
-		}
-		tt.ClickAt(25, 24)
-		tt.Key(ui.Cmd, ui.KeyA)
-		tt.Key(ui.Cmd, ui.KeyC)
-		if strings.Contains(tt.Clipboard(), value) {
-			t.Fatal("parent text selection copied the concealed value")
-		}
-		tt.Move(0, 0)
-		images = append(images, snapshot(t, tt))
-	}
-	if !bytes.Equal(images[0], images[1]) {
-		t.Fatal("concealed pixels depended on the original text")
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%v/highContrast=%t", options.Mode, options.HighContrast), func(t *testing.T) {
+			appearance := theme.NewAppearance(options)
+			var images [][]byte
+			for _, value := range []string{"alpha", "bravo"} {
+				var state spoiler.State
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Column(c).Fill().Padding(16).Selectable().Children(func() {
+						ui.Text(c, "Public heading")
+						c.Key("hidden")
+						spoiler.Text(c, &state, value, spoiler.Options{Label: "Account", ReduceMotion: true})
+					})
+				}, 360, 160)
+				tt.SetLocale("en")
+				if _, found := tt.Access(value); found || tt.HasText(value) {
+					t.Fatal("concealed text remained exposed to accessibility or visible text queries")
+				}
+				tt.ClickAt(25, 24)
+				tt.Key(ui.Cmd, ui.KeyA)
+				tt.Key(ui.Cmd, ui.KeyC)
+				if strings.Contains(tt.Clipboard(), value) {
+					t.Fatal("parent text selection copied the concealed value")
+				}
+				tt.Move(0, 0)
+				images = append(images, snapshot(t, tt))
+			}
+			if !bytes.Equal(images[0], images[1]) {
+				t.Fatal("concealed pixels depended on the original text")
+			}
+		})
 	}
 }
 

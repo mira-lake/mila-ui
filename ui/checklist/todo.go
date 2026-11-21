@@ -177,15 +177,14 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(480, room))).MinWidth(0).
 			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
-		borderCol := c.Theme().Border.Alpha(.82)
-		if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
-			borderCol = theme.FloatingBorderColor(c.Theme())
-		} else if c.Theme().Dark {
-			borderCol = c.Theme().Border.Mix(ui.RGB(255, 255, 255), .08)
+		tok := theme.TokensFor(c.Theme())
+		borderCol := tok.Border.Floating
+		if tok.HighContrast {
+			borderCol = tok.Border.Base
 		}
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, borderCol)
 		ui.Column(c).FillWidth().Shrink(0).Padding(14, 18, 12, 18).
-			BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
+			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
 				if len(o.Items) > 0 {
 					c.Key("ring")
@@ -199,7 +198,7 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 					}).AccessHidden(true)
 				}
 				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).Grow(1).MinWidth(0)
-				cnt := ui.Text(c, count).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Description(summary)
+				cnt := ui.Text(c, count).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted).Description(summary)
 				if len(o.Items) > 0 && !reduced {
 					cnt.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
 				}
@@ -232,20 +231,23 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 		}
 	}
 	row.Gap(min(4, max(0, width)/float32(len(o.Items))*.18))
+	tok := theme.TokensFor(c.Theme())
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	return row.Children(func() {
 		for _, item := range o.Items {
 			c.Key(item.ID)
 			segment := ui.Box(c).Width(0).Grow(1).MinWidth(0).Height(2).Radius(1)
-			alpha := float32(.10)
-			if item.Status == TodoCompleted {
-				alpha = .72
-			} else if item.Status == TodoInProgress {
-				alpha = .32
+			color := tok.Border.Hairline
+			switch item.Status {
+			case TodoCompleted:
+				color = tok.Text.Secondary
+			case TodoInProgress:
+				color = tok.Border.Strong
 			}
-			if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-				alpha = segment.AnimateTo("item-status", alpha, ui.Animation{Duration: 180 * time.Millisecond})
+			if !reduced {
+				color = segment.AnimateColor("item-status", color, ui.Animation{Duration: 180 * time.Millisecond})
 			}
-			segment.Background(c.Theme().Text.Alpha(alpha))
+			segment.Background(color)
 		}
 	})
 }

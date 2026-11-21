@@ -12,17 +12,24 @@ import (
 )
 
 func TestOpaqueFadeMatchesAlphaMaskThroughReversal(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
 		var images [2][]*image.RGBA
 		for mode := range images {
-			palette := theme.Theme(dark)
+			appearance := theme.NewAppearance(options)
+			palette := appearance.Theme
+			bg := theme.TokensForAppearance(appearance).Surface.Base
 			open := false
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(palette)
-				ui.Column(c).Fill().Padding(16).Background(palette.Surface).Children(func() {
+				ui.Column(c).Fill().Padding(16).Background(bg).Children(func() {
 					o := expandabletext.Options{Lines: 3}
 					if mode == 1 {
-						o.FadeBackground = palette.Surface
+						o.FadeBackground = bg
 					}
 					expandabletext.Text(c, &open, strings.Repeat("Keep every word and the original line breaks.\n", 12), o)
 				})
@@ -56,7 +63,7 @@ func TestOpaqueFadeMatchesAlphaMaskThroughReversal(t *testing.T) {
 			// The two compositing paths quantize coverage separately; allow
 			// less than 2.4% channel error while retaining every pixel position.
 			if largest > 6 {
-				t.Errorf("dark=%v phase=%d maxDifference=%d", dark, phase, largest)
+				t.Errorf("mode=%v highContrast=%t phase=%d maxDifference=%d", options.Mode, options.HighContrast, phase, largest)
 			}
 		}
 	}

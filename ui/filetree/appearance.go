@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // FileTreeDensity controls row geometry without changing native interaction.
@@ -38,7 +39,7 @@ func fileTreeRowHeight(d FileTreeDensity) float32 {
 	return 24
 }
 
-func fileTreeDrawGlyph(c *ui.Context, n *FileNode, open, monochrome bool) {
+func fileTreeDrawGlyph(c *ui.Context, n *FileNode, open, monochrome bool, muted ui.Color) {
 	glyph := n.Icon
 	if glyph == nil {
 		if n.Directory {
@@ -48,19 +49,19 @@ func fileTreeDrawGlyph(c *ui.Context, n *FileNode, open, monochrome bool) {
 		}
 		return
 	}
-	ui.Icon(c, glyph).Size(16, 16).TextColor(c.Theme().TextMuted).Shrink(0).AccessHidden(true)
+	ui.Icon(c, glyph).Size(16, 16).TextColor(muted).Shrink(0).AccessHidden(true)
 }
 
-func fileTreeTone(t *ui.Theme, tone FileTreeStatusTone) ui.Color {
+func fileTreeTone(tok theme.Tokens, tone FileTreeStatusTone) ui.Color {
 	switch tone {
 	case FileTreeStatusSuccess:
-		return t.Success
+		return tok.Status.Success.Text
 	case FileTreeStatusWarning:
-		return t.Warning
+		return tok.Status.Warning.Text
 	case FileTreeStatusDanger:
-		return t.Danger
+		return tok.Status.Danger.Text
 	default:
-		return t.TextMuted
+		return tok.Text.Muted
 	}
 }
 
@@ -97,7 +98,7 @@ func fileTreeSpans(text, query string, highlight ui.Color) []ui.Span {
 	return spans
 }
 
-func (m *fileTreeModel) drawGuides(content ui.Element, row fileTreeRow, t *ui.Theme, rtl bool) {
+func (m *fileTreeModel) drawGuides(content ui.Element, row fileTreeRow, border theme.BorderTokens, rtl bool) {
 	if row.depth == 0 {
 		return
 	}
@@ -106,9 +107,9 @@ func (m *fileTreeModel) drawGuides(content ui.Element, row fileTreeRow, t *ui.Th
 	content.Draw(func(p *ui.Painter, r ui.Rect) {
 		parent := row.parent
 		for level := row.depth - 1; level >= 0; level-- {
-			color := t.Border.Alpha(.75)
+			color := border.Hairline
 			if parent == m.activeDir {
-				color = t.TextMuted.Alpha(.75)
+				color = border.Strong
 			}
 			x := r.X - float32(row.depth-level)*fileTreeIndent - fileTreeArrow/2
 			if rtl {

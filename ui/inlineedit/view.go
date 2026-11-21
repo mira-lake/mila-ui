@@ -63,6 +63,7 @@ func ignoreCancellation(Request) {}
 // once. Use one retained State per document/window and key before calling.
 // The returned Element is valid only in this build. A nil State is read-only.
 func View(c *ui.Context, s *State, o Options) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	size, height := o.FontSize, o.LineHeight
 	if !(size > 0) || math.IsInf(float64(size), 1) {
 		size = 16
@@ -145,7 +146,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					if comparison != nil {
 						textdiff.View(c.Key("diff"), comparison, textdiff.Options{FontSize: size, LineHeight: height})
 					} else {
-						ui.Text(c.Key("selected"), s.selected).TextBackground(c.Theme().Accent.Alpha(.16))
+						ui.Text(c.Key("selected"), s.selected).TextBackground(tok.Selection.TextSurface)
 					}
 				})
 				ui.Text(c.Key("after"), s.after)
@@ -165,9 +166,9 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		if s.phase == Idle {
 			if s.conflict {
-				ui.Text(c.Key("conflict"), label(o.Labels.Conflict, "Conflict")).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+				ui.Text(c.Key("conflict"), label(o.Labels.Conflict, "Conflict")).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 			} else if !o.ReadOnly {
-				ui.Text(c.Key("hint"), label(o.Labels.Hint, "Hint")).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(c.Key("hint"), label(o.Labels.Hint, "Hint")).FontSize(12).TextColor(tok.Text.Muted)
 			}
 			return
 		}
@@ -212,7 +213,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		bar := func() {
 			ui.Column(c.Key(barContentKey{s, serial})).FillWidth().MinWidth(0).Gap(8).Children(func() {
-				renderBar(c, s, o, label, run, stop, discard, accept)
+				renderBar(c, s, o, label, run, stop, discard, accept, tok)
 			})
 		}
 		escape := func() {
@@ -224,7 +225,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		if o.Embedded {
 			panel := ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8).
-				Background(theme.OverlaySurfaceColor(c.Theme())).Border(1, c.Theme().Border).Radius(12).
+				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(12).
 				Bind(&s.bar).
 				OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).
 				OnShortcut(0, ui.KeyEscape, escape)
@@ -240,7 +241,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					w, _ := c.Size()
 					width = w - 24
 				}
-				surface.StylePopover(c, panel).Background(theme.OverlaySurfaceColor(c.Theme())).Width(max(0, min(420, width))).Padding(12).Gap(8).
+				surface.StylePopover(c, panel).Width(max(0, min(420, width))).Padding(12).Gap(8).
 					OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).OnShortcut(0, ui.KeyEscape, escape)
 				barTransition(c, panel, o.ReduceMotion, true)
 				_, h := c.Size()
@@ -277,12 +278,12 @@ func barTransition(c *ui.Context, panel ui.Element, reduced, floating bool) {
 	panel.Transition(transition)
 }
 
-func renderBar(c *ui.Context, s *State, o Options, label func(string, string) string, run, stop, discard, accept func()) {
+func renderBar(c *ui.Context, s *State, o Options, label func(string, string) string, run, stop, discard, accept func(), tok theme.Tokens) {
 	quiet := button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}
 	if s.phase == Generating {
 		ui.Row(c.Key("working")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			if o.ReduceMotion || c.Preferences().ReduceMotion {
-				ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(c.Theme().TextMuted)
+				ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(tok.Text.Muted)
 			} else {
 				ui.Spinner(c).Size(16, 16)
 			}
@@ -301,14 +302,14 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			if s.preview != nil {
 				textdiff.View(c.Key("partial"), s.preview, textdiff.Options{Display: textdiff.ReplacementOnly, FontSize: 13, LineHeight: 1.6})
 			} else {
-				ui.Text(c, s.pending.Instruction).FontSize(13).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, s.pending.Instruction).FontSize(13).TextColor(tok.Text.Muted).LineHeight(1.6)
 			}
 		})
 		return
 	}
 	if s.phase != Review {
 		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(c.Theme().Accent)
+			ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(tok.Action.InlineText)
 			ui.Text(c, label(o.Labels.Ask, "Ask")).FontWeight(600).Grow(1)
 			button.Button(c.Key("close"), label(o.Labels.Close, "Close"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(discard)
 		})
@@ -317,7 +318,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			if message == "" {
 				message = label(o.Labels.Failure, "Failure")
 			}
-			ui.Text(c.Key("error"), message).FontSize(13).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+			ui.Text(c.Key("error"), message).FontSize(13).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 		}
 		var submit func(string)
 		if o.OnRequest != nil && strings.TrimSpace(s.Instruction) != "" {
@@ -353,13 +354,13 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		})
 	} else {
 		ui.Row(c.Key("instruction-summary")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(13).TextColor(c.Theme().TextMuted)
+			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(13).TextColor(tok.Text.Muted)
 			button.Button(c.Key("edit"), label(o.Labels.Edit, "Edit"), button.ButtonOptions{Style: quiet, Icon: icons.Pencil()}).OnClick(func() { s.EditInstruction() })
 		})
 	}
 	if s.proposal != nil && s.phase != Prompt {
 		if s.proposal.Original() == s.proposal.Replacement() {
-			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(12).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 		}
 		ui.Row(c.Key("review")).Wrap().Gap(4).Children(func() {
 			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).OnClick(accept)

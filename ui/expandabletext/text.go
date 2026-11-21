@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Options configures a plain-text preview. Lines defaults to three. FontSize
@@ -45,7 +46,9 @@ type measurement struct {
 // The full plain text remains accessible while visually clamped. The returned
 // element is build-scoped, not persistent state.
 func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
-	size := positive(o.FontSize, c.Theme().FontSize)
+	t := c.Theme()
+	tok := theme.TokensFor(t)
+	size := positive(o.FontSize, t.FontSize)
 	leading := positive(o.LineHeight, 1.6)
 	lines := o.Lines
 	if lines <= 0 {
@@ -53,7 +56,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 	}
 	family := o.Font
 	if family == "" {
-		family = c.Theme().Font
+		family = t.Font
 	}
 	font := ui.Font{Family: family, Size: size, Weight: 400, LineHeight: leading, Lang: c.Locale()}
 	more, less := o.MoreLabel, o.LessLabel
@@ -128,11 +131,13 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			clip.Height(height)
 			fade = min(float32(1), (full-height)/max(1, fadeHeight))
 			if bg.A != 255 {
-				// Mask the glyph coverage so the surface underneath shows through.
+				// The mask uses alpha only. Control border is opaque even
+				// when the host overrides its canvas with a translucent color.
+				coverage := tok.Border.Control
 				start := max(float32(0), 1-fadeHeight/max(1, height))
 				clip.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-					{Color: ui.RGB(255, 255, 255), At: 0}, {Color: ui.RGB(255, 255, 255), At: start},
-					{Color: ui.RGB(255, 255, 255).Alpha(1 - fade), At: 1},
+					{Color: coverage, At: 0}, {Color: coverage, At: start},
+					{Color: coverage.Alpha(1 - fade), At: 1},
 				}})
 			}
 		}
@@ -146,7 +151,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			if bg.A == 255 && fade > 0 {
 				h := min(fadeHeight, r.H)
 				r.Y, r.H = r.Y+r.H-h, h
-				p.FillGradient(r, ui.LinearGradient{From: bg.Alpha(0), To: bg.Alpha(fade), Angle: 180}, 0)
+				p.FillGradient(r, ui.LinearGradient{From: ui.Transparent, To: bg.Alpha(fade), Angle: 180}, 0)
 			}
 		})
 		if !overflow {
@@ -162,15 +167,15 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		// One geometric progress keeps the label and chevron in step with
 		// height, including a mid-flight reversal and reduced motion.
 		progress := max(float32(0), min(1, (height-limit)/(full-limit)))
-		ink := c.Theme().TextMuted
+		ink := tok.Text.Muted
 		if b.Pressed() {
-			ink = c.Theme().Text
-			b.Background(c.Theme().SurfacePressed)
+			ink = tok.Action.OnGhost
+			b.Background(tok.Action.GhostPressed)
 		} else if b.Hovered() {
-			ink = c.Theme().Text
-			b.Background(c.Theme().SurfaceHover)
+			ink = tok.Action.OnGhost
+			b.Background(tok.Action.GhostHover)
 		}
-		b.Radius(c.Theme().Radius)
+		b.Radius(t.Radius)
 
 		b.Children(func() {
 			mw, _ := c.MeasureText(0, ui.Span{Text: more, Size: 13})
