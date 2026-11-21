@@ -18,10 +18,27 @@ type pieChartPaint struct {
 	started       time.Time
 	enter         bool
 
-	paths        []*ui.Path
+	paths        []pieSectorPaths
+	pathGeometry *pieChartGeometry
 	pathRect     ui.Rect
 	pathRatio    float32
-	pathsSettled bool
+	pathProgress float64
+}
+
+type pieSectorPaths struct {
+	angle                 chart.Slice
+	base, lifted, painted *ui.Path
+}
+
+func (s *pieSectorPaths) paintPath(r ui.Rect, innerRatio float32, lift bool) *ui.Path {
+	s.painted = s.base
+	if lift {
+		if s.lifted == nil {
+			s.lifted = pieSector(r, innerRatio, pieActiveLift, s.angle)
+		}
+		s.painted = s.lifted
+	}
+	return s.painted
 }
 
 func (m *pieChartPaint) progress(now time.Time) float64 {
@@ -60,34 +77,45 @@ func (m *pieChartPaint) prepare(now time.Time, g *pieChartGeometry, reduced bool
 			m.enter, m.started = false, now
 		}
 		m.geometry = g
-		m.paths, m.pathsSettled = nil, false
 	}
 	if reduced {
 		m.started = time.Time{}
 	}
 }
 
-func pieRadii(r ui.Rect, innerRatio float32) (inner, outer float32) {
-	outer = max(float32(0), min(r.W, r.H)/2-10)
-	return outer * innerRatio, outer
+func pieSector(r ui.Rect, innerRatio, lift float32, angle chart.Slice) *ui.Path {
+	outer := max(float32(0), min(r.W, r.H)/2-10)
+	return chart.Sector(r.X+r.W/2, r.Y+r.H/2, outer*innerRatio, outer+lift, angle)
 }
 
-func (m *pieChartPaint) sectorPaths(q float64, r ui.Rect, innerRatio float32) []*ui.Path {
-	// Entrance changes only opacity. Stable paths can also survive repaints
-	// for inspection, selection, and theme changes.
-	settled := q >= 1 || m.enter
-	if settled && m.pathsSettled && m.pathRect == r && m.pathRatio == innerRatio {
+func (m *pieChartPaint) sectorPaths(q float64, r ui.Rect, innerRatio float32) []pieSectorPaths {
+	// Entrance changes only opacity. Each sector retains at most one base
+	// path and one lifted path for the current geometry.
+	if m.enter {
+		q = 1
+	}
+	if m.pathGeometry == m.geometry && m.pathRect == r && m.pathRatio == innerRatio && m.pathProgress == q {
 		return m.paths
 	}
 	angles := m.angles(q)
-	if m.paths == nil {
-		m.paths = make([]*ui.Path, len(angles))
+	if len(m.paths) != len(angles) {
+		m.paths = make([]pieSectorPaths, len(angles))
 	}
-	inner, outer := pieRadii(r, innerRatio)
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	for i, angle := range angles {
-		m.paths[i] = chart.Sector(cx, cy, inner, outer, angle)
+		m.paths[i] = pieSectorPaths{angle: angle, base: pieSector(r, innerRatio, 0, angle)}
 	}
-	m.pathRect, m.pathRatio, m.pathsSettled = r, innerRatio, settled
+	m.pathGeometry, m.pathRect, m.pathRatio, m.pathProgress = m.geometry, r, innerRatio, q
 	return m.paths
+}
+
+func (m *pieChartPaint) paintedSectorAt(x, y float32) string {
+	// PointerPosition is box-local. Test the fills of the last painted frame,
+	// including paint-only angle changes and whichever sectors were lifted.
+	x, y = x+m.pathRect.X, y+m.pathRect.Y
+	for i, paths := range slices.Backward(m.paths) {
+		if paths.painted != nil && paths.painted.Contains(x, y) {
+			return m.pathGeometry.ids[i]
+		}
+	}
+	return ""
 }

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
@@ -28,7 +27,7 @@ type PieChartOptions struct {
 	OnInspect, OnActivate func(categoryID string)
 }
 
-// PieChart composes native Pie/Sector/SliceAt, focus and legend controls.
+// PieChart composes native pie sectors, focus and legend controls.
 // Reading does not apply a filter; only click/Enter emits OnActivate.
 func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 	if o.Height <= 0 {
@@ -86,7 +85,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		}
 		announce := false
 		if !o.Disabled {
-			activated, announce = pieSelect(c.Now(), area, s, g, motion, innerRatio)
+			activated, announce = pieSelect(area, s, g, motion)
 		}
 		if highlight == "" {
 			highlight = s.inspected
@@ -100,18 +99,13 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		}
 		selected := o.SelectedID
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
+			q := motion.progress(p.Now())
+			paths := motion.sectorPaths(q, r, innerRatio)
 			if status != "" {
-				inner, outer := pieRadii(r, innerRatio)
-				cx, cy := r.X+r.W/2, r.Y+r.H/2
-				p.FillPath(chart.Sector(cx, cy, inner, outer, chart.Slice{End: 2 * math.Pi}), t.Border.Alpha(.35))
+				p.FillPath(pieSector(r, innerRatio, 0, chart.Slice{End: 2 * math.Pi}), t.Border.Alpha(.35))
 				return
 			}
-			q := motion.progress(p.Now())
-			angles := motion.angles(q)
-			inner, outer := pieRadii(r, innerRatio)
-			cx, cy := r.X+r.W/2, r.Y+r.H/2
-			basePaths := motion.sectorPaths(q, r, innerRatio)
-			for i, path := range basePaths {
+			for i := range paths {
 				color := colors[i]
 				active := highlight != "" && highlight == g.ids[i]
 				isSelected := selected == g.ids[i]
@@ -125,10 +119,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				if motion.enter && q < 1 {
 					color = color.Alpha(float32(.5 + .5*q))
 				}
-				drawPath := path
-				if active || isSelected {
-					drawPath = chart.Sector(cx, cy, inner, outer+pieActiveLift, angles[i])
-				}
+				drawPath := paths[i].paintPath(r, innerRatio, active || isSelected)
 				p.FillPath(drawPath, color)
 				if isSelected {
 					p.StrokePath(drawPath, 1.75, t.Text.Alpha(.9))
@@ -173,6 +164,9 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		}
 		if status != "" && s.inspected != "" {
 			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
+		}
+		if o.Description != "" {
+			ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 		}
 	})
 	if o.OnInspect != nil && before != s.inspected {
@@ -252,7 +246,7 @@ type pieInput struct {
 	x, y               float32
 }
 
-func pieSelect(now time.Time, area ui.Element, s *PieChartState, g *pieChartGeometry, motion *pieChartPaint, innerRatio float32) (activated string, announce bool) {
+func pieSelect(area ui.Element, s *PieChartState, g *pieChartGeometry, motion *pieChartPaint) (activated string, announce bool) {
 	area.Focusable()
 	st := ui.Local(area, "pie-input", func() pieInput { return pieInput{} })
 	// MyGo otherwise turns Enter and Space into indistinguishable clicks.
@@ -289,28 +283,23 @@ func pieSelect(now time.Time, area ui.Element, s *PieChartState, g *pieChartGeom
 			activated = s.inspected
 		}
 	}
-	if x, y, over := area.PointerPosition(); over {
-		r := area.Bounds()
-		absX, absY := r.X+x, r.Y+y
-		if !keyboard && (clicked || (!st.hovering && !st.keyboard) || absX != st.x || absY != st.y) {
-			s.inspected = ""
-			inner, outer := pieRadii(r, innerRatio)
-			px, py := x-r.W/2, y-r.H/2
-			angles := motion.angles(motion.progress(now))
-			if i, hit := chart.SliceAt(angles, px, py, inner, outer+pieActiveLift); hit && chart.Sector(0, 0, inner, outer+pieActiveLift, angles[i]).Contains(px, py) {
-				s.inspected = g.ids[i]
-				if clicked {
-					activated = s.inspected
-				}
+	x, y, over := area.PointerPosition()
+	wx, wy := area.LocalToWindow(x, y)
+	if over {
+		if !keyboard && (clicked || (!st.hovering && !st.keyboard) || wx != st.x || wy != st.y) {
+			id := motion.paintedSectorAt(x, y)
+			if !s.ItemVisible(id) {
+				id = ""
+			}
+			s.inspected = id
+			if clicked {
+				activated = id
 			}
 			st.keyboard = false
 		}
-		st.hovering, st.x, st.y = true, absX, absY
-	} else if st.hovering {
-		st.hovering = false
-		if !st.keyboard {
-			s.inspected = ""
-		}
+	} else if st.hovering && !st.keyboard {
+		s.inspected = ""
 	}
+	st.hovering, st.x, st.y = over, wx, wy
 	return activated, announce
 }

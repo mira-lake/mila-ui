@@ -26,6 +26,14 @@ func TestPieChartGalleryFormsAndNativeLayouts(t *testing.T) {
 				if !ok || plot.Bounds.W < 200 || plot.Bounds.H < 250 {
 					t.Fatal("native pie squeezed", index, width, plot)
 				}
+				keys := "Keys"
+				if index == 3 {
+					keys = "LinkKeys"
+				}
+				description := pieCopy("zh-Hans", keys)
+				if _, visible := tt.Find(description); !visible || plot.Description != description {
+					t.Fatalf("%s %d, form %d: keyboard description not visible and accessible", mode, width, index+1)
+				}
 				if dir != "" {
 					captureBar(t, tt, dir, fmt.Sprintf("pie-%02d-%s-%d", index+1, mode, width))
 				}
