@@ -70,32 +70,22 @@ func Kbd(c *ui.Context, text string, o KbdOptions) ui.Element {
 }
 
 func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Element {
-	t := c.Theme()
-	bg := ui.Hex("#fffdf9")
-	border := ui.Hex("#c8c3b6")
-	if t.Dark {
-		bg = t.SurfacePressed
-		border = ui.Hex("#4d4c45")
-	}
-	fg := t.Text
+	tok := theme.TokensFor(c.Theme())
+	bg, border, fg := tok.Surface.Inset, tok.Border.Control, tok.Text.Primary
 	bottomBorder := float32(2)
 	weight := 600
 	if o.Size == CapSmall {
-		bg = t.SurfaceHover.Alpha(0.45)
-		border = t.Border
 		bottomBorder = 1
 		weight = 500
 	}
 	topPad := float32(0)
 	if o.Pressed {
-		accent := theme.EmphasisColor(c, ui.Color{})
-		bg = accent.Alpha(0.20)
-		border = accent
+		bg, border = tok.Selection.SurfacePressed, tok.Selection.Border
 		bottomBorder = 1
 		topPad = 1
 	}
 	if o.Muted {
-		fg = t.TextMuted
+		fg = tok.Text.Muted
 	}
 
 	padX := o.Size.padX()
@@ -208,7 +198,7 @@ func Keys(c *ui.Context, chord Chord, o KeysOptions) ui.Element {
 		row := ui.Row(c).AlignItems(ui.Center).Shrink(0)
 		if empty != "" {
 			row.Role(ui.RoleGroup).Label(empty).Children(func() {
-				ui.Text(c, empty).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+				ui.Text(c, empty).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).SingleLine().AccessHidden(true)
 			})
 		}
 		return row

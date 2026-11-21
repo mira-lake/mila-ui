@@ -12,10 +12,17 @@ import (
 )
 
 func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
 		for _, cells := range []bool{false, true} {
-			t.Run(fmt.Sprintf("dark=%v/cells=%v", dark, cells), func(t *testing.T) {
-				palette := theme.Theme(dark)
+			t.Run(fmt.Sprintf("%s/hc=%v/cells=%v", options.Mode, options.HighContrast, cells), func(t *testing.T) {
+				app := theme.NewAppearance(options)
+				palette := app.Theme
+				tok := theme.TokensForAppearance(app)
 				var selection ui.Selection[int]
 				sort := ui.SortOrder{Column: "name"}
 				state := ui.ListState{Selection: &selection, Sort: &sort, CellSelect: cells}
@@ -67,10 +74,13 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 					row, _ := tt.Find("row0/col1")
 					want := palette.Accent
 					if enhanced && quiet && !cells {
-						want = palette.Background.Mix(palette.Accent, .14)
+						want = theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+						if options.Mode == theme.AppearanceBlack {
+							want = tok.Selection.SurfaceHover
+						}
 					}
 					got := tt.Image().RGBAAt(int(header.Bounds.X+4), int(row.Y+row.H/2))
-					if got != tableRGBA(want) {
+					if !tablePixelWithinRounding(got, tableRGBA(want)) {
 						t.Fatalf("chosen row/cell fill=%v, want %v (quiet=%v)", got, want, quiet)
 					}
 				}
@@ -81,4 +91,12 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 
 func tableRGBA(c ui.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+// Allow one level of channel rounding when the selection wash is composited.
+func tablePixelWithinRounding(got, want color.RGBA) bool {
+	return got.A == want.A &&
+		int(max(got.R, want.R))-int(min(got.R, want.R)) <= 1 &&
+		int(max(got.G, want.G))-int(min(got.G, want.G)) <= 1 &&
+		int(max(got.B, want.B))-int(min(got.B, want.B)) <= 1
 }

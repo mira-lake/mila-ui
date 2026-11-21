@@ -28,10 +28,16 @@ type TableOptions struct {
 // Set a bounded Height or Grow on the returned table in its host layout.
 func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o TableOptions) ui.Element {
 	motion.SetRowMotion(state, o.ReduceMotion || c.Preferences().ReduceMotion)
-	motion.SetTableSurfaces(state, c.Theme().Background, c.Theme().Surface)
+	tok := theme.TokensFor(c.Theme())
+	motion.SetTableSurfaces(state, tok.Surface.Canvas, tok.Surface.Base)
 	fill, ink := ui.Transparent, ui.Transparent
 	if o.SubtleSelection {
-		fill, ink = c.Theme().Background.Mix(c.Theme().Accent, .14), c.Theme().Text
+		fill, ink = tok.Selection.Surface, tok.Selection.Text
+		if tok.Mode == theme.AppearanceBlack {
+			// The native row override has no selection border or leading mark.
+			// Keep a visible current row when its resting face matches the canvas.
+			fill = tok.Selection.SurfaceHover
+		}
 	}
 	motion.SetTableSelectionColors(state, fill, ink)
 	table := ApplyStyle(c, ui.Table(c, state, usableTableColumns(state, columns), max(count, 0), cell), o.Label)
@@ -97,7 +103,7 @@ func EmptyState(c *ui.Context, table ui.Element, message string) {
 		c.Key("mila-table-empty")
 		ui.Column(c).Absolute().Top(c.Theme().Space(8)).Left(0).Right(0).Bottom(0).
 			Padding(theme.SpaceControl).Center().Children(func() {
-			ui.Text(c, message).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+			ui.Text(c, message).FontSize(theme.FontBody).TextColor(theme.TokensFor(c.Theme()).Text.Muted).Role(ui.RoleStatus)
 		})
 	})
 }
@@ -105,8 +111,9 @@ func EmptyState(c *ui.Context, table ui.Element, message string) {
 // ApplyStyle applies shared table width, typography, surface, border and label
 // to this build's table without changing its rows, selection or ordering.
 func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	return table.
 		FillWidth().MinWidth(0).FontSize(theme.FontBody).
-		Background(c.Theme().Background).Border(1, c.Theme().Border).
+		Background(tok.Surface.Canvas).Border(1, tok.Border.Base).FocusRingColor(tok.Focus.Ring).
 		Radius(c.Theme().Radius).Label(label)
 }

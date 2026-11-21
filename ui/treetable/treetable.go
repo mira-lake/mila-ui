@@ -61,11 +61,10 @@ func treeTableClick(c *ui.Context, s *TreeTableState, key treeTableKey, o TreeTa
 	treeTableSubmit(s, key, o)
 }
 
-func treeTableGuides(c *ui.Context, body ui.Element, depth int) {
+func treeTableGuides(c *ui.Context, body ui.Element, depth int, color ui.Color) {
 	if depth == 0 {
 		return
 	}
-	color := c.Theme().Border.Alpha(.55)
 	rtl := c.Direction() == ui.RightToLeft
 	body.Draw(func(p *ui.Painter, r ui.Rect) {
 		// Draw into the native first-cell indentation; its cell clip keeps
@@ -149,8 +148,14 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || s.closed
 	motion.SetRowMotion(&s.outline.List, reduced)
-	motion.SetTableSurfaces(&s.outline.List, c.Theme().Background, c.Theme().Surface)
-	subtleCurrent := motion.SetTableSelectionColors(&s.outline.List, c.Theme().SurfaceHover, c.Theme().Text)
+	tok := theme.TokensFor(c.Theme())
+	motion.SetTableSurfaces(&s.outline.List, tok.Surface.Canvas, tok.Surface.Base)
+	currentFill := tok.Selection.Surface
+	if tok.Mode == theme.AppearanceBlack {
+		// The native cursor only exposes a background and text override.
+		currentFill = tok.Selection.SurfaceHover
+	}
+	subtleCurrent := motion.SetTableSelectionColors(&s.outline.List, currentFill, tok.Selection.Text)
 	nativeClick := configureTreeClick(s, o)
 	onExpansion := func(key treeTableKey, open bool) {
 		if !key.notice && open && s.LoadState(key.id) == TreeTableUnloaded {
@@ -166,7 +171,7 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 		if key.notice {
 			if col == 0 {
 				body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).MarginStart(theme.SpaceInline).Gap(8).AlignItems(ui.Center)
-				treeTableGuides(c, body, s.nodes[key.id].depth+1)
+				treeTableGuides(c, body, s.nodes[key.id].depth+1, tok.Border.Hairline)
 				body.Children(func() {
 					if o.Selectable {
 						ui.Box(c).Width(28).Shrink(0)
@@ -178,14 +183,14 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 					case TreeTableLoading:
 						tag := tagpkg.TagOptions{Tone: tagpkg.TagProcessing, Icon: icons.LoaderCircle(), Spin: !reduced, Borderless: true}
 						if selected && !subtleCurrent {
-							tag.Color = c.Theme().AccentText
+							tag.Color = tok.Text.OnAccent
 							tag.Variant = tagpkg.TagOutline
 						}
 						tagpkg.Tag(c, i18n.Text(c, "treeTableLoading", nil), tag)
 					case TreeTableLoadFailed:
-						ink := c.Theme().Danger
+						ink := tok.Status.Danger.Text
 						if selected && !subtleCurrent {
-							ink = c.Theme().AccentText
+							ink = tok.Text.OnAccent
 						}
 						ui.Text(c, s.LoadError(key.id)).MinWidth(0).Grow(1).FontSize(theme.FontCaption).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(s.LoadError(key.id)).MaxWidth(180)
 						c.Key("retry")
@@ -201,7 +206,7 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 		body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Gap(8).Justify(columns[col].Align).AlignItems(ui.Center)
 		if col == 0 {
 			body.MarginStart(theme.SpaceInline)
-			treeTableGuides(c, body, s.nodes[key.id].depth)
+			treeTableGuides(c, body, s.nodes[key.id].depth, tok.Border.Hairline)
 		}
 		if !nativeClick {
 			body.OnClick(func() { treeTableClick(c, s, key, o) })

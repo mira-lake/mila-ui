@@ -55,8 +55,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		readerPadding     = 8
 	)
 	t := c.Theme()
-	mode := theme.ModeOf(t)
-	palette := theme.PaletteFor(t)
+	tok := theme.TokensFor(t)
 	text := func(key string) string { return i18n.Text(c, "searchResults"+key, nil) }
 	height := o.Height
 	if height <= 0 {
@@ -73,35 +72,17 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 	if narrow {
 		previewHeight -= statusBarHeight
 	}
-	black := mode == theme.AppearanceBlack
-	panelBg := theme.OverlaySurfaceColor(t)
-	listBg := t.Background
-	if mode == theme.AppearanceDark {
-		listBg = palette.Inset
+	black := tok.Mode == theme.AppearanceBlack
+	panelBg := tok.Surface.Overlay
+	listBg := tok.Surface.Canvas
+	if tok.Mode == theme.AppearanceDark {
+		listBg = tok.Surface.Inset
 	}
-	frameBorder := t.Border.Alpha(.78)
-	dividerColor := t.Border.Alpha(.55)
-	if black {
-		frameBorder = t.Border
-		dividerColor = t.Border
+	frameBorder, dividerColor := tok.Border.Subtle, tok.Border.Hairline
+	if black || tok.HighContrast {
+		frameBorder, dividerColor = tok.Border.Base, tok.Border.Base
 	}
-	highlightBg := t.Accent.Alpha(.18)
-	if t.Dark {
-		highlightBg = t.Focus.Alpha(.28)
-	}
-	if black {
-		highlightBg = t.Focus.Alpha(.26)
-	}
-	snippetBg := t.Surface.Alpha(.65)
-	if mode == theme.AppearanceDark {
-		snippetBg = t.Background.Alpha(.8)
-	} else if black {
-		snippetBg = t.Background
-	}
-	accentBar := theme.EmphasisColor(c, ui.Color{})
-	if black {
-		accentBar = t.Text
-	}
+	match := tok.Status.Info
 
 	root := ui.Column(c).Width(width).MaxWidthPercent(100).Height(height).MinWidth(0).
 		Background(panelBg).Border(panelBorder, frameBorder).Radius(theme.RadiusPanel).Clip()
@@ -133,7 +114,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 	root.Children(func() {
 		ui.Row(c.Key("search-bar")).FillWidth().Height(searchBarHeight).Shrink(0).Padding(6, 12).Gap(8).AlignItems(ui.Center).
 			Background(panelBg).BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
-			ui.Icon(c, icons.Search()).Size(16, 16).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icons.Search()).Size(16, 16).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 			input := ui.TextInputBase(c.Key("query"), &s.Query).Bind(&s.input).Grow(1).MinWidth(0).Height(34).FontSize(theme.FontBody).Label(text("Query")).Placeholder(text("Placeholder")).OnSubmit(submit)
 			input.OnShortcut(0, ui.KeyDown, func() {
 				if _, ok := s.Selected(); ok {
@@ -184,7 +165,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 				if s.loading {
 					spinner.Spinner(c.Key("loading-spinner"), spinner.Options{Size: spinner.XSmall, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
 				}
-				ui.Text(c.Key("status"), status).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(status).Role(ui.RoleStatus)
+				ui.Text(c.Key("status"), status).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").Tooltip(status).Role(ui.RoleStatus)
 			})
 		}
 		if narrow {
@@ -192,11 +173,12 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		ui.Row(c.Key("body")).FillWidth().Grow(1).MinHeight(0).Children(func() {
 			neutral := *t
+			// The native list owns selection and focus. Its result buttons
+			// paint the selected face so the wash is composited only once.
+			neutral.Accent, neutral.InactiveAccent, neutral.AccentText = listBg, listBg, tok.Selection.Text
+			neutral.SurfaceHover, neutral.SurfacePressed = tok.Surface.Hover, tok.Surface.Pressed
 			if black {
-				neutral.Accent, neutral.InactiveAccent, neutral.AccentText = t.Background, t.Background, t.Text
-				neutral.SurfaceHover, neutral.SurfacePressed = t.Background, t.Background
-			} else {
-				neutral.Accent, neutral.InactiveAccent, neutral.AccentText = t.SurfacePressed, t.SurfacePressed, t.Text
+				neutral.SurfaceHover = tok.Surface.Canvas
 			}
 			left := ui.Themed(c.Key("matches"), &neutral).Column().MinWidth(0).FillHeight().Background(listBg).Clip().Hidden(narrow && s.preview)
 			if narrow {
@@ -221,9 +203,9 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 							skel := func(el ui.Element, r float32) ui.Element {
 								el.Radius(r)
 								if black {
-									return el.Background(t.Background).Border(1, t.Border.Alpha(.45))
+									return el.Background(tok.Surface.Canvas).Border(1, tok.Border.Hairline)
 								}
-								return el.Background(t.SurfaceHover)
+								return el.Background(tok.Surface.Hover)
 							}
 							for i := 0; i < 3; i++ {
 								ui.Column(c.Key(i)).FillWidth().Height(80).Padding(8, 10).Gap(5).Children(func() {
@@ -242,7 +224,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 								})
 							}
 						} else if s.failure != "" {
-							ui.Icon(c, icons.Search()).Size(20, 20).TextColor(t.TextMuted).AccessHidden(true)
+							ui.Icon(c, icons.Search()).Size(20, 20).TextColor(tok.Text.Muted).AccessHidden(true)
 							if o.OnSearch != nil {
 								button.StyleButton(c, ui.Button(c.Key("retry"), text("Retry")), button.ButtonStyle{Variant: button.Neutral, Size: button.Small}).OnClick(func() { submit(); s.input.Focus(c) })
 							}
@@ -251,8 +233,8 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 							if s.ran == "" {
 								message = text("Ready")
 							}
-							ui.Icon(c, icons.Search()).Size(20, 20).TextColor(t.TextMuted).AccessHidden(true)
-							ui.Text(c, message).FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(1.5)
+							ui.Icon(c, icons.Search()).Size(20, 20).TextColor(tok.Text.Muted).AccessHidden(true)
+							ui.Text(c, message).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.5)
 						}
 					})
 				}
@@ -262,7 +244,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 					return fmt.Sprintf("%s · %s · %d:%d", r.document.title, r.document.path, r.line, r.column)
 				}
 				list := ui.List(c.Key("list"), &s.list, len(s.results)).FillWidth().Grow(1).MinHeight(0).Padding(6).Role(ui.RoleListBox).Label(text("Matches")).Hidden(len(s.results) == 0).Disabled(s.Query != s.ran || s.failure != "").ItemKey(func(i int) any { return s.results[i].id })
-				list.OnShortcut(0, ui.KeyEscape, func() { s.input.Focus(c) }).OnShortcut(ui.Alt, ui.KeyEnter, open)
+				list.FocusRingColor(tok.Focus.Ring).OnShortcut(0, ui.KeyEscape, func() { s.input.Focus(c) }).OnShortcut(ui.Alt, ui.KeyEnter, open)
 				list.OnChange(func() { s.serial++ }).OnSubmit(enter)
 				list.Rows(func(row ui.ListRow) {
 					r := s.results[row.Index]
@@ -283,58 +265,58 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 							s.list.Handle.Focus(c)
 						}
 						*double = false
-					}).Column().FillWidth().Height(80).Padding(8, 10, 8, 14).Gap(4).Justify(ui.Center).Radius(t.Radius)
-					if black {
-						if isSelected {
-							rtl := c.Direction() == ui.RightToLeft
-							content.Background(t.Background).Border(1, t.Border).Draw(func(p *ui.Painter, rect ui.Rect) {
-								x := rect.X + 4
-								if rtl {
-									x = rect.X + rect.W - 6
-								}
-								p.Fill(ui.Rect{X: x, Y: rect.Y + 12, W: 2, H: max(float32(12), rect.H-24)}, accentBar, 1)
-							})
-						} else if content.Hovered() {
-							content.Background(t.Background).Border(1, t.Border.Alpha(.55))
+					}).Column().FillWidth().Height(80).Padding(8, 10, 8, 14).Gap(4).Justify(ui.Center).Radius(t.Radius).Border(1, ui.Transparent)
+					if isSelected {
+						fill := tok.Selection.Surface
+						switch {
+						case content.Pressed():
+							fill = tok.Selection.SurfacePressed
+						case content.Hovered():
+							fill = tok.Selection.SurfaceHover
 						}
-					} else if isSelected {
+						content.Background(fill).Border(1, tok.Selection.Border)
 						rtl := c.Direction() == ui.RightToLeft
-						content.Draw(func(p *ui.Painter, rect ui.Rect) {
-							x := rect.X + 3
+						markX, markWidth := float32(3), float32(2.5)
+						if black {
+							markX, markWidth = 4, 2
+						}
+						content.Draw(func(p *ui.Painter, r ui.Rect) {
+							x := r.X + markX
 							if rtl {
-								x = rect.X + rect.W - 5.5
+								x = r.X + r.W - markX - markWidth
 							}
-							p.Fill(ui.Rect{X: x, Y: rect.Y + 12, W: 2.5, H: max(float32(12), rect.H-24)}, accentBar, 1.25)
+							p.Fill(ui.Rect{X: x, Y: r.Y + 12, W: markWidth, H: max(float32(12), r.H-24)}, tok.Selection.Mark, markWidth/2)
 						})
+					} else if content.Pressed() {
+						content.Background(tok.Surface.Pressed)
+					} else if content.Hovered() {
+						if black {
+							content.Background(tok.Surface.Canvas).BorderColor(tok.Border.Subtle)
+						} else {
+							content.Background(tok.Surface.Hover)
+						}
 					}
 					content.Children(func() {
-						iconColor := t.TextMuted
+						iconColor := tok.Text.Muted
 						if isSelected {
-							iconColor = t.Text
+							iconColor = tok.Selection.Text
 						}
 						ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 							ui.Icon(c, documentIcon(r.document.title)).Size(14, 14).Shrink(0).TextColor(iconColor).AccessHidden(true)
-							rich(c, r.document.title, r.titleRanges, highlightBg, t.Text).FontSize(13.5).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-							ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).Shrink(0)
+							rich(c, r.document.title, r.titleRanges, match.Surface, match.Text).FontSize(13.5).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+							ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
 						})
 						ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
-							rich(c, r.document.path, r.pathRanges, highlightBg, t.Text).FontSize(11.5).TextColor(palette.Muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
+							rich(c, r.document.path, r.pathRanges, match.Surface, match.Text).FontSize(11.5).TextColor(tok.Text.Muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
 						})
-						rowSnippetBg := snippetBg
-						if isSelected && !black {
-							if t.Dark {
-								rowSnippetBg = t.Background.Alpha(.55)
-							} else {
-								rowSnippetBg = panelBg.Alpha(.78)
-							}
-						}
+
 						ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
-							strip := ui.Row(c).FillWidth().MinWidth(0).Radius(4).Padding(3, 6).Background(rowSnippetBg)
+							strip := ui.Row(c).FillWidth().MinWidth(0).Radius(4).Padding(3, 6).Background(tok.Surface.Inset)
 							if black {
-								strip.Border(1, t.Border.Alpha(.38))
+								strip.Border(1, tok.Border.Hairline)
 							}
 							strip.Children(func() {
-								rich(c, r.snippet, []Range{r.snippetRange}, highlightBg, t.Text).Font("monospace").FontSize(11.5).TextColor(palette.Secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
+								rich(c, r.snippet, []Range{r.snippetRange}, match.Surface, match.Text).Font("monospace").FontSize(11.5).TextColor(tok.Text.Secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
 							})
 						})
 					})
@@ -361,12 +343,12 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 							if path == "" {
 								path = r.document.title
 							}
-							ui.Icon(c, documentIcon(r.document.title)).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
-							ui.Text(c.Key("source-path"), path).Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.Text).SingleLine().Ellipsis("…").Tooltip(path)
+							ui.Icon(c, documentIcon(r.document.title)).Size(14, 14).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+							ui.Text(c.Key("source-path"), path).Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Tooltip(path)
 						}
 					})
 					if ok {
-						ui.Text(c.Key("match-position"), fmt.Sprintf("%d / %d", s.selected+1, len(s.results))).Shrink(0).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).Padding(0, 4)
+						ui.Text(c.Key("match-position"), fmt.Sprintf("%d / %d", s.selected+1, len(s.results))).Shrink(0).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Muted).Padding(0, 4)
 					}
 					for _, step := range []int{-1, 1} {
 						label, glyph := text("Next"), icons.ChevronDown()
@@ -434,7 +416,7 @@ func keyHint(c *ui.Context, label string, keys ...string) {
 		for i, key := range keys {
 			shortcut.Kbd(c.Key(i), key, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
 		}
-		ui.Text(c, label).MinWidth(0).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").AccessHidden(true)
+		ui.Text(c, label).MinWidth(0).FontSize(11).TextColor(theme.TokensFor(c.Theme()).Text.Muted).SingleLine().Ellipsis("…").AccessHidden(true)
 	})
 }
 

@@ -322,13 +322,20 @@ func TestEscapeStaysInsideOuterDialog(t *testing.T) {
 }
 
 func TestHoverDoesNotImpersonateCurrentMatch(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		app := theme.NewAppearance(options)
+		tok := theme.TokensForAppearance(app)
 		doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit\nhit")
 		rows := hits(t, doc, "hit")
 		var s searchresults.State
 		s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
+			c.SetTheme(app.Theme)
 			searchresults.Panel(c, &s, searchresults.Options{Width: 900, ReduceMotion: true})
 		}, 900, 500)
 		first, ok := tt.Find("copy.go · ui/copy.go · 1:1")
@@ -339,13 +346,16 @@ func TestHoverDoesNotImpersonateCurrentMatch(t *testing.T) {
 		if !ok {
 			t.Fatal("second row missing")
 		}
-		tt.Move(second.X+6, second.Y+20)
+		tt.Move(second.X+5, second.Y+20)
 		tt.Advance(time.Second)
 		img := tt.Image()
-		current := img.RGBAAt(int(first.X+6), int(first.Y+20))
-		hovered := img.RGBAAt(int(second.X+6), int(second.Y+20))
+		current := img.RGBAAt(int(first.X+5), int(first.Y+20))
+		hovered := img.RGBAAt(int(second.X+5), int(second.Y+20))
 		if current == hovered {
-			t.Fatalf("dark=%v: hovered row looks identical to current match", dark)
+			t.Fatalf("%+v: hovered row looks identical to current match", options)
+		}
+		if current.R != tok.Selection.Mark.R || current.G != tok.Selection.Mark.G || current.B != tok.Selection.Mark.B {
+			t.Errorf("%+v: selected marker = %v, want %v", options, current, tok.Selection.Mark)
 		}
 		if selected, _ := s.Selected(); selected.ID() != rows[0].ID() {
 			t.Fatal("hover changed selection")

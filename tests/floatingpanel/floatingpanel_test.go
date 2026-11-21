@@ -1191,3 +1191,39 @@ func TestDraftTokenRejectsAnotherPanelWithSameSourceAndGeneration(t *testing.T) 
 		t.Fatal("a panel rejected its own token")
 	}
 }
+
+func TestFloatingPanelSemanticFaceAndElevation(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5})
+			tok := theme.TokensForAppearance(app)
+			page := color.RGBA{R: 210, G: 120, B: 40, A: 255}
+			var state floatingpanel.State
+			state.Open(nil)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Box(c).Fill().Background(ui.RGB(page.R, page.G, page.B))
+				floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
+					Title: "Edit", Backdrop: floatingpanel.BackdropNone, ReduceMotion: true, Appearance: app,
+				}, func() { ui.Box(c).Height(80) }, nil)
+			}, 520, 360)
+			tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+			p, ok := tt.AccessByRole(ui.RoleDialog, "Edit")
+			if !ok {
+				t.Fatal("missing floating panel")
+			}
+			r := p.Bounds
+			x, y := int(r.X+r.W/2), int(r.Y+r.H-18)
+			img := tt.Image()
+			fill := tok.Surface.Overlay
+			want := color.RGBA{R: fill.R, G: fill.G, B: fill.B, A: 255}
+			if got := img.RGBAAt(x, y); got != want {
+				t.Errorf("opaque face = %v, want %v", got, want)
+			}
+			outside := img.RGBAAt(x, int(r.Y+r.H)+6)
+			if (outside == page) != (mode == theme.AppearanceBlack) {
+				t.Errorf("pixel below panel = %v, page = %v", outside, page)
+			}
+		})
+	}
+}

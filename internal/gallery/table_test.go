@@ -211,6 +211,7 @@ func TestSortableTableActiveColumnSurface(t *testing.T) {
 			t.Skip("full-column appearance requires the enhanced SDK")
 		}
 		theme := uitheme.Theme(dark)
+		tok := uitheme.TokensFor(theme)
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme)
 			ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })
@@ -237,10 +238,18 @@ func TestSortableTableActiveColumnSurface(t *testing.T) {
 					t.Fatalf("header %s background=%v want=%v", name, got, want)
 				}
 				if selected {
-					want = theme.Background.Mix(theme.Accent, .14)
+					want = uitheme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
 				}
-				if got := image.RGBAAt(int(header.X+4), int(row.Y+row.H/2)); got != rgba(want) {
-					t.Fatalf("body %s background=%v want=%v", name, got, want)
+				got, expected := image.RGBAAt(int(header.X+4), int(row.Y+row.H/2)), rgba(want)
+				if selected {
+					// Source-over compositing can round one channel down or up in the renderer.
+					for _, pair := range [][2]uint8{{got.R, expected.R}, {got.G, expected.G}, {got.B, expected.B}} {
+						if int(max(pair[0], pair[1]))-int(min(pair[0], pair[1])) > 1 {
+							t.Fatalf("chosen body %s background=%v want=%v", name, got, expected)
+						}
+					}
+				} else if got != expected {
+					t.Fatalf("body %s background=%v want=%v", name, got, expected)
 				}
 			}
 		}

@@ -130,7 +130,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 	}
 
 	return Panel(c, state, o.PanelOptions, func() {
-		t := c.Theme()
+		tok := panelTokens(c, o.Appearance)
 		var editor ui.Element
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 			c.Key(state.epoch)
@@ -140,15 +140,11 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 				editor = ui.TextInputBase(c, &state.draft)
 			}
 			composing := editor.Composing()
-			borderColor := t.Border
-			highContrast := t.FocusRingWidth >= 3 || c.Preferences().HighContrast
-			if theme.ModeOf(t) != theme.AppearanceBlack && !highContrast {
-				borderColor = t.Border.Alpha(0.85)
-			}
+			borderColor := tok.Border.Control
 			if state.errorText != "" {
-				borderColor = t.Danger
+				borderColor = tok.Focus.InvalidRing
 			} else if state.open && (state.inputHandle.Focused(c) || state.focusInput) {
-				borderColor = t.Focus
+				borderColor = tok.Focus.Ring
 			}
 
 			editor.FillWidth().MinWidth(0).
@@ -156,7 +152,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 				Label(label).Placeholder(o.Placeholder).
 				ReadOnly(o.Busy).FocusRing(false).
 				Radius(8).
-				Background(theme.PaletteFor(t).Inset).
+				Background(tok.Surface.Inset).
 				Border(1, borderColor).
 				Invalid(state.errorText != "").
 				OnChange(func() {
@@ -226,11 +222,11 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 			if state.errorText != "" {
 				var errMsg ui.Element
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
-					ui.Icon(c, icons.AlertCircle()).Size(13, 13).Shrink(0).TextColor(t.Danger).AccessHidden(true)
+					ui.Icon(c, icons.AlertCircle()).Size(13, 13).Shrink(0).TextColor(tok.Status.Danger.Text).AccessHidden(true)
 					errMsg = ui.Text(c, state.errorText).
 						Grow(1).MinWidth(0).
 						FontSize(theme.FontCaption).
-						TextColor(t.Danger).
+						TextColor(tok.Status.Danger.Text).
 						LineHeight(1.4).
 						Role(ui.RoleAlert)
 				})
@@ -242,12 +238,12 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
 				spinner.Spinner(c, spinner.Options{
 					Size:         spinner.XSmall,
-					Color:        t.Accent,
+					Color:        tok.Action.Primary,
 					ReduceMotion: o.ReduceMotion,
 				}).AccessHidden(true)
 				ui.Text(c, o.BusyText).
 					FontSize(theme.FontCaption).
-					TextColor(t.TextMuted).
+					TextColor(tok.Text.Muted).
 					SingleLine().MinWidth(0)
 			})
 		}

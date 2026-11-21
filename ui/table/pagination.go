@@ -34,7 +34,7 @@ func CollectionNotice(c *ui.Context, s CollectionStatus) {
 		if s.Count > 0 {
 			suffix = "；保留已有内容"
 		}
-		ui.Text(c, "读取失败："+s.Error+suffix).Role(ui.RoleStatus).TextColor(c.Theme().Danger)
+		ui.Text(c, "读取失败："+s.Error+suffix).Role(ui.RoleStatus).TextColor(theme.TokensFor(c.Theme()).Status.Danger.Text)
 	case s.Loading:
 		label := "正在读取；等待内容"
 		if s.Count > 0 {
@@ -44,7 +44,7 @@ func CollectionNotice(c *ui.Context, s CollectionStatus) {
 	case s.Unknown:
 		ui.Text(c, "内容尚未读取；数量未知").Role(ui.RoleStatus)
 	case s.Count == 0:
-		ui.Text(c, "没有匹配项").Role(ui.RoleStatus).TextColor(c.Theme().TextMuted)
+		ui.Text(c, "没有匹配项").Role(ui.RoleStatus).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 	}
 }
 
@@ -72,7 +72,7 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 		if o.Total < 0 {
 			statusKey = "paginationStatusUnknown"
 		}
-		ui.Text(c, i18n.Text(c, statusKey, args)).FontFeatures("tnum").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, i18n.Text(c, statusKey, args)).FontFeatures("tnum").FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 		c.Key("actions")
 		button.ActionGroup(c).Shrink(0).Children(func() {
 			if !o.More {
@@ -161,6 +161,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 	onChange := o.OnPageChange
 	inView := root.InView()
 	*wasVisible = *wasVisible || inView
+	tok := theme.TokensFor(c.Theme())
 	still := o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || root.IsDisabled() || *wasVisible && !inView
 
 	root.Children(func() {
@@ -173,7 +174,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		c.Key("previous")
 		prevTarget := page - 1
 		prevBoundary := page <= 1
-		pageNavArrowButton(c, i18n.Text(c, "paginationPrevious", nil), icons.ChevronLeft(), !interactive || prevBoundary, o.Disabled || prevBoundary || onChange == nil, func() {
+		pageNavArrowButton(c, &tok, i18n.Text(c, "paginationPrevious", nil), icons.ChevronLeft(), !interactive || prevBoundary, o.Disabled || prevBoundary || onChange == nil, func() {
 			onChange(prevTarget)
 		})
 
@@ -185,7 +186,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		viewport := ui.Box(c).Shrink(0).Size(viewportW, pageNavSlotSize).ZIndex(0)
 		viewport.Children(func() {
 			c.Key("active-mark")
-			pageNavActiveMark(c, markX, o.Disabled)
+			pageNavActiveMark(c, &tok, markX, o.Disabled)
 
 			c.Key("belt")
 			clipW := viewportW + pageNavClipPadX*2
@@ -207,7 +208,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 							continue
 						}
 						c.Key(pageNavTransitKey{page: p})
-						pageNavTransitItem(c, p, slotX, alpha, o.Disabled)
+						pageNavTransitItem(c, &tok, p, slotX, alpha, o.Disabled)
 					}
 				}
 
@@ -220,7 +221,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 						slotX = min(max(slotX, -pageNavPitch*2), viewportW+pageNavPitch*2)
 					}
 					c.Key(pageNavItemKey{page: targetPage})
-					pageNavPageButton(c, targetPage, targetPage == page, slotX, alpha, interactive, o.Disabled, onChange)
+					pageNavPageButton(c, &tok, targetPage, targetPage == page, slotX, alpha, interactive, o.Disabled, onChange)
 				}
 			})
 		})
@@ -228,7 +229,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		c.Key("next")
 		nextTarget := min(page, pageCount-1) + 1
 		nextBoundary := page >= pageCount
-		pageNavArrowButton(c, i18n.Text(c, "paginationNext", nil), icons.ChevronRight(), !interactive || nextBoundary, o.Disabled || nextBoundary || onChange == nil, func() {
+		pageNavArrowButton(c, &tok, i18n.Text(c, "paginationNext", nil), icons.ChevronRight(), !interactive || nextBoundary, o.Disabled || nextBoundary || onChange == nil, func() {
 			onChange(nextTarget)
 		})
 	})
@@ -264,29 +265,23 @@ func pageNavMotionOffsets(c *ui.Context, pageCount, windowStart, maxStart int, m
 	return track.Spring("belt-x", beltTarget, pageNavBeltSpring), track.Spring("mark-x", markTarget, pageNavMarkSpring)
 }
 
-func pageNavArrowButton(c *ui.Context, label string, icon *ui.SVG, disabled, dim bool, onClick func()) {
-	t := c.Theme()
+func pageNavArrowButton(c *ui.Context, tok *theme.Tokens, label string, icon *ui.SVG, disabled, dim bool, onClick func()) {
 	btn := ui.ButtonBase(c).
 		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize / 2).
-		Center().Shrink(0).ZIndex(2).FocusRingOffset(-2).
+		Center().Shrink(0).ZIndex(2).FocusRingOffset(-2).FocusRingColor(tok.Focus.Ring).
 		Label(label).Tooltip(label).Disabled(disabled).DimDisabled(false)
-	color := t.TextMuted
+	color := tok.Text.Muted
 	if dim {
 		btn.Opacity(.6)
 	}
 	if !btn.IsDisabled() {
 		btn.Cursor(ui.CursorPointer).OnClick(onClick)
 		if btn.Pressed() {
-			color = t.Text
-			btn.Background(t.Text.Alpha(.09))
+			color = tok.Text.Primary
+			btn.Background(tok.Surface.Pressed)
 		} else if btn.Hovered() {
-			color = t.Text
-			alpha := float32(.05)
-			if t.Dark {
-				alpha = .03
-				color = t.TextMuted.Mix(t.Text, .7)
-			}
-			btn.Background(t.Text.Alpha(alpha))
+			color = tok.Text.Primary
+			btn.Background(tok.Surface.Hover)
 		}
 	}
 	btn.Children(func() {
@@ -294,33 +289,24 @@ func pageNavArrowButton(c *ui.Context, label string, icon *ui.SVG, disabled, dim
 	})
 }
 
-func pageNavActiveMark(c *ui.Context, markX float32, disabled bool) {
-	t := c.Theme()
-	face := theme.OverlaySurfaceColor(t)
-	edge := t.Border.Alpha(.75)
-	if t.Dark {
-		face = t.SurfaceHover.Mix(t.Text, .02)
-		edge = t.Border.Mix(t.Text, .22)
-	}
+func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled bool) {
+
 	mark := ui.Box(c).Absolute().Left(markX).Top(0).
 		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize/2).
-		Background(face).Border(1, edge).ZIndex(-1).
+		Background(tok.Surface.Raised).Border(1, tok.Border.Control).ZIndex(-1).
 		AccessHidden(true).HitTest(pageNavNoHitTest)
 	if disabled {
 		mark.Opacity(.78)
-	} else if t.Dark {
-		mark.Shadow(0, 1, 2, 0, ui.Hex("#000000").Alpha(.38))
 	} else {
-		mark.Shadow(0, 1, 2, 0, t.Text.Alpha(.08))
+		tok.Shadow.Subtle.Apply(mark)
 	}
 }
 
-func pageNavPageButton(c *ui.Context, page int, active bool, slotX, alpha float32, interactive, groupDisabled bool, onChange func(int)) {
-	t := c.Theme()
+func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, slotX, alpha float32, interactive, groupDisabled bool, onChange func(int)) {
 	btn := ui.ButtonBase(c).
 		Absolute().Left(slotX+pageNavClipPadX).Top(pageNavClipPadY).
 		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize / 2).
-		Center().Shrink(0).FocusRingOffset(-2).
+		Center().Shrink(0).FocusRingOffset(-2).FocusRingColor(tok.Focus.Ring).
 		Label(i18n.Text(c, "paginationPage", map[string]any{"page": page})).
 		Disabled(!interactive).DimDisabled(false)
 	if alpha <= 0 {
@@ -338,27 +324,22 @@ func pageNavPageButton(c *ui.Context, page int, active bool, slotX, alpha float3
 	if alpha < 0.999 {
 		btn.Opacity(alpha)
 	}
-	color := t.TextMuted
+	color := tok.Text.Muted
 	weight := 400
 	if active {
 		btn.Current(ui.CurrentPage)
-		color = t.Text
+		color = tok.Text.Primary
 		weight = 600
 	} else if !btn.IsDisabled() {
 		btn.Cursor(ui.CursorPointer).OnClick(func() {
 			onChange(page)
 		})
 		if btn.Pressed() {
-			color = t.Text
-			btn.Background(t.Text.Alpha(.09))
+			color = tok.Text.Primary
+			btn.Background(tok.Surface.Pressed)
 		} else if btn.Hovered() {
-			color = t.Text
-			alpha := float32(.05)
-			if t.Dark {
-				alpha = .03
-				color = t.TextMuted.Mix(t.Text, .7)
-			}
-			btn.Background(t.Text.Alpha(alpha))
+			color = tok.Text.Primary
+			btn.Background(tok.Surface.Hover)
 		}
 	}
 	btn.Children(func() {
@@ -368,11 +349,10 @@ func pageNavPageButton(c *ui.Context, page int, active bool, slotX, alpha float3
 	})
 }
 
-func pageNavTransitItem(c *ui.Context, page int, slotX, alpha float32, groupDisabled bool) {
+func pageNavTransitItem(c *ui.Context, tok *theme.Tokens, page int, slotX, alpha float32, groupDisabled bool) {
 	if groupDisabled {
 		alpha *= .45
 	}
-	t := c.Theme()
 	ui.Box(c).
 		Absolute().Left(slotX+pageNavClipPadX).Top(pageNavClipPadY).
 		Size(pageNavSlotSize, pageNavSlotSize).Center().
@@ -380,7 +360,7 @@ func pageNavTransitItem(c *ui.Context, page int, slotX, alpha float32, groupDisa
 		Children(func() {
 			ui.Text(c, strconv.Itoa(page)).
 				SingleLine().FontSize(pageNavFontSize(page)).FontWeight(400).
-				FontFeatures("tnum").TextColor(t.TextMuted).AccessHidden(true)
+				FontFeatures("tnum").TextColor(tok.Text.Muted).AccessHidden(true)
 		})
 }
 
@@ -417,14 +397,24 @@ func pageNavNoHitTest(float32, float32, ui.Rect) bool { return false }
 // StyleTreeRow styles a native TreeBase Item.Row without replacing its focus or
 // keyboard engine. Call before Children; supply native Depth and selected ID match.
 func StyleTreeRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	row.FillWidth().MinHeight(32).Gap(theme.SpaceInline).Padding(6, 8).PaddingStart(8+16*float32(depth)).Radius(c.Theme().Radius).Selected(selected).Border(1, ui.Transparent)
-	if row.FocusVisible() {
-		row.Border(1, c.Theme().Focus)
-	}
 	if selected {
-		row.Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
+		fill := tok.Selection.Surface
+		switch {
+		case row.Pressed():
+			fill = tok.Selection.SurfacePressed
+		case row.Hovered():
+			fill = tok.Selection.SurfaceHover
+		}
+		row.Background(fill).BorderColor(tok.Selection.Border).TextColor(tok.Selection.Text)
+	} else if row.Pressed() {
+		row.Background(tok.Surface.Pressed)
 	} else if row.Hovered() {
-		row.Background(c.Theme().SurfaceHover)
+		row.Background(tok.Surface.Hover)
+	}
+	if row.FocusVisible() {
+		row.BorderColor(tok.Focus.Ring)
 	}
 	return row
 }

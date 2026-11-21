@@ -153,6 +153,7 @@ func ConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o Recorde
 
 func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions) ui.Element {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	cand := state.Candidate()
 	conf, _ := state.Conflict()
 	msg := conflictText(c, conf)
@@ -170,8 +171,8 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 		Gap(8).
 		Padding(padY, padX).
 		Radius(t.Radius).
-		Background(t.Warning.Alpha(0.10)).
-		Border(1, t.Warning.Alpha(0.45)).
+		Background(tok.Status.Warning.Surface).
+		Border(1, tok.Status.Warning.Border).
 		Role(ui.RoleAlert)
 
 	if banner.IsDisabled() {
@@ -185,10 +186,10 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 	banner.Children(func() {
 		ui.Column(c).Grow(1).MinWidth(180).MaxWidthPercent(100).Gap(4).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Icon(c, icons.TriangleAlert()).Size(theme.IconSmall, theme.IconSmall).TextColor(t.Warning).Shrink(0).AccessHidden(true)
+				ui.Icon(c, icons.TriangleAlert()).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Status.Warning.Text).Shrink(0).AccessHidden(true)
 				Keys(c, cand, KeysOptions{Platform: o.Platform, Size: CapSmall})
 			})
-			ui.Text(c, msg).FontSize(theme.FontCaption).TextColor(t.Text).FillWidth().MinWidth(0)
+			ui.Text(c, msg).FontSize(theme.FontCaption).TextColor(tok.Status.Warning.Text).FillWidth().MinWidth(0)
 		})
 		ui.Row(c).Shrink(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 			c.Key("use-anyway")
@@ -229,6 +230,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 	*value = current
 
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	small := o.Size == button.Small
 	capSize := CapMedium
 	if small || o.Compact {
@@ -295,7 +297,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		c.Key("bar")
 		bar := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 		if !o.Compact {
-			bar.FillWidth().MinHeight(controlHeight).Padding(0, 4, 0, 10).Radius(t.Radius).Border(1, t.Border).Disabled(o.Disabled)
+			bar.FillWidth().MinHeight(controlHeight).Padding(0, 4, 0, 10).Radius(t.Radius).Border(1, tok.Border.Control).Disabled(o.Disabled)
 		} else {
 			bar.Justify(ui.End)
 		}
@@ -315,7 +317,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
 			}).Size(actionSize, actionSize).Shrink(0).Tooltip(clearLabel)
 			if !btn.Hovered() && !btn.Focused() {
-				btn.TextColor(t.TextMuted)
+				btn.TextColor(tok.Text.Muted)
 			}
 			btn.OnClick(func() {
 				commitChange(Chord{}, ChangeCleared, nil)
@@ -331,7 +333,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
 			}).Size(actionSize, actionSize).Shrink(0).Tooltip(resetLabel)
 			if !btn.Hovered() && !btn.Focused() {
-				btn.TextColor(t.TextMuted)
+				btn.TextColor(tok.Text.Muted)
 			}
 			btn.OnClick(func() {
 				commitChange(o.ResetValue, ChangeReset, nil)
@@ -390,7 +392,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 					recMinW = 112
 					emptyMinW = 60
 				}
-				trigger.MinHeight(controlHeight).Radius(t.Radius).Border(1, t.Border)
+				trigger.MinHeight(controlHeight).Radius(t.Radius).Border(1, tok.Border.Control)
 				switch {
 				case state.recording:
 					trigger.Padding(padY, 10).MinWidth(recMinW).Justify(ui.Center)
@@ -538,36 +540,32 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 
 			// Resolve current visual state after handling clicks and shortcuts in the same frame.
 			activeCurrent := *value
-			emphasis := theme.EmphasisColor(c, ui.Color{})
+			emphasis := tok.Action.InlineText
 			if o.Compact {
 				bg := ui.Color{}
 				edge := ui.Color{}
 				if activeCurrent.IsZero() && !state.recording && !state.HasConflict() {
-					edge = t.Border.Alpha(0.55)
-					if small && theme.ModeOf(t) != theme.AppearanceBlack {
-						bg = t.Text.Alpha(0.025)
-						edge = t.Border.Alpha(0.38)
+					edge = tok.Border.Control
+					if small {
+						bg = tok.Surface.Inset
 					}
 				}
 				if !o.Disabled {
 					if triggerHovered {
-						bg = t.SurfaceHover
-						edge = t.Border
-						if small {
-							edge = t.Border.Alpha(0.85)
-						}
+						bg = tok.Surface.Hover
+						edge = tok.Border.Strong
 					}
 					if triggerFocused {
-						edge = t.Focus
+						edge = tok.Focus.Ring
 					}
 				}
 				if state.HasConflict() {
-					edge = t.Warning
-					bg = t.Warning.Alpha(0.08)
+					edge = tok.Status.Warning.Border
+					bg = tok.Status.Warning.Surface
 				}
 				if state.recording {
-					edge = emphasis
-					bg = emphasis.Alpha(0.11)
+					edge = tok.Selection.Border
+					bg = tok.Selection.Surface
 				}
 				trigger.Background(bg).BorderColor(edge)
 			}
@@ -632,7 +630,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 
 				if activeCurrent.IsZero() {
 					c.Key("empty-body")
-					ui.Text(c, placeholder).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+					ui.Text(c, placeholder).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 					return
 				}
 
@@ -659,24 +657,23 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		})
 
 		if !o.Compact {
-			emphasis := theme.EmphasisColor(c, ui.Color{})
-			bg := theme.PaletteFor(t).Inset
-			edge := t.Border
+			bg := tok.Surface.Inset
+			edge := tok.Border.Control
 			if !o.Disabled {
 				if triggerHovered {
-					edge = t.Text.Alpha(0.28)
+					edge = tok.Border.Strong
 				}
 				if triggerFocused {
-					edge = t.Focus
+					edge = tok.Focus.Ring
 				}
 			}
 			if state.HasConflict() {
-				edge = t.Warning
-				bg = t.Warning.Alpha(0.08)
+				edge = tok.Status.Warning.Border
+				bg = tok.Status.Warning.Surface
 			}
 			if state.recording {
-				edge = emphasis
-				bg = emphasis.Alpha(0.11)
+				edge = tok.Selection.Border
+				bg = tok.Selection.Surface
 			}
 			bar.Background(bg).BorderColor(edge)
 		}
@@ -701,14 +698,14 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		} else if !state.HasConflict() && state.Notice() != NoticeNone {
 			c.Key("notice")
 			var noteText string
-			tone := t.TextMuted
+			tone := tok.Text.Muted
 			switch state.Notice() {
 			case NoticeModifierRequired:
 				noteText = i18n.Text(c, "shortcutModifierRequired", nil)
-				tone = t.Warning
+				tone = tok.Status.Warning.Text
 			case NoticeReservedSystem:
 				noteText = i18n.Text(c, "shortcutReservedSystem", nil)
-				tone = t.Warning
+				tone = tok.Status.Warning.Text
 			case NoticeReservedBrowser:
 				noteText = i18n.Text(c, "shortcutReservedBrowser", nil)
 			}
