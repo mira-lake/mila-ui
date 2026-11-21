@@ -48,11 +48,16 @@ const (
 	collapsiblePeekStep  = float32(12)
 	collapsibleScaleStep = float32(.045)
 	collapsibleStackGap  = float32(12)
+	viewportOuterGutter  = float32(2)
+	scrollShadowPadding  = float32(14)
 )
 
-var collapsibleStackSpring = ui.Animation{
-	Spring: ui.SpringOptions{Duration: 260 * time.Millisecond},
-}
+var (
+	collapsibleStackSpring = ui.Animation{
+		Spring: ui.SpringOptions{Duration: 260 * time.Millisecond},
+	}
+	expandedCardEase = ui.CubicBezier(0.22, 1, 0.36, 1)
+)
 
 // notificationFocusLifetime is owned by the custom scroll container.
 // MyGo can keep its fallback toast viewport mounted after this one leaves.
@@ -70,7 +75,10 @@ func (v notificationFocusLifetime) Close() error {
 func notificationScroll(c *ui.Context, s *NotificationState, margin NotificationInsets) ui.Element {
 	w, h := c.Size()
 	c.Key("stack-scroll")
-	scroll := ui.Scroll(c).Width(min(400, max(0, w-16-margin.Left-margin.Right))).MaxHeight(max(0, h-16-margin.Top-margin.Bottom)).MinHeight(0)
+	scroll := ui.Scroll(c).
+		Width(min(384+2*scrollShadowPadding, max(0, w-2*viewportOuterGutter-margin.Left-margin.Right))).
+		MaxHeight(max(0, h-2*viewportOuterGutter-margin.Top-margin.Bottom)).
+		MinHeight(0)
 	if s != nil {
 		ui.Local(scroll, "notification-focus", func() notificationFocusLifetime { return notificationFocusLifetime{s} })
 	}
@@ -93,34 +101,49 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 			if bottom {
 				justify = ui.End
 			}
-			viewport.Padding(8+margin.Top, 8+margin.Right, 8+margin.Bottom, 8+margin.Left).Justify(justify).AlignItems(ui.End).Gap(12)
+			viewport.Padding(viewportOuterGutter+margin.Top, viewportOuterGutter+margin.Right, viewportOuterGutter+margin.Bottom, viewportOuterGutter+margin.Left).
+				Justify(justify).AlignItems(ui.End).Gap(12)
 			s.tick(c, toasts, viewport.Hovered(), viewport.FocusWithin())
 			if len(toasts) == 0 {
 				return
 			}
 			// Keep long content and stacked cards reachable at small window heights.
-			scroll := notificationScroll(c, s, margin).Padding(8).Gap(12)
+			scroll := notificationScroll(c, s, margin).Padding(scrollShadowPadding).Gap(12)
 			if bottom {
 				scroll.Reverse()
+			}
+			reduced := c.Preferences().ReduceMotion
+			enterY, exitY := float32(-8), float32(-6)
+			if bottom {
+				enterY, exitY = 8, 6
+			}
+			renderExpandedCard := func(toast ui.Toast) {
+				clock, _ := toast.Data.(*notificationClock)
+				if clock != nil && !clock.active {
+					return
+				}
+				root := notificationCard(c, s, toast, clock, notificationCardFace{appearance: appearance})
+				if !reduced {
+					root.Transition(ui.ElementTransition{
+						Position:     true,
+						Duration:     190 * time.Millisecond,
+						Ease:         expandedCardEase,
+						ExitDuration: 130 * time.Millisecond,
+						ExitEase:     ui.EaseIn,
+						Enter:        &ui.Motion{Y: enterY, Scale: .97, Opacity: 0},
+						Exit:         &ui.Motion{Y: exitY, Scale: .97, Opacity: 0},
+					})
+				}
 			}
 			scroll.Children(func() {
 				if bottom {
 					for i := len(toasts) - 1; i >= 0; i-- {
-						toast := toasts[i]
-						clock, _ := toast.Data.(*notificationClock)
-						if clock != nil && !clock.active {
-							continue
-						}
-						notificationCard(c, s, toast, clock, notificationCardFace{appearance: appearance})
+						renderExpandedCard(toasts[i])
 					}
 					return
 				}
 				for _, toast := range toasts {
-					clock, _ := toast.Data.(*notificationClock)
-					if clock != nil && !clock.active {
-						continue
-					}
-					notificationCard(c, s, toast, clock, notificationCardFace{appearance: appearance})
+					renderExpandedCard(toast)
 				}
 			})
 		})
@@ -134,7 +157,8 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 		if bottom {
 			justify = ui.End
 		}
-		viewport.Padding(8+margin.Top, 8+margin.Right, 8+margin.Bottom, 8+margin.Left).Justify(justify).AlignItems(ui.End)
+		viewport.Padding(viewportOuterGutter+margin.Top, viewportOuterGutter+margin.Right, viewportOuterGutter+margin.Bottom, viewportOuterGutter+margin.Left).
+			Justify(justify).AlignItems(ui.End)
 
 		scroll := notificationScroll(c, s, margin)
 		hovered := len(toasts) > 0 && (scroll.Hovered() || viewport.Hovered())
@@ -152,7 +176,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 		if len(active) == 0 {
 			scroll.Padding(0).PassThrough().IgnoreInput(true)
 		} else {
-			scroll.Padding(8)
+			scroll.Padding(scrollShadowPadding)
 		}
 		if bottom {
 			scroll.Transition(ui.ElementTransition{
