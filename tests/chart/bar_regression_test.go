@@ -718,3 +718,157 @@ func TestBarChartOLEDSeriesColor(t *testing.T) {
 		}
 	}
 }
+
+func TestBarChartReadoutClearsSelectedBand(t *testing.T) {
+	for _, viewport := range []struct {
+		width      int
+		horizontal bool
+	}{{480, false}, {165, false}, {165, true}} {
+		t.Run(fmt.Sprintf("width=%d/horizontal=%t", viewport.width, viewport.horizontal), func(t *testing.T) {
+			var state chart.BarChartState
+			data := barData()
+			data.Targets = nil
+			data.Series[0].Values = []float64{100, 100, 100}
+			if err := state.Replace(data); err != nil {
+				t.Fatal(err)
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				chart.BarChart(c, &state, chart.BarChartOptions{
+					Label: "Plot", Horizontal: viewport.horizontal, HideLegend: true, ReduceMotion: true,
+					Range: &chart.LineChartRange{Min: 0, Max: 100},
+				})
+			}, viewport.width, 500)
+			tt.SetLocale("en")
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyHome)
+			key := ui.KeyRight
+			if viewport.horizontal {
+				key = ui.KeyDown
+			}
+			tt.Key(0, key)
+			check := func(width int, docked bool) {
+				t.Helper()
+				plot, plotOK := tt.AccessByRole(ui.RoleGroup, "Plot")
+				mark, markOK := tt.Access("Second, Usage: 100")
+				row, rowOK := tt.Find("Usage")
+				if state.SelectedID() != "b" || !plotOK || !markOK || !rowOK || row.W <= 0 {
+					t.Fatalf("missing selected mark or readout: selection=%q, plot=%+v, mark=%+v, row=%+v", state.SelectedID(), plot.Bounds, mark.Bounds, row)
+				}
+				bar := mark.Bounds
+				if row.X < bar.X+bar.W && row.X+row.W > bar.X && row.Y < bar.Y+bar.H && row.Y+row.H > bar.Y {
+					t.Errorf("readout row %+v overlaps selected bar %+v", row, bar)
+				}
+				if (row.Y >= plot.Bounds.Y+plot.Bounds.H) != docked || row.X < 0 || row.X+row.W > float32(width) {
+					t.Errorf("readout row %+v should be within viewport width %d (docked=%t, plot=%+v)", row, width, docked, plot.Bounds)
+				}
+			}
+			check(viewport.width, viewport.width == 165)
+			if viewport.width == 480 {
+				tt.SetSize(165, 500)
+				check(165, true)
+				tt.SetSize(480, 500)
+				check(480, false)
+			}
+		})
+	}
+}
+
+func TestBarChartStackCapsFollowVisibleSeriesOrder(t *testing.T) {
+	for _, mode := range []chart.BarChartMode{chart.BarStacked, chart.BarNormalized} {
+		for _, horizontal := range []bool{false, true} {
+			t.Run(fmt.Sprintf("mode=%d/horizontal=%t", mode, horizontal), func(t *testing.T) {
+				var state chart.BarChartState
+				data := chart.BarChartSnapshot{
+					Categories: []chart.BarChartCategory{{ID: "full", Label: "Full"}, {ID: "gap", Label: "Gap"}},
+					Series: []chart.BarChartSeries{
+						{ID: "first", Label: "First", Values: []float64{12, math.NaN()}},
+						{ID: "last", Label: "Last", Values: []float64{18, 18}},
+						{ID: "zero", Label: "Zero", Values: []float64{0, 0}},
+					},
+				}
+				if mode == chart.BarStacked {
+					data.Series = append(data.Series,
+						chart.BarChartSeries{ID: "inner-negative", Label: "Inner negative", Values: []float64{-8, -8}},
+						chart.BarChartSeries{ID: "outer-negative", Label: "Outer negative", Values: []float64{-13, -13}},
+					)
+				}
+				if err := state.Replace(data); err != nil {
+					t.Fatal(err)
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					chart.BarChart(c, &state, chart.BarChartOptions{Mode: mode, Horizontal: horizontal, ReduceMotion: true})
+				}, 640, 450)
+				check := func(label string, rounded [4]bool) {
+					t.Helper()
+					mark, ok := tt.Access(label)
+					r := mark.Bounds
+					if !ok || r.W < 8 || r.H < 8 {
+						t.Fatalf("missing bar %q: %+v", label, r)
+					}
+					img := tt.Image()
+					center := img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2))
+					left, right := int(math.Ceil(float64(r.X))), int(math.Floor(float64(r.X+r.W-1)))
+					top, bottom := int(math.Ceil(float64(r.Y))), int(math.Floor(float64(r.Y+r.H-1)))
+					for i, pt := range [4][2]int{{left, top}, {right, top}, {right, bottom}, {left, bottom}} {
+						if got := img.RGBAAt(pt[0], pt[1]) != center; got != rounded[i] {
+							t.Errorf("%q corner %d rounded=%t, want %t (mark %+v)", label, i, got, rounded[i], r)
+						}
+					}
+				}
+				square := [4]bool{}
+				positive, negative := [4]bool{true, true, false, false}, [4]bool{false, false, true, true}
+				if horizontal {
+					positive, negative = [4]bool{false, true, true, false}, [4]bool{true, false, false, true}
+				}
+				check("Full, First: 12", square)
+				check("Full, Last: 18", positive)
+				if mode == chart.BarStacked {
+					check("Full, Inner negative: -8", square)
+					check("Full, Outer negative: -13", negative)
+				}
+				if _, ok := tt.Access("Gap, Last: 18"); ok {
+					t.Error("stack gap acquired a mark")
+				}
+				state.SetSeriesVisible("last", false)
+				if mode == chart.BarStacked {
+					state.SetSeriesVisible("outer-negative", false)
+				}
+				tt.Frame()
+				check("Full, First: 12", positive)
+				if mode == chart.BarStacked {
+					check("Full, Inner negative: -8", negative)
+				}
+				state.SetSeriesVisible("last", true)
+				data.Series[0], data.Series[1] = data.Series[1], data.Series[0]
+				if err := state.Replace(data); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				check("Full, First: 12", positive)
+				check("Full, Last: 18", square)
+			})
+		}
+	}
+}
+
+func TestBarChartShowsKeyboardHelp(t *testing.T) {
+	for _, horizontal := range []bool{false, true} {
+		var state chart.BarChartState
+		data := barData()
+		data.Targets = nil
+		if err := state.Replace(data); err != nil {
+			t.Fatal(err)
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			chart.BarChart(c, &state, chart.BarChartOptions{Mode: chart.BarNormalized, Horizontal: horizontal})
+		}, 390, 450)
+		tt.SetLocale("en")
+		help := "Hover to inspect; Tab then arrows, Home/End; Esc clears"
+		if horizontal {
+			help = "Hover to inspect; Tab then Up/Down, Home/End; Esc clears"
+		}
+		if bounds, ok := tt.Find(help); !ok || bounds.W <= 0 || bounds.H <= 0 {
+			t.Errorf("horizontal=%t: missing visible keyboard help %q", horizontal, help)
+		}
+	}
+}

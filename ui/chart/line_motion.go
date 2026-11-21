@@ -56,9 +56,9 @@ func lineMix(a, b linePaintPoint, q float32) linePaintPoint {
 }
 
 func (m *lineChartPaint) pointAt(series *linePaintSeries, i int, q float32) linePaintPoint {
-	// A large outgoing Line value can round away a much smaller target
-	// in float32 interpolation. Sample the exact target once settled.
-	if m.kind == 0 && q == 1 {
+	// A large outgoing value can round away a much smaller target in
+	// float32 interpolation, including a stacked area's lower boundary.
+	if q == 1 {
 		return series.to[i]
 	}
 	return lineMix(series.from[i], series.to[i], q)

@@ -169,6 +169,102 @@ func TestPieChartNativeReadingActivationAndHoleHit(t *testing.T) {
 	}
 }
 
+func TestPieChartPointerUsesPaintedSectorRadius(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		donut bool
+	}{{"solid", false}, {"donut", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s chart.PieChartState
+			if err := s.Replace(pieData()); err != nil {
+				t.Fatal(err)
+			}
+			var activations []string
+			selected := ""
+			tt := ui.NewTester(func(c *ui.Context) {
+				chart.PieChart(c, &s, chart.PieChartOptions{
+					Label: "Composition", HideLegend: true, Donut: tc.donut, ReduceMotion: true,
+					SelectedID: selected, OnActivate: func(id string) { activations = append(activations, id) },
+				})
+			}, 500, 480)
+			plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
+			if !ok {
+				t.Fatal("missing native plot")
+			}
+			r := plot.Bounds
+			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			outer := min(r.W, r.H)/2 - 10
+			alpha := func(radius float32) (float32, float32) {
+				return cx + radius/math.Sqrt2, cy - radius/math.Sqrt2
+			}
+			beta := func(radius float32) (float32, float32) {
+				return cx - radius/math.Sqrt2, cy + radius/math.Sqrt2
+			}
+			check := func(step, inspected string, want ...string) {
+				t.Helper()
+				if s.InspectedID() != inspected || !slices.Equal(activations, want) {
+					t.Errorf("%s: inspection %q, activations %v, want %q and %v", step, s.InspectedID(), activations, inspected, want)
+				}
+			}
+
+			tt.Move(alpha(outer + 3))
+			check("hover over unpainted rim", "")
+			tt.ClickAt(alpha(outer + 3))
+			check("click unpainted rim", "")
+			tt.Move(alpha(outer - 3))
+			check("enter filled sector", "a")
+			tt.Move(alpha(outer + 3))
+			check("hover over lifted rim", "a")
+			tt.ClickAt(alpha(outer + 3))
+			check("click lifted rim", "a", "a")
+			tt.Move(beta(outer + 3))
+			check("move from highlight to unpainted neighbor", "", "a")
+			tt.ClickAt(beta(outer + 3))
+			check("click unpainted neighbor", "", "a")
+
+			selected = "b"
+			tt.Frame()
+			tt.ClickAt(beta(outer + 3))
+			check("click selected rim", "b", "a", "b")
+			tt.Key(0, ui.KeyHome)
+			check("keyboard takes over stationary pointer", "a", "a", "b")
+			tt.ClickAt(beta(outer + 3))
+			check("selected rim remains clickable under keyboard highlight", "b", "a", "b", "b")
+			tt.Move(cx, r.Y-1)
+			check("exit plot", "", "a", "b", "b")
+			tt.Move(alpha(outer - 3))
+			check("reenter plot", "a", "a", "b", "b")
+			if tc.donut {
+				tt.ClickAt(alpha(outer*.63 - 2))
+				check("lift keeps inner hole", "", "a", "b", "b")
+				tt.Move(alpha(outer - 3))
+				tt.ClickAt(cx, cy-outer*.85)
+				check("lift keeps gap between wedges", "", "a", "b", "b")
+			}
+		})
+	}
+}
+
+func TestPieChartDescriptionRemainsVisible(t *testing.T) {
+	var s chart.PieChartState
+	if err := s.Replace(pieData()); err != nil {
+		t.Fatal(err)
+	}
+	const description = "Use the arrows to read a category."
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.PieChart(c, &s, chart.PieChartOptions{
+			Label: "Composition", Description: description, HideReadout: true, ReduceMotion: true,
+		})
+	}, 500, 480)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
+	if !ok || plot.Description != description {
+		t.Fatalf("plot description = %q, want %q", plot.Description, description)
+	}
+	if _, ok := tt.Find(description); !ok {
+		t.Fatalf("visible description missing: %v", tt.Texts())
+	}
+}
+
 func TestPieChartMotionSettlesAndActivationMayReplaceSnapshot(t *testing.T) {
 	var s chart.PieChartState
 	if err := s.Replace(pieData()); err != nil {
@@ -214,6 +310,53 @@ func TestPieChartMotionSettlesAndActivationMayReplaceSnapshot(t *testing.T) {
 	}
 }
 
+func TestPieChartClickDuringMotionUsesLastPaintedAngles(t *testing.T) {
+	var s chart.PieChartState
+	data := pieData()
+	data.Items[0].Color = ui.RGB(231, 30, 47)
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	var activated string
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.PieChart(c, &s, chart.PieChartOptions{
+			Label: "Composition", HideLegend: true, Donut: true,
+			OnActivate: func(id string) { activated = id },
+		})
+	}, 500, 480)
+	tt.Advance(time.Second)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
+	if !ok {
+		t.Fatal("missing native plot")
+	}
+	r := plot.Bounds
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	radius := (min(r.W, r.H)/2 - 10) * .8
+	angle := 53 * math.Pi / 180
+	x, y := cx+radius*float32(math.Sin(angle)), cy-radius*float32(math.Cos(angle))
+	tt.Press(x, y)
+	data.Items[0].Value = 1
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	// Stop between refreshes, as the moving boundary is about to cross the pointer.
+	tt.Advance(60 * time.Millisecond)
+	pixel := tt.Image().RGBAAt(int(x), int(y))
+	if pixel.R != 231 || pixel.G != 30 || pixel.B != 47 {
+		t.Fatalf("fixture needs Alpha painted at release, got %v", pixel)
+	}
+	tt.Release(x, y)
+	if activated != "a" {
+		t.Fatalf("while Alpha was still painted, release activated %q", activated)
+	}
+	tt.Advance(time.Second)
+	tt.ClickAt(x, y)
+	if activated != "b" {
+		t.Fatalf("settled sector activated %q, want b", activated)
+	}
+}
+
 func TestPieChartKeyboardAndPointerActivateTheirOwnCategory(t *testing.T) {
 	var s chart.PieChartState
 	if err := s.Replace(pieData()); err != nil {
@@ -254,6 +397,15 @@ func TestPieChartKeyboardAndPointerActivateTheirOwnCategory(t *testing.T) {
 	tt.ClickAt(x, y)
 	if !slices.Equal(activations[count:], []string{"a"}) || s.InspectedID() != "a" {
 		t.Errorf("fresh pointer click did not retake inspection: inspection %q, new activations %v", s.InspectedID(), activations[count:])
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Move(x, r.Y-1)
+	if s.InspectedID() != "z" {
+		t.Fatalf("leaving the plot cleared keyboard inspection: %q", s.InspectedID())
+	}
+	tt.Move(x, y)
+	if s.InspectedID() != "a" {
+		t.Errorf("reentering at the same point did not restore hover inspection: %q", s.InspectedID())
 	}
 }
 
@@ -391,8 +543,9 @@ func TestPieChartPathsFollowPlotBoundsAndDonutHole(t *testing.T) {
 	}
 }
 
-func BenchmarkPieChartEightCategories(b *testing.B) {
-	var s chart.PieChartState
+func pieBenchmarkState(b *testing.B) *chart.PieChartState {
+	b.Helper()
+	s := new(chart.PieChartState)
 	data := chart.PieChartSnapshot{}
 	for i, name := range []string{"A", "B", "C", "D", "E", "F", "G", "H"} {
 		data.Items = append(data.Items, chart.PieChartItem{ID: name, Label: name, Value: float64(i + 1)})
@@ -400,12 +553,51 @@ func BenchmarkPieChartEightCategories(b *testing.B) {
 	if err := s.Replace(data); err != nil {
 		b.Fatal(err)
 	}
+	return s
+}
+
+func BenchmarkPieChartEightCategories(b *testing.B) {
+	s := pieBenchmarkState(b)
 	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
+		chart.PieChart(c, s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
 	}, 640, 480)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
 		tt.Frame()
+	}
+}
+
+func BenchmarkPieChartEightCategoriesPointer(b *testing.B) {
+	s := pieBenchmarkState(b)
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.PieChart(c, s, chart.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true, ReduceMotion: true})
+	}, 640, 480)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
+	if !ok {
+		b.Fatal("missing native plot")
+	}
+	r := plot.Bounds
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	// All samples stay inside the plot so both blank positions exercise picking.
+	for _, sample := range []struct {
+		name, id string
+		x, y     float32
+	}{
+		{"Wedge", "A", cx + 9, cy - 95},
+		{"Hole", "", cx, cy},
+		{"Outside", "", cx + 130, cy - 80},
+	} {
+		b.Run(sample.name, func(b *testing.B) {
+			tt.Move(sample.x, sample.y)
+			if s.InspectedID() != sample.id {
+				b.Fatalf("unexpected inspection at probe point: %q", s.InspectedID())
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := range b.N {
+				tt.Move(sample.x+float32((i+1)%2), sample.y)
+			}
+		})
 	}
 }

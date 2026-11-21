@@ -27,10 +27,15 @@ type BarChartSnapshot struct {
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
-	trend    LineChartState
-	targets  map[string]BarChartTarget
-	geometry *areaChartGeometry
+	trend     LineChartState
+	targets   map[string]BarChartTarget
+	geometry  *areaChartGeometry
+	stackEnds []barStackEnds
 }
+
+// A zero end means that side has no nonempty segment. Other ends are
+// one-based series indices, so a fresh slice also describes stack gaps.
+type barStackEnds struct{ positive, negative int }
 
 // Replace validates the whole update before adopting it. Reordering preserves
 // inspection and legend visibility by original IDs, never by rank or label.
@@ -54,6 +59,7 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	}
 	s.targets = targets
 	s.geometry = nil
+	s.stackEnds = nil
 	return nil
 }
 
@@ -61,6 +67,10 @@ func (s *BarChartState) barGeometry(mode BarChartMode) *areaChartGeometry {
 	g := s.trend.areaGeometry(AreaChartMode(mode))
 	if s.geometry == g {
 		return g
+	}
+	s.stackEnds = nil
+	if mode != BarGrouped {
+		s.stackEnds = make([]barStackEnds, len(g.complete))
 	}
 	if mode == BarNormalized {
 		// Divide boundaries directly. Native normalized stacks multiply by
@@ -77,6 +87,9 @@ func (s *BarChartState) barGeometry(mode BarChartMode) *areaChartGeometry {
 				g.low[k][i] = sum / total
 				sum += series.Values[i]
 				g.high[k][i] = sum / total
+				if g.low[k][i] < g.high[k][i] {
+					s.stackEnds[i].positive = k + 1
+				}
 			}
 		}
 	}
@@ -95,6 +108,15 @@ func (s *BarChartState) barGeometry(mode BarChartMode) *areaChartGeometry {
 				high := g.high[k][i]
 				if !lineFinite(low) || !lineFinite(high) || math.Abs(low) > math.MaxFloat64/8 || math.Abs(high) > math.MaxFloat64/8 {
 					g.valid = false
+					continue
+				}
+				if low == high {
+					continue
+				}
+				if series.Values[i] > 0 {
+					s.stackEnds[i].positive = k + 1
+				} else if series.Values[i] < 0 {
+					s.stackEnds[i].negative = k + 1
 				}
 			}
 		}
