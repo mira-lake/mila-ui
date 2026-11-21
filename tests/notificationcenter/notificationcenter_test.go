@@ -2,12 +2,14 @@ package notificationcenter_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/notificationcenter"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"image"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/notificationcenter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func click(t *testing.T, tt *ui.Tester, label string) {
@@ -600,5 +602,95 @@ func TestGroupHeadersFollowVisibleProjectionAndTones(t *testing.T) {
 	}
 	if tt.FramePending() {
 		t.Fatal("grouped caught-up state schedules frames")
+	}
+}
+
+func TestNotificationCenterSemanticColors(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, highContrast), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{
+					Mode: mode, HighContrast: highContrast, OverlayOpacity: .5,
+				})
+				tok := theme.TokensForAppearance(app)
+				var s notificationcenter.State
+				items := []notificationcenter.Item{
+					{ID: "neutral", Title: "New update"},
+					{ID: "success", Title: "Export complete", Tone: notificationcenter.Success, Detail: "File is ready"},
+					{ID: "warning", Title: "Quota warning", Tone: notificationcenter.Warning},
+					{ID: "danger", Title: "Build failed", Tone: notificationcenter.Danger},
+				}
+				if err := s.SetItems(items); err != nil {
+					t.Fatal(err)
+				}
+				backdrop := ui.RGB(190, 212, 232)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Column(c).Fill().Padding(24).AlignItems(ui.End).Background(backdrop).Children(func() {
+						notificationcenter.Center(c, &s, notificationcenter.Options{Appearance: app, ReduceMotion: true})
+					})
+				}, 640, 560)
+				tt.SetPreferences(ui.Preferences{ReduceTransparency: mode != theme.AppearanceBlack})
+				click(t, tt, "Notifications, 4 Unread")
+				tt.Move(1, 1)
+				popup, ok := tt.AccessByRole(ui.RolePopup, "Notifications")
+				if !ok {
+					t.Fatal("missing native popover")
+				}
+				face := tok.Surface.Overlay
+				face.A = 255
+				edge := tok.Border.Floating
+				if highContrast {
+					edge = tok.Border.Strong
+				}
+				r := popup.Bounds
+				x, y := int(r.X+r.W/2), int(r.Y)
+				img := tt.Image()
+				assertCenterPixel(t, img, x, y+5, face, "popover surface")
+				assertCenterPixel(t, img, x, y, theme.Composite(edge, face), "popover perimeter")
+				if mode == theme.AppearanceBlack {
+					assertCenterPixel(t, img, x, y+2, ui.RGB(0, 0, 0), "OLED inside edge")
+					assertCenterPixel(t, img, x, y-2, backdrop, "OLED outside edge")
+				}
+				tones := []theme.Tone{tok.Status.Neutral, tok.Status.Success, tok.Status.Warning, tok.Status.Danger}
+				for i, item := range items {
+					row, ok := tt.AccessByRole(ui.RoleButton, item.Title)
+					if !ok {
+						t.Fatalf("missing notification %q", item.Title)
+					}
+					r := row.Bounds
+					wellX, wellY := int(r.X), int(r.Y+r.H/2)
+					well := theme.Composite(tones[i].Surface, face)
+					assertCenterPixel(t, img, wellX+4, wellY, well, item.Title+" well")
+					assertCenterPixel(t, img, wellX, wellY, theme.Composite(tones[i].Border, well), item.Title+" well perimeter")
+				}
+
+				click(t, tt, "Export complete")
+				if !tt.HasText("File is ready") {
+					t.Fatal("opening the themed row did not reveal its detail")
+				}
+				click(t, tt, "Unread")
+				for i := range items {
+					items[i].Read = true
+				}
+				if err := s.SetItems(items); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				if !tt.HasText("You're all caught up") || tt.HasText("Export complete") {
+					t.Fatal("Unread did not update to the caught-up state")
+				}
+			})
+		}
+	}
+}
+
+func assertCenterPixel(t *testing.T, img *image.RGBA, x, y int, want ui.Color, role string) {
+	t.Helper()
+	got := img.RGBAAt(x, y)
+	for _, delta := range []int{int(got.R) - int(want.R), int(got.G) - int(want.G), int(got.B) - int(want.B)} {
+		if delta < -1 || delta > 1 {
+			t.Fatalf("%s at (%d, %d) = %v, want %v", role, x, y, got, want)
+		}
 	}
 }

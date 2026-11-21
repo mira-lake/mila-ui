@@ -87,10 +87,6 @@ func notificationToastActive(toast ui.Toast) bool {
 // with the selected stack presentation, placement and optional appearance.
 // Call once in the window's root view, outside conditional pages.
 func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o NotificationViewportOptions) ui.Element {
-	var appearance []*theme.Appearance
-	if o.Appearance != nil {
-		appearance = []*theme.Appearance{o.Appearance}
-	}
 	margin := NotificationInsets{Top: max(0, o.Margin.Top), Right: max(0, o.Margin.Right), Bottom: max(0, o.Margin.Bottom), Left: max(0, o.Margin.Left)}
 	bottom := o.Placement == NotificationBottomEnd
 	if o.Stack != NotificationStackCollapsible {
@@ -125,12 +121,13 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 					ExitDuration: 130 * time.Millisecond, ExitEase: ui.EaseIn, Exit: &exit,
 				})
 			}
+			tok := notificationTokens(c, o.Appearance)
 			renderExpandedCard := func(toast ui.Toast) {
 				clock, _ := toast.Data.(*notificationClock)
 				if clock != nil && !clock.active {
 					return
 				}
-				root := notificationCard(c, s, toast, clock, notificationCardFace{appearance: appearance, compact: compact})
+				root := notificationCard(c, s, toast, clock, &tok, notificationCardFace{compact: compact})
 				if !reduced {
 					root.Transition(ui.ElementTransition{
 						Position:     true,
@@ -156,10 +153,22 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 			})
 		})
 	}
-	return collapsibleNotificationViewport(c, s, bottom, margin, appearance)
+	return collapsibleNotificationViewport(c, s, bottom, margin, o.Appearance)
 }
 
-func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom bool, margin NotificationInsets, appearance []*theme.Appearance) ui.Element {
+func notificationTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
+	// The option can supply only the overlay tint while the host owns the theme.
+	if appearance != nil && appearance.Theme == c.Theme() {
+		return theme.TokensForAppearance(appearance)
+	}
+	tok := theme.TokensFor(c.Theme())
+	if appearance != nil {
+		tok.Surface.Overlay = appearance.Overlay
+	}
+	return tok
+}
+
+func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom bool, margin NotificationInsets, appearance *theme.Appearance) ui.Element {
 	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		justify := ui.Start
 		if bottom {
@@ -202,6 +211,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 			}
 			_ = box.Hovered()
 			n := len(active)
+			tok := notificationTokens(c, appearance)
 			peekSpace := float32(n-1) * collapsiblePeekStep
 			if expanded {
 				box.Gap(collapsibleStackGap)
@@ -228,8 +238,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 					toast := active[n-1-depth]
 					clock, _ := toast.Data.(*notificationClock)
 					tucked := !expanded && depth > 0
-					root := notificationCard(c, s, toast, clock, notificationCardFace{
-						appearance:  appearance,
+					root := notificationCard(c, s, toast, clock, &tok, notificationCardFace{
 						depth:       depth,
 						tucked:      tucked,
 						collapsible: true,

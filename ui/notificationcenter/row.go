@@ -9,10 +9,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Labels) bool {
+func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Labels, tok *theme.Tokens) bool {
 	moving := false
-	dark := c.Theme().Dark
-	palette := theme.Colors(dark)
+	tone := itemTone(&tok.Status, item.Tone)
 
 	if r.root == (ui.Handle{}) {
 		r.root = s.rowPool.Take()
@@ -42,13 +41,9 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 		showActions := root.Hovered() || r.root.FocusWithin(c)
 		switch {
 		case r.expanded:
-			fillAlpha := float32(.045)
-			if dark {
-				fillAlpha = .055
-			}
-			root.Background(c.Theme().Text.Alpha(fillAlpha)).BorderColor(c.Theme().Border.Alpha(.55))
+			tok.ApplyPanel(root).Radius(10)
 		case showActions:
-			root.Background(c.Theme().Text.Alpha(.03)).BorderColor(c.Theme().Border.Alpha(.35))
+			root.Background(tok.Surface.Hover).BorderColor(tok.Border.Hairline)
 		}
 
 		var b ui.Element
@@ -73,27 +68,27 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				}
 			})
 			b.Children(func() {
-				renderItemWell(c, palette, item)
+				renderItemWell(c, tok, tone, item)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
 						weight := 400
-						titleColor := palette.Secondary
+						titleColor := tok.Text.Secondary
 						if !item.Read {
 							weight = 600
-							titleColor = c.Theme().Text
+							titleColor = tok.Text.Primary
 						}
 						title := ui.Text(c, item.Title).MinWidth(0).Shrink(1).FontSize(13).FontWeight(weight).TextColor(titleColor)
 						if !r.expanded {
 							title.SingleLine()
 						}
 						if !item.Read {
-							ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(c.Theme().Accent).AccessHidden(true)
+							ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(tok.Selection.Mark).AccessHidden(true)
 						}
 					})
 					if item.Preview != "" {
-						previewColor := c.Theme().TextMuted
+						previewColor := tok.Text.Muted
 						if !item.Read {
-							previewColor = palette.Secondary
+							previewColor = tok.Text.Secondary
 						}
 						ui.Text(c, item.Preview).SingleLine().MinWidth(0).FontSize(12).TextColor(previewColor)
 					}
@@ -103,7 +98,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 					ui.Box(c).Size(84, 24).Shrink(0).AccessHidden(true)
 				}
 				if item.Time != "" {
-					ui.Text(c, item.Time).Width(48).Shrink(0).SingleLine().FontSize(11).TextAlign(ui.End).TextColor(c.Theme().TextMuted)
+					ui.Text(c, item.Time).Width(48).Shrink(0).SingleLine().FontSize(11).TextAlign(ui.End).TextColor(tok.Text.Muted)
 				}
 			})
 
@@ -117,14 +112,8 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				Gap(2).Padding(2).Radius(7).AlignItems(ui.Center).
 				Disabled(!showActions).DimDisabled(false).AccessHidden(!showActions)
 			if showActions {
-				pillBg := c.Theme().Background
-				shadowAlpha := float32(.08)
-				if dark {
-					pillBg = c.Theme().Surface
-					shadowAlpha = .28
-				}
-				toolbar.Background(pillBg).Border(1, c.Theme().Border.Alpha(.75)).
-					Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, shadowAlpha))
+				toolbar.Background(tok.Surface.Raised).Border(1, tok.Border.Subtle)
+				tok.Shadow.Card.Apply(toolbar)
 			} else {
 				toolbar.Opacity(0)
 			}
@@ -133,17 +122,17 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				if item.Read {
 					label = l.MarkUnread
 				}
-				readLostFocus := rowIcon(c, "read", label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion, func() {
+				readLostFocus := rowIcon(c, tok, "read", label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion, func() {
 					o.OnIntent(Intent{IDs: []string{item.ID}, Read: !item.Read})
 				})
-				dismissLostFocus := rowIcon(c, "dismiss", l.Dismiss, icons.X(), o.OnIntent == nil, o.ReduceMotion, func() {
+				dismissLostFocus := rowIcon(c, tok, "dismiss", l.Dismiss, icons.X(), o.OnIntent == nil, o.ReduceMotion, func() {
 					o.OnIntent(Intent{IDs: []string{item.ID}, Remove: true})
 				})
 				label = item.Action
 				if label == "" {
 					label = l.View
 				}
-				viewLostFocus := rowIcon(c, "view", label, icons.ArrowUpRight(), o.OnAction == nil || item.Action == "", o.ReduceMotion, func() {
+				viewLostFocus := rowIcon(c, tok, "view", label, icons.ArrowUpRight(), o.OnAction == nil || item.Action == "", o.ReduceMotion, func() {
 					o.OnAction(item.ID)
 				})
 				if readLostFocus || dismissLostFocus || viewLostFocus {
@@ -169,11 +158,10 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				Disabled(!r.expanded).DimDisabled(false).AccessHidden(!r.expanded)
 			var inner ui.Element
 			clip.Children(func() {
-				railColor := itemInk(c, palette, item.Tone, false).Alpha(.35)
 				inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 4, 2, 44).Children(func() {
 					ui.Column(c).FillWidth().MinWidth(0).Padding(1, 0, 1, 10).
-						BorderWidth(0, 0, 0, 2).BorderColor(railColor).Children(func() {
-						ui.Text(c, item.Detail).FontSize(12).LineHeight(1.6).TextColor(palette.Secondary).Selectable()
+						BorderWidth(0, 0, 0, 2).BorderColor(tone.Border).Children(func() {
+						ui.Text(c, item.Detail).FontSize(12).LineHeight(1.6).TextColor(tok.Text.Secondary).Selectable()
 					})
 				})
 			})
@@ -189,37 +177,25 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 	return moving
 }
 
-func renderItemWell(c *ui.Context, palette theme.Palette, item Item) {
+func renderItemWell(c *ui.Context, tok *theme.Tokens, tone theme.Tone, item Item) {
 	glyph := item.Icon
 	if glyph == nil {
 		glyph = icons.Bell()
 	}
-	ink := itemInk(c, palette, item.Tone, item.Read)
-	well := ui.Box(c).Size(32, 32).Radius(8).Shrink(0).Center().AccessHidden(true)
-	switch item.Tone {
-	case Success, Warning, Danger:
-		alpha := float32(.12)
-		borderAlpha := float32(.22)
-		if item.Read {
-			alpha = .07
-			borderAlpha = .14
-		}
-		base := itemInk(c, palette, item.Tone, false)
-		well.Background(base.Alpha(alpha)).Border(1, base.Alpha(borderAlpha))
-	default:
-		if item.Read {
-			well.Background(c.Theme().Text.Alpha(.03)).Border(1, c.Theme().Border.Alpha(.3))
-		} else {
-			well.Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.55))
-		}
+	well := ui.Box(c).Size(32, 32).Shrink(0).Center().AccessHidden(true)
+	if item.Read {
+		// Read rows keep the status glyph but use a quieter well.
+		well.Background(tok.Surface.Inset).Border(1, tok.Border.Hairline).Radius(8)
+	} else {
+		theme.ApplyToneSurface(well, tone, false).Radius(8)
 	}
 	well.Children(func() {
-		ui.Icon(c, glyph).Size(16, 16).TextColor(ink)
+		ui.Icon(c, glyph).Size(16, 16).TextColor(tone.Mark)
 	})
 }
 
 // rowIcon reports whether an action that owned focus is now disabled.
-func rowIcon(c *ui.Context, key, label string, glyph *ui.SVG, disabled, reduced bool, fn func()) bool {
+func rowIcon(c *ui.Context, tok *theme.Tokens, key, label string, glyph *ui.SVG, disabled, reduced bool, fn func()) bool {
 	c.Key(key)
 	b := button.IconButton(c, label, glyph, button.ButtonStyle{
 		Variant:      button.Quiet,
@@ -228,31 +204,23 @@ func rowIcon(c *ui.Context, key, label string, glyph *ui.SVG, disabled, reduced 
 		ReduceMotion: reduced,
 	}).Size(24, 24).Radius(5).Padding(0).OnClick(fn)
 	focused := b.Focused()
-	if !b.Hovered() && !focused {
-		b.TextColor(c.Theme().TextMuted)
+	if !b.IsDisabled() && !b.Hovered() && !focused {
+		b.TextColor(tok.Text.Muted)
 	}
 	return disabled && focused
 }
 
-func itemInk(c *ui.Context, palette theme.Palette, tone Tone, read bool) ui.Color {
-	var color ui.Color
+func itemTone(status *theme.StatusTokens, tone Tone) theme.Tone {
 	switch tone {
 	case Success:
-		color = c.Theme().Success
+		return status.Success
 	case Warning:
-		color = c.Theme().Warning
+		return status.Warning
 	case Danger:
-		color = c.Theme().Danger
+		return status.Danger
 	default:
-		if read {
-			return c.Theme().TextMuted
-		}
-		return palette.Secondary
+		return status.Neutral
 	}
-	if read {
-		return color.Alpha(.78)
-	}
-	return color
 }
 
 func readIcon(read bool) *ui.SVG {

@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -76,8 +75,12 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		s.Open = false
 	}
 
-	dark := c.Theme().Dark
-	palette := theme.Colors(dark)
+	var tok theme.Tokens
+	if o.Appearance != nil && o.Appearance.Theme == c.Theme() {
+		tok = theme.TokensForAppearance(o.Appearance)
+	} else {
+		tok = theme.TokensFor(c.Theme())
+	}
 
 	var anchor ui.Element
 	wrap := ui.Row(c).Shrink(0).Center().Children(func() {
@@ -93,12 +96,18 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 				Disabled:     o.Disabled,
 				ReduceMotion: o.ReduceMotion,
 			},
-		}).Bind(&s.trigger).Expanded(s.Open).Size(40, 40).Radius(10).Border(1, c.Theme().Border.Alpha(.75))
-		if s.Open {
-			anchor.Background(c.Theme().SurfaceHover)
+		}).Bind(&s.trigger).Expanded(s.Open).Size(40, 40).Radius(10)
+		switch {
+		case anchor.IsDisabled():
+			anchor.BorderColor(tok.Disabled.Border)
+		case s.Open:
+			anchor.Background(tok.Action.Secondary).BorderColor(tok.Action.SecondaryBorderHover)
+		case !anchor.Hovered() && !anchor.Pressed():
+			anchor.BorderColor(tok.Border.Control)
 		}
+		tok.ConfigureFocusRing(anchor, false)
 		anchor.OnClick(func() { s.Open = !s.Open })
-		unreadBadge(c, s.UnreadCount(), o.ReduceMotion)
+		unreadBadge(c, &tok, s.UnreadCount(), o.ReduceMotion)
 	})
 	mount.Bind(c, wrap, "mount", s, (*State).resetPresentation)
 	if !s.Open {
@@ -127,38 +136,41 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			MinWidth(0).Padding(0).Gap(0).Radius(theme.RadiusPanel).
 			AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).
 			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, c.Theme().Border.Alpha(.65))
+		tok.ApplyFloating(panel, o.Appearance)
+		if tok.HighContrast {
+			panel.BorderColor(tok.Border.Strong)
+		}
 
 		ui.Column(c).Bind(&s.header).FillWidth().Shrink(0).Padding(14, 16, 12, 16).Gap(10).
-			BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {
+			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, l.Title).FontSize(15).FontWeight(600).SingleLine()
+					ui.Text(c, l.Title).FontSize(15).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
 					summary := strings.ReplaceAll(l.Summary, "{count}", fmt.Sprint(s.UnreadCount()))
 					if s.UnreadCount() == 0 {
 						summary = l.CaughtUp
 					}
-					ui.Text(c, summary).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+					ui.Text(c, summary).FontSize(12).TextColor(tok.Text.Muted).SingleLine()
 				})
 				button.IconButton(c, l.Close, icons.X(), button.ButtonStyle{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: o.ReduceMotion,
-				}).Size(26, 26).Radius(6).TextColor(c.Theme().TextMuted).OnClick(func() {
+				}).Size(26, 26).Radius(6).TextColor(tok.Text.Muted).OnClick(func() {
 					s.Open = false
 					s.trigger.Focus(c)
 				})
 			})
 
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Shrink(0).Padding(2).Gap(2).Radius(8).
-					Background(palette.Inset).Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
-					renderViewFilter(c, s, palette, dark, false, l.All, o.ReduceMotion)
-					renderViewFilter(c, s, palette, dark, true, l.Unread, o.ReduceMotion)
+				filter := ui.Row(c).Shrink(0).Padding(2).Gap(2)
+				tok.ApplyInset(filter).Radius(8).Children(func() {
+					renderViewFilter(c, s, &tok, false, l.All, o.ReduceMotion)
+					renderViewFilter(c, s, &tok, true, l.Unread, o.ReduceMotion)
 				})
 				ui.Box(c).Grow(1).MinWidth(0)
 				c.Key("mark-all")
-				button.Button(c, l.MarkAll, button.ButtonOptions{
+				markAll := button.Button(c, l.MarkAll, button.ButtonOptions{
 					Icon: icons.CheckCheck(),
 					Style: button.ButtonStyle{
 						Variant:      button.Quiet,
@@ -166,9 +178,12 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 						Disabled:     markDisabled,
 						ReduceMotion: o.ReduceMotion,
 					},
-				}).Bind(&s.markAll).FontSize(12).Radius(7).TextColor(palette.Secondary).OnClick(func() {
+				}).Bind(&s.markAll).FontSize(12).Radius(7).OnClick(func() {
 					o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true})
 				})
+				if !markAll.IsDisabled() {
+					markAll.TextColor(tok.Text.Secondary)
+				}
 			})
 		})
 
@@ -192,8 +207,8 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 							topPad = 4
 						}
 						ui.Row(c).FillWidth().Padding(topPad, 12, 4, 12).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, item.Group).FontSize(11).FontWeight(600).TextColor(palette.Tertiary).SingleLine()
-							ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.3)).AccessHidden(true)
+							ui.Text(c, item.Group).FontSize(11).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine()
+							ui.Box(c).Grow(1).Height(1).Background(tok.Border.Hairline).AccessHidden(true)
 						})
 					}
 					lastGroup = item.Group
@@ -204,7 +219,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 					}
 					revealVisible = revealVisible || s.revealID == item.ID && r.expanded
 					c.Key(item.ID)
-					moving = renderRow(c, s, r, item, o, l) || moving
+					moving = renderRow(c, s, r, item, o, l, &tok) || moving
 				}
 				if !revealVisible {
 					s.revealID = ""
@@ -212,25 +227,28 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 				}
 				s.detailChanging = moving
 				if n == 0 {
-					renderEmptyState(c, s, palette, l)
+					renderEmptyState(c, s, &tok, l)
 				}
 			})
 		})
 
 		ui.Row(c).Bind(&s.footer).FillWidth().Shrink(0).Padding(8, 14, 8, 16).AlignItems(ui.Center).
-			BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {
+			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Text(c, strings.ReplaceAll(l.ReadCount, "{count}", fmt.Sprint(len(s.readIDs)))).
-				FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Grow(1)
-			button.Button(c, l.Clear, button.ButtonOptions{
+				FontSize(12).TextColor(tok.Text.Muted).SingleLine().Grow(1)
+			clear := button.Button(c, l.Clear, button.ButtonOptions{
 				Style: button.ButtonStyle{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					Disabled:     clearDisabled,
 					ReduceMotion: o.ReduceMotion,
 				},
-			}).Bind(&s.clear).FontSize(12).Radius(7).TextColor(c.Theme().TextMuted).OnClick(func() {
+			}).Bind(&s.clear).FontSize(12).Radius(7).OnClick(func() {
 				o.OnIntent(Intent{IDs: slices.Clone(s.readIDs), Remove: true})
 			})
+			if !clear.IsDisabled() {
+				clear.TextColor(tok.Text.Muted)
+			}
 		})
 	})
 	s.wasOpen = s.Open
@@ -244,7 +262,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	return wrap
 }
 
-func renderViewFilter(c *ui.Context, s *State, palette theme.Palette, dark, unread bool, name string, reduced bool) {
+func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, name string, reduced bool) {
 	key := "view-all"
 	if unread {
 		key = "view-unread"
@@ -259,35 +277,37 @@ func renderViewFilter(c *ui.Context, s *State, palette theme.Palette, dark, unre
 		AlignItems(ui.Center).Justify(ui.Center).Label(name).AccessSelected(selected)
 
 	weight := 500
-	fg := c.Theme().TextMuted
+	fg := tok.Text.Muted
 	if selected {
 		weight = 600
-		fg = c.Theme().Text
-		activeBg := c.Theme().Background
-		if dark {
-			activeBg = c.Theme().SurfaceHover
+		fg = tok.Selection.Text
+		bg := tok.Selection.Surface
+		switch {
+		case b.Pressed():
+			bg = tok.Selection.SurfacePressed
+		case b.Hovered():
+			bg = tok.Selection.SurfaceHover
 		}
-		b.Background(activeBg).Border(1, c.Theme().Border.Alpha(.6))
+		b.Background(bg).BorderColor(tok.Selection.Border)
 	} else if !b.Hovered() && !b.Pressed() {
 		b.Border(1, ui.Transparent)
 	} else {
-		fg = palette.Secondary
+		fg = tok.Text.Secondary
 	}
+	tok.ConfigureFocusRing(b, false)
 	if !unread {
 		b.Bind(&s.filter)
 	}
 	b.Children(func() {
 		ui.Text(c, name).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine()
 		if unread && s.UnreadCount() > 0 {
-			pillBg := c.Theme().Text.Alpha(.08)
-			pillFg := palette.Secondary
+			tone := tok.Status.Neutral
 			if selected {
-				pillBg = c.Theme().Accent.Alpha(.15)
-				pillFg = c.Theme().Accent
+				tone = tok.Status.Info
 			}
 			ui.Text(c, badge.FormatBadgeCount(s.UnreadCount(), 0)).
 				FontSize(10).FontWeight(600).LineHeight(1).
-				Padding(2, 5).Radius(99).Background(pillBg).TextColor(pillFg).AccessHidden(true)
+				Padding(2, 5).Radius(99).Background(tone.Surface).TextColor(tone.Text).AccessHidden(true)
 		}
 	})
 	b.OnClick(func() {
@@ -297,25 +317,22 @@ func renderViewFilter(c *ui.Context, s *State, palette theme.Palette, dark, unre
 	})
 }
 
-func renderEmptyState(c *ui.Context, s *State, palette theme.Palette, l Labels) {
+func renderEmptyState(c *ui.Context, s *State, tok *theme.Tokens, l Labels) {
 	text := l.Empty
 	glyph := icons.Inbox()
-	ink := c.Theme().TextMuted
-	wellBg := c.Theme().Surface
-	wellBorder := c.Theme().Border.Alpha(.45)
+	tone := tok.Status.Neutral
 	if s.UnreadOnly {
 		text = l.CaughtUp
 		if len(s.items) > 0 {
 			glyph = icons.CheckCircle2()
-			ink = c.Theme().Success
-			wellBg = c.Theme().Success.Alpha(.1)
-			wellBorder = c.Theme().Success.Alpha(.22)
+			tone = tok.Status.Success
 		}
 	}
 	ui.Column(c).FillWidth().Padding(32, 20).AlignItems(ui.Center).Gap(10).Children(func() {
-		ui.Box(c).Size(36, 36).Radius(10).Center().Background(wellBg).Border(1, wellBorder).AccessHidden(true).Children(func() {
-			ui.Icon(c, glyph).Size(18, 18).TextColor(ink)
+		well := ui.Box(c).Size(36, 36).Center().AccessHidden(true)
+		theme.ApplyToneSurface(well, tone, false).Radius(10).Children(func() {
+			ui.Icon(c, glyph).Size(18, 18).TextColor(tone.Mark)
 		})
-		ui.Text(c, text).FontSize(13).FontWeight(500).TextColor(palette.Secondary).TextAlign(ui.Center)
+		ui.Text(c, text).FontSize(13).FontWeight(500).TextColor(tok.Text.Secondary).TextAlign(ui.Center)
 	})
 }

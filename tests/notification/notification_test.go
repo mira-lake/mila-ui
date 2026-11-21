@@ -2,6 +2,8 @@ package notification_test
 
 import (
 	"bytes"
+	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -180,6 +182,81 @@ func TestNotificationNarrowThemesAndRendering(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+		}
+	}
+}
+
+func TestNotificationSemanticColors(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, highContrast), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{
+					Mode: mode, HighContrast: highContrast, OverlayOpacity: .5,
+				})
+				tok := theme.TokensForAppearance(app)
+				var state notification.NotificationState
+				var next *notification.NotificationOptions
+				backdrop := ui.RGB(190, 212, 232)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Box(c).Fill().Background(backdrop)
+					if next != nil {
+						state.Show(c, *next)
+						next = nil
+					}
+					notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Appearance: app})
+				}, 600, 400)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: mode != theme.AppearanceBlack})
+				face := tok.Surface.Overlay
+				face.A = 255
+				edge := tok.Border.Floating
+				if highContrast {
+					edge = tok.Border.Strong
+				}
+				for _, tc := range []struct {
+					kind notification.NotificationTone
+					tone theme.Tone
+				}{
+					{notification.NotificationPlain, tok.Status.Neutral},
+					{notification.NotificationInfo, tok.Status.Info},
+					{notification.NotificationSuccess, tok.Status.Success},
+					{notification.NotificationWarning, tok.Status.Warning},
+					{notification.NotificationError, tok.Status.Danger},
+				} {
+					next = &notification.NotificationOptions{
+						ID: "notice", Title: "An update", Tone: tc.kind, Duration: time.Minute, ShowProgress: true,
+					}
+					tt.Frame()
+					card, ok := tt.AccessByRole(ui.RoleStatus, "")
+					if !ok {
+						t.Fatal("missing native toast")
+					}
+					r := card.Bounds
+					x, y := int(r.X), int(r.Y)
+					mid := int(r.X + r.W/2)
+					img := tt.Image()
+					assertNotificationPixel(t, img, mid, y+5, face, "card surface")
+					assertNotificationPixel(t, img, mid, y, theme.Composite(edge, face), "card perimeter")
+					assertNotificationPixel(t, img, mid, int(r.Y+r.H)-2, tc.tone.Mark, "countdown fill")
+					if tc.kind != notification.NotificationPlain {
+						assertNotificationPixel(t, img, x+20, y+28, theme.Composite(tc.tone.Surface, face), "status well")
+					}
+					if mode == theme.AppearanceBlack {
+						assertNotificationPixel(t, img, mid, y+2, ui.RGB(0, 0, 0), "OLED inside edge")
+						assertNotificationPixel(t, img, mid, y-2, backdrop, "OLED outside edge")
+					}
+				}
+			})
+		}
+	}
+}
+
+func assertNotificationPixel(t *testing.T, img *image.RGBA, x, y int, want ui.Color, role string) {
+	t.Helper()
+	got := img.RGBAAt(x, y)
+	for _, delta := range []int{int(got.R) - int(want.R), int(got.G) - int(want.G), int(got.B) - int(want.B)} {
+		if delta < -1 || delta > 1 {
+			t.Fatalf("%s at (%d, %d) = %v, want %v", role, x, y, got, want)
 		}
 	}
 }
