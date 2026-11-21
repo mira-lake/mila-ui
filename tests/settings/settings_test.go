@@ -800,3 +800,96 @@ func TestDisclosureDescriptionStartAlignedAndPinnedStageHorizontalAlignment(t *t
 	}
 	assertNear(t, "PinnedStage preview X on unpin", releasedPrev.Bounds.X, pinnedPrev.Bounds.X)
 }
+
+func TestOLEDBlackSurfaceDisciplineAndNarrowSubNavWrap(t *testing.T) {
+	blackTheme := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	active := "models"
+	pinned := true
+	modified := true
+	var scroll ui.ScrollState
+	items := []settings.SubNavItem{
+		{ID: "models", Label: "Models & defaults", Badge: "3", Modified: true},
+		{ID: "appearance", Label: "Appearance preview"},
+		{ID: "account", Label: "Account & quota"},
+		{ID: "cli", Label: "CLI integration"},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(blackTheme)
+		ui.Column(c).Fill().Background(blackTheme.Background).Padding(12).Children(func() {
+			settings.Page(c, settings.PageOptions{MaxWidth: 360, Gap: 16}, func() {
+				settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
+					Title:   "Runtime",
+					Context: "Default · Connected",
+				})
+				settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
+					Label:       "Runtime topics",
+					Orientation: settings.SubNavHorizontal,
+				}, func(id string) {
+					settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+						Title:          "Live preview",
+						Status:         id,
+						Scroll:         &scroll,
+						ViewportHeight: 360,
+					}, func() {
+						ui.Text(c, "Stage "+id).FontSize(13)
+					}, func() {
+						settings.Section(c.Key("sec"), settings.SectionOptions{
+							Title:         "Sampling",
+							ModifiedCount: 1,
+							OnReset:       func() { modified = false },
+						}, func(s *settings.Scope) {
+							s.StackedRow(c.Key("temp"), settings.StackedRowOptions{
+								Title:    "Temperature",
+								Value:    "0.30",
+								Modified: modified,
+								OnReset:  func() { modified = false },
+							}, func() {
+								ui.Box(c).FillWidth().Height(20)
+							})
+						})
+					})
+				})
+			})
+		})
+	}, 384, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	// Wrapped narrow tabs must stay within container bounds and allow clicking a row-2 tab.
+	for _, it := range items {
+		tab, ok := tt.AccessByRole(ui.RoleTab, it.Label)
+		if !ok {
+			t.Fatalf("missing wrapped tab %q", it.Label)
+		}
+		if tab.Bounds.X+tab.Bounds.W > 384.5 {
+			t.Fatalf("tab %q overflowed narrow viewport: %+v", it.Label, tab.Bounds)
+		}
+	}
+	cliTab, _ := tt.AccessByRole(ui.RoleTab, "CLI integration")
+	modelsTab, _ := tt.AccessByRole(ui.RoleTab, "Models & defaults")
+	if cliTab.Bounds.Y <= modelsTab.Bounds.Y {
+		t.Fatalf("expected 4 tabs at 360 DIP to wrap onto multiple lines: models=%+v cli=%+v", modelsTab.Bounds, cliTab.Bounds)
+	}
+	clickNode(t, tt, ui.RoleTab, "CLI integration")
+	if active != "cli" || !tt.HasText("Stage cli") {
+		t.Fatalf("clicking wrapped row-2 tab failed: active=%q texts=%v", active, tt.Texts())
+	}
+
+	// OLED black section canvas stays pure #000000 (no gray card fill).
+	sec, ok := tt.AccessByRole(ui.RoleGroup, "Sampling")
+	if !ok {
+		t.Fatal("missing Sampling section in OLED black render")
+	}
+	img := tt.Image()
+	px := img.RGBAAt(int(sec.Bounds.X+sec.Bounds.W-10), int(sec.Bounds.Y+sec.Bounds.H-10))
+	if px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Fatalf("expected pure #000000 interior inside OLED black Section card, got rgb(%d,%d,%d)", px.R, px.G, px.B)
+	}
+
+	// Scrolled PinnedStage keeps preview fixed and stays crisp under scroll.
+	scroll.Y = 36
+	tt.Frame()
+	if !tt.HasText("Stage cli") {
+		t.Fatal("pinned stage preview missing while scrolled")
+	}
+}

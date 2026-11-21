@@ -131,7 +131,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 			if vertical {
 				railEdge := t.Border.Alpha(.34)
 				if black {
-					railEdge = t.Border.Alpha(.68)
+					railEdge = t.Border.Alpha(.40)
 				}
 				navFrame.Width(railWidth).PaddingEnd(16).BorderColor(railEdge)
 				if rtl {
@@ -140,9 +140,14 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 					navFrame.BorderWidth(0, 1, 0, 0)
 				}
 			} else {
-				deckFill, deckEdge := subNavHorizontalDeckColors(t)
-				navFrame.AlignSelf(ui.Start).MaxWidthPercent(100).Padding(4).Radius(10).
-					Background(deckFill).Border(1, deckEdge)
+				// Open pill-tab strip over a single calm bottom baseline: keeps
+				// wrapped multi-row strips airy at narrow widths and avoids a
+				// redundant outer wireframe box on OLED black.
+				stripEdge := t.Border.Alpha(.34)
+				if black {
+					stripEdge = t.Border.Alpha(.38)
+				}
+				navFrame.FillWidth().Padding(0, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(stripEdge)
 			}
 
 			var tabEls []ui.Element
@@ -156,7 +161,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				if vertical {
 					list.Column().FillWidth().Gap(3).FocusGroup(ui.Vertical).Orientation(ui.Vertical)
 				} else {
-					list.Row().Wrap().MaxWidthPercent(100).Gap(3).AlignItems(ui.Stretch).
+					list.Row().Wrap().FillWidth().Gap(4).AlignItems(ui.Stretch).
 						FocusGroup(ui.Horizontal).Orientation(ui.Horizontal)
 				}
 				listEl = list
@@ -195,7 +200,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				if vertical {
 					underlay.Column().Top(0).Bottom(0).Start(0).End(16).Gap(3)
 				} else {
-					underlay.Wrap().Top(4).Bottom(4).Start(4).End(4).Gap(3).AlignItems(ui.Stretch)
+					underlay.Wrap().Top(0).Bottom(12).Start(0).End(0).Gap(4).AlignItems(ui.Stretch)
 				}
 				underlay.Children(func() {
 					for i, item := range items {
@@ -243,25 +248,14 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	})
 }
 
-func subNavHorizontalDeckColors(t *ui.Theme) (fill, edge ui.Color) {
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		return t.Background, t.Border.Alpha(.72)
-	}
-	if t.Dark {
-		return theme.PaletteFor(t).Inset, t.Border.Alpha(.50)
-	}
-	return t.Surface.Mix(t.Background, .24), t.Border.Alpha(.50)
-}
-
 func styleSubNavGeometry(el ui.Element, vertical bool) ui.Element {
 	el.AlignItems(ui.Center).MinWidth(0)
 	if vertical {
 		el.FillWidth().MinHeight(34).Padding(7, 10).PaddingStart(12).Gap(8).Radius(8).Justify(ui.Start)
 	} else {
-		// Concentric with the 10-DIP deck and 4-DIP padding (10 - 4 = 6).
 		// Cap horizontal pill width to 100% of the strip so long labels ellipsize
 		// cleanly instead of overflowing narrow containers.
-		el.Shrink(1).MaxWidthPercent(100).MinHeight(30).Padding(5, 11).Gap(6.5).Radius(6)
+		el.Shrink(1).MaxWidthPercent(100).MinHeight(32).Padding(6, 11).Gap(6.5).Radius(8)
 	}
 	return el
 }
@@ -269,26 +263,25 @@ func styleSubNavGeometry(el ui.Element, vertical bool) ui.Element {
 func renderSubNavActivePill(c *ui.Context, owner *subNavLocal, vertical, rtl, reduced bool) {
 	t := c.Theme()
 	black := theme.ModeOf(t) == theme.AppearanceBlack
-	radius := float32(6)
-	if vertical {
-		radius = 8
-	}
+	const radius float32 = 8
 
 	var face, edge ui.Color
 	switch {
+	case black && vertical:
+		// Align vertical rail with Mila UI's pure-black sidebar grammar:
+		// zero resting border box, relying solely on the gliding leading bar.
+		face = ui.Transparent
+		edge = ui.Transparent
 	case black:
 		face = t.Background
 		edge = t.Focus
-		if vertical {
-			edge = t.Border.Alpha(.88)
-		}
 	case t.Dark:
 		if vertical {
 			face = t.Surface.Mix(t.SurfaceHover, .28)
 			edge = t.Border.Alpha(.60)
 		} else {
-			face = t.SurfaceHover.Mix(t.Surface, .42)
-			edge = t.Border.Mix(t.Text, .10).Alpha(.72)
+			face = t.Surface.Mix(t.SurfaceHover, .42)
+			edge = t.Border.Mix(t.Text, .10).Alpha(.68)
 		}
 	default:
 		if vertical {
@@ -301,8 +294,11 @@ func renderSubNavActivePill(c *ui.Context, owner *subNavLocal, vertical, rtl, re
 	}
 
 	pill := ui.Box(c.Key("active-pill")).Absolute().Top(0).Right(0).Bottom(0).Left(0).
-		Radius(radius).Background(face).Border(1, edge).
+		Radius(radius).Background(face).
 		AccessHidden(true).HitTest(passThroughHitTest)
+	if edge.A != 0 {
+		pill.Border(1, edge)
+	}
 
 	if !black {
 		if t.Dark {
@@ -325,9 +321,13 @@ func renderSubNavActivePill(c *ui.Context, owner *subNavLocal, vertical, rtl, re
 		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			barH := min(float32(16), max(float32(10), r.H-16))
 			y := r.Y + (r.H-barH)/2
-			x := r.X + 3
+			inset := float32(3)
+			if black {
+				inset = 2
+			}
+			x := r.X + inset
 			if rtl {
-				x = r.X + r.W - 5.5
+				x = r.X + r.W - inset - 2.5
 			}
 			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, barInk, 1.25)
 		})
@@ -354,29 +354,28 @@ func styleSubNavTab(c *ui.Context, tab ui.Element, item SubNavItem, active, vert
 		tab.Cursor(ui.CursorPointer)
 	}
 
-	if !item.Disabled && !active {
+	if !item.Disabled {
 		if black {
-			if tab.Pressed() {
-				tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					radius := float32(6)
-					if vertical {
-						radius = 8
-					}
-					p.Stroke(r, t.Text, radius, 1)
-				})
-			} else if tab.Hovered() {
-				tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					radius := float32(6)
-					if vertical {
-						radius = 8
-					}
-					p.Stroke(r, t.Border.Alpha(.78), radius, 1)
-				})
+			// On OLED black, horizontal active tabs keep a static focus ring,
+			// whereas inactive tabs and vertical tabs (no resting box) reveal
+			// a crisp perimeter on hover/press.
+			if vertical || !active {
+				if tab.Pressed() {
+					tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						p.Stroke(r, t.Focus, 8, 1)
+					})
+				} else if tab.Hovered() {
+					tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						p.Stroke(r, t.Border.Alpha(.65), 8, 1)
+					})
+				}
 			}
-		} else if tab.Pressed() {
-			tab.Background(t.Text.Alpha(.065))
-		} else if tab.Hovered() {
-			tab.Background(t.Text.Alpha(.038))
+		} else if !active {
+			if tab.Pressed() {
+				tab.Background(t.Text.Alpha(.072))
+			} else if tab.Hovered() {
+				tab.Background(t.Text.Alpha(.042))
+			}
 		}
 	}
 
@@ -400,6 +399,7 @@ func styleSubNavTab(c *ui.Context, tab ui.Element, item SubNavItem, active, vert
 
 func renderSubNavTabContent(c *ui.Context, item SubNavItem, active, vertical, mirror bool) {
 	t := c.Theme()
+	p := theme.PaletteFor(t)
 	black := theme.ModeOf(t) == theme.AppearanceBlack
 	ink := t.TextMuted
 	weight := 500
@@ -436,22 +436,29 @@ func renderSubNavTabContent(c *ui.Context, item SubNavItem, active, vertical, mi
 		}
 	}
 	if item.Badge != "" {
-		badge := ui.Row(c.Key("badge")).Shrink(0).Padding(1, 5.5).Radius(999).AlignItems(ui.Center)
+		badge := ui.Row(c.Key("badge")).Shrink(0).AlignItems(ui.Center)
+		badgeInk := t.TextMuted
 		if black {
-			badge.Border(1, t.Border.Alpha(.65))
+			// Render tab counts as clean unboxed tabular numerals on OLED black.
+			badge.Padding(0, 2)
+			if active {
+				badgeInk = p.Secondary
+			} else {
+				badgeInk = t.TextMuted.Alpha(.85)
+			}
 		} else {
 			badgeBg := t.Text.Alpha(.06)
 			if active {
 				badgeBg = t.Text.Alpha(.08)
 			}
-			badge.Background(badgeBg)
+			badge.Padding(1, 5.5).Radius(999).Background(badgeBg)
 		}
 		if mirror {
 			badge.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
 		}
 		badge.Children(func() {
 			txt := ui.Text(c, item.Badge).FontSize(10.5).FontWeight(500).FontFeatures("tnum").
-				TextColor(t.TextMuted).SingleLine()
+				TextColor(badgeInk).SingleLine()
 			if mirror {
 				txt.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
 			}

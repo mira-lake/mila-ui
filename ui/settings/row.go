@@ -223,33 +223,33 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 					Disabled(o.Disabled).Children(func() {
 					if o.Value != "" {
 						accent := modifiedAccent(t)
-						valBg, valEdge, valInk := t.Text.Alpha(.048), ui.Transparent, p.Secondary
+						valBg, valInk := t.Text.Alpha(.048), p.Secondary
+						padH := float32(7)
 						switch {
 						case o.Disabled:
 							valBg = t.Text.Alpha(.03)
 							valInk = t.TextMuted.Alpha(.55)
 							if black {
 								valBg = ui.Transparent
-								valEdge = t.Border.Alpha(.45)
+								valInk = t.TextMuted.Alpha(.48)
+								padH = 0
 							}
 						case black && o.Modified:
-							valBg = t.Background
-							valEdge = t.Focus
+							// On OLED black, render passive readouts as crisp
+							// unboxed tabular typography so they never mimic inputs.
+							valBg = ui.Transparent
 							valInk = t.Text
+							padH = 0
 						case black:
-							valBg = t.Background
-							valEdge = t.Border.Alpha(.65)
-							valInk = t.TextMuted
+							valBg = ui.Transparent
+							valInk = p.Secondary
+							padH = 0
 						case o.Modified:
 							valBg = accent.Alpha(.12)
 							valInk = accent
 						}
-						pill := ui.Row(c.Key("value-pill")).Shrink(0).Padding(2, 7).Radius(6).AlignItems(ui.Center).
-							Background(valBg)
-						if valEdge.A != 0 {
-							pill.Border(1, valEdge)
-						}
-						pill.Children(func() {
+						ui.Row(c.Key("value-pill")).Shrink(0).Padding(2, padH).Radius(6).AlignItems(ui.Center).
+							Background(valBg).Children(func() {
 							ui.Text(c, o.Value).FontSize(theme.FontCaption).FontWeight(600).
 								FontFeatures("tnum").TextColor(valInk).SingleLine()
 						})
@@ -361,6 +361,31 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 			}
 			if !o.Disabled {
 				trigger.Cursor(ui.CursorPointer)
+				if black && !o.Modified && trigger.Hovered() {
+					// On OLED black, give interactive disclosure rows a subtle
+					// leading hover bar (matching ToolCall headers) without
+					// painting gray fills or clashing with the modified gutter.
+					hoverInk := t.TextMuted.Alpha(.72)
+					trigger.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						insetY := min(pv, r.H*0.24)
+						h := max(float32(0), r.H-insetY*2)
+						if h <= 0 {
+							return
+						}
+						x := r.X + 1.5
+						if rtl {
+							x = r.X + r.W - 3
+						}
+						if surface == SurfaceFlat {
+							if rtl {
+								x = r.X + r.W - 1.5
+							} else {
+								x = r.X
+							}
+						}
+						p.Fill(ui.Rect{X: x, Y: r.Y + insetY, W: 1.5, H: h}, hoverInk, .75)
+					})
+				}
 			}
 			trigger.Children(func() {
 				// Top line: [Leading + Title (+ invisible reset spacer if Modified)] ... [Summary + Chevron].
@@ -422,7 +447,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 				Padding(12, 0, 14).PaddingStart(phStart + 14).PaddingEnd(phEnd)
 			railInk := t.Border.Alpha(.56)
 			if black {
-				railInk = t.Border.Alpha(.72)
+				railInk = t.Border.Alpha(.48)
 			}
 			if surface == SurfaceGrouped {
 				if black {
@@ -434,7 +459,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 				}
 				seamInk := t.Border.Alpha(.42)
 				if black {
-					seamInk = t.Border.Alpha(.62)
+					seamInk = t.Border.Alpha(.38)
 				}
 				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					// Full-bleed top seam aligns cleanly with the recessed band edges.
@@ -507,8 +532,12 @@ func renderTitleLine(c *ui.Context, title, badge string, modified bool, resetLab
 			}
 		}
 		if badge != "" {
+			badgeEdge := t.Border.Alpha(.50)
+			if theme.ModeOf(t) == theme.AppearanceBlack {
+				badgeEdge = t.Border.Alpha(.40)
+			}
 			ui.Row(c.Key("badge")).Shrink(0).MaxWidth(96).Padding(1, 6).Radius(4).
-				Background(t.Surface).Border(1, t.Border.Alpha(.50)).Children(func() {
+				Background(t.Surface).Border(1, badgeEdge).Children(func() {
 				ui.Text(c, badge).FontSize(11).FontWeight(500).TextColor(t.TextMuted).
 					MinWidth(0).SingleLine().Ellipsis("…")
 			})
@@ -590,13 +619,15 @@ func renderInlineReset(c *ui.Context, title, resetLabel string, onReset func(), 
 	case disabled:
 		ink = t.TextMuted.Alpha(.42)
 	case black:
+		// Stay borderless at rest on OLED black so multiple modified rows never
+		// form noisy wireframe boxes; reveal subtle perimeter on row hover and
+		// crisp focus stroke on direct pointer/keyboard focus.
 		ink = t.TextMuted
-		edge = t.Border.Alpha(.65)
 		if btn.Pressed() || btn.Hovered() || btn.Focused() {
 			edge = t.Focus
 			ink = t.Text
 		} else if rowActive {
-			edge = t.Border.Alpha(.85)
+			edge = t.Border.Alpha(.48)
 			ink = t.Text
 		}
 	case btn.Pressed():
@@ -613,7 +644,9 @@ func renderInlineReset(c *ui.Context, title, resetLabel string, onReset func(), 
 	}
 	btn.Background(bg)
 	if edge.A != 0 {
-		btn.Border(1, edge)
+		btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Stroke(r, edge, 5, 1)
+		})
 	}
 	btn.OnClick(onReset).Children(func() {
 		ui.Icon(c, icons.RotateCcw()).Size(11, 11).Shrink(0).TextColor(ink).AccessHidden(true)

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
@@ -769,16 +770,30 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 							Size(22, 22).Radius(11).Center().Cursor(ui.CursorPointer).Disabled(!s.globalEnabled)
 						dim := eff <= 0
 						tinted := card.ToolIconTint(t, tone, eff)
+						black := theme.ModeOf(t) == theme.AppearanceBlack
 						if selected {
 							ring := t.TextMuted.Alpha(.65)
 							bg := t.Text.Alpha(.07)
+							if black {
+								ring = t.Focus
+								bg = t.Background
+							}
 							if tinted.A != 0 && !dim {
 								ring = tinted.Alpha(.88)
-								bg = tinted.Alpha(.15)
+								if black {
+									ring = tinted.Alpha(.92)
+									bg = t.Background
+								} else {
+									bg = tinted.Alpha(.15)
+								}
 							}
 							btn.Border(1.5, ring).Background(bg)
 						} else if btn.Hovered() {
-							btn.Background(t.Text.Alpha(.06))
+							if black {
+								btn.Border(1, t.Border.Alpha(.72))
+							} else {
+								btn.Background(t.Text.Alpha(.06))
+							}
 						}
 						btn.OnClick(func() {
 							s.tones[idx] = tone

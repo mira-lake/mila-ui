@@ -57,9 +57,9 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 	black := theme.ModeOf(t) == theme.AppearanceBlack
 	col := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
 	if o.Divider {
-		divEdge := t.Border.Alpha(.48)
+		divEdge := t.Border.Alpha(.46)
 		if black {
-			divEdge = t.Border.Alpha(.68)
+			divEdge = t.Border.Alpha(.38)
 		}
 		col.Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(divEdge)
 	}
@@ -78,7 +78,7 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 					ctxEdge := t.Border.Alpha(.54)
 					if black {
 						ctxBg = t.Background
-						ctxEdge = t.Border.Alpha(.75)
+						ctxEdge = t.Border.Alpha(.38)
 					} else if t.Dark {
 						ctxBg = t.Surface
 						ctxEdge = t.Border.Alpha(.54)
@@ -186,9 +186,9 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 		switch {
 		case black:
 			surface = t.Background
-			edge = t.Border.Alpha(.78)
+			edge = t.Border.Alpha(.64)
 			if elevated {
-				edge = t.Border
+				edge = t.Border.Alpha(.92)
 			}
 		case t.Dark:
 			surface = t.Background.Mix(t.Surface, .82)
@@ -281,11 +281,13 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 			elevated := scrollState.Y > 2
 			// Match body-scroll's 2-DIP horizontal inset so the pinned stage card
 			// and settings cards below share laser-aligned outer edges and never
-			// step inward on pin/unpin.
-			ui.Column(c.Key("pinned-slot")).FillWidth().MinWidth(0).Shrink(0).Padding(0, 2, 0).ZIndex(1).Children(func() {
+			// step inward on pin/unpin. The 8-DIP bottom cushion keeps scrolled
+			// rows cleanly clear of the stage card's rounded bottom edge (8 + 8 = 16
+			// DIP resting gap).
+			ui.Column(c.Key("pinned-slot")).FillWidth().MinWidth(0).Shrink(0).Padding(0, 2, 8).ZIndex(1).Children(func() {
 				renderStageCard(elevated)
 			})
-			bodyScroll := ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(16, 2, 16).Gap(gap).
+			bodyScroll := ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(8, 2, 16).Gap(gap).
 				TrackScroll(scrollState)
 			if elevated {
 				fadeBg := t.Background
@@ -296,7 +298,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 							From:  fadeBg,
 							To:    fadeBg.Alpha(0),
 							Angle: 180,
-							Start: 0.15,
+							Start: 0.22,
 						}, 0)
 					}
 				})
@@ -361,10 +363,10 @@ func renderPinToggle(c *ui.Context, handle *ui.Handle, wantsPin, pinned bool, pi
 			edge = t.Focus
 			ink = t.Text
 		} else if btn.Hovered() {
-			edge = t.TextMuted
+			edge = t.Border.Alpha(.88)
 			ink = t.Text
 		} else {
-			edge = t.Border.Alpha(.72)
+			edge = t.Border.Alpha(.48)
 		}
 	case pinned:
 		bg = accent.Alpha(.12)

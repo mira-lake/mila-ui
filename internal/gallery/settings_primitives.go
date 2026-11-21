@@ -353,7 +353,6 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 			Title:       text("settingsDemoProviderTitle"),
 			Context:     text("settingsDemoProviderContext"),
 			Description: text("settingsDemoProviderDesc"),
-			Divider:     true,
 		})
 
 		settings.SubNavLayout(c.Key("subnav"), &d.activeTab, items, settings.SubNavOptions{
@@ -464,10 +463,13 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 		}
 		borderColor := t.Border.Alpha(.62)
 		if black {
-			borderColor = t.Border.Alpha(.78)
+			borderColor = t.Border.Alpha(.46)
 		}
 		if d.highContrast {
 			borderColor = t.Text.Alpha(.52)
+			if black {
+				borderColor = t.Focus
+			}
 		}
 		card := ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 14).Gap(6).Radius(8).
 			Background(cardBg).Border(1, borderColor)
@@ -482,7 +484,13 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 				}
 				ui.Text(c, title).FontSize(fontSize).FontWeight(500).TextColor(t.Text).
 					Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				ui.Row(c).Shrink(0).Padding(1.5, 6).Radius(5).Background(t.Text.Alpha(.05)).AlignItems(ui.Center).Children(func() {
+				scaleChipBg := t.Text.Alpha(.05)
+				scaleChipPadH := float32(6)
+				if black {
+					scaleChipBg = ui.Transparent
+					scaleChipPadH = 0
+				}
+				ui.Row(c).Shrink(0).Padding(1.5, scaleChipPadH).Radius(5).Background(scaleChipBg).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(d.fontScale)))).
 						FontSize(11).FontWeight(600).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
 				})
@@ -564,7 +572,7 @@ func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
 	shellEdge := t.Border.Alpha(.62)
 	if black {
 		shellBg = t.Background
-		shellEdge = t.Border.Alpha(.78)
+		shellEdge = t.Border.Alpha(.62)
 	} else if t.Dark {
 		shellBg = t.Background.Mix(t.Surface, .86)
 	}
@@ -587,7 +595,7 @@ func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
 				pillEdge := t.Border.Alpha(.48)
 				if black {
 					pillBg = t.Background
-					pillEdge = t.Border.Alpha(.78)
+					pillEdge = t.Border.Alpha(.46)
 				}
 				ui.Row(c).Shrink(0).Padding(2, 8).Radius(6).Background(pillBg).Border(1, pillEdge).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "Pro").FontSize(12).FontWeight(600).TextColor(t.Text).SingleLine()

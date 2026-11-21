@@ -119,7 +119,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 		} else {
 			flatEdge := t.Border.Alpha(.48)
 			if black {
-				flatEdge = t.Border.Alpha(.68)
+				flatEdge = t.Border.Alpha(.38)
 			}
 			container.BorderWidth(1, 0, 0, 0).BorderColor(flatEdge)
 		}
@@ -143,7 +143,7 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 			t := c.Theme()
 			edge := t.Border.Alpha(.42)
 			if theme.ModeOf(t) == theme.AppearanceBlack {
-				edge = t.Border.Alpha(.55)
+				edge = t.Border.Alpha(.38)
 			} else if !t.Dark {
 				edge = t.Border.Alpha(.48)
 			}
@@ -224,6 +224,7 @@ func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element 
 
 func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func()) {
 	t := c.Theme()
+	p := theme.PaletteFor(t)
 	black := theme.ModeOf(t) == theme.AppearanceBlack
 	accent := modifiedAccent(t)
 	btn := ui.ButtonBase(c).Height(22).Padding(0, 7).Gap(4).Radius(6).
@@ -237,10 +238,14 @@ func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func
 	case disabled:
 		ink = t.TextMuted.Alpha(.42)
 	case black:
-		ink = t.TextMuted
-		edge = t.Border.Alpha(.72)
-		if btn.Pressed() || btn.Hovered() || btn.Focused() {
+		// Keep section reset borderless at rest on OLED black so it harmonizes
+		// with quiet page actions and reveals a crisp perimeter on hover/focus.
+		ink = p.Secondary
+		if btn.Pressed() || btn.Focused() {
 			edge = t.Focus
+			ink = t.Text
+		} else if btn.Hovered() {
+			edge = t.Border.Alpha(.72)
 			ink = t.Text
 		}
 	case btn.Pressed():
@@ -256,7 +261,9 @@ func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func
 	}
 	btn.Background(bg)
 	if edge.A != 0 {
-		btn.Border(1, edge)
+		btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Stroke(r, edge, 6, 1)
+		})
 	}
 	btn.OnClick(onReset).Children(func() {
 		ui.Icon(c, icons.RotateCcw()).Size(11.5, 11.5).Shrink(0).TextColor(ink).AccessHidden(true)
@@ -266,7 +273,7 @@ func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func
 
 func groupedSurfaceColors(t *ui.Theme) (fill, edge ui.Color) {
 	if theme.ModeOf(t) == theme.AppearanceBlack {
-		return t.Background, t.Border.Alpha(.78)
+		return t.Background, t.Border.Alpha(.62)
 	}
 	if t.Dark {
 		return t.Background.Mix(t.Surface, .86), t.Border.Alpha(.62)
