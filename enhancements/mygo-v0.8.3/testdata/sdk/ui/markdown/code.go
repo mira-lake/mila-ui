@@ -29,14 +29,13 @@ func (b *CodeBlockView) Code() string { return b.st.doc.Lines(b.Index) }
 // codeState is what a view keeps of a code block: the tokens of its lines
 // and the spans of its chunks of lines, to highlight only what changed.
 type codeState struct {
-	lang     string
-	tok      editor.Tokenizer
-	lines    []string
-	ends     []uint64
-	toks     [][]editor.Token
-	chunks   []codeChunk
-	copiedAt time.Time
-	seen     bool
+	lang   string
+	tok    editor.Tokenizer
+	lines  []string
+	ends   []uint64
+	toks   [][]editor.Token
+	chunks []codeChunk
+	seen   bool
 }
 
 // codeChunk is chunkLines lines of a code block, laid out as one text, so
@@ -111,32 +110,66 @@ var (
 	checkIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>`))
 )
 
-// CopyButton builds a button copying the block's code, which shows that
-// it did for two seconds, and waits for a block being written to close.
+// The copy icon owns the receipt. A custom header can drop the button while
+// keeping Body in its old layout slot. Keep the caller's key on the button.
+type codeCopyKey struct {
+	generation uint64
+	start, end int
+	open       bool
+}
+
+type codeCopyReceipt struct {
+	done, failed bool
+	until        time.Time
+}
+
+// CopyButton builds a button copying the block's code once the block closes.
+// It shows the platform result for two seconds and allows retry after refusal.
 func (b *CodeBlockView) CopyButton(c *ui.Context) ui.Element {
 	st := b.st
 	th := &st.th
-	cs := st.codeState(b.Index)
-	copied := !cs.copiedAt.IsZero() && c.Now().Sub(cs.copiedAt) < 2*time.Second
 	tx := l10n.In(c.Locale())
 	btn := ui.ButtonBase(c).Padding(th.em(0.2), th.em(0.45)).Radius(5).Gap(th.em(0.3)).Label(tx.CopyCode()).Disabled(b.Open)
 	if btn.Hovered() && !b.Open {
 		btn.Background(th.Text.Alpha(0.08))
 	}
 	btn.Children(func() {
-		icon, label := copyIcon, tx.Copy()
-		if copied {
-			icon, label = checkIcon, tx.Copied()
-		}
+		block := st.doc.Block(b.Index)
+		key := codeCopyKey{st.generation, block.Start, block.End, b.Open}
 		size := th.em(0.95)
-		ui.Icon(c, icon).Size(size, size).TextColor(th.Muted)
+		glyph := ui.Box(c.Key(key)).Size(size, size)
+		active := ui.Local(glyph, "receipt", func() *codeCopyReceipt { return nil })
+		r := *active
+		if btn.Clicked() && (r == nil || r.done) {
+			r = &codeCopyReceipt{}
+			*active = r
+			c.WriteClipboardThen(b.Code(), func(err error) {
+				r.failed, r.done = err != nil, true
+			})
+		}
+		icon, label := copyIcon, tx.Copy()
+		if r != nil && !r.done {
+			btn.Busy(true).AccessDisabled(true)
+		}
+		if r != nil && r.done {
+			now := c.Now()
+			if r.until.IsZero() {
+				r.until = now.Add(2 * time.Second)
+			}
+			if now.Before(r.until) {
+				c.After(r.until.Sub(now))
+				if r.failed {
+					label = tx.CopyFailed()
+				} else {
+					icon, label = checkIcon, tx.Copied()
+				}
+			} else {
+				*active = nil
+			}
+		}
+		glyph.Children(func() { ui.Icon(c, icon).Size(size, size).TextColor(th.Muted) })
 		ui.Text(c, label).FontSize(th.em(0.8)).TextColor(th.Muted)
 	})
-	if btn.Clicked() {
-		c.WriteClipboard(b.Code())
-		cs.copiedAt = c.Now()
-		c.After(2 * time.Second)
-	}
 	return btn
 }
 

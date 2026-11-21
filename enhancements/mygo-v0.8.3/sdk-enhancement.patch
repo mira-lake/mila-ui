@@ -1,3 +1,81 @@
+--- a/internal/l10n/catalog_gen.go
++++ b/internal/l10n/catalog_gen.go
+@@ -1992,6 +1992,22 @@
+ 	return Catalog.Format(msgs.locale, "copied", nil)
+ }
+ 
++// CopyFailed says "Copy failed"
++// in the language the app shows.
++//
++// What the Markdown code block's copy button says when the clipboard
++// refuses the write.
++func CopyFailed() string { return In(i18n.Locale()).CopyFailed() }
++
++// CopyFailed says "Copy failed"
++// in the language of msgs.
++//
++// What the Markdown code block's copy button says when the clipboard
++// refuses the write.
++func (msgs Messages) CopyFailed() string {
++	return Catalog.Format(msgs.locale, "copyFailed", nil)
++}
++
+ // CopyAsMarkdown says "Copy as Markdown"
+ // in the language the app shows.
+ //
+--- a/internal/l10n/en.json
++++ b/internal/l10n/en.json
+@@ -624,6 +624,10 @@
+   "@copied": {
+     "description": "What the copy button of a code block of Markdown says once it copied the code."
+   },
++  "copyFailed": "Copy failed",
++  "@copyFailed": {
++    "description": "What the Markdown code block's copy button says when the clipboard refuses the write."
++  },
+   "copyAsMarkdown": "Copy as Markdown",
+   "@copyAsMarkdown": {
+     "description": "An item of the menu of a view of Markdown."
+--- a/internal/l10n/messages/en.json
++++ b/internal/l10n/messages/en.json
+@@ -135,6 +135,7 @@
+   "richText": "Rich text",
+   "copyCode": "Copy code",
+   "copied": "Copied",
++  "copyFailed": "Copy failed",
+   "copyAsMarkdown": "Copy as Markdown",
+   "image": "Image",
+   "menuSpeech": "Speech",
+--- a/locales/ja/ja.json
++++ b/locales/ja/ja.json
+@@ -136,6 +136,7 @@
+   "richText": "リッチテキスト",
+   "copyCode": "コードをコピー",
+   "copied": "コピーしました",
++  "copyFailed": "コピーに失敗しました",
+   "copyAsMarkdown": "Markdownとしてコピー",
+   "image": "画像",
+   "menuSpeech": "スピーチ",
+--- a/locales/zh-Hans/zh-Hans.json
++++ b/locales/zh-Hans/zh-Hans.json
+@@ -136,6 +136,7 @@
+   "richText": "富文本",
+   "copyCode": "复制代码",
+   "copied": "已复制",
++  "copyFailed": "复制失败",
+   "copyAsMarkdown": "复制为 Markdown",
+   "image": "图像",
+   "menuSpeech": "语音",
+--- a/locales/zh-Hant/zh-Hant.json
++++ b/locales/zh-Hant/zh-Hant.json
+@@ -136,6 +136,7 @@
+   "richText": "格式化文字",
+   "copyCode": "複製程式碼",
+   "copied": "已複製",
++  "copyFailed": "複製失敗",
+   "copyAsMarkdown": "複製為 Markdown",
+   "image": "影像",
+   "menuSpeech": "語音",
 --- /dev/null
 +++ b/ui/afterlayout.go
 @@ -0,0 +1,12 @@
@@ -39,6 +117,37 @@
 +	if tt.FramePending() {
 +		t.Fatal("callback itself requested frames")
 +	}
++}
+--- /dev/null
++++ b/ui/clipboard_probe_test.go
+@@ -0,0 +1,28 @@
++package ui
++
++// ClipboardProbe counts both text write paths and lets external widget tests
++// deliver the headless platform's actual receipts in a chosen order.
++type ClipboardProbe struct {
++	host
++	Writes  int
++	Replies []func()
++}
++
++// ProbeClipboard wraps the Tester host while keeping its real writes and errors.
++func ProbeClipboard(t *Tester) *ClipboardProbe {
++	p := &ClipboardProbe{host: t.rt.host}
++	t.rt.host = p
++	return p
++}
++
++func (p *ClipboardProbe) writeClipboard(text string) {
++	p.Writes++
++	p.host.writeClipboard(text)
++}
++
++func (p *ClipboardProbe) writeClipboardThen(text string, done func(error)) {
++	p.Writes++
++	p.host.writeClipboardThen(text, func(err error) {
++		p.Replies = append(p.Replies, func() { done(err) })
++	})
 +}
 --- a/ui/element.go
 +++ b/ui/element.go
@@ -580,7 +689,110 @@
  		link(ch)
 --- a/ui/markdown/code.go
 +++ b/ui/markdown/code.go
-@@ -169,7 +169,7 @@
+@@ -29,14 +29,13 @@
+ // codeState is what a view keeps of a code block: the tokens of its lines
+ // and the spans of its chunks of lines, to highlight only what changed.
+ type codeState struct {
+-	lang     string
+-	tok      editor.Tokenizer
+-	lines    []string
+-	ends     []uint64
+-	toks     [][]editor.Token
+-	chunks   []codeChunk
+-	copiedAt time.Time
+-	seen     bool
++	lang   string
++	tok    editor.Tokenizer
++	lines  []string
++	ends   []uint64
++	toks   [][]editor.Token
++	chunks []codeChunk
++	seen   bool
+ }
+ 
+ // codeChunk is chunkLines lines of a code block, laid out as one text, so
+@@ -111,32 +110,66 @@
+ 	checkIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>`))
+ )
+ 
+-// CopyButton builds a button copying the block's code, which shows that
+-// it did for two seconds, and waits for a block being written to close.
++// The copy icon owns the receipt. A custom header can drop the button while
++// keeping Body in its old layout slot. Keep the caller's key on the button.
++type codeCopyKey struct {
++	generation uint64
++	start, end int
++	open       bool
++}
++
++type codeCopyReceipt struct {
++	done, failed bool
++	until        time.Time
++}
++
++// CopyButton builds a button copying the block's code once the block closes.
++// It shows the platform result for two seconds and allows retry after refusal.
+ func (b *CodeBlockView) CopyButton(c *ui.Context) ui.Element {
+ 	st := b.st
+ 	th := &st.th
+-	cs := st.codeState(b.Index)
+-	copied := !cs.copiedAt.IsZero() && c.Now().Sub(cs.copiedAt) < 2*time.Second
+ 	tx := l10n.In(c.Locale())
+ 	btn := ui.ButtonBase(c).Padding(th.em(0.2), th.em(0.45)).Radius(5).Gap(th.em(0.3)).Label(tx.CopyCode()).Disabled(b.Open)
+ 	if btn.Hovered() && !b.Open {
+ 		btn.Background(th.Text.Alpha(0.08))
+ 	}
+ 	btn.Children(func() {
++		block := st.doc.Block(b.Index)
++		key := codeCopyKey{st.generation, block.Start, block.End, b.Open}
++		size := th.em(0.95)
++		glyph := ui.Box(c.Key(key)).Size(size, size)
++		active := ui.Local(glyph, "receipt", func() *codeCopyReceipt { return nil })
++		r := *active
++		if btn.Clicked() && (r == nil || r.done) {
++			r = &codeCopyReceipt{}
++			*active = r
++			c.WriteClipboardThen(b.Code(), func(err error) {
++				r.failed, r.done = err != nil, true
++			})
++		}
+ 		icon, label := copyIcon, tx.Copy()
+-		if copied {
+-			icon, label = checkIcon, tx.Copied()
+-		}
+-		size := th.em(0.95)
+-		ui.Icon(c, icon).Size(size, size).TextColor(th.Muted)
++		if r != nil && !r.done {
++			btn.Busy(true).AccessDisabled(true)
++		}
++		if r != nil && r.done {
++			now := c.Now()
++			if r.until.IsZero() {
++				r.until = now.Add(2 * time.Second)
++			}
++			if now.Before(r.until) {
++				c.After(r.until.Sub(now))
++				if r.failed {
++					label = tx.CopyFailed()
++				} else {
++					icon, label = checkIcon, tx.Copied()
++				}
++			} else {
++				*active = nil
++			}
++		}
++		glyph.Children(func() { ui.Icon(c, icon).Size(size, size).TextColor(th.Muted) })
+ 		ui.Text(c, label).FontSize(th.em(0.8)).TextColor(th.Muted)
+ 	})
+-	if btn.Clicked() {
+-		c.WriteClipboard(b.Code())
+-		cs.copiedAt = c.Now()
+-		c.After(2 * time.Second)
+-	}
+ 	return btn
+ }
+ 
+@@ -169,7 +202,7 @@
  				if !st.o.WrapCode {
  					el.NoWrap()
  				}
@@ -589,6 +801,71 @@
  			}
  		})
  	})
+--- /dev/null
++++ b/ui/markdown/code_copy_test.go
+@@ -0,0 +1,62 @@
++package markdown_test
++
++import (
++	"errors"
++	"testing"
++	"testing/fstest"
++	"time"
++
++	"github.com/egoist/mygo/i18n"
++	_ "github.com/egoist/mygo/locales/ja"
++	"github.com/egoist/mygo/ui"
++	"github.com/egoist/mygo/ui/markdown"
++)
++
++func TestFenceCopyReceipt(t *testing.T) {
++	host, err := i18n.NewCatalog(fstest.MapFS{
++		"en.json": {Data: []byte(`{}`)},
++		"de.json": {Data: []byte(`{"mygo.copyCode":"Code exportieren","mygo.copy":"Exportieren","mygo.copied":"Exportiert","mygo.copyFailed":"Export fehlgeschlagen"}`)},
++	}, "en")
++	if err != nil {
++		t.Fatal(err)
++	}
++	i18n.Register(host)
++
++	for _, tc := range []struct{ locale, action, idle, failed, copied string }{
++		{"ja", "コードをコピー", "コピー", "コピーに失敗しました", "コピーしました"},
++		{"de", "Code exportieren", "Exportieren", "Export fehlgeschlagen", "Exportiert"},
++		{"zh-Hant", "Copy code", "Copy", "Copy failed", "Copied"}, // pack not linked
++	} {
++		t.Run(tc.locale, func(t *testing.T) {
++			const source = "```go\r\n\twork()  \r\n```\r\n"
++			tt := ui.NewTester(func(c *ui.Context) { markdown.View(c, source, nil) }, 420, 280)
++			tt.SetLocale(tc.locale)
++			tt.SetClipboard("previous")
++			tt.FailClipboard(errors.New("write refused"))
++			if _, ok := tt.Find(tc.idle); !ok {
++				t.Fatalf("missing %q in %q", tc.idle, tt.Texts())
++			}
++			if err := tt.Click(tc.action); err != nil {
++				t.Fatal(err)
++			}
++			if tt.Clipboard() != "previous" || !tt.HasText(tc.failed) || tt.HasText(tc.copied) {
++				t.Fatalf("refusal: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
++			}
++			tt.FailClipboard(nil)
++			if err := tt.Click(tc.action); err != nil {
++				t.Fatal(err)
++			}
++			if tt.Clipboard() != "\twork()  \n" || !tt.HasText(tc.copied) || tt.HasText(tc.failed) {
++				t.Fatalf("retry: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
++			}
++			tt.Advance(1999 * time.Millisecond)
++			if !tt.HasText(tc.copied) {
++				t.Fatal("success expired early")
++			}
++			tt.Advance(time.Millisecond)
++			if _, ok := tt.Find(tc.idle); !ok || tt.HasText(tc.copied) {
++				t.Fatal("feedback did not expire")
++			}
++		})
++	}
++}
 --- /dev/null
 +++ b/ui/markdown/find.go
 @@ -0,0 +1,178 @@
@@ -1563,7 +1840,16 @@
  }
  
  // stateKey keys a view's state among its root's.
-@@ -203,6 +216,9 @@
+@@ -190,6 +203,8 @@
+ 	def   *Theme
+ 	th    Theme
+ 	paras []paraCache
++	// generation changes on source replacement or parser reset, but not on append.
++	generation uint64
+ 	// elems notes, for copying, the block each paragraph's element shows,
+ 	// and, for a code block's, its first line.
+ 	elems  []elemInfo
+@@ -203,6 +218,9 @@
  	notes         map[string]int
  	sb            spanBuilder
  	fade          func(src int) float32
@@ -1573,7 +1859,7 @@
  }
  
  type paraCache struct {
-@@ -241,7 +257,17 @@
+@@ -241,7 +259,17 @@
  	st.theme(c)
  	th := &st.th
  
@@ -1592,7 +1878,16 @@
  	st.doc.SetStreaming(streaming || revealing)
  	if !strings.HasPrefix(src[:shown], st.doc.Source()) {
  		// Another text, not more of it: blocks where blocks were may
-@@ -255,6 +281,9 @@
+@@ -249,12 +277,18 @@
+ 		st.forget()
+ 		documentChanged = true
+ 	}
++	if documentChanged {
++		st.generation++
++	}
+ 	st.doc.Set(src[:shown])
+ 	if o.Anchor != "" && (documentChanged || st.anchor != o.Anchor || st.anchorVersion != o.AnchorVersion) {
+ 		st.scrollTo = st.headingNamed(strings.TrimPrefix(o.Anchor, "#"))
  	}
  	st.anchor, st.anchorVersion = o.Anchor, o.AnchorVersion
  	st.fade = st.reveal.fader(c, o.Reveal)
@@ -1602,7 +1897,7 @@
  
  	root.FontSize(th.FontSize).LineHeight(th.LineHeight).TextColor(th.Text)
  	if th.Font != "" {
-@@ -274,12 +303,22 @@
+@@ -274,12 +308,22 @@
  		}
  	}
  	st.elems = st.elems[:0]
@@ -1626,7 +1921,7 @@
  		c.AnimationFrame()
  	}
  	return root
-@@ -312,8 +351,20 @@
+@@ -312,8 +356,20 @@
  	clear(st.tables)
  }
  
@@ -1649,7 +1944,7 @@
  }
  
  // blocks builds the children of block parent, spaced; tight tells the
-@@ -409,7 +460,7 @@
+@@ -409,7 +465,7 @@
  			return box.Children(func() { st.o.HTML(c, html) })
  		}
  		el := ui.Text(c, html).Font(th.CodeFont).FontSize(th.em(th.CodeSize)).TextColor(th.Muted)
@@ -1658,7 +1953,7 @@
  		return el
  	case parser.MathBlock:
  		tex := strings.TrimRight(d.Lines(i), "\n")
-@@ -420,7 +471,7 @@
+@@ -420,7 +476,7 @@
  		box := ui.ScrollHorizontal(c).AlignSelf(ui.Stretch)
  		return box.Children(func() {
  			el := ui.Text(c, tex).Font(th.CodeFont).FontSize(th.em(th.CodeSize)).TextColor(th.Muted).NoWrap().Margin(0, ui.Auto)
@@ -1667,7 +1962,7 @@
  		})
  	case parser.Quote:
  		if b.Alert != parser.NoAlert {
-@@ -461,7 +512,7 @@
+@@ -461,7 +517,7 @@
  // spans, and the rest of blocks, as a code block's box or a table's
  // lines, by their opacity.
  func (st *viewState) fadeIn(el ui.Element, b *parser.Block) {
@@ -1676,7 +1971,7 @@
  		return
  	}
  	switch b.Kind {
-@@ -490,6 +541,11 @@
+@@ -490,6 +546,11 @@
  	sb := &st.sb
  	sb.block = i
  	sb.fade = st.fade
@@ -1688,7 +1983,7 @@
  	sb.notes = st.noteNumber
  	sb.math = st.o.InlineMath
  	sb.linkIcon = st.o.LinkIcon
-@@ -552,7 +608,7 @@
+@@ -552,7 +613,7 @@
  			}
  		})
  	}
@@ -1697,7 +1992,7 @@
  	return el
  }
  
-@@ -800,3 +856,437 @@
+@@ -800,3 +861,437 @@
  		})
  	}
  }
@@ -2569,6 +2864,83 @@
 +  b.ReportAllocs();b.ResetTimer()
 +  for i:=0;i<b.N;i++ {sb.build(&p,spanStyle{})}
 + })}
++}
+--- /dev/null
++++ b/ui/markdown_clipboard_test.go
+@@ -0,0 +1,74 @@
++package ui_test
++
++import (
++	"errors"
++	"testing"
++	"time"
++
++	"github.com/egoist/mygo/ui"
++	"github.com/egoist/mygo/ui/markdown"
++)
++
++func TestMarkdownClipboardWritesAndLateReply(t *testing.T) {
++	for _, change := range []string{"replace fence", "replace document", "remount button"} {
++		t.Run(change, func(t *testing.T) {
++			source, payload := "```go\none\n```\n", "one\n"
++			shown := true
++			opts := markdown.Options{
++				Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
++				CodeBlock: func(c *ui.Context, b *markdown.CodeBlockView) {
++					if shown {
++						b.CopyButton(c)
++					}
++					b.Body(c)
++				},
++			}
++			tt := ui.NewTester(func(c *ui.Context) { markdown.Stream(c, source, &opts) }, 420, 280)
++			p := ui.ProbeClipboard(tt)
++			click := func() {
++				t.Helper()
++				if err := tt.Click("Copy code"); err != nil {
++					t.Fatal(err)
++				}
++			}
++			tt.SetClipboard("previous")
++			tt.FailClipboard(errors.New("write refused"))
++			click()
++			source += "\nappended prose\n"
++			tt.Frame()
++			click() // the closed fence still owns its pending write
++			tt.Advance(3 * time.Second)
++			if p.Writes != 1 || len(p.Replies) != 1 || tt.Clipboard() != "previous" || tt.HasText("Copied") || tt.HasText("Copy failed") {
++				t.Fatalf("pending: %d writes, %d replies, %q, %q", p.Writes, len(p.Replies), tt.Clipboard(), tt.Texts())
++			}
++
++			switch change {
++			case "replace fence":
++				source, payload = "```go\ntwo\n```\n", "two\n"
++			case "replace document":
++				source = "```go\none\n```\n\nother prose\n"
++			case "remount button":
++				shown = false
++				tt.Frame()
++				if _, ok := tt.Find("Copy code"); ok || !tt.HasText("one") {
++					t.Fatal("expected only the fence body to remain")
++				}
++				shown = true
++			}
++			tt.Frame()
++			tt.FailClipboard(nil)
++			click()
++			if p.Writes != 2 || len(p.Replies) != 2 || tt.Clipboard() != payload || tt.HasText("Copied") {
++				t.Fatalf("replacement: %d writes, %d replies, %q, %q", p.Writes, len(p.Replies), tt.Clipboard(), tt.Texts())
++			}
++			p.Replies[1]()
++			tt.Frame()
++			p.Replies[0]()
++			tt.Frame()
++			if p.Writes != 2 || !tt.HasText("Copied") || tt.HasText("Copy failed") {
++				t.Fatalf("late refusal: %d writes, feedback %q", p.Writes, tt.Texts())
++			}
++			t.Logf("writes=%d, replies=%d, clipboard=%q, feedback=%q", p.Writes, len(p.Replies), tt.Clipboard(), tt.Texts())
++		})
++	}
 +}
 --- a/ui/outline.go
 +++ b/ui/outline.go

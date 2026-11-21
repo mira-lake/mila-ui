@@ -5,6 +5,42 @@
   "files": [
     {
       "kind": "sdk-derived",
+      "path": "internal/l10n/catalog_gen.go",
+      "before": "ebabae007e4d49233e405391b44aeda08952b73fec46d6edcf16232a384b8159",
+      "after": "5ae9286cda8dbcb057e80a4242c59e5e49bce2f5fe1bc36519db470bc5aedc94"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "internal/l10n/en.json",
+      "before": "a46117016cf2ca6d0e35444ff376cbba8a9eaa5077a180f27b28ee61576fb00a",
+      "after": "820c553f7e5313c23faf9ea7c39d1be606c4ecabb7243f7bc8905026c692fbd1"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "internal/l10n/messages/en.json",
+      "before": "72b036d0517c2910ae413c85c2a92032d186b593e3d00a069eee9b0b0dbda592",
+      "after": "9975d5dbc97857888bf19b191bdcf7d14e37a2b6c37c2432ab45459557baab2f"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "locales/ja/ja.json",
+      "before": "37e7a2add9cdcc12b2d55ce5a67cd3b5d051d2c08a9f8e9b51bc8fc0982211d3",
+      "after": "99daf3851a57c55dcee6113b569a85c73c3bbe4f98e701965b30b108196e53eb"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "locales/zh-Hans/zh-Hans.json",
+      "before": "2b06ed213e99270fe2a57aa42719e72b6d7a673132d096448e06295451572722",
+      "after": "7ea417df1d6cbd41596df04e57d5446bdbdcaa9f42b9fcfe9aea1b752f30fa69"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "locales/zh-Hant/zh-Hant.json",
+      "before": "fd55ca4afa5a61943517a677fe73390090f128d6f7fdda6da487ef8eb44e87fa",
+      "after": "17baa3f611593cb6a187753fcb96acde27686027f51136867b851981f71dd262"
+    },
+    {
+      "kind": "sdk-derived",
       "path": "ui/afterlayout.go",
       "before": null,
       "after": "1f46248b37fbc3887eb83ab6378d81989b68d069f2c2c992786102794467ea39"
@@ -14,6 +50,12 @@
       "path": "ui/afterlayout_test.go",
       "before": null,
       "after": "57b6a245f98f31fb9ac74ab7956c945e49420b9c334562fd79163a938f407246"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/clipboard_probe_test.go",
+      "before": null,
+      "after": "ddedd2074830cbf7afeb6d68e6a698aebad054b9e053f8aa9d8d627efa485f66"
     },
     {
       "kind": "sdk-derived",
@@ -55,7 +97,13 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/code.go",
       "before": "67012c856c1b18da6e4c6fb3b6fe4878e7b1cdedcee106f7bee0d42e517cbdb3",
-      "after": "10eab7e818963d68c4a44dee433cbf9be688e0f4e6f7cf1d8839b92870348aa6"
+      "after": "048d0d99806773329af7633d7cf256b8178c3af43d469d817449f8b3f09be82c"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/code_copy_test.go",
+      "before": null,
+      "after": "92a60ffcac7fc25f52c44cc67b790c4a550e78f4de3820c9ce70a0a0c92597de"
     },
     {
       "kind": "sdk-derived",
@@ -109,13 +157,19 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/view.go",
       "before": "21cdde4f7a969bfeeba771835f638b45304417eb9cc0bc2e673c2c912563295a",
-      "after": "a4449836379c8919250eacc2c393a0df240e88605dc3ac04a4b712283a04c1ef"
+      "after": "dd86c76a4a189169c0eefb62d423496875fd6f2ac412fadb086339070cdbf0d4"
     },
     {
       "kind": "sdk-derived",
       "path": "ui/markdown/view_test.go",
       "before": "d2221845614c64b72ec49597930c6e9aaecf06581cce5a084e9eafbc4274adff",
       "after": "0567ebe12e2c42a24822782383f221f5dff60874f0e3e1eb23ed3addd2ac0a3e"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown_clipboard_test.go",
+      "before": null,
+      "after": "861dfd082a2d2ea3d624655238327fe63e81eea40f7cd8e82d64e7381cf3bbaa"
     },
     {
       "kind": "sdk-derived",

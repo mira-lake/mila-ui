@@ -203,6 +203,8 @@ type viewState struct {
 	def   *Theme
 	th    Theme
 	paras []paraCache
+	// generation changes on source replacement or parser reset, but not on append.
+	generation uint64
 	// elems notes, for copying, the block each paragraph's element shows,
 	// and, for a code block's, its first line.
 	elems  []elemInfo
@@ -274,6 +276,9 @@ func build(c *ui.Context, src string, o *Options, streaming bool) ui.Element {
 		// show other text.
 		st.forget()
 		documentChanged = true
+	}
+	if documentChanged {
+		st.generation++
 	}
 	st.doc.Set(src[:shown])
 	if o.Anchor != "" && (documentChanged || st.anchor != o.Anchor || st.anchorVersion != o.AnchorVersion) {
