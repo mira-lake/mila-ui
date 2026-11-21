@@ -3528,6 +3528,14 @@ func (msgs Messages) CallGroupShort() string {
 	return Catalog.Format(msgs.locale, "callGroupShort", nil)
 }
 
+// CallGroupThoughts returns a localized message.
+func CallGroupThoughts(count string) string { return In(i18n.Locale()).CallGroupThoughts(count) }
+
+// CallGroupThoughts returns a localized message.
+func (msgs Messages) CallGroupThoughts(count string) string {
+	return Catalog.Format(msgs.locale, "callGroupThoughts", map[string]any{"count": count})
+}
+
 // CallHeadAgentDetail returns a localized message.
 func CallHeadAgentDetail() string { return In(i18n.Locale()).CallHeadAgentDetail() }
 

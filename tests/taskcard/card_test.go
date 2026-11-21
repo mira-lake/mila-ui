@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -329,5 +330,74 @@ func TestSentDispatchTraceSettlesAndHonorsReducedMotion(t *testing.T) {
 		if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
 			t.Fatal("dispatch trace continued after delivery")
 		}
+	}
+}
+
+func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
+	renderStyle := func(th *ui.Theme, style card.ToolCallStyle, phase taskcard.Phase) (*ui.Tester, []byte) {
+		var st taskcard.State
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(th)
+			ui.Column(c).Fill().Background(th.Background).Padding(12).Children(func() {
+				taskcard.Card(c, &st, taskcard.Options{
+					ToolName:    "Dispatch",
+					Style:       style,
+					Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
+					Observation: taskcard.Observation{Phase: phase},
+					Actions:     taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) {}},
+				})
+			})
+		}, 420, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		return tt, bytes.Clone(tt.Image().Pix)
+	}
+	dark := ui.DarkTheme()
+	_, quiet := renderStyle(dark, card.ToolCallQuiet, taskcard.Dispatched)
+	_, soft := renderStyle(dark, card.ToolCallSoft, taskcard.Dispatched)
+	_, outlined := renderStyle(dark, card.ToolCallOutlined, taskcard.Dispatched)
+	if bytes.Equal(quiet, soft) || bytes.Equal(quiet, outlined) || bytes.Equal(soft, outlined) {
+		t.Fatal("sent task card styles should produce distinct resting appearances")
+	}
+
+	// Running sent card hides redundant status text while keeping it in the disclosure label.
+	runningTT, _ := renderStyle(dark, card.ToolCallOutlined, taskcard.Running)
+	if _, ok := runningTT.AccessByRole(ui.RoleDisclosure, "Dispatch Audit styling Running"); !ok {
+		t.Fatal("running sent card lost accessible status in disclosure name")
+	}
+	if r, ok := runningTT.Find("Running"); ok && r.W > 16 {
+		t.Fatalf("running sent card should use the spinner alone instead of visible text: %+v", r)
+	}
+
+	// OLED pure-black appearance keeps the resting sent row interior pure black.
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	oledTT, _ := renderStyle(black.Theme, card.ToolCallOutlined, taskcard.Dispatched)
+	if px := oledTT.Image().RGBAAt(200, 26); px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Fatalf("OLED sent card filled resting interior: %v", px)
+	}
+
+	// Caller-level Options.ReduceMotion keeps Running visually distinct from Returned with zero idle frames.
+	renderReduced := func(phase taskcard.Phase) (*ui.Tester, []byte) {
+		var st taskcard.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(dark)
+			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
+				taskcard.Card(c, &st, taskcard.Options{
+					ToolName:     "Dispatch",
+					Style:        card.ToolCallOutlined,
+					ReduceMotion: true,
+					Attempt:      taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
+					Observation:  taskcard.Observation{Phase: phase},
+					Actions:      taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) {}},
+				})
+			})
+		}, 420, 80)
+		return tt, bytes.Clone(tt.Image().Pix)
+	}
+	runReducedTT, runReducedPix := renderReduced(taskcard.Running)
+	_, retReducedPix := renderReduced(taskcard.Returned)
+	if bytes.Equal(runReducedPix, retReducedPix) {
+		t.Fatal("Options.ReduceMotion made Running sent row visually identical to Returned")
+	}
+	if runReducedTT.FramePending() {
+		t.Fatal("Options.ReduceMotion Running sent row kept requesting animation frames")
 	}
 }

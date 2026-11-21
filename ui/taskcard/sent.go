@@ -20,23 +20,93 @@ type dispatchSignal struct {
 
 func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	t, l := c.Theme(), defaults(o.Labels)
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	var expanded *bool
 	if state != nil {
 		expanded = &state.Expanded
 	}
 	open := expanded == nil || *expanded
-	fill, edge := ui.Color{}, t.Border.Alpha(.62)
+	phase := o.Observation.Phase
+	failed := phase == Failed
+	busy := phase == Running && !o.ReduceMotion
+	var fill, edge ui.Color
+	switch o.Style {
+	case card.ToolCallSoft:
+		if t.Dark {
+			fill, edge = t.Text.Alpha(.024), t.Border.Alpha(.26)
+		} else {
+			fill, edge = t.Text.Alpha(.022), t.Border.Alpha(.30)
+		}
+	case card.ToolCallOutlined:
+		if black {
+			edge = t.Border.Alpha(.58)
+		} else if t.Dark {
+			edge = t.Border.Alpha(.42)
+		} else {
+			edge = t.Border.Alpha(.48)
+		}
+	}
+	if busy {
+		if black {
+			edge = t.Border.Alpha(.72)
+		} else if t.Dark {
+			edge = t.Border.Alpha(.54)
+		} else {
+			edge = t.Border.Alpha(.58)
+		}
+	}
 	if open {
 		if t.Dark {
-			fill = t.Surface.Alpha(.42)
+			fill = t.Surface.Alpha(.50)
 		} else {
-			fill = t.Surface.Alpha(.52)
+			fill = t.Surface.Alpha(.64)
 		}
-		edge = t.Border.Alpha(.88)
+		edge = t.Border.Alpha(.84)
+		if black {
+			edge = t.Border
+		}
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(8).Background(fill).Border(1, edge).Role(ui.RoleGroup)
-	if open {
-		shade := float32(.045)
+	if failed {
+		if open {
+			fill = t.Surface.Mix(t.Danger, .06).Alpha(.68)
+			edge = t.Border.Mix(t.Danger, .52)
+		} else {
+			fill = t.Danger.Alpha(.05)
+			edge = t.Border.Mix(t.Danger, .46)
+		}
+		if black {
+			edge = t.Border.Mix(t.Danger, .58)
+		}
+	}
+	if black {
+		fill = t.Background
+	}
+	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(7).Role(ui.RoleGroup)
+	if !open && !failed && !busy && expanded != nil && root.Hovered() {
+		switch o.Style {
+		case card.ToolCallQuiet:
+			if black {
+				edge = t.Border.Alpha(.52)
+			} else {
+				edge = t.Border.Alpha(.38)
+			}
+		case card.ToolCallSoft:
+			if black {
+				edge = t.Border.Alpha(.68)
+			} else {
+				edge = t.Border.Alpha(.46)
+			}
+		case card.ToolCallOutlined:
+			if black {
+				edge = t.Border.Alpha(.80)
+			} else {
+				edge = t.Border.Alpha(.60)
+			}
+		}
+	}
+	root.Background(fill).Border(1, edge)
+	if open && !black {
+		shade := float32(.055)
 		if t.Dark {
 			shade = .14
 		}
@@ -45,29 +115,49 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	if o.MaxWidth > 0 {
 		root.MaxWidth(o.MaxWidth)
 	}
+	detailBg := t.Background.Alpha(.54)
+	if t.Dark {
+		detailBg = t.Background.Alpha(.46)
+	}
+	if black {
+		detailBg = t.Background
+	}
 	return root.Children(func() {
 		row := ui.Row(c.Key("head")).FillWidth().MinWidth(0).AlignItems(ui.Center)
 		if state != nil {
 			state.signal.paint(c, row, o)
 		}
 		row.Children(func() {
-			phase := o.Observation.Phase
-			heading := card.ToolCallOptions{Name: o.ToolName, NameWidth: o.NameWidth, Summary: o.Attempt.Title, Icon: icons.Send(), IconColor: o.IconColor, Status: phaseLabel(o.Observation, l)}
+			heading := card.ToolCallOptions{
+				Name:      o.ToolName,
+				NameWidth: o.NameWidth,
+				Summary:   o.Attempt.Title,
+				Icon:      icons.Send(),
+				IconColor: o.IconColor,
+				Status:    phaseLabel(o.Observation, l),
+			}
 			if o.Attempt.Target != "" {
 				heading.ExpandedSummary = l.To + " " + o.Attempt.Target
 			}
 			switch phase {
-			case Dispatched, Queued:
-				heading.StatusColor = t.TextMuted
+			case Dispatched:
+				heading.StatusIcon = icons.Circle()
+			case Queued:
+				heading.StatusIcon = icons.Clock()
 			case Running:
-				heading.Busy = !o.ReduceMotion
-				heading.StatusColor = t.Focus
+				heading.HideStatusText = true
+				if o.ReduceMotion {
+					heading.StatusIcon = icons.LoaderCircle()
+					heading.StatusColor = t.Focus
+				} else {
+					heading.Busy = true
+				}
 			case Returned:
 				heading.Succeeded = true
 			case Failed:
 				heading.Failed = true
 			case Interrupted:
-				heading.StatusIcon = icons.Pause()
+				heading.StatusIcon = icons.CirclePause()
 			case Canceled:
 				heading.StatusIcon = icons.CircleSlash()
 			default:
@@ -86,21 +176,28 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				})
 			}
 			if o.Attempt.TargetID != "" && o.Actions.Session != "" && o.Actions.OnIntent != nil {
-				ui.Box(c.Key("divider")).Width(1).Height(14).Background(t.Border.Alpha(.55))
-				jump := ui.ButtonBase(c.Key("destination")).Size(32, 30).Shrink(0).Center().Radius(6).Cursor(ui.CursorPointer).
-					FocusRingOffset(-3).Label(o.Actions.Session).Description(o.Attempt.Target).Tooltip(l.To + " " + o.Attempt.Target)
-				ink := t.Focus.Mix(t.TextMuted, .45)
-				if jump.Hovered() || jump.FocusVisible() {
-					jump.Background(t.Focus.Alpha(.09))
-					ink = t.Focus
-				}
-				jump.Children(func() { ui.Icon(c, icons.ArrowUpRight()).Size(15, 15).TextColor(ink).AccessHidden(true) })
-				jump.OnClick(func() {
-					o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: OpenSession})
+				ui.Box(c.Key("divider")).Width(1).Height(12).Background(t.Border.Alpha(.42))
+				ui.Row(c.Key("dest-wrap")).Padding(0, 4, 0, 2).Shrink(0).AlignItems(ui.Center).Children(func() {
+					jump := ui.ButtonBase(c.Key("destination")).Size(26, 26).Shrink(0).Center().Radius(5).Cursor(ui.CursorPointer).
+						FocusRingOffset(-2).Label(o.Actions.Session).Description(o.Attempt.Target).Tooltip(l.To + " " + o.Attempt.Target)
+					ink := t.TextMuted.Mix(t.Text, .18)
+					if jump.Hovered() || jump.FocusVisible() {
+						if black {
+							jump.Border(1, t.Focus)
+						} else {
+							jump.Background(t.Focus.Alpha(.10))
+						}
+						ink = t.Focus
+					}
+					jump.Children(func() { ui.Icon(c, icons.ArrowUpRight()).Size(14, 14).TextColor(ink).AccessHidden(true) })
+					jump.OnClick(func() {
+						o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: OpenSession})
+					})
 				})
 			}
 		})
-		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.44)).Padding(10, 12, 10).Gap(8).Children(func() {
+		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).Background(detailBg).Radius(0, 0, 6, 6).
+			BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.44)).Padding(10, 12, 10).Gap(8).Children(func() {
 			if o.Attempt.Title != "" {
 				ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
 			}

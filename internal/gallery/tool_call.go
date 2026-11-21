@@ -458,6 +458,14 @@ func toolCallOverviewEntry() CatalogEntry {
 	return entry
 }
 
+func toolCallSettingsEntry() CatalogEntry {
+	entry := toolCallEntry(755, "tool-call-icon-colors", "callIconSettingsTitle", func(s *State, c *ui.Context) { s.toolCall.iconSettings.render(c) })
+	entry.sections = func(s *State) []documentSection {
+		return []documentSection{{ID: "invocation", Title: galleryText(s.locale, "callIconSettingsTitle"), HeadingInBody: true, Body: func(c *ui.Context, _ float32) { s.toolCall.iconSettings.render(c) }}}
+	}
+	return entry
+}
+
 func toolCallEntry(index int, id, sectionKey string, body func(*State, *ui.Context)) CatalogEntry {
 	prefix := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", prefix+"_name")

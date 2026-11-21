@@ -93,7 +93,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 		renderToolCallStory(c, &s.toolCall.story, &s.toolCall.iconSettings)
 	})),
 	catalogIdentity("ToolCall-05", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", func(s *State, c *ui.Context) { s.toolCall.effects.render(c, &s.toolCall.iconSettings) })),
-	catalogIdentity("ToolCall-06", "Tool Icon Color Settings", toolCallEntry(755, "tool-call-icon-colors", "callIconSettingsTitle", func(s *State, c *ui.Context) { s.toolCall.iconSettings.render(c) })),
+	catalogIdentity("ToolCall-06", "Tool Icon Color Settings", toolCallSettingsEntry()),
 	catalogIdentity("TodoList-01", "AI Todo Popover", todoCatalogEntry()),
 	catalogIdentity("TaskMonitor-01", "Background Task Monitor", taskmonitorCatalogEntry()),
 	catalogIdentity("TaskChecklist-01", "Task Checklist", checklistCatalogEntry()),

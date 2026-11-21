@@ -4193,6 +4193,7 @@
   "callGroupRequests": "{count} 个请求",
   "callGroupRunning": "{count} 项运行中",
   "callGroupShort": "目录布局回归",
+  "callGroupThoughts": "{count} 条思考",
   "callHeadAgentDetail": "补充条件：保留两个同名条目。",
   "callHeadAgentName": "代理交互",
   "callHeadAgentTarget": "审阅代理 · 补充输入样本",

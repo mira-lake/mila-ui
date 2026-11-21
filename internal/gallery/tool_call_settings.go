@@ -480,8 +480,10 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 					}, radiocard.RadioCardsOptions{
 						Label:        text("callStyleGroupSection"),
 						MinCardWidth: 240,
-						Preview:      renderToolGroupStylePreview,
-						OnChange:     func(string) { s.savePersisted() },
+						Preview: func(c *ui.Context, id string) {
+							renderToolGroupStylePreview(c, id, s.selectedCardStyle())
+						},
+						OnChange: func(string) { s.savePersisted() },
 					})
 				})
 			})
@@ -545,21 +547,32 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 
 func renderToolCardStylePreview(c *ui.Context, id string) {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	var rowFill, rowEdge ui.Color
 	switch id {
 	case "soft":
-		if t.Dark {
+		switch {
+		case black:
+			rowEdge = t.Border.Alpha(.50)
+		case t.Dark:
 			rowFill, rowEdge = t.Text.Alpha(.035), t.Border.Alpha(.38)
-		} else {
+		default:
 			rowFill, rowEdge = t.Text.Alpha(.03), t.Border.Alpha(.42)
 		}
 	case "outlined":
-		rowEdge = t.Border.Alpha(.72)
+		rowEdge = t.Border.Alpha(.54)
+		if black {
+			rowEdge = t.Border.Alpha(.68)
+		}
 	}
 	activeFill := t.Focus.Alpha(.10)
 	activeEdge := t.Focus.Alpha(.52)
 	if !t.Dark {
 		activeFill = t.Focus.Alpha(.08)
+	}
+	if black {
+		activeFill = ui.Color{}
+		activeEdge = t.Focus.Alpha(.72)
 	}
 	miniRow := func(key string, tone card.ToolIconTone, labelW, sumW float32, active bool) {
 		fill, edge := rowFill, rowEdge
@@ -591,36 +604,63 @@ func renderToolCardStylePreview(c *ui.Context, id string) {
 	})
 }
 
-func renderToolGroupStylePreview(c *ui.Context, id string) {
+func renderToolGroupStylePreview(c *ui.Context, id string, cardStyle card.ToolCallStyle) {
 	t := c.Theme()
-	headFill := t.Surface.Alpha(.68)
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	headFill := t.Surface.Alpha(.78)
+	containerFill := t.Background.Mix(t.Surface, .28)
+	railInk := t.Border.Alpha(.58)
+	headDiv := t.Border.Alpha(.64)
 	if t.Dark {
-		headFill = t.Surface.Alpha(.56)
+		headFill = t.Surface.Alpha(.66)
+		containerFill = t.Background.Mix(t.Surface, .22)
+		railInk = t.Border.Alpha(.54)
+		headDiv = t.Border.Alpha(.58)
 	}
-	containerFill := t.Surface.Alpha(.28)
-	if t.Dark {
-		containerFill = t.Surface.Alpha(.22)
+	if black {
+		headFill = t.Background
+		containerFill = t.Background
+		railInk = t.Border.Alpha(.58)
+		headDiv = t.Border.Alpha(.78)
 	}
-	railInk := t.Border.Alpha(.72)
 	headerBar := func(contained bool) {
 		bar := ui.Row(c.Key("head")).FillWidth().Height(18).Padding(0, 7).Gap(5).AlignItems(ui.Center).Background(headFill)
 		if contained {
-			bar.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45))
+			bar.BorderWidth(0, 0, 1, 0).BorderColor(headDiv)
 		} else {
-			bar.Radius(5).Border(1, t.Border.Alpha(.76))
+			bar.Radius(5).Border(1, t.Border.Alpha(.72))
 		}
 		bar.Children(func() {
 			ui.Box(c).Size(5, 5).Radius(2.5).Shrink(0).Background(card.ToolIconTint(t, card.ToolIconThink, .65))
 			ui.Box(c).Width(36).Height(4).Radius(2).Background(t.Text.Alpha(.58))
-			ui.Box(c).Width(18).Height(8).Radius(3).Background(t.Text.Alpha(.08))
+			pill := ui.Box(c).Width(18).Height(8).Radius(3)
+			if black {
+				pill.Border(1, t.Border.Alpha(.58))
+			} else {
+				pill.Background(t.Text.Alpha(.08))
+			}
 			ui.Box(c).Grow(1)
 			ui.Box(c).Size(4, 4).Radius(2).Background(t.TextMuted.Alpha(.52))
 		})
 	}
-	childRow := func(key string, tone card.ToolIconTone, labelW, sumW float32, framed bool) {
+	childRow := func(key string, tone card.ToolIconTone, labelW, sumW float32) {
 		row := ui.Row(c.Key(key)).FillWidth().Height(15).Padding(0, 6).Gap(5).Radius(4).AlignItems(ui.Center)
-		if framed {
-			row.Border(1, t.Border.Alpha(.58))
+		switch cardStyle {
+		case card.ToolCallOutlined:
+			edge := t.Border.Alpha(.48)
+			if black {
+				edge = t.Border.Alpha(.60)
+			}
+			row.Border(1, edge)
+		case card.ToolCallSoft:
+			switch {
+			case black:
+				row.Border(1, t.Border.Alpha(.50))
+			case t.Dark:
+				row.Background(t.Text.Alpha(.038)).Border(1, t.Border.Alpha(.36))
+			default:
+				row.Background(t.Text.Alpha(.032)).Border(1, t.Border.Alpha(.40))
+			}
 		}
 		row.Children(func() {
 			ui.Box(c).Size(5, 5).Radius(2.5).Shrink(0).Background(card.ToolIconTint(t, tone, .60))
@@ -635,23 +675,23 @@ func renderToolGroupStylePreview(c *ui.Context, id string) {
 		if id == "separated" {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
 				headerBar(false)
-				ui.Row(c).FillWidth().PaddingStart(8).Gap(6).AlignItems(ui.Stretch).Children(func() {
+				ui.Row(c).FillWidth().PaddingStart(9).Gap(7).AlignItems(ui.Stretch).Children(func() {
 					ui.Box(c).Width(1).Background(railInk)
 					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-						childRow("c1", card.ToolIconInspect, 24, 52, true)
-						childRow("c2", card.ToolIconExecute, 28, 40, true)
+						childRow("c1", card.ToolIconInspect, 24, 52)
+						childRow("c2", card.ToolIconExecute, 28, 40)
 					})
 				})
 			})
 			return
 		}
-		ui.Column(c).FillWidth().Radius(6).Clip().Background(containerFill).Border(1, t.Border.Alpha(.78)).Children(func() {
+		ui.Column(c).FillWidth().Radius(7).Clip().Background(containerFill).Border(1, t.Border.Alpha(.74)).Children(func() {
 			headerBar(true)
-			ui.Row(c).FillWidth().Padding(4, 6, 5).PaddingStart(8).Gap(6).AlignItems(ui.Stretch).Children(func() {
+			ui.Row(c).FillWidth().Padding(4, 5, 5).PaddingStart(9).Gap(7).AlignItems(ui.Stretch).Children(func() {
 				ui.Box(c).Width(1).Background(railInk)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					childRow("c1", card.ToolIconInspect, 24, 52, false)
-					childRow("c2", card.ToolIconExecute, 28, 40, false)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+					childRow("c1", card.ToolIconInspect, 24, 52)
+					childRow("c2", card.ToolIconExecute, 28, 40)
 				})
 			})
 		})

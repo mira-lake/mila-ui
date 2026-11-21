@@ -104,12 +104,16 @@ func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter 
 }
 
 func groupHeader(c *ui.Context, events []sessionEntry, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
-	count, failures, running := 0, 0, 0
+	count, thoughts, failures, running := 0, 0, 0, 0
 	for _, e := range events {
 		if sessionRunning(e.Item.Status) {
 			running++
 		}
-		if e.Item.Type == "Reasoning" || e.Item.Type == "ApprovalRequest" {
+		if e.Item.Type == "Reasoning" {
+			thoughts++
+			continue
+		}
+		if e.Item.Type == "ApprovalRequest" {
 			continue
 		}
 		count++
@@ -119,6 +123,9 @@ func groupHeader(c *ui.Context, events []sessionEntry, settled bool, prefs *tool
 		}
 	}
 	countText := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": count})
+	if count == 0 && thoughts > 0 {
+		countText = galleryText(c.Locale(), "callGroupThoughts", map[string]any{"count": thoughts})
+	}
 	if running > 0 {
 		countText = galleryText(c.Locale(), "callGroupRunning", map[string]any{"count": running}) + " · " + countText
 	}

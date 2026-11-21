@@ -601,6 +601,20 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 				}
 			}
 
+			// Pure-thinking stages report thinking count instead of "0 calls".
+			zeroCalls := galleryText(tc.locale, "callGroupCount", map[string]any{"count": 0})
+			if tt.HasText(zeroCalls) {
+				t.Fatalf("%s showed %q for a pure-thinking group", tc.name, zeroCalls)
+			}
+			wantThoughts := galleryText(tc.locale, "callGroupThoughts", map[string]any{"count": 1})
+			if !tt.HasText(wantThoughts) {
+				t.Fatalf("%s missing pure-thinking group label %q", tc.name, wantThoughts)
+			}
+			// Closing /recap shares the compact elapsed clock format.
+			if tt.HasText("4.352 s") || !tt.HasText("4.3 s") {
+				t.Fatalf("%s closing /recap should format elapsed as 4.3 s", tc.name)
+			}
+
 			// Settled groups fold at their prose boundaries.
 			g1Head := text("callGroupName") + " " + galleryText(tc.locale, "callGroupCount", map[string]any{"count": 3}) + " " + text("callDone")
 			g1, ok := tt.AccessByRole(ui.RoleDisclosure, g1Head)
