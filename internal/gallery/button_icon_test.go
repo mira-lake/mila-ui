@@ -59,7 +59,11 @@ func TestIconButtonToolbarUsage(t *testing.T) {
 		copyLabel := galleryText(setting.language, "codeAction", map[string]any{
 			"action": galleryText(setting.language, "documentCodeCopy"), "example": galleryText(setting.language, "buttonSections16"),
 		})
+		s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+		tt.Frame()
 		mustClick(t, tt, copyLabel)
+		s.documentState().Scroll.Y = 0
+		tt.Frame()
 		code := tt.Clipboard()
 		if !strings.Contains(code, fmt.Sprintf("ReduceMotion: %t", setting.reduced)) {
 			t.Fatalf("setting %d: copied code lost reduced motion:\n%s", i, code)

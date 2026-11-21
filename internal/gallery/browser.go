@@ -41,6 +41,8 @@ type browserState struct {
 	HasDocOverride                                          bool
 	DocOverridePage                                         int
 	ModuleStageOnly, ModuleStageHidden                      bool
+	deferringCode                                           bool
+	deferredCode                                            []deferredCodeEntry
 	navNodes                                                []sidebar.SidebarNode
 	navLocale, navQuery                                     string
 	VisitedCatalogCards                                     map[int]bool
@@ -368,11 +370,10 @@ func (s *State) browserView(c *ui.Context) {
 		}
 	}
 	w, h := c.Size()
-	// Keep navigation, the bounded example and its context adjacent. Spare
-	// monitor width belongs outside their shared workspace, not between them.
-	const navigationWidth = 280
-	const contentsWidth = 208
-	workspaceWidth := min(w, navigationWidth+exampleMeasure+48+contentsWidth)
+	// Anchor navigation to the far left and contents to the far right so the
+	// center viewport breathes across desktop and ultrawide screens.
+	const navigationWidth = 264
+	const contentsWidth = 216
 	narrow := w < browserNarrowWidth
 	wide := w >= 1200
 	b := &s.Browser
@@ -416,9 +417,9 @@ func (s *State) browserView(c *ui.Context) {
 	if b.Go == nil && len(b.History) == 0 {
 		b.History = []string{s.BrowserLocation()}
 	}
-	ui.Column(c).Fill().AlignItems(ui.Center).Background(c.Theme().Background).Children(func() {
-		ui.Column(c).FillWidth().Height(toolbarHeight).AlignItems(ui.Center).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-			ui.Row(c).Width(workspaceWidth).Height(36).Padding(0, toolbarPad).Gap(toolbarGap).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
+		ui.Column(c).FillWidth().Height(toolbarHeight).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
+			ui.Row(c).FillWidth().Height(36).Padding(0, toolbarPad).Gap(toolbarGap).AlignItems(ui.Center).Children(func() {
 				wordmark := ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(uitheme.PaletteFor(c.Theme()).Brand).SingleLine().Shrink(0)
 				if narrow {
 					wordmark.FontSize(16)
@@ -459,14 +460,14 @@ func (s *State) browserView(c *ui.Context) {
 						s.setLocale(tag)
 					}
 				})
-				s.appearanceSegments(c, workspaceWidth)
+				s.appearanceSegments(c, w)
 			})
 		})
-		ui.Row(c).Width(workspaceWidth).Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).FillWidth().Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
 			if !narrow {
-				s.browserSidebar(c, 12).Width(navigationWidth).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5))
+				s.browserSidebar(c, 12).Width(navigationWidth).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.25))
 			}
-			available := workspaceWidth
+			available := w
 			if !narrow {
 				available -= navigationWidth
 			}
@@ -475,17 +476,20 @@ func (s *State) browserView(c *ui.Context) {
 			}
 			ui.Column(c).Width(available).MinWidth(0).MinHeight(0).Children(func() {
 				if s.Mode == "catalog" {
-					s.browserCatalogToolbar(c)
+					s.browserCatalogToolbar(c, available)
 				}
+				catOuter, catContent, catPad := browserCatalogLayout(available)
 				c.Key("browser-catalog")
-				catalogScroll := ui.Scroll(c).Hidden(s.Mode != "catalog").FillWidth().Grow(1).MinHeight(0).Padding(24).Gap(24)
+				catalogScroll := ui.Scroll(c).Hidden(s.Mode != "catalog").FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center)
 				if s.Mode == "catalog" {
 					catalogScroll.TrackScroll(&b.CatalogScroll)
 				}
 				catalogScroll.Children(func() {
-					if b.CatalogBuilt {
-						s.browserCatalog(c, available-48, max(float32(0), h-toolbarHeight))
-					}
+					ui.Column(c).Width(catOuter).Padding(24, catPad, 48, catPad).Gap(24).Children(func() {
+						if b.CatalogBuilt {
+							s.browserCatalog(c, catContent, max(float32(0), h-toolbarHeight))
+						}
+					})
 				})
 				c.Key("browser-detail")
 				ui.Column(c).Hidden(s.Mode != "").FillWidth().Grow(1).MinHeight(0).Children(func() {
@@ -494,7 +498,8 @@ func (s *State) browserView(c *ui.Context) {
 					}
 					entry := catalogEntry(s.Page)
 					siblings, siblingIdx := siblingModuleEntries(entry)
-					ui.Row(c).FillWidth().MinHeight(44).Shrink(0).Padding(6, 24).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+					detailOuter, _, detailPad := browserDocumentLayout(available, entry.Measure)
+					ui.Row(c).Width(detailOuter).MinHeight(44).Shrink(0).AlignSelf(ui.Center).Padding(8, detailPad, 2, detailPad).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 						c.Key("browser-return")
 						button.Button(c, galleryText(c.Locale(), "shellBack"), button.ButtonOptions{Icon: icons.ArrowLeft(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
 						if len(siblings) > 0 {
@@ -537,8 +542,9 @@ func (s *State) browserView(c *ui.Context) {
 				})
 				if s.Mode == "module" {
 					c.Key("browser-module")
+					modOuter, _, modPad := browserModuleLayout(available)
 					ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
-						ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Row(c).Width(modOuter).Height(44).Shrink(0).AlignSelf(ui.Center).Padding(0, modPad).Gap(12).AlignItems(ui.Center).Children(func() {
 							c.Key("browser-module-return")
 							button.Button(c, galleryText(c.Locale(), "shellBack"), button.ButtonOptions{Icon: icons.ArrowLeft(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
 							ui.Box(c).Grow(1)
@@ -552,8 +558,8 @@ func (s *State) browserView(c *ui.Context) {
 			})
 			if hasContents && wide {
 				c.Key("browser-info")
-				ui.Scroll(c).Width(contentsWidth).HeightPercent(100).Padding(24, 16).Gap(2).TrackScroll(&b.InfoScroll).BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(uitheme.FontBody).FontWeight(600).Margin(0, 0, 12, 0)
+				ui.Scroll(c).Width(contentsWidth).HeightPercent(100).Padding(32, 16).Gap(2).TrackScroll(&b.InfoScroll).Children(func() {
+					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted).Margin(0, 0, 10, 12)
 					s.browserContents(c, sections)
 				})
 			}
@@ -619,13 +625,14 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 	return frame
 }
 
-func (s *State) browserCatalogToolbar(c *ui.Context) {
+func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
 	total, _ := s.cachedCatalogGroupSubsections()
 	title := navigationText(c.Locale(), s.Category)
 	if title == "" {
 		title = galleryText(c.Locale(), "shellComponents")
 	}
-	ui.Row(c).FillWidth().Padding(16, 24, 0, 24).Gap(12).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+	catOuter, _, catPad := browserCatalogLayout(available)
+	ui.Row(c).Width(catOuter).AlignSelf(ui.Center).Padding(20, catPad, 0, catPad).Gap(12).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Shrink(0).MaxWidthPercent(100).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, title).FontSize(28).FontWeight(600)
 			ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(c.Theme().TextMuted)

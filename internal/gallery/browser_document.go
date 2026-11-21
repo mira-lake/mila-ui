@@ -44,10 +44,58 @@ type moduleSectionState struct {
 	mounted, active, retained bool
 }
 
+type deferredCodeEntry struct {
+	ID, Label, Code string
+}
+
 type documentExampleOptions struct {
 	ID, Label, Code             string
 	Preview, Settings, Feedback func()
 	Inset                       float32
+}
+
+const (
+	browserDocWideMeasure    float32 = 1120
+	browserModuleMaxMeasure  float32 = 1040
+	browserCatalogMaxMeasure float32 = 1360
+)
+
+func browserDocumentLayout(available float32, measure MeasureKind) (outerWidth, contentWidth, pad float32) {
+	pad = 40
+	if available < 720 {
+		pad = 20
+	} else if available < 1040 {
+		pad = 32
+	}
+	maxContent := exampleMeasure
+	if measure == MeasureWide {
+		maxContent = browserDocWideMeasure
+	}
+	outerWidth = min(available, maxContent+2*pad)
+	contentWidth = max(float32(0), outerWidth-2*pad)
+	return outerWidth, contentWidth, pad
+}
+
+func browserModuleLayout(available float32) (outerWidth, contentWidth, pad float32) {
+	pad = 40
+	if available < 720 {
+		pad = 20
+	} else if available < 1040 {
+		pad = 32
+	}
+	outerWidth = min(available, browserModuleMaxMeasure+2*pad)
+	contentWidth = max(float32(0), outerWidth-2*pad)
+	return outerWidth, contentWidth, pad
+}
+
+func browserCatalogLayout(available float32) (outerWidth, contentWidth, pad float32) {
+	pad = 36
+	if available < 720 {
+		pad = 20
+	}
+	outerWidth = min(available, browserCatalogMaxMeasure+2*pad)
+	contentWidth = max(float32(0), outerWidth-2*pad)
+	return outerWidth, contentWidth, pad
 }
 
 func (s *State) activeDocPage() int {
@@ -132,7 +180,8 @@ func (d *documentState) heading(id string) *ui.Handle {
 
 func (d *documentState) collapsed(id string) *bool {
 	if d.CodeCollapsed[id] == nil {
-		d.CodeCollapsed[id] = new(bool)
+		collapsed := true
+		d.CodeCollapsed[id] = &collapsed
 	}
 	return d.CodeCollapsed[id]
 }
@@ -180,13 +229,15 @@ func (s *State) moduleSections(modKey string) []documentSection {
 			ID:    e.ID,
 			Title: tocTitle,
 			Body: func(c *ui.Context, width float32) {
-				stage := browserPreviewSurface(c.Theme(), browserStageColor)
-				stageInset := float32(28)
+				stageInset := float32(24)
 				if width < 720 {
-					stageInset = 20
+					stageInset = 12
 				}
-				ui.Column(c).FillWidth().Padding(28, stageInset).Gap(20).Background(stage).
-					Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.RadiusPanel).Children(func() {
+				stage := ui.Column(c).FillWidth().Padding(28, stageInset).Gap(20).AlignItems(ui.Center).Justify(ui.Center)
+				if width >= 600 {
+					stage.MinHeight(120)
+				}
+				stage.Children(func() {
 					s.withModuleStage(e.Index, func() {
 						if e.Legacy && navigationGroup(e) != pendingGroup {
 							s.browserPreview(c, e)
@@ -231,44 +282,100 @@ func (s *State) trackDocumentScroll(c *ui.Context, d *documentState, width float
 	}
 }
 
+func documentBreadcrumbButton(c *ui.Context, label string, onClick func()) {
+	b := uibutton.StyleButton(c, ui.Button(c, label), uibutton.ButtonStyle{
+		Variant:      uibutton.Quiet,
+		Size:         uibutton.Small,
+		ReduceMotion: true,
+	}).Height(22).Padding(0, 4).Margin(0, -4).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted).OnClick(onClick)
+	if b.Hovered() {
+		b.TextColor(c.Theme().Text)
+	}
+}
+
+func (s *State) documentBreadcrumb(c *ui.Context, entry CatalogEntry) {
+	group := navigationGroup(entry)
+	module := entry.NavigationModule
+	p := theme.PaletteFor(c.Theme())
+	ui.Row(c.Key("document-breadcrumb")).FillWidth().AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+		if group != "" && group != pendingGroup {
+			c.Key("crumb-group")
+			documentBreadcrumbButton(c, navigationText(c.Locale(), group)+" /", func() {
+				s.browserNavigate(-1, group)
+			})
+		}
+		if module != "" && group != pendingGroup {
+			modKey := browserModuleKey(group, module)
+			c.Key("crumb-module")
+			documentBreadcrumbButton(c, navigationText(c.Locale(), module)+" /", func() {
+				s.browserNavigateModule(modKey, true)
+			})
+		}
+		ui.Text(c, entry.Code).Font("monospace").FontSize(theme.FontCaption).TextColor(p.Secondary).Selectable()
+	})
+}
+
 func (s *State) browserDocument(c *ui.Context, width float32, sections []documentSection) {
 	d := s.documentState()
+	entry := catalogEntry(s.Page)
+	outerWidth, contentWidth, pad := browserDocumentLayout(width, entry.Measure)
 	c.Key("document-scroll")
-	pad := float32(24)
-	if width < 720 {
-		pad = 20
-	}
-	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(24, pad).Gap(32).TrackScroll(&d.Scroll).Children(func() {
-		entry := catalogEntry(s.Page)
-		if !entry.Legacy {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, entry.Code).Font("monospace").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
-				ui.Text(c, displayName(c.Locale(), entry)).FontSize(theme.FontTitle).FontWeight(600)
-				ui.Text(c, catalogText(c.Locale(), entry, "purpose")).FontSize(theme.FontBody).TextColor(theme.PaletteFor(c.Theme()).Secondary)
-			})
-		}
-		for _, section := range sections {
-			c.Key(section.ID)
-			container := ui.Column(c).FillWidth().Gap(14)
-			container.Children(func() {
-				heading := container
-				if !section.HeadingInBody {
-					heading = ui.Text(c.Key("heading"), section.Title).FontSize(theme.FontSection).FontWeight(600).Role(ui.RoleHeading)
+	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TrackScroll(&d.Scroll).Children(func() {
+		s.Browser.deferringCode = true
+		s.Browser.deferredCode = s.Browser.deferredCode[:0]
+		defer func() {
+			s.Browser.deferringCode = false
+			clear(s.Browser.deferredCode)
+			s.Browser.deferredCode = s.Browser.deferredCode[:0]
+		}()
+		ui.Column(c).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36).Children(func() {
+			if !entry.Legacy {
+				titleSize := float32(32)
+				if width < 720 {
+					titleSize = 26
 				}
-				heading.Bind(d.heading(section.ID))
-				if d.Pending == section.ID {
-					heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-					d.Pending = ""
-				}
-				sectionWidth := max(float32(0), width-2*pad)
-				if s.phonePreviewActive(width) {
-					sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
-				}
-				section.Body(c, sectionWidth)
-			})
-		}
-		s.relatedControls(c, entry)
-		s.documentLink(c, entry)
+				ui.Column(c).FillWidth().Gap(10).Children(func() {
+					s.documentBreadcrumb(c, entry)
+					ui.Text(c, displayName(c.Locale(), entry)).FontSize(titleSize).FontWeight(600)
+					ui.Text(c, catalogText(c.Locale(), entry, "purpose")).FontSize(15).LineHeight(1.6).TextColor(theme.PaletteFor(c.Theme()).Secondary).MaxWidth(680)
+				})
+			}
+			for _, section := range sections {
+				c.Key(section.ID)
+				container := ui.Column(c).FillWidth().Gap(16)
+				container.Children(func() {
+					heading := container
+					if !section.HeadingInBody {
+						heading = ui.Text(c.Key("heading"), section.Title).FontSize(16).FontWeight(600).TextColor(theme.PaletteFor(c.Theme()).Secondary).Role(ui.RoleHeading)
+					}
+					heading.Bind(d.heading(section.ID))
+					if d.Pending == section.ID {
+						heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+						d.Pending = ""
+					}
+					sectionWidth := contentWidth
+					if s.phonePreviewActive(width) {
+						sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
+					}
+					section.Body(c, sectionWidth)
+				})
+			}
+			if len(s.Browser.deferredCode) > 0 {
+				c.Key("document-code-footer")
+				ui.Column(c).FillWidth().Padding(24, 0, 0, 0).Gap(14).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.28)).Children(func() {
+					multi := len(s.Browser.deferredCode) > 1
+					for _, item := range s.Browser.deferredCode {
+						subtitle := ""
+						if multi {
+							subtitle = item.Label
+						}
+						s.renderDocumentCode(c, item.ID, item.Label, subtitle, item.Code)
+					}
+				})
+			}
+			s.relatedControls(c, entry)
+			s.documentLink(c, entry)
+		})
 	})
 	s.trackDocumentScroll(c, d, width, sections)
 }
@@ -281,14 +388,10 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	group, module := splitBrowserModuleKey(modKey)
 	d := s.moduleDocumentState(modKey)
 	c.Key("module-scroll:" + modKey)
-	pad := float32(28)
-	if width < 720 {
-		pad = 20
-	}
-	contentWidth := max(float32(0), width-2*pad)
+	outerWidth, contentWidth, pad := browserModuleLayout(width)
 	p := theme.PaletteFor(c.Theme())
 
-	const topPad, gap, overscan = float32(28), float32(36), float32(200)
+	const topPad, gap, overscan = float32(24), float32(44), float32(200)
 	if len(d.moduleSections) != len(sections) {
 		d.moduleSections = make([]moduleSectionState, len(sections))
 	}
@@ -348,82 +451,95 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	}
 	windowTop, windowBottom := scrollY-overscan, scrollY+viewportHeight+overscan
 
-	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(topPad, pad, 44).Gap(gap).TrackScroll(&d.Scroll).Children(func() {
-		ui.Column(c.Key("module-header")).Bind(&d.moduleHeader).FillWidth().Gap(6).Children(func() {
-			ui.Text(c, navigationText(c.Locale(), group)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
-				ui.Text(c, navigationText(c.Locale(), module)).FontSize(theme.FontTitle).FontWeight(600)
-				ui.Row(c).Padding(3, 10).Radius(999).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "moduleFormCount", map[string]any{"count": len(entries)})).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
+	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TrackScroll(&d.Scroll).Children(func() {
+		ui.Column(c).Width(outerWidth).Padding(topPad, pad, 64, pad).Gap(gap).Children(func() {
+			modTitleSize := float32(30)
+			if width < 720 {
+				modTitleSize = 24
+			}
+			ui.Column(c.Key("module-header")).Bind(&d.moduleHeader).FillWidth().Gap(8).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+					documentBreadcrumbButton(c, navigationText(c.Locale(), group)+" /", func() {
+						s.browserNavigate(-1, group)
+					})
+				})
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
+					ui.Text(c, navigationText(c.Locale(), module)).FontSize(modTitleSize).FontWeight(600)
+					ui.Row(c).Padding(3, 10).Radius(999).Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.6)).Children(func() {
+						ui.Text(c, galleryText(c.Locale(), "moduleFormCount", map[string]any{"count": len(entries)})).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
+					})
 				})
 			})
-		})
 
-		y := start
-		active := sections[0].ID
-		for i, section := range sections {
-			entry, slot := entries[i], &d.moduleSections[i]
-			sectionTop := y
-			y += slot.height + gap
-			if sectionTop <= scrollY+40 || section.ID == d.Pending {
-				active = section.ID
-			}
-			slot.retained = slot.retained || (moduleRetainsNativeState(entry) && slot.body.FocusWithin(c))
-			visible := section.ID == pending || (sectionTop <= windowBottom && sectionTop+slot.height >= windowTop)
-			inViewport := section.ID == pending || (sectionTop <= scrollY+viewportHeight && sectionTop+slot.height >= scrollY)
-			if slot.active && !inViewport {
-				s.pauseModulePlayback(entry, c.Now())
-			}
-			slot.mounted, slot.active = visible, inViewport
+			y := start
+			active := sections[0].ID
+			for i, section := range sections {
+				entry, slot := entries[i], &d.moduleSections[i]
+				sectionTop := y
+				y += slot.height + gap
+				if sectionTop <= scrollY+40 || section.ID == d.Pending {
+					active = section.ID
+				}
+				slot.retained = slot.retained || (moduleRetainsNativeState(entry) && slot.body.FocusWithin(c))
+				visible := section.ID == pending || (sectionTop <= windowBottom && sectionTop+slot.height >= windowTop)
+				inViewport := section.ID == pending || (sectionTop <= scrollY+viewportHeight && sectionTop+slot.height >= scrollY)
+				if slot.active && !inViewport {
+					s.pauseModulePlayback(entry, c.Now())
+				}
+				slot.mounted, slot.active = visible, inViewport
 
-			body := func() {
-				ui.Column(c.Key("module-body")).Bind(&slot.body).Hidden(!visible).FillWidth().Children(func() {
-					previous := s.Browser.ModuleStageHidden
-					s.Browser.ModuleStageHidden = !inViewport
-					defer func() { s.Browser.ModuleStageHidden = previous }()
-					section.Body(c, contentWidth)
-				})
-			}
-			container := ui.Column(c.Key(section.ID)).FillWidth().Gap(14).Bind(&slot.box)
-			if !visible {
-				container.Height(slot.height).Shrink(0)
-				if slot.retained {
-					container.Children(body)
+				body := func() {
+					ui.Column(c.Key("module-body")).Bind(&slot.body).Hidden(!visible).FillWidth().Children(func() {
+						previous := s.Browser.ModuleStageHidden
+						s.Browser.ModuleStageHidden = !inViewport
+						defer func() { s.Browser.ModuleStageHidden = previous }()
+						section.Body(c, contentWidth)
+					})
 				}
-				continue
-			}
-			container.Children(func() {
-				row := ui.Row(c.Key("module-heading")).FillWidth().AlignItems(ui.Center).Gap(10).Wrap()
-				if d.Pending == section.ID {
-					row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-					d.Pending = ""
+				container := ui.Column(c.Key(section.ID)).FillWidth().Gap(14).Bind(&slot.box)
+				if i > 0 {
+					container.Padding(28, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.22))
 				}
-				row.Children(func() {
-					c.Key("heading")
-					name := displayName(c.Locale(), entry)
-					uibutton.StyleButton(c, ui.Button(c, name).Tooltip(name), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
-						MinWidth(0).Justify(ui.Start).Padding(0, 6).Margin(0, 0, 0, -6).Height(28).
-						FontSize(theme.FontSection).FontWeight(600).TextColor(c.Theme().Text).
-						OnClick(func() { s.browserNavigate(entry.Index, "~") })
-					if entry.Code != "" {
-						ui.Row(c).Padding(2, 8).Radius(6).Background(p.Inset).Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
-							ui.Text(c, entry.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
-						})
+				if !visible {
+					container.Height(slot.height).Shrink(0)
+					if slot.retained {
+						container.Children(body)
 					}
-					ui.Box(c).Grow(1)
-					c.Key("open-single")
-					uibutton.Button(c, galleryText(c.Locale(), "moduleOpenForm"), uibutton.ButtonOptions{
-						EndIcon: icons.ArrowRight(),
-						Style:   uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small},
-					}).TextColor(p.Secondary).OnClick(func() { s.browserNavigate(entry.Index, "~") })
+					continue
+				}
+				container.Children(func() {
+					row := ui.Row(c.Key("module-heading")).FillWidth().AlignItems(ui.Center).Gap(10).Wrap()
+					if d.Pending == section.ID {
+						row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+						d.Pending = ""
+					}
+					row.Children(func() {
+						c.Key("heading")
+						name := displayName(c.Locale(), entry)
+						uibutton.StyleButton(c, ui.Button(c, name).Tooltip(name), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
+							MinWidth(0).Justify(ui.Start).Padding(0, 6).Margin(0, 0, 0, -6).Height(28).
+							FontSize(theme.FontSection).FontWeight(600).TextColor(c.Theme().Text).
+							OnClick(func() { s.browserNavigate(entry.Index, "~") })
+						if entry.Code != "" {
+							ui.Row(c).Padding(2, 8).Radius(6).Background(p.Inset).Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
+								ui.Text(c, entry.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
+							})
+						}
+						ui.Box(c).Grow(1)
+						c.Key("open-single")
+						uibutton.Button(c, galleryText(c.Locale(), "moduleOpenForm"), uibutton.ButtonOptions{
+							EndIcon: icons.ArrowRight(),
+							Style:   uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small},
+						}).TextColor(p.Secondary).OnClick(func() { s.browserNavigate(entry.Index, "~") })
+					})
+					body()
 				})
-				body()
-			})
-		}
-		if pending == "" && d.Scroll.MaxY > 0 && d.Scroll.Y >= d.Scroll.MaxY-1 {
-			active = sections[len(sections)-1].ID
-		}
-		d.Active = active
+			}
+			if pending == "" && d.Scroll.MaxY > 0 && d.Scroll.Y >= d.Scroll.MaxY-1 {
+				active = sections[len(sections)-1].ID
+			}
+			d.Active = active
+		})
 	})
 	if heightsChanged || d.LastY != d.Scroll.Y || !stableLayout {
 		d.LastY, d.Width = d.Scroll.Y, width
@@ -555,6 +671,10 @@ func documentCodeButton(c *ui.Context, icon *ui.SVG, label string, positive bool
 }
 
 func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
+	s.renderDocumentCode(c, id, label, "", snippet)
+}
+
+func (s *State) renderDocumentCode(c *ui.Context, id, label, subtitle, snippet string) {
 	if snippet == "" {
 		return
 	}
@@ -564,8 +684,12 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 	if d.copyID == id && d.copyCode == snippet && d.copyResultKey != "" {
 		copyKey = d.copyResultKey
 	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row(c.Key(id)).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, "Go").FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
+		if subtitle != "" {
+			ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, subtitle).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		}
 		ui.Box(c).Grow(1)
 		copyIcon := icons.Copy()
 		switch copyKey {
@@ -606,7 +730,7 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 			OnClick(func() { *collapsed = !*collapsed })
 	})
 	if !*collapsed {
-		box := ui.Column(c.Key("syntax")).FillWidth().MinWidth(0).Background(theme.PaletteFor(c.Theme()).Inset).Radius(c.Theme().Radius).Clip()
+		box := ui.Column(c.Key("syntax:" + id)).FillWidth().MinWidth(0).Background(theme.PaletteFor(c.Theme()).Inset).Radius(c.Theme().Radius).Clip()
 		syntax := *ui.Local(box, "usage-syntax", func() *usageSyntax {
 			x := &usageSyntax{}
 			x.Reader.Native.CodeBlock = func(c *ui.Context, b *markdown.CodeBlockView) { b.Body(c) }
@@ -632,10 +756,12 @@ func documentTextButton(c *ui.Context, label string, align ui.Align) ui.Element 
 }
 
 // The same frame owns preview, optional settings and usage for new examples.
+// Detail previews render frameless and centered directly on the open canvas;
+// code snippets defer to the bottom of the document so the component leads.
 func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 	if s.Browser.ModuleStageOnly {
 		c.Key(o.ID)
-		ui.Column(c).FillWidth().MinWidth(0).Children(o.Preview)
+		ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(o.Preview)
 		return
 	}
 	inset := o.Inset
@@ -643,20 +769,17 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		inset = documentExampleInset
 	}
 	c.Key(o.ID)
-	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.RadiusPanel).Children(func() {
-		stage := browserPreviewSurface(c.Theme(), browserStageColor)
-		r := max(float32(0), theme.RadiusPanel-1)
+	ui.Column(c).FillWidth().Gap(20).Children(func() {
 		c.Key("preview")
 		w, _ := c.Size()
 		phone := s.phonePreviewActive(w)
-		stageBox := ui.Column(c).FillWidth().Background(stage).Radius(r)
-		if o.Settings != nil || o.Feedback != nil || o.Code != "" {
-			stageBox.Radius(r, r, 0, 0)
-		}
+		stageBox := ui.Column(c).FillWidth().AlignItems(ui.Center).Justify(ui.Center)
 		if phone {
-			stageBox.Padding(20, inset).AlignItems(ui.Center)
-		} else {
 			stageBox.Padding(24, inset)
+		} else if w >= 600 {
+			stageBox.Padding(36, inset).MinHeight(180)
+		} else {
+			stageBox.Padding(20, inset)
 		}
 		stageBox.Children(func() {
 			// Keep identical keyed ancestry above o.Preview in both modes so ui.Local specimen state survives toggling.
@@ -665,7 +788,7 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 				frame.Width(browserPhonePreviewWidth).MaxWidthPercent(100).
 					Background(c.Theme().Background).Border(1, c.Theme().Border).Radius(theme.RadiusPanel).Clip()
 			} else {
-				frame.FillWidth()
+				frame.FillWidth().AlignItems(ui.Center)
 			}
 			frame.Children(func() {
 				if phone {
@@ -678,20 +801,22 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 				body := ui.Column(c.Key("preview-body")).FillWidth().MinWidth(0)
 				if phone {
 					body.Padding(16)
+				} else {
+					body.AlignItems(ui.Center)
 				}
 				body.Children(o.Preview)
 			})
 		})
 		if o.Settings != nil {
 			c.Key("settings")
-			ui.Column(c).FillWidth().Padding(16, inset).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+			ui.Column(c).FillWidth().Padding(16, 0, 0, 0).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.28)).Children(func() {
 				ui.Text(c, galleryText(c.Locale(), "documentExample01")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Settings()
 			})
 		}
 		if o.Feedback != nil {
 			c.Key("feedback")
-			ui.Column(c).FillWidth().Padding(12, inset).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+			ui.Column(c).FillWidth().Padding(12, 0, 0, 0).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.22)).Children(func() {
 				ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Feedback()
 			})
@@ -699,12 +824,16 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		if o.Code == "" {
 			return
 		}
+		if s.Browser.deferringCode {
+			s.Browser.deferredCode = append(s.Browser.deferredCode, deferredCodeEntry{ID: o.ID, Label: o.Label, Code: o.Code})
+			return
+		}
 		bottomPad := float32(16)
 		if *s.documentState().collapsed(o.ID) {
 			bottomPad = 12
 		}
 		c.Key("code")
-		ui.Column(c).FillWidth().Padding(12, inset, bottomPad).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+		ui.Column(c).FillWidth().Padding(12, 0, bottomPad, 0).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.28)).Children(func() {
 			s.documentCode(c, o.ID, o.Label, o.Code)
 		})
 	})

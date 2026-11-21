@@ -610,8 +610,12 @@ func (s *State) sidebarAPISection() documentSection {
 		}
 
 		ui.Text(c, sig).Font("monospace").FontSize(13).Selectable()
-		for _, row := range rows {
-			ui.Column(c).FillWidth().Gap(6).Padding(12, 0).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
+		for i, row := range rows {
+			item := ui.Column(c).FillWidth().Gap(6).Padding(12, 0)
+			if i < len(rows)-1 {
+				item.BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4))
+			}
+			item.Children(func() {
 				ui.Text(c, row[0]).Font("monospace").FontSize(13)
 				ui.Text(c, row[1]).FontSize(theme.FontBody).LineHeight(1.5).TextColor(theme.Colors(s.Dark).Secondary)
 			})

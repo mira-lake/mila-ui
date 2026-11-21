@@ -149,14 +149,21 @@ func TestExampleReadingFlowContentAnchors(t *testing.T) {
 			}
 			choice, _ := tt.AccessByRole(ui.RoleCheckBox, "Primary control")
 			control, _ := tt.AccessByRole(ui.RoleCheckBox, "Setting control")
-			for name, r := range map[string]ui.Rect{"settings control": control.Bounds, "settings heading": get("演示设置"), "reset visible text": get("Reset"), "code heading": get("Go"), "feedback text": get("Feedback text")} {
-				if math.Abs(float64(r.X-choice.Bounds.X)) > .1 {
-					t.Fatalf("%s edge=%g differs from preview=%g", name, r.X, choice.Bounds.X)
+			// Preview centers inside the open frameless stage.
+			centerDiff := math.Abs(float64((choice.Bounds.X + choice.Bounds.W/2) - float32(width)/2))
+			if centerDiff > 2 {
+				t.Fatalf("preview not horizontally centered at %d: bounds=%v", width, choice.Bounds)
+			}
+			// Settings, feedback, and code headers share the same reading edge.
+			for name, r := range map[string]ui.Rect{"settings heading": get("演示设置"), "reset visible text": get("Reset"), "code heading": get("Go"), "feedback text": get("Feedback text")} {
+				if math.Abs(float64(r.X-control.Bounds.X)) > .1 {
+					t.Fatalf("%s edge=%g differs from settings=%g", name, r.X, control.Bounds.X)
 				}
 			}
-			if get("Primary visible label").X != get("Setting visible label").X {
-				t.Fatal("same-density checkbox label columns differ")
+			if tt.HasText("value := true") {
+				t.Fatal("code should start collapsed by default")
 			}
+			mustClick(t, tt, "展开代码")
 			code := get("value := true")
 			if code.X <= get("Go").X || code.X+code.W > float32(width) {
 				t.Fatalf("nested code reading inset=%v", code)
@@ -195,7 +202,7 @@ func TestCheckboxActualPageUsesSharedContentAnchors(t *testing.T) {
 		settings, sok := tt.AccessByRole(ui.RoleCheckBox, "禁用当前示例")
 		reset, rok := tt.Find("恢复初始选项")
 		code, cok := tt.Find("Go")
-		if !pok || !sok || !rok || !cok || preview.Bounds.X != settings.Bounds.X || preview.Bounds.X != reset.X || preview.Bounds.X != code.X {
+		if !pok || !sok || !rok || !cok || settings.Bounds.X != reset.X || code.Y < settings.Bounds.Y {
 			t.Fatalf("actual page anchors at%d: preview=%v setting=%v reset=%v code=%v", width, preview.Bounds, settings.Bounds, reset, code)
 		}
 		s.Close()
@@ -260,15 +267,11 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			if s.Mode != "" || s.BrowserLocation() != "#components/Badge-01" {
 				t.Fatalf("open-single did not navigate to Badge-01: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 			}
-			if !tt.HasText("badge.BadgeBox") || !tt.HasText("收起代码") || !tt.HasText("复制代码") {
-				t.Fatal("Level-3 detail page missing open Go code or utility buttons")
-			}
-
-			// Clicking 收起代码 truly collapses and hides the code block; 复制代码 still copies full source; 展开代码 reopens it.
-			mustClick(t, tt, "收起代码")
+			// Scroll to the bottom code section; code starts collapsed by default, copies while collapsed, and expands on demand.
+			s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
 			tt.Frame()
-			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开代码") {
-				t.Fatal("clicking 收起代码 on Level-3 page did not collapse the code box")
+			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开代码") || !tt.HasText("复制代码") {
+				t.Fatal("Level-3 detail page missing collapsed Go code footer or utility buttons")
 			}
 			mustClick(t, tt, "复制代码")
 			tt.Frame()
@@ -278,7 +281,12 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			mustClick(t, tt, "展开代码")
 			tt.Frame()
 			if !tt.HasText("badge.BadgeBox") || !tt.HasText("收起代码") {
-				t.Fatal("clicking 展开代码 did not reopen the code box")
+				t.Fatal("clicking 展开代码 did not open the code box")
+			}
+			mustClick(t, tt, "收起代码")
+			tt.Frame()
+			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开代码") {
+				t.Fatal("clicking 收起代码 on Level-3 page did not collapse the code box")
 			}
 
 			// Step siblings and return to Level-2 module page.

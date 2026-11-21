@@ -93,16 +93,9 @@ func TestDocumentCodeCollapseHidesBodyAndPreservesFullClipboardCopy(t *testing.T
 			// Native syntax highlighting splits long code into selectable chunks.
 			// Reconstruct their visible text instead of requiring one text node.
 			hasWholeSource := func() bool { return strings.Contains(strings.Join(tt.Texts(), "\n"), source) }
-			if !hasWholeSource() || !tt.HasText("收起代码") {
-				t.Fatal("default open code block missing source or collapse button")
-			}
-			if err := tt.Click("收起代码"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
 			shown := strings.Join(tt.Texts(), "\n")
 			if strings.Contains(shown, "// final") || strings.Contains(shown, "// original line") || !tt.HasText("展开代码") {
-				t.Fatal("clicking 收起代码 did not truly hide the code block")
+				t.Fatal("default collapsed code block leaked source or lost expand button")
 			}
 			if err := tt.Click("复制代码"); err != nil {
 				t.Fatal(err)
@@ -117,6 +110,14 @@ func TestDocumentCodeCollapseHidesBodyAndPreservesFullClipboardCopy(t *testing.T
 			tt.Frame()
 			if !hasWholeSource() || !tt.HasText("收起代码") {
 				t.Fatal("clicking 展开代码 did not restore full source")
+			}
+			if err := tt.Click("收起代码"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			shown = strings.Join(tt.Texts(), "\n")
+			if strings.Contains(shown, "// final") || strings.Contains(shown, "// original line") || !tt.HasText("展开代码") {
+				t.Fatal("clicking 收起代码 did not truly hide the code block")
 			}
 		})
 	}

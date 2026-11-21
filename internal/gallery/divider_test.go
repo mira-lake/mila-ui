@@ -208,6 +208,8 @@ func TestDividerGalleryAlignmentAndCopiedUsage(t *testing.T) {
 			copyLabel := galleryText("en", "codeAction", map[string]any{
 				"action": galleryText("en", "documentCodeCopy"), "example": dividerCopy("en", "Usage"),
 			})
+			s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+			tt.Frame()
 			mustClick(t, tt, copyLabel)
 			if copied := tt.Clipboard(); !strings.Contains(copied, "Align: divider.End") ||
 				copied != dividerUsage(i, &s.Dividers.Forms[i], "en") {

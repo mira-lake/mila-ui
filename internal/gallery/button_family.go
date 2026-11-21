@@ -199,8 +199,13 @@ func (s *State) buttonSections(kind string) []documentSection {
 		ui.Text(c, buttonContract(kind, c.Locale())).FontSize(theme.FontBody).LineHeight(1.7)
 	}})
 	sections = append(sections, documentSection{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-		for _, row := range buttonAPI(kind, c.Locale()) {
-			ui.Column(c).FillWidth().Gap(6).Padding(12, 0).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
+		rows := buttonAPI(kind, c.Locale())
+		for i, row := range rows {
+			item := ui.Column(c).FillWidth().Gap(6).Padding(12, 0)
+			if i < len(rows)-1 {
+				item.BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4))
+			}
+			item.Children(func() {
 				ui.Text(c, row[0]).Font("monospace").FontSize(13).Selectable()
 				ui.Text(c, row[1]).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
 			})

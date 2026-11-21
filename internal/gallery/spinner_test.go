@@ -12,6 +12,7 @@ func TestSpinnerGallerySettingsAndLocalizedMetadata(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Spinner-01")
+	*s.documentState().collapsed("spinner-sizes") = false
 	tt := ui.NewTester(s.View, 1200, 900)
 	mustClick(t, tt, "隐藏轨道")
 	mustClick(t, tt, "减少动态")

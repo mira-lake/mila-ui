@@ -47,8 +47,11 @@ func TestTimerViewportStopsAndResumes(t *testing.T) {
 						location = "#components/module/timer"
 					}
 					s.RestoreBrowserLocation(location)
+					if !module {
+						*s.documentState().collapsed(timerIDs[index]) = false
+					}
 					builds := 0
-					tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, width, 844)
+					tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, width, 640)
 					var scroll *ui.ScrollState
 					d := &s.Timers.Forms[index]
 					if module {
@@ -179,8 +182,9 @@ func TestCountdownExpiresWhileOffscreen(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Timer-06")
+	*s.documentState().collapsed(timerIDs[5]) = false
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 844)
+	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 640)
 	mustClick(t, tt, "开始计时")
 	tt.Advance(time.Second)
 	scroll := &s.documentState().Scroll

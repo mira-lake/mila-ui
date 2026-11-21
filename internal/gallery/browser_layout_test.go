@@ -180,15 +180,25 @@ func TestBrowserUltrawideEvidence(t *testing.T) {
 	if os.Getenv("MILA_EVIDENCE") == "" {
 		t.Skip("explicit visual capture only")
 	}
-	for _, dark := range []bool{false, true} {
-		for _, width := range []int{1440, 1920, 2160, 2560, 390} {
-			s := New()
-			s.ComponentsOnly, s.Dark, s.Page = true, dark, 1
-			s.Category = browserGroup(86)
-			tt := ui.NewTester(s.View, width, 900)
-			shot(t, tt, fmt.Sprintf("wide-dark%v-%d", dark, width))
-			s.Close()
-		}
+	for _, tc := range []struct {
+		name, route string
+		w, h        int
+		dark        bool
+	}{
+		{"detail-button-1920-light", "#components/Button-01", 1920, 1000, false},
+		{"detail-badge-1920-light", "#components/Badge-01", 1920, 1000, false},
+		{"detail-checkbox-1920-dark", "#components/Checkbox-01", 1920, 1000, true},
+		{"detail-table-1920-light", "#components/Table-01", 1920, 1000, false},
+		{"module-badge-1920-light", "#components/module/badge", 1920, 1000, false},
+		{"catalog-1920-light", "#components", 1920, 1000, false},
+		{"detail-button-390-light", "#components/Button-01", 390, 844, false},
+	} {
+		s := New()
+		s.ComponentsOnly, s.Dark = true, tc.dark
+		s.RestoreBrowserLocation(tc.route)
+		tt := ui.NewTester(s.View, tc.w, tc.h)
+		shot(t, tt, tc.name)
+		s.Close()
 	}
 }
 
@@ -198,7 +208,7 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 	s.ComponentsOnly, s.Page = true, 86
 	s.Category = browserGroup(86)
 	tt := ui.NewTester(s.View, 1920, 900)
-	var distance float32
+	var prevGap float32
 	for _, width := range []int{1920, 2160, 2560} {
 		tt.SetSize(width, 900)
 		tt.Frame()
@@ -210,11 +220,21 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		if !ok {
 			t.Fatal("context missing")
 		}
-		if width == 1920 {
-			distance = info.X - example.X
-		} else if info.X-example.X != distance {
-			t.Fatal("surplus monitor width separated example from usage")
+		group, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))
+		if !ok {
+			t.Fatal("sidebar missing")
 		}
+		if group.Bounds.X > 32 {
+			t.Fatalf("sidebar not anchored to left edge at %d: x=%g", width, group.Bounds.X)
+		}
+		if float32(width)-info.X > 220 {
+			t.Fatalf("contents not anchored to right edge at %d: x=%g", width, info.X)
+		}
+		gap := info.X - example.X
+		if width > 1920 && gap <= prevGap {
+			t.Fatalf("center stage did not expand breathing room at %d: prev=%g now=%g", width, prevGap, gap)
+		}
+		prevGap = gap
 		mustClick(t, tt, "保存")
 	}
 	group, _ := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))

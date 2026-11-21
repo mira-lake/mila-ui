@@ -206,6 +206,8 @@ func TestInputNumberGalleryCompactKeyboardAndNativeFeedback(t *testing.T) {
 	copyLabel := galleryText("en", "codeAction", map[string]any{
 		"action": galleryText("en", "documentCodeCopy"), "example": title,
 	})
+	s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+	tt.Frame()
 	mustClick(t, tt, copyLabel)
 	if source := tt.Clipboard(); !strings.Contains(source, `Min: "0", Max: "10", Step: "1"`) ||
 		!strings.Contains(source, "input.DecimalInput(") {
@@ -303,11 +305,15 @@ func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
 			copyLabel := galleryText("zh-Hans", "codeAction", map[string]any{
 				"action": galleryText("zh-Hans", "documentCodeCopy"), "example": tc.title,
 			})
+			s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+			tt.Frame()
 			mustClick(t, tt, copyLabel)
 			source := tt.Clipboard()
 			if !strings.Contains(source, "textarea.TextArea(") || !strings.Contains(source, "Invalid: true") || !strings.Contains(source, tc.bounds) {
 				t.Fatalf("copied code did not match the active editor: %s", source)
 			}
+			s.documentState().Scroll.Y = 0
+			tt.Frame()
 			mustClick(t, tt, "展示错误状态")
 			editor, ok = tt.Access("多行正文")
 			if !ok || editor.Invalid || editor.Value != draft {
