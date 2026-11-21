@@ -22,7 +22,7 @@ func (d *iconPickerExample) render(c *ui.Context, app *theme.Appearance) {
 		d.Value = "folder"
 		d.Seeded = true
 	}
-	ui.Column(c).FillWidth().Gap(16).Children(func() {
+	ui.Column(c).AlignItems(ui.Center).Gap(16).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			glyph, ok := icons.ByName(d.Value)
 			if ok {

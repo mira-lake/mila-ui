@@ -150,7 +150,7 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 
 	switch index {
 	case 0: // Badge-01: Count and Overflow Badge
-		ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(16).Children(func() {
 			if !compact {
 				ui.Text(c, badgeCopy(locale, "CornerHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
 			}
@@ -204,7 +204,7 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 		})
 
 	case 1: // Badge-02: Dot Notification Badge
-		ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(16).Children(func() {
 			if !compact {
 				ui.Text(c, badgeCopy(locale, "DotCornerHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
 			}
@@ -250,7 +250,7 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 		})
 
 	case 2: // Badge-03: Badge Visibility and Zero
-		ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(16).Children(func() {
 			if !compact {
 				ui.Text(c, badgeCopy(locale, "VisSwitchHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
 			}
@@ -305,7 +305,7 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 		})
 
 	case 3: // Badge-04: Colored Badge
-		ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(16).Children(func() {
 			if !compact {
 				ui.Text(c, badgeCopy(locale, "ColorCustomHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
 			}
@@ -704,7 +704,15 @@ func (s *State) badgeSections(index int) []documentSection {
 					Label: badgeCopy(c.Locale(), "Usage"),
 					Code:  badgeCode(index, d, c.Locale()),
 					Preview: func() {
-						ui.Column(c).FillWidth().MaxWidth(580).MinWidth(0).Children(func() {
+						maxWidth := float32(580)
+						if index == 3 {
+							maxWidth = 620
+						}
+						col := ui.Column(c).MaxWidth(maxWidth).MinWidth(0)
+						if index >= 4 {
+							col.FillWidth()
+						}
+						col.Children(func() {
 							renderBadge(c, index, d, false)
 						})
 					},

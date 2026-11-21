@@ -115,7 +115,7 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 		Body: func(c *ui.Context, _ float32) {
 			d.fileDrawer.render(c)
 			d.overviewClock.toolFrame(c, active)
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
 				d.navigation(c)
 				if d.page == "index" && jumpToCases != nil {
 					button.Button(c.Key("cases-link"), galleryText(c.Locale(), "callSessionCases"), button.ButtonOptions{
@@ -493,7 +493,9 @@ func toolCallOverviewEntry() CatalogEntry {
 func toolCallSettingsEntry() CatalogEntry {
 	entry := toolCallEntry(755, "tool-call-icon-colors", "callIconSettingsTitle", func(s *State, c *ui.Context) { s.toolCallOwner().iconSettings.render(c) })
 	entry.sections = func(s *State) []documentSection {
-		return []documentSection{{ID: "invocation", Title: galleryText(s.locale, "callIconSettingsTitle"), HeadingInBody: true, Body: func(c *ui.Context, _ float32) { s.toolCallOwner().iconSettings.render(c) }}}
+		return []documentSection{{ID: "invocation", Title: galleryText(s.locale, "callIconSettingsTitle"), HeadingInBody: true, Body: func(c *ui.Context, _ float32) {
+			ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { s.toolCallOwner().iconSettings.render(c) })
+		}}}
 	}
 	return entry
 }
@@ -503,7 +505,9 @@ func toolCallEntry(index int, id, sectionKey string, body func(*State, *ui.Conte
 	name := galleryText("zh-Hans", prefix+"_name")
 	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", prefix+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Doc: "tool-call", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection {
-			return []documentSection{{ID: "invocation", Title: galleryText(s.locale, sectionKey), Body: func(c *ui.Context, width float32) { body(s, c) }}}
+			return []documentSection{{ID: "invocation", Title: galleryText(s.locale, sectionKey), Body: func(c *ui.Context, width float32) {
+				ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { body(s, c) })
+			}}}
 		},
 		render: func(s *State, c *ui.Context, d demoSize) { body(s, c) },
 	}

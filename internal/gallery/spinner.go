@@ -12,7 +12,7 @@ import (
 type spinnerDemo struct{ hideTrack, reduced bool }
 
 func renderSpinnerSizes(c *ui.Context, d *spinnerDemo) {
-	ui.Row(c).FillWidth().Wrap().Gap(28).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Wrap().Gap(28).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		for _, size := range []spinner.Size{spinner.XSmall, spinner.Small, spinner.Medium, spinner.Large, spinner.XLarge} {
 			c.Key(size)
 			ui.Column(c).Width(52).AlignItems(ui.Center).Gap(16).Children(func() {
@@ -28,7 +28,7 @@ func (s *State) spinnerSections() []documentSection {
 	return []documentSection{{ID: "sizes", Title: galleryText(s.locale, "spinnerExample"), Body: func(c *ui.Context, width float32) {
 		code := fmt.Sprintf("spinner.Spinner(c, spinner.Options{\n    Size: spinner.Small, Color: c.Theme().Text,\n    HideTrack: %t, ReduceMotion: %t,\n})", d.hideTrack, d.reduced)
 		s.documentExample(c, documentExampleOptions{ID: "spinner-sizes", Label: galleryText(c.Locale(), "spinnerExample"), Code: code, Preview: func() {
-			ui.Column(c).FillWidth().Padding(20).Gap(32).Children(func() {
+			ui.Column(c).AlignItems(ui.Center).Padding(20).Gap(32).Children(func() {
 				renderSpinnerSizes(c, d)
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: c.Theme().Text, HideTrack: d.hideTrack, ReduceMotion: d.reduced}).AccessHidden(true)

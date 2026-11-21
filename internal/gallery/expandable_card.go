@@ -139,7 +139,11 @@ func renderExpandableCard(c *ui.Context, index int, d *expandableCardDemo) {
 	if index == 4 {
 		width = 640
 	}
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(width).AlignSelf(ui.Start).Children(func() {
+	col := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(width)
+	if index == 4 {
+		col.AlignItems(ui.Center)
+	}
+	col.Children(func() {
 		card.ExpandableCard(c, &d.Open, cardOptions(c, index, d), func() {
 			if index == 2 {
 				checklist.TodoList(c, cardPlan(d, c.Locale()))

@@ -67,7 +67,7 @@ func dividerVariant(index int) divider.Variant {
 
 func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 	locale := c.Locale()
-	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+	ui.Column(c).FillWidth().MaxWidth(640).MinWidth(0).Gap(16).Children(func() {
 		activity := func(key, text string) {
 			c.Key(key)
 			ui.Text(c, dividerCopy(locale, text)).FontSize(theme.FontBody).TextColor(c.Theme().Text).LineHeight(1.6)

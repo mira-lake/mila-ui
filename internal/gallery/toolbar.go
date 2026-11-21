@@ -419,7 +419,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 		align = toolbar.AlignEnd
 	}
 
-	ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(14).Children(func() {
 		// Bounded resizable toolbar frame so responsive overflow is directly testable.
 		stage := ui.Column(c).Width(effectiveW).MaxWidth(maxAvail).MinWidth(0).Padding(12, 14).Gap(10).
 			Radius(theme.RadiusPanel).Background(pal.Inset).Border(1, t.Border.Alpha(.65))

@@ -113,8 +113,8 @@ func renderPixelButtonState(c *ui.Context, d *pixelButtonDemo) {
 
 func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().Gap(14).Children(func() {
-		ui.Column(c).Gap(6).Children(func() {
+	ui.Column(c).AlignItems(ui.Center).Gap(14).Children(func() {
+		ui.Column(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Text(c, pixelButtonCopy(c.Locale(), "Motion")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).Children(func() {
 				for _, item := range []struct {

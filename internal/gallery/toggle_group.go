@@ -210,7 +210,11 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 	locale := c.Locale()
 	t := c.Theme()
 	d.ensureItems(locale)
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(560).Gap(theme.SpaceControl).AlignItems(ui.Start).Children(func() {
+	col := ui.Column(c).MinWidth(0).MaxWidth(560).Gap(theme.SpaceControl).AlignItems(ui.Start)
+	if index < 2 {
+		col.FillWidth()
+	}
+	col.Children(func() {
 		switch index {
 		case 0:
 			c.Key("formatting")

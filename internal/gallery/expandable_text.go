@@ -57,7 +57,7 @@ func renderExpandableText(c *ui.Context, index int) {
 }
 
 func renderExpandableTextConfigured(c *ui.Context, index int, settings expandableTextSettings, background ui.Color) {
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12).Background(background)
+	root := ui.Column(c).FillWidth().MaxWidth(float32(settings.width())).MinWidth(0).Gap(12).Background(background)
 	open := ui.Local(root, "expanded", func() bool { return false })
 	value := galleryText(c.Locale(), "etBody")
 	root.Children(func() {

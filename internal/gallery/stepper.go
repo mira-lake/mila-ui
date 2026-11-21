@@ -281,8 +281,20 @@ func (s *State) stepperSections(index int) []documentSection {
 			}
 		}
 
+		maxWidth := float32(900)
+		switch index {
+		case 0, 1, 4, 5:
+			maxWidth = 608
+			if d.Details {
+				maxWidth = 768
+			}
+		case 2, 6:
+			maxWidth = 720
+		case 3:
+			maxWidth = 210
+		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: stepCopy(c.Locale(), "Usage"), Code: stepperCode(index, d, c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(900).MinWidth(0).Children(func() { renderStepper(c, index, d) })
+			ui.Column(c).FillWidth().MaxWidth(maxWidth).MinWidth(0).Children(func() { renderStepper(c, index, d) })
 		}, Settings: func() {
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {

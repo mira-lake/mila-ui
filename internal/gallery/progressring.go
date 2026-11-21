@@ -29,8 +29,8 @@ func renderProgressRingShowcase(c *ui.Context, d *progressRingDemo) {
 	if d.inProgress && d.completed < d.total {
 		active = 1
 	}
-	ui.Column(c).FillWidth().Padding(20).Gap(28).Children(func() {
-		ui.Row(c).FillWidth().Wrap().Gap(28).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).AlignItems(ui.Center).Padding(20).Gap(28).Children(func() {
+		ui.Row(c).Wrap().Gap(28).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			for _, size := range []float32{progressring.Small, progressring.Medium, progressring.Large, progressring.XLarge} {
 				c.Key(size)
 				center := ""
@@ -50,7 +50,7 @@ func renderProgressRingShowcase(c *ui.Context, d *progressRingDemo) {
 				})
 			}
 		})
-		ui.Row(c).FillWidth().Wrap().Gap(24).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Wrap().Gap(24).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			for _, count := range []int{3, 5, 8, 12} {
 				c.Key(count)
 				done := min(d.completed, count)

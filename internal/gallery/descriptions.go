@@ -42,7 +42,7 @@ func descriptionOptions(index int, language string) descriptions.DescriptionsOpt
 		o.Items = append(o.Items, descriptions.DescriptionItem{ID: "version", Label: t("Version"), Value: "v0.8.3"}, descriptions.DescriptionItem{ID: "updated", Label: t("Updated"), Value: "2026-11-12 19:00"})
 		o.Items = append(o.Items, descriptions.DescriptionItem{ID: "note", Label: t("Note"), Value: t("LongValue"), FullWidth: true})
 	case 4:
-		o.Vertical, o.MinColumnWidth = true, 200
+		o.Vertical, o.MinColumnWidth = true, 100
 	case 5:
 		o.Label = t("Environment")
 		o.Items = []descriptions.DescriptionItem{
@@ -55,7 +55,16 @@ func descriptionOptions(index int, language string) descriptions.DescriptionsOpt
 }
 
 func renderDescriptions(c *ui.Context, index int) {
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(820).Gap(24).Children(func() {
+	maxWidth := float32(820)
+	switch index {
+	case 0:
+		maxWidth = 176
+	case 4:
+		maxWidth = 460
+	case 5:
+		maxWidth = 760
+	}
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(maxWidth).Gap(24).Children(func() {
 		if index == 5 {
 			ui.Text(c, descCopy(c.Locale(), "Connection")).FontSize(theme.FontBody).FontWeight(600)
 			status := descriptions.DescriptionItem{ID: "status", Label: descCopy(c.Locale(), "Status"), Content: func() {

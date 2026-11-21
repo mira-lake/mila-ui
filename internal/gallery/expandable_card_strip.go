@@ -20,7 +20,7 @@ func stripCardUsage(d *expandableCardDemo, locale string) meter.UsageMeterOption
 
 func renderStripCard(c *ui.Context, d *expandableCardDemo) {
 	o := stripCardUsage(d, c.Locale())
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).AlignSelf(ui.Start).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).Children(func() {
 		o.Layout = func(overview, breakdown func()) {
 			card.ExpandableCard(c, &d.Open, card.ExpandableCardOptions{
 				Title: cardCopy(c.Locale(), "Heading7"), Description: cardCopy(c.Locale(), "StripDescription"),

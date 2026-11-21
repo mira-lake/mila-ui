@@ -94,8 +94,10 @@ func buildSteps(c *ui.Context, items []StepItem, o StepperOptions) {
 			} else {
 				if o.LabelsBelow || o.Style == StepperDots {
 					row.WidthPercent(100 / float32(len(items))).Shrink(0)
-				} else {
+				} else if i < len(items)-1 {
 					row.MinWidth(180).Grow(1)
+				} else {
+					row.Shrink(0).MaxWidth(240)
 				}
 			}
 			row.Children(func() {

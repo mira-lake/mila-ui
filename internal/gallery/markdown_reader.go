@@ -392,8 +392,12 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 		if !module {
 			available -= 2 * documentExampleInset
 		}
+		maxLane := float32(760)
+		if i == 15 {
+			maxLane = 380
+		}
 		o := documentExampleOptions{ID: "usage", Label: markdownCopy(c.Locale(), "Usage"), Code: markdownReaderUsage(i, d), Preview: func() {
-			ui.Column(c).Width(min(float32(760), max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).Children(func() { renderMarkdownReader(c, i, d, active) })
+			ui.Column(c).Width(min(maxLane, max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).Children(func() { renderMarkdownReader(c, i, d, active) })
 		}}
 		if i == 8 || i == 11 || i >= 12 {
 			o.Settings = func() {

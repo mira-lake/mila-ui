@@ -259,7 +259,7 @@ func renderReorderableList(c *ui.Context, index int, d *reorderListDemo, compact
 	}
 	language := c.Locale()
 	items := d.items(index, language, compact)
-	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
 		frame := ui.Column(c).FillWidth().MinWidth(0)
 		if !d.Wide && !compact {
 			maxW := float32(560)

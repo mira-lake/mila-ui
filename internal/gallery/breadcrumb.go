@@ -101,7 +101,7 @@ func (s *State) breadcrumbSections(index int) []documentSection {
 	d := &s.Breadcrumbs.Forms[index]
 	return []documentSection{{ID: "usage", Title: breadcrumbCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: breadcrumbCopy(c.Locale(), "Usage"), Code: breadcrumbCode(index, d, c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(640).MinWidth(0).Children(func() { renderBreadcrumb(c, index, d) })
+			ui.Column(c).MaxWidth(640).MinWidth(0).Children(func() { renderBreadcrumb(c, index, d) })
 		}, Settings: func() {
 			checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: breadcrumbCopy(c.Locale(), "Disabled")})
 		}})

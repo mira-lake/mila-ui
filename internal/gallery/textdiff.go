@@ -145,7 +145,16 @@ func (s *State) textDiffSections(i int) []documentSection {
 	d := s.TextDiffs.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
 	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "textDiffUsage"), Body: func(c *ui.Context, width float32) {
 		code := textDiffUsage(d)
-		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "textDiffUsage"), Code: code, Preview: func() { ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderTextDiff(c, d, false) }) }, Settings: func() {
+		previewMax := float32(760)
+		switch i {
+		case 0:
+			previewMax = 560
+		case 1:
+			previewMax = 500
+		case 2, 3, 4:
+			previewMax = 420
+		}
+		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "textDiffUsage"), Code: code, Preview: func() { ui.Column(c).FillWidth().MaxWidth(previewMax).Children(func() { renderTextDiff(c, d, false) }) }, Settings: func() {
 			ui.Column(c).FillWidth().MaxWidth(760).Gap(12).Children(func() {
 				textarea.TextArea(c.Key("before"), &d.Before, textarea.TextAreaOptions{Label: galleryText(c.Locale(), "textDiffOriginal"), MinLines: 2, MaxLines: 4})
 				textarea.TextArea(c.Key("after"), &d.After, textarea.TextAreaOptions{Label: galleryText(c.Locale(), "textDiffReplacement"), MinLines: 2, MaxLines: 4})

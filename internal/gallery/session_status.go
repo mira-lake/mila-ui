@@ -90,7 +90,7 @@ func (s *State) sessionStatusSections() []documentSection {
 		}},
 		{ID: "states", Title: sessionStatusCopy(s.locale, "States"), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: "session-status-legend", Label: sessionStatusCopy(c.Locale(), "States"), Code: "// Supply the observed tone; the marker does not infer execution.\nstatus.SessionStatusDot(c, status.SessionStatusOptions{Tone: observedTone})\nui.Text(c, status.SessionStatusText(c, observedTone))", Preview: func() {
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
+				ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 					for _, tone := range sessionStatusTones {
 						c.Key(tone)
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {

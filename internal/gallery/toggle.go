@@ -296,7 +296,11 @@ func (s *State) switchSections(index int) []documentSection {
 	sections := []documentSection{
 		{ID: "usage", Title: galleryText(s.locale, "switchUsage"), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "switchUsage"), Code: switchCode(index, d, c.Locale()), Preview: func() {
-				ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSwitch(c, index, d, false) })
+				col := ui.Column(c).MaxWidth(480).MinWidth(0)
+				if index == 0 || index >= 6 {
+					col.FillWidth()
+				}
+				col.Children(func() { renderSwitch(c, index, d, false) })
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "switchDisable")})

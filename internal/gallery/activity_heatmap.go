@@ -123,7 +123,7 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 			o.Error = heatmapCopy(c.Locale(), "Failed")
 		}
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
 		if index == 0 || index == 1 {
 			ui.Row(c).Wrap().Gap(theme.SpaceMicro).Children(func() {
 				for _, year := range []int{2025, 2024, 2023} {
@@ -142,7 +142,13 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 			})
 		}
 		c.Key("calendar")
-		heatmap.ActivityHeatmap(c, &d.Chart, o)
+		if index == 4 {
+			ui.Column(c).FillWidth().MaxWidth(212).MinWidth(0).Children(func() { heatmap.ActivityHeatmap(c, &d.Chart, o) })
+		} else if index == 2 || index == 3 || index == 5 {
+			ui.Column(c).FillWidth().MaxWidth(676).MinWidth(0).Children(func() { heatmap.ActivityHeatmap(c, &d.Chart, o) })
+		} else {
+			heatmap.ActivityHeatmap(c, &d.Chart, o)
+		}
 		if index == 1 {
 			summary := d.Chart.Summary()
 			ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {

@@ -63,7 +63,7 @@ func renderCommandPalette(c *ui.Context, d *commandPaletteDemo, compact bool) {
 	items[5].IconColor = &c.Theme().Success
 	items[7].IconColor = &c.Theme().Warning
 	open := func() { d.Palette.Query = ""; d.Palette.Open = true }
-	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+	ui.Column(c).MinWidth(0).MaxWidth(520).AlignItems(ui.Center).Gap(12).Children(func() {
 		if !compact {
 			ui.Text(c, paletteCopy(language, "Hint")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.55)
 		}

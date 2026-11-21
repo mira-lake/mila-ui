@@ -132,7 +132,7 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 	if index == 6 {
 		width = 360
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start)
+	root := ui.Column(c).FillWidth().MinWidth(0)
 	if index != 9 && index != 12 {
 		root.MaxWidth(width)
 	}

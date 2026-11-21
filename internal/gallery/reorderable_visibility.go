@@ -36,7 +36,7 @@ func renderVisibilityReorder(c *ui.Context, d *reorderListDemo, preview bool) {
 		}
 	}
 
-	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
 		frame := ui.Column(c).FillWidth().MinWidth(0)
 		if !d.Wide && !preview {
 			frame.MaxWidth(600)

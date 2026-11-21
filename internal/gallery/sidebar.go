@@ -458,9 +458,6 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	pane := renderSidebarPane(c, d.Nodes, o, index, compact)
 	if !compact && index >= 6 {
 		pane.Radius(16)
-		if theme.ModeOf(c.Theme()) != theme.AppearanceBlack {
-			pane.BorderWidth(0)
-		}
 	}
 }
 

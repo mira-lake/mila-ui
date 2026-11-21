@@ -112,7 +112,7 @@ func (d *inlineReadoutDemo) now(frame time.Time) time.Time {
 
 func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact, active bool) {
 	now := d.now(c.Now())
-	root := ui.Column(c).FillWidth().MaxWidth(340).MinWidth(0).AlignSelf(ui.Start).Gap(14)
+	root := ui.Column(c).FillWidth().MaxWidth(340).MinWidth(0).Gap(14)
 	root.Children(func() {
 		readout := func(c *ui.Context, label string) ui.Element {
 			if index < 3 {

@@ -167,7 +167,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 
 	switch index {
 	case 0: // Tag-01: Basic and Link Tag
-		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("tag-1")
 				tag.Tag(c, tagCopy(locale, "Basic1"), tag.TagOptions{
@@ -203,7 +203,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		})
 
 	case 1: // Tag-02: Closable & Prevent Default + Custom Close Icons
-		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("static")
 				tag.Tag(c, tagCopy(locale, "Basic1"), tag.TagOptions{
@@ -278,7 +278,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 
 	case 3: // Tag-04: Icon & Colored Tag (Semantic Tones + Custom Colors)
 		v := d.selectedVariant()
-		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("branch")
 				tag.Tag(c, "release/v0.8", tag.TagOptions{Tone: tag.TagBrand, Variant: v, Borderless: d.Borderless, Icon: icons.GitBranch(), Disabled: d.Disabled})
@@ -335,7 +335,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		if d.Solid {
 			v = tag.TagSolid
 		}
-		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				for i := range limit {
 					item := topics[i]
@@ -365,7 +365,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		})
 
 	case 5: // Tag-06: Dynamic Editable Tags (+ New Tag)
-		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				for _, item := range d.Items {
 					id := item.ID
@@ -520,7 +520,11 @@ func (s *State) tagSections(index int) []documentSection {
 					Label: tagCopy(c.Locale(), "Usage"),
 					Code:  tagCode(index, d, c.Locale()),
 					Preview: func() {
-						ui.Column(c).FillWidth().MaxWidth(560).MinWidth(0).Children(func() {
+						col := ui.Column(c).MaxWidth(560).MinWidth(0)
+						if index == 2 {
+							col.FillWidth()
+						}
+						col.Children(func() {
 							renderTag(c, index, d, false)
 						})
 					},

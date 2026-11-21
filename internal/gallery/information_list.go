@@ -116,7 +116,7 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 func renderInformationList(c *ui.Context, index int, d *listDemo, compact bool) {
 	language := c.Locale()
 	items := d.items(index, language, compact)
-	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
 		frame := ui.Column(c).FillWidth().MinWidth(0)
 		if !d.Wide && !compact {
 			frame.MaxWidth(380)

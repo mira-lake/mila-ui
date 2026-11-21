@@ -25,19 +25,26 @@ func (s *State) threadInfoSections() []documentSection {
 			if d.Narrow {
 				width = 300
 			}
-			ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
-				renderThreadInfo(c, d, 960).MaxWidth(width)
-				if !s.Browser.ModuleStageOnly {
-					if id := d.Collaboration.Requested; id != "" {
-						ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "NavigationRequest"), threadInfoText(c.Locale(), threadInfoCollaboratorByID(id).Title))).
-							FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-					}
+			o := documentExampleOptions{
+				ID:    "thread-info",
+				Label: threadInfoText(c.Locale(), "Title"),
+				Preview: func() {
+					renderThreadInfo(c, d, 960).MaxWidth(width)
+				},
+				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
 						checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: threadInfoText(c.Locale(), "Narrow")})
 						checkbox.Checkbox(c, &d.Extras, checkbox.CheckboxOptions{Label: threadInfoText(c.Locale(), "RelatedSections")})
 					})
+				},
+			}
+			if id := d.Collaboration.Requested; id != "" {
+				o.Feedback = func() {
+					ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "NavigationRequest"), threadInfoText(c.Locale(), threadInfoCollaboratorByID(id).Title))).
+						FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 				}
-			})
+			}
+			s.documentExample(c, o)
 		}},
 		{ID: "composition", Title: threadInfoText(s.locale, "Controls"), Body: func(c *ui.Context, _ float32) {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {

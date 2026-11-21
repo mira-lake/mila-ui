@@ -83,7 +83,11 @@ func (s *State) linkSections(index int) []documentSection {
 	return []documentSection{{ID: "usage", Title: linkCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		// Give each form its own native identity when routes replace the example.
 		s.documentExample(c, documentExampleOptions{ID: linkIDs[index], Label: linkCopy(c.Locale(), "Usage"), Code: linkCode(index, d, c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderLink(c, index, d) })
+			col := ui.Column(c).MaxWidth(480).MinWidth(0)
+			if index == 1 {
+				col.FillWidth()
+			}
+			col.Children(func() { renderLink(c, index, d) })
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: linkCopy(c.Locale(), "Disabled")})

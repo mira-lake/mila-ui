@@ -125,7 +125,7 @@ func renderContextWindow(c *ui.Context, d *contextWindowDemo) {
 	o.Compaction = d.Compaction
 	o.OnCompact = d.start
 	o.CompactDisabled = d.Unknown || d.Mismatch || d.compactTarget() <= 0
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).AlignSelf(ui.Start).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).Children(func() {
 		c.Key(d.generation)
 		meter.ContextWindow(c, contextWindowSnapshot(d, c.Locale()), o)
 	})

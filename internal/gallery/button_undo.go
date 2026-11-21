@@ -69,7 +69,7 @@ func renderUndoButton(c *ui.Context, id string, d *buttonExample) {
 		})
 	}
 	if id != "button-undo-row" {
-		draw()
+		ui.Row(c).Children(draw)
 		return
 	}
 	// The host, rather than a button primitive, owns this row's exit. Build the

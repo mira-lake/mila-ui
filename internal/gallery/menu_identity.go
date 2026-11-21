@@ -90,8 +90,10 @@ func renderIdentityMenu(c *ui.Context, index int, d *identityMenuDemo) {
 			}
 		}
 	}
-	c.Key(identityMenuIDs[index])
-	menu.DropdownMenu(c, &d.Open, groups, o)
+	ui.Row(c).Children(func() {
+		c.Key(identityMenuIDs[index])
+		menu.DropdownMenu(c, &d.Open, groups, o)
+	})
 }
 
 func identityAvatarSource(a badge.PresenceAvatarOptions) string {
@@ -174,7 +176,7 @@ func (s *State) identityMenuSections(index int) []documentSection {
 	d := &s.IdentityMenus.Forms[index]
 	return []documentSection{{ID: "usage", Title: menuCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		s.documentExample(c, documentExampleOptions{ID: identityMenuIDs[index], Label: menuCopy(c.Locale(), "Usage"), Code: identityMenuCode(c.Locale(), index, d), Preview: func() {
-			ui.Box(c).FillWidth().MinHeight(100).Padding(12, 0).Children(func() { renderIdentityMenu(c, index, d) })
+			ui.Column(c).FillWidth().MinHeight(100).Padding(12, 0).Justify(ui.Center).AlignItems(ui.Center).Children(func() { renderIdentityMenu(c, index, d) })
 		}, Settings: func() {
 			checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "Disabled")})
 		}, Feedback: func() {

@@ -37,7 +37,7 @@ func renderLoadingButton(c *ui.Context, d *buttonExample, icon *ui.SVG, iconOnly
 		}
 	}
 	c.Key("submit")
-	b := button.LoadingButton(c, label, o).AlignSelf(ui.Start)
+	b := button.LoadingButton(c, label, o)
 	if !iconOnly {
 		// Reserve the completed label and check so all three states stay in place.
 		w, _ := c.MeasureText(0, ui.Span{Text: completed, Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 500})

@@ -57,7 +57,7 @@ func renderSpoilerField(c *ui.Context, state *spoiler.State, value, label, copyL
 
 func renderSpoiler(c *ui.Context, index int, d *spoilerDemo, preview bool) {
 	language := c.Locale()
-	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+	ui.Column(c).MaxWidth(360).MinWidth(0).Gap(16).Children(func() {
 		if index == 1 {
 			c.Key("account")
 			renderSpoilerField(c, &d.Value, spoilerAccount, spoilerCopy(language, "Account"), spoilerCopy(language, "Copy"))

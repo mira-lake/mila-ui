@@ -85,8 +85,14 @@ func metadataSelectOptions(d *metadataDemo, search bool, language string) picker
 func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 	t := func(key string) string { return metadataText(c.Locale(), key) }
 	width := float32(520)
+	if index >= 2 {
+		width = 220
+	}
 	if d.Narrow {
 		width = 280
+		if index >= 2 {
+			width = 180
+		}
 	}
 	ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).Children(func() {
 		if index >= 2 {

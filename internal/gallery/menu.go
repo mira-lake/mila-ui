@@ -283,7 +283,11 @@ func (s *State) menuSections(index int) []documentSection {
 			}
 		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: menuCopy(c.Locale(), "Usage"), Code: menuCode(c, index, d), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderMenu(c, index, d) })
+			col := ui.Column(c).MaxWidth(480).MinWidth(0)
+			if index == 3 || index >= 8 {
+				col.FillWidth()
+			}
+			col.Children(func() { renderMenu(c, index, d) })
 		}, Settings: func() {
 			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {

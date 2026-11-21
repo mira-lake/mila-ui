@@ -496,7 +496,7 @@ func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, app *t
 		fitMode = ui.Contain
 	}
 
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
 		surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(548).MinWidth(0).Padding(16).Gap(12).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icons.Image()).Size(15, 15).Shrink(0).TextColor(pal.Brand)

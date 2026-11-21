@@ -204,7 +204,7 @@ func renderHoverCardInline(c *ui.Context, d *hoverCardDemo, app *theme.Appearanc
 		d.Activations++
 	}
 
-	ui.Column(c).FillWidth().MinWidth(0).Padding(4, 0, 20, 0).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Padding(4, 0, 20, 0).Children(func() {
 		surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(580).MinWidth(0).Padding(18, 20).Gap(14).Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 				ui.Text(c, hoverCardCopy(locale, "NoteHeading")).FontSize(15).FontWeight(600)
@@ -326,7 +326,7 @@ func renderHoverCardHandoff(c *ui.Context, d *hoverCardDemo, app *theme.Appearan
 		{"cmd/gallery/main.go", "file-code", pal.Secondary, true, 3},
 	}
 
-	ui.Row(c).FillWidth().MinWidth(0).MinHeight(228).AlignItems(ui.Start).Children(func() {
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(228).AlignItems(ui.Start).Justify(ui.Center).Children(func() {
 		surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(396).MinWidth(0).Padding(12).Gap(8).Children(func() {
 			ui.Text(c, hoverCardCopy(locale, "ListHeading")).
 				FontSize(theme.FontCaption).

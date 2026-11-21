@@ -50,7 +50,7 @@ func dialogOptions(index int, language string, width float32) surface.DialogOpti
 
 func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 	language := c.Locale()
-	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+	ui.Column(c).MinWidth(0).MaxWidth(480).AlignItems(ui.Center).Gap(12).Children(func() {
 		if !compact {
 			ui.Text(c, dialogCopy(language, "PreviewHint")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.55)
 		}

@@ -35,7 +35,7 @@ func holdOptions(c *ui.Context, id string, d *buttonExample) (string, button.Hol
 
 func renderHoldButton(c *ui.Context, id string, d *buttonExample) {
 	label, options := holdOptions(c, id, d)
-	button.HoldButton(c, &d.Confirmed, label, options)
+	button.HoldButton(c, &d.Confirmed, label, options).AlignSelf(ui.Center)
 }
 
 func (s *State) holdButtonSections(id string) []documentSection {

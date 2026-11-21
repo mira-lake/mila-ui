@@ -260,8 +260,12 @@ func (s *State) skeletonSections(index int) []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				code = d.source(index, c.Locale())
 			}
+			previewMax := float32(640)
+			if index == 3 || index == 7 {
+				previewMax = 300
+			}
 			s.documentExample(c, documentExampleOptions{ID: skeletonIDs[index], Label: skeletonCopy(c.Locale(), "Usage"), Code: code, Preview: func() {
-				ui.Column(c).FillWidth().MaxWidth(640).MinWidth(0).Children(func() { renderSkeleton(c, index, d, false) })
+				ui.Column(c).FillWidth().MaxWidth(previewMax).MinWidth(0).Children(func() { renderSkeleton(c, index, d, false) })
 			}, Settings: func() {
 				button.ActionGroup(c).Children(func() {
 					for animation := range 3 {

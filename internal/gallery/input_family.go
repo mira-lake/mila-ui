@@ -154,7 +154,11 @@ func (s *State) inputSections(kind string) []documentSection {
 				previewWidth = 560
 			}
 			o := documentExampleOptions{ID: spec.ID, Label: spec.Title, Code: inputCode(spec.ID, d, c.Locale()), Preview: func() {
-				ui.Column(c).Width(min(previewWidth, max(float32(0), width-48))).MinWidth(0).Gap(12).Children(func() { renderInputExample(c, spec.ID, d) })
+				col := ui.Column(c).Width(min(previewWidth, max(float32(0), width-48))).MinWidth(0).Gap(12)
+				if kind == "input-code" || kind == "input-number" {
+					col.AlignItems(ui.Center)
+				}
+				col.Children(func() { renderInputExample(c, spec.ID, d) })
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections01")})
@@ -261,7 +265,7 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 		if id == "decimal" {
 			lo, hi, step, label = "0.00", "100.00", "0.05", galleryText(c.Locale(), "renderInputExample24")
 		}
-		ui.Column(c).Width(240).MaxWidthPercent(100).Children(func() {
+		ui.Column(c).MaxWidth(240).MaxWidthPercent(100).AlignItems(ui.Center).Children(func() {
 			input.DecimalInput(c, &d.Value, input.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step, Disabled: d.Disabled})
 		})
 	default:

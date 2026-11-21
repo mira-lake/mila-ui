@@ -51,7 +51,7 @@ func contentsView(c *ui.Context, width float32) {
 		} else {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(28).Children(func() {
 				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(showReader)
-				ui.Column(c).Width(210).Shrink(0).Children(showNav)
+				ui.Column(c).Width(164).Shrink(0).Children(showNav)
 			})
 		}
 	})

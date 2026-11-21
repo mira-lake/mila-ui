@@ -90,7 +90,7 @@ func renderDateReelForm(c *ui.Context, index int, d *dateReelDemo, compact bool)
 		step = 5
 	}
 
-	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(12).Children(func() {
 		c.Key("control")
 		switch index {
 		case 0:

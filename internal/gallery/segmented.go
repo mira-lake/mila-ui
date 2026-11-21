@@ -75,8 +75,10 @@ func segmentedSettings(index int, d *segmentedDemo, locale string) segmented.Seg
 func renderSegmented(c *ui.Context, index int, d *segmentedDemo) {
 	options := segmentedOptions(index, d, c.Locale())
 	o := segmentedSettings(index, d, c.Locale())
-	container := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Start)
-	if !o.Block {
+	container := ui.Column(c).MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Center)
+	if o.Block {
+		container.FillWidth()
+	} else {
 		container.MaxWidth(520)
 	}
 	container.Children(func() {

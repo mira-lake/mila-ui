@@ -165,7 +165,7 @@ func (s *State) checkboxSections(index int) []documentSection {
 	d := &s.Checkboxes.Forms[index]
 	sections := []documentSection{{ID: "usage", Title: galleryText(s.locale, "checkUsage"), Body: func(c *ui.Context, width float32) {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "checkUsage"), Code: checkboxCode(index, d, c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderCheckbox(c, index, d) })
+			ui.Column(c).MaxWidth(480).MinWidth(0).Children(func() { renderCheckbox(c, index, d) })
 		}, Settings: func() {
 			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {

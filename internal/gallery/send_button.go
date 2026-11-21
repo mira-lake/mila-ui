@@ -170,7 +170,7 @@ func sendButtonSizeWord(locale string, size button.Size) string {
 func renderSendButtonVariants(c *ui.Context, d *sendButtonDemo) {
 	t := c.Theme()
 	labels := sendButtonCopy(c.Locale(), "SendWord")
-	ui.Column(c).FillWidth().Gap(14).Children(func() {
+	ui.Column(c).Gap(14).Children(func() {
 		ui.Column(c).Gap(6).Children(func() {
 			ui.Text(c, sendButtonCopy(c.Locale(), "Shapes")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {

@@ -48,6 +48,9 @@ type deferredCodeEntry struct {
 	ID, Label, Code string
 }
 
+// documentStageProbe is a test-only hook for automated preview centering verification.
+var documentStageProbe func(id string, r ui.Rect)
+
 type documentExampleOptions struct {
 	ID, Label, Code             string
 	Preview, Settings, Feedback func()
@@ -357,7 +360,17 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 					if s.phonePreviewActive(width) {
 						sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
 					}
-					section.Body(c, sectionWidth)
+					if documentStageProbe != nil {
+						secBox := ui.Column(c.Key("sec-probe")).FillWidth()
+						h := ui.Local(secBox, "sec-h", func() ui.Handle { return ui.Handle{} })
+						secBox.Bind(h)
+						secBox.Children(func() { section.Body(c, sectionWidth) })
+						if r := h.Bounds(c); r.W > 0 && r.H > 0 {
+							documentStageProbe("section:"+section.ID, r)
+						}
+					} else {
+						section.Body(c, sectionWidth)
+					}
 				})
 			}
 			if len(s.Browser.deferredCode) > 0 {
@@ -684,7 +697,7 @@ func (s *State) renderDocumentCode(c *ui.Context, id, label, subtitle, snippet s
 	if d.copyID == id && d.copyCode == snippet && d.copyResultKey != "" {
 		copyKey = d.copyResultKey
 	}
-	ui.Row(c.Key(id)).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row(c.Key("code:" + id)).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, "Go").FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
 		if subtitle != "" {
 			ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -774,6 +787,13 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		w, _ := c.Size()
 		phone := s.phonePreviewActive(w)
 		stageBox := ui.Column(c).FillWidth().AlignItems(ui.Center).Justify(ui.Center)
+		if documentStageProbe != nil {
+			h := ui.Local(stageBox, "stage-probe", func() ui.Handle { return ui.Handle{} })
+			stageBox.Bind(h)
+			if r := h.Bounds(c); r.W > 0 && r.H > 0 {
+				documentStageProbe(o.ID, r)
+			}
+		}
 		if phone {
 			stageBox.Padding(24, inset)
 		} else if w >= 600 {

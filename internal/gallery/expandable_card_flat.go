@@ -35,7 +35,7 @@ func flatCardCount(c *ui.Context, value string) {
 func renderFlatSections(c *ui.Context, index int, d *expandableCardDemo) {
 	locale := c.Locale()
 	// This host supplies the column boundaries; the sections stay unframed.
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).Gap(0).AlignSelf(ui.Start).
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).Gap(0).
 		BorderWidth(1, 1, 0, 1).BorderColor(c.Theme().Border.Mix(c.Theme().Surface, .45)).
 		Background(c.Theme().Background).Children(func() {
 		c.Key("documents")
