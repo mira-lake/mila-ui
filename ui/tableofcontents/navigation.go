@@ -89,6 +89,15 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 		} else {
 			viewport.MaxHeight(360)
 		}
+		services := c.Services()
+		// The viewport's laid-out size is available at paint time on both SDKs.
+		viewport.DrawOver(func(_ *ui.Painter, box ui.Rect) {
+			if box.W != s.viewportSize.W || box.H != s.viewportSize.H {
+				s.viewportSize = ui.Rect{W: box.W, H: box.H}
+				s.revealPending = true
+				services.Invalidate()
+			}
+		})
 		viewport.HandleInput(func(ev ui.InputEvent) bool {
 			if ev.Kind == ui.InputScroll {
 				s.manualUntil = ev.Time.Add(2 * time.Second)

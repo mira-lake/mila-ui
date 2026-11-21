@@ -108,6 +108,7 @@ type dragState struct {
 }
 
 func (d *dragState) resetActive() {
+	d.grabOffsetY = 0
 	d.pressID = ""
 	d.startSnapshot = nil
 	d.lifted = false

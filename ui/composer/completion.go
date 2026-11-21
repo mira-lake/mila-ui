@@ -677,28 +677,8 @@ func evaluateCompletionMatches(
 	})
 	out := make([]completionMatch, 0, len(results))
 	for _, res := range results {
-		var item CompletionItem
-		if res.SourceIndex >= 0 && res.SourceIndex < len(items) {
-			item = items[res.SourceIndex]
-		} else {
-			item = CompletionItem{
-				ID:             res.Candidate.ID,
-				Trigger:        fromCoreTriggerKind(res.Candidate.Trigger),
-				Category:       res.Candidate.Category,
-				Label:          res.Candidate.Label,
-				ShortToken:     res.Candidate.ShortToken,
-				Subtitle:       res.Candidate.Subtitle,
-				Badge:          res.Candidate.Badge,
-				Description:    res.Candidate.Description,
-				Variants:       res.Candidate.Variants,
-				DefaultVariant: res.Candidate.DefaultVariant,
-				ArgHint:        res.Candidate.ArgHint,
-				ReplaceTrigger: res.Candidate.ReplaceTrigger,
-				Meta:           res.Candidate.Meta,
-			}
-		}
 		out = append(out, completionMatch{
-			item:            item,
+			item:            items[res.SourceIndex],
 			candidate:       res.Candidate,
 			selectedVariant: res.SelectedVariant,
 		})

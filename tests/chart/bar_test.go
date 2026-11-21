@@ -2,12 +2,13 @@ package chart_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/chart"
 	"math"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/chart"
 )
 
 func barData() chart.BarChartSnapshot {
@@ -167,6 +168,73 @@ func TestBarChartTransitionsSettleAndActivationCanReplaceData(t *testing.T) {
 	tt.Frame()
 	if activated != "a" {
 		t.Fatal("activation lost original ID", activated)
+	}
+}
+
+func TestBarChartReducedMotionSnapsBarsAndTargets(t *testing.T) {
+	for _, mode := range []struct {
+		name               string
+		option, preference bool
+	}{
+		{name: "motion enabled"},
+		{name: "option", option: true},
+		{name: "system preference", preference: true},
+	} {
+		for _, mark := range []struct {
+			name, before, after string
+			update              func(*chart.BarChartSnapshot, *ui.Theme)
+		}{
+			{"bar", "First, Usage: 10", "First, Usage: -20", func(data *chart.BarChartSnapshot, _ *ui.Theme) {
+				data.Series[0].Values[0] = -20
+			}},
+			{"target", "Goal: 12", "Goal: 30", func(data *chart.BarChartSnapshot, palette *ui.Theme) {
+				data.Targets[0].Value = 30
+				// Native transitions can still animate colors under the system preference.
+				palette.Warning = ui.RGB(255, 0, 255)
+			}},
+		} {
+			t.Run(mode.name+"/"+mark.name, func(t *testing.T) {
+				var state chart.BarChartState
+				data := barData()
+				if err := state.Replace(data); err != nil {
+					t.Fatal(err)
+				}
+				palette := ui.LightTheme()
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(palette)
+					chart.BarChart(c, &state, chart.BarChartOptions{
+						HideLegend: true, ReduceMotion: mode.option,
+						Range:         &chart.LineChartRange{Min: -50, Max: 50},
+						NegativeColor: ui.RGB(255, 0, 255),
+					})
+				}, 640, 450, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.preference}})
+				before, ok := tt.Find(mark.before)
+				if !ok || before.H <= 0 {
+					t.Fatalf("initial %s mark missing: %v", mark.name, before)
+				}
+				mark.update(&data, palette)
+				if err := state.Replace(data); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				snap := mode.option || mode.preference
+				if pending, want := tt.FramePending(), !snap; pending != want {
+					t.Errorf("pending animation frame = %v, want %v", pending, want)
+				}
+				after, ok := tt.Find(mark.after)
+				if !ok {
+					t.Fatalf("updated %s mark missing", mark.name)
+				}
+				tt.Advance(time.Second)
+				settled, ok := tt.Find(mark.after)
+				if !ok || settled == before {
+					t.Fatalf("%s mark did not move: before %v, settled %v", mark.name, before, settled)
+				}
+				if snap && after != settled {
+					t.Errorf("%s mark did not snap: first frame %v, settled %v", mark.name, after, settled)
+				}
+			})
+		}
 	}
 }
 

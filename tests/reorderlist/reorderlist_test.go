@@ -45,6 +45,43 @@ func entryIDs(entries []modelEntry) []string {
 	return out
 }
 
+func TestNewPressMeasuresGrabOffsetWhenRowBoundsBecomeAvailable(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		reorderlist.List(c, &state, items, reorderlist.Options{
+			ReduceMotion: true,
+			OnReorder:    func(reorderlist.Move) {},
+		})
+	}, 560, 420)
+
+	x, _, grip := gripCenter(t, tt, "Alpha", 1, 2)
+	firstY := grip.Y + grip.H - 3
+	tt.Press(x, firstY)
+	tt.Release(x, firstY)
+	if state.ActiveID() != "" {
+		t.Fatalf("first press did not end, active item %q", state.ActiveID())
+	}
+
+	// Add a row in the press frame so the new slot has no committed bounds.
+	items = append(items, reorderlist.Item{ID: "c", Title: "Gamma"})
+	secondY := grip.Y + 3
+	tt.Press(x, secondY)
+	if state.ActiveID() != "a" || state.Dragging() {
+		t.Fatalf("second press did not start on Alpha, active=%q dragging=%v", state.ActiveID(), state.Dragging())
+	}
+	const travel = 18
+	tt.Move(x, secondY+travel)
+	if !state.Dragging() || state.TargetIndex() != 0 {
+		t.Fatalf("expected lifted Alpha in its original slot, dragging=%v target=%d", state.Dragging(), state.TargetIndex())
+	}
+	_, _, moved := gripCenter(t, tt, "Alpha", 1, 3)
+	if delta := moved.Y - grip.Y; delta < travel-2 || delta > travel+2 {
+		t.Fatalf("second grab moved the grip by %.1f DIP, want %d", delta, travel)
+	}
+	tt.Release(x, secondY+travel)
+}
+
 func TestMoveSliceHelper(t *testing.T) {
 	orig := []string{"a", "b", "c", "d"}
 	gotForward := reorderlist.MoveSlice(orig, 0, 2)

@@ -55,6 +55,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		format = func(v float64) string { return fmt.Sprintf("%g", v) }
 	}
 	t := c.Theme()
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
 	before := s.SelectedID()
 	activated := ""
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled).Children(func() {
@@ -243,7 +244,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 							}
 						}
 					}
-					if !o.ReduceMotion {
+					if !reduceMotion {
 						mark.Transition(ui.ElementTransition{Duration: 280 * time.Millisecond})
 					}
 					if hi == lo && series.Values[i] == 0 {
@@ -275,7 +276,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2.5).Margin(-1.25, 0, 0, 0).Radius(1.25)
 				}
 				mark.Background(t.Warning).Label(barTargetLabel(c, target) + ": " + format(target.Value))
-				if !o.ReduceMotion {
+				if !reduceMotion {
 					mark.Transition(ui.ElementTransition{Duration: 280 * time.Millisecond})
 				}
 			}

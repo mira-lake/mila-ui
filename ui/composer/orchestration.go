@@ -131,7 +131,6 @@ type orchSlotRect struct {
 
 type orchDragState struct {
 	pressID      string
-	fromIndex    int
 	rawDX        float32
 	grabOffsetX  float32
 	visualX      float32
@@ -145,7 +144,6 @@ type orchDragState struct {
 
 func (d *orchDragState) resetActive() {
 	d.pressID = ""
-	d.fromIndex = -1
 	d.rawDX = 0
 	d.grabOffsetX = 0
 	d.visualX = 0
@@ -158,7 +156,7 @@ func (d *orchDragState) resetActive() {
 }
 
 func (d *orchDragState) resetAll() {
-	*d = orchDragState{fromIndex: -1, insertIndex: -1}
+	*d = orchDragState{insertIndex: -1}
 }
 
 func toCoreAttachments(atts []QueuedAttachment) []composercore.QueuedAttachment {
@@ -468,7 +466,6 @@ func (s *State) ClearOrchestration() {
 	stashed := s.orchestration.Clear()
 	s.orchMoreOpen = false
 	s.orchSelectedIDs = nil
-	s.orchHoveredID = ""
 	s.orchPreview = orchPreviewState{}
 	s.orchDrag.resetAll()
 	if checkedOut {
@@ -617,7 +614,6 @@ func renderOrchestrationRail(
 	if !o.Orchestration.Enabled || state == nil || state.orchestration.Len() == 0 {
 		if state != nil {
 			state.orchMoreOpen = false
-			state.orchHoveredID = ""
 			state.orchPreview = orchPreviewState{}
 			state.orchDrag.resetActive()
 		}
@@ -771,11 +767,6 @@ func renderOrchestrationRail(
 	}
 
 	// Update shared morphing hover preview lens (grace-bridged across gaps, smooth horizontal glide)
-	if !d.lifted && !state.orchMoreOpen && hoveredIdx >= 0 && hoveredIdx < len(blocks) {
-		state.orchHoveredID = blocks[hoveredIdx].ID
-	} else {
-		state.orchHoveredID = ""
-	}
 	stepOrchHoverPreview(c, state, rail, pillEls, blocks, hoveredIdx, hoveredHint, o, reduced)
 
 	// Step native horizontal drag-reorder & block-on-block drag-merge
@@ -1642,7 +1633,6 @@ func stepOrchDrag(
 						grab := (ptrX - d.rawDX) - d.slots[cur].x
 						d.grabOffsetX = max(0, min(grab, d.slots[cur].w))
 						d.lifted = true
-						d.fromIndex = cur
 						state.orchMoreOpen = false
 					}
 				}
@@ -1691,7 +1681,6 @@ func stepOrchDrag(
 			continue
 		}
 		d.pressID = blk.ID
-		d.fromIndex = i
 		d.rawDX = dx
 		d.lifted = false
 		d.canceled = false

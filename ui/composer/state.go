@@ -203,7 +203,6 @@ type State struct {
 	internalViewer      *imageviewer.State
 	dragActive          bool
 	lastDropError       string
-	lastDropErrorSeq    uint64
 	seenDropAnnounceSeq uint64
 	pendingFocusID      string
 	pendingFocusEditor  bool
@@ -217,7 +216,6 @@ type State struct {
 	orchestrationFiles *dropzone.State
 	orchMoreOpen       bool
 	orchSelectedIDs    map[string]bool
-	orchHoveredID      string
 	orchPreview        orchPreviewState
 	orchDrag           orchDragState
 	orchScroll         ui.ScrollState
@@ -307,7 +305,6 @@ func (s *State) Close() {
 	s.orchestration = composercore.OrchestrationQueue{}
 	s.orchestrationFiles = nil
 	s.orchSelectedIDs = nil
-	s.orchHoveredID = ""
 	s.orchPreview = orchPreviewState{}
 	s.orchDrag.resetAll()
 	s.orchScroll = ui.ScrollState{}

@@ -147,9 +147,7 @@ func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *
 	files.Sync(c, dzOpts)
 
 	if state != nil {
-		errSeq := files.ErrorSeq()
 		state.lastDropError = files.Error()
-		state.lastDropErrorSeq = errSeq
 
 		if annSeq := files.AnnounceSeq(); annSeq > state.seenDropAnnounceSeq {
 			state.seenDropAnnounceSeq = annSeq
