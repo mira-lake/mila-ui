@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
@@ -137,5 +138,244 @@ func TestActionMenuSubmenuFitsOverlappingWindow(t *testing.T) {
 	menuClick(t, tt, "Move to another project")
 	if state.Open || selected != "original" || !menuAccess(t, tt, ui.RoleMenuButton, "Actions").Focused {
 		t.Fatalf("submenu leaf did not dispatch and restore focus: open=%t action=%q", state.Open, selected)
+	}
+}
+
+func TestDropdownMenuRetiresOpenOnUnavailableAnchor(t *testing.T) {
+	for _, interrupt := range []string{"window", "route", "disabled", "unmount", "owner"} {
+		t.Run(interrupt, func(t *testing.T) {
+			open, replacement := false, false
+			owner := &open
+			hidden, disabled, mounted := false, false, true
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(20).Hidden(hidden).Disabled(disabled).Children(func() {
+					if mounted {
+						menu.DropdownMenu(c, owner, []menu.MenuGroup{{ID: "root", Items: []menu.MenuEntry{
+							{ID: "copy", Label: "Copy"},
+						}}}, menu.MenuOptions{Label: "Actions", OnAction: func(string) {}})
+					}
+				})
+			}, 500, 320)
+			menuClick(t, tt, "Actions")
+			if !open || !tt.HasText("Copy") {
+				t.Fatal("dropdown did not open")
+			}
+			switch interrupt {
+			case "window":
+				tt.SetWindowHidden(true)
+			case "route":
+				hidden = true
+				tt.Frame() // Commit the hidden route before reading its geometry.
+				tt.Frame()
+			case "disabled":
+				disabled = true
+				tt.Frame()
+			case "unmount":
+				mounted = false
+				tt.Frame()
+			case "owner":
+				owner = &replacement
+				tt.Frame()
+			}
+			if open || tt.HasText("Copy") {
+				t.Fatalf("interrupted opening retained: open=%t panel=%t", open, tt.HasText("Copy"))
+			}
+			hidden, disabled, mounted = false, false, true
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			if tt.HasText("Copy") {
+				t.Fatal("dismissed dropdown reappeared")
+			}
+			menuClick(t, tt, "Actions")
+			if !*owner || !tt.HasText("Copy") {
+				t.Fatal("fresh opening did not recover")
+			}
+		})
+	}
+}
+
+func TestDropdownMenuDisableCancelsHoverUntilFreshEntry(t *testing.T) {
+	open, disabled := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.MenuEntry{
+			{ID: "copy", Label: "Copy"},
+		}}}, menu.MenuOptions{Label: "Actions", Hover: true, Trigger: button.ButtonOptions{Style: button.ButtonStyle{Disabled: disabled}}, OnAction: func(string) {}})
+	}, 500, 320)
+	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+	x, y := trigger.X+trigger.W/2, trigger.Y+trigger.H/2
+	tt.Move(x, y)
+	tt.Advance(80 * time.Millisecond)
+	disabled = true
+	tt.Frame()
+	disabled = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if open || tt.FramePending() {
+		t.Fatal("stationary pointer restarted a canceled hover entry")
+	}
+	tt.Move(490, 310)
+	tt.Move(x, y)
+	tt.Advance(121 * time.Millisecond)
+	if !open {
+		t.Fatal("fresh pointer entry did not open")
+	}
+}
+
+func TestContextMenuRetiresOpenWhenBindingEnds(t *testing.T) {
+	for _, interrupt := range []string{"window", "route", "disabled", "unmount", "target"} {
+		t.Run(interrupt, func(t *testing.T) {
+			open, hidden, disabled, mounted := false, false, false, true
+			key := "first"
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(20).Hidden(hidden).Disabled(disabled).Children(func() {
+					c.Key(key)
+					target := ui.Button(c, "Target")
+					if mounted {
+						c.Key("menu")
+						menu.ContextMenu(c, target, &open, []menu.MenuGroup{{ID: "root", Items: []menu.MenuEntry{
+							{ID: "copy", Label: "Copy"},
+						}}}, menu.ContextMenuOptions{Label: "Context", OnAction: func(string) {}})
+					}
+				})
+			}, 500, 320)
+			if err := tt.RightClick("Target"); err != nil {
+				t.Fatal(err)
+			}
+			if !open || !tt.HasText("Copy") {
+				t.Fatal("context menu did not open")
+			}
+			switch interrupt {
+			case "window":
+				tt.SetWindowHidden(true)
+			case "route":
+				hidden = true
+				tt.Frame() // Commit the hidden route before reading its geometry.
+				tt.Frame()
+			case "disabled":
+				disabled = true
+				tt.Frame()
+			case "unmount":
+				mounted = false
+				tt.Frame()
+			case "target":
+				key = "second"
+				tt.Frame()
+			}
+			if open || tt.HasText("Copy") {
+				t.Fatalf("interrupted context kept opening: open=%t panel=%t", open, tt.HasText("Copy"))
+			}
+			hidden, disabled, mounted = false, false, true
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			menuClick(t, tt, "Target")
+			tt.Key(ui.Shift, ui.KeyF10)
+			if !open || !tt.HasText("Copy") {
+				t.Fatal("fresh keyboard opening did not recover")
+			}
+		})
+	}
+}
+
+func TestActionMenuDropsConfirmationWhenActionChanges(t *testing.T) {
+	for _, change := range []string{"removed", "disabled", "callback removed", "hold", "submenu"} {
+		t.Run(change, func(t *testing.T) {
+			state := menu.ActionMenuState{}
+			calls := 0
+			item := menu.ActionItem{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", Invoke: func(string) { calls++ }}
+			actions := []menu.ActionItem{item}
+			tt := ui.NewTester(func(c *ui.Context) {
+				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+					ObjectID: "original", TriggerLabel: "Actions", CancelLabel: "Cancel", Actions: actions,
+				}, ui.Element{})
+			}, 500, 320)
+			menuClick(t, tt, "Actions")
+			menuClick(t, tt, "Delete")
+			if state.Armed != "delete" {
+				t.Fatal("confirmation did not arm")
+			}
+			switch change {
+			case "removed":
+				actions = nil
+			case "disabled":
+				actions[0].Disabled = true
+			case "callback removed":
+				actions[0].Invoke = nil
+			case "hold":
+				actions[0].HoldDuration = time.Second
+			case "submenu":
+				actions[0].Children = []menu.ActionItem{{ID: "child", Label: "Child"}}
+			}
+			tt.Frame()
+			if !state.Open || state.Armed != "" || tt.HasText("Cancel") {
+				t.Fatalf("obsolete confirmation remained armed: open=%t armed=%q", state.Open, state.Armed)
+			}
+			actions = []menu.ActionItem{item}
+			tt.Frame()
+			menuClick(t, tt, "Delete")
+			if state.Armed != "delete" || calls != 0 {
+				t.Fatalf("restored action did not require fresh confirmation: armed=%q calls=%d", state.Armed, calls)
+			}
+			tt.Advance(time.Second)
+			menuClick(t, tt, "Confirm delete")
+			if calls != 1 {
+				t.Fatalf("fresh confirmation invoked %d times", calls)
+			}
+		})
+	}
+}
+
+func TestActionMenuRetiresOriginalOpening(t *testing.T) {
+	for _, interrupt := range []string{"window", "route", "disabled", "unmount", "owner", "object"} {
+		t.Run(interrupt, func(t *testing.T) {
+			var first, second menu.ActionMenuState
+			state := &first
+			object := "first"
+			hidden, disabled, mounted := false, false, true
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(20).Hidden(hidden).Disabled(disabled).Children(func() {
+					if mounted {
+						menu.ActionMenu(c, state, menu.ActionMenuOptions{
+							ObjectID: object, TriggerLabel: "Actions", CancelLabel: "Cancel",
+							Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", Invoke: func(string) {}}},
+						}, ui.Element{})
+					}
+				})
+			}, 500, 320)
+			menuClick(t, tt, "Actions")
+			menuClick(t, tt, "Delete")
+			if !first.Open || first.Armed != "delete" {
+				t.Fatal("opening did not arm")
+			}
+			switch interrupt {
+			case "window":
+				tt.SetWindowHidden(true)
+			case "route":
+				hidden = true
+				tt.Frame() // Commit the hidden route before reading its geometry.
+				tt.Frame()
+			case "disabled":
+				disabled = true
+				tt.Frame()
+			case "unmount":
+				mounted = false
+				tt.Frame()
+			case "owner":
+				state = &second
+				tt.Frame()
+			case "object":
+				object = "second"
+				tt.Frame()
+			}
+			if first.Open || first.Armed != "" {
+				t.Fatalf("original opening retained: open=%t armed=%q", first.Open, first.Armed)
+			}
+			hidden, disabled, mounted = false, false, true
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			menuClick(t, tt, "Actions")
+			if !state.Open || state.Armed != "" || !tt.HasText("Delete") {
+				t.Fatal("fresh opening did not recover")
+			}
+		})
 	}
 }

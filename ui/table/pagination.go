@@ -144,7 +144,9 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 	if o.Busy && !o.Disabled {
 		root.Opacity(.72)
 	}
+	wasVisible := ui.Local(root, "visible", func() bool { return false })
 	if o.PageCount <= 0 {
+		*wasVisible = false
 		return root
 	}
 
@@ -157,11 +159,14 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 
 	interactive := !o.Disabled && !o.Busy && o.OnPageChange != nil
 	onChange := o.OnPageChange
+	inView := root.InView()
+	*wasVisible = *wasVisible || inView
+	still := o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || root.IsDisabled() || *wasVisible && !inView
 
 	root.Children(func() {
 		markX := float32(page-windowStart) * pageNavPitch
 		var beltX float32
-		if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+		if !still {
 			beltX, markX = pageNavMotionOffsets(c, pageCount, windowStart, maxStart, markX)
 		}
 

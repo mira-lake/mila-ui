@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
@@ -31,12 +32,18 @@ type MenuBarOptions struct {
 	OnAction         func(string)
 }
 
-type menuBarHover struct {
+type menuBarInteraction struct {
+	owner          *string
+	active         string
 	id             string
 	pointer        [2]float32
 	keyboardReturn string
 	quietPointer   bool
 }
+
+type menuBarMountKey struct{}
+
+func closeMenuBar(openID *string) { *openID = "" }
 
 // MenuBar builds one native horizontal focus group of native menu triggers.
 // Retain openID with the original window; empty means closed. Only one top-level
@@ -48,53 +55,61 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 	bar := ui.ScrollHorizontal(c).FillWidth().MinWidth(0).Role(ui.RoleMenuBar).
 		Label(o.Label).FocusGroup(ui.Horizontal).Disabled(o.Disabled).
 		Padding(3).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
-	hover := ui.Local(bar, "hover", func() menuBarHover { return menuBarHover{} })
+	mount.Bind(c, bar, menuBarMountKey{}, openID, closeMenuBar)
+	wasVisible := ui.Local(bar, "visible", func() bool { return false })
+	visible := bar.InView()
+	*wasVisible = *wasVisible || visible
+	unavailable := c.WindowHidden() || bar.IsDisabled() || *wasVisible && !visible
+	interaction := ui.Local(bar, "interaction", func() menuBarInteraction { return menuBarInteraction{} })
+	if unavailable {
+		*openID = ""
+	}
+	if unavailable || interaction.owner != openID {
+		*interaction = menuBarInteraction{owner: openID}
+	}
 	bar.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
-			hover.keyboardReturn = ""
-			hover.quietPointer = false
+			interaction.keyboardReturn = ""
+			interaction.quietPointer = false
 		}
 	})
-	lastActive := ui.Local(bar, "active-menu", func() string { return "" })
 	parts := make([]ui.MenuParts, len(menus))
 	opened := make([]bool, len(menus))
 	previous := *openID
 	active, hovered := -1, ""
 	bar.Children(func() {
-		ui.Row(c).Gap(2).Children(func() {
+		ui.Row(c.Key(openID)).Gap(2).Children(func() {
 			for i, menu := range menus {
 				c.Key(menu.ID)
-				opened[i] = !o.Disabled && !menu.Disabled && menu.ID == previous
+				opened[i] = !unavailable && !menu.Disabled && menu.ID == previous
 				parts[i] = ui.MenuBase(c, &opened[i])
 				trigger := parts[i].Trigger
 				trigDisabled := o.Disabled || menu.Disabled
 				button.StyleButton(c, trigger, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: trigDisabled, ReduceMotion: true}).
 					Role(ui.RoleMenuItem).Label(menu.Label).Gap(theme.SpaceInline).FocusRingOffset(-2)
-				var trigSummaries []string
+				var description string
 				if menu.IconBadge != nil {
-					if s := badge.AccessibleSummary(c, *menu.IconBadge); s != "" {
-						trigSummaries = append(trigSummaries, s)
-					}
+					description = badge.AccessibleSummary(c, *menu.IconBadge)
 				}
 				if menu.Badge != nil {
-					if s := badge.AccessibleSummary(c, *menu.Badge); s != "" && (len(trigSummaries) == 0 || trigSummaries[0] != s) {
-						trigSummaries = append(trigSummaries, s)
+					if summary := badge.AccessibleSummary(c, *menu.Badge); summary != "" && summary != description {
+						if description == "" {
+							description = summary
+						} else {
+							description += " · " + summary
+						}
 					}
 				}
-				if len(trigSummaries) > 0 {
-					desc := trigSummaries[0]
-					if len(trigSummaries) > 1 {
-						desc += " · " + trigSummaries[1]
-					}
-					trigger.Description(desc)
+				if description != "" {
+					trigger.Description(description)
 				}
-				if trigger.IsDisabled() {
+				if unavailable || trigger.IsDisabled() {
 					opened[i] = false
 				}
 				if opened[i] {
 					active = i
 				}
-				if trigger.Hovered() && !trigger.IsDisabled() {
+				if !unavailable && trigger.Hovered() && !trigger.IsDisabled() {
 					hovered = menu.ID
 				}
 			}
@@ -109,13 +124,13 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 		x, y, _ := bar.PointerPosition()
 		x, y = bar.LocalToWindow(x, y)
 		pointer := [2]float32{x, y}
-		if pointer != hover.pointer {
-			hover.quietPointer = false
+		if pointer != interaction.pointer {
+			interaction.quietPointer = false
 		}
 		if active >= 0 && c.Preferences().Hover() {
 			// Scrolling or reordering can move a different trigger beneath a
 			// stationary pointer. Only actual pointer entry takes over from keys.
-			if previous != "" && hovered != "" && hovered != hover.id && pointer != hover.pointer {
+			if previous != "" && hovered != "" && hovered != interaction.id && pointer != interaction.pointer {
 				for i, menu := range menus {
 					if menu.ID == hovered {
 						active = i
@@ -124,8 +139,8 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 				}
 			}
 		}
-		hover.pointer = pointer
-		hover.id = hovered
+		interaction.pointer = pointer
+		interaction.id = hovered
 		*openID = ""
 		for i, menu := range menus {
 			opened[i] = i == active
@@ -134,11 +149,11 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 			switch {
 			case opened[i] || (active < 0 && !trigger.IsDisabled() && trigger.Pressed()):
 				background = c.Theme().SurfacePressed
-			case active < 0 && !hover.quietPointer && menu.ID == hovered:
+			case active < 0 && !interaction.quietPointer && menu.ID == hovered:
 				background = c.Theme().SurfaceHover
 			}
 			trigger.Background(background)
-			if active < 0 && menu.ID == hover.keyboardReturn && trigger.Focused() && !trigger.FocusVisible() {
+			if active < 0 && menu.ID == interaction.keyboardReturn && trigger.Focused() && !trigger.FocusVisible() {
 				// Escape dismisses a pointer-opened native popup without
 				// setting native focus-visible. Mark the returned opener.
 				trigger.BorderColor(c.Theme().Focus)
@@ -150,17 +165,17 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 			menuBarTriggerContent(c, trigger, menu, cutout)
 		}
 		if active < 0 {
-			*lastActive = ""
+			interaction.active = ""
 			return
 		}
 		*openID = menus[active].ID
 		trigger := parts[active].Trigger
-		if *openID != *lastActive {
+		if *openID != interaction.active {
 			// Native overlays remember the focus at creation. This also covers
 			// a host changing openID while focus is in the outgoing popup.
 			trigger.Focus()
-			hover.keyboardReturn = ""
-			*lastActive = *openID
+			interaction.keyboardReturn = ""
+			interaction.active = *openID
 		}
 		if *openID != previous {
 			// A hovered trigger initializes its native popup on the next pass.
@@ -171,8 +186,8 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 		navigate := func(panel ui.Element, submenu bool) {
 			panel.ObserveInput(func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputKeyDown && ev.Mods == 0 && ev.Key == ui.KeyEscape {
-					hover.keyboardReturn = activeID
-					hover.quietPointer = true
+					interaction.keyboardReturn = activeID
+					interaction.quietPointer = true
 				}
 			})
 			if !panel.Focused() {
@@ -206,8 +221,8 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 		}, true, navigate)
 		if *openID == activeID && !opened[active] {
 			*openID = ""
-			*lastActive = ""
-			if hover.keyboardReturn == activeID {
+			interaction.active = ""
+			if interaction.keyboardReturn == activeID {
 				// The native overlay restores focus after this build.
 				c.After(time.Nanosecond)
 			}

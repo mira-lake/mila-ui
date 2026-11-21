@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"testing"
+	"time"
 )
 
 func TestContextMenuPointerKeyboardAndDismissal(t *testing.T) {
@@ -112,6 +113,7 @@ func TestActionMenuContextSwitchAndOriginalTarget(t *testing.T) {
 		t.Fatal("right click selected row")
 	}
 	menuClick(t, tt, "Delete")
+	tt.Advance(time.Second)
 	menuClick(t, tt, "Confirm delete")
 	if len(calls) != 1 || calls[0] != "b" {
 		t.Fatalf("wrong original target %v", calls)
@@ -144,6 +146,7 @@ func TestActionMenuContextSwitchAndOriginalTarget(t *testing.T) {
 		t.Fatal("button did not replace context entry")
 	}
 	menuClick(t, tt, "Delete")
+	tt.Advance(time.Second)
 	menuClick(t, tt, "Confirm delete")
 	if len(calls) != 2 || calls[1] != "b" {
 		t.Fatalf("new opening did not own a new intent %v", calls)

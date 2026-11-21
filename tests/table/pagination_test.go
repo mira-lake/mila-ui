@@ -799,3 +799,39 @@ func TestPageNavMotionRestartsFromRest(t *testing.T) {
 		})
 	}
 }
+
+func TestPageNavDropsMotionWhileUnavailable(t *testing.T) {
+	for _, interrupt := range []string{"window", "route", "disabled"} {
+		t.Run(interrupt, func(t *testing.T) {
+			page, hidden, disabled := 3, false, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Hidden(hidden).Disabled(disabled).Children(func() {
+					table.PageNav(c, table.PageNavOptions{Page: page, PageCount: 20, OnPageChange: func(int) {}})
+				})
+			}, 380, 160)
+			page = 4
+			tt.Frame()
+			switch interrupt {
+			case "window":
+				tt.SetWindowHidden(true)
+			case "route":
+				hidden = true
+			case "disabled":
+				disabled = true
+			}
+			tt.Frame()
+			tt.Advance(32 * time.Millisecond)
+			page = 8
+			tt.Frame()
+			hidden, disabled = false, false
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("unavailable page navigation resumed obsolete motion")
+			}
+			if got, ok := tt.AccessByRole(ui.RoleButton, "第 8 页"); !ok || got.Current != ui.CurrentPage {
+				t.Fatalf("current page after interruption: %+v, present=%t", got, ok)
+			}
+		})
+	}
+}

@@ -513,3 +513,51 @@ func TestMenuBarPaintsOnlyActiveTriggerAfterKeyboardSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestMenuBarRetiresOpeningWithItsMount(t *testing.T) {
+	for _, interrupt := range []string{"window", "route", "unmount", "owner"} {
+		t.Run(interrupt, func(t *testing.T) {
+			open, replacement := "", ""
+			owner := &open
+			hidden, mounted := false, true
+			checked := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(20).Hidden(hidden).Children(func() {
+					if mounted {
+						menubar.MenuBar(c, owner, barMenus(&checked), menubar.MenuBarOptions{Label: "Application", OnAction: func(string) {}})
+					}
+				})
+			}, 500, 320)
+			menuClick(t, tt, "File")
+			tt.Key(0, ui.KeyEnd)
+			tt.Key(0, ui.KeyEnter)
+			if open != "file" || !tt.HasText("Project") {
+				t.Fatal("submenu did not open")
+			}
+			switch interrupt {
+			case "window":
+				tt.SetWindowHidden(true)
+			case "route":
+				hidden = true
+				tt.Frame() // Commit the hidden route before reading its geometry.
+				tt.Frame()
+			case "unmount":
+				mounted = false
+				tt.Frame()
+			case "owner":
+				owner = &replacement
+				tt.Frame()
+			}
+			if open != "" || tt.HasText("Project") {
+				t.Fatalf("old bar opening retained: open=%q submenu=%t", open, tt.HasText("Project"))
+			}
+			hidden, mounted = false, true
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			menuClick(t, tt, "File")
+			if *owner != "file" || tt.HasText("Project") || !tt.HasText("New file") {
+				t.Fatal("fresh opening did not return to the root")
+			}
+		})
+	}
+}

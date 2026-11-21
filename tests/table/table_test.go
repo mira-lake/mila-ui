@@ -2,6 +2,7 @@ package table_test
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -323,5 +324,47 @@ func TestTableViewportWorkAndIdle(t *testing.T) {
 	tt.Advance(time.Second)
 	if builds != before {
 		t.Fatalf("idle table rebuilt %d times", builds-before)
+	}
+}
+
+func TestTableNegativeCountShowsEmptyState(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		table.Table(c, nil, []ui.TableColumn{{ID: "name", Title: "Name"}}, -1, func(int, int) {
+			t.Fatal("negative row count called cell builder")
+		}, table.TableOptions{Label: "Records", EmptyMessage: "Nothing here"}).Height(160)
+	}, 300, 200)
+	if !tt.HasText("Nothing here") || !tt.HasText("Name") {
+		t.Fatal("negative count did not render the empty table and its header")
+	}
+}
+
+func TestTableNonfiniteColumnWidthsKeepLayoutUsable(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		column ui.TableColumn
+		widths map[string]float32
+	}{
+		{name: "width", column: ui.TableColumn{Width: float32(math.Inf(1))}},
+		{name: "minimum", column: ui.TableColumn{Width: 100, MinWidth: float32(math.NaN())}},
+		{name: "saved width", column: ui.TableColumn{Width: 100}, widths: map[string]float32{"name": float32(math.NaN()), "note": 110}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			col := test.column
+			col.ID, col.Title = "name", "Name"
+			columns := []ui.TableColumn{col, {ID: "note", Title: "Note", Width: 110}}
+			state := ui.ListState{Columns: ui.TableLayout{Widths: test.widths}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				table.Table(c, &state, columns, 1, func(_ int, col int) {
+					ui.Text(c, []string{"Alpha", "Ready"}[col])
+				}, table.TableOptions{Label: "Records"}).Height(160)
+			}, 310, 200)
+			header, ok := tt.AccessByRole(ui.RoleColumnHeader, "Name")
+			if !ok || !(header.Bounds.W >= 16 && header.Bounds.W <= 200) || !tt.HasText("Alpha") || !tt.HasText("Ready") {
+				t.Fatalf("nonfinite width stranded content: header=%+v, text=%v", header.Bounds, tt.Texts())
+			}
+			if test.widths != nil && (!math.IsNaN(float64(test.widths["name"])) || state.Columns.Widths["note"] != 110) {
+				t.Fatal("repair changed the original width map or lost an unrelated saved width")
+			}
+		})
 	}
 }

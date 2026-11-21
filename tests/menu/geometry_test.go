@@ -61,3 +61,19 @@ func TestDropdownMenuKeepsExplicitAndRichWidths(t *testing.T) {
 		}
 	}
 }
+
+func TestDropdownMenuNaNDimensionsUseDefaults(t *testing.T) {
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.MenuEntry{{ID: "copy", Label: "Copy"}}}},
+				menu.MenuOptions{Label: "Actions", Placement: menu.MenuAfter, Width: float32(math.NaN()), MaxHeight: float32(math.NaN()), OnAction: func(string) {}})
+		})
+	}, 640, 340)
+	menuClick(t, tt, "Actions")
+	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+	popup := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
+	if !(popup.W == 280 && popup.X >= trigger.X+trigger.W+3.9 && popup.X+popup.W <= 628.1 && popup.H > 0 && popup.H <= 316) {
+		t.Fatalf("invalid dimensions broke side attachment: trigger=%+v panel=%+v", trigger, popup)
+	}
+}

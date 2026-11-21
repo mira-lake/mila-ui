@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestActionMenuConfirmationAndIdentity(t *testing.T) {
@@ -94,5 +95,47 @@ func TestActionMenuConfirmationAndIdentity(t *testing.T) {
 	click("menu b")
 	if states[1].Open {
 		t.Fatal("repress did not close")
+	}
+}
+
+func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
+	for _, device := range []string{"pointer", "keyboard"} {
+		t.Run(device, func(t *testing.T) {
+			var state menu.ActionMenuState
+			calls := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+					ObjectID: "original", TriggerLabel: "Actions", CancelLabel: "Cancel",
+					Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", Invoke: func(string) { calls++ }}},
+				}, ui.Element{})
+			}, 500, 320)
+			menuClick(t, tt, "Actions")
+			r := menuAccess(t, tt, ui.RoleMenuItem, "Delete").Bounds
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			if device == "pointer" {
+				tt.ClickAt(x, y)
+				tt.Advance(50 * time.Millisecond)
+				tt.ClickAt(x, y)
+				tt.Advance(50 * time.Millisecond)
+				tt.ClickAt(x, y)
+			} else {
+				tt.Key(0, ui.KeyHome)
+				tt.KeyDown(ui.KeyEnter)
+				tt.KeyRepeat(0, ui.KeyEnter)
+				tt.KeyUp(ui.KeyEnter)
+			}
+			if calls != 0 || state.Armed != "delete" {
+				t.Fatalf("a repeated activation confirmed the action: calls=%d armed=%q", calls, state.Armed)
+			}
+			if device == "pointer" {
+				tt.Advance(time.Second)
+				tt.ClickAt(x, y)
+			} else {
+				tt.Key(0, ui.KeyEnter)
+			}
+			if calls != 1 {
+				t.Fatalf("a fresh activation invoked %d times", calls)
+			}
+		})
 	}
 }

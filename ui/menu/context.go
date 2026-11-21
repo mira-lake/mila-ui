@@ -2,6 +2,7 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,7 +25,17 @@ type ContextMenuOptions struct {
 // for keyboard entry, and key the target/menu to the original object/window.
 // The host retains open and any check values; it owns commands and execution.
 func ContextMenu(c *ui.Context, target ui.Element, open *bool, groups []MenuGroup, o ContextMenuOptions) {
-	if o.Disabled {
+	// The target can outlive this attachment. Keep teardown on a separate
+	// layout-free element owned by the menu call.
+	binding := ui.Box(c).Hidden(true)
+	mount.Bind(c, binding, menuMountKey{}, open, closeMenu)
+	targetID := target.ID()
+	previous := ui.Local(binding, "target", func() uint64 { return targetID })
+	if *previous != targetID {
+		*open = false
+		*previous = targetID
+	}
+	if c.WindowHidden() || o.Disabled || menuAnchorUnavailable(target) {
 		*open = false
 		return
 	}

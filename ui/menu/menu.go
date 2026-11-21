@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -90,13 +91,22 @@ type MenuOptions struct {
 // Opening, highlighting and hovering never invoke an action. Disabled actions
 // remain readable and are skipped by native keyboard/typeahead navigation.
 func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) ui.Element {
-	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Disabled(o.Trigger.Style.Disabled || o.Trigger.Style.Busy)
+	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Disabled(o.Trigger.Style.Disabled || o.Trigger.Style.Busy || c.WindowHidden())
+	mount.Bind(c, root, menuMountKey{}, open, closeMenu)
 	var trigger ui.Element
 	root.Children(func() {
-		anchor := ui.Box(c).MinWidth(0)
+		anchor := ui.Box(c.Key(open)).MinWidth(0)
+		unavailable := menuAnchorUnavailable(anchor)
+		if unavailable {
+			*open = false
+		}
 		hover := ui.Local(anchor, "hover", func() menuHoverState { return menuHoverState{} })
 		over := anchor.Hovered()
-		hoverEnabled := o.Hover && !anchor.IsDisabled() && c.Preferences().Hover()
+		hoverEnabled := o.Hover && !unavailable && c.Preferences().Hover()
+		if hoverEnabled && hover.suppressed {
+			_, _, hover.suppressed = anchor.PointerPosition()
+			over = over && !hover.suppressed
+		}
 		openedByHover := hover.before(c, open, hoverEnabled, over)
 		inside := false
 		anchor.Children(func() {
@@ -121,6 +131,24 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) 
 	return trigger
 }
 
+type menuMountKey struct{}
+
+func closeMenu(open *bool) { *open = false }
+
+type menuAnchorKey struct{}
+
+func menuAnchorUnavailable(anchor ui.Element) bool {
+	if !anchor.Valid() || anchor.IsDisabled() {
+		return true
+	}
+	// InView describes committed layout. Allow a programmatic opening before
+	// the trigger's first layout, and retire it if a mounted trigger disappears.
+	visible := anchor.InView()
+	wasVisible := ui.Local(anchor, menuAnchorKey{}, func() bool { return false })
+	*wasVisible = *wasVisible || visible
+	return *wasVisible && !visible
+}
+
 // BuildPopup builds grouped menu content in this build's native menu popup and
 // reports whether the pointer is inside it. When button is true, it attaches the
 // popup to the menu trigger using the configured placement.
@@ -138,16 +166,20 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool, navigate func(ui.Element, bool), hover *menuHoverState) bool {
 	inside := false
 	m.Popup(func(panel ui.Element) {
-		_, commandPanelWidth := menuCommandLayout(c, groups)
+		requestedHeight := o.MaxHeight
+		if !(requestedHeight > 0) {
+			requestedHeight = 360
+		}
+		prefixWidth, commandPanelWidth := menuCommandLayout(c, groups)
 		requestedWidth := o.Width
-		if requestedWidth <= 0 && !simpleMenu(groups, o) {
+		if !(requestedWidth > 0) && !simpleMenu(groups, o) {
 			requestedWidth = max(float32(280), commandPanelWidth)
 		}
 		width := requestedWidth
 		if width > 0 {
 			width = menuPanelWidth(c, width, menuHasChildren(groups))
 		}
-		maxHeight := menuPopupMaxHeight(c, panel, m.Trigger, button, o.Placement, o.MaxHeight)
+		maxHeight := menuPopupMaxHeight(c, panel, m.Trigger, button, o.Placement, requestedHeight)
 		styleMenuPopup(c, panel, width, maxHeight, o.Appearance)
 		if button {
 			attachMenu(panel, m.Trigger, width, o.Placement)
@@ -164,9 +196,8 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions
 			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
 		}
 		rootSubmenu := false
-		var build func([]MenuGroup, bool)
-		build = func(groups []MenuGroup, root bool) {
-			prefixWidth, _ := menuCommandLayout(c, groups)
+		var build func([]MenuGroup, float32, bool)
+		build = func(groups []MenuGroup, prefixWidth float32, root bool) {
 			leadingSlot := menuHasLeadingSlot(groups)
 			shown := false
 			for _, group := range groups {
@@ -210,17 +241,17 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions
 								rootSubmenu = true
 							}
 							m.Submenu(item, func(panel ui.Element) {
-								_, commandWidth := menuCommandLayout(c, entry.Children)
+								prefixWidth, commandWidth := menuCommandLayout(c, entry.Children)
 								requested := o.Width
-								if requested <= 0 {
+								if !(requested > 0) {
 									requested = max(float32(280), commandWidth)
 								}
 								width := menuPanelWidth(c, requested, true)
-								styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
+								styleMenuPopup(c, panel, width, requestedHeight, o.Appearance)
 								attachSubmenu(panel, item, width, 0)
 								hover.observePanel(panel)
 								inside = inside || panel.Hovered()
-								build(entry.Children, false)
+								build(entry.Children, prefixWidth, false)
 							})
 						} else {
 							item.OnClick(func() {
@@ -239,7 +270,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions
 				})
 			}
 		}
-		build(groups, true)
+		build(groups, prefixWidth, true)
 		menuFooter(c, m, o.Footer, o.OnAction)
 		if navigate != nil {
 			navigate(panel, rootSubmenu)
@@ -255,9 +286,6 @@ type menuPopupTrack struct {
 
 func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, placement MenuPlacement, requested float32) float32 {
 	w, h := c.Size()
-	if requested <= 0 {
-		requested = 360
-	}
 	maxPanel := max(float32(0), h-24)
 	if !button || placement == MenuAfter || placement == MenuBefore {
 		return min(requested, maxPanel)
@@ -296,9 +324,6 @@ func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, p
 
 func styleMenuPopup(c *ui.Context, panel ui.Element, width, height float32, appearance *theme.Appearance) ui.Element {
 	w, h := c.Size()
-	if height <= 0 {
-		height = 360
-	}
 	panel = StyleMenuPanel(c, panel, appearance).AttachEdgeMargin(12).MaxHeight(min(height, max(float32(0), h-24)))
 	if width > 0 {
 		width = min(width, max(float32(0), w-24))
@@ -423,13 +448,13 @@ func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {
 }
 
 type menuHoverState struct {
-	over, session bool
-	enter, leave  time.Time
+	over, session, suppressed bool
+	enter, leave              time.Time
 }
 
 func (s *menuHoverState) before(c *ui.Context, open *bool, enabled, over bool) bool {
 	if !enabled {
-		*s = menuHoverState{}
+		*s = menuHoverState{suppressed: s.suppressed || s.over}
 		return false
 	}
 	if over && !s.over && !*open {
