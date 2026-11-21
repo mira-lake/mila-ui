@@ -7,6 +7,22 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Tone conveys restrained semantic emphasis for sections, row badges, and
+// inline row notices (such as scope overrides, restart reminders, validation
+// errors, or destructive zones).
+type Tone uint8
+
+const (
+	// ToneNeutral uses standard neutral surface and ink styling (the default).
+	ToneNeutral Tone = iota
+	// ToneAccent marks informational or scope-override emphasis.
+	ToneAccent
+	// ToneWarning signals caution or deferred effect (such as restart required).
+	ToneWarning
+	// ToneDanger highlights destructive operations or validation errors.
+	ToneDanger
+)
+
 // SectionSurface chooses how a settings Section frames its rows.
 type SectionSurface uint8
 
@@ -20,14 +36,17 @@ const (
 )
 
 // SectionOptions configures a titled group of related setting rows.
-// Title and Description are caller-localized. When ModifiedCount > 0 and
-// OnReset is non-nil, a quiet group-level reset action appears in the section
-// header. Actions renders optional custom header controls beside reset.
-// Disabled propagates muted presentation to rows created through Scope.
+// Title and Description are caller-localized. Tone adjusts the section's
+// restrained semantic emphasis (for example ToneDanger for destructive zones).
+// When ModifiedCount > 0 and OnReset is non-nil, a quiet group-level reset
+// action appears in the section header. Actions renders optional custom header
+// controls beside reset. Disabled propagates muted presentation to rows
+// created through Scope.
 type SectionOptions struct {
 	Title         string
 	Description   string
 	Surface       SectionSurface
+	Tone          Tone
 	ModifiedCount int
 	ResetLabel    string
 	OnReset       func()
@@ -35,17 +54,34 @@ type SectionOptions struct {
 	Disabled      bool
 }
 
-// Scope tracks row cadence inside a Section so consecutive rows receive
-// consistent hairlines and surface padding without manual bookkeeping.
+// Scope tracks row cadence inside a Section or Nested block so consecutive
+// rows receive consistent hairlines and surface padding without manual
+// bookkeeping.
 type Scope struct {
 	surface  SectionSurface
+	nested   bool
 	disabled bool
+	tone     Tone
 	count    int
+}
+
+// Nested renders a compact, borderless list of setting rows suited for
+// progressive-disclosure bodies (DisclosureRow) or custom Block slots.
+// Rows built through the provided *Scope omit outer card chrome and top rules,
+// keep trailing controls flush with enclosing section rows, and separate
+// consecutive items with quiet horizontal hairlines.
+func Nested(c *ui.Context, body func(s *Scope)) ui.Element {
+	scope := &Scope{surface: SurfaceFlat, nested: true}
+	return ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
+		if body != nil {
+			body(scope)
+		}
+	})
 }
 
 // Section renders a settings group header and its framed or flat body.
 // Rows constructed through the provided *Scope automatically inherit the
-// section's surface style, disabled state, and inter-row dividers.
+// section's surface style, semantic tone, disabled state, and inter-row dividers.
 func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 	t := c.Theme()
 	black := theme.ModeOf(t) == theme.AppearanceBlack
@@ -67,10 +103,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 					ui.Row(c.Key("header-top")).FillWidth().MinWidth(0).MinHeight(22).Gap(10).
 						AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						if o.Title != "" {
-							ink := t.Text
-							if o.Disabled {
-								ink = t.TextMuted
-							}
+							ink := sectionTitleInk(t, o.Tone, o.Disabled)
 							ui.Text(c, o.Title).FontSize(15).FontWeight(600).LineHeight(theme.LineHeightHeading).
 								TextColor(ink).Grow(1).MinWidth(0)
 						} else {
@@ -99,10 +132,10 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 			})
 		}
 
-		scope := &Scope{surface: o.Surface, disabled: o.Disabled}
+		scope := &Scope{surface: o.Surface, disabled: o.Disabled, tone: o.Tone}
 		container := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(0)
 		if o.Surface == SurfaceGrouped {
-			fill, edge := groupedSurfaceColors(t)
+			fill, edge := groupedSurfaceColors(t, o.Tone)
 			container.Radius(theme.RadiusPanel).Clip().Background(fill).Border(1, edge)
 			if !black {
 				if t.Dark {
@@ -117,11 +150,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 				}
 			}
 		} else {
-			flatEdge := t.Border.Alpha(.48)
-			if black {
-				flatEdge = t.Border.Alpha(.38)
-			}
-			container.BorderWidth(1, 0, 0, 0).BorderColor(flatEdge)
+			container.BorderWidth(1, 0, 0, 0).BorderColor(flatTopEdgeColor(t, o.Tone))
 		}
 		container.Children(func() {
 			if body != nil {
@@ -138,17 +167,14 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 	showDivider := s.count > 0
 	s.count++
 	surface := s.surface
+	nested := s.nested
+	tone := s.tone
 	return ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 		if showDivider {
 			t := c.Theme()
-			edge := t.Border.Alpha(.42)
-			if theme.ModeOf(t) == theme.AppearanceBlack {
-				edge = t.Border.Alpha(.38)
-			} else if !t.Dark {
-				edge = t.Border.Alpha(.48)
-			}
+			edge := scopeDividerColor(t, tone, nested)
 			rule := ui.Box(c.Key("sep")).FillWidth().Height(1).AccessHidden(true)
-			if surface == SurfaceGrouped {
+			if surface == SurfaceGrouped && !nested {
 				// Paint symmetric 18-DIP horizontal insets directly so LTR and RTL
 				// both leave equal breathing room on both card edges.
 				rule.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -168,14 +194,16 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 // Row adds a standard label-and-control setting row inside the section.
 func (s *Scope) Row(c *ui.Context, o RowOptions, control func()) ui.Element {
 	surface := SurfaceGrouped
+	nested := false
 	if s != nil {
 		surface = s.surface
+		nested = s.nested
 		if s.disabled {
 			o.Disabled = true
 		}
 	}
 	return s.wrapItem(c, func() {
-		renderRow(c.Key("inner"), surface, o, control)
+		renderRow(c.Key("inner"), surface, nested, o, control)
 	})
 }
 
@@ -183,14 +211,16 @@ func (s *Scope) Row(c *ui.Context, o RowOptions, control func()) ui.Element {
 // for sliders, radio card grids, multi-line fields, or swatch matrices.
 func (s *Scope) StackedRow(c *ui.Context, o StackedRowOptions, control func()) ui.Element {
 	surface := SurfaceGrouped
+	nested := false
 	if s != nil {
 		surface = s.surface
+		nested = s.nested
 		if s.disabled {
 			o.Disabled = true
 		}
 	}
 	return s.wrapItem(c, func() {
-		renderStackedRow(c.Key("inner"), surface, o, control)
+		renderStackedRow(c.Key("inner"), surface, nested, o, control)
 	})
 }
 
@@ -211,14 +241,16 @@ func (s *Scope) DisclosureRow(c *ui.Context, expanded *bool, o DisclosureRowOpti
 // Block adds a custom full-width content slot inside the section.
 func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element {
 	surface := SurfaceGrouped
+	nested := false
 	if s != nil {
 		surface = s.surface
+		nested = s.nested
 		if s.disabled {
 			o.Disabled = true
 		}
 	}
 	return s.wrapItem(c, func() {
-		renderBlock(c.Key("inner"), surface, o, content)
+		renderBlock(c.Key("inner"), surface, nested, o, content)
 	})
 }
 
@@ -271,12 +303,123 @@ func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func
 	})
 }
 
-func groupedSurfaceColors(t *ui.Theme) (fill, edge ui.Color) {
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		return t.Background, t.Border.Alpha(.62)
+func sectionTitleInk(t *ui.Theme, tone Tone, disabled bool) ui.Color {
+	if disabled {
+		return t.TextMuted
 	}
-	if t.Dark {
-		return t.Background.Mix(t.Surface, .86), t.Border.Alpha(.62)
+	switch tone {
+	case ToneDanger:
+		return t.Danger
+	case ToneWarning:
+		return t.Warning
+	case ToneAccent:
+		if theme.ModeOf(t) == theme.AppearanceBlack {
+			return t.Text
+		}
+		return modifiedAccent(t)
+	default:
+		return t.Text
 	}
-	return ui.Hex("#ffffff").Mix(t.Background, .15), t.Border.Alpha(.62)
+}
+
+func groupedSurfaceColors(t *ui.Theme, tone Tone) (fill, edge ui.Color) {
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	switch tone {
+	case ToneDanger:
+		if black {
+			return t.Background, t.Danger.Alpha(.68)
+		}
+		if t.Dark {
+			return t.Background.Mix(t.Surface, .86).Mix(t.Danger, .04), t.Danger.Alpha(.42)
+		}
+		return ui.Hex("#ffffff").Mix(t.Background, .15).Mix(t.Danger, .03), t.Danger.Alpha(.38)
+	case ToneWarning:
+		if black {
+			return t.Background, t.Warning.Alpha(.64)
+		}
+		if t.Dark {
+			return t.Background.Mix(t.Surface, .86).Mix(t.Warning, .035), t.Warning.Alpha(.40)
+		}
+		return ui.Hex("#ffffff").Mix(t.Background, .15).Mix(t.Warning, .03), t.Warning.Alpha(.38)
+	case ToneAccent:
+		accent := modifiedAccent(t)
+		if black {
+			return t.Background, t.Focus.Alpha(.72)
+		}
+		if t.Dark {
+			return t.Background.Mix(t.Surface, .86).Mix(accent, .035), accent.Alpha(.38)
+		}
+		return ui.Hex("#ffffff").Mix(t.Background, .15).Mix(accent, .025), accent.Alpha(.34)
+	default:
+		if black {
+			return t.Background, t.Border.Alpha(.62)
+		}
+		if t.Dark {
+			return t.Background.Mix(t.Surface, .86), t.Border.Alpha(.62)
+		}
+		return ui.Hex("#ffffff").Mix(t.Background, .15), t.Border.Alpha(.62)
+	}
+}
+
+func flatTopEdgeColor(t *ui.Theme, tone Tone) ui.Color {
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	switch tone {
+	case ToneDanger:
+		if black {
+			return t.Danger.Alpha(.58)
+		}
+		return t.Danger.Alpha(.42)
+	case ToneWarning:
+		if black {
+			return t.Warning.Alpha(.54)
+		}
+		return t.Warning.Alpha(.40)
+	case ToneAccent:
+		accent := modifiedAccent(t)
+		if black {
+			return t.Focus.Alpha(.48)
+		}
+		return accent.Alpha(.38)
+	default:
+		if black {
+			return t.Border.Alpha(.38)
+		}
+		return t.Border.Alpha(.48)
+	}
+}
+
+func scopeDividerColor(t *ui.Theme, tone Tone, nested bool) ui.Color {
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	if nested {
+		if black {
+			return t.Border.Alpha(.32)
+		}
+		return t.Border.Alpha(.30)
+	}
+	switch tone {
+	case ToneDanger:
+		if black {
+			return t.Danger.Alpha(.32)
+		}
+		return t.Danger.Alpha(.24)
+	case ToneWarning:
+		if black {
+			return t.Warning.Alpha(.30)
+		}
+		return t.Warning.Alpha(.24)
+	case ToneAccent:
+		accent := modifiedAccent(t)
+		if black {
+			return t.Focus.Alpha(.28)
+		}
+		return accent.Alpha(.22)
+	default:
+		if black {
+			return t.Border.Alpha(.38)
+		}
+		if !t.Dark {
+			return t.Border.Alpha(.48)
+		}
+		return t.Border.Alpha(.42)
+	}
 }

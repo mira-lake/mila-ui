@@ -893,3 +893,133 @@ func TestOLEDBlackSurfaceDisciplineAndNarrowSubNavWrap(t *testing.T) {
 		t.Fatal("pinned stage preview missing while scrolled")
 	}
 }
+
+func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
+	blackTheme := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	active := "models"
+	profile := "Default"
+	open := true
+	subFlag := true
+	var scroll ui.ScrollState
+	items := []settings.SubNavItem{
+		{ID: "models", Label: "Models", Icon: icons.Sparkles()},
+		{ID: "danger", Label: "Danger", Icon: icons.ShieldAlert()},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(blackTheme)
+		ui.Column(c).Fill().Background(blackTheme.Background).Padding(12).Children(func() {
+			settings.Page(c, settings.PageOptions{MaxWidth: 820, Gap: 16}, func() {
+				settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
+					Title: "Runtime",
+					ContextSlot: func() {
+						ui.Button(c.Key("ctx-btn"), "Profile: "+profile).OnClick(func() {
+							profile = "Isolated"
+						})
+					},
+				})
+				settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
+					Label:          "Bounded sections",
+					Orientation:    settings.SubNavVertical,
+					ViewportHeight: 320,
+					Scroll:         &scroll,
+				}, func(id string) {
+					if id == "danger" {
+						settings.Section(c.Key("danger-sec"), settings.SectionOptions{
+							Title:       "Danger zone",
+							Description: "Irreversible operations.",
+							Tone:        settings.ToneDanger,
+						}, func(s *settings.Scope) {
+							s.Row(c.Key("purge"), settings.RowOptions{
+								Title:      "Clear index",
+								Badge:      "Irreversible",
+								BadgeTone:  settings.ToneDanger,
+								Notice:     "Search pauses while rebuilding.",
+								NoticeTone: settings.ToneWarning,
+							}, func() {
+								ui.Button(c.Key("purge-btn"), "Purge")
+							})
+						})
+						return
+					}
+					settings.Section(c.Key("models-sec"), settings.SectionOptions{
+						Title: "Models",
+					}, func(s *settings.Scope) {
+						s.DisclosureRow(c.Key("adv"), &open, settings.DisclosureRowOptions{
+							Title:        "Gateway rules",
+							Summary:      "Custom",
+							Modified:     subFlag,
+							ReduceMotion: true,
+						}, func() {
+							settings.Nested(c.Key("nested-rules"), func(sub *settings.Scope) {
+								sub.Row(c.Key("sub-row"), settings.RowOptions{
+									Title:      "Enable custom gateway",
+									Badge:      "Workspace",
+									BadgeTone:  settings.ToneAccent,
+									Notice:     "Endpoint must start with https://",
+									NoticeTone: settings.ToneDanger,
+									Modified:   subFlag,
+									OnReset:    func() { subFlag = false },
+								}, func() {
+									toggle.Switch(c.Key("sub-sw"), &subFlag, toggle.SwitchOptions{Label: "Enable custom gateway"})
+								})
+							})
+						})
+						for i := 0; i < 6; i++ {
+							s.Row(c.Key(i), settings.RowOptions{
+								Title:       "Model option",
+								Description: "Scrollable body content to verify sticky rail.",
+							}, func() {
+								ui.Box(c).Size(24, 16)
+							})
+						}
+					})
+				})
+			})
+		})
+	}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	// ContextSlot renders an interactive button right beside Title.
+	clickNode(t, tt, ui.RoleButton, "Profile: Default")
+	if profile != "Isolated" || !tt.HasText("Profile: Isolated") {
+		t.Fatalf("PageHeader ContextSlot button did not trigger: profile=%q texts=%v", profile, tt.Texts())
+	}
+
+	// Nested row inside DisclosureRow renders badge, danger notice, and independent inline reset.
+	if !tt.HasText("Workspace") || !tt.HasText("Endpoint must start with https://") {
+		t.Fatalf("missing nested badge or notice: %v", tt.Texts())
+	}
+	clickNode(t, tt, ui.RoleButton, "Enable custom gateway · Reset to default")
+	if subFlag {
+		t.Fatal("nested row inline reset did not reset subFlag")
+	}
+
+	// Bounded vertical SubNav keeps rail pinned at identical Y while panel scrolls.
+	modelsTabBefore, ok := tt.AccessByRole(ui.RoleTab, "Models")
+	if !ok {
+		t.Fatal("missing Models tab")
+	}
+	scroll.Y = 140
+	tt.Frame()
+	modelsTabAfter, ok := tt.AccessByRole(ui.RoleTab, "Models")
+	if !ok {
+		t.Fatal("missing Models tab after scroll")
+	}
+	assertNear(t, "Bounded vertical SubNav tab Y while panel scrolled", modelsTabAfter.Bounds.Y, modelsTabBefore.Bounds.Y)
+
+	// Switching to Danger tab renders ToneDanger section with pure #000000 interior in OLED black.
+	clickNode(t, tt, ui.RoleTab, "Danger")
+	if active != "danger" || !tt.HasText("Danger zone") || !tt.HasText("Search pauses while rebuilding.") {
+		t.Fatalf("failed to switch to Danger tab: active=%q texts=%v", active, tt.Texts())
+	}
+	sec, ok := tt.AccessByRole(ui.RoleGroup, "Danger zone")
+	if !ok {
+		t.Fatal("missing Danger zone section")
+	}
+	img := tt.Image()
+	px := img.RGBAAt(int(sec.Bounds.X+sec.Bounds.W-10), int(sec.Bounds.Y+sec.Bounds.H-10))
+	if px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Fatalf("expected pure #000000 interior inside OLED black ToneDanger section, got rgb(%d,%d,%d)", px.R, px.G, px.B)
+	}
+}

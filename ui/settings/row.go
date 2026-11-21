@@ -9,14 +9,20 @@ import (
 
 // RowOptions configures a standard horizontal setting row (label and
 // description on the leading side, interactive control on the trailing side).
-// When Modified is true, a quiet borderless inline reset action appears beside
-// Title (or a subtle accent dot when OnReset is nil) and brightens on hover.
-// Disabled natively disables both row chrome and the control subtree.
+// Badge and BadgeTone attach concise provenance or status metadata beside Title.
+// Notice and NoticeTone display a quiet inline status, restart reminder, or
+// validation message beneath Description. When Modified is true, a quiet
+// borderless inline reset action appears beside Title (or a subtle accent dot
+// when OnReset is nil) and brightens on hover. Disabled natively disables both
+// row chrome and the control subtree.
 type RowOptions struct {
 	Title         string
 	Description   string
 	Leading       func()
 	Badge         string
+	BadgeTone     Tone
+	Notice        string
+	NoticeTone    Tone
 	Modified      bool
 	ResetLabel    string
 	OnReset       func()
@@ -25,15 +31,21 @@ type RowOptions struct {
 }
 
 // StackedRowOptions configures a vertically stacked setting row with title,
-// optional inline reset, and optional tabular value readout above a full-width
-// control slot (for sliders, card selectors, swatch rows, or text areas).
-// Disabled natively disables row chrome, HeaderTrailing, and the control subtree.
+// optional badge, optional inline reset, and optional tabular value readout
+// above a full-width control slot (for sliders, card selectors, swatch rows,
+// or text areas). Notice and NoticeTone render inline validation or status
+// feedback directly beneath the control slot. Disabled natively disables row
+// chrome, HeaderTrailing, and the control subtree.
 type StackedRowOptions struct {
 	Title          string
 	Description    string
 	Leading        func()
+	Badge          string
+	BadgeTone      Tone
 	Value          string
 	HeaderTrailing func()
+	Notice         string
+	NoticeTone     Tone
 	Modified       bool
 	ResetLabel     string
 	OnReset        func()
@@ -65,12 +77,12 @@ type BlockOptions struct {
 
 // Row renders a standalone horizontal setting row using grouped padding.
 func Row(c *ui.Context, o RowOptions, control func()) ui.Element {
-	return renderRow(c, SurfaceGrouped, o, control)
+	return renderRow(c, SurfaceGrouped, false, o, control)
 }
 
 // StackedRow renders a standalone header-over-control setting row.
 func StackedRow(c *ui.Context, o StackedRowOptions, control func()) ui.Element {
-	return renderStackedRow(c, SurfaceGrouped, o, control)
+	return renderStackedRow(c, SurfaceGrouped, false, o, control)
 }
 
 // DisclosureRow renders a standalone collapsible setting row.
@@ -80,10 +92,15 @@ func DisclosureRow(c *ui.Context, expanded *bool, o DisclosureRowOptions, conten
 
 // Block renders a standalone full-width custom settings block.
 func Block(c *ui.Context, o BlockOptions, content func()) ui.Element {
-	return renderBlock(c, SurfaceGrouped, o, content)
+	return renderBlock(c, SurfaceGrouped, false, o, content)
 }
 
-func rowPadding(surface SectionSurface) (v, start, end float32) {
+func rowPadding(surface SectionSurface, nested bool) (v, start, end float32) {
+	if nested {
+		// Compact cadence inside progressive-disclosure bodies: aligns trailing
+		// controls flush with parent section rows while keeping the indent rail clean.
+		return 9, 0, 0
+	}
 	if surface == SurfaceFlat {
 		// Leave a clean 12-DIP leading track for the modified accent bar while
 		// aligning trailing controls flush with section reset and page actions.
@@ -106,7 +123,7 @@ func drawModifiedGutter(c *ui.Context, el ui.Element, t *ui.Theme, surface Secti
 	if !modified {
 		return
 	}
-	pv, _, _ := rowPadding(surface)
+	pv, _, _ := rowPadding(surface, false)
 	rtl := c.Direction() == ui.RightToLeft
 	ink := modifiedAccent(t).Alpha(.86)
 	if disabled {
@@ -144,22 +161,27 @@ func drawModifiedGutter(c *ui.Context, el ui.Element, t *ui.Theme, surface Secti
 	})
 }
 
-func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func()) ui.Element {
+func renderRow(c *ui.Context, surface SectionSurface, nested bool, o RowOptions, control func()) ui.Element {
 	t := c.Theme()
-	pv, phStart, phEnd := rowPadding(surface)
+	pv, phStart, phEnd := rowPadding(surface, nested)
 	minLabel := o.MinLabelWidth
 	if minLabel <= 0 {
 		minLabel = 190
+		if nested {
+			minLabel = 160
+		}
 	}
 
 	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(16).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween)
-	if !o.Disabled && surface == SurfaceGrouped && row.Hovered() {
+	if !o.Disabled && surface == SurfaceGrouped && !nested && row.Hovered() {
 		if hoverBg := rowHoverColor(t); hoverBg.A != 0 {
 			row.Background(hoverBg)
 		}
 	}
-	drawModifiedGutter(c, row, t, surface, o.Modified, o.Disabled)
+	if !nested {
+		drawModifiedGutter(c, row, t, surface, o.Modified, o.Disabled)
+	}
 	rowActive := !o.Disabled && (row.Hovered() || row.FocusWithin())
 
 	return row.Children(func() {
@@ -168,13 +190,20 @@ func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func
 				ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
 			}
 			ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				renderTitleLine(c, o.Title, o.Badge, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, false)
+				renderTitleLine(c, o.Title, o.Badge, o.BadgeTone, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, false, nested)
 				if o.Description != "" {
 					descInk := t.TextMuted
 					if o.Disabled {
 						descInk = t.TextMuted.Alpha(.58)
 					}
-					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.45)
+					descSize := theme.FontCaption
+					if nested {
+						descSize = 11.5
+					}
+					ui.Text(c, o.Description).FontSize(descSize).TextColor(descInk).LineHeight(1.45)
+				}
+				if o.Notice != "" {
+					renderRowNotice(c, o.Notice, o.NoticeTone, o.Disabled)
 				}
 			})
 		})
@@ -185,19 +214,21 @@ func renderRow(c *ui.Context, surface SectionSurface, o RowOptions, control func
 	})
 }
 
-func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions, control func()) ui.Element {
+func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o StackedRowOptions, control func()) ui.Element {
 	t := c.Theme()
 	p := theme.PaletteFor(t)
 	black := theme.ModeOf(t) == theme.AppearanceBlack
-	pv, phStart, phEnd := rowPadding(surface)
+	pv, phStart, phEnd := rowPadding(surface, nested)
 
 	col := ui.Column(c).FillWidth().MinWidth(0).Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(10)
-	if !o.Disabled && surface == SurfaceGrouped && col.Hovered() {
+	if !o.Disabled && surface == SurfaceGrouped && !nested && col.Hovered() {
 		if hoverBg := rowHoverColor(t); hoverBg.A != 0 {
 			col.Background(hoverBg)
 		}
 	}
-	drawModifiedGutter(c, col, t, surface, o.Modified, o.Disabled)
+	if !nested {
+		drawModifiedGutter(c, col, t, surface, o.Modified, o.Disabled)
+	}
 	rowActive := !o.Disabled && (col.Hovered() || col.FocusWithin())
 
 	return col.Children(func() {
@@ -208,13 +239,17 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 					ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
 				}
 				ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					renderTitleLine(c, o.Title, "", o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, false)
+					renderTitleLine(c, o.Title, o.Badge, o.BadgeTone, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, false, nested)
 					if o.Description != "" {
 						descInk := t.TextMuted
 						if o.Disabled {
 							descInk = t.TextMuted.Alpha(.58)
 						}
-						ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.45)
+						descSize := theme.FontCaption
+						if nested {
+							descSize = 11.5
+						}
+						ui.Text(c, o.Description).FontSize(descSize).TextColor(descInk).LineHeight(1.45)
 					}
 				})
 			})
@@ -264,6 +299,9 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, o StackedRowOptions
 			ui.Column(c.Key("control")).FillWidth().MinWidth(0).Gap(8).
 				Disabled(o.Disabled).Children(control)
 		}
+		if o.Notice != "" {
+			renderRowNotice(c, o.Notice, o.NoticeTone, o.Disabled)
+		}
 	})
 }
 
@@ -275,7 +313,7 @@ type disclosureLocal struct {
 func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
 	t := c.Theme()
 	black := theme.ModeOf(t) == theme.AppearanceBlack
-	pv, phStart, phEnd := rowPadding(surface)
+	pv, phStart, phEnd := rowPadding(surface, false)
 	rtl := c.Direction() == ui.RightToLeft
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
@@ -397,7 +435,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 						if o.Leading != nil {
 							ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
 						}
-						renderTitleLine(c, o.Title, "", o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, true)
+						renderTitleLine(c, o.Title, "", ToneNeutral, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, true, false)
 					})
 					renderTrailingMeta(false, progress)
 				})
@@ -444,7 +482,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 		var inner ui.Element
 		clip.Children(func() {
 			inner = ui.Column(c.Key("body-inner")).FillWidth().MinWidth(0).Shrink(0).Gap(10).
-				Padding(12, 0, 14).PaddingStart(phStart + 14).PaddingEnd(phEnd)
+				Padding(8, 0, 10).PaddingStart(phStart + 14).PaddingEnd(phEnd)
 			railInk := t.Border.Alpha(.56)
 			if black {
 				railInk = t.Border.Alpha(.48)
@@ -499,8 +537,8 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 	})
 }
 
-func renderBlock(c *ui.Context, surface SectionSurface, o BlockOptions, content func()) ui.Element {
-	pv, phStart, phEnd := rowPadding(surface)
+func renderBlock(c *ui.Context, surface SectionSurface, nested bool, o BlockOptions, content func()) ui.Element {
+	pv, phStart, phEnd := rowPadding(surface, nested)
 	box := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Disabled(o.Disabled)
 	if !o.Flush {
 		box.Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd)
@@ -514,33 +552,29 @@ func renderBlock(c *ui.Context, surface SectionSurface, o BlockOptions, content 
 
 func passThroughHitTest(float32, float32, ui.Rect) bool { return false }
 
-func renderTitleLine(c *ui.Context, title, badge string, modified bool, resetLabel string, onReset func(), disabled, rowActive, reserveResetOnly bool) {
+func renderTitleLine(c *ui.Context, title, badge string, badgeTone Tone, modified bool, resetLabel string, onReset func(), disabled, rowActive, reserveResetOnly, nested bool) {
 	t := c.Theme()
 	titleInk := t.Text
 	if disabled {
 		titleInk = t.TextMuted
+	}
+	titleSize := float32(13.5)
+	if nested {
+		titleSize = 13
 	}
 	// Single-line title row with locked MinHeight(20) ensures toggling Modified
 	// or narrow container widths never wrap Reset onto a new line or shift row height.
 	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Gap(6).
 		AlignItems(ui.Center).Children(func() {
 		if title != "" {
-			el := ui.Text(c, title).FontSize(13.5).FontWeight(500).TextColor(titleInk).
+			el := ui.Text(c, title).FontSize(titleSize).FontWeight(500).TextColor(titleInk).
 				MinWidth(0).SingleLine().Ellipsis("…")
 			if !reserveResetOnly {
 				el.Tooltip(title)
 			}
 		}
 		if badge != "" {
-			badgeEdge := t.Border.Alpha(.50)
-			if theme.ModeOf(t) == theme.AppearanceBlack {
-				badgeEdge = t.Border.Alpha(.40)
-			}
-			ui.Row(c.Key("badge")).Shrink(0).MaxWidth(96).Padding(1, 6).Radius(4).
-				Background(t.Surface).Border(1, badgeEdge).Children(func() {
-				ui.Text(c, badge).FontSize(11).FontWeight(500).TextColor(t.TextMuted).
-					MinWidth(0).SingleLine().Ellipsis("…")
-			})
+			renderBadge(c, badge, badgeTone, disabled)
 		}
 		if modified {
 			if reserveResetOnly {
@@ -549,6 +583,79 @@ func renderTitleLine(c *ui.Context, title, badge string, modified bool, resetLab
 				renderInlineReset(c.Key("reset"), title, resetLabel, onReset, disabled, rowActive)
 			}
 		}
+	})
+}
+
+func renderBadge(c *ui.Context, badge string, tone Tone, disabled bool) {
+	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	bg, edge, ink := t.Surface, t.Border.Alpha(.50), t.TextMuted
+	switch tone {
+	case ToneAccent:
+		accent := modifiedAccent(t)
+		if black {
+			bg, edge, ink = t.Background, t.Focus.Alpha(.54), t.Text
+		} else {
+			bg, edge, ink = accent.Alpha(.11), accent.Alpha(.28), accent
+		}
+	case ToneWarning:
+		if black {
+			bg, edge, ink = t.Background, t.Warning.Alpha(.62), t.Warning
+		} else {
+			bg, edge, ink = t.Warning.Alpha(.12), t.Warning.Alpha(.30), t.Warning
+		}
+	case ToneDanger:
+		if black {
+			bg, edge, ink = t.Background, t.Danger.Alpha(.62), t.Danger
+		} else {
+			bg, edge, ink = t.Danger.Alpha(.12), t.Danger.Alpha(.30), t.Danger
+		}
+	default:
+		if black {
+			bg, edge = t.Background, t.Border.Alpha(.40)
+		}
+	}
+	if disabled {
+		ink = t.TextMuted.Alpha(.52)
+		edge = t.Border.Alpha(.34)
+		if black {
+			bg = t.Background
+		} else {
+			bg = t.Surface.Alpha(.60)
+		}
+	}
+	ui.Row(c.Key("badge")).Shrink(0).MaxWidth(104).Padding(1, 6).Radius(4).
+		Background(bg).Border(1, edge).Children(func() {
+		ui.Text(c, badge).FontSize(11).FontWeight(500).TextColor(ink).
+			MinWidth(0).SingleLine().Ellipsis("…")
+	})
+}
+
+func renderRowNotice(c *ui.Context, notice string, tone Tone, disabled bool) {
+	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	icon := icons.Info()
+	ink := t.TextMuted
+	switch tone {
+	case ToneDanger:
+		icon = icons.CircleAlert()
+		ink = t.Danger
+	case ToneWarning:
+		icon = icons.TriangleAlert()
+		ink = t.Warning
+	case ToneAccent:
+		icon = icons.Info()
+		ink = modifiedAccent(t)
+		if black {
+			ink = t.Focus
+		}
+	}
+	if disabled {
+		ink = t.TextMuted.Alpha(.50)
+	}
+	ui.Row(c.Key("notice")).FillWidth().MinWidth(0).Gap(5).Padding(2, 0, 0).AlignItems(ui.Start).Children(func() {
+		ui.Icon(c, icon).Size(12, 12).Margin(2.5, 0, 0, 0).Shrink(0).TextColor(ink).AccessHidden(true)
+		ui.Text(c, notice).FontSize(11.5).FontWeight(500).TextColor(ink).LineHeight(1.45).Grow(1).MinWidth(0)
 	})
 }
 

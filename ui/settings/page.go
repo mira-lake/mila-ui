@@ -38,12 +38,14 @@ func Page(c *ui.Context, o PageOptions, body func()) ui.Element {
 }
 
 // PageHeaderOptions configures a settings page title bar.
-// Context displays concise active-entity metadata beside the title (for example
-// the active account or profile). Actions places page-level controls on the
-// trailing edge.
+// Context displays concise static active-entity metadata beside the title (for
+// example the active account or profile). ContextSlot mounts an interactive
+// control (such as an account or environment switcher) beside the title.
+// Actions places page-level controls on the trailing edge.
 type PageHeaderOptions struct {
 	Title       string
 	Context     string
+	ContextSlot func()
 	Description string
 	Actions     func()
 	Divider     bool
@@ -88,6 +90,9 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 						ui.Text(c, o.Context).FontSize(11.5).FontWeight(500).
 							TextColor(p.Secondary).LineHeight(1.3).SingleLine()
 					})
+				}
+				if o.ContextSlot != nil {
+					ui.Row(c.Key("context-slot")).Shrink(0).Gap(6).AlignItems(ui.Center).Children(o.ContextSlot)
 				}
 			})
 			if o.Actions != nil {

@@ -35,6 +35,8 @@ type SubNavItem struct {
 }
 
 // SubNavOptions configures an in-page secondary navigation layout (B + C).
+// When ViewportHeight > 0 or FillHeight is true, the navigation rail or strip
+// stays pinned while the active content panel scrolls independently.
 type SubNavOptions struct {
 	// Label is the accessible name of the tablist.
 	Label string
@@ -45,13 +47,26 @@ type SubNavOptions struct {
 	VerticalBreakpoint float32
 	// RailWidth is the vertical rail width in DIPs. Zero defaults to 176 DIPs.
 	RailWidth float32
+	// ViewportHeight fixes SubNavLayout's height in DIPs so navigation stays
+	// pinned while the active panel scrolls independently.
+	ViewportHeight float32
+	// FillHeight stretches SubNavLayout to fill its parent height so navigation
+	// stays pinned while the active panel scrolls independently.
+	FillHeight bool
+	// Scroll optionally tracks the active panel scroll offset when bounded by
+	// ViewportHeight or FillHeight. Leaving Scroll nil allocates per-mount state
+	// that resets to top when switching tabs.
+	Scroll *ui.ScrollState
 	// OnChange fires when the user selects a different item.
 	OnChange func(id string)
 }
 
 type subNavLocal struct {
-	root       ui.Handle
-	fallbackID string
+	root        ui.Handle
+	fallbackID  string
+	panelScroll ui.ScrollState
+	navScroll   ui.ScrollState
+	lastTabID   string
 }
 
 type subNavPillMatch struct {
@@ -73,9 +88,19 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	reduced := c.Preferences().ReduceMotion
 	black := theme.ModeOf(t) == theme.AppearanceBlack
 
+	bounded := o.ViewportHeight > 0 || o.FillHeight
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
+	if o.FillHeight {
+		root.FillHeight().MinHeight(0)
+	} else if o.ViewportHeight > 0 {
+		root.Height(o.ViewportHeight).MinHeight(0)
+	}
 	local := ui.Local(root, "settings-subnav", func() subNavLocal { return subNavLocal{} })
 	root.Bind(&local.root)
+	panelScroll := o.Scroll
+	if panelScroll == nil {
+		panelScroll = &local.panelScroll
+	}
 
 	if activeID == nil {
 		activeID = &local.fallbackID
@@ -121,8 +146,13 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	// the SubNavAuto breakpoint preserves tab focus and active panel local state.
 	return root.Children(func() {
 		layout := ui.Column(c.Key("layout")).FillWidth().MinWidth(0)
+		if bounded {
+			layout.Grow(1).MinHeight(0)
+		}
 		if vertical {
 			layout.Row().Gap(24).AlignItems(ui.Stretch)
+		} else if bounded {
+			layout.Gap(12)
 		} else {
 			layout.Gap(20)
 		}
@@ -134,6 +164,9 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 					railEdge = t.Border.Alpha(.40)
 				}
 				navFrame.Width(railWidth).PaddingEnd(16).BorderColor(railEdge)
+				if bounded {
+					navFrame.FillHeight().MinHeight(0)
+				}
 				if rtl {
 					navFrame.BorderWidth(0, 0, 0, 1)
 				} else {
@@ -152,7 +185,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 
 			var tabEls []ui.Element
 			var listEl ui.Element
-			navFrame.Children(func() {
+			renderTabDeck := func() {
 				tabs := ui.TabsBase(c.Key("tablist"), &index, len(items))
 				list := tabs.List.MinWidth(0)
 				if o.Label != "" {
@@ -198,7 +231,11 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				underlay := ui.Row(c.Key("underlay")).Absolute().ZIndex(-1).
 					AccessHidden(true).HitTest(passThroughHitTest)
 				if vertical {
-					underlay.Column().Top(0).Bottom(0).Start(0).End(16).Gap(3)
+					endInset := float32(16)
+					if bounded {
+						endInset = 0
+					}
+					underlay.Column().Top(0).Bottom(0).Start(0).End(endInset).Gap(3)
 				} else {
 					underlay.Wrap().Top(0).Bottom(12).Start(0).End(0).Gap(4).AlignItems(ui.Stretch)
 				}
@@ -216,6 +253,17 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 						})
 					}
 				})
+			}
+
+			navFrame.Children(func() {
+				if bounded && vertical {
+					ui.Scroll(c.Key("nav-scroll")).FillWidth().Grow(1).MinHeight(0).
+						TrackScroll(&local.navScroll).Children(func() {
+						ui.Column(c.Key("nav-deck")).FillWidth().MinWidth(0).Children(renderTabDeck)
+					})
+				} else {
+					renderTabDeck()
+				}
 			})
 
 			finalIdx := resolveSubNavIndex(*activeID, items)
@@ -225,12 +273,45 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				currentID = items[finalIdx].ID
 				activeLabel = items[finalIdx].Label
 			}
+			if currentID != "" && local.lastTabID != "" && local.lastTabID != currentID && o.Scroll == nil {
+				local.panelScroll.Y = 0
+			}
+			if currentID != "" {
+				local.lastTabID = currentID
+			}
 
-			panel := ui.Column(c.Key("panel")).MinWidth(0).Gap(22).Role(ui.RoleRegion)
-			if vertical {
-				panel.Grow(1)
+			var panel ui.Element
+			if bounded {
+				sc := ui.Scroll(c.Key("panel")).MinWidth(0).Grow(1).MinHeight(0).Gap(22).
+					Role(ui.RoleRegion).TrackScroll(panelScroll)
+				if vertical {
+					sc.FillHeight().Padding(0, 2, 16)
+				} else {
+					sc.FillWidth().Padding(4, 2, 16)
+				}
+				if panelScroll.Y > 2 {
+					fadeBg := t.Background
+					sc.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+						fadeH := min(float32(18), r.H*0.24)
+						if fadeH > 0 && r.W > 0 {
+							pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
+								From:  fadeBg,
+								To:    fadeBg.Alpha(0),
+								Angle: 180,
+								Start: 0.18,
+							}, 0)
+						}
+					})
+				}
+				panel = sc
 			} else {
-				panel.FillWidth()
+				col := ui.Column(c.Key("panel")).MinWidth(0).Gap(22).Role(ui.RoleRegion)
+				if vertical {
+					col.Grow(1)
+				} else {
+					col.FillWidth()
+				}
+				panel = col
 			}
 			if activeLabel != "" {
 				panel.Label(activeLabel)

@@ -22,7 +22,7 @@ var settingsPrimitiveIDs = []string{
 type settingsPrimitivesDemo struct {
 	initialized bool
 
-	// Settings-01: C-layer sections, 4 row types, surface comparison, quiet inline reset.
+	// Settings-01: C-layer sections, 4 row types, surface comparison, quiet inline reset, nested rows, danger zone.
 	surfaceMode       string // "grouped" | "flat"
 	autoSave          bool
 	notifyMode        string // "balanced" | "quiet" | "all"
@@ -30,14 +30,19 @@ type settingsPrimitivesDemo struct {
 	disclosureOpen    bool
 	overrideTelemetry bool
 	overrideFormat    bool
+	cacheCleared      bool
 
-	// Settings-02: B+C SubNavLayout + PinnedStage.
+	// Settings-02: B+C SubNavLayout (sticky/bounded + flow), ContextSlot, PinnedStage.
 	subNavMode      string // "auto" | "vertical" | "horizontal"
+	pinSubNav       bool
+	altProfile      bool
 	activeTab       string // "models" | "appearance" | "account" | "cli"
 	reasoningEffort string // "standard" | "high" | "max"
 	temperature     float64
 	endpointOpen    bool
 	customEndpoint  bool
+	retryLimit      float64
+	streamKeepalive bool
 	pinnedPreview   bool
 	densityMode     string // "comfortable" | "compact"
 	fontScale       float64
@@ -64,6 +69,8 @@ func (d *settingsPrimitivesDemo) ensureInit() {
 	d.reasoningEffort = "standard"
 	d.temperature = 30
 	d.customEndpoint = false
+	d.retryLimit = 2
+	d.streamKeepalive = true
 	d.pinnedPreview = true
 	d.densityMode = "comfortable"
 	d.fontScale = 100
@@ -103,6 +110,22 @@ func (d *settingsPrimitivesDemo) advancedModifiedCount() int {
 func (d *settingsPrimitivesDemo) resetAdvanced() {
 	d.overrideTelemetry = false
 	d.overrideFormat = true
+}
+
+func (d *settingsPrimitivesDemo) connModifiedCount() int {
+	n := 0
+	if math.Round(d.retryLimit) != 2 {
+		n++
+	}
+	if !d.streamKeepalive {
+		n++
+	}
+	return n
+}
+
+func (d *settingsPrimitivesDemo) resetConn() {
+	d.retryLimit = 2
+	d.streamKeepalive = true
 }
 
 func (d *settingsPrimitivesDemo) modelsModifiedCount() int {
@@ -229,9 +252,15 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 			ModifiedCount: d.generalModifiedCount(),
 			OnReset:       d.resetGeneral,
 		}, func(sc *settings.Scope) {
+			autoSaveBadge := ""
+			if !d.autoSave {
+				autoSaveBadge = text("settingsDemoBadgeWorkspace")
+			}
 			sc.Row(c.Key("auto-save"), settings.RowOptions{
 				Title:       text("settingsDemoAutoSave"),
 				Description: text("settingsDemoAutoSaveDesc"),
+				Badge:       autoSaveBadge,
+				BadgeTone:   settings.ToneAccent,
 				Modified:    !d.autoSave,
 				OnReset:     func() { d.autoSave = true },
 			}, func() {
@@ -289,17 +318,24 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 				Modified:    d.advancedModifiedCount() > 0,
 				OnReset:     d.resetAdvanced,
 			}, func() {
-				ui.Row(c.Key("ov-tele")).FillWidth().MinWidth(0).MinHeight(32).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
-					ui.Text(c, text("settingsDemoOverrideTelemetry")).FontSize(13).TextColor(t.Text)
-					toggle.Switch(c.Key("sw-tele"), &d.overrideTelemetry, toggle.SwitchOptions{
-						Label: text("settingsDemoOverrideTelemetry"),
+				settings.Nested(c.Key("override-items"), func(sub *settings.Scope) {
+					sub.Row(c.Key("ov-tele"), settings.RowOptions{
+						Title:    text("settingsDemoOverrideTelemetry"),
+						Modified: d.overrideTelemetry,
+						OnReset:  func() { d.overrideTelemetry = false },
+					}, func() {
+						toggle.Switch(c.Key("sw-tele"), &d.overrideTelemetry, toggle.SwitchOptions{
+							Label: text("settingsDemoOverrideTelemetry"),
+						})
 					})
-				})
-				ui.Box(c.Key("ov-sep")).FillWidth().Height(1).Background(t.Border.Alpha(.30)).AccessHidden(true)
-				ui.Row(c.Key("ov-fmt")).FillWidth().MinWidth(0).MinHeight(32).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
-					ui.Text(c, text("settingsDemoOverrideFormat")).FontSize(13).TextColor(t.Text)
-					toggle.Switch(c.Key("sw-fmt"), &d.overrideFormat, toggle.SwitchOptions{
-						Label: text("settingsDemoOverrideFormat"),
+					sub.Row(c.Key("ov-fmt"), settings.RowOptions{
+						Title:    text("settingsDemoOverrideFormat"),
+						Modified: !d.overrideFormat,
+						OnReset:  func() { d.overrideFormat = true },
+					}, func() {
+						toggle.Switch(c.Key("sw-fmt"), &d.overrideFormat, toggle.SwitchOptions{
+							Label: text("settingsDemoOverrideFormat"),
+						})
 					})
 				})
 			})
@@ -309,6 +345,39 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 					ui.Icon(c, icons.Info()).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
 					ui.Text(c, text("settingsDemoBlockNote")).FontSize(theme.FontCaption).
 						TextColor(t.TextMuted).LineHeight(1.45)
+				})
+			})
+		})
+
+		// Section 3: Semantic ToneDanger section + BadgeTone + inline row Notice.
+		cacheNotice := text("settingsDemoClearCacheNotice")
+		cacheNoticeTone := settings.ToneWarning
+		if d.cacheCleared {
+			cacheNotice = text("settingsDemoClearCacheDone")
+			cacheNoticeTone = settings.ToneAccent
+		}
+		settings.Section(c.Key("danger"), settings.SectionOptions{
+			Title:       text("settingsDemoSecDanger"),
+			Description: text("settingsDemoSecDangerDesc"),
+			Surface:     surface,
+			Tone:        settings.ToneDanger,
+		}, func(sc *settings.Scope) {
+			sc.Row(c.Key("clear-cache"), settings.RowOptions{
+				Title:       text("settingsDemoClearCache"),
+				Description: text("settingsDemoClearCacheDesc"),
+				Badge:       text("settingsDemoBadgeDanger"),
+				BadgeTone:   settings.ToneDanger,
+				Notice:      cacheNotice,
+				NoticeTone:  cacheNoticeTone,
+			}, func() {
+				button.Button(c.Key("btn-clear-cache"), text("settingsDemoClearCacheAction"), button.ButtonOptions{
+					Icon: icons.Trash2(),
+					Style: button.ButtonStyle{
+						Variant: button.Danger,
+						Size:    button.Small,
+					},
+				}).OnClick(func() {
+					d.cacheCleared = !d.cacheCleared
 				})
 			})
 		})
@@ -329,15 +398,34 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 	}
 
 	items := []settings.SubNavItem{
-		{ID: "models", Label: text("settingsDemoTabModels"), Icon: icons.Sparkles(), Badge: "3", Modified: d.modelsModifiedCount() > 0},
+		{ID: "models", Label: text("settingsDemoTabModels"), Icon: icons.Sparkles(), Badge: "3", Modified: d.modelsModifiedCount()+d.connModifiedCount() > 0},
 		{ID: "appearance", Label: text("settingsDemoTabAppearance"), Icon: icons.Palette(), Modified: d.appearanceModifiedCount() > 0},
 		{ID: "account", Label: text("settingsDemoTabAccount"), Icon: icons.User()},
 		{ID: "cli", Label: text("settingsDemoTabCLI"), Icon: icons.Terminal(), Modified: d.cliModifiedCount() > 0},
 	}
 
+	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	pinLabel := text("settingsDemoPinSubNav")
+	pinIcon := icons.PinOff()
+	if d.pinSubNav {
+		pinLabel = text("settingsDemoPinSubNavActive")
+		pinIcon = icons.Pin()
+	}
+	profileLabel := text("settingsDemoProviderContext")
+	profileDot := t.Success
+	if d.altProfile {
+		profileLabel = text("settingsDemoProfileAlt")
+		profileDot = t.Warning
+	}
+	var subNavViewport float32
+	if d.pinSubNav {
+		subNavViewport = 440
+	}
+
 	settings.Page(c, settings.PageOptions{MaxWidth: 920, Gap: 20}, func() {
 		ui.Row(c.Key("nav-mode-bar")).FillWidth().MinWidth(0).Wrap().Gap(10).
-			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.34)).
+			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.34)).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			segmented.Segmented(c.Key("nav-orient"), &d.subNavMode, []segmented.SegmentOption{
 				{ID: "auto", Label: text("settingsDemoOrientAuto")},
@@ -347,17 +435,58 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 				Label: text("settingsDemoOrientLabel"),
 				Size:  button.Small,
 			})
+			button.Button(c.Key("pin-subnav"), pinLabel, button.ButtonOptions{
+				Icon: pinIcon,
+				Style: button.ButtonStyle{
+					Variant: button.Neutral,
+					Size:    button.Small,
+				},
+			}).OnClick(func() {
+				d.pinSubNav = !d.pinSubNav
+			})
 		})
 
 		settings.PageHeader(c.Key("subnav-head"), settings.PageHeaderOptions{
 			Title:       text("settingsDemoProviderTitle"),
-			Context:     text("settingsDemoProviderContext"),
 			Description: text("settingsDemoProviderDesc"),
+			ContextSlot: func() {
+				// Interactive context switcher beside Title (B-layer ContextSlot).
+				btn := ui.ButtonBase(c.Key("profile-switch")).Height(24).Padding(0, 9).Gap(6).Radius(999).
+					Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+					Label(profileLabel).Tooltip(text("settingsDemoProfileSwitchTip"))
+				bg, edge, ink := t.Surface, t.Border.Alpha(.54), theme.PaletteFor(t).Secondary
+				if black {
+					bg = t.Background
+					edge = t.Border.Alpha(.44)
+					if btn.Pressed() || btn.Focused() {
+						edge = t.Focus
+						ink = t.Text
+					} else if btn.Hovered() {
+						edge = t.Border.Alpha(.78)
+						ink = t.Text
+					}
+				} else if btn.Pressed() {
+					bg = t.SurfacePressed
+					ink = t.Text
+				} else if btn.Hovered() || btn.Focused() {
+					bg = t.SurfaceHover
+					edge = t.Border.Alpha(.76)
+					ink = t.Text
+				}
+				btn.Background(bg).Border(1, edge).OnClick(func() {
+					d.altProfile = !d.altProfile
+				}).Children(func() {
+					ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(profileDot).AccessHidden(true)
+					ui.Text(c, profileLabel).FontSize(11.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
+					ui.Icon(c, icons.ChevronDown()).Size(11, 11).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+				})
+			},
 		})
 
 		settings.SubNavLayout(c.Key("subnav"), &d.activeTab, items, settings.SubNavOptions{
-			Label:       text("settingsDemoSubNavLabel"),
-			Orientation: orient,
+			Label:          text("settingsDemoSubNavLabel"),
+			Orientation:    orient,
+			ViewportHeight: subNavViewport,
 		}, func(activeID string) {
 			switch activeID {
 			case "appearance":
@@ -423,11 +552,53 @@ func (d *settingsPrimitivesDemo) renderModelsPanel(c *ui.Context) {
 			Modified:    d.customEndpoint,
 			OnReset:     func() { d.customEndpoint = false },
 		}, func() {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(10).Children(func() {
-				ui.Text(c, text("settingsDemoEndpointToggle")).FontSize(13)
-				toggle.Switch(c.Key("ep-sw"), &d.customEndpoint, toggle.SwitchOptions{
-					Label: text("settingsDemoEndpointToggle"),
+			settings.Nested(c.Key("ep-items"), func(sub *settings.Scope) {
+				epNotice := ""
+				if d.customEndpoint {
+					epNotice = text("settingsDemoRetryNotice")
+				}
+				sub.Row(c.Key("ep-row"), settings.RowOptions{
+					Title:      text("settingsDemoEndpointToggle"),
+					Notice:     epNotice,
+					NoticeTone: settings.ToneDanger,
+					Modified:   d.customEndpoint,
+					OnReset:    func() { d.customEndpoint = false },
+				}, func() {
+					toggle.Switch(c.Key("ep-sw"), &d.customEndpoint, toggle.SwitchOptions{
+						Label: text("settingsDemoEndpointToggle"),
+					})
 				})
+			})
+		})
+	})
+
+	settings.Section(c.Key("conn-sec"), settings.SectionOptions{
+		Title:         text("settingsDemoSecConn"),
+		Description:   text("settingsDemoSecConnDesc"),
+		ModifiedCount: d.connModifiedCount(),
+		OnReset:       d.resetConn,
+	}, func(sc *settings.Scope) {
+		sc.StackedRow(c.Key("retry"), settings.StackedRowOptions{
+			Title:       text("settingsDemoRetryLimit"),
+			Description: text("settingsDemoRetryLimitDesc"),
+			Value:       fmt.Sprintf("%d", int(math.Round(d.retryLimit))),
+			Modified:    math.Round(d.retryLimit) != 2,
+			OnReset:     func() { d.retryLimit = 2 },
+		}, func() {
+			slider.ElasticSlider(c.Key("sl"), &d.retryLimit, 0, 5, slider.ElasticSliderOptions{
+				Label: text("settingsDemoRetryLimit"),
+				Step:  1,
+				Slim:  true,
+			})
+		})
+		sc.Row(c.Key("keepalive"), settings.RowOptions{
+			Title:       text("settingsDemoStreamKeepalive"),
+			Description: text("settingsDemoStreamKeepaliveDesc"),
+			Modified:    !d.streamKeepalive,
+			OnReset:     func() { d.streamKeepalive = true },
+		}, func() {
+			toggle.Switch(c.Key("sw"), &d.streamKeepalive, toggle.SwitchOptions{
+				Label: text("settingsDemoStreamKeepalive"),
 			})
 		})
 	})
@@ -445,10 +616,16 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 		status = fmt.Sprintf("%s · %d%%", text("settingsDemoDensityComfortable"), int(math.Round(d.fontScale)))
 	}
 
+	stageViewport := float32(456)
+	if d.pinSubNav {
+		// When the enclosing SubNavLayout owns bounded scrolling, let the stage
+		// flow inside it so narrow and desktop views avoid nested scrollbars.
+		stageViewport = 0
+	}
 	settings.PinnedStage(c.Key("appearance-stage"), &d.pinnedPreview, settings.PinnedStageOptions{
 		Title:          text("settingsDemoLivePreview"),
 		Status:         status,
-		ViewportHeight: 456,
+		ViewportHeight: stageViewport,
 		Gap:            18,
 	}, func() {
 		padV := float32(11)
