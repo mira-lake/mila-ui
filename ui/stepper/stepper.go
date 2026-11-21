@@ -55,7 +55,7 @@ func Stepper(c *ui.Context, items []StepItem, o StepperOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleList).Label(label).Disabled(o.Disabled)
 	root.Children(func() {
 		if len(items) == 0 {
-			ui.Text(c, i18n.Text(c, "stepperEmpty", nil)).TextColor(c.Theme().TextMuted)
+			ui.Text(c, i18n.Text(c, "stepperEmpty", nil)).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 			return
 		}
 		if o.Vertical {
@@ -139,15 +139,15 @@ func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int
 func stepMarker(c *ui.Context, item StepItem, index int, o StepperOptions) {
 	ui.Box(c).Size(stepperMarkerSize, stepperMarkerSize).Shrink(0).Center().AccessHidden(true).Children(func() {
 		if o.Style == StepperDots && item.State != status.StatusRunning {
-			ink := c.Theme().Text
+			tok := theme.TokensFor(c.Theme())
 			dot := ui.Box(c).Size(10, 10).Radius(5)
 			switch item.State {
 			case status.StatusDone:
-				dot.Background(ink)
+				dot.Background(tok.Status.Success.Mark)
 			case status.StatusFailed:
-				dot.Background(c.Theme().Danger)
+				dot.Background(tok.Status.Danger.Mark)
 			default:
-				dot.Border(1.25, ink.Alpha(.3))
+				dot.Border(1.25, tok.Border.Control)
 			}
 			return
 		}
@@ -161,22 +161,26 @@ func stepMarker(c *ui.Context, item StepItem, index int, o StepperOptions) {
 	})
 }
 func stepTextColor(c *ui.Context, item StepItem, o StepperOptions) ui.Color {
+	tok := theme.TokensFor(c.Theme())
 	if item.State == status.StatusFailed {
-		return c.Theme().Danger
+		return tok.Status.Danger.Text
 	}
 	if item.State == status.StatusRunning || item.ID == o.CurrentID {
-		return c.Theme().Text
+		return tok.Text.Primary
 	}
-	return c.Theme().TextMuted
+	return tok.Text.Secondary
 }
+
 func stepConnectorColor(c *ui.Context, state status.StatusState) ui.Color {
-	alpha := float32(.10)
-	if state == status.StatusDone {
-		alpha = .72
-	} else if state == status.StatusRunning {
-		alpha = .32
+	tok := theme.TokensFor(c.Theme())
+	switch state {
+	case status.StatusDone:
+		return tok.Status.Success.Border
+	case status.StatusRunning:
+		return tok.Status.Info.Border
+	default:
+		return tok.Border.Hairline
 	}
-	return c.Theme().Text.Alpha(alpha)
 }
 
 func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, align ui.Align, o StepperOptions) {
@@ -185,7 +189,7 @@ func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, 
 	}
 	ui.Column(c).FillWidth().MinWidth(0).PaddingStart(indent).Gap(theme.SpaceMicro).AlignItems(align).Children(func() {
 		if item.Caption != "" {
-			ui.Text(c, item.Caption).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(align)
+			ui.Text(c, item.Caption).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).TextAlign(align)
 		}
 		if o.Style == StepperDots {
 			ui.Text(c, stateName).FontSize(theme.FontCaption).TextColor(stepTextColor(c, item, o)).TextAlign(align)
@@ -244,9 +248,9 @@ func stepAction(c *ui.Context, b ui.Element, id, title, stateName string, o Step
 	if !o.Vertical {
 		// Native focus reveal aligns the button box to the scroll viewport.
 		// Paint the ring inside that box so it survives the viewport clip.
-		width := c.Theme().FocusRingWidth
+		width := theme.TokensFor(c.Theme()).Focus.Width
 		if width <= 0 {
-			width = 2 // MyGo's default ring width.
+			width = theme.BorderWidthStrong
 		}
 		b.FocusRingOffset(-width)
 	}

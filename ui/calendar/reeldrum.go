@@ -143,7 +143,7 @@ type reelStageParams struct {
 	layout         DateReelLayout
 	twentyFour     bool
 	minuteStep     int
-	accent         ui.Color
+	focusInk       ui.Color
 	disabled       bool
 	readOnly       bool
 	reduced        bool
@@ -678,8 +678,7 @@ var reelSnapSpring = ui.Animation{
 }
 
 func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMoving bool) {
-	t := c.Theme()
-	pal := theme.Colors(t.Dark)
+	tok := theme.TokensFor(c.Theme())
 
 	rowH := float32(42)
 	fontSize := float32(20)
@@ -702,17 +701,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 	rtl := c.Direction() == ui.RightToLeft
 
 	stage := ui.Box(c).FillWidth().Height(stageH).Clip()
-	dark := t.Dark
-	borderColor := t.Border
-	lensFill := t.Text.Alpha(0.035)
-	lensTopGlow := ui.RGBA(255, 255, 255, 0.68)
-	lensShadow := ui.RGBA(0, 0, 0, 0.035)
-	if dark {
-		lensFill = ui.RGBA(255, 255, 255, 0.055)
-		borderColor = ui.RGBA(255, 255, 255, 0.11)
-		lensTopGlow = ui.RGBA(255, 255, 255, 0.06)
-		lensShadow = ui.RGBA(0, 0, 0, 0.22)
-	}
+	shadow := tok.Shadow.Subtle
 
 	stage.Draw(func(painter *ui.Painter, r ui.Rect) {
 		lens := ui.Rect{
@@ -722,11 +711,13 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 			H: rowH,
 		}
 		const lensRadius = 10
-		painter.Shadow(lens, lensRadius, 0, 1, 2, 0, lensShadow)
-		painter.Fill(lens, lensFill, lensRadius)
-		painter.Stroke(lens, borderColor, lensRadius, 1)
-		if lens.W > 20 {
-			painter.Line(lens.X+lensRadius, lens.Y+1, lens.X+lens.W-lensRadius, lens.Y+1, 1, lensTopGlow)
+		if shadow.Color.A > 0 {
+			painter.Shadow(lens, lensRadius, shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
+		}
+		painter.Fill(lens, tok.Surface.Inset, lensRadius)
+		painter.Stroke(lens, tok.Border.Control, lensRadius, 1)
+		if lens.W > 20 && tok.Mode != theme.AppearanceBlack {
+			painter.Line(lens.X+lensRadius, lens.Y+1, lens.X+lens.W-lensRadius, lens.Y+1, 1, tok.Surface.Raised)
 		}
 	})
 
@@ -749,7 +740,8 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 					Radius(8).
 					Focusable().
 					FocusRing(true).
-					FocusRingOffset(-2).
+					FocusRingColor(tok.Focus.Ring).
+					FocusRingOffset(-tok.Focus.Width).
 					Role(ui.RoleStepper).
 					Label(specCopy.label).
 					Value(valText).
@@ -1074,14 +1066,14 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 
 				// 4. Paint bounded 11-slot cylindrical drum + crisp lens window.
 				focusColored := elem.FocusVisible() && !p.disabled
-				drumBaseColor := pal.Secondary
-				lensTextColor := t.Text
+				drumBaseColor := tok.Text.Secondary
+				lensTextColor := tok.Text.Primary
 				if focusColored {
-					lensTextColor = p.accent
+					lensTextColor = p.focusInk
 				}
 				if p.disabled {
-					drumBaseColor = t.TextMuted
-					lensTextColor = t.TextMuted
+					drumBaseColor = tok.Disabled.Text
+					lensTextColor = tok.Disabled.Text
 				}
 				draftSnap := s.draft
 
@@ -1158,7 +1150,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 							if lensPass {
 								clr = lensTextColor
 								if sl.dimmed {
-									clr = lensTextColor.Alpha(0.38)
+									clr = tok.Disabled.Text
 								}
 							} else {
 								clr = drumBaseColor.Alpha(sl.alpha * (float32(drumBaseColor.A) / 255.0))

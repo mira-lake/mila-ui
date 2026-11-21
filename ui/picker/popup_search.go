@@ -270,7 +270,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 							})
 						}
 					})
-					ui.Box(c).FillWidth().Height(1).Margin(4, 0).Background(c.Theme().Border.Alpha(.55))
+					ui.Box(c).FillWidth().Height(1).Margin(4, 0).Background(theme.TokensFor(c.Theme()).Border.Hairline)
 
 					needle := strings.ToLower(strings.TrimSpace(*query))
 					filtered := choices

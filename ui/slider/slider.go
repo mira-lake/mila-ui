@@ -73,7 +73,7 @@ func sliderLayout(c *ui.Context, min, max float64, o SliderOptions, build func(u
 			if icon != nil {
 				c.Key(key)
 				ui.Box(c).Size(theme.IconLarge, 36).Center().Children(func() {
-					ui.Icon(c, icon).Size(theme.IconLarge, theme.IconLarge).TextColor(c.Theme().TextMuted).AccessHidden(true)
+					ui.Icon(c, icon).Size(theme.IconLarge, theme.IconLarge).TextColor(theme.TokensFor(c.Theme()).Text.Muted).AccessHidden(true)
 				})
 			}
 		}
@@ -123,7 +123,7 @@ func sliderMarks(c *ui.Context, min, max float64, marks []SliderMark) {
 				c.Key(i)
 				at := float32((mark.Value - min) / (max - min))
 				label := ui.Text(c, mark.Label).Absolute().Top(0).StartPercent(at * 100).
-					Width(48).MarginStart(-24).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().TextAlign(ui.Center)
+					Width(48).MarginStart(-24).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).SingleLine().TextAlign(ui.Center)
 				if at == 0 {
 					label.MarginStart(0).TextAlign(ui.Start)
 				} else if at == 1 {
@@ -153,5 +153,19 @@ func checkSliderBounds(min, max float64, o SliderOptions) {
 		if math.IsNaN(mark.Value) || mark.Value < min || mark.Value > max {
 			panic("mila: slider mark must be within its range")
 		}
+	}
+}
+
+// paintSliderFocus follows the native outer ring geometry at the painted
+// thumb or track bounds rather than the enclosing slider hit box.
+func paintSliderFocus(p *ui.Painter, r ui.Rect, radius float32, focus theme.FocusTokens) {
+	width := focus.Width
+	if width <= 0 {
+		width = theme.BorderWidthStrong
+	}
+	d := focus.Offset + width
+	r = ui.Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}
+	if r.W > 0 && r.H > 0 {
+		p.Stroke(r, focus.Ring, max(0, radius+d), width)
 	}
 }

@@ -48,6 +48,7 @@ func calendarFirst(c *ui.Context, first *time.Weekday) time.Weekday {
 // shared date navigation adds arrows, week Home/End, PageUp/Down and Shift+Page
 // for years without changing the selection. Enter/Space selects. No host I/O.
 func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	today := calendarToday(c, o.Today)
 	s.sync(o.Value, today, o.Mode)
 	first := calendarFirst(c, o.WeekStartsOn)
@@ -128,7 +129,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 					names := s.labels.week
 					ui.Row(c).Children(func() {
 						for j := range 7 {
-							ui.Text(c, names[(int(first)+j)%7]).Width(40).MinWidth(0).Height(28).TextAlign(ui.Center).FontSize(theme.FontCaption).TextColor(theme.Colors(c.Theme().Dark).Secondary).Role(ui.RoleColumnHeader)
+							ui.Text(c, names[(int(first)+j)%7]).Width(40).MinWidth(0).Height(28).TextAlign(ui.Center).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Role(ui.RoleColumnHeader)
 						}
 					})
 					start := addCivilDays(month, -weekOffset(month, first))
@@ -150,7 +151,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 								// duplicates, and only the cursor is a native Tab stop.
 								stop := sameDate(day, s.cursor) && day.Month() == month.Month()
 								label := s.labels.day[slot]
-								cell := calendarCell(c, s.labels.number[slot], label, selected, inside, sameDate(day, today), day.Month() != month.Month(), disabled || o.Disabled, o.ReadOnly).
+								cell := calendarCell(c, tok, s.labels.number[slot], label, selected, inside, sameDate(day, today), day.Month() != month.Month(), disabled || o.Disabled, o.ReadOnly).
 									Bind(&s.days[slot]).TabStop(stop)
 								if s.focus && stop && !disabled {
 									s.days[slot].Focus(c)
@@ -168,47 +169,56 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 	return root
 }
 
-func calendarCell(c *ui.Context, text, label string, selected, inside, today, outside, disabled, readOnly bool) ui.Element {
-	t := c.Theme()
-	p := theme.Colors(t.Dark)
-	b := ui.ButtonBase(c).Size(40, 36).MinWidth(0).Shrink(1).Padding(0).Center().Radius(t.Radius).Label(label).AccessSelected(selected || inside).Disabled(disabled).ReadOnly(readOnly)
-	fg, bg := t.Text, ui.Transparent
-	if outside {
-		fg = p.Tertiary
-	}
-	if inside {
-		bg = t.Accent.Alpha(.10)
-		if !selected {
-			b.Radius(0)
-		}
-	}
-	if b.Hovered() && !disabled && !readOnly {
-		bg = t.SurfaceHover
-	}
-	if selected {
-		bg = t.Accent
-		fg = t.AccentText
-		// The native ring must remain distinct from the selected accent face.
-		b.FocusRingColor(t.Text)
-	}
-	if b.Pressed() && !disabled && !readOnly {
+func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, selected, inside, today, outside, disabled, readOnly bool) ui.Element {
+	b := ui.ButtonBase(c).Size(40, 36).MinWidth(0).Shrink(1).Padding(0).Center().Radius(c.Theme().Radius).Label(label).AccessSelected(selected || inside).Disabled(disabled).ReadOnly(readOnly)
+	tok.ConfigureFocusRing(b, false)
+	fg, bg := tok.Text.Primary, ui.Transparent
+	switch {
+	case b.IsDisabled():
+		fg = tok.Text.Tertiary
+	case selected || inside:
+		bg = calendarSelectionFace(tok, b, readOnly)
 		if selected {
-			bg = t.AccentPressed
+			b.Border(1, tok.Selection.Border)
 		} else {
-			bg = t.SurfacePressed
+			b.Radius(0)
+			// OLED's selected rest face is black. Join the range between
+			// endpoints with two rules so its middle remains visible.
+			if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+				b.BorderColor(tok.Selection.Border).BorderWidth(1, 0, 1, 0)
+			}
 		}
-	}
-	if disabled {
-		fg = p.Tertiary
-		bg = ui.Transparent
+	default:
+		if outside {
+			fg = tok.Text.Tertiary
+		}
+		if !readOnly {
+			switch {
+			case b.Pressed():
+				bg = tok.Surface.Pressed
+			case b.Hovered():
+				bg = tok.Surface.Hover
+			}
+		}
 	}
 	b.Background(bg).TextColor(fg)
 	if today && !selected {
-		b.Border(1, t.Accent.Alpha(.55))
+		b.Border(1, tok.Selection.Mark)
 	}
 	b.Children(func() { ui.Text(c, text).FontSize(theme.FontBody).FontWeight(500).FontFeatures("tnum").TextColor(fg) })
 	return b
 }
+func calendarSelectionFace(tok theme.Tokens, cell ui.Element, readOnly bool) ui.Color {
+	switch {
+	case !readOnly && cell.Pressed():
+		return tok.Selection.SurfacePressed
+	case !readOnly && cell.Hovered():
+		return tok.Selection.SurfaceHover
+	default:
+		return tok.Selection.Surface
+	}
+}
+
 func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month time.Time, index, months int, pick func(time.Time)) {
 	ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 		arrow := func(back bool) {
@@ -270,10 +280,12 @@ func calendarHeaderText(c *ui.Context, b ui.Element) ui.Element {
 	// The title's adjacent spacer owns flexible room, not its hit/hover region.
 	b.Background(ui.Transparent)
 	if !b.IsDisabled() {
-		if b.Pressed() {
-			b.TextColor(c.Theme().AccentPressed)
-		} else if b.Hovered() {
-			b.TextColor(c.Theme().Accent)
+		tok := theme.TokensFor(c.Theme())
+		switch {
+		case b.Pressed():
+			b.TextColor(tok.Action.InlineHover)
+		case b.Hovered():
+			b.TextColor(tok.Action.InlineText)
 		}
 	}
 	return b
@@ -305,7 +317,7 @@ func calendarCurrentAction(c *ui.Context, s *CalendarState, o CalendarOptions, m
 		disabled = disabled || o.ReadOnly || !o.Constraints.AllowsRange(dateUnit(today, o.Mode, first))
 	}
 	c.Key("today")
-	action := button.Button(c, calendarText(c, key), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).FontSize(theme.FontCaption).Padding(0, theme.SpaceMicro).TextColor(c.Theme().TextMuted)
+	action := button.Button(c, calendarText(c, key), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).FontSize(theme.FontCaption).Padding(0, theme.SpaceMicro).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 	calendarHeaderText(c, action).OnClick(func() {
 		if !navigate {
 			pick(today)
@@ -398,6 +410,7 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 		}
 	}
 	names := s.labels.months
+	tok := theme.TokensFor(c.Theme())
 	for row := 0; row < (count+columns-1)/columns; row++ {
 		c.Key(row)
 		ui.Row(c).Gap(theme.SpaceMicro).Children(func() {
@@ -416,16 +429,13 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 				}
 				r := dateUnit(d, unit, first)
 				selected := !o.Value.Start.IsZero() && dateNumber(o.Value.Start) >= dateNumber(r.Start) && dateNumber(o.Value.Start) <= dateNumber(r.End)
-				variant := button.Quiet
-				if selected {
-					variant = button.Primary
-				}
 				c.Key(col)
-				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: variant}}).Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).MinWidth(0).Shrink(1).Height(48).Disabled(o.Disabled || !enabled[n]).AccessSelected(selected)
-				if selected {
-					b.FocusRingColor(c.Theme().Text)
+				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Disabled: o.Disabled || !enabled[n]}}).
+					Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).MinWidth(0).Shrink(1).Height(48).
+					AccessSelected(selected).Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(o.ReadOnly && !s.zoom)
+				if selected && !b.IsDisabled() {
+					b.Background(calendarSelectionFace(tok, b, o.ReadOnly && !s.zoom)).Border(1, tok.Selection.Border)
 				}
-				b.Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(o.ReadOnly && !s.zoom)
 				if s.unitFocus && n == s.unitCursor {
 					s.units[n].Focus(c)
 					s.unitFocus = false

@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -51,7 +50,7 @@ type Options struct {
 // stop; Space or a click anywhere on the card toggles only that card. Observe
 // Options.OnChange instead of the returned layout element's Changed notice.
 func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	minWidth := o.MinCardWidth
 	if minWidth <= 0 {
 		minWidth = 160
@@ -81,16 +80,14 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 				Description(strings.Join(details(option.Description, option.Meta, option.DisabledReason), "; ")).
 				Disabled(disabled).IgnoreInput(disabled).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
-				Radius(theme.RadiusPanel).FocusRingOffset(2)
+				Radius(theme.RadiusPanel)
+			tok.ConfigureFocusRing(card, false)
 			if o.Layout == List {
 				card.FillWidth()
 			} else {
 				card.Basis(minWidth).Grow(1).Shrink(1)
 			}
-			tone, ink := checkbox.StateColors(c, t.Accent)
-			if card.IsDisabled() {
-				tone, ink = checkbox.StateColors(c, t.TextMuted)
-			} else {
+			if !disabled {
 				card.Cursor(ui.CursorPointer)
 			}
 			target := float32(0)
@@ -105,19 +102,23 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 			} else {
 				progress = card.AnimateTo("checked", target, ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut})
 			}
-			strength := float32(.07)
-			if t.Dark {
-				strength = .16
+			base, edge := tok.Surface.Canvas, tok.Border.Control
+			selectedFace, selectedEdge := tok.Selection.Surface, tok.Selection.Border
+			boxFill, boxInk := tok.Action.Primary, tok.Action.OnPrimary
+			mark := tok.Selection.Mark
+			switch {
+			case disabled:
+				base, edge = tok.Disabled.Surface, tok.Disabled.Border
+				selectedFace, selectedEdge = base, edge
+				boxFill, boxInk = tok.Disabled.Icon, tok.Surface.Canvas
+				mark = tok.Disabled.Icon
+				card.TextColor(tok.Disabled.Text)
+			case card.Pressed():
+				base, selectedFace = tok.Surface.Pressed, tok.Selection.SurfacePressed
+			case card.Hovered():
+				base, selectedFace = tok.Surface.Hover, tok.Selection.SurfaceHover
 			}
-			base, edge := t.Background, t.Border
-			if card.IsDisabled() {
-				strength = .05
-				edge = edge.Alpha(.65)
-				card.TextColor(t.TextMuted)
-			} else if card.Hovered() {
-				base = t.Text.Alpha(.025)
-			}
-			card.Border(1, edge.Mix(tone, progress)).Background(base.Mix(tone.Alpha(strength), progress))
+			card.Border(1, edge.Mix(selectedEdge, progress)).Background(base.Mix(selectedFace, progress))
 			if !disabled && o.OnChange != nil {
 				card.OnChange(func() { o.OnChange(option.ID, *value) })
 			}
@@ -127,31 +128,31 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 					// The mark is decoration inside the one native input. It
 					// never becomes a second checkbox or another click target.
 					ui.Box(c).Size(18, 18).Margin(2, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).Radius(4).
-						Border(1, t.Border.Mix(t.Text, .25).Mix(tone, progress)).
-						Background(t.Background.Mix(tone, progress)).Center().Children(func() {
-						ui.Icon(c, icons.Check()).Size(14, 14).TextColor(ink).Opacity(progress)
+						Border(1, edge.Mix(selectedEdge, progress)).
+						Background(tok.Surface.Canvas.Mix(boxFill, progress)).Center().Children(func() {
+						ui.Icon(c, icons.Check()).Size(14, 14).TextColor(boxInk).Opacity(progress)
 					})
 					if option.Icon != nil {
-						ui.Icon(c, option.Icon).Size(theme.IconLarge, theme.IconLarge).Shrink(0).TextColor(t.TextMuted.Mix(tone, progress))
+						ui.Icon(c, option.Icon).Size(theme.IconLarge, theme.IconLarge).Shrink(0).TextColor(tok.Text.Muted.Mix(mark, progress))
 					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 						ui.Text(c, option.Label).FontSize(theme.FontBody).FontWeight(600)
 						if option.Description != "" {
-							ui.Text(c, option.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
+							ui.Text(c, option.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Text.Secondary)
 						}
 						if option.DisabledReason != "" {
 							ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Start).Children(func() {
-								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(t.TextMuted)
-								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
+								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(tok.Text.Secondary)
+								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Text.Secondary)
 							})
 						}
 						if option.Meta != "" && o.Layout != List {
 							ui.Spacer(c)
-							ui.Text(c, option.Meta).FontSize(theme.FontCaption).TextColor(t.TextMuted).Padding(4, 0, 0, 0)
+							ui.Text(c, option.Meta).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Padding(4, 0, 0, 0)
 						}
 					})
 					if option.Meta != "" && o.Layout == List {
-						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
 					}
 				})
 			})

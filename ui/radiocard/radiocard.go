@@ -49,7 +49,7 @@ type RadioCardsOptions struct {
 // calling. Unknown, removed or newly disabled values are preserved until the
 // host or an explicit user choice changes them. Rendering never selects a default.
 func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption, o RadioCardsOptions) ui.Element {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	minWidth := o.MinCardWidth
 	if minWidth <= 0 {
 		minWidth = 160
@@ -78,54 +78,47 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				Label(option.Label).Description(strings.Join(nonemptyStrings(option.Description, option.Meta, option.DisabledReason), "; ")).
 				Disabled(unavailable).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
-				Radius(theme.RadiusPanel).Border(1, t.Border).Background(t.Background).FocusRingOffset(2)
+				Radius(theme.RadiusPanel)
+			tok.ConfigureFocusRing(card, false)
 			if o.Layout == RadioCardsList {
 				card.FillWidth()
 			} else {
 				card.Basis(minWidth).Grow(1).Shrink(1)
 			}
 			chosen := string(*selected) == option.ID
-			tone := t.Accent
-			black := theme.ModeOf(t) == theme.AppearanceBlack
-			if black {
-				tone = t.Focus
+			disabled := card.IsDisabled()
+			bg, edge := tok.Surface.Canvas, tok.Border.Control
+			ring, mark := tok.Selection.Border, tok.Selection.Mark
+			switch {
+			case disabled:
+				bg, edge = tok.Disabled.Surface, tok.Disabled.Border
+				ring, mark = tok.Disabled.Border, tok.Disabled.Icon
+				card.TextColor(tok.Disabled.Text)
+			case chosen && card.Pressed():
+				bg = tok.Selection.SurfacePressed
+			case chosen && card.Hovered():
+				bg = tok.Selection.SurfaceHover
+			case chosen:
+				bg = tok.Selection.Surface
+			case card.Pressed():
+				bg = tok.Surface.Pressed
+			case card.Hovered():
+				bg = tok.Surface.Hover
 			}
-			if card.IsDisabled() {
-				tone = t.TextMuted
-			}
-			if black {
-				if chosen {
-					card.BorderColor(ui.Transparent).ZIndex(1)
-				} else if !card.IsDisabled() && card.Hovered() {
-					card.BorderColor(t.TextMuted)
-				}
-			} else if chosen {
-				strength := float32(.07)
-				if t.Dark {
-					strength = .16
-				}
-				if card.IsDisabled() {
-					strength = .05
-				}
-				card.Border(1, ui.Transparent).Background(tone.Alpha(strength)).ZIndex(1)
-			} else if !card.IsDisabled() && card.Hovered() {
-				card.Background(t.Text.Alpha(.025))
-			}
-			if card.IsDisabled() {
-				// Availability blocks input, but the reason must remain readable.
-				card.TextColor(c.Theme().TextMuted)
-				if !chosen {
-					card.Border(1, c.Theme().Border.Alpha(.65))
-				}
-			} else {
+			if !disabled {
 				card.Cursor(ui.CursorPointer)
 			}
+			if chosen {
+				edge = ui.Transparent
+				card.ZIndex(1)
+			}
+			card.Border(1, edge).Background(bg)
 			if o.OnChange != nil {
 				card.OnChange(func() { o.OnChange(string(*selected)) })
 			}
 			card.Children(func() {
 				if chosen {
-					radioCardSelectionRing(c, owner, tone, reduced)
+					radioCardSelectionRing(c, owner, ring, reduced)
 				}
 				if o.Preview != nil {
 					c.Key("preview")
@@ -133,32 +126,32 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				}
 				c.Key("content")
 				ui.Row(c).FillWidth().Grow(1).MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Stretch).AccessHidden(true).Children(func() {
-					radioCardIndicator(c, tone, chosen, reduced)
+					radioCardIndicator(c, edge, mark, chosen, reduced)
 					if option.Icon != nil {
-						ink := t.TextMuted
+						ink := tok.Text.Muted
 						if chosen {
-							ink = tone
+							ink = mark
 						}
 						ui.Icon(c, option.Icon).Size(theme.IconLarge, theme.IconLarge).Shrink(0).TextColor(ink)
 					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 						ui.Text(c, option.Label).FontSize(theme.FontBody).FontWeight(600)
 						if option.Description != "" {
-							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(tok.Text.Secondary)
 						}
 						if option.DisabledReason != "" {
 							ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Start).Children(func() {
-								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(t.TextMuted)
-								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
+								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(tok.Text.Secondary)
+								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Text.Secondary)
 							})
 						}
 						if option.Meta != "" && o.Layout != RadioCardsList {
 							ui.Spacer(c)
-							ui.Text(c, option.Meta).FontSize(theme.FontCaption).TextColor(t.TextMuted).Padding(4, 0, 0, 0)
+							ui.Text(c, option.Meta).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Padding(4, 0, 0, 0)
 						}
 					})
 					if option.Meta != "" && o.Layout == RadioCardsList {
-						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
 					}
 				})
 			})
@@ -197,13 +190,13 @@ func radioCardSelectionRing(c *ui.Context, owner *radioCardMotionOwner, tone ui.
 
 func radioCardDecorationHitTest(float32, float32, ui.Rect) bool { return false }
 
-func radioCardIndicator(c *ui.Context, tone ui.Color, chosen, reduced bool) {
-	color, target := c.Theme().Border.Mix(c.Theme().Text, .25), float32(0)
+func radioCardIndicator(c *ui.Context, edge, mark ui.Color, chosen, reduced bool) {
+	target := float32(0)
 	if chosen {
-		color, target = tone, 1
+		edge, target = mark, 1
 	}
-	ui.Box(c).Size(16, 16).Margin(2, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).Radius(8).Border(1, color).Center().Children(func() {
-		dot := ui.Box(c).Size(8, 8).Radius(4).Background(tone)
+	ui.Box(c).Size(16, 16).Margin(2, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).Radius(8).Border(1, edge).Center().Children(func() {
+		dot := ui.Box(c).Size(8, 8).Radius(4).Background(mark)
 		scale := target
 		if reduced {
 			dot.Jump("selected", target)

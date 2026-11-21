@@ -116,7 +116,7 @@ func treeMultiPopupBody(c *ui.Context, selected *[]string, nodes []TreeSelectNod
 			}
 			treeMultiTags(c, selected, nodes, o, tagHeight)
 			treeRoom -= tagHeight + separator
-			ui.Box(c).FillWidth().Height(dividerHeight).Shrink(0).Background(c.Theme().Border).AccessHidden(true)
+			ui.Box(c).FillWidth().Height(dividerHeight).Shrink(0).Background(theme.TokensFor(c.Theme()).Border.Hairline).AccessHidden(true)
 		}
 		// Keep room for a complete tree row. In very short windows the outer
 		// viewport can scroll the tag strip and tree viewport together.
@@ -149,8 +149,7 @@ func treeMultiTags(c *ui.Context, selected *[]string, nodes []TreeSelectNode, o 
 }
 
 func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, selected []string, cascade, disabled bool, depth int, confirm func(string)) {
-	t := c.Theme()
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := theme.TokensFor(c.Theme())
 	for _, n := range nodes {
 		ns := s.node(n.ID)
 		blocked := disabled || n.Disabled
@@ -187,16 +186,12 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		// selection action must not advertise a pointer action with a full fill.
 		highlighted := !blocked && (row.FocusVisible() || len(targets) > 0 && row.Hovered())
 		choice := SelectOption{ID: n.ID, Label: n.Label, Description: n.Description, Icon: n.Icon, Disabled: blocked}
-		selectOptionFacePrefix(c, row, choice, false, false, func() {
+		selectOptionFaceState(c, row, choice, false, false, false, highlighted, func() {
 			arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
 			if open != nil {
 				arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
 				if !blocked && arrow.Hovered() {
-					if black {
-						selectOutline(arrow, t.TextMuted, 4)
-					} else {
-						arrow.Background(t.SurfaceHover).Radius(4)
-					}
+					arrow.Background(tok.Surface.Hover).Radius(4)
 				}
 				glyph := icons.ChevronRight()
 				if c.Direction() == ui.RightToLeft {
@@ -209,13 +204,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			}
 			if len(targets) > 0 || blocked {
 				value := check
-				color := ui.Color{}
-				if black {
-					color = t.TextMuted
-				} else if highlighted {
-					color = t.AccentText
-				}
-				checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: n.Label, HideLabel: true, Disabled: blocked, Color: color}).TabStop(false).OnClick(func() {
+				checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: n.Label, HideLabel: true, Disabled: blocked, Color: tok.Selection.Mark}).TabStop(false).OnClick(func() {
 					if !blocked {
 						confirm(n.ID)
 						ns.handle.Focus(c)
@@ -228,9 +217,6 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			row.Mixed()
 		}
 		row.PaddingStart(12 + min(treeMaxIndent, treeIndent*float32(depth)))
-		if highlighted {
-			selectAccentHighlight(t, row)
-		}
 		row.OnClick(func() {
 			if !blocked {
 				if len(targets) > 0 {

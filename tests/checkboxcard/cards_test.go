@@ -1,6 +1,7 @@
 package checkboxcard_test
 
 import (
+	"image/color"
 	"testing"
 	"time"
 
@@ -323,5 +324,54 @@ func TestInPlaceTransitionInterruptionReductionAndRest(t *testing.T) {
 	tt.Frame()
 	if tt.FramePending() {
 		t.Fatal("removed cards kept refreshing")
+	}
+}
+
+func TestCheckboxCardSelectionColors(t *testing.T) {
+	for _, o := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		name := string(o.Mode)
+		if o.HighContrast {
+			name += "-high-contrast"
+		}
+		t.Run(name, func(t *testing.T) {
+			a := theme.NewAppearance(o)
+			tok := theme.TokensForAppearance(a)
+			checked, other := true, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				ui.Column(c).Fill().Padding(20).Children(func() {
+					checkboxcard.CheckboxCards(c, []checkboxcard.Option{
+						{ID: "alpha", Label: "Alpha", Checked: &checked},
+						{ID: "beta", Label: "Beta", Checked: &other},
+					}, checkboxcard.Options{ReduceMotion: true})
+				})
+			}, 440, 160)
+			r := access(t, tt, "Alpha").Bounds
+			b := access(t, tt, "Beta").Bounds
+			assertPixel := func(name string, x, y float32, c ui.Color) {
+				t.Helper()
+				want := color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+				got := tt.Image().RGBAAt(int(x), int(y))
+				// The software rasterizer can round source-over blending by one byte.
+				dr, dg, db := int(got.R)-int(want.R), int(got.G)-int(want.G), int(got.B)-int(want.B)
+				if got.A != want.A || max(dr, dg, db) > 1 || min(dr, dg, db) < -1 {
+					t.Errorf("%s = %v, want %v", name, got, want)
+				}
+			}
+			assertPixel("unchecked edge", b.X+b.W/2, b.Y, tok.Border.Control)
+			assertPixel("checked edge", r.X+r.W/2, r.Y, tok.Selection.Border)
+			assertPixel("checked face", r.X+r.W/2, r.Y+8, theme.Composite(tok.Selection.Surface, tok.Surface.Canvas))
+			tt.Move(r.X+r.W/2, r.Y+8)
+			assertPixel("checked hover", r.X+r.W/2, r.Y+8, theme.Composite(tok.Selection.SurfaceHover, tok.Surface.Canvas))
+			tt.Press(r.X+r.W/2, r.Y+8)
+			assertPixel("checked press", r.X+r.W/2, r.Y+8, theme.Composite(tok.Selection.SurfacePressed, tok.Surface.Canvas))
+			tt.Release(r.X+r.W/2, r.Y+8)
+			if checked || other {
+				t.Fatal("activation did not toggle only the pressed card")
+			}
+		})
 	}
 }

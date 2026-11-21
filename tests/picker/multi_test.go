@@ -15,15 +15,23 @@ import (
 )
 
 func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
-	for _, mode := range []string{"dark", "light"} {
-		t.Run(mode, func(t *testing.T) {
-			palette := theme.Theme(mode == "dark")
-			accent := color.RGBA{R: palette.Accent.R, G: palette.Accent.G, B: palette.Accent.B, A: 255}
-			accentText := color.RGBA{R: palette.AccentText.R, G: palette.AccentText.G, B: palette.AccentText.B, A: 255}
+	for _, tc := range []struct {
+		name string
+		mode theme.AppearanceMode
+		hc   bool
+	}{
+		{"light", theme.AppearanceLight, false},
+		{"dark", theme.AppearanceDark, false},
+		{"black", theme.AppearanceBlack, false},
+		{"high-contrast", theme.AppearanceBlack, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: tc.hc})
+			tok := theme.TokensForAppearance(appearance)
 			ids, changes := []string{"beta"}, 0
 			choices := []picker.SelectOption{{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}}
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(palette)
+				c.SetTheme(appearance.Theme)
 				ui.Column(c).Fill().Padding(20).Children(func() {
 					picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
 						SelectOptions: picker.SelectOptions{Label: "Choices", OnChange: func() { changes++ }},
@@ -34,7 +42,7 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeyDown)
 
-			assertMark := func(state string, checked bool, wantFill color.RGBA) {
+			assertMark := func(state string, checked bool) {
 				t.Helper()
 				row, ok := tt.AccessByRole(ui.RoleOption, "Alpha")
 				if !ok || !row.Focused || row.Selected != checked {
@@ -44,19 +52,29 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 					t.Fatal("decorative marks added a checkbox to the accessibility tree")
 				}
 				img := tt.Image()
-				writeMultiSelectEvidence(t, img, mode+"-"+state+".png")
+				writeMultiSelectEvidence(t, img, tc.name+"-"+state+".png")
 				// Sample the highlight, the middle of the leading stroke and the
 				// fill away from the glyph and rounded corners.
 				x := int(row.Bounds.X + 12)
 				y := int(row.Bounds.Y + row.Bounds.H/2)
+				face := tok.Surface.Hover
+				edge := tok.Border.Strong
+				if checked {
+					face = theme.Composite(tok.Selection.SurfaceHover, tok.Surface.Overlay)
+					edge = tok.Selection.Border
+				}
+				fill := face
+				if checked {
+					fill = tok.Action.Primary
+				}
 				for _, pixel := range []struct {
 					name string
 					x    int
 					want color.RGBA
 				}{
-					{"row", x - 4, accent},
-					{"outline", x, accentText},
-					{"fill", x + 2, wantFill},
+					{"row", x - 4, pickerPixel(face)},
+					{"outline", x, pickerPixel(edge)},
+					{"fill", x + 2, pickerPixel(fill)},
 				} {
 					if got := img.RGBAAt(pixel.x, y); got != pixel.want {
 						t.Errorf("%s %s = %v, want %v", state, pixel.name, got, pixel.want)
@@ -64,12 +82,12 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 				}
 				if checked {
 					// Sample the opaque part of the check's bend.
-					if got := img.RGBAAt(x+6, y+3); got != accent {
-						t.Errorf("check glyph = %v, want %v", got, accent)
+					if got := img.RGBAAt(x+6, y+3); got != pickerPixel(tok.Action.OnPrimary) {
+						t.Errorf("check glyph = %v, want %v", got, tok.Action.OnPrimary)
 					}
 				}
 			}
-			assertMark("unchecked", false, accent)
+			assertMark("unchecked", false)
 			if !slices.Equal(ids, []string{"beta"}) || changes != 0 {
 				t.Fatalf("navigation changed ids=%v, callbacks=%d", ids, changes)
 			}
@@ -79,7 +97,7 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 				t.Fatalf("keyboard confirmation returned ids=%v, callbacks=%d", ids, changes)
 			}
 			tt.Key(0, ui.KeyDown) // Confirmation resets the highlight and keeps the popup open.
-			assertMark("checked", true, accentText)
+			assertMark("checked", true)
 		})
 	}
 }

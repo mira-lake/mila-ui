@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ReasoningLevel describes one discrete stop along a ReasoningSlider.
@@ -79,15 +80,6 @@ var (
 	reasoningSlideAnim = ui.Animation{Duration: 260 * time.Millisecond}
 	reasoningThumbAnim = ui.Animation{Duration: 180 * time.Millisecond}
 	reasoningFadeAnim  = ui.Animation{Duration: 220 * time.Millisecond}
-	reasoningCyan      = ui.RGB(0, 194, 255)   // #00c2ff
-	reasoningSky       = ui.RGB(24, 158, 255)  // #189eff
-	reasoningBlue      = ui.RGB(2, 133, 255)   // #0285ff
-	reasoningIndigo    = ui.RGB(95, 100, 235)  // #5f64eb
-	reasoningViolet    = ui.RGB(152, 89, 239)  // #9859ef
-	reasoningGlowA     = ui.RGB(189, 164, 255) // #bda4ff
-	reasoningGlowB     = ui.RGB(116, 93, 238)  // #745dee
-	reasoningGlowC     = ui.RGB(230, 179, 255) // #e6b3ff
-	reasoningGlowCyan  = ui.RGB(125, 232, 255) // #7de8ff
 	reasoningParticles = buildReasoningParticles()
 )
 
@@ -241,7 +233,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		ultrafastBlend := anim("reasoning-ultrafast", targetUltrafast, reasoningFadeAnim)
 		particleAlpha := anim("reasoning-particles", targetParticles, reasoningFadeAnim)
 
-		dark := c.Theme().Dark
+		tok := theme.TokensFor(c.Theme())
 		rtl := c.Direction() == ui.RightToLeft
 		windowActive := c.WindowActive()
 		streamSpeed := hasSpeed && hasSelection && !disabled
@@ -251,7 +243,21 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			local.lastTick = time.Time{}
 		}
 		nStops := len(levels)
-		textColor := c.Theme().Text
+		trackRim := tok.Border.Subtle
+		if tok.HighContrast || tok.Mode == theme.AppearanceBlack {
+			trackRim = tok.Border.Control
+		}
+		teal, blue := tok.Accent.Teal, tok.Accent.Blue
+		indigo, purple := tok.Accent.Indigo, tok.Accent.Purple
+		tealStop, indigoStop, purpleStop := teal.Fill, indigo.Fill, purple.Fill
+		if tok.Mode != theme.AppearanceLight {
+			tealStop, indigoStop, purpleStop = teal.Mark, indigo.Mark, purple.Mark
+		}
+		trackFill, tickOnFill, thumb := blue.Fill, blue.OnFill, blue.OnFill
+		if disabled {
+			trackFill, tickOnFill, thumb = tok.Disabled.Icon, tok.Disabled.Surface, tok.Disabled.Surface
+		}
+		shadow := tok.Shadow.Subtle
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			if r.W <= 0 || r.H <= 0 {
@@ -267,13 +273,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			trackRadius := reasoningTrackHeight / 2
 
 			// 1. Recessed 24-DIP capsule track.
-			trackBg := ui.RGBA(0, 0, 0, 0.065)
-			trackRim := ui.RGBA(0, 0, 0, 0.09)
-			if dark {
-				trackBg = ui.RGBA(255, 255, 255, 0.10)
-				trackRim = ui.RGBA(255, 255, 255, 0.08)
-			}
-			p.Fill(trackRect, trackBg, trackRadius)
+			p.Fill(trackRect, tok.Surface.Inset, trackRadius)
 			p.Stroke(trackRect, trackRim, trackRadius, 1)
 
 			// 2. Inset center geometry (16 DIP from each edge so 28-32 DIP thumb + shadow never clip).
@@ -307,11 +307,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				if fillRect.W > 0 {
 					p.Clip(trackRect, trackRadius, func() {
 						p.Clip(fillRect, 0, func() {
-							baseColor := reasoningBlue
-							if disabled {
-								baseColor = textColor.Alpha(0.28)
-							}
-							p.Fill(trackRect, baseColor, trackRadius)
+							p.Fill(trackRect, trackFill, trackRadius)
 
 							angle := float32(90)
 							if rtl {
@@ -322,24 +318,24 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 								p.FillGradient(trackRect, ui.LinearGradient{
 									Angle: angle,
 									Stops: []ui.GradientStop{
-										{At: 0.00, Color: reasoningCyan.Alpha(ultrafastBlend)},
-										{At: 0.52, Color: reasoningSky.Alpha(ultrafastBlend)},
-										{At: 1.00, Color: reasoningBlue.Alpha(ultrafastBlend)},
+										{At: 0.00, Color: tealStop.Alpha(ultrafastBlend)},
+										{At: 0.52, Color: blue.Mark.Alpha(ultrafastBlend)},
+										{At: 1.00, Color: blue.Fill.Alpha(ultrafastBlend)},
 									},
 								}, trackRadius)
 							}
 
 							if ultraBlend > 0.01 && !disabled {
-								startColor := reasoningBlue
+								startColor := blue.Fill
 								if ultrafastBlend > 0.01 {
-									startColor = reasoningCyan
+									startColor = tealStop
 								}
 								p.FillGradient(trackRect, ui.LinearGradient{
 									Angle: angle,
 									Stops: []ui.GradientStop{
 										{At: 0.00, Color: startColor.Alpha(ultraBlend)},
-										{At: 0.64, Color: reasoningIndigo.Alpha(ultraBlend)},
-										{At: 1.00, Color: reasoningViolet.Alpha(ultraBlend)},
+										{At: 0.64, Color: indigoStop.Alpha(ultraBlend)},
+										{At: 1.00, Color: purpleStop.Alpha(ultraBlend)},
 									},
 								}, trackRadius)
 
@@ -354,16 +350,16 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 									Y: trackRect.Y - 14,
 									W: 84, H: 52,
 								}
-								glowAColor := reasoningGlowA
+								glowAColor := purple.Text
 								if ultrafastBlend > 0.5 {
-									glowAColor = reasoningGlowCyan
+									glowAColor = teal.Text
 								}
 								p.FillRadialGradient(glowA, ui.RadialGradient{
 									Center: ui.Point{X: 0.5, Y: 0.5},
 									Radius: 42,
 									Stops: []ui.GradientStop{
 										{At: 0, Color: glowAColor.Alpha(0.45 * ultraBlend)},
-										{At: 1, Color: glowAColor.Alpha(0)},
+										{At: 1, Color: ui.Transparent},
 									},
 								}, 0)
 								glowB := ui.Rect{
@@ -375,8 +371,8 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 									Center: ui.Point{X: 0.5, Y: 0.5},
 									Radius: 48,
 									Stops: []ui.GradientStop{
-										{At: 0, Color: reasoningGlowB.Alpha(0.42 * ultraBlend)},
-										{At: 1, Color: reasoningGlowB.Alpha(0)},
+										{At: 0, Color: indigo.Mark.Alpha(0.42 * ultraBlend)},
+										{At: 1, Color: ui.Transparent},
 									},
 								}, 0)
 								glowC := ui.Rect{
@@ -388,8 +384,8 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 									Center: ui.Point{X: 0.5, Y: 0.5},
 									Radius: 36,
 									Stops: []ui.GradientStop{
-										{At: 0, Color: reasoningGlowC.Alpha(0.38 * ultraBlend)},
-										{At: 1, Color: reasoningGlowC.Alpha(0)},
+										{At: 0, Color: purple.Mark.Alpha(0.38 * ultraBlend)},
+										{At: 1, Color: ui.Transparent},
 									},
 								}, 0)
 							}
@@ -458,16 +454,16 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 										p.FillGradient(tailRect, ui.LinearGradient{
 											Angle: tailAngle,
 											Stops: []ui.GradientStop{
-												{At: 0.0, Color: ui.RGBA(255, 255, 255, 0.72*a*ultrafastBlend)},
-												{At: 1.0, Color: ui.RGBA(255, 255, 255, 0)},
+												{At: 0.0, Color: blue.OnFill.Alpha(0.72 * a * ultrafastBlend)},
+												{At: 1.0, Color: ui.Transparent},
 											},
 										}, tailH/2)
 									}
 									haloR := dotR * 2.4
 									halo := ui.Rect{X: px - haloR, Y: py - haloR, W: haloR * 2, H: haloR * 2}
-									p.Fill(halo, ui.RGBA(255, 255, 255, 0.24*a), haloR)
+									p.Fill(halo, blue.OnFill.Alpha(0.24*a), haloR)
 									dot := ui.Rect{X: px - dotR, Y: py - dotR, W: dotR * 2, H: dotR * 2}
-									p.Fill(dot, ui.RGBA(255, 255, 255, 0.88*a), dotR)
+									p.Fill(dot, blue.OnFill.Alpha(0.88*a), dotR)
 								}
 							}
 						})
@@ -496,16 +492,16 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 					if fade <= 0.02 {
 						continue
 					}
-					tickColor = ui.RGBA(255, 255, 255, 0.42*fade)
+					tickColor = tickOnFill.Alpha(fade)
 				} else {
 					if isUltra && !hasSpeed && !reduced {
 						fade := 1 - particleAlpha
 						if fade <= 0.02 {
 							continue
 						}
-						tickColor = textColor.Alpha(0.28 * fade)
+						tickColor = theme.ScaleAlpha(tok.Border.Control, fade)
 					} else {
-						tickColor = textColor.Alpha(0.28)
+						tickColor = tok.Border.Control
 					}
 				}
 				dot := ui.Rect{X: tx - tickR, Y: thumbCY - tickR, W: reasoningTickSize, H: reasoningTickSize}
@@ -515,31 +511,23 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			// 6. White circular thumb (28 DIP resting -> 32 DIP pressed/dragging).
 			if hasSelection {
 				half := thumbSize / 2
-				shadowRect := ui.Rect{
-					X: thumbCX - half - 0.5,
-					Y: thumbCY - half + 1.5,
-					W: thumbSize + 1,
-					H: thumbSize + 1,
-				}
-				p.Fill(shadowRect, ui.RGBA(0, 0, 0, 0.16), half+0.5)
 				thumbRect := ui.Rect{
 					X: thumbCX - half,
 					Y: thumbCY - half,
 					W: thumbSize,
 					H: thumbSize,
 				}
-				thumbFill := ui.RGB(255, 255, 255)
-				if disabled {
-					thumbFill = ui.RGBA(255, 255, 255, 0.72)
+				if shadow.Color.A > 0 {
+					p.Shadow(thumbRect, half, shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
 				}
-				p.Fill(thumbRect, thumbFill, half)
-				p.Stroke(thumbRect, ui.RGBA(0, 0, 0, 0.20), half, 0.75)
+				p.Fill(thumbRect, thumb, half)
+				p.Stroke(thumbRect, tok.Border.Control, half, 0.75)
 
 				if focused {
-					p.FocusRing(thumbRect, [4]float32{half, half, half, half})
+					paintSliderFocus(p, thumbRect, half, tok.Focus)
 				}
 			} else if focused {
-				p.FocusRing(trackRect, [4]float32{trackRadius, trackRadius, trackRadius, trackRadius})
+				paintSliderFocus(p, trackRect, trackRadius, tok.Focus)
 			}
 		})
 
@@ -569,18 +557,14 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 						text = lvl.Label
 					}
 					active := i == selectedIdx
-					color := c.Theme().TextMuted
+					color := tok.Text.Muted
 					weight := 400
 					if active {
 						weight = 600
 						if lvl.Ultra {
-							if dark {
-								color = reasoningGlowA
-							} else {
-								color = ui.RGB(135, 86, 232)
-							}
+							color = purple.Text
 						} else {
-							color = c.Theme().Text
+							color = tok.Text.Primary
 						}
 					}
 					accName := lvl.Label

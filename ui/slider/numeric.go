@@ -127,7 +127,7 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 				message = "sliderNumberStepInvalid"
 			}
 			errorText := ui.Text(c, i18n.Text(c, message, map[string]any{"min": sliderNumber(min), "max": sliderNumber(max), "step": sliderNumber(o.Step)})).
-				FontSize(theme.FontCaption).TextColor(c.Theme().Danger).LineHeight(1.5)
+				FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Status.Danger.Text).LineHeight(1.5)
 			editor.ErrorMessage(errorText)
 		}
 	})

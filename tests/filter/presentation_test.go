@@ -1,6 +1,7 @@
 package filter_test
 
 import (
+	"image/color"
 	"math"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/filter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestActionsStayBesideFirstConditionRow(t *testing.T) {
@@ -186,5 +188,53 @@ func checkDiagnostic(t *testing.T, fs []filter.Field, values []filter.Condition,
 			t.Fatalf("%s description = %q, want %q", locale.tag, got, want)
 		}
 		t.Logf("%s description = %q", locale.tag, got)
+	}
+}
+
+func TestFilterControlAndValidationColors(t *testing.T) {
+	for _, o := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		name := string(o.Mode)
+		if o.HighContrast {
+			name += "-high-contrast"
+		}
+		t.Run(name, func(t *testing.T) {
+			a := theme.NewAppearance(o)
+			tok := theme.TokensForAppearance(a)
+			var state filter.State
+			values := []filter.Condition{{ID: "p", Field: "project", Operator: "eq", Values: []string{"missing"}}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				ui.Column(c).Fill().Padding(20).Children(func() {
+					filter.Editor(c, &state, values, fields(), filter.Options{
+						Labels:   filter.Labels{Add: "Add filter", Remove: "Remove item", All: "Conditions"},
+						OnChange: func(next []filter.Condition) { values = next },
+					})
+				})
+			}, 680, 320)
+			tt.SetLocale("en")
+			bar := access(t, tt, ui.RoleGroup, "Conditions").Bounds
+			add := access(t, tt, ui.RoleButton, "Add filter").Bounds
+			img := tt.Image()
+			pixel := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+			if got := img.RGBAAt(int(add.X+add.W/2), int(add.Y)); got != pixel(tok.Border.Control) {
+				t.Errorf("add control border = %v, want %v", got, pixel(tok.Border.Control))
+			}
+			// The first chip starts at the bar's padding and retains its
+			// validation face away from the label, icon and remove button.
+			want := theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
+			got := img.RGBAAt(int(bar.X+45), int(bar.Y+11))
+			// The software rasterizer can round source-over blending by one byte.
+			dr, dg, db := int(got.R)-int(want.R), int(got.G)-int(want.G), int(got.B)-int(want.B)
+			if got.A != want.A || max(dr, dg, db) > 1 || min(dr, dg, db) < -1 {
+				t.Errorf("invalid chip face = %v, want %v", got, pixel(want))
+			}
+			click(t, tt, ui.RoleButton, "Remove item Project: Value unavailable")
+			if len(values) != 0 {
+				t.Fatal("removing the invalid condition did not update the host")
+			}
+		})
 	}
 }

@@ -58,32 +58,23 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 		cb.SetOpen(false)
 	}
 	t := c.Theme()
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		in.Background(t.Background).FocusRing(false)
-		if !in.IsDisabled() {
-			if in.Focused() {
-				in.BorderColor(t.Text)
-			} else if in.Hovered() {
-				in.BorderColor(t.TextMuted)
-			}
-		}
-	}
+	tok := theme.TokensFor(t)
 	width, height := c.Size()
 	firstEnabled := ""
 	cb.Popup(func(panel ui.Element) {
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Width(min(480, max(0, width-40))).Padding(4).Radius(t.Radius).Border(1, t.Border)
+		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Width(min(480, max(0, width-40))).Padding(4).Radius(t.Radius).Border(1, tok.Border.Floating)
 		ui.Scroll(c).MaxHeight(min(280, max(0, height-24))).Children(func() {
 			switch {
 			case o.Loading && !o.RetainOptions:
-				ui.Text(c, copyOr(o.LoadingText, "正在读取目录…")).Padding(8, 12).TextColor(t.TextMuted)
+				ui.Text(c, copyOr(o.LoadingText, "正在读取目录…")).Padding(8, 12).TextColor(tok.Text.Muted)
 			case o.Error != "" && !o.RetainOptions:
-				ui.Text(c, copyOr(o.ErrorPrefix, "目录读取失败：")+o.Error).Padding(8, 12).TextColor(t.Danger)
+				ui.Text(c, copyOr(o.ErrorPrefix, "目录读取失败：")+o.Error).Padding(8, 12).TextColor(tok.Status.Danger.Text)
 			default:
 				if o.RetainOptions && o.Loading {
-					ui.Text(c, copyOr(o.LoadingText, "正在读取目录…")).Padding(8, 12).TextColor(t.TextMuted)
+					ui.Text(c, copyOr(o.LoadingText, "正在读取目录…")).Padding(8, 12).TextColor(tok.Text.Muted)
 				}
 				if o.RetainOptions && o.Error != "" {
-					ui.Text(c, copyOr(o.ErrorPrefix, "目录读取失败：")+o.Error).Padding(8, 12).TextColor(t.Danger)
+					ui.Text(c, copyOr(o.ErrorPrefix, "目录读取失败：")+o.Error).Padding(8, 12).TextColor(tok.Status.Danger.Text)
 				}
 				count, group := 0, ""
 				filtering := cb.Filtering() || composition.filterOnReopen
@@ -98,17 +89,17 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					if option.Group != group {
 						group = option.Group
 						if group != "" {
-							ui.Text(c, group).Padding(6, 12).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+							ui.Text(c, group).Padding(6, 12).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 						}
 					}
 					c.Key(option.ID)
 					if reason := o.BlockedReason[option.ID]; reason != "" {
 						ui.Column(c).Padding(8, 12).Gap(theme.SpaceMicro).Children(func() {
-							ui.Text(c, option.Label).TextColor(t.TextMuted)
+							ui.Text(c, option.Label).TextColor(tok.Text.Muted)
 							if detail := o.Detail[option.ID]; detail != "" {
-								ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+								ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 							}
-							ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+							ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 						})
 						count++
 						continue
@@ -117,9 +108,8 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 						firstEnabled = option.ID
 					}
 					item := cb.Item(option.ID).Padding(8, 12).Radius(t.Radius).Label(option.Label)
-					if item.Highlighted() {
-						selectAccentHighlight(t, item)
-					}
+					selected := option.ID == selectedID
+					styleSelectRow(tok, item, selected, item.Highlighted(), false, t.Radius)
 					item.Children(func() {
 						ui.Column(c).MinWidth(0).Grow(1).Gap(theme.SpaceMicro).Children(func() {
 							ui.Text(c, option.Label)
@@ -127,14 +117,14 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 								ui.Text(c, detail).FontSize(theme.FontCaption)
 							}
 						})
-						if option.ID == selectedID {
-							ui.Text(c, "✓").Shrink(0)
+						if selected {
+							ui.Text(c, "✓").TextColor(tok.Selection.Mark).Shrink(0)
 						}
 					})
 					count++
 				}
 				if count == 0 {
-					ui.Text(c, copyOr(o.EmptyText, "没有匹配项")).Padding(8, 12).TextColor(t.TextMuted)
+					ui.Text(c, copyOr(o.EmptyText, "没有匹配项")).Padding(8, 12).TextColor(tok.Text.Muted)
 				}
 			}
 		})

@@ -13,7 +13,7 @@ type cascadeChoiceKey struct{ Field, Option string }
 
 // cascadingPopup delegates hover, pointer ownership, menu dismissal and keyboard
 // levels to the native menu. Its parent stays visible while a value panel opens.
-func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, o Options, l Labels, selectValue func(Field, facetRow)) {
+func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, o Options, l Labels, selectValue func(Field, facetRow)) {
 	style := func(panel ui.Element, width float32) {
 		_, h := c.Size()
 		surface.StylePopover(c, panel).Width(width).MaxHeight(min(float32(320), h*.55)).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachEdgeMargin(12).FocusRing(false)
@@ -32,13 +32,13 @@ func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui
 		} else {
 			panel.AttachTo(m.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		}
-		facetMenuHeader(c, pal, l.Add)
+		facetMenuHeader(c, tok, l.Add)
 		for _, f := range fields {
 			c.Key(f.ID)
 			hint, disabled := fieldHint(c, f, conditions)
 			itemDisabled := disabled || o.Disabled
 			item := m.SubmenuItem().Disabled(itemDisabled).Description(f.ID)
-			cascadeRow(c, pal, item, f.Label, hint, f.Icon, true, false, itemDisabled)
+			cascadeRow(c, tok, item, f.Label, hint, f.Icon, true, false, itemDisabled)
 			m.Submenu(item, func(child ui.Element) {
 				style(child, 220)
 				child.Label(f.Label)
@@ -47,14 +47,14 @@ func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui
 				// two floating cards separate cleanly without breaking horizontal entry.
 				child.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopStart).Margin(-7, 0, 0, 0).MarginStart(11)
 				if len(f.Options) == 0 {
-					ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(13).TextColor(c.Theme().TextMuted).Padding(8)
+					ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(13).TextColor(tok.Text.Muted).Padding(8)
 				}
 				current, _ := fieldCondition(conditions, f.ID)
 				for _, v := range f.Options {
 					c.Key(cascadeChoiceKey{f.ID, v.ID})
 					row := valueRow(v, current, itemDisabled || o.OnChange == nil)
 					leaf := m.RadioItem(row.selected).Disabled(row.disabled).Description(row.id)
-					cascadeRow(c, pal, leaf, row.label, row.hint, row.icon, false, row.selected, row.disabled)
+					cascadeRow(c, tok, leaf, row.label, row.hint, row.icon, false, row.selected, row.disabled)
 					leaf.OnClick(func() { selectValue(f, row) })
 				}
 			})
@@ -62,10 +62,10 @@ func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui
 	})
 }
 
-func cascadeRow(c *ui.Context, pal filterPalette, row ui.Element, label, hint string, icon *ui.SVG, branch, checked, disabled bool) {
+func cascadeRow(c *ui.Context, tok theme.Tokens, row ui.Element, label, hint string, icon *ui.SVG, branch, checked, disabled bool) {
 	row.Label(label).FillWidth().MinWidth(0).Height(filterRowHeight).Padding(0, 8).Gap(8).Radius(filterRowRadius).AlignItems(ui.Center)
-	styleFilterRowHighlight(c.Theme(), pal, row, row.Highlighted() && !row.IsDisabled())
+	styleFilterRow(tok, row, checked, row.Highlighted() && !row.IsDisabled(), row.IsDisabled())
 	row.Children(func() {
-		facetRowChildren(c, pal, label, hint, icon, branch, checked, disabled)
+		facetRowChildren(c, tok, label, hint, icon, branch, checked, disabled)
 	})
 }

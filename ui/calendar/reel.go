@@ -545,7 +545,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 				MaxWidth(360).
 				Justify(ui.Start)
 			if value.IsZero() {
-				anchor.TextColor(c.Theme().TextMuted)
+				anchor.TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 			}
 			anchor.Children(func() {
 				triggerIcon := icons.Calendar()
@@ -666,8 +666,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	if o.Layout == DateReelTime {
 		o.Constraints = DateConstraints{}
 	}
-	t := c.Theme()
-	pal := theme.Colors(t.Dark)
+	tok := theme.TokensFor(c.Theme())
 	step := normalizeMinuteStep(o.MinuteStep)
 	twentyFour := resolveTwentyFourHour(c, o.Clock)
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled
@@ -743,9 +742,14 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	if groupLabel == "" {
 		groupLabel = reelModeText(c, o.Layout, "Label")
 	}
-	accent := o.Accent
-	if accent == (ui.Color{}) {
-		accent = t.Accent
+	focusInk := tok.Selection.Mark
+	presetTone := theme.Tone{
+		Surface: tok.Selection.Surface, SurfaceHover: tok.Selection.SurfaceHover,
+		SurfacePressed: tok.Selection.SurfacePressed, Border: tok.Selection.Border, Text: tok.Selection.Text,
+	}
+	if o.Accent != (ui.Color{}) {
+		presetTone = theme.ToneFromSeed(o.Accent, tok.Mode, tok.HighContrast)
+		focusInk = presetTone.Text
 	}
 
 	headline := formatReelHeadline(c, s.draft, todayCivil, twentyFour)
@@ -806,7 +810,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		root.Gap(10)
 	}
 	if !inPopover {
-		root.Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border)
+		root.Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle)
 	}
 
 	root.Children(func() {
@@ -817,7 +821,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 				ui.Text(c, o.Title).
 					FontSize(13).
 					FontWeight(400).
-					TextColor(pal.Secondary).
+					TextColor(tok.Text.Secondary).
 					SingleLine()
 			}
 			summary := ui.Column(c).FillWidth().MinWidth(0).Gap(2).AccessHidden(true)
@@ -830,13 +834,13 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 					FontSize(headlineSize).
 					FontWeight(500).
 					FontFeatures("tnum").
-					TextColor(t.Text).
+					TextColor(tok.Text.Primary).
 					SingleLine()
 				if detail != "" {
 					ui.Text(c, detail).
 						FontSize(13).
 						FontWeight(400).
-						TextColor(pal.Secondary).
+						TextColor(tok.Text.Secondary).
 						SingleLine()
 				}
 			})
@@ -853,7 +857,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 			layout:         o.Layout,
 			twentyFour:     twentyFour,
 			minuteStep:     step,
-			accent:         accent,
+			focusInk:       focusInk,
 			disabled:       o.Disabled,
 			readOnly:       o.ReadOnly,
 			reduced:        reduced,
@@ -933,17 +937,21 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 						Size:     button.Small,
 						Disabled: o.Disabled || o.ReadOnly || !allowed,
 					}).AccessSelected(active)
-					if active {
-						chip.Background(accent.Alpha(0.14)).Border(1, accent.Alpha(0.55)).TextColor(accent)
+					fg := tok.Text.Primary
+					if chip.IsDisabled() {
+						fg = tok.Disabled.Text
+					} else if active {
+						bg := presetTone.Surface
+						switch {
+						case chip.Pressed():
+							bg = presetTone.SurfacePressed
+						case chip.Hovered():
+							bg = presetTone.SurfaceHover
+						}
+						chip.Background(bg).Border(1, presetTone.Border)
+						fg = presetTone.Text
 					}
 					chip.Children(func() {
-						fg := t.Text
-						if active {
-							fg = accent
-						}
-						if o.Disabled || o.ReadOnly || !allowed {
-							fg = t.TextMuted
-						}
 						ui.Text(c, p.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(fg).SingleLine()
 					})
 					presetTarget := target

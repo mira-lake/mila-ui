@@ -452,7 +452,7 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 			children = func(fn func()) { part.Group(fn) }
 		}
 		choice := SelectOption{ID: n.ID, Label: n.Label, Description: n.Description, Icon: n.Icon, Disabled: blocked}
-		selectOptionFacePrefix(c, row, choice, selected == n.ID, false, func() {
+		selectOptionFaceState(c, row, choice, selected == n.ID, false, false, row.Hovered() || row.FocusVisible(), func() {
 			arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
 			if open != nil {
 				arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
@@ -467,9 +467,6 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 			}
 		})
 		row.PaddingStart(12 + min(treeMaxIndent, treeIndent*float32(depth))).AccessSelected(selected == n.ID)
-		if !blocked && (row.Hovered() || row.FocusVisible()) {
-			selectAccentHighlight(c.Theme(), row)
-		}
 		row.OnClick(func() {
 			if !blocked {
 				if n.Selectable {

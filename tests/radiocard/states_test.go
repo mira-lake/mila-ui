@@ -1,6 +1,7 @@
 package radiocard_test
 
 import (
+	"image/color"
 	"slices"
 	"testing"
 
@@ -56,45 +57,56 @@ func TestRadioCardsOptionDisabledBeforeRelease(t *testing.T) {
 }
 
 func TestDisabledSelectionKeepsItsMarkWithoutAnActiveAccent(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		selected, disabled := "a", false
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, radiocard.RadioCardsOptions{Label: "Plan", Disabled: disabled, ReduceMotion: true})
-			})
-		}, 460, 150)
-		accentPixels := func() int {
-			img := tt.Image()
+	for _, o := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		name := string(o.Mode)
+		if o.HighContrast {
+			name += "-high-contrast"
+		}
+		t.Run(name, func(t *testing.T) {
+			a := theme.NewAppearance(o)
+			tok := theme.TokensForAppearance(a)
+			selected, disabled := "a", false
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+						{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"},
+					}, radiocard.RadioCardsOptions{Label: "Plan", Disabled: disabled, ReduceMotion: true})
+				})
+			}, 460, 150)
 			r := radioMotionBounds(t, tt, "Alpha")
-			count := 0
-			for y := int(r.Y); y < int(r.Y)+3; y++ {
-				for x := int(r.X) + 12; x < int(r.X+r.W)-12; x++ {
-					p := img.RGBAAt(x, y)
-					if int(p.B) > int(p.R)+30 {
-						count++
-					}
+			b := radioMotionBounds(t, tt, "Beta")
+			check := func(label string, x, y float32, c ui.Color) {
+				t.Helper()
+				want := color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+				got := tt.Image().RGBAAt(int(x), int(y))
+				// The software rasterizer can round source-over blending by one byte.
+				dr, dg, db := int(got.R)-int(want.R), int(got.G)-int(want.G), int(got.B)-int(want.B)
+				if got.A != want.A || max(dr, dg, db) > 1 || min(dr, dg, db) < -1 {
+					t.Errorf("%s = %v, want %v", label, got, want)
 				}
 			}
-			return count
-		}
-		if accentPixels() < 20 {
-			t.Fatal("enabled selection has no visible accent edge")
-		}
-		disabled = true
-		tt.Frame()
-		if accentPixels() != 0 {
-			t.Fatal("disabled card still carries an active blue edge")
-		}
-		info, _ := tt.AccessByRole(ui.RoleRadio, "Alpha")
-		if !info.Disabled || !info.Checked {
-			t.Fatal("disabled presentation erased checked semantics")
-		}
-		if err := tt.Click("Beta"); err != nil {
-			t.Fatal(err)
-		}
-		if selected != "a" {
-			t.Fatal("disabled card group accepted a new choice")
-		}
+			check("unselected edge", b.X+b.W/2, b.Y, tok.Border.Control)
+			check("selected edge", r.X+r.W/2, r.Y, tok.Selection.Border)
+			check("selected face", r.X+r.W/2, r.Y+8, theme.Composite(tok.Selection.Surface, tok.Surface.Canvas))
+			disabled = true
+			tt.Frame()
+			check("disabled edge", r.X+r.W/2, r.Y, theme.Composite(tok.Disabled.Border, tok.Disabled.Surface))
+			// The first child in the content row is the 16 DIP radio mark.
+			check("disabled mark", r.X+25, r.Y+27, tok.Disabled.Icon)
+			info, _ := tt.AccessByRole(ui.RoleRadio, "Alpha")
+			if !info.Disabled || !info.Checked {
+				t.Fatal("disabled presentation erased checked semantics")
+			}
+			if err := tt.Click("Beta"); err != nil {
+				t.Fatal(err)
+			}
+			if selected != "a" {
+				t.Fatal("disabled card group accepted a new choice")
+			}
+		})
 	}
 }

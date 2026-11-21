@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ElasticSliderOptions configures a segmented horizontal slider. Color defaults
@@ -83,12 +84,16 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	if reduced {
 		bloom, hold, pull = 0, 0, 0
 	}
-	active, inactive := o.Color, c.Theme().Text.Alpha(.10)
+	tok := theme.TokensFor(c.Theme())
+	active, inactive := o.Color, tok.Border.Subtle
+	if tok.HighContrast {
+		inactive = tok.Border.Control
+	}
 	if active == (ui.Color{}) {
-		active = c.Theme().Text
+		active = tok.Text.Primary
 	}
 	if disabled {
-		active = c.Theme().TextMuted
+		active = tok.Disabled.Icon
 	}
 	fraction := float32(math.Max(0, math.Min(1, (*value-lo)/(hi-lo))))
 	rtl := c.Direction() == ui.RightToLeft
@@ -148,7 +153,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		if focused {
 			r.X += min(0, pull)
 			r.W += max(pull, -pull)
-			p.FocusRing(r, [4]float32{})
+			paintSliderFocus(p, r, 0, tok.Focus)
 		}
 	})
 	return e

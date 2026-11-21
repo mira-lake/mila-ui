@@ -187,13 +187,13 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			})
 			if o.Confirm {
 				ui.Column(c.Key("footer")).FillWidth().Shrink(0).Gap(theme.SpaceControl).Children(func() {
-					ui.Box(c).FillWidth().Height(1).Shrink(0).Background(c.Theme().Border)
+					ui.Box(c).FillWidth().Height(1).Shrink(0).Background(theme.TokensFor(c.Theme()).Border.Hairline)
 					if o.Mode == CalendarRange && !s.draft.Start.IsZero() {
 						summary := dateDisplay(c, s.draft.Start, CalendarDay) + " – " + calendarText(c, "End")
 						if !s.draft.End.IsZero() {
 							summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + dateDisplay(c, s.draft.End, CalendarDay)
 						}
-						ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 					}
 					button.ActionGroup(c).FillWidth().Justify(ui.End).Children(func() {
 						c.Key("cancel")

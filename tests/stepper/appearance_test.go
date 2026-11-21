@@ -3,6 +3,7 @@ package stepper_test
 import (
 	"bytes"
 	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -138,5 +139,49 @@ func saveStepperEvidence(t *testing.T, name string, img *image.RGBA) {
 		if err := png.Encode(f, img); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestStepperDotStatusColors(t *testing.T) {
+	for _, o := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		name := string(o.Mode)
+		if o.HighContrast {
+			name += "-high-contrast"
+		}
+		t.Run(name, func(t *testing.T) {
+			a := theme.NewAppearance(o)
+			tok := theme.TokensForAppearance(a)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					stepper.Stepper(c, []stepper.StepItem{
+						{ID: "done", Title: "Done", State: status.StatusDone},
+						{ID: "failed", Title: "Failed", State: status.StatusFailed},
+					}, stepper.StepperOptions{Style: stepper.StepperDots, Vertical: true})
+				})
+			}, 320, 220)
+			tt.SetLocale("en")
+			for _, item := range []struct {
+				name string
+				mark ui.Color
+			}{
+				{"Done, Completed", tok.Status.Success.Mark},
+				{"Failed, Failed", tok.Status.Danger.Mark},
+			} {
+				node, ok := tt.AccessByRole(ui.RoleListItem, item.name)
+				if !ok {
+					t.Fatalf("missing %q status: %v", item.name, tt.Texts())
+				}
+				r := node.Bounds
+				p := tt.Image().RGBAAt(int(r.X+14), int(r.Y+button.Medium.Height()/2))
+				want := color.RGBA{R: item.mark.R, G: item.mark.G, B: item.mark.B, A: 255}
+				if p != want {
+					t.Errorf("%s marker = %v, want %v", item.name, p, want)
+				}
+			}
+		})
 	}
 }

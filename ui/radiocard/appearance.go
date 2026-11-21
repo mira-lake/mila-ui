@@ -17,12 +17,13 @@ type AppearanceCardsOptions struct {
 // surfaces. It does not infer system appearance, change a window or save settings.
 // The host adopts the chosen mode from OnChange on the original window.
 func AppearanceCards(c *ui.Context, selected *theme.AppearanceMode, o AppearanceCardsOptions) ui.Element {
+	highContrast := theme.TokensFor(c.Theme()).HighContrast
 	return RadioCards(c, selected, []RadioCardOption{
 		{ID: string(theme.AppearanceLight), Label: o.LightLabel},
 		{ID: string(theme.AppearanceDark), Label: o.DarkLabel},
 		{ID: string(theme.AppearanceBlack), Label: o.BlackLabel},
 	}, RadioCardsOptions{Label: o.Label, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
-		Preview: func(c *ui.Context, id string) { appearanceCardPreview(c, theme.AppearanceMode(id)) },
+		Preview: func(c *ui.Context, id string) { appearanceCardPreview(c, theme.AppearanceMode(id), highContrast) },
 		OnChange: func(id string) {
 			*selected = theme.AppearanceMode(id)
 			if o.OnChange != nil {
@@ -34,34 +35,45 @@ func AppearanceCards(c *ui.Context, selected *theme.AppearanceMode, o Appearance
 
 // Miniatures use the same semantic theme roles as the real appearance, without
 // changing Context.Theme or allocating an Appearance for every rebuilt card.
-var appearanceCardThemes = map[theme.AppearanceMode]*ui.Theme{
-	theme.AppearanceLight: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Theme,
-	theme.AppearanceDark:  theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Theme,
-	theme.AppearanceBlack: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme,
+var appearanceCardTokens = [2]map[theme.AppearanceMode]theme.Tokens{
+	{
+		theme.AppearanceLight: theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}),
+		theme.AppearanceDark:  theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
+		theme.AppearanceBlack: theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack}),
+	},
+	{
+		theme.AppearanceLight: theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}),
+		theme.AppearanceDark:  theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true}),
+		theme.AppearanceBlack: theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}),
+	},
 }
 
-func appearanceCardPreview(c *ui.Context, mode theme.AppearanceMode) {
-	t := appearanceCardThemes[mode]
-	ui.Row(c).FillWidth().Height(88).Radius(6).Clip().Border(1, t.Border).Background(t.Background).Children(func() {
-		sidebar := ui.Column(c).WidthPercent(27).HeightPercent(100).Padding(8, 6).Gap(5).Background(t.Surface)
+func appearanceCardPreview(c *ui.Context, mode theme.AppearanceMode, highContrast bool) {
+	palette := appearanceCardTokens[0]
+	if highContrast {
+		palette = appearanceCardTokens[1]
+	}
+	tok := palette[mode]
+	ui.Row(c).FillWidth().Height(88).Radius(6).Clip().Border(1, tok.Border.Subtle).Background(tok.Surface.Canvas).Children(func() {
+		sidebar := ui.Column(c).WidthPercent(27).HeightPercent(100).Padding(8, 6).Gap(5).Background(tok.Surface.Base)
 		if mode == theme.AppearanceBlack {
-			sidebar.Border(1, t.Border).BorderWidth(0, 1, 0, 0)
+			sidebar.Border(1, tok.Border.Subtle).BorderWidth(0, 1, 0, 0)
 		}
 		sidebar.Children(func() {
-			ui.Box(c).WidthPercent(65).Height(4).Radius(2).Background(t.TextMuted)
+			ui.Box(c).WidthPercent(65).Height(4).Radius(2).Background(tok.Text.Muted)
 			choice := ui.Box(c).FillWidth().Height(10).Radius(3)
 			if mode == theme.AppearanceBlack {
-				choice.Border(1, t.TextMuted)
+				choice.Border(1, tok.Selection.Border)
 			} else {
-				choice.Background(t.Accent.Alpha(.25))
+				choice.Background(tok.Selection.SurfaceHover)
 			}
-			ui.Box(c).WidthPercent(75).Height(4).Radius(2).Background(t.TextMuted.Alpha(.4))
+			ui.Box(c).WidthPercent(75).Height(4).Radius(2).Background(tok.Border.Base)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Padding(12).Gap(7).Children(func() {
-			ui.Box(c).WidthPercent(55).Height(5).Radius(2).Background(t.Text)
-			ui.Box(c).FillWidth().Height(4).Radius(2).Background(t.TextMuted.Alpha(.4))
-			ui.Box(c).WidthPercent(75).Height(4).Radius(2).Background(t.TextMuted.Alpha(.4))
-			ui.Box(c).Width(28).Height(12).Radius(3).Background(t.Accent)
+			ui.Box(c).WidthPercent(55).Height(5).Radius(2).Background(tok.Text.Primary)
+			ui.Box(c).FillWidth().Height(4).Radius(2).Background(tok.Border.Base)
+			ui.Box(c).WidthPercent(75).Height(4).Radius(2).Background(tok.Border.Base)
+			ui.Box(c).Width(28).Height(12).Radius(3).Background(tok.Action.Primary)
 		})
 	})
 }

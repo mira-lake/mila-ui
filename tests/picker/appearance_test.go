@@ -21,7 +21,7 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 	} {
 		t.Run(form.name, func(t *testing.T) {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-			a.Overlay = a.Theme.Background
+			tok := theme.TokensForAppearance(a)
 			selected, query, changes := "a", "", 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(a.Theme)
@@ -52,36 +52,34 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 			if !ok || bRow.Selected {
 				t.Fatal("highlight was mistaken for selection")
 			}
-			checkFaces := func(active, idle ui.Rect) {
+			checkFaces := func(active, idle ui.Rect, activeFace ui.Color) {
 				t.Helper()
 				img := tt.Image()
-				ink := a.Theme.TextMuted
-				for _, r := range []ui.Rect{active, idle} {
-					if got := img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)); got != black {
-						t.Fatalf("option face = %v", got)
-					}
+				if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y+active.H/2)); got != pickerPixel(activeFace) {
+					t.Fatalf("highlighted face = %v, want %v", got, pickerPixel(activeFace))
 				}
-				if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y)); got != (color.RGBA{ink.R, ink.G, ink.B, 255}) {
-					t.Fatalf("active option edge = %v", got)
+				if got := img.RGBAAt(int(idle.X+idle.W/2), int(idle.Y+idle.H/2)); got != black {
+					t.Fatalf("resting face = %v, want opaque black", got)
+				}
+				if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y)); got != pickerPixel(tok.Focus.Ring) {
+					t.Fatalf("highlighted edge = %v, want %v", got, pickerPixel(tok.Focus.Ring))
 				}
 				if got := img.RGBAAt(int(idle.X+idle.W/2), int(idle.Y)); got != black {
-					t.Fatalf("idle option edge = %v", got)
+					t.Fatalf("resting edge = %v, want opaque black", got)
 				}
 				r := aRow.Bounds
-				visibleMark := false
 				for y := int(r.Y + r.H/2 - 8); y < int(r.Y+r.H/2+8); y++ {
 					for x := int(r.X + r.W - 27); x < int(r.X+r.W-12); x++ {
-						p := img.RGBAAt(x, y)
-						visibleMark = visibleMark || p.R > 128 && p.G > 128 && p.B > 128
+						if img.RGBAAt(x, y) == pickerPixel(tok.Selection.Mark) {
+							return
+						}
 					}
 				}
-				if !visibleMark {
-					t.Fatal("selected option check mark is missing")
-				}
+				t.Fatal("selected option check mark is missing")
 			}
-			checkFaces(bRow.Bounds, aRow.Bounds)
+			checkFaces(bRow.Bounds, aRow.Bounds, tok.Surface.Hover)
 			tt.Move(aRow.Bounds.X+aRow.Bounds.W/2, aRow.Bounds.Y+aRow.Bounds.H/2)
-			checkFaces(aRow.Bounds, bRow.Bounds)
+			checkFaces(aRow.Bounds, bRow.Bounds, tok.Selection.SurfaceHover)
 			if selected != "a" || changes != 0 {
 				t.Fatal("pointing changed the selected value")
 			}
@@ -95,7 +93,7 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 
 func TestOLEDTreeSelectShowsKeyboardFocusSeparatelyFromSelection(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	a.Overlay = a.Theme.Background
+	tok := theme.TokensForAppearance(a)
 	selected := "a"
 	var state picker.TreeSelectState
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -118,11 +116,10 @@ func TestOLEDTreeSelectShowsKeyboardFocusSeparatelyFromSelection(t *testing.T) {
 		t.Fatalf("keyboard focus did not reach Beta independently: %+v", beta)
 	}
 	img := tt.Image()
-	ink := a.Theme.TextMuted
 	black := color.RGBA{A: 255}
-	if r := beta.Bounds; img.RGBAAt(int(r.X+r.W/2), int(r.Y)) != (color.RGBA{ink.R, ink.G, ink.B, 255}) ||
-		img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) != black {
-		t.Fatal("keyboard focus should use a neutral edge on the black row")
+	if r := beta.Bounds; img.RGBAAt(int(r.X+r.W/2), int(r.Y)) != pickerPixel(tok.Focus.Ring) ||
+		img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) != pickerPixel(tok.Surface.Hover) {
+		t.Fatal("keyboard focus lost its semantic ring or hover face")
 	}
 	if r := alpha.Bounds; img.RGBAAt(int(r.X+r.W/2), int(r.Y)) != black {
 		t.Fatal("the selected tree item has an idle outline")
@@ -131,4 +128,8 @@ func TestOLEDTreeSelectShowsKeyboardFocusSeparatelyFromSelection(t *testing.T) {
 	if selected != "b" || !tt.Focused("Project") {
 		t.Fatal("keyboard confirmation did not select Beta and return focus")
 	}
+}
+
+func pickerPixel(c ui.Color) color.RGBA {
+	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }

@@ -1,6 +1,7 @@
 package slider_test
 
 import (
+	"image/color"
 	"slices"
 	"testing"
 
@@ -473,5 +474,66 @@ func TestWaveReasoningEmptyCatalogDoesNotRekeyNextControl(t *testing.T) {
 	tt.Frame()
 	if siblingID != initialID || !tt.Focused("Next control") {
 		t.Fatal("empty reasoning catalog replaced its sibling's identity or focus")
+	}
+}
+
+func TestReasoningSliderSemanticTrackAcrossAppearances(t *testing.T) {
+	for _, o := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		name := string(o.Mode)
+		if o.HighContrast {
+			name += "-high-contrast"
+		}
+		t.Run(name, func(t *testing.T) {
+			a := theme.NewAppearance(o)
+			tok := theme.TokensForAppearance(a)
+			selected := ""
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				ui.Column(c).Fill().Padding(20).Children(func() {
+					slider.ReasoningSlider(c, &selected, sampleReasoningLevels(), slider.ReasoningSliderOptions{
+						Label: "Reasoning effort", Speed: slider.ReasoningSpeedUltrafast, ReduceMotion: true,
+					})
+				})
+			}, 440, 120)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort").Bounds
+			pixel := func(x, y float32) color.RGBA { return tt.Image().RGBAAt(int(x), int(y)) }
+			rgba := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+			y := r.Y + r.H/2 - 6
+			if got := pixel(r.X+r.W/2, y); got != rgba(tok.Surface.Inset) {
+				t.Errorf("empty track = %v, want %v", got, rgba(tok.Surface.Inset))
+			}
+			rim := tok.Border.Subtle
+			if o.Mode == theme.AppearanceBlack || o.HighContrast {
+				rim = tok.Border.Control
+			}
+			if got := pixel(r.X+r.W/2, r.Y+6); got != rgba(theme.Composite(rim, tok.Surface.Inset)) {
+				t.Errorf("empty rim = %v, want %v", got, rgba(theme.Composite(rim, tok.Surface.Inset)))
+			}
+			maxStop := sliderAccess(t, tt, ui.RoleButton, "Extra High").Bounds
+			tt.ClickAt(maxStop.X+maxStop.W/2, maxStop.Y+maxStop.H/2)
+			if selected != "xhigh" {
+				t.Fatal("clicking the end stop did not adopt it")
+			}
+			// Mirror the sample points and clear the end thumb whichever side it occupies.
+			const sampleInset = 48
+			left, right := r.X+sampleInset, r.X+r.W-sampleInset
+			checkGradient := func(start, end float32) {
+				t.Helper()
+				teal, purple := pixel(start, y), pixel(end, y)
+				// The ambient glows also tint the base gradient. Compare the
+				// color bias of the two ends after the layers are composited.
+				greenBias := func(c color.RGBA) int { return int(c.G) - int(c.R) }
+				blueBias := func(c color.RGBA) int { return int(c.B) - int(c.G) }
+				if greenBias(teal) < greenBias(purple)+25 || blueBias(purple) < blueBias(teal)+20 {
+					t.Errorf("gradient lacks distinct teal and purple ends: %v to %v", teal, purple)
+				}
+			}
+			checkGradient(left, right)
+			tt.SetDirection(ui.RightToLeft)
+			checkGradient(right, left)
+		})
 	}
 }
