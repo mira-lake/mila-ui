@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"errors"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -285,6 +286,36 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 				t.Fatalf("view-all did not return to module page: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 			}
 		})
+	}
+}
+
+func TestBrowserDocumentCodeUsesClipboardReceipt(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/DiffStats-01")
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetClipboard("previous content")
+	tt.FailClipboard(errors.New("clipboard denied"))
+
+	mustClick(t, tt, "复制代码")
+	tt.Frame()
+	if tt.Clipboard() != "previous content" || tt.HasText("已复制") || !tt.HasText("复制失败") {
+		t.Fatal("a refused clipboard write must show its failure and leave the old clipboard intact")
+	}
+
+	tt.FailClipboard(nil)
+	mustClick(t, tt, "复制失败")
+	tt.Frame()
+	if tt.Clipboard() == "previous content" || tt.Clipboard() == "" || !tt.HasText("已复制") {
+		t.Fatal("a successful retry must write the snippet and confirm the copy")
+	}
+
+	tt.FailClipboard(errors.New("clipboard denied again"))
+	mustClick(t, tt, "已复制")
+	tt.Frame()
+	if tt.HasText("已复制") || !tt.HasText("复制失败") {
+		t.Fatal("a later refusal must replace the previous success feedback")
 	}
 }
 

@@ -25,8 +25,10 @@ type documentState struct {
 	Scroll        ui.ScrollState
 	Headings      map[string]*ui.Handle
 	CodeCollapsed map[string]*bool
-	CopiedID      string
-	CopiedCode    string
+	copyID        string
+	copyCode      string
+	copyResultKey string
+	copyAttempt   uint64
 	Pending       string
 	Active        string
 	LastY, Width  float32
@@ -382,27 +384,40 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 	if snippet == "" {
 		return
 	}
-	fullSnippet := snippet
 	d := s.documentState()
 	collapsed := d.collapsed(id)
-	copied := d.CopiedID == id && d.CopiedCode == fullSnippet
+	copyKey := "documentCodeCopy"
+	if d.copyID == id && d.copyCode == snippet && d.copyResultKey != "" {
+		copyKey = d.copyResultKey
+	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, "Go").FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
 		ui.Box(c).Grow(1)
-		copyKey := "documentCodeCopy"
 		copyIcon := icons.Copy()
-		if copied {
-			copyKey = "documentCodeCopied"
+		switch copyKey {
+		case "documentCodeCopied":
 			copyIcon = icons.Check()
+		case "documentCodeCopyFailed":
+			copyIcon = icons.TriangleAlert()
 		}
 		copyText := galleryText(c.Locale(), copyKey)
 		c.Key("copy")
-		documentCodeButton(c, copyIcon, copyText, copied).
+		documentCodeButton(c, copyIcon, copyText, copyKey == "documentCodeCopied").
 			Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": copyText, "example": label})).
 			OnClick(func() {
-				c.Services().WriteClipboard(fullSnippet)
-				d.CopiedID = id
-				d.CopiedCode = fullSnippet
+				d.copyAttempt++
+				attempt := d.copyAttempt
+				d.copyID, d.copyCode, d.copyResultKey = id, snippet, ""
+				c.WriteClipboardThen(snippet, func(err error) {
+					if d.copyAttempt != attempt {
+						return
+					}
+					if err != nil {
+						d.copyResultKey = "documentCodeCopyFailed"
+					} else {
+						d.copyResultKey = "documentCodeCopied"
+					}
+				})
 			})
 		toggleKey := "documentCode02"
 		toggleIcon := icons.ChevronUp()
