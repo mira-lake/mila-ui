@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -49,9 +50,11 @@ type Options struct {
 	Content      func()
 	// ToolName opts a sent occurrence into the shared tool row. NameWidth aligns adjacent tool rows.
 	// IconColor optionally tints the leading icon on resting tool rows.
+	// Style selects resting framing for sent tool rows (ToolCallQuiet default).
 	ToolName  string
 	NameWidth float32
 	IconColor ui.Color
+	Style     card.ToolCallStyle
 }
 
 // Card renders a compact dispatch with independent disclosure and operation

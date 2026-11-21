@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -176,7 +177,7 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 							actions.Session, actions.Origin = text("OpenSource"), text("Origin")
 						}
 						c.Key("task-card")
-						taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Actions: actions, Labels: taskLabels(c.Locale()), MaxWidth: cardWidth, ToolName: galleryText(c.Locale(), "callHeadTaskName")})
+						taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Style: card.ToolCallOutlined, Actions: actions, Labels: taskLabels(c.Locale()), MaxWidth: cardWidth, ToolName: galleryText(c.Locale(), "callHeadTaskName")})
 					})
 				}
 				if session.ID != planningSession {

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -60,7 +61,6 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 	}
 	running := !r.start.IsZero()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	before, after := compactionTokens(record.Before), compactionTokens(record.After)
 	o := card.ToolCallOptions{
 		Style:     prefs.selectedCardStyle(),
 		NameWidth: width, Name: text("callHeadCompactName"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"), CompactionField: true,
@@ -69,30 +69,45 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 	}
 	if running {
 		o.Summary, o.Status = text("callCompactActive"), text("callBusy")
-	} else {
-		o.Elapsed = fmt.Sprintf("%.3f s", duration.Seconds())
 	}
 	o.Detail = func() {
-		t := c.Theme()
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, before).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(t.TextMuted)
-			ui.Icon(c, icons.ArrowRight()).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
-			value, ink := after, t.Focus.Mix(t.Text, .55)
-			if running {
-				value, ink = "…", t.TextMuted
-			}
-			ui.Text(c, value).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(ink)
-			ui.Text(c, "tokens").FontSize(11).TextColor(t.TextMuted)
-			if !running {
-				ui.Box(c).Grow(1).AccessHidden(true)
-				button.IconButton(c.Key("replay"), text("callCompactReplay"), icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(26, 26).Tooltip(text("callCompactReplay")).OnClick(func() { r.restart = true })
-			}
-		})
-		if !running && record.Before > 0 {
-			ui.Row(c).FillWidth().Height(5).Radius(2.5).Clip().Background(t.Text.Alpha(.09)).AccessHidden(true).Children(func() {
-				ui.Box(c).WidthPercent(min(100, 100*float32(record.After)/float32(record.Before))).Height(5).Radius(2.5).Background(t.Focus.Mix(t.TextMuted, .22))
-			})
-		}
+		renderCompactionReading(c, record.Before, record.After, running, func() { r.restart = true })
 	}
 	card.ToolCall(c.Key(m.Event), &row.open, o)
+}
+
+func renderCompactionReading(c *ui.Context, before, after int, running bool, onReplay func()) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(7).Children(func() {
+			ui.Text(c, compactionTokens(before)).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(t.TextMuted)
+			ui.Icon(c, icons.ArrowRight()).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Row(c).MinWidth(0).AlignItems(ui.Baseline).Gap(5).Children(func() {
+				value, ink := compactionTokens(after), t.Focus.Mix(t.Text, .55)
+				if running {
+					value, ink = "…", t.TextMuted
+				}
+				ui.Text(c, value).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(ink)
+				ui.Text(c, "tokens").FontSize(11).TextColor(t.TextMuted)
+			})
+		})
+		if !running && before > 0 && after < before {
+			if pct := int(math.Round(100 * float64(before-after) / float64(before))); pct > 0 {
+				ui.Row(c).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06)).Border(1, t.Border.Alpha(.38)).Shrink(0).Children(func() {
+					ui.Text(c, fmt.Sprintf("−%d%%", pct)).FontFeatures("tnum").FontSize(11).FontWeight(500).TextColor(t.TextMuted)
+				})
+			}
+		}
+		if !running && onReplay != nil {
+			ui.Box(c).Grow(1).AccessHidden(true)
+			label := galleryText(c.Locale(), "callCompactReplay")
+			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+				Size(26, 26).Tooltip(label).OnClick(onReplay)
+		}
+	})
+	if !running && before > 0 {
+		ui.Row(c).FillWidth().Height(5).Radius(2.5).Clip().Background(t.Text.Alpha(.09)).AccessHidden(true).Children(func() {
+			ui.Box(c).WidthPercent(min(100, 100*float32(after)/float32(before))).Height(5).Radius(2.5).Background(t.Focus.Mix(t.TextMuted, .22))
+		})
+	}
 }

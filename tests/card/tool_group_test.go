@@ -388,3 +388,44 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 		}
 	}
 }
+
+func TestToolGroupUnifiedHeaderWithoutFiltersAndAttentionHierarchy(t *testing.T) {
+	var state card.ToolGroupState
+	following := false
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(ui.DarkTheme())
+		ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Children(func() {
+			card.ToolGroup(c, &state, card.ToolGroupOptions{
+				Style: card.ToolGroupContained,
+				Header: card.ToolCallOptions{
+					Name: "Stage", Summary: "2 calls", ExpandedSummary: "2 calls",
+					Status: "Waiting", Attention: true, HideStatusText: true,
+				},
+				FollowingText: following,
+				Rows: func() {
+					card.ToolCall(c.Key("r1"), nil, card.ToolCallOptions{
+						Style: card.ToolCallOutlined, Name: "Approval", Summary: "git push",
+						Status: "Pending", Attention: true,
+					})
+				},
+			})
+		})
+	}, 460, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	nameRect, ok1 := tt.Find("Stage")
+	pillRect, ok2 := tt.Find("2 calls")
+	if !ok1 || !ok2 {
+		t.Fatalf("missing unfiltered group header text: name=%v pill=%v", ok1, ok2)
+	}
+	if gap := pillRect.X - (nameRect.X + nameRect.W); gap < 2 || gap > 22 {
+		t.Fatalf("unfiltered group count pill should sit snugly beside its title, gap=%.1f (name=%+v pill=%+v)", gap, nameRect, pillRect)
+	}
+	openEdge := tt.Image().RGBAAt(200, 12)
+
+	following = true
+	tt.Frame()
+	closedEdge := tt.Image().RGBAAt(200, 12)
+	if openEdge == closedEdge {
+		t.Fatalf("open contained attention group should soften its outer attention border relative to collapsed: both %v", openEdge)
+	}
+}

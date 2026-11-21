@@ -141,6 +141,19 @@ type toolCallChevronState struct {
 	initialized bool
 }
 
+type toolCallLocal struct {
+	trigger     ui.Handle
+	initialized bool
+}
+
+type toolHeadMode uint8
+
+const (
+	toolHeadCall toolHeadMode = iota
+	toolHeadGroupContained
+	toolHeadGroupSeparated
+)
+
 // ToolCallOptions describes a single invocation. All displayed strings are
 // caller-localized. Detail and Actions build synchronously on this frame.
 // Busy enables a small activity marker; Attention tints a pending decision.
@@ -192,82 +205,113 @@ type ToolCallOptions struct {
 // stay visible while folded. The caller owns execution, timing and approvals.
 func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
 	var fill, edge ui.Color
 	switch o.Style {
 	case ToolCallSoft:
 		if t.Dark {
-			fill, edge = t.Text.Alpha(.026), t.Border.Alpha(.30)
+			fill, edge = t.Text.Alpha(.024), t.Border.Alpha(.26)
 		} else {
-			fill, edge = t.Text.Alpha(.022), t.Border.Alpha(.36)
+			fill, edge = t.Text.Alpha(.022), t.Border.Alpha(.30)
 		}
 	case ToolCallOutlined:
-		edge = t.Border.Alpha(.62)
+		if black {
+			edge = t.Border.Alpha(.58)
+		} else if t.Dark {
+			edge = t.Border.Alpha(.42)
+		} else {
+			edge = t.Border.Alpha(.48)
+		}
 	}
 	if o.Busy || o.Actions != nil || o.CompactionField {
-		edge = t.Border.Alpha(.62)
+		if black {
+			edge = t.Border.Alpha(.72)
+		} else if t.Dark {
+			edge = t.Border.Alpha(.54)
+		} else {
+			edge = t.Border.Alpha(.58)
+		}
 	}
 	if o.CompactionField && fill.A == 0 {
 		if t.Dark {
-			fill = t.Surface.Alpha(.30)
+			fill = t.Surface.Alpha(.28)
 		} else {
-			fill = t.Surface.Alpha(.42)
+			fill = t.Surface.Alpha(.38)
 		}
 	}
 	if showingDetail {
 		if t.Dark {
-			fill = t.Surface.Alpha(.42)
+			fill = t.Surface.Alpha(.50)
 		} else {
-			fill = t.Surface.Alpha(.52)
+			fill = t.Surface.Alpha(.64)
 		}
-		edge = t.Border.Alpha(.88)
+		edge = t.Border.Alpha(.84)
+		if black {
+			edge = t.Border
+		}
 	}
 	if o.Failed {
 		if showingDetail {
-			fill = t.Surface.Mix(t.Danger, .06).Alpha(.65)
+			fill = t.Surface.Mix(t.Danger, .06).Alpha(.68)
+			edge = t.Border.Mix(t.Danger, .52)
 		} else {
-			fill = t.Danger.Alpha(.045)
+			fill = t.Danger.Alpha(.05)
+			edge = t.Border.Mix(t.Danger, .46)
 		}
-		edge = t.Border.Mix(t.Danger, .38)
+		if black {
+			edge = t.Border.Mix(t.Danger, .58)
+		}
 	}
 	if o.Attention {
 		if showingDetail {
-			fill = t.Surface.Mix(t.Warning, .08).Alpha(.72)
+			fill = t.Surface.Mix(t.Warning, .08).Alpha(.74)
+			edge = t.Border.Mix(t.Warning, .58)
 		} else {
-			fill = t.Warning.Alpha(.075)
+			fill = t.Warning.Alpha(.08)
+			edge = t.Border.Mix(t.Warning, .54)
 		}
-		edge = t.Border.Mix(t.Warning, .48)
+		if black {
+			edge = t.Border.Mix(t.Warning, .64)
+		}
 	}
-	if theme.ModeOf(t) == theme.AppearanceBlack {
+	if black {
 		fill = t.Background
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(8).Role(ui.RoleGroup)
-	if o.Style == ToolCallQuiet && !showingDetail && !o.Failed && !o.Attention && !o.Busy && !o.CompactionField && o.Actions == nil && o.Detail != nil && root.Hovered() {
-		edge = t.Border.Alpha(.38)
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(7).Role(ui.RoleGroup)
+	if !showingDetail && !o.Failed && !o.Attention && !o.Busy && !o.CompactionField && o.Actions == nil && o.Detail != nil && root.Hovered() {
+		switch o.Style {
+		case ToolCallQuiet:
+			if black {
+				edge = t.Border.Alpha(.52)
+			} else {
+				edge = t.Border.Alpha(.38)
+			}
+		case ToolCallSoft:
+			if black {
+				edge = t.Border.Alpha(.68)
+			} else {
+				edge = t.Border.Alpha(.46)
+			}
+		case ToolCallOutlined:
+			if black {
+				edge = t.Border.Alpha(.80)
+			} else {
+				edge = t.Border.Alpha(.60)
+			}
+		}
 	}
 	root.Background(fill).Border(1, edge)
-	if showingDetail {
-		shade := float32(.045)
+	if showingDetail && !black {
+		shade := float32(.055)
 		if t.Dark {
 			shade = .14
 		}
 		root.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, shade))
 	}
-	if o.Attention || o.Failed {
-		rail := t.Danger.Alpha(.62)
-		if o.Attention {
-			rail = t.Warning.Alpha(.74)
-		}
-		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if r.H <= 12 {
-				return
-			}
-			p.Fill(ui.Rect{X: r.X + 1.5, Y: r.Y + 6, W: 2.5, H: r.H - 12}, rail, 1.25)
-		})
-	}
 	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField && !o.PixelOutline
 	if activeOutline && !showingDetail {
-		toolCallActivity(c, root)
+		toolCallActivity(c, root, false)
 	}
 	divider := t.Border.Alpha(.44)
 	if o.Attention {
@@ -275,22 +319,52 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	} else if o.Failed {
 		divider = t.Border.Mix(t.Danger, .24).Alpha(.52)
 	}
+	detailBg := t.Background.Alpha(.54)
+	if t.Dark {
+		detailBg = t.Background.Alpha(.46)
+	}
+	if black {
+		detailBg = t.Background
+	}
+	local := ui.Local(root, "tool-call-local", func() toolCallLocal { return toolCallLocal{} })
+	animateDetail := local.initialized && !c.Preferences().ReduceMotion && !c.WindowHidden() && c.WindowActive()
+	local.initialized = true
 	return root.Children(func() {
 		var disclosure *bool
 		if o.Detail != nil {
 			disclosure = expanded
 		}
-		ToolCallHeader(c.Key("head"), disclosure, o)
+		head := toolCallHeader(c.Key("head"), disclosure, o, -1, "", nil, toolHeadCall)
+		if disclosure != nil {
+			head.Bind(&local.trigger)
+		}
 
 		if showingDetail {
 			c.Key("detail")
-			ui.Column(c).FillWidth().MinWidth(0).BorderWidth(1, 0, 0, 0).BorderColor(divider).Padding(10, 12, 12).Gap(8).Children(o.Detail)
+			detail := ui.Column(c).FillWidth().MinWidth(0).Clip().BorderWidth(1, 0, 0, 0).BorderColor(divider).Background(detailBg).Padding(10, 12, 12)
+			if o.Actions == nil {
+				detail.Radius(0, 0, 6, 6)
+			}
+			detail.Children(func() {
+				body := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(8)
+				if animateDetail {
+					body.Transition(ui.ElementTransition{
+						Duration: 160 * time.Millisecond,
+						Ease:     ui.CubicBezier(.22, .68, .28, 1),
+						Enter:    &ui.Motion{Y: -3, Opacity: .25},
+					})
+				}
+				body.Children(o.Detail)
+			})
+			if disclosure != nil {
+				c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; local.trigger.Focus(c) })
+			}
 		}
 		if o.Actions != nil {
 			c.Key("actions")
-			actions := ui.Row(c).FillWidth().Wrap().Justify(ui.End).Gap(6)
+			actions := ui.Row(c).FillWidth().Wrap().Justify(ui.End).Gap(6).Radius(0, 0, 6, 6)
 			if showingDetail {
-				actions.BorderWidth(1, 0, 0, 0).BorderColor(divider.Alpha(.7)).Padding(8, 12, 10)
+				actions.BorderWidth(1, 0, 0, 0).BorderColor(divider.Alpha(.72)).Padding(8, 12, 10)
 			} else {
 				actions.Padding(4, 10, 8)
 			}
@@ -307,10 +381,11 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if expanded == nil {
 		openness = 0
 	}
-	return toolCallHeader(c, expanded, o, openness, "", nil)
+	return toolCallHeader(c, expanded, o, openness, "", nil, toolHeadCall)
 }
 
-func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func()) ui.Element {
+func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode) ui.Element {
+	isGroup := mode != toolHeadCall
 	t := c.Theme()
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	ink := t.TextMuted
@@ -341,7 +416,9 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	}
 	if disclose {
 		head.Cursor(ui.CursorPointer).FocusRingOffset(-max(t.FocusRingWidth, 2) - 2)
-		head.Transition(ui.ElementTransition{Colors: true, Animation: &toolCallHoverMotion})
+		if !c.Preferences().ReduceMotion {
+			head.Transition(ui.ElementTransition{Colors: true, Animation: &toolCallHoverMotion})
+		}
 	}
 	// When the caller did not supply an external disclosure progress (e.g.
 	// single ToolCall), animate only chevron rotation after the initial build so
@@ -373,8 +450,22 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			fullSummary = failureText
 		}
 	}
-	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, fullSummary, statusLabel, o.Elapsed}, " "))).Radius(7)
-	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).Radius(7).AlignItems(ui.Center)
+	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, fullSummary, statusLabel, o.Elapsed}, " ")))
+	switch {
+	case mode == toolHeadGroupContained && openness > 0:
+		head.Radius(10, 10, 0, 0)
+		face.Radius(10, 10, 0, 0)
+	case mode == toolHeadGroupContained:
+		head.Radius(10)
+		face.Radius(10)
+	case mode == toolHeadCall && showingDetail:
+		head.Radius(6, 6, 0, 0)
+		face.Radius(6, 6, 0, 0)
+	default:
+		head.Radius(6)
+		face.Radius(6)
+	}
+	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).AlignItems(ui.Center)
 	black := theme.ModeOf(t) == theme.AppearanceBlack
 	if black && disclose {
 		// Mark the active heading, including when its card encloses an open detail.
@@ -406,7 +497,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	case o.CompactionField && !retry:
 		button.SummaryField(c, head, o.Busy)
 	case o.Busy && showingDetail && !o.ActivityMarkerOnly:
-		toolCallActivity(c, head)
+		toolCallActivity(c, head, true)
 	}
 	iconInk := t.TextMuted.Alpha(.88)
 	if o.IconColor.A != 0 && !(o.Busy && retry) {
@@ -421,16 +512,16 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		iconInk = t.Focus.Mix(t.TextMuted, .28)
 	}
 	if o.Failed {
-		iconInk = t.Danger.Mix(t.TextMuted, .22)
+		iconInk = t.Danger.Mix(t.TextMuted, .14)
 	}
 	if o.Attention {
-		iconInk = t.Warning.Mix(t.TextMuted, .20)
+		iconInk = t.Warning.Mix(t.TextMuted, .12)
 	}
-	nameInk := t.Text.Mix(t.TextMuted, .22)
+	nameInk := t.Text.Mix(t.TextMuted, .20)
 	if hovered || showingDetail {
-		nameInk = t.Text.Mix(t.TextMuted, .08)
+		nameInk = t.Text.Mix(t.TextMuted, .06)
 	}
-	summaryInk := t.TextMuted.Mix(t.Text, .14)
+	summaryInk := t.TextMuted.Mix(t.Text, .15)
 	chevronInk := t.TextMuted.Alpha(.62)
 	if hovered || showingDetail {
 		chevronInk = t.Text.Alpha(.84)
@@ -454,29 +545,43 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		}
 		showFailure := failureText != "" && (!expandedView || o.ExpandedSummary == "")
 		dangerInk := t.Danger.Mix(t.Text, .14)
-		if filters == nil {
+		if !isGroup && filters == nil {
 			if showFailure {
 				ui.Row(c).Basis(0).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(fullSummary).Children(func() {
 					if summary != "" {
-						ui.Text(c, summary).FontSize(12).TextColor(summaryInk).MinWidth(0).SingleLine().Ellipsis("…")
-						ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted.Alpha(.72)).Shrink(0)
+						ui.Text(c, summary).FontSize(12.5).TextColor(summaryInk).MinWidth(0).SingleLine().Ellipsis("…")
+						ui.Text(c, "·").FontSize(12.5).TextColor(t.TextMuted.Alpha(.72)).Shrink(0)
 					}
-					ui.Text(c, failureText).FontSize(12).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
+					ui.Text(c, failureText).FontSize(12.5).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
 				})
 			} else {
-				ui.Text(c, summary).FontSize(12).TextColor(summaryInk).Basis(0).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(summary)
+				ui.Text(c, summary).FontSize(12.5).TextColor(summaryInk).Basis(0).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(summary)
 			}
 		} else {
-			face.Padding(0, 8).PaddingStart(10)
-			name.Width(min(nameWidth, toolGroupNameWidth(c, o.Name))).MaxWidthPercent(23)
+			maxNamePct := float32(34)
+			if filters != nil {
+				face.Padding(0, 8).PaddingStart(10)
+				maxNamePct = 23
+			}
+			measuredName := toolGroupNameWidth(c, o.Name)
+			if o.NameWidth > 0 {
+				measuredName = min(o.NameWidth, measuredName)
+			}
+			name.Width(measuredName).MaxWidthPercent(maxNamePct)
 			if summary != "" || showFailure {
 				tip := summary
-				maxPct := float32(24)
+				maxPct := float32(36)
+				if filters != nil {
+					maxPct = 24
+				}
 				if showFailure {
 					tip = fullSummary
-					maxPct = 34
+					maxPct = 42
+					if filters != nil {
+						maxPct = 34
+					}
 				}
-				count := ui.Row(c.Key("group-count")).IgnoreInput(true).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06))
+				count := ui.Row(c.Key("group-count")).IgnoreInput(filters != nil).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06))
 				if black {
 					count.Background(t.Background).Border(1, t.Border)
 				}
@@ -492,7 +597,11 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 					}
 				})
 			}
-			filters()
+			if filters != nil {
+				filters()
+			} else {
+				ui.Spacer(c)
+			}
 		}
 		success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
 		if !success && !o.HideStatusText && o.Status != "" {
@@ -521,10 +630,10 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			})
 		}
 		if o.Elapsed != "" {
-			// Keep eight clock characters available across live updates. Longer
-			// values grow toward the summary, leaving the trailing icons anchored.
+			// Reserve space for typical sub-minute clocks ("12.8 s") while
+			// right-aligning longer values against the fixed trailing icons.
 			ui.Text(c, o.Elapsed).IgnoreInput(filters != nil).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(.82)).
-				MinWidth(56).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
+				MinWidth(42).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 		}
 		ui.Box(c).Size(16, 16).IgnoreInput(filters != nil).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
 			switch {
@@ -537,7 +646,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			case success && o.ResultMark != nil:
 				o.ResultMark()
 			case !success && o.StatusIcon != nil:
-				ui.Icon(c, o.StatusIcon).Size(16, 16).TextColor(ink).AccessHidden(true)
+				ui.Icon(c, o.StatusIcon).Size(13, 13).TextColor(ink).AccessHidden(true)
 			case !success && !o.Failed && !o.Attention && failureText == "" && o.StatusColor.A != 0:
 				ui.Box(c).Size(7, 7).Radius(3.5).Background(ink)
 			case !success && !o.Failed && !o.Attention && failureText == "" && o.Status == "":

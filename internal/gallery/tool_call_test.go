@@ -681,7 +681,7 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					return text("callHeadRecapName") + " " + m.recap.Summary + " " + text("callDone") + " 4.3 s"
 				}
 				if key == "callHeadCompact" {
-					return text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 101.587 s"
+					return text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 1:41"
 				}
 				return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.headerSummary(locale), text(inventoryStatus(m))}, " ")
 			}
@@ -924,10 +924,10 @@ func TestToolCallCompactionReplay(t *testing.T) {
 		tt.SetLocale(locale)
 		text := func(k string) string { return galleryText(locale, k) }
 		mustClick(t, tt, text("callFamilySemantic"))
-		header := text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 101.587 s"
+		header := text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 1:41"
 		mustClick(t, tt, header)
-		if !tt.HasText("438,335") || !tt.HasText("34,985") {
-			t.Fatal("missing compaction readings")
+		if !tt.HasText("438,335") || !tt.HasText("34,985") || !tt.HasText("−92%") {
+			t.Fatal("missing compaction readings or reduction percentage")
 		}
 		shot(t, tt, "compaction-"+locale)
 		mustClick(t, tt, text("callCompactReplay"))
@@ -1061,5 +1061,21 @@ func TestRecordedRetryReplaysWithoutChangingTheReceipt(t *testing.T) {
 	mustClick(t, tt, label)
 	if !tt.HasText("HTTP 503") || !tt.HasText(galleryText("en", "callRetrySent")) {
 		t.Fatal("lost historical cause or receipt")
+	}
+}
+
+func TestSnapshotLanguageDetectsUnifiedAndApplyPatchDiffs(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"git-diff", "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-a\n+b\n", "diff"},
+		{"apply-patch", "*** Begin Patch\n*** Update File: a.go\n@@\n-old\n+new\n*** End Patch\n", "diff"},
+		{"bare-hunk", "@@ -10,3 +10,3 @@\n context\n-old\n+new\n", "diff"},
+		{"plain-log", "ok  github.com/mira-lake/mila-ui/tests/card 0.4s\n", ""},
+		{"json-obj", `{"status":"ok"}`, "json"},
+	} {
+		if got := snapshotLanguage(tc.body); got != tc.want {
+			t.Errorf("%s: snapshotLanguage = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }

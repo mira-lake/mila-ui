@@ -59,6 +59,7 @@ func TestToolCallExpandedOutputStaysStillDuringExecution(t *testing.T) {
 	if !open {
 		t.Fatal("keyboard did not open the running call")
 	}
+	tt.Advance(220 * time.Millisecond)
 	before := bytes.Clone(tt.Image().Pix)
 	tt.Advance(900 * time.Millisecond)
 	after := tt.Image()
@@ -269,5 +270,56 @@ func TestToolCallStylesFrameSettledAndActiveStates(t *testing.T) {
 	ttt.Frame()
 	if ttt.Image().RGBAAt(180, 12) == bg {
 		t.Fatal("failed ToolCallQuiet row lost its resting frame")
+	}
+}
+
+func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		firstOpen, secondOpen := false, true
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+				card.ToolCall(c.Key("first"), &firstOpen, card.ToolCallOptions{
+					Style: card.ToolCallOutlined, Name: "Read", Summary: "first.go", Status: "Done", Succeeded: true,
+					Detail: func() { ui.Button(c.Key("inner-first"), "Copy first") },
+				})
+				card.ToolCall(c.Key("second"), &secondOpen, card.ToolCallOptions{
+					Style: card.ToolCallOutlined, Name: "Edit", Summary: "second.go", Status: "Done", Succeeded: true,
+					Detail: func() { ui.Button(c.Key("inner-second"), "Copy second") },
+				})
+			})
+		}, 420, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+
+		const firstHead = "Read first.go Done"
+		if err := tt.Click(firstHead); err != nil {
+			t.Fatal(err)
+		}
+		if !firstOpen {
+			t.Fatal("clicking first card did not open it")
+		}
+		if reduced {
+			if tt.FramePending() {
+				t.Fatal("reduced motion scheduled enter frames on ToolCall disclosure")
+			}
+		} else {
+			tt.Advance(250 * time.Millisecond)
+			if tt.FramePending() {
+				t.Fatal("ToolCall disclosure did not settle after enter transition")
+			}
+		}
+
+		// Focus inside first card and press Escape: only first card folds and focus returns to its header.
+		if err := tt.Click("Copy first"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if firstOpen {
+			t.Fatal("Escape did not fold the focused ToolCall")
+		}
+		if !secondOpen {
+			t.Fatal("Escape folded an unrelated sibling ToolCall")
+		}
+		if !tt.Focused(firstHead) {
+			t.Fatal("Escape did not return focus to the folded ToolCall header")
+		}
 	}
 }
