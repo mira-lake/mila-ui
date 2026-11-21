@@ -3,8 +3,9 @@ package treetable
 import (
 	"errors"
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"slices"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // TreeTableRow describes hierarchy and an accessible name, not business cells.
@@ -42,7 +43,7 @@ type treeTableKey struct {
 	notice bool
 }
 type treeTableNode struct {
-	row      TreeTableRow
+	label    string
 	parent   string
 	children []string
 	// Refreshing a known snapshot can change status without making it unknown.
@@ -95,14 +96,12 @@ func indexTreeRows(rows []TreeTableRow, parent string, disabled bool, nodes map[
 		if _, exists := nodes[row.ID]; exists {
 			return nil, fmt.Errorf("tree table: duplicate row ID %q", row.ID)
 		}
-		n := &treeTableNode{row: row, parent: parent, disabled: disabled || row.Disabled}
+		n := &treeTableNode{label: row.Label, parent: parent, disabled: disabled || row.Disabled}
 		if ancestor := nodes[parent]; ancestor != nil {
 			n.depth = ancestor.depth + 1
 		}
-		// Own metadata and IDs; do not retain caller-mutable child slices.
-		n.row.Children = nil
-		if n.row.Label == "" {
-			n.row.Label = row.ID
+		if n.label == "" {
+			n.label = row.ID
 		}
 		if row.HasChildren && row.Children == nil {
 			n.unknownChildren = true
@@ -139,16 +138,7 @@ func (s *TreeTableState) ReplaceRows(rows []TreeTableRow) error {
 			s.on[id] = true
 		}
 	}
-	if key, ok := s.currentKey(); ok && nodes[key.id] == nil {
-		s.cursor = -1
-	}
-	for key := range s.outline.Open.All() {
-		if nodes[key.id] == nil {
-			s.outline.Open.Remove(key)
-		}
-	}
-	s.revision++
-	s.recheck()
+	s.snapshotChanged()
 	return nil
 }
 
@@ -163,7 +153,7 @@ func (s *TreeTableState) IsExpanded(id string) bool { return s.outline.Open.Has(
 // Label performs the Label operation on this treetable state.
 func (s *TreeTableState) Label(id string) string {
 	if n := s.nodes[id]; n != nil {
-		return n.row.Label
+		return n.label
 	}
 	return ""
 }
@@ -387,17 +377,21 @@ func (s *TreeTableState) ReceiveChildren(req TreeTableRequest, rows []TreeTableR
 			delete(s.on, id)
 		}
 	}
-	if key, ok := s.currentKey(); ok && next[key.id] == nil {
+	s.snapshotChanged()
+	return nil
+}
+
+func (s *TreeTableState) snapshotChanged() {
+	if key, ok := s.currentKey(); ok && s.nodes[key.id] == nil {
 		s.cursor = -1
 	}
 	for key := range s.outline.Open.All() {
-		if next[key.id] == nil {
+		if !s.branch(key.id) {
 			s.outline.Open.Remove(key)
 		}
 	}
 	s.revision++
 	s.recheck()
-	return nil
 }
 
 func (s *TreeTableState) currentKey() (treeTableKey, bool) {
@@ -478,11 +472,11 @@ func (s *TreeTableState) CollapseAll() {
 // Close performs the Close operation on this treetable state.
 func (s *TreeTableState) Close() { s.closed = true; clearTreeExpansionHook(&s.outline) }
 
-func (s *TreeTableState) prepareRows(compare func(column, a, b string) int) {
+func (s *TreeTableState) prepareRows(compare func(column, a, b string) int) int {
 	orderChanged := s.order == nil || s.orderedRevision != s.revision || s.sorted != s.Sort
 	openCount := s.outline.Open.Len()
 	if !orderChanged && s.openCount == openCount {
-		return
+		return -1
 	}
 	if orderChanged {
 		s.prepareOrder(compare)
@@ -491,17 +485,32 @@ func (s *TreeTableState) prepareRows(compare func(column, a, b string) int) {
 	if key, ok := s.currentKey(); ok {
 		// Native list selection searches near the old index. Resolve the key
 		// against the new visible rows so a large move keeps the same row.
-		s.cursor = s.visibleIndex(key)
+		target := key
+		if key.notice && s.LoadState(key.id) == TreeTableReady {
+			target.notice = false
+		}
+		next := s.visibleIndex(target)
+		if target != key && next == s.cursor {
+			// Native reconciliation still remembers the notice at this index.
+			// Restore the replacement cursor once List has reconciled its keys.
+			s.cursor = -1
+			return next
+		}
+		s.cursor = next
 	}
+	return -1
 }
 
 func (s *TreeTableState) prepareOrder(compare func(column, a, b string) int) {
 	s.order = make(map[string][]treeTableKey, len(s.nodes))
 	order := func(ids []string) []treeTableKey {
-		ids = slices.Clone(ids)
+		keys := make([]treeTableKey, len(ids))
+		for i, id := range ids {
+			keys[i] = treeTableKey{id: id}
+		}
 		if compare != nil && s.Sort.Column != "" {
-			slices.SortStableFunc(ids, func(a, b string) int {
-				n := compare(s.Sort.Column, a, b)
+			slices.SortStableFunc(keys, func(a, b treeTableKey) int {
+				n := compare(s.Sort.Column, a.id, b.id)
 				if s.Sort.Descending {
 					if n < 0 {
 						return 1
@@ -512,10 +521,6 @@ func (s *TreeTableState) prepareOrder(compare func(column, a, b string) int) {
 				}
 				return n
 			})
-		}
-		keys := make([]treeTableKey, len(ids))
-		for i, id := range ids {
-			keys[i] = treeTableKey{id: id}
 		}
 		return keys
 	}

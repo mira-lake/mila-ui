@@ -17,7 +17,15 @@ func (s *FileTreeState) fileRefreshRef() FileRef {
 	return ref
 }
 
-func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOptions) {
+// The keyboard and toolbar share one menu session for the mounted view.
+type fileTreeMenu struct {
+	model    *fileTreeModel
+	target   FileTreeItem
+	open     bool
+	embedded bool
+}
+
+func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOptions, actions *fileTreeMenu, hidden bool) {
 	m, t := s.model(), c.Theme()
 	services := c.Services()
 	ref := s.fileRefreshRef()
@@ -47,17 +55,17 @@ func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOp
 		button("collapse", "CollapseAll", icons.ListCollapse(), len(m.Roots) == 0, func() {
 			s.CollapseAll()
 		})
-		if !m.menuOpen {
-			m.menu = m.current()
+		if !actions.open {
+			actions.target = m.current()
 		}
-		key := m.menu
+		key := actions.target
 		c.Key("actions")
 		// The menu's own root aligns to Start. Give it the toolbar's slot so
 		// both its trigger and its parent share the neighboring controls' center.
 		ui.Box(c).Size(fileTreeSlot, fileTreeSlot).Shrink(0).Children(func() {
-			menu.DropdownMenu(c, &m.menuOpen, s.fileMenu(c, key, o), menu.MenuOptions{
+			menu.DropdownMenu(c, &actions.open, s.fileMenu(c, key, o), menu.MenuOptions{
 				Label: fileTreeText(c, "Actions"), Title: s.fileName(key),
-				Trigger:  buttonpkg.ButtonOptions{Style: buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true}, Icon: icons.Ellipsis()},
+				Trigger:  buttonpkg.ButtonOptions{Style: buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true, Disabled: hidden}, Icon: icons.Ellipsis()},
 				OnAction: func(action string) { s.fileAction(services, key, action, o) },
 			}).Size(fileTreeSlot, fileTreeSlot)
 		})

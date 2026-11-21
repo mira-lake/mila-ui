@@ -6,7 +6,7 @@ import (
 )
 
 // RowAction builds a quiet icon button that appears while its current-build
-// row is hovered or keyboard-focused, or the button has visible keyboard focus.
+// row is hovered or keyboard-focused, or the button has focus.
 // It retains its 28-DIP layout slot at rest without intercepting row presses.
 // Use one primary RowAction per row. Tab enters it from the focused row;
 // Shift+Tab returns to the row, preserving the tree's other navigation keys.
@@ -21,13 +21,13 @@ func RowAction(c *ui.Context, row ui.Element, label string, icon *ui.SVG) ui.Ele
 // Set active while feedback or an undo window must remain visible after hover.
 // The supplied control owns activation; do not add an OnClick to an UndoButton.
 func StyleRowAction(row, action ui.Element, active bool) ui.Element {
-	visible := active || row.Hovered() || row.FocusVisible() || action.FocusVisible()
+	visible := active || row.Hovered() || row.FocusVisible() || action.Focused()
 	action.IgnoreInput(!visible)
 	if !visible {
 		action.Opacity(0)
 	}
-	if row.Focused() {
-		row.OnShortcut(0, ui.KeyTab, func() { action.Focus() })
+	if row.Focused() && action.Valid() && !action.IsDisabled() {
+		row.OnShortcut(0, ui.KeyTab, func() { action.IgnoreInput(false).Focus() })
 	}
 	action.OnShortcut(ui.Shift, ui.KeyTab, func() { row.Focus() })
 	return action

@@ -192,19 +192,14 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 				}
 				var build func([]SidebarNode, int, float32, bool, int)
 				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, parentGuide int) {
-					siblingHasLeafIcon := false
-					for i := range siblings {
-						if siblings[i].Children == nil && siblings[i].Icon != nil {
-							siblingHasLeafIcon = true
-							break
-						}
-					}
+					siblingHasLeafIcon := !o.TreeGuides && sidebarHasLeafIcon(siblings)
 
 					for i := range siblings {
 						n := &siblings[i]
 						branch := n.Children != nil
 						command := !branch && n.OnActivate != nil
 						collapsible := branch && !n.Fixed
+						selectable := branch && n.Selectable
 						topSection := branch && n.Section && depth == 0
 						rowDisabled := parentDisabled || n.Disabled
 						above := rowCount > 0
@@ -229,8 +224,8 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							part = tree.Item(open)
 							row = part.Row
 						}
-						if collapsible && !before && *open && o.Accordion {
-							closeSidebarPeers(siblings, n.ID)
+						if collapsible && !before && *open {
+							setSidebarOpen(siblings, i, true, o.Accordion)
 						}
 
 						selected := n.ID == o.SelectedID && n.isDestination()
@@ -261,7 +256,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						guideIndex := -1
 						connectedFill := ui.Transparent
 						if o.TreeGuides {
-							interactive := !rowDisabled && (collapsible || !branch || n.Selectable)
+							interactive := !rowDisabled && (collapsible || !branch || selectable)
 							connectedFill = styleConnectedRow(c, row, depth, guideRowHeight, interactive)
 							if depth == 0 && above {
 								row.Margin(20+guideRowHeight-32, 0, 0, 0)
@@ -325,39 +320,24 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						chevronToggled := false
 						if command {
 							row.OnClick(n.OnActivate)
-						} else if collapsible || !branch || n.Selectable {
+						} else if collapsible || !branch || selectable {
 							row.OnClick(func() {
-								if chevronToggled {
+								switch {
+								case chevronToggled:
 									return
-								}
-								if n.Selectable && o.SeparateBranchDisclosure {
+								case selectable && o.SeparateBranchDisclosure:
 									if o.OnSelect != nil {
 										o.OnSelect(n.ID)
 									}
-								} else if n.Selectable {
-									if n.ID != o.SelectedID {
-										if collapsible && !*open {
-											*open = true
-											if o.Accordion {
-												closeSidebarPeers(siblings, n.ID)
-											}
-										}
-										if o.OnSelect != nil {
-											o.OnSelect(n.ID)
-										}
-									} else if collapsible {
-										*open = !*open
-										if *open && o.Accordion {
-											closeSidebarPeers(siblings, n.ID)
-										}
+								case collapsible && (!selectable || selected):
+									setSidebarOpen(siblings, i, !*open, o.Accordion)
+								case !selected:
+									if collapsible && !*open {
+										setSidebarOpen(siblings, i, true, o.Accordion)
 									}
-								} else if collapsible {
-									*open = !*open
-									if *open && o.Accordion {
-										closeSidebarPeers(siblings, n.ID)
+									if o.OnSelect != nil {
+										o.OnSelect(n.ID)
 									}
-								} else if n.ID != o.SelectedID && o.OnSelect != nil {
-									o.OnSelect(n.ID)
 								}
 							})
 						}
@@ -440,7 +420,6 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 							switch {
 							case topSection:
-								fontSize = theme.FontBody
 								fontWeight = 600
 								textColor = t.Text
 								if n.Fixed {
@@ -569,14 +548,11 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								if rowDisabled {
 									chevronColor = chevronColor.Alpha(.42)
 								}
-								if n.Selectable {
+								if selectable {
 									c.Key("disclosure")
 									ui.Box(c).Size(24, 24).Margin(0, -4, 0, -2).Shrink(0).Center().Radius(t.Radius).AccessHidden(true).OnClick(func() {
 										chevronToggled = true
-										*open = !*open
-										if *open && o.Accordion {
-											closeSidebarPeers(siblings, n.ID)
-										}
+										setSidebarOpen(siblings, i, !*open, o.Accordion)
 									}).Children(func() {
 										ui.Icon(c, icons.ChevronDown()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Rotate(angle).TextColor(chevronColor).AccessHidden(true)
 									})
@@ -586,41 +562,16 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 						})
 
-						var childIndent float32
-						if o.TreeGuides {
-							childIndent = indent + connectedIndent
-						} else {
-							titleStart := indent
-							if topSection {
-								titleStart += 3 + sidebarRowGap
+						buildChildren := func() {
+							childIndent := indent + connectedIndent
+							if !o.TreeGuides {
+								childIndent = plainSidebarChildIndent(n, indent, topSection)
 							}
-							if n.Icon != nil {
-								titleStart += theme.IconDefault + sidebarRowGap
-							}
-							childLeafIcon := false
-							for j := range n.Children {
-								if n.Children[j].Children == nil && n.Children[j].Icon != nil {
-									childLeafIcon = true
-									break
-								}
-							}
-							allChildIcons := len(n.Children) > 0
-							for j := range n.Children {
-								hasSlot := n.Children[j].Icon != nil || (n.Children[j].Children == nil && childLeafIcon)
-								if !hasSlot {
-									allChildIcons = false
-									break
-								}
-							}
-							if allChildIcons {
-								childIndent = max(indent+14, titleStart)
-							} else {
-								childIndent = max(indent+14, titleStart+12)
-							}
+							build(n.Children, depth+1, childIndent, rowDisabled, guideIndex)
 						}
 						var group ui.Element
 						if collapsible && !rowDisabled {
-							group = part.Group(func() { build(n.Children, depth+1, childIndent, false, guideIndex) })
+							group = part.Group(buildChildren)
 						} else if (collapsible && *open) || (branch && n.Fixed && len(n.Children) > 0) {
 							// Match TreeItemParts.Group's key so the child rows keep
 							// their identity when the host changes disclosure policy.
@@ -629,9 +580,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							if n.Fixed {
 								group.FillWidth().MinWidth(0)
 							}
-							group.Children(func() {
-								build(n.Children, depth+1, childIndent, rowDisabled, guideIndex)
-							})
+							group.Children(buildChildren)
 						}
 						if group.Valid() {
 							group.Gap(rowGap)
@@ -683,10 +632,41 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 	return root
 }
 
-func closeSidebarPeers(nodes []SidebarNode, keepID string) {
+func sidebarHasLeafIcon(nodes []SidebarNode) bool {
+	for i := range nodes {
+		if n := &nodes[i]; n.Children == nil && n.Icon != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func plainSidebarChildIndent(n *SidebarNode, indent float32, topSection bool) float32 {
+	titleStart := indent
+	if topSection {
+		titleStart += sectionMarkWidth + sidebarRowGap
+	}
+	if n.Icon != nil {
+		titleStart += theme.IconDefault + sidebarRowGap
+	}
+	childLeafIcon := sidebarHasLeafIcon(n.Children)
+	for i := range n.Children {
+		child := &n.Children[i]
+		if child.Icon == nil && (child.Children != nil || !childLeafIcon) {
+			return max(indent+14, titleStart+12)
+		}
+	}
+	return max(indent+14, titleStart)
+}
+
+func setSidebarOpen(nodes []SidebarNode, index int, open, accordion bool) {
+	*sidebarNodeOpen(&nodes[index]) = open
+	if !open || !accordion {
+		return
+	}
 	for i := range nodes {
 		peer := &nodes[i]
-		if peer.ID == keepID || peer.Children == nil || peer.Fixed {
+		if i == index || peer.Children == nil || peer.Fixed {
 			continue
 		}
 		*sidebarNodeOpen(peer) = false

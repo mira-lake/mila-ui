@@ -1,6 +1,8 @@
 package filetree
 
 import (
+	"sync/atomic"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,24 +51,46 @@ type FileTreeState struct {
 	Ref                  FileRef
 	CWD, Query, Selected string
 	Nodes                []*FileNode
-	serial               uint64
 	reads                map[uint64]FileTreeRead
 	view                 *fileTreeModel
 }
 
+// Two independent trees can present the same source and literal paths.
+// Attempt identifiers must distinguish their receipts as well as their retries.
+var fileTreeAttempts atomic.Uint64
+
 // Begin starts a directory read attempt and freezes its source, ID and path.
 // Call on the owning UI thread; Apply rejects canceled or superseded attempts.
+// A nil, detached or non-directory node returns a zero attempt.
 func (s *FileTreeState) Begin(n *FileNode) FileTreeRead {
+	if n == nil || !n.Directory || findFileNode(s.Nodes, func(node *FileNode) bool { return node == n }) == nil {
+		return FileTreeRead{}
+	}
+	return s.beginRead(n)
+}
+
+func (s *FileTreeState) beginRead(n *FileNode) FileTreeRead {
 	if s.reads == nil {
 		s.reads = make(map[uint64]FileTreeRead)
 	}
 	delete(s.reads, n.Request)
-	s.serial++
-	n.Request, n.Loading = s.serial, true
-	read := FileTreeRead{Ref: s.Ref, Node: n.ID, Request: s.serial, Item: s.Item(n)}
+	n.Request, n.Loading = fileTreeAttempts.Add(1), true
+	read := FileTreeRead{Ref: s.Ref, Node: n.ID, Request: n.Request, Item: s.Item(n)}
 	s.reads[read.Request] = read
 	s.model().dirty = true
 	return read
+}
+
+func findFileNode(nodes []*FileNode, match func(*FileNode) bool) *FileNode {
+	for _, n := range nodes {
+		if match(n) {
+			return n
+		}
+		if child := findFileNode(n.Children, match); child != nil {
+			return child
+		}
+	}
+	return nil
 }
 
 // Apply accepts only the original source, node, literal path and read attempt.
@@ -75,19 +99,9 @@ func (s *FileTreeState) Apply(t FileTreeRead, children []*FileNode, detail strin
 	if original, ok := s.reads[t.Request]; !ok || original != t || t.Ref != s.Ref {
 		return false
 	}
-	var find func([]*FileNode) *FileNode
-	find = func(ns []*FileNode) *FileNode {
-		for _, n := range ns {
-			if n.Directory && n.Request == t.Request && n.Loading && s.Item(n) == t.Item {
-				return n
-			}
-			if child := find(n.Children); child != nil {
-				return child
-			}
-		}
-		return nil
-	}
-	found := find(s.Nodes)
+	found := findFileNode(s.Nodes, func(n *FileNode) bool {
+		return n.Directory && n.Request == t.Request && n.Loading && s.Item(n) == t.Item
+	})
 	if found == nil {
 		return false
 	}

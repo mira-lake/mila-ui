@@ -20,6 +20,7 @@ const (
 // the rails attached during native disclosure, scrolling and row removal.
 type guideRow struct {
 	handle               *ui.Handle
+	bounds               ui.Rect
 	depth                int
 	children             []int
 	target               guideTarget
@@ -79,19 +80,21 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow) {
 	t := c.Theme()
 	rtl := c.Direction() == ui.RightToLeft
 	root.DrawOver(func(p *ui.Painter, _ ui.Rect) {
-		bounds := make([]ui.Rect, len(rows))
-		for i, row := range rows {
-			bounds[i] = row.handle.Bounds(c)
+		for i := range rows {
+			rows[i].bounds = rows[i].handle.Bounds(c)
 		}
 		xAt := func(i int, inset float32) float32 {
-			r := bounds[i]
+			r := rows[i].bounds
 			x := float32(rows[i].depth)*connectedIndent + inset
 			if rtl {
 				return r.X + r.W - x
 			}
 			return r.X + x
 		}
-		center := func(i int) float32 { return bounds[i].Y + bounds[i].H/2 }
+		center := func(i int) float32 {
+			r := rows[i].bounds
+			return r.Y + r.H/2
+		}
 		vertical := func(x, y, end, width float32, ink ui.Color) {
 			if end > y {
 				p.Fill(ui.Rect{X: x - width/2, Y: y, W: width, H: end - y}, ink, 0)
@@ -119,7 +122,7 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow) {
 			if len(row.children) == 0 {
 				continue
 			}
-			start := bounds[i].Y + bounds[i].H
+			start := row.bounds.Y + row.bounds.H
 			x := xAt(i, row.trunkInset)
 			last := row.children[len(row.children)-1]
 			vertical(x, start, center(last), 1, base)
@@ -134,7 +137,7 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow) {
 			if len(row.children) == 0 || row.trunk <= 0 {
 				continue
 			}
-			start := bounds[i].Y + bounds[i].H
+			start := row.bounds.Y + row.bounds.H
 			x := xAt(i, row.trunkInset)
 			reach := min(row.trunk, float32(len(row.children)))
 			stop := int(reach)

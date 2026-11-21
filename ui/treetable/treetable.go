@@ -90,10 +90,16 @@ func treeTableRequest(s *TreeTableState, id string, o TreeTableOptions) {
 	}
 }
 
+func treeTableLoadButton(c *ui.Context, s *TreeTableState, id, label string, o TreeTableOptions) {
+	request := func() { treeTableRequest(s, id, o) }
+	// The focused button takes Enter ahead of OutlineTable's row submission.
+	button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Size: button.Small, Disabled: o.OnLoad == nil}).
+		Shrink(0).OnClick(request).OnShortcut(0, ui.KeyEnter, request)
+}
+
 func treeTableCheckbox(c *ui.Context, s *TreeTableState, id string, o TreeTableOptions) {
 	value := s.CheckState(id)
-	node := s.nodes[id]
-	label := i18n.Text(c, "treeTableSelectRow", map[string]any{"name": node.row.Label})
+	label := i18n.Text(c, "treeTableSelectRow", map[string]any{"name": s.Label(id)})
 	control := checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: label, HideLabel: true, Disabled: o.Disabled || !s.CanSelect(id)})
 	control.OnClick(func() {
 		if !s.CanSelect(id) {
@@ -111,7 +117,7 @@ func treeTableCheckbox(c *ui.Context, s *TreeTableState, id string, o TreeTableO
 // content. The host cell callback receives original row IDs and column indexes.
 // Internal load notices never reach it. Bound Height/Grow on the result.
 func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell func(id string, col int), o TreeTableOptions) ui.Element {
-	s.prepareRows(o.Compare)
+	restore := s.prepareRows(o.Compare)
 	s.outline.List.Selected = &s.cursor
 	s.outline.List.Sort = &s.Sort
 	s.outline.List.KeepOffset = true
@@ -183,10 +189,10 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 						}
 						ui.Text(c, s.LoadError(key.id)).MinWidth(0).Grow(1).FontSize(theme.FontCaption).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(s.LoadError(key.id)).MaxWidth(180)
 						c.Key("retry")
-						button.StyleButton(c, ui.Button(c, i18n.Text(c, "treeTableRetry", nil)), button.ButtonStyle{Size: button.Small}).Shrink(0).OnClick(func() { treeTableRequest(s, key.id, o) })
+						treeTableLoadButton(c, s, key.id, i18n.Text(c, "treeTableRetry", nil), o)
 					default:
 						c.Key("load")
-						button.StyleButton(c, ui.Button(c, i18n.Text(c, "treeTableLoad", nil)), button.ButtonStyle{Size: button.Small}).Disabled(o.OnLoad == nil).OnClick(func() { treeTableRequest(s, key.id, o) })
+						treeTableLoadButton(c, s, key.id, loadLabel, o)
 					}
 				})
 			}
@@ -212,11 +218,15 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 			}
 		})
 	}).Disabled(o.Disabled || s.closed)
+	if restore >= 0 {
+		s.cursor = restore
+		c.Invalidate()
+	}
 	// With official MyGo, arrow expansion keeps loading as an explicit
 	// button in the opened notice row. Enhanced native expansion emits OnLoad for
 	// pointer, keyboard and accessibility actions without polling rendering state.
 	table.OnSubmit(func() {
-		if key, ok := s.currentKey(); ok {
+		if key, ok := s.currentKey(); ok && s.outline.List.Focused(c) {
 			treeTableSubmit(s, key, o)
 		}
 	})

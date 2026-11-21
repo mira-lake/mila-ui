@@ -1,17 +1,19 @@
 package filetree
 
 import (
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"path/filepath"
-	"strings"
-	"time"
-	"unicode/utf8"
 )
 
 // FileTreeOptions styles one retained Outline. Read/Open retain the original
@@ -109,9 +111,22 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 	docked := m.Edit != (FileTreeItem{}) && m.editAction == FileTreeRename && !m.inlineEdit()
 	roots := m.Roots
 	if docked {
-		roots = append([]FileTreeItem{m.Edit}, roots...)
+		if len(m.dockedRoots) == 0 || m.dockedRoots[0] != m.Edit {
+			m.dockedRoots = append(append(m.dockedRoots[:0], m.Edit), roots...)
+		}
+		roots = m.dockedRoots
+	} else {
+		m.dockedRoots = nil
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, t.Border).Radius(8).Clip().Gap(0)
+	hidden := c.WindowHidden()
+	actions := ui.Local(root, "actions", func() fileTreeMenu { return fileTreeMenu{} })
+	if hidden || actions.model != m || actions.embedded != o.HideHeader ||
+		actions.open && m.index[actions.target] == nil {
+		*actions = fileTreeMenu{model: m, embedded: o.HideHeader}
+	}
+	editor := handlepool.Local(c, root, "editor")
+	returnFocus := m.Edit == (FileTreeItem{}) && !hidden && editor.FocusWithin(c)
 	if o.FitContent {
 		root.MaxHeight(height)
 	} else {
@@ -122,7 +137,7 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 	}
 	root.Children(func() {
 		if !o.HideHeader {
-			s.fileTreeHeader(c, label, o)
+			s.fileTreeHeader(c, label, o, actions, hidden)
 		}
 		if o.Search {
 			ui.Column(c).FillWidth().Padding(0, 10, 8).Children(func() {
@@ -135,7 +150,7 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 				if m.index[m.Edit] == nil {
 					ui.Text(c, fileTreeText(c, "Missing")).FontSize(theme.FontCaption).TextColor(t.Danger)
 				}
-				s.fileNameEditor(c, o)
+				s.fileNameEditor(c, o, editor)
 			})
 		}
 		m.Outline.List.Selected = &m.cursor
@@ -144,6 +159,12 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 			m.Outline.List.Selection = &m.Chosen
 		}
 		m.Outline.List.MenuKeepsSelection = true
+		m.Outline.List.Header = nil
+		if docked {
+			// Keep the editor's keyed row and native undo while excluding the
+			// dock from document selection, typeahead and dragging.
+			m.Outline.List.Header = func(i int) bool { return i == 0 }
+		}
 		m.Outline.List.Label = func(i int) string {
 			key := m.Outline.Item(i)
 			if docked && key == m.Edit {
@@ -209,8 +230,11 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 				return nil
 			}
 			return m.Rows[key].children
-		}, func(key FileTreeItem) { s.fileRow(c, key, o, t, docked && key == m.Edit) }).Grow(1).MinHeight(0).FillWidth().Label(label)
+		}, func(key FileTreeItem) { s.fileRow(c, key, o, t, docked && key == m.Edit, hidden, editor) }).Grow(1).MinHeight(0).FillWidth().Label(label)
 		c.SetTheme(t)
+		if returnFocus {
+			m.Outline.List.Focus(c)
+		}
 		out.OnChange(func() {
 			key := m.current()
 			if m.index[key] == nil {
@@ -236,22 +260,18 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 			}
 		})
 		out.OnShortcut(ui.Shift, ui.KeyF10, func() {
-			if m.Outline.List.Focused(c) {
-				m.menu, m.menuOpen = m.current(), true
+			if key := m.current(); !hidden && m.Outline.List.Focused(c) && m.index[key] != nil {
+				actions.target, actions.open = key, true
 			}
 		})
 		if o.HideHeader {
 			// The toolbar normally hosts the keyboard cursor's menu. An embedded
 			// tree keeps that menu on the native outline instead of losing it
 			// together with the toolbar's trigger.
-			if !m.menuOpen {
-				m.menu = m.current()
+			if !actions.open {
+				actions.target = m.current()
 			}
-			key, services := m.menu, c.Services()
-			menu.ContextMenu(c.Key("outline-actions"), out, &m.menuOpen, s.fileMenu(c, key, o), menu.ContextMenuOptions{
-				Title: s.fileName(key), Label: fileTreeText(c, "Actions"),
-				OnAction: func(action string) { s.fileAction(services, key, action, o) },
-			})
+			s.fileContextMenu(c, out, &actions.open, actions.target, o, hidden)
 		}
 		out.OnShortcut(0, ui.KeyF5, func() {
 			if o.Refresh != nil && !o.Refreshing {
@@ -271,26 +291,16 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 			m.restore = FileTreeItem{}
 		}
 		if s.Selected != m.selected || m.reveal != (FileTreeItem{}) {
-			if s.Selected == "" && m.reveal == (FileTreeItem{}) {
-				m.cursor = -1
-				m.Chosen.Clear()
-			}
+			m.selectRequested(c, s, docked)
+		}
+		if !hidden && m.focusEdit && m.editAction == FileTreeRename {
 			for i := range m.Outline.Rows() {
-				key := m.Outline.Item(i)
-				if docked && key == m.Edit {
-					continue
-				}
-				if (m.reveal != (FileTreeItem{}) && key == m.aliases[m.reveal]) || (m.reveal == (FileTreeItem{}) && key.ID == s.Selected) {
-					m.cursor = i
-					m.Chosen.Clear()
-					m.Chosen.Add(key)
-					s.Selected = key.ID
+				if m.Outline.Item(i) == m.Edit {
 					m.Outline.List.ScrollIntoView(i)
 					c.Invalidate()
 					break
 				}
 			}
-			m.selected, m.reveal = s.Selected, FileTreeItem{}
 		}
 		var reads []FileTreeRead
 		if m.query == "" {
@@ -307,12 +317,14 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 					m.index[member].Expanded = open
 				}
 				if open && !wasOpen && n.Directory && (!n.Loaded || n.Partial) && !n.Loading && o.Read != nil {
-					reads = append(reads, s.Begin(n))
+					reads = append(reads, s.beginRead(n))
 				}
 			}
 		}
 		for _, read := range reads {
-			o.Read(read)
+			if s.reads[read.Request] == read && s.Ref == read.Ref {
+				o.Read(read)
+			}
 		}
 		if len(m.Roots) == 0 {
 			ui.Text(c, fileTreeText(c, "Empty")).FontSize(theme.FontCaption).TextColor(t.TextMuted).Padding(10, 12)
@@ -355,7 +367,41 @@ func (s *FileTreeState) fileActivate(key FileTreeItem, permanent bool, o FileTre
 	}
 }
 
-func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptions, t *ui.Theme, docked bool) {
+func (m *fileTreeModel) selectRequested(c *ui.Context, s *FileTreeState, docked bool) {
+	wasSelected := m.cursor >= 0 || m.Chosen.Len() > 0
+	m.cursor = -1
+	m.Chosen.Clear()
+	start := 0
+	if docked {
+		start = 1
+	}
+	target, id := m.aliases[m.reveal], s.Selected
+	if m.reveal != (FileTreeItem{}) {
+		id = ""
+	}
+	for i := start; i < m.Outline.Rows(); i++ {
+		key := m.Outline.Item(i)
+		if key == target || key.ID == id {
+			m.cursor = i
+			m.Chosen.Add(key)
+			m.Outline.List.ScrollIntoView(i)
+			c.Invalidate()
+			break
+		}
+	}
+	s.Selected = m.current().ID
+	m.selected, m.reveal = s.Selected, FileTreeItem{}
+	if s.Selected == "" && wasSelected {
+		c.Invalidate()
+	}
+}
+
+type fileTreeRowMenu struct {
+	model *fileTreeModel
+	open  bool
+}
+
+func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptions, t *ui.Theme, docked, hidden bool, editor *ui.Handle) {
 	m := s.model()
 	n, row := m.index[key], m.Rows[key]
 	missing := n == nil
@@ -381,7 +427,7 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 		fileTreeDrawGlyph(c, n, m.Outline.Open.Has(key), o.MonochromeIcons)
 		if m.Edit == key && m.editAction == FileTreeRename {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				s.fileNameEditor(c, o)
+				s.fileNameEditor(c, o, editor)
 				if docked {
 					ui.Text(c, key.Ref.Path).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").FillWidth()
 					if missing {
@@ -423,14 +469,14 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 	if docked {
 		return
 	}
-	var menuOpen = ui.Local(content, "menu", func() *bool { return new(bool) })
-	if **menuOpen {
+	actions := ui.Local(content, "menu", func() fileTreeRowMenu { return fileTreeRowMenu{} })
+	if actions.model != m {
+		*actions = fileTreeRowMenu{model: m}
+	}
+	s.fileContextMenu(c, content, &actions.open, key, o, hidden)
+	if actions.open {
 		fileTreeRowRing(content, row.depth, t.Focus, rtl)
 	}
-	services := c.Services()
-	menu.ContextMenu(c, content, *menuOpen, s.fileMenu(c, key, o), menu.ContextMenuOptions{
-		Title: n.Name, Label: fileTreeText(c, "Actions"), OnAction: func(action string) { s.fileAction(services, key, action, o) },
-	})
 	if o.Action != nil && !o.ReadOnly && n.Directory {
 		valid := func(d fileTreeDrag) bool {
 			return d.Owner == s && d.Ref == s.Ref && s.CanMove(d.Items, key) && (o.CanMove == nil || o.CanMove(d.Items, key))
@@ -470,7 +516,8 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 }
 
 func (s *FileTreeState) fileTreeAccessories(c *ui.Context, n *FileNode, o FileTreeOptions, t *ui.Theme) {
-	readState := n.Loading || n.Error != "" && o.Read != nil || n.Directory && (!n.Loaded || n.Partial)
+	retry := n.Directory && n.Error != "" && o.Read != nil
+	readState := n.Loading || retry || n.Directory && (!n.Loaded || n.Partial)
 	if n.LinkTarget == "" && !n.Modified && !(n.Directory && n.ContainsChanges) && !readState && !n.ReadOnly && n.Status == "" {
 		return
 	}
@@ -503,9 +550,15 @@ func (s *FileTreeState) fileTreeAccessories(c *ui.Context, n *FileNode, o FileTr
 					ui.Spinner(c).Size(12, 12).Label(label)
 				}
 			})
-		} else if n.Error != "" && o.Read != nil {
+		} else if retry {
 			slot(func() {
-				button.IconButton(c, fileTreeText(c, "Retry"), icons.RotateCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(fileTreeSlot, fileTreeSlot).OnClick(func() { o.Read(s.Begin(n)) })
+				readAgain := func() {
+					if read := s.Begin(n); read.Request != 0 {
+						o.Read(read)
+					}
+				}
+				button.IconButton(c, fileTreeText(c, "Retry"), icons.RotateCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+					Size(fileTreeSlot, fileTreeSlot).OnClick(readAgain).OnShortcut(0, ui.KeyEnter, readAgain)
 			})
 		} else if n.Directory && (!n.Loaded || n.Partial) {
 			key := "Partial"
@@ -526,13 +579,13 @@ func (s *FileTreeState) fileTreeAccessories(c *ui.Context, n *FileNode, o FileTr
 	})
 }
 
-func (s *FileTreeState) fileNameEditor(c *ui.Context, o FileTreeOptions) {
+func (s *FileTreeState) fileNameEditor(c *ui.Context, o FileTreeOptions, editor *ui.Handle) {
 	m := s.model()
 	invalidName := fileTreeText(c, "InvalidName")
 	n := m.index[m.Edit]
 	readOnly := o.ReadOnly || o.Action == nil || n == nil || n.ReadOnly || m.pending != nil
 	commit := func() {
-		if readOnly || o.Action == nil {
+		if readOnly {
 			return
 		}
 		if strings.TrimSpace(m.Name) == "" || m.Name == "." || m.Name == ".." || strings.ContainsAny(m.Name, "/\\\x00") {
@@ -543,10 +596,10 @@ func (s *FileTreeState) fileNameEditor(c *ui.Context, o FileTreeOptions) {
 			o.Action(q)
 		}
 	}
-	ui.Row(c).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Bind(editor).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
 		input := inputpkg.StyleInput(c, ui.TextInput(c.Key(m.Edit), &m.Name)).Height(28).Grow(1).MinWidth(0).ReadOnly(readOnly).Label(fileTreeText(c, "Name"))
 		if m.focusEdit {
-			input.AutoFocus()
+			input.Focus()
 			end := utf8.RuneCountInString(m.Name)
 			if m.editAction == FileTreeRename && n != nil && !n.Directory {
 				if dot := strings.LastIndex(m.Name, "."); dot > 0 {
@@ -557,9 +610,29 @@ func (s *FileTreeState) fileNameEditor(c *ui.Context, o FileTreeOptions) {
 			m.focusEdit = false
 		}
 		input.OnSubmit(commit).OnShortcut(0, ui.KeyEscape, s.CancelEdit)
-		button.IconButton(c, fileTreeText(c, "Confirm"), icons.Check(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: readOnly || o.Action == nil}).OnClick(commit)
-		button.IconButton(c, fileTreeText(c, "Cancel"), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: m.pending != nil}).OnClick(s.CancelEdit)
+		// The outline also has an Enter shortcut. Let each editor action
+		// claim that key when its own button has focus.
+		button.IconButton(c, fileTreeText(c, "Confirm"), icons.Check(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: readOnly}).
+			OnClick(commit).OnShortcut(0, ui.KeyEnter, commit)
+		button.IconButton(c, fileTreeText(c, "Cancel"), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: m.pending != nil}).
+			OnClick(s.CancelEdit).OnShortcut(0, ui.KeyEnter, s.CancelEdit)
 	})
+}
+
+func (s *FileTreeState) fileContextMenu(c *ui.Context, target ui.Element, open *bool, key FileTreeItem, o FileTreeOptions, hidden bool) {
+	if hidden {
+		*open = false
+		return
+	}
+	m := ui.ContextMenuBase(c, target, open)
+	if !m.Open() {
+		return
+	}
+	services := c.Services()
+	menu.BuildPopup(c, m, s.fileMenu(c, key, o), menu.MenuOptions{
+		Title: s.fileName(key), Label: fileTreeText(c, "Actions"),
+		OnAction: func(action string) { s.fileAction(services, key, action, o) },
+	}, false)
 }
 
 func (s *FileTreeState) fileMenu(c *ui.Context, key FileTreeItem, o FileTreeOptions) []menu.MenuGroup {
