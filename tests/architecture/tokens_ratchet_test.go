@@ -47,11 +47,9 @@ type tokenDebt struct {
 // debt can never be silently re-spent.
 var legacyTokenDebt = map[string]tokenDebt{
 	"annotation":         {colorLit: 0, staticAlpha: 5},
-	"chart":              {colorLit: 20, staticAlpha: 44},
 	"checklist":          {colorLit: 1, staticAlpha: 2},
 	"codeblock":          {colorLit: 40, staticAlpha: 11},
 	"colorpicker":        {colorLit: 34, staticAlpha: 10},
-	"composer":           {colorLit: 36, staticAlpha: 201},
 	"diffviewer":         {colorLit: 0, staticAlpha: 1},
 	"dropzone":           {colorLit: 2, staticAlpha: 5},
 	"editabletext":       {colorLit: 0, staticAlpha: 2},
@@ -62,19 +60,12 @@ var legacyTokenDebt = map[string]tokenDebt{
 	"inlineedit":         {colorLit: 0, staticAlpha: 1},
 	"markdown":           {colorLit: 0, staticAlpha: 2},
 	"messagenav":         {colorLit: 9, staticAlpha: 12},
-	"meter":              {colorLit: 7, staticAlpha: 22},
 	"recorder":           {colorLit: 2, staticAlpha: 3},
-	"reorderlist":        {colorLit: 25, staticAlpha: 36},
-	"settings":           {colorLit: 16, staticAlpha: 126},
 	"speechbubble":       {colorLit: 5, staticAlpha: 7},
 	"spoiler":            {colorLit: 0, staticAlpha: 3},
 	"taginput":           {colorLit: 0, staticAlpha: 1},
-	"taskcard":           {colorLit: 1, staticAlpha: 26},
-	"taskmonitor":        {colorLit: 1, staticAlpha: 23},
-	"terrain":            {colorLit: 0, staticAlpha: 11},
 	"textdiff":           {colorLit: 0, staticAlpha: 2},
 	"timer":              {colorLit: 0, staticAlpha: 4},
-	"working":            {colorLit: 14, staticAlpha: 6},
 }
 
 // TestSemanticTokenRatchet enforces strict downward-only semantic token debt
