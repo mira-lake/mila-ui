@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -52,8 +54,9 @@ type Options struct {
 func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element {
 	t := c.Theme()
 	disabled := o.Disabled || state == nil || values == nil
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Disabled(disabled)
 	if state == nil {
-		state = &State{}
+		state = ui.Local(root, "disabled-state", func() State { return State{} })
 	}
 	if values == nil {
 		values = new([]string)
@@ -61,14 +64,33 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 	if state.tags == nil {
 		state.tags = make(map[string]*ui.Handle)
 	}
-	for value := range state.tags {
+	pool := handlepool.For(c)
+	mount.Bind(c, root, "tag-input-mount", state, func(s *State) {
+		for _, h := range s.tags {
+			pool.Put(*h)
+		}
+		clear(s.tags)
+		pool.Put(s.field)
+		pool.Put(s.editor)
+		s.field, s.editor = ui.Handle{}, ui.Handle{}
+	})
+	for value, handle := range state.tags {
 		if !slices.Contains(*values, value) {
+			pool.Put(*handle)
 			delete(state.tags, value)
 		}
 	}
+	pool = handlepool.For(c)
+	if state.field == (ui.Handle{}) {
+		state.field = pool.Take()
+	}
+	if state.editor == (ui.Handle{}) {
+		state.editor = pool.Take()
+	}
 	for _, value := range *values {
 		if state.tags[value] == nil {
-			state.tags[value] = &ui.Handle{}
+			handle := pool.Take()
+			state.tags[value] = &handle
 		}
 	}
 	if disabled || o.ReadOnly || !state.field.FocusWithin(c) || !slices.Contains(*values, state.duplicate) || !strings.EqualFold(strings.TrimSpace(state.Draft), strings.TrimSpace(state.duplicate)) {
@@ -116,7 +138,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		state.duplicate = ""
 		notify()
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Bind(&state.field).Disabled(disabled)
+	root.Bind(&state.field)
 	var cb ui.ComboboxParts
 	var field ui.Element
 	completion := o.Suggestions != nil

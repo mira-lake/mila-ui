@@ -6,20 +6,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type popoverMount struct{ state *State }
-
-// Close dismisses the popover when its owning trigger unmounts.
-func (m *popoverMount) Close() error {
-	m.state.Open = false
-	return nil
-}
 
 // Popover renders a compact ghost trigger button with live status and count
 // indicators plus an upward anchored floating task list. When HideWhenEmpty is
@@ -79,7 +73,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 	})
 
 	trigger.OnClick(func() { state.Open = !state.Open })
-	ui.Local(trigger, "taskmonitor-mount", func() popoverMount { return popoverMount{state} })
+	mount.Bind(c, trigger, "taskmonitor-mount", state, (*State).Close)
 	if trigger.IsDisabled() || c.WindowHidden() {
 		state.Open = false
 	}
@@ -93,7 +87,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 	panelWidth := min(float32(368), max(float32(1), w-24))
 	tasks := orderedTasks(opts.Tasks)
 
-	panel := ui.PopoverBase(c, trigger, &state.Open, func(panel ui.Element) {
+	panel := ui.PopoverBase(c.Key(overlay.AnchorKey(trigger.ID())), trigger, &state.Open, func(panel ui.Element) {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(440, room))).MinWidth(0).
 			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -18,6 +19,22 @@ import (
 type composerLayoutState struct {
 	narrow    bool
 	narrowSet bool
+}
+
+type localComposer struct {
+	state State
+	pool  *handlepool.Pool
+}
+
+// Close returns handles belonging to a composer with locally owned state.
+func (l *localComposer) Close() error {
+	l.pool.Put(l.state.voiceHandle)
+	l.pool.Put(l.state.editorHandle)
+	l.pool.Put(l.state.chooserFilterInput)
+	l.pool.Put(l.state.execState.trigger)
+	l.pool.Put(l.state.execState.panelRoot)
+	l.pool.Put(l.state.execState.searchInput)
+	return nil
 }
 
 // Composer renders the native AI message composer shell around caller-retained
@@ -34,7 +51,14 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		root.MaxWidth(o.MaxWidth)
 	}
 	if state == nil {
-		state = ui.Local(root, "composer-fallback-state", func() State { return State{} })
+		local := ui.Local(root, "composer-fallback-state", func() localComposer {
+			pool := handlepool.For(c)
+			return localComposer{pool: pool, state: State{
+				voiceHandle: pool.Take(), editorHandle: pool.Take(), chooserFilterInput: pool.Take(),
+				execState: ExecutionState{trigger: pool.Take(), panelRoot: pool.Take(), searchInput: pool.Take()},
+			}}
+		})
+		state = &local.state
 	}
 
 	status := normalizeStatus(o.Status)

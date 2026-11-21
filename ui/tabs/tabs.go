@@ -2,6 +2,7 @@ package tabs
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -49,12 +50,12 @@ type TabsOptions struct {
 }
 
 type tabsLocal struct {
-	add                ui.Handle
+	add                *ui.Handle
 	shownID            string
 	revealID           string
 	index              int
-	selected           ui.Handle
-	revealTarget       ui.Handle
+	selected           *ui.Handle
+	revealTarget       *ui.Handle
 	strip              ui.ScrollState
 	reveal             bool
 	suppressRevealOnce bool
@@ -77,7 +78,17 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 		selectedID = &fallbackSelected
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Disabled(o.Disabled)
-	local := ui.Local(root, "tabs", func() tabsLocal { return tabsLocal{} })
+	local := ui.Local(root, "tabs", func() tabsLocal {
+		return tabsLocal{
+			add:          handlepool.Local(c, root, "add-handle"),
+			selected:     handlepool.Local(c, root, "selected-handle"),
+			revealTarget: handlepool.Local(c, root, "reveal-target-handle"),
+			overflow: tabOverflow{
+				rail: handlepool.Local(c, root, "strip-handle"),
+				list: handlepool.Local(c, root, "list-handle"),
+			},
+		}
+	})
 	rtl := c.Direction() == ui.RightToLeft
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	resolvePostCommitDrag(&local.drag, items, rtl, reduced)
@@ -108,7 +119,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 		stripRow := styleTabStrip(c, o)
 		showNavigation := false
 		if o.Variant != TabsDeck {
-			stripRow.Bind(&local.overflow.rail)
+			stripRow.Bind(local.overflow.rail)
 			var resized bool
 			showNavigation, resized = local.overflow.measure(c, o.OnAdd != nil, local.strip.Bounds(c).W)
 			if resized {
@@ -140,7 +151,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 					list.Padding(3)
 				}
 				if o.Variant != TabsDeck {
-					list.Bind(&local.overflow.list)
+					list.Bind(local.overflow.list)
 				}
 				listEl = list
 				list.Children(func() {
@@ -338,7 +349,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: true,
-				}).Bind(&local.add).OnClick(o.OnAdd)
+				}).Bind(local.add).OnClick(o.OnAdd)
 				if o.Variant != TabsDeck {
 					addBtn.Margin(0, 4).FocusRingOffset(-2)
 				}
@@ -394,12 +405,12 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 	})
 
 	if selected >= 0 {
-		elements[selected].Bind(&local.selected)
+		elements[selected].Bind(local.selected)
 	}
 	hasRevealTarget := false
 	if local.revealID != "" {
 		if idx := tabIndexByID(items, local.revealID); idx >= 0 {
-			elements[idx].Bind(&local.revealTarget)
+			elements[idx].Bind(local.revealTarget)
 			hasRevealTarget = true
 		} else {
 			local.revealID = ""

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -25,16 +26,22 @@ type popupSearchState struct {
 	pointer        [2]float32
 	hasPointer     bool
 	scrollToHL     bool
-	trigger        ui.Handle
-	popup          ui.Handle
-	input          ui.Handle
+	trigger        *ui.Handle
+	popup          *ui.Handle
+	input          *ui.Handle
 }
 
 func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choices []SelectOption, o SelectOptions, removable bool) ui.Element {
 	return selectField(c, o, func(frame ui.Element) {
 		disabled := frame.IsDisabled()
 		query := o.Query
-		st := ui.Local(frame, "popup-search", func() popupSearchState { return popupSearchState{} })
+		st := ui.Local(frame, "popup-search", func() popupSearchState {
+			return popupSearchState{
+				trigger: handlepool.Local(c, frame, "search-trigger-handle"),
+				popup:   handlepool.Local(c, frame, "search-popup-handle"),
+				input:   handlepool.Local(c, frame, "search-input-handle"),
+			}
+		})
 		ids := []string(nil)
 		if multiple != nil {
 			ids = *multiple
@@ -120,7 +127,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 						})
 					}
 					c.Key("trigger")
-					trigger = ui.ButtonBase(c).Bind(&st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open).
+					trigger = ui.ButtonBase(c).Bind(st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open).
 						MinWidth(0).Grow(1).Height(height).Padding(0).Label(o.Label).Value(summary).Tooltip(summary).
 						Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false)
 					if o.Variant == SelectMinimal {
@@ -143,7 +150,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				})
 			} else {
 				c.Key("trigger")
-				trigger = ui.ButtonBase(c).Bind(&st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open)
+				trigger = ui.ButtonBase(c).Bind(st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open)
 				if o.Variant == SelectMinimal {
 					trigger.FontSize(13)
 				}
@@ -221,7 +228,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 			r := frame.Bounds()
 			ui.Overlay(c, func() {
 				c.Key(popupSearchOverlayKey(frame.ID()))
-				panel = ui.Box(c).Bind(&st.popup).Role(ui.RolePopup).KeepFocus().OnClick(func() {})
+				panel = ui.Box(c).Bind(st.popup).Role(ui.RolePopup).KeepFocus().OnClick(func() {})
 				track := selectPopupTrack{size: [2]float32{w, h}, bounds: r}
 				previous := ui.Local(panel, "select-popup-geometry", func() selectPopupTrack { return selectPopupTrack{} })
 				if *previous != track {
@@ -247,7 +254,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					ui.Row(c).FillWidth().MinWidth(0).Height(32).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, icons.Search()).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
 						c.Key("search-input")
-						searchInput = ui.TextInputBase(c, query).Bind(&st.input).AutoFocus().
+						searchInput = ui.TextInputBase(c, query).Bind(st.input).AutoFocus().
 							MinWidth(0).Grow(1).Height(28).Padding(0).FontSize(13).
 							Placeholder(placeholder).Label(placeholder).FocusRing(false)
 						composing = searchInput.Composing()

@@ -2,6 +2,7 @@ package reorderlist_test
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -898,5 +899,31 @@ func TestDirectStateCancelActiveItemDisableNarrowConstrainedContainerAndAutoScro
 	ttRate.Frame()
 	if ttRate.FramePending() {
 		t.Fatal("auto-scroll left pending frames after release")
+	}
+}
+
+func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
+	var state reorderlist.State
+	var rows []reorderlist.Item
+	setRow := func(id string) { rows = []reorderlist.Item{{ID: "retained", Title: "Retained"}, {ID: id, Title: id}} }
+	setRow("Initial row")
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		reorderlist.List(c, &state, rows, reorderlist.Options{ReduceMotion: true, OnReorder: func(reorderlist.Move) {}})
+		// MyGo registers native focus handles for the lifetime of the window.
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 480)
+	tt.Frame()
+	want := registered
+	for i := range 10 {
+		id := fmt.Sprintf("Replacement %d", i)
+		setRow(id)
+		tt.Frame()
+		if !tt.HasText(id) {
+			t.Fatalf("replacement %q did not render", id)
+		}
+		if registered != want {
+			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		}
 	}
 }

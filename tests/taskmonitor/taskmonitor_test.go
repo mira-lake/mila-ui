@@ -2,6 +2,7 @@ package taskmonitor_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
@@ -314,5 +315,53 @@ func TestNarrowAndAppearancesRenderCleanly(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleList, "后台任务"); !ok {
 			t.Fatalf("accessible list missing for appearance %s", mode)
 		}
+	}
+}
+
+func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
+	first := taskmonitor.State{Open: true}
+	next := taskmonitor.State{Open: true}
+	owner := &first
+	mounted := true
+	var triggerID uint64
+	tt := ui.NewTester(func(c *ui.Context) {
+		if mounted {
+			triggerID = taskmonitor.Popover(c.Key("trigger"), owner, taskmonitor.Options{ReduceMotion: true}).ID()
+		}
+	}, 640, 480)
+	firstID := triggerID
+	owner = &next
+	tt.Frame()
+	if firstID == 0 || triggerID != firstID || !next.Open {
+		t.Fatal("replacement did not mount open at the original trigger identity")
+	}
+	if first.Open {
+		t.Error("the replaced owner stayed open")
+	}
+	mounted = false
+	tt.Frame()
+	if next.Open {
+		t.Fatal("the replacement owner stayed open after unmount")
+	}
+}
+
+func TestDelayedExitCloserCannotCloseRemountedState(t *testing.T) {
+	state := taskmonitor.State{Open: true}
+	key := "old"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c.Key(key)).Transition(ui.ElementTransition{
+			ExitDuration: 130 * time.Millisecond, Exit: &ui.Motion{Opacity: 0},
+		}).Children(func() {
+			taskmonitor.Popover(c, &state, taskmonitor.Options{ReduceMotion: true})
+		})
+	}, 640, 480)
+	key = "new"
+	tt.Frame()
+	if !state.Open {
+		t.Fatal("the previous owner closed a newly mounted trigger")
+	}
+	tt.Advance(time.Second)
+	if !state.Open {
+		t.Fatal("the previous owner's exit closer closed the new trigger")
 	}
 }

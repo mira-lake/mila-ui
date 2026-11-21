@@ -740,3 +740,42 @@ func TestPointerDragReorderWithDuplicateSwatches(t *testing.T) {
 		t.Fatalf("pointer drag with duplicate swatches got %+v, want %+v", swatches, want)
 	}
 }
+
+func TestColorPickerUnmountImmediatelyRemovesPaintedPopup(t *testing.T) {
+	var state colorpicker.ColorPickerState
+	color := ui.Hex("#2f6bff")
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Background(ui.Hex("#ccddee")).Children(func() {
+			if mounted {
+				colorpicker.ColorPicker(c.Key("picker"), &state, &color, colorpicker.ColorPickerOptions{Label: "Accent"})
+			}
+		})
+	}, 440, 560)
+	state.Open = true
+	tt.Frame()
+	tt.Advance(time.Second)
+	panel, ok := tt.AccessByRole(ui.RolePopup, "Accent")
+	if !ok {
+		t.Fatal("color picker popup did not open")
+	}
+	x, y := int(panel.Bounds.X+panel.Bounds.W)-14, int(panel.Bounds.Y+panel.Bounds.H)-14
+	canvas := tt.Image().RGBAAt(439, y)
+	if tt.Image().RGBAAt(x, y) == canvas {
+		t.Fatal("sample misses the painted popup")
+	}
+	state.Open = false
+	tt.Frame()
+	if tt.Image().RGBAAt(x, y) == canvas {
+		t.Fatal("ordinary close lost its exit animation")
+	}
+	tt.Advance(time.Second)
+	state.Open = true
+	tt.Frame()
+	tt.Advance(time.Second)
+	mounted = false
+	tt.Frame()
+	if got := tt.Image().RGBAAt(x, y); got != canvas {
+		t.Fatalf("unmounted picker left its exit popup painted: got %v, want %v", got, canvas)
+	}
+}

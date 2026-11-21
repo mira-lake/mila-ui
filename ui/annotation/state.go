@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // ErrDocumentChanged prevents source location or submission against a different
@@ -70,6 +71,7 @@ type State struct {
 	toCard         uint64
 	ids            map[uint64]string
 	runs           []paragraphRuns
+	noteHandles    *handlepool.Pool
 	reader         ui.Handle
 	editor         ui.Handle
 	labelsLanguage string
@@ -80,6 +82,9 @@ type State struct {
 // Passing nil unbinds it. A later reader may bind another document. No history,
 // backup draft or automatic quote search is retained.
 func (s *State) Reset(d *Document) {
+	for i := range s.notes {
+		s.releaseNoteHandles(&s.notes[i])
+	}
 	s.document, s.notes, s.selection = d, nil, nil
 	s.Draft, s.Message, s.open, s.capture = "", "", false, false
 	s.selected, s.toSource, s.toCard, s.ids = 0, 0, 0, nil
@@ -203,6 +208,7 @@ func (s *State) Update(id uint64, comment string) bool {
 func (s *State) Remove(id uint64) bool {
 	for i := range s.notes {
 		if s.notes[i].ID == id {
+			s.releaseNoteHandles(&s.notes[i])
 			s.notes = slices.Delete(s.notes, i, i+1)
 			s.labelsLanguage = ""
 			if s.toSource == id {
@@ -325,5 +331,22 @@ func (s *State) rebuild() {
 			runs = append(runs, run)
 		}
 		s.runs[i].text = runs
+	}
+}
+
+func (s *State) bindNote(c *ui.Context, e ui.Element, handle *ui.Handle) ui.Element {
+	if *handle == (ui.Handle{}) {
+		s.noteHandles = handlepool.For(c)
+		*handle = s.noteHandles.Take()
+	}
+	return e.Bind(handle)
+}
+
+func (s *State) releaseNoteHandles(n *noteState) {
+	if s.noteHandles != nil {
+		s.noteHandles.Put(n.marker)
+		s.noteHandles.Put(n.card)
+		s.noteHandles.Put(n.editor)
+		s.noteHandles.Put(n.reading)
 	}
 }

@@ -2,6 +2,7 @@ package sidebar
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -183,9 +184,11 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 			}
 			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(rowGap).Children(func() {
 				var guideRows []guideRow
-				var handles *[]*ui.Handle
+				var handles *guideHandles
 				if o.TreeGuides {
-					handles = ui.Local(c.Root(), guideHandlePoolKey(root.ID()), func() []*ui.Handle { return nil })
+					handles = ui.Local(root, "guide-handles", func() guideHandles {
+						return guideHandles{pool: handlepool.For(c)}
+					})
 				}
 				var build func([]SidebarNode, int, float32, bool, int)
 				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, parentGuide int) {
@@ -264,10 +267,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								row.Margin(20+guideRowHeight-32, 0, 0, 0)
 							}
 							guideIndex = len(guideRows)
-							if guideIndex == len(*handles) {
-								*handles = append(*handles, new(ui.Handle))
-							}
-							handle := (*handles)[guideIndex]
+							handle := handles.slot(c, guideIndex)
 							row.Bind(handle)
 							current := selected || activeBranch
 							trunkInset := guideTrunkTextInset

@@ -14,6 +14,9 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 	dark := c.Theme().Dark
 	palette := theme.Colors(dark)
 
+	if r.root == (ui.Handle{}) {
+		r.root = s.rowPool.Take()
+	}
 	root := ui.Column(c).Bind(&r.root).Role(ui.RoleGroup).Label(item.Title).
 		FillWidth().MinWidth(0).Padding(10, 12).Gap(0).Radius(10).
 		Border(1, ui.Transparent)

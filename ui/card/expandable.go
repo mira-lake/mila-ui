@@ -2,6 +2,7 @@ package card
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
@@ -46,10 +47,6 @@ type ExpandableCardOptions struct {
 	RevealActions bool
 }
 
-type expandableCardLocal struct {
-	trigger ui.Handle
-}
-
 // ExpandableCard composes a native disclosure, retained details and the shared
 // information-panel appearance. Keep expanded with the original object/window;
 // nil keeps the panel open without a disclosure. Folded children retain native
@@ -79,7 +76,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 	if !o.Flat && expandableCardWidth(o.Width) && expandableCardWidth(o.ExpandedWidth) && o.ExpandedWidth != o.Width {
 		root.Transition(ui.ElementTransition{Width: true, Animation: &ui.Animation{Duration: 200 * time.Millisecond}})
 	}
-	local := ui.Local(root, "expandable-card", func() expandableCardLocal { return expandableCardLocal{} })
+	triggerHandle := handlepool.Local(c, root, "disclosure-handle")
 	return root.Children(func() {
 		disclosable := expanded != nil && content != nil
 		progress := float32(1)
@@ -96,7 +93,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			if disclosable {
 				parts := ui.CollapsibleBase(c, expanded)
 				trigger, progress = parts.Trigger, parts.Progress()
-				trigger.Bind(&local.trigger).Label(o.Title).Cursor(ui.CursorPointer)
+				trigger.Bind(triggerHandle).Label(o.Title).Cursor(ui.CursorPointer)
 				if !o.Flat {
 					// Keep the native ring inside the clipped card frame.
 					trigger.FocusRingOffset(-max(t.FocusRingWidth, 2) - 2)
@@ -186,7 +183,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			}
 		})
 		if disclosable && *expanded {
-			c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; local.trigger.Focus(c) })
+			c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; triggerHandle.Focus(c) })
 		}
 		c.Key("overview")
 		overview := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Padding(0, theme.SpaceControl, theme.SpaceControl).Hidden(o.Overview == nil)
@@ -210,7 +207,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			Hidden(content == nil || closed && progress == 0)
 		if closed && clip.FocusWithin() {
 			// The caller can fold the card while focus is still in its details.
-			local.trigger.Focus(c)
+			triggerHandle.Focus(c)
 		}
 		var inner ui.Element
 		clip.Children(func() {

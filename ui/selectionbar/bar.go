@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -58,7 +59,6 @@ const (
 )
 
 type barState struct {
-	focus     ui.Handle
 	shown     bool
 	entering  bool
 	exiting   bool
@@ -85,7 +85,8 @@ func Bar(c *ui.Context, o Options) ui.Element {
 	if st == nil {
 		return root
 	}
-	root.Bind(&st.focus)
+	focus := handlepool.Local(c, root, "focus-handle")
+	root.Bind(focus)
 
 	now := c.Now()
 	draw := o
@@ -108,7 +109,7 @@ func Bar(c *ui.Context, o Options) ui.Element {
 			// Read committed focus before disabling the disappearing children.
 			// This also handles delayed actions and external count changes,
 			// without pulling focus back after the person moved elsewhere.
-			if o.ReturnFocus != nil && st.focus.FocusWithin(c) {
+			if o.ReturnFocus != nil && focus.FocusWithin(c) {
 				o.ReturnFocus.Focus(c)
 			}
 			st.exiting = true

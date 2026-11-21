@@ -29,7 +29,6 @@ type ActivityTerrainOptions struct {
 }
 
 type terrainMotion struct {
-	stage                  ui.Handle
 	Revision               uint64
 	Started                time.Time
 	from, To               [168]float32
@@ -262,7 +261,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 			height = 280
 		}
 	}
-	stage := ui.ButtonBase(c).FillWidth().MinWidth(0).Height(height).Padding(0).Radius(t.Radius).Role(ui.RoleGroup).Label(i18n.Text(c, "terrainStage", nil)).Description(i18n.Text(c, "terrainKeys", nil)).Disabled(unavailable).Bind(&m.stage).Clip()
+	stage := ui.ButtonBase(c).FillWidth().MinWidth(0).Height(height).Padding(0).Radius(t.Radius).Role(ui.RoleGroup).Label(i18n.Text(c, "terrainStage", nil)).Description(i18n.Text(c, "terrainKeys", nil)).Disabled(unavailable).Clip()
 	if stage.Bounds().W > 0 && !m.Sized {
 		m.setView(s.TopView, narrow)
 		m.Sized = true

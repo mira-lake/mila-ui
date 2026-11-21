@@ -2,6 +2,7 @@ package settings
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -129,8 +130,6 @@ type PinnedStageOptions struct {
 }
 
 type pinnedStageLocal struct {
-	stageCard  ui.Handle
-	pinBtn     ui.Handle
 	scroll     ui.ScrollState
 	refocusPin bool
 }
@@ -162,6 +161,8 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 	}
 
 	local := ui.Local(root, "settings-pinned-stage", func() pinnedStageLocal { return pinnedStageLocal{} })
+	stageHandle := handlepool.Local(c, root, "stage-handle")
+	pinHandle := handlepool.Local(c, root, "pin-handle")
 	scrollState := o.Scroll
 	if scrollState == nil {
 		scrollState = &local.scroll
@@ -170,7 +171,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 	// Guard narrow/short bounded viewports: if the measured preview card leaves
 	// less than 180 DIP (or consumes >58% of the stage height), fall back to
 	// scrolling flow so controls below remain comfortably readable.
-	cardH := local.stageCard.Bounds(c).H
+	cardH := stageHandle.Bounds(c).H
 	effectivePinned := bounded && isPinned
 	if effectivePinned {
 		availH := root.LayoutBounds().H
@@ -182,7 +183,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 			effectivePinned = false
 		}
 	}
-	pinHadFocus := local.pinBtn.Focused(c)
+	pinHadFocus := pinHandle.Focused(c)
 
 	renderStageCard := func(elevated bool) {
 		black := theme.ModeOf(t) == theme.AppearanceBlack
@@ -208,7 +209,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 				edge = t.Border.Alpha(.78)
 			}
 		}
-		card := ui.Column(c.Key("stage-card")).Bind(&local.stageCard).FillWidth().MinWidth(0).Shrink(0).
+		card := ui.Column(c.Key("stage-card")).Bind(stageHandle).FillWidth().MinWidth(0).Shrink(0).
 			Padding(12, 16, 14).Gap(10).Radius(theme.RadiusPanel).Background(surface).Border(1, edge)
 		if bounded && isPinned {
 			observeStageHeight(c, card, cardH)
@@ -251,7 +252,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 							o.HeaderExtra()
 						}
 						if canToggle {
-							renderPinToggle(c.Key("pin-toggle"), &local.pinBtn, isPinned, effectivePinned, o.PinLabel, o.UnpinLabel, func() {
+							renderPinToggle(c.Key("pin-toggle"), pinHandle, isPinned, effectivePinned, o.PinLabel, o.UnpinLabel, func() {
 								next := !*pinned
 								*pinned = next
 								// Anchor released previews to the top of the flow so the
@@ -330,9 +331,9 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 		})
 	})
 	if canToggle {
-		btn := c.Resolve(local.pinBtn)
+		btn := c.Resolve(*pinHandle)
 		if local.refocusPin || (pinHadFocus && !btn.Focused()) {
-			local.pinBtn.Focus(c)
+			pinHandle.Focus(c)
 			btn.ScrollIntoView()
 		}
 	}

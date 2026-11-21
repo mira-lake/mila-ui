@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // State retains one mounted reorderable list's scroll viewport, per-item
@@ -30,7 +31,7 @@ func (s *State) FocusHandle(c *ui.Context, id string) {
 	}
 	s.pendingFocusID = id
 	if c != nil {
-		s.handleFor(id).Focus(c)
+		s.handles[id].Focus(c)
 	}
 }
 
@@ -96,19 +97,20 @@ func (s *State) Cancel() {
 	s.drag.lastAutoScroll = time.Time{}
 }
 
-func (s *State) handleFor(id string) *ui.Handle {
+func (s *State) handleFor(pool *handlepool.Pool, id string) *ui.Handle {
 	if s.handles == nil {
 		s.handles = make(map[string]*ui.Handle)
 	}
 	h, ok := s.handles[id]
 	if !ok {
-		h = &ui.Handle{}
+		handle := pool.Take()
+		h = &handle
 		s.handles[id] = h
 	}
 	return h
 }
 
-func (s *State) pruneItems(items []Item) {
+func (s *State) pruneItems(pool *handlepool.Pool, items []Item) {
 	if len(s.handles) == 0 && len(s.prevPositions) == 0 && len(s.drag.settles) == 0 {
 		s.syncIDSlice(&s.prunedIDs, items)
 		return
@@ -118,8 +120,9 @@ func (s *State) pruneItems(items []Item) {
 	}
 	s.syncIDSlice(&s.prunedIDs, items)
 	if len(items) <= 24 {
-		for id := range s.handles {
+		for id, handle := range s.handles {
 			if itemIndexByID(items, id) < 0 {
+				pool.Put(*handle)
 				delete(s.handles, id)
 			}
 		}
@@ -140,8 +143,9 @@ func (s *State) pruneItems(items []Item) {
 				keep[it.ID] = struct{}{}
 			}
 		}
-		for id := range s.handles {
+		for id, handle := range s.handles {
 			if _, ok := keep[id]; !ok {
+				pool.Put(*handle)
 				delete(s.handles, id)
 			}
 		}
@@ -226,20 +230,15 @@ func MoveSlice[T any](items []T, from, to int) []T {
 	return out
 }
 
-type mountGuard struct {
-	state    *State
+type layoutMemory struct {
 	measured bool
 	narrow   bool
 }
 
-// Close clears transient gesture state when a mounted List leaves the tree.
-func (g *mountGuard) Close() error {
-	if g != nil && g.state != nil {
-		g.state.drag.resetAll()
-		g.state.clearIdleGeometry()
-		g.state.prunedIDs = nil
-		g.state.pendingFocusID = ""
-		g.state.revealID = ""
-	}
-	return nil
+func (s *State) retire() {
+	s.drag.resetAll()
+	s.clearIdleGeometry()
+	s.prunedIDs = nil
+	s.pendingFocusID = ""
+	s.revealID = ""
 }

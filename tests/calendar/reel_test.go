@@ -4,6 +4,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -1112,4 +1113,71 @@ func TestDateReelTimeSemanticsAndShapeChanges(t *testing.T) {
 
 func sameReelDateLocation(a, b time.Time) bool {
 	return a.Year() == b.Year() && a.Month() == b.Month() && a.Day() == b.Day() && a.Location() == b.Location()
+}
+
+func TestDateReelPickerReopenKeepsWindowHandlesBounded(t *testing.T) {
+	var field calendar.DateReelFieldState
+	value := time.Date(2026, time.November, 12, 10, 30, 0, 0, time.UTC)
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		calendar.DateReelPicker(c.Key("picker"), &field, &value, calendar.DateReelPickerOptions{
+			DateReelOptions: calendar.DateReelOptions{Label: "Publish at"},
+		})
+		// The pinned SDK has no public handle count. Both tracks keep the
+		// window's focus-scan registrations in this slice.
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 680)
+	reopen := func(byTrigger bool) {
+		t.Helper()
+		field.Open = false
+		tt.Frame()
+		if byTrigger {
+			if err := tt.Click("Publish at"); err != nil {
+				t.Fatal(err)
+			}
+			if !field.Open {
+				tt.Key(0, ui.KeyEnter)
+			}
+		} else {
+			field.Open = true
+			tt.Frame()
+		}
+		if !field.Open {
+			t.Fatal("picker did not reopen")
+		}
+	}
+	reopen(false)
+	reopen(true)
+	want := registered
+	for i := range 12 {
+		reopen(i%2 == 0)
+		if registered != want {
+			t.Fatalf("reopen %d registered %d handles, want %d", i, registered, want)
+		}
+	}
+}
+
+func TestInlineReelWithLocalStateKeepsWindowHandlesBounded(t *testing.T) {
+	value := time.Date(2026, time.November, 12, 10, 30, 0, 0, time.UTC)
+	mounted := true
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		if mounted {
+			calendar.DateReel(c.Key("reel"), nil, &value, calendar.DateReelOptions{Label: "Publish at"})
+		}
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 680)
+	tt.Frame()
+	want := registered
+	for i := range 10 {
+		mounted = false
+		tt.Frame()
+		mounted = true
+		tt.Frame()
+		if registered != want {
+			t.Fatalf("remount %d registered %d handles, want %d", i, registered, want)
+		}
+	}
 }

@@ -934,3 +934,31 @@ func TestTransparentImageCanvasMatte(t *testing.T) {
 		})
 	}
 }
+
+func TestUnmountViewerDropsPaintedFlightAndModal(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(28, 20), Title: "Photo"})
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(ui.Hex("#ccddee"))
+		if mounted {
+			imageviewer.Viewer(c, &state, imageviewer.Options{})
+		}
+	}, 400, 300)
+	tt.Advance(time.Second)
+	canvas := ui.Hex("#ccddee")
+	r, g, b, a := tt.Image().At(4, 4).RGBA()
+	if r>>8 == uint32(canvas.R) && g>>8 == uint32(canvas.G) && b>>8 == uint32(canvas.B) && a>>8 == uint32(canvas.A) {
+		t.Fatal("viewer scrim did not paint")
+	}
+	mounted = false
+	tt.Frame()
+	img := tt.Image()
+	outside := img.RGBAAt(4, 4)
+	if outside.R != canvas.R || outside.G != canvas.G || outside.B != canvas.B || outside.A != canvas.A || img.RGBAAt(200, 150) != outside {
+		t.Fatal("unmounted viewer kept its scrim or image flight painted")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Photo"); ok {
+		t.Fatal("unmounted viewer retained its dialog")
+	}
+}

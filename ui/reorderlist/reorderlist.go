@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -169,14 +171,20 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	}
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Disabled(o.Disabled)
-	guard := ui.Local(root, "reorderlist-mount", func() mountGuard {
-		return mountGuard{state: state}
+	guard := ui.Local(root, "reorderlist-layout", func() layoutMemory { return layoutMemory{} })
+	pool := handlepool.For(c)
+	mount.Bind(c, root, "reorderlist-mount", state, func(s *State) {
+		s.retire()
+		for _, handle := range s.handles {
+			pool.Put(*handle)
+		}
+		clear(s.handles)
 	})
-	guard.state = state
 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	idsValid := validUniqueIDs(items)
-	state.pruneItems(items)
+	state.pruneItems(pool, items)
+	pool = handlepool.For(c)
 	resolvePostCommitDrag(c, state, items, reduced, o, config)
 
 	if len(items) == 0 {
@@ -660,7 +668,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						TabStop(rowReorderable).
 						DimDisabled(false)
 					if idsValid && item.ID != "" {
-						grip.Bind(state.handleFor(item.ID))
+						grip.Bind(state.handleFor(pool, item.ID))
 					}
 					gripFill := gripRestSurface(t, cardFill, flatSurface)
 					gripInk := gripRestInk(t, cardFill)
@@ -899,7 +907,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	if state.pendingFocusID != "" {
 		idx := itemIndexByID(items, state.pendingFocusID)
 		if idx >= 0 && canReorder && !items[idx].Disabled {
-			state.handleFor(state.pendingFocusID).Focus(c)
+			state.handleFor(pool, state.pendingFocusID).Focus(c)
 		}
 		state.pendingFocusID = ""
 	}

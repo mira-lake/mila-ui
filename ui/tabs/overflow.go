@@ -10,7 +10,7 @@ import (
 // Measure against the whole rail, so the arrows cannot keep themselves visible
 // by making an otherwise fitting list overflow. Handles survive build passes.
 type tabOverflow struct {
-	rail, list           ui.Handle
+	rail, list           *ui.Handle
 	width, viewportWidth float32
 	probePending         bool
 }

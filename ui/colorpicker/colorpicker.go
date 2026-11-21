@@ -8,10 +8,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type pickerOverlayKey uint64
 
 var panelExpandSpring = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.04},
@@ -65,7 +68,6 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 		formatted = FormatColor(current, state.Format)
 	}
 
-	c.Key("trigger")
 	trigger := ui.ButtonBase(c).
 		Row().Height(44).MinWidth(184).Shrink(1).
 		Padding(5, 12, 5, 5).Gap(10).AlignItems(ui.Center).
@@ -105,7 +107,7 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 		})
 	})
 
-	popup := ui.PopoverBase(c, trigger, &state.Open, func(panel ui.Element) {
+	buildPanel := func(panel ui.Element) {
 		const edgeMargin float32 = 12
 		const idealPanelH float32 = 416
 		w, h := c.Size()
@@ -146,7 +148,7 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 
 		if (state.invalid || state.draft != formatted) && panel.Shortcut(0, ui.KeyEscape) {
 			// Cancel an unnormalized or invalid draft anywhere in the panel
-			// before PopoverBase's OverlayShortcut dismisses the overlay.
+			// before the overlay's Escape shortcut dismisses it.
 			state.ResetDraft(*color)
 		}
 
@@ -219,10 +221,27 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 			buildHeader()
 			buildScrollableBody()
 		}
-	})
+	}
 
-	if popup.Dismissed() && !popup.PressedOutside() && !o.Disabled {
-		trigger.Focus()
+	layer := overlay.Owner(c, pickerOverlayKey(trigger.ID()))
+	if !state.Open {
+		if state.wasOpen && !o.Disabled && layer.FocusWithin() {
+			trigger.Focus()
+		}
+	} else {
+		layer.Children(func() {
+			panel := ui.Box(c.Key("panel")).Role(ui.RolePopup)
+			_ = panel.Clicked() // Presses on the panel stay inside it.
+			panel.Children(func() { buildPanel(panel) })
+			if panel.OverlayShortcut(0, ui.KeyEscape) {
+				state.Open = false
+				if !panel.PressedOutside() {
+					trigger.Focus()
+				}
+			} else if panel.PressedOutside() {
+				state.Open = false
+			}
+		})
 	}
 	if state.Open != state.wasOpen {
 		if !state.Open {

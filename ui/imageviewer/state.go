@@ -1,6 +1,8 @@
 package imageviewer
 
 import (
+	"time"
+
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -63,11 +65,13 @@ const (
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread or inside Window.Update.
 type State struct {
-	open  bool
-	req   Request
-	item  Item
-	mode  zoomMode
-	scale float32
+	paintedOpen bool
+	paintUntil  time.Time
+	open        bool
+	req         Request
+	item        Item
+	mode        zoomMode
+	scale       float32
 	// resolutionScale admits an equivalent display scale outside manual limits.
 	resolutionScale float32
 	panX            float32

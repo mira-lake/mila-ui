@@ -2,7 +2,9 @@ package dropzone_test
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/ui"
 	"image/color"
+	"reflect"
 	"runtime"
 	"testing"
 
@@ -107,5 +109,31 @@ func TestRepeatedSnapshotReplacementRetainsManagedPreview(t *testing.T) {
 	s.Clear()
 	if s.OwnedThumbnailCount() != 0 {
 		t.Fatal("clearing the last row kept ownership of its preview")
+	}
+}
+
+func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
+	state := dropzone.NewState()
+	defer state.Close()
+	setRow := func(id string) { state.Replace([]dropzone.Item{{ID: id, Name: id, Data: []byte{1}}}) }
+	setRow("Initial row")
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		dropzone.View(c, state, dropzone.Options{ReduceMotion: true})
+		// MyGo registers native focus handles for the lifetime of the window.
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 480)
+	tt.Frame()
+	want := registered
+	for i := range 10 {
+		id := fmt.Sprintf("Replacement %d", i)
+		setRow(id)
+		tt.Frame()
+		if !tt.HasText(id) {
+			t.Fatalf("replacement %q did not render", id)
+		}
+		if registered != want {
+			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		}
 	}
 }

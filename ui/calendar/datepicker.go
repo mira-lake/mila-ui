@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -152,7 +153,10 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 				button.Button(c, calendarText(c, "Clear"), button.ButtonOptions{Icon: icons.X(), Style: button.ButtonStyle{Variant: button.Quiet, IconOnly: true, Disabled: o.Disabled || o.ReadOnly}}).Tooltip(calendarText(c, "Clear")).OnClick(func() { s.Open = false; adopt(CalendarValue{}) })
 			}
 		})
-		ui.PopoverBase(c, anchor, &s.Open, func(panel ui.Element) {
+		if !s.Open {
+			return
+		}
+		ui.PopoverBase(c.Key(overlay.AnchorKey(anchor.ID())), anchor, &s.Open, func(panel ui.Element) {
 			width := float32(320)
 			w, h := c.Size()
 			if months == 2 && w >= 700 && !s.calendar.zoom {

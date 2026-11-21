@@ -1,9 +1,11 @@
 package picker_test
 
 import (
+	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"reflect"
 	"testing"
 )
 
@@ -500,5 +502,29 @@ func TestTreeSelectDeepChoiceFitsNarrowPopup(t *testing.T) {
 	pickerClickRole(t, tt, ui.RoleTreeItem, "Deep leaf")
 	if selected != "leaf" {
 		t.Fatalf("deep row click selected %q", selected)
+	}
+}
+
+func TestTreeSelectRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
+	var state picker.TreeSelectState
+	var selection string
+	node := picker.TreeSelectNode{ID: "initial", Label: "Initial", Selectable: true}
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		picker.TreeSelect(c, &selection, &state, []picker.TreeSelectNode{node}, picker.TreeSelectOptions{Label: "Choice"})
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 320, 420)
+	for i := range 12 {
+		node.ID, node.Label = fmt.Sprint(i), fmt.Sprintf("Choice %d", i)
+		tt.Frame()
+		pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
+		treeFocused(t, tt, node.Label)
+		tt.Key(0, ui.KeyEscape)
+		if i == 0 {
+			continue
+		}
+		if registered > 3 {
+			t.Fatalf("replacement %d registered %d handles, want at most three", i, registered)
+		}
 	}
 }

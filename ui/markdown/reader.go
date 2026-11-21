@@ -66,8 +66,12 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 	s.findCommands(c, enabledFind)
 	s.configureFind(enabledFind)
 	if o.TrackHeadings {
-		if s.outline.source != source {
-			s.outline = outlineState{source: source, revision: outlineRevision(source)}
+		s.outline.sourceChanged = s.outline.source != source
+		if s.outline.sourceChanged {
+			s.outline = outlineState{
+				source: source, revision: outlineRevision(source), sourceChanged: true,
+				root: s.outline.root, markers: s.outline.markers,
+			}
 			c.AnimationFrame()
 		}
 		s.outline.cursor = 0

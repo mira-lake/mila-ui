@@ -2,6 +2,8 @@ package annotation_test
 
 import (
 	"errors"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -188,5 +190,39 @@ func TestInitialSelectionDoesNotDiscardFeedbackOrBindOnFailure(t *testing.T) {
 	f, err := s.Feedback(d)
 	if err != nil || f.Message != "Overall feedback written before selecting" {
 		t.Fatalf("binding lost the existing feedback: %+v, %v", f, err)
+	}
+}
+
+func TestRepeatedNoteReplacementKeepsWindowHandlesBounded(t *testing.T) {
+	d := document(t, "v1")
+	var state annotation.State
+	state.Reset(d)
+	addNote := func(comment string) uint64 {
+		t.Helper()
+		n, err := state.Add(selected("first", 0, 4), comment)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n.ID
+	}
+	note := addNote("Initial comment")
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		annotation.Reader(c.Key("reader"), &state, d, annotation.ReaderOptions{})
+		annotation.Review(c.Key("review"), &state, d, annotation.ReviewOptions{})
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 580)
+	tt.Frame()
+	want := registered
+	for i := range 10 {
+		if !state.Remove(note) {
+			t.Fatal("could not remove the preceding note")
+		}
+		note = addNote(fmt.Sprintf("Comment %d", i))
+		tt.Frame()
+		if registered != want {
+			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		}
 	}
 }

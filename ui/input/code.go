@@ -80,13 +80,16 @@ func normalizeCode(text string, o CodeInputOptions) (string, bool) {
 // move between slots. Native editors retain selection/clipboard/undo per slot;
 // programmatic distribution is not advertised as one atomic cross-slot undo.
 func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element {
-	if len(s.handles) != len(s.Cells) {
-		s.handles = make([]ui.Handle, len(s.Cells))
-		s.focused = -1
+	if len(s.Cells) > len(s.handles) {
+		s.handles = append(s.handles, make([]ui.Handle, len(s.Cells)-len(s.handles))...)
+	}
+	handles := s.handles[:len(s.Cells)]
+	for i := len(handles); i < len(s.handles); i++ {
+		s.handles[i].CancelFocus(c)
 	}
 	focused := -1
-	for i := range s.handles {
-		if s.handles[i].Focused(c) {
+	for i := range handles {
+		if handles[i].Focused(c) {
 			focused = i
 			break
 		}
@@ -103,14 +106,14 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 			c.Key(i)
 			label := i18n.Text(c, "codePosition", map[string]any{"label": o.Label, "position": i + 1})
 			input := StyleInput(c, ui.TextInput(c, &s.Cells[i])).Width(36).Padding(0, 8).TextAlign(ui.Center).
-				Label(label).MaxLength(1).Bind(&s.handles[i]).Disabled(o.Disabled).ReadOnly(o.ReadOnly)
+				Label(label).MaxLength(1).Bind(&handles[i]).Disabled(o.Disabled).ReadOnly(o.ReadOnly)
 			if newlyFocused && focused == i {
 				input.SetTextSelection(0, len([]rune(s.Cells[i])))
 			}
 			composing := input.Composing()
 			move := func(index int) {
-				if !o.Disabled && !o.ReadOnly && index >= 0 && index < len(s.handles) {
-					s.handles[index].Focus(c)
+				if !o.Disabled && !o.ReadOnly && index >= 0 && index < len(handles) {
+					handles[index].Focus(c)
 				}
 			}
 			input.OnPaste(func(text string) bool {

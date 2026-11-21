@@ -3,6 +3,7 @@ package surface
 import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -216,26 +217,18 @@ type popoverTrack struct {
 	size   [2]float32
 	bounds ui.Rect
 	anchor ui.Handle
-	free   *[]ui.Handle
+	pool   *handlepool.Pool
 }
 
-type popoverHandlesKey struct{}
-
-// MyGo keeps each registered handle in the window's focus pass. Lend an open
-// panel one anchor handle and reuse it when that panel's local state expires.
 func newPopoverTrack(c *ui.Context) popoverTrack {
-	free := ui.Local(c.Root(), popoverHandlesKey{}, func() []ui.Handle { return nil })
-	track := popoverTrack{free: free}
-	if n := len(*free); n > 0 {
-		track.anchor = (*free)[n-1]
-		*free = (*free)[:n-1]
-	}
-	return track
+	pool := handlepool.For(c)
+	return popoverTrack{anchor: pool.Take(), pool: pool}
 }
 
 // Close returns the anchor handle after the panel leaves the window.
 func (p *popoverTrack) Close() error {
-	*p.free = append(*p.free, p.anchor)
+	p.pool.Put(p.anchor)
+	p.anchor = ui.Handle{}
 	return nil
 }
 

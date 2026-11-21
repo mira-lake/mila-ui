@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -61,19 +62,6 @@ var (
 	expandedCardEase = ui.CubicBezier(0.22, 1, 0.36, 1)
 )
 
-// notificationFocusLifetime is owned by the custom scroll container.
-// MyGo can keep its fallback toast viewport mounted after this one leaves.
-type notificationFocusLifetime struct {
-	state *NotificationState
-}
-
-// Close discards focus bookkeeping when the custom viewport unmounts.
-func (v notificationFocusLifetime) Close() error {
-	v.state.keyboardFocusedID = ""
-	v.state.focusNext = ""
-	return nil
-}
-
 func notificationScroll(c *ui.Context, s *NotificationState, margin NotificationInsets) (ui.Element, bool) {
 	w, h := c.Size()
 	width := min(384+2*scrollShadowPadding, max(0, w-2*viewportOuterGutter-margin.Left-margin.Right))
@@ -82,9 +70,11 @@ func notificationScroll(c *ui.Context, s *NotificationState, margin Notification
 		Width(width).
 		MaxHeight(max(0, h-2*viewportOuterGutter-margin.Top-margin.Bottom)).
 		MinHeight(0)
-	if s != nil {
-		ui.Local(scroll, "notification-focus", func() notificationFocusLifetime { return notificationFocusLifetime{s} })
-	}
+	// The native fallback toast viewport can outlive this custom scroll.
+	mount.Bind(c, scroll, "notification-focus", s, func(s *NotificationState) {
+		s.keyboardFocusedID = ""
+		s.focusNext = ""
+	})
 	return scroll, width-2*scrollShadowPadding < compactCardWidth
 }
 

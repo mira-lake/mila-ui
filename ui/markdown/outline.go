@@ -26,15 +26,16 @@ type headingMarker struct {
 	handle     ui.Handle
 }
 type outlineState struct {
-	source    string
-	revision  string
-	markers   []*headingMarker
-	cursor    int
-	root      ui.Handle
-	signature ui.Rect
-	pinned    string
-	target    float32
-	ready     bool
+	source        string
+	revision      string
+	markers       []headingMarker
+	cursor        int
+	root          ui.Handle
+	signature     ui.Rect
+	pinned        string
+	target        float32
+	ready         bool
+	sourceChanged bool
 }
 
 func (o *outlineState) trackHeading(c *ui.Context, d *parser.Document, i int) {
@@ -44,16 +45,25 @@ func (o *outlineState) trackHeading(c *ui.Context, d *parser.Document, i int) {
 	}
 	n := o.cursor
 	o.cursor++
-	if n >= len(o.markers) {
-		o.markers = append(o.markers, nil)
+	newSlot := n == len(o.markers)
+	if newSlot {
+		// Keep handles in ordinal slots up to the largest outline built by
+		// this reader. Each slot binds at most once per build.
+		if n == cap(o.markers) {
+			o.markers = append(o.markers, headingMarker{})
+		} else {
+			o.markers = o.markers[:n+1]
+		}
 	}
 	// A host renderer can replace a container and omit its nested headings
 	// while leaving the source unchanged. The ordinal alone is not an identity.
-	if m := o.markers[n]; m == nil || m.start != b.Start || m.extensions != d.Extensions() {
-		o.markers[n] = &headingMarker{
+	m := &o.markers[n]
+	if newSlot || o.sourceChanged || m.start != b.Start || m.extensions != d.Extensions() {
+		*m = headingMarker{
 			start:      b.Start,
 			extensions: d.Extensions(),
 			heading:    Heading{ID: o.revision + ":" + strconv.Itoa(b.Start), Label: parser.PlainText(d.Inlines(i)), Level: b.Level},
+			handle:     m.handle,
 		}
 		o.ready = false
 	}
@@ -62,7 +72,10 @@ func (o *outlineState) trackHeading(c *ui.Context, d *parser.Document, i int) {
 
 func (o *outlineState) finishMarkers() {
 	if o.cursor < len(o.markers) {
-		clear(o.markers[o.cursor:])
+		for i := o.cursor; i < len(o.markers); i++ {
+			m := &o.markers[i]
+			*m = headingMarker{handle: m.handle}
+		}
 		o.markers = o.markers[:o.cursor]
 		o.ready = false
 	}
@@ -83,7 +96,7 @@ func (o *outlineState) finishMarkers() {
 func (s *MarkdownState) Headings(c *ui.Context) []Heading {
 	o := &s.outline
 	r := o.root.Bounds(c)
-	if r.H <= 0 || (HeadingTrackingAvailable() && !o.ready) {
+	if r.H <= 0 || o.sourceChanged || (HeadingTrackingAvailable() && !o.ready) {
 		return nil
 	}
 	result := make([]Heading, len(o.markers))

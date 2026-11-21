@@ -1,6 +1,8 @@
 package taginput_test
 
 import (
+	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -570,5 +572,50 @@ func TestSuggestionsNativeEditingAndPopupLifetime(t *testing.T) {
 	checkPopup(false)
 	if !tt.Focused("Outside") || state.Draft != draft || !slices.Equal(values, []string{"existing"}) {
 		t.Fatalf("focus and drafts after Tab: focused=%t values=%q draft=%q", tt.Focused("Outside"), values, state.Draft)
+	}
+}
+
+func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
+	var state taginput.State
+	var values []string
+	setRow := func(id string) { values = []string{id} }
+	setRow("Initial row")
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		taginput.Input(c, &state, &values, taginput.Options{ReduceMotion: true})
+		// MyGo registers native focus handles for the lifetime of the window.
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 480)
+	tt.Frame()
+	want := registered
+	for i := range 10 {
+		id := fmt.Sprintf("Replacement %d", i)
+		setRow(id)
+		tt.Frame()
+		if !tt.HasText(id) {
+			t.Fatalf("replacement %q did not render", id)
+		}
+		if registered != want {
+			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		}
+	}
+}
+
+func TestDisabledTagInputWithoutStateKeepsWindowHandlesBounded(t *testing.T) {
+	values := []string{"Existing tag"}
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		taginput.Input(c.Key("tags"), nil, &values, taginput.Options{ReduceMotion: true})
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 400, 250)
+	want := registered
+	for range 10 {
+		tt.Frame()
+		if registered != want {
+			t.Fatalf("disabled input registered %d handles, want %d", registered, want)
+		}
+	}
+	if !tt.HasText(values[0]) {
+		t.Fatal("disabled input hid the host's tag")
 	}
 }

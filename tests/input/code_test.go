@@ -1,6 +1,7 @@
 package input_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -162,5 +163,22 @@ func TestCodeInputHorizontalKeysFollowVisualOrder(t *testing.T) {
 				t.Fatal("reverse arrow did not return to the first cell")
 			}
 		})
+	}
+}
+
+func TestCodeInputResizesWithinItsHandleHighWaterMark(t *testing.T) {
+	state := input.NewCodeInput(5)
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		input.CodeInput(c, state, input.CodeInputOptions{Label: "Code"})
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 390, 150)
+	want := registered
+	for i := range 10 {
+		state.Cells = make([]string, 2+i%4)
+		tt.Frame()
+		if registered != want {
+			t.Fatalf("resize to %d inputs registered %d handles, want %d", len(state.Cells), registered, want)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -122,7 +123,9 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			}
 		}
 	}
-	c.Key("popup")
+	if s.Open {
+		c.Key(overlay.AnchorKey(b.ID()))
+	}
 	p := ui.PopoverBase(c, b, &s.Open, func(panel ui.Element) {
 		s.reconcile(cat)
 		w, h := c.Size()

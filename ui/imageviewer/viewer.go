@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -34,6 +36,11 @@ type ThumbnailOptions struct {
 	ReduceMotion bool
 	OnOpen       func(Request)
 }
+
+const flightExitDuration = 210 * time.Millisecond
+
+type viewerPaintKey struct{ state *State }
+type viewerModalKey struct{ state *State }
 
 type flightMatchKey struct {
 	Origin Origin
@@ -79,7 +86,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 
 	trigger := item.Trigger
 	if trigger == nil {
-		trigger = ui.Local(btn, "viewer-trigger", func() ui.Handle { return ui.Handle{} })
+		trigger = handlepool.Local(c, btn, "viewer-trigger")
 	}
 	btn.Bind(trigger)
 
@@ -156,12 +163,24 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 }
 
 // Viewer mounts the modal single-image zoom stage while state is open. Place it
-// once per window scope (or per owner container with a stable Key). While
-// closed, Viewer builds nothing and requests zero frames.
+// once per window scope (or per owner container with a stable Key). Once
+// closed and settled, Viewer builds nothing and requests zero frames.
 func Viewer(c *ui.Context, state *State, o Options) ui.Element {
-	if state == nil || !state.open {
+	if state == nil {
 		return ui.Element{}
 	}
+	now := c.Now()
+	if !state.open {
+		if state.paintedOpen {
+			state.paintedOpen = false
+			state.paintUntil = now.Add(flightExitDuration)
+		}
+		if now.Before(state.paintUntil) {
+			overlay.Owner(c, viewerPaintKey{state})
+		}
+		return ui.Element{}
+	}
+	state.paintedOpen = true
 
 	w, h := c.Size()
 	if w <= 0 {
@@ -334,8 +353,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 	canvasMatte := t.Surface.Mix(t.SurfaceHover, 0.35)
 
+	paintLayer := overlay.Owner(c, viewerPaintKey{state})
+
 	// Overlay 1 (bottom): Calm stage scrim (fades independently of image flight).
-	ui.Overlay(c, func() {
+	paintLayer.Children(func() {
 		c.Key("viewer-scrim")
 		ui.Box(c).
 			Absolute().Left(0).Top(0).Right(0).Bottom(0).
@@ -358,7 +379,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		hasTrigger := trigRect.W > 0 && trigRect.H > 0
 
-		ui.Overlay(c, func() {
+		paintLayer.Children(func() {
 			c.Key(flightMatchKey{Origin: item.Origin})
 			flight := ui.Box(c).Absolute().IgnoreInput(true).AccessHidden(true)
 
@@ -412,7 +433,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				flightTrans = ui.ElementTransition{
 					Colors:       true,
 					Animation:    &openSpring,
-					ExitDuration: 210 * time.Millisecond,
+					ExitDuration: flightExitDuration,
 					ExitEase:     ui.EaseOut,
 					Enter: &ui.Motion{
 						X:       tcx - fitCX,
@@ -473,8 +494,12 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		state.Close()
 	}
-	panel := ui.DialogBase(c, &state.open, func(back, p ui.Element) {
-		back.Background(ui.Transparent).Transition(chromeFade)
+	panel := ui.DialogBase(c.Key(viewerModalKey{state}), &state.open, func(back, p ui.Element) {
+		// The native modal owns focus. Its chrome disappears with that scope;
+		// only the inert scrim and image flight are retained for exit.
+		chromeEnter := chromeFade
+		chromeEnter.Exit = nil
+		back.Background(ui.Transparent).Transition(chromeEnter)
 		p.Size(w, h).MinWidth(0).Label(label)
 		if item.Caption != "" {
 			p.Description(item.Caption)
@@ -698,6 +723,8 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		surface.StyleFloating(c, bar, []*theme.Appearance{o.Appearance})
 
 		barState := ui.Local(bar, "toolbar-layout", func() viewerToolbarState { return viewerToolbarState{} })
+		closeRef := handlepool.Local(c, bar, "close-handle")
+		actionsRef := handlepool.Local(c, bar, "actions-handle")
 		stacked := false
 		if o.Actions != nil {
 			if narrowBar {
@@ -790,7 +817,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				Size:     button.Small,
 				IconOnly: true,
 			}).
-				Bind(&barState.closeRef).
+				Bind(closeRef).
 				Shrink(0).
 				AutoFocus().
 				Label(i18n.Text(c, "imageViewerClose", nil)).
@@ -813,7 +840,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 					buildPrimary()
 					toolbarDivider(c, divMargin)
 					c.Key("caller-actions")
-					ui.Row(c).Bind(&barState.actionsRef).MinWidth(0).Shrink(0).Gap(barGap).AlignItems(ui.Center).Children(o.Actions)
+					ui.Row(c).Bind(actionsRef).MinWidth(0).Shrink(0).Gap(barGap).AlignItems(ui.Center).Children(o.Actions)
 					buildClose()
 				})
 				return
@@ -831,8 +858,8 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		if o.Actions != nil && !stacked {
 			services := c.Services()
 			bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
-				closeBox := barState.closeRef.Bounds(c)
-				actionsBox := barState.actionsRef.Bounds(c)
+				closeBox := closeRef.Bounds(c)
+				actionsBox := actionsRef.Bounds(c)
 				overflows := closeBox.X+closeBox.W > br.X+br.W+0.5 ||
 					actionsBox.X+actionsBox.W > closeBox.X-1 ||
 					br.W > maxBarW+0.5
@@ -916,8 +943,6 @@ func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float
 type viewerToolbarState struct {
 	stacked    bool
 	stackedAtW float32
-	closeRef   ui.Handle
-	actionsRef ui.Handle
 }
 
 func toolbarDivider(c *ui.Context, margin float32) {

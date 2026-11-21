@@ -29,7 +29,7 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 	c.Key("categories")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
 		c.Key("trigger")
-		trigger := ui.ButtonBase(c).Bind(&s.categoryTrigger).Role(ui.RoleDisclosure).
+		trigger := ui.ButtonBase(c).Bind(s.categoryTrigger).Role(ui.RoleDisclosure).
 			Label(i18n.Text(c, "windowCategories", nil)).Expanded(*expanded).
 			FillWidth().MinWidth(0).MinHeight(24).Padding(3, 0).Gap(theme.SpaceInline).
 			AlignItems(ui.Center).Radius(c.Theme().Radius).Cursor(ui.CursorPointer).
@@ -51,7 +51,7 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 		}
 		trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 		c.Key("list")
-		clip := ui.Column(c).Bind(&s.categoryPanel).FillWidth().MinWidth(0).Shrink(0).ClipY().
+		clip := ui.Column(c).Bind(s.categoryPanel).FillWidth().MinWidth(0).Shrink(0).ClipY().
 			Disabled(!*expanded).DimDisabled(false).AccessHidden(!*expanded).
 			Hidden(!*expanded && progress == 0)
 		var inner ui.Element

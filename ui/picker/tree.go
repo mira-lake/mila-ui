@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -58,6 +59,13 @@ type TreeSelectState struct {
 type treeSelectNodeState struct {
 	open   bool
 	handle ui.Handle
+}
+
+func (n *treeSelectNodeState) bind(c *ui.Context, row ui.Element) ui.Element {
+	if n.handle == (ui.Handle{}) {
+		n.handle = handlepool.For(c).Take()
+	}
+	return row.Bind(&n.handle)
 }
 
 func (s *TreeSelectState) node(id string) *treeSelectNodeState {
@@ -267,11 +275,22 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 			}
 		})
 	}
+	var requestedID string
 	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible || state.trigger.Focused(c)) {
 		handle := &state.node(target).handle
+		if *handle == (ui.Handle{}) {
+			*handle = handlepool.For(c).Take()
+		}
 		handle.Focus(c)
+		requestedID = target
 		c.Resolve(*handle).ScrollIntoView()
 		state.active = target
+	}
+	for id, n := range state.nodes {
+		if id != requestedID && n.handle != (ui.Handle{}) && !c.Resolve(n.handle).Valid() {
+			handlepool.For(c).Put(n.handle)
+			n.handle = ui.Handle{}
+		}
 	}
 	state.hadTreeFocus = state.open && !toTrigger && panel.Valid() && panel.FocusWithin()
 	state.shown = state.open
@@ -371,7 +390,7 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 			}
 		} else {
 			part := tree.Item(open)
-			row = part.Row.Bind(&ns.handle)
+			row = ns.bind(c, part.Row)
 			children = func(fn func()) { part.Group(fn) }
 		}
 		choice := SelectOption{ID: n.ID, Label: n.Label, Description: n.Description, Icon: n.Icon, Disabled: blocked}

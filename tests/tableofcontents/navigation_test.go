@@ -1,8 +1,10 @@
 package tableofcontents_test
 
 import (
+	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -64,5 +66,31 @@ func TestNavigationIdentityKeyboardAndIdle(t *testing.T) {
 	}
 	if chosen != "new" {
 		t.Fatal(chosen)
+	}
+}
+
+func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
+	var state tableofcontents.State
+	var rows []tableofcontents.Item
+	setRow := func(id string) { rows = []tableofcontents.Item{{ID: id, Label: id}} }
+	setRow("Initial row")
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		tableofcontents.Navigation(c, &state, rows, tableofcontents.Reading{}, tableofcontents.Options{ReducedMotion: true})
+		// MyGo registers native focus handles for the lifetime of the window.
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 480)
+	tt.Frame()
+	want := registered
+	for i := range 10 {
+		id := fmt.Sprintf("Replacement %d", i)
+		setRow(id)
+		tt.Frame()
+		if !tt.HasText(id) {
+			t.Fatalf("replacement %q did not render", id)
+		}
+		if registered != want {
+			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		}
 	}
 }

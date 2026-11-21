@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // State retains directory focus, measured rows and a finite reading animation.
@@ -80,7 +81,18 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 		label = "Contents"
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleNavigation).Label(label)
+	pool := handlepool.For(c)
 	live := make(map[string]bool, len(items))
+	for _, item := range items {
+		live[item.ID] = true
+	}
+	for id, handle := range s.rows {
+		if !live[id] {
+			pool.Put(*handle)
+			delete(s.rows, id)
+		}
+	}
+	pool = handlepool.For(c)
 	root.Children(func() {
 		ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(c.Theme().TextMuted).Margin(0, 0, 10)
 		viewport := ui.Scroll(c.Key("headings")).TrackScroll(&s.scroll).FillWidth().MinWidth(0)
@@ -146,10 +158,10 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 			})
 			column.Children(func() {
 				for i, item := range items {
-					live[item.ID] = true
 					handle := s.rows[item.ID]
 					if handle == nil {
-						handle = &ui.Handle{}
+						next := pool.Take()
+						handle = &next
 						s.rows[item.ID] = handle
 						needsLayout = true
 					}
@@ -198,11 +210,6 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 			}
 		})
 	})
-	for id := range s.rows {
-		if !live[id] {
-			delete(s.rows, id)
-		}
-	}
 	observeRows(c, s, items)
 	return root
 }

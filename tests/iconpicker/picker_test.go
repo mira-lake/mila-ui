@@ -518,3 +518,23 @@ func TestTabOntoTriggerDismissesAndPointerStillToggles(t *testing.T) {
 			s.Open, tt.Focused("Project"), editing, value)
 	}
 }
+
+func TestTwoOpenPickersKeepIndependentPopupIdentities(t *testing.T) {
+	a, b := iconpicker.State{Open: true}, iconpicker.State{Open: true}
+	av, bv := "folder", "heart"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Gap(30).Children(func() {
+			iconpicker.Picker(c.Key("a"), &av, &a, iconpicker.Options{Label: "First"})
+			iconpicker.Picker(c.Key("b"), &bv, &b, iconpicker.Options{Label: "Second"})
+		})
+	}, 720, 520)
+	if !a.Open || !b.Open {
+		t.Fatal("opening the second picker closed the first")
+	}
+	if _, ok := tt.AccessByRole(ui.RolePopup, "First"); !ok {
+		t.Fatal("first popup missing")
+	}
+	if _, ok := tt.AccessByRole(ui.RolePopup, "Second"); !ok {
+		t.Fatal("second popup missing")
+	}
+}

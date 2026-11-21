@@ -7,6 +7,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -31,14 +34,6 @@ type Options struct {
 	Appearance             *theme.Appearance
 	OnIntent               func(Intent)
 	OnAction               func(string)
-}
-
-type mount struct{ state *State }
-
-// Close dismisses presentation when the trigger unmounts.
-func (m *mount) Close() error {
-	m.state.resetPresentation()
-	return nil
 }
 
 func labels(l Labels) Labels {
@@ -105,7 +100,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		anchor.OnClick(func() { s.Open = !s.Open })
 		unreadBadge(c, s.UnreadCount(), o.ReduceMotion)
 	})
-	ui.Local(wrap, "mount", func() mount { return mount{s} })
+	mount.Bind(c, wrap, "mount", s, (*State).resetPresentation)
 	if !s.Open {
 		if s.wasOpen && !o.Disabled && !hidden {
 			s.trigger.Focus(c)
@@ -114,6 +109,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		return wrap
 	}
 
+	s.rowPool = handlepool.For(c)
 	markDisabled := len(s.unread) == 0 || o.OnIntent == nil
 	clearDisabled := len(s.readIDs) == 0 || o.OnIntent == nil
 	batchLostFocus := markDisabled && s.markAll.Focused(c) || clearDisabled && s.clear.Focused(c)
@@ -126,7 +122,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
 	chrome := max(float32(150), s.header.Bounds(c).H+s.footer.Bounds(c).H+4)
 
-	panel := ui.PopoverBase(c, anchor, &s.Open, func(panel ui.Element) {
+	panel := ui.PopoverBase(c.Key(overlay.AnchorKey(anchor.ID())), anchor, &s.Open, func(panel ui.Element) {
 		panel.Column().Width(min(428, max(1, w-24))).MaxHeight(min(596, max(80, room))).
 			MinWidth(0).Padding(0).Gap(0).Radius(theme.RadiusPanel).
 			AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).

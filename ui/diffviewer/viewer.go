@@ -282,15 +282,16 @@ func (p diffPanelParts) bind(c *ui.Context, s *editor.DiffState, find, line ui.E
 	})
 }
 
+type diffToolOverlayKey uint64
+
 // Native diff separators paint after the two editor roots. Mount the default
 // native tool face in an anchored Overlay so a separator cannot cover its query
 // or intercept its clicks. Parts and anchors remain current-build values.
 func diffToolPanel(c *ui.Context, anchor ui.Element, label string, close func(), build func(ui.Element)) {
-	identity := ui.Local(anchor, "mila-diff-tool", func() int { return 0 })
 	anchor.Left(6).Right(6).Height(0).AccessHidden(true)
 	width, _ := c.Size()
 	ui.Overlay(c, func() {
-		panel := ui.Box(c.Key(identity)).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false }).
+		panel := ui.Box(c.Key(diffToolOverlayKey(anchor.ID()))).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false }).
 			OnShortcut(0, ui.KeyEscape, close)
 		build(panel)
 		panel.Width(min(float32(360), max(float32(0), width-24))).Left(0).Right(0).Top(0).AttachTo(anchor, ui.AnchorTopRight, ui.AnchorTopRight)

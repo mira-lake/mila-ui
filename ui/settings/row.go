@@ -2,6 +2,7 @@ package settings
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -306,7 +307,6 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o Stac
 }
 
 type disclosureLocal struct {
-	trigger      ui.Handle
 	fallbackOpen bool
 }
 
@@ -318,6 +318,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	local := ui.Local(root, "settings-disclosure", func() disclosureLocal { return disclosureLocal{} })
+	triggerHandle := handlepool.Local(c, root, "triggerHandle-handle")
 	if expanded == nil {
 		expanded = &local.fallbackOpen
 	}
@@ -389,7 +390,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 					progress = 0
 				}
 			}
-			trigger := parts.Trigger.Bind(&local.trigger).
+			trigger := parts.Trigger.Bind(triggerHandle).
 				FillWidth().MinWidth(0).Column().AlignItems(ui.Stretch).
 				Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(4).
 				FocusRingOffset(-max(t.FocusRingWidth, 2) - 2).
@@ -488,7 +489,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 			Disabled(closed || o.Disabled).DimDisabled(!closed && o.Disabled).AccessHidden(closed).
 			Hidden(content == nil || (closed && progress == 0))
 		if closed && clip.FocusWithin() {
-			local.trigger.Focus(c)
+			triggerHandle.Focus(c)
 		}
 		// Keep the hidden subtree mounted so editors retain native undo and selection.
 		var inner ui.Element

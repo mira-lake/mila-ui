@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -192,7 +193,7 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 		}
 		c.Key("body")
 		if spec.bodyAction != nil {
-			handle := ui.Local(chip, "trigger", func() ui.Handle { return ui.Handle{} })
+			handle := handlepool.Local(c, chip, "trigger")
 			body := ui.ButtonBase(c).MinWidth(0).Height(20).Shrink(1).Padding(0, 2).Radius(4).
 				Gap(4).AlignItems(ui.Center).Label(spec.label).Tooltip(spec.tooltip).
 				Cursor(spec.cursor).Bind(handle)
@@ -229,7 +230,7 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 			renderDockIconButton(c, spec.retryLabel, icons.RotateCw(), t.Danger).OnClick(spec.retry)
 		}
 		if spec.remove != nil {
-			handle := ui.Local(chip, "remove-focus", func() ui.Handle { return ui.Handle{} })
+			handle := handlepool.Local(c, chip, "remove-focus")
 			c.Key("remove")
 			renderDockIconButton(c, spec.removeLabel, icons.X(), t.TextMuted).
 				Bind(handle).OnClick(spec.remove)

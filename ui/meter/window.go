@@ -2,6 +2,7 @@ package meter
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -77,8 +78,8 @@ type contextWindowLocal struct {
 	inspection      usageInspection
 	initialized     bool
 	categoriesOpen  bool
-	categoryTrigger ui.Handle
-	categoryPanel   ui.Handle
+	categoryTrigger *ui.Handle
+	categoryPanel   *ui.Handle
 	from, target    contextWindowMetrics
 	fromColors      [contextWindowCells]ui.Color
 	cells           [contextWindowCells]contextWindowCell
@@ -99,7 +100,12 @@ type contextWindowLocal struct {
 // that model. No content is read, removed, summarized or persisted by this view.
 func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
-	s := ui.Local(root, "context-window", func() contextWindowLocal { return contextWindowLocal{} })
+	s := ui.Local(root, "context-window", func() contextWindowLocal {
+		return contextWindowLocal{
+			categoryTrigger: handlepool.Local(c, root, "category-trigger-handle"),
+			categoryPanel:   handlepool.Local(c, root, "category-panel-handle"),
+		}
+	})
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	rows, items, notices := contextUsageDataFor(c, v, o.Usage, "windowMismatch", "windowOver")
 	if o.ReserveLabel != "" {

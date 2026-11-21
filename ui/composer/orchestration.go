@@ -1206,8 +1206,8 @@ func renderOrchHoverPreviewOverlay(
 	reduced bool,
 ) {
 	t := c.Theme()
-	ui.Overlay(c.Key("orch-hover-preview"), func() {
-		c.Key("orch-hover-preview-panel")
+	ui.Overlay(c, func() {
+		c.Key(pv)
 		borderCol := t.Border.Alpha(.82)
 		if theme.ModeOf(t) == theme.AppearanceBlack {
 			borderCol = theme.FloatingBorderColor(t)

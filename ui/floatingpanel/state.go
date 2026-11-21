@@ -61,6 +61,7 @@ type Change struct {
 // responses from closed, reopened, switched, or externally updated sessions are
 // safely discarded.
 type DraftToken struct {
+	owner      *State
 	id         string
 	revision   uint64
 	generation uint64
@@ -69,7 +70,7 @@ type DraftToken struct {
 // Valid reports whether the token identifies an active editing session captured
 // from an open TextPanel with a nonempty Source ID.
 func (t DraftToken) Valid() bool {
-	return t.id != "" && t.generation != 0
+	return t.owner != nil && t.id != "" && t.generation != 0
 }
 
 // State holds caller-retained presentation, anchor, draft, scroll, and focus
@@ -225,6 +226,7 @@ func (s *State) DraftToken() DraftToken {
 		return DraftToken{}
 	}
 	return DraftToken{
+		owner:      s,
 		id:         s.source.ID,
 		revision:   s.source.Revision,
 		generation: s.openGeneration,
@@ -255,14 +257,14 @@ func (s *State) ReplaceDraft(id, text string) bool {
 
 // ReplaceDraftForToken updates the current draft only when the panel is still
 // in the exact open editing session captured by token (matching open
-// generation, Source ID, and Source Revision). Call on the UI thread (for
+// panel instance, open generation, Source ID, and Source Revision). Call on the UI thread (for
 // background goroutines, dispatch through Window.Update). Returns true when the
 // replacement was applied.
 func (s *State) ReplaceDraftForToken(token DraftToken, text string) bool {
 	if s == nil || !s.open || !s.hasSource || !token.Valid() {
 		return false
 	}
-	if s.openGeneration != token.generation || s.source.ID != token.id || s.source.Revision != token.revision {
+	if s != token.owner || s.openGeneration != token.generation || s.source.ID != token.id || s.source.Revision != token.revision {
 		return false
 	}
 	s.draft = text

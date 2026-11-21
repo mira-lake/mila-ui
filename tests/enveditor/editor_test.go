@@ -1,10 +1,13 @@
 package enveditor_test
 
 import (
+	"fmt"
+	"reflect"
+	"testing"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
 )
 
 type fixture struct {
@@ -312,5 +315,32 @@ func TestRejectedRemovalKeepsActionFocus(t *testing.T) {
 	click(t, tt, "Remove: Variable name 2")
 	if len(f.values) != 2 || !tt.Focused("Remove: Variable name 2") {
 		t.Fatal("a rejected removal moved focus away from its action")
+	}
+}
+
+func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
+	var state enveditor.State
+	var rows []enveditor.Variable
+	setRow := func(id string) { rows = []enveditor.Variable{{ID: id, Key: id, Value: "value"}} }
+	setRow("Initial row")
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		enveditor.Editor(c, &state, rows, enveditor.Options{})
+		// MyGo registers native focus handles for the lifetime of the window.
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 480)
+	tt.SetLocale("en")
+	want := registered
+	for i := range 10 {
+		id := fmt.Sprintf("Replacement %d", i)
+		setRow(id)
+		tt.Frame()
+		field, ok := tt.AccessByRole(ui.RoleTextField, "Variable name 1")
+		if !ok || field.Value != id {
+			t.Fatalf("replacement %q did not render", id)
+		}
+		if registered != want {
+			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		}
 	}
 }

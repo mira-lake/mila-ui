@@ -8,7 +8,9 @@ import (
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	sharedi18n "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -444,6 +446,9 @@ func (s *DateReelState) halt() {
 	if anyDragging && !s.dragOriginDraft.IsZero() {
 		s.draft = s.dragOriginDraft
 	}
+	for i := range s.handles {
+		s.handles[i].CancelFocus()
+	}
 	s.pendingSpeak = false
 }
 
@@ -467,10 +472,6 @@ func (s *DateReelState) seedFrom(value, refNow time.Time, step int, layout DateR
 // or choosing a quick-pick preset modifies only s.Draft(); *value is written
 // and OnConfirm is called only when Confirm is explicitly activated.
 func DateReel(c *ui.Context, s *DateReelState, value *time.Time, o DateReelOptions) ui.Element {
-	if s == nil {
-		var local DateReelState
-		s = &local
-	}
 	var fallback time.Time
 	if value == nil {
 		value = &fallback
@@ -511,7 +512,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 		}
 	} else if !s.wasOpen {
 		reqFocus := s.reel.requestFocus
-		s.reel = DateReelState{requestFocus: reqFocus}
+		s.reel = DateReelState{handles: s.reel.handles, requestFocus: reqFocus}
 		s.reel.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
 		s.reel.observed = *value
 		s.reel.hasObserved = true
@@ -574,7 +575,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			}
 			anchor.OnClick(func() {
 				if !s.Open {
-					s.reel = DateReelState{requestFocus: true}
+					s.reel = DateReelState{handles: s.reel.handles, requestFocus: true}
 					s.reel.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
 					s.reel.observed = *value
 					s.reel.hasObserved = true
@@ -606,7 +607,10 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			}
 		})
 
-		ui.PopoverBase(c, anchor, &s.Open, func(panel ui.Element) {
+		if !s.Open {
+			return
+		}
+		ui.PopoverBase(c.Key(overlay.AnchorKey(anchor.ID())), anchor, &s.Open, func(panel ui.Element) {
 			vw, vh := c.Size()
 			targetW := float32(480)
 			if o.Layout == DateReelTime {
@@ -657,7 +661,31 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 	return anchor
 }
 
+type localReel struct {
+	state DateReelState
+	pool  *handlepool.Pool
+}
+
+// Close returns the columns of an inline reel with locally owned state.
+func (r *localReel) Close() error {
+	for _, handle := range r.state.handles {
+		r.pool.Put(handle)
+	}
+	return nil
+}
+
 func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelOptions, inPopover bool, fixedWidth *float32) ui.Element {
+	root := ui.Column(c)
+	if s == nil {
+		local := ui.Local(root, "date-reel-state", func() localReel {
+			r := localReel{pool: handlepool.For(c)}
+			for i := range r.state.handles {
+				r.state.handles[i] = r.pool.Take()
+			}
+			return r
+		})
+		s = &local.state
+	}
 	if o.Layout == DateReelTime {
 		o.Constraints = DateConstraints{}
 	}
@@ -787,8 +815,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		}
 	}
 
-	root := ui.Column(c).
-		Role(ui.RoleGroup).
+	root.Role(ui.RoleGroup).
 		Label(groupLabel).
 		Disabled(o.Disabled).
 		FillWidth().

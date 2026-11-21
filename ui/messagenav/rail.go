@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -218,17 +219,11 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	}
 	s.hoveredID = hoveredEntry.ID
 	now := c.Now()
-	key := railPreviewKey(root.ID())
+	key := railPreviewLayerKey(root.ID())
 	if suppressPreview {
 		if s.previewShowing {
 			s.previewShowing = false
 			s.lastPreviewAt = now
-		}
-		if !s.lastPreviewAt.IsZero() && now.Sub(s.lastPreviewAt) <= previewExitTime {
-			// Retire any native exit copy immediately when the directory opens.
-			ui.Overlay(c, func() {
-				ui.Column(c.Key(key)).Absolute().Hidden(true).Transition(ui.ElementTransition{})
-			})
 		}
 		s.hoverSince = time.Time{}
 		return root
@@ -252,78 +247,79 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	if previewAnchor.Valid() {
 		s.previewShowing = true
 		s.lastPreviewAt = now
-		if railPreview(c, key, previewAnchor, previewEntry, o.ActiveID, reduced) {
-			s.preview = false
-			s.dismissedHover = hoveredEntry.ID
-		}
 	} else if s.previewShowing {
 		s.previewShowing = false
 		s.lastPreviewAt = now
 	}
+	if previewAnchor.Valid() || !reduced && !s.lastPreviewAt.IsZero() && now.Sub(s.lastPreviewAt) <= previewExitTime {
+		overlay.Owner(c, key).Children(func() {
+			if previewAnchor.Valid() && railPreview(c, previewAnchor, previewEntry, o.ActiveID, reduced) {
+				s.preview = false
+				s.dismissedHover = hoveredEntry.ID
+			}
+		})
+	}
 	return root
 }
 
-type railPreviewKey uint64
+type railPreviewLayerKey uint64
 
-func railPreview(c *ui.Context, key railPreviewKey, anchor ui.Element, entry Entry, activeID string, reduced bool) (dismissed bool) {
+func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string, reduced bool) bool {
 	const edge, gap = 12, 8
-	ui.Overlay(c, func() {
-		tip := ui.Column(c.Key(key)).Absolute().IgnoreInput(true).Role(ui.RoleTooltip)
-		w, h := c.Size()
-		bounds := anchor.Bounds()
-		width := min(288, max(80, w-80))
-		side := max(bounds.X, w-bounds.X-bounds.W) - edge - gap
-		if side >= 80 || width <= side {
-			tip.AttachTo(anchor, ui.AnchorEnd, ui.AnchorStart).MarginStart(gap)
-			width = min(width, side)
-		} else {
-			tip.AttachTo(anchor, ui.AnchorStart, ui.AnchorStart)
-			width = min(width, max(1, w-2*edge))
+	tip := ui.Column(c.Key("preview")).Absolute().IgnoreInput(true).Role(ui.RoleTooltip)
+	w, h := c.Size()
+	bounds := anchor.Bounds()
+	width := min(288, max(80, w-80))
+	side := max(bounds.X, w-bounds.X-bounds.W) - edge - gap
+	if side >= 80 || width <= side {
+		tip.AttachTo(anchor, ui.AnchorEnd, ui.AnchorStart).MarginStart(gap)
+		width = min(width, side)
+	} else {
+		tip.AttachTo(anchor, ui.AnchorStart, ui.AnchorStart)
+		width = min(width, max(1, w-2*edge))
+	}
+	tip.AttachEdgeMargin(edge).AttachedOrigin().Width(width).MaxHeight(max(1, h-2*edge)).
+		Padding(10, 13).Gap(5).Clip()
+	styleFloatingCard(c, tip, true)
+	transition := ui.ElementTransition{
+		Position:     true,
+		Animation:    &previewAnim,
+		ExitDuration: previewExitTime,
+		ExitEase:     ui.EaseIn,
+		Enter:        &ui.Motion{Opacity: 0, X: -6, Scale: .965, Flip: true},
+		Exit:         &ui.Motion{Opacity: 0, X: -4, Scale: .985, Flip: true},
+	}
+	if reduced {
+		transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
+	} else if height := tip.LayoutBounds().H; height > 0 {
+		// Anchored layout restores the final attachment after native position
+		// transitions. Move the card in the paint pose, around that attachment.
+		y := max(edge, min(bounds.Y+(bounds.H-height)/2, h-height-edge))
+		tip.Top(-y).AnimatePose(ui.Pose{Y: y}, previewAnim)
+	}
+	tip.Transition(transition)
+	t := c.Theme()
+	tip.Children(func() {
+		if entry.Meta != "" {
+			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+				metaColor := t.TextMuted
+				metaWeight := 400
+				if entry.Kind == Chapter {
+					metaColor = theme.EmphasisColor(c, ui.Color{})
+					ui.Box(c).Size(5, 5).Radius(1.5).Background(metaColor).Shrink(0)
+					metaWeight = 500
+				} else if entry.ID == activeID {
+					ui.Box(c).Size(4, 4).Radius(2).Background(t.Text.Alpha(.72)).Shrink(0)
+				}
+				ui.Text(c, entry.Meta).FontSize(11).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+			})
 		}
-		tip.AttachEdgeMargin(edge).AttachedOrigin().Width(width).MaxHeight(max(1, h-2*edge)).
-			Padding(10, 13).Gap(5).Clip()
-		styleFloatingCard(c, tip, true)
-		transition := ui.ElementTransition{
-			Position:     true,
-			Animation:    &previewAnim,
-			ExitDuration: previewExitTime,
-			ExitEase:     ui.EaseIn,
-			Enter:        &ui.Motion{Opacity: 0, X: -6, Scale: .965, Flip: true},
-			Exit:         &ui.Motion{Opacity: 0, X: -4, Scale: .985, Flip: true},
+		ui.Text(c, entry.Label).FontSize(13).FontWeight(600).LineHeight(1.38).TextColor(t.Text).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
+		if entry.Detail != "" {
+			ui.Text(c, entry.Detail).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
 		}
-		if reduced {
-			transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
-		} else if height := tip.LayoutBounds().H; height > 0 {
-			// Anchored layout restores the final attachment after native position
-			// transitions. Move the card in the paint pose, around that attachment.
-			y := max(edge, min(bounds.Y+(bounds.H-height)/2, h-height-edge))
-			tip.Top(-y).AnimatePose(ui.Pose{Y: y}, previewAnim)
-		}
-		tip.Transition(transition)
-		t := c.Theme()
-		tip.Children(func() {
-			if entry.Meta != "" {
-				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-					metaColor := t.TextMuted
-					metaWeight := 400
-					if entry.Kind == Chapter {
-						metaColor = theme.EmphasisColor(c, ui.Color{})
-						ui.Box(c).Size(5, 5).Radius(1.5).Background(metaColor).Shrink(0)
-						metaWeight = 500
-					} else if entry.ID == activeID {
-						ui.Box(c).Size(4, 4).Radius(2).Background(t.Text.Alpha(.72)).Shrink(0)
-					}
-					ui.Text(c, entry.Meta).FontSize(11).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				})
-			}
-			ui.Text(c, entry.Label).FontSize(13).FontWeight(600).LineHeight(1.38).TextColor(t.Text).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
-			if entry.Detail != "" {
-				ui.Text(c, entry.Detail).FontSize(12).LineHeight(1.5).TextColor(t.TextMuted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
-			}
-		})
-		dismissed = tip.OverlayShortcut(0, ui.KeyEscape)
 	})
-	return dismissed
+	return tip.OverlayShortcut(0, ui.KeyEscape)
 }
 
 func styleFloatingCard(c *ui.Context, panel ui.Element, compact bool) ui.Element {

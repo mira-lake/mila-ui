@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // MaxItems is the explicit capacity of one center; oversized snapshots are rejected.
@@ -56,6 +57,7 @@ type State struct {
 	detailChanging   bool
 	items            []Item
 	rows             map[string]*rowState
+	rowPool          *handlepool.Pool
 	unread, readIDs  []string
 	trigger, filter  ui.Handle
 	markAll, clear   ui.Handle
@@ -93,6 +95,13 @@ func (s *State) SetItems(items []Item) error {
 			unread = append(unread, item.ID)
 		}
 	}
+	if s.rowPool != nil {
+		for id, row := range s.rows {
+			if rows[id] == nil {
+				s.rowPool.Put(row.root)
+			}
+		}
+	}
 	s.items = slices.Clone(items)
 	s.rows = rows
 	s.unread = unread
@@ -104,6 +113,13 @@ func (s *State) SetItems(items []Item) error {
 func (s *State) UnreadCount() int { return len(s.unread) }
 
 func (s *State) resetPresentation() {
+	if s.rowPool != nil {
+		for _, row := range s.rows {
+			s.rowPool.Put(row.root)
+			row.root = ui.Handle{}
+		}
+		s.rowPool = nil
+	}
 	s.Open = false
 	s.wasOpen = false
 	s.detailChanging = false

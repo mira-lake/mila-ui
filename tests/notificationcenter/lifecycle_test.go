@@ -1,6 +1,8 @@
 package notificationcenter_test
 
 import (
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -132,5 +134,75 @@ func TestHiddenWindowClosesCenterWithoutReopening(t *testing.T) {
 	tt.Advance(time.Second)
 	if _, ok := tt.AccessByRole(ui.RolePopup, "Notifications"); s.Open || ok || tt.FramePending() {
 		t.Fatal("shown window reopened the panel or retained animation work")
+	}
+}
+
+func TestNotificationRowsReuseHandlesAcrossItemTurnover(t *testing.T) {
+	s := notificationcenter.State{Open: true}
+	setItems := func(revision int) {
+		t.Helper()
+		items := make([]notificationcenter.Item, 3)
+		for i := range items {
+			title := fmt.Sprintf("Update %d-%d", revision, i)
+			items[i] = notificationcenter.Item{ID: title, Title: title}
+		}
+		if err := s.SetItems(items); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setItems(0)
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		notificationcenter.Center(c.Key("inbox"), &s, notificationcenter.Options{ReduceMotion: true})
+		// Audit the pinned SDK's window focus registry without accessing
+		// notificationcenter's private state or depending on row slot order.
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 720)
+	tt.Frame()
+	want := registered
+	for i := 1; i <= 20; i++ {
+		setItems(i)
+		tt.Frame()
+		if !tt.HasText(fmt.Sprintf("Update %d-2", i)) {
+			t.Fatalf("replacement snapshot %d did not render", i)
+		}
+		if registered != want {
+			t.Fatalf("snapshot %d registered %d handles, want %d", i, registered, want)
+		}
+	}
+	s.Open = false
+	tt.Frame()
+	setItems(21)
+	s.Open = true
+	tt.Frame()
+	if registered != want || !tt.HasText("Update 21-2") {
+		t.Fatalf("reopen after turnover registered %d handles, want %d", registered, want)
+	}
+}
+
+func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
+	first := notificationcenter.State{Open: true}
+	next := notificationcenter.State{Open: true}
+	owner := &first
+	mounted := true
+	var triggerID uint64
+	tt := ui.NewTester(func(c *ui.Context) {
+		if mounted {
+			triggerID = notificationcenter.Center(c.Key("trigger"), owner, notificationcenter.Options{ReduceMotion: true}).ID()
+		}
+	}, 640, 480)
+	firstID := triggerID
+	owner = &next
+	tt.Frame()
+	if firstID == 0 || triggerID != firstID || !next.Open {
+		t.Fatal("replacement did not mount open at the original trigger identity")
+	}
+	if first.Open {
+		t.Error("the replaced owner stayed open")
+	}
+	mounted = false
+	tt.Frame()
+	if next.Open {
+		t.Fatal("the replacement owner stayed open after unmount")
 	}
 }

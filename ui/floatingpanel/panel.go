@@ -201,11 +201,14 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		cardBorder = t.Border
 	}
 
-	type fpOverlayKey struct{ gen uint64 }
+	type fpOverlayKey struct {
+		state *State
+		gen   uint64
+	}
 
 	var dlg ui.Element
 	ui.Overlay(c, func() {
-		c.Key(fpOverlayKey{gen: state.openGeneration})
+		c.Key(fpOverlayKey{state: state, gen: state.openGeneration})
 		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		if state.open {
 			dismissed := back.Clicked() || back.OverlayShortcut(0, ui.KeyEscape)

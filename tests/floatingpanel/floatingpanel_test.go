@@ -1148,3 +1148,46 @@ func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) 
 		t.Fatalf("BackdropBlur did not composite scrim tint over blur: blur=%v none=%v", blurBack, noneBack)
 	}
 }
+
+func TestIndependentPanelsCanOpenTogetherAtTheirFirstGeneration(t *testing.T) {
+	var first, second floatingpanel.State
+	first.Open(nil)
+	second.Open(nil)
+	var ids [2]uint64
+	tt := ui.NewTester(func(c *ui.Context) {
+		ids[0] = floatingpanel.Panel(c, &first, floatingpanel.PanelOptions{
+			Title: "First panel", ReduceMotion: true,
+		}, nil, nil).ID()
+		ids[1] = floatingpanel.Panel(c, &second, floatingpanel.PanelOptions{
+			Title: "Second panel", ReduceMotion: true,
+		}, nil, nil).ID()
+	}, 640, 480)
+	if ids[0] == 0 || ids[1] == 0 || ids[0] == ids[1] || !first.IsOpen() || !second.IsOpen() {
+		t.Fatalf("two first-open panels collided: ids %v", ids)
+	}
+	second.Close()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "First panel"); !ok || !first.IsOpen() {
+		t.Fatal("closing the upper panel removed the first panel")
+	}
+}
+
+func TestDraftTokenRejectsAnotherPanelWithSameSourceAndGeneration(t *testing.T) {
+	src := floatingpanel.Source{ID: "shared", Revision: 3, Value: "Initial draft"}
+	var first, second floatingpanel.State
+	first.OpenDraft(nil, src)
+	second.OpenDraft(nil, src)
+	a, b := first.DraftToken(), second.DraftToken()
+	if !a.Valid() || !b.Valid() {
+		t.Fatal("both open editing sessions must issue valid tokens")
+	}
+	if second.ReplaceDraftForToken(a, "Wrong panel") || first.ReplaceDraftForToken(b, "Wrong panel") {
+		t.Fatal("a panel accepted a token from another instance")
+	}
+	if first.Draft() != src.Value || second.Draft() != src.Value {
+		t.Fatal("a foreign token changed an editing session")
+	}
+	if !first.ReplaceDraftForToken(a, "First draft") || !second.ReplaceDraftForToken(b, "Second draft") {
+		t.Fatal("a panel rejected its own token")
+	}
+}

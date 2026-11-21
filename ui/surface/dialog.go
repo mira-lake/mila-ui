@@ -39,7 +39,12 @@ func AlertDialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(
 	return dialog(c, open, o, body, actions, scroll, true)
 }
 
+type dialogOverlayKey *bool
+
 func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), scroll *ui.ScrollState, alert bool) ui.Element {
+	if !*open {
+		return ui.Element{}
+	}
 	const dialogRadius float32 = 14
 	w, h := c.Size()
 	width := o.Width
@@ -68,7 +73,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 		shadowY, shadowBlur, shadowSpread, shadowAlpha = 24, 56, -8, 0.56
 	}
 
-	panel := ui.DialogBase(c, open, func(back, panel ui.Element) {
+	panel := ui.DialogBase(c.Key(dialogOverlayKey(open)), open, func(back, panel ui.Element) {
 		if alert {
 			// Catch backdrop presses before DialogBase sees them. Keep its
 			// native Escape dismissal and focus return.

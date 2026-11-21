@@ -861,3 +861,63 @@ func TestRTLFilterNavigationAndTabPriority(t *testing.T) {
 		})
 	}
 }
+
+func TestUnmountDropsPaintedFilterMenus(t *testing.T) {
+	for _, menu := range []struct {
+		name          string
+		style         filter.MenuStyle
+		role, trigger ui.Role
+	}{
+		{"click", filter.ClickMenu, ui.RoleDialog, ui.RoleButton},
+		{"cascade", filter.CascadingMenu, ui.RoleMenu, ui.RoleMenuButton},
+	} {
+		t.Run(menu.name, func(t *testing.T) {
+			var state filter.State
+			mounted := true
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(30).Background(ui.Hex("#ccddee")).Children(func() {
+					if mounted {
+						filter.Editor(c.Key("filter"), &state, nil, fields(), filter.Options{
+							MenuStyle: menu.style, OnChange: func([]filter.Condition) {},
+						})
+					}
+				})
+			}, 960, 480)
+			tt.SetLocale("en")
+			click(t, tt, menu.trigger, "Add filter")
+			popup := access(t, tt, menu.role, "Add filter")
+			x, y := int(popup.Bounds.X+popup.Bounds.W)-12, int(popup.Bounds.Y)+20
+			canvas := tt.Image().RGBAAt(959, y)
+			if tt.Image().RGBAAt(x, y) == canvas {
+				t.Fatal("sample misses the painted filter menu")
+			}
+			mounted = false
+			tt.Frame()
+			if tt.Image().RGBAAt(x, y) != canvas {
+				t.Fatal("unmounted filter left its menu painted")
+			}
+		})
+	}
+}
+
+func TestFilterHostResetReturnsFocusFromMenu(t *testing.T) {
+	var state filter.State
+	var revision uint64
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, nil, fields(), filter.Options{
+			Revision: revision, OnChange: func([]filter.Condition) {},
+		})
+	}, 640, 480)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Add filter")
+	access(t, tt, ui.RoleMenuItem, "Project")
+	if tt.Focused("Add filter") {
+		t.Fatal("menu did not take focus")
+	}
+	revision++
+	tt.Frame()
+	absent(t, tt, ui.RoleMenuItem, "Project")
+	if !tt.Focused("Add filter") {
+		t.Fatal("revision reset lost focus from the closing menu")
+	}
+}

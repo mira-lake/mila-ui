@@ -84,7 +84,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		height = 600
 	}
 	title := text(o.Title, "paletteTitle")
-	panel := ui.DialogBase(c, &s.Open, func(back, panel ui.Element) {
+	panel := ui.DialogBase(c.Key(s), &s.Open, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, .4))
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Column().MinWidth(0).
 			Width(min(width, max(0, w-24))).MaxHeight(min(height, max(0, h-24))).

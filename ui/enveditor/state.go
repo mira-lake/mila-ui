@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // Variable is a host-owned editable row. ID is nonempty, unique within the
@@ -35,7 +36,7 @@ type rowFocus struct {
 	targetID, removedID string
 }
 
-func (s *State) sync(values []Variable) {
+func (s *State) sync(c *ui.Context, values []Variable) {
 	if s.rows == nil {
 		s.rows = map[string]*rowState{}
 	}
@@ -43,20 +44,26 @@ func (s *State) sync(values []Variable) {
 		return
 	}
 	s.resync = false
-	keep := map[string]bool{}
+	pool := handlepool.For(c)
+	keep := make(map[string]bool, len(values))
+	for _, v := range values {
+		keep[v.ID] = true
+	}
+	for id, r := range s.rows {
+		if !keep[id] {
+			pool.Put(r.keyHandle)
+			pool.Put(r.valueHandle)
+			delete(s.rows, id)
+		}
+	}
+	pool = handlepool.For(c)
 	for _, v := range values {
 		r := s.rows[v.ID]
 		if r == nil {
-			r = &rowState{}
+			r = &rowState{keyHandle: pool.Take(), valueHandle: pool.Take()}
 			s.rows[v.ID] = r
 		}
 		r.key, r.value = v.Key, v.Value
-		keep[v.ID] = true
-	}
-	for id := range s.rows {
-		if !keep[id] {
-			delete(s.rows, id)
-		}
 	}
 	s.source = slices.Clone(values)
 }

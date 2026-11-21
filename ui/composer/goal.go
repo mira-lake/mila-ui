@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -32,7 +33,7 @@ const (
 )
 
 // GoalState retains presentation state for one mounted GoalPopover instance.
-// Retain one GoalState per window/session and call Close when unmounting.
+// Retain one GoalState per window/session.
 type GoalState struct {
 	Open    bool
 	trigger ui.Handle
@@ -64,14 +65,6 @@ type GoalOptions struct {
 	OnResume         func()
 	OnCancel         func()
 	OnClear          func()
-}
-
-type goalPopoverMount struct{ state *GoalState }
-
-// Close dismisses the popover when its trigger unmounts.
-func (m *goalPopoverMount) Close() error {
-	m.state.Open = false
-	return nil
 }
 
 // GoalPopover renders a calm, non-spinning status pill and upward control
@@ -159,7 +152,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 	}
 
 	trigger.OnClick(func() { state.Open = !state.Open })
-	ui.Local(trigger, "goal-popover-mount", func() goalPopoverMount { return goalPopoverMount{state} })
+	mount.Bind(c, trigger, "goal-popover-mount", state, (*GoalState).Close)
 	if trigger.IsDisabled() || c.WindowHidden() {
 		state.Open = false
 	}

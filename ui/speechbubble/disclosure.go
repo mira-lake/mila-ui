@@ -4,15 +4,15 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type contentGeometry struct {
-	width, height   float32
-	content, toggle ui.Handle
-	preview         textPreview
+	width, height float32
+	preview       textPreview
 }
 
 // messageContent clips the combined message, including attachment controls.
@@ -21,13 +21,15 @@ type contentGeometry struct {
 func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Color) {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Role(ui.RoleGroup)
 	state := ui.Local(root, "geometry", func() contentGeometry { return contentGeometry{} })
+	contentHandle := handlepool.Local(c, root, "content-handle")
+	toggleHandle := handlepool.Local(c, root, "toggle-handle")
 	root.Children(func() {
 		c.Key("viewport")
 		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Clip()
 		var content ui.Element
 		clip.Children(func() {
 			c.Key("content")
-			content = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceControl).Bind(&state.content)
+			content = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceControl).Bind(contentHandle)
 			content.Children(func() {
 				if o.Content != nil {
 					o.Content()
@@ -108,8 +110,8 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 					p.FillGradient(r, ui.LinearGradient{From: bg.Alpha(0), To: bg, Angle: 180}, 0)
 				})
 			}
-			if state.content.FocusWithin(c) {
-				state.toggle.Focus(c)
+			if contentHandle.FocusWithin(c) {
+				toggleHandle.Focus(c)
 			}
 		}
 		if !overflow {
@@ -134,7 +136,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 			c.Key("toggle")
 			b := ui.ButtonBase(c).Shrink(0).MinWidth(max(moreWidth, lessWidth)+12+5+8).MinHeight(28).Padding(2, 4).Gap(5).
-				AlignItems(ui.Center).Justify(ui.Start).Label(label).Expanded(open).Bind(&state.toggle).Cursor(ui.CursorPointer)
+				AlignItems(ui.Center).Justify(ui.Start).Label(label).Expanded(open).Bind(toggleHandle).Cursor(ui.CursorPointer)
 			ink := c.Theme().TextMuted
 			if b.Pressed() {
 				ink = c.Theme().Text

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -307,8 +308,14 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		return root
 	}
 
-	c.Key(facetMotionKey{s})
-	ui.PopoverBase(c, add, &s.open, func(panel ui.Element) {
+	layer := overlay.Owner(c, facetMotionKey{s})
+	if !s.open {
+		if !addDisabled && layer.FocusWithin() {
+			add.Focus()
+		}
+		return root
+	}
+	buildPanel := func(panel ui.Element) {
 		w, h := c.Size()
 		width := min(float32(248), max(0, w-24))
 		surface.StylePopover(c, panel).Width(width).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachedOrigin().Role(ui.RoleDialog).Label(l.Add).Disabled(o.Disabled)
@@ -498,6 +505,15 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				s.focusList = false
 			}
 		})
+	}
+	layer.Children(func() {
+		panel := ui.Box(c.Key("panel")).Role(ui.RolePopup).
+			AttachTo(add, ui.AnchorBottomStart, ui.AnchorTopStart)
+		_ = panel.Clicked()
+		panel.Children(func() { buildPanel(panel) })
+		if panel.PressedOutside() {
+			s.open = false
+		}
 	})
 	return root
 }

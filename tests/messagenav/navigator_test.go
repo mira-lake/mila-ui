@@ -373,3 +373,57 @@ func BenchmarkNavigatorRebuild(b *testing.B) {
 		}
 	}
 }
+
+func TestNavigatorUnmountClosesReplacementAndRemovesItsPaintedPopup(t *testing.T) {
+	a, b := messagenav.NavigatorState{Open: true}, messagenav.NavigatorState{Open: true}
+	owner := &a
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Background(ui.Hex("#ccddee")).Children(func() {
+			if mounted {
+				messagenav.Navigator(c.Key("navigator"), owner, nil, messagenav.NavigatorOptions{
+					Options: messagenav.Options{Label: "Sources"}, PanelHeight: 200,
+				})
+			}
+		})
+	}, 640, 480)
+	owner = &b
+	tt.Frame()
+	tt.Advance(time.Second)
+	if a.Open || !b.Open {
+		t.Errorf("replacement should close A and leave B open: A=%v B=%v", a.Open, b.Open)
+	}
+	popup, ok := tt.AccessByRole(ui.RolePopup, "Sources")
+	if !ok {
+		t.Fatal("replacement popup did not open")
+	}
+	x, y := int(popup.Bounds.X+popup.Bounds.W)-14, int(popup.Bounds.Y)+20
+	canvas := tt.Image().RGBAAt(639, y)
+	if tt.Image().RGBAAt(x, y) == canvas {
+		t.Fatal("sample misses the painted directory")
+	}
+	mounted = false
+	tt.Frame()
+	if b.Open || tt.Image().RGBAAt(x, y) != canvas {
+		t.Fatalf("after unmount: state open=%v, directory painted=%v", b.Open, tt.Image().RGBAAt(x, y) != canvas)
+	}
+}
+
+func TestNavigatorHostCloseReturnsFocusFromDirectory(t *testing.T) {
+	var state messagenav.NavigatorState
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Navigator(c, &state, nil, messagenav.NavigatorOptions{})
+	}, 640, 480)
+	tt.SetLocale("en")
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	if !state.Open || !tt.Focused("Search conversation") {
+		t.Fatal("directory did not take focus")
+	}
+	state.Open = false
+	tt.Frame()
+	if !tt.Focused("Open turn directory") {
+		t.Fatal("closing the directory left focus on its exit copy")
+	}
+}

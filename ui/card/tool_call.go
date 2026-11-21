@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
@@ -142,7 +143,6 @@ type toolCallChevronState struct {
 }
 
 type toolCallLocal struct {
-	trigger     ui.Handle
 	initialized bool
 }
 
@@ -327,6 +327,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		detailBg = t.Background
 	}
 	local := ui.Local(root, "tool-call-local", func() toolCallLocal { return toolCallLocal{} })
+	trigger := handlepool.Local(c, root, "trigger-handle")
 	animateDetail := local.initialized && !c.Preferences().ReduceMotion && !c.WindowHidden() && c.WindowActive()
 	local.initialized = true
 	return root.Children(func() {
@@ -336,7 +337,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		}
 		head := toolCallHeader(c.Key("head"), disclosure, o, -1, "", nil, toolHeadCall)
 		if disclosure != nil {
-			head.Bind(&local.trigger)
+			head.Bind(trigger)
 		}
 
 		if o.Detail != nil {
@@ -360,7 +361,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 					body.Children(o.Detail)
 				})
 				if disclosure != nil {
-					c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; local.trigger.Focus(c) })
+					c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; trigger.Focus(c) })
 				}
 			}
 		}

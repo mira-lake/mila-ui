@@ -2,6 +2,7 @@ package sidebar
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,9 +28,28 @@ type guideRow struct {
 	group, current       bool
 }
 
-// The SDK retains bound handles until the window closes. A pool at the
-// window root reuses geometry slots across disclosure and sidebar remounts.
-type guideHandlePoolKey uint64
+// Guide rows reuse ordinal geometry slots as branches expand and collapse.
+type guideHandles struct {
+	pool  *handlepool.Pool
+	slots []*ui.Handle
+}
+
+func (h *guideHandles) slot(c *ui.Context, index int) *ui.Handle {
+	if index == len(h.slots) {
+		handle := handlepool.For(c).Take()
+		h.slots = append(h.slots, &handle)
+	}
+	return h.slots[index]
+}
+
+// Close returns the geometry slots when the sidebar unmounts.
+func (h *guideHandles) Close() error {
+	for _, handle := range h.slots {
+		h.pool.Put(*handle)
+	}
+	h.slots = nil
+	return nil
+}
 
 func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive bool) ui.Color {
 	t := c.Theme()

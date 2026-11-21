@@ -18,7 +18,9 @@ func cascadingPopup(c *ui.Context, pal filterPalette, m ui.MenuParts, toolbar ui
 		_, h := c.Size()
 		surface.StylePopover(c, panel).Width(width).MaxHeight(min(float32(320), h*.55)).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachEdgeMargin(12).FocusRing(false)
 		if !c.Preferences().ReduceMotion {
-			panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, ExitDuration: 80 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, Scale: .98}, Exit: &ui.Motion{Opacity: 0, Scale: .98}}).AttachedOrigin()
+			// Native menu panels own their keyboard and pointer hierarchy at
+			// the overlay root. Keep the entrance without an unowned exit copy.
+			panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, Scale: .98}}).AttachedOrigin()
 		}
 	}
 	header := func(text string) {

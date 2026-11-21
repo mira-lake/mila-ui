@@ -5,6 +5,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -25,16 +27,11 @@ type NavigatorState struct {
 	history                       []Entry
 }
 
-type navigatorMount struct{ state *NavigatorState }
-
-// Close dismisses the panel when its original trigger unmounts.
-func (m *navigatorMount) Close() error {
-	s := m.state
+func (s *NavigatorState) retire() {
 	s.Open, s.wasOpen, s.returnFocus = false, false, false
 	s.history = nil
 	s.Rail.resetPreview()
 	s.Directory.directory = directoryProjection{}
-	return nil
 }
 
 // NavigatorOptions configures the compact conversation navigator. TotalTurns
@@ -73,7 +70,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	}
 	t := c.Theme()
 	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(gap).AlignItems(ui.Start).Role(ui.RoleNavigation).Label(label)
-	ui.Local(root, "navigator-mount", func() navigatorMount { return navigatorMount{s} })
+	mount.Bind(c, root, "navigator-mount", s, (*NavigatorState).retire)
 	dismiss := func() {
 		s.Open = false
 		s.returnFocus = true
@@ -112,8 +109,9 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		}
 		rail(c.Key("rail"), &s.Rail, shown, railOptions, s.Open, dismissFromRail)
 	})
+	layer := overlay.Owner(c, directoryOverlayKey(root.ID()))
 	if !s.Open {
-		if s.returnFocus {
+		if s.returnFocus || (s.wasOpen && !c.WindowHidden() && layer.FocusWithin()) {
 			s.trigger.Focus(c)
 			s.returnFocus = false
 		}
@@ -133,10 +131,10 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	}
 	width = min(width, max(1, w-24))
 	height = min(height, max(1, h-24))
-	ui.Overlay(c, func() {
+	layer.Children(func() {
 		// PopoverBase always dismisses outside presses. The same native overlay,
 		// anchor and dismissal primitives let a pinned directory remain nonmodal.
-		panel := ui.Column(c.Key(directoryOverlayKey(root.ID()))).Width(width).Height(height).MinWidth(0).Padding(0).Gap(0).Role(ui.RolePopup).Label(label).AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart).MarginStart(10).AttachEdgeMargin(12).AttachedOrigin().Clip().OnClick(func() {})
+		panel := ui.Column(c.Key("panel")).Width(width).Height(height).MinWidth(0).Padding(0).Gap(0).Role(ui.RolePopup).Label(label).AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart).MarginStart(10).AttachEdgeMargin(12).AttachedOrigin().Clip().OnClick(func() {})
 		bounds := anchor.Bounds()
 		if bounds.X+bounds.W+10+width > w-12 && bounds.X-10-width < 12 {
 			// Native placement flips beside an anchor but only slides along it.

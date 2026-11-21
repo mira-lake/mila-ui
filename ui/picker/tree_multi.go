@@ -175,7 +175,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			}
 		} else {
 			part := tree.Item(open)
-			row = part.Row.Bind(&ns.handle)
+			row = ns.bind(c, part.Row)
 			children = func(fn func()) { part.Group(fn) }
 		}
 		targets := treeMultiTargets(n, cascade, blocked)

@@ -706,3 +706,46 @@ func TestDirectoryRefreshesMatchesAfterInPlaceSourceEdit(t *testing.T) {
 		t.Fatalf("updated numeric result chose %q, click error %v", chosen, err)
 	}
 }
+
+func TestRailUnmountImmediatelyRemovesPaintedPreview(t *testing.T) {
+	var state messagenav.State
+	entries := []messagenav.Entry{{ID: "a", Label: "First source", Detail: "Original preview detail"}}
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Background(ui.Hex("#ccddee")).Children(func() {
+			if mounted {
+				messagenav.Rail(c.Key("rail"), &state, entries, messagenav.Options{})
+			}
+		})
+	}, 640, 480)
+	open := func() {
+		t.Helper()
+		row, ok := tt.Find("First source")
+		if !ok {
+			t.Fatal("rail source missing")
+		}
+		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		tt.Advance(400 * time.Millisecond)
+	}
+	open()
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok {
+		t.Fatal("rail preview did not open")
+	}
+	x, y := int(tip.Bounds.X+tip.Bounds.W)-14, int(tip.Bounds.Y)+12
+	canvas := tt.Image().RGBAAt(639, y)
+	if tt.Image().RGBAAt(x, y) == canvas {
+		t.Fatal("sample misses the painted preview")
+	}
+	tt.Move(639, 479)
+	if tt.Image().RGBAAt(x, y) == canvas {
+		t.Fatal("ordinary pointer exit lost its animation")
+	}
+	tt.Advance(time.Second)
+	open()
+	mounted = false
+	tt.Frame()
+	if got := tt.Image().RGBAAt(x, y); got != canvas {
+		t.Fatalf("unmounted rail left its exit preview painted: got %v, want %v", got, canvas)
+	}
+}

@@ -75,7 +75,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 						// The historical quote is information, not a disabled action.
 						quote = ui.Column(c.Key("quote")).Role(ui.RoleGroup).Label(i18n.Text(c, "annotationQuote", nil))
 					}
-					quote.Grow(1).MinWidth(0).Padding(2, 0).Radius(4).Description(note.Quote).Bind(&note.card).Children(func() {
+					s.bindNote(c, quote, &note.card).Grow(1).MinWidth(0).Padding(2, 0).Radius(4).Description(note.Quote).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 							ui.Text(c, note.number).FontSize(13).LineHeight(1.5).TextColor(theme.EmphasisColor(c, ui.Color{})).Shrink(0)
 							preview := note.Quote
@@ -113,7 +113,8 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 				editing := s.editing == note.ID && !o.ReadOnly
 				// Keep the native editor mounted while reading so focus, selection
 				// and undo belong to this stable note rather than its list index.
-				input := textarea.TextArea(c.Key("comment"), &note.Comment, textarea.TextAreaOptions{Label: note.label, ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5}).Bind(&note.editor).Hidden(!editing)
+				input := textarea.TextArea(c.Key("comment"), &note.Comment, textarea.TextAreaOptions{Label: note.label, ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5}).Hidden(!editing)
+				s.bindNote(c, input, &note.editor)
 				composing := inputComposing(input)
 				done := func() {
 					if !composing {
@@ -132,7 +133,8 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 					if o.ReadOnly {
 						ui.Text(c, comment).FontSize(14).LineHeight(1.5).Selectable()
 					} else {
-						reading := ui.ButtonBase(c.Key("read-comment")).FillWidth().MinWidth(0).Padding(4, 0).Radius(4).Label(note.label).Description(comment).Tooltip(i18n.Text(c, "annotationEdit", nil)).Bind(&note.reading).Children(func() {
+						reading := ui.ButtonBase(c.Key("read-comment")).FillWidth().MinWidth(0).Padding(4, 0).Radius(4).Label(note.label).Description(comment).Tooltip(i18n.Text(c, "annotationEdit", nil))
+						s.bindNote(c, reading, &note.reading).Children(func() {
 							ui.Text(c, comment).FillWidth().FontSize(14).LineHeight(1.5)
 						}).OnClick(func() { s.editing, s.selected = note.ID, note.ID; note.editor.Focus(c) })
 						styleReviewAction(c, reading)

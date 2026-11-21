@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -192,13 +193,11 @@ const coldExitDuration = 110 * time.Millisecond
 
 // The native exit copy lives under this layer only while its trigger is mounted.
 func previewLayer(c *ui.Context, st *cardLocal, build func()) {
-	ui.Overlay(c, func() {
-		layer := ui.Box(c.Key(previewLayerKey(st.token))).Absolute().Fill().PassThrough()
-		// An animating trigger can keep its locals until its exit copy disappears.
-		// This separate layer releases the same owner as soon as it unmounts.
-		ui.Local(layer, "owner", func() *cardLocal { return st })
-		layer.Children(build)
-	})
+	layer := overlay.Owner(c, previewLayerKey(st.token))
+	// An animating trigger can keep its locals until its exit copy disappears.
+	// This separate layer releases the same owner as soon as it unmounts.
+	ui.Local(layer, "owner", func() *cardLocal { return st })
+	layer.Children(build)
 }
 
 var enterBezier = ui.CubicBezier(0.22, 1, 0.36, 1)

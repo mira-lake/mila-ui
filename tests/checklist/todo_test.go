@@ -379,3 +379,30 @@ func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 		save("todo-popover-5-light", false, true, five)
 	}
 }
+
+func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
+	first := checklist.TodoState{Open: true}
+	next := checklist.TodoState{Open: true}
+	owner := &first
+	mounted := true
+	var triggerID uint64
+	tt := ui.NewTester(func(c *ui.Context) {
+		if mounted {
+			triggerID = checklist.TodoPopover(c.Key("trigger"), owner, checklist.TodoOptions{ReduceMotion: true}).ID()
+		}
+	}, 640, 480)
+	firstID := triggerID
+	owner = &next
+	tt.Frame()
+	if firstID == 0 || triggerID != firstID || !next.Open {
+		t.Fatal("replacement did not mount open at the original trigger identity")
+	}
+	if first.Open {
+		t.Error("the replaced owner stayed open")
+	}
+	mounted = false
+	tt.Frame()
+	if next.Open {
+		t.Fatal("the replacement owner stayed open after unmount")
+	}
+}

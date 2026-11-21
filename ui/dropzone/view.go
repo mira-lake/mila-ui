@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -81,6 +82,7 @@ type rowHandles struct {
 }
 
 type viewLocal struct {
+	pool            *handlepool.Pool
 	root            ui.Handle
 	zone            ui.Handle
 	trigger         ui.Handle
@@ -91,6 +93,19 @@ type viewLocal struct {
 	focusInside     bool
 	pointerNorm     [2]float32
 	seenAnnounceSeq uint64
+}
+
+// Close returns view and row handles when the dropzone unmounts.
+func (l *viewLocal) Close() error {
+	for _, row := range l.rows {
+		l.pool.Put(row.retry)
+		l.pool.Put(row.remove)
+	}
+	l.pool.Put(l.root)
+	l.pool.Put(l.zone)
+	l.pool.Put(l.trigger)
+	l.pool.Put(l.list)
+	return nil
 }
 
 const (
@@ -182,7 +197,13 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleGroup).Label(label).Disabled(o.Disabled)
 	local := ui.Local(root, "dropzone-local", func() viewLocal {
+		p := handlepool.For(c)
 		return viewLocal{
+			pool:        p,
+			root:        p.Take(),
+			zone:        p.Take(),
+			trigger:     p.Take(),
+			list:        p.Take(),
 			rows:        make(map[string]*rowHandles),
 			pointerNorm: [2]float32{0.5, 0.35},
 		}
@@ -203,13 +224,15 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	rowsInside := inside && len(s.items) > 0
 
 	// Prune stale row handle entries for items no longer in s.items.
-	if len(local.rows) > len(s.items) {
+	if len(local.rows) > 0 {
 		activeIDs := make(map[string]bool, len(s.items))
 		for _, it := range s.items {
 			activeIDs[it.ID] = true
 		}
-		for id := range local.rows {
+		for id, row := range local.rows {
 			if !activeIDs[id] {
+				local.pool.Put(row.retry)
+				local.pool.Put(row.remove)
 				delete(local.rows, id)
 			}
 		}
@@ -942,6 +965,9 @@ func renderFileRow(
 					if !o.Disabled && rb.Hovered() {
 						rb.Background(t.SurfaceHover).BorderColor(t.TextMuted)
 					}
+					if rh.retry == (ui.Handle{}) {
+						rh.retry = handlepool.For(c).Take()
+					}
 					rb.Bind(&rh.retry).OnClick(doRetry)
 					rb.Children(func() {
 						ui.Icon(c, icons.RotateCw()).Size(14, 14).TextColor(t.Text).Shrink(0).AccessHidden(true)
@@ -963,6 +989,9 @@ func renderFileRow(
 				if !o.Disabled && xb.Hovered() {
 					xb.Background(t.SurfaceHover)
 					xColor = t.Text
+				}
+				if rh.remove == (ui.Handle{}) {
+					rh.remove = handlepool.For(c).Take()
 				}
 				xb.Bind(&rh.remove).OnClick(doRemove)
 				xb.Children(func() {

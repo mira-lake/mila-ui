@@ -38,7 +38,7 @@ type Options struct {
 // synchronized, leaving unrelated selection, composition and undo intact.
 // Returned layout is valid only during this build.
 func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
-	s.sync(values)
+	s.sync(c, values)
 	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
 	if s.pendingImport != nil {
 		adopted := slices.Equal(values, s.pendingImport)

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -208,19 +209,18 @@ func metricsFor(size Size) recorderMetrics {
 }
 
 type recorderMotion struct {
-	phase                 Phase
-	scope, anchor, cancel ui.Handle
-	exitPhase             Phase
-	exitElapsed           time.Duration
-	exitSamples           [waveformBars]float32
-	exitCount             int
-	processingAt          time.Time
-	hovered, suppressTip  bool
-	slideRight, slideSet  bool
-	boundsSet             bool
-	windowWidth           float32
-	slideLeft, slideEnd   float32
-	slot                  float32
+	phase                Phase
+	exitPhase            Phase
+	exitElapsed          time.Duration
+	exitSamples          [waveformBars]float32
+	exitCount            int
+	processingAt         time.Time
+	hovered, suppressTip bool
+	slideRight, slideSet bool
+	boundsSet            bool
+	windowWidth          float32
+	slideLeft, slideEnd  float32
+	slot                 float32
 }
 
 // Recorder renders a microphone that expands into a recording capsule.
@@ -258,9 +258,12 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).
 		Label(recorderLabel(c, o.Label, "recorderLabel")).Disabled(o.Disabled).Busy(phase == Processing)
 	m := ui.Local(root, "recorder-motion", func() recorderMotion { return recorderMotion{} })
-	root.Bind(&m.scope)
+	scopeHandle := handlepool.Local(c, root, "recorder-scope-handle")
+	anchorHandle := handlepool.Local(c, root, "recorder-anchor-handle")
+	cancelHandle := handlepool.Local(c, root, "recorder-cancel-handle")
+	root.Bind(scopeHandle)
 	phaseChanged := phase != m.phase
-	moveFocus := phaseChanged && m.scope.FocusWithin(c)
+	moveFocus := phaseChanged && scopeHandle.FocusWithin(c)
 	if phase == Processing && m.phase != Processing {
 		m.processingAt = c.Now()
 	}
@@ -364,9 +367,9 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 				strip.Children(func() {
 					cancel := func() {
 						c.Key("cancel")
-						b := recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced, metrics).Bind(&m.cancel)
-						if moveFocus && (m.phase == Idle || phase == Processing) && !b.IsDisabled() && !m.cancel.Focused(c) {
-							m.cancel.Focus(c)
+						b := recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced, metrics).Bind(cancelHandle)
+						if moveFocus && (m.phase == Idle || phase == Processing) && !b.IsDisabled() && !cancelHandle.Focused(c) {
+							cancelHandle.Focus(c)
 						}
 					}
 					signal := func() {
@@ -417,9 +420,9 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 			} else {
 				anchor.Right(0)
 			}
-			anchor.Bind(&m.anchor)
+			anchor.Bind(anchorHandle)
 			if moveFocus && !anchor.IsDisabled() && (!active || m.phase == Idle && o.OnCancel == nil) {
-				m.anchor.Focus(c)
+				anchorHandle.Focus(c)
 			}
 		})
 	})

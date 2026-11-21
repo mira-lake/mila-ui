@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
@@ -55,14 +57,6 @@ type TodoOptions struct {
 	HideCount    bool
 	ReduceMotion bool
 	Appearance   *theme.Appearance
-}
-
-type todoMount struct{ state *TodoState }
-
-// Close dismisses the popup when its owning trigger unmounts.
-func (m *todoMount) Close() error {
-	m.state.Open = false
-	return nil
 }
 
 type todoCountState struct {
@@ -168,7 +162,7 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 		}
 	})
 	trigger.OnClick(func() { s.Open = !s.Open })
-	ui.Local(trigger, "todo-mount", func() todoMount { return todoMount{s} })
+	mount.Bind(c, trigger, "todo-mount", s, func(s *TodoState) { s.Open = false })
 	if trigger.IsDisabled() || c.WindowHidden() {
 		s.Open = false
 	}
@@ -179,7 +173,7 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	bounds := trigger.Bounds()
 	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
 	panelWidth := min(float32(388), max(float32(1), w-24))
-	panel := ui.PopoverBase(c, trigger, &s.Open, func(panel ui.Element) {
+	panel := ui.PopoverBase(c.Key(overlay.AnchorKey(trigger.ID())), trigger, &s.Open, func(panel ui.Element) {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(480, room))).MinWidth(0).
 			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)

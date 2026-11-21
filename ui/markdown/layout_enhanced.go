@@ -11,7 +11,8 @@ func afterReaderLayout(c *ui.Context, s *MarkdownState) {
 		changed := !s.outline.ready || r.W != s.outline.signature.W || r.H != s.outline.signature.H
 		s.outline.signature = r
 		s.outline.ready = true
-		for _, m := range s.outline.markers {
+		for i := range s.outline.markers {
+			m := &s.outline.markers[i]
 			y := m.handle.Bounds(c).Y - r.Y
 			if y != m.heading.Position {
 				m.heading.Position = y

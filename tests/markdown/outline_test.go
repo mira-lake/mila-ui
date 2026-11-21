@@ -1,8 +1,10 @@
 package markdown_test
 
 import (
+	"fmt"
 	"github.com/egoist/mygo/ui"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -136,5 +138,45 @@ func BenchmarkHeadingScrollSnapshot(b *testing.B) {
 	}
 	if tt.FramePending() {
 		b.Fatal("idle frame loop")
+	}
+}
+
+func TestReaderHeadingHandlesStayBoundedAcrossSourceEdits(t *testing.T) {
+	var state markdownui.MarkdownState
+	var source string
+	var headings []markdownui.Heading
+	var registered int
+	edit := func(rev, count int) {
+		var b strings.Builder
+		for i := range count {
+			fmt.Fprintf(&b, "## Revision %d heading %d\n\nBody paragraph.\n\n", rev, i)
+		}
+		source = b.String()
+	}
+	edit(0, 4)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{TrackHeadings: true})
+		headings = state.Headings(c)
+		// Read the pinned SDK's window focus registry through reflection.
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 480, 460)
+	tt.Frame()
+	want := registered
+	for rev := 1; rev <= 20; rev++ {
+		count := rev%4 + 1
+		edit(rev, count)
+		tt.Frame()
+		if len(headings) != count || headings[0].Label != fmt.Sprintf("Revision %d heading 0", rev) {
+			t.Fatalf("revision %d returned headings %+v", rev, headings)
+		}
+		for i := 1; i < count; i++ {
+			if headings[i].Position <= headings[i-1].Position {
+				t.Fatalf("revision %d has invalid heading positions: %+v", rev, headings)
+			}
+		}
+		if registered != want {
+			t.Fatalf("revision %d registered %d handles, want %d", rev, registered, want)
+		}
 	}
 }

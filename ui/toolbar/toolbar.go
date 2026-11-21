@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -127,7 +128,6 @@ type Options struct {
 }
 
 type toolbarGuard struct {
-	layoutHandle  ui.Handle
 	measured      bool
 	lastWinW      float32
 	host          *State
@@ -217,7 +217,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	}
 
 	if o.Width <= 0 {
-		observeToolbarLayout(c, root, &guard.layoutHandle, availW)
+		observeToolbarLayout(c, root, handlepool.Local(c, root, "toolbar-layout-handle"), availW)
 	}
 
 	budget := availW
