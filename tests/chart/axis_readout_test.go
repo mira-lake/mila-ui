@@ -1,0 +1,180 @@
+package chart_test
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestLineChartReadoutSurface(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			var s chart.LineChartState
+			if err := s.Replace(lineData()); err != nil {
+				t.Fatal(err)
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				chart.LineChart(c, &s, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true})
+			}, 480, 320)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyHome)
+			v, ok := tt.Find("Output") // The legend is hidden.
+			if !ok {
+				t.Fatal("selected series row missing")
+			}
+			// Read left from the label through the swatch, padding and perimeter.
+			img := tt.Image()
+			y := int(v.Y + v.H/2)
+			bg, edge := theme.OverlaySurfaceColor(a.Theme), theme.FloatingBorderColor(a.Theme)
+			background := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
+			foundFill := img.RGBAAt(int(v.X)-4, y) == background
+			foundEdge := false
+			for x := int(v.X) - 1; x > int(v.X)-35; x-- {
+				p := img.RGBAAt(x, y)
+				if mode == theme.AppearanceBlack && p == (color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}) && img.RGBAAt(x+2, y) == background {
+					foundEdge = true
+				}
+			}
+			if !foundFill || (mode == theme.AppearanceBlack && !foundEdge) {
+				t.Fatalf("readout at %v: theme fill %v present=%t, perimeter %v present=%t", v, bg, foundFill, edge, foundEdge)
+			}
+		})
+	}
+}
+
+func TestAreaChartConstrainedReadoutAndFocus(t *testing.T) {
+	var activated string
+	var s chart.AreaChartState
+	data := chart.AreaChartSnapshot{
+		Points: []chart.AreaChartPoint{{ID: "a", Label: "Start"}, {ID: "b", Label: "End", X: 1}},
+	}
+	const digits = "37.25000000000000000000000000001"
+	for i := range 12 {
+		name := fmt.Sprintf("series %d", i)
+		data.Series = append(data.Series, chart.AreaChartSeries{ID: name, Label: name, Values: []float64{37.25, 38}})
+	}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Background(ui.Hex("#683565")).Children(func() {
+			chart.AreaChart(c, &s, chart.AreaChartOptions{Mode: chart.AreaNormalized, LineChartOptions: chart.LineChartOptions{
+				Label: "Usage", Description: "Daily usage", Height: 148,
+				HideLegend: true, ReduceMotion: true,
+				OnActivate: func(id string) { activated = id },
+				FormatValue: func(v float64) string {
+					if v == 37.25 {
+						return digits
+					}
+					return fmt.Sprint(v)
+				},
+			}})
+		})
+	}, 150, 360)
+	tt.Key(0, ui.KeyTab)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Usage")
+	if !ok || !plot.Focused || plot.Bounds.W <= 0 || plot.Bounds.W >= 120 {
+		t.Fatalf("fixture plot %+v", plot)
+	}
+	before := tt.Image()
+	tt.Key(0, ui.KeyHome)
+	plot, _ = tt.AccessByRole(ui.RoleGroup, "Usage")
+	r := plot.Bounds
+	if !plot.Focused || !strings.Contains(plot.Value, "series 11: "+digits+" · 8.3%") || !strings.Contains(plot.Value, "447") {
+		t.Fatalf("full original reading with shares/total missing at focus: %+v", plot)
+	}
+	if !tt.HasText("Home") || !strings.Contains(plot.Description, "Daily usage") {
+		t.Errorf("keyboard hint or caller description missing: %q, %v", plot.Description, tt.Texts())
+	}
+	v, ok := tt.Find(digits + " · 8.3%")
+	if !ok || v.W <= 0 || v.X < r.X || v.X+v.W > r.X+r.W+1 || v.Y+v.H > r.Y+r.H+1 {
+		t.Errorf("first series value %+v outside plot %+v", v, r)
+	}
+	after := tt.Image()
+	// The selected halos may extend 7 DIPs at the ends of the stack.
+	inside := image.Rect(int(r.X)-1, int(r.Y)-1, int(r.X+r.W)+2, int(r.Y+r.H)+2)
+	markX := int(r.X + .025*r.W)
+	halos := image.Rect(markX-8, int(r.Y)-8, markX+9, int(r.Y+r.H)+9)
+	for y := after.Rect.Min.Y; y < after.Rect.Max.Y; y++ {
+		for x := after.Rect.Min.X; x < after.Rect.Max.X; x++ {
+			p := image.Pt(x, y)
+			if !p.In(inside) && !p.In(halos) && before.RGBAAt(p.X, p.Y) != after.RGBAAt(p.X, p.Y) {
+				t.Fatalf("inspection painted outside %+v at %v", r, p)
+			}
+		}
+	}
+	x, y := r.X+r.W*.24, r.Y+r.H*.5
+	tt.Scroll(x, y, 0, 1000)
+	total, ok := tt.Find("447")
+	if !ok || total.H <= 0 || total.Y < r.Y || total.Y+total.H > r.Y+r.H+1 {
+		t.Fatalf("scrolling the panel did not reveal its total: %+v in %+v", total, r)
+	}
+	tt.ClickAt(x, y)
+	if activated != "a" {
+		t.Fatalf("click through readout activated %q", activated)
+	}
+	tt.Key(0, ui.KeyEnd)
+	if s.SelectedID() != "b" {
+		t.Fatal("constrained readout took plot focus")
+	}
+}
+
+func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
+	var s chart.LineChartState
+	d := lineData()
+	d.Points[1].X = 1
+	d.Points[2].X = 2
+	d.Series[0].Values[0] = 11
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	var activated string
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.LineChart(c, &s, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true, OnActivate: func(id string) { activated = id }})
+	}, 400, 320)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+	if !ok || !strings.Contains(plot.Description, "Home") {
+		t.Fatalf("plot lacks its default inspection hint: %q", plot.Description)
+	}
+	r := plot.Bounds
+	tt.Move(r.X+2, r.Y+r.H/2)
+	v, ok := tt.Find("Output")
+	if !ok || s.SelectedID() != "a" {
+		t.Fatal("first point did not open its readout", v, s.SelectedID())
+	}
+	// This point sits over the first readout, across the midpoint to b.
+	x, y := r.X+r.W*.35, v.Y+v.H/2
+	value, ok := tt.Find("11")
+	if !ok || x < v.X || x > value.X+value.W {
+		t.Fatalf("pointer x %g must cross the readout row from %+v to %+v", x, v, value)
+	}
+	tt.Move(x, y)
+	if s.SelectedID() != "b" {
+		t.Fatalf("moving through the readout at (%g,%g) kept %q", x, y, s.SelectedID())
+	}
+	v, _ = tt.Find("Output")
+	value, ok = tt.Find("42")
+	if !ok || x < v.X || x > value.X+value.W || y < value.Y || y > value.Y+value.H {
+		t.Fatalf("click (%g,%g) must fall inside the moved readout row from %+v to %+v", x, y, v, value)
+	}
+	tt.ClickAt(x, y)
+	if activated != "b" {
+		t.Fatalf("click over the readout activated %q", activated)
+	}
+	tt.Move(r.X+r.W-2, y)
+	if s.SelectedID() != "c" {
+		t.Fatalf("leaving the readout selected %q", s.SelectedID())
+	}
+	tt.Key(0, ui.KeyHome)
+	if s.SelectedID() != "a" {
+		t.Fatalf("resting pointer retook keyboard inspection: %q", s.SelectedID())
+	}
+}

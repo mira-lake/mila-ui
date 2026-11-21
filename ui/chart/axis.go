@@ -138,17 +138,19 @@ func chartReadoutDivider(c *ui.Context) {
 
 func chartReadoutRow(c *ui.Context, color ui.Color, label, value string, showDot, boldLabel bool) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		if showDot {
-			ui.Box(c).Width(7).Height(7).Radius(3.5).Background(color)
-		}
-		lbl := ui.Text(c, label).FontSize(theme.FontCaption).SingleLine().Grow(1).MinWidth(0)
-		if boldLabel {
-			lbl.FontWeight(600).TextColor(t.Text)
-		} else {
-			lbl.TextColor(t.TextMuted)
-		}
-		ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).FontFeatures("tnum").NoWrap()
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).MaxWidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
+			if showDot {
+				ui.Box(c).Width(7).Height(7).Radius(3.5).Background(color)
+			}
+			lbl := ui.Text(c, label).FontSize(theme.FontCaption).SingleLine().MinWidth(0)
+			if boldLabel {
+				lbl.FontWeight(600).TextColor(t.Text)
+			} else {
+				lbl.TextColor(t.TextMuted)
+			}
+		})
+		ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).FontFeatures("tnum").SingleLine().MinWidth(0).MaxWidthPercent(100)
 	})
 }
 
@@ -156,7 +158,7 @@ func chartReadoutRow(c *ui.Context, color ui.Color, label, value string, showDot
 // (never directly covering the selected point) while clamping inside plot bounds.
 func chartReadoutAnchorX(plotW, rawX, width float32) (x float32, align ui.Align) {
 	effectiveW := plotW
-	if effectiveW <= 1 {
+	if effectiveW <= 0 {
 		effectiveW = 480
 	}
 	const gapF = float32(.028)
@@ -186,32 +188,32 @@ func chartReadoutAnchorX(plotW, rawX, width float32) (x float32, align ui.Align)
 }
 
 func chartReadoutWidth(plotW float32) float32 {
-	if plotW <= 1 {
+	if plotW <= 0 {
 		return 184
 	}
-	return min(float32(184), max(float32(120), plotW-16))
+	return min(float32(184), plotW*.97)
 }
 
 func chartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeometry, index int, format func(float64) string, width float32, extra func()) {
+	buildChartReadout(c, ui.Column(c).Width(width), s, geometry, index, format, extra)
+}
+
+func buildChartReadout(c *ui.Context, panel ui.Element, s *LineChartState, geometry *areaChartGeometry, index int, format func(float64) string, extra func()) {
 	t := c.Theme()
-	bg := theme.OverlaySurfaceColor(t)
-	border := theme.FloatingBorderColor(t)
 	shadowColor := t.Text.Alpha(.11)
 	switch theme.ModeOf(t) {
 	case theme.AppearanceBlack:
-		bg = ui.Hex("#0c0c0c")
-		border = t.Border.Alpha(.72)
 		shadowColor = ui.RGBA(0, 0, 0, .6)
 	case theme.AppearanceDark:
 		shadowColor = ui.RGBA(0, 0, 0, .42)
 	}
-	ui.Column(c).
-		Width(width).
+	panel.
+		Clip().
 		Padding(10, 12).
 		Gap(6).
 		Radius(8).
-		Background(bg).
-		Border(1, border).
+		Background(theme.OverlaySurfaceColor(t)).
+		Border(1, theme.FloatingBorderColor(t)).
 		Shadow(0, 4, 14, -2, shadowColor).
 		Children(func() {
 			ui.Text(c, s.data.Points[index].Label).FontSize(11.5).FontWeight(600).TextColor(t.Text).SingleLine()
@@ -244,17 +246,15 @@ func chartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeometry,
 }
 
 func drawDashedHLine(p *ui.Painter, x0, x1, y, width, dash, gap float32, c ui.Color) {
-	step := dash + gap
-	for x := x0; x < x1; x += step {
-		p.Line(x, y, min(x+dash, x1), y, width, c)
-	}
+	var path ui.Path
+	path.MoveTo(x0, y).LineTo(x1, y).Cap(ui.ButtCap).Dash(0, dash, gap)
+	p.StrokePath(&path, width, c)
 }
 
 func drawDashedVLine(p *ui.Painter, x, y0, y1, width, dash, gap float32, c ui.Color) {
-	step := dash + gap
-	for y := y0; y < y1; y += step {
-		p.Line(x, y, x, min(y+dash, y1), width, c)
-	}
+	var path ui.Path
+	path.MoveTo(x, y0).LineTo(x, y1).Cap(ui.ButtCap).Dash(0, dash, gap)
+	p.StrokePath(&path, width, c)
 }
 
 func chartGridAlphas(t *ui.Theme) (gridAlpha, baseAlpha float32) {

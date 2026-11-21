@@ -102,11 +102,22 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		label := func(_ chart.Side, tick chart.Tick) {
 			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.TextMuted.Alpha(.85)).FontFeatures("tnum")
 		}
+		if o.Description == "" && !o.Disabled {
+			o.Description = i18n.Text(c, "lineInspectHelp", nil)
+		}
+		showKeys := false
 		c.Key("plot")
 		chart.Plot(c, chart.Axes{Left: ticks, Bottom: xTicks, Label: label}, func(area ui.Element) {
 			area.Key("line-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
+			describe := func(i int) string {
+				if areaGeometry != nil {
+					return areaReading(c, s, areaGeometry, i, format, o.Unit)
+				}
+				return s.lineReading(c, i, format, o.Unit)
+			}
 			clicked := false
 			if !o.Disabled {
+				showKeys = area.FocusVisible()
 				if areaGeometry == nil {
 					clicked = area.Clicked()
 					// A fast click can put both edges in one build. Use
@@ -118,13 +129,9 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 						}
 					}
 				}
-				describe := func(i int) string {
-					if areaGeometry != nil {
-						return areaReading(c, s, areaGeometry, i, format, o.Unit)
-					}
-					return s.lineReading(c, i, format, o.Unit)
-				}
 				areaSelect(c, area, &s.selected, xs, describe)
+			} else if s.selected >= 0 && s.selected < len(xs) {
+				area.Value(describe(s.selected))
 			}
 			if o.OnActivate != nil && !o.Disabled && s.SelectedID() != "" &&
 				(clicked || (areaGeometry != nil && area.Clicked()) || area.Shortcut(0, ui.KeyEnter)) {
@@ -141,7 +148,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 				drawAxisGridH(p, r, ticks, t)
 				p.Clip(r, 0, func() {
 					for _, threshold := range o.Thresholds {
-						if !lineFinite(threshold.Value) || math.Abs(threshold.Value) > math.MaxFloat64/8 {
+						if !lineFinite(threshold.Value) || threshold.Value < y.Lo || threshold.Value > y.Hi {
 							continue
 						}
 						color := threshold.Color
@@ -156,7 +163,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 				paint.drawMarkers(p, r, o, highlighted, selected, reduced, t)
 			})
 			for i, threshold := range o.Thresholds {
-				if !lineFinite(threshold.Value) || y.At(threshold.Value) < 0 || y.At(threshold.Value) > 1 {
+				if !lineFinite(threshold.Value) || threshold.Value < y.Lo || threshold.Value > y.Hi {
 					continue
 				}
 				color := threshold.Color
@@ -178,19 +185,30 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 				}).IgnoreInput(true)
 			}
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
-				// Native plot anchoring keeps one shared readout inside the plot.
-				// It ignores pointer input so it cannot steal the plot's hover.
-				plotW := area.Bounds().W
-				width := chartReadoutWidth(plotW)
-				x, align := chartReadoutAnchorX(plotW, xs[s.selected], width)
+				// The spacer yields to the panel as the plot narrows. Both
+				// dimensions resolve against this frame's actual plot.
+				x := xs[s.selected]
 				c.Key("shared-readout")
-				chart.Anchor(c, x, .96, align, ui.Start, func() {
-					chartReadout(c, s, areaGeometry, s.selected, format, width, nil)
-				}).IgnoreInput(true).ZIndex(2)
+				layer := ui.Row(c).Absolute().Fill().Clip().Padding(4).ZIndex(2).AlignItems(ui.Start)
+				if (x >= .5) != (c.Direction() == ui.RightToLeft) {
+					layer.Reverse()
+				}
+				if x >= .5 {
+					x = 1 - x
+				}
+				layer.Children(func() {
+					ui.Box(c).WidthPercent(100 * (x + .028)).MinWidth(0).Shrink(1)
+					panel := ui.Scroll(c).Width(184).MaxWidthPercent(100).MinWidth(0).MaxHeightPercent(100).Shrink(0)
+					buildChartReadout(c, panel, s, areaGeometry, s.selected, format, nil)
+				})
 			}
 		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 14, 6, 4).GapX(10).GapY(8)
-		if !hasMarks {
-			ui.Text(c, i18n.Text(c, footer, nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
+		if !hasMarks || showKeys {
+			message := i18n.Text(c, footer, nil)
+			if showKeys && footer != "lineInspectHelp" {
+				message += " " + i18n.Text(c, "lineInspectHelp", nil)
+			}
+			ui.Text(c, message).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
 		}
 	})
 	if before != s.SelectedID() && o.OnInspect != nil {

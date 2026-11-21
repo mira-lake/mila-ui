@@ -140,7 +140,7 @@ func TestLineChartSharedReadoutFitsAndKeysWinOverRestingPointer(t *testing.T) {
 			tt := ui.NewTester(s.View, width, 1000)
 			tt.Advance(400 * time.Millisecond)
 			plot, ok := tt.AccessByRole(ui.RoleGroup, lineCopy("zh-Hans", "ChartLabel"))
-			if !ok || plot.Bounds.W < 100 {
+			if !ok || plot.Bounds.W <= 0 || plot.Bounds.H <= 0 {
 				t.Fatal("native plot role or geometry missing", plot)
 			}
 			r := plot.Bounds
@@ -149,20 +149,18 @@ func TestLineChartSharedReadoutFitsAndKeysWinOverRestingPointer(t *testing.T) {
 			if s.LineCharts.Forms[2].Chart.SelectedID() != "11" {
 				t.Fatal("resting pointer stole keyboard inspection")
 			}
-			for _, name := range []string{"Sol", "Astra", "Terra"} {
-				found := false
-				texts := tt.Texts()
-				for i := 0; i+1 < len(texts); i++ {
-					if texts[i] == name && texts[i+1] != name {
-						bounds, ok := tt.Find(texts[i+1])
-						if ok && bounds.X >= r.X && bounds.X+bounds.W <= r.X+r.W+1 {
-							found = true
-							break
-						}
-					}
+			plot, _ = tt.AccessByRole(ui.RoleGroup, lineCopy("zh-Hans", "ChartLabel"))
+			snapshot := lineFixture(2, 0, 0, false, "zh-Hans")
+			for _, series := range snapshot.Series {
+				value := fmt.Sprintf("%.0f", series.Values[11])
+				if !strings.Contains(plot.Value, series.Label+": "+value+" Token/s") ||
+					!hasGalleryReadoutPair(tt, series.Label, value) {
+					t.Fatalf("selected point lost %s %s: %q", series.Label, value, plot.Value)
 				}
-				if !found {
-					t.Fatal("shared reading omitted or escaped plot for series", name, texts)
+				bounds, ok := tt.Find(value)
+				if !ok || bounds.W <= 0 || bounds.H <= 0 || bounds.X < r.X || bounds.X+bounds.W > r.X+r.W+1 ||
+					bounds.Y < r.Y || bounds.Y+bounds.H > r.Y+r.H+1 {
+					t.Fatalf("%s reading %q at %+v outside plot %+v", series.Label, value, bounds, r)
 				}
 			}
 			if output != "" {

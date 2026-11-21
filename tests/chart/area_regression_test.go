@@ -536,8 +536,8 @@ func TestAreaChartDisabledAndCurrentActivation(t *testing.T) {
 		t.Fatal(err)
 	}
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Usage")
-	if !ok {
-		t.Fatal("plot missing")
+	if !ok || !plot.Disabled || !strings.Contains(plot.Value, "Next, A: 2") {
+		t.Fatalf("disabled plot lost its selected reading: %+v", plot)
 	}
 	tt.ClickAt(plot.Bounds.X+8, plot.Bounds.Y+20)
 	if called != -1 || !s.SeriesVisible("a") || s.SelectedID() != "q" {
@@ -581,5 +581,26 @@ func BenchmarkAreaChartCaptured(b *testing.B) {
 	for range b.N {
 		tt.Frame()
 		_ = tt.Image()
+	}
+}
+
+func TestAreaChartSettlesInsideExplicitRange(t *testing.T) {
+	var s chart.AreaChartState
+	if err := s.Replace(areaPair(1e20)); err != nil {
+		t.Fatal(err)
+	}
+	o := chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}}, Mode: chart.AreaStacked}
+	view := func(c *ui.Context) { chart.AreaChart(c, &s, o) }
+	tt := ui.NewTester(view, 640, 450)
+	tt.Advance(time.Second)
+	if err := s.Replace(areaPair(25)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	o.ReduceMotion = true
+	fresh := ui.NewTester(view, 640, 450)
+	if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
+		t.Fatal("settled stack differs from the current snapshot after off-scale values")
 	}
 }
