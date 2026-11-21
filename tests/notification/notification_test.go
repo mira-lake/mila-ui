@@ -53,6 +53,7 @@ func TestNotificationCountdownHoverFocusAndIdle(t *testing.T) {
 					t.Fatal("leave failed to resume remaining time")
 				}
 			}
+			tt.Advance(200 * time.Millisecond) // Let the card's finite exit finish.
 			before = builds
 			tt.Advance(time.Second)
 			if builds != before || closed != 1 {
@@ -231,6 +232,42 @@ func TestNotificationDescriptionUsesSpaceBelowClose(t *testing.T) {
 	}
 }
 
+func TestNotificationCompactCardRetainsTextAndControls(t *testing.T) {
+	const title = "Export ready"
+	const description = "The files are available."
+	const action = "View files"
+	const closeLabel = "Close notification"
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		var state notification.NotificationState
+		show := true
+		actions, closes := 0, 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			if show {
+				show = false
+				state.Show(c, notification.NotificationOptions{
+					Title: title, Description: description, Tone: notification.NotificationSuccess,
+					Duration: -1, Action: action, OnAction: func() { actions++ }, OnClose: func() { closes++ },
+				})
+			}
+			notification.NotificationViewport(c, &state)
+		}, 132, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.SetDirection(direction)
+		head, headOK := tt.Find(title)
+		body, bodyOK := tt.Find(description)
+		close, closeOK := tt.Find(closeLabel)
+		if !headOK || !bodyOK || !closeOK || head.W < 60 || body.W < 60 || head.Y < close.Y+close.H {
+			t.Fatalf("direction %v: title/body need usable width below the header: title=%+v body=%+v close=%+v", direction, head, body, close)
+		}
+		if err := tt.Click(action); err != nil {
+			t.Fatal(err)
+		}
+		if actions != 1 || closes != 1 || tt.HasText(title) {
+			t.Fatalf("action did not run and dismiss once: actions=%d closes=%d", actions, closes)
+		}
+	}
+}
+
 func TestNotificationIndependentHoverPoliciesAndReset(t *testing.T) {
 	var state notification.NotificationState
 	open, update := true, false
@@ -379,5 +416,38 @@ func TestNotificationSameIDRemovedActionHandsOffToClose(t *testing.T) {
 	tt.Key(0, ui.KeySpace)
 	if closed != 1 || tt.HasText("After") {
 		t.Fatal("Space did not dismiss the replacement through its close control")
+	}
+}
+
+func TestNotificationSameIDToneChangeKeepsActionFocus(t *testing.T) {
+	var state notification.NotificationState
+	show, tone := true, notification.NotificationPlain
+	var acted []notification.NotificationTone
+	tt := ui.NewTester(func(c *ui.Context) {
+		if show {
+			show = false
+			current := tone
+			state.Show(c, notification.NotificationOptions{
+				ID: "export", Title: "Export ready", Tone: current, Action: "View files", Duration: -1,
+				OnAction: func() { acted = append(acted, current) },
+			})
+		}
+		notification.NotificationViewport(c, &state)
+	}, 640, 400)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("View files") {
+		t.Fatal("action did not receive keyboard focus")
+	}
+	show, tone = true, notification.NotificationSuccess
+	tt.Frame()
+	for _, width := range []int{640, 132} {
+		tt.SetSize(width, 400)
+		if !tt.Focused("View files") {
+			t.Fatalf("same-ID action lost focus after a tone change at %d DIP", width)
+		}
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(acted) != 1 || acted[0] != notification.NotificationSuccess || tt.HasText("Export ready") {
+		t.Fatalf("focused action must only run the replacement callback and dismiss: acted=%v", acted)
 	}
 }

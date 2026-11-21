@@ -238,6 +238,7 @@ type notificationCardFace struct {
 	depth       int
 	tucked      bool
 	collapsible bool
+	compact     bool
 }
 
 func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock *notificationClock, face notificationCardFace) ui.Element {
@@ -263,6 +264,9 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 	root.Children(func() {
 		row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Gap(12).AlignItems(ui.Start).
 			IgnoreInput(face.tucked).AccessHidden(face.tucked)
+		if face.compact {
+			row.Column().Gap(6)
+		}
 		if face.collapsible {
 			fade := float32(0)
 			duration := 150 * time.Millisecond
@@ -277,14 +281,27 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 			titleMinH := float32(closeSize)
 			closeTop := float32(0)
 			if icon != nil {
+				c.Key("icon")
 				renderNotificationIcon(c, t, mode, icon, color)
 				titleMinH = 26
 				closeTop = 1
+			} else if face.compact {
+				c.Key("compact-header")
+				ui.Box(c).Height(closeSize).Shrink(0).AccessHidden(true)
 			}
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+			c.Key("content")
+			content := ui.Column(c).Grow(1).MinWidth(0).Gap(3)
+			if face.compact {
+				content.FillWidth()
+			}
+			content.Children(func() {
 				// Reserve the close button's column for the title only. The
 				// button stays after the action in native keyboard order.
-				ui.Row(c).FillWidth().MinWidth(0).MinHeight(titleMinH).MarginEnd(closeSize + closeGap).AlignItems(ui.Center).Children(func() {
+				heading := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center)
+				if !face.compact {
+					heading.MinHeight(titleMinH).MarginEnd(closeSize + closeGap)
+				}
+				heading.Children(func() {
 					ui.Text(c, toast.Title).MinWidth(0).FontSize(theme.FontBody).FontWeight(600).LineHeight(1.35)
 				})
 				if toast.Description != "" {
@@ -437,7 +454,7 @@ func notificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClo
 		remaining := left
 		if !paused {
 			remaining -= max(time.Duration(0), p.Now().Sub(at))
-			if remaining > 0 {
+			if clock.active && remaining > 0 {
 				p.After(min(interval, remaining))
 			}
 		}
