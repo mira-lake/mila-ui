@@ -1,6 +1,7 @@
 package codeblock_test
 
 import (
+	"errors"
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -378,8 +379,22 @@ func TestCodeBlockCollapsedCopyUsesCurrentSnapshot(t *testing.T) {
 		if tt.HasText("已复制原文") {
 			t.Fatal("replacement inherited a previous copy confirmation")
 		}
+		s.Select(0, min(1, len(source)))
+		selected := s.SelectedSource()
+		tt.SetClipboard("previous")
+		tt.FailClipboard(errors.New("write refused"))
 		if err := tt.Click("复制原文"); err != nil {
 			t.Fatal(err)
+		}
+		if tt.Clipboard() != "previous" || tt.HasText("已复制原文") || !tt.HasText("复制失败") {
+			t.Fatalf("refused collapsed copy: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
+		}
+		tt.FailClipboard(nil)
+		if err := tt.Click("复制失败"); err != nil {
+			t.Fatal(err)
+		}
+		if s.SelectedSource() != selected || !s.Collapsed {
+			t.Fatal("copy or retry changed the collapsed selection")
 		}
 		if tt.Clipboard() != source || !tt.HasText("已复制原文") {
 			t.Fatalf("collapsed copy did not export the current full source: %q", tt.Clipboard())

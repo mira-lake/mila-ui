@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"sort"
 	"strings"
-	"time"
 )
 
 // CodeBlockState belongs to one reading view of an original code object
@@ -20,8 +19,7 @@ type CodeBlockState struct {
 	view                         editor.State
 	breaks                       []int // CRLF newline offsets in the normalized view
 	lines                        int
-	revision, copiedRevision     uint64
-	copiedAt                     time.Time
+	revision                     uint64
 	language                     string
 	appearance                   AppearanceState
 	derivedSyntax                *editor.Theme
@@ -59,7 +57,6 @@ func (s *CodeBlockState) setSource(source string, prefixBytes int) {
 	}
 	s.source, s.ready = source, true
 	s.revision++
-	s.copiedRevision = 0
 	s.breaks = s.breaks[:0]
 	for i := 0; i+1 < len(source); i++ {
 		if source[i] == '\r' && source[i+1] == '\n' {

@@ -1,7 +1,6 @@
 package codeeditor
 
 import (
-	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -38,18 +37,7 @@ type codeEditorLocal struct {
 	positionOffset                int
 	positionLocale, positionLabel string
 	appearance                    codeblock.AppearanceState
-	copiedAt                      time.Time
-	copiedBuffer                  *editor.Buffer
-	copiedVersion                 uint64
-	copied                        bool
 	numbersMode                   editor.LineNumbers
-}
-
-func (l *codeEditorLocal) expireCopy(buffer *editor.Buffer, enabled bool, now time.Time) {
-	if enabled && l.copied && l.copiedBuffer == buffer && l.copiedVersion == buffer.Version() && now.Sub(l.copiedAt) < 2*time.Second {
-		return
-	}
-	l.copied, l.copiedBuffer, l.copiedVersion, l.copiedAt = false, nil, 0, time.Time{}
 }
 
 // CodeEditor builds one native editing view. Keep s and its Buffer outside
@@ -80,7 +68,6 @@ func CodeEditor(c *ui.Context, s *editor.State, o CodeEditorOptions) ui.Element 
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	var input ui.Element
 	local := ui.Local(root, "code-editor", func() codeEditorLocal { return codeEditorLocal{} })
-	local.expireCopy(s.Buffer, o.Controls && o.Copy, c.Now())
 	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
 	s.Theme = syntax
 	modified := false
@@ -157,7 +144,6 @@ func codeEditorHeader(c *ui.Context, s *editor.State, o CodeEditorOptions, canSa
 }
 
 func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, copyEnabled bool) (find, replace, line ui.Element) {
-	services, now := c.Services(), c.Now()
 	ui.Row(c.Key("tools")).FillWidth().MinWidth(0).MinHeight(32).Padding(3, 8).Gap(2).AlignItems(ui.Center).Children(func() {
 		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
 			b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled)
@@ -187,16 +173,7 @@ func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, c
 		command("fold", "codeEditorFoldAll", icons.FoldVertical(), s.NoFolding, editor.FoldAll)
 		command("unfold", "codeEditorUnfoldAll", icons.UnfoldVertical(), s.NoFolding, editor.UnfoldAll)
 		if copyEnabled {
-			copied := local.copied
-			label, glyph := i18n.Text(c, "codeEditorCopy", nil), icons.Copy()
-			if copied {
-				label, glyph = i18n.Text(c, "codeEditorCopied", nil), icons.Check()
-				c.After(2*time.Second - now.Sub(local.copiedAt))
-			}
-			button("copy", label, glyph, copied, false, func() {
-				services.WriteClipboard(s.Buffer.String())
-				local.copied, local.copiedBuffer, local.copiedVersion, local.copiedAt = true, s.Buffer, s.Buffer.Version(), now
-			})
+			codechrome.CopyBufferTool(c.Key("copy"), s.Buffer, "codeEditorCopy", "codeEditorCopied")
 		}
 	})
 	return find, replace, line

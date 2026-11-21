@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // DiffViewerOptions configures the frame around a retained native DiffState.
@@ -32,10 +32,6 @@ type diffViewerLocal struct {
 	old, new               *editor.Buffer
 	oldVersion, newVersion uint64
 	count, added, deleted  int
-	copied                 bool
-	copiedBuffer           *editor.Buffer
-	copiedVersion          uint64
-	copiedAt               time.Time
 	untinted               *editor.DiffState
 }
 
@@ -50,13 +46,6 @@ func (l *diffViewerLocal) updateLineTint(s *editor.DiffState, untinted bool) {
 		s.NoBackground = true
 		l.untinted = s
 	}
-}
-
-func (l *diffViewerLocal) expireCopy(buffer *editor.Buffer, enabled bool, now time.Time) {
-	if enabled && l.copied && l.copiedBuffer == buffer && l.copiedVersion == buffer.Version() && now.Sub(l.copiedAt) < 2*time.Second {
-		return
-	}
-	l.copied, l.copiedBuffer, l.copiedVersion, l.copiedAt = false, nil, 0, time.Time{}
 }
 
 func (l *diffViewerLocal) update(s *editor.DiffState) {
@@ -91,7 +80,6 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o DiffViewerOptions) ui.Elem
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	local := ui.Local(root, "diff-viewer", func() diffViewerLocal { return diffViewerLocal{} })
-	local.expireCopy(s.New, o.Controls && o.CopyNew, c.Now())
 	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
 	s.Theme = syntax
 	automaticBlack := o.Theme == nil && codeblock.ResolveStyle(o.Style) == codeblock.CodeStyleMila &&
@@ -163,7 +151,7 @@ func diffViewerHeader(c *ui.Context, o DiffViewerOptions) {
 }
 
 func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, copyNew bool) (find, line ui.Element) {
-	t, services, now := c.Theme(), c.Services(), c.Now()
+	t := c.Theme()
 	ui.Row(c.Key("tools")).FillWidth().MinWidth(0).MinHeight(32).Padding(3, 8).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
 		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
 			b := buttonpkg.IconButton(c.Key(key), i18n.Text(c, label, nil), glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled).Checked(on)
@@ -202,16 +190,8 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 			find = button("find", "codeBlockFind", icons.Search(), false, false, nil)
 			line = button("line", "codeEditorGoToLine", icons.ListStart(), false, false, nil)
 			if copyNew {
-				copied := l.copied
-				key, glyph := "diffCopyNew", icons.Copy()
-				if copied {
-					key, glyph = "diffCopied", icons.Check()
-					c.After(2*time.Second - now.Sub(l.copiedAt))
-				}
-				button("copy", key, glyph, copied, false, func() {
-					services.WriteClipboard(s.New.String())
-					l.copied, l.copiedBuffer, l.copiedVersion, l.copiedAt = true, s.New, s.New.Version(), now
-				})
+				b, status := codechrome.CopyBufferTool(c.Key("copy"), s.New, "diffCopyNew", "diffCopied")
+				b.Checked(status == clipboard.Succeeded)
 			}
 		})
 	})

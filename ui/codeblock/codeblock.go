@@ -3,6 +3,7 @@ package codeblock
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
@@ -10,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"slices"
 	"strings"
-	"time"
 )
 
 // CodeLineRange emphasizes logical lines, numbered from one, inclusively.
@@ -210,12 +210,6 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 
 func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showLatest, quietToolbar bool) (find ui.Element) {
 	t := c.Theme()
-	copyLabel, copiedLabel := i18n.Text(c, "codeBlockCopy", nil), i18n.Text(c, "codeBlockCopied", nil)
-	now, services, original := c.Now(), c.Services(), s.source
-	copied := s.copiedRevision == s.revision && now.Sub(s.copiedAt) < 2*time.Second
-	if copied {
-		c.After(2*time.Second - now.Sub(s.copiedAt))
-	}
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center)
 	if o.Compact {
 		row.MinHeight(26).Padding(1, 5).Gap(4)
@@ -257,9 +251,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 			ui.Text(c, language).FontSize(langSize).TextColor(langInk).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		}
 		tools := ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center)
-		if quietToolbar && !copied {
-			tools.Opacity(.42)
-		}
+		var copyStatus clipboard.Status
 		tools.Children(func() {
 			button := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {
 				if o.Compact && o.Title != "" {
@@ -299,14 +291,19 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 				ui.Row(c.Key("host")).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() { o.Actions(c) })
 			}
 			if o.Copy {
-				label, glyph := copyLabel, icons.Copy()
-				if copied {
-					label, glyph = copiedLabel, icons.Check()
+				suffix := ""
+				if o.Compact && o.Title != "" {
+					suffix = " · " + o.Title
 				}
-				button("copy", label, glyph, copied, func() {
-					services.WriteClipboard(original)
-					s.copiedRevision, s.copiedAt = s.revision, now
-				})
+				source := struct {
+					*CodeBlockState
+					revision uint64
+				}{s, s.revision}
+				var b ui.Element
+				b, copyStatus = codechrome.CopyTool(c.Key("copy"), source, s.Source, "codeBlockCopy", "codeBlockCopied", suffix)
+				if copyStatus == clipboard.Succeeded {
+					codechrome.StyleActiveTool(c, b, .1)
+				}
 			}
 			if o.Collapsible && !o.Compact {
 				key, glyph := "codeBlockCollapse", icons.ChevronUp()
@@ -316,6 +313,9 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 				button("collapse", i18n.Text(c, key, nil), glyph, false, func() { s.Collapsed = !s.Collapsed })
 			}
 		})
+		if quietToolbar && copyStatus == clipboard.Idle {
+			tools.Opacity(.42)
+		}
 	})
 	return find
 }

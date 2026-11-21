@@ -1,0 +1,69 @@
+// Package clipboard binds native text-copy actions to their platform receipts.
+package clipboard
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Status is the current platform receipt for a mounted copy action.
+type Status uint8
+
+const (
+	Idle Status = iota
+	Pending
+	Succeeded
+	Failed
+)
+
+// Bind handles native activation on a current-build button and returns its
+// feedback state. Use a comparable identity for the source snapshot, including
+// the buffer and version for editable text. It calls text only on activation.
+// A new source, a new attempt or removing the button retires the old receipt.
+// Feedback lasts for duration after delivery.
+func Bind[T comparable](c *ui.Context, b ui.Element, source T, text func() string, duration time.Duration) Status {
+	type attempt struct {
+		source T
+		status Status
+		until  time.Time
+	}
+	active := ui.Local(b, "mila-copy", func() *attempt { return nil })
+	a := *active
+	if a != nil && a.source != source {
+		a, *active = nil, nil
+	}
+	// Claim Enter before an enclosing list can submit its selected row.
+	enter := b.Shortcut(0, ui.KeyEnter)
+	if (b.Clicked() || enter) && !b.IsDisabled() && (a == nil || a.status != Pending) {
+		a = &attempt{source: source, status: Pending}
+		*active = a
+		// Each callback holds only its own attempt, even after a replacement.
+		c.WriteClipboardThen(text(), func(err error) {
+			if err != nil {
+				a.status = Failed
+			} else {
+				a.status = Succeeded
+			}
+		})
+	}
+	if a == nil {
+		return Idle
+	}
+	if a.status == Pending {
+		if !b.IsDisabled() {
+			b.DimDisabled(false)
+		}
+		b.Busy(true).Disabled(true)
+		return Pending
+	}
+	if a.until.IsZero() {
+		a.until = c.Now().Add(duration)
+	}
+	if !c.Now().Before(a.until) {
+		*active = nil
+		return Idle
+	}
+	c.After(a.until.Sub(c.Now()))
+	return a.status
+}

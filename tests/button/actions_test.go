@@ -186,3 +186,46 @@ func TestExpandingButtonLongLabelAndTouch(t *testing.T) {
 		t.Fatalf("touch needed another activation or long label escaped its cap: calls=%d, bounds=%v", calls, a.Bounds)
 	}
 }
+
+func TestCopyButtonRetiresPendingReceipt(t *testing.T) {
+	for _, unmount := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unmount=%t", unmount), func(t *testing.T) {
+			content, shown, replaced := "first", true, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				if !shown {
+					return
+				}
+				b := button.CopyButton(c.Key("copy"), "Copy reply", content, button.CopyButtonOptions{})
+				if b.IsDisabled() && !replaced {
+					// The write was dispatched during this build. Replace the source
+					// before Tester delivers its queued refusal on the next frame.
+					replaced, shown = true, !unmount
+					if !unmount {
+						content = "replacement"
+					}
+				}
+			}, 360, 100)
+			tt.SetLocale("en")
+			tt.SetClipboard("previous")
+			tt.FailClipboard(errors.New("write refused"))
+			if err := tt.Click("Copy reply"); err != nil {
+				t.Fatal(err)
+			}
+			if !replaced || tt.Clipboard() != "previous" {
+				t.Fatal("the original write did not enter its pending refusal")
+			}
+			shown = true
+			tt.Frame()
+			if tt.HasText("Copy failed") || tt.HasText("Copied") {
+				t.Fatalf("replacement inherited the original receipt: %q", tt.Texts())
+			}
+			tt.FailClipboard(nil)
+			if err := tt.Click("Copy reply"); err != nil {
+				t.Fatal(err)
+			}
+			if tt.Clipboard() != content || !tt.HasText("Copied") {
+				t.Fatalf("replacement copy: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
+			}
+		})
+	}
+}

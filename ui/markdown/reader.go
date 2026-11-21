@@ -4,29 +4,27 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // MarkdownState belongs to one mounted reader/window. Native retains host link,
 // image, extension and block callbacks. Do not copy this state after first use.
 // The parser, selection and code caches stay in the keyed native view.
 type MarkdownState struct {
-	find         readerFind
-	Native       markdown.Options
-	Scroll       ui.ScrollState
-	key          markdownStyleKey
-	face         *ui.Theme
-	theme        *markdown.Theme
-	code         codeblock.AppearanceState
-	outline      outlineState
-	copyCode     bool
-	copiedSource string
-	copiedAt     time.Time
+	find     readerFind
+	Native   markdown.Options
+	Scroll   ui.ScrollState
+	key      markdownStyleKey
+	face     *ui.Theme
+	theme    *markdown.Theme
+	code     codeblock.AppearanceState
+	outline  outlineState
+	copyCode bool
 }
 
 // MarkdownReaderOptions controls presentation, not transport or persistence.
@@ -67,7 +65,6 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 	enabledFind := o.Find && FindAvailable() && !o.Streaming && !o.Paused && !c.WindowHidden()
 	s.findCommands(c, enabledFind)
 	s.configureFind(enabledFind)
-	s.expireCopiedSource(source, o.CopySource, c.Now())
 	if o.TrackHeadings {
 		if s.outline.source != source {
 			s.outline = outlineState{source: source, revision: outlineRevision(source)}
@@ -153,15 +150,8 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 
 var markdownStillReveal = markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 
-func (s *MarkdownState) expireCopiedSource(source string, enabled bool, now time.Time) {
-	if enabled && !s.copiedAt.IsZero() && s.copiedSource == source && now.Sub(s.copiedAt) < 2*time.Second {
-		return
-	}
-	s.copiedSource, s.copiedAt = "", time.Time{}
-}
-
 func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions) {
-	t, now, services := c.Theme(), c.Now(), c.Services()
+	t := c.Theme()
 	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(32).Padding(0, 0, 16).Gap(6).AlignItems(ui.Center).Children(func() {
 		if o.Title != "" {
 			ui.Icon(c, icons.FileText()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
@@ -190,13 +180,8 @@ func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o Mark
 			b.OnClick(func() { s.Native.WrapCode = !s.Native.WrapCode })
 		}
 		if o.CopySource {
-			copied := !s.copiedAt.IsZero() && s.copiedSource == source && now.Sub(s.copiedAt) < 2*time.Second
-			key, glyph := "markdownCopySource", icons.Copy()
-			if copied {
-				key, glyph = "markdownCopiedSource", icons.Check()
-				c.After(2*time.Second - now.Sub(s.copiedAt))
-			}
-			button.IconButton(c.Key("copy-source"), i18n.Text(c, key, nil), glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { services.WriteClipboard(source); s.copiedSource, s.copiedAt = source, now })
+			// The same header can receive another reader with identical text.
+			codechrome.CopyTool(c.Key(s), source, func() string { return source }, "markdownCopySource", "markdownCopiedSource", "")
 		}
 	})
 }

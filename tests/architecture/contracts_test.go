@@ -51,7 +51,7 @@ func mirrorImportProblems(f *ast.File, component string) []string {
 // pickers own surfaces (L2), and meter owns ContextWindow composition (L3).
 var responsibilityLayer = map[string]int{
 	"ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
-	"internal/uishared/i18n": 0, "internal/uishared/hold": 0,
+	"internal/uishared/clipboard": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/terrainnative": 0,
 	"internal/uikernel/colorcore":     0,
 	"internal/uikernel/composercore":  0,

@@ -290,7 +290,7 @@ func TestDiffViewerToolbarEnterInsideNativeList(t *testing.T) {
 	list := ui.ListState{Selected: &selected}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.List(c, &list, 1, func(int) {
-			diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, Height: 140})
+			diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, CopyNew: true, Height: 140})
 		}).Height(332).OnSubmit(func() { submitted++ })
 	}, 680, 350)
 	tt.SetLocale("en")
@@ -304,6 +304,12 @@ func TestDiffViewerToolbarEnterInsideNativeList(t *testing.T) {
 		}
 		t.Fatalf("did not focus toolbar button %q", label)
 	}
+	focusButton("Copy new text")
+	tt.Key(0, ui.KeyEnter)
+	if tt.Clipboard() != d.New.String() || !tt.HasText("New text copied") || submitted != 0 {
+		t.Fatalf("copy via Enter: clipboard %q, parent submissions %d", tt.Clipboard(), submitted)
+	}
+
 	focusButton("Unified view")
 	tt.Key(0, ui.KeyEnter)
 	if d.Layout != editor.DiffUnified || submitted != 0 {

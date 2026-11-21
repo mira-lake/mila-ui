@@ -1,6 +1,7 @@
 package codeeditor_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -15,7 +16,16 @@ func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: copyEnabled})
 	}, 480, 420)
+	tt.SetClipboard("previous")
+	tt.FailClipboard(errors.New("write refused"))
 	if err := tt.Click("复制编辑内容"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != "previous" || tt.HasText("已复制编辑内容") || !tt.HasText("复制失败") {
+		t.Fatalf("refused copy: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
+	}
+	tt.FailClipboard(nil)
+	if err := tt.Click("复制失败"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("已复制编辑内容") || tt.Clipboard() != "first document" {
@@ -62,5 +72,16 @@ func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 	}
 	if tt.Clipboard() != "second document" || !tt.HasText("已复制编辑内容") {
 		t.Fatal("recopy after re-enabling did not use the current buffer")
+	}
+	state.Buffer.Reset("edited\r\nbuffer")
+	tt.Frame()
+	if tt.HasText("已复制编辑内容") {
+		t.Fatal("editing the same buffer retained its previous copy confirmation")
+	}
+	if err := tt.Click("复制编辑内容"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != "edited\nbuffer" || !tt.HasText("已复制编辑内容") {
+		t.Fatalf("copy after edit: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
 	}
 }
