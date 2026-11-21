@@ -476,9 +476,64 @@ func TestFloatingPanelPreviewDetailModuleIsolationAndSnippets(t *testing.T) {
 		}
 	}
 	code2 := floatingPanelCode(2, "en", &s.FloatingPanels.Forms[2])
-	for _, want := range []string{"floatingpanel.Trigger", "model.Form.Open"} {
+	for _, want := range []string{"floatingpanel.Trigger", "model.Form.Open", "TextAreaBase(c, &model.DraftSummary)"} {
 		if !strings.Contains(code2, want) {
 			t.Fatalf("FloatingPanel-03 snippet missing %q:\n%s", want, code2)
 		}
+	}
+}
+
+func TestFloatingPanelProjectFormSummaryIMEGuards(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.FloatingPanels.Forms[2].ReduceMotion = true
+	s.RestoreBrowserLocation("#components/FloatingPanel-03")
+	tt := ui.NewTester(s.View, 390, 844)
+	tt.SetLocale("en")
+
+	if err := tt.Click("Edit project"); err != nil {
+		t.Fatal(err)
+	}
+	// Tab from Project name -> Default session prefix -> Summary.
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	summary, ok := tt.AccessByRole(ui.RoleTextField, "Summary")
+	if !ok || !summary.Focused {
+		t.Fatalf("expected Summary focused after two Tabs, got %+v", summary)
+	}
+	d := &s.FloatingPanels.Forms[2]
+	origDraft := d.DraftSummary
+	origSaved := d.ProjectSummary
+
+	// Move caret to end (clearing Tab's select-all) before starting composition.
+	tt.Key(0, ui.KeyRight)
+
+	// During active IME composition, plain Enter, Ctrl/Super+Enter, and Escape
+	// must neither insert a newline, submit, nor dismiss the panel.
+	tt.Compose("nihao", 5)
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Key(ui.Super, ui.KeyEnter)
+	tt.Key(0, ui.KeyEscape)
+	if !d.FormState.IsOpen() {
+		t.Fatal("composition-time Enter/Escape closed FloatingPanel-03")
+	}
+	if strings.Contains(d.DraftSummary, "\n") || d.DraftSummary != origDraft {
+		t.Fatalf("composition-time Enter mutated Summary draft: got %q, want %q", d.DraftSummary, origDraft)
+	}
+	if d.ProjectSummary != origSaved {
+		t.Fatalf("composition-time keys saved Summary early: got %q", d.ProjectSummary)
+	}
+
+	// Ending composition restores normal Escape dismissal and Ctrl+Enter submit.
+	tt.Compose("", 0)
+	tt.Type(" updated")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if d.FormState.IsOpen() {
+		t.Fatal("Ctrl+Enter after composition ended did not save and close FloatingPanel-03")
+	}
+	if !strings.HasSuffix(d.ProjectSummary, "updated") {
+		t.Fatalf("expected updated Summary after Ctrl+Enter, got %q", d.ProjectSummary)
 	}
 }

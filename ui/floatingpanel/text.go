@@ -131,110 +131,122 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 
 	return Panel(c, state, o.PanelOptions, func() {
 		t := c.Theme()
-		c.Key(state.epoch)
 		var editor ui.Element
-		if o.Multiline {
-			editor = ui.TextAreaBase(c, &state.draft).Lines(minLines, maxLines)
-		} else {
-			editor = ui.TextInputBase(c, &state.draft)
-		}
-		composing := editor.Composing()
-		borderColor := t.Border
-		if state.errorText != "" {
-			borderColor = t.Danger
-		} else if state.open && (state.inputHandle.Focused(c) || state.focusInput) {
-			borderColor = t.Focus
-		}
+		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+			c.Key(state.epoch)
+			if o.Multiline {
+				editor = ui.TextAreaBase(c, &state.draft).Lines(minLines, maxLines)
+			} else {
+				editor = ui.TextInputBase(c, &state.draft)
+			}
+			composing := editor.Composing()
+			borderColor := t.Border
+			highContrast := t.FocusRingWidth >= 3 || c.Preferences().HighContrast
+			if theme.ModeOf(t) != theme.AppearanceBlack && !highContrast {
+				borderColor = t.Border.Alpha(0.85)
+			}
+			if state.errorText != "" {
+				borderColor = t.Danger
+			} else if state.open && (state.inputHandle.Focused(c) || state.focusInput) {
+				borderColor = t.Focus
+			}
 
-		editor.FillWidth().MinWidth(0).
-			FontSize(theme.FontBody).LineHeight(1.5).
-			Label(label).Placeholder(o.Placeholder).
-			ReadOnly(o.Busy).FocusRing(false).
-			Radius(t.Radius).
-			Background(theme.PaletteFor(t).Inset).
-			Border(1, borderColor).
-			Invalid(state.errorText != "").
-			OnChange(func() {
-				if current() && state.errorText != "" {
-					state.errorText = ""
-				}
-			}).
-			OnTextKey(func(k ui.TextKey) bool {
-				if !current() {
+			editor.FillWidth().MinWidth(0).
+				FontSize(theme.FontBody).LineHeight(1.5).
+				Label(label).Placeholder(o.Placeholder).
+				ReadOnly(o.Busy).FocusRing(false).
+				Radius(8).
+				Background(theme.PaletteFor(t).Inset).
+				Border(1, borderColor).
+				Invalid(state.errorText != "").
+				OnChange(func() {
+					if current() && state.errorText != "" {
+						state.errorText = ""
+					}
+				}).
+				OnTextKey(func(k ui.TextKey) bool {
+					if !current() {
+						return false
+					}
+					if k.Key == ui.KeyEscape {
+						if composing {
+							return true
+						}
+						cancel()
+						return true
+					}
+					if k.Key == ui.KeyEnter {
+						if composing {
+							return true
+						}
+						if !o.Multiline && k.Mods == 0 {
+							if o.Busy {
+								return true
+							}
+							confirm(k.Text())
+							return true
+						}
+						if o.Multiline && (k.Mods == ui.Ctrl || k.Mods == ui.Super) {
+							if o.Busy {
+								return true
+							}
+							confirm(k.Text())
+							return true
+						}
+					}
 					return false
-				}
-				if k.Key == ui.KeyEscape {
-					if composing {
-						return true
-					}
-					cancel()
-					return true
-				}
-				if k.Key == ui.KeyEnter {
-					if composing {
-						return true
-					}
-					if !o.Multiline && k.Mods == 0 {
-						if o.Busy {
-							return true
-						}
-						confirm(k.Text())
-						return true
-					}
-					if o.Multiline && (k.Mods == ui.Ctrl || k.Mods == ui.Super) {
-						if o.Busy {
-							return true
-						}
-						confirm(k.Text())
-						return true
-					}
-				}
-				return false
-			})
+				})
 
-		if state.open {
-			editor.Bind(&state.inputHandle)
-		}
-
-		if o.Multiline {
-			editor.Padding(8, 10)
-		} else {
-			editor.MinHeight(36).Padding(7, 10)
-		}
-
-		if state.open {
-			if state.focusInput {
-				state.inputHandle.Focus(c)
-				state.focusInput = false
+			if state.open {
+				editor.Bind(&state.inputHandle)
 			}
-			if state.selectAll {
-				editor.SetTextSelection(utf8.RuneCountInString(state.draft), 0)
-				state.selectAll = false
-				state.selectOnOpen = false
-				state.cursorToEnd = false
-			} else if state.selectOnOpen {
-				n := utf8.RuneCountInString(state.draft)
-				if !o.Multiline {
-					editor.SetTextSelection(n, 0)
-				} else {
+
+			if o.Multiline {
+				editor.Padding(9, 11)
+			} else {
+				editor.MinHeight(38).Padding(8, 11)
+			}
+
+			if state.open {
+				if state.focusInput {
+					state.inputHandle.Focus(c)
+					state.focusInput = false
+				}
+				if state.selectAll {
+					editor.SetTextSelection(utf8.RuneCountInString(state.draft), 0)
+					state.selectAll = false
+					state.selectOnOpen = false
+					state.cursorToEnd = false
+				} else if state.selectOnOpen {
+					n := utf8.RuneCountInString(state.draft)
+					if !o.Multiline {
+						editor.SetTextSelection(n, 0)
+					} else {
+						editor.SetTextSelection(n, n)
+					}
+					state.selectOnOpen = false
+					state.cursorToEnd = false
+				} else if state.cursorToEnd {
+					n := utf8.RuneCountInString(state.draft)
 					editor.SetTextSelection(n, n)
+					state.cursorToEnd = false
 				}
-				state.selectOnOpen = false
-				state.cursorToEnd = false
-			} else if state.cursorToEnd {
-				n := utf8.RuneCountInString(state.draft)
-				editor.SetTextSelection(n, n)
-				state.cursorToEnd = false
 			}
-		}
 
-		if state.errorText != "" {
-			ui.Text(c, state.errorText).
-				FontSize(theme.FontCaption).
-				TextColor(t.Danger).
-				LineHeight(1.4).
-				Role(ui.RoleAlert)
-		}
+			if state.errorText != "" {
+				var errMsg ui.Element
+				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
+					ui.Icon(c, icons.AlertCircle()).Size(13, 13).Shrink(0).TextColor(t.Danger).AccessHidden(true)
+					errMsg = ui.Text(c, state.errorText).
+						Grow(1).MinWidth(0).
+						FontSize(theme.FontCaption).
+						TextColor(t.Danger).
+						LineHeight(1.4).
+						Role(ui.RoleAlert)
+				})
+				editor.ErrorMessage(errMsg)
+			}
+		})
 
 		if o.Busy && o.BusyText != "" {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
@@ -252,7 +264,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 
 		if o.Actions != nil {
 			c.Key("fp-actions")
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(6).Children(o.Actions)
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(o.Actions)
 		}
 	}, func() {
 		c.Key("fp-cancel")
@@ -262,7 +274,6 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 				Size:         button.Small,
 				ReduceMotion: o.ReduceMotion,
 			},
-			Icon: icons.ArrowLeft(),
 		}).OnClick(cancel)
 
 		c.Key("fp-submit")

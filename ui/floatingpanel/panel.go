@@ -189,9 +189,16 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 	layout := resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH, anchorRect, o.Placement)
 
 	t := c.Theme()
-	shadowAlpha := float32(0.14)
+	mode := theme.ModeOf(t)
+	highContrast := t.FocusRingWidth >= 3 || c.Preferences().HighContrast
+	cardBorder := theme.FloatingBorderColor(t)
+	if highContrast {
+		cardBorder = t.Border
+	}
+	shadowY, shadowBlur, shadowSpread, shadowAlpha := float32(12), float32(32), float32(-4), float32(0.12)
 	if t.Dark {
-		shadowAlpha = 0.42
+		shadowY, shadowBlur, shadowSpread, shadowAlpha = 16, 36, -4, 0.48
+		cardBorder = t.Border
 	}
 
 	type fpOverlayKey struct{ gen uint64 }
@@ -224,15 +231,23 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 
 		buildCard := func() ui.Element {
 			card := surface.StyleFloating(c, ui.Box(c), []*theme.Appearance{o.Appearance}).
+				NoShadow().
 				Column().
 				Width(panelW).MaxHeight(maxAvailH).MinWidth(0).Shrink(0).
 				Radius(theme.RadiusPanel).
-				Border(1, t.Border).
-				Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, shadowAlpha)).
+				Border(1, cardBorder).
+				Shadow(0, shadowY, shadowBlur, shadowSpread, ui.RGBA(0, 0, 0, shadowAlpha)).
 				Label(o.Title).Description(o.Subtitle).
 				Clip().
 				IgnoreInput(!state.open).
 				AccessHidden(!state.open)
+			if mode == theme.AppearanceDark {
+				card.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if r.W > theme.RadiusPanel*2 {
+						p.Line(r.X+theme.RadiusPanel, r.Y+1.5, r.X+r.W-theme.RadiusPanel, r.Y+1.5, 1, ui.RGBA(255, 255, 255, 0.06))
+					}
+				})
+			}
 			if state.open {
 				card.Role(ui.RoleDialog).Bind(&state.panelHandle)
 				_ = card.Clicked()
@@ -312,26 +327,36 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 			renderHeader(c, state, o)
 		}
 		if body != nil {
-			topPad := float32(14)
+			topPad := float32(16)
 			if hasHeader {
-				topPad = 4
+				topPad = 6
 			}
-			bottomPad := float32(14)
+			bottomPad := float32(16)
 			if footer != nil {
-				bottomPad = 12
+				bottomPad = 14
 			}
 			c.Key("fp-body")
 			ui.Scroll(c).TrackScroll(&state.bodyScroll).
 				FillWidth().MinWidth(0).MinHeight(0).Shrink(1).
-				Padding(topPad, 14, bottomPad, 14).Gap(10).
+				Padding(topPad, 16, bottomPad, 16).Gap(12).
 				Children(body)
 		}
 		if footer != nil {
 			c.Key("fp-footer")
-			ui.Row(c).FillWidth().Shrink(0).Padding(10, 14).Gap(8).
-				AlignItems(ui.Center).Justify(ui.SpaceBetween).
-				BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(0.7)).
-				Children(footer)
+			footerBorder := t.Border.Alpha(0.45)
+			if mode == theme.AppearanceBlack || highContrast {
+				footerBorder = t.Border
+			}
+			bar := ui.Row(c).FillWidth().Shrink(0).Padding(10, 16).Gap(8).
+				AlignItems(ui.Center).Justify(ui.End).
+				BorderWidth(1, 0, 0, 0).BorderColor(footerBorder)
+			switch mode {
+			case theme.AppearanceLight:
+				bar.Background(t.Surface.Alpha(0.55))
+			case theme.AppearanceDark:
+				bar.Background(ui.RGBA(0, 0, 0, 0.14))
+			}
+			bar.Children(footer)
 		}
 	})
 }
@@ -400,16 +425,59 @@ func focusFallbackAnchor(c *ui.Context, state *State, o PanelOptions, skip *ui.H
 
 func renderHeader(c *ui.Context, state *State, o PanelOptions) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().Shrink(0).Padding(12, 14, 8, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+	mode := theme.ModeOf(t)
+	highContrast := t.FocusRingWidth >= 3 || c.Preferences().HighContrast
+	hasSubtitle := o.Subtitle != ""
+	align := ui.Center
+	if hasSubtitle {
+		align = ui.Start
+	}
+	row := ui.Row(c).FillWidth().Shrink(0).Padding(14, 16, 10, 16).Gap(10).AlignItems(align)
+	if state.bodyScroll.Y > 0 {
+		sep := t.Border.Alpha(0.45)
+		if mode == theme.AppearanceBlack || highContrast {
+			sep = t.Border
+		}
+		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, sep)
+		})
+	}
+	row.Children(func() {
 		if o.Icon != nil {
-			ui.Icon(c, o.Icon).Size(15, 15).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+			boxSize, boxRadius, iconSize := float32(28), float32(8), float32(14)
+			if hasSubtitle {
+				boxSize, boxRadius, iconSize = 32, 9, 15
+			}
+			badge := ui.Box(c).Size(boxSize, boxSize).Shrink(0).Center().Radius(boxRadius).AccessHidden(true)
+			if hasSubtitle {
+				badge.Margin(2, 0, 0, 0)
+			}
+			switch mode {
+			case theme.AppearanceBlack:
+				badge.Border(1, t.Border)
+			case theme.AppearanceDark:
+				edge := t.Border.Alpha(0.65)
+				if highContrast {
+					edge = t.Border
+				}
+				badge.Background(t.Text.Alpha(0.06)).Border(1, edge)
+			default:
+				edge := t.Border.Alpha(0.55)
+				if highContrast {
+					edge = t.Border
+				}
+				badge.Background(t.Surface).Border(1, edge)
+			}
+			badge.Children(func() {
+				ui.Icon(c, o.Icon).Size(iconSize, iconSize).TextColor(theme.PaletteFor(t).Secondary)
+			})
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			if o.Title != "" {
-				ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
+				ui.Text(c, o.Title).FontSize(15).FontWeight(600).LineHeight(1.3).SingleLine().MinWidth(0)
 			}
-			if o.Subtitle != "" {
-				ui.Text(c, o.Subtitle).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			if hasSubtitle {
+				ui.Text(c, o.Subtitle).FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(1.35).SingleLine().MinWidth(0)
 			}
 		})
 		if o.ShowCloseButton {
@@ -418,11 +486,26 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions) {
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: o.ReduceMotion,
-			}).Size(26, 26).OnClick(func() {
+			}).Size(28, 28).Radius(7).OnClick(func() {
 				state.Close()
 			})
 		}
 	})
+}
+
+type backdropBlurMaterial struct {
+	radius float32
+	tint   ui.Color
+}
+
+// PaintMaterial paints the backdrop blur and composites the scrim tint over box.
+func (m backdropBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	if !p.Preferences().ReduceTransparency {
+		glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
+	}
+	if m.tint.A > 0 {
+		p.FillRadii(box, radii, m.tint)
+	}
 }
 
 func styleBackdrop(back ui.Element, t *ui.Theme, style BackdropStyle) {
@@ -431,12 +514,10 @@ func styleBackdrop(back ui.Element, t *ui.Theme, style BackdropStyle) {
 		back.Background(ui.Transparent)
 		return
 	}
-	tint := ui.RGB(8, 12, 18)
-	light, dark := float32(0.08), float32(0.28)
+	tint := ui.RGB(14, 13, 11)
+	light, dark := float32(0.06), float32(0.26)
 	if style == BackdropBlur {
-		tint = ui.RGB(12, 16, 22)
-		light, dark = 0.06, 0.22
-		back.Material(glass.Blur{Radius: backdropBlurRadius})
+		light, dark = 0.04, 0.20
 	}
 	if theme.ModeOf(t) == theme.AppearanceBlack {
 		tint = t.Background
@@ -445,7 +526,12 @@ func styleBackdrop(back ui.Element, t *ui.Theme, style BackdropStyle) {
 	if t.Dark {
 		alpha = dark
 	}
-	back.Background(tint.Alpha(alpha))
+	scrim := tint.Alpha(alpha)
+	if style == BackdropBlur {
+		back.Material(backdropBlurMaterial{radius: backdropBlurRadius, tint: scrim})
+		return
+	}
+	back.Background(scrim)
 }
 
 func resolveAnchorRect(c *ui.Context, state *State) ui.Rect {

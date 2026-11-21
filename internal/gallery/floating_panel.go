@@ -507,7 +507,7 @@ func renderFloatingNote(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 		Actions: func() {
 			c.Key("note-checklist")
 			button.Button(c, floatingPanelCopy(locale, "InsertChecklist"), button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.ReduceMotion},
+				Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.ReduceMotion},
 				Icon:  icons.Must("list-todo"),
 			}).OnClick(func() {
 				cur := d.NoteState.Draft()
@@ -601,16 +601,15 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 		ReduceMotion:    d.ReduceMotion,
 		Appearance:      appearance,
 	}, func() {
-		renderCompactField(c, "field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), &d.DraftName, d.FormError, func() {
+		renderCompactField(c, "field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), &d.DraftName, d.FormError, false, func() {
 			d.FormError = ""
 		}, applyForm).Bind(&d.nameField).AutoFocus()
-		renderCompactField(c, "field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", &d.DraftTag, "", nil, applyForm)
-		renderCompactField(c, "field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), &d.DraftSummary, "", nil, applyForm)
+		renderCompactField(c, "field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", &d.DraftTag, "", false, nil, applyForm)
+		renderCompactField(c, "field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), &d.DraftSummary, "", true, nil, applyForm)
 	}, func() {
 		c.Key("form-cancel")
 		button.Button(c, floatingPanelCopy(locale, "CancelButton"), button.ButtonOptions{
 			Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.ReduceMotion},
-			Icon:  icons.ArrowLeft(),
 		}).OnClick(func() { d.FormState.Close() })
 
 		c.Key("form-apply")
@@ -620,29 +619,47 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 	})
 }
 
-func renderCompactField(c *ui.Context, key, label, placeholder string, value *string, validationMessage string, onChange, onSubmit func()) ui.Element {
+func renderCompactField(c *ui.Context, key, label, placeholder string, value *string, validationMessage string, multiline bool, onChange, onSubmit func()) ui.Element {
 	t := c.Theme()
 	c.Key(key)
 	var inp ui.Element
-	ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted)
-		inp = ui.TextInputBase(c, value).
-			FillWidth().MinWidth(0).MinHeight(34).Padding(6, 10).
-			FontSize(theme.FontBody).Label(label).Placeholder(placeholder).
-			Radius(t.Radius).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).
-			FocusRing(false)
+		restBorder := t.Border
+		highContrast := t.FocusRingWidth >= 3 || c.Preferences().HighContrast
+		if theme.ModeOf(t) != theme.AppearanceBlack && !highContrast {
+			restBorder = t.Border.Alpha(0.85)
+		}
+		if multiline {
+			inp = ui.TextAreaBase(c, value).Lines(2, 3).
+				FillWidth().MinWidth(0).Padding(7, 11).
+				FontSize(theme.FontBody).LineHeight(1.45).Label(label).Placeholder(placeholder).
+				Radius(8).Background(theme.PaletteFor(t).Inset).Border(1, restBorder).
+				FocusRing(false)
+		} else {
+			inp = ui.TextInputBase(c, value).
+				FillWidth().MinWidth(0).MinHeight(36).Padding(7, 11).
+				FontSize(theme.FontBody).Label(label).Placeholder(placeholder).
+				Radius(8).Background(theme.PaletteFor(t).Inset).Border(1, restBorder).
+				FocusRing(false)
+		}
 		if validationMessage != "" {
-			message := ui.Text(c, validationMessage).FontSize(theme.FontCaption).TextColor(t.Danger).Role(ui.RoleAlert)
+			var message ui.Element
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
+				ui.Icon(c, icons.AlertCircle()).Size(13, 13).Shrink(0).TextColor(t.Danger).AccessHidden(true)
+				message = ui.Text(c, validationMessage).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.Danger).LineHeight(1.4).Role(ui.RoleAlert)
+			})
 			inp.BorderColor(t.Danger).Invalid(true).ErrorMessage(message)
 		} else if inp.Focused() {
 			inp.BorderColor(t.Focus)
 		}
 		composing := inp.Composing()
 		inp.OnTextKey(func(k ui.TextKey) bool {
-			if k.Key == ui.KeyEnter && k.Mods == 0 && onSubmit != nil {
-				if composing {
-					return true
-				}
+			if composing && (k.Key == ui.KeyEscape || k.Key == ui.KeyEnter) {
+				return true
+			}
+			submit := k.Key == ui.KeyEnter && onSubmit != nil && ((!multiline && k.Mods == 0) || (multiline && (k.Mods == ui.Ctrl || k.Mods == ui.Super)))
+			if submit {
 				*value = k.Text()
 				onSubmit()
 				return true
@@ -743,7 +760,7 @@ floatingpanel.TextPanel(c, &model.Note, model.Source, floatingpanel.TextPanelOpt
     Multiline: true, MinLines: 3, MaxLines: 6,
     ConfirmUnchanged: true, // route blank submission through OnConfirm validation
     Actions: func() {
-        button.Button(c, "Add checklist item", smallQuiet).OnClick(func() {
+        button.Button(c, "Add checklist item", smallNeutral).OnClick(func() {
             model.Note.ReplaceDraft(model.Source.ID, model.Note.Draft()+"- [ ] ")
         })
     },
@@ -766,6 +783,7 @@ floatingpanel.Panel(c, &model.Form, floatingpanel.PanelOptions{
 }, func() {
     ui.TextInputBase(c, &model.DraftName).Label("Project name").AutoFocus()
     ui.TextInputBase(c, &model.DraftPrefix).Label("Session prefix")
+    ui.TextAreaBase(c, &model.DraftSummary).Lines(2, 3).Label("Summary")
 }, func() {
     button.Button(c, "Cancel", quietSmall).OnClick(model.Form.Close)
     button.Button(c, "Apply", primarySmall).OnClick(model.Apply)

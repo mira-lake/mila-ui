@@ -58,10 +58,14 @@ func (d *dialogDemo) source(index int, language string) string {
 			variant = "button.Danger"
 			cancelFocus = ".AutoFocus()"
 		}
+		confirmButton := fmt.Sprintf(`button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: %s, Busy: m.Busy}).OnClick(m.submit)`, label, variant)
+		if index == 2 {
+			confirmButton = fmt.Sprintf(`button.LoadingButton(c, %q, button.ButtonOptions{Style: button.ButtonStyle{Variant: %s, Busy: m.Busy}}).OnClick(m.submit)`, label, variant)
+		}
 		actions := fmt.Sprintf(`func() {
         button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: button.Quiet})%s.OnClick(func() { m.Open = false })
-        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: %s, Busy: m.Busy}).OnClick(m.submit)
-    }`, dialogCopy(language, "Cancel"), cancelFocus, label, variant)
+        %s
+    }`, dialogCopy(language, "Cancel"), cancelFocus, confirmButton)
 		if index == 0 && d.Footerless {
 			actions = "nil"
 		}

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -124,7 +125,13 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 			if index == 4 {
 				label, variant = dialogCopy(language, "Confirm"), button.Danger
 			}
-			button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Variant: variant, Busy: d.Busy}).OnClick(func() { d.submit(index) })
+			if index == 2 {
+				button.LoadingButton(c, label, button.ButtonOptions{
+					Style: button.ButtonStyle{Variant: variant, Busy: d.Busy},
+				}).OnClick(func() { d.submit(index) })
+			} else {
+				button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Variant: variant, Busy: d.Busy}).OnClick(func() { d.submit(index) })
+			}
 		}
 	}
 	c.Key(d)
@@ -159,13 +166,34 @@ func (s *State) dialogSections(index int) []documentSection {
 				code = d.source(index, c.Locale())
 			}
 			s.documentExample(c, documentExampleOptions{ID: dialogIDs[index], Label: title, Code: code, Preview: func() { renderDialog(c, index, d, false) }, Settings: func() {
-				ui.Column(c).Gap(12).Children(func() {
-					ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+				widthKey := "440"
+				switch d.Width {
+				case 360:
+					widthKey = "360"
+				case 640:
+					widthKey = "640"
+				}
+				ui.Row(c).Wrap().Gap(12).AlignItems(ui.End).Children(func() {
+					ui.Column(c).Gap(5).MinWidth(0).Children(func() {
 						ui.Text(c, dialogCopy(c.Locale(), "Width")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-						for _, w := range []float32{360, 440, 640} {
-							c.Key(w)
-							button.StyleButton(c, ui.Button(c, fmt.Sprintf("%.0f", w)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Width = w })
-						}
+						segmented.Segmented(c, &widthKey, []segmented.SegmentOption{
+							{ID: "360", Label: "360"},
+							{ID: "440", Label: "440"},
+							{ID: "640", Label: "640"},
+						}, segmented.SegmentedOptions{
+							Label: dialogCopy(c.Locale(), "Width"),
+							Size:  button.Small,
+							OnChange: func(v string) {
+								switch v {
+								case "360":
+									d.Width = 360
+								case "640":
+									d.Width = 640
+								default:
+									d.Width = 440
+								}
+							},
+						})
 					})
 					if index == 0 {
 						checkbox.Checkbox(c, &d.Footerless, checkbox.CheckboxOptions{Label: dialogCopy(c.Locale(), "Footerless")})
