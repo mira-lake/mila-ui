@@ -1,0 +1,99 @@
+package card_test
+
+import (
+	"fmt"
+	"image/color"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestExpandableCardSemanticSurfaces(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%v/highContrast=%t", mode, highContrast), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+				tok := theme.TokensForAppearance(appearance)
+				host := tok.Surface.Canvas
+				if mode == theme.AppearanceBlack {
+					// A nonblack host exposes a shadow that would disappear on the OLED canvas.
+					host = theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Surface.Base
+				}
+				open, flatOpen := false, false
+				var frame, strip, body ui.Rect
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Column(c).Fill().Background(host).Padding(16).Gap(16).Children(func() {
+						frame = card.ExpandableCard(c.Key("framed"), &open, card.ExpandableCardOptions{
+							Title: "Resources", OverviewStyle: card.OverviewStrip,
+							Overview: func() { strip = ui.Box(c).FillWidth().Height(20).Bounds() },
+						}, func() { body = ui.Box(c).FillWidth().Height(24).Bounds() }).Bounds()
+						card.ExpandableCard(c.Key("flat"), &flatOpen, card.ExpandableCardOptions{Title: "Flat", Flat: true}, func() {
+							ui.Text(c, "Flat details")
+						})
+					})
+				}, 320, 270, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "Resources")
+				if !ok {
+					t.Fatal("missing framed disclosure")
+				}
+				flat, ok := tt.AccessByRole(ui.RoleDisclosure, "Flat")
+				if !ok {
+					t.Fatal("missing flat disclosure")
+				}
+				midX := int(frame.X + frame.W/2)
+				headerY := int(disclosure.Bounds.Y + disclosure.Bounds.H/2)
+				assertPixel := func(layer string, x, y int, ink ui.Color) {
+					t.Helper()
+					if got, want := tt.Image().RGBAAt(x, y), cardPixel(ink); got != want {
+						t.Errorf("%s pixel at (%d,%d) = %v, want %v", layer, x, y, got, want)
+					}
+				}
+				assertPixel("frame face", midX, headerY, tok.Surface.Base)
+				assertPixel("overview well", midX, int(strip.Y+strip.H/2), tok.Surface.Inset)
+				assertPixel("flat section", midX, int(flat.Bounds.Y+flat.Bounds.H/2), host)
+				if mode == theme.AppearanceBlack {
+					assertPixel("outside frame", midX, int(frame.Y+frame.H+1), host)
+					if got := tt.Image().RGBAAt(midX, headerY); got != (color.RGBA{A: 255}) {
+						t.Errorf("OLED frame must be opaque black, got %v", got)
+					}
+				}
+				if highContrast {
+					assertPixel("high-contrast frame edge", midX, int(frame.Y), tok.Border.Base)
+				}
+
+				tt.Move(float32(midX), float32(headerY))
+				tt.Advance(time.Second)
+				assertPixel("hovered disclosure", midX, headerY, tok.Surface.Hover)
+				assertPixel("independent overview", midX, int(strip.Y+strip.H/2), tok.Surface.Inset)
+				tt.Move(1, 1)
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Resources") {
+					t.Fatal("Tab did not focus the disclosure")
+				}
+				img, top := tt.Image(), int(disclosure.Bounds.Y)
+				var ringPixels int
+				for y := top; y < top+8; y++ {
+					if img.RGBAAt(midX, y) == cardPixel(tok.Focus.Ring) {
+						ringPixels++
+					}
+				}
+				if ringPixels != int(tok.Focus.Width) {
+					t.Errorf("native focus ring painted %d pixels, want %v", ringPixels, tok.Focus.Width)
+				}
+				tt.Key(0, ui.KeySpace)
+				tt.Frame()
+				if !open || body.H == 0 {
+					t.Fatal("keyboard disclosure did not reveal the details")
+				}
+				assertPixel("detail face", midX, int(body.Y+body.H/2), tok.Surface.Subtle)
+			})
+		}
+	}
+}
+
+func cardPixel(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }

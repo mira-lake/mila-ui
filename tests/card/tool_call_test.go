@@ -204,18 +204,21 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	if mid.A == 0 || mid == tint || mid == ui.LightTheme().TextMuted {
 		t.Fatalf("intermediate intensity should blend between TextMuted and base tone, got %v", mid)
 	}
-	for _, th := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
-		seen := map[ui.Color]bool{}
-		tones := card.ToolIconTones()
-		if len(tones) != 8 {
-			t.Fatalf("expected 8 curated tones, got %d", len(tones))
-		}
-		for _, tone := range tones {
-			col := card.ToolIconColor(th, tone)
-			if col.A == 0 || seen[col] {
-				t.Fatalf("dark=%v tone=%v produced duplicate or empty color %v", th.Dark, tone, col)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+			seen := map[ui.Color]bool{}
+			tones := card.ToolIconTones()
+			if len(tones) != 8 {
+				t.Fatalf("expected 8 curated tones, got %d", len(tones))
 			}
-			seen[col] = true
+			for _, tone := range tones {
+				col := card.ToolIconColor(appearance.Theme, tone)
+				if col.A == 0 || seen[col] {
+					t.Fatalf("mode=%v highContrast=%v tone=%v produced duplicate or empty color %v", mode, highContrast, tone, col)
+				}
+				seen[col] = true
+			}
 		}
 	}
 	plain := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Succeeded: true})

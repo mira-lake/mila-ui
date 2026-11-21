@@ -1,12 +1,13 @@
 package card
 
 import (
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
-	"time"
 )
 
 // OverviewStyle selects the presentation of an always-visible card overview.
@@ -54,17 +55,14 @@ type ExpandableCardOptions struct {
 // inside the card and returns focus to its header. Key independent instances.
 func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, content func()) ui.Element {
 	t := c.Theme()
-	edge := t.Border.Mix(t.Surface, .45)
+	tok := theme.TokensFor(t)
+	divider := tok.Border.Subtle
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup)
 	if o.Flat {
-		root.Padding(6, 0).BorderWidth(0, 0, 1, 0).BorderColor(edge)
+		root.Padding(6, 0).BorderWidth(0, 0, 1, 0).BorderColor(divider)
 	} else {
-		root.Radius(theme.RadiusPanel).Border(1, edge).Background(t.Surface)
-		shade := float32(.06)
-		if t.Dark {
-			shade = .18
-		}
-		root.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, shade))
+		tok.ApplyPanel(root).Radius(theme.RadiusPanel)
+		tok.Shadow.Subtle.Apply(root)
 	}
 	width := o.Width
 	if !o.Flat && expanded != nil && *expanded && expandableCardWidth(o.ExpandedWidth) {
@@ -94,9 +92,10 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				parts := ui.CollapsibleBase(c, expanded)
 				trigger, progress = parts.Trigger, parts.Progress()
 				trigger.Bind(triggerHandle).Label(o.Title).Cursor(ui.CursorPointer)
+				tok.ConfigureFocusRing(trigger, false)
 				if !o.Flat {
 					// Keep the native ring inside the clipped card frame.
-					trigger.FocusRingOffset(-max(t.FocusRingWidth, 2) - 2)
+					trigger.FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 				}
 			} else {
 				trigger = ui.Row(c)
@@ -110,23 +109,19 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			}
 			trigger.Grow(1).MinWidth(0).MinHeight(height).Padding(8, theme.SpaceControl).
 				Gap(theme.SpaceInline).AlignItems(ui.Center)
+			if disclosable && !trigger.IsDisabled() && (trigger.Hovered() || trigger.Pressed()) {
+				tok.ApplyInteractive(trigger, false, trigger.Hovered(), trigger.Pressed()).BorderWidth(0).Radius(0)
+			}
 			if o.Flat {
 				trigger.Padding(4, 8).Radius(t.Radius)
 				if o.Actions != nil {
 					trigger.PaddingEnd(6)
 				}
 			}
-			if disclosable && trigger.Hovered() {
-				if o.Flat {
-					trigger.Background(t.Text.Alpha(.025))
-				} else {
-					trigger.Background(t.SurfaceHover)
-				}
-			}
 			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 			trigger.Children(func() {
 				if o.Flat && o.LeadingDisclosure {
-					expandableCardArrow(c.Key("leading-arrow"), disclosable, progress, trigger, o)
+					expandableCardArrow(c.Key("leading-arrow"), disclosable, progress, trigger, o, tok.Text)
 				}
 				if o.Leading != nil {
 					c.Key("leading")
@@ -137,9 +132,9 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					leading.Children(o.Leading)
 				} else {
 					c.Key("icon")
-					icon := ui.Icon(c, o.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(t.TextMuted).Hidden(o.Icon == nil)
+					icon := ui.Icon(c, o.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(tok.Text.Tertiary).Hidden(o.Icon == nil)
 					if o.Flat {
-						icon.Size(theme.IconSmall, theme.IconSmall).TextColor(t.TextMuted.Alpha(.75))
+						icon.Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Text.Muted)
 					} else {
 						icon.MarginEnd(theme.SpaceInline)
 					}
@@ -150,19 +145,19 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 						ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, o.Title).FontSize(13).FontWeight(600).MinWidth(0).SingleLine()
 							c.Key("summary")
-							expandableCardSummary(c, o)
+							expandableCardSummary(c, o, tok.Text.Muted)
 						})
 					} else {
 						ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).MinWidth(0).SingleLine()
 					}
-					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted).MinWidth(0).SingleLine().Hidden(o.Description == "")
+					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Hidden(o.Description == "")
 				})
 				if !o.Flat {
 					c.Key("summary")
-					expandableCardSummary(c, o)
+					expandableCardSummary(c, o, tok.Text.Muted)
 				}
 				if !o.Flat || !o.LeadingDisclosure {
-					expandableCardArrow(c.Key("arrow"), disclosable, progress, trigger, o)
+					expandableCardArrow(c.Key("arrow"), disclosable, progress, trigger, o, tok.Text)
 				}
 			})
 			c.Key("actions")
@@ -190,9 +185,9 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 		if o.Flat {
 			overview.Padding(2, theme.SpaceControl, 6).Gap(8)
 		} else if o.OverviewStyle == OverviewStrip {
-			overview.Padding(8, theme.SpaceControl).Background(t.Surface.Mix(t.Background, .25))
+			overview.Padding(8, theme.SpaceControl).Background(tok.Surface.Inset)
 			overview.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, edge, 0)
+				p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, divider, 0)
 			})
 		}
 		overview.Children(func() {
@@ -215,9 +210,9 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			if o.Flat {
 				inner.Padding(2, theme.SpaceControl, 8).Gap(8)
 			} else {
-				inner.Background(t.Surface.Mix(t.Background, .5))
+				inner.Background(tok.Surface.Subtle)
 				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, edge, 0)
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, divider, 0)
 				})
 			}
 			inner.Children(func() {
@@ -243,19 +238,18 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 	})
 }
 
-func expandableCardArrow(c *ui.Context, visible bool, progress float32, trigger ui.Element, o ExpandableCardOptions) {
-	t := c.Theme()
+func expandableCardArrow(c *ui.Context, visible bool, progress float32, trigger ui.Element, o ExpandableCardOptions, text theme.TextTokens) {
 	arrow, rotation := icons.ChevronRight(), 90*progress
 	if o.Flat && c.Direction() == ui.RightToLeft {
 		arrow, rotation = icons.ChevronLeft(), -90*progress
 	}
 	draw := func() {
 		chevron := ui.Icon(c, arrow).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
-			TextColor(t.TextMuted).Rotate(rotation).Hidden(!visible).AccessHidden(true)
+			TextColor(text.Tertiary).Rotate(rotation).Hidden(!visible).AccessHidden(true)
 		if o.Flat {
-			chevron.Size(12, 12).TextColor(t.TextMuted.Alpha(.75))
+			chevron.Size(12, 12).TextColor(text.Muted)
 			if trigger.Hovered() || trigger.FocusVisible() {
-				chevron.TextColor(t.Text.Mix(t.TextMuted, .4))
+				chevron.TextColor(text.Secondary)
 			}
 		}
 	}
@@ -267,9 +261,9 @@ func expandableCardArrow(c *ui.Context, visible bool, progress float32, trigger 
 	}
 }
 
-func expandableCardSummary(c *ui.Context, o ExpandableCardOptions) {
+func expandableCardSummary(c *ui.Context, o ExpandableCardOptions, ink ui.Color) {
 	row := ui.Row(c).MinWidth(0).MaxWidthPercent(45).Shrink(1).Gap(theme.SpaceMicro).
-		FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Hidden(o.Summary == nil)
+		FontSize(theme.FontCaption).TextColor(ink).Hidden(o.Summary == nil)
 	if o.Flat {
 		row.MaxWidthPercent(35).Shrink(0)
 	}

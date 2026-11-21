@@ -5,21 +5,19 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // toolCallActivity paints only the running outline. The fill stays transparent
 // so the reader's attention can return to the adjacent conversation.
-func toolCallActivity(c *ui.Context, root ui.Element, expandedHeader bool) {
-	t := c.Theme()
-	ink := t.Focus
-	tip := ink.Mix(t.Text, .38)
-	if !t.Dark {
-		// On light surfaces, mixing toward dark text muddies the highlight; keep
-		// the comet head pure, luminous accent blue.
-		tip = ink
-	}
+func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expandedHeader bool) {
 	if c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
 		return
+	}
+	ink := tok.Status.Info.Mark
+	tip := ink
+	if tok.Mode != theme.AppearanceLight {
+		tip = tok.Status.Info.Text
 	}
 	path := ui.Local(root, "running-outline", func() ui.Path { return ui.Path{} })
 	root.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -55,10 +53,6 @@ func toolCallActivity(c *ui.Context, root ui.Element, expandedHeader bool) {
 		// border without stacking alpha at the head or touching the interior.
 		const steps = 10
 		const overlap = float32(.002)
-		peakAlpha := float32(.56)
-		if !t.Dark {
-			peakAlpha = .68
-		}
 		for i := range steps {
 			frac := float32(i+1) / steps
 			segStart := head - tail*(1-float32(i)/steps)
@@ -68,7 +62,7 @@ func toolCallActivity(c *ui.Context, root ui.Element, expandedHeader bool) {
 			}
 			segColor := ink.Alpha(.05 + .36*frac*frac)
 			if i == steps-1 {
-				segColor = tip.Alpha(peakAlpha)
+				segColor = tip
 			}
 			strokeWrap := func(a, b float32) {
 				if a < 0 && b <= 0 {
@@ -88,13 +82,12 @@ func toolCallActivity(c *ui.Context, root ui.Element, expandedHeader bool) {
 
 // toolCallRecapBeam leaves the reading surface untouched. A short band of
 // light crosses the bottom edge and fades as it clears each rounded corner.
-func toolCallRecapBeam(c *ui.Context, head ui.Element) {
+func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens) {
 	if c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
 		return
 	}
-	t := c.Theme()
-	cool := t.Focus.Mix(t.TextMuted, .18)
-	warm := t.Accent.Mix(cool, .48)
+	cool, warm := tok.Accent.Blue.Mark, tok.Accent.Teal.Mark
+	tip := tok.Accent.Blue.Text
 	head.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		v := p.Visible()
 		if r.W <= 2 || r.H <= 2 || max(v.X, r.X) >= min(v.X+v.W, r.X+r.W) || max(v.Y, r.Y) >= min(v.Y+v.H, r.Y+r.H) {
@@ -108,16 +101,16 @@ func toolCallRecapBeam(c *ui.Context, head ui.Element) {
 		w := min(156, r.W*.38)
 		x := r.X - w + phase*(r.W+w)
 		stops := []ui.GradientStop{
-			{At: 0, Color: cool.Alpha(0)},
+			{At: 0, Color: ui.Transparent},
 			{At: .28, Color: cool.Alpha(.42 * envelope)},
-			{At: .56, Color: cool.Mix(t.Text, .44).Alpha(.86 * envelope)},
+			{At: .56, Color: tip.Alpha(.86 * envelope)},
 			{At: .76, Color: warm.Alpha(.54 * envelope)},
-			{At: 1, Color: warm.Alpha(0)},
+			{At: 1, Color: ui.Transparent},
 		}
 		halo := ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-			{At: 0, Color: cool.Alpha(0)},
+			{At: 0, Color: ui.Transparent},
 			{At: .55, Color: cool.Alpha(.20 * envelope)},
-			{At: 1, Color: warm.Alpha(0)},
+			{At: 1, Color: ui.Transparent},
 		}}
 		p.Clip(r, 7, func() {
 			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 3, W: w, H: 3}, halo, 0)

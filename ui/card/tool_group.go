@@ -122,34 +122,17 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		state.filter = ""
 		clear(state.temporary)
 	}
-	t := c.Theme()
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := theme.TokensFor(c.Theme())
 	panelVisible := o.Rows != nil && (state.open || progress > 0)
-	frameFill := t.Surface.Alpha(.85)
-	containerFill := t.Surface.Alpha(.22)
-	headDivider := t.Border.Alpha(.68)
-	if t.Dark {
-		frameFill = t.Surface.Alpha(.62)
-		containerFill = t.Surface.Alpha(.20)
-		headDivider = t.Border.Alpha(.62)
+	frameFill := tok.Surface.Base
+	containerFill := tok.Surface.Subtle
+	containerEdge := tok.Border.Subtle
+	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		containerEdge = tok.Border.Base
 	}
-	containerEdge := t.Border.Alpha(.82)
-	if black {
-		frameFill, containerFill = t.Background, t.Background
-		containerEdge = t.Border.Alpha(.92)
-		headDivider = t.Border.Alpha(.78)
-	}
-	if o.Header.Attention {
-		// Folded attention claims the outer border; once open, soften it so
-		// the pending request card inside leads without double amber walls.
-		mix := float32(.48)
-		if state.open {
-			mix = .18
-		}
-		if black {
-			mix += .12
-		}
-		containerEdge = t.Border.Mix(t.Warning, mix)
+	if o.Header.Attention && !state.open {
+		// Once open, the pending request card inside leads the emphasis.
+		containerEdge = tok.Status.Warning.Border
 	}
 	renderHeader := func() ui.Element {
 		var filters func()
@@ -161,13 +144,13 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			// The visible invocations own the motion. Keep the aggregate
 			// status readable even when a filter hides the running rows.
 			header.Busy = false
-			header.StatusColor = t.Focus.Mix(t.TextMuted, .55)
+			header.StatusColor = tok.Status.Info.Text
 		}
 		mode := toolHeadGroupContained
 		if o.Style == ToolGroupSeparated {
 			mode = toolHeadGroupSeparated
 		}
-		_, head := toolCallHeader(c.Key("head"), &state.open, header, progress, o.FailureText, filters, mode, false)
+		_, head := toolCallHeader(c.Key("head"), &state.open, header, progress, o.FailureText, filters, mode, false, tok)
 		return head
 	}
 	renderPanel := func(head ui.Element, contained bool) {
@@ -183,13 +166,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			return
 		}
 		panel.Disabled(!state.open).DimDisabled(false).AccessHidden(!state.open)
-		railInk := t.Border.Alpha(.54)
-		if t.Dark {
-			railInk = t.Border.Alpha(.46)
-		}
-		if black {
-			railInk = t.Border.Alpha(.58)
-		}
+		railInk := tok.Border.Hairline
 		rtl := c.Direction() == ui.RightToLeft
 		panel.Children(func() {
 			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0)
@@ -257,7 +234,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			var head ui.Element
 			headBar := ui.Column(c.Key("head-bar")).FillWidth().MinWidth(0).Background(frameFill)
 			if panelVisible {
-				headBar.BorderWidth(0, 0, 1, 0).BorderColor(headDivider)
+				headBar.BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline)
 			}
 			headBar.Children(func() {
 				head = renderHeader()

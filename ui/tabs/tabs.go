@@ -121,17 +121,19 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 	elements := make([]ui.Element, len(items))
 	canReorder := o.OnReorder != nil && !o.Disabled && !windowHidden && len(items) > 1
 	var retainedListFocus bool
-	divColor := deckDividerColor(c.Theme())
+	tok := theme.TokensFor(c.Theme())
+	mark := tabMark(tok, o.Accent)
+	divColor := tok.Border.Subtle
 
 	root.Children(func() {
 		c.Key("strip")
-		stripRow := styleTabStrip(c, o)
+		stripRow := styleTabStrip(c, o, tok)
 		showNavigation := false
 		if o.Variant != TabsDeck {
 			stripRow.Bind(local.overflow.rail)
 			showNavigation = local.overflow.measure(c, o.OnAdd != nil)
 			if showNavigation {
-				stripRow.Background(c.Theme().Background)
+				stripRow.Background(tok.Surface.Canvas)
 			}
 		}
 		stripRow.Children(func() {
@@ -182,7 +184,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 							}
 							tabOptions.MaxTabWidth = min(tabOptions.MaxTabWidth, limit)
 						}
-						styleTab(c, tab, on, item.Closable, canReorder && !item.Disabled, tabOptions)
+						styleTab(c, tab, on, item.Closable, canReorder && !item.Disabled, tabOptions, tok, mark)
 						tab.Checked(on)
 						if canReorder && !item.Disabled {
 							tab.KeyShortcuts(ui.Alt|ui.Shift, ui.KeyLeft).KeyShortcuts(ui.Alt|ui.Shift, ui.KeyRight)
@@ -213,7 +215,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 							if item.Icon != nil {
 								ic := ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
 								if o.Variant == TabsDeck && on && !item.Disabled && !o.Disabled {
-									ic.TextColor(theme.EmphasisColor(c, o.Accent))
+									ic.TextColor(mark)
 								}
 							}
 							label := ui.Text(c, item.Label).MinWidth(0).SingleLine()
@@ -236,7 +238,11 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 								tab.Description(item.Attention)
 							}
 							if item.Attention != "" {
-								ui.Text(c, "\u2022").TextColor(theme.EmphasisColor(c, o.Accent)).Shrink(0).AccessHidden(true)
+								ink := mark
+								if tab.IsDisabled() {
+									ink = tok.Disabled.Icon
+								}
+								ui.Text(c, "\u2022").TextColor(ink).Shrink(0).AccessHidden(true)
 							}
 							if item.Closable {
 								c.Key("close")
@@ -292,7 +298,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 				_ = list.Changed()
 			})
 			if o.Variant == TabsDeck {
-				railFill := theme.PaletteFor(c.Theme()).Inset
+				railFill := tok.Surface.Inset
 				railRadius := max(float32(0), c.Theme().Radius+2)
 				hasAdd := o.OnAdd != nil
 				scrollView.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -313,7 +319,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 						p.Clip(box, leftR, func() {
 							p.FillGradient(box, ui.LinearGradient{
 								From:  railFill,
-								To:    railFill.Alpha(0),
+								To:    ui.Transparent,
 								Angle: 90,
 							}, 0)
 						})
@@ -327,7 +333,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 						p.Clip(box, rightR, func() {
 							p.FillGradient(box, ui.LinearGradient{
 								From:  railFill,
-								To:    railFill.Alpha(0),
+								To:    ui.Transparent,
 								Angle: 270,
 							}, 0)
 						})
@@ -335,7 +341,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 				})
 			}
 			if o.Variant != TabsDeck {
-				drawTabOverflow(c, scrollView, listEl)
+				drawTabOverflow(scrollView, listEl, tok.Surface.Canvas)
 				if showNavigation {
 					tabScrollButton(c, local, true, rtl)
 				}
@@ -489,167 +495,130 @@ func enabledTabIndex(items []TabItem, from int) int {
 	return -1
 }
 
-func styleTabStrip(c *ui.Context, o TabsOptions) ui.Element {
-	t := c.Theme()
+func styleTabStrip(c *ui.Context, o TabsOptions, tok theme.Tokens) ui.Element {
 	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 	if o.Variant == TabsDeck {
-		railFill := theme.PaletteFor(t).Inset
-		railBorder := t.Border.Alpha(.72)
-		if t.Dark {
-			railBorder = t.Border.Alpha(.88)
-		}
-		return row.Radius(t.Radius+3).Background(railFill).Border(1, railBorder)
+		return tok.ApplyInset(row).Radius(c.Theme().Radius + 3)
 	}
-	return row.Border(1, t.Border.Alpha(.65)).BorderWidth(0, 0, 1, 0)
+	return row.Border(theme.BorderWidthBase, tok.Border.Subtle).BorderWidth(0, 0, 1, 0)
 }
 
-func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o TabsOptions) {
-	t := c.Theme()
-	color := theme.EmphasisColor(c, o.Accent)
+func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o TabsOptions, tok theme.Tokens, mark ui.Color) {
+	radius := c.Theme().Radius
 	maxWidth := o.MaxTabWidth
 	if maxWidth <= 0 {
 		maxWidth = 260
 	}
-	if reorderable && !tab.IsDisabled() {
+	disabled := tab.IsDisabled()
+	hovered, pressed := !disabled && tab.Hovered(), !disabled && tab.Pressed()
+	if reorderable && !disabled {
 		tab.Cursor(ui.CursorPointer)
 	}
-	if o.Variant == TabsDeck {
-		tab.Height(34).Gap(theme.SpaceInline).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
-			FontSize(theme.FontBody).FontWeight(500).Radius(t.Radius).
-			TextColor(t.TextMuted).Border(1, ui.Transparent).FocusRingOffset(-2)
-		if closable {
-			if c.Direction() == ui.RightToLeft {
-				tab.Padding(0, theme.SpaceControl, 0, 4)
-			} else {
-				tab.Padding(0, 4, 0, theme.SpaceControl)
-			}
-		} else {
-			tab.Padding(0, theme.SpaceControl)
-		}
-		if on {
-			face, edge := deckElevatedColors(t, o.Accent != (ui.Color{}), color)
-			ink := t.Text
-			if o.Accent != (ui.Color{}) {
-				ink = color
-			}
-			tab.Background(face).Border(1, edge).TextColor(ink).FontWeight(600)
-			if t.Dark {
-				tab.Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, .34))
-			} else {
-				tab.Shadow(0, 1, 2, 0, t.Text.Alpha(.08))
-			}
-		} else if tab.Hovered() && !tab.IsDisabled() {
-			if theme.ModeOf(t) == theme.AppearanceBlack {
-				tab.BorderColor(t.TextMuted).TextColor(t.Text)
-			} else {
-				tab.Background(t.Text.Alpha(.045)).TextColor(t.Text.Alpha(.88))
-			}
-		}
-		if tab.IsDisabled() {
-			tab.TextColor(t.TextMuted.Alpha(.52))
-		}
-		return
-	}
+	tab.Gap(theme.SpaceInline).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
+		FontSize(theme.FontBody).FontWeight(500).TextColor(tok.Text.Muted).DimDisabled(false)
+	tok.ConfigureFocusRing(tab, false)
 
-	// Keep the underline and card forms distinct from the inset deck, while
-	// sharing its compact type, centered content and restrained surface hierarchy.
-	tab.Height(38).Padding(0, theme.SpaceControl).Gap(theme.SpaceInline).
-		AlignItems(ui.Center).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
-		FontSize(theme.FontBody).FontWeight(500).TextColor(t.TextMuted).
-		Radius(t.Radius, t.Radius, 0, 0).FocusRingOffset(-3)
-	if closable {
-		if c.Direction() == ui.RightToLeft {
-			tab.Padding(0, theme.SpaceControl, 0, 4)
-		} else {
-			tab.Padding(0, 4, 0, theme.SpaceControl)
+	// The shared recipe supplies transient surfaces. This strip owns marker
+	// placement and borders, including the open-bottom card outline.
+	if !on {
+		tok.ApplyInteractive(tab, false, hovered, pressed).BorderWidth(0)
+		if hovered || pressed {
+			tab.TextColor(tok.Text.Primary)
 		}
-	}
-	if o.Variant == TabsCard {
-		tab.Border(1, t.Border.Alpha(.6)).BorderWidth(1, 1, 0, 1)
-		if on {
-			face, edge := deckElevatedColors(t, o.Accent != (ui.Color{}), color)
-			tab.Background(face).BorderColor(edge)
-		}
-	}
-	if on {
-		ink := t.Text
-		if o.Accent != (ui.Color{}) {
-			ink = color
+	} else {
+		ink := tok.Selection.Text
+		if o.Accent.A != 0 {
+			ink = o.Accent
 		}
 		tab.TextColor(ink).FontWeight(600)
-	}
-	if !tab.IsDisabled() {
-		if theme.ModeOf(t) == theme.AppearanceBlack && (tab.Pressed() || tab.Hovered()) {
-			tab.TextColor(t.Text).DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + 2, W: max(0, r.W-12), H: 1}, t.TextMuted, 0)
-			})
-		} else if tab.Pressed() {
-			tab.Background(t.SurfacePressed)
-		} else if tab.Hovered() && !on {
-			tab.Background(t.Text.Alpha(.045)).TextColor(t.Text)
+		switch {
+		case pressed:
+			tab.Background(tok.Selection.SurfacePressed)
+		case hovered:
+			tab.Background(tok.Selection.SurfaceHover)
+		case tok.Mode == theme.AppearanceBlack:
+			tab.Background(tok.Selection.Surface)
+		case o.Variant != TabsLine:
+			tab.Background(tok.Surface.Raised)
 		}
 	}
-	if tab.IsDisabled() {
-		tab.TextColor(t.TextMuted.Alpha(.52))
+	if disabled {
+		tab.TextColor(tok.Disabled.Text)
+		mark = tok.Disabled.Icon
 	}
+	if closable && c.Direction() == ui.RightToLeft {
+		tab.Padding(0, theme.SpaceControl, 0, 4)
+	} else if closable {
+		tab.Padding(0, 4, 0, theme.SpaceControl)
+	} else {
+		tab.Padding(0, theme.SpaceControl)
+	}
+
+	switch o.Variant {
+	case TabsDeck:
+		edge := ui.Transparent
+		switch {
+		case on:
+			edge = selectedTabEdge(tok, o.Accent)
+			tok.Shadow.Subtle.Apply(tab)
+		case pressed:
+			edge = tok.Action.GhostBorderPressed
+		case hovered && (tok.Mode == theme.AppearanceBlack || tok.HighContrast):
+			edge = tok.Action.GhostBorderHover
+		}
+		tab.Height(34).Radius(radius).Border(theme.BorderWidthBase, edge).FocusRingOffset(-tok.Focus.Width - 2)
+		return
+	case TabsCard:
+		edge := tok.Border.Control
+		if disabled {
+			edge = tok.Disabled.Border
+		} else if on {
+			edge = selectedTabEdge(tok, o.Accent)
+		}
+		tab.Border(theme.BorderWidthBase, edge).BorderWidth(1, 1, 0, 1)
+	}
+	// The inset ring and bottom selection marker occupy separate pixels,
+	// including when High Contrast widens the ring.
+	tab.Height(38).AlignItems(ui.Center).Radius(radius, radius, 0, 0).FocusRingOffset(-tok.Focus.Width - 3)
 	if on {
-		// Paint the inset marker without changing the label's layout or baseline.
-		// The native focus ring remains separate from selection.
-		marker := color
-		if tab.IsDisabled() {
-			marker = t.TextMuted.Alpha(.35)
-		}
+		// Keep the inset underline independent of the native focus ring.
 		tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			inset := theme.SpaceControl
 			p.Fill(ui.Rect{X: r.X + inset, Y: r.Y + r.H - 2,
-				W: max(float32(0), r.W-2*inset), H: 2}, marker, 1)
+				W: max(float32(0), r.W-2*inset), H: 2}, mark, 1)
 		})
 	}
 }
 
-func styleDraggedTab(c *ui.Context, tab ui.Element, o TabsOptions) {
-	t := c.Theme()
-	color := theme.EmphasisColor(c, o.Accent)
-	face, _ := deckElevatedColors(t, true, color)
-	edge := color.Alpha(.52)
-	if t.Dark {
-		edge = color.Alpha(.62)
-	}
+func styleDraggedTab(c *ui.Context, tab ui.Element, o TabsOptions, tok theme.Tokens, mark ui.Color) {
+	radius := c.Theme().Radius
+	face, edge := tok.Surface.Raised, selectedTabEdge(tok, o.Accent)
 	switch o.Variant {
 	case TabsCard:
-		tab.Radius(t.Radius, t.Radius, 0, 0).Background(face).Border(1, edge).BorderWidth(1, 1, 2, 1).BorderColor(color)
+		tab.Radius(radius, radius, 0, 0).Background(face).Border(1, mark).BorderWidth(1, 1, 2, 1)
 	case TabsLine:
-		tab.Radius(t.Radius).Background(face).Border(1, edge).BorderWidth(1, 1, 2, 1)
+		tab.Radius(radius).Background(face).Border(1, edge).BorderWidth(1, 1, 2, 1)
 	default:
-		tab.Radius(t.Radius).Background(face).Border(1, edge)
+		tab.Radius(radius).Background(face).Border(1, edge)
 	}
-	if t.Dark {
-		tab.Shadow(0, 3, 8, -1, ui.RGBA(0, 0, 0, .5))
-	} else {
-		tab.Shadow(0, 3, 8, -1, t.Text.Alpha(.16))
-	}
+	tok.Shadow.Card.Apply(tab)
 }
 
-func deckElevatedColors(t *ui.Theme, customAccent bool, accent ui.Color) (face, edge ui.Color) {
-	face = theme.OverlaySurfaceColor(t)
-	edge = t.Border.Alpha(.78)
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		edge = t.TextMuted
-	} else if t.Dark {
-		face = t.SurfaceHover.Mix(t.Text, .06)
-		edge = t.Border.Mix(t.Text, .15)
+func tabMark(tok theme.Tokens, accent ui.Color) ui.Color {
+	if accent.A != 0 {
+		return accent
 	}
-	if customAccent {
-		edge = accent.Alpha(.48)
-	}
-	return face, edge
+	return tok.Selection.Mark
 }
 
-func deckDividerColor(t *ui.Theme) ui.Color {
-	if t.Dark {
-		return t.Border.Mix(t.TextMuted, .22)
+func selectedTabEdge(tok theme.Tokens, accent ui.Color) ui.Color {
+	if accent.A != 0 {
+		return theme.ToneFromSeed(accent, tok.Mode, tok.HighContrast).Border
 	}
-	return t.Border.Mix(t.TextMuted, .34)
+	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		return tok.Selection.Border
+	}
+	return tok.Border.Base
 }
 
 // tabAtSlot returns the original tab index at a visual slot. The dragged

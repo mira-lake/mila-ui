@@ -65,8 +65,7 @@ func tabScrollButton(c *ui.Context, local *tabsLocal, forward, rtl bool) {
 	})
 }
 
-func drawTabOverflow(c *ui.Context, viewport, list ui.Element) {
-	fill := c.Theme().Background
+func drawTabOverflow(viewport, list ui.Element, fill ui.Color) {
 	viewport.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		bounds := list.Bounds()
 		if r.W <= 0 || bounds.W <= r.W+.5 {
@@ -75,12 +74,12 @@ func drawTabOverflow(c *ui.Context, viewport, list ui.Element) {
 		width := min(float32(24), r.W*.18)
 		if bounds.X < r.X-.5 {
 			p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: width, H: r.H}, ui.LinearGradient{
-				From: fill, To: fill.Alpha(0), Angle: 90,
+				From: fill, To: ui.Transparent, Angle: 90,
 			}, 0)
 		}
 		if bounds.X+bounds.W > r.X+r.W+.5 {
 			p.FillGradient(ui.Rect{X: r.X + r.W - width, Y: r.Y, W: width, H: r.H}, ui.LinearGradient{
-				From: fill, To: fill.Alpha(0), Angle: 270,
+				From: fill, To: ui.Transparent, Angle: 270,
 			}, 0)
 		}
 	})

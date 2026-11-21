@@ -248,7 +248,9 @@ func applyTabPoses(
 			liftY = -1.5
 		}
 		elements[activeIdx].Translate(dragOffsetX, liftY).ZIndex(10).Cursor(ui.CursorGrabbing)
-		styleDraggedTab(c, elements[activeIdx], o)
+		tok := theme.TokensFor(c.Theme())
+		mark := tabMark(tok, o.Accent)
+		styleDraggedTab(c, elements[activeIdx], o, tok, mark)
 
 		step := slots[activeIdx].w + theme.SpaceMicro
 		for i := range elements {
@@ -273,17 +275,8 @@ func applyTabPoses(
 		landW := slots[activeIdx].w
 		landH := slots[activeIdx].h
 		isDeck := o.Variant == TabsDeck
-		t := c.Theme()
-		accent := theme.EmphasisColor(c, o.Accent)
-		fill := t.Text.Alpha(.078)
-		rim := t.Border.Mix(t.Text, .18).Alpha(.72)
-		barColor := accent.Alpha(.78)
-		if t.Dark {
-			fill = ui.RGBA(0, 0, 0, .32)
-			rim = ui.RGBA(255, 255, 255, .07)
-			barColor = accent.Alpha(.86)
-		}
-		radius := t.Radius
+		fill, rim := tok.Surface.Inset, tok.Border.Subtle
+		radius := c.Theme().Radius
 		list.Draw(func(p *ui.Painter, r ui.Rect) {
 			if landW <= 8 || landH <= 8 {
 				return
@@ -309,7 +302,7 @@ func applyTabPoses(
 				W: max(8, landW-barInset*2),
 				H: 2,
 			}
-			p.Fill(railBar, barColor, 1)
+			p.Fill(railBar, mark, 1)
 		})
 		return
 	}
