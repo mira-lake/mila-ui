@@ -38,7 +38,10 @@ type composerPalette struct {
 	chipBg              ui.Color
 	chipHoverBg         ui.Color
 	chipBorder          ui.Color
+	chipHoverBorder     ui.Color
 	chipActiveBorder    ui.Color
+	chipSheen           ui.Color
+	chipShadow          ui.Color
 	pasteAccent         ui.Color
 	dropVeilBg          ui.Color
 	dropVeilBorder      ui.Color
@@ -132,7 +135,10 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 	chipBg := t.Surface.Mix(t.SurfaceHover, .42)
 	chipHoverBg := t.SurfaceHover.Mix(t.Text, .03)
 	chipBorder := t.Border.Mix(t.Text, .05)
+	chipHoverBorder := t.Border.Mix(t.Text, .14)
 	chipActiveBorder := t.Accent.Alpha(.50)
+	chipSheen := ui.Transparent
+	chipShadow := ui.RGBA(0, 0, 0, .04)
 	pasteAccent := planAccent.Mix(t.Text, .24)
 	dropAccent := t.Accent
 	dropVeilBg := theme.OverlaySurfaceColor(t).Mix(dropAccent, .04).Alpha(.90)
@@ -161,7 +167,10 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		chipBg = t.Surface.Mix(t.SurfaceHover, .54)
 		chipHoverBg = t.SurfaceHover.Mix(t.Text, .06)
 		chipBorder = t.Border.Mix(t.Text, .08)
+		chipHoverBorder = t.Border.Mix(t.Text, .18)
 		chipActiveBorder = t.Accent.Alpha(.58)
+		chipSheen = ui.RGBA(255, 255, 255, .03)
+		chipShadow = ui.Transparent
 		pasteAccent = planAccent.Mix(t.Text, .30)
 		dropVeilBg = t.Surface.Mix(dropAccent, .06).Alpha(.92)
 		dropVeilBorder = dropAccent.Alpha(.64)
@@ -171,7 +180,8 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		surface = t.Background
 		rowActiveBg, rowHoverBg = surface, surface
 		chipBg, chipHoverBg = surface, surface
-		chipBorder, chipActiveBorder = t.Border, t.TextMuted
+		chipBorder, chipHoverBorder, chipActiveBorder = t.Border, t.TextMuted, t.TextMuted
+		chipSheen, chipShadow = ui.Transparent, ui.Transparent
 		planFill, planHover, planPress = surface, surface, surface
 		planBorder, planText = t.Border, t.Text
 		capsuleBg, capsuleActiveBg = surface, surface
@@ -205,7 +215,10 @@ func resolveComposerPalette(t *ui.Theme, focused, planMode, disabled bool) compo
 		chipBg:              chipBg,
 		chipHoverBg:         chipHoverBg,
 		chipBorder:          chipBorder,
+		chipHoverBorder:     chipHoverBorder,
 		chipActiveBorder:    chipActiveBorder,
+		chipSheen:           chipSheen,
+		chipShadow:          chipShadow,
 		pasteAccent:         pasteAccent,
 		dropVeilBg:          dropVeilBg,
 		dropVeilBorder:      dropVeilBorder,

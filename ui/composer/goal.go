@@ -83,6 +83,8 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		if state != nil {
 			state.Open = false
 		}
+		// Consume the caller's pending key so it never leaks to the next sibling.
+		ui.Box(c).Hidden(true)
 		return ui.Element{}
 	}
 
@@ -165,169 +167,184 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		return trigger
 	}
 
-	w, h := c.Size()
-	bounds := trigger.Bounds()
-	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
-	panelWidth := min(float32(344), max(float32(1), w-24))
+	w, _ := c.Size()
+	panelWidth := min(float32(344), max(float32(220), w-24))
 
-	ui.PopoverBase(c, trigger, &state.Open, func(panel ui.Element) {
-		panel.Column().Width(panelWidth).MaxHeight(max(1, min(380, room))).MinWidth(0).
-			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(8, 0, 0, 0).
-			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(goalLabel)
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, t.Border.Alpha(.65))
-
-		// Header: icon + Goal + status pill + close
-		ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
-			BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.35)).Children(func() {
-			ui.Icon(c, icons.Goal()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
-			ui.Text(c, goalLabel).FontSize(theme.FontBody).FontWeight(600).SingleLine().Shrink(0)
-			ui.Row(c).Height(20).Padding(0, 7).Radius(999).AlignItems(ui.Center).Shrink(0).
-				Background(neutralFace(t, accentCol.Alpha(.12))).Border(1, accentCol.Alpha(.28)).Children(func() {
-				ui.Text(c, statusText).FontSize(11).FontWeight(500).TextColor(accentCol).SingleLine()
-			})
-			ui.Spacer(c).MinWidth(4)
-			c.Key("goal-close")
-			button.IconButton(c, i18n.Text(c, "composerGoalClose", nil), icons.X(), button.ButtonStyle{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				ReduceMotion: o.ReduceMotion,
-			}).Size(24, 24).OnClick(func() {
-				state.Open = false
-				state.trigger.Focus(c)
-			})
-		})
-
-		// Body: goal text + optional summary + optional metrics & budget bar
-		ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).Gap(10).Children(func() {
-			if title != "" {
-				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).
-					TextColor(t.Text).Selectable()
-			}
-			if summary := strings.TrimSpace(o.Summary); summary != "" {
-				ui.Text(c, summary).FontSize(theme.FontCaption).
-					TextColor(t.TextMuted).Selectable()
-			}
-
-			hasMetrics := o.Elapsed != "" || o.Rounds != "" || o.Usage != ""
-			if hasMetrics {
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).Children(func() {
-					if o.Elapsed != "" {
-						renderGoalMetric(c, i18n.Text(c, "composerGoalMetricElapsed", nil), o.Elapsed)
-					}
-					if o.Rounds != "" {
-						renderGoalMetric(c, i18n.Text(c, "composerGoalMetricRounds", nil), o.Rounds)
-					}
-					if o.Usage != "" {
-						renderGoalMetric(c, i18n.Text(c, "composerGoalMetricUsage", nil), o.Usage)
-					}
-				})
-			}
-
-			if o.BudgetRatio > 0 {
-				ratio := math.Max(0, math.Min(1, o.BudgetRatio))
-				barCol := t.Accent
-				if ratio >= 0.85 {
-					barCol = t.Danger
-				} else if ratio >= 0.65 {
-					barCol = t.Warning
-				}
-				ui.Column(c).FillWidth().Gap(4).Children(func() {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-						ui.Text(c, i18n.Text(c, "composerGoalBudgetLabel", nil)).
-							FontSize(11).TextColor(t.TextMuted).SingleLine()
-						ui.Text(c, fmt.Sprintf("%.0f%%", ratio*100)).
-							FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
-					})
-					ui.Box(c).FillWidth().Height(4).Radius(2).Background(t.Border.Alpha(.45)).Children(func() {
-						ui.Box(c).WidthPercent(float32(ratio * 100)).Height(4).Radius(2).Background(barCol)
-					})
-				})
-			}
-		})
-
-		// Footer actions: Pause/Resume + Cancel or Clear
-		hasActions := (o.Status == GoalActive && (o.OnPause != nil || o.OnCancel != nil)) ||
-			(o.Status == GoalPaused && (o.OnResume != nil || o.OnCancel != nil)) ||
-			((o.Status == GoalCompleted || o.Status == GoalStopped) && o.OnClear != nil)
-		if hasActions {
-			ui.Row(c).FillWidth().MinWidth(0).Padding(8, 14, 10, 14).Gap(8).
-				AlignItems(ui.Center).Justify(ui.End).
-				BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.30)).Children(func() {
-				switch o.Status {
-				case GoalActive:
-					if o.OnPause != nil {
-						c.Key("goal-pause")
-						button.Button(c, i18n.Text(c, "composerGoalPause", nil), button.ButtonOptions{
-							Icon: icons.Pause(),
-							Style: button.ButtonStyle{
-								Variant:      button.Neutral,
-								Size:         button.Small,
-								ReduceMotion: o.ReduceMotion,
-							},
-						}).OnClick(func() {
-							o.OnPause()
-						})
-					}
-					if o.OnCancel != nil {
-						c.Key("goal-cancel")
-						button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.ButtonOptions{
-							Icon: icons.Square(),
-							Style: button.ButtonStyle{
-								Variant:      button.Danger,
-								Size:         button.Small,
-								ReduceMotion: o.ReduceMotion,
-							},
-						}).OnClick(func() {
-							state.Open = false
-							o.OnCancel()
-						})
-					}
-				case GoalPaused:
-					if o.OnResume != nil {
-						c.Key("goal-resume")
-						button.Button(c, i18n.Text(c, "composerGoalResume", nil), button.ButtonOptions{
-							Icon: icons.Play(),
-							Style: button.ButtonStyle{
-								Variant:      button.Primary,
-								Size:         button.Small,
-								ReduceMotion: o.ReduceMotion,
-							},
-						}).OnClick(func() {
-							o.OnResume()
-						})
-					}
-					if o.OnCancel != nil {
-						c.Key("goal-cancel")
-						button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.ButtonOptions{
-							Icon: icons.Square(),
-							Style: button.ButtonStyle{
-								Variant:      button.Danger,
-								Size:         button.Small,
-								ReduceMotion: o.ReduceMotion,
-							},
-						}).OnClick(func() {
-							state.Open = false
-							o.OnCancel()
-						})
-					}
-				case GoalCompleted, GoalStopped:
-					if o.OnClear != nil {
-						c.Key("goal-clear")
-						button.Button(c, i18n.Text(c, "composerGoalClear", nil), button.ButtonOptions{
-							Style: button.ButtonStyle{
-								Variant:      button.Quiet,
-								Size:         button.Small,
-								ReduceMotion: o.ReduceMotion,
-							},
-						}).OnClick(func() {
-							state.Open = false
-							o.OnClear()
-						})
-					}
-				}
-			})
+	c.Key("goal-popover")
+	panel := surface.PopoverWith(c, trigger, &state.Open, surface.PopoverOptions{
+		Placement:  surface.PopoverAboveEnd,
+		Width:      panelWidth,
+		MaxHeight:  380,
+		NoPadding:  true,
+		Appearance: o.Appearance,
+	}, func() {
+		root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).
+			Focusable().TabStop(false).FocusRing(false).AutoFocus()
+		if root.Shortcut(0, ui.KeyEscape) {
+			state.Open = false
+			state.trigger.Focus(c)
+			c.Invalidate()
 		}
+		root.Children(func() {
+			// Header: icon + Goal + status pill + close
+			ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
+				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.35)).Children(func() {
+				ui.Icon(c, icons.Goal()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
+				ui.Text(c, goalLabel).FontSize(theme.FontBody).FontWeight(600).SingleLine().Shrink(0)
+				ui.Row(c).Height(20).Padding(0, 7).Radius(999).AlignItems(ui.Center).Shrink(0).
+					Background(neutralFace(t, accentCol.Alpha(.12))).Border(1, accentCol.Alpha(.28)).Children(func() {
+					ui.Text(c, statusText).FontSize(11).FontWeight(500).TextColor(accentCol).SingleLine()
+				})
+				ui.Spacer(c).MinWidth(4)
+				c.Key("goal-close")
+				button.IconButton(c, i18n.Text(c, "composerGoalClose", nil), icons.X(), button.ButtonStyle{
+					Variant:      button.Quiet,
+					Size:         button.Small,
+					ReduceMotion: o.ReduceMotion,
+				}).Size(24, 24).OnClick(func() {
+					state.Open = false
+					state.trigger.Focus(c)
+				})
+			})
+
+			// Body: goal text + optional summary + optional metrics & budget bar
+			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).Gap(10).Children(func() {
+				if title != "" {
+					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).
+						TextColor(t.Text).Selectable()
+				}
+				if summary := strings.TrimSpace(o.Summary); summary != "" {
+					ui.Text(c, summary).FontSize(theme.FontCaption).
+						TextColor(t.TextMuted).Selectable()
+				}
+
+				hasMetrics := o.Elapsed != "" || o.Rounds != "" || o.Usage != ""
+				if hasMetrics {
+					ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).Children(func() {
+						if o.Elapsed != "" {
+							renderGoalMetric(c, i18n.Text(c, "composerGoalMetricElapsed", nil), o.Elapsed)
+						}
+						if o.Rounds != "" {
+							renderGoalMetric(c, i18n.Text(c, "composerGoalMetricRounds", nil), o.Rounds)
+						}
+						if o.Usage != "" {
+							renderGoalMetric(c, i18n.Text(c, "composerGoalMetricUsage", nil), o.Usage)
+						}
+					})
+				}
+
+				if o.BudgetRatio > 0 {
+					ratio := math.Max(0, math.Min(1, o.BudgetRatio))
+					barCol := t.Accent
+					if ratio >= 0.85 {
+						barCol = t.Danger
+					} else if ratio >= 0.65 {
+						barCol = t.Warning
+					}
+					ui.Column(c).FillWidth().Gap(4).Children(func() {
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+							ui.Text(c, i18n.Text(c, "composerGoalBudgetLabel", nil)).
+								FontSize(11).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c, fmt.Sprintf("%.0f%%", ratio*100)).
+								FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
+						})
+						ui.Box(c).FillWidth().Height(4).Radius(2).Background(t.Border.Alpha(.45)).Children(func() {
+							ui.Box(c).WidthPercent(float32(ratio * 100)).Height(4).Radius(2).Background(barCol)
+						})
+					})
+				}
+			})
+
+			// Footer actions: Pause/Resume + Cancel or Clear
+			hasActions := (o.Status == GoalActive && (o.OnPause != nil || o.OnCancel != nil)) ||
+				(o.Status == GoalPaused && (o.OnResume != nil || o.OnCancel != nil)) ||
+				((o.Status == GoalCompleted || o.Status == GoalStopped) && o.OnClear != nil)
+			if hasActions {
+				ui.Row(c).FillWidth().MinWidth(0).Padding(8, 14, 10, 14).Gap(8).
+					AlignItems(ui.Center).Justify(ui.End).
+					BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.30)).Children(func() {
+					switch o.Status {
+					case GoalActive:
+						if o.OnPause != nil {
+							c.Key("goal-pause")
+							button.Button(c, i18n.Text(c, "composerGoalPause", nil), button.ButtonOptions{
+								Icon: icons.Pause(),
+								Style: button.ButtonStyle{
+									Variant:      button.Neutral,
+									Size:         button.Small,
+									ReduceMotion: o.ReduceMotion,
+								},
+							}).OnClick(func() {
+								o.OnPause()
+							})
+						}
+						if o.OnCancel != nil {
+							c.Key("goal-cancel")
+							button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.ButtonOptions{
+								Icon: icons.Square(),
+								Style: button.ButtonStyle{
+									Variant:      button.Danger,
+									Size:         button.Small,
+									ReduceMotion: o.ReduceMotion,
+								},
+							}).OnClick(func() {
+								state.Open = false
+								o.OnCancel()
+							})
+						}
+					case GoalPaused:
+						if o.OnResume != nil {
+							c.Key("goal-resume")
+							button.Button(c, i18n.Text(c, "composerGoalResume", nil), button.ButtonOptions{
+								Icon: icons.Play(),
+								Style: button.ButtonStyle{
+									Variant:      button.Primary,
+									Size:         button.Small,
+									ReduceMotion: o.ReduceMotion,
+								},
+							}).OnClick(func() {
+								o.OnResume()
+							})
+						}
+						if o.OnCancel != nil {
+							c.Key("goal-cancel")
+							button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.ButtonOptions{
+								Icon: icons.Square(),
+								Style: button.ButtonStyle{
+									Variant:      button.Danger,
+									Size:         button.Small,
+									ReduceMotion: o.ReduceMotion,
+								},
+							}).OnClick(func() {
+								state.Open = false
+								o.OnCancel()
+							})
+						}
+					case GoalCompleted, GoalStopped:
+						if o.OnClear != nil {
+							c.Key("goal-clear")
+							button.Button(c, i18n.Text(c, "composerGoalClear", nil), button.ButtonOptions{
+								Style: button.ButtonStyle{
+									Variant:      button.Quiet,
+									Size:         button.Small,
+									ReduceMotion: o.ReduceMotion,
+								},
+							}).OnClick(func() {
+								state.Open = false
+								o.OnClear()
+							})
+						}
+					}
+				})
+			}
+		})
 	})
+	if panel != (ui.Element{}) {
+		panel.Role(ui.RoleDialog).Label(goalLabel)
+		if panel.Dismissed() && !trigger.PressedOutside() {
+			state.trigger.Focus(c)
+		}
+	}
 
 	return trigger
 }

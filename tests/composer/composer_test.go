@@ -647,3 +647,79 @@ func TestReplaceDraftWithReferences(t *testing.T) {
 		t.Fatalf("submit references = %+v, want [acct-a, acct-b]", f.submits[0].References)
 	}
 }
+
+func TestInPlaceVoiceButtonStaysFixedAndSameFrameDraftUpdatesSend(t *testing.T) {
+	f, tt := setup(680, 480, func(f *fixture) {
+		f.status = composer.StatusStreaming
+		f.voiceEnabled = true
+	})
+
+	// Fixed 28x28 in-place voice button does not grow or cover siblings when Recording or Processing.
+	idleRect, ok := tt.Find("Start recording")
+	if !ok {
+		t.Fatal("missing idle voice button")
+	}
+	click(t, tt, "Start recording")
+	recRect, ok := tt.Find("Finish recording")
+	if !ok {
+		t.Fatal("missing active voice finish button")
+	}
+	if recRect.W != idleRect.W || recRect.H != idleRect.H || recRect.X != idleRect.X {
+		t.Fatalf("voice button shifted/expanded in-place: idle=%+v recording=%+v", idleRect, recRect)
+	}
+	// Cancel via Escape while voice button itself holds focus.
+	tt.Key(0, ui.KeyEscape)
+	if f.voiceCancels != 1 || f.voicePhase != recorder.Idle {
+		t.Fatalf("Escape on focused voice button did not cancel: cancels=%d phase=%v", f.voiceCancels, f.voicePhase)
+	}
+
+	// Typing into an empty streaming composer must update Send/Stop on the same frame without 1-frame lag.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Stop"); !ok {
+		t.Fatal("expected Stop button while streaming with empty draft")
+	}
+	click(t, tt, "Message composer")
+	tt.Type("hi")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Stop"); ok {
+		t.Fatal("primary button lagged on Stop after typing into streaming composer")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Queue message"); !ok {
+		t.Fatal("expected Queue message button immediately after typing into streaming composer")
+	}
+}
+
+func TestHistoryRecallPreservesStructuredReferences(t *testing.T) {
+	f, tt := setup(680, 480, nil)
+	text := "#sol(xhigh) review"
+	refs := []composer.Reference{{
+		ID:        "model-sol",
+		Trigger:   composer.TriggerEntity,
+		Category:  "model",
+		Token:     "#sol(xhigh)",
+		Label:     "GPT-6.2 Sol",
+		Variant:   "xhigh",
+		RuneStart: 0,
+		RuneEnd:   11,
+		Meta:      map[string]string{"provider": "openai"},
+	}}
+	f.state.ReplaceDraftWithReferences(text, refs)
+	tt.Frame()
+
+	click(t, tt, "Message composer")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if len(f.submits) != 1 || len(f.submits[0].References) != 1 {
+		t.Fatalf("initial submit failed: %+v", f.submits)
+	}
+	f.state.PushHistory(f.submits[0].Text)
+	f.state.ClearDraft()
+	tt.Frame()
+
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyUp)
+	if f.state.Text != text {
+		t.Fatalf("recalled text = %q, want %q", f.state.Text, text)
+	}
+	gotRefs := f.state.References()
+	if len(gotRefs) != 1 || gotRefs[0].ID != "model-sol" || gotRefs[0].Variant != "xhigh" || gotRefs[0].Meta["provider"] != "openai" {
+		t.Fatalf("history recall lost structured references: %+v", gotRefs)
+	}
+}

@@ -118,8 +118,8 @@ func (e SubmitEvent) AttachmentData(id string) ([]byte, bool) {
 	return e.attachmentData(id)
 }
 
-// VoiceOptions configures the embedded sliding voice recorder inside the
-// composer toolbar. Capture, permissions, sample history, elapsed timing and
+// VoiceOptions configures the in-place voice input button inside the composer
+// toolbar. Capture, permissions, sample history, elapsed timing and
 // transcription belong to the host.
 type VoiceOptions struct {
 	Enabled   bool
@@ -155,6 +155,7 @@ type State struct {
 	historyScratch     string
 	historyScratchRefs []composercore.TrackedRef
 	historyRecalled    string
+	historyRefs        map[string][]composercore.TrackedRef
 	sendMenuOpen       bool
 	plusMenuOpen       bool
 	execState          ExecutionState
@@ -168,6 +169,8 @@ type State struct {
 	chooserKind         TriggerKind
 	chooserDraft        string
 	chooserQuery        string
+	chooserFilterInput  ui.Handle
+	chooserAutoFocused  bool
 	refs                []composercore.TrackedRef
 	selectedCommand     *CompletionItem
 	lastVariants        map[string]string
@@ -207,6 +210,7 @@ type State struct {
 	orchHoveredID      string
 	orchPreview        orchPreviewState
 	orchDrag           orchDragState
+	orchScroll         ui.ScrollState
 	draftAttachments   []QueuedAttachment
 	draftExcludedIDs   map[string]bool
 	dockScopeOpen      bool
@@ -296,10 +300,12 @@ func (s *State) Close() {
 	s.orchHoveredID = ""
 	s.orchPreview = orchPreviewState{}
 	s.orchDrag.resetAll()
+	s.orchScroll = ui.ScrollState{}
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
 	s.dockScopeOpen = false
 	s.dockScroll = ui.ScrollState{}
+	s.historyRefs = nil
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
 }
@@ -521,6 +527,9 @@ func (s *State) PushHistory(text string) {
 	if s == nil || strings.TrimSpace(text) == "" {
 		return
 	}
+	if s.Text == text && len(s.refs) > 0 {
+		s.recordHistoryRefs(text, s.refs)
+	}
 	if n := len(s.History); n == 0 || s.History[n-1] != text {
 		s.History = append(s.History, text)
 		if len(s.History) > maxHistoryEntries {
@@ -528,6 +537,44 @@ func (s *State) PushHistory(text string) {
 		}
 	}
 	s.ResetHistoryNavigation()
+}
+
+func (s *State) recordHistoryRefs(text string, refs []composercore.TrackedRef) {
+	if s == nil || strings.TrimSpace(text) == "" {
+		return
+	}
+	valid := composercore.ValidateRefs(text, composercore.CloneTrackedRefs(refs))
+	if len(valid) == 0 {
+		delete(s.historyRefs, text)
+		return
+	}
+	if s.historyRefs == nil {
+		s.historyRefs = make(map[string][]composercore.TrackedRef)
+	}
+	if len(s.historyRefs) >= maxHistoryEntries {
+		keep := make(map[string]bool, len(s.History)+1)
+		for _, h := range s.History {
+			keep[h] = true
+		}
+		keep[text] = true
+		for k := range s.historyRefs {
+			if !keep[k] {
+				delete(s.historyRefs, k)
+			}
+		}
+	}
+	s.historyRefs[text] = valid
+}
+
+func (s *State) recalledHistoryRefs(text string) []composercore.TrackedRef {
+	if s == nil || len(s.historyRefs) == 0 {
+		return nil
+	}
+	saved := s.historyRefs[text]
+	if len(saved) == 0 {
+		return nil
+	}
+	return composercore.ValidateRefs(text, composercore.CloneTrackedRefs(saved))
 }
 
 // ResetHistoryNavigation exits prompt-history traversal and discards the
@@ -610,6 +657,7 @@ func (s *State) resetCompletionPopup() {
 	s.chooserKind = ""
 	s.chooserDraft = ""
 	s.chooserQuery = ""
+	s.chooserAutoFocused = false
 	s.completionWasOpen = false
 	s.completionDismissed = false
 	s.dismissedTrigger = triggerSignature{}

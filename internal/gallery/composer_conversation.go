@@ -340,7 +340,9 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 
 func (s *State) composerConversationOriginalSize(c *ui.Context) {
 	d := &s.Composers.ConversationForm
-	handlingEscape := d.prefsOpen || d.traySettingsOpen || d.toolbar.Composer.HasActiveCheckout() || d.voice.VoicePhase != recorder.Idle
+	handlingEscape := d.prefsOpen || d.traySettingsOpen ||
+		d.tray.Goal.Open || d.tray.Todo.Open || d.tray.TasksPopover.Open || d.toolbar.Context.Open() ||
+		d.toolbar.Composer.HasActiveCheckout() || d.voice.VoicePhase != recorder.Idle
 	w, h := c.Size()
 	c.Key("composer-conversation-original-size")
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {

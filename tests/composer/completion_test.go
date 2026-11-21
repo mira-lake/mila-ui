@@ -1440,3 +1440,83 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 		t.Fatalf("second Delete should remove ref: text=%q refs=%+v", state.Text, state.References())
 	}
 }
+
+func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
+	state := composer.NewState()
+	items := []composer.CompletionItem{
+		{ID: "m1", Trigger: composer.TriggerEntity, Category: "model", Label: "claude-opus-4.6", ShortToken: "claude-opus-4.6", Subtitle: "claude-max", Badge: "62%", Variants: []string{"medium", "high"}, DefaultVariant: "high"},
+		{ID: "s1", Trigger: composer.TriggerEntity, Category: "session", Label: "Fix retry logic", ShortToken: "sess-retry"},
+		{ID: "f1", Trigger: composer.TriggerMention, Category: "file", Label: "router_retry.go", ShortToken: "router_retry.go"},
+		{ID: "f2", Trigger: composer.TriggerMention, Category: "file", Label: "README.md", ShortToken: "README.md"},
+	}
+	cats := []composer.CompletionCategory{
+		{ID: "model", Label: "Models", Trigger: composer.TriggerEntity},
+		{ID: "session", Label: "Sessions", Trigger: composer.TriggerEntity},
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().FillHeight().Padding(16).Justify(ui.End).Children(func() {
+			c.Key("chooser-composer")
+			composer.Composer(c, state, composer.Options{
+				Completion: composer.CompletionOptions{
+					Items:      items,
+					Categories: cats,
+				},
+				Toolbar: composer.ToolbarOptions{
+					Actions: []composer.ToolbarAction{
+						{ID: "mentions", Label: "References", Shortcut: "@", Completion: composer.TriggerMention},
+					},
+				},
+				OnSubmit: func(composer.SubmitEvent) {},
+			})
+		})
+	}, 360, 560)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// 1. Narrow 2-variant model row stacks variants below main label so label isn't crushed.
+	click(t, tt, "Message composer")
+	tt.Type("#")
+	mainBounds, ok := tt.Find("claude-opus-4.6")
+	if !ok {
+		t.Fatal("missing claude-opus-4.6 row")
+	}
+	varBounds, ok := tt.Find("high")
+	if !ok {
+		t.Fatal("missing stacked variant capsule high")
+	}
+	if varBounds.Y < mainBounds.Y+mainBounds.H-1 {
+		t.Fatalf("expected 2-variant narrow row to stack variant below main row: main=%+v var=%+v", mainBounds, varBounds)
+	}
+
+	// 2. Ctrl+Tab cycles categories: All -> Models -> Sessions.
+	tt.Key(ui.Ctrl, ui.KeyTab)
+	if tt.HasText("Fix retry logic") {
+		t.Fatal("Ctrl+Tab to Models should filter out session items")
+	}
+	tt.Key(ui.Ctrl, ui.KeyTab)
+	if !tt.HasText("Fix retry logic") || tt.HasText("claude-opus-4.6") {
+		t.Fatal("second Ctrl+Tab to Sessions should show only session items")
+	}
+	tt.Key(0, ui.KeyEscape)
+
+	// 3. Opening References from + menu preserves draft and supports live typing to filter.
+	state.ReplaceDraft("check this")
+	tt.Frame()
+	click(t, tt, "More actions")
+	click(t, tt, "References")
+	if state.Text != "check this" {
+		t.Fatalf("opening chooser mutated draft: %q", state.Text)
+	}
+	tt.Type("router")
+	if state.Text != "check this" {
+		t.Fatalf("typing into chooser filter mutated draft: %q", state.Text)
+	}
+	if !tt.HasText("router_retry.go") || tt.HasText("README.md") {
+		t.Fatal("chooser live filter did not narrow results to router_retry.go")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if state.Text != "check this @router_retry.go " {
+		t.Fatalf("selecting filtered chooser item produced %q", state.Text)
+	}
+}
