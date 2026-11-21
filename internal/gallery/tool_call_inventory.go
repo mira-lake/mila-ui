@@ -373,6 +373,47 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		return
 	}
 	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon(), IconColor: prefs.colorForCategory(c.Theme(), head.categoryID())}
+	if classified {
+		switch head.key {
+		case "callTraceRead":
+			path, src := m.Summary, m.Output
+			o.OpenSummaryLabel = text("callOpenFile") + " · " + path
+			o.OnOpenSummary = func() {
+				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: src, Mode: toolCallFileViewSource})
+			}
+		case "callHeadEdit":
+			path, diffBody := m.Summary, m.Input
+			stats := countDiffStats(diffBody)
+			src := reconstructSourceFromDiff(diffBody)
+			o.DiffStats = stats
+			o.OpenSummaryLabel = text("callOpenFile") + " · " + path
+			o.OnOpenSummary = func() {
+				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: src, Diff: diffBody, Stats: stats, Mode: toolCallFileViewSource})
+			}
+			o.TrailingAction = makeFileDiffAction(c.Locale(), path, func() {
+				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: src, Diff: diffBody, Stats: stats, Mode: toolCallFileViewDiff})
+			})
+		case "callHeadWrite":
+			path := m.Summary
+			_, body, _ := strings.Cut(m.Input, "\n")
+			if body == "" {
+				body = m.Input
+			}
+			var stats *card.ToolCallDiffStats
+			if n := countTextLines(body); n > 0 {
+				stats = &card.ToolCallDiffStats{Added: n}
+			}
+			diffBody := "+++ " + path + "\n+" + strings.ReplaceAll(strings.TrimSuffix(body, "\n"), "\n", "\n+")
+			o.DiffStats = stats
+			o.OpenSummaryLabel = text("callOpenFile") + " · " + path
+			o.OnOpenSummary = func() {
+				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: body, Diff: diffBody, Stats: stats, Mode: toolCallFileViewSource})
+			}
+			o.TrailingAction = makeFileDiffAction(c.Locale(), path, func() {
+				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: body, Diff: diffBody, Stats: stats, Mode: toolCallFileViewDiff})
+			})
+		}
+	}
 	if classified && m.Equivalent {
 		o.ExpandedSummary = m.Tool
 	}

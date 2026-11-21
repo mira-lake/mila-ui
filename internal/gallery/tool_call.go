@@ -36,6 +36,7 @@ type toolCallDemo struct {
 	selectedCase  string
 	replay        map[string]*sessionRowState
 	groups        map[string]*card.ToolGroupState
+	fileDrawer    toolCallFileDrawer
 
 	dispatch        dispatchHost
 	commandApproval commandApprovalReplay
@@ -112,6 +113,7 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 	}
 	sections := []documentSection{{ID: "invocation", Title: galleryText(locale, "callOverviewSection"),
 		Body: func(c *ui.Context, _ float32) {
+			d.fileDrawer.render(c)
 			d.overviewClock.toolFrame(c, active)
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 				d.navigation(c)

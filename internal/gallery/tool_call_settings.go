@@ -132,6 +132,7 @@ type toolCallIconSettings struct {
 	groupStyle    string  // "contained" | "separated"
 	previewPinned bool
 	previewGroup  card.ToolGroupState
+	fileDrawer    toolCallFileDrawer
 	tones         [len(toolSemanticCategories)]card.ToolIconTone
 }
 
@@ -742,8 +743,11 @@ func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 			HideStatusText:  true,
 		},
 		Rows: func() {
+			const previewSource = "package card\n\n// ToolCall renders one disclosure row with optional summary links,\n// read-only diff stats and a permanent trailing workspace action.\nfunc ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {\n\treturn root\n}"
+			const previewDiff = "@@ -178,3 +178,9 @@ type ToolCallOptions struct {\n \tExpandedSummary string\n+\tOnOpenSummary    func()\n+\tOpenSummaryLabel string\n+\tDiffStats        *ToolCallDiffStats\n+\tTrailingAction   *ToolCallAction\n \tNameWidth       float32\n"
+			previewStats := &card.ToolCallDiffStats{Added: 18, Deleted: 4}
 			for _, sample := range samples {
-				card.ToolCall(c.Key("prev-g-"+sample.catID), nil, card.ToolCallOptions{
+				o := card.ToolCallOptions{
 					Style:     cardStyle,
 					NameWidth: nameWidth,
 					Name:      text(sample.nameKey),
@@ -753,10 +757,30 @@ func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 					Status:    text("callDone"),
 					Elapsed:   sample.elapsed,
 					Succeeded: true,
-				})
+				}
+				switch sample.catID {
+				case "read":
+					path := sample.summary
+					o.OpenSummaryLabel = text("callOpenFile") + " · " + path
+					o.OnOpenSummary = func() {
+						s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Mode: toolCallFileViewSource})
+					}
+				case "edit":
+					path := sample.summary
+					o.OpenSummaryLabel = text("callOpenFile") + " · " + path
+					o.OnOpenSummary = func() {
+						s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewSource})
+					}
+					o.DiffStats = previewStats
+					o.TrailingAction = makeFileDiffAction(locale, path, func() {
+						s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewDiff})
+					})
+				}
+				card.ToolCall(c.Key("prev-g-"+sample.catID), nil, o)
 			}
 		},
 	})
+	s.fileDrawer.render(c)
 }
 
 func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, section toolSemanticSection) {

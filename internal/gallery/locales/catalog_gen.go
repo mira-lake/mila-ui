@@ -3252,6 +3252,14 @@ func (msgs Messages) CallFeedbackBlock() string {
 	return Catalog.Format(msgs.locale, "callFeedbackBlock", nil)
 }
 
+// CallFileDrawerView returns a localized message.
+func CallFileDrawerView() string { return In(i18n.Locale()).CallFileDrawerView() }
+
+// CallFileDrawerView returns a localized message.
+func (msgs Messages) CallFileDrawerView() string {
+	return Catalog.Format(msgs.locale, "callFileDrawerView", nil)
+}
+
 // CallFilePosition returns a localized message.
 func CallFilePosition(turn string, line string) string {
 	return In(i18n.Locale()).CallFilePosition(turn, line)
@@ -5218,6 +5226,30 @@ func (msgs Messages) CallNeedsInput() string {
 	return Catalog.Format(msgs.locale, "callNeedsInput", nil)
 }
 
+// CallOpenDiff returns a localized message.
+func CallOpenDiff() string { return In(i18n.Locale()).CallOpenDiff() }
+
+// CallOpenDiff returns a localized message.
+func (msgs Messages) CallOpenDiff() string {
+	return Catalog.Format(msgs.locale, "callOpenDiff", nil)
+}
+
+// CallOpenFile returns a localized message.
+func CallOpenFile() string { return In(i18n.Locale()).CallOpenFile() }
+
+// CallOpenFile returns a localized message.
+func (msgs Messages) CallOpenFile() string {
+	return Catalog.Format(msgs.locale, "callOpenFile", nil)
+}
+
+// CallOpenSource returns a localized message.
+func CallOpenSource() string { return In(i18n.Locale()).CallOpenSource() }
+
+// CallOpenSource returns a localized message.
+func (msgs Messages) CallOpenSource() string {
+	return Catalog.Format(msgs.locale, "callOpenSource", nil)
+}
+
 // CallOutputUnavailable returns a localized message.
 func CallOutputUnavailable() string { return In(i18n.Locale()).CallOutputUnavailable() }
 
@@ -6132,6 +6164,14 @@ func CallUnavailableTool() string { return In(i18n.Locale()).CallUnavailableTool
 // CallUnavailableTool returns a localized message.
 func (msgs Messages) CallUnavailableTool() string {
 	return Catalog.Format(msgs.locale, "callUnavailableTool", nil)
+}
+
+// CallViewModeDiff returns a localized message.
+func CallViewModeDiff() string { return In(i18n.Locale()).CallViewModeDiff() }
+
+// CallViewModeDiff returns a localized message.
+func (msgs Messages) CallViewModeDiff() string {
+	return Catalog.Format(msgs.locale, "callViewModeDiff", nil)
 }
 
 // CallWaiting returns a localized message.
@@ -34352,6 +34392,46 @@ func (msgs Messages) ReorderListDemoRowDrag() string {
 	return Catalog.Format(msgs.locale, "reorderListDemoRowDrag", nil)
 }
 
+// ReorderListDemoSection0 returns a localized message.
+func ReorderListDemoSection0() string { return In(i18n.Locale()).ReorderListDemoSection0() }
+
+// ReorderListDemoSection0 returns a localized message.
+func (msgs Messages) ReorderListDemoSection0() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSection0", nil)
+}
+
+// ReorderListDemoSection1 returns a localized message.
+func ReorderListDemoSection1() string { return In(i18n.Locale()).ReorderListDemoSection1() }
+
+// ReorderListDemoSection1 returns a localized message.
+func (msgs Messages) ReorderListDemoSection1() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSection1", nil)
+}
+
+// ReorderListDemoSection2 returns a localized message.
+func ReorderListDemoSection2() string { return In(i18n.Locale()).ReorderListDemoSection2() }
+
+// ReorderListDemoSection2 returns a localized message.
+func (msgs Messages) ReorderListDemoSection2() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSection2", nil)
+}
+
+// ReorderListDemoSection3 returns a localized message.
+func ReorderListDemoSection3() string { return In(i18n.Locale()).ReorderListDemoSection3() }
+
+// ReorderListDemoSection3 returns a localized message.
+func (msgs Messages) ReorderListDemoSection3() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSection3", nil)
+}
+
+// ReorderListDemoSection4 returns a localized message.
+func ReorderListDemoSection4() string { return In(i18n.Locale()).ReorderListDemoSection4() }
+
+// ReorderListDemoSection4 returns a localized message.
+func (msgs Messages) ReorderListDemoSection4() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSection4", nil)
+}
+
 // ReorderListDemoShowGroupNumbers returns a localized message.
 func ReorderListDemoShowGroupNumbers() string {
 	return In(i18n.Locale()).ReorderListDemoShowGroupNumbers()
@@ -34392,46 +34472,6 @@ func ReorderListDemoSurfaceInset() string { return In(i18n.Locale()).ReorderList
 // ReorderListDemoSurfaceInset returns a localized message.
 func (msgs Messages) ReorderListDemoSurfaceInset() string {
 	return Catalog.Format(msgs.locale, "reorderListDemoSurfaceInset", nil)
-}
-
-// ReorderListDemoSection0 returns a localized message.
-func ReorderListDemoSection0() string { return In(i18n.Locale()).ReorderListDemoSection0() }
-
-// ReorderListDemoSection0 returns a localized message.
-func (msgs Messages) ReorderListDemoSection0() string {
-	return Catalog.Format(msgs.locale, "reorderListDemoSection0", nil)
-}
-
-// ReorderListDemoSection1 returns a localized message.
-func ReorderListDemoSection1() string { return In(i18n.Locale()).ReorderListDemoSection1() }
-
-// ReorderListDemoSection1 returns a localized message.
-func (msgs Messages) ReorderListDemoSection1() string {
-	return Catalog.Format(msgs.locale, "reorderListDemoSection1", nil)
-}
-
-// ReorderListDemoSection2 returns a localized message.
-func ReorderListDemoSection2() string { return In(i18n.Locale()).ReorderListDemoSection2() }
-
-// ReorderListDemoSection2 returns a localized message.
-func (msgs Messages) ReorderListDemoSection2() string {
-	return Catalog.Format(msgs.locale, "reorderListDemoSection2", nil)
-}
-
-// ReorderListDemoSection3 returns a localized message.
-func ReorderListDemoSection3() string { return In(i18n.Locale()).ReorderListDemoSection3() }
-
-// ReorderListDemoSection3 returns a localized message.
-func (msgs Messages) ReorderListDemoSection3() string {
-	return Catalog.Format(msgs.locale, "reorderListDemoSection3", nil)
-}
-
-// ReorderListDemoSection4 returns a localized message.
-func ReorderListDemoSection4() string { return In(i18n.Locale()).ReorderListDemoSection4() }
-
-// ReorderListDemoSection4 returns a localized message.
-func (msgs Messages) ReorderListDemoSection4() string {
-	return Catalog.Format(msgs.locale, "reorderListDemoSection4", nil)
 }
 
 // ReorderListDemoTitle0 returns a localized message.
@@ -35818,46 +35858,6 @@ func (msgs Messages) SettingsDemoBudgetDesc() string {
 	return Catalog.Format(msgs.locale, "settingsDemoBudgetDesc", nil)
 }
 
-// SettingsDemoClearCache returns a localized message.
-func SettingsDemoClearCache() string { return In(i18n.Locale()).SettingsDemoClearCache() }
-
-// SettingsDemoClearCache returns a localized message.
-func (msgs Messages) SettingsDemoClearCache() string {
-	return Catalog.Format(msgs.locale, "settingsDemoClearCache", nil)
-}
-
-// SettingsDemoClearCacheAction returns a localized message.
-func SettingsDemoClearCacheAction() string { return In(i18n.Locale()).SettingsDemoClearCacheAction() }
-
-// SettingsDemoClearCacheAction returns a localized message.
-func (msgs Messages) SettingsDemoClearCacheAction() string {
-	return Catalog.Format(msgs.locale, "settingsDemoClearCacheAction", nil)
-}
-
-// SettingsDemoClearCacheDesc returns a localized message.
-func SettingsDemoClearCacheDesc() string { return In(i18n.Locale()).SettingsDemoClearCacheDesc() }
-
-// SettingsDemoClearCacheDesc returns a localized message.
-func (msgs Messages) SettingsDemoClearCacheDesc() string {
-	return Catalog.Format(msgs.locale, "settingsDemoClearCacheDesc", nil)
-}
-
-// SettingsDemoClearCacheDone returns a localized message.
-func SettingsDemoClearCacheDone() string { return In(i18n.Locale()).SettingsDemoClearCacheDone() }
-
-// SettingsDemoClearCacheDone returns a localized message.
-func (msgs Messages) SettingsDemoClearCacheDone() string {
-	return Catalog.Format(msgs.locale, "settingsDemoClearCacheDone", nil)
-}
-
-// SettingsDemoClearCacheNotice returns a localized message.
-func SettingsDemoClearCacheNotice() string { return In(i18n.Locale()).SettingsDemoClearCacheNotice() }
-
-// SettingsDemoClearCacheNotice returns a localized message.
-func (msgs Messages) SettingsDemoClearCacheNotice() string {
-	return Catalog.Format(msgs.locale, "settingsDemoClearCacheNotice", nil)
-}
-
 // SettingsDemoCLIAutoApprove returns a localized message.
 func SettingsDemoCLIAutoApprove() string { return In(i18n.Locale()).SettingsDemoCLIAutoApprove() }
 
@@ -35906,6 +35906,46 @@ func SettingsDemoCLIShellHookDesc() string { return In(i18n.Locale()).SettingsDe
 // SettingsDemoCLIShellHookDesc returns a localized message.
 func (msgs Messages) SettingsDemoCLIShellHookDesc() string {
 	return Catalog.Format(msgs.locale, "settingsDemoCLIShellHookDesc", nil)
+}
+
+// SettingsDemoClearCache returns a localized message.
+func SettingsDemoClearCache() string { return In(i18n.Locale()).SettingsDemoClearCache() }
+
+// SettingsDemoClearCache returns a localized message.
+func (msgs Messages) SettingsDemoClearCache() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCache", nil)
+}
+
+// SettingsDemoClearCacheAction returns a localized message.
+func SettingsDemoClearCacheAction() string { return In(i18n.Locale()).SettingsDemoClearCacheAction() }
+
+// SettingsDemoClearCacheAction returns a localized message.
+func (msgs Messages) SettingsDemoClearCacheAction() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCacheAction", nil)
+}
+
+// SettingsDemoClearCacheDesc returns a localized message.
+func SettingsDemoClearCacheDesc() string { return In(i18n.Locale()).SettingsDemoClearCacheDesc() }
+
+// SettingsDemoClearCacheDesc returns a localized message.
+func (msgs Messages) SettingsDemoClearCacheDesc() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCacheDesc", nil)
+}
+
+// SettingsDemoClearCacheDone returns a localized message.
+func SettingsDemoClearCacheDone() string { return In(i18n.Locale()).SettingsDemoClearCacheDone() }
+
+// SettingsDemoClearCacheDone returns a localized message.
+func (msgs Messages) SettingsDemoClearCacheDone() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCacheDone", nil)
+}
+
+// SettingsDemoClearCacheNotice returns a localized message.
+func SettingsDemoClearCacheNotice() string { return In(i18n.Locale()).SettingsDemoClearCacheNotice() }
+
+// SettingsDemoClearCacheNotice returns a localized message.
+func (msgs Messages) SettingsDemoClearCacheNotice() string {
+	return Catalog.Format(msgs.locale, "settingsDemoClearCacheNotice", nil)
 }
 
 // SettingsDemoDensity returns a localized message.

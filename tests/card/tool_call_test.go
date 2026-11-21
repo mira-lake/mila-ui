@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
@@ -356,5 +357,194 @@ func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 		if copies != 2 {
 			t.Fatalf("immediate click did not fire OnClick: copies=%d", copies)
 		}
+	}
+}
+
+func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
+	open := false
+	openedFile, openedDiff := 0, 0
+	const (
+		disclosureLabel = "Edit VERSION-PLAN.md Done 0.2 s"
+		openFileLabel   = "Open VERSION-PLAN.md"
+		openDiffLabel   = "Open diff"
+	)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(ui.DarkTheme())
+		ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Gap(8).Children(func() {
+			card.ToolCall(c.Key("plain"), nil, card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Search", NameWidth: 84, Summary: "plain.go",
+				Icon: icons.Search(), Status: "Done", Elapsed: "0.1 s", Succeeded: true,
+			})
+			card.ToolCall(c.Key("edit"), &open, card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 84, Summary: "VERSION-PLAN.md",
+				OpenSummaryLabel: openFileLabel,
+				OnOpenSummary:    func() { openedFile++ },
+				DiffStats:        &card.ToolCallDiffStats{Added: 24, Deleted: 3},
+				TrailingAction: &card.ToolCallAction{
+					Icon: icons.FileDiff(), Label: openDiffLabel, Tooltip: openDiffLabel,
+					OnClick: func() { openedDiff++ },
+				},
+				Icon: icons.FilePenLine(), Status: "Done", Elapsed: "0.2 s", Succeeded: true,
+				Detail: func() { ui.Button(c.Key("inner"), "Inspect hunk") },
+			})
+		})
+	}, 520, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	// Clickable summary starts at the exact same X column as an adjacent plain summary.
+	plainSummary, ok := tt.Find("plain.go")
+	if !ok {
+		t.Fatal("missing plain summary")
+	}
+	fileLink, ok := tt.AccessByRole(ui.RoleButton, openFileLabel)
+	if !ok {
+		t.Fatal("missing clickable summary button")
+	}
+	if fileLink.Bounds.X != plainSummary.X {
+		t.Fatalf("clickable summary X=%.1f does not align with plain summary X=%.1f", fileLink.Bounds.X, plainSummary.X)
+	}
+	addedRect, ok1 := tt.Find("+24")
+	deletedRect, ok2 := tt.Find("−3")
+	diffBtn, ok3 := tt.AccessByRole(ui.RoleButton, openDiffLabel)
+	elapsedRect, ok4 := tt.Find("0.2 s")
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		t.Fatalf("missing elements: +24=%v −3=%v diffBtn=%v elapsed=%v", ok1, ok2, ok3, ok4)
+	}
+	// Diff stats sit immediately after the filename, before the trailing clock and permanent tail button.
+	if addedRect.X <= fileLink.Bounds.X+fileLink.Bounds.W || deletedRect.X <= addedRect.X+addedRect.W {
+		t.Fatalf("diff stats out of order: file=%v +24=%v −3=%v", fileLink.Bounds, addedRect, deletedRect)
+	}
+	if diffBtn.Bounds.X <= elapsedRect.X+elapsedRect.W {
+		t.Fatalf("trailing action should sit at the tail after elapsed/status: elapsed=%v diffBtn=%v", elapsedRect, diffBtn.Bounds)
+	}
+
+	// Moving pointer across the header, filename, and trailing button must never shift any bounds.
+	snapshot := []ui.Rect{fileLink.Bounds, addedRect, deletedRect, elapsedRect, diffBtn.Bounds}
+	for _, pt := range [][2]float32{
+		{fileLink.Bounds.X + 8, fileLink.Bounds.Y + fileLink.Bounds.H/2},
+		{addedRect.X + 4, addedRect.Y + addedRect.H/2},
+		{diffBtn.Bounds.X + diffBtn.Bounds.W/2, diffBtn.Bounds.Y + diffBtn.Bounds.H/2},
+	} {
+		tt.Move(pt[0], pt[1])
+		tt.Frame()
+		f2, _ := tt.AccessByRole(ui.RoleButton, openFileLabel)
+		a2, _ := tt.Find("+24")
+		d2, _ := tt.Find("−3")
+		e2, _ := tt.Find("0.2 s")
+		b2, _ := tt.AccessByRole(ui.RoleButton, openDiffLabel)
+		after := []ui.Rect{f2.Bounds, a2, d2, e2, b2.Bounds}
+		for i := range snapshot {
+			if snapshot[i] != after[i] {
+				t.Fatalf("hover shifted layout at element %d: before=%v after=%v", i, snapshot[i], after[i])
+			}
+		}
+	}
+
+	// Clicking the filename opens the source file without toggling disclosure.
+	if err := tt.Click(openFileLabel); err != nil {
+		t.Fatal(err)
+	}
+	if openedFile != 1 || openedDiff != 0 || open {
+		t.Fatalf("filename click: openedFile=%d openedDiff=%d open=%v", openedFile, openedDiff, open)
+	}
+
+	// Clicking the permanent trailing action opens the diff without toggling disclosure.
+	if err := tt.Click(openDiffLabel); err != nil {
+		t.Fatal(err)
+	}
+	if openedFile != 1 || openedDiff != 1 || open {
+		t.Fatalf("trailing button click: openedFile=%d openedDiff=%d open=%v", openedFile, openedDiff, open)
+	}
+
+	// Clicking passive regions (tool name, read-only diff stats, empty space) toggles disclosure only.
+	nameRect, ok := tt.Find("Edit")
+	if !ok {
+		t.Fatal("missing Edit name")
+	}
+	tt.ClickAt(nameRect.X+nameRect.W/2, nameRect.Y+nameRect.H/2)
+	if !open || openedFile != 1 || openedDiff != 1 {
+		t.Fatalf("clicking tool name failed to open disclosure cleanly: open=%v file=%d diff=%d", open, openedFile, openedDiff)
+	}
+	tt.ClickAt(addedRect.X+addedRect.W/2, addedRect.Y+addedRect.H/2)
+	if open || openedFile != 1 || openedDiff != 1 {
+		t.Fatalf("clicking read-only +24 stat should toggle disclosure, not trigger actions: open=%v file=%d diff=%d", open, openedFile, openedDiff)
+	}
+	tt.ClickAt(deletedRect.X+deletedRect.W+24, deletedRect.Y+deletedRect.H/2)
+	if !open || openedFile != 1 || openedDiff != 1 {
+		t.Fatalf("clicking blank header space should toggle disclosure: open=%v file=%d diff=%d", open, openedFile, openedDiff)
+	}
+
+	// Escape inside expanded detail folds the card and returns focus to the disclosure trigger.
+	if err := tt.Click("Inspect hunk"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open || !tt.Focused(disclosureLabel) {
+		t.Fatalf("Escape should fold and return focus to disclosure: open=%v focused=%v", open, tt.Focused(disclosureLabel))
+	}
+
+	// Tab order: disclosure -> filename link -> trailing diff button (and Shift+Tab back).
+	for _, step := range []struct {
+		mods  ui.Modifiers
+		label string
+	}{
+		{0, openFileLabel},
+		{0, openDiffLabel},
+		{ui.Shift, openFileLabel},
+		{ui.Shift, disclosureLabel},
+	} {
+		tt.Key(step.mods, ui.KeyTab)
+		if !tt.Focused(step.label) {
+			t.Fatalf("Tab(mods=%v) expected focus on %q", step.mods, step.label)
+		}
+	}
+}
+
+func TestToolCallSummaryTargetAndTrailingActionNarrowAndNonExpandable(t *testing.T) {
+	fileClicks, diffClicks := 0, 0
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(black.Theme)
+		ui.Column(c).Fill().Background(black.Theme.Background).Padding(8).Gap(6).Children(func() {
+			card.ToolCall(c.Key("long"), nil, card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 64,
+				Summary:          "internal/gallery/very_long_component_filename_for_narrow_viewport.go",
+				OpenSummaryLabel: "Open long file",
+				OnOpenSummary:    func() { fileClicks++ },
+				DiffStats:        &card.ToolCallDiffStats{Added: 128, Deleted: 0},
+				TrailingAction: &card.ToolCallAction{
+					Icon: icons.FileDiff(), Label: "Open long diff",
+					OnClick: func() { diffClicks++ },
+				},
+				Icon: icons.FilePenLine(), Status: "Done", Elapsed: "0.4 s", Succeeded: true,
+			})
+			card.ToolCall(c.Key("zero"), nil, card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 64,
+				Summary:   "empty.go",
+				DiffStats: &card.ToolCallDiffStats{Added: 0, Deleted: 0},
+				Icon:      icons.FilePenLine(), Status: "Done", Succeeded: true,
+			})
+		})
+	}, 320, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	if !tt.HasText("+128") || tt.HasText("−0") || tt.HasText("+0") {
+		t.Fatalf("unexpected diff stats formatting: texts=%v", tt.Texts())
+	}
+	fileBtn, ok1 := tt.AccessByRole(ui.RoleButton, "Open long file")
+	diffBtn, ok2 := tt.AccessByRole(ui.RoleButton, "Open long diff")
+	addedRect, ok3 := tt.Find("+128")
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatalf("missing narrow-viewport elements: file=%v diff=%v +128=%v", ok1, ok2, ok3)
+	}
+	if fileBtn.Bounds.X+fileBtn.Bounds.W > addedRect.X || diffBtn.Bounds.X+diffBtn.Bounds.W > 314 {
+		t.Fatalf("narrow layout overflowed: file=%v +128=%v diff=%v", fileBtn.Bounds, addedRect, diffBtn.Bounds)
+	}
+	if err := tt.Click("Open long file"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Open long diff"); err != nil {
+		t.Fatal(err)
+	}
+	if fileClicks != 1 || diffClicks != 1 {
+		t.Fatalf("non-expandable callbacks failed: file=%d diff=%d", fileClicks, diffClicks)
 	}
 }

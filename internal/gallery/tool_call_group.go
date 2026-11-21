@@ -40,13 +40,14 @@ var groupRecording = func() []sessionEntry {
 }()
 
 type executionGroupDemo struct {
-	source   string
-	start    time.Time
-	clock    stageClock
-	group    card.ToolGroupState
-	rows     map[string]*sessionRowState
-	approval commandApprovalReplay
-	files    fileHistoryReader
+	source     string
+	start      time.Time
+	clock      stageClock
+	group      card.ToolGroupState
+	rows       map[string]*sessionRowState
+	approval   commandApprovalReplay
+	files      fileHistoryReader
+	fileDrawer toolCallFileDrawer
 }
 
 // Order is independent of event arrival and the active locale. Mixed shell
@@ -264,7 +265,7 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, 
 						row = &sessionRowState{}
 						d.rows[id] = row
 					}
-					node := entry.renderRow(c, row, nameWidth, prefs)
+					node := entry.renderRowWithFileOpener(c, row, nameWidth, prefs, d.fileDrawer.openTarget)
 					// Animate newly arriving receipts only. Revisiting or manually
 					// reopening the group restores existing rows in place.
 					if directory && !following && j == len(items)-1 && elapsed%groupArrivalStep < 180*time.Millisecond && !c.Preferences().ReduceMotion {
@@ -292,5 +293,6 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, 
 				Icon: icons.RotateCcw(), Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
 			}).OnClick(func() { *d = executionGroupDemo{source: d.source} })
 		})
+		d.fileDrawer.render(c)
 	})
 }

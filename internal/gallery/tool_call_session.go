@@ -272,6 +272,7 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 	case "FileChange":
 		paths := slices.Sorted(maps.Keys(i.Changes))
 		o.Name, o.Icon = text("callHeadEditName"), icons.FilePenLine()
+		o.DiffStats = itemDiffStats(i)
 		if len(paths) == 1 {
 			o.Summary = paths[0]
 		}
@@ -309,6 +310,10 @@ func toolCallExit(c *ui.Context, code int) {
 }
 
 func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
+	i.detailWithOpener(c, row, nil)
+}
+
+func (i *sessionItem) detailWithOpener(c *ui.Context, row *sessionRowState, openFile func(toolCallFileTarget)) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	switch i.Type {
 	case "CommandExecution":
@@ -336,6 +341,7 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 	case "ImageView":
 		row.input(c, "path", "", i.Path)
 	case "FileChange":
+		multi := len(i.Changes) > 1
 		for _, path := range slices.Sorted(maps.Keys(i.Changes)) {
 			change := i.Changes[path]
 			title, body, lang := path, change.Diff, "diff"
@@ -351,7 +357,25 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 					lang = l.Name
 				}
 			}
-			row.block(c, path, title, lang, body, false)
+			opts := codeblock.CodeBlockOptions{Title: title, Language: lang}
+			if multi && openFile != nil {
+				src := change.Content
+				if src == "" {
+					src = reconstructSourceFromDiff(change.Diff)
+				}
+				diffBody := change.Diff
+				if diffBody == "" && change.Type == "add" && change.Content != "" {
+					diffBody = "+++ " + path + "\n+" + strings.ReplaceAll(strings.TrimSuffix(change.Content, "\n"), "\n", "\n+")
+				}
+				opts.Actions = fileCodeBlockActions(openFile, toolCallFileTarget{
+					Path:     path,
+					Language: fileLanguageForPath(path),
+					Source:   src,
+					Diff:     diffBody,
+					Stats:    changeDiffStats(change.Type, change.Diff, change.Content),
+				})
+			}
+			row.renderBlock(c, path, body, false, opts)
 		}
 		if i.Stdout != "" {
 			row.feedback(c, "stdout", "", i.Stdout)
@@ -403,7 +427,7 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 						row = &sessionRowState{}
 						d.replay[id] = row
 					}
-					entry.renderRow(c, row, width, &d.iconSettings)
+					entry.renderRowWithFileOpener(c, row, width, &d.iconSettings, d.fileDrawer.openTarget)
 				}
 			})
 			start = end
@@ -462,13 +486,86 @@ func (entry *sessionEntry) iconColor(t *ui.Theme, prefs *toolCallIconSettings) u
 }
 
 func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32, prefs *toolCallIconSettings) ui.Element {
+	return entry.renderRowWithFileOpener(c, row, width, prefs, nil)
+}
+
+func (entry *sessionEntry) renderRowWithFileOpener(c *ui.Context, row *sessionRowState, width float32, prefs *toolCallIconSettings, openFile func(toolCallFileTarget)) ui.Element {
 	i := &entry.Item
-	o := entry.header(c.Locale())
+	locale := c.Locale()
+	o := entry.header(locale)
 	o.Style = prefs.selectedCardStyle()
 	o.NameWidth = width
 	o.IconColor = entry.iconColor(c.Theme(), prefs)
+	if openFile != nil {
+		switch i.Type {
+		case "CommandExecution":
+			if len(i.Parsed) == 1 && i.Parsed[0].Type == "read" && i.Parsed[0].Path != "" && i.Output != nil && *i.Output != "" {
+				path := i.Parsed[0].Path
+				src := *i.Output
+				o.OpenSummaryLabel = galleryText(locale, "callOpenFile") + " · " + path
+				o.OnOpenSummary = func() {
+					openFile(toolCallFileTarget{
+						Path:     path,
+						Language: fileLanguageForPath(path),
+						Source:   src,
+						Mode:     toolCallFileViewSource,
+					})
+				}
+			}
+		case "FileChange":
+			paths := slices.Sorted(maps.Keys(i.Changes))
+			if len(paths) == 1 {
+				path := paths[0]
+				change := i.Changes[path]
+				src := change.Content
+				if src == "" {
+					src = reconstructSourceFromDiff(change.Diff)
+				}
+				diffBody := change.Diff
+				if diffBody == "" && change.Type == "add" && change.Content != "" {
+					diffBody = "+++ " + path + "\n+" + strings.ReplaceAll(strings.TrimSuffix(change.Content, "\n"), "\n", "\n+")
+				}
+				target := toolCallFileTarget{
+					Path:     path,
+					Language: fileLanguageForPath(path),
+					Source:   src,
+					Diff:     diffBody,
+					Stats:    o.DiffStats,
+				}
+				if src != "" {
+					o.OpenSummaryLabel = galleryText(locale, "callOpenFile") + " · " + path
+					o.OnOpenSummary = func() {
+						t := target
+						t.Mode = toolCallFileViewSource
+						openFile(t)
+					}
+				}
+				if diffBody != "" {
+					o.TrailingAction = makeFileDiffAction(locale, path, func() {
+						t := target
+						t.Mode = toolCallFileViewDiff
+						openFile(t)
+					})
+				}
+			} else if len(paths) > 1 {
+				diffBody := combinedItemDiff(i)
+				if diffBody != "" {
+					title := o.Summary
+					stats := o.DiffStats
+					o.TrailingAction = makeFileDiffAction(locale, title, func() {
+						openFile(toolCallFileTarget{
+							Path:  title,
+							Diff:  diffBody,
+							Stats: stats,
+							Mode:  toolCallFileViewDiff,
+						})
+					})
+				}
+			}
+		}
+	}
 	if i.Type != "Reasoning" || slices.ContainsFunc(i.Summary, func(part string) bool { return strings.TrimSpace(part) != "" }) {
-		o.Detail = func() { i.detail(c, row) }
+		o.Detail = func() { i.detailWithOpener(c, row, openFile) }
 	}
 	return card.ToolCall(c.Key(i.ID), &row.open, o)
 }

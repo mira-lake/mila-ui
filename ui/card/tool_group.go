@@ -167,7 +167,8 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		if o.Style == ToolGroupSeparated {
 			mode = toolHeadGroupSeparated
 		}
-		return toolCallHeader(c.Key("head"), &state.open, header, progress, o.FailureText, filters, mode)
+		_, head := toolCallHeader(c.Key("head"), &state.open, header, progress, o.FailureText, filters, mode, false)
+		return head
 	}
 	renderPanel := func(head ui.Element, contained bool) {
 		// The gap belongs to the moving panel. At zero height the next

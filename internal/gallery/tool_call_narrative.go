@@ -340,6 +340,7 @@ type toolCallStoryDemo struct {
 	recapRestart     bool
 	recapReplayUntil time.Time
 	recapState       card.RecapState
+	fileDrawer       toolCallFileDrawer
 }
 
 func (d *toolCallStoryDemo) ensureInit() {
@@ -905,6 +906,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 				story.renderGroup(c, script, node.group, nameWidth, groupStyle, prefs, &nextWakeup, frame)
 			}
 		}
+		story.fileDrawer.render(c)
 	})
 
 	speed := time.Duration(narrativeSpeedValue(story.speed))
@@ -1094,7 +1096,7 @@ func (d *toolCallStoryDemo) renderGroupRow(c *ui.Context, script *narrativeScrip
 	default:
 		entry := narrativeEntryView(script, idx, d.elapsed, busy)
 		row := d.row(narrativeRowID(script, idx))
-		node := entry.renderRow(c, row, nameWidth, prefs)
+		node := entry.renderRowWithFileOpener(c, row, nameWidth, prefs, d.fileDrawer.openTarget)
 		storyRowEnterTransition(c, node, fresh && d.playing)
 	}
 }

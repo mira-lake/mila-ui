@@ -1,6 +1,7 @@
 package card
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,24 @@ const (
 	// ToolCallOutlined keeps a crisp resting outline around every card.
 	ToolCallOutlined
 )
+
+// ToolCallDiffStats supplies read-only line addition and deletion counts
+// displayed inline beside the summary text (for example "+24" or "+1 −1").
+// Non-positive counts are omitted individually; a nil pointer renders nothing.
+type ToolCallDiffStats struct {
+	Added, Deleted int
+}
+
+// ToolCallAction describes a permanently mounted compact icon button placed at
+// the trailing edge of a ToolCall header behind a subtle divider (for example,
+// opening a file diff or jumping to a destination workspace view).
+type ToolCallAction struct {
+	Icon        *ui.SVG
+	Label       string
+	Description string
+	Tooltip     string
+	OnClick     func()
+}
 
 // ToolIconTone selects an opt-in category accent for resting tool-card icons.
 // Pass ToolIconTint(c.Theme(), tone, intensity) or ToolIconColor(c.Theme(), tone)
@@ -177,7 +196,22 @@ type ToolCallOptions struct {
 	Name, Summary, Status, Elapsed string
 	// ExpandedSummary replaces the visible header summary while reading the detail.
 	// The disclosure keeps the original summary in its accessible name.
-	ExpandedSummary                    string
+	ExpandedSummary string
+	// OnOpenSummary, when non-nil, renders the visible summary text as an
+	// independently clickable, keyboard-focusable link-toned target while
+	// keeping the rest of the header row as the disclosure trigger.
+	OnOpenSummary func()
+	// OpenSummaryLabel optionally supplies the accessible label and hover
+	// tooltip for the clickable summary target when OnOpenSummary is set.
+	// When empty, the visible summary text is used.
+	OpenSummaryLabel string
+	// DiffStats optionally displays read-only inline addition and deletion
+	// counts immediately beside the summary text.
+	DiffStats *ToolCallDiffStats
+	// TrailingAction optionally mounts a permanent compact icon button at the
+	// trailing edge of the header behind a subtle divider, without shifting
+	// layout on hover.
+	TrailingAction                     *ToolCallAction
 	NameWidth                          float32
 	Icon, StatusIcon                   *ui.SVG
 	IconColor, StatusColor             ui.Color
@@ -335,9 +369,9 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		if o.Detail != nil {
 			disclosure = expanded
 		}
-		head := toolCallHeader(c.Key("head"), disclosure, o, -1, "", nil, toolHeadCall)
+		_, triggerEl := toolCallHeaderWithTrailing(c.Key("head"), disclosure, o, -1, "", nil, toolHeadCall)
 		if disclosure != nil {
-			head.Bind(trigger)
+			triggerEl.Bind(trigger)
 		}
 
 		if o.Detail != nil {
@@ -380,18 +414,64 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 
 // ToolCallHeader builds the shared single-line tool heading for hosts that
 // compose their own body or adjacent action. A non-nil expanded value enables
-// disclosure. The returned element can be bound for keyboard focus.
+// disclosure. The returned element can be bound for keyboard focus when
+// TrailingAction is nil.
 func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	openness := float32(-1)
 	if expanded == nil {
 		openness = 0
 	}
-	return toolCallHeader(c, expanded, o, openness, "", nil, toolHeadCall)
+	box, _ := toolCallHeaderWithTrailing(c, expanded, o, openness, "", nil, toolHeadCall)
+	return box
 }
 
-func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode) ui.Element {
+func toolCallHeaderWithTrailing(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode) (ui.Element, ui.Element) {
+	hasTrailing := mode == toolHeadCall && o.TrailingAction != nil && o.TrailingAction.OnClick != nil && o.TrailingAction.Icon != nil
+	if !hasTrailing {
+		return toolCallHeader(c, expanded, o, openness, failureText, filters, mode, false)
+	}
+	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
+	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
+	retry := o.RetryField || o.PixelOutline
+	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center)
+	if o.Busy && showingDetail && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !retry {
+		toolCallActivity(c, row, true)
+	}
+	var trigger ui.Element
+	row.Children(func() {
+		var mainBox ui.Element
+		mainBox, trigger = toolCallHeader(c.Key("main"), expanded, o, openness, failureText, filters, mode, true)
+		mainBox.Basis(0).Grow(1).MinWidth(0)
+		ui.Box(c.Key("tail-divider")).Width(1).Height(12).Shrink(0).Background(t.Border.Alpha(.42))
+		ui.Row(c.Key("tail-wrap")).Padding(0, 4, 0, 2).Shrink(0).AlignItems(ui.Center).Children(func() {
+			a := o.TrailingAction
+			tip := a.Tooltip
+			if tip == "" {
+				tip = a.Label
+			}
+			act := ui.ButtonBase(c.Key("trailing-action")).Size(26, 26).Shrink(0).Center().Radius(5).Cursor(ui.CursorPointer).
+				FocusRingOffset(-2).Label(a.Label).Description(a.Description).Tooltip(tip)
+			ink := t.TextMuted.Mix(t.Text, .18)
+			if act.Hovered() || act.FocusVisible() {
+				if black {
+					act.Border(1, t.Focus)
+				} else {
+					act.Background(t.Focus.Alpha(.10))
+				}
+				ink = t.Focus
+			}
+			act.Children(func() { ui.Icon(c, a.Icon).Size(14, 14).TextColor(ink).AccessHidden(true) })
+			act.OnClick(a.OnClick)
+		})
+	})
+	return row, trigger
+}
+
+func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, hasTrailing bool) (ui.Element, ui.Element) {
 	isGroup := mode != toolHeadCall
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	ink := t.TextMuted
 	if o.StatusColor.A != 0 {
@@ -403,21 +483,32 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	if o.Failed {
 		ink = t.Danger.Mix(t.Text, .20)
 	}
-	var face, head ui.Element
+	useExternalOpenness := openness >= 0
+	expandedView := (useExternalOpenness && openness > .5) || (!useExternalOpenness && showingDetail)
+	summary := o.Summary
+	if o.ExpandedSummary != "" && expandedView {
+		summary = o.ExpandedSummary
+	}
+	interactiveSummary := !isGroup && filters == nil && o.OnOpenSummary != nil && summary != ""
 	disclose := expanded != nil
-	if filters != nil {
-		// The toolbar and the disclosure are keyboard siblings. Passive header
-		// text and spare space pass through to the full-row disclosure underneath.
-		ui.Grid(c).Columns(1).FillWidth().MinWidth(0).Children(func() {
+	splitLayer := filters != nil || (disclose && interactiveSummary)
+	var box, face, head ui.Element
+	if splitLayer {
+		// Interactive children (group filters or clickable summary target) and the
+		// disclosure are keyboard siblings. Passive header text and spare space
+		// pass through to the full-row disclosure underneath.
+		box = ui.Grid(c).Columns(1).FillWidth().MinWidth(0).Children(func() {
 			head = ui.CollapsibleBase(c.Key("disclose"), expanded).Trigger.ColumnStart(1).RowStart(1)
 			face = ui.Row(c.Key("content")).ColumnStart(1).RowStart(1).HitTest(filterStripHitTest)
 		})
 	} else if disclose {
 		head = ui.CollapsibleBase(c, expanded).Trigger
 		face = head
+		box = head
 	} else {
 		head = ui.Row(c)
 		face = head
+		box = head
 	}
 	if disclose {
 		head.Cursor(ui.CursorPointer).FocusRingOffset(-max(t.FocusRingWidth, 2) - 2)
@@ -428,7 +519,6 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	// When the caller did not supply an external disclosure progress (e.g.
 	// single ToolCall), animate only chevron rotation after the initial build so
 	// resting cards never request extra frames.
-	useExternalOpenness := openness >= 0
 	if !useExternalOpenness {
 		target := float32(0)
 		if expanded != nil && *expanded {
@@ -463,6 +553,12 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	case mode == toolHeadGroupContained:
 		head.Radius(10)
 		face.Radius(10)
+	case mode == toolHeadCall && hasTrailing && showingDetail:
+		head.Radius(6, 0, 0, 0)
+		face.Radius(6, 0, 0, 0)
+	case mode == toolHeadCall && hasTrailing:
+		head.Radius(6, 0, 0, 6)
+		face.Radius(6, 0, 0, 6)
 	case mode == toolHeadCall && showingDetail:
 		head.Radius(6, 6, 0, 0)
 		face.Radius(6, 6, 0, 0)
@@ -471,7 +567,6 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		face.Radius(6)
 	}
 	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).AlignItems(ui.Center)
-	black := theme.ModeOf(t) == theme.AppearanceBlack
 	if black && disclose {
 		// Mark the active heading, including when its card encloses an open detail.
 		// A short leading stroke stays distinct from the perimeter of the whole card.
@@ -501,7 +596,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		button.RetryField(c, head)
 	case o.CompactionField && !retry:
 		button.SummaryField(c, head, o.Busy)
-	case o.Busy && showingDetail && !o.ActivityMarkerOnly:
+	case o.Busy && showingDetail && !o.ActivityMarkerOnly && !hasTrailing:
 		toolCallActivity(c, head, true)
 	}
 	iconInk := t.TextMuted.Alpha(.88)
@@ -537,30 +632,86 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			nameWidth = 92
 		}
 		if o.Icon != nil {
-			ui.Icon(c, o.Icon).Size(14, 14).IgnoreInput(filters != nil).Shrink(0).TextColor(iconInk).AccessHidden(true)
+			ui.Icon(c, o.Icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(iconInk).AccessHidden(true)
 		} else {
-			ui.Box(c).Size(14, 14).IgnoreInput(filters != nil).Shrink(0).AccessHidden(true)
+			ui.Box(c).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true)
 		}
-		name := ui.Text(c, o.Name).IgnoreInput(filters != nil).FontSize(13).FontWeight(600).TextColor(nameInk).
+		name := ui.Text(c, o.Name).IgnoreInput(splitLayer).FontSize(13).FontWeight(600).TextColor(nameInk).
 			Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
-		expandedView := (useExternalOpenness && openness > .5) || (!useExternalOpenness && showingDetail)
-		summary := o.Summary
-		if o.ExpandedSummary != "" && expandedView {
-			summary = o.ExpandedSummary
-		}
 		showFailure := failureText != "" && (!expandedView || o.ExpandedSummary == "")
+		hasDiffStats := !isGroup && filters == nil && o.DiffStats != nil && (o.DiffStats.Added > 0 || o.DiffStats.Deleted > 0)
 		dangerInk := t.Danger.Mix(t.Text, .14)
 		if !isGroup && filters == nil {
-			if showFailure {
-				ui.Row(c).Basis(0).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(fullSummary).Children(func() {
-					if summary != "" {
-						ui.Text(c, summary).FontSize(12.5).TextColor(summaryInk).MinWidth(0).SingleLine().Ellipsis("…")
-						ui.Text(c, "·").FontSize(12.5).TextColor(t.TextMuted.Alpha(.72)).Shrink(0)
-					}
-					ui.Text(c, failureText).FontSize(12.5).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
-				})
-			} else {
+			if !interactiveSummary && !hasDiffStats && !showFailure {
 				ui.Text(c, summary).FontSize(12.5).TextColor(summaryInk).Basis(0).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(summary)
+			} else {
+				summaryRow := ui.Row(c.Key("summary-row")).Basis(0).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center)
+				if splitLayer {
+					summaryRow.HitTest(filterStripHitTest)
+				}
+				if !interactiveSummary {
+					tip := summary
+					if showFailure {
+						tip = fullSummary
+					}
+					summaryRow.Tooltip(tip)
+				}
+				summaryRow.Children(func() {
+					if summary != "" {
+						if interactiveSummary {
+							summaryLabel := o.OpenSummaryLabel
+							if summaryLabel == "" {
+								summaryLabel = summary
+							}
+							btn := ui.ButtonBase(c.Key("summary-target")).MinWidth(0).Shrink(1).MinHeight(20).Padding(0).
+								AlignItems(ui.Center).Radius(3).Cursor(ui.CursorPointer).FocusRingOffset(1).
+								Label(summaryLabel).Tooltip(summaryLabel).OnClick(o.OnOpenSummary)
+							linkInk, linkHover, linkPressed := t.Accent, t.AccentHover, t.AccentPressed
+							if black {
+								linkInk = t.Focus.Mix(t.Text, .08)
+								linkHover = t.Focus.Mix(t.Text, .24)
+								linkPressed = t.Focus
+							} else if t.Dark {
+								linkInk = t.Focus.Mix(t.TextMuted, .14)
+								linkHover = t.Focus.Mix(t.Text, .18)
+								linkPressed = t.Focus.Mix(t.Background, .10)
+							}
+							ink := linkInk
+							switch {
+							case btn.Pressed():
+								ink = linkPressed
+							case btn.Hovered() || btn.FocusVisible():
+								ink = linkHover
+							}
+							btn.Children(func() {
+								txt := ui.Text(c, summary).FontSize(12.5).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
+								if btn.Hovered() || btn.FocusVisible() {
+									txt.Underline()
+								}
+							})
+						} else {
+							ui.Text(c, summary).IgnoreInput(splitLayer).FontSize(12.5).TextColor(summaryInk).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+						}
+					}
+					if hasDiffStats {
+						ui.Row(c.Key("diff-stats")).IgnoreInput(splitLayer).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
+							if o.DiffStats.Added > 0 {
+								ui.Text(c, "+"+strconv.Itoa(o.DiffStats.Added)).FontSize(12).FontWeight(500).FontFeatures("tnum").
+									TextColor(t.Success).Shrink(0).SingleLine()
+							}
+							if o.DiffStats.Deleted > 0 {
+								ui.Text(c, "−"+strconv.Itoa(o.DiffStats.Deleted)).FontSize(12).FontWeight(500).FontFeatures("tnum").
+									TextColor(t.Danger).Shrink(0).SingleLine()
+							}
+						})
+					}
+					if showFailure {
+						if summary != "" || hasDiffStats {
+							ui.Text(c, "·").IgnoreInput(splitLayer).FontSize(12.5).TextColor(t.TextMuted.Alpha(.72)).Shrink(0)
+						}
+						ui.Text(c, failureText).IgnoreInput(splitLayer).FontSize(12.5).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
+					}
+				})
 			}
 		} else {
 			maxNamePct := float32(34)
@@ -586,7 +737,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 						maxPct = 34
 					}
 				}
-				count := ui.Row(c.Key("group-count")).IgnoreInput(filters != nil).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06))
+				count := ui.Row(c.Key("group-count")).IgnoreInput(splitLayer).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06))
 				if black {
 					count.Background(t.Background).Border(1, t.Border)
 				}
@@ -629,7 +780,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			if black {
 				pillBg = t.Background
 			}
-			ui.Row(c.Key("status-pill")).IgnoreInput(filters != nil).Padding(1, 6).Radius(4).Background(pillBg).Border(1, pillEdge).
+			ui.Row(c.Key("status-pill")).IgnoreInput(splitLayer).Padding(1, 6).Radius(4).Background(pillBg).Border(1, pillEdge).
 				MaxWidthPercent(28).MinWidth(0).AlignItems(ui.Center).Tooltip(o.Status).Children(func() {
 				ui.Text(c, o.Status).FontSize(11).FontWeight(500).TextColor(pillInk).MinWidth(0).SingleLine().Ellipsis("…")
 			})
@@ -637,10 +788,10 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		if o.Elapsed != "" {
 			// Reserve space for typical sub-minute clocks ("12.8 s") while
 			// right-aligning longer values against the fixed trailing icons.
-			ui.Text(c, o.Elapsed).IgnoreInput(filters != nil).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(.82)).
+			ui.Text(c, o.Elapsed).IgnoreInput(splitLayer).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(.82)).
 				MinWidth(42).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 		}
-		ui.Box(c).Size(16, 16).IgnoreInput(filters != nil).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
+		ui.Box(c).Size(16, 16).IgnoreInput(splitLayer).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
 			switch {
 			case o.Busy:
 				ink := t.Focus
@@ -673,10 +824,10 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			if openness == 1 {
 				arrow, angle = icons.ChevronDown(), 0
 			}
-			ui.Icon(c, arrow).IgnoreInput(filters != nil).Size(13, 13).Shrink(0).TextColor(chevronInk).Rotate(angle).AccessHidden(true)
+			ui.Icon(c, arrow).IgnoreInput(splitLayer).Size(13, 13).Shrink(0).TextColor(chevronInk).Rotate(angle).AccessHidden(true)
 		} else {
 			ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
 		}
 	})
-	return head
+	return box, head
 }

@@ -432,7 +432,12 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			open := func(e sessionEntry) *sessionRowState {
 				t.Helper()
 				o := e.header(locale)
-				mustClick(t, tt, strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " ")))
+				label := strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing disclosure %q", label)
+				}
+				tt.ClickAt(r.X+24, r.Y+r.H/2)
 				return d.replay[e.Item.ID]
 			}
 			shot(t, tt, "session-folded-"+locale)
