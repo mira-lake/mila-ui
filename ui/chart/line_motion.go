@@ -9,19 +9,25 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type linePaintPoint struct{ x, y, base float32 }
+type linePaintPoint struct {
+	x, y, base float32
+	outside    *areaOrdinates
+}
 type linePaintSeries struct {
-	color       ui.Color
-	hidden      bool
-	id          string
-	from, to    []linePaintPoint
-	xs, ys      []float32
-	lows        []float32
-	fill        *ui.Path
-	path        ui.Path
-	pathRect    ui.Rect
-	pathCurve   chart.Curve
-	pathSettled bool
+	color                       ui.Color
+	hidden                      bool
+	id                          string
+	from, to                    []linePaintPoint
+	xs, ys                      []float32
+	lows                        []float32
+	wide                        []*areaOrdinates
+	gradientTop, gradientBottom float32
+	fill                        *ui.Path
+	path                        ui.Path
+	pathRect                    ui.Rect
+	pathCurve                   chart.Curve
+	pathScale                   float32
+	pathSettled                 bool
 }
 
 // Paint-only finite motion keeps the retained view at rest. The cache holds
@@ -52,6 +58,9 @@ func lineMix(a, b linePaintPoint, q float32) linePaintPoint {
 	if math.IsNaN(float64(a.y)) || math.IsNaN(float64(b.y)) {
 		return b
 	}
+	if a.outside != nil || b.outside != nil {
+		return mixAreaPoint(a, b, q)
+	}
 	return linePaintPoint{x: a.x + (b.x-a.x)*q, y: a.y + (b.y-a.y)*q, base: a.base + (b.base-a.base)*q}
 }
 
@@ -69,9 +78,10 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 	if geometry != nil {
 		kind = uint8(geometry.mode) + 1
 		visibility = geometry.visibility
-	} else if m.owner != s || m.kind != kind {
-		// A Line plot can be rebound at the same MyGo key. A different
-		// state starts with its own geometry, even when sample IDs match.
+	}
+	if m.owner != s || (geometry == nil) != (m.kind == 0) {
+		// A new state or a switch between Line and Area starts its own
+		// motion. Only Area owns the original off-screen ordinates.
 		*m = lineChartPaint{}
 	}
 	// Equal revisions can belong to different host states at the same plot.
@@ -97,14 +107,18 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 		for k, series := range s.data.Series {
 			v := linePaintSeries{id: series.ID, from: make([]linePaintPoint, len(xs)), to: make([]linePaintPoint, len(xs)), xs: make([]float32, len(xs)), ys: make([]float32, len(xs)), lows: make([]float32, len(xs))}
 			for i, value := range series.Values {
-				target := linePaintPoint{x: xs[i], y: y.At(value)}
+				var target linePaintPoint
 				if geometry != nil {
-					target.y = y.At(geometry.high[k][i])
-					target.base = y.At(geometry.low[k][i])
+					target = projectAreaPoint(xs[i], geometry.high[k][i], geometry.low[k][i], y)
+				} else {
+					target = linePaintPoint{x: xs[i], y: y.At(value)}
 				}
 				v.from[i], v.to[i] = target, target
 				if previous, ok := old[series.ID][m.ids[i]]; ok {
 					v.from[i] = previous
+				}
+				if v.wide == nil && (v.from[i].outside != nil || target.outside != nil) {
+					v.wide = make([]*areaOrdinates, len(xs))
 				}
 			}
 			m.series[k] = v
@@ -120,15 +134,41 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 	if reduced {
 		q = 1
 	}
+	// MyGo snaps path masks to quarter pixels and accepts spans up to
+	// 2^22 device pixels. A radius of 2^20 retains sub-quarter-pixel
+	// precision and leaves room for both tails and the boundary stroke.
+	limit := float32(1<<20) / (p.Scale() * r.H)
 	paint := func() {
 		for k := range m.series {
 			v := &m.series[k]
 			if v.hidden {
 				continue
 			}
+			rebuild := q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve ||
+				(area != nil && v.pathScale != p.Scale())
+			clip := false
 			for i := range v.to {
 				point := m.pointAt(v, i, q)
 				v.xs[i], v.ys[i], v.lows[i] = point.x, point.y, point.base
+				if rebuild && area != nil {
+					if v.wide != nil {
+						v.wide[i] = point.outside
+					}
+					clip = clip || point.y < .5-limit || point.y > .5+limit ||
+						point.base < .5-limit || point.base > .5+limit
+				}
+			}
+			if rebuild {
+				if clip && area != nil {
+					v.clipArea(r, o.Curve, p.Scale())
+				} else {
+					if area != nil {
+						v.fill = chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
+						v.gradientTop, v.gradientBottom = 0, 1
+					}
+					chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve)
+				}
+				v.pathRect, v.pathCurve, v.pathScale, v.pathSettled = r, o.Curve, p.Scale(), q == 1
 			}
 		}
 		// Fill all layers first, so overlapping areas never recolor another
@@ -143,21 +183,19 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				if highlight != "" && highlight != v.id {
 					factor = .22
 				}
-				// Share the boundary's settled key: prepare replaces the series
-				// on revision/domain/mode/visibility changes. Animated geometry
-				// is rebuilt until its final frame, keeping only the current fill.
-				if q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve {
-					v.fill = chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
-				}
 				if area.Gradient {
 					fromAlpha, toAlpha := float32(.34), float32(.02)
 					if area.Mode != AreaOverlay {
 						fromAlpha, toAlpha = .52, .20
 					}
+					from, to := v.color.Alpha(fromAlpha*factor), v.color.Alpha(toAlpha*factor)
+					if v.gradientTop != 0 || v.gradientBottom != 1 {
+						from, to = from.Mix(to, v.gradientTop), from.Mix(to, v.gradientBottom)
+					}
 					p.FillPathGradient(v.fill, ui.LinearGradient{
 						Angle: 180,
-						From:  v.color.Alpha(fromAlpha * factor),
-						To:    v.color.Alpha(toAlpha * factor),
+						From:  from,
+						To:    to,
 					})
 				} else {
 					alpha := float32(.16)
@@ -186,12 +224,6 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 					color = color.Alpha(.25)
 					strokeW = 1.75
 				}
-			}
-			// Inspection and highlighting do not change settled line geometry.
-			// prepare replaces series on data/domain/mode/visibility changes.
-			if q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve {
-				chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve)
-				v.pathRect, v.pathCurve, v.pathSettled = r, o.Curve, q == 1
 			}
 			p.StrokePath(&v.path, strokeW, color)
 		}
