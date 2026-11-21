@@ -122,9 +122,11 @@ func (e SubmitEvent) AttachmentData(id string) ([]byte, bool) {
 // toolbar. Capture, permissions, sample history, elapsed timing and
 // transcription belong to the host.
 type VoiceOptions struct {
-	Enabled   bool
-	Phase     recorder.Phase
-	Elapsed   time.Duration
+	Enabled bool
+	Phase   recorder.Phase
+	Elapsed time.Duration
+	// Samples carries legacy recorder levels for source compatibility. The in-place
+	// button uses Phase and Elapsed for its display.
 	Samples   []float32
 	OnStart   func()
 	OnConfirm func()
@@ -135,6 +137,11 @@ type triggerSignature struct {
 	kind      composercore.TriggerKind
 	runeStart int
 	rawQuery  string
+}
+
+type historyEntry struct {
+	text string
+	refs []composercore.TrackedRef
 }
 
 // State holds caller-retained editing and UI state for one composer instance.
@@ -155,10 +162,13 @@ type State struct {
 	historyScratch     string
 	historyScratchRefs []composercore.TrackedRef
 	historyRecalled    string
-	historyRefs        map[string][]composercore.TrackedRef
+	historyRefs        map[int]historyEntry
+	historyStart       *string
+	submittedHistory   historyEntry
 	sendMenuOpen       bool
 	plusMenuOpen       bool
 	execState          ExecutionState
+	voiceHandle        ui.Handle
 	editorHandle       ui.Handle
 	editorLines        ui.TextLines
 	hasPendingSel      bool
@@ -306,6 +316,8 @@ func (s *State) Close() {
 	s.dockScopeOpen = false
 	s.dockScroll = ui.ScrollState{}
 	s.historyRefs = nil
+	s.historyStart = nil
+	s.submittedHistory = historyEntry{}
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
 }
@@ -365,13 +377,20 @@ func composerAttachmentsPreparing(o Options, files *dropzone.State) bool {
 }
 
 func composerDraftEmpty(state *State, text string, o Options, files *dropzone.State) bool {
-	if o.HasAttachments || composerHasEnabledFiles(o, files) {
+	if strings.TrimSpace(text) != "" || o.HasAttachments || composerHasEnabledFiles(o, files) {
 		return false
 	}
-	if state != nil && (len(state.pastedSnippets) > 0 || len(state.IncludedDraftAttachments()) > 0) {
-		return false
+	if state != nil {
+		if len(state.pastedSnippets) > 0 {
+			return false
+		}
+		for _, attachment := range state.draftAttachments {
+			if !state.draftExcludedIDs[attachment.ID] {
+				return false
+			}
+		}
 	}
-	return strings.TrimSpace(text) == ""
+	return true
 }
 
 // References returns a clean copy of the currently reconciled structured
@@ -527,54 +546,64 @@ func (s *State) PushHistory(text string) {
 	if s == nil || strings.TrimSpace(text) == "" {
 		return
 	}
-	if s.Text == text && len(s.refs) > 0 {
-		s.recordHistoryRefs(text, s.refs)
+	n := len(s.History)
+	if n == 0 || s.historyStart != &s.History[0] {
+		// The host replaced the public plain-text history.
+		s.historyRefs = nil
 	}
-	if n := len(s.History); n == 0 || s.History[n-1] != text {
+	duplicate := n > 0 && s.History[n-1] == text
+	if !duplicate {
 		s.History = append(s.History, text)
-		if len(s.History) > maxHistoryEntries {
-			s.History = append(s.History[:0], s.History[len(s.History)-maxHistoryEntries:]...)
+		if overflow := len(s.History) - maxHistoryEntries; overflow > 0 {
+			s.History = append(s.History[:0], s.History[overflow:]...)
+			if len(s.historyRefs) > 0 {
+				retained := make(map[int]historyEntry)
+				for idx, entry := range s.historyRefs {
+					if idx >= overflow && idx < n {
+						retained[idx-overflow] = entry
+					}
+				}
+				s.historyRefs = retained
+			}
 		}
+	}
+	idx := len(s.History) - 1
+	// Synchronous callers usually push the live draft. Also accept the last
+	// submitted snapshot when the host cleared the draft before recording it.
+	var entry historyEntry
+	switch {
+	case s.Text == text:
+		if s.Text != s.lastText {
+			s.reconcileRefsWithCaret(-1)
+		}
+		entry = historyEntry{text: text, refs: composercore.CloneTrackedRefs(s.refs)}
+	case s.submittedHistory.text == text:
+		entry = s.submittedHistory
+	case duplicate:
+		entry = s.historyRefs[idx]
+	}
+	s.submittedHistory = historyEntry{}
+	if len(entry.refs) > 0 {
+		if s.historyRefs == nil {
+			s.historyRefs = make(map[int]historyEntry)
+		}
+		s.historyRefs[idx] = entry
+	} else {
+		delete(s.historyRefs, idx)
+	}
+	s.historyStart = nil
+	if len(s.historyRefs) != 0 {
+		s.historyStart = &s.History[0]
 	}
 	s.ResetHistoryNavigation()
 }
 
-func (s *State) recordHistoryRefs(text string, refs []composercore.TrackedRef) {
-	if s == nil || strings.TrimSpace(text) == "" {
-		return
-	}
-	valid := composercore.ValidateRefs(text, composercore.CloneTrackedRefs(refs))
-	if len(valid) == 0 {
-		delete(s.historyRefs, text)
-		return
-	}
-	if s.historyRefs == nil {
-		s.historyRefs = make(map[string][]composercore.TrackedRef)
-	}
-	if len(s.historyRefs) >= maxHistoryEntries {
-		keep := make(map[string]bool, len(s.History)+1)
-		for _, h := range s.History {
-			keep[h] = true
-		}
-		keep[text] = true
-		for k := range s.historyRefs {
-			if !keep[k] {
-				delete(s.historyRefs, k)
-			}
-		}
-	}
-	s.historyRefs[text] = valid
-}
-
-func (s *State) recalledHistoryRefs(text string) []composercore.TrackedRef {
-	if s == nil || len(s.historyRefs) == 0 {
+func (s *State) recalledHistoryRefs(idx int) []composercore.TrackedRef {
+	entry := s.historyRefs[idx]
+	if len(entry.refs) == 0 || s.historyStart != &s.History[0] || entry.text != s.History[idx] {
 		return nil
 	}
-	saved := s.historyRefs[text]
-	if len(saved) == 0 {
-		return nil
-	}
-	return composercore.ValidateRefs(text, composercore.CloneTrackedRefs(saved))
+	return composercore.CloneTrackedRefs(entry.refs)
 }
 
 // ResetHistoryNavigation exits prompt-history traversal and discards the

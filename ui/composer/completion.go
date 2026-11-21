@@ -158,7 +158,7 @@ type completionSession struct {
 	effectiveCategory string
 	categories        []CompletionCategory
 	matches           []completionMatch
-	grouped           bool
+	groupHeaders      int
 }
 
 func toCoreTriggerKind(kind TriggerKind) composercore.TriggerKind {
@@ -485,13 +485,13 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 	matches := evaluateCompletionMatches(state, items, o.Completion.Query != nil, trig, pubKind, effectiveCategory)
 
 	// Group the All view while browsing, and retain relevance order while searching.
-	grouped := false
+	groupHeaders := 0
 	if (pubKind == TriggerEntity || len(categories) > 0) &&
 		effectiveCategory == "" &&
 		strings.TrimSpace(trig.Query) == "" &&
 		strings.TrimSpace(trig.VariantHint) == "" &&
 		len(matches) > 1 {
-		matches, grouped = groupMatchesByCategory(matches, categories)
+		matches, groupHeaders = groupMatchesByCategory(matches, categories)
 	}
 
 	assignUniqueMatchKeys(matches)
@@ -539,7 +539,7 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		effectiveCategory: effectiveCategory,
 		categories:        categories,
 		matches:           matches,
-		grouped:           grouped,
+		groupHeaders:      groupHeaders,
 	}
 }
 
@@ -758,7 +758,7 @@ func assignUniqueMatchKeys(matches []completionMatch) {
 	}
 }
 
-func groupMatchesByCategory(matches []completionMatch, categories []CompletionCategory) ([]completionMatch, bool) {
+func groupMatchesByCategory(matches []completionMatch, categories []CompletionCategory) ([]completionMatch, int) {
 	catOrder := make([]string, 0, len(categories)+2)
 	seenCat := make(map[string]bool, len(categories)+2)
 	for _, cat := range categories {
@@ -786,14 +786,14 @@ func groupMatchesByCategory(matches []completionMatch, categories []CompletionCa
 		buckets[key] = append(buckets[key], m)
 	}
 	if nonEmpty <= 1 {
-		return matches, false
+		return matches, 0
 	}
 
 	out := make([]completionMatch, 0, len(matches))
 	for _, key := range catOrder {
 		out = append(out, buckets[key]...)
 	}
-	return out, true
+	return out, nonEmpty
 }
 
 func handleCompletionKey(k ui.TextKey, state *State, o Options, session completionSession) bool {
@@ -801,15 +801,22 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		return false
 	}
 
-	// Never intercept Left/Right caret movement so native editing stays smooth.
-	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight {
-		return false
-	}
-
 	liveText := k.Text()
 	if liveText != session.buildText || state.Text != session.buildText || !composercore.ValidateTrigger(liveText, session.trigger) {
 		state.completionOpen = false
 		state.completionWasOpen = false
+		return false
+	}
+
+	return navigateCompletion(k, state, o, session, liveText, k.SetText)
+}
+
+// navigateCompletion shares category, row and variant navigation between the
+// draft editor and the explicit chooser. Only the editor can replace draft text
+// through the live text key.
+func navigateCompletion(k ui.TextKey, state *State, o Options, session completionSession, liveText string, setDraft func(string)) bool {
+	// Never intercept Left/Right caret movement so native editing stays smooth.
+	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight {
 		return false
 	}
 
@@ -822,15 +829,6 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		state.dismissedTrigger = session.sig
 		state.completionOpen = false
 		state.completionWasOpen = false
-		return true
-	}
-
-	if k.Key == ui.KeyTab && len(session.categories) > 0 && (k.Mods == ui.Ctrl || k.Mods == ui.Ctrl|ui.Shift) {
-		delta := 1
-		if k.Mods&ui.Shift != 0 {
-			delta = -1
-		}
-		cycleCompletionCategory(state, session, delta, k.SetText)
 		return true
 	}
 
@@ -848,18 +846,14 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		return true
 	}
 
-	if len(session.matches) == 0 {
-		return session.trigger.Explicit && k.Key == ui.KeyEnter && k.Mods == 0
+	var m completionMatch
+	if len(session.matches) > 0 {
+		idx := min(max(0, state.activeIndex), len(session.matches)-1)
+		m = session.matches[idx]
 	}
-	idx := min(max(0, state.activeIndex), len(session.matches)-1)
-	m := session.matches[idx]
 	folder := isFolderMention(m.item)
 	plainTab := k.Key == ui.KeyTab && k.Mods == 0
 	cycleKey := o.Completion.VariantCycleKey.matches(k)
-	if plainTab && folder && !o.Completion.DisableFolderDrillDown {
-		applyFolderDrillDown(state, session.trigger, m, liveText, k.SetText)
-		return true
-	}
 	if !folder && len(m.item.Variants) > 1 && cycleKey {
 		next := nextVariant(m.item.Variants, m.selectedVariant)
 		if state.activeVariants == nil {
@@ -868,8 +862,25 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		state.activeVariants[m.rowKey] = next
 		return true
 	}
+
+	if k.Key == ui.KeyTab && len(session.categories) > 0 && (k.Mods == ui.Ctrl || k.Mods == ui.Ctrl|ui.Shift) {
+		delta := 1
+		if k.Mods&ui.Shift != 0 {
+			delta = -1
+		}
+		cycleCompletionCategory(state, session, delta, setDraft)
+		return true
+	}
+
+	if len(session.matches) == 0 {
+		return session.trigger.Explicit && k.Key == ui.KeyEnter && k.Mods == 0
+	}
+	if plainTab && folder && !o.Completion.DisableFolderDrillDown {
+		applyFolderDrillDown(state, session.trigger, m, liveText, setDraft)
+		return true
+	}
 	if (k.Key == ui.KeyEnter && k.Mods == 0) || (plainTab && (folder || cycleKey)) {
-		applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, liveText, k.SetText)
+		applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, liveText, setDraft)
 		return true
 	}
 
@@ -880,19 +891,20 @@ func cycleCompletionCategory(state *State, session completionSession, delta int,
 	if state == nil || len(session.categories) == 0 {
 		return
 	}
-	ids := make([]string, 0, len(session.categories)+1)
-	ids = append(ids, "")
-	for _, cat := range session.categories {
-		ids = append(ids, cat.ID)
-	}
+	// The All tab is position zero, followed by the supplied categories.
 	cur := 0
-	for i, id := range ids {
-		if strings.EqualFold(session.effectiveCategory, id) {
-			cur = i
+	for i, cat := range session.categories {
+		if strings.EqualFold(session.effectiveCategory, cat.ID) {
+			cur = i + 1
 			break
 		}
 	}
-	nextID := ids[(cur+delta+len(ids))%len(ids)]
+	count := len(session.categories) + 1
+	next := (cur + delta + count) % count
+	nextID := ""
+	if next > 0 {
+		nextID = session.categories[next-1].ID
+	}
 	selectCompletionCategory(state, session, nextID, setText)
 }
 
@@ -1114,14 +1126,7 @@ func renderCompletionPopup(
 	if maxVisible <= 0 {
 		maxVisible = defaultCompletionMaxVisible
 	}
-	groupExtra := float32(0)
-	if session.grouped {
-		seenGroups := make(map[string]bool, 4)
-		for _, m := range session.matches {
-			seenGroups[strings.ToLower(strings.TrimSpace(m.item.Category))] = true
-		}
-		groupExtra = float32(len(seenGroups)) * 24
-	}
+	groupExtra := float32(session.groupHeaders) * 24
 	maxH := float32(completionHeaderHeight) + float32(maxVisible*completionRowEstimateHeight) + groupExtra + 16
 	if maxH > completionPopupMaxHeightCap {
 		maxH = completionPopupMaxHeightCap
@@ -1254,58 +1259,15 @@ func renderChooserFilterInput(
 				}
 				return false
 			}
-			if k.Key == ui.KeyEscape && k.Mods == 0 {
-				state.resetCompletionPopup()
-				state.editorHandle.Focus(c)
-				return true
-			}
-			if k.Key == ui.KeyTab && len(session.categories) > 0 && (k.Mods == ui.Ctrl || k.Mods == ui.Ctrl|ui.Shift) {
-				delta := 1
-				if k.Mods&ui.Shift != 0 {
-					delta = -1
-				}
-				cycleCompletionCategory(state, session, delta, nil)
-				return true
-			}
-			if k.Mods == 0 && (k.Key == ui.KeyDown || k.Key == ui.KeyUp) {
-				if len(session.matches) == 0 {
-					return true
-				}
-				if k.Key == ui.KeyDown {
-					state.activeIndex = (state.activeIndex + 1) % len(session.matches)
-				} else {
-					state.activeIndex = (state.activeIndex - 1 + len(session.matches)) % len(session.matches)
-				}
-				state.activeItemID = session.matches[state.activeIndex].rowKey
-				state.scrollToActive = true
-				return true
-			}
-			if len(session.matches) == 0 {
+			if k.Text() != session.trigger.RawQuery {
+				// Results still describe the previous filter in this input batch.
 				return k.Key == ui.KeyEnter && k.Mods == 0
 			}
-			idx := min(max(0, state.activeIndex), len(session.matches)-1)
-			m := session.matches[idx]
-			folder := isFolderMention(m.item)
-			plainTab := k.Key == ui.KeyTab && k.Mods == 0
-			cycleKey := o.Completion.VariantCycleKey.matches(k)
-			if plainTab && folder && !o.Completion.DisableFolderDrillDown {
-				applyFolderDrillDown(state, session.trigger, m, state.Text, nil)
-				return true
-			}
-			if !folder && len(m.item.Variants) > 1 && cycleKey {
-				next := nextVariant(m.item.Variants, m.selectedVariant)
-				if state.activeVariants == nil {
-					state.activeVariants = make(map[string]string)
-				}
-				state.activeVariants[m.rowKey] = next
-				return true
-			}
-			if (k.Key == ui.KeyEnter && k.Mods == 0) || (plainTab && (folder || cycleKey)) {
-				applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, state.Text, nil)
+			handled := navigateCompletion(k, state, o, session, state.Text, nil)
+			if handled && state.chooserKind == "" {
 				state.editorHandle.Focus(c)
-				return true
 			}
-			return false
+			return handled
 		})
 	})
 }
@@ -1391,7 +1353,7 @@ func renderCompletionList(
 		hoveredID := ""
 		lastGroup := ""
 		for i, m := range session.matches {
-			if session.grouped {
+			if session.groupHeaders > 0 {
 				catKey := strings.ToLower(strings.TrimSpace(m.item.Category))
 				if catKey != lastGroup {
 					lastGroup = catKey
@@ -1638,7 +1600,11 @@ func renderCompletionRow(
 			drill.OnClick(func() {
 				if state.Text == session.buildText {
 					applyFolderDrillDown(state, session.trigger, m, state.Text, nil)
-					state.editorHandle.Focus(c)
+					if session.trigger.Explicit {
+						state.chooserFilterInput.Focus(c)
+					} else {
+						state.editorHandle.Focus(c)
+					}
 				}
 			})
 		}

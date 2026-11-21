@@ -124,7 +124,7 @@ func buildToolbar(
 			if o.Voice.Enabled {
 				renderVoiceButton(c, state, o, reduced)
 			}
-			renderSendButton(c, o, status, mode, draftEmpty, preparing, o.Orchestration.Enabled && state.HasActiveCheckout(), reduced, submit)
+			renderSendButton(c, o, status, mode, draftEmpty, preparing, state.HasActiveCheckout(), reduced, submit)
 		})
 	})
 }
@@ -311,7 +311,8 @@ func renderVoiceButton(c *ui.Context, state *State, o Options, reduced bool) {
 		tip = label
 	}
 
-	c.Key("voice-recorder")
+	hadFocus := state.voiceHandle.Focused(c)
+	c.Key(fmt.Sprintf("voice-recorder-%d", phase))
 	btnDisabled := disabled || phase == recorder.Processing || onClick == nil
 	b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{
 		Variant:      button.Quiet,
@@ -321,20 +322,26 @@ func renderVoiceButton(c *ui.Context, state *State, o Options, reduced bool) {
 		ReduceMotion: reduced,
 	}).Size(toolbarControlHeight, toolbarControlHeight).Radius(toolbarControlHeight / 2).
 		Padding(0).Center().Label(label).Description(label).Tooltip(tip).
-		Busy(phase == recorder.Processing).DimDisabled(phase != recorder.Processing || disabled)
+		Busy(phase == recorder.Processing).DimDisabled(phase != recorder.Processing || disabled).
+		Bind(&state.voiceHandle)
+	if hadFocus && !b.Focused() && !disabled {
+		if btnDisabled {
+			state.editorHandle.Focus(c)
+		} else {
+			b.Focus()
+		}
+	}
 
 	if phase == recorder.Recording {
 		seconds := int64(max(0, o.Voice.Elapsed) / time.Second)
 		b.Value(fmt.Sprintf("%d:%02d", seconds/60, seconds%60))
 	}
 	if (phase == recorder.Recording || phase == recorder.Processing) && !disabled && o.Voice.OnCancel != nil {
-		popupOpen := state != nil && (state.completionOpen || state.plusMenuOpen || state.sendMenuOpen || state.execState.Open || state.orchMoreOpen || state.dockScopeOpen)
-		if o.Toolbar.Context.State != nil && o.Toolbar.Context.State.Open() {
-			popupOpen = true
-		}
-		if b.Shortcut(0, ui.KeyEscape) || (!c.FocusTakesText() && !popupOpen && c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated()) {
-			o.Voice.OnCancel()
-		}
+		b.OnShortcut(0, ui.KeyEscape, func() {
+			if !c.ShortcutRepeated() {
+				o.Voice.OnCancel()
+			}
+		})
 	}
 
 	switch phase {

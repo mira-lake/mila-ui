@@ -643,7 +643,7 @@ func renderOrchestrationRail(
 		c.Key("orchestration-rail")
 		rail = ui.Row(c).FillWidth().MinWidth(0).Height(railH).AlignItems(ui.Center).Gap(6)
 		if inCard {
-			rail.Padding(0, 8, 0, 10).Radius(composerCardRadius - 4).
+			rail.Padding(0, 8, 0, 10).Radius(composerCardRadius-4).
 				Background(neutralFace(t, t.SurfaceHover.Alpha(.38))).
 				Border(1, t.Border.Alpha(.48))
 		} else if o.TopTray != nil {
@@ -806,7 +806,7 @@ func renderOrchBlockPill(
 	attCount := blockAttachmentCount(blk)
 	var activeHint orchActionHint
 
-	pillAccLabel := state.orchestration.ShortLabel(blk.ID, 24)
+	pillAccLabel := blk.ShortLabel(24)
 	if isBarrier {
 		pillAccLabel = blk.Label + " · " + i18n.Text(c, "composerOrchBarrierBadge", nil)
 	} else {
@@ -822,18 +822,24 @@ func renderOrchBlockPill(
 		pill.Cursor(ui.CursorPointer)
 	}
 	if pill.Focused() && !o.Disabled && !o.ReadOnly {
-		if !isBarrier && !isCheckedOut && (pill.Shortcut(0, ui.KeyEnter) || pill.Shortcut(0, ui.KeySpace)) {
-			if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
+		if !isBarrier && !isCheckedOut {
+			checkout := func() {
+				if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
+					o.Orchestration.OnChange()
+				}
+			}
+			pill.OnShortcut(0, ui.KeyEnter, checkout).OnShortcut(0, ui.KeySpace, checkout)
+		}
+		move := func(insertIdx int) {
+			if state.ReorderBlock(blk.ID, insertIdx) && o.Orchestration.OnChange != nil {
 				o.Orchestration.OnChange()
 			}
-		} else if totalBlocks > 1 && pill.Shortcut(ui.Alt, ui.KeyLeft) && blockIdx > 0 {
-			if state.ReorderBlock(blk.ID, blockIdx-1) && o.Orchestration.OnChange != nil {
-				o.Orchestration.OnChange()
-			}
-		} else if totalBlocks > 1 && pill.Shortcut(ui.Alt, ui.KeyRight) && blockIdx+1 < totalBlocks {
-			if state.ReorderBlock(blk.ID, blockIdx+2) && o.Orchestration.OnChange != nil {
-				o.Orchestration.OnChange()
-			}
+		}
+		if blockIdx > 0 {
+			pill.OnShortcut(ui.Alt, ui.KeyLeft, func() { move(blockIdx - 1) })
+		}
+		if blockIdx+1 < totalBlocks {
+			pill.OnShortcut(ui.Alt, ui.KeyRight, func() { move(blockIdx + 2) })
 		}
 	}
 	hovered := !d.lifted && (pill.Hovered() || pill.FocusWithin())
@@ -908,7 +914,7 @@ func renderOrchBlockPill(
 			ui.Text(c, label).FontSize(11).FontWeight(600).TextColor(textCol).SingleLine().Shrink(0)
 		case isBarrier:
 			ui.Icon(c, icons.Zap()).Size(11, 11).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-			ui.Text(c, state.orchestration.ShortLabel(blk.ID, 14)).
+			ui.Text(c, blk.ShortLabel(14)).
 				FontSize(11).FontWeight(600).TextColor(textCol).SingleLine().Shrink(0)
 		default:
 			// Neutral turn number badge
@@ -917,7 +923,7 @@ func renderOrchBlockPill(
 				ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(10).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 			})
 
-			label := state.orchestration.ShortLabel(blk.ID, orchShortLabelMaxRunes)
+			label := blk.ShortLabel(orchShortLabelMaxRunes)
 			if label == "" {
 				label = "…"
 			}
@@ -1451,7 +1457,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 				continue
 			}
 
-			shortText := state.orchestration.ShortLabel(blkID, 28)
+			shortText := blk.ShortLabel(28)
 			rowLabel := fmt.Sprintf("#%d %s", curTurnIdx, shortText)
 			row := ui.CheckboxBase(c, &checked).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
 				AlignItems(ui.Center).Border(1, ui.Transparent).Label(rowLabel).Disabled(isCheckedOut).KeepFocus()
@@ -1698,7 +1704,7 @@ func stepOrchDrag(
 // the top of the composer card whenever a queued block is checked out for
 // editing, showing auto-stash status plus shortcut-aware Save and Esc Cancel triggers.
 func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
-	if !o.Orchestration.Enabled || state == nil || !state.HasActiveCheckout() {
+	if !state.HasActiveCheckout() {
 		return
 	}
 	t := c.Theme()
@@ -1752,7 +1758,7 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
 			c.Key("checkout-cancel-btn")
 			cancelBtn := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(5).
 				Background(cancelBg).Border(1, t.Border.Alpha(.85)).AlignItems(ui.Center).
-				Label(i18n.Text(c, "composerOrchCancelBtn", nil)).KeepFocus()
+				Label(i18n.Text(c, "composerOrchCancelBtn", nil)).Disabled(o.Disabled || o.ReadOnly).KeepFocus()
 			if narrow {
 				cancelBtn.Tooltip(i18n.Text(c, "composerOrchCancelBtn", nil))
 			}
@@ -1773,7 +1779,7 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
 			c.Key("checkout-commit-btn")
 			saveBtn := ui.ButtonBase(c).Height(20).Padding(0, 8).Radius(5).
 				Background(neutralFace(t, saveBg)).Border(1, saveBorder).AlignItems(ui.Center).
-				Label(saveFullTip).KeepFocus()
+				Label(saveFullTip).Disabled(o.Disabled || o.ReadOnly || composerAttachmentsPreparing(o, state.orchestrationFiles)).KeepFocus()
 			if narrow {
 				saveBtn.Tooltip(saveFullTip)
 			}

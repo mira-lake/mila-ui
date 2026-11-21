@@ -723,3 +723,75 @@ func TestHistoryRecallPreservesStructuredReferences(t *testing.T) {
 		t.Fatalf("history recall lost structured references: %+v", gotRefs)
 	}
 }
+
+func TestVoiceEscapeOwnership(t *testing.T) {
+	f, tt := setup(680, 480, func(f *fixture) {
+		f.voiceEnabled = true
+		f.voicePhase = recorder.Recording
+		f.withSlots = true
+	})
+	click(t, tt, "Attach")
+	tt.Key(0, ui.KeyEscape)
+	if f.voiceCancels != 0 {
+		t.Fatal("Escape from a different button canceled recording")
+	}
+	f.readOnly = true
+	tt.Frame()
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyEscape)
+	if f.voiceCancels != 0 {
+		t.Fatal("Escape from a read-only editor canceled recording")
+	}
+}
+
+func TestHistoryReferencesBelongToAnEntry(t *testing.T) {
+	f, tt := setup(680, 480, nil)
+	const draft = "@issue inspect"
+	click(t, tt, "Message composer")
+	for _, id := range []string{"older", "", "newer"} {
+		var refs []composer.Reference
+		if id != "" {
+			refs = []composer.Reference{{ID: id, Trigger: composer.TriggerMention, Token: "@issue", RuneEnd: 6}}
+		}
+		f.state.ReplaceDraftWithReferences(draft, refs)
+		tt.Frame()
+		tt.Key(ui.Ctrl, ui.KeyEnter)
+		if id != "newer" {
+			f.state.PushHistory("separator")
+		}
+	}
+	for _, want := range []string{"newer", "", "older"} {
+		tt.Key(0, ui.KeyUp)
+		refs := f.state.References()
+		if f.state.Text != draft || (want == "" && len(refs) != 0) || (want != "" && (len(refs) != 1 || refs[0].ID != want)) {
+			t.Fatalf("history entry %q recalled %q with %+v", want, f.state.Text, refs)
+		}
+		if want != "older" {
+			tt.Key(0, ui.KeyUp)
+		}
+	}
+	// A host may load legacy, plain-text history with the same prompt.
+	f.state.History = []string{draft}
+	f.state.ClearDraft()
+	tt.Frame()
+	tt.Key(0, ui.KeyUp)
+	if f.state.Text != draft || len(f.state.References()) != 0 {
+		t.Fatalf("legacy entry inherited references: %+v", f.state.References())
+	}
+}
+
+func TestVoicePressDoesNotCrossHostPhaseChange(t *testing.T) {
+	f, tt := setup(680, 480, func(f *fixture) { f.voiceEnabled = true })
+	r, ok := tt.Find("Start recording")
+	if !ok {
+		t.Fatal("missing record button")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	f.voicePhase = recorder.Recording
+	tt.Frame()
+	tt.Release(x, y)
+	if f.voiceConfirms != 0 || f.voiceStarts != 0 {
+		t.Fatalf("press crossed phases: starts=%d confirms=%d", f.voiceStarts, f.voiceConfirms)
+	}
+}

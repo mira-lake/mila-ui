@@ -13,10 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	composerShellID     = "composer-shell"
-	composerVoicePeriod = 33 * time.Millisecond
-)
+const composerShellID = "composer-shell"
 
 type composerDemo struct {
 	Composer    composer.State
@@ -34,7 +31,6 @@ type composerVoice struct {
 	VoiceStarted time.Time
 	VoiceDoneAt  time.Time
 	VoiceElapsed time.Duration
-	VoiceSamples [56]float32
 }
 
 type composerFamily struct {
@@ -119,14 +115,6 @@ func (d *composerVoice) advance(c *ui.Context, state *composer.State) {
 			d.VoiceStarted = now
 		}
 		d.VoiceElapsed = max(0, now.Sub(d.VoiceStarted))
-		tick := int64(d.VoiceElapsed / composerVoicePeriod)
-		for i := range d.VoiceSamples {
-			at := tick - int64(len(d.VoiceSamples)-1-i)
-			d.VoiceSamples[i] = 0
-			if at >= 0 {
-				d.VoiceSamples[i] = recorderDemoLevel(float64(at) * 0.033)
-			}
-		}
 	}
 	if d.VoicePhase == recorder.Processing && !now.Before(d.VoiceDoneAt) {
 		d.VoicePhase = recorder.Idle
@@ -186,12 +174,10 @@ func (d *composerVoice) options(c *ui.Context) composer.VoiceOptions {
 		Enabled: true,
 		Phase:   d.VoicePhase,
 		Elapsed: d.VoiceElapsed,
-		Samples: d.VoiceSamples[:],
 		OnStart: func() {
 			d.VoicePhase = recorder.Recording
 			d.VoiceStarted = c.Now()
 			d.VoiceElapsed = 0
-			d.VoiceSamples = [56]float32{}
 		},
 		OnConfirm: func() {
 			d.VoiceElapsed = max(0, c.Now().Sub(d.VoiceStarted))
@@ -201,7 +187,6 @@ func (d *composerVoice) options(c *ui.Context) composer.VoiceOptions {
 		OnCancel: func() {
 			d.VoicePhase = recorder.Idle
 			d.VoiceElapsed = 0
-			d.VoiceSamples = [56]float32{}
 		},
 	}
 }
@@ -209,7 +194,7 @@ func (d *composerVoice) options(c *ui.Context) composer.VoiceOptions {
 func (d *composerVoice) schedule(c *ui.Context, stage ui.Element) {
 	if !c.WindowHidden() && stage.InView() {
 		if d.VoicePhase == recorder.Recording {
-			c.After(composerVoicePeriod - d.VoiceElapsed%composerVoicePeriod)
+			c.After(time.Second - d.VoiceElapsed%time.Second)
 		} else if d.VoicePhase == recorder.Processing {
 			c.After(max(0, d.VoiceDoneAt.Sub(c.Now())))
 		}
@@ -262,7 +247,7 @@ composer.Composer(c, &m.Composer, composer.Options{
     Status:         composer.%s,
     SubmitShortcut: composer.%s,
     Voice: composer.VoiceOptions{
-        Enabled: true, Phase: m.VoicePhase, Elapsed: m.VoiceElapsed, Samples: m.Samples,
+        Enabled: true, Phase: m.VoicePhase, Elapsed: m.VoiceElapsed,
         OnStart: m.startVoice, OnConfirm: m.finishVoice, OnCancel: m.cancelVoice,
     },
     OnSubmit: func(ev composer.SubmitEvent) {

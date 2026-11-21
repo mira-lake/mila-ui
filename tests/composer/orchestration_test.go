@@ -354,3 +354,68 @@ func TestOrchestrationCheckoutRespectsSubmitModEnterAndOverviewCheckboxes(t *tes
 		t.Fatalf("expected multiline edit preserved in committed block, got %q", updated)
 	}
 }
+
+func TestCheckoutSurvivesQueueHide(t *testing.T) {
+	state := composer.NewState()
+	enabled := true
+	var sent []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		composer.Composer(c, state, composer.Options{
+			SubmitShortcut: composer.SubmitEnter,
+			Orchestration:  composer.OrchestrationOptions{Enabled: enabled},
+			OnSubmit:       func(ev composer.SubmitEvent) { sent = append(sent, ev.Text) },
+		})
+	}, 720, 480)
+	tt.SetLocale("en")
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
+		state.ClearOrchestration()
+		block := state.EnqueueBlock("queued", nil, nil)
+		enabled = true
+		state.ReplaceDraft("ordinary draft")
+		tt.Frame()
+		if !state.CheckoutBlock(block.ID) {
+			t.Fatal("checkout failed")
+		}
+		state.ReplaceDraft("edited")
+		enabled = false
+		tt.Frame()
+		click(t, tt, "Message composer")
+		tt.Key(0, key)
+		if len(sent) != 0 || state.HasActiveCheckout() || state.Text != "ordinary draft" {
+			t.Fatalf("hidden queue, key %v: submitted %v, checkout %v, draft %q", key, sent, state.HasActiveCheckout(), state.Text)
+		}
+		want := "edited"
+		if key == ui.KeyEscape {
+			want = "queued"
+		}
+		if got := state.OrchestrationBlocks()[0].Messages[0].Text; got != want {
+			t.Fatalf("queue entry = %q, want %q", got, want)
+		}
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(sent) != 1 || sent[0] != "ordinary draft" {
+		t.Fatalf("normal draft after checkout submitted as %v", sent)
+	}
+}
+
+func TestQueueKeyboardReorderKeepsFocusedBlock(t *testing.T) {
+	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+		for _, name := range []string{"alpha", "beta", "gamma"} {
+			f.state.EnqueueBlock(name, nil, nil)
+		}
+	})
+	for i := 0; i < 30 && !tt.Focused("#1 alpha"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("#1 alpha") {
+		t.Fatal("could not focus first queue block")
+	}
+	tt.Key(ui.Alt, ui.KeyRight)
+	if !tt.Focused("#2 alpha") || f.changes != 1 || f.state.OrchestrationBlocks()[1].Messages[0].Text != "alpha" {
+		t.Fatalf("keyboard reorder crossed block identities: changes %d, blocks %+v", f.changes, f.state.OrchestrationBlocks())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if f.state.Text != "alpha" || !f.state.HasActiveCheckout() {
+		t.Fatalf("Enter checked out %q", f.state.Text)
+	}
+}

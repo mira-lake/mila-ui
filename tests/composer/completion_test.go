@@ -792,15 +792,17 @@ func TestCompletionEscapeIMEGuardAndArrowPrecedence(t *testing.T) {
 }
 
 func TestCustomVariantCycleKey(t *testing.T) {
-	f, tt := setupCompletion(t, func(f *completionFixture) {
-		f.variantCycleKey = composer.VariantCycleKey{Key: ui.KeySpace, Mods: ui.Ctrl}
-	})
-	click(t, tt, "Message composer")
-	tt.Type("#codex")
-	tt.Key(ui.Ctrl, ui.KeySpace)
-	tt.Key(0, ui.KeyEnter)
-	if f.state.Text != "#gpt-5.4(xhigh) " {
-		t.Fatalf("custom VariantCycleKey gave %q, want %q", f.state.Text, "#gpt-5.4(xhigh) ")
+	for _, key := range []ui.Key{ui.KeySpace, ui.KeyTab} {
+		f, tt := setupCompletion(t, func(f *completionFixture) {
+			f.variantCycleKey = composer.VariantCycleKey{Key: key, Mods: ui.Ctrl}
+		})
+		click(t, tt, "Message composer")
+		tt.Type("#codex")
+		tt.Key(ui.Ctrl, key)
+		tt.Key(0, ui.KeyEnter)
+		if f.state.Text != "#gpt-5.4(xhigh) " {
+			t.Fatalf("custom VariantCycleKey %v gave %q, want xhigh", key, f.state.Text)
+		}
 	}
 }
 
@@ -1518,5 +1520,30 @@ func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if state.Text != "check this @router_retry.go " {
 		t.Fatalf("selecting filtered chooser item produced %q", state.Text)
+	}
+}
+
+func TestExplicitFolderDrillKeepsTypingInFilter(t *testing.T) {
+	state := composer.NewState()
+	state.ReplaceDraft("draft")
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().FillHeight().Justify(ui.End).Children(func() {
+			composer.Composer(c, state, composer.Options{
+				Completion: composer.CompletionOptions{Items: folderCompletionItems()},
+				Toolbar: composer.ToolbarOptions{
+					Actions: []composer.ToolbarAction{{ID: "mentions", Label: "References", Completion: composer.TriggerMention}},
+				},
+			})
+		})
+	}, 640, 540)
+	tt.SetLocale("en")
+	tt.Frame()
+	click(t, tt, "More actions")
+	click(t, tt, "References")
+	tt.Type("docs")
+	click(t, tt, "Open folder")
+	tt.Type("re")
+	if state.Text != "draft" || !tt.Focused("Filter…") {
+		t.Fatalf("typing after folder drill altered draft: %q, filter focused %v", state.Text, tt.Focused("Filter…"))
 	}
 }

@@ -204,6 +204,8 @@ type ExecutionState struct {
 	wasOpen              bool
 	searchOpen           bool
 	highlightID          string
+	focusNextModel       string
+	focusNextProvider    string
 	revealHighlight      bool
 	lastQuery            string
 	suppressSubmit       bool
@@ -225,6 +227,8 @@ func (s *ExecutionState) Close() {
 	s.Query = ""
 	s.lastQuery = ""
 	s.highlightID = ""
+	s.focusNextModel = ""
+	s.focusNextProvider = ""
 	s.revealHighlight = false
 	s.suppressSubmit = false
 	s.lastScrolledProvider = ""
@@ -666,7 +670,10 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 		}
 		n := len(scopedModels)
 		for step := 1; step <= n; step++ {
-			idx := (cur + delta*step + n*n) % n
+			idx := (cur + delta*step) % n
+			if idx < 0 {
+				idx += n
+			}
 			if !scopedModels[idx].Disabled {
 				state.highlightID = scopedModels[idx].ID
 				state.revealHighlight = true
@@ -759,18 +766,23 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 				rail.Width(listW).Shrink(0)
 			}
 			attachTypeToSearch(rail)
+			var focusedModel string
 			if !searchExpanded && !o.Disabled && len(o.Models) > 0 && rail.FocusWithin() {
-				if rail.Shortcut(0, ui.KeyDown) {
-					moveHighlight(1)
-				} else if rail.Shortcut(0, ui.KeyUp) {
-					moveHighlight(-1)
+				stepModel := func(delta int) {
+					if focusedModel != "" {
+						state.highlightID = focusedModel
+					}
+					moveHighlight(delta)
+					state.focusNextModel = state.highlightID
 				}
+				rail.OnShortcut(0, ui.KeyDown, func() { stepModel(1) }).
+					OnShortcut(0, ui.KeyUp, func() { stepModel(-1) })
 			}
 			rail.Children(func() {
 				renderExecutionModelHeader(c, state, o, hasProviders, activeProvider, len(scopedModels), searchExpanded, &searchComposing, moveHighlight, selectModel)
 				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
 				inFavoritesView := queryTrimmed == "" && activeProvider == ExecutionProviderFavorites
-				renderExecutionModelList(c, state, o, scopedModels, selectModel, narrow, queryTrimmed != "" || activeProvider == ExecutionProviderFavorites, inFavoritesView)
+				focusedModel = renderExecutionModelList(c, state, o, scopedModels, selectModel, narrow, queryTrimmed != "" || activeProvider == ExecutionProviderFavorites, inFavoritesView)
 			})
 
 			c.Key("exec-pane-divider")
@@ -833,27 +845,36 @@ func renderExecutionProviderRail(
 		nudgeStep       float32 = providerStride * 2.5
 	)
 
-	navProviderIDs := make([]string, 0, len(o.Providers)+1)
-	if showFavorites {
-		navProviderIDs = append(navProviderIDs, ExecutionProviderFavorites)
-	}
-	for _, p := range o.Providers {
-		if !p.Disabled {
-			navProviderIDs = append(navProviderIDs, p.ID)
-		}
-	}
+	focusProvider := state.focusNextProvider
+	state.focusNextProvider = ""
+	var focusedProvider string
 	stepProvider := func(delta int) {
+		navProviderIDs := make([]string, 0, len(o.Providers)+1)
+		if showFavorites {
+			navProviderIDs = append(navProviderIDs, ExecutionProviderFavorites)
+		}
+		for _, p := range o.Providers {
+			if !p.Disabled {
+				navProviderIDs = append(navProviderIDs, p.ID)
+			}
+		}
 		if o.Disabled || len(navProviderIDs) < 2 {
 			return
 		}
+		from := focusedProvider
+		if from == "" {
+			from = activeProvider
+		}
 		cur := 0
 		for i, id := range navProviderIDs {
-			if id == activeProvider {
+			if id == from {
 				cur = i
 				break
 			}
 		}
-		selectProvider(navProviderIDs[(cur+delta+len(navProviderIDs))%len(navProviderIDs)])
+		next := navProviderIDs[(cur+delta+len(navProviderIDs))%len(navProviderIDs)]
+		state.focusNextProvider = next
+		selectProvider(next)
 	}
 
 	// Auto-scroll the active provider into view when selection changes (e.g. via global search).
@@ -924,6 +945,13 @@ func renderExecutionProviderRail(
 			AccessSelected(active).
 			Label(label).
 			Description(label)
+
+		if btn.Focused() {
+			focusedProvider = id
+		}
+		if focusProvider == id && id != "" && !effDisabled {
+			btn.Focus()
+		}
 
 		// Anchor tooltips to the right of the vertical rail so they never overlap
 		// adjacent provider icons or clip against the left panel edge.
@@ -1056,11 +1084,8 @@ func renderExecutionProviderRail(
 		bar := ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(providerGap).AlignItems(ui.Center).Background(neutralFace(t, railBg))
 		attachTypeToSearch(bar)
 		if !o.Disabled && bar.FocusWithin() {
-			if bar.Shortcut(0, ui.KeyRight) {
-				stepProvider(1)
-			} else if bar.Shortcut(0, ui.KeyLeft) {
-				stepProvider(-1)
-			}
+			bar.OnShortcut(0, ui.KeyRight, func() { stepProvider(1) }).
+				OnShortcut(0, ui.KeyLeft, func() { stepProvider(-1) })
 		}
 		bar.Children(func() {
 			if showFavorites {
@@ -1088,11 +1113,8 @@ func renderExecutionProviderRail(
 	railCol := ui.Column(c).Width(execProviderRailWidth).Shrink(0).Background(neutralFace(t, railBg)).AlignItems(ui.Center)
 	attachTypeToSearch(railCol)
 	if !o.Disabled && railCol.FocusWithin() {
-		if railCol.Shortcut(0, ui.KeyDown) {
-			stepProvider(1)
-		} else if railCol.Shortcut(0, ui.KeyUp) {
-			stepProvider(-1)
-		}
+		railCol.OnShortcut(0, ui.KeyDown, func() { stepProvider(1) }).
+			OnShortcut(0, ui.KeyUp, func() { stepProvider(-1) })
 	}
 	railHovered := !o.Disabled && (railCol.Hovered() || railCol.FocusWithin())
 	railCol.Children(func() {
@@ -1312,7 +1334,10 @@ func renderExecutionModelList(
 	narrow bool,
 	crossProvider bool,
 	inFavoritesView bool,
-) {
+) string {
+	var focusedModel string
+	focusModel := state.focusNextModel
+	state.focusNextModel = ""
 	t := c.Theme()
 	maxH := execModelListMaxHeight
 	if narrow {
@@ -1379,6 +1404,12 @@ func renderExecutionModelList(
 					Role(ui.RoleOption).
 					AccessSelected(selected).
 					Label(model.Label)
+				if rowWrap.FocusWithin() {
+					focusedModel = model.ID
+				}
+				if focusModel == model.ID && focusModel != "" && !disabled {
+					row.Focus()
+				}
 				if meta != "" {
 					row.Description(meta)
 				}
@@ -1480,6 +1511,7 @@ func renderExecutionModelList(
 			})
 		}
 	})
+	return focusedModel
 }
 
 func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool) {

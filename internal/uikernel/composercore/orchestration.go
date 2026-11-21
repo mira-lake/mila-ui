@@ -184,7 +184,11 @@ func (q *OrchestrationQueue) ShortLabel(blockID string, maxRunes int) string {
 	if idx < 0 {
 		return ""
 	}
-	block := q.Blocks[idx]
+	return q.Blocks[idx].ShortLabel(maxRunes)
+}
+
+// ShortLabel returns this block's display label, limiting message titles to maxRunes.
+func (block TurnBlock) ShortLabel(maxRunes int) string {
 	if block.Kind == TurnBlockBarrier {
 		return barrierLabel(block.Label)
 	}

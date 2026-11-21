@@ -45,11 +45,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 	files, viewer := syncAttachments(c, state, o)
 	state.orchestrationFiles = nil
-	if o.Orchestration.Enabled {
+	if o.Orchestration.Enabled || state.HasActiveCheckout() {
 		state.orchestrationFiles = files
 	}
-	preparing := composerAttachmentsPreparing(o, files)
-	draftEmpty := composerDraftEmpty(state, state.Text, o, files)
 
 	// Reconcile tracked references against any external text edits before building the editor.
 	if state.Text != state.lastText {
@@ -111,7 +109,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		if o.Disabled || o.ReadOnly {
 			return false
 		}
-		if o.Orchestration.Enabled && state.HasActiveCheckout() {
+		if state.HasActiveCheckout() {
 			state.Text = text
 			state.reconcileRefsWithCaret(-1)
 			if state.CommitCheckout() {
@@ -133,7 +131,10 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		state.Text = text
 		state.reconcileRefsWithCaret(-1)
-		state.recordHistoryRefs(text, state.refs)
+		state.submittedHistory = historyEntry{}
+		if len(state.refs) > 0 {
+			state.submittedHistory = historyEntry{text: text, refs: composercore.CloneTrackedRefs(state.refs)}
+		}
 		var fileSummaries []dropzone.ItemSummary
 		var readData func(string) ([]byte, bool)
 		if o.Attachments.Enabled && files != nil {
@@ -206,8 +207,6 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					files.HasClipboardAttachment(svc, false) {
 					files.PasteClipboard(svc, false)
 				}
-				preparing = composerAttachmentsPreparing(o, files)
-				draftEmpty = composerDraftEmpty(state, state.Text, o, files)
 			} else {
 				state.dragActive = false
 			}
@@ -329,8 +328,8 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 				// Refresh draft emptiness after the editor processes same-frame text/paste edits
 				// so the primary Send/Stop control never lags a frame behind live input.
-				preparing = composerAttachmentsPreparing(o, files)
-				draftEmpty = composerDraftEmpty(state, state.Text, o, files)
+				preparing := composerAttachmentsPreparing(o, files)
+				draftEmpty := composerDraftEmpty(state, state.Text, o, files)
 
 				renderLeadingCommandHint(c, state, o, session, palette)
 
@@ -431,11 +430,11 @@ func handleTextKey(
 	}
 
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
-		if o.Voice.Enabled && (o.Voice.Phase == recorder.Recording || o.Voice.Phase == recorder.Processing) && o.Voice.OnCancel != nil && !o.Disabled {
+		if o.Voice.Enabled && (o.Voice.Phase == recorder.Recording || o.Voice.Phase == recorder.Processing) && o.Voice.OnCancel != nil && !o.Disabled && !o.ReadOnly {
 			o.Voice.OnCancel()
 			return true
 		}
-		if o.Orchestration.Enabled && state.HasActiveCheckout() && !o.Disabled && !o.ReadOnly {
+		if state.HasActiveCheckout() && !o.Disabled && !o.ReadOnly {
 			if state.CancelCheckout() {
 				k.SetText(state.Text)
 				if o.Orchestration.OnChange != nil {
@@ -543,7 +542,7 @@ func handleHistoryKey(k ui.TextKey, state *State, o Options, buildText string, s
 		state.historyRecalled = recalled
 		state.Text = recalled
 		state.lastText = recalled
-		state.refs = state.recalledHistoryRefs(recalled)
+		state.refs = state.recalledHistoryRefs(state.historyIndex)
 		k.SetText(recalled)
 		state.setPendingCaret(utf8.RuneCountInString(recalled))
 		return true
@@ -562,7 +561,7 @@ func handleHistoryKey(k ui.TextKey, state *State, o Options, buildText string, s
 		state.historyRecalled = recalled
 		state.Text = recalled
 		state.lastText = recalled
-		state.refs = state.recalledHistoryRefs(recalled)
+		state.refs = state.recalledHistoryRefs(state.historyIndex)
 		k.SetText(recalled)
 		state.setPendingCaret(utf8.RuneCountInString(recalled))
 		return true

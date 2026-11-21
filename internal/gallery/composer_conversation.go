@@ -349,7 +349,7 @@ func (s *State) composerConversationOriginalSize(c *ui.Context) {
 		s.originalSizeHeader(c, "composer-conversation-back", w, h)
 		s.renderComposerConversation(c, d, ui.Column(c).FillWidth().Grow(1).MinHeight(0), false)
 	})
-	if c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() && !handlingEscape && !d.composing {
+	if !handlingEscape && !d.composing && c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
 		s.closeOriginalSize()
 	}
 }
@@ -407,6 +407,7 @@ composer.Composer(c, &m.Draft, composer.Options{
 func composerConversationCatalogEntry() CatalogEntry {
 	return CatalogEntry{
 		Index: 770, ID: composerConversationID, Name: galleryText("zh-Hans", "composerConversationTitle"),
+		ShortName:       galleryText("zh-Hans", "composerConversationTitle"),
 		Purpose:         galleryText("zh-Hans", "catalog_composer_conversation_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "AI 输入框", Category: "AI 输入",
 		Doc: "docs/components/composer.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
