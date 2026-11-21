@@ -1462,5 +1462,34 @@
   "treeTableLoad": "Load children",
   "treeTableLoading": "Loading children…",
   "treeTableRetry": "Retry loading",
-  "treeTableSelectRow": "Select {name}"
+  "treeTableSelectRow": "Select {name}",
+  "quotaPoolLabel": "Subscription quota pool",
+  "quotaPoolRailLabel": "Subscription quota pools",
+  "quotaPoolPrimaryWindow": "Current window",
+  "quotaPoolSecondaryWindow": "Cycle quota",
+  "quotaPoolLeft": "Left",
+  "quotaPoolUnknown": "Unavailable",
+  "quotaPoolDepleted": "Depleted",
+  "quotaPoolCloseDetail": "Close quota details",
+  "quotaPoolScrollUp": "Scroll quota pools up",
+  "quotaPoolScrollDown": "Scroll quota pools down",
+  "quotaPoolRefreshDetail": "Refresh quota",
+  "quotaPoolRefreshing": "Refreshing…",
+  "@quotaPoolCycleElapsed": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "quotaPoolCycleElapsed": "{percent}% elapsed",
+  "@quotaPoolRemainingTip": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaPoolRemainingTip": "{value} left",
+  "quotaPoolUsed": "used"
 }

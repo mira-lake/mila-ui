@@ -1,0 +1,196 @@
+package quotapool
+
+import (
+	"math"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Variant selects the visual presentation of a compact quota pool indicator.
+type Variant uint8
+
+const (
+	// VariantSubmergedLogo (default) centers the provider mark inside a full
+	// 360-degree ring and splits the mark into dual-tone wet/dry colors along
+	// the live liquid wave contour.
+	VariantSubmergedLogo Variant = iota
+	// VariantCornerBadge places the provider mark in an upper-right badge carved
+	// out of the outer ring arc and optionally renders the primary remaining
+	// percentage in the pool center (disable with HidePercent).
+	VariantCornerBadge
+)
+
+const (
+	// DefaultSize is the standard 36-DIP pool indicator diameter sized for a
+	// 52-DIP workbench navigation rail.
+	DefaultSize float32 = 36
+	// DefaultRailWidth matches ShellLayout A1's 52-DIP navigation rail width.
+	DefaultRailWidth float32 = 52
+	// DefaultWarnAt is the default remaining percentage threshold (25%) at or
+	// below which a pool or ring switches to amber warning tone.
+	DefaultWarnAt float64 = 25
+	// DefaultDangerAt is the default remaining percentage threshold (10%) at or
+	// below which a pool or ring switches to alert red tone.
+	DefaultDangerAt float64 = 10
+)
+
+// Window describes a single quota window rendered inside the anchored detail
+// card using compact ReadingRow-04 capacity bars. Remaining is expressed on a
+// 0..100 remaining-capacity scale. When Elapsed is non-nil (0..100), a cycle
+// elapsed reference marker is painted on the capacity track.
+//
+// Provide unique, stable IDs for windows within a group so native transitions
+// stay bound across reorders; empty or duplicate IDs degrade safely to distinct
+// internal keys. WarnAt and DangerAt default to the owning Pool thresholds
+// (or DefaultWarnAt / DefaultDangerAt) when <= 0 or non-finite.
+type Window struct {
+	ID         string
+	Label      string
+	Remaining  float64
+	Unknown    bool
+	ValueText  string
+	ValueLabel string
+	Elapsed    *float64
+	Detail     string
+	Meta       string
+	Color      ui.Color
+	WarnAt     float64
+	DangerAt   float64
+}
+
+// Group groups related quota windows inside the detail card, such as a primary
+// subscription pool alongside a secondary model bucket (for example, an
+// Opus/Codex secondary bucket). When only one untitled group exists, no group
+// heading row is rendered. Provide unique, stable IDs when reordering groups;
+// empty or duplicate IDs degrade safely to distinct internal keys.
+type Group struct {
+	ID       string
+	Title    string
+	Subtitle string
+	Windows  []Window
+}
+
+// Pool describes one subscription quota pool item rendered as a compact water
+// pool and inspected through its detail card. Primary is the remaining
+// percentage (0..100) of the most immediate usable window; Secondary is the
+// optional remaining percentage (0..100) of the next longer cycle window when
+// HasSecondary is true. Zero Color uses the quiet neutral smoked-glass palette
+// above WarnAt, warm amber at or below WarnAt, and coral red at or below
+// DangerAt; a non-transparent Color overrides the healthy fill tint. WarnAt and
+// DangerAt default to DefaultWarnAt (25) and DefaultDangerAt (10) when <= 0 or
+// non-finite.
+//
+// Provide a unique, stable ID for every Pool in a Rail so programmatic
+// selection ([RailState.Open]) and animation state stay attached across updates
+// and reorders; empty or duplicate IDs degrade safely without panicking.
+//
+// Set Refreshing while the host is fetching fresh quota telemetry for this
+// pool; DetailCard displays a smooth spin and subtle top sweep while true and
+// stops animating immediately once cleared.
+type Pool struct {
+	ID               string
+	Label            string
+	Account          string
+	Updated          string
+	Icon             *ui.SVG
+	Badge            string
+	Primary          float64
+	PrimaryUnknown   bool
+	HasSecondary     bool
+	Secondary        float64
+	SecondaryUnknown bool
+	WarnAt           float64
+	DangerAt         float64
+	Color            ui.Color
+	SecondaryColor   ui.Color
+	Active           bool
+	Refreshing       bool
+	Disabled         bool
+	Groups           []Group
+}
+
+// IndicatorOptions configures a standalone [Indicator] pool widget.
+type IndicatorOptions struct {
+	Variant      Variant
+	Size         float32
+	HidePercent  bool
+	Selected     bool
+	Interactive  bool
+	ReduceMotion bool
+	Label        string
+	OnClick      func()
+}
+
+// DetailCardOptions configures a standalone or popover-hosted [DetailCard].
+type DetailCardOptions struct {
+	Width        float32
+	MaxHeight    float32
+	ShowClose    bool
+	ReduceMotion bool
+	OnClose      func()
+	OnRefresh    func()
+	RenderFooter func(c *ui.Context, pool Pool)
+}
+
+// RailOptions configures a vertical [Rail] of subscription quota pools and its
+// anchored detail popover. Clicking a pool always toggles and pins its detail
+// card; OpenOnHover optionally enables hover preview with warm sibling handoff.
+// OnRefresh, when provided, fires immediately whenever a pool's detail card
+// opens interactively (by click or hover) or when the user activates the card's
+// refresh control.
+type RailOptions struct {
+	Variant          Variant
+	HidePercent      bool
+	Width            float32
+	PoolSize         float32
+	Gap              float32
+	AlignBottom      bool
+	OpenOnHover      bool
+	CardWidth        float32
+	CardMaxHeight    float32
+	Disabled         bool
+	ReduceMotion     bool
+	Label            string
+	OnOpenChange     func(id string, pinned bool)
+	OnRefresh        func(pool Pool)
+	RenderCardFooter func(c *ui.Context, pool Pool)
+}
+
+func isFinite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+func clampPercent(v float64) float64 {
+	if !isFinite(v) {
+		return 0
+	}
+	if v < 0 {
+		return 0
+	}
+	if v > 100 {
+		return 100
+	}
+	return v
+}
+
+func resolveThresholds(warnAt, dangerAt float64) (float64, float64) {
+	warn := DefaultWarnAt
+	if isFinite(warnAt) && warnAt > 0 && warnAt <= 100 {
+		warn = warnAt
+	}
+	danger := DefaultDangerAt
+	if isFinite(dangerAt) && dangerAt > 0 && dangerAt <= 100 {
+		danger = dangerAt
+	}
+	if danger > warn {
+		danger = warn
+	}
+	return warn, danger
+}
+
+func clampSize(size float32) float32 {
+	if size <= 0 || math.IsNaN(float64(size)) || math.IsInf(float64(size), 0) {
+		return DefaultSize
+	}
+	return min(max(size, 24), 96)
+}

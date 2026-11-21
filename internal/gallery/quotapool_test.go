@@ -1,0 +1,303 @@
+package gallery
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/quotapool"
+)
+
+func clickSwitchByLabel(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	info, ok := tt.AccessByRole(ui.RoleSwitch, label)
+	if !ok {
+		t.Fatalf("switch %q not found", label)
+	}
+	if info.Offscreen {
+		t.Fatalf("switch %q is offscreen: %+v", label, info.Bounds)
+	}
+	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+}
+
+func TestQuotaPoolCatalogRegistrationAndRoutes(t *testing.T) {
+	want := []struct {
+		code string
+		slug string
+		idx  int
+	}{
+		{"QuotaPool-01", quotaPoolBadgeID, 778},
+		{"QuotaPool-02", quotaPoolSubmergedID, 779},
+		{"QuotaPool-03", quotaPoolRailID, 780},
+		{"QuotaPool-04", quotaPoolWorkbenchID, 781},
+	}
+	for _, tc := range want {
+		entry, ok := LookupCatalogCode(tc.code)
+		if !ok {
+			t.Fatalf("%s not registered in catalog", tc.code)
+		}
+		if entry.ID != tc.slug || entry.Index != tc.idx {
+			t.Fatalf("%s identity mismatch: got id=%q index=%d, want id=%q index=%d", tc.code, entry.ID, entry.Index, tc.slug, tc.idx)
+		}
+		if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "订阅水池" {
+			t.Fatalf("%s unexpected navigation: %s / %s", tc.code, entry.NavigationGroup, entry.NavigationModule)
+		}
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+
+	tt := ui.NewTester(s.View, 1280, 820)
+	tt.SetLocale("en")
+
+	// Visit all four forms and the module overview page cleanly.
+	for _, route := range []string{
+		"#components/QuotaPool-01",
+		"#components/QuotaPool-02",
+		"#components/QuotaPool-03",
+		"#components/QuotaPool-04",
+		"#components/module/quota-pool",
+	} {
+		s.RestoreBrowserLocation(route)
+		tt.Frame()
+		if got := s.BrowserLocation(); got != route {
+			t.Fatalf("route %q restored as %q", route, got)
+		}
+	}
+}
+
+func TestQuotaPoolModulePreviewEmitsNoOverlayDialog(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+
+	tt := ui.NewTester(s.View, 1280, 860)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/module/quota-pool")
+	for range 4 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Antigravity"); ok {
+		t.Fatal("QuotaPool-03 compact thumbnail must not spawn a window-level overlay dialog before user interaction")
+	}
+	if s.QuotaPools.RailPreview.Rail.OpenID != "" {
+		t.Fatalf("QuotaPool-03 preview rail state should stay closed, got %q", s.QuotaPools.RailPreview.Rail.OpenID)
+	}
+}
+
+func TestQuotaPoolRailPopoverControls(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+
+	tt := ui.NewTester(s.View, 1280, 820)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/QuotaPool-03")
+	tt.Frame()
+
+	// Seeded open on Antigravity; clicking Close closes and Open re-opens it.
+	if s.QuotaPools.RailForm.Rail.OpenID != "agy" {
+		t.Fatalf("expected seeded open Antigravity card, got %q", s.QuotaPools.RailForm.Rail.OpenID)
+	}
+	if err := tt.Click("Close detail popover"); err != nil {
+		t.Fatalf("close detail popover: %v", err)
+	}
+	if s.QuotaPools.RailForm.Rail.OpenID != "" {
+		t.Fatalf("expected closed rail popover, got %q", s.QuotaPools.RailForm.Rail.OpenID)
+	}
+	if err := tt.Click("Open detail popover"); err != nil {
+		t.Fatalf("open detail popover: %v", err)
+	}
+	if s.QuotaPools.RailForm.Rail.OpenID != "agy" {
+		t.Fatalf("expected re-opened Antigravity card, got %q", s.QuotaPools.RailForm.Rail.OpenID)
+	}
+}
+
+func TestQuotaPoolWorkbenchDefaultExpandToTwelveYieldsTwelvePools(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/QuotaPool-04")
+	tt.Frame()
+
+	// From default settings (ShowQwen=false), toggling "Expand to 12 pools" must yield exactly 12 pools.
+	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 260
+	tt.Frame()
+	clickSwitchByLabel(t, tt, "Expand to 12 pools")
+	for range 4 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	d := &s.QuotaPools.WorkbenchForm
+	show := map[string]bool{
+		"agy": d.ShowAGY, "codex": d.ShowCodex, "opencode": d.ShowOpenCode,
+		"kimi": d.ShowKimi, "claude": d.ShowClaude, "qwen": d.ShowQwen,
+	}
+	pools := quotaPoolRailDataset("en", d.SplitAGYSecondary, d.CustomTint, d.ExpandTwelve, d.AGYPrimary, d.CodexPrimary, d.CodexSecondary, show)
+	if len(pools) != 12 {
+		t.Fatalf("default workbench settings + ExpandTwelve must produce exactly 12 pools, got %d", len(pools))
+	}
+	for _, want := range []string{"Qwen", "Volcengine · VC"} {
+		if _, ok := tt.AccessByRole(ui.RoleButton, want); !ok {
+			t.Fatalf("expanded 12-pool rail missing expected pool %q", want)
+		}
+	}
+}
+
+func TestQuotaPoolWorkbenchSettingsAndOriginalSize(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/QuotaPool-04")
+	tt.Frame()
+
+	// Switch variant to Corner badge.
+	if err := tt.Click("Corner badge"); err != nil {
+		t.Fatalf("switch to Corner badge: %v", err)
+	}
+	if s.QuotaPools.WorkbenchForm.Variant != quotapool.VariantCornerBadge {
+		t.Fatalf("expected VariantCornerBadge, got %v", s.QuotaPools.WorkbenchForm.Variant)
+	}
+
+	// Scroll the settings pane to reach bucket-splitting and density controls.
+	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 260
+	tt.Frame()
+
+	clickSwitchByLabel(t, tt, "Split Antigravity Opus bucket")
+	if !s.QuotaPools.WorkbenchForm.SplitAGYSecondary {
+		t.Fatal("expected SplitAGYSecondary=true")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Antigravity · Op"); !ok {
+		t.Fatal("splitting Antigravity bucket should mount the standalone Op pool in A1 rail")
+	}
+
+	clickSwitchByLabel(t, tt, "Expand to 12 pools")
+	if !s.QuotaPools.WorkbenchForm.ExpandTwelve || s.QuotaPools.WorkbenchForm.Rail.Scroll.MaxY <= 0 {
+		t.Fatalf("expected 12 pools to overflow and scroll in A1 rail: expand=%v maxY=%v",
+			s.QuotaPools.WorkbenchForm.ExpandTwelve, s.QuotaPools.WorkbenchForm.Rail.Scroll.MaxY)
+	}
+
+	// Reset settings scroll and open Original-size preview, confirming Escape returns cleanly.
+	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 0
+	tt.Frame()
+	clickOriginalSize(t, tt, "Original-size preview")
+	if !s.Browser.OriginalSizeOpen {
+		t.Fatal("expected OriginalSizeOpen=true")
+	}
+	if !tt.HasText("Subscription Quota Pools") {
+		t.Fatal("original-size workbench preview missing settings header")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Browser.OriginalSizeOpen {
+		t.Fatal("Escape should close original-size workbench preview")
+	}
+	if !tt.Focused("Original-size preview") {
+		t.Fatal("closing original-size preview should restore focus to the entry button")
+	}
+}
+
+func TestQuotaPoolRealSchemasBottomAlignAndAutoRefresh(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+
+	tt := ui.NewTester(s.View, 1280, 860)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/QuotaPool-03")
+	for range 6 {
+		tt.Advance(16 * time.Millisecond)
+	}
+
+	// Verify Antigravity shows all 4 real bars (Gemini 5h+7d and Claude / GPT 5h+7d).
+	for _, want := range []string{"Gemini", "Claude / GPT", "85%", "94%", "18%", "60%"} {
+		if !tt.HasText(want) {
+			t.Fatalf("QuotaPool-03 Antigravity detail card missing %q", want)
+		}
+	}
+
+	// Click Kimi: immediately triggers refresh animation and displays all 3 real Kimi bars.
+	kimi, ok := tt.AccessByRole(ui.RoleButton, "Kimi")
+	if !ok {
+		t.Fatal("missing Kimi button in QuotaPool-03")
+	}
+	tt.ClickAt(kimi.Bounds.X+kimi.Bounds.W/2, kimi.Bounds.Y+kimi.Bounds.H/2)
+	tt.Advance(16 * time.Millisecond)
+	if s.QuotaPools.RailForm.Rail.OpenID != "kimi" {
+		t.Fatalf("expected Kimi open, got %q", s.QuotaPools.RailForm.Rail.OpenID)
+	}
+	if !tt.HasText("Refreshing…") {
+		t.Fatal("clicking Kimi should immediately trigger refresh animation state")
+	}
+	for _, want := range []string{"5-hour window", "Monthly total", "Monthly Coding", "68%", "39%", "52%"} {
+		if !tt.HasText(want) {
+			t.Fatalf("QuotaPool-03 Kimi detail card missing 3-bar entry %q", want)
+		}
+	}
+
+	// Advance past refresh duration and verify it settles cleanly with zero idle frames.
+	tt.Move(950, 420)
+	for range 55 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	if tt.HasText("Refreshing…") {
+		t.Fatal("refresh indicator should stop after refresh duration")
+	}
+	if tt.FramePending() {
+		t.Fatal("QuotaPool-03 should have zero idle frames after refresh settles")
+	}
+
+	// Verify QuotaPool-04 anchors pools at the bottom of the A1 rail space.
+	s.RestoreBrowserLocation("#components/QuotaPool-04")
+	tt.Frame()
+	for range 8 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	rail, ok := tt.AccessByRole(ui.RoleGroup, "Subscription quota pools")
+	if !ok {
+		t.Fatal("missing QuotaPool-04 rail group")
+	}
+	claudeBtn, ok := tt.AccessByRole(ui.RoleButton, "Claude")
+	if !ok {
+		t.Fatal("missing Claude bottom pool button in QuotaPool-04")
+	}
+	gapToBottom := (rail.Bounds.Y + rail.Bounds.H) - (claudeBtn.Bounds.Y + claudeBtn.Bounds.H)
+	if math.Abs(float64(gapToBottom-10)) > 4 {
+		t.Fatalf("QuotaPool-04 pools must anchor at rail bottom (gap ~10 DIP): rail=%+v claude=%+v gap=%v",
+			rail.Bounds, claudeBtn.Bounds, gapToBottom)
+	}
+}
+
+func TestQuotaPoolTwelvePoolsCustomTintAppliesToAll(t *testing.T) {
+	show := map[string]bool{
+		"agy": true, "codex": true, "opencode": true, "kimi": true, "claude": true, "qwen": true,
+	}
+	pools := quotaPoolRailDataset("en", false, true, true, 85, 8, 39, show)
+	if len(pools) != 12 {
+		t.Fatalf("expected 12 pools, got %d", len(pools))
+	}
+	for _, p := range pools {
+		if p.PrimaryUnknown {
+			continue
+		}
+		if p.Color.A == 0 {
+			t.Fatalf("pool %q missing custom primary tint", p.ID)
+		}
+		if p.HasSecondary && p.SecondaryColor.A == 0 {
+			t.Fatalf("pool %q missing custom secondary tint", p.ID)
+		}
+		for _, g := range p.Groups {
+			for _, w := range g.Windows {
+				if !w.Unknown && w.Color.A == 0 {
+					t.Fatalf("pool %q window %q missing custom tint", p.ID, w.ID)
+				}
+			}
+		}
+	}
+}

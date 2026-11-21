@@ -1618,5 +1618,20 @@
   "composerGoalMetricElapsed": "耗时",
   "composerGoalMetricRounds": "轮次",
   "composerGoalMetricUsage": "消耗",
-  "composerGoalBudgetLabel": "预算"
+  "composerGoalBudgetLabel": "预算",
+  "quotaPoolLabel": "订阅额度水池",
+  "quotaPoolRailLabel": "订阅额度水池栏",
+  "quotaPoolPrimaryWindow": "当前可用池",
+  "quotaPoolSecondaryWindow": "周期额度池",
+  "quotaPoolLeft": "剩余",
+  "quotaPoolUnknown": "暂不可用",
+  "quotaPoolDepleted": "已耗尽",
+  "quotaPoolCloseDetail": "关闭额度详情",
+  "quotaPoolScrollUp": "向上滚动水池列表",
+  "quotaPoolScrollDown": "向下滚动水池列表",
+  "quotaPoolRefreshDetail": "刷新额度",
+  "quotaPoolRefreshing": "正在刷新…",
+  "quotaPoolCycleElapsed": "已过周期 {percent}%",
+  "quotaPoolRemainingTip": "剩余 {value}",
+  "quotaPoolUsed": "已用"
 }

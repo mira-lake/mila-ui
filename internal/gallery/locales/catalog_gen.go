@@ -32702,6 +32702,686 @@ func (msgs Messages) ProjectNavigationunread() string {
 	return Catalog.Format(msgs.locale, "projectNavigationunread", nil)
 }
 
+// QuotaPoolActionClosePopover returns a localized message.
+func QuotaPoolActionClosePopover() string { return In(i18n.Locale()).QuotaPoolActionClosePopover() }
+
+// QuotaPoolActionClosePopover returns a localized message.
+func (msgs Messages) QuotaPoolActionClosePopover() string {
+	return Catalog.Format(msgs.locale, "quotaPoolActionClosePopover", nil)
+}
+
+// QuotaPoolActionOpenPopover returns a localized message.
+func QuotaPoolActionOpenPopover() string { return In(i18n.Locale()).QuotaPoolActionOpenPopover() }
+
+// QuotaPoolActionOpenPopover returns a localized message.
+func (msgs Messages) QuotaPoolActionOpenPopover() string {
+	return Catalog.Format(msgs.locale, "quotaPoolActionOpenPopover", nil)
+}
+
+// QuotaPoolActionRefresh returns a localized message.
+func QuotaPoolActionRefresh() string { return In(i18n.Locale()).QuotaPoolActionRefresh() }
+
+// QuotaPoolActionRefresh returns a localized message.
+func (msgs Messages) QuotaPoolActionRefresh() string {
+	return Catalog.Format(msgs.locale, "quotaPoolActionRefresh", nil)
+}
+
+// QuotaPoolBadgeDesc returns a localized message.
+func QuotaPoolBadgeDesc() string { return In(i18n.Locale()).QuotaPoolBadgeDesc() }
+
+// QuotaPoolBadgeDesc returns a localized message.
+func (msgs Messages) QuotaPoolBadgeDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolBadgeDesc", nil)
+}
+
+// QuotaPoolBadgePurpose returns a localized message.
+func QuotaPoolBadgePurpose() string { return In(i18n.Locale()).QuotaPoolBadgePurpose() }
+
+// QuotaPoolBadgePurpose returns a localized message.
+func (msgs Messages) QuotaPoolBadgePurpose() string {
+	return Catalog.Format(msgs.locale, "quotaPoolBadgePurpose", nil)
+}
+
+// QuotaPoolBadgeTitle returns a localized message.
+func QuotaPoolBadgeTitle() string { return In(i18n.Locale()).QuotaPoolBadgeTitle() }
+
+// QuotaPoolBadgeTitle returns a localized message.
+func (msgs Messages) QuotaPoolBadgeTitle() string {
+	return Catalog.Format(msgs.locale, "quotaPoolBadgeTitle", nil)
+}
+
+// QuotaPoolColorCustom returns a localized message.
+func QuotaPoolColorCustom() string { return In(i18n.Locale()).QuotaPoolColorCustom() }
+
+// QuotaPoolColorCustom returns a localized message.
+func (msgs Messages) QuotaPoolColorCustom() string {
+	return Catalog.Format(msgs.locale, "quotaPoolColorCustom", nil)
+}
+
+// QuotaPoolColorSemantic returns a localized message.
+func QuotaPoolColorSemantic() string { return In(i18n.Locale()).QuotaPoolColorSemantic() }
+
+// QuotaPoolColorSemantic returns a localized message.
+func (msgs Messages) QuotaPoolColorSemantic() string {
+	return Catalog.Format(msgs.locale, "quotaPoolColorSemantic", nil)
+}
+
+// QuotaPoolContractBody returns a localized message.
+func QuotaPoolContractBody() string { return In(i18n.Locale()).QuotaPoolContractBody() }
+
+// QuotaPoolContractBody returns a localized message.
+func (msgs Messages) QuotaPoolContractBody() string {
+	return Catalog.Format(msgs.locale, "quotaPoolContractBody", nil)
+}
+
+// QuotaPoolContractTitle returns a localized message.
+func QuotaPoolContractTitle() string { return In(i18n.Locale()).QuotaPoolContractTitle() }
+
+// QuotaPoolContractTitle returns a localized message.
+func (msgs Messages) QuotaPoolContractTitle() string {
+	return Catalog.Format(msgs.locale, "quotaPoolContractTitle", nil)
+}
+
+// QuotaPoolFieldCalibrateLevels returns a localized message.
+func QuotaPoolFieldCalibrateLevels() string { return In(i18n.Locale()).QuotaPoolFieldCalibrateLevels() }
+
+// QuotaPoolFieldCalibrateLevels returns a localized message.
+func (msgs Messages) QuotaPoolFieldCalibrateLevels() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldCalibrateLevels", nil)
+}
+
+// QuotaPoolFieldColorMode returns a localized message.
+func QuotaPoolFieldColorMode() string { return In(i18n.Locale()).QuotaPoolFieldColorMode() }
+
+// QuotaPoolFieldColorMode returns a localized message.
+func (msgs Messages) QuotaPoolFieldColorMode() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldColorMode", nil)
+}
+
+// QuotaPoolFieldColorModeDesc returns a localized message.
+func QuotaPoolFieldColorModeDesc() string { return In(i18n.Locale()).QuotaPoolFieldColorModeDesc() }
+
+// QuotaPoolFieldColorModeDesc returns a localized message.
+func (msgs Messages) QuotaPoolFieldColorModeDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldColorModeDesc", nil)
+}
+
+// QuotaPoolFieldCustomTint returns a localized message.
+func QuotaPoolFieldCustomTint() string { return In(i18n.Locale()).QuotaPoolFieldCustomTint() }
+
+// QuotaPoolFieldCustomTint returns a localized message.
+func (msgs Messages) QuotaPoolFieldCustomTint() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldCustomTint", nil)
+}
+
+// QuotaPoolFieldDenseList returns a localized message.
+func QuotaPoolFieldDenseList() string { return In(i18n.Locale()).QuotaPoolFieldDenseList() }
+
+// QuotaPoolFieldDenseList returns a localized message.
+func (msgs Messages) QuotaPoolFieldDenseList() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldDenseList", nil)
+}
+
+// QuotaPoolFieldDenseListDesc returns a localized message.
+func QuotaPoolFieldDenseListDesc() string { return In(i18n.Locale()).QuotaPoolFieldDenseListDesc() }
+
+// QuotaPoolFieldDenseListDesc returns a localized message.
+func (msgs Messages) QuotaPoolFieldDenseListDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldDenseListDesc", nil)
+}
+
+// QuotaPoolFieldHoverOpen returns a localized message.
+func QuotaPoolFieldHoverOpen() string { return In(i18n.Locale()).QuotaPoolFieldHoverOpen() }
+
+// QuotaPoolFieldHoverOpen returns a localized message.
+func (msgs Messages) QuotaPoolFieldHoverOpen() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldHoverOpen", nil)
+}
+
+// QuotaPoolFieldHoverOpenDesc returns a localized message.
+func QuotaPoolFieldHoverOpenDesc() string { return In(i18n.Locale()).QuotaPoolFieldHoverOpenDesc() }
+
+// QuotaPoolFieldHoverOpenDesc returns a localized message.
+func (msgs Messages) QuotaPoolFieldHoverOpenDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldHoverOpenDesc", nil)
+}
+
+// QuotaPoolFieldProvider returns a localized message.
+func QuotaPoolFieldProvider() string { return In(i18n.Locale()).QuotaPoolFieldProvider() }
+
+// QuotaPoolFieldProvider returns a localized message.
+func (msgs Messages) QuotaPoolFieldProvider() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldProvider", nil)
+}
+
+// QuotaPoolFieldSecondaryRing returns a localized message.
+func QuotaPoolFieldSecondaryRing() string { return In(i18n.Locale()).QuotaPoolFieldSecondaryRing() }
+
+// QuotaPoolFieldSecondaryRing returns a localized message.
+func (msgs Messages) QuotaPoolFieldSecondaryRing() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldSecondaryRing", nil)
+}
+
+// QuotaPoolFieldSize returns a localized message.
+func QuotaPoolFieldSize() string { return In(i18n.Locale()).QuotaPoolFieldSize() }
+
+// QuotaPoolFieldSize returns a localized message.
+func (msgs Messages) QuotaPoolFieldSize() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldSize", nil)
+}
+
+// QuotaPoolFieldSplitAGY returns a localized message.
+func QuotaPoolFieldSplitAGY() string { return In(i18n.Locale()).QuotaPoolFieldSplitAGY() }
+
+// QuotaPoolFieldSplitAGY returns a localized message.
+func (msgs Messages) QuotaPoolFieldSplitAGY() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldSplitAGY", nil)
+}
+
+// QuotaPoolFieldSplitAGYDesc returns a localized message.
+func QuotaPoolFieldSplitAGYDesc() string { return In(i18n.Locale()).QuotaPoolFieldSplitAGYDesc() }
+
+// QuotaPoolFieldSplitAGYDesc returns a localized message.
+func (msgs Messages) QuotaPoolFieldSplitAGYDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldSplitAGYDesc", nil)
+}
+
+// QuotaPoolFieldStyle returns a localized message.
+func QuotaPoolFieldStyle() string { return In(i18n.Locale()).QuotaPoolFieldStyle() }
+
+// QuotaPoolFieldStyle returns a localized message.
+func (msgs Messages) QuotaPoolFieldStyle() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldStyle", nil)
+}
+
+// QuotaPoolFieldStyleDesc returns a localized message.
+func QuotaPoolFieldStyleDesc() string { return In(i18n.Locale()).QuotaPoolFieldStyleDesc() }
+
+// QuotaPoolFieldStyleDesc returns a localized message.
+func (msgs Messages) QuotaPoolFieldStyleDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldStyleDesc", nil)
+}
+
+// QuotaPoolFieldVisibleProviders returns a localized message.
+func QuotaPoolFieldVisibleProviders() string {
+	return In(i18n.Locale()).QuotaPoolFieldVisibleProviders()
+}
+
+// QuotaPoolFieldVisibleProviders returns a localized message.
+func (msgs Messages) QuotaPoolFieldVisibleProviders() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldVisibleProviders", nil)
+}
+
+// QuotaPoolGroupPrimary returns a localized message.
+func QuotaPoolGroupPrimary() string { return In(i18n.Locale()).QuotaPoolGroupPrimary() }
+
+// QuotaPoolGroupPrimary returns a localized message.
+func (msgs Messages) QuotaPoolGroupPrimary() string {
+	return Catalog.Format(msgs.locale, "quotaPoolGroupPrimary", nil)
+}
+
+// QuotaPoolGroupSecondaryBucket returns a localized message.
+func QuotaPoolGroupSecondaryBucket() string { return In(i18n.Locale()).QuotaPoolGroupSecondaryBucket() }
+
+// QuotaPoolGroupSecondaryBucket returns a localized message.
+func (msgs Messages) QuotaPoolGroupSecondaryBucket() string {
+	return Catalog.Format(msgs.locale, "quotaPoolGroupSecondaryBucket", nil)
+}
+
+// QuotaPoolInteractiveLabel returns a localized message.
+func QuotaPoolInteractiveLabel() string { return In(i18n.Locale()).QuotaPoolInteractiveLabel() }
+
+// QuotaPoolInteractiveLabel returns a localized message.
+func (msgs Messages) QuotaPoolInteractiveLabel() string {
+	return Catalog.Format(msgs.locale, "quotaPoolInteractiveLabel", nil)
+}
+
+// QuotaPoolNavAccount returns a localized message.
+func QuotaPoolNavAccount() string { return In(i18n.Locale()).QuotaPoolNavAccount() }
+
+// QuotaPoolNavAccount returns a localized message.
+func (msgs Messages) QuotaPoolNavAccount() string {
+	return Catalog.Format(msgs.locale, "quotaPoolNavAccount", nil)
+}
+
+// QuotaPoolNavHome returns a localized message.
+func QuotaPoolNavHome() string { return In(i18n.Locale()).QuotaPoolNavHome() }
+
+// QuotaPoolNavHome returns a localized message.
+func (msgs Messages) QuotaPoolNavHome() string {
+	return Catalog.Format(msgs.locale, "quotaPoolNavHome", nil)
+}
+
+// QuotaPoolNavSettings returns a localized message.
+func QuotaPoolNavSettings() string { return In(i18n.Locale()).QuotaPoolNavSettings() }
+
+// QuotaPoolNavSettings returns a localized message.
+func (msgs Messages) QuotaPoolNavSettings() string {
+	return Catalog.Format(msgs.locale, "quotaPoolNavSettings", nil)
+}
+
+// QuotaPoolNavTasks returns a localized message.
+func QuotaPoolNavTasks() string { return In(i18n.Locale()).QuotaPoolNavTasks() }
+
+// QuotaPoolNavTasks returns a localized message.
+func (msgs Messages) QuotaPoolNavTasks() string {
+	return Catalog.Format(msgs.locale, "quotaPoolNavTasks", nil)
+}
+
+// QuotaPoolNavThreads returns a localized message.
+func QuotaPoolNavThreads() string { return In(i18n.Locale()).QuotaPoolNavThreads() }
+
+// QuotaPoolNavThreads returns a localized message.
+func (msgs Messages) QuotaPoolNavThreads() string {
+	return Catalog.Format(msgs.locale, "quotaPoolNavThreads", nil)
+}
+
+// QuotaPoolPrimaryLevel returns a localized message.
+func QuotaPoolPrimaryLevel() string { return In(i18n.Locale()).QuotaPoolPrimaryLevel() }
+
+// QuotaPoolPrimaryLevel returns a localized message.
+func (msgs Messages) QuotaPoolPrimaryLevel() string {
+	return Catalog.Format(msgs.locale, "quotaPoolPrimaryLevel", nil)
+}
+
+// QuotaPoolRailContract returns a localized message.
+func QuotaPoolRailContract() string { return In(i18n.Locale()).QuotaPoolRailContract() }
+
+// QuotaPoolRailContract returns a localized message.
+func (msgs Messages) QuotaPoolRailContract() string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailContract", nil)
+}
+
+// QuotaPoolRailDesc returns a localized message.
+func QuotaPoolRailDesc() string { return In(i18n.Locale()).QuotaPoolRailDesc() }
+
+// QuotaPoolRailDesc returns a localized message.
+func (msgs Messages) QuotaPoolRailDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailDesc", nil)
+}
+
+// QuotaPoolRailHintClosed returns a localized message.
+func QuotaPoolRailHintClosed() string { return In(i18n.Locale()).QuotaPoolRailHintClosed() }
+
+// QuotaPoolRailHintClosed returns a localized message.
+func (msgs Messages) QuotaPoolRailHintClosed() string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailHintClosed", nil)
+}
+
+// QuotaPoolRailHintOpen returns a localized message.
+func QuotaPoolRailHintOpen(id string) string { return In(i18n.Locale()).QuotaPoolRailHintOpen(id) }
+
+// QuotaPoolRailHintOpen returns a localized message.
+func (msgs Messages) QuotaPoolRailHintOpen(id string) string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailHintOpen", map[string]any{"id": id})
+}
+
+// QuotaPoolRailPurpose returns a localized message.
+func QuotaPoolRailPurpose() string { return In(i18n.Locale()).QuotaPoolRailPurpose() }
+
+// QuotaPoolRailPurpose returns a localized message.
+func (msgs Messages) QuotaPoolRailPurpose() string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailPurpose", nil)
+}
+
+// QuotaPoolRailTitle returns a localized message.
+func QuotaPoolRailTitle() string { return In(i18n.Locale()).QuotaPoolRailTitle() }
+
+// QuotaPoolRailTitle returns a localized message.
+func (msgs Messages) QuotaPoolRailTitle() string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailTitle", nil)
+}
+
+// QuotaPoolRefreshed returns a localized message.
+func QuotaPoolRefreshed(name string) string { return In(i18n.Locale()).QuotaPoolRefreshed(name) }
+
+// QuotaPoolRefreshed returns a localized message.
+func (msgs Messages) QuotaPoolRefreshed(name string) string {
+	return Catalog.Format(msgs.locale, "quotaPoolRefreshed", map[string]any{"name": name})
+}
+
+// QuotaPoolReset2h54m returns a localized message.
+func QuotaPoolReset2h54m() string { return In(i18n.Locale()).QuotaPoolReset2h54m() }
+
+// QuotaPoolReset2h54m returns a localized message.
+func (msgs Messages) QuotaPoolReset2h54m() string {
+	return Catalog.Format(msgs.locale, "quotaPoolReset2h54m", nil)
+}
+
+// QuotaPoolReset3h20m returns a localized message.
+func QuotaPoolReset3h20m() string { return In(i18n.Locale()).QuotaPoolReset3h20m() }
+
+// QuotaPoolReset3h20m returns a localized message.
+func (msgs Messages) QuotaPoolReset3h20m() string {
+	return Catalog.Format(msgs.locale, "quotaPoolReset3h20m", nil)
+}
+
+// QuotaPoolReset48m returns a localized message.
+func QuotaPoolReset48m() string { return In(i18n.Locale()).QuotaPoolReset48m() }
+
+// QuotaPoolReset48m returns a localized message.
+func (msgs Messages) QuotaPoolReset48m() string {
+	return Catalog.Format(msgs.locale, "quotaPoolReset48m", nil)
+}
+
+// QuotaPoolReset4h10m returns a localized message.
+func QuotaPoolReset4h10m() string { return In(i18n.Locale()).QuotaPoolReset4h10m() }
+
+// QuotaPoolReset4h10m returns a localized message.
+func (msgs Messages) QuotaPoolReset4h10m() string {
+	return Catalog.Format(msgs.locale, "quotaPoolReset4h10m", nil)
+}
+
+// QuotaPoolResetFri returns a localized message.
+func QuotaPoolResetFri() string { return In(i18n.Locale()).QuotaPoolResetFri() }
+
+// QuotaPoolResetFri returns a localized message.
+func (msgs Messages) QuotaPoolResetFri() string {
+	return Catalog.Format(msgs.locale, "quotaPoolResetFri", nil)
+}
+
+// QuotaPoolResetMon returns a localized message.
+func QuotaPoolResetMon() string { return In(i18n.Locale()).QuotaPoolResetMon() }
+
+// QuotaPoolResetMon returns a localized message.
+func (msgs Messages) QuotaPoolResetMon() string {
+	return Catalog.Format(msgs.locale, "quotaPoolResetMon", nil)
+}
+
+// QuotaPoolResetThu returns a localized message.
+func QuotaPoolResetThu() string { return In(i18n.Locale()).QuotaPoolResetThu() }
+
+// QuotaPoolResetThu returns a localized message.
+func (msgs Messages) QuotaPoolResetThu() string {
+	return Catalog.Format(msgs.locale, "quotaPoolResetThu", nil)
+}
+
+// QuotaPoolScale36Heading returns a localized message.
+func QuotaPoolScale36Heading() string { return In(i18n.Locale()).QuotaPoolScale36Heading() }
+
+// QuotaPoolScale36Heading returns a localized message.
+func (msgs Messages) QuotaPoolScale36Heading() string {
+	return Catalog.Format(msgs.locale, "quotaPoolScale36Heading", nil)
+}
+
+// QuotaPoolSecDisplay returns a localized message.
+func QuotaPoolSecDisplay() string { return In(i18n.Locale()).QuotaPoolSecDisplay() }
+
+// QuotaPoolSecDisplay returns a localized message.
+func (msgs Messages) QuotaPoolSecDisplay() string {
+	return Catalog.Format(msgs.locale, "quotaPoolSecDisplay", nil)
+}
+
+// QuotaPoolSecLevels returns a localized message.
+func QuotaPoolSecLevels() string { return In(i18n.Locale()).QuotaPoolSecLevels() }
+
+// QuotaPoolSecLevels returns a localized message.
+func (msgs Messages) QuotaPoolSecLevels() string {
+	return Catalog.Format(msgs.locale, "quotaPoolSecLevels", nil)
+}
+
+// QuotaPoolSecOverview returns a localized message.
+func QuotaPoolSecOverview() string { return In(i18n.Locale()).QuotaPoolSecOverview() }
+
+// QuotaPoolSecOverview returns a localized message.
+func (msgs Messages) QuotaPoolSecOverview() string {
+	return Catalog.Format(msgs.locale, "quotaPoolSecOverview", nil)
+}
+
+// QuotaPoolSecPools returns a localized message.
+func QuotaPoolSecPools() string { return In(i18n.Locale()).QuotaPoolSecPools() }
+
+// QuotaPoolSecPools returns a localized message.
+func (msgs Messages) QuotaPoolSecPools() string {
+	return Catalog.Format(msgs.locale, "quotaPoolSecPools", nil)
+}
+
+// QuotaPoolSecondaryLevel returns a localized message.
+func QuotaPoolSecondaryLevel() string { return In(i18n.Locale()).QuotaPoolSecondaryLevel() }
+
+// QuotaPoolSecondaryLevel returns a localized message.
+func (msgs Messages) QuotaPoolSecondaryLevel() string {
+	return Catalog.Format(msgs.locale, "quotaPoolSecondaryLevel", nil)
+}
+
+// QuotaPoolStateCritical returns a localized message.
+func QuotaPoolStateCritical() string { return In(i18n.Locale()).QuotaPoolStateCritical() }
+
+// QuotaPoolStateCritical returns a localized message.
+func (msgs Messages) QuotaPoolStateCritical() string {
+	return Catalog.Format(msgs.locale, "quotaPoolStateCritical", nil)
+}
+
+// QuotaPoolStateDepleted returns a localized message.
+func QuotaPoolStateDepleted() string { return In(i18n.Locale()).QuotaPoolStateDepleted() }
+
+// QuotaPoolStateDepleted returns a localized message.
+func (msgs Messages) QuotaPoolStateDepleted() string {
+	return Catalog.Format(msgs.locale, "quotaPoolStateDepleted", nil)
+}
+
+// QuotaPoolStateFull returns a localized message.
+func QuotaPoolStateFull() string { return In(i18n.Locale()).QuotaPoolStateFull() }
+
+// QuotaPoolStateFull returns a localized message.
+func (msgs Messages) QuotaPoolStateFull() string {
+	return Catalog.Format(msgs.locale, "quotaPoolStateFull", nil)
+}
+
+// QuotaPoolStateHealthy returns a localized message.
+func QuotaPoolStateHealthy() string { return In(i18n.Locale()).QuotaPoolStateHealthy() }
+
+// QuotaPoolStateHealthy returns a localized message.
+func (msgs Messages) QuotaPoolStateHealthy() string {
+	return Catalog.Format(msgs.locale, "quotaPoolStateHealthy", nil)
+}
+
+// QuotaPoolStateSingle returns a localized message.
+func QuotaPoolStateSingle() string { return In(i18n.Locale()).QuotaPoolStateSingle() }
+
+// QuotaPoolStateSingle returns a localized message.
+func (msgs Messages) QuotaPoolStateSingle() string {
+	return Catalog.Format(msgs.locale, "quotaPoolStateSingle", nil)
+}
+
+// QuotaPoolStateSubBucket returns a localized message.
+func QuotaPoolStateSubBucket() string { return In(i18n.Locale()).QuotaPoolStateSubBucket() }
+
+// QuotaPoolStateSubBucket returns a localized message.
+func (msgs Messages) QuotaPoolStateSubBucket() string {
+	return Catalog.Format(msgs.locale, "quotaPoolStateSubBucket", nil)
+}
+
+// QuotaPoolStateUnknown returns a localized message.
+func QuotaPoolStateUnknown() string { return In(i18n.Locale()).QuotaPoolStateUnknown() }
+
+// QuotaPoolStateUnknown returns a localized message.
+func (msgs Messages) QuotaPoolStateUnknown() string {
+	return Catalog.Format(msgs.locale, "quotaPoolStateUnknown", nil)
+}
+
+// QuotaPoolSubmergedDesc returns a localized message.
+func QuotaPoolSubmergedDesc() string { return In(i18n.Locale()).QuotaPoolSubmergedDesc() }
+
+// QuotaPoolSubmergedDesc returns a localized message.
+func (msgs Messages) QuotaPoolSubmergedDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolSubmergedDesc", nil)
+}
+
+// QuotaPoolSubmergedPurpose returns a localized message.
+func QuotaPoolSubmergedPurpose() string { return In(i18n.Locale()).QuotaPoolSubmergedPurpose() }
+
+// QuotaPoolSubmergedPurpose returns a localized message.
+func (msgs Messages) QuotaPoolSubmergedPurpose() string {
+	return Catalog.Format(msgs.locale, "quotaPoolSubmergedPurpose", nil)
+}
+
+// QuotaPoolSubmergedTitle returns a localized message.
+func QuotaPoolSubmergedTitle() string { return In(i18n.Locale()).QuotaPoolSubmergedTitle() }
+
+// QuotaPoolSubmergedTitle returns a localized message.
+func (msgs Messages) QuotaPoolSubmergedTitle() string {
+	return Catalog.Format(msgs.locale, "quotaPoolSubmergedTitle", nil)
+}
+
+// QuotaPoolSyncPending returns a localized message.
+func QuotaPoolSyncPending() string { return In(i18n.Locale()).QuotaPoolSyncPending() }
+
+// QuotaPoolSyncPending returns a localized message.
+func (msgs Messages) QuotaPoolSyncPending() string {
+	return Catalog.Format(msgs.locale, "quotaPoolSyncPending", nil)
+}
+
+// QuotaPoolUpdated1m returns a localized message.
+func QuotaPoolUpdated1m() string { return In(i18n.Locale()).QuotaPoolUpdated1m() }
+
+// QuotaPoolUpdated1m returns a localized message.
+func (msgs Messages) QuotaPoolUpdated1m() string {
+	return Catalog.Format(msgs.locale, "quotaPoolUpdated1m", nil)
+}
+
+// QuotaPoolUpdated2m returns a localized message.
+func QuotaPoolUpdated2m() string { return In(i18n.Locale()).QuotaPoolUpdated2m() }
+
+// QuotaPoolUpdated2m returns a localized message.
+func (msgs Messages) QuotaPoolUpdated2m() string {
+	return Catalog.Format(msgs.locale, "quotaPoolUpdated2m", nil)
+}
+
+// QuotaPoolUpdated3m returns a localized message.
+func QuotaPoolUpdated3m() string { return In(i18n.Locale()).QuotaPoolUpdated3m() }
+
+// QuotaPoolUpdated3m returns a localized message.
+func (msgs Messages) QuotaPoolUpdated3m() string {
+	return Catalog.Format(msgs.locale, "quotaPoolUpdated3m", nil)
+}
+
+// QuotaPoolUpdated5m returns a localized message.
+func QuotaPoolUpdated5m() string { return In(i18n.Locale()).QuotaPoolUpdated5m() }
+
+// QuotaPoolUpdated5m returns a localized message.
+func (msgs Messages) QuotaPoolUpdated5m() string {
+	return Catalog.Format(msgs.locale, "quotaPoolUpdated5m", nil)
+}
+
+// QuotaPoolUpdatedNow returns a localized message.
+func QuotaPoolUpdatedNow() string { return In(i18n.Locale()).QuotaPoolUpdatedNow() }
+
+// QuotaPoolUpdatedNow returns a localized message.
+func (msgs Messages) QuotaPoolUpdatedNow() string {
+	return Catalog.Format(msgs.locale, "quotaPoolUpdatedNow", nil)
+}
+
+// QuotaPoolUpdatedSync returns a localized message.
+func QuotaPoolUpdatedSync() string { return In(i18n.Locale()).QuotaPoolUpdatedSync() }
+
+// QuotaPoolUpdatedSync returns a localized message.
+func (msgs Messages) QuotaPoolUpdatedSync() string {
+	return Catalog.Format(msgs.locale, "quotaPoolUpdatedSync", nil)
+}
+
+// QuotaPoolVariantBadgeShort returns a localized message.
+func QuotaPoolVariantBadgeShort() string { return In(i18n.Locale()).QuotaPoolVariantBadgeShort() }
+
+// QuotaPoolVariantBadgeShort returns a localized message.
+func (msgs Messages) QuotaPoolVariantBadgeShort() string {
+	return Catalog.Format(msgs.locale, "quotaPoolVariantBadgeShort", nil)
+}
+
+// QuotaPoolVariantSubmergedShort returns a localized message.
+func QuotaPoolVariantSubmergedShort() string {
+	return In(i18n.Locale()).QuotaPoolVariantSubmergedShort()
+}
+
+// QuotaPoolVariantSubmergedShort returns a localized message.
+func (msgs Messages) QuotaPoolVariantSubmergedShort() string {
+	return Catalog.Format(msgs.locale, "quotaPoolVariantSubmergedShort", nil)
+}
+
+// QuotaPoolWin5h returns a localized message.
+func QuotaPoolWin5h() string { return In(i18n.Locale()).QuotaPoolWin5h() }
+
+// QuotaPoolWin5h returns a localized message.
+func (msgs Messages) QuotaPoolWin5h() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWin5h", nil)
+}
+
+// QuotaPoolWin7d returns a localized message.
+func QuotaPoolWin7d() string { return In(i18n.Locale()).QuotaPoolWin7d() }
+
+// QuotaPoolWin7d returns a localized message.
+func (msgs Messages) QuotaPoolWin7d() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWin7d", nil)
+}
+
+// QuotaPoolWinMonthly returns a localized message.
+func QuotaPoolWinMonthly() string { return In(i18n.Locale()).QuotaPoolWinMonthly() }
+
+// QuotaPoolWinMonthly returns a localized message.
+func (msgs Messages) QuotaPoolWinMonthly() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWinMonthly", nil)
+}
+
+// QuotaPoolWinWeekly returns a localized message.
+func QuotaPoolWinWeekly() string { return In(i18n.Locale()).QuotaPoolWinWeekly() }
+
+// QuotaPoolWinWeekly returns a localized message.
+func (msgs Messages) QuotaPoolWinWeekly() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWinWeekly", nil)
+}
+
+// QuotaPoolWorkbenchContract returns a localized message.
+func QuotaPoolWorkbenchContract() string { return In(i18n.Locale()).QuotaPoolWorkbenchContract() }
+
+// QuotaPoolWorkbenchContract returns a localized message.
+func (msgs Messages) QuotaPoolWorkbenchContract() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWorkbenchContract", nil)
+}
+
+// QuotaPoolWorkbenchDesc returns a localized message.
+func QuotaPoolWorkbenchDesc() string { return In(i18n.Locale()).QuotaPoolWorkbenchDesc() }
+
+// QuotaPoolWorkbenchDesc returns a localized message.
+func (msgs Messages) QuotaPoolWorkbenchDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWorkbenchDesc", nil)
+}
+
+// QuotaPoolWorkbenchPurpose returns a localized message.
+func QuotaPoolWorkbenchPurpose() string { return In(i18n.Locale()).QuotaPoolWorkbenchPurpose() }
+
+// QuotaPoolWorkbenchPurpose returns a localized message.
+func (msgs Messages) QuotaPoolWorkbenchPurpose() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWorkbenchPurpose", nil)
+}
+
+// QuotaPoolWorkbenchSettingsDesc returns a localized message.
+func QuotaPoolWorkbenchSettingsDesc() string {
+	return In(i18n.Locale()).QuotaPoolWorkbenchSettingsDesc()
+}
+
+// QuotaPoolWorkbenchSettingsDesc returns a localized message.
+func (msgs Messages) QuotaPoolWorkbenchSettingsDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWorkbenchSettingsDesc", nil)
+}
+
+// QuotaPoolWorkbenchSettingsTitle returns a localized message.
+func QuotaPoolWorkbenchSettingsTitle() string {
+	return In(i18n.Locale()).QuotaPoolWorkbenchSettingsTitle()
+}
+
+// QuotaPoolWorkbenchSettingsTitle returns a localized message.
+func (msgs Messages) QuotaPoolWorkbenchSettingsTitle() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWorkbenchSettingsTitle", nil)
+}
+
+// QuotaPoolWorkbenchTitle returns a localized message.
+func QuotaPoolWorkbenchTitle() string { return In(i18n.Locale()).QuotaPoolWorkbenchTitle() }
+
+// QuotaPoolWorkbenchTitle returns a localized message.
+func (msgs Messages) QuotaPoolWorkbenchTitle() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWorkbenchTitle", nil)
+}
+
 // RadioCardBalanced returns a localized message.
 func RadioCardBalanced() string { return In(i18n.Locale()).RadioCardBalanced() }
 
@@ -45290,4 +45970,86 @@ func FoundationStateDisabled() string { return In(i18n.Locale()).FoundationState
 // FoundationStateDisabled returns a localized message.
 func (msgs Messages) FoundationStateDisabled() string {
 	return Catalog.Format(msgs.locale, "foundationStateDisabled", nil)
+}
+
+// QuotaPoolGroupGemini returns a localized message.
+func QuotaPoolGroupGemini() string { return In(i18n.Locale()).QuotaPoolGroupGemini() }
+
+// QuotaPoolGroupGemini returns a localized message.
+func (msgs Messages) QuotaPoolGroupGemini() string {
+	return Catalog.Format(msgs.locale, "quotaPoolGroupGemini", nil)
+}
+
+// QuotaPoolGroupThirdParty returns a localized message.
+func QuotaPoolGroupThirdParty() string { return In(i18n.Locale()).QuotaPoolGroupThirdParty() }
+
+// QuotaPoolGroupThirdParty returns a localized message.
+func (msgs Messages) QuotaPoolGroupThirdParty() string {
+	return Catalog.Format(msgs.locale, "quotaPoolGroupThirdParty", nil)
+}
+
+// QuotaPoolGroupThirdPartySub returns a localized message.
+func QuotaPoolGroupThirdPartySub() string { return In(i18n.Locale()).QuotaPoolGroupThirdPartySub() }
+
+// QuotaPoolGroupThirdPartySub returns a localized message.
+func (msgs Messages) QuotaPoolGroupThirdPartySub() string {
+	return Catalog.Format(msgs.locale, "quotaPoolGroupThirdPartySub", nil)
+}
+
+// QuotaPoolWinMonthlyTotal returns a localized message.
+func QuotaPoolWinMonthlyTotal() string { return In(i18n.Locale()).QuotaPoolWinMonthlyTotal() }
+
+// QuotaPoolWinMonthlyTotal returns a localized message.
+func (msgs Messages) QuotaPoolWinMonthlyTotal() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWinMonthlyTotal", nil)
+}
+
+// QuotaPoolWinMonthlyCode returns a localized message.
+func QuotaPoolWinMonthlyCode() string { return In(i18n.Locale()).QuotaPoolWinMonthlyCode() }
+
+// QuotaPoolWinMonthlyCode returns a localized message.
+func (msgs Messages) QuotaPoolWinMonthlyCode() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWinMonthlyCode", nil)
+}
+
+// QuotaPoolResetNov29 returns a localized message.
+func QuotaPoolResetNov29() string { return In(i18n.Locale()).QuotaPoolResetNov29() }
+
+// QuotaPoolResetNov29 returns a localized message.
+func (msgs Messages) QuotaPoolResetNov29() string {
+	return Catalog.Format(msgs.locale, "quotaPoolResetNov29", nil)
+}
+
+// QuotaPoolResetDec11 returns a localized message.
+func QuotaPoolResetDec11() string { return In(i18n.Locale()).QuotaPoolResetDec11() }
+
+// QuotaPoolResetDec11 returns a localized message.
+func (msgs Messages) QuotaPoolResetDec11() string {
+	return Catalog.Format(msgs.locale, "quotaPoolResetDec11", nil)
+}
+
+// QuotaPoolFieldCornerPercent returns a localized message.
+func QuotaPoolFieldCornerPercent() string { return In(i18n.Locale()).QuotaPoolFieldCornerPercent() }
+
+// QuotaPoolFieldCornerPercent returns a localized message.
+func (msgs Messages) QuotaPoolFieldCornerPercent() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldCornerPercent", nil)
+}
+
+// QuotaPoolFieldCornerPercentDesc returns a localized message.
+func QuotaPoolFieldCornerPercentDesc() string {
+	return In(i18n.Locale()).QuotaPoolFieldCornerPercentDesc()
+}
+
+// QuotaPoolFieldCornerPercentDesc returns a localized message.
+func (msgs Messages) QuotaPoolFieldCornerPercentDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldCornerPercentDesc", nil)
+}
+
+// QuotaPoolFieldShowPercent returns a localized message.
+func QuotaPoolFieldShowPercent() string { return In(i18n.Locale()).QuotaPoolFieldShowPercent() }
+
+// QuotaPoolFieldShowPercent returns a localized message.
+func (msgs Messages) QuotaPoolFieldShowPercent() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldShowPercent", nil)
 }

@@ -115,6 +115,7 @@ var catalogModules = []catalogModule{
 	{"AI 组件", "上下文", "context", strings.Fields("ContextPercent-01 ContextUsage-01 ContextWindow-01")},
 	{"AI 组件", "AI 输入框", "composer", strings.Fields("Composer-01 Composer-02 Composer-05 Composer-03 Composer-04 Composer-06 Composer-07 Composer-08")},
 	{"AI 组件", "模型选择器", "model-selector", strings.Fields("ModelSelector-01 ModelSelector-02")},
+	{"AI 组件", "订阅水池", "quota-pool", strings.Fields("QuotaPool-01 QuotaPool-02 QuotaPool-03 QuotaPool-04")},
 	{"editor组件", "布局默认", "default-layout", strings.Fields("ShellLayout-01")},
 	{"editor组件", "A2区", "a2-area", strings.Fields("SessionMenu-01")},
 	{"editor组件", "C1区", "c1-area", strings.Fields("ThreadInfo-01")},

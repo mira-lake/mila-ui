@@ -26,6 +26,8 @@ const (
 // Unknown and invalid values have no fill; invalid references are omitted.
 // Text is the host-formatted accessible reading, including reference meaning.
 // Color defaults to the theme accent. No warning threshold is inferred.
+// ReduceMotion skips fill and hover transitions for this bar even when OS
+// preferences allow motion.
 type CapacityBarOptions struct {
 	Value, Capacity float64
 	Unknown         bool
@@ -33,6 +35,7 @@ type CapacityBarOptions struct {
 	Label, Text     string
 	Color           ui.Color
 	Size            CapacityBarSize
+	ReduceMotion    bool
 }
 
 func capacityRatio(o CapacityBarOptions) (float64, bool) {
@@ -79,14 +82,24 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 	if known {
 		share = float32(math.Min(1, ratio))
 	}
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	root.Children(func() {
 		track := capacityTrack(c, geometry.track).Absolute().Left(0).Top(trackTop).WidthPercent(100).AccessHidden(true)
 		if known {
 			track.Background(c.Theme().Border).Children(func() {
 				fill := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(ink)
-				fill.AnimatePose(ui.Pose{XPercent: (share - 1) * 100}, ui.Animation{Duration: 220 * time.Millisecond})
+				if reduced {
+					fill.TranslatePercent((share-1)*100, 0)
+				} else {
+					fill.AnimatePose(ui.Pose{XPercent: (share - 1) * 100}, ui.Animation{Duration: 220 * time.Millisecond})
+				}
 				fill.Children(func() {
-					ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(c.Theme().Text.Alpha(.12)).IgnoreInput(true).AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+					hl := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(c.Theme().Text.Alpha(.12)).IgnoreInput(true)
+					if reduced {
+						hl.Opacity(1 - fade)
+					} else {
+						hl.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+					}
 				})
 			})
 		} else {
@@ -148,8 +161,14 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	if hovered {
 		fade = 0
 	}
+	reduced := o.Bar.ReduceMotion || c.Preferences().ReduceMotion
 	return root.Children(func() {
-		ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(theme.SpaceMicro).Background(c.Theme().SurfaceHover.Alpha(.5)).IgnoreInput(true).AccessHidden(true).AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+		bg := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(theme.SpaceMicro).Background(c.Theme().SurfaceHover.Alpha(.5)).IgnoreInput(true).AccessHidden(true)
+		if reduced {
+			bg.Opacity(1 - fade)
+		} else {
+			bg.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+		}
 		ui.Text(c, o.Label).Width(lw).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.Label).FontSize(fontSize).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
 		// Keep the track visible when the text columns need to truncate.
 		ui.Box(c).Grow(1).Basis(0).MinWidthPercent(8).Children(func() {

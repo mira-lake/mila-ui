@@ -80,6 +80,7 @@ var navigationEnglishNames = map[string]string{
 	"AI 组件":        "AI Components",
 	"AI 输入框":       "AI Composer",
 	"模型选择器":        "Model Selector",
+	"订阅水池":         "Quota Pools",
 	"editor组件":   "editor Components",
 	"布局默认":         "Workbench Layout",
 	"A2区":          "Session Action Menu (A2)",

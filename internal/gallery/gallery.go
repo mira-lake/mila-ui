@@ -15,6 +15,7 @@ import (
 type State struct {
 	Composers      composerFamily
 	ModelSelectors modelSelectorFamily
+	QuotaPools     quotaPoolFamily
 	EnvEditors     envEditorFamily
 	Dividers       dividerFamily
 	TagInputs      tagInputFamily

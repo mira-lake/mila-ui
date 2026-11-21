@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 
+	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
@@ -196,6 +197,22 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if e.ID == modelSelectorCodexID {
 		renderCodexUltraBar(c, &s.ModelSelectors.CodexPreview, true)
+		return
+	}
+	if e.ID == quotaPoolBadgeID {
+		renderQuotaPoolIndicatorShowcase(c, &s.QuotaPools.BadgeModule, quotapool.VariantCornerBadge, true)
+		return
+	}
+	if e.ID == quotaPoolSubmergedID {
+		renderQuotaPoolIndicatorShowcase(c, &s.QuotaPools.SubmergedModule, quotapool.VariantSubmergedLogo, true)
+		return
+	}
+	if e.ID == quotaPoolRailID {
+		renderQuotaPoolRailDemo(c, &s.QuotaPools.RailPreview, true)
+		return
+	}
+	if e.ID == quotaPoolWorkbenchID {
+		renderQuotaPoolWorkbench(c, &s.QuotaPools.WorkbenchPreview, 320, 196, true)
 		return
 	}
 	if e.ID == "env-editor" {

@@ -367,6 +367,9 @@ func (s *State) browserView(c *ui.Context) {
 		case shellLayoutID:
 			s.shellLayoutOriginalSize(c)
 			return
+		case quotaPoolWorkbenchID:
+			s.quotaPoolWorkbenchOriginalSize(c)
+			return
 		}
 	}
 	w, h := c.Size()
@@ -1254,6 +1257,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.MessageSquare()
 	case "模型选择器":
 		return icons.SlidersHorizontal()
+	case "订阅水池":
+		return icons.Droplets()
 	case "设计基础":
 		return icons.Palette()
 	case "状态定义", "工作状态":

@@ -518,4 +518,8 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Composer-08", "Complete Composer", composerConversationCatalogEntry()),
 	catalogIdentity("ModelSelector-01", "Session Model Selector", modelSelectorSessionCatalogEntry()),
 	catalogIdentity("ModelSelector-02", "Codex Ultra Reasoning Bar", modelSelectorCodexCatalogEntry()),
+	catalogIdentity("QuotaPool-01", "Corner Badge Quota Pool", quotaPoolCatalogEntry(0)),
+	catalogIdentity("QuotaPool-02", "Submerged Logo Quota Pool", quotaPoolCatalogEntry(1)),
+	catalogIdentity("QuotaPool-03", "Quota Pool Rail & Popover", quotaPoolCatalogEntry(2)),
+	catalogIdentity("QuotaPool-04", "Workbench A1 Rail & Preferences", quotaPoolCatalogEntry(3)),
 })
