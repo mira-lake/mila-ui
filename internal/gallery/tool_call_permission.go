@@ -94,7 +94,7 @@ type permissionProposal struct {
 
 func (p permissionProposal) render(c *ui.Context, row *sessionRowState) {
 	t := c.Theme()
-	ui.Text(c, p.description).FontSize(13).LineHeight(1.45).FillWidth().MinWidth(0)
+	ui.Text(c, p.description).FontSize(14).FontWeight(550).LineHeight(1.45).FillWidth().MinWidth(0)
 	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, p.targetLabel).FontSize(11).FontWeight(500).TextColor(t.TextMuted).Shrink(0)
 		ui.Row(c).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.055)).Border(1, t.Border.Alpha(.45)).MinWidth(0).Children(func() {
@@ -111,6 +111,6 @@ func toolCallFooter(c *ui.Context, body func()) {
 func permissionDecisions(c *ui.Context, choose func(bool)) {
 	toolCallFooter(c, func() {
 		button.Button(c.Key("deny"), galleryText(c.Locale(), "callDeny"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { choose(false) })
-		button.Button(c.Key("allow"), galleryText(c.Locale(), "callApprovalOnce"), button.ButtonOptions{Icon: icons.Check(), Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { choose(true) })
+		button.Button(c.Key("allow"), galleryText(c.Locale(), "callApprovalOnce"), button.ButtonOptions{Icon: icons.Check(), Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small}}).OnClick(func() { choose(true) })
 	})
 }

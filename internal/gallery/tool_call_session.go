@@ -86,12 +86,28 @@ type sessionBlock struct {
 func snapshotLanguage(value string) string {
 	content := strings.TrimSpace(value)
 	switch {
-	case strings.HasPrefix(content, "diff --git "):
+	case looksLikeDiff(content):
 		return "diff"
 	case (strings.HasPrefix(content, "{") || strings.HasPrefix(content, "[")) && json.Valid([]byte(content)):
 		return "json"
 	}
 	return ""
+}
+
+func looksLikeDiff(content string) bool {
+	if strings.HasPrefix(content, "diff --git ") || strings.HasPrefix(content, "*** Begin Patch") {
+		return true
+	}
+	hasHunk, hasChange := false, false
+	for line := range strings.SplitSeq(content, "\n") {
+		if strings.HasPrefix(line, "@@ -") && strings.Contains(line[4:], " @@") {
+			hasHunk = true
+		} else if hasHunk && (strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-")) {
+			hasChange = true
+			break
+		}
+	}
+	return hasHunk && hasChange
 }
 
 // Keep the reader and its scroll position with this invocation across disclosures.

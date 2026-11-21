@@ -81,6 +81,7 @@ func (r *secretRequestReplay) render(c *ui.Context, width float32, m inventoryMa
 	applyToolCallOutcome(c, &o, m.Status)
 	o.Detail = func() {
 		secretRequestTimes(c, m)
+		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.44)).AccessHidden(true)
 		toolCallFooter(c, func() {
 			pending := len(r.attempts) > 0 && r.attempts[len(r.attempts)-1].phase == "pending"
 			button.Button(c.Key("new-signing-request"), text("callSecretRequest"), button.ButtonOptions{Icon: icons.KeyRound(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: pending}}).
@@ -136,7 +137,7 @@ func (r *signingRequest) editor(c *ui.Context) {
 	form := ui.Column(c.Key("signing-request")).FillWidth().MinWidth(0).Gap(9)
 	d := ui.Local(form, "private-entry", func() signingDraft { return signingDraft{} })
 	form.Children(func() {
-		ui.Text(c, text("callSecretPurpose")).FillWidth().FontSize(15).FontWeight(550).LineHeight(1.45)
+		ui.Text(c, text("callSecretPurpose")).FillWidth().FontSize(14).FontWeight(550).LineHeight(1.45)
 		ui.Text(c, text("callSecretScope")).FillWidth().FontSize(12).TextColor(c.Theme().TextMuted)
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Text(c, text("callSecretField")).Grow(1).FontSize(13)
@@ -156,6 +157,7 @@ func (r *signingRequest) editor(c *ui.Context) {
 		if d.problem != "" {
 			ui.Text(c, text(d.problem)).FillWidth().FontSize(13).TextColor(c.Theme().Danger)
 		}
+		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.44)).AccessHidden(true)
 		toolCallFooter(c, func() {
 			button.Button(c.Key("decline-secret"), text("callSecretDeny"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
 				OnClick(func() {
@@ -164,7 +166,7 @@ func (r *signingRequest) editor(c *ui.Context) {
 						r.phase = "denied"
 					}
 				})
-			button.Button(c.Key("grant-secret"), text("callSecretGrant"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: !d.generate && d.seed == ""}}).
+			button.Button(c.Key("grant-secret"), text("callSecretGrant"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small, Disabled: !d.generate && d.seed == ""}}).
 				OnClick(func() {
 					if r.phase != "pending" {
 						return

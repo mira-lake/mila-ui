@@ -981,6 +981,8 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 	summary := galleryText(locale, "callGroupCount", map[string]any{"count": invocations})
 	if invocations == 0 && requests > 0 {
 		summary = galleryText(locale, "callGroupRequests", map[string]any{"count": requests})
+	} else if invocations == 0 && counts["thought"] > 0 {
+		summary = galleryText(locale, "callGroupThoughts", map[string]any{"count": counts["thought"]})
 	}
 	if running > 0 {
 		summary = galleryText(locale, "callGroupRunning", map[string]any{"count": running}) + " · " + summary
@@ -1231,27 +1233,7 @@ func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScr
 		o.Summary, o.Status = text("callCompactActive"), text("callBusy")
 	}
 	o.Detail = func() {
-		t := c.Theme()
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, compactionTokens(e.Before)).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(t.TextMuted)
-			ui.Icon(c, icons.ArrowRight()).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
-			value, ink := compactionTokens(e.After), t.Focus.Mix(t.Text, .55)
-			if running {
-				value, ink = "…", t.TextMuted
-			}
-			ui.Text(c, value).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(ink)
-			ui.Text(c, "tokens").FontSize(11).TextColor(t.TextMuted)
-			if !running {
-				ui.Box(c).Grow(1).AccessHidden(true)
-				button.IconButton(c.Key("replay"), text("callCompactReplay"), icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
-					Size(26, 26).Tooltip(text("callCompactReplay")).OnClick(func() { d.compactionRestart = true })
-			}
-		})
-		if !running && e.Before > 0 {
-			ui.Row(c).FillWidth().Height(5).Radius(2.5).Clip().Background(t.Text.Alpha(.09)).AccessHidden(true).Children(func() {
-				ui.Box(c).WidthPercent(min(100, 100*float32(e.After)/float32(e.Before))).Height(5).Radius(2.5).Background(t.Focus.Mix(t.TextMuted, .22))
-			})
-		}
+		renderCompactionReading(c, e.Before, e.After, running, func() { d.compactionRestart = true })
 	}
 	d.renderContextGroup(c, "compaction", prefs, o, func() {
 		card.ToolCall(c.Key("compaction"), &d.row("compaction").open, o)
@@ -1298,7 +1280,7 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 		o.Succeeded = true
 		o.Summary, o.ExpandedSummary = m.recap.Summary, m.Provider
 		o.Status = text("callDone")
-		o.Elapsed = fmt.Sprintf("%.3f s", interval.Seconds())
+		o.Elapsed = toolCallElapsed(interval)
 		o.Detail = func() {
 			t := c.Theme()
 			ui.Text(c, m.recap.Summary).FillWidth().MinWidth(0).FontSize(14).LineHeight(1.5).Selectable().PreserveSpaces()

@@ -1309,6 +1309,7 @@
   "callGroupRequests": "Requests · {count}",
   "callGroupRunning": "{count} running",
   "callGroupShort": "Directory regression",
+  "callGroupThoughts": "Thinking · {count}",
   "callHeadAgentDetail": "Additional constraint: keep both equal-name entries.",
   "callHeadAgentName": "Contact agent",
   "callHeadAgentTarget": "Review agent · add input sample",

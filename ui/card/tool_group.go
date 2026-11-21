@@ -123,19 +123,33 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		clear(state.temporary)
 	}
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	panelVisible := o.Rows != nil && (state.open || progress > 0)
-	frameFill := t.Surface.Alpha(.64)
-	containerFill := t.Surface.Alpha(.30)
+	frameFill := t.Surface.Alpha(.85)
+	containerFill := t.Surface.Alpha(.22)
+	headDivider := t.Border.Alpha(.68)
 	if t.Dark {
-		frameFill = t.Surface.Alpha(.52)
-		containerFill = t.Surface.Alpha(.24)
-	}
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		frameFill, containerFill = t.Background, t.Background
+		frameFill = t.Surface.Alpha(.62)
+		containerFill = t.Surface.Alpha(.20)
+		headDivider = t.Border.Alpha(.62)
 	}
 	containerEdge := t.Border.Alpha(.82)
+	if black {
+		frameFill, containerFill = t.Background, t.Background
+		containerEdge = t.Border.Alpha(.92)
+		headDivider = t.Border.Alpha(.78)
+	}
 	if o.Header.Attention {
-		containerEdge = t.Border.Mix(t.Warning, .46)
+		// Folded attention claims the outer border; once open, soften it so
+		// the pending request card inside leads without double amber walls.
+		mix := float32(.48)
+		if state.open {
+			mix = .18
+		}
+		if black {
+			mix += .12
+		}
+		containerEdge = t.Border.Mix(t.Warning, mix)
 	}
 	renderHeader := func() ui.Element {
 		var filters func()
@@ -149,7 +163,11 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			header.Busy = false
 			header.StatusColor = t.Focus.Mix(t.TextMuted, .55)
 		}
-		return toolCallHeader(c.Key("head"), &state.open, header, progress, o.FailureText, filters)
+		mode := toolHeadGroupContained
+		if o.Style == ToolGroupSeparated {
+			mode = toolHeadGroupSeparated
+		}
+		return toolCallHeader(c.Key("head"), &state.open, header, progress, o.FailureText, filters, mode)
 	}
 	renderPanel := func(head ui.Element, contained bool) {
 		// The gap belongs to the moving panel. At zero height the next
@@ -164,17 +182,20 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			return
 		}
 		panel.Disabled(!state.open).DimDisabled(false).AccessHidden(!state.open)
-		railInk := t.Border.Alpha(.72)
+		railInk := t.Border.Alpha(.54)
 		if t.Dark {
-			railInk = t.Border.Alpha(.60)
+			railInk = t.Border.Alpha(.46)
+		}
+		if black {
+			railInk = t.Border.Alpha(.58)
 		}
 		rtl := c.Direction() == ui.RightToLeft
 		panel.Children(func() {
 			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0)
 			if contained {
-				rows.Padding(4, 6, 6).PaddingStart(22).Gap(2)
+				rows.Padding(6, 7, 7).PaddingStart(27).Gap(4)
 			} else {
-				rows.Padding(6, 0, 0).PaddingStart(22).Gap(5)
+				rows.Padding(6, 0, 0).PaddingStart(27).Gap(5)
 			}
 			// Draw a quiet vertical tree rail aligned beneath the parent header's
 			// leading icon center (1px border + 10px inset + 7px half-icon).
@@ -225,17 +246,17 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	return root.Children(func() {
 		if o.Style == ToolGroupSeparated {
 			var head ui.Element
-			ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(8).Background(frameFill).Border(1, containerEdge).Children(func() {
+			ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(7).Background(frameFill).Border(1, containerEdge).Children(func() {
 				head = renderHeader()
 			})
 			renderPanel(head, false)
 			return
 		}
-		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(9).Clip().Background(containerFill).Border(1, containerEdge).Children(func() {
+		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(11).Clip().Background(containerFill).Border(1, containerEdge).Children(func() {
 			var head ui.Element
 			headBar := ui.Column(c.Key("head-bar")).FillWidth().MinWidth(0).Background(frameFill)
 			if panelVisible {
-				headBar.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.42))
+				headBar.BorderWidth(0, 0, 1, 0).BorderColor(headDivider)
 			}
 			headBar.Children(func() {
 				head = renderHeader()

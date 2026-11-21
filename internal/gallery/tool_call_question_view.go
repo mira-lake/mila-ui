@@ -12,8 +12,8 @@ import (
 )
 
 func (r *questionReplay) detail(c *ui.Context, q *recordedQuestion, answer string) {
-	ui.Column(c).FillWidth().MinWidth(0).Padding(3, 4, 2).Gap(12).Children(func() {
-		ui.Text(c, q.Question).FillWidth().MinWidth(0).FontSize(15).FontWeight(550).LineHeight(1.5)
+	ui.Column(c).FillWidth().MinWidth(0).Padding(2, 0, 0).Gap(10).Children(func() {
+		ui.Text(c, q.Question).FillWidth().MinWidth(0).FontSize(14).FontWeight(550).LineHeight(1.45)
 		if r.phase == questionParked {
 			if draft := r.answer(q); draft != "" {
 				ui.Text(c, draft).FillWidth().MinWidth(0).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
@@ -65,7 +65,7 @@ func (r *questionReplay) hint(c *ui.Context, q *recordedQuestion) string {
 func (r *questionReplay) footer(c *ui.Context, q *recordedQuestion) {
 	hint := r.hint(c, q)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.63)).AccessHidden(true)
+		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.44)).AccessHidden(true)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(6).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 			if hint != "" {
 				ui.Text(c, hint).MinWidth(0).Basis(170).Grow(1).FontSize(12).LineHeight(1.4).TextColor(c.Theme().TextMuted)
@@ -79,17 +79,14 @@ func (r *questionReplay) footer(c *ui.Context, q *recordedQuestion) {
 
 func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 	action := func(key string, primary, enabled bool, icon *ui.SVG, click func()) {
-		b := button.Button(c.Key(key), galleryText(c.Locale(), key), button.ButtonOptions{Icon: icon, Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !enabled}})
-		b.FontSize(13).Radius(14)
+		variant := button.Quiet
 		if primary {
-			t := c.Theme()
-			fill := t.Text
-			if b.Hovered() || b.Pressed() {
-				fill = fill.Mix(t.Background, .14)
-			}
-			b.Padding(0, 13).Background(fill).Border(1, fill).TextColor(t.Background)
+			variant = button.Primary
 		}
-		b.OnClick(click)
+		button.Button(c.Key(key), galleryText(c.Locale(), key), button.ButtonOptions{
+			Icon:  icon,
+			Style: button.ButtonStyle{Variant: variant, Size: button.Small, Disabled: !enabled},
+		}).OnClick(click)
 	}
 	switch r.phase {
 	case questionPending:
