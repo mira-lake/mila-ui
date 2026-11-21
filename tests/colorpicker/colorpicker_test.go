@@ -69,6 +69,32 @@ func TestOpenCloseFocusReturnAndFlushHeaderGeometry(t *testing.T) {
 	}
 }
 
+func TestOLEDColorPickerUsesShadowFreeFloatingSurface(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	backdrop := ui.RGB(192, 192, 192)
+	var state colorpicker.ColorPickerState
+	color := ui.Hex("#2f6bff")
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Column(c).Fill().Padding(16).Background(backdrop).Children(func() {
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+				Label: "Accent", ReduceMotion: true,
+			})
+		})
+	}, 420, 560)
+	closed := tt.Image()
+	state.Open = true
+	tt.Frame()
+	popup, ok := tt.AccessByRole(ui.RolePopup, "Accent")
+	if !ok {
+		t.Fatal("open picker popup missing")
+	}
+	x, y := int(popup.Bounds.X+popup.Bounds.W/2), int(popup.Bounds.Y+popup.Bounds.H+8)
+	if want, got := closed.RGBAAt(x, y), tt.Image().RGBAAt(x, y); want.R != backdrop.R || got != want {
+		t.Fatalf("pixel below OLED picker = %v, want unchanged backdrop %v at (%d, %d)", got, want, x, y)
+	}
+}
+
 func TestContinuous2DSVSlidersGrayscaleHueRetentionAndFormatCycle(t *testing.T) {
 	var state colorpicker.ColorPickerState
 	state.Open = true
