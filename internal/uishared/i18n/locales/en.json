@@ -851,10 +851,11 @@
   "searchResultsNext": "Next match",
   "searchResultsPartial": "%d matches · Incomplete “%s”",
   "searchResultsSearching": "Searching “%s”…",
-  "searchResultsKeysSearch": "Enter Search",
-  "searchResultsKeysList": "↓ Results   ↑ ↓ Browse   Enter Preview",
-  "searchResultsKeysPreview": "Esc Results",
-  "searchResultsKeysOpen": "Alt+Enter Open",
+  "searchResultsHintResults": "Results",
+  "searchResultsHintBrowse": "Browse",
+  "searchResultsHintPreview": "Preview",
+  "searchResultsHintBack": "Back to results",
+  "searchResultsHintOpen": "Open",
   "@selectionBarAnnounce": {
     "description": "Accessible count announcement after the host selection changes; the number and noun are host facts.",
     "placeholders": {

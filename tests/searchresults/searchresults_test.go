@@ -382,15 +382,99 @@ func TestStateHintsRetryAndPreviewIdentity(t *testing.T) {
 	if !tt.HasText(doc.Path()) || !tt.HasText("1 / 2") {
 		t.Fatal("narrow preview lost source identity")
 	}
-	text := strings.Join(tt.Texts(), " ")
-	if strings.Contains(text, "Enter Preview") || !strings.Contains(text, "Esc Results") {
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Enter Preview"); ok {
 		t.Fatal("reader hints describe a hidden list")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Esc Back to results"); !ok || !tt.HasText("Back to results") {
+		t.Fatal("reader hint lost its full action label")
 	}
 	s.Apply(s.Begin("hit"), searchresults.Batch{Complete: true})
 	tt.Frame()
 	assertNoNavigation()
 	if !tt.HasText("No matching text. Try another query.") {
 		t.Fatal("empty replacement stayed in an unavailable reader")
+	}
+}
+
+func TestNarrowPreviewKeepsPartialSearchStatus(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit\nhit")
+	rows := hits(t, doc, "hit")
+	var s searchresults.State
+	request := s.Begin("hit")
+	if !s.Apply(request, searchresults.Batch{Results: rows[:1]}) {
+		t.Fatal("partial receipt rejected")
+	}
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		searchresults.Panel(c, &s, searchresults.Options{
+			Width: 430,
+			Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
+				return ui.Box(c).Height(p.Height).Role(ui.RoleGroup).Label("Reader").TabStop(true)
+			},
+		})
+	}, 900, 500)
+	tt.SetLocale("en")
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused("Reader") {
+		t.Fatal("narrow result did not focus the reader")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "1 matches · Searching “hit”…"); !ok {
+		t.Fatal("partial search status disappeared while reading a result")
+	}
+	tt.Advance(150 * time.Millisecond)
+	before := builds
+	tt.Advance(45 * time.Millisecond)
+	if builds != before || !tt.FramePending() {
+		t.Fatal("loading spinner did not stay paint-only while reading")
+	}
+	if !s.Apply(request, searchresults.Batch{Results: rows, Complete: true}) {
+		t.Fatal("final receipt rejected")
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "2 matches for “hit”"); !ok {
+		t.Fatal("final match count disappeared while reading a result")
+	}
+	if r, ok := s.Selected(); !ok || r.ID() != rows[0].ID() || !tt.Focused("Reader") {
+		t.Fatal("final receipt changed the active reader")
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("reader kept scheduling frames after search completion")
+	}
+}
+
+func TestNarrowListKeepsAllLocalizedKeyHintsVisible(t *testing.T) {
+	for _, sample := range []struct {
+		locale string
+		hints  []string
+	}{
+		{"en", []string{"↓ Results", "↑ ↓ Browse", "Enter Preview", "Alt+Enter Open"}},
+		{"zh-Hans", []string{"↓ 结果", "↑ ↓ 浏览", "Enter 预览", "Alt+Enter 打开"}},
+	} {
+		for _, width := range []float32{320, 430} {
+			t.Run(fmt.Sprintf("%s/%g", sample.locale, width), func(t *testing.T) {
+				doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit")
+				var s searchresults.State
+				s.Apply(s.Begin("hit"), searchresults.Batch{Results: hits(t, doc, "hit"), Complete: true})
+				tt := ui.NewTester(func(c *ui.Context) {
+					searchresults.Panel(c, &s, searchresults.Options{
+						Width: width, ReduceMotion: true, OnOpen: func(searchresults.Result) {},
+					})
+				}, 900, 500)
+				tt.SetLocale(sample.locale)
+				for _, hint := range sample.hints {
+					entry, ok := tt.AccessByRole(ui.RoleGroup, hint)
+					if !ok || entry.Offscreen || entry.Bounds.W <= 0 || entry.Bounds.X+entry.Bounds.W > width || entry.Bounds.Y+entry.Bounds.H > 460 {
+						t.Fatalf("hint %q is missing or outside the panel: %+v", hint, entry)
+					}
+				}
+			})
+		}
 	}
 }
 
@@ -523,7 +607,7 @@ func TestControlsOnlyNarrowPreviewCanReturnWithKeyboard(t *testing.T) {
 		t.Fatal("row missing after returning")
 	}
 	tt.ClickAt(row.X+20, row.Y+20)
-	if !tt.HasText("Esc Results") {
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Esc Back to results"); !ok {
 		t.Fatal("single click did not enter the narrow preview")
 	}
 	if err := tt.Click("Search files"); err != nil {
@@ -532,5 +616,41 @@ func TestControlsOnlyNarrowPreviewCanReturnWithKeyboard(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	if !tt.Focused("Text matches") {
 		t.Fatal("Down from the query should restore a hidden narrow list")
+	}
+}
+
+func TestBlackAppearanceKeepsPureBlackRowInteriors(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit\nhit")
+	rows := hits(t, doc, "hit")
+	var s searchresults.State
+	s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		searchresults.Panel(c, &s, searchresults.Options{Width: 900, ReduceMotion: true})
+	}, 900, 500)
+	first, ok := tt.Find("copy.go · ui/copy.go · 1:1")
+	if !ok {
+		t.Fatal("first row missing")
+	}
+	second, ok := tt.Find("copy.go · ui/copy.go · 2:1")
+	if !ok {
+		t.Fatal("second row missing")
+	}
+	tt.Move(second.X+20, second.Y+20)
+	tt.Advance(time.Second)
+	img := tt.Image()
+	// Interior pixels of both selected and hovered rows remain pure OLED black.
+	for name, rect := range map[string]ui.Rect{"selected": first, "hovered": second} {
+		px := img.RGBAAt(int(rect.X+rect.W-20), int(rect.Y+32))
+		if px.R != 0 || px.G != 0 || px.B != 0 {
+			t.Fatalf("OLED %s row interior is not pure black: %+v", name, px)
+		}
+	}
+	// Selected row draws a visible leading indicator at X+4..X+5; hovered row does not.
+	selBar := img.RGBAAt(int(first.X+5), int(first.Y+20))
+	hovBar := img.RGBAAt(int(second.X+5), int(second.Y+20))
+	if selBar == hovBar {
+		t.Fatalf("OLED selected indicator did not distinguish from hovered row: %+v", selBar)
 	}
 }
