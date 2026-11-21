@@ -182,3 +182,109 @@ func TestClippedKeyboardTriggerDoesNotReopen(t *testing.T) {
 		t.Fatalf("clipped trigger retained or reopened its preview: open=%v events=%v", scope.IsOpen(), events)
 	}
 }
+
+func TestOpenCallbackCanUnmountTrigger(t *testing.T) {
+	var scope hovercard.Scope
+	var events []bool
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		if !mounted {
+			ui.Text(c, "Closed reference")
+			return
+		}
+		anchor := ui.Button(c.Key("ref"), "reference")
+		hovercard.HoverCard(c, anchor, hovercard.Options{
+			Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) {
+				events = append(events, open)
+				if open {
+					mounted = false
+				}
+			},
+		}, func() { ui.Text(c, "Preview") })
+	}, 440, 260)
+	moveToHoverTrigger(t, tt, "reference")
+	tt.Advance(time.Second)
+	if scope.IsOpen() || !tt.HasText("Closed reference") || !slices.Equal(events, []bool{true, false}) {
+		t.Fatalf("callback unmount left stale view: open=%v events=%v texts=%v", scope.IsOpen(), events, tt.Texts())
+	}
+}
+
+func TestAnimatedPreviewReleasesHiddenAndUnmountedOwners(t *testing.T) {
+	for _, mode := range []string{"window hidden", "unmount", "animated trigger exit"} {
+		t.Run(mode, func(t *testing.T) {
+			var scope hovercard.Scope
+			mounted := true
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				ui.Text(c, "Active: "+scope.ActiveID())
+				if !mounted {
+					return
+				}
+				anchor := ui.Button(c.Key("ref"), "reference")
+				if mode == "animated trigger exit" {
+					anchor.Transition(ui.ElementTransition{ExitDuration: time.Second, Exit: &ui.Motion{Opacity: 0}})
+				}
+				hovercard.HoverCard(c, anchor, hovercard.Options{ID: "ref", Scope: &scope, OpenDelay: -1},
+					func() { ui.Text(c, "Preview") })
+			}, 440, 260)
+			moveToHoverTrigger(t, tt, "reference")
+			tt.Advance(30 * time.Millisecond)
+			if !tt.HasText("Active: ref") {
+				t.Fatal("host did not render the active preview")
+			}
+			if mode == "window hidden" {
+				tt.SetWindowHidden(true)
+			} else {
+				mounted = false
+			}
+			tt.Frame()
+			if scope.IsOpen() || tt.HasText("Active: ref") {
+				t.Fatal("host still shows the released preview as active")
+			}
+			if mode == "animated trigger exit" {
+				tt.Advance(time.Second + 20*time.Millisecond)
+			}
+			settled := builds
+			tt.Advance(time.Second)
+			if tt.FramePending() || builds != settled {
+				t.Fatalf("closed preview requested %d more builds", builds-settled)
+			}
+		})
+	}
+}
+
+func TestPointerCanReadChildPreviewOutsideParent(t *testing.T) {
+	var outer, inner hovercard.Scope
+	tt := ui.NewTester(func(c *ui.Context) {
+		anchor := ui.Button(c.Key("ref"), "reference")
+		hovercard.HoverCard(c, anchor, hovercard.Options{
+			ID: "outer", Label: "Outer preview", Scope: &outer, OpenDelay: -1, ReduceMotion: true,
+		}, func() {
+			file := ui.Text(c.Key("file"), "schema.json").Selectable()
+			hovercard.HoverCard(c, file, hovercard.Options{
+				ID: "inner", Label: "File metadata", Scope: &inner, OpenDelay: -1, ReduceMotion: true,
+			}, func() { ui.Text(c, "UTF-8") })
+		})
+	}, 700, 460)
+	moveToHoverTrigger(t, tt, "reference")
+	file, ok := tt.Find("schema.json")
+	if !ok {
+		t.Fatal("missing file reference")
+	}
+	tt.Move(file.X+file.W/2, file.Y+file.H/2)
+	child, ok := tt.AccessByRole(ui.RoleTooltip, "File metadata")
+	if !ok {
+		t.Fatal("missing child preview")
+	}
+	tt.Move(child.Bounds.X+child.Bounds.W/2, child.Bounds.Y+child.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !outer.IsOpen() || !inner.IsOpen() || !tt.HasText("UTF-8") {
+		t.Fatal("entering the child preview closed its parent")
+	}
+	tt.Move(690, 450)
+	tt.Advance(time.Second)
+	if outer.IsOpen() || inner.IsOpen() || tt.FramePending() {
+		t.Fatal("leaving both previews did not settle")
+	}
+}

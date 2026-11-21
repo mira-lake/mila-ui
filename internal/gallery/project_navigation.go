@@ -170,6 +170,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 				OnCommit: func(ticket uint64) {
 					// The gallery reports its local simulated receipt; hosts supply their actual result.
 					if archiveState.Complete(ticket, nil) {
+						d.Archived[id] = true
 						d.Last = "archive · " + id
 						if d.Selected == id {
 							d.Selected = ""
@@ -191,13 +192,14 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 			dotEl.Opacity(0).IgnoreInput(true)
 		}
 	})
+	if d.Archived[id] {
+		row.IgnoreInput(true).AccessDisabled(true)
+	}
 	if conversation && archiveState.Settled() {
-		row.IgnoreInput(true)
 		if !c.Preferences().ReduceMotion {
 			d.ArchiveReflowUntil = c.Now().Add(projectNavigationArchiveTransition.Duration)
 			row.Transition(projectNavigationArchiveTransition)
 		}
-		d.Archived[id] = true
 		// The next projection removes this row and admits its replacement together.
 		// Fade the old face while native position transitions move the surviving rows.
 		c.After(time.Nanosecond)
@@ -310,8 +312,9 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
                 // The host delivers this receipt on the UI thread.
                 OnCommit: func(ticket uint64) {
                     requestArchive(id, ticket, func(err error) {
-                        if !archiveState.Complete(ticket, err) { return }
-                        if err == nil && selectedID == id { selectedID = ""; requestHome() }
+                        if !archiveState.Complete(ticket, err) || err != nil { return }
+                        model.Archived[id] = true
+                        if selectedID == id { selectedID = ""; requestHome() }
                     })
                 },
             })
@@ -326,13 +329,12 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
             dotEl.Opacity(0).IgnoreInput(true)
         }
     })
+    if model.Archived[id] { row.IgnoreInput(true).AccessDisabled(true) }
     if conversation && archiveState.Settled() {
-        row.IgnoreInput(true)
         if !c.Preferences().ReduceMotion {
             model.ArchiveReflowUntil = c.Now().Add(archiveTransition.Duration)
             row.Transition(archiveTransition)
         }
-        model.Archived[id] = true
         // Remove and refill together, using one native fade and reflow.
         c.After(time.Nanosecond)
     }

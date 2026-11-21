@@ -35,7 +35,11 @@ func facetRowChildren(c *ui.Context, pal filterPalette, label, hint string, icon
 	}
 	switch {
 	case branch:
-		ui.Icon(c, icons.ChevronRight()).Size(12, 12).TextColor(t.TextMuted.Alpha(.72)).Shrink(0).AccessHidden(true)
+		chevron := icons.ChevronRight()
+		if c.Direction() == ui.RightToLeft {
+			chevron = icons.ChevronLeft()
+		}
+		ui.Icon(c, chevron).Size(12, 12).TextColor(t.TextMuted.Alpha(.72)).Shrink(0).AccessHidden(true)
 	case checked:
 		ui.Icon(c, icons.Check()).Size(14, 14).TextColor(pal.checkInk).Shrink(0).AccessHidden(true)
 	default:

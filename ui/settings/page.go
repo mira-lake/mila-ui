@@ -129,7 +129,6 @@ type PinnedStageOptions struct {
 }
 
 type pinnedStageLocal struct {
-	root       ui.Handle
 	stageCard  ui.Handle
 	pinBtn     ui.Handle
 	scroll     ui.ScrollState
@@ -163,7 +162,6 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 	}
 
 	local := ui.Local(root, "settings-pinned-stage", func() pinnedStageLocal { return pinnedStageLocal{} })
-	root.Bind(&local.root)
 	scrollState := o.Scroll
 	if scrollState == nil {
 		scrollState = &local.scroll
@@ -172,17 +170,19 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 	// Guard narrow/short bounded viewports: if the measured preview card leaves
 	// less than 180 DIP (or consumes >58% of the stage height), fall back to
 	// scrolling flow so controls below remain comfortably readable.
+	cardH := local.stageCard.Bounds(c).H
 	effectivePinned := bounded && isPinned
 	if effectivePinned {
-		availH := local.root.Bounds(c).H
-		if availH <= 0 && o.ViewportHeight > 0 {
+		availH := root.LayoutBounds().H
+		observeStageHeight(c, root, availH)
+		if availH <= 0 {
 			availH = o.ViewportHeight
 		}
-		cardH := local.stageCard.Bounds(c).H
 		if availH > 0 && cardH > 0 && (availH-cardH-14 < 180 || cardH > availH*0.58) {
 			effectivePinned = false
 		}
 	}
+	pinHadFocus := local.pinBtn.Focused(c)
 
 	renderStageCard := func(elevated bool) {
 		black := theme.ModeOf(t) == theme.AppearanceBlack
@@ -210,6 +210,9 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 		}
 		card := ui.Column(c.Key("stage-card")).Bind(&local.stageCard).FillWidth().MinWidth(0).Shrink(0).
 			Padding(12, 16, 14).Gap(10).Radius(theme.RadiusPanel).Background(surface).Border(1, edge)
+		if bounded && isPinned {
+			observeStageHeight(c, card, cardH)
+		}
 		if !black && t.Dark {
 			card.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 				if r.W > theme.RadiusPanel*2 {
@@ -326,13 +329,26 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 			}
 		})
 	})
-	if local.refocusPin {
-		local.refocusPin = false
-		if canToggle {
+	if canToggle {
+		btn := c.Resolve(local.pinBtn)
+		if local.refocusPin || (pinHadFocus && !btn.Focused()) {
 			local.pinBtn.Focus(c)
+			btn.ScrollIntoView()
 		}
 	}
+	local.refocusPin = false
 	return el
+}
+
+// The pin decision uses committed geometry. Schedule a rebuild only if layout
+// produced a different height, including after the initial measurement.
+func observeStageHeight(c *ui.Context, el ui.Element, height float32) {
+	services := c.Services()
+	el.Draw(func(_ *ui.Painter, r ui.Rect) {
+		if r.H != height {
+			services.Invalidate()
+		}
+	})
 }
 
 func renderPinToggle(c *ui.Context, handle *ui.Handle, wantsPin, pinned bool, pinLabel, unpinLabel string, onToggle func()) {

@@ -73,13 +73,17 @@ type Options struct {
 	OnOpenChange func(open bool)
 }
 
+type previewParentKey struct{}
+type previewLayerKey uint64
+
 type cardLocal struct {
 	token           uint64
-	panelKey        string
+	defaultID       string
 	scope           *Scope
 	warmWindow      time.Duration
 	lastNow         time.Time
 	onOpenChange    func(bool)
+	services        ui.Services
 	open            bool
 	openedByFocus   bool
 	focusSuppressed bool
@@ -92,6 +96,7 @@ type cardLocal struct {
 	panelWasHovered bool
 	hoverSince      time.Time
 	closingSince    time.Time
+	exitUntil       time.Time
 	openAnchor      ui.Rect
 	openWinW        float32
 	openWinH        float32
@@ -103,7 +108,7 @@ func (l *cardLocal) Close() error {
 	if l == nil {
 		return nil
 	}
-	wasOpen := l.open
+	wasOpen, scoped := l.open, l.scope != nil
 	fn := l.onOpenChange
 	if l.scope != nil {
 		l.scope.release(l.token, l.lastNow, l.warmWindow, false)
@@ -114,6 +119,9 @@ func (l *cardLocal) Close() error {
 	l.onOpenChange = nil
 	if wasOpen && fn != nil {
 		fn(false)
+	}
+	if wasOpen && (scoped || fn != nil) {
+		l.services.Invalidate()
 	}
 	return nil
 }
@@ -180,6 +188,19 @@ func handoffOffset(swapped bool, previousY, currentY float32) float32 {
 	}
 }
 
+const coldExitDuration = 110 * time.Millisecond
+
+// The native exit copy lives under this layer only while its trigger is mounted.
+func previewLayer(c *ui.Context, st *cardLocal, build func()) {
+	ui.Overlay(c, func() {
+		layer := ui.Box(c.Key(previewLayerKey(st.token))).Absolute().Fill().PassThrough()
+		// An animating trigger can keep its locals until its exit copy disappears.
+		// This separate layer releases the same owner as soon as it unmounts.
+		ui.Local(layer, "owner", func() *cardLocal { return st })
+		layer.Children(build)
+	})
+}
+
 var enterBezier = ui.CubicBezier(0.22, 1, 0.36, 1)
 
 // HoverCard attaches a read-only rich preview overlay to anchor.
@@ -196,7 +217,7 @@ var enterBezier = ui.CubicBezier(0.22, 1, 0.36, 1)
 func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.Element {
 	st := ui.Local(anchor, "mila.hovercard", func() cardLocal {
 		token := nextCardToken.Add(1)
-		return cardLocal{token: token, panelKey: fmt.Sprintf("hovercard-panel:%d", token)}
+		return cardLocal{token: token, services: c.Services()}
 	})
 	if st == nil {
 		return ui.Element{}
@@ -211,8 +232,11 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	warmWindow := resolveDuration(o.WarmWindow, DefaultWarmWindow)
 	warmDelay := resolveDuration(o.WarmDelay, DefaultWarmDelay)
 	id := o.ID
-	if id == "" {
-		id = fmt.Sprintf("hovercard-%d", st.token)
+	if id == "" && o.Scope != nil {
+		if st.defaultID == "" {
+			st.defaultID = fmt.Sprintf("hovercard-%d", st.token)
+		}
+		id = st.defaultID
 	}
 
 	scopeSwitched := st.scope != nil && st.scope != o.Scope
@@ -235,11 +259,16 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		st.open = next
 		st.closingSince = time.Time{}
 		if !next {
+			st.exitUntil = now.Add(coldExitDuration)
 			st.openedByFocus = false
 			st.panelWasHovered = false
 		}
 		if o.OnOpenChange != nil {
 			o.OnOpenChange(next)
+		}
+		if o.Scope != nil || o.OnOpenChange != nil {
+			// The host may already have rendered ActiveID or other dependent state.
+			c.After(0)
 		}
 	}
 
@@ -249,8 +278,15 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 
 	prefs := c.Preferences()
-	touchOnly := prefs.Pointer == ui.PointerCoarse && (prefs.NoAnyHover || (prefs.NoHover && prefs.AnyPointer != ui.PointerFine))
-	canHover := !touchOnly
+	reduced := o.ReduceMotion || prefs.ReduceMotion
+	var panel ui.Element
+	defer func() {
+		pending := st.scope != nil && !st.hoverSince.IsZero()
+		if !panel.Valid() && (pending || (!reduced && now.Before(st.exitUntil))) {
+			previewLayer(c, st, nil)
+		}
+	}()
+	canHover := prefs.AnyHover() && !(prefs.Pointer == ui.PointerCoarse && prefs.NoHover && prefs.AnyPointer != ui.PointerFine)
 	rawHovered := canHover && anchor.Hovered()
 	if !rawHovered {
 		st.hoverSuppressed = false
@@ -438,10 +474,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	padX := min(float32(16), max(float32(0), (cardW-2)/4))
 	padY := min(float32(16), max(float32(0), scrollMaxH/4))
 
-	reduced := o.ReduceMotion || prefs.ReduceMotion
-	var panel ui.Element
-	ui.Overlay(c, func() {
-		panel = ui.Column(c).Key(st.panelKey).
+	previewLayer(c, st, func() {
+		panel = ui.Column(c).
 			Role(ui.RoleTooltip).
 			KeepFocus().
 			Cursor(ui.CursorDefault).
@@ -483,7 +517,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			panel.Border(1, t.Border.Alpha(0.82))
 		}
 
-		exitDur := 110 * time.Millisecond
+		exitDur := coldExitDuration
 		if o.Scope != nil && o.Scope.hasPendingOther(st.token) {
 			exitDur = -1
 		}
@@ -526,11 +560,18 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			})
 		}
 
+		// Attached previews occupy separate native overlay layers. During content
+		// construction, let a hovered child report its pointer to its owner.
+		parent := ui.Local(c.Root(), previewParentKey{}, func() *cardLocal { return nil })
+		enclosing := *parent
+		st.panelWasHovered = false
 		panel.Children(func() {
 			sc := ui.Scroll(c).MaxHeight(scrollMaxH).MinHeight(0).MinWidth(0).Padding(padY, padX).Gap(12).Scrollbars(true)
 			if scroll != nil {
 				sc.TrackScroll(scroll)
 			}
+			*parent = st
+			defer func() { *parent = enclosing }()
 			sc.Children(content)
 		})
 
@@ -547,8 +588,11 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			return
 		}
 
-		panelHovered := canHover && panel.Hovered()
+		panelHovered := canHover && (panel.Hovered() || st.panelWasHovered)
 		st.panelWasHovered = panelHovered
+		if enclosing != nil && panelHovered {
+			enclosing.panelWasHovered = true
+		}
 		if anchorHovered || panelHovered || focusHeld {
 			st.closingSince = time.Time{}
 		} else {

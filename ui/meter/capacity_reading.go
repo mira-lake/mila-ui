@@ -51,19 +51,20 @@ func CapacityReading(c *ui.Context, o CapacityReadingOptions) ui.Element {
 				if o.ValueLabel != "" {
 					ui.Text(c, o.ValueLabel).MinWidth(0).Shrink(1).SingleLine().Tooltip(reading).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				}
-				ui.Text(c, value).MinWidth(0).Shrink(0).SingleLine().Tooltip(reading).TextAlign(ui.End).FontSize(fontSize).FontWeight(600).FontFeatures("tnum")
+				ui.Text(c, value).MinWidth(0).Shrink(1).SingleLine().Tooltip(reading).TextAlign(ui.End).FontSize(fontSize).FontWeight(600).FontFeatures("tnum")
 			})
 		})
 		capacityBar(c, bar, hovered)
 		if o.Detail != "" || o.Meta != "" {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.End).Gap(theme.SpaceControl).Children(func() {
 				if o.Detail != "" {
 					ui.Text(c, o.Detail).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(o.Detail).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
-				} else {
-					ui.Spacer(c)
 				}
 				if o.Meta != "" {
-					ui.Text(c, o.Meta).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.Meta).TextAlign(ui.End).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+					meta := ui.Text(c, o.Meta).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.Meta).TextAlign(ui.End).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+					if o.Detail != "" {
+						meta.MaxWidthPercent(65)
+					}
 				}
 			})
 		}

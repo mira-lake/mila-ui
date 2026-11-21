@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -50,6 +51,7 @@ const (
 	collapsibleStackGap  = float32(12)
 	viewportOuterGutter  = float32(2)
 	scrollShadowPadding  = float32(14)
+	compactCardWidth     = float32(180)
 )
 
 var (
@@ -72,17 +74,23 @@ func (v notificationFocusLifetime) Close() error {
 	return nil
 }
 
-func notificationScroll(c *ui.Context, s *NotificationState, margin NotificationInsets) ui.Element {
+func notificationScroll(c *ui.Context, s *NotificationState, margin NotificationInsets) (ui.Element, bool) {
 	w, h := c.Size()
+	width := min(384+2*scrollShadowPadding, max(0, w-2*viewportOuterGutter-margin.Left-margin.Right))
 	c.Key("stack-scroll")
 	scroll := ui.Scroll(c).
-		Width(min(384+2*scrollShadowPadding, max(0, w-2*viewportOuterGutter-margin.Left-margin.Right))).
+		Width(width).
 		MaxHeight(max(0, h-2*viewportOuterGutter-margin.Top-margin.Bottom)).
 		MinHeight(0)
 	if s != nil {
 		ui.Local(scroll, "notification-focus", func() notificationFocusLifetime { return notificationFocusLifetime{s} })
 	}
-	return scroll
+	return scroll, width-2*scrollShadowPadding < compactCardWidth
+}
+
+func notificationToastActive(toast ui.Toast) bool {
+	clock, _ := toast.Data.(*notificationClock)
+	return clock == nil || clock.active
 }
 
 // NotificationViewportWithOptions styles the window's one native toast viewport
@@ -104,11 +112,12 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 			viewport.Padding(viewportOuterGutter+margin.Top, viewportOuterGutter+margin.Right, viewportOuterGutter+margin.Bottom, viewportOuterGutter+margin.Left).
 				Justify(justify).AlignItems(ui.End).Gap(12)
 			s.tick(c, toasts, viewport.Hovered(), viewport.FocusWithin())
-			if len(toasts) == 0 {
+			if !slices.ContainsFunc(toasts, notificationToastActive) {
 				return
 			}
 			// Keep long content and stacked cards reachable at small window heights.
-			scroll := notificationScroll(c, s, margin).Padding(scrollShadowPadding).Gap(12)
+			scroll, compact := notificationScroll(c, s, margin)
+			scroll.Padding(scrollShadowPadding).Gap(12)
 			if bottom {
 				scroll.Reverse()
 			}
@@ -117,12 +126,21 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 			if bottom {
 				enterY, exitY = 8, 6
 			}
+			exit := ui.Motion{Y: exitY, Scale: .97, Opacity: 0}
+			if !reduced {
+				// When the last card leaves, its scroll clip leaves with it.
+				// Animate that scroll container's inert copy at its old size.
+				scroll.Transition(ui.ElementTransition{
+					Position: true, Duration: -1,
+					ExitDuration: 130 * time.Millisecond, ExitEase: ui.EaseIn, Exit: &exit,
+				})
+			}
 			renderExpandedCard := func(toast ui.Toast) {
 				clock, _ := toast.Data.(*notificationClock)
 				if clock != nil && !clock.active {
 					return
 				}
-				root := notificationCard(c, s, toast, clock, notificationCardFace{appearance: appearance})
+				root := notificationCard(c, s, toast, clock, notificationCardFace{appearance: appearance, compact: compact})
 				if !reduced {
 					root.Transition(ui.ElementTransition{
 						Position:     true,
@@ -131,7 +149,7 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 						ExitDuration: 130 * time.Millisecond,
 						ExitEase:     ui.EaseIn,
 						Enter:        &ui.Motion{Y: enterY, Scale: .97, Opacity: 0},
-						Exit:         &ui.Motion{Y: exitY, Scale: .97, Opacity: 0},
+						Exit:         &exit,
 					})
 				}
 			}
@@ -160,17 +178,15 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 		viewport.Padding(viewportOuterGutter+margin.Top, viewportOuterGutter+margin.Right, viewportOuterGutter+margin.Bottom, viewportOuterGutter+margin.Left).
 			Justify(justify).AlignItems(ui.End)
 
-		scroll := notificationScroll(c, s, margin)
+		scroll, compact := notificationScroll(c, s, margin)
 		hovered := len(toasts) > 0 && (scroll.Hovered() || viewport.Hovered())
 		focused := s.tick(c, toasts, hovered, scroll.FocusWithin())
 
 		var active []ui.Toast
 		for _, toast := range toasts {
-			clock, _ := toast.Data.(*notificationClock)
-			if clock != nil && !clock.active {
-				continue
+			if notificationToastActive(toast) {
+				active = append(active, toast)
 			}
-			active = append(active, toast)
 		}
 
 		if len(active) == 0 {
@@ -227,6 +243,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 						depth:       depth,
 						tucked:      tucked,
 						collapsible: true,
+						compact:     compact,
 					})
 					root.ZIndex(10-depth).Clip().TransformOrigin(.5, originY)
 					if tucked {

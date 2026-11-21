@@ -132,6 +132,15 @@ func TestCapacityBarUnknownDashedDistinctFromZero(t *testing.T) {
 			if dashes == 0 || gaps == 0 || img.RGBAAt(110, mid) != bg {
 				t.Fatalf("size=%d dark=%t: unknown bar should draw a hollow dashed rail (dashes=%d gaps=%d)", size, dark, dashes, gaps)
 			}
+			// A known reference still has its own coordinate while use is unknown.
+			ref := 75.0
+			o.Reference = &ref
+			tt.Frame()
+			x := int(group.Bounds.X + group.Bounds.W*.75)
+			pixel := tt.Image().RGBAAt(x, mid)
+			if pixel.R != skin.Text.R || pixel.G != skin.Text.G || pixel.B != skin.Text.B {
+				t.Fatalf("size=%d dark=%t: unknown use hid its known reference: %v", size, dark, pixel)
+			}
 			o.Unknown = false
 			tt.Frame()
 			meterNode, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 0.0%")
@@ -172,5 +181,28 @@ func TestCapacityReadingFooterDetailMetaAndCompactDensity(t *testing.T) {
 	}
 	if detail.X != bar.Bounds.X || meta.X+meta.W != bar.Bounds.X+bar.Bounds.W || detail.Y < bar.Bounds.Y+bar.Bounds.H {
 		t.Fatalf("footer captions misaligned with slim bar: bar=%+v detail=%+v meta=%+v", bar.Bounds, detail, meta)
+	}
+}
+
+func TestCapacityReadingVeryNarrowKeepsTextInItsLane(t *testing.T) {
+	for _, size := range []meter.CapacityBarSize{meter.CapacityBarRegular, meter.CapacityBarCompact} {
+		o := meter.CapacityReadingOptions{
+			Label: "Weekly storage", ValueLabel: "Remaining", ValueText: "123,456,789.0 GB",
+			Detail: "30% of 7-day cycle elapsed", Meta: "Resets in 4.9 days",
+			Bar: meter.CapacityBarOptions{Value: 65, Capacity: 100, Size: size},
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Width(96).Children(func() { meter.CapacityReading(c, o) })
+		}, 400, 140)
+		bar, ok := tt.AccessByRole(ui.RoleMeter, "Weekly storage · 65.0% · Remaining 123,456,789.0 GB")
+		if !ok || bar.Bounds.W != 96 {
+			t.Fatalf("size %d lost full native meter at constrained width: %+v", size, bar)
+		}
+		for _, value := range []string{o.Label, o.ValueText, o.Detail, o.Meta} {
+			box, ok := tt.Find(value)
+			if !ok || box.W <= 0 || box.X < bar.Bounds.X || box.X+box.W > bar.Bounds.X+bar.Bounds.W+.5 {
+				t.Errorf("size %d text %q outside the rail width: text=%+v rail=%+v", size, value, box, bar.Bounds)
+			}
+		}
 	}
 }

@@ -135,6 +135,45 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 	}
 }
 
+func TestExpandedStackLastCardExitsAndReopens(t *testing.T) {
+	const title = "Export ready"
+	var state notification.NotificationState
+	show, closeNotice := false, false
+	closes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		if show {
+			show = false
+			state.Show(c, notification.NotificationOptions{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
+		}
+		if closeNotice {
+			closeNotice = false
+			state.Close(c, "export")
+		}
+		notification.NotificationViewport(c, &state)
+	}, 640, 480)
+	px, py := 600, 42
+	background := tt.Image().RGBAAt(px, py)
+	show = true
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText(title) || tt.Image().RGBAAt(px, py) == background {
+		t.Fatal("notice did not paint before dismissal")
+	}
+	closeNotice = true
+	tt.Frame()
+	tt.Advance(45 * time.Millisecond)
+	if closes != 1 || tt.HasText(title) || tt.Image().RGBAAt(px, py) == background {
+		t.Fatalf("last card should be inert while its exit still paints: closes=%d live=%t painted=%t", closes, tt.HasText(title), tt.Image().RGBAAt(px, py) != background)
+	}
+	show = true
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText(title) || closes != 1 || tt.FramePending() {
+		t.Fatalf("reopened ID failed to settle independently: closes=%d live=%t pending=%t", closes, tt.HasText(title), tt.FramePending())
+	}
+}
+
 func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 	var state notification.NotificationState
 	actions := 0

@@ -216,6 +216,27 @@ type popoverTrack struct {
 	size   [2]float32
 	bounds ui.Rect
 	anchor ui.Handle
+	free   *[]ui.Handle
+}
+
+type popoverHandlesKey struct{}
+
+// MyGo keeps each registered handle in the window's focus pass. Lend an open
+// panel one anchor handle and reuse it when that panel's local state expires.
+func newPopoverTrack(c *ui.Context) popoverTrack {
+	free := ui.Local(c.Root(), popoverHandlesKey{}, func() []ui.Handle { return nil })
+	track := popoverTrack{free: free}
+	if n := len(*free); n > 0 {
+		track.anchor = (*free)[n-1]
+		*free = (*free)[:n-1]
+	}
+	return track
+}
+
+// Close returns the anchor handle after the panel leaves the window.
+func (p *popoverTrack) Close() error {
+	*p.free = append(*p.free, p.anchor)
+	return nil
 }
 
 // Popover builds interactive content in a native anchored popover with a
@@ -264,7 +285,7 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 	panel := ui.PopoverBase(c.Key(overlayKey(identity.ID())), anchor, open, func(panel ui.Element) {
 		// Bounds reads the previous layout. Recompute after the anchor commits
 		// new bounds when the popup opens, the window resizes, or the anchor moves.
-		previous := ui.Local(panel, "surface-popover-geometry", func() popoverTrack { return popoverTrack{} })
+		previous := ui.Local(panel, "surface-popover-geometry", func() popoverTrack { return newPopoverTrack(c) })
 		size := [2]float32{w, h}
 		if previous.size != size || previous.bounds != r {
 			previous.size, previous.bounds = size, r

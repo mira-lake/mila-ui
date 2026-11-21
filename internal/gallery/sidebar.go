@@ -447,7 +447,15 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.syncIcons(index)
 	if index == projectNavigationFormIndex {
 		for i := range d.Nodes {
-			d.Nodes[i].Children = slices.DeleteFunc(d.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return d.Archived[n.ID] })
+			d.Nodes[i].Children = slices.DeleteFunc(d.Nodes[i].Children, func(n sidebar.SidebarNode) bool {
+				if !d.Archived[n.ID] {
+					return false
+				}
+				// Keep a mounted success face until its feedback settles. A
+				// disclosure or route change can unmount and reset the button.
+				state := d.Archives[n.ID]
+				return state.Phase() != button.UndoSucceeded || state.Settled()
+			})
 			for j := range d.Nodes[i].Children {
 				n := &d.Nodes[i].Children[j]
 				n.IconColor = ui.Transparent
@@ -584,7 +592,11 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		b.WriteString("}\n\n")
 		if index == projectNavigationFormIndex {
 			b.WriteString(`for i := range model.Nodes {
-    model.Nodes[i].Children = slices.DeleteFunc(model.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return model.Archived[n.ID] })
+    model.Nodes[i].Children = slices.DeleteFunc(model.Nodes[i].Children, func(n sidebar.SidebarNode) bool {
+        if !model.Archived[n.ID] { return false }
+        state := model.Archives[n.ID]
+        return state.Phase() != button.UndoSucceeded || state.Settled()
+    })
     for j := range model.Nodes[i].Children {
         n := &model.Nodes[i].Children[j]
         n.IconColor = ui.Transparent

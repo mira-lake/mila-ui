@@ -377,7 +377,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 						Size:    button.Small,
 					},
 				}).OnClick(func() {
-					d.cacheCleared = !d.cacheCleared
+					d.cacheCleared = true
 				})
 			})
 		})

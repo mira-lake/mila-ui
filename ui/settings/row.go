@@ -425,6 +425,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 					})
 				}
 			}
+			var leadingBounds ui.Rect
 			trigger.Children(func() {
 				// Top line: [Leading + Title (+ invisible reset spacer if Modified)] ... [Summary + Chevron].
 				// Description sits full-width below so changing Summary or Modified
@@ -433,7 +434,16 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 					AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Row(c.Key("meta")).Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Center).Children(func() {
 						if o.Leading != nil {
-							ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
+							leading := ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).Children(o.Leading)
+							if o.Modified {
+								leadingBounds = leading.LayoutBounds()
+								services := c.Services()
+								leading.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+									if r.W != leadingBounds.W || r.H != leadingBounds.H {
+										services.Invalidate()
+									}
+								})
+							}
 						}
 						renderTitleLine(c, o.Title, "", ToneNeutral, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, true, false)
 					})
@@ -462,8 +472,9 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 					ui.Row(c.Key("meta-mirror")).Grow(1).MinWidth(0).MinHeight(20).Gap(10).
 						AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
 						if o.Leading != nil {
-							ui.Row(c.Key("leading-mirror")).Shrink(0).Center().
-								Opacity(0).AccessHidden(true).HitTest(passThroughHitTest).Children(o.Leading)
+							// Reserve the slot without mounting its caller-owned controls twice.
+							ui.Box(c.Key("leading-mirror")).Size(leadingBounds.W, leadingBounds.H).
+								Shrink(0).AccessHidden(true).HitTest(passThroughHitTest)
 						}
 						renderOverlayResetLine(c, o.Title, o.ResetLabel, o.OnReset, o.Disabled, rowActive)
 					})
@@ -479,6 +490,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 		if closed && clip.FocusWithin() {
 			local.trigger.Focus(c)
 		}
+		// Keep the hidden subtree mounted so editors retain native undo and selection.
 		var inner ui.Element
 		clip.Children(func() {
 			inner = ui.Column(c.Key("body-inner")).FillWidth().MinWidth(0).Shrink(0).Gap(10).
@@ -524,11 +536,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, expanded *bool, 
 					}
 				})
 			}
-			inner.Children(func() {
-				if content != nil {
-					content()
-				}
-			})
+			inner.Children(content)
 		})
 		if progress < 1 {
 			clip.Height(progress * inner.Bounds().H)

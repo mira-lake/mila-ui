@@ -115,6 +115,15 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	shot(t, tt, "settings01-light-flat-zh")
+
+	tt.SetLocale("en")
+	// Repeating the rebuild action keeps the queued receipt visible.
+	for range 2 {
+		mustClick(t, tt, "Rebuild index")
+		if !tt.HasText("Local index queued for rebuild on next startup.") {
+			t.Fatal("rebuild action lost the queued receipt")
+		}
+	}
 }
 
 func TestSettings02SubNavAndPinnedStage(t *testing.T) {

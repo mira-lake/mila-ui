@@ -1034,6 +1034,15 @@ func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T
 	btn, _ := tt.AccessByRole(ui.RoleButton, "session.go")
 	bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
 
+	// Some platforms report hover capability without primary pointer accuracy.
+	tt.SetPreferences(ui.Preferences{NoAnyHover: true})
+	tt.Move(bx, by)
+	tt.Advance(time.Second)
+	if scope.IsOpen() {
+		t.Fatal("NoAnyHover with unspecified pointer accuracy opened the preview")
+	}
+	tt.Move(380, 220)
+
 	// Pure touch device (all pointers coarse and non-hover) skips hover and activates tap directly.
 	tt.SetPreferences(ui.Preferences{
 		NoHover:    true,
@@ -1067,5 +1076,41 @@ func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T
 	tt.ClickAt(bx, by)
 	if clicks != 2 || scope.IsOpen() {
 		t.Fatalf("expected click on hybrid device to trigger action and close preview: clicks=%d open=%v", clicks, scope.IsOpen())
+	}
+}
+
+func TestMountedPreviewKeepsOpaqueFaceAndNormalFade(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5})
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Background(ui.RGB(95, 126, 152)).Padding(24).Children(func() {
+					anchor := ui.Button(c.Key("ref"), "reference")
+					hovercard.HoverCard(c, anchor, hovercard.Options{OpenDelay: -1, Appearance: app, Label: "Preview"},
+						func() { ui.Box(c).Size(80, 40) })
+				})
+			}, 500, 320)
+			moveToHoverTrigger(t, tt, "reference")
+			tt.Advance(time.Second)
+			panel, ok := tt.AccessByRole(ui.RoleTooltip, "Preview")
+			if !ok {
+				t.Fatal("missing preview")
+			}
+			x, y := int(panel.Bounds.X+panel.Bounds.W/2), int(panel.Bounds.Y+panel.Bounds.H/2)
+			face := tt.Image().RGBAAt(x, y)
+			want := app.Overlay
+			if face.R != want.R || face.G != want.G || face.B != want.B || face.A != 255 {
+				t.Fatalf("opaque face = %v, want RGB of %v", face, want)
+			}
+			tt.Move(490, 310)
+			tt.Advance(hovercard.DefaultCloseDelay + 55*time.Millisecond)
+			fading := tt.Image().RGBAAt(x, y)
+			tt.Advance(120 * time.Millisecond)
+			page := tt.Image().RGBAAt(x, y)
+			if fading == face || fading == page || page.R != 95 || page.G != 126 || page.B != 152 {
+				t.Fatalf("mounted exit: face=%v fading=%v page=%v", face, fading, page)
+			}
+		})
 	}
 }
