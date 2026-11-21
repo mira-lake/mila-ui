@@ -1,6 +1,10 @@
 package messagenav
 
-import "github.com/egoist/mygo/ui"
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // Kind distinguishes ordinary turns from independently anchored chapters.
 type Kind uint8
@@ -36,6 +40,10 @@ type State struct {
 	revealed       string
 	preview        bool
 	dismissedHover string
+	hoveredID      string
+	hoverSince     time.Time
+	lastPreviewAt  time.Time
+	previewShowing bool
 }
 
 // Options configures a bounded navigator. ActiveID and PendingID describe

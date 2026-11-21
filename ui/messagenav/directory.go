@@ -3,6 +3,7 @@ package messagenav
 import (
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -11,7 +12,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+var rowHoverAnim = ui.Animation{Duration: 110 * time.Millisecond, Ease: ui.EaseOut}
 
 // DirectoryOptions configures the textual navigator. Search filters only the
 // supplied entries, literally and case-insensitively, including Detail and Meta.
@@ -38,6 +42,9 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		height = 320
 	}
 	t := c.Theme()
+	chapterInk := theme.EmphasisColor(c, ui.Color{})
+	reduced := o.ReducedMotion || c.Preferences().ReduceMotion
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Role(ui.RoleNavigation).Label(o.Label)
 	root.Children(func() {
 		var editor ui.Element
@@ -63,10 +70,12 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			}
 		}
 		if o.Summary != "" {
-			ui.Row(c).FillWidth().Height(30).Shrink(0).Padding(7, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(6, 2, 4, 2).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, o.Summary).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
 				if query != "" {
-					ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(11).TextColor(t.TextMuted).Shrink(0).Role(ui.RoleStatus)
+					ui.Box(c).Padding(1, 6).Radius(4).Background(t.SurfaceHover.Alpha(.85)).Shrink(0).Children(func() {
+						ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(11).TextColor(t.Text.Alpha(.82)).SingleLine().Role(ui.RoleStatus)
+					})
 				}
 			})
 		} else if o.Search || o.Incomplete {
@@ -74,7 +83,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			if o.Incomplete {
 				key = "messageNavPartial"
 			}
-			ui.Text(c, i18n.Text(c, key, map[string]any{"count": len(visible)})).FontSize(11).TextColor(t.TextMuted).Height(30).Padding(7, 0).Role(ui.RoleStatus)
+			ui.Text(c, i18n.Text(c, key, map[string]any{"count": len(visible)})).FontSize(11).TextColor(t.TextMuted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
 		}
 		if len(visible) == 0 {
 			key := "messageNavEmpty"
@@ -117,12 +126,12 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				editor.OnShortcut(0, ui.KeyEscape, o.OnDismiss)
 			}
 		}
+		// Keep the native list's row chrome transparent so each button owns one
+		// clean rounded surface without stacking a square highlight beneath it.
 		quiet := *t
-		quiet.Accent, quiet.InactiveAccent, quiet.AccentText = t.SurfaceHover, t.SurfaceHover, t.Text
-		if o.Numbered {
-			quiet.Accent = t.Accent.Alpha(.08)
-			quiet.InactiveAccent = quiet.Accent
-		}
+		quiet.Accent, quiet.InactiveAccent = ui.Transparent, ui.Transparent
+		quiet.AccentText = t.Text
+		quiet.SurfaceHover, quiet.SurfacePressed = ui.Transparent, ui.Transparent
 		ui.Themed(c.Key("results"), &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
 			list := ui.List(c.Key("entries"), &s.list, len(visible)).Background(ui.Transparent).Fill().MinHeight(0).Label(o.Label).ItemKey(func(i int) any { return visible[i].ID })
 			if o.Numbered {
@@ -146,18 +155,61 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				if e.Reverted {
 					description += " · " + i18n.Text(c, "messageNavReverted", nil)
 				}
-				b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(6).TabStop(false).KeepFocus().Label(e.Label).Description(description)
+				b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(7).TabStop(false).KeepFocus().Label(e.Label).Description(description)
 				if o.Numbered {
-					minHeight := float32(40)
+					minHeight := float32(38)
 					if c.Preferences().Pointer == ui.PointerCoarse {
 						minHeight = 44
 					}
-					b.MinHeight(minHeight).Padding(8, 10)
+					b.MinHeight(minHeight).Padding(8, 10, 8, 9)
 				} else {
 					b.Height(76).Padding(9, 10)
 				}
+				hovered := b.Hovered()
+				pressed := b.Pressed()
+				selected := row.Selected() && row.ListFocused()
+
+				rowBg := ui.Transparent
+				rowBorder := ui.Transparent
+				if black {
+					if current || selected {
+						rowBorder = t.Focus
+					} else if hovered {
+						rowBorder = t.TextMuted
+					}
+				} else {
+					switch {
+					case current:
+						alpha := float32(.09)
+						if t.Dark {
+							alpha = .13
+						}
+						if hovered {
+							alpha += .04
+						}
+						rowBg = t.Accent.Alpha(alpha)
+					case pressed:
+						rowBg = t.SurfacePressed.Alpha(.85)
+					case selected:
+						rowBg = t.SurfaceHover.Alpha(.9)
+					case hovered:
+						rowBg = t.SurfaceHover.Alpha(.72)
+					}
+				}
+				if !reduced {
+					rowBg = b.AnimateColor("row-bg", rowBg, rowHoverAnim)
+				}
+				b.Background(rowBg)
+				if rowBorder.A > 0 {
+					b.Border(1, rowBorder)
+				}
 				if current {
-					b.Current(ui.CurrentLocation).Background(t.Accent.Alpha(.08))
+					b.Current(ui.CurrentLocation)
+					marker := chapterInk
+					b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						h := min(float32(16), max(float32(12), r.H-20))
+						p.Fill(ui.Rect{X: r.X + 3, Y: r.Y + (r.H-h)/2, W: 2.5, H: h}, marker, 1.25)
+					})
 				}
 				b.Busy(e.ID == o.PendingID && o.PendingID != "").OnClick(func() {
 					s.cursor = row.Index
@@ -166,27 +218,31 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				})
 				b.Children(func() {
 					if o.Numbered {
-						sourceRow(row.Context, e, query, t)
+						sourceRow(row.Context, e, query, current, chapterInk, t)
 						return
 					}
 					ui.Column(row.Context).FillWidth().MinWidth(0).Gap(5).Children(func() {
 						ui.Row(row.Context).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 							if e.Kind == Chapter {
-								ui.Box(row.Context).Size(4, 4).Radius(1).Background(t.Accent).Shrink(0)
+								ui.Box(row.Context).Size(5, 5).Radius(1.5).Background(chapterInk).Shrink(0)
 							}
-							highlight(row.Context, e.Meta, query, t.Accent.Alpha(.16)).FontSize(10).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-							if current {
-								ui.Box(row.Context).Size(4, 4).Radius(2).Background(t.Accent).Shrink(0)
-							}
+							highlight(row.Context, e.Meta, query, matchHighlightColor(t)).FontSize(10).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 						})
-						highlight(row.Context, excerpt(e.Label, query), query, t.Accent.Alpha(.16)).FontSize(13).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
-						highlight(row.Context, excerpt(e.Detail, query), query, t.Accent.Alpha(.16)).FontSize(11).TextColor(t.TextMuted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+						highlight(row.Context, excerpt(e.Label, query), query, matchHighlightColor(t)).FontSize(13).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+						highlight(row.Context, excerpt(e.Detail, query), query, matchHighlightColor(t)).FontSize(11).TextColor(t.TextMuted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
 					})
 				})
 			})
 		})
 	})
 	return root
+}
+
+func matchHighlightColor(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return t.Focus.Alpha(.26)
+	}
+	return t.Accent.Alpha(.20)
 }
 
 func queryRound(query string) (int, bool) {
@@ -215,31 +271,50 @@ func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState) {
 	}})
 }
 
-func sourceRow(c *ui.Context, e Entry, query string, t *ui.Theme) {
-	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+func sourceRow(c *ui.Context, e Entry, query string, current bool, chapterInk ui.Color, t *ui.Theme) {
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 		number := "—"
 		if e.Round > 0 {
 			number = strconv.Itoa(e.Round)
 		}
-		ui.Text(c, number).Font("monospace").FontSize(11).TextColor(t.TextMuted).Width(24).Shrink(0)
-		ink := t.Text
+		numColor := t.TextMuted
+		numWeight := 400
 		if e.Kind == Chapter {
-			ui.Box(c).Size(4, 4).Radius(1).Background(t.Accent).Shrink(0)
-			ink = t.Accent
-			if t.Dark {
-				ink = t.Focus
+			numColor = t.TextMuted.Alpha(.62)
+		}
+		if current {
+			numColor = t.Text.Alpha(.82)
+			numWeight = 600
+			if e.Kind == Chapter {
+				numColor = chapterInk
+			}
+		}
+		ui.Text(c, number).Font("monospace").FontSize(11).FontWeight(numWeight).TextColor(numColor).TextAlign(ui.End).Width(16).Padding(3, 0, 0, 0).Shrink(0)
+		ink := t.Text
+		weight := 400
+		if current {
+			weight = 500
+		}
+		if e.Kind == Chapter {
+			ui.Box(c).Size(5, 5).Radius(1.5).Background(chapterInk).Margin(6.5, 0, 0, 0).Shrink(0)
+			ink = chapterInk
+			if current {
+				weight = 600
 			}
 		}
 		if e.Reverted {
 			ink = t.TextMuted
+			weight = 400
 		}
 		source := e.Label
 		if query != "" && !strings.Contains(strings.ToLower(e.Label), query) && strings.Contains(strings.ToLower(e.Detail), query) {
 			source = e.Detail
 		}
-		highlight(c, excerpt(source, query), query, t.Accent.Alpha(.24)).FontSize(13).TextColor(ink).LineHeight(1.5).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
+		highlight(c, excerpt(source, query), query, matchHighlightColor(t)).FontSize(13).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
 		if e.Reverted {
-			ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(10).TextColor(t.TextMuted).SingleLine().Shrink(0)
+			ui.Box(c).Padding(1, 5).Margin(2, 0, 0, 0).Radius(4).Background(t.SurfaceHover.Alpha(.85)).Shrink(0).Children(func() {
+				ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(10).TextColor(t.TextMuted).SingleLine()
+			})
 		}
 	})
 }
