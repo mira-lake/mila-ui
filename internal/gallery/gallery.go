@@ -68,6 +68,7 @@ type State struct {
 	Last                    string
 	Scroll                  []ui.ScrollState
 	sidebarForms            *sidebarDemo
+	projectNavigation       projectNavigationExamples
 	ButtonFamily            buttonFamilyDemo
 	SendButtons             sendButtonFamily
 	PixelButtons            pixelButtonFamily

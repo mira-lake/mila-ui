@@ -16,14 +16,14 @@ func BenchmarkProjectNavigation(b *testing.B) {
 			name = "detail"
 		}
 		b.Run(name, func(b *testing.B) {
-			d := newSidebarForm(projectNavigationFormIndex)
+			d := newProjectNavigationForm()
 			s := New()
 			b.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/project-session-navigation")
 			view := func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
-				renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+				d.render(c, false)
 			}
 			w, h := 352, 540
 			if host {
@@ -56,7 +56,7 @@ func TestProjectNavigationIdleBuilds(t *testing.T) {
 		t.Fatalf("running marks rebuilt host: %d -> %d", before, builds)
 	}
 	t.Logf("visible running marks: %d additional builds over 2s", builds-before)
-	d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
+	d := s.projectNavigation.detail
 	for id, o := range d.Observations {
 		o.ReduceMotion = true
 		d.Observations[id] = o

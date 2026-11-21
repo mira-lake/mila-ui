@@ -14,7 +14,7 @@ func TestProjectNavigationArchiveMotionContinuity(t *testing.T) {
 	for _, showAll := range []bool{false, true} {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("all=%t/dark=%t", showAll, dark), func(t *testing.T) {
-				d := newSidebarForm(projectNavigationFormIndex)
+				d := newProjectNavigationForm()
 				d.ShowAll["project-studio"] = showAll
 				for id, observation := range d.Observations {
 					observation.ReduceMotion = true // Isolate finite list motion from the status painter.
@@ -22,7 +22,7 @@ func TestProjectNavigationArchiveMotionContinuity(t *testing.T) {
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(dark))
-					renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+					d.render(c, false)
 				}, 352, 540)
 				tt.Advance(300 * time.Millisecond)
 				bounds := func(label string) ui.Rect {
@@ -84,8 +84,8 @@ func TestProjectNavigationArchiveMotionContinuity(t *testing.T) {
 }
 
 func TestProjectNavigationArchiveReducedMotionSettles(t *testing.T) {
-	d := newSidebarForm(projectNavigationFormIndex)
-	tt := ui.NewTesterWith(func(c *ui.Context) { renderSidebarForm(c, projectNavigationFormIndex, &d, false) }, 352, 540,
+	d := newProjectNavigationForm()
+	tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c, false) }, 352, 540,
 		ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	label := d.ItemLabels["conversation-review"]
 	r, ok := tt.Find(label)

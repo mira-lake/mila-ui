@@ -229,6 +229,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	}
 	if index := sidebarIndex(e.ID); index >= 0 {
+		if index == projectNavigationFormIndex {
+			projectNavigationExample(&s.projectNavigation.preview).render(c, true)
+			return
+		}
 		renderSidebarForm(c, index, &s.sidebarExamples().Previews[index], true)
 		return
 	}

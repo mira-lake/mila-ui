@@ -19,7 +19,7 @@ import (
 
 func TestProjectNavigationMatchesModelSelectorProviderIcons(t *testing.T) {
 	providers := composerToolbarExecutionProviders("en")
-	d := newSidebarForm(projectNavigationFormIndex)
+	d := newProjectNavigationForm()
 	for _, project := range d.Nodes {
 		for _, conversation := range project.Children {
 			providerID := "codex"
@@ -35,7 +35,7 @@ func TestProjectNavigationMatchesModelSelectorProviderIcons(t *testing.T) {
 			}
 		}
 	}
-	code := sidebarFormCode(projectNavigationFormIndex, &d, "en")
+	code := sidebarFormCode(projectNavigationFormIndex, &d.sidebarForm, "en")
 	if strings.Contains(code, "brands.Codex()") || !strings.Contains(code, "brands.OpenAI()") {
 		t.Fatal("copied usage does not use the OpenAI glyph for Codex")
 	}
@@ -45,13 +45,13 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 	for _, width := range []int{280, 352} {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d/dark=%t", width, dark), func(t *testing.T) {
-				d := newSidebarForm(projectNavigationFormIndex)
+				d := newProjectNavigationForm()
 				var idleText, offlineText string
 				tt := ui.NewTesterWith(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(dark))
 					idleText = status.SessionStatusText(c, status.SessionIdle)
 					offlineText = status.SessionStatusText(c, status.SessionOffline)
-					renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+					d.render(c, false)
 				}, width, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				label := d.ItemLabels["conversation-tests"]
 				row, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+idleText)
@@ -103,12 +103,12 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 func TestProjectNavigationTailRevealsAndArchivesOriginalRow(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		t.Run(fmt.Sprint(direction), func(t *testing.T) {
-			d := newSidebarForm(projectNavigationFormIndex)
+			d := newProjectNavigationForm()
 			const id = "conversation-review"
 			var statusLabel string
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				statusLabel = status.SessionStatusText(c, status.SessionWaiting)
-				renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+				d.render(c, false)
 			}, 280, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.SetDirection(direction)
@@ -146,9 +146,9 @@ func TestProjectNavigationTailRevealsAndArchivesOriginalRow(t *testing.T) {
 }
 
 func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
-	d := newSidebarForm(projectNavigationFormIndex)
+	d := newProjectNavigationForm()
 	visible := true
-	d.localize(projectNavigationFormIndex, "zh-Hans")
+	d.localize("zh-Hans")
 	d.ShowAll["project-studio"] = true
 	for i := 0; i < 24; i++ {
 		id, label := fmt.Sprintf("live-%d", i), fmt.Sprintf("会话 %02d", i)
@@ -158,7 +158,7 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 	}
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		if visible {
-			renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+			d.render(c, false)
 		}
 	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Scroll(180, 250, 0, 520)
@@ -197,38 +197,87 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 	}
 }
 
-func TestProjectNavigationModuleDetailRoundTripRetainsSeparateOwners(t *testing.T) {
+func TestProjectNavigationFixturesFollowGalleryRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		route    string
+		sessions [3]int // Detail, module, card.
+	}{
+		{"#components/Button-01", [3]int{}},
+		{"#components/Sidebar-01", [3]int{}},
+		{"#components/Sidebar-08", [3]int{}},
+		{"#components/ProjectNavigation-01", [3]int{8, 0, 0}},
+		{"#components/module/projects-sessions", [3]int{0, 8, 0}},
+		{"#components?q=ProjectNavigation-01", [3]int{0, 0, 8}},
+	} {
+		t.Run(tc.route, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation(tc.route)
+			tt := ui.NewTester(s.View, 1280, 900)
+			if s.BrowserLocation() != tc.route {
+				t.Fatalf("opened %s, want %s", s.BrowserLocation(), tc.route)
+			}
+			project := s.projectNavigation
+			var got [3]int
+			for i, form := range []*projectNavigationForm{project.detail, project.module, project.preview} {
+				if form == nil {
+					continue
+				}
+				for _, node := range form.Nodes {
+					got[i] += len(node.Children)
+				}
+				if tc.sessions[i] == 0 {
+					t.Fatalf("unused project presentation %d initialized", i)
+				}
+			}
+			t.Logf("project conversations [detail module card] = %v", got)
+			if got != tc.sessions {
+				t.Fatalf("want %v", tc.sessions)
+			}
+			if got != [3]int{} && (!tt.HasText("studio-app") || s.sidebarForms != nil) {
+				t.Fatal("project route did not render independently of the ordinary sidebar examples")
+			}
+		})
+	}
+}
+
+func TestProjectNavigationPresentationsRetainSeparateOwners(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
-	tt := ui.NewTester(s.View, 1440, 1000)
-	detail := &s.sidebarExamples().Forms[projectNavigationFormIndex]
-	detail.Selected = "conversation-review"
+	tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, projectNavigationText("en", "conversation-review"))
+	mustClick(t, tt, galleryText("en", "projectNavigationmore", map[string]any{"count": 2}))
+	s.RestoreBrowserLocation("#components/module/projects-sessions")
 	tt.Frame()
-	entry, ok := LookupCatalogCode("ProjectNavigation-01")
-	if !ok {
-		t.Fatal("project navigation missing")
+	mustClick(t, tt, projectNavigationText("en", "conversation-notes"))
+
+	s.RestoreBrowserLocation("#components?q=ProjectNavigation-01")
+	tt.Frame()
+	mustClick(t, tt, "studio-app")
+	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+	tt.Frame()
+	detail, module, preview := s.projectNavigation.detail, s.projectNavigation.module, s.projectNavigation.preview
+	if detail.Selected != "conversation-review" || module.Selected != "conversation-notes" || preview.Selected != "conversation-spacing" {
+		t.Fatalf("selected IDs after return: detail=%q module=%q card=%q", detail.Selected, module.Selected, preview.Selected)
 	}
-	moduleRoute := "#components/module/" + browserModuleSlug(browserModuleKey(entry.NavigationGroup, entry.NavigationModule))
-	for range 3 {
-		s.RestoreBrowserLocation(moduleRoute)
-		tt.Frame()
-		module := &s.sidebarExamples().Modules[projectNavigationFormIndex]
-		module.Selected = "conversation-notes"
-		tt.Frame()
-		s.RestoreBrowserLocation("#components/ProjectNavigation-01")
-		tt.Frame()
-		if detail.Selected != "conversation-review" || module.Selected != "conversation-notes" {
-			t.Fatal("module/detail navigation replaced or shared caller-owned state")
-		}
+	if !detail.Nodes[0].Expanded || !module.Nodes[0].Expanded || preview.Nodes[0].Expanded ||
+		!detail.ShowAll["project-studio"] || module.ShowAll["project-studio"] || preview.ShowAll["project-studio"] ||
+		!tt.HasText(projectNavigationText("en", "less")) {
+		t.Fatal("returning to the detail lost or shared the project disclosure or conversation window")
+	}
+	if module.Observations["conversation-notes"].Unread || !detail.Observations["conversation-notes"].Unread || !preview.Observations["conversation-notes"].Unread {
+		t.Fatal("module read receipt escaped its presentation")
 	}
 }
 
 func TestProjectNavigationArchiveCurrentReturnsHomeAfterAcceptance(t *testing.T) {
-	d := newSidebarForm(projectNavigationFormIndex)
+	d := newProjectNavigationForm()
 	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+		d.render(c, false)
 	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	label := d.ItemLabels["conversation-spacing"]
 	r, ok := tt.Find(label)
@@ -260,12 +309,12 @@ func TestProjectNavigationArchiveCurrentReturnsHomeAfterAcceptance(t *testing.T)
 }
 
 func TestProjectNavigationAcceptedArchiveSurvivesFolding(t *testing.T) {
-	d := newSidebarForm(projectNavigationFormIndex)
+	d := newProjectNavigationForm()
 	const id = "conversation-review"
 	var waitLabel string
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		waitLabel = status.SessionStatusText(c, status.SessionWaiting)
-		renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+		d.render(c, false)
 	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	label := d.ItemLabels[id]
 	r, ok := tt.Find(label)
@@ -303,7 +352,7 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 			tt := ui.NewTesterWith(s.View, width, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
+			d := s.projectNavigation.detail
 			if !tt.HasText("studio-app") || !tt.HasText("侧栏留白与层级") {
 				t.Fatal("project/conversation composition is absent")
 			}
@@ -332,7 +381,7 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 			if err := tt.Click("撤销归档 · 设计记录与整理"); err != nil {
 				t.Fatal(err)
 			}
-			if s.sidebarExamples().Previews[projectNavigationFormIndex].Last != "" {
+			if s.projectNavigation.preview != nil {
 				t.Fatal("detail actions leaked into the card preview")
 			}
 			original := d.Observations["conversation-guide"]
@@ -408,7 +457,7 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 	tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
+	d := s.projectNavigation.detail
 	initialCount := len(d.Nodes[0].Children)
 	reveal := func() {
 		t.Helper()
@@ -512,7 +561,7 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 			tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
+			d := s.projectNavigation.detail
 			title := "侧栏留白与层级"
 			row, ok := tt.AccessByRole(ui.RoleTreeItem, title+" · 正在执行 · 有未读回复")
 			if !ok {
@@ -597,7 +646,7 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 	tt := ui.NewTesterWith(s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
+	d := s.projectNavigation.detail
 	exact := func(label string) bool { _, ok := tt.Find(label); return ok }
 	more := galleryText("zh-Hans", "projectNavigationmore", map[string]any{"count": 2})
 	if len(d.Nodes[0].Children) != 7 || !exact(more) || exact("整理组件文档") || exact("滚动与性能复核") {
@@ -689,7 +738,7 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation("#components/ProjectNavigation-01")
-				d := &s.sidebarExamples().Forms[projectNavigationFormIndex]
+				d := projectNavigationExample(&s.projectNavigation.detail)
 				// Freeze the status painter while testing the finite list transitions.
 				for id, o := range d.Observations {
 					o.ReduceMotion = true

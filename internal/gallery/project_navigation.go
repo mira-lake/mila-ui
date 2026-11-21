@@ -1,24 +1,25 @@
 package gallery
 
 import (
-	"fmt"
-	"sort"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
-	projectNavigationFormIndex   = 8
+	projectNavigationID          = "project-session-navigation"
+	projectNavigationFormIndex   = len(ordinarySidebarIDs)
 	projectNavigationRowHeight   = 34
 	projectNavigationGroupGap    = 6
 	projectNavigationActionWidth = 28
@@ -28,6 +29,138 @@ var projectNavigationArchiveTransition = ui.ElementTransition{
 	Duration: 200 * time.Millisecond, ExitDuration: 100 * time.Millisecond,
 	Position: true, Colors: true,
 	Enter: &ui.Motion{}, Exit: &ui.Motion{},
+}
+
+type projectNavigationExamples struct {
+	detail, module, preview *projectNavigationForm
+}
+
+type projectNavigationForm struct {
+	sidebarForm
+	Archives           map[string]*button.UndoButtonState
+	Archived           map[string]bool
+	ShowAll            map[string]bool
+	Observations       map[string]status.SessionStatusOptions
+	RowMenus           map[string]*menu.ActionMenuState
+	ItemLabels         map[string]string
+	ArchiveReflowUntil time.Time
+}
+
+func newProjectNavigationSidebar() sidebarForm {
+	return sidebarForm{Nodes: projectNavigationNodes(), Selected: "conversation-spacing", WithIcons: true}
+}
+
+func newProjectNavigationForm() projectNavigationForm {
+	return projectNavigationForm{
+		sidebarForm:  newProjectNavigationSidebar(),
+		Observations: projectNavigationObservations(),
+		RowMenus:     make(map[string]*menu.ActionMenuState),
+		Archives:     make(map[string]*button.UndoButtonState),
+		Archived:     make(map[string]bool),
+		ShowAll:      make(map[string]bool),
+	}
+}
+
+func projectNavigationExample(slot **projectNavigationForm) *projectNavigationForm {
+	if *slot == nil {
+		form := newProjectNavigationForm()
+		*slot = &form
+	}
+	return *slot
+}
+
+func localizeProjectNavigation(nodes []sidebar.SidebarNode, language string) map[string]string {
+	labels := make(map[string]string)
+	for i := range nodes {
+		project := &nodes[i]
+		project.Label = projectNavigationText(language, project.ID)
+		labels[project.ID] = project.Label
+		for j := range project.Children {
+			session := &project.Children[j]
+			session.Label = projectNavigationText(language, session.ID)
+			labels[session.ID] = session.Label
+		}
+	}
+	return labels
+}
+
+func (d *projectNavigationForm) localize(language string) {
+	language = exampleLocale([]string{language})
+	if d.language != language {
+		d.ItemLabels = localizeProjectNavigation(d.Nodes, language)
+		d.language = language
+	}
+}
+
+func (d *projectNavigationForm) render(c *ui.Context, compact bool) {
+	d.localize(c.Locale())
+	for i := range d.Nodes {
+		d.Nodes[i].Children = slices.DeleteFunc(d.Nodes[i].Children, func(n sidebar.SidebarNode) bool {
+			if !d.Archived[n.ID] {
+				return false
+			}
+			// Keep a mounted success face until its feedback settles. A
+			// disclosure or route change can unmount and reset the button.
+			state := d.Archives[n.ID]
+			return state.Phase() != button.UndoSucceeded || state.Settled()
+		})
+		for j := range d.Nodes[i].Children {
+			n := &d.Nodes[i].Children[j]
+			n.IconColor = ui.Transparent
+			o := d.Observations[n.ID]
+			if status.SessionHasUnread(o.Tone, o.Unread) {
+				n.IconColor = status.SessionUnreadColor(c.Theme())
+			}
+		}
+	}
+
+	nodes, moreBadges := d.projectNavigationWindow(c)
+	o := sidebar.SidebarOptions{
+		Label:      sidebarFormLabel(projectNavigationFormIndex, c.Locale()),
+		TreeGuides: true, HideDisclosure: true, AnimateChanges: true, NeutralSelection: true,
+		SelectedID: d.Selected, Disabled: d.Disabled, OnSelect: d.selectNode,
+		GuideRowHeight: projectNavigationRowHeight, Scroll: &d.Scroll,
+		Trailing: func(c *ui.Context, id string, row ui.Element) {
+			d.projectNavigationTrailing(c, id, row, moreBadges[id])
+		},
+	}
+	if !compact {
+		o.ContentPadding = [4]float32{18, 16, 18, 16}
+	}
+	renderSidebarPane(c, nodes, o, projectNavigationFormIndex, compact)
+}
+
+func (s *State) projectNavigationSections() []documentSection {
+	slot := &s.projectNavigation.detail
+	if s.Browser.ModuleStageOnly {
+		slot = &s.projectNavigation.module
+	}
+	return []documentSection{
+		{ID: "usage", Title: navCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
+			d := projectNavigationExample(slot)
+			var feedback func()
+			if d.Last != "" {
+				feedback = func() {
+					ui.Text(c, projectNavigationFeedback(c.Locale(), d.Last)).FontSize(theme.FontCaption).Role(ui.RoleStatus)
+				}
+			}
+			s.documentExample(c, documentExampleOptions{
+				ID: "usage", Label: navCopy(c.Locale(), "Usage"),
+				Code:    sidebarFormCode(projectNavigationFormIndex, &d.sidebarForm, c.Locale()),
+				Preview: func() { d.render(c, false) },
+				Settings: func() {
+					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+						c.Key("disabled")
+						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: navCopy(c.Locale(), "Disabled")})
+						c.Key("reset-project-navigation")
+						button.Button(c, holdCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() { *d = newProjectNavigationForm() })
+					})
+				},
+				Feedback: feedback,
+			})
+		}},
+		s.sidebarAPISection(),
+	}
 }
 
 func projectNavigationNodes() []sidebar.SidebarNode {
@@ -93,7 +226,7 @@ func projectNavigationFeedback(language, event string) string {
 	return projectNavigationText(language, action) + " · " + projectNavigationText(language, id)
 }
 
-func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element, moreBadge badge.BadgeOptions) {
+func (d *projectNavigationForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element, moreBadge badge.BadgeOptions) {
 	if remaining := d.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
 		row.Transition(projectNavigationArchiveTransition)
 		c.After(remaining)
@@ -216,145 +349,4 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		ObjectID: id, Title: label, ContextOnly: true, TriggerLabel: projectNavigationText(c.Locale(), "actions") + " · " + label,
 		Actions: actions,
 	}, row)
-}
-
-// The copied form keeps observations, menu states and labels with its caller.
-// Pointer actions and context menus dispatch the original row ID independently.
-func projectNavigationStateCode(d *sidebarForm) string {
-	var b strings.Builder
-	b.WriteString("    model.Observations = map[string]status.SessionStatusOptions{\n")
-	for _, item := range []struct {
-		id, tone string
-		unread   bool
-	}{
-		{"conversation-spacing", "SessionRunning", true}, {"conversation-review", "SessionWaiting", false},
-		{"conversation-notes", "SessionIdle", true}, {"conversation-guide", "SessionOffline", false},
-		{"conversation-tests", "SessionIdle", false}, {"conversation-release", "SessionIdle", false},
-		{"conversation-docs", "SessionWaiting", true}, {"conversation-performance", "SessionRunning", false},
-	} {
-		fmt.Fprintf(&b, "        %q: {Tone: status.%s, Unread: %t},\n", item.id, item.tone, item.unread)
-	}
-	b.WriteString("    }\n    model.RowMenus = map[string]*menu.ActionMenuState{}\n    model.Archives = map[string]*button.UndoButtonState{}\n    model.Archived = map[string]bool{}\n    model.ShowAll = map[string]bool{}\n    model.Labels = map[string]string{\n")
-	keys := make([]string, 0, len(d.ItemLabels))
-	for key := range d.ItemLabels {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		fmt.Fprintf(&b, "        %q: %q,\n", key, d.ItemLabels[key])
-	}
-	b.WriteString("    }\n")
-	return b.String()
-}
-
-func projectNavigationTrailingCode(language string) string {
-	code := `archiveTransition := ui.ElementTransition{
-    Duration: 200*time.Millisecond, ExitDuration: 100*time.Millisecond,
-    Position: true, Colors: true,
-    Enter: &ui.Motion{}, Exit: &ui.Motion{},
-}
-buildTrailing := func(c *ui.Context, id string, row ui.Element) {
-    if remaining := model.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
-        row.Transition(archiveTransition)
-        c.After(remaining)
-    }
-    if strings.HasPrefix(id, "project-more:") {
-        row.Margin(4, 0, 0, 0)
-        moreBadge := moreBadges[id]
-        if moreBadge.Count > 0 { row.Label(moreBadge.Label).Tooltip(moreBadge.Label) }
-        ui.Box(c).Width(28).Height(28).Center().Shrink(0).Children(func() {
-            if moreBadge.Count > 0 {
-                moreBadge.Decorative = true
-                moreBadge.Disabled = row.IsDisabled()
-                badge.Badge(c, moreBadge)
-            }
-        })
-        return
-    }
-    label := model.Labels[id]
-    observation := model.Observations[id]
-    conversation := true
-    for i, project := range model.Nodes {
-        if project.ID == id {
-            conversation = false
-            if i > 0 { row.Margin(PROJECT_GROUP_GAP, 0, 0, 0) }
-            break
-        }
-    }
-    primary := NEW_LABEL
-    if conversation {
-        // Opening the current row must still request a read; OnSelect deduplicates navigation.
-        // The host confirms readiness and updates the original observation only after acceptance.
-        row.OnClick(func() { confirmOriginalRead(id) })
-        primary = ARCHIVE_LABEL
-        rowLabel := label + " · " + status.SessionStatusText(c, observation.Tone)
-        if status.SessionHasUnread(observation.Tone, observation.Unread) { rowLabel += " · " + UNREAD_LABEL }
-        row.Label(rowLabel)
-    }
-    var archiveState *button.UndoButtonState
-    if conversation {
-        if model.Archives[id] == nil { model.Archives[id] = new(button.UndoButtonState) }
-        archiveState = model.Archives[id]
-    }
-    ui.Box(c).Size(28, 28).Shrink(0).Center().Children(func() {
-        var dotEl ui.Element
-        if conversation && observation.Tone != status.SessionOffline {
-            c.Key("observation")
-            dotEl = status.SessionStatusDot(c, observation)
-        }
-        var actionEl ui.Element
-        active := false
-        c.Key("primary-action")
-        if conversation {
-            archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-                Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
-                UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
-                // The host delivers this receipt on the UI thread.
-                OnCommit: func(ticket uint64) {
-                    requestArchive(id, ticket, func(err error) {
-                        if !archiveState.Complete(ticket, err) || err != nil { return }
-                        model.Archived[id] = true
-                        if selectedID == id { selectedID = ""; requestHome() }
-                    })
-                },
-            })
-            if archiveState.Phase() == button.UndoIdle { archive.Label(primary + " · " + label) }
-            active = archiveState.Phase() != button.UndoIdle
-            actionEl = sidebar.StyleRowAction(row, archive, active)
-        } else {
-            actionEl = sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { requestOriginalObject(id, "new") })
-        }
-        actionEl.Absolute().Top(0).Left(0).Right(0).Bottom(0)
-        if dotEl.Valid() && (active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible()) {
-            dotEl.Opacity(0).IgnoreInput(true)
-        }
-    })
-    if model.Archived[id] { row.IgnoreInput(true).AccessDisabled(true) }
-    if conversation && archiveState.Settled() {
-        if !c.Preferences().ReduceMotion {
-            model.ArchiveReflowUntil = c.Now().Add(archiveTransition.Duration)
-            row.Transition(archiveTransition)
-        }
-        // Remove and refill together, using one native fade and reflow.
-        c.After(time.Nanosecond)
-    }
-    if model.RowMenus[id] == nil { model.RowMenus[id] = new(menu.ActionMenuState) }
-    actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, LeadingIcon: icons.Pencil(), Invoke: func(original string) { requestOriginalObject(original, "rename") }}}
-    if !conversation { actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), Invoke: func(original string) { requestOriginalObject(original, "new") }}) }
-    c.Key("object-menu")
-    menu.ActionMenu(c, model.RowMenus[id], menu.ActionMenuOptions{
-        ObjectID: id, Title: label, ContextOnly: true, TriggerLabel: ACTIONS_LABEL + " · " + label,
-        Actions: actions,
-    }, row)
-}
-
-`
-	return strings.NewReplacer("PROJECT_GROUP_GAP", strconv.Itoa(projectNavigationGroupGap),
-		"NEW_LABEL", strconv.Quote(projectNavigationText(language, "new")),
-		"ARCHIVE_LABEL", strconv.Quote(projectNavigationText(language, "archive")),
-		"UNDO_LABEL", strconv.Quote(projectNavigationText(language, "undo")),
-		"ARCHIVED_LABEL", strconv.Quote(projectNavigationText(language, "archived")),
-		"RENAME_LABEL", strconv.Quote(projectNavigationText(language, "rename")),
-		"UNREAD_LABEL", strconv.Quote(projectNavigationText(language, "unread")),
-		"ACTIONS_LABEL", strconv.Quote(projectNavigationText(language, "actions"))).Replace(code)
 }

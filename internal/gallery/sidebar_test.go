@@ -85,8 +85,12 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
 			tt := ui.NewTester(s.View, width, 1000)
-			d := &s.sidebarExamples().Forms[index]
-
+			var d *sidebarForm
+			if index == projectNavigationFormIndex {
+				d = &s.projectNavigation.detail.sidebarForm
+			} else {
+				d = &s.sidebarExamples().Forms[index]
+			}
 			if d.Nodes[0].Label == "" {
 				t.Fatal("empty default labels")
 			}
