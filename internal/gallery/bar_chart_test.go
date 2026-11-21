@@ -53,15 +53,32 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 				if dir != "" {
 					captureBar(t, tt, dir, fmt.Sprintf("bar-%02d-%s-%d", index+1, mode, width))
 				}
-				if index == 1 || index == 4 || index == 6 {
+				if index >= 1 && index <= 4 || index == 6 {
 					r := plot.Bounds
 					tt.ClickAt(r.X+8, r.Y+r.H*.6)
-					tt.Key(0, ui.KeyEnd)
+					fixture := barFixture(index, 0, false, false, false, "zh-Hans")
+					selected := len(fixture.Categories) - 1
+					if index == 2 || index == 3 {
+						selected = len(fixture.Categories) / 2
+						tt.Key(0, ui.KeyHome)
+						for range selected {
+							tt.Key(0, ui.KeyRight)
+						}
+					} else {
+						tt.Key(0, ui.KeyEnd)
+					}
 					tt.Advance(400 * time.Millisecond)
 					d := &s.BarCharts.Forms[index]
-					before := d.Chart.SelectedID()
-					if before == "" {
-						t.Fatal("keyboard selection missing")
+					id := fixture.Categories[selected].ID
+					if d.Chart.SelectedID() != id {
+						t.Fatalf("form %d keyboard selection=%q, want %q", index+1, d.Chart.SelectedID(), id)
+					}
+					if index == 2 || index == 3 {
+						for _, series := range fixture.Series {
+							if !hasGalleryReadoutPair(tt, series.Label, fmt.Sprintf("%.1f", series.Values[selected])) {
+								t.Fatalf("form %d missing reading for %q: %v", index+1, series.Label, tt.Texts())
+							}
+						}
 					}
 					if dir != "" {
 						captureBar(t, tt, dir, fmt.Sprintf("shared-%02d-%s-%d", index+1, mode, width))
@@ -72,7 +89,7 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 					d.Reversed = true
 					tt.Frame()
 					tt.Advance(400 * time.Millisecond)
-					if d.Chart.SelectedID() != before {
+					if d.Chart.SelectedID() != id {
 						t.Fatal("reordering changed original selection")
 					}
 				}

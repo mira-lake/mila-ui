@@ -171,18 +171,30 @@ func TestBarChartTransitionsSettleAndActivationCanReplaceData(t *testing.T) {
 }
 
 func BenchmarkBarChartGrouped(b *testing.B) {
+	benchmarkBarChart(b, chart.BarGrouped)
+}
+
+func BenchmarkBarChartStacked(b *testing.B) {
+	benchmarkBarChart(b, chart.BarStacked)
+}
+
+func benchmarkBarChart(b *testing.B, mode chart.BarChartMode) {
 	var s chart.BarChartState
 	data := chart.BarChartSnapshot{Series: []chart.BarChartSeries{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}, {ID: "c", Label: "C"}}}
 	for i := range 12 {
 		data.Categories = append(data.Categories, chart.BarChartCategory{ID: fmt.Sprint(i), Label: fmt.Sprint(i)})
 		for k := range data.Series {
-			data.Series[k].Values = append(data.Series[k].Values, float64(i+k+1))
+			v := float64(i + k + 1)
+			if mode == chart.BarStacked && k == 1 {
+				v = -v
+			}
+			data.Series[k].Values = append(data.Series[k].Values, v)
 		}
 	}
 	if err := s.Replace(data); err != nil {
 		b.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { chart.BarChart(c, &s, chart.BarChartOptions{ReduceMotion: true}) }, 800, 400)
+	tt := ui.NewTester(func(c *ui.Context) { chart.BarChart(c, &s, chart.BarChartOptions{Mode: mode, ReduceMotion: true}) }, 800, 400)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {

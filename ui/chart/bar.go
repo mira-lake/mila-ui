@@ -133,7 +133,8 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			}
 		}
 		c.Key("plot")
-		chart.Plot(c, axis, func(area ui.Element) {
+		dockReadout := false
+		plot := chart.Plot(c, axis, func(area ui.Element) {
 			area.Key("bar-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled).Clip()
 			reading := func(i int) string {
 				text := barReading(c, s, g, i, format, o.Unit)
@@ -186,29 +187,6 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					visible++
 				}
 			}
-			// Precompute outermost stacked segment index per category for directional outer caps.
-			var topPos, botNeg []int
-			if o.Mode != BarGrouped {
-				topPos = make([]int, len(s.data.Points))
-				botNeg = make([]int, len(s.data.Points))
-				for i := range s.data.Points {
-					topPos[i], botNeg[i] = -1, -1
-					for k, series := range s.data.Series {
-						if s.hidden[series.ID] {
-							continue
-						}
-						lo, hi := g.low[k][i], g.high[k][i]
-						if !lineFinite(lo) || !lineFinite(hi) || hi == lo {
-							continue
-						}
-						if series.Values[i] > 0 {
-							topPos[i] = k
-						} else if series.Values[i] < 0 {
-							botNeg[i] = k
-						}
-					}
-				}
-			}
 			slot := 0
 			for k, series := range s.data.Series {
 				if s.hidden[series.ID] {
@@ -249,8 +227,8 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					mark := chart.Rect(c, x, y).Background(color).Label(p.Label + ", " + series.Label + ": " + format(series.Values[i]))
 					const barRadius = float32(4)
 					if series.Values[i] != 0 {
-						roundPos := o.Mode == BarGrouped || (topPos != nil && topPos[i] == k)
-						roundNeg := o.Mode == BarGrouped || (botNeg != nil && botNeg[i] == k)
+						roundPos := o.Mode == BarGrouped || state.stackEnds[i].positive == k+1
+						roundNeg := o.Mode == BarGrouped || state.stackEnds[i].negative == k+1
 						if series.Values[i] > 0 && roundPos {
 							if o.Horizontal {
 								mark.Radius(0, barRadius, barRadius, 0)
@@ -302,33 +280,19 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				}
 			}
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
-				plotW := area.Bounds().W
-				width := chartReadoutWidth(plotW)
-				var x, y float32 = .5, .96
-				var hAlign, vAlign ui.Align = ui.Center, ui.Start
-				if o.Horizontal {
-					x, hAlign = .98, ui.End
-					if xs[s.selected] < .5 {
-						y, vAlign = .04, ui.End
-					}
-				} else {
-					cat := band.Band(s.selected)
-					refX := cat.Hi
-					if xs[s.selected] >= .50 {
-						refX = cat.Lo
-					}
-					x, hAlign = chartReadoutAnchorX(plotW, refX, width)
-				}
-				c.Key("shared-readout")
-				chart.Anchor(c, x, y, hAlign, vAlign, func() {
-					barReadout(c, s, g, s.selected, format, width, func() {
-						if target, ok := state.targets[s.SelectedID()]; ok {
-							chartReadoutRow(c, t.Warning, barTargetLabel(c, target), format(target.Value), true, false)
-						}
-					})
-				}).IgnoreInput(true).ZIndex(2)
+				dockReadout = !barFloatingReadout(c, area, band.Band(s.selected), o.Horizontal, state, g, format)
 			}
 		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 14, 6, 4).GapX(10).GapY(8)
+		if dockReadout {
+			width := plot.LayoutBounds().W
+			if width == 0 {
+				width, _ = c.Size()
+			}
+			c.Key("docked-bar-readout")
+			ui.Box(c).FillWidth().AlignItems(ui.Center).IgnoreInput(true).Children(func() {
+				barReadout(c, state, g, s.selected, format, min(width, chartReadoutWidth(width)))
+			})
+		}
 		visible, known := false, false
 		for _, series := range s.data.Series {
 			if s.hidden[series.ID] {
@@ -346,6 +310,12 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			ui.Text(c, i18n.Text(c, "lineAllHidden", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
 		} else if !known {
 			ui.Text(c, i18n.Text(c, "lineAllMissing", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
+		} else if !o.Disabled {
+			help := "lineInspectHelp"
+			if o.Horizontal {
+				help = "barInspectVerticalHelp"
+			}
+			ui.Text(c, i18n.Text(c, help, nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 		}
 	})
 	if before != s.SelectedID() && o.OnInspect != nil {
