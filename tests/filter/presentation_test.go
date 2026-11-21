@@ -2,6 +2,7 @@ package filter_test
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -113,5 +114,77 @@ func TestInvalidConditionIDDiagnosticsAreLocalized(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestDateDiagnosticsAreLocalized(t *testing.T) {
+	const validationMessage = "Use YYYY-MM-DD"
+	fs := []filter.Field{{
+		ID: "due", Label: "Due date", Kind: filter.Date,
+		Operators: []filter.Operator{{ID: "is"}},
+	}}
+	for _, tc := range []struct {
+		name, text string
+		valid      bool
+	}{
+		{name: "civil-date", text: "2024-02-29", valid: true},
+		{name: "malformed", text: "bad-date"},
+		{name: "impossible", text: "2026-02-29"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := []filter.Condition{{ID: "c1", Field: "due", Operator: "is", Text: tc.text}}
+			var want []filter.Problem
+			english, chinese := "", ""
+			if !tc.valid {
+				want = []filter.Problem{{Index: 0, Message: validationMessage}}
+				english, chinese = "Use YYYY-MM-DD", "请输入 YYYY-MM-DD 日期"
+			}
+			got := filter.Validate(fs, values)
+			if !slices.Equal(got, want) {
+				t.Fatalf("Validate = %+v, want %+v", got, want)
+			}
+			t.Logf("Validate = %+v", got)
+			checkDiagnostic(t, fs, values, "Due date", tc.text, english, chinese)
+		})
+	}
+}
+
+func TestDuplicateFieldDiagnosticTakesPrecedence(t *testing.T) {
+	fs := fields()
+	values := []filter.Condition{
+		{ID: "shared", Field: "project", Operator: "eq", Values: []string{"p1"}},
+		{ID: "shared", Field: "project", Operator: "gone", Values: []string{"p3"}},
+	}
+	const english = "Multiple conditions for one field"
+	want := []filter.Problem{{Index: 1, Message: english}}
+	if got := filter.Validate(fs, values); !slices.Equal(got, want) {
+		t.Fatalf("Validate = %+v, want %+v", got, want)
+	}
+	checkDiagnostic(t, fs, values, "Project", "中文项目", english, "同一字段存在多个条件")
+}
+
+func checkDiagnostic(t *testing.T, fs []filter.Field, values []filter.Condition, label, summary, english, chinese string) {
+	t.Helper()
+	var state filter.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fs, filter.Options{
+			Labels:   filter.Labels{Remove: "Remove"},
+			OnChange: func([]filter.Condition) { t.Fatal("rendering emitted a condition change") },
+		})
+	}, 760, 600)
+	for _, locale := range []struct{ tag, message string }{{"en", english}, {"zh-Hans", chinese}} {
+		tt.SetLocale(locale.tag)
+		tt.Frame()
+		name := "Remove " + label + ": " + summary
+		want := label + " · " + summary
+		if locale.message != "" {
+			want = locale.message + ": " + want
+		}
+		remove := access(t, tt, ui.RoleButton, name)
+		got := strings.TrimPrefix(remove.Description, name+"\n")
+		if got != want {
+			t.Fatalf("%s description = %q, want %q", locale.tag, got, want)
+		}
+		t.Logf("%s description = %q", locale.tag, got)
 	}
 }

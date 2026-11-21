@@ -54,6 +54,10 @@ func labels(c *ui.Context, l Labels) Labels {
 	return l
 }
 
+func localizedIssue(c *ui.Context, issue *conditionIssue) string {
+	return i18n.Text(c, issue.localeKey, nil)
+}
+
 type conditionKey struct {
 	ID         string
 	Occurrence int
@@ -112,10 +116,10 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	} else {
 		root.AlignItems(ui.Center)
 	}
-	problems := make([]string, len(conditions))
-	for _, p := range Validate(fields, conditions) {
-		problems[p.Index] = p.Message
-	}
+	problems := make([]*conditionIssue, len(conditions))
+	validateConditions(fields, conditions, func(index int, issue *conditionIssue) {
+		problems[index] = issue
+	})
 	var add, focusRemove ui.Element
 	var cascadeMenu ui.MenuParts
 	root.Children(func() {
@@ -142,17 +146,19 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					f.Label = v.Field
 				}
 				description := f.Label + " · " + valueSummary(f, v, "")
-				value := valueSummary(f, v, i18n.Text(c, "filterValue unavailable", nil))
-				if problem := problems[i]; problem != "" {
-					description = i18n.Text(c, "filter"+problem, nil) + ": " + description
+				value := valueSummary(f, v, localizedIssue(c, issueUnavailableValue))
+				problem := problems[i]
+				invalid := problem != nil
+				if invalid {
+					description = localizedIssue(c, problem) + ": " + description
 				}
-				hasLeadingGlyph := problems[i] != "" || f.Icon != nil
+				hasLeadingGlyph := invalid || f.Icon != nil
 				padStart := float32(10)
 				if hasLeadingGlyph {
 					padStart = 8
 				}
 				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(filterControlHeight).AlignItems(ui.Center).Gap(5).Padding(2, 4).PaddingStart(padStart).Radius(filterChipRadius).Border(1, pal.chipBorder).Background(pal.chipBg).Tooltip(description)
-				if problems[i] == "" {
+				if !invalid {
 					if pal.light {
 						chip.Shadow(0, 1, 2, 0, pal.chipShadow)
 					} else if pal.dark {
@@ -162,13 +168,13 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				if !c.Preferences().ReduceMotion {
 					chip.Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, Position: true, Enter: &ui.Motion{Opacity: 0, Collapse: true}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
 				}
-				if problems[i] != "" {
+				if invalid {
 					chip.Background(pal.chipDangerBg).BorderColor(pal.chipDangerBorder)
 				} else if chip.Hovered() && !o.Disabled {
 					chip.BorderColor(pal.chipHoverBorder)
 				}
 				chip.Children(func() {
-					if problems[i] != "" {
+					if invalid {
 						ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(t.Danger).Shrink(0).AccessHidden(true)
 					} else if f.Icon != nil {
 						ui.Icon(c, f.Icon).Size(13, 13).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
@@ -294,7 +300,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			cascadingPopup(c, pal, cascadeMenu, root, narrow, conditions, fields, o, l, func(f Field, id string) {
 				if next, ok := s.selectValue(conditions, f, id); ok {
 					current, _ := fieldCondition(next, f.ID)
-					emit(next, f.Label+": "+valueSummary(f, current, i18n.Text(c, "filterValue unavailable", nil)))
+					emit(next, f.Label+": "+valueSummary(f, current, localizedIssue(c, issueUnavailableValue)))
 				}
 			})
 		}
@@ -519,7 +525,7 @@ func fieldHint(c *ui.Context, f Field, conditions []Condition) (string, bool) {
 		return i18n.Text(c, "filterDifferentOperator", nil), true
 	}
 	if n == 1 {
-		return valueSummary(f, v, i18n.Text(c, "filterValue unavailable", nil)), false
+		return valueSummary(f, v, localizedIssue(c, issueUnavailableValue)), false
 	}
 	return "", false
 }
