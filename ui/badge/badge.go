@@ -99,8 +99,8 @@ const (
 //     (99 when Max == 0, uncapped when Max < 0).
 //   - Presence != PresenceNone supplies a dot when there is no text or count.
 //
-// When Color is non-zero (Color.A > 0), its opaque RGB fill overrides Tone and
-// selects light or dark foreground ink automatically for WCAG contrast.
+// When Color.A > 0, Color seeds a solid tone in place of Tone or Presence,
+// with automatically matched foreground ink for WCAG contrast.
 type BadgeOptions struct {
 	Count        int
 	Max          int
@@ -232,115 +232,47 @@ func AccessibleSummary(c *ui.Context, o BadgeOptions) string {
 	return ""
 }
 
-func badgeContrastInk(fill ui.Color) ui.Color {
-	lum := theme.RelativeLuminance(fill)
-	darkInk := ui.Hex("#111110")
-	darkLum := theme.RelativeLuminance(darkInk)
-	if (lum+.05)/(darkLum+.05) >= 1.05/(lum+.05) {
-		return darkInk
+func badgeTone(tok theme.Tokens, accent ui.Color, o BadgeOptions) theme.Tone {
+	if o.Color.A != 0 {
+		return theme.ToneFromSeed(o.Color, tok.Mode, tok.HighContrast)
 	}
-	return ui.RGB(255, 255, 255)
-}
-
-type badgeResolvedColors struct {
-	bg, fg    ui.Color
-	innerRing ui.Color
-}
-
-func resolveBadgeColors(c *ui.Context, o BadgeOptions) badgeResolvedColors {
-	t := c.Theme()
-	p := theme.Colors(t.Dark)
-
-	var out badgeResolvedColors
-	switch {
-	case o.Color.A != 0:
-		fill := o.Color.Alpha(1)
-		out = badgeResolvedColors{bg: fill, fg: badgeContrastInk(fill)}
-
-	case o.Presence != PresenceNone:
+	if o.Presence != PresenceNone {
 		switch o.Presence {
 		case PresenceOnline:
-			fill := ui.Hex("#269952")
-			if t.Dark {
-				fill = ui.Hex("#45c06f")
-			}
-			out = badgeResolvedColors{bg: fill, fg: badgeContrastInk(fill)}
+			return tok.Status.Success
 		case PresenceOffline:
-			fill := ui.Hex("#8e8a80")
-			ring := ui.Hex("#6d6a62")
-			if t.Dark {
-				fill = ui.Hex("#78756d")
-				ring = ui.Hex("#9c988e")
-			}
-			out = badgeResolvedColors{bg: fill, fg: ui.Hex("#ffffff"), innerRing: ring}
+			return tok.Status.Neutral
 		case PresenceBusy:
-			fill := ui.Hex("#c2780c")
-			if t.Dark {
-				fill = ui.Hex("#e09f3e")
-			}
-			out = badgeResolvedColors{bg: fill, fg: badgeContrastInk(fill)}
+			return tok.Status.Warning
 		case PresenceDegraded:
-			fill := p.Brand
-			if t.Dark {
-				fill = ui.Hex("#d97757")
-			}
-			out = badgeResolvedColors{bg: fill, fg: badgeContrastInk(fill)}
+			return tok.Accent.Brand
 		case PresenceError:
-			fill := ui.Hex("#c23b47")
-			if t.Dark {
-				fill = ui.Hex("#e5484d")
-			}
-			out = badgeResolvedColors{bg: fill, fg: ui.Hex("#ffffff")}
+			return tok.Status.Danger
+		default:
+			return theme.Tone{}
 		}
-
+	}
+	switch o.Tone {
+	case BadgeBrand:
+		return tok.Accent.Brand
+	case BadgeAccent:
+		if accent.A != 0 {
+			return theme.ToneFromSeed(accent, tok.Mode, tok.HighContrast)
+		}
+		return tok.Status.Info
+	case BadgeSuccess:
+		return tok.Status.Success
+	case BadgeWarning:
+		return tok.Status.Warning
+	case BadgeNeutral:
+		return tok.Status.Neutral
 	default:
-		switch o.Tone {
-		case BadgeBrand:
-			fill := p.Brand
-			if t.Dark {
-				fill = ui.Hex("#c45a3b")
-			}
-			out = badgeResolvedColors{bg: fill, fg: ui.Hex("#ffffff")}
-		case BadgeAccent:
-			out = badgeResolvedColors{bg: t.Accent, fg: t.AccentText}
-		case BadgeSuccess:
-			fill := ui.Hex("#2c704b")
-			if t.Dark {
-				fill = ui.Hex("#2e7d52")
-			}
-			out = badgeResolvedColors{bg: fill, fg: ui.Hex("#ffffff")}
-		case BadgeWarning:
-			fill := ui.Hex("#9c5f00")
-			if t.Dark {
-				fill = ui.Hex("#a66705")
-			}
-			out = badgeResolvedColors{bg: fill, fg: ui.Hex("#ffffff")}
-		case BadgeNeutral:
-			fill := ui.Hex("#6f6c64")
-			if t.Dark {
-				fill = ui.Hex("#5b5953")
-			}
-			out = badgeResolvedColors{bg: fill, fg: ui.Hex("#ffffff")}
-		default: // BadgeDanger
-			fill := p.DestructiveFill
-			if t.Dark {
-				fill = ui.Hex("#d6424e")
-			}
-			out = badgeResolvedColors{bg: fill, fg: p.OnDestructive}
-		}
+		return tok.Status.Danger
 	}
-
-	if o.Disabled {
-		out.bg = theme.ScaleAlpha(out.bg, .48)
-		out.fg = theme.ScaleAlpha(out.fg, .65)
-		out.innerRing = theme.ScaleAlpha(out.innerRing, .48)
-	}
-	return out
 }
 
-func renderBadgeIndicator(c *ui.Context, o BadgeOptions, text string, cutout ui.Color, ringWidth float32) ui.Element {
-	colors := resolveBadgeColors(c, o)
-
+func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o BadgeOptions, text string, cutout ui.Color, ringWidth float32) ui.Element {
+	tone := badgeTone(tok, c.Theme().Accent, o)
 	if text == "" {
 		dotD := float32(8)
 		if o.Size == BadgeSmall {
@@ -349,17 +281,29 @@ func renderBadgeIndicator(c *ui.Context, o BadgeOptions, text string, cutout ui.
 			dotD = 10
 		}
 		total := dotD + 2*ringWidth
-		dot := ui.Box(c).Size(total, total).Shrink(0).Radius(999).Background(colors.bg)
+		bg, innerRing := tone.Mark, ui.Transparent
+		if o.Color.A != 0 {
+			bg = tone.Fill
+		}
+		if o.Presence == PresenceOffline && o.Color.A == 0 {
+			innerRing = tone.Border
+		}
+		if o.Disabled {
+			bg = tok.Disabled.Border
+			if innerRing.A != 0 {
+				innerRing = tok.Disabled.Text
+			}
+		}
+		dot := ui.Box(c).Size(total, total).Shrink(0).Radius(theme.RadiusPill).Background(bg)
 		if ringWidth > 0 && cutout.A != 0 {
 			dot.Border(ringWidth, cutout)
 		}
-		if colors.innerRing.A != 0 {
+		if innerRing.A != 0 {
 			inset := ringWidth + 0.5
-			innerTone := colors.innerRing
 			dot.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				if r.W > 2*inset && r.H > 2*inset {
 					inner := ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}
-					p.Stroke(inner, innerTone.Alpha(.55), 999, 1)
+					p.Stroke(inner, innerRing, theme.RadiusPill, theme.BorderWidthBase)
 				}
 			})
 		}
@@ -373,6 +317,10 @@ func renderBadgeIndicator(c *ui.Context, o BadgeOptions, text string, cutout ui.
 		return dot
 	}
 
+	bg, fg := tone.Fill, tone.OnFill
+	if o.Disabled {
+		bg, fg = tok.Disabled.Surface, tok.Text.Muted
+	}
 	pillH := float32(18)
 	fontSize := float32(11)
 	padX := float32(5)
@@ -389,7 +337,7 @@ func renderBadgeIndicator(c *ui.Context, o BadgeOptions, text string, cutout ui.
 	// Absolute corner overlays need an explicit intrinsic width, including the cutout ring.
 	pill := ui.Row(c).Width(max(totalH, textWidth+2*padX+2*ringWidth)).Height(totalH).Shrink(0).
 		Padding(0, padX).Center().
-		Radius(999).Background(colors.bg)
+		Radius(theme.RadiusPill).Background(bg)
 	if ringWidth > 0 && cutout.A != 0 {
 		pill.Border(ringWidth, cutout)
 	}
@@ -400,7 +348,7 @@ func renderBadgeIndicator(c *ui.Context, o BadgeOptions, text string, cutout ui.
 	}
 	pill.Children(func() {
 		lbl := ui.Text(c, text).FontSize(fontSize).FontWeight(600).LineHeight(1).
-			TextColor(colors.fg).SingleLine().Shrink(0)
+			TextColor(fg).SingleLine().Shrink(0)
 		if o.Decorative || o.Label != "" {
 			lbl.AccessHidden(true)
 		}
@@ -419,7 +367,7 @@ func Badge(c *ui.Context, o BadgeOptions) ui.Element {
 	if o.CutoutColor.A != 0 && !o.NoCutout {
 		ring = 1.5
 	}
-	return renderBadgeIndicator(c, o, BadgeDisplayText(o), o.CutoutColor, ring)
+	return renderBadgeIndicator(c, theme.TokensFor(c.Theme()), o, BadgeDisplayText(o), o.CutoutColor, ring)
 }
 
 // StatusBadge renders an inline status dot paired with a text label (for
@@ -427,8 +375,7 @@ func Badge(c *ui.Context, o BadgeOptions) ui.Element {
 // and its inferred status, leaving the row label. Decorative hides the entire
 // row from assistive technology.
 func StatusBadge(c *ui.Context, label string, o BadgeOptions) ui.Element {
-	t := c.Theme()
-	p := theme.Colors(t.Dark)
+	tok := theme.TokensFor(c.Theme())
 	dotOpts := o
 	dotOpts.Decorative = true
 
@@ -450,14 +397,14 @@ func StatusBadge(c *ui.Context, label string, o BadgeOptions) ui.Element {
 			row.Label(acc)
 		}
 	}
-	fg := t.Text
+	fg := tok.Text.Primary
 	if o.Disabled {
-		fg = p.Muted
+		fg = tok.Text.Muted
 	}
 	row.Children(func() {
 		if !o.Invisible {
 			c.Key("dot")
-			renderBadgeIndicator(c, dotOpts, "", ui.Color{}, 0)
+			renderBadgeIndicator(c, tok, dotOpts, "", ui.Color{}, 0)
 		}
 		ui.Text(c, label).FontSize(theme.FontBody).TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 	})
@@ -518,9 +465,10 @@ func BadgeBox(c *ui.Context, o BadgeOptions, target func()) ui.Element {
 		// The outgoing glyph is paint-only while it scales away.
 		renderOpts.Decorative = renderOpts.Decorative || !visible
 
+		tok := theme.TokensFor(c.Theme())
 		cutout := renderOpts.CutoutColor
 		if cutout.A == 0 && !renderOpts.NoCutout {
-			cutout = c.Theme().Background
+			cutout = tok.Surface.Canvas
 		}
 		ringWidth := float32(0)
 		if !renderOpts.NoCutout && cutout.A != 0 {
@@ -544,7 +492,7 @@ func BadgeBox(c *ui.Context, o BadgeOptions, target func()) ui.Element {
 		onBottom := anchor == BadgeBottomEnd || anchor == BadgeBottomStart
 
 		c.Key(badgeBoxKey("indicator"))
-		ind := renderBadgeIndicator(c, renderOpts, last.text, cutout, ringWidth).Absolute().ZIndex(1).IgnoreInput(true)
+		ind := renderBadgeIndicator(c, tok, renderOpts, last.text, cutout, ringWidth).Absolute().ZIndex(1).IgnoreInput(true)
 		tx, ty := float32(-50), float32(-50)
 		if onRight {
 			ind.RightPercent(insetPct)
@@ -583,8 +531,7 @@ func avatarInitials(name string) string {
 // Invisible hides the presence indicator and its status from the accessible
 // name while keeping the avatar visible.
 func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
-	t := c.Theme()
-	p := theme.Colors(t.Dark)
+	tok := theme.TokensFor(c.Theme())
 
 	size := o.Size
 	if size <= 0 {
@@ -597,24 +544,24 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 		overlap = BadgeRectangular
 	}
 
-	bg := o.Background
+	bg, fg := o.Background, o.Foreground
 	if bg.A == 0 {
-		if t.Dark {
-			bg = ui.Hex("#3a3935")
-		} else {
-			bg = ui.Hex("#dcd8ce")
-		}
+		bg = tok.Surface.Base
 	}
-	fg := o.Foreground
 	if fg.A == 0 {
-		fg = t.Text
+		fg = tok.Text.Primary
 		if o.Background.A != 0 {
-			fg = badgeContrastInk(bg)
+			face := theme.Composite(bg, tok.Surface.Canvas)
+			fg = theme.ToneFromSeed(face, tok.Mode, tok.HighContrast).OnFill
+			// The supplied avatar background stays intact even if the recipe
+			// had to darken its solid fill near the contrast crossover.
+			if theme.ContrastRatio(fg, face) < theme.ContrastNormalText {
+				fg = theme.ToneFromSeed(fg, tok.Mode, tok.HighContrast).OnFill
+			}
 		}
 	}
 	if o.Disabled {
-		bg = theme.ScaleAlpha(bg, .55)
-		fg = p.Muted
+		bg, fg = tok.Disabled.Surface, tok.Text.Muted
 	}
 
 	badgeSize := BadgeMedium
@@ -637,8 +584,8 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 
 	box := BadgeBox(c, bo, func() {
 		host := ui.Box(c).Size(size, size).Radius(radius).Clip().Shrink(0).Center().Background(bg)
-		if o.Shape == AvatarTile {
-			host.Border(1, t.Border.Alpha(.75))
+		if o.Shape == AvatarTile || (tok.Mode == theme.AppearanceBlack && o.Background.A == 0) {
+			host.Border(theme.BorderWidthBase, tok.Border.Base)
 		}
 		host.AccessHidden(true)
 		host.Children(func() {

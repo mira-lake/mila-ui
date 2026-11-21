@@ -2,6 +2,8 @@ package status_test
 
 import (
 	"bytes"
+	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -216,4 +218,41 @@ func BenchmarkStatusIndicatorHiddenCompletion(b *testing.B) {
 		tt.Advance(200 * time.Millisecond)
 	}
 	b.ReportMetric(float64(builds)/float64(b.N), "builds/op")
+}
+
+func TestStatusIndicatorSemanticMarkerAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(appearance)
+				var mark ui.Color
+				backdrop := tok.Surface.Canvas
+				if mode == theme.AppearanceBlack {
+					backdrop = tok.Surface.Pressed
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					_, _, mark = statusui.Presentation(c, statusui.StatusFailed)
+					ui.Row(c).Fill().Padding(8).Gap(4).Background(backdrop).Children(func() {
+						statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: statusui.StatusFailed, ReduceMotion: true}).Label("Failure")
+					})
+				}, 160, 54)
+				node, ok := tt.AccessByRole(ui.RoleStatus, "Failure")
+				if !ok {
+					t.Fatal("missing failed status")
+				}
+				bg := tt.Image().RGBAAt(int(node.Bounds.X)+12, int(node.Bounds.Y)+4)
+				if mode == theme.AppearanceBlack && bg != (color.RGBA{A: 255}) {
+					t.Errorf("OLED marker face = %v, want opaque black", bg)
+				}
+				if mark != tok.Status.Danger.Mark {
+					t.Errorf("danger ink = %v, want %v", mark, tok.Status.Danger.Mark)
+				}
+				if ratio := theme.ContrastRatio(mark, ui.RGB(bg.R, bg.G, bg.B)); ratio < theme.ContrastNonText {
+					t.Errorf("danger mark contrast = %.2f", ratio)
+				}
+			})
+		}
+	}
 }

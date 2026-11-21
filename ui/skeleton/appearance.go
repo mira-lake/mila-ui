@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const cycle = 1600 * time.Millisecond
@@ -23,11 +24,14 @@ type placeholderFrame struct {
 }
 
 func appearance(c *ui.Context, style Style) placeholderPaint {
-	t := c.Theme()
-	paint := placeholderPaint{base: t.Text.Alpha(.08), shine: t.Text.Alpha(.035), animation: style.Animation, rtl: c.Direction() == ui.RightToLeft}
-	if t.Dark {
-		paint.shine = t.Text.Alpha(.14)
+	tok := theme.TokensFor(c.Theme())
+	// Placeholder ink must remain visible on every resting surface,
+	// including OLED surfaces that all share the same black fill.
+	base, shine := tok.Border.Hairline, tok.Border.Subtle
+	if tok.Mode == theme.AppearanceLight {
+		base, shine = shine, base
 	}
+	paint := placeholderPaint{base: base, shine: shine, animation: style.Animation, rtl: c.Direction() == ui.RightToLeft}
 	if style.ReduceMotion || c.Preferences().ReduceMotion {
 		paint.animation = Static
 	}

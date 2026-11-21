@@ -24,23 +24,24 @@ const (
 // It does not disable other controls or clear drafts. Use Saving with
 // ButtonStyle.Busy on the corresponding action to block duplicate activation.
 func SaveFeedback(c *ui.Context, state SaveState, detail string) ui.Element {
-	label, color := i18n.Text(c, "saveUnchanged", nil), c.Theme().TextMuted
+	tok := theme.TokensFor(c.Theme())
+	label, color := i18n.Text(c, "saveUnchanged", nil), tok.Text.Muted
 	switch state {
 	case Unsaved:
 		label = i18n.Text(c, "saveUnsaved", nil)
 	case Saving:
 		label = i18n.Text(c, "saveSaving", nil)
 	case Confirmed:
-		label, color = i18n.Text(c, "saveConfirmed", nil), c.Theme().Success
+		label, color = i18n.Text(c, "saveConfirmed", nil), tok.Status.Success.Text
 	case SaveFailed:
-		label, color = i18n.Text(c, "saveFailed", nil), c.Theme().Danger
+		label, color = i18n.Text(c, "saveFailed", nil), tok.Status.Danger.Text
 	case SaveUnknown:
-		label, color = i18n.Text(c, "saveUnknown", nil), c.Theme().Warning
+		label, color = i18n.Text(c, "saveUnknown", nil), tok.Status.Warning.Text
 	}
 	return ui.Column(c).Gap(theme.SpaceMicro).Role(ui.RoleStatus).Label(label).Busy(state == Saving).Children(func() {
 		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(color)
 		if detail != "" {
-			ui.Text(c, detail).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(c.Theme().TextMuted)
+			ui.Text(c, detail).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(tok.Text.Muted)
 		}
 	})
 }

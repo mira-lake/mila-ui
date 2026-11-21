@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// IndicatorSize is the circular status marker diameter in device-independent pixels.
 const IndicatorSize float32 = 24
 
 // StatusState is a caller-supplied fact, not a selection or an execution command.
@@ -41,7 +42,8 @@ type StatusIndicatorOptions struct {
 // Use a stable Context key per task/window; retain no returned Element past this
 // build. This is a status, not a checkbox, button or numerical progress bar.
 func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
-	key, glyph, color := Presentation(c, o.State)
+	tok := theme.TokensFor(c.Theme())
+	key, glyph, tone := presentation(tok, o.State)
 	stateText := i18n.Text(c, key, nil)
 	text, name := stateText, stateText
 	if o.Label != "" {
@@ -53,17 +55,17 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 	row.Children(func() {
 		// The 24-DIP marker keeps every phase aligned with ordinary body text.
 		c.Key("marker")
-		marker := ui.Box(c).Size(IndicatorSize, IndicatorSize).Shrink(0).Radius(IndicatorSize / 2).Center().Background(color.Alpha(.14)).AccessHidden(true)
+		marker := ui.Box(c).Size(IndicatorSize, IndicatorSize).Shrink(0).Radius(IndicatorSize / 2).Center().Background(tone.Surface).AccessHidden(true)
 		if o.State == StatusRunning && !reduced {
 			marker.Jump("completion", 0)
 			marker.Children(func() {
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: color}).AccessHidden(true)
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: tone.Mark}).AccessHidden(true)
 			})
 		} else {
 			// A marker outside the last committed viewport shows its next
 			// phase immediately, including when retained under a hidden parent.
 			skipReveal := reduced || (o.State == StatusDone && !marker.InView())
-			Symbol(c, marker, o.State, glyph, "", color, theme.IconDefault, skipReveal)
+			Symbol(c, marker, o.State, glyph, "", tone.Mark, theme.IconDefault, skipReveal)
 		}
 		ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.6).MinWidth(0).Grow(1).AccessHidden(true)
 	})
@@ -73,22 +75,25 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 // Presentation returns the localization key, glyph and theme color for state.
 // Unrecognized states use the unknown presentation; no elements are built.
 func Presentation(c *ui.Context, state StatusState) (string, *ui.SVG, ui.Color) {
-	t := c.Theme()
-	key, glyph, color := "indicatorUnknown", icons.Minus(), t.TextMuted
+	key, glyph, tone := presentation(theme.TokensFor(c.Theme()), state)
+	return key, glyph, tone.Mark
+}
+
+func presentation(tok theme.Tokens, state StatusState) (string, *ui.SVG, theme.Tone) {
 	switch state {
 	case StatusPending:
-		key, glyph = "indicatorPending", icons.Clock()
+		return "indicatorPending", icons.Clock(), tok.Status.Neutral
 	case StatusRunning:
-		key, glyph, color = "indicatorRunning", icons.LoaderCircle(), t.Accent
-		if t.Dark {
-			color = t.Focus
-		}
+		tone := tok.Status.Info
+		tone.Mark = tok.Action.InlineText
+		return "indicatorRunning", icons.LoaderCircle(), tone
 	case StatusDone:
-		key, glyph, color = "indicatorDone", icons.Check(), t.Success
+		return "indicatorDone", icons.Check(), tok.Status.Success
 	case StatusFailed:
-		key, glyph, color = "indicatorFailed", icons.X(), t.Danger
+		return "indicatorFailed", icons.X(), tok.Status.Danger
+	default:
+		return "indicatorUnknown", icons.Minus(), tok.Status.Neutral
 	}
-	return key, glyph, color
 }
 
 // Symbol builds a decorative status glyph or text inside this build's marker.

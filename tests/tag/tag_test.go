@@ -2,7 +2,9 @@ package tag_test
 
 import (
 	"bytes"
+	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"math"
 	"testing"
@@ -403,50 +405,96 @@ func TestTagSpinStopsWhenDisabledByAncestor(t *testing.T) {
 	}
 }
 
-func TestTagSolidInkContrast(t *testing.T) {
+func TestTagInkContrastAcrossAppearances(t *testing.T) {
 	glyph, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M0 0H16V16H0Z"/></svg>`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
+	cases := []struct {
 		name string
 		tone tag.TagTone
-		fill ui.Color
+		seed ui.Color
 	}{
-		{name: "custom gray", fill: ui.Hex("#777777")},
-		{name: "warning", tone: tag.TagWarning},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Row(c).Padding(16).Children(func() {
-					tag.LinkTag(c, "Status", "/status", tag.LinkTagOptions{
-						Icon: glyph, Variant: tag.TagSolid, Tone: tc.tone, Color: tc.fill, ReduceMotion: true,
+		{name: "Neutral", tone: tag.TagNeutral},
+		{name: "Brand", tone: tag.TagBrand},
+		{name: "Processing", tone: tag.TagProcessing},
+		{name: "Success", tone: tag.TagSuccess},
+		{name: "Warning", tone: tag.TagWarning},
+		{name: "Danger", tone: tag.TagDanger},
+		{name: "Custom gray", seed: ui.Hex("#777777")},
+		{name: "Custom lime", seed: ui.Hex("#bef264").Alpha(.5)},
+	}
+	variants := []tag.TagVariant{tag.TagSubtle, tag.TagSolid, tag.TagOutline}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(appearance)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Column(c).Fill().Padding(8).Gap(4).Background(tok.Surface.Inset).Children(func() {
+						for _, tc := range cases {
+							ui.Row(c).Gap(4).Children(func() {
+								for _, variant := range variants {
+									name := fmt.Sprintf("%s %d", tc.name, variant)
+									link := func() {
+										tag.LinkTag(c, name, "/status", tag.LinkTagOptions{
+											Icon: glyph, Variant: variant, Tone: tc.tone, Color: tc.seed, ReduceMotion: true,
+										})
+									}
+									if mode == theme.AppearanceBlack && variant == tag.TagSubtle {
+										ui.Box(c).Background(tok.Surface.Pressed).Children(link)
+									} else {
+										link()
+									}
+								}
+							})
+						}
 					})
-				})
-			}, 150, 60)
-			link, ok := tt.AccessByRole(ui.RoleLink, "Status")
-			if !ok {
-				t.Fatal("missing Status link")
-			}
-			x, y := int(link.Bounds.X), int(link.Bounds.Y+link.Bounds.H/2)
-			assertContrast := func(state string) {
-				t.Helper()
-				img := tt.Image()
-				// Sample the opaque glyph and the fill in the gap before the label.
-				ink, fill := img.RGBAAt(x+12, y), img.RGBAAt(x+21, y)
-				a := theme.RelativeLuminance(ui.RGB(ink.R, ink.G, ink.B))
-				b := theme.RelativeLuminance(ui.RGB(fill.R, fill.G, fill.B))
-				if ratio := (max(a, b) + .05) / (min(a, b) + .05); ratio < 4.5 {
-					t.Errorf("%s contrast = %.2f, want >= 4.5 (ink=%v fill=%v)", state, ratio, ink, fill)
+				}, 450, 240)
+
+				for _, tc := range cases {
+					for _, variant := range variants {
+						name := fmt.Sprintf("%s %d", tc.name, variant)
+						link, ok := tt.AccessByRole(ui.RoleLink, name)
+						if !ok {
+							t.Fatalf("missing %s link", name)
+						}
+						x, y := int(link.Bounds.X), int(link.Bounds.Y+link.Bounds.H/2)
+						assertContrast := func(state string) color.RGBA {
+							t.Helper()
+							img := tt.Image()
+							// Sample the opaque glyph and the gap before the label.
+							ink, fill := img.RGBAAt(x+12, y), img.RGBAAt(x+21, y)
+							ratio := theme.ContrastRatio(ui.RGB(ink.R, ink.G, ink.B), ui.RGB(fill.R, fill.G, fill.B))
+							if ratio < theme.ContrastNormalText {
+								t.Errorf("%s %s contrast = %.2f, want AA (ink=%v fill=%v)", name, state, ratio, ink, fill)
+							}
+							return fill
+						}
+						tt.Move(0, 0)
+						rest := assertContrast("resting")
+						if mode == theme.AppearanceBlack && variant == tag.TagSubtle && rest != (color.RGBA{A: 255}) {
+							t.Errorf("%s rest = %v, want pure black", name, rest)
+						}
+						if tc.seed.A > 0 && variant == tag.TagSolid {
+							want := theme.ToneFromSeed(tc.seed, mode, hc).Fill
+							if rest != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
+								t.Errorf("%s rest = %v, want custom fill %v", name, rest, want)
+							}
+						}
+						tt.Move(float32(x+12), float32(y))
+						hover := assertContrast("hovered")
+						tt.Press(float32(x+12), float32(y))
+						pressed := assertContrast("pressed")
+						tt.Release(0, 0)
+						if rest == hover || hover == pressed {
+							t.Errorf("%s interaction lost its distinct faces: rest %v, hover %v, pressed %v", name, rest, hover, pressed)
+						}
+					}
 				}
-			}
-			assertContrast("resting")
-			tt.Move(float32(x+12), float32(y))
-			assertContrast("hovered")
-			tt.Press(float32(x+12), float32(y))
-			assertContrast("pressed")
-		})
+			})
+		}
 	}
 }
 
@@ -455,37 +503,39 @@ func TestDisabledTagInkContrast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, dark := range []bool{false, true} {
-		for _, form := range []string{"static", "link", "checkable"} {
-			checked := true
-			skin := theme.Theme(dark)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(skin)
-				ui.Row(c).Padding(16).Children(func() {
-					options := tag.TagOptions{Icon: glyph, Tone: tag.TagDanger, Variant: tag.TagSolid, Disabled: true}
-					switch form {
-					case "static":
-						tag.Tag(c, "Repository", options).Label("Tag under test")
-					case "link":
-						tag.LinkTag(c, "Repository", "/docs", tag.LinkTagOptions{
-							Icon: glyph, Tone: tag.TagProcessing, Disabled: true,
-						}).Label("Tag under test")
-					case "checkable":
-						tag.CheckableTag(c, &checked, "Repository", options).Label("Tag under test")
-					}
-				})
-			}, 170, 60)
-			bounds, ok := tt.Find("Tag under test")
-			if !ok {
-				t.Fatalf("%s: missing disabled tag", form)
-			}
-			x, y := int(bounds.X), int(bounds.Y+bounds.H/2)
-			img := tt.Image()
-			ink, fill := img.RGBAAt(x+12, y), img.RGBAAt(x+21, y)
-			a := theme.RelativeLuminance(ui.RGB(ink.R, ink.G, ink.B))
-			b := theme.RelativeLuminance(ui.RGB(fill.R, fill.G, fill.B))
-			if ratio := (max(a, b) + .05) / (min(a, b) + .05); ratio < 4.5 {
-				t.Errorf("%s dark=%t disabled ink contrast = %.2f, want >= 4.5 (ink=%v fill=%v)", form, dark, ratio, ink, fill)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			for _, form := range []string{"static", "link", "checkable"} {
+				checked := true
+				skin := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc}).Theme
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(skin)
+					ui.Row(c).Padding(16).Children(func() {
+						options := tag.TagOptions{Icon: glyph, Tone: tag.TagDanger, Variant: tag.TagSolid, Disabled: true}
+						switch form {
+						case "static":
+							tag.Tag(c, "Repository", options).Label("Tag under test")
+						case "link":
+							tag.LinkTag(c, "Repository", "/docs", tag.LinkTagOptions{
+								Icon: glyph, Tone: tag.TagProcessing, Disabled: true,
+							}).Label("Tag under test")
+						case "checkable":
+							tag.CheckableTag(c, &checked, "Repository", options).Label("Tag under test")
+						}
+					})
+				}, 170, 60)
+				bounds, ok := tt.Find("Tag under test")
+				if !ok {
+					t.Fatalf("%s: missing disabled tag", form)
+				}
+				x, y := int(bounds.X), int(bounds.Y+bounds.H/2)
+				img := tt.Image()
+				ink, fill := img.RGBAAt(x+12, y), img.RGBAAt(x+21, y)
+				a := theme.RelativeLuminance(ui.RGB(ink.R, ink.G, ink.B))
+				b := theme.RelativeLuminance(ui.RGB(fill.R, fill.G, fill.B))
+				if ratio := (max(a, b) + .05) / (min(a, b) + .05); ratio < 4.5 {
+					t.Errorf("%s %s high-contrast=%t disabled ink contrast = %.2f, want >= 4.5 (ink=%v fill=%v)", form, mode, hc, ratio, ink, fill)
+				}
 			}
 		}
 	}

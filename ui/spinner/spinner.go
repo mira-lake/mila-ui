@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Size selects the loading circle's diameter in device-independent pixels.
@@ -49,9 +50,14 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 	default:
 		diameter = float32(Medium)
 	}
+	tok := theme.TokensFor(c.Theme())
 	ink := o.Color
 	if ink == (ui.Color{}) {
-		ink = c.Theme().TextMuted
+		ink = tok.Text.Muted
+	}
+	track := tok.Border.Hairline
+	if o.HideTrack {
+		track = ui.Transparent
 	}
 	label := o.Label
 	if label == "" {
@@ -85,19 +91,19 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 				}
 				head += float64(now.UnixNano()%int64(period)) / float64(period) * 2 * math.Pi
 			}
-			paint(p, r, ink, head, !o.HideTrack)
+			paint(p, r, ink, track, head)
 		})
 }
 
-func paint(p *ui.Painter, r ui.Rect, ink ui.Color, head float64, track bool) {
+func paint(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64) {
 	diameter := min(r.W, r.H)
 	stroke := max(1.1, diameter*.075)
 	radius := float64((diameter - stroke*3.4) / 2)
 	cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
-	if track {
+	if track.A != 0 {
 		inset := stroke * 1.2
 		circle := ui.Rect{X: float32(cx) - diameter/2 + inset, Y: float32(cy) - diameter/2 + inset, W: diameter - 2*inset, H: diameter - 2*inset}
-		p.Stroke(circle, ink.Alpha(.12), circle.W/2, stroke)
+		p.Stroke(circle, track, circle.W/2, stroke)
 	}
 	coreWidth, outerWidth := stroke, stroke*3.4
 	if diameter == float32(XSmall) {

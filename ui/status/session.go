@@ -38,17 +38,6 @@ type SessionStatusOptions struct {
 	ReduceMotion bool
 }
 
-type sessionStatusPalette struct {
-	running, waiting, agents, unread, danger, neutral ui.Color
-}
-
-func sessionStatusColors(t *ui.Theme) sessionStatusPalette {
-	if t.Dark {
-		return sessionStatusPalette{ui.Hex("#75a9dd"), ui.Hex("#d6aa62"), ui.Hex("#ae93de"), ui.Hex("#79bc92"), ui.Hex("#e78d8b"), t.TextMuted}
-	}
-	return sessionStatusPalette{ui.Hex("#327bb4"), ui.Hex("#a97221"), ui.Hex("#8561bb"), ui.Hex("#377d53"), ui.Hex("#b73f3a"), t.TextMuted}
-}
-
 // SessionHasUnread reports unread content from either the independent unread
 // flag or the legacy SessionUnread tone; it does not mark the session as read.
 func SessionHasUnread(tone SessionTone, unread bool) bool { return unread || tone == SessionUnread }
@@ -93,17 +82,17 @@ func SessionStatusText(c *ui.Context, tone SessionTone) string {
 // SessionProgramTag identifies the actual program, independently of its status.
 // Green means unread replies; only a host-confirmed read clears unread.
 func SessionProgramTag(c *ui.Context, program string, unread bool) ui.Element {
-	color, fill := c.Theme().TextMuted, c.Theme().Border.Alpha(.18)
+	tok := theme.TokensFor(c.Theme())
+	tone := tok.Status.Neutral
 	label := program
 	if unread {
-		color = sessionStatusColors(c.Theme()).unread
-		fill = color.Alpha(.1)
+		tone = tok.Accent.Green
 		label = i18n.Text(c, "sessionProgramUnread", map[string]any{"program": program})
 	}
 	return ui.Row(c).Height(18).MinWidth(0).MaxWidth(80).Padding(0, theme.SpaceMicro).Radius(4).
-		AlignItems(ui.Center).Justify(ui.Center).Background(fill).Role(ui.RoleGroup).Label(label).Tooltip(label).
+		AlignItems(ui.Center).Justify(ui.Center).Background(tone.Surface).Role(ui.RoleGroup).Label(label).Tooltip(label).
 		Children(func() {
-			ui.Text(c, program).FontSize(theme.FontCaption).FontWeight(500).TextColor(color).SingleLine().Ellipsis("…").AccessHidden(true)
+			ui.Text(c, program).FontSize(theme.FontCaption).FontWeight(500).TextColor(tone.Text).SingleLine().Ellipsis("…").AccessHidden(true)
 		})
 }
 
@@ -122,19 +111,21 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	if SessionHasUnread(o.Tone, o.Unread) && (o.Label != "" || tone != SessionUnread) {
 		label = i18n.Text(c, "sessionWithUnread", map[string]any{"status": label})
 	}
-	pal := sessionStatusColors(c.Theme())
-	color := pal.neutral
+	tok := theme.TokensFor(c.Theme())
+	color := tok.Status.Neutral.Mark
 	switch tone {
+	case SessionIdle:
+		color = tok.Border.Control
 	case SessionRunning:
-		color = pal.running
+		color = tok.Status.Info.Mark
 	case SessionWaiting, SessionInterrupting:
-		color = pal.waiting
+		color = tok.Status.Warning.Mark
 	case SessionAgents:
-		color = pal.agents
+		color = tok.Accent.Purple.Mark
 	case SessionUnread:
-		color = pal.unread
+		color = tok.Accent.Green.Mark
 	case SessionError:
-		color = pal.danger
+		color = tok.Status.Danger.Mark
 	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	dot := ui.Box(c).Size(12, 14).Shrink(0).Role(ui.RoleStatus).Label(label).Tooltip(label)
@@ -148,7 +139,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			p.Stroke(box, color, 3.5, 1)
 			return
 		}
-		alpha := float32(1)
+		ink := color
 		if !reduced && (tone == SessionRunning || tone == SessionInterrupting) {
 			halo := ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}
 			clip := p.Visible()
@@ -162,22 +153,19 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			const period = 2200 * time.Millisecond
 			phase := float64(p.Now().UnixNano()%int64(period)) / float64(period)
 			wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
-			alpha = .72 + .28*wave
+			ink = color.Alpha(.72 + .28*wave)
 			p.Fill(halo, color.Alpha(.05+.13*wave), 5.5)
 			p.AnimationFrameRate(30)
 		}
 		if tone == SessionInterrupting {
-			p.Stroke(box, color.Alpha(alpha), 3.5, 1)
-			p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + 2, W: 3, H: 3}, color.Alpha(alpha), 1.5)
+			p.Stroke(box, ink, 3.5, 1)
+			p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + 2, W: 3, H: 3}, ink, 1.5)
 			return
 		}
-		if tone == SessionIdle {
-			alpha = .6
-		}
-		p.Fill(box, color.Alpha(alpha), 3.5)
+		p.Fill(box, ink, 3.5)
 	})
 	return dot
 }
 
 // SessionUnreadColor returns the theme-resolved unread indicator dot color.
-func SessionUnreadColor(t *ui.Theme) ui.Color { return sessionStatusColors(t).unread }
+func SessionUnreadColor(t *ui.Theme) ui.Color { return theme.TokensFor(t).Accent.Green.Mark }

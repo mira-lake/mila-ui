@@ -28,7 +28,8 @@ type TaskMarkerOptions struct {
 // accessible task/state text. A stable Context key preserves the done reveal.
 // Reduced motion slows the shared spinner and skips the completion transition.
 func TaskMarker(c *ui.Context, o TaskMarkerOptions) ui.Element {
-	ink := c.Theme().Text
+	tok := theme.TokensFor(c.Theme())
+	ink := tok.Text.Primary
 	marker := ui.Box(c).Size(TaskMarkerSize, TaskMarkerSize).Shrink(0).Radius(8).Center().AccessHidden(true)
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	previous := ui.Local(marker, "previous-status", func() StatusState { return o.State })
@@ -43,7 +44,7 @@ func TaskMarker(c *ui.Context, o TaskMarkerOptions) ui.Element {
 			progress = marker.AnimateTo("check", 1, ui.Animation{Duration: 180 * time.Millisecond})
 		}
 		marker.Background(ink)
-		paper := theme.OverlaySurfaceColor(c.Theme())
+		paper := tok.Surface.Overlay
 		if o.Icon != nil {
 			marker.Children(func() { ui.Icon(c, o.Icon).Size(12, 12).TextColor(paper) })
 		} else {
@@ -65,17 +66,17 @@ func TaskMarker(c *ui.Context, o TaskMarkerOptions) ui.Element {
 			spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: ink, ReduceMotion: reduced}).AccessHidden(true)
 		})
 	} else if o.State == StatusFailed {
-		marker.Background(c.Theme().Danger.Alpha(.12)).Children(func() {
-			ui.Icon(c, icons.X()).Size(12, 12).TextColor(c.Theme().Danger)
+		marker.Background(tok.Status.Danger.Surface).Children(func() {
+			ui.Icon(c, icons.X()).Size(12, 12).TextColor(tok.Status.Danger.Mark)
 		})
 	} else {
-		marker.Border(1.25, ink.Alpha(.3)).Children(func() {
+		marker.Border(1.25, tok.Border.Control).Children(func() {
 			if o.Icon != nil && o.State == StatusPending {
-				ui.Icon(c, o.Icon).Size(12, 12).TextColor(c.Theme().TextMuted)
+				ui.Icon(c, o.Icon).Size(12, 12).TextColor(tok.Text.Muted)
 			} else if o.Text != "" {
-				ui.Text(c, o.Text).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+				ui.Text(c, o.Text).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted)
 			} else if o.State != StatusPending {
-				ui.Icon(c, icons.Minus()).Size(10, 10).TextColor(c.Theme().TextMuted)
+				ui.Icon(c, icons.Minus()).Size(10, 10).TextColor(tok.Text.Muted)
 			}
 		})
 	}

@@ -2,6 +2,8 @@ package spinner_test
 
 import (
 	"bytes"
+	"fmt"
+	"image/color"
 	"testing"
 	"time"
 
@@ -180,5 +182,41 @@ func TestSpinnerTrackColorAndRedundantSemantics(t *testing.T) {
 	tt.Frame()
 	if bytes.Equal(first, tt.Image().Pix) {
 		t.Fatal("host color update did not reach the light")
+	}
+}
+
+func TestSpinnerTrackUsesAppearanceBorder(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(appearance)
+				o := spinner.Options{Size: spinner.XLarge, Label: "Loading", Color: ui.Hex("#bb3577")}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
+						spinner.Spinner(c, o)
+					})
+				}, 72, 72)
+				tt.SetWindowActive(false)
+				node, ok := tt.AccessByRole(ui.RoleProgress, "Loading")
+				if !ok {
+					t.Fatal("missing spinner")
+				}
+				// Sample the track to the right of the resting arc.
+				b := node.Bounds
+				x, y := int(b.X+b.W)-5, int(b.Y+b.H/2)
+				want := theme.Composite(tok.Border.Hairline, tok.Surface.Canvas)
+				if got := tt.Image().RGBAAt(x, y); got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
+					t.Errorf("track = %v, want %v", got, want)
+				}
+				o.HideTrack = true
+				tt.Frame()
+				canvas := tok.Surface.Canvas
+				if got := tt.Image().RGBAAt(x, y); got != (color.RGBA{R: canvas.R, G: canvas.G, B: canvas.B, A: 255}) {
+					t.Errorf("hidden track = %v, want canvas %v", got, canvas)
+				}
+			})
+		}
 	}
 }

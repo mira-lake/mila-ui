@@ -357,3 +357,43 @@ func TestShimmerSharesClockAndFollowsReadingDirection(t *testing.T) {
 	at(550)
 	check(early, late)
 }
+
+func TestSkeletonSemanticPaintAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(appearance)
+				for _, background := range []ui.Color{tok.Surface.Canvas, tok.Surface.Base, tok.Surface.Inset} {
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(appearance.Theme)
+						ui.Column(c).Fill().Padding(8).Background(background).Children(func() {
+							skeleton.Block(c, skeleton.BlockOptions{Height: 16, Style: skeleton.Style{Animation: skeleton.Pulse}})
+						})
+					}, 96, 40)
+					base, shine := tok.Border.Hairline, tok.Border.Subtle
+					if mode == theme.AppearanceLight {
+						base, shine = shine, base
+					}
+					check := func(phase int64, tone ui.Color) {
+						t.Helper()
+						const cycleMillis = 1600
+						delta := (cycleMillis + phase - tt.Now().UnixMilli()%cycleMillis) % cycleMillis
+						tt.Advance(time.Duration(delta) * time.Millisecond)
+						tt.Frame()
+						paint := theme.Composite(tone, background)
+						got := tt.Image().RGBAAt(48, 16)
+						// Software compositing can round each channel one step differently.
+						diff := max(math.Abs(float64(got.R)-float64(paint.R)),
+							math.Abs(float64(got.G)-float64(paint.G)), math.Abs(float64(got.B)-float64(paint.B)))
+						if diff > 1 || got == tt.Image().RGBAAt(48, 32) {
+							t.Errorf("phase %d on %v: placeholder paint = %v, want visible %v", phase, background, got, paint)
+						}
+					}
+					check(0, base)
+					check(800, shine)
+				}
+			})
+		}
+	}
+}

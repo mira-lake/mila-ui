@@ -2,6 +2,8 @@ package status_test
 
 import (
 	"bytes"
+	"fmt"
+	"image/color"
 	"testing"
 	"time"
 
@@ -178,5 +180,72 @@ func TestSessionStatusClippedMotionSettlesAndResumes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSessionStatusSemanticPaintAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(appearance)
+				cases := []struct {
+					session status.SessionTone
+					mark    ui.Color
+				}{
+					{status.SessionIdle, tok.Border.Control},
+					{status.SessionRunning, tok.Status.Info.Mark},
+					{status.SessionWaiting, tok.Status.Warning.Mark},
+					{status.SessionAgents, tok.Accent.Purple.Mark},
+					{status.SessionUnread, tok.Accent.Green.Mark},
+					{status.SessionError, tok.Status.Danger.Mark},
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Row(c).Fill().Padding(8).Gap(6).Background(tok.Surface.Canvas).Children(func() {
+						for _, tc := range cases {
+							status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tc.session, Label: string(tc.session), ReduceMotion: true})
+						}
+						status.SessionProgramTag(c, "Program", true).Label("Program tag")
+						ui.Box(c).Size(10, 18).Background(tok.Accent.Green.Surface).Label("Unread swatch")
+					})
+				}, 200, 48)
+				tt.SetLocale("en")
+				img := tt.Image()
+				for _, tc := range cases {
+					label := string(tc.session)
+					if tc.session == status.SessionUnread {
+						label += " · Unread replies"
+					}
+					node, ok := tt.AccessByRole(ui.RoleStatus, label)
+					if !ok {
+						t.Fatalf("missing %s status", tc.session)
+					}
+					b := node.Bounds
+					mark := tc.mark
+					if got := img.RGBAAt(int(b.X+b.W/2), int(b.Y+b.H/2)); got != (color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: 255}) {
+						t.Errorf("%s mark = %v, want %v", tc.session, got, mark)
+					}
+					if ratio := theme.ContrastRatio(mark, tok.Surface.Canvas); ratio < theme.ContrastNonText {
+						t.Errorf("%s mark contrast = %.2f", tc.session, ratio)
+					}
+				}
+				tag, ok := tt.Find("Program tag")
+				if !ok {
+					t.Fatal("missing unread program tag")
+				}
+				got := img.RGBAAt(int(tag.X)+2, int(tag.Y+tag.H/2))
+				swatch, ok := tt.Find("Unread swatch")
+				if !ok {
+					t.Fatal("missing unread swatch")
+				}
+				if want := img.RGBAAt(int(swatch.X)+2, int(swatch.Y+swatch.H/2)); got != want {
+					t.Errorf("unread tag face = %v, want %v", got, want)
+				}
+				if ratio := theme.ContrastRatio(tok.Accent.Green.Text, ui.RGB(got.R, got.G, got.B)); ratio < theme.ContrastNormalText {
+					t.Errorf("unread tag text contrast = %.2f", ratio)
+				}
+			})
+		}
 	}
 }

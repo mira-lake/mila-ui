@@ -1,6 +1,8 @@
 package badge_test
 
 import (
+	"fmt"
+	"image/color"
 	"math"
 	"strconv"
 	"testing"
@@ -15,25 +17,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
-
-func testLuminance(c ui.Color) float64 {
-	lin := func(v uint8) float64 {
-		s := float64(v) / 255
-		if s <= .04045 {
-			return s / 12.92
-		}
-		return math.Pow((s+.055)/1.055, 2.4)
-	}
-	return .2126*lin(c.R) + .7152*lin(c.G) + .0722*lin(c.B)
-}
-
-func testContrastRatio(a, b ui.Color) float64 {
-	la, lb := testLuminance(a), testLuminance(b)
-	if la < lb {
-		la, lb = lb, la
-	}
-	return (la + .05) / (lb + .05)
-}
 
 func TestBadgeCountOverflowAndZeroVisibility(t *testing.T) {
 	if got := badge.FormatBadgeCount(4, 0); got != "4" {
@@ -151,18 +134,7 @@ func TestBadgeVisibilityPreservesTargetGeometryAndSettles(t *testing.T) {
 	}
 }
 
-func TestBadgeDotCustomColorContrastAndPresence(t *testing.T) {
-	// Custom colors from Screenshot 6: sky blue (#93c5fd), leaf green (#68b86c), vivid red (#e5484d).
-	for _, hex := range []string{"#93c5fd", "#68b86c", "#dc3545", "#d8b4fe", "#1d4ed8"} {
-		fill := ui.Hex(hex)
-		darkInk := ui.Hex("#111110")
-		lightInk := ui.RGB(255, 255, 255)
-		best := max(testContrastRatio(fill, darkInk), testContrastRatio(fill, lightInk))
-		if best < 4.5 {
-			t.Fatalf("expected WCAG AA ink candidate for %s, got %.2f", hex, best)
-		}
-	}
-
+func TestBadgeDotAndPresenceAccessibility(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Padding(20).Gap(12).Children(func() {
@@ -602,5 +574,93 @@ func BenchmarkBadgeBoxRebuild(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		tt.Frame()
+	}
+}
+
+func TestBadgeSemanticPaintAcrossAppearances(t *testing.T) {
+	seed := ui.Hex("#777777").Alpha(.6)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				// Accent badges follow a live host override as well as explicit seeds.
+				appearance.Theme.Accent = ui.Hex("#a6de90")
+				tok := theme.TokensForAppearance(appearance)
+				cases := []struct {
+					label string
+					opts  badge.BadgeOptions
+					tone  theme.Tone
+				}{
+					{"Danger", badge.BadgeOptions{Tone: badge.BadgeDanger}, tok.Status.Danger},
+					{"Brand", badge.BadgeOptions{Tone: badge.BadgeBrand}, tok.Accent.Brand},
+					{"Accent", badge.BadgeOptions{Tone: badge.BadgeAccent}, theme.ToneFromSeed(appearance.Theme.Accent, mode, hc)},
+					{"Success", badge.BadgeOptions{Tone: badge.BadgeSuccess}, tok.Status.Success},
+					{"Warning", badge.BadgeOptions{Tone: badge.BadgeWarning}, tok.Status.Warning},
+					{"Neutral", badge.BadgeOptions{Tone: badge.BadgeNeutral}, tok.Status.Neutral},
+					{"Custom", badge.BadgeOptions{Tone: badge.BadgeWarning, Presence: badge.PresenceError, Color: seed}, theme.ToneFromSeed(seed, mode, hc)},
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					background := tok.Surface.Canvas
+					if mode == theme.AppearanceBlack {
+						background = tok.Surface.Pressed
+					}
+					ui.Column(c).Fill().Padding(8).Gap(4).Background(background).Children(func() {
+						ui.Row(c).Gap(4).Children(func() {
+							for _, tc := range cases {
+								o := tc.opts
+								o.Text, o.Label = "88", tc.label
+								badge.Badge(c, o)
+							}
+						})
+						badge.Badge(c, badge.BadgeOptions{Presence: badge.PresenceOnline, Label: "Online"})
+						badge.PresenceAvatar(c, badge.PresenceAvatarOptions{Name: "Runner"})
+					})
+				}, 320, 100)
+
+				img := tt.Image()
+				for _, tc := range cases {
+					bounds, ok := tt.Find(tc.label)
+					if !ok {
+						t.Fatalf("missing %s badge", tc.label)
+					}
+					x, y := int(bounds.X+bounds.W/2), int(bounds.Y)+2
+					got := img.RGBAAt(x, y)
+					want := color.RGBA{R: tc.tone.Fill.R, G: tc.tone.Fill.G, B: tc.tone.Fill.B, A: 255}
+					if got != want {
+						t.Errorf("%s fill = %v, want %v", tc.label, got, want)
+					}
+					if ratio := theme.ContrastRatio(tc.tone.OnFill, ui.RGB(got.R, got.G, got.B)); ratio < theme.ContrastNormalText {
+						t.Errorf("%s foreground contrast = %.2f", tc.label, ratio)
+					}
+				}
+				dot, ok := tt.Find("Online")
+				if !ok {
+					t.Fatal("missing online presence dot")
+				}
+				mark := tok.Status.Success.Mark
+				if got := img.RGBAAt(int(dot.X+dot.W/2), int(dot.Y+dot.H/2)); got != (color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: 255}) {
+					t.Errorf("online mark = %v, want %v", got, mark)
+				}
+
+				avatar, ok := tt.Find("Runner")
+				if !ok {
+					t.Fatal("missing avatar")
+				}
+				x, y := int(avatar.X+avatar.W/2), int(avatar.Y)
+				base := tok.Surface.Base
+				if got := img.RGBAAt(x, y+4); got != (color.RGBA{R: base.R, G: base.G, B: base.B, A: 255}) {
+					t.Errorf("avatar face = %v, want %v", got, base)
+				}
+				if mode == theme.AppearanceBlack {
+					edge := tok.Border.Base
+					got := img.RGBAAt(x, y)
+					// The curved edge can round a channel one step down.
+					if math.Abs(float64(got.R)-float64(edge.R)) > 1 || got.R != got.G || got.R != got.B {
+						t.Errorf("OLED avatar perimeter = %v, want %v", got, edge)
+					}
+				}
+			})
+		}
 	}
 }

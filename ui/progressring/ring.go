@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Preset diameters in device-independent pixels.
@@ -89,15 +90,13 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	completed := min(max(0, o.Completed), total)
 	inProgress := min(max(0, o.InProgress), total-completed)
 
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	accent := o.Color
 	if accent.A == 0 {
-		accent = t.Accent
-		if t.Dark {
-			accent = t.Accent.Mix(t.Focus, .38)
-		}
+		accent = tok.Action.Primary
 	}
-	track := t.Text.Alpha(.12)
+	track := tok.Border.Subtle
+	active := track.Mix(accent, activeLevel)
 
 	label := o.Label
 	if label == "" {
@@ -195,7 +194,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 		doneAngle := start + 2*math.Pi*float64(doneFrac)
 		if endFrac > doneFrac {
 			endAngle := start + 2*math.Pi*float64(endFrac)
-			paintArc(p, cx, cy, radius, stroke, doneAngle, endAngle, accent.Alpha(.38))
+			paintArc(p, cx, cy, radius, stroke, doneAngle, endAngle, active)
 		}
 		if doneFrac == 1 {
 			p.Stroke(circle, accent, side/2, stroke)
@@ -206,7 +205,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 
 	if o.Center != "" && diameter >= 22 {
 		fontSize := max(10, min(16, diameter*.41))
-		textColor := t.Text
+		textColor := tok.Text.Primary
 		box.Children(func() {
 			txt := ui.Text(c, o.Center).FontSize(fontSize).FontWeight(600).FontFeatures("tnum").
 				TextColor(textColor).SingleLine().AccessHidden(true)

@@ -3,6 +3,7 @@ package progressring_test
 import (
 	"bytes"
 	"fmt"
+	"image/color"
 	"math"
 	"strings"
 	"testing"
@@ -381,5 +382,53 @@ func BenchmarkProgressRingRebuild(b *testing.B) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestProgressRingSemanticTrackAndCompletionAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(appearance)
+				o := progressring.Options{Size: 48, StrokeWidth: 6, Total: 12, Label: "Progress", ReduceMotion: true}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
+						progressring.Ring(c, o)
+					})
+				}, 72, 72)
+				node, ok := tt.AccessByRole(ui.RoleMeter, "Progress")
+				if !ok {
+					t.Fatal("missing progress ring")
+				}
+				b := node.Bounds
+				x, y := int(b.X+b.W)-3, int(b.Y+b.H/2)
+				assertPaint := func(state string, want ui.Color) color.RGBA {
+					t.Helper()
+					got := tt.Image().RGBAAt(x, y)
+					if got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
+						t.Errorf("%s paint = %v, want %v", state, got, want)
+					}
+					return got
+				}
+				track := theme.Composite(tok.Border.Subtle, tok.Surface.Canvas)
+				rest := assertPaint("empty track", track)
+				o.InProgress = o.Total
+				tt.Frame()
+				active := tt.Image().RGBAAt(x, y)
+				if active == rest {
+					t.Error("in-progress arc has the same paint as the empty track")
+				}
+				o.Completed = o.Total
+				tt.Frame()
+				if complete := assertPaint("completed arc", tok.Action.Primary); complete == active {
+					t.Error("in-progress arc has the same paint as the completed arc")
+				}
+				o.Color = ui.Hex("#bc3276")
+				tt.Frame()
+				assertPaint("host color", o.Color)
+			})
+		}
 	}
 }
