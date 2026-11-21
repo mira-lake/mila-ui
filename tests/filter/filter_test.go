@@ -803,3 +803,61 @@ func TestEditorEmitsDetachedSnapshotAndUsesHostAdoption(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoveFocusAcrossFieldRefresh(t *testing.T) {
+	fs := fields()
+	var state filter.State
+	values := []filter.Condition{{ID: "keep", Field: "project", Operator: "eq", Values: []string{"p1"}}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(next []filter.Condition) { values = next }})
+	}, 640, 480)
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Remove Project: Atlas") {
+		t.Fatal("remove button did not receive focus")
+	}
+	fs[0].Options[0].Disabled = true
+	tt.Frame()
+	if !tt.Focused("Remove Project: Atlas") {
+		t.Fatal("gaining an attention icon lost remove focus")
+	}
+	fs[0].Options[0].Disabled = false
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if len(values) != 0 {
+		t.Fatal("remove action lost its keyboard owner")
+	}
+}
+
+func TestRTLFilterNavigationAndTabPriority(t *testing.T) {
+	for _, v := range []struct {
+		name  string
+		style filter.MenuStyle
+		role  ui.Role
+	}{
+		{"click", filter.ClickMenu, ui.RoleButton}, {"cascade", filter.CascadingMenu, ui.RoleMenuButton},
+	} {
+		t.Run(v.name, func(t *testing.T) {
+			var state filter.State
+			changes, tabs := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.OnWindowShortcut(0, ui.KeyTab, func() { tabs++ })
+				filter.Editor(c, &state, nil, fields(), filter.Options{MenuStyle: v.style, OnChange: func([]filter.Condition) { changes++ }})
+			}, 1000, 650)
+			tt.SetDirection(ui.RightToLeft)
+			tt.SetLocale("en")
+			click(t, tt, v.role, "Add filter")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyLeft)
+			access(t, tt, ui.RoleMenuItemRadio, "Atlas")
+			tt.Key(0, ui.KeyRight)
+			absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+			tt.Key(0, ui.KeyLeft)
+			tt.Key(0, ui.KeyTab)
+			absent(t, tt, ui.RoleMenuItem, "Project")
+			if tabs != 0 || changes != 0 || !tt.Focused("Add filter") {
+				t.Fatalf("dismissal: host tabs=%d changes=%d focus returned=%v", tabs, changes, tt.Focused("Add filter"))
+			}
+		})
+	}
+}
