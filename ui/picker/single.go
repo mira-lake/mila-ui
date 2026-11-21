@@ -24,7 +24,7 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 		// Native keyboard confirmation can read candidates from the previous frame.
 		// Validate that choice against the current host data before publishing it.
 		candidate := *selected
-		disabled := frame.IsDisabled()
+		unavailable := selectUnavailable(c, frame)
 		var sel ui.SelectParts[string]
 		frame.Children(func() {
 			c.Key("trigger")
@@ -38,13 +38,15 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 			sel.Trigger.MinWidth(0).Grow(1).Height(height).Padding(0).PaddingStart(insetStart).PaddingEnd(insetEnd).Gap(gap).Label(o.Label).Value(label).Tooltip(label).
 				Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
 				OnChange(func() {
-					if candidate == *selected || disabled || o.Loading || o.Error != "" {
+					if candidate == "" || candidate == *selected || unavailable || o.Loading || o.Error != "" {
 						return
 					}
 					for _, choice := range choices {
-						if choice.ID == candidate && !choice.Disabled {
-							*selected = candidate
-							selectChanged(o)
+						if choice.ID == candidate {
+							if !choice.Disabled {
+								*selected = candidate
+								selectChanged(o)
+							}
 							return
 						}
 					}
@@ -68,7 +70,8 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 			selectClear(c, frame, o, ids, func() { *selected = ""; sel.SetOpen(false) })
 			selectAction(c, i18n.Text(c, "selectOpen", nil), selectDiscloseIcon(sel.Open()), o.Disabled, o.Variant).TabStop(false).OnClick(func() { sel.SetOpen(!sel.Open()) })
 		})
-		if disabled {
+		wasOpen := ui.Local(frame, "flat-popup-open", func() bool { return false })
+		if unavailable || *wasOpen && !frame.InView() {
 			sel.SetOpen(false)
 		}
 		sel.Popup(func(panel ui.Element) {
@@ -77,7 +80,7 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 					return
 				}
 				group, count := "", 0
-				for _, choice := range choices {
+				for _, choice := range uniqueChoices(choices, selectOptionID) {
 					if choice.Group != group {
 						group = choice.Group
 						if group != "" {
@@ -94,6 +97,7 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 				}
 			})
 		})
+		*wasOpen = sel.Open()
 		selectFrameState(c, frame, o, sel.Open())
 	})
 }

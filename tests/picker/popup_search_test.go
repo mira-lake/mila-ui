@@ -469,3 +469,98 @@ func TestSelectMinimalShrinksInRowAndCapsLongMeta(t *testing.T) {
 		}
 	})
 }
+
+func TestWavePickerSearchComposition(t *testing.T) {
+	for _, mode := range []string{"combo", "multi", "search"} {
+		t.Run(mode, func(t *testing.T) {
+			value, query := "", ""
+			var ids []string
+			tt := ui.NewTester(func(c *ui.Context) {
+				o := picker.SelectOptions{Label: "Choice", Query: &query}
+				switch mode {
+				case "combo":
+					picker.Select(c, &value, pickerChoices(), o)
+				case "multi":
+					picker.MultiSelect(c, &ids, pickerChoices(), picker.MultiSelectOptions{SelectOptions: o})
+				case "search":
+					if _, id, ok := picker.SearchSelect(c, &query, value, []picker.SearchOption{{ID: "c", Label: "Gamma"}, {ID: "a", Label: "Alpha"}}, picker.SearchOptions{Label: "Choice"}); ok {
+						value = id
+					}
+				}
+			}, 320, 400)
+			pickerClickRole(t, tt, ui.RoleComboBox, "Choice")
+			tt.Key(0, ui.KeyDown)
+			tt.Compose("Gam", 3)
+			tt.Key(0, ui.KeyEnter)
+			if value != "" || len(ids) != 0 || query != "Gam" || !tt.HasText("Gamma") {
+				t.Fatalf("IME confirmed or lost the draft: value=%q IDs=%v query=%q", value, ids, query)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if mode == "multi" {
+				if len(ids) != 1 || ids[0] != "c" {
+					t.Fatalf("explicit Enter chose %v", ids)
+				}
+			} else if value != "c" {
+				t.Fatalf("explicit Enter chose %q", value)
+			}
+		})
+	}
+}
+
+func TestWavePickerChangeSeesClearedDraft(t *testing.T) {
+	for _, popup := range []bool{false, true} {
+		t.Run(fmt.Sprintf("popup-%t", popup), func(t *testing.T) {
+			value, query, observed := "", "", "<no change>"
+			tt := ui.NewTester(func(c *ui.Context) {
+				picker.Select(c, &value, pickerChoices(), picker.SelectOptions{
+					Label: "Choice", Query: &query, PopupSearch: popup,
+					OnChange: func() { observed = query },
+				})
+			}, 320, 400)
+			role := ui.RoleComboBox
+			if popup {
+				role = ui.RolePopUpButton
+			}
+			pickerClickRole(t, tt, role, "Choice")
+			tt.Type("Gam")
+			tt.Key(0, ui.KeyEnter)
+			if value != "c" || observed != "" || query != "" {
+				t.Fatalf("callback observed unfinished confirmation: value=%q observed=%q query=%q", value, observed, query)
+			}
+		})
+	}
+}
+
+func TestWavePickerDraftRetirement(t *testing.T) {
+	for _, popup := range []bool{false, true} {
+		for _, replace := range []bool{false, true} {
+			t.Run(fmt.Sprintf("popup-%t/replace-%t", popup, replace), func(t *testing.T) {
+				value, oldQuery, newQuery := "", "", ""
+				query := &oldQuery
+				tt := ui.NewTester(func(c *ui.Context) {
+					if query != nil {
+						c.Key("choice")
+						picker.Select(c, &value, pickerChoices(), picker.SelectOptions{Label: "Choice", Query: query, PopupSearch: popup})
+					}
+				}, 320, 400)
+				role := ui.RoleComboBox
+				if popup {
+					role = ui.RolePopUpButton
+				}
+				pickerClickRole(t, tt, role, "Choice")
+				tt.Type("Gam")
+				if oldQuery != "Gam" || !tt.HasText("Gamma") {
+					t.Fatalf("draft not editing: query=%q", oldQuery)
+				}
+				query = nil
+				if replace {
+					query = &newQuery
+				}
+				tt.Frame()
+				if oldQuery != "" || newQuery != "" || value != "" || tt.HasText("Gamma") {
+					t.Fatalf("retired draft or candidate survived: old=%q new=%q value=%q", oldQuery, newQuery, value)
+				}
+			})
+		}
+	}
+}

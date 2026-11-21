@@ -102,3 +102,125 @@ func TestUnavailableResultsDoNotScanItems(t *testing.T) {
 		})
 	}
 }
+
+func TestWavePaletteScopeDismissal(t *testing.T) {
+	for _, cause := range []string{"window", "route", "disabled", "unmount", "replacement"} {
+		t.Run(cause, func(t *testing.T) {
+			first := commandpalette.State{Open: true, Query: "alpha"}
+			second := commandpalette.State{Open: true, Query: "beta"}
+			current := &first
+			var hidden, disabled, unmounted bool
+			calls := 0
+			items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Hidden(hidden).Disabled(disabled).Children(func() {
+					if !unmounted {
+						c.Key("commands")
+						commandpalette.Palette(c, current, items, commandpalette.Options{Title: "Commands", OnChoose: func(string) { calls++ }})
+					}
+				})
+			}, 600, 450)
+			if !tt.Focused("Commands") {
+				t.Fatal("initial palette did not receive focus")
+			}
+			switch cause {
+			case "window":
+				tt.SetWindowHidden(true)
+				if first.Open {
+					t.Fatal("window hide did not dismiss palette")
+				}
+				tt.SetWindowHidden(false)
+			case "route":
+				hidden = true
+			case "disabled":
+				disabled = true
+			case "unmount":
+				unmounted = true
+			case "replacement":
+				current = &second
+			}
+			tt.Frame()
+			tt.Frame()
+			if first.Open || first.Query != "alpha" || calls != 0 {
+				t.Fatalf("retired palette open=%t query=%q callbacks=%d", first.Open, first.Query, calls)
+			}
+			_, visible := tt.AccessByRole(ui.RoleDialog, "Commands")
+			if visible != (cause == "replacement") {
+				t.Fatalf("dialog visibility after %s = %t", cause, visible)
+			}
+			if cause == "replacement" {
+				tt.Key(0, ui.KeyEnter)
+				if second.Open || calls != 1 {
+					t.Fatalf("replacement did not receive input: open=%t callbacks=%d", second.Open, calls)
+				}
+			}
+		})
+	}
+}
+
+func TestWavePaletteReentrantReopen(t *testing.T) {
+	s := commandpalette.State{Open: true}
+	var chosen []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		commandpalette.Palette(c, &s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}},
+			commandpalette.Options{Title: "Commands", OnChoose: func(id string) {
+				if s.Open {
+					t.Error("palette still open in callback")
+				}
+				chosen = append(chosen, id)
+				s.Open = len(chosen) == 1
+			}})
+	}, 600, 450)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if len(chosen) != 1 || chosen[0] != "b" || !s.Open || !tt.Focused("Commands") {
+		t.Fatalf("reentrant reopening failed: chosen=%v open=%t", chosen, s.Open)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(chosen) != 2 || chosen[1] != "a" || s.Open {
+		t.Fatalf("new opening inherited previous navigation: chosen=%v open=%t", chosen, s.Open)
+	}
+}
+
+func TestWavePaletteIMECommit(t *testing.T) {
+	s := commandpalette.State{Open: true}
+	chosen := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		commandpalette.Palette(c, &s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}},
+			commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = id }})
+	}, 600, 450)
+	tt.Compose("Beta", 4)
+	tt.Key(0, ui.KeyEnter)
+	if !s.Open || s.Query != "Beta" || chosen != "" {
+		t.Fatalf("IME commit invoked a command: open=%t query=%q chosen=%q", s.Open, s.Query, chosen)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if s.Open || chosen != "b" {
+		t.Fatalf("explicit Enter failed: open=%t chosen=%q", s.Open, chosen)
+	}
+}
+
+func TestWavePaletteInvalidIDs(t *testing.T) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			t.Errorf("invalid catalog panicked: %v", failure)
+		}
+	}()
+	s := commandpalette.State{Open: true}
+	chosen := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		commandpalette.Palette(c, &s, []commandpalette.Item{
+			{Label: "Missing ID"},
+			{ID: "a", Label: "Alpha", Disabled: true},
+			{ID: "a", Label: "Conflicting Alpha"},
+			{ID: "b", Label: "Beta"},
+		}, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = id }})
+	}, 600, 450)
+	if tt.HasText("Missing ID") || tt.HasText("Conflicting Alpha") {
+		t.Fatalf("invalid results remained available: %v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if chosen != "b" || s.Open {
+		t.Fatalf("invalid item shadowed the available command: chosen=%q open=%t", chosen, s.Open)
+	}
+}

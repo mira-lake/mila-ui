@@ -455,3 +455,23 @@ func TestReasoningSliderStaleAndSingleStopActivation(t *testing.T) {
 		t.Fatalf("clicking single-stop slider with stale selection got selected=%q changes=%d, want only/1", singleSel, singleChanges)
 	}
 }
+
+func TestWaveReasoningEmptyCatalogDoesNotRekeyNextControl(t *testing.T) {
+	selected := "low"
+	levels := sampleReasoningLevels()
+	var siblingID uint64
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("reasoning")
+		slider.ReasoningSlider(c, &selected, levels, slider.ReasoningSliderOptions{Label: "Effort"})
+		siblingID = ui.Button(c, "Next control").ID()
+	}, 340, 140)
+	if err := tt.Click("Next control"); err != nil {
+		t.Fatal(err)
+	}
+	initialID := siblingID
+	levels = nil
+	tt.Frame()
+	if siblingID != initialID || !tt.Focused("Next control") {
+		t.Fatal("empty reasoning catalog replaced its sibling's identity or focus")
+	}
+}

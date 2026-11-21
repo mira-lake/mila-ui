@@ -11,6 +11,42 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type comboComposition struct {
+	enter          bool
+	filterOnReopen bool
+}
+
+func (s *comboComposition) prepare(cb ui.ComboboxParts) bool {
+	composing := cb.Input.Composing()
+	cb.Input.OnTextKey(func(k ui.TextKey) bool {
+		s.enter = composing && k.Key == ui.KeyEnter
+		return false
+	})
+	suppress := s.enter
+	s.enter = false
+	if suppress {
+		if _, chosen := cb.Chosen(); chosen {
+			// MyGo can commit preedit and confirm an old candidate on the
+			// same Enter. Keep the committed text and restore its results.
+			cb.SetOpen(true)
+			s.filterOnReopen = true
+		}
+	}
+	if !cb.Open() || cb.Filtering() {
+		s.filterOnReopen = false
+	}
+	return suppress
+}
+
+func (s *comboComposition) chosen(cb ui.ComboboxParts, firstEnabled string) (string, bool) {
+	id, chosen := cb.Chosen()
+	if !chosen && s.filterOnReopen && firstEnabled != "" && cb.Input.Submitted() {
+		cb.SetOpen(false)
+		return firstEnabled, true
+	}
+	return id, chosen
+}
+
 // MultiSelect edits an ordered caller-owned set of IDs. Native ComboboxBase
 // keeps arrow navigation, highlight, focus and dismissal (or a popup-hosted
 // search header when Query != nil and PopupSearch is set); explicit
@@ -28,7 +64,7 @@ func MultiSelect(c *ui.Context, selected *[]string, choices []SelectOption, o Mu
 
 func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []SelectOption, o SelectOptions, removable bool) ui.Element {
 	return selectField(c, o, func(frame ui.Element) {
-		disabled := frame.IsDisabled()
+		unavailable := selectUnavailable(c, frame)
 		query := o.Query
 		if query == nil {
 			query = ui.Local(frame, "query", func() string { return "" })
@@ -50,7 +86,13 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		compactMulti := o.Variant == SelectMinimal && multiple != nil && len(ids) > 0 && *query == "" && !frame.FocusWithin()
 		compactEditor := compactSingle || compactMulti
 		var cb ui.ComboboxParts
-		wasOpen := ui.Local(frame, "searchOpen", func() bool { return false })
+		draft := ui.Local(frame, "search-draft", func() selectDraft { return selectDraft{} })
+		composition := ui.Local(frame, "search-composition", func() comboComposition { return comboComposition{} })
+		if draft.query != query {
+			draft.discard()
+			draft.query = query
+			*composition = comboComposition{}
+		}
 		frame.Children(func() {
 			vertical, insetStart, insetEnd, gap := float32(4), float32(12), float32(12), float32(6)
 			if o.Variant == SelectMinimal {
@@ -104,7 +146,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 						selectedText.MaxWidthPercent(100)
 					}
 				}
-				c.Key("query")
+				c.Key(query)
 				cb = ui.ComboboxBase(c, query)
 				placeholder := selectPlaceholder(c, o)
 				if len(ids) > 0 {
@@ -161,15 +203,16 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			})
 		})
 		frame.OnClick(func() {
-			if !disabled {
+			if !unavailable {
 				cb.Input.Focus()
 				cb.SetOpen(true)
 			}
 		})
-		if disabled {
+		suppress := composition.prepare(cb)
+		if unavailable {
 			cb.SetOpen(false)
 		}
-		highlighted := ""
+		highlighted, firstEnabled := "", ""
 		cb.Popup(func(panel ui.Element) {
 			panel.Role(ui.RoleListBox).Multiselectable(multiple != nil).Label(o.Label)
 			selectPopup(c, panel, frame, o, func() {
@@ -178,10 +221,10 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				}
 				group, count := "", 0
 				needle := ""
-				if cb.Filtering() {
+				if cb.Filtering() || composition.filterOnReopen {
 					needle = strings.ToLower(strings.TrimSpace(*query))
 				}
-				for _, choice := range choices {
+				for _, choice := range uniqueChoices(choices, selectOptionID) {
 					if !MatchOption(choice, needle) {
 						continue
 					}
@@ -196,6 +239,9 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 					if choice.Disabled {
 						item = ui.Row(c).Role(ui.RoleOption)
 					} else {
+						if firstEnabled == "" {
+							firstEnabled = choice.ID
+						}
 						item = cb.Item(choice.ID).Role(ui.RoleOption)
 					}
 					if !choice.Disabled && item.Highlighted() {
@@ -209,34 +255,42 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				}
 			})
 		})
-		id, chosen := cb.Chosen()
+		id, chosen := composition.chosen(cb, firstEnabled)
 		// The native read-only editor does not emit Submitted on Enter. Keep its
 		// navigation/highlight, and confirm that highlighted option via its shortcut.
 		if o.Query == nil && cb.Open() && highlighted != "" && cb.Input.Shortcut(0, ui.KeyEnter) {
 			id, chosen = highlighted, true
 			cb.SetOpen(false)
 		}
-		if chosen && !disabled && !o.Loading && o.Error == "" {
+		changed := false
+		if chosen && !suppress && !unavailable && !o.Loading && o.Error == "" {
 			for _, choice := range choices {
-				if choice.ID == id && !choice.Disabled {
+				if choice.ID != id {
+					continue
+				}
+				if !choice.Disabled {
+					*query = ""
+					composition.filterOnReopen = false
 					if multiple != nil {
 						selectToggle(multiple, id)
 						cb.SetOpen(true)
-						selectChanged(o)
+						changed = true
 					} else if *single != id {
 						*single = id
-						selectChanged(o)
+						changed = true
 					}
-					*query = ""
-					break
 				}
+				break
 			}
 		}
 		// MyGo may dismiss the popup before constructing the next set of parts.
-		if *wasOpen && !cb.Open() {
-			*query = ""
+		if !cb.Open() {
+			draft.discard()
 		}
-		*wasOpen = cb.Open()
+		draft.open = cb.Open()
 		selectFrameState(c, frame, o, cb.Open())
+		if changed {
+			selectChanged(o)
+		}
 	})
 }

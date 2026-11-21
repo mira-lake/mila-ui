@@ -142,6 +142,56 @@ func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
 	return frame
 }
 
+func selectUnavailable(c *ui.Context, field ui.Element) bool {
+	return c.WindowHidden() || field.IsDisabled()
+}
+
+type selectDraft struct {
+	query *string
+	open  bool
+}
+
+func (d *selectDraft) discard() {
+	if d.open {
+		*d.query = ""
+		d.open = false
+	}
+}
+
+// Close discards the open draft when MyGo retires its field.
+func (d *selectDraft) Close() error {
+	d.discard()
+	d.query = nil
+	return nil
+}
+
+// uniqueChoices keeps the first occurrence of each addressable ID. A slice
+// with valid IDs keeps its backing array.
+func uniqueChoices[T any](choices []T, idOf func(T) string) []T {
+	seen := make(map[string]bool)
+	var unique []T
+	for i, choice := range choices {
+		id := idOf(choice)
+		if id == "" || seen[id] {
+			if unique == nil {
+				unique = make([]T, 0, len(choices)-1)
+				unique = append(unique, choices[:i]...)
+			}
+			continue
+		}
+		seen[id] = true
+		if unique != nil {
+			unique = append(unique, choice)
+		}
+	}
+	if unique != nil {
+		return unique
+	}
+	return choices
+}
+
+func selectOptionID(choice SelectOption) string { return choice.ID }
+
 func selectDiscloseIcon(open bool) *ui.SVG {
 	if open {
 		return icons.ChevronUp()

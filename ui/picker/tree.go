@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -88,6 +89,21 @@ func (s *TreeSelectState) Expanded(id string) bool {
 // a focused descendant becomes hidden, focus returns to the visible ancestor.
 func (s *TreeSelectState) SetExpanded(id string, expanded bool) { s.node(id).open = expanded }
 
+func (s *TreeSelectState) retire(pool *handlepool.Pool) {
+	s.open, s.shown, s.hadTreeFocus = false, false, false
+	s.active = ""
+	pool.Put(s.trigger)
+	pool.Put(s.popup)
+	s.trigger, s.popup = ui.Handle{}, ui.Handle{}
+	for id, node := range s.nodes {
+		pool.Put(node.handle)
+		node.handle = ui.Handle{}
+		if !node.open {
+			delete(s.nodes, id)
+		}
+	}
+}
+
 // TreeSelect edits one caller-owned ID using a native TreeBase in an overlay popover.
 // Empty ID means unselected; unknown or folded selections are retained. Key the
 // instance before construction. Arrows navigate/expand without selecting; Enter,
@@ -102,7 +118,15 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		Clearable: o.Clearable, Disabled: o.Disabled, Invalid: o.Invalid, Loading: o.Loading,
 		Error: o.Error, MissingLabels: o.MissingLabels, Appearance: o.Appearance}
 	frame := selectFrame(c, options)
-	disabled := frame.IsDisabled()
+	pool := handlepool.For(c)
+	mount.Bind(c, frame, "tree-owner", state, func(s *TreeSelectState) { s.retire(pool) })
+	blocked := selectUnavailable(c, frame)
+	if state.open {
+		nodes, _ = uniqueTreeNodes(nodes, make(map[string]bool))
+	}
+	if state.trigger == (ui.Handle{}) {
+		state.trigger = pool.Take()
+	}
 	label, glyph := treeSelectLabel(*selected, nodes, o.MissingLabels)
 	firstLabel := label
 	if multiple != nil && len(*multiple) > 1 {
@@ -174,7 +198,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		selectAction(c, i18n.Text(c, "selectOpen", nil), selectDiscloseIcon(state.open), o.Disabled, options.Variant).TabStop(false).
 			OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
 	})
-	if disabled {
+	if blocked {
 		state.open = false
 	}
 	// Native focus is committed independently of construction order. Reconcile
@@ -188,13 +212,17 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 			state.active = id
 		}
 	}
-	target, visible := treeSelectFocus(nodes, state, state.active, *selected)
+	var target string
+	var visible bool
+	if state.open {
+		target, visible = treeSelectFocus(nodes, state, state.active, *selected)
+	}
 	// Resolve Tab/blur before constructing the overlay so a closed popup
 	// cannot linger until a later native frame. Do not reclaim the new focus.
 	showStatus := o.Loading || o.Error != ""
 	unavailable := target == "" || showStatus
 	leavingTree := state.hadTreeFocus && !panelFocused && !frame.PressedInside()
-	if state.open && wasOpen && (leavingTree || unavailable && !frame.FocusWithin() && !panelFocused) {
+	if state.open && wasOpen && (!frame.InView() || leavingTree || unavailable && !frame.FocusWithin() && !panelFocused) {
 		state.open = false
 	}
 	// When host data replaces the focused tree with status or no rows, keep
@@ -204,7 +232,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		state.trigger.Focus(c)
 	}
 	confirm := func(id string) {
-		if disabled || o.Loading || o.Error != "" {
+		if !state.open || blocked || o.Loading || o.Error != "" {
 			return
 		}
 		if multiple != nil {
@@ -220,6 +248,9 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	}
 	var panel ui.Element
 	if state.open {
+		if state.popup == (ui.Handle{}) {
+			state.popup = pool.Take()
+		}
 		width, height := c.Size()
 		anchor := state.trigger.Bounds(c)
 		// Reserve the window edge, anchor gap and panel padding/border.
@@ -279,7 +310,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible || state.trigger.Focused(c)) {
 		handle := &state.node(target).handle
 		if *handle == (ui.Handle{}) {
-			*handle = handlepool.For(c).Take()
+			*handle = pool.Take()
 		}
 		handle.Focus(c)
 		requestedID = target
@@ -288,8 +319,11 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	}
 	for id, n := range state.nodes {
 		if id != requestedID && n.handle != (ui.Handle{}) && !c.Resolve(n.handle).Valid() {
-			handlepool.For(c).Put(n.handle)
+			pool.Put(n.handle)
 			n.handle = ui.Handle{}
+		}
+		if !n.open && n.handle == (ui.Handle{}) {
+			delete(state.nodes, id)
 		}
 	}
 	state.hadTreeFocus = state.open && !toTrigger && panel.Valid() && panel.FocusWithin()
@@ -297,6 +331,30 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	trigger.Expanded(state.open)
 	selectFrameState(c, frame, options, state.open)
 	return frame
+}
+
+// uniqueTreeNodes keeps the first occurrence of an ID in preorder. An
+// ambiguous parent and its descendants cannot form an addressable branch.
+func uniqueTreeNodes(nodes []TreeSelectNode, seen map[string]bool) ([]TreeSelectNode, bool) {
+	var unique []TreeSelectNode
+	for i, node := range nodes {
+		keep := node.ID != "" && !seen[node.ID]
+		changed := !keep
+		if keep {
+			seen[node.ID] = true
+			node.Children, changed = uniqueTreeNodes(node.Children, seen)
+		}
+		if changed && unique == nil {
+			unique = append(make([]TreeSelectNode, 0, len(nodes)), nodes[:i]...)
+		}
+		if keep && unique != nil {
+			unique = append(unique, node)
+		}
+	}
+	if unique != nil {
+		return unique, true
+	}
+	return nodes, false
 }
 
 func treeSelectLabel(id string, nodes []TreeSelectNode, missing map[string]string) (string, *ui.SVG) {
@@ -349,7 +407,7 @@ func treeSelectFocus(nodes []TreeSelectNode, s *TreeSelectState, active, selecte
 				}
 			}
 			next := ancestor
-			if next == "" && !s.node(n.ID).open {
+			if next == "" && !s.Expanded(n.ID) {
 				next = n.ID
 			}
 			walk(n.Children, next, blocked)

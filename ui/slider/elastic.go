@@ -28,8 +28,13 @@ var elasticSliderSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * 
 // original instance before calling. The returned element is the native slider.
 func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSliderOptions) ui.Element {
 	checkSliderBounds(lo, hi, SliderOptions{Step: o.Step})
+	// Consume the caller's key without wrapping the control, which is
+	// itself the element the caller sizes and places in the parent.
+	scope := ui.Box(c).Absolute().Size(1, 1).PassThrough().AccessHidden(true)
+	keySliderControl(c, scope, value, o.Disabled)
 	e := ui.SliderBase(c, value, lo, hi).FillWidth().MinWidth(0).Height(48).
 		Step(o.Step).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange).FocusRing(false)
+	scope.AttachTo(e, ui.AnchorCenter, ui.AnchorCenter).AttachEdgeMargin(0)
 	disabled := e.IsDisabled()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
 	focused := e.FocusVisible() && !disabled

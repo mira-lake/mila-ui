@@ -31,6 +31,11 @@ type SearchOptions struct {
 	Detail, BlockedReason map[string]string
 }
 
+type searchEditorKey struct {
+	owner uint64
+	query *string
+}
+
 // SearchSelect builds a native combobox editing query, returning an ID only on
 // explicit confirmation. The caller owns the selected ID and its display label,
 // even if absent from options. Escape/blur close candidates without committing;
@@ -43,16 +48,19 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 		}
 		return fallback
 	}
-	cb := ui.ComboboxBase(c, query)
+	owner := ui.Box(c).Absolute().Size(0, 0).PassThrough().AccessHidden(true)
+	cb := ui.ComboboxBase(c.Key(searchEditorKey{owner.ID(), query}), query)
 	in := input.StyleInput(c, cb.Input).Label(o.Label).Placeholder(copyOr(o.Placeholder, "搜索候选…")).AutoComplete(ui.AutoCompleteList).Disabled(o.Disabled).Busy(o.Loading)
-	disabled := in.IsDisabled()
-	if disabled {
+	composition := ui.Local(in, "search-composition", func() comboComposition { return comboComposition{} })
+	suppress := composition.prepare(cb)
+	unavailable := selectUnavailable(c, in)
+	if unavailable {
 		cb.SetOpen(false)
 	}
 	t := c.Theme()
 	if theme.ModeOf(t) == theme.AppearanceBlack {
 		in.Background(t.Background).FocusRing(false)
-		if !disabled {
+		if !in.IsDisabled() {
 			if in.Focused() {
 				in.BorderColor(t.Text)
 			} else if in.Hovered() {
@@ -61,9 +69,10 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 		}
 	}
 	width, height := c.Size()
+	firstEnabled := ""
 	cb.Popup(func(panel ui.Element) {
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Width(min(480, width-40)).Padding(4).Radius(t.Radius).Border(1, t.Border)
-		ui.Scroll(c).MaxHeight(min(280, height-24)).Children(func() {
+		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Width(min(480, max(0, width-40))).Padding(4).Radius(t.Radius).Border(1, t.Border)
+		ui.Scroll(c).MaxHeight(min(280, max(0, height-24))).Children(func() {
 			switch {
 			case o.Loading && !o.RetainOptions:
 				ui.Text(c, copyOr(o.LoadingText, "正在读取目录…")).Padding(8, 12).TextColor(t.TextMuted)
@@ -77,12 +86,12 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					ui.Text(c, copyOr(o.ErrorPrefix, "目录读取失败：")+o.Error).Padding(8, 12).TextColor(t.Danger)
 				}
 				count, group := 0, ""
-				filtering := cb.Filtering()
+				filtering := cb.Filtering() || composition.filterOnReopen
 				needle := ""
 				if filtering {
 					needle = strings.ToLower(*query)
 				}
-				for _, option := range options {
+				for _, option := range uniqueChoices(options, func(o SearchOption) string { return o.ID }) {
 					if filtering && !strings.Contains(strings.ToLower(option.ID+" "+option.Label+" "+option.Group+" "+o.Detail[option.ID]), needle) {
 						continue
 					}
@@ -103,6 +112,9 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 						})
 						count++
 						continue
+					}
+					if firstEnabled == "" {
+						firstEnabled = option.ID
 					}
 					item := cb.Item(option.ID).Padding(8, 12).Radius(t.Radius).Label(option.Label)
 					if item.Highlighted() {
@@ -127,7 +139,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 			}
 		})
 	})
-	id, chosen := cb.Chosen()
+	id, chosen := composition.chosen(cb, firstEnabled)
 	if chosen {
 		valid := false
 		for _, option := range options {
@@ -136,7 +148,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 				break
 			}
 		}
-		chosen = valid && !disabled && (!o.Loading && o.Error == "" || o.RetainOptions) && o.BlockedReason[id] == ""
+		chosen = valid && !suppress && !unavailable && (!o.Loading && o.Error == "" || o.RetainOptions) && o.BlockedReason[id] == ""
 	}
 	return in, id, chosen
 }

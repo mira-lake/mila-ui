@@ -110,3 +110,23 @@ func TestChoicesInNarrowContainer(t *testing.T) {
 		t.Fatal("wrapped segment not selectable")
 	}
 }
+
+func TestWaveSearchSelectRebindRetainsOnlyCallerQuery(t *testing.T) {
+	oldQuery, newQuery, selected := "", "", ""
+	query := &oldQuery
+	options := []picker.SearchOption{{ID: "a", Label: "Alpha"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("choice")
+		if _, id, ok := picker.SearchSelect(c, query, selected, options, picker.SearchOptions{Label: "Choice"}); ok {
+			selected = id
+		}
+	}, 320, 400)
+	pickerClickRole(t, tt, ui.RoleComboBox, "Choice")
+	tt.Type("Al")
+	query = &newQuery
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if oldQuery != "Al" || newQuery != "" || selected != "" || tt.HasText("Alpha") {
+		t.Fatalf("replacement inherited an open search: old=%q new=%q selected=%q", oldQuery, newQuery, selected)
+	}
+}

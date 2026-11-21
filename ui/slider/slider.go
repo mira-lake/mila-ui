@@ -1,9 +1,10 @@
 package slider
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 )
 
 // SliderMark names a position on the numerical scale. Use sparse, short labels
@@ -33,7 +34,8 @@ type SliderOptions struct {
 func Slider(c *ui.Context, value *float64, min, max float64, o SliderOptions) ui.Element {
 	checkSliderBounds(min, max, o)
 	var control ui.Element
-	sliderLayout(c, min, max, o, func() {
+	sliderLayout(c, min, max, o, func(track ui.Element) {
+		keySliderControl(c, track, value, o.Disabled)
 		if o.Step > 0 {
 			control = ui.StepSlider(c, value, min, max, o.Step)
 		} else {
@@ -51,15 +53,21 @@ func Slider(c *ui.Context, value *float64, min, max float64, o SliderOptions) ui
 // The returned element is the native range group, with its Changed notice.
 func RangeSlider(c *ui.Context, low, high *float64, min, max float64, o SliderOptions) ui.Element {
 	checkSliderBounds(min, max, o)
+	// Clamp both inputs before MyGo orders them. Its native normalization
+	// clamps only one side of each endpoint and can leave the first build
+	// out of order when both supplied values are outside the same bound.
+	*low = math.Max(min, math.Min(max, *low))
+	*high = math.Max(min, math.Min(max, *high))
 	var control ui.Element
-	sliderLayout(c, min, max, o, func() {
+	sliderLayout(c, min, max, o, func(track ui.Element) {
+		keySliderControl(c, track, [2]*float64{low, high}, o.Disabled)
 		control = ui.RangeSlider(c, low, high, min, max, o.Step).
 			FillWidth().MinWidth(0).Shrink(1).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange)
 	})
 	return control
 }
 
-func sliderLayout(c *ui.Context, min, max float64, o SliderOptions, build func()) {
+func sliderLayout(c *ui.Context, min, max float64, o SliderOptions, build func(ui.Element)) {
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 		endpoint := func(key string, icon *ui.SVG) {
 			if icon != nil {
@@ -72,13 +80,39 @@ func sliderLayout(c *ui.Context, min, max float64, o SliderOptions, build func()
 		endpoint("start", o.StartIcon)
 		c.Key("track")
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).AlignItems(ui.Center).Children(build)
+			track := ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).AlignItems(ui.Center)
+			track.Children(func() { build(track) })
 			if len(o.Marks) > 0 {
 				sliderMarks(c, min, max, o.Marks)
 			}
 		})
 		endpoint("end", o.EndIcon)
 	})
+}
+
+type sliderControlState[T comparable] struct {
+	source T
+	key    *sliderControlKey
+	seen   bool
+	cut    bool
+}
+
+type sliderControlKey struct{ _ byte }
+
+func keySliderControl[T comparable](c *ui.Context, scope ui.Element, source T, disabled bool) {
+	s := ui.Local(scope, "slider-control", func() sliderControlState[T] {
+		return sliderControlState[T]{source: source, key: new(sliderControlKey)}
+	})
+	visible := scope.InView()
+	s.seen = s.seen || visible
+	cut := c.WindowHidden() || disabled || scope.IsDisabled() || s.seen && !visible
+	if (cut && !s.cut) || source != s.source {
+		// Native pointer capture belongs to the old control (or range thumb).
+		// Retiring its key ends capture even if the platform sends no release.
+		s.key = new(sliderControlKey)
+	}
+	s.source, s.cut = source, cut
+	c.Key(s.key)
 }
 
 func sliderMarks(c *ui.Context, min, max float64, marks []SliderMark) {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -49,10 +50,10 @@ type Options struct {
 // without invoking. Native DialogBase traps focus and returns it to the opener.
 // Appearance and locale changes preserve the editor and current query.
 func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
-	if !s.Open {
-		s.wasOpen = false
-		s.active, s.shown = "", ""
-		s.list = ui.ListState{}
+	owner := ui.Box(c).Absolute().Size(0, 0).PassThrough().AccessHidden(true)
+	mount.Bind(c, owner, "palette-owner", s, (*State).dismiss)
+	if !s.Open || c.WindowHidden() || owner.IsDisabled() {
+		s.dismiss()
 		return ui.Element{}
 	}
 	text := func(value, key string) string {
@@ -69,7 +70,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		}
 		for _, r := range rows {
 			if r.heading == "" && r.item.ID == id && !r.item.Disabled {
-				s.Open = false
+				s.dismiss()
 				o.OnChoose(id)
 				return
 			}
@@ -77,19 +78,34 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	}
 	w, h := c.Size()
 	width, height := o.Width, o.MaxHeight
-	if width <= 0 {
+	if !(width > 0) {
 		width = 640
 	}
-	if height <= 0 {
+	if !(height > 0) {
 		height = 600
 	}
 	title := text(o.Title, "paletteTitle")
 	panel := ui.DialogBase(c.Key(s), &s.Open, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, .4))
+		// A window-sized backdrop still starts at the window origin. The
+		// attachment lets native layout hide it with the owning route.
+		back.Size(w, h).AttachTo(owner, ui.AnchorCenter, ui.AnchorCenter).AttachEdgeMargin(0).
+			Background(ui.RGBA(0, 0, 0, .4))
+		if s.wasOpen && !back.InView() {
+			s.dismiss()
+		}
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Column().MinWidth(0).
 			Width(min(width, max(0, w-24))).MaxHeight(min(height, max(0, h-24))).
 			Radius(theme.RadiusPanel).Border(1, c.Theme().Border).Label(title)
 	})
+	if !s.Open {
+		s.dismiss()
+		return panel
+	}
+	if !s.wasOpen {
+		// Observe the attachment's first committed visibility, including a
+		// palette opened programmatically inside an already hidden route.
+		c.Invalidate()
+	}
 	// Build descendants after DialogBase saves its return-focus target.
 	return panel.Children(func() {
 		t := c.Theme()
@@ -98,15 +114,26 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			ui.Icon(c, icons.Command()).Size(18, 18).TextColor(t.TextMuted).AccessHidden(true)
 			c.Key("query")
+			suppressSubmit := s.compositionEnter
+			s.compositionEnter = false
 			editor = ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(40).FontSize(theme.FontBody).
 				Label(title).Placeholder(text(o.Placeholder, "palettePlaceholder")).AutoFocus().
 				Role(ui.RoleComboBox).AutoComplete(ui.AutoCompleteList).Expanded(true).Busy(o.Loading).
-				OnSubmit(func() { choose(s.active) })
+				OnSubmit(func() {
+					if !suppressSubmit {
+						choose(s.active)
+					}
+				})
+			composing := editor.Composing()
+			editor.OnTextKey(func(k ui.TextKey) bool {
+				s.compositionEnter = composing && k.Key == ui.KeyEnter
+				return false
+			})
 			keycap(c, "Esc")
 		})
 		// TextInputBase edits before the results are projected, preserving CJK input.
 		if !o.Loading && o.Error == "" {
-			rows = project(items, s.Query, o.HostFiltered)
+			rows = s.project(items, o.HostFiltered)
 		}
 		s.reconcile(rows, !s.wasOpen || s.query != s.Query)
 		s.query, s.wasOpen = s.Query, true
@@ -115,7 +142,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		if o.OnSearch != nil {
 			panel.OnShortcut(0, ui.KeyTab, func() {
 				if s.Open {
-					s.Open = false
+					s.dismiss()
 					o.OnSearch(s.Query)
 				}
 			})
@@ -248,29 +275,26 @@ func keycap(c *ui.Context, label string) {
 	shortcut.Kbd(c, label, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
 }
 
-func project(items []Item, query string, prepared bool) []row {
+func (s *State) project(items []Item, prepared bool) []row {
 	var words []string
 	if !prepared {
-		words = strings.Fields(strings.ToLower(query))
+		words = strings.Fields(strings.ToLower(s.Query))
 	}
 	var rows []row
 	group := ""
+	if s.seen == nil {
+		s.seen = make(map[string]struct{}, len(items))
+	}
 	for _, item := range items {
 		if item.ID == "" {
 			continue
 		}
-		if !prepared && len(words) > 0 {
-			haystack := strings.ToLower(item.Label + " " + item.ID + " " + item.Detail + " " + item.Keywords + " " + item.Meta)
-			match := true
-			for _, word := range words {
-				if !strings.Contains(haystack, word) {
-					match = false
-					break
-				}
-			}
-			if !match {
-				continue
-			}
+		if _, duplicate := s.seen[item.ID]; duplicate {
+			continue
+		}
+		s.seen[item.ID] = struct{}{}
+		if len(words) > 0 && !matches(item, words) {
+			continue
 		}
 		if item.Group != group {
 			group = item.Group
@@ -280,5 +304,16 @@ func project(items []Item, query string, prepared bool) []row {
 		}
 		rows = append(rows, row{item: item})
 	}
+	clear(s.seen)
 	return rows
+}
+
+func matches(item Item, words []string) bool {
+	fields := strings.ToLower(item.Label + " " + item.ID + " " + item.Detail + " " + item.Keywords + " " + item.Meta)
+	for _, word := range words {
+		if !strings.Contains(fields, word) {
+			return false
+		}
+	}
+	return true
 }

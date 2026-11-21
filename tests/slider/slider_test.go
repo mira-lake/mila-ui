@@ -773,3 +773,164 @@ func TestSliderStartIconTogglePreservesFocus(t *testing.T) {
 		t.Fatalf("keyboard step failed after icon toggle: before=%g after=%g", before, v)
 	}
 }
+
+func TestWaveSliderDragCanceled(t *testing.T) {
+	for _, cause := range []string{"window", "route", "disabled", "replacement"} {
+		t.Run(cause, func(t *testing.T) { testSliderDragCanceled(t, cause) })
+	}
+}
+
+func testSliderDragCanceled(t *testing.T, cause string) {
+	for _, control := range []string{"linear", "range", "elastic", "reasoning"} {
+		t.Run(control, func(t *testing.T) {
+			first, firstHigh, firstEffort := 25.0, 75.0, "medium"
+			second, secondHigh, secondEffort := first, firstHigh, firstEffort
+			value, high, effort := &first, &firstHigh, &firstEffort
+			hidden, disabled := false, false
+			changes := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Hidden(hidden).Disabled(disabled).Children(func() {
+					o := slider.SliderOptions{Label: "Level", OnChange: func() { changes++ }}
+					switch control {
+					case "linear":
+						slider.Slider(c, value, 0, 100, o)
+					case "range":
+						slider.RangeSlider(c, value, high, 0, 100, o)
+					case "elastic":
+						slider.ElasticSlider(c, value, 0, 100, slider.ElasticSliderOptions{Label: o.Label, OnChange: o.OnChange})
+					case "reasoning":
+						slider.ReasoningSlider(c, effort, sampleReasoningLevels(), slider.ReasoningSliderOptions{Label: o.Label, OnChange: func(string) { changes++ }})
+					}
+				})
+			}, 340, 120)
+			role := ui.RoleSlider
+			if control == "range" {
+				role = ui.RoleGroup
+			}
+			track := sliderAccess(t, tt, role, "Level").Bounds
+			y := track.Y + track.H/2
+			start, end := track.X+track.W*.35, track.X+track.W*.9
+			tt.Press(start, y)
+			switch cause {
+			case "window":
+				tt.SetWindowHidden(true)
+				tt.SetWindowHidden(false)
+			case "route":
+				hidden = true
+				tt.Frame()
+				tt.Frame()
+				hidden = false
+			case "disabled":
+				disabled = true
+				tt.Frame()
+				disabled = false
+			case "replacement":
+				second, secondHigh, secondEffort = first, firstHigh, firstEffort
+				value, high, effort = &second, &secondHigh, &secondEffort
+			}
+			wantValue, wantHigh, wantEffort, wantChanges := *value, *high, *effort, changes
+			tt.Frame()
+			tt.Move(end, y)
+			tt.Release(end, y)
+			if *value != wantValue || *high != wantHigh || *effort != wantEffort || changes != wantChanges {
+				t.Fatalf("canceled drag edited the model: value=%g/%g high=%g/%g effort=%q/%q changes=%d/%d",
+					*value, wantValue, *high, wantHigh, *effort, wantEffort, changes, wantChanges)
+			}
+			tt.ClickAt(end, y)
+			if changes == wantChanges {
+				t.Fatal("fresh pointer action was not accepted")
+			}
+		})
+	}
+}
+
+func TestWaveSliderInputReplacementAtSameValueDiscardsDraft(t *testing.T) {
+	first, second := 30.0, 30.0
+	current := &first
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		slider.SliderInput(c, current, 0, 100, slider.SliderInputOptions{
+			SliderOptions: slider.SliderOptions{Label: "Level", OnChange: func() { changes++ }},
+			InputLabel:    "Exact level",
+		})
+	}, 340, 120)
+	editor := sliderAccess(t, tt, ui.RoleTextField, "Exact level")
+	tt.ClickAt(editor.Bounds.X+editor.Bounds.W/2, editor.Bounds.Y+editor.Bounds.H/2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("62")
+	current = &second
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if first != 30 || second != 30 || changes != 0 {
+		t.Fatalf("draft from previous binding was adopted: first=%g second=%g callbacks=%d", first, second, changes)
+	}
+}
+
+func TestWaveSliderInputIMECommitKeepsDraft(t *testing.T) {
+	value := 25.0
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+			SliderOptions: slider.SliderOptions{OnChange: func() { changes++ }},
+			InputLabel:    "Exact level",
+		})
+	}, 340, 120)
+	if err := tt.Click("Exact level"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Compose("62", 2)
+	tt.Key(0, ui.KeyEnter)
+	draft := sliderAccess(t, tt, ui.RoleTextField, "Exact level").Value
+	if value != 25 || changes != 0 || draft != "62" {
+		t.Fatalf("IME commit changed value or lost the draft: value=%g changes=%d draft=%q", value, changes, draft)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if value != 62 || changes != 1 {
+		t.Fatalf("explicit Enter failed: value=%g changes=%d", value, changes)
+	}
+}
+
+func TestWaveRangeClampsBothEndpointsBeforeReturning(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		low, high, endpoint float64
+	}{
+		{name: "below", low: -20, high: -10, endpoint: 0},
+		{name: "above", low: 130, high: 120, endpoint: 100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			low, high := tc.low, tc.high
+			ui.NewTester(func(c *ui.Context) {
+				slider.RangeSlider(c, &low, &high, 0, 100, slider.SliderOptions{Step: 5})
+				if low != tc.endpoint || high != tc.endpoint {
+					t.Fatalf("native construction returned out-of-range endpoints %g, %g; want %g, %g", low, high, tc.endpoint, tc.endpoint)
+				}
+			}, 340, 120)
+		})
+	}
+}
+
+func TestWaveSliderControlSwitchCancelsDrag(t *testing.T) {
+	value, low, high := 25.0, 25.0, 75.0
+	useRange := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("level")
+		o := slider.SliderOptions{Label: "Level"}
+		if useRange {
+			slider.RangeSlider(c, &low, &high, 0, 100, o)
+		} else {
+			slider.Slider(c, &value, 0, 100, o)
+		}
+	}, 340, 120)
+	track := sliderAccess(t, tt, ui.RoleSlider, "Level")
+	x, y := sliderPoint(track, .4)
+	tt.Press(x, y)
+	useRange = true
+	tt.Frame()
+	x, y = sliderPoint(track, .9)
+	tt.Release(x, y)
+	if low != 25 || high != 75 {
+		t.Fatalf("single slider's press moved the new range: low=%g high=%g", low, high)
+	}
+}

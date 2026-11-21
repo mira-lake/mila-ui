@@ -20,12 +20,14 @@ type SliderInputOptions struct {
 }
 
 type sliderInputState struct {
-	text         string
-	last         float64
-	focused      bool
-	dirty        bool
-	bad          bool
-	sliderIntent bool
+	source         *float64
+	text           string
+	last           float64
+	focused        bool
+	dirty          bool
+	bad            bool
+	sliderIntent   bool
+	composingEnter bool
 }
 
 // SliderInput shares one host value between a slider and a labelled native input.
@@ -38,9 +40,11 @@ type sliderInputState struct {
 func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	state := ui.Local(root, "number-draft", func() sliderInputState {
-		return sliderInputState{text: sliderNumber(*value), last: *value}
+		return sliderInputState{source: value, text: sliderNumber(*value), last: *value}
 	})
-	if state.last != *value {
+	rebound := state.source != value
+	if rebound || state.last != *value {
+		state.source = value
 		state.replace(*value)
 	}
 	commit := func() {
@@ -80,7 +84,11 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 			})
 			c.Key("number")
 			ui.Box(c).Width(80).Shrink(0).Children(func() {
+				c.Key(value)
 				input := inputpkg.Input(c, &state.text, inputpkg.InputOptions{Label: o.InputLabel, Disabled: o.Disabled, Invalid: state.bad})
+				if rebound && state.focused && !input.IsDisabled() && !c.WindowHidden() {
+					input.Focus()
+				}
 				if input.Changed() {
 					if sliderAdjusted {
 						// Native blur may have published preedit text after the slider reset.
@@ -89,7 +97,17 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 						state.dirty, state.bad = true, false
 					}
 				}
-				input.OnSubmit(commit)
+				suppressSubmit := state.composingEnter
+				state.composingEnter = false
+				composing := input.Composing()
+				input.OnTextKey(func(k ui.TextKey) bool {
+					state.composingEnter = composing && k.Key == ui.KeyEnter
+					return false
+				}).OnSubmit(func() {
+					if !suppressSubmit {
+						commit()
+					}
+				})
 				// FocusWithin also tracks the editor while its window has
 				// temporarily lost keyboard focus.
 				focused := input.FocusWithin()
@@ -130,6 +148,7 @@ func (s *sliderInputState) observeSlider(e ui.InputEvent) {
 
 func (s *sliderInputState) replace(v float64) {
 	s.text, s.last, s.dirty, s.bad = sliderNumber(v), v, false, false
+	s.composingEnter = false
 }
 
 func parseSliderNumber(text string, min, max, step float64) (float64, bool) {

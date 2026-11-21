@@ -128,7 +128,11 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 	if selected == nil {
 		panic("mila: ReasoningSlider requires a non-nil selected pointer")
 	}
+	// Consume the caller's key even with no stops so it cannot become
+	// the identity of the next sibling.
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
 	if len(levels) == 0 {
+		root.Hidden(true)
 		return ui.Element{}
 	}
 
@@ -143,14 +147,11 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 	isUltra := hasSelection && levels[selectedIdx].Ultra
 
 	var control ui.Element
-	// Consume the caller's pending c.Key directly on the root element so sibling
-	// sliders with distinct caller keys never collide.
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
 	local := ui.Local(root, "reasoning-val", func() reasoningLocalState {
 		return reasoningLocalState{}
 	})
 	root.Children(func() {
-		c.Key("reasoning-slider-track")
+		keySliderControl(c, root, selected, o.Disabled)
 		maxVal := float64(max(1, len(levels)-1))
 		if hasSelection {
 			local.numeric = float64(selectedIdx)

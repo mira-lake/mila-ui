@@ -10,7 +10,18 @@ type State struct {
 	Query                string
 	active, query, shown string
 	wasOpen              bool
+	compositionEnter     bool
 	list                 ui.ListState
+	seen                 map[string]struct{}
+}
+
+func (s *State) dismiss() {
+	s.Open = false
+	s.wasOpen = false
+	s.active, s.query, s.shown = "", "", ""
+	s.compositionEnter = false
+	s.list = ui.ListState{}
+	s.seen = nil
 }
 
 type row struct {
@@ -36,19 +47,32 @@ func (s *State) reconcile(rows []row, changed bool) {
 }
 
 func (s *State) move(rows []row, delta int) {
-	var ids []string
-	at := -1
+	first, last := "", ""
+	found := false
 	for _, r := range rows {
 		if r.heading != "" || r.item.Disabled {
 			continue
 		}
-		if r.item.ID == s.active {
-			at = len(ids)
+		id := r.item.ID
+		if found && delta > 0 {
+			s.active = id
+			return
 		}
-		ids = append(ids, r.item.ID)
+		if id == s.active {
+			if delta < 0 && last != "" {
+				s.active = last
+				return
+			}
+			found = true
+		}
+		if first == "" {
+			first = id
+		}
+		last = id
 	}
-	if len(ids) == 0 {
-		return
+	if delta < 0 {
+		s.active = last
+	} else {
+		s.active = first
 	}
-	s.active = ids[(at+delta+len(ids))%len(ids)]
 }
