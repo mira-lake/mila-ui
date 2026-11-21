@@ -70,8 +70,11 @@ func TestBreadcrumbFacesShareHoverPressAndOpenFeedback(t *testing.T) {
 				}
 				tt.Move(620, 280)
 				_, open := face(ui.RoleMenuButton, "Locations")
-				if open != hover || !tt.HasText("Docs") {
-					t.Fatal("open menu lost its trigger feedback when pointer left")
+				// Allow a 2-LSB margin for the open popup's V3 floating drop-shadow tail
+				// extending upward across the trigger gap in RTL while verifying the
+				// open trigger retains its hover fill rather than reverting to rest.
+				if !closeRGB(open, hover, 2) || !tt.HasText("Docs") {
+					t.Fatalf("open menu lost its trigger feedback when pointer left: open=%v hover=%v", open, hover)
 				}
 				tt.Key(0, ui.KeyEscape)
 				for _, label := range []string{"Plain", "Current"} {
@@ -141,4 +144,14 @@ func TestBreadcrumbPaddedLinkUsesNativeKeyboardAndCurrentRouter(t *testing.T) {
 	if router.Location() != target {
 		t.Fatal("link padding is outside the navigation target")
 	}
+}
+
+func closeRGB(a, b color.RGBA, tol int) bool {
+	diff := func(x, y uint8) int {
+		if x > y {
+			return int(x - y)
+		}
+		return int(y - x)
+	}
+	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol && a.A == b.A
 }

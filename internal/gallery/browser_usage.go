@@ -62,7 +62,8 @@ speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", 
         })
     },
 })`,
-	"docs/components/timer.md": `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
+	"docs/components/quota-pool.md": `quotapool.Rail(c, &state, pools, quotapool.RailOptions{Variant: quotapool.VariantSubmergedLogo, AlignBottom: true})`,
+	"docs/components/timer.md":      `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
 	"docs/components/skeleton.md": `style := skeleton.Style{Animation: skeleton.Pulse}
 skeleton.Group(c, "Loading report", func() {
     skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 4})

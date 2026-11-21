@@ -45,27 +45,15 @@ type tokenDebt struct {
 // ceiling of {0, 0}. Both regressions (got > limit) AND stale ceilings
 // (got < limit or removed package) fail TestSemanticTokenRatchet so paid-down
 // debt can never be silently re-spent.
-var legacyTokenDebt = map[string]tokenDebt{
-	"annotation":         {colorLit: 0, staticAlpha: 5},
-	"checklist":          {colorLit: 1, staticAlpha: 2},
-	"codeblock":          {colorLit: 40, staticAlpha: 11},
-	"colorpicker":        {colorLit: 34, staticAlpha: 10},
-	"diffviewer":         {colorLit: 0, staticAlpha: 1},
-	"dropzone":           {colorLit: 2, staticAlpha: 5},
-	"editabletext":       {colorLit: 0, staticAlpha: 2},
-	"expandabletext":     {colorLit: 3, staticAlpha: 1},
-	"filetree":           {colorLit: 0, staticAlpha: 4},
-	"iconpicker":         {colorLit: 0, staticAlpha: 1},
-	"imageviewer":        {colorLit: 9, staticAlpha: 3},
-	"inlineedit":         {colorLit: 0, staticAlpha: 1},
-	"markdown":           {colorLit: 0, staticAlpha: 2},
-	"messagenav":         {colorLit: 9, staticAlpha: 12},
-	"recorder":           {colorLit: 2, staticAlpha: 3},
-	"speechbubble":       {colorLit: 5, staticAlpha: 7},
-	"spoiler":            {colorLit: 0, staticAlpha: 3},
-	"taginput":           {colorLit: 0, staticAlpha: 1},
-	"textdiff":           {colorLit: 0, staticAlpha: 2},
-	"timer":              {colorLit: 0, staticAlpha: 4},
+// All 67 legacy packages have completed migration to V3 ui/theme semantic tokens.
+var legacyTokenDebt = map[string]tokenDebt{}
+
+// exemptPaletteDataFiles lists the narrow file-scoped data exemptions outside
+// ui/theme and ui/icons/brands, keyed by slash-separated path relative to ui/.
+// Sibling UI chrome files in the same packages remain strictly enforced at {0, 0}.
+var exemptPaletteDataFiles = map[string]string{
+	"codeblock/syntax_themes.go":   "independent multi-style IDE syntax palettes (Mila/Classic/Catppuccin)",
+	"colorpicker/spectrum_data.go": "mathematical HSV hue/SV spectrum stops, neutral checkerboard cells, and neutral sample inks",
 }
 
 // TestSemanticTokenRatchet enforces strict downward-only semantic token debt
@@ -73,6 +61,12 @@ var legacyTokenDebt = map[string]tokenDebt{
 // marks in ui/icons/brands.
 func TestSemanticTokenRatchet(t *testing.T) {
 	root := repoRoot(t)
+	for relFile := range exemptPaletteDataFiles {
+		full := filepath.Join(root, "ui", filepath.FromSlash(relFile))
+		if _, err := os.Stat(full); err != nil {
+			t.Errorf("ui/%s: stale exemptPaletteDataFiles entry (%v); remove it", relFile, err)
+		}
+	}
 	actual, _ := scanUITokenDebt(t, root)
 	if errs := checkRatchetBudgets(actual, legacyTokenDebt); len(errs) > 0 {
 		for _, msg := range errs {
@@ -261,6 +255,20 @@ func f(c ui.Color, dark bool, progress float32) {
 	); len(errs) == 0 {
 		t.Error("expected error when subpackage ui/foo/sub adds debt without its own ceiling")
 	}
+
+	// Verify file-scoped palette data exemptions never leak to sibling chrome files.
+	if !isExemptPaletteDataFile("codeblock", "syntax_themes.go") {
+		t.Error("expected codeblock/syntax_themes.go to be exempt")
+	}
+	if isExemptPaletteDataFile("codeblock", "codeblock.go") || isExemptPaletteDataFile("codeblock", "theme.go") {
+		t.Error("sibling codeblock chrome files must never be exempt")
+	}
+	if !isExemptPaletteDataFile("colorpicker", "spectrum_data.go") {
+		t.Error("expected colorpicker/spectrum_data.go to be exempt")
+	}
+	if isExemptPaletteDataFile("colorpicker", "colorpicker.go") || isExemptPaletteDataFile("colorpicker", "spectrum.go") {
+		t.Error("sibling colorpicker chrome files must never be exempt")
+	}
 }
 
 type goListPkg struct {
@@ -305,7 +313,7 @@ func scanUITokenDebt(t *testing.T, root string) (map[string]tokenDebt, map[strin
 	counts := make(map[string]tokenDebt, len(uiPkgs))
 	for _, pkg := range uiPkgs {
 		rel := strings.TrimPrefix(pkg.ImportPath, milaUIPrefix)
-		debt := typeCheckAndCountPackage(t, pkg, exports)
+		debt := typeCheckAndCountPackage(t, rel, pkg, exports)
 		if debt.colorLit > 0 || debt.staticAlpha > 0 {
 			counts[rel] = debt
 		}
@@ -323,10 +331,16 @@ func newExportImporter(fset *token.FileSet, exports map[string]string) types.Imp
 	})
 }
 
-func typeCheckAndCountPackage(t *testing.T, pkg goListPkg, exports map[string]string) tokenDebt {
+func isExemptPaletteDataFile(relPkg, filename string) bool {
+	_, ok := exemptPaletteDataFiles[relPkg+"/"+filepath.ToSlash(filename)]
+	return ok
+}
+
+func typeCheckAndCountPackage(t *testing.T, relPkg string, pkg goListPkg, exports map[string]string) tokenDebt {
 	t.Helper()
 	fset := token.NewFileSet()
 	files := make([]*ast.File, 0, len(pkg.GoFiles))
+	counted := make([]*ast.File, 0, len(pkg.GoFiles))
 	for _, name := range pkg.GoFiles {
 		full := filepath.Join(pkg.Dir, name)
 		f, err := parser.ParseFile(fset, full, nil, 0)
@@ -334,6 +348,9 @@ func typeCheckAndCountPackage(t *testing.T, pkg goListPkg, exports map[string]st
 			t.Fatalf("parse %s: %v", full, err)
 		}
 		files = append(files, f)
+		if !isExemptPaletteDataFile(relPkg, name) {
+			counted = append(counted, f)
+		}
 	}
 	info := &types.Info{
 		Types:      make(map[ast.Expr]types.TypeAndValue),
@@ -347,7 +364,7 @@ func typeCheckAndCountPackage(t *testing.T, pkg goListPkg, exports map[string]st
 	if _, err := conf.Check(pkg.ImportPath, fset, files, info); err != nil {
 		t.Fatalf("type-check %s: %v", pkg.ImportPath, err)
 	}
-	return countTypedFiles(files, info)
+	return countTypedFiles(counted, info)
 }
 
 func typeCheckAndCountSource(t *testing.T, filename, src string, exports map[string]string) tokenDebt {
