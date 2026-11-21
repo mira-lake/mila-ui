@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type composerLayoutState struct {
@@ -103,7 +104,8 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 
 	focused := state.editorHandle.Focused(c)
-	palette := resolveComposerPalette(c.Theme(), focused, state.PlanMode, o.Disabled)
+	tok := composerTokens(c, o.Appearance)
+	palette := resolveComposerPalette(tok, state.PlanMode)
 
 	minLines := o.MinLines
 	if minLines <= 0 {
@@ -208,11 +210,15 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			}
 			c.Key("card")
 			card := ui.Column(c).FillWidth().MinWidth(0).
-				Padding(padTop, padX, padBottom, padX).Gap(8).
-				Radius(composerCardRadius).
-				Background(palette.surface).
-				Border(1, palette.border).
-				Shadow(0, palette.shadowOffsetY, palette.shadowBlur, 0, palette.shadow)
+				Padding(padTop, padX, padBottom, padX).Gap(8)
+			card.Radius(composerCardRadius).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
+			tok.Shadow.Card.Apply(card)
+			if focused && !o.Disabled {
+				card.BorderColor(tok.Focus.Ring)
+				if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
+					card.InsetShadow(0, 0, 0, width, tok.Focus.Ring)
+				}
+			}
 			if o.Disabled {
 				card.Opacity(.6)
 			}
@@ -254,7 +260,8 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				c.Key("editor-region")
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
 					c.Key("editor-wrap")
-					editorWrap := ui.Column(c).Grow(1).MinWidth(0).Padding(3, 0, 0, 0)
+					editorWrap := ui.Column(c).Grow(1).MinWidth(0).Padding(3, 0, 0, 0).
+						Background(tok.Surface.Inset).Radius(theme.RadiusSmall)
 					if state.Expanded && !o.DisableExpand {
 						editorWrap.Height(expandedHeight)
 					}
@@ -269,7 +276,8 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							ReadOnly:    o.ReadOnly,
 							Borderless:  true,
 							FillHeight:  state.Expanded && !o.DisableExpand,
-						}).Bind(&state.editorHandle).TrackLines(&state.editorLines)
+						}).Bind(&state.editorHandle).TrackLines(&state.editorLines).
+							TextColor(tok.Text.Primary).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface)
 
 						if state.pendingFocusEditor {
 							state.pendingFocusEditor = false
@@ -412,9 +420,10 @@ func renderExpandButton(c *ui.Context, state *State, o Options, reduced bool) {
 		Disabled:     o.Disabled,
 		ReduceMotion: reduced,
 	}).Tooltip(tip).KeepFocus()
-	oledControl(c.Theme(), b, false, false)
+	tok := composerTokens(c, o.Appearance)
+	oledControl(tok, b, false, false)
 	if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
-		b.TextColor(c.Theme().TextMuted.Alpha(.75))
+		b.TextColor(tok.Text.Muted)
 	}
 	if !o.Disabled {
 		b.OnClick(func() {

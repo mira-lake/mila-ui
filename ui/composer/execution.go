@@ -35,15 +35,6 @@ const (
 )
 
 var (
-	execFastBlue         = ui.RGB(2, 133, 255)   // #0285ff
-	execUltrafastCyan    = ui.RGB(0, 194, 255)   // #00c2ff
-	execUltrafastTextLgt = ui.RGB(0, 132, 199)   // #0084c7
-	execUltrafastTextDrk = ui.RGB(108, 224, 255) // #6ce0ff
-	execUltraViolet      = ui.RGB(152, 89, 239)  // #9859ef
-	execUltraTextLgt     = ui.RGB(135, 86, 232)  // #8756e8
-	execUltraTextDrk     = ui.RGB(189, 164, 255) // #bda4ff
-	execStarGold         = ui.RGB(245, 166, 35)  // #f5a623
-
 	execUltrafastIconOnce sync.Once
 	execUltrafastIconSVG  *ui.SVG
 
@@ -301,8 +292,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		state.suppressSubmit = false
 	}
 
-	t := c.Theme()
-	dark := t.Dark
+	tok := composerTokens(c, o.Appearance)
 	activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
 	activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.Effort)
 	activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
@@ -341,29 +331,29 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 	}
 	trigger.Bind(&state.trigger)
 
-	bg := t.Surface.Alpha(0.55)
-	borderColor := t.Border.Alpha(0.55)
+	bg := tok.Surface.Base
+	borderColor := tok.Border.Control
 	if state.Open && !o.Disabled {
-		bg = t.SurfaceHover
-		borderColor = t.Accent.Alpha(0.55)
+		bg = tok.Surface.Hover
+		borderColor = tok.Selection.Border
 		if isUltra {
-			borderColor = execUltraViolet.Alpha(0.65)
+			borderColor = tok.Accent.Purple.Border
 		} else if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
-			borderColor = execUltrafastCyan.Alpha(0.65)
+			borderColor = tok.Accent.Teal.Border
 		}
 	} else if !o.Disabled {
 		trigger.Cursor(ui.CursorPointer)
 		if trigger.Pressed() {
-			bg = t.SurfacePressed
+			bg = tok.Surface.Pressed
 		} else if trigger.Hovered() || trigger.Focused() {
-			bg = t.SurfaceHover
-			borderColor = t.Border
+			bg = tok.Surface.Hover
+			borderColor = tok.Border.Base
 		}
 	} else {
 		trigger.Opacity(0.5)
 	}
 	trigger.Background(bg).Border(1, borderColor)
-	oledControl(t, trigger, true, state.Open)
+	oledControl(tok, trigger, true, state.Open)
 
 	toggleOpen := func() {
 		if o.Disabled {
@@ -389,14 +379,14 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		// Brand icon.
 		if hasModel && activeModel.Icon != nil {
 			c.Key("brand")
-			iconColor := t.Text.Alpha(0.85)
+			iconColor := tok.Text.Secondary
 			if o.Disabled {
-				iconColor = t.TextMuted
+				iconColor = tok.Text.Muted
 			}
 			ui.Icon(c, activeModel.Icon).Size(14, 14).TextColor(iconColor).Shrink(0).AccessHidden(true)
 		} else if !hasModel && hasPerm && activePerm.Icon != nil {
 			c.Key("perm-only-icon")
-			ui.Icon(c, activePerm.Icon).Size(13, 13).TextColor(executionPermToneColor(c, activePerm.Tone)).Shrink(0).AccessHidden(true)
+			ui.Icon(c, activePerm.Icon).Size(13, 13).TextColor(executionPermissionTone(tok, activePerm.Tone).Text).Shrink(0).AccessHidden(true)
 		}
 
 		// Model short label.
@@ -413,9 +403,9 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 			}
 		}
 		c.Key("model-label")
-		labelColor := t.Text
+		labelColor := tok.Text.Primary
 		if o.Disabled {
-			labelColor = t.TextMuted
+			labelColor = tok.Text.Muted
 		}
 		ui.Text(c, modelText).FontSize(12.5).FontWeight(500).TextColor(labelColor).SingleLine().Ellipsis("…").MaxWidth(132).AccessHidden(true)
 
@@ -427,17 +417,13 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 			}
 			if effortText != "" {
 				c.Key("dot")
-				ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted.Alpha(0.6)).SingleLine().AccessHidden(true)
+				ui.Text(c, "·").FontSize(12).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 				c.Key("effort-label")
-				effortColor := t.TextMuted
+				effortColor := tok.Text.Muted
 				effortWeight := 400
 				if isUltra && !o.Disabled {
 					effortWeight = 500
-					if dark {
-						effortColor = execUltraTextDrk
-					} else {
-						effortColor = execUltraTextLgt
-					}
+					effortColor = tok.Accent.Purple.Text
 				}
 				ui.Text(c, effortText).FontSize(12).FontWeight(effortWeight).TextColor(effortColor).SingleLine().AccessHidden(true)
 			}
@@ -450,21 +436,10 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 			if boltIcon == nil {
 				boltIcon = icons.Zap()
 			}
-			boltColor := execFastBlue
+			boltColor := executionSpeedTone(tok, activeSpeed.Speed, isUltra).Text
 			boltSize := float32(12)
 			if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
 				boltSize = 13
-				if dark {
-					boltColor = execUltrafastTextDrk
-				} else {
-					boltColor = execUltrafastTextLgt
-				}
-			}
-			if isUltra {
-				boltColor = execUltraViolet
-				if dark {
-					boltColor = execUltraTextDrk
-				}
 			}
 			ui.Icon(c, boltIcon).Size(boltSize, boltSize).TextColor(boltColor).Shrink(0).AccessHidden(true)
 		}
@@ -472,7 +447,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		// Permission cue: subtle shield when elevated, or short text when requested.
 		if hasModel && hasPerm && (o.ShowPermissionInTrigger || activePerm.Tone == PermissionToneWarning || activePerm.Tone == PermissionToneDanger) {
 			c.Key("perm-cue")
-			permColor := executionPermToneColor(c, activePerm.Tone)
+			permColor := executionPermissionTone(tok, activePerm.Tone).Text
 			permIcon := activePerm.Icon
 			if permIcon == nil {
 				permIcon = icons.Shield()
@@ -491,12 +466,12 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 
 		c.Key("chevron")
 		chev := icons.ChevronDown()
-		chevColor := t.TextMuted.Alpha(0.8)
+		chevColor := tok.Text.Muted
 		if state.Open {
 			chev = icons.ChevronUp()
-			chevColor = t.Text.Alpha(0.75)
+			chevColor = tok.Text.Secondary
 		} else if !o.Disabled && (trigger.Hovered() || trigger.Focused()) {
-			chevColor = t.Text.Alpha(0.75)
+			chevColor = tok.Text.Secondary
 		}
 		ui.Icon(c, chev).Size(12, 12).MarginStart(1).TextColor(chevColor).Shrink(0).AccessHidden(true)
 	})
@@ -553,16 +528,11 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 	if panelW <= 0 {
 		panelW = defaultW
 	}
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	// Consume the caller's pending c.Key directly on the outer card so sibling
 	// panels with distinct caller keys never collide.
-	card := ui.Column(c).
-		Width(panelW).
-		MaxWidthPercent(100).
-		Radius(theme.RadiusPanel).
-		Background(t.Background).
-		Border(1, t.Border).
-		Clip()
+	card := ui.Column(c).Width(panelW).MaxWidthPercent(100).Clip()
+	tok.ApplyPanel(card).Radius(theme.RadiusPanel)
 	track := ui.Local(card, "exec-panel-width", func() execPanelWidthTrack {
 		return execPanelWidthTrack{}
 	})
@@ -592,7 +562,7 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 }
 
 func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o ExecutionOptions, narrow, inPopover bool) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	hasProviders := len(o.Providers) > 0
 	showFavorites := hasProviders && (o.OnToggleFavorite != nil || anyExecutionModelFavorite(o.Models))
 	activeProvider := resolveActiveExecutionProvider(state, o, showFavorites)
@@ -745,23 +715,20 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 				renderExecutionProviderRail(c, state, o, activeProvider, showFavorites, narrow, selectProvider, attachTypeToSearch)
 				c.Key("exec-provider-divider")
 				if narrow {
-					ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.55)).AccessHidden(true)
+					ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 				} else {
-					ui.Box(c).Width(1).Shrink(0).Background(t.Border.Alpha(0.55)).AccessHidden(true)
+					ui.Box(c).Width(1).Shrink(0).Background(tok.Border.Subtle).AccessHidden(true)
 				}
 			}
 
 			// Column 2: Unified Header (Scope + Expandable Inline Search) & Single-Line Model List.
 			c.Key("exec-model-rail")
-			railBg := t.Surface.Alpha(0.55)
-			if theme.ModeOf(t) == theme.AppearanceDark {
-				railBg = ui.RGBA(255, 255, 255, 0.025)
-			}
+			railBg := tok.Surface.Subtle
 			listW := execPopoverLeftWidth
 			if hasProviders {
 				listW = execPopoverModelListWidth
 			}
-			rail := ui.Column(c).MinWidth(0).Background(neutralFace(t, railBg))
+			rail := ui.Column(c).MinWidth(0).Background(neutralFace(tok, railBg))
 			if narrow {
 				rail.FillWidth()
 			} else {
@@ -782,16 +749,16 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			}
 			rail.Children(func() {
 				renderExecutionModelHeader(c, state, o, hasProviders, activeProvider, len(scopedModels), searchExpanded, &searchComposing, moveHighlight, selectModel)
-				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
+				ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 				inFavoritesView := queryTrimmed == "" && activeProvider == ExecutionProviderFavorites
 				focusedModel = renderExecutionModelList(c, state, o, scopedModels, selectModel, narrow, queryTrimmed != "" || activeProvider == ExecutionProviderFavorites, inFavoritesView)
 			})
 
 			c.Key("exec-pane-divider")
 			if narrow {
-				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.55)).AccessHidden(true)
+				ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 			} else {
-				ui.Box(c).Width(1).Shrink(0).Background(t.Border.Alpha(0.55)).AccessHidden(true)
+				ui.Box(c).Width(1).Shrink(0).Background(tok.Border.Subtle).AccessHidden(true)
 			}
 		}
 
@@ -833,11 +800,8 @@ func renderExecutionProviderRail(
 	selectProvider func(string),
 	attachTypeToSearch func(ui.Element),
 ) {
-	t := c.Theme()
-	railBg := t.Surface.Alpha(0.82)
-	if theme.ModeOf(t) == theme.AppearanceDark {
-		railBg = ui.RGBA(255, 255, 255, 0.04)
-	}
+	tok := composerTokens(c, o.Appearance)
+	railBg := tok.Surface.Inset
 
 	const (
 		providerBtnSize float32 = 34
@@ -971,17 +935,9 @@ func renderExecutionProviderRail(
 		if label != "" {
 			tipText := label
 			ui.TooltipBase(c, btn, func(tip ui.Element) {
-				tipBg := theme.OverlaySurfaceColor(t)
-				tipBorder := t.Border.Alpha(0.8)
-				if t.Dark {
-					tipBorder = ui.RGBA(255, 255, 255, 0.14)
-				}
-				tip.MaxWidth(220).Padding(4, 9).Radius(6).
-					Background(tipBg).Border(1, tipBorder).
-					Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, 0.28)).
-					Children(func() {
-						ui.Text(c, tipText).FontSize(12).FontWeight(500).TextColor(t.Text).SingleLine()
-					})
+				tok.ApplyFloating(tip).MaxWidth(220).Padding(4, 9).Radius(6).Children(func() {
+					ui.Text(c, tipText).FontSize(12).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
+				})
 				if narrow {
 					tip.AttachTo(btn, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 6, 0)
 				} else {
@@ -992,16 +948,13 @@ func renderExecutionProviderRail(
 
 		switch {
 		case active:
-			btn.Background(t.SurfaceHover)
-			if t.Dark {
-				btn.Background(ui.RGBA(255, 255, 255, 0.10))
-			}
+			btn.Background(tok.Selection.Surface)
 		case !effDisabled && btn.Pressed():
-			btn.Background(t.SurfacePressed)
+			btn.Background(tok.Surface.Pressed)
 		case !effDisabled && (btn.Hovered() || btn.Focused()):
-			btn.Background(t.SurfaceHover)
+			btn.Background(tok.Surface.Hover)
 		}
-		oledControl(t, btn, false, active)
+		oledControl(tok, btn, false, active)
 		if effDisabled {
 			btn.Opacity(0.4)
 		} else {
@@ -1011,16 +964,16 @@ func renderExecutionProviderRail(
 		}
 
 		btn.Children(func() {
-			iconColor := t.TextMuted
+			iconColor := tok.Text.Muted
 			if active {
-				iconColor = t.Text
+				iconColor = tok.Text.Primary
 				if isFav {
-					iconColor = execStarGold
+					iconColor = tok.Accent.Amber.Mark
 				}
 			} else if isFav {
-				iconColor = execStarGold.Alpha(0.85)
+				iconColor = tok.Accent.Amber.Text
 			} else if !effDisabled && btn.Hovered() {
-				iconColor = t.Text
+				iconColor = tok.Text.Primary
 			}
 			ic := icon
 			if ic == nil {
@@ -1036,15 +989,12 @@ func renderExecutionProviderRail(
 
 			// Optional 2-char corner badge (e.g. "GP", "GU") for multi-account providers.
 			if badge != "" {
-				badgeBg := t.Background
-				if theme.ModeOf(t) == theme.AppearanceDark {
-					badgeBg = ui.RGB(20, 20, 22)
-				}
+				badgeBg := tok.Surface.Canvas
 				ui.Box(c).Absolute().Bottom(1).End(1).Padding(0, 3).Height(12).Radius(4).
-					Background(badgeBg).Border(1, t.Border.Alpha(0.75)).
+					Background(badgeBg).Border(1, tok.Border.Subtle).
 					AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).
 					Children(func() {
-						ui.Text(c, badge).FontSize(7.5).FontWeight(700).TextColor(t.Text).SingleLine().AccessHidden(true)
+						ui.Text(c, badge).FontSize(7.5).FontWeight(700).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
 					})
 			}
 
@@ -1052,10 +1002,10 @@ func renderExecutionProviderRail(
 			if active {
 				if narrow {
 					ui.Box(c).Absolute().Bottom(0).Start(7).Width(20).Height(2.5).Radius(1.5).
-						Background(execFastBlue).AccessHidden(true)
+						Background(tok.Selection.Mark).AccessHidden(true)
 				} else {
 					ui.Box(c).Absolute().End(0).Top(8).Width(2.5).Height(18).Radius(1.5).
-						Background(execFastBlue).AccessHidden(true)
+						Background(tok.Selection.Mark).AccessHidden(true)
 				}
 			}
 		})
@@ -1065,7 +1015,7 @@ func renderExecutionProviderRail(
 		if !hasStart && !hasEnd {
 			return ui.LinearGradient{}, false
 		}
-		opaque := ui.RGB(0, 0, 0)
+		opaque := tok.Text.Primary
 		stops := make([]ui.GradientStop, 0, 4)
 		if hasStart {
 			stops = append(stops,
@@ -1094,7 +1044,7 @@ func renderExecutionProviderRail(
 		if c.Direction() == ui.RightToLeft {
 			angle = 270
 		}
-		bar := ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(providerGap).AlignItems(ui.Center).Background(neutralFace(t, railBg))
+		bar := ui.Row(c).FillWidth().Height(44).Padding(0, 6).Gap(providerGap).AlignItems(ui.Center).Background(neutralFace(tok, railBg))
 		attachTypeToSearch(bar)
 		if !o.Disabled && bar.FocusWithin() {
 			bar.OnShortcut(0, ui.KeyRight, func() { stepProvider(1) }).
@@ -1103,7 +1053,7 @@ func renderExecutionProviderRail(
 		bar.Children(func() {
 			if showFavorites {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
-				ui.Box(c).Width(1).Height(20).Shrink(0).Background(t.Border.Alpha(0.55)).AccessHidden(true)
+				ui.Box(c).Width(1).Height(20).Shrink(0).Background(tok.Border.Subtle).AccessHidden(true)
 			}
 			sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Scrollbars(false).TrackScroll(&state.providerScroll)
 			if grad, ok := fadeMask(hasPrev, hasNext, angle); ok {
@@ -1123,7 +1073,7 @@ func renderExecutionProviderRail(
 	hasAbove := state.providerScroll.Y > 2
 	hasBelow := state.providerScroll.MaxY > 2 && state.providerScroll.Y < state.providerScroll.MaxY-2
 
-	railCol := ui.Column(c).Width(execProviderRailWidth).Shrink(0).Background(neutralFace(t, railBg)).AlignItems(ui.Center)
+	railCol := ui.Column(c).Width(execProviderRailWidth).Shrink(0).Background(neutralFace(tok, railBg)).AlignItems(ui.Center)
 	attachTypeToSearch(railCol)
 	if !o.Disabled && railCol.FocusWithin() {
 		railCol.OnShortcut(0, ui.KeyDown, func() { stepProvider(1) }).
@@ -1135,7 +1085,7 @@ func renderExecutionProviderRail(
 			ui.Row(c).FillWidth().Height(execModelHeaderHeight).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
 			})
-			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
+			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 		}
 
 		c.Key("exec-provider-scroll-wrap")
@@ -1156,52 +1106,44 @@ func renderExecutionProviderRail(
 			// Hover micro-nudge chevrons when providers overflow vertically.
 			if railHovered && hasAbove {
 				c.Key("exec-provider-nudge-up")
-				nudgeBg := t.Background.Alpha(0.94)
-				if theme.ModeOf(t) == theme.AppearanceDark {
-					nudgeBg = ui.RGBA(28, 28, 32, 0.94)
-				}
 				up := ui.ButtonBase(c).Absolute().Top(3).Start(9).Size(26, 14).Radius(7).
-					Background(nudgeBg).Border(1, t.Border.Alpha(0.65)).
-					Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
+					Background(tok.Surface.Raised).Border(1, tok.Border.Control).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
 					Label(i18n.Text(c, "composerExecProviderScrollUp", nil))
+				tok.Shadow.Subtle.Apply(up)
 				if up.Hovered() {
-					up.Background(t.SurfaceHover)
+					up.Background(tok.Surface.Hover)
 				}
-				oledControl(t, up, true, false)
+				oledControl(tok, up, true, false)
 				up.OnClick(func() {
 					target := max(float32(0), state.providerScroll.Y-nudgeStep)
 					scrollRailTo(0, target, false)
 					c.Invalidate()
 				})
 				up.Children(func() {
-					ui.Icon(c, icons.ChevronUp()).Size(10, 10).TextColor(t.TextMuted).AccessHidden(true)
+					ui.Icon(c, icons.ChevronUp()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
 				})
 			}
 			if railHovered && hasBelow {
 				c.Key("exec-provider-nudge-down")
-				nudgeBg := t.Background.Alpha(0.94)
-				if theme.ModeOf(t) == theme.AppearanceDark {
-					nudgeBg = ui.RGBA(28, 28, 32, 0.94)
-				}
 				down := ui.ButtonBase(c).Absolute().Bottom(3).Start(9).Size(26, 14).Radius(7).
-					Background(nudgeBg).Border(1, t.Border.Alpha(0.65)).
-					Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
+					Background(tok.Surface.Raised).Border(1, tok.Border.Control).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
 					Label(i18n.Text(c, "composerExecProviderScrollDown", nil))
+				tok.Shadow.Subtle.Apply(down)
 				if down.Hovered() {
-					down.Background(t.SurfaceHover)
+					down.Background(tok.Surface.Hover)
 				}
-				oledControl(t, down, true, false)
+				oledControl(tok, down, true, false)
 				down.OnClick(func() {
 					target := min(state.providerScroll.MaxY, state.providerScroll.Y+nudgeStep)
 					scrollRailTo(0, target, false)
 					c.Invalidate()
 				})
 				down.Children(func() {
-					ui.Icon(c, icons.ChevronDown()).Size(10, 10).TextColor(t.TextMuted).AccessHidden(true)
+					ui.Icon(c, icons.ChevronDown()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
 				})
 			}
 		})
@@ -1220,7 +1162,7 @@ func renderExecutionModelHeader(
 	moveHighlight func(int),
 	selectModel func(string),
 ) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	placeholder := o.SearchPlaceholder
 	if placeholder == "" {
 		placeholder = i18n.Text(c, "composerModelSearch", nil)
@@ -1229,19 +1171,19 @@ func renderExecutionModelHeader(
 	if searchExpanded {
 		c.Key("exec-search-row")
 		ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Search()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 			c.Key("exec-search-input")
 			inp := ui.TextInputBase(c, &state.Query).
 				Bind(&state.searchInput).
 				Grow(1).MinWidth(0).Height(28).
-				Placeholder(placeholder).
+				Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
 				FontSize(12.5).
-				TextColor(t.Text).
+				TextColor(tok.Text.Primary).
 				Padding(0).
 				FocusRing(false).
 				Disabled(o.Disabled).
 				Label(placeholder)
-			oledControl(t, inp, false, false)
+			oledControl(tok, inp, false, false)
 			if !o.Disabled {
 				inp.AutoFocus()
 			}
@@ -1276,9 +1218,9 @@ func renderExecutionModelHeader(
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
 					Label(i18n.Text(c, "selectClear", nil))
 				if clr.Hovered() {
-					clr.Background(t.SurfaceHover)
+					clr.Background(tok.Surface.Hover)
 				}
-				oledControl(t, clr, false, false)
+				oledControl(tok, clr, false, false)
 				clr.OnClick(func() {
 					state.Query = ""
 					state.searchOpen = false
@@ -1286,7 +1228,7 @@ func renderExecutionModelHeader(
 					c.Invalidate()
 				})
 				clr.Children(func() {
-					ui.Icon(c, icons.X()).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
+					ui.Icon(c, icons.X()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 				})
 			}
 		})
@@ -1306,9 +1248,9 @@ func renderExecutionModelHeader(
 	c.Key("exec-scope-header")
 	ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(5).Children(func() {
-			ui.Text(c, title).MinWidth(0).FontSize(12).FontWeight(600).TextColor(t.Text.Alpha(0.88)).SingleLine().Ellipsis("…")
+			ui.Text(c, title).MinWidth(0).FontSize(12).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
 			if count > 0 {
-				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(11).FontWeight(500).TextColor(t.TextMuted.Alpha(0.7)).SingleLine().Shrink(0)
+				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(11).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			}
 		})
 		if !o.Disabled {
@@ -1317,15 +1259,15 @@ func renderExecutionModelHeader(
 				AlignItems(ui.Center).Justify(ui.Center).
 				Cursor(ui.CursorPointer).
 				Label(placeholder)
-			icColor := t.TextMuted
+			icColor := tok.Text.Muted
 			if btn.Pressed() {
-				btn.Background(t.SurfacePressed)
-				icColor = t.Text
+				btn.Background(tok.Surface.Pressed)
+				icColor = tok.Text.Primary
 			} else if btn.Hovered() || btn.Focused() {
-				btn.Background(t.SurfaceHover)
-				icColor = t.Text
+				btn.Background(tok.Surface.Hover)
+				icColor = tok.Text.Primary
 			}
-			oledControl(t, btn, false, false)
+			oledControl(tok, btn, false, false)
 			btn.OnClick(func() {
 				state.searchOpen = true
 				state.searchInput.Focus(c)
@@ -1351,7 +1293,7 @@ func renderExecutionModelList(
 	var focusedModel string
 	focusModel := state.focusNextModel
 	state.focusNextModel = ""
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	maxH := execModelListMaxHeight
 	if narrow {
 		maxH = execModelListNarrowMax
@@ -1365,7 +1307,7 @@ func renderExecutionModelList(
 			c.Key("exec-model-empty")
 			ui.Row(c).FillWidth().Padding(16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerExecModelEmpty", nil)).
-					FontSize(12).TextColor(t.TextMuted).SingleLine()
+					FontSize(12).TextColor(tok.Text.Muted).SingleLine()
 			})
 			return
 		}
@@ -1387,15 +1329,15 @@ func renderExecutionModelList(
 			}
 			switch {
 			case !disabled && rowWrap.Pressed():
-				rowWrap.Background(t.SurfacePressed)
+				rowWrap.Background(tok.Surface.Pressed)
 			case selected:
-				rowWrap.Background(t.Accent.Alpha(0.12))
+				rowWrap.Background(tok.Selection.Surface)
 			case highlighted:
-				rowWrap.Background(t.SurfaceHover)
+				rowWrap.Background(tok.Surface.Hover)
 			case !disabled && rowWrap.Hovered():
-				rowWrap.Background(t.SurfaceHover)
+				rowWrap.Background(tok.Surface.Hover)
 			}
-			oledControl(t, rowWrap, false, model.ID == state.highlightID || rowWrap.FocusWithin())
+			oledControl(tok, rowWrap, false, model.ID == state.highlightID || rowWrap.FocusWithin())
 			showFavDot := model.Favorite && !inFavoritesView && !disabled
 			disambiguateSource := duplicateLabels[strings.ToLower(strings.TrimSpace(model.Label))]
 			sourceBadge := ""
@@ -1456,11 +1398,11 @@ func renderExecutionModelList(
 				row.Children(func() {
 					if model.Icon != nil {
 						c.Key("icon")
-						icColor := t.Text.Alpha(0.82)
+						icColor := tok.Text.Secondary
 						if disabled {
-							icColor = t.TextMuted.Alpha(0.55)
+							icColor = tok.Text.Muted
 						} else if selected {
-							icColor = t.Text
+							icColor = tok.Text.Primary
 						}
 						ui.Icon(c, model.Icon).Size(14, 14).TextColor(icColor).Shrink(0).AccessHidden(true)
 					}
@@ -1468,22 +1410,18 @@ func renderExecutionModelList(
 					if selected {
 						weight = 600
 					}
-					txtColor := t.Text
+					txtColor := tok.Text.Primary
 					if disabled {
-						txtColor = t.TextMuted
+						txtColor = tok.Text.Muted
 					}
 					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
 						ui.Text(c, model.Label).MinWidth(0).FontSize(12.5).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
 						if showFavDot {
-							ui.Box(c).Size(4.5, 4.5).Radius(2.25).Background(execStarGold).Shrink(0).AccessHidden(true)
+							ui.Box(c).Size(4.5, 4.5).Radius(2.25).Background(tok.Accent.Amber.Mark).Shrink(0).AccessHidden(true)
 						}
 					})
 					if displayMeta != "" {
-						metaColor := t.TextMuted.Alpha(0.72)
-						if selected {
-							metaColor = t.TextMuted.Alpha(0.88)
-						}
-						ui.Text(c, displayMeta).FontSize(10.5).FontWeight(500).TextColor(metaColor).SingleLine().Shrink(0).AccessHidden(true)
+						ui.Text(c, displayMeta).FontSize(10.5).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
 					}
 				})
 
@@ -1500,19 +1438,19 @@ func renderExecutionModelList(
 						Cursor(ui.CursorPointer).KeepFocus().
 						Label(favLabel).Tooltip(favLabel).AccessSelected(model.Favorite)
 					starIcon := icons.Star()
-					starColor := t.TextMuted.Alpha(0.65)
+					starColor := tok.Text.Muted
 					starActiveVisual := starBtn.Hovered() || starBtn.FocusVisible()
 					if model.Favorite {
 						starIcon = execFilledStarIcon()
-						starColor = execStarGold
+						starColor = tok.Accent.Amber.Mark
 						if starActiveVisual {
-							starBtn.Background(t.SurfaceHover)
+							starBtn.Background(tok.Surface.Hover)
 						}
 					} else if starActiveVisual {
-						starColor = t.Text
-						starBtn.Background(t.SurfaceHover)
+						starColor = tok.Text.Primary
+						starBtn.Background(tok.Surface.Hover)
 					}
-					oledControl(t, starBtn, false, false)
+					oledControl(tok, starBtn, false, false)
 					starBtn.OnClick(func() {
 						o.OnToggleFavorite(model.ID)
 						c.Invalidate()
@@ -1528,8 +1466,7 @@ func renderExecutionModelList(
 }
 
 func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool) {
-	t := c.Theme()
-	dark := t.Dark
+	tok := composerTokens(c, o.Appearance)
 	activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
 	activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.Effort)
 	activeSpeed := resolveExecutionSpeed(c, activeModel, o)
@@ -1550,11 +1487,11 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(7).Children(func() {
 				if activeModel.Icon != nil {
-					ui.Icon(c, activeModel.Icon).Size(17, 17).TextColor(t.Text).Shrink(0).AccessHidden(true)
+					ui.Icon(c, activeModel.Icon).Size(17, 17).TextColor(tok.Text.Primary).Shrink(0).AccessHidden(true)
 				}
-				ui.Text(c, activeModel.Label).MinWidth(0).FontSize(14.5).FontWeight(600).TextColor(t.Text).SingleLine().Ellipsis("…")
+				ui.Text(c, activeModel.Label).MinWidth(0).FontSize(14.5).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 				if heroMeta != "" {
-					ui.Text(c, heroMeta).FontSize(11).FontWeight(500).TextColor(t.TextMuted.Alpha(0.75)).SingleLine().Shrink(0)
+					ui.Text(c, heroMeta).FontSize(11).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 				}
 			})
 			if hasEffort {
@@ -1562,37 +1499,14 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				if effortName == "" {
 					effortName = activeEffort.ShortLabel
 				}
-				pillBg := execFastBlue.Alpha(0.12)
-				pillFg := execFastBlue
-				if dark {
-					pillBg = execFastBlue.Alpha(0.18)
-					pillFg = ui.RGB(92, 179, 255)
-				}
-				if isUltra {
-					pillBg = execUltraViolet.Alpha(0.16)
-					if dark {
-						pillFg = execUltraTextDrk
-					} else {
-						pillFg = execUltraTextLgt
-					}
-				} else if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
-					pillBg = execUltrafastCyan.Alpha(0.15)
-					if dark {
-						pillFg = execUltrafastTextDrk
-					} else {
-						pillFg = execUltrafastTextLgt
-					}
-				}
-				if theme.ModeOf(t) == theme.AppearanceBlack {
-					pillBg = t.Background
-				}
+				tone := executionSpeedTone(tok, activeSpeed.Speed, isUltra)
 				c.Key("exec-effort-badge")
-				badge := ui.Box(c).Padding(2, 8).Radius(10).Background(pillBg).Shrink(0)
-				if theme.ModeOf(t) == theme.AppearanceBlack {
-					badge.Border(1, t.Border)
+				badge := ui.Box(c).Padding(2, 8).Radius(10).Background(tone.Surface).Shrink(0)
+				if tok.Mode == theme.AppearanceBlack {
+					badge.Border(1, tone.Border)
 				}
 				badge.Children(func() {
-					ui.Text(c, effortName).FontSize(11.5).FontWeight(600).TextColor(pillFg).SingleLine()
+					ui.Text(c, effortName).FontSize(11.5).FontWeight(600).TextColor(tone.Text).SingleLine()
 				})
 			}
 		})
@@ -1640,7 +1554,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, levelTitle).
-					FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+					FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 
 				if hasSpeedModes {
 					renderExecutionSpeedToggles(c, speedModes, activeSpeed.ID, isUltra, o)
@@ -1666,14 +1580,14 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 	if len(o.Permissions) > 0 {
 		if hasModel {
 			c.Key("exec-perm-divider")
-			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
+			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 		}
 		renderExecutionPermissions(c, o, narrow)
 	}
 }
 
 func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label string) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 
 	if len(ctx.Levels) > 0 {
 		effortVal := ctx.SelectedID
@@ -1692,11 +1606,11 @@ func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label
 	c.Key("exec-reasoning-unsupported")
 	ui.Row(c).FillWidth().Height(56).Padding(0, 12).Gap(8).Radius(10).
 		AlignItems(ui.Center).Justify(ui.Center).
-		Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
+		Background(tok.Surface.Base).Border(1, tok.Border.Subtle).
 		Children(func() {
-			ui.Icon(c, icons.Sparkles()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icons.Sparkles()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 			ui.Text(c, i18n.Text(c, "composerExecEffortUnsupported", nil)).
-				FontSize(12).TextColor(t.TextMuted).SingleLine()
+				FontSize(12).TextColor(tok.Text.Muted).SingleLine()
 		})
 }
 
@@ -1705,8 +1619,7 @@ func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label
 // row. Turning one booster on automatically deactivates the other; clicking the
 // active booster returns to Standard when that tier is available.
 func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, selectedID string, isUltra bool, o ExecutionOptions) {
-	t := c.Theme()
-	dark := t.Dark
+	tok := composerTokens(c, o.Appearance)
 
 	// Resolve an enabled Standard fallback ID returned when toggling an active booster off.
 	stdMode, hasStandard := findEnabledExecutionStandardSpeed(modes)
@@ -1734,48 +1647,10 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 			}
 			ic := executionSpeedIcon(mode)
 
-			bg := t.Surface
-			border := t.Border.Alpha(0.6)
-			fg := t.TextMuted
+			bg, border, fg := tok.Action.Secondary, tok.Border.Control, tok.Text.Muted
 			if active && !disabled {
-				switch mode.Speed {
-				case slider.ReasoningSpeedUltrafast:
-					if isUltra {
-						bg = execUltraViolet.Alpha(0.16)
-						if dark {
-							border = execUltrafastCyan.Alpha(0.55)
-							fg = execUltrafastTextDrk
-						} else {
-							border = execUltraViolet.Mix(execUltrafastCyan, 0.3).Alpha(0.52)
-							fg = execUltraTextLgt
-						}
-					} else {
-						bg = execUltrafastCyan.Alpha(0.14)
-						border = execUltrafastCyan.Alpha(0.48)
-						if dark {
-							fg = execUltrafastTextDrk
-						} else {
-							fg = execUltrafastTextLgt
-						}
-					}
-				default: // Fast
-					if isUltra {
-						bg = execUltraViolet.Alpha(0.16)
-						border = execUltraViolet.Alpha(0.45)
-						if dark {
-							fg = execUltraTextDrk
-						} else {
-							fg = execUltraTextLgt
-						}
-					} else {
-						bg = execFastBlue.Alpha(0.14)
-						border = execFastBlue.Alpha(0.45)
-						fg = execFastBlue
-						if dark {
-							fg = ui.RGB(92, 179, 255)
-						}
-					}
-				}
+				tone := executionSpeedTone(tok, mode.Speed, isUltra)
+				bg, border, fg = tone.Surface, tone.Border, tone.Text
 			}
 
 			toggleVal := active
@@ -1802,8 +1677,8 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 					btn.Cursor(ui.CursorPointer)
 				}
 				if !active && (btn.Hovered() || btn.Focused()) {
-					btn.Background(t.SurfaceHover)
-					fg = t.Text
+					btn.Background(tok.Surface.Hover)
+					fg = tok.Text.Primary
 				}
 				btn.OnChange(func() {
 					nextID := mode.ID
@@ -1824,7 +1699,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 				})
 			}
 
-			oledControl(t, btn, true, active)
+			oledControl(tok, btn, true, active)
 			btn.Children(func() {
 				if ic != nil {
 					icSize := float32(12)
@@ -1844,13 +1719,13 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 }
 
 func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	permLabel := i18n.Text(c, "composerPermissionLabel", nil)
 
 	c.Key("exec-perm-section")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(7).Children(func() {
 		ui.Text(c, permLabel).
-			FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+			FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 
 		// Up to 3 permissions on desktop: sleek single-row segmented bar.
 		if len(o.Permissions) <= 3 && !narrow {
@@ -1908,7 +1783,7 @@ func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) 
 }
 
 func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermission, o ExecutionOptions) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	active := *selected == p.ID
 	disabled := o.Disabled || p.Disabled
 
@@ -1932,54 +1807,33 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		Label(display).
 		Description(p.Description)
 
-	bg := t.Surface.Alpha(0.55)
-	border := t.Border.Alpha(0.55)
-	fg := t.TextMuted
-	iconColor := t.TextMuted
+	bg := tok.Surface.Base
+	border := tok.Border.Control
+	fg := tok.Text.Muted
+	iconColor := tok.Text.Muted
 	weight := 400
 
 	if active {
 		weight = 600
-		fg = t.Text
-		tintAlpha := float32(0.11)
-		if t.Dark {
-			tintAlpha = 0.15
-		}
-		switch p.Tone {
-		case PermissionToneWarning:
-			bg = t.Warning.Alpha(tintAlpha)
-			border = t.Warning.Alpha(0.45)
-			iconColor = t.Warning
-		case PermissionToneDanger:
-			bg = t.Danger.Alpha(tintAlpha)
-			border = t.Danger.Alpha(0.45)
-			iconColor = t.Danger
-		case PermissionToneMuted:
-			bg = t.SurfaceHover
-			border = t.Border
-			iconColor = t.Text
-		default:
-			bg = t.Accent.Alpha(tintAlpha)
-			border = t.Accent.Alpha(0.42)
-			iconColor = t.Accent
-		}
+		tone := executionPermissionTone(tok, p.Tone)
+		bg, border, fg, iconColor = tone.Surface, tone.Border, tone.Text, tone.Text
 	} else if !disabled {
 		tile.Cursor(ui.CursorPointer)
 		if tile.Pressed() {
-			bg = t.SurfacePressed
-			fg = t.Text
+			bg = tok.Surface.Pressed
+			fg = tok.Text.Primary
 		} else if tile.Hovered() || tile.Focused() {
-			bg = t.SurfaceHover
-			border = t.Border
-			fg = t.Text
-			iconColor = t.Text.Alpha(0.85)
+			bg = tok.Surface.Hover
+			border = tok.Border.Base
+			fg = tok.Text.Primary
+			iconColor = tok.Text.Secondary
 		}
 	}
 	if disabled {
 		tile.Opacity(0.5)
 	}
 	tile.Background(bg).Border(1, border)
-	oledControl(t, tile, true, active)
+	oledControl(tok, tile, true, active)
 
 	if !disabled && o.OnPermissionChange != nil {
 		pid := p.ID
@@ -1996,7 +1850,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		if active {
 			checkColor := iconColor
 			if p.Tone == PermissionToneMuted {
-				checkColor = t.TextMuted
+				checkColor = tok.Text.Muted
 			}
 			ui.Icon(c, icons.Check()).Size(12, 12).TextColor(checkColor).Shrink(0).AccessHidden(true)
 		}
@@ -2004,7 +1858,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 }
 
 func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isUltra bool) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	fastLabel := o.FastLabel
 	if fastLabel == "" {
 		fastLabel = i18n.Text(c, "composerExecFast", nil)
@@ -2012,24 +1866,10 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 	disabled := o.Disabled || !supported
 	fastVal := o.Fast && supported
 
-	accent := execFastBlue
-	if isUltra {
-		accent = execUltraViolet
-	}
-	bg := t.Surface
-	border := t.Border.Alpha(0.65)
-	fg := t.TextMuted
+	bg, border, fg := tok.Action.Secondary, tok.Border.Control, tok.Text.Muted
 	if fastVal && !disabled {
-		bg = accent.Alpha(0.14)
-		border = accent.Alpha(0.45)
-		fg = accent
-		if t.Dark {
-			if isUltra {
-				fg = execUltraTextDrk
-			} else {
-				fg = ui.RGB(92, 179, 255)
-			}
-		}
+		tone := executionSpeedTone(tok, slider.ReasoningSpeedFast, isUltra)
+		bg, border, fg = tone.Surface, tone.Border, tone.Text
 	}
 
 	tip := fastLabel
@@ -2058,8 +1898,8 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 	} else {
 		btn.Cursor(ui.CursorPointer)
 		if !fastVal && (btn.Hovered() || btn.Focused()) {
-			btn.Background(t.SurfaceHover)
-			fg = t.Text
+			btn.Background(tok.Surface.Hover)
+			fg = tok.Text.Primary
 		}
 		btn.OnChange(func() {
 			if o.OnFastChange != nil {
@@ -2067,7 +1907,7 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 			}
 		})
 	}
-	oledControl(t, btn, true, fastVal)
+	oledControl(tok, btn, true, fastVal)
 	btn.Children(func() {
 		ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(fg).Shrink(0).AccessHidden(true)
 		weight := 500
@@ -2305,17 +2145,27 @@ func executionModelCompactBadge(m ExecutionModel, providers []ExecutionProvider,
 	return meta
 }
 
-func executionPermToneColor(c *ui.Context, tone ExecutionPermissionTone) ui.Color {
-	t := c.Theme()
+func executionSpeedTone(tok theme.Tokens, speed slider.ReasoningSpeed, ultra bool) theme.Tone {
+	switch {
+	case ultra:
+		return tok.Accent.Purple
+	case speed == slider.ReasoningSpeedUltrafast:
+		return tok.Accent.Teal
+	default:
+		return tok.Accent.Blue
+	}
+}
+
+func executionPermissionTone(tok theme.Tokens, tone ExecutionPermissionTone) theme.Tone {
 	switch tone {
 	case PermissionToneWarning:
-		return t.Warning
+		return tok.Status.Warning
 	case PermissionToneDanger:
-		return t.Danger
+		return tok.Status.Danger
 	case PermissionToneMuted:
-		return t.TextMuted
+		return tok.Status.Neutral
 	default:
-		return t.Text.Alpha(0.8)
+		return tok.Status.Info
 	}
 }
 

@@ -2,10 +2,12 @@ package composer_test
 
 import (
 	"image"
+	"image/color"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -208,5 +210,72 @@ func TestBlackAttachmentScope(t *testing.T) {
 			t.Errorf("scope hover face = %v", p)
 		}
 		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	}
+}
+
+func TestComposerSemanticSurfaces(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		options theme.AppearanceOptions
+	}{
+		{"Light", theme.AppearanceOptions{Mode: theme.AppearanceLight}},
+		{"Dark", theme.AppearanceOptions{Mode: theme.AppearanceDark}},
+		{"OLED", theme.AppearanceOptions{Mode: theme.AppearanceBlack}},
+		{"HighContrast", theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			appearance := theme.NewAppearance(tc.options)
+			tok := theme.TokensForAppearance(appearance)
+			state := composer.NewState()
+			var editorBounds ui.Rect
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					composer.Composer(c, state, composer.Options{
+						Appearance:   appearance,
+						ReduceMotion: true,
+						OnEditor:     func(editor ui.Element) { editorBounds = editor.Bounds() },
+						Voice: composer.VoiceOptions{
+							Enabled: true, Phase: recorder.Recording, OnConfirm: func() {},
+						},
+					})
+				})
+			}, 640, 300)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			assertPixel := func(label string, x, y int, want ui.Color) {
+				t.Helper()
+				got := tt.Image().RGBAAt(x, y)
+				if expected := (color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}); got != expected {
+					t.Errorf("%s at (%d, %d) = %v, want %v", label, x, y, got, expected)
+				}
+			}
+			assertPixel("shell face", 320, 20, tok.Surface.Raised)
+			assertPixel("shell boundary", 320, 16, tok.Border.Control)
+			if editorBounds.W <= 0 {
+				t.Fatal("missing editor bounds")
+			}
+			x, y := int(editorBounds.X+editorBounds.W-12), int(editorBounds.Y+editorBounds.H/2)
+			assertPixel("editor inset", x, y, tok.Surface.Inset)
+
+			click(t, tt, "Message composer")
+			tt.Frame()
+			assertPixel("focused shell boundary", 320, 16, tok.Focus.Ring)
+			if tc.options.HighContrast {
+				assertPixel("high-contrast focus width", 320, 18, tok.Focus.Ring)
+			}
+
+			voice, ok := tt.AccessByRole(ui.RoleButton, "Finish recording")
+			if !ok {
+				t.Fatal("missing recording confirmation")
+			}
+			face := tok.Status.Danger.Fill
+			if tc.options.Mode == theme.AppearanceBlack {
+				face = tok.Status.Danger.Surface
+			}
+			assertPixel("recording face", int(voice.Bounds.X+voice.Bounds.W/2), int(voice.Bounds.Y+5), face)
+		})
 	}
 }

@@ -97,9 +97,9 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 		plusBtn.Tooltip(label)
 	}
 	if state.plusMenuOpen && !plusBtn.IsDisabled() {
-		plusBtn.Background(c.Theme().SurfacePressed)
+		plusBtn.Background(composerTokens(c, o.Appearance).Surface.Pressed)
 	}
-	oledControl(c.Theme(), plusBtn, false, state.plusMenuOpen)
+	oledControl(composerTokens(c, o.Appearance), plusBtn, false, state.plusMenuOpen)
 	if !disabled {
 		plusBtn.OnClick(func() {
 			state.plusMenuOpen = !state.plusMenuOpen
@@ -118,7 +118,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 		NoPadding:  true,
 		Appearance: o.Appearance,
 	}, func() {
-		t := c.Theme()
+		tok := composerTokens(c, o.Appearance)
 		hasPinnable := slices.ContainsFunc(o.Toolbar.Actions, func(a ToolbarAction) bool {
 			return a.Pinnable && a.ID != ""
 		})
@@ -135,7 +135,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 						}
 						c.Key(fmt.Sprintf("plus-group-%d", i))
 						ui.Text(c, group).
-							FontSize(11).FontWeight(600).TextColor(t.TextMuted).
+							FontSize(11).FontWeight(600).TextColor(tok.Text.Muted).
 							Padding(topPad, 10, 2, 10).SingleLine()
 					}
 				}
@@ -155,8 +155,8 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 }
 
 func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, hasPinnable bool, palette composerPalette) {
-	t := c.Theme()
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := composerTokens(c, o.Appearance)
+	black := tok.Mode == theme.AppearanceBlack
 	rowDisabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
 	pinned := a.Pinnable && a.ID != "" && state.IsActionPinned(a.ID)
@@ -164,17 +164,17 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Radius(6).Padding(2, 5, 2, 4).
 		AlignItems(ui.Center).Gap(4)
 	rowHovered := !rowDisabled && (row.Hovered() || row.FocusWithin())
-	secondary, accent := popupRowInk(t, rowHovered)
+	secondary, accent := popupRowInk(tok, rowHovered)
 	switch {
 	case black:
-		row.Background(t.Background)
+		row.Background(tok.Surface.Canvas)
 	case rowHovered:
-		row.Background(palette.rowHoverBg)
+		row.Background(tok.Surface.Hover)
 	case active && !rowDisabled:
 		if a.IsPlanMode {
-			row.Background(palette.planFill)
+			row.Background(palette.plan.Surface)
 		} else {
-			row.Background(t.Accent.Alpha(.09))
+			row.Background(tok.Selection.Surface)
 		}
 	}
 
@@ -184,6 +184,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(5).
 			Background(ui.Transparent).
 			AlignItems(ui.Center).Gap(8).Label(a.Label).Disabled(rowDisabled)
+		tok.ConfigureFocusRing(mainBtn, false)
 		if black {
 			mainBtn.FocusRing(false)
 			mainFocus = mainBtn.FocusVisible()
@@ -196,13 +197,13 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 		} else {
 			mainBtn.Cursor(ui.CursorPointer)
 		}
-		iconColor := t.TextMuted
+		iconColor := tok.Text.Muted
 		if a.IsPlanMode && active {
-			iconColor = palette.planText
+			iconColor = palette.plan.Text
 		} else if active {
 			iconColor = accent
 		} else if !rowDisabled && (mainBtn.Hovered() || mainBtn.Focused()) {
-			iconColor = t.Text
+			iconColor = tok.Text.Primary
 		}
 
 		mainBtn.Children(func() {
@@ -216,7 +217,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 						labelWeight = 500
 					}
 					ui.Text(c, a.Label).Grow(1).MinWidth(0).FontSize(13).FontWeight(labelWeight).
-						TextColor(t.Text).SingleLine().Ellipsis("…").AccessHidden(true)
+						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").AccessHidden(true)
 					if a.Shortcut != "" {
 						ui.Text(c, a.Shortcut).FontSize(11).TextColor(secondary).
 							SingleLine().Shrink(0).AccessHidden(true)
@@ -230,7 +231,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 			if active {
 				checkColor := accent
 				if a.IsPlanMode {
-					checkColor = palette.planText
+					checkColor = palette.plan.Text
 				}
 				ui.Icon(c, icons.Check()).Size(13, 13).TextColor(checkColor).Shrink(0).AccessHidden(true)
 			}
@@ -259,30 +260,33 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 			pinHovered := !pinDisabled && (pinBtn.Hovered() || pinBtn.Focused())
 			pinTarget = pinHovered
 			pinIcon := icons.Pin()
-			pinColor := t.TextMuted
+			pinColor := tok.Text.Muted
 			switch {
 			case pinned && pinHovered:
 				pinIcon = icons.PinOff()
 				pinColor = accent
 				if a.IsPlanMode {
-					pinColor = palette.planText
+					pinColor = palette.plan.Text
 				}
-				pinBtn.Background(t.Text.Alpha(.09))
+				pinBtn.Background(tok.Action.GhostHover)
 			case pinned:
 				pinColor = accent
 				if a.IsPlanMode {
-					pinColor = palette.planText
+					pinColor = palette.plan.Text
 				}
-				pinBtn.Background(pinColor.Alpha(.12))
+				pinBtn.Background(tok.Selection.Surface)
+				if a.IsPlanMode {
+					pinBtn.Background(palette.plan.Surface)
+				}
 			case pinHovered:
-				pinColor = t.Text
-				pinBtn.Background(t.Text.Alpha(.08))
+				pinColor = tok.Text.Primary
+				pinBtn.Background(tok.Action.GhostHover)
 			case rowHovered:
 				pinColor = secondary
 			default:
-				pinColor = t.TextMuted.Alpha(.42)
+				pinColor = tok.Text.Muted
 			}
-			oledControl(t, pinBtn, false, false)
+			oledControl(tok, pinBtn, false, false)
 			pinBtn.Children(func() {
 				ui.Icon(c, pinIcon).Size(13, 13).TextColor(pinColor).AccessHidden(true)
 			})
@@ -301,9 +305,9 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	})
 	// The action uses the row perimeter. The independent pin draws its own cue.
 	if black && rowHovered && !pinTarget {
-		edge, width := t.TextMuted, float32(1)
+		edge, width := tok.Border.Strong, theme.BorderWidthBase
 		if mainFocus {
-			edge, width = t.Focus, oledFocusWidth(t)
+			edge, width = tok.Focus.Ring, compactFocusWidth(tok)
 		}
 		row.InsetShadow(0, 0, 0, width, edge)
 	}
@@ -337,7 +341,7 @@ func renderPinnedActions(c *ui.Context, state *State, o Options, palette compose
 }
 
 func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarAction, palette composerPalette, narrow, reduced bool) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	disabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
 
@@ -359,7 +363,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 		AlignItems(ui.Center).Justify(ui.Center).Gap(4).
 		Label(a.Label).Tooltip(tip).Disabled(disabled)
 	if a.Toggle || a.IsPlanMode {
-		if theme.ModeOf(t) == theme.AppearanceBlack {
+		if tok.Mode == theme.AppearanceBlack {
 			b.AccessSelected(active)
 		} else {
 			b.Selected(active)
@@ -374,36 +378,36 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 	var bg, border, fg ui.Color
 	switch {
 	case a.IsPlanMode && active:
-		bg = palette.planFill
+		bg = palette.plan.Surface
 		if !disabled {
 			if b.Pressed() {
-				bg = palette.planPress
+				bg = palette.plan.SurfacePressed
 			} else if b.Hovered() {
-				bg = palette.planHover
+				bg = palette.plan.SurfaceHover
 			}
 		}
-		border = palette.planBorder
-		fg = palette.planText
+		border = palette.plan.Border
+		fg = palette.plan.Text
 	case active:
-		bg = t.Accent.Alpha(.10)
+		bg = tok.Selection.Surface
 		if !disabled {
 			if b.Pressed() {
-				bg = t.Accent.Alpha(.20)
+				bg = tok.Selection.SurfacePressed
 			} else if b.Hovered() {
-				bg = t.Accent.Alpha(.15)
+				bg = tok.Selection.Surface
 			}
 		}
-		border = t.Accent.Alpha(.26)
-		fg = t.Text.Mix(t.Accent, .64)
+		border = tok.Selection.Border
+		fg = tok.Selection.Text
 	default:
-		fg = t.TextMuted
+		fg = tok.Text.Muted
 		if !disabled {
 			if b.Pressed() {
-				bg = t.SurfacePressed
-				fg = t.Text
+				bg = tok.Surface.Pressed
+				fg = tok.Text.Primary
 			} else if b.Hovered() || b.Focused() {
-				bg = t.SurfaceHover
-				fg = t.Text
+				bg = tok.Surface.Hover
+				fg = tok.Text.Primary
 			}
 		}
 	}
@@ -411,7 +415,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 	if border.A > 0 {
 		b.Border(1, border)
 	}
-	oledControl(t, b, active, false)
+	oledControl(tok, b, active, false)
 	if disabled {
 		b.Opacity(.5)
 	}

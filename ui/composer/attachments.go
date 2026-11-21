@@ -327,27 +327,27 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 	if errMsg == "" {
 		return
 	}
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	c.Key("attachment-error")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
 		Padding(2, 4, 2, 4).Role(ui.RoleAlert).Children(func() {
-		ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(t.Danger.Alpha(.88)).Shrink(0).AccessHidden(true)
+		ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(tok.Status.Danger.Text).Shrink(0).AccessHidden(true)
 		ui.Text(c, errMsg).Grow(1).MinWidth(0).
-			FontSize(theme.FontCaption).LineHeight(1.35).TextColor(t.Danger.Mix(t.Text, .14))
+			FontSize(theme.FontCaption).LineHeight(1.35).TextColor(tok.Status.Danger.Text)
 		c.Key("dismiss-error")
 		dismissLabel := i18n.Text(c, "composerAttachmentDismissError", nil)
 		btn := ui.ButtonBase(c).Size(20, 20).Radius(10).Shrink(0).
 			AlignItems(ui.Center).Justify(ui.Center).
 			Label(dismissLabel).Tooltip(dismissLabel)
 		if btn.Focused() {
-			btn.Border(1.5, t.Focus)
+			btn.Border(1.5, tok.Focus.Ring)
 		}
 		if btn.Hovered() {
-			btn.Background(t.SurfaceHover)
+			btn.Background(tok.Surface.Hover)
 		}
-		oledControl(t, btn, false, false)
+		oledControl(tok, btn, false, false)
 		btn.Children(func() {
-			ui.Icon(c, icons.X()).Size(11, 11).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Icon(c, icons.X()).Size(11, 11).TextColor(tok.Text.Muted).AccessHidden(true)
 		})
 		btn.OnClick(func() {
 			files.ClearError()
@@ -357,20 +357,20 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 }
 
 func renderPreparingAttachmentChip(c *ui.Context, palette composerPalette) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	label := i18n.Text(c, "composerAttachmentPreparing", nil)
 	c.Key("att-preparing")
 	ui.Row(c).Height(compactDockChipHeight).Shrink(0).Padding(0, 6).Gap(4).AlignItems(ui.Center).
 		Radius(6).Background(palette.chipBg).Border(1, palette.chipBorder).
 		Role(ui.RoleStatus).Label(label).Children(func() {
-		ui.Icon(c, icons.LoaderCircle()).Size(13, 13).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+		ui.Icon(c, icons.LoaderCircle()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+		ui.Text(c, label).FontSize(11).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 	})
 }
 
-func renderDockImageGlyph(c *ui.Context, thumb *ui.Bitmap) {
+func renderDockImageGlyph(c *ui.Context, thumb *ui.Bitmap, iconColor ui.Color) {
 	if thumb == nil {
-		ui.Icon(c, icons.Image()).Size(13, 13).TextColor(c.Theme().Accent).Shrink(0).AccessHidden(true)
+		ui.Icon(c, icons.Image()).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
 		return
 	}
 	ui.Image(c, thumb).Size(16, 16).Radius(3).Clip().Fit(ui.Cover).Shrink(0).AccessHidden(true)
@@ -396,15 +396,15 @@ func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewe
 }
 
 func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, o Options, palette composerPalette) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	spec := dockChip{text: item.Name, tooltip: item.Name}
 	if item.Size > 0 {
 		spec.tooltip += " · " + dropzone.FormatFileSize(item.Size)
 	}
 
-	icon, iconColor := attachmentFileIcon(item), t.TextMuted
+	icon, iconColor := attachmentFileIcon(item), tok.Text.Muted
 	if item.Category == dropzone.CategoryCode {
-		iconColor = palette.mentionColor
+		iconColor = palette.mention.Text
 	}
 	mutable := !o.Disabled && !o.ReadOnly
 	switch item.Status {
@@ -412,9 +412,10 @@ func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *
 		spec.status = fmt.Sprintf("%d%%", int(math.Round(float64(max(0, min(100, item.Progress))))))
 	case dropzone.StatusFailed:
 		spec.failed = true
-		spec.border = t.Danger.Alpha(.6)
-		spec.fg = t.Danger
-		iconColor = t.Danger
+		spec.bg = tok.Status.Danger.Surface
+		spec.border = tok.Status.Danger.Border
+		spec.fg = tok.Status.Danger.Text
+		iconColor = tok.Status.Danger.Text
 		reason := item.Error
 		if reason == "" {
 			reason = i18n.Text(c, "dropzoneFailedDefault", nil)
@@ -427,7 +428,7 @@ func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *
 	}
 	spec.glyph = func() {
 		if image {
-			renderDockImageGlyph(c, item.Thumbnail)
+			renderDockImageGlyph(c, item.Thumbnail, tok.Action.InlineText)
 		} else {
 			ui.Icon(c, icon).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
 		}
@@ -471,7 +472,7 @@ func renderPastedSnippetChip(
 	palette composerPalette,
 	reduced bool,
 ) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	sn := snip
 	isOpen := state.expandedSnippetID == sn.ID
 	lineStr := fmt.Sprint(sn.LineCount)
@@ -526,31 +527,31 @@ func renderPastedSnippetChip(
 			c.Key("paste-popover-header")
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
 				Padding(9, 12, 9, 12).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.55)).
+				BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).
 				Children(func() {
 					ui.Icon(c, icons.ClipboardList()).Size(14, 14).TextColor(palette.pasteAccent).Shrink(0).AccessHidden(true)
 					ui.Text(c, i18n.Text(c, "composerPastedTitle", nil)).
-						FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).SingleLine().Shrink(0)
+						FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Shrink(0)
 					ui.Spacer(c).MinWidth(4)
 					ui.Text(c, i18n.Text(c, "composerPastedDetails", map[string]any{
 						"lines": lineStr,
 						"chars": charStr,
-					})).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine().Shrink(0)
+					})).FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 				})
 
 			c.Key("paste-popover-body")
-			codeBg := t.SurfaceHover.Alpha(.52)
-			if t.Dark {
-				codeBg = t.Background.Alpha(.55)
+			codeBg := tok.Surface.Hover
+			if tok.Mode != theme.AppearanceLight {
+				codeBg = tok.Surface.Canvas
 			}
 			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Children(func() {
 				ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(208).
 					Padding(10, 12).Radius(8).
-					Background(neutralFace(t, codeBg)).
-					Border(1, t.Border.Alpha(.55)).
+					Background(neutralFace(tok, codeBg)).
+					Border(1, tok.Border.Subtle).
 					Children(func() {
 						ui.Text(c, sn.Text).Font("monospace").FontSize(12).LineHeight(1.5).
-							TextColor(t.Text).Selectable()
+							TextColor(tok.Text.Primary).Selectable()
 					})
 			})
 
@@ -558,7 +559,7 @@ func renderPastedSnippetChip(
 				c.Key("paste-popover-footer")
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
 					Padding(8, 12, 8, 12).
-					BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.55)).
+					BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Subtle).
 					Children(func() {
 						c.Key("popover-remove")
 						button.Button(c, i18n.Text(c, "composerAttachmentRemoveTip", nil), button.ButtonOptions{
@@ -608,7 +609,7 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, palette composer
 	if !o.Attachments.Enabled || !state.dragActive {
 		return
 	}
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	dropLabel := o.Attachments.DropLabel
 	if dropLabel == "" {
 		dropLabel = i18n.Text(c, "composerDropFiles", nil)
@@ -636,11 +637,11 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, palette composer
 	})
 	veil.Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(7, 14).Radius(999).
-			Background(palette.dropPillBg).Border(1, palette.dropAccent.Alpha(.38)).
+			Background(palette.dropPillBg).Border(1, tok.Selection.Border).
 			Children(func() {
 				ui.Icon(c, icons.Upload()).Size(15, 15).TextColor(palette.dropAccent).Shrink(0)
 				ui.Text(c, dropLabel).FontSize(13).FontWeight(600).
-					TextColor(t.Text).SingleLine()
+					TextColor(tok.Text.Primary).SingleLine()
 			})
 	})
 }

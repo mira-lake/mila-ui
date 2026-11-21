@@ -106,7 +106,7 @@ func maskDockEdges(c *ui.Context, scroll ui.Element, pos ui.ScrollState) {
 	if width < 36 || pos.MaxX <= 2 {
 		return
 	}
-	opaque := ui.RGB(0, 0, 0)
+	opaque := theme.TokensFor(c.Theme()).Text.Primary
 	stops := make([]ui.GradientStop, 0, 4)
 	fade := 12 / width
 	if pos.X > 2 {
@@ -144,8 +144,8 @@ type dockChip struct {
 }
 
 func renderDockChip(c *ui.Context, state *State, key string, palette composerPalette, spec dockChip) ui.Element {
-	t := c.Theme()
-	bg, border, fg := palette.chipBg, palette.chipBorder, t.Text
+	tok := theme.TokensFor(c.Theme())
+	bg, border, fg := palette.chipBg, palette.chipBorder, tok.Text.Primary
 	if spec.bg.A > 0 {
 		bg = spec.bg
 	}
@@ -155,9 +155,9 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 	if spec.fg.A > 0 {
 		fg = spec.fg
 	}
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	black := tok.Mode == theme.AppearanceBlack
 	if black {
-		bg, border = t.Background, palette.chipBorder
+		bg, border = tok.Surface.Canvas, palette.chipBorder
 		if spec.expanded {
 			border = palette.chipActiveBorder
 		}
@@ -165,15 +165,9 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 	c.Key(key)
 	chip := ui.Row(c).Height(compactDockChipHeight).MaxWidth(144).Padding(1, 4).
 		Gap(3).Radius(6).Background(bg).Border(1, border).AlignItems(ui.Center).Shrink(0)
-	if !black {
-		if palette.chipSheen.A > 0 {
-			chip.InsetShadow(0, 1, 0, 0, palette.chipSheen)
-		} else if palette.chipShadow.A > 0 {
-			chip.Shadow(0, 1, 2, 0, palette.chipShadow)
-		}
-		if spec.border.A == 0 && (chip.Hovered() || chip.FocusWithin()) {
-			chip.BorderColor(palette.chipHoverBorder)
-		}
+	tok.Shadow.Subtle.Apply(chip)
+	if !black && spec.border.A == 0 && (chip.Hovered() || chip.FocusWithin()) {
+		chip.BorderColor(palette.chipHoverBorder)
 	}
 	if spec.excluded {
 		chip.Opacity(.44)
@@ -184,11 +178,11 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 			ui.Text(c, spec.text).FontSize(11).FontWeight(500).TextColor(fg).
 				SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(spec.bodyAction != nil)
 			if spec.failed {
-				ui.Icon(c, icons.CircleAlert()).Size(12, 12).TextColor(t.Danger).Shrink(0).AccessHidden(true)
+				ui.Icon(c, icons.CircleAlert()).Size(12, 12).TextColor(tok.Status.Danger.Text).Shrink(0).AccessHidden(true)
 			}
 			if spec.status != "" {
 				ui.Text(c, spec.status).FontSize(10).FontFeatures("tnum").
-					TextColor(t.TextMuted).SingleLine().Shrink(0)
+					TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			}
 		}
 		c.Key("body")
@@ -205,18 +199,18 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 				// remain separate targets with their own indicators.
 				body.Background(ui.Transparent).FocusRing(false)
 				if body.Focused() {
-					chip.BorderColor(t.Focus)
-					if body.FocusVisible() && oledFocusWidth(t) > 1 {
-						chip.InsetShadow(0, 0, 0, oledFocusWidth(t)-1, t.Focus)
+					chip.BorderColor(tok.Focus.Ring)
+					if body.FocusVisible() && compactFocusWidth(tok) > 1 {
+						chip.InsetShadow(0, 0, 0, compactFocusWidth(tok)-1, tok.Focus.Ring)
 					}
 				} else if body.Hovered() {
-					chip.BorderColor(t.TextMuted)
+					chip.BorderColor(tok.Text.Muted)
 				}
 			} else if body.Hovered() {
 				body.Background(palette.chipHoverBg)
 			}
 			if !black && body.Focused() {
-				body.Border(1, t.Focus)
+				body.Border(1, tok.Focus.Ring)
 			}
 			body.Children(content)
 			body.OnClick(func() { spec.bodyAction(handle) })
@@ -227,12 +221,12 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 
 		if spec.retry != nil {
 			c.Key("retry")
-			renderDockIconButton(c, spec.retryLabel, icons.RotateCw(), t.Danger).OnClick(spec.retry)
+			renderDockIconButton(c, spec.retryLabel, icons.RotateCw(), tok.Status.Danger.Text).OnClick(spec.retry)
 		}
 		if spec.remove != nil {
 			handle := handlepool.Local(c, chip, "remove-focus")
 			c.Key("remove")
-			renderDockIconButton(c, spec.removeLabel, icons.X(), t.TextMuted).
+			renderDockIconButton(c, spec.removeLabel, icons.X(), tok.Text.Muted).
 				Bind(handle).OnClick(spec.remove)
 			if state.pendingFocusID == key {
 				state.pendingFocusID = ""
@@ -244,23 +238,23 @@ func renderDockChip(c *ui.Context, state *State, key string, palette composerPal
 }
 
 func renderDockIconButton(c *ui.Context, label string, icon *ui.SVG, color ui.Color) ui.Element {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	b := ui.ButtonBase(c).Size(16, 18).Radius(4).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
 	hot := b.Hovered() || b.Focused() || b.Pressed()
 	if b.Hovered() {
-		b.Background(t.SurfaceHover)
+		b.Background(tok.Surface.Hover)
 	}
 	if b.Focused() {
-		b.Border(1, t.Focus)
+		b.Border(1, tok.Focus.Ring)
 	}
-	oledControl(t, b, false, false)
+	oledControl(tok, b, false, false)
 	ink := color
-	if color == t.TextMuted {
+	if color == tok.Text.Muted {
 		if hot {
-			ink = t.Text
-		} else if theme.ModeOf(t) != theme.AppearanceBlack {
-			ink = t.TextMuted.Alpha(.62)
+			ink = tok.Text.Primary
+		} else if tok.Mode != theme.AppearanceBlack {
+			ink = tok.Text.Muted
 		}
 	}
 	b.Children(func() {
@@ -270,7 +264,7 @@ func renderDockIconButton(c *ui.Context, label string, icon *ui.SVG, color ui.Co
 }
 
 func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, att QueuedAttachment, preview dropzone.ItemSummary, o Options, palette composerPalette) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	spec := dockChip{
 		text:     att.Name,
 		label:    att.Name,
@@ -283,7 +277,7 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 	}
 	switch att.Kind {
 	case "image":
-		spec.glyph = func() { renderDockImageGlyph(c, preview.Thumbnail) }
+		spec.glyph = func() { renderDockImageGlyph(c, preview.Thumbnail, tok.Action.InlineText) }
 	case "ref":
 		kind := composercore.TriggerMention
 		switch {
@@ -294,9 +288,8 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 		case strings.HasPrefix(att.Name, "/"):
 			kind = composercore.TriggerCommand
 		}
-		spec.fg, _ = semanticSpanStyle(kind, "", palette)
-		spec.bg = spec.fg.Alpha(.09)
-		spec.border = spec.fg.Alpha(.20)
+		tone := referenceTone(kind, "", palette)
+		spec.fg, spec.bg, spec.border = tone.Text, tone.Surface, tone.Border
 		spec.glyph = func() { renderCompletionIcon(c, kind, "", att.Name, att.Name, nil, 13, spec.fg) }
 	case "paste":
 		spec.glyph = func() {
@@ -304,7 +297,7 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 		}
 	default:
 		spec.glyph = func() {
-			ui.Icon(c, dropzone.FileIcon(att.Name, "")).Size(13, 13).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, dropzone.FileIcon(att.Name, "")).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		}
 	}
 	if !o.Disabled && !o.ReadOnly {
@@ -344,10 +337,11 @@ func linkedDraftReferenceIndex(refs []composercore.TrackedRef, att QueuedAttachm
 }
 
 func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRef, idx int, armed bool, o Options, palette composerPalette) {
-	accent, _ := semanticSpanStyle(ref.Trigger, ref.Category, palette)
+	tone := referenceTone(ref.Trigger, ref.Category, palette)
 	if armed {
-		accent = c.Theme().Danger
+		tone = composerTokens(c, o.Appearance).Status.Danger
 	}
+	accent := tone.Text
 	label := ref.Token
 	if ref.Trigger == composercore.TriggerMention {
 		label = strings.TrimPrefix(label, "@")
@@ -358,8 +352,8 @@ func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRe
 	spec := dockChip{
 		text:    label,
 		tooltip: formatReferenceTooltip(ref),
-		bg:      accent.Alpha(.09),
-		border:  accent.Alpha(.20),
+		bg:      tone.Surface,
+		border:  tone.Border,
 		fg:      accent,
 		glyph: func() {
 			token := ref.Token
@@ -368,10 +362,6 @@ func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRe
 			}
 			renderCompletionIcon(c, ref.Trigger, ref.Category, token, ref.Label, nil, 13, accent)
 		},
-	}
-	if armed {
-		spec.bg = accent.Alpha(.14)
-		spec.border = accent.Alpha(.65)
 	}
 	if !o.Disabled && !o.ReadOnly {
 		removeLabel := strings.TrimPrefix(label, string(composercore.TriggerRune(ref.Trigger)))
@@ -398,7 +388,7 @@ func dockPopoverPlacement(c *ui.Context, anchor ui.Element, height float32) surf
 }
 
 func renderDockScope(c *ui.Context, state *State, o Options, palette composerPalette, scrollCollapsed bool) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	draftAtts := state.draftAttachments
 	includedCount := len(state.IncludedDraftAttachments())
 	c.Key("dock-scope-btn")
@@ -406,25 +396,21 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 	btn := ui.ButtonBase(c).Height(compactDockChipHeight).Padding(0, 6).Radius(6).Shrink(0).
 		AlignItems(ui.Center).Gap(3).
 		Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.dockScopeOpen).
-		Border(1, t.Border.Alpha(.82)).Background(palette.surface).KeepFocus()
+		Border(1, tok.Border.Control).Background(tok.Action.Secondary).KeepFocus()
 	if btn.Hovered() || state.dockScopeOpen {
-		btn.Background(t.SurfaceHover).Border(1, t.Accent.Alpha(.55))
+		btn.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)
 	}
-	oledControl(t, btn, true, state.dockScopeOpen)
+	oledControl(tok, btn, true, state.dockScopeOpen)
 	btn.Children(func() {
 		if includedCount < len(draftAtts) {
-			cntCol := t.Accent
-			if t.Dark {
-				cntCol = t.Accent.Mix(t.Text, .26)
-			}
 			ui.Text(c, fmt.Sprintf("%d/%d", includedCount, len(draftAtts))).
-				FontSize(10).FontWeight(600).TextColor(cntCol).SingleLine()
+				FontSize(10).FontWeight(600).TextColor(tok.Action.InlineText).SingleLine()
 		} else if scrollCollapsed {
-			ui.Icon(c, icons.Paperclip()).Size(10.5, 10.5).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Icon(c, icons.Paperclip()).Size(10.5, 10.5).TextColor(tok.Text.Muted).AccessHidden(true)
 			ui.Text(c, fmt.Sprintf("%d", len(draftAtts))).
-				FontSize(10).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+				FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 		}
-		ui.Icon(c, icons.Ellipsis()).Size(12, 12).TextColor(t.TextMuted).AccessHidden(true)
+		ui.Icon(c, icons.Ellipsis()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 	})
 	btn.OnClick(func() {
 		state.dockScopeOpen = !state.dockScopeOpen
@@ -442,13 +428,9 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 		}, func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerDockScopeTitle", nil)).
-					FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-				cntCol := t.Accent
-				if t.Dark {
-					cntCol = t.Accent.Mix(t.Text, .26)
-				}
+					FontSize(11.5).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 				ui.Text(c, fmt.Sprintf("%d/%d", includedCount, len(draftAtts))).
-					FontSize(11).FontWeight(600).TextColor(cntCol).SingleLine()
+					FontSize(11).FontWeight(600).TextColor(tok.Action.InlineText).SingleLine()
 			})
 
 			for _, att := range draftAtts {
@@ -458,26 +440,26 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 				row := ui.CheckboxBase(c, &inc).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
 					AlignItems(ui.Center).Border(1, ui.Transparent).Label(att.Name)
 				if inc {
-					row.Background(t.Accent.Alpha(.09)).Border(1, t.Accent.Alpha(.34))
+					row.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)
 				} else if row.Hovered() {
-					row.Background(t.SurfaceHover)
+					row.Background(tok.Surface.Hover)
 				}
 				if row.Focused() {
-					row.Border(1, t.Focus)
+					row.Border(1, tok.Focus.Ring)
 				}
-				oledControl(t, row, false, false)
+				oledControl(tok, row, false, false)
 				row.Children(func() {
-					boxBg, boxBorder, checkInk := scopeCheckColors(t, inc)
+					boxBg, boxBorder, checkInk := scopeCheckColors(tok, inc)
 					ui.Row(c).Size(14, 14).Radius(4).Background(boxBg).Border(1, boxBorder).
 						AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 						if inc {
 							ui.Icon(c, icons.Check()).Size(10, 10).TextColor(checkInk).AccessHidden(true)
 						}
 					})
-					ui.Text(c, att.Name).FontSize(12).TextColor(t.Text).
+					ui.Text(c, att.Name).FontSize(12).TextColor(tok.Text.Primary).
 						Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					if att.Subtitle != "" {
-						ui.Text(c, att.Subtitle).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)
+						ui.Text(c, att.Subtitle).FontSize(10.5).TextColor(tok.Text.Muted).Shrink(0)
 					}
 				})
 				row.OnClick(func() {
@@ -485,17 +467,17 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 				})
 			}
 
-			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.65)).Margin(2, 0).AccessHidden(true)
+			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).Margin(2, 0).AccessHidden(true)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
 				c.Key("dock-toggle-all")
 				tog := ui.ButtonBase(c).Height(26).Padding(0, 9).Radius(6).
-					Border(1, t.Border).AlignItems(ui.Center).KeepFocus()
+					Border(1, tok.Border.Base).AlignItems(ui.Center).KeepFocus()
 				if tog.Hovered() {
-					tog.Background(t.SurfaceHover)
+					tog.Background(tok.Surface.Hover)
 				}
-				oledControl(t, tog, true, false)
+				oledControl(tok, tog, true, false)
 				tog.Children(func() {
-					ui.Text(c, i18n.Text(c, "composerDockToggleAll", nil)).FontSize(11).FontWeight(500).TextColor(t.Text).SingleLine()
+					ui.Text(c, i18n.Text(c, "composerDockToggleAll", nil)).FontSize(11).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
 				})
 				tog.OnClick(func() {
 					allIncluded := includedCount == len(draftAtts)
@@ -513,11 +495,11 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 
 				c.Key("dock-done")
 				done := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(6).
-					Background(t.Accent).AlignItems(ui.Center).KeepFocus()
-				oledControl(t, done, true, false)
+					Background(tok.Action.Primary).AlignItems(ui.Center).KeepFocus()
+				oledControl(tok, done, true, false)
 				done.Children(func() {
 					ui.Text(c, i18n.Text(c, "composerDockDone", nil)).
-						FontSize(11).FontWeight(600).TextColor(actionText(t)).SingleLine()
+						FontSize(11).FontWeight(600).TextColor(actionText(tok)).SingleLine()
 				})
 				done.OnClick(func() {
 					state.dockScopeOpen = false

@@ -620,7 +620,7 @@ func renderOrchestrationRail(
 		return
 	}
 
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	blocks := state.orchestration.Blocks
 	d := &state.orchDrag
 
@@ -640,8 +640,8 @@ func renderOrchestrationRail(
 		rail = ui.Row(c).FillWidth().MinWidth(0).Height(railH).AlignItems(ui.Center).Gap(6)
 		if inCard {
 			rail.Padding(0, 8, 0, 10).Radius(composerCardRadius-4).
-				Background(neutralFace(t, t.SurfaceHover.Alpha(.38))).
-				Border(1, t.Border.Alpha(.48))
+				Background(tok.Surface.Inset).
+				Border(1, tok.Border.Subtle)
 		} else if o.TopTray != nil {
 			rail.Padding(0, 8, 0, 8).Radius(8)
 		} else {
@@ -660,20 +660,11 @@ func renderOrchestrationRail(
 			} else {
 				rail.Jump("orch-awake-t", targetAwake)
 			}
-			ghostOpacity := float32(.92)
-			if t.Dark {
-				ghostOpacity = .90
-			}
-			railOpacity := ghostOpacity + (1-ghostOpacity)*awakeT
-			if railOpacity < 0.999 {
-				rail.Opacity(railOpacity)
-			}
+			const ghostOpacity = .92
+			rail.Opacity(ghostOpacity + (1-ghostOpacity)*awakeT)
 			if awakeT > 0.01 {
-				bg := t.Surface.Alpha(.86 * awakeT)
-				if t.Dark {
-					bg = t.Surface.Mix(t.SurfaceHover, .28).Alpha(.90 * awakeT)
-				}
-				rail.Background(neutralFace(t, bg)).Border(1, t.Border.Alpha(.62*awakeT))
+				bg := theme.ScaleAlpha(tok.Surface.Base, awakeT)
+				rail.Background(neutralFace(tok, bg)).Border(1, theme.ScaleAlpha(tok.Border.Subtle, awakeT))
 			}
 		}
 
@@ -682,20 +673,20 @@ func renderOrchestrationRail(
 			c.Key("orch-label")
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Padding(0, 6, 0, 0).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerOrchLabel", nil)).
-					FontSize(11).FontWeight(600).TextColor(t.TextMuted).SingleLine().Shrink(0)
+					FontSize(11).FontWeight(600).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 
 				summary := i18n.Text(c, "composerOrchSummary", map[string]any{
 					"turns":    state.orchestration.TurnCount(),
 					"messages": state.orchestration.MessageCount(),
 				})
 				ui.Row(c).Height(16).Padding(0, 5).Radius(8).AlignItems(ui.Center).
-					Background(neutralFace(t, t.TextMuted.Alpha(.10))).Shrink(0).Children(func() {
-					ui.Text(c, summary).FontSize(10).FontWeight(500).TextColor(t.TextMuted).SingleLine().Shrink(0)
+					Background(tok.Surface.Subtle).Shrink(0).Children(func() {
+					ui.Text(c, summary).FontSize(10).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 				})
 			})
 
 			// Subtle vertical divider
-			ui.Box(c).Size(1, 14).Background(t.Border.Alpha(.68)).Shrink(0).AccessHidden(true)
+			ui.Box(c).Size(1, 14).Background(tok.Border.Subtle).Shrink(0).AccessHidden(true)
 
 			// Horizontally scrollable single-row block track (strictly constant height!)
 			c.Key("orch-scroll")
@@ -712,7 +703,7 @@ func renderOrchestrationRail(
 						if i > 0 {
 							c.Key(fmt.Sprintf("orch-sep-%d", i))
 							ui.Icon(c, icons.ChevronRight()).Size(10, 10).
-								TextColor(t.TextMuted.Alpha(.38)).Shrink(0).AccessHidden(true)
+								TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						}
 
 						isBarrier := blk.Kind == composercore.TurnBlockBarrier
@@ -735,7 +726,7 @@ func renderOrchestrationRail(
 				if d.lifted && d.mergeTarget == "" && d.insertIndex >= 0 && len(d.slots) == len(blocks) {
 					insertIdx := d.insertIndex
 					slots := slices.Clone(d.slots)
-					accent := t.Accent
+					accent := tok.Action.InlineText
 					track.DrawOver(func(p *ui.Painter, r ui.Rect) {
 						var lineX float32
 						if insertIdx <= 0 {
@@ -776,7 +767,7 @@ func renderOrchestrationRail(
 type orchActionHint struct {
 	icon  *ui.SVG
 	label string
-	tint  ui.Color
+	tone  theme.Tone
 }
 
 func renderOrchBlockPill(
@@ -790,7 +781,7 @@ func renderOrchBlockPill(
 	d *orchDragState,
 	reduced bool,
 ) (ui.Element, orchActionHint) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	isBarrier := blk.Kind == composercore.TurnBlockBarrier
 	isMerged := !isBarrier && len(blk.Messages) > 1
 	isCheckedOut := state.orchestration.IsCheckedOut(blk.ID)
@@ -837,18 +828,9 @@ func renderOrchBlockPill(
 
 	// Restrained neutral foundation palette: prefixes (+2, ⚡ /compact) carry
 	// structural meaning without noisy permanent blue/yellow background washes.
-	baseBg := palette.surface
-	baseBorder := t.Border.Mix(t.Text, .07)
-	textCol := t.Text
-
+	baseBg, baseBorder, textCol := tok.Surface.Raised, tok.Border.Subtle, tok.Text.Primary
 	if isCheckedOut {
-		baseBg = t.Accent.Alpha(.10)
-		baseBorder = t.Accent.Alpha(.54)
-		textCol = t.Accent
-		if t.Dark {
-			baseBg = t.Accent.Alpha(.14)
-			textCol = t.Accent.Mix(t.Text, .28)
-		}
+		baseBg, baseBorder, textCol = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
 	}
 
 	hoverTarget := float32(0)
@@ -862,11 +844,9 @@ func renderOrchBlockPill(
 		pill.Jump("orch-hover-t", hoverTarget)
 	}
 
-	hoverBg := t.SurfaceHover
-	hoverBorder := t.Border.Mix(t.Text, .22)
+	hoverBg, hoverBorder := tok.Surface.Hover, tok.Border.Strong
 	if isCheckedOut {
-		hoverBg = t.Accent.Alpha(.16)
-		hoverBorder = t.Accent.Alpha(.72)
+		hoverBg, hoverBorder = tok.Selection.SurfaceHover, tok.Selection.Border
 	}
 	bg := baseBg.Mix(hoverBg, hoverT)
 	borderCol := baseBorder.Mix(hoverBorder, hoverT)
@@ -874,27 +854,24 @@ func renderOrchBlockPill(
 	// Visual drag states (transient semantic feedback only while dragging)
 	isDraggingSelf := d.lifted && d.pressID == blk.ID
 	if isDraggingSelf {
-		pill.ZIndex(10).Opacity(.90).Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, .24))
-		borderCol = t.Accent
+		tok.Shadow.Floating.Apply(pill.ZIndex(10).Opacity(.90))
+		borderCol = tok.Selection.Border
 	} else if d.lifted && d.mergeTarget == blk.ID {
 		if d.mergeAllowed {
-			bg = t.Accent.Alpha(.16)
-			borderCol = t.Accent
+			bg = tok.Selection.Surface
+			borderCol = tok.Selection.Border
 		} else {
-			bg = t.Danger.Alpha(.14)
-			borderCol = t.Danger
+			bg = tok.Status.Danger.Surface
+			borderCol = tok.Status.Danger.Border
 		}
 	}
 
-	pill.Background(neutralFace(t, bg)).Border(1, borderCol)
+	pill.Background(neutralFace(tok, bg)).Border(1, borderCol)
 
 	// Subtle neutral stacked-card offset cue for merged multi-message turns
 	if isMerged && !isDraggingSelf {
-		stackEdge := t.Border.Alpha(.62)
-		if t.Dark {
-			stackEdge = t.Border.Mix(t.Text, .14).Alpha(.72)
-		}
-		pill.Shadow(2, 2, 0, 0, stackEdge)
+		// A hard offset edge denotes an additional card even in OLED.
+		pill.Shadow(2, 2, 0, 0, tok.Border.Subtle)
 	}
 
 	pill.Children(func() {
@@ -904,14 +881,14 @@ func renderOrchBlockPill(
 			label := i18n.Text(c, "composerOrchEditingPill", map[string]any{"index": turnIdx})
 			ui.Text(c, label).FontSize(11).FontWeight(600).TextColor(textCol).SingleLine().Shrink(0)
 		case isBarrier:
-			ui.Icon(c, icons.Zap()).Size(11, 11).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icons.Zap()).Size(11, 11).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 			ui.Text(c, blk.ShortLabel(14)).
 				FontSize(11).FontWeight(600).TextColor(textCol).SingleLine().Shrink(0)
 		default:
 			// Neutral turn number badge
-			ui.Row(c).Size(16, 16).Radius(4).Background(neutralFace(t, t.TextMuted.Alpha(.12))).
+			ui.Row(c).Size(16, 16).Radius(4).Background(tok.Surface.Subtle).
 				AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(10).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 			})
 
 			label := blk.ShortLabel(orchShortLabelMaxRunes)
@@ -922,16 +899,16 @@ func renderOrchBlockPill(
 
 			if attCount > 0 {
 				ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
-					ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(t.TextMuted).AccessHidden(true)
-					ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(10).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+					ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
+					ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 
 			if isMerged {
-				ui.Row(c).Height(16).Padding(0, 4).Radius(4).Background(neutralFace(t, t.TextMuted.Alpha(.12))).
+				ui.Row(c).Height(16).Padding(0, 4).Radius(4).Background(tok.Surface.Subtle).
 					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
-						FontSize(10).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+						FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 		}
@@ -967,10 +944,10 @@ func renderOrchBlockPill(
 			tray := ui.Row(c).Width(fullW * expandT).Height(orchPillHeight).
 				AlignItems(ui.Center).Gap(2).Shrink(0).Clip().Opacity(expandT)
 			tray.Children(func() {
-				ui.Box(c).Size(1, 12).Background(t.Border.Alpha(.7)).Margin(0, 2, 0, 0).Shrink(0).AccessHidden(true)
+				ui.Box(c).Size(1, 12).Background(tok.Border.Subtle).Margin(0, 2, 0, 0).Shrink(0).AccessHidden(true)
 				if isCheckedOut {
 					renderOrchMicroAction(c, "cancel-"+blk.ID, icons.CornerUpLeft(),
-						i18n.Text(c, "composerOrchCancelCheckout", nil), t.Accent, &activeHint, func() {
+						i18n.Text(c, "composerOrchCancelCheckout", nil), tok.Status.Info, &activeHint, func() {
 							if state.CancelCheckout() && o.Orchestration.OnChange != nil {
 								o.Orchestration.OnChange()
 							}
@@ -978,12 +955,12 @@ func renderOrchBlockPill(
 					return
 				}
 				if canSteer {
-					steerLabel, steerTint := "composerOrchSteer", t.Accent
+					steerLabel, steerTone := "composerOrchSteer", tok.Status.Info
 					if isBarrier {
-						steerLabel, steerTint = "composerOrchSteerBarrier", t.Warning
+						steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
 					}
 					renderOrchMicroAction(c, "steer-"+blk.ID, icons.Zap(),
-						i18n.Text(c, steerLabel, nil), steerTint, &activeHint, func() {
+						i18n.Text(c, steerLabel, nil), steerTone, &activeHint, func() {
 							if popped, ok := state.SteerBlock(blk.ID); ok {
 								if o.Orchestration.OnSteer != nil {
 									o.Orchestration.OnSteer(popped)
@@ -996,14 +973,14 @@ func renderOrchBlockPill(
 				}
 				if !isBarrier {
 					renderOrchMicroAction(c, "edit-"+blk.ID, icons.CornerUpLeft(),
-						i18n.Text(c, "composerOrchCheckout", nil), t.Text, &activeHint, func() {
+						i18n.Text(c, "composerOrchCheckout", nil), tok.Status.Neutral, &activeHint, func() {
 							if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
 								o.Orchestration.OnChange()
 							}
 						})
 					if isMerged {
 						renderOrchMicroAction(c, "split-"+blk.ID, icons.Ungroup(),
-							i18n.Text(c, "composerOrchSplit", nil), t.Text, &activeHint, func() {
+							i18n.Text(c, "composerOrchSplit", nil), tok.Status.Neutral, &activeHint, func() {
 								if state.SplitBlock(blk.ID) && o.Orchestration.OnChange != nil {
 									o.Orchestration.OnChange()
 								}
@@ -1011,7 +988,7 @@ func renderOrchBlockPill(
 					}
 				}
 				renderOrchMicroAction(c, "rm-"+blk.ID, icons.X(),
-					i18n.Text(c, "composerOrchRemove", nil), t.Danger, &activeHint, func() {
+					i18n.Text(c, "composerOrchRemove", nil), tok.Status.Danger, &activeHint, func() {
 						if _, ok := state.RemoveBlock(blk.ID); ok && o.Orchestration.OnChange != nil {
 							o.Orchestration.OnChange()
 						}
@@ -1028,11 +1005,11 @@ func renderOrchMicroAction(
 	key string,
 	icon *ui.SVG,
 	label string,
-	hoverTint ui.Color,
+	tone theme.Tone,
 	activeHint *orchActionHint,
 	onClick func(),
 ) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	c.Key(key)
 	// Intentionally omit native .Tooltip(label): the block already shows a unified
 	// floating hover preview card above this pill, so a second native tooltip would
@@ -1042,15 +1019,15 @@ func renderOrchMicroAction(
 		AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).KeepFocus()
 	hot := b.Hovered() || b.Pressed() || b.Focused()
-	iconColor := t.TextMuted
+	iconColor := tok.Text.Muted
 	if hot {
-		b.Background(hoverTint.Alpha(.14))
-		iconColor = hoverTint
+		b.Background(tone.SurfaceHover)
+		iconColor = tone.Text
 		if activeHint != nil {
-			*activeHint = orchActionHint{icon: icon, label: label, tint: hoverTint}
+			*activeHint = orchActionHint{icon: icon, label: label, tone: tone}
 		}
 	}
-	oledControl(t, b, false, false)
+	oledControl(tok, b, false, false)
 	b.Children(func() {
 		ui.Icon(c, icon).Size(11, 11).TextColor(iconColor).AccessHidden(true)
 	})
@@ -1205,19 +1182,12 @@ func renderOrchHoverPreviewOverlay(
 	o Options,
 	reduced bool,
 ) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	ui.Overlay(c, func() {
 		c.Key(pv)
-		borderCol := t.Border.Alpha(.82)
-		if theme.ModeOf(t) == theme.AppearanceBlack {
-			borderCol = theme.FloatingBorderColor(t)
-		} else if t.Dark {
-			borderCol = t.Border.Mix(ui.RGB(255, 255, 255), .08)
-		}
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleTooltip).
-			Width(panelW).Padding(10, 12).Gap(6).Radius(12).Clip().
-			Border(1, borderCol)
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance})
+			Width(panelW).Padding(10, 12).Gap(6).Clip()
+		tok.ApplyFloating(panel, o.Appearance).Radius(12)
 
 		// Fade + gentle 3px rise on enter/exit
 		targetAlpha := float32(0)
@@ -1284,7 +1254,7 @@ func renderOrchHoverPreviewOverlay(
 					footerTitle = i18n.Text(c, "composerOrchBarrierTitle", nil)
 					defaultBadge = i18n.Text(c, "composerOrchBarrierBadge", nil)
 					desc := i18n.Text(c, "composerOrchBarrierDesc", map[string]any{"label": blk.Label})
-					ui.Text(c, desc).FontSize(12).LineHeight(1.45).TextColor(t.Text).FillWidth().MinWidth(0)
+					ui.Text(c, desc).FontSize(12).LineHeight(1.45).TextColor(tok.Text.Primary).FillWidth().MinWidth(0)
 				} else {
 					footerTitle = i18n.Text(c, "composerOrchTurnTitle", map[string]any{"index": turnIdx})
 					if len(blk.Messages) > 1 {
@@ -1296,17 +1266,17 @@ func renderOrchHoverPreviewOverlay(
 					for idx, msg := range blk.Messages {
 						if idx > 0 {
 							ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Margin(2, 0).Children(func() {
-								ui.Box(c).Grow(1).Height(1).Background(t.Border.Alpha(.7)).AccessHidden(true)
+								ui.Box(c).Grow(1).Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 								ui.Row(c).AlignItems(ui.Center).Gap(3).Shrink(0).Children(func() {
-									ui.Icon(c, icons.Link2()).Size(10, 10).TextColor(t.TextMuted).AccessHidden(true)
+									ui.Icon(c, icons.Link2()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
 									ui.Text(c, i18n.Text(c, "composerOrchMergedSeam", nil)).
-										FontSize(10).TextColor(t.TextMuted).SingleLine()
+										FontSize(10).TextColor(tok.Text.Muted).SingleLine()
 								})
-								ui.Box(c).Grow(1).Height(1).Background(t.Border.Alpha(.7)).AccessHidden(true)
+								ui.Box(c).Grow(1).Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 							})
 						}
 						if strings.TrimSpace(msg.Text) != "" {
-							ui.Text(c, msg.Text).FontSize(12.5).LineHeight(1.45).TextColor(t.Text).
+							ui.Text(c, msg.Text).FontSize(12.5).LineHeight(1.45).TextColor(tok.Text.Primary).
 								FillWidth().MinWidth(0).MaxLines(4).Ellipsis("…")
 						}
 						if len(msg.Attachments) > 0 {
@@ -1324,14 +1294,14 @@ func renderOrchHoverPreviewOverlay(
 				// between the default turn badge and the hovered micro-action hint
 				// with zero height change.
 				ui.Row(c).FillWidth().MinWidth(0).Padding(6, 0, 0, 0).Margin(2, 0, 0, 0).
-					BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.50)).
+					BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Subtle).
 					AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 					ui.Text(c, footerTitle).
-						FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+						FontSize(11).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
 					if actionHint.label != "" {
-						renderOrchActionBadge(c, actionHint.icon, actionHint.label, actionHint.tint)
+						renderOrchActionBadge(c, actionHint.icon, actionHint.label, actionHint.tone)
 					} else {
-						renderOrchBadge(c, defaultBadge, t.TextMuted)
+						renderOrchBadge(c, defaultBadge, tok.Status.Neutral)
 					}
 				})
 			})
@@ -1339,25 +1309,25 @@ func renderOrchHoverPreviewOverlay(
 	})
 }
 
-func renderOrchBadge(c *ui.Context, text string, accent ui.Color) {
-	ui.Row(c).Height(18).Padding(0, 7).Radius(9).Background(neutralFace(c.Theme(), accent.Alpha(.14))).
+func renderOrchBadge(c *ui.Context, text string, tone theme.Tone) {
+	ui.Row(c).Height(18).Padding(0, 7).Radius(9).Background(tone.Surface).
 		AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, text).FontSize(10).FontWeight(600).TextColor(accent).SingleLine()
+		ui.Text(c, text).FontSize(10).FontWeight(600).TextColor(tone.Text).SingleLine()
 	})
 }
 
-func renderOrchActionBadge(c *ui.Context, icon *ui.SVG, text string, tint ui.Color) {
-	ui.Row(c).Height(18).Padding(0, 7).Gap(4).Radius(9).Background(neutralFace(c.Theme(), tint.Alpha(.14))).
+func renderOrchActionBadge(c *ui.Context, icon *ui.SVG, text string, tone theme.Tone) {
+	ui.Row(c).Height(18).Padding(0, 7).Gap(4).Radius(9).Background(tone.Surface).
 		AlignItems(ui.Center).Shrink(0).Children(func() {
 		if icon != nil {
-			ui.Icon(c, icon).Size(10, 10).TextColor(tint).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icon).Size(10, 10).TextColor(tone.Text).Shrink(0).AccessHidden(true)
 		}
-		ui.Text(c, text).FontSize(10).FontWeight(600).TextColor(tint).SingleLine()
+		ui.Text(c, text).FontSize(10).FontWeight(600).TextColor(tone.Text).SingleLine()
 	})
 }
 
 func renderOrchPreviewAttachmentPill(c *ui.Context, att composercore.QueuedAttachment) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	icon := icons.FileText()
 	if att.Kind == "image" {
 		icon = icons.Image()
@@ -1365,26 +1335,26 @@ func renderOrchPreviewAttachmentPill(c *ui.Context, att composercore.QueuedAttac
 		icon = icons.AtSign()
 	}
 	ui.Row(c).Height(20).Padding(0, 6).Gap(4).Radius(5).
-		Background(neutralFace(t, t.SurfaceHover)).Border(1, t.Border.Alpha(.58)).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Icon(c, icon).Size(10.5, 10.5).TextColor(t.TextMuted).AccessHidden(true)
-		ui.Text(c, att.Name).FontSize(10.5).TextColor(t.Text).SingleLine()
+		Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Icon(c, icon).Size(10.5, 10.5).TextColor(tok.Text.Muted).AccessHidden(true)
+		ui.Text(c, att.Name).FontSize(10.5).TextColor(tok.Text.Primary).SingleLine()
 	})
 }
 
 func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette composerPalette) {
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	c.Key("orch-more-btn")
 	tip := i18n.Text(c, "composerOrchMore", nil)
 	btn := ui.ButtonBase(c).Height(orchPillHeight).Padding(0, 6).Radius(7).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.orchMoreOpen).
-		Border(1, t.Border.Alpha(.82)).Background(palette.surface).KeepFocus()
+		Border(1, tok.Border.Control).Background(tok.Action.Secondary).KeepFocus()
 	if btn.Hovered() || state.orchMoreOpen {
-		btn.Background(neutralFace(t, t.SurfaceHover)).Border(1, t.Border.Mix(t.Text, .22))
+		btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Strong)
 	}
-	oledControl(t, btn, true, state.orchMoreOpen)
+	oledControl(tok, btn, true, state.orchMoreOpen)
 	btn.Children(func() {
-		ui.Icon(c, icons.Ellipsis()).Size(13, 13).TextColor(t.TextMuted).AccessHidden(true)
+		ui.Icon(c, icons.Ellipsis()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
 	})
 	btn.OnClick(func() {
 		state.orchMoreOpen = !state.orchMoreOpen
@@ -1415,13 +1385,9 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Text(c, i18n.Text(c, "composerOrchOverviewTitle", nil)).
-				FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-			cntCol := t.Accent
-			if t.Dark {
-				cntCol = t.Accent.Mix(t.Text, .26)
-			}
+				FontSize(11.5).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 			ui.Text(c, i18n.Text(c, "composerOrchSelectedCount", map[string]any{"count": selectedCount})).
-				FontSize(11).FontWeight(600).TextColor(cntCol).SingleLine()
+				FontSize(11).FontWeight(600).TextColor(tok.Action.InlineText).SingleLine()
 		})
 
 		turnIdx := 0
@@ -1441,9 +1407,9 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 				row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
 					AlignItems(ui.Center).Border(1, ui.Transparent).Label(barrierLabel).Disabled(true)
 				row.Children(func() {
-					ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+					ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					ui.Text(c, barrierLabel).
-						FontSize(11.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+						FontSize(11.5).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				})
 				continue
 			}
@@ -1453,18 +1419,18 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 			row := ui.CheckboxBase(c, &checked).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
 				AlignItems(ui.Center).Border(1, ui.Transparent).Label(rowLabel).Disabled(isCheckedOut).KeepFocus()
 			if checked {
-				row.Background(t.Accent.Alpha(.10)).Border(1, t.Accent.Alpha(.36))
+				row.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)
 			} else if row.Hovered() && !isCheckedOut {
-				row.Background(neutralFace(t, t.SurfaceHover))
+				row.Background(neutralFace(tok, tok.Surface.Hover))
 			}
 			if row.Focused() {
-				row.Border(1, t.Focus)
+				row.Border(1, tok.Focus.Ring)
 			}
 
-			oledControl(t, row, false, false)
+			oledControl(tok, row, false, false)
 			row.Children(func() {
 				// Checkbox indicator
-				boxBg, boxBorder, checkInk := scopeCheckColors(t, checked)
+				boxBg, boxBorder, checkInk := scopeCheckColors(tok, checked)
 				ui.Row(c).Size(14, 14).Radius(4).Background(boxBg).Border(1, boxBorder).
 					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 					if checked {
@@ -1472,19 +1438,19 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 					}
 				})
 
-				ui.Text(c, fmt.Sprintf("#%d", curTurnIdx)).FontSize(10.5).FontWeight(700).TextColor(t.TextMuted).Shrink(0)
+				ui.Text(c, fmt.Sprintf("#%d", curTurnIdx)).FontSize(10.5).FontWeight(700).TextColor(tok.Text.Muted).Shrink(0)
 				ui.Text(c, shortText).
-					FontSize(12).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					FontSize(12).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 
 				atts := blockAttachmentCount(blk)
 				ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
 					ui.Text(c, i18n.Text(c, "composerOrchMsgCount", map[string]any{"count": len(blk.Messages)})).
-						FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+						FontSize(10.5).TextColor(tok.Text.Muted).SingleLine()
 					if atts > 0 {
-						ui.Text(c, "·").FontSize(10.5).TextColor(t.TextMuted.Alpha(.6)).SingleLine()
+						ui.Text(c, "·").FontSize(10.5).TextColor(tok.Text.Muted).SingleLine()
 						ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
-							ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(t.TextMuted).AccessHidden(true)
-							ui.Text(c, fmt.Sprintf("%d", atts)).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+							ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
+							ui.Text(c, fmt.Sprintf("%d", atts)).FontSize(10.5).TextColor(tok.Text.Muted).SingleLine()
 						})
 					}
 				})
@@ -1502,17 +1468,17 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 		}
 
 		// Footer actions
-		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.65)).Margin(2, 0).AccessHidden(true)
+		ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).Margin(2, 0).AccessHidden(true)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
 			c.Key("orch-clear-all")
 			clr := ui.ButtonBase(c).Height(26).Padding(0, 9).Radius(6).
-				Border(1, t.Border).AlignItems(ui.Center).KeepFocus()
+				Border(1, tok.Border.Base).AlignItems(ui.Center).KeepFocus()
 			if clr.Hovered() {
-				clr.Background(t.Danger.Alpha(.10)).Border(1, t.Danger.Alpha(.45))
+				clr.Background(tok.Action.DangerSurfaceHover).Border(1, tok.Action.DangerBorder)
 			}
-			oledControl(t, clr, true, false)
+			oledControl(tok, clr, true, false)
 			clr.Children(func() {
-				ui.Text(c, i18n.Text(c, "composerOrchClearAll", nil)).FontSize(11).FontWeight(500).TextColor(t.Danger).SingleLine()
+				ui.Text(c, i18n.Text(c, "composerOrchClearAll", nil)).FontSize(11).FontWeight(500).TextColor(tok.Status.Danger.Text).SingleLine()
 			})
 			clr.OnClick(func() {
 				state.ClearOrchestration()
@@ -1523,14 +1489,14 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 
 			c.Key("orch-merge-sel")
 			mergeBtn := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(6).
-				Background(t.Accent).AlignItems(ui.Center).Disabled(selectedCount < 2).KeepFocus()
+				Background(tok.Action.Primary).AlignItems(ui.Center).Disabled(selectedCount < 2).KeepFocus()
 			if selectedCount < 2 {
 				mergeBtn.Opacity(.45)
 			}
-			oledControl(t, mergeBtn, true, false)
+			oledControl(tok, mergeBtn, true, false)
 			mergeBtn.Children(func() {
 				ui.Text(c, i18n.Text(c, "composerOrchMergeSelected", nil)).
-					FontSize(11).FontWeight(600).TextColor(actionText(t)).SingleLine()
+					FontSize(11).FontWeight(600).TextColor(actionText(tok)).SingleLine()
 			})
 			mergeBtn.OnClick(func() {
 				var ids []string
@@ -1696,24 +1662,9 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
 	if !state.HasActiveCheckout() {
 		return
 	}
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	turnPos := state.checkoutTurnPosition()
-	bannerBg := t.Accent.Alpha(.10)
-	bannerBorder := t.Accent.Alpha(.34)
-	titleCol := t.Accent
-	cancelBg := t.Surface.Alpha(.82)
-	saveBg := t.Accent.Alpha(.16)
-	saveHoverBg := t.Accent.Alpha(.24)
-	saveBorder := t.Accent.Alpha(.44)
-	if t.Dark {
-		bannerBg = t.Accent.Alpha(.13)
-		bannerBorder = t.Accent.Alpha(.38)
-		titleCol = t.Accent.Mix(t.Text, .28)
-		cancelBg = t.Surface.Alpha(.55)
-		saveBg = t.Accent.Alpha(.20)
-		saveHoverBg = t.Accent.Alpha(.30)
-		saveBorder = t.Accent.Alpha(.52)
-	}
+	titleCol := tok.Selection.Text
 	title := i18n.Text(c, "composerOrchEditingBanner", map[string]any{"index": turnPos})
 	stashedHint := i18n.Text(c, "composerOrchStashedHint", nil)
 	cancelText := i18n.Text(c, "composerOrchCancelBtn", nil)
@@ -1725,7 +1676,7 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
 
 	c.Key("orch-checkout-banner")
 	banner := ui.Row(c).FillWidth().MinWidth(0).Height(26).Padding(0, 8).Radius(8).Gap(6).
-		Background(neutralFace(t, bannerBg)).Border(1, bannerBorder).
+		Background(tok.Selection.Surface).Border(1, tok.Selection.Border).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	if narrow && state.HasStashedDraft() {
 		banner.Tooltip(title + " · " + stashedHint)
@@ -1735,10 +1686,10 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
 			ui.Icon(c, icons.Pencil()).Size(12, 12).TextColor(titleCol).Shrink(0).AccessHidden(true)
 			ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(titleCol).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 			if state.HasStashedDraft() && !narrow {
-				ui.Row(c).Height(18).Padding(0, 6).Radius(9).Background(t.Surface.Alpha(.85)).
-					Border(1, t.Accent.Alpha(.28)).AlignItems(ui.Center).Shrink(0).Children(func() {
+				ui.Row(c).Height(18).Padding(0, 6).Radius(9).Background(tok.Surface.Base).
+					Border(1, tok.Selection.Border).AlignItems(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, stashedHint).
-						FontSize(10).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+						FontSize(10).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 		})
@@ -1746,18 +1697,18 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Children(func() {
 			c.Key("checkout-cancel-btn")
 			cancelBtn := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(5).
-				Background(cancelBg).Border(1, t.Border.Alpha(.85)).AlignItems(ui.Center).
+				Background(tok.Action.Secondary).Border(1, tok.Border.Control).AlignItems(ui.Center).
 				Label(i18n.Text(c, "composerOrchCancelBtn", nil)).Disabled(o.Disabled || o.ReadOnly).KeepFocus()
 			if narrow {
 				cancelBtn.Tooltip(i18n.Text(c, "composerOrchCancelBtn", nil))
 			}
 			if cancelBtn.Hovered() {
-				cancelBtn.Background(neutralFace(t, t.SurfaceHover))
+				cancelBtn.Background(neutralFace(tok, tok.Surface.Hover))
 			}
-			oledControl(t, cancelBtn, true, false)
+			oledControl(tok, cancelBtn, true, false)
 			cancelBtn.Children(func() {
 				ui.Text(c, cancelText).
-					FontSize(10.5).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+					FontSize(10.5).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 			})
 			cancelBtn.OnClick(func() {
 				if state.CancelCheckout() && o.Orchestration.OnChange != nil {
@@ -1767,15 +1718,15 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
 
 			c.Key("checkout-commit-btn")
 			saveBtn := ui.ButtonBase(c).Height(20).Padding(0, 8).Radius(5).
-				Background(neutralFace(t, saveBg)).Border(1, saveBorder).AlignItems(ui.Center).
+				Background(tok.Selection.Surface).Border(1, tok.Selection.Border).AlignItems(ui.Center).
 				Label(saveFullTip).Disabled(o.Disabled || o.ReadOnly || composerAttachmentsPreparing(o, state.orchestrationFiles)).KeepFocus()
 			if narrow {
 				saveBtn.Tooltip(saveFullTip)
 			}
 			if saveBtn.Hovered() {
-				saveBtn.Background(neutralFace(t, saveHoverBg))
+				saveBtn.Background(tok.Selection.SurfaceHover)
 			}
-			oledControl(t, saveBtn, true, false)
+			oledControl(tok, saveBtn, true, false)
 			saveBtn.Children(func() {
 				ui.Text(c, saveText).
 					FontSize(10.5).FontWeight(600).TextColor(titleCol).SingleLine()

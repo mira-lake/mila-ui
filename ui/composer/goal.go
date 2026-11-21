@@ -81,10 +81,11 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		return ui.Element{}
 	}
 
-	t := c.Theme()
+	tok := composerTokens(c, o.Appearance)
 	goalLabel := i18n.Text(c, "composerGoalLabel", nil)
 	statusText := goalStatusLabel(c, o.Status)
-	accentCol := goalStatusColor(t, o.Status)
+	tone := goalStatusTone(tok, o.Status)
+	accentCol := tone.Text
 	title := strings.TrimSpace(o.Title)
 	desc := statusText
 	if title != "" {
@@ -112,19 +113,16 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 	}
 
 	if o.Status == GoalActive {
-		trigger.Border(1, accentCol.Alpha(.28)).Background(accentCol.Alpha(.10))
-		if trigger.Hovered() || state.Open {
-			trigger.Border(1, accentCol.Alpha(.48)).Background(accentCol.Alpha(.16))
-		}
+		theme.ApplyToneInteractive(trigger, tone, false, trigger.Hovered() || state.Open, trigger.Pressed()).Radius(theme.RadiusSmall)
 	} else if o.Status == GoalPaused {
 		// Calm neutral gray for paused goals (avoid dark/muddy amber).
-		trigger.Border(1, t.Border.Alpha(.72)).Background(t.Text.Alpha(.06))
+		trigger.Border(1, tok.Border.Control).Background(tok.Surface.Subtle)
 		if trigger.Hovered() || state.Open {
-			trigger.Border(1, t.Border).Background(t.Text.Alpha(.11))
+			trigger.Border(1, tok.Border.Strong).Background(tok.Surface.Hover)
 		}
 	}
 
-	oledControl(t, trigger, o.Status != GoalInactive, state.Open)
+	oledControl(tok, trigger, o.Status != GoalInactive, state.Open)
 	trigger.Children(func() {
 		// Compact icon-only trigger using the classic bullseye-with-arrow glyph (icons.Goal).
 		switch o.Status {
@@ -133,16 +131,16 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(accentCol).AccessHidden(true)
 		case GoalPaused:
 			c.Key("goal-paused-indicator")
-			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(tok.Text.Muted).AccessHidden(true)
 		case GoalCompleted:
 			c.Key("goal-completed-indicator")
 			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(accentCol).AccessHidden(true)
 		case GoalInactive:
 			c.Key("goal-inactive-indicator")
-			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(t.TextMuted.Alpha(.52)).AccessHidden(true)
+			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(tok.Text.Muted).AccessHidden(true)
 		default:
 			c.Key("goal-stopped-indicator")
-			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(t.TextMuted.Alpha(.75)).AccessHidden(true)
+			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(tok.Text.Muted).AccessHidden(true)
 		}
 	})
 
@@ -181,11 +179,11 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		root.Children(func() {
 			// Header: icon + Goal + status pill + close
 			ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.35)).Children(func() {
+				BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).Children(func() {
 				ui.Icon(c, icons.Goal()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
 				ui.Text(c, goalLabel).FontSize(theme.FontBody).FontWeight(600).SingleLine().Shrink(0)
 				ui.Row(c).Height(20).Padding(0, 7).Radius(999).AlignItems(ui.Center).Shrink(0).
-					Background(neutralFace(t, accentCol.Alpha(.12))).Border(1, accentCol.Alpha(.28)).Children(func() {
+					Background(tone.Surface).Border(1, tone.Border).Children(func() {
 					ui.Text(c, statusText).FontSize(11).FontWeight(500).TextColor(accentCol).SingleLine()
 				})
 				ui.Spacer(c).MinWidth(4)
@@ -204,11 +202,11 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).Gap(10).Children(func() {
 				if title != "" {
 					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).
-						TextColor(t.Text).Selectable()
+						TextColor(tok.Text.Primary).Selectable()
 				}
 				if summary := strings.TrimSpace(o.Summary); summary != "" {
 					ui.Text(c, summary).FontSize(theme.FontCaption).
-						TextColor(t.TextMuted).Selectable()
+						TextColor(tok.Text.Muted).Selectable()
 				}
 
 				hasMetrics := o.Elapsed != "" || o.Rounds != "" || o.Usage != ""
@@ -228,20 +226,20 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 
 				if o.BudgetRatio > 0 {
 					ratio := math.Max(0, math.Min(1, o.BudgetRatio))
-					barCol := t.Accent
+					barCol := tok.Status.Info.Mark
 					if ratio >= 0.85 {
-						barCol = t.Danger
+						barCol = tok.Status.Danger.Mark
 					} else if ratio >= 0.65 {
-						barCol = t.Warning
+						barCol = tok.Status.Warning.Mark
 					}
 					ui.Column(c).FillWidth().Gap(4).Children(func() {
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 							ui.Text(c, i18n.Text(c, "composerGoalBudgetLabel", nil)).
-								FontSize(11).TextColor(t.TextMuted).SingleLine()
+								FontSize(11).TextColor(tok.Text.Muted).SingleLine()
 							ui.Text(c, fmt.Sprintf("%.0f%%", ratio*100)).
-								FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
+								FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 						})
-						ui.Box(c).FillWidth().Height(4).Radius(2).Background(t.Border.Alpha(.45)).Children(func() {
+						ui.Box(c).FillWidth().Height(4).Radius(2).Background(tok.Border.Subtle).Children(func() {
 							ui.Box(c).WidthPercent(float32(ratio * 100)).Height(4).Radius(2).Background(barCol)
 						})
 					})
@@ -255,7 +253,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 			if hasActions {
 				ui.Row(c).FillWidth().MinWidth(0).Padding(8, 14, 10, 14).Gap(8).
 					AlignItems(ui.Center).Justify(ui.End).
-					BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.30)).Children(func() {
+					BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Subtle).Children(func() {
 					switch o.Status {
 					case GoalActive:
 						if o.OnPause != nil {
@@ -343,11 +341,11 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 }
 
 func renderGoalMetric(c *ui.Context, label, value string) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	ui.Column(c).Gap(2).Shrink(0).Children(func() {
-		ui.Text(c, label).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, label).FontSize(10.5).TextColor(tok.Text.Muted).SingleLine()
 		ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(500).
-			FontFeatures("tnum").TextColor(t.Text).SingleLine()
+			FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
 	})
 }
 
@@ -366,18 +364,13 @@ func goalStatusLabel(c *ui.Context, st GoalStatus) string {
 	}
 }
 
-func goalStatusColor(t *ui.Theme, st GoalStatus) ui.Color {
+func goalStatusTone(tok theme.Tokens, st GoalStatus) theme.Tone {
 	switch st {
 	case GoalActive:
-		if t.Dark {
-			return t.Accent.Mix(t.Text, .22)
-		}
-		return t.Accent
-	case GoalPaused:
-		return t.TextMuted
+		return tok.Status.Info
 	case GoalCompleted:
-		return t.Success
+		return tok.Status.Success
 	default:
-		return t.TextMuted
+		return tok.Status.Neutral
 	}
 }

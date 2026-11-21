@@ -166,21 +166,21 @@ func renderPlanModePill(c *ui.Context, state *State, o Options, palette composer
 	} else {
 		b.Padding(0, 10, 0, 8)
 	}
-	bg := palette.planFill
+	bg := palette.plan.Surface
 	if !b.IsDisabled() {
 		if b.Pressed() {
-			bg = palette.planPress
+			bg = palette.plan.SurfacePressed
 		} else if b.Hovered() {
-			bg = palette.planHover
+			bg = palette.plan.SurfaceHover
 		}
 	}
-	b.Background(bg).Border(1, palette.planBorder).TextColor(palette.planText)
-	oledControl(c.Theme(), b, true, false)
+	b.Background(bg).Border(1, palette.plan.Border).TextColor(palette.plan.Text)
+	oledControl(composerTokens(c, o.Appearance), b, true, false)
 	b.Children(func() {
-		ui.Icon(c, icons.Compass()).Size(theme.IconSmall, theme.IconSmall).TextColor(palette.planText).Shrink(0).AccessHidden(true)
+		ui.Icon(c, icons.Compass()).Size(theme.IconSmall, theme.IconSmall).TextColor(palette.plan.Text).Shrink(0).AccessHidden(true)
 		if !narrow {
 			ui.Text(c, i18n.Text(c, "composerPlanMode", nil)).FontSize(theme.FontCaption).FontWeight(500).
-				TextColor(palette.planText).SingleLine().Shrink(0)
+				TextColor(palette.plan.Text).SingleLine().Shrink(0)
 		}
 	})
 	if !o.Disabled && !o.ReadOnly {
@@ -268,10 +268,10 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, mode SendMode, n
 			}
 		},
 	})
-	oledControl(c.Theme(), trigger, false, state.sendMenuOpen)
+	oledControl(composerTokens(c, o.Appearance), trigger, false, state.sendMenuOpen)
 	trigger.FontSize(theme.FontCaption)
 	if !trigger.IsDisabled() && !trigger.Hovered() && !trigger.Pressed() && !state.sendMenuOpen {
-		trigger.TextColor(c.Theme().TextMuted)
+		trigger.TextColor(composerTokens(c, o.Appearance).Text.Muted)
 	}
 	if !narrow {
 		trigger.Tooltip(i18n.Text(c, "composerSendModeLabel", nil) + ": " + activeLabel)
@@ -283,8 +283,8 @@ func renderVoiceButton(c *ui.Context, state *State, o Options, reduced bool) {
 	if phase > recorder.Processing {
 		phase = recorder.Idle
 	}
-	t := c.Theme()
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := composerTokens(c, o.Appearance)
+	black := tok.Mode == theme.AppearanceBlack
 	disabled := o.Disabled || o.ReadOnly
 
 	label := i18n.Text(c, "recorderStart", nil)
@@ -344,46 +344,36 @@ func renderVoiceButton(c *ui.Context, state *State, o Options, reduced bool) {
 		})
 	}
 
+	recording := tok.Status.Danger
+	recordingInk := recording.OnFill
 	switch phase {
 	case recorder.Recording:
 		if black {
-			b.Background(t.Background).Border(1, t.Danger).TextColor(t.Danger).FocusRing(false)
+			recordingInk = recording.Text
+			b.Background(recording.Surface).Border(1, recording.Border).FocusRing(false)
 			if b.FocusVisible() {
-				b.BorderColor(ui.Transparent).InsetShadow(0, 0, 0, oledFocusWidth(t), t.Focus)
+				b.BorderColor(ui.Transparent).InsetShadow(0, 0, 0, compactFocusWidth(tok), tok.Focus.Ring)
 			}
 		} else {
-			face := t.Danger
-			if t.Dark {
-				// Use a deeper saturated crimson in dark mode so white Check keeps crisp >= 5:1 contrast.
-				face = ui.RGB(217, 45, 58)
-			}
-			if !b.IsDisabled() {
-				if b.Pressed() {
-					face = face.Mix(ui.RGB(0, 0, 0), .18)
-				} else if b.Hovered() {
-					face = face.Mix(ui.RGB(0, 0, 0), .09)
-				}
-			}
-			b.Background(face).Border(1, ui.Transparent).TextColor(ui.RGB(255, 255, 255))
+			theme.ApplyToneInteractive(b, recording, true, !b.IsDisabled() && b.Hovered(), !b.IsDisabled() && b.Pressed()).
+				Radius(toolbarControlHeight / 2)
+			tok.ConfigureFocusRing(b, false)
 		}
+		b.TextColor(recordingInk)
 		if !reduced && !c.WindowHidden() && c.WindowActive() && !black {
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
-				// Confined inner breathing halo inside the 28-DIP circle; never shifts or overlaps siblings.
+				// The inner pulse stays within the button bounds.
 				phaseRad := float64(p.Now().UnixMilli()%1400) / 1400.0 * 2 * math.Pi
 				pulse := float32(0.5 - 0.5*math.Cos(phaseRad))
 				ring := ui.Rect{X: r.X + 1.5, Y: r.Y + 1.5, W: r.W - 3, H: r.H - 3}
-				p.Stroke(ring, ui.RGBA(255, 255, 255, 0.34*pulse), ring.H/2, 1.5)
+				p.Stroke(ring, theme.ScaleAlpha(recordingInk, 0.34*pulse), ring.H/2, 1.5)
 				p.AnimationFrameRate(30)
 			})
 		}
 	case recorder.Processing:
-		if black {
-			b.Background(t.Background).Border(1, t.Border).TextColor(t.TextMuted)
-		} else {
-			b.Background(t.SurfaceHover).Border(1, t.Border.Alpha(.65)).TextColor(t.TextMuted)
-		}
+		b.Background(tok.Disabled.Surface).Border(1, tok.Disabled.Border).TextColor(tok.Disabled.Text)
 	default:
-		oledControl(t, b, false, false)
+		oledControl(tok, b, false, false)
 	}
 
 	if onClick != nil {
@@ -393,17 +383,13 @@ func renderVoiceButton(c *ui.Context, state *State, o Options, reduced bool) {
 	b.Children(func() {
 		switch phase {
 		case recorder.Recording:
-			glyphCol := ui.RGB(255, 255, 255)
-			if black {
-				glyphCol = t.Danger
-			}
-			ui.Icon(c, icons.Check()).Size(14, 14).TextColor(glyphCol).AccessHidden(true)
+			ui.Icon(c, icons.Check()).Size(14, 14).TextColor(recordingInk).AccessHidden(true)
 		case recorder.Processing:
 			spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: reduced}).AccessHidden(true)
 		default:
-			icCol := t.TextMuted
+			icCol := tok.Text.Muted
 			if !b.IsDisabled() && (b.Hovered() || b.Pressed() || b.Focused()) {
-				icCol = t.Text
+				icCol = tok.Text.Primary
 			}
 			ui.Icon(c, icons.Mic()).Size(14, 14).TextColor(icCol).AccessHidden(true)
 		}
