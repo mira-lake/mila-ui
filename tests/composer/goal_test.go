@@ -124,3 +124,46 @@ func TestGoalPopoverPauseResumeCancelAndClear(t *testing.T) {
 		t.Fatal("expected trigger to hide after clearing to GoalInactive")
 	}
 }
+
+func TestGoalPopoverGapAboveTriggerAndEscapeDismiss(t *testing.T) {
+	var state composer.GoalState
+
+	tester := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().FillHeight().Padding(24).Justify(ui.End).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+				c.Key("goal-trigger")
+				composer.GoalPopover(c, &state, composer.GoalOptions{
+					Status: composer.GoalActive,
+					Title:  "Verify upward gap and Escape dismiss",
+				})
+			})
+		})
+	}, 640, 480)
+	tester.SetLocale("en")
+	tester.Frame()
+
+	triggerRect, ok := tester.Find("Goal")
+	if !ok {
+		t.Fatal("missing Goal trigger")
+	}
+	if err := tester.Click("Goal"); err != nil {
+		t.Fatalf("click Goal: %v", err)
+	}
+	tester.Frame()
+	if !state.Open {
+		t.Fatal("expected GoalPopover open")
+	}
+	panel, ok := tester.AccessByRole(ui.RoleDialog, "Goal")
+	if !ok {
+		t.Fatal("missing Goal dialog popover")
+	}
+	if gap := triggerRect.Y - (panel.Bounds.Y + panel.Bounds.H); gap < 2 {
+		t.Fatalf("expected positive vertical gap above trigger, got gap=%.1f (panel=%+v trigger=%+v)", gap, panel.Bounds, triggerRect)
+	}
+
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if state.Open {
+		t.Fatal("Escape did not close GoalPopover")
+	}
+}

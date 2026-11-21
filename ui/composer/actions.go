@@ -62,7 +62,6 @@ func invokeToolbarAction(c *ui.Context, state *State, o Options, a ToolbarAction
 		state.resetCompletionPopup()
 		state.chooserKind, state.chooserDraft = a.Completion, state.Text
 		state.activeCategory = a.CompletionCategory
-		state.editorHandle.Focus(c)
 		return
 	}
 	if a.IsPlanMode {
@@ -120,6 +119,9 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 		Appearance: o.Appearance,
 	}, func() {
 		t := c.Theme()
+		hasPinnable := slices.ContainsFunc(o.Toolbar.Actions, func(a ToolbarAction) bool {
+			return a.Pinnable && a.ID != ""
+		})
 		ui.Column(c).FillWidth().MinWidth(0).Padding(6).Gap(2).Children(func() {
 			group := ""
 			seenKeys := make(map[string]int, len(o.Toolbar.Actions))
@@ -146,13 +148,13 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 					rowKey = fmt.Sprintf("%s-%d", rowKey, seenKeys[rowKey])
 				}
 				c.Key("plus-row-" + rowKey)
-				renderPlusMenuRow(c, state, o, a, palette)
+				renderPlusMenuRow(c, state, o, a, hasPinnable, palette)
 			}
 		})
 	})
 }
 
-func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, palette composerPalette) {
+func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, hasPinnable bool, palette composerPalette) {
 	t := c.Theme()
 	black := theme.ModeOf(t) == theme.AppearanceBlack
 	rowDisabled := o.Disabled || o.ReadOnly || a.Disabled
@@ -293,6 +295,8 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 					}
 				})
 			}
+		} else if hasPinnable {
+			ui.Box(c).Size(24, 24).Shrink(0).AccessHidden(true)
 		}
 	})
 	// The action uses the row perimeter. The independent pin draws its own cue.

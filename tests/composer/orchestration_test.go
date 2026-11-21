@@ -293,3 +293,64 @@ func TestOrchestrationDraftDockScopeFiltering(t *testing.T) {
 		t.Fatalf("expected excluded attachment a2 to remain in draft dock, got %+v", remaining)
 	}
 }
+
+func TestOrchestrationCheckoutRespectsSubmitModEnterAndOverviewCheckboxes(t *testing.T) {
+	state := composer.NewState()
+	state.EnqueueBlock("first queued line", nil, nil)
+	state.EnqueueBlock("second queued line", nil, nil)
+	blocks := state.OrchestrationBlocks()
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).FillWidth().FillHeight().Padding(16).Justify(ui.End).Children(func() {
+			c.Key("orch-mod-enter")
+			composer.Composer(c, state, composer.Options{
+				Status:         composer.StatusStreaming,
+				SubmitShortcut: composer.SubmitModEnter,
+				Orchestration: composer.OrchestrationOptions{
+					Enabled:   true,
+					Placement: composer.OrchestrationAboveTopTray,
+				},
+				OnSubmit: func(composer.SubmitEvent) {},
+			})
+		})
+	}, 720, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Overview popover exposes accessible checkboxes and message count unit.
+	click(t, tt, "Manage queue and batch merge")
+	cb, ok := tt.AccessByRole(ui.RoleCheckBox, "#1 first queued line")
+	if !ok || cb.Checked {
+		t.Fatalf("expected unchecked checkbox for #1 in overview popover, got ok=%v checked=%v", ok, cb.Checked)
+	}
+	if !tt.HasText("1 msg") {
+		t.Fatal("expected explicit message count unit in overview popover")
+	}
+	tt.Key(0, ui.KeyEscape)
+
+	// Checkout #1 under SubmitModEnter: plain Enter inserts a newline instead of committing; Ctrl+Enter commits.
+	if !state.CheckoutBlock(blocks[0].ID) {
+		t.Fatal("CheckoutBlock(#1) failed")
+	}
+	tt.Frame()
+	if !tt.HasText("Ctrl+↵ · Save") {
+		t.Fatal("expected checkout banner to display Ctrl+↵ shortcut under SubmitModEnter")
+	}
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus composer: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !state.HasActiveCheckout() {
+		t.Fatal("plain Enter must not commit checkout when SubmitShortcut == SubmitModEnter")
+	}
+	tt.Type("second line")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if state.HasActiveCheckout() {
+		t.Fatal("Ctrl+Enter should commit checkout under SubmitModEnter")
+	}
+	updated := state.OrchestrationBlocks()[0].Messages[0].Text
+	if !strings.Contains(updated, "\n") || !strings.Contains(updated, "second line") {
+		t.Fatalf("expected multiline edit preserved in committed block, got %q", updated)
+	}
+}

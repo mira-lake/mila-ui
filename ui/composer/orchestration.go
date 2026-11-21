@@ -628,133 +628,147 @@ func renderOrchestrationRail(
 	blocks := state.orchestration.Blocks
 	d := &state.orchDrag
 
-	c.Key("orchestration-rail")
 	railH := orchRailHeightGhost
 	if inCard {
 		railH = orchRailHeightCard
 	}
 
-	rail := ui.Row(c).FillWidth().MinWidth(0).Height(railH).AlignItems(ui.Center).Gap(6)
-	if inCard {
-		rail.Padding(0, 8, 0, 10).Radius(composerCardRadius-4).
-			Background(neutralFace(t, t.SurfaceHover.Alpha(.38))).
-			Border(1, t.Border.Alpha(.48))
-	} else {
-		rail.Padding(0, 12, 0, 12).Margin(0, 0, 4, 0).Radius(8)
-	}
-
-	awake := inCard || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
-	if !inCard {
-		targetAwake := float32(0)
-		if awake {
-			targetAwake = 1
-		}
-		awakeT := targetAwake
-		if !reduced {
-			awakeT = rail.AnimateTo("orch-awake-t", targetAwake, ui.Animation{Duration: 145 * time.Millisecond, Ease: ui.EaseOut})
-		} else {
-			rail.Jump("orch-awake-t", targetAwake)
-		}
-		ghostOpacity := float32(.78)
-		if t.Dark {
-			ghostOpacity = .76
-		}
-		railOpacity := ghostOpacity + (1-ghostOpacity)*awakeT
-		if railOpacity < 0.999 {
-			rail.Opacity(railOpacity)
-		}
-		if awakeT > 0.01 {
-			bg := t.Surface.Alpha(.86 * awakeT)
-			if t.Dark {
-				bg = t.Surface.Mix(t.SurfaceHover, .28).Alpha(.90 * awakeT)
-			}
-			rail.Background(neutralFace(t, bg)).Border(1, t.Border.Alpha(.62*awakeT))
-		}
-	}
-
+	var rail ui.Element
 	var trackEl ui.Element
 	pillEls := make([]ui.Element, len(blocks))
 	hoveredIdx := -1
 	var hoveredHint orchActionHint
 
-	rail.Children(func() {
-		// Leading label + calm neutral turns/messages summary pill
-		c.Key("orch-label")
-		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Padding(0, 6, 0, 0).Children(func() {
-			ui.Text(c, i18n.Text(c, "composerOrchLabel", nil)).
-				FontSize(11).FontWeight(600).TextColor(t.TextMuted).SingleLine().Shrink(0)
+	buildRail := func() {
+		c.Key("orchestration-rail")
+		rail = ui.Row(c).FillWidth().MinWidth(0).Height(railH).AlignItems(ui.Center).Gap(6)
+		if inCard {
+			rail.Padding(0, 8, 0, 10).Radius(composerCardRadius - 4).
+				Background(neutralFace(t, t.SurfaceHover.Alpha(.38))).
+				Border(1, t.Border.Alpha(.48))
+		} else if o.TopTray != nil {
+			rail.Padding(0, 8, 0, 8).Radius(8)
+		} else {
+			rail.Padding(0, 12, 0, 12).Margin(0, 0, 4, 0).Radius(8)
+		}
 
-			summary := i18n.Text(c, "composerOrchSummary", map[string]any{
-				"turns":    state.orchestration.TurnCount(),
-				"messages": state.orchestration.MessageCount(),
+		awake := inCard || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
+		if !inCard {
+			targetAwake := float32(0)
+			if awake {
+				targetAwake = 1
+			}
+			awakeT := targetAwake
+			if !reduced {
+				awakeT = rail.AnimateTo("orch-awake-t", targetAwake, ui.Animation{Duration: 145 * time.Millisecond, Ease: ui.EaseOut})
+			} else {
+				rail.Jump("orch-awake-t", targetAwake)
+			}
+			ghostOpacity := float32(.92)
+			if t.Dark {
+				ghostOpacity = .90
+			}
+			railOpacity := ghostOpacity + (1-ghostOpacity)*awakeT
+			if railOpacity < 0.999 {
+				rail.Opacity(railOpacity)
+			}
+			if awakeT > 0.01 {
+				bg := t.Surface.Alpha(.86 * awakeT)
+				if t.Dark {
+					bg = t.Surface.Mix(t.SurfaceHover, .28).Alpha(.90 * awakeT)
+				}
+				rail.Background(neutralFace(t, bg)).Border(1, t.Border.Alpha(.62*awakeT))
+			}
+		}
+
+		rail.Children(func() {
+			// Leading label + calm neutral turns/messages summary pill
+			c.Key("orch-label")
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Padding(0, 6, 0, 0).Children(func() {
+				ui.Text(c, i18n.Text(c, "composerOrchLabel", nil)).
+					FontSize(11).FontWeight(600).TextColor(t.TextMuted).SingleLine().Shrink(0)
+
+				summary := i18n.Text(c, "composerOrchSummary", map[string]any{
+					"turns":    state.orchestration.TurnCount(),
+					"messages": state.orchestration.MessageCount(),
+				})
+				ui.Row(c).Height(16).Padding(0, 5).Radius(8).AlignItems(ui.Center).
+					Background(neutralFace(t, t.TextMuted.Alpha(.10))).Shrink(0).Children(func() {
+					ui.Text(c, summary).FontSize(10).FontWeight(500).TextColor(t.TextMuted).SingleLine().Shrink(0)
+				})
 			})
-			ui.Row(c).Height(16).Padding(0, 5).Radius(8).AlignItems(ui.Center).
-				Background(neutralFace(t, t.TextMuted.Alpha(.10))).Shrink(0).Children(func() {
-				ui.Text(c, summary).FontSize(10).FontWeight(500).TextColor(t.TextMuted).SingleLine().Shrink(0)
-			})
-		})
 
-		// Subtle vertical divider
-		ui.Box(c).Size(1, 14).Background(t.Border.Alpha(.68)).Shrink(0).AccessHidden(true)
+			// Subtle vertical divider
+			ui.Box(c).Size(1, 14).Background(t.Border.Alpha(.68)).Shrink(0).AccessHidden(true)
 
-		// Horizontally scrollable single-row block track (strictly constant height!)
-		c.Key("orch-scroll")
-		scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(railH).Scrollbars(false)
-		scrollView.Children(func() {
-			c.Key("orch-track")
-			track := ui.Row(c).Height(railH).AlignItems(ui.Center).Gap(4).Padding(0, 4)
-			trackEl = track
+			// Horizontally scrollable single-row block track (strictly constant height!)
+			c.Key("orch-scroll")
+			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(railH).Scrollbars(false).TrackScroll(&state.orchScroll)
+			maskDockEdges(c, scrollView, state.orchScroll)
+			scrollView.Children(func() {
+				c.Key("orch-track")
+				track := ui.Row(c).Height(railH).AlignItems(ui.Center).Gap(4).Padding(0, 4)
+				trackEl = track
 
-			turnIdx := 0
-			track.Children(func() {
-				for i, blk := range blocks {
-					if i > 0 {
-						c.Key(fmt.Sprintf("orch-sep-%d", i))
-						ui.Icon(c, icons.ChevronRight()).Size(10, 10).
-							TextColor(t.TextMuted.Alpha(.38)).Shrink(0).AccessHidden(true)
+				turnIdx := 0
+				track.Children(func() {
+					for i, blk := range blocks {
+						if i > 0 {
+							c.Key(fmt.Sprintf("orch-sep-%d", i))
+							ui.Icon(c, icons.ChevronRight()).Size(10, 10).
+								TextColor(t.TextMuted.Alpha(.38)).Shrink(0).AccessHidden(true)
+						}
+
+						isBarrier := blk.Kind == composercore.TurnBlockBarrier
+						if !isBarrier {
+							turnIdx++
+						}
+						curTurnIdx := turnIdx
+
+						c.Key("orch-blk-" + blk.ID)
+						pill, actionHint := renderOrchBlockPill(c, state, o, blk, i, len(blocks), curTurnIdx, palette, d, reduced)
+						pillEls[i] = pill
+						if !d.lifted && (pill.Hovered() || pill.FocusWithin()) {
+							hoveredIdx = i
+							hoveredHint = actionHint
+						}
 					}
+				})
 
-					isBarrier := blk.Kind == composercore.TurnBlockBarrier
-					if !isBarrier {
-						turnIdx++
-					}
-					curTurnIdx := turnIdx
-
-					c.Key("orch-blk-" + blk.ID)
-					pill, actionHint := renderOrchBlockPill(c, state, o, blk, curTurnIdx, palette, d, reduced)
-					pillEls[i] = pill
-					if !d.lifted && (pill.Hovered() || pill.FocusWithin()) {
-						hoveredIdx = i
-						hoveredHint = actionHint
-					}
+				// Draw vertical accent insertion indicator during drag reorder
+				if d.lifted && d.mergeTarget == "" && d.insertIndex >= 0 && len(d.slots) == len(blocks) {
+					insertIdx := d.insertIndex
+					slots := slices.Clone(d.slots)
+					accent := t.Accent
+					track.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						var lineX float32
+						if insertIdx <= 0 {
+							lineX = r.X + slots[0].x - 3
+						} else if insertIdx >= len(slots) {
+							last := slots[len(slots)-1]
+							lineX = r.X + last.x + last.w + 2
+						} else {
+							prev := slots[insertIdx-1]
+							next := slots[insertIdx]
+							lineX = r.X + (prev.x+prev.w+next.x)/2
+						}
+						p.Fill(ui.Rect{X: lineX - 1, Y: r.Y + 3, W: 2, H: r.H - 6}, accent, 1)
+					})
 				}
 			})
 
-			// Draw vertical accent insertion indicator during drag reorder
-			if d.lifted && d.mergeTarget == "" && d.insertIndex >= 0 && len(d.slots) == len(blocks) {
-				insertIdx := d.insertIndex
-				slots := slices.Clone(d.slots)
-				accent := t.Accent
-				track.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					var lineX float32
-					if insertIdx <= 0 {
-						lineX = r.X + slots[0].x - 3
-					} else if insertIdx >= len(slots) {
-						last := slots[len(slots)-1]
-						lineX = r.X + last.x + last.w + 2
-					} else {
-						prev := slots[insertIdx-1]
-						next := slots[insertIdx]
-						lineX = r.X + (prev.x+prev.w+next.x)/2
-					}
-					p.Fill(ui.Rect{X: lineX - 1, Y: r.Y + 3, W: 2, H: r.H - 6}, accent, 1)
-				})
-			}
+			// Trailing ··· batch range-merge / overview popover button
+			renderOrchMoreButton(c, state, o, palette)
 		})
+	}
 
-		// Trailing ··· batch range-merge / overview popover button
-		renderOrchMoreButton(c, state, o, palette)
-	})
+	if !inCard && o.TopTray != nil {
+		// Match WorkingBar's 12-DIP horizontal inset via outer padding so the 3-layer stack aligns symmetrically.
+		c.Key("orchestration-rail-inset")
+		ui.Box(c).FillWidth().MinWidth(0).Padding(0, 12, 4, 12).Children(buildRail)
+	} else {
+		buildRail()
+	}
 
 	// Update shared morphing hover preview lens (grace-bridged across gaps, smooth horizontal glide)
 	if !d.lifted && !state.orchMoreOpen && hoveredIdx >= 0 && hoveredIdx < len(blocks) {
@@ -779,6 +793,7 @@ func renderOrchBlockPill(
 	state *State,
 	o Options,
 	blk composercore.TurnBlock,
+	blockIdx, totalBlocks int,
 	turnIdx int,
 	palette composerPalette,
 	d *orchDragState,
@@ -791,10 +806,35 @@ func renderOrchBlockPill(
 	attCount := blockAttachmentCount(blk)
 	var activeHint orchActionHint
 
+	pillAccLabel := state.orchestration.ShortLabel(blk.ID, 24)
+	if isBarrier {
+		pillAccLabel = blk.Label + " · " + i18n.Text(c, "composerOrchBarrierBadge", nil)
+	} else {
+		pillAccLabel = fmt.Sprintf("#%d %s", turnIdx, pillAccLabel)
+	}
+
 	pill := ui.Row(c).Height(orchPillHeight).Padding(0, 6).Gap(4).Radius(7).
-		AlignItems(ui.Center).Shrink(0)
+		AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(pillAccLabel)
+	if !o.Disabled {
+		pill.Focusable()
+	}
 	if !o.Disabled && !o.ReadOnly && !isCheckedOut {
 		pill.Cursor(ui.CursorPointer)
+	}
+	if pill.Focused() && !o.Disabled && !o.ReadOnly {
+		if !isBarrier && !isCheckedOut && (pill.Shortcut(0, ui.KeyEnter) || pill.Shortcut(0, ui.KeySpace)) {
+			if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
+				o.Orchestration.OnChange()
+			}
+		} else if totalBlocks > 1 && pill.Shortcut(ui.Alt, ui.KeyLeft) && blockIdx > 0 {
+			if state.ReorderBlock(blk.ID, blockIdx-1) && o.Orchestration.OnChange != nil {
+				o.Orchestration.OnChange()
+			}
+		} else if totalBlocks > 1 && pill.Shortcut(ui.Alt, ui.KeyRight) && blockIdx+1 < totalBlocks {
+			if state.ReorderBlock(blk.ID, blockIdx+2) && o.Orchestration.OnChange != nil {
+				o.Orchestration.OnChange()
+			}
+		}
 	}
 	hovered := !d.lifted && (pill.Hovered() || pill.FocusWithin())
 
@@ -1035,7 +1075,7 @@ func stepOrchHoverPreview(
 	reduced bool,
 ) {
 	pv := &state.orchPreview
-	now := time.Now()
+	now := c.Now()
 	blocked := state.orchDrag.lifted || state.orchMoreOpen
 
 	if blocked {
@@ -1171,15 +1211,16 @@ func renderOrchHoverPreviewOverlay(
 	t := c.Theme()
 	ui.Overlay(c.Key("orch-hover-preview"), func() {
 		c.Key("orch-hover-preview-panel")
-		shadowAlpha := float32(.22)
-		if t.Dark {
-			shadowAlpha = .42
+		borderCol := t.Border.Alpha(.82)
+		if theme.ModeOf(t) == theme.AppearanceBlack {
+			borderCol = theme.FloatingBorderColor(t)
+		} else if t.Dark {
+			borderCol = t.Border.Mix(ui.RGB(255, 255, 255), .08)
 		}
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleTooltip).
 			Width(panelW).Padding(10, 12).Gap(6).Radius(12).Clip().
-			Background(theme.OverlaySurfaceColor(t)).
-			Border(1, t.Border).
-			Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, shadowAlpha))
+			Border(1, borderCol)
+		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance})
 
 		// Fade + gentle 3px rise on enter/exit
 		targetAlpha := float32(0)
@@ -1299,7 +1340,6 @@ func renderOrchHoverPreviewOverlay(
 			})
 		})
 	})
-	_ = o
 }
 
 func renderOrchBadge(c *ui.Context, text string, accent ui.Color) {
@@ -1399,22 +1439,33 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 			checked := state.orchSelectedIDs[blkID]
 
 			c.Key("orch-pop-row-" + blkID)
-			row := ui.ButtonBase(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
-				AlignItems(ui.Center).Border(1, ui.Transparent).Disabled(isBarrier || isCheckedOut).KeepFocus()
+			if isBarrier {
+				barrierLabel := blk.Label + " · " + i18n.Text(c, "composerOrchBarrierBadge", nil)
+				row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
+					AlignItems(ui.Center).Border(1, ui.Transparent).Label(barrierLabel).Disabled(true)
+				row.Children(func() {
+					ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+					ui.Text(c, barrierLabel).
+						FontSize(11.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				})
+				continue
+			}
+
+			shortText := state.orchestration.ShortLabel(blkID, 28)
+			rowLabel := fmt.Sprintf("#%d %s", curTurnIdx, shortText)
+			row := ui.CheckboxBase(c, &checked).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
+				AlignItems(ui.Center).Border(1, ui.Transparent).Label(rowLabel).Disabled(isCheckedOut).KeepFocus()
 			if checked {
 				row.Background(t.Accent.Alpha(.10)).Border(1, t.Accent.Alpha(.36))
-			} else if row.Hovered() && !isBarrier && !isCheckedOut {
+			} else if row.Hovered() && !isCheckedOut {
 				row.Background(neutralFace(t, t.SurfaceHover))
+			}
+			if row.Focused() {
+				row.Border(1, t.Focus)
 			}
 
 			oledControl(t, row, false, false)
 			row.Children(func() {
-				if isBarrier {
-					ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-					ui.Text(c, blk.Label+" · "+i18n.Text(c, "composerOrchBarrierBadge", nil)).
-						FontSize(11.5).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-					return
-				}
 				// Checkbox indicator
 				boxBg, boxBorder, checkInk := scopeCheckColors(t, checked)
 				ui.Row(c).Size(14, 14).Radius(4).Background(boxBg).Border(1, boxBorder).
@@ -1425,12 +1476,13 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 				})
 
 				ui.Text(c, fmt.Sprintf("#%d", curTurnIdx)).FontSize(10.5).FontWeight(700).TextColor(t.TextMuted).Shrink(0)
-				ui.Text(c, state.orchestration.ShortLabel(blkID, 28)).
+				ui.Text(c, shortText).
 					FontSize(12).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 
 				atts := blockAttachmentCount(blk)
 				ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
-					ui.Text(c, fmt.Sprintf("%d", len(blk.Messages))).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, i18n.Text(c, "composerOrchMsgCount", map[string]any{"count": len(blk.Messages)})).
+						FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 					if atts > 0 {
 						ui.Text(c, "·").FontSize(10.5).TextColor(t.TextMuted.Alpha(.6)).SingleLine()
 						ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
@@ -1441,7 +1493,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 				})
 			})
 			row.OnClick(func() {
-				if isBarrier || isCheckedOut {
+				if isCheckedOut {
 					return
 				}
 				if state.orchSelectedIDs[blkID] {
@@ -1644,8 +1696,8 @@ func stepOrchDrag(
 
 // renderCheckoutBanner renders the ultra-slim in-place checkout banner inside
 // the top of the composer card whenever a queued block is checked out for
-// editing, showing auto-stash status plus Enter Save and Esc Cancel triggers.
-func renderCheckoutBanner(c *ui.Context, state *State, o Options) {
+// editing, showing auto-stash status plus shortcut-aware Save and Esc Cancel triggers.
+func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
 	if !o.Orchestration.Enabled || state == nil || !state.HasActiveCheckout() {
 		return
 	}
@@ -1655,24 +1707,42 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options) {
 	bannerBorder := t.Accent.Alpha(.34)
 	titleCol := t.Accent
 	cancelBg := t.Surface.Alpha(.82)
+	saveBg := t.Accent.Alpha(.16)
+	saveHoverBg := t.Accent.Alpha(.24)
+	saveBorder := t.Accent.Alpha(.44)
 	if t.Dark {
 		bannerBg = t.Accent.Alpha(.13)
 		bannerBorder = t.Accent.Alpha(.38)
 		titleCol = t.Accent.Mix(t.Text, .28)
 		cancelBg = t.Surface.Alpha(.55)
+		saveBg = t.Accent.Alpha(.20)
+		saveHoverBg = t.Accent.Alpha(.30)
+		saveBorder = t.Accent.Alpha(.52)
 	}
+	title := i18n.Text(c, "composerOrchEditingBanner", map[string]any{"index": turnPos})
+	stashedHint := i18n.Text(c, "composerOrchStashedHint", nil)
+	cancelText := i18n.Text(c, "composerOrchCancelBtn", nil)
+	if narrow {
+		cancelText = i18n.Text(c, "composerOrchCancelShortBtn", nil)
+	}
+	saveText := checkoutCommitLabel(c, o.SubmitShortcut, narrow)
+	saveFullTip := checkoutCommitLabel(c, o.SubmitShortcut, false)
+
 	c.Key("orch-checkout-banner")
-	ui.Row(c).FillWidth().MinWidth(0).Height(26).Padding(0, 8).Radius(8).Gap(6).
+	banner := ui.Row(c).FillWidth().MinWidth(0).Height(26).Padding(0, 8).Radius(8).Gap(6).
 		Background(neutralFace(t, bannerBg)).Border(1, bannerBorder).
-		AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+		AlignItems(ui.Center).Justify(ui.SpaceBetween)
+	if narrow && state.HasStashedDraft() {
+		banner.Tooltip(title + " · " + stashedHint)
+	}
+	banner.Children(func() {
 		ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Icon(c, icons.Pencil()).Size(12, 12).TextColor(titleCol).Shrink(0).AccessHidden(true)
-			title := i18n.Text(c, "composerOrchEditingBanner", map[string]any{"index": turnPos})
-			ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(titleCol).SingleLine().Shrink(0)
-			if state.HasStashedDraft() {
+			ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(titleCol).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+			if state.HasStashedDraft() && !narrow {
 				ui.Row(c).Height(18).Padding(0, 6).Radius(9).Background(t.Surface.Alpha(.85)).
 					Border(1, t.Accent.Alpha(.28)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, i18n.Text(c, "composerOrchStashedHint", nil)).
+					ui.Text(c, stashedHint).
 						FontSize(10).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 				})
 			}
@@ -1681,13 +1751,17 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options) {
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Children(func() {
 			c.Key("checkout-cancel-btn")
 			cancelBtn := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(5).
-				Background(cancelBg).Border(1, t.Border.Alpha(.85)).AlignItems(ui.Center).KeepFocus()
+				Background(cancelBg).Border(1, t.Border.Alpha(.85)).AlignItems(ui.Center).
+				Label(i18n.Text(c, "composerOrchCancelBtn", nil)).KeepFocus()
+			if narrow {
+				cancelBtn.Tooltip(i18n.Text(c, "composerOrchCancelBtn", nil))
+			}
 			if cancelBtn.Hovered() {
 				cancelBtn.Background(neutralFace(t, t.SurfaceHover))
 			}
 			oledControl(t, cancelBtn, true, false)
 			cancelBtn.Children(func() {
-				ui.Text(c, i18n.Text(c, "composerOrchCancelBtn", nil)).
+				ui.Text(c, cancelText).
 					FontSize(10.5).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 			})
 			cancelBtn.OnClick(func() {
@@ -1698,11 +1772,18 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options) {
 
 			c.Key("checkout-commit-btn")
 			saveBtn := ui.ButtonBase(c).Height(20).Padding(0, 8).Radius(5).
-				Background(t.Accent).AlignItems(ui.Center).KeepFocus()
+				Background(neutralFace(t, saveBg)).Border(1, saveBorder).AlignItems(ui.Center).
+				Label(saveFullTip).KeepFocus()
+			if narrow {
+				saveBtn.Tooltip(saveFullTip)
+			}
+			if saveBtn.Hovered() {
+				saveBtn.Background(neutralFace(t, saveHoverBg))
+			}
 			oledControl(t, saveBtn, true, false)
 			saveBtn.Children(func() {
-				ui.Text(c, i18n.Text(c, "composerOrchCommitBtn", nil)).
-					FontSize(10.5).FontWeight(600).TextColor(actionText(t)).SingleLine()
+				ui.Text(c, saveText).
+					FontSize(10.5).FontWeight(600).TextColor(titleCol).SingleLine()
 			})
 			saveBtn.OnClick(func() {
 				if state.CommitCheckout() && o.Orchestration.OnChange != nil {

@@ -433,3 +433,56 @@ func TestChaptersOnlyKeepsSeparateStagesInOneTurn(t *testing.T) {
 		t.Fatal("empty replacement does not settle")
 	}
 }
+
+func TestRailPreviewGlidesBetweenTicksAndSuppressesWhileDirectoryOpen(t *testing.T) {
+	var state messagenav.NavigatorState
+	entries := []messagenav.Entry{
+		{ID: "t1", Round: 1, Label: "First source", Detail: "First detail", Meta: "Turn 1"},
+		{ID: "t2", Round: 2, Label: "Second source", Detail: "Second detail", Meta: "Turn 2"},
+		{ID: "c1", Round: 2, Kind: messagenav.Chapter, Label: "Chapter stage", Detail: "Chapter detail", Meta: "Chapter · Turn 2"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{
+			Options: messagenav.Options{Label: "Turns & chapters", ActiveID: "t1"},
+		})
+	}, 640, 480)
+	first, ok := tt.Find("First source")
+	if !ok {
+		t.Fatal("first rail row missing")
+	}
+	chapter, ok := tt.Find("Chapter stage")
+	if !ok {
+		t.Fatal("chapter rail row missing")
+	}
+	tt.Move(first.X+first.W/2, first.Y+first.H/2)
+	tt.Advance(250 * time.Millisecond)
+	tip1, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || !tt.HasText("First detail") {
+		t.Fatal("initial rail preview did not appear")
+	}
+	// Scrubbing to another tick updates the single gliding preview immediately (warm handoff).
+	tt.Move(chapter.X+chapter.W/2, chapter.Y+chapter.H/2)
+	tt.Advance(40 * time.Millisecond)
+	if !tt.HasText("Chapter detail") || tt.HasText("First detail") {
+		t.Fatalf("warm handoff did not switch preview cleanly: %v", tt.Texts())
+	}
+	tt.Advance(300 * time.Millisecond)
+	tip2, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || tip2.Bounds.Y <= tip1.Bounds.Y {
+		t.Fatalf("gliding preview did not advance vertically: before=%+v after=%+v", tip1.Bounds, tip2.Bounds)
+	}
+	// Opening the anchored directory suppresses rail hover previews so they never collide.
+	state.Open = true
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if tt.HasText("Chapter detail") {
+		t.Fatal("rail preview remained visible over open directory")
+	}
+	state.Open = false
+	tt.Move(600, 440)
+	tt.Advance(time.Second)
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("dismissed rail and directory continue requesting frames")
+	}
+}

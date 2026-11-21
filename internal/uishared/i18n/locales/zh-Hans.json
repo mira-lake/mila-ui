@@ -1458,7 +1458,41 @@
   },
   "composerOrchStashedHint": "已暂存原草稿",
   "composerOrchCommitBtn": "Enter 归位",
+  "composerOrchCommitModBtn": "Ctrl+↵ 归位",
+  "composerOrchCommitShortBtn": "归位",
   "composerOrchCancelBtn": "Esc 取消",
+  "composerOrchCancelShortBtn": "取消",
+  "composerOrchMsgCount": "{count} 条",
+  "@composerOrchMsgCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerVoiceCancelHint": "{label} · {elapsed}（Esc 取消）",
+  "@composerVoiceCancelHint": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCompletionFilterPlaceholder": "筛选…",
+  "composerSendTooltipShortcut": "{label} ({shortcut})",
+  "@composerSendTooltipShortcut": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
   "composerOrchOverviewTitle": "编排总览 · 勾选范围批量合并",
   "composerOrchSelectedCount": "已选 {count}",
   "@composerOrchSelectedCount": {
