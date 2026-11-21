@@ -536,3 +536,38 @@ func TestStyleFloatingUnifiedElevationAndOLEDBlack(t *testing.T) {
 		}
 	}
 }
+
+func TestPopoverReopenWithChangingAnchors(t *testing.T) {
+	var open [2]bool
+	anchorWidths := [2]float32{120, 220}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Gap(100).AlignItems(ui.Start).Children(func() {
+			for i, width := range anchorWidths {
+				anchor := ui.Button(c.Key(i), fmt.Sprintf("Trigger %d", i)).Width(width)
+				if open[i] {
+					surface.PopoverWith(c.Key(fmt.Sprintf("pop-%d", i)), anchor, &open[i],
+						surface.PopoverOptions{MatchAnchorWidth: true}, func() { ui.Text(c, "Details") }).
+						Label(fmt.Sprintf("Details %d", i))
+				}
+			}
+		})
+	}, 540, 420)
+	for cycle := range 6 {
+		open = [2]bool{cycle%2 == 0, cycle%2 != 0}
+		tt.Frame()
+		open = [2]bool{true, true}
+		anchorWidths[0], anchorWidths[1] = anchorWidths[1], anchorWidths[0]
+		tt.Frame()
+		for i, width := range anchorWidths {
+			popup, ok := tt.AccessByRole(ui.RolePopup, fmt.Sprintf("Details %d", i))
+			if !ok || popup.Bounds.W != width {
+				t.Fatalf("cycle %d popup %d: present=%v width=%v want %v", cycle, i, ok, popup.Bounds.W, width)
+			}
+		}
+		if tt.FramePending() {
+			t.Fatal("remounted popovers did not settle")
+		}
+		open = [2]bool{}
+		tt.Frame()
+	}
+}
