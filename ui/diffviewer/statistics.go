@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -98,18 +97,18 @@ func groupedCount(digits string) string {
 	return b.String()
 }
 
-func statisticsBar(c *ui.Context, o DiffStatsOptions) {
+func statisticsBar(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.DiffTokens) {
 	green, red := statsCells(o.Added, o.Deleted)
 	for i := range 5 {
-		color := c.Theme().Border
+		color := tok.Border.Base
 		if o.Status == StatsPending {
 			if i%2 == 0 {
-				color = c.Theme().TextMuted.Alpha(.5)
+				color = tok.Border.Strong
 			}
 		} else if i < green {
-			color = c.Theme().Success
+			color = diff.AddedText
 		} else if i < green+red {
-			color = c.Theme().Danger
+			color = diff.DeletedText
 		}
 		ui.Box(c).Size(5, 8).Radius(1).Background(color).AccessHidden(true)
 	}
@@ -122,6 +121,11 @@ func statisticsBar(c *ui.Context, o DiffStatsOptions) {
 // No DiffState, document, clock or business action is created. Key each instance
 // before construction; retain no returned element beyond the current build.
 func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
+	tok := theme.TokensFor(c.Theme())
+	return diffStats(c, o, tok, tok.Diff)
+}
+
+func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.DiffTokens) ui.Element {
 	keys := [...]string{"inlineStatsUnknown", "inlineStatsComplete", "inlineStatsPartial", "inlineStatsPending", "inlineStatsBinary", "inlineStatsUncountable"}
 	if int(o.Status) >= len(keys) {
 		o.Status = StatsUnknown
@@ -136,7 +140,7 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 		value = "+" + added + " −" + deleted
 		detail += ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": added, "deleted": deleted})
 	}
-	t, services := c.Theme(), c.Services()
+	services := c.Services()
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "inlineStatsLabel", nil)
@@ -163,7 +167,10 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	if !*open {
 		root.Tooltip(detail)
 	} else {
-		root.Background(t.SurfaceHover)
+		root.Background(tok.Selection.Surface)
+		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+			root.BorderColor(tok.Selection.Border)
+		}
 	}
 	if !interactive {
 		root.Role(ui.RoleGroup).Wrap()
@@ -171,7 +178,7 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	root.Children(func() {
 		if !counted {
 			if o.Variant == StatsBar && o.Status == StatsPending {
-				statisticsBar(c, DiffStatsOptions{Status: StatsPending})
+				statisticsBar(c, DiffStatsOptions{Status: StatsPending}, tok, diff)
 				return
 			}
 			text := value
@@ -186,28 +193,28 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 					text = "—"
 				}
 			}
-			e := ui.Text(c, text).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+			e := ui.Text(c, text).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 			if compact && (o.Status == StatsBinary || o.Status == StatsUncountable) {
-				e.FontSize(10).FontWeight(500).Padding(1, 4).Border(1, t.Border).Radius(3)
+				e.FontSize(10).FontWeight(500).Padding(1, 4).Border(theme.BorderWidthBase, tok.Border.Base).Radius(3)
 			}
 			return
 		}
 		if o.Status == StatsPartial {
-			ui.Text(c, "≥").FontSize(theme.FontCaption).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Text(c, "≥").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).AccessHidden(true)
 		}
 		if o.Variant == StatsBar {
-			statisticsBar(c, o)
+			statisticsBar(c, o, tok, diff)
 		} else {
 			addText, deleteText := added, deleted
 			if o.Variant == StatsCompact {
 				addText, deleteText = compactCount(o.Added), compactCount(o.Deleted)
 			}
-			addInk, deleteInk := t.TextMuted, t.TextMuted
+			addInk, deleteInk := tok.Text.Muted, tok.Text.Muted
 			if o.Added > 0 {
-				addInk = t.Success
+				addInk = diff.AddedText
 			}
 			if o.Deleted > 0 {
-				deleteInk = t.Danger
+				deleteInk = diff.DeletedText
 			}
 			addLabel := ui.Text(c, "+"+addText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
 			deleteLabel := ui.Text(c, "−"+deleteText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
@@ -234,9 +241,9 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 			// Focus within this panel takes Escape before the topmost overlay.
 			panel.OnShortcut(0, ui.KeyEscape, closeDetail)
 			w, _ := c.Size()
-			surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).
-				Padding(10, 12).Gap(6).Radius(6).Border(1, t.Border).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
-			ui.Text(c, label).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			tok.ApplyFloating(panel).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).
+				Padding(10, 12).Gap(6).Radius(6).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+			ui.Text(c, label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 			display := detail
 			if counted {
 				display = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": groupedCount(added), "deleted": groupedCount(deleted)})

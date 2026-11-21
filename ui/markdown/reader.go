@@ -110,7 +110,7 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 	}
 	defer func() { s.Native.Reveal = reveal }()
 	if o.ColorMode == codeblock.CodeColorLight || o.ColorMode == codeblock.CodeColorDark {
-		root.Background(s.face.Background).Radius(8)
+		root.Background(theme.TokensFor(s.face).Surface.Canvas).Radius(8)
 	}
 	var view ui.Element
 	root.Children(func() {
@@ -172,11 +172,11 @@ func (s *MarkdownState) retire() {
 var markdownStillReveal = markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 
 func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions, enabledFind bool) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(32).Padding(0, 0, 16).Gap(6).AlignItems(ui.Center).Children(func() {
 		if o.Title != "" {
-			ui.Icon(c, icons.FileText()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-			ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Title)
+			ui.Icon(c, icons.FileText()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+			ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Title)
 		} else {
 			ui.Spacer(c)
 		}
@@ -194,8 +194,11 @@ func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o Mark
 		}
 		if o.Controls {
 			b := button.IconButton(c.Key("wrap"), i18n.Text(c, "markdownWrapCode", nil), icons.WrapText(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.Native.WrapCode)
-			if s.Native.WrapCode {
-				b.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
+			if s.Native.WrapCode && !b.IsDisabled() {
+				b.Background(tok.Selection.Surface).TextColor(tok.Action.InlineText)
+				if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+					b.BorderColor(tok.Selection.Border)
+				}
 			}
 			b.OnClick(func() { s.Native.WrapCode = !s.Native.WrapCode })
 		}
@@ -220,12 +223,14 @@ func (s *MarkdownState) presentation(parent *ui.Theme, o MarkdownReaderOptions) 
 	}
 	codeFace, syntax := s.code.Resolve(parent, o.Style, o.ColorMode, nil)
 	face := codeFaceForMarkdown(parent, codeFace.Dark)
+	tok := theme.TokensFor(face)
 	th := markdown.DefaultTheme(face)
 	applyReadingTypography(th, body)
-	th.CodeBlockBackground, th.CodeBlockBorder, th.CodeBlockRadius, th.CodeBlockPadding = syntax.Background, codeFace.Border, 8, 12/theme.FontBody
+	codeEdge := theme.TokensFor(codeFace).Border.Base
+	th.CodeBlockBackground, th.CodeBlockBorder, th.CodeBlockRadius, th.CodeBlockPadding = syntax.Background, codeEdge, 8, 12/theme.FontBody
 	th.CodeColors = syntax
-	th.CodeBackground = face.Text.Alpha(.07)
-	th.TableHeader = face.Surface
+	th.CodeBackground = tok.Surface.Inset
+	th.TableHeader = tok.Surface.Base
 	if o.Theme != nil {
 		*th = *o.Theme
 		if th.FontSize <= 0 {
@@ -240,7 +245,7 @@ func (s *MarkdownState) presentation(parent *ui.Theme, o MarkdownReaderOptions) 
 			th.CodeBlockBackground = syntax.Background
 		}
 		if th.CodeBlockBorder == (ui.Color{}) {
-			th.CodeBlockBorder = codeFace.Border
+			th.CodeBlockBorder = codeEdge
 		}
 		if th.CodeBlockRadius <= 0 {
 			th.CodeBlockRadius = 8
@@ -250,10 +255,11 @@ func (s *MarkdownState) presentation(parent *ui.Theme, o MarkdownReaderOptions) 
 }
 func codeFaceForMarkdown(parent *ui.Theme, dark bool) *ui.Theme {
 	face := codeblock.ApplyFace(parent, codeblock.CodeStyleMila, dark)
-	face.Background = parent.Background
+	canvas := parent
 	if parent.Dark != dark {
-		face.Background = theme.Theme(dark).Background
+		canvas = theme.Theme(dark)
 	}
+	face.Background = theme.TokensFor(canvas).Surface.Canvas
 	return face
 }
 func (s *MarkdownState) fence(c *ui.Context, b *markdown.CodeBlockView) {
@@ -265,7 +271,7 @@ func (s *MarkdownState) fence(c *ui.Context, b *markdown.CodeBlockView) {
 				if label == "" {
 					label = i18n.Text(c, "codeBlockPlain", nil)
 				}
-				ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Unselectable().Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(c, label).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).Unselectable().Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				if s.copyCode {
 					b.CopyButton(c).KeepFocus()
 				}

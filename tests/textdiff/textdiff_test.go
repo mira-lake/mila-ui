@@ -1,6 +1,7 @@
 package textdiff_test
 
 import (
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -10,6 +11,34 @@ import (
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestCombinedDiffPaintsSemanticWashesOnOLED(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true})
+	diff := theme.TokensFor(app.Theme).Diff
+	cmp, err := textdiff.Compare("removed", "inserted", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		textdiff.View(c, cmp, textdiff.Options{})
+	}, 320, 80)
+	im := tt.Image()
+	for _, wash := range []ui.Color{diff.DeletedSurface, diff.AddedSurface} {
+		want := color.RGBA{R: wash.R, G: wash.G, B: wash.B, A: wash.A}
+		count := 0
+		for y := 0; y < im.Bounds().Dy(); y++ {
+			for x := 0; x < im.Bounds().Dx(); x++ {
+				if im.RGBAAt(x, y) == want {
+					count++
+				}
+			}
+		}
+		if count == 0 {
+			t.Errorf("semantic diff wash %v did not paint", wash)
+		}
+	}
+}
 
 func TestSnapshotAndDetachedRanges(t *testing.T) {
 	c, err := textdiff.Compare("我们明天发布。", "我们下周发布。", textdiff.Words)

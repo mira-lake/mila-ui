@@ -26,7 +26,7 @@ type CodeBlockState struct {
 	derivedBase                  *editor.Theme
 	derivedDiff                  bool
 	derivedFocused               bool
-	derivedFocusColor            ui.Color
+	derivedHunkInk               ui.Color
 	highlights                   []CodeLineRange
 	highlightLines               int
 	highlightColor               ui.Color

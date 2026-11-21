@@ -39,43 +39,6 @@ func CodeThemeFor(t *ui.Theme, style CodeStyle) *editor.Theme {
 	return codeThemeFromFace(ApplyFace(t, style, t.Dark), style)
 }
 
-func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
-	code := editor.DefaultTheme(face)
-	code.Background, code.LineNumber = face.Background, face.TextMuted
-	if style == CodeStyleMila {
-		if theme.ModeOf(face) == theme.AppearanceBlack {
-			// Nonzero transparent ink bypasses the SDK's default caret-row
-			// tint while leaving native caller-supplied line backgrounds visible.
-			code.ActiveLine = ui.Color{R: 1}
-		}
-		if !face.Dark {
-			code.Tokens[editor.TokenFunction].Color = ui.Hex("#7842cc")
-			code.Tokens[editor.TokenMeta].Color = ui.Hex("#7842cc")
-			code.Tokens[editor.TokenComment].Color = ui.Hex("#626b75")
-			code.Tokens[editor.TokenInvalid].Color = ui.Hex("#c8202b")
-		}
-		return code
-	}
-	var colors [25]string
-	if style == CodeStyleClassic {
-		if face.Dark {
-			colors = [25]string{"#d4d4d4", "#c586c0", "#4ec9b0", "#dcdcaa", "#9cdcfe", "#9cdcfe", "#4fc1ff", "#b5cea8", "#ce9178", "#d7ba7d", "#d16969", "#6a9955", "#d4d4d4", "#d4d4d4", "#569cd6", "#9cdcfe", "#c586c0", "#569cd6", "", "", "#6a9fc3", "#ce9178", "#b5cea8", "#f48771", "#f48771"}
-		} else {
-			colors = [25]string{"#000000", "#0000ff", "#267f99", "#795e26", "#001080", "#001080", "#0070c1", "#098658", "#a31515", "#ee0000", "#811f3f", "#008000", "#000000", "#000000", "#800000", "#d70000", "#0000ff", "#0000ff", "", "", "#0451a5", "#a31515", "#098658", "#cd3131", "#cd3131"}
-		}
-	} else if face.Dark {
-		colors = [25]string{"#cdd6f4", "#cba6f7", "#f9e2af", "#89b4fa", "#cdd6f4", "#b4befe", "#fab387", "#fab387", "#a6e3a1", "#f5c2e7", "#f5c2e7", "#9399b2", "#89dceb", "#9399b2", "#cba6f7", "#f9e2af", "#fab387", "#89b4fa", "", "", "#74c7ec", "#a6e3a1", "#a6e3a1", "#f38ba8", "#f38ba8"}
-	} else {
-		colors = [25]string{"#4c4f69", "#8839ef", "#df8e1d", "#1e66f5", "#4c4f69", "#7287fd", "#fe640b", "#fe640b", "#40a02b", "#ea76cb", "#ea76cb", "#7c7f93", "#04a5e5", "#7c7f93", "#8839ef", "#df8e1d", "#fe640b", "#1e66f5", "", "", "#209fb5", "#40a02b", "#40a02b", "#d20f39", "#d20f39"}
-	}
-	for kind, hex := range colors {
-		if hex != "" {
-			code.Tokens[kind].Color = codeReadable(ui.Hex(hex), code.Background, face.Text)
-		}
-	}
-	return code
-}
-
 // ResolveStyle normalizes unknown and empty styles to CodeStyleMila.
 func ResolveStyle(style CodeStyle) CodeStyle {
 	switch style {
@@ -91,52 +54,30 @@ func ResolveStyle(style CodeStyle) CodeStyle {
 // tooltips inherit the returned theme; parent is never modified.
 func ApplyFace(parent *ui.Theme, style CodeStyle, dark bool) *ui.Theme {
 	face := *parent
+	highContrast := theme.TokensFor(parent).HighContrast
 	if dark != parent.Dark {
 		base := theme.Theme(dark)
+		if highContrast {
+			mode := theme.AppearanceLight
+			if dark {
+				mode = theme.AppearanceDark
+			}
+			base = theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true}).Theme
+		}
 		base.Font, base.FontSize, base.Spacing, base.Radius = parent.Font, parent.FontSize, parent.Spacing, parent.Radius
 		base.TooltipDelay = parent.TooltipDelay
 		base.FocusRingWidth, base.FocusRingOffset, base.ScrollbarWidth = parent.FocusRingWidth, parent.FocusRingOffset, parent.ScrollbarWidth
 		face = *base
 	}
 	face.Dark = dark
-	switch style {
-	case CodeStyleClassic:
-		if dark {
-			face.Background, face.Surface, face.SurfaceHover, face.SurfacePressed = ui.Hex("#1e1e1e"), ui.Hex("#252526"), ui.Hex("#333333"), ui.Hex("#3c3c3c")
-			face.Text, face.TextMuted, face.Border, face.Accent = ui.Hex("#d4d4d4"), ui.Hex("#a3a3a3"), ui.Hex("#454545"), ui.Hex("#6cb6ff")
-		} else {
-			face.Background, face.Surface, face.SurfaceHover, face.SurfacePressed = ui.Hex("#ffffff"), ui.Hex("#f3f3f3"), ui.Hex("#e8e8e8"), ui.Hex("#dedede")
-			face.Text, face.TextMuted, face.Border, face.Accent = ui.Hex("#000000"), ui.Hex("#616161"), ui.Hex("#cecece"), ui.Hex("#005fb8")
-		}
-	case CodeStyleCatppuccin:
-		if dark {
-			face.Background, face.Surface, face.SurfaceHover, face.SurfacePressed = ui.Hex("#1e1e2e"), ui.Hex("#313244"), ui.Hex("#45475a"), ui.Hex("#585b70")
-			face.Text, face.TextMuted, face.Border, face.Accent = ui.Hex("#cdd6f4"), ui.Hex("#a6adc8"), ui.Hex("#45475a"), ui.Hex("#89b4fa")
-		} else {
-			face.Background, face.Surface, face.SurfaceHover, face.SurfacePressed = ui.Hex("#eff1f5"), ui.Hex("#e6e9ef"), ui.Hex("#dce0e8"), ui.Hex("#ccd0da")
-			face.Text, face.TextMuted, face.Border, face.Accent = ui.Hex("#4c4f69"), ui.Hex("#6c6f85"), ui.Hex("#bcc0cc"), ui.Hex("#1e66f5")
-		}
-	default:
-		face.Background = theme.PaletteFor(&face).Inset
-		return &face
+	if palette := syntaxPaletteFor(style, dark); palette != nil {
+		palette.applyFace(&face, highContrast)
+	} else {
+		tok := theme.TokensFor(&face)
+		face.Background = tok.Surface.Inset
+		face.Surface = tok.Surface.Base
 	}
-	face.AccentHover, face.AccentPressed = face.Accent.Mix(face.Text, .1), face.Accent.Mix(face.Text, .2)
-	face.AccentText, face.InactiveAccent, face.Focus = ui.Hex("#ffffff"), face.Accent, face.Accent
-	face.Selection, face.Scrollbar = face.Accent.Alpha(.25), face.Text.Alpha(.2)
-	face.Inverse, face.InverseText = ui.Color{}, ui.Color{}
 	return &face
-}
-
-func codeReadable(color, background, ink ui.Color) ui.Color {
-	bg := theme.RelativeLuminance(background)
-	for range 24 {
-		fg := theme.RelativeLuminance(color)
-		if (max(fg, bg)+.05)/(min(fg, bg)+.05) >= 4.5 {
-			break
-		}
-		color = color.Mix(ink, .08)
-	}
-	return color
 }
 
 type codeThemeKey struct {
@@ -182,15 +123,19 @@ func (s *AppearanceState) Resolve(parent *ui.Theme, style CodeStyle, mode CodeCo
 		face := ApplyFace(parent, key.style, dark)
 		// An explicit dark preset keeps its own surface on an OLED window.
 		if mode == CodeColorDark && key.style == CodeStyleMila {
-			face.Background = theme.Colors(dark).Inset
-		}
-		for i, field := range []*ui.Color{&face.Background, &face.Text, &face.TextMuted, &face.Accent, &face.Selection} {
-			if key.custom[i] != (ui.Color{}) {
-				*field = key.custom[i]
-			}
+			face.Background = theme.TokensFor(theme.Theme(dark)).Surface.Inset
 		}
 		if custom != nil {
+			highContrast := theme.TokensFor(face).HighContrast
+			for i, field := range []*ui.Color{&face.Background, &face.Text, &face.TextMuted, &face.Accent, &face.Selection} {
+				if key.custom[i] != (ui.Color{}) {
+					*field = key.custom[i]
+				}
+			}
 			face.Focus = face.Accent
+			if highContrast {
+				face.Scrollbar = face.TextMuted
+			}
 		}
 		s.themeKey, s.face, s.theme = key, face, codeThemeFromFace(face, key.style)
 	}

@@ -13,7 +13,8 @@ import (
 
 func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
-	background := theme.PaletteFor(parent).Inset
+	tok := theme.TokensFor(parent)
+	background := tok.Surface.Inset
 	surface := color.RGBA{R: background.R, G: background.G, B: background.B, A: 255}
 	for _, tc := range []struct {
 		name       string
@@ -49,6 +50,19 @@ func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 			// The narrow indicator regions still contain distinct deletion
 			// and addition ink in both native modes. Include the signs after
 			// the gutter when testing DiffClassic.
+			matches := func(pixel color.RGBA, ink ui.Color) bool {
+				// Antialiased glyphs over black retain the ink's channel ratios.
+				peak := max(ink.R, ink.G, ink.B)
+				coverage := float32(max(pixel.R, pixel.G, pixel.B)) / float32(peak)
+				if coverage < .45 {
+					return false
+				}
+				near := func(got, want uint8) bool {
+					delta := float32(got) - float32(want)*coverage
+					return delta >= -3 && delta <= 3
+				}
+				return near(pixel.R, ink.R) && near(pixel.G, ink.G) && near(pixel.B, ink.B)
+			}
 			red, green := false, false
 			newX, newY := 301, 20
 			if tc.layout == editor.DiffUnified {
@@ -57,8 +71,8 @@ func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 			for y := 20; y < 40; y++ {
 				for x := 1; x < 44; x++ {
 					old, new := img.RGBAAt(x, y), img.RGBAAt(newX+x-1, newY+y-20)
-					red = red || int(old.R) > 2*int(old.G) && old.R > 120
-					green = green || new.G > new.R && new.G > 120
+					red = red || matches(old, tok.Diff.DeletedText)
+					green = green || matches(new, tok.Diff.AddedText)
 				}
 			}
 			if !red || !green {
@@ -153,5 +167,38 @@ func TestAutomaticBlackDiffReleasesLineTintOnUnmount(t *testing.T) {
 	}
 	if owned.NoBackground || !host.NoBackground {
 		t.Fatalf("unmount left wrong tint preference: viewer-owned=%v host-owned=%v", owned.NoBackground, host.NoBackground)
+	}
+}
+
+func TestDiffViewerSemanticMarkersAndExplicitHighContrastDiff(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, HighContrastDiff: true})
+			d := &editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after")}
+			var o diffviewer.DiffViewerOptions
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				diffviewer.DiffViewer(c, d, o)
+			}, 440, 400)
+			diff := theme.DiffTokensFor(d.Theme.Background, mode, nil)
+			if d.Theme.Added != diff.AddedText || d.Theme.Deleted != diff.DeletedText || d.Theme.Modified != diff.ModifiedText {
+				t.Fatalf("managed native theme did not adopt diff marker tokens: %+v", d.Theme)
+			}
+			managed := d.Theme
+			tt.Frame()
+			if d.Theme != managed {
+				t.Fatal("managed native diff rebuilt an unchanged palette")
+			}
+			o.Theme = app.Editor
+			tt.Frame()
+			if d.Theme != app.Editor || d.Theme.Added == managed.Added || d.Theme.Deleted == managed.Deleted {
+				t.Fatal("explicit high-contrast diff palette was not adopted")
+			}
+			o.Theme = nil
+			tt.Frame()
+			if d.Theme.Added != diff.AddedText || d.Theme.Deleted != diff.DeletedText {
+				t.Fatal("managed diff markers were not restored after removing the override")
+			}
+		})
 	}
 }

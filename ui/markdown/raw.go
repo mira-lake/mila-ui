@@ -3,6 +3,7 @@ package markdown
 import (
 	"bytes"
 	"encoding/json"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -32,7 +33,7 @@ func ReadingMarkdown() markdown.Options {
 		CodeBlock: func(c *ui.Context, b *markdown.CodeBlockView) {
 			ui.Column(c).MinWidth(0).Gap(theme.SpaceInline).Children(func() {
 				if b.Language != "" {
-					ui.Text(c, b.Language).Unselectable().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, b.Language).Unselectable().FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 				}
 				b.Body(c)
 			})
@@ -45,8 +46,9 @@ func ReadingMarkdown() markdown.Options {
 // and presentation. Selection/Ctrl+C copies selected raw text, not Markdown.
 // No copy action or I/O is attached. The returned element expires this build.
 func RawBlock(c *ui.Context, source string, scroll *ui.ScrollState, height float32) ui.Element {
-	return ui.ScrollBoth(c).TrackScroll(scroll).FillWidth().MinWidth(0).Height(height).
-		Background(theme.PaletteFor(c.Theme()).Inset).Radius(c.Theme().Radius).Padding(12).KeepScrollbars(true).Children(func() {
+	tok := theme.TokensFor(c.Theme())
+	well := ui.ScrollBoth(c).TrackScroll(scroll).FillWidth().MinWidth(0).Height(height)
+	return tok.ApplyInset(well).Radius(c.Theme().Radius).Padding(12).KeepScrollbars(true).Children(func() {
 		ui.Text(c, source).Font("monospace").FontSize(13).LineHeight(1.5).NoWrap().Shrink(0).Selectable()
 	})
 }

@@ -63,6 +63,12 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	}
 	s.setSource(source, len(prefix))
 	t, syntax := s.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
+	tok := theme.TokensFor(t)
+	style := ResolveStyle(o.Style)
+	if o.Theme != nil || style != CodeStyleMila {
+		// Preserve the local palette's metadata ink alongside the syntax.
+		tok.Text.Muted = t.TextMuted
+	}
 	if s.language != o.Language {
 		s.language = o.Language
 		s.view.Buffer.SetLanguage(editor.LanguageNamed(o.Language))
@@ -81,14 +87,14 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 		s.view.Label = i18n.Text(c, "codeBlockContent", nil)
 	}
 	s.view.Placeholder = i18n.Text(c, "codeBlockEmpty", nil)
-	shade := t.Accent.Alpha(.09)
-	if t.Dark {
-		shade = t.Accent.Alpha(.15)
-	}
-	markLines := len(o.Highlights) > 0 && o.Theme == nil && ResolveStyle(o.Style) == CodeStyleMila &&
-		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && theme.ModeOf(c.Theme()) == theme.AppearanceBlack
-	if markLines {
-		shade = t.Focus
+	shade := tok.Accent.Blue.Surface
+	markLines := len(o.Highlights) > 0 && o.Theme == nil && style == CodeStyleMila &&
+		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && tok.Mode == theme.AppearanceBlack
+	if tok.Mode == theme.AppearanceBlack {
+		shade = tok.Selection.TextSurface
+		if markLines {
+			shade = tok.Focus.Ring
+		}
 	}
 	if !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines {
 		s.highlights, s.highlightLines, s.highlightColor = slices.Clone(o.Highlights), s.lines, shade
@@ -125,20 +131,12 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 			height = min(body+12, limit)
 		}
 	}
-	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(1, t.Border).Radius(8).Clip()
+	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(8).Clip()
 	if o.Compact {
-		root.Radius(5).Border(1, t.Border.Alpha(.64))
+		root.Radius(5).BorderColor(tok.Border.Subtle)
 	}
 	if o.Embedded {
-		parent := c.Theme()
-		oledBlack := parent.Dark && parent.Background.R <= 12 && parent.Background.G <= 12 && parent.Background.B <= 12
-		edge := t.Border.Alpha(.24)
-		if oledBlack {
-			edge = t.Border.Alpha(.34)
-		} else if t.Dark {
-			edge = t.Border.Alpha(.18)
-		}
-		root.Radius(6).Border(1, edge)
+		root.Radius(6).BorderColor(tok.Border.Hairline)
 	}
 	focused := root.FocusWithin()
 	effectiveSyntax := syntax
@@ -150,24 +148,25 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 			}
 		}
 		if diffLang || !focused {
-			if s.derivedSyntax == nil || s.derivedBase != syntax || s.derivedDiff != diffLang || s.derivedFocused != focused || s.derivedFocusColor != t.Focus {
+			hunkInk := tok.Accent.Blue.Text
+			if s.derivedSyntax == nil || s.derivedBase != syntax || s.derivedDiff != diffLang || s.derivedFocused != focused || s.derivedHunkInk != hunkInk {
 				cloned := *syntax
 				if diffLang {
 					// Keep diff @@ hunk headers in calm cool metadata ink so red stays
 					// reserved for deleted lines and failure semantics.
-					cloned.Tokens[editor.TokenKeyword].Color = t.Focus.Mix(t.TextMuted, .18)
+					cloned.Tokens[editor.TokenKeyword].Color = hunkInk
 				}
 				if !focused {
 					// Suppress stray bracket-match outlines while the read-only block
 					// does not hold focus (non-zero color with zero alpha avoids
 					// editor.Theme's zero-value fallback).
-					cloned.MatchingBracket = ui.Color{R: 1}
+					cloned.MatchingBracket = transparentEditorInk()
 				}
 				s.derivedSyntax = &cloned
 				s.derivedBase = syntax
 				s.derivedDiff = diffLang
 				s.derivedFocused = focused
-				s.derivedFocusColor = t.Focus
+				s.derivedHunkInk = hunkInk
 			}
 			effectiveSyntax = s.derivedSyntax
 		}
@@ -178,7 +177,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 		var find ui.Element
 		if !o.HideHeader {
 			c.Key(s)
-			find = codeBlockHeader(c, s, o, o.FollowOutput && !follow && !s.atEnd(), quietToolbar)
+			find = codeBlockHeader(c, s, o, tok, o.FollowOutput && !follow && !s.atEnd(), quietToolbar)
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
 			if o.Controls && !o.HideHeader {
@@ -207,8 +206,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	return root
 }
 
-func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showLatest, quietToolbar bool) (find ui.Element) {
-	t := c.Theme()
+func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, tok theme.Tokens, showLatest, quietToolbar bool) (find ui.Element) {
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center)
 	if o.Compact {
 		row.MinHeight(26).Padding(1, 5).Gap(4)
@@ -216,19 +214,19 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 		row.MinHeight(28).Padding(2, 8).Gap(6)
 	}
 	if o.Embedded && !(o.Collapsible && s.Collapsed) {
-		row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.20))
+		row.BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tok.Border.Hairline)
 	}
 	row.Children(func() {
 		if o.Compact {
-			compactBlockTitle(c, s, o)
+			compactBlockTitle(c, s, o, tok)
 		} else if o.Embedded {
 			if o.Title != "" {
-				ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
+				ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
 			} else {
 				ui.Spacer(c)
 			}
 		} else {
-			ui.Icon(c, icons.FileCode()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icons.FileCode()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 			if o.Title != "" {
 				ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
 			} else {
@@ -243,14 +241,13 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 			if language == "" {
 				language = i18n.Text(c, "codeBlockPlain", nil)
 			}
-			langSize, langInk := theme.FontCaption, t.TextMuted
+			langSize := theme.FontCaption
 			if o.Embedded {
-				langSize, langInk = 11, t.TextMuted.Alpha(.78)
+				langSize = 11
 			}
-			ui.Text(c, language).FontSize(langSize).TextColor(langInk).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
+			ui.Text(c, language).FontSize(langSize).TextColor(tok.Text.Muted).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		}
 		tools := ui.Row(c).Wrap().MinWidth(24).Gap(2).AlignItems(ui.Center)
-		var copyStatus clipboard.Status
 		tools.Children(func() {
 			button := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {
 				if o.Compact && o.Title != "" {
@@ -259,6 +256,8 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 				b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus()
 				if on {
 					codechrome.StyleActiveTool(c, b, .1)
+				} else if quietToolbar && !b.IsDisabled() {
+					b.TextColor(tok.Text.Muted)
 				}
 				b.OnClick(action)
 				return b
@@ -298,10 +297,11 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 					*CodeBlockState
 					revision uint64
 				}{s, s.revision}
-				var b ui.Element
-				b, copyStatus = codechrome.CopyTool(c.Key("copy"), source, s.Source, "codeBlockCopy", "codeBlockCopied", suffix)
+				b, copyStatus := codechrome.CopyTool(c.Key("copy"), source, s.Source, "codeBlockCopy", "codeBlockCopied", suffix)
 				if copyStatus == clipboard.Succeeded {
 					codechrome.StyleActiveTool(c, b, .1)
+				} else if quietToolbar && copyStatus == clipboard.Idle && !b.IsDisabled() {
+					b.TextColor(tok.Text.Muted)
 				}
 			}
 			if o.Collapsible && !o.Compact {
@@ -312,31 +312,32 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 				button("collapse", i18n.Text(c, key, nil), glyph, false, func() { s.Collapsed = !s.Collapsed })
 			}
 		})
-		if quietToolbar && copyStatus == clipboard.Idle {
-			tools.Opacity(.42)
-		}
 	})
 	return find
 }
 
-func compactBlockTitle(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) {
-	t := c.Theme()
+func compactBlockTitle(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, tok theme.Tokens) {
 	if !o.Collapsible {
-		ui.Text(c, o.Title).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Grow(1).MinWidth(0).Padding(0, 3).SingleLine().Ellipsis("…").Tooltip(o.Title)
+		ui.Text(c, o.Title).FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).Padding(0, 3).SingleLine().Ellipsis("…").Tooltip(o.Title)
 		return
 	}
 	trigger := ui.ButtonBase(c.Key("collapse")).Role(ui.RoleDisclosure).Label(o.Title).Expanded(!s.Collapsed).
 		Grow(1).MinWidth(0).MinHeight(24).Padding(0, 3).Gap(4).AlignItems(ui.Center).Justify(ui.Start).Radius(3).
 		Cursor(ui.CursorPointer).OnClick(func() { s.Collapsed = !s.Collapsed })
-	if trigger.Hovered() {
-		trigger.Background(t.Text.Alpha(.04))
+	tok.ConfigureFocusRing(trigger, false)
+	if !trigger.IsDisabled() {
+		if trigger.Pressed() {
+			trigger.Background(tok.Action.GhostPressed)
+		} else if trigger.Hovered() {
+			trigger.Background(tok.Action.GhostHover)
+		}
 	}
 	trigger.Children(func() {
 		glyph := icons.ChevronDown()
 		if s.Collapsed {
 			glyph = icons.ChevronRight()
 		}
-		ui.Icon(c, glyph).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
-		ui.Text(c, o.Title).FontSize(12).FontWeight(500).TextColor(t.TextMuted).MinWidth(0).SingleLine().Ellipsis("…")
+		ui.Icon(c, glyph).Size(12, 12).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+		ui.Text(c, o.Title).FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Ellipsis("…")
 	})
 }

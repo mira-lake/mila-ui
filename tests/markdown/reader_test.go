@@ -6,10 +6,29 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestMarkdownReaderUsesSemanticReadingSurfaces(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			parent := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true}).Theme
+			tok := theme.TokensFor(parent)
+			var s markdownui.MarkdownState
+			ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(parent)
+				markdownui.MarkdownReader(c, &s, "Inline `value`.\n\n~~~go\nvalue := 42\n~~~\n", markdownui.MarkdownReaderOptions{})
+			}, 400, 180)
+			if th := s.Native.Theme; th.CodeBackground != tok.Surface.Inset || th.TableHeader != tok.Surface.Base ||
+				th.CodeBlockBackground != tok.Surface.Inset || th.CodeBlockBorder != tok.Border.Base {
+				t.Fatalf("inline code, table, and fence did not adopt reading surfaces: %+v", th)
+			}
+		})
+	}
+}
 
 func TestMarkdownReaderSourceAndNativeCopy(t *testing.T) {
 	source := "# 标题\r\n\r\n**结论。**后文  \r\n\r\n- 甲\r\n- 乙\r\n\r\n```go\r\n\tvalue := 42\r\n```\r\n"

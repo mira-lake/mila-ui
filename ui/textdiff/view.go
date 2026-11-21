@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Display selects which source contributions appear in the text flow.
@@ -59,6 +60,7 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 	if len(segments) == 0 {
 		return root
 	}
+	diff := theme.TokensFor(c.Theme()).Diff
 	root.Children(func() {
 		for i, s := range segments {
 			if s.Kind == Unchanged {
@@ -75,10 +77,10 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 			role := ui.RoleNone
 			switch s.Kind {
 			case Deleted:
-				span.Color, span.Background, span.Strikethrough = c.Theme().Danger, c.Theme().Danger.Alpha(.08), true
+				span.Color, span.Background, span.Strikethrough = diff.DeletedText, diff.DeletedSurface, true
 				role = ui.RoleDeletion
 			case Inserted:
-				span.Color, span.Background, span.Underline = c.Theme().Success, c.Theme().Success.Alpha(.12), true
+				span.Color, span.Background, span.Underline = diff.AddedText, diff.AddedSurface, true
 				role = ui.RoleInsertion
 			}
 			span.PaddingX, span.Radius = 2, 2

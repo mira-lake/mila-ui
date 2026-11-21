@@ -76,15 +76,36 @@ func TestCodeBlockPresetModesPreserveReadingAndScope(t *testing.T) {
 }
 
 func TestCodeBlockPresetTokenContrast(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, style := range []codeblock.CodeStyle{codeblock.CodeStyleMila, codeblock.CodeStyleClassic, codeblock.CodeStyleCatppuccin} {
-			theme := codeblock.CodeThemeFor(themeui.Theme(dark), style)
-			for kind, s := range theme.Tokens {
-				if s.Color.A == 255 && codeBlockTestContrast(s.Color, theme.Background) < 4.5 {
-					t.Errorf("%s dark=%t token=%d contrast=%v", style, dark, kind, codeBlockTestContrast(s.Color, theme.Background))
+	for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark, themeui.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			parent := themeui.NewAppearance(themeui.AppearanceOptions{Mode: mode, HighContrast: highContrast}).Theme
+			for _, style := range []codeblock.CodeStyle{codeblock.CodeStyleMila, codeblock.CodeStyleClassic, codeblock.CodeStyleCatppuccin} {
+				code := codeblock.CodeThemeFor(parent, style)
+				for kind, s := range code.Tokens {
+					if ratio := codeBlockTestContrast(s.Color, code.Background); s.Color.A == 255 && ratio < 4.5 {
+						t.Errorf("%s/%s hc=%t token=%d contrast=%v", style, mode, highContrast, kind, ratio)
+					}
 				}
 			}
 		}
+	}
+}
+
+func TestCodeFaceKeepsHighContrastInLocalPresets(t *testing.T) {
+	parent := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack, HighContrast: true}).Theme
+	for _, style := range []codeblock.CodeStyle{codeblock.CodeStyleMila, codeblock.CodeStyleClassic, codeblock.CodeStyleCatppuccin} {
+		for _, dark := range []bool{false, true} {
+			face := codeblock.ApplyFace(parent, style, dark)
+			if face.Dark != dark || !themeui.TokensFor(face).HighContrast {
+				t.Errorf("%s dark=%t lost high contrast in the local appearance", style, dark)
+			}
+		}
+	}
+	custom := &editor.Theme{LineNumber: ui.Hex("#b3c1d2")}
+	var appearance codeblock.AppearanceState
+	face, syntax := appearance.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorDark, custom)
+	if !themeui.TokensFor(face).HighContrast || face.TextMuted != custom.LineNumber || syntax != custom {
+		t.Fatal("custom metadata ink lost the high-contrast chrome or replaced the native palette")
 	}
 }
 
@@ -219,7 +240,7 @@ func TestCodeThemeOwnershipAndParentMutation(t *testing.T) {
 
 func TestCodeSurfaceFollowsBlackWindowAndHonorsLocalOverrides(t *testing.T) {
 	parent := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack}).Theme
-	inset := themeui.PaletteFor(parent).Inset
+	inset := themeui.TokensFor(parent).Surface.Inset
 	if got := codeblock.CodeTheme(parent).Background; got != inset {
 		t.Errorf("standalone code theme background = %v, want OLED inset %v", got, inset)
 	}
@@ -230,8 +251,8 @@ func TestCodeSurfaceFollowsBlackWindowAndHonorsLocalOverrides(t *testing.T) {
 		want  ui.Color
 	}{
 		{codeblock.CodeStyleMila, codeblock.CodeColorAuto, inset},
-		{codeblock.CodeStyleMila, codeblock.CodeColorDark, themeui.Colors(true).Inset},
-		{codeblock.CodeStyleMila, codeblock.CodeColorLight, themeui.Colors(false).Inset},
+		{codeblock.CodeStyleMila, codeblock.CodeColorDark, themeui.TokensFor(themeui.Theme(true)).Surface.Inset},
+		{codeblock.CodeStyleMila, codeblock.CodeColorLight, themeui.TokensFor(themeui.Theme(false)).Surface.Inset},
 		{codeblock.CodeStyleClassic, codeblock.CodeColorAuto, ui.Hex("#1e1e1e")},
 		{codeblock.CodeStyleCatppuccin, codeblock.CodeColorAuto, ui.Hex("#1e1e2e")},
 		{codeblock.CodeStyleMila, codeblock.CodeColorAuto, inset},

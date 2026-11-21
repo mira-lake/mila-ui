@@ -159,22 +159,34 @@ func TestStatisticsUnavailableFactsCannotCopyForgedCounts(t *testing.T) {
 }
 
 func TestStatisticsSmallMixedChangeShowsBothDirections(t *testing.T) {
-	palette := theme.Theme(false)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(palette)
-		diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: 1, Deleted: 1, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar})
-	}, 120, 50)
-	green, red := false, false
-	im := tt.Image()
-	for y := im.Bounds().Min.Y; y < im.Bounds().Max.Y; y++ {
-		for x := im.Bounds().Min.X; x < im.Bounds().Max.X; x++ {
-			p := im.RGBAAt(x, y)
-			green = green || (p.R == palette.Success.R && p.G == palette.Success.G && p.B == palette.Success.B)
-			red = red || (p.R == palette.Danger.R && p.G == palette.Danger.G && p.B == palette.Danger.B)
-		}
-	}
-	if !green || !red {
-		t.Fatal("small mixed change lost a nonzero direction in its overview")
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			palette := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true}).Theme
+			tok := theme.TokensFor(palette)
+			o := diffviewer.DiffStatsOptions{Label: "Changes", Added: 1, Deleted: 1, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(palette)
+				diffviewer.DiffStats(c, o)
+			}, 120, 50)
+			a, ok := tt.AccessByRole(ui.RoleButton, o.Label)
+			if !ok {
+				t.Fatal("missing statistics trigger")
+			}
+			check := func(wants ...ui.Color) {
+				t.Helper()
+				im := tt.Image()
+				for i, want := range wants {
+					p := im.RGBAAt(int(a.Bounds.X)+6+i*7, int(a.Bounds.Y)+12)
+					if p.R != want.R || p.G != want.G || p.B != want.B {
+						t.Fatalf("cell %d: %v, want %v", i, p, want)
+					}
+				}
+			}
+			check(tok.Diff.AddedText, tok.Diff.DeletedText, tok.Border.Base)
+			o.Status = diffviewer.StatsPending
+			tt.Frame()
+			check(tok.Border.Strong, tok.Border.Base, tok.Border.Strong)
+		})
 	}
 }
 
@@ -268,6 +280,7 @@ func TestStatisticsLocalizedStatusSemantics(t *testing.T) {
 
 func TestStatisticsFiveCellMagnitudeAndOverflow(t *testing.T) {
 	palette := theme.Theme(false)
+	tok := theme.TokensFor(palette)
 	o := diffviewer.DiffStatsOptions{Label: "Changes", Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(palette)
@@ -293,12 +306,12 @@ func TestStatisticsFiveCellMagnitudeAndOverflow(t *testing.T) {
 		}
 		im := tt.Image()
 		for i, sign := range tc.cells {
-			want := palette.Border
+			want := tok.Border.Base
 			switch sign {
 			case '+':
-				want = palette.Success
+				want = tok.Diff.AddedText
 			case '-':
-				want = palette.Danger
+				want = tok.Diff.DeletedText
 			}
 			p := im.RGBAAt(int(a.Bounds.X)+6+i*7, int(a.Bounds.Y)+12)
 			if p.R != want.R || p.G != want.G || p.B != want.B {

@@ -63,6 +63,7 @@ func mediaStatus(s MediaAvailability) string {
 // order. Key the card by occurrence before construction; never deduplicate by
 // asset or name. Each callback captures this build's original reference.
 func MediaCard(c *ui.Context, item MediaItem) ui.Element {
+	muted := theme.TokensFor(c.Theme()).Text.Muted
 	return surfacepkg.Card(c, surfacepkg.CardMedia).MinWidth(0).Children(func() {
 		ui.Row(c).Gap(theme.SpaceControl).AlignItems(ui.Center).Children(func() {
 			if item.Picture != nil {
@@ -75,7 +76,7 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 						}
 					})
 			} else {
-				ui.Text(c, "文件").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Width(48)
+				ui.Text(c, "文件").FontSize(theme.FontCaption).TextColor(muted).Width(48)
 			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 				c.Key("name")
@@ -83,11 +84,11 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 				full := ui.Local(b, "full-name", func() bool { return false })
 				b.Children(func() { ui.Text(c, item.Name).SingleLine().MinWidth(0).FontWeight(600) }).OnClick(func() { *full = !*full })
 				surfacepkg.Popover(c, b, full, func() { ui.Text(c, item.Name).Selectable() })
-				ui.Text(c, item.Metadata).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, item.Metadata).FontSize(theme.FontCaption).TextColor(muted)
 			})
 		})
 		ui.Text(c, item.Source).FontSize(theme.FontCaption).Selectable()
-		ui.Text(c, mediaStatus(item.Availability)+" · "+item.Detail).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, mediaStatus(item.Availability)+" · "+item.Detail).FontSize(theme.FontCaption).TextColor(muted)
 		button.ActionGroup(c).Children(func() {
 			c.Key("preview")
 			button.StyleButton(c, ui.Button(c, "预览"), button.ButtonStyle{Disabled: item.Preview == nil}).OnClick(func() {
