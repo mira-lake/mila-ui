@@ -90,10 +90,6 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 			button.Size(o.Input.Size.Height()-8, o.Input.Size.Height()-8).Margin(3).
 				Radius(max(float32(0), c.Theme().Radius-2))
 		}
-		if o.Input.Disabled {
-			// The enclosing frame already dims the editor and its decorations.
-			button.DimDisabled(false)
-		}
 		button.OnClick(submit)
 	})
 	if o.Input.ReadOnly && !o.Input.Disabled && !o.Busy && o.Submit != nil {
@@ -121,9 +117,15 @@ type SelectInputOptions struct {
 func SelectInput(c *ui.Context, selected *string, choices []string, value *string, o SelectInputOptions) ui.Element {
 	_, input := inputControl(c, value, o.Input, func() {
 		c.Key("choice")
-		ui.Select(c, selected, choices).Label(o.SelectLabel).Width(104).MinWidth(0).Shrink(0).Height(o.Input.Size.Height()-2).
+		tok := theme.TokensFor(c.Theme())
+		choice := ui.Select(c, selected, choices).Label(o.SelectLabel).Width(104).MinWidth(0).Shrink(0).Height(o.Input.Size.Height()-2).
 			Background(ui.Transparent).Radius(0).Border(0, ui.Transparent).BorderEndWidth(1).
-			BorderColor(c.Theme().Border).FocusRing(false).Disabled(o.Input.Disabled || o.Input.ReadOnly).DimDisabled(false)
+			FocusRing(false).Disabled(o.Input.Disabled || o.Input.ReadOnly).DimDisabled(false)
+		ink, edge := tok.Text.Primary, tok.Border.Control
+		if choice.IsDisabled() {
+			ink, edge = tok.Disabled.Text, tok.Disabled.Border
+		}
+		choice.TextColor(ink).BorderColor(edge)
 	}, nil)
 	return input
 }
@@ -146,10 +148,13 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 		step = "1"
 	}
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	inner := *t
-	inner.Surface = theme.PaletteFor(t).Inset
+	inner.Surface = tok.Surface.Inset
 	inner.Border = ui.Transparent
-	inner.Accent = t.Focus
+	inner.Accent, inner.Focus = tok.Action.Primary, tok.Focus.Ring
+	inner.Text, inner.TextMuted = tok.Text.Primary, tok.Text.Muted
+	inner.Danger = tok.Status.Danger.Text
 	inner.Radius = max(float32(0), t.Radius-4)
 	var field ui.Element
 	// A private form lets the empty label collapse horizontally and keeps it
@@ -159,8 +164,13 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 			ui.Themed(c, &inner).AlignSelf(ui.Start).MinWidth(0).Shrink(1).Children(func() {
 				field = ui.DecimalInput(c, value, o.Min, o.Max, step).
 					MinWidth(0).Shrink(1).Height(buttonpkg.Medium.Height()).Padding(4).Gap(4).
-					Background(inner.Surface).Border(1, t.Border).Radius(t.Radius).
 					Label(o.Label).Disabled(o.Disabled)
+				if field.IsDisabled() {
+					tok.ApplyDisabled(field)
+				} else {
+					tok.ApplyControl(field)
+				}
+				field.Radius(t.Radius)
 			})
 		}).Gap(0).MinWidth(0)
 	}).MinWidth(0).AlignSelf(ui.Start)

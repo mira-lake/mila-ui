@@ -25,7 +25,7 @@ type InputOptions struct {
 	Icon, EndIcon                      *ui.SVG
 	Size                               button.Size
 	Appearance                         InputAppearance
-	// BorderColor customizes only the resting edge. Focus/errors take priority.
+	// BorderColor customizes the enabled edge. Invalid state takes priority.
 	BorderColor                 *ui.Color
 	Disabled, ReadOnly, Invalid bool
 	Password                    bool
@@ -55,8 +55,36 @@ func PasswordInput(c *ui.Context, value *string, o InputOptions) ui.Element {
 // editor and frame are separate temporary return values, never retained parts.
 func inputControl(c *ui.Context, value *string, o InputOptions, before, after func()) (ui.Element, ui.Element) {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	frame := ui.Row(c).FillWidth().MinWidth(0).Height(o.Size.Height()).AlignItems(ui.Center).Gap(0).
-		Background(theme.PaletteFor(t).Inset).Radius(t.Radius).Border(1, t.Border).Disabled(o.Disabled)
+		Disabled(o.Disabled).DimDisabled(false)
+	tok.ApplyControl(frame).Radius(t.Radius)
+
+	edge := tok.Border.Control
+	if o.BorderColor != nil {
+		edge = *o.BorderColor
+	}
+	switch o.Appearance {
+	case InputFilled:
+		frame.Background(tok.Surface.Base)
+	case InputUnderlined:
+		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
+	}
+	if o.ReadOnly {
+		frame.Background(ui.Transparent)
+	}
+	if o.Invalid {
+		edge = tok.Status.Danger.Mark
+	}
+	ink, hint := tok.Text.Primary, tok.Text.Muted
+	disabled := frame.IsDisabled()
+	if disabled {
+		ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
+		if !o.ReadOnly && o.Appearance != InputUnderlined {
+			frame.Background(tok.Disabled.Surface)
+		}
+	}
+	frame.BorderColor(edge)
 	var editor ui.Element
 	frame.Children(func() {
 		if before != nil {
@@ -67,16 +95,16 @@ func inputControl(c *ui.Context, value *string, o InputOptions, before, after fu
 			c.Key("leading")
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(8).PaddingStart(12).PaddingEnd(8).Children(func() {
 				if o.Icon != nil {
-					ui.Icon(c, o.Icon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(t.TextMuted).AccessHidden(true)
+					ui.Icon(c, o.Icon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(hint).AccessHidden(true)
 				}
 				if o.Prefix != "" {
-					ui.Text(c, o.Prefix).FontSize(theme.FontBody).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+					ui.Text(c, o.Prefix).FontSize(theme.FontBody).TextColor(hint).SingleLine().AccessHidden(true)
 				}
 			})
 		}
 		c.Key("editor")
 		editor = ui.TextInputBase(c, value).Grow(1).MinWidth(0).Height(o.Size.Height()-2).Padding(0, 12).
-			FontSize(theme.FontBody).Label(o.Label).Placeholder(o.Placeholder).ReadOnly(o.ReadOnly).
+			FontSize(theme.FontBody).TextColor(ink).Label(o.Label).Placeholder(o.Placeholder).PlaceholderColor(hint).ReadOnly(o.ReadOnly).
 			Invalid(o.Invalid).FocusRing(false).MaxLength(o.MaxLength)
 		if leading {
 			editor.PaddingStart(0)
@@ -89,10 +117,10 @@ func inputControl(c *ui.Context, value *string, o InputOptions, before, after fu
 			c.Key("trailing")
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(8).PaddingStart(8).PaddingEnd(12).Children(func() {
 				if o.Suffix != "" {
-					ui.Text(c, o.Suffix).FontSize(theme.FontBody).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+					ui.Text(c, o.Suffix).FontSize(theme.FontBody).TextColor(hint).SingleLine().AccessHidden(true)
 				}
 				if o.EndIcon != nil {
-					ui.Icon(c, o.EndIcon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(t.TextMuted).AccessHidden(true)
+					ui.Icon(c, o.EndIcon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(hint).AccessHidden(true)
 				}
 			})
 		}
@@ -110,30 +138,8 @@ func inputControl(c *ui.Context, value *string, o InputOptions, before, after fu
 			after()
 		}
 	})
-	edge := t.Border
-	if o.BorderColor != nil {
-		edge = *o.BorderColor
-	}
-	switch o.Appearance {
-	case InputFilled:
-		frame.Background(t.Surface).BorderColor(ui.Transparent)
-		if theme.ModeOf(t) == theme.AppearanceBlack {
-			frame.BorderColor(edge)
-		}
-	case InputUnderlined:
-		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, 1, 0)
-	}
-	if o.Appearance != InputFilled {
-		frame.BorderColor(edge)
-	}
-	if o.ReadOnly {
-		frame.Background(ui.Transparent).BorderColor(edge)
-	}
-	if frame.FocusWithin() && !frame.IsDisabled() {
-		frame.BorderColor(t.Focus).Shadow(0, 0, 0, 2, t.Focus.Alpha(.22)).ZIndex(1)
-	}
-	if o.Invalid {
-		frame.BorderColor(t.Danger)
+	if !disabled && frame.FocusWithin() {
+		tok.ApplyFocusRing(frame.ZIndex(1), o.Invalid)
 	}
 	return frame, editor
 }

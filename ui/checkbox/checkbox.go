@@ -1,8 +1,6 @@
 package checkbox
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -77,16 +75,10 @@ func iconCheckboxTooltip(c *ui.Context, anchor ui.Element, label string) {
 	// tooltip here repeats the accessible name, so only draw it visually.
 	ui.TooltipBase(c, anchor, func(tip ui.Element) {
 		t := c.Theme()
-		fill, ink := t.Inverse, t.InverseText
-		if fill == ui.Transparent {
-			fill = t.Text
-		}
-		if ink == ui.Transparent {
-			ink = t.Background
-		}
+		tok := theme.TokensFor(t)
+		tok.Shadow.Card.Apply(tip)
 		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
-			Background(fill).TextColor(ink).FontSize(t.FontSize-1).
-			Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, .2)).
+			Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).FontSize(t.FontSize-1).
 			AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, t.Space(1.5), 0).
 			Children(func() { ui.Text(c, label) })
 	})
@@ -96,50 +88,67 @@ func iconCheckboxTooltip(c *ui.Context, anchor ui.Element, label string) {
 // white foreground. A fully transparent color selects the theme accent.
 func StateColors(c *ui.Context, color ui.Color) (ui.Color, ui.Color) {
 	if color.A == 0 {
-		color = c.Theme().Accent
+		color = theme.TokensFor(c.Theme()).Action.Primary
 	}
+	return opaqueCheckColors(color)
+}
+
+// The public custom-color contract uses absolute light and dark ink endpoints.
+var checkLightInk, checkDarkInk = func() (ui.Color, ui.Color) {
+	tok := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true})
+	return tok.Text.Primary, tok.Surface.Canvas
+}()
+
+func opaqueCheckColors(color ui.Color) (ui.Color, ui.Color) {
 	color.A = 255
-	linear := func(v uint8) float64 {
-		s := float64(v) / 255
-		if s <= .04045 {
-			return s / 12.92
-		}
-		return math.Pow((s+.055)/1.055, 2.4)
-	}
-	luminance := .2126*linear(color.R) + .7152*linear(color.G) + .0722*linear(color.B)
-	ink := ui.RGB(255, 255, 255)
-	if (luminance+.05)/.05 >= 1.05/(luminance+.05) {
-		ink = ui.RGB(0, 0, 0)
-	}
-	return color, ink
+	return color, theme.ContrastInk(color, checkLightInk, checkDarkInk)
 }
 
 func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOptions, glyph *ui.SVG) ui.Element {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
+	disabled := e.IsDisabled()
+	e.DimDisabled(false)
+	tok.ConfigureFocusRing(e, o.Invalid)
 	if o.HideLabel && glyph == nil {
 		e.Label(o.Label).Size(28, 36).Shrink(0).Radius(t.Radius).Center()
-		e.Children(func() { checkboxSquare(c, e, state, o) })
+		e.Children(func() { checkboxSquare(c, e, tok, state, o) })
 		return e
 	}
 	e.Label(o.Label).MinWidth(0).MaxWidthPercent(100).Gap(theme.SpaceControl).AlignItems(ui.Start).MinHeight(36).Radius(t.Radius)
 	e.Children(func() {
 		if glyph != nil {
 			e.Size(36, 36).Center()
-			tone := t.TextMuted
-			if state == ui.CheckOn {
-				tone, _ = StateColors(c, o.Color)
-				e.Background(tone.Alpha(.14))
-			} else if e.Hovered() {
-				e.Background(t.SurfaceHover)
+			ink := tok.Text.Muted
+			switch {
+			case disabled:
+				ink = tok.Disabled.Icon
+				if state == ui.CheckOn {
+					e.Background(tok.Disabled.Surface)
+				}
+			case state == ui.CheckOn:
+				fill := tok.Selection.Surface
+				ink = tok.Action.InlineText
+				if o.Color.A != 0 {
+					tone := theme.ToneFromSeed(o.Color, tok.Mode, tok.HighContrast)
+					fill, ink = tone.Surface, tone.Text
+				}
+				e.Background(fill)
+			case e.Hovered():
+				e.Background(tok.Action.GhostHover)
 			}
-			ui.Icon(c, glyph).Size(theme.IconLarge, theme.IconLarge).TextColor(tone).AccessHidden(true)
+			ui.Icon(c, glyph).Size(theme.IconLarge, theme.IconLarge).TextColor(ink).AccessHidden(true)
 			return
 		}
-		checkboxSquare(c, e, state, o)
+		checkboxSquare(c, e, tok, state, o)
+		labelInk, descriptionInk := tok.Text.Primary, tok.Text.Muted
+		if disabled {
+			labelInk, descriptionInk = tok.Disabled.Text, tok.Disabled.Text
+		}
 		ui.Column(c).Grow(1).MinWidth(0).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, o.Label).FontSize(theme.FontBody).LineHeight(1.5).AccessHidden(true)
+			ui.Text(c, o.Label).FontSize(theme.FontBody).LineHeight(1.5).TextColor(labelInk).AccessHidden(true)
 			if o.Description != "" {
-				detail := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
+				detail := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(descriptionInk)
 				e.DescribedBy(detail)
 			}
 		})
@@ -147,21 +156,32 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOp
 	return e
 }
 
-func checkboxSquare(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOptions) {
-	t := c.Theme()
-	color, ink := StateColors(c, o.Color)
-	mark := ui.Box(c).Size(18, 18).Shrink(0).Margin(9, 0).Radius(4).Center().AccessHidden(true)
-	border := t.Border.Mix(t.Text, .25)
-	if o.Invalid {
-		border = t.Danger
-	} else if e.Hovered() {
-		border = color
-	}
-	if state == ui.CheckOn || state == ui.CheckMixed {
-		mark.Background(color)
-		if o.Invalid {
-			mark.Border(1, t.Danger)
+func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.CheckState, o CheckboxOptions) {
+	disabled := e.IsDisabled()
+	checked := state == ui.CheckOn || state == ui.CheckMixed
+	fill, border, ink := tok.Surface.Inset, tok.Border.Control, tok.Action.OnPrimary
+	if checked {
+		fill = tok.Action.Primary
+		if o.Color.A != 0 {
+			fill, ink = opaqueCheckColors(o.Color)
+		} else if fill.A != 255 {
+			fill, ink = opaqueCheckColors(fill)
 		}
+	} else if e.Hovered() {
+		border = tok.Border.Strong
+	}
+	if o.Invalid {
+		border = tok.Status.Danger.Mark
+	}
+	if disabled {
+		fill, border, ink = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
+	}
+	mark := ui.Box(c).Size(18, 18).Shrink(0).Margin(9, 0).Radius(theme.RadiusSmall).Center().
+		Background(fill).AccessHidden(true)
+	if !checked || o.Invalid || disabled {
+		mark.Border(theme.BorderWidthBase, border)
+	}
+	if checked {
 		mark.Children(func() {
 			shape := icons.Check()
 			if state == ui.CheckMixed {
@@ -169,7 +189,5 @@ func checkboxSquare(c *ui.Context, e ui.Element, state ui.CheckState, o Checkbox
 			}
 			ui.Icon(c, shape).Size(14, 14).TextColor(ink).AccessHidden(true)
 		})
-	} else {
-		mark.Background(t.Background).Border(1, border)
 	}
 }

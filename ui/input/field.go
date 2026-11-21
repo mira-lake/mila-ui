@@ -20,6 +20,7 @@ type FieldOptions struct {
 // group. It is called once in this build; never retain its Element. Set keys
 // before constructing both the row and the control when siblings can change.
 func SettingRow(c *ui.Context, o FieldOptions, build func() ui.Element) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	row := ui.Row(c).AlignItems(ui.Start).Gap(theme.SpaceControl)
 	stack := o.Stacked || o.FullWidth
 	if stack {
@@ -33,10 +34,11 @@ func SettingRow(c *ui.Context, o FieldOptions, build func() ui.Element) ui.Eleme
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			control := build().LabelledBy(caption)
 			if o.Error != "" {
-				control.BorderColor(c.Theme().Danger).Invalid(true).ErrorMessage(ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(c.Theme().Danger))
+				control.BorderColor(tok.Status.Danger.Mark).Invalid(true).FocusRingColor(tok.Focus.InvalidRing).
+					ErrorMessage(ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(tok.Status.Danger.Text))
 			}
 			if o.Help != "" {
-				control.DescribedBy(ui.Text(c, o.Help).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(c.Theme().TextMuted))
+				control.DescribedBy(ui.Text(c, o.Help).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(tok.Text.Muted))
 			}
 		})
 	})
@@ -46,15 +48,17 @@ func SettingRow(c *ui.Context, o FieldOptions, build func() ui.Element) ui.Eleme
 // SettingsGroup supplies the common surface and four-sided padding for a local
 // group of settings. It has no navigation, persistence or page ownership.
 func SettingsGroup(c *ui.Context, title, description string, build func()) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	return ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 		ui.Text(c, title).FontSize(theme.FontSection).FontWeight(600)
 		if description != "" {
-			ui.Text(c, description).LineHeight(1.55).TextColor(c.Theme().TextMuted)
+			ui.Text(c, description).LineHeight(1.55).TextColor(tok.Text.Muted)
 		}
-		panel := ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(theme.RadiusPanel).Background(c.Theme().Surface)
-		if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
-			edge := c.Theme().Border.Alpha(.5)
-			panel.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, theme.RadiusPanel, 1) })
+		panel := ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(theme.RadiusPanel).Background(tok.Surface.Base)
+		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+			panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				p.Stroke(r, tok.Border.Base, theme.RadiusPanel, theme.BorderWidthBase)
+			})
 		}
 		panel.Children(build)
 	})
@@ -71,8 +75,15 @@ func StyleInput(c *ui.Context, input ui.Element) ui.Element {
 // without imposing height or changing native editing, focus or read-only policy.
 func StyleFace(c *ui.Context, input ui.Element) ui.Element {
 	t := c.Theme()
-	return input.MinWidth(0).FillWidth().Padding(8, 12).
-		Background(theme.PaletteFor(t).Inset).Border(1, t.Border).Radius(t.Radius).FontSize(theme.FontBody)
+	tok := theme.TokensFor(t)
+	tok.ApplyControl(input)
+	ink, hint := tok.Text.Primary, tok.Text.Muted
+	if input.IsDisabled() {
+		tok.ApplyDisabled(input).DimDisabled(false)
+		ink, hint = tok.Disabled.Text, tok.Disabled.Text
+	}
+	return input.MinWidth(0).FillWidth().Padding(8, 12).Radius(t.Radius).FontSize(theme.FontBody).
+		TextColor(ink).PlaceholderColor(hint).FocusRingColor(tok.Focus.Ring).FocusRingOffset(tok.Focus.Offset)
 }
 
 // SecretIntent distinguishes leaving a saved secret alone, replacing it with

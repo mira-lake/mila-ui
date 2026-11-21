@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // PixelMotion selects the shape of the brief pixel response to input.
@@ -37,7 +38,7 @@ type PixelButtonOptions struct {
 // only. Busy blocks activation and never claims progress or success. Reduced
 // motion keeps a static texture and outline. Set c.Key before construction.
 func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
-	b := ui.Button(c, "")
+	b := ui.ButtonBase(c)
 	// Read inherited availability before StyleButton disables a merely busy face.
 	disabled := o.Style.Disabled || b.IsDisabled()
 	StyleButton(c, b, o.Style).Label(label)
@@ -89,22 +90,23 @@ func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bo
 // pixelFieldInk keeps the rest texture an ink tint, while light neutral faces
 // use the accent for lit cells so activity reads as light rather than specks.
 func pixelFieldInk(t *ui.Theme, style ButtonStyle) (base, lit ui.Color) {
+	tok := theme.TokensFor(t)
 	switch style.Variant {
 	case Primary:
-		return t.AccentText, t.AccentText
+		return tok.Action.OnPrimary, tok.Action.OnPrimary
 	case Danger:
-		return t.Danger, t.Danger
+		return tok.Action.DangerText, tok.Action.DangerText
 	default:
-		if t.Dark {
-			return t.Text, t.Text
+		if tok.Mode != theme.AppearanceLight {
+			return tok.Text.Primary, tok.Text.Primary
 		}
-		return t.Text, t.Accent
+		return tok.Text.Primary, tok.Action.InlineText
 	}
 }
 
 func summaryGlyph(c *ui.Context, style ButtonStyle, still bool) {
 	size := style.Size.IconSize()
-	ink, _ := pixelFieldInk(c.Theme(), style)
+	ink, lit := pixelFieldInk(c.Theme(), style)
 	ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		const beat = 700 * time.Millisecond
 		phase := float64(p.Now().UnixNano()%int64(3*beat)) / float64(beat)
@@ -116,8 +118,8 @@ func summaryGlyph(c *ui.Context, style ButtonStyle, still bool) {
 			}
 			y := r.Y + float32(3+4*row)*unit
 			x := r.X + 2*unit
-			p.Fill(ui.Rect{X: x, Y: y, W: width * unit, H: 2 * unit}, ink.Alpha(.78), unit/2)
-			p.Fill(ui.Rect{X: x + (width+gap)*unit, Y: y, W: 2 * unit, H: 2 * unit}, ink.Alpha(.85), unit/2)
+			p.Fill(ui.Rect{X: x, Y: y, W: width * unit, H: 2 * unit}, ink, unit/2)
+			p.Fill(ui.Rect{X: x + (width+gap)*unit, Y: y, W: 2 * unit, H: 2 * unit}, lit, unit/2)
 		}
 		if !still {
 			p.AnimationFrameRate(24)

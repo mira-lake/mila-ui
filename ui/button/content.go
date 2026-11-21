@@ -22,7 +22,7 @@ type ButtonOptions struct {
 // Set c.Key before construction. OnClick runs the caller's action; the library
 // never changes Busy or claims completion. See docs/components/button.md for each form.
 func Button(c *ui.Context, label string, o ButtonOptions) ui.Element {
-	b := StyleButton(c, ui.Button(c, ""), o.Style).Label(label)
+	b := StyleButton(c, ui.ButtonBase(c), o.Style).Label(label)
 	RenderContent(c, b, label, o)
 	if o.Style.IconOnly {
 		b.Tooltip(label)

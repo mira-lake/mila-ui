@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // UndoButtonOptions configures a delayed action with a reversible waiting window.
@@ -199,7 +200,7 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 		// Keep the whole reservoir legible after the pointer leaves an
 		// otherwise transparent icon action. No extra outline or layout slot.
 		if style.IconOnly && style.Variant != Primary && !b.Pressed() {
-			b.Background(c.Theme().SurfacePressed)
+			b.Background(theme.TokensFor(c.Theme()).Action.GhostPressed)
 		}
 		b.Description(i18n.Text(c, "undoHint", map[string]any{"seconds": duration.Seconds()}))
 	}
@@ -241,14 +242,18 @@ func undoButtonLabels(c *ui.Context, label string, o UndoButtonOptions, phase Un
 }
 
 func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButtonMount, style ButtonStyle) {
-	color := c.Theme().Focus.Alpha(.22)
-	if style.Variant == Danger {
-		color = c.Theme().Danger.Alpha(.20)
-	} else if style.Variant == Primary {
-		color = c.Theme().AccentText.Alpha(.22)
-	}
-	if s.phase == UndoSucceeded && style.Variant != Primary {
-		color = c.Theme().Success.Alpha(.18)
+	tok := theme.TokensFor(c.Theme())
+	color := tok.Selection.SurfacePressed
+	switch {
+	case s.phase == UndoSucceeded:
+		color = tok.Status.Success.Surface
+	case style.Variant == Primary:
+		color = tok.Action.PrimaryPressed
+		if b.Pressed() {
+			color = tok.Action.PrimaryHover
+		}
+	case style.Variant == Danger:
+		color = tok.Action.DangerSurfacePressed
 	}
 	start, duration, phase := s.start, s.duration, s.phase
 	radius, reduced := c.Theme().Radius, style.ReduceMotion || c.Preferences().ReduceMotion

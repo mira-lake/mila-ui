@@ -1,8 +1,6 @@
 package button
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -37,11 +35,11 @@ const (
 func (s Size) Height() float32 {
 	switch s {
 	case Small:
-		return 28
+		return theme.ControlHeightSmall
 	case Large:
-		return 44
+		return theme.ControlHeightLarge
 	default:
-		return 36
+		return theme.ControlHeightMedium
 	}
 }
 
@@ -103,59 +101,75 @@ func StyleButton(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 // without starting or completing work.
 func StyleFace(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 	t := c.Theme()
-	// Busy blocks activation but keeps work in progress readable; unavailable
-	// actions still use native dimming, including an enclosing disabled group.
-	dim := o.Disabled || !o.Busy
-	if !dim && b.IsDisabled() {
-		// Busy reapplies the local flag below. Let a disabled ancestor
-		// supply its own dimming rather than applying opacity twice.
-		dim = !b.Disabled(false).IsDisabled()
-	}
+	tok := theme.TokensFor(t)
+	unavailable := o.Disabled || b.IsDisabled()
 	if o.Disabled || o.Busy {
 		b.Disabled(true)
 	}
-	b.DimDisabled(dim).Busy(o.Busy).Shrink(0).
+	// Busy alone keeps the action readable. Preserve native dimming for
+	// callers that disable an otherwise available action after styling.
+	b.DimDisabled(!unavailable && !o.Busy).Busy(o.Busy).Shrink(0).
 		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500)
-	bg, fg, edge := t.Surface, t.Text, t.Border
-	hover, press := t.SurfaceHover, t.SurfacePressed
-	switch o.Variant {
-	case Primary:
-		bg, fg, edge = t.Accent, t.AccentText, t.Accent
-		hover, press = t.AccentHover, t.AccentPressed
-	case Quiet:
-		bg, edge = ui.Transparent, ui.Transparent
-	case Danger:
-		bg = t.Danger.Alpha(.09)
-		fg, edge = t.Danger, t.Danger.Alpha(.28)
-		hover, press = t.Danger.Alpha(.16), t.Danger.Alpha(.24)
-	}
-	if o.IconOnly && o.Variant != Primary {
-		bg, edge = ui.Transparent, ui.Transparent
-	}
-	hoverEdge, pressEdge := edge, edge
-	if theme.ModeOf(t) == theme.AppearanceBlack && (o.Variant == Neutral || o.Variant == Quiet) {
-		hover, press = t.Background, t.Background
-		hoverEdge, pressEdge = t.TextMuted, t.Focus
-	}
-	if !b.IsDisabled() {
-		if b.Pressed() {
-			bg, edge = press, pressEdge
-		} else if b.Hovered() {
-			bg, edge = hover, hoverEdge
-		}
-	}
-	b.Background(bg).TextColor(fg).Border(1, edge)
+	tok.ConfigureFocusRing(b, false)
+	enabled := !b.IsDisabled()
+	applyActionFace(b, tok, o, unavailable, enabled && b.Hovered(), enabled && b.Pressed())
 	if !o.ReduceMotion && !c.Preferences().ReduceMotion {
 		target := float32(1)
-		anim := ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: .12}}
+		anim := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationRelease, Bounce: .12}}
 		if b.Pressed() && !b.IsDisabled() {
 			target = .975
-			anim = ui.Animation{Duration: 60 * time.Millisecond}
+			anim = ui.Animation{Duration: theme.DurationPress}
 		}
 		scale := b.AnimateTo("mila-press", target, anim)
 		b.Scale(scale, scale)
 	}
 	return b
+}
+
+// applyActionFace is also used by open menu triggers, which keep the pressed face.
+func applyActionFace(b ui.Element, tok theme.Tokens, o ButtonStyle, unavailable, hovered, pressed bool) {
+	a := tok.Action
+	bg, ink, edge := a.Secondary, a.OnSecondary, tok.Border.Control
+	hover, press := a.SecondaryHover, a.SecondaryPressed
+	hoverEdge, pressEdge := a.SecondaryBorderHover, a.SecondaryBorderPressed
+	switch o.Variant {
+	case Primary:
+		bg, ink, edge = a.Primary, a.OnPrimary, a.Primary
+		hover, press = a.PrimaryHover, a.PrimaryPressed
+		hoverEdge, pressEdge = hover, press
+	case Quiet:
+		bg, ink, edge = ui.Transparent, a.OnGhost, ui.Transparent
+		hover, press = a.GhostHover, a.GhostPressed
+		hoverEdge, pressEdge = ui.Transparent, ui.Transparent
+		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+			hoverEdge, pressEdge = a.GhostBorderHover, a.GhostBorderPressed
+		}
+	case Danger:
+		bg, ink, edge = a.DangerSurface, a.DangerText, a.DangerBorder
+		hover, press = a.DangerSurfaceHover, a.DangerSurfacePressed
+		hoverEdge, pressEdge = edge, edge
+	}
+	if tok.Mode == theme.AppearanceBlack && o.Variant != Primary && o.Variant != Danger {
+		hover, press = tok.Surface.Canvas, tok.Surface.Canvas
+	}
+	if o.IconOnly && o.Variant != Primary {
+		bg, edge = ui.Transparent, ui.Transparent
+	}
+	switch {
+	case unavailable:
+		bg, ink, edge = tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Border
+		if o.Variant == Quiet || o.IconOnly && o.Variant != Primary {
+			bg, edge = ui.Transparent, ui.Transparent
+		}
+		if o.IconOnly {
+			ink = tok.Disabled.Icon
+		}
+	case pressed:
+		bg, edge = press, pressEdge
+	case hovered:
+		bg, edge = hover, hoverEdge
+	}
+	b.Background(bg).TextColor(ink).Border(theme.BorderWidthBase, edge)
 }
 
 // ActionGroup aligns separate actions, wrapping them onto another row when

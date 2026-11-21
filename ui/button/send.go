@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // SendStatus describes the host-owned phase of an agent request.
@@ -113,27 +114,26 @@ func SendButton(c *ui.Context, o SendButtonOptions) ui.Element {
 		radius = o.Size.Height() / 2
 	}
 	b.Radius(radius)
+	tok := theme.TokensFor(c.Theme())
 	if idle && o.Empty {
 		b.Description(emptyLabel)
 	}
-	if !o.Disabled && !active {
+	if !b.IsDisabled() && !active {
 		// AccessDisabled leaves focus and pointer delivery in place for the view
 		// to reject. The fixed face removes hover/press feedback from this state.
 		b.AccessDisabled(true)
 		b.Scale(1, 1)
 		if idle {
-			t := c.Theme()
-			b.Background(t.SurfacePressed).TextColor(t.TextMuted).Border(1, ui.Transparent)
+			b.Background(tok.Disabled.Surface).TextColor(tok.Disabled.Icon).BorderColor(tok.Disabled.Border)
 		} else {
-			t := c.Theme()
-			b.Background(t.Accent).TextColor(t.AccentText).Border(1, t.Accent)
+			b.Background(tok.Action.Primary).TextColor(tok.Action.OnPrimary).BorderColor(tok.Action.Primary)
 		}
 	}
 	if submitting {
 		b.Busy(true)
 	}
 
-	sendButtonFace(c, b, o, active, reduceMotion)
+	sendButtonFace(c, b, tok, o, active, reduceMotion)
 	action := sendNoAction
 	if !b.IsDisabled() {
 		switch {
@@ -217,11 +217,10 @@ func sendButtonLabel(c *ui.Context, override, key string) string {
 // sendButtonFace keeps three glyph layers alive only while they can be seen.
 // Each layer fades as the phase changes; a settled zero layer is omitted so an
 // idle spinner cannot keep scheduling repaints.
-func sendButtonFace(c *ui.Context, b ui.Element, o SendButtonOptions, active, reduced bool) {
-	t := c.Theme()
-	ink := t.AccentText
-	if !active && o.Status == SendIdle && !o.Disabled {
-		ink = t.TextMuted
+func sendButtonFace(c *ui.Context, b ui.Element, tok theme.Tokens, o SendButtonOptions, active, reduced bool) {
+	ink, track := tok.Action.OnPrimary, tok.Action.PrimaryPressed
+	if b.IsDisabled() || !active && o.Status == SendIdle {
+		ink, track = tok.Disabled.Icon, tok.Disabled.Border
 	}
 	size := sendGlyphSize(o.Size)
 	anim := ui.Animation{Duration: sendButtonTransition, NonMotion: true}
@@ -271,7 +270,7 @@ func sendButtonFace(c *ui.Context, b ui.Element, o SendButtonOptions, active, re
 						ui.Icon(c, icons.LoaderCircle()).Size(size, size).
 							TextColor(ink).AccessHidden(true)
 					} else {
-						sendArc(c, size, ink, b.IsDisabled())
+						sendArc(c, size, ink, track, b.IsDisabled())
 					}
 				})
 			}
@@ -300,7 +299,7 @@ func sendGlyphSize(size Size) float32 {
 }
 
 // sendArc keeps the composer's arc/glow paint local to the button package.
-func sendArc(c *ui.Context, diameter float32, ink ui.Color, disabled bool) {
+func sendArc(c *ui.Context, diameter float32, ink, trackColor ui.Color, disabled bool) {
 	paused := disabled || c.WindowHidden() || !c.WindowActive()
 	ui.Box(c).Size(diameter, diameter).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		// MyGo allows an extra paint margin around element bounds.
@@ -316,11 +315,11 @@ func sendArc(c *ui.Context, diameter float32, ink ui.Color, disabled bool) {
 			head += float64(p.Now().UnixNano()%int64(period)) / float64(period) * 2 * math.Pi
 			p.AnimationFrameRate(60)
 		}
-		sendArcPaint(p, r, ink, head)
+		sendArcPaint(p, r, ink, trackColor, head)
 	})
 }
 
-func sendArcPaint(p *ui.Painter, r ui.Rect, ink ui.Color, head float64) {
+func sendArcPaint(p *ui.Painter, r ui.Rect, ink, trackColor ui.Color, head float64) {
 	diameter := min(r.W, r.H)
 	if diameter <= 0 {
 		return
@@ -330,7 +329,7 @@ func sendArcPaint(p *ui.Painter, r ui.Rect, ink ui.Color, head float64) {
 	cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
 	inset := stroke * 1.2
 	track := ui.Rect{X: float32(cx) - diameter/2 + inset, Y: float32(cy) - diameter/2 + inset, W: diameter - 2*inset, H: diameter - 2*inset}
-	p.Stroke(track, ink.Alpha(.12), track.W/2, stroke)
+	p.Stroke(track, trackColor, track.W/2, stroke)
 	const pieces = 32
 	const sweep = 1.35 * math.Pi
 	for _, layer := range [...]struct {

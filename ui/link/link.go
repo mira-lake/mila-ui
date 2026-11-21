@@ -30,28 +30,17 @@ func Link(c *ui.Context, label, url string, o LinkOptions) ui.Element {
 // host-owned routing contract. The returned element belongs to this build.
 func Navigation(c *ui.Context, label, url string, o LinkOptions, muted bool) ui.Element {
 	link := ui.Link(c, label, url).Label(label).Disabled(o.Disabled || url == "").AlignSelf(ui.Start).MaxWidthPercent(100)
-	t := c.Theme()
-	color, hover, pressed := t.Accent, t.AccentHover, t.AccentPressed
-	if t.Dark {
-		// The dark accent is a filled-control color. Reuse the brighter
-		// theme emphasis already used for selected navigation text.
-		color = t.Focus
-		hover = t.Focus.Mix(t.Text, .15)
-		pressed = t.Focus.Mix(t.Background, .1)
-	}
+	tok := theme.TokensFor(c.Theme())
+	tok.ConfigureFocusRing(link, false)
+	color, hover := tok.Action.InlineText, tok.Action.InlineHover
 	if muted {
-		color, hover, pressed = t.TextMuted, t.Text, t.Text
+		color, hover = tok.Text.Muted, tok.Text.Primary
 	}
 	switch {
 	case link.IsDisabled():
-		color = t.TextMuted
-		if muted {
-			color = color.Alpha(.55)
-		}
-		link.Cursor(ui.CursorDefault)
-	case link.Pressed():
-		color = pressed
-	case link.Hovered():
+		color = tok.Disabled.Text
+		link.Cursor(ui.CursorDefault).DimDisabled(false)
+	case link.Pressed() || link.Hovered():
 		color = hover
 	}
 	link.TextColor(color)

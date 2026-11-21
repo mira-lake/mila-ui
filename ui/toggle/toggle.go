@@ -12,7 +12,7 @@ import (
 // SwitchOptions styles a native immediate-setting switch. Label is its caller-
 // localized accessible name and tooltip. Text and icons are decoration, never
 // the value. Fully transparent OnColor and OffColor select the theme accent
-// and tinted border, respectively.
+// and inset surface, respectively.
 // Custom track colors draw opaque.
 // Icons normally sit in the thumb; TrackIcon puts them beside it in the track.
 // Busy blocks input and shows progress in the thumb without asserting success.
@@ -29,26 +29,34 @@ type SwitchOptions struct {
 // accessibility. Key before construction. Observe OnChange; do not toggle again.
 // An immediate value change is an intent, not a receipt of persistence.
 func Switch(c *ui.Context, on *bool, o SwitchOptions) ui.Element {
-	e := switchInput(c, on, o).Tooltip(o.Label).Width(switchWidth(c, o)).MinHeight(36).AlignSelf(ui.Start).Center()
-	e.Children(func() { switchFace(c, e, *on, o) })
+	tok := theme.TokensFor(c.Theme())
+	e, unavailable := switchInput(c, tok, on, o)
+	e.Tooltip(o.Label).Width(switchWidth(c, o)).MinHeight(36).AlignSelf(ui.Start).Center()
+	e.Children(func() { switchFace(c, e, tok, *on, unavailable, o) })
 	return e
 }
 
-func switchInput(c *ui.Context, on *bool, o SwitchOptions) ui.Element {
-	return ui.SwitchBase(c, on).Label(o.Label).Disabled(o.Disabled || o.Busy).
-		DimDisabled(o.Disabled || !o.Busy).Invalid(o.Invalid).Busy(o.Busy).Radius(12).Shrink(0)
+func switchInput(c *ui.Context, tok theme.Tokens, on *bool, o SwitchOptions) (ui.Element, bool) {
+	e := ui.SwitchBase(c, on).Label(o.Label)
+	unavailable := o.Disabled || e.IsDisabled()
+	tok.ConfigureFocusRing(e, o.Invalid)
+	return e.Disabled(o.Disabled || o.Busy).DimDisabled(false).
+		Invalid(o.Invalid).Busy(o.Busy).Radius(12).Shrink(0), unavailable
 }
 
-func switchFace(c *ui.Context, owner ui.Element, on bool, o SwitchOptions) {
-	t := c.Theme()
-	active, inactive := o.OnColor, o.OffColor
-	if active.A == 0 {
-		active = t.Accent
+func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailable bool, o SwitchOptions) {
+	active, onInk := tok.Action.Primary, tok.Action.OnPrimary
+	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
+	if o.OnColor.A != 0 || active.A != 255 {
+		if o.OnColor.A != 0 {
+			active = o.OnColor
+		}
+		active, onInk = checkbox.StateColors(c, active)
 	}
-	if inactive.A == 0 {
-		inactive = t.Border.Mix(t.Text, .2)
+	if o.OffColor.A != 0 {
+		inactive, offInk = checkbox.StateColors(c, o.OffColor)
+		offThumb = offInk
 	}
-	active.A, inactive.A = 255, 255
 	target := float32(0)
 	if on {
 		target = 1
@@ -66,11 +74,28 @@ func switchFace(c *ui.Context, owner ui.Element, on bool, o SwitchOptions) {
 	}
 	width := switchWidth(c, o)
 	trackColor := inactive.Mix(active, pos)
-	_, ink := checkbox.StateColors(c, trackColor)
-	track := ui.Box(c).Size(width, 24).Shrink(0).Radius(12).Background(trackColor).AccessHidden(true)
+	ink := theme.ContrastInk(trackColor, offInk, onInk)
+	thumb := theme.ContrastInk(trackColor, offThumb, onInk)
+	switch pos {
+	case 0:
+		ink, thumb = offInk, offThumb
+	case 1:
+		ink, thumb = onInk, onInk
+	}
+	edge := tok.Border.Control.Alpha(1 - pos)
+	if o.OffColor.A != 0 {
+		edge = ui.Transparent
+	}
 	if o.Invalid {
-		// Validation decorates the track without changing its positioning box.
-		track.Draw(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.Danger, 12, 1) })
+		edge = tok.Status.Danger.Mark
+	}
+	if unavailable {
+		trackColor, ink, thumb, edge = tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Icon, tok.Disabled.Border
+	}
+	track := ui.Box(c).Size(width, 24).Shrink(0).Radius(12).Background(trackColor).AccessHidden(true)
+	if edge.A != 0 {
+		// Paint the perimeter without changing the thumb's positioning box.
+		track.Draw(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, 12, theme.BorderWidthBase) })
 	}
 	track.Children(func() {
 		if text != "" || o.TrackIcon && glyph != nil {
@@ -88,14 +113,12 @@ func switchFace(c *ui.Context, owner ui.Element, on bool, o SwitchOptions) {
 			})
 		}
 		ui.Box(c).Absolute().Start(2+pos*(width-24)).Top(2).Size(20, 20).Radius(10).
-			Background(ui.RGB(255, 255, 255)).Center().Children(func() {
+			Background(thumb).Center().Children(func() {
 			if o.Busy {
-				// Even a pale custom track color needs contrast on the white thumb.
-				spinnerInk := active.Mix(ui.RGB(0, 0, 0), .55)
 				if reduced {
-					ui.Icon(c, icons.LoaderCircle()).Size(14, 14).TextColor(spinnerInk).AccessHidden(true)
+					ui.Icon(c, icons.LoaderCircle()).Size(14, 14).TextColor(trackColor).AccessHidden(true)
 				} else {
-					ui.Spinner(c).Size(14, 14).TextColor(spinnerInk).AccessHidden(true)
+					ui.Spinner(c).Size(14, 14).TextColor(trackColor).AccessHidden(true)
 				}
 			} else if !o.TrackIcon && glyph != nil {
 				ui.Icon(c, glyph).Size(14, 14).TextColor(trackColor).AccessHidden(true)

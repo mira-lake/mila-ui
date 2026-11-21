@@ -1,7 +1,6 @@
 package input_test
 
 import (
-	"image/color"
 	"slices"
 	"testing"
 
@@ -94,7 +93,7 @@ func TestDecimalInputShowsNativeReasonAndStepsFromLastAcceptedValue(t *testing.T
 		t.Fatal("host form label no longer names the numeric editor")
 	}
 	tt.ClickAt(editor.Bounds.X+10, editor.Bounds.Y+10)
-	wantEdge := color.RGBA{R: th.Border.R, G: th.Border.G, B: th.Border.B, A: 255}
+	wantEdge := inputColor(theme.TokensFor(th).Border.Control)
 	for _, tc := range []struct{ draft, reason string }{
 		{"25.00", "Enter 20.00 or less"},
 		{"3.14159", "Use at most 2 decimal places"},

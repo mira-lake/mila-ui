@@ -66,14 +66,11 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 	}
 	padX, contentGap, fontSize := toggleGroupMetrics(o.Size)
 
-	trackBg := t.Background.Mix(t.Surface, .45)
-	activeFill := t.SurfacePressed
-	black := theme.ModeOf(t) == theme.AppearanceBlack
-	if black {
-		trackBg, activeFill = t.Background, t.TextMuted
-	} else if t.Dark {
-		trackBg = t.Surface
-		activeFill = t.SurfacePressed.Mix(t.Text, .06)
+	tok := theme.TokensFor(t)
+	black := tok.Mode == theme.AppearanceBlack
+	trackBg, trackEdge := tok.Surface.Inset, tok.Border.Control
+	if o.Disabled {
+		trackBg, trackEdge = tok.Disabled.Surface, tok.Disabled.Border
 	}
 
 	// Configure the native track before building its members so its
@@ -90,12 +87,9 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 		Gap(toggleGroupGap).
 		Radius(innerRadius+toggleGroupPad).
 		Background(trackBg).
-		Border(1, t.Border.Alpha(.62)).
+		Border(theme.BorderWidthBase, trackEdge).
 		Disabled(o.Disabled).
-		DimDisabled(o.Disabled)
-	if !t.Dark {
-		group.InsetShadow(0, 1, 1, 0, t.Text.Alpha(.045))
-	}
+		DimDisabled(false)
 
 	lastFocused := ui.Local(group, "mila-tg-focus", func() string { return "" })
 	group.Children(func() {
@@ -126,7 +120,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			btn.
 				Label(item.Label).
 				Description(item.Description).
-				DimDisabled(!o.Disabled).
+				DimDisabled(false).
 				Shrink(0).
 				MinWidth(itemHeight).
 				Height(itemHeight).
@@ -134,7 +128,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				Radius(innerRadius).
 				Background(ui.Transparent).
 				BorderWidth(0).
-				Shadow(0, 0, 0, 0, ui.Transparent).
+				NoShadow().
 				Center().
 				FontSize(fontSize).
 				FontWeight(500).
@@ -146,13 +140,22 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					btn.Width(itemHeight).Padding(0)
 				}
 			}
-			if on {
-				btn.TextColor(t.Text)
-			} else {
-				btn.TextColor(t.TextMuted)
+			activeFill := tok.Action.SecondaryPressed
+			if black {
+				activeFill = tok.Selection.Mark
 			}
-
+			ink := tok.Text.Muted
 			enabled := !btn.IsDisabled()
+			switch {
+			case !enabled:
+				ink, activeFill = tok.Disabled.Text, tok.Disabled.Border
+				if black {
+					activeFill = tok.Disabled.Icon
+				}
+			case on:
+				ink = tok.Text.Primary
+			}
+			btn.TextColor(ink)
 			focusVisible := enabled && btn.FocusVisible()
 			if enabled {
 				btn.TabStop(false)
@@ -170,13 +173,15 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				}
 				btn.Cursor(ui.CursorPointer)
 				if btn.Hovered() || focusVisible {
-					btn.TextColor(t.Text)
+					btn.TextColor(tok.Text.Primary)
 				}
 				if !on && btn.Hovered() {
 					if black {
-						btn.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.TextMuted, innerRadius, 1) })
+						btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
+							p.Stroke(r, tok.Action.GhostBorderHover, innerRadius, theme.BorderWidthBase)
+						})
 					} else {
-						btn.Background(t.Text.Alpha(.035))
+						btn.Background(tok.Action.GhostHover)
 					}
 				}
 			}
@@ -190,17 +195,20 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 
 			if focusVisible {
 				joinedRun := on && (tgt.prevOn || tgt.nextOn)
-				focusColor := t.Focus
+				focusColor := tok.Focus.Ring
+				focusWidth := tok.Focus.Width
+				if focusWidth <= 0 {
+					focusWidth = theme.BorderWidthStrong
+				}
 				ringRadius := max(innerRadius-1, 2)
 				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					if joinedRun && !black {
-						p.Fill(r, focusColor.Alpha(.07), 0)
 						barW := max(float32(12), min(r.W-12, 24))
 						p.Fill(ui.Rect{
 							X: r.X + (r.W-barW)/2,
 							Y: r.Y + r.H - 3.5,
 							W: barW,
-							H: 2,
+							H: focusWidth,
 						}, focusColor, 1)
 						return
 					}
@@ -209,7 +217,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 						Y: r.Y + 1.5,
 						W: max(float32(0), r.W-3),
 						H: max(float32(0), r.H-3),
-					}, focusColor, ringRadius, 1.5)
+					}, focusColor, ringRadius, focusWidth)
 				})
 			}
 
@@ -228,7 +236,6 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				})
 				motion.next = tgt
 
-				baseAlpha := float32(activeFill.A) / 255
 				fill.Draw(func(p *ui.Painter, r ui.Rect) {
 					now := p.Now()
 					// Only a painted target can start motion. Discarded input
@@ -237,7 +244,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					moving := motion.advance(now)
 					if motion.curOpacity > .001 {
 						box, radii := motion.geometry(r)
-						ink := activeFill.Alpha(baseAlpha * motion.curOpacity)
+						ink := activeFill.Alpha(motion.curOpacity)
 						if black {
 							p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + box.H - 3, W: max(0, box.W-4), H: 2}, ink, 1)
 						} else {

@@ -17,20 +17,7 @@ func MenuButton(c *ui.Context, open *bool, label string, o ButtonOptions) ui.Men
 func styleMenuButton(c *ui.Context, p ui.MenuParts, label string, o ButtonOptions, face ButtonStyle) ui.MenuParts {
 	StyleButton(c, p.Trigger, face).Label(label)
 	if p.Open() && !p.Trigger.IsDisabled() {
-		t := c.Theme()
-		background := t.SurfacePressed
-		switch face.Variant {
-		case Primary:
-			background = t.AccentPressed
-		case Danger:
-			background = t.Danger.Alpha(.24)
-		default:
-			if theme.ModeOf(t) == theme.AppearanceBlack {
-				background = t.Background
-				p.Trigger.BorderColor(t.TextMuted)
-			}
-		}
-		p.Trigger.Background(background)
+		applyActionFace(p.Trigger, theme.TokensFor(c.Theme()), face, false, false, true)
 	}
 	if o.Style.IconOnly && !face.IconOnly {
 		p.Trigger.Width(o.Style.Size.Height()).Padding(0)

@@ -2,6 +2,7 @@ package link_test
 
 import (
 	"fmt"
+	"image"
 	"strings"
 	"testing"
 
@@ -116,39 +117,56 @@ func TestNavigationUsesCurrentThemeAfterRebuild(t *testing.T) {
 				})
 			}, 400, 180)
 			tt.Key(0, ui.KeyTab)
-			for _, dark := range []bool{false, true, false} {
-				current = themeui.Theme(dark)
-				tt.Frame()
-				want := current.Accent
-				if dark {
-					want = current.Focus
-				}
-				if muted {
-					want = current.TextMuted
-				}
-				a, ok := tt.AccessByRole(ui.RoleLink, "Project guide")
-				if !ok || !a.Focused {
-					t.Fatalf("theme replacement lost native focus: %+v", a)
-				}
-				img := tt.Image()
-				matches := 0
-				for y := int(a.Bounds.Y); y < int(a.Bounds.Y+a.Bounds.H); y++ {
-					for x := int(a.Bounds.X); x < int(a.Bounds.X+a.Bounds.W); x++ {
-						pixel := img.RGBAAt(x, y)
-						if pixel.R == want.R && pixel.G == want.G && pixel.B == want.B {
-							matches++
-						}
+			for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark, themeui.AppearanceBlack, themeui.AppearanceLight} {
+				for _, highContrast := range []bool{false, true} {
+					a := themeui.NewAppearance(themeui.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+					tok := themeui.TokensForAppearance(a)
+					current = a.Theme
+					tt.Frame()
+					want := tok.Action.InlineText
+					if muted {
+						want = tok.Text.Muted
+					}
+					link, ok := tt.AccessByRole(ui.RoleLink, "Project guide")
+					if !ok || !link.Focused {
+						t.Fatalf("theme replacement lost native focus: %+v", link)
+					}
+					if !containsLinkInk(tt.Image(), link.Bounds, want) {
+						t.Fatalf("%s highContrast=%t muted=%t: missing foreground %v", mode, highContrast, muted, want)
+					}
+					ringArea := ui.Rect{X: link.Bounds.X, Y: link.Bounds.Y - 8, W: link.Bounds.W, H: 8}
+					if !containsLinkInk(tt.Image(), ringArea, tok.Focus.Ring) {
+						t.Fatalf("%s highContrast=%t: missing native focus ring %v", mode, highContrast, tok.Focus.Ring)
 					}
 				}
-				if matches == 0 {
-					t.Fatalf("dark=%t muted=%t: no current foreground %v in link", dark, muted, want)
-				}
+			}
+			r, _ := tt.Find("Project guide")
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tok := themeui.TokensFor(current)
+			want := tok.Action.InlineHover
+			if muted {
+				want = tok.Text.Primary
+			}
+			if !containsLinkInk(tt.Image(), r, want) {
+				t.Fatalf("muted=%t: missing hover foreground %v", muted, want)
 			}
 			if len(tt.OpenedURLs()) != 0 {
 				t.Fatal("theme/focus rebuild navigated")
 			}
 		})
 	}
+}
+
+func containsLinkInk(img *image.RGBA, bounds ui.Rect, ink ui.Color) bool {
+	for y := int(bounds.Y); y < int(bounds.Y+bounds.H); y++ {
+		for x := int(bounds.X); x < int(bounds.X+bounds.W); x++ {
+			p := img.RGBAAt(x, y)
+			if p.R == ink.R && p.G == ink.G && p.B == ink.B && p.A == ink.A {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // BenchmarkLinkForcedBuild measures one settled software Tester build/paint,

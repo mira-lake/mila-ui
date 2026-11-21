@@ -2,6 +2,7 @@ package checkbox_test
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -167,6 +168,50 @@ func TestCheckboxStateColorsUseOpaqueFill(t *testing.T) {
 				checkboxClick(t, tt, "Select all")
 			}
 		})
+	}
+}
+
+func TestCheckboxMarkAndFocusAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+				tok := theme.TokensForAppearance(a)
+				checked, invalid, disabled := false, false, false
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
+						checkbox.Checkbox(c, &checked, checkbox.CheckboxOptions{Label: "Select", HideLabel: true, Invalid: invalid, Disabled: disabled})
+					})
+				}, 100, 100)
+				r := checkboxAccess(t, tt, "Select").Bounds
+				hasColor := func(x, y int, want ui.Color) bool {
+					p := tt.Image().RGBAAt(int(r.X)+x, int(r.Y)+y)
+					return p.R == want.R && p.G == want.G && p.B == want.B && p.A == want.A
+				}
+				if !hasColor(14, 9, tok.Border.Control) || !hasColor(9, 13, tok.Surface.Inset) {
+					t.Fatal("unchecked mark did not use the control border and inset surface")
+				}
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Select") || !hasColor(14, -3, tok.Focus.Ring) || !hasColor(14, 9, tok.Border.Control) {
+					t.Fatal("native focus did not leave the unchecked mark boundary intact")
+				}
+				tt.Key(0, ui.KeySpace)
+				if !checked || !hasColor(9, 13, tok.Action.Primary) {
+					t.Fatal("native activation did not paint the primary action fill")
+				}
+				invalid = true
+				tt.Frame()
+				if !hasColor(14, -3, tok.Focus.InvalidRing) || !hasColor(14, 9, tok.Status.Danger.Mark) {
+					t.Fatal("invalid state did not paint independent focus and boundary colors")
+				}
+				disabled = true
+				tt.Frame()
+				if !hasColor(9, 13, tok.Disabled.Surface) || !checkboxAccess(t, tt, "Select").Disabled {
+					t.Fatal("disabled checked mark did not use the disabled surface")
+				}
+			})
+		}
 	}
 }
 

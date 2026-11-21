@@ -1,26 +1,32 @@
 package button
 
 import (
-	"github.com/egoist/mygo/ui"
 	"math"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // buttonProgress is paint-only: the original label and icon keep their geometry.
 func buttonProgress(c *ui.Context, button ui.Element, style ButtonStyle) {
-	color := c.Theme().Focus
-	if style.Variant == Primary {
-		color = c.Theme().AccentText
+	tok := theme.TokensFor(c.Theme())
+	color := tok.Action.InlineText
+	switch style.Variant {
+	case Primary:
+		color = tok.Action.OnPrimary
+	case Danger:
+		color = tok.Action.DangerText
 	}
-	if style.Variant == Danger {
-		color = c.Theme().Danger
+	if style.Disabled {
+		color = tok.Disabled.Icon
 	}
 	radius := c.Theme().Radius
 	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
 	button.DrawOver(func(p *ui.Painter, bounds ui.Rect) {
 		const stroke = float32(1.5)
 		if reduced {
-			p.Stroke(bounds, color.Alpha(.65), radius, stroke)
+			p.Stroke(bounds, color, radius, stroke)
 			return
 		}
 		// Keep the entire stroke on the existing edge, outside the content's layout.

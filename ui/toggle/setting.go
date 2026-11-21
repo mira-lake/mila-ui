@@ -23,37 +23,50 @@ type SwitchRowOptions struct {
 // SwitchRow places descriptive text at the start and the switch at the end.
 // Description/error share the title's visible content edge, including in cards.
 func SwitchRow(c *ui.Context, on *bool, o SwitchRowOptions) ui.Element {
+	return switchRow(c, on, o, false)
+}
+
+func switchRow(c *ui.Context, on *bool, o SwitchRowOptions, retainText bool) ui.Element {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	o.Switch.Label = o.Title
 	o.Switch.Invalid = o.Switch.Invalid || o.Error != ""
-	e := switchInput(c, on, o.Switch).MinWidth(0).FillWidth().MinHeight(36).Gap(theme.SpaceSection).AlignItems(ui.Start)
+	e, unavailable := switchInput(c, tok, on, o.Switch)
+	e.MinWidth(0).FillWidth().MinHeight(36).Gap(theme.SpaceSection).AlignItems(ui.Start)
+	titleInk, detailInk := tok.Text.Primary, tok.Text.Muted
+	if unavailable && !retainText {
+		titleInk, detailInk = tok.Disabled.Text, tok.Disabled.Text
+	}
 	if o.Card {
-		e.Padding(theme.SpaceControl).Radius(t.Radius).Border(1, t.Border)
+		e.Padding(theme.SpaceControl).Radius(t.Radius).Border(theme.BorderWidthBase, tok.Border.Control)
 		if *on {
-			e.Background(t.Surface)
+			e.Background(tok.Surface.Base)
+		}
+		if unavailable && !retainText {
+			e.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
 		}
 	}
 	e.Children(func() {
 		ui.Row(c).MinWidth(0).Grow(1).Gap(theme.SpaceControl).AlignItems(ui.Start).Children(func() {
 			if o.Icon != nil {
 				ui.Box(c).Height(36).Center().Shrink(0).Children(func() {
-					ui.Icon(c, o.Icon).Size(theme.IconLarge, theme.IconLarge).TextColor(t.TextMuted).AccessHidden(true)
+					ui.Icon(c, o.Icon).Size(theme.IconLarge, theme.IconLarge).TextColor(detailInk).AccessHidden(true)
 				})
 			}
 			ui.Column(c).MinWidth(0).Grow(1).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
-				title := ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.5)
+				title := ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.5).TextColor(titleInk)
 				e.LabelledBy(title)
 				if o.Description != "" {
-					help := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
+					help := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(detailInk)
 					e.DescribedBy(help)
 				}
 				if o.Error != "" {
-					err := ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.Danger)
+					err := ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Status.Danger.Text)
 					e.ErrorMessage(err)
 				}
 			})
 		})
-		ui.Box(c).Height(36).Center().Shrink(0).AccessHidden(true).Children(func() { switchFace(c, e, *on, o.Switch) })
+		ui.Box(c).Height(36).Center().Shrink(0).AccessHidden(true).Children(func() { switchFace(c, e, tok, *on, unavailable, o.Switch) })
 	})
 	return e
 }
@@ -86,24 +99,22 @@ func AutoSaveSwitch(c *ui.Context, field *status.PreferenceField[bool], o AutoSa
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Role(ui.RoleGroup).Label(o.Title).Children(func() {
 		if !field.Known {
 			ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500)
-			ui.Text(c, i18n.Text(c, "switchNotLoaded", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+			ui.Text(c, i18n.Text(c, "switchNotLoaded", nil)).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).Role(ui.RoleStatus)
 			return
 		}
 		c.Key("switch")
-		row := SwitchRow(c, &field.Value, SwitchRowOptions{Title: o.Title, Description: o.Description, Card: o.Card, Switch: SwitchOptions{
-			Disabled: disabled || field.State == status.SaveUnknown, Busy: field.State == status.Saving, Invalid: field.State == status.SaveFailed, ReduceMotion: o.ReduceMotion,
-		}}).OnChange(func() {
+		unknown := field.State == status.SaveUnknown
+		row := switchRow(c, &field.Value, SwitchRowOptions{Title: o.Title, Description: o.Description, Card: o.Card, Switch: SwitchOptions{
+			Disabled: disabled || unknown, Busy: field.State == status.Saving, Invalid: field.State == status.SaveFailed, ReduceMotion: o.ReduceMotion,
+		}}, unknown && !disabled).OnChange(func() {
 			if disabled || field.State == status.Saving || field.State == status.SaveUnknown {
 				return
 			}
 			field.Edit(field.Value)
 			send()
 		})
-		if field.State == status.SaveUnknown {
-			row.DimDisabled(disabled)
-			if o.Card {
-				row.BorderColor(c.Theme().Warning)
-			}
+		if unknown && o.Card {
+			row.BorderColor(theme.TokensFor(c.Theme()).Status.Warning.Mark)
 		}
 		if field.State != status.Unchanged || field.Detail != "" {
 			row.DescribedBy(status.SaveFeedback(c, field.State, field.Detail))

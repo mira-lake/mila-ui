@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"time"
 )
 
@@ -68,11 +69,13 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 
 // Paint schedules redraws, with only one view wake-up at the hold deadline.
 func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style ButtonStyle) {
-	color := c.Theme().Focus.Alpha(.18)
-	if style.Variant == Danger {
-		color = c.Theme().Danger.Alpha(.20)
-	} else if style.Variant == Primary {
-		color = c.Theme().AccentText.Alpha(.18)
+	tok := theme.TokensFor(c.Theme())
+	color := tok.Selection.SurfacePressed
+	switch style.Variant {
+	case Danger:
+		color = tok.Action.DangerSurfaceHover
+	case Primary:
+		color = tok.Action.PrimaryHover
 	}
 	hold.Fill(b, start, duration, c.Theme().Radius, color)
 }

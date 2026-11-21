@@ -157,16 +157,20 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 			t.Errorf("pixel (%d,%d) = %v, want %v", x, y, got, want)
 		}
 	}
+	tok := theme.TokensForAppearance(s.Appearance)
+	pixel := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
 	border := color.RGBA{107, 107, 107, 255}
 	black := color.RGBA{0, 0, 0, 255}
+	control := pixel(tok.Border.Control)
 	fieldX, fieldY := int(field.Bounds.X+field.Bounds.W/2), int(field.Bounds.Y)
-	assertPixel(fieldX, fieldY-1, border)
+	assertPixel(fieldX, fieldY-1, control)
 	assertPixel(fieldX, fieldY+3, black)
 	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
 	if !tt.Focused("Project name") {
 		t.Fatal("project name did not receive focus")
 	}
-	assertPixel(fieldX, fieldY-1, color.RGBA{222, 222, 222, 255})
+	assertPixel(fieldX, fieldY-1, control)
+	assertPixel(fieldX, fieldY-1-int(tok.Focus.Offset+tok.Focus.Width), pixel(tok.Focus.Ring))
 
 	s.RestoreBrowserLocation("#components/Dialog-01")
 	tt.Frame()

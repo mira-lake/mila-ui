@@ -100,12 +100,12 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 	if c.Direction() == ui.RightToLeft {
 		towardPrevious, towardNext = towardNext, towardPrevious
 	}
-	root := ui.Row(c).Gap(8).MinWidth(0).Role(ui.RoleGroup).Label(o.Label).Disabled(o.Disabled)
+	root := ui.Row(c).Gap(8).MinWidth(0).Role(ui.RoleGroup).Label(o.Label).Disabled(o.Disabled).DimDisabled(false)
 	root.Children(func() {
 		for i := range s.Cells {
 			c.Key(i)
 			label := i18n.Text(c, "codePosition", map[string]any{"label": o.Label, "position": i + 1})
-			input := StyleInput(c, ui.TextInput(c, &s.Cells[i])).Width(36).Padding(0, 8).TextAlign(ui.Center).
+			input := StyleInput(c, ui.TextInputBase(c, &s.Cells[i])).Width(36).Padding(0, 8).TextAlign(ui.Center).
 				Label(label).MaxLength(1).Bind(&handles[i]).Disabled(o.Disabled).ReadOnly(o.ReadOnly)
 			if newlyFocused && focused == i {
 				input.SetTextSelection(0, len([]rune(s.Cells[i])))

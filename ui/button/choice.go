@@ -9,25 +9,24 @@ import (
 // ToggleButton is a persistent on/off button, using native toggle semantics.
 // The caller owns on. Observe Changed/OnChange; do not invert it again in OnClick.
 func ToggleButton(c *ui.Context, on *bool, label string, o ButtonOptions) ui.Element {
-	b := StyleButton(c, ui.ToggleBase(c, on), o.Style).Label(label)
+	b := ui.ToggleBase(c, on)
+	unavailable := o.Style.Disabled || b.IsDisabled()
+	StyleButton(c, b, o.Style).Label(label)
 	if *on {
-		t := c.Theme()
-		ink := t.AccentPressed
-		if t.Dark {
-			ink = t.Focus
-		}
-		alpha := float32(.14)
-		if !b.IsDisabled() {
-			if b.Pressed() {
-				alpha = .3
-			} else if b.Hovered() {
-				alpha = .22
-			}
-		}
-		if theme.ModeOf(t) == theme.AppearanceBlack && (o.Style.Variant == Neutral || o.Style.Variant == Quiet) {
-			b.Background(t.Background).TextColor(t.Text).Border(1, t.Focus)
+		tok := theme.TokensFor(c.Theme())
+		if unavailable {
+			b.BorderColor(tok.Disabled.Text)
 		} else {
-			b.Background(t.Accent.Alpha(alpha)).TextColor(ink).Border(1, t.Accent.Alpha(.5))
+			fill := tok.Selection.Surface
+			if !b.IsDisabled() {
+				switch {
+				case b.Pressed():
+					fill = tok.Selection.SurfacePressed
+				case b.Hovered():
+					fill = tok.Selection.SurfaceHover
+				}
+			}
+			b.Background(fill).TextColor(tok.Selection.Text).Border(theme.BorderWidthBase, tok.Selection.Border)
 		}
 	}
 	RenderContent(c, b, label, o)

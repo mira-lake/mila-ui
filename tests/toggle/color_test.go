@@ -2,6 +2,7 @@ package toggle_test
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"strings"
@@ -16,6 +17,7 @@ import (
 func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		th := theme.Theme(dark)
+		tok := theme.TokensFor(th)
 		field := status.PreferenceField[bool]{Known: true}
 		disabled := false
 		tt := ui.NewTester(func(c *ui.Context) {
@@ -57,7 +59,7 @@ func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 			}
 			if tc.state == status.SaveUnknown {
 				got := tt.Image().RGBAAt(int(row.X+row.W/2), int(row.Y))
-				if want := (color.RGBA{R: th.Warning.R, G: th.Warning.G, B: th.Warning.B, A: 255}); got != want {
+				if want := switchPixel(tok.Status.Warning.Mark); got != want {
 					t.Fatalf("dark=%v: unknown card edge got %v, want %v", dark, got, want)
 				}
 			}
@@ -68,7 +70,7 @@ func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 				}
 				box := action.Bounds
 				got := tt.Image().RGBAAt(int(box.X+box.W/2), int(box.Y))
-				if want := (color.RGBA{R: th.Border.R, G: th.Border.G, B: th.Border.B, A: 255}); got != want {
+				if want := switchPixel(tok.Border.Control); got != want {
 					t.Fatalf("dark=%v state=%v: recovery button edge got %v, want %v", dark, tc.state, got, want)
 				}
 			}
@@ -83,37 +85,63 @@ func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 }
 
 func TestSwitchTrackColorsAreOpaque(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, custom := range []bool{false, true} {
-			on := false
-			th := theme.Theme(dark)
-			opts := toggle.SwitchOptions{Label: "Setting", ReduceMotion: true}
-			wantOff, wantOn := th.Border.Mix(th.Text, .2), th.Accent
-			if custom {
-				opts.OffColor = ui.RGBA(26, 92, 190, .35)
-				opts.OnColor = ui.RGBA(196, 88, 43, .6)
-				wantOff, wantOn = opts.OffColor, opts.OnColor
-			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(th)
-				ui.Column(c).Fill().Padding(12).Background(th.Background).Children(func() {
-					toggle.Switch(c, &on, opts)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			for _, custom := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/highContrast=%t/custom=%t", mode, highContrast, custom), func(t *testing.T) {
+					a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+					tok := theme.TokensForAppearance(a)
+					on, disabled := false, false
+					opts := toggle.SwitchOptions{Label: "Setting", ReduceMotion: true}
+					wantOff, wantOn := tok.Surface.Inset, tok.Action.Primary
+					if custom {
+						opts.OffColor = ui.RGBA(26, 92, 190, .35)
+						opts.OnColor = ui.RGBA(196, 88, 43, .6)
+						wantOff, wantOn = opts.OffColor, opts.OnColor
+						wantOff.A, wantOn.A = 255, 255
+					}
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(a.Theme)
+						ui.Column(c).Fill().Padding(12).Background(tok.Surface.Canvas).Children(func() {
+							opts.Disabled = disabled
+							toggle.Switch(c, &on, opts)
+						})
+					}, 100, 64)
+					r := switchAccess(t, tt, "Setting").Bounds
+					check := func(x, y float32, want ui.Color) {
+						t.Helper()
+						if got := tt.Image().RGBAAt(int(r.X+x), int(r.Y+y)); got != switchPixel(want) {
+							t.Fatalf("switch pixel at (%g,%g) = %v, want %v", x, y, got, want)
+						}
+					}
+					check(32, r.H/2, wantOff)
+					if !custom {
+						check(28, (r.H-24)/2, tok.Border.Control)
+						check(12, r.H/2, tok.Border.Control)
+					}
+					tt.Key(0, ui.KeyTab)
+					if !tt.Focused("Setting") {
+						t.Fatal("switch did not take native focus")
+					}
+					check(32, r.H/2, wantOff)
+					tt.Key(0, ui.KeySpace)
+					if !on {
+						t.Fatal("native keyboard toggle did not check the switch")
+					}
+					check(12, r.H/2, wantOn)
+					if !custom {
+						check(32, r.H/2, tok.Action.OnPrimary)
+					}
+					disabled = true
+					tt.Frame()
+					check(12, r.H/2, tok.Disabled.Surface)
+					check(32, r.H/2, tok.Disabled.Icon)
 				})
-			}, 100, 64)
-			for _, want := range []ui.Color{wantOff, wantOn} {
-				r := switchAccess(t, tt, "Setting").Bounds
-				// Sample the uncovered, solid half of the track well inside the pill.
-				x := 32
-				if on {
-					x = 12
-				}
-				got := tt.Image().RGBAAt(int(r.X)+x, int(r.Y+r.H/2))
-				if expected := (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}); got != expected {
-					t.Errorf("dark=%v custom=%v on=%v: track pixel %v, want %v", dark, custom, on, got, expected)
-				}
-				on = true
-				tt.Frame()
 			}
 		}
 	}
+}
+
+func switchPixel(c ui.Color) color.RGBA {
+	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }

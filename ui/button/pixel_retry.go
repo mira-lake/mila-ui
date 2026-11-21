@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // RetryField paints a continuous neutral pixel wave on an existing control.
@@ -14,8 +15,7 @@ func RetryField(c *ui.Context, target ui.Element) {
 	const lap = 4 * time.Second
 	f := ui.Local(target, "retry-field", func() pixelField { return pixelField{} })
 	t := c.Theme()
-	gray := uint8((uint32(t.Text.R)*30 + uint32(t.Text.G)*59 + uint32(t.Text.B)*11) / 100)
-	f.base = ui.RGB(gray, gray, gray)
+	f.base = theme.TokensFor(t).Text.Tertiary
 	f.lit, f.radius = f.base, t.Radius
 	still := c.Preferences().ReduceMotion || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
 	target.Draw(func(p *ui.Painter, r ui.Rect) {

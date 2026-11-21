@@ -3,7 +3,6 @@ package button_test
 import (
 	"fmt"
 	"image/color"
-	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -12,41 +11,95 @@ import (
 )
 
 func TestPrimaryButtonTextContrastAcrossPointerStates(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(fmt.Sprint(dark), func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					button.Button(c, "Save", button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, ReduceMotion: true}})
-				})
-			}, 240, 100)
-			r, _ := tt.Find("Save")
-			check := func(state string) {
-				t.Helper()
-				bg := tt.Image().RGBAAt(int(r.X+8), int(r.Y+8))
-				if contrast := 1.05 / (buttonLuminance(bg) + .05); contrast < 4.5 {
-					t.Errorf("%s: white label contrast = %.2f, want at least 4.5", state, contrast)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+				tok := theme.TokensForAppearance(a)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(20).Children(func() {
+						button.Button(c, "Save", button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, ReduceMotion: true}})
+					})
+				}, 240, 100)
+				r, _ := tt.Find("Save")
+				check := func(state string, want ui.Color) {
+					t.Helper()
+					bg := tt.Image().RGBAAt(int(r.X+8), int(r.Y+8))
+					if bg != buttonPixel(want) {
+						t.Fatalf("%s: fill = %v, want %v", state, bg, want)
+					}
+					if contrast := theme.ContrastRatio(tok.Action.OnPrimary, want); contrast < theme.ContrastNormalText {
+						t.Errorf("%s: label contrast = %.2f, want at least 4.5", state, contrast)
+					}
 				}
-			}
-			check("idle")
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
-			check("hover")
-			tt.Press(r.X+r.W/2, r.Y+r.H/2)
-			check("pressed")
-			tt.Release(r.X+r.W/2, r.Y+r.H/2)
-		})
+				check("idle", tok.Action.Primary)
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				check("hover", tok.Action.PrimaryHover)
+				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				check("pressed", tok.Action.PrimaryPressed)
+				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+			})
+		}
 	}
 }
 
-func buttonLuminance(c color.RGBA) float64 {
-	linear := func(v uint8) float64 {
-		x := float64(v) / 255
-		if x <= .04045 {
-			return x / 12.92
+func TestOLEDButtonPointerEdgesStaySeparateFromFocus(t *testing.T) {
+	for _, highContrast := range []bool{false, true} {
+		for _, variant := range []button.Variant{button.Neutral, button.Quiet} {
+			t.Run(fmt.Sprintf("highContrast=%t/variant=%d", highContrast, variant), func(t *testing.T) {
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast})
+				tok := theme.TokensForAppearance(a)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
+						button.Button(c, "Continue", button.ButtonOptions{Style: button.ButtonStyle{Variant: variant, ReduceMotion: true}})
+					})
+				}, 240, 100)
+				r, _ := tt.Find("Continue")
+				x := r.X + r.W/2
+				checkFace := func(wantEdge ui.Color) {
+					t.Helper()
+					img := tt.Image()
+					if edge := img.RGBAAt(int(x), int(r.Y)); edge != buttonPixel(wantEdge) {
+						t.Errorf("edge = %v, want %v", edge, wantEdge)
+					}
+					if fill := img.RGBAAt(int(x), int(r.Y+6)); fill != buttonPixel(tok.Surface.Canvas) {
+						t.Errorf("OLED face has a non-black fill: %v", fill)
+					}
+				}
+				rest, hover, press := tok.Border.Control, tok.Action.SecondaryBorderHover, tok.Action.SecondaryBorderPressed
+				if variant == button.Quiet {
+					rest, hover, press = tok.Surface.Canvas, tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
+				}
+				checkFace(rest)
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Continue") {
+					t.Fatal("button did not take keyboard focus")
+				}
+				img := tt.Image()
+				matchingRingPixels := 0
+				for y := int(r.Y) - 8; y < int(r.Y)-1; y++ {
+					if img.RGBAAt(int(x), y) == buttonPixel(tok.Focus.Ring) {
+						matchingRingPixels++
+					}
+				}
+				if matchingRingPixels != int(tok.Focus.Width) {
+					t.Fatalf("outer focus ring pixels = %d, want %g", matchingRingPixels, tok.Focus.Width)
+				}
+				checkFace(rest)
+				tt.Move(x, r.Y+r.H/2)
+				checkFace(hover)
+				tt.Press(x, r.Y+r.H/2)
+				checkFace(press)
+				tt.Release(x, r.Y+r.H/2)
+			})
 		}
-		return math.Pow((x+.055)/1.055, 2.4)
 	}
-	return .2126*linear(c.R) + .7152*linear(c.G) + .0722*linear(c.B)
+}
+
+func buttonPixel(c ui.Color) color.RGBA {
+	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
 func TestSelectedToggleKeepsPointerFeedbackAndDisabledAppearance(t *testing.T) {
