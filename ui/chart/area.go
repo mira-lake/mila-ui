@@ -62,6 +62,8 @@ type areaChartGeometry struct {
 	valid                bool
 }
 
+// areaGeometry owns composition for area and bar charts. Consumers treat the
+// cached bounds, totals and coverage as read-only.
 func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 	if g := s.area; g != nil && g.revision == s.revision && g.visibility == s.visibility && g.mode == mode {
 		return g
@@ -106,8 +108,6 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 				g.valid = false
 			}
 		}
-		// Preserve native signed boundaries, but divide directly below: the
-		// SDK's reciprocal-total normalization overflows for subnormal totals.
 		stacks := chart.Stack(input, chart.StackStandard)
 		for k, stack := range stacks {
 			g.low[k], g.high[k] = make([]float64, n), make([]float64, n)
@@ -127,8 +127,8 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 					}
 				}
 				if mode == AreaNormalized && g.total[i] > 0 {
-					g.low[k][i] /= g.total[i]
-					g.high[k][i] /= g.total[i]
+					g.low[k][i] = stackFraction(g.low[k][i], g.total[i])
+					g.high[k][i] = stackFraction(g.high[k][i], g.total[i])
 				}
 			}
 		}
@@ -137,11 +137,21 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 	return g
 }
 
+func stackFraction(part, total float64) float64 {
+	// A reciprocal can overflow for subnormal totals. Dividing directly
+	// also keeps large observations bounded before scaling to a percentage.
+	return part / total
+}
+
+func normalizedScale() (chart.Linear, []chart.Tick) {
+	y := chart.NewLinear(0, 1)
+	y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
+	return y, y.Ticks(4)
+}
+
 func (g *areaChartGeometry) scale(s *LineChartState, o AreaChartOptions) (chart.Linear, []chart.Tick) {
 	if o.Mode == AreaNormalized {
-		y := chart.NewLinear(0, 1)
-		y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
-		return y, y.Ticks(4)
+		return normalizedScale()
 	}
 	lo, hi := 0.0, 0.0
 	for k, series := range s.data.Series {
@@ -199,38 +209,41 @@ func (g *areaChartGeometry) scale(s *LineChartState, o AreaChartOptions) (chart.
 	return y, ticks
 }
 
-func areaValue(c *ui.Context, s *LineChartState, g *areaChartGeometry, k, i int, format func(float64) string) string {
-	value := s.data.Series[k].Values[i]
+func chartSeriesValue(c *ui.Context, value float64, g *areaChartGeometry, i int, format func(float64) string) string {
 	if math.IsNaN(value) {
 		return i18n.Text(c, "lineMissing", nil)
 	}
 	text := format(value)
-	if g.mode == AreaNormalized {
+	if g != nil && g.mode == AreaNormalized {
 		if !g.complete[i] {
 			return text + " · " + i18n.Text(c, "areaShareUnknown", nil)
 		}
 		if g.total[i] == 0 {
 			return text + " · —"
 		}
-		return text + fmt.Sprintf(" · %.1f%%", 100*(value/g.total[i]))
+		return text + fmt.Sprintf(" · %.1f%%", 100*stackFraction(value, g.total[i]))
 	}
 	return text
 }
-func areaReading(c *ui.Context, s *LineChartState, g *areaChartGeometry, i int, format func(float64) string, unit string) string {
+
+func stackTotal(c *ui.Context, g *areaChartGeometry, i int, format func(float64) string) string {
+	if g.complete[i] {
+		return format(g.total[i])
+	}
+	return i18n.Text(c, "lineMissing", nil)
+}
+
+func compositionReading(c *ui.Context, s *LineChartState, g *areaChartGeometry, i int, format func(float64) string, unit string) string {
 	var b strings.Builder
 	b.WriteString(s.data.Points[i].Label)
-	for k, series := range s.data.Series {
+	for _, series := range s.data.Series {
 		if s.hidden[series.ID] {
 			continue
 		}
-		fmt.Fprintf(&b, ", %s: %s %s", series.Label, areaValue(c, s, g, k, i, format), unit)
+		fmt.Fprintf(&b, ", %s: %s %s", series.Label, chartSeriesValue(c, series.Values[i], g, i, format), unit)
 	}
 	if g.mode != AreaOverlay {
-		total := i18n.Text(c, "lineMissing", nil)
-		if g.complete[i] {
-			total = format(g.total[i])
-		}
-		fmt.Fprintf(&b, ", %s: %s %s", i18n.Text(c, "areaTotal", nil), total, unit)
+		fmt.Fprintf(&b, ", %s: %s %s", i18n.Text(c, "areaTotal", nil), stackTotal(c, g, i, format), unit)
 	}
 	return b.String()
 }

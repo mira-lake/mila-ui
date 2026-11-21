@@ -1,8 +1,6 @@
 package chart
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -185,25 +183,16 @@ func buildChartReadout(c *ui.Context, panel ui.Element, s *LineChartState, geome
 		Children(func() {
 			ui.Text(c, s.data.Points[index].Label).FontSize(11.5).FontWeight(600).TextColor(t.Text).SingleLine()
 			chartReadoutDivider(c)
-			for k, series := range s.data.Series {
+			for _, series := range s.data.Series {
 				if s.hidden[series.ID] {
 					continue
 				}
-				value := i18n.Text(c, "lineMissing", nil)
-				if v := series.Values[index]; !math.IsNaN(v) {
-					value = format(v)
-				}
-				if geometry != nil {
-					value = areaValue(c, s, geometry, k, index, format)
-				}
+				value := chartSeriesValue(c, series.Values[index], geometry, index, format)
 				chartReadoutRow(c, s.lineColor(t, series), series.Label, value, true, false)
 			}
 			if geometry != nil && geometry.mode != AreaOverlay {
 				chartReadoutDivider(c)
-				value := i18n.Text(c, "lineMissing", nil)
-				if geometry.complete[index] {
-					value = format(geometry.total[index])
-				}
+				value := stackTotal(c, geometry, index, format)
 				chartReadoutRow(c, ui.Color{}, i18n.Text(c, "areaTotal", nil), value, false, true)
 			}
 			if extra != nil {

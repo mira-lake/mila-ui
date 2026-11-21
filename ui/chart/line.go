@@ -111,7 +111,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			area.Key("line-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
 			describe := func(i int) string {
 				if areaGeometry != nil {
-					return areaReading(c, s, areaGeometry, i, format, o.Unit)
+					return compositionReading(c, s, areaGeometry, i, format, o.Unit)
 				}
 				return s.lineReading(c, i, format, o.Unit)
 			}

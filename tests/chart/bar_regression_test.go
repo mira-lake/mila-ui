@@ -13,14 +13,24 @@ import (
 )
 
 func TestBarChartNormalizedExtremeReadingsAndMarks(t *testing.T) {
-	for _, value := range []float64{1e307, math.SmallestNonzeroFloat64} {
-		t.Run(fmt.Sprint(value), func(t *testing.T) {
+	const tiny = math.SmallestNonzeroFloat64
+	for _, tc := range []struct {
+		name       string
+		values     [2]float64
+		shares     [2]float32
+		shareTexts [2]string
+	}{
+		{"large", [2]float64{1e307, 1e307}, [2]float32{.5, .5}, [2]string{"50.0%", "50.0%"}},
+		{"subnormal halves", [2]float64{tiny, tiny}, [2]float32{.5, .5}, [2]string{"50.0%", "50.0%"}},
+		{"subnormal thirds", [2]float64{tiny, 2 * tiny}, [2]float32{1.0 / 3, 2.0 / 3}, [2]string{"33.3%", "66.7%"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			var state chart.BarChartState
 			if err := state.Replace(chart.BarChartSnapshot{
 				Categories: []chart.BarChartCategory{{ID: "a", Label: "First"}},
 				Series: []chart.BarChartSeries{
-					{ID: "a", Label: "Input", Values: []float64{value}},
-					{ID: "b", Label: "Output", Values: []float64{value}},
+					{ID: "a", Label: "Input", Values: []float64{tc.values[0]}},
+					{ID: "b", Label: "Output", Values: []float64{tc.values[1]}},
 				},
 			}); err != nil {
 				t.Fatal(err)
@@ -32,14 +42,23 @@ func TestBarChartNormalizedExtremeReadingsAndMarks(t *testing.T) {
 					Label: "Shares", Mode: chart.BarNormalized, ReduceMotion: true, FormatValue: format,
 				})
 			}, 640, 450)
-			for _, label := range []string{"Input", "Output"} {
-				if want := format(value) + " · 50.0%"; !hasReadoutPair(tt, label, want) {
+			plot, ok := tt.AccessByRole(ui.RoleGroup, "Shares")
+			if !ok || plot.Bounds.H <= 0 {
+				t.Fatalf("missing plot: %+v", plot)
+			}
+			bottom := plot.Bounds.Y + plot.Bounds.H
+			for k, label := range []string{"Input", "Output"} {
+				original := format(tc.values[k])
+				if want := original + " · " + tc.shareTexts[k]; !hasReadoutPair(tt, label, want) {
 					t.Errorf("normalized reading missing %q %q: %v", label, want, tt.Texts())
 				}
-				mark, ok := tt.Access("First, " + label + ": " + format(value))
-				if !ok || !(mark.Bounds.H > 10 && mark.Bounds.H <= 250) {
-					t.Errorf("normalized mark is not a finite half-stack: %+v, present=%t", mark.Bounds, ok)
+				mark, ok := tt.Access("First, " + label + ": " + original)
+				wantHeight := tc.shares[k] * plot.Bounds.H
+				if !ok || !(math.Abs(float64(mark.Bounds.H-wantHeight)) <= 1 &&
+					math.Abs(float64(mark.Bounds.Y+mark.Bounds.H-bottom)) <= 1) {
+					t.Errorf("%s mark bounds %+v, want height %g ending at %g", label, mark.Bounds, wantHeight, bottom)
 				}
+				bottom -= wantHeight
 			}
 		})
 	}

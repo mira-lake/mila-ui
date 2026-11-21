@@ -137,7 +137,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		plot := chart.Plot(c, axis, func(area ui.Element) {
 			area.Key("bar-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled).Clip()
 			reading := func(i int) string {
-				text := barReading(c, s, g, i, format, o.Unit)
+				text := compositionReading(c, s, g, i, format, o.Unit)
 				if target, ok := state.targets[s.data.Points[i].ID]; ok {
 					text += ", " + barTargetLabel(c, target) + ": " + format(target.Value) + " " + o.Unit
 				}
@@ -436,6 +436,9 @@ func barSelect(c *ui.Context, area ui.Element, state *BarChartState, positions [
 }
 
 func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart.Linear, []chart.Tick) {
+	if o.Mode == BarNormalized {
+		return normalizedScale()
+	}
 	lo, hi := 0.0, 0.0
 	for k, series := range s.trend.data.Series {
 		if s.trend.hidden[series.ID] {
@@ -474,10 +477,6 @@ func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart
 		scale = chart.NewLinear(o.Range.Min, o.Range.Max)
 	}
 	scale.Format = o.FormatValue
-	if o.Mode == BarNormalized {
-		scale = chart.NewLinear(0, 1)
-		scale.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
-	}
 	if scale.Format == nil && (max(math.Abs(scale.Lo), math.Abs(scale.Hi)) >= 1e12 || scale.Hi-scale.Lo < 1e-6) {
 		// Keep extreme values from consuming the plot with fixed-point labels.
 		scale.Format = func(v float64) string { return fmt.Sprintf("%g", v) }
