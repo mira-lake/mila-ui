@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/terrain"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func terrainFixture(t testing.TB) *terrain.ActivityTerrainState {
@@ -545,5 +546,46 @@ func TestActivityTerrainHiddenHoveredWaveStopsRequestingBuilds(t *testing.T) {
 	// InView reads committed visibility, so one final commit may settle it.
 	if builds > before+1 || tt.FramePending() {
 		t.Fatal("hidden hovered wave kept rebuilding")
+	}
+}
+
+func TestActivityTerrainPaletteAcrossAppearances(t *testing.T) {
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight, HighContrast: true}, {Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			a := theme.NewAppearance(opts)
+			tok := theme.TokensForAppearance(a)
+			s := terrainFixture(t)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+			}, 800, 600)
+			stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+			if !ok {
+				t.Fatal("terrain stage is missing")
+			}
+			img := tt.Image()
+			edge := int(stage.Bounds.Y + stage.Bounds.H)
+			peak := tok.Status.Neutral.Mark
+			found := false
+			for y := edge; y < min(edge+35, img.Bounds().Max.Y); y++ {
+				for x := 0; x < img.Bounds().Max.X; x++ {
+					p := img.RGBAAt(x, y)
+					found = found || p.R == peak.R && p.G == peak.G && p.B == peak.B && p.A == 255
+				}
+			}
+			if !found {
+				t.Fatalf("terrain legend did not paint peak token %v", peak)
+			}
+			if opts.Mode == theme.AppearanceBlack {
+				x, y := int(stage.Bounds.X+4), int(stage.Bounds.Y+4)
+				p := img.RGBAAt(x, y)
+				if p.R != 0 || p.G != 0 || p.B != 0 || p.A != 255 {
+					t.Fatalf("OLED stage background at (%d, %d) = %v", x, y, p)
+				}
+			}
+		})
 	}
 }

@@ -1,9 +1,11 @@
 package meter
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"math"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type contextUsageNotices struct {
@@ -34,6 +36,7 @@ func contextUsageData(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) (
 }
 
 func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions, mismatchKey, overKey string) ([]contextUsageRow, []usageTrackItem, contextUsageNotices) {
+	tok := theme.TokensFor(c.Theme())
 	rows := make([]contextUsageRow, 0, len(v.Categories)+2)
 	var parts []usageTrackItem
 	sum := 0.0
@@ -43,7 +46,7 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		if v.CategoriesEstimated && cat.Value.Quality == "" {
 			cat.Value.Quality = "≈"
 		}
-		color := contextCapacityCategoryColor(i, cat)
+		color := contextCapacityCategoryColor(tok.Accent, i, cat)
 		percent := "—"
 		if v.CategoriesComparable {
 			percent = contextUsagePercent(cat.Value, v.Window)
@@ -83,21 +86,21 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 	}
 	if v.Used.Amount > v.Window.Amount {
 		notices.overflow = i18n.Text(c, overKey, nil)
-		return rows, []usageTrackItem{contextTrackItem(usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), v.Used, c.Theme().Accent)}, notices
+		return rows, []usageTrackItem{contextTrackItem(usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), v.Used, tok.Accent.Blue.Mark)}, notices
 	}
 	aligned := comparable && contextUsageMatches(sum, v.Used.Amount)
 	if !aligned {
-		parts = []usageTrackItem{contextTrackItem(usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), v.Used, c.Theme().Accent)}
+		parts = []usageTrackItem{contextTrackItem(usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), v.Used, tok.Accent.Blue.Mark)}
 		if len(v.Categories) > 0 {
 			notices.detail = i18n.Text(c, mismatchKey, nil)
 		}
 	}
 	reserveValid, complete := contextUsageBudget(v, o.Buffer)
 	if complete {
-		parts = append(parts, contextTrackItem(usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, c.Theme().Border))
+		parts = append(parts, contextTrackItem(usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, tok.Border.Base))
 	}
 	if reserveValid && o.Buffer != nil {
-		parts = append(parts, contextTrackItem(usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, c.Theme().TextMuted))
+		parts = append(parts, contextTrackItem(usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, tok.Text.Tertiary))
 	}
 	if !complete {
 		if notices.detail != "" {
@@ -126,9 +129,10 @@ func contextUsageBudget(v ContextSnapshot, reserve *ContextAmount) (reserveValid
 }
 
 func appendContextUsageBudgetRows(c *ui.Context, rows []contextUsageRow, v ContextSnapshot, o ContextUsageOptions) []contextUsageRow {
-	rows = append(rows, contextUsageRow{usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, c.Theme().Border, contextUsagePercent(v.Remaining, v.Window)})
+	tok := theme.TokensFor(c.Theme())
+	rows = append(rows, contextUsageRow{usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, tok.Border.Base, contextUsagePercent(v.Remaining, v.Window)})
 	if o.Buffer != nil {
-		rows = append(rows, contextUsageRow{usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, c.Theme().TextMuted, contextUsagePercent(*o.Buffer, v.Window)})
+		rows = append(rows, contextUsageRow{usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, tok.Text.Tertiary, contextUsagePercent(*o.Buffer, v.Window)})
 	}
 	return rows
 }

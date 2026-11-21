@@ -96,6 +96,7 @@ type contextWindowLocal struct {
 // folding. Key it to the original object/window and keep Usage's preferences on
 // that model. No content is read, removed, summarized or persisted by this view.
 func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	s := ui.Local(root, "context-window", func() contextWindowLocal {
 		return contextWindowLocal{
@@ -171,10 +172,10 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 				label += " · " + o.Reasoning
 			}
 			tag.Tag(c, o.Model, tag.TagOptions{Icon: o.ModelIcon, Borderless: true}).
-				MinHeight(20).Background(c.Theme().Text.Alpha(.06)).Tooltip(label).Children(func() {
+				MinHeight(20).Background(tok.Surface.Subtle).Tooltip(label).Children(func() {
 				if o.Reasoning != "" {
 					ui.Text(c, "· "+o.Reasoning).FontSize(theme.FontCaption).
-						TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
+						TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
 				}
 			})
 		}
@@ -190,7 +191,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			if !open && known {
 				options := usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount, ReduceMotion: reduced}
 				if o.Compaction.Phase == ContextCompactionRunning && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
-					epoch, surface, outline := s.compaction.phaseAt, c.Theme().Surface, c.Theme().Text.Alpha(.55)
+					epoch, surface, outline := s.compaction.phaseAt, tok.Surface.Base, tok.Border.Strong
 					options.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {
 						amount := contextWindowTarget(item, o.Compaction.Targets)
 						if amount == 0 {
@@ -210,7 +211,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 				}
 				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, options)
 				if v.CategoriesEstimated {
-					track.Background(c.Theme().Border).Radius(capacityTrackRadius(4))
+					track.Background(tok.Border.Base).Radius(capacityTrackRadius(4))
 				}
 			}
 			if v.CategoriesEstimated {
@@ -232,7 +233,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 						if label == "" {
 							label = i18n.Text(c, "usageBuffer", nil)
 						}
-						ui.Text(c, label+" · "+contextWindowDisplayed(*o.Usage.Buffer, display[3], s.progress)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+						ui.Text(c, label+" · "+contextWindowDisplayed(*o.Usage.Buffer, display[3], s.progress)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
 					}
 				})
 				if o.OnCompact != nil {
@@ -250,7 +251,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 
 		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
 		if len(meta) > 0 {
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+			ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Selectable()
 		}
 	})
 }
@@ -299,6 +300,7 @@ func contextWindowDisplayed(v ContextAmount, m contextWindowMetric, p float32) s
 func contextWindowThreshold(v float64) bool { return contextFinite(v) && v > 0 && v <= 1 }
 
 func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetrics, expanded bool) {
+	tok := theme.TokensFor(c.Theme())
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Baseline).Children(func() {
 		// All headline/budget readouts use one native transition progress.
 		used := v.Used
@@ -324,11 +326,11 @@ func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetri
 			c.Key("context-percent")
 			// The shared numeric progress already interpolates this reading.
 			contextWindowPercent(c, reading).FontSize(theme.FontSection).FontWeight(600)
-			ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-			ui.Text(c, contextUsageAmount(used)+" / "+contextUsageAmount(window)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+			ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+			ui.Text(c, contextUsageAmount(used)+" / "+contextUsageAmount(window)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
 		} else {
 			ui.Text(c, contextUsageAmount(used)).FontSize(theme.FontTitle).FontWeight(600).FontFeatures("tnum")
-			ui.Text(c, "/ "+contextUsageAmount(window)).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+			ui.Text(c, "/ "+contextUsageAmount(window)).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
 			c.Key("context-percent")
 			contextWindowPercent(c, reading)
 		}
@@ -336,12 +338,10 @@ func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetri
 }
 
 func contextWindowPercent(c *ui.Context, v ContextSnapshot) ui.Element {
-	alpha := float32(.11)
-	if c.Theme().Dark {
-		alpha = .16
-	}
+	ratio, known := contextPercentRatio(v)
+	tok := theme.TokensFor(c.Theme())
 	return contextPercent(c, v, false).FontSize(theme.FontCaption).Shrink(0).
-		Padding(2, 6).Radius(5).Background(ContextPercentColor(c, v).Alpha(alpha))
+		Padding(2, 6).Radius(5).Background(contextPercentTone(tok, ratio, known).Surface)
 }
 
 type contextCompactionStatus struct {

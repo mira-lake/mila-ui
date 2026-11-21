@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -511,7 +512,7 @@ func (m *sparklinePaint) syncCursor(now time.Time, selected int, reduced bool) {
 	m.cursorMissing = missing
 }
 
-func (m *sparklinePaint) draw(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chart.Curve, primary, negColor ui.Color, selected int, hasDiverging bool, reduced bool, t *ui.Theme) {
+func (m *sparklinePaint) draw(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chart.Curve, primary, negColor, lineWash ui.Color, selected int, hasDiverging bool, reduced bool, t theme.Tokens) {
 	if r.W < 1 || r.H < 1 {
 		return
 	}
@@ -527,7 +528,7 @@ func (m *sparklinePaint) draw(p *ui.Painter, r ui.Rect, o SparklineOptions, curv
 		if o.Kind == SparklineBar {
 			m.drawBars(p, r, o, primary, negColor, selected, hasDiverging, dq, t)
 		} else {
-			m.drawLine(p, r, o, curve, primary, selected, hasDiverging, dq, cq, t)
+			m.drawLine(p, r, o, curve, primary, lineWash, selected, hasDiverging, dq, cq, t)
 		}
 	})
 
@@ -603,18 +604,18 @@ func sparklineLastFiniteIndex(ys []float32) int {
 	return -1
 }
 
-func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chart.Curve, color ui.Color, selected int, hasDiverging bool, dq, cq float32, t *ui.Theme) {
+func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chart.Curve, color, lineWash ui.Color, selected int, hasDiverging bool, dq, cq float32, t theme.Tokens) {
 	plot := sparklinePlotRect(r, SparklineLine, o.Inline)
 	if len(m.to) == 0 {
 		y := r.Y + r.H - 0.5
 		if o.Inline || r.H < 32 {
 			y = r.Y + r.H*0.5
 		}
-		sparklineDashedLine(p, r.X, r.X+r.W, y, t.Border.Alpha(0.45))
+		sparklineDashedLine(p, r.X, r.X+r.W, y, t.Chart.Grid)
 		return
 	}
 	if !o.Inline && r.H >= 20 {
-		p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, t.Border.Alpha(0.36))
+		p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, t.Chart.Baseline)
 	}
 	if plot.W <= 0 || plot.H <= 0 {
 		return
@@ -622,7 +623,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	curBase := m.fromBase + (m.base-m.fromBase)*dq
 	if hasDiverging {
 		zy := chart.Y(plot, curBase)
-		p.Line(plot.X, zy, plot.X+plot.W, zy, 1, t.TextMuted.Alpha(0.30))
+		p.Line(plot.X, zy, plot.X+plot.W, zy, 1, t.Chart.Baseline)
 	}
 
 	var layersBuf [2]sparklineLayer
@@ -704,13 +705,13 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		if o.Inline || r.H < 20 {
 			y = r.Y + r.H*0.5
 		}
-		sparklineDashedLine(p, r.X, r.X+r.W, y, t.Border.Alpha(0.42))
+		sparklineDashedLine(p, r.X, r.X+r.W, y, t.Chart.Grid)
 		if selected >= 0 && selected < len(m.to) {
 			curX := m.cursorFromX + (m.cursorToX-m.cursorFromX)*cq
 			cx := chart.X(plot, curX)
 			cy := chart.Y(plot, curBase)
-			p.Line(cx, r.Y, cx, r.Y+r.H, 1, t.TextMuted.Alpha(0.36))
-			drawHollowDot(p, cx, cy, min(7.5, r.H*0.36), t.TextMuted.Alpha(0.8), t.Background)
+			p.Line(cx, r.Y, cx, r.Y+r.H, 1, t.Chart.Cursor)
+			drawHollowDot(p, cx, cy, min(7.5, r.H*0.36), t.Chart.Axis, t.Surface.Canvas)
 		}
 		return
 	}
@@ -718,10 +719,6 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	strokeW := float32(2.15)
 	if o.Inline || r.H <= 28 {
 		strokeW = 1.85
-	}
-	topAlpha := float32(0.14)
-	if t.Dark {
-		topAlpha = 0.16
 	}
 
 	paintLayers := func(factor float32) {
@@ -736,14 +733,14 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 				}
 				sx, sy := chart.X(plot, l.xs[0]), chart.Y(plot, l.ys[0])
 				dot := min(float32(5.6), min(r.W, r.H)*0.42)
-				drawRestingDot(p, sx, sy, dot, color.Alpha(a), t.Background)
+				drawRestingDot(p, sx, sy, dot, color.Alpha(a), t.Surface.Canvas)
 				continue
 			}
 			if l.areaPath != nil {
 				p.FillPathGradient(l.areaPath, ui.LinearGradient{
 					Angle: 180,
-					From:  color.Alpha(topAlpha * a * (1 - l.gradient[0])),
-					To:    color.Alpha(topAlpha * a * (1 - l.gradient[1])),
+					From:  lineWash.Alpha(a * (1 - l.gradient[0])),
+					To:    lineWash.Alpha(a * (1 - l.gradient[1])),
 				})
 			}
 			if l.linePath != nil {
@@ -772,10 +769,10 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			sx, sy := chart.X(plot, layers[0].xs[0]), chart.Y(plot, layers[0].ys[0])
 			dot := min(float32(5.6), min(r.W, r.H)*0.42)
 			if selected == 0 {
-				p.Line(sx, r.Y, sx, r.Y+r.H, 1, t.TextMuted.Alpha(0.36))
-				drawActiveDot(p, sx, sy, min(8.0, dot+2.2), color, t.Background)
+				p.Line(sx, r.Y, sx, r.Y+r.H, 1, t.Chart.Cursor)
+				drawActiveDot(p, sx, sy, min(8.0, dot+2.2), color, lineWash, t.Surface.Canvas)
 			} else {
-				drawRestingDot(p, sx, sy, dot, color, t.Background)
+				drawRestingDot(p, sx, sy, dot, color, t.Surface.Canvas)
 			}
 			return
 		}
@@ -796,17 +793,17 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			if rightW > 0 {
 				p.Clip(ui.Rect{X: r.X + leftW, Y: r.Y, W: rightW, H: r.H}, 0, func() { paintLayers(0.28) })
 			}
-			p.Line(cx, r.Y, cx, r.Y+r.H, 1, t.TextMuted.Alpha(0.36))
+			p.Line(cx, r.Y, cx, r.Y+r.H, 1, t.Chart.Cursor)
 			if m.cursorMissing {
 				cy := chart.Y(plot, curBase)
-				drawHollowDot(p, cx, cy, min(7.6, r.H*0.36), t.TextMuted.Alpha(0.82), t.Background)
+				drawHollowDot(p, cx, cy, min(7.6, r.H*0.36), t.Chart.Axis, t.Surface.Canvas)
 			} else if curY >= 0 && curY <= 1 {
 				cy := chart.Y(plot, curY)
 				dot := float32(8.0)
 				if o.Inline || r.H <= 28 {
 					dot = min(6.0, r.H*0.34)
 				}
-				drawActiveDot(p, cx, cy, dot, color, t.Background)
+				drawActiveDot(p, cx, cy, dot, color, lineWash, t.Surface.Canvas)
 			}
 			return
 		}
@@ -820,7 +817,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			for _, l := range layers {
 				if len(l.xs) >= 2 && l.lastValid >= 0 && l.alpha > 1e-3 && l.ys[l.lastValid] >= 0 && l.ys[l.lastValid] <= 1 {
 					lx, ly := chart.X(plot, l.xs[l.lastValid]), chart.Y(plot, l.ys[l.lastValid])
-					drawRestingDot(p, lx, ly, dot, color.Alpha(l.alpha), t.Background)
+					drawRestingDot(p, lx, ly, dot, color.Alpha(l.alpha), t.Surface.Canvas)
 				}
 			}
 		}
@@ -833,7 +830,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	}
 }
 
-func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, primary, negColor ui.Color, selected int, hasDiverging bool, dq float32, t *ui.Theme) {
+func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, primary, negColor ui.Color, selected int, hasDiverging bool, dq float32, t theme.Tokens) {
 	plot := sparklinePlotRect(r, SparklineBar, o.Inline)
 	if plot.W <= 0 || plot.H <= 0 {
 		return
@@ -844,15 +841,12 @@ func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		if o.Inline || r.H < 32 {
 			y = r.Y + r.H*0.5
 		}
-		sparklineDashedLine(p, r.X, r.X+r.W, y, t.Border.Alpha(0.45))
+		sparklineDashedLine(p, r.X, r.X+r.W, y, t.Chart.Grid)
 		return
 	}
 	curBase := m.fromBase + (m.base-m.fromBase)*dq
 	baseLineY := chart.Y(plot, max(0, min(1, curBase)))
-	baseColor := t.Border.Alpha(0.50)
-	if hasDiverging {
-		baseColor = t.TextMuted.Alpha(0.28)
-	}
+	baseColor := t.Chart.Baseline
 	p.Line(plot.X, baseLineY, plot.X+plot.W, baseLineY, 1, baseColor)
 
 	slotW := plot.W / float32(n)
@@ -871,7 +865,7 @@ func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		bx := cx - barW/2
 		if selected == i {
 			slotX := plot.X + float32(i)*slotW
-			p.Fill(ui.Rect{X: slotX, Y: r.Y, W: slotW, H: r.H}, t.TextMuted.Alpha(0.08), 2.5)
+			p.Fill(ui.Rect{X: slotX, Y: r.Y, W: slotW, H: r.H}, t.Surface.Hover, 2.5)
 		}
 		raw := m.raw[i]
 		if math.IsNaN(raw) || math.IsNaN(float64(pt.y)) {
@@ -894,14 +888,13 @@ func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		if isNeg && negColor != (ui.Color{}) {
 			barColor = negColor
 		}
-		alpha := float32(1)
 		if selected >= 0 && selected != i {
-			alpha = 0.42
+			barColor = barColor.Mix(t.Surface.Canvas, .58)
 		}
 
 		if raw == 0 && math.Abs(float64(delta)) <= 0.6 {
 			// True zero renders a 1 DIP baseline hairline so zero never looks missing.
-			p.Fill(ui.Rect{X: bx, Y: yBase - 0.6, W: barW, H: 1.2}, barColor.Alpha(0.75*alpha), 0.5)
+			p.Fill(ui.Rect{X: bx, Y: yBase - 0.6, W: barW, H: 1.2}, barColor, 0.5)
 			continue
 		}
 
@@ -924,7 +917,7 @@ func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			top = yBase - 0.6
 		}
 		radius := min(2.6, min(barW*0.36, h*0.5))
-		p.Fill(ui.Rect{X: bx, Y: top, W: barW, H: h}, barColor.Alpha(alpha), radius)
+		p.Fill(ui.Rect{X: bx, Y: top, W: barW, H: h}, barColor, radius)
 	}
 }
 
@@ -934,10 +927,10 @@ func drawRestingDot(p *ui.Painter, x, y, d float32, color, bg ui.Color) {
 	p.Fill(ui.Rect{X: x - d/2, Y: y - d/2, W: d, H: d}, color, d/2)
 }
 
-func drawActiveDot(p *ui.Painter, x, y, d float32, color, bg ui.Color) {
+func drawActiveDot(p *ui.Painter, x, y, d float32, color, haloColor, bg ui.Color) {
 	halo := d + 8.6
 	ring := d + 3.8
-	p.Fill(ui.Rect{X: x - halo/2, Y: y - halo/2, W: halo, H: halo}, color.Alpha(0.22), halo/2)
+	p.Fill(ui.Rect{X: x - halo/2, Y: y - halo/2, W: halo, H: halo}, haloColor, halo/2)
 	p.Fill(ui.Rect{X: x - ring/2, Y: y - ring/2, W: ring, H: ring}, bg, ring/2)
 	p.Fill(ui.Rect{X: x - d/2, Y: y - d/2, W: d, H: d}, color, d/2)
 }

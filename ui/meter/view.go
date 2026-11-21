@@ -82,6 +82,7 @@ func (s *usageInspection) active(items []usageTrackItem, hovered, focused int) i
 }
 
 func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usageTrackItem {
+	tok := theme.TokensFor(c.Theme())
 	count := 2
 	if len(o.Segments) > 0 && comparable {
 		count = len(o.Segments) + 1
@@ -91,16 +92,16 @@ func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usag
 		for i, segment := range o.Segments {
 			color := segment.Color
 			if color == ui.Transparent {
-				color = UsageColor(i)
+				color = usageColor(tok.Accent, i)
 			}
 			items = append(items, usageTrackItem{key: usageItemKey{ID: segment.ID}, label: segment.Label, value: segment.Value, color: color})
 		}
 	} else {
-		items = append(items, usageTrackItem{key: usageItemKey{kind: 2}, label: i18n.Text(c, "usageUsed", nil), value: o.Used, color: c.Theme().Accent})
+		items = append(items, usageTrackItem{key: usageItemKey{kind: 2}, label: i18n.Text(c, "usageUsed", nil), value: o.Used, color: tok.Accent.Blue.Mark})
 	}
 	// Keep the zero remainder keyed while crossing the allowance, so its native
 	// width transition can shrink to zero instead of disappearing mid-flight.
-	items = append(items, usageTrackItem{key: usageItemKey{kind: 1}, label: i18n.Text(c, "usageFree", nil), value: math.Max(0, o.Limit-o.Used), color: c.Theme().Border})
+	items = append(items, usageTrackItem{key: usageItemKey{kind: 1}, label: i18n.Text(c, "usageFree", nil), value: math.Max(0, o.Limit-o.Used), color: tok.Border.Base})
 	return items
 }
 
@@ -116,6 +117,7 @@ type usageTrackOptions struct {
 }
 
 func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *usageInspection, hovered, focused *int, o usageTrackOptions) (ui.Element, []ui.Element) {
+	tok := theme.TokensFor(c.Theme())
 	root := ui.Box(c).FillWidth().MinWidth(0).Height(o.Height).FocusGroup(ui.Horizontal | ui.Vertical)
 	railHasWidth := !o.WatchWidth || root.LayoutBounds().W > 0
 	services := c.Services()
@@ -132,7 +134,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 		}
 	})
 	var parts []ui.Element
-	surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
+	surface := tok.Surface.Subtle
 	trackDur := o.TransitionDuration
 	if trackDur <= 0 {
 		trackDur = 350 * time.Millisecond
@@ -222,7 +224,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 		}
 	})
 	if !o.Saturate && o.Used > o.Limit {
-		ink, background, share := c.Theme().Text, c.Theme().Background, o.Limit/denominator
+		ink, background, share := tok.Text.Primary, tok.Surface.Canvas, o.Limit/denominator
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			capacityReference(p, r, share, capacityMarkHeight(o.Height), background, ink)
 		})
@@ -233,19 +235,20 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 // Reserved capacity is distinct from both consumed content and available space.
 func usageReservePaint(p *ui.Painter, r ui.Rect, ink, surface ui.Color, radius float32) {
 	p.Fill(r, ink.Mix(surface, .88), radius)
-	p.Stroke(r, ink.Alpha(.45), radius, 1/p.Scale())
+	p.Stroke(r, ink, radius, 1/p.Scale())
 	left, right, top, bottom := r.X+1, r.X+r.W-1, r.Y+1, r.Y+r.H-1
 	height := bottom - top
 	for x := left - height; height > 0 && x < right; x += 5 {
 		from, to := max(0, left-x), min(height, right-x)
 		if to > from {
 			points := [2][2]float32{{x + from, bottom - from}, {x + to, bottom - to}}
-			p.StrokePolyline(points[:], .7, ink.Alpha(.55))
+			p.StrokePolyline(points[:], .7, ink)
 		}
 	}
 }
 
 func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterOptions, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element) {
+	tok := theme.TokensFor(c.Theme())
 	var elements, backgrounds []ui.Element
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceMicro).FocusGroup(ui.Horizontal | ui.Vertical).Children(func() {
 		for i, item := range items {
@@ -261,12 +264,12 @@ func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterO
 				*focused = i
 			}
 			b.Children(func() {
-				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(c.Theme().SurfaceHover).AccessHidden(true)
+				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(tok.Surface.Hover).AccessHidden(true)
 				backgrounds = append(backgrounds, bg)
 				ui.Column(c).FillWidth().Padding(6, 8).Gap(theme.SpaceMicro).MinWidth(0).ZIndex(1).Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 						ui.Box(c).Size(7, 7).Radius(2).Background(item.color).Shrink(0)
-						ui.Text(c, item.label).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, item.label).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 					})
 					ui.Text(c, quantity).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").FontWeight(500)
 				})
@@ -286,6 +289,7 @@ func usageHighlight(e ui.Element, dim bool) {
 }
 
 func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions, items []usageTrackItem, active int, s *usageInspection) {
+	tok := theme.TokensFor(c.Theme())
 	value := o.Used
 	caption := i18n.Text(c, "usageTotalCaption", map[string]any{"limit": usageQuantity(o.Limit, o.Unit), "percent": fmt.Sprintf("%.1f%%", o.Used/o.Limit*100)})
 	if active >= 0 {
@@ -302,9 +306,9 @@ func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions
 		ui.Text(c, usageNumber(value)).FontSize(theme.FontSection).FontWeight(600).FontFeatures("tnum").Shrink(0).SingleLine().
 			ContentTransition(ui.ContentTransition{Numeric: true, Down: s.down})
 		if o.Unit != "" {
-			ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Shrink(0)
+			ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Shrink(0)
 		}
-		ui.Text(c, caption).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).
+		ui.Text(c, caption).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).
 			ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 240 * time.Millisecond}})
 	})
 }

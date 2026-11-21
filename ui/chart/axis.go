@@ -8,42 +8,23 @@ import (
 )
 
 // chartPaletteColor returns a perceptually balanced, theme-aware series color.
-func chartPaletteColor(t *ui.Theme, slot int) ui.Color {
-	var palette [6]ui.Color
-	switch theme.ModeOf(t) {
-	case theme.AppearanceBlack:
-		palette = [6]ui.Color{
-			ui.Hex("#6db2ff"), // vivid sky
-			ui.Hex("#4fd8a8"), // luminous mint
-			ui.Hex("#f29272"), // warm clay
-			ui.Hex("#f5c969"), // bright amber
-			ui.Hex("#b79cff"), // crisp lavender
-			ui.Hex("#f58697"), // bright coral
-		}
-	case theme.AppearanceDark:
-		palette = [6]ui.Color{
-			ui.Hex("#60a5fa"), // sky blue
-			ui.Hex("#45c99e"), // mint emerald
-			ui.Hex("#eb8563"), // warm clay
-			ui.Hex("#f0be5b"), // soft amber
-			ui.Hex("#a78bfa"), // lavender
-			ui.Hex("#f27c8c"), // soft coral
-		}
-	default:
-		palette = [6]ui.Color{
-			ui.Hex("#2563eb"), // cobalt blue
-			ui.Hex("#0f9f76"), // emerald teal
-			ui.Hex("#d4623f"), // terracotta clay
-			ui.Hex("#d98a1c"), // warm amber
-			ui.Hex("#7c5cdb"), // iris violet
-			ui.Hex("#d64b65"), // rose coral
-		}
-	}
+func chartPaletteColor(t theme.Tokens, slot int) ui.Color {
+	palette := t.Chart.Series
 	idx := slot % len(palette)
 	if idx < 0 {
 		idx += len(palette)
 	}
 	return palette[idx]
+}
+
+func chartDataTone(t theme.Tokens, color ui.Color) theme.Tone {
+	mode := t.Mode
+	// Plot fills share the grid and may overlap. The dark tone keeps those
+	// data washes translucent over the OLED canvas.
+	if mode == theme.AppearanceBlack {
+		mode = theme.AppearanceDark
+	}
+	return theme.ToneFromSeed(color, mode, t.HighContrast)
 }
 
 // chartHeader renders a unified single-row header with title + inline unit on the
@@ -54,17 +35,17 @@ func chartHeader(c *ui.Context, s *LineChartState, label, unit string, hideLegen
 	if !hasTitle && !hasLegend {
 		return ""
 	}
-	t := c.Theme()
+	t := theme.TokensFor(c.Theme())
 	var highlighted string
 	c.Key("header")
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).GapX(12).GapY(6).Children(func() {
 		if hasTitle {
 			ui.Row(c).AlignItems(ui.Baseline).Gap(6).Children(func() {
 				if label != "" {
-					ui.Text(c, label).FontSize(theme.FontBody).FontWeight(600).TextColor(t.Text)
+					ui.Text(c, label).FontSize(theme.FontBody).FontWeight(600).TextColor(t.Text.Primary)
 				}
 				if unit != "" {
-					ui.Text(c, unit).FontSize(11.5).FontWeight(500).TextColor(t.TextMuted.Alpha(.85))
+					ui.Text(c, unit).FontSize(11.5).FontWeight(500).TextColor(t.Text.Tertiary)
 				}
 			})
 		}
@@ -76,7 +57,7 @@ func chartHeader(c *ui.Context, s *LineChartState, label, unit string, hideLegen
 }
 
 func chartLegend(c *ui.Context, s *LineChartState, o LineChartOptions) string {
-	t := c.Theme()
+	t := theme.TokensFor(c.Theme())
 	var highlighted string
 	if !o.HideLegend {
 		c.Key("legend")
@@ -96,13 +77,9 @@ func chartLegend(c *ui.Context, s *LineChartState, o LineChartOptions) string {
 				if !o.Disabled {
 					toggle.Cursor(ui.CursorPointer)
 					if toggle.Pressed() {
-						toggle.Background(t.Text.Alpha(.09))
+						toggle.Background(t.Action.GhostPressed)
 					} else if toggle.Hovered() || toggle.FocusVisible() {
-						bgAlpha := float32(.055)
-						if t.Dark {
-							bgAlpha = .085
-						}
-						toggle.Background(t.Text.Alpha(bgAlpha))
+						toggle.Background(t.Action.GhostHover)
 					}
 				}
 				if toggle.Hovered() || toggle.FocusVisible() {
@@ -113,13 +90,13 @@ func chartLegend(c *ui.Context, s *LineChartState, o LineChartOptions) string {
 					if visible {
 						dot.Background(color)
 					} else {
-						dot.Border(1.5, t.TextMuted.Alpha(.55))
+						dot.Border(1.5, t.Border.Control)
 					}
 					txt := ui.Text(c, series.Label).FontSize(theme.FontCaption).FontWeight(500).NoWrap()
 					if visible {
-						txt.TextColor(t.Text.Alpha(.88))
+						txt.TextColor(t.Text.Primary)
 					} else {
-						txt.TextColor(t.TextMuted.Alpha(.65)).Strikethrough()
+						txt.TextColor(t.Text.Muted).Strikethrough()
 					}
 				})
 				toggle.OnClick(func() { s.SetSeriesVisible(series.ID, visible) })
@@ -130,12 +107,12 @@ func chartLegend(c *ui.Context, s *LineChartState, o LineChartOptions) string {
 }
 
 func chartReadoutDivider(c *ui.Context) {
-	t := c.Theme()
-	ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.42))
+	t := theme.TokensFor(c.Theme())
+	ui.Box(c).FillWidth().Height(1).Background(t.Border.Hairline)
 }
 
 func chartReadoutRow(c *ui.Context, color ui.Color, label, value string, showDot, boldLabel bool) {
-	t := c.Theme()
+	t := theme.TokensFor(c.Theme())
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(8).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Grow(1).MinWidth(0).MaxWidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
 			if showDot {
@@ -143,12 +120,12 @@ func chartReadoutRow(c *ui.Context, color ui.Color, label, value string, showDot
 			}
 			lbl := ui.Text(c, label).FontSize(theme.FontCaption).SingleLine().MinWidth(0)
 			if boldLabel {
-				lbl.FontWeight(600).TextColor(t.Text)
+				lbl.FontWeight(600).TextColor(t.Text.Primary)
 			} else {
-				lbl.TextColor(t.TextMuted)
+				lbl.TextColor(t.Text.Secondary)
 			}
 		})
-		ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).FontFeatures("tnum").SingleLine().MinWidth(0).MaxWidthPercent(100)
+		ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().MinWidth(0).MaxWidthPercent(100)
 	})
 }
 
@@ -164,24 +141,17 @@ func chartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeometry,
 }
 
 func buildChartReadout(c *ui.Context, panel ui.Element, s *LineChartState, geometry *areaChartGeometry, index int, format func(float64) string, extra func()) {
-	t := c.Theme()
-	shadowColor := t.Text.Alpha(.11)
-	switch theme.ModeOf(t) {
-	case theme.AppearanceBlack:
-		shadowColor = ui.RGBA(0, 0, 0, .6)
-	case theme.AppearanceDark:
-		shadowColor = ui.RGBA(0, 0, 0, .42)
-	}
+	t := theme.TokensFor(c.Theme())
+	t.Shadow.Floating.Apply(panel)
 	panel.
 		Clip().
 		Padding(10, 12).
 		Gap(6).
 		Radius(8).
-		Background(theme.OverlaySurfaceColor(t)).
-		Border(1, theme.FloatingBorderColor(t)).
-		Shadow(0, 4, 14, -2, shadowColor).
+		Background(t.Surface.Overlay).
+		Border(1, t.Border.Floating).
 		Children(func() {
-			ui.Text(c, s.data.Points[index].Label).FontSize(11.5).FontWeight(600).TextColor(t.Text).SingleLine()
+			ui.Text(c, s.data.Points[index].Label).FontSize(11.5).FontWeight(600).TextColor(t.Text.Primary).SingleLine()
 			chartReadoutDivider(c)
 			for _, series := range s.data.Series {
 				if s.hidden[series.ID] {
@@ -213,37 +183,24 @@ func drawDashedVLine(p *ui.Painter, x, y0, y1, width, dash, gap float32, c ui.Co
 	p.StrokePath(&path, width, c)
 }
 
-func chartGridAlphas(t *ui.Theme) (gridAlpha, baseAlpha float32) {
-	switch theme.ModeOf(t) {
-	case theme.AppearanceBlack:
-		return .24, .56
-	case theme.AppearanceDark:
-		return .32, .68
-	default:
-		return .38, .75
-	}
-}
-
-func drawAxisGridH(p *ui.Painter, r ui.Rect, ticks []chart.Tick, t *ui.Theme) {
-	gridAlpha, baseAlpha := chartGridAlphas(t)
+func drawAxisGridH(p *ui.Painter, r ui.Rect, ticks []chart.Tick, t theme.Tokens) {
 	for _, tick := range ticks {
 		y := chart.Y(r, tick.At)
 		if tick.At <= 0.001 {
-			p.Line(r.X, y, r.X+r.W, y, 1, t.Border.Alpha(baseAlpha))
+			p.Line(r.X, y, r.X+r.W, y, 1, t.Chart.Baseline)
 		} else {
-			drawDashedHLine(p, r.X, r.X+r.W, y, 1, 3, 3, t.Border.Alpha(gridAlpha))
+			drawDashedHLine(p, r.X, r.X+r.W, y, 1, 3, 3, t.Chart.Grid)
 		}
 	}
 }
 
-func drawAxisGridV(p *ui.Painter, r ui.Rect, ticks []chart.Tick, t *ui.Theme) {
-	gridAlpha, baseAlpha := chartGridAlphas(t)
+func drawAxisGridV(p *ui.Painter, r ui.Rect, ticks []chart.Tick, t theme.Tokens) {
 	for _, tick := range ticks {
 		x := chart.X(r, tick.At)
 		if tick.At <= 0.001 {
-			p.Line(x, r.Y, x, r.Y+r.H, 1, t.Border.Alpha(baseAlpha))
+			p.Line(x, r.Y, x, r.Y+r.H, 1, t.Chart.Baseline)
 		} else {
-			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, t.Border.Alpha(gridAlpha))
+			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, t.Chart.Grid)
 		}
 	}
 }

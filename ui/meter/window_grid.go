@@ -3,6 +3,7 @@ package meter
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 )
 
@@ -19,6 +20,7 @@ type contextWindowCell struct {
 }
 
 func contextWindowMap(c *ui.Context, v ContextSnapshot, items []usageTrackItem) (out [contextWindowCells]contextWindowCell) {
+	tok := theme.TokensFor(c.Theme())
 	free := false
 	for _, item := range items {
 		if item.key.kind == 1 {
@@ -26,7 +28,7 @@ func contextWindowMap(c *ui.Context, v ContextSnapshot, items []usageTrackItem) 
 		}
 	}
 	for i := range out {
-		out[i] = contextWindowCell{usageItemKey{kind: 4}, c.Theme().SurfaceHover}
+		out[i] = contextWindowCell{usageItemKey{kind: 4}, tok.Border.Hairline}
 		if !contextWindowAmountValid(v.Window) || v.Window.Amount <= 0 {
 			continue
 		}
@@ -46,11 +48,11 @@ func contextWindowMap(c *ui.Context, v ContextSnapshot, items []usageTrackItem) 
 			continue
 		}
 		if free {
-			out[i] = contextWindowCell{usageItemKey{kind: 1}, c.Theme().Border.Mix(c.Theme().Surface, .65)}
+			out[i] = contextWindowCell{usageItemKey{kind: 1}, tok.Border.Subtle}
 		}
 		for _, item := range items {
 			if item.key.kind == 3 && at >= v.Window.Amount-item.value {
-				out[i] = contextWindowCell{item.key, c.Theme().TextMuted}
+				out[i] = contextWindowCell{item.key, tok.Text.Tertiary}
 			}
 		}
 	}
@@ -117,6 +119,7 @@ func contextWindowPulse(seconds float64) float32 {
 }
 
 func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced, paused bool) {
+	tok := theme.TokensFor(c.Theme())
 	grid := ui.Box(c).FillWidth().MinWidth(0).AspectRatio(float32(contextWindowColumns) / contextWindowRows)
 	label := i18n.Text(c, "usageContext", nil) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
 	used, limit, known := contextUsageTrackReading(v, items)
@@ -168,7 +171,7 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 		}
 		start += item.value
 	}
-	surface, border, threshold := c.Theme().Surface.Mix(c.Theme().Background, .5), c.Theme().TextMuted, o.Threshold
+	surface, border, threshold := tok.Surface.Subtle, tok.Border.Control, o.Threshold
 	epoch, phase, summary := s.compaction.phaseAt, o.Compaction.Phase, o.Compaction.SummaryCategoryID
 	grid.Draw(func(p *ui.Painter, r ui.Rect) {
 		s.grid = contextWindowLayout(r, p.Scale())
@@ -197,11 +200,11 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 				p.Fill(box, color, 2)
 			}
 			if phase == ContextCompactionRunning && affected[i] && reduced {
-				p.Stroke(box, border.Alpha(.65), 2, 1/p.Scale())
+				p.Stroke(box, border, 2, 1/p.Scale())
 			}
 			if cell.key.kind == 4 {
 				points := [2][2]float32{{box.X + 2, box.Y + 2}, {box.X + box.W - 2, box.Y + box.H - 2}}
-				p.StrokePolyline(points[:], .6, border.Alpha(.4))
+				p.StrokePolyline(points[:], .6, border)
 			}
 		}
 		if contextWindowThreshold(threshold) {

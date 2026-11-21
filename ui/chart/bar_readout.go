@@ -3,6 +3,7 @@ package chart
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func barFloatingReadout(c *ui.Context, area ui.Element, band chart.Span, horizontal bool, state *BarChartState, g *areaChartGeometry, format func(float64) string) bool {
@@ -53,7 +54,7 @@ func barReadout(c *ui.Context, state *BarChartState, g *areaChartGeometry, index
 	s := &state.trend
 	chartReadout(c, s, g, index, format, width, func() {
 		if target, ok := state.targets[s.data.Points[index].ID]; ok {
-			chartReadoutRow(c, c.Theme().Warning, barTargetLabel(c, target), format(target.Value), true, false)
+			chartReadoutRow(c, theme.TokensFor(c.Theme()).Chart.Threshold, barTargetLabel(c, target), format(target.Value), true, false)
 		}
 	})
 }

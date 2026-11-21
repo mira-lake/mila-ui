@@ -52,6 +52,7 @@ func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
 }
 
 func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	geometry := capacityGeometry(o.Size)
 	trackTop := (geometry.lane - geometry.track) / 2
 	radius := capacityTrackRadius(geometry.track)
@@ -76,7 +77,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 	}
 	ink := o.Color
 	if ink == ui.Transparent {
-		ink = c.Theme().Accent
+		ink = tok.Accent.Blue.Mark
 	}
 	share := float32(0)
 	if known {
@@ -86,7 +87,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 	root.Children(func() {
 		track := capacityTrack(c, geometry.track).Absolute().Left(0).Top(trackTop).WidthPercent(100).AccessHidden(true)
 		if known {
-			track.Background(c.Theme().Border).Children(func() {
+			track.Background(tok.Border.Base).Children(func() {
 				fill := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(ink)
 				if reduced {
 					fill.TranslatePercent((share-1)*100, 0)
@@ -94,7 +95,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 					fill.AnimatePose(ui.Pose{XPercent: (share - 1) * 100}, ui.Animation{Duration: 220 * time.Millisecond})
 				}
 				fill.Children(func() {
-					hl := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(c.Theme().Text.Alpha(.12)).IgnoreInput(true)
+					hl := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(ink.Mix(tok.Text.Primary, .12)).IgnoreInput(true)
 					if reduced {
 						hl.Opacity(1 - fade)
 					} else {
@@ -103,7 +104,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 				})
 			})
 		} else {
-			dashed := c.Theme().TextMuted.Alpha(.65)
+			dashed := tok.Border.Control
 			track.Draw(func(p *ui.Painter, r ui.Rect) {
 				p.StrokeDashed(r, dashed, radius, 1)
 			})
@@ -111,7 +112,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 	})
 	if o.Reference != nil && contextFinite(*o.Reference) && contextFinite(o.Capacity) && o.Capacity > 0 && *o.Reference >= 0 && *o.Reference <= o.Capacity {
 		ref := *o.Reference / o.Capacity
-		border, text := c.Theme().Background, c.Theme().Text
+		border, text := tok.Surface.Canvas, tok.Text.Primary
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			capacityReference(p, ui.Rect{X: r.X, Y: r.Y + trackTop, W: r.W, H: geometry.track}, ref, geometry.mark, border, text)
 		})
@@ -137,6 +138,7 @@ type ReadingRowOptions struct {
 // ReadingRow presents one reading without owning data, formatting or updates.
 // Unknown or invalid observations replace ValueText with a dash, preserving zero.
 func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	lw, vw := o.LabelWidth, o.ValueWidth
 	if lw <= 0 {
 		lw = 96
@@ -163,13 +165,13 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	}
 	reduced := o.Bar.ReduceMotion || c.Preferences().ReduceMotion
 	return root.Children(func() {
-		bg := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(theme.SpaceMicro).Background(c.Theme().SurfaceHover.Alpha(.5)).IgnoreInput(true).AccessHidden(true)
+		bg := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(theme.SpaceMicro).Background(tok.Surface.Hover).IgnoreInput(true).AccessHidden(true)
 		if reduced {
 			bg.Opacity(1 - fade)
 		} else {
 			bg.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
 		}
-		ui.Text(c, o.Label).Width(lw).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.Label).FontSize(fontSize).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, o.Label).Width(lw).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.Label).FontSize(fontSize).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Tertiary)
 		// Keep the track visible when the text columns need to truncate.
 		ui.Box(c).Grow(1).Basis(0).MinWidthPercent(8).Children(func() {
 			bar := o.Bar
@@ -186,7 +188,7 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 			ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).SingleLine().Tooltip(text).TextAlign(ui.End).FontSize(fontSize).LineHeight(theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
 		} else {
 			ui.Row(c).Width(vw).MinWidth(0).Shrink(1).Margin(0, 0, 0, theme.SpaceInline).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
-				ui.Text(c, o.ValueLabel).MaxWidth(vw / 2).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.ValueLabel).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, o.ValueLabel).MaxWidth(vw / 2).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.ValueLabel).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Tertiary)
 				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(o.ValueLabel + " " + text).TextAlign(ui.End).FontSize(theme.FontBody).FixedLineHeight(fontSize * theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
 			})
 		}

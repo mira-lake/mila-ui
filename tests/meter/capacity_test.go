@@ -40,19 +40,22 @@ func TestContextRatio(t *testing.T) {
 }
 
 func TestContextRingUsesSharedOccupancyTone(t *testing.T) {
-	for _, used := range []float64{67, 82, 95, 110} {
+	tok := theme.TokensFor(theme.Theme(false))
+	for _, tc := range []struct {
+		used float64
+		mark ui.Color
+	}{{67, tok.Status.Success.Mark}, {82, tok.Status.Warning.Mark}, {95, tok.Status.Danger.Mark}, {110, tok.Status.Danger.Mark}} {
+		used := tc.used
 		v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: true, Amount: used}, Window: meter.ContextAmount{Known: true, Amount: 100}}
-		var color ui.Color
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
-			color = meter.ContextPercentColor(c, v)
 			ui.Column(c).Padding(12).Children(func() { meter.ContextRing(c, v) })
 		}, 80, 60)
 		img, found := tt.Image(), false
 		for y := 0; y < 40; y++ {
 			for x := 0; x < 40; x++ {
 				r, g, b, _ := img.At(x, y).RGBA()
-				found = found || uint8(r>>8) == color.R && uint8(g>>8) == color.G && uint8(b>>8) == color.B
+				found = found || uint8(r>>8) == tc.mark.R && uint8(g>>8) == tc.mark.G && uint8(b>>8) == tc.mark.B
 			}
 		}
 		if !found {
@@ -64,6 +67,7 @@ func TestContextRingUsesSharedOccupancyTone(t *testing.T) {
 func TestContextRingUnknownDiffersFromKnownZero(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		skin := theme.Theme(dark)
+		mark := theme.TokensFor(skin).Status.Neutral.Mark
 		v := meter.ContextSnapshot{Window: meter.ContextAmount{Known: true, Amount: 100}}
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(skin)
@@ -80,7 +84,7 @@ func TestContextRingUnknownDiffersFromKnownZero(t *testing.T) {
 				if inZero != zero.RGBAAt(0, 0) && inUnknown == unknown.RGBAAt(0, 0) {
 					gaps++
 				}
-				if inUnknown.R == skin.TextMuted.R && inUnknown.G == skin.TextMuted.G && inUnknown.B == skin.TextMuted.B {
+				if inUnknown.R == mark.R && inUnknown.G == mark.G && inUnknown.B == mark.B {
 					marks++
 				}
 			}

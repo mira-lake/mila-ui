@@ -11,6 +11,7 @@ import (
 )
 
 func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsageRow, items []usageTrackItem, o ContextWindowOptions, s *contextWindowLocal, hovered, focused *int, reduced bool) {
+	tok := theme.TokensFor(c.Theme())
 	if len(v.Categories) == 0 {
 		active := s.inspection.active(items, *hovered, *focused)
 		s.hasActive = active >= 0
@@ -45,9 +46,9 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 			progress = trigger.Animate("categories-open", target, 200*time.Millisecond)
 		}
 		if trigger.Pressed() {
-			trigger.Background(c.Theme().Text.Alpha(.06))
+			trigger.Background(tok.Action.GhostPressed)
 		} else if trigger.Hovered() {
-			trigger.Background(c.Theme().Text.Alpha(.035))
+			trigger.Background(tok.Action.GhostHover)
 		}
 		trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 		c.Key("list")
@@ -73,12 +74,13 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 				contextWindowCategoryCaption(c, v, rows, items, o, s)
 			})
 			ui.Icon(c, icons.ChevronRight()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
-				TextColor(c.Theme().TextMuted).Rotate(90 * progress).AccessHidden(true)
+				TextColor(tok.Text.Tertiary).Rotate(90 * progress).AccessHidden(true)
 		})
 	})
 }
 
 func contextWindowCategoryCaption(c *ui.Context, v ContextSnapshot, rows []contextUsageRow, items []usageTrackItem, o ContextWindowOptions, s *contextWindowLocal) {
+	tok := theme.TokensFor(c.Theme())
 	label := i18n.Text(c, "windowCellUnknown", nil)
 	if contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
 		label = i18n.Text(c, "windowCell", map[string]any{"amount": contextUsageAmount(ContextAmount{Known: true, Amount: v.Window.Amount / contextWindowCells})})
@@ -99,14 +101,15 @@ func contextWindowCategoryCaption(c *ui.Context, v ContextSnapshot, rows []conte
 			break
 		}
 	}
-	ui.Text(c, label).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+	ui.Text(c, label).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 	if contextWindowThreshold(o.Threshold) {
 		ui.Text(c, i18n.Text(c, "windowThreshold", map[string]any{"percent": strings.TrimSuffix(fmt.Sprintf("%.1f", o.Threshold*100), ".0")})).
-			Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 	}
 }
 
 func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTrackItem, s *contextWindowLocal, hovered, focused *int) {
+	tok := theme.TokensFor(c.Theme())
 	var roots, backgrounds []ui.Element
 	var indices []int
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).FocusGroup(ui.Vertical | ui.Horizontal).Children(func() {
@@ -141,7 +144,7 @@ func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTra
 					}
 				}
 				root.Children(func() {
-					bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(c.Theme().SurfaceHover).AccessHidden(true)
+					bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(tok.Surface.Hover).AccessHidden(true)
 					backgrounds = append(backgrounds, bg)
 					if index < 0 {
 						bg.Opacity(0)
@@ -149,7 +152,7 @@ func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTra
 					ui.Row(c).FillWidth().MinWidth(0).MinHeight(27).Gap(theme.SpaceInline).AlignItems(ui.Center).ZIndex(1).Children(func() {
 						ui.Box(c).Size(7, 7).Radius(2).Background(row.color).Shrink(0)
 						ui.Row(c).Grow(1).MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, row.label).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							ui.Text(c, row.label).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 						})
 						contextUsageNumbers(c, row.value, row.percent)
 					})

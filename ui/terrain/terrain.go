@@ -137,7 +137,7 @@ func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTe
 // Native input capture, shortcuts, buttons, segmented choices and springs remain
 // with MyGo; no WebView, JS engine, timer or host I/O is introduced.
 func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions) ui.Element {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Role(ui.RoleGroup).Label(o.Label).Busy(o.Loading).Disabled(o.Disabled)
 	m := ui.Local(root, "activity-terrain", func() terrainMotion {
 		return terrainMotion{Highlight: -1, Fly: -1, render: terrainSceneCache{Faces: make([]terrainFace, 0, 504)}}
@@ -211,7 +211,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 			}
 			ui.Box(c).Grow(1)
 			seg := ui.SegmentedBase(c, &m.view, 2)
-			seg.Track.Gap(2).Padding(3).Radius(18).Background(t.Surface).Border(1, t.Border.Alpha(.4)).Disabled(unavailable).Label(i18n.Text(c, "terrainView", nil)).OnChange(func() {
+			seg.Track.Gap(2).Padding(3).Radius(18).Background(tok.Surface.Inset).Border(1, tok.Border.Control).Disabled(unavailable).Label(i18n.Text(c, "terrainView", nil)).OnChange(func() {
 				s.TopView = m.view == 1
 				m.setView(s.TopView, narrow)
 			}).Children(func() {
@@ -219,22 +219,22 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 					label := i18n.Text(c, key, nil)
 					item := seg.Segment(i).Padding(6, 12).Radius(15).FontSize(theme.FontBody).Label(label)
 					if m.view == i {
-						item.Background(t.Background).TextColor(t.Text).FontWeight(500)
+						item.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).FontWeight(500)
 					} else {
-						item.TextColor(t.TextMuted)
+						item.TextColor(tok.Text.Tertiary)
 					}
 					item.Children(func() { ui.Text(c, label) })
 				}
 			})
 		})
 		if o.Loading {
-			ui.Text(c, i18n.Text(c, "terrainLoading", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, i18n.Text(c, "terrainLoading", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 		}
 		if o.Error != "" {
-			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Danger)
+			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text)
 		}
 		if s.Revision == 0 {
-			ui.Text(c, i18n.Text(c, "terrainEmpty", nil)).FontSize(theme.FontBody).TextColor(t.TextMuted).Padding(theme.SpaceSection, 0)
+			ui.Text(c, i18n.Text(c, "terrainEmpty", nil)).FontSize(theme.FontBody).TextColor(tok.Text.Tertiary).Padding(theme.SpaceSection, 0)
 			return
 		}
 		wide := o.ShowSummary && width >= 880
@@ -250,21 +250,21 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 			plot.Children(func() {
 				terrainStage(c, s, o, m, narrow, reduced, unavailable, ownerChanged)
 				ui.Row(c).FillWidth().Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, i18n.Text(c, "terrainLess", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, i18n.Text(c, "terrainLess", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 					accent := o.Color
 					if accent.A == 0 {
-						accent = t.Text.Mix(t.Background, .08)
+						accent = tok.Status.Neutral.Mark
 					}
 					for level := 0; level < 5; level++ {
-						ui.Box(c).Size(9, 9).Radius(2).Background(t.Surface.Mix(accent, float32(level)/4))
+						ui.Box(c).Size(9, 9).Radius(2).Background(tok.Surface.Subtle.Mix(accent, float32(level)/4))
 					}
-					ui.Text(c, i18n.Text(c, "terrainMore", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, i18n.Text(c, "terrainMore", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 					ui.Box(c).Grow(1)
 					if s.summary.KnownHours < 168 {
-						ui.Text(c, i18n.Text(c, "terrainCoverage", map[string]any{"count": s.summary.KnownHours})).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+						ui.Text(c, i18n.Text(c, "terrainCoverage", map[string]any{"count": s.summary.KnownHours})).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 					}
 				})
-				ui.Text(c, i18n.Text(c, "terrainHint", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(1.5)
+				ui.Text(c, i18n.Text(c, "terrainHint", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).LineHeight(1.5)
 			})
 			if o.ShowSummary {
 				terrainSummary(c, s, o, m, wide, narrow, reduced, unavailable)
@@ -276,6 +276,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 
 func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, narrow, reduced, unavailable, ownerChanged bool) {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	height := o.Height
 	if height <= 0 || math.IsNaN(float64(height)) || math.IsInf(float64(height), 0) {
 		height = 420
@@ -450,7 +451,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	focused := stage.Focused()
 	annotations := layoutTerrainAnnotations(c, s, o, scene, m.annotationCell(!acceptInput))
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Clip(r, t.Radius, func() { paintTerrain(p, r, s, o, m, annotations, reduced, unavailable) })
+		p.Clip(r, t.Radius, func() { paintTerrain(p, r, s, o, m, annotations, reduced, unavailable, &tok) })
 	})
 	// A native readout needs fresh layout while its cap is rising. Without a
 	// readout the wave remains paint-only; hidden/unfocused stages ask for none.
@@ -470,13 +471,13 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		stage.Children(func() {
 			c.Key("active-day")
 			box := annotations.Day
-			ui.Text(c, s.Days[annotations.Cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).FontSize(theme.FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
+			ui.Text(c, s.Days[annotations.Cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).FontSize(theme.FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).PassThrough()
 			c.Key("active-hour")
 			box = annotations.Hour
-			ui.Text(c, fmt.Sprintf("%02d:00", annotations.Cell%24)).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).TextAlign(ui.Center).FontSize(theme.FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
+			ui.Text(c, fmt.Sprintf("%02d:00", annotations.Cell%24)).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).TextAlign(ui.Center).FontSize(theme.FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).PassThrough()
 			c.Key("hour-readout")
 			box = annotations.Readout
-			readout := ui.Text(c, annotations.label).Role(ui.RoleStatus).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MinWidth(0).MaxLines(2).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.Text).Background(theme.OverlaySurfaceColor(t)).Padding(7, 10).Radius(t.Radius).Border(1, t.Border.Alpha(.6)).PassThrough()
+			readout := ui.Text(c, annotations.label).Role(ui.RoleStatus).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MinWidth(0).MaxLines(2).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary).Background(tok.Surface.Overlay).Padding(7, 10).Radius(t.Radius).Border(1, tok.Border.Floating).PassThrough()
 			if !reduced {
 				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 180 * time.Millisecond}})
 			}
@@ -484,8 +485,8 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	}
 }
 
-func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool) {
-	t := p.Theme()
+func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool, tok *theme.Tokens) {
+	font := p.Theme().Font
 	scene := m.scene(r.W, r.H, p.Now(), reduced)
 	if p.Accelerated() {
 		scene.prepareNative()
@@ -497,34 +498,34 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 	}
 	accent := o.Color
 	if accent.A == 0 {
-		accent = t.Text.Mix(t.Background, .08)
+		accent = tok.Status.Neutral.Mark
 	}
-	base := t.Background.Mix(t.Surface, .4)
+	base := tok.Surface.Subtle
 	p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() {
 		if p.Accelerated() {
-			p.Transform(scene.floor.Then(ui.Translation(0, 4)), 0, 0, func() { p.Fill(terrainLocalRect, t.Text.Alpha(.035), 0) })
+			p.Transform(scene.floor.Then(ui.Translation(0, 4)), 0, 0, func() { p.Fill(terrainLocalRect, tok.Shadow.Subtle.Color, 0) })
 			p.Transform(scene.floor, 0, 0, func() { p.Fill(terrainLocalRect, base, 0) })
 			if activeDay >= 0 {
-				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, t.Focus.Alpha(.1), 0) })
+				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, tok.Accent.Blue.SurfaceHover, 0) })
 				column := terrainPlane(terrainTransform(projection), 4, float32(activeHour)-12, 0, -3.5, 1, 7)
-				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, t.Focus.Alpha(.1), 0) })
+				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, tok.Accent.Blue.SurfaceHover, 0) })
 			}
 		} else {
 			// MyGo's software scan converter is faster for flat polygons than
 			// inverse-mapping every rectangle pixel. Keep the same geometry.
 			floor := terrainFloorPoints(projection, -3.5, 3.5)
 			shadow := terrainPath(floor, 0, 4)
-			p.FillPath(&shadow, t.Text.Alpha(.035))
+			p.FillPath(&shadow, tok.Shadow.Subtle.Color)
 			path := terrainPath(floor, 0, 0)
 			p.FillPath(&path, base)
 			if activeDay >= 0 {
 				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
 				path := terrainPath(row, 0, 0)
-				p.FillPath(&path, t.Focus.Alpha(.1))
+				p.FillPath(&path, tok.Accent.Blue.SurfaceHover)
 				x := float64(activeHour) - 12
 				column := [4]terrainPoint{projection.Point(terrainVec{X: x, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: 3.5}), projection.Point(terrainVec{X: x, Y: 0, Z: 3.5})}
 				path = terrainPath(column, 0, 0)
-				p.FillPath(&path, t.Focus.Alpha(.1))
+				p.FillPath(&path, tok.Accent.Blue.SurfaceHover)
 			}
 		}
 		for faceIndex, face := range scene.Faces {
@@ -534,16 +535,16 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			}
 			fill := base.Mix(accent, .16+value*.84)
 			if value == 0 || !s.known[face.Cell] {
-				fill = t.Surface.Mix(t.Border, .18)
+				fill = tok.Border.Subtle
 			}
 			fill = fill.Mix(base, (1-face.Shade)*.2)
 			selected := s.known[face.Cell] && s.Selected == s.Hours[face.Cell].ID
 			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
 				// Hue distinguishes interaction from the neutral value scale.
-				fill = fill.Mix(t.Focus, .28)
+				fill = fill.Mix(tok.Accent.Blue.Mark, .28)
 			}
 			if selected {
-				fill = fill.Mix(t.Focus, .25)
+				fill = fill.Mix(tok.Selection.Mark, .25)
 			}
 			if unavailable {
 				fill = base.Mix(fill, .4)
@@ -559,9 +560,9 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			if face.Top {
 				if (annotations.Cell == face.Cell || selected) && !unavailable {
 					path := terrainPath(face.Points, 0, 0)
-					outline := t.Text
+					outline := tok.Text.Primary
 					if selected || m.keyboard {
-						outline = t.Focus
+						outline = tok.Focus.Ring
 					}
 					p.StrokePath(&path, 1.4, outline)
 				}
@@ -569,7 +570,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 					var line ui.Path
 					line.MoveTo(face.Points[0].X, face.Points[0].Y)
 					line.LineTo(face.Points[2].X, face.Points[2].Y)
-					p.StrokePath(&line, .7, t.TextMuted.Alpha(.3))
+					p.StrokePath(&line, .7, tok.Border.Control)
 				}
 			}
 		}
@@ -577,7 +578,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 	for _, ticks := range [][]terrainTick{annotations.Days[:], annotations.Hours[:]} {
 		for _, tick := range ticks {
 			if tick.Text != "" {
-				p.RichText(r.X+tick.Box.X, r.Y+tick.Box.Y, 0, ui.Span{Text: tick.Text, Font: t.Font, Size: theme.FontCaption, Color: t.TextMuted})
+				p.RichText(r.X+tick.Box.X, r.Y+tick.Box.Y, 0, ui.Span{Text: tick.Text, Font: font, Size: theme.FontCaption, Color: tok.Text.Tertiary})
 			}
 		}
 	}
@@ -588,11 +589,12 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 
 func terrainSummary(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, wide, narrow, reduced, unavailable bool) {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	stats := ui.Column(c).Gap(16).MinWidth(0)
 	if wide {
-		stats.Width(210).Shrink(0).Padding(8, 0, 0, 20).BorderWidth(0, 0, 0, 1).BorderColor(t.Border.Alpha(.5))
+		stats.Width(210).Shrink(0).Padding(8, 0, 0, 20).BorderWidth(0, 0, 0, 1).BorderColor(tok.Border.Hairline)
 	} else {
-		stats.FillWidth().Padding(16, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.5))
+		stats.FillWidth().Padding(16, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
 	}
 	stats.Children(func() {
 		totalBlock := func() {
@@ -608,12 +610,12 @@ func terrainSummary(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOpt
 				if s.summary.KnownHours == 0 {
 					value = "—"
 				}
-				ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
-				total := ui.Text(c, value).FontSize(26).FontWeight(600).NoWrap().TextColor(t.Text)
+				ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+				total := ui.Text(c, value).FontSize(26).FontWeight(600).NoWrap().TextColor(tok.Text.Primary)
 				if !reduced {
 					total.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 350 * time.Millisecond}})
 				}
-				ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 			})
 		}
 		busiestBlock := func() {
@@ -631,26 +633,26 @@ func terrainSummary(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOpt
 				block.Grow(1)
 			}
 			block.Children(func() {
-				ui.Text(c, i18n.Text(c, "terrainBusiest", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, i18n.Text(c, "terrainBusiest", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 				ui.Text(c, s.Days[busiest]).FontSize(theme.FontBody).FontWeight(500)
-				ui.Text(c, terrainValue(o, s.summary.DayTotals[busiest])+" "+o.Unit).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, terrainValue(o, s.summary.DayTotals[busiest])+" "+o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 			})
 		}
 		peaksBlock := func() {
 			ui.Column(c).FillWidth().MaxWidth(260).MinWidth(0).Gap(4).Children(func() {
-				ui.Text(c, i18n.Text(c, "terrainPeaks", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).Margin(4, 0, 4, 0)
+				ui.Text(c, i18n.Text(c, "terrainPeaks", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Margin(4, 0, 4, 0)
 				if len(s.peaks) == 0 {
-					ui.Text(c, i18n.Text(c, "terrainNoPeak", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, i18n.Text(c, "terrainNoPeak", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 				}
 				for _, hour := range s.peaks {
 					on := m.Fly == hour.Day*24+hour.Hour
 					c.Key(hour.ID)
 					b := ui.ToggleBase(c, &on).FillWidth().Padding(7, 0).Radius(t.Radius).Disabled(unavailable).Label(terrainHourLabel(s, hour.Day*24+hour.Hour, o)).OnClick(func() { m.keyboard = true; m.activate(s, hour.Day*24+hour.Hour, o) })
 					if b.Hovered() || b.Pressed() {
-						b.Background(t.SurfaceHover)
+						b.Background(tok.Surface.Hover)
 					}
 					if on {
-						b.TextColor(t.Focus)
+						b.TextColor(tok.Selection.Text)
 					}
 					b.Children(func() {
 						ui.Row(c).FillWidth().Gap(theme.SpaceInline).Children(func() {

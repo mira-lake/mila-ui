@@ -1,37 +1,39 @@
 package meter_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
-	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestContextWindowPercentBackgroundSharesOccupancyTone(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, opts := range []themeui.AppearanceOptions{
+		{Mode: themeui.AppearanceLight}, {Mode: themeui.AppearanceDark}, {Mode: themeui.AppearanceBlack},
+		{Mode: themeui.AppearanceLight, HighContrast: true}, {Mode: themeui.AppearanceBlack, HighContrast: true},
+	} {
+		a := themeui.NewAppearance(opts)
+		tok := themeui.TokensForAppearance(a)
 		for _, tc := range []struct {
 			used  float64
 			known bool
 			text  string
+			tone  themeui.Tone
 		}{
-			{69.999, true, "70.0%"}, {70, true, "70.0%"},
-			{89.999, true, "90.0%"}, {90, true, "90.0%"},
-			{110, true, "110.0%"}, {0, true, "0.0%"}, {0, false, "—"},
+			{69.999, true, "70.0%", tok.Status.Success}, {70, true, "70.0%", tok.Status.Warning},
+			{89.999, true, "90.0%", tok.Status.Warning}, {90, true, "90.0%", tok.Status.Danger},
+			{110, true, "110.0%", tok.Status.Danger}, {0, true, "0.0%", tok.Status.Success}, {0, false, "—", tok.Status.Neutral},
 		} {
 			v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: tc.known, Amount: tc.used}, Window: meter.ContextAmount{Known: true, Amount: 100}}
 			// Folding places the unknown percent before the compound amount label,
 			// keeping the dash lookup independent of other unknown readouts.
 			open := tc.known
-			var want ui.Color
+			want := themeui.Composite(tc.tone.Surface, tok.Surface.Base)
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(themeui.Theme(dark))
-				alpha := float32(.11)
-				if dark {
-					alpha = .16
-				}
-				want = c.Theme().Surface.Mix(meter.ContextPercentColor(c, v), alpha)
+				c.SetTheme(a.Theme)
 				ui.Column(c).Width(360).Children(func() {
 					meter.ContextWindow(c, v, meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &open}})
 				})
@@ -43,7 +45,7 @@ func TestContextWindowPercentBackgroundSharesOccupancyTone(t *testing.T) {
 			got := tt.Image().RGBAAt(int(bounds.X)+2, int(bounds.Y+bounds.H/2))
 			for i, pair := range [][2]uint8{{got.R, want.R}, {got.G, want.G}, {got.B, want.B}} {
 				if math.Abs(float64(pair[0])-float64(pair[1])) > 1 {
-					t.Fatalf("dark=%v used=%v known=%v channel=%d: background=%v want=%v", dark, tc.used, tc.known, i, got, want)
+					t.Fatalf("appearance=%+v used=%v known=%v channel=%d: background=%v want=%v", opts, tc.used, tc.known, i, got, want)
 				}
 			}
 		}
@@ -53,24 +55,25 @@ func TestContextWindowPercentBackgroundSharesOccupancyTone(t *testing.T) {
 func TestContextPercentBandsAndUnknown(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		theme := themeui.Theme(dark)
+		status := themeui.TokensFor(theme).Status
 		for _, tc := range []struct {
 			used, window float64
 			known        bool
 			format, text string
 			color        ui.Color
 		}{
-			{0, 100, true, "", "0.0%", theme.Success},
-			{69.9, 100, true, "", "69.9%", theme.Success},
-			{70, 100, true, "", "70.0%", theme.Warning},
-			{89.9, 100, true, "", "89.9%", theme.Warning},
-			{90, 100, true, "", "90.0%", theme.Danger},
-			{110, 100, true, "", "110.0%", theme.Danger},
-			{82, 100, true, "≈ 82%", "≈ 82%", theme.Warning},
-			{82, 100, false, "82%", "—", theme.TextMuted},
-			{-1, 100, true, "", "—", theme.TextMuted},
-			{82, 0, true, "", "—", theme.TextMuted},
-			{math.NaN(), 100, true, "", "—", theme.TextMuted},
-			{math.MaxFloat64, .001, true, "", "—", theme.TextMuted},
+			{0, 100, true, "", "0.0%", status.Success.Text},
+			{69.9, 100, true, "", "69.9%", status.Success.Text},
+			{70, 100, true, "", "70.0%", status.Warning.Text},
+			{89.9, 100, true, "", "89.9%", status.Warning.Text},
+			{90, 100, true, "", "90.0%", status.Danger.Text},
+			{110, 100, true, "", "110.0%", status.Danger.Text},
+			{82, 100, true, "≈ 82%", "≈ 82%", status.Warning.Text},
+			{82, 100, false, "82%", "—", status.Neutral.Text},
+			{-1, 100, true, "", "—", status.Neutral.Text},
+			{82, 0, true, "", "—", status.Neutral.Text},
+			{math.NaN(), 100, true, "", "—", status.Neutral.Text},
+			{math.MaxFloat64, .001, true, "", "—", status.Neutral.Text},
 		} {
 			v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: tc.known, Amount: tc.used}, Window: meter.ContextAmount{Known: true, Amount: tc.window}, Percent: tc.format}
 			var color ui.Color

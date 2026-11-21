@@ -54,7 +54,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 	if format == nil {
 		format = func(v float64) string { return fmt.Sprintf("%g", v) }
 	}
-	t := c.Theme()
+	t := theme.TokensFor(c.Theme())
 	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
 	before := s.SelectedID()
 	activated := ""
@@ -67,26 +67,26 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			chartHeader(c, s, o.Label, o.Unit, true, o.Disabled)
 		}
 		if o.Loading {
-			ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
 		}
 		if o.Error != "" {
-			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Danger).Selectable()
+			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Selectable()
 		}
 		if !hasData {
 			if !o.Loading && o.Error == "" {
 				ui.Box(c).FillWidth().Height(o.Height).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
 				})
 			}
 			return
 		}
 		if o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Min >= o.Range.Max || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8) {
-			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Danger).Height(o.Height)
+			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Height(o.Height)
 			return
 		}
 		g := state.barGeometry(o.Mode)
 		if !g.valid || (o.Mode == BarNormalized && len(state.targets) > 0) {
-			ui.Text(c, i18n.Text(c, "barInvalidData", nil)).FontSize(theme.FontCaption).TextColor(t.Danger).Height(o.Height)
+			ui.Text(c, i18n.Text(c, "barInvalidData", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Height(o.Height)
 			return
 		}
 		value, ticks := state.barScale(g, o)
@@ -128,7 +128,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			axis = chart.Axes{Left: categoryTicks, Bottom: labels}
 		}
 		axis.Label = func(side chart.Side, tick chart.Tick) {
-			text := ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.TextMuted.Alpha(.85)).FontFeatures("tnum")
+			text := ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.Chart.Axis).FontFeatures("tnum")
 			if o.Horizontal && side == chart.Left {
 				text.MaxWidth(88).SingleLine()
 			}
@@ -155,28 +155,24 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				if value.Lo < 0 && value.Hi > 0 {
 					if o.Horizontal {
 						x := chart.X(r, value.At(0))
-						p.Line(x, r.Y, x, r.Y+r.H, 1, t.TextMuted.Alpha(.55))
+						p.Line(x, r.Y, x, r.Y+r.H, 1, t.Chart.Baseline)
 					} else {
 						y := chart.Y(r, value.At(0))
-						p.Line(r.X, y, r.X+r.W, y, 1, t.TextMuted.Alpha(.55))
+						p.Line(r.X, y, r.X+r.W, y, 1, t.Chart.Baseline)
 					}
 				}
 				// Subtle hover/focus highlight band behind the inspected category.
 				if selected >= 0 && selected < len(s.data.Points) {
 					cat := band.Band(selected)
 					pad := (cat.Hi - cat.Lo) * .16
-					bandAlpha := float32(.045)
-					if t.Dark {
-						bandAlpha = .065
-					}
 					if o.Horizontal {
 						y0 := chart.Y(r, min(1, 1-cat.Lo+pad))
 						y1 := chart.Y(r, max(0, 1-cat.Hi-pad))
-						p.Fill(ui.Rect{X: r.X, Y: y0, W: r.W, H: max(0, y1-y0)}, t.Text.Alpha(bandAlpha), 6)
+						p.Fill(ui.Rect{X: r.X, Y: y0, W: r.W, H: max(0, y1-y0)}, t.Surface.Hover, 6)
 					} else {
 						x0 := chart.X(r, max(0, cat.Lo-pad))
 						x1 := chart.X(r, min(1, cat.Hi+pad))
-						p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(0, x1-x0), H: r.H}, t.Text.Alpha(bandAlpha), 6)
+						p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(0, x1-x0), H: r.H}, t.Surface.Hover, 6)
 					}
 				}
 			})
@@ -214,14 +210,12 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					if series.Values[i] < 0 && o.NegativeColor != (ui.Color{}) {
 						color = o.NegativeColor
 					}
-					factor := float32(1)
 					if highlighted != "" && highlighted != series.ID {
-						factor *= .22
+						color = color.Mix(t.Surface.Canvas, .78)
 					}
 					if selected >= 0 && selected != i {
-						factor *= .76
+						color = color.Mix(t.Surface.Canvas, .24)
 					}
-					color = color.Alpha(factor)
 					c.Key(struct{ Category, Series string }{p.ID, series.ID})
 					mark := chart.Rect(c, x, y).Background(color).Label(p.Label + ", " + series.Label + ": " + format(series.Values[i]))
 					const barRadius = float32(4)
@@ -273,7 +267,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				} else {
 					mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2.5).Margin(-1.25, 0, 0, 0).Radius(1.25)
 				}
-				mark.Background(t.Warning).Label(barTargetLabel(c, target) + ": " + format(target.Value))
+				mark.Background(t.Chart.Threshold).Label(barTargetLabel(c, target) + ": " + format(target.Value))
 				if !reduceMotion {
 					mark.Transition(ui.ElementTransition{Duration: 280 * time.Millisecond})
 				}
@@ -306,15 +300,15 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			}
 		}
 		if !visible {
-			ui.Text(c, i18n.Text(c, "lineAllHidden", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
+			ui.Text(c, i18n.Text(c, "lineAllHidden", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		} else if !known {
-			ui.Text(c, i18n.Text(c, "lineAllMissing", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
+			ui.Text(c, i18n.Text(c, "lineAllMissing", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		} else if !o.Disabled {
 			help := "lineInspectHelp"
 			if o.Horizontal {
 				help = "barInspectVerticalHelp"
 			}
-			ui.Text(c, i18n.Text(c, help, nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, i18n.Text(c, help, nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
 		}
 	})
 	if before != s.SelectedID() && o.OnInspect != nil {

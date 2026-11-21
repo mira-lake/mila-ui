@@ -45,6 +45,7 @@ func ContextUsage(c *ui.Context, v ContextSnapshot, expanded *bool) ui.Element {
 // details fold. Data and updates belong to the caller. Inspection and disclosure
 // perform no I/O, model request, compression or file read.
 func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	local := ui.Local(panel, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
 	return panel.Children(func() {
@@ -79,11 +80,11 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 					Height: theme.CapacityTrackCompactHeight, Gap: 1, Used: used, Limit: v.Window.Amount, Label: label, Keyboard: true,
 				})
 				if v.CategoriesEstimated {
-					track.Background(c.Theme().Border).Radius(capacityTrackRadius(theme.CapacityTrackCompactHeight))
+					track.Background(tok.Border.Base).Radius(capacityTrackRadius(theme.CapacityTrackCompactHeight))
 				}
 				cells = parts
 			} else {
-				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(c.Theme().Border).Label(i18n.Text(c, "usageUnknown", nil))
+				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(tok.Border.Base).Label(i18n.Text(c, "usageUnknown", nil))
 			}
 			notices.render(c)
 		}}, func() {
@@ -91,7 +92,7 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			marks, backgrounds, indices = contextUsageTable(c, rows, items, &local.inspection, &hovered, &focused)
 			if v.CategoriesEstimated && (v.Remaining.Known || o.Buffer != nil) {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Padding(theme.SpaceInline, 0, 0).Children(func() {
-					ui.Text(c, i18n.Text(c, "usageObservedBudget", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, i18n.Text(c, "usageObservedBudget", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 					contextUsageTable(c, appendContextUsageBudgetRows(c, nil, v, o), nil, &local.inspection, &hovered, &focused)
 				})
 			}
@@ -126,31 +127,34 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 		}
 		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
 		if len(meta) > 0 {
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+			ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Selectable()
 		}
 	})
 }
 
 func (n contextUsageNotices) render(c *ui.Context) {
+	tok := theme.TokensFor(c.Theme())
 	if n.overflow != "" {
-		ui.Text(c, n.overflow).FontSize(theme.FontCaption).TextColor(c.Theme().Danger).Role(ui.RoleStatus)
+		ui.Text(c, n.overflow).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleStatus)
 	}
 	if n.detail != "" {
-		ui.Text(c, n.detail).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+		ui.Text(c, n.detail).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Role(ui.RoleStatus)
 	}
 }
 
 func contextUsageEstimateCaption(c *ui.Context) {
+	tok := theme.TokensFor(c.Theme())
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).Children(func() {
-		ui.Text(c, i18n.Text(c, "usageReadableComposition", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-		ui.Text(c, i18n.Text(c, "usageWindowShare", nil)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, i18n.Text(c, "usageReadableComposition", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+		ui.Text(c, i18n.Text(c, "usageWindowShare", nil)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 	})
 }
 
 func contextUsageInspectionCaption(c *ui.Context, slot ui.Element, label, value string) {
+	tok := theme.TokensFor(c.Theme())
 	slot.Children(func() {
-		ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-		ui.Text(c, value).MinWidth(0).Shrink(1).SingleLine().TextAlign(ui.End).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+		ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+		ui.Text(c, value).MinWidth(0).Shrink(1).SingleLine().TextAlign(ui.End).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
 	})
 }
 
@@ -163,10 +167,11 @@ func contextUsageDim(e ui.Element, dim bool) {
 }
 
 func contextUsageSummary(c *ui.Context, v ContextSnapshot) {
+	tok := theme.TokensFor(c.Theme())
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 		ContextPercent(c, v).Shrink(0).FontSize(theme.FontSection).FontWeight(600)
-		ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-		ui.Text(c, contextUsageAmount(v.Used)+" / "+contextUsageAmount(v.Window)).Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontFeatures("tnum").TextAlign(ui.End).TextColor(c.Theme().TextMuted)
+		ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+		ui.Text(c, contextUsageAmount(v.Used)+" / "+contextUsageAmount(v.Window)).Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 	})
 }
 
@@ -198,11 +203,13 @@ func contextUsagePercent(v, window ContextAmount) string {
 	return fmt.Sprintf("%.1f%%", p)
 }
 func contextUsageNumbers(c *ui.Context, value ContextAmount, percent string) {
-	ui.Text(c, contextUsageAmount(value)).Width(64).MinWidth(0).Shrink(0).FontSize(theme.FontCaption).FontFeatures("tnum").TextAlign(ui.End).TextColor(c.Theme().TextMuted)
+	tok := theme.TokensFor(c.Theme())
+	ui.Text(c, contextUsageAmount(value)).Width(64).MinWidth(0).Shrink(0).FontSize(theme.FontCaption).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 	ui.Text(c, percent).Width(50).MinWidth(0).Shrink(0).FontSize(theme.FontCaption).FontFeatures("tnum").TextAlign(ui.End)
 }
 
 func contextUsageTable(c *ui.Context, rows []contextUsageRow, items []usageTrackItem, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element, []int) {
+	tok := theme.TokensFor(c.Theme())
 	var marks, backgrounds []ui.Element
 	var indices []int
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).FocusGroup(ui.Vertical | ui.Horizontal).Children(func() {
@@ -230,7 +237,7 @@ func contextUsageTable(c *ui.Context, rows []contextUsageRow, items []usageTrack
 				root = ui.Row(c)
 			}
 			root.FillWidth().MinWidth(0).Children(func() {
-				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(c.Theme().SurfaceHover).AccessHidden(true)
+				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(tok.Surface.Hover).AccessHidden(true)
 				backgrounds = append(backgrounds, bg)
 				if index < 0 {
 					bg.Opacity(0)
@@ -239,12 +246,12 @@ func contextUsageTable(c *ui.Context, rows []contextUsageRow, items []usageTrack
 					mark := ui.Box(c).Size(7, 7).Radius(2).Shrink(0)
 					marks = append(marks, mark)
 					if row.key.kind == 3 {
-						surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
+						surface := tok.Surface.Subtle
 						mark.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, row.color, surface, 2) })
 					} else {
 						mark.Background(row.color)
 					}
-					ui.Text(c, row.label).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, row.label).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 					contextUsageNumbers(c, row.value, row.percent)
 				})
 			})

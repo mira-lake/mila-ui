@@ -54,7 +54,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 	if format == nil {
 		format = lineFormatValue
 	}
-	t := c.Theme()
+	t := theme.TokensFor(c.Theme())
 	before := s.SelectedID()
 	activated := ""
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled).Children(func() {
@@ -66,19 +66,19 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			chartHeader(c, s, o.Label, o.Unit, true, o.Disabled)
 		}
 		if o.Loading {
-			ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
 		}
 		if o.Error != "" {
-			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Danger).Selectable()
+			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Selectable()
 		}
 		if o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Max <= o.Range.Min || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8) {
-			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Danger)
+			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text)
 			return
 		}
 		if !hasData {
 			if !o.Loading && o.Error == "" {
 				ui.Box(c).FillWidth().Height(o.Height).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
 				})
 			}
 			return
@@ -92,7 +92,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		} else {
 			areaGeometry = s.areaGeometry(areaOptions.Mode)
 			if !areaGeometry.valid {
-				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).FontSize(theme.FontCaption).TextColor(t.Danger).Height(o.Height)
+				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Height(o.Height)
 				return
 			}
 			y, ticks = areaGeometry.scale(s, *areaOptions)
@@ -100,7 +100,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		footer, hasMarks := trendFooter(s, areaOptions)
 		xTicks := lineXTicks(s.data.Points, xs)
 		label := func(_ chart.Side, tick chart.Tick) {
-			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.TextMuted.Alpha(.85)).FontFeatures("tnum")
+			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.Chart.Axis).FontFeatures("tnum")
 		}
 		if o.Description == "" && !o.Disabled {
 			o.Description = i18n.Text(c, "lineInspectHelp", nil)
@@ -121,7 +121,11 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			reduced := o.ReduceMotion || c.Preferences().ReduceMotion || (areaOptions == nil && !hasMarks)
 			paint.prepare(c.Now(), s, xs, y, reduced, areaGeometry)
 			for k, series := range s.data.Series {
-				paint.series[k].color, paint.series[k].hidden = s.lineColor(t, series), s.hidden[series.ID]
+				v := &paint.series[k]
+				v.color, v.hidden = s.lineColor(t, series), s.hidden[series.ID]
+				if areaOptions != nil || s.selected >= 0 {
+					v.tone = chartDataTone(t, v.color)
+				}
 			}
 			selected := s.selected
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -133,10 +137,10 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 						}
 						color := threshold.Color
 						if color == (ui.Color{}) {
-							color = t.Warning
+							color = t.Chart.Threshold
 						}
 						yy := chart.Y(r, y.At(threshold.Value))
-						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, color.Alpha(.8))
+						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, color)
 					}
 					paint.draw(p, r, o, areaOptions, highlighted, selected, reduced, t)
 				})
@@ -148,7 +152,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 				}
 				color := threshold.Color
 				if color == (ui.Color{}) {
-					color = t.Warning
+					color = t.Status.Warning.Text
 				}
 				c.Key(fmt.Sprintf("threshold-%d", i))
 				chart.Anchor(c, .99, y.At(threshold.Value), ui.End, ui.End, func() {
@@ -158,8 +162,8 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 						FontWeight(500).
 						FontFeatures("tnum").
 						TextColor(color).
-						Background(theme.OverlaySurfaceColor(t).Alpha(.92)).
-						Border(1, color.Alpha(.35)).
+						Background(t.Surface.Overlay).
+						Border(1, t.Border.Floating).
 						Radius(4).
 						Padding(2, 6)
 				}).IgnoreInput(true)
@@ -188,7 +192,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			if showKeys && footer != "lineInspectHelp" {
 				message += " " + i18n.Text(c, "lineInspectHelp", nil)
 			}
-			ui.Text(c, message).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
+			ui.Text(c, message).FontSize(theme.FontCaption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		}
 	})
 	if before != s.SelectedID() && o.OnInspect != nil {
@@ -226,7 +230,7 @@ func lineFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
 func lineFormatValue(v float64) string { return fmt.Sprintf("%g", v) }
 
-func (s *LineChartState) lineColor(t *ui.Theme, series LineChartSeries) ui.Color {
+func (s *LineChartState) lineColor(t theme.Tokens, series LineChartSeries) ui.Color {
 	if series.Color != (ui.Color{}) {
 		return series.Color
 	}

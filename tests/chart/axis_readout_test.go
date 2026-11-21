@@ -13,9 +13,16 @@ import (
 )
 
 func TestLineChartReadoutSurface(t *testing.T) {
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		t.Run(string(mode), func(t *testing.T) {
-			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight, HighContrast: true}, {Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			a := theme.NewAppearance(opts)
+			tok := theme.TokensForAppearance(a)
+			if ratio := theme.ContrastRatio(tok.Chart.Axis, tok.Surface.Canvas); ratio < theme.ContrastNormalText {
+				t.Fatalf("axis contrast = %.2f", ratio)
+			}
 			var s chart.LineChartState
 			if err := s.Replace(lineData()); err != nil {
 				t.Fatal(err)
@@ -33,17 +40,17 @@ func TestLineChartReadoutSurface(t *testing.T) {
 			// Read left from the label through the swatch, padding and perimeter.
 			img := tt.Image()
 			y := int(v.Y + v.H/2)
-			bg, edge := theme.OverlaySurfaceColor(a.Theme), theme.FloatingBorderColor(a.Theme)
+			bg, edge := tok.Surface.Overlay, tok.Border.Floating
 			background := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
 			foundFill := img.RGBAAt(int(v.X)-4, y) == background
 			foundEdge := false
 			for x := int(v.X) - 1; x > int(v.X)-35; x-- {
 				p := img.RGBAAt(x, y)
-				if mode == theme.AppearanceBlack && p == (color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}) && img.RGBAAt(x+2, y) == background {
+				if opts.Mode == theme.AppearanceBlack && p == (color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}) && img.RGBAAt(x+2, y) == background {
 					foundEdge = true
 				}
 			}
-			if !foundFill || (mode == theme.AppearanceBlack && !foundEdge) {
+			if !foundFill || (opts.Mode == theme.AppearanceBlack && !foundEdge) {
 				t.Fatalf("readout at %v: theme fill %v present=%t, perimeter %v present=%t", v, bg, foundFill, edge, foundEdge)
 			}
 		})

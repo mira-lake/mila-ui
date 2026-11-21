@@ -37,7 +37,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 	if format == nil {
 		format = func(v float64) string { return fmt.Sprintf("%g", v) }
 	}
-	t := c.Theme()
+	t := theme.TokensFor(c.Theme())
 	before, activated := s.inspected, ""
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled).Children(func() {
 		hasData := len(s.legend.data.Series) > 0
@@ -48,15 +48,15 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 			chartHeader(c, &s.legend, o.Label, o.Unit, true, o.Disabled)
 		}
 		if o.Loading {
-			ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
 		}
 		if o.Error != "" {
-			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Danger).Selectable()
+			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Selectable()
 		}
 		if !hasData {
 			if !o.Loading && o.Error == "" {
 				ui.Box(c).FillWidth().Height(o.Height).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
 				})
 			}
 			return
@@ -100,7 +100,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 			q := motion.progress(p.Now())
 			paths := motion.sectorPaths(q, r, innerRatio)
 			if status != "" {
-				p.FillPath(pieSector(r, innerRatio, 0, chart.Slice{End: 2 * math.Pi}), t.Border.Alpha(.35))
+				p.FillPath(pieSector(r, innerRatio, 0, chart.Slice{End: 2 * math.Pi}), t.Chart.Grid)
 				return
 			}
 			for i := range paths {
@@ -109,9 +109,9 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				isSelected := selected == g.ids[i]
 				if highlight != "" && !active {
 					if isSelected {
-						color = color.Alpha(.85)
+						color = color.Mix(t.Surface.Canvas, .15)
 					} else {
-						color = color.Alpha(.48)
+						color = color.Mix(t.Surface.Canvas, .52)
 					}
 				}
 				if motion.enter && q < 1 {
@@ -120,7 +120,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				drawPath := paths[i].paintPath(r, innerRatio, active || isSelected)
 				p.FillPath(drawPath, color)
 				if isSelected {
-					p.StrokePath(drawPath, 1.75, t.Text.Alpha(.9))
+					p.StrokePath(drawPath, 1.75, t.Text.Primary)
 				}
 			}
 			if q < 1 {
@@ -139,10 +139,10 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				}
 				chart.Anchor(c, .5, .5, ui.Center, ui.Center, func() {
 					ui.Column(c).Width(120).AlignItems(ui.Center).Gap(2).Children(func() {
-						ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine().MaxWidth(120)
-						ui.Text(c, value).FontSize(26).FontWeight(700).TextColor(t.Text).FontFeatures("tnum").SingleLine().MaxWidth(120)
+						ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(t.Text.Secondary).SingleLine().MaxWidth(120)
+						ui.Text(c, value).FontSize(26).FontWeight(700).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().MaxWidth(120)
 						if o.Unit != "" {
-							ui.Text(c, o.Unit).FontSize(11).TextColor(t.TextMuted.Alpha(.85))
+							ui.Text(c, o.Unit).FontSize(11).TextColor(t.Text.Tertiary)
 						}
 					})
 				}).IgnoreInput(true)
@@ -161,10 +161,10 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 			pieReadoutStrip(c, s, g, status, format, o.Unit)
 		}
 		if status != "" && s.inspected != "" {
-			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(t.TextMuted).AlignSelf(ui.Center)
+			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		}
 		if o.Description != "" {
-			ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
 		}
 	})
 	if o.OnInspect != nil && before != s.inspected {
@@ -177,7 +177,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 }
 
 func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, status string, format func(float64) string, unit string) {
-	t := c.Theme()
+	t := theme.TokensFor(c.Theme())
 	ui.Row(c).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(8).MinHeight(26).Children(func() {
 		if s.inspected != "" {
 			for _, item := range s.legend.data.Series {
@@ -196,29 +196,30 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, statu
 					}
 				}
 				ui.Box(c).Width(8).Height(8).Radius(4).Background(color)
-				ui.Text(c, item.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.Text.Alpha(.85))
-				ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).FontFeatures("tnum")
+				ui.Text(c, item.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.Text.Primary)
+				ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
+				tone := theme.ToneFromSeed(color, t.Mode, t.HighContrast)
 				ui.Text(c, share).
 					FontSize(11).
 					FontWeight(600).
 					FontFeatures("tnum").
-					TextColor(color).
-					Background(color.Alpha(.15)).
+					TextColor(tone.Text).
+					Background(tone.Surface).
 					Radius(999).
 					Padding(2, 7)
 				return
 			}
 		}
 		if status != "" {
-			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
 			return
 		}
 		totalText := format(g.total)
 		if unit != "" {
 			totalText += " " + unit
 		}
-		ui.Text(c, i18n.Text(c, "pieTotal", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
-		ui.Text(c, totalText).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).FontFeatures("tnum")
+		ui.Text(c, i18n.Text(c, "pieTotal", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
+		ui.Text(c, totalText).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
 	})
 }
 

@@ -15,6 +15,7 @@ type linePaintPoint struct {
 }
 type linePaintSeries struct {
 	color                       ui.Color
+	tone                        theme.Tone
 	hidden                      bool
 	id                          string
 	from, to                    []linePaintPoint
@@ -124,7 +125,7 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 	}
 }
 
-func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, reduced bool, t *ui.Theme) {
+func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, reduced bool, t theme.Tokens) {
 	q := m.progress(p.Now())
 	if reduced {
 		q = 1
@@ -176,18 +177,17 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				if v.hidden {
 					continue
 				}
-				factor := float32(1)
-				if highlight != "" && highlight != v.id {
-					factor = .22
-				}
+				dimmed := highlight != "" && highlight != v.id
 				if area.Gradient {
-					fromAlpha, toAlpha := float32(.34), float32(.02)
+					from, to := v.tone.SurfacePressed, v.tone.Surface
 					if area.Mode != AreaOverlay {
-						fromAlpha, toAlpha = .52, .20
+						from, to = v.tone.SurfacePressed, v.tone.SurfaceHover
 					}
-					from, to := v.color.Alpha(fromAlpha*factor), v.color.Alpha(toAlpha*factor)
+					if dimmed {
+						from, to = v.tone.Surface, ui.Transparent
+					}
 					if v.gradientTop != 0 || v.gradientBottom != 1 {
-						from, to = from.Mix(to, v.gradientTop), from.Mix(to, v.gradientBottom)
+						from, to = from.MixOklab(to, v.gradientTop), from.MixOklab(to, v.gradientBottom)
 					}
 					p.FillPathGradient(v.fill, ui.LinearGradient{
 						Angle: 180,
@@ -195,17 +195,20 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 						To:    to,
 					})
 				} else {
-					alpha := float32(.16)
+					fill := v.tone.SurfaceHover
 					if area.Mode != AreaOverlay {
-						alpha = .34
+						fill = v.tone.SurfacePressed
 					}
-					p.FillPath(v.fill, v.color.Alpha(alpha*factor))
+					if dimmed {
+						fill = v.tone.Surface
+					}
+					p.FillPath(v.fill, fill)
 				}
 			}
 		}
 		if selected >= 0 && selected < len(m.ids) {
 			x := chart.X(r, m.series[0].to[selected].x)
-			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, t.TextMuted.Alpha(.42))
+			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, t.Chart.Cursor)
 		}
 		for k := range m.series {
 			v := &m.series[k]
@@ -218,7 +221,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				if highlight == v.id {
 					strokeW = 2.6
 				} else {
-					color = color.Alpha(.25)
+					color = color.Mix(t.Surface.Canvas, .75)
 					strokeW = 1.75
 				}
 			}
@@ -237,12 +240,12 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 	}
 }
 
-func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, reduced bool, t *ui.Theme) {
+func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, reduced bool, t theme.Tokens) {
 	q := m.progress(p.Now())
 	if reduced {
 		q = 1
 	}
-	ringColor := theme.OverlaySurfaceColor(t)
+	ringColor := t.Surface.Canvas
 	clip := ui.Rect{X: r.X - 8, Y: r.Y - 8, W: r.W + 16, H: r.H + 16}
 	if m.enter && q < 1 {
 		clip.W = r.W*q + 16
@@ -255,7 +258,7 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOption
 			}
 			color := v.color
 			if highlight != "" && highlight != v.id {
-				color = color.Alpha(.25)
+				color = color.Mix(t.Surface.Canvas, .75)
 			}
 			for i := range v.xs {
 				if math.IsNaN(float64(v.ys[i])) || v.ys[i] < 0 || v.ys[i] > 1 {
@@ -264,7 +267,7 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOption
 				isolated := (i == 0 || math.IsNaN(float64(v.ys[i-1]))) && (i == len(v.ys)-1 || math.IsNaN(float64(v.ys[i+1])))
 				x, y := chart.X(r, v.xs[i]), chart.Y(r, v.ys[i])
 				if i == selected {
-					p.Fill(ui.Rect{X: x - 7, Y: y - 7, W: 14, H: 14}, color.Alpha(.18), 7)
+					p.Fill(ui.Rect{X: x - 7, Y: y - 7, W: 14, H: 14}, v.tone.SurfacePressed, 7)
 					p.Fill(ui.Rect{X: x - 4.5, Y: y - 4.5, W: 9, H: 9}, ringColor, 4.5)
 					p.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, color, 2.75)
 				} else if o.ShowPoints || isolated {

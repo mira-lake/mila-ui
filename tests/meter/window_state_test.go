@@ -192,6 +192,15 @@ func TestContextWindowCategoryAndFileIdentityAcrossReplacement(t *testing.T) {
 	}
 }
 
+func sameCellColor(got color.RGBA, want ui.Color, composited bool) bool {
+	tolerance := 0
+	if composited {
+		tolerance = 1
+	}
+	r, g, b := int(got.R)-int(want.R), int(got.G)-int(want.G), int(got.B)-int(want.B)
+	return got.A == want.A && min(r, g, b) >= -tolerance && max(r, g, b) <= tolerance
+}
+
 func TestContextWindowCellPartitionAndBelowResolutionCategory(t *testing.T) {
 	v := meterui.ContextSnapshot{
 		Used:                 meterui.ContextAmount{Known: true, Amount: 100},
@@ -213,8 +222,8 @@ func TestContextWindowCellPartitionAndBelowResolutionCategory(t *testing.T) {
 	}
 	row := windowGridRow(t, tt, m.Bounds, 1)
 	paint := windowCellSamples(tt, row[0], row[1])
-	th := theme.Theme(false)
-	free := th.Border.Mix(th.Surface, .65)
+	tok := theme.TokensFor(theme.Theme(false))
+	free := theme.Composite(tok.Border.Subtle, tok.Surface.Canvas)
 	for i := 0; i < 180; i++ {
 		want := v.Categories[1].Color
 		if i >= 20 {
@@ -223,7 +232,7 @@ func TestContextWindowCellPartitionAndBelowResolutionCategory(t *testing.T) {
 		if i >= 100 {
 			want = free
 		}
-		if got := paint[i]; got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}) {
+		if got := paint[i]; !sameCellColor(got, want, i >= 100) {
 			t.Fatalf("cell %d painted %v, want %v", i, got, want)
 		}
 	}

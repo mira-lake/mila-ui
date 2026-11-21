@@ -36,15 +36,21 @@ type UsageMeterOptions struct {
 	Layout func(overview, breakdown func())
 }
 
-var usageColors = [...]ui.Color{ui.Hex("#d99072"), ui.Hex("#c6ac67"), ui.Hex("#6b9ed8"), ui.Hex("#67aa91"), ui.Hex("#b09acb"), ui.Hex("#86a5ac"), ui.Hex("#92928b")}
+var defaultUsageAccent = theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Accent
 
 // UsageColor returns the categorical palette shared by tracks and legends.
-// These colors identify categories, not success, warning or error states.
+// Colors come from the Light appearance. A transparent segment color uses
+// the current appearance when rendered by a meter.
 func UsageColor(index int) ui.Color {
+	return usageColor(defaultUsageAccent, index)
+}
+
+func usageColor(accent theme.AccentTokens, index int) ui.Color {
+	colors := [...]ui.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
 	if index < 0 {
 		index = 0
 	}
-	return usageColors[index%len(usageColors)]
+	return colors[index%len(colors)]
 }
 
 func usageNumber(value float64) string {
@@ -94,6 +100,7 @@ func usageSegmentTotal(o UsageMeterOptions) (float64, bool) {
 // Overage uses a total-sized track and a visible limit marker, preserving amounts
 // above 100%. Invalid breakdowns fall back to the total with an explicit notice.
 func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
 	state := ui.Local(root, "usage-inspection", func() usageInspection { return usageInspection{} })
 	return root.Children(func() {
@@ -105,8 +112,8 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		if o.Unknown || !usageValid(o.Used, o.Limit) {
 			overview := func() {
 				label()
-				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(c.Theme().TextMuted)
-				ink := c.Theme().TextMuted.Alpha(.65)
+				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(tok.Text.Tertiary)
+				ink := tok.Border.Control
 				capacityTrack(c, usageTrackHeight).Draw(func(p *ui.Painter, r ui.Rect) {
 					p.StrokeDashed(r, ink, capacityTrackRadius(r.H), 1)
 				})
@@ -120,17 +127,17 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		}
 		ratio := o.Used / o.Limit
 		status := i18n.Text(c, "usageRemaining", map[string]any{"amount": usageQuantity(math.Max(0, o.Limit-o.Used), o.Unit)})
-		tone := c.Theme().TextMuted
+		tone := tok.Text.Tertiary
 		warnAt := o.WarnAt
 		if !contextFinite(warnAt) || warnAt <= 0 || warnAt > 1 {
 			warnAt = .9
 		}
 		if ratio > 1 {
 			status = i18n.Text(c, "usageOver", map[string]any{"amount": usageQuantity(o.Used-o.Limit, o.Unit)})
-			tone = c.Theme().Danger
+			tone = tok.Status.Danger.Text
 		} else if ratio >= warnAt {
 			status = i18n.Text(c, "usageNear", nil)
-			tone = c.Theme().Warning
+			tone = tok.Status.Warning.Text
 		}
 		sum, aligned := usageSegmentTotal(o)
 		comparable := aligned && usageSegmentIDsValid(o.Segments)
@@ -174,7 +181,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 					if aligned {
 						key = "usageUnidentifiedSegments"
 					}
-					ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 				}
 			})
 		}
@@ -197,7 +204,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 					}
 					color := segment.Color
 					if color == ui.Transparent {
-						color = UsageColor(i)
+						color = usageColor(tok.Accent, i)
 					}
 					usageLegend(c, segment.Label, value, color)
 				}
@@ -226,9 +233,10 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 }
 
 func usageLegend(c *ui.Context, label, value string, color ui.Color) {
+	tok := theme.TokensFor(c.Theme())
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 		ui.Box(c).Size(7, 7).Radius(2).Background(color).Shrink(0)
-		ui.Text(c, label).MinWidth(0).Grow(1).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-		ui.Text(c, value).MinWidth(0).MaxWidth(140).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+		ui.Text(c, label).MinWidth(0).Grow(1).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+		ui.Text(c, value).MinWidth(0).MaxWidth(140).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
 	})
 }

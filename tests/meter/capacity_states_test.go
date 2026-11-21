@@ -13,6 +13,8 @@ import (
 
 func TestContextCapacityTrackKnownZeroOverageAndUnknown(t *testing.T) {
 	skin := theme.Theme(false)
+	tok := theme.TokensFor(skin)
+	rail := theme.Composite(tok.Border.Subtle, tok.Surface.Canvas)
 	for _, tc := range []struct {
 		name         string
 		used, window float64
@@ -20,14 +22,14 @@ func TestContextCapacityTrackKnownZeroOverageAndUnknown(t *testing.T) {
 		want         ui.Color
 		notice       string
 	}{
-		{"zero", 0, 100, true, skin.Border, ""},
-		{"normal", 60, 100, true, skin.Success, ""},
-		{"warning", 80, 100, true, skin.Warning, ""},
-		{"full", 100, 100, true, skin.Danger, ""},
-		{"over", 110, 100, true, skin.Danger, "已超过窗口；填充在窗口边界饱和。"},
-		{"missing", 67, 100, false, skin.Border, "占用比例未知"},
-		{"invalid", math.NaN(), 100, true, skin.Border, "占用比例未知"},
-		{"invalid range", 67, 0, true, skin.Border, "占用比例未知"},
+		{"zero", 0, 100, true, rail, ""},
+		{"normal", 60, 100, true, tok.Status.Success.Mark, ""},
+		{"warning", 80, 100, true, tok.Status.Warning.Mark, ""},
+		{"full", 100, 100, true, tok.Status.Danger.Mark, ""},
+		{"over", 110, 100, true, tok.Status.Danger.Mark, "已超过窗口；填充在窗口边界饱和。"},
+		{"missing", 67, 100, false, rail, "占用比例未知"},
+		{"invalid", math.NaN(), 100, true, rail, "占用比例未知"},
+		{"invalid range", 67, 0, true, rail, "占用比例未知"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: tc.known, Amount: tc.used}, Window: meter.ContextAmount{Known: true, Amount: tc.window}}
@@ -36,7 +38,7 @@ func TestContextCapacityTrackKnownZeroOverageAndUnknown(t *testing.T) {
 			tt.Advance(time.Second)
 			img := tt.Image()
 			r, g, b, _ := img.At(50, 4).RGBA()
-			if uint8(r>>8) != tc.want.R || uint8(g>>8) != tc.want.G || uint8(b>>8) != tc.want.B {
+			if math.Abs(float64(int(r>>8)-int(tc.want.R))) > 1 || math.Abs(float64(int(g>>8)-int(tc.want.G))) > 1 || math.Abs(float64(int(b>>8)-int(tc.want.B))) > 1 {
 				t.Fatalf("rail color = (%d,%d,%d), want (%d,%d,%d)", r>>8, g>>8, b>>8, tc.want.R, tc.want.G, tc.want.B)
 			}
 			if tc.notice != "" && !tt.HasText(tc.notice) {
@@ -80,7 +82,7 @@ func TestContextCapacityPopupLocaleTruthToneAndUpdates(t *testing.T) {
 	}
 	found := false
 	img := tt.Image()
-	ink := theme.Theme(false).Danger
+	ink := theme.TokensFor(theme.Theme(false)).Status.Danger.Text
 	for y := int(value.Y); y < int(value.Y+value.H); y++ {
 		for x := int(value.X); x < int(value.X+value.W); x++ {
 			r, g, b, _ := img.At(x, y).RGBA()
@@ -135,6 +137,8 @@ func TestContextCapacityCompositionKeepsSmallAmountsAndSharedColors(t *testing.T
 		{ID: "main", Value: meter.ContextAmount{Known: true, Amount: 40}},
 	}}
 
+	tok := theme.TokensFor(theme.Theme(false))
+	rail := theme.Composite(tok.Border.Subtle, tok.Surface.Canvas)
 	for _, width := range []int{306, 1000} {
 		for _, scale := range []float32{1, 1.25, 2} {
 			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(false)); meter.ContextCapacityTrack(c, v) }, width, 100)
@@ -144,9 +148,9 @@ func TestContextCapacityCompositionKeepsSmallAmountsAndSharedColors(t *testing.T
 			for _, tc := range []struct {
 				x     int
 				color ui.Color
-			}{{int(float32(width) * .1 * scale), meter.UsageColor(1)}, {int(float32(width) * .8 * scale), theme.Theme(false).Border}} {
+			}{{int(float32(width) * .1 * scale), meter.UsageColor(1)}, {int(float32(width) * .8 * scale), rail}} {
 				r, g, b, _ := img.At(tc.x, y).RGBA()
-				if uint8(r>>8) != tc.color.R || uint8(g>>8) != tc.color.G || uint8(b>>8) != tc.color.B {
+				if math.Abs(float64(int(r>>8)-int(tc.color.R))) > 1 || math.Abs(float64(int(g>>8)-int(tc.color.G))) > 1 || math.Abs(float64(int(b>>8)-int(tc.color.B))) > 1 {
 					t.Fatal("category stretched or assigned a different palette")
 				}
 			}
@@ -156,7 +160,7 @@ func TestContextCapacityCompositionKeepsSmallAmountsAndSharedColors(t *testing.T
 			distance := func(c ui.Color) float64 {
 				return math.Abs(float64(int(r>>8)-int(c.R))) + math.Abs(float64(int(g>>8)-int(c.G))) + math.Abs(float64(int(b>>8)-int(c.B)))
 			}
-			if distance(meter.UsageColor(0)) >= distance(theme.Theme(false).Border) {
+			if distance(meter.UsageColor(0)) >= distance(rail) {
 				t.Fatalf("tiny category erased at width%d scale%g", width, scale)
 			}
 		}

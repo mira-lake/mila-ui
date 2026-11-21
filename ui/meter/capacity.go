@@ -202,8 +202,8 @@ type contextCapacityLayoutData struct {
 }
 
 func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacityOptions, ratio float64, known bool) contextCapacityLayoutData {
-	t := c.Theme()
-	tone := contextPercentTone(c, ratio, known)
+	tok := theme.TokensFor(c.Theme())
+	tone := contextPercentTone(tok, ratio, known).Mark
 	counts := contextCategoryIDCounts(v.Categories)
 
 	catRows := make([]contextCapacityCatRow, 0, len(v.Categories))
@@ -213,7 +213,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 
 	for i, cat := range v.Categories {
 		key, addressable := contextCategoryKey(i, cat.ID, counts)
-		color := contextCapacityCategoryColor(i, cat)
+		color := contextCapacityCategoryColor(tok.Accent, i, cat)
 		amt := contextCapacityAmount(cat.Value)
 		share := "—"
 		if cat.Percent != "" && v.Window.Known && contextFinite(v.Window.Amount) && v.Window.Amount > 0 && cat.Value.Known && contextFinite(cat.Value.Amount) && cat.Value.Amount >= 0 {
@@ -335,7 +335,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 				key:         remKey,
 				label:       remLabel,
 				value:       v.Remaining.Amount,
-				color:       t.Border.Alpha(0.65),
+				color:       tok.Border.Subtle,
 				amountLabel: remAmt,
 			})
 		}
@@ -347,7 +347,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 			key:         bufKey,
 			label:       bufLabel,
 			value:       o.Buffer.Amount,
-			color:       t.TextMuted,
+			color:       tok.Text.Tertiary,
 			amountLabel: bufAmt,
 		})
 	}
@@ -368,6 +368,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 // displayed ref; a nil callback disables reading independently of statistics
 // and disclosure.
 func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapacityOptions) ui.Element {
+	tok := theme.TokensFor(c.Theme())
 	v := s.snapshot
 	ratio, known := contextPercentRatio(v)
 	percent := contextPercentText(c, v, ratio, known)
@@ -391,7 +392,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 		b := button.StyleButton(c, ui.ButtonBase(c), style).Bind(&s.anchor).
 			Label(label).HasPopup(ui.PopupDialog).Expanded(s.open)
 		if s.open && !b.IsDisabled() {
-			b.Background(c.Theme().SurfacePressed)
+			b.Background(tok.Surface.Pressed)
 		}
 		if o.Compact && !s.open {
 			tip := label
@@ -427,7 +428,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 }
 
 func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, o ContextCapacityOptions, comp ContextCompaction, local *contextCapacityLocal, ratio float64, known bool) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	read := o.Read
 	inspect := &local.inspection
 	running := comp.Phase == ContextCompactionRunning
@@ -450,18 +451,18 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		ContextPercent(c, v).FontSize(20).FontWeight(600).Shrink(0).SingleLine()
 		switch {
 		case running:
-			ui.Box(c).Padding(1, 6).Radius(99).Background(t.Accent.Alpha(0.14)).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "windowCompacting", nil)).FontSize(10.5).FontWeight(600).TextColor(t.Accent).SingleLine()
+			ui.Box(c).Padding(1, 6).Radius(99).Background(tok.Status.Info.Surface).Shrink(0).Children(func() {
+				ui.Text(c, i18n.Text(c, "windowCompacting", nil)).FontSize(10.5).FontWeight(600).TextColor(tok.Status.Info.Text).SingleLine()
 			})
 		case known && ratio > 1:
-			ui.Box(c).Padding(1, 6).Radius(99).Background(t.Danger.Alpha(0.14)).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "capacityOverBadge", nil)).FontSize(10.5).FontWeight(600).TextColor(t.Danger).SingleLine()
+			ui.Box(c).Padding(1, 6).Radius(99).Background(tok.Status.Danger.Surface).Shrink(0).Children(func() {
+				ui.Text(c, i18n.Text(c, "capacityOverBadge", nil)).FontSize(10.5).FontWeight(600).TextColor(tok.Status.Danger.Text).SingleLine()
 			})
 		}
 		inspectionSlot = ui.Row(c).Width(0).Grow(1).MinWidth(0).Height(16).AlignItems(ui.Center).
 			Gap(4).Clip().IgnoreInput(true)
 		ui.Text(c, ratioText).MinWidth(0).FontSize(11.5).FontFeatures("tnum").
-			TextColor(t.TextMuted).TextAlign(ui.End).SingleLine().Tooltip(ratioText).Selectable()
+			TextColor(tok.Text.Tertiary).TextAlign(ui.End).SingleLine().Tooltip(ratioText).Selectable()
 	})
 
 	// Level 1 · Interactive segmented capacity track.
@@ -469,11 +470,11 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	c.Key("track-wrap")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 		if !known {
-			capacityTrack(c, contextCapacityTrackHeight).Background(t.Border).
+			capacityTrack(c, contextCapacityTrackHeight).Background(tok.Border.Base).
 				Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
-			ui.Text(c, i18n.Text(c, "capacityUnknown", nil)).FontSize(11).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			ui.Text(c, i18n.Text(c, "capacityUnknown", nil)).FontSize(11).TextColor(tok.Text.Tertiary).Role(ui.RoleStatus)
 		} else if len(data.items) == 0 {
-			capacityTrack(c, contextCapacityTrackHeight).Background(t.Border).
+			capacityTrack(c, contextCapacityTrackHeight).Background(tok.Border.Base).
 				Role(ui.RoleMeter).Range(0, data.denominator, 0).Label(meterLabel)
 		} else {
 			trackOpts := usageTrackOptions{
@@ -489,7 +490,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 			}
 			if running {
 				paused := c.WindowHidden() || !c.WindowActive()
-				epoch, surfaceCol, outline := local.compaction.phaseAt, t.Surface, t.Text.Alpha(.55)
+				epoch, surfaceCol, outline := local.compaction.phaseAt, tok.Surface.Base, tok.Border.Strong
 				targets := comp.Targets
 				trackOpts.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {
 					if item.key.kind == 1 || item.key.kind == 3 {
@@ -514,7 +515,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				}
 			}
 			track, parts := usageTrack(c, data.items, data.denominator, inspect, &hovered, &focused, trackOpts)
-			track.Background(t.Border.Alpha(0.65)).Radius(capacityTrackRadius(contextCapacityTrackHeight))
+			track.Background(tok.Border.Subtle).Radius(capacityTrackRadius(contextCapacityTrackHeight))
 			cells = parts
 		}
 	})
@@ -522,7 +523,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	// Level 2 · Expanded breakdown table, optional reserve/remaining budget, and readable actions.
 	if s.expanded && data.hasDetails {
 		c.Key("details-sep")
-		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.65)).AccessHidden(true)
+		ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 
 		c.Key("details")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
@@ -556,7 +557,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				}
 				rowEl.Children(func() {
 					bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).
-						Radius(6).Background(t.SurfaceHover).AccessHidden(true)
+						Radius(6).Background(tok.Surface.Hover).AccessHidden(true)
 					if r.trackIndex < 0 {
 						if clickable && (rowEl.Hovered() || rowEl.Focused()) {
 							bg.Opacity(1)
@@ -571,14 +572,14 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 							rowBackgrounds = append(rowBackgrounds, bg)
 							rowIndices = append(rowIndices, r.trackIndex)
 						}
-						ui.Text(c, r.cat.Name).Grow(1).MinWidth(0).SingleLine().FontSize(12).TextColor(t.Text).AccessHidden(clickable)
+						ui.Text(c, r.cat.Name).Grow(1).MinWidth(0).SingleLine().FontSize(12).TextColor(tok.Text.Primary).AccessHidden(clickable)
 						amtEl := ui.Text(c, r.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
-							FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(t.TextMuted).AccessHidden(clickable)
+							FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary).AccessHidden(clickable)
 						if r.cat.Value.Quality != "" && !strings.Contains(r.amount, r.cat.Value.Quality) {
 							amtEl.Tooltip(r.amount + " · " + r.cat.Value.Quality)
 						}
 						ui.Text(c, r.share).Width(44).MinWidth(0).Shrink(0).SingleLine().
-							FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextAlign(ui.End).TextColor(t.Text).AccessHidden(clickable)
+							FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Primary).AccessHidden(clickable)
 					})
 				})
 			}
@@ -586,7 +587,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 			if data.bufRow != nil || data.remRow != nil {
 				if len(data.catRows) > 0 {
 					c.Key("budget-sep")
-					ui.Box(c).FillWidth().Height(1).Margin(3, 0).Background(t.Border.Alpha(0.5)).AccessHidden(true)
+					ui.Box(c).FillWidth().Height(1).Margin(3, 0).Background(tok.Border.Hairline).AccessHidden(true)
 				}
 				for _, brow := range []*contextCapacityBudgetRow{data.bufRow, data.remRow} {
 					if brow == nil {
@@ -603,29 +604,29 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 					}
 					rowEl.Children(func() {
 						bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).
-							Radius(6).Background(t.SurfaceHover).AccessHidden(true)
+							Radius(6).Background(tok.Surface.Hover).AccessHidden(true)
 						if br.trackIndex < 0 {
 							bg.Opacity(0)
 						}
 						ui.Row(c).FillWidth().MinWidth(0).Padding(2, 6).Gap(7).AlignItems(ui.Center).ZIndex(1).Children(func() {
 							mark := ui.Box(c).Size(7, 7).Radius(2).Shrink(0).AccessHidden(true)
 							if br.isReserve {
-								surf := t.Surface.Mix(t.Background, .5)
-								ink := t.TextMuted
+								surf := tok.Surface.Subtle
+								ink := tok.Text.Tertiary
 								mark.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, ink, surf, 2) })
 							} else {
-								mark.Background(t.Border)
+								mark.Background(tok.Border.Base)
 							}
 							if br.trackIndex >= 0 {
 								rowMarks = append(rowMarks, mark)
 								rowBackgrounds = append(rowBackgrounds, bg)
 								rowIndices = append(rowIndices, br.trackIndex)
 							}
-							ui.Text(c, br.label).Grow(1).MinWidth(0).SingleLine().FontSize(12).TextColor(t.TextMuted)
+							ui.Text(c, br.label).Grow(1).MinWidth(0).SingleLine().FontSize(12).TextColor(tok.Text.Tertiary)
 							ui.Text(c, br.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
-								FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(t.TextMuted)
+								FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 							ui.Text(c, br.share).Width(44).MinWidth(0).Shrink(0).SingleLine().
-								FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(t.TextMuted)
+								FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 						})
 					})
 				}
@@ -633,7 +634,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 
 			if v.Detail != "" {
 				c.Key("detail-note")
-				ui.Text(c, v.Detail).FontSize(11).TextColor(t.TextMuted).Padding(4, 0, 0, 0).Selectable()
+				ui.Text(c, v.Detail).FontSize(11).TextColor(tok.Text.Tertiary).Padding(4, 0, 0, 0).Selectable()
 			}
 		})
 	}
@@ -645,8 +646,8 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		inspectionSlot.Children(func() {
 			dot := ui.Box(c).Size(6, 6).Radius(2).Shrink(0).AccessHidden(true)
 			if item.key.kind == 3 {
-				surf := t.Surface.Mix(t.Background, .5)
-				ink := t.TextMuted
+				surf := tok.Surface.Subtle
+				ink := tok.Text.Tertiary
 				dot.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, ink, surf, 2) })
 			} else {
 				dot.Background(item.color)
@@ -660,7 +661,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				caption += " · " + share
 			}
 			ui.Text(c, caption).MinWidth(0).SingleLine().
-				FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
+				FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
 		})
 	}
 
@@ -681,7 +682,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	canReadFull := read != nil && v.Readable
 	if data.hasDetails || canReadFull || o.OnCompact != nil {
 		c.Key("footer-sep")
-		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.65)).AccessHidden(true)
+		ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 
 		c.Key("footer")
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
@@ -693,24 +694,24 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 						if s.expanded {
 							toggleLabel = i18n.Text(c, "capacityCollapseDetails", nil)
 						}
-						tb := ui.ButtonBase(c).Size(28, 28).Radius(t.Radius).
+						tb := ui.ButtonBase(c).Size(28, 28).Radius(c.Theme().Radius).
 							AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).
 							Label(toggleLabel).Tooltip(toggleLabel).Expanded(s.expanded)
-						fg := t.TextMuted
+						fg := tok.Text.Tertiary
 						switch {
 						case tb.Pressed():
-							tb.Background(t.SurfacePressed)
-							fg = t.Text
+							tb.Background(tok.Surface.Pressed)
+							fg = tok.Text.Primary
 						case s.expanded:
 							if tb.Hovered() || tb.Focused() {
-								tb.Background(t.SurfacePressed.Mix(t.Text, 0.06))
+								tb.Background(tok.Selection.SurfaceHover)
 							} else {
-								tb.Background(t.SurfacePressed)
+								tb.Background(tok.Surface.Pressed)
 							}
-							fg = t.Text
+							fg = tok.Text.Primary
 						case tb.Hovered() || tb.Focused():
-							tb.Background(t.SurfaceHover)
-							fg = t.Text
+							tb.Background(tok.Surface.Hover)
+							fg = tok.Text.Primary
 						}
 						tb.Children(func() {
 							ui.Icon(c, icons.List()).Size(14, 14).TextColor(fg).Shrink(0).AccessHidden(true)
@@ -720,16 +721,16 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 					if canReadFull {
 						c.Key("read-context")
 						readLabel := i18n.Text(c, "capacityRead", nil)
-						rb := ui.ButtonBase(c).Size(28, 28).Radius(t.Radius).
+						rb := ui.ButtonBase(c).Size(28, 28).Radius(c.Theme().Radius).
 							AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).
 							Label(readLabel).Tooltip(readLabel)
-						fg := t.TextMuted
+						fg := tok.Text.Tertiary
 						if rb.Pressed() {
-							rb.Background(t.SurfacePressed)
-							fg = t.Text
+							rb.Background(tok.Surface.Pressed)
+							fg = tok.Text.Primary
 						} else if rb.Hovered() || rb.Focused() {
-							rb.Background(t.SurfaceHover)
-							fg = t.Text
+							rb.Background(tok.Surface.Hover)
+							fg = tok.Text.Primary
 						}
 						rb.Children(func() {
 							ui.Icon(c, icons.Maximize2()).Size(14, 14).TextColor(fg).Shrink(0).AccessHidden(true)
@@ -794,8 +795,8 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 	if known {
 		clamped = min(1, max(0, ratio))
 	}
-	t := c.Theme()
-	base, accent := t.Border, ContextPercentColor(c, v)
+	tok := theme.TokensFor(c.Theme())
+	base, accent := tok.Border.Control, contextPercentTone(tok, ratio, known).Mark
 	reduced := reduceMotion || c.Preferences().ReduceMotion
 	paused := c.WindowHidden() || !c.WindowActive()
 
@@ -848,7 +849,7 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 	strokeColor := rl.fromColor.Mix(accent, colorT)
 	pulseColor := strokeColor
 	if !known {
-		pulseColor = t.Accent
+		pulseColor = tok.Accent.Blue.Mark
 	}
 	settleAt, settleColor := rl.settleAt, rl.settleColor
 
@@ -890,7 +891,7 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 				path.Close().Dash(0, 3, 2)
 				p.StrokePath(&path, 1.5, strokeColor.Alpha(float32(0.45+0.4*pulse)))
 			} else {
-				p.StrokePath(&path, 1.8, base.Alpha(0.75))
+				p.StrokePath(&path, 1.8, base)
 				if displayRatio > 0 {
 					path.Trim(0, min(1, max(0, displayRatio)))
 					p.StrokePath(&path, 2, strokeColor.Alpha(float32(0.30+0.48*pulse)))
@@ -959,7 +960,8 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
 	ratio, known := contextPercentRatio(v)
 	total := v.Window.Amount
-	tone := ContextPercentColor(c, v)
+	tok := theme.TokensFor(c.Theme())
+	tone := contextPercentTone(tok, ratio, known).Mark
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
 		unknown := !v.Window.Known || !contextFinite(total) || total <= 0
 		categories := len(v.Categories) > 0 && v.CategoriesComparable
@@ -967,7 +969,7 @@ func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
 			unknown = true
 		}
 		if unknown {
-			capacityTrack(c, 8).Background(c.Theme().Border).Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
+			capacityTrack(c, 8).Background(tok.Border.Subtle).Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
 		} else if known && ratio > 1 {
 			// This is observed overage, not an invalid category decomposition.
 			status.CompositionTrack(c, total, []status.CompositionPart{{Amount: total, Color: tone}}, "")
@@ -979,7 +981,7 @@ func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
 					if cat.Value.Known {
 						amount = cat.Value.Amount
 					}
-					parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(i, cat)})
+					parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(tok.Accent, i, cat)})
 				}
 			} else {
 				parts = append(parts, status.CompositionPart{Amount: v.Used.Amount, Color: tone})
@@ -993,16 +995,16 @@ func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
 			notice = i18n.Text(c, "capacityOver", nil)
 		}
 		if notice != "" {
-			ui.Text(c, notice).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(notice).Role(ui.RoleStatus)
+			ui.Text(c, notice).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).SingleLine().Tooltip(notice).Role(ui.RoleStatus)
 		}
 	})
 }
 
-func contextCapacityCategoryColor(index int, cat ContextCategory) ui.Color {
+func contextCapacityCategoryColor(accent theme.AccentTokens, index int, cat ContextCategory) ui.Color {
 	if cat.Color != ui.Transparent {
 		return cat.Color
 	}
-	return UsageColor(index)
+	return usageColor(accent, index)
 }
 
 // An unformatted quantity must not acquire the integer precision of token counts.

@@ -98,7 +98,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 	if format == nil {
 		format = func(v float64) string { return fmt.Sprintf("%g", v) }
 	}
-	t := c.Theme()
+	t := theme.TokensFor(c.Theme())
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	var before string
 	activated := ""
@@ -125,6 +125,10 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 	invalidRange := o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Max <= o.Range.Min || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8)
 
 	primaryColor := sparklineColor(t, o)
+	var lineWash ui.Color
+	if o.Kind != SparklineBar {
+		lineWash = chartDataTone(t, primaryColor).SurfacePressed
+	}
 	negColor := o.NegativeColor
 	curve := sparklineNativeCurve(o.Curve)
 
@@ -146,7 +150,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		if invalidRange {
 			s.selected = -1
 			area.Children(func() {
-				ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Danger).SingleLine()
+				ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).SingleLine()
 			})
 			return
 		}
@@ -186,11 +190,11 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		paint.syncCursor(c.Now(), selected, reduced)
 		if len(s.points) == 0 && !o.Inline && plotH >= 32 {
 			area.Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, i18n.Text(c, "sparklineEmpty", nil)).FontSize(11.5).TextColor(t.TextMuted.Alpha(0.74)).SingleLine()
+				ui.Text(c, i18n.Text(c, "sparklineEmpty", nil)).FontSize(11.5).TextColor(t.Text.Muted).SingleLine()
 			})
 		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
-			paint.draw(p, r, o, curve, primaryColor, negColor, selected, hasDiverging, reduced, t)
+			paint.draw(p, r, o, curve, primaryColor, negColor, lineWash, selected, hasDiverging, reduced, t)
 		})
 	}
 
@@ -253,7 +257,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 
 			header.Children(func() {
 				if o.Label != "" {
-					ui.Text(c, o.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, o.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.Text.Secondary).SingleLine()
 				}
 				if showReadout || o.Label != "" || len(s.points) > 0 {
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
@@ -285,7 +289,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 	return root
 }
 
-func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions, format func(float64) string, toneColor ui.Color, reduced, inline bool, t *ui.Theme) {
+func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions, format func(float64) string, toneColor ui.Color, reduced, inline bool, t theme.Tokens) {
 	primaryText, secondaryText, numericVal, isMissing, inspecting := sparklineReadoutStrings(c, s, o, format)
 
 	valSize := float32(21)
@@ -298,9 +302,9 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 	if primaryText != "" {
 		valEl := ui.Text(c, primaryText).Key("sparkline-value").FontSize(valSize).FontWeight(600).FontFeatures("tnum").NoWrap()
 		if isMissing {
-			valEl.TextColor(t.TextMuted)
+			valEl.TextColor(t.Text.Secondary)
 		} else {
-			valEl.TextColor(t.Text)
+			valEl.TextColor(t.Text.Primary)
 		}
 		mem := ui.Local(valEl, "mila.sparkline.num", func() sparklineNumericMemory { return sparklineNumericMemory{} })
 		if !reduced && !math.IsNaN(numericVal) {
@@ -315,7 +319,7 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 	}
 
 	if secondaryText != "" {
-		subColor := t.TextMuted
+		subColor := t.Text.Secondary
 		if !inspecting && o.Tone != SparklineAccent && o.Tone != SparklineNeutral {
 			subColor = toneColor
 		} else if !inspecting && o.Color != (ui.Color{}) {
@@ -679,24 +683,21 @@ func (m *sparklinePaint) geometry(s *SparklineState, o SparklineOptions) ([]floa
 	return xs, y, base, hasDiverging
 }
 
-func sparklineColor(t *ui.Theme, o SparklineOptions) ui.Color {
+func sparklineColor(t theme.Tokens, o SparklineOptions) ui.Color {
 	if o.Color != (ui.Color{}) {
 		return o.Color
 	}
 	switch o.Tone {
 	case SparklineSuccess:
-		return t.Success
+		return t.Chart.Live
 	case SparklineWarning:
-		return t.Warning
+		return t.Chart.Threshold
 	case SparklineDanger:
-		return t.Danger
+		return t.Status.Danger.Mark
 	case SparklineNeutral:
-		return t.TextMuted
+		return t.Chart.Axis
 	default:
-		if t.Dark {
-			return t.Focus
-		}
-		return t.Accent
+		return t.Accent.Blue.Mark
 	}
 }
 
