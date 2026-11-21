@@ -116,7 +116,7 @@ func contextWindowPulse(seconds float64) float32 {
 	return float32(.1 + .6*math.Pow(math.Max(0, math.Sin(seconds*math.Pi*2/1.25)), 2))
 }
 
-func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced bool) {
+func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced, paused bool) {
 	grid := ui.Box(c).FillWidth().MinWidth(0).AspectRatio(float32(contextWindowColumns) / contextWindowRows)
 	label := i18n.Text(c, "usageContext", nil) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
 	used, limit, known := contextUsageTrackReading(v, items)
@@ -169,7 +169,7 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 		start += item.value
 	}
 	surface, border, threshold := c.Theme().Surface.Mix(c.Theme().Background, .5), c.Theme().TextMuted, o.Threshold
-	epoch, phase, summary := s.phaseAt, o.Compaction.Phase, o.Compaction.SummaryCategoryID
+	epoch, phase, summary := s.compaction.phaseAt, o.Compaction.Phase, o.Compaction.SummaryCategoryID
 	grid.Draw(func(p *ui.Painter, r ui.Rect) {
 		s.grid = contextWindowLayout(r, p.Scale())
 		if s.grid.side <= 0 {
@@ -180,7 +180,7 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 			box := s.grid.cell(i)
 			progress := contextWindowCellProgress(i, s.progress)
 			color := s.fromColors[i].Mix(cell.color, progress)
-			if phase == ContextCompactionRunning && affected[i] && !reduced {
+			if phase == ContextCompactionRunning && affected[i] && !reduced && !paused {
 				t := p.Now().Sub(epoch).Seconds() - math.Min(.36, float64(i)/contextWindowCells*.36)
 				color = color.Mix(surface, contextWindowPulse(t))
 				running = true

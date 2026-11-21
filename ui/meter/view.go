@@ -111,6 +111,7 @@ type usageTrackOptions struct {
 	Label, Unit          string
 	Keyboard, WatchWidth bool
 	ReduceMotion         bool
+	Saturate             bool
 	TransitionDuration   time.Duration
 }
 
@@ -217,10 +218,10 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 			// so the track's actionable segments stay in the accessibility tree.
 			c.Key("reading")
 			ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).Height(o.Height).IgnoreInput(true).
-				Role(ui.RoleMeter).Range(0, denominator, o.Used).Label(o.Label)
+				Role(ui.RoleMeter).Range(0, max(denominator, o.Used), o.Used).Label(o.Label)
 		}
 	})
-	if o.Used > o.Limit {
+	if !o.Saturate && o.Used > o.Limit {
 		ink, background, share := c.Theme().Text, c.Theme().Background, o.Limit/denominator
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			capacityReference(p, r, share, capacityMarkHeight(o.Height), background, ink)

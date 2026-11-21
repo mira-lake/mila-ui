@@ -43,10 +43,7 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		if v.CategoriesEstimated && cat.Value.Quality == "" {
 			cat.Value.Quality = "≈"
 		}
-		color := cat.Color
-		if color == ui.Transparent {
-			color = UsageColor(i)
-		}
+		color := contextCapacityCategoryColor(i, cat)
 		percent := "—"
 		if v.CategoriesComparable {
 			percent = contextUsagePercent(cat.Value, v.Window)
@@ -56,7 +53,7 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		}
 		key, addressable := contextCategoryKey(i, cat.ID, counts)
 		rows = append(rows, contextUsageRow{key, cat.Name, cat.Value, color, percent})
-		if !addressable || !cat.Value.Known || !contextFinite(cat.Value.Amount) || cat.Value.Amount < 0 {
+		if !addressable || !contextWindowAmountValid(cat.Value) {
 			comparable = false
 		}
 		sum += cat.Value.Amount
@@ -88,38 +85,44 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		notices.overflow = i18n.Text(c, overKey, nil)
 		return rows, []usageTrackItem{contextTrackItem(usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), v.Used, c.Theme().Accent)}, notices
 	}
-	aligned := comparable && contextFinite(sum) && math.Abs(sum-v.Used.Amount) <= usageRelativeTolerance*v.Used.Amount
+	aligned := comparable && contextUsageMatches(sum, v.Used.Amount)
 	if !aligned {
 		parts = []usageTrackItem{contextTrackItem(usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), v.Used, c.Theme().Accent)}
 		if len(v.Categories) > 0 {
 			notices.detail = i18n.Text(c, mismatchKey, nil)
 		}
 	}
-	buffer := 0.0
-	budgetValid := true
-	if o.Buffer != nil {
-		buffer = o.Buffer.Amount
-		// Use the complete partition's rounding tolerance here too; a strict
-		// comparison rejects .1 used plus .2 reserved in a .3 window.
-		budgetValid = o.Buffer.Known && contextFinite(buffer) && buffer >= 0 && v.Used.Amount+buffer-v.Window.Amount <= usageRelativeTolerance*v.Window.Amount
-		if budgetValid {
-			parts = append(parts, contextTrackItem(usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, c.Theme().TextMuted))
-		}
+	reserveValid, complete := contextUsageBudget(v, o.Buffer)
+	if complete {
+		parts = append(parts, contextTrackItem(usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, c.Theme().Border))
 	}
-	if !budgetValid || !v.Remaining.Known || !contextFinite(v.Remaining.Amount) || v.Remaining.Amount < 0 || math.Abs(v.Used.Amount+buffer+v.Remaining.Amount-v.Window.Amount) > usageRelativeTolerance*v.Window.Amount {
+	if reserveValid && o.Buffer != nil {
+		parts = append(parts, contextTrackItem(usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, c.Theme().TextMuted))
+	}
+	if !complete {
 		if notices.detail != "" {
 			notices.detail += " "
 		}
 		notices.detail += i18n.Text(c, "usageContextBudgetUnknown", nil)
-		return rows, parts, notices
-	}
-	parts = append(parts, contextTrackItem(usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, c.Theme().Border))
-	if o.Buffer != nil {
-		// Complete budgets use the same used / available / reserved order as
-		// the expanded map. Partial budgets still never invent a free amount.
-		parts[len(parts)-2], parts[len(parts)-1] = parts[len(parts)-1], parts[len(parts)-2]
 	}
 	return rows, parts, notices
+}
+
+func contextUsageMatches(sum, observed float64) bool {
+	return contextFinite(sum) && math.Abs(sum-observed) <= usageRelativeTolerance*observed
+}
+
+// The used observation and window must already be valid and within capacity.
+func contextUsageBudget(v ContextSnapshot, reserve *ContextAmount) (reserveValid, complete bool) {
+	total := v.Used.Amount
+	if reserve != nil {
+		total += reserve.Amount
+		// Allow roundoff such as .1 used and .2 reserved in a .3 window.
+		if !contextWindowAmountValid(*reserve) || total-v.Window.Amount > usageRelativeTolerance*v.Window.Amount {
+			return false, false
+		}
+	}
+	return true, contextWindowAmountValid(v.Remaining) && contextUsageMatches(total+v.Remaining.Amount, v.Window.Amount)
 }
 
 func appendContextUsageBudgetRows(c *ui.Context, rows []contextUsageRow, v ContextSnapshot, o ContextUsageOptions) []contextUsageRow {

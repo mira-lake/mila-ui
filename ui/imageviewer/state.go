@@ -1,9 +1,8 @@
 package imageviewer
 
 import (
-	"time"
-
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -55,41 +54,39 @@ const (
 type stageAction uint8
 
 const (
-	actionNone stageAction = iota
-	actionStepIn
+	actionStepIn stageAction = iota
 	actionStepOut
 	actionSetActual
 )
+
+type stageDrag struct {
+	active, moved, onImage bool
+	startX, startY         float32
+	lastX, lastY           float32
+}
 
 // State owns single-image viewer presentation and viewport state for one
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread or inside Window.Update.
 type State struct {
-	paintedOpen bool
-	paintUntil  time.Time
-	open        bool
-	req         Request
-	item        Item
-	mode        zoomMode
-	scale       float32
-	// resolutionScale admits an equivalent display scale outside manual limits.
-	resolutionScale float32
-	panX            float32
-	panY            float32
-	immediate       bool
+	paintedOpen       bool
+	paintedGeneration uint64
+	paintUntil        time.Time
+	open              bool
+	req               Request
+	item              Item
+	mode              zoomMode
+	scale             float32
+	panX              float32
+	panY              float32
+	immediate         bool
 
-	pending       stageAction
+	pending       []stageAction
 	lastFitScale  float32
 	lastEffective float32
 
-	dragActive     bool
-	dragMoved      bool
-	dragOnImage    bool
-	dragStartX     float32
-	dragStartY     float32
-	dragOriginPanX float32
-	dragOriginPanY float32
-	backdropTap    bool
+	drag        stageDrag
+	backdropTap bool
 }
 
 // Open freezes item's occurrence identity, increments the request generation,
@@ -99,12 +96,10 @@ func (s *State) Open(item Item) Request {
 	s.req.Origin = item.Origin
 	s.item = item
 	s.open = true
-	s.resetViewport(false)
+	s.resetViewport()
 	s.lastFitScale = 0
 	s.lastEffective = 0
-	s.dragActive = false
-	s.dragMoved = false
-	s.backdropTap = false
+	s.resetGesture()
 	return s.req
 }
 
@@ -114,10 +109,8 @@ func (s *State) Close() {
 	s.open = false
 	s.req.Generation++
 	s.item = Item{}
-	s.dragActive = false
-	s.dragMoved = false
-	s.backdropTap = false
-	s.pending = actionNone
+	s.resetGesture()
+	s.pending = nil
 }
 
 // Invalidate closes the viewer and rejects pending updates only when the
@@ -143,14 +136,13 @@ func (s *State) Apply(req Request, item Item) bool {
 	if item.Trigger == nil {
 		item.Trigger = s.item.Trigger
 	}
-	if s.mode == zoomFit && (oldW != newW || oldH != newH) {
+	if newW <= 0 || newH <= 0 || s.mode == zoomFit && (oldW != newW || oldH != newH) {
 		// A zoom command before the next layout must use the new fit scale.
 		s.lastFitScale = 0
 	} else if s.mode == zoomCustom && oldW > 0 && newW > 0 && oldW != newW {
 		adjusted := s.scale * (oldW / newW)
 		if finitePositive(adjusted) {
 			s.scale = adjusted
-			s.resolutionScale = adjusted
 		}
 	}
 	s.item = item
@@ -198,7 +190,7 @@ func (s *State) Fit() {
 	if !s.open {
 		return
 	}
-	s.resetViewport(false)
+	s.resetViewport()
 }
 
 // Reset is an alias for Fit, restoring the fitted stage scale and centered pan.
@@ -207,52 +199,55 @@ func (s *State) Reset() { s.Fit() }
 // ActualSize sets zoom to 1:1 (one source pixel or SVG unit per DIP) and
 // centers or clamps the viewport on the next layout pass.
 func (s *State) ActualSize() {
-	if !s.open {
-		return
-	}
-	if s.lastFitScale > 0 {
-		s.setScaleCentered(1)
-		return
-	}
-	s.pending = actionSetActual
+	s.zoom(actionSetActual)
 }
 
 // ZoomIn steps magnification up around the stage center without reversing when
 // the fitted scale lies outside manual limits.
 func (s *State) ZoomIn() {
-	if !s.open {
-		return
-	}
-	if s.lastFitScale > 0 {
-		cur := s.currentScale(s.lastFitScale)
-		s.setScaleCentered(clampZoom(cur*zoomStepFactor, cur))
-		return
-	}
-	s.pending = actionStepIn
+	s.zoom(actionStepIn)
 }
 
 // ZoomOut steps magnification down around the stage center without reversing
 // when the fitted scale lies outside manual limits.
 func (s *State) ZoomOut() {
+	s.zoom(actionStepOut)
+}
+
+func (s *State) zoom(action stageAction) {
 	if !s.open {
 		return
 	}
-	if s.lastFitScale > 0 {
-		cur := s.currentScale(s.lastFitScale)
-		s.setScaleCentered(clampZoom(cur/zoomStepFactor, cur))
+	if s.lastFitScale <= 0 {
+		s.pending = append(s.pending, action)
 		return
 	}
-	s.pending = actionStepOut
+	cur := s.currentScale(s.lastFitScale)
+	next := float32(1)
+	switch action {
+	case actionStepIn:
+		next = clampZoom(cur*zoomStepFactor, cur)
+	case actionStepOut:
+		next = clampZoom(cur/zoomStepFactor, cur)
+	}
+	// Choosing 1:1 is explicit even when the fitted image already has that scale.
+	if next != cur || action == actionSetActual {
+		s.setScale(cur, next, 0, 0, false)
+	}
 }
 
-func (s *State) resetViewport(immediate bool) {
+func (s *State) resetViewport() {
 	s.mode = zoomFit
 	s.scale = 0
-	s.resolutionScale = 0
 	s.panX = 0
 	s.panY = 0
-	s.immediate = immediate
-	s.pending = actionNone
+	s.immediate = false
+	s.pending = nil
+}
+
+func (s *State) resetGesture() {
+	s.drag = stageDrag{}
+	s.backdropTap = false
 }
 
 func (s *State) currentScale(fit float32) float32 {
@@ -265,30 +260,13 @@ func (s *State) currentScale(fit float32) float32 {
 	return 1
 }
 
-func (s *State) setScaleCentered(next float32) {
-	if !finitePositive(next) {
-		return
-	}
-	cur := s.currentScale(s.lastFitScale)
-	if cur > 0 {
-		ratio := next / cur
-		s.panX *= ratio
-		s.panY *= ratio
-	}
+func (s *State) setScale(cur, next, anchorX, anchorY float32, immediate bool) {
+	ratio := next / cur
+	s.panX += (anchorX - s.panX) * (1 - ratio)
+	s.panY += (anchorY - s.panY) * (1 - ratio)
 	s.mode = zoomCustom
 	s.scale = next
-	s.immediate = false
-	s.pending = actionNone
-}
-
-func clampScale(v, fit float32) float32 {
-	lo := minManualScale
-	hi := maxManualScale
-	if finitePositive(fit) {
-		lo = min(lo, fit)
-		hi = max(hi, fit)
-	}
-	return max(lo, min(hi, v))
+	s.immediate = immediate
 }
 
 // A fitted or resolution-preserving scale can lie outside manual limits.

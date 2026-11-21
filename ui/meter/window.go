@@ -87,11 +87,8 @@ type contextWindowLocal struct {
 	progress        float32
 	active          usageItemKey
 	hasActive       bool
-	operationID     string
-	phase           ContextCompactionPhase
-	phaseAt         time.Time
+	compaction      contextCompactionStatus
 	receiptReveal   bool
-	lastReceipt     ContextCompaction
 }
 
 // ContextWindow adds an approximate occupancy map and host-reported compaction
@@ -107,6 +104,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		}
 	})
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	paused := c.WindowHidden() || !c.WindowActive()
 	rows, items, notices := contextUsageDataFor(c, v, o.Usage, "windowMismatch", "windowOver")
 	if o.ReserveLabel != "" {
 		for i := range rows {
@@ -155,15 +153,8 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		s.progress = root.AnimateTo("snapshot", 1, ui.Animation{Duration: 620 * time.Millisecond})
 	}
 	display := contextWindowLerp(s.from, s.target, s.progress)
-	if s.operationID != o.Compaction.ID || s.phase != o.Compaction.Phase {
-		s.operationID = o.Compaction.ID
-		s.phase = o.Compaction.Phase
-		s.phaseAt = c.Now()
+	if s.compaction.observe(c.Now(), o.Compaction) {
 		s.receiptReveal = o.Compaction.Phase == ContextCompactionDone
-	}
-	switch o.Compaction.Phase {
-	case ContextCompactionDone, ContextCompactionFailed, ContextCompactionCancelled:
-		s.lastReceipt = ContextCompaction{Phase: o.Compaction.Phase, Detail: o.Compaction.Detail, Released: o.Compaction.Released}
 	}
 	open := o.Usage.Expanded == nil || *o.Usage.Expanded
 	hovered, focused := -1, -1
@@ -199,7 +190,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			if !open && known {
 				options := usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount, ReduceMotion: reduced}
 				if o.Compaction.Phase == ContextCompactionRunning && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
-					epoch, surface, outline := s.phaseAt, c.Theme().Surface, c.Theme().Text.Alpha(.55)
+					epoch, surface, outline := s.compaction.phaseAt, c.Theme().Surface, c.Theme().Text.Alpha(.55)
 					options.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {
 						amount := contextWindowTarget(item, o.Compaction.Targets)
 						if amount == 0 {
@@ -208,6 +199,9 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 						box.W *= float32(amount / item.value)
 						if reduced {
 							p.Stroke(box, outline, 1, 1/p.Scale())
+							return
+						}
+						if paused {
 							return
 						}
 						p.Fill(box, item.color.Mix(surface, contextWindowPulse(p.Now().Sub(epoch).Seconds())), 0)
@@ -224,7 +218,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			}
 		}}, func() {
 			clearInspection()
-			contextWindowGrid(c, v, o, s, items, &hovered, reduced)
+			contextWindowGrid(c, v, o, s, items, &hovered, reduced, paused)
 			contextWindowCategories(c, v, rows, items, o, s, &hovered, &focused, reduced)
 			if !v.CategoriesEstimated {
 				notices.render(c)
@@ -232,10 +226,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Padding(theme.SpaceInline, 0, 0).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					available := ui.Text(c, i18n.Text(c, "windowAvailable", map[string]any{"amount": contextWindowDisplayed(v.Remaining, display[2], s.progress)})).FontSize(theme.FontCaption).FontFeatures("tnum")
-					if s.lastReceipt.Phase != ContextCompactionIdle {
-						receipt := i18n.Text(c, "windowLastCompaction", map[string]any{"receipt": contextWindowReceiptText(c, s.lastReceipt)})
-						available.Focusable().TabStop(true).Description(receipt).Tooltip(receipt)
-					}
+					s.compaction.describeLastReceipt(c, available)
 					if o.Usage.Buffer != nil {
 						label := o.ReserveLabel
 						if label == "" {
@@ -245,19 +236,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 					}
 				})
 				if o.OnCompact != nil {
-					label := i18n.Text(c, "windowCompact", nil)
-					glyph := icons.Minimize2()
-					if o.Compaction.Phase == ContextCompactionDone {
-						if remaining := s.phaseAt.Add(850 * time.Millisecond).Sub(c.Now()); remaining > 0 {
-							glyph = icons.Check()
-							c.After(remaining)
-						}
-					} else if o.Compaction.Phase == ContextCompactionFailed {
-						glyph = icons.CircleAlert()
-					}
-					if o.Compaction.Phase == ContextCompactionRunning {
-						label = i18n.Text(c, "windowSummarizing", nil)
-					}
+					label, glyph := s.compaction.button(c)
 					button.PixelButton(c, label, button.PixelButtonOptions{SummaryGlyph: true, Icon: glyph, Style: button.ButtonStyle{
 						Variant: button.Neutral, Size: button.Small,
 						Busy: o.Compaction.Phase == ContextCompactionRunning, Disabled: o.CompactDisabled, ReduceMotion: reduced,
@@ -363,6 +342,48 @@ func contextWindowPercent(c *ui.Context, v ContextSnapshot) ui.Element {
 	}
 	return contextPercent(c, v, false).FontSize(theme.FontCaption).Shrink(0).
 		Padding(2, 6).Radius(5).Background(ContextPercentColor(c, v).Alpha(alpha))
+}
+
+type contextCompactionStatus struct {
+	operationID string
+	phase       ContextCompactionPhase
+	phaseAt     time.Time
+	lastReceipt ContextCompaction
+}
+
+func (s *contextCompactionStatus) observe(now time.Time, o ContextCompaction) bool {
+	changed := s.operationID != o.ID || s.phase != o.Phase
+	if changed {
+		s.operationID, s.phase, s.phaseAt = o.ID, o.Phase, now
+	}
+	switch o.Phase {
+	case ContextCompactionDone, ContextCompactionFailed, ContextCompactionCancelled:
+		s.lastReceipt = ContextCompaction{Phase: o.Phase, Detail: o.Detail, Released: o.Released}
+	}
+	return changed
+}
+
+func (s *contextCompactionStatus) describeLastReceipt(c *ui.Context, e ui.Element) {
+	if s.lastReceipt.Phase != ContextCompactionIdle {
+		receipt := i18n.Text(c, "windowLastCompaction", map[string]any{"receipt": contextWindowReceiptText(c, s.lastReceipt)})
+		e.Focusable().TabStop(true).Description(receipt).Tooltip(receipt)
+	}
+}
+
+func (s *contextCompactionStatus) button(c *ui.Context) (string, *ui.SVG) {
+	label, glyph := "windowCompact", icons.Minimize2()
+	switch s.phase {
+	case ContextCompactionRunning:
+		label = "windowSummarizing"
+	case ContextCompactionDone:
+		if remaining := s.phaseAt.Add(850 * time.Millisecond).Sub(c.Now()); remaining > 0 {
+			glyph = icons.Check()
+			c.After(remaining)
+		}
+	case ContextCompactionFailed:
+		glyph = icons.CircleAlert()
+	}
+	return i18n.Text(c, label, nil), glyph
 }
 
 func contextWindowReceiptText(c *ui.Context, o ContextCompaction) string {

@@ -65,7 +65,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 				s.month = monthStart(d)
 				break
 			}
-			d = d.AddDate(0, 0, 1)
+			d = addCivilDays(d, 1)
 		}
 	}
 	s.prepareLabels(c.Locale(), first)
@@ -75,7 +75,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 		months = 2
 	}
 	if o.Mode < CalendarMonth && !s.zoom && !o.Disabled {
-		end := s.month.AddDate(0, months, 0)
+		end := ShiftMonth(s.month, months)
 		visible := func(d time.Time) bool {
 			return dateNumber(d) >= dateNumber(s.month) && dateNumber(d) < dateNumber(end)
 		}
@@ -92,7 +92,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 					}
 					break
 				}
-				d = d.AddDate(0, 0, 1)
+				d = addCivilDays(d, 1)
 			}
 		}
 	}
@@ -113,13 +113,13 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 			o.OnChange(next)
 		}
 	}
-	root := ui.Column(c).Role(ui.RoleTable).MinWidth(0).Gap(theme.SpaceControl).Label(o.Label).Disabled(o.Disabled).Bind(&s.grid)
+	root := ui.Column(c).Role(ui.RoleTable).MinWidth(0).Gap(theme.SpaceControl).Label(o.Label).Disabled(o.Disabled)
 	root.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceSection).Children(func() {
 			for m := range months {
 				c.Key(m)
 				ui.Column(c).Width(280).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-					month := s.month.AddDate(0, m, 0)
+					month := ShiftMonth(s.month, m)
 					calendarHeader(c, s, o, month, m, months, pick)
 					if o.Mode >= CalendarMonth || s.zoom {
 						calendarUnits(c, s, o, month, pick)
@@ -131,13 +131,13 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 							ui.Text(c, names[(int(first)+j)%7]).Width(40).MinWidth(0).Height(28).TextAlign(ui.Center).FontSize(theme.FontCaption).TextColor(theme.Colors(c.Theme().Dark).Secondary).Role(ui.RoleColumnHeader)
 						}
 					})
-					start := month.AddDate(0, 0, -(int(month.Weekday())-int(first)+7)%7)
+					start := addCivilDays(month, -weekOffset(month, first))
 					for row := range 6 {
 						c.Key(row)
 						ui.Row(c).Role(ui.RoleRow).Children(func() {
 							for col := range 7 {
 								slot := m*42 + row*7 + col
-								day := start.AddDate(0, 0, row*7+col)
+								day := addCivilDays(start, row*7+col)
 								c.Key(col)
 								if months == 2 && day.Month() != month.Month() {
 									ui.Box(c).Size(40, 36).MinWidth(0)
@@ -234,7 +234,7 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 			title = fmt.Sprint(month.Year())
 		}
 		if o.Mode == CalendarYear {
-			base := month.Year() / 12 * 12
+			base := yearGridStart(month.Year())
 			title = fmt.Sprintf("%d – %d", base, base+11)
 		}
 		c.Key("heading")
@@ -300,7 +300,7 @@ func calendarCurrentAction(c *ui.Context, s *CalendarState, o CalendarOptions, m
 	if navigate {
 		// The current day is already visible anywhere in the normalized month
 		// pair. Keep a stable, disabled action rather than a no-effect jump.
-		disabled = disabled || !s.zoom && dateNumber(today) >= dateNumber(s.month) && dateNumber(today) < dateNumber(s.month.AddDate(0, months, 0))
+		disabled = disabled || !s.zoom && dateNumber(today) >= dateNumber(s.month) && dateNumber(today) < dateNumber(ShiftMonth(s.month, months))
 	} else {
 		disabled = disabled || o.ReadOnly || !o.Constraints.AllowsRange(dateUnit(today, o.Mode, first))
 	}
@@ -314,12 +314,7 @@ func calendarCurrentAction(c *ui.Context, s *CalendarState, o CalendarOptions, m
 		s.month = monthStart(today)
 		s.zoom = false
 		s.focus = calendarAllows(o, first, today)
-		s.unitCursor = int(today.Month()) - 1
-		if o.Mode == CalendarQuarter {
-			s.unitCursor /= 3
-		} else if o.Mode == CalendarYear {
-			s.unitCursor = today.Year() % 12
-		}
+		s.unitCursor = calendarUnitIndex(today, o.Mode)
 	})
 }
 
@@ -348,7 +343,7 @@ func calendarKeys(b ui.Element, s *CalendarState, day time.Time, o CalendarOptio
 			if tries >= 366 {
 				return
 			}
-			d = d.AddDate(0, 0, direction)
+			d = addCivilDays(d, direction)
 		}
 		s.cursor = civil(d)
 		s.month = monthStart(d)
@@ -358,10 +353,10 @@ func calendarKeys(b ui.Element, s *CalendarState, day time.Time, o CalendarOptio
 		key ui.Key
 		n   int
 	}{{ui.KeyLeft, -1}, {ui.KeyRight, 1}, {ui.KeyUp, -7}, {ui.KeyDown, 7}} {
-		b.OnShortcut(0, k.key, func() { move(day.AddDate(0, 0, k.n)) })
+		b.OnShortcut(0, k.key, func() { move(addCivilDays(day, k.n)) })
 	}
-	b.OnShortcut(0, ui.KeyHome, func() { move(day.AddDate(0, 0, -(int(day.Weekday())-int(first)+7)%7)) })
-	b.OnShortcut(0, ui.KeyEnd, func() { move(day.AddDate(0, 0, 6-(int(day.Weekday())-int(first)+7)%7)) })
+	b.OnShortcut(0, ui.KeyHome, func() { move(addCivilDays(day, -weekOffset(day, first))) })
+	b.OnShortcut(0, ui.KeyEnd, func() { move(addCivilDays(day, 6-weekOffset(day, first))) })
 	b.OnShortcut(0, ui.KeyPageUp, func() { move(ShiftMonth(day, -1)) })
 	b.OnShortcut(0, ui.KeyPageDown, func() { move(ShiftMonth(day, 1)) })
 	b.OnShortcut(ui.Shift, ui.KeyPageUp, func() { move(ShiftMonth(day, -12)) })
@@ -459,7 +454,7 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 						if o.Mode == CalendarYear {
 							years *= 12
 						}
-						s.month = s.month.AddDate(years, 0, 0)
+						s.month = ShiftMonth(s.month, 12*years)
 						s.unitFocus = true
 					})
 				}
@@ -481,10 +476,10 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 
 func calendarUnitDate(month time.Time, n int, mode CalendarMode) time.Time {
 	if mode == CalendarYear {
-		return time.Date(month.Year()/12*12+n, 1, 1, 0, 0, 0, 0, month.Location())
+		return civilDate(yearGridStart(month.Year())+n, time.January, 1, month.Location())
 	}
 	if mode == CalendarQuarter {
 		n *= 3
 	}
-	return time.Date(month.Year(), time.Month(n+1), 1, 0, 0, 0, 0, month.Location())
+	return civilDate(month.Year(), time.Month(n+1), 1, month.Location())
 }

@@ -41,10 +41,7 @@ const flightExitDuration = 210 * time.Millisecond
 
 type viewerPaintKey struct{ state *State }
 type viewerModalKey struct{ state *State }
-
-type flightMatchKey struct {
-	Origin Origin
-}
+type viewerFlightKey uint64
 
 // Thumbnail renders an accessible single-image trigger card that binds a live
 // ui.Handle for continuous open/close flight and opens state on activation.
@@ -176,11 +173,18 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			state.paintUntil = now.Add(flightExitDuration)
 		}
 		if now.Before(state.paintUntil) {
-			overlay.Owner(c, viewerPaintKey{state})
+			overlay.Owner(c, viewerPaintKey{state}).Children(func() {
+				viewerFlightLayer(c, state.paintedGeneration)
+			})
 		}
 		return ui.Element{}
 	}
 	state.paintedOpen = true
+	state.paintedGeneration = state.req.Generation
+	hidden := c.WindowHidden()
+	if hidden {
+		state.resetGesture()
+	}
 
 	w, h := c.Size()
 	if w <= 0 {
@@ -215,7 +219,11 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		Exit:         &ui.Motion{Opacity: 0},
 	}
 
-	hasFooter := (!o.HideCaption && (item.Title != "" || item.Caption != "" || item.Metadata != "")) || item.Loading || item.Error != ""
+	title, caption, metadata := item.Title, item.Caption, item.Metadata
+	if o.HideCaption {
+		title, caption, metadata = "", "", ""
+	}
+	hasFooter := title != "" || caption != "" || metadata != "" || item.Loading || item.Error != ""
 	sidePad := float32(24)
 	if w < 560 {
 		sidePad = 12
@@ -236,37 +244,20 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	hasImage := item.Image != nil && iw > 0 && ih > 0
 
 	fit := fittedScale(iw, ih, stageW, stageH)
-	state.lastFitScale = fit
-
-	if state.pending != actionNone {
-		cur := state.currentScale(fit)
-		switch state.pending {
-		case actionStepIn:
-			state.setScaleCentered(clampZoom(cur*zoomStepFactor, cur))
-		case actionStepOut:
-			state.setScaleCentered(clampZoom(cur/zoomStepFactor, cur))
-		case actionSetActual:
-			state.setScaleCentered(1)
+	state.lastFitScale = 0
+	if hasImage {
+		state.lastFitScale = fit
+		for _, action := range state.pending {
+			state.zoom(action)
 		}
+		state.pending = nil
 	}
 
 	scale := state.currentScale(fit)
-	// Resolution replacement may legitimately carry a scale below the manual
-	// floor (or above its ceiling). Keep that allowance separate from input.
-	if state.mode == zoomCustom && finitePositive(state.resolutionScale) {
-		lo := min(minManualScale, fit, state.resolutionScale)
-		hi := max(maxManualScale, fit, state.resolutionScale)
-		scale = max(lo, min(hi, scale))
-	} else {
-		scale = clampScale(scale, fit)
-	}
-	if state.mode == zoomCustom {
-		state.scale = scale
-	}
 	state.lastEffective = scale
 
-	targetW := max(float32(1), iw*scale)
-	targetH := max(float32(1), ih*scale)
+	targetW := iw * scale
+	targetH := ih * scale
 	state.panX = clampPanAxis(state.panX, targetW, stageW)
 	state.panY = clampPanAxis(state.panY, targetH, stageH)
 
@@ -294,20 +285,14 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			return
 		}
 		next = clampZoom(next, cur)
-		if cur > 0 {
-			relX := px - (stageCX + state.panX)
-			relY := py - (stageCY + state.panY)
-			ratio := next / cur
-			state.panX += relX * (1 - ratio)
-			state.panY += relY * (1 - ratio)
+		if next == cur {
+			return
 		}
+		// Direct wheel and pinch inputs track the device without easing.
+		state.setScale(cur, next, px-stageCX, py-stageCY, relative)
 		nw, nh := width*next, height*next
 		state.panX = clampPanAxis(state.panX, nw, stageW)
 		state.panY = clampPanAxis(state.panY, nh, stageH)
-		state.mode = zoomCustom
-		state.scale = next
-		// Direct wheel and pinch inputs track the device without easing.
-		state.immediate = relative
 	}
 
 	liveTargetSpan := func() (float32, float32, bool) {
@@ -315,15 +300,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		if width <= 0 || height <= 0 {
 			return 0, 0, false
 		}
-		liveFit := fittedScale(width, height, stageW, stageH)
-		cur := state.currentScale(liveFit)
-		if state.mode == zoomCustom && finitePositive(state.resolutionScale) {
-			lo := min(minManualScale, liveFit, state.resolutionScale)
-			hi := max(maxManualScale, liveFit, state.resolutionScale)
-			cur = max(lo, min(hi, cur))
-		} else {
-			cur = clampScale(cur, liveFit)
-		}
+		cur := state.currentScale(fittedScale(width, height, stageW, stageH))
 		tw, th := width*cur, height*cur
 		return tw, th, tw > stageW+0.5 || th > stageH+0.5
 	}
@@ -333,7 +310,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			return
 		}
 		if math.Abs(float64(scale-fit)) > 0.01 || math.Abs(float64(state.panX)) > 1 || math.Abs(float64(state.panY)) > 1 {
-			state.resetViewport(false)
+			state.Fit()
 			return
 		}
 		goal := max(float32(1), fit*2)
@@ -371,7 +348,12 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	shownScale := scale
 	shownPanX, shownPanY := state.panX, state.panY
 
-	// Overlay 2 (middle): Occurrence-keyed flying image stage above scrim and below floating chrome.
+	// Overlay 2 (middle): A flight belongs to one opening. Replacing the
+	// opening drops its whole layer, while a close retains the layer for exit.
+	var flightLayer ui.Element
+	paintLayer.Children(func() {
+		flightLayer = viewerFlightLayer(c, state.paintedGeneration)
+	})
 	if hasImage {
 		var trigRect ui.Rect
 		if item.Trigger != nil {
@@ -379,8 +361,8 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		hasTrigger := trigRect.W > 0 && trigRect.H > 0
 
-		paintLayer.Children(func() {
-			c.Key(flightMatchKey{Origin: item.Origin})
+		flightLayer.Children(func() {
+			c.Key("image")
 			flight := ui.Box(c).Absolute().IgnoreInput(true).AccessHidden(true)
 
 			if reduceMotion || state.immediate {
@@ -405,8 +387,8 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			if shownW > stageW || shownH > stageH {
 				radius = 3
 			}
-			fitW := max(float32(1), iw*fit)
-			fitH := max(float32(1), ih*fit)
+			fitW := iw * fit
+			fitH := ih * fit
 			flight.Left(stageCX-fitW*0.5).Top(stageCY-fitH*0.5).Size(fitW, fitH).Radius(radius).
 				Background(canvasMatte).
 				Border(1, ui.RGBA(255, 255, 255, 0.08)).
@@ -428,7 +410,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				fitCX := fitX + fitW*0.5
 				fitCY := fitY + fitH*0.5
 				enterScale := max(float32(0.04), min(float32(4), min(trigRect.W/fitW, trigRect.H/fitH)))
-				exitScale := max(float32(0.04), min(float32(4), min(trigRect.W/max(1, shownW), trigRect.H/max(1, shownH))))
+				exitScale := max(float32(0.04), min(float32(4), min(trigRect.W/shownW, trigRect.H/shownH)))
 				openSpring := ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0}}
 				flightTrans = ui.ElementTransition{
 					Colors:       true,
@@ -513,16 +495,16 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 	if hasImage {
 		if panel.Shortcut(0, ui.KeyEqual) || panel.Shortcut(ui.Shift, ui.KeyEqual) {
-			zoomAround(stageCX, stageCY, zoomInScale, false)
+			state.ZoomIn()
 		}
 		if panel.Shortcut(0, ui.KeyMinus) {
-			zoomAround(stageCX, stageCY, zoomOutScale, false)
+			state.ZoomOut()
 		}
 		if panel.Shortcut(0, ui.Key0) {
-			state.resetViewport(false)
+			state.Fit()
 		}
 		if panel.Shortcut(0, ui.Key1) {
-			zoomAround(stageCX, stageCY, 1, false)
+			state.ActualSize()
 		}
 		panStep := float32(48)
 		for _, mod := range []ui.Modifiers{0, ui.Shift} {
@@ -557,14 +539,14 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		if state.backdropTap {
 			stage.OnClick(dismiss)
 		}
-		if state.dragActive && canPan {
+		if state.drag.active && canPan {
 			stage.Cursor(ui.CursorGrabbing)
 		} else if canPan {
 			stage.Cursor(ui.CursorGrab)
 		}
 
 		stage.HandleInput(func(ev ui.InputEvent) bool {
-			if !state.open || state.req.Generation != generation {
+			if hidden || !state.open || state.req.Generation != generation {
 				return false
 			}
 			switch ev.Kind {
@@ -575,45 +557,41 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				state.backdropTap = false
 				onImage := hasImage && imgRect.Contains(ev.X, ev.Y)
 				if ev.Clicks >= 2 && onImage {
-					state.dragActive = false
-					state.dragMoved = true
+					state.drag = stageDrag{}
 					togglePointZoom(ev.X, ev.Y)
 					return true
 				}
-				state.dragActive = true
-				state.dragMoved = false
-				state.dragOnImage = onImage
-				state.dragStartX = ev.X
-				state.dragStartY = ev.Y
-				state.dragOriginPanX = state.panX
-				state.dragOriginPanY = state.panY
+				state.drag = stageDrag{
+					active: true, onImage: onImage,
+					startX: ev.X, startY: ev.Y, lastX: ev.X, lastY: ev.Y,
+				}
 				return true
 
 			case ui.InputPointerMove:
-				if !state.dragActive {
+				drag := &state.drag
+				if !drag.active {
 					return false
 				}
-				dx := ev.X - state.dragStartX
-				dy := ev.Y - state.dragStartY
+				dx, dy := ev.X-drag.startX, ev.Y-drag.startY
 				if dx*dx+dy*dy > 16 {
-					state.dragMoved = true
+					drag.moved = true
 				}
 				if tw, th, panable := liveTargetSpan(); panable {
-					state.panX = clampPanAxis(state.dragOriginPanX+dx, tw, stageW)
-					state.panY = clampPanAxis(state.dragOriginPanY+dy, th, stageH)
+					// Another input can zoom or move the image while the button
+					// is held. Apply only this move to the live viewport.
+					state.panX = clampPanAxis(state.panX+(ev.X-drag.lastX), tw, stageW)
+					state.panY = clampPanAxis(state.panY+(ev.Y-drag.lastY), th, stageH)
 					state.immediate = true
 				}
+				drag.lastX, drag.lastY = ev.X, ev.Y
 				return true
 
 			case ui.InputPointerUp:
-				if ev.Button != 0 || !state.dragActive {
+				if ev.Button != 0 || !state.drag.active {
 					return false
 				}
-				moved := state.dragMoved
-				onImage := state.dragOnImage
-				state.dragActive = false
-				state.dragMoved = false
-				state.backdropTap = !ev.Canceled && !moved && !onImage
+				state.backdropTap = !ev.Canceled && !state.drag.moved && !state.drag.onImage
+				state.drag = stageDrag{}
 				return true
 
 			case ui.InputZoom:
@@ -655,16 +633,16 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				}
 				switch ev.Code {
 				case ui.CodeNumpadAdd:
-					zoomAround(stageCX, stageCY, zoomInScale, false)
+					state.ZoomIn()
 					return true
 				case ui.CodeNumpadSubtract:
-					zoomAround(stageCX, stageCY, zoomOutScale, false)
+					state.ZoomOut()
 					return true
 				case ui.CodeNumpad0:
-					state.resetViewport(false)
+					state.Fit()
 					return true
 				case ui.CodeNumpad1:
-					zoomAround(stageCX, stageCY, 1, false)
+					state.ActualSize()
 					return true
 				}
 			}
@@ -750,7 +728,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				Shrink(0).
 				Label(i18n.Text(c, "imageViewerZoomOut", nil)).
 				Children(func() { ui.Icon(c, icons.Must("zoom-out")).Size(15, 15) }).
-				OnClick(func() { zoomAround(stageCX, stageCY, zoomOutScale, false) })
+				OnClick(state.ZoomOut)
 
 			pctText := "—"
 			if hasImage {
@@ -775,7 +753,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				Shrink(0).
 				Label(i18n.Text(c, "imageViewerZoomIn", nil)).
 				Children(func() { ui.Icon(c, icons.Must("zoom-in")).Size(15, 15) }).
-				OnClick(func() { zoomAround(stageCX, stageCY, zoomInScale, false) })
+				OnClick(state.ZoomIn)
 
 			toolbarDivider(c, divMargin)
 
@@ -791,7 +769,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			}).
 				Shrink(0).
 				Label(i18n.Text(c, "imageViewerFitHint", nil)).
-				OnClick(func() { state.resetViewport(false) })
+				OnClick(state.Fit)
 
 			c.Key("zoom-actual")
 			actualVariant := button.Quiet
@@ -805,7 +783,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			}).
 				Shrink(0).
 				Label(i18n.Text(c, "imageViewerActualHint", nil)).
-				OnClick(func() { zoomAround(stageCX, stageCY, 1, false) })
+				OnClick(state.ActualSize)
 		}
 
 		buildClose := func() {
@@ -885,17 +863,17 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				IgnoreInput(true)
 			surface.StyleFloating(c, pill, []*theme.Appearance{o.Appearance})
 			pill.Children(func() {
-				if item.Title != "" || item.Metadata != "" {
+				if title != "" || metadata != "" {
 					ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-						if item.Title != "" {
-							ui.Text(c, item.Title).
+						if title != "" {
+							ui.Text(c, title).
 								FontSize(theme.FontCaption).
 								FontWeight(600).
 								TextColor(t.Text).
 								SingleLine().Ellipsis("…").MinWidth(0)
 						}
-						if item.Metadata != "" {
-							ui.Text(c, item.Metadata).
+						if metadata != "" {
+							ui.Text(c, metadata).
 								Shrink(0).
 								FontSize(theme.FontCaption).
 								FontFeatures("tnum").
@@ -904,7 +882,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 						}
 					})
 				}
-				sub := item.Caption
+				sub := caption
 				if item.Error != "" {
 					sub = item.Error
 				} else if item.Loading && hasImage {
@@ -928,6 +906,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 		}
 	})
+}
+
+func viewerFlightLayer(c *ui.Context, generation uint64) ui.Element {
+	return ui.Box(c.Key(viewerFlightKey(generation))).Absolute().Fill().PassThrough()
 }
 
 func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float32 {

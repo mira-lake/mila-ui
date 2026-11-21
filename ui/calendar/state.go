@@ -53,7 +53,6 @@ type CalendarState struct {
 	zoom                    bool
 	focus                   bool
 	days                    [84]ui.Handle
-	grid                    ui.Handle
 }
 
 // DateFieldState retains a popup's candidate separately from the caller's value.
@@ -69,8 +68,32 @@ func civil(d time.Time) time.Time {
 	if d.IsZero() {
 		return time.Time{}
 	}
-	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location())
+	return civilDate(d.Year(), d.Month(), d.Day(), d.Location())
 }
+
+func civilDate(year int, month time.Month, day int, loc *time.Location) time.Time {
+	target := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	d := time.Date(year, month, day, 0, 0, 0, 0, loc)
+	if sameDate(d, target) {
+		return d
+	}
+	// A clock jump at midnight can make time.Date return the previous
+	// evening. The new zone starts at the first valid time of this day.
+	noon := time.Date(year, month, day, 12, 0, 0, 0, loc)
+	if !sameDate(noon, target) {
+		return d
+	}
+	start, _ := noon.ZoneBounds()
+	if !start.IsZero() && sameDate(start, target) {
+		return start
+	}
+	return noon
+}
+
+func addCivilDays(d time.Time, days int) time.Time {
+	return civilDate(d.Year(), d.Month(), d.Day()+days, d.Location())
+}
+
 func dateNumber(d time.Time) int {
 	if d.IsZero() {
 		return 0
@@ -79,14 +102,18 @@ func dateNumber(d time.Time) int {
 }
 func sameDate(a, b time.Time) bool { return dateNumber(a) == dateNumber(b) }
 func monthStart(d time.Time) time.Time {
-	return time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, d.Location())
+	return civilDate(d.Year(), d.Month(), 1, d.Location())
+}
+
+func daysInMonth(year int, month time.Month) int {
+	return time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
 }
 
 // ShiftMonth shifts d by n calendar months, clamping its day to the target
-// month's last day. The result is midnight in d's location.
+// month's last day. The result is the start of the day in d's location.
 func ShiftMonth(d time.Time, n int) time.Time {
-	last := time.Date(d.Year(), d.Month()+time.Month(n)+1, 0, 0, 0, 0, 0, d.Location())
-	return time.Date(last.Year(), last.Month(), min(d.Day(), last.Day()), 0, 0, 0, 0, d.Location())
+	month := d.Month() + time.Month(n)
+	return civilDate(d.Year(), month, min(d.Day(), daysInMonth(d.Year(), month)), d.Location())
 }
 func dateDays(a, b time.Time) int {
 	// UTC is used only to count civil dates, avoiding DST's 23/25-hour days.
@@ -116,14 +143,14 @@ func (l DateConstraints) AllowsRange(r DateRange) bool {
 		return false
 	}
 	if l.DisabledDate != nil {
-		for d := r.Start; dateNumber(d) <= dateNumber(r.End); {
+		for d := addCivilDays(r.Start, 1); dateNumber(d) < dateNumber(r.End); {
+			if dateNumber(d) <= dateNumber(r.Start) {
+				return false
+			}
 			if l.DisabledDate(d) {
 				return false
 			}
-			if sameDate(d, r.End) {
-				break
-			}
-			next := civil(d.AddDate(0, 0, 1))
+			next := addCivilDays(d, 1)
 			// Some location transitions omit a local day or midnight. Do not
 			// loop forever when time.Date normalizes back to the same date.
 			if dateNumber(next) <= dateNumber(d) {
@@ -138,19 +165,38 @@ func dateUnit(d time.Time, mode CalendarMode, first time.Weekday) DateRange {
 	a, b := civil(d), civil(d)
 	switch mode {
 	case CalendarWeek:
-		a = a.AddDate(0, 0, -(int(a.Weekday())-int(first)+7)%7)
-		b = a.AddDate(0, 0, 6)
+		a = addCivilDays(a, -weekOffset(a, first))
+		b = addCivilDays(a, 6)
 	case CalendarMonth:
 		a = monthStart(a)
-		b = a.AddDate(0, 1, -1)
+		b = civilDate(a.Year(), a.Month()+1, 0, a.Location())
 	case CalendarQuarter:
-		a = time.Date(a.Year(), time.Month((int(a.Month())-1)/3*3+1), 1, 0, 0, 0, 0, a.Location())
-		b = a.AddDate(0, 3, -1)
+		a = civilDate(a.Year(), time.Month((int(a.Month())-1)/3*3+1), 1, a.Location())
+		b = civilDate(a.Year(), a.Month()+3, 0, a.Location())
 	case CalendarYear:
-		a = time.Date(a.Year(), 1, 1, 0, 0, 0, 0, a.Location())
-		b = a.AddDate(1, 0, -1)
+		a = civilDate(a.Year(), time.January, 1, a.Location())
+		b = civilDate(a.Year(), time.December, 31, a.Location())
 	}
 	return DateRange{a, b}
+}
+
+func weekOffset(d time.Time, first time.Weekday) int {
+	return (int(d.Weekday()) - int(first) + 7) % 7
+}
+
+func yearGridStart(year int) int {
+	return year - (year%12+12)%12
+}
+
+func calendarUnitIndex(d time.Time, mode CalendarMode) int {
+	switch mode {
+	case CalendarQuarter:
+		return (int(d.Month()) - 1) / 3
+	case CalendarYear:
+		return d.Year() - yearGridStart(d.Year())
+	default:
+		return int(d.Month()) - 1
+	}
 }
 func chosenDate(v CalendarValue, d time.Time, mode CalendarMode) bool {
 	if mode == CalendarMultiple {
@@ -169,13 +215,7 @@ func (s *CalendarState) sync(v CalendarValue, seed time.Time, mode CalendarMode)
 		s.observed = v.Start
 		s.mode = mode
 		s.zoom = false
-		s.unitCursor = int(d.Month()) - 1
-		if mode == CalendarQuarter {
-			s.unitCursor /= 3
-		}
-		if mode == CalendarYear {
-			s.unitCursor = d.Year() % 12
-		}
+		s.unitCursor = calendarUnitIndex(d, mode)
 	}
 }
 func nextCalendarValue(v CalendarValue, d time.Time, mode CalendarMode, first time.Weekday) CalendarValue {
@@ -221,11 +261,11 @@ func (s *CalendarState) prepareLabels(locale string, first time.Weekday) {
 	}
 	*l = calendarLabels{locale: locale, month: dateNumber(s.month), first: first, week: i18n.Weekdays(locale, i18n.Short, true), months: i18n.Months(locale, i18n.Short, true)}
 	for m := range 2 {
-		month := s.month.AddDate(0, m, 0)
+		month := ShiftMonth(s.month, m)
 		l.titles[m] = i18n.FormatDate(locale, month, i18n.DateOptions{Skeleton: "yMMMM"})
-		start := month.AddDate(0, 0, -(int(month.Weekday())-int(first)+7)%7)
+		start := addCivilDays(month, -weekOffset(month, first))
 		for n := range 42 {
-			d := start.AddDate(0, 0, n)
+			d := addCivilDays(start, n)
 			l.day[m*42+n] = i18n.FormatDate(locale, d, i18n.DateOptions{Skeleton: "yMMMMd"})
 			l.number[m*42+n] = i18n.FormatNumber(locale, d.Day(), i18n.NumberOptions{})
 		}

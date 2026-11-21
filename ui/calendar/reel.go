@@ -109,13 +109,15 @@ type DateReelPickerOptions struct {
 	OnChange func(time.Time)
 }
 
-const maxReelColumns = 6
+const (
+	maxReelColumns        = 6
+	maxReelDateSearchDays = 732
+)
 
 // DateReelState retains uncommitted draft and per-column motion state for one
 // DateReel instance. Give each instance its own state and stable Context key.
 type DateReelState struct {
 	initialized     bool
-	hasObserved     bool
 	observed        time.Time
 	draft           time.Time
 	dragOriginDraft time.Time
@@ -237,41 +239,39 @@ func sameWallMoment(a, b time.Time) bool {
 }
 
 func snapMomentToStep(t time.Time, step int) time.Time {
-	loc := t.Location()
 	totalMin := t.Hour()*60 + t.Minute()
-	snapped := int(math.Round(float64(totalMin)/float64(step))) * step
-	maxSlot := 24*60 - step
-	if snapped > maxSlot {
-		snapped = maxSlot
-	}
-	if snapped < 0 {
-		snapped = 0
-	}
-	return time.Date(t.Year(), t.Month(), t.Day(), snapped/60, snapped%60, 0, 0, loc)
+	snapped := nearestMinuteSlot(totalMin, step, 24*60/step) * step
+	return time.Date(t.Year(), t.Month(), t.Day(), snapped/60, snapped%60, 0, 0, t.Location())
 }
 
-func daysInMonth(year int, month time.Month) int {
-	return time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
+func nearestMinuteSlot(minutes, step, count int) int {
+	return min(count-1, (minutes+step/2)/step)
 }
 
 func reelBounds(today time.Time, layout DateReelLayout, cons DateConstraints) (minDay, maxDay time.Time) {
 	loc := today.Location()
-	base := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, loc)
+	base := civil(today)
 	if layout == DateReelCalendar {
-		minDay = time.Date(base.Year()-100, time.January, 1, 0, 0, 0, 0, loc)
-		maxDay = time.Date(base.Year()+10, time.December, 31, 0, 0, 0, 0, loc)
+		minDay = civilDate(base.Year()-100, time.January, 1, loc)
+		maxDay = civilDate(base.Year()+10, time.December, 31, loc)
 	} else {
-		minDay = base.AddDate(0, 0, -30)
-		maxDay = base.AddDate(1, 0, 0)
+		minDay = addCivilDays(base, -30)
+		maxDay = civilDate(base.Year()+1, base.Month(), base.Day(), loc)
 	}
 	if !cons.Min.IsZero() {
-		minDay = time.Date(cons.Min.Year(), cons.Min.Month(), cons.Min.Day(), 0, 0, 0, 0, loc)
+		minDay = civilDate(cons.Min.Year(), cons.Min.Month(), cons.Min.Day(), loc)
 	}
 	if !cons.Max.IsZero() {
-		maxDay = time.Date(cons.Max.Year(), cons.Max.Month(), cons.Max.Day(), 0, 0, 0, 0, loc)
+		maxDay = civilDate(cons.Max.Year(), cons.Max.Month(), cons.Max.Day(), loc)
 	}
 	if dateNumber(maxDay) < dateNumber(minDay) {
-		maxDay = minDay
+		// Supply a renderable drum even for an empty explicit interval.
+		// dayAllowed still checks the original constraints before adoption.
+		if cons.Min.IsZero() {
+			minDay = maxDay
+		} else {
+			maxDay = minDay
+		}
 	}
 	return minDay, maxDay
 }
@@ -281,16 +281,13 @@ func dayAllowed(d time.Time, minDay, maxDay time.Time, cons DateConstraints) boo
 	if dn < dateNumber(minDay) || dn > dateNumber(maxDay) {
 		return false
 	}
-	if cons.DisabledDate != nil && cons.DisabledDate(civil(d)) {
-		return false
-	}
-	return true
+	return cons.allows(civil(d))
 }
 
 func clampMomentToValidDay(candidate, minDay, maxDay time.Time, cons DateConstraints) (time.Time, bool) {
 	loc := candidate.Location()
 	hr, mn := candidate.Hour(), candidate.Minute()
-	d := time.Date(candidate.Year(), candidate.Month(), candidate.Day(), 0, 0, 0, 0, loc)
+	d := civil(candidate)
 	if dateNumber(d) < dateNumber(minDay) {
 		d = minDay
 	}
@@ -301,13 +298,13 @@ func clampMomentToValidDay(candidate, minDay, maxDay time.Time, cons DateConstra
 		return time.Date(d.Year(), d.Month(), d.Day(), hr, mn, 0, 0, loc), true
 	}
 	// Search outward symmetrically within bounded window for nearest allowed civil day.
-	totalSpan := min(dateDays(minDay, maxDay), 732)
+	totalSpan := min(dateDays(minDay, maxDay), maxReelDateSearchDays)
 	for offset := 1; offset <= totalSpan; offset++ {
-		fwd := d.AddDate(0, 0, offset)
+		fwd := addCivilDays(d, offset)
 		if dateNumber(fwd) <= dateNumber(maxDay) && dayAllowed(fwd, minDay, maxDay, cons) {
 			return time.Date(fwd.Year(), fwd.Month(), fwd.Day(), hr, mn, 0, 0, loc), true
 		}
-		back := d.AddDate(0, 0, -offset)
+		back := addCivilDays(d, -offset)
 		if dateNumber(back) >= dateNumber(minDay) && dayAllowed(back, minDay, maxDay, cons) {
 			return time.Date(back.Year(), back.Month(), back.Day(), hr, mn, 0, 0, loc), true
 		}
@@ -495,30 +492,19 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 		value = &fallback
 	}
 	twentyFour := resolveTwentyFourHour(c, o.Clock)
-	step := normalizeMinuteStep(o.MinuteStep)
-	refNow := reelReferenceNow(c, *value, o.Today)
-	todayCivil := time.Date(refNow.Year(), refNow.Month(), refNow.Day(), 0, 0, 0, 0, refNow.Location())
-	minDay, maxDay := reelBounds(refNow, o.Layout, o.Constraints)
 
-	if o.Disabled && s.Open {
+	if o.Disabled {
 		s.Open = false
 	}
-	if !s.Open {
-		if s.wasOpen {
-			s.reel.halt()
-			s.wasOpen = false
+	if s.Open != s.wasOpen {
+		if s.Open {
+			// The card seeds the new draft. Keep bound handles across popup
+			// lifetimes so reopening does not allocate new window identities.
+			s.reel = DateReelState{handles: s.reel.handles, requestFocus: s.reel.requestFocus}
 		} else {
 			s.reel.halt()
 		}
-	} else if !s.wasOpen {
-		reqFocus := s.reel.requestFocus
-		s.reel = DateReelState{handles: s.reel.handles, requestFocus: reqFocus}
-		s.reel.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
-		s.reel.observed = *value
-		s.reel.hasObserved = true
-		s.reel.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, true)
-		s.reel.initialized = true
-		s.wasOpen = true
+		s.wasOpen = s.Open
 	}
 
 	display := formatReelFieldText(c, *value, twentyFour)
@@ -575,16 +561,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			}
 			anchor.OnClick(func() {
 				if !s.Open {
-					s.reel = DateReelState{handles: s.reel.handles, requestFocus: true}
-					s.reel.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
-					s.reel.observed = *value
-					s.reel.hasObserved = true
-					s.reel.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, true)
-					s.reel.initialized = true
-					s.wasOpen = true
-				} else {
-					s.reel.halt()
-					s.wasOpen = false
+					s.reel.requestFocus = true
 				}
 				s.Open = !s.Open
 			})
@@ -695,20 +672,19 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	twentyFour := resolveTwentyFourHour(c, o.Clock)
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled
 	refNow := reelReferenceNow(c, *value, o.Today)
-	todayCivil := time.Date(refNow.Year(), refNow.Month(), refNow.Day(), 0, 0, 0, 0, refNow.Location())
+	todayCivil := civil(refNow)
 	minDay, maxDay := reelBounds(refNow, o.Layout, o.Constraints)
 
-	if o.Disabled || o.ReadOnly {
+	if c.WindowHidden() || o.Disabled || o.ReadOnly {
 		s.abortDrag(todayCivil, minDay, maxDay, o.Constraints, o.Layout, twentyFour, step)
 	}
 
 	boundsChanged := s.initialized && (s.lastMinDayNum != dateNumber(minDay) || s.lastMaxDayNum != dateNumber(maxDay) || s.lastTodayNum != dateNumber(todayCivil))
-	externalChanged := s.hasObserved && !sameWallMoment(s.observed, *value)
+	externalChanged := s.initialized && !sameWallMoment(s.observed, *value)
 	if !s.initialized || externalChanged {
 		s.retireActiveHolds()
 		s.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
 		s.observed = *value
-		s.hasObserved = true
 		firstInit := !s.initialized
 		s.initialized = true
 		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, firstInit || reduced)
@@ -722,21 +698,25 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 				break
 			}
 		}
-		s.draft = snapMomentToStep(s.draft, step)
-		s.draft, _ = resolveReelMoment(s.draft, minDay, maxDay, o.Constraints, o.Layout)
-		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced || boundsChanged)
+		if !s.abortDrag(todayCivil, minDay, maxDay, o.Constraints, o.Layout, twentyFour, step) {
+			s.draft = snapMomentToStep(s.draft, step)
+			s.draft, _ = resolveReelMoment(s.draft, minDay, maxDay, o.Constraints, o.Layout)
+			s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced || boundsChanged)
+		}
 	}
 
 	if o.Disabled {
 		s.halt()
 	}
 
-	_, draftValid := resolveReelMoment(s.draft, minDay, maxDay, o.Constraints, o.Layout)
-	if o.Layout != DateReelTime && !dayAllowed(s.draft, minDay, maxDay, o.Constraints) {
-		var ok bool
-		s.draft, ok = resolveReelMoment(s.draft, minDay, maxDay, o.Constraints, o.Layout)
+	draftValid := o.Layout == DateReelTime || dayAllowed(s.draft, minDay, maxDay, o.Constraints)
+	if !draftValid {
+		next, ok := resolveReelMoment(s.draft, minDay, maxDay, o.Constraints, o.Layout)
 		draftValid = ok
-		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced)
+		if !sameWallMoment(s.draft, next) {
+			s.draft = next
+			s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced)
+		}
 	}
 
 	vw, vh := c.Size()
@@ -796,7 +776,6 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		confirmed := s.draft
 		*value = confirmed
 		s.observed = confirmed
-		s.hasObserved = true
 		c.Announce(fmt.Sprintf("%s — %s", confirmText, headline))
 		if o.OnConfirm != nil {
 			o.OnConfirm(confirmed)

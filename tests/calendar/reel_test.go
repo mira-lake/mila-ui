@@ -1,6 +1,7 @@
 package calendar_test
 
 import (
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -1179,5 +1180,167 @@ func TestInlineReelWithLocalStateKeepsWindowHandlesBounded(t *testing.T) {
 		if registered != want {
 			t.Fatalf("remount %d registered %d handles, want %d", i, registered, want)
 		}
+	}
+}
+
+func TestDateReelRejectsInvertedBounds(t *testing.T) {
+	for _, layout := range []calendar.DateReelLayout{calendar.DateReelRelative, calendar.DateReelCalendar} {
+		t.Run(fmt.Sprint(layout), func(t *testing.T) {
+			value := reelMoment(2026, time.November, 12, 10, 0, time.UTC)
+			initial := value
+			var state calendar.DateReelState
+			confirmed := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Today: initial, Layout: layout, ConfirmLabel: "Apply date",
+					Constraints: calendar.DateConstraints{Min: initial.AddDate(0, 0, 2), Max: initial},
+					OnConfirm:   func(time.Time) { confirmed++ },
+				})
+			}, 520, 520)
+			button, ok := tt.AccessByRole(ui.RoleButton, "Apply date")
+			if !ok || !button.Disabled {
+				t.Fatalf("confirmation for inverted constraints must be disabled: %+v", button)
+			}
+			tt.ClickAt(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
+			if confirmed != 0 || value != initial {
+				t.Fatalf("inverted bounds adopted %v (%d callbacks)", value, confirmed)
+			}
+		})
+	}
+}
+
+func TestDateReelMinuteTypeaheadRoundsToLastSlot(t *testing.T) {
+	value := reelMoment(2026, time.November, 12, 10, 30, time.UTC)
+	initial := value
+	var state calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Today: initial, Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
+			MinuteStep: 5, ReduceMotion: true,
+		})
+	}, 420, 440)
+	tt.SetLocale("en")
+	if err := tt.Click("Minute"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("59")
+	if got := state.Draft(); got.Hour() != 10 || got.Minute() != 55 {
+		t.Fatalf("typing 59 selected %v, want 10:55", got)
+	}
+}
+
+func TestDateReelBoundsChangeCancelsActiveDrag(t *testing.T) {
+	value := reelMoment(2026, time.November, 12, 10, 0, time.UTC)
+	initial := value
+	maxDay := initial.AddDate(0, 0, 15)
+	var state calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Today: initial, Clock: calendar.DateReelClock24,
+			Constraints: calendar.DateConstraints{Max: maxDay}, ReduceMotion: true,
+		})
+	}, 520, 520)
+	tt.SetLocale("en")
+	hour, ok := tt.AccessByRole(ui.RoleStepper, "Hour")
+	if !ok {
+		t.Fatal("missing hour drum")
+	}
+	x, y := hour.Bounds.X+hour.Bounds.W/2, hour.Bounds.Y+hour.Bounds.H/2
+	tt.Press(x, y)
+	tt.Move(x, y-90)
+	if state.Draft().Hour() == initial.Hour() {
+		t.Fatal("drag did not change the preview")
+	}
+	maxDay = maxDay.AddDate(0, 0, -1)
+	tt.Frame()
+	if got := state.Draft(); !got.Equal(initial) {
+		t.Errorf("bounds change left the interrupted preview %v, want %v", got, initial)
+	}
+	tt.Move(x, y-135)
+	tt.Release(x, y-90)
+	if got := state.Draft(); !got.Equal(initial) {
+		t.Fatalf("bounds change and release kept the interrupted preview %v, want %v", got, initial)
+	}
+}
+
+func TestDateReelHonorsMaximumBeforeDefaultWindow(t *testing.T) {
+	today := reelMoment(2026, time.November, 12, 10, 0, time.UTC)
+	maxDay := today.AddDate(0, -2, 0)
+	value := today
+	var state calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Today: today, Constraints: calendar.DateConstraints{Max: maxDay}, ConfirmLabel: "Apply date",
+		})
+	}, 520, 520)
+	if err := tt.Click("Apply date"); err != nil {
+		t.Fatal(err)
+	}
+	if !value.Equal(maxDay) {
+		t.Fatalf("confirmed %v when the only available bound was %v", value, maxDay)
+	}
+}
+
+func TestDateReelDayStepSkipsDisabledDatesInDirectionOfTravel(t *testing.T) {
+	for _, layout := range []calendar.DateReelLayout{calendar.DateReelRelative, calendar.DateReelCalendar} {
+		t.Run(fmt.Sprint(layout), func(t *testing.T) {
+			initial := reelMoment(2026, time.November, 12, 10, 0, time.UTC)
+			value := initial
+			var state calendar.DateReelState
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Today: initial, Layout: layout, ReduceMotion: true,
+					Constraints: calendar.DateConstraints{
+						Min: initial.AddDate(0, 0, -4), Max: initial.AddDate(0, 0, 3),
+						DisabledDate: func(d time.Time) bool { return d.Day() == 10 || d.Day() == 11 },
+					},
+				})
+			}, 520, 520)
+			tt.SetLocale("en")
+			if err := tt.Click("Day"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyUp)
+			if got := state.Draft(); got.Day() != 9 {
+				t.Fatalf("Up stayed at or moved ahead of a blocked date: got %v, want November 9", got)
+			}
+			day, ok := tt.AccessByRole(ui.RoleStepper, "Day")
+			if !ok {
+				t.Fatal("missing day drum")
+			}
+			tt.Scroll(day.Bounds.X+day.Bounds.W/2, day.Bounds.Y+day.Bounds.H/2, 0, 40)
+			if got := state.Draft(); !got.Equal(initial) {
+				t.Fatalf("positive wheel step did not skip forward to %v: got %v", initial, got)
+			}
+		})
+	}
+}
+
+func TestDateReelWindowHideCancelsDrag(t *testing.T) {
+	initial := reelMoment(2026, time.November, 12, 10, 0, time.UTC)
+	value := initial
+	var state calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Today: initial, Clock: calendar.DateReelClock24, ReduceMotion: true,
+		})
+	}, 520, 520)
+	tt.SetLocale("en")
+	hour, ok := tt.AccessByRole(ui.RoleStepper, "Hour")
+	if !ok {
+		t.Fatal("missing hour drum")
+	}
+	x, y := hour.Bounds.X+hour.Bounds.W/2, hour.Bounds.Y+hour.Bounds.H/2
+	tt.Press(x, y)
+	tt.Move(x, y-90)
+	if state.Draft().Hour() == initial.Hour() {
+		t.Fatal("drag did not change the preview")
+	}
+	tt.SetWindowHidden(true)
+	tt.SetWindowHidden(false)
+	tt.Move(x, y-135)
+	tt.Release(x, y-135)
+	if got := state.Draft(); !got.Equal(initial) {
+		t.Fatalf("a press from before the window hid still edited the draft: got %v, want %v", got, initial)
 	}
 }

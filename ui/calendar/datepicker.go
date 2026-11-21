@@ -54,9 +54,6 @@ func dateDisplay(c *ui.Context, d time.Time, mode CalendarMode) string {
 	switch mode {
 	case CalendarQuarter:
 		return fmt.Sprintf("%d Q%d", d.Year(), (int(d.Month())-1)/3+1)
-	case CalendarWeek:
-		r := dateUnit(d, CalendarWeek, calendarFirst(c, nil))
-		return dateDisplay(c, r.Start, CalendarDay) + " – " + dateDisplay(c, r.End, CalendarDay)
 	case CalendarMonth:
 		return i18n.FormatDate(c.Locale(), d, i18n.DateOptions{Skeleton: "yMMMM"})
 	case CalendarYear:
@@ -105,13 +102,11 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 	if o.Disabled {
 		s.Open = false
 	}
-	text := dateDisplay(c, value.Start, o.Mode)
-	if o.Mode == CalendarWeek && !value.Start.IsZero() {
-		r := dateUnit(value.Start, o.Mode, calendarFirst(c, o.WeekStartsOn))
-		text = dateDisplay(c, r.Start, CalendarDay) + " – " + dateDisplay(c, r.End, CalendarDay)
-	}
-	if o.Mode == CalendarRange && !value.Start.IsZero() {
+	var text string
+	if (o.Mode == CalendarWeek || o.Mode == CalendarRange) && !value.Start.IsZero() {
 		text = dateDisplay(c, value.Start, CalendarDay) + " – " + dateDisplay(c, value.End, CalendarDay)
+	} else {
+		text = dateDisplay(c, value.Start, o.Mode)
 	}
 	if text == "" {
 		text = o.Placeholder

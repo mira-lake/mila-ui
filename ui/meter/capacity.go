@@ -22,12 +22,12 @@ const (
 )
 
 type contextCapacityLocal struct {
-	inspection  usageInspection
-	operationID string
-	phase       ContextCompactionPhase
-	phaseAt     time.Time
-	lastReceipt ContextCompaction
+	owner      *ContextCapacityState
+	inspection usageInspection
+	compaction contextCompactionStatus
 }
+
+type contextCapacityPopoverKey struct{ state *ContextCapacityState }
 
 // ContextRef identifies the original program, session, window incarnation and
 // confirmed snapshot (or request). Source changes require a new snapshot ID.
@@ -230,7 +230,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 			amount:      amt,
 			share:       share,
 		})
-		if !cat.Value.Known || !contextFinite(cat.Value.Amount) || cat.Value.Amount < 0 {
+		if !contextWindowAmountValid(cat.Value) {
 			catsValid = false
 		} else {
 			catSum += cat.Value.Amount
@@ -261,7 +261,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 			if catsValid && contextFinite(catSum) && catSum <= v.Window.Amount*(1+usageRelativeTolerance) {
 				if v.CategoriesEstimated {
 					useCatTrack = true
-				} else if math.Abs(catSum-v.Used.Amount) <= usageRelativeTolerance*max(1, v.Used.Amount) {
+				} else if contextUsageMatches(catSum, v.Used.Amount) {
 					useCatTrack = true
 				}
 			}
@@ -283,20 +283,29 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 	}
 
 	var bufRow *contextCapacityBudgetRow
+	var reserveValid, budgetComplete bool
+	if known && ratio <= 1 {
+		reserveValid, budgetComplete = contextUsageBudget(v, o.Buffer)
+	}
 	bufKey := usageItemKey{kind: 3}
 	bufLabel := ""
 	bufAmt := ""
 	bufTrackValid := false
-	bufVal := 0.0
 	if o.Buffer != nil {
 		bufLabel = o.ReserveLabel
 		if bufLabel == "" {
 			bufLabel = i18n.Text(c, "usageBuffer", nil)
 		}
 		bufAmt = contextCapacityAmount(*o.Buffer)
-		if known && ratio <= 1 && o.Buffer.Known && contextFinite(o.Buffer.Amount) && o.Buffer.Amount >= 0 && v.Used.Amount+o.Buffer.Amount <= v.Window.Amount*(1+usageRelativeTolerance) {
-			bufTrackValid = o.Buffer.Amount > 0
-			bufVal = o.Buffer.Amount
+		bufTrackValid = reserveValid && o.Buffer.Amount > 0
+		if bufTrackValid && v.CategoriesEstimated {
+			// Estimates use an independent scope. Draw a reserve only when it
+			// also fits beside the portions actually plotted.
+			total := o.Buffer.Amount
+			for _, item := range items {
+				total += item.value
+			}
+			bufTrackValid = total-v.Window.Amount <= usageRelativeTolerance*v.Window.Amount
 		}
 		bufRow = &contextCapacityBudgetRow{
 			key:        bufKey,
@@ -310,7 +319,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 
 	var remRow *contextCapacityBudgetRow
 	remKey := usageItemKey{kind: 1}
-	if v.Remaining.Known && contextWindowAmountValid(v.Remaining) {
+	if contextWindowAmountValid(v.Remaining) {
 		remLabel := i18n.Text(c, "capacityAvailable", nil)
 		remAmt := contextCapacityAmount(v.Remaining)
 		remRow = &contextCapacityBudgetRow{
@@ -320,8 +329,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 			amount:     remAmt,
 			share:      contextUsagePercent(v.Remaining, v.Window),
 		}
-		if known && ratio <= 1 && !v.CategoriesEstimated && (o.Buffer == nil || (o.Buffer.Known && contextFinite(o.Buffer.Amount) && o.Buffer.Amount >= 0)) &&
-			math.Abs(v.Used.Amount+bufVal+v.Remaining.Amount-v.Window.Amount) <= usageRelativeTolerance*v.Window.Amount {
+		if budgetComplete && !v.CategoriesEstimated {
 			remRow.trackIndex = len(items)
 			items = append(items, usageTrackItem{
 				key:         remKey,
@@ -338,7 +346,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 		items = append(items, usageTrackItem{
 			key:         bufKey,
 			label:       bufLabel,
-			value:       bufVal,
+			value:       o.Buffer.Amount,
 			color:       t.TextMuted,
 			amountLabel: bufAmt,
 		})
@@ -369,18 +377,13 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 
 	root := ui.Row(c).Shrink(0).AlignItems(ui.Center)
 	local := ui.Local(root, "context-capacity", func() contextCapacityLocal { return contextCapacityLocal{} })
+	if local.owner != s {
+		*local = contextCapacityLocal{owner: s}
+	}
 	if !s.open {
 		local.inspection = usageInspection{}
 	}
-	if local.operationID != comp.ID || local.phase != comp.Phase {
-		local.operationID = comp.ID
-		local.phase = comp.Phase
-		local.phaseAt = c.Now()
-	}
-	switch comp.Phase {
-	case ContextCompactionDone, ContextCompactionFailed, ContextCompactionCancelled:
-		local.lastReceipt = ContextCompaction{Phase: comp.Phase, Detail: comp.Detail, Released: comp.Released}
-	}
+	local.compaction.observe(c.Now(), comp)
 
 	return root.Children(func() {
 		c.Key("trigger")
@@ -410,7 +413,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 			contextWindowStatus(c, comp)
 		}
 
-		c.Key("popover")
+		c.Key(contextCapacityPopoverKey{s})
 		surface.PopoverWith(c, b, &s.open, surface.PopoverOptions{
 			Placement:  o.Placement,
 			Width:      contextCapacityPopoverWidth,
@@ -476,16 +479,17 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 			trackOpts := usageTrackOptions{
 				Height:             contextCapacityTrackHeight,
 				Gap:                1.5,
-				Used:               min(v.Used.Amount, data.denominator),
+				Used:               v.Used.Amount,
 				Limit:              data.denominator,
 				Label:              meterLabel,
 				Keyboard:           false,
+				Saturate:           true,
 				ReduceMotion:       reduced,
 				TransitionDuration: 1100 * time.Millisecond,
 			}
 			if running {
 				paused := c.WindowHidden() || !c.WindowActive()
-				epoch, surfaceCol, outline := local.phaseAt, t.Surface, t.Text.Alpha(.55)
+				epoch, surfaceCol, outline := local.compaction.phaseAt, t.Surface, t.Text.Alpha(.55)
 				targets := comp.Targets
 				trackOpts.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {
 					if item.key.kind == 1 || item.key.kind == 3 {
@@ -591,9 +595,8 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 					br := brow
 					c.Key(br.key)
 					rowEl := ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Radius(6)
-					if !br.isReserve && local.lastReceipt.Phase != ContextCompactionIdle {
-						receipt := i18n.Text(c, "windowLastCompaction", map[string]any{"receipt": contextWindowReceiptText(c, local.lastReceipt)})
-						rowEl.Focusable().TabStop(true).Description(receipt).Tooltip(receipt)
+					if !br.isReserve {
+						local.compaction.describeLastReceipt(c, rowEl)
 					}
 					if br.trackIndex >= 0 && rowEl.Hovered() {
 						hovered = br.trackIndex
@@ -649,7 +652,11 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				dot.Background(item.color)
 			}
 			caption := item.label + " · " + item.amountLabel
-			if share := contextUsagePercent(ContextAmount{Known: true, Amount: item.value}, v.Window); share != "—" {
+			reading := ContextAmount{Known: true, Amount: item.value}
+			if item.key.kind == 2 {
+				reading = v.Used
+			}
+			if share := contextUsagePercent(reading, v.Window); share != "—" {
 				caption += " · " + share
 			}
 			ui.Text(c, caption).MinWidth(0).SingleLine().
@@ -677,7 +684,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.65)).AccessHidden(true)
 
 		c.Key("footer")
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			if data.hasDetails || canReadFull {
 				ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
 					if data.hasDetails {
@@ -735,19 +742,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 
 			if o.OnCompact != nil {
 				c.Key("compact-context")
-				compactLabel := i18n.Text(c, "windowCompact", nil)
-				glyph := icons.Minimize2()
-				if comp.Phase == ContextCompactionDone {
-					if remaining := local.phaseAt.Add(850 * time.Millisecond).Sub(c.Now()); remaining > 0 {
-						glyph = icons.Check()
-						c.After(remaining)
-					}
-				} else if comp.Phase == ContextCompactionFailed {
-					glyph = icons.CircleAlert()
-				}
-				if running {
-					compactLabel = i18n.Text(c, "windowSummarizing", nil)
-				}
+				compactLabel, glyph := local.compaction.button(c)
 				compactDisabled := !known || o.CompactDisabled
 				onCompact := o.OnCompact
 				cb := button.PixelButton(c, compactLabel, button.PixelButtonOptions{
@@ -760,7 +755,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 						Disabled:     compactDisabled,
 						ReduceMotion: reduced,
 					},
-				}).MinWidth(148).OnClick(func() {
+				}).MinWidth(0).Width(148).Shrink(1).OnClick(func() {
 					if running || compactDisabled {
 						return
 					}
@@ -892,21 +887,13 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 			p.Stroke(haloRect, pulseColor.Alpha(float32(0.08+0.18*pulse)), haloRect.W/2, 2.2)
 
 			if !known {
-				var dashPath ui.Path
-				dashPath.MoveTo(x, y-rad).CubeTo(x+k*rad, y-rad, x+rad, y-k*rad, x+rad, y).
-					CubeTo(x+rad, y+k*rad, x+k*rad, y+rad, x, y+rad).
-					CubeTo(x-k*rad, y+rad, x-rad, y+k*rad, x-rad, y).
-					CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad).Close().Dash(0, 3, 2)
-				p.StrokePath(&dashPath, 1.5, strokeColor.Alpha(float32(0.45+0.4*pulse)))
+				path.Close().Dash(0, 3, 2)
+				p.StrokePath(&path, 1.5, strokeColor.Alpha(float32(0.45+0.4*pulse)))
 			} else {
 				p.StrokePath(&path, 1.8, base.Alpha(0.75))
 				if displayRatio > 0 {
-					var fillPath ui.Path
-					fillPath.MoveTo(x, y-rad).CubeTo(x+k*rad, y-rad, x+rad, y-k*rad, x+rad, y).
-						CubeTo(x+rad, y+k*rad, x+k*rad, y+rad, x, y+rad).
-						CubeTo(x-k*rad, y+rad, x-rad, y+k*rad, x-rad, y).
-						CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad).Trim(0, min(1, max(0, displayRatio)))
-					p.StrokePath(&fillPath, 2, strokeColor.Alpha(float32(0.30+0.48*pulse)))
+					path.Trim(0, min(1, max(0, displayRatio)))
+					p.StrokePath(&path, 2, strokeColor.Alpha(float32(0.30+0.48*pulse)))
 				}
 			}
 

@@ -362,3 +362,33 @@ func TestContextWindowStaticTargetOutline(t *testing.T) {
 		}
 	}
 }
+
+func TestContextWindowCompactionPausesWhenInactive(t *testing.T) {
+	for _, expanded := range []bool{false, true} {
+		name := "folded"
+		if expanded {
+			name = "expanded"
+		}
+		t.Run(name, func(t *testing.T) {
+			v := windowSnapshot(false)
+			o := windowOptions(&expanded)
+			o.OnCompact = nil
+			o.Compaction = meterui.ContextCompaction{
+				Phase:   meterui.ContextCompactionRunning,
+				Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}},
+			}
+			tt := windowTester(&v, &o)
+			tt.SetWindowActive(false)
+			tt.Advance(time.Second)
+			before := slices.Clone(tt.Image().Pix)
+			tt.Advance(300 * time.Millisecond)
+			if tt.FramePending() || !slices.Equal(before, tt.Image().Pix) {
+				t.Fatal("inactive window kept painting the compaction pulse")
+			}
+			tt.SetWindowActive(true)
+			if !tt.FramePending() {
+				t.Fatal("reactivating window did not resume the compaction pulse")
+			}
+		})
+	}
+}

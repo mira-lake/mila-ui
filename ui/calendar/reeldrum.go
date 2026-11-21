@@ -73,6 +73,8 @@ func (c *reelColumnState) halt() {
 }
 
 type reelMetricsCache struct {
+	layoutKey   reelLayoutKey
+	specs       []reelColSpec
 	locale      string
 	fontSize    float32
 	monthsShort [12]string
@@ -162,76 +164,99 @@ func modFloor(a, n int) int {
 	return r
 }
 
-func buildReelSpecs(c *ui.Context, s *DateReelState, p reelStageParams, fontSize float32) ([]reelColSpec, float32) {
-	s.metrics.ensure(c, fontSize)
-	m := &s.metrics
-	hourCount := 12
-	hourPage := 3
-	if p.twentyFour {
-		hourCount = 24
-		hourPage = 6
+func nearestReelSlot(target float32, want int, spec reelColSpec) int {
+	if !spec.cyclic {
+		return want
 	}
-	minCount := 60 / p.minuteStep
-	minPage := max(1, 15/p.minuteStep)
+	current := int(math.Round(float64(target)))
+	delta := want - modFloor(current, spec.count)
+	if delta > spec.count/2 {
+		delta -= spec.count
+	} else if delta < -spec.count/2 {
+		delta += spec.count
+	}
+	return current + delta
+}
 
-	specs := make([]reelColSpec, 0, maxReelColumns)
-	if p.layout == DateReelCalendar {
-		yearCount := max(1, p.maxDay.Year()-p.minDay.Year()+1)
+// reelColumns defines the logical slots for both rendering and draft sync.
+func reelColumns(minDay, maxDay time.Time, layout DateReelLayout, twentyFour bool, step int) ([maxReelColumns]reelColSpec, int) {
+	var columns [maxReelColumns]reelColSpec
+	specs := columns[:0]
+	switch layout {
+	case DateReelCalendar:
 		specs = append(specs,
-			reelColSpec{
-				kind: reelColMonth, key: "month", label: reelText(c, "Month", nil),
-				count: 12, cyclic: true, align: ui.Center, pageStep: 3,
-				width: m.monthW + 20, padL: 10, padR: 10,
-			},
-			reelColSpec{
-				kind: reelColCalendarDay, key: "day", label: reelText(c, "Day", nil),
-				count: 31, cyclic: false, align: ui.Center, pageStep: 7,
-				width: m.calDayW + 18, padL: 9, padR: 9,
-			},
-			reelColSpec{
-				kind: reelColYear, key: "year", label: reelText(c, "Year", nil),
-				count: yearCount, cyclic: false, align: ui.Center, pageStep: 10,
-				width: m.yearW + 22, padL: 11, padR: 11,
-			},
+			reelColSpec{kind: reelColMonth, key: "month", label: "Month", count: 12, cyclic: true, align: ui.Center, pageStep: 3},
+			reelColSpec{kind: reelColCalendarDay, key: "day", label: "Day", count: 31, align: ui.Center, pageStep: 7},
+			reelColSpec{kind: reelColYear, key: "year", label: "Year", count: max(1, maxDay.Year()-minDay.Year()+1), align: ui.Center, pageStep: 10},
 		)
-	} else if p.layout != DateReelTime {
-		dayCount := max(1, dateDays(p.minDay, p.maxDay))
-		specs = append(specs, reelColSpec{
-			kind: reelColRelativeDay, key: "day", label: reelText(c, "Day", nil),
-			count: dayCount, cyclic: false, align: ui.End, pageStep: 7,
-			width: m.relDayW + 28, padL: 10, padR: 18,
-		})
+	case DateReelTime:
+	default:
+		specs = append(specs, reelColSpec{kind: reelColRelativeDay, key: "day", label: "Day", count: max(1, dateDays(minDay, maxDay)), align: ui.End, pageStep: 7})
 	}
-
+	hours, hourPage := 12, 3
+	if twentyFour {
+		hours, hourPage = 24, 6
+	}
+	minutes := 60 / step
 	specs = append(specs,
-		reelColSpec{
-			kind: reelColHour, key: "hour", label: reelText(c, "Hour", nil),
-			count: hourCount, cyclic: true, align: ui.End, pageStep: hourPage,
-			width: m.num2W + 22, padL: 12, padR: 10,
-		},
-		reelColSpec{
-			kind: reelColMinute, key: "minute", label: reelText(c, "Minute", nil),
-			count: minCount, cyclic: minCount >= 6, align: ui.Start, pageStep: minPage,
-			width: m.num2W + 22, padL: 10, padR: 12,
-		},
+		reelColSpec{kind: reelColHour, key: "hour", label: "Hour", count: hours, cyclic: true, align: ui.End, pageStep: hourPage},
+		reelColSpec{kind: reelColMinute, key: "minute", label: "Minute", count: minutes, cyclic: minutes >= 6, align: ui.Start, pageStep: max(1, 15/step)},
 	)
-	if !p.twentyFour {
-		specs = append(specs, reelColSpec{
-			kind: reelColPeriod, key: "period", label: reelText(c, "Period", nil),
-			count: 2, cyclic: false, align: ui.Start, pageStep: 1,
-			width: m.periodW + 22, padL: 10, padR: 12,
-		})
+	if !twentyFour {
+		specs = append(specs, reelColSpec{kind: reelColPeriod, key: "period", label: "Period", count: 2, align: ui.Start, pageStep: 1})
 	}
+	return columns, len(specs)
+}
 
-	var total float32
-	for _, sp := range specs {
-		total += sp.width
+type reelLayoutKey struct {
+	locale               string
+	fontSize, available  float32
+	minDay, maxDay, step int
+	layout               DateReelLayout
+	twentyFour           bool
+}
+
+func buildReelSpecs(c *ui.Context, s *DateReelState, p reelStageParams, fontSize float32) ([]reelColSpec, float32) {
+	m := &s.metrics
+	key := reelLayoutKey{
+		locale: reelLocale(c), fontSize: fontSize, available: p.availableWidth,
+		minDay: dateNumber(p.minDay), maxDay: dateNumber(p.maxDay), step: p.minuteStep,
+		layout: p.layout, twentyFour: p.twentyFour,
 	}
-	if total > p.availableWidth && p.availableWidth > 0 {
-		// Try smaller font first when cramped (such as 6 calendar drums in a 320 DIP phone).
+	if m.specs != nil && m.layoutKey == key {
+		return m.specs, m.fontSize
+	}
+	columns, n := reelColumns(p.minDay, p.maxDay, p.layout, p.twentyFour, p.minuteStep)
+	specs := columns[:n]
+	for {
+		m.ensure(c, fontSize)
+		var total float32
+		for i := range specs {
+			sp := &specs[i]
+			switch sp.kind {
+			case reelColRelativeDay:
+				sp.width, sp.padL, sp.padR = m.relDayW+28, 10, 18
+			case reelColMonth:
+				sp.width, sp.padL, sp.padR = m.monthW+20, 10, 10
+			case reelColCalendarDay:
+				sp.width, sp.padL, sp.padR = m.calDayW+18, 9, 9
+			case reelColYear:
+				sp.width, sp.padL, sp.padR = m.yearW+22, 11, 11
+			case reelColHour:
+				sp.width, sp.padL, sp.padR = m.num2W+22, 12, 10
+			case reelColMinute:
+				sp.width, sp.padL, sp.padR = m.num2W+22, 10, 12
+			case reelColPeriod:
+				sp.width, sp.padL, sp.padR = m.periodW+22, 10, 12
+			}
+			total += sp.width
+		}
+		if total <= p.availableWidth || p.availableWidth <= 0 {
+			break
+		}
 		if fontSize > 14.5 {
-			smaller := max(float32(14), fontSize*p.availableWidth/total)
-			return buildReelSpecs(c, s, p, smaller)
+			fontSize = max(float32(14), fontSize*p.availableWidth/total)
+			continue
 		}
 		scale := p.availableWidth / total
 		for i := range specs {
@@ -239,7 +264,12 @@ func buildReelSpecs(c *ui.Context, s *DateReelState, p reelStageParams, fontSize
 			specs[i].padL *= scale
 			specs[i].padR *= scale
 		}
+		break
 	}
+	for i := range specs {
+		specs[i].label = reelText(c, specs[i].label, nil)
+	}
+	m.layoutKey, m.specs = key, specs
 	return specs, fontSize
 }
 
@@ -271,65 +301,7 @@ func draftIndexForColumn(draft, minDay time.Time, kind reelColKind, twentyFour b
 }
 
 func (s *DateReelState) syncColumns(today, minDay, maxDay time.Time, layout DateReelLayout, twentyFour bool, step int, direct bool) {
-	_ = today
-	var kinds [maxReelColumns]struct {
-		kind   reelColKind
-		count  int
-		cyclic bool
-	}
-	n := 0
-	if layout == DateReelCalendar {
-		yearCount := max(1, maxDay.Year()-minDay.Year()+1)
-		kinds[0] = struct {
-			kind   reelColKind
-			count  int
-			cyclic bool
-		}{reelColMonth, 12, true}
-		kinds[1] = struct {
-			kind   reelColKind
-			count  int
-			cyclic bool
-		}{reelColCalendarDay, 31, false}
-		kinds[2] = struct {
-			kind   reelColKind
-			count  int
-			cyclic bool
-		}{reelColYear, yearCount, false}
-		n = 3
-	} else if layout != DateReelTime {
-		dayCount := max(1, dateDays(minDay, maxDay))
-		kinds[0] = struct {
-			kind   reelColKind
-			count  int
-			cyclic bool
-		}{reelColRelativeDay, dayCount, false}
-		n = 1
-	}
-	hourCount := 12
-	if twentyFour {
-		hourCount = 24
-	}
-	minCount := 60 / step
-	kinds[n] = struct {
-		kind   reelColKind
-		count  int
-		cyclic bool
-	}{reelColHour, hourCount, true}
-	n++
-	kinds[n] = struct {
-		kind   reelColKind
-		count  int
-		cyclic bool
-	}{reelColMinute, minCount, minCount >= 6}
-	n++
-	if !twentyFour {
-		kinds[n] = struct {
-			kind   reelColKind
-			count  int
-			cyclic bool
-		}{reelColPeriod, 2, false}
-		n++
-	}
+	kinds, n := reelColumns(minDay, maxDay, layout, twentyFour, step)
 
 	shapeChanged := s.lastColCount != n || s.lastLayout != layout || s.lastTwentyFour != twentyFour || s.lastStep != step
 	if shapeChanged {
@@ -373,19 +345,7 @@ func (s *DateReelState) syncColumns(today, minDay, maxDay time.Time, layout Date
 			col.dragging = false
 			continue
 		}
-		if info.cyclic && info.count > 0 {
-			curRound := int(math.Round(float64(col.target)))
-			curMod := modFloor(curRound, info.count)
-			diff := want - curMod
-			if diff > info.count/2 {
-				diff -= info.count
-			} else if diff < -info.count/2 {
-				diff += info.count
-			}
-			col.target = float32(curRound + diff)
-		} else {
-			col.target = float32(want)
-		}
+		col.target = float32(nearestReelSlot(col.target, want, info))
 	}
 }
 
@@ -420,7 +380,7 @@ func (s *DateReelState) applySlotTarget(colIdx int, specs []reelColSpec, rawSlot
 
 	switch sp.kind {
 	case reelColRelativeDay:
-		d := p.minDay.AddDate(0, 0, discrete)
+		d := addCivilDays(p.minDay, discrete)
 		yr, mo, dy = d.Year(), d.Month(), d.Day()
 	case reelColMonth:
 		mo = time.Month(discrete + 1)
@@ -467,17 +427,44 @@ func (s *DateReelState) applySlotTarget(colIdx int, specs []reelColSpec, rawSlot
 		}
 		other := specs[i]
 		want := draftIndexForColumn(s.draft, p.minDay, other.kind, p.twentyFour, p.minuteStep)
-		if other.cyclic {
-			curRound := int(math.Round(float64(s.cols[i].target)))
-			diff := want - modFloor(curRound, other.count)
-			if diff > other.count/2 {
-				diff -= other.count
-			} else if diff < -other.count/2 {
-				diff += other.count
+		s.cols[i].target = float32(nearestReelSlot(s.cols[i].target, want, other))
+	}
+}
+
+// Step inputs must make progress in the requested direction. Resolving a
+// blocked day by absolute proximity can snap back to the current slot on
+// every key press. Direct taps and month/year changes still use nearest-date
+// resolution without a direction.
+func (s *DateReelState) stepReel(colIdx int, specs []reelColSpec, delta int, p reelStageParams) {
+	sp := specs[colIdx]
+	current := int(math.Round(float64(s.cols[colIdx].target)))
+	target := current + delta
+	if p.constraints.DisabledDate == nil || (sp.kind != reelColRelativeDay && sp.kind != reelColCalendarDay) {
+		s.applySlotTarget(colIdx, specs, target, p, true)
+		return
+	}
+	lo, hi := columnBoundsRange(sp, s.draft)
+	direction := 1
+	if delta > 0 {
+		lo = current + 1
+	} else {
+		direction = -1
+		hi = current - 1
+	}
+	target = max(lo, min(hi, target))
+	for offset := 0; offset <= min(maxReelDateSearchDays, hi-lo); offset++ {
+		for _, slot := range [...]int{target + direction*offset, target - direction*offset} {
+			if slot < lo || slot > hi {
+				continue
 			}
-			s.cols[i].target = float32(curRound + diff)
-		} else {
-			s.cols[i].target = float32(want)
+			d := addCivilDays(p.minDay, slot)
+			if sp.kind == reelColCalendarDay {
+				d = civilDate(s.draft.Year(), s.draft.Month(), slot+1, s.draft.Location())
+			}
+			if dayAllowed(d, p.minDay, p.maxDay, p.constraints) {
+				s.applySlotTarget(colIdx, specs, slot, p, true)
+				return
+			}
 		}
 	}
 }
@@ -486,7 +473,7 @@ func formatSlotEntry(c *ui.Context, m *reelMetricsCache, sp reelColSpec, idx int
 	locale := reelLocale(c)
 	switch sp.kind {
 	case reelColRelativeDay:
-		d := p.minDay.AddDate(0, 0, idx)
+		d := addCivilDays(p.minDay, idx)
 		dimmed = !dayAllowed(d, p.minDay, p.maxDay, p.constraints)
 		if word, ok := formatRelativeDayWord(locale, d, p.today); ok && diffAbsDays(p.today, d) <= 0 {
 			// Show "Today" in the drum, while Tomorrow/other days show "Fri, Sep 25"
@@ -502,8 +489,8 @@ func formatSlotEntry(c *ui.Context, m *reelMetricsCache, sp reelColSpec, idx int
 		mo := time.Month(idx + 1)
 		text = m.monthsShort[idx]
 		lastDay := daysInMonth(draft.Year(), mo)
-		monthFirst := time.Date(draft.Year(), mo, 1, 0, 0, 0, 0, draft.Location())
-		monthLast := time.Date(draft.Year(), mo, lastDay, 0, 0, 0, 0, draft.Location())
+		monthFirst := civilDate(draft.Year(), mo, 1, draft.Location())
+		monthLast := civilDate(draft.Year(), mo, lastDay, draft.Location())
 		if dateNumber(monthLast) < dateNumber(p.minDay) || dateNumber(monthFirst) > dateNumber(p.maxDay) {
 			dimmed = true
 		}
@@ -515,18 +502,13 @@ func formatSlotEntry(c *ui.Context, m *reelMetricsCache, sp reelColSpec, idx int
 		if dayNum > maxInMonth {
 			return text, true
 		}
-		d := time.Date(draft.Year(), draft.Month(), dayNum, 0, 0, 0, 0, draft.Location())
+		d := civilDate(draft.Year(), draft.Month(), dayNum, draft.Location())
 		dimmed = !dayAllowed(d, p.minDay, p.maxDay, p.constraints)
 		return text, dimmed
 	case reelColYear:
 		yr := p.minDay.Year() + idx
 		text = strconv.Itoa(yr)
-		yrStart := time.Date(yr, time.January, 1, 0, 0, 0, 0, draft.Location())
-		yrEnd := time.Date(yr, time.December, 31, 0, 0, 0, 0, draft.Location())
-		if dateNumber(yrEnd) < dateNumber(p.minDay) || dateNumber(yrStart) > dateNumber(p.maxDay) {
-			dimmed = true
-		}
-		return text, dimmed
+		return text, false
 	case reelColHour:
 		if p.twentyFour {
 			return fmt.Sprintf("%02d", idx), false
@@ -554,7 +536,7 @@ func diffAbsDays(a, b time.Time) int {
 	return d
 }
 
-func columnBoundsRange(sp reelColSpec, draft time.Time, p reelStageParams) (lo, hi int) {
+func columnBoundsRange(sp reelColSpec, draft time.Time) (lo, hi int) {
 	switch sp.kind {
 	case reelColCalendarDay:
 		return 0, max(0, daysInMonth(draft.Year(), draft.Month())-1)
@@ -599,8 +581,7 @@ func matchTypeahead(c *ui.Context, m *reelMetricsCache, sp reelColSpec, buf stri
 				}
 			case reelColMinute:
 				if n >= 0 && n <= 59 {
-					slot := int(math.Round(float64(n)/float64(p.minuteStep))) % sp.count
-					return slot, true
+					return nearestMinuteSlot(n, p.minuteStep, sp.count), true
 				}
 			case reelColCalendarDay:
 				maxD := daysInMonth(draft.Year(), draft.Month())
@@ -623,7 +604,7 @@ func matchTypeahead(c *ui.Context, m *reelMetricsCache, sp reelColSpec, buf stri
 				curIdx := draftIndexForColumn(draft, p.minDay, reelColRelativeDay, p.twentyFour, p.minuteStep)
 				for dist := 0; dist < min(sp.count, 40); dist++ {
 					cand := (curIdx + dist) % sp.count
-					d := p.minDay.AddDate(0, 0, cand)
+					d := addCivilDays(p.minDay, cand)
 					if d.Day() == n && dayAllowed(d, p.minDay, p.maxDay, p.constraints) {
 						return cand, true
 					}
@@ -656,7 +637,7 @@ func matchTypeahead(c *ui.Context, m *reelMetricsCache, sp reelColSpec, buf stri
 	case reelColRelativeDay:
 		locale := reelLocale(c)
 		for _, off := range []int{0, 1, -1} {
-			d := p.today.AddDate(0, 0, off)
+			d := addCivilDays(p.today, off)
 			idx := dateDays(p.minDay, d) - 1
 			if idx >= 0 && idx < sp.count && dayAllowed(d, p.minDay, p.maxDay, p.constraints) {
 				word, _ := formatRelativeDayWord(locale, d, p.today)
@@ -671,7 +652,7 @@ func matchTypeahead(c *ui.Context, m *reelMetricsCache, sp reelColSpec, buf stri
 			if cand >= sp.count {
 				break
 			}
-			d := p.minDay.AddDate(0, 0, cand)
+			d := addCivilDays(p.minDay, cand)
 			if !dayAllowed(d, p.minDay, p.maxDay, p.constraints) {
 				continue
 			}
@@ -760,7 +741,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 
 				curDiscrete := draftIndexForColumn(s.draft, p.minDay, specCopy.kind, p.twentyFour, p.minuteStep)
 				valText, _ := formatSlotEntry(c, m, specCopy, curDiscrete, s.draft, p)
-				loBound, hiBound := columnBoundsRange(specCopy, s.draft, p)
+				loBound, hiBound := columnBoundsRange(specCopy, s.draft)
 
 				elem := ui.Box(c).
 					Size(specCopy.width, stageH).
@@ -939,8 +920,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 								}
 							}
 							steps = max(-4, min(4, steps))
-							curTarget := int(math.Round(float64(col.target)))
-							s.applySlotTarget(idxCopy, specs, curTarget+steps, p, true)
+							s.stepReel(idxCopy, specs, steps, p)
 							return true
 						}
 						if ev.Time.Sub(col.wheelAt) > 260*time.Millisecond || (col.wheelAcc != 0 && (ev.DY > 0) != (col.wheelAcc > 0)) {
@@ -952,8 +932,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 						steps := int(col.wheelAcc / threshold)
 						if steps != 0 {
 							col.wheelAcc -= float32(steps) * threshold
-							curTarget := int(math.Round(float64(col.target)))
-							s.applySlotTarget(idxCopy, specs, curTarget+steps, p, true)
+							s.stepReel(idxCopy, specs, steps, p)
 						}
 						return true
 
@@ -980,31 +959,27 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 							return true
 						case ui.KeyUp:
 							if !p.readOnly {
-								curTarget := int(math.Round(float64(col.target)))
-								s.applySlotTarget(idxCopy, specs, curTarget-1, p, true)
+								s.stepReel(idxCopy, specs, -1, p)
 							}
 							return true
 						case ui.KeyDown:
 							if !p.readOnly {
-								curTarget := int(math.Round(float64(col.target)))
-								s.applySlotTarget(idxCopy, specs, curTarget+1, p, true)
+								s.stepReel(idxCopy, specs, 1, p)
 							}
 							return true
 						case ui.KeyPageUp:
 							if !p.readOnly {
-								curTarget := int(math.Round(float64(col.target)))
-								s.applySlotTarget(idxCopy, specs, curTarget-specCopy.pageStep, p, true)
+								s.stepReel(idxCopy, specs, -specCopy.pageStep, p)
 							}
 							return true
 						case ui.KeyPageDown:
 							if !p.readOnly {
-								curTarget := int(math.Round(float64(col.target)))
-								s.applySlotTarget(idxCopy, specs, curTarget+specCopy.pageStep, p, true)
+								s.stepReel(idxCopy, specs, specCopy.pageStep, p)
 							}
 							return true
 						case ui.KeyHome:
 							if !p.readOnly {
-								lo, _ := columnBoundsRange(specCopy, s.draft, p)
+								lo, _ := columnBoundsRange(specCopy, s.draft)
 								if specCopy.cyclic {
 									curRound := int(math.Round(float64(col.target)))
 									base := curRound - modFloor(curRound, specCopy.count)
@@ -1016,7 +991,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 							return true
 						case ui.KeyEnd:
 							if !p.readOnly {
-								_, hi := columnBoundsRange(specCopy, s.draft, p)
+								_, hi := columnBoundsRange(specCopy, s.draft)
 								if specCopy.cyclic {
 									curRound := int(math.Round(float64(col.target)))
 									base := curRound - modFloor(curRound, specCopy.count)
@@ -1054,18 +1029,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 							return false
 						}
 						if matched, ok := matchTypeahead(c, m, specCopy, col.typeBuf, s.draft, p); ok {
-							if specCopy.cyclic {
-								curRound := int(math.Round(float64(col.target)))
-								diff := matched - modFloor(curRound, specCopy.count)
-								if diff > specCopy.count/2 {
-									diff -= specCopy.count
-								} else if diff < -specCopy.count/2 {
-									diff += specCopy.count
-								}
-								s.applySlotTarget(idxCopy, specs, curRound+diff, p, true)
-							} else {
-								s.applySlotTarget(idxCopy, specs, matched, p, true)
-							}
+							s.applySlotTarget(idxCopy, specs, nearestReelSlot(col.target, matched, specCopy), p, true)
 							return true
 						}
 						return false
@@ -1083,7 +1047,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 				case col.dragging && col.dragMoved:
 					vis := col.dragRaw
 					if !specCopy.cyclic {
-						_, hi := columnBoundsRange(specCopy, s.draft, p)
+						_, hi := columnBoundsRange(specCopy, s.draft)
 						vis = ui.Rubberband(vis, 0, float32(hi), 2.1)
 					}
 					shown = elem.Jump("pos", vis)

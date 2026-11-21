@@ -726,3 +726,194 @@ func bytesEqualImage(a, b []byte) bool {
 	}
 	return true
 }
+
+func TestCapacityPopoverKeepsTrueOverageReading(t *testing.T) {
+	v := meter.ContextSnapshot{
+		Used:   meter.ContextAmount{Known: true, Amount: 125},
+		Window: meter.ContextAmount{Known: true, Amount: 100},
+	}
+	s := meter.NewContextCapacityState(v)
+	tt := ui.NewTester(func(c *ui.Context) {
+		meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{ReduceMotion: true})
+	}, 450, 400)
+	tt.SetLocale("en")
+	if err := tt.Click("Context capacity 125.0%"); err != nil {
+		t.Fatal(err)
+	}
+	name := "Context · 125.0% · 125 / 100"
+	rail, ok := tt.AccessByRole(ui.RoleMeter, name)
+	if !ok {
+		t.Fatalf("missing capacity reading %q", name)
+	}
+	tt.Move(rail.Bounds.X+4, rail.Bounds.Y+rail.Bounds.H/2)
+	if got := tt.HasText("Used · 125 · 125.0%"); !got {
+		t.Errorf("overage inspection lost the real amount or share: %v", tt.Texts())
+	}
+	if rail.Now != 125 || rail.Max != 125 {
+		t.Errorf("overage accessibility range reported %.1f / %.1f, want 125 / 125", rail.Now, rail.Max)
+	}
+}
+
+func TestCapacityPopoverInvalidReserveLeavesBudgetUnclassified(t *testing.T) {
+	v := meter.ContextSnapshot{
+		Used:      meter.ContextAmount{Known: true, Amount: 70},
+		Window:    meter.ContextAmount{Known: true, Amount: 100},
+		Remaining: meter.ContextAmount{Known: true, Amount: 30},
+	}
+	buffer := meter.ContextAmount{Known: true, Amount: 120}
+	s := meter.NewContextCapacityState(v)
+	tt := ui.NewTester(func(c *ui.Context) {
+		meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{Buffer: &buffer, ReduceMotion: true})
+	}, 450, 400)
+	tt.SetLocale("en")
+	if err := tt.Click("Context capacity 70.0%"); err != nil {
+		t.Fatal(err)
+	}
+	rail, ok := tt.AccessByRole(ui.RoleMeter, "Context · 70.0% · 70 / 100")
+	if !ok {
+		t.Fatal("missing capacity rail")
+	}
+	tt.Move(rail.Bounds.X+rail.Bounds.W*.85, rail.Bounds.Y+rail.Bounds.H/2)
+	if tt.HasText("Remaining · 30 · 30.0%") {
+		t.Fatalf("contradictory budget exposed an interactive free segment: %v", tt.Texts())
+	}
+}
+
+func TestCapacityPopoverDoesNotPlotReserveOverIndependentEstimate(t *testing.T) {
+	v := meter.ContextSnapshot{
+		Used:                 meter.ContextAmount{Known: true, Amount: 20},
+		Window:               meter.ContextAmount{Known: true, Amount: 100},
+		CategoriesComparable: true,
+		CategoriesEstimated:  true,
+		Categories: []meter.ContextCategory{{
+			ID: "tools", Name: "Tools", Value: meter.ContextAmount{Known: true, Amount: 90},
+		}},
+	}
+	buffer := meter.ContextAmount{Known: true, Amount: 30}
+	s := meter.NewContextCapacityState(v)
+	tt := ui.NewTester(func(c *ui.Context) {
+		meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
+			Buffer: &buffer, ReserveLabel: "Output reserve", ReduceMotion: true,
+		})
+	}, 450, 400)
+	tt.SetLocale("en")
+	if err := tt.Click("Context capacity 20.0%"); err != nil {
+		t.Fatal(err)
+	}
+	rail, ok := tt.AccessByRole(ui.RoleMeter, "Context · 20.0% · 20 / 100")
+	if !ok {
+		t.Fatal("missing capacity rail")
+	}
+	y := rail.Bounds.Y + rail.Bounds.H/2
+	tt.Move(rail.Bounds.X+rail.Bounds.W*.75, y)
+	if !tt.HasText("Tools · 90 · 90.0%") {
+		t.Fatalf("independent estimate did not retain its width: %v", tt.Texts())
+	}
+	tt.Move(rail.Bounds.X+rail.Bounds.W*.95, y)
+	if tt.HasText("Output reserve · 30 · 30.0%") {
+		t.Fatalf("overflowing reserve was rendered alongside the estimate: %v", tt.Texts())
+	}
+}
+
+func TestCapacityPopoverDoesNotChartNonzeroBreakdownAgainstKnownZero(t *testing.T) {
+	v := meter.ContextSnapshot{
+		Used:   meter.ContextAmount{Known: true, Amount: 0},
+		Window: meter.ContextAmount{Known: true, Amount: 1e-9, Text: "1 nano-unit"},
+		// The category fills half the window but is within 1e-9 of Used in
+		// absolute terms. Comparison must be relative to observed usage.
+		CategoriesComparable: true,
+		Categories: []meter.ContextCategory{{
+			ID: "tools", Name: "Tools", Value: meter.ContextAmount{Known: true, Amount: 5e-10, Text: "0.5 nano-unit"},
+		}},
+	}
+	s := meter.NewContextCapacityState(v)
+	tt := ui.NewTester(func(c *ui.Context) {
+		meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{ReduceMotion: true})
+	}, 450, 400)
+	tt.SetLocale("en")
+	if err := tt.Click("Context capacity 0.0%"); err != nil {
+		t.Fatal(err)
+	}
+	rail, ok := tt.AccessByRole(ui.RoleMeter, "Context · 0.0% · 0 / 1 nano-unit")
+	if !ok {
+		t.Fatal("missing known-zero rail")
+	}
+	tt.Move(rail.Bounds.X+rail.Bounds.W*.25, rail.Bounds.Y+rail.Bounds.H/2)
+	if tt.HasText("Tools · 0.5 nano-unit · 50.0%") {
+		t.Fatalf("positive category occupied a known-zero rail: %v", tt.Texts())
+	}
+}
+
+func TestCapacityPopoverNarrowFooterKeepsWholeAction(t *testing.T) {
+	v := contextTestSnapshot()
+	s := meter.NewContextCapacityState(v)
+	calls := 0
+	const width = 215
+	tt := ui.NewTester(func(c *ui.Context) {
+		meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
+			Read: func(meter.ContextRead) {}, OnCompact: func() { calls++ },
+		})
+	}, width, 450)
+	tt.SetLocale("en")
+	if err := tt.Click("Context capacity 46.4%"); err != nil {
+		t.Fatal(err)
+	}
+	popup, popupOK := tt.AccessByRole(ui.RolePopup, "")
+	compact, compactOK := tt.AccessByRole(ui.RoleButton, "Compact context")
+	if !popupOK || !compactOK || compact.Bounds.W < 148 || compact.Bounds.X+compact.Bounds.W > popup.Bounds.X+popup.Bounds.W || compact.Bounds.X+compact.Bounds.W > width {
+		t.Fatalf("compact action clipped at narrow width: popup=%+v action=%+v", popup.Bounds, compact.Bounds)
+	}
+	if err := tt.Click("Compact context"); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || s.Open() {
+		t.Fatalf("narrow compact action: calls=%d open=%v", calls, s.Open())
+	}
+}
+
+func TestCapacityPopoverReceiptStaysWithOriginalState(t *testing.T) {
+	v := meter.ContextSnapshot{
+		Used:      meter.ContextAmount{Known: true, Amount: 40},
+		Window:    meter.ContextAmount{Known: true, Amount: 100},
+		Remaining: meter.ContextAmount{Known: true, Amount: 60},
+		Ref:       meter.ContextRef{Session: "first"},
+	}
+	first := meter.NewContextCapacityState(v)
+	v.Ref.Session = "second"
+	second := meter.NewContextCapacityState(v)
+	state := first
+	options := meter.ContextCapacityOptions{
+		Compaction: meter.ContextCompaction{Phase: meter.ContextCompactionFailed, Detail: "First session failed"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		meter.ContextCapacityWith(c, state, options)
+	}, 450, 400)
+	tt.SetLocale("en")
+	openDetails := func() {
+		t.Helper()
+		for _, label := range []string{"Context capacity 40.0%", "Details"} {
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+		}
+		remaining, ok := tt.Find("Remaining")
+		if !ok {
+			t.Fatal("remaining row is missing")
+		}
+		tt.Move(remaining.X+remaining.W/2, remaining.Y+remaining.H/2)
+		tt.Advance(time.Second)
+	}
+	openDetails()
+	if !tt.HasText("First session failed") {
+		t.Fatal("first state's receipt is missing")
+	}
+	first.Close()
+	tt.Move(1, 1)
+	state = second
+	options.Compaction = meter.ContextCompaction{}
+	tt.Frame()
+	openDetails()
+	if tt.HasText("First session failed") {
+		t.Fatal("replacement state showed the previous session's receipt")
+	}
+}
