@@ -2,11 +2,14 @@ package diffviewer
 
 import (
 	"fmt"
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -29,32 +32,63 @@ type DiffViewerOptions struct {
 
 type diffViewerLocal struct {
 	appearance             codeblock.AppearanceState
+	owner                  *editor.DiffState
 	old, new               *editor.Buffer
 	oldVersion, newVersion uint64
 	count, added, deleted  int
-	untinted               *editor.DiffState
+	statsCached            bool
 }
 
-func (l *diffViewerLocal) updateLineTint(s *editor.DiffState, untinted bool) {
+type tintOverridesKey struct{}
+
+type tintOverrides struct {
+	active  map[*editor.DiffState]bool
+	restore func(*editor.DiffState)
+}
+
+func updateLineTint(c *ui.Context, root ui.Element, s *editor.DiffState, untinted bool) {
 	// The SDK reads this field during paint. Retain an override only while
-	// using the automatic black appearance and an explicit change indicator.
-	if l.untinted != nil && (l.untinted != s || !untinted) {
-		l.untinted.NoBackground = false
-		l.untinted = nil
-	}
-	if untinted && !s.NoBackground {
+	// using automatic black and an explicit change indicator. The window
+	// remembers who set it if an owner remounts during a native exit.
+	overrides := ui.Local(c.Root(), tintOverridesKey{}, func() tintOverrides {
+		active := make(map[*editor.DiffState]bool)
+		return tintOverrides{active: active, restore: func(state *editor.DiffState) {
+			if active[state] {
+				state.NoBackground = false
+				delete(active, state)
+			}
+		}}
+	})
+	mount.Bind(c, root, "diff-line-tint", s, overrides.restore)
+	if !untinted {
+		overrides.restore(s)
+	} else if !s.NoBackground {
 		s.NoBackground = true
-		l.untinted = s
+		overrides.active[s] = true
 	}
 }
 
-func (l *diffViewerLocal) update(s *editor.DiffState) {
-	if l.old == s.Old && l.new == s.New && l.oldVersion == s.Old.Version() && l.newVersion == s.New.Version() {
+func (l *diffViewerLocal) update(s *editor.DiffState, stats bool) {
+	sameBuffers := l.old == s.Old && l.new == s.New
+	sameOwner := l.owner == s
+	if sameOwner && !sameBuffers {
+		s.SetSelectedLines(editor.DiffLineRange{}, false)
+		s.SetScrollY(0)
+	}
+	if !sameOwner || !sameBuffers {
+		l.statsCached = false
+	}
+	l.owner, l.old, l.new = s, s.Old, s.New
+	if !stats {
+		return
+	}
+	oldVersion, newVersion := s.Old.Version(), s.New.Version()
+	if l.statsCached && l.oldVersion == oldVersion && l.newVersion == newVersion {
 		return
 	}
 	l.count = len(s.Hunks())
 	l.added, l.deleted = s.Stats()
-	l.old, l.new, l.oldVersion, l.newVersion = s.Old, s.New, s.Old.Version(), s.New.Version()
+	l.oldVersion, l.newVersion, l.statsCached = oldVersion, newVersion, true
 }
 
 // DiffViewer uses MyGo's split/unified diff, editing, folding, alignment and
@@ -85,10 +119,10 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o DiffViewerOptions) ui.Elem
 	automaticBlack := o.Theme == nil && codeblock.ResolveStyle(o.Style) == codeblock.CodeStyleMila &&
 		o.ColorMode != codeblock.CodeColorLight && o.ColorMode != codeblock.CodeColorDark &&
 		theme.ModeOf(c.Theme()) == theme.AppearanceBlack
-	local.updateLineTint(s, automaticBlack && s.Indicators != editor.DiffNoIndicators)
-	local.update(s)
+	updateLineTint(c, root, s, automaticBlack && s.Indicators != editor.DiffNoIndicators)
+	local.update(s, o.Controls || !o.HideStatus)
 	height := o.Height
-	if height <= 0 {
+	if !(height > 0) || math.IsInf(float64(height), 1) {
 		height = 340
 	}
 	var input ui.Element
@@ -190,7 +224,7 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 			find = button("find", "codeBlockFind", icons.Search(), false, false, nil)
 			line = button("line", "codeEditorGoToLine", icons.ListStart(), false, false, nil)
 			if copyNew {
-				b, status := codechrome.CopyBufferTool(c.Key("copy"), s.New, "diffCopyNew", "diffCopied")
+				b, status := codechrome.CopyBufferTool(c.Key(s.New), s.New, "diffCopyNew", "diffCopied")
 				b.Checked(status == clipboard.Succeeded)
 			}
 		})
@@ -289,6 +323,9 @@ type diffToolOverlayKey uint64
 // or intercept its clicks. Parts and anchors remain current-build values.
 func diffToolPanel(c *ui.Context, anchor ui.Element, label string, close func(), build func(ui.Element)) {
 	anchor.Left(6).Right(6).Height(0).AccessHidden(true)
+	if anchor.IsDisabled() || c.WindowHidden() {
+		return
+	}
 	width, _ := c.Size()
 	ui.Overlay(c, func() {
 		panel := ui.Box(c.Key(diffToolOverlayKey(anchor.ID()))).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false }).

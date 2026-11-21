@@ -131,3 +131,27 @@ func TestDiffTintFollowsAppearanceAndIndicatorMode(t *testing.T) {
 	d.NoBackground = false
 	check("host-restored tint on light", false)
 }
+
+func TestAutomaticBlackDiffReleasesLineTintOnUnmount(t *testing.T) {
+	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	var owned, host editor.DiffState
+	host.NoBackground = true
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(parent)
+		if mounted {
+			diffviewer.DiffViewer(c.Key("owned"), &owned, diffviewer.DiffViewerOptions{})
+			diffviewer.DiffViewer(c.Key("host"), &host, diffviewer.DiffViewerOptions{})
+		}
+	}, 450, 440)
+	if !owned.NoBackground {
+		t.Fatal("automatic OLED appearance did not suppress line tint")
+	}
+	mounted = false
+	for range 3 {
+		tt.Frame()
+	}
+	if owned.NoBackground || !host.NoBackground {
+		t.Fatalf("unmount left wrong tint preference: viewer-owned=%v host-owned=%v", owned.NoBackground, host.NoBackground)
+	}
+}

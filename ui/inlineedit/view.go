@@ -1,11 +1,14 @@
 package inlineedit
 
 import (
+	"math"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -44,6 +47,15 @@ type Options struct {
 	OnAccept             func(Change)
 }
 
+type barContentKey struct {
+	owner  *State
+	serial uint64
+}
+
+type barLayerKey uint64
+
+func ignoreCancellation(Request) {}
+
 // View builds selectable prose and selection-anchored rewrite controls. Select
 // text with the pointer or press Ctrl/Super+K after a keyboard selection. It
 // renders supplied comparisons in place and writes only through OnAccept.
@@ -52,26 +64,44 @@ type Options struct {
 // The returned Element is valid only in this build. A nil State is read-only.
 func View(c *ui.Context, s *State, o Options) ui.Element {
 	size, height := o.FontSize, o.LineHeight
-	if size <= 0 {
+	if !(size > 0) || math.IsInf(float64(size), 1) {
 		size = 16
 	}
-	if height <= 0 {
+	if !(height > 0) || math.IsInf(float64(height), 1) {
 		height = 1.7
 	}
 	if s == nil {
-		return ui.Text(c, o.Text).FontSize(size).LineHeight(height).FillWidth().Selectable().Description(o.Description)
+		reader := ui.Text(c, o.Text).FontSize(size).LineHeight(height).FillWidth().Selectable().Description(o.Description)
+		mount.Bind(c, reader, "inline-edit-state", s, nil)
+		return reader
 	}
-	cancel := func(r Request, pending bool) {
-		if pending && o.OnCancel != nil {
-			o.OnCancel(r)
-		}
-	}
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+	mount.Bind(c, root, "inline-edit-state", s, (*State).retire)
+	laidOut := ui.Local(root, "inline-edit-layout", func() bool { return false })
+	hasLayout := root.LayoutBounds().H > 0
+	unavailable := c.WindowHidden() || root.IsDisabled() || (*laidOut && !hasLayout)
+	*laidOut = *laidOut || hasLayout
 	if s.phase != Idle && s.source != o.Text {
-		cancel(s.Discard())
+		notify := s.cancellation(o.OnCancel)
+		r, pending := s.Discard()
 		s.conflict = true
+		notify(r, pending)
 		c.After(0)
+	} else if unavailable {
+		if s.phase != Idle || s.capture || s.conflict {
+			s.cancellation(o.OnCancel)(s.Discard())
+		}
+	} else if o.ReadOnly && s.phase == Generating {
+		notify := s.cancellation(o.OnCancel)
+		r, pending := s.Stop()
+		s.focusBar = false
+		notify(r, pending)
 	}
-	if s.focusReply {
+	// A host cancellation handler may select a different document before
+	// returning. Build this frame against its original Text snapshot.
+	matched := s.phase == Idle || s.source == o.Text
+	interactive := !unavailable && !o.ReadOnly && matched
+	if s.focusReply && interactive {
 		// Move focus with a replaced bar control only if the user is still
 		// working in the bar. A provider reply can arrive while focus is elsewhere.
 		s.focusBar = s.focusBar || s.bar.FocusWithin(c)
@@ -83,12 +113,13 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		return i18n.Text(c, "inlineEdit"+key, nil)
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
 	root.Children(func() {
 		var anchor ui.Element
 		var body ui.Element
-		scope := ui.Column(c.Key("selection-scope")).FillWidth().MinWidth(0).Selectable()
-		canCapture := !o.ReadOnly && (s.phase == Idle || s.phase == Prompt)
+		// MyGo retains a native selection between builds. Its scope belongs
+		// to this State even when another document has the same prose.
+		scope := ui.Column(c.Key(s)).FillWidth().MinWidth(0).Selectable()
+		canCapture := interactive && (s.phase == Idle || s.phase == Prompt)
 		// SelectedTexts reads the committed frame. Capture before constructing
 		// the body so this same build includes the new selection's anchor.
 		capturePending := s.capture
@@ -103,7 +134,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		scope.Children(func() {
 			body = ui.Text(c.Key("body"), "").FillWidth().MinWidth(0).FontSize(size).LineHeight(height).
 				Selectable().Description(o.Description).Bind(&s.body).Children(func() {
-				if s.phase == Idle {
+				if s.phase == Idle || !matched {
 					ui.Text(c, o.Text)
 					return
 				}
@@ -130,6 +161,10 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				}
 			}).OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
 		}
+		var layer ui.Element
+		if interactive && !o.Embedded {
+			layer = overlay.Owner(c, barLayerKey(body.ID()))
+		}
 		if s.phase == Idle {
 			if s.conflict {
 				ui.Text(c.Key("conflict"), label(o.Labels.Conflict, "Conflict")).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
@@ -138,75 +173,93 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			}
 			return
 		}
-		if !anchor.Valid() || o.ReadOnly {
+		if !anchor.Valid() || !interactive {
 			return
 		}
+		serial := s.serial
+		current := func() bool { return s.serial == serial }
 		run := func() {
-			if o.OnRequest == nil {
+			if !current() || o.OnRequest == nil {
 				return
 			}
 			if r, err := s.Begin(); err == nil {
 				s.focusBar = true
+				s.cancelJob = o.OnCancel
+				if s.cancelJob == nil {
+					s.cancelJob = ignoreCancellation
+				}
 				o.OnRequest(r)
 			}
 		}
-		discard := func() { cancel(s.Discard()); s.body.Focus(c) }
-		stop := func() { cancel(s.Stop()) }
+		discard := func() {
+			if current() {
+				notify := s.cancellation(o.OnCancel)
+				r, pending := s.Discard()
+				s.body.Focus(c)
+				notify(r, pending)
+			}
+		}
+		stop := func() {
+			if current() {
+				s.cancellation(o.OnCancel)(s.Stop())
+			}
+		}
 		accept := func() {
-			if o.OnAccept != nil {
+			if current() && o.OnAccept != nil {
 				if change, err := s.Accept(o.Text); err == nil {
-					o.OnAccept(change)
 					s.body.Focus(c)
+					o.OnAccept(change)
 				}
 			}
 		}
-		bar := func() { renderBar(c, s, o, label, run, stop, discard, accept) }
+		bar := func() {
+			ui.Column(c.Key(barContentKey{s, serial})).FillWidth().MinWidth(0).Gap(8).Children(func() {
+				renderBar(c, s, o, label, run, stop, discard, accept)
+			})
+		}
+		escape := func() {
+			if s.phase == Generating {
+				stop()
+			} else {
+				discard()
+			}
+		}
 		if o.Embedded {
 			panel := ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8).
 				Background(theme.OverlaySurfaceColor(c.Theme())).Border(1, c.Theme().Border).Radius(12).
 				Bind(&s.bar).
 				OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).
-				OnShortcut(0, ui.KeyEscape, func() {
-					if s.phase == Generating {
-						stop()
-					} else {
-						discard()
-					}
-				})
+				OnShortcut(0, ui.KeyEscape, escape)
 			barTransition(c, panel, o.ReduceMotion, false)
 			panel.Children(bar)
 		} else {
-			// Overlays share the window's parent scope, so use this document's
-			// native identity rather than a repeated local string key.
-			panel := ui.PopoverBase(c.Key(body.ID()), anchor, &s.open, func(panel ui.Element) {
-				panel.Bind(&s.bar)
+			// The non-animated layer bounds native exit copies to this view.
+			layer.Children(func() {
+				panel := ui.Box(c.Key("bar")).Role(ui.RolePopup).AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Bind(&s.bar)
+				_ = panel.Clicked()
 				width := root.Bounds().W
-				if width <= 0 {
+				if !(width > 0) {
 					w, _ := c.Size()
 					width = w - 24
 				}
-				surface.StylePopover(c, panel).Background(theme.OverlaySurfaceColor(c.Theme())).Width(min(420, width)).Padding(12).Gap(8).
-					OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept)
+				surface.StylePopover(c, panel).Background(theme.OverlaySurfaceColor(c.Theme())).Width(max(0, min(420, width))).Padding(12).Gap(8).
+					OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).OnShortcut(0, ui.KeyEscape, escape)
 				barTransition(c, panel, o.ReduceMotion, true)
 				_, h := c.Size()
 				r := anchor.Bounds()
 				room := max(r.Y, h-r.Y-r.H) - 62
-				ui.Scroll(c.Key("bar-scroll")).FillWidth().MaxHeight(max(24, room)).MinHeight(0).Gap(8).Children(bar)
-				// Consume Escape before PopoverBase's ordinary dismissal, so an
-				// active request stops back to its prompt instead of closing it.
-				if panel.OverlayShortcut(0, ui.KeyEscape) {
-					if s.phase == Generating {
-						stop()
-					} else {
-						discard()
-					}
+				panel.Children(func() {
+					ui.Scroll(c.Key("bar-scroll")).FillWidth().MaxHeight(max(24, room)).MinHeight(0).Children(bar)
+				})
+				if panel.PressedOutside() {
+					// The outside press may have focused another control.
+					s.cancellation(o.OnCancel)(s.Discard())
+					c.After(0)
+				} else if panel.OverlayShortcut(0, ui.KeyEscape) {
+					escape()
+					c.After(0)
 				}
 			})
-			if panel.Dismissed() {
-				// The outside press may have focused another control.
-				cancel(s.Discard())
-				c.After(0)
-			}
 		}
 	})
 	return root
@@ -276,6 +329,13 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			Input:  input.InputOptions{Label: label(o.Labels.Instruction, "Instruction"), Placeholder: label(o.Labels.Placeholder, "Placeholder")},
 			Action: label(o.Labels.Submit, "Submit"), Icon: icons.ArrowUp(), IconOnly: true, Submit: submit,
 		})
+		// The OS handles its candidate window. Keep these keys inside the
+		// instruction field while the SDK still reports a composition.
+		if editor.Composing() {
+			consume := func() {}
+			editor.OnShortcut(0, ui.KeyEscape, consume).
+				OnShortcut(ui.Ctrl, ui.KeyEnter, consume).OnShortcut(ui.Super, ui.KeyEnter, consume)
+		}
 		if s.focusBar {
 			editor.Focus()
 			s.focusBar = false
@@ -286,7 +346,11 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		}
 		ui.Row(c.Key("presets")).Wrap().Gap(4).Children(func() {
 			for i, preset := range presets {
-				button.Button(c.Key(i), preset.Label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}}).OnClick(func() { s.Instruction = preset.Instruction; run() })
+				key := struct {
+					slot int
+					Preset
+				}{i, preset}
+				button.Button(c.Key(key), preset.Label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}}).OnClick(func() { s.Instruction = preset.Instruction; run() })
 			}
 		})
 	} else {

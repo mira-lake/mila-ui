@@ -201,6 +201,10 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 		if s.Version == d.Disk.Version && s.Text == d.Disk.Text && s.State == d.Disk.State {
 			d.Disk = s
 			d.ReadOnlyReason = fileTextReason(s)
+			if d.Conflict != nil {
+				d.Conflict = nil
+				d.Detail = ""
+			}
 			return true
 		}
 		d.Conflict = &s

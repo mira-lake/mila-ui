@@ -193,3 +193,20 @@ func TestFileSaveConfirmationRequiresNewVersion(t *testing.T) {
 		t.Fatal("invalid confirmation prevented the authoritative receipt")
 	}
 }
+
+func TestFileReadClearsConflictWhenDiskReturnsToBaseline(t *testing.T) {
+	d := fileTestDocument("disk text")
+	d.Editor.Buffer.Set("local draft")
+	baseline := d.Disk
+	diverged := baseline
+	diverged.Version, diverged.Text = "v2", "another writer"
+	if !d.ApplyRead(d.BeginRead(), diverged) || d.Conflict == nil {
+		t.Fatal("external version did not raise a conflict")
+	}
+	if !d.ApplyRead(d.BeginRead(), baseline) || d.Conflict != nil {
+		t.Fatalf("fresh matching disk observation left a stale conflict: %+v", d.Conflict)
+	}
+	if save, ok := d.BeginSave(); !ok || save.Text != "local draft" {
+		t.Fatalf("stale conflict blocked saving the retained draft: %+v", save)
+	}
+}

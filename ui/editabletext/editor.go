@@ -1,10 +1,12 @@
 package editabletext
 
 import (
+	"math"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -38,10 +40,17 @@ type Options struct {
 // changes overwrite the current draft, including during editing. Changing ID
 // closes editing. Returned layout is valid only during this build.
 func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
+	windowHidden := c.WindowHidden()
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Disabled(o.Disabled || windowHidden)
+	mount.Bind(c, root, "editable-text-state", s, (*State).retire)
+	laidOut := ui.Local(root, "editable-text-layout", func() bool { return false })
+	hasLayout := root.LayoutBounds().H > 0
+	unavailable := root.IsDisabled() || (*laidOut && !hasLayout)
+	*laidOut = *laidOut || hasLayout
 	s.sync(source)
-	writable := source.ID != "" && !o.ReadOnly && !o.Disabled && o.OnConfirm != nil
+	writable := source.ID != "" && !o.ReadOnly && !unavailable && o.OnConfirm != nil
 	if !writable && s.editing {
-		s.Cancel()
+		s.retire()
 	}
 	if s.editing && !s.focus {
 		if s.group.FocusWithin(c) {
@@ -94,7 +103,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 		s.focus, s.showFocus = true, true
 	}
 	fontSize := o.FontSize
-	if fontSize <= 0 {
+	if !(fontSize > 0) || math.IsInf(float64(fontSize), 1) {
 		fontSize = theme.FontBody
 	}
 	weight := o.FontWeight
@@ -105,14 +114,16 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 	if lines <= 0 {
 		lines = 4
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Disabled(o.Disabled)
 	root.Children(func() {
 		row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Bind(&s.group)
 		if !s.editing && row.Hovered() && writable {
 			row.Background(c.Theme().Text.Alpha(.035)).Radius(6)
 		}
 		row.Children(func() {
-			c.Key(s.epoch)
+			c.Key(struct {
+				state *State
+				epoch uint64
+			}{s, epoch})
 			var editor ui.Element
 			readingName := !s.editing && !o.Multiline
 			if readingName {
@@ -166,7 +177,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 					}
 					return false
 				})
-			if !s.editing && (editor.FocusVisible() || s.showFocus && (s.editor.Focused(c) || s.focus)) && !o.Disabled {
+			if !s.editing && !unavailable && (editor.FocusVisible() || s.showFocus && (s.editor.Focused(c) || s.focus)) {
 				editor.BorderColor(c.Theme().Focus.Alpha(.55))
 			}
 			if s.editing {
@@ -193,7 +204,10 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			// Both modes reserve two 28 DIP action slots so wrapping never changes
 			// simply because the editor was activated.
 			// Key the actions separately so an old press cannot click a new draft's action.
-			c.Key(struct{ actionEpoch uint64 }{epoch})
+			c.Key(struct {
+				state       *State
+				actionEpoch uint64
+			}{s, epoch})
 			ui.Row(c).Width(60).Height(max(float32(30), fontSize*1.5+8)).AlignItems(ui.Center).Gap(4).Children(func() {
 				style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}
 				if s.editing {

@@ -494,3 +494,36 @@ func TestStatisticsEscapeUsesFocusedPopup(t *testing.T) {
 		t.Fatalf("outside press did not close the second popup and focus its destination: destination %+v, second %+v", destination, second)
 	}
 }
+
+func TestStatisticsClosesWhenDisabledOrWindowHidden(t *testing.T) {
+	for _, hideWindow := range []bool{false, true} {
+		disabled := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Disabled(disabled).Children(func() {
+				diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Label: "Changes", Added: 8, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar})
+			})
+		}, 300, 220)
+		tt.SetLocale("en")
+		if err := tt.Click("Changes"); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := tt.Access("Copy exact counts"); !ok {
+			t.Fatal("details did not open")
+		}
+		if hideWindow {
+			tt.SetWindowHidden(true)
+			tt.SetWindowHidden(false)
+		} else {
+			disabled = true
+			tt.Frame()
+			if _, ok := tt.Access("Copy exact counts"); ok {
+				t.Error("disabled owner retained an accessible copy action")
+			}
+			disabled = false
+		}
+		tt.Frame()
+		if trigger, _ := tt.Access("Changes"); trigger.Expanded {
+			t.Errorf("hide window=%t: statistics detail remained expanded", hideWindow)
+		}
+	}
+}

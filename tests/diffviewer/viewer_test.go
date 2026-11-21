@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -356,6 +357,44 @@ func TestDiffViewerEscapeFromToolButton(t *testing.T) {
 			side, ok := tt.AccessByRole(ui.RoleTextField, tool.side)
 			if !ok || !side.Focused {
 				t.Fatalf("Escape failed to restore focus to %q", tool.side)
+			}
+		})
+	}
+}
+
+func TestDiffViewerToolOverlaySuspendsWithDisabledAncestor(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("original"), New: editor.NewBuffer("updated")}
+	disabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Disabled(disabled).Children(func() {
+			diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, Height: 180})
+		})
+	}, 520, 330)
+	if err := tt.Click("查找代码"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("original")
+	disabled = true
+	tt.Frame()
+	if node, ok := tt.AccessByRole(ui.RoleTextField, "查找内容"); ok && !node.Disabled {
+		t.Errorf("disabled ancestor left the overlay query interactive: %+v", node)
+	}
+	disabled = false
+	tt.Frame()
+	if node, ok := tt.AccessByRole(ui.RoleTextField, "查找内容"); !ok || node.Value != "original" {
+		t.Fatalf("reenabling lost native find state: %+v", node)
+	}
+}
+
+func TestDiffViewerInvalidHeightUsesDefaultViewport(t *testing.T) {
+	for _, height := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1))} {
+		t.Run(fmt.Sprint(height), func(t *testing.T) {
+			d := editor.DiffState{}
+			ui.NewTester(func(c *ui.Context) {
+				diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Height: height})
+			}, 440, 480)
+			if got := d.ViewportHeight(); got != 340 {
+				t.Fatalf("invalid height produced viewport %g", got)
 			}
 		})
 	}

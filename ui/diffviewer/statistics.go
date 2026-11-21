@@ -154,7 +154,10 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	}
 	root.Label(label).Value(value).Description(detail)
 	open := ui.Local(root, "statistics-detail", func() bool { return false })
-	if !interactive {
+	if interactive && c.WindowHidden() {
+		root.Disabled(true)
+	}
+	if !interactive || root.IsDisabled() {
 		*open = false
 	}
 	if !*open {

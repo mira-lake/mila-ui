@@ -2,6 +2,7 @@ package diffviewer_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -217,5 +218,30 @@ func TestDiffViewerCustomRenderersSurviveToolbarRebuilds(t *testing.T) {
 		tt.Key(0, ui.KeyEscape)
 		controls = true
 		tt.Frame()
+	}
+}
+
+func TestDiffViewerReplacementResetsScrollAndLineSelection(t *testing.T) {
+	for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
+		source := strings.Repeat("unchanged line\n", 100)
+		d := editor.DiffState{Old: editor.NewBuffer(source), New: editor.NewBuffer(source + "first"),
+			Layout: layout, ExpandUnchanged: true, LineSelection: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+			diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Height: 180, Controls: true})
+		}, 500, 320)
+		d.SetScrollY(800)
+		d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffOld, Start: 41, End: 42}, true)
+		tt.Frame()
+		if d.ScrollY() < 700 {
+			t.Fatalf("layout %v: scroll setup failed: %g", layout, d.ScrollY())
+		}
+		d.New = editor.NewBuffer(source + "replacement")
+		tt.Frame()
+		if sel, ok := d.SelectedLines(); ok {
+			t.Errorf("layout %v: selection survived source replacement: %+v", layout, sel)
+		}
+		if d.ScrollY() != 0 {
+			t.Errorf("layout %v: replacement inherited scroll %g", layout, d.ScrollY())
+		}
 	}
 }

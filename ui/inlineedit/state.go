@@ -71,10 +71,10 @@ type State struct {
 	serial      uint64
 	attempt     int
 	pending     Request
+	cancelJob   func(Request)
 	proposal    *textdiff.Comparison
 	preview     *textdiff.Comparison
 	problem     string
-	open        bool
 	capture     bool
 	conflict    bool
 	focusBar    bool
@@ -101,7 +101,7 @@ func (s *State) EditInstruction() bool {
 	if s.phase == Idle || s.phase == Generating {
 		return false
 	}
-	s.phase, s.open, s.focusBar = Prompt, true, true
+	s.phase, s.focusBar = Prompt, true
 	return true
 }
 
@@ -131,7 +131,7 @@ func (s *State) Select(document string, selection Selection) error {
 	s.Discard()
 	s.source, s.selection = document, selection
 	s.before, s.selected, s.after = document[:start], document[start:end], document[end:]
-	s.phase, s.open, s.focusBar = Prompt, true, true
+	s.phase, s.focusBar = Prompt, true
 	s.attempt = -1
 	return nil
 }
@@ -192,6 +192,7 @@ func (s *State) Resolve(r Request, comparison *textdiff.Comparison) error {
 		return err
 	}
 	s.proposal, s.preview, s.pending, s.phase = comparison, nil, Request{}, Review
+	s.cancelJob = nil
 	s.focusReply = true
 	return nil
 }
@@ -203,6 +204,7 @@ func (s *State) Fail(r Request, message string) bool {
 		return false
 	}
 	s.preview, s.pending, s.phase, s.problem = nil, Request{}, Failed, message
+	s.cancelJob = nil
 	s.focusReply = true
 	return true
 }
@@ -216,11 +218,12 @@ func (s *State) Stop() (Request, bool) {
 	r := s.pending
 	s.serial++
 	s.preview, s.pending, s.problem = nil, Request{}, ""
+	s.cancelJob = nil
 	s.phase = Prompt
 	if s.proposal != nil {
 		s.phase = Review
 	}
-	s.open, s.focusBar = true, true
+	s.focusBar = true
 	return r, true
 }
 
@@ -232,10 +235,32 @@ func (s *State) Discard() (Request, bool) {
 	s.serial++
 	s.Instruction, s.source, s.before, s.selected, s.after, s.problem = "", "", "", "", "", ""
 	s.phase, s.selection, s.pending = Idle, Selection{}, Request{}
+	s.cancelJob = nil
 	s.proposal, s.preview = nil, nil
-	s.open, s.capture, s.conflict, s.focusBar = false, false, false, false
+	s.capture, s.conflict, s.focusBar = false, false, false
 	s.focusReply = false
 	return r, pending
+}
+
+func (s *State) cancellation(fallback func(Request)) func(Request, bool) {
+	notify := s.cancelJob
+	if notify == nil {
+		notify = fallback
+	}
+	return func(r Request, pending bool) {
+		if pending && notify != nil {
+			notify(r)
+		}
+	}
+}
+
+func (s *State) retire() {
+	s.capture, s.focusBar, s.focusReply = false, false, false
+	// A request begun directly by the host may continue across a detach.
+	// A request started by this view belongs to its mounted interaction.
+	if s.cancelJob != nil {
+		s.cancellation(nil)(s.Discard())
+	}
 }
 
 // Accept prepares the exact selected replacement and clears the interaction.

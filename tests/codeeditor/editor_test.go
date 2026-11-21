@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -347,5 +348,117 @@ func BenchmarkCodeEditorReading(b *testing.B) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestCodeEditorNarrowToolbarKeepsCopyReachable(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		s := editor.State{Buffer: editor.NewBuffer("copy this")}
+		tt := ui.NewTester(func(c *ui.Context) {
+			codeeditor.CodeEditor(c, &s, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 140})
+		}, 280, 330)
+		tt.SetLocale("en")
+		tt.SetDirection(direction)
+		tt.SetZoom(1.25)
+		if err := tt.Click("Copy edited text"); err != nil {
+			t.Fatal(err)
+		}
+		if got := tt.Clipboard(); got != "copy this" {
+			t.Errorf("direction %v: narrow toolbar copy was clipped, clipboard = %q", direction, got)
+		}
+	}
+}
+
+func TestCodeEditorLineNumberPreferenceFollowsViewOwner(t *testing.T) {
+	first := editor.State{Buffer: editor.NewBuffer("first"), LineNumbers: editor.LineNumbersRelative}
+	second := editor.State{Buffer: editor.NewBuffer("second"), LineNumbers: editor.LineNumbersOff}
+	state := &first
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeeditor.CodeEditor(c, state, codeeditor.CodeEditorOptions{Controls: true})
+	}, 600, 450)
+	tt.SetLocale("en")
+	if err := tt.Click("Line numbers"); err != nil {
+		t.Fatal(err)
+	}
+	if first.LineNumbers != editor.LineNumbersOff {
+		t.Fatal("line numbers did not turn off")
+	}
+	state = &second
+	tt.Frame()
+	if err := tt.Click("Line numbers"); err != nil {
+		t.Fatal(err)
+	}
+	if second.LineNumbers != editor.LineNumbersOn {
+		t.Errorf("second editor inherited the first editor's number mode: %v", second.LineNumbers)
+	}
+}
+
+func TestCodeEditorInvalidHeightUsesDefaultViewport(t *testing.T) {
+	for _, height := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1))} {
+		t.Run(fmt.Sprint(height), func(t *testing.T) {
+			s := editor.State{Buffer: editor.NewBuffer("source")}
+			tt := ui.NewTester(func(c *ui.Context) {
+				codeeditor.CodeEditor(c, &s, codeeditor.CodeEditorOptions{Label: "Source", Height: height})
+			}, 440, 480)
+			node, ok := tt.AccessByRole(ui.RoleTextField, "Source")
+			if !ok || node.Bounds.H != 320 {
+				t.Fatalf("invalid height produced viewport %+v", node.Bounds)
+			}
+		})
+	}
+}
+
+func TestCodeEditorRetainsDraftAndSearchAcrossVisibility(t *testing.T) {
+	buffer := editor.NewBuffer("alpha beta\nalpha gamma\n")
+	buffer.SetLanguage(editor.LanguageNamed("go"))
+	state := editor.State{Buffer: buffer}
+	hidden := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(hidden).Children(func() {
+			codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Label: "Source", Controls: true})
+		})
+	}, 520, 450)
+	tt.SetLocale("en")
+	focusNativeCode(t, tt, "Source")
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Type("draft")
+	state.Find("alpha")
+	tt.Frame()
+	if _, ok := tt.Find("Find text"); !ok {
+		t.Fatalf("fixture did not show query before hide: %v", tt.Texts())
+	}
+	selection := state.Selection()
+	for _, hideWindow := range []bool{true, false} {
+		if hideWindow {
+			tt.SetWindowHidden(true)
+		} else {
+			hidden = true
+			tt.Frame()
+		}
+		if state.Buffer != buffer || state.Selection() != selection || !buffer.CanUndo() {
+			t.Fatal("hiding the editor disturbed its native state")
+		}
+		hidden = false
+		tt.SetWindowHidden(false)
+		tt.Frame()
+		if _, ok := tt.Find("Find text"); !ok {
+			t.Fatalf("returning to the editor lost the native search panel (window hidden=%t): %v", hideWindow, tt.Texts())
+		}
+		if matches, _ := state.FindMatches(); matches != 2 {
+			t.Fatalf("returning to the editor lost the native search results: got %d matches", matches)
+		}
+		if buffer.String() != "alpha beta\nalpha gamma\ndraft" {
+			t.Fatalf("returning to the editor lost the draft: %q", buffer.String())
+		}
+	}
+	state.Buffer = editor.NewBuffer("alpha one")
+	state.Buffer.SetLanguage(editor.LanguageNamed("python"))
+	state.ReadOnly = true
+	tt.Frame()
+	if matches, _ := state.FindMatches(); matches != 1 || !tt.HasText("Python") || !buffer.CanUndo() {
+		t.Fatalf("source or language replacement returned stale state: matches=%d, texts=%v", matches, tt.Texts())
+	}
+	if a, ok := tt.AccessByRole(ui.RoleButton, "Find and replace"); ok && !a.Disabled {
+		t.Fatal("replacement read-only editor still enables replace")
 	}
 }

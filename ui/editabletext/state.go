@@ -64,6 +64,14 @@ func (s *State) Cancel() {
 	s.epoch++
 }
 
+func (s *State) retire() {
+	if s.editing {
+		s.Cancel()
+	}
+	s.focus, s.showFocus = false, false
+	s.editor.CancelFocus()
+}
+
 func (s *State) sync(source Source) {
 	if s.source == source {
 		return

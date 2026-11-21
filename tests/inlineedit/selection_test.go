@@ -1,10 +1,14 @@
 package inlineedit_test
 
 import (
+	"bytes"
+	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -263,5 +267,274 @@ func TestEmbeddedProviderReplyKeepsHostInputFocus(t *testing.T) {
 		if draft != "before after" {
 			t.Errorf("provider update (success=%t) took focus from the host input: %q", success, draft)
 		}
+	}
+}
+
+func TestRunningRewriteRetiresWhenViewBecomesUnavailable(t *testing.T) {
+	for _, embedded := range []bool{false, true} {
+		mode := "floating"
+		if embedded {
+			mode = "embedded"
+		}
+		for _, reason := range []string{"window hidden", "route hidden", "ancestor disabled", "unmounted", "state replaced", "read only"} {
+			t.Run(mode+"/"+reason, func(t *testing.T) {
+				const source = "Rewrite this sentence."
+				var original, replacement inlineedit.State
+				state := &original
+				selectText(t, state, source, 0, len(source))
+				var hidden, disabled, removed, readOnly bool
+				var request inlineedit.Request
+				var canceled []inlineedit.Request
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Column(c).Width(390).Hidden(hidden).Disabled(disabled).Children(func() {
+						if !removed {
+							inlineedit.View(c.Key("rewrite"), state, inlineedit.Options{
+								Text: source, Embedded: embedded, ReadOnly: readOnly, ReduceMotion: true,
+								OnRequest: func(r inlineedit.Request) { request = r },
+								OnCancel:  func(r inlineedit.Request) { canceled = append(canceled, r) },
+							})
+						}
+					})
+				}, 420, 480)
+				tt.SetLocale("en")
+				if err := tt.Click("Make shorter"); err != nil {
+					t.Fatal(err)
+				}
+				if original.Phase() != inlineedit.Generating || request.ID == 0 {
+					t.Fatal("rewrite did not start")
+				}
+				switch reason {
+				case "window hidden":
+					tt.SetWindowHidden(true)
+				case "route hidden":
+					hidden = true
+				case "ancestor disabled":
+					disabled = true
+				case "unmounted":
+					removed = true
+				case "state replaced":
+					state = &replacement
+				case "read only":
+					readOnly = true
+				}
+				for range 3 {
+					tt.Frame()
+				}
+				if len(canceled) != 1 || canceled[0] != request || original.Fail(request, "late reply") {
+					t.Errorf("request survived retirement: phase=%v cancellations=%+v", original.Phase(), canceled)
+				}
+				if _, ok := tt.Access("Stop"); ok {
+					t.Error("retired rewrite left a Stop action")
+				}
+			})
+		}
+	}
+}
+
+func TestPendingSubmitPressCannotCrossSelectionReplacement(t *testing.T) {
+	const source = "First second"
+	for _, embedded := range []bool{false, true} {
+		var state inlineedit.State
+		selectText(t, &state, source, 0, 5)
+		var requests []inlineedit.Request
+		tt := ui.NewTester(func(c *ui.Context) {
+			inlineedit.View(c, &state, inlineedit.Options{Text: source, Embedded: embedded, ReduceMotion: true,
+				OnRequest: func(r inlineedit.Request) { requests = append(requests, r) },
+			})
+		}, 460, 500)
+		tt.SetLocale("en")
+		action, ok := tt.Find("Make shorter")
+		if !ok {
+			t.Fatal("missing preset")
+		}
+		x, y := action.X+action.W/2, action.Y+action.H/2
+		tt.Press(x, y)
+		selectText(t, &state, source, 6, 12)
+		tt.Frame()
+		tt.Release(x, y)
+		if len(requests) != 0 || state.Phase() != inlineedit.Prompt {
+			t.Errorf("embedded=%t: old preset press started a new selection: %+v", embedded, requests)
+		}
+		if err := tt.Click("Make shorter"); err != nil {
+			t.Fatal(err)
+		}
+		if len(requests) != 1 || requests[0].Text != "second" {
+			t.Errorf("embedded=%t: new selection was not actionable: %+v", embedded, requests)
+		}
+	}
+}
+
+func TestInlineEditCompositionEscapeKeepsPrompt(t *testing.T) {
+	for _, embedded := range []bool{false, true} {
+		t.Run(fmt.Sprint(embedded), func(t *testing.T) {
+			const source = "Rewrite this sentence."
+			var state inlineedit.State
+			selectText(t, &state, source, 0, len(source))
+			tt := ui.NewTester(func(c *ui.Context) {
+				inlineedit.View(c, &state, inlineedit.Options{Text: source, Embedded: embedded, ReduceMotion: true})
+			}, 440, 460)
+			tt.SetLocale("en")
+			tt.Compose("zhong", 5)
+			tt.Key(0, ui.KeyEscape)
+			if state.Phase() != inlineedit.Prompt || !tt.Focused("Rewrite instruction") {
+				t.Errorf("IME Escape closed the prompt: phase=%v focused=%v", state.Phase(), tt.Focused("Rewrite instruction"))
+			}
+			tt.Compose("", 0)
+			tt.Key(0, ui.KeyEscape)
+			if state.Phase() != inlineedit.Idle {
+				t.Error("Escape after composition did not close the prompt")
+			}
+		})
+	}
+}
+
+func TestInlineEditPresetPressDoesNotCrossPresetReplacement(t *testing.T) {
+	const source = "Rewrite this sentence."
+	var state inlineedit.State
+	selectText(t, &state, source, 0, len(source))
+	presets := []inlineedit.Preset{{Label: "Preset action", Instruction: "Shorten"}}
+	var requests []inlineedit.Request
+	tt := ui.NewTester(func(c *ui.Context) {
+		inlineedit.View(c, &state, inlineedit.Options{Text: source, Embedded: true, Presets: presets,
+			OnRequest: func(r inlineedit.Request) { requests = append(requests, r) },
+		})
+	}, 440, 460)
+	tt.SetLocale("en")
+	button, ok := tt.Find("Preset action")
+	if !ok {
+		t.Fatal("missing preset")
+	}
+	x, y := button.X+button.W/2, button.Y+button.H/2
+	tt.Press(x, y)
+	presets = []inlineedit.Preset{{Label: "Preset action", Instruction: "Expand"}}
+	tt.Frame()
+	tt.Release(x, y)
+	if len(requests) != 0 {
+		t.Errorf("stale press activated its replacement: %+v", requests)
+	}
+	if err := tt.Click("Preset action"); err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 1 || requests[0].Instruction != "Expand" {
+		t.Fatalf("fresh press did not run the replacement: %+v", requests)
+	}
+}
+
+func TestInlineEditCancelGoesToOriginalRequestHandler(t *testing.T) {
+	const source = "Rewrite this sentence."
+	var state inlineedit.State
+	selectText(t, &state, source, 0, len(source))
+	var request inlineedit.Request
+	var original, replacement int
+	cancel := func(r inlineedit.Request) {
+		if r != request {
+			t.Fatalf("canceled wrong request: %+v", r)
+		}
+		original++
+		// Reenter with a new selection while retiring the old request.
+		selectText(t, &state, source, 8, 12)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		inlineedit.View(c, &state, inlineedit.Options{Text: source, Embedded: true, OnCancel: cancel,
+			OnRequest: func(r inlineedit.Request) { request = r },
+		})
+	}, 440, 460)
+	tt.SetLocale("en")
+	if err := tt.Click("Make shorter"); err != nil {
+		t.Fatal(err)
+	}
+	cancel = func(inlineedit.Request) { replacement++ }
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	sel, ok := state.Selection()
+	if original != 1 || replacement != 0 || !ok || sel != (inlineedit.Selection{Start: 8, End: 12}) {
+		t.Fatalf("cancellation lost original handler or reentrant selection: original=%d replacement=%d selection=%+v", original, replacement, sel)
+	}
+	if state.Fail(request, "late reply") {
+		t.Fatal("reentrant selection accepted old reply")
+	}
+}
+
+func TestInlineEditInvalidTypographyUsesDefaultGeometry(t *testing.T) {
+	const source = "Prose with enough words to wrap in the viewport."
+	var state inlineedit.State
+	var size, height float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		inlineedit.View(c, &state, inlineedit.Options{Text: source, FontSize: size, LineHeight: height})
+	}, 260, 300)
+	before, ok := tt.Find(source)
+	if !ok {
+		t.Fatal("missing default prose")
+	}
+	for _, value := range []float32{float32(math.NaN()), float32(math.Inf(1))} {
+		for _, font := range []bool{true, false} {
+			size, height = 0, value
+			if font {
+				size, height = value, 0
+			}
+			tt.Frame()
+			after, ok := tt.Find(source)
+			if !ok || before != after {
+				t.Errorf("font size %g, line height %g changed the prose geometry: %v -> %v", size, height, before, after)
+			}
+		}
+	}
+}
+
+func TestInlineEditUnmountRemovesAnimatedOverlay(t *testing.T) {
+	const source = "Rewrite this sentence."
+	var state inlineedit.State
+	mounted := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			if mounted {
+				inlineedit.View(c.Key("rewrite"), &state, inlineedit.Options{Text: source})
+			}
+			ui.Text(c.Key("host"), "Host content")
+		})
+	}, 460, 420)
+	bare := bytes.Clone(tt.Image().Pix)
+	selectText(t, &state, source, 0, len(source))
+	mounted = true
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if bytes.Equal(tt.Image().Pix, bare) {
+		t.Fatal("fixture never drew the mounted editor")
+	}
+	mounted = false
+	tt.Frame()
+	if !bytes.Equal(tt.Image().Pix, bare) {
+		t.Fatal("unmounted editor left a floating exit frame over the host")
+	}
+}
+
+func TestInlineEditSelectionDragDoesNotCrossOwnerSwap(t *testing.T) {
+	const source = "Select this sentence to rewrite."
+	var first, second inlineedit.State
+	state := &first
+	tt := ui.NewTester(func(c *ui.Context) {
+		inlineedit.View(c, state, inlineedit.Options{Text: source, Embedded: true, ReduceMotion: true})
+	}, 450, 400)
+	text, ok := tt.Find(source)
+	if !ok {
+		t.Fatal("missing source")
+	}
+	start, end, y := text.X+1, text.X+text.W-1, text.Y+text.H/2
+	tt.Press(start, y)
+	tt.Move(end, y)
+	state = &second
+	tt.Frame()
+	tt.Release(end, y)
+	tt.Frame()
+	if second.Phase() != inlineedit.Idle {
+		t.Fatalf("old selection drag opened the replacement editor: phase=%v", second.Phase())
+	}
+
+	tt.Press(start, y)
+	tt.Move(end, y)
+	tt.Release(end, y)
+	tt.Frame()
+	if second.Phase() != inlineedit.Prompt {
+		t.Fatal("a new drag could not select text in the replacement editor")
 	}
 }

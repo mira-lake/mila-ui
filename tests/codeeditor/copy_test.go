@@ -85,3 +85,30 @@ func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 		t.Fatalf("copy after edit: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
 	}
 }
+
+func TestCodeEditorCopyPressDoesNotCrossBufferSwap(t *testing.T) {
+	state := editor.State{Buffer: editor.NewBuffer("original")}
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true})
+	}, 480, 420)
+	const label = "复制编辑内容"
+	button, ok := tt.Find(label)
+	if !ok {
+		t.Fatal("missing copy tool")
+	}
+	x, y := button.X+button.W/2, button.Y+button.H/2
+	tt.SetClipboard("previous")
+	tt.Press(x, y)
+	state.Buffer = editor.NewBuffer("replacement")
+	tt.Frame()
+	tt.Release(x, y)
+	if got := tt.Clipboard(); got != "previous" {
+		t.Errorf("press on the original copy tool overwrote the clipboard with %q", got)
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != "replacement" {
+		t.Fatal("fresh copy did not export the replacement buffer")
+	}
+}
