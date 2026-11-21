@@ -51,7 +51,6 @@ type FileTreeState struct {
 	Nodes                []*FileNode
 	serial               uint64
 	reads                map[uint64]FileTreeRead
-	subscription         FileSubscription
 	view                 *fileTreeModel
 }
 
@@ -122,7 +121,6 @@ func (s *FileTreeState) Subscription(visible, connected, paused bool, current st
 		}
 		visit(s.Nodes)
 	}
-	s.subscription = q
 	return q
 }
 

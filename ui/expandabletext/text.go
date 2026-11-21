@@ -65,6 +65,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4)
 	cache := ui.Local(root, "measurement", func() measurement { return measurement{} })
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
 	return root.Children(func() {
 		c.Key("body")
 		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).ClipY()
@@ -105,7 +106,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			duration = 240 * time.Millisecond
 		}
 		height := target
-		if o.ReduceMotion || changed || !root.InView() {
+		if reduceMotion || changed || !root.InView() {
 			clip.Jump("height", target)
 		} else {
 			height = clip.AnimateTo("height", target, ui.Animation{Duration: duration, Ease: o.Ease})

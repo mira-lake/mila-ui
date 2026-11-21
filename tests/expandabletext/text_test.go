@@ -118,6 +118,67 @@ func TestMotionReversalAndRemovalStop(t *testing.T) {
 	}
 }
 
+func TestDisclosureMotionPreferences(t *testing.T) {
+	const duration = 240 * time.Millisecond
+	value := strings.Repeat("A paragraph with enough text to wrap. ", 12)
+	for _, mode := range []struct {
+		name           string
+		option, system bool
+	}{
+		{name: "option", option: true},
+		{name: "system", system: true},
+		{name: "animated"},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			open := false
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				expandabletext.Text(c, &open, value, expandabletext.Options{
+					ReduceMotion: mode.option, Duration: duration, Ease: ui.Linear,
+				}).Width(300)
+			}, 500, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
+			toggleY := func(label string) float32 {
+				t.Helper()
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing %q toggle", label)
+				}
+				return r.Y
+			}
+			check := func(label string, start float32, opening bool) float32 {
+				t.Helper()
+				tt.Frame()
+				first := toggleY(label)
+				pending := tt.FramePending()
+				tt.Advance(duration / 2)
+				mid := toggleY(label)
+				tt.Advance(duration)
+				end := toggleY(label)
+				if opening && end <= start || !opening && end >= start {
+					t.Fatalf("%q did not move to the expected endpoint: %v -> %v", label, start, end)
+				}
+				if mode.option || mode.system {
+					if first != end || mid != end || pending {
+						t.Fatalf("%q did not jump to %v: first=%v, midpoint=%v, frame pending=%v", label, end, first, mid, pending)
+					}
+				} else if !pending || mid <= min(start, end) || mid >= max(start, end) {
+					t.Fatalf("%q did not animate between %v and %v: midpoint=%v, frame pending=%v", label, start, end, mid, pending)
+				}
+				if tt.FramePending() {
+					t.Fatalf("%q did not settle", label)
+				}
+				return end
+			}
+			folded := toggleY("Read more")
+			open = true
+			expanded := check("Show less", folded, true)
+			open = false
+			if got := check("Read more", expanded, false); got != folded {
+				t.Fatalf("collapsed toggle Y=%v, want %v", got, folded)
+			}
+		})
+	}
+}
+
 func TestNativeSelectionAndKeyboard(t *testing.T) {
 	value := strings.Repeat("Native selection 中文. ", 12)
 	open := false

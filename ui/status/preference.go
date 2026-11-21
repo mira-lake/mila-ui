@@ -1,9 +1,6 @@
 package status
 
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/input"
-)
+import "github.com/mira-lake/mila-ui/ui/input"
 
 // PreferenceRef is the original preference owner and window incarnation. Scope
 // describes storage, not the session which happened to open settings.
@@ -38,7 +35,6 @@ type PreferenceField[T comparable] struct {
 	Detail, Applied string
 	request         uint64
 	secretEpoch     uint64
-	editor          ui.Handle
 	pending         PreferenceRequest
 	pendingValue    T
 }

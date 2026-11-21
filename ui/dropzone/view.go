@@ -90,7 +90,6 @@ type viewLocal struct {
 	hovered         bool
 	focusInside     bool
 	pointerNorm     [2]float32
-	pointerInit     bool
 	seenAnnounceSeq uint64
 }
 
@@ -186,7 +185,6 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		return viewLocal{
 			rows:        make(map[string]*rowHandles),
 			pointerNorm: [2]float32{0.5, 0.35},
-			pointerInit: true,
 		}
 	})
 	root.Bind(&local.root)

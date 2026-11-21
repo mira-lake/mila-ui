@@ -489,7 +489,8 @@ func BadgeBox(c *ui.Context, o BadgeOptions, target func()) ui.Element {
 	}
 	var scale float32
 	const scaleKey = "mila-badge-scale"
-	if o.ReduceMotion {
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	if reduceMotion {
 		scale = wrap.Jump(scaleKey, targetScale)
 	} else {
 		anim := ui.Animation{Duration: 140 * time.Millisecond}

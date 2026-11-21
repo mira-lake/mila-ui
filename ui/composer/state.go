@@ -202,7 +202,6 @@ type State struct {
 	internalFiles       *dropzone.State
 	internalViewer      *imageviewer.State
 	dragActive          bool
-	lastDropError       string
 	seenDropAnnounceSeq uint64
 	pendingFocusID      string
 	pendingFocusEditor  bool
@@ -292,7 +291,6 @@ func (s *State) Close() {
 	s.pastedSnippets = nil
 	s.expandedSnippetID = ""
 	s.dragActive = false
-	s.lastDropError = ""
 	s.pendingFocusID = ""
 	s.pendingFocusEditor = false
 	clearViewerTracking(s)
@@ -527,7 +525,6 @@ func (s *State) ClearAttachments(files *dropzone.State) {
 	if s != nil {
 		s.pastedSnippets = nil
 		s.expandedSnippetID = ""
-		s.lastDropError = ""
 		if s.internalFiles != nil && s.internalFiles != files {
 			s.internalFiles.Clear()
 		}
@@ -629,7 +626,6 @@ func (s *State) ClearDraft() {
 	s.selectedCommand = nil
 	s.pastedSnippets = nil
 	s.expandedSnippetID = ""
-	s.lastDropError = ""
 	s.ConsumeIncludedDraftAttachments()
 	s.dockScopeOpen = false
 	if s.internalFiles != nil {

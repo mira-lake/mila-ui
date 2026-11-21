@@ -120,7 +120,6 @@ func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *
 			}
 			clearViewerTracking(state)
 			state.dragActive = false
-			state.lastDropError = ""
 			state.pendingFocusID = ""
 		}
 		return nil, nil
@@ -147,8 +146,6 @@ func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *
 	files.Sync(c, dzOpts)
 
 	if state != nil {
-		state.lastDropError = files.Error()
-
 		if annSeq := files.AnnounceSeq(); annSeq > state.seenDropAnnounceSeq {
 			state.seenDropAnnounceSeq = annSeq
 			if ann := files.Announcement(); ann != "" {
@@ -354,7 +351,6 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 		})
 		btn.OnClick(func() {
 			files.ClearError()
-			state.lastDropError = ""
 			state.pendingFocusEditor = true
 		})
 	})

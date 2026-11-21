@@ -478,34 +478,44 @@ func TestBadgeBoxExitKeepsVisualWithoutAnnouncement(t *testing.T) {
 	}
 }
 
-func TestBadgeBoxReducedMotionKeepsChannelInSync(t *testing.T) {
-	for _, system := range []bool{false, true} {
-		name := "option"
-		if system {
-			name = "system"
-		}
-		t.Run(name, func(t *testing.T) {
-			opts := badge.BadgeOptions{Count: 42}
-			tt := ui.NewTester(func(c *ui.Context) {
-				badge.BadgeBox(c, opts, func() { ui.Box(c).Size(32, 32) })
-			}, 240, 90)
-			if system {
-				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-			} else {
-				opts.ReduceMotion = true
+func TestBadgeBoxVisibilityMotionPreferences(t *testing.T) {
+	for _, mode := range []struct {
+		name           string
+		option, system bool
+	}{
+		{name: "option", option: true},
+		{name: "system", system: true},
+		{name: "animated"},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			opts := badge.BadgeOptions{ReduceMotion: mode.option}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Row(c).Padding(24).Children(func() {
+					badge.BadgeBox(c, opts, func() { ui.Box(c).Size(32, 32) })
+				})
+			}, 240, 90, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
+			instant := mode.option || mode.system
+			opts.Count = 42
+			tt.Frame()
+			if visible, pending := tt.HasText("42"), tt.FramePending(); visible != instant || pending == instant {
+				t.Fatalf("at start of entry: visible=%v, frame pending=%v, reduced motion=%v", visible, pending, instant)
+			}
+			tt.Advance(500 * time.Millisecond)
+			if !tt.HasText("42") || tt.FramePending() {
+				t.Fatal("indicator did not settle visible")
 			}
 			opts.Count = 0
 			tt.Frame()
-			if _, ok := tt.Find("42"); ok || tt.FramePending() {
-				t.Fatal("reduced motion did not hide the indicator immediately")
+			if visible, pending := tt.HasText("42"), tt.FramePending(); visible == instant || pending == instant {
+				t.Fatalf("at start of exit: visible=%v, frame pending=%v, reduced motion=%v", visible, pending, instant)
 			}
-			if system {
-				tt.SetPreferences(ui.Preferences{})
-			} else {
-				opts.ReduceMotion = false
-				tt.Frame()
+			tt.Advance(500 * time.Millisecond)
+			if tt.HasText("42") || tt.FramePending() {
+				t.Fatal("indicator did not settle hidden")
 			}
-			if _, ok := tt.Find("42"); ok || tt.FramePending() {
+			opts.ReduceMotion = false
+			tt.SetPreferences(ui.Preferences{})
+			if tt.HasText("42") || tt.FramePending() {
 				t.Fatal("leaving reduced motion replayed an obsolete exit")
 			}
 		})
