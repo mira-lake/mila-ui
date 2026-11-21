@@ -19,6 +19,82 @@ func parseFixture(t *testing.T, source string) *ast.File {
 	return f
 }
 
+func TestDualTrackPairFixtures(t *testing.T) {
+	const official = "ui/example/layout_official.go"
+	const enhanced = "ui/example/layout_enhanced.go"
+	const officialHeader = "//go:build !mila_enhanced\n\npackage example\n"
+	const enhancedHeader = "//go:build mila_enhanced\n\npackage example\n"
+	const officialAPI = `import "example.org/tool"
+func Apply(a, b tool.Value, fn func(x, y int) (z bool)) (out bool) { return false }
+func (*State[T]) update(T) {}
+func Pick[T any](T) T { panic("unused") }
+`
+	const enhancedAPI = `import sdk "example.org/tool"
+func Apply(_, _ sdk.Value, _ func(int, int) bool) bool { return true }
+func (s *State[V]) update(value V) {}
+func Pick[V any](value V) V { return value }
+func trackHelper() {}
+func (engine) paint() {}
+`
+	for _, tc := range []struct {
+		name, officialSource, enhancedSource, want string
+	}{
+		{"matching", officialHeader + officialAPI, enhancedHeader + enhancedAPI, ""},
+		{"only official", officialHeader, "", "missing counterpart " + enhanced},
+		{"only enhanced", "", enhancedHeader, "missing counterpart " + official},
+		{"wrong official tag", enhancedHeader, enhancedHeader, official + ": want //go:build !mila_enhanced"},
+		{"wrong enhanced tag", officialHeader, officialHeader, enhanced + ": want //go:build mila_enhanced"},
+		{"missing tag", officialHeader, "package example", enhanced + ": want //go:build mila_enhanced"},
+		{"misplaced tag", officialHeader, "package example\n//go:build mila_enhanced", enhanced + ": want //go:build mila_enhanced"},
+		{"inline tag", officialHeader, "/* comment */ " + enhancedHeader, enhanced + ": want //go:build mila_enhanced"},
+		{"extra tag", officialHeader, "//go:build mila_enhanced && linux\n\npackage example", enhanced + ": want //go:build mila_enhanced"},
+		{"missing exported method", officialHeader + "func (State) Apply() {}", enhancedHeader, "State.Apply is missing"},
+		{"missing exported function", officialHeader, enhancedHeader + "func Apply() {}", "Apply is missing"},
+		{"shared private parameter", officialHeader + "func update(string) {}", enhancedHeader + "func update(int) {}", "update signature differs"},
+		{"shared private result", officialHeader + "func (*State) update() bool { return true }", enhancedHeader + "func (*State) update() int { return 1 }", "State.update signature differs"},
+		{"receiver form", officialHeader + "func (*State) update() {}", enhancedHeader + "func (State) update() {}", "State.update signature differs"},
+		{"variadic", officialHeader + "func apply(...int) {}", enhancedHeader + "func apply([]int) {}", "apply signature differs"},
+		{"different import", officialHeader + officialAPI, enhancedHeader + strings.Replace(enhancedAPI, "example.org/tool", "example.org/other", 1), "Apply signature differs"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]uiSource{}
+			for name, source := range map[string]string{official: tc.officialSource, enhanced: tc.enhancedSource} {
+				if source != "" {
+					files[name] = uiSource{parseFixture(t, source), []byte(source)}
+				}
+			}
+			problems := dualTrackProblems(files)
+			if tc.want == "" {
+				if len(problems) != 0 {
+					t.Fatalf("matching pair rejected: %v", problems)
+				}
+			} else if len(problems) != 1 || !strings.Contains(problems[0], tc.want) {
+				t.Fatalf("got %v, want one problem containing %q", problems, tc.want)
+			}
+		})
+	}
+}
+
+func TestPublicMotionOptionNamingFixtures(t *testing.T) {
+	for _, tc := range []struct {
+		pkg, decl string
+		want      int
+	}{
+		{"ui/messagenav", "type Options struct { ReducedMotion bool }", 0},
+		{"ui/tableofcontents", "type Options struct { ReducedMotion bool }", 0},
+		{"ui/messagenav", "type Config struct { ReducedMotion bool }", 1},
+		{"ui/tableofcontents", "type Options struct { ReducedMotion }", 1},
+		{"ui/example", "type Options struct { ReducedMotion bool }", 1},
+		{"ui/example", "type ( Config struct { Active, ReducedMotion bool }; Appearance struct { *motion.ReducedMotion } )", 2},
+		{"ui/example", "type Config struct { ReduceMotion bool }; type state struct { ReducedMotion bool }", 0},
+	} {
+		f := parseFixture(t, "package fixture; "+tc.decl)
+		if problems := motionOptionProblems(tc.pkg, f); len(problems) != tc.want {
+			t.Errorf("%s %s: got %v, want %d naming problems", tc.pkg, tc.decl, problems, tc.want)
+		}
+	}
+}
+
 func TestRootMetadataAndForbiddenFilenameFixtures(t *testing.T) {
 	for _, content := range []string{"gitdir: ../repo/.git/worktrees/branch\n", "gitdir: /repo/.git/worktrees/branch\r\n"} {
 		if !validGitFile(content) {
