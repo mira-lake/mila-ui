@@ -42,7 +42,7 @@ func TestAreaChartNormalizedExtremeGeometryAndReading(t *testing.T) {
 				})
 			}, 640, 450)
 			for _, label := range []string{"A", "B"} {
-				if !tt.HasText(label + "  " + fmt.Sprint(value) + " · 50.0%") {
+				if !hasReadoutPair(tt, label, fmt.Sprint(value)+" · 50.0%") {
 					t.Errorf("original reading/share missing: %v", tt.Texts())
 				}
 			}
@@ -107,7 +107,7 @@ func TestAreaChartAllHiddenTotalIsUnknown(t *testing.T) {
 					LineChartOptions: chart.LineChartOptions{ReduceMotion: true}, Mode: mode,
 				})
 			}, 640, 450)
-			if !tt.HasText("合计  缺测") || tt.HasText("合计  0") {
+			if !hasReadoutPair(tt, "合计", "缺测") || hasReadoutPair(tt, "合计", "0") {
 				t.Fatal("all-hidden total invented zero", tt.Texts())
 			}
 		})
@@ -384,7 +384,7 @@ func TestAreaChartSnapshotRefreshAndCacheOwnership(t *testing.T) {
 			Mode:             chart.AreaStacked,
 		})
 	}, 640, 450)
-	if !tt.HasText("B  2") || tt.HasText("900") || !tt.HasText("Refresh failed") {
+	if !hasReadoutPair(tt, "B", "2") || tt.HasText("900") || !tt.HasText("Refresh failed") {
 		t.Fatal("refresh facts replaced accepted readings", tt.Texts())
 	}
 	next := areaPair(3)
@@ -529,15 +529,15 @@ func TestAreaChartDisabledAndCurrentActivation(t *testing.T) {
 	}, 640, 450)
 	s.Inspect("q")
 	tt.Frame()
-	if !tt.HasText("A  2") {
+	if !hasReadoutPair(tt, "A", "2") {
 		t.Fatal("disabled chart lost readings")
 	}
 	if err := tt.Click("A"); err != nil {
 		t.Fatal(err)
 	}
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Usage")
-	if !ok {
-		t.Fatal("plot missing")
+	if !ok || !plot.Disabled || !strings.Contains(plot.Value, "Next, A: 2") {
+		t.Fatalf("disabled plot lost its selected reading: %+v", plot)
 	}
 	tt.ClickAt(plot.Bounds.X+8, plot.Bounds.Y+20)
 	if called != -1 || !s.SeriesVisible("a") || s.SelectedID() != "q" {
@@ -581,5 +581,26 @@ func BenchmarkAreaChartCaptured(b *testing.B) {
 	for range b.N {
 		tt.Frame()
 		_ = tt.Image()
+	}
+}
+
+func TestAreaChartSettlesInsideExplicitRange(t *testing.T) {
+	var s chart.AreaChartState
+	if err := s.Replace(areaPair(1e20)); err != nil {
+		t.Fatal(err)
+	}
+	o := chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}}, Mode: chart.AreaStacked}
+	view := func(c *ui.Context) { chart.AreaChart(c, &s, o) }
+	tt := ui.NewTester(view, 640, 450)
+	tt.Advance(time.Second)
+	if err := s.Replace(areaPair(25)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	o.ReduceMotion = true
+	fresh := ui.NewTester(view, 640, 450)
+	if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
+		t.Fatal("settled stack differs from the current snapshot after off-scale values")
 	}
 }

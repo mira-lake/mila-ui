@@ -10,16 +10,17 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestAreaChartGalleryFormsAndLayouts(t *testing.T) {
 	output := os.Getenv("MILA_AREA_CAPTURE")
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, width := range []int{390, 1280} {
 			for i := range areaChartIDs {
 				s := New()
 				s.ComponentsOnly = true
-				s.Dark = dark
+				s.selectAppearance(mode)
 				s.RestoreBrowserLocation(fmt.Sprintf("#components/AreaChart-%02d", i+1))
 				tt := ui.NewTester(s.View, width, 1000)
 				tt.Advance(400 * time.Millisecond)
@@ -31,7 +32,7 @@ func TestAreaChartGalleryFormsAndLayouts(t *testing.T) {
 					t.Fatal("usage does not match public API")
 				}
 				if output != "" {
-					captureArea(t, tt, output, fmt.Sprintf("area-%02d-%t-%d", i+1, dark, width))
+					captureArea(t, tt, output, fmt.Sprintf("area-%02d-%s-%d", i+1, mode, width))
 				}
 				if i == 4 {
 					plot, ok := tt.AccessByRole(ui.RoleGroup, areaCopy("zh-Hans", "ChartLabel"))
@@ -44,16 +45,25 @@ func TestAreaChartGalleryFormsAndLayouts(t *testing.T) {
 					if s.AreaCharts.Forms[i].Chart.SelectedID() != "11" {
 						t.Fatal("resting pointer stole keyboard selection")
 					}
-					for _, text := range tt.Texts() {
-						if strings.HasPrefix(text, "Sol  ") || strings.HasPrefix(text, "Astra  ") || strings.HasPrefix(text, "Terra  ") {
-							bounds, _ := tt.Find(text)
-							if bounds.X < r.X || bounds.X+bounds.W > r.X+r.W+1 {
-								t.Fatalf("reading escaped plot: %s, %+v in %+v", text, bounds, r)
+					texts := tt.Texts()
+					for _, name := range []string{"Sol", "Astra", "Terra"} {
+						found := false
+						for i := 0; i+1 < len(texts); i++ {
+							if texts[i] == name && strings.Contains(texts[i+1], "%") {
+								bounds, ok := tt.Find(texts[i+1])
+								if !ok || bounds.X < r.X || bounds.X+bounds.W > r.X+r.W+1 {
+									t.Fatalf("reading escaped plot: %s %s, %+v in %+v", name, texts[i+1], bounds, r)
+								}
+								found = true
+								break
 							}
+						}
+						if !found {
+							t.Fatalf("normalized reading missing for %s: %v", name, texts)
 						}
 					}
 					if output != "" {
-						captureArea(t, tt, output, fmt.Sprintf("shared-%t-%d", dark, width))
+						captureArea(t, tt, output, fmt.Sprintf("shared-%s-%d", mode, width))
 					}
 				}
 				s.Close()
@@ -131,14 +141,15 @@ func TestAreaChartGalleryMissingZeroAndInvalidStates(t *testing.T) {
 		index                   int
 		missing, zero, negative bool
 		mode                    int
+		expectedLabel           string
 		expected                string
 	}{
-		{"stack-gap", 3, true, false, false, 0, "合计  缺测"},
-		{"percent-gap", 4, true, false, false, 0, "占比未知"},
-		{"percent-zero", 4, false, true, false, 0, "合计  0.0"},
-		{"percent-negative", 4, false, false, true, 0, "百分比组成须为非负值"},
-		{"signed-stack", 3, false, false, true, 0, "每日用量"},
-		{"refresh-failed", 3, false, false, false, 2, "刷新失败"},
+		{"stack-gap", 3, true, false, false, 0, "合计", "缺测"},
+		{"percent-gap", 4, true, false, false, 0, "", "占比未知"},
+		{"percent-zero", 4, false, true, false, 0, "合计", "0.0"},
+		{"percent-negative", 4, false, false, true, 0, "", "百分比组成须为非负值"},
+		{"signed-stack", 3, false, false, true, 0, "", "每日用量"},
+		{"refresh-failed", 3, false, false, false, 2, "", "刷新失败"},
 	} {
 		s := New()
 		s.ComponentsOnly = true
@@ -150,7 +161,11 @@ func TestAreaChartGalleryMissingZeroAndInvalidStates(t *testing.T) {
 		tt.Advance(400 * time.Millisecond)
 		d.Chart.Inspect("5")
 		tt.Frame()
-		if !tt.HasText(test.expected) {
+		matched := tt.HasText(test.expected)
+		if test.expectedLabel != "" {
+			matched = hasGalleryReadoutPair(tt, test.expectedLabel, test.expected)
+		}
+		if !matched {
 			t.Fatalf("%s: %v", test.name, tt.Texts())
 		}
 		if output != "" {

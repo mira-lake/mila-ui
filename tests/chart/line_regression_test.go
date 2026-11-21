@@ -199,7 +199,7 @@ func TestLineChartUnpaintedDataSettles(t *testing.T) {
 			s.SetSeriesVisible("s", true)
 			tt.Frame()
 			tt.Advance(time.Second)
-			if tt.FramePending() || !tt.HasText("Output  42") {
+			if tt.FramePending() || !hasReadoutPair(tt, "Output", "42") {
 				t.Fatal("restored geometry did not settle or lost its readout", tt.Texts())
 			}
 		})
@@ -248,5 +248,22 @@ func TestLineChartSettledMotionUsesExactTarget(t *testing.T) {
 	fresh := ui.NewTester(view, 640, 450)
 	if tt.FramePending() || !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 		t.Fatal("settled motion did not reach the visible target after an out-of-range value")
+	}
+}
+
+func TestLineChartThresholdOutsideExplicitRange(t *testing.T) {
+	var s chart.LineChartState
+	if err := s.Replace(lineData()); err != nil {
+		t.Fatal(err)
+	}
+	domain := chart.LineChartRange{Min: 0, Max: 1}
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.LineChart(c, &s, chart.LineChartOptions{Range: &domain, ReduceMotion: true, HideLegend: true, Thresholds: []chart.LineChartThreshold{
+			{Label: "Boundary", Value: 1},
+			{Label: "Above", Value: math.Nextafter(1, 2)},
+		}})
+	}, 640, 450)
+	if !tt.HasText("Boundary ·") || tt.HasText("Above ·") {
+		t.Fatalf("threshold badges escaped their explicit range: %v", tt.Texts())
 	}
 }

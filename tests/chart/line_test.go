@@ -11,6 +11,16 @@ import (
 	"time"
 )
 
+func hasReadoutPair(tt *ui.Tester, label, value string) bool {
+	texts := tt.Texts()
+	for i := 0; i+1 < len(texts); i++ {
+		if texts[i] == label && texts[i+1] == value {
+			return true
+		}
+	}
+	return false
+}
+
 func lineData() chart.LineChartSnapshot {
 	return chart.LineChartSnapshot{Points: []chart.LineChartPoint{{ID: "a", Label: "10:00", X: 0}, {ID: "b", Label: "10:05", X: 5}, {ID: "c", Label: "10:15", X: 15}}, Series: []chart.LineChartSeries{{ID: "s", Label: "Output", Values: []float64{0, 42, math.NaN()}}}}
 }
@@ -42,7 +52,7 @@ func TestLineChartSnapshotsAreDetachedAndAtomic(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
 	}, 600, 400)
-	if !tt.HasText("Output  42") || tt.HasText("999") {
+	if !hasReadoutPair(tt, "Output", "42") || tt.HasText("999") {
 		t.Fatal("snapshot aliases host values", tt.Texts())
 	}
 	next := lineData()
@@ -77,7 +87,7 @@ func TestLineChartNativeInspectionActivationAndVisibility(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyTab) // native chart.Select focus stop
 	tt.Key(0, ui.KeyHome)
-	if s.SelectedID() != "a" || !tt.HasText("Output  0") || len(activated) != 0 {
+	if s.SelectedID() != "a" || !hasReadoutPair(tt, "Output", "0") || len(activated) != 0 {
 		t.Fatal("inspection applied an action or zero disappeared", s.SelectedID(), tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnd)
@@ -160,7 +170,7 @@ func TestLineChartFiniteMotionAndStates(t *testing.T) {
 	failure = "Host refresh failed"
 	s.Inspect("b")
 	tt.Frame()
-	if !tt.HasText(failure) || !tt.HasText("Output  70") {
+	if !tt.HasText(failure) || !hasReadoutPair(tt, "Output", "70") {
 		t.Fatal("refresh states cleared accepted observations")
 	}
 }

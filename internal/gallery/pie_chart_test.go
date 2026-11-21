@@ -8,15 +8,17 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestPieChartGalleryFormsAndNativeLayouts(t *testing.T) {
 	dir := os.Getenv("MILA_PIE_CAPTURE")
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, width := range []int{390, 1280} {
 			for index := range pieChartIDs {
 				s := New()
-				s.ComponentsOnly, s.Dark = true, dark
+				s.ComponentsOnly = true
+				s.selectAppearance(mode)
 				s.RestoreBrowserLocation(fmt.Sprintf("#components/PieChart-%02d", index+1))
 				tt := ui.NewTester(s.View, width, 1100)
 				tt.Advance(400 * time.Millisecond)
@@ -24,8 +26,16 @@ func TestPieChartGalleryFormsAndNativeLayouts(t *testing.T) {
 				if !ok || plot.Bounds.W < 200 || plot.Bounds.H < 250 {
 					t.Fatal("native pie squeezed", index, width, plot)
 				}
+				keys := "Keys"
+				if index == 3 {
+					keys = "LinkKeys"
+				}
+				description := pieCopy("zh-Hans", keys)
+				if _, visible := tt.Find(description); !visible || plot.Description != description {
+					t.Fatalf("%s %d, form %d: keyboard description not visible and accessible", mode, width, index+1)
+				}
 				if dir != "" {
-					captureBar(t, tt, dir, fmt.Sprintf("pie-%02d-%t-%d", index+1, dark, width))
+					captureBar(t, tt, dir, fmt.Sprintf("pie-%02d-%s-%d", index+1, mode, width))
 				}
 				if index == 2 || index == 3 {
 					r := plot.Bounds
@@ -42,7 +52,7 @@ func TestPieChartGalleryFormsAndNativeLayouts(t *testing.T) {
 						}
 					}
 					if dir != "" {
-						captureBar(t, tt, dir, fmt.Sprintf("read-%02d-%t-%d", index+1, dark, width))
+						captureBar(t, tt, dir, fmt.Sprintf("read-%02d-%s-%d", index+1, mode, width))
 					}
 					d.Reversed = true
 					tt.Frame()

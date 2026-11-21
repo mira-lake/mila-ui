@@ -1,6 +1,8 @@
 package chart
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 )
@@ -45,7 +47,7 @@ func areaSelect(c *ui.Context, area ui.Element, index *int, xs []float32, descri
 	// window coordinates so a host transform does not imitate input.
 	width := area.LayoutBounds().W
 	wx, wy := area.LocalToWindow(x, y)
-	moved := !st.known || wx != st.x || wy != st.y
+	moved := !st.known || math.Abs(float64(wx-st.x)) > 1e-3 || math.Abs(float64(wy-st.y)) > 1e-3
 	if !keyboard {
 		if over && width > 0 && (moved || area.Pressed() && area.PressedInside()) {
 			*index = chart.Nearest(xs, x/width)

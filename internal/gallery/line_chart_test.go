@@ -10,7 +10,18 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func hasGalleryReadoutPair(tt *ui.Tester, label, value string) bool {
+	texts := tt.Texts()
+	for i := 0; i+1 < len(texts); i++ {
+		if texts[i] == label && texts[i+1] == value {
+			return true
+		}
+	}
+	return false
+}
 
 func TestLineChartGallerySimulationOwnership(t *testing.T) {
 	s := New()
@@ -76,14 +87,14 @@ func TestLineChartGallerySimulationOwnership(t *testing.T) {
 }
 func TestLineChartGalleryFormsAndNativeLayouts(t *testing.T) {
 	output := os.Getenv("MILA_LINE_CAPTURE")
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, width := range []int{390, 1280} {
 			for i := range lineChartIDs {
-				t.Run(fmt.Sprintf("%t-%d-%d", dark, width, i), func(t *testing.T) {
+				t.Run(fmt.Sprintf("%s-%d-%d", mode, width, i), func(t *testing.T) {
 					s := New()
 					defer s.Close()
 					s.ComponentsOnly = true
-					s.Dark = dark
+					s.selectAppearance(mode)
 					s.RestoreBrowserLocation(fmt.Sprintf("#components/LineChart-%02d", i+1))
 					tt := ui.NewTester(s.View, width, 1000)
 					tt.Advance(400 * time.Millisecond)
@@ -98,7 +109,7 @@ func TestLineChartGalleryFormsAndNativeLayouts(t *testing.T) {
 						if err := os.MkdirAll(output, 0755); err != nil {
 							t.Fatal(err)
 						}
-						p := filepath.Join(output, fmt.Sprintf("line-%02d-%t-%d.png", i+1, dark, width))
+						p := filepath.Join(output, fmt.Sprintf("line-%02d-%s-%d.png", i+1, mode, width))
 						f, err := os.Create(p)
 						if err != nil {
 							t.Fatal(err)
@@ -120,16 +131,16 @@ func TestLineChartGalleryFormsAndNativeLayouts(t *testing.T) {
 
 func TestLineChartSharedReadoutFitsAndKeysWinOverRestingPointer(t *testing.T) {
 	output := os.Getenv("MILA_LINE_CAPTURE")
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, width := range []int{390, 1280} {
 			s := New()
 			s.ComponentsOnly = true
-			s.Dark = dark
+			s.selectAppearance(mode)
 			s.RestoreBrowserLocation("#components/LineChart-03")
 			tt := ui.NewTester(s.View, width, 1000)
 			tt.Advance(400 * time.Millisecond)
 			plot, ok := tt.AccessByRole(ui.RoleGroup, lineCopy("zh-Hans", "ChartLabel"))
-			if !ok || plot.Bounds.W < 100 {
+			if !ok || plot.Bounds.W <= 0 || plot.Bounds.H <= 0 {
 				t.Fatal("native plot role or geometry missing", plot)
 			}
 			r := plot.Bounds
@@ -138,23 +149,22 @@ func TestLineChartSharedReadoutFitsAndKeysWinOverRestingPointer(t *testing.T) {
 			if s.LineCharts.Forms[2].Chart.SelectedID() != "11" {
 				t.Fatal("resting pointer stole keyboard inspection")
 			}
-			for _, name := range []string{"Sol", "Astra", "Terra"} {
-				found := false
-				for _, text := range tt.Texts() {
-					if strings.HasPrefix(text, name+"  ") {
-						bounds, _ := tt.Find(text)
-						if bounds.X < r.X || bounds.X+bounds.W > r.X+r.W+1 {
-							t.Fatalf("shared readout escaped plot: %s, %+v in %+v", text, bounds, r)
-						}
-						found = true
-					}
+			plot, _ = tt.AccessByRole(ui.RoleGroup, lineCopy("zh-Hans", "ChartLabel"))
+			snapshot := lineFixture(2, 0, 0, false, "zh-Hans")
+			for _, series := range snapshot.Series {
+				value := fmt.Sprintf("%.0f", series.Values[11])
+				if !strings.Contains(plot.Value, series.Label+": "+value+" Token/s") ||
+					!hasGalleryReadoutPair(tt, series.Label, value) {
+					t.Fatalf("selected point lost %s %s: %q", series.Label, value, plot.Value)
 				}
-				if !found {
-					t.Fatal("shared reading omitted a visible series", name)
+				bounds, ok := tt.Find(value)
+				if !ok || bounds.W <= 0 || bounds.H <= 0 || bounds.X < r.X || bounds.X+bounds.W > r.X+r.W+1 ||
+					bounds.Y < r.Y || bounds.Y+bounds.H > r.Y+r.H+1 {
+					t.Fatalf("%s reading %q at %+v outside plot %+v", series.Label, value, bounds, r)
 				}
 			}
 			if output != "" {
-				f, err := os.Create(filepath.Join(output, fmt.Sprintf("shared-%t-%d.png", dark, width)))
+				f, err := os.Create(filepath.Join(output, fmt.Sprintf("shared-%s-%d.png", mode, width)))
 				if err != nil {
 					t.Fatal(err)
 				}
