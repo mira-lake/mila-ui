@@ -11,7 +11,7 @@ import (
 
 type linePaintPoint struct {
 	x, y, base float32
-	outside    *areaOrdinates
+	outside    *wideOrdinates
 }
 type linePaintSeries struct {
 	color                       ui.Color
@@ -20,7 +20,7 @@ type linePaintSeries struct {
 	from, to                    []linePaintPoint
 	xs, ys                      []float32
 	lows                        []float32
-	wide                        []*areaOrdinates
+	wide                        []*wideOrdinates
 	gradientTop, gradientBottom float32
 	fill                        *ui.Path
 	path                        ui.Path
@@ -59,14 +59,14 @@ func lineMix(a, b linePaintPoint, q float32) linePaintPoint {
 		return b
 	}
 	if a.outside != nil || b.outside != nil {
-		return mixAreaPoint(a, b, q)
+		withBase := (a.outside != nil && a.outside.base != nil) || (b.outside != nil && b.outside.base != nil)
+		return mixWidePoint(a, b, q, withBase)
 	}
 	return linePaintPoint{x: a.x + (b.x-a.x)*q, y: a.y + (b.y-a.y)*q, base: a.base + (b.base-a.base)*q}
 }
 
 func (m *lineChartPaint) pointAt(series *linePaintSeries, i int, q float32) linePaintPoint {
-	// A large outgoing value can round away a much smaller target in
-	// float32 interpolation, including a stacked area's lower boundary.
+	// A large outgoing ordinate can round away a much smaller target.
 	if q == 1 {
 		return series.to[i]
 	}
@@ -80,8 +80,8 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 		visibility = geometry.visibility
 	}
 	if m.owner != s || (geometry == nil) != (m.kind == 0) {
-		// A new state or a switch between Line and Area starts its own
-		// motion. Only Area owns the original off-screen ordinates.
+		// A new state or a switch between a line and a filled band
+		// starts its own motion, even when the point IDs match.
 		*m = lineChartPaint{}
 	}
 	// Equal revisions can belong to different host states at the same plot.
@@ -105,20 +105,22 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 		}
 		m.series = make([]linePaintSeries, len(s.data.Series))
 		for k, series := range s.data.Series {
-			v := linePaintSeries{id: series.ID, from: make([]linePaintPoint, len(xs)), to: make([]linePaintPoint, len(xs)), xs: make([]float32, len(xs)), ys: make([]float32, len(xs)), lows: make([]float32, len(xs))}
+			v := linePaintSeries{id: series.ID, from: make([]linePaintPoint, len(xs)), to: make([]linePaintPoint, len(xs)), xs: make([]float32, len(xs)), ys: make([]float32, len(xs))}
+			if geometry != nil {
+				v.lows = make([]float32, len(xs))
+			}
 			for i, value := range series.Values {
-				var target linePaintPoint
+				var base *float64
 				if geometry != nil {
-					target = projectAreaPoint(xs[i], geometry.high[k][i], geometry.low[k][i], y)
-				} else {
-					target = linePaintPoint{x: xs[i], y: y.At(value)}
+					value, base = geometry.high[k][i], &geometry.low[k][i]
 				}
+				target := projectTrendPoint(xs[i], value, base, y)
 				v.from[i], v.to[i] = target, target
 				if previous, ok := old[series.ID][m.ids[i]]; ok {
 					v.from[i] = previous
 				}
 				if v.wide == nil && (v.from[i].outside != nil || target.outside != nil) {
-					v.wide = make([]*areaOrdinates, len(xs))
+					v.wide = make([]*wideOrdinates, len(xs))
 				}
 			}
 			m.series[k] = v
@@ -144,23 +146,25 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 			if v.hidden {
 				continue
 			}
-			rebuild := q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve ||
-				(area != nil && v.pathScale != p.Scale())
+			rebuild := q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve || v.pathScale != p.Scale()
 			clip := false
 			for i := range v.to {
 				point := m.pointAt(v, i, q)
-				v.xs[i], v.ys[i], v.lows[i] = point.x, point.y, point.base
-				if rebuild && area != nil {
+				v.xs[i], v.ys[i] = point.x, point.y
+				if v.lows != nil {
+					v.lows[i] = point.base
+				}
+				if rebuild {
 					if v.wide != nil {
 						v.wide[i] = point.outside
 					}
 					clip = clip || point.y < .5-limit || point.y > .5+limit ||
-						point.base < .5-limit || point.base > .5+limit
+						(v.lows != nil && (point.base < .5-limit || point.base > .5+limit))
 				}
 			}
 			if rebuild {
-				if clip && area != nil {
-					v.clipArea(r, o.Curve, p.Scale())
+				if clip {
+					v.clipPaths(r, o.Curve, p.Scale())
 				} else {
 					if area != nil {
 						v.fill = chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
