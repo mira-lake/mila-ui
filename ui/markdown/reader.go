@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -62,30 +63,39 @@ type markdownStyleKey struct {
 // source mapping and selection queries, not the surrounding frame. Keep a stable
 // key, and independent state for catalog/module/detail owners.
 func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions) ui.Element {
-	enabledFind := o.Find && FindAvailable() && !o.Streaming && !o.Paused && !c.WindowHidden()
-	s.findCommands(c, enabledFind)
+	windowHidden := c.WindowHidden()
+	s.presentation(c.Theme(), o)
+	root := ui.Themed(c, s.face).FillWidth().MinWidth(0).Background(ui.Transparent).Bind(&s.find.scope)
+	mount.Bind(c, root, "reader", s, (*MarkdownState).retire)
+	active := !windowHidden && !root.IsDisabled()
+	visible := root.Bounds().H > 0
+	enabledFind := o.Find && FindAvailable() && !o.Streaming && !o.Paused && active
+	s.findCommands(c, enabledFind, active && visible)
 	s.configureFind(enabledFind)
+	s.outline.tracking = o.TrackHeadings && !windowHidden
+	if !s.outline.tracking || !active || !visible || o.Paused || o.Height <= 0 || s.outline.source != source {
+		s.stopHeadingJump()
+	}
 	if o.TrackHeadings {
 		s.outline.sourceChanged = s.outline.source != source
 		if s.outline.sourceChanged {
 			s.outline = outlineState{
 				source: source, revision: outlineRevision(source), sourceChanged: true,
-				root: s.outline.root, markers: s.outline.markers,
+				root: s.outline.root, markers: s.outline.markers, tracking: s.outline.tracking,
 			}
 			c.AnimationFrame()
 		}
 		s.outline.cursor = 0
 		original := s.Native.Block
 		s.Native.Block = func(c *ui.Context, d *parser.Document, i int) bool {
-			s.outline.trackHeading(c, d, i)
-			if original != nil {
-				return original(c, d, i)
+			if original != nil && original(c, d, i) {
+				return true
 			}
+			s.outline.trackHeading(c, d, i)
 			return false
 		}
 		defer func() { s.Native.Block = original }()
 	}
-	s.presentation(c.Theme(), o)
 	s.Native.Theme = s.theme
 	s.copyCode = o.CopyCode
 	if s.Native.CodeBlock == nil {
@@ -95,28 +105,27 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 	reveal := s.Native.Reveal
 	soft := readerReveal(reveal, s.face.Dark)
 	s.Native.Reveal = &soft
-	if o.Paused || c.WindowHidden() || c.Preferences().ReduceMotion {
+	if o.Paused || windowHidden || c.Preferences().ReduceMotion {
 		s.Native.Reveal = &markdownStillReveal
 	}
 	defer func() { s.Native.Reveal = reveal }()
-	root := ui.Themed(c, s.face).FillWidth().MinWidth(0).Background(ui.Transparent).Bind(&s.find.scope)
 	if o.ColorMode == codeblock.CodeColorLight || o.ColorMode == codeblock.CodeColorDark {
 		root.Background(s.face.Background).Radius(8)
 	}
 	var view ui.Element
 	root.Children(func() {
 		if !o.HideHeader && (o.Title != "" || o.Controls || o.CopySource || enabledFind || o.Actions != nil) {
-			markdownReaderHeader(c, s, source, o)
+			markdownReaderHeader(c, s, source, o, enabledFind)
 		}
 		var findSlot ui.Element
 		if enabledFind && s.find.open {
-			findSlot = ui.Column(c.Key("find-slot")).FillWidth().MinWidth(0).Padding(0, 0, 8)
+			findSlot = ui.Column(c.Key(s)).FillWidth().MinWidth(0).Padding(0, 0, 8)
 		}
 		body := func() {
 			if o.Streaming {
-				view = markdown.Stream(c.Key("markdown"), source, &s.Native)
+				view = markdown.Stream(c.Key(s), source, &s.Native)
 			} else {
-				view = markdown.View(c.Key("markdown"), source, &s.Native)
+				view = markdown.View(c.Key(s), source, &s.Native)
 			}
 			view.FillWidth().MinWidth(0)
 			if o.TrackHeadings {
@@ -127,7 +136,7 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 					c.AnimationFrame()
 				}
 			}
-			if s.find.returnFocus && !o.Paused && !c.WindowHidden() {
+			if s.find.returnFocus && !o.Paused && active && visible {
 				s.find.native.focusReading(view)
 				s.find.returnFocus = false
 			}
@@ -146,15 +155,23 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 		}
 	})
 	if o.TrackHeadings {
-		s.outline.finishMarkers()
+		s.finishHeadingMarkers()
 		afterReaderLayout(c, s)
 	}
 	return view
 }
 
+func (s *MarkdownState) retire() {
+	s.stopHeadingJump()
+	s.outline.tracking = false
+	s.find.open, s.find.returnFocus = false, false
+	s.find.input.CancelFocus()
+	s.configureFind(false)
+}
+
 var markdownStillReveal = markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 
-func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions) {
+func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions, enabledFind bool) {
 	t := c.Theme()
 	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(32).Padding(0, 0, 16).Gap(6).AlignItems(ui.Center).Children(func() {
 		if o.Title != "" {
@@ -166,13 +183,12 @@ func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o Mark
 		if o.Actions != nil {
 			ui.Row(c.Key("host")).Gap(4).Children(func() { o.Actions(c) })
 		}
-		if o.Find && FindAvailable() && !o.Streaming && !o.Paused && !c.WindowHidden() {
-			button.IconButton(c.Key("find-document"), i18n.Text(c, "markdownFind", nil), icons.Search(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.find.open).OnClick(func() {
-				s.find.open = !s.find.open
+		if enabledFind {
+			button.IconButton(c.Key(&s.find), i18n.Text(c, "markdownFind", nil), icons.Search(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.find.open).OnClick(func() {
 				if s.find.open {
-					s.find.input.Focus(c)
+					s.find.close(c, true)
 				} else {
-					s.find.returnFocus = true
+					s.find.show(c)
 				}
 			})
 		}

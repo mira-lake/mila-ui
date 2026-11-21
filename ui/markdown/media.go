@@ -2,7 +2,11 @@ package markdown
 
 import (
 	"fmt"
+	"sync/atomic"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	surfacepkg "github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -107,6 +111,8 @@ type MediaRequest struct {
 	Generation uint64
 }
 
+var previewGeneration atomic.Uint64
+
 // ImagePreview owns presentation for one window. It stores data and widget
 // state only. Use Open on explicit activation, never during build. Close or
 // Invalidate when its original target/window/reference becomes invalid.
@@ -122,8 +128,7 @@ type ImagePreview struct {
 
 // Open freezes the selected occurrence and starts a fresh request incarnation.
 func (p *ImagePreview) Open(item MediaItem) MediaRequest {
-	p.request.Generation++
-	p.request.Ref = item.Ref
+	p.request = MediaRequest{Ref: item.Ref, Generation: previewGeneration.Add(1)}
 	p.item = item
 	p.open = true
 	p.scale = 0
@@ -133,7 +138,11 @@ func (p *ImagePreview) Open(item MediaItem) MediaRequest {
 }
 
 // Close rejects outstanding replies; native dismissal also makes Apply fail.
-func (p *ImagePreview) Close() { p.open = false; p.request.Generation++; p.item = MediaItem{} }
+func (p *ImagePreview) Close() {
+	p.open = false
+	p.request.Generation = previewGeneration.Add(1)
+	p.item = MediaItem{}
+}
 
 // Invalidate closes only if the invalidated occurrence is the original target.
 func (p *ImagePreview) Invalidate(ref MediaRef) {
@@ -163,6 +172,35 @@ func (p *ImagePreview) Request() MediaRequest { return p.request }
 // maps one source pixel to one DIP, not a measured physical display pixel.
 // Optional actions build caller controls now, including while content is absent.
 func ImagePreviewSurface(c *ui.Context, p *ImagePreview, actions ...func()) ui.Element {
+	owner := ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).AccessHidden(true)
+	mount.Bind(c, owner, "preview", p, (*ImagePreview).Close)
+	placed := ui.Local(owner, "preview-layout", func() bool { return false })
+	hidden := c.WindowHidden() || (*placed && owner.Bounds().H == 0)
+	if (hidden || owner.IsDisabled()) && p.open {
+		p.Close()
+	}
+	if !p.open {
+		return ui.Element{}
+	}
+	anchor := handlepool.Local(c, owner, "preview-anchor")
+	owner.Bind(anchor)
+	var panel ui.Element
+	owner.Children(func() {
+		panel = imagePreviewDialog(c.Key(p), p, actions)
+	})
+	services := c.Services()
+	panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		// DialogBase portals out of the route, so it can still paint when
+		// its owner has just lost its layout. Retire it on the next build.
+		*placed = true
+		if anchor.Bounds(c).H == 0 {
+			services.Invalidate()
+		}
+	})
+	return panel
+}
+
+func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Element {
 	item, ref := p.item, p.request.Ref
 	w, h := c.Size()
 	vw, vh := max(float32(1), min(float32(512), w-72)), max(float32(80), min(float32(280), h-420))

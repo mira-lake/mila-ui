@@ -98,3 +98,24 @@ func TestMarkdownSourceCopyRefusalAndImmediateRetry(t *testing.T) {
 		t.Fatalf("retry: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
 	}
 }
+
+func TestMarkdownFenceReceiptDoesNotFollowReplacedReader(t *testing.T) {
+	const source = "```go\npackage document\n```\n"
+	var first, second markdownui.MarkdownState
+	shown := &first
+	tt := ui.NewTester(func(c *ui.Context) {
+		markdownui.MarkdownReader(c.Key("reader"), shown, source, markdownui.MarkdownReaderOptions{CopyCode: true})
+	}, 450, 300)
+	tt.SetLocale("en")
+	if err := tt.Click("Copy code"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Copied") {
+		t.Fatal("missing original copy feedback")
+	}
+	shown = &second
+	tt.Frame()
+	if tt.HasText("Copied") || !tt.HasText("Copy") {
+		t.Fatal("new reader inherited the previous reader's fence receipt")
+	}
+}

@@ -1,6 +1,10 @@
 package codeblock
 
 import (
+	"math"
+	"slices"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
@@ -9,8 +13,6 @@ import (
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"slices"
-	"strings"
 )
 
 // CodeLineRange emphasizes logical lines, numbered from one, inclusively.
@@ -108,19 +110,19 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 			}
 		}
 	}
-	height := o.Height
-	if height <= 0 {
-		cap := o.MaxHeight
-		if cap <= 0 {
-			cap = 320
-		}
-		height = min(max(float32(s.lines)*19.5+12, 84), max(cap, 84))
+	height, limit := o.Height, o.MaxHeight
+	if !(limit > 0 && limit <= math.MaxFloat32) {
+		limit = 320
+	}
+	autoHeight := !(height > 0 && height <= math.MaxFloat32)
+	if autoHeight {
+		height = min(max(float32(s.lines)*19.5+12, 84), max(limit, 84))
 		if o.Compact || o.Embedded {
 			body := float32(s.lines) * 19.5
 			if s.Wrap {
 				body = max(body, float32(s.view.LineTop(s.lines)))
 			}
-			height = min(body+12, cap)
+			height = min(body+12, limit)
 		}
 	}
 	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(1, t.Border).Radius(8).Clip()
@@ -175,23 +177,20 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	root.Children(func() {
 		var find ui.Element
 		if !o.HideHeader {
-			c.Key("header")
+			c.Key(s)
 			find = codeBlockHeader(c, s, o, o.FollowOutput && !follow && !s.atEnd(), quietToolbar)
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
 			if o.Controls && !o.HideHeader {
-				view, panels := codechrome.ViewWithPanels(c.Key("code"), &s.view)
-				if (o.Compact || o.Embedded) && o.Height <= 0 && panels.FindOpen() {
+				view, panels := codechrome.ViewWithPanels(c.Key(s), &s.view)
+				if (o.Compact || o.Embedded) && autoHeight && panels.FindOpen() {
 					// Leave space for the two find rows and a visible matching line.
-					height = max(height, 104)
-					if o.MaxHeight > 0 {
-						height = min(height, o.MaxHeight)
-					}
+					height = min(max(height, 104), limit)
 				}
 				view.FillWidth().MinWidth(0).Height(height)
 				panels.Bind(c, &s.view, find, ui.Element{}, ui.Element{})
 			} else {
-				editor.View(c.Key("code"), &s.view).FillWidth().MinWidth(0).Height(height)
+				editor.View(c.Key(s), &s.view).FillWidth().MinWidth(0).Height(height)
 			}
 			if s.restoreReadingScroll {
 				if prefix != "" {
@@ -250,7 +249,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, showL
 			}
 			ui.Text(c, language).FontSize(langSize).TextColor(langInk).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		}
-		tools := ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center)
+		tools := ui.Row(c).Wrap().MinWidth(24).Gap(2).AlignItems(ui.Center)
 		var copyStatus clipboard.Status
 		tools.Children(func() {
 			button := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {

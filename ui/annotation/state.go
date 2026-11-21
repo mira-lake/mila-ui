@@ -36,7 +36,7 @@ type Feedback struct {
 
 type noteState struct {
 	Note
-	marker, card, editor, reading                    ui.Handle
+	marker, editor, reading                          ui.Handle
 	number, label, openLabel, sourceLabel, cardLabel string
 	expanded                                         bool
 	preview                                          string
@@ -53,6 +53,11 @@ type paragraphRuns struct {
 	markers []int
 }
 
+type noteLocation struct {
+	id             uint64
+	source, placed bool
+}
+
 // State retains one document's notes, current selection comment and overall
 // message. Its zero value binds on the first Reader call, successful Select,
 // or Reset with a document. Keep one per document/window. Do not copy after use.
@@ -61,14 +66,13 @@ type paragraphRuns struct {
 type State struct {
 	Draft, Message string
 	document       *Document
-	notes          []noteState
+	notes          []*noteState
 	serial         uint64
 	selection      *Range
 	open, capture  bool
 	selected       uint64
 	editing        uint64
-	toSource       uint64
-	toCard         uint64
+	location       noteLocation
 	ids            map[uint64]string
 	runs           []paragraphRuns
 	noteHandles    *handlepool.Pool
@@ -82,12 +86,12 @@ type State struct {
 // Passing nil unbinds it. A later reader may bind another document. No history,
 // backup draft or automatic quote search is retained.
 func (s *State) Reset(d *Document) {
-	for i := range s.notes {
-		s.releaseNoteHandles(&s.notes[i])
+	for _, note := range s.notes {
+		s.releaseNoteHandles(note)
 	}
 	s.document, s.notes, s.selection = d, nil, nil
 	s.Draft, s.Message, s.open, s.capture = "", "", false, false
-	s.selected, s.toSource, s.toCard, s.ids = 0, 0, 0, nil
+	s.selected, s.location, s.ids = 0, noteLocation{}, nil
 	s.editing = 0
 	s.labelsLanguage = ""
 	s.rebuild()
@@ -157,8 +161,10 @@ func (s *State) add(r Range, comment string) (Note, error) {
 	}
 	s.serial++
 	note := Note{ID: s.serial, DocumentID: s.document.id, Revision: s.document.revision, Range: r, Quote: quote, Comment: comment}
-	s.notes = append(s.notes, noteState{Note: note, preview: strings.Join(strings.Fields(quote), " ")})
-	slices.SortStableFunc(s.notes, func(a, b noteState) int {
+	// Native inputs and deferred actions keep the note's address through
+	// insertions, sorting and removal of other notes.
+	s.notes = append(s.notes, &noteState{Note: note, preview: strings.Join(strings.Fields(quote), " ")})
+	slices.SortStableFunc(s.notes, func(a, b *noteState) int {
 		for _, pair := range [][2]int{
 			{s.document.index[a.Range.Start.Paragraph], s.document.index[b.Range.Start.Paragraph]},
 			{a.Range.Start.Offset, b.Range.Start.Offset},
@@ -195,27 +201,22 @@ func (s *State) Update(id uint64, comment string) bool {
 	if !utf8.ValidString(comment) {
 		return false
 	}
-	for i := range s.notes {
-		if s.notes[i].ID == id {
-			s.notes[i].Comment = comment
-			return true
-		}
+	if note := s.note(id); note != nil {
+		note.Comment = comment
+		return true
 	}
 	return false
 }
 
 // Remove deletes one note and its source highlight without renumbering its ID.
 func (s *State) Remove(id uint64) bool {
-	for i := range s.notes {
-		if s.notes[i].ID == id {
-			s.releaseNoteHandles(&s.notes[i])
+	for i, note := range s.notes {
+		if note.ID == id {
+			s.releaseNoteHandles(note)
 			s.notes = slices.Delete(s.notes, i, i+1)
 			s.labelsLanguage = ""
-			if s.toSource == id {
-				s.toSource = 0
-			}
-			if s.toCard == id {
-				s.toCard = 0
+			if s.location.id == id {
+				s.location = noteLocation{}
 			}
 			if s.selected == id {
 				s.selected = 0
@@ -238,18 +239,21 @@ func (s *State) LocateSource(id uint64) bool { return s.locate(id, true) }
 func (s *State) LocateNote(id uint64) bool { return s.locate(id, false) }
 
 func (s *State) locate(id uint64, source bool) bool {
+	if s.note(id) == nil {
+		return false
+	}
+	s.selected = id
+	s.location = noteLocation{id: id, source: source}
+	return true
+}
+
+func (s *State) note(id uint64) *noteState {
 	for _, note := range s.notes {
 		if note.ID == id {
-			s.selected = id
-			if source {
-				s.toSource, s.toCard = id, 0
-			} else {
-				s.toCard, s.toSource = id, 0
-			}
-			return true
+			return note
 		}
 	}
-	return false
+	return nil
 }
 
 // Feedback snapshots nonblank notes and the overall message for this exact
@@ -345,7 +349,6 @@ func (s *State) bindNote(c *ui.Context, e ui.Element, handle *ui.Handle) ui.Elem
 func (s *State) releaseNoteHandles(n *noteState) {
 	if s.noteHandles != nil {
 		s.noteHandles.Put(n.marker)
-		s.noteHandles.Put(n.card)
 		s.noteHandles.Put(n.editor)
 		s.noteHandles.Put(n.reading)
 	}

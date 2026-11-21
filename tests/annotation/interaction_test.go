@@ -510,3 +510,218 @@ func TestNativeUnicodeSelectionSurvivesFormattingSnapshot(t *testing.T) {
 		t.Fatalf("wrong exact feedback against the equivalent snapshot: %+v, %v", f, err)
 	}
 }
+
+func TestPendingAnnotationLocationWaitsForUsableSurface(t *testing.T) {
+	for _, target := range []string{"Open annotation 1", "Locate source for annotation 1"} {
+		t.Run(target, func(t *testing.T) {
+			for _, unavailable := range []string{"hidden", "hiding", "disabled"} {
+				t.Run(unavailable, func(t *testing.T) {
+					d := document(t, "v1")
+					var state annotation.State
+					state.Reset(d)
+					note, err := state.Add(selected("first", 0, 4), "A note")
+					if err != nil {
+						t.Fatal(err)
+					}
+					blocked := unavailable != "hiding"
+					tt := ui.NewTester(func(c *ui.Context) {
+						ui.Button(c.Key("outside"), "Outside")
+						ui.Column(c.Key("route")).Hidden(blocked && unavailable != "disabled").Disabled(blocked && unavailable == "disabled").Children(func() {
+							if target == "Open annotation 1" {
+								annotation.Reader(c.Key("reader"), &state, d, annotation.ReaderOptions{})
+							} else {
+								annotation.Review(c.Key("review"), &state, d, annotation.ReviewOptions{})
+							}
+						})
+					}, 420, 550)
+					tt.SetLocale("en")
+					if err := tt.Click("Outside"); err != nil {
+						t.Fatal(err)
+					}
+					blocked = true
+					if target == "Open annotation 1" {
+						state.LocateSource(note.ID)
+					} else {
+						state.LocateNote(note.ID)
+					}
+					tt.Frame()
+					if !tt.Focused("Outside") {
+						t.Fatal("unavailable annotation surface took focus")
+					}
+					blocked = false
+					tt.Frame()
+					tt.Frame()
+					if !tt.Focused(target) {
+						t.Fatal("location did not reach the annotation when the surface became usable")
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestReviewOwnerReplacementDoesNotCarryNativeFocus(t *testing.T) {
+	d := document(t, "v1")
+	var first, second annotation.State
+	for _, state := range []*annotation.State{&first, &second} {
+		state.Reset(d)
+		if _, err := state.Add(selected("first", 0, 4), "Original note"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shown := &second
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Review(c.Key("review"), shown, d, annotation.ReviewOptions{})
+	}, 420, 450)
+	tt.SetLocale("en")
+	if err := tt.Click("Annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	shown = &first
+	tt.Frame()
+	if err := tt.Click("Annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type(" updated")
+	shown = &second
+	tt.Frame()
+	if tt.Focused("Annotation 1") {
+		t.Fatal("the replacement review inherited the first owner's focus")
+	}
+	shown = &first
+	tt.Frame()
+	if tt.Focused("Annotation 1") {
+		t.Fatal("the remounted review reclaimed focus without activation")
+	}
+	if first.Notes()[0].Comment == second.Notes()[0].Comment {
+		t.Fatal("the first owner's native text update did not stay isolated")
+	}
+}
+
+func TestReviewWindowHideFinishesInlineEditing(t *testing.T) {
+	d := document(t, "v1")
+	var state annotation.State
+	state.Reset(d)
+	if _, err := state.Add(selected("first", 0, 4), "Original comment"); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Review(c, &state, d, annotation.ReviewOptions{})
+	}, 420, 450)
+	tt.SetLocale("en")
+	if err := tt.Click("Annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Changed comment")
+	tt.SetWindowHidden(true)
+	tt.SetWindowHidden(false)
+	if tt.HasText("Done") || tt.Focused("Annotation 1") {
+		t.Fatal("window hide retained an active inline edit or focus")
+	}
+	if got := state.Notes()[0].Comment; got != "Changed comment" {
+		t.Fatalf("window hide changed committed comment: %q", got)
+	}
+}
+
+func TestReviewDiscardsClickForNoteRemovedDuringBuild(t *testing.T) {
+	d := document(t, "v1")
+	var state annotation.State
+	state.Reset(d)
+	first, err := state.Add(selected("first", 0, 4), "First comment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := state.Add(selected("second", 0, 4), "Second comment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var located []uint64
+	remove := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Review(c, &state, d, annotation.ReviewOptions{
+			OnLocate: func(note annotation.Note) { located = append(located, note.ID) },
+		})
+		if remove {
+			remove = false
+			state.Remove(first.ID)
+		}
+	}, 420, 650)
+	tt.SetLocale("en")
+	box, ok := tt.Find("Locate source for annotation 1")
+	if !ok {
+		t.Fatal("first quote button missing")
+	}
+	x, y := box.X+box.W/2, box.Y+box.H/2
+	tt.Press(x, y)
+	remove = true
+	tt.Release(x, y)
+	notes := state.Notes()
+	if len(located) != 0 || len(notes) != 1 || notes[0].ID != second.ID {
+		t.Fatalf("retired click reached another note: located=%v, notes=%+v", located, notes)
+	}
+}
+
+func TestReviewSourceReplacementFinishesActiveComposition(t *testing.T) {
+	current := document(t, "v1")
+	var state annotation.State
+	state.Reset(current)
+	if _, err := state.Add(selected("first", 0, 4), "Original comment"); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Review(c, &state, current, annotation.ReviewOptions{})
+	}, 420, 450)
+	tt.SetLocale("en")
+	if err := tt.Click("Annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type(" added")
+	committed := state.Notes()[0].Comment
+	tt.Compose("注釈", 1)
+	current = document(t, "v2")
+	tt.Frame()
+	if tt.HasText("Done") || tt.Focused("Annotation 1") {
+		t.Fatal("replacement source retained the previous active edit")
+	}
+	if got := state.Notes()[0].Comment; got != committed {
+		t.Fatalf("source change altered committed comment: got %q, want %q", got, committed)
+	}
+	if err := tt.Click("Annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if tt.HasText("Done") {
+		t.Fatal("new historical edit inherited obsolete IME state")
+	}
+}
+
+func TestReviewHiddenRouteFinishesInlineEditing(t *testing.T) {
+	d := document(t, "v1")
+	var state annotation.State
+	state.Reset(d)
+	if _, err := state.Add(selected("first", 0, 4), "Original comment"); err != nil {
+		t.Fatal(err)
+	}
+	hidden := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c.Key("route")).Hidden(hidden).Children(func() {
+			annotation.Review(c, &state, d, annotation.ReviewOptions{})
+		})
+	}, 420, 450)
+	tt.SetLocale("en")
+	if err := tt.Click("Annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type(" added")
+	hidden = true
+	tt.Frame()
+	hidden = false
+	tt.Frame()
+	if tt.HasText("Done") || tt.Focused("Annotation 1") {
+		t.Fatal("hidden route retained its active inline edit or focus")
+	}
+	if got := state.Notes()[0].Comment; got == "Original comment" {
+		t.Fatal("retiring the edit lost committed text")
+	}
+}

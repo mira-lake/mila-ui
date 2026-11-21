@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/textarea"
@@ -33,8 +34,15 @@ type ReviewOptions struct {
 // source location and submission. Source text and host chat drafts never change.
 func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+	mount.Bind(c, root, "review", s, (*State).finishEditing)
 	if s == nil {
 		return root
+	}
+	previous := ui.Local(root, "source", func() *Document { return current })
+	changed := *previous != current && !(*previous).same(current)
+	*previous = current
+	if c.WindowHidden() || root.IsDisabled() || o.ReadOnly || changed || (s.editing != 0 && root.Bounds().H == 0) {
+		s.finishEditing()
 	}
 	valid := s.document.same(current)
 	s.labels(c)
@@ -54,9 +62,8 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 		if len(s.notes) == 0 {
 			ui.Text(c, i18n.Text(c, "annotationEmpty", nil)).Padding(8, 0).FontSize(13).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 		}
-		for i := range s.notes {
-			note := &s.notes[i]
-			card := ui.Column(c.Key(note.ID)).Role(ui.RoleGroup).Label(note.cardLabel).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(8).Border(1, c.Theme().Border)
+		for _, note := range s.notes {
+			card := ui.Column(c.Key(note)).Role(ui.RoleGroup).Label(note.cardLabel).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(8).Border(1, c.Theme().Border)
 			if !o.ReduceMotion && !c.Preferences().ReduceMotion {
 				// Editing and removal change flow geometry immediately. Animating a
 				// card's height independently of its siblings overlaps their bounds.
@@ -75,7 +82,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 						// The historical quote is information, not a disabled action.
 						quote = ui.Column(c.Key("quote")).Role(ui.RoleGroup).Label(i18n.Text(c, "annotationQuote", nil))
 					}
-					s.bindNote(c, quote, &note.card).Grow(1).MinWidth(0).Padding(2, 0).Radius(4).Description(note.Quote).Children(func() {
+					quote.Grow(1).MinWidth(0).Padding(2, 0).Radius(4).Description(note.Quote).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 							ui.Text(c, note.number).FontSize(13).LineHeight(1.5).TextColor(theme.EmphasisColor(c, ui.Color{})).Shrink(0)
 							preview := note.Quote
@@ -90,16 +97,13 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 					})
 					if valid {
 						quote.OnClick(func() {
-							s.LocateSource(note.ID)
-							if o.OnLocate != nil {
+							if s.document.same(current) && s.LocateSource(note.ID) && o.OnLocate != nil {
 								o.OnLocate(note.Note)
 							}
 						})
 					}
-					if valid && s.toCard == note.ID {
-						quote.ScrollIntoView()
-						quote.Focus()
-						s.toCard = 0
+					if valid {
+						s.revealNote(c, quote, note.ID, false)
 					}
 					label, icon := "annotationExpandQuote", icons.ChevronDown()
 					if note.expanded {
@@ -117,8 +121,8 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 				s.bindNote(c, input, &note.editor)
 				composing := inputComposing(input)
 				done := func() {
-					if !composing {
-						s.editing = 0
+					if !composing && s.editing == note.ID {
+						s.finishEditing()
 						note.reading.Focus(c)
 					}
 				}
@@ -136,7 +140,12 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 						reading := ui.ButtonBase(c.Key("read-comment")).FillWidth().MinWidth(0).Padding(4, 0).Radius(4).Label(note.label).Description(comment).Tooltip(i18n.Text(c, "annotationEdit", nil))
 						s.bindNote(c, reading, &note.reading).Children(func() {
 							ui.Text(c, comment).FillWidth().FontSize(14).LineHeight(1.5)
-						}).OnClick(func() { s.editing, s.selected = note.ID, note.ID; note.editor.Focus(c) })
+						}).OnClick(func() {
+							if s.note(note.ID) != nil {
+								s.editing, s.selected = note.ID, note.ID
+								note.editor.Focus(c)
+							}
+						})
 						styleReviewAction(c, reading)
 					}
 				}
@@ -144,7 +153,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 		}
 		ui.Column(c.Key("overall-section")).FillWidth().MinWidth(0).MarginY(8).Gap(8).Children(func() {
 			ui.Text(c, i18n.Text(c, "annotationOverall", nil)).FontSize(13).FontWeight(600)
-			textarea.TextArea(c.Key("overall"), &s.Message, textarea.TextAreaOptions{Label: i18n.Text(c, "annotationOverall", nil), Placeholder: i18n.Text(c, "annotationOverallPlaceholder", nil), ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5})
+			textarea.TextArea(c.Key(s), &s.Message, textarea.TextAreaOptions{Label: i18n.Text(c, "annotationOverall", nil), Placeholder: i18n.Text(c, "annotationOverallPlaceholder", nil), ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5})
 		})
 		eligible := strings.TrimSpace(s.Message) != ""
 		for _, note := range s.notes {
@@ -162,6 +171,15 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 		}
 	})
 	return root
+}
+
+func (s *State) finishEditing() {
+	if s.editing != 0 {
+		if note := s.note(s.editing); note != nil {
+			note.editor.CancelFocus()
+		}
+		s.editing = 0
+	}
 }
 
 func styleReviewAction(c *ui.Context, action ui.Element) {

@@ -20,19 +20,30 @@ type readerFind struct {
 	native       nativeFind
 }
 
-func (s *MarkdownState) findCommands(c *ui.Context, enabled bool) {
+func (s *MarkdownState) findCommands(c *ui.Context, enabled, visible bool) {
+	if !visible {
+		s.find.close(c, false)
+	}
 	if !enabled {
 		if s.find.open {
-			s.find.returnFocus = true
+			s.find.close(c, true)
 		}
-		s.find.open = false
-		s.find.input.CancelFocus(c)
 		return
 	}
-	s.find.scope.OnShortcut(c, ui.Cmd, ui.KeyF, func() { s.find.open = true; s.find.input.Focus(c) })
+	s.find.scope.OnShortcut(c, ui.Cmd, ui.KeyF, func() { s.find.show(c) })
 	if s.find.open {
-		s.find.scope.OnShortcut(c, 0, ui.KeyEscape, func() { s.find.open = false; s.find.input.CancelFocus(c); s.find.returnFocus = true })
+		s.find.scope.OnShortcut(c, 0, ui.KeyEscape, func() { s.find.close(c, true) })
 	}
+}
+
+func (f *readerFind) show(c *ui.Context) {
+	f.open, f.returnFocus = true, false
+	f.input.Focus(c)
+}
+
+func (f *readerFind) close(c *ui.Context, restoreFocus bool) {
+	f.open, f.returnFocus = false, restoreFocus
+	f.input.CancelFocus(c)
 }
 
 func (s *MarkdownState) findBar(c *ui.Context) {
@@ -55,7 +66,7 @@ func (s *MarkdownState) findBar(c *ui.Context) {
 				s.find.native.move(delta)
 				return true
 			})
-			button.IconButton(c.Key("find-close"), i18n.Text(c, "codeBlockCloseFind", nil), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { s.find.open = false; s.find.input.CancelFocus(c); s.find.returnFocus = true })
+			button.IconButton(c.Key("find-close"), i18n.Text(c, "codeBlockCloseFind", nil), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { s.find.close(c, true) })
 		})
 		ui.Row(c).FillWidth().MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
 			status := fmt.Sprintf("%d/%d", s.find.native.current(), s.find.native.count())

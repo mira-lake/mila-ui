@@ -3,6 +3,7 @@ package markdown
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"math"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
@@ -36,6 +37,7 @@ type outlineState struct {
 	target        float32
 	ready         bool
 	sourceChanged bool
+	tracking      bool
 }
 
 func (o *outlineState) trackHeading(c *ui.Context, d *parser.Document, i int) {
@@ -70,7 +72,8 @@ func (o *outlineState) trackHeading(c *ui.Context, d *parser.Document, i int) {
 	ui.Box(c.Key("heading-position")).Size(0, 0).Bind(&o.markers[n].handle).AccessHidden(true)
 }
 
-func (o *outlineState) finishMarkers() {
+func (s *MarkdownState) finishHeadingMarkers() {
+	o := &s.outline
 	if o.cursor < len(o.markers) {
 		for i := o.cursor; i < len(o.markers); i++ {
 			m := &o.markers[i]
@@ -85,7 +88,7 @@ func (o *outlineState) finishMarkers() {
 				return
 			}
 		}
-		o.pinned = ""
+		s.stopHeadingJump()
 	}
 }
 
@@ -96,7 +99,7 @@ func (o *outlineState) finishMarkers() {
 func (s *MarkdownState) Headings(c *ui.Context) []Heading {
 	o := &s.outline
 	r := o.root.Bounds(c)
-	if r.H <= 0 || o.sourceChanged || (HeadingTrackingAvailable() && !o.ready) {
+	if !o.tracking || r.H <= 0 || o.sourceChanged || (HeadingTrackingAvailable() && !o.ready) {
 		return nil
 	}
 	result := make([]Heading, len(o.markers))
@@ -112,7 +115,7 @@ func (s *MarkdownState) Headings(c *ui.Context) []Heading {
 // cancels the glide. Unknown identities return false. Offset is shared with the
 // consuming scroll spy. Focus remains with the navigation control.
 func (s *MarkdownState) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
-	if s.Scroll.Bounds(c).H <= 0 {
+	if s.Scroll.Bounds(c).H <= 0 || math.IsNaN(float64(offset)) {
 		return false
 	}
 	offset = max(0, offset)
@@ -125,6 +128,15 @@ func (s *MarkdownState) ScrollToHeading(c *ui.Context, id string, offset float32
 		}
 	}
 	return false
+}
+
+func (s *MarkdownState) stopHeadingJump() {
+	if s.outline.pinned != "" && s.Scroll.Scrolling() {
+		// Retain the viewport binding and committed offset, clearing its glide.
+		scroll := &s.Scroll
+		*scroll = ui.ScrollState{Handle: scroll.Handle, X: scroll.X, Y: scroll.Y, MaxX: scroll.MaxX, MaxY: scroll.MaxY}
+	}
+	s.outline.pinned = ""
 }
 
 // NavigationHeading returns the last clicked heading after its glide settles.
@@ -141,7 +153,7 @@ func (s *MarkdownState) NavigationHeading() string {
 }
 func (s *MarkdownState) outlineInput(ev ui.InputEvent) {
 	if ev.Kind == ui.InputScroll || ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
-		s.outline.pinned = ""
+		s.stopHeadingJump()
 	}
 }
 

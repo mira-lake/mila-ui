@@ -81,7 +81,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int) (anchor
 				return
 			}
 			for _, n := range s.runs[index].markers {
-				note := &s.notes[n]
+				note := s.notes[n]
 				marker := button.Button(c.Key(note.ID), note.number, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: v.options.ReduceMotion}}).
 					MinWidth(28).Padding(0, 6).Radius(14).Label(note.openLabel).Tooltip(note.openLabel)
 				v.state.bindNote(c, marker, &note.marker)
@@ -89,16 +89,11 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int) (anchor
 					marker.Background(c.Theme().Accent.Alpha(.14)).TextColor(theme.EmphasisColor(c, ui.Color{})).Border(1, theme.EmphasisColor(c, ui.Color{}).Alpha(.4))
 				}
 				marker.OnClick(func() {
-					s.LocateNote(note.ID)
-					if onLocate != nil {
+					if s.LocateNote(note.ID) && onLocate != nil {
 						onLocate(note.Note)
 					}
 				})
-				if s.toSource == note.ID {
-					marker.ScrollIntoView()
-					marker.Focus()
-					s.toSource = 0
-				}
+				s.revealNote(c, marker, note.ID, true)
 			}
 		})
 	})

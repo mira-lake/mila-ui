@@ -246,3 +246,74 @@ func TestPreviewNewWindowRejectsOldWindow(t *testing.T) {
 		t.Fatal("replacement window result rejected")
 	}
 }
+
+func TestPreviewRejectsOtherOwnerOfSameOccurrence(t *testing.T) {
+	item := markdown.MediaItem{Ref: markdown.MediaRef{Window: "window", Target: "target", Message: "message", Position: "first"}, Name: "original"}
+	var first, second markdown.ImagePreview
+	firstRequest, secondRequest := first.Open(item), second.Open(item)
+	item.Name = "loaded"
+	if second.Apply(firstRequest, item) || first.Apply(secondRequest, item) {
+		t.Fatal("a different preview accepted the same occurrence's receipt")
+	}
+	if !first.Apply(firstRequest, item) || !second.Apply(secondRequest, item) {
+		t.Fatal("the original previews rejected their own receipts")
+	}
+}
+
+func TestPreviewRetiresReplacedAndUnmountedOwner(t *testing.T) {
+	item := markdown.MediaItem{Ref: markdown.MediaRef{Window: "window", Target: "target"}}
+	var first, second markdown.ImagePreview
+	shown := &first
+	firstRequest := first.Open(item)
+	tt := ui.NewTester(func(c *ui.Context) {
+		if shown != nil {
+			markdown.ImagePreviewSurface(c.Key("preview"), shown)
+		}
+	}, 500, 420)
+	secondRequest := second.Open(item)
+	shown = &second
+	tt.Frame()
+	if first.IsOpen() || first.Apply(firstRequest, item) || !second.IsOpen() {
+		t.Fatal("replacing the mounted preview did not retire its previous owner")
+	}
+	shown = nil
+	tt.Frame()
+	tt.Frame()
+	if second.IsOpen() || second.Apply(secondRequest, item) {
+		t.Fatal("unmounting the surface left its preview receipt live")
+	}
+}
+
+func TestPreviewRetiresWhenSurfaceBecomesInactive(t *testing.T) {
+	for _, cause := range []string{"window hidden", "disabled ancestor", "hidden ancestor"} {
+		t.Run(cause, func(t *testing.T) {
+			item := markdown.MediaItem{Ref: markdown.MediaRef{Window: "window", Target: "target"}}
+			var preview markdown.ImagePreview
+			disabled, hidden := false, false
+			request := preview.Open(item)
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Disabled(disabled).Hidden(hidden).Children(func() {
+					markdown.ImagePreviewSurface(c, &preview)
+				})
+			}, 500, 420)
+			switch cause {
+			case "window hidden":
+				tt.SetWindowHidden(true)
+			case "disabled ancestor":
+				disabled = true
+			case "hidden ancestor":
+				hidden = true
+			}
+			tt.Frame()
+			if preview.IsOpen() || preview.Apply(request, item) {
+				t.Fatal("inactive preview still accepted a result")
+			}
+			disabled, hidden = false, false
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleDialog, "图片预览"); ok {
+				t.Fatal("inactive preview returned without another open")
+			}
+		})
+	}
+}

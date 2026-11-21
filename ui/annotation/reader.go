@@ -51,7 +51,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		if !current {
 			sourceChangedNotice(c)
 		}
-		scope := ui.Column(c.Key("selection")).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
+		scope := ui.Column(c.Key(s)).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
 		if current && !o.ReadOnly {
 			capture := func() { s.capture = true }
 			scope.OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
@@ -154,8 +154,7 @@ func (s *State) labels(c *ui.Context) {
 		return
 	}
 	s.labelsLanguage, s.countLabel = language, strconv.Itoa(len(s.notes))
-	for i := range s.notes {
-		note := &s.notes[i]
+	for i, note := range s.notes {
 		note.number = strconv.Itoa(i + 1)
 		args := map[string]any{"number": i + 1}
 		note.label = i18n.Text(c, "annotationNumber", args)
@@ -170,7 +169,31 @@ func readerWidth(c *ui.Context, root ui.Element, fallbackMargin float32) float32
 		return width
 	}
 	width, _ := c.Size()
-	return width - fallbackMargin
+	return max(0, width-fallbackMargin)
+}
+
+func (s *State) revealNote(c *ui.Context, target ui.Element, id uint64, source bool) {
+	request := s.location
+	if request.id != id || request.source != source || c.WindowHidden() || target.IsDisabled() {
+		return
+	}
+	target.ScrollIntoView()
+	if request.placed && target.Bounds().H > 0 {
+		target.Focus()
+		s.location = noteLocation{}
+		return
+	}
+	// A Hidden ancestor still builds the target, whose previous bounds can
+	// be visible. Wait for the requested target's first visible layout.
+	s.location.placed = false
+	request.placed = false
+	services := c.Services()
+	target.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
+		if bounds.H > 0 && s.location == request {
+			s.location.placed = true
+			services.Invalidate()
+		}
+	})
 }
 
 func sourceChangedNotice(c *ui.Context) {

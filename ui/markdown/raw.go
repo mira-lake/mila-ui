@@ -19,21 +19,6 @@ func FormatJSON(source string) (string, error) {
 	return b.String(), nil
 }
 
-// jsonPresentation retains only the last exact input and its display result for
-// one reader. Formatting never changes authoritative bytes or reading state.
-type jsonPresentation struct {
-	source, formatted string
-	ready, valid      bool
-}
-
-func (p *jsonPresentation) format(source string) (string, bool) {
-	if !p.ready || p.source != source {
-		formatted, err := FormatJSON(source)
-		*p = jsonPresentation{source: source, formatted: formatted, ready: true, valid: err == nil}
-	}
-	return p.formatted, p.valid
-}
-
 // ReadingMarkdown returns native Markdown options with Mila typography and no
 // per-fence copy button. It shares MarkdownReader's compact 14 DIP reading scale.
 // Keep the options per reading object; set OnLink and
