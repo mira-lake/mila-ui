@@ -144,12 +144,6 @@
   "@buttonFamilyPreview03": {
     "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
   },
-  "@buttonFamilyPreview04": {
-    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
-  },
-  "@buttonFamilyPreview05": {
-    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
-  },
   "@buttonFamilyPreview06": {
     "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
   },
@@ -229,28 +223,28 @@
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
   "@buttonSections16": {
-    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+    "description": "Heading of the Button-03 icon action group."
   },
   "@buttonSections17": {
-    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+    "description": "Description of the Button-03 icon action group."
   },
   "@buttonSections18": {
-    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+    "description": "Accessible name and tooltip for the Copy icon in Button-03."
   },
   "@buttonSections19": {
-    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+    "description": "Accessible name and tooltip for the Refresh icon in Button-03."
   },
   "@buttonSections20": {
-    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+    "description": "Accessible name and tooltip for the Undo icon in Button-03."
   },
   "@buttonSections21": {
-    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+    "description": "Accessible name and tooltip for the Redo icon in Button-03."
   },
   "@buttonSections22": {
-    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+    "description": "Accessible name and tooltip for the Remove icon in Button-03."
   },
   "@buttonSections24": {
-    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged.",
+    "description": "Feedback in Button-03 after an icon is activated. The action is its localized name.",
     "placeholders": {
       "action": {
         "example": "保存",
@@ -3985,8 +3979,6 @@
   "buttonFamilyPreview01": "保存",
   "buttonFamilyPreview02": "取消",
   "buttonFamilyPreview03": "添加项目",
-  "buttonFamilyPreview04": "复制示例",
-  "buttonFamilyPreview05": "刷新示例",
   "buttonFamilyPreview06": "操作",
   "buttonFamilyPreview07": "导出",
   "buttonFamilyPreview08": "其他导出选项",

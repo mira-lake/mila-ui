@@ -51,7 +51,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"faces", "sizes", "disabled", "leading", "trailing", "icon", "toggle", "star", "mode", "menu", "icon-menu", "split", "loading-text", "loading-replace", "loading-icon", "motion", "motion-toggle"} {
+	for _, id := range []string{"faces", "sizes", "disabled", "leading", "trailing", "toggle", "star", "mode", "menu", "icon-menu", "split", "loading-text", "loading-replace", "loading-icon", "motion", "motion-toggle"} {
 		snippet := buttonCode(id)
 		if snippet == "" {
 			t.Fatal("missing usage: " + id)

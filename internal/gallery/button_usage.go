@@ -60,21 +60,6 @@ button.Button(c, "继续", button.ButtonOptions{
     EndIcon: icons.ArrowRight(),
     Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
 }).OnClick(continueAction)`
-	case "icon":
-		return `for i, action := range []struct {
-    label string; icon *ui.SVG; variant button.Variant; run func()
-}{
-    {"复制示例", icons.Copy(), button.Quiet, copyAction},
-    {"刷新示例", icons.RefreshCw(), button.Quiet, refresh},
-    {"撤销示例", icons.Undo2(), button.Quiet, undo},
-    {"重做示例", icons.Redo2(), button.Quiet, redo},
-    {"移除示例", icons.Trash(), button.Danger, remove},
-} {
-    c.Key(i)
-    button.IconButton(c, action.label, action.icon, button.ButtonStyle{
-        Variant: action.variant, Disabled: disabled, ReduceMotion: reduced,
-    }).OnClick(action.run)
-}`
 	case "toggle":
 		return `// fast is a persistent host-owned bool.
 c.Key("fast")

@@ -1834,22 +1834,6 @@ func (msgs Messages) ButtonFamilyPreview03() string {
 	return Catalog.Format(msgs.locale, "buttonFamilyPreview03", nil)
 }
 
-// ButtonFamilyPreview04 returns a localized message.
-func ButtonFamilyPreview04() string { return In(i18n.Locale()).ButtonFamilyPreview04() }
-
-// ButtonFamilyPreview04 returns a localized message.
-func (msgs Messages) ButtonFamilyPreview04() string {
-	return Catalog.Format(msgs.locale, "buttonFamilyPreview04", nil)
-}
-
-// ButtonFamilyPreview05 returns a localized message.
-func ButtonFamilyPreview05() string { return In(i18n.Locale()).ButtonFamilyPreview05() }
-
-// ButtonFamilyPreview05 returns a localized message.
-func (msgs Messages) ButtonFamilyPreview05() string {
-	return Catalog.Format(msgs.locale, "buttonFamilyPreview05", nil)
-}
-
 // ButtonFamilyPreview06 returns a localized message.
 func ButtonFamilyPreview06() string { return In(i18n.Locale()).ButtonFamilyPreview06() }
 

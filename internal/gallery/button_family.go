@@ -128,24 +128,7 @@ func (s *State) buttonSections(kind string) []documentSection {
 			}, true),
 		}
 	case "button-icon":
-		sections = []documentSection{
-			spec("button-icon-actions", galleryText(s.locale, "buttonSections16"), galleryText(s.locale, "buttonSections17"), buttonCode("icon"), func(c *ui.Context, d *buttonExample) {
-				for i, item := range []struct {
-					label string
-					icon  *ui.SVG
-				}{{galleryText(c.Locale(), "buttonSections18"), icons.Copy()}, {galleryText(c.Locale(), "buttonSections19"), icons.RefreshCw()}, {galleryText(c.Locale(), "buttonSections20"), icons.Undo2()}, {galleryText(c.Locale(), "buttonSections21"), icons.Redo2()}, {galleryText(c.Locale(), "buttonSections22"), icons.Trash()}} {
-					c.Key(i)
-					style := buttonStyle(d)
-					style.Variant = uibutton.Quiet
-					if i == 4 {
-						style.Variant = uibutton.Danger
-					}
-					uibutton.IconButton(c, item.label, item.icon, style).OnClick(func() {
-						d.Last, d.LastArgs = "buttonSections24", map[string]any{"action": item.label}
-					})
-				}
-			}, true),
-		}
+		sections = []documentSection{s.iconButtonSection()}
 	case "button-toggle":
 		sections = []documentSection{
 			spec("button-fast", galleryText(s.locale, "buttonSections26"), galleryText(s.locale, "buttonSections27"), buttonCode("toggle"), func(c *ui.Context, d *buttonExample) {

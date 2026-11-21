@@ -33,8 +33,9 @@ func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
 		case "button-icon-text":
 			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview03"), button.ButtonOptions{Icon: icons.Plus()})
 		case "button-icon":
-			button.IconButton(c, galleryText(c.Locale(), "buttonFamilyPreview04"), icons.Copy(), button.ButtonStyle{Variant: button.Quiet})
-			button.IconButton(c, galleryText(c.Locale(), "buttonFamilyPreview05"), icons.RefreshCw(), button.ButtonStyle{Variant: button.Quiet})
+			for _, action := range iconActions[:2] {
+				action.button(c, button.ButtonStyle{})
+			}
 		case "button-toggle":
 			button.ToggleButton(c, &d.On, "Fast", button.ButtonOptions{Icon: icons.Zap()})
 		case "button-mode":
