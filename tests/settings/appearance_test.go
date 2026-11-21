@@ -1,0 +1,137 @@
+package settings_test
+
+import (
+	"fmt"
+	"image/color"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/settings"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestSettingsSemanticAppearance(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+				tok := theme.TokensForAppearance(appearance)
+				host := tok.Surface.Canvas
+				if mode == theme.AppearanceBlack {
+					// A nonblack host exposes transparent OLED cards and shadow bleed.
+					host = theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Surface.Raised
+				}
+				active := "profile"
+				pinned := true
+				var stage ui.Handle
+				var previewBounds ui.Rect
+				var scroll ui.ScrollState
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					previewBounds = stage.Bounds(c)
+					ui.Column(c).Fill().Padding(16).Gap(12).Background(host).Children(func() {
+						settings.PageHeader(c.Key("header"), settings.PageHeaderOptions{
+							Title: "Settings", Context: "Workspace", Divider: true,
+						})
+						settings.SubNavLayout(c.Key("nav"), &active, []settings.SubNavItem{
+							{ID: "profile", Label: "Profile"},
+							{ID: "account", Label: "Account"},
+						}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, func(string) {
+							settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+								Title: "Preview", UnpinLabel: "Unpin preview", Scroll: &scroll, ViewportHeight: 320,
+							}, func() {
+								ui.Box(c).FillWidth().Height(20).Bind(&stage)
+							}, func() {
+								settings.Section(c.Key("group"), settings.SectionOptions{
+									Title: "Runtime", Tone: settings.ToneDanger,
+								}, func(s *settings.Scope) {
+									s.Row(c.Key("row"), settings.RowOptions{
+										Title: "Clear", Badge: "Destructive", BadgeTone: settings.ToneDanger,
+										Notice: "Restart required", NoticeTone: settings.ToneWarning, Modified: true,
+									}, nil)
+									s.Block(c.Key("space"), settings.BlockOptions{Flush: true}, func() {
+										ui.Box(c).FillWidth().Height(300)
+									})
+								})
+							})
+						})
+					})
+				}, 460, 490, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				bounds := func(role ui.Role, name string) ui.Rect {
+					t.Helper()
+					node, ok := tt.AccessByRole(role, name)
+					if !ok {
+						t.Fatalf("missing %v %q", role, name)
+					}
+					return node.Bounds
+				}
+				assertPixel := func(part string, x, y int, want ui.Color) {
+					t.Helper()
+					got := tt.Image().RGBAAt(x, y)
+					// Source-over blending in the software renderer can round by one byte.
+					dr, dg, db := int(got.R)-int(want.R), int(got.G)-int(want.G), int(got.B)-int(want.B)
+					if got.A != want.A || max(dr, dg, db) > 1 || min(dr, dg, db) < -1 {
+						t.Errorf("%s pixel at (%d,%d) = %v, want %v", part, x, y, got, want)
+					}
+				}
+				tab := bounds(ui.RoleTab, "Profile")
+				tabX, tabY := int(tab.X+tab.W/2), int(tab.Y)
+				assertPixel("selected tab face", tabX, tabY+5, theme.Composite(tok.Selection.Surface, host))
+				assertPixel("selected tab border", tabX, tabY, tok.Selection.Border)
+
+				pin := bounds(ui.RoleButton, "Unpin preview")
+				assertPixel("pinned control face", int(pin.X+pin.W/2), int(pin.Y)+2, theme.Composite(tok.Selection.Surface, tok.Surface.Base))
+				assertPixel("pinned control border", int(pin.X+pin.W/2), int(pin.Y), tok.Selection.Border)
+				px, py := int(previewBounds.X+previewBounds.W/2), int(previewBounds.Y+previewBounds.H/2)
+				assertPixel("preview card", px, py, tok.Surface.Base)
+
+				notice := bounds(ui.RoleText, "Restart required")
+				group := bounds(ui.RoleGroup, "Runtime")
+				sectionFace := theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
+				assertPixel("danger section face", int(group.X+group.W-14), int(notice.Y+notice.H/2), sectionFace)
+				assertPixel("modified gutter", int(group.X)+3, int(notice.Y+notice.H/2)-10, tok.Selection.Mark)
+				badge := bounds(ui.RoleText, "Destructive")
+				assertPixel("danger badge face", int(badge.X)-3, int(badge.Y+badge.H/2), theme.Composite(tok.Status.Danger.Surface, sectionFace))
+
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Profile") {
+					t.Fatal("keyboard Tab did not focus the selected page")
+				}
+				img := tt.Image()
+				ring := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: tok.Focus.Ring.A}
+				ringWidth := 0
+				for y := tabY - 4; y < tabY+6; y++ {
+					if img.RGBAAt(tabX, y) == ring {
+						ringWidth++
+					}
+				}
+				if ringWidth < int(tok.Focus.Width) {
+					t.Errorf("keyboard focus painted %d pixels, want at least %v", ringWidth, tok.Focus.Width)
+				}
+				tt.Key(0, ui.KeyRight)
+				if active != "account" || !tt.Focused("Account") {
+					t.Fatal("arrow navigation lost selection or keyboard focus")
+				}
+
+				tt.Move(tab.X+tab.W/2, tab.Y+tab.H/2)
+				if mode == theme.AppearanceBlack {
+					assertPixel("unselected OLED hover perimeter", tabX, tabY, tok.Action.GhostBorderHover)
+					assertPixel("unselected OLED hover face", tabX, tabY+5, host)
+				} else {
+					assertPixel("unselected tab hover face", tabX, tabY+5, tok.Action.GhostHover)
+				}
+
+				scroll.Y = 40
+				tt.Frame()
+				if scroll.Y <= 2 {
+					t.Fatal("preview body did not scroll")
+				}
+				assertPixel("elevated preview card", px, py, tok.Surface.Raised)
+				if mode == theme.AppearanceBlack {
+					assertPixel("outside elevated OLED card", int(previewBounds.X)-21, py, host)
+				}
+			})
+		}
+	}
+}

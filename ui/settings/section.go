@@ -61,7 +61,6 @@ type Scope struct {
 	surface  SectionSurface
 	nested   bool
 	disabled bool
-	tone     Tone
 	count    int
 }
 
@@ -81,10 +80,14 @@ func Nested(c *ui.Context, body func(s *Scope)) ui.Element {
 
 // Section renders a settings group header and its framed or flat body.
 // Rows constructed through the provided *Scope automatically inherit the
-// section's surface style, semantic tone, disabled state, and inter-row dividers.
+// section's surface style and disabled state and get consistent inter-row
+// dividers.
 func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
-	t := c.Theme()
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := theme.TokensFor(c.Theme())
+	if o.Tone > ToneDanger {
+		o.Tone = ToneNeutral
+	}
+	tone := statusTone(&tok, o.Tone)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Role(ui.RoleGroup)
 	if o.Title != "" {
 		root.Label(o.Title)
@@ -103,7 +106,12 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 					ui.Row(c.Key("header-top")).FillWidth().MinWidth(0).MinHeight(22).Gap(10).
 						AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						if o.Title != "" {
-							ink := sectionTitleInk(t, o.Tone, o.Disabled)
+							ink := tok.Text.Primary
+							if o.Disabled {
+								ink = tok.Disabled.Text
+							} else if o.Tone != ToneNeutral {
+								ink = tone.Text
+							}
 							ui.Text(c, o.Title).FontSize(15).FontWeight(600).LineHeight(theme.LineHeightHeading).
 								TextColor(ink).Grow(1).MinWidth(0)
 						} else {
@@ -120,38 +128,40 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 									if label == "" {
 										label = i18nui.Text(c, "settingsResetCount", map[string]any{"count": o.ModifiedCount})
 									}
-									renderSectionReset(c.Key("reset-section"), label, o.Disabled, o.OnReset)
+									renderSectionReset(c.Key("reset-section"), &tok, label, o.Disabled, o.OnReset)
 								}
 							})
 						}
 					})
 				}
 				if o.Description != "" {
-					ui.Text(c, o.Description).FontSize(12.5).TextColor(t.TextMuted).LineHeight(1.48)
+					ink := tok.Text.Tertiary
+					if o.Disabled {
+						ink = tok.Disabled.Text
+					}
+					ui.Text(c, o.Description).FontSize(12.5).TextColor(ink).LineHeight(1.48)
 				}
 			})
 		}
 
-		scope := &Scope{surface: o.Surface, disabled: o.Disabled, tone: o.Tone}
+		scope := &Scope{surface: o.Surface, disabled: o.Disabled}
 		container := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(0).
 			Disabled(o.Disabled).DimDisabled(false)
 		if o.Surface == SurfaceGrouped {
-			fill, edge := groupedSurfaceColors(t, o.Tone)
-			container.Radius(theme.RadiusPanel).Clip().Background(fill).Border(1, edge)
-			if !black {
-				if t.Dark {
-					container.DrawOver(func(p *ui.Painter, r ui.Rect) {
-						if r.W > theme.RadiusPanel*2 {
-							p.Fill(ui.Rect{X: r.X + theme.RadiusPanel, Y: r.Y + 1, W: r.W - theme.RadiusPanel*2, H: 1}, ui.RGBA(255, 255, 255, .045), 0)
-						}
-					})
-				} else {
-					container.Shadow(0, 1, 2, 0, ui.RGBA(24, 22, 18, .04)).
-						Shadow(0, 2, 6, -1, ui.RGBA(24, 22, 18, .025))
-				}
+			tok.ApplyPanel(container)
+			if o.Tone != ToneNeutral {
+				container.Background(theme.Composite(tone.Surface, tok.Surface.Base)).Border(theme.BorderWidthBase, tone.Border)
+			}
+			container.Radius(theme.RadiusPanel).Clip()
+			if tok.Mode == theme.AppearanceLight {
+				tok.Shadow.Subtle.Apply(container)
 			}
 		} else {
-			container.BorderWidth(1, 0, 0, 0).BorderColor(flatTopEdgeColor(t, o.Tone))
+			edge := tok.Border.Subtle
+			if o.Tone != ToneNeutral {
+				edge = tone.Border
+			}
+			container.BorderWidth(1, 0, 0, 0).BorderColor(edge)
 		}
 		container.Children(func() {
 			if body != nil {
@@ -169,11 +179,9 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 	s.count++
 	surface := s.surface
 	nested := s.nested
-	tone := s.tone
 	return ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 		if showDivider {
-			t := c.Theme()
-			edge := scopeDividerColor(t, tone, nested)
+			edge := theme.TokensFor(c.Theme()).Border.Hairline
 			rule := ui.Box(c.Key("sep")).FillWidth().Height(1).AccessHidden(true)
 			if surface == SurfaceGrouped && !nested {
 				// Paint symmetric 18-DIP horizontal insets directly so LTR and RTL
@@ -257,47 +265,38 @@ func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element 
 	})
 }
 
-func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func()) {
-	t := c.Theme()
-	p := theme.PaletteFor(t)
-	black := theme.ModeOf(t) == theme.AppearanceBlack
-	accent := modifiedAccent(t)
-	btn := ui.ButtonBase(c).Height(22).Padding(0, 7).Gap(4).Radius(6).
+func renderSectionReset(c *ui.Context, tok *theme.Tokens, label string, disabled bool, onReset func()) {
+	btn := ui.ButtonBase(c).Height(22).Padding(0, 7).Gap(4).Radius(theme.RadiusControl).
 		Shrink(0).AlignItems(ui.Center).
-		Label(label).Tooltip(label).Disabled(disabled)
+		Label(label).Tooltip(label).Disabled(disabled).DimDisabled(false)
+	tok.ConfigureFocusRing(btn, false)
 	if !disabled {
 		btn.Cursor(ui.CursorPointer)
 	}
-	bg, edge, ink := ui.Transparent, ui.Transparent, accent.Mix(t.TextMuted, .14)
+	bg, edge, ink := ui.Transparent, ui.Transparent, tok.Status.Info.Text
 	switch {
 	case disabled:
-		ink = t.TextMuted.Alpha(.42)
-	case black:
-		// Keep section reset borderless at rest on OLED black so it harmonizes
-		// with quiet page actions and reveals a crisp perimeter on hover/focus.
-		ink = p.Secondary
-		if btn.Pressed() || btn.Focused() {
-			edge = t.Focus
-			ink = t.Text
+		ink = tok.Disabled.Text
+	case tok.Mode == theme.AppearanceBlack:
+		ink = tok.Text.Secondary
+		if btn.Pressed() {
+			edge = tok.Action.GhostBorderPressed
+			ink = tok.Action.OnGhost
 		} else if btn.Hovered() {
-			edge = t.Border.Alpha(.72)
-			ink = t.Text
+			edge = tok.Action.GhostBorderHover
+			ink = tok.Action.OnGhost
 		}
 	case btn.Pressed():
-		bg = accent.Alpha(.22)
-		edge = accent.Alpha(.34)
-		ink = accent
-	case btn.Hovered() || btn.Focused():
-		bg = accent.Alpha(.15)
-		edge = accent.Alpha(.26)
-		ink = accent
+		bg, edge, ink = tok.Selection.SurfacePressed, tok.Selection.Border, tok.Selection.Text
+	case btn.Hovered():
+		bg, edge, ink = tok.Selection.SurfaceHover, tok.Selection.Border, tok.Selection.Text
 	default:
-		bg = accent.Alpha(.08)
+		bg = tok.Status.Info.Surface
 	}
 	btn.Background(bg)
 	if edge.A != 0 {
 		btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(r, edge, 6, 1)
+			pt.Stroke(r, edge, theme.RadiusControl, theme.BorderWidthBase)
 		})
 	}
 	btn.OnClick(onReset).Children(func() {
@@ -306,123 +305,15 @@ func renderSectionReset(c *ui.Context, label string, disabled bool, onReset func
 	})
 }
 
-func sectionTitleInk(t *ui.Theme, tone Tone, disabled bool) ui.Color {
-	if disabled {
-		return t.TextMuted
-	}
+func statusTone(tok *theme.Tokens, tone Tone) theme.Tone {
 	switch tone {
-	case ToneDanger:
-		return t.Danger
-	case ToneWarning:
-		return t.Warning
 	case ToneAccent:
-		if theme.ModeOf(t) == theme.AppearanceBlack {
-			return t.Text
-		}
-		return modifiedAccent(t)
-	default:
-		return t.Text
-	}
-}
-
-func groupedSurfaceColors(t *ui.Theme, tone Tone) (fill, edge ui.Color) {
-	black := theme.ModeOf(t) == theme.AppearanceBlack
-	switch tone {
-	case ToneDanger:
-		if black {
-			return t.Background, t.Danger.Alpha(.68)
-		}
-		if t.Dark {
-			return t.Background.Mix(t.Surface, .86).Mix(t.Danger, .04), t.Danger.Alpha(.42)
-		}
-		return ui.Hex("#ffffff").Mix(t.Background, .15).Mix(t.Danger, .03), t.Danger.Alpha(.38)
+		return tok.Status.Info
 	case ToneWarning:
-		if black {
-			return t.Background, t.Warning.Alpha(.64)
-		}
-		if t.Dark {
-			return t.Background.Mix(t.Surface, .86).Mix(t.Warning, .035), t.Warning.Alpha(.40)
-		}
-		return ui.Hex("#ffffff").Mix(t.Background, .15).Mix(t.Warning, .03), t.Warning.Alpha(.38)
-	case ToneAccent:
-		accent := modifiedAccent(t)
-		if black {
-			return t.Background, t.Focus.Alpha(.72)
-		}
-		if t.Dark {
-			return t.Background.Mix(t.Surface, .86).Mix(accent, .035), accent.Alpha(.38)
-		}
-		return ui.Hex("#ffffff").Mix(t.Background, .15).Mix(accent, .025), accent.Alpha(.34)
-	default:
-		if black {
-			return t.Background, t.Border.Alpha(.62)
-		}
-		if t.Dark {
-			return t.Background.Mix(t.Surface, .86), t.Border.Alpha(.62)
-		}
-		return ui.Hex("#ffffff").Mix(t.Background, .15), t.Border.Alpha(.62)
-	}
-}
-
-func flatTopEdgeColor(t *ui.Theme, tone Tone) ui.Color {
-	black := theme.ModeOf(t) == theme.AppearanceBlack
-	switch tone {
+		return tok.Status.Warning
 	case ToneDanger:
-		if black {
-			return t.Danger.Alpha(.58)
-		}
-		return t.Danger.Alpha(.42)
-	case ToneWarning:
-		if black {
-			return t.Warning.Alpha(.54)
-		}
-		return t.Warning.Alpha(.40)
-	case ToneAccent:
-		accent := modifiedAccent(t)
-		if black {
-			return t.Focus.Alpha(.48)
-		}
-		return accent.Alpha(.38)
+		return tok.Status.Danger
 	default:
-		if black {
-			return t.Border.Alpha(.38)
-		}
-		return t.Border.Alpha(.48)
-	}
-}
-
-func scopeDividerColor(t *ui.Theme, tone Tone, nested bool) ui.Color {
-	black := theme.ModeOf(t) == theme.AppearanceBlack
-	if nested {
-		if black {
-			return t.Border.Alpha(.32)
-		}
-		return t.Border.Alpha(.30)
-	}
-	switch tone {
-	case ToneDanger:
-		if black {
-			return t.Danger.Alpha(.32)
-		}
-		return t.Danger.Alpha(.24)
-	case ToneWarning:
-		if black {
-			return t.Warning.Alpha(.30)
-		}
-		return t.Warning.Alpha(.24)
-	case ToneAccent:
-		accent := modifiedAccent(t)
-		if black {
-			return t.Focus.Alpha(.28)
-		}
-		return accent.Alpha(.22)
-	default:
-		if black {
-			return t.Border.Alpha(.38)
-		}
-		if !t.Dark {
-			return t.Border.Alpha(.48)
-		}
-		return t.Border.Alpha(.42)
+		return tok.Status.Neutral
 	}
 }
