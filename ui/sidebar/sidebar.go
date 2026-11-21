@@ -273,6 +273,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							trunkInset := guideTrunkTextInset
 							if n.Icon != nil {
 								trunkInset = guideTrunkIconInset
+								if topSection {
+									trunkInset += sectionMarkWidth + connectedRowGap
+								}
 							}
 							guide := guideRow{handle: handle, depth: depth, trunkInset: trunkInset, group: branch && depth == 0, current: current}
 							if parentGuide >= 0 && !command {
@@ -380,7 +383,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								if rowDisabled {
 									barColor = barColor.Alpha(.42)
 								}
-								ui.Box(c).Size(3, height).Radius(barRadius).Shrink(0).Background(barColor).AccessHidden(true)
+								ui.Box(c).Size(sectionMarkWidth, height).Radius(barRadius).Shrink(0).Background(barColor).AccessHidden(true)
 							}
 
 							if n.Icon != nil {

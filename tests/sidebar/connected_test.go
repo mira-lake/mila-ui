@@ -408,3 +408,47 @@ func TestConnectedSidebarIconTrunkAlignment(t *testing.T) {
 		})
 	}
 }
+
+func TestConnectedSidebarGuideAlignmentAcrossTrees(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rtl=%t", rtl), func(t *testing.T) {
+			plain := []sidebar.SidebarNode{{ID: "project", Label: "Plain project", Icon: icons.FolderOpen(), Expanded: true,
+				Children: []sidebar.SidebarNode{{ID: "child", Label: "Plain child", Icon: icons.File()}},
+			}}
+			section := []sidebar.SidebarNode{{ID: "project", Label: "Section project", Icon: icons.FolderOpen(), Expanded: true, Section: true,
+				Children: []sidebar.SidebarNode{{ID: "child", Label: "Section child", Icon: icons.File()}},
+			}}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Row(c).Children(func() {
+					options := sidebar.SidebarOptions{TreeGuides: true, HideDisclosure: true, SelectedID: "child", NeutralSelection: true}
+					c.Key("plain")
+					sidebar.Sidebar(c, plain, options).Width(260).Height(180)
+					c.Key("section")
+					sidebar.Sidebar(c, section, options).Width(260).Height(180)
+				})
+			}, 520, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			for _, tc := range []struct {
+				label string
+				inset float32
+			}{{"Plain child", 8}, {"Section child", 19}} {
+				child, ok := tt.AccessByRole(ui.RoleTreeItem, tc.label)
+				if !ok {
+					t.Fatalf("missing %q", tc.label)
+				}
+				x := child.Bounds.X + tc.inset
+				if rtl {
+					x = child.Bounds.X + child.Bounds.W - tc.inset
+				}
+				y := int(child.Bounds.Y + 4)
+				img := tt.Image()
+				if img.RGBAAt(int(x), y) == img.RGBAAt(int(x)-3, y) {
+					t.Errorf("%q trunk does not align with icon center x=%g", tc.label, x)
+				}
+			}
+		})
+	}
+}
