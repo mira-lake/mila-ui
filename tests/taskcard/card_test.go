@@ -373,4 +373,31 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 	if px := oledTT.Image().RGBAAt(200, 26); px.R != 0 || px.G != 0 || px.B != 0 {
 		t.Fatalf("OLED sent card filled resting interior: %v", px)
 	}
+
+	// Caller-level Options.ReduceMotion keeps Running visually distinct from Returned with zero idle frames.
+	renderReduced := func(phase taskcard.Phase) (*ui.Tester, []byte) {
+		var st taskcard.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(dark)
+			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
+				taskcard.Card(c, &st, taskcard.Options{
+					ToolName:     "Dispatch",
+					Style:        card.ToolCallOutlined,
+					ReduceMotion: true,
+					Attempt:      taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
+					Observation:  taskcard.Observation{Phase: phase},
+					Actions:      taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) {}},
+				})
+			})
+		}, 420, 80)
+		return tt, bytes.Clone(tt.Image().Pix)
+	}
+	runReducedTT, runReducedPix := renderReduced(taskcard.Running)
+	_, retReducedPix := renderReduced(taskcard.Returned)
+	if bytes.Equal(runReducedPix, retReducedPix) {
+		t.Fatal("Options.ReduceMotion made Running sent row visually identical to Returned")
+	}
+	if runReducedTT.FramePending() {
+		t.Fatal("Options.ReduceMotion Running sent row kept requesting animation frames")
+	}
 }

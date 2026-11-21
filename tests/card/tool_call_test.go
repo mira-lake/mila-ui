@@ -276,11 +276,12 @@ func TestToolCallStylesFrameSettledAndActiveStates(t *testing.T) {
 func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		firstOpen, secondOpen := false, true
+		copies := 0
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
 				card.ToolCall(c.Key("first"), &firstOpen, card.ToolCallOptions{
 					Style: card.ToolCallOutlined, Name: "Read", Summary: "first.go", Status: "Done", Succeeded: true,
-					Detail: func() { ui.Button(c.Key("inner-first"), "Copy first") },
+					Detail: func() { ui.Button(c.Key("inner-first"), "Copy first").OnClick(func() { copies++ }) },
 				})
 				card.ToolCall(c.Key("second"), &secondOpen, card.ToolCallOptions{
 					Style: card.ToolCallOutlined, Name: "Edit", Summary: "second.go", Status: "Done", Succeeded: true,
@@ -296,12 +297,32 @@ func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 		if !firstOpen {
 			t.Fatal("clicking first card did not open it")
 		}
+		btn, ok := tt.Find("Copy first")
+		if !ok {
+			t.Fatal("missing inner button right after opening ToolCall")
+		}
+		cropDetail := func() []byte {
+			im := tt.Image()
+			y0, y1 := max(0, int(btn.Y)-4), min(im.Rect.Dy(), int(btn.Y+btn.H)+4)
+			return bytes.Clone(im.Pix[y0*im.Stride : y1*im.Stride])
+		}
+		atOpen := cropDetail()
 		if reduced {
 			if tt.FramePending() {
 				t.Fatal("reduced motion scheduled enter frames on ToolCall disclosure")
 			}
+			tt.Advance(220 * time.Millisecond)
+			if !bytes.Equal(atOpen, cropDetail()) {
+				t.Fatal("reduced motion animated ToolCall detail pixels")
+			}
 		} else {
-			tt.Advance(250 * time.Millisecond)
+			tt.Advance(50 * time.Millisecond)
+			mid := cropDetail()
+			tt.Advance(200 * time.Millisecond)
+			settled := cropDetail()
+			if bytes.Equal(atOpen, mid) || bytes.Equal(mid, settled) {
+				t.Fatal("ToolCall detail 160 ms enter transition did not animate between frame 0, mid-frame and settled")
+			}
 			if tt.FramePending() {
 				t.Fatal("ToolCall disclosure did not settle after enter transition")
 			}
@@ -310,6 +331,9 @@ func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 		// Focus inside first card and press Escape: only first card folds and focus returns to its header.
 		if err := tt.Click("Copy first"); err != nil {
 			t.Fatal(err)
+		}
+		if copies != 1 {
+			t.Fatalf("Copy first clicks = %d, want 1", copies)
 		}
 		tt.Key(0, ui.KeyEscape)
 		if firstOpen {
@@ -320,6 +344,17 @@ func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 		}
 		if !tt.Focused(firstHead) {
 			t.Fatal("Escape did not return focus to the folded ToolCall header")
+		}
+
+		// Reopen and click the inner button immediately at t=0 without waiting for the transition.
+		if err := tt.Click(firstHead); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("Copy first"); err != nil {
+			t.Fatalf("immediate click at t=0 failed during ToolCall enter transition: %v", err)
+		}
+		if copies != 2 {
+			t.Fatalf("immediate click did not fire OnClick: copies=%d", copies)
 		}
 	}
 }

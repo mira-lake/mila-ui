@@ -339,25 +339,29 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			head.Bind(&local.trigger)
 		}
 
-		if showingDetail {
-			c.Key("detail")
-			detail := ui.Column(c).FillWidth().MinWidth(0).Clip().BorderWidth(1, 0, 0, 0).BorderColor(divider).Background(detailBg).Padding(10, 12, 12)
-			if o.Actions == nil {
-				detail.Radius(0, 0, 6, 6)
-			}
-			detail.Children(func() {
-				body := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(8)
-				if animateDetail {
-					body.Transition(ui.ElementTransition{
-						Duration: 160 * time.Millisecond,
-						Ease:     ui.CubicBezier(.22, .68, .28, 1),
-						Enter:    &ui.Motion{Y: -3, Opacity: .25},
-					})
+		if o.Detail != nil {
+			// Keep the clipped slot mounted across frames so body enters under
+			// an existing parent and triggers its 160 ms reveal transition.
+			detail := ui.Column(c.Key("detail")).FillWidth().MinWidth(0).Clip()
+			if showingDetail {
+				detail.BorderWidth(1, 0, 0, 0).BorderColor(divider).Background(detailBg).Padding(10, 12, 12)
+				if o.Actions == nil {
+					detail.Radius(0, 0, 6, 6)
 				}
-				body.Children(o.Detail)
-			})
-			if disclosure != nil {
-				c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; local.trigger.Focus(c) })
+				detail.Children(func() {
+					body := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(8)
+					if animateDetail {
+						body.Transition(ui.ElementTransition{
+							Duration: 160 * time.Millisecond,
+							Ease:     ui.CubicBezier(.22, .68, .28, 1),
+							Enter:    &ui.Motion{Y: -3, Opacity: .25},
+						})
+					}
+					body.Children(o.Detail)
+				})
+				if disclosure != nil {
+					c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; local.trigger.Focus(c) })
+				}
 			}
 		}
 		if o.Actions != nil {

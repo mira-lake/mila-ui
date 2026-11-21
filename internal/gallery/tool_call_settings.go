@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
@@ -546,21 +547,32 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 
 func renderToolCardStylePreview(c *ui.Context, id string) {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	var rowFill, rowEdge ui.Color
 	switch id {
 	case "soft":
-		if t.Dark {
+		switch {
+		case black:
+			rowEdge = t.Border.Alpha(.50)
+		case t.Dark:
 			rowFill, rowEdge = t.Text.Alpha(.035), t.Border.Alpha(.38)
-		} else {
+		default:
 			rowFill, rowEdge = t.Text.Alpha(.03), t.Border.Alpha(.42)
 		}
 	case "outlined":
 		rowEdge = t.Border.Alpha(.54)
+		if black {
+			rowEdge = t.Border.Alpha(.68)
+		}
 	}
 	activeFill := t.Focus.Alpha(.10)
 	activeEdge := t.Focus.Alpha(.52)
 	if !t.Dark {
 		activeFill = t.Focus.Alpha(.08)
+	}
+	if black {
+		activeFill = ui.Color{}
+		activeEdge = t.Focus.Alpha(.72)
 	}
 	miniRow := func(key string, tone card.ToolIconTone, labelW, sumW float32, active bool) {
 		fill, edge := rowFill, rowEdge
@@ -594,6 +606,7 @@ func renderToolCardStylePreview(c *ui.Context, id string) {
 
 func renderToolGroupStylePreview(c *ui.Context, id string, cardStyle card.ToolCallStyle) {
 	t := c.Theme()
+	black := theme.ModeOf(t) == theme.AppearanceBlack
 	headFill := t.Surface.Alpha(.78)
 	containerFill := t.Background.Mix(t.Surface, .28)
 	railInk := t.Border.Alpha(.58)
@@ -603,6 +616,12 @@ func renderToolGroupStylePreview(c *ui.Context, id string, cardStyle card.ToolCa
 		containerFill = t.Background.Mix(t.Surface, .22)
 		railInk = t.Border.Alpha(.54)
 		headDiv = t.Border.Alpha(.58)
+	}
+	if black {
+		headFill = t.Background
+		containerFill = t.Background
+		railInk = t.Border.Alpha(.58)
+		headDiv = t.Border.Alpha(.78)
 	}
 	headerBar := func(contained bool) {
 		bar := ui.Row(c.Key("head")).FillWidth().Height(18).Padding(0, 7).Gap(5).AlignItems(ui.Center).Background(headFill)
@@ -614,7 +633,12 @@ func renderToolGroupStylePreview(c *ui.Context, id string, cardStyle card.ToolCa
 		bar.Children(func() {
 			ui.Box(c).Size(5, 5).Radius(2.5).Shrink(0).Background(card.ToolIconTint(t, card.ToolIconThink, .65))
 			ui.Box(c).Width(36).Height(4).Radius(2).Background(t.Text.Alpha(.58))
-			ui.Box(c).Width(18).Height(8).Radius(3).Background(t.Text.Alpha(.08))
+			pill := ui.Box(c).Width(18).Height(8).Radius(3)
+			if black {
+				pill.Border(1, t.Border.Alpha(.58))
+			} else {
+				pill.Background(t.Text.Alpha(.08))
+			}
 			ui.Box(c).Grow(1)
 			ui.Box(c).Size(4, 4).Radius(2).Background(t.TextMuted.Alpha(.52))
 		})
@@ -623,11 +647,18 @@ func renderToolGroupStylePreview(c *ui.Context, id string, cardStyle card.ToolCa
 		row := ui.Row(c.Key(key)).FillWidth().Height(15).Padding(0, 6).Gap(5).Radius(4).AlignItems(ui.Center)
 		switch cardStyle {
 		case card.ToolCallOutlined:
-			row.Border(1, t.Border.Alpha(.48))
+			edge := t.Border.Alpha(.48)
+			if black {
+				edge = t.Border.Alpha(.60)
+			}
+			row.Border(1, edge)
 		case card.ToolCallSoft:
-			if t.Dark {
+			switch {
+			case black:
+				row.Border(1, t.Border.Alpha(.50))
+			case t.Dark:
 				row.Background(t.Text.Alpha(.038)).Border(1, t.Border.Alpha(.36))
-			} else {
+			default:
 				row.Background(t.Text.Alpha(.032)).Border(1, t.Border.Alpha(.40))
 			}
 		}

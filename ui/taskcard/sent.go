@@ -145,8 +145,13 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 			case Queued:
 				heading.StatusIcon = icons.Clock()
 			case Running:
-				heading.Busy = !o.ReduceMotion
 				heading.HideStatusText = true
+				if o.ReduceMotion {
+					heading.StatusIcon = icons.LoaderCircle()
+					heading.StatusColor = t.Focus
+				} else {
+					heading.Busy = true
+				}
 			case Returned:
 				heading.Succeeded = true
 			case Failed:
