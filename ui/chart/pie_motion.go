@@ -27,18 +27,36 @@ type pieChartPaint struct {
 
 type pieSectorPaths struct {
 	angle                 chart.Slice
-	base, lifted, painted *ui.Path
+	base, lifted, painted pieSectorPath
+}
+
+type pieSectorPath struct {
+	path   *ui.Path
+	bounds ui.Rect
+}
+
+func boundedPieSector(r ui.Rect, innerRatio, lift float32, angle chart.Slice) pieSectorPath {
+	p := pieSector(r, innerRatio, lift, angle)
+	return pieSectorPath{path: p, bounds: p.Bounds()}
+}
+
+func (s pieSectorPath) contains(x, y float32) bool {
+	// The control-point bounds conservatively exclude points before Contains
+	// flattens the curves. The native fill still decides hits near an edge.
+	b := s.bounds
+	return s.path != nil && x >= b.X && x <= b.X+b.W && y >= b.Y && y <= b.Y+b.H &&
+		s.path.Contains(x, y)
 }
 
 func (s *pieSectorPaths) paintPath(r ui.Rect, innerRatio float32, lift bool) *ui.Path {
 	s.painted = s.base
 	if lift {
-		if s.lifted == nil {
-			s.lifted = pieSector(r, innerRatio, pieActiveLift, s.angle)
+		if s.lifted.path == nil {
+			s.lifted = boundedPieSector(r, innerRatio, pieActiveLift, s.angle)
 		}
 		s.painted = s.lifted
 	}
-	return s.painted
+	return s.painted.path
 }
 
 func (m *pieChartPaint) progress(now time.Time) float64 {
@@ -102,7 +120,7 @@ func (m *pieChartPaint) sectorPaths(q float64, r ui.Rect, innerRatio float32) []
 		m.paths = make([]pieSectorPaths, len(angles))
 	}
 	for i, angle := range angles {
-		m.paths[i] = pieSectorPaths{angle: angle, base: pieSector(r, innerRatio, 0, angle)}
+		m.paths[i] = pieSectorPaths{angle: angle, base: boundedPieSector(r, innerRatio, 0, angle)}
 	}
 	m.pathGeometry, m.pathRect, m.pathRatio, m.pathProgress = m.geometry, r, innerRatio, q
 	return m.paths
@@ -113,7 +131,7 @@ func (m *pieChartPaint) paintedSectorAt(x, y float32) string {
 	// including paint-only angle changes and whichever sectors were lifted.
 	x, y = x+m.pathRect.X, y+m.pathRect.Y
 	for i, paths := range slices.Backward(m.paths) {
-		if paths.painted != nil && paths.painted.Contains(x, y) {
+		if paths.painted.contains(x, y) {
 			return m.pathGeometry.ids[i]
 		}
 	}

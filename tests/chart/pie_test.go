@@ -543,8 +543,9 @@ func TestPieChartPathsFollowPlotBoundsAndDonutHole(t *testing.T) {
 	}
 }
 
-func BenchmarkPieChartEightCategories(b *testing.B) {
-	var s chart.PieChartState
+func pieBenchmarkState(b *testing.B) *chart.PieChartState {
+	b.Helper()
+	s := new(chart.PieChartState)
 	data := chart.PieChartSnapshot{}
 	for i, name := range []string{"A", "B", "C", "D", "E", "F", "G", "H"} {
 		data.Items = append(data.Items, chart.PieChartItem{ID: name, Label: name, Value: float64(i + 1)})
@@ -552,12 +553,51 @@ func BenchmarkPieChartEightCategories(b *testing.B) {
 	if err := s.Replace(data); err != nil {
 		b.Fatal(err)
 	}
+	return s
+}
+
+func BenchmarkPieChartEightCategories(b *testing.B) {
+	s := pieBenchmarkState(b)
 	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
+		chart.PieChart(c, s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
 	}, 640, 480)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
 		tt.Frame()
+	}
+}
+
+func BenchmarkPieChartEightCategoriesPointer(b *testing.B) {
+	s := pieBenchmarkState(b)
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.PieChart(c, s, chart.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true, ReduceMotion: true})
+	}, 640, 480)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
+	if !ok {
+		b.Fatal("missing native plot")
+	}
+	r := plot.Bounds
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	// All samples stay inside the plot so both blank positions exercise picking.
+	for _, sample := range []struct {
+		name, id string
+		x, y     float32
+	}{
+		{"Wedge", "A", cx + 9, cy - 95},
+		{"Hole", "", cx, cy},
+		{"Outside", "", cx + 130, cy - 80},
+	} {
+		b.Run(sample.name, func(b *testing.B) {
+			tt.Move(sample.x, sample.y)
+			if s.InspectedID() != sample.id {
+				b.Fatalf("unexpected inspection at probe point: %q", s.InspectedID())
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := range b.N {
+				tt.Move(sample.x+float32((i+1)%2), sample.y)
+			}
+		})
 	}
 }
