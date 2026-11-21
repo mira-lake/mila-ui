@@ -11,18 +11,39 @@ import (
 // The desktop toolbar also needs space for search, language and a build label.
 const appearanceTextWidth = 1280
 
+func (s *State) currentAppearanceOptions() theme.AppearanceOptions {
+	if s.Appearance != nil {
+		opts := s.Appearance.Options
+		opts.Mode = theme.ModeOf(s.Appearance.Theme)
+		return opts
+	}
+	return theme.AppearanceOptions{
+		Mode:             theme.AppearanceDark,
+		HighContrast:     s.HighContrast,
+		HighContrastDiff: s.HighContrastDiff,
+	}
+}
+
 func (s *State) selectAppearance(mode theme.AppearanceMode) {
-	if theme.ModeOf(s.Appearance.Theme) != mode {
-		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: s.HighContrast}))
+	opts := s.currentAppearanceOptions()
+	if opts.Mode != mode {
+		opts.Mode = mode
+		s.AdoptAppearance(theme.NewAppearance(opts))
 	}
 }
 
 func (s *State) setHighContrast(enabled bool) {
 	s.HighContrast = enabled
-	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{
-		Mode:         theme.ModeOf(s.Appearance.Theme),
-		HighContrast: enabled,
-	}))
+	opts := s.currentAppearanceOptions()
+	opts.HighContrast = enabled
+	s.AdoptAppearance(theme.NewAppearance(opts))
+}
+
+func (s *State) setHighContrastDiff(enabled bool) {
+	s.HighContrastDiff = enabled
+	opts := s.currentAppearanceOptions()
+	opts.HighContrastDiff = enabled
+	s.AdoptAppearance(theme.NewAppearance(opts))
 }
 
 func (s *State) appearanceSegments(c *ui.Context, width float32) {

@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -13,46 +12,16 @@ import (
 
 func foundationCopy(locale, key string) string { return galleryText(locale, "foundation"+key) }
 
-func foundationColorHex(col ui.Color) string {
-	hex := fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
-	if col.A < 255 {
-		pct := int(math.Round(float64(col.A) / 255 * 100))
-		return fmt.Sprintf("%s · %d%%", hex, pct)
-	}
-	return hex
-}
+func foundationColorHex(col ui.Color) string { return uitheme.FormatHex(col) }
 
-func foundationComposite(fg, bg ui.Color) ui.Color {
-	if fg.A == 255 {
-		return fg
-	}
-	a := float64(fg.A) / 255
-	blend := func(f, b uint8) uint8 {
-		return uint8(math.Round(float64(f)*a + float64(b)*(1-a)))
-	}
-	return ui.Color{R: blend(fg.R, bg.R), G: blend(fg.G, bg.G), B: blend(fg.B, bg.B), A: 255}
-}
-
-func foundationContrastRatio(fg, bg ui.Color) float64 {
-	l1 := uitheme.RelativeLuminance(foundationComposite(fg, bg))
-	l2 := uitheme.RelativeLuminance(bg)
-	if l1 < l2 {
-		l1, l2 = l2, l1
-	}
-	return (l1 + 0.05) / (l2 + 0.05)
-}
+func foundationContrastRatio(fg, bg ui.Color) float64 { return uitheme.ContrastRatio(fg, bg) }
 
 func foundationContrastLabel(ratio float64) string {
-	switch {
-	case ratio >= 7:
-		return fmt.Sprintf("%.1f:1 · AAA", ratio)
-	case ratio >= 4.5:
-		return fmt.Sprintf("%.1f:1 · AA", ratio)
-	case ratio >= 3:
-		return fmt.Sprintf("%.1f:1 · AA Large", ratio)
-	default:
+	grade := uitheme.ContrastGrade(ratio)
+	if grade == "Fail" {
 		return fmt.Sprintf("%.1f:1", ratio)
 	}
+	return fmt.Sprintf("%.1f:1 · %s", ratio, grade)
 }
 
 type foundationTokenSwatch struct {
@@ -77,6 +46,8 @@ func foundationSwatchCard(c *ui.Context, item foundationTokenSwatch, copied *str
 			c.WriteClipboardThen(value, func(err error) {
 				if err == nil {
 					*copied = value
+				} else {
+					*copied = ""
 				}
 			})
 		})
@@ -171,9 +142,10 @@ func (s *State) designFoundationSections() []documentSection {
 										selRow.Children(func() {
 											ui.Text(c, foundationCopy(c.Locale(), "SurfaceSelectedItem")).FontSize(uitheme.FontCaption).FontWeight(500).TextColor(t.Text)
 										})
-										// Focused outline specimen
+										// Focused outline specimen (uses resolved TokensForAppearance so OLED HC matches page 04)
+										tok := uitheme.TokensForAppearance(s.Appearance)
 										ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), t.Radius-2)).
-											Background(t.Background).Border(t.FocusRingWidth, t.Focus).Children(func() {
+											Background(tok.Surface.Canvas).Border(tok.Focus.Width, tok.Focus.Ring).Children(func() {
 											ui.Text(c, foundationCopy(c.Locale(), "SurfaceFocusedItem")).FontSize(uitheme.FontCaption).TextColor(t.Text)
 										})
 									})
@@ -199,7 +171,7 @@ func (s *State) designFoundationSections() []documentSection {
 									{key: "TokenOverlay", token: "OverlaySurfaceColor", color: uitheme.OverlaySurfaceColor(t)},
 									{key: "TokenBorder", token: "t.Border", color: t.Border, ring: true},
 									{key: "TokenFloatingBorder", token: "FloatingBorderColor", color: uitheme.FloatingBorderColor(t), ring: true},
-									{key: "TokenFocus", token: "t.Focus", color: t.Focus, ring: true},
+									{key: "TokenFocus", token: "tok.Focus.Ring", color: uitheme.TokensForAppearance(s.Appearance).Focus.Ring, ring: true},
 									{key: "TokenSelection", token: "t.Selection", color: t.Selection},
 									{key: "TokenInverse", token: "t.Inverse", color: t.Inverse},
 								} {
@@ -366,7 +338,7 @@ func (s *State) designFoundationSections() []documentSection {
 					})
 					ui.Column(c).FillWidth().Gap(4).Children(func() {
 						ui.Text(c, foundationCopy(c.Locale(), "MetadataSample")).FontSize(uitheme.FontCaption).TextColor(palette.Tertiary).LineHeight(uitheme.LineHeightCaption)
-						ui.Text(c, foundationCopy(c.Locale(), "DisabledSample")).FontSize(uitheme.FontCaption).TextColor(palette.Muted).LineHeight(uitheme.LineHeightCaption)
+						ui.Text(c, foundationCopy(c.Locale(), "DisabledSample")).FontSize(uitheme.FontCaption).TextColor(uitheme.TokensForAppearance(s.Appearance).Disabled.Text).LineHeight(uitheme.LineHeightCaption)
 						ui.Text(c, foundationCopy(c.Locale(), "SpacingSample")).FontSize(uitheme.FontCaption).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightCaption)
 					})
 				})

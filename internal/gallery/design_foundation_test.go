@@ -1,9 +1,11 @@
 package gallery
 
 import (
+	"errors"
 	"fmt"
-	"go/parser"
-	"go/token"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +82,7 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 					jump("ReadingTypography")
 					heading := strings.TrimPrefix(strings.SplitN(foundationCopy(language, "ReadingSource"), "\n", 2)[0], "## ")
 					item, ok := tt.AccessByRole(ui.RoleHeading, heading)
-					if !ok || item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > float32(width) || item.Bounds.Y+item.Bounds.H > 900 {
+					if !ok || item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > float32(width) || item.Bounds.Y < 0 || item.Bounds.Y+item.Bounds.H > 900 {
 						t.Fatalf("real Markdown specimen did not fit: %+v", item)
 					}
 					tt.ClickAt(item.Bounds.X+2, item.Bounds.Y+item.Bounds.H/2)
@@ -89,7 +91,6 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 					if !strings.Contains(tt.Clipboard(), heading) || strings.Contains(tt.Clipboard(), "## ") {
 						t.Fatal("foundation reading specimen lost native rendered selection/copy")
 					}
-					// Clear selection so the screenshot shows the ordinary reading face.
 					tt.Advance(600 * time.Millisecond)
 					tt.ClickAt(item.Bounds.X+2, item.Bounds.Y+item.Bounds.H/2)
 					shot(t, tt, fmt.Sprintf("foundation-reading-%d-%v-%s", width, dark, language))
@@ -99,20 +100,89 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 	}
 }
 
-func TestFoundationGuidanceUsageSyntax(t *testing.T) {
-	for _, source := range []string{
-		foundationSurfaceCode,
-		foundationColorsCode,
-		foundationEmphasisCode,
-		foundationStatesCode,
-		foundationCompositionCode,
-		foundationTypeCode,
-		foundationReadingCode,
-		foundationGeometryCode,
-	} {
-		if _, err := parser.ParseFile(token.NewFileSet(), "foundation.go", "package example\nfunc view(c *ui.Context) {\n"+source+"\n}", 0); err != nil {
-			t.Fatal(err)
-		}
+// TestFoundationGuidanceUsageCompiles type-checks every foundation code snippet
+// against real Mila UI and MyGo packages (not merely syntax parsing).
+func TestFoundationGuidanceUsageCompiles(t *testing.T) {
+	snippets := []struct {
+		name string
+		code string
+	}{
+		{"surface", foundationSurfaceCode},
+		{"colors", foundationColorsCode},
+		{"emphasis", foundationEmphasisCode},
+		{"states", foundationStatesCode},
+		{"composition", foundationCompositionCode},
+		{"type", foundationTypeCode},
+		{"reading", foundationReadingCode},
+		{"geometry", foundationGeometryCode},
+		{"threeModes", foundationThreeModesCode},
+		{"statusTones", foundationStatusTonesCode},
+		{"accentTones", foundationAccentTonesCode},
+		{"liveCatalog", foundationLiveCatalogCode},
+		{"chartSeries", foundationChartSeriesCode},
+		{"typeRamp", foundationTypeRampCode},
+		{"spaceRadius", foundationSpaceRadiusCode},
+		{"elevationShadows", foundationElevationShadowsCode},
+		{"controlAlignment", foundationControlAlignmentCode},
+		{"motionScale", foundationMotionScaleCode},
+		{"stateMatrix", foundationStateMatrixCode},
+		{"recipes", foundationRecipesCode},
+	}
+
+	var b strings.Builder
+	b.WriteString(`package snippets_check
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var (
+	_ = icons.Check
+	_ = input.Input
+	_ = markdown.MarkdownReader
+	_ = segmented.Segmented[string]
+	_ = button.Button
+	_ = theme.TokensFor
+)
+`)
+	for _, sn := range snippets {
+		fmt.Fprintf(&b, `
+func check_%s(c *ui.Context) {
+	var (
+		role, title, section, body, help, metadata, source, query, mode string
+		selected, fast, edit, applied, hovered, pressed, reduceMotion   bool
+		reader     markdown.MarkdownState
+		options    []segmented.SegmentOption
+		appearance = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+		tok        = theme.TokensForAppearance(appearance)
+	)
+	_, _, _, _, _, _, _, _, _ = role, title, section, body, help, metadata, source, query, mode
+	_, _, _, _, _, _, _ = selected, fast, edit, applied, hovered, pressed, reduceMotion
+	_, _, _, _ = reader, options, appearance, tok
+	{
+		%s
+	}
+}
+`, sn.name, sn.code)
+	}
+
+	// Place the temporary check file inside a temp dir under the module? No—use
+	// `go vet` or `go build` via a temp directory inside the repo's go.mod? Better:
+	// run `go build` on a single file with `-mod=readonly` from the repo root.
+	dir := t.TempDir()
+	file := filepath.Join(dir, "snippets.go")
+	if err := os.WriteFile(file, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "out.a"), file)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("foundation code snippets failed type-check:\n%s\n%v", out, err)
 	}
 }
 
@@ -120,7 +190,14 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{
+		Mode:             theme.AppearanceBlack,
+		OverlayOpacity:   0.85,
+		HighContrastDiff: true,
+	}))
+	if !s.HighContrastDiff || s.HighContrast {
+		t.Fatalf("AdoptAppearance did not sync HighContrast/HighContrastDiff: hc=%v hcd=%v", s.HighContrast, s.HighContrastDiff)
+	}
 	s.RestoreBrowserLocation("#components/DesignFoundation-01")
 	tt := ui.NewTester(s.View, 1440, 900)
 	tt.SetLocale("zh-Hans")
@@ -142,18 +219,17 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 		t.Fatal("missing copy feedback receipt")
 	}
 
-	// Scroll settings into view, toggle High Contrast on, and verify it persists across mode switches.
+	// Toggle High Contrast on and verify Mode + OverlayOpacity + HighContrastDiff all persist across mode switches.
 	s.documentState().Scroll.Y = 500
 	tt.Frame()
 	mustClick(t, tt, foundationCopy("zh-Hans", "HighContrast"))
-	if !s.HighContrast || s.Appearance.Theme.FocusRingWidth != 3 {
-		t.Fatalf("high contrast did not apply: HighContrast=%v FocusRingWidth=%v", s.HighContrast, s.Appearance.Theme.FocusRingWidth)
+	if !s.HighContrast || !s.Appearance.Options.HighContrast || !s.Appearance.Options.HighContrastDiff || s.Appearance.Options.OverlayOpacity != 0.85 {
+		t.Fatalf("setHighContrast dropped AppearanceOptions: %+v", s.Appearance.Options)
 	}
 	s.selectAppearance(theme.AppearanceLight)
 	tt.Frame()
-	if !s.HighContrast || theme.ModeOf(s.Appearance.Theme) != theme.AppearanceLight || s.Appearance.Theme.FocusRingWidth != 3 {
-		t.Fatalf("high contrast did not persist across appearance switch: HighContrast=%v mode=%v ring=%v",
-			s.HighContrast, theme.ModeOf(s.Appearance.Theme), s.Appearance.Theme.FocusRingWidth)
+	if !s.HighContrast || !s.HighContrastDiff || theme.ModeOf(s.Appearance.Theme) != theme.AppearanceLight || s.Appearance.Options.OverlayOpacity != 0.85 {
+		t.Fatalf("selectAppearance dropped AppearanceOptions: %+v", s.Appearance.Options)
 	}
 
 	// Jump to Geometry section and verify spacing/radius rulers render.
@@ -162,5 +238,185 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("SpaceControl · 12") || !tt.HasText("RadiusPanel · 12") {
 		t.Fatal("geometry rulers did not render")
+	}
+}
+
+func TestFoundationSemanticSystemPages(t *testing.T) {
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
+	for _, mode := range modes {
+		for _, lang := range []string{"zh-Hans", "en"} {
+			t.Run(fmt.Sprintf("%s/%s", mode, lang), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+				tt := ui.NewTester(s.View, 1440, 900)
+				tt.SetLocale(lang)
+
+				// DesignFoundation-02: Semantic Color System, 8 Accent Tones & live catalog
+				s.RestoreBrowserLocation("#components/DesignFoundation-02")
+				tt.Frame()
+				if s.BrowserLocation() != "#components/DesignFoundation-02" {
+					t.Fatalf("unexpected location: %s", s.BrowserLocation())
+				}
+				if !tt.HasText(foundationCopy(lang, "ModeMoonLight")) || !tt.HasText(foundationCopy(lang, "ModeOLEDBlack")) {
+					t.Fatal("missing three-appearance comparison cards on DesignFoundation-02")
+				}
+				shot(t, tt, fmt.Sprintf("f02-modes-%s-%s", mode, lang))
+				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "AccentTonesTitle")}))
+				tt.Frame()
+				tt.Frame()
+				if !tt.HasText(foundationCopy(lang, "AccentIndigo")) || !tt.HasText(foundationCopy(lang, "AccentGreen")) || !tt.HasText(foundationCopy(lang, "AccentPurple")) {
+					t.Fatal("missing expanded 8 categorical Accent tone specimens on DesignFoundation-02")
+				}
+				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "LiveCatalogTitle")}))
+				tt.Frame()
+				tt.Frame()
+				// Filter catalog to Status group and verify accessible toggle checked state + isolation
+				mustClick(t, tt, foundationCopy(lang, "GroupStatus"))
+				tt.Frame()
+				if stBtn, ok := tt.AccessByRole(ui.RoleToggleButton, foundationCopy(lang, "GroupStatus")); !ok || !stBtn.Checked {
+					t.Fatalf("GroupStatus filter lost accessible toggle checked state: ok=%v checked=%v", ok, stBtn.Checked)
+				}
+				if !tt.HasText("Status.Success.Text") {
+					t.Fatal("status group filter did not show Status.Success.Text")
+				}
+				if tt.HasText("Surface.Canvas") {
+					t.Fatal("status group filter leaked non-status Surface.Canvas token")
+				}
+				// Filter catalog to Border & Accent groups
+				mustClick(t, tt, foundationCopy(lang, "GroupBorder"))
+				tt.Frame()
+				if !tt.HasText("Border.Control") || !tt.HasText("AA UI") {
+					t.Fatal("border group filter did not show Border.Control with AA UI grade")
+				}
+				mustClick(t, tt, foundationCopy(lang, "GroupAccent"))
+				tt.Frame()
+				if !tt.HasText("Accent.Indigo.Text") || !tt.HasText("Accent.Green.Text") {
+					t.Fatal("accent group filter did not show Accent.Indigo/Green tokens")
+				}
+				shot(t, tt, fmt.Sprintf("f02-catalog-%s-%s", mode, lang))
+				// Toggle High Contrast AND High Contrast Diff inside live catalog settings
+				mustClick(t, tt, foundationCopy(lang, "HighContrast"))
+				tt.Frame()
+				if !s.HighContrast || !s.Appearance.Options.HighContrast {
+					t.Fatalf("high contrast toggle failed on DesignFoundation-02: %v", s.HighContrast)
+				}
+				mustClick(t, tt, foundationCopy(lang, "HighContrastDiff"))
+				tt.Frame()
+				if !s.HighContrastDiff || !s.Appearance.Options.HighContrastDiff {
+					t.Fatalf("high contrast diff toggle failed on DesignFoundation-02: %v", s.HighContrastDiff)
+				}
+
+				// DesignFoundation-03: 11 Typography styles, spacing, shadows, control heights & motion
+				s.RestoreBrowserLocation("#components/DesignFoundation-03")
+				tt.Frame()
+				if !tt.HasText("TypeDisplay") || !tt.HasText("TypeHeading") || !tt.HasText(foundationCopy(lang, "RampSampleHeading")) {
+					t.Fatal("missing named 11-style TextStyle ramp (including TypeHeading) on DesignFoundation-03")
+				}
+				shot(t, tt, fmt.Sprintf("f03-type-%s-%s", mode, lang))
+				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "ElevationShadowsTitle")}))
+				tt.Frame()
+				tt.Frame()
+				if !tt.HasText("Shadow.Floating") || !tt.HasText("Shadow.Modal") {
+					t.Fatal("missing elevation shadow specimens on DesignFoundation-03")
+				}
+				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "ControlAlignmentTitle")}))
+				tt.Frame()
+				tt.Frame()
+				shot(t, tt, fmt.Sprintf("f03-align-%s-%s", mode, lang))
+				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "MotionScaleTitle")}))
+				tt.Frame()
+				tt.Frame()
+				if !tt.HasText("DurationPress") || !tt.HasText("DurationRelease") {
+					t.Fatal("missing tactile press/release motion tokens on DesignFoundation-03")
+				}
+
+				// DesignFoundation-04: Interactive State Matrix, Recipes (incl. ApplyControl) & Governance
+				s.RestoreBrowserLocation("#components/DesignFoundation-04")
+				tt.Frame()
+				if !tt.HasText(foundationCopy(lang, "StateFocusedSelected")) || !tt.HasText(foundationCopy(lang, "FocusRingSpecimen")) {
+					t.Fatal("missing interactive state matrix or focus ring specimens on DesignFoundation-04")
+				}
+				shot(t, tt, fmt.Sprintf("f04-states-%s-%s", mode, lang))
+				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "StyleRecipesTitle")}))
+				tt.Frame()
+				tt.Frame()
+				if !tt.HasText("theme.ApplyPanel") || !tt.HasText("theme.ApplyControl") || !tt.HasText("theme.ApplyFloating") || !tt.HasText("theme.ApplyInteractive") || !tt.HasText("theme.ApplyDisabled") {
+					t.Fatal("missing style recipe cards (including ApplyControl) on DesignFoundation-04")
+				}
+				shot(t, tt, fmt.Sprintf("f04-recipes-%s-%s", mode, lang))
+				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "GovernanceContractTitle")}))
+				tt.Frame()
+				tt.Frame()
+				if !tt.HasText(foundationCopy(lang, "GovRuleRatchetTitle")) {
+					t.Fatal("missing governance contract on DesignFoundation-04")
+				}
+
+				tt.Advance(time.Second)
+				if tt.FramePending() {
+					t.Fatal("foundation pages kept animations pending at rest")
+				}
+			})
+		}
+	}
+}
+
+func TestFoundationSemanticPagesNarrowViewportAndCopy(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	s.RestoreBrowserLocation("#components/DesignFoundation-02")
+	tt := ui.NewTester(s.View, 390, 900)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// Jump to Live Catalog on narrow viewport and click a token row to copy
+	mustClick(t, tt, galleryText("zh-Hans", "shellContents"))
+	mustClick(t, tt, galleryText("zh-Hans", "browserContents01", map[string]any{"section": foundationCopy("zh-Hans", "LiveCatalogTitle")}))
+	tt.Frame()
+	tt.Frame()
+	mustClick(t, tt, foundationCopy("zh-Hans", "GroupSurface"))
+	tt.Frame()
+	mustClick(t, tt, "Surface.Canvas tok.Surface.Canvas #000000")
+	if got := tt.Clipboard(); got != "tok.Surface.Canvas // #000000" {
+		t.Fatalf("copied live catalog token = %q, want %q", got, "tok.Surface.Canvas // #000000")
+	}
+	if !tt.HasText(foundationCopy("zh-Hans", "CopiedToken") + ": tok.Surface.Canvas // #000000") {
+		t.Fatal("missing live catalog copy receipt")
+	}
+
+	// Clipboard failure must clear stale receipt and show explicit failure message.
+	tt.FailClipboard(errors.New("clipboard unavailable"))
+	mustClick(t, tt, "Surface.Base tok.Surface.Base #000000")
+	tt.Frame()
+	if tt.HasText(foundationCopy("zh-Hans", "CopiedToken") + ": tok.Surface.Canvas // #000000") {
+		t.Fatal("stale copy receipt remained after clipboard write failure")
+	}
+	if !tt.HasText(foundationCopy("zh-Hans", "CopyFailed")) {
+		t.Fatal("missing CopyFailed feedback after clipboard write failure")
+	}
+	tt.FailClipboard(nil)
+
+	// Open DesignFoundation-03 at 390 DIP and verify Motion Scale does not clip horizontally.
+	s.RestoreBrowserLocation("#components/DesignFoundation-03")
+	tt.Frame()
+	mustClick(t, tt, galleryText("zh-Hans", "shellContents"))
+	mustClick(t, tt, galleryText("zh-Hans", "browserContents01", map[string]any{"section": foundationCopy("zh-Hans", "MotionScaleTitle")}))
+	tt.Frame()
+	tt.Frame()
+	if r, ok := tt.Find("DurationRelease · 450ms"); !ok || r.X < 0 || r.X+r.W > 390 {
+		t.Fatalf("DurationRelease row overflowed 390 DIP viewport: ok=%v bounds=%+v", ok, r)
+	}
+
+	// Open DesignFoundation-04 and module overview at narrow width and verify idle stability.
+	for _, route := range []string{"#components/DesignFoundation-04", "#components/module/design-foundations"} {
+		s.RestoreBrowserLocation(route)
+		tt.Frame()
+		tt.Advance(time.Second)
+		if tt.FramePending() {
+			t.Fatalf("route %s kept animations pending at rest", route)
+		}
 	}
 }

@@ -60,6 +60,7 @@ type State struct {
 	Appearance              *theme.Appearance
 	appearanceSelection     theme.AppearanceMode
 	HighContrast            bool
+	HighContrastDiff        bool
 	Dark                    bool
 	Page                    int
 	Size                    button.Size
@@ -199,6 +200,8 @@ func (s *State) AdoptAppearance(a *theme.Appearance) {
 	}
 	s.Appearance = a
 	s.Dark = a.Theme.Dark
+	s.HighContrast = a.Options.HighContrast
+	s.HighContrastDiff = a.Options.HighContrastDiff
 	s.appearanceSelection = theme.ModeOf(a.Theme)
 	s.RadioCards.Forms[6].Mode = s.appearanceSelection
 }

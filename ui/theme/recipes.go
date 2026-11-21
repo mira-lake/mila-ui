@@ -1,0 +1,273 @@
+package theme
+
+import (
+	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/ui"
+)
+
+type floatingBlurMaterial struct {
+	radius float32
+	tint   ui.Color
+}
+
+// PaintMaterial renders a frosted backdrop blur for translucent Light/Dark
+// floating surfaces and falls back to an opaque tint when the user prefers
+// ReduceTransparency.
+func (m floatingBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	if p.Preferences().ReduceTransparency {
+		p.FillRadii(box, radii, ui.RGB(m.tint.R, m.tint.G, m.tint.B))
+		return
+	}
+	glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
+	if m.tint.A > 0 {
+		p.FillRadii(box, radii, m.tint)
+	}
+}
+
+// ApplyPanel styles el as a resting card or grouped container using the active
+// appearance's surface and border hierarchy. In OLED Black it keeps a pure
+// #000000 face with a crisp neutral border.
+func (tok Tokens) ApplyPanel(el ui.Element) ui.Element {
+	border := tok.Border.Subtle
+	if tok.Mode == AppearanceBlack || tok.HighContrast {
+		border = tok.Border.Base
+	}
+	return el.Background(tok.Surface.Base).Border(BorderWidthBase, border).Radius(RadiusCard)
+}
+
+// ApplyPanel is the theme-resolved shorthand for TokensFor(t).ApplyPanel(el).
+func ApplyPanel(el ui.Element, t *ui.Theme) ui.Element {
+	return TokensFor(t).ApplyPanel(el)
+}
+
+// ApplyInset styles el as a recessed decorative well or code cavity using
+// Surface.Inset and a quiet perimeter border. For interactive inputs whose
+// border is the sole visible boundary, use ApplyControl instead.
+func (tok Tokens) ApplyInset(el ui.Element) ui.Element {
+	border := tok.Border.Subtle
+	if tok.Mode == AppearanceBlack || tok.HighContrast {
+		border = tok.Border.Base
+	}
+	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, border).Radius(RadiusControl)
+}
+
+// ApplyInset is the theme-resolved shorthand for TokensFor(t).ApplyInset(el).
+func ApplyInset(el ui.Element, t *ui.Theme) ui.Element {
+	return TokensFor(t).ApplyInset(el)
+}
+
+// ApplyControl styles el as an interactive input, field, or control container
+// whose border serves as its primary visual boundary. It uses Border.Control
+// (WCAG 1.4.11 >= 3.0:1 against Canvas, Base, and Inset across all appearances).
+func (tok Tokens) ApplyControl(el ui.Element) ui.Element {
+	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, tok.Border.Control).Radius(RadiusControl)
+}
+
+// ApplyControl is the theme-resolved shorthand for TokensFor(t).ApplyControl(el).
+func ApplyControl(el ui.Element, t *ui.Theme) ui.Element {
+	return TokensFor(t).ApplyControl(el)
+}
+
+// ApplyFloating styles el as a floating popover, menu or dialog surface.
+//
+// In OLED Pure Black, resting floating panels always render opaque #000000 with
+// Border.Floating and explicitly strip any attached shadows via Shadow.Floating
+// (el.NoShadow()), even if OverlayOpacity is configured below 1.0.
+//
+// In Moon Light and Moon Dark, optional Appearance overlay opacity uses a
+// ReduceTransparency-aware frosted material when translucent and an opaque
+// Surface.Overlay background otherwise.
+func (tok Tokens) ApplyFloating(el ui.Element, appearances ...*Appearance) ui.Element {
+	if tok.Mode == AppearanceBlack {
+		el.Background(tok.Surface.Canvas).Border(BorderWidthBase, tok.Border.Floating).Radius(RadiusPanel)
+		return tok.Shadow.Floating.Apply(el)
+	}
+	bg := OverlayColor(tok.Surface.Overlay, appearances)
+	if bg.A < 255 {
+		el.Background(ui.Color{}).Material(floatingBlurMaterial{radius: 12, tint: bg})
+	} else {
+		el.Background(bg)
+	}
+	el.Border(BorderWidthBase, tok.Border.Floating).Radius(RadiusPanel)
+	return tok.Shadow.Floating.Apply(el)
+}
+
+// ApplyFloating resolves tokens from the adopted Appearance (when provided) or
+// t and applies the floating surface recipe.
+func ApplyFloating(el ui.Element, t *ui.Theme, appearances ...*Appearance) ui.Element {
+	var tok Tokens
+	if len(appearances) > 0 && appearances[0] != nil {
+		tok = TokensForAppearance(appearances[0])
+	} else {
+		tok = TokensFor(t)
+	}
+	return tok.ApplyFloating(el, appearances...)
+}
+
+// ApplyToneSurface styles el with a coordinated resting semantic Tone face and
+// border. When solid is true it uses the high-emphasis Fill; otherwise it uses
+// the quiet Surface + Border pairing.
+func ApplyToneSurface(el ui.Element, tone Tone, solid bool) ui.Element {
+	return ApplyToneInteractive(el, tone, solid, false, false)
+}
+
+// ApplyToneInteractive styles el with a coordinated semantic Tone across resting,
+// hovered, and pressed states for both quiet (Surface/SurfaceHover/SurfacePressed)
+// and solid (Fill/FillHover/FillPressed) emphasis levels.
+func ApplyToneInteractive(el ui.Element, tone Tone, solid, hovered, pressed bool) ui.Element {
+	if solid {
+		fill := tone.Fill
+		switch {
+		case pressed:
+			fill = tone.FillPressed
+		case hovered:
+			fill = tone.FillHover
+		}
+		return el.Background(fill).Border(BorderWidthBase, fill).Radius(RadiusSmall)
+	}
+	bg := tone.Surface
+	switch {
+	case pressed:
+		bg = tone.SurfacePressed
+	case hovered:
+		bg = tone.SurfaceHover
+	}
+	return el.Background(bg).Border(BorderWidthBase, tone.Border).Radius(RadiusSmall)
+}
+
+// ConfigureFocusRing configures MyGo's native keyboard focus ring color and
+// offset on el without altering borders or painting an active ring while
+// unfocused. Prefer ConfigureFocusRing on natively focusable controls.
+func (tok Tokens) ConfigureFocusRing(el ui.Element, invalid bool) ui.Element {
+	ring := tok.Focus.Ring
+	if invalid {
+		ring = tok.Focus.InvalidRing
+	}
+	return el.FocusRing(true).FocusRingColor(ring).FocusRingOffset(tok.Focus.Offset)
+}
+
+// ConfigureFocusRing is the theme-resolved shorthand for TokensFor(t).ConfigureFocusRing.
+func ConfigureFocusRing(el ui.Element, t *ui.Theme, invalid bool) ui.Element {
+	return TokensFor(t).ConfigureFocusRing(el, invalid)
+}
+
+// ApplyFocusRing paints an outer keyboard focus or invalid-field ring around el
+// using tok.Focus.Width and tok.Focus.Offset via DrawOver, so it composes
+// cleanly with ApplyInteractive, ApplyControl, and underlined inputs without
+// overwriting borders or leading selection marks.
+func (tok Tokens) ApplyFocusRing(el ui.Element, invalid bool) ui.Element {
+	ring, halo := tok.Focus.Ring, tok.Focus.Halo
+	if invalid {
+		ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
+	}
+	width := tok.Focus.Width
+	if width <= 0 {
+		width = BorderWidthStrong
+	}
+	off := tok.Focus.Offset
+	showHalo := tok.Mode != AppearanceBlack && halo.A > 0
+	el.FocusRingColor(ring).FocusRingOffset(off)
+	return el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		expand := off + width
+		outer := ui.Rect{
+			X: r.X - expand,
+			Y: r.Y - expand,
+			W: r.W + 2*expand,
+			H: r.H + 2*expand,
+		}
+		ringRadius := RadiusControl + expand
+		if ringRadius < 0 {
+			ringRadius = 0
+		}
+		if showHalo {
+			const haloWidth = float32(2)
+			haloRect := ui.Rect{
+				X: outer.X - haloWidth,
+				Y: outer.Y - haloWidth,
+				W: outer.W + 2*haloWidth,
+				H: outer.H + 2*haloWidth,
+			}
+			p.Stroke(haloRect, halo, ringRadius+haloWidth, haloWidth)
+		}
+		p.Stroke(outer, ring, ringRadius, width)
+	})
+}
+
+// ApplyFocusRing is the theme-resolved shorthand for TokensFor(t).ApplyFocusRing.
+func ApplyFocusRing(el ui.Element, t *ui.Theme, invalid bool) ui.Element {
+	return TokensFor(t).ApplyFocusRing(el, invalid)
+}
+
+// ApplyInteractive styles an interactive list row, menu item or selectable card
+// across resting, hovered, pressed, selected, selected+hovered, and
+// selected+pressed states. Selected items paint a dedicated leading indicator
+// bar in Selection.Mark via Draw, keeping selection unambiguous even when
+// combined with ApplyFocusRing or rendered on OLED Pure Black.
+func (tok Tokens) ApplyInteractive(el ui.Element, selected, hovered, pressed bool) ui.Element {
+	el.Radius(RadiusControl)
+	if tok.Mode == AppearanceBlack {
+		switch {
+		case selected && pressed:
+			el.Background(tok.Selection.SurfacePressed).Border(BorderWidthBase, tok.Selection.Border)
+		case selected && hovered:
+			el.Background(tok.Selection.SurfaceHover).Border(BorderWidthBase, tok.Selection.Border)
+		case selected:
+			el.Background(tok.Selection.Surface).Border(BorderWidthBase, tok.Selection.Border)
+		case pressed:
+			el.Background(tok.Surface.Pressed).Border(BorderWidthBase, ui.Color{})
+		case hovered:
+			el.Background(tok.Surface.Hover).Border(BorderWidthBase, ui.Color{})
+		default:
+			el.Background(tok.Surface.Canvas).Border(BorderWidthBase, ui.Color{})
+		}
+	} else {
+		switch {
+		case selected && pressed:
+			el.Background(tok.Selection.SurfacePressed).Border(BorderWidthBase, tok.Selection.Border)
+		case selected && hovered:
+			el.Background(tok.Selection.SurfaceHover).Border(BorderWidthBase, tok.Selection.Border)
+		case selected:
+			el.Background(tok.Selection.Surface).Border(BorderWidthBase, tok.Selection.Border)
+		case pressed:
+			el.Background(tok.Surface.Pressed).Border(BorderWidthBase, ui.Color{})
+		case hovered:
+			el.Background(tok.Surface.Hover).Border(BorderWidthBase, ui.Color{})
+		default:
+			el.Background(ui.Color{}).Border(BorderWidthBase, ui.Color{})
+		}
+	}
+	if selected {
+		mark := tok.Selection.Mark
+		el.Draw(func(p *ui.Painter, r ui.Rect) {
+			if r.W <= 0 || r.H <= 0 {
+				return
+			}
+			vPad := float32(4)
+			if maxPad := r.H * 0.22; vPad > maxPad {
+				vPad = maxPad
+			}
+			h := r.H - 2*vPad
+			if h <= 0 {
+				return
+			}
+			p.Fill(ui.Rect{X: r.X + 3, Y: r.Y + vPad, W: 3, H: h}, mark, 1.5)
+		})
+	}
+	return el
+}
+
+// ApplyInteractive is the theme-resolved shorthand for TokensFor(t).ApplyInteractive.
+func ApplyInteractive(el ui.Element, t *ui.Theme, selected, hovered, pressed bool) ui.Element {
+	return TokensFor(t).ApplyInteractive(el, selected, hovered, pressed)
+}
+
+// ApplyDisabled styles an unavailable control container using the dedicated
+// Disabled surface and border tokens across all three appearances.
+func (tok Tokens) ApplyDisabled(el ui.Element) ui.Element {
+	return el.Background(tok.Disabled.Surface).Border(BorderWidthBase, tok.Disabled.Border).Radius(RadiusControl)
+}
+
+// ApplyDisabled is the theme-resolved shorthand for TokensFor(t).ApplyDisabled.
+func ApplyDisabled(el ui.Element, t *ui.Theme) ui.Element {
+	return TokensFor(t).ApplyDisabled(el)
+}

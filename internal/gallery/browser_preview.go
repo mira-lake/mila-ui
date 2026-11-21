@@ -689,6 +689,32 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 				}
 			})
 			ui.Text(c, "标题 / 正文 / 辅助").FontSize(12).FixedLineHeight(18).TextColor(c.Theme().TextMuted)
+		case 775:
+			tok := theme.TokensFor(c.Theme())
+			ui.Text(c, "Tokens · WCAG AA").FontSize(14).FixedLineHeight(20).FontWeight(600).TextColor(tok.Text.Primary)
+			ui.Row(c).Gap(6).Children(func() {
+				for _, col := range []ui.Color{tok.Brand.Primary, tok.Status.Success.Fill, tok.Status.Warning.Fill, tok.Status.Danger.Fill, tok.Status.Info.Fill} {
+					ui.Box(c).Size(28, 22).Radius(theme.RadiusSmall).Background(col)
+				}
+			})
+			ui.Text(c, "Light · Dark · OLED").Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
+		case 776:
+			tok := theme.TokensFor(c.Theme())
+			ui.Text(c, "32 / 28 / 20 / 16 / 14 / 12").Font("monospace").FontSize(13).FixedLineHeight(18).FontWeight(600).TextColor(tok.Text.Primary)
+			ui.Row(c).Gap(6).AlignItems(ui.End).Children(func() {
+				for _, h := range []float32{14, 20, 26, 32} {
+					ui.Box(c).Size(28, h).Radius(theme.RadiusSmall).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Base)
+				}
+			})
+			ui.Text(c, "28 / 36 / 44 DIP").Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
+		case 777:
+			tok := theme.TokensFor(c.Theme())
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(44, 24).Radius(theme.RadiusControl).Background(tok.Action.Primary)
+				ui.Box(c).Size(44, 24).Radius(theme.RadiusControl).Background(tok.Surface.Inset).Border(theme.BorderWidthStrong, tok.Focus.Ring)
+				ui.Box(c).Size(44, 24).Radius(theme.RadiusControl).Background(tok.Status.Danger.Surface).Border(theme.BorderWidthStrong, tok.Focus.InvalidRing)
+			})
+			ui.Text(c, "States · Recipes · Ratchet").Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
 		}
 	})
 }

@@ -146,6 +146,7 @@ type AppearanceOptions struct {
 // Keep it per window, rebuild on actual adoption, set Theme on Context and pass
 // this same value to overlay/menu/diff consumers. No global registry is used.
 type Appearance struct {
+	Options AppearanceOptions
 	Theme   *ui.Theme
 	Overlay ui.Color
 	Editor  *editor.Theme
@@ -200,7 +201,10 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 			ed.Modified = ui.Hex("#064c8e")
 		}
 	}
-	return &Appearance{Theme: t, Overlay: OverlaySurfaceColor(t).Alpha(alpha), Editor: ed}
+	opts := o
+	opts.Mode = ModeOf(t)
+	opts.OverlayOpacity = alpha
+	return &Appearance{Options: opts, Theme: t, Overlay: OverlaySurfaceColor(t).Alpha(alpha), Editor: ed}
 }
 
 // OverlayColor returns the first supplied appearance's overlay, or fallback
