@@ -14,13 +14,13 @@ import (
 )
 
 func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
-	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	a.Overlay = a.Theme.Background
+	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, OverlayOpacity: .5})
+	bright := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Surface.Canvas
 	open, selected := false, true
 	actions := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(a.Theme)
-		ui.Column(c).Fill().Padding(20).Children(func() {
+		ui.Column(c).Fill().Padding(20).Background(bright).Children(func() {
 			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{
 				{ID: "current", Label: "Current", Selected: &selected},
 				{ID: "remove", Label: "Remove", Danger: true, Highlight: &menu.MenuHighlight{Background: ui.RGB(255, 0, 0), Text: ui.RGB(0, 255, 0)}},
@@ -28,6 +28,10 @@ func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
 		})
 	}, 500, 360)
 	menuClick(t, tt, "Actions")
+	panel := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
+	if got := tt.Image().RGBAAt(int(panel.X+panel.W/2), int(panel.Y+3)); got != (color.RGBA{A: 255}) {
+		t.Fatalf("translucent OLED appearance left a nonblack panel face: %v", got)
+	}
 	current := menuAccess(t, tt, ui.RoleMenuItemRadio, "Current")
 	if !current.Checked {
 		t.Fatal("current selection is missing")
@@ -37,7 +41,7 @@ func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
 	checkFaces := func(active, idle ui.Rect) {
 		t.Helper()
 		img := tt.Image()
-		edge := a.Theme.TextMuted
+		edge := theme.TokensForAppearance(a).Border.Strong
 		if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y)); got != (color.RGBA{edge.R, edge.G, edge.B, 255}) {
 			t.Fatalf("active menu edge = %v", got)
 		}

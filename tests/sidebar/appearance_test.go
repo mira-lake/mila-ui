@@ -66,10 +66,15 @@ func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
 }
 
 func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight, HighContrast: true}, {Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		mode := options.Mode
 		for _, kind := range []string{"leaf", "branch", "section"} {
-			t.Run(string(mode)+"/"+kind, func(t *testing.T) {
-				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
+			t.Run(fmt.Sprintf("%s/hc=%t/%s", mode, options.HighContrast, kind), func(t *testing.T) {
+				appearance := theme.NewAppearance(options).Theme
+				tok := theme.TokensFor(appearance)
 				// Wide, repeated glyph strokes include opaque foreground pixels.
 				nodes := []sidebar.SidebarNode{
 					{ID: "current", Label: "Current WWWMMM"},
@@ -140,11 +145,12 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 				}
 				if black {
 					x, y := int(other.Bounds.X+other.Bounds.W/2), int(other.Bounds.Y)
-					if img.RGBAAt(x, y) != marker || img.RGBAAt(markerX, markerY) != marker {
+					focus := color.RGBA{tok.Focus.Ring.R, tok.Focus.Ring.G, tok.Focus.Ring.B, 255}
+					if img.RGBAAt(x, y) != focus || img.RGBAAt(markerX, markerY) != marker {
 						t.Fatal("keyboard focus and selection must remain visible on different rows")
 					}
 					tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
-					hover := color.RGBA{appearance.TextMuted.R, appearance.TextMuted.G, appearance.TextMuted.B, 255}
+					hover := color.RGBA{tok.Border.Strong.R, tok.Border.Strong.G, tok.Border.Strong.B, 255}
 					img = tt.Image()
 					if img.RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y)) != hover || img.RGBAAt(markerX, markerY) != marker {
 						t.Fatal("pointer stroke and selected marker must coexist on the same row")

@@ -522,30 +522,45 @@ func TestToolbarChildMenuContentWidthAndOverride(t *testing.T) {
 }
 
 func TestToolbarFilterSelectionStaysInsideTheHitTarget(t *testing.T) {
-	active := false
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		toolbar.Toolbar(c, nil, []toolbar.Group{{ID: "events", Items: []toolbar.Item{{
-			ID: "thought", Label: "Thinking", Checked: &active, Variant: toolbar.VariantFilter,
-			Badge: &badge.BadgeOptions{Count: 117, Max: badge.BadgeNoMax},
-		}}}}, toolbar.Options{Label: "Categories"})
-	}, 360, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.Move(340, 95)
-	const name = "Thinking 117"
-	box := mustAccess(t, tt, ui.RoleToggleButton, name).Bounds
-	// Sample the empty top inset and the center of the underline, away from glyphs.
-	x := int(box.X + box.W/2)
-	top, line := int(box.Y+2), int(box.Y+box.H-4)
-	topWas, lineWas := tt.Image().RGBAAt(x, top), tt.Image().RGBAAt(x, line)
-	active = true
-	tt.Frame()
-	checked := mustAccess(t, tt, ui.RoleToggleButton, name)
-	if !checked.Checked || checked.Bounds != box || !tt.HasText("117") {
-		t.Fatalf("selection moved the target or lost the count: %+v", checked)
-	}
-	after := tt.Image()
-	if after.RGBAAt(x, top) != topWas || after.RGBAAt(x, line) == lineWas {
-		t.Fatal("selected category should change its underline while keeping the upper inset clear")
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
+			appearance := theme.NewAppearance(options)
+			active := false
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				toolbar.Toolbar(c, nil, []toolbar.Group{{ID: "events", Items: []toolbar.Item{{
+					ID: "thought", Label: "Thinking", Checked: &active, Variant: toolbar.VariantFilter,
+					Badge: &badge.BadgeOptions{Count: 117, Max: badge.BadgeNoMax},
+				}}}}, toolbar.Options{Label: "Categories"})
+			}, 360, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Move(340, 95)
+			const name = "Thinking 117"
+			box := mustAccess(t, tt, ui.RoleToggleButton, name).Bounds
+			// Sample the empty top inset and the center of the underline, away from glyphs.
+			x := int(box.X + box.W/2)
+			top, line := int(box.Y+2), int(box.Y+box.H-4)
+			topWas, lineWas := tt.Image().RGBAAt(x, top), tt.Image().RGBAAt(x, line)
+			active = true
+			tt.Frame()
+			checked := mustAccess(t, tt, ui.RoleToggleButton, name)
+			if !checked.Checked || checked.Bounds != box || !tt.HasText("117") {
+				t.Fatalf("selection moved the target or lost the count: %+v", checked)
+			}
+			after := tt.Image()
+			if after.RGBAAt(x, top) != topWas || after.RGBAAt(x, line) == lineWas {
+				t.Fatal("selected category should change its underline while keeping the upper inset clear")
+			}
+
+			if options.Mode == theme.AppearanceBlack {
+				pixel := after.RGBAAt(x, top)
+				if pixel.R != 0 || pixel.G != 0 || pixel.B != 0 {
+					t.Fatalf("OLED filter resting face = %v, want black", pixel)
+				}
+			}
+		})
 	}
 }
 

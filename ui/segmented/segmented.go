@@ -39,17 +39,18 @@ type SegmentedOptions struct {
 // Long labels wrap within items; natural-width horizontal tracks can wrap.
 func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o SegmentedOptions) ui.Element {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	innerRadius := t.Radius
 	if o.Round {
 		innerRadius = o.Size.Height() / 2
 	}
 	group := ui.RadioGroup(c, func() {}).Label(o.Label).Column().MinWidth(0).MaxWidthPercent(100).
 		Gap(0).Padding(theme.SpaceMicro).Radius(innerRadius + theme.SpaceMicro).
-		Background(t.Surface).Disabled(o.Disabled).DimDisabled(false)
-	black := theme.ModeOf(t) == theme.AppearanceBlack
-	if black {
+		Background(tok.Surface.Base).Disabled(o.Disabled).DimDisabled(false)
+	black := tok.Mode == theme.AppearanceBlack
+	if black || tok.HighContrast {
 		group.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, t.Border.Alpha(.55), innerRadius+theme.SpaceMicro, 1)
+			p.Stroke(r, tok.Border.Control, innerRadius+theme.SpaceMicro, 1)
 		})
 	}
 	orientation := ui.Horizontal
@@ -80,20 +81,21 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 				if o.IconOnly {
 					item.Tooltip(option.Label)
 				}
-				item.TextColor(t.TextMuted)
+				tok.ConfigureFocusRing(item, false).FocusRingOffset(-3)
+				item.TextColor(tok.Text.Muted)
 				if string(*selected) == option.ID {
-					item.TextColor(t.Text)
+					item.TextColor(tok.Text.Primary)
 				} else if !black && !item.IsDisabled() && item.Hovered() {
-					item.Background(t.Text.Alpha(.025))
+					item.Background(tok.Surface.Hover)
 				}
 				if !item.IsDisabled() {
 					item.Cursor(ui.CursorPointer)
 					if black && (item.Hovered() || item.Pressed()) {
-						item.TextColor(t.Text).DrawOver(func(p *ui.Painter, r ui.Rect) {
-							p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, t.TextMuted, 0)
+						item.TextColor(tok.Text.Primary).DrawOver(func(p *ui.Painter, r ui.Rect) {
+							p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, tok.Border.Strong, 0)
 						})
 					} else if item.Pressed() {
-						item.TextColor(t.Text).Background(t.Text.Alpha(.06))
+						item.TextColor(tok.Text.Primary).Background(tok.Surface.Pressed)
 					}
 				}
 				if o.OnChange != nil {
@@ -113,7 +115,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 				slot := segmentedItemGeometry(ui.Box(c), o, innerRadius).Disabled(o.Disabled || option.Disabled)
 				slot.Children(func() {
 					if string(*selected) == option.ID {
-						segmentedThumb(c, owner, innerRadius, reduced)
+						segmentedThumb(c, owner, innerRadius, reduced, tok)
 					}
 					segmentedContent(c, option, o).Opacity(0)
 				})
@@ -169,22 +171,15 @@ type segmentedThumbMatch struct{ owner *segmentedMotionOwner }
 
 var segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: .08}}
 
-func segmentedThumb(c *ui.Context, owner *segmentedMotionOwner, radius float32, reduced bool) {
-	t := c.Theme()
-	face := t.Background
-	edge := t.Border.Alpha(.55)
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		edge = t.TextMuted
-	} else if t.Dark {
-		face = t.SurfacePressed.Mix(t.Text, .08)
-		edge = t.Border.Mix(t.Text, .14)
-	}
+func segmentedThumb(c *ui.Context, owner *segmentedMotionOwner, radius float32, reduced bool, tok theme.Tokens) {
+	// The moving thumb is opaque so its face stays legible over the track.
+	face := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
 	c.Key("selected-face")
 	thumb := ui.Box(c).Absolute().Top(0).Right(0).Bottom(0).Left(0).
-		Radius(radius).Background(face).Border(1, edge).
+		Radius(radius).Background(face).Border(1, tok.Selection.Border).
 		AccessHidden(true).HitTest(segmentedDecorationHitTest)
-	if !t.Dark {
-		thumb.Shadow(0, 1, 2, 0, t.Text.Alpha(.08))
+	if tok.Mode == theme.AppearanceLight {
+		tok.Shadow.Subtle.Apply(thumb)
 	}
 	transition := ui.ElementTransition{Match: segmentedThumbMatch{owner}, Animation: &segmentedSpring}
 	if reduced {

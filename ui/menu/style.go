@@ -3,7 +3,6 @@ package menu
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -59,8 +58,15 @@ func StyleMenuPanel(c *ui.Context, panel ui.Element, appearance ...*theme.Appear
 			mem.hasPlaced = true
 		}
 	})
-	return surface.StyleFloating(c, panel, appearance).MinWidth(min(120, limit)).MaxWidth(limit).
-		Padding(6).Radius(theme.RadiusPanel+2).Border(1, theme.FloatingBorderColor(c.Theme()))
+	tok := theme.TokensFor(c.Theme())
+	if len(appearance) > 0 && appearance[0] != nil {
+		tok = theme.TokensForAppearance(appearance[0])
+	}
+	tok.ApplyFloating(panel, appearance...)
+	if tok.Mode == theme.AppearanceDark {
+		panel.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
+	}
+	return panel.MinWidth(min(120, limit)).MaxWidth(limit).Padding(6).Radius(theme.RadiusPanel + 2)
 }
 
 func menuPanelGap(panel ui.Element, at, self ui.Anchor) {
@@ -80,24 +86,53 @@ func menuPanelGap(panel ui.Element, at, self ui.Anchor) {
 // StyleMenuItem styles an item created by native menu parts. Label supplies its
 // accessible name and typeahead text even when visible content is truncated.
 func StyleMenuItem(c *ui.Context, item ui.Element) ui.Element {
-	t := c.Theme()
-	item.Padding(8, 10).Radius(t.Radius).MinWidth(0)
-	highlighted := item.Highlighted() && !item.IsDisabled()
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		item.Background(ui.Transparent).TextColor(t.Text)
-		if highlighted {
-			radius, ink := t.Radius, t.TextMuted
-			item.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, ink, radius, 1) })
-		}
-	} else if highlighted {
-		item.Background(theme.PopupHighlightColor(t)).TextColor(t.Text)
-	}
+	tok := theme.TokensFor(c.Theme())
+	styleMenuItem(c, item, tok, false)
 	return item
 }
 
+func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bool) ui.Color {
+	radius := c.Theme().Radius
+	item.Padding(8, 10).Radius(radius).MinWidth(0)
+	disabled := item.IsDisabled()
+	highlighted := item.Highlighted() && !disabled
+	pressed := item.Pressed() && !disabled
+	item.TextColor(tok.Text.Primary)
+	if tok.Mode == theme.AppearanceBlack {
+		item.Background(tok.Surface.Canvas)
+		if pressed || highlighted {
+			edge := tok.Border.Strong
+			if pressed {
+				edge = tok.Selection.Border
+			}
+			item.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
+		}
+		return tok.Surface.Canvas
+	}
+	if selected {
+		fill := tok.Selection.Surface
+		if pressed {
+			fill = tok.Selection.SurfacePressed
+		} else if highlighted {
+			fill = tok.Selection.SurfaceHover
+		}
+		item.Background(fill)
+		return theme.Composite(fill, tok.Surface.Overlay)
+	}
+	tok.ApplyInteractive(item, false, highlighted, pressed).Border(0, ui.Transparent).Radius(radius)
+	switch {
+	case pressed:
+		return tok.Surface.Pressed
+	case highlighted:
+		return tok.Surface.Hover
+	default:
+		return tok.Surface.Overlay
+	}
+}
+
 func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Variant, open bool) {
-	t := c.Theme()
-	if theme.ModeOf(t) != theme.AppearanceBlack || (variant != button.Neutral && variant != button.Quiet) {
+	tok := theme.TokensFor(c.Theme())
+	if tok.Mode != theme.AppearanceBlack || (variant != button.Neutral && variant != button.Quiet) {
 		return
 	}
 	trigger.Background(ui.Transparent).FocusRing(false)
@@ -106,8 +141,8 @@ func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Var
 	}
 	switch {
 	case open || trigger.Pressed() || trigger.FocusVisible():
-		trigger.BorderColor(t.Text)
+		trigger.BorderColor(tok.Focus.Ring)
 	case trigger.Hovered():
-		trigger.BorderColor(t.TextMuted)
+		trigger.BorderColor(tok.Border.Strong)
 	}
 }

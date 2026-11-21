@@ -14,42 +14,37 @@ const menuItemGap float32 = 10
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
 func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32) {
-	t := c.Theme()
-	StyleMenuItem(c, item).Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(theme.FontBody).AlignItems(ui.Center)
-	foreground, secondary := t.Text, t.TextMuted
-	iconColor := t.TextMuted
+	tok := theme.TokensFor(c.Theme())
+	selected := e.Checked == nil && e.Selected != nil && *e.Selected && !item.IsDisabled()
+	cutout := styleMenuItem(c, item, tok, selected)
+	item.Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(theme.FontBody).AlignItems(ui.Center)
+	foreground, secondary := tok.Text.Primary, tok.Text.Muted
+	iconColor := tok.Text.Muted
 	highlighted := item.Highlighted() && !item.IsDisabled()
-	cutout := t.Surface
-	black := theme.ModeOf(t) == theme.AppearanceBlack
-	if black {
-		cutout = theme.OverlaySurfaceColor(t)
-	}
-	item.Background(ui.Transparent)
 	if e.Danger {
-		foreground = t.Danger
+		foreground = tok.Action.DangerText
 		iconColor = foreground
 	}
-	if !black && e.Checked == nil && e.Selected != nil && *e.Selected && !item.IsDisabled() {
-		item.Background(t.SurfaceHover)
-		cutout = t.SurfaceHover
-	}
-	if highlighted && !black {
-		cutout = theme.PopupHighlightColor(t)
-		item.Background(cutout)
+	if highlighted && tok.Mode != theme.AppearanceBlack {
 		if e.Danger {
-			p := theme.Colors(t.Dark)
-			item.Background(p.DestructiveFill)
-			cutout = p.DestructiveFill
-			foreground, secondary = p.OnDestructive, p.OnDestructive.Alpha(.8)
+			cutout = tok.Action.DangerFill
+			foreground, secondary = tok.Action.OnDangerFill, tok.Action.OnDangerFill
 		}
 		if e.Highlight != nil {
-			item.Background(e.Highlight.Background)
 			cutout = e.Highlight.Background
-			foreground, secondary = e.Highlight.Text, e.Highlight.Text.Alpha(.8)
+			foreground, secondary = e.Highlight.Text, e.Highlight.Text
 		}
+		item.Background(cutout)
 	}
 	if highlighted {
 		iconColor = foreground
+	}
+	if item.IsDisabled() {
+		foreground, secondary, iconColor = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Icon
+	}
+	checkInk := tok.Selection.Mark
+	if item.IsDisabled() || highlighted && (e.Danger || e.Highlight != nil) {
+		checkInk = foreground
 	}
 	item.TextColor(foreground)
 	if e.Shortcut != nil {
@@ -89,7 +84,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().TextColor(iconColor).AccessHidden(true).Children(func() {
 				switch {
 				case e.Checked != nil && *e.Checked:
-					menuGlyph(c, icons.Check(), theme.IconDefault, foreground, highlighted)
+					menuGlyph(c, icons.Check(), theme.IconDefault, checkInk, highlighted)
 				case e.Checked != nil && e.Avatar == nil && e.Icon == nil:
 					menuGlyph(c, icons.Square(), theme.IconDefault, iconColor, highlighted)
 				case e.Icon != nil:
@@ -176,7 +171,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 					checked = e.Selected
 				}
 				if *checked {
-					ui.Icon(c, icons.Check()).Size(14, 14).TextColor(foreground)
+					ui.Icon(c, icons.Check()).Size(14, 14).TextColor(checkInk)
 				}
 			})
 		}

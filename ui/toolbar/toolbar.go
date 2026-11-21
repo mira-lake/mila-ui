@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -159,6 +158,7 @@ type toolbarFallbackKey struct {
 // caller-owned state and callbacks without index-based aliasing.
 func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	barLabel := o.Label
 	if barLabel == "" {
 		barLabel = i18n.Text(c, "toolbarLabel", nil)
@@ -180,7 +180,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		root.Justify(ui.End)
 	}
 	if o.Chrome {
-		root.Padding(3).Radius(t.Radius+2).Background(t.Surface).Border(1, t.Border)
+		root.Padding(3).Radius(t.Radius+2).Background(tok.Surface.Base).Border(1, tok.Border.Subtle)
 	}
 
 	mount.Bind(c, root, "toolbar-state", state, (*State).Close)
@@ -233,7 +233,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		if budget <= 0 && availW > 0 {
 			// Leave room for the trigger even when Chrome's insets alone
 			// would consume the budget.
-			root.Padding(0).Border(0, t.Border)
+			root.Padding(0).Border(0, tok.Border.Subtle)
 			budget = availW
 		}
 	}
@@ -294,7 +294,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 						divH = 20
 					}
 					ui.Box(c).Width(1).Height(divH).Margin(0, 2).Shrink(0).
-						Background(t.Border).Role(ui.RoleSeparator).AccessHidden(true)
+						Background(tok.Border.Hairline).Role(ui.RoleSeparator).AccessHidden(true)
 				}
 				shownGroups++
 			}
@@ -502,7 +502,7 @@ func mapButtonVariant(item Item) button.Variant {
 }
 
 func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly, toggled, open bool, o Options) ui.Color {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	disabled := o.Disabled || item.Disabled || item.Busy
 	bStyle := button.ButtonStyle{
 		Variant:      mapButtonVariant(item),
@@ -512,32 +512,32 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 		Busy:         item.Busy,
 		ReduceMotion: o.ReduceMotion,
 	}
-	button.StyleButton(c, elem, bStyle).FocusRingOffset(1).FocusRingColor(t.Focus)
+	button.StyleButton(c, elem, bStyle).FocusRingOffset(1)
 
-	restingCutout := t.Background
+	restingCutout := tok.Surface.Canvas
 	if o.Chrome {
-		restingCutout = t.Surface
+		restingCutout = tok.Surface.Base
 	}
 
 	if item.Variant == VariantFilter && !item.Danger {
-		styleFilter(c, elem, toggled, open)
+		styleFilter(tok, elem, toggled, open)
 		return restingCutout
 	}
 
 	// Preserve subtle surface & hairline border even for icon-only VariantSubtle items.
 	if item.Variant == VariantSubtle && !item.Danger && !toggled {
-		bg := subtleToolbarFill(t, o)
+		bg := subtleToolbarFill(tok, o)
 		restingCutout = bg
 		if !disabled {
 			if open || elem.Pressed() {
-				bg = t.SurfacePressed
-				restingCutout = t.SurfacePressed
+				bg = tok.Surface.Pressed
+				restingCutout = tok.Surface.Pressed
 			} else if elem.Hovered() {
-				bg = t.SurfaceHover
-				restingCutout = t.SurfaceHover
+				bg = tok.Surface.Hover
+				restingCutout = tok.Surface.Hover
 			}
 		}
-		elem.Background(bg).Border(1, t.Border).TextColor(t.Text)
+		elem.Background(bg).Border(1, tok.Border.Subtle).TextColor(tok.Text.Primary)
 		return restingCutout
 	}
 
@@ -545,54 +545,57 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 		bg := ui.Transparent
 		if !disabled {
 			if open || elem.Pressed() {
-				bg = t.Danger.Alpha(.24)
+				bg = tok.Action.DangerSurfacePressed
 			} else if elem.Hovered() {
-				bg = t.Danger.Alpha(.14)
+				bg = tok.Action.DangerSurfaceHover
 			}
 		}
-		elem.Background(bg).Border(1, ui.Transparent).TextColor(t.Danger)
-		return restingCutout
+		elem.Background(bg).Border(1, ui.Transparent).TextColor(tok.Action.DangerText)
+		return theme.Composite(bg, restingCutout)
 	}
 
 	if toggled {
-		ink := t.AccentPressed
-		if t.Dark {
-			ink = t.Focus
-		}
-		alpha := float32(.14)
+		fill, rim := tok.Selection.Surface, tok.Selection.Border
 		if !disabled {
-			if elem.Pressed() {
-				alpha = .30
-			} else if elem.Hovered() {
-				alpha = .22
+			switch {
+			case elem.Pressed():
+				fill = tok.Selection.SurfacePressed
+			case elem.Hovered():
+				fill = tok.Selection.SurfaceHover
 			}
 		}
-		rim := t.Accent.Alpha(.5)
-		if elem.Focused() {
-			rim = ui.Transparent
+		ink := tok.Selection.Text
+		if disabled {
+			ink, rim = tok.Disabled.Text, tok.Disabled.Border
 		}
-		elem.Background(t.Accent.Alpha(alpha)).TextColor(ink).Border(1, rim)
-		return restingCutout.Mix(t.Accent, alpha)
+		elem.Background(fill).TextColor(ink).Border(1, rim)
+		return theme.Composite(fill, restingCutout)
 	}
 
 	if open && !disabled {
-		bg := t.SurfacePressed
+		bg := tok.Surface.Pressed
 		if bStyle.Variant == button.Primary {
-			bg = t.AccentPressed
+			bg = tok.Action.PrimaryPressed
 		}
 		elem.Background(bg)
 		return bg
 	}
+	if bStyle.Variant == button.Primary {
+		if !disabled && elem.Pressed() {
+			return tok.Action.PrimaryPressed
+		}
+		if !disabled && elem.Hovered() {
+			return tok.Action.PrimaryHover
+		}
+		return tok.Action.Primary
+	}
 	if !disabled {
 		if elem.Pressed() {
-			return t.SurfacePressed
+			return tok.Surface.Pressed
 		}
 		if elem.Hovered() {
-			return t.SurfaceHover
+			return tok.Surface.Hover
 		}
-	}
-	if bStyle.Variant == button.Primary {
-		return t.Accent
 	}
 	return restingCutout
 }
@@ -719,6 +722,7 @@ func renderInlineMenuTrigger(c *ui.Context, open *bool, item Item, itemW float32
 
 func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.Element {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	disabled := o.Disabled || item.Disabled || item.Busy
 	pad, gap := toolbarSizeSpacing(t, o.Size)
 	h := o.Size.Height()
@@ -726,28 +730,29 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 	elem := ui.SwitchBase(c, item.Checked).
 		Width(itemW).Height(h).Padding(0, pad).Gap(gap).Shrink(0).
 		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500).
-		Disabled(disabled).Busy(item.Busy).Center().FocusRingOffset(1).FocusRingColor(t.Focus)
+		Disabled(disabled).Busy(item.Busy).Center()
+	tok.ConfigureFocusRing(elem, false).FocusRingOffset(1)
 
 	bg := ui.Transparent
-	cutout := t.Background
+	cutout := tok.Surface.Canvas
 	if o.Chrome {
-		cutout = t.Surface
+		cutout = tok.Surface.Base
 	}
 	if item.Variant == VariantSubtle {
-		bg = subtleToolbarFill(t, o)
+		bg = subtleToolbarFill(tok, o)
 		cutout = bg
-		elem.Border(1, t.Border)
+		elem.Border(1, tok.Border.Subtle)
 	}
 	if !disabled {
 		if elem.Pressed() {
-			bg = t.SurfacePressed
-			cutout = t.SurfacePressed
+			bg = tok.Surface.Pressed
+			cutout = tok.Surface.Pressed
 		} else if elem.Hovered() {
-			bg = t.SurfaceHover
-			cutout = t.SurfaceHover
+			bg = tok.Surface.Hover
+			cutout = tok.Surface.Hover
 		}
 	}
-	elem.Background(bg).TextColor(t.Text)
+	elem.Background(bg).TextColor(tok.Text.Primary)
 	decorateAccessibility(c, elem, item, false)
 
 	renderInlineItemBody(c, elem, item, cutout, o)
@@ -761,12 +766,15 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 }
 
 func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, on bool, size button.Size, disabled, reduced bool) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	trackW, trackH, thumbSz := inlineSwitchTrackDims(size)
-	active, _ := checkbox.StateColors(c, ui.Color{})
-	inactive := t.Border.Mix(t.Text, .22).Alpha(1)
-	if t.Dark {
-		inactive = t.Surface.Mix(t.Text, .13)
+	inactive, active := tok.Surface.Inset, tok.Selection.Track
+	inactiveEdge, activeEdge := tok.Border.Control, tok.Selection.Border
+	inactiveThumb, activeThumb := tok.Text.Secondary, tok.Action.OnPrimary
+	if disabled {
+		inactive, active = tok.Disabled.Surface, tok.Disabled.Surface
+		inactiveEdge, activeEdge = tok.Disabled.Border, tok.Disabled.Border
+		inactiveThumb, activeThumb = tok.Disabled.Icon, tok.Disabled.Icon
 	}
 
 	target := float32(0)
@@ -780,26 +788,23 @@ func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, on bool, size but
 		pos = owner.AnimateTo("mila-toolbar-switch", target, ui.Animation{Duration: 140 * time.Millisecond})
 	}
 	trackFill := inactive.Mix(active, pos)
-	thumbColor := ui.RGB(255, 255, 255)
-	if disabled {
-		trackFill = theme.ScaleAlpha(trackFill, .5)
-		thumbColor = theme.ScaleAlpha(thumbColor, .8)
-	}
+	thumbColor := inactiveThumb.Mix(activeThumb, pos)
+	edge := inactiveEdge.Mix(activeEdge, pos)
 
 	inset := (trackH - thumbSz) / 2
 	travel := trackW - thumbSz - 2*inset
-	ui.Box(c).Size(trackW, trackH).Shrink(0).Radius(trackH/2).Background(trackFill).Border(1, t.Border.Alpha(.85).Mix(active, pos)).AccessHidden(true).Children(func() {
+	ui.Box(c).Size(trackW, trackH).Shrink(0).Radius(trackH/2).Background(trackFill).Border(1, edge).AccessHidden(true).Children(func() {
 		ui.Box(c).Absolute().Start(inset+pos*travel).Top(inset).
 			Size(thumbSz, thumbSz).Radius(thumbSz / 2).Background(thumbColor)
 	})
 }
 
-func subtleToolbarFill(t *ui.Theme, o Options) ui.Color {
+func subtleToolbarFill(tok theme.Tokens, o Options) ui.Color {
 	if !o.Chrome {
-		return t.Surface
+		return tok.Surface.Base
 	}
-	if t.Dark {
-		return t.Surface.Mix(t.SurfaceHover, .65)
+	if tok.Mode == theme.AppearanceDark {
+		return tok.Surface.Raised
 	}
-	return t.Background
+	return tok.Surface.Canvas
 }

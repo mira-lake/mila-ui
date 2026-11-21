@@ -275,10 +275,15 @@ func TestDropdownMenuHeightKeyboardRevealAndSubmenu(t *testing.T) {
 	}
 }
 func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight, HighContrast: true}, {Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		appearance := theme.NewAppearance(options)
+		tok := theme.TokensForAppearance(appearance)
 		open := false
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
+			c.SetTheme(appearance.Theme)
 			ui.Column(c).Padding(20).Children(func() {
 				menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{{ID: "delete", Label: "Delete", Danger: true, Icon: icons.Trash2()}}}}, menu.MenuOptions{Label: "Actions", OnAction: func(string) {}})
 			})
@@ -288,8 +293,12 @@ func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 		a := menuAccess(t, tt, ui.RoleMenuItem, "Delete").Bounds
 		// Sample the highlighted row's empty right end, away from glyphs/radii.
 		pixel := tt.Image().RGBAAt(int(a.X+a.W-12), int(a.Y+a.H/2))
-		if pixel != (color.RGBA{R: 166, G: 48, B: 60, A: 255}) {
-			t.Fatalf("danger fill dark=%t: %v", dark, pixel)
+		want := tok.Action.DangerFill
+		if options.Mode == theme.AppearanceBlack {
+			want = tok.Surface.Canvas
+		}
+		if pixel != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
+			t.Fatalf("danger fill %s/high contrast=%t = %v, want %v", options.Mode, options.HighContrast, pixel, want)
 		}
 	}
 }

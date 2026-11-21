@@ -1,10 +1,13 @@
 package split_test
 
 import (
+	"fmt"
+	"image/color"
+	"testing"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
 )
 
 func TestShellLayoutFloatingCardsAndIndependentWidths(t *testing.T) {
@@ -109,3 +112,33 @@ func TestShellLayoutAllowsEmptySlots(t *testing.T) {
 		split.ShellLayout(c, split.ShellLayoutOptions{Width: 900, NavigationWidth: &navigation, ToolWidth: &tool}, split.ShellLayoutSlots{}).Height(500)
 	}, 900, 500)
 }
+
+func TestShellDividersUseAppearanceHairline(t *testing.T) {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
+			a := theme.NewAppearance(options)
+			tok := theme.TokensForAppearance(a)
+			navigation, tool := float32(220), float32(320)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				split.ShellLayout(c, split.ShellLayoutOptions{
+					Width: 900, NavigationWidth: &navigation, ToolWidth: &tool,
+				}, split.ShellLayoutSlots{}).Height(160)
+			}, 900, 160)
+			img := tt.Image()
+			hairline := theme.Composite(tok.Border.Hairline, tok.Surface.Canvas)
+			want := color.RGBA{hairline.R, hairline.G, hairline.B, 255}
+			for _, pt := range [][2]int{{51, 20}, {400, 43}} {
+				got := img.RGBAAt(pt[0], pt[1])
+				if max(absChannel(got.R, want.R), absChannel(got.G, want.G), absChannel(got.B, want.B)) > 1 || got.A != want.A {
+					t.Fatalf("divider at %v = %v, want %v", pt, got, want)
+				}
+			}
+		})
+	}
+}
+
+func absChannel(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }

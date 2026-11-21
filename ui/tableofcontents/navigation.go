@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // State retains directory focus, measured rows and a finite reading animation.
@@ -93,8 +94,9 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 		}
 	}
 	pool = handlepool.For(c)
+	tok := theme.TokensFor(c.Theme())
 	root.Children(func() {
-		ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(c.Theme().TextMuted).Margin(0, 0, 10)
+		ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(tok.Text.Muted).Margin(0, 0, 10)
 		viewport := ui.Scroll(c.Key("headings")).TrackScroll(&s.scroll).FillWidth().MinWidth(0)
 		if o.Height > 0 {
 			viewport.Height(o.Height)
@@ -150,7 +152,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 				}
 				s.lastActive.index = active
 			}
-			base, accent := c.Theme().Border, c.Theme().Accent
+			base, accent := tok.Border.Hairline, tok.Selection.Mark
 			s.lane.prepare(items, points)
 			lane := &s.lane
 			column.DrawOver(func(p *ui.Painter, box ui.Rect) {
@@ -167,17 +169,16 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 					}
 					index := i
 					h := item
-					color := c.Theme().TextMuted
+					color := tok.Text.Muted
 					if i < active {
-						color = c.Theme().Text.Alpha(.78)
+						color = tok.Text.Secondary
 					}
 					if i == active {
-						color = c.Theme().Text
+						color = tok.Text.Primary
 					}
 					b := ui.ButtonBase(c.Key(h.ID)).Bind(handle).FillWidth().MinWidth(0).MinHeight(28).Padding(5, 8, 5, 24+float32(min(2, max(0, h.Level-1)))*12).Radius(4).TextColor(color).Label(h.Label)
-					if b.Hovered() {
-						b.Background(c.Theme().Accent.Alpha(.08))
-					}
+					tok.ApplyInteractive(b, false, b.Hovered(), b.Pressed()).Border(0, ui.Transparent).Radius(theme.RadiusSmall)
+					tok.ConfigureFocusRing(b, false)
 					if i == active {
 						b.Current(ui.CurrentLocation)
 					}

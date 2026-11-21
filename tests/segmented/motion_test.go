@@ -1,15 +1,18 @@
 package segmented_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"fmt"
+	"image/color"
 	"image/png"
 	"math"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Sample the actual selected face above the labels, within the native track.
@@ -20,11 +23,13 @@ func segmentedFaceCenter(t *testing.T, tt *ui.Tester) float64 {
 		t.Fatal("missing track")
 	}
 	img := tt.Image()
+	tok := theme.TokensFor(theme.Theme(false))
+	face := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
 	sum, count := 0.0, 0
 	y := int(group.Bounds.Y) + 9
 	for x := int(group.Bounds.X) + 4; x < int(group.Bounds.X+group.Bounds.W)-4; x++ {
 		p := img.RGBAAt(x, y)
-		if p.R > 243 && p.G > 241 && p.B > 237 {
+		if absChannel(p.R, face.R) <= 1 && absChannel(p.G, face.G) <= 1 && absChannel(p.B, face.B) <= 1 {
 			sum += float64(x)
 			count++
 		}
@@ -34,6 +39,8 @@ func segmentedFaceCenter(t *testing.T, tt *ui.Tester) float64 {
 	}
 	return sum / float64(count)
 }
+func absChannel(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
+
 func saveSegmentedFrame(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	dir := os.Getenv("MILA_SEGMENTED_EVIDENCE")
@@ -242,6 +249,48 @@ func TestSegmentedRejectedSelectionAndInterruptingReduction(t *testing.T) {
 			}
 			if math.Abs(segmentedFaceCenter(t, tt)-end) > 2 || tt.FramePending() {
 				t.Fatal("turning on reduced motion did not settle the moving face")
+			}
+		})
+	}
+}
+
+func TestSegmentedRestingFaceFollowsAppearance(t *testing.T) {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
+			a := theme.NewAppearance(options)
+			tok := theme.TokensForAppearance(a)
+			selected := "day"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				segmented.Segmented(c, &selected, []segmented.SegmentOption{
+					{ID: "day", Label: "Day"}, {ID: "week", Label: "Week"},
+				}, segmented.SegmentedOptions{ReduceMotion: true})
+			}, 300, 100)
+			for _, label := range []string{"Day", "Week"} {
+				box := radioMotionBounds(t, tt, label)
+				x, y := int(box.X+box.W/2), int(box.Y+5)
+				face := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
+				pixel := tt.Image().RGBAAt(x, y)
+				if pixel != (color.RGBA{face.R, face.G, face.B, 255}) {
+					t.Fatalf("%s face = %v, want %v", label, pixel, face)
+				}
+				pixel = tt.Image().RGBAAt(x, int(box.Y))
+				edge := tok.Selection.Border
+				if pixel != (color.RGBA{edge.R, edge.G, edge.B, 255}) {
+					t.Fatalf("%s edge = %v, want %v", label, pixel, edge)
+				}
+				if label == "Day" {
+					if err := tt.Click("Week"); err != nil {
+						t.Fatal(err)
+					}
+					tt.Move(290, 90)
+					if selected != "week" {
+						t.Fatalf("click selected %q, want week", selected)
+					}
+				}
 			}
 		})
 	}

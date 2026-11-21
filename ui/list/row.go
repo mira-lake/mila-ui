@@ -53,8 +53,7 @@ type RowOptions struct {
 // until row hover or focus; the default keeps them visible.
 func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 	t := c.Theme()
-	p := theme.PaletteFor(t)
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := theme.TokensFor(t)
 	detail := item.Context
 	if item.Time != "" {
 		if detail != "" {
@@ -75,81 +74,51 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 		row.Padding(0)
 	}
 	childDisabled := item.Disabled && !row.IsDisabled()
-	hovered := !row.IsDisabled() && !childDisabled && row.Hovered()
-	switch {
-	case black && o.Selected:
-		edge := t.Text
-		if childDisabled || row.IsDisabled() {
-			edge = t.Border
+	interactive := !row.IsDisabled() && !childDisabled
+	// The native List owns presses on the row; only observe hover here.
+	hovered := interactive && row.Hovered()
+	if o.Selected || tok.Mode == theme.AppearanceBlack && hovered {
+		fill, edge := tok.Selection.Surface, tok.Selection.Border
+		switch {
+		case !o.Selected:
+			fill, edge = tok.Surface.Canvas, tok.Border.Strong
+		case hovered && tok.Mode != theme.AppearanceBlack:
+			fill = tok.Selection.SurfaceHover
+		case !interactive:
+			edge = tok.Disabled.Border
 		}
 		radius := t.Radius
-		row.DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, edge, radius, 1)
+		row.Background(fill).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			painter.Stroke(r, edge, radius, theme.BorderWidthBase)
 		})
-	case black && hovered:
-		edge, radius := t.TextMuted, t.Radius
-		row.DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, edge, radius, 1)
-		})
-	case o.Selected:
-		alpha := float32(.065)
-		if t.Dark {
-			alpha = .08
-		}
-		if hovered {
-			alpha += .02
-		}
-		edge, radius := t.Border.Alpha(.45), t.Radius
-		row.Background(t.Text.Alpha(alpha)).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, edge, radius, 1)
-		})
-	case hovered:
-		alpha := float32(.68)
-		if t.Dark {
-			alpha = .72
-		}
-		row.Background(t.SurfaceHover.Alpha(alpha))
+	} else {
+		tok.ApplyInteractive(row, false, hovered, false).Border(0, ui.Transparent).Radius(t.Radius)
 	}
-	iconColor := t.TextMuted
+	iconColor := tok.Text.Muted
 	switch {
-	case o.Selected && black:
-		iconColor = t.Text
 	case o.Selected:
-		iconColor = theme.EmphasisColor(c, ui.Transparent).Mix(t.Text, .35)
+		iconColor = tok.Selection.Mark
 	case hovered:
-		iconColor = p.Secondary
+		iconColor = tok.Text.Secondary
 	}
-	contextColor := p.Muted
+	contextColor, timeColor := tok.Text.Muted, tok.Text.Tertiary
 	if o.Selected || hovered {
-		contextColor = t.TextMuted
-	}
-	timeColor := t.TextMuted
-	if o.Selected {
-		timeColor = p.Secondary
+		contextColor, timeColor = tok.Text.Secondary, tok.Text.Secondary
 	}
 	row.Children(func() {
 		c.Key("leading")
 		if o.Timeline {
-			marker := t.TextMuted
-			if o.Selected {
-				if black {
-					marker = t.Text
-				} else {
-					marker = theme.EmphasisColor(c, ui.Transparent)
-				}
-			} else if hovered {
-				marker = p.Secondary
-			}
-			if childDisabled {
-				marker = marker.Alpha(.5)
+			marker := iconColor
+			if !interactive {
+				marker = tok.Disabled.Icon
 			}
 			ui.Box(c).Size(leadingWidth, rowHeight).Shrink(0).AccessHidden(true).Draw(func(painter *ui.Painter, r ui.Rect) {
 				x, y := r.X+r.W/2, r.Y+r.H/2
 				if !o.First {
-					painter.Fill(ui.Rect{X: x - .5, Y: r.Y, W: 1, H: r.H/2 - 5}, t.Border, 0)
+					painter.Fill(ui.Rect{X: x - .5, Y: r.Y, W: 1, H: r.H/2 - 5}, tok.Border.Hairline, 0)
 				}
 				if !o.Last {
-					painter.Fill(ui.Rect{X: x - .5, Y: y + 5, W: 1, H: r.H/2 - 5}, t.Border, 0)
+					painter.Fill(ui.Rect{X: x - .5, Y: y + 5, W: 1, H: r.H/2 - 5}, tok.Border.Hairline, 0)
 				}
 				painter.Stroke(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75, 1.25)
 			})
@@ -163,16 +132,17 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 			c.Key("title")
 			if o.OnActivate != nil {
 				name := ui.ButtonBase(c).Label(item.Title).Description(detail).Tooltip(tooltip).Height(rowHeight).
-					Width(titleWidth).MinWidth(0).Shrink(1).Radius(t.Radius).FontWeight(500).TextColor(t.Text).FocusRingOffset(0).
+					Width(titleWidth).MinWidth(0).Shrink(1).Radius(t.Radius).FontWeight(500).TextColor(tok.Text.Primary).
 					OnClick(o.OnActivate).OnShortcut(0, ui.KeyEnter, o.OnActivate)
+				tok.ConfigureFocusRing(name, false).FocusRingOffset(0)
 				if !name.IsDisabled() && name.Pressed() {
-					name.TextColor(p.Secondary)
+					name.TextColor(tok.Text.Secondary)
 				}
 				name.Children(func() {
 					ui.Text(c, item.Title).FontSize(nameSize).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0)
 				})
 			} else {
-				ui.Text(c, item.Title).FontSize(nameSize).FontWeight(500).TextColor(t.Text).
+				ui.Text(c, item.Title).FontSize(nameSize).FontWeight(500).TextColor(tok.Text.Primary).
 					SingleLine().Ellipsis("…").Description(detail).Tooltip(tooltip).Width(titleWidth).MinWidth(0).Shrink(1)
 			}
 			if item.Context != "" {
@@ -181,7 +151,7 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 				// name. Weighted shrinking would still shave a fraction from a
 				// short name and trigger an unnecessary native ellipsis.
 				ui.Row(c).Basis(0).Grow(1).MinWidth(0).Gap(5).AlignItems(ui.Center).Clip().Children(func() {
-					ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(contextColor.Alpha(.65)).Shrink(0).AccessHidden(true)
+					ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					ui.Text(c, item.Context).FontSize(theme.FontCaption).TextColor(contextColor).
 						SingleLine().Ellipsis("…").Tooltip(item.Context).Grow(1).MinWidth(0)
 				})

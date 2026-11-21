@@ -2,6 +2,7 @@ package split
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ShellLayoutOptions configures the multi-region application shell layout. Width is the
@@ -38,10 +39,11 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 	width := boundedWidth(c, o.Width)
 	rail := min(railWidth, width)
 	workspace := width - rail
+	edge := theme.TokensFor(c.Theme()).Border.Hairline
 	return ui.Row(c).Width(width).MinWidth(0).Direction(ui.LeftToRight).AlignItems(ui.Stretch).Children(func() {
 		c.Key("A1")
 		ui.Column(c).Width(rail).Shrink(0).MinWidth(0).Clip().
-			BorderWidth(0, min(1, rail), 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+			BorderWidth(0, min(1, rail), 0, 0).BorderColor(edge).Children(func() {
 			if slots.NavigationRail != nil {
 				slots.NavigationRail()
 			}
@@ -51,7 +53,7 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 			c.Key("C2")
 			ui.Row(c).FillWidth().Height(headerHeight).Shrink(0).MinWidth(0).Clip().
 				Padding(0, min(8, workspace/2)).AlignItems(ui.Center).Justify(ui.End).
-				BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+				BorderWidth(0, 0, 1, 0).BorderColor(edge).Children(func() {
 				if slots.ToolSwitch != nil {
 					slots.ToolSwitch()
 				}

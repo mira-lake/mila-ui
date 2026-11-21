@@ -2,11 +2,14 @@ package tableofcontents_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/tableofcontents"
+	"image/color"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/tableofcontents"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestProgressBoundaries(t *testing.T) {
@@ -92,5 +95,45 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 		if registered != want {
 			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
 		}
+	}
+}
+
+func TestNavigationHoverAndPressUseSemanticSurfaces(t *testing.T) {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
+			a := theme.NewAppearance(options)
+			tok := theme.TokensForAppearance(a)
+			var state tableofcontents.State
+			var activated string
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(a.Theme)
+				tableofcontents.Navigation(c, &state, []tableofcontents.Item{{ID: "intro", Label: "Introduction"}},
+					tableofcontents.Reading{ActiveID: "intro"},
+					tableofcontents.Options{OnNavigate: func(id string) { activated = id }})
+			}, 320, 140)
+			row, ok := tt.AccessByRole(ui.RoleButton, "Introduction")
+			if !ok {
+				t.Fatal("heading button is missing")
+			}
+			x, y := row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2
+			check := func(state string, want ui.Color) {
+				t.Helper()
+				got := tt.Image().RGBAAt(int(x), int(y))
+				if got != (color.RGBA{want.R, want.G, want.B, want.A}) {
+					t.Fatalf("%s heading face = %v, want %v", state, got, want)
+				}
+			}
+			tt.Move(x, y)
+			check("hovered", tok.Surface.Hover)
+			tt.Press(x, y)
+			check("pressed", tok.Surface.Pressed)
+			tt.Release(x, y)
+			if activated != "intro" {
+				t.Fatalf("heading activated %q, want intro", activated)
+			}
+		})
 	}
 }

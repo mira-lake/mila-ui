@@ -88,7 +88,7 @@ func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.BadgeOptio
 }
 
 func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, width float32, o Options) ui.MenuParts {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	moreLabel := o.MoreLabel
 	if moreLabel == "" {
 		moreLabel = i18n.Text(c, "toolbarMore", nil)
@@ -107,22 +107,23 @@ func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, width 
 		IconOnly:     true,
 		Disabled:     o.Disabled,
 		ReduceMotion: o.ReduceMotion,
-	}).Width(width).MinWidth(0).Shrink(0).Label(moreLabel).Tooltip(moreLabel).FocusRingOffset(1).FocusRingColor(t.Focus)
+	}).Width(width).MinWidth(0).Shrink(0).Label(moreLabel).Tooltip(moreLabel)
+	tok.ConfigureFocusRing(trig, false).FocusRingOffset(1)
 
-	cutout := t.Background
+	cutout := tok.Surface.Canvas
 	if o.Chrome {
-		cutout = t.Surface
+		cutout = tok.Surface.Base
 	}
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		styleBlackToolbarAction(t, trig, parts.Open())
-		cutout = t.Background
+	if tok.Mode == theme.AppearanceBlack {
+		styleBlackToolbarAction(tok, trig, parts.Open())
+		cutout = tok.Surface.Canvas
 	} else if !trig.IsDisabled() {
 		if parts.Open() || trig.Pressed() {
-			trig.Background(t.SurfacePressed)
-			cutout = t.SurfacePressed
+			trig.Background(tok.Surface.Pressed)
+			cutout = tok.Surface.Pressed
 		} else if trig.Hovered() {
-			trig.Background(t.SurfaceHover)
-			cutout = t.SurfaceHover
+			trig.Background(tok.Surface.Hover)
+			cutout = tok.Surface.Hover
 		}
 	}
 
@@ -267,11 +268,11 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Grou
 
 			grpBox.Children(func() {
 				if shownGroups > 0 {
-					ui.Box(c).Height(1).Margin(4, 6).Background(c.Theme().Border).Role(ui.RoleSeparator)
+					ui.Box(c).Height(1).Margin(4, 6).Background(theme.TokensFor(c.Theme()).Border.Hairline).Role(ui.RoleSeparator)
 				}
 				shownGroups++
 				if grp.Label != "" {
-					ui.Text(c, grp.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, grp.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 				}
 
 				for _, entry := range grp.Items {
@@ -291,7 +292,7 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Grou
 }
 
 func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected *bool, leadSlot bool, winW, winH float32, o Options) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	hasSubmenu, isSwitch := entry.hasSubmenu(), entry.isSwitch()
 	isToggle := entry.Checked != nil && !isSwitch && !hasSubmenu
 
@@ -314,21 +315,28 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected
 	}
 
 	menu.StyleMenuItem(c, row).Label(entry.accessibleLabel()).Gap(theme.SpaceInline).MinHeight(34).AlignItems(ui.Center)
-	fg, secondary := t.Text, t.TextMuted
-	cutout := t.Surface
-	row.Background(ui.Transparent)
-	if (entry.Danger || entry.Variant == VariantDanger) && !isSwitch {
-		fg = t.Danger
+	fg, secondary := tok.Text.Primary, tok.Text.Muted
+	cutout := tok.Surface.Overlay
+	danger := (entry.Danger || entry.Variant == VariantDanger) && !isSwitch
+	if danger {
+		fg = tok.Action.DangerText
 	}
-	if row.Highlighted() && !disabled {
-		row.Background(t.SurfaceHover)
-		cutout = t.SurfaceHover
-		if (entry.Danger || entry.Variant == VariantDanger) && !isSwitch {
-			pal := theme.Colors(t.Dark)
-			row.Background(pal.DestructiveFill)
-			cutout = pal.DestructiveFill
-			fg, secondary = pal.OnDestructive, pal.OnDestructive.Alpha(.8)
+	if row.Highlighted() && !disabled && tok.Mode != theme.AppearanceBlack {
+		cutout = tok.Surface.Hover
+		if row.Pressed() {
+			cutout = tok.Surface.Pressed
 		}
+		if danger {
+			cutout = tok.Action.DangerFill
+			fg, secondary = tok.Action.OnDangerFill, tok.Action.OnDangerFill
+			row.Background(cutout)
+		}
+	}
+	mark := tok.Selection.Mark
+	if disabled {
+		fg, secondary, mark = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Icon
+	} else if danger && row.Highlighted() && tok.Mode != theme.AppearanceBlack {
+		mark = fg
 	}
 	row.TextColor(fg)
 
@@ -349,14 +357,10 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected
 					case entry.Icon != nil:
 						ic := ui.Icon(c, entry.Icon).Size(theme.IconDefault, theme.IconDefault)
 						if isToggle && *entry.Checked {
-							ink := t.AccentPressed
-							if t.Dark {
-								ink = t.Focus
-							}
-							ic.TextColor(ink)
+							ic.TextColor(mark)
 						}
 					case isToggle && *entry.Checked:
-						ui.Icon(c, icons.Check()).Size(theme.IconDefault, theme.IconDefault)
+						ui.Icon(c, icons.Check()).Size(theme.IconDefault, theme.IconDefault).TextColor(mark)
 					}
 				})
 			}
@@ -412,12 +416,8 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected
 			badge.Badge(c, bo)
 		}
 		if isToggle && *entry.Checked && entry.Icon != nil {
-			ink := t.AccentPressed
-			if t.Dark {
-				ink = t.Focus
-			}
 			c.Key("toggle-check")
-			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(ink).AccessHidden(true)
+			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(mark).AccessHidden(true)
 		}
 		if !hasSubmenu && !isToggle && !isSwitch && selected != nil && *selected {
 			c.Key("radio-check")
@@ -479,11 +479,11 @@ func buildCascadingMenuGroups(c *ui.Context, parts ui.MenuParts, groups []menu.M
 		}
 		box.Children(func() {
 			if shown {
-				ui.Box(c).Height(1).Margin(4, 6).Background(c.Theme().Border).Role(ui.RoleSeparator)
+				ui.Box(c).Height(1).Margin(4, 6).Background(theme.TokensFor(c.Theme()).Border.Hairline).Role(ui.RoleSeparator)
 			}
 			shown = true
 			if grp.Label != "" {
-				ui.Text(c, grp.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, grp.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 			}
 			for _, me := range grp.Items {
 				c.Key(me.ID)

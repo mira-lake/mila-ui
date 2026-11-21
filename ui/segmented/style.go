@@ -12,14 +12,14 @@ import (
 func StyleChoice(c *ui.Context, item ui.Element, selected bool) ui.Element {
 	t := c.Theme()
 	item.MinHeight(button.Medium.Height()).Padding(8, 12).Radius(t.Radius).MinWidth(0).MaxWidthPercent(100)
+	tok := theme.TokensFor(t)
+	hovered, pressed := !item.IsDisabled() && item.Hovered(), !item.IsDisabled() && item.Pressed()
+	tok.ApplyInteractive(item, selected, hovered, pressed).Radius(t.Radius)
+	tok.ConfigureFocusRing(item, false)
 	if selected {
-		face, edge := t.Accent.Alpha(.14), t.Accent
-		if theme.ModeOf(t) == theme.AppearanceBlack {
-			face, edge = t.Background, t.TextMuted
-		}
-		item.Background(face).TextColor(t.Text).FontWeight(600).Border(1, edge)
+		item.TextColor(tok.Selection.Text).FontWeight(600)
 	} else {
-		item.Background(ui.Transparent).TextColor(t.TextMuted).Border(1, ui.Transparent)
+		item.TextColor(tok.Text.Muted)
 	}
 	return item
 }

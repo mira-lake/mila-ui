@@ -365,10 +365,14 @@ func TestDefaultDisclosureCountsAndReadingEdge(t *testing.T) {
 }
 
 func TestSelectionSurfaceAndNestedThemeIsolation(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+	for _, options := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceDark, HighContrast: true}, {Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
 			var state list.State
-			original, outer := theme.Theme(dark), theme.Theme(!dark)
+			original, outer := theme.NewAppearance(options).Theme, theme.Theme(options.Mode == theme.AppearanceLight)
+			tok := theme.TokensFor(original)
 			selected := "a"
 			scopeCorrect := true
 			items := []list.Item{{ID: "a", Title: "Alpha", Trailing: func(c *ui.Context) { scopeCorrect = scopeCorrect && c.Theme() == original; ui.Text(c, "Ready") }}, {ID: "b", Title: "Beta"}}
@@ -386,15 +390,21 @@ func TestSelectionSurfaceAndNestedThemeIsolation(t *testing.T) {
 			}
 			pixel := tt.Image().RGBAAt(220, 14)
 			bg := ui.RGB(pixel.R, pixel.G, pixel.B)
-			if bg == original.Accent || colorContrast(bg, original.Text) < 4.5 {
+			want := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+			if max(absChannel(bg.R, want.R), absChannel(bg.G, want.G), absChannel(bg.B, want.B)) > 1 {
+				t.Fatalf("selected surface = %v, want %v", bg, want)
+			}
+			if colorContrast(bg, tok.Selection.Text) < theme.ContrastNormalText {
 				t.Fatalf("unreadable selected surface: %+v", bg)
 			}
 			if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
-				saveListImage(t, tt, fmt.Sprintf("list-selected-dark-%t", dark))
+				saveListImage(t, tt, fmt.Sprintf("list-selected-%s-hc-%t", options.Mode, options.HighContrast))
 			}
 		})
 	}
 }
+
+func absChannel(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 
 func TestTimelineRailContinuityAndHollowMarker(t *testing.T) {
 	for _, dark := range []bool{false, true} {

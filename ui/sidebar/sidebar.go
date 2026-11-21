@@ -135,8 +135,8 @@ func sidebarContainsDestination(items []SidebarNode, target string) bool {
 // single Tab stop.
 func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 	t := c.Theme()
-	p := theme.Colors(t.Dark)
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := theme.TokensFor(t)
+	black := tok.Mode == theme.AppearanceBlack
 
 	pad := o.ContentPadding
 	if pad == ([4]float32{}) {
@@ -231,33 +231,28 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						selected := n.ID == o.SelectedID && n.isDestination()
 						activeBranch := branch && !selected && (!topSection || o.TreeGuides) && sidebarContainsDestination(n.Children, o.SelectedID)
 						row.Level(depth + 1).Disabled(rowDisabled).Selected(selected)
+						rowFill := ui.Transparent
 						if !o.TreeGuides {
-							row = styleNavigationRow(c, row, indent, selected, topSection).Padding(0, 12).PaddingStart(12 + indent)
+							rowFill = styleNavigationRow(c, row, indent, selected, topSection, tok)
+							row.Padding(0, 12).PaddingStart(12 + indent)
 						}
 						if o.Trailing != nil {
 							row.Label(n.Label)
 						}
 
-						if topSection {
-							if above {
-								row.Margin(12, 0, 2, 0)
-							}
-							if n.Fixed {
-								row.Background(ui.Transparent)
-							}
-						} else {
-							if branch && n.Section && above && !o.TreeGuides {
-								row.Margin(8, 0, 0, 0)
-							}
-							if n.Fixed {
-								row.Background(ui.Transparent)
-							}
+						if topSection && above {
+							row.Margin(12, 0, 2, 0)
+						} else if branch && n.Section && above && !o.TreeGuides {
+							row.Margin(8, 0, 0, 0)
+						}
+						if n.Fixed {
+							row.Background(ui.Transparent)
+							rowFill = ui.Transparent
 						}
 						guideIndex := -1
-						connectedFill := ui.Transparent
 						if o.TreeGuides {
 							interactive := !rowDisabled && (collapsible || !branch || selectable)
-							connectedFill = styleConnectedRow(c, row, depth, guideRowHeight, interactive)
+							rowFill = styleConnectedRow(c, row, depth, guideRowHeight, interactive, tok)
 							if depth == 0 && above {
 								row.Margin(20+guideRowHeight-32, 0, 0, 0)
 							}
@@ -352,43 +347,40 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						hovered := row.Hovered() && !rowDisabled
 						row.Children(func() {
 							if topSection {
-								barColor := p.Brand
+								barColor := tok.Brand.Primary
 								height := float32(14)
 								barRadius := float32(1.5)
 								if black && selected && !o.TreeGuides {
-									barColor, height, barRadius = t.Text, 18, 0
+									barColor, height, barRadius = tok.Selection.Mark, 18, 0
 								} else if n.Fixed {
-									barColor = p.Muted
+									barColor = tok.Text.Muted
 								}
 								if rowDisabled {
-									barColor = barColor.Alpha(.42)
+									barColor = tok.Disabled.Icon
 								}
 								ui.Box(c).Size(sectionMarkWidth, height).Radius(barRadius).Shrink(0).Background(barColor).AccessHidden(true)
 							}
 
 							if n.Icon != nil {
-								iconColor := t.TextMuted
+								iconColor := tok.Text.Muted
 								switch {
 								case n.Danger:
-									iconColor = t.Danger
+									iconColor = tok.Action.DangerText
 								case selected:
-									iconColor = theme.EmphasisColor(c, t.Accent)
-									if !o.TreeGuides && !black {
-										iconColor = iconColor.Mix(t.Text, .35)
-									}
-									if o.NeutralSelection || black {
-										iconColor = t.Text
+									iconColor = tok.Selection.Mark
+									if o.NeutralSelection {
+										iconColor = tok.Text.Primary
 									}
 								case topSection || activeBranch || hovered:
-									iconColor = t.Text
+									iconColor = tok.Text.Primary
 								case branch || depth == 0:
-									iconColor = p.Secondary
+									iconColor = tok.Text.Secondary
 								}
 								if n.IconColor.A > 0 && !n.Danger {
 									iconColor = n.IconColor
 								}
 								if rowDisabled {
-									iconColor = iconColor.Alpha(.42)
+									iconColor = tok.Disabled.Icon
 								}
 								if n.IconBadge != nil {
 									bo := *n.IconBadge
@@ -396,10 +388,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 									bo.Decorative = true
 									bo.Disabled = bo.Disabled || rowDisabled
 									if bo.CutoutColor.A == 0 && !bo.NoCutout {
-										bo.CutoutColor = sidebarRowCutout(t, n.Fixed, selected, hovered)
-										if o.TreeGuides {
-											bo.CutoutColor = t.Background.Mix(connectedFill.Alpha(1), float32(connectedFill.A)/255)
-										}
+										bo.CutoutColor = theme.Composite(rowFill, tok.Surface.Canvas)
 									}
 									c.Key("icon-badge")
 									badge.BadgeBox(c, bo, func() {
@@ -414,57 +403,53 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 
 							fontSize := float32(theme.FontBody)
 							fontWeight := 400
-							textColor := t.TextMuted
+							textColor := tok.Text.Muted
 							if o.TreeGuides {
-								textColor = p.Secondary
+								textColor = tok.Text.Secondary
 							}
 							switch {
 							case topSection:
 								fontWeight = 600
-								textColor = t.Text
+								textColor = tok.Text.Primary
 								if n.Fixed {
-									textColor = p.Muted
+									textColor = tok.Text.Muted
 								}
 							case selected:
 								fontWeight = 500
-								textColor = theme.EmphasisColor(c, t.Accent)
-								if !o.TreeGuides && !black {
-									// Move the fill accent toward readable text ink on the tinted row.
-									textColor = textColor.Mix(t.Text, .42)
-								}
+								textColor = tok.Action.InlineText
 								if o.NeutralSelection || black {
-									textColor = t.Text
+									textColor = tok.Selection.Text
 								}
 							case branch:
 								fontWeight = 500
-								textColor = p.Secondary
+								textColor = tok.Text.Secondary
 								if n.Fixed {
-									textColor = p.Muted
+									textColor = tok.Text.Muted
 								} else if activeBranch || hovered {
-									textColor = t.Text
+									textColor = tok.Text.Primary
 								}
 							case depth == 0:
-								textColor = p.Secondary
+								textColor = tok.Text.Secondary
 								if hovered {
-									textColor = t.Text
+									textColor = tok.Text.Primary
 								}
 							default:
 								if hovered {
-									textColor = t.Text
+									textColor = tok.Text.Primary
 								}
 							}
 							if o.TreeGuides && branch && depth == 0 {
 								fontSize, fontWeight = 15, 600
-								textColor = t.Text
+								textColor = tok.Text.Primary
 							}
 							if o.TreeGuides && hovered && !selected {
-								textColor = t.Text
+								textColor = tok.Text.Primary
 							}
 							if n.Danger {
-								textColor = t.Danger
+								textColor = tok.Action.DangerText
 							}
 							if rowDisabled {
-								textColor = textColor.Alpha(.42)
+								textColor = tok.Disabled.Text
 							}
 							if command {
 								fontSize = theme.FontCaption
@@ -501,28 +486,27 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								badge.Badge(c, bo)
 							}
 							if n.Badge != "" {
-								badgeColor := t.TextMuted
+								badgeColor := tok.Text.Muted
 								if selected {
-									badgeColor = p.Secondary
+									badgeColor = tok.Text.Secondary
 								}
 								if rowDisabled {
-									badgeColor = badgeColor.Alpha(.42)
+									badgeColor = tok.Disabled.Text
 								}
 								ui.Text(c, n.Badge).FontSize(11.5).FontFeatures("tnum").TextColor(badgeColor).Shrink(0).AccessHidden(true)
 							}
 							if n.Status != "" {
-								statusText := theme.EmphasisColor(c, t.Accent).Mix(t.Text, .25)
-								statusBg := t.Accent.Alpha(.12)
+								statusText, statusBg := tok.Accent.Blue.Text, tok.Accent.Blue.Surface
 								if black {
-									statusText = p.Secondary
-									statusBg = t.Background
+									statusText = tok.Text.Secondary
+									statusBg = tok.Surface.Canvas
 								}
 								if rowDisabled {
-									statusText = statusText.Alpha(.42)
+									statusText = tok.Disabled.Text
 								}
 								chip := ui.Box(c).Height(18).Padding(0, 6).Radius(4).Shrink(0).Center().Background(statusBg).AccessHidden(true)
 								if black {
-									chip.Border(1, t.Border.Alpha(.75))
+									chip.Border(1, tok.Border.Subtle)
 								}
 								chip.Children(func() {
 									ui.Text(c, n.Status).FontSize(11).FontWeight(500).TextColor(statusText).SingleLine().AccessHidden(true)
@@ -541,12 +525,12 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								if c.Direction() == ui.RightToLeft {
 									angle = -angle
 								}
-								chevronColor := t.TextMuted
+								chevronColor := tok.Text.Muted
 								if topSection || hovered || row.FocusVisible() {
-									chevronColor = p.Secondary
+									chevronColor = tok.Text.Secondary
 								}
 								if rowDisabled {
-									chevronColor = chevronColor.Alpha(.42)
+									chevronColor = tok.Disabled.Icon
 								}
 								if selectable {
 									c.Key("disclosure")
@@ -608,7 +592,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 				}
 				build(nodes, 0, 0, o.Disabled, -1)
 				if o.TreeGuides {
-					drawTreeGuides(c, tree.Root, guideRows)
+					drawTreeGuides(c, tree.Root, guideRows, tok)
 				}
 
 				if lastFocused != nil {
@@ -685,38 +669,52 @@ const sidebarRowGap = 8
 // StyleNavigationRow gives sidebar destinations and tree rows a shared 34-DIP
 // full-width hit/hover/selection geometry. Apply before adding row content.
 func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element {
-	return styleNavigationRow(c, row, 16*float32(depth), selected, false)
-}
-
-func styleNavigationRow(c *ui.Context, row ui.Element, indent float32, selected, hasChapterMark bool) ui.Element {
-	t := c.Theme()
-	interactive := !row.IsDisabled()
-	row.FillWidth().MinWidth(0).Height(34).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + indent).Gap(sidebarRowGap).Radius(t.Radius).Selected(selected)
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		row.Background(ui.Transparent)
-		if selected {
-			row.TextColor(t.Text)
-		}
-		styleBlackNavigationRow(c, row, t.Radius, indent, interactive, selected && !hasChapterMark)
-		return row
-	}
-	if selected {
-		fill := t.Accent.Alpha(.11)
-		if interactive && row.Hovered() {
-			fill = t.Accent.Alpha(.15)
-		}
-		row.Background(fill).TextColor(theme.EmphasisColor(c, t.Accent))
-	} else if interactive && row.Hovered() {
-		row.Background(t.SurfaceHover.Alpha(.72))
-	}
-	if row.FocusVisible() {
-		row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.Focus, t.Radius, 1) })
-	}
+	styleNavigationRow(c, row, 16*float32(depth), selected, false, theme.TokensFor(c.Theme()))
 	return row
 }
 
-func styleBlackNavigationRow(c *ui.Context, row ui.Element, radius, indent float32, interactive, selected bool) {
-	t := c.Theme()
+func styleNavigationRow(c *ui.Context, row ui.Element, indent float32, selected, hasChapterMark bool, tok theme.Tokens) ui.Color {
+	radius := c.Theme().Radius
+	interactive := !row.IsDisabled()
+	row.FillWidth().MinWidth(0).Height(34).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + indent).Gap(sidebarRowGap).Radius(radius).Selected(selected)
+	fill := navigationRowFill(tok, selected, interactive && row.Hovered(), interactive && row.Pressed())
+	row.Background(fill)
+	if selected {
+		row.TextColor(tok.Selection.Text)
+	}
+	if tok.Mode == theme.AppearanceBlack {
+		styleBlackNavigationRow(c, row, tok, radius, indent, interactive, selected && !hasChapterMark)
+	} else if row.FocusVisible() {
+		paintNavigationFocus(row, tok, radius)
+	}
+	return fill
+}
+
+func navigationRowFill(tok theme.Tokens, selected, hovered, pressed bool) ui.Color {
+	switch {
+	case tok.Mode == theme.AppearanceBlack:
+		return tok.Surface.Canvas
+	case selected && pressed:
+		return tok.Selection.SurfacePressed
+	case selected && hovered:
+		return tok.Selection.SurfaceHover
+	case selected:
+		return tok.Selection.Surface
+	case pressed:
+		return tok.Surface.Pressed
+	case hovered:
+		return tok.Surface.Hover
+	default:
+		return ui.Transparent
+	}
+}
+
+func paintNavigationFocus(row ui.Element, tok theme.Tokens, radius float32) {
+	ring := tok.Focus
+	row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, ring.Ring, radius, ring.Width) })
+}
+
+func styleBlackNavigationRow(c *ui.Context, row ui.Element, tok theme.Tokens, radius, indent float32, interactive, selected bool) {
 	if selected {
 		rtl := c.Direction() == ui.RightToLeft
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -724,30 +722,20 @@ func styleBlackNavigationRow(c *ui.Context, row ui.Element, radius, indent float
 			if rtl {
 				x = r.X + r.W - 5 - indent
 			}
-			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 2, H: 14}, t.Text, 0)
+			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 2, H: 14}, tok.Selection.Mark, 0)
 		})
 	}
 	var edge ui.Color
 	switch {
-	case row.FocusVisible() || (interactive && row.Pressed()):
-		edge = t.Text
+	case row.FocusVisible():
+		paintNavigationFocus(row, tok, radius)
+		return
+	case interactive && row.Pressed():
+		edge = tok.Selection.Border
 	case interactive && row.Hovered():
-		edge = t.TextMuted
+		edge = tok.Border.Strong
 	default:
 		return
 	}
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
-}
-
-func sidebarRowCutout(t *ui.Theme, fixed, selected, hovered bool) ui.Color {
-	switch {
-	case theme.ModeOf(t) == theme.AppearanceBlack:
-		return t.Background
-	case selected:
-		return t.Background.Mix(t.Accent, .11)
-	case hovered && !fixed:
-		return t.Background.Mix(t.SurfaceHover, .72)
-	default:
-		return t.Background
-	}
 }

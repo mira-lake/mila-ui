@@ -58,7 +58,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 		}
 	}
 	t := c.Theme()
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := theme.TokensFor(t)
 	quiet := *t
 	quiet.Accent, quiet.AccentText = ui.Transparent, t.Text
 	quiet.InactiveAccent = ui.Transparent
@@ -76,15 +76,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 	state.native.Label = func(i int) string { return items[i].Title }
 	root := ui.Column(c).FillWidth().MinWidth(0).Disabled(o.Disabled)
 	if o.Bordered && !o.Flush {
-		switch {
-		case black:
-			root.Background(t.Background).Border(1, theme.FloatingBorderColor(t))
-		case t.Dark:
-			root.Background(t.Surface.Mix(t.Background, .35)).Border(1, t.Border.Alpha(.58))
-		default:
-			root.Background(theme.OverlaySurfaceColor(t).Mix(t.Background, .28)).Border(1, t.Border.Alpha(.65))
-		}
-		root.Radius(8).Padding(4)
+		tok.ApplyPanel(root).Padding(4)
 	}
 	root.Children(func() {
 		if state.revealIssued {
@@ -97,7 +89,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			if o.Flush {
 				padX = 0
 			}
-			ui.Text(c, o.EmptyMessage).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(8, padX)
+			ui.Text(c, o.EmptyMessage).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus).Padding(8, padX)
 		} else {
 			c.Key("items")
 			// Themed scopes also cover rows built later during native layout.
@@ -164,16 +156,12 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				description = ""
 			}
 			if o.Bordered && !o.Flush && count > 0 {
-				sepEdge := t.Border.Alpha(.42)
-				if black {
-					sepEdge = t.Border.Alpha(.55)
-				}
-				ui.Box(c.Key("expansion-sep")).FillWidth().Height(1).Margin(3, 4, 2, 4).Background(sepEdge).AccessHidden(true)
+				ui.Box(c.Key("expansion-sep")).FillWidth().Height(1).Margin(3, 4, 2, 4).Background(tok.Border.Hairline).AccessHidden(true)
 			}
 			c.Key("expansion")
 			control := ui.ButtonBase(c).Label(label).Description(description).Height(26).AlignSelf(ui.Start).MinWidth(0).MaxWidthPercent(100).Shrink(0).
 				Padding(0, 8, 0, 6).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(t.Radius).FocusRingOffset(0).
-				TextColor(t.TextMuted).Expanded(o.Expanded).Disabled(o.OnExpandedChange == nil).OnClick(func() {
+				TextColor(tok.Text.Muted).Expanded(o.Expanded).Disabled(o.OnExpandedChange == nil).OnClick(func() {
 				if o.OnExpandedChange != nil {
 					o.OnExpandedChange(!o.Expanded)
 				}
@@ -184,25 +172,12 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			if o.Flush {
 				control.Padding(0, 6, 0, 0)
 			}
+			tok.ConfigureFocusRing(control, false).FocusRingOffset(0)
 			if !control.IsDisabled() {
-				hovered, pressed, focused := control.Hovered(), control.Pressed(), control.FocusVisible()
-				if black {
-					if pressed || focused {
-						edge, radius := t.Text, t.Radius
-						control.TextColor(t.Text).DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
-					} else if hovered {
-						edge, radius := t.TextMuted, t.Radius
-						control.TextColor(t.Text).DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
-					}
-				} else {
-					if pressed {
-						control.Background(t.SurfacePressed)
-					} else if hovered {
-						control.Background(t.SurfaceHover.Alpha(.75))
-					}
-					if hovered || focused {
-						control.TextColor(t.Text)
-					}
+				hovered, pressed := control.Hovered(), control.Pressed()
+				tok.ApplyInteractive(control, false, hovered, pressed).Border(0, ui.Transparent).Radius(t.Radius)
+				if hovered || pressed || control.FocusVisible() {
+					control.TextColor(tok.Text.Primary)
 				}
 			}
 			control.Children(func() {

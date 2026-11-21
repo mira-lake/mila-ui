@@ -215,7 +215,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions
 					}
 					shown = true
 					if group.Label != "" {
-						ui.Text(c, group.Label).Padding(8, 10, 6).FontSize(theme.FontCaption).FontWeight(400).TextColor(c.Theme().TextMuted)
+						ui.Text(c, group.Label).Padding(8, 10, 6).FontSize(theme.FontCaption).FontWeight(400).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 					}
 					for _, entry := range group.Items {
 						c.Key(entry.ID)
@@ -419,7 +419,7 @@ func menuHeader(c *ui.Context, title, detail string, icon *ui.SVG) {
 				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
 			}
 			if detail != "" {
-				ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
+				ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).LineHeight(1.5)
 			}
 		})
 	})
@@ -427,7 +427,7 @@ func menuHeader(c *ui.Context, title, detail string, icon *ui.SVG) {
 }
 
 func menuSeparator(c *ui.Context) {
-	ui.Box(c).Height(1).Margin(6, 4).Background(c.Theme().Border.Alpha(.55)).Role(ui.RoleSeparator)
+	ui.Box(c).Height(1).Margin(6, 4).Background(theme.TokensFor(c.Theme()).Border.Hairline).Role(ui.RoleSeparator)
 }
 
 func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {

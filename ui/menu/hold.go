@@ -17,17 +17,19 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem) bool {
 	item.KeepOpen().Description(hint)
 	fired := hold.Input(c, item, panel, item.Highlighted() && panel.Focused(), a.HoldDuration)
 	if start := hold.Start(item); !start.IsZero() {
-		t := c.Theme()
-		color := t.Focus.Alpha(.22)
+		tok := theme.TokensFor(c.Theme())
+		color := tok.Focus.Halo
 		switch {
-		case theme.ModeOf(t) == theme.AppearanceBlack:
-			color = t.TextMuted.Alpha(.24)
+		case tok.Mode == theme.AppearanceBlack:
+			color = tok.Border.Hairline
 		case a.Highlight != nil:
-			color = a.Highlight.Text.Alpha(.24)
+			color = theme.ToneFromSeed(a.Highlight.Text, tok.Mode, tok.HighContrast).SurfacePressed
 		case a.Danger:
-			color = theme.Colors(t.Dark).OnDestructive.Alpha(.24)
+			// The highlighted row uses a solid danger fill. Its progress
+			// needs the matching solid state to stay visible under the label.
+			color = tok.Status.Danger.FillPressed
 		}
-		hold.Fill(item, start, a.HoldDuration, t.Radius, color)
+		hold.Fill(item, start, a.HoldDuration, c.Theme().Radius, color)
 	}
 	return fired
 }

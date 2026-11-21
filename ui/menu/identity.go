@@ -34,33 +34,34 @@ func menuAvatar(c *ui.Context, avatar badge.PresenceAvatarOptions, size float32,
 }
 
 func menuIdentityContent(c *ui.Context, identity MenuIdentity, size float32) {
+	tok := theme.TokensFor(c.Theme())
 	avatar := identity.Avatar
 	if avatar.Name == "" {
 		avatar.Name = identity.Name
 	}
-	menuAvatar(c, avatar, size, false, theme.OverlaySurfaceColor(c.Theme()))
+	menuAvatar(c, avatar, size, false, tok.Surface.Overlay)
 	ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 		ui.Text(c, identity.Name).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
 		if identity.Detail != "" {
-			ui.Text(c, identity.Detail).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)
+			ui.Text(c, identity.Detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
 		}
 	})
 }
 
 func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdentity, o MenuOptions, open bool) {
-	t := c.Theme()
+	tok := theme.TokensFor(c.Theme())
 	face := o.Trigger.Style
 	face.Variant, face.IconOnly = button.Neutral, false
 	button.StyleButton(c, trigger, face).Label(o.Label).Description(identity.Name+" · "+identity.Detail).
 		Height(56).MaxWidth(280).MinWidth(0).Padding(8, 10).Gap(10).Radius(theme.RadiusPanel)
 	if open && !trigger.IsDisabled() {
-		trigger.Background(t.SurfaceHover)
+		trigger.Background(tok.Surface.Hover)
 	}
 	styleBlackMenuTrigger(c, trigger, face.Variant, open)
 	trigger.Children(func() {
 		menuIdentityContent(c, identity, 32)
 		chevron := icons.ChevronsUpDown()
-		ui.Icon(c, chevron).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+		ui.Icon(c, chevron).Size(14, 14).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
 	})
 }
 
@@ -68,19 +69,20 @@ func menuFooter(c *ui.Context, parts ui.MenuParts, actions []MenuFooterAction, i
 	if len(actions) == 0 {
 		return
 	}
+	tok := theme.TokensFor(c.Theme())
 	menuSeparator(c)
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(4).Gap(8).Children(func() {
 		for _, action := range actions {
 			c.Key(action.ID)
 			item := parts.Item().Label(action.Label).Disabled(action.Disabled || invoke == nil)
 			StyleMenuItem(c, item).Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
-				Border(1, c.Theme().Border.Alpha(.65)).FontSize(theme.FontCaption).FontWeight(500)
+				Border(1, tok.Border.Control).FontSize(theme.FontCaption).FontWeight(500)
 			item.Children(func() {
 				if action.Icon != nil {
 					highlighted := item.Highlighted() && !item.IsDisabled()
-					ink := c.Theme().TextMuted
+					ink := tok.Text.Muted
 					if highlighted {
-						ink = c.Theme().Text
+						ink = tok.Text.Primary
 					}
 					menuGlyph(c, action.Icon, 14, ink, highlighted)
 				}

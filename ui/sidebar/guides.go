@@ -52,32 +52,31 @@ func (h *guideHandles) Close() error {
 	return nil
 }
 
-func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive bool) ui.Color {
-	t := c.Theme()
+func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive bool, tok theme.Tokens) ui.Color {
 	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
 		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(connectedRowGap).Radius(6).Background(ui.Transparent)
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		styleBlackNavigationRow(c, row, 6, 0, interactive, false)
-		return ui.Transparent
+	if tok.Mode == theme.AppearanceBlack {
+		row.Background(tok.Surface.Canvas)
+		styleBlackNavigationRow(c, row, tok, 6, 0, interactive, false)
+		return tok.Surface.Canvas
 	}
 	fill := ui.Transparent
 	switch {
 	case interactive && row.Pressed():
-		fill = t.SurfacePressed.Alpha(.72)
+		fill = tok.Surface.Pressed
 	case interactive && row.Hovered():
-		fill = t.SurfaceHover.Alpha(.55)
+		fill = tok.Surface.Hover
 	}
 	if fill.A != 0 {
 		row.Draw(func(p *ui.Painter, r ui.Rect) { p.Fill(r, fill, 6) })
 	}
 	if row.FocusVisible() {
-		row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.Focus, 6, 1) })
+		paintNavigationFocus(row, tok, theme.RadiusControl)
 	}
 	return fill
 }
 
-func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow) {
-	t := c.Theme()
+func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, tok theme.Tokens) {
 	rtl := c.Direction() == ui.RightToLeft
 	root.DrawOver(func(p *ui.Painter, _ ui.Rect) {
 		for i := range rows {
@@ -108,16 +107,16 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow) {
 			vertical(xAt(i, -guideMarkerInset), y-6, y+6, 1.5, ink)
 		}
 
-		base := t.Text.Alpha(.18)
+		base := tok.Border.Hairline
 		for i, row := range rows {
 			if row.group {
-				ink := t.Text.Alpha(.28)
+				ink := tok.Border.Strong
 				if row.current {
-					ink = t.Text
+					ink = tok.Selection.Mark
 				}
 				marker(i, ink)
 			} else if row.marker > 0 {
-				marker(i, t.Text.Alpha(row.marker))
+				marker(i, theme.ScaleAlpha(tok.Selection.Mark, row.marker))
 			}
 			if len(row.children) == 0 {
 				continue
@@ -148,10 +147,10 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow) {
 			if stop < len(row.children) {
 				end += (center(row.children[stop]) - end) * (reach - float32(stop))
 			}
-			vertical(x, start, end, 1.5, t.Text)
+			vertical(x, start, end, 1.5, tok.Selection.Mark)
 			for _, child := range row.children[:stop] {
 				if ink := rows[child].elbow; ink > 0 {
-					horizontal(x, xAt(child, -guideMarkerInset), center(child), 1.5, t.Text.Alpha(ink))
+					horizontal(x, xAt(child, -guideMarkerInset), center(child), 1.5, theme.ScaleAlpha(tok.Selection.Mark, ink))
 				}
 			}
 		}

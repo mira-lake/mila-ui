@@ -232,6 +232,7 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 			s.ComponentsOnly = true
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			s.AdoptAppearance(a)
+			tok := theme.TokensForAppearance(a)
 			s.RestoreBrowserLocation("#components/Menu-01")
 			tt := ui.NewTester(s.View, 1440, 900)
 			tt.SetLocale("en")
@@ -255,7 +256,7 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 				}
 				if black {
 					if pointed {
-						want = a.Theme.TextMuted
+						want = tok.Border.Strong
 					}
 					edge := img.RGBAAt(int(b.X+b.W/2), int(math.Round(float64(b.Y))))
 					if edge != (color.RGBA{want.R, want.G, want.B, want.A}) {
