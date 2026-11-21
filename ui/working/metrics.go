@@ -258,6 +258,9 @@ func groupMetricDetails(metrics []Metric) []metricDetailGroup {
 }
 
 func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOptions, location string) {
+	if c.WindowHidden() || anchor.IsDisabled() || !anchor.InView() {
+		*open = false
+	}
 	basisOpen := ui.Local(anchor, "speed-open", func() bool { return false })
 	content := func() {
 		s := o.Snapshot
@@ -360,6 +363,7 @@ func (a workingFacePalette) mix(b workingFacePalette, t float32) workingFacePale
 
 type workingFaceTransition struct {
 	ready  bool
+	hidden bool
 	dark   bool
 	kind   workingFaceKind
 	from   workingFacePalette
@@ -462,7 +466,11 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 	clock := ui.Local(root, "working-wave-clock", func() workingBarClock { return workingBarClock{} })
 	root.Children(func() {
 		phase, running := o.presentation()
-		motion := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+		wasHidden := face.hidden
+		face.hidden = c.WindowHidden() || (face.ready && !root.InView())
+		settling := face.hidden || wasHidden
+		animate := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+		motion := !settling && animate
 		thinking := o.Execution == ExecutionThinking
 		wavePeriod := workingWavePeriod
 		if thinking {
@@ -533,9 +541,14 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			statusColor = theme.Text.Mix(secondary, .14).Mix(theme.Focus, .12)
 		}
 		c.Key("activity")
-		workingActivityInBar(c, WorkingActivityOptions{Variant: o.Activity, Active: running && o.AnimateActivity, ReduceMotion: o.ReduceMotion, OrbPhase: phase}, displayed.codexInk, clock, wavePeriod)
+		active := running && o.AnimateActivity
+		workingActivityInBar(c, WorkingActivityOptions{Variant: o.Activity, Active: active, ReduceMotion: o.ReduceMotion || (settling && !active), OrbPhase: phase}, displayed.codexInk, clock, wavePeriod)
 		c.Key("status")
-		workingStatusText(c, status, statusColor, running && o.AnimateActivity, thinking, motion && o.AnimateActivity && !o.Disconnected, len(o.Snapshot.Metrics) > 0, clock).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
+		statusMotion := animate && o.AnimateActivity && !o.Disconnected
+		animateStatus := statusMotion && (active || !settling)
+		transitionStatus := statusMotion && !settling
+		workingStatusText(c, status, statusColor, active, thinking, animateStatus, transitionStatus, len(o.Snapshot.Metrics) > 0, clock).
+			Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {
 			*open = false
 			if o.Trailing != nil {

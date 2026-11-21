@@ -144,9 +144,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				}
 				return text
 			}
-			if !o.Disabled {
-				activated = barSelect(c, area, state, xs, reading, o.Horizontal, o.OnActivate != nil)
-			}
+			activated = barSelect(c, area, state, xs, reading, o.Horizontal, o.OnActivate != nil)
 			selected := s.selected
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				if o.Horizontal {
@@ -335,13 +333,6 @@ func barTargetLabel(c *ui.Context, t BarChartTarget) string {
 	return i18n.Text(c, "barTarget", nil)
 }
 
-type barSelection struct {
-	owner        *BarChartState
-	pointerOwned bool
-	known        bool
-	x, y         float32
-}
-
 // Reuse native focus/commands and nearest-point lookup for either orientation,
 // remembering absolute pointer movement so layout changes do not
 // masquerade as mouse input after a keyboard choice.
@@ -350,13 +341,19 @@ func barSelect(c *ui.Context, area ui.Element, state *BarChartState, positions [
 	// Clickable native elements also take Space by default. A chart activates
 	// only through a pointer click or Enter, not button-style Space presses.
 	area.Shortcut(0, ui.KeySpace)
-	st := ui.Local(area, "bar.selection", func() barSelection { return barSelection{} })
-	if st.owner != state {
-		// Keep the native plot's focus and pointer position. Inspection
-		// ownership belongs to the model currently bound to that plot.
-		st.owner, st.pointerOwned = state, false
-	}
+	st := ui.Local(area, "bar.selection", func() plotPointer { return plotPointer{} })
 	s := &state.trend
+	st.bind(c, area, s)
+	x, y, over, moved := st.position(area)
+	_, _, held := area.PressedPointer()
+	interactive := plotInteractive(c, area)
+	allowPress := st.allowPress(held, interactive)
+	if !interactive {
+		if st.clear(s.SelectedID()) {
+			s.selected = -1
+		}
+		return ""
+	}
 	old := s.selected
 	keyboard := false
 	move := func(i int) {
@@ -388,32 +385,27 @@ func barSelect(c *ui.Context, area ui.Element, state *BarChartState, positions [
 		s.selected = -1
 		keyboard = true
 	}
-	x, y, over := area.PointerPosition()
 	bounds := area.LayoutBounds()
-	wx, wy := area.LocalToWindow(x, y)
 	position, extent := x, bounds.W
 	if horizontal {
 		position, extent = y, bounds.H
 	}
-	moved := !st.known || math.Abs(float64(wx-st.x)) > 1e-3 || math.Abs(float64(wy-st.y)) > 1e-3
 	pressed := area.Pressed() && area.PressedInside()
-	clicked := activatable && area.Clicked()
+	clicked := area.Clicked() && allowPress
 	pointer := -1
-	if over && extent > 0 && (moved || pressed || clicked) {
+	if allowPress && over && extent > 0 && (moved || pressed || clicked) {
 		pointer = chart.Nearest(positions, position/extent)
 	}
 	switch {
 	case keyboard:
-		st.pointerOwned = false
+		st.inspected = ""
 	case pointer >= 0 && (moved || pressed):
 		s.selected = pointer
-		st.pointerOwned = true
-	case !over && st.pointerOwned:
-		s.selected = -1
-		st.pointerOwned = false
-	}
-	if bounds.W > 0 && bounds.H > 0 {
-		st.known, st.x, st.y = true, wx, wy
+		st.inspect(s.SelectedID())
+	case !over:
+		if st.clear(s.SelectedID()) {
+			s.selected = -1
+		}
 	}
 	if s.selected >= 0 {
 		reading := describe(s.selected)
@@ -422,10 +414,13 @@ func barSelect(c *ui.Context, area ui.Element, state *BarChartState, positions [
 			c.Announce(reading)
 		}
 	}
+	if clicked {
+		st.commit(s.SelectedID())
+	}
 	if activatable && s.selected >= 0 && area.Shortcut(0, ui.KeyEnter) {
 		return s.SelectedID()
 	}
-	if clicked {
+	if activatable && clicked {
 		// A key can move inspection while the pointer is held. Activation
 		// still follows the category at the pointer when the click completes.
 		if pointer >= 0 {

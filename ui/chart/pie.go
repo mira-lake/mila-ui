@@ -83,10 +83,8 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		if o.Donut {
 			innerRatio = .63
 		}
-		announce := false
-		if !o.Disabled {
-			activated, announce = pieSelect(area, s, g, motion)
-		}
+		var announce bool
+		activated, announce = pieSelect(c, area, s, g, motion)
 		if highlight == "" {
 			highlight = s.inspected
 		}
@@ -241,18 +239,24 @@ func pieReading(c *ui.Context, s *PieChartState, g *pieChartGeometry, id string,
 	return ""
 }
 
-type pieInput struct {
-	hovering, keyboard bool
-	x, y               float32
-}
-
-func pieSelect(area ui.Element, s *PieChartState, g *pieChartGeometry, motion *pieChartPaint) (activated string, announce bool) {
+func pieSelect(c *ui.Context, area ui.Element, s *PieChartState, g *pieChartGeometry, motion *pieChartPaint) (activated string, announce bool) {
 	area.Focusable()
-	st := ui.Local(area, "pie-input", func() pieInput { return pieInput{} })
+	st := ui.Local(area, "pie-input", func() plotPointer { return plotPointer{} })
+	st.bind(c, area, s)
+	x, y, over, moved := st.position(area)
+	_, _, held := area.PressedPointer()
+	interactive := plotInteractive(c, area)
+	allowPress := st.allowPress(held, interactive)
+	if !interactive {
+		if st.clear(s.inspected) {
+			s.inspected = ""
+		}
+		return "", false
+	}
 	// MyGo otherwise turns Enter and Space into indistinguishable clicks.
 	enter := area.Shortcut(0, ui.KeyEnter)
 	area.Shortcut(0, ui.KeySpace)
-	clicked := area.Clicked()
+	clicked := area.Clicked() && allowPress
 	keyboard := enter
 	move := func(i int) {
 		s.inspected = g.visible[max(0, min(len(g.visible)-1, i))]
@@ -277,29 +281,27 @@ func pieSelect(area ui.Element, s *PieChartState, g *pieChartGeometry, motion *p
 			keyboard = true
 		}
 	}
-	if keyboard {
-		st.keyboard = true
+	switch {
+	case keyboard:
+		st.inspected = ""
 		if enter {
 			activated = s.inspected
 		}
-	}
-	x, y, over := area.PointerPosition()
-	wx, wy := area.LocalToWindow(x, y)
-	if over {
-		if !keyboard && (clicked || (!st.hovering && !st.keyboard) || wx != st.x || wy != st.y) {
-			id := motion.paintedSectorAt(x, y)
-			if !s.ItemVisible(id) {
-				id = ""
-			}
-			s.inspected = id
-			if clicked {
-				activated = id
-			}
-			st.keyboard = false
+	case allowPress && over && (clicked || moved):
+		id := motion.paintedSectorAt(x, y)
+		if !s.ItemVisible(id) {
+			id = ""
 		}
-	} else if st.hovering && !st.keyboard {
-		s.inspected = ""
+		s.inspected = id
+		st.inspect(id)
+		if clicked {
+			st.commit(id)
+			activated = id
+		}
+	case !over:
+		if st.clear(s.inspected) {
+			s.inspected = ""
+		}
 	}
-	st.hovering, st.x, st.y = over, wx, wy
 	return activated, announce
 }

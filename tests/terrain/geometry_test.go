@@ -121,6 +121,60 @@ func TestTerrainDragFollowsGrabOncePerInput(t *testing.T) {
 	}
 }
 
+func TestTerrainWindowHideCancelsOrbitAndActivation(t *testing.T) {
+	s := terrainFixture(t)
+	s.TopView = true
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{ReduceMotion: true, OnSelect: func(terrain.TerrainHour) { calls++ }})
+	}, 800, 600)
+	tt.Frame()
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("stage missing")
+	}
+	r := stage.Bounds
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	tt.SetWindowHidden(true)
+	tt.SetWindowHidden(false)
+	tt.Move(x+12, y+4)
+	tt.Release(x+12, y+4)
+	if !s.TopView || calls != 0 || s.Selected != "" {
+		t.Fatalf("stale grab survived window hide: top=%v, activations=%d, selected=%q", s.TopView, calls, s.Selected)
+	}
+	tt.Press(x, y)
+	tt.Move(x+20, y+10)
+	tt.Release(x+20, y+10)
+	if s.TopView {
+		t.Fatal("fresh press could not orbit")
+	}
+}
+
+func TestTerrainScaledPointerPicksPaintedHour(t *testing.T) {
+	s := terrainFixture(t)
+	s.TopView = true
+	var selected terrain.TerrainHour
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Scale(.5, .5).Children(func() {
+			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h }})
+		})
+	}, 800, 600)
+	tt.Frame()
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("stage missing")
+	}
+	r := stage.Bounds
+	fit := (r.W - 36) / 24
+	x, y := r.X+r.W/2-9.5*fit, r.Y+r.H/2
+	if want, _ := s.Hour(3, 2); want.ID == "" {
+		t.Fatal("fixture has no expected hour")
+	} else if tt.ClickAt(x, y); selected.ID != want.ID {
+		t.Fatalf("scaled stage clicked %q, want %q", selected.ID, want.ID)
+	}
+}
+
 func TestTerrainSceneCacheInvalidatesPresentationInputs(t *testing.T) {
 	s := terrainFixture(t)
 	reduced := false

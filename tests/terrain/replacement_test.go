@@ -94,3 +94,28 @@ func TestActivityTerrainSceneInvalidationMatchesFreshGeometry(t *testing.T) {
 		})
 	}
 }
+
+func TestActivityTerrainSameRevisionStateSwapUsesCurrentScene(t *testing.T) {
+	first := terrainFixture(t)
+	var second terrain.ActivityTerrainState
+	if err := second.Replace(first.Days, []terrain.TerrainHour{{ID: "only", Day: 3, Hour: 12, Value: 80}}); err != nil {
+		t.Fatal(err)
+	}
+	if first.Revision != second.Revision {
+		t.Fatal("fixture must have matching revisions")
+	}
+	bound := first
+	view := func(c *ui.Context) {
+		terrain.ActivityTerrain(c, bound, terrain.ActivityTerrainOptions{ReduceMotion: true})
+	}
+	tt := ui.NewTester(view, 760, 580)
+	tt.Frame()
+	before := bytes.Clone(tt.Image().Pix)
+	bound = &second
+	tt.Frame()
+	fresh := ui.NewTester(view, 760, 580)
+	fresh.Frame()
+	if bytes.Equal(before, tt.Image().Pix) || !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
+		t.Fatal("terrain reused scene heights from the previously bound snapshot")
+	}
+}

@@ -132,6 +132,66 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 	}
 }
 
+func TestWorkingDetailsCloseWhenWindowHides(t *testing.T) {
+	for _, round := range []bool{false, true} {
+		ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
+		o := working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{
+			Ref: ref, Terminal: true, Metrics: []working.Metric{{ID: "total", Label: "Detail reading", Value: "999", Known: true}},
+		}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			if round {
+				working.RoundMetrics(c, o)
+			} else {
+				working.WorkingBar(c, working.WorkingBarOptions{Visible: true, ReduceMotion: true, MetricsOptions: o})
+			}
+		}, 390, 350)
+		if err := tt.Click("详情"); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.HasText("第 4 轮") {
+			t.Fatal("test did not open Details")
+		}
+		tt.SetWindowHidden(true)
+		tt.SetWindowHidden(false)
+		if tt.HasText("第 4 轮") {
+			t.Errorf("Details reopened on window show (terminal round = %v)", round)
+		}
+		if err := tt.Click("详情"); err != nil || !tt.HasText("第 4 轮") {
+			t.Errorf("Details did not reopen on request (terminal round = %v): %v", round, err)
+		}
+	}
+}
+
+func TestWorkingBarHiddenRouteSkipsFaceTransition(t *testing.T) {
+	for _, hiddenByWindow := range []bool{false, true} {
+		hidden, builds := false, 0
+		o := working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			ui.Column(c).Hidden(hidden).Children(func() { working.WorkingBar(c, o) })
+		}, 240, 100)
+		if hiddenByWindow {
+			tt.SetWindowHidden(true)
+		} else {
+			hidden = true
+			tt.Frame()
+		}
+		o.Execution = working.ExecutionFailed
+		tt.Frame()
+		if hiddenByWindow {
+			tt.SetWindowHidden(false)
+		} else {
+			hidden = false
+			tt.Frame()
+		}
+		before := builds
+		tt.Advance(32 * time.Millisecond)
+		if tt.FramePending() || builds != before {
+			t.Errorf("offscreen stage transition continued after show (window hidden = %v, builds = %d → %d, pending = %v)", hiddenByWindow, before, builds, tt.FramePending())
+		}
+	}
+}
+
 func encodeSubImage(t *testing.T, img image.Image, r ui.Rect) []byte {
 	t.Helper()
 	bounds := image.Rect(int(r.X), int(r.Y), int(math.Ceil(float64(r.X+r.W))), int(math.Ceil(float64(r.Y+r.H))))

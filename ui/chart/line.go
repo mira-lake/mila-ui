@@ -115,28 +115,8 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 				}
 				return s.lineReading(c, i, format, o.Unit)
 			}
-			clicked := false
-			if !o.Disabled {
-				showKeys = area.FocusVisible()
-				if areaGeometry == nil {
-					clicked = area.Clicked()
-					// A fast click can put both edges in one build. Use
-					// the press record even after Pressed becomes false.
-					if clicked && area.PressedInside() {
-						width := area.LayoutBounds().W
-						if x, _, over := area.PointerPosition(); over && width > 0 {
-							s.selected = chart.Nearest(xs, x/width)
-						}
-					}
-				}
-				areaSelect(c, area, &s.selected, xs, describe)
-			} else if s.selected >= 0 && s.selected < len(xs) {
-				area.Value(describe(s.selected))
-			}
-			if o.OnActivate != nil && !o.Disabled && s.SelectedID() != "" &&
-				(clicked || (areaGeometry != nil && area.Clicked()) || area.Shortcut(0, ui.KeyEnter)) {
-				activated = s.SelectedID()
-			}
+			activated = areaSelect(c, area, s, xs, describe, areaGeometry == nil, o.OnActivate != nil)
+			showKeys = !area.IsDisabled() && area.FocusVisible()
 			paint := ui.Local(area, "mila.line.paint", func() lineChartPaint { return lineChartPaint{} })
 			reduced := o.ReduceMotion || c.Preferences().ReduceMotion || (areaOptions == nil && !hasMarks)
 			paint.prepare(c.Now(), s, xs, y, reduced, areaGeometry)

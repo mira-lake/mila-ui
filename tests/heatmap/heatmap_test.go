@@ -641,3 +641,32 @@ func TestActivityHeatmapInstancesAndHiddenActiveWave(t *testing.T) {
 		t.Fatal("remount changed host selection")
 	}
 }
+
+func TestActivityHeatmapWindowHideDismissesKeyboardReadout(t *testing.T) {
+	var state heatmap.ActivityHeatmapState
+	if err := state.Replace("2024-02-29", "2024-03-10", nil); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		heatmap.ActivityHeatmap(c, &state, heatmap.ActivityHeatmapOptions{ReduceMotion: true})
+	}, 390, 250)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	const day = "2024-03-10 · 0"
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, day); !ok || state.Selected != "2024-03-10" {
+		t.Fatal("test did not open the keyboard readout")
+	}
+	tt.SetWindowHidden(true)
+	tt.SetWindowHidden(false)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, day); ok {
+		t.Fatal("window show reopened the previous tooltip")
+	}
+	if state.Selected != "2024-03-10" {
+		t.Fatal("hiding the readout changed the host's selected date")
+	}
+	tt.Key(0, ui.KeyUp)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, "2024-03-09 · 0"); !ok {
+		t.Fatal("keyboard browsing did not regain the readout")
+	}
+}

@@ -29,6 +29,7 @@ type ActivityTerrainOptions struct {
 }
 
 type terrainMotion struct {
+	owner                  *ActivityTerrainState
 	Revision               uint64
 	Started                time.Time
 	from, To               [168]float32
@@ -36,14 +37,20 @@ type terrainMotion struct {
 	Target, Camera         terrainCamera
 	Highlight, Fly         int
 	view                   int
-	lastTop, initialized   bool
+	lastTop                bool
 	Sized                  bool
 	pressing, keyboard     bool
 	Dragging, flingHandled bool
+	ignoreClick            bool
 	dragX, dragY           float32
 	dragTravel             float32
 	pointerX, pointerY     float32
 	pointerKnown           bool
+}
+
+func (m *terrainMotion) cancelDrag() {
+	m.Dragging, m.pressing, m.flingHandled, m.ignoreClick = false, false, true, true
+	m.dragX, m.dragY, m.dragTravel = 0, 0, 0
 }
 
 func terrainDefaultCamera(narrow bool) terrainCamera {
@@ -135,21 +142,36 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 	m := ui.Local(root, "activity-terrain", func() terrainMotion {
 		return terrainMotion{Highlight: -1, Fly: -1, render: terrainSceneCache{Faces: make([]terrainFace, 0, 504)}}
 	})
-	narrow := root.Bounds().W > 0 && root.Bounds().W < 560
+	width := root.LayoutBounds().W
+	narrow := width > 0 && width < 560
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	unavailable := o.Disabled || o.Loading || o.Error != "" || s.Revision == 0
-	if !m.initialized {
+	windowHidden := c.WindowHidden()
+	unavailable := windowHidden || root.IsDisabled() || o.Loading || o.Error != "" || s.Revision == 0
+	ownerChanged := m.owner != s
+	if ownerChanged {
+		m.owner = s
+		m.render.valid = false
+		m.cancelDrag()
+		m.keyboard, m.pointerKnown = false, false
 		m.setView(s.TopView, narrow)
-		m.Camera, m.initialized = m.Target, true
+		m.Camera = m.Target
 		// Commit container measurements before a person can act on a layout
 		// whose plot/summary arrangement still uses zero initial bounds.
-		c.AnimationFrame()
+		if !windowHidden {
+			c.AnimationFrame()
+		}
 	}
 	if s.TopView != m.lastTop {
 		m.setView(s.TopView, narrow)
 	}
-	if m.Revision != s.Revision {
+	if ownerChanged || m.Revision != s.Revision {
+		if m.Dragging || m.pressing {
+			m.cancelDrag()
+		}
 		m.from = m.heights(c.Now(), reduced)
+		if ownerChanged {
+			m.from = [168]float32{}
+		}
 		for i := range m.To {
 			m.To[i] = .045
 			if s.known[i] && s.summary.Peak.Value > 0 {
@@ -159,12 +181,12 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 		m.Started, m.Revision = c.Now(), s.Revision
 		m.Fly = -1
 		m.Target.X, m.Target.Y, m.Target.Z, m.Target.Zoom = 0, 0, 0, 1
-		if s.Selected == "" {
-			m.Highlight = -1
-		} else {
+		m.Highlight = -1
+		if s.Selected != "" {
 			for i, hour := range s.Hours {
 				if s.known[i] && hour.ID == s.Selected {
 					m.Highlight = i
+					break
 				}
 			}
 		}
@@ -215,7 +237,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 			ui.Text(c, i18n.Text(c, "terrainEmpty", nil)).FontSize(theme.FontBody).TextColor(t.TextMuted).Padding(theme.SpaceSection, 0)
 			return
 		}
-		wide := o.ShowSummary && root.Bounds().W >= 880
+		wide := o.ShowSummary && width >= 880
 		body := ui.Row(c).FillWidth().MinWidth(0).Gap(24).AlignItems(ui.Stretch)
 		if !wide {
 			body.Column()
@@ -226,7 +248,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 				plot.FillWidth()
 			}
 			plot.Children(func() {
-				terrainStage(c, s, o, m, narrow, reduced, unavailable)
+				terrainStage(c, s, o, m, narrow, reduced, unavailable, ownerChanged)
 				ui.Row(c).FillWidth().Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.Text(c, "terrainLess", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 					accent := o.Color
@@ -252,7 +274,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 	return root
 }
 
-func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, narrow, reduced, unavailable bool) {
+func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, narrow, reduced, unavailable, ownerChanged bool) {
 	t := c.Theme()
 	height := o.Height
 	if height <= 0 || math.IsNaN(float64(height)) || math.IsInf(float64(height), 0) {
@@ -262,14 +284,21 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		}
 	}
 	stage := ui.ButtonBase(c).FillWidth().MinWidth(0).Height(height).Padding(0).Radius(t.Radius).Role(ui.RoleGroup).Label(i18n.Text(c, "terrainStage", nil)).Description(i18n.Text(c, "terrainKeys", nil)).Disabled(unavailable).Clip()
-	if stage.Bounds().W > 0 && !m.Sized {
+	bounds := stage.LayoutBounds()
+	if bounds.W > 0 && !m.Sized {
 		m.setView(s.TopView, narrow)
 		m.Sized = true
 	}
+	inView := stage.InView()
+	acceptInput := !unavailable && inView
+	if !acceptInput || stage.PressCanceled() {
+		m.cancelDrag()
+	}
 	_, _, pressing := stage.Dragged()
+	pressing = pressing && !m.ignoreClick
 	if vx, vy, ended := stage.DragEnded(); ended && !m.flingHandled {
 		m.flingHandled = true
-		if !reduced && !unavailable {
+		if !reduced && acceptInput {
 			m.Target.Yaw -= max(-.3, min(.3, vx*.0003))
 			m.Target.Pitch = max(.3, min(math.Pi/2, m.Target.Pitch+max(-.16, min(.16, vy*.0002))))
 		}
@@ -283,7 +312,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		var current float32
 		// A plain press must keep the moving camera on its spring so picking
 		// still sees the displayed terrain. Apply drag deltas directly.
-		if reduced || (pressing && m.dragTravel > 0) || !stage.InView() || c.WindowHidden() {
+		if reduced || ownerChanged || (pressing && m.dragTravel > 0) || !acceptInput {
 			current = stage.Jump(key, value)
 		} else {
 			current = stage.Spring(key, value, ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: .08, Precision: .0005})
@@ -304,9 +333,13 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		}
 	}
 	stage.HandleInput(func(ev ui.InputEvent) bool {
+		if !acceptInput {
+			return false
+		}
 		switch {
 		case ev.Kind == ui.InputPointerDown && ev.Button == 0:
 			m.Dragging, m.flingHandled, m.dragTravel = true, false, 0
+			m.ignoreClick = false
 			m.dragX, m.dragY = ev.X, ev.Y
 		case ev.Kind == ui.InputPointerMove && ev.Button == 0 && m.Dragging:
 			// Apply each input delta once, independent of repeated build passes.
@@ -319,7 +352,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		case ev.Kind == ui.InputPointerUp && ev.Button == 0:
 			m.Dragging = false
 			if ev.Canceled {
-				m.flingHandled = true
+				m.cancelDrag()
 			}
 		case ev.Kind == ui.InputZoom && ev.Scale > 0 && !math.IsInf(float64(ev.Scale), 0):
 			m.Target.Zoom = max(.7, min(3, m.Target.Zoom*ev.Scale))
@@ -335,27 +368,26 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 			m.keyboard = true
 		}
 	})
-	width := stage.Bounds().W
+	width := bounds.W
 	if width <= 0 {
 		width = 640
 	}
 	scene := m.scene(width, height, c.Now(), reduced)
 
 	x, y, over := stage.PointerPosition()
-	bounds := stage.Bounds()
-	wx, wy := x+bounds.X, y+bounds.Y
+	wx, wy := stage.LocalToWindow(x, y)
 	if m.pointerKnown && (wx != m.pointerX || wy != m.pointerY) {
 		m.keyboard = false
 	}
 	m.pointerX, m.pointerY, m.pointerKnown = wx, wy, true
-	if !m.keyboard && !pressing && !unavailable {
+	if !m.keyboard && !pressing && acceptInput {
 		m.Highlight = -1
 		if over {
 			m.Highlight = terraincore.Pick(scene.Faces, x, y)
 		}
 	}
 	stage.OnClick(func() {
-		if m.dragTravel <= 4 {
+		if acceptInput && !m.ignoreClick && m.dragTravel <= 4 {
 			m.keyboard = false
 			m.activate(s, terraincore.Pick(scene.Faces, x, y), o)
 		}
@@ -416,13 +448,13 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	stage.OnShortcut(ui.Shift, ui.KeyEqual, func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
 	stage.OnShortcut(0, ui.KeyMinus, func() { m.Target.Zoom = max(.7, m.Target.Zoom/1.2) })
 	focused := stage.Focused()
-	annotations := layoutTerrainAnnotations(c, s, o, scene, m.annotationCell(unavailable))
+	annotations := layoutTerrainAnnotations(c, s, o, scene, m.annotationCell(!acceptInput))
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Clip(r, t.Radius, func() { paintTerrain(p, r, s, o, m, annotations, reduced, unavailable) })
 	})
 	// A native readout needs fresh layout while its cap is rising. Without a
 	// readout the wave remains paint-only; hidden/unfocused stages ask for none.
-	if stage.InView() && (over || focused) && !reduced && !c.WindowHidden() && c.Now().Sub(m.Started) < 800*time.Millisecond {
+	if acceptInput && (over || focused) && !reduced && c.Now().Sub(m.Started) < 800*time.Millisecond {
 		c.AnimationFrame()
 	}
 	stage.Children(func() {

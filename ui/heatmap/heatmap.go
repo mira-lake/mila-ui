@@ -52,6 +52,7 @@ type heatmapMotion struct {
 	scroll             ui.ScrollState
 	lastReadout        string
 	keyboardReadout    bool
+	readoutBlocked     bool
 	pointerKnown       bool
 	pointerX, pointerY float32
 }
@@ -143,25 +144,38 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	radius := min(float32(4), cellSize*2/9)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Label(o.Label).Role(ui.RoleGroup).Busy(o.Loading)
 	motion := ui.Local(root, "activity-heatmap", func() heatmapMotion { return heatmapMotion{} })
+	disabled := root.IsDisabled() || o.Disabled || o.Loading || o.Error != ""
+	windowHidden := c.WindowHidden()
+	readoutAvailable := !windowHidden && !disabled && root.InView()
+	if !readoutAvailable && motion.pointerKnown {
+		motion.readoutBlocked = true
+		motion.keyboardReadout = false
+	}
 	// Native input observation leaves focus-group keys and button activation intact.
 	// Compare window positions so keyboard-driven scrolling is not a mouse move.
 	x, y, _ := root.PointerPosition()
-	bounds := root.Bounds()
-	x, y = x+bounds.X, y+bounds.Y
-	if motion.pointerKnown && (x != motion.pointerX || y != motion.pointerY) {
+	x, y = root.LocalToWindow(x, y)
+	if readoutAvailable && motion.pointerKnown && (math.Abs(float64(x-motion.pointerX)) > 1e-3 || math.Abs(float64(y-motion.pointerY)) > 1e-3) {
 		motion.keyboardReadout = false
+		motion.readoutBlocked = false
 	}
-	motion.pointerX, motion.pointerY, motion.pointerKnown = x, y, true
+	if root.LayoutBounds().W > 0 {
+		motion.pointerX, motion.pointerY, motion.pointerKnown = x, y, true
+	}
 	root.ObserveInput(func(ev ui.InputEvent) {
+		if !readoutAvailable {
+			return
+		}
 		switch ev.Kind {
 		case ui.InputKeyDown, ui.InputKeyUp:
 			motion.keyboardReadout = true
+			motion.readoutBlocked = false
 		case ui.InputPointerDown:
 			motion.keyboardReadout = false
+			motion.readoutBlocked = false
 		}
 	})
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	disabled := o.Disabled || o.Loading || o.Error != ""
 	colors := heatmapPalette(c, o.Color)
 	thresholds := heatmapScale(s, o.Thresholds)
 	week := o.WeekStartsOn
@@ -343,7 +357,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							motion.dismissed = ""
 							motion.lastReadout = activeDate
 						}
-						if active >= 0 && motion.dismissed != s.days[active].Date {
+						if readoutAvailable && !motion.readoutBlocked && active >= 0 && motion.dismissed != s.days[active].Date {
 							day := s.days[active]
 							col := (offset + active) / 7
 							// Float above the months, outside the scroller's clip and all seven rows.

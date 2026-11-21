@@ -41,10 +41,58 @@ type sparklinePathKey struct {
 	plot     ui.Rect
 	curve    chart.Curve
 	area     bool
+	scale    float32
+}
+
+type sparklineSamples struct {
+	xs, ys, lows []float32
+	wide         []*wideOrdinates
+}
+
+func (s *sparklineSamples) resize(n int) {
+	s.xs = sparklineGrow(s.xs, n)
+	s.ys = sparklineGrow(s.ys, n)
+	s.lows = sparklineGrow(s.lows, n)
+	if s.wide != nil {
+		clear(s.wide)
+		s.wide = sparklineGrow(s.wide, n)
+	}
+}
+
+func (s *sparklineSamples) set(i int, point linePaintPoint) {
+	s.xs[i], s.ys[i], s.lows[i] = point.x, point.y, point.base
+	if point.outside != nil && s.wide == nil {
+		s.wide = make([]*wideOrdinates, len(s.xs))
+	}
+	if s.wide != nil {
+		s.wide[i] = point.outside
+	}
+}
+
+func (s *sparklineSamples) copyFrom(src sparklineSamples) {
+	s.resize(len(src.xs))
+	copy(s.xs, src.xs)
+	copy(s.ys, src.ys)
+	copy(s.lows, src.lows)
+	if src.wide != nil {
+		s.wide = append(s.wide[:0], src.wide...)
+	}
+}
+
+func (s sparklineSamples) canResample() bool {
+	for _, y := range s.ys {
+		// Slope arithmetic uses float32. Crossfade geometry that needs
+		// high-precision clipping instead of sampling its off-screen tails.
+		if math.IsNaN(float64(y)) || y < -(1<<20) || y > 1<<20 {
+			return false
+		}
+	}
+	return true
 }
 
 type sparklinePaint struct {
-	geom sparklineGeomCache
+	owner *SparklineState
+	geom  sparklineGeomCache
 
 	revision  uint64
 	kind      uint8
@@ -57,19 +105,13 @@ type sparklinePaint struct {
 	paintedAt time.Time
 	enter     bool
 
-	ids      []string
-	raw      []float64
-	from, to []linePaintPoint
-	toXs     []float32
-	toYs     []float32
-	toLows   []float32
-	xs, ys   []float32
-	lows     []float32
+	ids             []string
+	raw             []float64
+	from, to        []linePaintPoint
+	target, samples sparklineSamples
 
 	oldMap      map[string]linePaintPoint
-	prevXs      []float32
-	prevYs      []float32
-	prevLows    []float32
+	previous    sparklineSamples
 	slopes      []float32
 	gridXs      []float32
 	gridFromY   []float32
@@ -77,14 +119,13 @@ type sparklinePaint struct {
 	gridFromLow []float32
 	gridToLow   []float32
 
-	fadeXs    []float32
-	fadeYs    []float32
-	fadeLows  []float32
+	outgoing  sparklineSamples
 	fadeCurve chart.Curve
 	fadePath  ui.Path
 
 	path       ui.Path
 	cachedArea *ui.Path
+	gradient   [2]float32
 	pathKey    sparklinePathKey
 	pathValid  bool
 
@@ -109,15 +150,6 @@ func sparklineEaseOut(started time.Time, now time.Time, d time.Duration) float32
 	}
 	p := min(1, max(0, float32(now.Sub(started))/float32(d)))
 	return 1 - (1-p)*(1-p)*(1-p)
-}
-
-func sparklineHasNaN(vs []float32) bool {
-	for _, v := range vs {
-		if math.IsNaN(float64(v)) {
-			return true
-		}
-	}
-	return false
 }
 
 func sparklineSlope3(x0, y0, x1, y1, x2, y2 float32) float32 {
@@ -214,62 +246,54 @@ func sparklineEvalCurve(xs, ys, slopes []float32, curve chart.Curve, x float32) 
 
 func (m *sparklinePaint) snapshotLiveLine(dq float32) chart.Curve {
 	if dq >= 1 {
-		n := len(m.toXs)
-		m.prevXs = append(m.prevXs[:0], m.toXs...)
-		m.prevYs = append(m.prevYs[:0], m.toYs...)
-		m.prevLows = append(m.prevLows[:0], m.toLows[:n]...)
+		m.previous.copyFrom(m.target)
 		return m.curve
 	}
 	switch m.mode {
 	case sparklineMorphResample:
 		n := len(m.gridXs)
-		m.prevXs = append(m.prevXs[:0], m.gridXs...)
-		m.prevYs = sparklineGrow(m.prevYs, n)
-		m.prevLows = sparklineGrow(m.prevLows, n)
+		m.previous.resize(n)
+		copy(m.previous.xs, m.gridXs)
 		for i := range n {
-			m.prevYs[i] = m.gridFromY[i] + (m.gridToY[i]-m.gridFromY[i])*dq
-			m.prevLows[i] = m.gridFromLow[i] + (m.gridToLow[i]-m.gridFromLow[i])*dq
+			m.previous.ys[i] = m.gridFromY[i] + (m.gridToY[i]-m.gridFromY[i])*dq
+			m.previous.lows[i] = m.gridFromLow[i] + (m.gridToLow[i]-m.gridFromLow[i])*dq
 		}
 		return chart.CurveLinear
 	case sparklineMorphCrossfade:
 		if dq < 0.5 {
-			m.prevXs = append(m.prevXs[:0], m.fadeXs...)
-			m.prevYs = append(m.prevYs[:0], m.fadeYs...)
-			m.prevLows = append(m.prevLows[:0], m.fadeLows...)
+			m.previous.copyFrom(m.outgoing)
 			return m.fadeCurve
 		}
-		m.prevXs = append(m.prevXs[:0], m.toXs...)
-		m.prevYs = append(m.prevYs[:0], m.toYs...)
-		m.prevLows = append(m.prevLows[:0], m.toLows...)
+		m.previous.copyFrom(m.target)
 		return m.curve
 	default:
-		n := len(m.to)
-		m.prevXs = sparklineGrow(m.prevXs, n)
-		m.prevYs = sparklineGrow(m.prevYs, n)
-		m.prevLows = sparklineGrow(m.prevLows, n)
-		for i := range n {
-			pt := lineMix(m.from[i], m.to[i], dq)
-			m.prevXs[i], m.prevYs[i], m.prevLows[i] = pt.x, pt.y, pt.base
-		}
+		m.morphPoints(&m.previous, dq)
 		return m.curve
+	}
+}
+
+func (m *sparklinePaint) morphPoints(dst *sparklineSamples, progress float32) {
+	dst.resize(len(m.to))
+	for i := range m.to {
+		dst.set(i, lineMix(m.from[i], m.to[i], progress))
 	}
 }
 
 func (m *sparklinePaint) buildResampleGrid(prevCurve, nextCurve chart.Curve, nextBase float32) {
 	const denseSamples = 49
-	capHint := denseSamples + 2*len(m.prevXs) + 2*len(m.toXs)
+	capHint := denseSamples + 2*len(m.previous.xs) + 2*len(m.target.xs)
 	grid := slices.Grow(m.gridXs[:0], capHint)
 	for i := range denseSamples {
 		grid = append(grid, float32(i)/float32(denseSamples-1))
 	}
-	for i, x := range m.prevXs {
+	for i, x := range m.previous.xs {
 		cx := max(0, min(1, x))
 		if prevCurve == chart.CurveStepAfter && i > 0 {
 			grid = append(grid, max(0, cx-2e-4))
 		}
 		grid = append(grid, cx)
 	}
-	for i, x := range m.toXs {
+	for i, x := range m.target.xs {
 		cx := max(0, min(1, x))
 		if nextCurve == chart.CurveStepAfter && i > 0 {
 			grid = append(grid, max(0, cx-2e-4))
@@ -292,22 +316,22 @@ func (m *sparklinePaint) buildResampleGrid(prevCurve, nextCurve chart.Curve, nex
 	m.gridToLow = sparklineGrow(m.gridToLow, gLen)
 
 	if prevCurve == chart.CurveMonotone {
-		m.slopes = sparklineMonotoneSlopes(m.slopes, m.prevXs, m.prevYs)
+		m.slopes = sparklineMonotoneSlopes(m.slopes, m.previous.xs, m.previous.ys)
 	} else {
 		m.slopes = m.slopes[:0]
 	}
 	for i, x := range m.gridXs {
-		m.gridFromY[i] = sparklineEvalCurve(m.prevXs, m.prevYs, m.slopes, prevCurve, x)
-		m.gridFromLow[i] = sparklineEvalCurve(m.prevXs, m.prevLows, nil, chart.CurveLinear, x)
+		m.gridFromY[i] = sparklineEvalCurve(m.previous.xs, m.previous.ys, m.slopes, prevCurve, x)
+		m.gridFromLow[i] = sparklineEvalCurve(m.previous.xs, m.previous.lows, nil, chart.CurveLinear, x)
 	}
 
 	if nextCurve == chart.CurveMonotone {
-		m.slopes = sparklineMonotoneSlopes(m.slopes, m.toXs, m.toYs)
+		m.slopes = sparklineMonotoneSlopes(m.slopes, m.target.xs, m.target.ys)
 	} else {
 		m.slopes = m.slopes[:0]
 	}
 	for i, x := range m.gridXs {
-		m.gridToY[i] = sparklineEvalCurve(m.toXs, m.toYs, m.slopes, nextCurve, x)
+		m.gridToY[i] = sparklineEvalCurve(m.target.xs, m.target.ys, m.slopes, nextCurve, x)
 		m.gridToLow[i] = nextBase
 	}
 }
@@ -333,13 +357,7 @@ func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32,
 		if !isFirst && prevKind == uint8(SparklineLine) {
 			prevCurve = m.snapshotLiveLine(dqPrev)
 		} else {
-			m.prevXs = sparklineGrow(m.prevXs, len(m.to))
-			m.prevYs = sparklineGrow(m.prevYs, len(m.to))
-			m.prevLows = sparklineGrow(m.prevLows, len(m.to))
-			for i := range m.to {
-				pt := lineMix(m.from[i], m.to[i], dqPrev)
-				m.prevXs[i], m.prevYs[i], m.prevLows[i] = pt.x, pt.y, pt.base
-			}
+			m.morphPoints(&m.previous, dqPrev)
 		}
 
 		if m.oldMap == nil {
@@ -391,19 +409,21 @@ func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32,
 		m.raw = sparklineGrow(m.raw, n)
 		m.from = sparklineGrow(m.from, n)
 		m.to = sparklineGrow(m.to, n)
-		m.toXs = sparklineGrow(m.toXs, n)
-		m.toYs = sparklineGrow(m.toYs, n)
-		m.toLows = sparklineGrow(m.toLows, n)
+		m.target.resize(n)
 
 		for i, p := range s.points {
 			m.ids[i] = p.ID
 			m.raw[i] = p.Value
-			target := linePaintPoint{x: xs[i], y: float32(math.NaN()), base: base}
-			if !math.IsNaN(p.Value) {
-				target.y = max(-0.25, min(1.25, y.At(p.Value)))
+			target := linePaintPoint{x: xs[i], y: y.At(p.Value), base: base}
+			if kind == SparklineLine {
+				target = projectTrendPoint(xs[i], p.Value, nil, y)
+				target.base = base
+			} else if !math.IsNaN(p.Value) {
+				// A bar is a single interval and can use a bounded endpoint.
+				target.y = max(-.25, min(1.25, target.y))
 			}
 			m.to[i] = target
-			m.toXs[i], m.toYs[i], m.toLows[i] = target.x, target.y, target.base
+			m.target.set(i, target)
 
 			switch {
 			case m.enter:
@@ -421,17 +441,22 @@ func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32,
 					if matched > 0 {
 						entryX := min(1.06, target.x+slotStep*0.65)
 						m.from[i] = linePaintPoint{x: entryX, y: base, base: base}
-					} else if idx := chart.Nearest(m.prevXs, target.x); idx >= 0 && !math.IsNaN(float64(m.prevYs[idx])) {
-						m.from[i] = linePaintPoint{x: target.x, y: m.prevYs[idx], base: m.prevLows[idx]}
+					} else if idx := chart.Nearest(m.previous.xs, target.x); idx >= 0 && !math.IsNaN(float64(m.previous.ys[idx])) {
+						m.from[i] = linePaintPoint{x: target.x, y: m.previous.ys[idx], base: m.previous.lows[idx]}
 					} else {
 						m.from[i] = linePaintPoint{x: target.x, y: base, base: base}
 					}
 				} else if matched > 0 && hasFiniteOld {
 					entryX := min(1.06, target.x+slotStep*0.65)
-					m.from[i] = linePaintPoint{x: entryX, y: lastFiniteOld.y, base: prevBase}
+					m.from[i] = lastFiniteOld
+					m.from[i].x, m.from[i].base = entryX, prevBase
 				} else {
 					m.from[i] = target
 				}
+			}
+			if kind == SparklineBar && !math.IsNaN(float64(m.from[i].y)) {
+				m.from[i].y = max(-.25, min(1.25, m.from[i].y))
+				m.from[i].outside = nil
 			}
 		}
 
@@ -440,19 +465,17 @@ func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32,
 		if kind == SparklineLine && !m.enter && n > 0 && prevKind == uint8(SparklineLine) {
 			if samePointMask {
 				m.mode = sparklineMorphPoints
-			} else if len(m.prevYs) >= 2 && n >= 2 && !sparklineHasNaN(m.prevYs) && !sparklineHasNaN(m.toYs) {
+			} else if len(m.previous.ys) >= 2 && n >= 2 && m.previous.canResample() && m.target.canResample() {
 				m.mode = sparklineMorphResample
 				m.buildResampleGrid(prevCurve, curve, base)
 			} else {
 				m.mode = sparklineMorphCrossfade
-				m.fadeXs = append(m.fadeXs[:0], m.prevXs...)
-				m.fadeYs = append(m.fadeYs[:0], m.prevYs...)
-				m.fadeLows = append(m.fadeLows[:0], m.prevLows...)
+				m.outgoing.copyFrom(m.previous)
 				m.fadeCurve = prevCurve
 			}
 		}
 	}
-	if reduced {
+	if reduced || len(xs) == 0 {
 		m.started = time.Time{}
 	}
 }
@@ -465,7 +488,7 @@ func (m *sparklinePaint) syncCursor(now time.Time, selected int, reduced bool) {
 	}
 	target := m.to[selected]
 	missing := math.IsNaN(float64(target.y))
-	ty := target.y
+	ty := max(-.25, min(1.25, target.y))
 	if missing {
 		ty = m.base
 	}
@@ -545,6 +568,30 @@ type sparklineLayer struct {
 	areaPath  *ui.Path
 	alpha     float32
 	lastValid int
+	gradient  [2]float32
+}
+
+func (s sparklineSamples) paths(path *ui.Path, plot ui.Rect, curve chart.Curve, area bool, scale float32) (*ui.Path, [2]float32) {
+	// Match the trend painter's safe native path span. Keep exact crossings
+	// when off-screen geometry would exceed the mask's coordinate budget.
+	limit := float32(1<<20) / (scale * plot.H)
+	for _, y := range s.ys {
+		if y < .5-limit || y > .5+limit {
+			series := linePaintSeries{xs: s.xs, ys: s.ys, wide: s.wide, path: *path}
+			if area {
+				series.lows = s.lows
+			}
+			series.clipPaths(plot, curve, scale)
+			*path = series.path
+			return series.fill, [2]float32{series.gradientTop, series.gradientBottom}
+		}
+	}
+	chart.LineInto(path, plot, s.xs, s.ys, curve)
+	var fill *ui.Path
+	if area {
+		fill = chart.Area(plot, s.xs, s.lows, s.ys, curve)
+	}
+	return fill, [2]float32{0, 1}
 }
 
 func sparklineLastFiniteIndex(ys []float32) int {
@@ -581,53 +628,49 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	var layersBuf [2]sparklineLayer
 	layerCount := 0
 
-	buildLayer := func(xs, lows, ys []float32, c chart.Curve, pathBuf *ui.Path, alpha float32) {
-		last := sparklineLastFiniteIndex(ys)
+	buildLayer := func(samples sparklineSamples, c chart.Curve, pathBuf *ui.Path, alpha float32) {
+		last := sparklineLastFiniteIndex(samples.ys)
 		if last < 0 || alpha <= 1e-3 {
 			return
 		}
 		var lp, ap *ui.Path
-		if len(xs) >= 2 {
-			lp = chart.LineInto(pathBuf, plot, xs, ys, c)
-			if o.Area {
-				ap = chart.Area(plot, xs, lows, ys, c)
-			}
+		var gradient [2]float32
+		if len(samples.xs) >= 2 {
+			ap, gradient = samples.paths(pathBuf, plot, c, o.Area, p.Scale())
+			lp = pathBuf
 		}
 		layersBuf[layerCount] = sparklineLayer{
-			xs:        xs,
-			ys:        ys,
+			xs:        samples.xs,
+			ys:        samples.ys,
 			linePath:  lp,
 			areaPath:  ap,
 			alpha:     alpha,
 			lastValid: last,
+			gradient:  gradient,
 		}
 		layerCount++
 	}
 
 	if dq >= 1 {
-		last := sparklineLastFiniteIndex(m.toYs)
+		last := sparklineLastFiniteIndex(m.target.ys)
 		if last >= 0 {
 			var lp, ap *ui.Path
-			if len(m.toXs) >= 2 {
-				key := sparklinePathKey{revision: m.revision, plot: plot, curve: curve, area: o.Area}
+			if len(m.target.xs) >= 2 {
+				key := sparklinePathKey{revision: m.revision, plot: plot, curve: curve, area: o.Area, scale: p.Scale()}
 				if !m.pathValid || m.pathKey != key {
-					chart.LineInto(&m.path, plot, m.toXs, m.toYs, curve)
-					if o.Area {
-						m.cachedArea = chart.Area(plot, m.toXs, m.toLows, m.toYs, curve)
-					} else {
-						m.cachedArea = nil
-					}
+					m.cachedArea, m.gradient = m.target.paths(&m.path, plot, curve, o.Area, p.Scale())
 					m.pathKey, m.pathValid = key, true
 				}
 				lp, ap = &m.path, m.cachedArea
 			}
 			layersBuf[0] = sparklineLayer{
-				xs:        m.toXs,
-				ys:        m.toYs,
+				xs:        m.target.xs,
+				ys:        m.target.ys,
 				linePath:  lp,
 				areaPath:  ap,
 				alpha:     1,
 				lastValid: last,
+				gradient:  m.gradient,
 			}
 			layerCount = 1
 		}
@@ -636,30 +679,21 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		switch m.mode {
 		case sparklineMorphResample:
 			gLen := len(m.gridXs)
-			m.xs = sparklineGrow(m.xs, gLen)
-			m.ys = sparklineGrow(m.ys, gLen)
-			m.lows = sparklineGrow(m.lows, gLen)
+			m.samples.resize(gLen)
 			for i := range gLen {
-				m.xs[i] = m.gridXs[i]
-				m.ys[i] = m.gridFromY[i] + (m.gridToY[i]-m.gridFromY[i])*dq
-				m.lows[i] = m.gridFromLow[i] + (m.gridToLow[i]-m.gridFromLow[i])*dq
+				m.samples.xs[i] = m.gridXs[i]
+				m.samples.ys[i] = m.gridFromY[i] + (m.gridToY[i]-m.gridFromY[i])*dq
+				m.samples.lows[i] = m.gridFromLow[i] + (m.gridToLow[i]-m.gridFromLow[i])*dq
 			}
-			buildLayer(m.xs, m.lows, m.ys, chart.CurveLinear, &m.path, 1)
+			buildLayer(m.samples, chart.CurveLinear, &m.path, 1)
 
 		case sparklineMorphCrossfade:
-			buildLayer(m.fadeXs, m.fadeLows, m.fadeYs, m.fadeCurve, &m.fadePath, 1-dq)
-			buildLayer(m.toXs, m.toLows, m.toYs, curve, &m.path, dq)
+			buildLayer(m.outgoing, m.fadeCurve, &m.fadePath, 1-dq)
+			buildLayer(m.target, curve, &m.path, dq)
 
 		default:
-			n := len(m.to)
-			m.xs = sparklineGrow(m.xs, n)
-			m.ys = sparklineGrow(m.ys, n)
-			m.lows = sparklineGrow(m.lows, n)
-			for i := range n {
-				pt := lineMix(m.from[i], m.to[i], dq)
-				m.xs[i], m.ys[i], m.lows[i] = pt.x, pt.y, pt.base
-			}
-			buildLayer(m.xs, m.lows, m.ys, curve, &m.path, 1)
+			m.morphPoints(&m.samples, dq)
+			buildLayer(m.samples, curve, &m.path, 1)
 		}
 	}
 
@@ -697,6 +731,9 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 				continue
 			}
 			if len(l.xs) == 1 {
+				if l.ys[0] < 0 || l.ys[0] > 1 {
+					continue
+				}
 				sx, sy := chart.X(plot, l.xs[0]), chart.Y(plot, l.ys[0])
 				dot := min(float32(5.6), min(r.W, r.H)*0.42)
 				drawRestingDot(p, sx, sy, dot, color.Alpha(a), t.Background)
@@ -705,15 +742,15 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			if l.areaPath != nil {
 				p.FillPathGradient(l.areaPath, ui.LinearGradient{
 					Angle: 180,
-					From:  color.Alpha(topAlpha * a),
-					To:    color.Alpha(0),
+					From:  color.Alpha(topAlpha * a * (1 - l.gradient[0])),
+					To:    color.Alpha(topAlpha * a * (1 - l.gradient[1])),
 				})
 			}
 			if l.linePath != nil {
 				p.StrokePath(l.linePath, strokeW, color.Alpha(a))
 			}
 			for i := range l.xs {
-				if math.IsNaN(float64(l.ys[i])) {
+				if math.IsNaN(float64(l.ys[i])) || l.ys[i] < 0 || l.ys[i] > 1 {
 					continue
 				}
 				isolated := (i == 0 || math.IsNaN(float64(l.ys[i-1]))) && (i == len(l.ys)-1 || math.IsNaN(float64(l.ys[i+1])))
@@ -729,6 +766,9 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	renderBody := func() {
 		if len(m.to) == 1 && len(layers) == 1 && len(layers[0].xs) == 1 {
 			// Settled single-sample series renders one honest centered mark, never a fake line.
+			if layers[0].ys[0] < 0 || layers[0].ys[0] > 1 {
+				return
+			}
 			sx, sy := chart.X(plot, layers[0].xs[0]), chart.Y(plot, layers[0].ys[0])
 			dot := min(float32(5.6), min(r.W, r.H)*0.42)
 			if selected == 0 {
@@ -760,7 +800,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			if m.cursorMissing {
 				cy := chart.Y(plot, curBase)
 				drawHollowDot(p, cx, cy, min(7.6, r.H*0.36), t.TextMuted.Alpha(0.82), t.Background)
-			} else {
+			} else if curY >= 0 && curY <= 1 {
 				cy := chart.Y(plot, curY)
 				dot := float32(8.0)
 				if o.Inline || r.H <= 28 {
@@ -778,7 +818,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 				dot = 3.6
 			}
 			for _, l := range layers {
-				if len(l.xs) >= 2 && l.lastValid >= 0 && l.alpha > 1e-3 {
+				if len(l.xs) >= 2 && l.lastValid >= 0 && l.alpha > 1e-3 && l.ys[l.lastValid] >= 0 && l.ys[l.lastValid] <= 1 {
 					lx, ly := chart.X(plot, l.xs[l.lastValid]), chart.Y(plot, l.ys[l.lastValid])
 					drawRestingDot(p, lx, ly, dot, color.Alpha(l.alpha), t.Background)
 				}
@@ -835,6 +875,11 @@ func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		}
 		raw := m.raw[i]
 		if math.IsNaN(raw) || math.IsNaN(float64(pt.y)) {
+			continue
+		}
+		// An interval wholly below or above an explicit window has no mark.
+		// The displayed zero anchor is already clamped to that window's edge.
+		if m.lo > 0 && pt.base <= 0 && pt.y <= 0 || m.hi < 0 && pt.base >= 1 && pt.y >= 1 {
 			continue
 		}
 

@@ -55,7 +55,8 @@ func (m *lineChartPaint) progress(now time.Time) float32 {
 }
 
 func lineMix(a, b linePaintPoint, q float32) linePaintPoint {
-	if math.IsNaN(float64(a.y)) || math.IsNaN(float64(b.y)) {
+	// A large outgoing ordinate can round away a much smaller target.
+	if q == 1 || math.IsNaN(float64(a.y)) || math.IsNaN(float64(b.y)) {
 		return b
 	}
 	if a.outside != nil || b.outside != nil {
@@ -63,14 +64,6 @@ func lineMix(a, b linePaintPoint, q float32) linePaintPoint {
 		return mixWidePoint(a, b, q, withBase)
 	}
 	return linePaintPoint{x: a.x + (b.x-a.x)*q, y: a.y + (b.y-a.y)*q, base: a.base + (b.base-a.base)*q}
-}
-
-func (m *lineChartPaint) pointAt(series *linePaintSeries, i int, q float32) linePaintPoint {
-	// A large outgoing ordinate can round away a much smaller target.
-	if q == 1 {
-		return series.to[i]
-	}
-	return lineMix(series.from[i], series.to[i], q)
 }
 
 func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32, y chart.Linear, reduced bool, geometry *areaChartGeometry) {
@@ -92,7 +85,7 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 			series := &m.series[k]
 			points := make(map[string]linePaintPoint, len(m.ids))
 			for i, id := range m.ids {
-				points[id] = m.pointAt(series, i, q)
+				points[id] = lineMix(series.from[i], series.to[i], q)
 			}
 			old[series.id] = points
 		}
@@ -149,7 +142,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 			rebuild := q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve || v.pathScale != p.Scale()
 			clip := false
 			for i := range v.to {
-				point := m.pointAt(v, i, q)
+				point := lineMix(v.from[i], v.to[i], q)
 				v.xs[i], v.ys[i] = point.x, point.y
 				if v.lows != nil {
 					v.lows[i] = point.base

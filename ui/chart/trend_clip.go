@@ -39,7 +39,11 @@ func needsWideOrdinate(y, base float32) bool {
 
 func (p linePaintPoint) ordinates(withBase bool) wideOrdinates {
 	if p.outside != nil {
-		return *p.outside
+		values := *p.outside
+		if withBase && values.base == nil {
+			values.base = big.NewFloat(float64(p.base))
+		}
+		return values
 	}
 	ys := wideOrdinates{y: big.NewFloat(float64(p.y))}
 	if withBase {
@@ -60,7 +64,7 @@ func mixWidePoint(a, b linePaintPoint, q float32, withBase bool) linePaintPoint 
 	}
 	from, to := a.ordinates(withBase), b.ordinates(withBase)
 	ys := wideOrdinates{y: wideLerp(from.y, to.y, float64(q))}
-	p := linePaintPoint{x: a.x + (b.x-a.x)*q}
+	p := linePaintPoint{x: a.x + (b.x-a.x)*q, base: a.base + (b.base-a.base)*q}
 	p.y, _ = ys.y.Float32()
 	if withBase {
 		ys.base = wideLerp(from.base, to.base, float64(q))

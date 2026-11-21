@@ -189,15 +189,18 @@ type workingStatusMotion struct {
 	fade                       workingAfterglow
 }
 
-func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinking, animate, hasMetrics bool, clock *workingBarClock) ui.Element {
+func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinking, animate, transition, hasMetrics bool, clock *workingBarClock) ui.Element {
 	frame := &ui.TextMotionFrame{}
 	root := ui.RichText(c, ui.Span{Text: text, Motion: frame})
 	m := ui.Local(root, "status-motion", func() workingStatusMotion { return workingStatusMotion{} })
 	font := ui.Font{Family: c.Theme().Font, Size: theme.FontBody, Weight: 500, Lang: c.Locale()}
 	direction := c.Direction()
 	sameStyle := m.current != nil && m.current.font == font && m.current.direction == direction
+	if !transition {
+		m.previous, m.entering = nil, false
+	}
 	if !sameStyle || m.current.text != text {
-		m.entering = animate && text != "" && sameStyle && m.current.text != ""
+		m.entering = transition && text != "" && sameStyle && m.current.text != ""
 		if !m.entering {
 			m.previous = nil
 			m.changed = c.Now()

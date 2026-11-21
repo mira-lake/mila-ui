@@ -82,10 +82,11 @@ type sparklineNumericMemory struct {
 }
 
 type sparklineInputState struct {
+	plotPointer
 	hovering    bool
 	touchActive bool
 	keyboard    bool
-	absX        float32
+	waiting     bool
 	last        int
 }
 
@@ -151,6 +152,10 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		}
 
 		paint := ui.Local(area, "mila.sparkline.paint", newSparklinePaint)
+		if paint.owner != s {
+			*paint = newSparklinePaint()
+			paint.owner = s
+		}
 		xs, yScale, base, hasDiverging := paint.geometry(s, o)
 		interactive := !o.Static && !o.Disabled && len(s.points) > 0
 		a11yLabel := o.Label
@@ -161,20 +166,9 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 
 		if interactive {
 			area.Role(ui.RoleGroup).Orientation(ui.Horizontal).Label(a11yLabel).Description(o.Description)
-			tapTarget := sparklineSelect(c, area, s, xs, o.Kind, o.Inline, func(i int) string {
+			activated = sparklineSelect(c, area, s, xs, o.Kind, o.Inline, func(i int) string {
 				return sparklinePointReading(c, s.points[i], format, o.Unit)
-			}, restingSummary)
-			if o.OnActivate != nil {
-				if area.Shortcut(0, ui.KeyEnter) && s.SelectedID() != "" {
-					activated = s.SelectedID()
-				} else if area.Clicked() {
-					if s.SelectedID() != "" {
-						activated = s.SelectedID()
-					} else if tapTarget != "" {
-						activated = tapTarget
-					}
-				}
-			}
+			}, restingSummary, o.OnActivate != nil)
 		} else {
 			s.selected = -1
 			summary := a11yLabel
@@ -422,11 +416,32 @@ func sparklineSummaryReading(c *ui.Context, s *SparklineState, o SparklineOption
 	return i18n.Text(c, "lineMissing", nil)
 }
 
-func sparklineSelect(c *ui.Context, area ui.Element, s *SparklineState, xs []float32, kind SparklineKind, inline bool, describe func(int) string, resting string) string {
+func sparklineSelect(c *ui.Context, area ui.Element, s *SparklineState, xs []float32, kind SparklineKind, inline bool, describe func(int) string, resting string, activatable bool) string {
 	area.Focusable()
 	st := ui.Local(area, "mila.sparkline.select", func() sparklineInputState {
 		return sparklineInputState{last: -1}
 	})
+	if st.bind(c, area, s) {
+		st.hovering, st.touchActive, st.keyboard, st.last = false, false, false, -1
+		st.waiting = st.known
+	}
+	x, _, over, moved := st.position(area)
+	ptype, _, pressed := area.PressedPointer()
+	interactive := plotInteractive(c, area)
+	allowPress := st.allowPress(pressed, interactive)
+	if !interactive {
+		if st.clear(s.SelectedID()) || st.touchActive || area.FocusLeft() || area.IsDisabled() {
+			s.selected = -1
+		}
+		st.hovering, st.touchActive, st.keyboard, st.last = false, false, false, -1
+		st.waiting = st.known
+		if s.selected >= 0 {
+			area.Value(describe(s.selected))
+		} else if resting != "" {
+			area.Value(resting)
+		}
+		return ""
+	}
 
 	n := len(xs)
 	if s.selected >= n {
@@ -487,12 +502,18 @@ func sparklineSelect(c *ui.Context, area ui.Element, s *SparklineState, xs []flo
 		st.keyboard = false
 		keyboardActed = true
 	}
+	if keyboardActed {
+		st.inspected = ""
+	}
 
 	tapTarget := ""
-	ptype, _, pressed := area.PressedPointer()
-	canceled := area.PressCanceled()
-	x, _, over := area.PointerPosition()
-	bounds := area.Bounds()
+	keyActivation := activatable && (area.Shortcut(0, ui.KeyEnter) || area.Shortcut(0, ui.KeySpace))
+	clicked := area.Clicked() && allowPress && !keyActivation
+	canceled := area.PressCanceled() || !allowPress
+	bounds := area.LayoutBounds()
+	if moved {
+		st.waiting = false
+	}
 
 	nearestAt := func(localX float32) int {
 		plot := sparklinePlotRect(ui.Rect{X: 0, Y: 0, W: bounds.W, H: bounds.H}, kind, inline)
@@ -503,40 +524,40 @@ func sparklineSelect(c *ui.Context, area ui.Element, s *SparklineState, xs []flo
 		return chart.Nearest(xs, frac)
 	}
 
-	absX := x + bounds.X
 	switch {
 	case canceled:
+		owned := st.clear(s.SelectedID()) || st.touchActive
 		st.touchActive = false
 		st.hovering = over
-		st.absX = absX
-		if !st.keyboard {
+		if owned && !st.keyboard {
 			s.selected = -1
 		}
 	case pressed && ptype == ui.PointerTouch:
 		st.touchActive = true
 		st.keyboard = false
-		st.absX = absX
 		if bounds.W > 0 && n > 0 {
 			s.selected = nearestAt(x)
+			st.inspect(s.SelectedID())
 		}
 	case st.touchActive && !pressed:
 		st.touchActive = false
 		st.hovering = over
-		st.absX = absX
 		tapTarget = s.SelectedID()
 		if !st.keyboard {
 			s.selected = -1
 		}
+		st.inspected = ""
 	default:
 		if over && ptype != ui.PointerTouch {
-			if bounds.W > 0 && n > 0 && !keyboardActed && ((!st.hovering && !st.keyboard) || absX != st.absX) {
+			if bounds.W > 0 && n > 0 && !keyboardActed && (clicked || moved || (!st.waiting && !st.hovering && !st.keyboard)) {
 				s.selected = nearestAt(x)
+				st.inspect(s.SelectedID())
 				st.keyboard = false
 			}
-			st.hovering, st.absX = true, absX
+			st.hovering = true
 		} else if st.hovering {
 			st.hovering = false
-			if !st.keyboard {
+			if st.clear(s.SelectedID()) {
 				s.selected = -1
 			}
 		}
@@ -552,7 +573,16 @@ func sparklineSelect(c *ui.Context, area ui.Element, s *SparklineState, xs []flo
 		area.Value(resting)
 	}
 	st.last = s.selected
-	return tapTarget
+	if clicked {
+		st.commit(s.SelectedID())
+	}
+	if activatable && (keyActivation || clicked) {
+		if id := s.SelectedID(); id != "" {
+			return id
+		}
+		return tapTarget
+	}
+	return ""
 }
 
 func (m *sparklinePaint) geometry(s *SparklineState, o SparklineOptions) ([]float32, chart.Linear, float32, bool) {
