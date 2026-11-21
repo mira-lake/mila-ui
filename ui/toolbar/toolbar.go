@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -130,11 +130,15 @@ type Options struct {
 type toolbarGuard struct {
 	measured      bool
 	lastWinW      float32
+	laidOut       bool
+	popupProbe    bool
 	host          *State
 	localMoreOpen bool
 	wasMoreOpen   bool
 	inlineOpenID  string
 	focusIndex    int
+	focusID       string
+	moreFocused   bool
 }
 
 type toolbarItemKey struct {
@@ -149,12 +153,6 @@ type toolbarFallbackKey struct {
 	dup int
 }
 
-type inlinePopupEntry struct {
-	id   string
-	item Item
-	open bool
-}
-
 // Toolbar renders a single-line native RoleToolbar with horizontal roving
 // focus, folding non-fitting items from the trailing end into a rich overflow
 // menu. Both inline items and overflow menu entries operate on the same
@@ -166,8 +164,9 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		barLabel = i18n.Text(c, "toolbarLabel", nil)
 	}
 
+	windowHidden := c.WindowHidden()
 	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(toolbarItemGap).
-		Role(ui.RoleToolbar).Label(barLabel).FocusGroup(ui.Horizontal).Disabled(o.Disabled)
+		Role(ui.RoleToolbar).Label(barLabel).FocusGroup(ui.Horizontal).Disabled(o.Disabled || windowHidden)
 	if o.Width > 0 {
 		if o.Chrome && o.Align == AlignStart {
 			root.MaxWidth(o.Width).AlignSelf(ui.Start).Shrink(0)
@@ -184,22 +183,30 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		root.Padding(3).Radius(t.Radius+2).Background(t.Surface).Border(1, t.Border)
 	}
 
+	mount.Bind(c, root, "toolbar-state", state, (*State).Close)
 	guard := ui.Local(root, "mila-toolbar-guard", func() toolbarGuard { return toolbarGuard{} })
 	if guard.host != state {
 		guard.host = state
 		guard.inlineOpenID = ""
 		guard.wasMoreOpen = false
 		guard.localMoreOpen = false
+		guard.popupProbe = false
+		guard.focusIndex = 0
+		guard.focusID = ""
+		guard.moreFocused = false
 	}
 	moreOpenPtr := &guard.localMoreOpen
 	if state != nil {
 		moreOpenPtr = &state.MoreOpen
 	}
 
+	bounds := root.LayoutBounds()
+	layoutHidden := guard.laidOut && bounds.H == 0
+	guard.laidOut = guard.laidOut || bounds.H > 0
 	winW, _ := c.Size()
 	availW := o.Width
 	if availW <= 0 {
-		availW = root.Bounds().W
+		availW = bounds.W
 		if availW <= 0 {
 			availW = max(float32(0), winW)
 			if !guard.measured {
@@ -217,7 +224,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	}
 
 	if o.Width <= 0 {
-		observeToolbarLayout(c, root, handlepool.Local(c, root, "toolbar-layout-handle"), availW)
+		observeToolbarLayout(c, root, availW)
 	}
 
 	budget := availW
@@ -231,9 +238,9 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		}
 	}
 	moreW := min(o.Size.Height(), max(0, budget))
-	inlineGroups, overflowGroups := partitionToolbar(c, groups, budget, moreW, o)
+	flat, overflowGroups := partitionToolbar(c, groups, budget, moreW, o)
 	hasMore := len(overflowGroups) > 0
-	disabled := root.IsDisabled()
+	disabled := root.IsDisabled() || layoutHidden
 	if !hasMore || disabled {
 		*moreOpenPtr = false
 	}
@@ -241,6 +248,8 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	hadFocusWithin := root.FocusWithin()
 	prevMoreOpen := guard.wasMoreOpen
 	prevInlineID := guard.inlineOpenID
+	prevMoreFocused := guard.moreFocused
+	guard.moreFocused = false
 
 	var (
 		anyChildFocused     bool
@@ -248,80 +257,98 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		lastInline          ui.Element
 		moreParts           ui.MenuParts
 		moreOpenLocal       bool
-		inlinePopups        []*inlinePopupEntry
-		inlineParts         []ui.MenuParts
+		activeInline        *bool
+		activeItem          Item
+		activeParts         ui.MenuParts
 		prevInlineAvailable bool
 	)
 
 	root.Children(func() {
-		seenGroupKeys := make(map[string]int, len(inlineGroups))
+		seenGroupKeys := make(map[string]int)
 		seenItemKeys := make(map[string]int)
-		shownGroups := 0
-		inlineIndex := 0
+		shownGroups, lastGroup := 0, -1
 		focusIndex := guard.focusIndex
 		nearestDistance := 0
+		focusFolded := false
+		focusID := guard.focusID
+		if prevInlineID != "" {
+			focusID = prevInlineID
+		}
 
-		for _, grp := range inlineGroups {
-			if len(grp.Items) == 0 {
+		for i, layout := range flat {
+			grp := groups[layout.groupIdx]
+			item := grp.Items[layout.itemIdx]
+			if !layout.kept {
+				focusFolded = focusFolded || (focusID != "" && item.ID == focusID && !item.Disabled && !item.Busy)
 				continue
 			}
-			if shownGroups > 0 {
-				c.Key(toolbarFallbackKey{id: "sep:" + grp.ID, dup: shownGroups})
-				divH := float32(16)
-				if o.Size != button.Small {
-					divH = 20
-				}
-				ui.Box(c).Width(1).Height(divH).Margin(0, 2).Shrink(0).
-					Background(t.Border).Role(ui.RoleSeparator).AccessHidden(true)
+			if layout.compact {
+				item.ShowLabel = false
 			}
-			shownGroups++
-
-			for _, item := range grp.Items {
-				dupCount := seenItemKeys[item.ID]
-				seenItemKeys[item.ID] = dupCount + 1
-				if item.ID != "" && dupCount == 0 {
-					c.Key(toolbarItemKey{state, item.ID})
-				} else {
-					gk := seenGroupKeys[grp.ID]
-					seenGroupKeys[grp.ID] = gk + 1
-					c.Key(toolbarFallbackKey{id: grp.ID + "/" + item.ID, dup: dupCount + gk})
-				}
-
-				itemW := measureInlineItemWidth(c, item, o)
-				var elem ui.Element
-				if len(item.Children) > 0 {
-					wasOpen := item.ID != "" && item.ID == prevInlineID
-					available := !disabled && !item.Disabled && !item.Busy
-					prevInlineAvailable = prevInlineAvailable || (wasOpen && available)
-					// Give MenuBase a stable pointer for the whole pass, even
-					// when later triggers grow the slice.
-					slot := &inlinePopupEntry{id: item.ID, item: item, open: wasOpen && available && !*moreOpenPtr}
-					inlinePopups = append(inlinePopups, slot)
-					parts := renderInlineMenuTrigger(c, &slot.open, item, itemW, o)
-					inlineParts = append(inlineParts, parts)
-					elem = parts.Trigger
-					if elem.IsDisabled() {
-						slot.open = false
+			if layout.groupIdx != lastGroup {
+				lastGroup = layout.groupIdx
+				if shownGroups > 0 {
+					c.Key(toolbarFallbackKey{id: "sep:" + grp.ID, dup: shownGroups})
+					divH := float32(16)
+					if o.Size != button.Small {
+						divH = 20
 					}
-				} else if item.Switch && item.Checked != nil {
-					elem = renderInlineSwitch(c, item, itemW, o)
-				} else {
-					elem = renderInlineActionOrToggle(c, item, itemW, o)
+					ui.Box(c).Width(1).Height(divH).Margin(0, 2).Shrink(0).
+						Background(t.Border).Role(ui.RoleSeparator).AccessHidden(true)
 				}
+				shownGroups++
+			}
+			dupCount := seenItemKeys[item.ID]
+			seenItemKeys[item.ID] = dupCount + 1
+			if item.ID != "" && dupCount == 0 {
+				c.Key(toolbarItemKey{state, item.ID})
+			} else {
+				gk := seenGroupKeys[grp.ID]
+				seenGroupKeys[grp.ID] = gk + 1
+				c.Key(toolbarFallbackKey{id: grp.ID + "/" + item.ID, dup: dupCount + gk})
+			}
 
-				if !elem.IsDisabled() {
-					lastInline = elem
-					distance := max(inlineIndex-focusIndex, focusIndex-inlineIndex)
-					if !nearInline.Valid() || distance <= nearestDistance {
-						nearInline = elem
-						nearestDistance = distance
-					}
-					if elem.Focused() {
-						anyChildFocused = true
-						guard.focusIndex = inlineIndex
+			var elem ui.Element
+			switch {
+			case item.hasSubmenu():
+				wasOpen := item.ID != "" && item.ID == prevInlineID
+				available := !disabled && !item.Disabled && !item.Busy
+				prevInlineAvailable = prevInlineAvailable || (wasOpen && available)
+				// MenuBase binds to this pass's open flag for this trigger.
+				open := wasOpen && available && !*moreOpenPtr
+				parts := renderInlineMenuTrigger(c, &open, item, layout.width, o)
+				elem = parts.Trigger
+				if !available || elem.IsDisabled() {
+					open = false
+				}
+				if open {
+					if activeInline == nil || item.ID != prevInlineID {
+						if activeInline != nil {
+							*activeInline = false
+						}
+						activeInline, activeItem, activeParts = &open, item, parts
+					} else {
+						open = false
 					}
 				}
-				inlineIndex++
+			case item.isSwitch():
+				elem = renderInlineSwitch(c, item, layout.width, o)
+			default:
+				elem = renderInlineActionOrToggle(c, item, layout.width, o)
+			}
+
+			if !elem.IsDisabled() {
+				lastInline = elem
+				distance := max(i-focusIndex, focusIndex-i)
+				if !nearInline.Valid() || distance <= nearestDistance {
+					nearInline = elem
+					nearestDistance = distance
+				}
+				if elem.Focused() {
+					anyChildFocused = true
+					guard.focusIndex = i
+					guard.focusID = item.ID
+				}
 			}
 		}
 
@@ -329,50 +356,41 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 			c.Key(toolbarMoreKey{state})
 			moreOpenLocal = !disabled && *moreOpenPtr
 			moreParts = renderMoreTrigger(c, &moreOpenLocal, overflowGroups, moreW, o)
-			if moreParts.Trigger.IsDisabled() {
+			if disabled || moreParts.Trigger.IsDisabled() {
 				moreOpenLocal = false
 			}
 			if moreParts.Trigger.Focused() {
 				anyChildFocused = true
+				guard.moreFocused = true
 			}
 		}
 
-		// Coordinate single-open popup ownership across inline menu buttons and More.
-		activeInline := -1
-		for i := range inlinePopups {
-			if inlinePopups[i].open {
-				if activeInline < 0 || inlinePopups[i].id != prevInlineID {
-					activeInline = i
-				}
+		// A newly opened More wins over the previous inline menu. An
+		// inline menu newly opened from More takes over its popup.
+		if activeInline != nil {
+			if moreOpenLocal && !prevMoreOpen {
+				*activeInline = false
+				activeInline = nil
+			} else {
+				moreOpenLocal = false
 			}
-		}
-		if hasMore && moreOpenLocal && (!prevMoreOpen || activeInline < 0) {
-			activeInline = -1
-		} else if activeInline >= 0 {
-			moreOpenLocal = false
-		}
-
-		for i := range inlinePopups {
-			inlinePopups[i].open = i == activeInline
 		}
 		guard.inlineOpenID = ""
-		if activeInline >= 0 {
-			slot := inlinePopups[activeInline]
-			parts := inlineParts[activeInline]
-			guard.inlineOpenID = slot.id
+		if activeInline != nil {
+			guard.inlineOpenID = activeItem.ID
 			*moreOpenPtr = false
-			if prevInlineID != slot.id && prevMoreOpen {
-				parts.Trigger.Focus()
+			if prevInlineID != activeItem.ID && prevMoreOpen {
+				activeParts.Trigger.Focus()
 				c.After(time.Nanosecond)
 			}
-			menu.BuildPopup(c, parts, slot.item.Children, menu.MenuOptions{
-				Label:      slot.item.Label,
-				Width:      measureChildMenuWidth(c, slot.item.Children, o),
+			menu.BuildPopup(c, activeParts, activeItem.Children, menu.MenuOptions{
+				Label:      activeItem.Label,
+				Width:      measureChildMenuWidth(c, activeItem.Children, o),
 				MaxHeight:  o.MenuMaxHeight,
 				Appearance: o.Appearance,
 				OnAction:   o.OnAction,
 			}, true)
-			if !slot.open {
+			if !*activeInline {
 				guard.inlineOpenID = ""
 			}
 		} else if hasMore {
@@ -382,10 +400,8 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 					moreParts.Trigger.Focus()
 					c.After(time.Nanosecond)
 				}
-				buildOverflowPopup(c, moreParts, overflowGroups, o)
-				if !moreOpenLocal {
-					*moreOpenPtr = false
-				}
+				built := buildOverflowPopup(c, moreParts, overflowGroups, o)
+				*moreOpenPtr = moreOpenLocal && built
 			}
 		} else {
 			*moreOpenPtr = false
@@ -393,19 +409,27 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 
 		// Recover focus cleanly if a focused inline item folded into More, was
 		// removed/disabled, or More itself disappeared when widening.
-		if !disabled && !*moreOpenPtr && activeInline < 0 && !anyChildFocused {
+		if !disabled && !*moreOpenPtr && activeInline == nil && !anyChildFocused {
 			if hadFocusWithin || (prevMoreOpen && !hasMore) || (prevInlineID != "" && !prevInlineAvailable) {
-				if hasMore && !moreParts.Trigger.IsDisabled() {
+				switch {
+				case hasMore && (focusFolded || !nearInline.Valid()):
 					moreParts.Trigger.Focus()
-				} else if prevMoreOpen && lastInline.Valid() {
+					guard.moreFocused = true
+				case (prevMoreOpen || prevMoreFocused) && lastInline.Valid():
 					lastInline.Focus()
-				} else if nearInline.Valid() {
+				case nearInline.Valid():
 					nearInline.Focus()
 				}
 			}
 		}
 
 		guard.wasMoreOpen = *moreOpenPtr
+		// Hidden ancestors retain Local state. While a popup is open, give
+		// each build burst one chance to observe the newly committed bounds.
+		guard.popupProbe = !guard.popupProbe && (guard.wasMoreOpen || guard.inlineOpenID != "")
+		if guard.popupProbe {
+			c.After(0)
+		}
 	})
 
 	return root
@@ -573,8 +597,9 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 	return restingCutout
 }
 
-func renderInlineItemBody(c *ui.Context, elem ui.Element, item Item, cutout ui.Color, submenu bool, o Options) {
+func renderInlineItemBody(c *ui.Context, elem ui.Element, item Item, cutout ui.Color, o Options) {
 	disabled := elem.IsDisabled()
+	isSwitch := item.isSwitch()
 	iconSz := o.Size.IconSize()
 	badges := classifyItemBadges(item)
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
@@ -604,7 +629,7 @@ func renderInlineItemBody(c *ui.Context, elem ui.Element, item Item, cutout ui.C
 		}
 		if item.ShowLabel || item.Icon == nil {
 			if item.Label != "" {
-				ui.Text(c, item.Label).SingleLine().Shrink(0)
+				ui.Text(c, item.Label).SingleLine().Shrink(0).AccessHidden(isSwitch)
 			}
 		}
 		if badges.fallbackIcon != nil {
@@ -629,10 +654,12 @@ func renderInlineItemBody(c *ui.Context, elem ui.Element, item Item, cutout ui.C
 			c.Key("trailing-badge")
 			badge.Badge(c, bo)
 		}
-		if submenu {
-			chev := icons.ChevronDown()
+		if item.hasSubmenu() {
 			c.Key("submenu-chevron")
-			ui.Icon(c, chev).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icons.ChevronDown()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+		} else if isSwitch {
+			c.Key("switch-track")
+			renderCompactSwitchTrack(c, elem, *item.Checked, o.Size, disabled, reduced)
 		}
 	})
 }
@@ -658,7 +685,7 @@ func renderInlineActionOrToggle(c *ui.Context, item Item, itemW float32, o Optio
 		cutout := applyInlineToolbarFace(c, elem, item, iconOnly, *item.Checked, false, o)
 		elem.Width(itemW).Shrink(0)
 		decorateAccessibility(c, elem, item, iconOnly)
-		renderInlineItemBody(c, elem, item, cutout, false, o)
+		renderInlineItemBody(c, elem, item, cutout, o)
 		elem.OnChange(func() {
 			if !disabled {
 				invokeItemCallbacks(item, o)
@@ -671,7 +698,7 @@ func renderInlineActionOrToggle(c *ui.Context, item Item, itemW float32, o Optio
 	cutout := applyInlineToolbarFace(c, elem, item, iconOnly, false, false, o)
 	elem.Width(itemW).Shrink(0)
 	decorateAccessibility(c, elem, item, iconOnly)
-	renderInlineItemBody(c, elem, item, cutout, false, o)
+	renderInlineItemBody(c, elem, item, cutout, o)
 	elem.OnClick(func() {
 		if !disabled {
 			invokeItemCallbacks(item, o)
@@ -686,7 +713,7 @@ func renderInlineMenuTrigger(c *ui.Context, open *bool, item Item, itemW float32
 	cutout := applyInlineToolbarFace(c, parts.Trigger, item, iconOnly, false, parts.Open(), o)
 	parts.Trigger.Width(itemW).Shrink(0)
 	decorateAccessibility(c, parts.Trigger, item, iconOnly)
-	renderInlineItemBody(c, parts.Trigger, item, cutout, true, o)
+	renderInlineItemBody(c, parts.Trigger, item, cutout, o)
 	return parts
 }
 
@@ -695,9 +722,6 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 	disabled := o.Disabled || item.Disabled || item.Busy
 	pad, gap := toolbarSizeSpacing(t, o.Size)
 	h := o.Size.Height()
-	iconSz := o.Size.IconSize()
-	badges := classifyItemBadges(item)
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 
 	elem := ui.SwitchBase(c, item.Checked).
 		Width(itemW).Height(h).Padding(0, pad).Gap(gap).Shrink(0).
@@ -726,58 +750,7 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 	elem.Background(bg).TextColor(t.Text)
 	decorateAccessibility(c, elem, item, false)
 
-	on := *item.Checked
-	elem.Children(func() {
-		if item.Icon != nil {
-			renderGlyph := func() {
-				ui.Box(c).Size(iconSz, iconSz).Shrink(0).Center().AccessHidden(true).Children(func() {
-					ui.Icon(c, item.Icon).Size(iconSz, iconSz).AccessHidden(true)
-				})
-			}
-			if badges.corner != nil {
-				bo := *badges.corner
-				bo.Size = badge.BadgeSmall
-				bo.Decorative = true
-				bo.Disabled = bo.Disabled || disabled
-				bo.ReduceMotion = bo.ReduceMotion || reduced
-				if bo.CutoutColor.A == 0 && !bo.NoCutout {
-					bo.CutoutColor = cutout
-				}
-				c.Key("corner-badge")
-				badge.BadgeBox(c, bo, renderGlyph)
-			} else {
-				c.Key("icon")
-				renderGlyph()
-			}
-		}
-		if item.ShowLabel || item.Icon == nil {
-			if item.Label != "" {
-				ui.Text(c, item.Label).SingleLine().Shrink(0).AccessHidden(true)
-			}
-		}
-		if badges.fallbackIcon != nil {
-			bo := *badges.fallbackIcon
-			bo.Size = badge.BadgeSmall
-			bo.Decorative = true
-			bo.NoCutout = true
-			bo.Disabled = bo.Disabled || disabled
-			bo.ReduceMotion = bo.ReduceMotion || reduced
-			c.Key("fallback-icon-badge")
-			badge.Badge(c, bo)
-		}
-		if badges.trailing != nil {
-			bo := *badges.trailing
-			bo.Size = badge.BadgeSmall
-			bo.Decorative = true
-			bo.NoCutout = true
-			bo.Disabled = bo.Disabled || disabled
-			bo.ReduceMotion = bo.ReduceMotion || reduced
-			c.Key("trailing-badge")
-			badge.Badge(c, bo)
-		}
-		c.Key("switch-track")
-		renderCompactSwitchTrack(c, elem, on, o.Size, disabled, reduced)
-	})
+	renderInlineItemBody(c, elem, item, cutout, o)
 
 	elem.OnChange(func() {
 		if !disabled {

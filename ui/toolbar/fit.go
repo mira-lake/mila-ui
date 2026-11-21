@@ -36,7 +36,7 @@ func classifyItemBadges(item Item) itemBadges {
 	if item.Icon != nil {
 		if item.IconBadge != nil && badge.BadgeVisible(*item.IconBadge) {
 			out.corner = item.IconBadge
-		} else if item.Badge != nil && badge.BadgeVisible(*item.Badge) && badge.BadgeDisplayText(*item.Badge) == "" && !item.ShowLabel && !item.Switch {
+		} else if item.Badge != nil && badge.BadgeVisible(*item.Badge) && badge.BadgeDisplayText(*item.Badge) == "" && !item.ShowLabel && !item.isSwitch() {
 			out.corner = item.Badge
 		}
 	} else if item.IconBadge != nil && badge.BadgeVisible(*item.IconBadge) {
@@ -86,11 +86,19 @@ func measureSmallBadgeWidth(c *ui.Context, bo badge.BadgeOptions) float32 {
 	return max(pillH, float32(math.Ceil(float64(tw)))+2*padX)
 }
 
+func (item Item) hasSubmenu() bool {
+	return len(item.Children) > 0
+}
+
+func (item Item) isSwitch() bool {
+	return !item.hasSubmenu() && item.Switch && item.Checked != nil
+}
+
 func isInlineIconOnly(item Item) bool {
-	if item.Switch && item.Checked != nil {
+	if item.isSwitch() {
 		return false
 	}
-	if item.Icon == nil || item.ShowLabel || len(item.Children) > 0 {
+	if item.Icon == nil || item.ShowLabel || item.hasSubmenu() {
 		return false
 	}
 	badges := classifyItemBadges(item)
@@ -135,20 +143,19 @@ func measureInlineItemWidth(c *ui.Context, item Item, o Options) float32 {
 	if badges.trailing != nil {
 		addPart(measureTrailingBadge(c, item, *badges.trailing))
 	}
-	if item.Switch && item.Checked != nil {
+	if item.hasSubmenu() {
+		addPart(theme.IconSmall)
+	} else if item.isSwitch() {
 		sw, _, _ := inlineSwitchTrackDims(o.Size)
 		addPart(sw)
-	} else if len(item.Children) > 0 {
-		addPart(theme.IconSmall)
 	}
 
 	return max(h, contentW+2*pad+2)
 }
 
-// partitionToolbar splits groups deterministically into inline and overflow
-// slices for the inner budget. Items overflow from trailing end to start, dropping
-// unpinned items before pinned items.
-func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Options) (inlineGroups, overflowGroups []Group) {
+// partitionToolbar keeps each inline item's measured width with its layout
+// decision. Items fold from the trailing end, with unpinned items going first.
+func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Options) ([]flatItem, []Group) {
 	var keptItems, keptGroups int
 	for _, g := range groups {
 		keptItems += len(g.Items)
@@ -183,7 +190,7 @@ func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Op
 			float64(max(0, keptGroups-1))*float64(toolbarGroupGap-toolbarItemGap)
 	}
 	if rowWidth() <= float64(budget) {
-		return groups, nil
+		return flat, nil
 	}
 	groupCounts := make([]int, len(groups))
 	for i, g := range groups {
@@ -205,9 +212,6 @@ func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Op
 		}
 		return width <= float64(budget)
 	}
-	split := func() ([]Group, []Group) {
-		return filterToolbarGroups(groups, flat, true), filterToolbarGroups(groups, flat, false)
-	}
 
 	// Overflow is required: drop unpinned items from trailing end first.
 	for i := len(flat) - 1; i >= 0; i-- {
@@ -216,7 +220,7 @@ func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Op
 		}
 		drop(&flat[i])
 		if fitsMore() {
-			return split()
+			return flat, overflowToolbarGroups(groups, flat)
 		}
 	}
 
@@ -232,7 +236,7 @@ func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Op
 		flat[i].width = width
 		flat[i].compact = true
 		if fitsMore() {
-			return split()
+			return flat, overflowToolbarGroups(groups, flat)
 		}
 	}
 
@@ -247,35 +251,22 @@ func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Op
 			break
 		}
 	}
-	return split()
+	return flat, overflowToolbarGroups(groups, flat)
 }
 
-func filterToolbarGroups(groups []Group, flat []flatItem, wantKept bool) []Group {
+func overflowToolbarGroups(groups []Group, flat []flatItem) []Group {
 	var out []Group
-	cursor := 0
-	for _, g := range groups {
-		n := len(g.Items)
-		if n == 0 {
+	lastGroup := -1
+	for _, layout := range flat {
+		if layout.kept {
 			continue
 		}
-		var picked []Item
-		for j := 0; j < n; j++ {
-			if flat[cursor+j].kept == wantKept {
-				item := g.Items[j]
-				if wantKept && flat[cursor+j].compact {
-					item.ShowLabel = false
-				}
-				picked = append(picked, item)
-			}
+		g := groups[layout.groupIdx]
+		if layout.groupIdx != lastGroup {
+			out = append(out, Group{ID: g.ID, Label: g.Label})
+			lastGroup = layout.groupIdx
 		}
-		cursor += n
-		if len(picked) > 0 {
-			out = append(out, Group{
-				ID:    g.ID,
-				Label: g.Label,
-				Items: picked,
-			})
-		}
+		out[len(out)-1].Items = append(out[len(out)-1].Items, g.Items[layout.itemIdx])
 	}
 	return out
 }

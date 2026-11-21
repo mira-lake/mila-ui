@@ -51,6 +51,7 @@ type TabsOptions struct {
 
 type tabsLocal struct {
 	add                *ui.Handle
+	activePanel        *ui.Handle
 	shownID            string
 	revealID           string
 	index              int
@@ -81,6 +82,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 	local := ui.Local(root, "tabs", func() tabsLocal {
 		return tabsLocal{
 			add:          handlepool.Local(c, root, "add-handle"),
+			activePanel:  handlepool.Local(c, root, "panel-handle"),
 			selected:     handlepool.Local(c, root, "selected-handle"),
 			revealTarget: handlepool.Local(c, root, "reveal-target-handle"),
 			overflow: tabOverflow{
@@ -89,6 +91,13 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 			},
 		}
 	})
+	o.Disabled = root.IsDisabled()
+	windowHidden := c.WindowHidden()
+	hadListFocus := local.overflow.list.FocusWithin(c)
+	hadPanelFocus := local.activePanel.FocusWithin(c)
+	if !windowHidden && local.overflow.viewportResized(c, local.strip.Bounds(c).W) {
+		local.reveal = true
+	}
 	rtl := c.Direction() == ui.RightToLeft
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	resolvePostCommitDrag(&local.drag, items, rtl, reduced)
@@ -110,8 +119,8 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 	}
 	indexBeforeInput := index
 	elements := make([]ui.Element, len(items))
-	hovered := make([]bool, len(items))
-	canReorder := o.OnReorder != nil && !o.Disabled && len(items) > 1
+	canReorder := o.OnReorder != nil && !o.Disabled && !windowHidden && len(items) > 1
+	var retainedListFocus bool
 	divColor := deckDividerColor(c.Theme())
 
 	root.Children(func() {
@@ -120,11 +129,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 		showNavigation := false
 		if o.Variant != TabsDeck {
 			stripRow.Bind(local.overflow.rail)
-			var resized bool
-			showNavigation, resized = local.overflow.measure(c, o.OnAdd != nil, local.strip.Bounds(c).W)
-			if resized {
-				local.reveal = true
-			}
+			showNavigation = local.overflow.measure(c, o.OnAdd != nil)
 			if showNavigation {
 				stripRow.Background(c.Theme().Background)
 			}
@@ -150,18 +155,15 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 				if o.Variant == TabsDeck {
 					list.Padding(3)
 				}
-				if o.Variant != TabsDeck {
-					list.Bind(local.overflow.list)
-				}
+				list.Bind(local.overflow.list)
 				listEl = list
 				list.Children(func() {
 					for i, item := range items {
-						item := item
-						i := i
 						c.Key(item.ID)
 						tab := tabs.Tab(i).Label(item.Label).Description(item.Attention).Disabled(item.Disabled)
 						elements[i] = tab
-						hovered[i] = tab.Hovered() && !item.Disabled && !o.Disabled
+						tabFocused := tab.Focused()
+						retainedListFocus = retainedListFocus || (tabFocused && !tab.IsDisabled())
 						on := selected >= 0 && index == i
 						tabOptions := o
 						if o.Variant != TabsDeck && local.overflow.width > 0 {
@@ -186,14 +188,12 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 							tab.KeyShortcuts(ui.Alt|ui.Shift, ui.KeyLeft).KeyShortcuts(ui.Alt|ui.Shift, ui.KeyRight)
 						}
 						closeLabel := ""
-						closeTabFocused := false
 						if item.Closable {
 							closeLabel = i18n.Text(c, "tabsClose", map[string]any{"label": item.Label})
-							closeTabFocused = tab.Focused()
 						}
 						closeTab := func() {
 							if o.OnClose != nil && !item.Disabled && !o.Disabled {
-								if closeTabFocused || item.ID == local.shownID {
+								if tabFocused || item.ID == local.shownID {
 									local.closeFocusID = item.ID
 								}
 								o.OnClose(item.ID)
@@ -261,23 +261,20 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 						})
 					}
 
-					visualDrag, dragActiveIdx, dragTargetIdx, _ := stepTabDrag(c, local, list, elements, items, *selectedID, o)
+					dragFrom, dragTo := stepTabDrag(c, local, list, scrollView, elements, items, *selectedID, o, canReorder, rtl, reduced)
 					if o.Variant == TabsDeck {
-						order := identityTabOrder(len(items))
-						if visualDrag {
-							order = displacedTabOrder(len(items), dragActiveIdx, dragTargetIdx)
-						}
-						for k := 0; k+1 < len(order); k++ {
-							leftIdx, rightIdx := order[k], order[k+1]
+						for k := 0; k+1 < len(items); k++ {
+							leftIdx, rightIdx := tabAtSlot(k, dragFrom, dragTo), tabAtSlot(k+1, dragFrom, dragTo)
 							if leftIdx < 0 || rightIdx < 0 {
 								continue
 							}
 							onLeft := selected >= 0 && index == leftIdx
 							onRight := selected >= 0 && index == rightIdx
-							if onLeft || onRight || hovered[leftIdx] || hovered[rightIdx] {
+							left, right := elements[leftIdx], elements[rightIdx]
+							if onLeft || onRight || (!left.IsDisabled() && left.Hovered()) || (!right.IsDisabled() && right.Hovered()) {
 								continue
 							}
-							elements[leftIdx].Draw(func(p *ui.Painter, r ui.Rect) {
+							left.Draw(func(p *ui.Painter, r ui.Rect) {
 								if r.W <= 0 || r.H <= 0 {
 									return
 								}
@@ -396,6 +393,9 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 			for i, item := range items {
 				c.Key(item.ID)
 				panel := ui.Column(c).FillWidth().MinWidth(0).Hidden(i != selected).Role(ui.RoleRegion).Label(item.Label).LabelledBy(elements[i])
+				if i == selected {
+					panel.Bind(local.activePanel)
+				}
 				elements[i].Controls(panel)
 				if item.Content != nil {
 					panel.Children(func() { item.Content(c) })
@@ -453,18 +453,21 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 			}
 		}
 	}
-	local.shownID = *selectedID
-	if local.closeFocusID != "" {
-		// Return focus only when the host removed the active or focused tab.
-		if !o.Disabled && tabIndexByID(items, local.closeFocusID) < 0 {
-			if selected >= 0 {
-				local.selected.Focus(c)
-			} else if o.OnAdd != nil {
-				local.add.Focus(c)
-			}
-		}
-		local.closeFocusID = ""
+	closeRemoved := local.closeFocusID != "" && tabIndexByID(items, local.closeFocusID) < 0
+	local.closeFocusID = ""
+	lostPanelFocus := false
+	if hadPanelFocus && local.shownID != *selectedID {
+		prev := tabIndexByID(items, local.shownID)
+		lostPanelFocus = prev < 0 || items[prev].Disabled
 	}
+	if !o.Disabled && !windowHidden && (closeRemoved || lostPanelFocus || hadListFocus && !retainedListFocus) {
+		if selected >= 0 {
+			local.selected.Focus(c)
+		} else if o.OnAdd != nil {
+			local.add.Focus(c)
+		}
+	}
+	local.shownID = *selectedID
 	return root
 }
 
@@ -649,32 +652,20 @@ func deckDividerColor(t *ui.Theme) ui.Color {
 	return t.Border.Mix(t.TextMuted, .34)
 }
 
-func identityTabOrder(n int) []int {
-	out := make([]int, n)
-	for i := range n {
-		out[i] = i
+// tabAtSlot returns the original tab index at a visual slot. The dragged
+// tab leaves a gap at the destination while the other tabs keep their order.
+func tabAtSlot(slot, from, to int) int {
+	if from < 0 {
+		return slot
 	}
-	return out
-}
-
-func displacedTabOrder(n, activeIdx, targetIdx int) []int {
-	if activeIdx < 0 || activeIdx >= n || targetIdx < 0 || targetIdx >= n {
-		return identityTabOrder(n)
+	if slot == to {
+		return -1
 	}
-	out := make([]int, 0, n)
-	pos := 0
-	for i := range n {
-		if i == activeIdx {
-			continue
-		}
-		if pos == targetIdx {
-			out = append(out, -1)
-		}
-		out = append(out, i)
-		pos++
+	if slot > to {
+		slot--
 	}
-	if pos == targetIdx {
-		out = append(out, -1)
+	if slot >= from {
+		slot++
 	}
-	return out
+	return slot
 }

@@ -173,7 +173,7 @@ func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32
 		leadSlot := groupUsesLeadingSlot(g)
 		for _, it := range g.Items {
 			rowW := float32(28) // panel + row horizontal padding
-			if it.Switch && it.Checked != nil {
+			if it.isSwitch() {
 				if it.Icon != nil {
 					rowW += theme.IconDefault + theme.SpaceInline
 				}
@@ -198,9 +198,9 @@ func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32
 				sw, _ := c.MeasureText(0, ui.Span{Text: it.Shortcut.Hint, Font: t.Font, Size: theme.FontCaption})
 				rowW += float32(math.Ceil(float64(sw))) + 14
 			}
-			if it.Switch && it.Checked != nil {
+			if it.isSwitch() {
 				rowW += 36 + 12
-			} else if len(it.Children) > 0 || (it.Checked != nil && *it.Checked && it.Icon != nil) {
+			} else if it.hasSubmenu() || (it.Checked != nil && *it.Checked && it.Icon != nil) {
 				rowW += theme.IconSmall + theme.SpaceInline
 			}
 			width = max(width, rowW)
@@ -211,7 +211,7 @@ func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32
 
 func groupUsesLeadingSlot(g Group) bool {
 	for _, it := range g.Items {
-		if it.Switch && it.Checked != nil {
+		if it.isSwitch() {
 			if it.Icon != nil {
 				return true
 			}
@@ -224,12 +224,12 @@ func groupUsesLeadingSlot(g Group) bool {
 	return false
 }
 
-func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Group, o Options) {
+func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Group, o Options) bool {
 	moreLabel := o.MoreLabel
 	if moreLabel == "" {
 		moreLabel = i18n.Text(c, "toolbarMore", nil)
 	}
-	parts.Popup(func(panel ui.Element) {
+	return parts.Popup(func(panel ui.Element) {
 		winW, winH := c.Size()
 		panelW := measureOverflowPanelWidth(c, overflowGroups, o)
 		maxH := o.MenuMaxHeight
@@ -287,14 +287,13 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Grou
 				}
 			})
 		}
-	})
+	}).Valid()
 }
 
 func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected *bool, leadSlot bool, winW, winH float32, o Options) {
 	t := c.Theme()
-	hasSubmenu := len(entry.Children) > 0
-	isSwitch := entry.Switch && entry.Checked != nil && !hasSubmenu
-	isToggle := entry.Checked != nil && !entry.Switch && !hasSubmenu
+	hasSubmenu, isSwitch := entry.hasSubmenu(), entry.isSwitch()
+	isToggle := entry.Checked != nil && !isSwitch && !hasSubmenu
 
 	var row ui.Element
 	switch {

@@ -1,5 +1,7 @@
 package shortcut
 
+import "github.com/egoist/mygo/ui"
+
 // Binding describes a caller-owned shortcut entry for scope-aware conflict checks.
 type Binding struct {
 	// ID is the stable caller identifier for this binding (never a filtered row index).
@@ -70,13 +72,10 @@ type RecorderState struct {
 	focusTrigger  bool
 	escapeHeld    bool
 	composing     bool
-	hasFallback   bool
-	hasConflict   bool
 	fallbackChord Chord
 	pending       Chord
 	conflict      Conflict
 	notice        RecorderNotice
-	noticeChord   Chord
 	mount         *recorderMount
 }
 
@@ -104,20 +103,10 @@ func (s *RecorderState) Start() {
 	if s == nil {
 		return
 	}
+	s.Cancel()
 	s.recording = true
 	s.justStarted = true
-	s.armedLayout = false
 	s.focusTrigger = true
-	s.escapeHeld = false
-	s.composing = false
-	s.hasFallback = false
-	s.fallbackChord = Chord{}
-	s.hasConflict = false
-	s.pending = Chord{}
-	s.conflict = Conflict{}
-	if s.notice == NoticeModifierRequired {
-		s.notice = NoticeNone
-	}
 }
 
 // Cancel ends active capture, clears any pending focus request, and discards any unconfirmed
@@ -132,9 +121,7 @@ func (s *RecorderState) Cancel() {
 	s.focusTrigger = false
 	s.escapeHeld = false
 	s.composing = false
-	s.hasFallback = false
 	s.fallbackChord = Chord{}
-	s.hasConflict = false
 	s.pending = Chord{}
 	s.conflict = Conflict{}
 	if s.notice == NoticeModifierRequired {
@@ -150,7 +137,7 @@ func (s *RecorderState) cancelWithEscape(restoreFocus bool) {
 
 // HasConflict reports whether a recorded candidate is awaiting conflict confirmation.
 func (s *RecorderState) HasConflict() bool {
-	return s != nil && s.hasConflict && !s.pending.IsZero()
+	return s != nil && s.pending.Key != ui.KeyUnknown
 }
 
 // Candidate returns the unconfirmed chord awaiting conflict resolution, or a zero Chord.
@@ -183,7 +170,6 @@ func (s *RecorderState) DismissNotice() {
 		return
 	}
 	s.notice = NoticeNone
-	s.noticeChord = Chord{}
 }
 
 func (s *RecorderState) applyReservedNotice(chord Chord, platform Platform, suppress bool) {
@@ -192,18 +178,14 @@ func (s *RecorderState) applyReservedNotice(chord Chord, platform Platform, supp
 	}
 	if suppress || chord.IsZero() {
 		s.notice = NoticeNone
-		s.noticeChord = Chord{}
 		return
 	}
 	switch chord.Reserved(platform) {
 	case ReservedSystem:
 		s.notice = NoticeReservedSystem
-		s.noticeChord = chord
 	case ReservedBrowser:
 		s.notice = NoticeReservedBrowser
-		s.noticeChord = chord
 	default:
 		s.notice = NoticeNone
-		s.noticeChord = Chord{}
 	}
 }

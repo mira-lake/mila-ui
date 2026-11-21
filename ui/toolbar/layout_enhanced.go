@@ -2,9 +2,13 @@
 
 package toolbar
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+)
 
-func observeToolbarLayout(c *ui.Context, root ui.Element, handle *ui.Handle, budget float32) {
+func observeToolbarLayout(c *ui.Context, root ui.Element, budget float32) {
+	handle := handlepool.Local(c, root, "toolbar-layout-handle")
 	root.Bind(handle)
 	services := c.Services()
 	// This callback belongs only to the final build pass and is released before

@@ -369,3 +369,34 @@ func TestTabsTooltipOnlyForClippedLabelOrAttention(t *testing.T) {
 		t.Fatal("clipped label lost its full-title tooltip")
 	}
 }
+
+func TestTabsHostRemovalRecoversLostTabOrPanelFocus(t *testing.T) {
+	for _, editorFocused := range []bool{false, true} {
+		t.Run(fmt.Sprint(editorFocused), func(t *testing.T) {
+			selected := "active"
+			var draft string
+			items := []tabs.TabItem{
+				{ID: "left", Label: "Left"},
+				{ID: "active", Label: "Active", Content: func(c *ui.Context) {
+					input.Input(c, &draft, input.InputOptions{Label: "Draft"})
+				}},
+				{ID: "right", Label: "Right"},
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				tabs.Tabs(c, &selected, items, tabs.TabsOptions{})
+			}, 440, 240)
+			if editorFocused {
+				if err := tt.Click("Draft"); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := tt.Click("Active"); err != nil {
+				t.Fatal(err)
+			}
+			items = append(items[:1], items[2:]...)
+			tt.Frame()
+			if selected != "right" || !tt.Focused("Right") {
+				t.Fatalf("selected=%q, right focused=%v after removal", selected, tt.Focused("Right"))
+			}
+		})
+	}
+}

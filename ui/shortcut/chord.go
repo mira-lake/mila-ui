@@ -1,6 +1,7 @@
 package shortcut
 
 import (
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -117,120 +118,94 @@ func logicalModifiers(mods ui.Modifiers) ui.Modifiers {
 
 // runtimeModifiers maps canonical physical modifiers into MyGo runtime modifiers.
 func runtimeModifiers(logical ui.Modifiers) ui.Modifiers {
-	m := logical & knownModifiers
-	if webMacSwapsCmd() {
-		return swapCtrlSuper(m)
-	}
-	return m
+	// Swapping Control and Super is its own inverse.
+	return logicalModifiers(logical)
 }
 
-func displayModifiers(mods ui.Modifiers, _ Platform) ui.Modifiers {
-	return logicalModifiers(mods)
+type modifierName struct {
+	bit            ui.Modifiers
+	token, macCap  string
+	standardCap    string
+	standardSpoken string
+	macSpoken      string
+}
+
+var modifierNames = [...]modifierName{
+	{ui.Ctrl, "Ctrl", "⌃", "Ctrl", "Control", "Control"},
+	{ui.Alt, "Alt", "⌥", "Alt", "Alt", "Option"},
+	{ui.Shift, "Shift", "⇧", "⇧", "Shift", "Shift"},
+	{ui.Super, "Super", "⌘", "Super", "Super", "Command"},
+}
+
+func (m modifierName) cap(platform Platform) string {
+	if platform == PlatformMac {
+		return m.macCap
+	}
+	return m.standardCap
 }
 
 // String formats c into a canonical, platform-independent string such as "Ctrl+Shift+K".
 // Unassigned chords return an empty string.
 func (c Chord) String() string {
 	n := c.Normalized()
-	if n.IsZero() {
+	if n.Key == ui.KeyUnknown {
 		return ""
 	}
-	mods := logicalModifiers(n.Modifiers)
-	var parts []string
-	if mods&ui.Ctrl != 0 {
-		parts = append(parts, "Ctrl")
-	}
-	if mods&ui.Alt != 0 {
-		parts = append(parts, "Alt")
-	}
-	if mods&ui.Shift != 0 {
-		parts = append(parts, "Shift")
-	}
-	if mods&ui.Super != 0 {
-		parts = append(parts, "Super")
-	}
-	parts = append(parts, canonicalKeyName(n.Key))
-	return strings.Join(parts, "+")
+	var parts [5]string
+	return strings.Join(append(appendModifierTokens(parts[:0], n.Modifiers), canonicalKeyName(n.Key)), "+")
 }
 
 // Parts returns ordered keycap labels for c using the target platform's convention.
 func (c Chord) Parts(platform Platform) []string {
 	n := c.Normalized()
-	if n.IsZero() {
+	if n.Key == ui.KeyUnknown {
 		return nil
 	}
-	parts := ModifierParts(n.Modifiers, platform)
-	parts = append(parts, KeyCap(n.Key, platform))
-	return parts
+	return append(ModifierParts(n.Modifiers, platform), KeyCap(n.Key, platform))
 }
 
 // Format returns a compact human-readable shortcut hint suitable for menus and search.
 func (c Chord) Format(platform Platform) string {
 	n := c.Normalized()
-	if n.IsZero() {
+	if n.Key == ui.KeyUnknown {
 		return ""
 	}
-	eff := platform.Effective()
-	parts := c.Parts(platform)
-	if eff == PlatformMac {
-		return strings.Join(parts, "")
+	var parts [5]string
+	if platform.Effective() == PlatformMac {
+		return strings.Join(append(appendModifierCaps(parts[:0], n.Modifiers, PlatformMac), KeyCap(n.Key, PlatformMac)), "")
 	}
-	var out []string
-	mods := logicalModifiers(n.Modifiers)
-	if mods&ui.Ctrl != 0 {
-		out = append(out, "Ctrl")
-	}
-	if mods&ui.Alt != 0 {
-		out = append(out, "Alt")
-	}
-	if mods&ui.Shift != 0 {
-		out = append(out, "Shift")
-	}
-	if mods&ui.Super != 0 {
-		out = append(out, "Super")
-	}
-	out = append(out, KeyCap(n.Key, eff))
-	return strings.Join(out, "+")
+	return strings.Join(append(appendModifierTokens(parts[:0], n.Modifiers), KeyCap(n.Key, PlatformStandard)), "+")
 }
 
 // Spoken returns an accessible phrase such as "Control + Shift + K" or "Command + Shift + K".
 func (c Chord) Spoken(platform Platform) string {
 	n := c.Normalized()
-	if n.IsZero() {
+	if n.Key == ui.KeyUnknown {
 		return ""
 	}
-	eff := platform.Effective()
-	mods := logicalModifiers(n.Modifiers)
-	var words []string
-	if eff == PlatformMac {
-		if mods&ui.Ctrl != 0 {
-			words = append(words, "Control")
-		}
-		if mods&ui.Alt != 0 {
-			words = append(words, "Option")
-		}
-		if mods&ui.Shift != 0 {
-			words = append(words, "Shift")
-		}
-		if mods&ui.Super != 0 {
-			words = append(words, "Command")
-		}
-	} else {
-		if mods&ui.Ctrl != 0 {
-			words = append(words, "Control")
-		}
-		if mods&ui.Alt != 0 {
-			words = append(words, "Alt")
-		}
-		if mods&ui.Shift != 0 {
-			words = append(words, "Shift")
-		}
-		if mods&ui.Super != 0 {
-			words = append(words, "Super")
+	eff, mods := platform.Effective(), logicalModifiers(n.Modifiers)
+	var parts [5]string
+	out := parts[:0]
+	for _, m := range modifierNames {
+		if mods&m.bit != 0 {
+			word := m.standardSpoken
+			if eff == PlatformMac {
+				word = m.macSpoken
+			}
+			out = append(out, word)
 		}
 	}
-	words = append(words, KeySpoken(n.Key))
-	return strings.Join(words, " + ")
+	return strings.Join(append(out, KeySpoken(n.Key)), " + ")
+}
+
+func appendModifierTokens(dst []string, mods ui.Modifiers) []string {
+	mods = logicalModifiers(mods)
+	for _, m := range modifierNames {
+		if mods&m.bit != 0 {
+			dst = append(dst, m.token)
+		}
+	}
+	return dst
 }
 
 // Reserved reports whether c is commonly intercepted by the operating system or browser.
@@ -277,37 +252,17 @@ func (c Chord) Reserved(platform Platform) ReservedKind {
 
 // ModifierParts returns ordered keycap tokens for held or bound modifiers.
 func ModifierParts(mods ui.Modifiers, platform Platform) []string {
-	eff := platform.Effective()
-	m := logicalModifiers(mods)
-	var parts []string
-	if eff == PlatformMac {
-		if m&ui.Ctrl != 0 {
-			parts = append(parts, "⌃")
+	return appendModifierCaps(nil, mods, platform.Effective())
+}
+
+func appendModifierCaps(dst []string, mods ui.Modifiers, platform Platform) []string {
+	mods = logicalModifiers(mods)
+	for _, m := range modifierNames {
+		if mods&m.bit != 0 {
+			dst = append(dst, m.cap(platform))
 		}
-		if m&ui.Alt != 0 {
-			parts = append(parts, "⌥")
-		}
-		if m&ui.Shift != 0 {
-			parts = append(parts, "⇧")
-		}
-		if m&ui.Super != 0 {
-			parts = append(parts, "⌘")
-		}
-		return parts
 	}
-	if m&ui.Ctrl != 0 {
-		parts = append(parts, "Ctrl")
-	}
-	if m&ui.Alt != 0 {
-		parts = append(parts, "Alt")
-	}
-	if m&ui.Shift != 0 {
-		parts = append(parts, "⇧")
-	}
-	if m&ui.Super != 0 {
-		parts = append(parts, "Super")
-	}
-	return parts
+	return dst
 }
 
 // ParseChord parses a shortcut string such as "Ctrl+Shift+K" or "mod+k" for PlatformAuto.
@@ -393,43 +348,32 @@ func MustParseChord(text string) Chord {
 }
 
 func splitChordTokens(s string) []string {
-	// Support "+"-joined tokens while preserving "+" / "plus" as a trailing key token (e.g. "Ctrl++").
-	var out []string
-	appendToken := func(token string) {
-		token = strings.TrimSpace(token)
+	var tokens []string
+	for {
+		// A terminal "+" is a literal key, as in "+" or "Ctrl++".
+		if s == "+" {
+			return append(tokens, s)
+		}
+		part, rest, more := strings.Cut(s, "+")
+		part = strings.TrimSpace(part)
+		if part == "" {
+			return nil
+		}
 		// macOS modifier glyphs can be adjacent to each other and the key.
-		for token != "" {
-			r, size := utf8.DecodeRuneInString(token)
+		for part != "" {
+			r, size := utf8.DecodeRuneInString(part)
 			if !strings.ContainsRune("⌃⌥⇧⌘", r) {
+				tokens = append(tokens, part)
 				break
 			}
-			out = append(out, token[:size])
-			token = strings.TrimSpace(token[size:])
-			if token == "" {
-				return
-			}
+			tokens = append(tokens, part[:size])
+			part = strings.TrimSpace(part[size:])
 		}
-		out = append(out, token)
-	}
-	var cur strings.Builder
-	runes := []rune(s)
-	for i := 0; i < len(runes); i++ {
-		r := runes[i]
-		if r == '+' {
-			if cur.Len() == 0 {
-				out = append(out, "+")
-				continue
-			}
-			appendToken(cur.String())
-			cur.Reset()
-			continue
+		if !more {
+			return tokens
 		}
-		cur.WriteRune(r)
+		s = strings.TrimSpace(rest)
 	}
-	if cur.Len() > 0 {
-		appendToken(cur.String())
-	}
-	return out
 }
 
 // IsFunctionKey reports whether key is one of F1 through F12.
@@ -439,59 +383,24 @@ func IsFunctionKey(key ui.Key) bool {
 
 // IsRecordableKey reports whether key is a named non-modifier key supported by Chord.
 func IsRecordableKey(key ui.Key) bool {
-	if key == ui.KeyUnknown {
-		return false
-	}
-	if key >= ui.KeyA && key <= ui.KeyZ {
-		return true
-	}
-	if key >= ui.Key0 && key <= ui.Key9 {
-		return true
-	}
-	if IsFunctionKey(key) {
-		return true
-	}
-	switch key {
-	case ui.KeyEnter, ui.KeyEscape, ui.KeyBackspace, ui.KeyTab, ui.KeySpace,
-		ui.KeyDelete, ui.KeyInsert, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown,
-		ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown,
-		ui.KeyMinus, ui.KeyEqual, ui.KeyComma, ui.KeyPeriod, ui.KeySlash,
-		ui.KeySemicolon, ui.KeyQuote, ui.KeyBracketLeft, ui.KeyBracketRight,
-		ui.KeyBackslash, ui.KeyBackquote, ui.KeyContextMenu, ui.KeyBack, ui.KeyForward:
-		return true
-	}
-	return false
+	return key >= ui.KeyA && key <= ui.KeyZ || key >= ui.Key0 && key <= ui.Key9 ||
+		IsFunctionKey(key) || key < ui.Key(len(namedKeys)) && namedKeys[key].token != ""
 }
 
 var recordableChords = func() []Chord {
-	keys := make([]ui.Key, 0, 72)
-	// Place Escape, Backspace, and Delete first so cancel/clear keys at mask 0
-	// resolve at the front of the slice without registering later chords.
-	keys = append(keys,
-		ui.KeyEscape, ui.KeyBackspace, ui.KeyDelete,
-		ui.KeyEnter, ui.KeyTab, ui.KeySpace,
-		ui.KeyInsert, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown,
-		ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown,
-		ui.KeyMinus, ui.KeyEqual, ui.KeyComma, ui.KeyPeriod, ui.KeySlash,
-		ui.KeySemicolon, ui.KeyQuote, ui.KeyBracketLeft, ui.KeyBracketRight,
-		ui.KeyBackslash, ui.KeyBackquote, ui.KeyContextMenu, ui.KeyBack, ui.KeyForward,
-	)
-	for k := ui.KeyA; k <= ui.KeyZ; k++ {
-		keys = append(keys, k)
-	}
-	for k := ui.Key0; k <= ui.Key9; k++ {
-		keys = append(keys, k)
-	}
-	for k := ui.KeyF1; k <= ui.KeyF12; k++ {
-		keys = append(keys, k)
+	keys := []ui.Key{ui.KeyEscape, ui.KeyBackspace, ui.KeyDelete}
+	// Register cancel and clear keys first, since they end capture.
+	for k := ui.Key(1); k < ui.Key(len(namedKeys)); k++ {
+		if IsRecordableKey(k) && k != ui.KeyEscape && k != ui.KeyBackspace && k != ui.KeyDelete {
+			keys = append(keys, k)
+		}
 	}
 	chords := make([]Chord, 0, len(keys)*16)
 	for mask := ui.Modifiers(0); mask <= knownModifiers; mask++ {
 		for _, k := range keys {
-			if k == ui.KeyTab && (mask&^ui.Shift) == 0 {
-				continue
+			if k != ui.KeyTab || mask&^ui.Shift != 0 {
+				chords = append(chords, Chord{Modifiers: mask, Key: k})
 			}
-			chords = append(chords, Chord{Modifiers: mask, Key: k})
 		}
 	}
 	return chords
@@ -543,7 +452,10 @@ func keyFromCode(code ui.KeyCode) ui.Key {
 	if code >= ui.CodeDigit1 && code <= ui.CodeDigit9 {
 		return ui.Key1 + ui.Key(code-ui.CodeDigit1)
 	}
-	if code == ui.CodeDigit0 {
+	if code >= ui.CodeNumpad1 && code <= ui.CodeNumpad9 {
+		return ui.Key1 + ui.Key(code-ui.CodeNumpad1)
+	}
+	if code == ui.CodeDigit0 || code == ui.CodeNumpad0 {
 		return ui.Key0
 	}
 	if code >= ui.CodeF1 && code <= ui.CodeF12 {
@@ -602,360 +514,116 @@ func keyFromCode(code ui.KeyCode) ui.Key {
 		return ui.KeyUp
 	case ui.CodeArrowDown:
 		return ui.KeyDown
+	case ui.CodeContextMenu:
+		return ui.KeyContextMenu
 	}
 	return ui.KeyUnknown
 }
 
+// A named key's storage token and cap are accepted by the
+// parser. Keep additional aliases here with their display and storage forms.
+var namedKeys = [ui.KeyForward + 1]struct {
+	token, cap, macCap, spoken, aliases string
+}{
+	ui.KeyEnter:        {"Enter", "↵", "", "", "return"},
+	ui.KeyEscape:       {"Escape", "Esc", "⎋", "", ""},
+	ui.KeyBackspace:    {"Backspace", "⌫", "", "", ""},
+	ui.KeyTab:          {"Tab", "⇥", "", "", ""},
+	ui.KeySpace:        {"Space", "", "", "", "spacebar"},
+	ui.KeyDelete:       {"Delete", "Del", "⌦", "", ""},
+	ui.KeyInsert:       {"Insert", "Ins", "", "", ""},
+	ui.KeyHome:         {"Home", "", "", "", ""},
+	ui.KeyEnd:          {"End", "", "", "", ""},
+	ui.KeyPageUp:       {"PageUp", "PgUp", "", "Page Up", ""},
+	ui.KeyPageDown:     {"PageDown", "PgDn", "", "Page Down", ""},
+	ui.KeyLeft:         {"ArrowLeft", "←", "", "Left Arrow", "left"},
+	ui.KeyRight:        {"ArrowRight", "→", "", "Right Arrow", "right"},
+	ui.KeyUp:           {"ArrowUp", "↑", "", "Up Arrow", "up"},
+	ui.KeyDown:         {"ArrowDown", "↓", "", "Down Arrow", "down"},
+	ui.KeyMinus:        {"Minus", "-", "", "", "_"},
+	ui.KeyEqual:        {"Equal", "=", "", "Equals", "+ plus"},
+	ui.KeyComma:        {"Comma", ",", "", "", ""},
+	ui.KeyPeriod:       {"Period", ".", "", "", "dot"},
+	ui.KeySlash:        {"Slash", "/", "", "", "?"},
+	ui.KeySemicolon:    {"Semicolon", ";", "", "", ":"},
+	ui.KeyQuote:        {"Quote", "'", "", "", `" apostrophe`},
+	ui.KeyBracketLeft:  {"BracketLeft", "[", "", "Left Bracket", "lbracket"},
+	ui.KeyBracketRight: {"BracketRight", "]", "", "Right Bracket", "rbracket"},
+	ui.KeyBackslash:    {"Backslash", `\`, "", "", ""},
+	ui.KeyBackquote:    {"Backquote", "`", "", "", "~ grave backtick"},
+	ui.KeyContextMenu:  {"ContextMenu", "Menu", "", "Context Menu", ""},
+	ui.KeyBack:         {"BrowserBack", "Back", "", "Back", ""},
+	ui.KeyForward:      {"BrowserForward", "Forward", "", "Forward", ""},
+}
+
+func basicKeyName(key ui.Key) string {
+	switch {
+	case key >= ui.KeyA && key <= ui.KeyZ:
+		return string(rune('A' + key - ui.KeyA))
+	case key >= ui.Key0 && key <= ui.Key9:
+		return string(rune('0' + key - ui.Key0))
+	case IsFunctionKey(key):
+		return "F" + strconv.Itoa(int(key-ui.KeyF1)+1)
+	}
+	return ""
+}
+
 // KeyCap returns the compact visual cap label for key on platform.
 func KeyCap(key ui.Key, platform Platform) string {
-	if key >= ui.KeyA && key <= ui.KeyZ {
-		return string(rune('A' + (key - ui.KeyA)))
+	if name := basicKeyName(key); name != "" {
+		return name
 	}
-	if key >= ui.Key0 && key <= ui.Key9 {
-		return string(rune('0' + (key - ui.Key0)))
+	if key >= ui.Key(len(namedKeys)) || namedKeys[key].token == "" {
+		return "?"
 	}
-	if key >= ui.KeyF1 && key <= ui.KeyF9 {
-		return "F" + string(rune('1'+(key-ui.KeyF1)))
+	names := namedKeys[key]
+	if names.macCap != "" && platform.Effective() == PlatformMac {
+		return names.macCap
 	}
-	switch key {
-	case ui.KeyF10:
-		return "F10"
-	case ui.KeyF11:
-		return "F11"
-	case ui.KeyF12:
-		return "F12"
-	case ui.KeyEnter:
-		return "↵"
-	case ui.KeyEscape:
-		if platform.Effective() == PlatformMac {
-			return "⎋"
-		}
-		return "Esc"
-	case ui.KeyBackspace:
-		return "⌫"
-	case ui.KeyDelete:
-		if platform.Effective() == PlatformMac {
-			return "⌦"
-		}
-		return "Del"
-	case ui.KeyTab:
-		return "⇥"
-	case ui.KeySpace:
-		return "Space"
-	case ui.KeyInsert:
-		return "Ins"
-	case ui.KeyHome:
-		return "Home"
-	case ui.KeyEnd:
-		return "End"
-	case ui.KeyPageUp:
-		return "PgUp"
-	case ui.KeyPageDown:
-		return "PgDn"
-	case ui.KeyLeft:
-		return "←"
-	case ui.KeyRight:
-		return "→"
-	case ui.KeyUp:
-		return "↑"
-	case ui.KeyDown:
-		return "↓"
-	case ui.KeyMinus:
-		return "-"
-	case ui.KeyEqual:
-		return "="
-	case ui.KeyComma:
-		return ","
-	case ui.KeyPeriod:
-		return "."
-	case ui.KeySlash:
-		return "/"
-	case ui.KeySemicolon:
-		return ";"
-	case ui.KeyQuote:
-		return "'"
-	case ui.KeyBracketLeft:
-		return "["
-	case ui.KeyBracketRight:
-		return "]"
-	case ui.KeyBackslash:
-		return `\`
-	case ui.KeyBackquote:
-		return "`"
-	case ui.KeyContextMenu:
-		return "Menu"
-	case ui.KeyBack:
-		return "Back"
-	case ui.KeyForward:
-		return "Forward"
+	if names.cap != "" {
+		return names.cap
 	}
-	return "?"
+	return names.token
 }
 
 // KeySpoken returns a screen-reader friendly English key name for key.
 func KeySpoken(key ui.Key) string {
-	if key >= ui.KeyA && key <= ui.KeyZ {
-		return string(rune('A' + (key - ui.KeyA)))
+	if name := basicKeyName(key); name != "" {
+		return name
 	}
-	if key >= ui.Key0 && key <= ui.Key9 {
-		return string(rune('0' + (key - ui.Key0)))
+	if key >= ui.Key(len(namedKeys)) || namedKeys[key].token == "" {
+		return "Key"
 	}
-	if IsFunctionKey(key) {
-		return KeyCap(key, PlatformStandard)
+	if spoken := namedKeys[key].spoken; spoken != "" {
+		return spoken
 	}
-	switch key {
-	case ui.KeyEnter:
-		return "Enter"
-	case ui.KeyEscape:
-		return "Escape"
-	case ui.KeyBackspace:
-		return "Backspace"
-	case ui.KeyDelete:
-		return "Delete"
-	case ui.KeyTab:
-		return "Tab"
-	case ui.KeySpace:
-		return "Space"
-	case ui.KeyInsert:
-		return "Insert"
-	case ui.KeyHome:
-		return "Home"
-	case ui.KeyEnd:
-		return "End"
-	case ui.KeyPageUp:
-		return "Page Up"
-	case ui.KeyPageDown:
-		return "Page Down"
-	case ui.KeyLeft:
-		return "Left Arrow"
-	case ui.KeyRight:
-		return "Right Arrow"
-	case ui.KeyUp:
-		return "Up Arrow"
-	case ui.KeyDown:
-		return "Down Arrow"
-	case ui.KeyMinus:
-		return "Minus"
-	case ui.KeyEqual:
-		return "Equals"
-	case ui.KeyComma:
-		return "Comma"
-	case ui.KeyPeriod:
-		return "Period"
-	case ui.KeySlash:
-		return "Slash"
-	case ui.KeySemicolon:
-		return "Semicolon"
-	case ui.KeyQuote:
-		return "Quote"
-	case ui.KeyBracketLeft:
-		return "Left Bracket"
-	case ui.KeyBracketRight:
-		return "Right Bracket"
-	case ui.KeyBackslash:
-		return "Backslash"
-	case ui.KeyBackquote:
-		return "Backquote"
-	case ui.KeyContextMenu:
-		return "Context Menu"
-	case ui.KeyBack:
-		return "Back"
-	case ui.KeyForward:
-		return "Forward"
-	}
-	return "Key"
+	return namedKeys[key].token
 }
 
 func canonicalKeyName(key ui.Key) string {
-	if key >= ui.KeyA && key <= ui.KeyZ {
-		return string(rune('A' + (key - ui.KeyA)))
+	if name := basicKeyName(key); name != "" {
+		return name
 	}
-	if key >= ui.Key0 && key <= ui.Key9 {
-		return string(rune('0' + (key - ui.Key0)))
-	}
-	if IsFunctionKey(key) {
-		return KeyCap(key, PlatformStandard)
-	}
-	switch key {
-	case ui.KeyEnter:
-		return "Enter"
-	case ui.KeyEscape:
-		return "Escape"
-	case ui.KeyBackspace:
-		return "Backspace"
-	case ui.KeyDelete:
-		return "Delete"
-	case ui.KeyTab:
-		return "Tab"
-	case ui.KeySpace:
-		return "Space"
-	case ui.KeyInsert:
-		return "Insert"
-	case ui.KeyHome:
-		return "Home"
-	case ui.KeyEnd:
-		return "End"
-	case ui.KeyPageUp:
-		return "PageUp"
-	case ui.KeyPageDown:
-		return "PageDown"
-	case ui.KeyLeft:
-		return "ArrowLeft"
-	case ui.KeyRight:
-		return "ArrowRight"
-	case ui.KeyUp:
-		return "ArrowUp"
-	case ui.KeyDown:
-		return "ArrowDown"
-	case ui.KeyMinus:
-		return "Minus"
-	case ui.KeyEqual:
-		return "Equal"
-	case ui.KeyComma:
-		return "Comma"
-	case ui.KeyPeriod:
-		return "Period"
-	case ui.KeySlash:
-		return "Slash"
-	case ui.KeySemicolon:
-		return "Semicolon"
-	case ui.KeyQuote:
-		return "Quote"
-	case ui.KeyBracketLeft:
-		return "BracketLeft"
-	case ui.KeyBracketRight:
-		return "BracketRight"
-	case ui.KeyBackslash:
-		return "Backslash"
-	case ui.KeyBackquote:
-		return "Backquote"
-	case ui.KeyContextMenu:
-		return "ContextMenu"
-	case ui.KeyBack:
-		return "BrowserBack"
-	case ui.KeyForward:
-		return "BrowserForward"
-	}
-	return "Unknown"
+	return namedKeys[key].token // The chord is already normalized.
 }
 
+var parsedKeys = func() map[string]ui.Key {
+	keys := make(map[string]ui.Key)
+	for k := ui.Key(1); k < ui.Key(len(namedKeys)); k++ {
+		names := namedKeys[k]
+		for _, name := range []string{basicKeyName(k), names.token, names.cap, names.macCap} {
+			if name != "" {
+				keys[strings.ToLower(name)] = k
+			}
+		}
+		for _, alias := range strings.Fields(names.aliases) {
+			keys[alias] = k
+		}
+	}
+	return keys
+}()
+
 func parseKeyToken(tok string) (ui.Key, bool) {
-	if len(tok) == 1 {
-		b := tok[0]
-		if b >= 'a' && b <= 'z' {
-			return ui.KeyA + ui.Key(b-'a'), true
-		}
-		if b >= '0' && b <= '9' {
-			return ui.Key0 + ui.Key(b-'0'), true
-		}
-		switch b {
-		case '-', '_':
-			return ui.KeyMinus, true
-		case '=', '+':
-			return ui.KeyEqual, true
-		case ',':
-			return ui.KeyComma, true
-		case '.':
-			return ui.KeyPeriod, true
-		case '/', '?':
-			return ui.KeySlash, true
-		case ';', ':':
-			return ui.KeySemicolon, true
-		case '\'', '"':
-			return ui.KeyQuote, true
-		case '[':
-			return ui.KeyBracketLeft, true
-		case ']':
-			return ui.KeyBracketRight, true
-		case '\\':
-			return ui.KeyBackslash, true
-		case '`', '~':
-			return ui.KeyBackquote, true
-		}
-	}
-	switch tok {
-	case "f1":
-		return ui.KeyF1, true
-	case "f2":
-		return ui.KeyF2, true
-	case "f3":
-		return ui.KeyF3, true
-	case "f4":
-		return ui.KeyF4, true
-	case "f5":
-		return ui.KeyF5, true
-	case "f6":
-		return ui.KeyF6, true
-	case "f7":
-		return ui.KeyF7, true
-	case "f8":
-		return ui.KeyF8, true
-	case "f9":
-		return ui.KeyF9, true
-	case "f10":
-		return ui.KeyF10, true
-	case "f11":
-		return ui.KeyF11, true
-	case "f12":
-		return ui.KeyF12, true
-	case "enter", "return", "↵":
-		return ui.KeyEnter, true
-	case "esc", "escape", "⎋":
-		return ui.KeyEscape, true
-	case "backspace", "⌫":
-		return ui.KeyBackspace, true
-	case "del", "delete", "⌦":
-		return ui.KeyDelete, true
-	case "tab", "⇥":
-		return ui.KeyTab, true
-	case "space", "spacebar":
-		return ui.KeySpace, true
-	case "ins", "insert":
-		return ui.KeyInsert, true
-	case "home":
-		return ui.KeyHome, true
-	case "end":
-		return ui.KeyEnd, true
-	case "pgup", "pageup":
-		return ui.KeyPageUp, true
-	case "pgdn", "pagedown":
-		return ui.KeyPageDown, true
-	case "left", "arrowleft", "←":
-		return ui.KeyLeft, true
-	case "right", "arrowright", "→":
-		return ui.KeyRight, true
-	case "up", "arrowup", "↑":
-		return ui.KeyUp, true
-	case "down", "arrowdown", "↓":
-		return ui.KeyDown, true
-	case "minus":
-		return ui.KeyMinus, true
-	case "equal", "equals", "plus":
-		return ui.KeyEqual, true
-	case "comma":
-		return ui.KeyComma, true
-	case "period", "dot":
-		return ui.KeyPeriod, true
-	case "slash":
-		return ui.KeySlash, true
-	case "semicolon":
-		return ui.KeySemicolon, true
-	case "quote", "apostrophe":
-		return ui.KeyQuote, true
-	case "bracketleft", "lbracket":
-		return ui.KeyBracketLeft, true
-	case "bracketright", "rbracket":
-		return ui.KeyBracketRight, true
-	case "backslash":
-		return ui.KeyBackslash, true
-	case "backquote", "grave", "backtick":
-		return ui.KeyBackquote, true
-	case "contextmenu", "menu":
-		return ui.KeyContextMenu, true
-	case "browserback", "back":
-		return ui.KeyBack, true
-	case "browserforward", "forward":
-		return ui.KeyForward, true
-	}
-	return ui.KeyUnknown, false
+	key, ok := parsedKeys[tok]
+	return key, ok
 }

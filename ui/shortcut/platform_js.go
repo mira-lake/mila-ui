@@ -16,7 +16,7 @@ func isWebMac() bool {
 		return false
 	}
 	p := nav.Get("platform")
-	return p.Type() == js.TypeString && len(p.String()) >= 3 && strings.EqualFold(p.String()[:3], "mac")
+	return p.Type() == js.TypeString && strings.HasPrefix(p.String(), "Mac")
 }
 
 func hostIsMac() bool {

@@ -11,7 +11,7 @@ import (
 const filterValueSize = 11
 
 func (item Item) filterValue() string {
-	if item.Variant != VariantFilter || item.Badge == nil || (item.Switch && item.Checked != nil) {
+	if item.Variant != VariantFilter || item.Badge == nil || item.isSwitch() {
 		return ""
 	}
 	return badge.BadgeDisplayText(*item.Badge)

@@ -103,3 +103,13 @@ func TestWebMacModifierRoundTripAndPlatformConsistency(t *testing.T) {
 		})
 	}
 }
+
+func TestWebModifierMappingMatchesMyGoPlatformPrefix(t *testing.T) {
+	withNavigatorPlatform(t, "macIntel", func() {
+		chord := shortcut.MustParseChord("Ctrl+K")
+		if shortcut.PlatformAuto.Effective() != shortcut.PlatformStandard || chord.Modifiers != ui.Ctrl {
+			t.Fatalf("unrecognized platform prefix swapped physical Control: platform=%v, runtime modifiers=%v",
+				shortcut.PlatformAuto.Effective(), chord.Modifiers)
+		}
+	})
+}

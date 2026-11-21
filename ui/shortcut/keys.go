@@ -215,41 +215,14 @@ func Keys(c *ui.Context, chord Chord, o KeysOptions) ui.Element {
 	}
 
 	eff := o.Platform.Effective()
-	mods := displayModifiers(n.Modifiers, o.Platform)
+	mods := logicalModifiers(n.Modifiers)
 
 	var heldMods ui.Modifiers
 	keyHeld := false
 	if o.LivePressed && !c.WindowHidden() {
-		heldMods = displayModifiers(c.Modifiers(), o.Platform)
+		heldMods = logicalModifiers(c.Modifiers())
 		keyHeld = c.KeyDown(n.Key)
 	}
-
-	type capToken struct {
-		text    string
-		pressed bool
-	}
-	var tokens []capToken
-	addMod := func(bit ui.Modifiers, macText, stdText string) {
-		if mods&bit == 0 {
-			return
-		}
-		txt := stdText
-		if eff == PlatformMac {
-			txt = macText
-		}
-		tokens = append(tokens, capToken{
-			text:    txt,
-			pressed: o.Pressed || (o.LivePressed && heldMods&bit != 0),
-		})
-	}
-	addMod(ui.Ctrl, "⌃", "Ctrl")
-	addMod(ui.Alt, "⌥", "Alt")
-	addMod(ui.Shift, "⇧", "⇧")
-	addMod(ui.Super, "⌘", "Super")
-	tokens = append(tokens, capToken{
-		text:    KeyCap(n.Key, o.Platform),
-		pressed: o.Pressed || (o.LivePressed && keyHeld),
-	})
 
 	spoken := n.Spoken(o.Platform)
 	capGap := float32(5)
@@ -258,14 +231,18 @@ func Keys(c *ui.Context, chord Chord, o KeysOptions) ui.Element {
 	}
 	group := ui.Row(c).Gap(capGap).AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(spoken)
 	group.Children(func() {
-		for i, tok := range tokens {
-			c.Key(i)
-			renderKbd(c, tok.text, KbdOptions{
-				Size:    o.Size,
-				Pressed: tok.pressed,
-				Muted:   o.Muted,
-			}, true)
+		for _, m := range modifierNames {
+			if mods&m.bit != 0 {
+				c.Key(m.bit)
+				renderKbd(c, m.cap(eff), KbdOptions{
+					Size: o.Size, Pressed: o.Pressed || heldMods&m.bit != 0, Muted: o.Muted,
+				}, true)
+			}
 		}
+		c.Key("key")
+		renderKbd(c, KeyCap(n.Key, eff), KbdOptions{
+			Size: o.Size, Pressed: o.Pressed || keyHeld, Muted: o.Muted,
+		}, true)
 	})
 	return group
 }

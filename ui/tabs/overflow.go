@@ -15,23 +15,26 @@ type tabOverflow struct {
 	probePending         bool
 }
 
-func (s *tabOverflow) measure(c *ui.Context, hasAdd bool, viewportWidth float32) (bool, bool) {
-	width, content := s.rail.Bounds(c).W, s.list.Bounds(c).W
-	resized := s.viewportWidth > 0 && s.viewportWidth != viewportWidth
-	s.width, s.viewportWidth = width, viewportWidth
+func (s *tabOverflow) viewportResized(c *ui.Context, width float32) bool {
+	resized := s.viewportWidth > 0 && s.viewportWidth != width
+	s.viewportWidth = width
 	// Layout is committed after the build. Pair each build burst with one
 	// trailing measurement pass, including host-only resizes and label edits.
-	// The trailing pass never schedules itself, so idle/hidden strips stop.
+	// The trailing pass never schedules itself, so idle strips stop.
+	s.probePending = !s.probePending
 	if s.probePending {
-		s.probePending = false
-	} else {
-		s.probePending = true
 		c.After(0)
 	}
+	return resized
+}
+
+func (s *tabOverflow) measure(c *ui.Context, hasAdd bool) bool {
+	s.width = s.rail.Bounds(c).W
+	width, content := s.width, s.list.Bounds(c).W
 	if hasAdd {
 		width -= 40 // 28 DIP add target, 8 DIP margins and 4 DIP rail gap.
 	}
-	return width > 0 && content > width+.5, resized
+	return width > 0 && content > width+.5
 }
 
 func tabScrollButton(c *ui.Context, local *tabsLocal, forward, rtl bool) {

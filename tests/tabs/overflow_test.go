@@ -151,3 +151,21 @@ func TestTabsNarrowRTLHostSelectionAndClose(t *testing.T) {
 		t.Fatalf("close did not skip disabled neighbor to restore focus: selected=%q, focused=%t", selected, tt.Focused("After"))
 	}
 }
+
+func TestDeckTabsRevealSelectionAfterNarrowing(t *testing.T) {
+	items := make([]tabs.TabItem, 6)
+	for i := range items {
+		items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace page %d", i)}
+	}
+	selected := items[len(items)-1].ID
+	tt := ui.NewTester(func(c *ui.Context) {
+		tabs.Tabs(c, &selected, items, tabs.TabsOptions{Variant: tabs.TabsDeck, ReduceMotion: true})
+	}, 950, 220)
+	tt.Advance(time.Second)
+	tt.SetSize(320, 220)
+	tt.Advance(time.Second)
+	tab, ok := tt.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
+	if !ok || !tab.Selected || tab.Bounds.X < 0 || tab.Bounds.X+tab.Bounds.W > 320.5 || tt.FramePending() {
+		t.Fatalf("selected tab not revealed after resize: selected=%q bounds=%+v pending=%v", selected, tab.Bounds, tt.FramePending())
+	}
+}

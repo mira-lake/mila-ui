@@ -111,11 +111,7 @@ func commitRecorderChange(c *ui.Context, value *Chord, state *RecorderState, o R
 	next = next.Normalized()
 	prev := *value
 	*value = next
-	state.recording = false
-	state.justStarted = false
-	state.hasConflict = false
-	state.pending = Chord{}
-	state.conflict = Conflict{}
+	state.Cancel()
 	state.applyReservedNotice(next, o.Platform, o.SuppressReservedWarning)
 	if next.IsZero() {
 		c.Announce(i18n.Text(c, "shortcutCleared", nil))
@@ -146,6 +142,9 @@ func ConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o Recorde
 	if state == nil {
 		state = &fallbackState
 	}
+	if state.HasConflict() && (o.Disabled || c.WindowHidden()) {
+		state.Cancel()
+	}
 	if !state.HasConflict() {
 		return ui.Box(c).Size(0, 0).AccessHidden(true)
 	}
@@ -175,6 +174,10 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 		Border(1, t.Warning.Alpha(0.45)).
 		Role(ui.RoleAlert)
 
+	if banner.IsDisabled() {
+		state.Cancel()
+		return banner.Hidden(true)
+	}
 	if banner.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
 		state.cancelWithEscape(true)
 	}
@@ -253,34 +256,25 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		recordingPrompt = i18n.Text(c, "shortcutRecording", nil)
 	}
 
-	outer := ui.Column(c).MinWidth(0).Gap(theme.SpaceInline).Role(ui.RoleGroup).Label(labelBase)
+	outer := ui.Column(c).MinWidth(0).Gap(theme.SpaceInline).Role(ui.RoleGroup).Label(labelBase).Disabled(o.Disabled)
 	m := ui.Local(outer, "mila-shortcut-recorder", func() recorderMount { return recorderMount{} })
+	if m.state != state {
+		m.Close()
+	}
 	if state.mount == nil {
-		if m.state != nil && m.state != state && m.state.mount == m {
-			m.state.Cancel()
-			m.state.mount = nil
-		}
 		m.state = state
 		state.mount = m
 	} else if state.mount != m {
-		// Each mounted Recorder requires its own RecorderState. Isolate duplicate
-		// mounts onto a local fallback state so the primary owner's active capture,
-		// focus requests, and unmount cleanup cannot corrupt or ping-pong.
-		if m.state != nil && m.state != state && m.state.mount == m {
-			m.state.Cancel()
-			m.state.mount = nil
-		}
-		m.state = nil
+		// An accidental second mount cannot mutate the active owner's state.
 		state = &fallbackState
 	}
 
-	if o.Disabled || c.WindowHidden() {
-		if state.recording || state.hasConflict || state.focusTrigger || state.escapeHeld {
-			state.Cancel()
-		}
+	o.Disabled = outer.IsDisabled()
+	windowHidden := c.WindowHidden()
+	if o.Disabled || windowHidden {
+		state.Cancel()
 	}
-	// Keep reserved notice synchronized if caller externally replaced or cleared *value.
-	if !state.recording && !state.hasConflict && (state.notice == NoticeReservedSystem || state.notice == NoticeReservedBrowser) && !state.noticeChord.Equal(current) {
+	if state.notice == NoticeReservedSystem || state.notice == NoticeReservedBrowser {
 		state.applyReservedNotice(current, o.Platform, o.SuppressReservedWarning)
 	}
 
@@ -432,9 +426,10 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			}
 
 			clicked := trigger.Clicked()
-			if !o.Disabled && !state.recording && clicked {
+			if !o.Disabled && !windowHidden && !state.recording && clicked {
 				state.Start()
 				state.justStarted = false
+				state.focusTrigger = false
 				state.armedLayout = trigger.Bounds().W > 0 && trigger.Bounds().H > 0
 				trigger.Focus()
 				c.Announce(i18n.Text(c, "shortcutRecordingAnnounce", nil))
@@ -449,11 +444,10 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 					var captured bool
 					var capMods ui.Modifiers
 					var capKey ui.Key
-					if wasRecording && state.hasFallback {
+					if wasRecording && state.fallbackChord.Key != ui.KeyUnknown {
 						captured = true
 						capMods = state.fallbackChord.Modifiers
 						capKey = state.fallbackChord.Key
-						state.hasFallback = false
 						state.fallbackChord = Chord{}
 					}
 					stoppedAt := 0
@@ -488,9 +482,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 									state.notice = NoticeModifierRequired
 									c.Announce(i18n.Text(c, "shortcutModifierRequired", nil))
 								} else if conflict := resolveConflict(candidate, o); conflict != nil && !candidate.Equal(*value) {
-									state.recording = false
-									state.justStarted = false
-									state.hasConflict = true
+									state.Cancel()
 									state.pending = candidate
 									state.conflict = *conflict
 									state.notice = NoticeNone
@@ -528,7 +520,6 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 							if !ok {
 								return false
 							}
-							recState.hasFallback = true
 							recState.fallbackChord = chord
 							return true
 						})
@@ -551,7 +542,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			if o.Compact {
 				bg := ui.Color{}
 				edge := ui.Color{}
-				if activeCurrent.IsZero() && !state.recording && !state.hasConflict {
+				if activeCurrent.IsZero() && !state.recording && !state.HasConflict() {
 					edge = t.Border.Alpha(0.55)
 					if small && theme.ModeOf(t) != theme.AppearanceBlack {
 						bg = t.Text.Alpha(0.025)
@@ -570,7 +561,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 						edge = t.Focus
 					}
 				}
-				if state.hasConflict {
+				if state.HasConflict() {
 					edge = t.Warning
 					bg = t.Warning.Alpha(0.08)
 				}
@@ -597,10 +588,10 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			trigger.Label(accessText).Checked(state.recording)
 
 			var heldMods ui.Modifiers
-			if state.recording && !c.WindowHidden() {
+			if state.recording {
 				heldMods = c.Modifiers() & knownModifiers
 			}
-			animatePulse := state.recording && !o.ReduceMotion && !c.Preferences().ReduceMotion && !c.WindowHidden()
+			animatePulse := state.recording && !o.ReduceMotion && !c.Preferences().ReduceMotion
 
 			trigger.Children(func() {
 				if state.recording {
@@ -679,7 +670,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 					edge = t.Focus
 				}
 			}
-			if state.hasConflict {
+			if state.HasConflict() {
 				edge = t.Warning
 				bg = t.Warning.Alpha(0.08)
 			}

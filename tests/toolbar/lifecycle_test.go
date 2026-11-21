@@ -153,6 +153,12 @@ func TestToolbarHiddenAndRemountedPopupLifecycle(t *testing.T) {
 	if clicks != 1 {
 		t.Fatalf("remounted action dispatched %d times", clicks)
 	}
+	mustClick(t, tt, "More actions")
+	state.Close()
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleMenu, "More actions"); open || state.MoreOpen {
+		t.Fatal("Close did not dismiss the mounted popup")
+	}
 }
 
 func TestToolbarOpenInlineMenuFoldsAndReturnsFocus(t *testing.T) {
@@ -219,5 +225,99 @@ func TestToolbarSubmenuRadioAndViewportContract(t *testing.T) {
 		if !selected || !slices.Equal(calls, []string{"prod"}) {
 			t.Fatalf("radio activation mutated selection or dispatched wrong ID: selected=%v actions=%v", selected, calls)
 		}
+	}
+}
+
+func TestToolbarUnavailableFocusUsesInlineNeighborEvenWithMore(t *testing.T) {
+	for _, remove := range []bool{false, true} {
+		var unavailable bool
+		tt := ui.NewTester(func(c *ui.Context) {
+			items := []toolbar.Item{
+				{ID: "neighbor", Label: "Neighbor", Icon: icons.Play()},
+				{ID: "current", Label: "Current", Icon: icons.Play(), Disabled: unavailable},
+				{ID: "overflow", Label: "A much longer overflow command"},
+			}
+			if remove && unavailable {
+				items = append(items[:1], items[2:]...)
+			}
+			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: items}}, toolbar.Options{
+				Width: 120, MoreLabel: "More", ReduceMotion: true,
+			})
+		}, 360, 200)
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyRight)
+		if !tt.Focused("Current") {
+			t.Fatal("Current was not focused before becoming unavailable")
+		}
+		unavailable = true
+		tt.Frame()
+		if !tt.Focused("Neighbor") {
+			t.Errorf("remove=%v: focus did not return to the surviving inline neighbor", remove)
+		}
+	}
+}
+
+func TestToolbarDismissesOverflowOnWindowHideAndUnmount(t *testing.T) {
+	for _, mode := range []string{"window hidden", "ancestor hidden", "unmount", "replace"} {
+		t.Run(mode, func(t *testing.T) {
+			var state, other toolbar.State
+			current := &state
+			mounted, hidden := true, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Hidden(hidden).Children(func() {
+					if mounted {
+						toolbar.Toolbar(c, current, []toolbar.Group{{Items: []toolbar.Item{
+							{ID: "operation", Label: "A long operation"},
+						}}}, toolbar.Options{Width: 40, MoreLabel: "More"})
+					}
+				})
+			}, 360, 200)
+			mustClick(t, tt, "More")
+			if !state.MoreOpen {
+				t.Fatal("More was not open before hiding or removal")
+			}
+			switch mode {
+			case "window hidden":
+				tt.SetWindowHidden(true)
+			case "ancestor hidden":
+				hidden = true
+				tt.Frame()
+				tt.Advance(20 * time.Millisecond)
+			case "unmount":
+				mounted = false
+				tt.Frame()
+			case "replace":
+				current = &other
+				tt.Frame()
+			}
+			if state.MoreOpen {
+				t.Fatal("retired toolbar retained an open menu intent")
+			}
+			current, mounted, hidden = &state, true, false
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleMenuItem, "A long operation"); ok {
+				t.Fatal("menu reopened when the toolbar returned")
+			}
+		})
+	}
+}
+
+func TestToolbarClosedMoreReturnsFocusToTrailingActionWhenItDisappears(t *testing.T) {
+	width := float32(55)
+	tt := ui.NewTester(func(c *ui.Context) {
+		toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
+			{ID: "first", Label: "First", Icon: icons.Play()},
+			{ID: "second", Label: "Second"},
+		}}}, toolbar.Options{Width: width, MoreLabel: "More", ReduceMotion: true})
+	}, 360, 220)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("More") {
+		t.Fatal("More was not focused before widening")
+	}
+	width = 200
+	tt.Frame()
+	if !tt.Focused("Second") {
+		t.Fatal("focus did not return to the trailing action after More disappeared")
 	}
 }

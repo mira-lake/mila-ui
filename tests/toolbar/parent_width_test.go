@@ -125,3 +125,20 @@ func testToolbarParentWidth(t *testing.T, explicit bool, defaultWidth float32) {
 		}
 	}
 }
+
+func TestToolbarImplicitWidthUsesLayoutBeforeAncestorScale(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(320).Scale(.4, .4).Children(func() {
+			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
+				{ID: "first", Label: "First action"},
+				{ID: "second", Label: "Second action"},
+			}}}, toolbar.Options{MoreLabel: "More", ReduceMotion: true})
+		})
+	}, 520, 200)
+	tt.Advance(250 * time.Millisecond)
+	mustAccess(t, tt, ui.RoleButton, "First action")
+	mustAccess(t, tt, ui.RoleButton, "Second action")
+	if _, ok := tt.AccessByRole(ui.RoleMenuButton, "More"); ok || tt.FramePending() {
+		t.Fatal("visual scale changed the toolbar partition or left it unsettled")
+	}
+}

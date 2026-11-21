@@ -923,3 +923,33 @@ func BenchmarkRecorderArmedFrame(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestChordRejectsTrailingSeparatorsAndKeepsPlusKey(t *testing.T) {
+	for _, input := range []string{"K+", "Ctrl+K+", "⌘K+", "Ctrl+K+  ", "Ctrl+ +K"} {
+		if got, ok := shortcut.ParseChord(input); ok {
+			t.Errorf("ParseChord(%q) = %v, want invalid syntax", input, got)
+		}
+	}
+	for _, input := range []string{"Ctrl++", "Ctrl+ +", "Ctrl+Plus"} {
+		if got, ok := shortcut.ParseChord(input); !ok || got.String() != "Ctrl+Equal" {
+			t.Errorf("ParseChord(%q) = %v, %v, want Ctrl+Equal", input, got, ok)
+		}
+	}
+}
+
+func TestEventChordCodeFallbackForMenuAndKeypadDigits(t *testing.T) {
+	for _, pair := range []struct {
+		code ui.KeyCode
+		key  ui.Key
+	}{
+		{ui.CodeContextMenu, ui.KeyContextMenu},
+		{ui.CodeNumpad0, ui.Key0},
+		{ui.CodeNumpad1, ui.Key1},
+		{ui.CodeNumpad9, ui.Key9},
+	} {
+		ev := ui.InputEvent{Kind: ui.InputKeyDown, Mods: ui.Shift, Code: pair.code}
+		if got, ok := shortcut.EventChord(ev); !ok || got != shortcut.NewChord(ui.Shift, pair.key) {
+			t.Errorf("code %v fallback = %v, %v, want %v", pair.code, got, ok, pair.key)
+		}
+	}
+}

@@ -607,8 +607,9 @@ func TestTabsHostMoveRevealsSelectionAfterDeclinedDrag(t *testing.T) {
 	x, y, _ := tabCenter(t, tt, "Document b")
 	_, _, last := tabCenter(t, tt, "Document c")
 	tt.Press(x, y)
-	tt.Move(last.X+last.W-8, y)
-	tt.Release(last.X+last.W-8, y)
+	dropX := min(last.X+last.W-8, float32(width-8))
+	tt.Move(dropX, y)
+	tt.Release(dropX, y)
 	if requests != 1 || selected != "a" {
 		t.Fatalf("declined inactive drag: requests=%d, selected=%q", requests, selected)
 	}
@@ -619,5 +620,104 @@ func TestTabsHostMoveRevealsSelectionAfterDeclinedDrag(t *testing.T) {
 	a, ok := tt.AccessByRole(ui.RoleTab, "Document a")
 	if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > width {
 		t.Fatalf("independent host move left selected tab offscreen: %+v", a.Bounds)
+	}
+}
+
+func TestTabsDragDoesNotDropOutsideTheStrip(t *testing.T) {
+	for _, outside := range []string{"below strip", "outside window", "window hidden", "ancestor disabled"} {
+		t.Run(outside, func(t *testing.T) {
+			selected := "first"
+			disabled := false
+			reorders := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(12).Disabled(disabled).Children(func() {
+					tabs.Tabs(c, &selected, []tabs.TabItem{
+						{ID: "first", Label: "First page"},
+						{ID: "middle", Label: "Middle page"},
+						{ID: "last", Label: "Last page"},
+					}, tabs.TabsOptions{Variant: tabs.TabsDeck, ReduceMotion: true,
+						OnReorder: func(string, int) { reorders++ },
+					})
+				})
+			}, 480, 200)
+			x, y, _ := tabCenter(t, tt, "Middle page")
+			_, _, last := tabCenter(t, tt, "Last page")
+			tt.Press(x, y)
+			x = last.X + last.W - 4
+			tt.Move(x, y)
+			switch outside {
+			case "below strip":
+				y += 50
+			case "outside window":
+				x = 510
+			case "window hidden":
+				tt.SetWindowHidden(true)
+				tt.SetWindowHidden(false)
+			case "ancestor disabled":
+				disabled = true
+				tt.Frame()
+				disabled = false
+				tt.Frame()
+			}
+			tt.Release(x, y)
+			tt.Advance(time.Second)
+			if reorders != 0 || selected != "first" || tt.FramePending() {
+				t.Fatalf("canceled drag: reorders=%d selected=%q pending=%v", reorders, selected, tt.FramePending())
+			}
+		})
+	}
+}
+
+func TestTabsDragAutoScrollStopsWhenPointerLeavesStrip(t *testing.T) {
+	selected := "0"
+	items := make([]tabs.TabItem, 20)
+	for i := range items {
+		items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace page %d", i)}
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+			Variant: tabs.TabsDeck, ReduceMotion: true, OnReorder: func(string, int) {},
+		})
+	}, 320, 200)
+	x, y, _ := tabCenter(t, tt, items[0].Label)
+	tt.Press(x, y)
+	tt.Move(302, y)
+	_, _, before := tabCenter(t, tt, items[1].Label)
+	tt.Advance(100 * time.Millisecond)
+	_, _, scrolled := tabCenter(t, tt, items[1].Label)
+	if scrolled.X >= before.X {
+		t.Fatalf("in-strip edge drag did not scroll: x=%g then %g", before.X, scrolled.X)
+	}
+	tt.Move(302, y+60)
+	_, _, outside := tabCenter(t, tt, items[1].Label)
+	tt.Advance(100 * time.Millisecond)
+	_, _, stopped := tabCenter(t, tt, items[1].Label)
+	if stopped.X != outside.X || tt.FramePending() {
+		t.Fatalf("drag outside the strip changed scroll: x=%g then %g, pending=%v", outside.X, stopped.X, tt.FramePending())
+	}
+	tt.CancelPress()
+}
+
+func TestTabsDragUsesLayoutCoordinatesInScaledStrip(t *testing.T) {
+	selected := "a"
+	movedID, movedTo := "", -1
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(600).Scale(.5, .5).Children(func() {
+			tabs.Tabs(c, &selected, []tabs.TabItem{
+				{ID: "a", Label: "Page A"},
+				{ID: "b", Label: "Page B"},
+				{ID: "c", Label: "Page C"},
+			}, tabs.TabsOptions{Variant: tabs.TabsDeck, ReduceMotion: true,
+				OnReorder: func(id string, to int) { movedID, movedTo = id, to },
+			})
+		})
+	}, 620, 220)
+	x, y, _ := tabCenter(t, tt, "Page A")
+	drop, _, _ := tabCenter(t, tt, "Page B")
+	tt.Press(x, y)
+	tt.Move(drop, y)
+	tt.Release(drop, y)
+	if movedID != "a" || movedTo != 1 || selected != "a" {
+		t.Fatalf("scaled strip reordered %q to %d with selection %q", movedID, movedTo, selected)
 	}
 }

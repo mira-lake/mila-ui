@@ -140,3 +140,89 @@ func TestRecorderPulsePaintsWithoutRebuildingAndStopsOnHide(t *testing.T) {
 		t.Fatal("hidden recorder kept capture or scheduled frames")
 	}
 }
+
+func TestRecorderAncestorDisableCancelsBeforeChildBuild(t *testing.T) {
+	var bound shortcut.Chord
+	var state shortcut.RecorderState
+	disabled := false
+	recordingDuringBuild := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Disabled(disabled).Children(func() {
+			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{})
+			recordingDuringBuild = state.Recording()
+		})
+	}, 480, 160)
+	state.Start()
+	tt.Frame()
+	if !state.Recording() {
+		t.Fatal("recorder did not arm")
+	}
+	disabled = true
+	tt.Frame()
+	if recordingDuringBuild || state.Recording() {
+		t.Fatal("disabled ancestor retained capture")
+	}
+}
+
+func TestDisabledStandaloneConflictBannerDiscardsCandidate(t *testing.T) {
+	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	var state shortcut.RecorderState
+	disabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+			HideConflictBanner: true,
+			Bindings:           []shortcut.Binding{{ID: "preview", Chord: candidate}},
+		})
+		shortcut.ConflictBanner(c, &bound, &state, shortcut.RecorderOptions{Disabled: disabled})
+	}, 480, 240)
+	tt.SetLocale("en")
+	state.Start()
+	tt.Frame()
+	tt.Key(candidate.Modifiers, candidate.Key)
+	if !state.HasConflict() {
+		t.Fatal("missing conflict")
+	}
+	// The footer can have independent options from its recorder.
+	disabled = true
+	tt.Frame()
+	if state.HasConflict() || tt.HasText("Use anyway") || bound == candidate {
+		t.Fatal("disabled conflict footer retained a confirmable candidate")
+	}
+}
+
+func TestRecorderReservedNoticeFollowsOptions(t *testing.T) {
+	for _, scenario := range []struct {
+		name   string
+		key    ui.Key
+		mods   ui.Modifiers
+		notice shortcut.RecorderNotice
+	}{
+		{"suppress", ui.KeyF11, 0, shortcut.NoticeReservedBrowser},
+		{"switch platform", ui.KeyF4, ui.Alt, shortcut.NoticeReservedSystem},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			var bound shortcut.Chord
+			var state shortcut.RecorderState
+			o := shortcut.RecorderOptions{Platform: shortcut.PlatformStandard}
+			tt := ui.NewTester(func(c *ui.Context) {
+				shortcut.Recorder(c, &bound, &state, o)
+			}, 480, 160)
+			state.Start()
+			tt.Frame()
+			tt.Key(scenario.mods, scenario.key)
+			if state.Notice() != scenario.notice {
+				t.Fatalf("initial warning = %v, want %v", state.Notice(), scenario.notice)
+			}
+			if scenario.name == "suppress" {
+				o.SuppressReservedWarning = true
+			} else {
+				o.Platform = shortcut.PlatformMac
+			}
+			tt.Frame()
+			if state.Notice() != shortcut.NoticeNone {
+				t.Fatalf("warning persisted after updating options: %v", state.Notice())
+			}
+		})
+	}
+}

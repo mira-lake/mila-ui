@@ -548,3 +548,23 @@ func TestToolbarFilterSelectionStaysInsideTheHitTarget(t *testing.T) {
 		t.Fatal("selected category should change its underline while keeping the upper inset clear")
 	}
 }
+
+func TestToolbarSubmenuFitUsesItsRenderedChevron(t *testing.T) {
+	checked := true
+	width := float32(300)
+	// Children take precedence over switch behavior in both placements.
+	switchFlag := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
+			{ID: "target", Label: "Execution target", Checked: &checked, Switch: switchFlag,
+				Children: []menu.MenuGroup{{ID: "env", Items: []menu.MenuEntry{{ID: "prod", Label: "Production"}}}}},
+		}}}, toolbar.Options{Width: width, MoreLabel: "More", ReduceMotion: true})
+	}, 400, 240)
+	width = mustAccess(t, tt, ui.RoleMenuButton, "Execution target").Bounds.W
+	switchFlag = true
+	tt.Frame()
+	mustAccess(t, tt, ui.RoleMenuButton, "Execution target")
+	if _, ok := tt.AccessByRole(ui.RoleMenuButton, "More"); ok {
+		t.Fatal("submenu overflowed because its unused switch track was measured")
+	}
+}
