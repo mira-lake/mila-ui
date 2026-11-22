@@ -374,7 +374,7 @@ func (s *State) codeEditorSections(index int) []documentSection {
 	} else {
 		d = s.CodeEditors.form(index, false)
 	}
-	return []documentSection{{ID: "usage", Title: editorCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
+	sections := []documentSection{{ID: "usage", Title: editorCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		state := d.Views[0]
 		o := documentExampleOptions{ID: "usage", Label: editorCopy(c.Locale(), "Usage"), Code: codeEditorUsage(index, d), Preview: func() { ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderCodeEditor(c, index, d) }) }, Settings: func() {
 			if index != 8 && index != 9 && index != 10 {
@@ -426,6 +426,10 @@ func (s *State) codeEditorSections(index int) []documentSection {
 	}}, {ID: "contract", Title: editorCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
 		ui.Text(c, editorCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
+	if index == 12 && !s.Browser.ModuleStageOnly {
+		sections = append(sections, s.localProgramSection(codeCompletionsProgram))
+	}
+	return sections
 }
 func codeEditorCatalogEntry(index int) CatalogEntry {
 	id := codeEditorIDs[index]

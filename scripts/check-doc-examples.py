@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile complete Go fences as external consumers of the public packages."""
+"""Compile complete Go fences and Gallery programs as external consumers."""
 
 import os
 from pathlib import Path
@@ -32,6 +32,8 @@ def main():
             complete.append((path, index, source))
     if not any(path == ROOT / "README.md" for path, _, _ in complete):
         raise SystemExit("README must contain a complete, compilable consumer example")
+    for path in sorted((ROOT / "internal/gallery/examples").glob("*/main.go")):
+        complete.append((path, None, path.read_text()))
 
     with tempfile.TemporaryDirectory(prefix="mila-doc-examples-", dir=os.environ["TMPDIR"]) as temporary:
         work = Path(temporary)
@@ -48,7 +50,8 @@ def main():
             target = work / f"example{number:03}"
             target.mkdir()
             (target / "example.go").write_text(source)
-            print(f"Compile {path.relative_to(ROOT)} Go fence {index}", flush=True)
+            fence = f" Go fence {index}" if index is not None else ""
+            print(f"Compile {path.relative_to(ROOT)}{fence}", flush=True)
         command = ["go"]
         if sdk == "enhanced":
             command = [sys.executable, str(ROOT / "enhancements/mygo-v0.8.3/build.py")]

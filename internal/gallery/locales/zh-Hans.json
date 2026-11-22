@@ -6969,6 +6969,8 @@
   "listTitle3": "紧凑时间线",
   "listUnpin": "取消固定",
   "listWide": "铺满容器",
+  "localProgramHelp": "保存为 main.go，按用法指南添加依赖，再用 go run . 启动。",
+  "localProgramTitle": "在本地运行",
   "loadingSpec01": "提交",
   "loadingSpec04": "减少此示例动效",
   "loadingSpecAgain": "已提交，点击重新体验",

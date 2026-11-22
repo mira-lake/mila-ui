@@ -52,6 +52,31 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 	}
 }
 
+func TestFormExamplesIncludeTheCompletePrograms(t *testing.T) {
+	source := checkout(t)
+	for _, tc := range []struct{ code, filename, fragment string }{
+		{"Select-02", "searchable-select", "Query: &model.Query"},
+		{"CodeEditor-08", "code-completions", "view.OnCompletion"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			data, err := fs.ReadFile(source, "internal/gallery/examples/"+tc.filename+"/main.go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got componentExample
+			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, tc.code), &got)
+			if !slices.Contains(got.Examples, string(data)) {
+				t.Fatal("MCP did not return the complete program as copied by Gallery")
+			}
+			if !slices.ContainsFunc(got.Examples, func(example string) bool {
+				return !strings.HasPrefix(example, "package ") && strings.Contains(example, tc.fragment)
+			}) {
+				t.Fatal("the settings-aware usage fragment is missing")
+			}
+		})
+	}
+}
+
 func TestFormExamplesLinkToCompositionWithoutCopyCode(t *testing.T) {
 	source := checkout(t)
 	for _, tc := range []struct{ code, file, function string }{

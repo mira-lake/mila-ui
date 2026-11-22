@@ -153,7 +153,7 @@ func (s *State) selectSections(index int) []documentSection {
 	if index >= 8 {
 		contractTitle = "treeSelectContractTitle"
 	}
-	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "selectUsage"), Body: func(c *ui.Context, width float32) {
+	sections := []documentSection{{ID: "usage", Title: galleryText(s.locale, "selectUsage"), Body: func(c *ui.Context, width float32) {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "selectUsage"), Code: selectCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSelect(c, index, d) })
 		}, Settings: func() {
@@ -173,6 +173,10 @@ func (s *State) selectSections(index int) []documentSection {
 		}
 		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
+	if index == 1 && !s.Browser.ModuleStageOnly {
+		sections = append(sections, s.localProgramSection(searchableSelectProgram))
+	}
+	return sections
 }
 func selectCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")

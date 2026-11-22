@@ -26836,6 +26836,22 @@ func (msgs Messages) ListWide() string {
 	return Catalog.Format(msgs.locale, "listWide", nil)
 }
 
+// LocalProgramHelp returns a localized message.
+func LocalProgramHelp() string { return In(i18n.Locale()).LocalProgramHelp() }
+
+// LocalProgramHelp returns a localized message.
+func (msgs Messages) LocalProgramHelp() string {
+	return Catalog.Format(msgs.locale, "localProgramHelp", nil)
+}
+
+// LocalProgramTitle returns a localized message.
+func LocalProgramTitle() string { return In(i18n.Locale()).LocalProgramTitle() }
+
+// LocalProgramTitle returns a localized message.
+func (msgs Messages) LocalProgramTitle() string {
+	return Catalog.Format(msgs.locale, "localProgramTitle", nil)
+}
+
 // LoadingSpec01 returns a localized message.
 func LoadingSpec01() string { return In(i18n.Locale()).LoadingSpec01() }
 
