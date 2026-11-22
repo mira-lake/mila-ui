@@ -1,0 +1,71 @@
+package main
+
+import (
+	"go/ast"
+	"slices"
+	"strings"
+)
+
+type sourceLocation struct {
+	Kind    string `json:"kind"`
+	Path    string `json:"path"`
+	Line    int    `json:"line"`
+	EndLine int    `json:"end_line"`
+	Symbol  string `json:"symbol,omitempty"`
+}
+
+// formSources anchors each result to its registration and rendering code. The
+// registration retains the form's arguments even when many forms share a factory.
+func (g *gallerySource) formSources(registration ast.Expr, fields bindings) []sourceLocation {
+	var sources []sourceLocation
+	add := func(kind, symbol string, node ast.Node) {
+		const maxLocations = 8
+		if len(sources) == maxLocations {
+			return
+		}
+		start := g.fset.PositionFor(node.Pos(), false)
+		end := g.fset.PositionFor(node.End(), false)
+		loc := sourceLocation{kind, start.Filename, start.Line, end.Line, symbol}
+		if !slices.Contains(sources, loc) {
+			sources = append(sources, loc)
+		}
+	}
+	add("registration", asString(fields["Code"]), registration)
+	factory := registration
+	if call, ok := factory.(*ast.CallExpr); ok && len(call.Args) == 3 {
+		if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "catalogIdentity" {
+			factory = call.Args[2]
+		}
+	}
+	if call, ok := factory.(*ast.CallExpr); ok {
+		if id, ok := call.Fun.(*ast.Ident); ok && g.funcs[id.Name] != nil {
+			add("factory", id.Name, g.funcs[id.Name])
+		}
+	}
+	for _, field := range []struct{ name, kind string }{{"render", "render"}, {"sections", "detail"}} {
+		if expr, ok := fields[field.name].(ast.Expr); ok {
+			add(field.kind, "", expr)
+		}
+	}
+	// Inline render callbacks sometimes live directly in the registration.
+	// Include their named composition entrypoints when they cross files.
+	for _, node := range []ast.Node{factory, fieldExpr(fields, "render"), fieldExpr(fields, "sections")} {
+		if node == nil {
+			continue
+		}
+		ast.Inspect(node, func(node ast.Node) bool {
+			if call, ok := node.(*ast.CallExpr); ok {
+				if id, ok := call.Fun.(*ast.Ident); ok && strings.HasPrefix(id.Name, "render") && g.funcs[id.Name] != nil {
+					add("composition", id.Name, g.funcs[id.Name])
+				}
+			}
+			return true
+		})
+	}
+	return sources
+}
+
+func fieldExpr(fields bindings, name string) ast.Expr {
+	expr, _ := fields[name].(ast.Expr)
+	return expr
+}

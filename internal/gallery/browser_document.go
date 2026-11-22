@@ -691,6 +691,10 @@ func (s *State) renderDocumentCode(c *ui.Context, id, label, subtitle, snippet s
 	if snippet == "" {
 		return
 	}
+	if s.Browser.captureExampleCode != nil {
+		s.Browser.captureExampleCode(snippet)
+		return
+	}
 	d := s.documentState()
 	collapsed := d.collapsed(id)
 	copyKey := "documentCodeCopy"

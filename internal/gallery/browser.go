@@ -43,6 +43,7 @@ type browserState struct {
 	ModuleStageOnly, ModuleStageHidden                      bool
 	deferringCode                                           bool
 	deferredCode                                            []deferredCodeEntry
+	captureExampleCode                                      func(string)
 	navNodes                                                []sidebar.SidebarNode
 	navLocale, navQuery                                     string
 	VisitedCatalogCards                                     map[int]bool

@@ -76,6 +76,7 @@ func TestStdioProtocol(t *testing.T) {
 		switch ids[i] {
 		case `"init"`, "7":
 			if !strings.Contains(string(rpc.Result), `"protocolVersion":"2024-11-05"`) ||
+				!strings.Contains(string(rpc.Result), `"version":"1.1.0"`) ||
 				!strings.Contains(string(rpc.Result), `"tools":{}`) {
 				t.Errorf("bad initialization: %s", rpc.Result)
 			}
@@ -102,7 +103,9 @@ func TestStdioProtocol(t *testing.T) {
 			if err := json.Unmarshal(rpc.Result, &result); err != nil {
 				t.Fatal(err)
 			}
-			if result.IsError || len(result.Content) != 1 || !strings.Contains(result.Content[0].Text, "docs/components/button.md") {
+			if result.IsError || len(result.Content) != 1 ||
+				!strings.Contains(result.Content[0].Text, "#components/Button-01") ||
+				!strings.Contains(result.Content[0].Text, "button.Button(") {
 				t.Errorf("example: %+v", result)
 			}
 		}
@@ -228,20 +231,16 @@ func TestAPISourceChangesAndTestFiles(t *testing.T) {
 
 func TestComponentExamples(t *testing.T) {
 	source := checkout(t)
-	for _, target := range []string{"Button-01", "ui/button", "button", "button.md"} {
+	for _, target := range []string{"ui/button", "button", "button.md"} {
 		t.Run(target, func(t *testing.T) {
 			var got componentExample
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, target), &got)
 			if got.DocPath != "docs/components/button.md" || got.Overview == "" || len(got.Examples) < 2 ||
+				got.Code != "" || len(got.Sources) != 0 ||
 				!strings.Contains(strings.Join(got.Examples, "\n"), "button.Button(") {
 				t.Errorf("example result: path=%s, overview=%q, examples=%d", got.DocPath, got.Overview, len(got.Examples))
 			}
 		})
-	}
-	var calendar componentExample
-	readToolResult(t, source, "get_component_example", `{"target":"DateRangePicker-02"}`, &calendar)
-	if calendar.DocPath != "docs/components/calendar.md" {
-		t.Errorf("calendar guide = %s", calendar.DocPath)
 	}
 	unknown, err := callTool(source, "get_component_example", json.RawMessage(`{"target":"../../README.md"}`))
 	if err != nil || !unknown.(toolResult).IsError {

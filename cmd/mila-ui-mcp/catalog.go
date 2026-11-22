@@ -20,6 +20,7 @@ type form struct {
 	DocPath     string `json:"doc_path"`
 
 	name, groupLocal, moduleLocal, slug string
+	sources                             []sourceLocation
 }
 
 type catalogModule struct {
@@ -104,6 +105,7 @@ func (g *gallerySource) registrations() (map[string]bindings, error) {
 		if _, exists := rows[key]; exists {
 			return nil, fmt.Errorf("duplicate catalog code %s", code)
 		}
+		row["sources"] = g.formSources(raw, row)
 		rows[key] = row
 	}
 	return rows, nil
@@ -153,10 +155,11 @@ func (g *gallerySource) navigation(rows map[string]bindings, guides map[string]c
 			if !ok {
 				return nil, fmt.Errorf("%s points to missing guide %q", code, docPath)
 			}
+			sources, _ := row["sources"].([]sourceLocation)
 			m.forms = append(m.forms, form{
 				Code: code, EnglishName: asString(row["EnglishName"]), Group: englishGroup, Module: englishName,
 				Package: guide.pkg, DocPath: docPath, name: asString(row["Name"]),
-				groupLocal: group, moduleLocal: name, slug: slug,
+				groupLocal: group, moduleLocal: name, slug: slug, sources: sources,
 			})
 			delete(rows, key)
 		}
