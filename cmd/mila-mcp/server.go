@@ -1,0 +1,260 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"strings"
+)
+
+const protocolVersion = "2024-11-05"
+
+type request struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type response struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type toolDefinition struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+}
+
+var toolDefinitions = []toolDefinition{
+	{"search_components", "Find Gallery forms by code, English or Chinese name, group, package, or guide summary.", objectSchema(
+		map[string]any{
+			"query": stringProperty("Catalog code, name, or search phrase."),
+			"group": stringProperty("Exact English or Chinese Gallery group name."),
+			"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 15},
+		}, "query")},
+	{"get_component_api", "Read the current package documentation and exported Go declarations, including methods and constants.", objectSchema(
+		map[string]any{"pkg": stringProperty("Public package, for example ui/button or button.")}, "pkg")},
+	{"get_component_example", "Read a guide overview and bounded Go examples for a Gallery code, package, or guide filename.", objectSchema(
+		map[string]any{"target": stringProperty("Gallery code, public package, or component Markdown filename.")}, "target")},
+	{"list_theme_tokens", "Read the semantic token and appearance contracts and the built-in syntax styles in display order.", objectSchema(
+		map[string]any{"section": map[string]any{"type": "string", "enum": []string{"all", "tokens", "appearances", "syntax"}, "default": "all"}})},
+}
+
+func stringProperty(description string) map[string]any {
+	return map[string]any{"type": "string", "description": description}
+}
+
+func objectSchema(properties map[string]any, required ...string) map[string]any {
+	schema := map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
+	return schema
+}
+
+func serve(in io.Reader, out io.Writer, source fs.FS) error {
+	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 16<<10), 1<<20)
+	encoder := json.NewEncoder(out)
+	encoder.SetEscapeHTML(false)
+	for scanner.Scan() {
+		if reply := handleRequest(scanner.Bytes(), source); reply != nil {
+			if err := encoder.Encode(reply); err != nil {
+				return fmt.Errorf("write MCP response: %w", err)
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read MCP request: %w", err)
+	}
+	return nil
+}
+
+func handleRequest(line []byte, source fs.FS) *response {
+	line = bytes.TrimSpace(line)
+	if len(line) == 0 {
+		return nil
+	}
+	reply := &response{JSONRPC: "2.0", ID: json.RawMessage("null")}
+	if !json.Valid(line) {
+		reply.Error = &rpcError{-32700, "Parse error"}
+		return reply
+	}
+	var req request
+	if line[0] != '{' || json.Unmarshal(line, &req) != nil ||
+		req.JSONRPC != "2.0" || req.Method == "" || !validID(req.ID) {
+		reply.Error = &rpcError{-32600, "Invalid request"}
+		return reply
+	}
+	if len(req.ID) == 0 {
+		// MCP notifications never receive a response.
+		return nil
+	}
+	reply.ID = req.ID
+	reply.Result, reply.Error = dispatch(req, source)
+	return reply
+}
+
+func validID(id json.RawMessage) bool {
+	if len(id) == 0 {
+		return true
+	}
+	switch id[0] {
+	case '"', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+		return true
+	}
+	return false
+}
+
+func dispatch(req request, source fs.FS) (any, *rpcError) {
+	switch req.Method {
+	case "initialize":
+		var params struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		if err := decodeObject(req.Params, &params, false); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		// This server implements the 2024-11-05 contract. Return it when the
+		// client's preferred version differs so the client can negotiate.
+		return map[string]any{
+			"protocolVersion": protocolVersion,
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]string{"name": "mila-mcp", "version": "1.0.0"},
+		}, nil
+	case "ping", "tools/list":
+		var params struct{}
+		if err := decodeObject(req.Params, &params, false); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		if req.Method == "ping" {
+			return map[string]any{}, nil
+		}
+		return map[string]any{"tools": toolDefinitions}, nil
+	case "tools/call":
+		var params struct {
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		if err := decodeObject(req.Params, &params, false); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		return callTool(source, params.Name, params.Arguments)
+	default:
+		return nil, &rpcError{-32601, "Method not found: " + req.Method}
+	}
+}
+
+func decodeObject(raw json.RawMessage, into any, strict bool) error {
+	if len(raw) == 0 {
+		raw = json.RawMessage("{}")
+	}
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '{' {
+		return fmt.Errorf("expected a JSON object")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if strict {
+		decoder.DisallowUnknownFields()
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return err
+		}
+		for _, name := range sortedKeys(fields) {
+			if bytes.Equal(fields[name], []byte("null")) {
+				return fmt.Errorf("%s cannot be null", name)
+			}
+		}
+	}
+	return decoder.Decode(into)
+}
+
+func invalidParams(message string) *rpcError {
+	return &rpcError{-32602, message}
+}
+
+type toolContent struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type toolResult struct {
+	Content []toolContent `json:"content"`
+	IsError bool          `json:"isError"`
+}
+
+func callTool(source fs.FS, name string, raw json.RawMessage) (any, *rpcError) {
+	var result any
+	var err error
+	switch name {
+	case "search_components":
+		args := searchArguments{Limit: 15}
+		if err := decodeObject(raw, &args, true); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		if strings.TrimSpace(args.Query) == "" || args.Limit < 1 || args.Limit > 50 {
+			return nil, invalidParams("query must be non-empty and limit must be between 1 and 50")
+		}
+		result, err = searchComponents(source, args)
+	case "get_component_api":
+		var args struct {
+			Pkg string `json:"pkg"`
+		}
+		if err := decodeObject(raw, &args, true); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		pkg := normalizePackage(args.Pkg)
+		if !fs.ValidPath(pkg) || pkg == "ui" || !strings.HasPrefix(pkg, "ui/") {
+			return nil, invalidParams("pkg must name a public ui package")
+		}
+		if _, err := fs.Stat(source, pkg+"/doc.go"); err != nil {
+			return toolResult{[]toolContent{{"text", "No public package " + pkg}}, true}, nil
+		}
+		result, err = readPackageAPI(source, pkg)
+	case "get_component_example":
+		var args struct {
+			Target string `json:"target"`
+		}
+		if err := decodeObject(raw, &args, true); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		target := strings.TrimSpace(args.Target)
+		if target == "" {
+			return nil, invalidParams("target must be non-empty")
+		}
+		result, err = getExample(source, target)
+	case "list_theme_tokens":
+		args := struct {
+			Section string `json:"section"`
+		}{Section: "all"}
+		if err := decodeObject(raw, &args, true); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		if !hasName(args.Section, "all", "tokens", "appearances", "syntax") {
+			return nil, invalidParams("section must be all, tokens, appearances, or syntax")
+		}
+		result, err = listThemeTokens(source, args.Section)
+	default:
+		return nil, invalidParams("Unknown tool: " + name)
+	}
+	if err != nil {
+		return toolResult{[]toolContent{{"text", err.Error()}}, true}, nil
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		return nil, &rpcError{-32603, "Could not encode tool result"}
+	}
+	return toolResult{[]toolContent{{"text", string(encoded)}}, false}, nil
+}

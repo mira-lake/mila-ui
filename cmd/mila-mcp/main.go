@@ -1,0 +1,98 @@
+// Command mila-mcp serves source-backed Mila UI documentation over MCP stdio.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const modulePath = "github.com/mira-lake/mila-ui"
+
+func main() {
+	rootFlag := flag.String("root", "", "path to a Mila UI checkout")
+	generate := flag.Bool("generate-skill-index", false, "print the generated Skill catalog index")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	if err := run(*rootFlag, *generate); err != nil {
+		fmt.Fprintln(os.Stderr, "mila-mcp:", err)
+		os.Exit(1)
+	}
+}
+
+func run(explicitRoot string, generate bool) error {
+	cwd, _ := os.Getwd()
+	executable, _ := os.Executable()
+	rootPath, err := findRoot(explicitRoot, cwd, executable)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	source := root.FS()
+	if generate {
+		return writeSkillIndex(os.Stdout, source)
+	}
+	return serve(os.Stdin, os.Stdout, source)
+}
+
+func findRoot(explicit, cwd, executable string) (string, error) {
+	if explicit != "" {
+		root, err := filepath.Abs(explicit)
+		if err != nil {
+			return "", err
+		}
+		if !isModuleRoot(root) {
+			return "", fmt.Errorf("%q is not a %s module root", root, modulePath)
+		}
+		return root, nil
+	}
+	if resolved, err := filepath.EvalSymlinks(executable); err == nil {
+		executable = resolved
+	}
+	starts := []string{cwd}
+	if executable != "" {
+		starts = append(starts, filepath.Dir(executable))
+	}
+	for _, dir := range starts {
+		for dir != "" {
+			if isModuleRoot(dir) {
+				return dir, nil
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+	return "", fmt.Errorf("cannot find the %s module root from cwd or executable; pass --root", modulePath)
+}
+
+func isModuleRoot(dir string) bool {
+	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(data)) {
+		directive, _, _ := strings.Cut(line, "//")
+		fields := strings.Fields(directive)
+		if len(fields) == 2 && fields[0] == "module" {
+			return strings.Trim(fields[1], "\"") == modulePath
+		}
+	}
+	return false
+}
+
+func isProductionGo(entry fs.DirEntry) bool {
+	return !entry.IsDir() && strings.HasSuffix(entry.Name(), ".go") && !strings.HasSuffix(entry.Name(), "_test.go")
+}

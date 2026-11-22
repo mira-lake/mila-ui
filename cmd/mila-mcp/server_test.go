@@ -1,0 +1,344 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"unicode/utf8"
+)
+
+func checkout(t *testing.T) fs.FS {
+	t.Helper()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := findRoot("", cwd, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return os.DirFS(dir)
+}
+
+func TestStdioProtocol(t *testing.T) {
+	input := strings.Join([]string{
+		"{bad json",
+		"[]",
+		`{"jsonrpc":"2.0","method":"initialize","id":"init","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","method":"ping","id":9007199254740993}`,
+		`{"jsonrpc":"2.0","method":"tools/list","id":3}`,
+		`{"jsonrpc":"2.0","method":"unknown","id":4}`,
+		`{"jsonrpc":"2.0","method":"tools/call","params":{"name":"unknown"},"id":5}`,
+		`{"jsonrpc":"2.0","method":"ping","params":[],"id":6}`,
+		`{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2099-01-01"},"id":7}`,
+		`{"jsonrpc":"2.0","method":"tools/call","params":{"name":"get_component_example","arguments":{"target":"Button-01"}},"id":8}`,
+	}, "\n")
+	var out bytes.Buffer
+	if err := serve(strings.NewReader(input), &out, checkout(t)); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	ids := []string{"null", "null", `"init"`, "9007199254740993", "3", "4", "5", "6", "7", "8"}
+	errors := []int{-32700, -32600, 0, 0, 0, -32601, -32602, -32602, 0, 0}
+	if len(lines) != len(ids) {
+		t.Fatalf("got %d response lines, want %d", len(lines), len(ids))
+	}
+	for i, line := range lines {
+		var rpc struct {
+			JSONRPC string          `json:"jsonrpc"`
+			ID      json.RawMessage `json:"id"`
+			Result  json.RawMessage `json:"result"`
+			Error   *rpcError       `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(line), &rpc); err != nil {
+			t.Fatalf("response %d: %v", i, err)
+		}
+		if string(rpc.ID) != ids[i] || rpc.JSONRPC != "2.0" {
+			t.Errorf("response %d envelope: %+v", i, rpc)
+		}
+		if errors[i] != 0 {
+			if rpc.Error == nil || rpc.Error.Code != errors[i] || rpc.Result != nil {
+				t.Errorf("response %d = %s, want error %d", i, line, errors[i])
+			}
+			continue
+		}
+		if rpc.Error != nil || rpc.Result == nil {
+			t.Fatalf("response %d = %s, want a result", i, line)
+		}
+		switch ids[i] {
+		case `"init"`, "7":
+			if !strings.Contains(string(rpc.Result), `"protocolVersion":"2024-11-05"`) ||
+				!strings.Contains(string(rpc.Result), `"tools":{}`) {
+				t.Errorf("bad initialization: %s", rpc.Result)
+			}
+		case "3":
+			var list struct {
+				Tools []toolDefinition `json:"tools"`
+			}
+			if err := json.Unmarshal(rpc.Result, &list); err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, tool := range list.Tools {
+				names = append(names, tool.Name)
+				if tool.InputSchema["type"] != "object" || tool.InputSchema["properties"] == nil {
+					t.Errorf("invalid schema for %s: %v", tool.Name, tool.InputSchema)
+				}
+			}
+			want := []string{"search_components", "get_component_api", "get_component_example", "list_theme_tokens"}
+			if !slices.Equal(names, want) {
+				t.Errorf("tools = %v, want %v", names, want)
+			}
+		case "8":
+			var result toolResult
+			if err := json.Unmarshal(rpc.Result, &result); err != nil {
+				t.Fatal(err)
+			}
+			if result.IsError || len(result.Content) != 1 || !strings.Contains(result.Content[0].Text, "docs/components/button.md") {
+				t.Errorf("example: %+v", result)
+			}
+		}
+	}
+}
+
+func TestToolArguments(t *testing.T) {
+	for _, tc := range []struct{ name, args string }{
+		{"search_components", "{}"},
+		{"search_components", `{"query":"  "}`},
+		{"search_components", `{"query":5}`},
+		{"search_components", `{"query":"button","limit":0}`},
+		{"search_components", `{"query":"button","limit":51}`},
+		{"search_components", `{"query":"button","limit":1.5}`},
+		{"search_components", `{"query":"button","limit":null}`},
+		{"search_components", `{"query":"button","sort":true}`},
+		{"get_component_api", `{"pkg":"ui/../internal"}`},
+		{"get_component_api", `{"pkg":"/tmp"}`},
+		{"get_component_api", "{}"},
+		{"get_component_example", `{"target":""}`},
+		{"list_theme_tokens", `{"section":"unknown"}`},
+		{"list_theme_tokens", "null"},
+	} {
+		t.Run(tc.name+tc.args, func(t *testing.T) {
+			_, err := callTool(nil, tc.name, json.RawMessage(tc.args))
+			if err == nil || err.Code != -32602 {
+				t.Errorf("got error %+v, want invalid params", err)
+			}
+		})
+	}
+}
+
+func TestSearchComponents(t *testing.T) {
+	source := checkout(t)
+	for _, tc := range []struct{ query, group, code, pkg, guide string }{
+		{"button-01", "", "Button-01", "ui/button", "button.md"},
+		{"Text Button", "Basic Controls", "Button-01", "ui/button", "button.md"},
+		{"文字按钮", "基础控件", "Button-01", "ui/button", "button.md"},
+		{"Toolbar & Model Selector", "AI Components", "Composer-05", "ui/composer", "composer.md"},
+		{"Calendar-01", "Specialized", "Calendar-01", "ui/calendar", "calendar.md"},
+		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation.md"},
+		{"identified rich-text paragraphs", "", "TextAnnotation-01", "ui/annotation", "text-annotation.md"},
+		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap.md"},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			hits, err := searchComponents(source, searchArguments{Query: tc.query, Group: tc.group, Limit: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(hits) != 1 || hits[0].Code != tc.code || hits[0].Package != tc.pkg || hits[0].DocPath != "docs/components/"+tc.guide {
+				t.Errorf("search results = %+v, want %s in %s", hits, tc.code, tc.guide)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		args string
+		want int
+	}{
+		{`{"query":"Basic Controls"}`, 15},
+		{`{"query":"Basic Controls","limit":50}`, 50},
+		{`{"query":"Button-01","group":"Specialized"}`, 0},
+		{`{"query":"no-such-form"}`, 0},
+	} {
+		var got []form
+		readToolResult(t, source, "search_components", tc.args, &got)
+		if len(got) != tc.want || got == nil {
+			t.Errorf("%s returned %d matches, want %d", tc.args, len(got), tc.want)
+		}
+	}
+}
+
+func TestComponentAPI(t *testing.T) {
+	source := checkout(t)
+	var button packageAPI
+	readToolResult(t, source, "get_component_api", `{"pkg":"button"}`, &button)
+	if !strings.Contains(button.Doc, "provides native action buttons") {
+		t.Errorf("unexpected package doc %q", button.Doc)
+	}
+	expectDeclaration(t, button.Functions, "Button", "func Button(c *ui.Context, label string, o Options) ui.Element")
+	expectDeclaration(t, button.Types, "Options", "Style")
+	primary := expectDeclaration(t, button.Constants, "Primary", "const Primary")
+	if primary.Type != "Variant" || primary.Value != "iota" || primary.Iota == nil || *primary.Iota != 1 {
+		t.Errorf("Primary enum context: %+v", primary)
+	}
+
+	var composer packageAPI
+	readToolResult(t, source, "get_component_api", `{"pkg":"ui/composer"}`, &composer)
+	close := slices.IndexFunc(composer.Methods, func(d declaration) bool {
+		return d.Name == "Close" && d.Receiver == "*State" && d.Signature == "func (s *State) Close()"
+	})
+	if close < 0 {
+		t.Error("missing (*composer.State).Close")
+	}
+
+	var brands packageAPI
+	readToolResult(t, source, "get_component_api", `{"pkg":"ui/icons/brands"}`, &brands)
+	expectDeclaration(t, brands.Functions, "Codex", "func Codex(")
+}
+
+func TestAPISourceChangesAndTestFiles(t *testing.T) {
+	source := fstest.MapFS{
+		"ui/check/doc.go":        {Data: []byte("// Package check checks source.\npackage check\n")},
+		"ui/check/check.go":      {Data: []byte("package check\ntype State struct { Name string; private bool }\nfunc Make[T any](value T) T { return value }")},
+		"ui/check/check_test.go": {Data: []byte("package check_test\nfunc TestsOnly() {}")},
+	}
+	api, err := readPackageAPI(source, "ui/check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := expectDeclaration(t, api.Types, "State", "Name string").Signature; strings.Contains(got, "private") {
+		t.Errorf("signature exposed internal field: %s", got)
+	}
+	if len(api.Functions) != 1 || api.Functions[0].Signature != "func Make[T any](value T) T" {
+		t.Errorf("functions = %+v", api.Functions)
+	}
+	source["ui/check/check.go"] = &fstest.MapFile{Data: []byte("package check\nfunc Changed(argument int) {}")}
+	api, err = readPackageAPI(source, "ui/check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectDeclaration(t, api.Functions, "Changed", "func Changed(argument int)")
+}
+
+func TestComponentExamples(t *testing.T) {
+	source := checkout(t)
+	for _, target := range []string{"Button-01", "ui/button", "button", "button.md"} {
+		t.Run(target, func(t *testing.T) {
+			var got componentExample
+			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, target), &got)
+			if got.DocPath != "docs/components/button.md" || got.Overview == "" || len(got.Examples) < 2 ||
+				!strings.Contains(strings.Join(got.Examples, "\n"), "button.Button(") {
+				t.Errorf("example result: path=%s, overview=%q, examples=%d", got.DocPath, got.Overview, len(got.Examples))
+			}
+		})
+	}
+	var calendar componentExample
+	readToolResult(t, source, "get_component_example", `{"target":"DateRangePicker-02"}`, &calendar)
+	if calendar.DocPath != "docs/components/calendar.md" {
+		t.Errorf("calendar guide = %s", calendar.DocPath)
+	}
+	unknown, err := callTool(source, "get_component_example", json.RawMessage(`{"target":"../../README.md"}`))
+	if err != nil || !unknown.(toolResult).IsError {
+		t.Errorf("invalid guide should return a tool error: %v, %v", unknown, err)
+	}
+}
+
+func TestExampleBoundsAndFences(t *testing.T) {
+	data := "# Heading\n\nMaintenance: link\n\n" + strings.Repeat("漢", 1001) +
+		"\n\n````text\n```go\nignored\n```\n````\n\n~~~go\n" + strings.Repeat("界", 8001) + "\n~~~\n"
+	got := extractExample("test.md", data)
+	if !got.Truncated || len(got.Examples) != 1 || len(got.Overview) > 1000 || len(got.Examples[0]) > 8000 ||
+		!utf8.ValidString(got.Overview) || !utf8.ValidString(got.Examples[0]) ||
+		strings.Contains(got.Examples[0], "ignored") || strings.Contains(got.Overview, "Maintenance") {
+		t.Errorf("unexpected bounded example: overview bytes=%d, examples=%d, truncated=%v", len(got.Overview), len(got.Examples), got.Truncated)
+	}
+}
+
+func TestThemeContract(t *testing.T) {
+	var result themeContract
+	source := checkout(t)
+	readToolResult(t, source, "list_theme_tokens", "{}", &result)
+	if result.Tokens == nil || result.Appearances == nil || result.Syntax == nil {
+		t.Fatalf("default did not return all sections: %+v", result)
+	}
+	expectDeclaration(t, result.Tokens.Types, "Tokens", "SurfaceTokens")
+	expectDeclaration(t, result.Tokens.Types, "SurfaceTokens", "Canvas")
+	expectDeclaration(t, result.Tokens.Functions, "TokensForAppearance", "func TokensForAppearance(a *Appearance) Tokens")
+	expectDeclaration(t, result.Appearances.Types, "AppearanceOptions", "HighContrast")
+	expectDeclaration(t, result.Appearances.Constants, "AppearanceBlack", `"black"`)
+	expectDeclaration(t, result.Syntax.Functions, "CodeStyles", "func CodeStyles() []CodeStyle")
+	var styles []string
+	for _, style := range result.Syntax.Styles {
+		styles = append(styles, style.Value)
+		if style.Value != "mila" && len(style.Faces) != 2 {
+			t.Errorf("missing light/dark faces for %s", style.Value)
+		}
+	}
+	if want := []string{"mila", "classic", "catppuccin", "github", "tokyo-night", "dracula"}; !slices.Equal(styles, want) {
+		t.Errorf("styles = %v, want %v", styles, want)
+	}
+	for _, section := range []string{"tokens", "appearances", "syntax"} {
+		var picked map[string]json.RawMessage
+		readToolResult(t, source, "list_theme_tokens", fmt.Sprintf(`{"section":%q}`, section), &picked)
+		if len(picked) != 1 || picked[section] == nil {
+			t.Errorf("%s returned keys %v", section, sortedKeys(picked))
+		}
+	}
+}
+
+func TestFindRoot(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "checkout")
+	nested := filepath.Join(root, "cmd", "mila-mcp")
+	if err := os.MkdirAll(nested, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module "+modulePath+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ explicit, cwd, executable string }{
+		{root, dir, ""},
+		{"", nested, ""},
+		{"", dir, filepath.Join(nested, "mila-mcp")},
+	} {
+		got, err := findRoot(tc.explicit, tc.cwd, tc.executable)
+		if err != nil || got != root {
+			t.Errorf("findRoot(%+v) = %q, %v, want %s", tc, got, err, root)
+		}
+	}
+	if _, err := findRoot("", dir, ""); err == nil || !strings.Contains(err.Error(), "--root") {
+		t.Errorf("invalid root yielded %v", err)
+	}
+}
+
+func readToolResult(t *testing.T, source fs.FS, name, args string, into any) {
+	t.Helper()
+	raw, rpcErr := callTool(source, name, json.RawMessage(args))
+	if rpcErr != nil {
+		t.Fatalf("%s RPC error: %+v", name, rpcErr)
+	}
+	result := raw.(toolResult)
+	if result.IsError || len(result.Content) != 1 {
+		t.Fatalf("%s tool error: %+v", name, result)
+	}
+	if err := json.Unmarshal([]byte(result.Content[0].Text), into); err != nil {
+		t.Fatalf("%s decode result: %v", name, err)
+	}
+}
+
+func expectDeclaration(t *testing.T, declarations []declaration, name, signature string) declaration {
+	t.Helper()
+	for _, decl := range declarations {
+		if decl.Name == name && strings.Contains(decl.Signature, signature) {
+			return decl
+		}
+	}
+	t.Fatalf("missing %s declaration containing %q", name, signature)
+	return declaration{}
+}

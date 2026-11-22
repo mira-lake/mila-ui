@@ -1,0 +1,204 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"io/fs"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type themeContract struct {
+	Tokens      *packageAPI `json:"tokens,omitempty"`
+	Appearances *packageAPI `json:"appearances,omitempty"`
+	Syntax      *syntaxAPI  `json:"syntax,omitempty"`
+}
+
+type syntaxStyle struct {
+	Name  string   `json:"name"`
+	Value string   `json:"value"`
+	Faces []string `json:"faces,omitempty"`
+}
+
+type syntaxAPI struct {
+	Styles    []syntaxStyle `json:"styles"`
+	Types     []declaration `json:"types"`
+	Functions []declaration `json:"functions"`
+	Constants []declaration `json:"constants"`
+}
+
+func listThemeTokens(source fs.FS, section string) (themeContract, error) {
+	var result themeContract
+	if section != "syntax" {
+		api, err := readPackageAPI(source, "ui/theme")
+		if err != nil {
+			return result, err
+		}
+		if section == "all" || section == "tokens" {
+			result.Tokens = &packageAPI{
+				Package: api.Package, Doc: api.Doc,
+				Types: selectDeclarations(api.Types, func(name string) bool {
+					return strings.HasSuffix(name, "Tokens") || hasName(name, "Tone", "StatusTone", "TokenGroup", "TokenSpec", "ContrastKind")
+				}),
+				Functions: selectDeclarations(api.Functions, func(name string) bool {
+					return strings.Contains(name, "Tokens") || hasName(name, "Catalog", "CatalogForAppearance", "ToneFromSeed", "ScaleAlpha", "RelativeLuminance") ||
+						strings.HasPrefix(name, "Apply") || name == "ConfigureFocusRing"
+				}),
+				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
+					return d.Receiver != "Tokens" && d.Receiver != "ContrastKind"
+				}),
+				Constants: selectDeclarations(api.Constants, func(name string) bool {
+					return strings.HasPrefix(name, "Group") || strings.HasPrefix(name, "Contrast")
+				}),
+			}
+		}
+		if section == "all" || section == "appearances" {
+			match := func(name string) bool { return strings.HasPrefix(name, "Appearance") }
+			result.Appearances = &packageAPI{
+				Package: api.Package,
+				Types:   selectDeclarations(api.Types, match),
+				Functions: selectDeclarations(api.Functions, func(name string) bool {
+					return strings.Contains(name, "Appearance") || hasName(name, "Theme", "ModeOf", "OverlayColor", "OverlaySurfaceColor", "PaletteFor")
+				}),
+				Constants: selectDeclarations(api.Constants, match),
+			}
+		}
+	}
+	if section == "all" || section == "syntax" {
+		syntax, err := readSyntaxAPI(source)
+		if err != nil {
+			return result, err
+		}
+		result.Syntax = &syntax
+	}
+	return result, nil
+}
+
+func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
+	api, err := readPackageAPI(source, "ui/codeblock")
+	if err != nil {
+		return syntaxAPI{}, err
+	}
+	_, files, err := parseGoFiles(source, "ui/codeblock")
+	if err != nil {
+		return syntaxAPI{}, err
+	}
+	result := syntaxAPI{
+		Types: selectDeclarations(api.Types, func(name string) bool {
+			return hasName(name, "CodeStyle", "CodeColorMode", "AppearanceState")
+		}),
+		Functions: selectDeclarations(api.Functions, func(name string) bool {
+			return hasName(name, "CodeStyles", "CodeTheme", "CodeThemeFor", "ResolveStyle", "ApplyFace")
+		}),
+		Constants: selectDeclarations(api.Constants, func(name string) bool {
+			return strings.HasPrefix(name, "CodeStyle") || strings.HasPrefix(name, "CodeColor")
+		}),
+	}
+	values := map[string]string{}
+	var order []string
+	faces := map[string][]string{}
+	for _, file := range files {
+		for _, decl := range file.Decls {
+			switch decl := decl.(type) {
+			case *ast.GenDecl:
+				if decl.Tok != token.CONST {
+					continue
+				}
+				for _, item := range decl.Specs {
+					spec := item.(*ast.ValueSpec)
+					for i, name := range spec.Names {
+						if i < len(spec.Values) {
+							if lit, ok := spec.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+								values[name.Name], _ = strconv.Unquote(lit.Value)
+							}
+						}
+					}
+				}
+			case *ast.FuncDecl:
+				switch decl.Name.Name {
+				case "CodeStyles":
+					order = codeStyleOrder(decl.Body)
+				case "syntaxPaletteFor":
+					faces = syntaxFaces(decl.Body)
+				}
+			}
+		}
+	}
+	if len(order) == 0 {
+		return syntaxAPI{}, fmt.Errorf("ui/codeblock: cannot read CodeStyles")
+	}
+	for _, name := range order {
+		value, ok := values[name]
+		if !ok {
+			return syntaxAPI{}, fmt.Errorf("ui/codeblock: no literal value for %s", name)
+		}
+		result.Styles = append(result.Styles, syntaxStyle{Name: name, Value: value, Faces: faces[name]})
+	}
+	return result, nil
+}
+
+func codeStyleOrder(body *ast.BlockStmt) []string {
+	var order []string
+	ast.Inspect(body, func(node ast.Node) bool {
+		ret, ok := node.(*ast.ReturnStmt)
+		if !ok || len(ret.Results) != 1 {
+			return true
+		}
+		if list, ok := ret.Results[0].(*ast.CompositeLit); ok {
+			for _, item := range list.Elts {
+				id, ok := item.(*ast.Ident)
+				if !ok {
+					order = nil
+					return false
+				}
+				order = append(order, id.Name)
+			}
+		}
+		return false
+	})
+	return order
+}
+
+func syntaxFaces(body *ast.BlockStmt) map[string][]string {
+	faces := map[string][]string{}
+	ast.Inspect(body, func(node ast.Node) bool {
+		clause, ok := node.(*ast.CaseClause)
+		if !ok {
+			return true
+		}
+		var names []string
+		for _, stmt := range clause.Body {
+			ast.Inspect(stmt, func(node ast.Node) bool {
+				if addr, ok := node.(*ast.UnaryExpr); ok && addr.Op == token.AND {
+					if id, ok := addr.X.(*ast.Ident); ok {
+						names = append(names, id.Name)
+					}
+				}
+				return true
+			})
+		}
+		for _, expr := range clause.List {
+			if id, ok := expr.(*ast.Ident); ok {
+				faces[id.Name] = names
+			}
+		}
+		return false
+	})
+	return faces
+}
+
+func selectDeclarations(all []declaration, keep func(string) bool) []declaration {
+	var selected []declaration
+	for _, decl := range all {
+		if keep(decl.Name) {
+			selected = append(selected, decl)
+		}
+	}
+	return selected
+}
+
+func hasName(name string, options ...string) bool {
+	return slices.Contains(options, name)
+}
