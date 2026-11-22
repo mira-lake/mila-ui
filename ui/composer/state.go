@@ -694,7 +694,10 @@ func (s *State) resetCompletionPopup() {
 
 // Options configures one Composer build. All labels have localized defaults.
 // MinLines and MaxLines default to 2 and 8 in compact mode; ExpandedHeight
-// defaults to 280 DIP when State.Expanded is true. Synchronous slot callbacks
+// defaults to 280 DIP when State.Expanded is true. A positive MaxHeight
+// budgets the whole composer, including trays, toolbar and footer. The editor
+// yields space to that chrome and scrolls internally. Allow room for the
+// supplied slots and at least one line of editing. Synchronous slot callbacks
 // run during construction and must not retain build-scoped Elements.
 type Options struct {
 	Label, Placeholder string
@@ -714,6 +717,7 @@ type Options struct {
 	ReadOnly           bool
 	ReduceMotion       bool
 	MaxWidth           float32
+	MaxHeight          float32
 	Appearance         *theme.Appearance
 
 	TopTray         func(c *ui.Context)
