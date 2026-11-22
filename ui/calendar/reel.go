@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	sharedi18n "github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -154,13 +154,23 @@ type DateReelFieldState struct {
 	reel    DateReelState
 }
 
-// Draft returns the popover's current uncommitted candidate while open, or zero
-// before opening.
+// Draft returns the candidate held by the popover. It is zero before opening
+// and after the popup is discarded because its field became unavailable.
 func (s *DateReelFieldState) Draft() time.Time {
 	if s == nil {
 		return time.Time{}
 	}
 	return s.reel.Draft()
+}
+
+func (s *DateReelFieldState) closePopup() {
+	s.Open, s.wasOpen = false, false
+	s.reel.halt()
+}
+
+func (s *DateReelFieldState) discardPopup() {
+	s.closePopup()
+	s.reel = DateReelState{handles: s.reel.handles}
 }
 
 func reelLocale(c *ui.Context) string {
@@ -473,7 +483,7 @@ func DateReel(c *ui.Context, s *DateReelState, value *time.Time, o DateReelOptio
 	if value == nil {
 		value = &fallback
 	}
-	return dateReelCard(c, s, value, o, false, nil)
+	return dateReelCard(c, s, value, o, nil, nil)
 }
 
 // DateReelPicker renders a native popup trigger button paired with a PopoverBase
@@ -492,20 +502,6 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 		value = &fallback
 	}
 	twentyFour := resolveTwentyFourHour(c, o.Clock)
-
-	if o.Disabled {
-		s.Open = false
-	}
-	if s.Open != s.wasOpen {
-		if s.Open {
-			// The card seeds the new draft. Keep bound handles across popup
-			// lifetimes so reopening does not allocate new window identities.
-			s.reel = DateReelState{handles: s.reel.handles, requestFocus: s.reel.requestFocus}
-		} else {
-			s.reel.halt()
-		}
-		s.wasOpen = s.Open
-	}
 
 	display := formatReelFieldText(c, *value, twentyFour)
 	if o.Layout == DateReelTime && !value.IsZero() {
@@ -530,7 +526,9 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 	}
 
 	var anchor ui.Element
-	ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+	root := ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro)
+	mount.Bind(c, root, "date-reel-field", s, (*DateReelFieldState).discardPopup)
+	root.Children(func() {
 		var caption ui.Element
 		if o.Label != "" {
 			caption = ui.Text(c, o.Label).FontSize(theme.FontBody).FontWeight(500)
@@ -539,7 +537,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			c.Key("trigger")
 			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).
 				Role(ui.RolePopUpButton).
-				Expanded(s.Open).
+				Expanded(false).
 				Label(groupLabel).
 				MinWidth(240).
 				MaxWidth(360).
@@ -576,18 +574,29 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 						Disabled: o.Disabled || o.ReadOnly,
 					},
 				}).Tooltip(clearText).OnClick(func() {
-					s.Open = false
-					s.wasOpen = false
-					s.reel.halt()
+					s.closePopup()
 					adopt(time.Time{})
 				})
 			}
 		})
 
 		if !s.Open {
+			if s.wasOpen {
+				s.closePopup()
+			}
 			return
 		}
-		ui.PopoverBase(c.Key(overlay.AnchorKey(anchor.ID())), anchor, &s.Open, func(panel ui.Element) {
+		act := watchDatePopupAnchor(c, anchor, &s.Open, s.discardPopup)
+		if act == nil {
+			return
+		}
+		anchor.Expanded(true)
+		if !s.wasOpen {
+			// The card seeds the new draft. Reuse the window's bound handles.
+			s.reel = DateReelState{handles: s.reel.handles, requestFocus: s.reel.requestFocus}
+			s.wasOpen = true
+		}
+		ui.PopoverBase(c.Key(datePopupKey{anchor.ID(), s}), anchor, &s.Open, func(panel ui.Element) {
 			vw, vh := c.Size()
 			targetW := float32(480)
 			if o.Layout == DateReelTime {
@@ -611,9 +620,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			userConfirm := innerOpts.OnConfirm
 			userCancel := innerOpts.OnCancel
 			innerOpts.OnConfirm = func(confirmed time.Time) {
-				s.Open = false
-				s.wasOpen = false
-				s.reel.halt()
+				s.closePopup()
 				if userConfirm != nil {
 					userConfirm(confirmed)
 				}
@@ -622,18 +629,19 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 				}
 			}
 			innerOpts.OnCancel = func() {
-				s.Open = false
-				s.wasOpen = false
-				s.reel.halt()
+				s.closePopup()
 				if userCancel != nil {
 					userCancel()
 				}
 			}
 			ui.Scroll(c).MaxHeight(room).MinHeight(0).MinWidth(0).Children(func() {
 				c.Key("reel")
-				dateReelCard(c, &s.reel, value, innerOpts, true, &panelW)
+				dateReelCard(c, &s.reel, value, innerOpts, &panelW, act)
 			})
 		})
+		if !s.Open {
+			s.closePopup()
+		}
 	})
 	return anchor
 }
@@ -651,7 +659,8 @@ func (r *localReel) Close() error {
 	return nil
 }
 
-func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelOptions, inPopover bool, fixedWidth *float32) ui.Element {
+func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelOptions, fixedWidth *float32, popupAction func() bool) ui.Element {
+	inPopover := popupAction != nil
 	root := ui.Column(c)
 	if s == nil {
 		local := ui.Local(root, "date-reel-state", func() localReel {
@@ -770,7 +779,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 
 	canConfirm := !o.Disabled && !o.ReadOnly && draftValid
 	commitDraft := func() {
-		if !canConfirm {
+		if !canConfirm || inPopover && !popupAction() {
 			return
 		}
 		s.retireActiveHolds()
@@ -787,7 +796,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	}
 
 	resetDraft := func() {
-		if o.Disabled {
+		if o.Disabled || inPopover && !popupAction() {
 			return
 		}
 		s.halt()

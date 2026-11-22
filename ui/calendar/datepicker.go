@@ -2,14 +2,15 @@ package calendar
 
 import (
 	"fmt"
+	"time"
+
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // DatePickerOptions describes a date field. Zero time means no selection.
@@ -99,9 +100,6 @@ func DateRangePicker(c *ui.Context, s *DateFieldState, value *DateRange, o DateR
 
 func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePickerOptions, presets []DateRangePreset, months int, adopt func(CalendarValue)) ui.Element {
 	today := calendarToday(c, o.Today)
-	if o.Disabled {
-		s.Open = false
-	}
 	var text string
 	if (o.Mode == CalendarWeek || o.Mode == CalendarRange) && !value.Start.IsZero() {
 		text = dateDisplay(c, value.Start, CalendarDay) + " – " + dateDisplay(c, value.End, CalendarDay)
@@ -115,14 +113,16 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		}
 	}
 	var anchor ui.Element
-	ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+	root := ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro)
+	mount.Bind(c, root, "date-field", s, (*DateFieldState).dismiss)
+	root.Children(func() {
 		var caption ui.Element
 		if o.Label != "" {
 			caption = ui.Text(c, o.Label).FontSize(theme.FontBody).FontWeight(500)
 		}
 		ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
-			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).Role(ui.RolePopUpButton).Expanded(s.Open).Label(o.Label).MinWidth(220).MaxWidth(330).Justify(ui.Start)
+			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).Role(ui.RolePopUpButton).Expanded(false).Label(o.Label).MinWidth(220).MaxWidth(330).Justify(ui.Start)
 			anchor.Children(func() {
 				ui.Icon(c, icons.Calendar()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 				ui.Text(c, text).SingleLine().Grow(1)
@@ -132,26 +132,34 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 				anchor.LabelledBy(caption)
 			}
 			anchor.OnClick(func() {
-				if !s.Open {
-					s.draft = value
-					// Reset the visible date and draft while reusing the window's
-					// bound focus slots across popup lifetimes.
-					s.calendar.month = time.Time{}
-					s.calendar.sync(value, today, o.Mode)
-					s.calendar.unitFocus = false
-					s.calendar.focus = true
+				if s.Open {
+					s.dismiss()
+				} else {
+					s.Open = true
 				}
-				s.Open = !s.Open
 			})
 			if o.Clearable && !value.Start.IsZero() {
 				c.Key("clear")
-				button.Button(c, calendarText(c, "Clear"), button.Options{Icon: icons.X(), Style: button.Style{Variant: button.Quiet, IconOnly: true, Disabled: o.Disabled || o.ReadOnly}}).Tooltip(calendarText(c, "Clear")).OnClick(func() { s.Open = false; adopt(CalendarValue{}) })
+				button.Button(c, calendarText(c, "Clear"), button.Options{Icon: icons.X(), Style: button.Style{Variant: button.Quiet, IconOnly: true, Disabled: o.Disabled || o.ReadOnly}}).Tooltip(calendarText(c, "Clear")).OnClick(func() {
+					s.dismiss()
+					adopt(CalendarValue{})
+				})
 			}
 		})
 		if !s.Open {
+			s.dismiss()
 			return
 		}
-		ui.PopoverBase(c.Key(overlay.AnchorKey(anchor.ID())), anchor, &s.Open, func(panel ui.Element) {
+		act := watchDatePopupAnchor(c, anchor, &s.Open, s.dismiss)
+		if act == nil {
+			return
+		}
+		anchor.Expanded(true)
+		if !s.presented {
+			s.beginDraft(value, today, o.Mode)
+		}
+		edit := func() bool { return act() && !o.ReadOnly }
+		ui.PopoverBase(c.Key(datePopupKey{anchor.ID(), s}), anchor, &s.Open, func(panel ui.Element) {
 			width := float32(320)
 			w, h := c.Size()
 			if months == 2 && w >= 700 && !s.calendar.zoom {
@@ -170,17 +178,25 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 					ui.Row(c).Wrap().Gap(theme.SpaceMicro).Children(func() {
 						for _, p := range presets {
 							c.Key(p.ID)
-							button.Button(c, p.Label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(p.Range)}}).OnClick(func() { s.draft = CalendarValue{DateRange: p.Range} })
+							button.Button(c, p.Label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(p.Range)}}).OnClick(func() {
+								if edit() {
+									s.draft = CalendarValue{DateRange: p.Range}
+								}
+							})
 						}
 					})
 				}
 				c.Key("calendar")
 				Calendar(c, &s.calendar, Options{Label: o.Label, Value: s.draft, Mode: o.Mode, Constraints: o.Constraints, Today: today, WeekStartsOn: o.WeekStartsOn, Months: months, ReadOnly: o.ReadOnly, ShowToday: o.ShowToday,
 					OnChange: func(v CalendarValue) {
-						s.draft = v
-						if !o.Confirm {
+						if !edit() {
+							return
+						}
+						if o.Confirm {
+							s.draft = v
+						} else {
+							s.dismiss()
 							adopt(v)
-							s.Open = false
 						}
 					},
 				})
@@ -197,13 +213,22 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 					}
 					button.ActionGroup(c).FillWidth().Justify(ui.End).Children(func() {
 						c.Key("cancel")
-						button.Button(c, calendarText(c, "Cancel"), button.Options{Style: button.Style{Variant: button.Quiet}}).OnClick(func() { s.Open = false })
+						button.Button(c, calendarText(c, "Cancel"), button.Options{Style: button.Style{Variant: button.Quiet}}).OnClick(s.dismiss)
 						c.Key("apply")
-						button.Button(c, calendarText(c, "Apply"), button.Options{Style: button.Style{Variant: button.Primary, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(s.draft.DateRange)}}).OnClick(func() { adopt(s.draft); s.Open = false })
+						button.Button(c, calendarText(c, "Apply"), button.Options{Style: button.Style{Variant: button.Primary, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(s.draft.DateRange)}}).OnClick(func() {
+							if edit() {
+								v := s.draft
+								s.dismiss()
+								adopt(v)
+							}
+						})
 					})
 				})
 			}
 		})
+		if !s.Open {
+			s.dismiss()
+		}
 	})
 	return anchor
 }

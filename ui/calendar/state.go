@@ -56,12 +56,29 @@ type State struct {
 }
 
 // DateFieldState retains a popup's candidate separately from the caller's value.
-// Escape, outside press and cancellation never adopt the candidate. Reopening
-// starts from the current caller value. Do not share across objects/windows.
+// Dismissal or an unavailable trigger discards the candidate. Reopening starts
+// from the current caller value. Do not share across objects/windows.
 type DateFieldState struct {
-	Open     bool
-	draft    CalendarValue
-	calendar State
+	Open      bool
+	presented bool
+	draft     CalendarValue
+	calendar  State
+}
+
+func (s *DateFieldState) beginDraft(value CalendarValue, today time.Time, mode CalendarMode) {
+	s.presented, s.draft = true, value
+	// Reuse the window's bound handles across popup lifetimes.
+	s.calendar.month = time.Time{}
+	s.calendar.sync(value, today, mode)
+	s.calendar.unitFocus, s.calendar.focus = false, true
+}
+
+func (s *DateFieldState) dismiss() {
+	s.Open = false
+	if s.presented {
+		s.presented, s.draft = false, CalendarValue{}
+		s.calendar.unitFocus, s.calendar.focus = false, false
+	}
 }
 
 func civil(d time.Time) time.Time {
