@@ -9344,5 +9344,8 @@
   "catalog_button_hold_archive_purpose": "持续按住确认归档，短按不会触发。",
   "catalog_button_hold_delete_purpose": "用危险色与持续按住确认删除意图。",
   "catalog_button_hold_duration_purpose": "为撤销授权等操作设置独立的确认时间。",
-  "catalog_descriptions_compact_bordered_purpose": "带框描述列表的紧凑版，保留浅底标签列与细分隔。"
+  "catalog_descriptions_compact_bordered_purpose": "带框描述列表的紧凑版，保留浅底标签列与细分隔。",
+  "foundationOverviewPreviewTitle": "Aa  清楚的层级",
+  "foundationOverviewPreviewScale": "标题 / 正文 / 辅助",
+  "catalog_foundation_purpose": "统一配色、文字、间距与控件尺度。"
 }

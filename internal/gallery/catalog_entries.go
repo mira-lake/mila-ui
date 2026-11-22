@@ -47,7 +47,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("FloatingPanel-03", "Composable Form Panel", floatingPanelCatalogEntry(2)),
 
 	catalogIdentity("Working-01", "Working State Definitions", workingStateCatalogEntry()),
-	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: "统一配色、文字、间距与控件尺度。", Doc: "docs/components/foundation.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.foundation(c) }, sections: func(s *State) []documentSection { return s.designFoundationSections() }},
+	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: galleryText("zh-Hans", "catalog_foundation_purpose"), Doc: "docs/components/foundation.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.foundation(c) }, sections: func(s *State) []documentSection { return s.designFoundationSections() }},
 	catalogIdentity("DesignFoundation-02", "Semantic Color System", foundationColorSystemCatalogEntry()),
 	catalogIdentity("DesignFoundation-03", "Typography & Scales", foundationScalesCatalogEntry()),
 	catalogIdentity("DesignFoundation-04", "States & Governance", foundationGovernanceCatalogEntry()),

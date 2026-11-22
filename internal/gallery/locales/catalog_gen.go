@@ -46079,3 +46079,31 @@ func CatalogDescriptionsCompactBorderedPurpose() string {
 func (msgs Messages) CatalogDescriptionsCompactBorderedPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_descriptions_compact_bordered_purpose", nil)
 }
+
+// FoundationOverviewPreviewTitle returns a localized message.
+func FoundationOverviewPreviewTitle() string {
+	return In(i18n.Locale()).FoundationOverviewPreviewTitle()
+}
+
+// FoundationOverviewPreviewTitle returns a localized message.
+func (msgs Messages) FoundationOverviewPreviewTitle() string {
+	return Catalog.Format(msgs.locale, "foundationOverviewPreviewTitle", nil)
+}
+
+// FoundationOverviewPreviewScale returns a localized message.
+func FoundationOverviewPreviewScale() string {
+	return In(i18n.Locale()).FoundationOverviewPreviewScale()
+}
+
+// FoundationOverviewPreviewScale returns a localized message.
+func (msgs Messages) FoundationOverviewPreviewScale() string {
+	return Catalog.Format(msgs.locale, "foundationOverviewPreviewScale", nil)
+}
+
+// CatalogFoundationPurpose returns a localized message.
+func CatalogFoundationPurpose() string { return In(i18n.Locale()).CatalogFoundationPurpose() }
+
+// CatalogFoundationPurpose returns a localized message.
+func (msgs Messages) CatalogFoundationPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_purpose", nil)
+}

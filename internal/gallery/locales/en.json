@@ -5651,5 +5651,8 @@
   "catalog_button_hold_archive_purpose": "Confirm an archive through a sustained press.",
   "catalog_button_hold_delete_purpose": "Use a sustained press and danger styling to confirm deletion.",
   "catalog_button_hold_duration_purpose": "Choose a confirmation duration for actions such as revoking access.",
-  "catalog_descriptions_compact_bordered_purpose": "Compact bordered descriptions keeping shaded labels and fine dividers."
+  "catalog_descriptions_compact_bordered_purpose": "Compact bordered descriptions keeping shaded labels and fine dividers.",
+  "foundationOverviewPreviewTitle": "Aa  Text hierarchy",
+  "foundationOverviewPreviewScale": "Heading / Body / Caption",
+  "catalog_foundation_purpose": "Shared colors, typography, spacing, and control sizes."
 }

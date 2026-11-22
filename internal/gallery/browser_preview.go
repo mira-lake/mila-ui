@@ -699,13 +699,13 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		switch e.Index {
 		case 0:
 			p := theme.PaletteFor(c.Theme())
-			ui.Text(c, "Aa  清楚的层级").FontSize(22).FixedLineHeight(26).FontWeight(600)
+			ui.Text(c, galleryText(c.Locale(), "foundationOverviewPreviewTitle")).FontSize(22).FixedLineHeight(26).FontWeight(600)
 			ui.Row(c).Gap(8).Children(func() {
 				for _, color := range []ui.Color{c.Theme().Text, p.Secondary, p.Brand, c.Theme().Accent} {
 					ui.Box(c).Size(38, 26).Radius(6).Background(color)
 				}
 			})
-			ui.Text(c, "标题 / 正文 / 辅助").FontSize(12).FixedLineHeight(18).TextColor(c.Theme().TextMuted)
+			ui.Text(c, galleryText(c.Locale(), "foundationOverviewPreviewScale")).FontSize(12).FixedLineHeight(18).TextColor(c.Theme().TextMuted)
 		case 775:
 			tok := theme.TokensFor(c.Theme())
 			ui.Text(c, "Tokens · WCAG AA").FontSize(14).FixedLineHeight(20).FontWeight(600).TextColor(tok.Text.Primary)

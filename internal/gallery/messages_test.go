@@ -9,6 +9,23 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestEnglishOverviewDefaultCard(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components")
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+	for _, want := range []string{"Design Foundations", "Aa  Text hierarchy", "Heading / Body / Caption", "Shared colors, typography, spacing, and control sizes."} {
+		if !tt.HasText(want) {
+			t.Errorf("overview did not render %q", want)
+		}
+	}
+	if field, ok := tt.AccessByRole(ui.RoleTextField, "Search names or purposes"); !ok || field.Placeholder != "Search by name, purpose or code" {
+		t.Fatalf("overview search placeholder = %q", field.Placeholder)
+	}
+}
+
 func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 	for _, width := range []int{1440, 390} {
 		for _, dark := range []bool{false, true} {
