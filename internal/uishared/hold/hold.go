@@ -29,7 +29,9 @@ func FillWithEdge(b ui.Element, start time.Time, duration time.Duration, radius 
 		p.Clip(bounds, radius, func() {
 			fill := bounds
 			fill.W *= fraction
-			p.Fill(fill, color, 0)
+			if color.A > 0 {
+				p.Fill(fill, color, 0)
+			}
 			if edge.A > 0 && fill.W > 0 && fraction < 1 {
 				const edgeWidth = float32(2)
 				w := min(edgeWidth, fill.W)

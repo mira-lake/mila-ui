@@ -259,6 +259,18 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 			expectAA:  true,
 		},
 		{
+			name:      "light-bg-only-midgray",
+			mode:      theme.AppearanceLight,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#808080")},
+			expectAA:  true,
+		},
+		{
+			name:      "dark-bg-only-midgray",
+			mode:      theme.AppearanceDark,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#808080")},
+			expectAA:  true,
+		},
+		{
 			name:      "light-degenerate-same-color",
 			mode:      theme.AppearanceLight,
 			highlight: menu.MenuHighlight{Background: ui.Hex("#808080"), Text: ui.Hex("#808080")},
@@ -316,6 +328,9 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 								whitePole := tok.Status.Danger.OnFill
 								darkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)
 								fg = theme.ContrastInk(unfilled, whitePole, darkPole)
+								if theme.ContrastRatio(fg, unfilled) < theme.ContrastNormalText {
+									fg = theme.ContrastInk(unfilled, whitePole, ui.Hex("#000000"))
+								}
 							} else {
 								fg = tok.Text.Primary
 							}
@@ -329,8 +344,8 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 						if edge == fg {
 							t.Fatalf("leading edge %v equals label ink %v", edge, fg)
 						}
-						if ratio := theme.ContrastRatio(edge, fg); ratio < 1.30 {
-							t.Fatalf("edge contrast vs label ink = %.2f (%v vs %v), want >= 1.30:1", ratio, edge, fg)
+						if ratio := theme.ContrastRatio(fg, edge); ratio < 1.30 {
+							t.Fatalf("label-on-edge contrast = %.2f (%v on %v), want >= 1.30:1", ratio, fg, edge)
 						}
 						if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
 							t.Fatalf("edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
@@ -339,17 +354,25 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 							t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
 						}
 						// Confirm label glyphs are actually painted (not transparent) on the
-						// unfilled right side of the row away from the leading edge.
+						// unfilled right side of the row away from the leading edge, and that
+						// the strongest painted glyph pixel actually meets AA (>= 4.5:1).
 						glyphPixels := 0
+						maxGlyphContrast := 1.0
 						for y := int(r.Y + r.H*.25); y < int(r.Y+r.H*.75); y++ {
 							for x := edgeX + 4; x < int(r.X+r.W-12); x++ {
 								if px := sampleAt(x, y); px != unfilled {
 									glyphPixels++
+									if c := theme.ContrastRatio(px, unfilled); c > maxGlyphContrast {
+										maxGlyphContrast = c
+									}
 								}
 							}
 						}
 						if glyphPixels < 10 {
 							t.Fatalf("rendered label glyph pixels on unfilled side = %d, want >= 10 (label may be transparent)", glyphPixels)
+						}
+						if maxGlyphContrast < theme.ContrastNormalText {
+							t.Fatalf("rendered label peak contrast on unfilled = %.2f, want >= 4.5:1", maxGlyphContrast)
 						}
 					} else if edge == unfilled || edge == filled {
 						t.Fatalf("degenerate highlight lost visible edge: unfilled=%v filled=%v edge=%v", unfilled, filled, edge)
@@ -361,6 +384,157 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
+	for _, highContrast := range []bool{false, true} {
+		for _, pointer := range []bool{false, true} {
+			t.Run(fmt.Sprintf("light-half-opacity-black-backdrop/hc=%t/ptr=%t", highContrast, pointer), func(t *testing.T) {
+				a := theme.NewAppearance(theme.AppearanceOptions{
+					Mode:           theme.AppearanceLight,
+					HighContrast:   highContrast,
+					OverlayOpacity: .5,
+				})
+				highlight := menu.MenuHighlight{
+					Background: ui.Hex("#000000").Alpha(.22),
+					Text:       ui.Hex("#ffffff"),
+				}
+				var state menu.ActionMenuState
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Background(ui.Hex("#000000")).Padding(16).Children(func() {
+						menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+							ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+							Actions: []menu.ActionItem{{
+								ID: "confirm", Label: "Hold to confirm",
+								Highlight: &highlight, HoldDuration: time.Second,
+								Invoke: func(string) { t.Fatal("hold confirmed early") },
+							}},
+						}, ui.Element{})
+					})
+				}, 400, 220)
+				menuClick(t, tt, "Actions")
+				tt.Advance(time.Second)
+				r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+				if pointer {
+					tt.Move(r.X+r.W-8, r.Y+r.H/2)
+					tt.Press(r.X+r.W-8, r.Y+r.H/2)
+				} else {
+					tt.Key(0, ui.KeyEnd)
+					tt.KeyDown(ui.KeySpace)
+				}
+				tt.Advance(300 * time.Millisecond)
+				img := tt.Image()
+				sampleAt := func(x, y int) ui.Color {
+					p := img.RGBAAt(x, y)
+					return ui.RGB(p.R, p.G, p.B)
+				}
+				topY := int(r.Y + 4)
+				unfilled := sampleAt(int(r.X+r.W-12), topY)
+				filled := sampleAt(int(r.X+r.W*.12), topY)
+				edge := sampleAt(int(r.X+r.W*.30-1), topY)
+				if ratio := theme.ContrastRatio(highlight.Text, filled); ratio < theme.ContrastNormalText {
+					t.Fatalf("translucent panel hold washed out label contrast to %.2f (%v on %v), want >= 4.5:1", ratio, highlight.Text, filled)
+				}
+				if filled != unfilled {
+					t.Fatalf("translucent panel with translucent highlight altered pixels under text: filled=%v unfilled=%v", filled, unfilled)
+				}
+				if edge == highlight.Text {
+					t.Fatalf("leading edge %v equals label ink %v", edge, highlight.Text)
+				}
+				if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
+					t.Fatalf("leading edge contrast vs translucent row = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
+				}
+				if pointer {
+					tt.Release(r.X+r.W-8, r.Y+r.H/2)
+				} else {
+					tt.KeyUp(ui.KeySpace)
+				}
+			})
+		}
+	}
+}
+
+func TestActionMenuHoldEdgeOverTranslucentLabel(t *testing.T) {
+	for _, highContrast := range []bool{false, true} {
+		for _, pointer := range []bool{false, true} {
+			t.Run(fmt.Sprintf("light-translucent-ink/hc=%t/ptr=%t", highContrast, pointer), func(t *testing.T) {
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: highContrast})
+				tok := theme.TokensForAppearance(a)
+				highlight := menu.MenuHighlight{
+					Background: ui.Hex("#ffffff"),
+					Text:       tok.Action.InlineHover.Alpha(.80),
+				}
+				var state menu.ActionMenuState
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+						ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+						Actions: []menu.ActionItem{{
+							ID: "confirm", Label: "Hold to confirm",
+							Highlight: &highlight, HoldDuration: time.Second,
+							Invoke: func(string) { t.Fatal("hold confirmed early") },
+						}},
+					}, ui.Element{})
+				}, 400, 200)
+				menuClick(t, tt, "Actions")
+				tt.Advance(time.Second)
+				r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+				if pointer {
+					tt.Move(r.X+r.W-8, r.Y+r.H/2)
+					tt.Press(r.X+r.W-8, r.Y+r.H/2)
+				} else {
+					tt.Key(0, ui.KeyEnd)
+					tt.KeyDown(ui.KeySpace)
+				}
+				topY := int(r.Y + 4)
+				crossedGlyph := false
+				for step := 1; step <= 18; step++ {
+					tt.Advance(25 * time.Millisecond)
+					img := tt.Image()
+					sampleAt := func(x, y int) ui.Color {
+						p := img.RGBAAt(x, y)
+						return ui.RGB(p.R, p.G, p.B)
+					}
+					fraction := float32(step*25) / 1000
+					edgeX := int(r.X + r.W*fraction - 1)
+					unfilled := sampleAt(int(r.X+r.W-12), topY)
+					filled := sampleAt(int(r.X+r.W*.04), topY)
+					edge := sampleAt(edgeX, topY)
+					if step == 12 {
+						if ratio := theme.ContrastRatio(highlight.Text, filled); ratio < theme.ContrastNormalText {
+							t.Fatalf("filled label contrast = %.2f, want >= 4.5:1", ratio)
+						}
+						if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
+						}
+						if ratio := theme.ContrastRatio(edge, filled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
+						}
+						if ratio := theme.ContrastRatio(highlight.Text, edge); ratio < 1.30 {
+							t.Fatalf("translucent label painted over edge contrast = %.2f (%v on %v), want >= 1.30:1", ratio, highlight.Text, edge)
+						}
+					}
+					// Check when the edge bar sweeps across label glyphs that painted
+					// glyph pixels on the edge column stay visibly distinct from edge.
+					for y := int(r.Y + r.H*.28); y < int(r.Y+r.H*.72); y++ {
+						if px := sampleAt(edgeX, y); px != edge && theme.ContrastRatio(px, edge) >= 1.25 {
+							crossedGlyph = true
+							break
+						}
+					}
+				}
+				if !crossedGlyph {
+					t.Fatal("advancing edge never showed visibly distinct translucent label strokes when crossing glyphs")
+				}
+				if pointer {
+					tt.Release(r.X+r.W-8, r.Y+r.H/2)
+				} else {
+					tt.KeyUp(ui.KeySpace)
+				}
+			})
 		}
 	}
 }

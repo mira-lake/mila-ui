@@ -7,9 +7,20 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func menuTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
+	if appearance != nil {
+		return theme.TokensForAppearance(appearance)
+	}
+	return theme.TokensFor(c.Theme())
+}
+
+func menuPureBlack(tok theme.Tokens, whitePole ui.Color) ui.Color {
+	return theme.ToneFromSeed(whitePole, tok.Mode, tok.HighContrast).OnFill
+}
+
 // The row remains a native menu item. KeepOpen prevents short clicks from
 // dismissing it; the focused panel retains arrows, typeahead, Tab and Escape.
-func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem) bool {
+func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearance *theme.Appearance) bool {
 	hint := i18n.Text(c, "holdHint", map[string]any{"seconds": a.HoldDuration.Seconds()})
 	if a.Reason != "" {
 		hint = a.Reason + "\n" + hint
@@ -17,7 +28,7 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem) bool {
 	item.KeepOpen().Description(hint)
 	fired := hold.Input(c, item, panel, item.Highlighted() && panel.Focused(), a.HoldDuration)
 	if start := hold.Start(item); !start.IsZero() {
-		tok := theme.TokensFor(c.Theme())
+		tok := menuTokens(c, appearance)
 		fill, edge := holdMenuColors(tok, a, item.Pressed() && !item.IsDisabled())
 		hold.FillWithEdge(item, start, a.HoldDuration, c.Theme().Radius, fill, edge)
 	}
@@ -26,7 +37,8 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem) bool {
 
 // resolveMenuHighlight resolves host-supplied MenuHighlight colors against the
 // row's fallback face and foreground ink so zero-alpha fields never paint
-// transparent text and item rendering agrees with hold-progress rendering.
+// transparent text, auto-selected text always meets WCAG AA (>= 4.5:1), and
+// item rendering agrees with hold-progress rendering.
 func resolveMenuHighlight(tok theme.Tokens, h *MenuHighlight, fallbackBg, fallbackFg ui.Color) (bg, fg ui.Color) {
 	bg, fg = fallbackBg, fallbackFg
 	if h == nil {
@@ -39,9 +51,13 @@ func resolveMenuHighlight(tok theme.Tokens, h *MenuHighlight, fallbackBg, fallba
 		fg = h.Text
 	} else if h.Background.A > 0 {
 		panelBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+		surface := theme.Composite(bg, panelBg)
 		whitePole := tok.Status.Danger.OnFill
 		darkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)
-		fg = theme.ContrastInk(theme.Composite(bg, panelBg), whitePole, darkPole)
+		fg = theme.ContrastInk(surface, whitePole, darkPole)
+		if theme.ContrastRatio(fg, surface) < theme.ContrastNormalText {
+			fg = theme.ContrastInk(surface, whitePole, menuPureBlack(tok, whitePole))
+		}
 	}
 	return bg, fg
 }
@@ -80,6 +96,18 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge ui
 			fallbackFg = tok.Action.OnDangerFill
 		}
 		bg, fg := resolveMenuHighlight(tok, a.Highlight, fallbackBg, fallbackFg)
+		if bg.A < 255 && tok.Surface.Overlay.A < 255 {
+			// Both the menu panel and the custom highlight are translucent, so
+			// pixels beneath the label depend on arbitrary host content behind
+			// the panel. Preserve those pixels so text legibility never drops
+			// and use the advancing edge (evaluated against both dark and light
+			// backdrop extremes) to carry progress.
+			pureBlack := menuPureBlack(tok, whitePole)
+			unfilledDark := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, pureBlack))
+			unfilledLight := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, whitePole))
+			edge = holdEdgeColor(tok, unfilledDark, unfilledLight, fg, whitePole, darkPole)
+			return ui.Transparent, edge
+		}
 		unfilled := theme.Composite(bg, panelBg)
 		fill = customHoldFill(tok, unfilled, fg, whitePole, darkPole, bg.A == 255)
 		filledBg := theme.Composite(fill, unfilled)
@@ -161,34 +189,49 @@ func customHoldFill(tok theme.Tokens, unfilled, fg, whitePole, darkPole ui.Color
 	return unfilled
 }
 
-func holdEdgeCandidates(tok theme.Tokens, whitePole, darkPole ui.Color) [12]ui.Color {
-	return [12]ui.Color{
+func holdEdgeCandidates(tok theme.Tokens, whitePole, darkPole ui.Color) [14]ui.Color {
+	pureBlack := menuPureBlack(tok, whitePole)
+	return [14]ui.Color{
 		tok.Action.InlineHover,
 		tok.Focus.Ring,
 		whitePole,
 		darkPole,
+		pureBlack,
 		tok.Status.Info.Fill,
 		tok.Status.Danger.Fill,
 		whitePole.Mix(tok.Status.Info.Fill, .22),
 		whitePole.Mix(tok.Status.Info.Fill, .35),
 		whitePole.Mix(tok.Status.Info.Fill, .55),
+		darkPole.Mix(tok.Status.Info.Fill, .35),
 		darkPole.Mix(tok.Status.Info.Fill, .55),
 		darkPole.Mix(tok.Action.InlineHover, .35),
 		darkPole.Mix(whitePole, .55),
 	}
 }
 
-func strictHoldEdge(tok theme.Tokens, unfilled, filled, fg, whitePole, darkPole ui.Color) (ui.Color, bool) {
+func edgeLabelContrast(fg, unfilled, filled, cand ui.Color) float64 {
 	fgUnfilled := theme.Composite(fg, unfilled)
 	fgFilled := theme.Composite(fg, filled)
+	return min(
+		theme.ContrastRatio(fg, cand),
+		min(theme.ContrastRatio(cand, fgUnfilled), theme.ContrastRatio(cand, fgFilled)),
+	)
+}
+
+func edgeMatchesLabel(fg, unfilled, filled, cand ui.Color) bool {
+	return theme.Composite(fg, cand) == cand ||
+		cand == theme.Composite(fg, unfilled) ||
+		cand == theme.Composite(fg, filled)
+}
+
+func strictHoldEdge(tok theme.Tokens, unfilled, filled, fg, whitePole, darkPole ui.Color) (ui.Color, bool) {
 	for _, cand := range holdEdgeCandidates(tok, whitePole, darkPole) {
-		if cand == fgUnfilled || cand == fgFilled {
+		if edgeMatchesLabel(fg, unfilled, filled, cand) {
 			continue
 		}
 		if theme.ContrastRatio(cand, unfilled) >= theme.ContrastNonText &&
 			theme.ContrastRatio(cand, filled) >= theme.ContrastNonText &&
-			theme.ContrastRatio(cand, fgUnfilled) >= 1.30 &&
-			theme.ContrastRatio(cand, fgFilled) >= 1.30 {
+			edgeLabelContrast(fg, unfilled, filled, cand) >= 1.30 {
 			return cand, true
 		}
 	}
@@ -196,23 +239,22 @@ func strictHoldEdge(tok theme.Tokens, unfilled, filled, fg, whitePole, darkPole 
 }
 
 // holdEdgeColor picks an advancing-edge color with >= 3:1 contrast against both
-// the unfilled and filled regions while staying distinct from the label ink.
+// the unfilled and filled regions while staying distinct from the label ink
+// (including when a translucent label is painted directly over the edge).
 func holdEdgeColor(tok theme.Tokens, unfilled, filled, fg, whitePole, darkPole ui.Color) ui.Color {
 	if cand, ok := strictHoldEdge(tok, unfilled, filled, fg, whitePole, darkPole); ok {
 		return cand
 	}
 	candidates := holdEdgeCandidates(tok, whitePole, darkPole)
-	fgUnfilled := theme.Composite(fg, unfilled)
-	fgFilled := theme.Composite(fg, filled)
 	best := ui.Color{}
 	bestFg := -1.0
 	for _, cand := range candidates {
-		if cand == fgUnfilled || cand == fgFilled {
+		if edgeMatchesLabel(fg, unfilled, filled, cand) {
 			continue
 		}
 		if theme.ContrastRatio(cand, unfilled) >= theme.ContrastNonText &&
 			theme.ContrastRatio(cand, filled) >= theme.ContrastNonText {
-			score := min(theme.ContrastRatio(cand, fgUnfilled), theme.ContrastRatio(cand, fgFilled))
+			score := edgeLabelContrast(fg, unfilled, filled, cand)
 			if score > bestFg {
 				best, bestFg = cand, score
 			}
@@ -224,10 +266,10 @@ func holdEdgeColor(tok theme.Tokens, unfilled, filled, fg, whitePole, darkPole u
 	bestScore := -1.0
 	bestDistinct := false
 	for _, cand := range candidates {
-		if cand == fgUnfilled || cand == fgFilled {
+		if edgeMatchesLabel(fg, unfilled, filled, cand) {
 			continue
 		}
-		distinct := min(theme.ContrastRatio(cand, fgUnfilled), theme.ContrastRatio(cand, fgFilled)) >= 1.30
+		distinct := edgeLabelContrast(fg, unfilled, filled, cand) >= 1.30
 		score := min(theme.ContrastRatio(cand, unfilled), theme.ContrastRatio(cand, filled))
 		if (distinct && !bestDistinct) || (distinct == bestDistinct && score > bestScore) {
 			best, bestScore, bestDistinct = cand, score, distinct

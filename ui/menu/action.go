@@ -192,7 +192,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							item.KeepOpen()
 						}
 						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.Dispatched == a.ID)
-						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth)
+						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth, o.Appearance)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
 								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children)
@@ -202,7 +202,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 								actions(a.Children, p, prefixWidth)
 							})
 						} else if a.HoldDuration > 0 {
-							if holdMenuItem(c, item, panel, a) {
+							if holdMenuItem(c, item, panel, a, o.Appearance) {
 								s.Armed, s.Dispatched = "", a.ID
 								s.Open, s.ContextOpen = false, false
 								c.After(0)
@@ -241,7 +241,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			if s.Armed != "" {
 				c.Key(actionMenuKey{cancel: true})
 				item := m.Item().KeepOpen()
-				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, true, 0)
+				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, true, 0, o.Appearance)
 				item.OnClick(func() { s.Armed = "" })
 			}
 			if o.Outcome != "" {
