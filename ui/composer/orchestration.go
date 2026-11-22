@@ -21,8 +21,10 @@ const (
 	orchPillHeight        float32 = 24
 	orchPillWidth         float32 = 136
 	orchPillInset         float32 = 6
+	orchPillBorder        float32 = 1
 	orchSummaryWidth      float32 = 72
 	orchMicroBtnSize      float32 = 18
+	orchMicroBtnGap       float32 = 2
 	orchDragThreshold     float32 = 5
 	orchHoverPreviewWidth float32 = 340
 	orchPopoverWidth      float32 = 320
@@ -880,7 +882,7 @@ func renderOrchBlockPill(
 		}
 	}
 
-	pill.Background(neutralFace(tok, bg)).Border(1, borderCol)
+	pill.Background(neutralFace(tok, bg)).Border(orchPillBorder, borderCol)
 
 	// Subtle neutral stacked-card offset cue for merged multi-message turns
 	if isMerged && !isDraggingSelf {
@@ -899,21 +901,19 @@ func renderOrchBlockPill(
 	} else {
 		pill.Jump("orch-act-open", openTarget)
 	}
-	contentOpacity := 1 - expandT
-
 	pill.Children(func() {
-		ui.Row(c.Key("content")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(4).Children(func() {
+		content := ui.Row(c.Key("content")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(4).Children(func() {
 			switch {
 			case isCheckedOut:
 				ui.Icon(c, icons.Pencil()).Size(11, 11).TextColor(textCol).Shrink(0).AccessHidden(true)
 				label := i18n.Text(c, "composerOrchEditingPill", map[string]any{"index": turnIdx})
 				ui.Text(c, label).FontSize(11).FontWeight(600).TextColor(textCol).
-					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").Opacity(contentOpacity)
+					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 			case isBarrier:
 				ui.Icon(c, icons.Zap()).Size(11, 11).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 				ui.Text(c, blk.ShortLabel(0)).
 					FontSize(11).FontWeight(600).TextColor(textCol).
-					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").Opacity(contentOpacity)
+					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 			default:
 				// Neutral turn number badge
 				ui.Row(c).Size(16, 16).Radius(4).Background(tok.Surface.Subtle).
@@ -926,10 +926,10 @@ func renderOrchBlockPill(
 					label = "…"
 				}
 				ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(textCol).
-					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").Opacity(contentOpacity)
+					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 
 				if attCount > 0 {
-					ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Opacity(contentOpacity).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
 						ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
 						ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 					})
@@ -937,7 +937,7 @@ func renderOrchBlockPill(
 
 				if isMerged {
 					ui.Row(c).Height(16).Padding(0, 4).Radius(4).Background(tok.Surface.Subtle).
-						AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Opacity(contentOpacity).Children(func() {
+						AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 						ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
 							FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 					})
@@ -952,12 +952,17 @@ func renderOrchBlockPill(
 			}
 			// The tray overlays the title so the resting block can use its full width.
 			tray := ui.Row(c.Key("actions")).Absolute().Start(0).End(0).Top(0).Bottom(0).
-				Padding(0, orchPillInset).AlignItems(ui.Center).Justify(ui.End).Gap(2).
+				Padding(0, orchPillInset).AlignItems(ui.Center).Justify(ui.End).Gap(orchMicroBtnGap).
 				PassThrough().Opacity(expandT).Disabled(!hovered)
+			actionCount := 0
 			tray.Children(func() {
+				action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
+					actionCount++
+					renderOrchMicroAction(c, key+blk.ID, icon, label, tone, &activeHint, onClick)
+				}
 				if isCheckedOut {
-					renderOrchMicroAction(c, "cancel-"+blk.ID, icons.CornerUpLeft(),
-						i18n.Text(c, "composerOrchCancelCheckout", nil), tok.Status.Info, &activeHint, func() {
+					action("cancel-", icons.CornerUpLeft(),
+						i18n.Text(c, "composerOrchCancelCheckout", nil), tok.Status.Info, func() {
 							if state.CancelCheckout() && o.Orchestration.OnChange != nil {
 								o.Orchestration.OnChange()
 							}
@@ -969,8 +974,8 @@ func renderOrchBlockPill(
 					if isBarrier {
 						steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
 					}
-					renderOrchMicroAction(c, "steer-"+blk.ID, icons.Zap(),
-						i18n.Text(c, steerLabel, nil), steerTone, &activeHint, func() {
+					action("steer-", icons.Zap(),
+						i18n.Text(c, steerLabel, nil), steerTone, func() {
 							if popped, ok := state.SteerBlock(blk.ID); ok {
 								if o.Orchestration.OnSteer != nil {
 									o.Orchestration.OnSteer(popped)
@@ -985,23 +990,23 @@ func renderOrchBlockPill(
 					neutralAction := tok.Status.Neutral
 					neutralAction.SurfaceHover = tok.Surface.Pressed
 					neutralAction.Text = tok.Text.Primary
-					renderOrchMicroAction(c, "edit-"+blk.ID, orchCheckoutIcon,
-						i18n.Text(c, "composerOrchCheckout", nil), neutralAction, &activeHint, func() {
+					action("edit-", orchCheckoutIcon,
+						i18n.Text(c, "composerOrchCheckout", nil), neutralAction, func() {
 							if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
 								o.Orchestration.OnChange()
 							}
 						})
 					if isMerged {
-						renderOrchMicroAction(c, "split-"+blk.ID, icons.Ungroup(),
-							i18n.Text(c, "composerOrchSplit", nil), neutralAction, &activeHint, func() {
+						action("split-", icons.Ungroup(),
+							i18n.Text(c, "composerOrchSplit", nil), neutralAction, func() {
 								if state.SplitBlock(blk.ID) && o.Orchestration.OnChange != nil {
 									o.Orchestration.OnChange()
 								}
 							})
 					}
 				}
-				renderOrchMicroAction(c, "rm-"+blk.ID, icons.X(),
-					i18n.Text(c, "composerOrchRemove", nil), tok.Status.Danger, &activeHint, func() {
+				action("rm-", icons.X(),
+					i18n.Text(c, "composerOrchRemove", nil), tok.Status.Danger, func() {
 						idx := state.orchestration.IndexOf(blk.ID)
 						if _, ok := state.RemoveBlock(blk.ID); !ok {
 							return
@@ -1019,6 +1024,27 @@ func renderOrchBlockPill(
 						}
 					})
 			})
+			if expandT > 0 {
+				// Fade the last few DIPs of the visible title, then clear
+				// only the content underneath the rendered buttons.
+				const contentWidth = orchPillWidth - 2*(orchPillInset+orchPillBorder)
+				const fadeWidth float32 = 6
+				actionWidth := float32(actionCount)*(orchMicroBtnSize+orchMicroBtnGap) - orchMicroBtnGap
+				edge := contentWidth - actionWidth
+				angle := float32(90)
+				if c.Direction() == ui.RightToLeft {
+					angle = 270
+				}
+				opaque := tok.Text.Primary
+				opaque.A = 255
+				content.MaskLinearGradient(ui.LinearGradient{
+					From:  opaque,
+					To:    opaque.Alpha(1 - expandT),
+					Angle: angle,
+					Start: (edge - fadeWidth) / contentWidth,
+					End:   edge / contentWidth,
+				})
+			}
 		}
 	})
 

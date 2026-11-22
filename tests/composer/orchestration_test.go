@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"image"
 	"slices"
 	"strings"
 	"testing"
@@ -579,6 +580,7 @@ func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Withdraw to edit"); ok {
 		t.Fatal("the resting block should not expose actions")
 	}
+	resting := tt.Image()
 	tt.Move(text.X+4, text.Y+text.H/2)
 	tt.Advance(200 * time.Millisecond)
 	remove, ok := tt.AccessByRole(ui.RoleButton, "Remove block")
@@ -587,6 +589,34 @@ func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
 	}
 	if got, _ := tt.Find(title); got != text {
 		t.Fatalf("revealing actions moved the title from %v to %v", text, got)
+	}
+	steer, ok := tt.AccessByRole(ui.RoleButton, "Send immediately")
+	if !ok {
+		t.Fatal("missing first action on hover")
+	}
+	titleInk := func(img *image.RGBA, start, end float32) int {
+		var count int
+		for y := int(text.Y); y < int(text.Y+text.H); y++ {
+			for x := int(start); x < int(end); x++ {
+				p := img.RGBAAt(x, y)
+				// The title is brighter than the unhovered action glyphs.
+				if p.R >= 190 && p.G >= 190 && p.B >= 190 {
+					count++
+				}
+			}
+		}
+		return count
+	}
+	edge := steer.Bounds.X
+	if titleInk(resting, text.X, edge-8) == 0 || titleInk(resting, edge, text.X+text.W) == 0 {
+		t.Fatal("test title should paint on both sides of the action boundary")
+	}
+	revealed := tt.Image()
+	if titleInk(revealed, text.X, edge-8) == 0 {
+		t.Error("revealing actions erased the leading title")
+	}
+	if titleInk(revealed, edge, text.X+text.W) != 0 {
+		t.Error("title ink remains underneath the action buttons")
 	}
 	withdraw, ok := tt.AccessByRole(ui.RoleButton, "Withdraw to edit")
 	if !ok {
