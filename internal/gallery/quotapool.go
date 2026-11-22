@@ -812,7 +812,10 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 func renderQuotaPoolRailHint(c *ui.Context, rail *quotapool.RailState) {
 	key := "RailHintClosed"
 	if rail.OpenID != "" {
-		key = "RailHintOpen"
+		key = "RailHintPreview"
+		if rail.Pinned {
+			key = "RailHintOpen"
+		}
 	}
 	ui.Text(c, quotaPoolCopy(c.Locale(), key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 }

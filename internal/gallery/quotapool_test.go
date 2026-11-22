@@ -122,8 +122,10 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + form)
 			rail, refresh := &s.QuotaPools.RailForm.Rail, &s.QuotaPools.RailForm.Refresh
+			openOnHover := &s.QuotaPools.RailForm.OpenOnHover
 			if form == "QuotaPool-04" {
 				rail, refresh = &s.QuotaPools.WorkbenchForm.Rail, &s.QuotaPools.WorkbenchForm.Refresh
+				openOnHover = &s.QuotaPools.WorkbenchForm.OpenOnHover
 			}
 
 			tt := ui.NewTester(s.View, 1280, 860)
@@ -205,6 +207,23 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 			if rail.OpenID != "" {
 				t.Fatalf("card stayed open after leaving: open=%q", rail.OpenID)
 			}
+
+			*openOnHover = true
+			tt.Frame()
+			hover("Antigravity")
+			tt.Advance(200 * time.Millisecond)
+			if rail.OpenID != "agy" || rail.Pinned || !tt.HasText("Hover to switch pools. Click the current pool to select it. Click outside or press Esc to close.") {
+				t.Fatal("an unselected hover preview should offer to select the pool")
+			}
+			click("Antigravity")
+			if rail.OpenID != "agy" || !rail.Pinned || !tt.HasText("Hover to switch pools. Click the current pool again, click outside, or press Esc to close.") {
+				t.Fatal("clicking the preview's pool should select it and offer to close it")
+			}
+			click("Antigravity")
+			if rail.OpenID != "" {
+				t.Fatal("clicking the selected pool again should close the card")
+			}
+			*openOnHover = false
 
 			tt.SetSize(520, 730)
 			tt.Advance(140 * time.Millisecond)

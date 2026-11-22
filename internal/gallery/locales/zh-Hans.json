@@ -7726,6 +7726,7 @@
   "quotaPoolRailDesc": "52 DIP 水池轨配右侧详卡，支持多窗口与 Antigravity 双分组。",
   "quotaPoolRailHintClosed": "选择一个水池查看额度详情。",
   "quotaPoolRailHintOpen": "悬停在另一水池上即可切换。再次点击当前水池、按 Esc 或点击卡片外部可收起。",
+  "quotaPoolRailHintPreview": "悬停可切换水池。点击当前水池可选中，按 Esc 或点击卡片外部可收起。",
   "quotaPoolRailPurpose": "52 DIP 侧栏水池轨与锚定多窗口详情弹层。",
   "quotaPoolRailTitle": "侧栏水池轨与弹层",
   "quotaPoolRefreshed": "已请求刷新 {name} 额度快照。",

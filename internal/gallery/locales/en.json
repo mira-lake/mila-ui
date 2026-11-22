@@ -4050,6 +4050,7 @@
   "quotaPoolRailDesc": "52-DIP quota rail with anchored ReadingRow-04 popovers for multi-window and dual-bucket providers.",
   "quotaPoolRailHintClosed": "Select a pool to see its quota details.",
   "quotaPoolRailHintOpen": "Hover to switch pools. Click the current pool again, click outside, or press Esc to close.",
+  "quotaPoolRailHintPreview": "Hover to switch pools. Click the current pool to select it. Click outside or press Esc to close.",
   "quotaPoolRailPurpose": "52-DIP quota rail with anchored multi-window detail popovers.",
   "quotaPoolRailTitle": "Quota Pool Rail & Popover",
   "quotaPoolRefreshed": "Requested quota refresh for {name}.",

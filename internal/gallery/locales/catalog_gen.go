@@ -33016,6 +33016,14 @@ func (msgs Messages) QuotaPoolRailHintOpen() string {
 	return Catalog.Format(msgs.locale, "quotaPoolRailHintOpen", nil)
 }
 
+// QuotaPoolRailHintPreview returns a localized message.
+func QuotaPoolRailHintPreview() string { return In(i18n.Locale()).QuotaPoolRailHintPreview() }
+
+// QuotaPoolRailHintPreview returns a localized message.
+func (msgs Messages) QuotaPoolRailHintPreview() string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailHintPreview", nil)
+}
+
 // QuotaPoolRailPurpose returns a localized message.
 func QuotaPoolRailPurpose() string { return In(i18n.Locale()).QuotaPoolRailPurpose() }
 
