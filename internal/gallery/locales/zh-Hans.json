@@ -5621,7 +5621,7 @@
   "composerOrchFeedbackDispatchPaused": "自动派发已安全暂停：队首轮次正在编辑器中修改。",
   "composerOrchFeedbackDispatched": "已派发队首方块：{label}",
   "composerOrchFeedbackEnqueued": "已入队为第 {turns} 轮（随附 {atts} 个草稿附件）。",
-  "composerOrchFeedbackIdle": "就绪 · 已编排 {turns} 轮（共 {messages} 条）· 悬停方块可预览与微操，点击 ↩ 立即体验原草稿自动暂存。",
+  "composerOrchFeedbackIdle": "就绪 · 已编排 {turns} 轮（共 {messages} 条）· 悬停方块即可预览，也可撤回至输入框修改。",
   "composerOrchFeedbackQueue": "编排队列已更新 · 待发 {turns} 轮（共 {messages} 条）。",
   "composerOrchFeedbackQueueEmpty": "编排队列已全部派发完毕。",
   "composerOrchFeedbackRejectBarrier": "已拦截合并：不可跨越 /compact 硬屏障合并轮次。",

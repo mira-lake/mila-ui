@@ -566,6 +566,48 @@ func TestQueueNarrowScrollPreviewAndRemovalFocus(t *testing.T) {
 	}
 }
 
+func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
+	const title = "Review the attachment and verify the full queue title"
+	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+		f.dark = true
+		f.state.EnqueueBlock(title, nil, nil)
+	})
+	text, ok := tt.Find(title)
+	if !ok {
+		t.Fatal("missing resting queue title")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Withdraw to edit"); ok {
+		t.Fatal("the resting block should not expose actions")
+	}
+	tt.Move(text.X+4, text.Y+text.H/2)
+	tt.Advance(200 * time.Millisecond)
+	remove, ok := tt.AccessByRole(ui.RoleButton, "Remove block")
+	if !ok || text.X+text.W <= remove.Bounds.X {
+		t.Fatalf("the resting title should extend underneath the action layer: title=%v remove=%v", text, remove.Bounds)
+	}
+	if got, _ := tt.Find(title); got != text {
+		t.Fatalf("revealing actions moved the title from %v to %v", text, got)
+	}
+	withdraw, ok := tt.AccessByRole(ui.RoleButton, "Withdraw to edit")
+	if !ok {
+		t.Fatal("missing withdraw action on hover")
+	}
+	r := withdraw.Bounds
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	// Sample beside the glyph to see the control's face under the pointer.
+	before := tt.Image().RGBAAt(int(r.X+2), int(y))
+	tt.Move(x, y)
+	after := tt.Image().RGBAAt(int(r.X+2), int(y))
+	want := theme.TokensFor(theme.Theme(true)).Surface.Pressed
+	if after == before || after.R != want.R || after.G != want.G || after.B != want.B {
+		t.Errorf("withdraw face on hover = %v from %v, want %v", after, before, want)
+	}
+	tt.ClickAt(x, y)
+	if !f.state.HasActiveCheckout() || f.state.Text != title || f.changes != 1 {
+		t.Fatal("clicking the overlaid arrow should withdraw the block to the editor")
+	}
+}
+
 func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

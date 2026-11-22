@@ -2374,7 +2374,7 @@
   "composerOrchFeedbackDispatchPaused": "Dispatch safely paused: head block is currently checked out for editing.",
   "composerOrchFeedbackDispatched": "Dispatched next head block: {label}",
   "composerOrchFeedbackEnqueued": "Enqueued turn #{turns} ({atts} attachment(s) carried from draft dock).",
-  "composerOrchFeedbackIdle": "Ready · {turns} turns ({messages} messages) orchestrated · Hover any pill for inline actions or click ↩ to test Auto-Stash.",
+  "composerOrchFeedbackIdle": "Ready · {turns} turns ({messages} messages) queued · Hover a block to preview it or withdraw it to edit.",
   "composerOrchFeedbackQueue": "Orchestration updated · {turns} turns ({messages} messages) pending.",
   "composerOrchFeedbackQueueEmpty": "Orchestration queue is empty.",
   "composerOrchFeedbackRejectBarrier": "Merge blocked: cannot merge turns across a /compact hard barrier.",
