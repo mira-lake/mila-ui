@@ -118,6 +118,12 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	if s.ModelSelectors.SessionForm.LevelSlotKey != "custom" {
 		t.Fatalf("SessionForm.LevelSlotKey = %q, want custom", s.ModelSelectors.SessionForm.LevelSlotKey)
 	}
+	if err := tt.Click("medium"); err != nil {
+		t.Fatalf("click custom medium effort block: %v", err)
+	}
+	if got := s.ModelSelectors.SessionForm.Effort; got != "medium" {
+		t.Fatalf("custom effort = %q, want medium", got)
+	}
 
 	// Preview owner renders independently in light theme.
 	previewTT := ui.NewTester(func(c *ui.Context) {

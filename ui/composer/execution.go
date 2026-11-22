@@ -1551,7 +1551,8 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 		}
 
 		c.Key("exec-level-slot")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
+		levelSlot := ui.Column(c).FillWidth().MinWidth(0).Gap(8)
+		levelSlot.Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, levelTitle).
 					FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
@@ -1571,7 +1572,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				c.Key("exec-custom-level")
 				renderer(c, lvlCtx)
 			} else {
-				renderDefaultExecutionLevel(c, lvlCtx, levelTitle)
+				renderDefaultExecutionLevel(c, levelSlot, lvlCtx, levelTitle)
 			}
 		})
 	}
@@ -1586,13 +1587,15 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 	}
 }
 
-func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label string) {
-	tok := theme.TokensFor(c.Theme())
-
+func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLevelContext, label string) {
 	if len(ctx.Levels) > 0 {
-		effortVal := ctx.SelectedID
-		c.Key("exec-reasoning-slider")
-		slider.ReasoningSlider(c, &effortVal, ctx.Levels, slider.ReasoningSliderOptions{
+		// The host owns the effort value. Keep the binding address stable so
+		// rebuilding the slot during a drag preserves native pointer capture.
+		selected := ui.Local(slot, "effort", func() string { return "" })
+		*selected = ctx.SelectedID
+		// A press belongs to the model whose stops the user saw.
+		c.Key("exec-reasoning-slider:" + ctx.Model.ID)
+		slider.ReasoningSlider(c, selected, ctx.Levels, slider.ReasoningSliderOptions{
 			Label:        label,
 			Fast:         ctx.Fast,
 			Speed:        ctx.Speed,
@@ -1603,6 +1606,7 @@ func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label
 		return
 	}
 
+	tok := theme.TokensFor(c.Theme())
 	c.Key("exec-reasoning-unsupported")
 	ui.Row(c).FillWidth().Height(56).Padding(0, 12).Gap(8).Radius(10).
 		AlignItems(ui.Center).Justify(ui.Center).

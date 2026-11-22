@@ -2,6 +2,7 @@ package composer_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -88,6 +89,146 @@ func sampleExecutionPermissions() []composer.ExecutionPermission {
 			Tone:        composer.PermissionToneWarning,
 		},
 	}
+}
+
+func TestExecutionReasoningSliderDrag(t *testing.T) {
+	for _, placement := range []string{"panel", "popover"} {
+		t.Run(placement, func(t *testing.T) {
+			var state composer.ExecutionState
+			models := sampleExecutionModels()
+			effort := "low"
+			var changes []string
+			tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+				options := composer.ExecutionOptions{
+					Models: models, ModelID: models[0].ID, Effort: effort,
+					ReduceMotion: true,
+					OnEffortChange: func(id string) {
+						effort = id
+						changes = append(changes, id)
+					},
+				}
+				if placement == "panel" {
+					composer.ExecutionPanel(c, &state, options, 0)
+				} else {
+					composer.ExecutionPicker(c, &state, options)
+				}
+			})
+			if placement == "popover" {
+				if err := tt.Click("GPT-5.4 · Low"); err != nil {
+					t.Fatalf("open execution picker: %v", err)
+				}
+			}
+
+			track := executionReasoningTrack(t, tt)
+			y := track.Y + track.H/2
+			// Stay off the track while moving to exercise capture.
+			outsideY := track.Y - 12
+			tt.Press(track.X+1, y)
+			tt.Frame()
+			stops := []string{"medium", "high", "xhigh"}
+			for i, id := range stops {
+				x := track.X + track.W*float32(i+1)/3
+				if i == len(stops)-1 {
+					x--
+				}
+				tt.Move(x, outsideY)
+				tt.Frame()
+				if effort != id || !slices.Equal(changes, stops[:i+1]) {
+					t.Fatalf("drag to %q: effort = %q, callbacks = %v, want %v", id, effort, changes, stops[:i+1])
+				}
+			}
+			tt.Release(track.X+track.W-1, outsideY)
+			tt.Move(track.X+1, y)
+			tt.Frame()
+			if effort != "xhigh" || !slices.Equal(changes, stops) {
+				t.Fatalf("after release: effort = %q, callbacks = %v, want %v", effort, changes, stops)
+			}
+			if placement == "popover" && !state.Open {
+				t.Fatal("dragging closed the execution picker")
+			}
+
+			tt.Key(0, ui.KeyLeft)
+			if effort != "high" {
+				t.Fatalf("ArrowLeft after drag: effort = %q, want high", effort)
+			}
+			tt.Key(0, ui.KeyRight)
+			if effort != "xhigh" {
+				t.Fatalf("ArrowRight after drag: effort = %q, want xhigh", effort)
+			}
+			if err := tt.Click("Low"); err != nil {
+				t.Fatalf("click Low stop: %v", err)
+			}
+			if effort != "low" || !slices.Equal(changes, []string{"medium", "high", "xhigh", "high", "xhigh", "low"}) {
+				t.Fatalf("after keyboard and stop click: effort = %q, callbacks = %v", effort, changes)
+			}
+		})
+	}
+}
+
+func TestExecutionReasoningSliderCancelsStaleDrag(t *testing.T) {
+	for _, change := range []string{"model", "disabled"} {
+		t.Run(change, func(t *testing.T) {
+			var state composer.ExecutionState
+			models := sampleExecutionModels()
+			modelID, effort := models[0].ID, "low"
+			disabled := false
+			var changes []string
+			tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+				composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
+					Models: models, ModelID: modelID, Effort: effort,
+					Disabled: disabled, ReduceMotion: true,
+					OnEffortChange: func(id string) {
+						effort = id
+						changes = append(changes, id)
+					},
+				}, 0)
+			})
+			track := executionReasoningTrack(t, tt)
+			y := track.Y + track.H/2
+			tt.Press(track.X+track.W/3, y)
+			if effort != "medium" {
+				t.Fatalf("begin drag: effort = %q, want medium", effort)
+			}
+
+			if change == "model" {
+				modelID = models[1].ID
+			} else {
+				disabled = true
+			}
+			effort = "high"
+			tt.Frame()
+			// Re-enable before pointer-up to verify that the old press was retired.
+			disabled = false
+			tt.Frame()
+			track = executionReasoningTrack(t, tt)
+			x, y := track.X+track.W-1, track.Y+track.H/2
+			tt.Move(x, y)
+			tt.Release(x, y)
+			if effort != "high" || !slices.Equal(changes, []string{"medium"}) {
+				t.Fatalf("stale drag after %s change: effort = %q, callbacks = %v", change, effort, changes)
+			}
+
+			tt.Press(track.X+2*track.W/3, y)
+			tt.Move(x, y)
+			tt.Release(x, y)
+			want := models[0].SupportedEfforts[3].ID
+			if change == "model" {
+				want = models[1].SupportedEfforts[3].ID
+			}
+			if effort != want || !slices.Equal(changes, []string{"medium", want}) {
+				t.Fatalf("fresh drag after %s change: effort = %q, callbacks = %v, want medium then %q", change, effort, changes, want)
+			}
+		})
+	}
+}
+
+func executionReasoningTrack(t *testing.T, tt *ui.Tester) ui.Rect {
+	t.Helper()
+	track, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort")
+	if !ok || track.Offscreen || track.Disabled || track.Bounds.W <= 0 || track.Bounds.H <= 0 {
+		t.Fatalf("missing visible, enabled reasoning slider: %+v", track)
+	}
+	return track.Bounds
 }
 
 func TestExecutionPickerOpenSearchSelectAndClose(t *testing.T) {
