@@ -9413,5 +9413,18 @@
   "foundationOverviewPreviewScale": "标题 / 正文 / 辅助",
   "catalog_foundation_purpose": "统一配色、文字、间距与控件尺度。",
   "documentReuseTitle": "复用组件",
-  "usageContextReuseStrip": "用量摘要始终可见，明细可以折叠。"
+  "usageContextReuseStrip": "用量摘要始终可见，明细可以折叠。",
+  "catalog_table_value_bars_name": "数值横条排序表",
+  "catalog_table_value_bars_purpose": "在数值列融进低对比横条，一行对比名称、相对量级与精确读数。",
+  "tableValueBarCaption": "模型消耗排行",
+  "tableValueBarModel": "模型",
+  "tableValueBarHours": "活跃时长",
+  "tableValueBarTokens": "Token 消耗",
+  "tableValueBarCost": "估算费用",
+  "tableValueBarReplay": "重播入场",
+  "tableValueBarDefaultOrder": "默认排行",
+  "tableValueBarUsage": "数值横条与排序",
+  "tableValueBarContract": "默认按量级从高到低排序，同一指标列共用共同尺度；数字等宽右对齐列尾，不同单位各自清晰显示。实测零值以基线细线与精确零分开表达，未知值显示“—”且不画条。首次打开或重播时行序保持不动，数值横条与等宽数字按同一表级入场进度同步平滑过渡后保持安静，辅助技术从首帧即读取精确读数；虚拟化滚动与切换排序不重播已落定入场，未知项置于末尾，减少动效时直接到位。",
+  "tableValueBarDuration": "入场时长 (ms)",
+  "tableValueBarStagger": "逐行间隔 (ms)"
 }
