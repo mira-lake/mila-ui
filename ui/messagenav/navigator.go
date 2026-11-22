@@ -95,7 +95,16 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		} else if anchor.Hovered() {
 			anchor.TextColor(tok.Text.Primary)
 		}
-		button.RenderContent(c, anchor, text("Open"), triggerOptions)
+		if c.Direction() == ui.RightToLeft {
+			iconSize := triggerOptions.Style.Size.IconSize()
+			anchor.Children(func() {
+				ui.Box(c.Key("button-icon")).Size(iconSize, iconSize).Shrink(0).Center().AccessHidden(true).Children(func() {
+					ui.Icon(c, triggerOptions.Icon).Size(iconSize, iconSize).Scale(-1, 1).AccessHidden(true)
+				})
+			})
+		} else {
+			button.RenderContent(c, anchor, text("Open"), triggerOptions)
+		}
 		if !s.Open {
 			anchor.Tooltip(text("Open"))
 		}
