@@ -377,7 +377,8 @@ func sidebarFormLabel(index int, language string) string {
 func sidebarFormHeight(index int, compact bool) float32 {
 	if compact {
 		if index == sidebarIconTreeFormIndex {
-			return 160
+			// Fit both groups and the two initially visible destinations.
+			return 196
 		}
 		return 148
 	}

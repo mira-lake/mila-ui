@@ -137,6 +137,30 @@ func TestSidebarIconTreeCatalogSearch(t *testing.T) {
 	}
 }
 
+func TestSidebarIconTreeCatalogCardShowsCollapsedGroup(t *testing.T) {
+	entry, ok := LookupCatalogCode("Sidebar-09")
+	if !ok {
+		t.Fatal("Sidebar-09 not registered")
+	}
+	s := New()
+	defer s.Close()
+	previewHeight := catalogPreviewHeight(entry)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(s.Dark))
+		s.renderCatalogCard(c, entry, 300, previewHeight)
+	}, 340, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Resources")
+	if !ok || row.Offscreen || row.Expanded || row.Bounds.Y+row.Bounds.H > previewHeight {
+		t.Fatalf("catalog preview clips the collapsed group: row=%+v preview height=%g", row, previewHeight)
+	}
+	tt.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	if !s.sidebarExamples().Previews[sidebarIconTreeFormIndex].Nodes[1].Expanded {
+		t.Fatal("the collapsed group must be clickable in the catalog preview")
+	}
+}
+
 func TestSidebarIconTreeGeometry(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
