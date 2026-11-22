@@ -332,6 +332,9 @@ func TestProgressContrastAcrossAllAppearances(t *testing.T) {
 				if opts.HighContrast && track < 2.0 {
 					t.Errorf("Progress.Track on %s has contrast %.2f:1, want >= 2:1", bg.name, track)
 				}
+				if activeCR, completeCR := theme.ContrastRatio(tok.Progress.Active, bg.color), theme.ContrastRatio(tok.Progress.Complete, bg.color); activeCR <= completeCR {
+					t.Errorf("Progress.Active on %s (%.2f:1) should be more prominent than Complete (%.2f:1)", bg.name, activeCR, completeCR)
+				}
 				for _, arc := range arcs {
 					ratio := theme.ContrastRatio(arc.color, bg.color)
 					if ratio < 3.0 {

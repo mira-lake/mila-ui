@@ -27,7 +27,7 @@ const (
 	segmentDuration = 180 * time.Millisecond
 	arcDuration     = 200 * time.Millisecond
 	breathPeriod    = 2200 * time.Millisecond
-	breathDepth     = .46
+	breathDepth     = .36
 	activeLevel     = .42
 )
 

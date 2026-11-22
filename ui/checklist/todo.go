@@ -260,7 +260,7 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 						r.Y < clip.Y+clip.H && r.Y+r.H > clip.Y {
 						phase := float64(p.Now().UnixNano()%int64(breathPeriod)) / float64(breathPeriod)
 						wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
-						paint = base.Mix(track, .46*wave)
+						paint = base.Mix(track, .36*wave)
 						p.AnimationFrameRate(30)
 					}
 					p.Fill(r, paint, 1)
