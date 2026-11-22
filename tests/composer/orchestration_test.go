@@ -488,6 +488,93 @@ func TestQueueConsecutiveRemovalAtSamePoint(t *testing.T) {
 	}
 }
 
+func TestQueueRemovalMotionKeepsActionsAnchored(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		placement composer.OrchestrationPlacement
+		reduced   bool
+	}{
+		{"above top tray", composer.OrchestrationAboveTopTray, false},
+		{"inside card", composer.OrchestrationInsideCardTop, false},
+		{"reduced motion", composer.OrchestrationInsideCardTop, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+				f.placement = tc.placement
+				f.state.EnqueueBlock("first turn", nil, nil)
+				f.state.EnqueueBlock("second turn", nil, nil)
+			})
+			tt.SetPreferences(ui.Preferences{ReduceMotion: tc.reduced})
+			bounds := func(role ui.Role, label string) ui.Rect {
+				t.Helper()
+				node, ok := tt.AccessByRole(role, label)
+				if !ok || node.Offscreen {
+					t.Fatalf("missing visible %q", label)
+				}
+				return node.Bounds
+			}
+			titleX := func() float32 {
+				t.Helper()
+				title, ok := tt.Find("second turn")
+				if !ok {
+					t.Fatal("missing successor title")
+				}
+				return title.X
+			}
+
+			first := bounds(ui.RoleGroup, "#1 first turn")
+			tt.Move(first.X+first.W/2, first.Y+first.H/2)
+			tt.Advance(200 * time.Millisecond)
+			remove := bounds(ui.RoleButton, "Remove block")
+			x, y := remove.X+remove.W/2, remove.Y+remove.H/2
+			tt.Move(x, y)
+			tt.ClickAt(x, y)
+			startX := titleX()
+			verifySlot := func() {
+				t.Helper()
+				if got := bounds(ui.RoleGroup, "#1 second turn"); got != first {
+					t.Errorf("successor block moved from its slot: %v, want %v", got, first)
+				}
+				if got := bounds(ui.RoleButton, "Remove block"); got != remove {
+					t.Errorf("remove action moved from its slot: %v, want %v", got, remove)
+				}
+			}
+			verifySlot()
+			tt.Advance(40 * time.Millisecond)
+			midX := titleX()
+			verifySlot()
+			tt.Advance(200 * time.Millisecond)
+			endX := titleX()
+			verifySlot()
+			if tc.reduced {
+				if startX != endX || midX != endX {
+					t.Errorf("reduced motion moved the title through %g, %g, %g", startX, midX, endX)
+				}
+			} else if !(startX > midX && midX > endX && startX-endX <= 8) {
+				t.Errorf("title did not glide a short distance into the slot: %g, %g, %g", startX, midX, endX)
+			}
+
+			before := bounds(ui.RoleTextField, "Message composer").Y
+			tt.ClickAt(x, y)
+			if f.changes != 2 || len(f.state.OrchestrationBlocks()) != 0 {
+				t.Fatal("both deletes should take effect immediately")
+			}
+			start := bounds(ui.RoleTextField, "Message composer").Y
+			tt.Advance(40 * time.Millisecond)
+			mid := bounds(ui.RoleTextField, "Message composer").Y
+			tt.Advance(200 * time.Millisecond)
+			end := bounds(ui.RoleTextField, "Message composer").Y
+			if tc.reduced {
+				if !(before > end && start == end && mid == end) {
+					t.Errorf("reduced motion should clear the empty rail at once: %g, %g, %g, %g", before, start, mid, end)
+				}
+			} else if !(before == start && start > mid && mid > end) {
+				t.Errorf("the empty rail did not close in place: %g, %g, %g, %g", before, start, mid, end)
+			}
+		})
+	}
+}
+
 func TestQueueNarrowScrollPreviewAndRemovalFocus(t *testing.T) {
 	const barrierLabel = "/compact · Hard barrier"
 	const mergedLabel = "#1 review the attachment b…"

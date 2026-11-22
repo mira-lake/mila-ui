@@ -210,7 +210,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			}
 			c.Key("card")
 			card := ui.Column(c).FillWidth().MinWidth(0).
-				Padding(padTop, padX, padBottom, padX).Gap(8)
+				Padding(padTop, padX, padBottom, padX).Gap(composerCardGap)
 			card.Radius(composerCardRadius).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
 			tok.Shadow.Card.Apply(card)
 			if focused && !o.Disabled {

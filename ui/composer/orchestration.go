@@ -18,10 +18,14 @@ import (
 const (
 	orchRailHeightGhost   float32 = 28
 	orchRailHeightCard    float32 = 34
+	orchRailOutsideGap    float32 = 4
 	orchPillHeight        float32 = 24
 	orchPillWidth         float32 = 136
 	orchPillInset         float32 = 6
 	orchPillBorder        float32 = 1
+	orchTrackInset        float32 = 4
+	orchTrackGap          float32 = 4
+	orchSeparatorWidth    float32 = 10
 	orchSummaryWidth      float32 = 72
 	orchMicroBtnSize      float32 = 18
 	orchMicroBtnGap       float32 = 2
@@ -31,12 +35,32 @@ const (
 
 	orchPreviewGraceDuration = 135 * time.Millisecond
 	orchHintGraceDuration    = 85 * time.Millisecond
+	orchRemovalDuration      = 150 * time.Millisecond
 )
 
 var (
 	orchSnappyEase   = ui.CubicBezier(.22, 1, .36, 1)
 	orchCheckoutIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10l-5 5 5 5M4 15h10.5a5.5 5.5 0 0 0 0-11H11"/></svg>`))
 )
+
+type orchRemovalMotion struct {
+	started   time.Time
+	successor string
+	remaining int
+}
+
+func (m *orchRemovalMotion) unsettled(c *ui.Context, remaining int, instant bool) float32 {
+	if m.started.IsZero() {
+		return 0
+	}
+	elapsed := c.Now().Sub(m.started)
+	if instant || m.remaining != remaining || elapsed >= orchRemovalDuration {
+		*m = orchRemovalMotion{}
+		return 0
+	}
+	c.AnimationFrame()
+	return 1 - ui.EaseOut(float32(max(elapsed, 0))/float32(orchRemovalDuration))
+}
 
 type orchPreviewState struct {
 	shownID       string
@@ -473,6 +497,7 @@ func (s *State) ClearOrchestration() {
 	s.orchSelectedIDs = nil
 	s.orchFocusID = ""
 	s.orchPreview = orchPreviewState{}
+	s.orchRemoval = orchRemovalMotion{}
 	s.orchDrag.resetAll()
 	if checkedOut {
 		s.restoreDraftAfterCheckout(stashed)
@@ -617,23 +642,40 @@ func renderOrchestrationRail(
 	inCard bool,
 	reduced bool,
 ) {
-	if !o.Orchestration.Enabled || state == nil || state.orchestration.Len() == 0 {
-		if state != nil {
-			state.orchMoreOpen = false
-			state.orchFocusID = ""
-			state.orchPreview = orchPreviewState{}
-			state.orchDrag.resetActive()
+	if state == nil {
+		return
+	}
+	railH := orchRailHeightGhost
+	if inCard {
+		railH = orchRailHeightCard
+	}
+	blocks := state.orchestration.Blocks
+	d := &state.orchDrag
+	moving := state.orchRemoval.unsettled(c, len(blocks), reduced || !o.Orchestration.Enabled || o.Disabled || d.lifted)
+	if !o.Orchestration.Enabled || len(blocks) == 0 {
+		state.orchMoreOpen = false
+		state.orchFocusID = ""
+		state.orchPreview = orchPreviewState{}
+		d.resetActive()
+		if moving > 0 {
+			// Collapse the last rail's space along with its contribution to the
+			// parent layout's gap or outside inset.
+			c.Key("orchestration-exit")
+			if inCard {
+				ui.Box(c).Height(railH*moving).Margin(0, 0, -composerCardGap*(1-moving), 0)
+			} else {
+				ui.Box(c).Height((railH + orchRailOutsideGap) * moving)
+			}
 		}
 		return
 	}
 
 	tok := composerTokens(c, o.Appearance)
-	blocks := state.orchestration.Blocks
-	d := &state.orchDrag
-
-	railH := orchRailHeightGhost
-	if inCard {
-		railH = orchRailHeightCard
+	firstMoving := len(blocks)
+	if moving > 0 && state.orchRemoval.successor != "" {
+		if idx := state.orchestration.IndexOf(state.orchRemoval.successor); idx >= 0 {
+			firstMoving = idx
+		}
 	}
 
 	var rail ui.Element
@@ -652,7 +694,7 @@ func renderOrchestrationRail(
 		} else if o.TopTray != nil {
 			rail.Padding(0, 8, 0, 8).Radius(8)
 		} else {
-			rail.Padding(0, 12, 0, 12).Margin(0, 0, 4, 0).Radius(8)
+			rail.Padding(0, 12, 0, 12).Margin(0, 0, orchRailOutsideGap, 0).Radius(8)
 		}
 
 		awake := inCard || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
@@ -705,7 +747,7 @@ func renderOrchestrationRail(
 			maskDockEdges(c, scrollView, state.orchScroll)
 			scrollView.Children(func() {
 				c.Key("orch-track")
-				track := ui.Row(c).Height(railH).AlignItems(ui.Center).Gap(4).Padding(0, 4)
+				track := ui.Row(c).Height(railH).AlignItems(ui.Center).Gap(orchTrackGap).Padding(0, orchTrackInset)
 				trackEl = track
 
 				turnIdx := 0
@@ -713,7 +755,7 @@ func renderOrchestrationRail(
 					for i, blk := range blocks {
 						if i > 0 {
 							c.Key(fmt.Sprintf("orch-sep-%d", i))
-							ui.Icon(c, icons.ChevronRight()).Size(10, 10).
+							ui.Icon(c, icons.ChevronRight()).Size(orchSeparatorWidth, orchSeparatorWidth).
 								TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						}
 
@@ -724,12 +766,25 @@ func renderOrchestrationRail(
 						curTurnIdx := turnIdx
 
 						c.Key("orch-blk-" + blk.ID)
-						pill, actionHint := renderOrchBlockPill(c, state, o, blk, i, len(blocks), curTurnIdx, palette, d, reduced)
+						var settle float32
+						if i >= firstMoving {
+							settle = moving
+						}
+						pill, actionHint := renderOrchBlockPill(c, state, o, blk, i, len(blocks), curTurnIdx, palette, d, reduced, settle, i == firstMoving)
 						pillEls[i] = pill
 						if !d.lifted && (pill.Hovered() || pill.FocusWithin()) {
 							hoveredIdx = i
 							hoveredHint = actionHint
 						}
+					}
+					if moving > 0 {
+						// The unused tail slot folds away without reserving scroll space.
+						const slotPitch = orchPillWidth + orchSeparatorWidth + 2*orchTrackGap
+						c.Key("orch-removal-tail")
+						ui.Box(c).Absolute().Start(orchTrackInset+float32(len(blocks))*slotPitch).
+							Top((railH-orchPillHeight)/2).Size(orchPillWidth, orchPillHeight).
+							Radius(7).Background(neutralFace(tok, tok.Surface.Raised)).Border(orchPillBorder, tok.Border.Subtle).
+							Scale(.94+.06*moving, .92+.08*moving).Opacity(.6 * moving).IgnoreInput(true).AccessHidden(true)
 					}
 				})
 
@@ -763,7 +818,7 @@ func renderOrchestrationRail(
 	if !inCard && o.TopTray != nil {
 		// Match WorkingBar's 12-DIP horizontal inset via outer padding so the 3-layer stack aligns symmetrically.
 		c.Key("orchestration-rail-inset")
-		ui.Box(c).FillWidth().MinWidth(0).Padding(0, 12, 4, 12).Children(buildRail)
+		ui.Box(c).FillWidth().MinWidth(0).Padding(0, 12, orchRailOutsideGap, 12).Children(buildRail)
 	} else {
 		buildRail()
 	}
@@ -792,6 +847,8 @@ func renderOrchBlockPill(
 	palette composerPalette,
 	d *orchDragState,
 	reduced bool,
+	settle float32,
+	replacement bool,
 ) (ui.Element, orchActionHint) {
 	tok := composerTokens(c, o.Appearance)
 	isBarrier := blk.Kind == composercore.TurnBlockBarrier
@@ -896,7 +953,7 @@ func renderOrchBlockPill(
 		openTarget = 1
 	}
 	expandT := openTarget
-	if !reduced {
+	if !reduced && !(replacement && hovered) {
 		expandT = pill.AnimateTo("orch-act-open", openTarget, ui.Animation{Duration: 140 * time.Millisecond, Ease: orchSnappyEase})
 	} else {
 		pill.Jump("orch-act-open", openTarget)
@@ -944,6 +1001,17 @@ func renderOrchBlockPill(
 				}
 			}
 		})
+		// Only the content glides. The pill and its native action hit targets
+		// take their new slot immediately, including during rapid deletion.
+		shift := 6 * settle
+		rtl := c.Direction() == ui.RightToLeft
+		if shift > 0 {
+			dx := shift
+			if rtl {
+				dx = -dx
+			}
+			content.Translate(dx, 0).Opacity(1 - .55*settle)
+		}
 
 		if canAct {
 			// Keep the hovered slot actionable while the replacement tray fades in.
@@ -1011,8 +1079,15 @@ func renderOrchBlockPill(
 						if _, ok := state.RemoveBlock(blk.ID); !ok {
 							return
 						}
+						remaining := state.orchestration.Blocks
+						if !reduced {
+							motion := orchRemovalMotion{started: c.Now(), remaining: len(remaining)}
+							if idx < len(remaining) {
+								motion.successor = remaining[idx].ID
+							}
+							state.orchRemoval = motion
+						}
 						if focusWithin {
-							remaining := state.orchestration.Blocks
 							if len(remaining) == 0 {
 								state.pendingFocusEditor = true
 							} else {
@@ -1030,9 +1105,9 @@ func renderOrchBlockPill(
 				const contentWidth = orchPillWidth - 2*(orchPillInset+orchPillBorder)
 				const fadeWidth float32 = 6
 				actionWidth := float32(actionCount)*(orchMicroBtnSize+orchMicroBtnGap) - orchMicroBtnGap
-				edge := contentWidth - actionWidth
+				edge := contentWidth - actionWidth - shift
 				angle := float32(90)
-				if c.Direction() == ui.RightToLeft {
+				if rtl {
 					angle = 270
 				}
 				opaque := tok.Text.Primary
