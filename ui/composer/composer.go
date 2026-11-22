@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -50,6 +51,10 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	if o.MaxWidth > 0 {
 		root.MaxWidth(o.MaxWidth)
+	}
+	bounded := o.MaxHeight > 0 && !math.IsInf(float64(o.MaxHeight), 0)
+	if bounded {
+		root.MinHeight(0).MaxHeight(o.MaxHeight)
 	}
 	if state == nil {
 		local := ui.Local(root, "composer-fallback-state", func() localComposer {
@@ -118,9 +123,10 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	maxLines = max(minLines, maxLines)
 
 	expandedHeight := o.ExpandedHeight
-	if expandedHeight <= 0 {
+	if !(expandedHeight > 0) || math.IsInf(float64(expandedHeight), 0) {
 		expandedHeight = composerDefaultExpanded
 	}
+	expanded := state.Expanded && !o.DisableExpand
 
 	label := o.Label
 	if label == "" {
@@ -193,6 +199,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		var session completionSession
 		c.Key("composer-shell")
 		shell := ui.Column(c).FillWidth().MinWidth(0)
+		if bounded {
+			shell.MinHeight(0)
+		}
 		shell.Children(func() {
 			if o.Orchestration.Enabled && o.Orchestration.Placement == OrchestrationAboveTopTray {
 				renderOrchestrationRail(c, state, o, palette, false, reduced)
@@ -211,6 +220,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			c.Key("card")
 			card := ui.Column(c).FillWidth().MinWidth(0).
 				Padding(padTop, padX, padBottom, padX).Gap(8)
+			if bounded {
+				card.MinHeight(0)
+			}
 			card.Radius(composerCardRadius).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
 			tok.Shadow.Card.Apply(card)
 			if focused && !o.Disabled {
@@ -258,12 +270,19 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				renderAttachmentErrorRow(c, state, files, o)
 
 				c.Key("editor-region")
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
+				region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6)
+				if expanded {
+					region.Height(expandedHeight)
+				}
+				if bounded {
+					region.MinHeight(button.Small.Height())
+				}
+				region.Children(func() {
 					c.Key("editor-wrap")
 					editorWrap := ui.Column(c).Grow(1).MinWidth(0).Padding(3, 0, 0, 0).
 						Background(tok.Surface.Inset).Radius(theme.RadiusSmall)
-					if state.Expanded && !o.DisableExpand {
-						editorWrap.Height(expandedHeight)
+					if expanded || bounded {
+						editorWrap.AlignSelf(ui.Stretch)
 					}
 					editorWrap.Children(func() {
 						c.Key("editor")
@@ -275,7 +294,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							Disabled:    o.Disabled,
 							ReadOnly:    o.ReadOnly,
 							Borderless:  true,
-							FillHeight:  state.Expanded && !o.DisableExpand,
+							FillHeight:  expanded || bounded,
 						}).Bind(&state.editorHandle).TrackLines(&state.editorLines).
 							TextColor(tok.Text.Primary).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface)
 

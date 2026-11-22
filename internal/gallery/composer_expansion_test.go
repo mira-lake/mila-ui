@@ -1,0 +1,350 @@
+package gallery
+
+import (
+	"fmt"
+	"image/color"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const conversationDraftLabel = "Message composer"
+
+func openComposerConversation(t *testing.T, w, h int, mode theme.AppearanceMode) (*State, *ui.Tester) {
+	t.Helper()
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+	s.RestoreBrowserLocation("#components/Composer-08")
+	tt := ui.NewTester(s.View, w, h)
+	tt.SetLocale("en")
+	tt.Frame()
+	clickOriginalSize(t, tt, "Original-size preview")
+	return s, tt
+}
+
+func TestComposerConversationExpandedDraft(t *testing.T) {
+	for _, size := range []struct{ w, h int }{{1280, 900}, {390, 360}} {
+		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
+			s, tt := openComposerConversation(t, size.w, size.h, theme.AppearanceDark)
+			d := &s.Composers.ConversationForm
+			for i := range 65 {
+				d.messages = append(d.messages, composerConversationMessage{text: fmt.Sprintf("Transcript message %02d", i)})
+			}
+			tt.Frame()
+			state := &d.toolbar.Composer
+			const field = conversationDraftLabel
+			clickOriginalSize(t, tt, field)
+			draft := strings.Repeat("Long draft line\n", 75) + "Last line"
+			tt.Type(draft)
+			viewport := originalSizeBounds(t, tt, galleryText("en", "composerOriginalSizeTopic"))
+			compact := originalSizeBounds(t, tt, field)
+			clickOriginalSize(t, tt, "Expand composer")
+			expanded := originalSizeBounds(t, tt, field)
+			t.Logf("compact editor %+v, expanded %+v, viewport %+v → %+v", compact, expanded, viewport,
+				originalSizeBounds(t, tt, galleryText("en", "composerOriginalSizeTopic")))
+			if !tt.Focused(field) {
+				t.Fatal("expand moved focus")
+			}
+			tt.Type(" continued")
+			caret, active := tt.TextCaret()
+			t.Logf("continued typing = %t, IME active = %t, caret = %+v", state.Text == draft+" continued", active, caret)
+			if state.Text != draft+" continued" || !active || !expanded.Contains(caret.X, caret.Y+caret.H/2) {
+				t.Error("expanded editor did not keep new input and its caret visible")
+			}
+			if got := originalSizeBounds(t, tt, galleryText("en", "composerOriginalSizeTopic")); got != viewport {
+				t.Errorf("expansion changed the transcript viewport to %+v", got)
+			}
+			if expanded.Y >= compact.Y || expanded.Y < viewport.Y {
+				t.Error("expanded editor did not grow upward within the conversation")
+			}
+			const latest = "Transcript message 64"
+			last := originalSizeBounds(t, tt, latest)
+			controlsEnd := float32(0)
+			for _, label := range []string{"Composer Preferences", "WorkingBar settings", "Complete Turn"} {
+				r := originalSizeBounds(t, tt, label)
+				controlsEnd = max(controlsEnd, r.Y+r.H)
+			}
+			working := originalSizeBounds(t, tt, "Working")
+			if last.H <= 0 || last.Y < controlsEnd || last.Y+last.H > working.Y || d.transcriptScroll.Y != d.transcriptScroll.MaxY {
+				t.Fatalf("latest message is behind the expanded card: %+v, editor %+v, scroll %v/%v",
+					last, expanded, d.transcriptScroll.Y, d.transcriptScroll.MaxY)
+			}
+			tt.Compose("nihao", 5)
+			tt.Key(ui.Shift, ui.KeyTab)
+			if !d.composing || !s.Browser.OriginalSizeOpen || state.Text != draft+" continued" || state.PlanMode {
+				t.Fatalf("expanded preedit lost composition, text or focus: composing=%t, draft changed=%t, Plan=%t",
+					d.composing, state.Text != draft+" continued", state.PlanMode)
+			}
+			tt.Type("你好")
+			if !strings.HasSuffix(state.Text, " continued你好") || d.composing {
+				t.Fatal("native text commit did not reach the expanded draft")
+			}
+			tt.Key(ui.Shift, ui.KeyLeft)
+			clickOriginalSize(t, tt, "Collapse composer")
+			tt.SetClipboard("")
+			tt.Command("copy")
+			if tt.Clipboard() != "好" || !tt.Focused(field) {
+				t.Fatalf("collapse lost the editor selection or focus, clipboard %q", tt.Clipboard())
+			}
+			tt.Command("undo")
+			if strings.HasSuffix(state.Text, "你好") {
+				t.Fatal("collapse lost the editor undo history")
+			}
+			clickOriginalSize(t, tt, "Expand composer")
+			if size.w == 1280 {
+				tt.SetSize(390, 360)
+				tt.Type(" resized")
+				if !strings.HasSuffix(state.Text, " resized") {
+					t.Fatal("resizing the expanded editor lost its input")
+				}
+			}
+			// Click the real action on the short layout to check reachability.
+			clickOriginalSize(t, tt, "Queue message")
+			if state.OrchestrationMessageCount() != 1 || state.Text != "" {
+				t.Fatal("send did not enqueue and clear the expanded draft")
+			}
+		})
+	}
+}
+
+func TestComposerConversationExpansionKeepsReadingPosition(t *testing.T) {
+	s, tt := openComposerConversation(t, 1280, 900, theme.AppearanceDark)
+	d := &s.Composers.ConversationForm
+	state := &d.toolbar.Composer
+	for i := range 60 {
+		d.messages = append(d.messages, composerConversationMessage{text: fmt.Sprintf("Transcript message %02d", i)})
+	}
+	tt.Frame()
+	clickOriginalSize(t, tt, conversationDraftLabel)
+	draft := strings.Repeat("Long draft line\n", 30) + "last"
+	tt.Type(draft)
+	tt.Scroll(950, 180, 0, -650)
+	tt.Advance(time.Second)
+	at := d.transcriptScroll.Y
+	if at <= 0 || at >= d.transcriptScroll.MaxY {
+		t.Fatalf("user could not scroll into the transcript, scroll %v/%v", at, d.transcriptScroll.MaxY)
+	}
+	type visibleMessage struct {
+		text string
+		box  ui.Rect
+	}
+	var reading visibleMessage
+	for i := range d.messages {
+		label := d.messages[i].text
+		if box, ok := tt.Find(label); ok && box.Y >= 125 && box.Y+box.H < 260 && box.W > 0 {
+			reading = visibleMessage{label, box}
+			break
+		}
+	}
+	if reading.text == "" {
+		t.Fatal("no transcript message in the exposed reading area")
+	}
+	if _, ok := d.toolbar.Files.AddPNGBytes("draft.png", composerAttachmentsChartPNG()); !ok {
+		t.Fatal("failed to create draft attachment")
+	}
+	tt.Frame()
+	clickOriginalSize(t, tt, "Expand composer")
+	d.messages = append(d.messages, composerConversationMessage{text: "New reply while reading"})
+	tt.Frame()
+	if got := originalSizeBounds(t, tt, reading.text); got != reading.box || d.transcriptScroll.Y != at {
+		t.Fatalf("expand or incoming reply moved the reading position from %+v/%v to %+v/%v", reading.box, at, got, d.transcriptScroll.Y)
+	}
+	editor := originalSizeBounds(t, tt, conversationDraftLabel)
+	tt.Scroll(editor.X+120, editor.Y+40, 0, -150)
+	if d.draftScroll.Y >= d.draftScroll.MaxY || d.transcriptScroll.Y != at {
+		t.Fatal("scrolling the draft affected the transcript or did not move the editor")
+	}
+	tt.Scroll(editor.X+120, editor.Y+40, 0, 5000)
+	tt.Scroll(editor.X+120, editor.Y+40, 0, 5000)
+	if d.transcriptScroll.Y != at {
+		t.Fatal("wheel at the end of the draft scrolled the transcript")
+	}
+	tt.Press(reading.box.X+1, reading.box.Y+reading.box.H/2)
+	tt.Move(reading.box.X+reading.box.W-1, reading.box.Y+reading.box.H/2)
+	tt.Release(reading.box.X+reading.box.W-1, reading.box.Y+reading.box.H/2)
+	tt.SetClipboard("")
+	tt.Command("copy")
+	if tt.Clipboard() != reading.text {
+		t.Fatalf("copy exposed transcript selection = %q, want %q", tt.Clipboard(), reading.text)
+	}
+	tt.Scroll(950, 180, 0, -250)
+	if d.transcriptScroll.Y >= at {
+		t.Fatal("wheel on the exposed transcript did not scroll while expanded")
+	}
+	// Open the real execution popover and click its editable search field.
+	for _, label := range tt.Texts() {
+		if strings.Contains(label, " · ") && strings.Contains(label, "GPT") {
+			clickOriginalSize(t, tt, label)
+			break
+		}
+	}
+	const search = "Search models…"
+	clickOriginalSize(t, tt, search)
+	el, ok := tt.AccessByRole(ui.RoleTextField, search)
+	if !ok {
+		t.Fatal("missing editable model search")
+	}
+	tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	tt.Type("claude")
+	el, _ = tt.AccessByRole(ui.RoleTextField, search)
+	if !el.Focused || el.Value != "claude" || state.Text != draft {
+		t.Fatalf("external editor did not receive focus/text: %+v", el)
+	}
+	tt.Key(0, ui.KeyEscape)
+	clickOriginalSize(t, tt, conversationDraftLabel)
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Type(" resumed")
+	if state.Text != draft+" resumed" || !state.Expanded || d.toolbar.Files.Len() != 1 {
+		t.Fatal("focus round trip lost the expanded draft or its attachment")
+	}
+	d.transcriptScroll.Y = d.transcriptScroll.MaxY - 64
+	tt.Frame()
+	at = d.transcriptScroll.Y
+	clickOriginalSize(t, tt, "Collapse composer")
+	if d.transcriptScroll.Y != at {
+		t.Fatalf("collapse clamped the active near-tail reader from %v to %v", at, d.transcriptScroll.Y)
+	}
+	clickOriginalSize(t, tt, "Return to latest")
+	if d.transcriptScroll.Y != d.transcriptScroll.MaxY {
+		t.Fatal("scrolling back to the tail did not resume following")
+	}
+	d.messages = append(d.messages, composerConversationMessage{text: "Reply at the tail"})
+	tt.Frame()
+	next := originalSizeBounds(t, tt, "Reply at the tail")
+	if next.H <= 0 || next.Y+next.H >= originalSizeBounds(t, tt, conversationDraftLabel).Y {
+		t.Fatalf("new reply did not clear the draft at the tail: %+v", next)
+	}
+}
+
+func TestComposerConversationExpansionColors(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			s, tt := openComposerConversation(t, 1280, 900, mode)
+			d := &s.Composers.ConversationForm
+			state := &d.toolbar.Composer
+			d.tray.WorkingExecKey = "completed"
+			tt.Frame()
+			tok := theme.TokensForAppearance(s.Appearance)
+			if mode == theme.AppearanceBlack {
+				for _, face := range []ui.Color{tok.Surface.Canvas, tok.Surface.Raised, tok.Surface.Inset} {
+					if face != ui.RGB(0, 0, 0) {
+						t.Fatalf("OLED resting face is not pure black: %+v", face)
+					}
+				}
+			}
+			check := func(focused, plan, sendable bool) {
+				t.Helper()
+				r := originalSizeBounds(t, tt, conversationDraftLabel)
+				send, ok := tt.AccessByRole(ui.RoleButton, "Send")
+				if !ok || send.Disabled == sendable {
+					t.Fatalf("Send availability = %+v, want %t", send, sendable)
+				}
+				if tt.Focused(conversationDraftLabel) != focused {
+					t.Fatalf("draft focus differs from %t", focused)
+				}
+				face, border := tok.Surface.Raised, tok.Border.Control
+				if plan {
+					face = theme.Composite(tok.Accent.Purple.Surface, tok.Surface.Canvas)
+					border = tok.Accent.Purple.Border
+				}
+				if focused {
+					border = tok.Focus.Ring
+				}
+				sendFace, sendInk := tok.Disabled.Surface, tok.Disabled.Icon
+				if sendable {
+					sendFace, sendInk = tok.Action.Primary, tok.Action.OnPrimary
+				}
+				img := tt.Image()
+				pixel := func(name string, px color.RGBA, want ui.Color) {
+					t.Helper()
+					if !composerPixelNear(px, want) {
+						t.Errorf("expanded=%t focus=%t plan=%t %s = #%02x%02x%02x, want #%02x%02x%02x",
+							state.Expanded, focused, plan, name, px.R, px.G, px.B, want.R, want.G, want.B)
+					}
+				}
+				if plan {
+					planButton, ok := tt.AccessByRole(ui.RoleButton, "Plan mode active")
+					if !ok {
+						t.Fatal("missing active Plan control")
+					}
+					planInk := false
+					b := planButton.Bounds
+					for y := int(b.Y) + 4; y < int(b.Y+b.H)-4; y++ {
+						for x := int(b.X) + 5; x < int(b.X+b.W)-5; x++ {
+							planInk = planInk || composerPixelNear(img.RGBAAt(x, y), tok.Accent.Purple.Text)
+						}
+					}
+					if !planInk {
+						t.Errorf("expanded=%t Plan token ink is missing", state.Expanded)
+					}
+				}
+				pixel("canvas", img.RGBAAt(20, 650), tok.Surface.Canvas)
+				pixel("card face", img.RGBAAt(int(r.X)-6, int(r.Y)+12), face)
+				pixel("editor inset", img.RGBAAt(int(r.X+r.W)-24, int(r.Y)+6), tok.Surface.Inset)
+				pixel("card edge", img.RGBAAt(int(r.X)-15, int(r.Y)+12), theme.Composite(border, face))
+				b := send.Bounds
+				pixel("Send face", img.RGBAAt(int(b.X)+5, int(b.Y+b.H/2)), sendFace)
+				if sendable {
+					var textSeen, sendInkSeen bool
+					h := min(int(r.Y+r.H), int(r.Y)+22)
+					for y := int(r.Y); y < h; y++ {
+						for x := int(r.X); x < int(r.X)+85; x++ {
+							textSeen = textSeen || composerPixelNear(img.RGBAAt(x, y), tok.Text.Primary)
+						}
+					}
+					for y := int(b.Y) + 6; y < int(b.Y+b.H)-6; y++ {
+						for x := int(b.X) + 6; x < int(b.X+b.W)-6; x++ {
+							sendInkSeen = sendInkSeen || composerPixelNear(img.RGBAAt(x, y), sendInk)
+						}
+					}
+					if !textSeen || !sendInkSeen {
+						t.Errorf("expanded=%t plan=%t token ink missing: editor %t, Send %t", state.Expanded, plan, textSeen, sendInkSeen)
+					}
+				}
+			}
+			check(false, false, false)
+			clickOriginalSize(t, tt, "Expand composer")
+			check(false, false, false)
+			clickOriginalSize(t, tt, conversationDraftLabel)
+			tt.Type("MMMMMMMM")
+			check(true, false, true)
+			clickOriginalSize(t, tt, "Collapse composer")
+			check(true, false, true)
+			tt.Key(ui.Shift, ui.KeyTab)
+			check(true, true, true)
+			clickOriginalSize(t, tt, "Expand composer")
+			check(true, true, true)
+			tt.ClickAt(20, 200)
+			check(false, true, true)
+			clickOriginalSize(t, tt, "Collapse composer")
+			check(false, true, true)
+			for i := range 20 {
+				d.messages = append(d.messages, composerConversationMessage{text: fmt.Sprintf("%02d %s", i, strings.Repeat("Transcript content. ", 35))})
+			}
+			tt.Frame()
+			tt.Scroll(955, 180, 0, -640)
+			clickOriginalSize(t, tt, "Expand composer")
+			tt.Move(20, 240)
+			r := originalSizeBounds(t, tt, conversationDraftLabel)
+			img := tt.Image()
+			planFace := theme.Composite(tok.Accent.Purple.Surface, tok.Surface.Canvas)
+			// Long message bubbles extend underneath the trailing card pad.
+			for y := int(r.Y) + 18; y < int(r.Y+r.H)-10; y++ {
+				if px := img.RGBAAt(int(r.X+r.W)+40, y); !composerPixelNear(px, planFace) {
+					t.Fatalf("transcript influenced the Plan face at y=%d: %v, want %+v", y, px, planFace)
+				}
+			}
+		})
+	}
+}
+
+func composerPixelNear(got color.RGBA, want ui.Color) bool {
+	return got.A == want.A && math.Abs(float64(got.R)-float64(want.R)) <= 2 &&
+		math.Abs(float64(got.G)-float64(want.G)) <= 2 && math.Abs(float64(got.B)-float64(want.B)) <= 2
+}
