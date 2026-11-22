@@ -76,7 +76,7 @@ func TestStdioProtocol(t *testing.T) {
 		switch ids[i] {
 		case `"init"`, "7":
 			if !strings.Contains(string(rpc.Result), `"protocolVersion":"2024-11-05"`) ||
-				!strings.Contains(string(rpc.Result), `"version":"1.1.0"`) ||
+				!strings.Contains(string(rpc.Result), `"version":"1.1.1"`) ||
 				!strings.Contains(string(rpc.Result), `"tools":{}`) {
 				t.Errorf("bad initialization: %s", rpc.Result)
 			}
@@ -174,6 +174,47 @@ func TestSearchComponents(t *testing.T) {
 		if len(got) != tc.want || got == nil {
 			t.Errorf("%s returned %d matches, want %d", tc.args, len(got), tc.want)
 		}
+	}
+}
+
+func TestSearchComponentDiscoveryAliases(t *testing.T) {
+	source := checkout(t)
+	for _, tc := range []struct{ query, group, first string }{
+		{"CoMboBoX", "", "Select-02"},
+		{"combo  box", "", "Select-02"},
+		{"组合框", "", "Select-02"},
+		{"autocomplete", "", "Select-02"},
+		{"自动补全", "", "Select-02"},
+		{"下拉选择", "", "Select-01"},
+		{"searchable select", "", "Select-02"},
+		{"Select-08", "", "Select-08"},
+		{"autocomplete ui/codeeditor", "", "CodeEditor-08"},
+		{"code autocomplete", "", "CodeEditor-08"},
+		{"代码补全", "", "CodeEditor-08"},
+		{"tag autocomplete", "", "TagInput-02"},
+		{"autocomplete", "专业组件", "CodeEditor-08"},
+		{"autocomplete", "AI Components", "Composer-02"},
+		{"combobox", "Specialized", ""},
+		{"combobox impossible-word", "", ""},
+	} {
+		t.Run(tc.query+"/"+tc.group, func(t *testing.T) {
+			var hits []form
+			readToolResult(t, source, "search_components", fmt.Sprintf(`{"query":%q,"group":%q}`, tc.query, tc.group), &hits)
+			first := ""
+			if len(hits) > 0 {
+				first = hits[0].Code
+			}
+			if first != tc.first {
+				t.Errorf("first match = %q, want %q", first, tc.first)
+			}
+			if tc.query == "下拉选择" {
+				for _, code := range []string{"Select-02", "InputGroup-03"} {
+					if !slices.ContainsFunc(hits, func(f form) bool { return f.Code == code }) {
+						t.Errorf("missing %s", code)
+					}
+				}
+			}
+		})
 	}
 }
 

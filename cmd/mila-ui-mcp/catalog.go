@@ -32,6 +32,7 @@ type componentCatalog struct {
 	modules  []catalogModule
 	packages map[string]string
 	guides   map[string]componentGuide
+	aliases  map[string][]string
 }
 
 type componentGuide struct {
@@ -59,7 +60,11 @@ func readCatalog(source fs.FS) (componentCatalog, error) {
 	if err != nil {
 		return componentCatalog{}, err
 	}
-	return componentCatalog{modules: modules, packages: packages, guides: guides}, nil
+	aliases, err := g.discoveryAliases()
+	if err != nil {
+		return componentCatalog{}, err
+	}
+	return componentCatalog{modules: modules, packages: packages, guides: guides, aliases: aliases}, nil
 }
 
 func (g *gallerySource) registrations() (map[string]bindings, error) {

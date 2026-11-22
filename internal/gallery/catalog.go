@@ -193,6 +193,19 @@ var searchCategoryAliases = map[string]string{
 	"设置":   "Mila 专用组合",
 }
 
+// catalogDiscoveryAliases holds the search phrases shared by Gallery and MCP.
+// Each phrase belongs to the form that demonstrates that use.
+var catalogDiscoveryAliases = map[string][]string{
+	"TagInput-02":   {"tag autocomplete", "标签自动补全"},
+	"InputGroup-03": {"input with dropdown", "输入框下拉选择"},
+	"Select-01":     {"dropdown select", "下拉选择"},
+	"Select-02":     {"combobox", "combo box", "组合框", "searchable dropdown", "autocomplete", "下拉选择", "可搜索下拉选择", "自动补全"},
+	"Select-08":     {"multi-select combobox", "多选组合框"},
+	"Select-10":     {"compact combobox", "紧凑组合框"},
+	"CodeEditor-08": {"code autocomplete", "代码补全", "代码自动补全"},
+	"Composer-02":   {"mention autocomplete", "slash command autocomplete", "提及自动补全", "命令自动补全"},
+}
+
 func prepareCatalogNavigation() {
 	catalogSearch.once.Do(func() {
 		catalogSearch.numeric = Catalog()
@@ -236,6 +249,7 @@ var catalogFullText = sync.OnceValue(func() []catalogSearchFields {
 		f := catalogSearchFields{
 			identity:    strings.ToLower(fmt.Sprintf("%s %s %d", e.Code, e.ID, e.Index)),
 			names:       []string{strings.ToLower(e.Name), strings.ToLower(e.EnglishName)},
+			aliases:     catalogDiscoveryAliases[e.Code],
 			module:      strings.ToLower(e.Category + " " + navigationGroup(e) + " " + e.NavigationModule + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]),
 			description: strings.ToLower(e.Purpose + " " + e.Doc),
 		}
@@ -319,6 +333,7 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 	}
 	query = strings.TrimSpace(strings.ToLower(query))
 	words := strings.Fields(query)
+	aliasPhrase := strings.Join(words, " ")
 	navigationFilter := slices.Contains(browserGroups, category)
 	entries := catalogSearch.numeric
 	if navigation || len(words) > 0 {
@@ -343,7 +358,7 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 		}
 		if len(words) == 0 {
 			out = append(out, e)
-		} else if score := catalogMatchScore(fullText[i], words, query); score > 0 {
+		} else if score := catalogMatchScore(fullText[i], words, query, aliasPhrase); score > 0 {
 			matches = append(matches, match{i, score})
 		}
 	}
@@ -363,10 +378,10 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 type catalogSearchFields struct {
 	identity, module, description string
 	locators                      []string
-	names                         []string
+	names, aliases                []string
 }
 
-func catalogMatchScore(f catalogSearchFields, words []string, query string) int {
+func catalogMatchScore(f catalogSearchFields, words []string, query, aliasPhrase string) int {
 	best, total := 0, 0
 	for _, word := range words {
 		rank := 0
@@ -385,6 +400,9 @@ func catalogMatchScore(f catalogSearchFields, words []string, query string) int 
 		if strings.Contains(f.identity, word) {
 			rank = max(rank, 2)
 		}
+		if rank == 0 && slices.ContainsFunc(f.aliases, func(alias string) bool { return strings.Contains(alias, word) }) {
+			rank = 1
+		}
 		if rank == 0 {
 			return 0
 		}
@@ -398,6 +416,9 @@ func catalogMatchScore(f catalogSearchFields, words []string, query string) int 
 		if query == name {
 			return 5000
 		}
+	}
+	if slices.Contains(f.aliases, aliasPhrase) {
+		return 4000
 	}
 	return best*1000 + total*100/len(words)
 }
