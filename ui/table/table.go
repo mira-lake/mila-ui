@@ -19,6 +19,10 @@ type Options struct {
 	EmptyMessage string
 	// SubtleSelection uses a quiet row fill and an OLED outline in the enhanced SDK.
 	SubtleSelection bool
+	// HideSortColumnSurface omits the sorted column's vertical background tint
+	// in the enhanced SDK so inline cell visuals (such as ValueBarCell bars)
+	// sit directly on the table canvas while keeping the native sort indicator.
+	HideSortColumnSurface bool
 }
 
 // Table styles a native virtualized MyGo table and enables shared row motion
@@ -29,7 +33,11 @@ type Options struct {
 func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o Options) ui.Element {
 	motion.SetRowMotion(state, o.ReduceMotion || c.Preferences().ReduceMotion)
 	tok := theme.TokensFor(c.Theme())
-	motion.SetTableSurfaces(state, tok.Surface.Canvas, tok.Surface.Base)
+	sortedSurface := tok.Surface.Base
+	if o.HideSortColumnSurface {
+		sortedSurface = ui.Transparent
+	}
+	motion.SetTableSurfaces(state, tok.Surface.Canvas, sortedSurface)
 	ApplySelectionStyle(state, tok, o.SubtleSelection)
 	table := ApplyStyle(c, ui.Table(c, state, usableTableColumns(state, columns), max(count, 0), cell), o.Label)
 	if count <= 0 {

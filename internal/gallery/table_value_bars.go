@@ -217,8 +217,9 @@ func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 				})
 			}
 		}, table.Options{
-			Label:        tableCopy(locale, "ValueBarCaption"),
-			ReduceMotion: d.Reduced,
+			Label:                 tableCopy(locale, "ValueBarCaption"),
+			ReduceMotion:          d.Reduced,
+			HideSortColumnSurface: true,
 		}).Height(height)
 	})
 }
@@ -273,7 +274,7 @@ table.Table(c, &list, columns, len(rows), func(i, col int) {
         renderOptionalCostCell(c, row.CostUSD, row.CostKnown)
     }
 }, table.Options{
-    Label: "Model usage ranking", ReduceMotion: %t,
+    Label: "Model usage ranking", ReduceMotion: %t, HideSortColumnSurface: true,
 }).Height(308)`, empty, d.Reduced, d.Reduced, d.Reduced)
 	})
 }

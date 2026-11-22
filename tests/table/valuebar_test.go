@@ -338,3 +338,42 @@ func TestValueBarCellSystemReduceMotionAndNonfiniteGuards(t *testing.T) {
 		t.Fatalf("system ReduceMotion did not snap bar immediately: got %d tinted px", px)
 	}
 }
+
+func TestTableHideSortColumnSurfaceKeepsCanvasBackground(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := theme.TokensForAppearance(app)
+	sort := ui.SortOrder{Column: "hours", Descending: true}
+	var list ui.ListState
+	list.Sort = &sort
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		table.Table(c, &list, []ui.TableColumn{
+			{ID: "name", Title: "Model", Width: 160, Sortable: true},
+			{ID: "hours", Title: "Hours", Width: 180, Align: ui.End, Sortable: true},
+		}, 2, func(row, col int) {
+			if col == 0 {
+				ui.Text(c, fmt.Sprintf("Model %d", row)).Height(28)
+				return
+			}
+			ui.Text(c, fmt.Sprintf("%d.0 h", row+1)).Height(28)
+		}, table.Options{
+			Label:                 "Ranking",
+			ReduceMotion:          true,
+			HideSortColumnSurface: true,
+		}).Height(160)
+	}, 380, 200)
+
+	header, ok := tt.AccessByRole(ui.RoleColumnHeader, "Hours")
+	row, rowOK := tt.Find("1.0 h")
+	if !ok || !rowOK {
+		t.Fatal("missing sorted column header or cell")
+	}
+	want := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: tok.Surface.Canvas.A}
+	for _, y := range []float32{header.Bounds.Y + header.Bounds.H/2, row.Y + row.H/2} {
+		got := tt.Image().RGBAAt(int(header.Bounds.X+4), int(y))
+		if got != want {
+			t.Fatalf("HideSortColumnSurface still painted sorted column tint at y=%v: got=%v want=%v", y, got, want)
+		}
+	}
+}
