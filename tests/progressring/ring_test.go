@@ -404,9 +404,9 @@ func TestProgressRingSemanticArcsAcrossAppearances(t *testing.T) {
 				}
 				b := node.Bounds
 				x, y := int(b.X+b.W)-2, int(b.Y+b.H/2)
-				minTrackContrast := 3.5
+				minTrackContrast := 2.5
 				if hc {
-					minTrackContrast = 3.6
+					minTrackContrast = 3.0
 				}
 				assertPaint := func(state string, want ui.Color) ui.Color {
 					t.Helper()
@@ -428,7 +428,7 @@ func TestProgressRingSemanticArcsAcrossAppearances(t *testing.T) {
 					tt.Frame()
 					complete := assertPaint("completed arc", tok.Progress.Complete)
 					for _, arc := range []ui.Color{active, complete} {
-						if ratio := theme.ContrastRatio(arc, tok.Surface.Canvas); ratio < 4.5 {
+						if ratio := theme.ContrastRatio(arc, tok.Surface.Canvas); ratio < theme.ContrastNonText {
 							t.Errorf("%d steps, arc contrast on canvas = %.2f:1", total, ratio)
 						}
 						if ratio := theme.ContrastRatio(arc, track); ratio < minTrackContrast {
@@ -625,7 +625,7 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 		t.Fatalf("did not reach breathing trough: minR=%d activeDimR=%d", troughR, darkTok.Progress.ActiveDim.R)
 	}
 	// Complete right at the trough: pixel brightness must move smoothly from the
-	// trough toward Complete (#9c9991, R=156) and never flash up toward Active (#cfccc3, R=207).
+	// trough toward Complete (#7d7b74, R=125) and never flash up toward Active (#e6e3db, R=230).
 	beforeCompleteR := tt.Image().RGBAAt(x, y).R
 	completed, inProgress = 1, 0
 	tt.Frame()

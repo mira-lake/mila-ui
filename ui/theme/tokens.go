@@ -830,19 +830,19 @@ func buildProgressTokens(mode AppearanceMode, highContrast bool) ProgressTokens 
 	switch mode {
 	case AppearanceBlack:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#515151"), Active: ui.Hex("#f2f2f2"), ActiveDim: ui.Hex("#c2c2c2"), Complete: ui.Hex("#bdbdbd")}
+			return ProgressTokens{Track: ui.Hex("#515151"), Active: ui.Hex("#fafafa"), ActiveDim: ui.Hex("#d4d4d4"), Complete: ui.Hex("#a6a6a6")}
 		}
-		return ProgressTokens{Track: ui.Hex("#343434"), Active: ui.Hex("#c4c4c4"), ActiveDim: ui.Hex("#929292"), Complete: ui.Hex("#8c8c8c")}
+		return ProgressTokens{Track: ui.Hex("#2b2b2b"), Active: ui.Hex("#e0e0e0"), ActiveDim: ui.Hex("#a3a3a3"), Complete: ui.Hex("#6b6b6b")}
 	case AppearanceDark:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#605e56"), Active: ui.Hex("#f2f0ea"), ActiveDim: ui.Hex("#ccc9c1"), Complete: ui.Hex("#c8c5bd")}
+			return ProgressTokens{Track: ui.Hex("#605e56"), Active: ui.Hex("#faf8f3"), ActiveDim: ui.Hex("#dad7ce"), Complete: ui.Hex("#b8b5ab")}
 		}
-		return ProgressTokens{Track: ui.Hex("#41413b"), Active: ui.Hex("#cfccc3"), ActiveDim: ui.Hex("#a09d95"), Complete: ui.Hex("#9c9991")}
+		return ProgressTokens{Track: ui.Hex("#3c3c37"), Active: ui.Hex("#e6e3db"), ActiveDim: ui.Hex("#aea9a0"), Complete: ui.Hex("#7d7b74")}
 	default:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#aaa499"), Active: ui.Hex("#1e1d1a"), ActiveDim: ui.Hex("#42403b"), Complete: ui.Hex("#45433e")}
+			return ProgressTokens{Track: ui.Hex("#aaa499"), Active: ui.Hex("#141311"), ActiveDim: ui.Hex("#34322e"), Complete: ui.Hex("#524f49")}
 		}
-		return ProgressTokens{Track: ui.Hex("#d5d1c7"), Active: ui.Hex("#3a3833"), ActiveDim: ui.Hex("#646159"), Complete: ui.Hex("#6a675f")}
+		return ProgressTokens{Track: ui.Hex("#dcd8ce"), Active: ui.Hex("#262522"), ActiveDim: ui.Hex("#5e5b53"), Complete: ui.Hex("#87847b")}
 	}
 }
 
