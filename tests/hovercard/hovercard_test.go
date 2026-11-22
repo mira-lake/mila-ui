@@ -1211,3 +1211,85 @@ func TestMountedPreviewKeepsOpaqueFaceAndNormalFade(t *testing.T) {
 		})
 	}
 }
+
+func TestHoverCardFloatingPerimeterAndIconWellAppearance(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensForAppearance(app)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Background(tok.Surface.Base).Padding(24).Children(func() {
+					anchor := ui.Button(c.Key("ref"), "router.go")
+					hovercard.HoverCard(c, anchor, hovercard.Options{
+						OpenDelay:    -1,
+						ReduceMotion: true,
+						Appearance:   app,
+						Label:        "Router preview",
+					}, func() {
+						hovercard.Summary(c, hovercard.SummaryOptions{
+							Icon:      icons.Must("file-code"),
+							IconColor: tok.Brand.Primary,
+							Title:     "HTTP Router",
+							Subtitle:  "internal/http/router.go",
+							Monospace: true,
+							Body:      "Routes requests across middleware groups.",
+						})
+					})
+				})
+			}, 520, 360)
+			moveToHoverTrigger(t, tt, "router.go")
+			tt.Advance(time.Second)
+
+			panel, ok := tt.AccessByRole(ui.RoleTooltip, "Router preview")
+			if !ok {
+				t.Fatal("missing preview panel")
+			}
+			img := tt.Image()
+			b := panel.Bounds
+			topEdge := img.RGBAAt(int(b.X+b.W/2), int(b.Y))
+			topSheen := img.RGBAAt(int(b.X+b.W/2), int(b.Y+1))
+			// Icon well sits at padX=16, padY=16 inside the 1-DIP border -> (b.X+17, b.Y+17) size 36x36.
+			wellTopEdge := img.RGBAAt(int(b.X+17+18), int(b.Y+17))
+			wellFill := img.RGBAAt(int(b.X+17+18), int(b.Y+17+4))
+
+			switch mode {
+			case theme.AppearanceDark:
+				wantEdge := color.RGBA{R: 0x50, G: 0x50, B: 0x4b, A: 255}
+				if topEdge != wantEdge {
+					t.Errorf("dark top border = #%02x%02x%02x, want #%02x%02x%02x", topEdge.R, topEdge.G, topEdge.B, wantEdge.R, wantEdge.G, wantEdge.B)
+				}
+				// 1-DIP top inner highlight must sit visibly brighter than #2a2a27 face.
+				if topSheen.R <= 0x2a || topSheen.G <= 0x2a || topSheen.B <= 0x27 {
+					t.Errorf("dark top inner highlight = #%02x%02x%02x, want brighter than #2a2a27 face", topSheen.R, topSheen.G, topSheen.B)
+				}
+				if wellFill.R <= wellFill.B+8 {
+					t.Errorf("dark icon well lost warm brand tint: #%02x%02x%02x", wellFill.R, wellFill.G, wellFill.B)
+				}
+			case theme.AppearanceBlack:
+				wantEdge := color.RGBA{R: 0x6b, G: 0x6b, B: 0x6b, A: 255}
+				if topEdge != wantEdge {
+					t.Errorf("OLED top border = #%02x%02x%02x, want #%02x%02x%02x", topEdge.R, topEdge.G, topEdge.B, wantEdge.R, wantEdge.G, wantEdge.B)
+				}
+				// OLED icon well must keep subtle warm clay fill (#23130e) and quiet rim (#4a291e),
+				// never pure black interior with glaring bright #dd8568 stroke.
+				if wellFill.R < 20 || wellFill.R > 55 || wellFill.R <= wellFill.B {
+					t.Errorf("OLED icon well fill = #%02x%02x%02x, want subtle warm dark tint near #23130e", wellFill.R, wellFill.G, wellFill.B)
+				}
+				if wellTopEdge.R > 110 || wellTopEdge.R <= wellFill.R {
+					t.Errorf("OLED icon well border = #%02x%02x%02x, want restrained dark clay rim near #4a291e (not bright neon)", wellTopEdge.R, wellTopEdge.G, wellTopEdge.B)
+				}
+			default:
+				// Light mode: floating card casts shadow below its bottom edge and keeps warm icon well tint.
+				below := img.RGBAAt(int(b.X+b.W/2), int(b.Y+b.H+6))
+				basePx := color.RGBA{R: tok.Surface.Base.R, G: tok.Surface.Base.G, B: tok.Surface.Base.B, A: 255}
+				if below == basePx {
+					t.Error("light floating preview did not cast elevation shadow over Base backdrop")
+				}
+				if wellFill.R <= wellFill.B {
+					t.Errorf("light icon well lost warm brand tint: #%02x%02x%02x", wellFill.R, wellFill.G, wellFill.B)
+				}
+			}
+		})
+	}
+}

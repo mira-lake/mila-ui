@@ -97,7 +97,72 @@ func (tok Tokens) ApplyFloatingMaterial(el ui.Element, appearances ...*Appearanc
 		// active. Set the fill kind through LinearGradient before the solid fill.
 		el.LinearGradient(ui.LinearGradient{}).Background(bg)
 	}
-	return tok.Shadow.Floating.Apply(el)
+	return tok.ApplyFloatingElevation(el)
+}
+
+// ApplyFloatingElevation applies layered floating elevation to el without
+// changing its fill, border, or corner radius. Moon Light layers a tight
+// contact shadow with an ambient drop shadow; Moon Dark adds a subtle 1-DIP
+// top inner highlight above a deep directional drop shadow; OLED Pure Black
+// clears all shadows via NoShadow so perimeter strokes carry separation.
+func (tok Tokens) ApplyFloatingElevation(el ui.Element) ui.Element {
+	el.NoShadow()
+	switch tok.Mode {
+	case AppearanceBlack:
+		return el
+	case AppearanceDark:
+		return el.
+			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .05)).
+			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, .34))
+	default:
+		return el.
+			Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, .04)).
+			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, .09))
+	}
+}
+
+// ApplyFloatingElevation is the theme-resolved shorthand for
+// TokensFor(t).ApplyFloatingElevation.
+func ApplyFloatingElevation(el ui.Element, t *ui.Theme) ui.Element {
+	return TokensFor(t).ApplyFloatingElevation(el)
+}
+
+// ApplyIconWell styles el as a soft tinted icon plinth for a leading glyph of
+// tint color (such as preview-card emblems). Unlike ApplyToneSurface, which
+// reserves WCAG 3:1 control borders for interactive badges and collapses OLED
+// surfaces to #000000, ApplyIconWell keeps a restrained tinted wash and quiet
+// hairline edge across Moon Light, Moon Dark, and OLED Pure Black so the glyph
+// remains the focal point.
+func (tok Tokens) ApplyIconWell(el ui.Element, tint ui.Color) ui.Element {
+	if tint.A == 0 {
+		tint = tok.Text.Secondary
+	}
+	switch tok.Mode {
+	case AppearanceBlack:
+		black := ui.Hex("#000000")
+		fillMix, edgeMix := float32(.16), float32(.34)
+		if tok.HighContrast {
+			fillMix, edgeMix = .18, .55
+		}
+		return el.Background(black.Mix(tint, fillMix)).Border(BorderWidthBase, black.Mix(tint, edgeMix))
+	case AppearanceDark:
+		fillAlpha, edgeAlpha := float32(.16), float32(.22)
+		if tok.HighContrast {
+			fillAlpha, edgeAlpha = .20, .48
+		}
+		return el.Background(tint.Alpha(fillAlpha)).Border(BorderWidthBase, tint.Alpha(edgeAlpha))
+	default:
+		fillAlpha, edgeAlpha := float32(.10), float32(.14)
+		if tok.HighContrast {
+			fillAlpha, edgeAlpha = .14, .38
+		}
+		return el.Background(tint.Alpha(fillAlpha)).Border(BorderWidthBase, tint.Alpha(edgeAlpha))
+	}
+}
+
+// ApplyIconWell is the theme-resolved shorthand for TokensFor(t).ApplyIconWell.
+func ApplyIconWell(el ui.Element, t *ui.Theme, tint ui.Color) ui.Element {
+	return TokensFor(t).ApplyIconWell(el, tint)
 }
 
 // ApplyFloating resolves tokens from the adopted Appearance (when provided) or

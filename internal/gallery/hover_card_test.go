@@ -244,3 +244,118 @@ func TestHoverCardBrowserDetailRemountAndIdle(t *testing.T) {
 	openLog()
 	assertIdle()
 }
+
+func TestHoverCardHandoffRowLayoutStableAcrossStates(t *testing.T) {
+	type rowSnapshot struct {
+		row   ui.Rect
+		title ui.Rect
+		meta  ui.Rect
+	}
+	capture := func(t *testing.T, tt *ui.Tester, locale string) [4]rowSnapshot {
+		t.Helper()
+		var out [4]rowSnapshot
+		for i := range 4 {
+			titleText := hoverCardCopy(locale, fmt.Sprintf("Row%dTitle", i))
+			metaText := hoverCardCopy(locale, fmt.Sprintf("Row%dMeta", i))
+			btn, ok := tt.AccessByRole(ui.RoleButton, titleText)
+			if !ok {
+				t.Fatalf("missing handoff row %d button %q", i, titleText)
+			}
+			tr, ok := tt.Find(titleText)
+			if !ok {
+				t.Fatalf("missing handoff row %d title %q", i, titleText)
+			}
+			mr, ok := tt.Find(metaText)
+			if !ok {
+				t.Fatalf("missing handoff row %d meta %q", i, metaText)
+			}
+			out[i] = rowSnapshot{row: btn.Bounds, title: tr, meta: mr}
+		}
+		return out
+	}
+	assertStable := func(t *testing.T, phase string, want, got [4]rowSnapshot) {
+		t.Helper()
+		for i := range 4 {
+			if got[i].row != want[i].row {
+				t.Errorf("%s row %d bounds shifted: got %+v, want %+v", phase, i, got[i].row, want[i].row)
+			}
+			if got[i].title != want[i].title {
+				t.Errorf("%s row %d title bounds shifted: got %+v, want %+v", phase, i, got[i].title, want[i].title)
+			}
+			if got[i].meta != want[i].meta {
+				t.Errorf("%s row %d meta bounds shifted: got %+v, want %+v", phase, i, got[i].meta, want[i].meta)
+			}
+		}
+	}
+
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
+	widths := []int{760, 1440}
+	for _, locale := range []string{"zh-Hans", "en"} {
+		for _, mode := range modes {
+			for _, width := range widths {
+				t.Run(fmt.Sprintf("%s/%s/%d", locale, mode, width), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly = true
+					s.locale = locale
+					s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+					s.RestoreBrowserLocation("#components/HoverCard-02")
+
+					tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, width, 820)
+					tt.SetLocale(locale)
+					tt.Advance(time.Second)
+
+					scope := &s.HoverCards.Forms[1].Scope
+					base := capture(t, tt, locale)
+
+					// Open row 0 preview.
+					tt.Move(base[0].row.X+24, base[0].row.Y+base[0].row.H/2)
+					tt.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
+					if scope.ActiveID() != "overlay-timing-audit" {
+						t.Fatalf("expected row 0 active, got %q", scope.ActiveID())
+					}
+					assertStable(t, "open-row0", base, capture(t, tt, locale))
+
+					// At 760 DIP, EndStart flips to BottomStart (320 DIP wide), covering the
+					// leading side of the row immediately below; hover the trailing side of
+					// the row so warm handoff lands directly on the next row in both widths.
+					hoverX := func(r ui.Rect) float32 {
+						if width <= 760 {
+							return r.X + r.W - 20
+						}
+						return r.X + 24
+					}
+
+					// Fast warm handoff to row 1.
+					tt.Move(hoverX(base[1].row), base[1].row.Y+base[1].row.H/2)
+					tt.Advance(hovercard.DefaultWarmDelay + 20*time.Millisecond)
+					if scope.ActiveID() != "wasm-bundle-trim" {
+						t.Fatalf("expected warm handoff to row 1, got %q", scope.ActiveID())
+					}
+					assertStable(t, "handoff-row1", base, capture(t, tt, locale))
+
+					// Fast warm handoff to row 2 and verify click selection still works.
+					tt.Move(hoverX(base[2].row), base[2].row.Y+base[2].row.H/2)
+					tt.Advance(hovercard.DefaultWarmDelay + 20*time.Millisecond)
+					if scope.ActiveID() != "internal/http/router.go" {
+						t.Fatalf("expected warm handoff to row 2, got %q", scope.ActiveID())
+					}
+					assertStable(t, "handoff-row2", base, capture(t, tt, locale))
+
+					tt.ClickAt(hoverX(base[2].row), base[2].row.Y+base[2].row.H/2)
+					if s.HoverCards.Forms[1].Selected != "internal/http/router.go" {
+						t.Fatalf("row 2 click did not update selection: %q", s.HoverCards.Forms[1].Selected)
+					}
+
+					// Leave list and close preview back to idle.
+					tt.Move(8, 8)
+					tt.Advance(hovercard.DefaultCloseDelay + 250*time.Millisecond)
+					if scope.IsOpen() {
+						t.Fatalf("preview remained open after leaving list: active=%q", scope.ActiveID())
+					}
+					assertStable(t, "closed-idle", base, capture(t, tt, locale))
+				})
+			}
+		}
+	}
+}

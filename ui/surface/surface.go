@@ -439,18 +439,15 @@ func styleOverlaySurface(panel ui.Element, tok theme.Tokens, color ui.Color) ui.
 }
 
 // StyleFloating applies shared floating material and elevation to this build's
-// panel. Dark mode adds a 1-DIP top inner highlight; OLED black stays opaque
-// and shadow-free. Appearance overrides control Light and Dark translucency.
-// Border, radius, placement, and content remain with the caller.
+// panel. Light mode layers a contact and ambient drop shadow; dark mode adds a
+// 1-DIP top inner highlight above a directional drop shadow; OLED black stays
+// opaque and shadow-free. Appearance overrides control Light and Dark
+// translucency. Border, radius, placement, and content remain with the caller.
 func StyleFloating(c *ui.Context, panel ui.Element, appearance []*theme.Appearance) ui.Element {
 	return styleFloating(panel, overlayTokens(c, appearance), appearance)
 }
 
 func styleFloating(panel ui.Element, tok theme.Tokens, appearance []*theme.Appearance) ui.Element {
 	styleOverlaySurface(panel, tok, theme.OverlayColor(tok.Surface.Overlay, appearance))
-	tok.Shadow.Floating.Apply(panel)
-	if tok.Mode == theme.AppearanceDark {
-		panel.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
-	}
-	return panel
+	return tok.ApplyFloatingElevation(panel)
 }
