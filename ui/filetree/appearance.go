@@ -121,13 +121,11 @@ func (m *fileTreeModel) drawGuides(content ui.Element, row fileTreeRow, border t
 	})
 }
 
-func fileTreeRowRing(content ui.Element, depth int, color ui.Color, rtl bool) {
-	content.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		left := 6 + float32(depth)*fileTreeIndent + fileTreeArrow
-		x := r.X - left
-		if rtl {
-			x = r.X
-		}
-		p.Stroke(ui.Rect{X: x + .5, Y: r.Y + .5, W: r.W + left - 1, H: r.H - 1}, color, 2, 1)
+func fileTreeRowRing(c *ui.Context, color ui.Color) {
+	// The Outline builds this overlay alongside the indentation, arrow and
+	// content. Its measured box spans the native row in either direction.
+	ui.Box(c.Key("row-ring")).Absolute().Left(0).Right(0).Top(0).Bottom(0).
+		IgnoreInput(true).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Stroke(r, color, 2, 1)
 	})
 }

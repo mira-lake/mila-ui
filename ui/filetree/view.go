@@ -424,12 +424,6 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 	if !o.HideGuides {
 		m.drawGuides(content, row, tok.Border, rtl)
 	}
-	selected := !docked && ((!o.Multiple && m.current() == key) || (o.Multiple && m.Chosen.Has(key)))
-	if m.current() == key && m.Outline.List.Focused(c) && c.WindowActive() {
-		fileTreeRowRing(content, row.depth, tok.Focus.Ring, rtl)
-	} else if selected && (tok.Mode == theme.AppearanceBlack || tok.HighContrast) {
-		fileTreeRowRing(content, row.depth, tok.Selection.Border, rtl)
-	}
 	content.Children(func() {
 		fileTreeDrawGlyph(c, n, m.Outline.Open.Has(key), o.MonochromeIcons, tok.Text.Muted)
 		if m.Edit == key && m.editAction == FileTreeRename {
@@ -476,13 +470,21 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 	if docked {
 		return
 	}
+	var ring ui.Color
+	current := m.current() == key
+	selected := (!o.Multiple && current) || (o.Multiple && m.Chosen.Has(key))
+	if current && m.Outline.List.Focused(c) && c.WindowActive() {
+		ring = tok.Focus.Ring
+	} else if selected && (tok.Mode == theme.AppearanceBlack || tok.HighContrast) {
+		ring = tok.Selection.Border
+	}
 	actions := ui.Local(content, "menu", func() fileTreeRowMenu { return fileTreeRowMenu{} })
 	if actions.model != m {
 		*actions = fileTreeRowMenu{model: m}
 	}
 	s.fileContextMenu(c, content, &actions.open, key, o, hidden)
 	if actions.open {
-		fileTreeRowRing(content, row.depth, tok.Focus.Ring, rtl)
+		ring = tok.Focus.Ring
 	}
 	if o.Action != nil && !o.ReadOnly && n.Directory {
 		valid := func(d fileTreeDrag) bool {
@@ -510,7 +512,7 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 					m.hover = FileTreeItem{}
 				}
 			}
-			fileTreeRowRing(content, row.depth, color, rtl)
+			ring = color
 		} else if m.hover == key {
 			m.hover = FileTreeItem{}
 		}
@@ -519,6 +521,9 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 				o.Action(q)
 			}
 		}
+	}
+	if ring.A != 0 {
+		fileTreeRowRing(c, ring)
 	}
 }
 

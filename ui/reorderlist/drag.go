@@ -848,6 +848,13 @@ func applyRowPoses(
 	tok := theme.TokensFor(c.Theme())
 	selection := reorderSelection(tok, o.Accent)
 	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
+	rtl := c.Direction() == ui.RightToLeft
+	selectedMark := func(i int) ui.Color {
+		if o.SelectedID != "" && items[i].ID == o.SelectedID {
+			return selection.Mark
+		}
+		return ui.Transparent
+	}
 
 	if visualActive && activeIdx >= 0 && activeIdx < len(rows) && len(slots) == len(rows) {
 		visY := d.dragVisualY
@@ -864,7 +871,7 @@ func applyRowPoses(
 		if surfaces[activeIdx].Valid() {
 			surfaces[activeIdx].Cursor(cursor)
 		}
-		styleLiftedRow(tok, rows[activeIdx], grips[activeIdx], selection, true, d.disallowedTarget, flatSurface)
+		styleLiftedRow(tok, rows[activeIdx], grips[activeIdx], selection, selectedMark(activeIdx), true, d.disallowedTarget, flatSurface, rtl)
 
 		step := slots[activeIdx].h + gap
 		for i := range rows {
@@ -947,7 +954,7 @@ func applyRowPoses(
 		if pressIdx >= 0 && pressIdx < len(rows) {
 			rows[pressIdx].ZIndex(10)
 			grips[pressIdx].Cursor(ui.CursorGrabbing)
-			styleLiftedRow(tok, rows[pressIdx], grips[pressIdx], selection, false, false, flatSurface)
+			styleLiftedRow(tok, rows[pressIdx], grips[pressIdx], selection, selectedMark(pressIdx), false, false, flatSurface, rtl)
 		}
 		clear(d.settles)
 		d.settleDeclined = false
@@ -965,21 +972,17 @@ func applyRowPoses(
 		if i == pressIdx {
 			rows[i].ZIndex(10)
 			grips[i].Cursor(ui.CursorGrabbing)
-			styleLiftedRow(tok, rows[i], grips[i], selection, false, false, flatSurface)
+			styleLiftedRow(tok, rows[i], grips[i], selection, selectedMark(i), false, false, flatSurface, rtl)
 			if sp, ok := d.settles[item.ID]; ok {
 				rows[i].Translate(0, sp.residual)
 			}
 			continue
 		}
 		if i == dropGlowIdx {
-			glowBorder := selection.Mark
 			if flatSurface {
-				gb := glowBorder
-				rows[i].DrawOver(func(p *ui.Painter, r ui.Rect) {
-					p.Stroke(r, gb, theme.RadiusPanel, 1)
-				})
+				styleRowOverlay(rows[i], selection.Mark, theme.RadiusPanel, selectedMark(i), true, rtl)
 			} else {
-				rows[i].Border(1, glowBorder)
+				rows[i].Border(1, selection.Mark)
 			}
 		}
 		if sp, ok := d.settles[item.ID]; ok {
@@ -1031,7 +1034,7 @@ func applyRowPoses(
 	d.skipNeighborPose = false
 }
 
-func styleLiftedRow(tok theme.Tokens, row, grip ui.Element, selection theme.SelectionTokens, fullLift, disallowed, flatSurface bool) {
+func styleLiftedRow(tok theme.Tokens, row, grip ui.Element, selection theme.SelectionTokens, mark ui.Color, fullLift, disallowed, flatSurface, rtl bool) {
 	fill, border, shadow := tok.Surface.Raised, selection.Border, tok.Shadow.Card
 	if fullLift {
 		fill, border, shadow = tok.Surface.Overlay, selection.Mark, tok.Shadow.Floating
@@ -1047,12 +1050,7 @@ func styleLiftedRow(tok theme.Tokens, row, grip ui.Element, selection theme.Sele
 		row.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
 	}
 	if flatSurface {
-		// Paint border as an overlay stroke so borderless inset/flush rows never
-		// lose 2 DIP of inner layout width or reflow wrapped text when lifted.
-		b := border
-		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, b, theme.RadiusPanel, 1)
-		})
+		styleRowOverlay(row, border, theme.RadiusPanel, mark, true, rtl)
 	} else {
 		row.Border(1, border)
 	}

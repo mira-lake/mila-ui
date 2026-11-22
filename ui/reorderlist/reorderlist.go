@@ -1052,23 +1052,35 @@ func styleSelectedRow(c *ui.Context, row ui.Element, selection theme.SelectionTo
 		fill = selection.SurfaceHover
 	}
 	row.Background(fill)
+	var edge ui.Color
 	if !flat {
 		row.BorderColor(selection.Border)
 	} else if outline {
 		row.Radius(theme.RadiusControl)
+		edge = selection.Border
 	}
-	rtl := c.Direction() == ui.RightToLeft
+	styleRowOverlay(row, edge, theme.RadiusControl, selection.Mark, !flat || outline, c.Direction() == ui.RightToLeft)
+}
+
+func styleRowOverlay(row ui.Element, edge ui.Color, radius float32, mark ui.Color, inset, rtl bool) {
+	// Paint the perimeter first so the selection mark stays visible inside
+	// it. An overlay stroke leaves flat rows' layout width intact on lift.
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if flat && outline {
-			p.Stroke(r, selection.Border, theme.RadiusControl, 1)
+		if edge.A != 0 {
+			p.Stroke(r, edge, radius, 1)
 		}
-		x := r.X
-		if !flat || outline {
-			x += 2
+		if mark.A == 0 {
+			return
 		}
+		const width = 2
+		offset := float32(0)
+		if inset {
+			offset = 2
+		}
+		x := r.X + offset
 		if rtl {
-			x = r.X + r.W - (x - r.X) - 2
+			x = r.X + r.W - offset - width
 		}
-		p.Fill(ui.Rect{X: x, Y: r.Y + 4, W: 2, H: max(4, r.H-8)}, selection.Mark, 1)
+		p.Fill(ui.Rect{X: x, Y: r.Y + 4, W: width, H: max(4, r.H-8)}, mark, 1)
 	})
 }

@@ -1,6 +1,7 @@
 package slider_test
 
 import (
+	"fmt"
 	"image/color"
 	"slices"
 	"testing"
@@ -535,5 +536,43 @@ func TestReasoningSliderSemanticTrackAcrossAppearances(t *testing.T) {
 			tt.SetDirection(ui.RightToLeft)
 			checkGradient(right, left)
 		})
+	}
+}
+
+func TestReasoningSliderAmbientGlowsMirrorInRTL(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, speed := range []slider.ReasoningSpeed{slider.ReasoningSpeedStandard, slider.ReasoningSpeedUltrafast} {
+			t.Run(fmt.Sprintf("%s/speed=%v", mode, speed), func(t *testing.T) {
+				selected := "xhigh"
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(20).Children(func() {
+						slider.ReasoningSlider(c, &selected, sampleReasoningLevels(), slider.ReasoningSliderOptions{
+							Label: "Reasoning effort", Speed: speed, ReduceMotion: true,
+						})
+					})
+				}, 440, 120)
+				r := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort").Bounds
+				ltr := tt.Image()
+				tt.SetDirection(ui.RightToLeft)
+				rtl := tt.Image()
+				left, right := int(r.X), int(r.X+r.W)-1
+				middle := int(r.Y + r.H/2)
+				// Sample the interior gradient and all three glow pools, clear
+				// of the rounded caps, thumb, and tick marks.
+				for y := middle - 9; y <= middle-4; y++ {
+					for x := left + 38; x <= right-38; x++ {
+						a, b := ltr.RGBAAt(x, y), rtl.RGBAAt(left+right-x, y)
+						delta := max(int(a.R)-int(b.R), int(b.R)-int(a.R),
+							int(a.G)-int(b.G), int(b.G)-int(a.G),
+							int(a.B)-int(b.B), int(b.B)-int(a.B))
+						if delta > 2 {
+							t.Fatalf("mirrored track pixel at (%d, %d): LTR=%v RTL=%v", x, y, a, b)
+						}
+					}
+				}
+			})
+		}
 	}
 }

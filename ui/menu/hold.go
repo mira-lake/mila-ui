@@ -17,19 +17,15 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem) bool {
 	item.KeepOpen().Description(hint)
 	fired := hold.Input(c, item, panel, item.Highlighted() && panel.Focused(), a.HoldDuration)
 	if start := hold.Start(item); !start.IsZero() {
-		tok := theme.TokensFor(c.Theme())
-		color := tok.Focus.Halo
-		switch {
-		case tok.Mode == theme.AppearanceBlack:
-			color = tok.Border.Hairline
-		case a.Highlight != nil:
-			color = theme.ToneFromSeed(a.Highlight.Text, tok.Mode, tok.HighContrast).SurfacePressed
-		case a.Danger:
-			// The highlighted row uses a solid danger fill. Its progress
-			// needs the matching solid state to stay visible under the label.
-			color = tok.Status.Danger.FillPressed
-		}
-		hold.Fill(item, start, a.HoldDuration, c.Theme().Radius, color)
+		progress := theme.TokensFor(c.Theme()).Progress
+		item.Children(func() {
+			// A dedicated track gives the moving edge a known backing and
+			// keeps progress paint out of the host's label and highlight.
+			const height = 3.0
+			track := ui.Box(c.Key("hold-progress")).Absolute().Left(4).Right(4).Bottom(3).
+				Height(height).Radius(height / 2).Background(progress.Track).IgnoreInput(true).AccessHidden(true)
+			hold.Fill(track, start, a.HoldDuration, height/2, progress.Active)
+		})
 	}
 	return fired
 }

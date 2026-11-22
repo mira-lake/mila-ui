@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
+	"image/color"
 	"image/png"
 	"math"
 	"os"
@@ -241,5 +242,54 @@ func TestFileTreeInactiveOLEDSelectionHasBlackFaceAndVisibleEdge(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFileTreeDeepSelectionOutlineFollowsNativeRow(t *testing.T) {
+	const depth = 12
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		for _, width := range []int{156, 360} {
+			t.Run(fmt.Sprintf("direction=%d/width=%d", direction, width), func(t *testing.T) {
+				a := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack})
+				edge := themeui.TokensForAppearance(a).Selection.Border
+				want := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
+				leaf := &filetree.FileNode{ID: "leaf", Name: "leaf.go", Path: "/leaf.go"}
+				root := leaf
+				for i := range depth {
+					name := fmt.Sprintf("dir-%d", i)
+					root = &filetree.FileNode{ID: name, Name: name, Path: "/" + name,
+						Directory: true, Loaded: true, Expanded: true, Children: []*filetree.FileNode{root}}
+				}
+				s := filetree.FileTreeState{Nodes: []*filetree.FileNode{root}, Selected: leaf.ID}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(16).Children(func() {
+						filetree.FileTree(c, &s, filetree.FileTreeOptions{HideHeader: true, Height: 470,
+							Density: filetree.FileTreeDensityComfortable})
+					})
+				}, width, 520)
+				tt.SetDirection(direction)
+				row, ok := tt.AccessByRole(ui.RoleTreeItem, leaf.Name)
+				if !ok || !row.Selected || row.Level != depth+1 {
+					t.Fatalf("could not read the selected depth-%d tree row: %+v", depth, row)
+				}
+				r := row.Bounds
+				left, right := int(r.X), int(r.X+r.W)-1
+				top, bottom := int(r.Y), int(r.Y+r.H)-1
+				middleX, middleY := (left+right)/2, (top+bottom)/2
+				img := tt.Image()
+				for _, sample := range []struct {
+					side string
+					x, y int
+				}{
+					{"left", left, middleY}, {"right", right, middleY},
+					{"top", middleX, top}, {"bottom", middleX, bottom},
+				} {
+					if got := img.RGBAAt(sample.x, sample.y); got != want {
+						t.Errorf("%s edge of native row %v = %v, want %v", sample.side, r, got, want)
+					}
+				}
+			})
+		}
 	}
 }

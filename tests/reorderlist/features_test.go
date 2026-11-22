@@ -856,3 +856,57 @@ func TestFlatSurfaceLiftPreservesRowContentWidth(t *testing.T) {
 		tt.Advance(500 * time.Millisecond)
 	}
 }
+
+func TestFlatSurfaceDragKeepsSelectionMark(t *testing.T) {
+	for _, surface := range []reorderlist.Surface{reorderlist.SurfaceInset, reorderlist.SurfaceFlush} {
+		for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			t.Run(fmt.Sprintf("surface=%d/direction=%d", surface, direction), func(t *testing.T) {
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+				mark := theme.TokensForAppearance(a).Selection.Mark
+				ink := color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: mark.A}
+				var state reorderlist.State
+				selected := "a"
+				items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Padding(16).Children(func() {
+						reorderlist.List(c, &state, items, reorderlist.Options{
+							Surface: surface, SelectedID: selected, ReduceMotion: true,
+							OnReorder: func(reorderlist.Move) {},
+						})
+					})
+				}, 420, 260)
+				tt.SetDirection(direction)
+				x, y, _ := gripCenter(t, tt, "Alpha", 1, 2)
+				tt.Press(x, y)
+				tt.Move(x, y+18)
+				if !state.Dragging() || state.ActiveID() != "a" {
+					t.Fatal("Alpha did not lift")
+				}
+				row, ok := tt.AccessByRole(ui.RoleListItem, "")
+				if !ok || !row.Selected {
+					t.Fatalf("could not read the selected lifted row: %+v", row)
+				}
+				r := row.Bounds
+				markX := int(r.X) + 2
+				if direction == ui.RightToLeft {
+					markX = int(r.X+r.W) - 3
+				}
+				markY := int(r.Y + r.H/2)
+				img := tt.Image()
+				if got := img.RGBAAt(int(r.X+r.W/2), int(r.Y)); got != ink {
+					t.Errorf("lifted row outline = %v, want %v", got, ink)
+				}
+				if got := img.RGBAAt(markX, markY); got != ink {
+					t.Errorf("lifted row selection mark = %v, want %v", got, ink)
+				}
+				selected = ""
+				tt.Frame()
+				if got := tt.Image().RGBAAt(markX, markY); got == ink {
+					t.Fatal("unselected lifted row still paints the mark")
+				}
+				tt.Release(x, y+18)
+			})
+		}
+	}
+}

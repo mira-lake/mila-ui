@@ -345,8 +345,14 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 								if !reduced {
 									drift = float32(math.Sin(nowSec * math.Pi / 3.0))
 								}
+								glowX := func(position, radius float32) float32 {
+									if rtl {
+										position = 1 - position
+									}
+									return trackRect.X + trackRect.W*position - radius
+								}
 								glowA := ui.Rect{
-									X: trackRect.X + trackRect.W*(0.16+0.04*drift) - 42,
+									X: glowX(0.16+0.04*drift, 42),
 									Y: trackRect.Y - 14,
 									W: 84, H: 52,
 								}
@@ -363,7 +369,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 									},
 								}, 0)
 								glowB := ui.Rect{
-									X: trackRect.X + trackRect.W*(0.66-0.05*drift) - 48,
+									X: glowX(0.66-0.05*drift, 48),
 									Y: trackRect.Y - 10,
 									W: 96, H: 46,
 								}
@@ -376,7 +382,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 									},
 								}, 0)
 								glowC := ui.Rect{
-									X: trackRect.X + trackRect.W*(0.88+0.03*drift) - 36,
+									X: glowX(0.88+0.03*drift, 36),
 									Y: trackRect.Y - 6,
 									W: 72, H: 40,
 								}

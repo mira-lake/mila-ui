@@ -2,12 +2,80 @@ package menu_test
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestActionMenuHoldEdgeContrast(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+			tok := theme.TokensForAppearance(a)
+			custom := menu.MenuHighlight{
+				Background: tok.Progress.Active,
+				Text:       theme.ContrastInk(tok.Progress.Active, tok.Text.Primary, tok.Surface.Canvas),
+			}
+			for _, row := range []struct {
+				name      string
+				highlight *menu.MenuHighlight
+				danger    bool
+			}{
+				{name: "default"},
+				{name: "custom", highlight: &custom},
+				{name: "danger", danger: true},
+			} {
+				t.Run(fmt.Sprintf("%s/contrast=%t/%s", mode, highContrast, row.name), func(t *testing.T) {
+					var state menu.ActionMenuState
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(a.Theme)
+						menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+							ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+							Actions: []menu.ActionItem{{
+								ID: "confirm", Label: "Hold to confirm", Danger: row.danger,
+								Highlight: row.highlight, HoldDuration: time.Second,
+								Invoke: func(string) { t.Fatal("hold confirmed early") },
+							}},
+						}, ui.Element{})
+					}, 400, 200)
+					menuClick(t, tt, "Actions")
+					tt.Advance(time.Second)
+					tt.Key(0, ui.KeyEnd)
+					r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+					faceX, faceY := int(r.X+r.W-12), int(r.Y+r.H/2)
+					face := tt.Image().RGBAAt(faceX, faceY)
+					if row.highlight != nil && mode != theme.AppearanceBlack &&
+						ui.RGB(face.R, face.G, face.B) != custom.Background {
+						t.Fatalf("custom face = %v, want %v", face, custom.Background)
+					}
+
+					tt.KeyDown(ui.KeySpace)
+					sample := func(fraction float32) ui.Color {
+						p := tt.Image().RGBAAt(int(r.X+r.W*fraction), int(r.Y+r.H-5))
+						return ui.RGB(p.R, p.G, p.B)
+					}
+					tt.Advance(250 * time.Millisecond)
+					filled, unfilled := sample(.15), sample(.5)
+					if ratio := theme.ContrastRatio(filled, unfilled); ratio < theme.ContrastNonText {
+						t.Fatalf("rendered hold edge contrast = %.2f (%v against %v), want at least 3:1", ratio, filled, unfilled)
+					}
+					tt.Advance(450 * time.Millisecond)
+					if mid, end := sample(.5), sample(.85); mid != filled || end != unfilled {
+						t.Fatalf("moving hold edge: middle = %v, end = %v, want %v and %v", mid, end, filled, unfilled)
+					}
+					if got := tt.Image().RGBAAt(faceX, faceY); got != face {
+						t.Fatalf("progress changed the row face from %v to %v", face, got)
+					}
+					tt.KeyUp(ui.KeySpace)
+				})
+			}
+		}
+	}
+}
 
 func TestActionMenuHoldProgressEachRefresh(t *testing.T) {
 	state := menu.ActionMenuState{}
