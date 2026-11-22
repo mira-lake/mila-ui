@@ -300,3 +300,70 @@ func TestSpinnerTrackUsesAppearanceBorder(t *testing.T) {
 		}
 	}
 }
+
+func TestSpinnerDotMatrixRendersNineSeparatedDots(t *testing.T) {
+	for _, sz := range []spinner.Size{spinner.XSmall, spinner.Small} {
+		t.Run(fmt.Sprintf("size=%d", sz), func(t *testing.T) {
+			hc := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true})
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(hc.Theme)
+				ui.Box(c).Fill().Center().Background(ui.Hex("#000000")).Children(func() {
+					spinner.Spinner(c, spinner.Options{
+						Size:         sz,
+						Variant:      spinner.DotMatrix,
+						Color:        ui.Hex("#ffffff"),
+						ReduceMotion: true,
+					})
+				})
+			}, 72, 72)
+
+			im := tt.Image()
+			diameter := float64(sz)
+			origin := 36.0 - diameter/2
+			grid := diameter * 0.75
+			dot := grid * 0.235
+			gap := (grid - 3*dot) / 2
+			pitch := dot + gap
+			start := origin + (diameter-grid)/2
+
+			luma := func(x, y float64) int {
+				px := im.RGBAAt(int(x), int(y))
+				return int(px.R) + int(px.G) + int(px.B)
+			}
+
+			var centers [3][3]int
+			for row := range 3 {
+				for col := range 3 {
+					cx := start + float64(col)*pitch + dot/2
+					cy := start + float64(row)*pitch + dot/2
+					centers[row][col] = luma(cx, cy)
+					if centers[row][col] < 80 {
+						t.Fatalf("dot (%d,%d) center at (%.1f,%.1f) not visibly lit: luma=%d", row, col, cx, cy, centers[row][col])
+					}
+				}
+			}
+			for row := range 3 {
+				for col := range 2 {
+					gx := start + float64(col)*pitch + dot + gap/2
+					gy := start + float64(row)*pitch + dot/2
+					gl := luma(gx, gy)
+					if gl >= min(centers[row][col], centers[row][col+1]) {
+						t.Fatalf("horizontal gap (%d,%d-%d) at (%.1f,%.1f) not darker than adjacent dots: gap=%d dots=(%d,%d)",
+							row, col, col+1, gx, gy, gl, centers[row][col], centers[row][col+1])
+					}
+				}
+			}
+			for row := range 2 {
+				for col := range 3 {
+					gx := start + float64(col)*pitch + dot/2
+					gy := start + float64(row)*pitch + dot + gap/2
+					gl := luma(gx, gy)
+					if gl >= min(centers[row][col], centers[row+1][col]) {
+						t.Fatalf("vertical gap (%d-%d,%d) at (%.1f,%.1f) not darker than adjacent dots: gap=%d dots=(%d,%d)",
+							row, row+1, col, gx, gy, gl, centers[row][col], centers[row+1][col])
+					}
+				}
+			}
+		})
+	}
+}

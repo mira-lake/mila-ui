@@ -148,17 +148,18 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			filters = func() { state.renderFilters(c, o) }
 		}
 		header := o.Header
-		if state.open && header.Busy {
+		suppressBusyVisual := state.open && header.Busy
+		if suppressBusyVisual {
 			// The visible invocations own the motion. Keep the aggregate
-			// status readable even when a filter hides the running rows.
-			header.Busy = false
+			// status readable even when a filter hides the running rows while
+			// preserving header.Busy as execution truth.
 			header.StatusColor = tok.Status.Info.Text
 		}
 		mode := toolHeadGroupContained
 		if o.Style == ToolGroupSeparated {
 			mode = toolHeadGroupSeparated
 		}
-		_, head := toolCallHeader(c.Key("head"), &state.open, header, progress, o.FailureText, filters, mode, false, tok)
+		_, head := toolCallHeader(c.Key("head"), root, &state.open, header, progress, o.FailureText, filters, mode, false, suppressBusyVisual, tok)
 		return head
 	}
 	renderPanel := func(head ui.Element, contained bool) {

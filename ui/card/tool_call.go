@@ -278,7 +278,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		if o.Detail != nil {
 			disclosure = expanded
 		}
-		_, triggerEl := toolCallHeaderWithTrailing(c.Key("head"), disclosure, o, -1, "", nil, toolHeadCall, tok)
+		_, triggerEl := toolCallHeaderWithTrailing(c.Key("head"), root, disclosure, o, -1, "", nil, toolHeadCall, false, tok)
 		if disclosure != nil {
 			triggerEl.Bind(trigger)
 		}
@@ -330,14 +330,14 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if expanded == nil {
 		openness = 0
 	}
-	box, _ := toolCallHeaderWithTrailing(c, expanded, o, openness, "", nil, toolHeadCall, theme.TokensFor(c.Theme()))
+	box, _ := toolCallHeaderWithTrailing(c, ui.Element{}, expanded, o, openness, "", nil, toolHeadCall, false, theme.TokensFor(c.Theme()))
 	return box
 }
 
-func toolCallHeaderWithTrailing(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, tok theme.Tokens) (ui.Element, ui.Element) {
+func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, suppressBusyVisual bool, tok theme.Tokens) (ui.Element, ui.Element) {
 	hasTrailing := mode == toolHeadCall && o.TrailingAction != nil && o.TrailingAction.OnClick != nil && o.TrailingAction.Icon != nil
 	if !hasTrailing {
-		return toolCallHeader(c, expanded, o, openness, failureText, filters, mode, false, tok)
+		return toolCallHeader(c, stateOwner, expanded, o, openness, failureText, filters, mode, false, suppressBusyVisual, tok)
 	}
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	retry := o.RetryField || o.PixelOutline
@@ -348,7 +348,7 @@ func toolCallHeaderWithTrailing(c *ui.Context, expanded *bool, o ToolCallOptions
 	var trigger ui.Element
 	row.Children(func() {
 		var mainBox ui.Element
-		mainBox, trigger = toolCallHeader(c.Key("main"), expanded, o, openness, failureText, filters, mode, true, tok)
+		mainBox, trigger = toolCallHeader(c.Key("main"), stateOwner, expanded, o, openness, failureText, filters, mode, true, suppressBusyVisual, tok)
 		mainBox.Basis(0).Grow(1).MinWidth(0)
 		ui.Box(c.Key("tail-divider")).Width(1).Height(12).Shrink(0).Background(tok.Border.Hairline)
 		ui.Row(c.Key("tail-wrap")).Padding(0, 4, 0, 2).Shrink(0).AlignItems(ui.Center).Children(func() {
@@ -373,8 +373,9 @@ func toolCallHeaderWithTrailing(c *ui.Context, expanded *bool, o ToolCallOptions
 	return row, trigger
 }
 
-func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, hasTrailing bool, tok theme.Tokens) (ui.Element, ui.Element) {
+func toolCallHeader(c *ui.Context, stateOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, hasTrailing, suppressBusyVisual bool, tok theme.Tokens) (ui.Element, ui.Element) {
 	isGroup := mode != toolHeadCall
+	visualBusy := o.Busy && !suppressBusyVisual
 	black := tok.Mode == theme.AppearanceBlack
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	tone := tok.Status.Neutral
@@ -437,7 +438,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		}
 	}
 	statusLabel := o.Status
-	if statusLabel == "" && !o.Busy && !o.Attention && !o.Succeeded && !o.Failed && o.StatusIcon == nil && o.StatusColor.A == 0 {
+	if statusLabel == "" && !visualBusy && !o.Attention && !o.Succeeded && !o.Failed && o.StatusIcon == nil && o.StatusColor.A == 0 {
 		statusLabel = status.SessionStatusText(c, status.SessionUnknown)
 	}
 	hovered := disclose && !head.IsDisabled() && head.Hovered()
@@ -490,20 +491,20 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	}
 	retry := o.RetryField || o.PixelOutline
 	switch {
-	case o.RecapBeam && o.Busy:
+	case o.RecapBeam && visualBusy:
 		toolCallRecapBeam(c, head, tok)
-	case retry && o.Busy:
+	case retry && visualBusy:
 		button.RetryField(c, head)
 	case o.CompactionField && !retry:
-		button.SummaryField(c, head, o.Busy)
-	case o.Busy && showingDetail && !o.ActivityMarkerOnly && !hasTrailing:
+		button.SummaryField(c, head, visualBusy)
+	case visualBusy && showingDetail && !o.ActivityMarkerOnly && !hasTrailing:
 		toolCallActivity(c, head, tok, true)
 	}
 	iconInk, nameInk, chevronInk := tok.Text.Tertiary, tok.Text.Secondary, tok.Text.Muted
 	if hovered || showingDetail {
 		iconInk, nameInk, chevronInk = tok.Text.Secondary, tok.Text.Primary, tok.Text.Secondary
 	}
-	if o.IconColor.A != 0 && !(o.Busy && retry) {
+	if o.IconColor.A != 0 && !(visualBusy && retry) {
 		iconInk = o.IconColor
 		if hovered || showingDetail {
 			iconInk = iconInk.Mix(tok.Text.Primary, .14)
@@ -514,7 +515,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		iconInk = tok.Status.Warning.Mark
 	case o.Failed:
 		iconInk = tok.Status.Danger.Mark
-	case o.Busy && !retry:
+	case visualBusy && !retry:
 		iconInk = tok.Status.Info.Mark
 	}
 	summaryInk := tok.Text.Tertiary
@@ -524,28 +525,31 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	if retry {
 		busyInk = tok.Text.Muted
 	}
-	instantMotion := c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !box.InView()
-	statusHandoff := ui.Local(box, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
-	wasBusy := statusHandoff.wasBusy
-	handoffActive, handoffProgress := statusHandoff.step(c, box, o.Busy, success, o.ResultMark != nil, instantMotion, busyInk)
+	if stateOwner == (ui.Element{}) {
+		stateOwner = box
+	}
+	outcome := classifyToolCallOutcome(o, failureText, o.Busy)
+	instantMotion := c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !stateOwner.InView()
+	statusHandoff := ui.Local(stateOwner, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
+	handoffActive, handoffProgress, completedNow, reclassified := statusHandoff.step(c, stateOwner, o.Busy, visualBusy, outcome, o.ResultMark != nil, instantMotion, busyInk)
 
-	expandTrack := ui.Local(box, "tool-call-summary-expand", func() toolCallSummaryExpandState { return toolCallSummaryExpandState{} })
-	completing := wasBusy && !o.Busy
-	suppressSummaryRoll := !completing || (expandTrack.initialized && expandTrack.expandedView != expandedView && o.ExpandedSummary != "")
+	expandTrack := ui.Local(stateOwner, "tool-call-summary-expand", func() toolCallSummaryExpandState { return toolCallSummaryExpandState{} })
+	expandSummaryChanged := expandTrack.initialized && expandTrack.expandedView != expandedView && o.ExpandedSummary != ""
 	expandTrack.initialized = true
 	expandTrack.expandedView = expandedView
+	suppressSummaryRoll := !completedNow || expandSummaryChanged
 
 	summaryRollInk := summaryInk
 	if interactiveSummary {
 		summaryRollInk = tok.Action.InlineText
 	}
-	summaryRollState := ui.Local(box, "tool-call-summary-roll", func() toolCallTextRoll { return toolCallTextRoll{} })
+	summaryRollState := ui.Local(stateOwner, "tool-call-summary-roll", func() toolCallTextRoll { return toolCallTextRoll{} })
 	var summaryRoll toolCallTextRollFrame
 	if !isGroup && filters == nil {
-		summaryRoll = summaryRollState.step(box, "summary-roll", summary, summaryRollInk, summary != "", suppressSummaryRoll, false, instantMotion || o.Busy)
+		summaryRoll = summaryRollState.step(stateOwner, "summary-roll", summary, summaryRollInk, summary != "", suppressSummaryRoll, false, instantMotion || o.Busy || expandSummaryChanged || reclassified)
 	}
-	statusRollState := ui.Local(box, "tool-call-status-roll", func() toolCallTextRoll { return toolCallTextRoll{} })
-	statusRoll := statusRollState.step(box, "status-roll", o.Status, tone.Text, showStatusPill, !completing, completing, instantMotion || o.Busy)
+	statusRollState := ui.Local(stateOwner, "tool-call-status-roll", func() toolCallTextRoll { return toolCallTextRoll{} })
+	statusRoll := statusRollState.step(stateOwner, "status-roll", o.Status, tone.Text, showStatusPill, !completedNow, completedNow, instantMotion || o.Busy || reclassified)
 
 	face.Children(func() {
 		nameWidth := o.NameWidth
@@ -565,11 +569,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		if !isGroup && filters == nil {
 			if !interactiveSummary && !hasDiffStats && !showFailure {
 				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, true, summary, func(text string, ink ui.Color, ghost bool) ui.Element {
-					el := ui.Text(c, text).FontSize(12.5).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
-					if !summaryRoll.rolling {
-						el.Basis(0).Grow(1)
-					}
-					return el
+					return ui.Text(c, text).FontSize(12.5).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
 				})
 			} else {
 				summaryRow := ui.Row(c.Key("summary-row")).Basis(0).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center)
@@ -609,11 +609,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 							})
 						} else {
 							renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-								el := ui.Text(c, text).IgnoreInput(splitLayer).FontSize(12.5).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
-								if !summaryRoll.rolling {
-									el.Shrink(1)
-								}
-								return el
+								return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(12.5).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
 							})
 						}
 					}
@@ -723,14 +719,11 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			}
 		}
 		ui.Box(c.Key("status-slot")).Size(16, 16).IgnoreInput(splitLayer).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
-			switch {
-			case o.Busy:
+			if visualBusy {
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: busyInk}).AccessHidden(true)
-			case handoffActive:
-				renderToolCallStatusHandoff(c, statusHandoff, handoffProgress, tok, renderSettledMark)
-			default:
-				renderSettledMark()
+				return
 			}
+			renderToolCallStatusSlot(c, statusHandoff, handoffActive, handoffProgress, tok, renderSettledMark)
 		})
 		if disclose {
 			arrow := icons.ChevronRight()

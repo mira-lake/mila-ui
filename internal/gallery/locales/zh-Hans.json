@@ -9366,5 +9366,6 @@
   "callEffectIndexWorkspace": "正在索引工作区符号",
   "callEffectCanceledSummary": "已取消符号索引",
   "callEffectNarrowRunning": "正在更新 internal/gallery/tool_call_effects_narrow_summary_preview.go",
-  "callEffectNarrowInterrupted": "写入 internal/gallery/tool_call_effects_narrow_summary_preview.go 时已中断"
+  "callEffectNarrowInterrupted": "写入 internal/gallery/tool_call_effects_narrow_summary_preview.go 时已中断",
+  "spinnerDotMatrixPlay": "预览点阵动效"
 }

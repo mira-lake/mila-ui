@@ -2,12 +2,14 @@ package card_test
 
 import (
 	"bytes"
+	"image"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,6 +25,23 @@ func regionPixels(tt *ui.Tester, left, top, right, bottom int) []byte {
 		out = append(out, im.Pix[i:j]...)
 	}
 	return out
+}
+
+func countDominantGreenPixels(im *image.RGBA, left, top, right, bottom int) int {
+	left = max(0, min(left, im.Rect.Dx()))
+	right = max(0, min(right, im.Rect.Dx()))
+	top = max(0, min(top, im.Rect.Dy()))
+	bottom = max(top, min(bottom, im.Rect.Dy()))
+	n := 0
+	for y := top; y < bottom; y++ {
+		for x := left; x < right; x++ {
+			px := im.RGBAAt(x, y)
+			if int(px.G) > int(px.R)+25 && int(px.G) > int(px.B)+10 {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
@@ -82,7 +101,7 @@ func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
 			t.Fatal("completing a running card collapsed its open detail")
 		}
 
-		// Mid-roll (~90 ms): summary is mid-transition, accessibility exposes new label once.
+		// Mid-roll (~90 ms): summary is mid-transition, accessibility exposes disclosure label once.
 		tt.Advance(90 * time.Millisecond)
 		summaryMid := regionPixels(tt, int(nameBefore.X+nameBefore.W), int(headRect.Y)+2, int(elapsedBefore.X)-6, int(headRect.Y+headRect.H)-2)
 		if !tt.HasText("Tests passed · 49 checks") {
@@ -162,7 +181,7 @@ func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
 					Name:               "Command",
 					NameWidth:          84,
 					Icon:               icons.Terminal(),
-					Summary:            "go test ./ui/card",
+					Summary:            "go test ./tests/card",
 					HideStatusText:     true,
 					Busy:               busy,
 					Succeeded:          succeeded,
@@ -171,7 +190,7 @@ func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
 			})
 		}, 420, 80)
 		nameRect, _ := tt.Find("Command")
-		headRect, _ := tt.Find("Command go test ./ui/card")
+		headRect, _ := tt.Find("Command go test ./tests/card")
 		summaryBefore := regionPixels(tt, int(nameRect.X+nameRect.W), int(headRect.Y)+2, int(headRect.X+headRect.W)-44, int(headRect.Y+headRect.H)-2)
 
 		busy = false
@@ -188,7 +207,7 @@ func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
 		}
 	})
 
-	t.Run("failed, canceled and interrupted handoff directly and roll status text", func(t *testing.T) {
+	t.Run("failed, canceled and interrupted handoff directly and animate status pill roll", func(t *testing.T) {
 		for _, tc := range []struct {
 			name       string
 			failed     bool
@@ -225,7 +244,7 @@ func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
 						}
 						card.ToolCall(c.Key("term"), nil, o)
 					})
-				}, 340, 72)
+				}, 380, 72)
 
 				busy = false
 				tt.Frame()
@@ -239,9 +258,19 @@ func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
 				if _, ok := tt.Access("Running narrow workspace operation..."); ok {
 					t.Fatal("outgoing ghost summary remained exposed in accessibility tree")
 				}
+				statusRect, ok := tt.Find(tc.endStatus)
+				if !ok {
+					t.Fatalf("could not locate status text %q at mid-roll", tc.endStatus)
+				}
+				pillMid := regionPixels(tt, int(statusRect.X)-2, int(statusRect.Y)-4, int(statusRect.X+statusRect.W)+2, int(statusRect.Y+statusRect.H)+4)
+
 				tt.Advance(260 * time.Millisecond)
 				if tt.FramePending() {
 					t.Fatalf("%s direct handoff did not settle within 350 ms", tc.name)
+				}
+				pillSettled := regionPixels(tt, int(statusRect.X)-2, int(statusRect.Y)-4, int(statusRect.X+statusRect.W)+2, int(statusRect.Y+statusRect.H)+4)
+				if bytes.Equal(pillMid, pillSettled) {
+					t.Fatalf("%s status pill did not visibly animate between mid-roll and settled baseline", tc.name)
 				}
 			})
 		}
@@ -274,6 +303,451 @@ func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
 		tt.Advance(time.Second)
 		if !bytes.Equal(settled, tt.Image().Pix) || tt.FramePending() {
 			t.Fatal("reduced motion changed pixels after direct switch")
+		}
+	})
+}
+
+func TestToolCallTransitionReceiptIntegrityAndReclassification(t *testing.T) {
+	t.Run("clearing Busy before receipt arrives waits for real outcome without consuming transition", func(t *testing.T) {
+		busy := true
+		failed := false
+		summary := "Running build..."
+		status := "Running"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				card.ToolCall(c.Key("split-receipt"), nil, card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Command",
+					NameWidth:          76,
+					Icon:               icons.Terminal(),
+					Summary:            summary,
+					Status:             status,
+					Busy:               busy,
+					Failed:             failed,
+					ActivityMarkerOnly: true,
+				})
+			})
+		}, 420, 72)
+
+		// Frame 2: Busy clears before any receipt is known.
+		busy = false
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("clearing Busy without a known outcome prematurely scheduled handoff frames")
+		}
+
+		// 350 ms later: real failure receipt and new summary arrive.
+		tt.Advance(350 * time.Millisecond)
+		failed = true
+		summary = "Build failed · exit 1"
+		status = "Failed"
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("real failure receipt arriving after Busy cleared did not trigger Transition transition")
+		}
+		tt.Advance(90 * time.Millisecond)
+		sumRect, ok := tt.Find("Build failed · exit 1")
+		if !ok {
+			t.Fatal("missing failure summary during delayed receipt roll")
+		}
+		mid := regionPixels(tt, int(sumRect.X)-2, int(sumRect.Y)-4, int(sumRect.X+sumRect.W)+2, int(sumRect.Y+sumRect.H)+4)
+
+		tt.Advance(300 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("delayed failure receipt did not settle")
+		}
+		settled := regionPixels(tt, int(sumRect.X)-2, int(sumRect.Y)-4, int(sumRect.X+sumRect.W)+2, int(sumRect.Y+sumRect.H)+4)
+		if bytes.Equal(mid, settled) {
+			t.Fatal("delayed failure receipt summary did not animate on receipt arrival")
+		}
+	})
+
+	t.Run("entering Attention does not trigger completion handoff", func(t *testing.T) {
+		busy := true
+		attention := false
+		status := "Running"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				card.ToolCall(c.Key("attn"), nil, card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Command",
+					Icon:               icons.Terminal(),
+					Summary:            "rm -rf dist",
+					Status:             status,
+					Busy:               busy,
+					Attention:          attention,
+					ActivityMarkerOnly: true,
+				})
+			})
+		}, 420, 72)
+
+		busy = false
+		attention = true
+		status = "Approval needed"
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("entering Attention prematurely scheduled completion handoff frames")
+		}
+	})
+
+	t.Run("expanding a running ToolGroup does not trigger spurious header completion handoff", func(t *testing.T) {
+		var gs card.ToolGroupState
+		following := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				card.ToolGroup(c.Key("grp"), &gs, card.ToolGroupOptions{
+					FollowingText: following,
+					Header: card.ToolCallOptions{
+						Name:               "Process",
+						Icon:               icons.Layers(),
+						Summary:            "1 running",
+						Status:             "Working",
+						Busy:               true,
+						HideStatusText:     true,
+						ActivityMarkerOnly: true,
+					},
+					Rows: func() {
+						ui.Text(c, "Child task")
+					},
+				})
+			})
+		}, 420, 120)
+
+		// Group starts collapsed (FollowingText=true) and running; click header to expand.
+		if err := tt.Click("Process 1 running Working"); err != nil {
+			t.Fatal(err)
+		}
+		// Let disclosure open (180 ms) and check header status slot has zero green check pixels.
+		tt.Advance(260 * time.Millisecond)
+		headRect, ok := tt.Find("Process 1 running Working")
+		if !ok {
+			t.Fatal("missing expanded running ToolGroup header")
+		}
+		greens := countDominantGreenPixels(tt.Image(), int(headRect.X+headRect.W)-46, int(headRect.Y), int(headRect.X+headRect.W)-18, int(headRect.Y+headRect.H))
+		if greens > 0 {
+			t.Fatalf("expanding a running ToolGroup flashed %d green check pixels in the group header", greens)
+		}
+	})
+
+	t.Run("reclassifying success to failed mid-check clears green check immediately", func(t *testing.T) {
+		busy := true
+		succeeded := false
+		failed := false
+		summary := "Running checks..."
+		status := "Running"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				card.ToolCall(c.Key("reclass"), nil, card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Command",
+					NameWidth:          76,
+					Icon:               icons.Terminal(),
+					Summary:            summary,
+					Status:             status,
+					HideStatusText:     succeeded,
+					Busy:               busy,
+					Succeeded:          succeeded,
+					Failed:             failed,
+					ActivityMarkerOnly: true,
+				})
+			})
+		}, 420, 72)
+
+		// Transition to Succeeded and advance into the green check hold beat (~260 ms).
+		busy = false
+		succeeded = true
+		summary = "Checks passed"
+		status = "Done"
+		tt.Frame()
+		tt.Advance(260 * time.Millisecond)
+		headRect, ok := tt.Find("Command Checks passed Done")
+		if !ok {
+			t.Fatal("missing succeeded header")
+		}
+		slotL, slotT, slotR, slotB := int(headRect.X+headRect.W)-46, int(headRect.Y)+2, int(headRect.X+headRect.W)-18, int(headRect.Y+headRect.H)-2
+		if greens := countDominantGreenPixels(tt.Image(), slotL, slotT, slotR, slotB); greens == 0 {
+			t.Fatal("expected green check pixels during success hold beat")
+		}
+
+		// Reclassify to Failed on the very next frame: green check MUST vanish immediately.
+		succeeded = false
+		failed = true
+		summary = "Post-check failed"
+		status = "Failed"
+		tt.Frame()
+		if greens := countDominantGreenPixels(tt.Image(), slotL, slotT, slotR, slotB); greens != 0 {
+			t.Fatalf("stale green check persisted (%d green pixels) on same frame after reclassification to Failed", greens)
+		}
+		if tt.FramePending() {
+			t.Fatal("reclassification to Failed kept stale check animation running")
+		}
+	})
+}
+
+func TestToolCallTransitionStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
+	t.Run("adding TrailingAction on completion preserves handoff and ResultMark never remounts", func(t *testing.T) {
+		busy := true
+		succeeded := false
+		withTrailing := false
+		summary := "Editing file..."
+		resultMarkMounts := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				o := card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Edit",
+					NameWidth:          72,
+					Icon:               icons.FilePenLine(),
+					Summary:            summary,
+					HideStatusText:     true,
+					Busy:               busy,
+					Succeeded:          succeeded,
+					ActivityMarkerOnly: true,
+					ResultMark: func() {
+						box := ui.Box(c.Key("custom-mark")).Size(10, 10).Radius(5).Background(c.Theme().Accent)
+						ui.Local(box, "mount-counter", func() int {
+							resultMarkMounts++
+							return resultMarkMounts
+						})
+					},
+				}
+				if withTrailing {
+					o.TrailingAction = &card.ToolCallAction{
+						Icon:    icons.FileDiff(),
+						Label:   "Open diff",
+						OnClick: func() {},
+					}
+				}
+				card.ToolCall(c.Key("call-1"), nil, o)
+			})
+		}, 420, 72)
+
+		// Completion frame simultaneously adds TrailingAction for the first time.
+		busy = false
+		succeeded = true
+		withTrailing = true
+		summary = "ui/card/tool_call.go"
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("adding TrailingAction on completion frame dropped Transition handoff/roll")
+		}
+		tt.Advance(90 * time.Millisecond)
+		if resultMarkMounts != 1 {
+			t.Fatalf("ResultMark mounted %d times during handoff, want 1", resultMarkMounts)
+		}
+		tt.Advance(300 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("completion with TrailingAction and ResultMark did not settle")
+		}
+		if resultMarkMounts != 1 {
+			t.Fatalf("ResultMark remounted on settle (%d instances, want 1)", resultMarkMounts)
+		}
+	})
+
+	t.Run("narrow 390 DIP summary link keeps width and DiffStats anchored during roll and cancels on ExpandedSummary", func(t *testing.T) {
+		open := false
+		busy := true
+		succeeded := false
+		opened := 0
+		summary := "internal/gallery/very_long_component_filename.go"
+		expandedSummary := "Expanded summary view"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				card.ToolCall(c.Key("narrow-link"), &open, card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Edit",
+					NameWidth:          64,
+					Icon:               icons.FilePenLine(),
+					Summary:            summary,
+					ExpandedSummary:    expandedSummary,
+					OnOpenSummary:      func() { opened++ },
+					OpenSummaryLabel:   "Open file",
+					DiffStats:          &card.ToolCallDiffStats{Added: 12},
+					TrailingAction:     &card.ToolCallAction{Icon: icons.FileDiff(), Label: "Open diff", OnClick: func() {}},
+					Elapsed:            "0.4 s",
+					HideStatusText:     true,
+					Busy:               busy,
+					Succeeded:          succeeded,
+					ActivityMarkerOnly: true,
+					Detail:             func() { ui.Text(c, "diff body") },
+				})
+			})
+		}, 390, 120)
+
+		btnBefore, ok1 := tt.AccessByRole(ui.RoleButton, "Open file")
+		statBefore, ok2 := tt.Find("+12")
+		if !ok1 || !ok2 {
+			t.Fatalf("missing narrow link elements: btn=%v stat=%v", ok1, ok2)
+		}
+		clickX := btnBefore.Bounds.X + btnBefore.Bounds.W - 4
+		clickY := btnBefore.Bounds.Y + btnBefore.Bounds.H/2
+		tt.ClickAt(clickX, clickY)
+		if opened != 1 {
+			t.Fatalf("click before handoff did not hit summary button: opened=%d", opened)
+		}
+
+		// Complete with a much shorter summary "a.go".
+		busy = false
+		succeeded = true
+		summary = "a.go"
+		tt.Frame()
+		tt.Advance(80 * time.Millisecond)
+
+		btnMid, _ := tt.AccessByRole(ui.RoleButton, "Open file")
+		statMid, _ := tt.Find("+12")
+		if btnMid.Bounds.W < btnBefore.Bounds.W {
+			t.Fatalf("summary button shrunk mid-roll: before=%.1f mid=%.1f", btnBefore.Bounds.W, btnMid.Bounds.W)
+		}
+		if statMid.X != statBefore.X {
+			t.Fatalf("+12 shifted mid-roll: before=%.1f mid=%.1f", statBefore.X, statMid.X)
+		}
+		tt.ClickAt(clickX, clickY)
+		if opened != 2 {
+			t.Fatalf("original click coordinate missed summary button mid-roll: opened=%d", opened)
+		}
+
+		// Expand card mid-roll so ExpandedSummary swaps in: old roll must cancel cleanly.
+		open = true
+		tt.Frame()
+		if !tt.HasText(expandedSummary) {
+			t.Fatal("missing ExpandedSummary after expanding mid-roll")
+		}
+		if tt.HasText("internal/gallery/very_long_component_filename.go") {
+			t.Fatal("in-flight old summary kept rolling after ExpandedSummary took over")
+		}
+	})
+
+	t.Run("accessibility exposes single stable semantic source across plain, disclosure and link rows", func(t *testing.T) {
+		for _, mode := range []string{"plain", "disclosure", "link"} {
+			t.Run(mode, func(t *testing.T) {
+				open := false
+				busy := true
+				failed := false
+				summary := "Running step"
+				status := "Running"
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(true))
+					ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+						o := card.ToolCallOptions{
+							Style:              card.ToolCallOutlined,
+							Name:               "Command",
+							Icon:               icons.Terminal(),
+							Summary:            summary,
+							Status:             status,
+							Busy:               busy,
+							Failed:             failed,
+							ActivityMarkerOnly: true,
+						}
+						var exp *bool
+						if mode == "disclosure" || mode == "link" {
+							exp = &open
+							o.Detail = func() { ui.Text(c, "body") }
+						}
+						if mode == "link" {
+							o.OnOpenSummary = func() {}
+							o.OpenSummaryLabel = "Open result"
+						}
+						card.ToolCall(c.Key("a11y"), exp, o)
+					})
+				}, 420, 96)
+
+				busy = false
+				failed = true
+				summary = "A result"
+				status = "Fail"
+				tt.Frame()
+				tt.Advance(90 * time.Millisecond)
+
+				checkNoDuplicatePassiveText := func(stage string) {
+					if _, dup := tt.AccessByRole(ui.RoleText, "A result"); dup {
+						t.Fatalf("%s (%s): passive summary duplicated as RoleText in accessibility tree", mode, stage)
+					}
+					if _, dup := tt.AccessByRole(ui.RoleText, "Fail"); dup {
+						t.Fatalf("%s (%s): passive status duplicated as RoleText in accessibility tree", mode, stage)
+					}
+					if _, ghost := tt.Access("Running step"); ghost {
+						t.Fatalf("%s (%s): ghost summary leaked into accessibility tree", mode, stage)
+					}
+					if mode == "plain" {
+						if _, ok := tt.Access("Command A result Fail"); !ok {
+							t.Fatalf("%s (%s): missing row group accessible label", mode, stage)
+						}
+					} else {
+						if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Command A result Fail"); !ok {
+							t.Fatalf("%s (%s): missing disclosure accessible label", mode, stage)
+						}
+					}
+					if mode == "link" {
+						if _, ok := tt.AccessByRole(ui.RoleButton, "Open result"); !ok {
+							t.Fatalf("%s (%s): missing independent summary link button", mode, stage)
+						}
+					}
+				}
+				checkNoDuplicatePassiveText("mid-roll")
+				tt.Advance(300 * time.Millisecond)
+				if tt.FramePending() {
+					t.Fatalf("%s did not settle", mode)
+				}
+				checkNoDuplicatePassiveText("settled")
+			})
+		}
+	})
+
+	t.Run("frame-0 frozen Arc matches public Spinner Arc at identical phase", func(t *testing.T) {
+		busy := true
+		var statusIcon *ui.SVG
+		var slotRect, refRect ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			tok := theme.TokensFor(c.Theme())
+			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Gap(12).Children(func() {
+				card.ToolCall(c.Key("arc-card"), nil, card.ToolCallOptions{
+					Style:              card.ToolCallQuiet,
+					Name:               "Command",
+					Icon:               icons.Terminal(),
+					Summary:            "Check arc",
+					Status:             "Running",
+					HideStatusText:     true,
+					Busy:               busy,
+					StatusIcon:         statusIcon,
+					ActivityMarkerOnly: true,
+				})
+				spinner.Spinner(c.Key("arc-ref"), spinner.Options{
+					Size:  spinner.Small,
+					Color: tok.Status.Info.Mark,
+					Label: "ArcRef",
+				})
+			})
+		}, 420, 120)
+
+		// Advance to a non-trivial Arc phase, then transition ToolCall on the exact
+		// same timestamp so handoff progress == 0 renders the frozen Arc at opacity 1, scale 1.
+		tt.Advance(240 * time.Millisecond)
+		busy = false
+		statusIcon = icons.CircleSlash()
+		tt.Frame()
+
+		headRect, ok1 := tt.Find("Command Check arc Running")
+		refNode, ok2 := tt.AccessByRole(ui.RoleProgress, "ArcRef")
+		if !ok1 || !ok2 {
+			t.Fatalf("missing elements for Arc parity check: head=%v ref=%v", ok1, ok2)
+		}
+		refRect = refNode.Bounds
+		// Status slot sits in the 16x16 box before the 13px chevron placeholder + 6px gap + 8px right padding.
+		slotX := int(headRect.X+headRect.W) - 8 - 13 - 6 - 16
+		slotY := int(headRect.Y + (headRect.H-16)/2)
+		slotRect = ui.Rect{X: float32(slotX), Y: float32(slotY), W: 16, H: 16}
+
+		got := regionPixels(tt, int(slotRect.X), int(slotRect.Y), int(slotRect.X+16), int(slotRect.Y+16))
+		want := regionPixels(tt, int(refRect.X), int(refRect.Y), int(refRect.X+16), int(refRect.Y+16))
+		if !bytes.Equal(got, want) {
+			t.Fatalf("frame-0 frozen Arc pixels differed from public Spinner Arc at identical phase (slot=%v ref=%v)", slotRect, refRect)
 		}
 	})
 }

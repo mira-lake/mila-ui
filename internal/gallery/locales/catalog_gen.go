@@ -46259,3 +46259,11 @@ func CallEffectNarrowInterrupted() string { return In(i18n.Locale()).CallEffectN
 func (msgs Messages) CallEffectNarrowInterrupted() string {
 	return Catalog.Format(msgs.locale, "callEffectNarrowInterrupted", nil)
 }
+
+// SpinnerDotMatrixPlay returns a localized message.
+func SpinnerDotMatrixPlay() string { return In(i18n.Locale()).SpinnerDotMatrixPlay() }
+
+// SpinnerDotMatrixPlay returns a localized message.
+func (msgs Messages) SpinnerDotMatrixPlay() string {
+	return Catalog.Format(msgs.locale, "spinnerDotMatrixPlay", nil)
+}

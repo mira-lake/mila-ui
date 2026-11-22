@@ -96,14 +96,14 @@ var transitionScenarios = [5]transitionScenario{
 }
 
 var transitionStreamLines = []string{
-	"$ go test ./ui/card ./ui/spinner",
-	"=== RUN   TestToolCallStatusHandoff",
-	"=== RUN   TestToolCallSummaryRoll",
-	"--- PASS: 49 checks · 0 failed",
+	"$ go test ./tests/card ./tests/spinner",
+	"=== RUN   TestToolCallTransitionStatusHandoffAndSummaryRoll",
+	"=== RUN   TestSpinnerDotMatrixMotionReducedStaticAndWindowRest",
+	"--- PASS: TestToolCallTransitionStatusHandoffAndSummaryRoll (0.42s)",
 }
 
 func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings, active bool) {
-	frame := d.clock.toolFrame(c, active)
+	frame := d.clock.toolFrame(c, active && c.WindowActive())
 	now := frame.now
 	if d.active != "" && d.until.IsZero() {
 		d.until = now.Add(6 * time.Second)
@@ -263,7 +263,9 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 						if scenario.hasDetail {
 							visibleLines := len(transitionStreamLines)
 							if running {
-								visibleLines = min(len(transitionStreamLines), 1+int(elapsed/(500*time.Millisecond)))
+								// Keep the final PASS line aligned with receipt arrival rather
+								// than printing completion output while the header is still busy.
+								visibleLines = min(len(transitionStreamLines)-1, 1+int(elapsed/(650*time.Millisecond)))
 							}
 							output := strings.Join(transitionStreamLines[:visibleLines], "\n")
 							o.Detail = func() {
