@@ -1,11 +1,16 @@
 package architecture_test
 
 import (
+	"fmt"
 	"go/parser"
 	"go/token"
+	"io/fs"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -26,60 +31,72 @@ func repoRoot(t *testing.T) string {
 	return root
 }
 
-// TestRootCleanliness guarantees zero Go source files in the repository root
-// and restricts root entries to an explicit open-source whitelist.
-func TestRootCleanliness(t *testing.T) {
-	root := repoRoot(t)
-	allowedFiles := map[string]bool{
-		"README.md":       true,
-		"LICENSE":         true,
-		"CONTRIBUTING.md": true,
-		"AGENTS.md":       true,
-		".gitignore":      true,
-		"go.mod":          true,
-		"go.sum":          true,
-		"mygo.json":       true,
+// repositoryFiles returns paths as Git presents them in a checkout. In a source
+// archive, the files actually shipped constitute its inventory.
+func repositoryFiles(root string) ([]string, error) {
+	metadata := filepath.Join(root, ".git")
+	info, err := os.Lstat(metadata)
+	if os.IsNotExist(err) {
+		var files []string
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			rel, err := filepath.Rel(root, path)
+			if err == nil {
+				files = append(files, filepath.ToSlash(rel))
+			}
+			return err
+		})
+		return files, err
 	}
-	allowedDirs := map[string]bool{
-		".git":         true,
-		".github":      true,
-		".agents":      true,
-		"ui":           true,
-		"tests":        true,
-		"cmd":          true,
-		"internal":     true,
-		"docs":         true,
-		"scripts":      true,
-		"enhancements": true,
-		"licenses":     true,
+	if err != nil {
+		return nil, err
 	}
+	if !info.IsDir() {
+		data, err := os.ReadFile(metadata)
+		if err != nil {
+			return nil, err
+		}
+		if !validGitFile(string(data)) {
+			return nil, fmt.Errorf("invalid .git metadata file in %s", root)
+		}
+	}
+	out, err := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list repository files in %s: %w", root, err)
+	}
+	paths := strings.TrimSuffix(string(out), "\x00")
+	if paths == "" {
+		return nil, nil
+	}
+	return strings.Split(paths, "\x00"), nil
+}
 
-	entries, err := os.ReadDir(root)
+func unexpectedRootEntries(files []string) []string {
+	unexpected := make(map[string]bool)
+	for _, path := range files {
+		name, _, directory := strings.Cut(path, "/")
+		if directory {
+			name += "/"
+		}
+		switch name {
+		case "README.md", "LICENSE", "CONTRIBUTING.md", "AGENTS.md", ".gitignore", "go.mod", "go.sum", "mygo.json",
+			".github/", ".agents/", "ui/", "tests/", "cmd/", "internal/", "docs/", "scripts/", "enhancements/", "licenses/":
+		default:
+			unexpected[name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(unexpected))
+}
+
+func TestRootCleanliness(t *testing.T) {
+	files, err := repositoryFiles(repoRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range entries {
-		name := e.Name()
-		if name == ".git" && !e.IsDir() {
-			data, err := os.ReadFile(filepath.Join(root, name))
-			if err != nil || !validGitFile(string(data)) {
-				t.Errorf("invalid .git metadata file")
-			}
-			continue
-		}
-		if strings.HasSuffix(name, ".go") {
-			t.Errorf("forbidden Go file in repository root: %s", name)
-			continue
-		}
-		if e.IsDir() {
-			if !allowedDirs[name] {
-				t.Errorf("unexpected directory in repository root: %s", name)
-			}
-		} else {
-			if !allowedFiles[name] {
-				t.Errorf("unexpected file in repository root: %s", name)
-			}
-		}
+	for _, name := range unexpectedRootEntries(files) {
+		t.Errorf("unexpected repository root entry: %s", name)
 	}
 }
 
@@ -359,32 +376,30 @@ func TestOpenSourceSanitizationAndDocLinks(t *testing.T) {
 		"docs/architecture/migration.md":        true,
 	}
 
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
+	files, err := repositoryFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range files {
+		if strings.HasPrefix(rel, "enhancements/") || rel == "tests/architecture/repo_hygiene_test.go" {
+			continue
 		}
-		if d.IsDir() {
-			if d.Name() == ".git" || d.Name() == "enhancements" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
-		if rel == "tests/architecture/repo_hygiene_test.go" {
-			return nil
-		}
-
+		path := filepath.Join(root, filepath.FromSlash(rel))
 		ext := filepath.Ext(path)
 		switch ext {
 		case ".go", ".md", ".json", ".sh", ".py", ".html", ".js", ".css":
 		default:
-			return nil
+			continue
 		}
 
 		data, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
+				continue // The index still contains a file removed from the working tree.
+			}
+		}
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
 		text := string(data)
 		for _, rx := range privatePatterns {
@@ -407,9 +422,5 @@ func TestOpenSourceSanitizationAndDocLinks(t *testing.T) {
 				}
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }

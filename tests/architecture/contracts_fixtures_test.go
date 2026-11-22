@@ -5,7 +5,9 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -114,6 +116,57 @@ func TestRootMetadataAndForbiddenFilenameFixtures(t *testing.T) {
 	if forbiddenComponentFilename("state.go") {
 		t.Fatal("responsibility-specific filename rejected")
 	}
+}
+
+func TestRootInventoryUsesShippableFiles(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "out"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, content := range map[string]string{
+		".gitignore": "/out/\n/gallery\n*.exe\n", "README.md": "readme",
+		"gallery": "", "out/capture.md": "", "program.exe": "", "stray.go": "package stray",
+	} {
+		if err := os.WriteFile(filepath.Join(root, path), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(wantFiles, wantUnexpected []string) {
+		t.Helper()
+		files, err := repositoryFiles(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(files)
+		if !slices.Equal(files, wantFiles) {
+			t.Errorf("files = %q, want %q", files, wantFiles)
+		}
+		if got := unexpectedRootEntries(files); !slices.Equal(got, wantUnexpected) {
+			t.Errorf("unexpected root entries = %q, want %q", got, wantUnexpected)
+		}
+	}
+	all := []string{".gitignore", "README.md", "gallery", "out/capture.md", "program.exe", "stray.go"}
+	check(all, []string{"gallery", "out/", "program.exe", "stray.go"}) // source archive
+
+	// A fixture under a Git hook must use its own worktree and index.
+	metadata := filepath.Join(root, ".git")
+	t.Setenv("GIT_DIR", metadata)
+	t.Setenv("GIT_WORK_TREE", root)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(metadata, "index"))
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("config", "core.excludesFile", os.DevNull)
+	check([]string{".gitignore", "README.md", "stray.go"}, []string{"stray.go"})
+	git("add", "-f", "out/capture.md", "program.exe")
+	check([]string{".gitignore", "README.md", "out/capture.md", "program.exe", "stray.go"},
+		[]string{"out/", "program.exe", "stray.go"})
 }
 
 func TestMirrorImportFixtures(t *testing.T) {
