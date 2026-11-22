@@ -42,8 +42,8 @@ func projectNavigationUsage(language string, disabled bool) string {
 	b.WriteString(projectNavigationWindowCode(language))
 	b.WriteString(projectNavigationTrailingCode(language))
 	fmt.Fprintf(&b, "sidebar.Sidebar(c, displayNodes, sidebar.Options{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(projectNavigationFormIndex, language), disabled)
-	b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{18, 16, 18, 16}, HideDisclosure: true")
-	fmt.Fprintf(&b, ", GuideRowHeight: %d, Trailing: buildTrailing, Scroll: &model.Scroll", projectNavigationRowHeight)
+	writeCompactSidebarOptionsCode(&b)
+	b.WriteString(", Trailing: buildTrailing, Scroll: &model.Scroll")
 	b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
 	fmt.Fprintf(&b, "}).Width(%d).MaxWidthPercent(100).Height(%d)\n", sidebarFormWidth(projectNavigationFormIndex), int(sidebarFormHeight(projectNavigationFormIndex, false)))
 	return b.String()
@@ -180,7 +180,7 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
 }
 
 `
-	return strings.NewReplacer("PROJECT_GROUP_GAP", strconv.Itoa(projectNavigationGroupGap),
+	return strings.NewReplacer("PROJECT_GROUP_GAP", strconv.Itoa(compactSidebarGroupGap),
 		"NEW_LABEL", strconv.Quote(projectNavigationText(language, "new")),
 		"ARCHIVE_LABEL", strconv.Quote(projectNavigationText(language, "archive")),
 		"UNDO_LABEL", strconv.Quote(projectNavigationText(language, "undo")),

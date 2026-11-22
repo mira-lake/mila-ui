@@ -11918,6 +11918,22 @@ func (msgs Messages) CatalogSidebarArrowlessPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_sidebar_arrowless_purpose", nil)
 }
 
+// CatalogSidebarIconTreeName returns a localized message.
+func CatalogSidebarIconTreeName() string { return In(i18n.Locale()).CatalogSidebarIconTreeName() }
+
+// CatalogSidebarIconTreeName returns a localized message.
+func (msgs Messages) CatalogSidebarIconTreeName() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_icon_tree_name", nil)
+}
+
+// CatalogSidebarIconTreePurpose returns a localized message.
+func CatalogSidebarIconTreePurpose() string { return In(i18n.Locale()).CatalogSidebarIconTreePurpose() }
+
+// CatalogSidebarIconTreePurpose returns a localized message.
+func (msgs Messages) CatalogSidebarIconTreePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_icon_tree_purpose", nil)
+}
+
 // CatalogSidebarCollapsibleName returns a localized message.
 func CatalogSidebarCollapsibleName() string { return In(i18n.Locale()).CatalogSidebarCollapsibleName() }
 
@@ -29624,6 +29640,14 @@ func (msgs Messages) NavDemofiles() string {
 	return Catalog.Format(msgs.locale, "navDemofiles", nil)
 }
 
+// NavDemoguides returns a localized message.
+func NavDemoguides() string { return In(i18n.Locale()).NavDemoguides() }
+
+// NavDemoguides returns a localized message.
+func (msgs Messages) NavDemoguides() string {
+	return Catalog.Format(msgs.locale, "navDemoguides", nil)
+}
+
 // NavDemoinputs returns a localized message.
 func NavDemoinputs() string { return In(i18n.Locale()).NavDemoinputs() }
 
@@ -32658,6 +32682,14 @@ func ProjectNavigationnewRequested() string { return In(i18n.Locale()).ProjectNa
 // ProjectNavigationnewRequested returns a localized message.
 func (msgs Messages) ProjectNavigationnewRequested() string {
 	return Catalog.Format(msgs.locale, "projectNavigationnewRequested", nil)
+}
+
+// ProjectNavigationReuseSidebar returns a localized message.
+func ProjectNavigationReuseSidebar() string { return In(i18n.Locale()).ProjectNavigationReuseSidebar() }
+
+// ProjectNavigationReuseSidebar returns a localized message.
+func (msgs Messages) ProjectNavigationReuseSidebar() string {
+	return Catalog.Format(msgs.locale, "projectNavigationReuseSidebar", nil)
 }
 
 // ProjectNavigationopened returns a localized message.

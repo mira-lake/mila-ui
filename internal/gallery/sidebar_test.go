@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSidebarGalleryConnectedInteractionSettles(t *testing.T) {
@@ -118,6 +120,103 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 	}
 }
 
+func TestSidebarIconTreeCatalogSearch(t *testing.T) {
+	for _, query := range []string{"Sidebar-09", "sidebar-icon-tree", "Connected Sidebar with Leading Icons", "带前置图标与树线的侧边栏"} {
+		entries := browserMatches(query, "")
+		if len(entries) != 1 || entries[0].Code != "Sidebar-09" || entries[0].ID != "sidebar-icon-tree" || sidebarBadge(entries[0]) != "09" {
+			t.Errorf("search %q did not identify Sidebar-09: %+v", query, entries)
+		}
+	}
+	s := New()
+	defer s.Close()
+	for _, locator := range []string{"Sidebar-09", "sidebar-icon-tree", "429"} {
+		s.RestoreBrowserLocation("#components/" + locator)
+		if s.BrowserLocation() != "#components/Sidebar-09" {
+			t.Errorf("locator %q opened %q", locator, s.BrowserLocation())
+		}
+	}
+}
+
+func TestSidebarIconTreeCatalogCardShowsCollapsedGroup(t *testing.T) {
+	entry, ok := LookupCatalogCode("Sidebar-09")
+	if !ok {
+		t.Fatal("Sidebar-09 not registered")
+	}
+	s := New()
+	defer s.Close()
+	previewHeight := catalogPreviewHeight(entry)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(s.Dark))
+		s.renderCatalogCard(c, entry, 300, previewHeight)
+	}, 340, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Resources")
+	if !ok || row.Offscreen || row.Expanded || row.Bounds.Y+row.Bounds.H > previewHeight {
+		t.Fatalf("catalog preview clips the collapsed group: row=%+v preview height=%g", row, previewHeight)
+	}
+	tt.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	if !s.sidebarExamples().Previews[sidebarIconTreeFormIndex].Nodes[1].Expanded {
+		t.Fatal("the collapsed group must be clickable in the catalog preview")
+	}
+}
+
+func TestSidebarIconTreeGeometry(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			t.Run(fmt.Sprintf("%v/%v", mode, direction), func(t *testing.T) {
+				d := newSidebarForm(sidebarIconTreeFormIndex)
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					renderSidebarForm(c, sidebarIconTreeFormIndex, &d, false)
+				}, 350, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.SetLocale("en")
+				tt.SetDirection(direction)
+				row := func(label string) ui.AccessInfo {
+					t.Helper()
+					item, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+					if !ok || item.Offscreen || item.Bounds.H != 34 {
+						t.Fatalf("%s should be a visible 34-DIP row: %+v", label, item)
+					}
+					return item
+				}
+				group, first, second, next := row("Components"), row("Buttons"), row("Text fields"), row("Resources")
+				if first.Bounds.Y-(group.Bounds.Y+group.Bounds.H) != 6 || second.Bounds.Y-first.Bounds.Y != 34 || next.Bounds.Y-(second.Bounds.Y+second.Bounds.H) != 12 {
+					t.Fatalf("incorrect child or group spacing: %+v %+v %+v %+v", group.Bounds, first.Bounds, second.Bounds, next.Bounds)
+				}
+				xAt := func(inset int) int {
+					if direction == ui.RightToLeft {
+						return int(group.Bounds.X+group.Bounds.W) - inset
+					}
+					return int(group.Bounds.X) + inset
+				}
+				img, y := tt.Image(), int(first.Bounds.Y+4)
+				bg := img.RGBAAt(xAt(2), y)
+				if img.RGBAAt(xAt(8), y) == bg || img.RGBAAt(xAt(14), y) != bg {
+					t.Fatal("tree trunk must follow the parent icon center")
+				}
+				if d.Nodes[0].Icon != icons.FolderOpen() || d.Nodes[1].Icon != icons.Folder() || d.Nodes[0].Children[0].Icon == nil || d.Nodes[0].Children[1].Icon == nil {
+					t.Fatal("parent and child icons do not reflect the fixture")
+				}
+				tt.ClickAt(second.Bounds.X+second.Bounds.W/2, second.Bounds.Y+second.Bounds.H/2)
+				tt.ClickAt(group.Bounds.X+group.Bounds.W/2, group.Bounds.Y+group.Bounds.H/2)
+				if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons"); ok || d.Nodes[0].Icon != icons.Folder() || d.Selected != "fields" || row("Resources").Bounds.Y-(group.Bounds.Y+group.Bounds.H) != 6 {
+					t.Fatal("folding must remove children, keep selection, and close the folder")
+				}
+				key := ui.KeyRight
+				if direction == ui.RightToLeft {
+					key = ui.KeyLeft
+				}
+				tt.Key(0, key)
+				if !row("Text fields").Selected || d.Nodes[0].Icon != icons.FolderOpen() {
+					t.Fatal("keyboard reopening lost the selected child or folder icon")
+				}
+			})
+		}
+	}
+}
+
 func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 	for index := range sidebarFormIDs {
 		d := newSidebarForm(index)
@@ -128,6 +227,13 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 			}
 			if index >= 6 && !strings.Contains(code, "TreeGuides: true") {
 				t.Fatal("connected sidebar usage omitted its public guide option")
+			}
+			if index == sidebarIconTreeFormIndex {
+				for _, want := range []string{"GuideRowHeight: 34", "HideDisclosure: true", "row.Margin(6, 0, 0, 0)", "icons.FolderOpen()", "Icon: icons.TextCursorInput()"} {
+					if !strings.Contains(code, want) {
+						t.Errorf("Sidebar-09 usage missing %q", want)
+					}
+				}
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
@@ -155,7 +261,7 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 }
 
 func TestSidebarUnifiedEvidence(t *testing.T) {
-	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "Sidebar-07", "Sidebar-08", "ProjectNavigation-01"} {
+	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "Sidebar-07", "Sidebar-08", "Sidebar-09", "ProjectNavigation-01"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + code)
