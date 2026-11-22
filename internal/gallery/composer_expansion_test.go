@@ -28,6 +28,77 @@ func openComposerConversation(t *testing.T, w, h int, mode theme.AppearanceMode)
 	return s, tt
 }
 
+func toggleConversationComposer(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	clickOriginalSize(t, tt, label)
+	tt.Advance(theme.DurationFast + time.Second/60)
+}
+
+func TestComposerConversationSeededHistoryAndMotion(t *testing.T) {
+	for _, size := range []struct{ w, h int }{{1280, 900}, {390, 540}} {
+		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
+			s, tt := openComposerConversation(t, size.w, size.h, theme.AppearanceDark)
+			d := &s.Composers.ConversationForm
+			const latest = "Watch p95 on the next run."
+			last := originalSizeBounds(t, tt, latest)
+			if d.transcriptScroll.MaxY < 150 || last.H <= 0 || d.transcriptScroll.Y != d.transcriptScroll.MaxY {
+				t.Fatalf("the seeded conversation must open with prior messages and show the latest reply, scroll %v/%v, latest %+v",
+					d.transcriptScroll.Y, d.transcriptScroll.MaxY, last)
+			}
+
+			tt.Scroll(float32(size.w)/2, 154, 0, -240)
+			offset := d.transcriptScroll.Y
+			if offset >= d.transcriptScroll.MaxY {
+				t.Fatal("could not scroll into seeded history")
+			}
+			clickOriginalSize(t, tt, conversationDraftLabel)
+			compact := originalSizeBounds(t, tt, conversationDraftLabel)
+			viewport := originalSizeBounds(t, tt, "Investigating a latency spike")
+			clickOriginalSize(t, tt, "Expand composer")
+			if got := originalSizeBounds(t, tt, conversationDraftLabel); got != compact {
+				t.Fatalf("expand skipped its starting geometry: %+v to %+v", compact, got)
+			}
+			tt.Advance(theme.DurationFast / 2)
+			middle := originalSizeBounds(t, tt, conversationDraftLabel)
+			if !tt.Focused(conversationDraftLabel) {
+				t.Fatal("expansion moved focus away from the draft")
+			}
+			tt.Type("typed while expanding")
+			tt.Advance(theme.DurationFast)
+			expanded := originalSizeBounds(t, tt, conversationDraftLabel)
+			if !(compact.H < middle.H && middle.H < expanded.H) ||
+				math.Abs(float64(middle.Y+middle.H-compact.Y-compact.H)) > 0.5 {
+				t.Fatalf("expansion did not interpolate upward: compact %+v, middle %+v, expanded %+v", compact, middle, expanded)
+			}
+			clickOriginalSize(t, tt, "Collapse composer")
+			tt.Advance(theme.DurationFast / 2)
+			shrinking := originalSizeBounds(t, tt, conversationDraftLabel)
+			if !(compact.H < shrinking.H && shrinking.H < expanded.H) {
+				t.Fatalf("collapse did not show an intermediate height: %+v", shrinking)
+			}
+			tt.Advance(theme.DurationFast)
+			if got := originalSizeBounds(t, tt, conversationDraftLabel); got != compact ||
+				d.transcriptScroll.Y != offset || d.toolbar.Composer.Text != "typed while expanding" {
+				t.Fatalf("motion moved the reading offset or draft: editor %+v, scroll %v, text %q",
+					got, d.transcriptScroll.Y, d.toolbar.Composer.Text)
+			}
+			if got := originalSizeBounds(t, tt, "Investigating a latency spike"); got != viewport {
+				t.Fatalf("motion changed the viewport: %+v to %+v", viewport, got)
+			}
+			clickOriginalSize(t, tt, "Return to latest")
+			if last := originalSizeBounds(t, tt, latest); last.H <= 0 || d.transcriptScroll.Y != d.transcriptScroll.MaxY {
+				t.Fatalf("return to latest did not reveal the seeded reply: %+v", last)
+			}
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			clickOriginalSize(t, tt, "Expand composer")
+			if got := originalSizeBounds(t, tt, conversationDraftLabel); got != expanded {
+				t.Fatalf("reduced motion did not jump to the expanded layout: %+v, want %+v", got, expanded)
+			}
+			t.Logf("editor heights %v → %v → %v DIP, collapse midway %v DIP", compact.H, middle.H, expanded.H, shrinking.H)
+		})
+	}
+}
+
 func TestComposerConversationExpandedDraft(t *testing.T) {
 	for _, size := range []struct{ w, h int }{{1280, 900}, {390, 360}} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
@@ -44,7 +115,7 @@ func TestComposerConversationExpandedDraft(t *testing.T) {
 			tt.Type(draft)
 			viewport := originalSizeBounds(t, tt, galleryText("en", "composerOriginalSizeTopic"))
 			compact := originalSizeBounds(t, tt, field)
-			clickOriginalSize(t, tt, "Expand composer")
+			toggleConversationComposer(t, tt, "Expand composer")
 			expanded := originalSizeBounds(t, tt, field)
 			t.Logf("compact editor %+v, expanded %+v, viewport %+v → %+v", compact, expanded, viewport,
 				originalSizeBounds(t, tt, galleryText("en", "composerOriginalSizeTopic")))
@@ -86,7 +157,7 @@ func TestComposerConversationExpandedDraft(t *testing.T) {
 				t.Fatal("native text commit did not reach the expanded draft")
 			}
 			tt.Key(ui.Shift, ui.KeyLeft)
-			clickOriginalSize(t, tt, "Collapse composer")
+			toggleConversationComposer(t, tt, "Collapse composer")
 			tt.SetClipboard("")
 			tt.Command("copy")
 			if tt.Clipboard() != "好" || !tt.Focused(field) {
@@ -96,7 +167,7 @@ func TestComposerConversationExpandedDraft(t *testing.T) {
 			if strings.HasSuffix(state.Text, "你好") {
 				t.Fatal("collapse lost the editor undo history")
 			}
-			clickOriginalSize(t, tt, "Expand composer")
+			toggleConversationComposer(t, tt, "Expand composer")
 			if size.w == 1280 {
 				tt.SetSize(390, 360)
 				tt.Type(" resized")
@@ -149,7 +220,7 @@ func TestComposerConversationExpansionKeepsReadingPosition(t *testing.T) {
 		t.Fatal("failed to create draft attachment")
 	}
 	tt.Frame()
-	clickOriginalSize(t, tt, "Expand composer")
+	toggleConversationComposer(t, tt, "Expand composer")
 	d.messages = append(d.messages, composerConversationMessage{text: "New reply while reading"})
 	tt.Frame()
 	if got := originalSizeBounds(t, tt, reading.text); got != reading.box || d.transcriptScroll.Y != at {
@@ -206,7 +277,7 @@ func TestComposerConversationExpansionKeepsReadingPosition(t *testing.T) {
 	d.transcriptScroll.Y = d.transcriptScroll.MaxY - 64
 	tt.Frame()
 	at = d.transcriptScroll.Y
-	clickOriginalSize(t, tt, "Collapse composer")
+	toggleConversationComposer(t, tt, "Collapse composer")
 	if d.transcriptScroll.Y != at {
 		t.Fatalf("collapse clamped the active near-tail reader from %v to %v", at, d.transcriptScroll.Y)
 	}
@@ -309,27 +380,27 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 				}
 			}
 			check(false, false, false)
-			clickOriginalSize(t, tt, "Expand composer")
+			toggleConversationComposer(t, tt, "Expand composer")
 			check(false, false, false)
 			clickOriginalSize(t, tt, conversationDraftLabel)
 			tt.Type("MMMMMMMM")
 			check(true, false, true)
-			clickOriginalSize(t, tt, "Collapse composer")
+			toggleConversationComposer(t, tt, "Collapse composer")
 			check(true, false, true)
 			tt.Key(ui.Shift, ui.KeyTab)
 			check(true, true, true)
-			clickOriginalSize(t, tt, "Expand composer")
+			toggleConversationComposer(t, tt, "Expand composer")
 			check(true, true, true)
 			tt.ClickAt(20, 200)
 			check(false, true, true)
-			clickOriginalSize(t, tt, "Collapse composer")
+			toggleConversationComposer(t, tt, "Collapse composer")
 			check(false, true, true)
 			for i := range 20 {
 				d.messages = append(d.messages, composerConversationMessage{text: fmt.Sprintf("%02d %s", i, strings.Repeat("Transcript content. ", 35))})
 			}
 			tt.Frame()
 			tt.Scroll(955, 180, 0, -640)
-			clickOriginalSize(t, tt, "Expand composer")
+			toggleConversationComposer(t, tt, "Expand composer")
 			tt.Move(20, 240)
 			r := originalSizeBounds(t, tt, conversationDraftLabel)
 			img := tt.Image()

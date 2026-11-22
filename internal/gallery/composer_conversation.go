@@ -31,6 +31,18 @@ type composerConversationMessage struct {
 	attachments []string
 }
 
+var conversationExchanges = [...]struct{ request, response string }{
+	{"composerOriginalSizeRequest", "composerConversationResponse"},
+	{"composerConversationHistory1Request", "composerConversationHistory1Response"},
+	{"composerConversationHistory2Request", "composerConversationHistory2Response"},
+	{"composerConversationHistory3Request", "composerConversationHistory3Response"},
+	{"composerConversationHistory4Request", "composerConversationHistory4Response"},
+	{"composerConversationHistory5Request", "composerConversationHistory5Response"},
+	{"composerConversationHistory6Request", "composerConversationHistory6Response"},
+	{"composerConversationHistory7Request", "composerConversationHistory7Response"},
+	{"composerConversationHistory8Request", "composerConversationHistory8Response"},
+}
+
 type composerConversationDemo struct {
 	toolbar     composerToolbarDemo
 	preferences composerInputPreferences
@@ -404,12 +416,14 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 		ui.Column(c).FillWidth().MaxWidth(composerAttachmentsWidth).MinWidth(0).Gap(16).Children(func() {
 			ui.Text(c, galleryText(locale, "composerOriginalSizeTopic")).Role(ui.RoleHeading).
 				FontSize(theme.FontSection).FontWeight(600)
-			c.Key("request")
-			speechbubble.Bubble(c, speechbubble.Options{Text: galleryText(locale, "composerOriginalSizeRequest")})
-			c.Key("response")
-			speechbubble.Bubble(c, speechbubble.Options{
-				Text: galleryText(locale, "composerConversationResponse"), Alignment: speechbubble.Start, Unframed: true,
-			})
+			for _, exchange := range conversationExchanges {
+				c.Key(exchange.request)
+				speechbubble.Bubble(c, speechbubble.Options{Text: galleryText(locale, exchange.request)})
+				c.Key(exchange.response)
+				speechbubble.Bubble(c, speechbubble.Options{
+					Text: galleryText(locale, exchange.response), Alignment: speechbubble.Start, Unframed: true,
+				})
+			}
 			for i, msg := range d.messages {
 				c.Key(fmt.Sprintf("message-%d", i))
 				opts := speechbubble.Options{Text: msg.text, AttachmentCount: len(msg.attachments)}

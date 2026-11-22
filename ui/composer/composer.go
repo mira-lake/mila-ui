@@ -270,8 +270,21 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				renderAttachmentErrorRow(c, state, files, o)
 
 				c.Key("editor-region")
-				region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6)
+				region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start)
+				target := float32(0)
 				if expanded {
+					target = 1
+				}
+				extent := target
+				switch {
+				case reduced || o.DisableExpand:
+					region.Jump("composer-expansion", target)
+				default:
+					extent = region.AnimateTo("composer-expansion", target, ui.Animation{
+						Duration: theme.DurationFast, Ease: ui.EaseInOut,
+					})
+				}
+				if extent == 1 {
 					region.Height(expandedHeight)
 				}
 				if bounded {
@@ -281,7 +294,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					c.Key("editor-wrap")
 					editorWrap := ui.Column(c).Grow(1).MinWidth(0).Padding(3, 0, 0, 0).
 						Background(tok.Surface.Inset).Radius(theme.RadiusSmall)
-					if expanded || bounded {
+					if extent > 0 || bounded {
 						editorWrap.AlignSelf(ui.Stretch)
 					}
 					editorWrap.Children(func() {
@@ -294,7 +307,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							Disabled:    o.Disabled,
 							ReadOnly:    o.ReadOnly,
 							Borderless:  true,
-							FillHeight:  expanded || bounded,
+							FillHeight:  extent > 0 || bounded,
 						}).Bind(&state.editorHandle).TrackLines(&state.editorLines).
 							TextColor(tok.Text.Primary).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface)
 
@@ -372,6 +385,18 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						}
 					})
 
+					if extent > 0 && extent < 1 {
+						// A zero-width child contributes a preferred height to
+						// the row. The native compact editor keeps its natural
+						// height and the host's budget can still shrink the row.
+						height := expandedHeight
+						if h := root.LayoutBounds().H; bounded && h > 0 {
+							chrome := h - region.LayoutBounds().H
+							height = min(height, max(0, o.MaxHeight-chrome))
+						}
+						c.Key("expansion-height")
+						ui.Box(c).Width(0).Height(height * extent).PassThrough().AccessHidden(true)
+					}
 					if !o.DisableExpand {
 						renderExpandButton(c, state, o, reduced)
 					}
@@ -438,7 +463,7 @@ func renderExpandButton(c *ui.Context, state *State, o Options, reduced bool) {
 		IconOnly:     true,
 		Disabled:     o.Disabled,
 		ReduceMotion: reduced,
-	}).Tooltip(tip).KeepFocus()
+	}).MarginStart(6).Tooltip(tip).KeepFocus()
 	tok := composerTokens(c, o.Appearance)
 	oledControl(tok, b, false, false)
 	if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {

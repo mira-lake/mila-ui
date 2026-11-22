@@ -15628,6 +15628,166 @@ func (msgs Messages) ComposerConversationCompleted() string {
 	return Catalog.Format(msgs.locale, "composerConversationCompleted", nil)
 }
 
+// ComposerConversationHistory1Request returns a localized message.
+func ComposerConversationHistory1Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory1Request()
+}
+
+// ComposerConversationHistory1Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory1Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory1Request", nil)
+}
+
+// ComposerConversationHistory1Response returns a localized message.
+func ComposerConversationHistory1Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory1Response()
+}
+
+// ComposerConversationHistory1Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory1Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory1Response", nil)
+}
+
+// ComposerConversationHistory2Request returns a localized message.
+func ComposerConversationHistory2Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory2Request()
+}
+
+// ComposerConversationHistory2Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory2Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory2Request", nil)
+}
+
+// ComposerConversationHistory2Response returns a localized message.
+func ComposerConversationHistory2Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory2Response()
+}
+
+// ComposerConversationHistory2Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory2Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory2Response", nil)
+}
+
+// ComposerConversationHistory3Request returns a localized message.
+func ComposerConversationHistory3Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory3Request()
+}
+
+// ComposerConversationHistory3Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory3Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory3Request", nil)
+}
+
+// ComposerConversationHistory3Response returns a localized message.
+func ComposerConversationHistory3Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory3Response()
+}
+
+// ComposerConversationHistory3Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory3Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory3Response", nil)
+}
+
+// ComposerConversationHistory4Request returns a localized message.
+func ComposerConversationHistory4Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory4Request()
+}
+
+// ComposerConversationHistory4Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory4Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory4Request", nil)
+}
+
+// ComposerConversationHistory4Response returns a localized message.
+func ComposerConversationHistory4Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory4Response()
+}
+
+// ComposerConversationHistory4Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory4Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory4Response", nil)
+}
+
+// ComposerConversationHistory5Request returns a localized message.
+func ComposerConversationHistory5Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory5Request()
+}
+
+// ComposerConversationHistory5Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory5Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory5Request", nil)
+}
+
+// ComposerConversationHistory5Response returns a localized message.
+func ComposerConversationHistory5Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory5Response()
+}
+
+// ComposerConversationHistory5Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory5Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory5Response", nil)
+}
+
+// ComposerConversationHistory6Request returns a localized message.
+func ComposerConversationHistory6Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory6Request()
+}
+
+// ComposerConversationHistory6Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory6Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory6Request", nil)
+}
+
+// ComposerConversationHistory6Response returns a localized message.
+func ComposerConversationHistory6Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory6Response()
+}
+
+// ComposerConversationHistory6Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory6Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory6Response", nil)
+}
+
+// ComposerConversationHistory7Request returns a localized message.
+func ComposerConversationHistory7Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory7Request()
+}
+
+// ComposerConversationHistory7Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory7Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory7Request", nil)
+}
+
+// ComposerConversationHistory7Response returns a localized message.
+func ComposerConversationHistory7Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory7Response()
+}
+
+// ComposerConversationHistory7Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory7Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory7Response", nil)
+}
+
+// ComposerConversationHistory8Request returns a localized message.
+func ComposerConversationHistory8Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory8Request()
+}
+
+// ComposerConversationHistory8Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory8Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory8Request", nil)
+}
+
+// ComposerConversationHistory8Response returns a localized message.
+func ComposerConversationHistory8Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory8Response()
+}
+
+// ComposerConversationHistory8Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory8Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory8Response", nil)
+}
+
 // ComposerConversationResponse returns a localized message.
 func ComposerConversationResponse() string { return In(i18n.Locale()).ComposerConversationResponse() }
 
