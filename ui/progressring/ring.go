@@ -26,6 +26,8 @@ const defaultMaxSegments = 8
 const (
 	segmentDuration = 180 * time.Millisecond
 	arcDuration     = 200 * time.Millisecond
+	breathPeriod    = 2200 * time.Millisecond
+	breathDepth     = .46
 	activeLevel     = .42
 )
 
@@ -61,10 +63,12 @@ type ringState struct {
 
 type segmentKey int
 
-// Ring renders a compact progress ring with smooth value transitions and no
-// idle frame scheduling. Segments light clockwise starting from twelve o'clock.
-// MaxSegments defaults to 8, or 6 below 22 DIP. The ring switches to a
-// continuous arc when the count or stroke leaves too little space for gaps.
+// Ring renders a compact monochrome progress ring with smooth value
+// transitions. In-progress arcs breathe gently only while visible; completed,
+// empty, offscreen and reduced-motion rings schedule no idle frames. Segments
+// light clockwise starting from twelve o'clock. MaxSegments defaults to 8, or 6
+// below 22 DIP. The ring switches to a continuous arc when the count or stroke
+// leaves too little space for gaps.
 func Ring(c *ui.Context, o Options) ui.Element {
 	diameter := o.Size
 	if diameter <= 0 || math.IsNaN(float64(diameter)) || math.IsInf(float64(diameter), 0) {
@@ -161,18 +165,33 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	}
 	state.lastDone, state.lastEnd = doneTarget, endTarget
 
-	arcColor := func(level float32) ui.Color {
-		if level <= activeLevel {
-			return track.Mix(active, level/activeLevel)
-		}
-		return active.Mix(complete, (level-activeLevel)/(1-activeLevel))
-	}
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		side := min(r.W, r.H)
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		radius := (side - stroke) / 2
 		if radius <= 0 {
 			return
+		}
+
+		activePaint := active
+		if !reduced && inProgress > 0 {
+			clip := p.Visible()
+			// Schedule paint-only breathing only while the ring intersects the visible clip.
+			if clip.W > 0 && clip.H > 0 &&
+				r.X < clip.X+clip.W && r.X+r.W > clip.X &&
+				r.Y < clip.Y+clip.H && r.Y+r.H > clip.Y {
+				phase := float64(p.Now().UnixNano()%int64(breathPeriod)) / float64(breathPeriod)
+				wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
+				activePaint = active.Mix(track, breathDepth*wave)
+				p.AnimationFrameRate(30)
+			}
+		}
+
+		arcColor := func(level float32) ui.Color {
+			if level <= activeLevel {
+				return track.Mix(activePaint, level/activeLevel)
+			}
+			return activePaint.Mix(complete, (level-activeLevel)/(1-activeLevel))
 		}
 
 		if gap > 0 {
@@ -199,7 +218,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 		doneAngle := start + 2*math.Pi*float64(doneFrac)
 		if endFrac > doneFrac {
 			endAngle := start + 2*math.Pi*float64(endFrac)
-			paintArc(p, cx, cy, radius, stroke, doneAngle, endAngle, active)
+			paintArc(p, cx, cy, radius, stroke, doneAngle, endAngle, activePaint)
 		}
 		if doneFrac == 1 {
 			p.Stroke(circle, complete, side/2, stroke)

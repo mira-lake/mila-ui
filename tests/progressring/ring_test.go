@@ -111,8 +111,8 @@ func TestProgressRingDiscreteAndContinuousModes(t *testing.T) {
 				Size: progressring.Large,
 			})
 		}, 60, 60)
-		if tt.FramePending() {
-			t.Fatal("initial mount started an unrequested animation")
+		if want := active > 0; tt.FramePending() != want {
+			t.Fatalf("active=%d: initial mount FramePending=%v, want %v", active, tt.FramePending(), want)
 		}
 		return bytes.Clone(tt.Image().Pix)
 	}
@@ -151,7 +151,7 @@ func TestProgressRingTransitionsAndReducedMotion(t *testing.T) {
 			builds++
 			c.SetTheme(theme.Theme(true))
 			progressring.Ring(c, progressring.Options{
-				Total: 5, Completed: done, InProgress: 1,
+				Total: 5, Completed: done, InProgress: 0,
 				Size: progressring.Large, Center: "2", ReduceMotion: reduced,
 			})
 		}, 80, 80)
@@ -441,5 +441,64 @@ func TestProgressRingSemanticArcsAcrossAppearances(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestProgressRingActiveBreathingAndSettling(t *testing.T) {
+	inProgress := 1
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(true))
+		progressring.Ring(c, progressring.Options{
+			Total: 5, Completed: 2, InProgress: inProgress,
+			Size: progressring.Large, Center: "2",
+		})
+	}, 80, 80)
+	if !tt.FramePending() {
+		t.Fatal("in-progress ring did not schedule paint-only breathing")
+	}
+	initialBuilds := builds
+	before := bytes.Clone(tt.Image().Pix)
+	tt.Advance(550 * time.Millisecond)
+	if bytes.Equal(before, tt.Image().Pix) {
+		tt.Advance(550 * time.Millisecond)
+	}
+	if builds != initialBuilds {
+		t.Fatalf("breathing rebuilt the view: builds %d -> %d", initialBuilds, builds)
+	}
+	if bytes.Equal(before, tt.Image().Pix) {
+		t.Fatal("in-progress ring pixels stayed static during breathing")
+	}
+
+	inProgress = 0
+	tt.Frame()
+	tt.Advance(350 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("ring kept animating after in-progress items finished")
+	}
+
+	for _, system := range []bool{false, true} {
+		reduced := ui.NewTesterWith(func(c *ui.Context) {
+			progressring.Ring(c, progressring.Options{
+				Total: 5, Completed: 2, InProgress: 1, ReduceMotion: !system,
+			})
+		}, 80, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: system}})
+		still := bytes.Clone(reduced.Image().Pix)
+		reduced.Advance(time.Second)
+		if !bytes.Equal(still, reduced.Image().Pix) || reduced.FramePending() {
+			t.Fatalf("system=%v: reduced motion did not suppress breathing", system)
+		}
+	}
+
+	offscreen := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Size(60, 40).Children(func() {
+			ui.Box(c).Height(200).Shrink(0)
+			progressring.Ring(c, progressring.Options{Total: 5, Completed: 2, InProgress: 1})
+		})
+	}, 60, 40)
+	offscreen.Advance(time.Second)
+	if offscreen.FramePending() {
+		t.Fatal("offscreen in-progress ring kept scheduling frames")
 	}
 }

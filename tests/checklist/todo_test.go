@@ -215,7 +215,11 @@ func TestTodoPopoverDisabledUnmountAndSeparateOwners(t *testing.T) {
 func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 	state := checklist.TodoState{Open: true}
 	items := []checklist.TodoItem{{ID: "task", Title: "Task", Status: checklist.TodoCompleted}}
-	tt := ui.NewTester(func(c *ui.Context) { checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items}) }, 420, 500)
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items})
+	}, 420, 500)
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("settled completed list continuously schedules frames")
@@ -224,9 +228,19 @@ func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 	tt.Frame()
 	state.Open = false
 	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	// Closed popup unmounts row spinners while the visible trigger ring keeps
+	// paint-only breathing with zero extra view builds until completion.
+	closedBuilds := builds
+	tt.Advance(time.Second)
+	if builds != closedBuilds {
+		t.Fatalf("closed popup triggered extra builds: %d -> %d", closedBuilds, builds)
+	}
+	items[0].Status = checklist.TodoCompleted
+	tt.Frame()
 	tt.Advance(time.Second)
 	if tt.FramePending() {
-		t.Fatal("closed popup retained its running animation")
+		t.Fatal("completed closed trigger did not settle to idle")
 	}
 }
 
@@ -305,8 +319,8 @@ func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("nonempty TodoPopover trigger did not settle")
+	if !tt.FramePending() {
+		t.Fatal("in-progress TodoPopover trigger ring did not breathe")
 	}
 	if !tt.HasText("1 / 5") || bytes.Equal(emptyImg, tt.Image().Pix) {
 		t.Fatal("trigger did not switch from empty icon to segmented ProgressRing and ratio")
@@ -317,8 +331,8 @@ func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 	items[2].Status = checklist.TodoInProgress
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("updated trigger ring did not settle")
+	if !tt.FramePending() {
+		t.Fatal("updated in-progress trigger ring did not breathe")
 	}
 	if !tt.HasText("2 / 5") || bytes.Equal(oneDoneTrigger, tt.Image().Pix) {
 		t.Fatal("trigger ring did not reflect progress update")

@@ -829,19 +829,19 @@ func buildProgressTokens(mode AppearanceMode, highContrast bool) ProgressTokens 
 	switch mode {
 	case AppearanceBlack:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#515151"), Active: ui.Hex("#abd0f8"), Complete: ui.Hex("#a7edbb")}
+			return ProgressTokens{Track: ui.Hex("#515151"), Active: ui.Hex("#c7c7c7"), Complete: ui.Hex("#f2f2f2")}
 		}
-		return ProgressTokens{Track: ui.Hex("#343434"), Active: ui.Hex("#88b9f0"), Complete: ui.Hex("#7bd99a")}
+		return ProgressTokens{Track: ui.Hex("#343434"), Active: ui.Hex("#9c9c9c"), Complete: ui.Hex("#d9d9d9")}
 	case AppearanceDark:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#605e56"), Active: ui.Hex("#a3caf5"), Complete: ui.Hex("#a4e2b7")}
+			return ProgressTokens{Track: ui.Hex("#605e56"), Active: ui.Hex("#cfccc4"), Complete: ui.Hex("#f2f0ea")}
 		}
-		return ProgressTokens{Track: ui.Hex("#41413b"), Active: ui.Hex("#76ace6"), Complete: ui.Hex("#79c397")}
+		return ProgressTokens{Track: ui.Hex("#41413b"), Active: ui.Hex("#a3a098"), Complete: ui.Hex("#d4d1c9")}
 	default:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#aaa499"), Active: ui.Hex("#174678"), Complete: ui.Hex("#205237")}
+			return ProgressTokens{Track: ui.Hex("#aaa499"), Active: ui.Hex("#3d3b36"), Complete: ui.Hex("#1c1b18")}
 		}
-		return ProgressTokens{Track: ui.Hex("#d5d1c7"), Active: ui.Hex("#2867a8"), Complete: ui.Hex("#367653")}
+		return ProgressTokens{Track: ui.Hex("#d5d1c7"), Active: ui.Hex("#57544d"), Complete: ui.Hex("#33322e")}
 	}
 }
 

@@ -2,6 +2,7 @@ package checklist
 
 import (
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -233,21 +234,40 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 	row.Gap(min(4, max(0, width)/float32(len(o.Items))*.18))
 	tok := theme.TokensFor(c.Theme())
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	const breathPeriod = 2200 * time.Millisecond
 	return row.Children(func() {
 		for _, item := range o.Items {
 			c.Key(item.ID)
 			segment := ui.Box(c).Width(0).Grow(1).MinWidth(0).Height(2).Radius(1)
-			color := tok.Border.Hairline
+			color := tok.Progress.Track
 			switch item.Status {
 			case TodoCompleted:
-				color = tok.Text.Secondary
+				color = tok.Progress.Complete
 			case TodoInProgress:
-				color = tok.Border.Strong
+				color = tok.Progress.Active
 			}
 			if !reduced {
 				color = segment.AnimateColor("item-status", color, ui.Animation{Duration: 180 * time.Millisecond})
 			}
-			segment.Background(color)
+			if item.Status == TodoInProgress && !reduced {
+				track := tok.Progress.Track
+				base := color
+				segment.Draw(func(p *ui.Painter, r ui.Rect) {
+					paint := base
+					clip := p.Visible()
+					if clip.W > 0 && clip.H > 0 &&
+						r.X < clip.X+clip.W && r.X+r.W > clip.X &&
+						r.Y < clip.Y+clip.H && r.Y+r.H > clip.Y {
+						phase := float64(p.Now().UnixNano()%int64(breathPeriod)) / float64(breathPeriod)
+						wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
+						paint = base.Mix(track, .46*wave)
+						p.AnimationFrameRate(30)
+					}
+					p.Fill(r, paint, 1)
+				})
+			} else {
+				segment.Background(color)
+			}
 		}
 	})
 }
