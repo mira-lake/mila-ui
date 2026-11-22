@@ -17,13 +17,20 @@ type Gesture struct {
 func (g *Gesture) cancel() { g.start = time.Time{} }
 
 func Fill(b ui.Element, start time.Time, duration time.Duration, radius float32, color ui.Color) {
-	FillWithEdge(b, start, duration, radius, color, ui.Color{})
+	FillWithDualEdge(b, start, duration, radius, color, ui.Color{}, ui.Color{})
 }
 
 // FillWithEdge paints a left-to-right full-height hold fill clipped to radius.
 // When edge is non-transparent, a crisp leading edge marks the advancing front
 // while progress is strictly between 0 and 1.
 func FillWithEdge(b ui.Element, start time.Time, duration time.Duration, radius float32, color, edge ui.Color) {
+	FillWithDualEdge(b, start, duration, radius, color, edge, ui.Color{})
+}
+
+// FillWithDualEdge extends FillWithEdge with an optional contrasting backing
+// stripe (edgeBack) paired beside edge so the advancing progress mark stays
+// >= 3:1 visible over arbitrary unknown backdrops behind translucent panels.
+func FillWithDualEdge(b ui.Element, start time.Time, duration time.Duration, radius float32, color, edge, edgeBack ui.Color) {
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
 		fraction := min(max(float32(p.Now().Sub(start))/float32(duration), 0), 1)
 		p.Clip(bounds, radius, func() {
@@ -35,7 +42,17 @@ func FillWithEdge(b ui.Element, start time.Time, duration time.Duration, radius 
 			if edge.A > 0 && fill.W > 0 && fraction < 1 {
 				const edgeWidth = float32(2)
 				w := min(edgeWidth, fill.W)
-				p.Fill(ui.Rect{X: fill.X + fill.W - w, Y: bounds.Y, W: w, H: bounds.H}, edge, 0)
+				edgeX := fill.X + fill.W - w
+				if edgeBack.A > 0 {
+					if edgeX > fill.X {
+						bw := min(edgeWidth, edgeX-fill.X)
+						p.Fill(ui.Rect{X: edgeX - bw, Y: bounds.Y, W: bw, H: bounds.H}, edgeBack, 0)
+					} else if right := bounds.X + bounds.W - (edgeX + w); right > 0 {
+						bw := min(edgeWidth, right)
+						p.Fill(ui.Rect{X: edgeX + w, Y: bounds.Y, W: bw, H: bounds.H}, edgeBack, 0)
+					}
+				}
+				p.Fill(ui.Rect{X: edgeX, Y: bounds.Y, W: w, H: bounds.H}, edge, 0)
 			}
 		})
 		if fraction < 1 {

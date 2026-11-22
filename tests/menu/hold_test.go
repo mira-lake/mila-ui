@@ -389,72 +389,269 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 }
 
 func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
-	for _, highContrast := range []bool{false, true} {
-		for _, pointer := range []bool{false, true} {
-			t.Run(fmt.Sprintf("light-half-opacity-black-backdrop/hc=%t/ptr=%t", highContrast, pointer), func(t *testing.T) {
-				a := theme.NewAppearance(theme.AppearanceOptions{
-					Mode:           theme.AppearanceLight,
-					HighContrast:   highContrast,
-					OverlayOpacity: .5,
-				})
-				highlight := menu.MenuHighlight{
-					Background: ui.Hex("#000000").Alpha(.22),
-					Text:       ui.Hex("#ffffff"),
-				}
-				var state menu.ActionMenuState
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
-					ui.Column(c).Fill().Background(ui.Hex("#000000")).Padding(16).Children(func() {
-						menu.ActionMenu(c, &state, menu.ActionMenuOptions{
-							ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
-							Actions: []menu.ActionItem{{
-								ID: "confirm", Label: "Hold to confirm",
-								Highlight: &highlight, HoldDuration: time.Second,
-								Invoke: func(string) { t.Fatal("hold confirmed early") },
-							}},
-						}, ui.Element{})
+	t.Run("light-22pct-black-white-text-on-black", func(t *testing.T) {
+		for _, highContrast := range []bool{false, true} {
+			for _, pointer := range []bool{false, true} {
+				t.Run(fmt.Sprintf("hc=%t/ptr=%t", highContrast, pointer), func(t *testing.T) {
+					a := theme.NewAppearance(theme.AppearanceOptions{
+						Mode:           theme.AppearanceLight,
+						HighContrast:   highContrast,
+						OverlayOpacity: .5,
 					})
-				}, 400, 220)
-				menuClick(t, tt, "Actions")
-				tt.Advance(time.Second)
-				r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
-				if pointer {
-					tt.Move(r.X+r.W-8, r.Y+r.H/2)
-					tt.Press(r.X+r.W-8, r.Y+r.H/2)
-				} else {
-					tt.Key(0, ui.KeyEnd)
-					tt.KeyDown(ui.KeySpace)
-				}
-				tt.Advance(300 * time.Millisecond)
-				img := tt.Image()
-				sampleAt := func(x, y int) ui.Color {
-					p := img.RGBAAt(x, y)
-					return ui.RGB(p.R, p.G, p.B)
-				}
-				topY := int(r.Y + 4)
-				unfilled := sampleAt(int(r.X+r.W-12), topY)
-				filled := sampleAt(int(r.X+r.W*.12), topY)
-				edge := sampleAt(int(r.X+r.W*.30-1), topY)
-				if ratio := theme.ContrastRatio(highlight.Text, filled); ratio < theme.ContrastNormalText {
-					t.Fatalf("translucent panel hold washed out label contrast to %.2f (%v on %v), want >= 4.5:1", ratio, highlight.Text, filled)
-				}
-				if filled != unfilled {
-					t.Fatalf("translucent panel with translucent highlight altered pixels under text: filled=%v unfilled=%v", filled, unfilled)
-				}
-				if edge == highlight.Text {
-					t.Fatalf("leading edge %v equals label ink %v", edge, highlight.Text)
-				}
-				if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
-					t.Fatalf("leading edge contrast vs translucent row = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
-				}
-				if pointer {
-					tt.Release(r.X+r.W-8, r.Y+r.H/2)
-				} else {
-					tt.KeyUp(ui.KeySpace)
-				}
-			})
+					highlight := menu.MenuHighlight{
+						Background: ui.Hex("#000000").Alpha(.22),
+						Text:       ui.Hex("#ffffff"),
+					}
+					var state menu.ActionMenuState
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(a.Theme)
+						ui.Column(c).Fill().Background(ui.Hex("#000000")).Padding(16).Children(func() {
+							menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+								ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+								Actions: []menu.ActionItem{{
+									ID: "confirm", Label: "Hold to confirm",
+									Highlight: &highlight, HoldDuration: time.Second,
+									Invoke: func(string) { t.Fatal("hold confirmed early") },
+								}},
+							}, ui.Element{})
+						})
+					}, 400, 220)
+					menuClick(t, tt, "Actions")
+					tt.Advance(time.Second)
+					r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+					if pointer {
+						tt.Move(r.X+r.W-8, r.Y+r.H/2)
+						tt.Press(r.X+r.W-8, r.Y+r.H/2)
+					} else {
+						tt.Key(0, ui.KeyEnd)
+						tt.KeyDown(ui.KeySpace)
+					}
+					tt.Advance(300 * time.Millisecond)
+					img := tt.Image()
+					sampleAt := func(x, y int) ui.Color {
+						p := img.RGBAAt(x, y)
+						return ui.RGB(p.R, p.G, p.B)
+					}
+					topY := int(r.Y + 4)
+					unfilled := sampleAt(int(r.X+r.W-12), topY)
+					filled := sampleAt(int(r.X+r.W*.12), topY)
+					edgeX := int(r.X + r.W*.30 - 1)
+					edge := sampleAt(edgeX, topY)
+					if ratio := theme.ContrastRatio(highlight.Text, filled); ratio < theme.ContrastNormalText {
+						t.Fatalf("translucent panel hold washed out label contrast to %.2f (%v on %v), want >= 4.5:1", ratio, highlight.Text, filled)
+					}
+					if filled != unfilled {
+						t.Fatalf("translucent panel with translucent highlight altered pixels under text: filled=%v unfilled=%v", filled, unfilled)
+					}
+					if edge == highlight.Text {
+						t.Fatalf("leading edge %v equals label ink %v", edge, highlight.Text)
+					}
+					if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
+						t.Fatalf("leading edge contrast vs translucent row = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
+					}
+					if pointer {
+						tt.Release(r.X+r.W-8, r.Y+r.H/2)
+					} else {
+						tt.KeyUp(ui.KeySpace)
+					}
+				})
+			}
 		}
-	}
+	})
+
+	t.Run("dark-3pct-primary-white-text-across-backdrops", func(t *testing.T) {
+		for _, backdrop := range []struct {
+			name  string
+			color ui.Color
+		}{
+			{name: "black", color: ui.Hex("#000000")},
+			{name: "midgray", color: ui.Hex("#808080")},
+			{name: "white", color: ui.Hex("#ffffff")},
+		} {
+			for _, highContrast := range []bool{false, true} {
+				for _, pointer := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s/hc=%t/ptr=%t", backdrop.name, highContrast, pointer), func(t *testing.T) {
+						a := theme.NewAppearance(theme.AppearanceOptions{
+							Mode:           theme.AppearanceDark,
+							HighContrast:   highContrast,
+							OverlayOpacity: .5,
+						})
+						tok := theme.TokensForAppearance(a)
+						highlight := menu.MenuHighlight{
+							Background: tok.Action.Primary.Alpha(.03),
+							Text:       ui.Hex("#ffffff"),
+						}
+						var state menu.ActionMenuState
+						tt := ui.NewTester(func(c *ui.Context) {
+							c.SetTheme(a.Theme)
+							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
+								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+									ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+									Actions: []menu.ActionItem{{
+										ID: "confirm", Label: "Hold to confirm",
+										Highlight: &highlight, HoldDuration: time.Second,
+										Invoke: func(string) { t.Fatal("hold confirmed early") },
+									}},
+								}, ui.Element{})
+							})
+						}, 400, 220)
+						menuClick(t, tt, "Actions")
+						tt.Advance(time.Second)
+						r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+						topY := int(r.Y + 4)
+						filledX := int(r.X + r.W*.12)
+						if pointer {
+							tt.Move(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.Key(0, ui.KeyEnd)
+						}
+						beforeP := tt.Image().RGBAAt(filledX, topY)
+						before := ui.RGB(beforeP.R, beforeP.G, beforeP.B)
+						if pointer {
+							tt.Press(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.KeyDown(ui.KeySpace)
+						}
+						tt.Advance(300 * time.Millisecond)
+						img := tt.Image()
+						sampleAt := func(x, y int) ui.Color {
+							p := img.RGBAAt(x, y)
+							return ui.RGB(p.R, p.G, p.B)
+						}
+						unfilled := sampleAt(int(r.X+r.W-12), topY)
+						filled := sampleAt(filledX, topY)
+						if filled != before {
+							t.Fatalf("translucent panel altered pixels under label: filled=%v before=%v", filled, before)
+						}
+						if backdrop.name != "white" {
+							if ratio := theme.ContrastRatio(highlight.Text, filled); ratio < theme.ContrastNormalText {
+								t.Fatalf("label contrast = %.2f (%v on %v), want >= 4.5:1", ratio, highlight.Text, filled)
+							}
+						}
+						// Verify the advancing progress mark (single or dual-tone stripe)
+						// achieves >= 3:1 against the actual rendered row pixels on every
+						// backdrop (including #808080) while keeping every stripe distinct
+						// from the white label ink.
+						edgeRightX := int(r.X + r.W*.30 - 1)
+						maxEdgeContrast := 1.0
+						for x := edgeRightX - 3; x <= edgeRightX; x++ {
+							px := sampleAt(x, topY)
+							if px == unfilled {
+								continue
+							}
+							if ratio := theme.ContrastRatio(highlight.Text, px); ratio < 1.30 {
+								t.Fatalf("edge stripe pixel %v at x=%d too close to white label (%.2f:1)", px, x, ratio)
+							}
+							if ratio := theme.ContrastRatio(px, unfilled); ratio > maxEdgeContrast {
+								maxEdgeContrast = ratio
+							}
+						}
+						if maxEdgeContrast < theme.ContrastNonText {
+							t.Fatalf("advancing edge peak contrast vs %s backdrop row (%v) = %.2f:1, want >= 3:1", backdrop.name, unfilled, maxEdgeContrast)
+						}
+						if pointer {
+							tt.Release(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.KeyUp(ui.KeySpace)
+						}
+					})
+				}
+			}
+		}
+	})
+
+	t.Run("light-40pct-black-bg-only-across-backdrops", func(t *testing.T) {
+		for _, backdrop := range []struct {
+			name  string
+			color ui.Color
+		}{
+			{name: "black", color: ui.Hex("#000000")},
+			{name: "midgray", color: ui.Hex("#808080")},
+			{name: "white", color: ui.Hex("#ffffff")},
+		} {
+			for _, highContrast := range []bool{false, true} {
+				for _, pointer := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s/hc=%t/ptr=%t", backdrop.name, highContrast, pointer), func(t *testing.T) {
+						a := theme.NewAppearance(theme.AppearanceOptions{
+							Mode:           theme.AppearanceLight,
+							HighContrast:   highContrast,
+							OverlayOpacity: .5,
+						})
+						highlight := menu.MenuHighlight{
+							Background: ui.Hex("#000000").Alpha(.40),
+						}
+						var state menu.ActionMenuState
+						tt := ui.NewTester(func(c *ui.Context) {
+							c.SetTheme(a.Theme)
+							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
+								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+									ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+									Actions: []menu.ActionItem{{
+										ID: "confirm", Label: "Hold to confirm",
+										Highlight: &highlight, HoldDuration: time.Second,
+										Invoke: func(string) { t.Fatal("hold confirmed early") },
+									}},
+								}, ui.Element{})
+							})
+						}, 400, 220)
+						menuClick(t, tt, "Actions")
+						tt.Advance(time.Second)
+						r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+						if pointer {
+							tt.Move(r.X+r.W-8, r.Y+r.H/2)
+							tt.Press(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.Key(0, ui.KeyEnd)
+							tt.KeyDown(ui.KeySpace)
+						}
+						tt.Advance(300 * time.Millisecond)
+						img := tt.Image()
+						sampleAt := func(x, y int) ui.Color {
+							p := img.RGBAAt(x, y)
+							return ui.RGB(p.R, p.G, p.B)
+						}
+						topY := int(r.Y + 4)
+						unfilled := sampleAt(int(r.X+r.W-12), topY)
+						filled := sampleAt(int(r.X+r.W*.12), topY)
+						edgeX := int(r.X + r.W*.30 - 1)
+						edge := sampleAt(edgeX, topY)
+						// Verify peak rendered glyph contrast on BOTH unfilled and filled sides
+						// meets AA (>= 4.5:1) regardless of backdrop behind the translucent panel.
+						peakContrast := func(x0, x1 int, bg ui.Color) float64 {
+							best := 1.0
+							for y := int(r.Y + r.H*.25); y < int(r.Y+r.H*.75); y++ {
+								for x := x0; x < x1; x++ {
+									if px := sampleAt(x, y); px != bg {
+										if c := theme.ContrastRatio(px, bg); c > best {
+											best = c
+										}
+									}
+								}
+							}
+							return best
+						}
+						if c := peakContrast(edgeX+4, int(r.X+r.W-12), unfilled); c < theme.ContrastNormalText {
+							t.Fatalf("auto-ink peak contrast on unfilled (%s backdrop, face %v) = %.2f:1, want >= 4.5:1", backdrop.name, unfilled, c)
+						}
+						if c := peakContrast(int(r.X+10), edgeX-4, filled); c < theme.ContrastNormalText {
+							t.Fatalf("auto-ink peak contrast on filled (%s backdrop, face %v) = %.2f:1, want >= 4.5:1", backdrop.name, filled, c)
+						}
+						if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
+						}
+						if ratio := theme.ContrastRatio(edge, filled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
+						}
+						if pointer {
+							tt.Release(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.KeyUp(ui.KeySpace)
+						}
+					})
+				}
+			}
+		}
+	})
 }
 
 func TestActionMenuHoldEdgeOverTranslucentLabel(t *testing.T) {

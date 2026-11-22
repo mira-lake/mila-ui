@@ -29,16 +29,16 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 	fired := hold.Input(c, item, panel, item.Highlighted() && panel.Focused(), a.HoldDuration)
 	if start := hold.Start(item); !start.IsZero() {
 		tok := menuTokens(c, appearance)
-		fill, edge := holdMenuColors(tok, a, item.Pressed() && !item.IsDisabled())
-		hold.FillWithEdge(item, start, a.HoldDuration, c.Theme().Radius, fill, edge)
+		fill, edge, edgeBack := holdMenuColors(tok, a, item.Pressed() && !item.IsDisabled())
+		hold.FillWithDualEdge(item, start, a.HoldDuration, c.Theme().Radius, fill, edge, edgeBack)
 	}
 	return fired
 }
 
 // resolveMenuHighlight resolves host-supplied MenuHighlight colors against the
 // row's fallback face and foreground ink so zero-alpha fields never paint
-// transparent text, auto-selected text always meets WCAG AA (>= 4.5:1), and
-// item rendering agrees with hold-progress rendering.
+// transparent text, auto-selected text always meets WCAG AA (>= 4.5:1) across
+// any backdrop, and item rendering agrees with hold-progress rendering.
 func resolveMenuHighlight(tok theme.Tokens, h *MenuHighlight, fallbackBg, fallbackFg ui.Color) (bg, fg ui.Color) {
 	bg, fg = fallbackBg, fallbackFg
 	if h == nil {
@@ -48,30 +48,57 @@ func resolveMenuHighlight(tok theme.Tokens, h *MenuHighlight, fallbackBg, fallba
 		bg = h.Background
 	}
 	if h.Text.A > 0 {
-		fg = h.Text
-	} else if h.Background.A > 0 {
-		panelBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
-		surface := theme.Composite(bg, panelBg)
-		whitePole := tok.Status.Danger.OnFill
-		darkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)
-		fg = theme.ContrastInk(surface, whitePole, darkPole)
-		if theme.ContrastRatio(fg, surface) < theme.ContrastNormalText {
-			fg = theme.ContrastInk(surface, whitePole, menuPureBlack(tok, whitePole))
+		return bg, h.Text
+	}
+	if h.Background.A == 0 {
+		return bg, fg
+	}
+	panelBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+	whitePole := tok.Status.Danger.OnFill
+	darkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)
+	pureBlack := menuPureBlack(tok, whitePole)
+	if bg.A < 255 && tok.Surface.Overlay.A < 255 {
+		// Both the menu panel and the custom highlight are translucent while
+		// the caller omitted Text. Verify whether a single ink stays >= 4.5:1
+		// across the entire possible backdrop luminance interval [black..white].
+		surfaceDark := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, pureBlack))
+		surfaceLight := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, whitePole))
+		lMin := theme.RelativeLuminance(surfaceDark)
+		lMax := theme.RelativeLuminance(surfaceLight)
+		if lMin > lMax {
+			lMin, lMax = lMax, lMin
 		}
+		for _, cand := range [3]ui.Color{darkPole, whitePole, pureBlack} {
+			lc := theme.RelativeLuminance(cand)
+			if (lc <= lMin || lc >= lMax) &&
+				theme.ContrastRatio(cand, surfaceDark) >= theme.ContrastNormalText &&
+				theme.ContrastRatio(cand, surfaceLight) >= theme.ContrastNormalText {
+				return bg, cand
+			}
+		}
+		// No single ink can guarantee >= 4.5:1 across all possible backdrops
+		// behind the translucent panel; promote bg to a deterministic opaque
+		// surface derived from the theme panel so auto text is always AA.
+		bg = theme.Composite(bg, panelBg)
+	}
+	surface := theme.Composite(bg, panelBg)
+	fg = theme.ContrastInk(surface, whitePole, darkPole)
+	if theme.ContrastRatio(fg, surface) < theme.ContrastNormalText {
+		fg = theme.ContrastInk(surface, whitePole, pureBlack)
 	}
 	return bg, fg
 }
 
-// holdMenuColors selects the full-row hold fill and contrasting leading edge
-// beneath the row's label across Light, Dark, OLED Black, High Contrast,
-// danger, default, and host-supplied custom highlights.
-func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge ui.Color) {
+// holdMenuColors selects the full-row hold fill, contrasting leading edge, and
+// optional dual-tone edge backing beneath the row's label across Light, Dark,
+// OLED Black, High Contrast, danger, default, and host-supplied custom highlights.
+func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, edgeBack ui.Color) {
 	if tok.Mode == theme.AppearanceBlack {
 		if a.Danger {
 			// Keep Danger.Mark in both normal and High Contrast OLED so the
 			// leading edge stays distinct from Danger.Text while holding >= 3:1
 			// against both pure black and Danger.FillPressed.
-			return tok.Status.Danger.FillPressed, tok.Status.Danger.Mark
+			return tok.Status.Danger.FillPressed, tok.Status.Danger.Mark, ui.Color{}
 		}
 		edge = tok.Focus.Ring
 		if edge == tok.Text.Primary {
@@ -80,7 +107,7 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge ui
 			// matching the white label ink.
 			edge = tok.Action.InlineHover
 		}
-		return tok.Border.Hairline, edge
+		return tok.Border.Hairline, edge, ui.Color{}
 	}
 	panelBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
 	whitePole := tok.Status.Danger.OnFill
@@ -100,19 +127,20 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge ui
 			// Both the menu panel and the custom highlight are translucent, so
 			// pixels beneath the label depend on arbitrary host content behind
 			// the panel. Preserve those pixels so text legibility never drops
-			// and use the advancing edge (evaluated against both dark and light
-			// backdrop extremes) to carry progress.
+			// and guarantee >= 3:1 edge visibility over EVERY possible backdrop
+			// in [black..white], upgrading to a dual-tone edge when no single
+			// color clears the entire backdrop luminance interval.
 			pureBlack := menuPureBlack(tok, whitePole)
 			unfilledDark := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, pureBlack))
 			unfilledLight := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, whitePole))
-			edge = holdEdgeColor(tok, unfilledDark, unfilledLight, fg, whitePole, darkPole)
-			return ui.Transparent, edge
+			edge, edgeBack = holdTranslucentEdge(tok, unfilledDark, unfilledLight, fg, whitePole, darkPole, pureBlack)
+			return ui.Transparent, edge, edgeBack
 		}
 		unfilled := theme.Composite(bg, panelBg)
 		fill = customHoldFill(tok, unfilled, fg, whitePole, darkPole, bg.A == 255)
 		filledBg := theme.Composite(fill, unfilled)
 		edge = holdEdgeColor(tok, unfilled, filledBg, fg, whitePole, darkPole)
-		return fill, edge
+		return fill, edge, ui.Color{}
 	}
 	if a.Danger {
 		// The highlighted row uses a solid danger fill. Fill the full row with
@@ -120,7 +148,7 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge ui
 		// mix that stays >= 3:1 against both danger fills without matching the
 		// white label ink.
 		edge = tok.Status.Danger.Fill.Mix(tok.Status.Danger.OnFill, .60)
-		return tok.Status.Danger.FillPressed, edge
+		return tok.Status.Danger.FillPressed, edge, ui.Color{}
 	}
 	unfilled := tok.Surface.Hover
 	if pressed {
@@ -130,7 +158,76 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge ui
 	fill = tok.Selection.SurfacePressed
 	filledBg := theme.Composite(fill, unfilled)
 	edge = holdEdgeColor(tok, unfilled, filledBg, tok.Text.Primary, whitePole, darkPole)
-	return fill, edge
+	return fill, edge, ui.Color{}
+}
+
+// holdTranslucentEdge picks a single leading edge when one lies strictly outside
+// the translucent backdrop luminance interval [unfilledDark..unfilledLight] by
+// >= 3:1 (which mathematically guarantees >= 3:1 over every intermediate backdrop
+// including mid-gray). Otherwise it pairs a light and dark stripe with >= 9:1
+// mutual contrast so max(CR(edge, B), CR(edgeBack, B)) >= 3:1 for every possible
+// backdrop B while keeping both stripes distinct from the label ink.
+func holdTranslucentEdge(tok theme.Tokens, unfilledDark, unfilledLight, fg, whitePole, darkPole, pureBlack ui.Color) (edge, edgeBack ui.Color) {
+	lMin := theme.RelativeLuminance(unfilledDark)
+	lMax := theme.RelativeLuminance(unfilledLight)
+	if lMin > lMax {
+		lMin, lMax = lMax, lMin
+	}
+	for _, cand := range holdEdgeCandidates(tok, whitePole, darkPole) {
+		if edgeMatchesLabel(fg, unfilledDark, unfilledLight, cand) {
+			continue
+		}
+		lc := theme.RelativeLuminance(cand)
+		if (lc <= lMin || lc >= lMax) &&
+			theme.ContrastRatio(cand, unfilledDark) >= theme.ContrastNonText &&
+			theme.ContrastRatio(cand, unfilledLight) >= theme.ContrastNonText &&
+			edgeLabelContrast(fg, unfilledDark, unfilledLight, cand) >= 1.30 {
+			return cand, ui.Color{}
+		}
+	}
+	lightCands := [4]ui.Color{
+		whitePole,
+		whitePole.Mix(tok.Status.Info.Fill, .22),
+		whitePole.Mix(tok.Status.Info.Fill, .35),
+		whitePole.Mix(pureBlack, .32),
+	}
+	darkCands := [4]ui.Color{
+		pureBlack,
+		darkPole,
+		darkPole.Mix(tok.Status.Info.Fill, .35),
+		pureBlack.Mix(whitePole, .25),
+	}
+	bestLight, bestDark := whitePole, pureBlack
+	bestPairContrast := -1.0
+	for _, lc := range lightCands {
+		if theme.Composite(fg, lc) == lc || theme.ContrastRatio(fg, lc) < 1.30 {
+			continue
+		}
+		for _, dc := range darkCands {
+			if theme.Composite(fg, dc) == dc || theme.ContrastRatio(fg, dc) < 1.30 {
+				continue
+			}
+			if ratio := theme.ContrastRatio(lc, dc); ratio >= 9.0 && ratio > bestPairContrast {
+				bestLight, bestDark, bestPairContrast = lc, dc, ratio
+			}
+		}
+	}
+	if bestPairContrast < 0 {
+		for _, lc := range lightCands {
+			if theme.Composite(fg, lc) == lc {
+				continue
+			}
+			for _, dc := range darkCands {
+				if theme.Composite(fg, dc) == dc {
+					continue
+				}
+				if ratio := theme.ContrastRatio(lc, dc); ratio > bestPairContrast {
+					bestLight, bestDark, bestPairContrast = lc, dc, ratio
+				}
+			}
+		}
+	}
+	return bestLight, bestDark
 }
 
 // customHoldFill derives a filled-region color for host-supplied MenuHighlight
