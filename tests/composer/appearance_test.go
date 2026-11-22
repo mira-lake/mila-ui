@@ -327,7 +327,11 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 
 			wantFace := theme.Composite(tok.Accent.Green.Surface, tok.Surface.Canvas)
 			wantBorder := theme.Composite(tok.Accent.Green.Border, wantFace)
-			if tc.options.Mode == theme.AppearanceBlack {
+			switch tc.options.Mode {
+			case theme.AppearanceDark:
+				wantFace = tok.Surface.Raised
+				wantBorder = theme.Composite(tok.Accent.Green.Border, wantFace)
+			case theme.AppearanceBlack:
 				wantFace = tok.Surface.Canvas
 				wantBorder = tok.Accent.Green.Border
 			}

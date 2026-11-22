@@ -47,7 +47,11 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool) composerPalette {
 	face := tok.Surface.Raised
 	if planMode {
 		border = plan.Border
-		face = plan.Surface
+		// Keep Moon Dark on neutral Surface.Raised so the large composer card
+		// avoids a muddy tinted slab while retaining the colored border and pill.
+		if tok.Mode != theme.AppearanceDark {
+			face = plan.Surface
+		}
 	}
 	return composerPalette{
 		surface:          face,
