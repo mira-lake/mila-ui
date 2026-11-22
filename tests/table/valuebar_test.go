@@ -135,39 +135,50 @@ func TestValueBarCellEntranceMotionSettlesAndRespectsReduceMotion(t *testing.T) 
 		}, table.Options{Label: "Usage", ReduceMotion: reduced}).Height(280)
 	}, 440, 320)
 
-	// On initial open (frame 0), all rows and exact digits are already in place
-	// while the bar starts from zero width.
-	for _, label := range []string{"Top Model", "100.0", "50.0", "0.3", "0.0", "—"} {
+	// On initial open (frame 0), rows and structure are already in place while
+	// bars start from zero width and numbers start counting up smoothly.
+	for _, label := range []string{"Top Model", "Mid Model", "Tiny Model", "Zero Model", "Unknown Model", "—"} {
 		if !tt.HasText(label) {
-			t.Fatalf("missing initial text %q on first frame", label)
+			t.Fatalf("missing initial row text %q on first frame", label)
 		}
+	}
+	if tt.HasText("100.0") {
+		t.Fatal("expected top readout to count up from 0.0 during entrance rather than starting settled")
 	}
 	canvas := theme.TokensFor(theme.Theme(false)).Surface.Canvas
 	topBounds := mustAccessBounds(t, tt, "bar-top")
 	frame0Top := countTintedPixels(tt, topBounds, canvas)
 
-	// Mid-entrance: bar has partially grown; text position remains unchanged.
-	topTextBefore, ok := tt.Find("100.0")
+	// Unit anchor stays stationary throughout the entire entrance while bar and readout progress.
+	unitBefore, ok := tt.Find("h")
 	if !ok {
-		t.Fatal("missing 100.0 text")
+		t.Fatal("missing trailing unit text")
 	}
-	tt.Advance(60 * time.Millisecond)
+	tt.Advance(200 * time.Millisecond)
 	midwayTop := countTintedPixels(tt, mustAccessBounds(t, tt, "bar-top"), canvas)
-	topTextDuring, ok := tt.Find("100.0")
-	if !ok || topTextDuring != topTextBefore {
-		t.Fatalf("digit layout shifted during bar animation: before=%+v during=%+v", topTextBefore, topTextDuring)
+	unitDuring, ok := tt.Find("h")
+	if !ok || unitDuring != unitBefore {
+		t.Fatalf("trailing unit layout shifted during entrance animation: before=%+v during=%+v", unitBefore, unitDuring)
+	}
+	if tt.HasText("100.0") {
+		t.Fatal("entrance finished too early at 200ms; expected slower smooth count-up")
 	}
 
-	// Settled after entrance completes: bar reaches full width and stops requesting frames.
-	tt.Advance(450 * time.Millisecond)
+	// Settled after entrance completes: bar reaches full width, exact readouts settle, and no frames remain pending.
+	tt.Advance(1000 * time.Millisecond)
+	for _, label := range []string{"100.0", "50.0", "0.3", "0.0", "—"} {
+		if !tt.HasText(label) {
+			t.Fatalf("missing settled readout %q after entrance", label)
+		}
+	}
 	settledTop := countTintedPixels(tt, mustAccessBounds(t, tt, "bar-top"), canvas)
 	settledMid := countTintedPixels(tt, mustAccessBounds(t, tt, "bar-mid"), canvas)
 	settledTiny := countTintedPixels(tt, mustAccessBounds(t, tt, "bar-tiny"), canvas)
 	settledZero := countTintedPixels(tt, mustAccessBounds(t, tt, "bar-zero"), canvas)
 	settledUnk := countTintedPixels(tt, mustAccessBounds(t, tt, "bar-unk"), canvas)
 
-	if !(frame0Top < midwayTop && midwayTop <= settledTop && settledTop > 120) {
-		t.Fatalf("expected bar entrance growth 0 -> midway -> full: frame0=%d midway=%d settled=%d", frame0Top, midwayTop, settledTop)
+	if !(frame0Top < midwayTop && midwayTop < settledTop && settledTop > 120) {
+		t.Fatalf("expected smooth bar entrance growth 0 -> midway -> full: frame0=%d midway=%d settled=%d", frame0Top, midwayTop, settledTop)
 	}
 	if !(settledMid > 50 && settledMid < settledTop-40) {
 		t.Fatalf("expected 50%% bar strictly shorter than 100%% bar: mid=%d top=%d", settledMid, settledTop)
@@ -192,12 +203,12 @@ func TestValueBarCellEntranceMotionSettlesAndRespectsReduceMotion(t *testing.T) 
 		t.Fatalf("settled bar table continued rebuilding: before=%d after=%d", buildsBeforeIdle, builds)
 	}
 
-	// Reordering keyed rows must NOT replay bar entrance from 0.
+	// Reordering keyed rows must NOT replay bar entrance or number count-up from 0.
 	slices.Reverse(rows)
 	tt.Frame()
 	afterSortTop := countTintedPixels(tt, mustAccessBounds(t, tt, "bar-top"), canvas)
-	if afterSortTop < settledTop-4 {
-		t.Fatalf("reordering replayed entrance animation: before=%d afterSort=%d", settledTop, afterSortTop)
+	if afterSortTop < settledTop-4 || !tt.HasText("100.0") {
+		t.Fatalf("reordering replayed entrance animation: before=%d afterSort=%d has100=%v", settledTop, afterSortTop, tt.HasText("100.0"))
 	}
 
 	// Changing EntranceKey replays entrance cleanly.
@@ -207,12 +218,12 @@ func TestValueBarCellEntranceMotionSettlesAndRespectsReduceMotion(t *testing.T) 
 	if replayedFrame0 >= settledTop/2 {
 		t.Fatalf("changing EntranceKey did not restart bar from 0: frame0=%d settled=%d", replayedFrame0, settledTop)
 	}
-	// Turning ReduceMotion on mid-animation snaps immediately to target.
+	// Turning ReduceMotion on mid-animation snaps immediately to target bar & exact readout.
 	reduced = true
 	tt.Frame()
 	snapped := countTintedPixels(tt, mustAccessBounds(t, tt, "bar-top"), canvas)
-	if snapped < settledTop-4 {
-		t.Fatalf("enabling ReduceMotion mid-animation did not snap to target: got=%d want~%d", snapped, settledTop)
+	if snapped < settledTop-4 || !tt.HasText("100.0") {
+		t.Fatalf("enabling ReduceMotion mid-animation did not snap to target: got=%d want~%d has100=%v", snapped, settledTop, tt.HasText("100.0"))
 	}
 }
 
@@ -319,6 +330,7 @@ func TestValueBarCellSystemReduceMotionAndNonfiniteGuards(t *testing.T) {
 			Tone:      table.ValueBarBrand,
 		}).Label("nonfinite")
 	}, 260, 80)
+	tt.Advance(900 * time.Millisecond)
 	if !tt.HasText("50.0") || mustAccessBounds(t, tt, "nonfinite").H < 24 {
 		t.Fatalf("nonfinite Scale/MinHeight broke cell: bounds=%+v", mustAccessBounds(t, tt, "nonfinite"))
 	}
@@ -334,8 +346,8 @@ func TestValueBarCellSystemReduceMotionAndNonfiniteGuards(t *testing.T) {
 	sysTT.SetPreferences(ui.Preferences{ReduceMotion: true})
 	sysTT.Frame()
 	canvas := theme.TokensFor(theme.Theme(false)).Surface.Canvas
-	if px := countTintedPixels(sysTT, mustAccessBounds(t, sysTT, "sys-reduced"), canvas); px < 180 {
-		t.Fatalf("system ReduceMotion did not snap bar immediately: got %d tinted px", px)
+	if px := countTintedPixels(sysTT, mustAccessBounds(t, sysTT, "sys-reduced"), canvas); px < 180 || !sysTT.HasText("100.0") {
+		t.Fatalf("system ReduceMotion did not snap bar/readout immediately: got %d tinted px has100=%v", px, sysTT.HasText("100.0"))
 	}
 }
 

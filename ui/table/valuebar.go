@@ -2,6 +2,8 @@ package table
 
 import (
 	"math"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -76,14 +78,15 @@ type ValueBarOptions struct {
 	// Negative values disable stagger delay.
 	RowIndex int
 	// EntranceKey optionally identifies an entrance generation; changing it
-	// (for example on an explicit dataset swap or replay) replays the short bar
-	// growth entrance without moving rows or digits.
+	// (for example on an explicit dataset swap or replay) replays the bar sweep
+	// and numeric count-up entrance without moving rows or alignment.
 	EntranceKey string
 	// MinHeight sets the minimum cell content height in DIPs. Nonpositive or
 	// nonfinite values default to 26 DIPs.
 	MinHeight float32
 	// ReduceMotion skips bar entrance and value transitions, snapping directly
-	// to the target length. System Preferences.ReduceMotion is also respected.
+	// to the target length and exact readout. System Preferences.ReduceMotion
+	// is also respected.
 	ReduceMotion bool
 }
 
@@ -93,14 +96,14 @@ const (
 	valueBarInsetY           float32 = 1
 	valueBarMinPositiveW     float32 = 3
 	valueBarZeroHairlineW    float32 = 1.5
-	valueBarEntranceDuration         = 260 * time.Millisecond
-	valueBarUpdateDuration           = 200 * time.Millisecond
-	valueBarStaggerStep              = 18 * time.Millisecond
+	valueBarEntranceDuration         = 620 * time.Millisecond
+	valueBarUpdateDuration           = 260 * time.Millisecond
+	valueBarStaggerStep              = 50 * time.Millisecond
 	valueBarStaggerMaxRows           = 8
 )
 
 var (
-	valueBarEase       = ui.CubicBezier(0.16, 1, 0.3, 1)
+	valueBarEase       = ui.CubicBezier(0.22, 1, 0.36, 1)
 	valueBarUpdateAnim = ui.Animation{Duration: valueBarUpdateDuration, Ease: valueBarEase}
 )
 
@@ -132,11 +135,12 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 // ValueBarCell renders a right-aligned tabular numeric readout integrated with
 // a low-contrast horizontal value bar inside a Table cell.
 //
-// On initial appearance, row order and digits settle immediately while only the
-// bar grows smoothly to its target fraction; once settled it requests no
-// further frames. Reordering keyed table rows preserves each bar's settled
-// length without replaying entrance motion. ReduceMotion and hidden windows
-// snap directly to the target length.
+// On initial appearance (or when EntranceKey changes), rows keep fixed geometry
+// while the horizontal bar glides smoothly from its anchor edge and formatted
+// numeric readouts count up in lockstep; once settled it requests no further
+// frames. Reordering keyed table rows preserves each cell's settled bar and
+// readout without replaying entrance motion. ReduceMotion and hidden windows
+// snap directly to the target length and exact readout.
 func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	isUnknown := o.Unknown || math.IsNaN(o.Value) || math.IsInf(o.Value, 0) || o.Value < 0
@@ -167,21 +171,31 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		Padding(0, 6).AlignItems(ui.Center).Justify(ui.End).Gap(4)
 
 	st := ui.Local(root, "mila-value-bar", func() valueBarLocal { return valueBarLocal{} })
-	var drawn float32
+	var drawn, reveal float32
 	switch {
 	case reduceMotion:
 		st.entered = true
 		st.entranceKey = o.EntranceKey
 		drawn = root.Jump("mila-value-bar-ratio", target)
+		reveal = root.Jump("mila-value-bar-reveal", 1)
 	case !st.entered || st.entranceKey != o.EntranceKey:
 		st.entered = true
 		st.entranceKey = o.EntranceKey
+		anim := valueBarEntranceAnim(o.RowIndex)
 		root.Jump("mila-value-bar-ratio", 0)
+		root.Jump("mila-value-bar-reveal", 0)
 		if target > 0 {
-			drawn = root.AnimateTo("mila-value-bar-ratio", target, valueBarEntranceAnim(o.RowIndex))
+			drawn = root.AnimateTo("mila-value-bar-ratio", target, anim)
 		}
+		reveal = root.AnimateTo("mila-value-bar-reveal", 1, anim)
 	default:
 		drawn = root.AnimateTo("mila-value-bar-ratio", target, valueBarUpdateAnim)
+		reveal = root.AnimateTo("mila-value-bar-reveal", 1, valueBarUpdateAnim)
+	}
+	if reveal < 0 {
+		reveal = 0
+	} else if reveal > 1 {
+		reveal = 1
 	}
 
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -229,14 +243,22 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		}
 	})
 
+	textOpacity := float32(1)
+	if reveal < 1 {
+		textOpacity = 0.45 + 0.55*min(float32(1), reveal*1.6)
+	}
+
 	root.Children(func() {
 		if isUnknown {
 			unknownText := o.UnknownText
 			if unknownText == "" {
 				unknownText = "—"
 			}
-			ui.Text(c, unknownText).FontSize(theme.FontBody).FontWeight(400).
+			el := ui.Text(c, unknownText).FontSize(theme.FontBody).FontWeight(400).
 				FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+			if textOpacity < 1 {
+				el.Opacity(textOpacity)
+			}
 			return
 		}
 		valueColor := tok.Text.Primary
@@ -247,15 +269,112 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 			valueWeight = 400
 			unitColor = tok.Text.Muted
 		}
-		ui.Text(c, o.Text).FontSize(theme.FontBody).FontWeight(valueWeight).
+		displayText := o.Text
+		if !isZero && reveal < 0.999 && o.Value > 0 {
+			if animated, ok := formatAnimatedNumber(o.Text, o.Value*float64(reveal)); ok {
+				displayText = animated
+			}
+		}
+		valEl := ui.Text(c, displayText).FontSize(theme.FontBody).FontWeight(valueWeight).
 			FontFeatures("tnum").TextColor(valueColor).SingleLine().Ellipsis("…")
+		if textOpacity < 1 {
+			valEl.Opacity(textOpacity)
+		}
 		if o.Unit != "" {
-			ui.Text(c, o.Unit).FontSize(theme.FontBody).FontWeight(400).
+			unitEl := ui.Text(c, o.Unit).FontSize(theme.FontBody).FontWeight(400).
 				FontFeatures("tnum").TextColor(unitColor).SingleLine().Shrink(0)
+			if textOpacity < 1 {
+				unitEl.Opacity(textOpacity)
+			}
 		}
 	})
 
 	return root
+}
+
+// formatAnimatedNumber formats value using the prefix, decimal precision,
+// thousands separator, and suffix inferred from template (for example "142.6",
+// "$64.20", or "1,240"). It returns false when template does not contain a
+// single clean numeric span so callers fall back to template verbatim.
+func formatAnimatedNumber(template string, value float64) (string, bool) {
+	if template == "" || math.IsNaN(value) || math.IsInf(value, 0) {
+		return "", false
+	}
+	start := -1
+	end := -1
+	dot := -1
+	hasComma := false
+	for i := 0; i < len(template); i++ {
+		ch := template[i]
+		if ch >= '0' && ch <= '9' {
+			if start < 0 {
+				start = i
+			}
+			end = i + 1
+			continue
+		}
+		if start >= 0 {
+			if ch == '.' && dot < 0 && i+1 < len(template) && template[i+1] >= '0' && template[i+1] <= '9' {
+				dot = i
+				end = i + 1
+				continue
+			}
+			if ch == ',' && dot < 0 && i+1 < len(template) && template[i+1] >= '0' && template[i+1] <= '9' {
+				hasComma = true
+				end = i + 1
+				continue
+			}
+			break
+		}
+	}
+	if start < 0 {
+		return "", false
+	}
+	// Reject templates with additional disjoint numeric spans (e.g. "12:30").
+	for i := end; i < len(template); i++ {
+		if template[i] >= '0' && template[i] <= '9' {
+			return "", false
+		}
+	}
+	decimals := 0
+	if dot >= 0 {
+		decimals = end - dot - 1
+	}
+	if value < 0 {
+		value = 0
+	}
+	raw := strconv.FormatFloat(value, 'f', decimals, 64)
+	if hasComma {
+		raw = insertThousandsCommas(raw)
+	}
+	return template[:start] + raw + template[end:], true
+}
+
+func insertThousandsCommas(s string) string {
+	intPart, fracPart, hasDot := strings.Cut(s, ".")
+	if len(intPart) <= 3 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + len(intPart)/3)
+	rem := len(intPart) % 3
+	if rem > 0 {
+		b.WriteString(intPart[:rem])
+		if rem < len(intPart) {
+			b.WriteByte(',')
+		}
+	}
+	for i := rem; i < len(intPart); i += 3 {
+		if i > rem {
+			b.WriteByte(',')
+		}
+		b.WriteString(intPart[i : i+3])
+	}
+	if hasDot {
+		b.WriteByte('.')
+		b.WriteString(fracPart)
+	}
+	return b.String()
 }
 
 func valueBarEntranceAnim(rowIndex int) ui.Animation {

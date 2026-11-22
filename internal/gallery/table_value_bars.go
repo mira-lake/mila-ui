@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -118,6 +119,65 @@ func (d *valueBarTableDemo) prepare() {
 	d.List.KeepOffset = true
 }
 
+type costRevealLocal struct {
+	entered     bool
+	entranceKey string
+}
+
+func renderValueBarCostCell(c *ui.Context, tok theme.Tokens, cost float64, known bool, rowIndex int, entranceKey string, reduced bool) {
+	cell := ui.Row(c).FillWidth().MinWidth(0).MinHeight(26).AlignItems(ui.Center).Justify(ui.End)
+	st := ui.Local(cell, "cost-reveal", func() costRevealLocal { return costRevealLocal{} })
+	reduceMotion := reduced || c.Preferences().ReduceMotion || c.WindowHidden()
+	var reveal float32
+	switch {
+	case reduceMotion:
+		st.entered = true
+		st.entranceKey = entranceKey
+		reveal = cell.Jump("cost-reveal", 1)
+	case !st.entered || st.entranceKey != entranceKey:
+		st.entered = true
+		st.entranceKey = entranceKey
+		cell.Jump("cost-reveal", 0)
+		delay := time.Duration(min(max(rowIndex, 0), 8)) * 50 * time.Millisecond
+		reveal = cell.AnimateTo("cost-reveal", 1, ui.Animation{
+			Duration: 620 * time.Millisecond,
+			Delay:    delay,
+			Ease:     ui.CubicBezier(0.22, 1, 0.36, 1),
+		})
+	default:
+		reveal = cell.AnimateTo("cost-reveal", 1, ui.Animation{
+			Duration: 260 * time.Millisecond,
+			Ease:     ui.CubicBezier(0.22, 1, 0.36, 1),
+		})
+	}
+	if reveal < 0 {
+		reveal = 0
+	} else if reveal > 1 {
+		reveal = 1
+	}
+	opacity := float32(1)
+	if reveal < 1 {
+		opacity = 0.45 + 0.55*min(float32(1), reveal*1.6)
+	}
+	cell.Children(func() {
+		if !known || math.IsNaN(cost) {
+			el := ui.Text(c, "—").FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+			if opacity < 1 {
+				el.Opacity(opacity)
+			}
+			return
+		}
+		shown := cost
+		if reveal < 0.999 && cost > 0 {
+			shown = cost * float64(reveal)
+		}
+		el := ui.Text(c, fmt.Sprintf("$%.2f", shown)).FontFeatures("tnum").TextColor(tok.Text.Secondary).SingleLine()
+		if opacity < 1 {
+			el.Opacity(opacity)
+		}
+	})
+}
+
 func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 	d.prepare()
 	locale := c.Locale()
@@ -208,13 +268,7 @@ func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 					ReduceMotion: d.Reduced,
 				})
 			case "cost":
-				ui.Row(c).FillWidth().MinWidth(0).MinHeight(26).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-					if !row.CostKnown || math.IsNaN(row.CostUSD) {
-						ui.Text(c, "—").FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
-						return
-					}
-					ui.Text(c, fmt.Sprintf("$%.2f", row.CostUSD)).FontFeatures("tnum").TextColor(tok.Text.Secondary).SingleLine()
-				})
+				renderValueBarCostCell(c, tok, row.CostUSD, row.CostKnown, i, entranceKey, d.Reduced)
 			}
 		}, table.Options{
 			Label:                 tableCopy(locale, "ValueBarCaption"),
