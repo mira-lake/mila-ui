@@ -16,7 +16,7 @@ def main():
     index = root / ".agents/skills/mila-ui/references/catalog-index.md"
     command = [
         sys.executable, "scripts/build_job.py", "--",
-        "go", "run", "./cmd/mila-mcp", "--generate-skill-index",
+        "go", "run", "./cmd/mila-ui-mcp", "--generate-skill-index",
     ]
     result = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, check=False)
     if result.returncode:

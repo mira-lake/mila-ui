@@ -6,7 +6,7 @@ on:
       - 'ui/**'
       - 'docs/components/**'
       - '.agents/skills/**'
-      - 'cmd/mila-mcp/**'
+      - 'cmd/mila-ui-mcp/**'
       - 'internal/gallery/**'
       - 'scripts/generate-skill-index.py'
       - 'tests/architecture/skill_drift_test.go'
@@ -17,7 +17,7 @@ on:
       - 'ui/**'
       - 'docs/components/**'
       - '.agents/skills/**'
-      - 'cmd/mila-mcp/**'
+      - 'cmd/mila-ui-mcp/**'
       - 'internal/gallery/**'
       - 'scripts/generate-skill-index.py'
       - 'tests/architecture/skill_drift_test.go'
@@ -44,6 +44,6 @@ jobs:
       - name: Verify Skill catalog index
         run: python3 scripts/generate-skill-index.py --check
       - name: Test local MCP server
-        run: go test -count=1 ./cmd/mila-mcp/...
+        run: go test -count=1 ./cmd/mila-ui-mcp/...
       - name: Verify Skill links, symbols, and Gallery parity
         run: go test -count=1 -run 'TestSkill' ./tests/architecture/...

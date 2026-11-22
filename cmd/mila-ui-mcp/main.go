@@ -1,4 +1,4 @@
-// Command mila-mcp serves source-backed Mila UI documentation over MCP stdio.
+// Command mila-ui-mcp serves source-backed Mila UI documentation over MCP stdio.
 package main
 
 import (
@@ -21,7 +21,7 @@ func main() {
 		os.Exit(2)
 	}
 	if err := run(*rootFlag, *generate); err != nil {
-		fmt.Fprintln(os.Stderr, "mila-mcp:", err)
+		fmt.Fprintln(os.Stderr, "mila-ui-mcp:", err)
 		os.Exit(1)
 	}
 }

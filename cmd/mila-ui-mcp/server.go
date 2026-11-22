@@ -132,7 +132,7 @@ func dispatch(req request, source fs.FS) (any, *rpcError) {
 		return map[string]any{
 			"protocolVersion": protocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]string{"name": "mila-mcp", "version": "1.0.0"},
+			"serverInfo":      map[string]string{"name": "mila-ui-mcp", "version": "1.0.0"},
 		}, nil
 	case "ping", "tools/list":
 		var params struct{}

@@ -295,7 +295,7 @@ func TestThemeContract(t *testing.T) {
 func TestFindRoot(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "checkout")
-	nested := filepath.Join(root, "cmd", "mila-mcp")
+	nested := filepath.Join(root, "cmd", "mila-ui-mcp")
 	if err := os.MkdirAll(nested, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestFindRoot(t *testing.T) {
 	for _, tc := range []struct{ explicit, cwd, executable string }{
 		{root, dir, ""},
 		{"", nested, ""},
-		{"", dir, filepath.Join(nested, "mila-mcp")},
+		{"", dir, filepath.Join(nested, "mila-ui-mcp")},
 	} {
 		got, err := findRoot(tc.explicit, tc.cwd, tc.executable)
 		if err != nil || got != root {
