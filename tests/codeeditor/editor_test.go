@@ -22,6 +22,26 @@ func focusNativeCode(t *testing.T, tt *ui.Tester, label string) {
 	tt.Press(a.Bounds.X+80, a.Bounds.Y+12)
 	tt.Release(a.Bounds.X+80, a.Bounds.Y+12)
 }
+func TestCodeEditorDefaultAccessibleLabelFollowsLocale(t *testing.T) {
+	var s editor.State
+	var o codeeditor.Options
+	tt := ui.NewTester(func(c *ui.Context) { codeeditor.CodeEditor(c, &s, o) }, 550, 480)
+	tt.SetLocale("en")
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Code editor"); !ok {
+		t.Fatalf("missing live English editor label: %v", tt.Texts())
+	}
+	s.Label = "Caller buffer"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Caller buffer"); !ok {
+		t.Fatal("default masked the native caller label")
+	}
+	o.Label = "Caller view"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Caller view"); !ok || s.Label != "Caller buffer" {
+		t.Fatal("explicit view label should win without changing the native caller label")
+	}
+}
+
 func TestCodeEditorEditingUndoPresentationAndUnicodePosition(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("original\n")}
 	style, mode := codeblock.CodeStyleMila, codeblock.CodeColorAuto

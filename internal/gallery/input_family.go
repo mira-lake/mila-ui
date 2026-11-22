@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -14,10 +15,9 @@ import (
 )
 
 type inputExample struct {
-	Value, Second, Choice, Last, Sent         string
-	Disabled, ReadOnly, Invalid, Reveal, Busy bool
-	LastArgs                                  map[string]any
-	Code                                      *input.CodeInputState
+	Value, Second, Choice, ChoiceLocale, Last, Sent string
+	Disabled, ReadOnly, Invalid, Reveal, Busy       bool
+	Code                                            *input.CodeInputState
 }
 type inputFamilyDemo struct {
 	Examples map[string]*inputExample
@@ -30,12 +30,10 @@ func inputExampleState(states *map[string]*inputExample, id string) *inputExampl
 		*states = map[string]*inputExample{}
 	}
 	if (*states)[id] == nil {
-		d := &inputExample{Choice: "浙江", Code: input.NewCodeInput(6)}
+		d := &inputExample{Code: input.NewCodeInput(6)}
 		switch strings.TrimPrefix(id, "input-") {
 		case "segments":
 			d.Value, d.Second = "0571", "26888888"
-		case "select":
-			d.Value = "西湖区，杭州"
 		case "number":
 			d.Value = "5"
 		case "decimal":
@@ -174,7 +172,7 @@ func (s *State) inputSections(kind string) []documentSection {
 			}}
 			if d.Last != "" {
 				o.Feedback = func() {
-					ui.Text(c, galleryText(c.Locale(), d.Last, d.LastArgs)).FontSize(theme.FontBody).LineHeight(1.6)
+					ui.Text(c, galleryText(c.Locale(), d.Last, map[string]any{"value": d.Sent})).Role(ui.RoleStatus).FontSize(theme.FontBody).LineHeight(1.6)
 				}
 			}
 			s.documentExample(c, o)
@@ -188,6 +186,14 @@ func (s *State) inputSections(kind string) []documentSection {
 		}
 	}})
 	return sections
+}
+
+func inputProvinces(language string) []string {
+	return []string{
+		galleryText(language, "inputProvinceZhejiang"),
+		galleryText(language, "inputProvinceJiangsu"),
+		galleryText(language, "inputProvinceShanghai"),
+	}
 }
 
 func renderInputExample(c *ui.Context, id string, d *inputExample) {
@@ -228,7 +234,16 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 			{ID: "phone", Value: &d.Second, Options: input.Options{Label: galleryText(c.Locale(), "renderInputExample12"), Placeholder: galleryText(c.Locale(), "renderInputExample13"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}},
 		})
 	case "select":
-		input.SelectInput(c, &d.Choice, []string{"浙江", "江苏", "上海"}, &d.Value, input.SelectInputOptions{Input: o, SelectLabel: galleryText(c.Locale(), "renderInputExample14")})
+		language := c.Locale()
+		choices := inputProvinces(language)
+		if d.Choice == "" {
+			d.Value = galleryText(language, "inputAddressInitial")
+			d.Choice, d.ChoiceLocale = choices[0], language
+		} else if language != d.ChoiceLocale {
+			i := max(0, slices.Index(inputProvinces(d.ChoiceLocale), d.Choice))
+			d.Choice, d.ChoiceLocale = choices[i], language
+		}
+		input.SelectInput(c, &d.Choice, choices, &d.Value, input.SelectInputOptions{Input: o, SelectLabel: galleryText(language, "renderInputExample14")})
 	case "action-text", "action-prefix", "loading-icon", "loading-text":
 		action, icon, iconOnly, progress := galleryText(c.Locale(), "renderInputExample15"), (*ui.SVG)(nil), false, false
 		if id == "action-prefix" || id == "loading-icon" {
@@ -246,7 +261,10 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 		}
 		input.ActionInput(c, &d.Value, input.ActionInputOptions{Input: o, Action: action, Icon: icon, IconOnly: iconOnly, Progress: progress, Busy: d.Busy, Variant: variant, Submit: func(value string) {
 			d.Sent = value
-			d.Last, d.LastArgs = "renderInputExample18", map[string]any{"action": action}
+			d.Last = "renderInputExample18"
+			if value == "" {
+				d.Last = "inputSubmittedEmpty"
+			}
 			if progress {
 				d.Busy = true
 			}

@@ -57,6 +57,12 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 	if !tt.HasText("复制代码") || !tt.HasText(descCopy("zh-Hans", "ContractTitle")) {
 		t.Fatal("detail lost matched usage")
 	}
+	tt.SetLocale("en")
+	for _, want := range []string{"Show related details in groups.", "Connection status", "Execution node", "Behavior"} {
+		if !tt.HasText(want) {
+			t.Errorf("missing English descriptions text %q", want)
+		}
+	}
 	s.Close()
 }
 

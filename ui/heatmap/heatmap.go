@@ -3,8 +3,10 @@ package heatmap
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
+	mygoi18n "github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -119,11 +121,8 @@ func (m *heatmapMotion) adopt(s *ActivityHeatmapState, first *time.Time, offset,
 	m.started, m.colors, m.thresholds = now, colors, thresholds
 }
 
-func heatmapMonthLabel(c *ui.Context, date time.Time) (string, float32) {
-	label := date.Format("Jan")
-	if c.Locale() != "en" && c.Locale() != "en-US" {
-		label = fmt.Sprintf("%d月", date.Month())
-	}
+func heatmapDateLabel(c *ui.Context, date time.Time, locale, skeleton string) (string, float32) {
+	label := mygoi18n.FormatDate(locale, date, mygoi18n.DateOptions{Skeleton: skeleton})
 	width, _ := c.MeasureText(0, ui.Span{Text: label, Size: theme.FontCaption})
 	return label, float32(math.Ceil(float64(width)))
 }
@@ -224,16 +223,27 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			return
 		}
 		// Only months and dates scroll. Weekday references remain beside the grid.
+		locale := c.Locale()
+		if locale == "" {
+			locale = "zh-Hans"
+		}
+		weekdaySkeleton := "EEE"
+		if strings.HasPrefix(locale, "zh") {
+			weekdaySkeleton = "EEEEE"
+		}
+		var weekdayLabels [7]string
+		weekdayWidth := float32(22)
+		for _, day := range [...]time.Weekday{time.Monday, time.Wednesday, time.Friday} {
+			row := (int(day) - int(week) + 7) % 7
+			label, width := heatmapDateLabel(c, first.AddDate(0, 0, row-offset), locale, weekdaySkeleton)
+			weekdayLabels[row] = label
+			weekdayWidth = max(weekdayWidth, width)
+		}
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
-			ui.Box(c).Width(22).Shrink(0).Height(7*pitch).Margin(18+theme.SpaceInline, 0, 0, 0).Children(func() {
-				for row := 0; row < 7; row++ {
-					day := time.Weekday((int(week) + row) % 7)
-					if day != time.Monday && day != time.Wednesday && day != time.Friday {
+			ui.Box(c).Width(weekdayWidth).Shrink(0).Height(7*pitch).Margin(18+theme.SpaceInline, 0, 0, 0).Children(func() {
+				for row, label := range weekdayLabels {
+					if label == "" {
 						continue
-					}
-					label := day.String()[:3]
-					if c.Locale() != "en" && c.Locale() != "en-US" {
-						label = []string{"日", "一", "二", "三", "四", "五", "六"}[day]
 					}
 					ui.Row(c).Absolute().Left(0).Top(float32(row) * pitch).Height(cellSize).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, label).FontSize(theme.FontCaption).TextColor(t.TextMuted).NoWrap()
@@ -242,7 +252,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			})
 			viewWidth := motion.scroll.Bounds(c).W
 			width := float32(columns) * pitch
-			firstLabel, firstWidth := heatmapMonthLabel(c, *first)
+			firstLabel, firstWidth := heatmapDateLabel(c, *first, locale, "MMM")
 			contentWidth := max(width, firstWidth)
 			if previousPitch > 0 && previousPitch != pitch && motion.scroll.MaxX > 0 {
 				// Preserve the visible weeks when an external size control takes focus.
@@ -271,7 +281,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							if date.Day() != 1 || left < labelEnd+theme.SpaceInline {
 								continue
 							}
-							label, labelWidth := heatmapMonthLabel(c, date)
+							label, labelWidth := heatmapDateLabel(c, date, locale, "MMM")
 							if left+labelWidth <= contentWidth {
 								showLabel(label, left, labelWidth)
 								labelEnd = left + labelWidth

@@ -213,6 +213,15 @@ func TestAutoSaveSwitchReceiptsRetryUnknownAndClose(t *testing.T) {
 	if f.Receive(third, status.Confirmed, "old", "") || f.State != status.Unsaved || f.Stored || !f.Value {
 		t.Fatal("old version certified current draft")
 	}
+	tt.SetLocale("en")
+	if !tt.HasText("The previous version’s save result was checked. Your current changes are unsaved. · old") {
+		t.Fatalf("English receipt lost the host detail or draft state: %v", tt.Texts())
+	}
+	f.Detail = "The host supplied a replacement"
+	tt.Frame()
+	if !tt.HasText(f.Detail) {
+		t.Fatal("built-in copy masked an explicitly supplied detail")
+	}
 	f.Close()
 	tt.Frame()
 	if !switchAccess(t, tt, "Notify").Disabled || f.Receive(third, status.Confirmed, "late", "") {

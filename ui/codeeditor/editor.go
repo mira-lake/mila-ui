@@ -59,13 +59,15 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	if s.RenderGoToLine == nil {
 		s.RenderGoToLine = codechrome.GoToLine
 	}
-	if o.Label != "" {
-		s.Label = o.Label
-	} else if s.Label == "" {
-		s.Label = o.Title
-		if s.Label == "" {
-			s.Label = i18n.Text(c, "codeEditorContent", nil)
-		}
+	label := o.Label
+	if label == "" {
+		label = s.Label
+	}
+	if label == "" {
+		label = o.Title
+	}
+	if label == "" {
+		label = i18n.Text(c, "codeEditorContent", nil)
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	var input ui.Element
@@ -116,7 +118,7 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 			} else {
 				input = editor.View(c.Key("editor"), s)
 			}
-			input.FillWidth().MinWidth(0).Height(height)
+			input.Label(label).FillWidth().MinWidth(0).Height(height)
 			if !o.HideStatus {
 				codeEditorStatus(c, s, local, modified)
 			}

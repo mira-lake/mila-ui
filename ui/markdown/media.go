@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	surfacepkg "github.com/mira-lake/mila-ui/ui/surface"
@@ -40,23 +41,27 @@ type MediaItem struct {
 	Preview, Download              func(MediaRef)
 }
 
-func mediaStatus(s MediaAvailability) string {
-	switch s {
+func mediaStatus(c *ui.Context, item MediaItem) string {
+	key := "mediaReady"
+	switch item.Availability {
 	case MediaLoading:
-		return "读取中"
+		key = "mediaLoading"
 	case MediaMissing:
-		return "内容缺失"
+		key = "mediaMissing"
 	case MediaFailed:
-		return "读取失败"
+		key = "mediaFailed"
 	case MediaDenied:
-		return "无权限"
+		key = "mediaDenied"
 	case MediaUnsupported:
-		return "不支持预览"
+		key = "mediaUnsupported"
 	case MediaPartial:
-		return "部分内容"
-	default:
-		return "已有内容"
+		key = "mediaPartial"
 	}
+	message := i18n.Text(c, key, nil)
+	if item.Detail != "" {
+		message += " · " + item.Detail
+	}
+	return message
 }
 
 // MediaCard renders one occurrence in the caller's original mixed-content
@@ -69,18 +74,18 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 			if item.Picture != nil {
 				c.Key("thumbnail")
 				button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Disabled: item.Preview == nil}).Size(72, 56).Padding(0).
-					Label("预览缩略图：" + item.Name).Children(func() { ui.Image(c, item.Picture).Size(72, 56).Fit(ui.Contain) }).
+					Label(i18n.Text(c, "mediaPreviewThumbnail", map[string]any{"name": item.Name})).Children(func() { ui.Image(c, item.Picture).Size(72, 56).Fit(ui.Contain) }).
 					OnClick(func() {
 						if item.Preview != nil {
 							item.Preview(item.Ref)
 						}
 					})
 			} else {
-				ui.Text(c, "文件").FontSize(theme.FontCaption).TextColor(muted).Width(48)
+				ui.Text(c, i18n.Text(c, "mediaFile", nil)).FontSize(theme.FontCaption).TextColor(muted).Width(48)
 			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 				c.Key("name")
-				b := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet}).FillWidth().MinWidth(0).Justify(ui.Start).Label("查看完整名称：" + item.Name)
+				b := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet}).FillWidth().MinWidth(0).Justify(ui.Start).Label(i18n.Text(c, "mediaFullName", map[string]any{"name": item.Name}))
 				full := ui.Local(b, "full-name", func() bool { return false })
 				b.Children(func() { ui.Text(c, item.Name).SingleLine().MinWidth(0).FontWeight(600) }).OnClick(func() { *full = !*full })
 				surfacepkg.Popover(c, b, full, func() { ui.Text(c, item.Name).Selectable() })
@@ -88,16 +93,16 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 			})
 		})
 		ui.Text(c, item.Source).FontSize(theme.FontCaption).Selectable()
-		ui.Text(c, mediaStatus(item.Availability)+" · "+item.Detail).FontSize(theme.FontCaption).TextColor(muted)
+		ui.Text(c, mediaStatus(c, item)).FontSize(theme.FontCaption).TextColor(muted)
 		button.ActionGroup(c).Children(func() {
 			c.Key("preview")
-			button.StyleButton(c, ui.Button(c, "预览"), button.Style{Disabled: item.Preview == nil}).OnClick(func() {
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaPreview", nil)), button.Style{Disabled: item.Preview == nil}).OnClick(func() {
 				if item.Preview != nil {
 					item.Preview(item.Ref)
 				}
 			})
 			c.Key("download")
-			button.StyleButton(c, ui.Button(c, "下载"), button.Style{Disabled: item.Download == nil}).OnClick(func() {
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaDownload", nil)), button.Style{Disabled: item.Download == nil}).OnClick(func() {
 				if item.Download != nil {
 					item.Download(item.Ref)
 				}
@@ -205,12 +210,12 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 	item, ref := p.item, p.request.Ref
 	w, h := c.Size()
 	vw, vh := max(float32(1), min(float32(512), w-72)), max(float32(80), min(float32(280), h-420))
-	surface := surfacepkg.Surface(c, &p.open, surfacepkg.Options{Label: "图片预览"}, func() {
+	surface := surfacepkg.Surface(c, &p.open, surfacepkg.Options{Label: i18n.Text(c, "mediaImagePreview", nil)}, func() {
 		surfacepkg.PanelHeader(c, surfacepkg.PanelHeaderOptions{Title: item.Name, Close: p.Close})
 	}, func() {
 		ui.Text(c, item.Source).FontSize(theme.FontCaption).Selectable()
 		ui.Text(c, item.Metadata).FontSize(theme.FontCaption)
-		ui.Text(c, mediaStatus(item.Availability)+" · "+item.Detail).FontSize(theme.FontCaption)
+		ui.Text(c, mediaStatus(c, item)).FontSize(theme.FontCaption)
 		for _, build := range actions {
 			if build != nil {
 				button.ActionGroup(c).Children(build)
@@ -234,17 +239,17 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 		zoomIn := max(scale, min(float32(8), scale*1.5))
 		button.ActionGroup(c).Children(func() {
 			for _, a := range []struct {
-				key, label string
-				scale      float32
-				disabled   bool
-			}{{"fit", "适合", 0, false}, {"actual", "原尺寸", 1, false}, {"out", "缩小", zoomOut, zoomOut == scale}, {"in", "放大", zoomIn, zoomIn == scale}} {
+				key, message string
+				scale        float32
+				disabled     bool
+			}{{"fit", "mediaFit", 0, false}, {"actual", "mediaActualSize", 1, false}, {"out", "mediaZoomOut", zoomOut, zoomOut == scale}, {"in", "mediaZoomIn", zoomIn, zoomIn == scale}} {
 				c.Key(a.key)
-				button.StyleButton(c, ui.Button(c, a.label), button.Style{Size: button.Small, Disabled: a.disabled}).OnClick(func() { p.scale = a.scale; p.Scroll.X, p.Scroll.Y = 0, 0 })
+				button.StyleButton(c, ui.Button(c, i18n.Text(c, a.message, nil)), button.Style{Size: button.Small, Disabled: a.disabled}).OnClick(func() { p.scale = a.scale; p.Scroll.X, p.Scroll.Y = 0, 0 })
 			}
 			c.Key("origin")
-			button.StyleButton(c, ui.Button(c, "回到左上"), button.Style{Size: button.Small}).OnClick(func() { p.Scroll.X, p.Scroll.Y = 0, 0 })
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaResetScroll", nil)), button.Style{Size: button.Small}).OnClick(func() { p.Scroll.X, p.Scroll.Y = 0, 0 })
 		})
-		ui.Text(c, fmt.Sprintf("%.0f%% · 100%% = 源图片像素按 DIP 显示", scale*100)).FontSize(theme.FontCaption).FontFeatures("tnum")
+		ui.Text(c, i18n.Text(c, "mediaScale", map[string]any{"scale": fmt.Sprintf("%.0f%%", scale*100)})).FontSize(theme.FontCaption).FontFeatures("tnum")
 		c.Key("picture-scroll")
 		ui.ScrollBoth(c).TrackScroll(&p.Scroll).Height(vh).FillWidth().MinWidth(0).KeepScrollbars(true).Children(func() {
 			ui.Image(c, item.Picture).Size(float32(iw)*scale, float32(ih)*scale).Shrink(0).Fit(ui.Contain).Label(item.Name)
@@ -252,7 +257,7 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 	}, func() {
 		if item.Download != nil {
 			c.Key("preview-download")
-			button.StyleButton(c, ui.Button(c, "下载原对象"), button.Style{}).OnClick(func() { item.Download(ref) })
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaDownloadOriginal", nil)), button.Style{}).OnClick(func() { item.Download(ref) })
 		}
 	}, &p.bodyScroll)
 	if !p.open {

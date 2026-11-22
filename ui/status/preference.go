@@ -1,6 +1,10 @@
 package status
 
-import "github.com/mira-lake/mila-ui/ui/input"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/input"
+)
 
 // PreferenceRef is the original preference owner and window incarnation. Scope
 // describes storage, not the session which happened to open settings.
@@ -37,7 +41,10 @@ type PreferenceField[T comparable] struct {
 	secretEpoch     uint64
 	pending         PreferenceRequest
 	pendingValue    T
+	earlierReceipt  *string
 }
+
+const earlierReceiptPrefix = "原版本回执已核对；当前稿未保存 · "
 
 // Edit invalidates older receipts, including when the user returns to an old value.
 func (f *PreferenceField[T]) Edit(v T) {
@@ -77,6 +84,7 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 	}
 	current := r.Version == f.Version
 	f.State, f.Detail, f.Applied = state, detail, applied
+	f.earlierReceipt = nil
 	if state == Confirmed {
 		f.StoredKnown = true
 		f.StoredVersion = r.Version
@@ -95,11 +103,25 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 		f.pendingValue = empty
 		if !current {
 			f.State = Unsaved
-			f.Detail = "原版本回执已核对；当前稿未保存 · " + detail
+			f.Detail = earlierReceiptPrefix + detail
+			f.earlierReceipt = &detail
 			f.Applied = ""
 		}
 	}
 	return current
+}
+
+// ReceiptDetail returns the current receipt detail for display. Built-in
+// receipt context follows the window locale and host text remains verbatim.
+func (f *PreferenceField[T]) ReceiptDetail(c *ui.Context) string {
+	if f.earlierReceipt == nil || f.Detail != earlierReceiptPrefix+*f.earlierReceipt {
+		return f.Detail
+	}
+	message := i18n.Text(c, "preferenceEarlierReceipt", nil)
+	if detail := *f.earlierReceipt; detail != "" {
+		message += " · " + detail
+	}
+	return message
 }
 
 // Close performs the Close operation on this status state.

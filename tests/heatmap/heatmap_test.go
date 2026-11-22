@@ -12,6 +12,23 @@ import (
 	"time"
 )
 
+func TestActivityHeatmapCalendarLabelsFollowLocale(t *testing.T) {
+	var s heatmap.ActivityHeatmapState
+	if err := s.Replace("2025-01-01", "2025-01-31", nil); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{ReduceMotion: true})
+	}, 450, 250)
+	if !tt.HasText("1月") || !tt.HasText("一") {
+		t.Fatalf("missing Chinese calendar labels: %v", tt.Texts())
+	}
+	tt.SetLocale("en-GB")
+	if !tt.HasText("Jan") || !tt.HasText("Mon") || tt.HasText("1月") || tt.HasText("一") {
+		t.Fatalf("missing en-GB calendar labels: %v", tt.Texts())
+	}
+}
+
 func TestActivityHeatmapLargeCellsRetainSelectionAndScroll(t *testing.T) {
 	for _, width := range []int{390, 1660} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {

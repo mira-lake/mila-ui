@@ -207,6 +207,46 @@ func TestMediaCardCallbacks(t *testing.T) {
 	}
 }
 
+func TestMediaCardAndPreviewFollowLocale(t *testing.T) {
+	var p markdown.ImagePreview
+	var downloaded markdown.MediaRef
+	item := markdown.MediaItem{
+		Ref: markdown.MediaRef{Window: "w", Target: "image"}, Name: "tile.png",
+		Availability: markdown.MediaPartial, Detail: "Caller detail",
+		Picture:  ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2048, 1024))),
+		Download: func(ref markdown.MediaRef) { downloaded = ref },
+	}
+	item.Preview = func(markdown.MediaRef) { p.Open(item) }
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Children(func() {
+			markdown.MediaCard(c, item)
+			markdown.ImagePreviewSurface(c, &p)
+		})
+	}, 980, 780)
+	tt.SetLocale("en")
+	if !tt.HasText("Partial content · Caller detail") {
+		t.Fatal("media availability or caller detail was lost")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Show full name: tile.png"); !ok {
+		t.Fatal("missing localized full-name action")
+	}
+	if err := tt.Click("Preview thumbnail: tile.png"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Image preview"); !ok {
+		t.Fatal("missing localized preview dialog")
+	}
+	if err := tt.Click("Actual size"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("100% · At 100%, one image pixel equals one DIP") {
+		t.Fatal("actual size did not display the localized scale explanation")
+	}
+	if err := tt.Click("Download original"); err != nil || downloaded != item.Ref {
+		t.Fatalf("download used %v for %v: %v", downloaded, item.Ref, err)
+	}
+}
+
 func TestMediaAvailabilityIndependentCapabilities(t *testing.T) {
 	for i, label := range []string{"已有内容", "读取中", "内容缺失", "读取失败", "无权限", "不支持预览", "部分内容"} {
 		t.Run(label, func(t *testing.T) {

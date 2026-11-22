@@ -44,7 +44,7 @@ func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
 			s.buttonMenu(c, button.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview06"), button.Options{}), d)
 		case "button-split":
 			action, menu := button.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview07"), galleryText(c.Locale(), "buttonFamilyPreview08"), button.Options{})
-			action.OnClick(func() { d.Last, d.LastArgs = "buttonFamilyPreview09", nil })
+			action.OnClick(func() { d.Last = "buttonFamilyPreview09" })
 			s.buttonMenu(c, menu, d)
 		case "button-loading":
 			renderLoadingButton(c, d, icons.Download(), false)

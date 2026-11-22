@@ -2,8 +2,9 @@ package gallery
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/ui/input"
 )
 
 func inputOptionCode(id string, d *inputExample, lang ...string) string {
@@ -49,33 +50,37 @@ func inputCode(id string, d *inputExample, lang ...string) string {
 	if id == "textarea-fixed" || id == "textarea-auto" {
 		return textAreaCode(id, d, exampleLocale(lang))
 	}
-	options := inputOptionCode(id, d, lang...)
+	language := exampleLocale(lang)
+	options := inputOptionCode(id, d, language)
 	nestedOptions := strings.ReplaceAll(options, "\n", "\n    ")
 	prefix := "// value and flags belong to the retained host model.\nc.Key(\"" + id + "\")\n"
 	switch id {
 	case "segments":
 		return fmt.Sprintf(`// area and phone are independent persistent strings.
 c.Key("phone-group")
-input.InputGroup(c, "联系电话", []input.InputSegment{
+input.InputGroup(c, %q, []input.InputSegment{
     {ID: "area", Value: &area, Width: 88, Options: input.Options{
-        Label: "区号", Placeholder: "区号", Disabled: %t, ReadOnly: %t, Invalid: %t,
+        Label: %q, Placeholder: %q, Disabled: %t, ReadOnly: %t, Invalid: %t,
     }},
     {ID: "phone", Value: &phone, Options: input.Options{
-        Label: "电话号码", Placeholder: "电话号码", Disabled: %t, ReadOnly: %t, Invalid: %t,
+        Label: %q, Placeholder: %q, Disabled: %t, ReadOnly: %t, Invalid: %t,
     }},
-})`, d.Disabled, d.ReadOnly, d.Invalid, d.Disabled, d.ReadOnly, d.Invalid)
+})`, galleryText(language, "renderInputExample09"),
+			galleryText(language, "renderInputExample10"), galleryText(language, "renderInputExample11"), d.Disabled, d.ReadOnly, d.Invalid,
+			galleryText(language, "renderInputExample12"), galleryText(language, "renderInputExample13"), d.Disabled, d.ReadOnly, d.Invalid)
 	case "select":
-		return prefix + `input.SelectInput(c, &province, []string{"浙江", "江苏", "上海"}, &address,
-    input.SelectInputOptions{SelectLabel: "省份", Input: ` + nestedOptions + `})`
+		return prefix + fmt.Sprintf(`input.SelectInput(c, &province, %#v, &address,
+    input.SelectInputOptions{SelectLabel: %q, Input: %s})`,
+			inputProvinces(language), galleryText(language, "renderInputExample14"), nestedOptions)
 	case "action-text", "action-prefix", "loading-icon", "loading-text":
-		action, iconOnly, progress := "提交", false, false
+		action, iconOnly, progress := galleryText(language, "renderInputExample15"), false, false
 		icon := ""
 		variant := "button.Primary"
 		if id == "action-prefix" || id == "loading-icon" {
-			action, iconOnly, icon = "搜索", true, "    Icon: icons.Search(),\n"
+			action, iconOnly, icon = galleryText(language, "renderInputExample16"), true, "    Icon: icons.Search(),\n"
 		}
 		if id == "loading-text" {
-			action = "搜索"
+			action = galleryText(language, "renderInputExample17")
 		}
 		if id == "loading-icon" || id == "loading-text" {
 			progress = true
@@ -90,9 +95,9 @@ input.InputGroup(c, "联系电话", []input.InputSegment{
     Submit: start, // func(string): owns the submitted snapshot and real work
 })`, nestedOptions, action, variant, icon, iconOnly, progress)
 	case "code-digits", "code-uppercase":
-		label := "数字验证码"
+		label := galleryText(language, "renderInputExample20")
 		if id == "code-uppercase" {
-			label = "字母数字验证码"
+			label = galleryText(language, "renderInputExample21")
 		}
 		return fmt.Sprintf(`// Initialize once outside the view: code := input.NewCodeInput(6).
 c.Key("verification-code")
@@ -103,15 +108,14 @@ input.CodeInput(c, code, input.CodeInputOptions{
 // code.Complete() checks slots; code.Value() reads current text.
 // Completion does not perform verification or submit automatically.`, label, id == "code-uppercase", d.Disabled, d.ReadOnly)
 	case "number", "decimal":
-		lo, hi, step, label := "0", "10", "1", "数量"
+		lo, hi, step, label := "0", "10", "1", galleryText(language, "renderInputExample23")
 		if id == "decimal" {
-			lo, hi, step, label = "0.00", "100.00", "0.05", "精确金额"
+			lo, hi, step, label = "0.00", "100.00", "0.05", galleryText(language, "renderInputExample24")
 		}
 		return prefix + fmt.Sprintf(`input.DecimalInput(c, &value, input.DecimalInputOptions{
     Label: %q, Min: %q, Max: %q, Step: %q, Disabled: %t,
 })`, label, lo, hi, step, d.Disabled)
 	case "label-help":
-		language := exampleLocale(lang)
 		errorText := ""
 		if d.Invalid {
 			errorText = galleryText(language, "renderInputExample01")
@@ -122,26 +126,27 @@ input.CodeInput(c, code, input.CodeInputOptions{
     return input.Input(c, &value, %s)
 })`, galleryText(language, "renderInputExample02"), galleryText(language, "renderInputExample03"), errorText, nestedOptions)
 	case "tooltip":
-		return prefix + `input.Input(c, &value, ` + options + `).Tooltip("编号可以包含数字和字母。")`
+		return prefix + fmt.Sprintf(`input.Input(c, &value, %s).Tooltip(%q)`, options, galleryText(language, "renderInputExample04"))
 	case "password", "password-disabled":
 		return prefix + `input.PasswordInput(c, &value, ` + options + `)`
 	case "password-outside":
-		return prefix + `ui.Row(c).FillWidth().Gap(8).Children(func() {
+		return prefix + fmt.Sprintf(`ui.Row(c).FillWidth().Gap(8).Children(func() {
     ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-        input.Input(c, &value, ` + options + `)
+        input.Input(c, &value, %s)
     })
-    label := "显示"
-    if visible { label = "隐藏" }
+    label := %q
+    if visible { label = %q }
     button.Button(c, label, button.Options{
         Style: button.Style{Disabled: disabled},
     }).OnClick(func() { visible = !visible })
-}) // The next build's Password flag follows visible; editor identity is stable.`
+}) // The next build's Password flag follows visible; editor identity is stable.`, options,
+			galleryText(language, "renderInputExample05"), galleryText(language, "renderInputExample06"))
 	case "custom-edge":
 		return "edge := theme.Colors(c.Theme().Dark).Brand.Alpha(.6)\n" + prefix + `input.Input(c, &value, ` + options + `)`
 	case "textarea":
 		return prefix + fmt.Sprintf(`input.StyleInput(c, ui.TextArea(c, &value)).Height(100).
-    Label("多行正文").Placeholder("写下多行内容…").
-    Disabled(%t).ReadOnly(%t).Invalid(%t)`, d.Disabled, d.ReadOnly, d.Invalid)
+    Label(%q).Placeholder(%q).
+    Disabled(%t).ReadOnly(%t).Invalid(%t)`, galleryText(language, "renderInputExample07"), galleryText(language, "renderInputExample08"), d.Disabled, d.ReadOnly, d.Invalid)
 	default:
 		return prefix + `input.Input(c, &value, ` + options + `)`
 	}

@@ -95,8 +95,8 @@ var fileRequestID atomic.Uint64
 // recreate it while rendering or retarget its Ref to a different file.
 func NewFileDocument(ref filetree.FileRef) *FileDocument {
 	d := &FileDocument{Ref: ref, Disk: FileSnapshot{Ref: ref}, Mode: "阅读", Markdown: markdownpkg.ReadingMarkdown()}
-	d.Editor = editor.State{Buffer: editor.NewBuffer(""), KeepScrollbars: true, NoScrollPastEnd: true, Label: "文件编辑"}
-	d.Code = editor.State{Buffer: editor.NewBuffer(""), ReadOnly: true, KeepScrollbars: true, NoScrollPastEnd: true, Label: "文件源码"}
+	d.Editor = editor.State{Buffer: editor.NewBuffer(""), KeepScrollbars: true, NoScrollPastEnd: true}
+	d.Code = editor.State{Buffer: editor.NewBuffer(""), ReadOnly: true, KeepScrollbars: true, NoScrollPastEnd: true}
 	return d
 }
 

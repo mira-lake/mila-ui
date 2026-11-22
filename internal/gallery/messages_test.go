@@ -29,7 +29,7 @@ func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 				if !tt.Focused("Project name") || d.Value != "中文 draft" || *open || s.documentState() != doc || s.BrowserLocation() != route {
 					t.Fatal("translation replaced current editor, draft, disclosure or route")
 				}
-				if !tt.HasText("Plain input") || !tt.HasText("Demo settings") || !strings.Contains(inputCode("plain", d, "en"), `Label: "Project name"`) {
+				if !tt.HasText("Plain input") || !tt.HasText("Settings") || !strings.Contains(inputCode("plain", d, "en"), `Label: "Project name"`) {
 					t.Fatal("English page or matching usage not translated")
 				}
 				tt.Key(ui.Ctrl, ui.KeyZ)

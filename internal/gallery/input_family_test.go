@@ -76,7 +76,7 @@ func TestInputDocumentSettingsAndCardDraftsStayIndependent(t *testing.T) {
 	if d.Value != "123" {
 		t.Fatalf("draft contains decoration: %q", d.Value)
 	}
-	mustClick(t, tt, "只读此示例")
+	mustClick(t, tt, "设为只读")
 	input, _ := tt.Access("金额（美元）")
 	if !input.ReadOnly || d.Value != "123" {
 		t.Fatal("readonly changed the current draft")
@@ -147,6 +147,38 @@ func TestInputCodeGalleryPasteInLastCellAllowsImmediateReplacement(t *testing.T)
 	}
 }
 
+func TestEnglishInputActionAndSelectKeepCallerData(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/InputGroup-02")
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Text to submit")
+	tt.Type("Release notes")
+	bound := inputExampleState(&s.InputFamily.Examples, "action-text")
+	tt.Key(0, ui.KeyEnter)
+	if bound.Sent != "Release notes" || !tt.HasText("Submitted: Release notes") {
+		t.Fatal("English feedback did not identify the submitted value")
+	}
+	tt.SetLocale("zh-Hans")
+	if !tt.HasText("已提交：Release notes") {
+		t.Fatal("the current locale did not update the receipt")
+	}
+	s.RestoreBrowserLocation("#components/InputGroup-03")
+	tt.SetLocale("en")
+	selectInput := inputExampleState(&s.InputFamily.Examples, "select")
+	mustClick(t, tt, "Province")
+	mustClick(t, tt, "Jiangsu")
+	if selectInput.Choice != "Jiangsu" || selectInput.Value != "Xihu District, Hangzhou" {
+		t.Fatalf("selecting a province changed the address or did not select: %+v", selectInput)
+	}
+	tt.SetLocale("zh-Hans")
+	if selectInput.Choice != "江苏" || selectInput.Value != "Xihu District, Hangzhou" {
+		t.Fatalf("language switch changed choice identity or address: %+v", selectInput)
+	}
+}
+
 func TestInputActionGalleryReadOnlyDraftCanBeSubmittedByKeyboard(t *testing.T) {
 	s := New()
 	defer s.Close()
@@ -156,7 +188,7 @@ func TestInputActionGalleryReadOnlyDraftCanBeSubmittedByKeyboard(t *testing.T) {
 	d := inputExampleState(&s.InputFamily.Examples, "action-text")
 	mustClick(t, tt, "提交内容")
 	tt.Type("synthetic draft")
-	mustClick(t, tt, "只读此示例")
+	mustClick(t, tt, "设为只读")
 	mustClick(t, tt, "提交内容")
 	tt.Key(0, ui.KeyEnter)
 	if d.Sent != "synthetic draft" || d.Value != d.Sent {
@@ -262,7 +294,7 @@ func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
 		t.Fatal("locale change lost native multiline undo")
 	}
 	tt.SetLocale("zh-Hans")
-	mustClick(t, tt, "只读此示例")
+	mustClick(t, tt, "设为只读")
 	if !strings.Contains(inputCode("textarea-auto", d), "ReadOnly: true") || !strings.Contains(inputCode("textarea-auto", d), "MinLines: 3, MaxLines: 8") {
 		t.Fatal("multiline usage does not match the actual options")
 	}

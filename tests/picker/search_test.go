@@ -77,6 +77,43 @@ func TestSearchSelectionConfirmationAndCancellation(t *testing.T) {
 	}
 }
 
+func TestSearchSelectFollowsLocaleAndHonorsExplicitCopy(t *testing.T) {
+	query := ""
+	options := picker.SearchOptions{Label: "Directory"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		picker.SearchSelect(c, &query, "", nil, options)
+	}, 450, 320)
+	check := func(placeholder, status string) {
+		t.Helper()
+		input, ok := tt.AccessByRole(ui.RoleComboBox, "Directory")
+		if !ok || input.Placeholder != placeholder {
+			t.Fatalf("combobox placeholder = %+v, want %q", input, placeholder)
+		}
+		if !tt.HasText(status) {
+			t.Fatalf("missing %q in %v", status, tt.Texts())
+		}
+	}
+	pickerClickRole(t, tt, ui.RoleComboBox, "Directory")
+	check("搜索候选…", "没有匹配项")
+	tt.SetLocale("en")
+	check("Search options…", "No matches")
+	options.Loading = true
+	tt.Frame()
+	check("Search options…", "Loading options…")
+	options.Loading, options.Error = false, "offline"
+	tt.Frame()
+	check("Search options…", "Couldn’t load options: offline")
+	options.Placeholder, options.LoadingText, options.ErrorPrefix, options.EmptyText = "Find an entry", "Reading projects…", "Host error: ", "No projects"
+	tt.Frame()
+	check("Find an entry", "Host error: offline")
+	options.Loading, options.Error = true, ""
+	tt.Frame()
+	check("Find an entry", "Reading projects…")
+	options.Loading = false
+	tt.Frame()
+	check("Find an entry", "No projects")
+}
+
 func TestChoicesInNarrowContainer(t *testing.T) {
 	mode, tab := 0, 0
 	long := "这是用于验证窄容器自动换行的较长中文显示名称"

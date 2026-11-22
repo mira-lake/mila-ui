@@ -21,8 +21,8 @@ func TestEmbeddedComponentCatalogsParseEveryMessage(t *testing.T) {
 			if key[0] == '@' {
 				continue
 			}
-			if _, _, ok := i18nui.Catalog.Message(tag, key); !ok {
-				t.Fatal("invalid library message: " + key)
+			if _, resolved, ok := i18nui.Catalog.Message(tag, key); !ok || resolved != tag {
+				t.Fatalf("%s library message %q resolved as %q", tag, key, resolved)
 			}
 		}
 	}
