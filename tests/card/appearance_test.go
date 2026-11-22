@@ -53,7 +53,11 @@ func TestExpandableCardSemanticSurfaces(t *testing.T) {
 						t.Errorf("%s pixel at (%d,%d) = %v, want %v", layer, x, y, got, want)
 					}
 				}
-				assertPixel("frame face", midX, headerY, tok.Surface.Base)
+				wantFrame := tok.Surface.Base
+				if mode == theme.AppearanceLight {
+					wantFrame = tok.Surface.Raised
+				}
+				assertPixel("frame face", midX, headerY, wantFrame)
 				assertPixel("overview well", midX, int(strip.Y+strip.H/2), tok.Surface.Inset)
 				assertPixel("flat section", midX, int(flat.Bounds.Y+flat.Bounds.H/2), host)
 				if mode == theme.AppearanceBlack {
@@ -91,6 +95,18 @@ func TestExpandableCardSemanticSurfaces(t *testing.T) {
 					t.Fatal("keyboard disclosure did not reveal the details")
 				}
 				assertPixel("detail face", midX, int(body.Y+body.H/2), tok.Surface.Subtle)
+
+				// In Moon Light and Moon Dark, the three regions must maintain a clear
+				// Header > Details > OverviewStrip luminance ladder so the persistent
+				// summary trough reads unmistakably on both themes.
+				if mode != theme.AppearanceBlack {
+					headerLum := theme.RelativeLuminance(wantFrame)
+					detailLum := theme.RelativeLuminance(tok.Surface.Subtle)
+					stripLum := theme.RelativeLuminance(tok.Surface.Inset)
+					if !(headerLum > detailLum && detailLum > stripLum) {
+						t.Errorf("three-tier ladder violated (Header > Details > Strip): header=%.4f detail=%.4f strip=%.4f", headerLum, detailLum, stripLum)
+					}
+				}
 			})
 		}
 	}

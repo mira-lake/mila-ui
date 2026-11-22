@@ -62,6 +62,13 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 		root.Padding(6, 0).BorderWidth(0, 0, 1, 0).BorderColor(divider)
 	} else {
 		tok.ApplyPanel(root).Radius(theme.RadiusPanel)
+		// In Moon Light, elevate the framed card header to Surface.Raised (#fcfbf9)
+		// so the header, recessed OverviewStrip (Surface.Inset #eeece6), and
+		// collapsible details (Surface.Subtle #f3f2ed) preserve the same
+		// Header > Details > Strip three-tier hierarchy as Moon Dark.
+		if tok.Mode == theme.AppearanceLight && o.OverviewStyle == OverviewStrip {
+			root.Background(tok.Surface.Raised)
+		}
 		tok.Shadow.Subtle.Apply(root)
 	}
 	width := o.Width
