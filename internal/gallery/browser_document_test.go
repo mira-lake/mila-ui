@@ -155,7 +155,7 @@ func TestExampleReadingFlowContentAnchors(t *testing.T) {
 				t.Fatalf("preview not horizontally centered at %d: bounds=%v", width, choice.Bounds)
 			}
 			// Settings, feedback, and code headers share the same reading edge.
-			for name, r := range map[string]ui.Rect{"settings heading": get("演示设置"), "reset visible text": get("Reset"), "code heading": get("Go"), "feedback text": get("Feedback text")} {
+			for name, r := range map[string]ui.Rect{"settings heading": get(galleryText("zh-Hans", "documentExample01")), "reset visible text": get("Reset"), "code heading": get("Go"), "feedback text": get("Feedback text")} {
 				if math.Abs(float64(r.X-control.Bounds.X)) > .1 {
 					t.Fatalf("%s edge=%g differs from settings=%g", name, r.X, control.Bounds.X)
 				}
@@ -235,7 +235,8 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 				}
 			}
 			// Level-2 module page showcases pure control styles only — no settings, code blocks, or contract prose.
-			if tt.HasText("复制代码") || tt.HasText("演示设置") || tt.HasText("控件合同") {
+			_, settingsShown := tt.Find(galleryText("zh-Hans", "documentExample01"))
+			if tt.HasText("复制代码") || settingsShown || tt.HasText("控件合同") {
 				t.Fatal("Level-2 module page leaked Level-3 usage settings, code block, or contract prose")
 			}
 

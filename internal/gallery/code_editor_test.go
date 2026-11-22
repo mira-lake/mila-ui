@@ -288,7 +288,8 @@ func TestCodeEditorNativePanelsAndModule(t *testing.T) {
 	if d := s.moduleDocumentState(s.Browser.Module); d.Scroll.Y != 0 {
 		t.Fatalf("document tabs scrolled the module past its first form: %v", d.Scroll.Y)
 	}
-	if !tt.HasText("Basic Code Editor") || tt.HasText("演示设置") || tt.HasText("组件合同") {
+	_, settingsShown := tt.Find(galleryText("zh-Hans", "documentExample01"))
+	if !tt.HasText("Basic Code Editor") || settingsShown || tt.HasText("组件合同") {
 		t.Fatal("editor module is missing its pure-style showcase")
 	}
 	saveEditorImage(t, tt, "module-code-editor")
