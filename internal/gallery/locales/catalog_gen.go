@@ -46123,3 +46123,19 @@ func CatalogFoundationPurpose() string { return In(i18n.Locale()).CatalogFoundat
 func (msgs Messages) CatalogFoundationPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_foundation_purpose", nil)
 }
+
+// DocumentReuseTitle returns a localized message.
+func DocumentReuseTitle() string { return In(i18n.Locale()).DocumentReuseTitle() }
+
+// DocumentReuseTitle returns a localized message.
+func (msgs Messages) DocumentReuseTitle() string {
+	return Catalog.Format(msgs.locale, "documentReuseTitle", nil)
+}
+
+// UsageContextReuseStrip returns a localized message.
+func UsageContextReuseStrip() string { return In(i18n.Locale()).UsageContextReuseStrip() }
+
+// UsageContextReuseStrip returns a localized message.
+func (msgs Messages) UsageContextReuseStrip() string {
+	return Catalog.Format(msgs.locale, "usageContextReuseStrip", nil)
+}

@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"image/png"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,6 +84,108 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 		if !strings.Contains(code, "meter.CapacityBarCompact") {
 			t.Fatalf("%s generated source omitted CapacityBarCompact: %s", tc.code, code)
 		}
+	}
+}
+
+func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
+	for _, tc := range []struct {
+		locale, disclosure, setting, heading, link, copy string
+		width                                            int
+		keyboard                                         bool
+	}{
+		{"zh-Hans", "上下文", "用量统计未知", "复用组件", "带摘要条的卡片 · ExpandableCard-08", "复制代码", 1440, false},
+		{"en", "Context", "Usage unknown", "Used components", "Summary Strip Card · ExpandableCard-08", "Copy code", 390, true},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			origin := "#components/Context-02?group=" + url.QueryEscape("AI 组件") + "&q=Context-02"
+			s.RestoreBrowserLocation(origin)
+			tt := ui.NewTesterWith(s.View, tc.width, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, tc.disclosure)
+			if !ok {
+				t.Fatal("missing original context preview disclosure")
+			}
+			tt.ClickAt(disclosure.Bounds.X+disclosure.Bounds.W/2, disclosure.Bounds.Y+disclosure.Bounds.H/2)
+			preview := &s.UsageMeters.Forms[6]
+			if preview.Expanded {
+				t.Fatal("expected the original context preview to fold")
+			}
+			document := s.documentState()
+			tt.Scroll(float32(tc.width)/2, 680, 0, 210)
+			setting, hasSetting := tt.AccessByRole(ui.RoleCheckBox, tc.setting)
+			heading, hasHeading := tt.AccessByRole(ui.RoleHeading, tc.heading)
+			link, hasLink := tt.AccessByRole(ui.RoleLink, tc.link)
+			code, hasCode := tt.Find(tc.copy)
+			if !hasSetting || !hasHeading || !hasLink || !hasCode || !link.Focusable || link.Offscreen ||
+				setting.Bounds.Y >= heading.Bounds.Y || heading.Bounds.Y >= link.Bounds.Y || link.Bounds.Y >= code.Y ||
+				link.Bounds.X < 0 || link.Bounds.X+link.Bounds.W > float32(tc.width) {
+				t.Fatalf("reuse entry must be visible between settings and code: setting=%+v heading=%+v link=%+v code=%+v", setting, heading, link, code)
+			}
+			if tc.keyboard {
+				mustClick(t, tt, tc.setting)
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused(tc.link) {
+					t.Fatal("Tab from the settings did not reach the reuse link")
+				}
+			}
+			offset := document.Scroll.Y
+			if offset <= 0 {
+				t.Fatal("test did not establish a scroll position to restore")
+			}
+			if tc.keyboard {
+				tt.Key(0, ui.KeyEnter)
+			} else {
+				tt.ClickAt(link.Bounds.X+link.Bounds.W/2, link.Bounds.Y+link.Bounds.H/2)
+			}
+			if got := s.BrowserLocation(); got != "#components/ExpandableCard-08" {
+				t.Fatalf("reuse link opened %q", got)
+			}
+			s.BrowserBack()
+			tt.Frame()
+			if s.BrowserLocation() != origin || s.documentState() != document || document.Scroll.Y != offset || preview.Expanded || preview.Unknown != tc.keyboard {
+				t.Fatalf("back did not restore the original filter, scroll or preview: route %q, scroll %g (want %g), options %+v", s.BrowserLocation(), document.Scroll.Y, offset, preview)
+			}
+			s.BrowserForward()
+			tt.Frame()
+			if s.BrowserLocation() != "#components/ExpandableCard-08" {
+				t.Fatal("forward lost the linked destination")
+			}
+			s.RestoreBrowserLocation("#components/module/context")
+			tt.Frame()
+			if s.Mode != "module" || tt.HasText(tc.heading) {
+				t.Fatal("the module stage should show the specimen without the reuse section")
+			}
+		})
+	}
+}
+
+func TestBrowserReferenceKeepsMatchingFiltersAndRecordsThePlatformOrigin(t *testing.T) {
+	for _, tc := range []struct{ query, destination string }{
+		{"Context-02", "#components/ExpandableCard-08"},
+		{"ExpandableCard-08", "#components/ExpandableCard-08?q=ExpandableCard-08"},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			origin := "#components/Context-02?q=" + tc.query
+			s.RestoreBrowserLocation(origin)
+			type movement struct {
+				fragment string
+				replace  bool
+			}
+			var history []movement
+			s.ConfigureBrowserNavigation(func(fragment string, replace bool) {
+				history = append(history, movement{fragment, replace})
+			}, func(int) {})
+			target, _ := LookupCatalogCode("ExpandableCard-08")
+			s.browserNavigateReference(target)
+			if len(history) != 2 || history[0] != (movement{origin, true}) || history[1] != (movement{tc.destination, false}) {
+				t.Fatalf("platform history = %+v, want original detail followed by %q", history, tc.destination)
+			}
+		})
 	}
 }
 

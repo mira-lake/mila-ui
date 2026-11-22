@@ -9349,5 +9349,7 @@
   "catalog_descriptions_compact_bordered_purpose": "带框描述列表的紧凑版，保留浅底标签列与细分隔。",
   "foundationOverviewPreviewTitle": "Aa  清楚的层级",
   "foundationOverviewPreviewScale": "标题 / 正文 / 辅助",
-  "catalog_foundation_purpose": "统一配色、文字、间距与控件尺度。"
+  "catalog_foundation_purpose": "统一配色、文字、间距与控件尺度。",
+  "documentReuseTitle": "复用组件",
+  "usageContextReuseStrip": "用量摘要始终可见，明细可以折叠。"
 }

@@ -191,8 +191,12 @@ func (s *State) usageMeterSections(index int) []documentSection {
 	if index >= 7 {
 		exampleKey, contractKey, contractTitleKey = "ReadingExample", "ReadingContract", "ReadingContractTitle"
 	}
+	var reuse []documentReuse
+	if index == 6 {
+		reuse = []documentReuse{{Code: "ExpandableCard-08", DescriptionKey: "usageContextReuseStrip"}}
+	}
 	return []documentSection{
-		{ID: "usage", Title: usageCopy(s.locale, exampleKey), Body: func(c *ui.Context, width float32) {
+		{ID: "usage", Title: usageCopy(s.locale, exampleKey), Reuse: reuse, Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly && index < 7 {
 				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}

@@ -20,6 +20,7 @@ type documentSection struct {
 	ID, Title     string
 	HeadingInBody bool
 	Body          func(*ui.Context, float32)
+	Reuse         []documentReuse
 }
 
 type documentState struct {
@@ -55,6 +56,10 @@ type documentExampleOptions struct {
 	ID, Label, Code             string
 	Preview, Settings, Feedback func()
 	Inset                       float32
+}
+
+type documentReuse struct {
+	Code, DescriptionKey string
 }
 
 const (
@@ -370,6 +375,9 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 						}
 					} else {
 						section.Body(c, sectionWidth)
+					}
+					if len(section.Reuse) > 0 {
+						s.documentReuse(c, section.Reuse)
 					}
 				})
 			}
@@ -860,6 +868,29 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		ui.Column(c).FillWidth().Padding(12, 0, bottomPad, 0).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.28)).Children(func() {
 			s.documentCode(c, o.ID, o.Label, o.Code)
 		})
+	})
+}
+
+func (s *State) documentReuse(c *ui.Context, references []documentReuse) {
+	c.Key("reuse")
+	ui.Column(c).FillWidth().MinWidth(0).Padding(12, 0, 0, 0).Gap(6).
+		BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.28)).Children(func() {
+		ui.Text(c, galleryText(c.Locale(), "documentReuseTitle")).FontSize(theme.FontCaption).
+			TextColor(c.Theme().TextMuted).Role(ui.RoleHeading)
+		for _, reference := range references {
+			target, ok := LookupCatalogCode(reference.Code)
+			if !ok {
+				continue
+			}
+			ui.Column(c.Key(target.Code)).FillWidth().MinWidth(0).Children(func() {
+				label := sidebarLabel(c.Locale(), target) + " · " + target.Code
+				documentTextButton(c.Key("open"), label, ui.Start).Role(ui.RoleLink).
+					TextColor(theme.TokensFor(c.Theme()).Action.InlineText).OnClick(func() { s.browserNavigateReference(target) })
+				if reference.DescriptionKey != "" {
+					ui.Text(c, galleryText(c.Locale(), reference.DescriptionKey)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				}
+			})
+		}
 	})
 }
 
