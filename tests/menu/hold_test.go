@@ -159,11 +159,12 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 
 func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 	cases := []struct {
-		name      string
-		mode      theme.AppearanceMode
-		highlight menu.MenuHighlight
-		labelInk  ui.Color // zero means tok.Text.Primary
-		expectAA  bool
+		name               string
+		mode               theme.AppearanceMode
+		highlight          menu.MenuHighlight
+		labelInk           ui.Color // zero means resolved from highlight/theme
+		expectAA           bool
+		allowUnchangedFill bool // true when no fill shift can preserve AA contrast
 	}{
 		{
 			name:      "light-midgray-black",
@@ -180,6 +181,52 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 			expectAA:  true,
 		},
 		{
+			name:      "light-midgray-white",
+			mode:      theme.AppearanceLight,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#757575"), Text: ui.Hex("#ffffff")},
+			labelInk:  ui.Hex("#ffffff"),
+			expectAA:  true,
+		},
+		{
+			name:      "dark-midgray-white",
+			mode:      theme.AppearanceDark,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#757575"), Text: ui.Hex("#ffffff")},
+			labelInk:  ui.Hex("#ffffff"),
+			expectAA:  true,
+		},
+		{
+			name:               "light-white-midgray",
+			mode:               theme.AppearanceLight,
+			highlight:          menu.MenuHighlight{Background: ui.Hex("#ffffff"), Text: ui.Hex("#757575")},
+			labelInk:           ui.Hex("#757575"),
+			expectAA:           true,
+			allowUnchangedFill: true,
+		},
+		{
+			name:               "dark-white-midgray",
+			mode:               theme.AppearanceDark,
+			highlight:          menu.MenuHighlight{Background: ui.Hex("#ffffff"), Text: ui.Hex("#757575")},
+			labelInk:           ui.Hex("#757575"),
+			expectAA:           true,
+			allowUnchangedFill: true,
+		},
+		{
+			name:               "light-black-midgray",
+			mode:               theme.AppearanceLight,
+			highlight:          menu.MenuHighlight{Background: ui.Hex("#000000"), Text: ui.Hex("#757575")},
+			labelInk:           ui.Hex("#757575"),
+			expectAA:           true,
+			allowUnchangedFill: true,
+		},
+		{
+			name:               "dark-black-midgray",
+			mode:               theme.AppearanceDark,
+			highlight:          menu.MenuHighlight{Background: ui.Hex("#000000"), Text: ui.Hex("#757575")},
+			labelInk:           ui.Hex("#757575"),
+			expectAA:           true,
+			allowUnchangedFill: true,
+		},
+		{
 			name:      "light-translucent-3pct-black",
 			mode:      theme.AppearanceLight,
 			highlight: menu.MenuHighlight{Background: ui.Hex("#000000").Alpha(.03), Text: ui.Hex("#000000")},
@@ -190,6 +237,25 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 			name:      "light-zero-fields",
 			mode:      theme.AppearanceLight,
 			highlight: menu.MenuHighlight{},
+			expectAA:  true,
+		},
+		{
+			name:      "dark-zero-fields",
+			mode:      theme.AppearanceDark,
+			highlight: menu.MenuHighlight{},
+			expectAA:  true,
+		},
+		{
+			name:      "light-bg-only",
+			mode:      theme.AppearanceLight,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#2867a8")},
+			labelInk:  ui.Hex("#ffffff"),
+			expectAA:  true,
+		},
+		{
+			name:      "dark-bg-only",
+			mode:      theme.AppearanceDark,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#f5f5f5")},
 			expectAA:  true,
 		},
 		{
@@ -230,33 +296,60 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 						tt.KeyDown(ui.KeySpace)
 					}
 					tt.Advance(300 * time.Millisecond)
+					img := tt.Image()
 					sampleAt := func(x, y int) ui.Color {
-						p := tt.Image().RGBAAt(x, y)
+						p := img.RGBAAt(x, y)
 						return ui.RGB(p.R, p.G, p.B)
 					}
 					topY := int(r.Y + 4)
 					unfilled := sampleAt(int(r.X+r.W-12), topY)
 					filled := sampleAt(int(r.X+r.W*.12), topY)
-					edge := sampleAt(int(r.X+r.W*.30-1), topY)
-					if filled == unfilled {
+					edgeX := int(r.X + r.W*.30 - 1)
+					edge := sampleAt(edgeX, topY)
+					if !tc.allowUnchangedFill && filled == unfilled {
 						t.Fatalf("filled region matches unfilled face %v", unfilled)
 					}
 					if tc.expectAA {
 						fg := tc.labelInk
 						if fg.A == 0 {
-							fg = tok.Text.Primary
+							if tc.highlight.Background.A > 0 {
+								whitePole := tok.Status.Danger.OnFill
+								darkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)
+								fg = theme.ContrastInk(unfilled, whitePole, darkPole)
+							} else {
+								fg = tok.Text.Primary
+							}
 						}
 						if ratio := theme.ContrastRatio(fg, filled); ratio < theme.ContrastNormalText {
 							t.Fatalf("filled label contrast = %.2f (%v on %v), want >= 4.5:1", ratio, fg, filled)
 						}
+						if ratio := theme.ContrastRatio(fg, unfilled); ratio < theme.ContrastNormalText {
+							t.Fatalf("unfilled label contrast = %.2f (%v on %v), want >= 4.5:1", ratio, fg, unfilled)
+						}
 						if edge == fg {
 							t.Fatalf("leading edge %v equals label ink %v", edge, fg)
+						}
+						if ratio := theme.ContrastRatio(edge, fg); ratio < 1.30 {
+							t.Fatalf("edge contrast vs label ink = %.2f (%v vs %v), want >= 1.30:1", ratio, edge, fg)
 						}
 						if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
 							t.Fatalf("edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
 						}
 						if ratio := theme.ContrastRatio(edge, filled); ratio < theme.ContrastNonText {
 							t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
+						}
+						// Confirm label glyphs are actually painted (not transparent) on the
+						// unfilled right side of the row away from the leading edge.
+						glyphPixels := 0
+						for y := int(r.Y + r.H*.25); y < int(r.Y+r.H*.75); y++ {
+							for x := edgeX + 4; x < int(r.X+r.W-12); x++ {
+								if px := sampleAt(x, y); px != unfilled {
+									glyphPixels++
+								}
+							}
+						}
+						if glyphPixels < 10 {
+							t.Fatalf("rendered label glyph pixels on unfilled side = %d, want >= 10 (label may be transparent)", glyphPixels)
 						}
 					} else if edge == unfilled || edge == filled {
 						t.Fatalf("degenerate highlight lost visible edge: unfilled=%v filled=%v edge=%v", unfilled, filled, edge)

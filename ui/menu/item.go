@@ -31,8 +31,10 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			foreground, secondary = tok.Action.OnDangerFill, tok.Action.OnDangerFill
 		}
 		if e.Highlight != nil {
-			cutout = e.Highlight.Background
-			foreground, secondary = e.Highlight.Text, e.Highlight.Text
+			cutout, foreground = resolveMenuHighlight(tok, e.Highlight, cutout, foreground)
+			if e.Highlight.Background.A > 0 || e.Highlight.Text.A > 0 {
+				secondary = foreground
+			}
 		}
 		item.Background(cutout)
 	}
