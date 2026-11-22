@@ -216,9 +216,12 @@ type State struct {
 	orchestrationFiles *dropzone.State
 	orchMoreOpen       bool
 	orchSelectedIDs    map[string]bool
+	orchFocusID        string
 	orchPreview        orchPreviewState
+	orchRemoval        orchRemovalMotion
 	orchDrag           orchDragState
 	orchScroll         ui.ScrollState
+	orchScrollAnchor   orchScrollAnchor
 	draftAttachments   []QueuedAttachment
 	draftExcludedIDs   map[string]bool
 	dockScopeOpen      bool
@@ -304,9 +307,12 @@ func (s *State) Close() {
 	s.orchestration = composercore.OrchestrationQueue{}
 	s.orchestrationFiles = nil
 	s.orchSelectedIDs = nil
+	s.orchFocusID = ""
 	s.orchPreview = orchPreviewState{}
+	s.orchRemoval = orchRemovalMotion{}
 	s.orchDrag.resetAll()
 	s.orchScroll = ui.ScrollState{}
+	s.orchScrollAnchor = orchScrollAnchor{}
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
 	s.dockScopeOpen = false

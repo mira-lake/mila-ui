@@ -7,6 +7,7 @@ import (
 
 const (
 	composerCardRadius      float32 = 16
+	composerCardGap         float32 = 8
 	composerNarrowThreshold float32 = 420
 	composerDefaultMinLines         = 2
 	composerDefaultMaxLines         = 8
