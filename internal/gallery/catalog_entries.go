@@ -169,6 +169,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Sidebar-06", "Scrollable Sidebar", sidebarCatalogEntry(5)),
 	catalogIdentity("Sidebar-07", "Connected Sidebar", sidebarCatalogEntry(6)),
 	catalogIdentity("Sidebar-08", "Arrowless Connected Sidebar", sidebarCatalogEntry(7)),
+	catalogIdentity(sidebarIconTreeCode, "Connected Sidebar with Leading Icons", sidebarCatalogEntry(sidebarIconTreeFormIndex)),
 	catalogIdentity("ProjectNavigation-01", "Project & Session Navigation", sidebarCatalogEntry(projectNavigationFormIndex)),
 	catalogIdentity("Stepper-01", "Horizontal Stepper", stepperCatalogEntry(0, "stepper-basic")),
 	catalogIdentity("Stepper-02", "Icon Stepper", stepperCatalogEntry(1, "stepper-icons")),
