@@ -1881,17 +1881,22 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 		},
 	}
 
+	perms := sampleExecutionPermissions()
+	permID := "ask"
 	var state composer.ExecutionState
 	modelID := "claude-opus"
 	effort := "high"
 	tt := newStep4Tester(820, 560, true, func(c *ui.Context) {
 		composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
-			Models:         models,
-			ModelID:        modelID,
-			OnModelChange:  func(id string) { modelID = id; effort = "high" },
-			Effort:         effort,
-			OnEffortChange: func(id string) { effort = id },
-			ReduceMotion:   true,
+			Models:             models,
+			ModelID:            modelID,
+			OnModelChange:      func(id string) { modelID = id; effort = "high" },
+			Effort:             effort,
+			OnEffortChange:     func(id string) { effort = id },
+			Permissions:        perms,
+			PermissionID:       permID,
+			OnPermissionChange: func(id string) { permID = id },
+			ReduceMotion:       true,
 		}, 0)
 	})
 
@@ -1914,8 +1919,20 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 		return maxChroma
 	}
 
+	permY := func() float32 {
+		r, ok := tt.AccessByRole(ui.RoleRadio, "Read-only")
+		if !ok {
+			t.Fatal("missing Read-only permission control")
+		}
+		return r.Bounds.Y
+	}
+
 	// 1. Generic model defaults to neutral BasicReasoningSlider (low chroma) and supports captured drag.
 	basicTrack := executionReasoningTrack(t, tt)
+	basePermY := permY()
+	if basicTrack.H != slider.ReasoningBarControlHeight {
+		t.Fatalf("BasicReasoningSlider track height = %.1f, want %.1f", basicTrack.H, slider.ReasoningBarControlHeight)
+	}
 	if chroma := measureTrackChroma(basicTrack); chroma > 36 {
 		t.Fatalf("generic model fallback should render neutral BasicReasoningSlider, got chroma=%d", chroma)
 	}
@@ -1935,6 +1952,12 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 	}
 	tt.Frame()
 	codexTrack := executionReasoningTrack(t, tt)
+	if codexTrack.Y != basicTrack.Y || codexTrack.H != basicTrack.H {
+		t.Fatalf("Codex vs Basic track vertical mismatch: codex=(y=%.1f,h=%.1f) basic=(y=%.1f,h=%.1f)", codexTrack.Y, codexTrack.H, basicTrack.Y, basicTrack.H)
+	}
+	if gotPermY := permY(); gotPermY != basePermY {
+		t.Fatalf("switching Basic->Codex shifted permissions Y: got %.1f want %.1f", gotPermY, basePermY)
+	}
 	if chroma := measureTrackChroma(codexTrack); chroma < 100 {
 		t.Fatalf("Codex model with CodexLevelRenderer should render vivid blue/violet capsule, got chroma=%d", chroma)
 	}
@@ -1955,6 +1978,9 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
 		t.Fatalf("no-effort model should not render a reasoning slider")
+	}
+	if gotPermY := permY(); gotPermY != basePermY {
+		t.Fatalf("switching to auto-reasoning shifted permissions Y: got %.1f want %.1f", gotPermY, basePermY)
 	}
 
 	// 4. Switching back to generic model restores neutral BasicReasoningSlider cleanly.

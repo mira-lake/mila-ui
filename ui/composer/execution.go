@@ -1561,7 +1561,9 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 		c.Key("exec-level-slot")
 		levelSlot := ui.Column(c).FillWidth().MinWidth(0).Gap(8)
 		levelSlot.Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			// Lock header height to 24 DIP so models with and without speed pills
+			// keep the reasoning bar at the exact same vertical position.
+			ui.Row(c).FillWidth().Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, levelTitle).
 					FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 
@@ -1644,7 +1646,7 @@ func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLe
 func renderExecutionEffortUnsupported(c *ui.Context) {
 	tok := theme.TokensFor(c.Theme())
 	c.Key("exec-reasoning-unsupported")
-	ui.Row(c).FillWidth().Height(56).Padding(0, 12).Gap(8).Radius(10).
+	ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(10).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Background(tok.Surface.Base).Border(1, tok.Border.Subtle).
 		Children(func() {

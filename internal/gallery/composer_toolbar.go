@@ -503,7 +503,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 	return func(c *ui.Context, ctx composer.ExecutionLevelContext) {
 		t := c.Theme()
 		if len(ctx.Levels) == 0 {
-			ui.Row(c).FillWidth().Height(58).Padding(0, 12).Gap(8).Radius(10).
+			ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(10).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
 				Children(func() {
@@ -522,8 +522,8 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 		}
 		isUltra := ctx.HasActiveLevel && ctx.ActiveLevel.Ultra
 
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Row(c).FillWidth().Gap(4).AlignItems(ui.End).Height(38).Children(func() {
+		ui.Column(c).FillWidth().Gap(slider.ReasoningBarGap).Children(func() {
+			ui.Row(c).FillWidth().Gap(4).AlignItems(ui.End).Height(slider.ReasoningBarControlHeight).Children(func() {
 				n := len(ctx.Levels)
 				for i, lvl := range ctx.Levels {
 					item := lvl
@@ -533,7 +533,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 
 					c.Key("custom-step-" + item.ID)
 					btn := ui.ButtonBase(c).
-						Grow(1).MinWidth(0).Height(38).
+						Grow(1).MinWidth(0).Height(slider.ReasoningBarControlHeight).
 						Column().AlignItems(ui.Center).Justify(ui.End).Gap(4).
 						Radius(6).Background(ui.Transparent).Disabled(ctx.Disabled).AccessSelected(selected).
 						Label(item.Label)
@@ -581,8 +581,10 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 					})
 				}
 			})
-			ui.Text(c, composerToolbarCopy(locale, "CustomSlotHint")).
-				FontSize(11).TextColor(t.TextMuted.Alpha(0.85)).SingleLine()
+			ui.Row(c).FillWidth().Height(slider.ReasoningBarLabelHeight).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, composerToolbarCopy(locale, "CustomSlotHint")).
+					FontSize(11).TextColor(t.TextMuted.Alpha(0.85)).SingleLine()
+			})
 		})
 	}
 }

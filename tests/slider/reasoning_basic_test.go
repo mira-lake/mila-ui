@@ -400,3 +400,54 @@ func TestBasicReasoningSliderNeutralPaletteAcrossAppearances(t *testing.T) {
 		})
 	}
 }
+
+func TestBasicAndCodexReasoningSlidersShareExactHeightContract(t *testing.T) {
+	levels := sampleBasicReasoningLevels()
+	selBasic := "high"
+	selCodex := "high"
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Row(c).Width(640).Padding(16).Gap(20).Children(func() {
+			ui.Column(c).Width(280).Children(func() {
+				c.Key("basic-height-check")
+				slider.BasicReasoningSlider(c, &selBasic, levels, slider.BasicReasoningSliderOptions{
+					Label:        "Basic Bar",
+					ReduceMotion: true,
+				})
+				ui.ButtonBase(c).Size(100, 20).Label("After Basic")
+			})
+			ui.Column(c).Width(280).Children(func() {
+				c.Key("codex-height-check")
+				slider.ReasoningSlider(c, &selCodex, levels, slider.ReasoningSliderOptions{
+					Label:        "Codex Bar",
+					ReduceMotion: true,
+				})
+				ui.ButtonBase(c).Size(100, 20).Label("After Codex")
+			})
+		})
+	}, 660, 140)
+	tt.Frame()
+
+	basicSl := sliderAccess(t, tt, ui.RoleSlider, "Basic Bar")
+	codexSl := sliderAccess(t, tt, ui.RoleSlider, "Codex Bar")
+	if basicSl.Bounds.H != slider.ReasoningBarControlHeight || codexSl.Bounds.H != slider.ReasoningBarControlHeight {
+		t.Fatalf("control heights diverged from contract %.0f: basic=%.1f codex=%.1f",
+			slider.ReasoningBarControlHeight, basicSl.Bounds.H, codexSl.Bounds.H)
+	}
+	if basicSl.Bounds.Y != codexSl.Bounds.Y {
+		t.Fatalf("slider top Y diverged: basic=%.1f codex=%.1f", basicSl.Bounds.Y, codexSl.Bounds.Y)
+	}
+
+	afterBasic := sliderAccess(t, tt, ui.RoleButton, "After Basic")
+	afterCodex := sliderAccess(t, tt, ui.RoleButton, "After Codex")
+	if afterBasic.Bounds.Y != afterCodex.Bounds.Y {
+		t.Fatalf("total reasoning bar height diverged: afterBasic.Y=%.1f afterCodex.Y=%.1f",
+			afterBasic.Bounds.Y, afterCodex.Bounds.Y)
+	}
+	wantBottom := basicSl.Bounds.Y + slider.ReasoningBarTotalHeight
+	if afterBasic.Bounds.Y != wantBottom {
+		t.Fatalf("total height = %.1f, want ReasoningBarTotalHeight %.1f",
+			afterBasic.Bounds.Y-basicSl.Bounds.Y, slider.ReasoningBarTotalHeight)
+	}
+}

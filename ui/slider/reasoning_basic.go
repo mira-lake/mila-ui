@@ -19,18 +19,18 @@ type BasicReasoningSliderOptions struct {
 }
 
 const (
-	basicReasoningControlHeight float32 = 40
-	basicReasoningTrackHeight   float32 = 32
-	basicReasoningTrackRadius   float32 = theme.RadiusControl
+	basicReasoningControlHeight float32 = ReasoningBarControlHeight
+	basicReasoningTrackHeight   float32 = ReasoningBarTrackHeight
+	basicReasoningTrackRadius   float32 = 7
 	basicReasoningTrackInset    float32 = 10
 	basicReasoningFillInsetX    float32 = 2
 	basicReasoningFillInsetY    float32 = 1
 	basicReasoningFillPad       float32 = basicReasoningTrackInset - basicReasoningFillInsetX
 	basicReasoningTickSize      float32 = 4
 	basicReasoningHandleWidth   float32 = 4
-	basicReasoningHandleRest    float32 = 20
-	basicReasoningHandleDrag    float32 = 25
-	basicReasoningLabelHeight   float32 = 18
+	basicReasoningHandleRest    float32 = 15
+	basicReasoningHandleDrag    float32 = 19
+	basicReasoningLabelHeight   float32 = ReasoningBarLabelHeight
 	basicReasoningLabelGap      float32 = 8
 	basicReasoningEdgePull      float32 = 8
 	basicReasoningFallbackWidth float32 = 280
@@ -61,7 +61,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 	}
 	// Consume the caller's key even with no stops so it cannot leak onto the
 	// following sibling.
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(ReasoningBarGap)
 	if len(levels) == 0 {
 		root.Hidden(true)
 		return ui.Element{}
@@ -273,7 +273,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 				p.Fill(dot, tickColor, tickR)
 			}
 
-			// 5. Prominent narrow vertical pill handle (4 DIP wide, 20->25 DIP tall).
+			// 5. Prominent narrow vertical pill handle (4 DIP wide, 15->19 DIP tall inside the 24 DIP track).
 			if hasSelection {
 				clampedH := min(handleH, max(4, trackRect.H-4))
 				handleRect := ui.Rect{

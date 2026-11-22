@@ -97,8 +97,13 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 		t.Fatalf("select Claude Opus 5.5 in ModelSelector-01: %v", err)
 	}
 	tt.Frame()
-	if sl, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); !ok || sl.Max != 5 || sl.Bounds.H != 40 {
-		t.Fatalf("expected 6-stop 40-DIP BasicReasoningSlider for Claude Opus 5.5, got %+v (ok=%v)", sl, ok)
+	claudeSl, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort")
+	if !ok || claudeSl.Max != 5 || claudeSl.Bounds.H != 36 {
+		t.Fatalf("expected 6-stop 36-DIP BasicReasoningSlider for Claude Opus 5.5, got %+v (ok=%v)", claudeSl, ok)
+	}
+	claudePerm, ok := tt.AccessByRole(ui.RoleRadio, "Full Access")
+	if !ok {
+		t.Fatal("missing Full Access radio under Claude Opus 5.5")
 	}
 	if err := tt.Click("Claude Haiku 5.5"); err != nil {
 		t.Fatalf("select Claude Haiku 5.5 in ModelSelector-01: %v", err)
@@ -107,7 +112,11 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
 		t.Fatalf("expected no-effort model Claude Haiku 5.5 to hide reasoning slider")
 	}
-	// Return to Codex provider and GPT-6.2 Sol.
+	haikuPerm, ok := tt.AccessByRole(ui.RoleRadio, "Full Access")
+	if !ok || haikuPerm.Bounds.Y != claudePerm.Bounds.Y {
+		t.Fatalf("switching to auto-reasoning shifted permission Y: haiku=%.1f claude=%.1f", haikuPerm.Bounds.Y, claudePerm.Bounds.Y)
+	}
+	// Return to Codex provider and GPT-6.2 Sol and verify exact height/position parity.
 	if err := tt.Click("Codex"); err != nil {
 		t.Fatalf("switch back to Codex in ModelSelector-01: %v", err)
 	}
@@ -116,6 +125,14 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 		t.Fatalf("select GPT-6.2 Sol in ModelSelector-01: %v", err)
 	}
 	tt.Frame()
+	codexSl, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort")
+	if !ok || codexSl.Bounds.H != claudeSl.Bounds.H || codexSl.Bounds.Y != claudeSl.Bounds.Y {
+		t.Fatalf("Codex and Basic sliders diverged vertically: codex=%+v claude=%+v", codexSl.Bounds, claudeSl.Bounds)
+	}
+	codexPerm, ok := tt.AccessByRole(ui.RoleRadio, "Full Access")
+	if !ok || codexPerm.Bounds.Y != claudePerm.Bounds.Y {
+		t.Fatalf("switching between Codex and Basic shifted permission Y: codex=%.1f claude=%.1f", codexPerm.Bounds.Y, claudePerm.Bounds.Y)
+	}
 
 	// Switch permission, provider, and custom RenderLevel slot.
 	if err := tt.Click("Full Access"); err != nil {
