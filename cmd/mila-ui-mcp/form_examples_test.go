@@ -23,6 +23,7 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 		{"Composer-08", "Composer-08", "composer", "composer.Composer(", ""},
 		{"CodeBlock-11", "CodeBlock-11", "code-block", "[3]codeblock.State", ""},
 		{"ProjectNavigation-01", "ProjectNavigation-01", "project-navigation", "sidebar.Sidebar(", ""},
+		{"Sidebar-09", "Sidebar-09", "sidebar", "GuideRowHeight: 34", "status.SessionStatusDot"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentExample

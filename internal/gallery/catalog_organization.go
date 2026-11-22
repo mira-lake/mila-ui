@@ -27,7 +27,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "验证码输入", "code-input", strings.Fields("CodeInput-01")},
 	{"基础控件", "数字输入", "number-input", strings.Fields("NumberInput-01")},
 	{"基础控件", "快捷键", "shortcuts", strings.Fields("ShortcutKeys-01 ShortcutRecorder-01 ShortcutRecorder-02 ShortcutRecorder-03")},
-	{"基础控件", "录音", "recorder", strings.Fields("Recorder-01 Recorder-02")},
+	{"基础控件", "录音", "recorder", strings.Fields("Recorder-01 Recorder-02 Recorder-03")},
 	{"基础控件", "文件投放区", "file-dropzone", strings.Fields("FileDropzone-01 FileDropzone-02")},
 	{"基础控件", "复选框", "checkbox", strings.Fields("Checkbox-01 Checkbox-02 Checkbox-03 Checkbox-04 CheckboxGroup-01 CheckboxGroup-02")},
 	{"基础控件", "多选卡片", "checkbox-cards", strings.Fields("CheckboxCards-01 CheckboxCards-02 CheckboxCards-03")},
@@ -42,7 +42,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "滑块", "slider", strings.Fields("Slider-01 Slider-02 Slider-03 Slider-04 Slider-05 Slider-06 Slider-07 Slider-08")},
 	{"基础控件", "面包屑", "breadcrumb", strings.Fields("Breadcrumb-01 Breadcrumb-02 Breadcrumb-03 Breadcrumb-04 Breadcrumb-05")},
 	{"基础控件", "标签页", "tabs", strings.Fields("Tabs-01 Tabs-02 Tabs-03 Tabs-04 Tabs-05 Tabs-06 Tabs-07")},
-	{"基础控件", "侧边栏", "sidebar", strings.Fields("Sidebar-01 Sidebar-02 Sidebar-03 Sidebar-04 Sidebar-05 Sidebar-06 Sidebar-07 Sidebar-08")},
+	{"基础控件", "侧边栏", "sidebar", strings.Fields("Sidebar-01 Sidebar-02 Sidebar-03 Sidebar-04 Sidebar-05 Sidebar-06 Sidebar-07 Sidebar-08 " + sidebarIconTreeCode)},
 	{"基础控件", "步骤条", "stepper", strings.Fields("Stepper-01 Stepper-02 Stepper-03 Stepper-04 Stepper-05 Stepper-06 Stepper-07")},
 	{"基础控件", "页面过渡", "page-transition", strings.Fields("PageTransition-01")},
 	{"基础控件", "任务清单", "task-checklist", strings.Fields("TaskChecklist-01 TaskChecklist-02")},
@@ -117,7 +117,7 @@ var catalogModules = []catalogModule{
 	{"AI 组件", "工作状态", "working-state", strings.Fields("Working-01 Working-02 Working-03 Working-04 Working-05 Working-06 Working-07 Working-08 Working-09 Working-10 Working-11")},
 	{"AI 组件", "上下文", "context", strings.Fields("Context-01 Context-02 Context-03")},
 	{"AI 组件", "AI 输入框", "composer", strings.Fields("Composer-01 Composer-02 Composer-03 Composer-04 Composer-05 Composer-06 Composer-07 Composer-08")},
-	{"AI 组件", "模型选择器", "model-selector", strings.Fields("ModelSelector-01 ModelSelector-02")},
+	{"AI 组件", "模型选择器", "model-selector", strings.Fields("ModelSelector-01 ModelSelector-02 ModelSelector-03")},
 	{"AI 组件", "订阅水池", "quota-pool", strings.Fields("QuotaPool-01 QuotaPool-02 QuotaPool-03 QuotaPool-04")},
 }
 

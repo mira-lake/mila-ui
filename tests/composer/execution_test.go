@@ -2,6 +2,7 @@ package composer_test
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"testing"
 	"time"
@@ -1838,5 +1839,226 @@ func TestExecutionProviderArrowsMoveButtonFocus(t *testing.T) {
 		if provider != "second" || !tt.Focused("Second provider") {
 			t.Fatalf("width %v focused %v selected %q", width, tt.Focused("Second provider"), provider)
 		}
+	}
+}
+
+func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
+	codexEfforts := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "low"},
+		{ID: "medium", Label: "Medium", ShortLabel: "med"},
+		{ID: "high", Label: "High", ShortLabel: "high"},
+		{ID: "ultra", Label: "Ultra", ShortLabel: "ultra", Ultra: true},
+	}
+	genericEfforts := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "low"},
+		{ID: "medium", Label: "Medium", ShortLabel: "med"},
+		{ID: "high", Label: "High", ShortLabel: "high"},
+		{ID: "max", Label: "Max", ShortLabel: "max"},
+	}
+	models := []composer.ExecutionModel{
+		{
+			ID:               "claude-opus",
+			Label:            "Claude Opus",
+			Provider:         "Anthropic",
+			Icon:             brands.Claude(),
+			SupportedEfforts: genericEfforts,
+			DefaultEffort:    "high",
+		},
+		{
+			ID:               "gpt-codex",
+			Label:            "GPT Codex",
+			Provider:         "OpenAI",
+			Icon:             brands.OpenAI(),
+			SupportedEfforts: codexEfforts,
+			DefaultEffort:    "high",
+			RenderLevel:      composer.CodexLevelRenderer,
+		},
+		{
+			ID:       "haiku-fast",
+			Label:    "Haiku Auto",
+			Provider: "Anthropic",
+			Icon:     brands.Claude(),
+		},
+	}
+
+	perms := sampleExecutionPermissions()
+	permID := "ask"
+	var state composer.ExecutionState
+	modelID := "claude-opus"
+	effort := "high"
+	tt := newStep4Tester(820, 560, true, func(c *ui.Context) {
+		composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
+			Models:             models,
+			ModelID:            modelID,
+			OnModelChange:      func(id string) { modelID = id; effort = "high" },
+			Effort:             effort,
+			OnEffortChange:     func(id string) { effort = id },
+			Permissions:        perms,
+			PermissionID:       permID,
+			OnPermissionChange: func(id string) { permID = id },
+			ReduceMotion:       true,
+		}, 0)
+	})
+
+	measureTrackChroma := func(track ui.Rect) int {
+		img := tt.Image()
+		if img == nil {
+			t.Fatal("expected non-nil screenshot")
+		}
+		var maxChroma int
+		for y := int(track.Y) + 4; y < int(track.Y+track.H)-4; y++ {
+			for x := int(track.X) + 4; x < int(track.X+track.W)-4; x++ {
+				rgba := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+				hi := max(int(rgba.R), max(int(rgba.G), int(rgba.B)))
+				lo := min(int(rgba.R), min(int(rgba.G), int(rgba.B)))
+				if hi-lo > maxChroma {
+					maxChroma = hi - lo
+				}
+			}
+		}
+		return maxChroma
+	}
+
+	permY := func() float32 {
+		r, ok := tt.AccessByRole(ui.RoleRadio, "Read-only")
+		if !ok {
+			t.Fatal("missing Read-only permission control")
+		}
+		return r.Bounds.Y
+	}
+
+	// 1. Generic model defaults to neutral BasicReasoningSlider (low chroma) and supports captured drag.
+	basicTrack := executionReasoningTrack(t, tt)
+	basePermY := permY()
+	if basicTrack.H != slider.ReasoningBarControlHeight {
+		t.Fatalf("BasicReasoningSlider track height = %.1f, want %.1f", basicTrack.H, slider.ReasoningBarControlHeight)
+	}
+	if chroma := measureTrackChroma(basicTrack); chroma > 36 {
+		t.Fatalf("generic model fallback should render neutral BasicReasoningSlider, got chroma=%d", chroma)
+	}
+	tt.Press(basicTrack.X+10, basicTrack.Y+basicTrack.H/2)
+	tt.Frame()
+	tt.Move(basicTrack.X+basicTrack.W-10, basicTrack.Y-10)
+	tt.Frame()
+	if effort != "max" {
+		t.Fatalf("generic model captured drag: effort=%q want max", effort)
+	}
+	tt.Release(basicTrack.X+basicTrack.W-10, basicTrack.Y-10)
+	tt.Frame()
+
+	// 2. Switching to Codex model renders blue Codex capsule (high chroma) and supports captured drag.
+	if err := tt.Click("GPT Codex"); err != nil {
+		t.Fatalf("switch to GPT Codex: %v", err)
+	}
+	tt.Frame()
+	codexTrack := executionReasoningTrack(t, tt)
+	if codexTrack.Y != basicTrack.Y || codexTrack.H != basicTrack.H {
+		t.Fatalf("Codex vs Basic track vertical mismatch: codex=(y=%.1f,h=%.1f) basic=(y=%.1f,h=%.1f)", codexTrack.Y, codexTrack.H, basicTrack.Y, basicTrack.H)
+	}
+	if gotPermY := permY(); gotPermY != basePermY {
+		t.Fatalf("switching Basic->Codex shifted permissions Y: got %.1f want %.1f", gotPermY, basePermY)
+	}
+	if chroma := measureTrackChroma(codexTrack); chroma < 100 {
+		t.Fatalf("Codex model with CodexLevelRenderer should render vivid blue/violet capsule, got chroma=%d", chroma)
+	}
+	tt.Press(codexTrack.X+codexTrack.W-16, codexTrack.Y+codexTrack.H/2)
+	tt.Frame()
+	tt.Move(codexTrack.X+16, codexTrack.Y-10)
+	tt.Frame()
+	if effort != "low" {
+		t.Fatalf("Codex model captured drag: effort=%q want low", effort)
+	}
+	tt.Release(codexTrack.X+16, codexTrack.Y-10)
+	tt.Frame()
+
+	// 3. Switching to a model with no SupportedEfforts removes the slider and shows automatic reasoning card.
+	if err := tt.Click("Haiku Auto"); err != nil {
+		t.Fatalf("switch to Haiku Auto: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
+		t.Fatalf("no-effort model should not render a reasoning slider")
+	}
+	if gotPermY := permY(); gotPermY != basePermY {
+		t.Fatalf("switching to auto-reasoning shifted permissions Y: got %.1f want %.1f", gotPermY, basePermY)
+	}
+
+	// 4. Switching back to generic model restores neutral BasicReasoningSlider cleanly.
+	if err := tt.Click("Claude Opus"); err != nil {
+		t.Fatalf("switch back to Claude Opus: %v", err)
+	}
+	tt.Frame()
+	restoredTrack := executionReasoningTrack(t, tt)
+	if chroma := measureTrackChroma(restoredTrack); chroma > 36 {
+		t.Fatalf("returning to generic model should restore neutral BasicReasoningSlider, got chroma=%d", chroma)
+	}
+}
+
+func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *testing.T) {
+	efforts := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "low"},
+		{ID: "medium", Label: "Medium", ShortLabel: "med"},
+		{ID: "high", Label: "High", ShortLabel: "high"},
+		{ID: "max", Label: "Max", ShortLabel: "max"},
+	}
+	perms := sampleExecutionPermissions()
+	models := []composer.ExecutionModel{
+		{ID: "basic", Label: "Basic Model", SupportedEfforts: efforts, DefaultEffort: "high"},
+		{ID: "codex", Label: "Codex Model", SupportedEfforts: efforts, DefaultEffort: "high", SupportsFast: true, RenderLevel: composer.CodexLevelRenderer},
+		{ID: "auto", Label: "Auto Model"},
+		{
+			ID:               "custom24",
+			Label:            "Custom 24 Model",
+			SupportedEfforts: efforts,
+			DefaultEffort:    "high",
+			RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+				c.Key("custom-24-btn")
+				ui.ButtonBase(c).Size(120, 24).Label("Custom 24px").OnClick(func() {
+					ctx.OnSelect("max")
+				})
+			},
+		},
+	}
+
+	for _, width := range []float32{560, 340} {
+		t.Run(fmt.Sprintf("width=%.0f", width), func(t *testing.T) {
+			execState := &composer.ExecutionState{}
+			modelID := "basic"
+			effort := "high"
+			permID := "ask"
+
+			tt := newStep4Tester(int(width)+80, 620, true, func(c *ui.Context) {
+				c.Key("panel-height-contract")
+				composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+					Models:        models,
+					ModelID:       modelID,
+					OnModelChange: func(id string) { modelID = id },
+					Effort:        effort,
+					OnEffortChange: func(id string) {
+						effort = id
+					},
+					Permissions:  perms,
+					PermissionID: permID,
+					ReduceMotion: true,
+				}, width)
+			})
+
+			permY := func(label string) float32 {
+				r, ok := tt.AccessByRole(ui.RoleRadio, "Read-only")
+				if !ok {
+					t.Fatalf("%s: missing Read-only permission tile", label)
+				}
+				return r.Bounds.Y
+			}
+
+			baseY := permY("basic")
+			for _, id := range []string{"codex", "auto", "custom24", "basic"} {
+				modelID = id
+				tt.Frame()
+				if got := permY(id); got != baseY {
+					t.Fatalf("width=%.0f model=%q shifted permissions Y: got %.1f want %.1f", width, id, got, baseY)
+				}
+			}
+		})
 	}
 }

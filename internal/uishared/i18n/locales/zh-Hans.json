@@ -670,6 +670,36 @@
   "recorderConfirm": "完成录音",
   "recorderLabel": "录音",
   "recorderStart": "开始录音",
+  "recorderInPlaceBusyCancelHint": "{label}（Esc 取消）",
+  "@recorderInPlaceBusyCancelHint": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "recorderInPlaceRecordingHint": "{label} · {elapsed}（Esc 取消）",
+  "@recorderInPlaceRecordingHint": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "recorderInPlaceRecordingNoCancelHint": "{label} · {elapsed}",
+  "@recorderInPlaceRecordingNoCancelHint": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
   "saveConfirmed": "已确认",
   "saveFailed": "保存失败 · 修改仍保留",
   "saveSaving": "保存中 · 等待回执",
@@ -1468,17 +1498,6 @@
     "placeholders": {
       "count": {
         "type": "int"
-      }
-    }
-  },
-  "composerVoiceCancelHint": "{label} · {elapsed}（Esc 取消）",
-  "@composerVoiceCancelHint": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      },
-      "elapsed": {
-        "type": "String"
       }
     }
   },

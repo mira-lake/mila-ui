@@ -103,9 +103,6 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		if tok.HighContrast || c.Preferences().HighContrast {
 			panel.BorderColor(tok.Border.Base)
 		}
-		if tok.Mode == theme.AppearanceDark {
-			panel.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
-		}
 	})
 	if !s.Open {
 		s.dismiss()

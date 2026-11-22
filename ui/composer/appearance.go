@@ -7,6 +7,7 @@ import (
 
 const (
 	composerCardRadius      float32 = 16
+	composerCardGap         float32 = 8
 	composerNarrowThreshold float32 = 420
 	composerDefaultMinLines         = 2
 	composerDefaultMaxLines         = 8
@@ -48,9 +49,11 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool) composerPalette {
 	if planMode {
 		border = plan.Border
 		// Keep Moon Dark on neutral Surface.Raised so the large composer card
-		// avoids a muddy tinted slab while retaining the colored border and pill.
+		// avoids a muddy tinted slab while remaining opaque over scrolling
+		// messages. Composite the Plan wash against Canvas on Light/OLED so the
+		// card surface never shifts when messages pass underneath it.
 		if tok.Mode != theme.AppearanceDark {
-			face = plan.Surface
+			face = theme.Composite(plan.Surface, tok.Surface.Canvas)
 		}
 	}
 	return composerPalette{

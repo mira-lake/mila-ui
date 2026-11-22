@@ -2,11 +2,14 @@ package gallery
 
 import (
 	"fmt"
+	"image"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSessionMenuHoldAndPresentation(t *testing.T) {
@@ -74,6 +77,143 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
+	shotDir := os.Getenv("MILA_MENU_UNDO_SHOTS")
+	for _, entry := range []struct {
+		id      string
+		open    func(t *testing.T, tt *ui.Tester)
+		checked func(s *State) bool
+	}{
+		{
+			id: "SessionMenu-01",
+			open: func(t *testing.T, tt *ui.Tester) {
+				mustClick(t, tt, menuCopy("zh-Hans", "SessionTrigger"))
+				tt.Key(0, ui.KeyEnd)
+				tt.Key(0, ui.KeyUp)
+				tt.Advance(time.Second)
+			},
+			checked: func(s *State) bool {
+				return s.Menus.Forms[8].Last == menuCopy("zh-Hans", "Delete") && !s.Menus.Forms[8].Object.Open
+			},
+		},
+		{
+			id: "ActionMenu-02",
+			open: func(t *testing.T, tt *ui.Tester) {
+				if err := tt.RightClick(contextSessionName("zh-Hans", "release")); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(0, ui.KeyEnd)
+				tt.Advance(time.Second)
+			},
+			checked: func(s *State) bool {
+				return strings.Contains(s.HoldMenus.Form.Last, contextSessionName("zh-Hans", "release")) && !s.HoldMenus.Form.Rows[1].ContextOpen
+			},
+		},
+	} {
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			t.Run(fmt.Sprintf("%s/%s", entry.id, mode), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+				s.RestoreBrowserLocation("#components/" + entry.id)
+				tt := ui.NewTester(s.View, 1280, 900)
+				tt.SetLocale("zh-Hans")
+				tok := theme.TokensForAppearance(s.Appearance)
+
+				entry.open(t, tt)
+				row, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "HoldDelete"))
+				if !ok || row.Bounds.H < 36 {
+					t.Fatalf("missing delete row: %+v", row)
+				}
+				r := row.Bounds
+				if shotDir != "" {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-idle.png", entry.id, mode))
+				}
+
+				// Press and compare 140ms vs 340ms frames: verify the advancing fill
+				// spans the full row height (not a 3 DIP bottom bar) and moves right.
+				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				tt.Advance(140 * time.Millisecond)
+				img140 := cloneRGBA(tt.Image())
+				if shotDir != "" {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-140ms.png", entry.id, mode))
+				}
+				tt.Advance(200 * time.Millisecond)
+				img340 := cloneRGBA(tt.Image())
+				if shotDir != "" {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-340ms.png", entry.id, mode))
+				}
+
+				minY, maxY, minX, maxX := diffBoundsInRect(img140, img340, r)
+				spanH := maxY - minY + 1
+				if spanH < int(r.H)-4 {
+					t.Fatalf("hold progress changed height = %d DIP (y=%d..%d), want full row height >= %d (row %.0f)", spanH, minY, maxY, int(r.H)-4, r.H)
+				}
+				if minX <= int(r.X)+int(r.W*.18) || maxX < int(r.X)+int(r.W*.50) {
+					t.Fatalf("hold progress boundary did not advance rightward across row: diff x=%d..%d in [%.0f..%.0f]", minX, maxX, r.X, r.X+r.W)
+				}
+				// Verify the filled band uses Danger.FillPressed (danger red, not blue).
+				fillSample := img340.RGBAAt(int(r.X+r.W*.35), int(r.Y+4))
+				if got := ui.RGB(fillSample.R, fillSample.G, fillSample.B); got != tok.Status.Danger.FillPressed {
+					t.Fatalf("filled band color = %v, want Danger.FillPressed %v", got, tok.Status.Danger.FillPressed)
+				}
+
+				// Early release must cancel without deleting.
+				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+				tt.Advance(time.Second)
+				if entry.checked(s) {
+					t.Fatal("early release dispatched delete")
+				}
+
+				// Full 600ms hold must dispatch exactly once.
+				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				tt.Advance(600 * time.Millisecond)
+				tt.Frame()
+				if !entry.checked(s) {
+					t.Fatal("600ms hold did not dispatch delete and close menu")
+				}
+				if shotDir != "" {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-done.png", entry.id, mode))
+				}
+				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+			})
+		}
+	}
+}
+
+func cloneRGBA(src *image.RGBA) *image.RGBA {
+	dst := image.NewRGBA(src.Bounds())
+	copy(dst.Pix, src.Pix)
+	return dst
+}
+
+func diffBoundsInRect(a, b *image.RGBA, r ui.Rect) (minY, maxY, minX, maxX int) {
+	minX, minY = int(r.X+r.W)+1, int(r.Y+r.H)+1
+	maxX, maxY = -1, -1
+	x0, x1 := max(0, int(r.X)), min(a.Bounds().Dx()-1, int(r.X+r.W))
+	y0, y1 := max(0, int(r.Y)), min(a.Bounds().Dy()-1, int(r.Y+r.H))
+	for y := y0; y <= y1; y++ {
+		for x := x0; x <= x1; x++ {
+			if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+				if x < minX {
+					minX = x
+				}
+				if x > maxX {
+					maxX = x
+				}
+				if y < minY {
+					minY = y
+				}
+				if y > maxY {
+					maxY = y
+				}
+			}
+		}
+	}
+	return minY, maxY, minX, maxX
 }
 
 func TestSessionMenuUsesAvailableHeight(t *testing.T) {

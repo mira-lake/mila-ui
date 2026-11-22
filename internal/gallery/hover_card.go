@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -76,38 +75,73 @@ func (d *hoverCardDemo) placementEnum() (hovercard.Placement, string) {
 	}
 }
 
-func hoverCardTriggerChip(c *ui.Context, label string, icon *ui.SVG, tint ui.Color, active, reduced bool) ui.Element {
-	t := c.Theme()
-	pal := theme.Colors(t.Dark)
-	b := button.StyleFace(c, ui.ButtonBase(c), button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: reduced}).
-		Height(30).
-		Padding(0, 10).
+func hoverCardTokens(c *ui.Context, app *theme.Appearance) theme.Tokens {
+	if app != nil && app.Theme == c.Theme() {
+		return theme.TokensForAppearance(app)
+	}
+	return theme.TokensFor(c.Theme())
+}
+
+// hoverCardTriggerChip styles inline reference triggers to match Composer-07's
+// compact rounded-rectangle attachment chips (6 DIP radius, direct small icon,
+// subtle light/dark elevation, and single-stroke OLED perimeter feedback).
+func hoverCardTriggerChip(c *ui.Context, app *theme.Appearance, label string, icon *ui.SVG, tint ui.Color, active bool) ui.Element {
+	tok := hoverCardTokens(c, app)
+	black := tok.Mode == theme.AppearanceBlack
+	b := ui.ButtonBase(c).
+		Height(26).
+		Padding(0, 8).
 		Gap(6).
-		Radius(15).
+		Radius(theme.RadiusControl).
 		AlignItems(ui.Center).
+		Cursor(ui.CursorPointer).
 		Label(label)
+	bg := tok.Surface.Raised
+	border := tok.Border.Control
+	if black {
+		bg = tok.Surface.Canvas
+	}
 	hovered := b.Hovered() && !b.IsDisabled()
-	if active {
-		b.Background(t.Accent.Alpha(0.09)).Border(1, t.Accent.Alpha(0.52))
-	} else if hovered && !b.Pressed() {
-		b.Border(1, pal.Secondary.Alpha(0.42))
+	pressed := b.Pressed() && !b.IsDisabled()
+	switch {
+	case pressed:
+		if black {
+			border = tok.Action.SecondaryBorderPressed
+		} else {
+			bg = tok.Surface.Pressed
+			border = tok.Border.Strong
+		}
+	case active:
+		border = tok.Selection.Border
+		if !black {
+			bg = tok.Selection.Surface
+		}
+	case hovered:
+		border = tok.Border.Strong
+		if !black {
+			bg = tok.Surface.Hover
+		}
+	}
+	b.Background(bg).Border(theme.BorderWidthBase, border)
+	tok.Shadow.Subtle.Apply(b)
+	if black {
+		b.FocusRing(false)
+		if b.Focused() {
+			b.BorderColor(tok.Focus.Ring)
+			if b.FocusVisible() && tok.Focus.Width > theme.BorderWidthStrong {
+				b.InsetShadow(0, 0, 0, tok.Focus.Width-1, tok.Focus.Ring)
+			}
+		}
+	} else {
+		tok.ConfigureFocusRing(b, false)
 	}
 	b.Children(func() {
 		cTint := tint
 		if cTint.A == 0 {
-			cTint = pal.Brand
+			cTint = tok.Brand.Primary
 		}
-		badgeAlpha := float32(0.14)
-		if active || hovered {
-			badgeAlpha = 0.22
-		}
-		ui.Row(c).Size(18, 18).Shrink(0).Radius(9).
-			AlignItems(ui.Center).Justify(ui.Center).
-			Background(cTint.Alpha(badgeAlpha)).
-			Children(func() {
-				ui.Icon(c, icon).Size(12, 12).TextColor(cTint)
-			})
-		ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine()
+		ui.Icon(c, icon).Size(13, 13).Shrink(0).TextColor(cTint).AccessHidden(true)
+		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
 	})
 	return b
 }
@@ -124,7 +158,7 @@ func renderHoverCardPreview(c *ui.Context, index int, d *hoverCardDemo, app *the
 				switch index {
 				case 0:
 					c.Key("preview-inline")
-					chip := hoverCardTriggerChip(c, "internal/http/router.go", icons.Must("file-code"), pal.Brand, activeID == "preview-router", true)
+					chip := hoverCardTriggerChip(c, app, "internal/http/router.go", icons.Must("file-code"), pal.Brand, activeID == "preview-router")
 					hovercard.HoverCard(c, chip, hovercard.Options{
 						ID:         "preview-router",
 						Scope:      &d.Scope,
@@ -150,7 +184,7 @@ func renderHoverCardPreview(c *ui.Context, index int, d *hoverCardDemo, app *the
 						{"preview-s1", "router.go", "file-code", pal.Brand},
 					} {
 						c.Key(i)
-						chip := hoverCardTriggerChip(c, item.label, icons.Must(item.icon), item.tint, activeID == item.id, true)
+						chip := hoverCardTriggerChip(c, app, item.label, icons.Must(item.icon), item.tint, activeID == item.id)
 						titleKey := fmt.Sprintf("Row%dTitle", i*2)
 						bodyKey := fmt.Sprintf("Row%dBody", i*2)
 						hovercard.HoverCard(c, chip, hovercard.Options{
@@ -170,7 +204,7 @@ func renderHoverCardPreview(c *ui.Context, index int, d *hoverCardDemo, app *the
 					}
 				default:
 					c.Key("preview-top")
-					chip := hoverCardTriggerChip(c, hoverCardCopy(c.Locale(), "ManifestTrigger"), icons.Must("sliders-horizontal"), t.Accent, activeID == "preview-manifest", true)
+					chip := hoverCardTriggerChip(c, app, hoverCardCopy(c.Locale(), "ManifestTrigger"), icons.Must("sliders-horizontal"), t.Accent, activeID == "preview-manifest")
 					hovercard.HoverCard(c, chip, hovercard.Options{
 						ID:         "preview-manifest",
 						Scope:      &d.Scope,
@@ -211,9 +245,10 @@ func renderHoverCardInline(c *ui.Context, d *hoverCardDemo, app *theme.Appearanc
 				ui.Text(c, hoverCardCopy(locale, "NoteLead")).FontSize(13).LineHeight(1.55).TextColor(pal.Secondary)
 			})
 
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(10).GapY(10).AlignItems(ui.Center).Children(func() {
+			tok := hoverCardTokens(c, app)
+			ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(8).GapY(8).AlignItems(ui.Center).Children(func() {
 				c.Key("ref-file")
-				fileChip := hoverCardTriggerChip(c, "internal/http/router.go", icons.Must("file-code"), pal.Brand, activeID == "ref-file", d.Reduced)
+				fileChip := hoverCardTriggerChip(c, app, "internal/http/router.go", icons.Must("file-code"), tok.Brand.Primary, activeID == "ref-file")
 				fileChip.OnClick(func() { activate("internal/http/router.go") })
 				hovercard.HoverCard(c, fileChip, hovercard.Options{
 					ID:           "ref-file",
@@ -246,7 +281,7 @@ func renderHoverCardInline(c *ui.Context, d *hoverCardDemo, app *theme.Appearanc
 				})
 
 				c.Key("ref-session")
-				sessChip := hoverCardTriggerChip(c, "overlay-focus-audit", icons.Must("terminal"), t.Accent, activeID == "ref-session", d.Reduced)
+				sessChip := hoverCardTriggerChip(c, app, "overlay-focus-audit", icons.Must("terminal"), t.Accent, activeID == "ref-session")
 				sessChip.OnClick(func() { activate("overlay-focus-audit") })
 				hovercard.HoverCard(c, sessChip, hovercard.Options{
 					ID:           "ref-session",
@@ -275,7 +310,7 @@ func renderHoverCardInline(c *ui.Context, d *hoverCardDemo, app *theme.Appearanc
 				})
 
 				c.Key("ref-spec")
-				specChip := hoverCardTriggerChip(c, "surface.md#popover", icons.Must("link-2"), pal.Secondary, activeID == "ref-spec", d.Reduced)
+				specChip := hoverCardTriggerChip(c, app, "surface.md#popover", icons.Must("link-2"), tok.Text.Secondary, activeID == "ref-spec")
 				specChip.OnClick(func() { activate("docs/components/surface.md#popover") })
 				hovercard.HoverCard(c, specChip, hovercard.Options{
 					ID:           "ref-spec",
@@ -286,7 +321,7 @@ func renderHoverCardInline(c *ui.Context, d *hoverCardDemo, app *theme.Appearanc
 				}, func() {
 					hovercard.Summary(c, hovercard.SummaryOptions{
 						Icon:      icons.Must("link-2"),
-						IconColor: pal.Secondary,
+						IconColor: tok.Text.Secondary,
 						Title:     hoverCardCopy(locale, "RefSpecTitle"),
 						Subtitle:  "docs/components/surface.md#popover",
 						Monospace: true,
@@ -326,7 +361,12 @@ func renderHoverCardHandoff(c *ui.Context, d *hoverCardDemo, app *theme.Appearan
 		{"cmd/gallery/main.go", "file-code", pal.Secondary, true, 3},
 	}
 
-	ui.Row(c).FillWidth().MinWidth(0).MinHeight(228).AlignItems(ui.Start).Justify(ui.Center).Children(func() {
+	winW, _ := c.Size()
+	justify := ui.Center
+	if winW > 0 && winW < 960 {
+		justify = ui.Start
+	}
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(228).AlignItems(ui.Start).Justify(justify).Children(func() {
 		surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(396).MinWidth(0).Padding(12).Gap(8).Children(func() {
 			ui.Text(c, hoverCardCopy(locale, "ListHeading")).
 				FontSize(theme.FontCaption).
@@ -344,42 +384,77 @@ func renderHoverCardHandoff(c *ui.Context, d *hoverCardDemo, app *theme.Appearan
 					selected := d.Selected == r.id
 					active := activeID == r.id
 
+					tok := hoverCardTokens(c, app)
+					black := tok.Mode == theme.AppearanceBlack
 					rowBtn := ui.ButtonBase(c).
 						FillWidth().
 						MinWidth(0).
 						MinHeight(40).
-						Padding(8, 10).
+						Padding(8, 6, 8, 10).
 						Gap(10).
-						Radius(8).
+						Radius(theme.RadiusCard).
 						AlignItems(ui.Center).
 						Justify(ui.Start).
+						Cursor(ui.CursorPointer).
 						Label(title)
 					bg := ui.Transparent
 					border := ui.Transparent
 					if active {
-						bg = t.Accent.Alpha(0.11)
-						border = t.Accent.Alpha(0.45)
+						border = tok.Selection.Border
+						if black {
+							bg = tok.Surface.Canvas
+						} else {
+							bg = tok.Selection.Surface
+						}
 					} else if selected {
-						bg = t.Text.Alpha(0.05)
-						border = t.Border.Alpha(0.75)
+						if black {
+							bg = tok.Surface.Canvas
+							border = tok.Border.Base
+						} else {
+							bg = tok.Surface.Subtle
+							border = tok.Border.Subtle
+						}
+					}
+					if black {
+						rowBtn.FocusRing(false)
 					}
 					if rowBtn.Pressed() {
-						bg = t.SurfacePressed
+						if black {
+							bg = tok.Surface.Canvas
+							border = tok.Action.SecondaryBorderPressed
+						} else {
+							bg = tok.Surface.Pressed
+							border = tok.Border.Strong
+						}
+					} else if black && rowBtn.FocusVisible() {
+						bg = tok.Surface.Canvas
+						border = tok.Focus.Ring
 					} else if rowBtn.Hovered() && !active {
-						bg = t.SurfaceHover
-						border = t.Border.Alpha(0.80)
+						if black {
+							bg = tok.Surface.Canvas
+							border = tok.Border.Strong
+						} else {
+							bg = tok.Surface.Hover
+							border = tok.Border.Subtle
+						}
 					}
-					rowBtn.Background(bg).Border(1, border)
+					rowBtn.Background(bg).Border(theme.BorderWidthBase, border)
 					rowBtn.Children(func() {
 						ui.Icon(c, icons.Must(r.icon)).Size(16, 16).Shrink(0).TextColor(r.tint)
 						txt := ui.Text(c, title).Grow(1).MinWidth(0).FontSize(13).FontWeight(500).SingleLine().Ellipsis("…")
 						if r.mono {
 							txt.Font("monospace")
 						}
-						ui.Text(c, meta).Shrink(0).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(t.TextMuted)
-						if active {
-							ui.Box(c).Size(2.5, 16).Shrink(0).Radius(2).Background(t.Accent)
-						}
+						// Reserve a permanent trailing indicator slot so activating a
+						// preview never shifts the timestamp or shrinks title width.
+						ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
+							ui.Text(c, meta).Shrink(0).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+							indicator := ui.Transparent
+							if active {
+								indicator = tok.Selection.Mark
+							}
+							ui.Box(c).Size(2.5, 16).Shrink(0).Radius(theme.RadiusMicro).Background(indicator)
+						})
 					})
 					rowBtn.OnClick(func() {
 						d.Selected = r.id
@@ -490,7 +565,7 @@ func renderHoverCardPlacement(c *ui.Context, d *hoverCardDemo, app *theme.Appear
 			ui.Row(c).Grow(1).MinWidth(220).Wrap().Gap(14).Padding(36, 20, 40, 20).
 				AlignItems(ui.Center).Justify(ui.Center).MinHeight(156).Children(func() {
 				c.Key("manifest-trigger")
-				mBtn := hoverCardTriggerChip(c, hoverCardCopy(locale, "ManifestTrigger"), icons.Must("sliders-horizontal"), t.Accent, activeID == "manifest", d.Reduced)
+				mBtn := hoverCardTriggerChip(c, app, hoverCardCopy(locale, "ManifestTrigger"), icons.Must("sliders-horizontal"), t.Accent, activeID == "manifest")
 				hovercard.HoverCard(c, mBtn, hovercard.Options{
 					ID:           "manifest",
 					Scope:        &d.Scope,
@@ -515,7 +590,7 @@ func renderHoverCardPlacement(c *ui.Context, d *hoverCardDemo, app *theme.Appear
 				})
 
 				c.Key("log-trigger")
-				lBtn := hoverCardTriggerChip(c, hoverCardCopy(locale, "LogTrigger"), icons.Must("scroll-text"), pal.Brand, activeID == "verification-log", d.Reduced)
+				lBtn := hoverCardTriggerChip(c, app, hoverCardCopy(locale, "LogTrigger"), icons.Must("scroll-text"), pal.Brand, activeID == "verification-log")
 				hovercard.HoverCard(c, lBtn, hovercard.Options{
 					ID:           "verification-log",
 					Scope:        &d.Scope,
