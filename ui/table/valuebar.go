@@ -82,10 +82,10 @@ type ValueBarOptions struct {
 	// and numeric count-up entrance without moving rows or alignment.
 	EntranceKey string
 	// EntranceDuration optionally overrides the one-shot entrance duration.
-	// Nonpositive values use the default (620ms).
+	// Nonpositive values use the default (2100ms).
 	EntranceDuration time.Duration
 	// EntranceStagger optionally overrides the per-row entrance stagger delay
-	// (capped at 8 rows). Zero uses the default (50ms); negative values disable
+	// (capped at 8 rows). Zero uses the default (200ms); negative values disable
 	// stagger so all rows animate together.
 	EntranceStagger time.Duration
 	// MinHeight sets the minimum cell content height in DIPs. Nonpositive or
@@ -103,9 +103,9 @@ const (
 	valueBarInsetY           float32 = 1
 	valueBarMinPositiveW     float32 = 3
 	valueBarZeroHairlineW    float32 = 1.5
-	valueBarEntranceDuration         = 620 * time.Millisecond
+	valueBarEntranceDuration         = 2100 * time.Millisecond
 	valueBarUpdateDuration           = 260 * time.Millisecond
-	valueBarStaggerStep              = 50 * time.Millisecond
+	valueBarStaggerStep              = 200 * time.Millisecond
 	valueBarStaggerMaxRows           = 8
 )
 

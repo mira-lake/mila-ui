@@ -28,8 +28,8 @@ type valueBarRow struct {
 }
 
 const (
-	defaultValueBarDurationMs = 620.0
-	defaultValueBarStaggerMs  = 50.0
+	defaultValueBarDurationMs = 2100.0
+	defaultValueBarStaggerMs  = 200.0
 )
 
 type valueBarTableDemo struct {
@@ -406,7 +406,7 @@ func (s *State) tableValueBarsSections() []documentSection {
 							c.Key("entrance-duration")
 							ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
 								ui.Text(c, durLabel).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
-								slider.SliderInput(c, &d.DurationMs, 100, 2100, slider.SliderInputOptions{
+								slider.SliderInput(c, &d.DurationMs, 100, 3000, slider.SliderInputOptions{
 									Options: slider.Options{
 										Label:    durLabel,
 										Step:     1,
@@ -419,7 +419,7 @@ func (s *State) tableValueBarsSections() []documentSection {
 							c.Key("entrance-stagger")
 							ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
 								ui.Text(c, stagLabel).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
-								slider.SliderInput(c, &d.StaggerMs, 0, 200, slider.SliderInputOptions{
+								slider.SliderInput(c, &d.StaggerMs, 0, 300, slider.SliderInputOptions{
 									Options: slider.Options{
 										Label:    stagLabel,
 										Step:     1,

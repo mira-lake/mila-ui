@@ -165,7 +165,7 @@ func TestValueBarCellEntranceMotionSettlesAndRespectsReduceMotion(t *testing.T) 
 	}
 
 	// Settled after entrance completes: bar reaches full width, exact readouts settle, and no frames remain pending.
-	tt.Advance(1000 * time.Millisecond)
+	tt.Advance(3000 * time.Millisecond)
 	for _, label := range []string{"100.0", "50.0", "0.3", "0.0", "—"} {
 		if !tt.HasText(label) {
 			t.Fatalf("missing settled readout %q after entrance", label)
@@ -330,7 +330,7 @@ func TestValueBarCellSystemReduceMotionAndNonfiniteGuards(t *testing.T) {
 			Tone:      table.ValueBarBrand,
 		}).Label("nonfinite")
 	}, 260, 80)
-	tt.Advance(900 * time.Millisecond)
+	tt.Advance(2200 * time.Millisecond)
 	if !tt.HasText("50.0") || mustAccessBounds(t, tt, "nonfinite").H < 24 {
 		t.Fatalf("nonfinite Scale/MinHeight broke cell: bounds=%+v", mustAccessBounds(t, tt, "nonfinite"))
 	}

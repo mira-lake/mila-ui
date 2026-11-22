@@ -25,7 +25,7 @@ func TestTableValueBarsSortingReplayAndEmptyStates(t *testing.T) {
 	}
 
 	// Let entrance finish cleanly.
-	tt.Advance(1200 * time.Millisecond)
+	tt.Advance(3500 * time.Millisecond)
 
 	// Display-only ranking table does not select rows or add row-selection shading on click.
 	if d.List.Selection != nil || d.List.Selected != nil {
@@ -118,7 +118,7 @@ func TestTableValueBarsRouteCatalogLocaleAndUsageCode(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		renderValueBarTable(c, s.Tables.valueBarsDemo(true, false), true)
 	}, 420, 260)
-	compactTT.Advance(1200 * time.Millisecond)
+	compactTT.Advance(3500 * time.Millisecond)
 	if !compactTT.HasText("Claude Sonnet 4") || !compactTT.HasText("142.6") {
 		t.Fatal("compact preview missing expected rows")
 	}
