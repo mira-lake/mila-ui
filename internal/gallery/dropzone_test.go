@@ -138,7 +138,7 @@ func TestDropzoneSimulatedUploadRetryReplaceClearAndPicker(t *testing.T) {
 	// L3: Removing one item from selection keeps HostStored intact and preserves the specific removal receipt.
 	mustClick(t, tt, "Remove launch-deck.pdf")
 	tt.Frame()
-	if !strings.Contains(d.LastSummary, "host-stored files were not deleted") {
+	if d.LastSummary != galleryText("en", "dropzoneDemoRemovedSelectionReceipt", map[string]any{"name": "launch-deck.pdf"}) {
 		t.Fatalf("expected removal receipt to remain visible after OnChange, got %q", d.LastSummary)
 	}
 
