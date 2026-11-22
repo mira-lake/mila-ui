@@ -144,8 +144,9 @@ type toolCallLocal struct {
 }
 
 type toolCallSummaryExpandState struct {
-	initialized  bool
-	expandedView bool
+	initialized         bool
+	expandedView        bool
+	lastExpandedSummary string
 }
 
 type toolHeadMode uint8
@@ -203,6 +204,9 @@ type ToolCallOptions struct {
 	// ActivityMarkerOnly suppresses the ordinary animated outline around a
 	// running call. The status spinner still identifies the active row.
 	ActivityMarkerOnly bool
+	// ReduceMotion disables animated transitions on this invocation in
+	// addition to the system reduce-motion preference.
+	ReduceMotion bool
 	// CompactionField gives the disclosure the pixel surface used for context compaction.
 	CompactionField bool
 	// RecapBeam gives a generating conversation recap a narrow light along the lower header edge.
@@ -271,14 +275,14 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	}
 	local := ui.Local(root, "tool-call-local", func() toolCallLocal { return toolCallLocal{} })
 	trigger := handlepool.Local(c, root, "trigger-handle")
-	animateDetail := local.initialized && !c.Preferences().ReduceMotion && !c.WindowHidden() && c.WindowActive()
+	animateDetail := local.initialized && !o.ReduceMotion && !c.Preferences().ReduceMotion && !c.WindowHidden() && c.WindowActive()
 	local.initialized = true
 	return root.Children(func() {
 		var disclosure *bool
 		if o.Detail != nil {
 			disclosure = expanded
 		}
-		_, triggerEl := toolCallHeaderWithTrailing(c.Key("head"), root, disclosure, o, -1, "", nil, toolHeadCall, false, tok)
+		_, triggerEl := toolCallHeaderWithTrailing(c.Key("head"), root, disclosure, o, -1, "", nil, toolHeadCall, true, false, tok)
 		if disclosure != nil {
 			triggerEl.Bind(trigger)
 		}
@@ -330,26 +334,33 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if expanded == nil {
 		openness = 0
 	}
-	box, _ := toolCallHeaderWithTrailing(c, ui.Element{}, expanded, o, openness, "", nil, toolHeadCall, false, theme.TokensFor(c.Theme()))
+	box, _ := toolCallHeaderWithTrailing(c, ui.Element{}, expanded, o, openness, "", nil, toolHeadCall, false, false, theme.TokensFor(c.Theme()))
 	return box
 }
 
-func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, suppressBusyVisual bool, tok theme.Tokens) (ui.Element, ui.Element) {
+func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, alwaysWrap, suppressBusyVisual bool, tok theme.Tokens) (ui.Element, ui.Element) {
 	hasTrailing := mode == toolHeadCall && o.TrailingAction != nil && o.TrailingAction.OnClick != nil && o.TrailingAction.Icon != nil
-	if !hasTrailing {
-		return toolCallHeader(c, stateOwner, expanded, o, openness, failureText, filters, mode, false, suppressBusyVisual, tok)
+	if !hasTrailing && !alwaysWrap {
+		return toolCallHeader(c, stateOwner, ui.Element{}, expanded, o, openness, failureText, filters, mode, false, false, suppressBusyVisual, tok)
 	}
+	visualBusy := o.Busy && !suppressBusyVisual
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	retry := o.RetryField || o.PixelOutline
 	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center)
-	if o.Busy && showingDetail && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !retry {
+	if stateOwner == (ui.Element{}) {
+		stateOwner = row
+	}
+	if visualBusy && showingDetail && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !retry {
 		toolCallActivity(c, row, tok, true)
 	}
 	var trigger ui.Element
 	row.Children(func() {
 		var mainBox ui.Element
-		mainBox, trigger = toolCallHeader(c.Key("main"), stateOwner, expanded, o, openness, failureText, filters, mode, true, suppressBusyVisual, tok)
+		mainBox, trigger = toolCallHeader(c.Key("main"), stateOwner, row, expanded, o, openness, failureText, filters, mode, hasTrailing, true, suppressBusyVisual, tok)
 		mainBox.Basis(0).Grow(1).MinWidth(0)
+		if !hasTrailing {
+			return
+		}
 		ui.Box(c.Key("tail-divider")).Width(1).Height(12).Shrink(0).Background(tok.Border.Hairline)
 		ui.Row(c.Key("tail-wrap")).Padding(0, 4, 0, 2).Shrink(0).AlignItems(ui.Center).Children(func() {
 			a := o.TrailingAction
@@ -373,7 +384,7 @@ func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *
 	return row, trigger
 }
 
-func toolCallHeader(c *ui.Context, stateOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, hasTrailing, suppressBusyVisual bool, tok theme.Tokens) (ui.Element, ui.Element) {
+func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, hasTrailing, activityOnParent, suppressBusyVisual bool, tok theme.Tokens) (ui.Element, ui.Element) {
 	isGroup := mode != toolHeadCall
 	visualBusy := o.Busy && !suppressBusyVisual
 	black := tok.Mode == theme.AppearanceBlack
@@ -417,7 +428,7 @@ func toolCallHeader(c *ui.Context, stateOwner ui.Element, expanded *bool, o Tool
 	if disclose {
 		head.Cursor(ui.CursorPointer)
 		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
-		if !c.Preferences().ReduceMotion {
+		if !o.ReduceMotion && !c.Preferences().ReduceMotion {
 			head.Transition(ui.ElementTransition{Colors: true, Animation: &toolCallHoverMotion})
 		}
 	}
@@ -430,7 +441,7 @@ func toolCallHeader(c *ui.Context, stateOwner ui.Element, expanded *bool, o Tool
 			target = 1
 		}
 		st := ui.Local(head, "chevron-motion", func() toolCallChevronState { return toolCallChevronState{} })
-		if !st.initialized || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
+		if !st.initialized || o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
 			st.initialized = true
 			openness = head.Jump("chevron", target)
 		} else {
@@ -442,7 +453,11 @@ func toolCallHeader(c *ui.Context, stateOwner ui.Element, expanded *bool, o Tool
 		statusLabel = status.SessionStatusText(c, status.SessionUnknown)
 	}
 	hovered := disclose && !head.IsDisabled() && head.Hovered()
-	fullSummary := o.Summary
+	accessibleSummary := o.Summary
+	if !disclose && summary != "" {
+		accessibleSummary = summary
+	}
+	fullSummary := accessibleSummary
 	if failureText != "" {
 		if fullSummary != "" {
 			fullSummary += " · " + failureText
@@ -497,7 +512,7 @@ func toolCallHeader(c *ui.Context, stateOwner ui.Element, expanded *bool, o Tool
 		button.RetryField(c, head)
 	case o.CompactionField && !retry:
 		button.SummaryField(c, head, visualBusy)
-	case visualBusy && showingDetail && !o.ActivityMarkerOnly && !hasTrailing:
+	case visualBusy && showingDetail && !o.ActivityMarkerOnly && !hasTrailing && !activityOnParent:
 		toolCallActivity(c, head, tok, true)
 	}
 	iconInk, nameInk, chevronInk := tok.Text.Tertiary, tok.Text.Secondary, tok.Text.Muted
@@ -528,15 +543,26 @@ func toolCallHeader(c *ui.Context, stateOwner ui.Element, expanded *bool, o Tool
 	if stateOwner == (ui.Element{}) {
 		stateOwner = box
 	}
+	if viewOwner == (ui.Element{}) {
+		viewOwner = box
+	}
 	outcome := classifyToolCallOutcome(o, failureText, o.Busy)
-	instantMotion := c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !stateOwner.InView()
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	instantMotion := reduceMotion || c.WindowHidden() || !c.WindowActive() || !viewOwner.InView()
 	statusHandoff := ui.Local(stateOwner, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
 	handoffActive, handoffProgress, completedNow, reclassified := statusHandoff.step(c, stateOwner, o.Busy, visualBusy, outcome, o.ResultMark != nil, instantMotion, busyInk)
 
 	expandTrack := ui.Local(stateOwner, "tool-call-summary-expand", func() toolCallSummaryExpandState { return toolCallSummaryExpandState{} })
-	expandSummaryChanged := expandTrack.initialized && expandTrack.expandedView != expandedView && o.ExpandedSummary != ""
+	effectiveExpandedSummary := ""
+	if expandedView {
+		effectiveExpandedSummary = o.ExpandedSummary
+	}
+	expandSummaryChanged := expandTrack.initialized &&
+		((expandTrack.expandedView != expandedView && (o.ExpandedSummary != "" || expandTrack.lastExpandedSummary != "")) ||
+			(expandedView && expandTrack.lastExpandedSummary != effectiveExpandedSummary))
 	expandTrack.initialized = true
 	expandTrack.expandedView = expandedView
+	expandTrack.lastExpandedSummary = effectiveExpandedSummary
 	suppressSummaryRoll := !completedNow || expandSummaryChanged
 
 	summaryRollInk := summaryInk

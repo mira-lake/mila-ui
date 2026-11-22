@@ -35,7 +35,11 @@ func classifyToolCallOutcome(o ToolCallOptions, failureText string, actuallyBusy
 	if o.Succeeded {
 		return toolOutcomeSuccess
 	}
-	if o.StatusIcon != nil || o.StatusColor.A != 0 {
+	// Only explicit stopped terminal markers (canceled/denied CircleSlash or
+	// interrupted CirclePause) count as known terminal outcomes. Non-terminal
+	// icons (Clock, CircleDashed, Circle, LoaderCircle) and decorative
+	// StatusColor never consume a completion handoff.
+	if o.StatusIcon != nil && (o.StatusIcon == icons.CircleSlash() || o.StatusIcon == icons.CircleSlash2() || o.StatusIcon == icons.CirclePause()) {
 		return toolOutcomeStopped
 	}
 	return toolOutcomeNone
@@ -279,7 +283,10 @@ func renderToolCallRollText(c *ui.Context, frame toolCallTextRollFrame, current 
 		exitT := easeOutCubic(clamp01(frame.progress / .68))
 		exitY := -shift * exitT
 		exitAlpha := 1 - exitT
-		if frame.oldText != "" && exitAlpha > .01 {
+		// Keep the outgoing layer mounted through the entire roll (even once
+		// exitAlpha hits 0 in the second half) so the 1-column Grid keeps a
+		// stable max(old, new) width and clickable target geometry until settle.
+		if frame.oldText != "" {
 			outgoing := build(frame.oldText, frame.oldColor, true)
 			outgoing.ColumnStart(1).RowStart(1).PassThrough().AccessHidden(true).
 				Translate(0, exitY).Opacity(exitAlpha)

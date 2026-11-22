@@ -392,6 +392,84 @@ func TestToolCallTransitionReceiptIntegrityAndReclassification(t *testing.T) {
 		}
 	})
 
+	t.Run("non-terminal StatusIcon or decorative StatusColor does not consume completion event", func(t *testing.T) {
+		cases := []struct {
+			name  string
+			icon  *ui.SVG
+			color bool
+		}{
+			{name: "Clock", icon: icons.Clock()},
+			{name: "CircleDashed", icon: icons.CircleDashed()},
+			{name: "Circle", icon: icons.Circle()},
+			{name: "LoaderCircle", icon: icons.LoaderCircle()},
+			{name: "StatusColor", color: true},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				busy := true
+				succeeded := false
+				useDecor := false
+				summary := "Running build..."
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(true))
+					tok := theme.TokensFor(c.Theme())
+					ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+						o := card.ToolCallOptions{
+							Style:              card.ToolCallOutlined,
+							Name:               "Command",
+							NameWidth:          76,
+							Icon:               icons.Terminal(),
+							Summary:            summary,
+							HideStatusText:     true,
+							Busy:               busy,
+							Succeeded:          succeeded,
+							ActivityMarkerOnly: true,
+						}
+						if useDecor {
+							o.StatusIcon = tc.icon
+							if tc.color {
+								o.StatusColor = tok.Text.Secondary
+							}
+						}
+						card.ToolCall(c.Key("decor-split"), nil, o)
+					})
+				}, 420, 72)
+
+				// Busy clears with non-terminal icon or decorative color: MUST NOT trigger handoff.
+				busy = false
+				useDecor = true
+				tt.Frame()
+				if tt.FramePending() {
+					t.Fatalf("%s: clearing Busy with non-terminal decoration prematurely scheduled handoff frames", tc.name)
+				}
+
+				// 350 ms later: real Succeeded receipt arrives and MUST trigger handoff/roll.
+				tt.Advance(350 * time.Millisecond)
+				useDecor = false
+				succeeded = true
+				summary = "Build succeeded"
+				tt.Frame()
+				if !tt.FramePending() {
+					t.Fatalf("%s: real Succeeded receipt did not trigger Transition transition after decorative clear", tc.name)
+				}
+				tt.Advance(90 * time.Millisecond)
+				sumRect, ok := tt.Find("Build succeeded")
+				if !ok {
+					t.Fatalf("%s: missing settled summary during delayed roll", tc.name)
+				}
+				mid := regionPixels(tt, int(sumRect.X)-2, int(sumRect.Y)-4, int(sumRect.X+sumRect.W)+2, int(sumRect.Y+sumRect.H)+4)
+				tt.Advance(700 * time.Millisecond)
+				if tt.FramePending() {
+					t.Fatalf("%s: transition did not settle", tc.name)
+				}
+				settled := regionPixels(tt, int(sumRect.X)-2, int(sumRect.Y)-4, int(sumRect.X+sumRect.W)+2, int(sumRect.Y+sumRect.H)+4)
+				if bytes.Equal(mid, settled) {
+					t.Fatalf("%s: summary did not animate on real completion receipt", tc.name)
+				}
+			})
+		}
+	})
+
 	t.Run("expanding a running ToolGroup does not trigger spurious header completion handoff", func(t *testing.T) {
 		var gs card.ToolGroupState
 		following := true
@@ -608,8 +686,24 @@ func TestToolCallTransitionStabilityIdentityAccessibilityAndArcContinuity(t *tes
 			t.Fatalf("+12 shifted mid-roll: before=%.1f mid=%.1f", statBefore.X, statMid.X)
 		}
 		tt.ClickAt(clickX, clickY)
-		if opened != 2 {
-			t.Fatalf("original click coordinate missed summary button mid-roll: opened=%d", opened)
+		if opened != 2 || open {
+			t.Fatalf("original click coordinate at 80ms missed summary button or toggled card: opened=%d open=%v", opened, open)
+		}
+
+		// Advance into the second half of the roll (150ms, where outgoing exitAlpha == 0):
+		// button width, +12 X, and original right-edge click MUST still stay anchored.
+		tt.Advance(70 * time.Millisecond)
+		btnLate, _ := tt.AccessByRole(ui.RoleButton, "Open file")
+		statLate, _ := tt.Find("+12")
+		if btnLate.Bounds.W < btnBefore.Bounds.W {
+			t.Fatalf("summary button shrunk at 150ms: before=%.1f late=%.1f", btnBefore.Bounds.W, btnLate.Bounds.W)
+		}
+		if statLate.X != statBefore.X {
+			t.Fatalf("+12 shifted at 150ms: before=%.1f late=%.1f", statBefore.X, statLate.X)
+		}
+		tt.ClickAt(clickX, clickY)
+		if opened != 3 || open {
+			t.Fatalf("original click coordinate at 150ms missed summary button or expanded card: opened=%d open=%v", opened, open)
 		}
 
 		// Expand card mid-roll so ExpandedSummary swaps in: old roll must cancel cleanly.
@@ -748,6 +842,214 @@ func TestToolCallTransitionStabilityIdentityAccessibilityAndArcContinuity(t *tes
 		want := regionPixels(tt, int(refRect.X), int(refRect.Y), int(refRect.X+16), int(refRect.Y+16))
 		if !bytes.Equal(got, want) {
 			t.Fatalf("frame-0 frozen Arc pixels differed from public Spinner Arc at identical phase (slot=%v ref=%v)", slotRect, refRect)
+		}
+	})
+
+	t.Run("late TrailingAction 80ms mid-handoff keeps ResultMark mounted once and standalone ToolCallHeader preserves handoff", func(t *testing.T) {
+		busy := true
+		succeeded := false
+		withTrailing := false
+		summary := "Editing file..."
+		resultMarkMounts := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				o := card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Edit",
+					NameWidth:          72,
+					Icon:               icons.FilePenLine(),
+					Summary:            summary,
+					HideStatusText:     true,
+					Busy:               busy,
+					Succeeded:          succeeded,
+					ActivityMarkerOnly: true,
+					ResultMark: func() {
+						box := ui.Box(c.Key("custom-mark")).Size(10, 10).Radius(5).Background(c.Theme().Accent)
+						ui.Local(box, "mount-counter", func() int {
+							resultMarkMounts++
+							return resultMarkMounts
+						})
+					},
+				}
+				if withTrailing {
+					o.TrailingAction = &card.ToolCallAction{
+						Icon:    icons.FileDiff(),
+						Label:   "Open diff",
+						OnClick: func() {},
+					}
+				}
+				card.ToolCall(c.Key("late-tail"), nil, o)
+			})
+		}, 420, 72)
+
+		// Complete first without TrailingAction, then add TrailingAction 80 ms later.
+		busy = false
+		succeeded = true
+		summary = "ui/card/tool_call.go"
+		tt.Frame()
+		tt.Advance(80 * time.Millisecond)
+		if resultMarkMounts != 1 {
+			t.Fatalf("ResultMark mounted %d times before late TrailingAction, want 1", resultMarkMounts)
+		}
+		withTrailing = true
+		tt.Frame()
+		if resultMarkMounts != 1 {
+			t.Fatalf("adding TrailingAction 80ms mid-handoff remounted ResultMark (%d mounts, want 1)", resultMarkMounts)
+		}
+		tt.Advance(300 * time.Millisecond)
+		if tt.FramePending() || resultMarkMounts != 1 {
+			t.Fatalf("late TrailingAction did not settle cleanly (pending=%v mounts=%d)", tt.FramePending(), resultMarkMounts)
+		}
+
+		// Standalone ToolCallHeader adding TrailingAction on completion preserves handoff.
+		hdrBusy := true
+		hdrSucceeded := false
+		hdrTrailing := false
+		hdrSummary := "Running standalone..."
+		hdrOpen := false
+		hdrTT := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				o := card.ToolCallOptions{
+					Name:               "Command",
+					NameWidth:          72,
+					Icon:               icons.Terminal(),
+					Summary:            hdrSummary,
+					HideStatusText:     true,
+					Busy:               hdrBusy,
+					Succeeded:          hdrSucceeded,
+					ActivityMarkerOnly: true,
+				}
+				if hdrTrailing {
+					o.TrailingAction = &card.ToolCallAction{
+						Icon:    icons.FileDiff(),
+						Label:   "Open diff",
+						OnClick: func() {},
+					}
+				}
+				card.ToolCallHeader(c.Key("standalone"), &hdrOpen, o)
+			})
+		}, 420, 72)
+		hdrBusy = false
+		hdrSucceeded = true
+		hdrTrailing = true
+		hdrSummary = "Standalone done"
+		hdrTT.Frame()
+		if !hdrTT.FramePending() {
+			t.Fatal("standalone ToolCallHeader dropped Transition handoff when TrailingAction was added on completion")
+		}
+		hdrTT.Advance(700 * time.Millisecond)
+		if hdrTT.FramePending() {
+			t.Fatal("standalone ToolCallHeader did not settle")
+		}
+	})
+
+	t.Run("late ExpandedSummary on an already-open card cancels an in-flight summary roll", func(t *testing.T) {
+		open := true
+		busy := true
+		succeeded := false
+		summary := "Running long summary..."
+		expandedSummary := ""
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				card.ToolCall(c.Key("late-exp"), &open, card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Command",
+					Icon:               icons.Terminal(),
+					Summary:            summary,
+					ExpandedSummary:    expandedSummary,
+					HideStatusText:     true,
+					Busy:               busy,
+					Succeeded:          succeeded,
+					ActivityMarkerOnly: true,
+					Detail:             func() { ui.Text(c, "detail") },
+				})
+			})
+		}, 420, 100)
+
+		busy = false
+		succeeded = true
+		summary = "Short done"
+		tt.Frame()
+		tt.Advance(80 * time.Millisecond)
+		// Host supplies ExpandedSummary mid-roll while card is already open.
+		expandedSummary = "Expanded detail summary"
+		tt.Frame()
+		if !tt.HasText("Expanded detail summary") {
+			t.Fatal("missing late ExpandedSummary on already-open card")
+		}
+		if tt.HasText("Running long summary...") {
+			t.Fatal("old summary kept rolling after late ExpandedSummary arrived on already-open card")
+		}
+	})
+
+	t.Run("always-open card with Detail and ExpandedSummary exposes visible ExpandedSummary in accessibility tree", func(t *testing.T) {
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				card.ToolCall(c.Key("always-open"), nil, card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Command",
+					Icon:               icons.Terminal(),
+					Summary:            "Short summary",
+					ExpandedSummary:    "Visible expanded summary",
+					Status:             "Done",
+					Succeeded:          true,
+					ActivityMarkerOnly: true,
+					Detail:             func() { ui.Text(c, "body") },
+				})
+			})
+		}, 420, 100)
+
+		if _, ok := tt.Access("Command Visible expanded summary Done"); !ok {
+			t.Fatalf("always-open card accessibility label did not include visible ExpandedSummary")
+		}
+	})
+
+	t.Run("offscreen header of scrolled open ToolCall schedules zero rebuilds on completion", func(t *testing.T) {
+		open := true
+		busy := true
+		succeeded := false
+		summary := "Running..."
+		builds := 0
+		var sv ui.ScrollState
+		sv.Y = 180
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			c.SetTheme(theme.Theme(true))
+			ui.Scroll(c.Key("sc")).Fill().TrackScroll(&sv).Children(func() {
+				ui.Column(c).FillWidth().Padding(8).Children(func() {
+					card.ToolCall(c.Key("tall"), &open, card.ToolCallOptions{
+						Style:              card.ToolCallOutlined,
+						Name:               "Command",
+						Icon:               icons.Terminal(),
+						Summary:            summary,
+						HideStatusText:     true,
+						Busy:               busy,
+						Succeeded:          succeeded,
+						ActivityMarkerOnly: true,
+						Detail: func() {
+							ui.Box(c.Key("tall-body")).FillWidth().Height(480)
+						},
+					})
+				})
+			})
+		}, 420, 160)
+
+		tt.Frame()
+		busy = false
+		succeeded = true
+		summary = "Completed offscreen"
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("completion with offscreen header (body still in view) scheduled animation frames")
+		}
+		buildsAfter := builds
+		tt.Advance(250 * time.Millisecond)
+		if builds != buildsAfter {
+			t.Fatalf("completion with offscreen header rebuilt view %d times over 250ms", builds-buildsAfter)
 		}
 	})
 }

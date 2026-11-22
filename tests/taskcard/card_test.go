@@ -427,4 +427,35 @@ func TestSentRunningHonorsReducedMotion(t *testing.T) {
 	if bytes.Equal(first, normal.Image().Pix) {
 		t.Fatal("normal running mark did not animate")
 	}
+
+	// Toggling instance ReduceMotion on an already-running card must stop immediately
+	// with zero scheduled handoff or view rebuilds.
+	var toggleSt taskcard.State
+	reduced := false
+	builds := 0
+	toggleTT := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(dark)
+		ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
+			taskcard.Card(c, &toggleSt, taskcard.Options{
+				ToolName:     "Dispatch",
+				Style:        card.ToolCallOutlined,
+				ReduceMotion: reduced,
+				Attempt:      taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
+				Observation:  taskcard.Observation{Phase: taskcard.Running},
+				Actions:      taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) {}},
+			})
+		})
+	}, 420, 80)
+	toggleTT.Advance(80 * time.Millisecond)
+	reduced = true
+	toggleTT.Frame()
+	if toggleTT.FramePending() {
+		t.Fatal("toggling instance ReduceMotion on a running taskcard still scheduled frames")
+	}
+	buildsAfterToggle := builds
+	toggleTT.Advance(200 * time.Millisecond)
+	if builds != buildsAfterToggle {
+		t.Fatalf("toggling instance ReduceMotion on a running taskcard rebuilt %d times over 200ms", builds-buildsAfterToggle)
+	}
 }

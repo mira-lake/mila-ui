@@ -159,7 +159,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		if o.Style == ToolGroupSeparated {
 			mode = toolHeadGroupSeparated
 		}
-		_, head := toolCallHeader(c.Key("head"), root, &state.open, header, progress, o.FailureText, filters, mode, false, suppressBusyVisual, tok)
+		_, head := toolCallHeader(c.Key("head"), root, ui.Element{}, &state.open, header, progress, o.FailureText, filters, mode, false, false, suppressBusyVisual, tok)
 		return head
 	}
 	renderPanel := func(head ui.Element, contained bool) {

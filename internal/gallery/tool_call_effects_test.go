@@ -36,11 +36,11 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 			d.render(c, nil, true)
 			if showArcRef {
 				ui.Box(c.Key("arc-ref-bg")).Background(tok.Surface.Base).Padding(4).Children(func() {
-				spinner.Spinner(c.Key("arc-ref"), spinner.Options{
-					Size:  spinner.Small,
-					Color: tok.Status.Info.Mark,
-					Label: "ArcRef",
-				})
+					spinner.Spinner(c.Key("arc-ref"), spinner.Options{
+						Size:  spinner.Small,
+						Color: tok.Status.Info.Mark,
+						Label: "ArcRef",
+					})
 				})
 			}
 		})
@@ -70,11 +70,11 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 	d.transitionOpen[0] = true
 	showArcRef = true
 	tt.Frame()
-	if !tt.HasText("$ go test ./tests/card ./tests/spinner") {
+	if !tt.HasText("$ go test -v ./tests/card ./tests/spinner") {
 		t.Fatal("expanded streaming Transition row did not show updated repo test command")
 	}
 	refNode, ok1 := tt.AccessByRole(ui.RoleProgress, "ArcRef")
-	headLabel := galleryText("en", "callCommand") + " " + galleryText("en", "callEffectRunTests") + " " + galleryText("en", "callBusy") + " " + toolCallElapsed(200 * time.Millisecond)
+	headLabel := galleryText("en", "callCommand") + " " + galleryText("en", "callEffectRunTests") + " " + galleryText("en", "callBusy") + " " + toolCallElapsed(200*time.Millisecond)
 	headRect, ok2 := tt.Find(headLabel)
 	if !ok1 || !ok2 {
 		t.Fatalf("missing elements for default-Arc parity check: ref=%v head=%v", ok1, ok2)
