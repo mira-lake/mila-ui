@@ -36,20 +36,6 @@ func (f Format) String() string {
 	}
 }
 
-// Next cycles through Hex → RGB → HSL → OKLCH → Hex.
-func (f Format) Next() Format {
-	switch f {
-	case FormatHex:
-		return FormatRGB
-	case FormatRGB:
-		return FormatHSL
-	case FormatHSL:
-		return FormatOKLCH
-	default:
-		return FormatHex
-	}
-}
-
 // ErrInvalidColor is returned when text cannot be parsed as a supported CSS color.
 var ErrInvalidColor = errors.New("colorcore: invalid CSS color")
 

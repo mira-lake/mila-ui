@@ -165,14 +165,6 @@ func MatchLeadingCommand(text string, candidates []Candidate) (LeadingCommand, C
 	return cmd, Candidate{}, false
 }
 
-// ResolveVariant resolves the active variant for cand from an inline hint,
-// a caller-remembered lastUsed value, cand.DefaultVariant, or the first
-// supported variant.
-func ResolveVariant(cand Candidate, hint, lastUsed string) string {
-	v, _ := resolveVariantWithScore(cand, strings.TrimSpace(hint), strings.TrimSpace(lastUsed))
-	return v
-}
-
 // ResolveVariantMatch resolves the active variant for cand and reports whether
 // an explicit non-empty hint matched one of cand.Variants. When hint is empty,
 // ok is always true and the resolved default/lastUsed variant is returned. When
@@ -185,12 +177,6 @@ func ResolveVariantMatch(cand Candidate, hint, lastUsed string) (variant string,
 		return "", false
 	}
 	return v, true
-}
-
-// FormatInsertToken formats the compact human-readable token inserted into the
-// draft when cand is accepted with variant.
-func FormatInsertToken(cand Candidate, variant string) string {
-	return formatInsertTokenWithRune(cand, variant, TriggerRune(cand.Trigger))
 }
 
 func formatInsertTokenWithRune(cand Candidate, variant string, trigRune rune) string {

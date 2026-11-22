@@ -3,7 +3,6 @@ package taskmonitor
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -216,19 +215,6 @@ func kindLabel(c *ui.Context, k TaskKind) string {
 		return i18n.Text(c, "taskMonitorKindSchedule", nil)
 	default:
 		return i18n.Text(c, "taskMonitorKindCommand", nil)
-	}
-}
-
-func kindIcon(k TaskKind) *ui.SVG {
-	switch k {
-	case TaskAgent:
-		return icons.Bot()
-	case TaskBuild:
-		return icons.Hammer()
-	case TaskSchedule:
-		return icons.Clock()
-	default:
-		return icons.Terminal()
 	}
 }
 

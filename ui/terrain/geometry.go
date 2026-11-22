@@ -15,8 +15,6 @@ type terrainCamera = terraincore.Camera
 type terrainFace = terraincore.Face
 type terrainProjection = terraincore.Projection
 
-const terrainHalf = terraincore.Half
-
 // Integer local bounds avoid snapping sub-DIP world coordinates before their
 // transform. Native projected rectangles bypass changing vector-mask atlases.
 var terrainLocalRect = ui.Rect{W: terrainnative.LocalSize, H: terrainnative.LocalSize}

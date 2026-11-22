@@ -19970,14 +19970,6 @@ func (msgs Messages) EditableTextTooLong() string {
 	return Catalog.Format(msgs.locale, "editableTextTooLong", nil)
 }
 
-// EmptyGroup returns a localized message.
-func EmptyGroup(group string) string { return In(i18n.Locale()).EmptyGroup(group) }
-
-// EmptyGroup returns a localized message.
-func (msgs Messages) EmptyGroup(group string) string {
-	return Catalog.Format(msgs.locale, "emptyGroup", map[string]any{"group": group})
-}
-
 // EnvEditorContract returns a localized message.
 func EnvEditorContract() string { return In(i18n.Locale()).EnvEditorContract() }
 
@@ -37506,22 +37498,6 @@ func (msgs Messages) ShellSearchPlaceholder() string {
 	return Catalog.Format(msgs.locale, "shellSearchPlaceholder", nil)
 }
 
-// ShellStatic returns a localized message.
-func ShellStatic() string { return In(i18n.Locale()).ShellStatic() }
-
-// ShellStatic returns a localized message.
-func (msgs Messages) ShellStatic() string {
-	return Catalog.Format(msgs.locale, "shellStatic", nil)
-}
-
-// ShellTry returns a localized message.
-func ShellTry() string { return In(i18n.Locale()).ShellTry() }
-
-// ShellTry returns a localized message.
-func (msgs Messages) ShellTry() string {
-	return Catalog.Format(msgs.locale, "shellTry", nil)
-}
-
 // ShortcutDemoAllowSingleKey returns a localized message.
 func ShortcutDemoAllowSingleKey() string { return In(i18n.Locale()).ShortcutDemoAllowSingleKey() }
 
@@ -37860,14 +37836,6 @@ func (msgs Messages) SidebarCatalogEntry01() string {
 	return Catalog.Format(msgs.locale, "sidebarCatalogEntry01", nil)
 }
 
-// SidebarOptions01 returns a localized message.
-func SidebarOptions01() string { return In(i18n.Locale()).SidebarOptions01() }
-
-// SidebarOptions01 returns a localized message.
-func (msgs Messages) SidebarOptions01() string {
-	return Catalog.Format(msgs.locale, "sidebarOptions01", nil)
-}
-
 // SidebarOptions02 returns a localized message.
 func SidebarOptions02() string { return In(i18n.Locale()).SidebarOptions02() }
 
@@ -37932,28 +37900,12 @@ func (msgs Messages) SidebarOptions09() string {
 	return Catalog.Format(msgs.locale, "sidebarOptions09", nil)
 }
 
-// SidebarSections01 returns a localized message.
-func SidebarSections01() string { return In(i18n.Locale()).SidebarSections01() }
-
-// SidebarSections01 returns a localized message.
-func (msgs Messages) SidebarSections01() string {
-	return Catalog.Format(msgs.locale, "sidebarSections01", nil)
-}
-
 // SidebarSections02 returns a localized message.
 func SidebarSections02() string { return In(i18n.Locale()).SidebarSections02() }
 
 // SidebarSections02 returns a localized message.
 func (msgs Messages) SidebarSections02() string {
 	return Catalog.Format(msgs.locale, "sidebarSections02", nil)
-}
-
-// SidebarSections03 returns a localized message.
-func SidebarSections03() string { return In(i18n.Locale()).SidebarSections03() }
-
-// SidebarSections03 returns a localized message.
-func (msgs Messages) SidebarSections03() string {
-	return Catalog.Format(msgs.locale, "sidebarSections03", nil)
 }
 
 // SidebarSections04 returns a localized message.
@@ -37964,84 +37916,12 @@ func (msgs Messages) SidebarSections04() string {
 	return Catalog.Format(msgs.locale, "sidebarSections04", nil)
 }
 
-// SidebarSections05 returns a localized message.
-func SidebarSections05() string { return In(i18n.Locale()).SidebarSections05() }
-
-// SidebarSections05 returns a localized message.
-func (msgs Messages) SidebarSections05() string {
-	return Catalog.Format(msgs.locale, "sidebarSections05", nil)
-}
-
 // SidebarSections06 returns a localized message.
 func SidebarSections06() string { return In(i18n.Locale()).SidebarSections06() }
 
 // SidebarSections06 returns a localized message.
 func (msgs Messages) SidebarSections06() string {
 	return Catalog.Format(msgs.locale, "sidebarSections06", nil)
-}
-
-// SidebarSections07 returns a localized message.
-func SidebarSections07() string { return In(i18n.Locale()).SidebarSections07() }
-
-// SidebarSections07 returns a localized message.
-func (msgs Messages) SidebarSections07() string {
-	return Catalog.Format(msgs.locale, "sidebarSections07", nil)
-}
-
-// SidebarSections08 returns a localized message.
-func SidebarSections08() string { return In(i18n.Locale()).SidebarSections08() }
-
-// SidebarSections08 returns a localized message.
-func (msgs Messages) SidebarSections08() string {
-	return Catalog.Format(msgs.locale, "sidebarSections08", nil)
-}
-
-// SidebarSections09 returns a localized message.
-func SidebarSections09() string { return In(i18n.Locale()).SidebarSections09() }
-
-// SidebarSections09 returns a localized message.
-func (msgs Messages) SidebarSections09() string {
-	return Catalog.Format(msgs.locale, "sidebarSections09", nil)
-}
-
-// SidebarSections10 returns a localized message.
-func SidebarSections10() string { return In(i18n.Locale()).SidebarSections10() }
-
-// SidebarSections10 returns a localized message.
-func (msgs Messages) SidebarSections10() string {
-	return Catalog.Format(msgs.locale, "sidebarSections10", nil)
-}
-
-// SidebarSections11 returns a localized message.
-func SidebarSections11() string { return In(i18n.Locale()).SidebarSections11() }
-
-// SidebarSections11 returns a localized message.
-func (msgs Messages) SidebarSections11() string {
-	return Catalog.Format(msgs.locale, "sidebarSections11", nil)
-}
-
-// SidebarSections12 returns a localized message.
-func SidebarSections12() string { return In(i18n.Locale()).SidebarSections12() }
-
-// SidebarSections12 returns a localized message.
-func (msgs Messages) SidebarSections12() string {
-	return Catalog.Format(msgs.locale, "sidebarSections12", nil)
-}
-
-// SidebarSections13 returns a localized message.
-func SidebarSections13() string { return In(i18n.Locale()).SidebarSections13() }
-
-// SidebarSections13 returns a localized message.
-func (msgs Messages) SidebarSections13() string {
-	return Catalog.Format(msgs.locale, "sidebarSections13", nil)
-}
-
-// SidebarSections14 returns a localized message.
-func SidebarSections14() string { return In(i18n.Locale()).SidebarSections14() }
-
-// SidebarSections14 returns a localized message.
-func (msgs Messages) SidebarSections14() string {
-	return Catalog.Format(msgs.locale, "sidebarSections14", nil)
 }
 
 // SidebarSections15 returns a localized message.

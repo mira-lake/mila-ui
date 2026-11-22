@@ -192,11 +192,6 @@ func HSLAToHSVA(c HSLA) HSVA {
 	return HSVA{H: h, S: Clamp01(sv), V: Clamp01(v), A: Clamp01(c.A)}
 }
 
-// HSLAToRGBA8 converts cylindrical HSLA to 8-bit sRGB.
-func HSLAToRGBA8(c HSLA) RGBA8 {
-	return HSLAToHSVA(c).ToRGBA8()
-}
-
 func srgbToLinear(c float64) float64 {
 	sign := 1.0
 	if c < 0 {

@@ -485,10 +485,6 @@ func (entry *sessionEntry) iconColor(t *ui.Theme, prefs *toolCallIconSettings) u
 	return prefs.colorForCategory(t, entry.categoryID())
 }
 
-func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32, prefs *toolCallIconSettings) ui.Element {
-	return entry.renderRowWithFileOpener(c, row, width, prefs, nil)
-}
-
 func (entry *sessionEntry) renderRowWithFileOpener(c *ui.Context, row *sessionRowState, width float32, prefs *toolCallIconSettings, openFile func(toolCallFileTarget)) ui.Element {
 	i := &entry.Item
 	locale := c.Locale()

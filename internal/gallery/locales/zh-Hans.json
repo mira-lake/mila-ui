@@ -1612,9 +1612,6 @@
   "@documentSections03": {
     "description": "internal/gallery/browser_document.go · documentSections; keep API identifiers unchanged."
   },
-  "@emptyGroup": {
-    "description": "Component browser"
-  },
   "@etBody": {
     "description": "Expandable text gallery and usage."
   },
@@ -3103,12 +3100,6 @@
   "@shellSearchPlaceholder": {
     "description": "Component browser"
   },
-  "@shellStatic": {
-    "description": "Component browser"
-  },
-  "@shellTry": {
-    "description": "Component browser"
-  },
   "@siblingNext": {
     "description": "Component browser · next variant in module"
   },
@@ -3117,9 +3108,6 @@
   },
   "@sidebarCatalogEntry01": {
     "description": "internal/gallery/sidebar.go · sidebarCatalogEntry; keep API identifiers unchanged."
-  },
-  "@sidebarOptions01": {
-    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
   },
   "@sidebarOptions02": {
     "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
@@ -3145,46 +3133,13 @@
   "@sidebarOptions09": {
     "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
   },
-  "@sidebarSections01": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
   "@sidebarSections02": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
-  "@sidebarSections03": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
   "@sidebarSections04": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
-  "@sidebarSections05": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
   "@sidebarSections06": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
-  "@sidebarSections07": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
-  "@sidebarSections08": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
-  "@sidebarSections09": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
-  "@sidebarSections10": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
-  "@sidebarSections11": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
-  "@sidebarSections12": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
-  "@sidebarSections13": {
-    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
-  },
-  "@sidebarSections14": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
   "@sidebarSections15": {
@@ -6165,7 +6120,6 @@
   "editableTextTitle0": "名称原位编辑",
   "editableTextTitle1": "描述原位编辑",
   "editableTextTooLong": "请控制在 160 个字符以内。",
-  "emptyGroup": "{group}（暂无条目）",
   "envEditorContract": "粘贴内容整批追加；未填完的变量名可继续编辑，修正后即可导出。",
   "envEditorContractTitle": "数据与导入",
   "envEditorDescription": "用于构建和运行时的公开配置。",
@@ -8331,8 +8285,6 @@
   "shellPhonePreviewHint": "在 390 DIP 手机宽度框架中预览示例",
   "shellSearchLabel": "搜索名称或用途",
   "shellSearchPlaceholder": "搜索名称、用途或编号，回车直达",
-  "shellStatic": "静态节选 · 打开后可操作",
-  "shellTry": "试用 →",
   "shortcutDemoAllowSingleKey": "允许无修饰单键",
   "shortcutDemoChordCapsHeading": "平台规范化组合键（Keys）",
   "shortcutDemoContract0": "Kbd 与 Keys 只负责键帽样式、按压反馈与读屏名称，不监听全局热键；开启 LivePressed 时随真实按键同步下压。",
@@ -8374,7 +8326,6 @@
   "siblingNext": "下一项",
   "siblingPrev": "上一项",
   "sidebarCatalogEntry01": "按大组、控件类型、具体形态三级浏览目的地，保留原生选择与展开状态。",
-  "sidebarOptions01": "侧栏示例",
   "sidebarOptions02": "全部组件",
   "sidebarOptions03": "基础控件",
   "sidebarOptions04": "按钮",
@@ -8383,20 +8334,9 @@
   "sidebarOptions07": "专业组件",
   "sidebarOptions08": "Markdown 阅读器",
   "sidebarOptions09": "代码展示",
-  "sidebarSections01": "三级分组",
   "sidebarSections02": "基础侧栏示例",
-  "sidebarSections03": "图标版本",
   "sidebarSections04": "图标侧栏示例",
-  "sidebarSections05": "同一列线图标辅助辨认；分组、子组与条目各有清楚层级。",
   "sidebarSections06": "显示图标",
-  "sidebarSections07": "分组与选择",
-  "sidebarSections08": "点击组标题只展开或收起该组；点击条目才切换当前目的地。",
-  "sidebarSections09": "重复点击当前项不重复触发选中；折叠分组时保留内部选中状态。",
-  "sidebarSections10": "键盘操作",
-  "sidebarSections11": "进入或离开侧栏，整栏占一个 Tab 停靠点。",
-  "sidebarSections12": "方向键在可见分组与条目间移动焦点；开启 SelectOnFocus 时聚焦叶子即切换。",
-  "sidebarSections13": "跳到第一个或最后一个可见项。",
-  "sidebarSections14": "展开或收起分组／分支，并在父级与子项之间移动焦点。",
   "sidebarSections15": "开启时聚焦叶子即触发 OnSelect；关闭时需回车、空格或点击。",
   "sidebarSections16": "Children 为 nil 是叶子，非 nil 为分支或分组（Section 为标题，Fixed 固定展开）。",
   "sidebarSections17": "34 DIP 全宽导航行，统一悬停、选中与焦点环。",
