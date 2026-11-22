@@ -37,8 +37,9 @@ type tableDemo struct {
 type tableCodeKey struct{ Reduced, Empty, Managed bool }
 
 type tableFamily struct {
-	Form, Preview, Module                      *tableDemo
-	ColumnsForm, ColumnsPreview, ColumnsModule *tableDemo
+	Form, Preview, Module                            *tableDemo
+	ColumnsForm, ColumnsPreview, ColumnsModule       *tableDemo
+	ValueBarsForm, ValueBarsPreview, ValueBarsModule *valueBarTableDemo
 }
 
 func newTableDemo() *tableDemo {

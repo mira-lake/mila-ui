@@ -9,6 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const originalSizeHeaderHeight = 44
+
 func (s *State) originalSizeAction(c *ui.Context, key string) {
 	c.Key(key)
 	trigger := button.Button(c, galleryText(c.Locale(), "composerOriginalSizeOpen"), button.Options{
@@ -29,7 +31,7 @@ func (s *State) closeOriginalSize() {
 }
 
 func (s *State) originalSizeHeader(c *ui.Context, key string, w, h float32) {
-	ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, theme.SpaceControl).
+	ui.Row(c).FillWidth().Height(originalSizeHeaderHeight).Shrink(0).Padding(0, theme.SpaceControl).
 		Gap(theme.SpaceControl).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 		c.Key(key)

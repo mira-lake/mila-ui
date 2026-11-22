@@ -45,8 +45,8 @@ func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	entries := Catalog()
-	if got := len(entries); got != 494 {
-		t.Fatalf("active forms = %d, want 494", got)
+	if got := len(entries); got != 498 {
+		t.Fatalf("active forms = %d, want 498", got)
 	}
 	sortNavigationEntries(entries)
 	prefixModules := make(map[string]string)

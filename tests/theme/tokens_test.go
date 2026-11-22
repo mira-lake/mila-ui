@@ -311,6 +311,7 @@ func TestProgressContrastAcrossAllAppearances(t *testing.T) {
 				color ui.Color
 			}{
 				{"Active", tok.Progress.Active},
+				{"ActiveDim", tok.Progress.ActiveDim},
 				{"Complete", tok.Progress.Complete},
 			}
 			if opts.HighContrast {
@@ -326,11 +327,18 @@ func TestProgressContrastAcrossAllAppearances(t *testing.T) {
 			}{
 				{"Canvas", tok.Surface.Canvas},
 				{"Base", tok.Surface.Base},
+				{"Raised", tok.Surface.Raised},
 				{"Inset", tok.Surface.Inset},
 			} {
 				track := theme.ContrastRatio(tok.Progress.Track, bg.color)
-				if opts.HighContrast && track < 2.0 {
+				if opts.HighContrast && bg.name != "Raised" && track < 2.0 {
 					t.Errorf("Progress.Track on %s has contrast %.2f:1, want >= 2:1", bg.name, track)
+				}
+				activeCR := theme.ContrastRatio(tok.Progress.Active, bg.color)
+				activeDimCR := theme.ContrastRatio(tok.Progress.ActiveDim, bg.color)
+				completeCR := theme.ContrastRatio(tok.Progress.Complete, bg.color)
+				if !(activeCR > activeDimCR && activeDimCR > completeCR) {
+					t.Errorf("Progress prominence order inverted on %s: Active=%.2f ActiveDim=%.2f Complete=%.2f", bg.name, activeCR, activeDimCR, completeCR)
 				}
 				for _, arc := range arcs {
 					ratio := theme.ContrastRatio(arc.color, bg.color)
@@ -973,6 +981,99 @@ func TestScaleAndRecipesRenderCleanly(t *testing.T) {
 		tt.Frame()
 		if !tt.HasText("Panel") || !tt.HasText("tok.Surface.Base") {
 			t.Fatalf("mode %s failed to render recipe elements", mode)
+		}
+	}
+}
+
+func TestApplyFloatingElevationAndIconWell(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(app)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Gap(12).Children(func() {
+						card := ui.Box(c).Size(120, 60).
+							Background(tok.Surface.Overlay).
+							Border(theme.BorderWidthBase, tok.Border.Floating).
+							Radius(theme.RadiusPanel).
+							Shadow(0, 0, 14, 8, ui.Hex("#ff0000"))
+						theme.ApplyFloatingElevation(card, c.Theme())
+
+						well := ui.Box(c).Size(36, 36).Radius(9)
+						theme.ApplyIconWell(well, c.Theme(), tok.Brand.Primary)
+					})
+				}, 200, 180)
+				tt.Frame()
+				img := tt.Image()
+				below := img.RGBAAt(84, 90)
+				canvasPx := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+				if mode == theme.AppearanceBlack {
+					if below != canvasPx {
+						t.Errorf("OLED ApplyFloatingElevation leaked shadow: %v != %v", below, canvasPx)
+					}
+				} else if below == canvasPx {
+					t.Errorf("%s ApplyFloatingElevation did not cast shadow below panel", mode)
+				}
+				wellCenter := img.RGBAAt(24+18, 24+60+12+18)
+				if wellCenter.R <= wellCenter.B {
+					t.Errorf("%s/hc=%t ApplyIconWell lost warm brand tint: %v", mode, hc, wellCenter)
+				}
+
+				// Verify IconWellGlyph meets WCAG icon contrast (>=3:1 normal, >=4.5:1 HC)
+				// across brand, theme accent, secondary, zero-alpha, and translucent seeds.
+				overlayRef := ui.Hex("#ffffff")
+				fillAlpha := float32(.10)
+				if hc {
+					fillAlpha = .08
+				}
+				switch mode {
+				case theme.AppearanceDark:
+					overlayRef = ui.Hex("#2a2a27")
+					fillAlpha = .16
+					if hc {
+						fillAlpha = .12
+					}
+				case theme.AppearanceBlack:
+					overlayRef = ui.Hex("#000000")
+					fillAlpha = .16
+					if hc {
+						fillAlpha = .12
+					}
+				}
+				minRatio := theme.ContrastNonText
+				if hc {
+					minRatio = theme.ContrastNormalText
+				}
+				seeds := []ui.Color{
+					tok.Brand.Primary,
+					app.Theme.Accent,
+					tok.Text.Secondary,
+					ui.Color{},
+					tok.Brand.Primary.Alpha(.25),
+				}
+				for _, seed := range seeds {
+					glyph := tok.IconWellGlyph(seed)
+					if glyph.A != 255 {
+						t.Fatalf("mode=%v hc=%v seed=%+v: IconWellGlyph must be opaque, got %+v", mode, hc, seed, glyph)
+					}
+					eff := seed
+					if eff.A == 0 {
+						eff = tok.Text.Secondary
+					}
+					opaque := ui.Color{R: eff.R, G: eff.G, B: eff.B, A: 255}
+					var wellBg ui.Color
+					if mode == theme.AppearanceBlack {
+						wellBg = overlayRef.Mix(opaque, fillAlpha)
+					} else {
+						wellBg = theme.Composite(opaque.Alpha(fillAlpha), overlayRef)
+					}
+					if ratio := theme.ContrastRatio(glyph, wellBg); ratio < minRatio {
+						t.Fatalf("mode=%v hc=%v seed=%+v: IconWellGlyph %+v on %+v contrast %.2f < %.1f", mode, hc, seed, glyph, wellBg, ratio, minRatio)
+					}
+				}
+			})
 		}
 	}
 }

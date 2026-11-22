@@ -1,10 +1,6 @@
 package composer
 
 import (
-	"fmt"
-	"math"
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -14,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/recorder"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -122,7 +117,7 @@ func buildToolbar(
 				renderSendModeMenu(c, state, o, mode, narrow, reduced)
 			}
 			if o.Voice.Enabled {
-				renderVoiceButton(c, state, o, reduced)
+				renderVoiceButton(c, o, reduced)
 			}
 			renderSendButton(c, o, status, mode, draftEmpty, preparing, state.HasActiveCheckout(), reduced, submit)
 		})
@@ -175,7 +170,7 @@ func renderPlanModePill(c *ui.Context, state *State, o Options, palette composer
 		}
 	}
 	b.Background(bg).Border(1, palette.plan.Border).TextColor(palette.plan.Text)
-	oledControl(composerTokens(c, o.Appearance), b, true, false)
+	oledToneControl(composerTokens(c, o.Appearance), b, palette.plan)
 	b.Children(func() {
 		ui.Icon(c, icons.Compass()).Size(theme.IconSmall, theme.IconSmall).TextColor(palette.plan.Text).Shrink(0).AccessHidden(true)
 		if !narrow {
@@ -278,121 +273,20 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, mode SendMode, n
 	}
 }
 
-func renderVoiceButton(c *ui.Context, state *State, o Options, reduced bool) {
-	phase := o.Voice.Phase
-	if phase > recorder.Processing {
-		phase = recorder.Idle
-	}
-	tok := composerTokens(c, o.Appearance)
-	black := tok.Mode == theme.AppearanceBlack
-	disabled := o.Disabled || o.ReadOnly
-
-	label := i18n.Text(c, "recorderStart", nil)
-	tip := label
-	var onClick func()
-	switch phase {
-	case recorder.Idle:
-		if !disabled {
-			onClick = o.Voice.OnStart
-		}
-	case recorder.Recording:
-		label = i18n.Text(c, "recorderConfirm", nil)
-		seconds := int64(max(0, o.Voice.Elapsed) / time.Second)
-		reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
-		tip = i18n.Text(c, "composerVoiceCancelHint", map[string]any{
-			"label":   label,
-			"elapsed": reading,
-		})
-		if !disabled {
-			onClick = o.Voice.OnConfirm
-		}
-	case recorder.Processing:
-		label = i18n.Text(c, "recorderBusy", nil)
-		tip = label
-	}
-
-	hadFocus := state.voiceHandle.Focused(c)
-	c.Key(fmt.Sprintf("voice-recorder-%d", phase))
-	btnDisabled := disabled || phase == recorder.Processing || onClick == nil
-	b := button.StyleButton(c, ui.ButtonBase(c), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Small,
-		IconOnly:     true,
-		Disabled:     btnDisabled,
+func renderVoiceButton(c *ui.Context, o Options, reduced bool) {
+	c.Key("voice-recorder")
+	recorder.Recorder(c, recorder.Options{
+		Expansion:    recorder.InPlace,
+		Size:         recorder.SizeSmall,
+		Appearance:   recorder.Quiet,
+		Phase:        o.Voice.Phase,
+		Elapsed:      o.Voice.Elapsed,
+		Samples:      o.Voice.Samples,
+		Disabled:     o.Disabled || o.ReadOnly,
 		ReduceMotion: reduced,
-	}).Size(toolbarControlHeight, toolbarControlHeight).Radius(toolbarControlHeight / 2).
-		Padding(0).Center().Label(label).Description(label).Tooltip(tip).
-		Busy(phase == recorder.Processing).DimDisabled(phase != recorder.Processing || disabled).
-		Bind(&state.voiceHandle)
-	if hadFocus && !b.Focused() && !disabled {
-		if btnDisabled {
-			state.editorHandle.Focus(c)
-		} else {
-			b.Focus()
-		}
-	}
-
-	if phase == recorder.Recording {
-		seconds := int64(max(0, o.Voice.Elapsed) / time.Second)
-		b.Value(fmt.Sprintf("%d:%02d", seconds/60, seconds%60))
-	}
-	if (phase == recorder.Recording || phase == recorder.Processing) && !disabled && o.Voice.OnCancel != nil {
-		b.OnShortcut(0, ui.KeyEscape, func() {
-			if !c.ShortcutRepeated() {
-				o.Voice.OnCancel()
-			}
-		})
-	}
-
-	recording := tok.Status.Danger
-	recordingInk := recording.OnFill
-	switch phase {
-	case recorder.Recording:
-		if black {
-			recordingInk = recording.Text
-			b.Background(recording.Surface).Border(1, recording.Border).FocusRing(false)
-			if b.FocusVisible() {
-				b.BorderColor(ui.Transparent).InsetShadow(0, 0, 0, compactFocusWidth(tok), tok.Focus.Ring)
-			}
-		} else {
-			theme.ApplyToneInteractive(b, recording, true, !b.IsDisabled() && b.Hovered(), !b.IsDisabled() && b.Pressed()).
-				Radius(toolbarControlHeight / 2)
-			tok.ConfigureFocusRing(b, false)
-		}
-		b.TextColor(recordingInk)
-		if !reduced && !c.WindowHidden() && c.WindowActive() && !black {
-			b.Draw(func(p *ui.Painter, r ui.Rect) {
-				// The inner pulse stays within the button bounds.
-				phaseRad := float64(p.Now().UnixMilli()%1400) / 1400.0 * 2 * math.Pi
-				pulse := float32(0.5 - 0.5*math.Cos(phaseRad))
-				ring := ui.Rect{X: r.X + 1.5, Y: r.Y + 1.5, W: r.W - 3, H: r.H - 3}
-				p.Stroke(ring, theme.ScaleAlpha(recordingInk, 0.34*pulse), ring.H/2, 1.5)
-				p.AnimationFrameRate(30)
-			})
-		}
-	case recorder.Processing:
-		b.Background(tok.Disabled.Surface).Border(1, tok.Disabled.Border).TextColor(tok.Disabled.Text)
-	default:
-		oledControl(tok, b, false, false)
-	}
-
-	if onClick != nil {
-		b.OnClick(onClick)
-	}
-
-	b.Children(func() {
-		switch phase {
-		case recorder.Recording:
-			ui.Icon(c, icons.Check()).Size(14, 14).TextColor(recordingInk).AccessHidden(true)
-		case recorder.Processing:
-			spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: reduced}).AccessHidden(true)
-		default:
-			icCol := tok.Text.Muted
-			if !b.IsDisabled() && (b.Hovered() || b.Pressed() || b.Focused()) {
-				icCol = tok.Text.Primary
-			}
-			ui.Icon(c, icons.Mic()).Size(14, 14).TextColor(icCol).AccessHidden(true)
-		}
+		OnStart:      o.Voice.OnStart,
+		OnConfirm:    o.Voice.OnConfirm,
+		OnCancel:     o.Voice.OnCancel,
 	})
 }
 

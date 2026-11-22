@@ -63,9 +63,6 @@ func StyleMenuPanel(c *ui.Context, panel ui.Element, appearance ...*theme.Appear
 		tok = theme.TokensForAppearance(appearance[0])
 	}
 	tok.ApplyFloating(panel, appearance...)
-	if tok.Mode == theme.AppearanceDark {
-		panel.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
-	}
 	return panel.MinWidth(min(120, limit)).MaxWidth(limit).Padding(6).Radius(theme.RadiusPanel + 2)
 }
 

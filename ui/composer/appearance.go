@@ -7,6 +7,7 @@ import (
 
 const (
 	composerCardRadius      float32 = 16
+	composerCardGap         float32 = 8
 	composerNarrowThreshold float32 = 420
 	composerDefaultMinLines         = 2
 	composerDefaultMaxLines         = 8
@@ -42,12 +43,18 @@ func composerTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 }
 
 func resolveComposerPalette(tok theme.Tokens, planMode bool) composerPalette {
-	plan := tok.Accent.Purple
+	plan := tok.Accent.Green
 	border := tok.Border.Control
 	face := tok.Surface.Raised
 	if planMode {
 		border = plan.Border
-		face = plan.Surface
+		// Keep Moon Dark on neutral Surface.Raised so the large composer card
+		// avoids a muddy tinted slab while remaining opaque over scrolling
+		// messages. Composite the Plan wash against Canvas on Light/OLED so the
+		// card surface never shifts when messages pass underneath it.
+		if tok.Mode != theme.AppearanceDark {
+			face = theme.Composite(plan.Surface, tok.Surface.Canvas)
+		}
 	}
 	return composerPalette{
 		surface:          face,
@@ -116,6 +123,32 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
 		edge = tok.Selection.Border
 	} else if !e.IsDisabled() && (e.Hovered() || e.Focused() || e.Pressed()) {
 		edge = tok.Border.Strong
+	}
+	width := theme.BorderWidthBase
+	if !e.IsDisabled() && e.FocusVisible() {
+		edge = tok.Focus.Ring
+		width = compactFocusWidth(tok)
+	}
+	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
+	if edge.A != 0 {
+		e.InsetShadow(0, 0, 0, width, edge)
+	}
+}
+
+// oledToneControl preserves a semantic tone outline on OLED Pure Black while
+// keeping a true-black face, strengthening the outline on pointer hover/press,
+// and switching to Focus.Ring on keyboard focus.
+func oledToneControl(tok theme.Tokens, e ui.Element, tone theme.Tone) {
+	if tok.Mode != theme.AppearanceBlack {
+		return
+	}
+	edge := tone.Border
+	if !e.IsDisabled() {
+		if e.Pressed() {
+			edge = tone.Text
+		} else if e.Hovered() || e.Focused() {
+			edge = tone.Mark
+		}
 	}
 	width := theme.BorderWidthBase
 	if !e.IsDisabled() && e.FocusVisible() {

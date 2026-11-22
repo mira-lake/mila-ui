@@ -8,31 +8,79 @@ import (
 
 func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 	for _, form := range []struct {
-		code         string
-		height       int
-		originalSize bool
-		trigger      string
-		label        string
-		effort       func(*State) string
+		name           string
+		code           string
+		height         int
+		originalSize   bool
+		trigger        string
+		switchProvider string
+		switchModel    string
+		label          string
+		inset          float32
+		wantMax        float64
+		dragStops      []struct {
+			idx  float64
+			want string
+		}
+		effort func(*State) string
 	}{
 		{
-			code: "Composer-05", height: 1900, trigger: "GPT-6.2 Sol · xhigh · Auto Review",
-			label: "Reasoning effort", effort: func(s *State) string { return s.Composers.ToolbarForm.Effort },
+			name: "Composer-05", code: "Composer-05", height: 1900, trigger: "GPT-6.2 Sol · xhigh · Auto Review",
+			label: "Reasoning effort", inset: 16, wantMax: 5,
+			dragStops: []struct {
+				idx  float64
+				want string
+			}{{2, "high"}, {1, "medium"}, {0, "low"}},
+			effort: func(s *State) string { return s.Composers.ToolbarForm.Effort },
 		},
 		{
-			code: "Composer-08", height: 900, originalSize: true, trigger: "GPT-6.2 Sol · xhigh · Auto Review",
-			label: "Reasoning effort", effort: func(s *State) string { return s.Composers.ConversationForm.toolbar.Effort },
+			name: "Composer-08", code: "Composer-08", height: 900, originalSize: true, trigger: "GPT-6.2 Sol · xhigh · Auto Review",
+			label: "Reasoning effort", inset: 16, wantMax: 5,
+			dragStops: []struct {
+				idx  float64
+				want string
+			}{{2, "high"}, {1, "medium"}, {0, "low"}},
+			effort: func(s *State) string { return s.Composers.ConversationForm.toolbar.Effort },
 		},
 		{
-			code: "ModelSelector-01", height: 1200,
-			label: "Reasoning effort", effort: func(s *State) string { return s.ModelSelectors.SessionForm.Effort },
+			name: "ModelSelector-01-Codex", code: "ModelSelector-01", height: 1200,
+			label: "Reasoning effort", inset: 16, wantMax: 5,
+			dragStops: []struct {
+				idx  float64
+				want string
+			}{{2, "high"}, {1, "medium"}, {0, "low"}},
+			effort: func(s *State) string { return s.ModelSelectors.SessionForm.Effort },
 		},
 		{
-			code: "ModelSelector-02", height: 1200,
-			label: "Codex Ultra Reasoning Bar", effort: func(s *State) string { return s.ModelSelectors.CodexForm.Effort },
+			name: "ModelSelector-01-Basic", code: "ModelSelector-01", height: 1200,
+			switchProvider: "Claude", switchModel: "Claude Opus 5.5",
+			label: "Reasoning effort", inset: 10, wantMax: 5,
+			dragStops: []struct {
+				idx  float64
+				want string
+			}{{2, "high"}, {1, "medium"}, {0, "low"}},
+			effort: func(s *State) string { return s.ModelSelectors.SessionForm.Effort },
+		},
+		{
+			name: "ModelSelector-02", code: "ModelSelector-02", height: 1200,
+			label: "Basic Reasoning Bar", inset: 10, wantMax: 3,
+			dragStops: []struct {
+				idx  float64
+				want string
+			}{{1, "medium"}, {0, "low"}},
+			effort: func(s *State) string { return s.ModelSelectors.BasicForm.Effort },
+		},
+		{
+			name: "ModelSelector-03", code: "ModelSelector-03", height: 1200,
+			label: "Codex Ultra Reasoning Bar", inset: 16, wantMax: 5,
+			dragStops: []struct {
+				idx  float64
+				want string
+			}{{2, "high"}, {1, "medium"}, {0, "low"}},
+			effort: func(s *State) string { return s.ModelSelectors.CodexForm.Effort },
 		},
 	} {
-		t.Run(form.code, func(t *testing.T) {
+		t.Run(form.name, func(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
@@ -48,21 +96,32 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 					t.Fatalf("open execution picker: %v", err)
 				}
 			}
+			if form.switchProvider != "" {
+				if err := tt.Click(form.switchProvider); err != nil {
+					t.Fatalf("switch provider %q: %v", form.switchProvider, err)
+				}
+				tt.Frame()
+			}
+			if form.switchModel != "" {
+				if err := tt.Click(form.switchModel); err != nil {
+					t.Fatalf("switch model %q: %v", form.switchModel, err)
+				}
+				tt.Frame()
+			}
 
 			track, ok := tt.AccessByRole(ui.RoleSlider, form.label)
-			if !ok || track.Offscreen || track.Max != 5 {
-				t.Fatalf("expected a visible six-stop reasoning slider: %+v", track)
+			if !ok || track.Offscreen || track.Max != form.wantMax {
+				t.Fatalf("expected visible slider max=%.0f: %+v", form.wantMax, track)
 			}
 			r := track.Bounds
-			// Match the track's painted 16-DIP inset on either side.
-			stopX := func(i float64) float32 { return r.X + 16 + (r.W-32)*float32(i/track.Max) }
+			stopX := func(i float64) float32 { return r.X + form.inset + (r.W-2*form.inset)*float32(i/track.Max) }
 			tt.Press(stopX(track.Now), r.Y+r.H/2)
 			tt.Frame()
-			for i, want := range []string{"high", "medium", "low"} {
-				tt.Move(stopX(float64(2-i)), r.Y-8)
+			for _, step := range form.dragStops {
+				tt.Move(stopX(step.idx), r.Y-8)
 				tt.Frame()
-				if got := form.effort(s); got != want {
-					t.Fatalf("dragging across stops: effort = %q, want %q", got, want)
+				if got := form.effort(s); got != step.want {
+					t.Fatalf("dragging across stops: effort = %q, want %q", got, step.want)
 				}
 			}
 			tt.Release(stopX(0), r.Y-8)
