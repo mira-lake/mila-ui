@@ -42,7 +42,7 @@ func composerTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 }
 
 func resolveComposerPalette(tok theme.Tokens, planMode bool) composerPalette {
-	plan := tok.Accent.Purple
+	plan := tok.Accent.Green
 	border := tok.Border.Control
 	face := tok.Surface.Raised
 	if planMode {
@@ -116,6 +116,23 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
 		edge = tok.Selection.Border
 	} else if !e.IsDisabled() && (e.Hovered() || e.Focused() || e.Pressed()) {
 		edge = tok.Border.Strong
+	}
+	width := theme.BorderWidthBase
+	if !e.IsDisabled() && e.FocusVisible() {
+		edge = tok.Focus.Ring
+		width = compactFocusWidth(tok)
+	}
+	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
+	if edge.A != 0 {
+		e.InsetShadow(0, 0, 0, width, edge)
+	}
+}
+
+// oledToneControl preserves a semantic tone outline on OLED Pure Black while
+// keeping a true-black face and switching to Focus.Ring on keyboard focus.
+func oledToneControl(tok theme.Tokens, e ui.Element, edge ui.Color) {
+	if tok.Mode != theme.AppearanceBlack {
+		return
 	}
 	width := theme.BorderWidthBase
 	if !e.IsDisabled() && e.FocusVisible() {

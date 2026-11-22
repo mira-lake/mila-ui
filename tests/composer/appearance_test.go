@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -276,6 +277,116 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 				face = tok.Status.Danger.Surface
 			}
 			assertPixel("recording face", int(voice.Bounds.X+voice.Bounds.W/2), int(voice.Bounds.Y+5), face)
+		})
+	}
+}
+
+func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		options theme.AppearanceOptions
+	}{
+		{"Light", theme.AppearanceOptions{Mode: theme.AppearanceLight}},
+		{"Dark", theme.AppearanceOptions{Mode: theme.AppearanceDark}},
+		{"OLED", theme.AppearanceOptions{Mode: theme.AppearanceBlack}},
+		{"LightHC", theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}},
+		{"DarkHC", theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true}},
+		{"OLEDHC", theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			appearance := theme.NewAppearance(tc.options)
+			tok := theme.TokensForAppearance(appearance)
+			state := composer.NewState()
+			state.PlanMode = true
+			state.Text = "Plan this change carefully"
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+					composer.Composer(c, state, composer.Options{
+						Appearance:   appearance,
+						ReduceMotion: true,
+						OnSubmit:     func(composer.SubmitEvent) {},
+						Toolbar: composer.ToolbarOptions{
+							Execution: composer.ExecutionOptions{
+								Models: []composer.ExecutionModel{{
+									ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
+									SupportedEfforts: []slider.ReasoningLevel{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
+									DefaultEffort:    "ultra",
+								}},
+								ModelID: "gpt-6.2-sol",
+								Effort:  "ultra",
+							},
+						},
+					})
+				})
+			}, 720, 260)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			wantFace := theme.Composite(tok.Accent.Green.Surface, tok.Surface.Canvas)
+			wantBorder := theme.Composite(tok.Accent.Green.Border, wantFace)
+			if tc.options.Mode == theme.AppearanceBlack {
+				wantFace = tok.Surface.Canvas
+				wantBorder = tok.Accent.Green.Border
+			}
+			closeColor := func(got color.RGBA, want ui.Color) bool {
+				diff := func(a, b uint8) int {
+					if a > b {
+						return int(a - b)
+					}
+					return int(b - a)
+				}
+				return diff(got.R, want.R) <= 2 && diff(got.G, want.G) <= 2 && diff(got.B, want.B) <= 2 && got.A == want.A
+			}
+			assertColor := func(label string, x, y int, want ui.Color) {
+				t.Helper()
+				got := tt.Image().RGBAAt(x, y)
+				if !closeColor(got, want) {
+					t.Errorf("%s at (%d,%d) = #%02x%02x%02x (a=%d), want #%02x%02x%02x (a=%d)", label, x, y, got.R, got.G, got.B, got.A, want.R, want.G, want.B, want.A)
+				}
+			}
+			assertBandColor := func(label string, x, yStart, yEnd int, want ui.Color) {
+				t.Helper()
+				img := tt.Image()
+				for y := yStart; y <= yEnd; y++ {
+					if closeColor(img.RGBAAt(x, y), want) {
+						return
+					}
+				}
+				got := img.RGBAAt(x, yStart)
+				t.Errorf("%s around (%d,%d..%d) did not contain #%02x%02x%02x (top=#%02x%02x%02x)", label, x, yStart, yEnd, want.R, want.G, want.B, got.R, got.G, got.B)
+			}
+
+			// Plan card uses Accent.Green (never Purple Ultra).
+			assertColor("plan card face", 360, 20, wantFace)
+			assertColor("plan card border", 360, 16, wantBorder)
+			purpleFace := theme.Composite(tok.Accent.Purple.Surface, tok.Surface.Canvas)
+			if wantBorder == theme.Composite(tok.Accent.Purple.Border, purpleFace) {
+				t.Fatalf("plan card border unexpectedly matches Accent.Purple")
+			}
+
+			// Plan pill on OLED keeps true-black face with Accent.Green.Border outline.
+			pill, ok := tt.AccessByRole(ui.RoleButton, "Plan mode active")
+			if !ok {
+				t.Fatal("missing Plan mode pill")
+			}
+			px := int(pill.Bounds.X + pill.Bounds.W/2)
+			py := int(pill.Bounds.Y)
+			if tc.options.Mode == theme.AppearanceBlack {
+				assertBandColor("OLED plan pill border", px, py, py+2, tok.Accent.Green.Border)
+				assertColor("OLED plan pill face", int(pill.Bounds.X+pill.Bounds.W-4), int(pill.Bounds.Y+pill.Bounds.H/2), tok.Surface.Canvas)
+			}
+
+			// Focusing editor shifts outer border to Focus.Ring while Plan face/pill stay distinct.
+			click(t, tt, "Message composer")
+			tt.Frame()
+			assertColor("focused plan card border", 360, 16, tok.Focus.Ring)
+			assertColor("focused plan card face", 360, 20, wantFace)
+			if tc.options.Mode == theme.AppearanceBlack {
+				assertBandColor("focused OLED plan pill border stays green", px, py, py+2, tok.Accent.Green.Border)
+			}
 		})
 	}
 }

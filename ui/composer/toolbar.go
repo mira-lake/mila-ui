@@ -175,7 +175,7 @@ func renderPlanModePill(c *ui.Context, state *State, o Options, palette composer
 		}
 	}
 	b.Background(bg).Border(1, palette.plan.Border).TextColor(palette.plan.Text)
-	oledControl(composerTokens(c, o.Appearance), b, true, false)
+	oledToneControl(composerTokens(c, o.Appearance), b, palette.plan.Border)
 	b.Children(func() {
 		ui.Icon(c, icons.Compass()).Size(theme.IconSmall, theme.IconSmall).TextColor(palette.plan.Text).Shrink(0).AccessHidden(true)
 		if !narrow {

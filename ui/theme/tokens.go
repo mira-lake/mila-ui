@@ -134,8 +134,8 @@ type StatusTokens struct {
 }
 
 // AccentTokens hold eight non-status categorical/role families (Brand clay,
-// Blue, Indigo, Purple for AI/planning, Teal for streaming/tools, Green for
-// execution/runs, Amber for highlights/pending markers, and Rose for special
+// Blue, Indigo, Purple for AI/reasoning, Teal for streaming/tools, Green for
+// planning/execution, Amber for highlights/pending markers, and Rose for special
 // callouts) so tags, badges, tool cards, session indicators and composers share
 // one verified vocabulary without borrowing status or chart roles.
 type AccentTokens struct {
