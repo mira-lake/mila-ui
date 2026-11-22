@@ -510,6 +510,9 @@ func TestComposerConversationVoiceThemeScreenshots(t *testing.T) {
 				}
 				tt.Key(0, ui.KeyTab)
 			}
+			if !tt.Focused("Finish recording") {
+				t.Fatalf("%s/%d: could not Tab to Finish recording", preset.name, width)
+			}
 			save("focus-recording")
 			s.Close()
 		}

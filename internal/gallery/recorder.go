@@ -113,8 +113,12 @@ func (d *recorderDemo) options(c *ui.Context) recorder.Options {
 	appearance, _ := d.appearance()
 	size, _ := d.size()
 	expansion, _ := d.expansion()
+	var samples []float32
+	if !d.InPlace || d.Microphone {
+		samples = d.Samples[:]
+	}
 	return recorder.Options{
-		Phase: d.Phase, Elapsed: d.Elapsed, Samples: d.Samples[:],
+		Phase: d.Phase, Elapsed: d.Elapsed, Samples: samples,
 		Expansion: expansion, Appearance: appearance, Size: size,
 		Disabled: d.Disabled || d.input != nil && d.input.pending, ReduceMotion: d.Reduced,
 		OnStart: func() {

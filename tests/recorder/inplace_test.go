@@ -3,6 +3,7 @@ package recorder_test
 import (
 	"bytes"
 	"fmt"
+	"image"
 	"image/png"
 	"math"
 	"os"
@@ -15,6 +16,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func cropImageBytes(img *image.RGBA, r image.Rectangle) []byte {
+	b := r.Intersect(img.Bounds())
+	out := make([]byte, 0, b.Dx()*b.Dy()*4)
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		off := img.PixOffset(b.Min.X, y)
+		out = append(out, img.Pix[off:off+b.Dx()*4]...)
+	}
+	return out
+}
 
 func TestRecorderInPlaceFixedGeometryAndLifecycle(t *testing.T) {
 	for _, tc := range []struct {
@@ -120,6 +131,54 @@ func TestRecorderInPlaceFixedGeometryAndLifecycle(t *testing.T) {
 	}
 }
 
+func TestRecorderInPlaceCallbacksRunAfterConstruction(t *testing.T) {
+	phase := recorder.Idle
+	builtAfterRecorder := false
+	startSawPostBuild := false
+	confirmSawPostBuild := false
+	starts, confirms := 0, 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		builtAfterRecorder = false
+		ui.Row(c).Padding(20).Children(func() {
+			c.Key("voice")
+			recorder.Recorder(c, recorder.Options{
+				Expansion:    recorder.InPlace,
+				Size:         recorder.SizeSmall,
+				Phase:        phase,
+				ReduceMotion: true,
+				OnStart: func() {
+					starts++
+					startSawPostBuild = builtAfterRecorder
+					phase = recorder.Recording
+				},
+				OnConfirm: func() {
+					confirms++
+					confirmSawPostBuild = builtAfterRecorder
+					phase = recorder.Processing
+				},
+			})
+			builtAfterRecorder = true
+		})
+	}, 200, 100)
+	tt.SetLocale("en")
+
+	r, ok := tt.Find("Start recording")
+	if !ok {
+		t.Fatal("missing start button")
+	}
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	tt.ClickAt(cx, cy)
+	if starts != 1 || !startSawPostBuild {
+		t.Fatalf("OnStart timing violation: starts=%d sawPostBuild=%v", starts, startSawPostBuild)
+	}
+	tt.ClickAt(cx, cy)
+	if confirms != 1 || !confirmSawPostBuild {
+		t.Fatalf("OnConfirm timing violation: confirms=%d sawPostBuild=%v", confirms, confirmSawPostBuild)
+	}
+}
+
 func TestRecorderInPlaceKeyboardFocusAndEscape(t *testing.T) {
 	phase := recorder.Idle
 	starts, confirms, cancels := 0, 0, 0
@@ -166,34 +225,44 @@ func TestRecorderInPlaceKeyboardFocusAndEscape(t *testing.T) {
 }
 
 func TestRecorderInPlacePressDoesNotCrossHostPhaseChange(t *testing.T) {
-	phase := recorder.Idle
-	starts, confirms := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Row(c).Padding(20).Children(func() {
-			c.Key("voice")
-			recorder.Recorder(c, recorder.Options{
-				Expansion: recorder.InPlace,
-				Size:      recorder.SizeSmall,
-				Phase:     phase,
-				OnStart:   func() { starts++; phase = recorder.Recording },
-				OnConfirm: func() { confirms++; phase = recorder.Processing },
-			})
-		})
-	}, 200, 100)
-	tt.SetLocale("en")
+	for _, withIntermediateFrame := range []bool{true, false} {
+		name := "same-frame"
+		if withIntermediateFrame {
+			name = "intermediate-frame"
+		}
+		t.Run(name, func(t *testing.T) {
+			phase := recorder.Idle
+			starts, confirms := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Row(c).Padding(20).Children(func() {
+					c.Key("voice")
+					recorder.Recorder(c, recorder.Options{
+						Expansion: recorder.InPlace,
+						Size:      recorder.SizeSmall,
+						Phase:     phase,
+						OnStart:   func() { starts++; phase = recorder.Recording },
+						OnConfirm: func() { confirms++; phase = recorder.Processing },
+					})
+				})
+			}, 200, 100)
+			tt.SetLocale("en")
 
-	r, ok := tt.Find("Start recording")
-	if !ok {
-		t.Fatal("missing start button")
-	}
-	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	phase = recorder.Recording
-	tt.Frame()
-	tt.Release(x, y)
-	if starts != 0 || confirms != 0 {
-		t.Fatalf("press crossed host phase change: starts=%d confirms=%d", starts, confirms)
+			r, ok := tt.Find("Start recording")
+			if !ok {
+				t.Fatal("missing start button")
+			}
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			tt.Press(x, y)
+			phase = recorder.Recording
+			if withIntermediateFrame {
+				tt.Frame()
+			}
+			tt.Release(x, y)
+			if starts != 0 || confirms != 0 {
+				t.Fatalf("press crossed host phase change: starts=%d confirms=%d", starts, confirms)
+			}
+		})
 	}
 }
 
@@ -240,6 +309,47 @@ func TestRecorderInPlaceDisabledAndNilCallbacks(t *testing.T) {
 	}
 }
 
+func TestRecorderInPlaceAncestorDisabledStopsFrames(t *testing.T) {
+	phase := recorder.Recording
+	ancestorDisabled := true
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Row(c).Padding(20).Disabled(ancestorDisabled).Children(func() {
+			c.Key("voice")
+			recorder.Recorder(c, recorder.Options{
+				Expansion: recorder.InPlace,
+				Size:      recorder.SizeSmall,
+				Phase:     phase,
+				Elapsed:   5 * time.Second,
+				OnStart:   func() { calls++ },
+				OnConfirm: func() { calls++ },
+				OnCancel:  func() { calls++ },
+			})
+		})
+	}, 200, 100)
+	tt.SetLocale("en")
+
+	if tt.FramePending() {
+		t.Fatal("ancestor-disabled recording in-place recorder kept requesting frames")
+	}
+	_ = tt.Click("Finish recording")
+	tt.Key(0, ui.KeyEscape)
+	if calls != 0 {
+		t.Fatalf("ancestor-disabled recording fired %d callbacks", calls)
+	}
+
+	phase = recorder.Processing
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("ancestor-disabled processing in-place recorder kept requesting frames")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if calls != 0 {
+		t.Fatalf("ancestor-disabled processing fired %d callbacks", calls)
+	}
+}
+
 func TestRecorderInPlaceMotionPaintsWithoutViewRebuildsAndSettles(t *testing.T) {
 	phase := recorder.Idle
 	builds := 0
@@ -265,10 +375,15 @@ func TestRecorderInPlaceMotionPaintsWithoutViewRebuildsAndSettles(t *testing.T) 
 		t.Fatal("idle in-place recorder kept requesting frames")
 	}
 
-	// Recording pulse paints without rebuilding the view and pauses when inactive/hidden/reduced.
+	// Phase crossfade itself paints on the paint clock without rebuilding the view.
 	phase = recorder.Recording
 	tt.Frame()
-	tt.Advance(250 * time.Millisecond) // finish 150ms glyph crossfade
+	beforeTransitionBuilds := builds
+	tt.Advance(250 * time.Millisecond)
+	if builds != beforeTransitionBuilds {
+		t.Fatalf("phase crossfade rebuilt view %d times", builds-beforeTransitionBuilds)
+	}
+
 	assertAnimated := func(label string, moving bool) {
 		t.Helper()
 		beforeBuilds := builds
@@ -285,7 +400,25 @@ func TestRecorderInPlaceMotionPaintsWithoutViewRebuildsAndSettles(t *testing.T) 
 	assertAnimated("recording active", true)
 	tt.SetWindowActive(false)
 	assertAnimated("recording inactive", false)
+
+	// Switching phases immediately while unfocused must settle with zero pending
+	// frames and zero extra view rebuilds (without waiting out any transition).
+	for _, next := range []recorder.Phase{recorder.Processing, recorder.Idle, recorder.Recording, recorder.Idle} {
+		phase = next
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatalf("unfocused phase switch to %v left FramePending=true", next)
+		}
+		afterSwitchBuilds := builds
+		tt.Advance(100 * time.Millisecond)
+		if tt.FramePending() || builds != afterSwitchBuilds {
+			t.Fatalf("unfocused phase %v scheduled work: pending=%v extraBuilds=%d", next, tt.FramePending(), builds-afterSwitchBuilds)
+		}
+	}
+
 	tt.SetWindowActive(true)
+	phase = recorder.Recording
+	tt.Frame()
 	assertAnimated("recording active again", true)
 	tt.SetWindowHidden(true)
 	assertAnimated("recording hidden", false)
@@ -303,12 +436,13 @@ func TestRecorderInPlaceMotionPaintsWithoutViewRebuildsAndSettles(t *testing.T) 
 	assertAnimated("processing reduced", false)
 	tt.SetPreferences(ui.Preferences{})
 
-	// Returning to Idle settles with zero pending frames.
+	// Returning to Idle crossfades without view rebuilds and settles with zero pending frames.
 	phase = recorder.Idle
 	tt.Frame()
+	idleBuilds := builds
 	tt.Advance(300 * time.Millisecond)
-	if tt.FramePending() {
-		t.Fatal("settled idle in-place recorder kept requesting frames")
+	if tt.FramePending() || builds != idleBuilds {
+		t.Fatalf("settled idle in-place recorder did extra work: pending=%v extraBuilds=%d", tt.FramePending(), builds-idleBuilds)
 	}
 }
 
@@ -364,7 +498,7 @@ func TestRecorderInPlaceTooltipWaitsForPointerReentry(t *testing.T) {
 }
 
 func TestRecorderInPlaceSamplesDriveEqualizer(t *testing.T) {
-	samples := []float32{0.05, 0.05, 0.05, 0.05}
+	samples := []float32{0.95, 1.0, 0.9, 1.0}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Row(c).Padding(20).Children(func() {
@@ -381,21 +515,110 @@ func TestRecorderInPlaceSamplesDriveEqualizer(t *testing.T) {
 		})
 	}, 140, 100)
 	tt.SetLocale("en")
-	tt.Advance(250 * time.Millisecond)
-	tt.SetWindowActive(false) // pause clock so only sample amplitude varies
-	tt.Frame()
-	quietPix := bytes.Clone(tt.Image().Pix)
 
-	samples = []float32{0.95, 1.0, 0.9, 1.0}
+	btnRect, ok := tt.Find("Finish recording")
+	if !ok {
+		t.Fatal("missing finish button")
+	}
+	// Sample strictly inside the central equalizer box (away from the 2px perimeter breath ring).
+	cx := int(math.Round(float64(btnRect.X + btnRect.W/2)))
+	cy := int(math.Round(float64(btnRect.Y + btnRect.H/2)))
+	centerBox := image.Rect(cx-10, cy-10, cx+10, cy+10)
+
+	tt.Advance(250 * time.Millisecond)
+	loudCenter := cropImageBytes(tt.Image(), centerBox)
+
+	// Transitioning from loud voice to supplied silence must settle bars to the
+	// quiet baseline rather than falling back to simulated wave bounce.
+	samples = []float32{0, 0, 0, 0}
 	tt.Frame()
-	loudPix := bytes.Clone(tt.Image().Pix)
-	if bytes.Equal(quietPix, loudPix) {
-		t.Fatal("live samples did not drive in-place equalizer visual output")
+	silentT0 := cropImageBytes(tt.Image(), centerBox)
+	if bytes.Equal(loudCenter, silentT0) {
+		t.Fatal("supplied silence did not lower equalizer bars from loud samples")
+	}
+	tt.Advance(250 * time.Millisecond)
+	silentT1 := cropImageBytes(tt.Image(), centerBox)
+	if !bytes.Equal(silentT0, silentT1) {
+		t.Fatal("supplied silence animated with synthetic bounce instead of holding quiet baseline")
 	}
 
-	// Non-finite and out-of-range samples must sanitize cleanly without panicking.
-	samples = []float32{float32(math.NaN()), float32(math.Inf(1)), -2.5, 4.0}
+	// All-non-finite and negative samples must sanitize cleanly to the same silence baseline.
+	samples = []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), -2.5}
 	tt.Frame()
+	nonFiniteCenter := cropImageBytes(tt.Image(), centerBox)
+	if !bytes.Equal(silentT0, nonFiniteCenter) {
+		t.Fatal("non-finite samples did not settle to the same silence baseline as zeros")
+	}
+
+	// Passing nil explicitly selects simulated vocal cadence, which rises above
+	// the silence baseline and animates over time.
+	samples = nil
+	tt.Frame()
+	simT0 := cropImageBytes(tt.Image(), centerBox)
+	if bytes.Equal(silentT0, simT0) {
+		t.Fatal("nil samples stayed flat at silence baseline instead of simulated cadence")
+	}
+	tt.Advance(250 * time.Millisecond)
+	simT1 := cropImageBytes(tt.Image(), centerBox)
+	if bytes.Equal(simT0, simT1) {
+		t.Fatal("nil samples did not animate simulated cadence")
+	}
+}
+
+func TestRecorderInPlaceQuietHighContrastBorders(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light-hc", theme.AppearanceLight},
+		{"dark-hc", theme.AppearanceDark},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: true})
+			tok := theme.TokensForAppearance(app)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Row(c).Padding(20).Background(tok.Surface.Raised).Children(func() {
+					c.Key("voice")
+					recorder.Recorder(c, recorder.Options{
+						Expansion:    recorder.InPlace,
+						Size:         recorder.SizeMedium,
+						Appearance:   recorder.Quiet,
+						Phase:        recorder.Idle,
+						ReduceMotion: true,
+						OnStart:      func() {},
+					})
+				})
+			}, 140, 100)
+			tt.SetLocale("en")
+
+			r, ok := tt.Find("Start recording")
+			if !ok {
+				t.Fatal("missing start button")
+			}
+			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			// Top-center perimeter pixel of the 36x36 circle.
+			edgeX := int(math.Round(float64(cx)))
+			edgeY := int(math.Round(float64(r.Y)))
+
+			restEdge := tt.Image().RGBAAt(edgeX, edgeY)
+
+			tt.Move(cx, cy)
+			hoverEdge := tt.Image().RGBAAt(edgeX, edgeY)
+			if hoverEdge == restEdge {
+				t.Fatalf("%s: Quiet hover did not paint high-contrast border (rest=%+v hover=%+v)", tc.name, restEdge, hoverEdge)
+			}
+
+			tt.Press(cx, cy)
+			pressEdge := tt.Image().RGBAAt(edgeX, edgeY)
+			if pressEdge == restEdge {
+				t.Fatalf("%s: Quiet press did not paint high-contrast border (rest=%+v press=%+v)", tc.name, restEdge, pressEdge)
+			}
+			if tok.Action.GhostBorderHover != tok.Action.GhostBorderPressed && pressEdge == hoverEdge {
+				t.Fatalf("%s: Quiet press border did not change from hover border (%+v)", tc.name, pressEdge)
+			}
+		})
+	}
 }
 
 // TestRecorderInPlaceVisualEvidence renders three-theme contact sheets
