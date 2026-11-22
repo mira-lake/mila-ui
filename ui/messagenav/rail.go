@@ -35,9 +35,24 @@ func railDimensions(c *ui.Context) (width, pitch, inset float32) {
 	return 36, 12, 8
 }
 
+func quietTickColor(tok *theme.Tokens) ui.Color {
+	if tok.HighContrast {
+		return tok.Border.Control
+	}
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		return tok.Border.Hairline.Mix(tok.Border.Subtle, .55)
+	case theme.AppearanceDark:
+		return tok.Border.Base.Mix(tok.Border.Control, .42)
+	default:
+		return tok.Border.Base.Mix(tok.Border.Control, .42)
+	}
+}
+
 // Rail renders a windowed column of quiet turn ticks and longer chapter marks.
-// Hover extends nearby ticks right from a fixed left edge without moving their
-// hit areas. Native list keys inspect and navigate; Enter repeats a jump.
+// Ticks anchor to the outer (end) edge and taper around the active reading
+// position at rest; hover extends nearby ticks inward without moving their hit
+// areas. Native list keys inspect and navigate; Enter repeats a jump.
 // Previews contain supplied text.
 func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 	return rail(c, s, entries, o, false, nil)
@@ -54,13 +69,26 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	chapterInk := tok.Action.InlineText
+	quietInk := quietTickColor(&tok)
+	neighborInk := quietInk.Mix(tok.Text.Muted, .45)
+	farNeighborInk := quietInk.Mix(tok.Text.Muted, .20)
 	prefs := c.Preferences()
 	reduced := o.ReduceMotion || prefs.ReduceMotion
+	rtl := c.Direction() == ui.RightToLeft
 	hidden := c.WindowHidden()
 	if hidden {
 		s.resetPreview()
 	}
 	canHover := prefs.AnyHover() && !hidden
+	activeIndex := -1
+	if o.ActiveID != "" {
+		for i := range entries {
+			if entries[i].ID == o.ActiveID {
+				activeIndex = i
+				break
+			}
+		}
+	}
 	quiet := *t
 	quiet.Accent, quiet.InactiveAccent = ui.Transparent, ui.Transparent
 	quiet.Background = ui.Transparent
@@ -143,28 +171,54 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				influence = float32(math.Exp(-distance * distance / waveSigma2))
 			}
 
-			restInk, peakInk := tok.Border.Control, tok.Text.Primary
-			baseW, peakW := float32(9), float32(26)
-			baseH, peakH := float32(2), float32(2.8)
-			if entry.Kind == Chapter {
-				restInk, peakInk = chapterInk, tok.Action.InlineHover
-				baseW, peakW = 13, 27
-				baseH, peakH = 2, 3
+			restDist := -1
+			if activeIndex >= 0 {
+				restDist = row.Index - activeIndex
+				if restDist < 0 {
+					restDist = -restDist
+				}
 			}
 			if current {
-				restInk, peakInk = tok.Text.Primary, tok.Text.Primary
-				baseW, peakW = 16, 27
-				baseH, peakH = 2.4, 3
-				if entry.Kind == Chapter {
-					restInk, peakInk = chapterInk, tok.Action.InlineHover
-					baseW = 17
-					baseH = 2.5
+				restDist = 0
+			}
+
+			restInk, peakInk := quietInk, tok.Text.Primary
+			baseW, peakW := float32(4), float32(25)
+			baseH, peakH := float32(1), float32(2.4)
+			switch restDist {
+			case 0:
+				restInk = tok.Text.Primary
+				baseW, peakW = 16, 26
+				baseH, peakH = 1.5, 2.6
+			case 1:
+				restInk = neighborInk
+				baseW = 11
+			case 2:
+				restInk = farNeighborInk
+				baseW = 7
+			}
+			if entry.Kind == Chapter {
+				peakInk = tok.Action.InlineHover
+				peakW, peakH = 26, 2.6
+				switch restDist {
+				case 0:
+					restInk = chapterInk
+					baseW, baseH = 17, 1.6
+				case 1:
+					restInk = quietInk.Mix(chapterInk, .88)
+					baseW, baseH = 13, 1.25
+				case 2:
+					restInk = quietInk.Mix(chapterInk, .78)
+					baseW, baseH = 10, 1.25
+				default:
+					restInk = quietInk.Mix(chapterInk, .72)
+					baseW, baseH = 8, 1.25
 				}
 			}
 			if pending {
 				restInk, peakInk = tok.Selection.Mark, tok.Action.InlineHover
-				baseW, peakW = 17, 27
-				baseH, peakH = 2.5, 3
+				baseW, peakW = 17, 26
+				baseH, peakH = 1.6, 2.6
 			}
 			targetW := baseW + (peakW-baseW)*influence
 			targetH := baseH + (peakH-baseH)*influence*influence
@@ -199,7 +253,14 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
 				maxW := min(float32(28), max(baseW, r.W-inset-1))
 				drawW := min(maxW, max(float32(4), w))
-				p.Fill(ui.Rect{X: r.X + inset, Y: r.Y + (r.H-h)/2, W: drawW, H: h}, ink, h/2)
+				x := r.X + r.W - inset - drawW
+				if rtl {
+					x = r.X + inset
+				}
+				// Center around an integer half-pixel so 1 DIP resting hairlines snap
+				// cleanly onto a whole pixel row while thicker hover strokes grow evenly.
+				cy := r.Y + float32(math.Floor(float64(r.H/2))) + .5
+				p.Fill(ui.Rect{X: x, Y: cy - h/2, W: drawW, H: h}, ink, h/2)
 			})
 		})
 	})
@@ -211,7 +272,6 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	}
 	s.hoveredID = hoveredEntry.ID
 	now := c.Now()
-	key := railPreviewLayerKey(root.ID())
 	if suppressPreview {
 		if s.previewShowing {
 			s.previewShowing = false
@@ -243,18 +303,20 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		s.previewShowing = false
 		s.lastPreviewAt = now
 	}
-	if previewAnchor.Valid() || !reduced && !s.lastPreviewAt.IsZero() && now.Sub(s.lastPreviewAt) <= previewExitTime {
-		overlay.Owner(c, key).Children(func() {
-			if previewAnchor.Valid() && railPreview(c, previewAnchor, previewEntry, o.ActiveID, reduced) {
-				s.preview = false
-				s.dismissedHover = hoveredEntry.ID
-			}
-		})
-	}
+	key := railPreviewLayerKey{id: root.ID(), reduced: reduced}
+	overlay.Owner(c, key).Children(func() {
+		if previewAnchor.Valid() && railPreview(c, previewAnchor, previewEntry, o.ActiveID, reduced) {
+			s.preview = false
+			s.dismissedHover = hoveredEntry.ID
+		}
+	})
 	return root
 }
 
-type railPreviewLayerKey uint64
+type railPreviewLayerKey struct {
+	id      uint64
+	reduced bool
+}
 
 func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string, reduced bool) bool {
 	const edge, gap = 12, 8
@@ -284,11 +346,6 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 	}
 	if reduced {
 		transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
-	} else if height := tip.LayoutBounds().H; height > 0 {
-		// Anchored layout restores the final attachment after native position
-		// transitions. Move the card in the paint pose, around that attachment.
-		y := max(edge, min(bounds.Y+(bounds.H-height)/2, h-height-edge))
-		tip.Top(-y).AnimatePose(ui.Pose{Y: y}, previewAnim)
 	}
 	tip.Transition(transition)
 	tip.Children(func() {
