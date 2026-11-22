@@ -203,11 +203,24 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 					t.Fatalf("focus ring pixels below archive button = %d, want at least %g (ring %v)", ringPixels, tok.Focus.Width, ringWant)
 				}
 
-				// Click -> 2.5s bottom-up reservoir fill -> commit -> check -> collapse.
+				// Click -> 2.5s bottom-up reservoir fill -> pending hover check -> commit -> check -> collapse.
 				mustClick(t, tt, label)
 				tt.Move(0, 0)
 				tt.Advance(400 * time.Millisecond)
 				earlyUndo := cloneRGBA(tt.Image())
+				// Hovering the active OLED reservoir must visibly upgrade its border.
+				if mode == theme.AppearanceBlack {
+					midX, topEdgeY := int(r.X+r.W/2), int(r.Y)
+					restingTop := earlyUndo.RGBAAt(midX, topEdgeY)
+					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.Frame()
+					hoveredTop := tt.Image().RGBAAt(midX, topEdgeY)
+					if restingTop == hoveredTop {
+						t.Fatalf("OLED pending hover lost border feedback at (%d,%d): %v", midX, topEdgeY, hoveredTop)
+					}
+					tt.Move(0, 0)
+					tt.Frame()
+				}
 				tt.Advance(1200 * time.Millisecond)
 				lateUndo := cloneRGBA(tt.Image())
 				if shotDir != "" && !highContrast {
@@ -235,6 +248,31 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 				tt.Advance(400 * time.Millisecond)
 				if d.Undo.Phase() != button.UndoSucceeded {
 					t.Fatalf("phase after receipt = %v, want UndoSucceeded", d.Undo.Phase())
+				}
+				if mode == theme.AppearanceBlack {
+					succImg := tt.Image()
+					wantBorder := color.RGBA{R: tok.Status.Success.Border.R, G: tok.Status.Success.Border.G, B: tok.Status.Success.Border.B, A: 255}
+					borderHits := 0
+					for x := int(r.X) + 6; x < int(r.X+r.W)-6; x++ {
+						if succImg.RGBAAt(x, int(r.Y)) == wantBorder || succImg.RGBAAt(x, int(r.Y)+1) == wantBorder {
+							borderHits++
+						}
+					}
+					if borderHits < 4 {
+						t.Fatalf("OLED success border missing on ReversibleAction-01: hits=%d want >= 4", borderHits)
+					}
+					peakContrast := 1.0
+					for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
+						for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
+							p := succImg.RGBAAt(x, y)
+							if cr := theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), tok.Status.Success.SurfacePressed); cr > peakContrast {
+								peakContrast = cr
+							}
+						}
+					}
+					if peakContrast < theme.ContrastNormalText {
+						t.Fatalf("OLED success check contrast = %.2f, want >= 4.5:1", peakContrast)
+					}
 				}
 				if shotDir != "" && !highContrast {
 					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("undo-row-%s-success.png", mode))

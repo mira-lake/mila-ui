@@ -30,105 +30,242 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 				{name: "custom", highlight: &custom},
 				{name: "danger", danger: true},
 			} {
-				t.Run(fmt.Sprintf("%s/contrast=%t/%s", mode, highContrast, row.name), func(t *testing.T) {
+				for _, pointer := range []bool{false, true} {
+					inputName := "keyboard"
+					if pointer {
+						inputName = "pointer"
+					}
+					t.Run(fmt.Sprintf("%s/contrast=%t/%s/%s", mode, highContrast, row.name, inputName), func(t *testing.T) {
+						var state menu.ActionMenuState
+						tt := ui.NewTester(func(c *ui.Context) {
+							c.SetTheme(a.Theme)
+							menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+								ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+								Actions: []menu.ActionItem{{
+									ID: "confirm", Label: "Hold to confirm", Danger: row.danger,
+									Highlight: row.highlight, HoldDuration: time.Second,
+									Invoke: func(string) { t.Fatal("hold confirmed early") },
+								}},
+							}, ui.Element{})
+						}, 400, 200)
+						menuClick(t, tt, "Actions")
+						tt.Advance(time.Second)
+						r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+						sampleAt := func(x, y int) ui.Color {
+							p := tt.Image().RGBAAt(x, y)
+							return ui.RGB(p.R, p.G, p.B)
+						}
+						unfilledX, topY, botY := int(r.X+r.W-12), int(r.Y+4), int(r.Y+r.H-5)
+
+						if pointer {
+							tt.Move(r.X+r.W-8, r.Y+r.H/2)
+							tt.Press(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.Key(0, ui.KeyEnd)
+							tt.KeyDown(ui.KeySpace)
+						}
+
+						tt.Advance(250 * time.Millisecond)
+						unfilledColor := sampleAt(unfilledX, topY)
+						if row.highlight != nil && mode != theme.AppearanceBlack &&
+							unfilledColor != custom.Background {
+							t.Fatalf("custom face = %v, want %v", unfilledColor, custom.Background)
+						}
+						filledTop := sampleAt(int(r.X+r.W*.12), topY)
+						filledBot := sampleAt(int(r.X+r.W*.12), botY)
+						if filledTop != filledBot {
+							t.Fatalf("full-row hold fill inconsistent vertically: top=%v bottom=%v", filledTop, filledBot)
+						}
+						if filledTop == unfilledColor {
+							t.Fatalf("filled region matches unfilled face %v", unfilledColor)
+						}
+						if row.danger && filledTop != tok.Status.Danger.FillPressed {
+							t.Fatalf("danger hold fill = %v, want Danger.FillPressed %v", filledTop, tok.Status.Danger.FillPressed)
+						}
+						if sampleAt(int(r.X+r.W*.5), topY) != unfilledColor || sampleAt(int(r.X+r.W*.5), botY) != unfilledColor {
+							t.Fatalf("unfilled half at 25%% changed unexpectedly")
+						}
+						// Verify the leading edge is clearly visible (>= 3:1 against BOTH
+						// unfilled and filled regions) across the full row height.
+						edge25X := int(r.X + r.W*.25 - 1)
+						edgeTop, edgeBot := sampleAt(edge25X, topY), sampleAt(edge25X, botY)
+						if edgeTop != edgeBot {
+							t.Fatalf("leading edge does not span full row height: top=%v bottom=%v", edgeTop, edgeBot)
+						}
+						if ratio := theme.ContrastRatio(edgeTop, unfilledColor); ratio < theme.ContrastNonText {
+							t.Fatalf("leading edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edgeTop, unfilledColor)
+						}
+						if ratio := theme.ContrastRatio(edgeTop, filledTop); ratio < theme.ContrastNonText {
+							t.Fatalf("leading edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edgeTop, filledTop)
+						}
+						// Verify label ink remains AA-legible (>= 4.5:1) over both filled and unfilled regions,
+						// and that the leading edge never equals the label ink (which would swallow strokes).
+						labelInk := tok.Text.Primary
+						switch {
+						case mode == theme.AppearanceBlack && row.danger:
+							labelInk = tok.Action.DangerText
+						case mode != theme.AppearanceBlack && row.highlight != nil:
+							labelInk = row.highlight.Text
+						case mode != theme.AppearanceBlack && row.danger:
+							labelInk = tok.Action.OnDangerFill
+						}
+						if edgeTop == labelInk {
+							t.Fatalf("leading edge %v matches label ink %v and would swallow strokes", edgeTop, labelInk)
+						}
+						if ratio := theme.ContrastRatio(labelInk, filledTop); ratio < theme.ContrastNormalText {
+							t.Fatalf("label ink contrast on filled region = %.2f (%v on %v), want >= 4.5:1", ratio, labelInk, filledTop)
+						}
+						if ratio := theme.ContrastRatio(labelInk, unfilledColor); ratio < theme.ContrastNormalText {
+							t.Fatalf("label ink contrast on unfilled region = %.2f (%v on %v), want >= 4.5:1", ratio, labelInk, unfilledColor)
+						}
+
+						// Advance to 70%: verify full-height filled region advances rightward,
+						// occupying the full row height (not a 3 DIP bottom strip).
+						tt.Advance(450 * time.Millisecond)
+						if midTop, midBot := sampleAt(int(r.X+r.W*.5), topY), sampleAt(int(r.X+r.W*.5), botY); midTop != filledTop || midBot != filledTop {
+							t.Fatalf("full-row fill did not advance across middle: top=%v bottom=%v, want %v", midTop, midBot, filledTop)
+						}
+						if endTop, endBot := sampleAt(int(r.X+r.W*.85), topY), sampleAt(int(r.X+r.W*.85), botY); endTop != unfilledColor || endBot != unfilledColor {
+							t.Fatalf("unfilled tail at 70%% changed: top=%v bottom=%v, want %v", endTop, endBot, unfilledColor)
+						}
+						edge70X := int(r.X + r.W*.70 - 1)
+						changedRows := 0
+						img70 := tt.Image()
+						for y := int(r.Y) + 2; y < int(r.Y+r.H)-2; y++ {
+							if img70.RGBAAt(edge70X, y) != (color.RGBA{R: unfilledColor.R, G: unfilledColor.G, B: unfilledColor.B, A: 255}) {
+								changedRows++
+							}
+						}
+						if minRows := int(r.H) - 6; changedRows < minRows {
+							t.Fatalf("leading edge height = %d rows, want at least %d (full row height %.0f)", changedRows, minRows, r.H)
+						}
+						edge70 := sampleAt(edge70X, topY)
+						if theme.ContrastRatio(edge70, unfilledColor) < theme.ContrastNonText ||
+							theme.ContrastRatio(edge70, filledTop) < theme.ContrastNonText {
+							t.Fatalf("moved leading edge contrast vs unfilled=%.2f filled=%.2f, want >= 3:1 on both",
+								theme.ContrastRatio(edge70, unfilledColor), theme.ContrastRatio(edge70, filledTop))
+						}
+						if pointer {
+							tt.Release(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.KeyUp(ui.KeySpace)
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
+	cases := []struct {
+		name      string
+		mode      theme.AppearanceMode
+		highlight menu.MenuHighlight
+		labelInk  ui.Color // zero means tok.Text.Primary
+		expectAA  bool
+	}{
+		{
+			name:      "light-midgray-black",
+			mode:      theme.AppearanceLight,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#757575"), Text: ui.Hex("#000000")},
+			labelInk:  ui.Hex("#000000"),
+			expectAA:  true,
+		},
+		{
+			name:      "dark-midgray-black",
+			mode:      theme.AppearanceDark,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#757575"), Text: ui.Hex("#000000")},
+			labelInk:  ui.Hex("#000000"),
+			expectAA:  true,
+		},
+		{
+			name:      "light-translucent-3pct-black",
+			mode:      theme.AppearanceLight,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#000000").Alpha(.03), Text: ui.Hex("#000000")},
+			labelInk:  ui.Hex("#000000"),
+			expectAA:  true,
+		},
+		{
+			name:      "light-zero-fields",
+			mode:      theme.AppearanceLight,
+			highlight: menu.MenuHighlight{},
+			expectAA:  true,
+		},
+		{
+			name:      "light-degenerate-same-color",
+			mode:      theme.AppearanceLight,
+			highlight: menu.MenuHighlight{Background: ui.Hex("#808080"), Text: ui.Hex("#808080")},
+			labelInk:  ui.Hex("#808080"),
+			expectAA:  false,
+		},
+	}
+	for _, tc := range cases {
+		for _, highContrast := range []bool{false, true} {
+			for _, pointer := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/hc=%t/ptr=%t", tc.name, highContrast, pointer), func(t *testing.T) {
+					a := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: highContrast})
+					tok := theme.TokensForAppearance(a)
+					h := tc.highlight
 					var state menu.ActionMenuState
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(a.Theme)
 						menu.ActionMenu(c, &state, menu.ActionMenuOptions{
 							ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
 							Actions: []menu.ActionItem{{
-								ID: "confirm", Label: "Hold to confirm", Danger: row.danger,
-								Highlight: row.highlight, HoldDuration: time.Second,
+								ID: "confirm", Label: "Hold to confirm",
+								Highlight: &h, HoldDuration: time.Second,
 								Invoke: func(string) { t.Fatal("hold confirmed early") },
 							}},
 						}, ui.Element{})
 					}, 400, 200)
 					menuClick(t, tt, "Actions")
 					tt.Advance(time.Second)
-					tt.Key(0, ui.KeyEnd)
 					r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
-					unfilledX, midY := int(r.X+r.W-12), int(r.Y+r.H/2)
-					beforeImg := tt.Image()
-					face := beforeImg.RGBAAt(unfilledX, midY)
-					unfilledColor := ui.RGB(face.R, face.G, face.B)
-					if row.highlight != nil && mode != theme.AppearanceBlack &&
-						unfilledColor != custom.Background {
-						t.Fatalf("custom face = %v, want %v", face, custom.Background)
+					if pointer {
+						tt.Move(r.X+r.W-8, r.Y+r.H/2)
+						tt.Press(r.X+r.W-8, r.Y+r.H/2)
+					} else {
+						tt.Key(0, ui.KeyEnd)
+						tt.KeyDown(ui.KeySpace)
 					}
-
-					tt.KeyDown(ui.KeySpace)
+					tt.Advance(300 * time.Millisecond)
 					sampleAt := func(x, y int) ui.Color {
 						p := tt.Image().RGBAAt(x, y)
 						return ui.RGB(p.R, p.G, p.B)
 					}
-					topY, botY := int(r.Y+4), int(r.Y+r.H-5)
-
-					tt.Advance(250 * time.Millisecond)
-					filledTop := sampleAt(int(r.X+r.W*.12), topY)
-					filledBot := sampleAt(int(r.X+r.W*.12), botY)
-					if filledTop != filledBot {
-						t.Fatalf("full-row hold fill inconsistent vertically: top=%v bottom=%v", filledTop, filledBot)
+					topY := int(r.Y + 4)
+					unfilled := sampleAt(int(r.X+r.W-12), topY)
+					filled := sampleAt(int(r.X+r.W*.12), topY)
+					edge := sampleAt(int(r.X+r.W*.30-1), topY)
+					if filled == unfilled {
+						t.Fatalf("filled region matches unfilled face %v", unfilled)
 					}
-					if filledTop == unfilledColor {
-						t.Fatalf("filled region matches unfilled face %v", unfilledColor)
-					}
-					if row.danger && filledTop != tok.Status.Danger.FillPressed {
-						t.Fatalf("danger hold fill = %v, want Danger.FillPressed %v", filledTop, tok.Status.Danger.FillPressed)
-					}
-					if sampleAt(int(r.X+r.W*.5), topY) != unfilledColor || sampleAt(int(r.X+r.W*.5), botY) != unfilledColor {
-						t.Fatalf("unfilled half at 25%% changed unexpectedly")
-					}
-					// Verify the leading edge is clearly visible (>= 3:1 against unfilled)
-					// across both top and bottom bands of the full row height.
-					edge25X := int(r.X + r.W*.25 - 1)
-					edgeTop, edgeBot := sampleAt(edge25X, topY), sampleAt(edge25X, botY)
-					if edgeTop != edgeBot {
-						t.Fatalf("leading edge does not span full row height: top=%v bottom=%v", edgeTop, edgeBot)
-					}
-					if ratio := theme.ContrastRatio(edgeTop, unfilledColor); ratio < theme.ContrastNonText {
-						t.Fatalf("rendered hold edge contrast = %.2f (%v against %v), want at least 3:1", ratio, edgeTop, unfilledColor)
-					}
-					// Verify label ink remains AA-legible (>= 4.5:1) over both filled and unfilled regions.
-					labelInk := tok.Text.Primary
-					switch {
-					case mode == theme.AppearanceBlack && row.danger:
-						labelInk = tok.Action.DangerText
-					case mode != theme.AppearanceBlack && row.highlight != nil:
-						labelInk = row.highlight.Text
-					case mode != theme.AppearanceBlack && row.danger:
-						labelInk = tok.Action.OnDangerFill
-					}
-					if ratio := theme.ContrastRatio(labelInk, filledTop); ratio < theme.ContrastNormalText {
-						t.Fatalf("label ink contrast on filled region = %.2f (%v on %v), want >= 4.5:1", ratio, labelInk, filledTop)
-					}
-					if ratio := theme.ContrastRatio(labelInk, unfilledColor); ratio < theme.ContrastNormalText {
-						t.Fatalf("label ink contrast on unfilled region = %.2f (%v on %v), want >= 4.5:1", ratio, labelInk, unfilledColor)
-					}
-
-					// Advance to 70%: verify full-height filled region advances rightward,
-					// occupying the full row height (not a 3 DIP bottom strip).
-					tt.Advance(450 * time.Millisecond)
-					if midTop, midBot := sampleAt(int(r.X+r.W*.5), topY), sampleAt(int(r.X+r.W*.5), botY); midTop != filledTop || midBot != filledTop {
-						t.Fatalf("full-row fill did not advance across middle: top=%v bottom=%v, want %v", midTop, midBot, filledTop)
-					}
-					if endTop, endBot := sampleAt(int(r.X+r.W*.85), topY), sampleAt(int(r.X+r.W*.85), botY); endTop != unfilledColor || endBot != unfilledColor {
-						t.Fatalf("unfilled tail at 70%% changed: top=%v bottom=%v, want %v", endTop, endBot, unfilledColor)
-					}
-					edge70X := int(r.X + r.W*.70 - 1)
-					changedRows := 0
-					img70 := tt.Image()
-					for y := int(r.Y) + 2; y < int(r.Y+r.H)-2; y++ {
-						if img70.RGBAAt(edge70X, y) != (color.RGBA{R: unfilledColor.R, G: unfilledColor.G, B: unfilledColor.B, A: 255}) {
-							changedRows++
+					if tc.expectAA {
+						fg := tc.labelInk
+						if fg.A == 0 {
+							fg = tok.Text.Primary
 						}
+						if ratio := theme.ContrastRatio(fg, filled); ratio < theme.ContrastNormalText {
+							t.Fatalf("filled label contrast = %.2f (%v on %v), want >= 4.5:1", ratio, fg, filled)
+						}
+						if edge == fg {
+							t.Fatalf("leading edge %v equals label ink %v", edge, fg)
+						}
+						if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
+						}
+						if ratio := theme.ContrastRatio(edge, filled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
+						}
+					} else if edge == unfilled || edge == filled {
+						t.Fatalf("degenerate highlight lost visible edge: unfilled=%v filled=%v edge=%v", unfilled, filled, edge)
 					}
-					if minRows := int(r.H) - 6; changedRows < minRows {
-						t.Fatalf("leading edge height = %d rows, want at least %d (full row height %.0f)", changedRows, minRows, r.H)
+					if pointer {
+						tt.Release(r.X+r.W-8, r.Y+r.H/2)
+					} else {
+						tt.KeyUp(ui.KeySpace)
 					}
-					if edge70 := sampleAt(edge70X, topY); theme.ContrastRatio(edge70, unfilledColor) < theme.ContrastNonText {
-						t.Fatalf("moved leading edge contrast = %.2f (%v against %v), want >= 3:1", theme.ContrastRatio(edge70, unfilledColor), edge70, unfilledColor)
-					}
-					tt.KeyUp(ui.KeySpace)
 				})
 			}
 		}

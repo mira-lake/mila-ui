@@ -215,15 +215,17 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 			if tok.Mode == theme.AppearanceBlack {
 				b.Background(tok.Surface.Canvas)
 				if !b.Hovered() {
-					b.Border(theme.BorderWidthBase, tok.Action.GhostBorderHover)
+					b.Border(theme.BorderWidthBase, tok.Border.Subtle)
 				}
 			} else {
 				b.Background(tok.Action.GhostPressed)
 			}
 		}
 		b.Description(i18n.Text(c, "undoHint", map[string]any{"seconds": duration.Seconds()}))
-	} else if phase == UndoSucceeded && tok.Mode == theme.AppearanceBlack {
-		b.Border(theme.BorderWidthBase, tok.Status.Success.Border)
+	} else if phase == UndoSucceeded {
+		// Keep activation blocked (Disabled) while painting the check/label in
+		// readable semantic success ink rather than muted disabled ink.
+		b.DimDisabled(false).TextColor(tok.Status.Success.Text)
 	}
 	if m.phase != phase {
 		c.Announce(shown)
@@ -282,6 +284,13 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButt
 	case style.Variant == Danger:
 		color = tok.Action.DangerSurfacePressed
 	}
+	// MyGo draws Element.Border before Draw. In OLED Black the opaque reservoir
+	// and success fills would otherwise paint over the border, so re-stroke the
+	// active OLED boundary after the fill.
+	oledBorder := ui.Transparent
+	if tok.Mode == theme.AppearanceBlack {
+		oledBorder = undoOLEDActiveBorder(tok, style, s.phase, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
+	}
 	start, duration, phase := s.start, s.duration, s.phase
 	radius, reduced := c.Theme().Radius, style.ReduceMotion || c.Preferences().ReduceMotion
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
@@ -308,8 +317,39 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButt
 			path.LineTo(bounds.X+bounds.W, bounds.Y+bounds.H).Close()
 			p.FillPath(path, color)
 		})
+		if oledBorder.A > 0 {
+			p.Stroke(bounds, oledBorder, radius, theme.BorderWidthBase)
+		}
 		if phase == UndoPending && fraction < 1 {
 			p.AnimationFrameRate(30)
 		}
 	})
+}
+
+func undoOLEDActiveBorder(tok theme.Tokens, style Style, phase UndoButtonPhase, hovered, pressed bool) ui.Color {
+	if phase == UndoSucceeded {
+		return tok.Status.Success.Border
+	}
+	switch {
+	case style.Variant == Primary:
+		return ui.Transparent
+	case style.Variant == Danger:
+		return tok.Action.DangerBorder
+	case style.IconOnly || style.Variant == Quiet:
+		if pressed {
+			return tok.Action.GhostBorderPressed
+		}
+		if hovered {
+			return tok.Action.GhostBorderHover
+		}
+		return tok.Border.Subtle
+	default:
+		if pressed {
+			return tok.Action.SecondaryBorderPressed
+		}
+		if hovered {
+			return tok.Action.SecondaryBorderHover
+		}
+		return tok.Action.SecondaryBorder
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"image/color"
 	"testing"
 	"time"
 
@@ -344,5 +345,121 @@ func TestUndoButtonSynchronousOutcomes(t *testing.T) {
 				t.Fatal("synchronous outcome repeated submission")
 			}
 		})
+	}
+}
+
+func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
+	variants := []struct {
+		name    string
+		variant button.Variant
+	}{
+		{"quiet", button.Quiet},
+		{"neutral", button.Neutral},
+		{"primary", button.Primary},
+		{"danger", button.Danger},
+	}
+	for _, highContrast := range []bool{false, true} {
+		a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast})
+		tok := theme.TokensForAppearance(a)
+		for _, v := range variants {
+			for _, iconOnly := range []bool{false, true} {
+				t.Run(fmt.Sprintf("hc=%t/%s/iconOnly=%t", highContrast, v.name, iconOnly), func(t *testing.T) {
+					var state button.UndoButtonState
+					var ticket uint64
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(a.Theme)
+						ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
+							button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+								Style: button.Style{
+									Variant:      v.variant,
+									Size:         button.Small,
+									IconOnly:     iconOnly,
+									ReduceMotion: true,
+								},
+								Icon: icons.Archive(),
+								OnCommit: func(id uint64) {
+									ticket = id
+								},
+							})
+						})
+					}, 320, 120)
+					tt.SetLocale("en")
+
+					r, ok := tt.Find("Archive")
+					if !ok {
+						t.Fatal("missing undo button")
+					}
+					if err := tt.Click("Archive"); err != nil {
+						t.Fatal(err)
+					}
+					if state.Phase() != button.UndoPending {
+						t.Fatalf("phase = %v, want UndoPending", state.Phase())
+					}
+					// Move pointer off during UndoPending, then hover back over the
+					// rising button: OLED Quiet icon/text buttons must change border
+					// pixels on hover (Border.Subtle -> Action.GhostBorderHover).
+					tt.Move(0, 0)
+					tt.Advance(500 * time.Millisecond)
+					if v.variant == button.Quiet || (iconOnly && v.variant != button.Primary && v.variant != button.Danger) {
+						midX, topEdgeY := int(r.X+r.W/2), int(r.Y)
+						unhoveredTop := tt.Image().RGBAAt(midX, topEdgeY)
+						tt.Move(r.X+r.W/2, r.Y+r.H/2)
+						tt.Frame()
+						hoveredTop := tt.Image().RGBAAt(midX, topEdgeY)
+						if unhoveredTop == hoveredTop {
+							t.Fatalf("OLED pending hover produced zero border change at (%d,%d): %v", midX, topEdgeY, hoveredTop)
+						}
+						tt.Move(0, 0)
+						tt.Frame()
+					}
+
+					// Advance to commit and supply a success receipt.
+					tt.Advance(2 * time.Second)
+					if state.Phase() != button.UndoCommitting {
+						t.Fatalf("phase at 2.5s = %v, want UndoCommitting", state.Phase())
+					}
+					if !state.Complete(ticket, nil) {
+						t.Fatal("success receipt rejected")
+					}
+					tt.Frame()
+					info, ok := tt.AccessByRole(ui.RoleButton, "Done")
+					if !ok || !info.Disabled || state.Phase() != button.UndoSucceeded {
+						t.Fatalf("success state must remain disabled: phase=%v info=%+v", state.Phase(), info)
+					}
+
+					img := tt.Image()
+					wantBorder := color.RGBA{R: tok.Status.Success.Border.R, G: tok.Status.Success.Border.G, B: tok.Status.Success.Border.B, A: 255}
+					wantFill := color.RGBA{R: tok.Status.Success.SurfacePressed.R, G: tok.Status.Success.SurfacePressed.G, B: tok.Status.Success.SurfacePressed.B, A: 255}
+					borderHits := 0
+					for x := int(r.X) + 6; x < int(r.X+r.W)-6; x++ {
+						if img.RGBAAt(x, int(r.Y)) == wantBorder || img.RGBAAt(x, int(r.Y)+1) == wantBorder {
+							borderHits++
+						}
+					}
+					if borderHits < 4 {
+						t.Fatalf("OLED success border covered by fill: borderHits=%d want >= 4 (%v) topPx=%v",
+							borderHits, wantBorder, img.RGBAAt(int(r.X+r.W/2), int(r.Y)))
+					}
+					if px := img.RGBAAt(int(r.X)+3, int(r.Y)+3); px != wantFill {
+						t.Fatalf("OLED success interior = %v, want Status.Success.SurfacePressed %v", px, wantFill)
+					}
+					// Verify the check glyph / label paints in readable success ink
+					// (>= 4.5:1 against Status.Success.SurfacePressed) rather than muted Disabled.Icon.
+					maxContrast := 1.0
+					for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
+						for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
+							p := img.RGBAAt(x, y)
+							c := ui.RGB(p.R, p.G, p.B)
+							if ratio := theme.ContrastRatio(c, tok.Status.Success.SurfacePressed); ratio > maxContrast {
+								maxContrast = ratio
+							}
+						}
+					}
+					if maxContrast < theme.ContrastNormalText {
+						t.Fatalf("OLED success foreground peak contrast = %.2f, want >= 4.5:1", maxContrast)
+					}
+				})
+			}
+		}
 	}
 }
