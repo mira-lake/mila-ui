@@ -46227,3 +46227,19 @@ func TableValueBarContract() string { return In(i18n.Locale()).TableValueBarCont
 func (msgs Messages) TableValueBarContract() string {
 	return Catalog.Format(msgs.locale, "tableValueBarContract", nil)
 }
+
+// TableValueBarDuration returns a localized message.
+func TableValueBarDuration() string { return In(i18n.Locale()).TableValueBarDuration() }
+
+// TableValueBarDuration returns a localized message.
+func (msgs Messages) TableValueBarDuration() string {
+	return Catalog.Format(msgs.locale, "tableValueBarDuration", nil)
+}
+
+// TableValueBarStagger returns a localized message.
+func TableValueBarStagger() string { return In(i18n.Locale()).TableValueBarStagger() }
+
+// TableValueBarStagger returns a localized message.
+func (msgs Messages) TableValueBarStagger() string {
+	return Catalog.Format(msgs.locale, "tableValueBarStagger", nil)
+}

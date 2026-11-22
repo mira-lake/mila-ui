@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -26,6 +27,11 @@ type valueBarRow struct {
 	CostKnown   bool
 }
 
+const (
+	defaultValueBarDurationMs = 620.0
+	defaultValueBarStaggerMs  = 50.0
+)
+
 type valueBarTableDemo struct {
 	Rows         []valueBarRow
 	source       []valueBarRow
@@ -33,11 +39,16 @@ type valueBarTableDemo struct {
 	Sort, sorted ui.SortOrder
 	Reduced      bool
 	Empty        bool
+	DurationMs   float64
+	StaggerMs    float64
 	EntranceGen  int
 	code         exampleCodeCache[valueBarCodeKey]
 }
 
-type valueBarCodeKey struct{ Reduced, Empty bool }
+type valueBarCodeKey struct {
+	Reduced, Empty        bool
+	DurationMs, StaggerMs int
+}
 
 var defaultValueBarSort = ui.SortOrder{Column: "hours", Descending: true}
 
@@ -52,11 +63,29 @@ func newValueBarTableDemo() *valueBarTableDemo {
 		{ID: "local-llama", Name: "Local Llama", Icon: nil, Hours: math.NaN(), HoursKnown: false, TokensM: math.NaN(), TokensKnown: false, CostUSD: math.NaN(), CostKnown: false},
 	}
 	return &valueBarTableDemo{
-		Rows:   rows,
-		source: slices.Clone(rows),
-		Sort:   defaultValueBarSort,
-		sorted: defaultValueBarSort,
+		Rows:       rows,
+		source:     slices.Clone(rows),
+		Sort:       defaultValueBarSort,
+		sorted:     defaultValueBarSort,
+		DurationMs: defaultValueBarDurationMs,
+		StaggerMs:  defaultValueBarStaggerMs,
 	}
+}
+
+func (d *valueBarTableDemo) entranceDuration() time.Duration {
+	ms := int(math.Round(d.DurationMs))
+	if ms <= 0 {
+		return time.Duration(defaultValueBarDurationMs) * time.Millisecond
+	}
+	return time.Duration(ms) * time.Millisecond
+}
+
+func (d *valueBarTableDemo) entranceStagger() time.Duration {
+	ms := int(math.Round(d.StaggerMs))
+	if ms <= 0 {
+		return -1
+	}
+	return time.Duration(ms) * time.Millisecond
 }
 
 func (f *tableFamily) valueBarsDemo(preview, module bool) *valueBarTableDemo {
@@ -124,7 +153,7 @@ type costRevealLocal struct {
 	entranceKey string
 }
 
-func renderValueBarCostCell(c *ui.Context, tok theme.Tokens, cost float64, known bool, rowIndex int, entranceKey string, reduced bool) {
+func renderValueBarCostCell(c *ui.Context, tok theme.Tokens, cost float64, known bool, rowIndex int, entranceKey string, duration, stagger time.Duration, reduced bool) {
 	cell := ui.Row(c).FillWidth().MinWidth(0).MinHeight(26).AlignItems(ui.Center).Justify(ui.End)
 	st := ui.Local(cell, "cost-reveal", func() costRevealLocal { return costRevealLocal{} })
 	reduceMotion := reduced || c.Preferences().ReduceMotion || c.WindowHidden()
@@ -138,9 +167,12 @@ func renderValueBarCostCell(c *ui.Context, tok theme.Tokens, cost float64, known
 		st.entered = true
 		st.entranceKey = entranceKey
 		cell.Jump("cost-reveal", 0)
-		delay := time.Duration(min(max(rowIndex, 0), 8)) * 50 * time.Millisecond
+		var delay time.Duration
+		if rowIndex > 0 && stagger > 0 {
+			delay = time.Duration(min(rowIndex, 8)) * stagger
+		}
 		reveal = cell.AnimateTo("cost-reveal", 1, ui.Animation{
-			Duration: 620 * time.Millisecond,
+			Duration: duration,
 			Delay:    delay,
 			Ease:     ui.CubicBezier(0.22, 1, 0.36, 1),
 		})
@@ -213,6 +245,8 @@ func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 		return d.Rows[i].TokensM, d.Rows[i].TokensKnown
 	})
 	entranceKey := fmt.Sprintf("gen-%d", d.EntranceGen)
+	entranceDuration := d.entranceDuration()
+	entranceStagger := d.entranceStagger()
 
 	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 		if !compact {
@@ -245,30 +279,34 @@ func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 				})
 			case "hours":
 				table.ValueBarCell(c, table.ValueBarOptions{
-					Value:        row.Hours,
-					Scale:        hoursScale,
-					Text:         fmt.Sprintf("%.1f", row.Hours),
-					Unit:         "h",
-					Unknown:      !row.HoursKnown,
-					Tone:         table.ValueBarAccent,
-					RowIndex:     i,
-					EntranceKey:  entranceKey,
-					ReduceMotion: d.Reduced,
+					Value:            row.Hours,
+					Scale:            hoursScale,
+					Text:             fmt.Sprintf("%.1f", row.Hours),
+					Unit:             "h",
+					Unknown:          !row.HoursKnown,
+					Tone:             table.ValueBarAccent,
+					RowIndex:         i,
+					EntranceKey:      entranceKey,
+					EntranceDuration: entranceDuration,
+					EntranceStagger:  entranceStagger,
+					ReduceMotion:     d.Reduced,
 				})
 			case "tokens":
 				table.ValueBarCell(c, table.ValueBarOptions{
-					Value:        row.TokensM,
-					Scale:        tokensScale,
-					Text:         fmt.Sprintf("%.1f", row.TokensM),
-					Unit:         "M",
-					Unknown:      !row.TokensKnown,
-					Tone:         table.ValueBarNeutral,
-					RowIndex:     i,
-					EntranceKey:  entranceKey,
-					ReduceMotion: d.Reduced,
+					Value:            row.TokensM,
+					Scale:            tokensScale,
+					Text:             fmt.Sprintf("%.1f", row.TokensM),
+					Unit:             "M",
+					Unknown:          !row.TokensKnown,
+					Tone:             table.ValueBarNeutral,
+					RowIndex:         i,
+					EntranceKey:      entranceKey,
+					EntranceDuration: entranceDuration,
+					EntranceStagger:  entranceStagger,
+					ReduceMotion:     d.Reduced,
 				})
 			case "cost":
-				renderValueBarCostCell(c, tok, row.CostUSD, row.CostKnown, i, entranceKey, d.Reduced)
+				renderValueBarCostCell(c, tok, row.CostUSD, row.CostKnown, i, entranceKey, entranceDuration, entranceStagger, d.Reduced)
 			}
 		}, table.Options{
 			Label:                 tableCopy(locale, "ValueBarCaption"),
@@ -279,10 +317,20 @@ func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 }
 
 func valueBarTableCode(d *valueBarTableDemo) string {
-	return d.code.get(valueBarCodeKey{d.Reduced, d.Empty}, func() string {
+	durMs := int(math.Round(d.DurationMs))
+	stagMs := int(math.Round(d.StaggerMs))
+	return d.code.get(valueBarCodeKey{d.Reduced, d.Empty, durMs, stagMs}, func() string {
 		empty := ""
 		if d.Empty {
 			empty = "\nrows = nil // An empty supplied snapshot."
+		}
+		timing := ""
+		if durMs != int(defaultValueBarDurationMs) || stagMs != int(defaultValueBarStaggerMs) {
+			staggerExpr := fmt.Sprintf("%d*time.Millisecond", stagMs)
+			if stagMs <= 0 {
+				staggerExpr = "-1"
+			}
+			timing = fmt.Sprintf("\n            EntranceDuration: %d*time.Millisecond, EntranceStagger: %s,", durMs, staggerExpr)
 		}
 		return fmt.Sprintf(`// Retain source rows, sorted rows, list state and sort per window.
 // Default descending by hours; sort unknown observations to the end in both directions.%s
@@ -315,21 +363,21 @@ table.Table(c, &list, columns, len(rows), func(i, col int) {
             Value: row.Hours, Scale: hoursScale,
             Text: fmt.Sprintf("%%.1f", row.Hours), Unit: "h",
             Unknown: !row.HoursKnown, Tone: table.ValueBarAccent,
-            RowIndex: i, ReduceMotion: %t,
+            RowIndex: i, ReduceMotion: %t,%s
         })
     case "tokens":
         table.ValueBarCell(c, table.ValueBarOptions{
             Value: row.TokensM, Scale: tokensScale,
             Text: fmt.Sprintf("%%.1f", row.TokensM), Unit: "M",
             Unknown: !row.TokensKnown, Tone: table.ValueBarNeutral,
-            RowIndex: i, ReduceMotion: %t,
+            RowIndex: i, ReduceMotion: %t,%s
         })
     case "cost":
         renderOptionalCostCell(c, row.CostUSD, row.CostKnown)
     }
 }, table.Options{
     Label: "Model usage ranking", ReduceMotion: %t, HideSortColumnSurface: true,
-}).Height(308)`, empty, d.Reduced, d.Reduced, d.Reduced)
+}).Height(308)`, empty, d.Reduced, timing, d.Reduced, timing, d.Reduced)
 	})
 }
 
@@ -345,9 +393,43 @@ func (s *State) tableValueBarsSections() []documentSection {
 					renderValueBarTable(c, d, false)
 				},
 				Settings: func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tableCopy(c.Locale(), "ReduceMotion")})
-						checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(c.Locale(), "Empty")})
+					locale := c.Locale()
+					tok := theme.TokensFor(c.Theme())
+					durLabel := tableCopy(locale, "ValueBarDuration")
+					stagLabel := tableCopy(locale, "ValueBarStagger")
+					ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
+						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+							checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tableCopy(locale, "ReduceMotion")})
+							checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(locale, "Empty")})
+						})
+						ui.Row(c).FillWidth().Wrap().Gap(20).Children(func() {
+							c.Key("entrance-duration")
+							ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
+								ui.Text(c, durLabel).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
+								slider.SliderInput(c, &d.DurationMs, 100, 2100, slider.SliderInputOptions{
+									Options: slider.Options{
+										Label:    durLabel,
+										Step:     1,
+										Disabled: d.Reduced,
+										OnChange: func() { d.EntranceGen++ },
+									},
+									InputLabel: durLabel,
+								})
+							})
+							c.Key("entrance-stagger")
+							ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
+								ui.Text(c, stagLabel).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
+								slider.SliderInput(c, &d.StaggerMs, 0, 200, slider.SliderInputOptions{
+									Options: slider.Options{
+										Label:    stagLabel,
+										Step:     1,
+										Disabled: d.Reduced,
+										OnChange: func() { d.EntranceGen++ },
+									},
+									InputLabel: stagLabel,
+								})
+							})
+						})
 					})
 				},
 			})

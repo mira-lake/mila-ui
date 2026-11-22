@@ -81,6 +81,13 @@ type ValueBarOptions struct {
 	// (for example on an explicit dataset swap or replay) replays the bar sweep
 	// and numeric count-up entrance without moving rows or alignment.
 	EntranceKey string
+	// EntranceDuration optionally overrides the one-shot entrance duration.
+	// Nonpositive values use the default (620ms).
+	EntranceDuration time.Duration
+	// EntranceStagger optionally overrides the per-row entrance stagger delay
+	// (capped at 8 rows). Zero uses the default (50ms); negative values disable
+	// stagger so all rows animate together.
+	EntranceStagger time.Duration
 	// MinHeight sets the minimum cell content height in DIPs. Nonpositive or
 	// nonfinite values default to 26 DIPs.
 	MinHeight float32
@@ -181,7 +188,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 	case !st.entered || st.entranceKey != o.EntranceKey:
 		st.entered = true
 		st.entranceKey = o.EntranceKey
-		anim := valueBarEntranceAnim(o.RowIndex)
+		anim := valueBarEntranceAnim(o.RowIndex, o.EntranceDuration, o.EntranceStagger)
 		root.Jump("mila-value-bar-ratio", 0)
 		root.Jump("mila-value-bar-reveal", 0)
 		if target > 0 {
@@ -377,13 +384,22 @@ func insertThousandsCommas(s string) string {
 	return b.String()
 }
 
-func valueBarEntranceAnim(rowIndex int) ui.Animation {
+func valueBarEntranceAnim(rowIndex int, duration, stagger time.Duration) ui.Animation {
+	if duration <= 0 {
+		duration = valueBarEntranceDuration
+	}
+	step := valueBarStaggerStep
+	if stagger < 0 {
+		step = 0
+	} else if stagger > 0 {
+		step = stagger
+	}
 	var delay time.Duration
-	if rowIndex > 0 {
-		delay = time.Duration(min(rowIndex, valueBarStaggerMaxRows)) * valueBarStaggerStep
+	if rowIndex > 0 && step > 0 {
+		delay = time.Duration(min(rowIndex, valueBarStaggerMaxRows)) * step
 	}
 	return ui.Animation{
-		Duration: valueBarEntranceDuration,
+		Duration: duration,
 		Delay:    delay,
 		Ease:     valueBarEase,
 	}
