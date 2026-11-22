@@ -136,7 +136,6 @@ func (d *quotaPoolRailDemo) seed() {
 	d.Variant = quotapool.VariantSubmergedLogo
 	d.ShowPercent = false
 	d.OpenOnHover = false
-	d.Rail.Open("agy")
 }
 
 type quotaPoolWorkbenchDemo struct {
@@ -745,14 +744,10 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 					})
 
 				ui.Column(c).Grow(1).FillHeight().Padding(20).Justify(ui.End).Gap(6).Children(func() {
-					statusText := quotaPoolCopy(locale, "RailHintClosed")
-					if d.Rail.OpenID != "" {
-						statusText = galleryText(locale, "quotaPoolRailHintOpen", map[string]any{"id": d.Rail.OpenID})
-					}
+					renderQuotaPoolRailHint(c, &d.Rail)
 					if d.LastAction != "" {
-						statusText = d.LastAction
+						ui.Text(c, d.LastAction).FontSize(theme.FontCaption).TextColor(t.TextMuted).Role(ui.RoleStatus)
 					}
-					ui.Text(c, statusText).FontSize(theme.FontCaption).TextColor(t.TextMuted).Role(ui.RoleStatus)
 				})
 			})
 
@@ -812,6 +807,14 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 			})
 		})
 	})
+}
+
+func renderQuotaPoolRailHint(c *ui.Context, rail *quotapool.RailState) {
+	key := "RailHintClosed"
+	if rail.OpenID != "" {
+		key = "RailHintOpen"
+	}
+	ui.Text(c, quotaPoolCopy(c.Locale(), key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 }
 
 func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, height float32, compactPreview bool) {
@@ -939,6 +942,7 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 							Description: quotaPoolCopy(locale, "WorkbenchSettingsDesc"),
 						})
 
+						renderQuotaPoolRailHint(c, &d.Rail)
 						if d.LastFooterFeedback != "" {
 							ui.Text(c, d.LastFooterFeedback).FontSize(theme.FontCaption).TextColor(t.TextMuted).Role(ui.RoleStatus)
 						}

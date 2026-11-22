@@ -97,9 +97,14 @@ func TestQuotaPoolRailPopoverControls(t *testing.T) {
 	s.RestoreBrowserLocation("#components/QuotaPool-03")
 	tt.Frame()
 
-	// Seeded open on Antigravity; clicking Close closes and Open re-opens it.
+	if s.QuotaPools.RailForm.Rail.OpenID != "" {
+		t.Fatal("the rail form should start closed")
+	}
+	if err := tt.Click("Open detail popover"); err != nil {
+		t.Fatalf("open detail popover: %v", err)
+	}
 	if s.QuotaPools.RailForm.Rail.OpenID != "agy" {
-		t.Fatalf("expected seeded open Antigravity card, got %q", s.QuotaPools.RailForm.Rail.OpenID)
+		t.Fatalf("expected Antigravity card, got %q", s.QuotaPools.RailForm.Rail.OpenID)
 	}
 	if err := tt.Click("Close detail popover"); err != nil {
 		t.Fatalf("close detail popover: %v", err)
@@ -107,11 +112,117 @@ func TestQuotaPoolRailPopoverControls(t *testing.T) {
 	if s.QuotaPools.RailForm.Rail.OpenID != "" {
 		t.Fatalf("expected closed rail popover, got %q", s.QuotaPools.RailForm.Rail.OpenID)
 	}
-	if err := tt.Click("Open detail popover"); err != nil {
-		t.Fatalf("open detail popover: %v", err)
-	}
-	if s.QuotaPools.RailForm.Rail.OpenID != "agy" {
-		t.Fatalf("expected re-opened Antigravity card, got %q", s.QuotaPools.RailForm.Rail.OpenID)
+}
+
+func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
+	for _, form := range []string{"QuotaPool-03", "QuotaPool-04"} {
+		t.Run(form, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + form)
+			rail, refresh := &s.QuotaPools.RailForm.Rail, &s.QuotaPools.RailForm.Refresh
+			if form == "QuotaPool-04" {
+				rail, refresh = &s.QuotaPools.WorkbenchForm.Rail, &s.QuotaPools.WorkbenchForm.Refresh
+			}
+
+			tt := ui.NewTester(s.View, 1280, 860)
+			tt.SetLocale("en")
+			tt.Advance(140 * time.Millisecond)
+			bounds := func(role ui.Role, label string) ui.Rect {
+				t.Helper()
+				n, ok := tt.AccessByRole(role, label)
+				if !ok || n.Offscreen {
+					t.Fatalf("%q is missing or offscreen: %+v", label, n)
+				}
+				return n.Bounds
+			}
+			hover := func(label string) {
+				t.Helper()
+				r := bounds(ui.RoleButton, label)
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			}
+			click := func(label string) {
+				t.Helper()
+				r := bounds(ui.RoleButton, label)
+				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			}
+			for _, label := range []string{"Antigravity", "Codex", "Kimi"} {
+				hover(label)
+				tt.Advance(180 * time.Millisecond)
+			}
+			if rail.OpenID != "" || refresh.PoolID != "" {
+				t.Fatalf("closed rail showed a preview or requested a refresh: open=%q, refresh=%q", rail.OpenID, refresh.PoolID)
+			}
+			click("Antigravity")
+			if rail.OpenID != "agy" || refresh.PoolID != "agy" {
+				t.Fatalf("Antigravity did not open and refresh on click: open=%q, refresh=%q", rail.OpenID, refresh.PoolID)
+			}
+			refreshDeadline := refresh.Until
+			for _, label := range []string{"Codex", "OpenCode", "Kimi", "Codex"} {
+				hover(label)
+				tt.Advance(35 * time.Millisecond)
+				if rail.OpenID != "agy" || refresh.Until != refreshDeadline || refresh.PoolID != "agy" {
+					t.Fatalf("a brief hover over %q switched or refreshed: open=%q, refresh=%q", label, rail.OpenID, refresh.PoolID)
+				}
+			}
+			tt.Advance(180 * time.Millisecond)
+			if rail.OpenID != "codex" || refresh.PoolID != "codex" {
+				t.Fatalf("Codex hover failed to switch and refresh: open=%q, refresh=%q", rail.OpenID, refresh.PoolID)
+			}
+			icon := bounds(ui.RoleButton, "Codex")
+			card := bounds(ui.RoleDialog, "Codex")
+			iconY := icon.Y + icon.H/2
+			if gap := card.X - (icon.X + icon.W); gap <= 0 {
+				t.Fatalf("detail should open beside its icon: icon=%+v, card=%+v", icon, card)
+			}
+			tt.Move((card.X+icon.X+icon.W)/2, iconY)
+			tt.Advance(115 * time.Millisecond)
+			tt.Move(card.X+20, iconY)
+			tt.Advance(300 * time.Millisecond)
+			card = bounds(ui.RoleDialog, "Codex")
+			tt.Wheel(card.X+card.W/2, card.Y+card.H-20, 0, 100)
+			beforeManualRefresh := refresh.Until
+			click("Refresh quota")
+			if refresh.PoolID != "codex" || !refresh.Until.After(beforeManualRefresh) {
+				t.Fatalf("refresh action unavailable in the Codex card: %+v", refresh)
+			}
+			if !tt.HasText("Pause over another pool to switch. Click the current pool again, press Esc, or click outside to close.") {
+				t.Fatal("the open detail should retain its interaction hint during refresh")
+			}
+			tt.Move(1250, 100)
+			tt.Advance(100 * time.Millisecond)
+			if rail.OpenID != "codex" {
+				t.Fatal("card closed before the leave delay")
+			}
+			tt.Advance(220 * time.Millisecond)
+			if rail.OpenID != "" {
+				t.Fatalf("card stayed open after leaving: open=%q", rail.OpenID)
+			}
+
+			tt.SetSize(520, 730)
+			tt.Advance(140 * time.Millisecond)
+			click("Antigravity")
+			card = bounds(ui.RoleDialog, "Antigravity")
+			if card.X < 11.5 || card.X+card.W > 508.5 || card.Y < 11.5 || card.Y+card.H > 718.5 {
+				t.Fatalf("narrow Gallery card escaped viewport margins: %+v", card)
+			}
+			tt.Key(0, ui.KeyEscape)
+			if rail.OpenID != "" || !tt.Focused("Antigravity") {
+				t.Fatal("Escape did not close the narrow-window card and return focus")
+			}
+			tt.Move(495, 90)
+			tt.Key(0, ui.KeyEnter)
+			tt.Key(0, ui.KeyTab)
+			tt.Advance(350 * time.Millisecond)
+			if rail.OpenID != "agy" || !tt.Focused("Refresh quota") {
+				t.Fatal("keyboard-opened card should retain its focused refresh control")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if rail.OpenID != "" || !tt.Focused("Antigravity") {
+				t.Fatal("Escape from the refresh control did not return focus to Antigravity")
+			}
+		})
 	}
 }
 
@@ -216,6 +327,9 @@ func TestQuotaPoolRealSchemasBottomAlignAndAutoRefresh(t *testing.T) {
 	}
 
 	// Verify Antigravity shows all 4 real bars (Gemini 5h+7d and Claude / GPT 5h+7d).
+	if err := tt.Click("Antigravity"); err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{"Gemini", "Claude / GPT", "85%", "94%", "18%", "60%"} {
 		if !tt.HasText(want) {
 			t.Fatalf("QuotaPool-03 Antigravity detail card missing %q", want)

@@ -33009,11 +33009,11 @@ func (msgs Messages) QuotaPoolRailHintClosed() string {
 }
 
 // QuotaPoolRailHintOpen returns a localized message.
-func QuotaPoolRailHintOpen(id string) string { return In(i18n.Locale()).QuotaPoolRailHintOpen(id) }
+func QuotaPoolRailHintOpen() string { return In(i18n.Locale()).QuotaPoolRailHintOpen() }
 
 // QuotaPoolRailHintOpen returns a localized message.
-func (msgs Messages) QuotaPoolRailHintOpen(id string) string {
-	return Catalog.Format(msgs.locale, "quotaPoolRailHintOpen", map[string]any{"id": id})
+func (msgs Messages) QuotaPoolRailHintOpen() string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailHintOpen", nil)
 }
 
 // QuotaPoolRailPurpose returns a localized message.

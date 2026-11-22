@@ -3,6 +3,7 @@ package quotapool_test
 import (
 	"image"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -405,6 +406,161 @@ func hoverButton(t *testing.T, tt *ui.Tester, label string) {
 	tt.Move(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
 }
 
+func TestRailBrowseDwellAndRefresh(t *testing.T) {
+	var state quotapool.RailState
+	var refreshes, changes []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			quotapool.Rail(c, &state, samplePools(), quotapool.RailOptions{
+				ReduceMotion: true,
+				OnRefresh:    func(pool quotapool.Pool) { refreshes = append(refreshes, pool.ID) },
+				OnOpenChange: func(id string, _ bool) { changes = append(changes, id) },
+			})
+			ui.Box(c).Grow(1).FillHeight()
+		})
+	}, 640, 480)
+	tt.SetLocale("en")
+
+	for _, label := range []string{"Antigravity", "Codex", "OpenCode"} {
+		hoverButton(t, tt, label)
+		tt.Advance(200 * time.Millisecond)
+	}
+	if state.OpenID != "" || len(refreshes) != 0 {
+		t.Fatalf("closed rail opened or refreshed on hover: open=%q, refreshes=%v", state.OpenID, refreshes)
+	}
+	if err := tt.Click("Antigravity"); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"Codex", "OpenCode", "Kimi", "Codex"} {
+		hoverButton(t, tt, label)
+		tt.Advance(45 * time.Millisecond)
+	}
+	if state.OpenID != "agy" || !slices.Equal(changes, []string{"agy"}) || !slices.Equal(refreshes, changes) {
+		t.Fatalf("sweeping the rail changed the card or refreshed: open=%q, changes=%v, refreshes=%v", state.OpenID, changes, refreshes)
+	}
+	tt.Advance(130 * time.Millisecond)
+	if state.OpenID != "codex" || !state.Pinned || !slices.Equal(changes, []string{"agy", "codex"}) || !slices.Equal(refreshes, changes) {
+		t.Fatalf("only the settled hover should switch and refresh: open=%q, changes=%v, refreshes=%v", state.OpenID, changes, refreshes)
+	}
+
+	// Leaving a candidate for the card cancels its pending switch.
+	hoverButton(t, tt, "OpenCode")
+	tt.Advance(45 * time.Millisecond)
+	dialog, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
+	if !ok {
+		t.Fatal("missing Codex detail card")
+	}
+	tt.Move(dialog.Bounds.X+20, dialog.Bounds.Y+20)
+	tt.Advance(350 * time.Millisecond)
+	if state.OpenID != "codex" || len(refreshes) != 2 {
+		t.Fatalf("canceled candidate switched or refreshed: open=%q, refreshes=%v", state.OpenID, refreshes)
+	}
+	sibling, _ := tt.AccessByRole(ui.RoleButton, "OpenCode")
+	x, y := sibling.Bounds.X+sibling.Bounds.W/2, sibling.Bounds.Y+sibling.Bounds.H/2
+	tt.Press(x, y)
+	tt.Advance(210 * time.Millisecond)
+	if state.OpenID != "codex" || len(refreshes) != 2 {
+		t.Fatal("a held press must not turn into a hover switch before click release")
+	}
+	tt.Release(x, y)
+	if state.OpenID != "opencode" || !slices.Equal(refreshes, []string{"agy", "codex", "opencode"}) {
+		t.Fatalf("click did not switch and refresh immediately: open=%q, refreshes=%v", state.OpenID, refreshes)
+	}
+}
+
+func TestRailBrowseGapRefreshAndDelayedClose(t *testing.T) {
+	var state quotapool.RailState
+	refreshes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			quotapool.Rail(c, &state, samplePools(), quotapool.RailOptions{
+				ReduceMotion: true,
+				OnRefresh:    func(quotapool.Pool) { refreshes++ },
+			})
+			ui.Box(c).Grow(1).FillHeight()
+		})
+	}, 220, 360)
+	tt.SetLocale("en")
+	if err := tt.Click("Antigravity"); err != nil {
+		t.Fatal(err)
+	}
+	hoverButton(t, tt, "Codex")
+	tt.Advance(200 * time.Millisecond)
+	dialog, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
+	if !ok {
+		t.Fatal("missing Codex detail card")
+	}
+	if r := dialog.Bounds; r.X < 11.5 || r.X+r.W > 208.5 || r.Y < 11.5 || r.Y+r.H > 348.5 {
+		t.Fatalf("narrow-window card escaped viewport margins: %+v", r)
+	}
+	icon, _ := tt.AccessByRole(ui.RoleButton, "Codex")
+	sibling, _ := tt.AccessByRole(ui.RoleButton, "OpenCode")
+	tt.Move(icon.Bounds.X+icon.Bounds.W/2, (icon.Bounds.Y+icon.Bounds.H+sibling.Bounds.Y)/2)
+	tt.Advance(320 * time.Millisecond)
+	if state.OpenID != "codex" {
+		t.Fatal("the gap between pool icons should still count as rail hover")
+	}
+	gapX := (icon.Bounds.X + icon.Bounds.W + dialog.Bounds.X) / 2
+	tt.Move(gapX, icon.Bounds.Y+icon.Bounds.H/2)
+	tt.Advance(170 * time.Millisecond)
+	if state.OpenID != "codex" {
+		t.Fatal("detail closed while crossing the gap")
+	}
+	if err := tt.Click("Refresh quota"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(320 * time.Millisecond)
+	if state.OpenID != "codex" || refreshes != 3 {
+		t.Fatalf("card didn't remain usable on entry: open=%q, refreshes=%d", state.OpenID, refreshes)
+	}
+
+	tt.Move(185, 330)
+	tt.Advance(170 * time.Millisecond)
+	if state.OpenID != "codex" {
+		t.Fatal("leaving the card closed it immediately")
+	}
+	tt.Advance(130 * time.Millisecond)
+	if state.OpenID != "" || state.Pinned {
+		t.Fatal("card stayed open after leaving the rail and card")
+	}
+}
+
+func TestRailKeyboardFocusHoldsCardAndEscapeRestoresTrigger(t *testing.T) {
+	var state quotapool.RailState
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			quotapool.Rail(c, &state, samplePools(), quotapool.RailOptions{
+				ReduceMotion: true,
+				OnRefresh:    func(quotapool.Pool) {},
+			})
+			ui.Box(c).Grow(1).FillHeight()
+		})
+	}, 640, 480)
+	tt.SetLocale("en")
+	tt.Move(450, 270)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Antigravity") {
+		t.Fatal("Tab did not focus the first pool")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(350 * time.Millisecond)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Refresh quota") {
+		t.Fatal("Tab from the keyboard-opened card did not reach the refresh control")
+	}
+	hoverButton(t, tt, "Codex")
+	tt.Advance(350 * time.Millisecond)
+	tt.Move(450, 270)
+	tt.Advance(350 * time.Millisecond)
+	if state.OpenID != "agy" || !tt.Focused("Refresh quota") {
+		t.Fatal("pointer activity displaced focus from the open card")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if state.OpenID != "" || !tt.Focused("Antigravity") {
+		t.Fatalf("Escape did not close and restore trigger focus: open=%q", state.OpenID)
+	}
+}
+
 func TestRailClickPinHoverToggleAndEscape(t *testing.T) {
 	pools := samplePools()
 	var state quotapool.RailState
@@ -462,7 +618,7 @@ func TestRailClickPinHoverToggleAndEscape(t *testing.T) {
 		t.Fatal("Escape dismissal should return keyboard focus to the OpenCode pool trigger")
 	}
 
-	// Enable OpenOnHover: hover opens unpinned preview after delay, sibling swaps immediately.
+	// Enable OpenOnHover: hover opens an unpinned preview after a dwell.
 	openOnHover = true
 	variant = quotapool.VariantSubmergedLogo
 	hoverButton(t, tt, "Antigravity")
@@ -474,11 +630,15 @@ func TestRailClickPinHoverToggleAndEscape(t *testing.T) {
 		t.Fatal("Antigravity hover detail card missing Secondary bucket")
 	}
 
-	// Warm handoff to sibling Codex on hover.
+	// Switching from a preview also requires a deliberate pause.
 	hoverButton(t, tt, "Codex")
-	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	if state.OpenID != "agy" {
+		t.Fatalf("passing over a sibling should keep the original preview: state=%+v", state)
+	}
+	tt.Advance(120 * time.Millisecond)
 	if state.OpenID != "codex" || state.Pinned {
-		t.Fatalf("sibling hover should warm-swap immediately: state=%+v", state)
+		t.Fatalf("settled sibling hover should switch the preview: state=%+v", state)
 	}
 
 	// Disabling OpenOnHover while an unpinned card is open closes it immediately.
@@ -702,9 +862,13 @@ func TestRailCallbacksCloseButtonAndProgrammaticOpen(t *testing.T) {
 
 	// Programmatic Open after mount must NOT trigger OnRefresh.
 	state.Open("codex")
-	tt.Frame()
+	tt.Move(480, 240)
+	tt.Advance(350 * time.Millisecond)
 	if refreshCalls != 0 {
 		t.Fatalf("programmatic state.Open must not trigger OnRefresh, got %d", refreshCalls)
+	}
+	if state.OpenID != "codex" {
+		t.Fatal("programmatic opening should remain pinned outside the rail")
 	}
 
 	// Clicking header X close button MUST notify OnOpenChange("", false).
@@ -879,9 +1043,12 @@ func TestRailSwitchPoolResetsCardScrollPosition(t *testing.T) {
 	}
 	dlgA, _ := tt.AccessByRole(ui.RoleDialog, "Pool A")
 	aInitialOffset := aFirst.Bounds.Y - dlgA.Bounds.Y
-	tt.Wheel(dlgA.Bounds.X+dlgA.Bounds.W/2, dlgA.Bounds.Y+dlgA.Bounds.H/2, 0, 240)
-	for range 6 {
-		tt.Advance(16 * time.Millisecond)
+	x, y := dlgA.Bounds.X+dlgA.Bounds.W/2, dlgA.Bounds.Y+dlgA.Bounds.H/2
+	tt.Move(x, y)
+	tt.Wheel(x, y, 0, 240)
+	tt.Advance(350 * time.Millisecond)
+	if state.OpenID != "pool-a" {
+		t.Fatal("the card closed while scrolling inside it")
 	}
 	aScrolled, _ := tt.AccessByRole(ui.RoleText, "Alpha Window 1")
 	if aScrolled.Bounds.Y-dlgA.Bounds.Y >= aInitialOffset-10 {
@@ -889,10 +1056,8 @@ func TestRailSwitchPoolResetsCardScrollPosition(t *testing.T) {
 	}
 
 	// Switch to Pool B -> Pool B must start fresh at scroll Y=0 (first row at top of Pool B's dialog, not scrolled out).
-	tt.Click("Pool B")
-	for range 6 {
-		tt.Advance(16 * time.Millisecond)
-	}
+	hoverButton(t, tt, "Pool B")
+	tt.Advance(220 * time.Millisecond)
 	dlgB, ok := tt.AccessByRole(ui.RoleDialog, "Pool B")
 	if !ok {
 		t.Fatal("missing Pool B dialog")
@@ -1115,11 +1280,11 @@ func TestRailClickDismissAndReHoverNeverLocks(t *testing.T) {
 	tt.Move(480, 240)
 	tt.Advance(16 * time.Millisecond)
 	tt.ClickAt(480, 240)
+	if state.OpenID != "" || state.Pinned {
+		t.Fatalf("outside click should dismiss without waiting for the leave timer: state=%+v", state)
+	}
 	for range 40 {
 		tt.Advance(16 * time.Millisecond)
-	}
-	if state.OpenID != "" || state.Pinned {
-		t.Fatalf("outside click should dismiss popover: state=%+v", state)
 	}
 	codexRest, _ := tt.AccessByRole(ui.RoleButton, "Codex")
 	if math.Abs(float64(codexRest.Bounds.W-quotapool.DefaultSize)) > 0.5 {

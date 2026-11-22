@@ -16,8 +16,8 @@ import (
 
 const (
 	hoverOpenDelay      = 160 * time.Millisecond
-	hoverCloseDelay     = 160 * time.Millisecond
-	hoverWarmWindow     = 320 * time.Millisecond
+	hoverSwitchDelay    = 140 * time.Millisecond
+	hoverCloseDelay     = 260 * time.Millisecond
 	popoverExitDuration = 110 * time.Millisecond
 )
 
@@ -59,12 +59,14 @@ type railLocal struct {
 type RailState struct {
 	Scroll ui.ScrollState
 	OpenID string
+	// Pinned identifies a click-selected or programmatically opened card
+	// with a close button. A click-selected card can still close on pointer exit.
 	Pinned bool
 
+	browsing         bool
 	hoverCandidateID string
-	hoverSince       time.Time
-	closeSince       time.Time
-	warmUntil        time.Time
+	hoverDeadline    time.Time
+	closeDeadline    time.Time
 	suppressHoverID  string
 	restoreFocusID   string
 }
@@ -75,12 +77,7 @@ func (s *RailState) Close() {
 	if s == nil {
 		return
 	}
-	s.OpenID = ""
-	s.Pinned = false
-	s.hoverCandidateID = ""
-	s.hoverSince = time.Time{}
-	s.closeSince = time.Time{}
-	s.warmUntil = time.Time{}
+	s.Dismiss()
 	s.suppressHoverID = ""
 	s.restoreFocusID = ""
 }
@@ -90,12 +87,9 @@ func (s *RailState) Open(id string) {
 	if s == nil {
 		return
 	}
+	s.Close()
 	s.OpenID = id
 	s.Pinned = id != ""
-	s.hoverCandidateID = ""
-	s.hoverSince = time.Time{}
-	s.closeSince = time.Time{}
-	s.suppressHoverID = ""
 }
 
 // Dismiss closes any open detail card, pinned or hovered.
@@ -105,17 +99,18 @@ func (s *RailState) Dismiss() {
 	}
 	s.OpenID = ""
 	s.Pinned = false
+	s.browsing = false
 	s.hoverCandidateID = ""
-	s.hoverSince = time.Time{}
-	s.closeSince = time.Time{}
+	s.hoverDeadline = time.Time{}
+	s.closeDeadline = time.Time{}
 }
 
 // Rail renders a vertical, unbounded subscription quota pool rail sized for a
 // narrow navigation bar (default 52 DIP wide). Overflowing pools scroll smoothly
 // without intrusive scrollbars, using soft gradient edge fades and hover
-// micro-nudge chevrons. Clicking any pool always toggles and pins its anchored
-// detail card; set [RailOptions.OpenOnHover] to additionally reveal the card on
-// pointer hover with warm sibling handoff.
+// micro-nudge chevrons. Click a pool to open its anchored detail card, then
+// pause over another pool to switch. [RailOptions.OpenOnHover] also allows
+// opening the first card by hovering.
 func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Element {
 	if state == nil {
 		local := ui.Local(ui.Box(c).Size(0, 0).AccessHidden(true), "quotapool-rail-fallback", func() RailState {
@@ -158,23 +153,20 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 
 	resolved, poolIdxByID := resolveRailPools(pools)
 
-	commitOpen := func(id string, pinned bool, interactiveOpen bool) {
+	commitOpen := func(id string, pinned bool) {
 		prevID, prevPinned := state.OpenID, state.Pinned
 		if id == "" {
 			state.Dismiss()
 		} else {
-			state.OpenID = id
+			state.Open(id)
 			state.Pinned = pinned
-			state.hoverCandidateID = ""
-			state.hoverSince = time.Time{}
-			state.closeSince = time.Time{}
-			state.suppressHoverID = ""
+			state.browsing = pinned
 		}
 		if o.OnOpenChange != nil && (state.OpenID != prevID || state.Pinned != prevPinned) {
 			o.OnOpenChange(state.OpenID, state.Pinned)
 		}
-		if interactiveOpen && state.OpenID != "" && state.OpenID != prevID && o.OnRefresh != nil {
-			if idx, ok := poolIdxByID[state.OpenID]; ok {
+		if id != "" && id != prevID && state.OpenID == id && o.OnRefresh != nil {
+			if idx, ok := poolIdxByID[id]; ok {
 				o.OnRefresh(resolved[idx].pool)
 			}
 		}
@@ -185,28 +177,33 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	// Validate open ID against current pools and window/disabled state.
 	if railDisabled {
 		if state.OpenID != "" {
-			commitOpen("", false, false)
-		} else {
-			state.Dismiss()
+			commitOpen("", false)
 		}
-		state.warmUntil = time.Time{}
-		state.suppressHoverID = ""
-		state.restoreFocusID = ""
+		state.Close()
 		local.exitUntil = time.Time{}
 	} else if !o.OpenOnHover && !state.Pinned && state.OpenID != "" {
-		commitOpen("", false, false)
+		commitOpen("", false)
 	}
 
 	if state.OpenID != "" {
 		if idx, ok := poolIdxByID[state.OpenID]; !ok || resolved[idx].pool.Disabled {
-			commitOpen("", false, false)
+			commitOpen("", false)
 			state.restoreFocusID = ""
 			local.exitUntil = time.Time{}
 		}
 	}
 
 	now := c.Now()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	prefs := c.Preferences()
+	reduced := o.ReduceMotion || prefs.ReduceMotion
+	canHover := prefs.AnyHover()
+	dismissPopover := func() {
+		if !reduced {
+			local.exitUntil = c.Now().Add(popoverExitDuration)
+		}
+		commitOpen("", false)
+		c.Invalidate()
+	}
 	viewportH := root.Bounds().H
 	if o.AlignBottom {
 		if viewportH > 0 {
@@ -259,6 +256,9 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		clickedAnyPool     bool
 		dismissedThisFrame bool
 		anyFocusVisible    bool
+		pointerOnRail      bool
+		poolPressed        bool
+		focusCard          bool
 	)
 
 	nudgeStep := poolSize + gap
@@ -321,20 +321,17 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 					if !itemDisabled {
 						if btnHovered {
 							hoveredPoolID = id
+							poolPressed = btn.Pressed()
 						}
 						if btn.Clicked() {
 							clickedAnyPool = true
 							if state.OpenID == id && state.Pinned {
 								state.suppressHoverID = id
-								state.warmUntil = time.Time{}
-								commitOpen("", false, false)
-								dismissedThisFrame = true
-								if !reduced {
-									local.exitUntil = now.Add(popoverExitDuration)
-								}
+								dismissPopover()
 							} else {
-								commitOpen(id, true, true)
-								local.exitUntil = time.Time{}
+								focusCard = btnFocusVis
+								commitOpen(id, true)
+								c.Invalidate()
 							}
 						}
 					}
@@ -349,7 +346,8 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 			})
 		})
 
-		railHovered := !railDisabled && (root.Hovered() || anyFocusVisible)
+		pointerOnRail = !railDisabled && root.Hovered()
+		railHovered := pointerOnRail || anyFocusVisible
 		// Hover micro-nudge chevrons when pools overflow vertically.
 		if railHovered && hasAbove {
 			c.Key("quotapool-rail-nudge-up")
@@ -372,8 +370,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	// Validate open anchor visibility and availability after item layout/build.
 	if state.OpenID != "" {
 		if !hasOpenPool || !openAnchor.Valid() || railDisabled || openPoolDisabled || railAnchorUnavailable(root, openAnchor) {
-			commitOpen("", false, false)
-			state.warmUntil = time.Time{}
+			commitOpen("", false)
 			state.restoreFocusID = ""
 			local.exitUntil = time.Time{}
 			hasOpenPool = false
@@ -383,7 +380,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 
 	// Render anchored detail popover overlay inside a scoped overlay.Owner layer
 	// so native exit copies cleanly finish and never leak or lock pointer input.
-	cardHovered := false
+	var pointerOnCard, cardFocused bool
 	showOverlay := hasOpenPool && openAnchor.Valid() && !railDisabled && !openPoolDisabled
 	if showOverlay {
 		local.exitUntil = time.Time{}
@@ -442,7 +439,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 			}
 
 			c.Key("quotapool-rail-popover")
-			panel := ui.Box(c).Role(ui.RoleDialog).Label(openPool.Label)
+			panel := ui.Box(c).Role(ui.RoleDialog).Label(openPool.Label).TabStop(false)
 			if useAnchored {
 				panel.
 					AttachTo(openAnchor, anchorFrom, anchorTo).
@@ -468,9 +465,13 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 				})
 			}
 
-			if panel.Hovered() || panel.FocusWithin() {
-				cardHovered = true
+			// Give keyboard users a starting point for Tab inside the card.
+			// Only keyboard focus on the bare panel counts as a focus hold.
+			if focusCard {
+				panel.Focus()
 			}
+			pointerOnCard = panel.Hovered()
+			cardFocused = panel.FocusWithin() && (!panel.Focused() || panel.FocusVisible())
 
 			var onRefresh func()
 			if o.OnRefresh != nil {
@@ -489,41 +490,26 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 					ShowClose:    state.Pinned,
 					ReduceMotion: o.ReduceMotion,
 					OnClose: func() {
-						closedID := state.OpenID
-						if closedID == "" {
+						if state.OpenID == "" {
 							return
 						}
-						state.suppressHoverID = closedID
-						state.warmUntil = time.Time{}
-						commitOpen("", false, false)
-						if !reduced {
-							local.exitUntil = c.Now().Add(popoverExitDuration)
-						}
-						c.Invalidate()
+						state.suppressHoverID = state.OpenID
+						dismissPopover()
 					},
 					OnRefresh:    onRefresh,
 					RenderFooter: o.RenderCardFooter,
 				})
 			})
 
-			if panel.OverlayShortcut(0, ui.KeyEscape) {
-				dismissedID := state.OpenID
-				state.restoreFocusID = dismissedID
-				state.suppressHoverID = dismissedID
-				state.warmUntil = now.Add(hoverWarmWindow)
-				commitOpen("", false, false)
+			// Focus-scoped shortcuts let Escape close the card even with a tooltip visible.
+			if panel.Shortcut(0, ui.KeyEscape) || root.Shortcut(0, ui.KeyEscape) || panel.OverlayShortcut(0, ui.KeyEscape) {
+				state.restoreFocusID = state.OpenID
+				state.suppressHoverID = hoveredPoolID
+				dismissPopover()
 				dismissedThisFrame = true
-				if !reduced {
-					local.exitUntil = now.Add(popoverExitDuration)
-				}
-				c.Invalidate()
-			} else if state.Pinned && !clickedAnyPool && panel.PressedOutside() && root.PressedOutside() {
-				commitOpen("", false, false)
+			} else if !clickedAnyPool && panel.PressedOutside() && root.PressedOutside() {
+				dismissPopover()
 				dismissedThisFrame = true
-				if !reduced {
-					local.exitUntil = now.Add(popoverExitDuration)
-				}
-				c.Invalidate()
 			}
 		})
 	} else if !reduced && !railDisabled && now.Before(local.exitUntil) {
@@ -537,59 +523,50 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		state.suppressHoverID = ""
 	}
 
-	// Process hover preview transitions when OpenOnHover is enabled and not pinned.
-	if o.OpenOnHover && !railDisabled && !state.Pinned && !clickedAnyPool && !dismissedThisFrame {
-		effectiveHoverID := hoveredPoolID
-		if effectiveHoverID != "" && effectiveHoverID == state.suppressHoverID {
-			effectiveHoverID = ""
-		}
-		switch {
-		case effectiveHoverID != "":
-			state.closeSince = time.Time{}
-			if state.OpenID == effectiveHoverID {
-				state.hoverCandidateID = ""
-				state.hoverSince = time.Time{}
-			} else if state.OpenID != "" || now.Before(state.warmUntil) {
-				// Warm handoff across sibling pools: swap immediately without flicker.
-				commitOpen(effectiveHoverID, false, true)
-				c.Invalidate()
-			} else {
-				if state.hoverCandidateID != effectiveHoverID {
-					state.hoverCandidateID = effectiveHoverID
-					state.hoverSince = now
-				}
-				if wait := state.hoverSince.Add(hoverOpenDelay).Sub(now); wait > 0 {
-					c.After(wait)
-				} else {
-					commitOpen(effectiveHoverID, false, true)
-					c.Invalidate()
-				}
+	if !canHover || railDisabled || clickedAnyPool || dismissedThisFrame {
+		state.hoverCandidateID = ""
+		state.hoverDeadline = time.Time{}
+		state.closeDeadline = time.Time{}
+		return root
+	}
+
+	// Confirm each pointer target before switching cards or asking the host to
+	// refresh. Moving into the card or onto another icon discards the candidate.
+	canSwitch := (state.OpenID != "" || o.OpenOnHover) && !poolPressed && !pointerOnCard && !cardFocused
+	if canSwitch && hoveredPoolID != "" && hoveredPoolID != state.OpenID && hoveredPoolID != state.suppressHoverID {
+		if state.hoverCandidateID != hoveredPoolID {
+			delay := hoverSwitchDelay
+			if state.OpenID == "" {
+				delay = hoverOpenDelay
 			}
-		case state.OpenID != "":
-			state.hoverCandidateID = ""
-			state.hoverSince = time.Time{}
-			if cardHovered {
-				state.closeSince = time.Time{}
-			} else {
-				if state.closeSince.IsZero() {
-					state.closeSince = now
-				}
-				if wait := state.closeSince.Add(hoverCloseDelay).Sub(now); wait > 0 {
-					c.After(wait)
-				} else {
-					commitOpen("", false, false)
-					state.warmUntil = now.Add(hoverWarmWindow)
-					if !reduced {
-						local.exitUntil = now.Add(popoverExitDuration)
-					}
-					c.Invalidate()
-				}
-			}
-		default:
-			state.hoverCandidateID = ""
-			state.hoverSince = time.Time{}
-			state.closeSince = time.Time{}
+			state.hoverCandidateID = hoveredPoolID
+			state.hoverDeadline = now.Add(delay)
 		}
+		if wait := state.hoverDeadline.Sub(now); wait > 0 {
+			c.After(wait)
+		} else {
+			commitOpen(hoveredPoolID, state.Pinned)
+			c.Invalidate()
+		}
+	} else {
+		state.hoverCandidateID = ""
+		state.hoverDeadline = time.Time{}
+	}
+
+	// Keep the same card live while crossing the gap. Programmatic opens
+	// remain pinned until a user switches pools or dismisses them.
+	autoClose := state.OpenID != "" && (state.browsing || !state.Pinned)
+	if autoClose && !pointerOnRail && !pointerOnCard && !cardFocused && !openAnchor.FocusVisible() {
+		if state.closeDeadline.IsZero() {
+			state.closeDeadline = now.Add(hoverCloseDelay)
+		}
+		if wait := state.closeDeadline.Sub(now); wait > 0 {
+			c.After(wait)
+		} else {
+			dismissPopover()
+		}
+	} else {
+		state.closeDeadline = time.Time{}
 	}
 
 	return root
