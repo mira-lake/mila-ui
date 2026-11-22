@@ -200,10 +200,6 @@ type ToolCallOptions struct {
 	IconColor, StatusColor             ui.Color
 	Busy, Attention, Failed, Succeeded bool
 	HideStatusText                     bool
-	// ActivityIndicator selects the running spinner appearance in the 16-DIP
-	// status slot (spinner.Arc default, or spinner.DotMatrix). Retry and
-	// compaction rows retain their dedicated semantics.
-	ActivityIndicator spinner.Variant
 	// ActivityMarkerOnly suppresses the ordinary animated outline around a
 	// running call. The status spinner still identifies the active row.
 	ActivityMarkerOnly bool
@@ -525,17 +521,13 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 	success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
 	showStatusPill := !success && !o.HideStatusText && o.Status != ""
 	busyInk := tok.Status.Info.Mark
-	busyVariant := o.ActivityIndicator
 	if retry {
 		busyInk = tok.Text.Muted
-		busyVariant = spinner.Arc
-	} else if o.CompactionField {
-		busyVariant = spinner.Arc
 	}
 	instantMotion := c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !box.InView()
 	statusHandoff := ui.Local(box, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
 	wasBusy := statusHandoff.wasBusy
-	handoffActive, handoffProgress := statusHandoff.step(c, box, o.Busy, success, o.ResultMark != nil, instantMotion, busyVariant, busyInk)
+	handoffActive, handoffProgress := statusHandoff.step(c, box, o.Busy, success, o.ResultMark != nil, instantMotion, busyInk)
 
 	expandTrack := ui.Local(box, "tool-call-summary-expand", func() toolCallSummaryExpandState { return toolCallSummaryExpandState{} })
 	completing := wasBusy && !o.Busy
@@ -733,7 +725,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		ui.Box(c.Key("status-slot")).Size(16, 16).IgnoreInput(splitLayer).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
 			switch {
 			case o.Busy:
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Variant: busyVariant, Color: busyInk}).AccessHidden(true)
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: busyInk}).AccessHidden(true)
 			case handoffActive:
 				renderToolCallStatusHandoff(c, statusHandoff, handoffProgress, tok, renderSettledMark)
 			default:

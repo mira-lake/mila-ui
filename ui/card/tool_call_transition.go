@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,10 +21,8 @@ type toolCallStatusHandoff struct {
 	wasBusy     bool
 	active      bool
 	withCheck   bool
-	fromVariant spinner.Variant
 	fromInk     ui.Color
 	frozenAt    time.Time
-	busyVariant spinner.Variant
 	busyInk     ui.Color
 }
 
@@ -64,18 +61,16 @@ func easeOutCubic(t float32) float32 {
 	return 1 - u*u*u
 }
 
-func (st *toolCallStatusHandoff) step(c *ui.Context, owner ui.Element, busy, success, hasResultMark, instant bool, variant spinner.Variant, busyInk ui.Color) (active bool, progress float32) {
+func (st *toolCallStatusHandoff) step(c *ui.Context, owner ui.Element, busy, success, hasResultMark, instant bool, busyInk ui.Color) (active bool, progress float32) {
 	if !st.initialized {
 		st.initialized = true
 		st.wasBusy = busy
-		st.busyVariant = variant
 		st.busyInk = busyInk
 		owner.Jump("status-handoff", 1)
 		return false, 1
 	}
 	if busy {
 		st.wasBusy = true
-		st.busyVariant = variant
 		st.busyInk = busyInk
 		st.active = false
 		owner.Jump("status-handoff", 1)
@@ -91,7 +86,6 @@ func (st *toolCallStatusHandoff) step(c *ui.Context, owner ui.Element, busy, suc
 		st.wasBusy = false
 		st.active = true
 		st.withCheck = success && !hasResultMark
-		st.fromVariant = st.busyVariant
 		st.fromInk = st.busyInk
 		st.frozenAt = c.Now()
 		owner.Jump("status-handoff", 0)
@@ -223,7 +217,7 @@ func renderToolCallStatusHandoff(c *ui.Context, st *toolCallStatusHandoff, progr
 				ui.Box(c.Key("handoff-busy")).Absolute().Top(0).Start(0).Size(16, 16).Center().
 					Opacity(outAlpha).Scale(outScale, outScale).AccessHidden(true).
 					Draw(func(p *ui.Painter, r ui.Rect) {
-						paintFrozenBusyIndicator(p, r, st.fromVariant, st.fromInk, tok.Border.Hairline, st.frozenAt)
+						paintFrozenArcIndicator(p, r, st.fromInk, tok.Border.Hairline, st.frozenAt)
 					})
 			}
 			inScale := .72 + .28*u
@@ -262,7 +256,7 @@ func renderToolCallStatusHandoff(c *ui.Context, st *toolCallStatusHandoff, progr
 		ui.Box(c.Key("handoff-busy")).Absolute().Top(0).Start(0).Size(16, 16).Center().
 			Opacity(outAlpha).Scale(outScale, outScale).AccessHidden(true).
 			Draw(func(p *ui.Painter, r ui.Rect) {
-				paintFrozenBusyIndicator(p, r, st.fromVariant, st.fromInk, tok.Border.Hairline, st.frozenAt)
+				paintFrozenArcIndicator(p, r, st.fromInk, tok.Border.Hairline, st.frozenAt)
 			})
 	}
 	inT := easeOutCubic(progress)
@@ -271,33 +265,11 @@ func renderToolCallStatusHandoff(c *ui.Context, st *toolCallStatusHandoff, progr
 		Opacity(inT).Scale(inScale, inScale).AccessHidden(true).Children(renderSettled)
 }
 
-// paintFrozenBusyIndicator renders a snapshot of the outgoing running indicator
-// at the exact timestamp execution ended, without scheduling any paint frames.
-func paintFrozenBusyIndicator(p *ui.Painter, r ui.Rect, variant spinner.Variant, ink, track ui.Color, at time.Time) {
+// paintFrozenArcIndicator renders a snapshot of the outgoing running arc at the
+// exact timestamp execution ended, without scheduling any paint frames.
+func paintFrozenArcIndicator(p *ui.Painter, r ui.Rect, ink, track ui.Color, at time.Time) {
 	diameter := min(r.W, r.H)
 	if diameter <= 0 {
-		return
-	}
-	if variant == spinner.DotMatrix {
-		const period = 1100 * time.Millisecond
-		phase := float64(at.UnixNano()%int64(period)) / float64(period)
-		grid := diameter * .75
-		dot := grid * .235
-		gap := (grid - 3*dot) / 2
-		pitch := dot + gap
-		startX := r.X + (r.W-grid)/2
-		startY := r.Y + (r.H-grid)/2
-		radius := dot / 2
-		for row := range 3 {
-			for col := range 3 {
-				local := phase - float64(row+col)/5.0
-				local -= math.Floor(local)
-				wave := 0.5 * (1 + math.Cos(2*math.Pi*local))
-				pulse := float32(wave * wave * (3 - 2*wave))
-				alpha := float32(.22) + .78*pulse
-				p.Fill(ui.Rect{X: startX + float32(col)*pitch, Y: startY + float32(row)*pitch, W: dot, H: dot}, ink.Alpha(alpha), radius)
-			}
-		}
 		return
 	}
 	const period = 1200 * time.Millisecond
