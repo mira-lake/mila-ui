@@ -89,6 +89,17 @@ func TestComposerConversationSeededHistoryAndMotion(t *testing.T) {
 			if last := originalSizeBounds(t, tt, latest); last.H <= 0 || d.transcriptScroll.Y != d.transcriptScroll.MaxY {
 				t.Fatalf("return to latest did not reveal the seeded reply: %+v", last)
 			}
+			clickOriginalSize(t, tt, "Expand composer")
+			tt.Advance(3 * (time.Second / 60))
+			reversing := originalSizeBounds(t, tt, conversationDraftLabel)
+			clickOriginalSize(t, tt, "Collapse composer")
+			if got := originalSizeBounds(t, tt, conversationDraftLabel); got != reversing {
+				t.Fatalf("reversing the transition jumped from %+v to %+v", reversing, got)
+			}
+			tt.Advance(theme.DurationFast + time.Second/60)
+			if got := originalSizeBounds(t, tt, conversationDraftLabel); got != compact || !tt.Focused(conversationDraftLabel) {
+				t.Fatalf("reversing the transition lost the compact geometry or focus: %+v", got)
+			}
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			clickOriginalSize(t, tt, "Expand composer")
 			if got := originalSizeBounds(t, tt, conversationDraftLabel); got != expanded {
@@ -96,6 +107,34 @@ func TestComposerConversationSeededHistoryAndMotion(t *testing.T) {
 			}
 			t.Logf("editor heights %v → %v → %v DIP, collapse midway %v DIP", compact.H, middle.H, expanded.H, shrinking.H)
 		})
+	}
+}
+
+func TestComposerConversationShortWindowLongDraftMotion(t *testing.T) {
+	_, tt := openComposerConversation(t, 390, 360, theme.AppearanceDark)
+	clickOriginalSize(t, tt, conversationDraftLabel)
+	tt.Type(strings.Repeat("Long draft line\n", 50) + "Last line")
+	height := func() float32 { return originalSizeBounds(t, tt, conversationDraftLabel).H }
+	compact := height()
+	sample := func(label string) map[float32]bool {
+		clickOriginalSize(t, tt, label)
+		frames := make(map[float32]bool)
+		for elapsed := time.Duration(0); elapsed <= theme.DurationFast; elapsed += time.Second / 60 {
+			tt.Advance(time.Second / 60)
+			frames[height()] = true
+		}
+		tt.Advance(time.Second / 60)
+		return frames
+	}
+	expanding := sample("Expand composer")
+	expanded := height()
+	shrinking := sample("Collapse composer")
+	for _, frames := range []map[float32]bool{expanding, shrinking} {
+		delete(frames, compact)
+		delete(frames, expanded)
+		if len(frames) < 2 {
+			t.Fatalf("transition between %v and %v DIP had only these intermediate heights: %v", compact, expanded, frames)
+		}
 	}
 }
 
@@ -152,12 +191,22 @@ func TestComposerConversationExpandedDraft(t *testing.T) {
 				t.Fatalf("expanded preedit lost composition, text or focus: composing=%t, draft changed=%t, Plan=%t",
 					d.composing, state.Text != draft+" continued", state.PlanMode)
 			}
+			toggleConversationComposer(t, tt, "Collapse composer")
+			if !d.composing || !tt.Focused(field) || state.Text != draft+" continued" {
+				t.Fatal("collapsing the draft interrupted active preedit")
+			}
+			toggleConversationComposer(t, tt, "Expand composer")
 			tt.Type("你好")
 			if !strings.HasSuffix(state.Text, " continued你好") || d.composing {
 				t.Fatal("native text commit did not reach the expanded draft")
 			}
 			tt.Key(ui.Shift, ui.KeyLeft)
 			toggleConversationComposer(t, tt, "Collapse composer")
+			caret, active = tt.TextCaret()
+			collapsed := originalSizeBounds(t, tt, field)
+			if !active || caret.H >= collapsed.H || !collapsed.Contains(caret.X, caret.Y+caret.H/2) {
+				t.Fatalf("collapse hid the caret before any new input: caret %+v, editor %+v", caret, collapsed)
+			}
 			tt.SetClipboard("")
 			tt.Command("copy")
 			if tt.Clipboard() != "好" || !tt.Focused(field) {

@@ -18,9 +18,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Use a gentler midpoint so the compact floor and short-window cap leave
+// more of the transition visible.
+var composerExpansionEase = ui.CubicBezier(1.0/3, 0, 2.0/3, 1)
+
 type composerLayoutState struct {
 	narrow    bool
 	narrowSet bool
+	extent    float32
 }
 
 type localComposer struct {
@@ -281,9 +286,11 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					region.Jump("composer-expansion", target)
 				default:
 					extent = region.AnimateTo("composer-expansion", target, ui.Animation{
-						Duration: theme.DurationFast, Ease: ui.EaseInOut,
+						Duration: theme.DurationFast, Ease: composerExpansionEase,
 					})
 				}
+				shrinking := extent < layout.extent
+				layout.extent = extent
 				if extent == 1 {
 					region.Height(expandedHeight)
 				}
@@ -336,6 +343,10 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							editor.SetTextSelection(start, end)
 							selStart, selEnd = min(start, end), max(start, end)
 							state.hasPendingSel = false
+						} else if shrinking && editor.Focused() {
+							// Ask MyGo to reveal the caret in the shrinking viewport.
+							// Preserve the selection direction as well as its endpoints.
+							editor.SetTextSelection(editor.TextAnchorCaret())
 						}
 
 						if ranges := buildHighlightRanges(state.Text, state.refs, o.Completion.Items, state.selectedCommand, palette); len(ranges) > 0 {
