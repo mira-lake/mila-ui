@@ -29,10 +29,11 @@ type DrawerOptions struct {
 	Appearance         *theme.Appearance
 }
 
-// Drawer builds a full-height panel with a fixed title/close control, independently
-// scrolling body and optional fixed wrapping actions. Call every build, including
-// when closed, and give each instance a stable key before construction and its own
-// stable open field. Keep open, draft and scroll on the host model. Callbacks
+// Drawer builds a full-height panel with a title and close control, a scrolling
+// body and optional wrapping actions. Oversized headers and action rows scroll
+// independently. Call every build, including when closed, and give each instance
+// a stable key before construction and its own stable open field. Keep open,
+// draft and scroll on the host model. Callbacks
 // build synchronously, including during exit; never retain Elements or Context.
 // Closing only changes *open.
 //
@@ -109,27 +110,25 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 	closeWidth := min(width, closeHeight)
 	room := (width - closeWidth) / 4
 	gutter := min(20, room)
-	headerHeight := max(h*.4, min(h, closeHeight+1))
+	headerHeight, footerHeight, bodyRoom := modalHeightBudget(h, closeHeight+1, body != nil, actions != nil)
 	headerPad := max(0, (headerHeight-closeHeight-1)/2)
-	footerHeight := float32(0)
-	if actions != nil {
-		footerHeight = min(h/2, h-headerHeight)
-	}
-	bodyRoom := h - headerHeight - footerHeight
 	return panel.Children(func() {
-		ui.Row(c).Shrink(0).MaxHeight(headerHeight).Clip().
-			Padding(min(18, headerPad), gutter, min(14, headerPad), gutter).Gap(min(12, room)).AlignItems(ui.Start).
+		c.Key("drawer-header")
+		ui.Scroll(c).Shrink(0).MaxHeight(headerHeight).
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Base).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, o.Title).FontSize(theme.FontSection).FontWeight(600).MaxHeight(max(28, h*.2)).Clip()
-				if o.Description != "" {
-					ui.Text(c, o.Description).FontSize(theme.FontBody).TextColor(tok.Text.Muted).MaxHeight(h * .15).Clip()
-				}
+			ui.Row(c).Padding(min(18, headerPad), gutter, min(14, headerPad), gutter).
+				Gap(min(12, room)).AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+					ui.Text(c, o.Title).FontSize(theme.FontSection).FontWeight(600)
+					if o.Description != "" {
+						ui.Text(c, o.Description).FontSize(theme.FontBody).TextColor(tok.Text.Muted)
+					}
+				})
+				c.Key("drawer-close")
+				button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
+					Width(closeWidth).Label(i18n.Text(c, "drawerClose", nil)).
+					Children(func() { ui.Icon(c, panelClose).Size(16, 16) }).OnClick(func() { *open = false })
 			})
-			c.Key("drawer-close")
-			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-				Width(closeWidth).Label(i18n.Text(c, "drawerClose", nil)).
-				Children(func() { ui.Icon(c, panelClose).Size(16, 16) }).OnClick(func() { *open = false })
 		})
 		c.Key("drawer-body")
 		ui.Scroll(c).TrackScroll(scroll).Grow(1).MinHeight(0).

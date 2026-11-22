@@ -18,7 +18,8 @@ type DialogOptions struct {
 }
 
 // Dialog presents a content-sized modal with a scrolling body and a stationary,
-// wrapping action row. Body and actions may be nil. Key before calling.
+// wrapping action row. Oversized headers and action rows scroll independently.
+// Body and actions may be nil. Key before calling.
 // Keep open, draft and scroll on the original window model. Callbacks build
 // synchronously and must not retain elements. Give the intended initial control
 // AutoFocus.
@@ -106,15 +107,15 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	}
 	gutter = min(gutter, innerWidth/2)
 	headerGutter := gutter
-	headerHeight := innerHeight * .4
 	free := innerWidth
-	closeWidth := float32(0)
+	var closeWidth, closeHeight float32
 	if !alert {
 		closeWidth = min(closeSize, innerWidth)
+		closeHeight = closeSize
 		free -= closeWidth
 		headerGutter = min(gutter, free/4)
-		headerHeight = max(headerHeight, min(closeSize, innerHeight))
 	}
+	headerHeight, footerHeight, _ := modalHeightBudget(innerHeight, closeHeight, body != nil, actions != nil)
 	free -= 2 * headerGutter
 	headerGap := min(14, free/2)
 	showIcon := o.Icon != nil && free >= 36+2*headerGap
@@ -189,11 +190,12 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 		}
 		if actions != nil {
 			c.Key("dialog-actions")
-			footer := ui.Scroll(c).Shrink(0).MaxHeight(min(height/2, max(0, innerHeight-headerHeight))).
+			footer := ui.Scroll(c).Shrink(0).MaxHeight(footerHeight).
 				BorderWidth(1, 0, 0, 0).BorderColor(sepColor).Background(tok.Surface.Subtle)
 			footer.Children(func() {
+				footerPad := min(13, max(0, (footerHeight-button.Small.Height()-1)/2))
 				ui.Row(c).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(8).
-					Padding(13, gutter).Children(actions)
+					Padding(footerPad, gutter).Children(actions)
 			})
 		}
 	})

@@ -200,6 +200,10 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 	layout := resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH, anchorRect, o.Placement, rtl)
 
 	tok := panelTokens(c, o.Appearance)
+	scrim := tok.Surface.Scrim
+	if layout.hasAnchor {
+		scrim = tok.Surface.ScrimSubtle
+	}
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	divider := tok.Border.Hairline
 	if tok.Mode == theme.AppearanceBlack || highContrast {
@@ -231,7 +235,7 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 			}
 		}
 
-		styleBackdrop(back, tok.Surface.Scrim, o.Backdrop)
+		styleBackdrop(back, scrim, o.Backdrop)
 		if !state.open {
 			back.IgnoreInput(true).AccessHidden(true)
 		}

@@ -1081,6 +1081,59 @@ func TestOLEDTextPanelPreservesBlackCanvasAndEditor(t *testing.T) {
 	}
 }
 
+func TestAnchoredPanelKeepsTriggerLegibleThroughBackdrop(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensForAppearance(app)
+			anchorFill := tok.Text.Primary
+			for _, tc := range []struct {
+				name     string
+				backdrop floatingpanel.BackdropStyle
+			}{
+				{"Scrim", floatingpanel.BackdropScrim},
+				{"Blur", floatingpanel.BackdropBlur},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					var state floatingpanel.State
+					var anchor ui.Handle
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(app.Theme)
+						ui.Box(c).Fill().Background(tok.Surface.Canvas)
+						ui.Box(c).Absolute().Left(24).Top(24).Size(80, 40).Background(anchorFill).Bind(&anchor)
+						floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
+							Title: "Rename", Backdrop: tc.backdrop, ReduceMotion: true, Appearance: app,
+						}, func() { ui.Text(c, "Name") }, nil)
+					}, 520, 340)
+					for _, tc := range []struct {
+						name   string
+						anchor *ui.Handle
+						scrim  ui.Color
+					}{
+						{"Anchored", &anchor, tok.Surface.ScrimSubtle},
+						{"Centered", nil, tok.Surface.Scrim},
+					} {
+						t.Run(tc.name, func(t *testing.T) {
+							state.Open(tc.anchor)
+							tt.Frame()
+							if _, ok := tt.AccessByRole(ui.RoleDialog, "Rename"); !ok {
+								t.Fatal("missing floating panel")
+							}
+							composited := tc.scrim.Over(anchorFill)
+							want := color.RGBA{R: composited.R, G: composited.G, B: composited.B, A: composited.A}
+							if got := tt.Image().RGBAAt(64, 44); got != want {
+								t.Fatalf("trigger under backdrop = %v, want %v", got, want)
+							}
+							state.Close()
+							tt.Frame()
+						})
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) {
 	// Light High Contrast preserves the full border token.
 	hc := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true})

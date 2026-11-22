@@ -16,10 +16,12 @@ import (
 )
 
 // Popover renders a compact ghost trigger button with live status and count
-// indicators plus an upward anchored floating task list. When HideWhenEmpty is
-// true and Tasks is empty, Popover collapses Open and emits no element. Escape,
-// outside clicks, and the close button dismiss the popup; Escape and explicit
-// close return focus to the trigger. Closed popovers build no task rows.
+// indicators plus a floating task list that prefers opening above the trigger
+// and uses the space below when it has more room in a short window. When
+// HideWhenEmpty is true and Tasks is empty, Popover collapses Open and emits
+// no element. Escape, outside clicks, and the close button dismiss the popup;
+// Escape and explicit close return focus to the trigger. Closed popovers
+// build no task rows.
 func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 	if state == nil {
 		return ui.Element{}
@@ -79,15 +81,31 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 
 	w, h := c.Size()
 	bounds := trigger.Bounds()
-	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
-	panelWidth := min(float32(368), max(float32(1), w-24))
+	const gap, edge, maxHeight float32 = 6, 12, 440
+	above := bounds.Y - edge - gap
+	below := h - bounds.Y - bounds.H - edge - gap
+	room, marginTop, marginBottom := above, float32(0), gap
+	at, self := ui.AnchorTopEnd, ui.AnchorBottomEnd
+	if above < maxHeight && below > above {
+		room, marginTop, marginBottom = below, gap, 0
+		at, self = ui.AnchorBottomEnd, ui.AnchorTopEnd
+	}
+	panelWidth := min(float32(368), max(float32(1), w-2*edge))
 	tasks := orderedTasks(opts.Tasks)
 
 	panel := ui.PopoverBase(c.Key(overlay.AnchorKey(trigger.ID())), trigger, &state.Open, func(panel ui.Element) {
-		panel.Column().Width(panelWidth).MaxHeight(max(1, min(440, room))).MinWidth(0).
-			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
-			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
+		panel.Column().Width(panelWidth).MaxHeight(max(1, min(maxHeight, room))).MinWidth(0).
+			Padding(0).Gap(0).Radius(theme.RadiusPanel).Clip().AttachEdgeMargin(edge).Margin(marginTop, 0, marginBottom, 0).
+			AttachTo(trigger, at, self).Label(title)
 		surface.StyleFloating(c, panel, []*theme.Appearance{opts.Appearance}).Border(1, tok.Border.Floating)
+		services := c.Services()
+		panel.Draw(func(_ *ui.Painter, _ ui.Rect) {
+			// Rebudget when native layout moves the trigger after this build.
+			r := state.trigger.Bounds(c)
+			if r.Y != bounds.Y || r.H != bounds.H {
+				services.Invalidate()
+			}
+		})
 
 		// Popover header
 		ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
@@ -120,7 +138,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		})
 
 		// Scrollable task list
-		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(max(1, min(320, room-96))).
+		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(320).Shrink(1).
 			TrackScroll(&state.scroll).Scrollbars(true).Children(func() {
 			renderTaskList(c, opts, tasks, title, tok).Padding(6, 8, 8, 8)
 		})

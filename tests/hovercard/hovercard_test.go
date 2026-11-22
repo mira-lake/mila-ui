@@ -1013,6 +1013,74 @@ func TestTinyViewportsObeyTwelveDIPEdgeMargins(t *testing.T) {
 	}
 }
 
+func TestNarrowHoverCardKeepsNativeGapAndLogicalPlacement(t *testing.T) {
+	const w, h = 220, 148
+	for _, tc := range []struct {
+		name      string
+		direction ui.Direction
+		x         float32
+		y         float32
+		width     float32
+		side      string
+	}{
+		{"LTR end", ui.LeftToRight, 24, 30, 90, "right"},
+		{"LTR flips end", ui.LeftToRight, 152, 30, 90, "left"},
+		{"RTL end", ui.RightToLeft, 152, 30, 90, "left"},
+		{"RTL flips end", ui.RightToLeft, 24, 30, 90, "right"},
+		{"RTL falls back above", ui.RightToLeft, 90, 100, 150, "above"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y := tc.y
+			tt := ui.NewTester(func(c *ui.Context) {
+				anchor := ui.Button(c, "Ref").Absolute().Left(tc.x).Top(y).Size(44, 24)
+				hovercard.HoverCard(c, anchor, hovercard.Options{
+					Label: "Preview", Placement: hovercard.EndStart, Width: tc.width, ReduceMotion: true,
+				}, func() {
+					ui.Text(c, "First preview line")
+					ui.Box(c).Height(300)
+				})
+			}, w, h)
+			tt.SetDirection(tc.direction)
+			tt.Key(0, ui.KeyTab)
+			if tc.side == "above" {
+				// Reflow the trigger while the card is open. Placement and
+				// sizing must use the same current-frame bounds.
+				y -= 10
+				tt.Frame()
+			}
+			tip, ok := tt.AccessByRole(ui.RoleTooltip, "Preview")
+			anchor, anchorOK := tt.AccessByRole(ui.RoleButton, "Ref")
+			if !ok || !anchorOK {
+				t.Fatal("missing preview or trigger")
+			}
+			a := anchor.Bounds
+			r := tip.Bounds
+			if r.X < 12 || r.X+r.W > w-12 || r.Y < 12 || r.Y+r.H > h-12 || r.H <= 0 || r.W != tc.width {
+				t.Fatalf("preview outside the available window: %+v", r)
+			}
+			const gap = 6
+			onSide := false
+			switch tc.side {
+			case "left":
+				onSide = r.X+r.W == a.X-gap
+			case "right":
+				onSide = r.X == a.X+a.W+gap
+			case "above":
+				onSide = r.Y+r.H == a.Y-gap
+			}
+			if !onSide {
+				t.Fatalf("expected preview %s of trigger with a %d DIP gap: preview=%+v trigger=%+v", tc.side, gap, r, a)
+			}
+			before, beforeOK := tt.Find("First preview line")
+			tt.Scroll(r.X+r.W/2, r.Y+r.H/2, 0, 100)
+			after, afterOK := tt.Find("First preview line")
+			if !beforeOK || !afterOK || after.Y >= before.Y {
+				t.Fatalf("overflowing preview did not scroll: before=%+v after=%+v", before, after)
+			}
+		})
+	}
+}
+
 func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T) {
 	clicks := 0
 	var scope hovercard.Scope

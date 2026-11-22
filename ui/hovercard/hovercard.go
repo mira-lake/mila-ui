@@ -47,7 +47,7 @@ type Options struct {
 	Scope *Scope
 	// Placement selects the preferred side and alignment relative to the trigger.
 	Placement Placement
-	// Width sets the preferred card width in DIPs (default 320, clamped to viewport - 24).
+	// Width sets the preferred card width in DIPs (default 320), clamped to available space.
 	Width float32
 	// MaxHeight bounds vertical card height before internal scrolling engages (default 340).
 	MaxHeight float32
@@ -458,71 +458,75 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 	placement := o.Placement
 	_, _, _, _, sidePlaced := placementSpec(placement)
-
 	cardW := o.Width
 	if cardW <= 0 {
 		cardW = 320
 	}
-	if winW > 0 {
-		availW := max(float32(1), winW-24)
-		if sidePlaced && bounds.W > 0 {
-			sideRoom := max(bounds.X, winW-bounds.X-bounds.W) - gap - 12
-			if sideRoom < 180 {
-				// Fall back to vertical placement when narrow viewports leave insufficient room beside the trigger.
-				placement = BottomStart
-				sidePlaced = false
-			} else {
-				cardW = min(cardW, sideRoom)
-			}
-		}
-		cardW = min(cardW, availW)
-	}
-
+	edge := min(12, max(0, (min(winW, winH)-4)/2))
+	sideMinimum := min(180, cardW)
+	cardW = min(cardW, max(1, winW-2*edge))
 	maxH := o.MaxHeight
 	if maxH <= 0 {
 		maxH = 340
 	}
-	panelMaxH := maxH
-	if winH > 0 {
-		availH := max(float32(1), winH-24)
-		if !sidePlaced && bounds.H > 0 {
-			vertRoom := max(bounds.Y, winH-bounds.Y-bounds.H) - gap - 12
-			if vertRoom > 0 {
-				availH = min(availH, vertRoom)
-			} else if winW > 0 && bounds.W > 0 {
-				sideRoom := max(bounds.X, winW-bounds.X-bounds.W) - gap - 12
-				if sideRoom > 0 {
-					placement = EndStart
-					cardW = min(cardW, sideRoom)
-				}
+	// Choose the axis and width. Native attachment resolves the actual side
+	// and alignment, including the trigger's reading direction.
+	overlap := false
+	if bounds.W > 0 && bounds.H > 0 {
+		vertRoom := max(bounds.Y, winH-bounds.Y-bounds.H) - gap - edge
+		sideRoom := max(bounds.X, winW-bounds.X-bounds.W) - gap - edge
+		switch {
+		case sidePlaced && sideRoom >= sideMinimum:
+			cardW = min(cardW, sideRoom)
+		case vertRoom > 0:
+			if sidePlaced {
+				placement = BottomStart
 			}
+		case sideRoom > 0:
+			if !sidePlaced {
+				placement = EndStart
+			}
+			cardW = min(cardW, sideRoom)
+		default:
+			overlap = true
 		}
-		panelMaxH = min(panelMaxH, availH)
 	}
 	at, self, dx, dy, _ := placementSpec(placement)
-	scrollMaxH := max(float32(0), panelMaxH-2)
+	if overlap {
+		// With no space beside the trigger on either axis, let native
+		// attachment slide into the viewport along both axes.
+		at, self, dx, dy = ui.AnchorTopStart, ui.AnchorTopStart, 0, 0
+	}
 	padX := min(float32(16), max(float32(0), (cardW-2)/4))
-	padY := min(float32(16), max(float32(0), scrollMaxH/4))
+	padY := min(float32(16), max(float32(0), (min(maxH, winH-2*edge)-2)/4))
 
 	previewLayer(c, st, func() {
-		panel = ui.Column(c).
+		// A directly attached Scroll lets MyGo measure, constrain and place
+		// the preview against the same current-frame anchor geometry.
+		panel = ui.Scroll(c).
 			Role(ui.RoleTooltip).
 			KeepFocus().
 			Cursor(ui.CursorDefault).
 			Width(cardW).
-			MaxHeight(panelMaxH).
+			MaxHeight(maxH).
 			MinWidth(0).
 			MinHeight(0).
 			AttachTo(anchor, at, self).
-			AttachEdgeMargin(12).
-			AttachedOrigin()
+			AttachEdgeMargin(edge).
+			AttachedOrigin().
+			Padding(padY, padX).Gap(12).Scrollbars(true)
+		if scroll != nil {
+			panel.TrackScroll(scroll)
+		}
 		if o.Scope != nil {
 			handle := &o.Scope.panels[o.Scope.panelIndex]
 			if !c.Resolve(*handle).Valid() {
 				panel.Bind(handle)
 			}
 		}
-		applyPlacementGap(panel, placement, gap)
+		if !overlap {
+			applyPlacementGap(panel, placement, gap)
+		}
 		if o.Label != "" {
 			panel.Label(o.Label)
 		}
@@ -590,13 +594,9 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		enclosing := *parent
 		st.panelWasHovered = false
 		panel.Children(func() {
-			sc := ui.Scroll(c).MaxHeight(scrollMaxH).MinHeight(0).MinWidth(0).Padding(padY, padX).Gap(12).Scrollbars(true)
-			if scroll != nil {
-				sc.TrackScroll(scroll)
-			}
 			*parent = st
 			defer func() { *parent = enclosing }()
-			sc.Children(content)
+			content()
 		})
 
 		if panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {

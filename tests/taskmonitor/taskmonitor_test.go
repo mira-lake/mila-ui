@@ -141,6 +141,78 @@ func TestPopoverTriggerHideWhenEmptyAndToggle(t *testing.T) {
 	}
 }
 
+func TestShortPopoverUsesResolvedSideForCompactAndScrollableLists(t *testing.T) {
+	const width, height = 320, 236
+	const inset, gap = 12, 6
+	var state taskmonitor.State
+	var tasks []taskmonitor.Task
+	y := float32(126)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Absolute().Top(y).Right(16).Children(func() {
+			taskmonitor.Popover(c, &state, taskmonitor.Options{Tasks: tasks, Title: "Jobs", ReduceMotion: true})
+		})
+	}, width, height)
+	// Open before changing layout so the same popover must rebudget if its
+	// trigger moves, even when its contents already fit on the old side.
+	if err := tt.Click("Jobs"); err != nil {
+		t.Fatal(err)
+	}
+
+	checkPlacement := func(t *testing.T, below bool) ui.Rect {
+		t.Helper()
+		popup, ok := tt.AccessByRole(ui.RolePopup, "Jobs")
+		anchor, anchorOK := tt.AccessByRole(ui.RoleButton, "Jobs")
+		if !ok || !anchorOK {
+			t.Fatal("missing popup or trigger")
+		}
+		a, p := anchor.Bounds, popup.Bounds
+		if p.Y < inset || p.Y+p.H > height-inset || p.H <= 0 {
+			t.Fatalf("popup outside usable viewport: %+v", p)
+		}
+		if below && p.Y != a.Y+a.H+gap {
+			t.Fatalf("popup did not open below: popup=%+v trigger=%+v", p, a)
+		}
+		if !below && p.Y+p.H != a.Y-gap {
+			t.Fatalf("popup did not open above: popup=%+v trigger=%+v", p, a)
+		}
+		return p
+	}
+
+	for _, tc := range []struct {
+		name  string
+		y     float32
+		below bool
+	}{
+		{"Above", 126, false},
+		{"Below", 84, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y = tc.y
+			tasks = nil
+			tt.Frame()
+			checkPlacement(t, tc.below)
+
+			tasks = sampleTasks()
+			tt.Frame()
+			p := checkPlacement(t, tc.below)
+			list, ok := tt.AccessByRole(ui.RoleList, "Jobs")
+			if !ok {
+				t.Fatal("missing task list")
+			}
+			before, ok := tt.Find(tasks[1].Title)
+			if !ok || before.Y < p.Y || before.Y+before.H > p.Y+p.H {
+				t.Fatalf("first task outside the popup: %+v", before)
+			}
+			tt.Scroll(list.Bounds.X+20, before.Y+5, 0, 90)
+			after, ok := tt.Find(tasks[1].Title)
+			if !ok || after.Y >= before.Y {
+				t.Fatalf("task list did not scroll: before=%+v after=%+v", before, after)
+			}
+			checkPlacement(t, tc.below)
+		})
+	}
+}
+
 func TestPopoverStatusPriorityAndCallbacks(t *testing.T) {
 	var state taskmonitor.State
 	state.Open = true
