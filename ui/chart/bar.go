@@ -134,7 +134,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			}
 		}
 		c.Key("plot")
-		dockReadout := false
+		var dockReadout *chartReadout
 		plot := chart.Plot(c, axis, func(area ui.Element) {
 			area.Key("bar-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled).Clip()
 			reading := func(i int) string {
@@ -273,17 +273,25 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				}
 			}
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
-				dockReadout = !barFloatingReadout(c, area, band.Band(s.selected), o.Horizontal, state, g, format)
+				var targetRow *readoutRow
+				if target, ok := state.targets[s.data.Points[s.selected].ID]; ok {
+					targetRow = &readoutRow{label: barTargetLabel(c, target), value: format(target.Value), color: t.Chart.Threshold}
+				}
+				readout := newChartReadout(c, s, g, s.selected, format, targetRow)
+				if !barFloatingReadout(c, area, band.Band(s.selected), o.Horizontal, readout) {
+					dockReadout = &readout
+				}
 			}
 		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 14, 6, 4).GapX(10).GapY(8)
-		if dockReadout {
+		if dockReadout != nil {
 			width := plot.LayoutBounds().W
 			if width == 0 {
 				width, _ = c.Size()
 			}
 			c.Key("docked-bar-readout")
 			ui.Box(c).FillWidth().AlignItems(ui.Center).IgnoreInput(true).Children(func() {
-				barReadout(c, state, g, s.selected, format, min(width, chartReadoutWidth(width)))
+				panel := ui.Column(c).Width(min(dockReadout.preferredWidth, width*.97)).MaxWidthPercent(100).MinWidth(0)
+				dockReadout.render(c, panel)
 			})
 		}
 		visible, known := false, false

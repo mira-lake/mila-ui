@@ -6,9 +6,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	gridHeaderHeight = 28
+	gridRowHeight    = 42
+)
+
 // groupedGrid keeps headers and icon rows in one native virtual list. A header
 // is not an icon candidate; only visible rows and native overscan build SVGs.
-func groupedGrid(c *ui.Context, s *State, value string, width, height float32, label string, tok theme.Tokens, confirm func(string)) {
+func groupedGrid(c *ui.Context, s *State, value string, width float32, label string, tok theme.Tokens, confirm func(string)) {
 	const cell = 36
 	const gap = 6
 	columns := max(1, int((width+gap)/(cell+gap)))
@@ -30,11 +35,11 @@ func groupedGrid(c *ui.Context, s *State, value string, width, height float32, l
 		r := s.rows[i]
 		if r.header {
 			ui.Text(c, cat.categories[r.group].Label).Role(ui.RoleHeading).Level(3).
-				FillWidth().Height(28).Padding(5, 4).FontSize(12).FontWeight(600).
+				FillWidth().Height(gridHeaderHeight).Padding(5, 4).FontSize(12).FontWeight(600).
 				TextColor(tok.Text.Muted).Background(tok.Surface.Overlay)
 			return
 		}
-		ui.Row(c).FillWidth().Height(42).Gap(gap).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Height(gridRowHeight).Gap(gap).AlignItems(ui.Center).Children(func() {
 			for j := r.from; j < r.to; j++ {
 				name := cat.entries[s.results[j]].Name
 				c.Key(name)
@@ -69,7 +74,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width, height float32, l
 				ui.Box(c).Grow(1).Basis(0).MinWidth(0)
 			}
 		})
-	}).Bind(&s.grid).FillWidth().Height(height).MinHeight(0).Focusable().FocusRing(false).Label(label)
+	}).Bind(&s.grid).FillWidth().Grow(1).MinHeight(0).Focusable().FocusRing(false).Label(label)
 	if active.Valid() {
 		list.ActiveDescendant(active)
 	}

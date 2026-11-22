@@ -57,6 +57,55 @@ func TestLineChartReadoutSurface(t *testing.T) {
 	}
 }
 
+func TestLineChartReadoutFitsLocalizedSeries(t *testing.T) {
+	const reading = "123.45 ms"
+	for _, tc := range []struct {
+		name, label string
+		direction   ui.Direction
+	}{
+		{"LTR", "Durchschnittliche Verarbeitungskosten pro erfolgreichem Auftrag", ui.LeftToRight},
+		{"RTL", "متوسط تكلفة المعالجة لكل طلب ناجح خلال فترة التقرير الشهرية", ui.RightToLeft},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s chart.LineChartState
+			data := lineData()
+			data.Series[0].Label = tc.label
+			if err := s.Replace(data); err != nil {
+				t.Fatal(err)
+			}
+			var textWidth float32
+			tt := ui.NewTester(func(c *ui.Context) {
+				textWidth, _ = c.MeasureText(0, ui.Span{Text: tc.label, Size: theme.FontCaption})
+				chart.LineChart(c, &s, chart.LineChartOptions{
+					Label: "Trend", HideLegend: true, ReduceMotion: true,
+					FormatValue: func(float64) string { return reading },
+				})
+			}, 620, 320)
+			tt.SetDirection(tc.direction)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyHome)
+			label, ok := tt.Find(tc.label)
+			if !ok || label.W < textWidth-1 || label.W <= 184 {
+				t.Fatalf("readout label bounds %+v, want full width %g", label, textWidth)
+			}
+			value, ok := tt.Find(reading)
+			if !ok || value.Y != label.Y || (value.X < label.X) != (tc.direction == ui.RightToLeft) {
+				t.Fatalf("value %+v and label %+v are out of reading order", value, label)
+			}
+			tt.SetSize(150, 320)
+			plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+			if !ok || !strings.Contains(plot.Value, tc.label) {
+				t.Fatalf("narrow plot lost the selected series: %+v", plot)
+			}
+			label, ok = tt.Find(tc.label)
+			r := plot.Bounds
+			if !ok || label.W <= 0 || label.W >= textWidth || label.X < r.X+3 || label.X+label.W > r.X+r.W-3 {
+				t.Fatalf("narrow readout label %+v outside plot inset %+v", label, r)
+			}
+		})
+	}
+}
+
 func TestAreaChartConstrainedReadoutAndFocus(t *testing.T) {
 	var activated string
 	var s chart.AreaChartState

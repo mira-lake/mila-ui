@@ -309,6 +309,68 @@ func TestFullDirectoryEndAndViewport(t *testing.T) {
 	}
 }
 
+func TestShortViewportFitsWrappedUnavailableNotice(t *testing.T) {
+	const notice = "Die bisher ausgewählte Symbolvariante ist in dieser Sammlung nicht verfügbar."
+	const width, height = 210, 240
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(fmt.Sprint(direction), func(t *testing.T) {
+			var s iconpicker.State
+			value := "unavailable"
+			tt := ui.NewTester(func(c *ui.Context) {
+				iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon", Clearable: true, UnavailableText: notice})
+			}, width, height)
+			tt.SetDirection(direction)
+			click(t, tt, ui.RolePopUpButton, "Icon")
+			search, searchOK := tt.AccessByRole(ui.RoleTextField, "Search icons")
+			message, noticeOK := tt.Find(notice)
+			grid, gridOK := tt.AccessByRole(ui.RoleList, "Icon")
+			clear, clearOK := tt.AccessByRole(ui.RoleButton, "Clear icon")
+			if !searchOK || !noticeOK || !gridOK || !clearOK {
+				t.Fatalf("missing search, notice, grid or clear action: %t %t %t %t", searchOK, noticeOK, gridOK, clearOK)
+			}
+			if message.H <= 22 || message.Y < search.Bounds.Y+search.Bounds.H {
+				t.Fatalf("notice did not wrap below the search box: %+v", message)
+			}
+			if grid.Bounds.H <= 0 || grid.Bounds.Y < message.Y+message.H ||
+				clear.Offscreen || clear.Bounds.Y < grid.Bounds.Y+grid.Bounds.H || clear.Bounds.Y+clear.Bounds.H > height-11 {
+				t.Fatalf("grid %+v or clear action %+v overflows the short viewport after notice %+v", grid.Bounds, clear, message)
+			}
+			const shorterHeight = 210
+			tt.SetSize(width, shorterHeight)
+			message, noticeOK = tt.Find(notice)
+			grid, gridOK = tt.AccessByRole(ui.RoleList, "Icon")
+			clear, clearOK = tt.AccessByRole(ui.RoleButton, "Clear icon")
+			if !noticeOK || !gridOK || !clearOK || message.H <= 0 || grid.Bounds.H < 65 ||
+				grid.Bounds.Y < message.Y+message.H || clear.Bounds.Y < grid.Bounds.Y+grid.Bounds.H ||
+				clear.Offscreen || clear.Bounds.Y+clear.Bounds.H > shorterHeight-11 {
+				t.Fatalf("after resize notice %+v, grid %+v and clear action %+v exceed the available space", message, grid.Bounds, clear.Bounds)
+			}
+			before := tt.Image()
+			tt.Scroll(message.X+message.W/2, message.Y+message.H/2, 0, 100)
+			after := tt.Image()
+			// Scroll within the notice and verify that text changes away from the scrollbar.
+			scrolled := false
+			for y := int(message.Y); y < int(message.Y+message.H); y++ {
+				for x := int(message.X) + 12; x < int(message.X+message.W)-12; x++ {
+					scrolled = scrolled || before.RGBAAt(x, y) != after.RGBAAt(x, y)
+				}
+			}
+			if !scrolled {
+				t.Fatal("the rest of the wrapped notice could not be scrolled into view")
+			}
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyEnd)
+			if last, ok := tt.AccessByRole(ui.RoleButton, "waves-vertical"); !ok || last.Offscreen {
+				t.Fatal("End did not reveal the last icon")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if value != "waves-vertical" {
+				t.Fatalf("End and Enter selected %q", value)
+			}
+		})
+	}
+}
+
 func TestInlineGroupsNavigationAndSearch(t *testing.T) {
 	cat, err := iconpicker.NewCatalog([]iconpicker.Entry{
 		{Name: "folder", Categories: []string{"files", "favorites"}},

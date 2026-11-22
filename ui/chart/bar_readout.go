@@ -3,10 +3,9 @@ package chart
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func barFloatingReadout(c *ui.Context, area ui.Element, band chart.Span, horizontal bool, state *BarChartState, g *areaChartGeometry, format func(float64) string) bool {
+func barFloatingReadout(c *ui.Context, area ui.Element, band chart.Span, horizontal bool, readout chartReadout) bool {
 	const minWidth = float32(120)
 	plot := area.LayoutBounds()
 	winW, winH := c.Size()
@@ -22,7 +21,7 @@ func barFloatingReadout(c *ui.Context, area ui.Element, band chart.Span, horizon
 	if plot == (ui.Rect{}) {
 		plotW = winW
 	}
-	width := chartReadoutWidth(plotW)
+	width := min(readout.preferredWidth, plotW*.97)
 	x, y, hAlign, vAlign := float32(.98), float32(.96), ui.End, ui.Start
 	if horizontal {
 		width = min(width, plotW*.96)
@@ -45,16 +44,7 @@ func barFloatingReadout(c *ui.Context, area ui.Element, band chart.Span, horizon
 	}
 	c.Key("shared-readout")
 	chart.Anchor(c, x, y, hAlign, vAlign, func() {
-		barReadout(c, state, g, state.trend.selected, format, width)
+		readout.render(c, ui.Column(c).Width(width))
 	}).IgnoreInput(true).ZIndex(2)
 	return true
-}
-
-func barReadout(c *ui.Context, state *BarChartState, g *areaChartGeometry, index int, format func(float64) string, width float32) {
-	s := &state.trend
-	chartReadout(c, s, g, index, format, width, func() {
-		if target, ok := state.targets[s.data.Points[index].ID]; ok {
-			chartReadoutRow(c, theme.TokensFor(c.Theme()).Chart.Threshold, barTargetLabel(c, target), format(target.Value), true, false)
-		}
-	})
 }

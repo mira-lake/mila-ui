@@ -2,10 +2,11 @@ package meter
 
 import (
 	"fmt"
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 )
 
 // UsageSegment is a non-overlapping part in the same unit as Used and Limit.
@@ -38,11 +39,21 @@ type UsageMeterOptions struct {
 
 var defaultUsageAccent = theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Accent
 
-// UsageColor returns the categorical palette shared by tracks and legends.
-// Colors come from the Light appearance. A transparent segment color uses
-// the current appearance when rendered by a meter.
+// UsageColor returns a categorical slot from the Light appearance.
+// Use UsageColorFor to resolve the same slot for the current theme.
 func UsageColor(index int) ui.Color {
 	return usageColor(defaultUsageAccent, index)
+}
+
+// UsageColorFor returns the categorical slot shared by usage tracks and legends
+// for t. Resolve a stable index with c.Theme() while building the view so the
+// slot follows appearance changes. Like UsageColor, negative indices use the
+// first slot and indices beyond the palette wrap. A nil theme uses Light.
+func UsageColorFor(t *ui.Theme, index int) ui.Color {
+	if t == nil {
+		return UsageColor(index)
+	}
+	return usageColor(theme.TokensFor(t).Accent, index)
 }
 
 func usageColor(accent theme.AccentTokens, index int) ui.Color {

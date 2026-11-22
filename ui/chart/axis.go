@@ -111,62 +111,93 @@ func chartReadoutDivider(c *ui.Context) {
 	ui.Box(c).FillWidth().Height(1).Background(t.Border.Hairline)
 }
 
-func chartReadoutRow(c *ui.Context, color ui.Color, label, value string, showDot, boldLabel bool) {
-	t := theme.TokensFor(c.Theme())
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(8).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Grow(1).MinWidth(0).MaxWidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
-			if showDot {
-				ui.Box(c).Width(7).Height(7).Radius(3.5).Background(color)
+const (
+	readoutPaddingX  = 12
+	readoutRowGap    = 8
+	readoutDotSize   = 7
+	readoutTitleSize = 11.5
+)
+
+type readoutRow struct {
+	label, value string
+	color        ui.Color
+	total        bool
+}
+
+func (row readoutRow) render(c *ui.Context, t theme.Tokens) {
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(readoutRowGap).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).MaxWidthPercent(100).Gap(readoutRowGap).AlignItems(ui.Center).Children(func() {
+			if !row.total {
+				ui.Box(c).Size(readoutDotSize, readoutDotSize).Shrink(0).Radius(readoutDotSize / 2.0).Background(row.color)
 			}
-			lbl := ui.Text(c, label).FontSize(theme.FontCaption).SingleLine().MinWidth(0)
-			if boldLabel {
+			lbl := ui.Text(c, row.label).FontSize(theme.FontCaption).SingleLine().MinWidth(0)
+			if row.total {
 				lbl.FontWeight(600).TextColor(t.Text.Primary)
 			} else {
 				lbl.TextColor(t.Text.Secondary)
 			}
 		})
-		ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().MinWidth(0).MaxWidthPercent(100)
+		ui.Text(c, row.value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().MinWidth(0).MaxWidthPercent(100)
 	})
 }
 
-func chartReadoutWidth(plotW float32) float32 {
-	if plotW <= 0 {
-		return 184
+type chartReadout struct {
+	title          string
+	rows           []readoutRow
+	preferredWidth float32
+}
+
+func newChartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeometry, index int, format func(float64) string, target *readoutRow) chartReadout {
+	t := theme.TokensFor(c.Theme())
+	title := s.data.Points[index].Label
+	rows := make([]readoutRow, 0, len(s.data.Series)+2)
+	for _, series := range s.data.Series {
+		if !s.hidden[series.ID] {
+			value := chartSeriesValue(c, series.Values[index], geometry, index, format)
+			rows = append(rows, readoutRow{label: series.Label, value: value, color: s.lineColor(t, series)})
+		}
 	}
-	return min(float32(184), plotW*.97)
+	if geometry != nil && geometry.mode != AreaOverlay {
+		rows = append(rows, readoutRow{label: i18n.Text(c, "areaTotal", nil), value: stackTotal(c, geometry, index, format), total: true})
+	}
+	if target != nil {
+		rows = append(rows, *target)
+	}
+
+	width, _ := c.MeasureText(0, ui.Span{Text: title, Size: readoutTitleSize, Weight: 600})
+	for _, row := range rows {
+		label := ui.Span{Text: row.label, Size: theme.FontCaption}
+		dotWidth := float32(readoutDotSize + readoutRowGap)
+		if row.total {
+			label.Weight = 600
+			dotWidth = 0
+		}
+		labelWidth, _ := c.MeasureText(0, label)
+		valueWidth, _ := c.MeasureText(0, ui.Span{Text: row.value, Size: theme.FontCaption, Weight: 600, Features: "tnum"})
+		width = max(width, dotWidth+labelWidth+readoutRowGap+valueWidth)
+	}
+	// Keep compact readings steady and allow for the border and pixel rounding.
+	return chartReadout{title: title, rows: rows, preferredWidth: max(184, width+2*readoutPaddingX+4)}
 }
 
-func chartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeometry, index int, format func(float64) string, width float32, extra func()) {
-	buildChartReadout(c, ui.Column(c).Width(width), s, geometry, index, format, extra)
-}
-
-func buildChartReadout(c *ui.Context, panel ui.Element, s *LineChartState, geometry *areaChartGeometry, index int, format func(float64) string, extra func()) {
+func (r chartReadout) render(c *ui.Context, panel ui.Element) {
 	t := theme.TokensFor(c.Theme())
 	t.Shadow.Floating.Apply(panel)
 	panel.
 		Clip().
-		Padding(10, 12).
+		Padding(10, readoutPaddingX).
 		Gap(6).
 		Radius(8).
 		Background(t.Surface.Overlay).
 		Border(1, t.Border.Floating).
 		Children(func() {
-			ui.Text(c, s.data.Points[index].Label).FontSize(11.5).FontWeight(600).TextColor(t.Text.Primary).SingleLine()
+			ui.Text(c, r.title).FontSize(readoutTitleSize).FontWeight(600).TextColor(t.Text.Primary).SingleLine()
 			chartReadoutDivider(c)
-			for _, series := range s.data.Series {
-				if s.hidden[series.ID] {
-					continue
+			for _, row := range r.rows {
+				if row.total {
+					chartReadoutDivider(c)
 				}
-				value := chartSeriesValue(c, series.Values[index], geometry, index, format)
-				chartReadoutRow(c, s.lineColor(t, series), series.Label, value, true, false)
-			}
-			if geometry != nil && geometry.mode != AreaOverlay {
-				chartReadoutDivider(c)
-				value := stackTotal(c, geometry, index, format)
-				chartReadoutRow(c, ui.Color{}, i18n.Text(c, "areaTotal", nil), value, false, true)
-			}
-			if extra != nil {
-				extra()
+				row.render(c, t)
 			}
 		})
 }

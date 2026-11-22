@@ -129,23 +129,54 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	}
 	p := ui.PopoverBase(c, b, &s.Open, func(panel ui.Element) {
 		s.reconcile(cat)
+		const (
+			edgeMargin     = 12
+			panelPadding   = 8
+			panelBorder    = 1
+			panelGap       = 8
+			panelMaxHeight = 380
+			searchHeight   = 32
+			footerHeight   = 28
+			noticeSize     = 11
+			emptyHeight    = 112
+		)
 		w, h := c.Size()
+		width := max(0, min(344, w-2*edgeMargin))
+		innerWidth := max(0, width-2*(panelPadding+panelBorder))
+		chromeHeight := float32(2*(panelPadding+panelBorder) + 2*panelGap + searchHeight + footerHeight)
+		var notice string
+		var noticeHeight float32
+		if _, ok := cat.index[*value]; *value != "" && !ok {
+			notice = text(o.UnavailableText, "Current icon is outside this set")
+			_, noticeHeight = c.MeasureText(max(1, innerWidth), ui.Span{Text: notice, Size: noticeSize})
+			chromeHeight += panelGap
+		}
 		bounds := s.trigger.Bounds(c)
-		room := max(h-bounds.Y-bounds.H-12, bounds.Y-12)
-		height := min(float32(380), max(float32(160), room))
-		if room < 160 {
-			height = min(float32(380), h-24)
+		room := max(h-bounds.Y-bounds.H-edgeMargin, bounds.Y-edgeMargin)
+		height := min(panelMaxHeight, room)
+		minBody := float32(gridHeaderHeight + gridRowHeight)
+		if len(s.results) == 0 {
+			minBody = 42
+		}
+		if room < min(panelMaxHeight, max(160, chromeHeight+noticeHeight+minBody)) {
+			height = min(panelMaxHeight, h-2*edgeMargin)
 			panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart)
+		}
+		height = max(0, height)
+		if len(s.results) == 0 {
+			height = min(height, chromeHeight+noticeHeight+emptyHeight)
 		}
 		border := tok.Border.Floating
 		if tok.HighContrast {
 			border = tok.Border.Base
 		}
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().Width(min(float32(344), w-24)).MaxHeight(height).Padding(8).Gap(8).Radius(theme.RadiusPanel).Border(1, border).AttachEdgeMargin(12).Label(label)
+		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().
+			Size(width, height).Padding(panelPadding).Gap(panelGap).Radius(theme.RadiusPanel).
+			Border(panelBorder, border).AttachEdgeMargin(edgeMargin).Label(label)
 		c.Key("search-frame")
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Height(searchHeight).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
 			c.Key("search")
-			edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).Grow(1).MinWidth(0).Height(32).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
+			edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).Grow(1).MinWidth(0).Height(searchHeight).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
 			composing := edit.Composing()
 			edit.OnTextKey(func(k ui.TextKey) bool {
 				// Keep preedit Escape out of the popover's dismissal shortcut.
@@ -160,30 +191,32 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			clear := text(o.ClearSearchLabel, "Clear search")
 			ui.ButtonBase(c).Size(28, 28).Center().Radius(t.Radius).Label(clear).Tooltip(clear).TabStop(false).Disabled(s.Query == "").OnClick(func() { s.Query = ""; s.search.Focus(c) }).Children(func() { ui.Icon(c, icons.X()).Size(14, 14) })
 		})
-		if *value != "" {
-			if _, ok := cat.index[*value]; !ok {
-				ui.Text(c, text(o.UnavailableText, "Current icon is outside this set")).FontSize(11).TextColor(tok.Text.Muted)
+		if notice != "" {
+			c.Key("unavailable")
+			renderNotice := func() {
+				ui.Text(c, notice).FillWidth().FontSize(noticeSize).TextColor(tok.Text.Muted)
 			}
-		}
-		bodyHeight := max(float32(42), height-94)
-		// The resting panel starts with a header and complete 42-DIP icon rows.
-		// Native wheel scrolling stays continuous instead of snapping every gesture.
-		if bodyHeight >= 70 {
-			bodyHeight = 28 + float32(int((bodyHeight-28)/42))*42
+			// Keep a row reachable even when the notice is taller than the available space.
+			available := max(0, height-chromeHeight-minBody)
+			if noticeHeight > available {
+				ui.Scroll(c).FillWidth().Height(available).MinHeight(0).Shrink(0).Children(renderNotice)
+			} else {
+				renderNotice()
+			}
 		}
 		if len(s.results) == 0 {
 			if s.grid.FocusWithin(c) {
 				s.search.Focus(c)
 			}
 			c.Key("empty")
-			ui.Box(c).FillWidth().Height(min(float32(112), bodyHeight)).Center().Children(func() {
+			ui.Box(c).FillWidth().Grow(1).MinHeight(0).Clip().Center().Children(func() {
 				ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(12).TextColor(tok.Text.Muted)
 			})
 		} else {
-			groupedGrid(c, s, *value, min(float32(344), w-24)-18, bodyHeight, label, tok, confirm)
+			groupedGrid(c, s, *value, innerWidth, label, tok, confirm)
 		}
 		c.Key("footer")
-		ui.Row(c).FillWidth().Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Height(footerHeight).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
 			reading := fmt.Sprintf("%d %s", len(s.results), text(o.CountText, "icons"))
 			if s.list.Focused(c) && s.cursor >= 0 && s.cursor < len(s.results) {
 				reading = cat.entries[s.results[s.cursor]].Name

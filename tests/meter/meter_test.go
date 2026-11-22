@@ -1,13 +1,50 @@
 package meter_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestUsageColorForAppearance(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts theme.AppearanceOptions
+	}{
+		{"Light", theme.AppearanceOptions{Mode: theme.AppearanceLight}},
+		{"Dark", theme.AppearanceOptions{Mode: theme.AppearanceDark}},
+		{"OLED", theme.AppearanceOptions{Mode: theme.AppearanceBlack}},
+		{"HighContrastLight", theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}},
+		{"HighContrastDark", theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true}},
+		{"HighContrastOLED", theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := theme.NewAppearance(tc.opts)
+			accent := theme.TokensForAppearance(a).Accent
+			want := [...]ui.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
+			for index, color := range want {
+				for _, i := range []int{index, index + len(want)} {
+					if got := meter.UsageColorFor(a.Theme, i); got != color {
+						t.Errorf("UsageColorFor slot %d = %v, want %v", i, got, color)
+					}
+					if got := meter.UsageColorFor(nil, i); got != meter.UsageColor(i) {
+						t.Errorf("nil theme slot %d = %v, want legacy Light %v", i, got, meter.UsageColor(i))
+					}
+					if tc.name == "Light" && meter.UsageColor(i) != color {
+						t.Errorf("legacy Light slot %d = %v, want %v", i, meter.UsageColor(i), color)
+					}
+				}
+			}
+			if got := meter.UsageColorFor(a.Theme, -1); got != want[0] {
+				t.Errorf("negative slot = %v, want %v", got, want[0])
+			}
+		})
+	}
+}
 
 func TestUsageMeterKnownUnknownAndOverage(t *testing.T) {
 	for _, tc := range []struct {

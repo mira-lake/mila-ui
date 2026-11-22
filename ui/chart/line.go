@@ -169,6 +169,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 				}).IgnoreInput(true)
 			}
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
+				readout := newChartReadout(c, s, areaGeometry, s.selected, format, nil)
 				// The spacer yields to the panel as the plot narrows. Both
 				// dimensions resolve against this frame's actual plot.
 				x := xs[s.selected]
@@ -182,8 +183,8 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 				}
 				layer.Children(func() {
 					ui.Box(c).WidthPercent(100 * (x + .028)).MinWidth(0).Shrink(1)
-					panel := ui.Scroll(c).Width(184).MaxWidthPercent(100).MinWidth(0).MaxHeightPercent(100).Shrink(0)
-					buildChartReadout(c, panel, s, areaGeometry, s.selected, format, nil)
+					panel := ui.Scroll(c).Width(readout.preferredWidth).MaxWidthPercent(100).MinWidth(0).MaxHeightPercent(100).Shrink(0)
+					readout.render(c, panel)
 				})
 			}
 		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 14, 6, 4).GapX(10).GapY(8)
