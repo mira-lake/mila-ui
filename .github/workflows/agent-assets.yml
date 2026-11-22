@@ -13,6 +13,7 @@ on:
 #      - 'cmd/mila-ui-mcp/**'
 #      - 'internal/gallery/**'
 #      - 'scripts/generate-skill-index.py'
+#      - 'scripts/generate-gallery-examples.py'
 #      - 'tests/architecture/skill_drift_test.go'
 #      - '.github/workflows/agent-assets.yml'
 #  push:
@@ -24,6 +25,7 @@ on:
 #      - 'cmd/mila-ui-mcp/**'
 #      - 'internal/gallery/**'
 #      - 'scripts/generate-skill-index.py'
+#      - 'scripts/generate-gallery-examples.py'
 #      - 'tests/architecture/skill_drift_test.go'
 #      - '.github/workflows/agent-assets.yml'
 #  schedule:
@@ -46,6 +48,8 @@ jobs:
           cache: true
       - name: Verify Skill catalog index
         run: python3 scripts/generate-skill-index.py --check
+      - name: Verify Gallery usage for MCP
+        run: python3 scripts/generate-gallery-examples.py --check
       - name: Test local MCP server
         run: go test -count=1 ./cmd/mila-ui-mcp/...
       - name: Verify Skill links, symbols, and Gallery parity

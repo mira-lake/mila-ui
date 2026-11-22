@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -10,16 +12,32 @@ import (
 )
 
 type componentExample struct {
-	DocPath   string   `json:"doc_path"`
-	Overview  string   `json:"overview"`
-	Examples  []string `json:"examples"`
-	Truncated bool     `json:"truncated,omitempty"`
+	DocPath     string           `json:"doc_path"`
+	Overview    string           `json:"overview"`
+	Examples    []string         `json:"examples"`
+	Truncated   bool             `json:"truncated,omitempty"`
+	Code        string           `json:"code,omitempty"`
+	GalleryPath string           `json:"gallery_path,omitempty"`
+	Sources     []sourceLocation `json:"sources,omitempty"`
+	AssetStatus string           `json:"asset_status,omitempty"`
 }
+
+const (
+	maxExampleOverview  = 1000
+	galleryExamplesPath = "cmd/mila-ui-mcp/gallery-examples.json"
+)
 
 func getExample(source fs.FS, target string) (componentExample, error) {
 	catalog, err := readCatalog(source)
 	if err != nil {
 		return componentExample{}, err
+	}
+	if f, ok := catalog.findForm(target); ok {
+		data, err := fs.ReadFile(source, f.DocPath)
+		if err != nil {
+			return componentExample{}, err
+		}
+		return readFormExample(source, f, guideOverview(string(data))), nil
 	}
 	file := catalog.resolveGuide(target)
 	if file == "" {
@@ -32,14 +50,56 @@ func getExample(source fs.FS, target string) (componentExample, error) {
 	return extractExample(file, string(data)), nil
 }
 
-func (c componentCatalog) resolveGuide(target string) string {
+func (c componentCatalog) findForm(target string) (form, bool) {
 	for _, m := range c.modules {
 		for _, f := range m.forms {
 			if strings.EqualFold(f.Code, target) {
-				return f.DocPath
+				return f, true
 			}
 		}
 	}
+	return form{}, false
+}
+
+func readFormExample(source fs.FS, f form, overview string) componentExample {
+	result := componentExample{
+		DocPath: f.DocPath, Overview: boundedText(overview, maxExampleOverview),
+		Code: f.Code, GalleryPath: "#components/" + f.Code, Sources: f.sources,
+		Examples: []string{}, Truncated: len(overview) > maxExampleOverview,
+	}
+	data, err := fs.ReadFile(source, galleryExamplesPath)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		result.AssetStatus = "missing"
+		return result
+	case err != nil:
+		result.AssetStatus = "unreadable"
+		return result
+	}
+	var forms map[string][]string
+	if err := json.Unmarshal(data, &forms); err != nil {
+		result.AssetStatus = "unreadable"
+		return result
+	}
+	examples, registered := forms[f.Code]
+	if !registered {
+		result.AssetStatus = "stale"
+		return result
+	}
+	// Keep Gallery fragments intact, including multi-control compositions.
+	remaining := 16 << 10
+	for _, example := range examples {
+		if len(example) > remaining {
+			result.Truncated = true
+			break
+		}
+		result.Examples = append(result.Examples, example)
+		remaining -= len(example)
+	}
+	return result
+}
+
+func (c componentCatalog) resolveGuide(target string) string {
 	// A filename is matched against known guides, never used as a path.
 	direct := "docs/components/" + target
 	if strings.HasSuffix(target, ".md") {
@@ -133,12 +193,11 @@ func guideOverview(data string) string {
 
 func extractExample(file, data string) componentExample {
 	const (
-		maxOverview = 1000
 		maxExamples = 5
 		maxCode     = 8000
 	)
 	overview := guideOverview(data)
-	result := componentExample{DocPath: file, Overview: boundedText(overview, maxOverview), Examples: []string{}}
+	result := componentExample{DocPath: file, Overview: boundedText(overview, maxExampleOverview), Examples: []string{}}
 	result.Truncated = len(result.Overview) < len(overview)
 	remaining := maxCode
 	var marker string

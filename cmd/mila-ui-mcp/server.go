@@ -46,7 +46,7 @@ var toolDefinitions = []toolDefinition{
 		}, "query")},
 	{"get_component_api", "Read the current package documentation and exported Go declarations, including methods and constants.", objectSchema(
 		map[string]any{"pkg": stringProperty("Public package, for example ui/button or button.")}, "pkg")},
-	{"get_component_example", "Read a guide overview and bounded Go examples for a Gallery code, package, or guide filename.", objectSchema(
+	{"get_component_example", "Find a Gallery form's Go usage and source locations by code, or read examples from a package or guide filename.", objectSchema(
 		map[string]any{"target": stringProperty("Gallery code, public package, or component Markdown filename.")}, "target")},
 	{"list_theme_tokens", "Read the semantic token and appearance contracts and the built-in syntax styles in display order.", objectSchema(
 		map[string]any{"section": map[string]any{"type": "string", "enum": []string{"all", "tokens", "appearances", "syntax"}, "default": "all"}})},
@@ -132,7 +132,7 @@ func dispatch(req request, source fs.FS) (any, *rpcError) {
 		return map[string]any{
 			"protocolVersion": protocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]string{"name": "mila-ui-mcp", "version": "1.0.0"},
+			"serverInfo":      map[string]string{"name": "mila-ui-mcp", "version": "1.1.0"},
 		}, nil
 	case "ping", "tools/list":
 		var params struct{}

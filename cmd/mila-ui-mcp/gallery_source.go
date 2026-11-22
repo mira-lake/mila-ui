@@ -15,6 +15,7 @@ import (
 // calls compiled Gallery code or evaluates rendering closures. Missing values
 // matter only when the enclosing registration needs them for its metadata.
 type gallerySource struct {
+	fset    *token.FileSet
 	globals map[string]ast.Expr
 	funcs   map[string]*ast.FuncDecl
 	zh      map[string]string
@@ -23,7 +24,7 @@ type gallerySource struct {
 type bindings map[string]any
 
 func readGallerySource(source fs.FS) (*gallerySource, error) {
-	_, files, err := parseGoFiles(source, "internal/gallery")
+	fset, files, err := parseGoFiles(source, "internal/gallery")
 	if err != nil {
 		return nil, err
 	}
@@ -37,6 +38,7 @@ func readGallerySource(source fs.FS) (*gallerySource, error) {
 		return nil, err
 	}
 	g := &gallerySource{
+		fset:    fset,
 		globals: map[string]ast.Expr{},
 		funcs:   map[string]*ast.FuncDecl{},
 		zh:      map[string]string{},
@@ -223,6 +225,8 @@ func (g *gallerySource) entry(literal *ast.CompositeLit, scope bindings, depth i
 				switch key.Name {
 				case "Code", "EnglishName", "Doc", "ID", "Name", "ShortName":
 					row[key.Name] = g.eval(field.Value, scope, depth+1)
+				case "render", "sections":
+					row[key.Name] = field.Value
 				}
 			}
 		}
@@ -314,8 +318,13 @@ func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope bindings, depth int) (
 					values[i] = eval(expr)
 				}
 				for i, expr := range node.Lhs {
-					if id, ok := expr.(*ast.Ident); ok {
-						scope[id.Name] = values[i]
+					switch expr := expr.(type) {
+					case *ast.Ident:
+						scope[expr.Name] = values[i]
+					case *ast.SelectorExpr:
+						if fields, ok := eval(expr.X).(bindings); ok && (expr.Sel.Name == "render" || expr.Sel.Name == "sections") {
+							fields[expr.Sel.Name] = node.Rhs[i]
+						}
 					}
 				}
 			}
