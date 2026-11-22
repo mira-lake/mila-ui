@@ -45,7 +45,7 @@ func TestHoverOpenDelayAndEarlyLeaveCancel(t *testing.T) {
 
 	// Leaving before DefaultOpenDelay cancels opening and leaves no pending frame loop.
 	tt.Move(cx, cy)
-	tt.Advance(200 * time.Millisecond)
+	tt.Advance(hovercard.DefaultOpenDelay / 2)
 	if _, open := tt.AccessByRole(ui.RoleTooltip, ""); open {
 		t.Fatal("hover card opened before DefaultOpenDelay")
 	}
@@ -577,9 +577,15 @@ func TestMotionMidCloseReversalAndWarmCrossfade(t *testing.T) {
 		t.Fatalf("mid-close grace reversal dropped alpha card: active=%q", scope.ActiveID())
 	}
 
-	// Rapid switch to sibling uses warm handoff (60ms), immediately removes the prior card without double-card overlap, and settles cleanly.
+	// Rapid switch to sibling uses immediate warm handoff (0ms), removes the prior card without double-card overlap, and settles cleanly.
 	tt.Move(bx, by)
-	tt.Advance(hovercard.DefaultWarmDelay + 10*time.Millisecond)
+	if scope.ActiveID() != "beta" || !tt.HasText("Preview beta") {
+		t.Fatalf("immediate warm handoff failed to switch to beta on Move: active=%q", scope.ActiveID())
+	}
+	if tt.HasText("Preview alpha") {
+		t.Fatal("immediate warm handoff left prior card text visible concurrently (double-card ghosting)")
+	}
+	tt.Advance(10 * time.Millisecond)
 	if scope.ActiveID() != "beta" || !tt.HasText("Preview beta") {
 		t.Fatalf("warm handoff failed to switch to beta: active=%q", scope.ActiveID())
 	}
@@ -877,6 +883,7 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 							hovercard.HoverCard(c, bB, hovercard.Options{
 								ID:           "b",
 								Scope:        &scope,
+								WarmDelay:    60 * time.Millisecond,
 								Disabled:     cancelB && mode == "disabled",
 								ReduceMotion: true,
 								OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
@@ -903,10 +910,11 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 				}
 
 				// Move pointer to B to arm warm pending handoff, then cancel B right before maturity.
+				const warmDelay = 60 * time.Millisecond
 				tt.Move(btnB.Bounds.X+btnB.Bounds.W/2, btnB.Bounds.Y+btnB.Bounds.H/2)
-				tt.Advance(hovercard.DefaultWarmDelay / 2)
+				tt.Advance(warmDelay / 2)
 				cancelB = true
-				tt.Advance(hovercard.DefaultWarmDelay)
+				tt.Advance(warmDelay)
 
 				_, hasTip := tt.AccessByRole(ui.RoleTooltip, "")
 				if hasTip != scope.IsOpen() {
@@ -1291,5 +1299,60 @@ func TestHoverCardFloatingPerimeterAndIconWellAppearance(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestHoverTimingAlignedWithQuotaPoolAndImmediateWarmSwitch(t *testing.T) {
+	if hovercard.DefaultOpenDelay != 160*time.Millisecond {
+		t.Fatalf("DefaultOpenDelay = %v, want 160ms", hovercard.DefaultOpenDelay)
+	}
+	if hovercard.DefaultCloseDelay != 100*time.Millisecond {
+		t.Fatalf("DefaultCloseDelay = %v, want 100ms", hovercard.DefaultCloseDelay)
+	}
+	if hovercard.DefaultWarmDelay != 0 {
+		t.Fatalf("DefaultWarmDelay = %v, want 0 (immediate warm switch)", hovercard.DefaultWarmDelay)
+	}
+
+	// Verify immediate warm handoff in both forward and reverse build orders with normal motion enabled.
+	var scope hovercard.Scope
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
+			for _, name := range []string{"first", "second"} {
+				c.Key(name)
+				b := button.Button(c, name, button.Options{})
+				hovercard.HoverCard(c, b, hovercard.Options{
+					ID:    name,
+					Scope: &scope,
+				}, func() {
+					hovercard.Summary(c, hovercard.SummaryOptions{Title: "Card " + name})
+				})
+			}
+		})
+	}, 520, 320)
+
+	moveToHoverTrigger(t, tt, "first")
+	tt.Advance(hovercard.DefaultOpenDelay + 5*time.Millisecond)
+	if scope.ActiveID() != "first" || !tt.HasText("Card first") {
+		t.Fatalf("expected first open after 160ms, got active=%q", scope.ActiveID())
+	}
+
+	// Forward immediate switch (first -> second) with zero extra Advance.
+	moveToHoverTrigger(t, tt, "second")
+	if scope.ActiveID() != "second" || !tt.HasText("Card second") || tt.HasText("Card first") {
+		t.Fatalf("forward immediate switch failed: active=%q hasFirst=%v hasSecond=%v", scope.ActiveID(), tt.HasText("Card first"), tt.HasText("Card second"))
+	}
+
+	// Reverse immediate switch (second -> first, earlier sibling in build order) with zero extra Advance.
+	moveToHoverTrigger(t, tt, "first")
+	if scope.ActiveID() != "first" || !tt.HasText("Card first") || tt.HasText("Card second") {
+		t.Fatalf("reverse immediate switch failed: active=%q hasFirst=%v hasSecond=%v", scope.ActiveID(), tt.HasText("Card first"), tt.HasText("Card second"))
+	}
+
+	// Leaving trigger starts 100ms leave grace followed by 110ms fade-out, settling with zero pending frames.
+	tt.Move(480, 290)
+	tt.Advance(hovercard.DefaultCloseDelay + 150*time.Millisecond)
+	if scope.IsOpen() || tt.FramePending() {
+		t.Fatalf("expected closed idle state after close grace + exit fade, got open=%v pending=%v", scope.IsOpen(), tt.FramePending())
 	}
 }

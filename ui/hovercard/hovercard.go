@@ -53,13 +53,13 @@ type Options struct {
 	MaxHeight float32
 	// Offset sets the gap in DIPs between trigger and card (default 6).
 	Offset float32
-	// OpenDelay overrides DefaultOpenDelay (450ms); negative opens immediately on hover.
+	// OpenDelay overrides DefaultOpenDelay (160ms); negative opens immediately on hover.
 	OpenDelay time.Duration
-	// CloseDelay overrides DefaultCloseDelay (150ms); negative closes immediately on pointer leave.
+	// CloseDelay overrides DefaultCloseDelay (100ms); negative closes immediately on pointer leave.
 	CloseDelay time.Duration
 	// WarmWindow overrides DefaultWarmWindow (320ms); negative disables warm handoff.
 	WarmWindow time.Duration
-	// WarmDelay overrides DefaultWarmDelay (60ms); negative switches with zero delay when warm.
+	// WarmDelay overrides DefaultWarmDelay (0, immediate switch); positive adds a warm dwell delay.
 	WarmDelay time.Duration
 	// Label overrides the card's accessible text. Leave empty to expose all read-only card copy via DescribedBy.
 	Label string
@@ -339,6 +339,9 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			}
 		}
 		setOpen(false, false)
+		if !scopeSwitched && o.Scope.IsOpen() {
+			st.exitUntil = time.Time{}
+		}
 	}
 
 	anchorHovered := rawHovered && !st.hoverSuppressed
@@ -403,11 +406,11 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			if warmWindow > 0 && o.Scope.isWarm(st.token, now) {
 				delay = warmDelay
 			}
-			if o.Scope.armPending(st.token, st.services) {
-				// Let the current panel prepare its exit while the successor waits.
-				c.Invalidate()
-			}
 			if wait := st.hoverSince.Add(delay).Sub(now); wait > 0 {
+				if o.Scope.armPending(st.token, st.services) {
+					// Let the current panel prepare its exit while the successor waits.
+					c.Invalidate()
+				}
 				c.After(wait)
 				return ui.Element{}
 			}

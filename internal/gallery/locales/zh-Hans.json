@@ -6473,7 +6473,7 @@
   "holdLongHint": "按住 1.5 秒；键盘可持续按住空格或回车，Esc 取消。",
   "holdReduced": "减少动效",
   "holdReset": "重新体验",
-  "hoverCardContract": "悬停 450ms 或 Tab 聚焦展开预览，同组切换 60ms；Esc 或滚动关闭，不抢焦点不拦截点击。",
+  "hoverCardContract": "悬停 160ms 或 Tab 聚焦展开预览，同组悬停立即切换，移出 100ms 后关闭；Esc 或滚动关闭，不抢焦点不拦截点击。",
   "hoverCardContractTitle": "交互说明",
   "hoverCardDesc0": "在正文中嵌入文件与会话引用，悬停或按 Tab 预览详情，点击直接打开。",
   "hoverCardDesc1": "同组行共享作用域：首次悬停按标准延迟打开，相邻行间快速无缝切换。",

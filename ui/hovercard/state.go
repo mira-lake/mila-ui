@@ -9,13 +9,13 @@ import (
 
 const (
 	// DefaultOpenDelay is the hover rest duration before a cold preview opens.
-	DefaultOpenDelay = 450 * time.Millisecond
+	DefaultOpenDelay = 160 * time.Millisecond
 	// DefaultCloseDelay is the pointer grace window allowing transit between trigger and card.
-	DefaultCloseDelay = 150 * time.Millisecond
+	DefaultCloseDelay = 100 * time.Millisecond
 	// DefaultWarmWindow is how long after closing a scoped card sibling triggers stay warm.
 	DefaultWarmWindow = 320 * time.Millisecond
-	// DefaultWarmDelay is the short hover intent delay used during a warm handoff.
-	DefaultWarmDelay = 60 * time.Millisecond
+	// DefaultWarmDelay is the hover intent delay used during a warm handoff (0 switches immediately).
+	DefaultWarmDelay time.Duration = 0
 )
 
 var nextCardToken atomic.Uint64
