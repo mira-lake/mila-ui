@@ -52,13 +52,16 @@ func renderUndoButton(c *ui.Context, id string, d *buttonExample) {
 	if style.IconOnly {
 		style.Variant = button.Quiet
 	}
+	if id == "button-undo-row" {
+		style.Size = button.Small
+	}
 	duration := 2500 * time.Millisecond
 	if d.UndoFast {
 		duration = 2 * time.Second
 	}
-	draw := func() {
+	draw := func() ui.Element {
 		c.Key("archive-original-item")
-		button.UndoButton(c, &d.Undo, galleryText(c.Locale(), "undoArchive"), button.UndoButtonOptions{
+		return button.UndoButton(c, &d.Undo, galleryText(c.Locale(), "undoArchive"), button.UndoButtonOptions{
 			Style: style, Icon: icons.Archive(), Duration: duration,
 			UndoLabel: galleryText(c.Locale(), "undoCancel"), BusyLabel: galleryText(c.Locale(), "undoWorking"),
 			SuccessLabel: galleryText(c.Locale(), "undoArchived"), FailureLabel: galleryText(c.Locale(), "undoFailed"),
@@ -69,16 +72,20 @@ func renderUndoButton(c *ui.Context, id string, d *buttonExample) {
 		})
 	}
 	if id != "button-undo-row" {
-		ui.Row(c).Children(draw)
+		ui.Row(c).Children(func() { draw() })
 		return
 	}
-	// The host, rather than a button primitive, owns this row's exit. Build the
-	// child first so Settled can update at its exact feedback deadline.
-	row := ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(6, 10).Gap(12).
-		Background(c.Theme().SurfaceHover).Radius(c.Theme().Radius).ClipY()
+	// The host, rather than a button primitive, owns this row's surface and
+	// exit. Use a resting row face (never SurfaceHover) so Quiet hover stays
+	// distinct in Light, Dark, and OLED Black, with balanced 8 DIP margins
+	// around the 28 DIP archive button inside a 44 DIP row.
+	tok := theme.TokensFor(c.Theme())
+	rowBg, rowBorder := undoRowFace(tok)
+	row := ui.Row(c).FillWidth().MaxWidth(480).AlignItems(ui.Center).Padding(0, 8, 0, 14).Gap(12).
+		Background(rowBg).Border(theme.BorderWidthBase, rowBorder).Radius(theme.RadiusCard)
 	row.Children(func() {
 		ui.Text(c, galleryText(c.Locale(), "undoSample")).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-		draw()
+		draw().AlignSelf(ui.Center)
 	})
 	amount := float32(1)
 	if d.Undo.Settled() {
@@ -87,10 +94,27 @@ func renderUndoButton(c *ui.Context, id string, d *buttonExample) {
 	if !d.Reduced && !c.Preferences().ReduceMotion {
 		amount = row.AnimateTo("archive-row-exit", amount, ui.Animation{Duration: 200 * time.Millisecond})
 	}
-	row.Height(48 * amount).Opacity(amount)
+	if amount < 1 {
+		row.ClipY()
+	}
+	row.Height(44 * amount).Opacity(amount)
 	if amount == 0 {
 		row.Hidden(true)
 	}
+}
+
+func undoRowFace(tok theme.Tokens) (bg, border ui.Color) {
+	bg, border = tok.Surface.Raised, tok.Border.Subtle
+	switch tok.Mode {
+	case theme.AppearanceDark:
+		bg = tok.Surface.Subtle
+	case theme.AppearanceBlack:
+		bg, border = tok.Surface.Canvas, tok.Border.Base
+	}
+	if tok.HighContrast {
+		border = tok.Border.Base
+	}
+	return bg, border
 }
 
 func (s *State) undoButtonSections(id string) []documentSection {
@@ -150,12 +174,16 @@ type undoCodeKey struct {
 
 func (d *buttonExample) undoCode(id, language string) string {
 	return d.undoSource.get(undoCodeKey{id, language, d.Disabled, d.Reduced, d.UndoFast, d.UndoFail}, func() string {
-		duration, variant := "2500 * time.Millisecond", "Neutral"
+		duration, variant, sizeSpec, alignSuffix := "2500 * time.Millisecond", "Neutral", "", ""
 		if d.UndoFast {
 			duration = "2 * time.Second"
 		}
 		if id != "button-undo-text" {
 			variant = "Quiet"
+		}
+		if id == "button-undo-row" {
+			sizeSpec = "Size: button.Small, "
+			alignSuffix = ".AlignSelf(ui.Center)"
 		}
 		code := fmt.Sprintf(`// Retain undo button.UndoButtonState with the original item/window.
 // Submit work only from this callback. On its UI-thread receipt:
@@ -163,17 +191,28 @@ func (d *buttonExample) undoCode(id, language string) string {
 // This gallery simulates a 400ms receipt; SimulateFailure = %t.
 c.Key("archive-original-item")
 button.UndoButton(c, &undo, %q, button.UndoButtonOptions{
-    Style: button.Style{Variant: button.%s, IconOnly: %t,
+    Style: button.Style{%sVariant: button.%s, IconOnly: %t,
         Disabled: %t, ReduceMotion: %t},
     Icon: icons.Archive(), Duration: %s,
     UndoLabel: %q, BusyLabel: %q,
     SuccessLabel: %q, FailureLabel: %q,
     OnCommit: requestArchive,
-})`, d.UndoFail, galleryText(language, "undoArchive"), variant, id != "button-undo-text", d.Disabled, d.Reduced, duration, galleryText(language, "undoCancel"), galleryText(language, "undoWorking"), galleryText(language, "undoArchived"), galleryText(language, "undoFailed"))
+})%s`, d.UndoFail, galleryText(language, "undoArchive"), sizeSpec, variant, id != "button-undo-text", d.Disabled, d.Reduced, duration, galleryText(language, "undoCancel"), galleryText(language, "undoWorking"), galleryText(language, "undoArchived"), galleryText(language, "undoFailed"), alignSuffix)
 		if id == "button-undo-row" {
 			code = `// The host owns its original row and success exit.
-row := ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(6, 10).Gap(12).
-    Background(c.Theme().SurfaceHover).Radius(c.Theme().Radius).ClipY()
+tok := theme.TokensFor(c.Theme())
+rowBg, rowBorder := tok.Surface.Raised, tok.Border.Subtle
+switch tok.Mode {
+case theme.AppearanceDark:
+    rowBg = tok.Surface.Subtle
+case theme.AppearanceBlack:
+    rowBg, rowBorder = tok.Surface.Canvas, tok.Border.Base
+}
+if tok.HighContrast {
+    rowBorder = tok.Border.Base
+}
+row := ui.Row(c).FillWidth().MaxWidth(480).AlignItems(ui.Center).Padding(0, 8, 0, 14).Gap(12).
+    Background(rowBg).Border(theme.BorderWidthBase, rowBorder).Radius(theme.RadiusCard)
 row.Children(func() {
 ` + fmt.Sprintf("ui.Text(c, %q).Grow(1).MinWidth(0).SingleLine().Ellipsis(\"…\")\n", galleryText(language, "undoSample")) + code + fmt.Sprintf(`
 })
@@ -183,7 +222,8 @@ if !%t && !c.Preferences().ReduceMotion {
     amount = row.AnimateTo("archive-row-exit", amount,
         ui.Animation{Duration: 200 * time.Millisecond})
 }
-row.Height(48 * amount).Opacity(amount)
+if amount < 1 { row.ClipY() }
+row.Height(44 * amount).Opacity(amount)
 if amount == 0 { row.Hidden(true) }`, d.Reduced)
 		}
 		return code
