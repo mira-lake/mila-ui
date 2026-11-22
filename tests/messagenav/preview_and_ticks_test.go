@@ -296,7 +296,7 @@ func TestRailFirstHoverPreviewEntersWithoutDownwardJump(t *testing.T) {
 	})
 }
 
-func TestRailRestingStaircaseEndAlignedChaptersAndRTL(t *testing.T) {
+func TestRailRestingStaircaseStartAlignedChaptersAndRTL(t *testing.T) {
 	t.Run("resting-staircase-first-middle-last-and-pointer-leave", func(t *testing.T) {
 		entries := make([]messagenav.Entry, 8)
 		for i := range entries {
@@ -318,14 +318,14 @@ func TestRailRestingStaircaseEndAlignedChaptersAndRTL(t *testing.T) {
 				checkStaircase := func(phase string) {
 					t.Helper()
 					widths := make([]int, len(entries))
-					rights := make([]int, len(entries))
+					lefts := make([]int, len(entries))
 					for i, e := range entries {
-						_, right, w := tickSpan(t, tt, e.Label, 230)
-						widths[i], rights[i] = w, right
+						left, _, w := tickSpan(t, tt, e.Label, 230)
+						widths[i], lefts[i] = w, left
 					}
-					for i := 1; i < len(rights); i++ {
-						if rights[i] != rights[0] {
-							t.Fatalf("%s: ticks not right-aligned: rights=%v", phase, rights)
+					for i := 1; i < len(lefts); i++ {
+						if lefts[i] != lefts[0] {
+							t.Fatalf("%s: ticks not left-aligned: lefts=%v", phase, lefts)
 						}
 					}
 					for i, w := range widths {
@@ -451,12 +451,12 @@ func TestRailRestingStaircaseEndAlignedChaptersAndRTL(t *testing.T) {
 					t.Fatal("first tick missing")
 				}
 				if rtl {
-					if trigger.Bounds.X != firstRow.X {
-						t.Fatalf("RTL trigger not aligned to rail end (left): trigger=%+v row=%+v", trigger.Bounds, firstRow)
+					if trigger.Bounds.X+trigger.Bounds.W != firstRow.X+firstRow.W {
+						t.Fatalf("RTL trigger not aligned to rail start (right): trigger=%+v row=%+v", trigger.Bounds, firstRow)
 					}
 				} else {
-					if trigger.Bounds.X+trigger.Bounds.W != firstRow.X+firstRow.W {
-						t.Fatalf("LTR trigger not aligned to rail end (right): trigger=%+v row=%+v", trigger.Bounds, firstRow)
+					if trigger.Bounds.X != firstRow.X {
+						t.Fatalf("LTR trigger not aligned to rail start (left): trigger=%+v row=%+v", trigger.Bounds, firstRow)
 					}
 				}
 
@@ -464,12 +464,12 @@ func TestRailRestingStaircaseEndAlignedChaptersAndRTL(t *testing.T) {
 				for _, e := range entries[1:] {
 					l, r, _ := tickSpan(t, tt, e.Label, 120)
 					if rtl {
-						if l != baseLeft {
-							t.Fatalf("RTL tick %s not left-aligned: left=%d want=%d", e.Label, l, baseLeft)
+						if r != baseRight {
+							t.Fatalf("RTL tick %s not right-aligned: right=%d want=%d", e.Label, r, baseRight)
 						}
 					} else {
-						if r != baseRight {
-							t.Fatalf("LTR tick %s not right-aligned: right=%d want=%d", e.Label, r, baseRight)
+						if l != baseLeft {
+							t.Fatalf("LTR tick %s not left-aligned: left=%d want=%d", e.Label, l, baseLeft)
 						}
 					}
 				}
@@ -482,11 +482,11 @@ func TestRailRestingStaircaseEndAlignedChaptersAndRTL(t *testing.T) {
 				if w < 22 || w > 28 {
 					t.Fatalf("%s hovered tick width=%d want 22..28", name, w)
 				}
-				if rtl && l != baseLeft {
-					t.Fatalf("RTL hover moved fixed left edge: got %d want %d", l, baseLeft)
+				if rtl && r != baseRight {
+					t.Fatalf("RTL hover moved fixed right edge: got %d want %d", r, baseRight)
 				}
-				if !rtl && r != baseRight {
-					t.Fatalf("LTR hover moved fixed right edge: got %d want %d", r, baseRight)
+				if !rtl && l != baseLeft {
+					t.Fatalf("LTR hover moved fixed left edge: got %d want %d", l, baseLeft)
 				}
 			})
 		}

@@ -322,38 +322,40 @@ func TestRailWaveIsFiniteAndReducedMotionIsImmediate(t *testing.T) {
 		}
 		y := int(row.Y + row.H/2)
 		bg := img.RGBAAt(390, y)
-		right, count := -1, 0
+		left, count := -1, 0
 		for x := int(row.X); x < int(row.X+row.W); x++ {
 			if img.RGBAAt(x, y) != bg {
-				right = x
+				if left < 0 {
+					left = x
+				}
 				count++
 			}
 		}
-		return right, count
+		return left, count
 	}
-	restRight, rest := mark()
+	restLeft, rest := mark()
 	row, _ := tt.Find("4")
 	tt.Move(row.X+row.W/2, row.Y+row.H/2)
 	tt.Advance(60 * time.Millisecond)
-	movingRight, moving := mark()
+	movingLeft, moving := mark()
 	tt.Advance(240 * time.Millisecond)
-	peakRight, peak := mark()
+	peakLeft, peak := mark()
 	if rest < 3 || rest > 5 || moving <= rest || peak < moving || peak > 28 {
 		t.Fatalf("wave widths rest=%d moving=%d peak=%d", rest, moving, peak)
 	}
 	tt.Move(350, 220)
 	tt.Advance(60 * time.Millisecond)
-	leavingRight, leaving := mark()
-	if restRight != movingRight || restRight != peakRight || restRight != leavingRight {
-		t.Fatalf("wave moves its right edge: rest=%d moving=%d peak=%d leaving=%d", restRight, movingRight, peakRight, leavingRight)
+	leavingLeft, leaving := mark()
+	if restLeft != movingLeft || restLeft != peakLeft || restLeft != leavingLeft {
+		t.Fatalf("wave moves its left edge: rest=%d moving=%d peak=%d leaving=%d", restLeft, movingLeft, peakLeft, leavingLeft)
 	}
 	if leaving < rest || leaving >= peak {
 		t.Fatalf("wave does not contract on exit: rest=%d leaving=%d peak=%d", rest, leaving, peak)
 	}
 	reduced = true
 	tt.Frame()
-	if right, got := mark(); right != restRight || got != rest {
-		t.Fatalf("reduced mark right=%d width=%d want=%d/%d", right, got, restRight, rest)
+	if left, got := mark(); left != restLeft || got != rest {
+		t.Fatalf("reduced mark left=%d width=%d want=%d/%d", left, got, restLeft, rest)
 	}
 	tt.Move(350, 220)
 	tt.Advance(2 * time.Second)
@@ -397,10 +399,10 @@ func TestRailKeepsHostSurfaceAndCompactAlignedMarks(t *testing.T) {
 				}
 			}
 			if baseline < 0 {
-				baseline = right
+				baseline = left
 			}
-			if right < left || right != baseline {
-				t.Fatalf("%s mark does not share the right baseline: %d..%d want right=%d", label, left, right, baseline)
+			if right < left || left != baseline {
+				t.Fatalf("%s mark does not share the left baseline: %d..%d want left=%d", label, left, right, baseline)
 			}
 		}
 	}

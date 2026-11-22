@@ -69,7 +69,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		gap = 4
 	}
 	tok := theme.TokensFor(c.Theme())
-	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(gap).AlignItems(ui.End).Role(ui.RoleNavigation).Label(label)
+	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(gap).AlignItems(ui.Start).Role(ui.RoleNavigation).Label(label)
 	mount.Bind(c, root, "navigator-mount", s, (*NavigatorState).retire)
 	dismiss := func() {
 		s.Open = false

@@ -50,8 +50,8 @@ func quietTickColor(tok *theme.Tokens) ui.Color {
 }
 
 // Rail renders a windowed column of quiet turn ticks and longer chapter marks.
-// Ticks anchor to the outer (end) edge and taper around the active reading
-// position at rest; hover extends nearby ticks inward without moving their hit
+// Ticks anchor to the outer (start) edge and taper around the active reading
+// position at rest; hover extends nearby ticks inward toward the content without moving their hit
 // areas. Native list keys inspect and navigate; Enter repeats a jump.
 // Previews contain supplied text.
 func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
@@ -253,9 +253,9 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
 				maxW := min(float32(28), max(baseW, r.W-inset-1))
 				drawW := min(maxW, max(float32(4), w))
-				x := r.X + r.W - inset - drawW
+				x := r.X + inset
 				if rtl {
-					x = r.X + inset
+					x = r.X + r.W - inset - drawW
 				}
 				// Center around an integer half-pixel so 1 DIP resting hairlines snap
 				// cleanly onto a whole pixel row while thicker hover strokes grow evenly.
