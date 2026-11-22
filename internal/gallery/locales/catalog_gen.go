@@ -46156,116 +46156,12 @@ func (msgs Messages) SpinnerDotMatrixStatic() string {
 	return Catalog.Format(msgs.locale, "spinnerDotMatrixStatic", nil)
 }
 
-// CallEffectIndicatorGroup returns a localized message.
-func CallEffectIndicatorGroup() string { return In(i18n.Locale()).CallEffectIndicatorGroup() }
-
-// CallEffectIndicatorGroup returns a localized message.
-func (msgs Messages) CallEffectIndicatorGroup() string {
-	return Catalog.Format(msgs.locale, "callEffectIndicatorGroup", nil)
-}
-
-// CallEffectCompareStart returns a localized message.
-func CallEffectCompareStart() string { return In(i18n.Locale()).CallEffectCompareStart() }
-
-// CallEffectCompareStart returns a localized message.
-func (msgs Messages) CallEffectCompareStart() string {
-	return Catalog.Format(msgs.locale, "callEffectCompareStart", nil)
-}
-
-// CallEffectCompareStop returns a localized message.
-func CallEffectCompareStop() string { return In(i18n.Locale()).CallEffectCompareStop() }
-
-// CallEffectCompareStop returns a localized message.
-func (msgs Messages) CallEffectCompareStop() string {
-	return Catalog.Format(msgs.locale, "callEffectCompareStop", nil)
-}
-
 // CallEffectMarkerOnly returns a localized message.
 func CallEffectMarkerOnly() string { return In(i18n.Locale()).CallEffectMarkerOnly() }
 
 // CallEffectMarkerOnly returns a localized message.
 func (msgs Messages) CallEffectMarkerOnly() string {
 	return Catalog.Format(msgs.locale, "callEffectMarkerOnly", nil)
-}
-
-// CallEffectVariantArc returns a localized message.
-func CallEffectVariantArc() string { return In(i18n.Locale()).CallEffectVariantArc() }
-
-// CallEffectVariantArc returns a localized message.
-func (msgs Messages) CallEffectVariantArc() string {
-	return Catalog.Format(msgs.locale, "callEffectVariantArc", nil)
-}
-
-// CallEffectVariantMatrix returns a localized message.
-func CallEffectVariantMatrix() string { return In(i18n.Locale()).CallEffectVariantMatrix() }
-
-// CallEffectVariantMatrix returns a localized message.
-func (msgs Messages) CallEffectVariantMatrix() string {
-	return Catalog.Format(msgs.locale, "callEffectVariantMatrix", nil)
-}
-
-// CallEffectVariantLabel returns a localized message.
-func CallEffectVariantLabel() string { return In(i18n.Locale()).CallEffectVariantLabel() }
-
-// CallEffectVariantLabel returns a localized message.
-func (msgs Messages) CallEffectVariantLabel() string {
-	return Catalog.Format(msgs.locale, "callEffectVariantLabel", nil)
-}
-
-// CallEffectMatrixOnly returns a localized message.
-func CallEffectMatrixOnly() string { return In(i18n.Locale()).CallEffectMatrixOnly() }
-
-// CallEffectMatrixOnly returns a localized message.
-func (msgs Messages) CallEffectMatrixOnly() string {
-	return Catalog.Format(msgs.locale, "callEffectMatrixOnly", nil)
-}
-
-// CallEffectMatrixOutline returns a localized message.
-func CallEffectMatrixOutline() string { return In(i18n.Locale()).CallEffectMatrixOutline() }
-
-// CallEffectMatrixOutline returns a localized message.
-func (msgs Messages) CallEffectMatrixOutline() string {
-	return Catalog.Format(msgs.locale, "callEffectMatrixOutline", nil)
-}
-
-// CallEffectArcOnly returns a localized message.
-func CallEffectArcOnly() string { return In(i18n.Locale()).CallEffectArcOnly() }
-
-// CallEffectArcOnly returns a localized message.
-func (msgs Messages) CallEffectArcOnly() string {
-	return Catalog.Format(msgs.locale, "callEffectArcOnly", nil)
-}
-
-// CallEffectArcOutline returns a localized message.
-func CallEffectArcOutline() string { return In(i18n.Locale()).CallEffectArcOutline() }
-
-// CallEffectArcOutline returns a localized message.
-func (msgs Messages) CallEffectArcOutline() string {
-	return Catalog.Format(msgs.locale, "callEffectArcOutline", nil)
-}
-
-// CallEffectWaitingSemantic returns a localized message.
-func CallEffectWaitingSemantic() string { return In(i18n.Locale()).CallEffectWaitingSemantic() }
-
-// CallEffectWaitingSemantic returns a localized message.
-func (msgs Messages) CallEffectWaitingSemantic() string {
-	return Catalog.Format(msgs.locale, "callEffectWaitingSemantic", nil)
-}
-
-// CallEffectRetrySemantic returns a localized message.
-func CallEffectRetrySemantic() string { return In(i18n.Locale()).CallEffectRetrySemantic() }
-
-// CallEffectRetrySemantic returns a localized message.
-func (msgs Messages) CallEffectRetrySemantic() string {
-	return Catalog.Format(msgs.locale, "callEffectRetrySemantic", nil)
-}
-
-// CallEffectCompactSemantic returns a localized message.
-func CallEffectCompactSemantic() string { return In(i18n.Locale()).CallEffectCompactSemantic() }
-
-// CallEffectCompactSemantic returns a localized message.
-func (msgs Messages) CallEffectCompactSemantic() string {
-	return Catalog.Format(msgs.locale, "callEffectCompactSemantic", nil)
 }
 
 // CallEffectTransitionGroup returns a localized message.

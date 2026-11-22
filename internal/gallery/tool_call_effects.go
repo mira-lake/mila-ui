@@ -9,22 +9,18 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type executionEffectsDemo struct {
-	clock          stageClock
-	active         string
-	until          time.Time
-	compareRunning bool
-	indicator      string
-	markerOnly     bool
-	transitionPending     [5]bool
-	transitionStarts      [5]time.Time
-	transitionOpen        [5]bool
+	clock      stageClock
+	active     string
+	until      time.Time
+	markerOnly bool
+	transitionPending [5]bool
+	transitionStarts  [5]time.Time
+	transitionOpen    [5]bool
 }
 
 type transitionScenario struct {
@@ -106,17 +102,7 @@ var transitionStreamLines = []string{
 	"--- PASS: 49 checks · 0 failed",
 }
 
-func (d *executionEffectsDemo) selectedVariant() spinner.Variant {
-	if d.indicator == "arc" {
-		return spinner.Arc
-	}
-	return spinner.DotMatrix
-}
-
 func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings, active bool) {
-	if d.indicator == "" {
-		d.indicator = "dot-matrix"
-	}
 	frame := d.clock.toolFrame(c, active)
 	now := frame.now
 	if d.active != "" && d.until.IsZero() {
@@ -163,12 +149,10 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 	owner := ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(16)
 	dispatch := ui.Local(owner, "dispatch", func() taskcard.State { return taskcard.State{} })
 	group := ui.Local(owner, "group", func() card.ToolGroupState { return card.ToolGroupState{} })
-	compareGroup := ui.Local(owner, "compare-group", func() card.ToolGroupState { return card.ToolGroupState{} })
 	transitionGroup := ui.Local(owner, "transition-group", func() card.ToolGroupState { return card.ToolGroupState{} })
-	variant := d.selectedVariant()
 
 	owner.Children(func() {
-		// 1. Existing execution effects index (preserved contract).
+		// 1. Existing execution effects index (all ToolCalls use default Arc spinner).
 		card.ToolGroup(c.Key("effects"), group, card.ToolGroupOptions{
 			Style:  prefs.selectedGroupStyle(),
 			Header: card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), Succeeded: true, HideStatusText: true},
@@ -202,11 +186,9 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 								Style: prefs.selectedCardStyle(), Name: name, Icon: effect.icon, IconColor: prefs.colorForCategory(c.Theme(), effect.category),
 								Summary: galleryText(c.Locale(), effect.caption), Status: galleryText(c.Locale(), status),
 								Busy: busy, HideStatusText: true,
-								ActivityIndicator:  variant,
-								ActivityMarkerOnly: d.markerOnly,
-								CompactionField:    effect.name == "callHeadCompactName",
-								RetryField:         effect.name == "callHeadRetryName",
-								RecapBeam:          effect.name == "callHeadRecapName",
+								CompactionField: effect.name == "callHeadCompactName",
+								RetryField:      effect.name == "callHeadRetryName",
+								RecapBeam:       effect.name == "callHeadRecapName",
 							})
 						})
 						label := galleryText(c.Locale(), "callEffectPlay", map[string]any{"name": name})
@@ -221,84 +203,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 			},
 		})
 
-		// 2. Indicator: Running indicator comparison (Dot Matrix vs Arc & ActivityMarkerOnly).
-		ui.Column(c.Key("indicator-section")).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			ui.Row(c.Key("indicator-bar")).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-				toggleLabel := galleryText(c.Locale(), "callEffectCompareStart")
-				toggleIcon := icons.Play()
-				if d.compareRunning {
-					toggleLabel = galleryText(c.Locale(), "callEffectCompareStop")
-					toggleIcon = icons.Square()
-				}
-				button.Button(c.Key("toggle-compare"), toggleLabel, button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					Icon:  toggleIcon,
-				}).OnClick(func() {
-					d.compareRunning = !d.compareRunning
-				})
-				checkbox.Checkbox(c.Key("marker-only"), &d.markerOnly, checkbox.Options{
-					Label: galleryText(c.Locale(), "callEffectMarkerOnly"),
-				})
-			})
-			card.ToolGroup(c.Key("indicator-group"), compareGroup, card.ToolGroupOptions{
-				Style: prefs.selectedGroupStyle(),
-				Header: card.ToolCallOptions{
-					Name:              galleryText(c.Locale(), "callEffectIndicatorGroup"),
-					Icon:              icons.Sparkles(),
-					Busy:              d.compareRunning,
-					Succeeded:         !d.compareRunning,
-					ActivityIndicator: spinner.DotMatrix,
-					HideStatusText:    true,
-				},
-				Rows: func() {
-					rows := []struct {
-						key, toolKey, summaryKey string
-						icon                     *ui.SVG
-						category                 string
-						variant                  spinner.Variant
-						markerOnly               bool
-						attention                bool
-						retryField               bool
-						compactField             bool
-					}{
-						{"matrix-only", "callCommand", "callEffectMatrixOnly", icons.Terminal(), "command", spinner.DotMatrix, true, false, false, false},
-						{"matrix-outline", "callCommand", "callEffectMatrixOutline", icons.Terminal(), "command", spinner.DotMatrix, false, false, false, false},
-						{"arc-only", "callCommand", "callEffectArcOnly", icons.Terminal(), "command", spinner.Arc, true, false, false, false},
-						{"arc-outline", "callCommand", "callEffectArcOutline", icons.Terminal(), "command", spinner.Arc, false, false, false, false},
-						{"semantic-wait", "callPermissionName", "callEffectWaitingSemantic", icons.Shield(), "interaction", spinner.Arc, true, true, false, false},
-						{"semantic-retry", "callHeadRetryName", "callEffectRetrySemantic", icons.RotateCw(), "system", spinner.Arc, true, false, true, false},
-						{"semantic-compact", "callHeadCompactName", "callEffectCompactSemantic", icons.Layers(), "system", spinner.Arc, true, false, false, true},
-					}
-					for _, row := range rows {
-						o := card.ToolCallOptions{
-							Style:              prefs.selectedCardStyle(),
-							Name:               galleryText(c.Locale(), row.toolKey),
-							Icon:               row.icon,
-							IconColor:          prefs.colorForCategory(c.Theme(), row.category),
-							Summary:            galleryText(c.Locale(), row.summaryKey),
-							ActivityIndicator:  row.variant,
-							ActivityMarkerOnly: row.markerOnly,
-							CompactionField:    row.compactField,
-							RetryField:         row.retryField,
-							HideStatusText:     !row.attention,
-						}
-						if row.attention {
-							o.Attention = true
-							o.Status = galleryText(c.Locale(), "callWaiting")
-						} else if d.compareRunning {
-							o.Busy = true
-							o.Status = galleryText(c.Locale(), "callBusy")
-						} else {
-							o.Succeeded = true
-							o.Status = galleryText(c.Locale(), "callDone")
-						}
-						card.ToolCall(c.Key(row.key), nil, o)
-					}
-				},
-			})
-		})
-
-		// 3. Transition: Running -> Settled status & summary roll transition workbench.
+		// 2. Transition: Running -> Settled status & summary roll transition workbench (default Arc spinner).
 		ui.Column(c.Key("transition-section")).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			ui.Row(c.Key("transition-bar")).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				button.Button(c.Key("replay-transition"), galleryText(c.Locale(), "callEffectReplayAll"), button.Options{
@@ -309,23 +214,18 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 						d.transitionPending[i] = true
 					}
 				})
-				segmented.Segmented(c.Key("transition-variant"), &d.indicator, []segmented.SegmentOption{
-					{ID: "dot-matrix", Label: galleryText(c.Locale(), "callEffectVariantMatrix")},
-					{ID: "arc", Label: galleryText(c.Locale(), "callEffectVariantArc")},
-				}, segmented.Options{
-					Size:  button.Small,
-					Label: galleryText(c.Locale(), "callEffectVariantLabel"),
+				checkbox.Checkbox(c.Key("marker-only"), &d.markerOnly, checkbox.Options{
+					Label: galleryText(c.Locale(), "callEffectMarkerOnly"),
 				})
 			})
 			card.ToolGroup(c.Key("transition-group"), transitionGroup, card.ToolGroupOptions{
 				Style: prefs.selectedGroupStyle(),
 				Header: card.ToolCallOptions{
-					Name:              galleryText(c.Locale(), "callEffectTransitionGroup"),
-					Icon:              icons.CheckCheck(),
-					Busy:              transitionRunningCount > 0,
-					Succeeded:         transitionRunningCount == 0,
-					ActivityIndicator: variant,
-					HideStatusText:    true,
+					Name:           galleryText(c.Locale(), "callEffectTransitionGroup"),
+					Icon:           icons.CheckCheck(),
+					Busy:           transitionRunningCount > 0,
+					Succeeded:      transitionRunningCount == 0,
+					HideStatusText: true,
 				},
 				Rows: func() {
 					for i, sc := range transitionScenarios {
@@ -345,7 +245,6 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 							Icon:               scenario.icon(),
 							IconColor:          prefs.colorForCategory(c.Theme(), scenario.category),
 							Elapsed:            toolCallElapsed(elapsed),
-							ActivityIndicator:  variant,
 							ActivityMarkerOnly: d.markerOnly,
 						}
 						if running {

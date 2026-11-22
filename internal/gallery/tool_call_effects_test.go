@@ -7,40 +7,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestExecutionEffectsIndicatorComparisonAndTransitionWorkbench(t *testing.T) {
+func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.T) {
 	var d executionEffectsDemo
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(8).Children(func() {
 			d.render(c, nil, true)
 		})
-	}, 780, 1400)
+	}, 780, 1200)
 
 	// Resting page must schedule no frames on initial mount.
 	if tt.FramePending() {
 		t.Fatal("ToolCall-05 scheduled frames at rest on initial mount")
 	}
 	tt.SetLocale("en")
-	tt.Advance(1200 * time.Millisecond)
+	tt.Frame()
 	if tt.FramePending() {
 		t.Fatal("ToolCall-05 scheduled frames at rest after locale switch")
-	}
-
-	// Start Indicator comparison and verify it animates, then stop and verify full settle.
-	mustClick(t, tt, "Run comparison")
-	if !d.compareRunning {
-		t.Fatal("Run comparison did not activate Indicator comparison rows")
-	}
-	tt.Advance(150 * time.Millisecond)
-	if !tt.FramePending() {
-		t.Fatal("running Indicator comparison did not schedule frames")
-	}
-	mustClick(t, tt, "Stop comparison")
-	if d.compareRunning {
-		t.Fatal("Stop comparison did not stop Indicator comparison rows")
-	}
-	tt.Advance(900 * time.Millisecond)
-	if tt.FramePending() {
-		t.Fatal("stopped Indicator comparison did not settle")
 	}
 
 	// Replay Transition transitions and verify an expanded streaming card remains open through completion.
@@ -70,14 +52,14 @@ func TestExecutionEffectsIndicatorComparisonAndTransitionWorkbench(t *testing.T)
 		t.Fatal("ToolCall-05 Transition workbench did not settle after replay")
 	}
 
-	// Switch starting indicator to Arc and replay again.
-	mustClick(t, tt, "Arc")
-	if d.indicator != "arc" {
-		t.Fatalf("expected indicator=arc, got %q", d.indicator)
+	// Toggle ActivityMarkerOnly and replay again to confirm clean settle.
+	mustClick(t, tt, "Marker only (ActivityMarkerOnly)")
+	if !d.markerOnly {
+		t.Fatal("marker-only checkbox did not toggle")
 	}
 	mustClick(t, tt, "Replay all")
 	tt.Advance(3600 * time.Millisecond)
 	if tt.FramePending() {
-		t.Fatal("ToolCall-05 Transition workbench did not settle after Arc replay")
+		t.Fatal("ToolCall-05 Transition workbench did not settle after marker-only replay")
 	}
 }
