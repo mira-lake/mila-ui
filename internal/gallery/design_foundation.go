@@ -96,6 +96,7 @@ func (s *State) designFoundationSections() []documentSection {
 					Preview: func() {
 						t := c.Theme()
 						p := uitheme.PaletteFor(t)
+						tok := uitheme.TokensForAppearance(s.Appearance)
 						black := uitheme.ModeOf(t) == uitheme.AppearanceBlack
 						ui.Column(c).FillWidth().Gap(20).Children(func() {
 							// Live surface and boundary hierarchy specimen.
@@ -128,7 +129,7 @@ func (s *State) designFoundationSections() []documentSection {
 									})
 									// Floating panel surface with selection & focus cues
 									ui.Column(c).Grow(1).MinWidth(180).Padding(12).Gap(8).Radius(t.Radius).
-										Background(uitheme.OverlaySurfaceColor(t)).Border(1, uitheme.FloatingBorderColor(t)).Children(func() {
+										Background(uitheme.OverlaySurfaceColor(t)).Border(1, tok.Border.Floating).Children(func() {
 										ui.Text(c, foundationCopy(c.Locale(), "SurfaceOverlay")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(t.Text)
 										// Selected row specimen
 										selRow := ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), t.Radius-2)).AlignItems(ui.Center).Gap(8)
@@ -142,8 +143,7 @@ func (s *State) designFoundationSections() []documentSection {
 										selRow.Children(func() {
 											ui.Text(c, foundationCopy(c.Locale(), "SurfaceSelectedItem")).FontSize(uitheme.FontCaption).FontWeight(500).TextColor(t.Text)
 										})
-										// Focused outline specimen (uses resolved TokensForAppearance so OLED HC matches page 04)
-										tok := uitheme.TokensForAppearance(s.Appearance)
+										// Focused outline specimen
 										ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), t.Radius-2)).
 											Background(tok.Surface.Canvas).Border(tok.Focus.Width, tok.Focus.Ring).Children(func() {
 											ui.Text(c, foundationCopy(c.Locale(), "SurfaceFocusedItem")).FontSize(uitheme.FontCaption).TextColor(t.Text)
@@ -170,8 +170,8 @@ func (s *State) designFoundationSections() []documentSection {
 									{key: "TokenInset", token: "p.Inset", color: p.Inset},
 									{key: "TokenOverlay", token: "OverlaySurfaceColor", color: uitheme.OverlaySurfaceColor(t)},
 									{key: "TokenBorder", token: "t.Border", color: t.Border, ring: true},
-									{key: "TokenFloatingBorder", token: "FloatingBorderColor", color: uitheme.FloatingBorderColor(t), ring: true},
-									{key: "TokenFocus", token: "tok.Focus.Ring", color: uitheme.TokensForAppearance(s.Appearance).Focus.Ring, ring: true},
+									{key: "TokenFloatingBorder", token: "tok.Border.Floating", color: tok.Border.Floating, ring: true},
+									{key: "TokenFocus", token: "tok.Focus.Ring", color: tok.Focus.Ring, ring: true},
 									{key: "TokenSelection", token: "t.Selection", color: t.Selection},
 									{key: "TokenInverse", token: "t.Inverse", color: t.Inverse},
 								} {
@@ -491,8 +491,8 @@ c.SetTheme(appearance.Theme)
 
 t := c.Theme()
 p := theme.PaletteFor(t)
-ui.Column(c).Background(theme.OverlaySurfaceColor(t)).
-    Border(1, theme.FloatingBorderColor(t)).Radius(theme.RadiusPanel).
+tok := theme.TokensForAppearance(appearance)
+tok.ApplyFloating(ui.Column(c), appearance).
     Padding(theme.SpaceControl).Children(func() {
     ui.Text(c, "OLED panel").TextColor(t.Text)
     ui.Text(c, "Zero gray fill; boundaries rely on space and strokes.").TextColor(p.Secondary)

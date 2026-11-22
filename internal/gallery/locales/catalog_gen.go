@@ -45338,6 +45338,14 @@ func (msgs Messages) FoundationGroupDiff() string {
 	return Catalog.Format(msgs.locale, "foundationGroupDiff", nil)
 }
 
+// FoundationGroupProgress returns a localized message.
+func FoundationGroupProgress() string { return In(i18n.Locale()).FoundationGroupProgress() }
+
+// FoundationGroupProgress returns a localized message.
+func (msgs Messages) FoundationGroupProgress() string {
+	return Catalog.Format(msgs.locale, "foundationGroupProgress", nil)
+}
+
 // FoundationChartSeriesTitle returns a localized message.
 func FoundationChartSeriesTitle() string { return In(i18n.Locale()).FoundationChartSeriesTitle() }
 

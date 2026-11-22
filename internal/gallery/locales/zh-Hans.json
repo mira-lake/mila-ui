@@ -9303,6 +9303,7 @@
   "foundationGroupSelection": "选区",
   "foundationGroupChart": "图表",
   "foundationGroupDiff": "差异",
+  "foundationGroupProgress": "进度",
   "foundationChartSeriesTitle": "图表 8 序列语义调色板",
   "foundationChartSeriesMeaning": "Chart.Series 提供 8 档面向数据可视化的语义序列色，以及网格线与坐标轴刻度色，在亮面、暗面和 OLED 纯黑背景上均保持 >= 3.0:1 图形对比度。",
   "foundationTypeRampTitle": "十一级命名文字样式",

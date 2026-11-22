@@ -5263,6 +5263,7 @@
   "foundationGroupSelection": "Selection",
   "foundationGroupChart": "Chart",
   "foundationGroupDiff": "Diff",
+  "foundationGroupProgress": "Progress",
   "foundationChartSeriesTitle": "8-Series Semantic Chart Palette",
   "foundationChartSeriesMeaning": "Chart.Series provides 8 distinct semantic data series alongside gridline and axis tokens, calibrated to clear >= 3.0:1 non-text contrast across Light, Dark and OLED Pure Black.",
   "foundationTypeRampTitle": "Eleven Named Text Styles",

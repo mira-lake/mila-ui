@@ -23,6 +23,7 @@ const (
 	GroupSelection TokenGroup = "selection"
 	GroupChart     TokenGroup = "chart"
 	GroupDiff      TokenGroup = "diff"
+	GroupProgress  TokenGroup = "progress"
 )
 
 // ContrastKind declares the WCAG contrast requirement audited for a token.
@@ -85,9 +86,13 @@ func CatalogForAppearance(a *Appearance) []TokenSpec {
 func catalogFromTokens(tok Tokens) []TokenSpec {
 	canvas := tok.Surface.Canvas
 	base := tok.Surface.Base
+	floatingContrast := ContrastUnchecked
+	if tok.HighContrast {
+		floatingContrast = ContrastRequireNonText
+	}
 	specs := make([]TokenSpec, 0, 224)
 	specs = append(specs,
-		// Surfaces (10)
+		// Surfaces (11)
 		TokenSpec{Group: GroupSurface, Name: "Surface.Canvas", GoExpr: "tok.Surface.Canvas", Role: "Window ground", Color: tok.Surface.Canvas},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Subtle", GoExpr: "tok.Surface.Subtle", Role: "Quiet band or header", Color: tok.Surface.Subtle},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Base", GoExpr: "tok.Surface.Base", Role: "Card and control face", Color: tok.Surface.Base},
@@ -97,6 +102,7 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupSurface, Name: "Surface.Pressed", GoExpr: "tok.Surface.Pressed", Role: "Pointer pressed fill", Color: tok.Surface.Pressed},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Overlay", GoExpr: "tok.Surface.Overlay", Role: "Popover, menu and dialog face", Color: tok.Surface.Overlay},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Scrim", GoExpr: "tok.Surface.Scrim", Role: "Modal backdrop veil", Color: tok.Surface.Scrim},
+		TokenSpec{Group: GroupSurface, Name: "Surface.ScrimSubtle", GoExpr: "tok.Surface.ScrimSubtle", Role: "Quiet anchored overlay backdrop", Color: tok.Surface.ScrimSubtle},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Inverse", GoExpr: "tok.Surface.Inverse", Role: "Tooltip and toast backing", Color: tok.Surface.Inverse},
 
 		// Borders (6)
@@ -105,7 +111,7 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupBorder, Name: "Border.Base", GoExpr: "tok.Border.Base", Role: "Standard container outline", Color: tok.Border.Base, Against: base, AgainstName: "Surface.Base", IsStroke: true},
 		TokenSpec{Group: GroupBorder, Name: "Border.Control", GoExpr: "tok.Border.Control", Role: "Interactive input and control boundary (>= 3:1)", Color: tok.Border.Control, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
 		TokenSpec{Group: GroupBorder, Name: "Border.Strong", GoExpr: "tok.Border.Strong", Role: "Emphasized boundary", Color: tok.Border.Strong, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
-		TokenSpec{Group: GroupBorder, Name: "Border.Floating", GoExpr: "tok.Border.Floating", Role: "Floating panel perimeter", Color: tok.Border.Floating, Against: canvas, AgainstName: "Surface.Canvas", IsStroke: true},
+		TokenSpec{Group: GroupBorder, Name: "Border.Floating", GoExpr: "tok.Border.Floating", Role: "Floating panel perimeter", Color: tok.Border.Floating, Against: canvas, AgainstName: "Surface.Canvas", Contrast: floatingContrast, IsStroke: true},
 
 		// Text (7)
 		TokenSpec{Group: GroupText, Name: "Text.Primary", GoExpr: "tok.Text.Primary", Role: "Headings and primary body", Color: tok.Text.Primary, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireText},
@@ -252,6 +258,11 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupDiff, Name: "Diff.DeletedSurface", GoExpr: "tok.Diff.DeletedSurface", Role: "Deleted line wash", Color: tok.Diff.DeletedSurface},
 		TokenSpec{Group: GroupDiff, Name: "Diff.ModifiedText", GoExpr: "tok.Diff.ModifiedText", Role: "Modified code or prose ink", Color: tok.Diff.ModifiedText, Against: Composite(tok.Diff.ModifiedSurface, base), AgainstName: "Diff.ModifiedSurface/Base", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupDiff, Name: "Diff.ModifiedSurface", GoExpr: "tok.Diff.ModifiedSurface", Role: "Modified line wash", Color: tok.Diff.ModifiedSurface},
+
+		// Progress arcs (3)
+		TokenSpec{Group: GroupProgress, Name: "Progress.Track", GoExpr: "tok.Progress.Track", Role: "Unfilled progress track", Color: tok.Progress.Track, Against: base, AgainstName: "Surface.Base", IsStroke: true},
+		TokenSpec{Group: GroupProgress, Name: "Progress.Active", GoExpr: "tok.Progress.Active", Role: "Active progress arc", Color: tok.Progress.Active, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
+		TokenSpec{Group: GroupProgress, Name: "Progress.Complete", GoExpr: "tok.Progress.Complete", Role: "Completed progress arc", Color: tok.Progress.Complete, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
 	)
 
 	return specs

@@ -78,30 +78,45 @@ func ApplyControl(el ui.Element, t *ui.Theme) ui.Element {
 // ReduceTransparency-aware frosted material when translucent and an opaque
 // Surface.Overlay background otherwise.
 func (tok Tokens) ApplyFloating(el ui.Element, appearances ...*Appearance) ui.Element {
-	if tok.Mode == AppearanceBlack {
-		el.Background(tok.Surface.Canvas).Border(BorderWidthBase, tok.Border.Floating).Radius(RadiusPanel)
-		return tok.Shadow.Floating.Apply(el)
-	}
+	return tok.ApplyFloatingMaterial(el, appearances...).Border(BorderWidthBase, tok.Border.Floating).Radius(RadiusPanel)
+}
+
+// ApplyFloatingMaterial applies the floating surface fill and shadow using
+// the caller's border and corner geometry. Translucent Light and Dark fills
+// use a ReduceTransparency-aware blur. OLED Black uses opaque #000000 and
+// clears stale shadows.
+func (tok Tokens) ApplyFloatingMaterial(el ui.Element, appearances ...*Appearance) ui.Element {
 	bg := OverlayColor(tok.Surface.Overlay, appearances)
+	if tok.Mode == AppearanceBlack {
+		bg = ui.Hex("#000000")
+	}
 	if bg.A < 255 {
 		el.Background(ui.Color{}).Material(floatingBlurMaterial{radius: 12, tint: bg})
 	} else {
-		el.Background(bg)
+		// MyGo's Background replaces gradients but leaves an attached material
+		// active. Set the fill kind through LinearGradient before the solid fill.
+		el.LinearGradient(ui.LinearGradient{}).Background(bg)
 	}
-	el.Border(BorderWidthBase, tok.Border.Floating).Radius(RadiusPanel)
 	return tok.Shadow.Floating.Apply(el)
 }
 
 // ApplyFloating resolves tokens from the adopted Appearance (when provided) or
 // t and applies the floating surface recipe.
 func ApplyFloating(el ui.Element, t *ui.Theme, appearances ...*Appearance) ui.Element {
-	var tok Tokens
+	return floatingTokens(t, appearances).ApplyFloating(el, appearances...)
+}
+
+// ApplyFloatingMaterial resolves tokens from the adopted Appearance (when
+// provided) or t and applies the floating fill and shadow.
+func ApplyFloatingMaterial(el ui.Element, t *ui.Theme, appearances ...*Appearance) ui.Element {
+	return floatingTokens(t, appearances).ApplyFloatingMaterial(el, appearances...)
+}
+
+func floatingTokens(t *ui.Theme, appearances []*Appearance) Tokens {
 	if len(appearances) > 0 && appearances[0] != nil {
-		tok = TokensForAppearance(appearances[0])
-	} else {
-		tok = TokensFor(t)
+		return TokensForAppearance(appearances[0])
 	}
-	return tok.ApplyFloating(el, appearances...)
+	return TokensFor(t)
 }
 
 // ApplyToneSurface styles el with a coordinated resting semantic Tone face and
@@ -156,41 +171,61 @@ func ConfigureFocusRing(el ui.Element, t *ui.Theme, invalid bool) ui.Element {
 // cleanly with ApplyInteractive, ApplyControl, and underlined inputs without
 // overwriting borders or leading selection marks.
 func (tok Tokens) ApplyFocusRing(el ui.Element, invalid bool) ui.Element {
+	return tok.ApplyFocusRingRadius(el, RadiusControl, invalid)
+}
+
+// ApplyFocusRingRadius paints the outer focus or invalid ring around el via
+// DrawOver, using radius as the corner radius of the element it surrounds.
+func (tok Tokens) ApplyFocusRingRadius(el ui.Element, radius float32, invalid bool) ui.Element {
+	ring, halo := tok.paintedFocusColors(invalid)
+	width, offset := tok.Focus.Width, tok.Focus.Offset
+	el.FocusRingColor(ring).FocusRingOffset(offset)
+	return el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		paintFocusRing(p, r, radius, width, offset, ring, halo)
+	})
+}
+
+// PaintFocusRing paints the outer focus or invalid ring around r using its
+// corner radius and the theme's focus width and offset. OLED Black omits the halo.
+func (tok Tokens) PaintFocusRing(p *ui.Painter, r ui.Rect, radius float32, invalid bool) {
+	ring, halo := tok.paintedFocusColors(invalid)
+	paintFocusRing(p, r, radius, tok.Focus.Width, tok.Focus.Offset, ring, halo)
+}
+
+func (tok Tokens) paintedFocusColors(invalid bool) (ui.Color, ui.Color) {
 	ring, halo := tok.Focus.Ring, tok.Focus.Halo
 	if invalid {
 		ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
 	}
-	width := tok.Focus.Width
+	if tok.Mode == AppearanceBlack {
+		halo = ui.Color{}
+	}
+	return ring, halo
+}
+
+func paintFocusRing(p *ui.Painter, r ui.Rect, radius, width, offset float32, ring, halo ui.Color) {
 	if width <= 0 {
 		width = BorderWidthStrong
 	}
-	off := tok.Focus.Offset
-	showHalo := tok.Mode != AppearanceBlack && halo.A > 0
-	el.FocusRingColor(ring).FocusRingOffset(off)
-	return el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		expand := off + width
-		outer := ui.Rect{
-			X: r.X - expand,
-			Y: r.Y - expand,
-			W: r.W + 2*expand,
-			H: r.H + 2*expand,
+	expand := offset + width
+	outer := ui.Rect{
+		X: r.X - expand,
+		Y: r.Y - expand,
+		W: r.W + 2*expand,
+		H: r.H + 2*expand,
+	}
+	ringRadius := max(0, radius+expand)
+	if halo.A > 0 {
+		const haloWidth = float32(2)
+		haloRect := ui.Rect{
+			X: outer.X - haloWidth,
+			Y: outer.Y - haloWidth,
+			W: outer.W + 2*haloWidth,
+			H: outer.H + 2*haloWidth,
 		}
-		ringRadius := RadiusControl + expand
-		if ringRadius < 0 {
-			ringRadius = 0
-		}
-		if showHalo {
-			const haloWidth = float32(2)
-			haloRect := ui.Rect{
-				X: outer.X - haloWidth,
-				Y: outer.Y - haloWidth,
-				W: outer.W + 2*haloWidth,
-				H: outer.H + 2*haloWidth,
-			}
-			p.Stroke(haloRect, halo, ringRadius+haloWidth, haloWidth)
-		}
-		p.Stroke(outer, ring, ringRadius, width)
-	})
+		p.Stroke(haloRect, halo, ringRadius+haloWidth, haloWidth)
+	}
+	p.Stroke(outer, ring, ringRadius, width)
 }
 
 // ApplyFocusRing is the theme-resolved shorthand for TokensFor(t).ApplyFocusRing.

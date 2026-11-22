@@ -227,6 +227,7 @@ func (s *State) foundationColorSystemSections() []documentSection {
 								{string(uitheme.GroupSelection), "GroupSelection"},
 								{string(uitheme.GroupChart), "GroupChart"},
 								{string(uitheme.GroupDiff), "GroupDiff"},
+								{string(uitheme.GroupProgress), "GroupProgress"},
 								{"all", "GroupAll"},
 							}
 							ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceInline).AlignItems(ui.Center).Children(func() {

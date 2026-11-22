@@ -307,6 +307,14 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				if !s.HighContrastDiff || !s.Appearance.Options.HighContrastDiff {
 					t.Fatalf("high contrast diff toggle failed on DesignFoundation-02: %v", s.HighContrastDiff)
 				}
+				mustClick(t, tt, foundationCopy(lang, "GroupProgress"))
+				tt.Frame()
+				if !tt.HasText("Progress.Track") || !tt.HasText("Progress.Active") || !tt.HasText("Progress.Complete") {
+					t.Fatal("progress group filter did not show all three progress tokens")
+				}
+				if tt.HasText("Accent.Indigo.Text") {
+					t.Fatal("progress group filter leaked an accent token")
+				}
 
 				// DesignFoundation-03: 11 Typography styles, spacing, shadows, control heights & motion
 				s.RestoreBrowserLocation("#components/DesignFoundation-03")

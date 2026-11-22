@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"reflect"
 	"sort"
 	"testing"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -289,6 +291,88 @@ func TestHighContrastDiffPaletteMatchesGroundTruth(t *testing.T) {
 	}
 }
 
+func TestSubtleScrimPreservesMoreBackdrop(t *testing.T) {
+	for _, opts := range allAppearanceCombos() {
+		t.Run(comboName(opts), func(t *testing.T) {
+			surface := theme.TokensForOptions(opts).Surface
+			if surface.ScrimSubtle.A == 0 || surface.ScrimSubtle.A >= surface.Scrim.A {
+				t.Errorf("ScrimSubtle alpha = %d, want between 0 and modal scrim alpha %d", surface.ScrimSubtle.A, surface.Scrim.A)
+			}
+		})
+	}
+}
+
+func TestProgressContrastAcrossAllAppearances(t *testing.T) {
+	for _, opts := range allAppearanceCombos() {
+		t.Run(comboName(opts), func(t *testing.T) {
+			tok := theme.TokensForOptions(opts)
+			arcs := []struct {
+				name  string
+				color ui.Color
+			}{
+				{"Active", tok.Progress.Active},
+				{"Complete", tok.Progress.Complete},
+			}
+			if opts.HighContrast {
+				for _, arc := range arcs {
+					if ratio := theme.ContrastRatio(arc.color, tok.Progress.Track); ratio < 3.0 {
+						t.Errorf("Progress.%s against Track has contrast %.2f:1, want >= 3:1", arc.name, ratio)
+					}
+				}
+			}
+			for _, bg := range []struct {
+				name  string
+				color ui.Color
+			}{
+				{"Canvas", tok.Surface.Canvas},
+				{"Base", tok.Surface.Base},
+				{"Inset", tok.Surface.Inset},
+			} {
+				track := theme.ContrastRatio(tok.Progress.Track, bg.color)
+				if opts.HighContrast && track < 2.0 {
+					t.Errorf("Progress.Track on %s has contrast %.2f:1, want >= 2:1", bg.name, track)
+				}
+				for _, arc := range arcs {
+					ratio := theme.ContrastRatio(arc.color, bg.color)
+					if ratio < 3.0 {
+						t.Errorf("Progress.%s on %s has contrast %.2f:1, want >= 3:1", arc.name, bg.name, ratio)
+					}
+					if opts.HighContrast && ratio <= track {
+						t.Errorf("Progress.%s on %s has contrast %.2f:1, want stronger than Track (%.2f:1)", arc.name, bg.name, ratio, track)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestHighContrastFloatingBorder(t *testing.T) {
+	for _, opts := range allAppearanceCombos() {
+		if !opts.HighContrast {
+			continue
+		}
+		t.Run(comboName(opts), func(t *testing.T) {
+			tok := theme.TokensForOptions(opts)
+			opts.HighContrast = false
+			standard := theme.TokensForOptions(opts)
+			for _, bg := range []struct {
+				name     string
+				high     ui.Color
+				standard ui.Color
+			}{
+				{"Canvas", tok.Surface.Canvas, standard.Surface.Canvas},
+				{"Base", tok.Surface.Base, standard.Surface.Base},
+			} {
+				high := theme.ContrastRatio(tok.Border.Floating, bg.high)
+				low := theme.ContrastRatio(standard.Border.Floating, bg.standard)
+				if high < 3.0 || high < low+1 {
+					t.Errorf("Border.Floating on %s has contrast %.2f:1 in High Contrast and %.2f:1 in standard, want >= 3:1 and at least one point stronger", bg.name, high, low)
+				}
+			}
+		})
+	}
+}
+
 func TestSurfaceElevationMonotonicity(t *testing.T) {
 	// Moon Light: Inset <= Base < Subtle < Canvas < Raised < Overlay
 	light := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight})
@@ -400,18 +484,20 @@ func TestTokensForDoesNotGuessHighContrastFromFocusRingWidth(t *testing.T) {
 }
 
 func TestTokensForZeroAlloc(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true, HighContrastDiff: true})
-	allocsTheme := testing.AllocsPerRun(100, func() {
-		_ = theme.TokensFor(app.Theme)
-	})
-	if allocsTheme != 0 {
-		t.Errorf("TokensFor allocated %.1f times per call, want 0", allocsTheme)
-	}
-	allocsApp := testing.AllocsPerRun(100, func() {
-		_ = theme.TokensForAppearance(app)
-	})
-	if allocsApp != 0 {
-		t.Errorf("TokensForAppearance allocated %.1f times per call, want 0", allocsApp)
+	for _, opts := range allAppearanceCombos() {
+		t.Run(comboName(opts), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			if allocs := testing.AllocsPerRun(100, func() {
+				_ = theme.TokensFor(app.Theme)
+			}); allocs != 0 {
+				t.Errorf("TokensFor allocated %.1f times per call, want 0", allocs)
+			}
+			if allocs := testing.AllocsPerRun(100, func() {
+				_ = theme.TokensForAppearance(app)
+			}); allocs != 0 {
+				t.Errorf("TokensForAppearance allocated %.1f times per call, want 0", allocs)
+			}
+		})
 	}
 }
 
@@ -654,6 +740,111 @@ func TestOLEDFloatingOpaqueAndStripsStaleShadow(t *testing.T) {
 	}
 	if tPx == rPx {
 		t.Errorf("Light ApplyFloating translucent pixel (%v) unexpectedly identical to ReduceTransparency pixel (%v)", tPx, rPx)
+	}
+}
+
+func TestApplyFloatingMaterialPreservesCallerChrome(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, OverlayOpacity: .5})
+	tok := theme.TokensForAppearance(app)
+	render := func(apply func(ui.Element)) *image.RGBA {
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(app.Theme)
+			ui.Box(c).Fill().Background(ui.Hex("#ffffff")).Padding(24).Children(func() {
+				apply(ui.Box(c).Size(100, 60).Border(3, ui.Hex("#00ff00")).Radius(22))
+			})
+		}, 148, 108)
+		tt.Frame()
+		return tt.Image()
+	}
+	want := render(func(el ui.Element) {
+		el.Background(ui.Hex("#000000"))
+	})
+	got := render(func(el ui.Element) {
+		el.Shadow(0, 0, 14, 8, ui.Hex("#ff0000")).Material(glass.Blur{Radius: 12})
+		tok.ApplyFloatingMaterial(el, app)
+	})
+	if !bytes.Equal(got.Pix, want.Pix) {
+		t.Error("OLED floating material differs from the opaque black reference with caller border and corners")
+	}
+}
+
+func TestApplyFloatingMaterialReduceTransparency(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5})
+			render := func(reduceTransparency bool) color.RGBA {
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Box(c).Fill().Background(ui.Hex("#ff0000")).Padding(24).Children(func() {
+						el := ui.Box(c).Size(100, 60)
+						theme.ApplyFloatingMaterial(el, c.Theme(), app)
+					})
+				}, 148, 108)
+				tt.SetPreferences(ui.Preferences{ReduceTransparency: reduceTransparency})
+				tt.Frame()
+				return tt.Image().RGBAAt(74, 54)
+			}
+			tint := app.Overlay
+			want := color.RGBA{R: tint.R, G: tint.G, B: tint.B, A: 255}
+			if got := render(true); got != want {
+				t.Errorf("reduced-transparency fill = %v, want opaque tint %v", got, want)
+			}
+			if got := render(false); got == want {
+				t.Errorf("translucent fill = %v, want backdrop visible through tint", got)
+			}
+		})
+	}
+}
+
+func TestPaintFocusRingAndApplyFocusRingRadius(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack} {
+		for _, invalid := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/invalid=%t", mode, invalid), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				tok := theme.TokensForAppearance(app)
+				tok.Focus.Width = 4
+				tok.Focus.Offset = 7
+				// Use a visible halo on both appearances to exercise OLED suppression.
+				tok.Focus.Halo = ui.Hex("#0080ff").Alpha(.5)
+				tok.Focus.InvalidHalo = ui.Hex("#ff0000").Alpha(.5)
+				render := func(apply func(ui.Element)) *image.RGBA {
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(app.Theme)
+						ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
+							apply(ui.Box(c).Size(64, 32).Radius(16))
+						})
+					}, 112, 80)
+					tt.Frame()
+					return tt.Image()
+				}
+				want := render(func(el ui.Element) {
+					el.DrawOver(func(p *ui.Painter, _ ui.Rect) {
+						ring, halo := tok.Focus.Ring, tok.Focus.Halo
+						if invalid {
+							ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
+						}
+						// The element begins at (24, 24). The ring's inner edge
+						// sits 7 DIP away and its outer edge sits 11 DIP away.
+						if mode != theme.AppearanceBlack {
+							p.Stroke(ui.Rect{X: 11, Y: 11, W: 90, H: 58}, halo, 29, 2)
+						}
+						p.Stroke(ui.Rect{X: 13, Y: 13, W: 86, H: 54}, ring, 27, 4)
+					})
+				})
+				if got := render(func(el ui.Element) {
+					el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						tok.PaintFocusRing(p, r, 16, invalid)
+					})
+				}); !bytes.Equal(got.Pix, want.Pix) {
+					t.Error("PaintFocusRing pixels differ from the expected radius, offset, width, or halo")
+				}
+				if got := render(func(el ui.Element) {
+					tok.ApplyFocusRingRadius(el, 16, invalid)
+				}); !bytes.Equal(got.Pix, want.Pix) {
+					t.Error("ApplyFocusRingRadius pixels differ from the expected radius, offset, width, or halo")
+				}
+			})
+		}
 	}
 }
 

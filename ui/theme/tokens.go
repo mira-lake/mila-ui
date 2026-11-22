@@ -23,6 +23,8 @@ type SurfaceTokens struct {
 	Overlay ui.Color
 	Scrim   ui.Color
 	Inverse ui.Color
+	// ScrimSubtle dims the backdrop of an anchored overlay while keeping the trigger legible.
+	ScrimSubtle ui.Color
 }
 
 // BorderTokens define the neutral hairline, decorative, interactive control
@@ -171,6 +173,16 @@ type SelectionTokens struct {
 	Track          ui.Color
 }
 
+// ProgressTokens define unfilled, active, and completed progress arcs.
+// Active and Complete clear 3:1 on Canvas, Base, and Inset in the standard
+// appearances. High Contrast strengthens the track while keeping both arcs
+// visually prominent.
+type ProgressTokens struct {
+	Track    ui.Color
+	Active   ui.Color
+	Complete ui.Color
+}
+
 // ChartTokens define structural data-visualization ink and an eight-color
 // categorical series tuned for WCAG >= 3.0:1 visibility (and >= 4.5:1 for Axis
 // tick labels) against Canvas and Base surfaces.
@@ -215,6 +227,7 @@ type Tokens struct {
 	Shadow       ShadowTokens
 	Chart        ChartTokens
 	Diff         DiffTokens
+	Progress     ProgressTokens
 }
 
 // TokensFor resolves the semantic token set from a window *ui.Theme without heap
@@ -453,10 +466,13 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 	white := ui.Hex("#ffffff")
 	black := ui.Hex("#000000")
 	scrim := black.Alpha(.48)
+	scrimSubtle := black.Alpha(.18)
 	if mode == AppearanceBlack {
 		scrim = black.Alpha(.72)
+		scrimSubtle = black.Alpha(.16)
 	} else if mode == AppearanceDark {
 		scrim = black.Alpha(.58)
+		scrimSubtle = black.Alpha(.22)
 	}
 
 	// MyGo resolves exact ui.Transparent (zero value) Inverse/InverseText to
@@ -471,14 +487,15 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 	}
 
 	surface := SurfaceTokens{
-		Canvas:  t.Background,
-		Base:    t.Surface,
-		Inset:   p.Inset,
-		Hover:   t.SurfaceHover,
-		Pressed: t.SurfacePressed,
-		Overlay: overlay,
-		Scrim:   scrim,
-		Inverse: inverseBg,
+		Canvas:      t.Background,
+		Base:        t.Surface,
+		Inset:       p.Inset,
+		Hover:       t.SurfaceHover,
+		Pressed:     t.SurfacePressed,
+		Overlay:     overlay,
+		Scrim:       scrim,
+		Inverse:     inverseBg,
+		ScrimSubtle: scrimSubtle,
 	}
 	switch mode {
 	case AppearanceBlack:
@@ -552,6 +569,9 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 			border.Control = ui.Hex("#59564e")
 			border.Strong = ui.Hex("#44423c")
 		}
+	}
+	if highContrast {
+		border.Floating = border.Control
 	}
 
 	// Neutral text hierarchy: Primary > Secondary > Tertiary > Muted, with every
@@ -799,6 +819,27 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 		Shadow:       shadow,
 		Chart:        chart,
 		Diff:         diff,
+		Progress:     buildProgressTokens(mode, highContrast),
+	}
+}
+
+func buildProgressTokens(mode AppearanceMode, highContrast bool) ProgressTokens {
+	switch mode {
+	case AppearanceBlack:
+		if highContrast {
+			return ProgressTokens{Track: ui.Hex("#515151"), Active: ui.Hex("#abd0f8"), Complete: ui.Hex("#a7edbb")}
+		}
+		return ProgressTokens{Track: ui.Hex("#343434"), Active: ui.Hex("#88b9f0"), Complete: ui.Hex("#7bd99a")}
+	case AppearanceDark:
+		if highContrast {
+			return ProgressTokens{Track: ui.Hex("#605e56"), Active: ui.Hex("#a3caf5"), Complete: ui.Hex("#a4e2b7")}
+		}
+		return ProgressTokens{Track: ui.Hex("#41413b"), Active: ui.Hex("#76ace6"), Complete: ui.Hex("#79c397")}
+	default:
+		if highContrast {
+			return ProgressTokens{Track: ui.Hex("#aaa499"), Active: ui.Hex("#174678"), Complete: ui.Hex("#205237")}
+		}
+		return ProgressTokens{Track: ui.Hex("#d5d1c7"), Active: ui.Hex("#2867a8"), Complete: ui.Hex("#367653")}
 	}
 }
 
