@@ -9,6 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const switchTrackRadius = 12
+
 // SwitchOptions styles a native immediate-setting switch. Label is its caller-
 // localized accessible name and tooltip. Text and icons are decoration, never
 // the value. Fully transparent OnColor and OffColor select the theme accent
@@ -41,10 +43,10 @@ func switchInput(c *ui.Context, tok theme.Tokens, on *bool, o SwitchOptions) (ui
 	unavailable := o.Disabled || e.IsDisabled()
 	tok.ConfigureFocusRing(e, o.Invalid)
 	return e.Disabled(o.Disabled || o.Busy).DimDisabled(false).
-		Invalid(o.Invalid).Busy(o.Busy).Radius(12).Shrink(0), unavailable
+		Invalid(o.Invalid).Busy(o.Busy).Radius(switchTrackRadius).Shrink(0), unavailable
 }
 
-func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailable bool, o SwitchOptions) {
+func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailable bool, o SwitchOptions) ui.Element {
 	active, onInk := tok.Action.Primary, tok.Action.OnPrimary
 	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
 	if o.OnColor.A != 0 || active.A != 255 {
@@ -92,10 +94,10 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 	if unavailable {
 		trackColor, ink, thumb, edge = tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Icon, tok.Disabled.Border
 	}
-	track := ui.Box(c).Size(width, 24).Shrink(0).Radius(12).Background(trackColor).AccessHidden(true)
+	track := ui.Box(c).Size(width, 24).Shrink(0).Radius(switchTrackRadius).Background(trackColor).AccessHidden(true)
 	if edge.A != 0 {
 		// Paint the perimeter without changing the thumb's positioning box.
-		track.Draw(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, 12, theme.BorderWidthBase) })
+		track.Draw(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, switchTrackRadius, theme.BorderWidthBase) })
 	}
 	track.Children(func() {
 		if text != "" || o.TrackIcon && glyph != nil {
@@ -125,6 +127,7 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 			}
 		})
 	})
+	return track
 }
 
 func switchWidth(c *ui.Context, o SwitchOptions) float32 {

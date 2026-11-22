@@ -81,6 +81,8 @@ type ButtonStyle struct {
 }
 
 // StyleButton styles an existing ui.Button or ui.ButtonBase and returns it.
+// ButtonBase supplies behavior only. Button also supplies a native face,
+// which StyleFace replaces for OLED neutral and quiet pointer feedback.
 // Set identity with c.Key before constructing the button. Configure its content,
 // then handle OnClick on the returned element (or query Clicked afterward).
 // IconOnly requires a meaningful Label and Tooltip supplied by the caller.
@@ -170,6 +172,12 @@ func applyActionFace(b ui.Element, tok theme.Tokens, o ButtonStyle, unavailable,
 		bg, edge = hover, hoverEdge
 	}
 	b.Background(bg).TextColor(ink).Border(theme.BorderWidthBase, edge)
+	if tok.Mode == theme.AppearanceBlack && (hovered || pressed) && bg == tok.Surface.Canvas {
+		// MyGo's styled Button substitutes its hover/press color when the
+		// background matches its theme face. A flat gradient owns the fill
+		// independently of that substitution and keeps the native border.
+		b.Gradient(bg, bg, 0)
+	}
 }
 
 // ActionGroup aligns separate actions, wrapping them onto another row when

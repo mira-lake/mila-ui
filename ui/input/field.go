@@ -6,10 +6,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// FieldOptions describes one labelled control. Stacked places its label above
-// it; otherwise labels occupy a shared 220 DIP column. Use Stacked in narrow
-// containers (not merely narrow windows). Help and Error are read with the
-// control. FullWidth is for long body editors and always stacks the label.
+// FieldOptions describes one labelled control. Stacked and FullWidth always
+// place the label above the control. Otherwise the label and control share a
+// line when 220 DIP for the label, 160 DIP for the control and the gap fit.
+// Help and Error are read with the control.
 type FieldOptions struct {
 	Label, Help, Error string
 	Stacked, FullWidth bool
@@ -20,18 +20,25 @@ type FieldOptions struct {
 // group. It is called once in this build; never retain its Element. Set keys
 // before constructing both the row and the control when siblings can change.
 func SettingRow(c *ui.Context, o FieldOptions, build func() ui.Element) ui.Element {
+	const labelWidth, controlBasis = 220, 160
 	tok := theme.TokensFor(c.Theme())
 	row := ui.Row(c).AlignItems(ui.Start).Gap(theme.SpaceControl)
 	stack := o.Stacked || o.FullWidth
 	if stack {
 		row.Column().AlignItems(ui.Stretch).Gap(theme.SpaceInline)
+	} else {
+		row.MinWidth(0).Wrap().GapY(theme.SpaceInline)
 	}
 	row.Children(func() {
 		caption := ui.Text(c, o.Label).FontWeight(500).LineHeight(1.5)
+		field := ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro)
 		if !stack {
-			caption.Width(220).Shrink(0).Padding(8, 0)
+			caption.Width(labelWidth).MaxWidthPercent(100).Shrink(0).Padding(8, 0)
+			// Reserve usable space in the flex line. After wrapping, this
+			// column grows across the row and still fits below its basis.
+			field.Basis(controlBasis).MaxWidthPercent(100)
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+		field.Children(func() {
 			control := build().LabelledBy(caption)
 			if o.Error != "" {
 				control.BorderColor(tok.Status.Danger.Mark).Invalid(true).FocusRingColor(tok.Focus.InvalidRing).

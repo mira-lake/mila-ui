@@ -106,7 +106,7 @@ func resolveTagTone(tok theme.Tokens, accent ui.Color, tone TagTone, custom ui.C
 	}
 }
 
-func resolveTagColors(tone theme.Tone, variant TagVariant, borderless bool) tagFaceColors {
+func resolveTagColors(tok theme.Tokens, tone theme.Tone, variant TagVariant, borderless bool) tagFaceColors {
 	colors := tagFaceColors{
 		bg: tone.Surface, fg: tone.Text, edge: tone.Border,
 		hoverBg: tone.SurfaceHover, pressBg: tone.SurfacePressed,
@@ -119,6 +119,7 @@ func resolveTagColors(tone theme.Tone, variant TagVariant, borderless bool) tagF
 		}
 	case TagOutline:
 		colors.bg = ui.Transparent
+		colors.fg = outlineTagInk(tok, colors.fg, colors.hoverBg, colors.pressBg)
 	}
 	if borderless && variant != TagOutline {
 		colors.edge = ui.Transparent
@@ -126,11 +127,37 @@ func resolveTagColors(tone theme.Tone, variant TagVariant, borderless bool) tagF
 	return colors
 }
 
+func outlineTagInk(tok theme.Tokens, ink ui.Color, hover, press ui.Color) ui.Color {
+	// An outline tag can sit inside an interactive parent. Check its own
+	// states on the parent surfaces as well as on the resting canvas.
+	s := tok.Surface
+	backdrops := [...]ui.Color{s.Canvas, s.Base, s.Inset, s.Raised, s.Hover, s.Pressed}
+	fills := [...]ui.Color{ui.Transparent, hover, press}
+	best, bestRatio := ink, float64(0)
+	for _, candidate := range [...]ui.Color{ink, tok.Text.Secondary, tok.Text.Primary, tok.Text.OnAccent} {
+		lowest := float64(21)
+		for _, backdrop := range backdrops {
+			for _, fill := range fills {
+				lowest = min(lowest, theme.ContrastRatio(candidate, theme.Composite(fill, backdrop)))
+			}
+		}
+		if lowest >= theme.ContrastNormalText {
+			return candidate
+		}
+		if lowest > bestRatio {
+			best, bestRatio = candidate, lowest
+		}
+	}
+	return best
+}
+
 func disabledTagColors(tok theme.Tokens, colors tagFaceColors, variant TagVariant) tagFaceColors {
 	// Disabled tags still communicate metadata. Use the readable muted text
 	// role on the disabled face and keep outline and borderless treatments.
 	colors.fg = tok.Text.Muted
-	if variant != TagOutline {
+	if variant == TagOutline {
+		colors.fg = outlineTagInk(tok, colors.fg, ui.Transparent, ui.Transparent)
+	} else {
 		colors.bg = tok.Disabled.Surface
 	}
 	if colors.edge.A != 0 {
@@ -185,7 +212,7 @@ func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
 func Tag(c *ui.Context, label string, o TagOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
-	colors := resolveTagColors(tone, o.Variant, o.Borderless)
+	colors := resolveTagColors(tok, tone, o.Variant, o.Borderless)
 	padStart := tagPadX
 	if o.Icon != nil {
 		padStart = tagIconPad
@@ -258,7 +285,7 @@ func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 	disabled := o.Disabled || url == ""
 	tok := theme.TokensFor(c.Theme())
 	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
-	colors := resolveTagColors(tone, o.Variant, o.Borderless)
+	colors := resolveTagColors(tok, tone, o.Variant, o.Borderless)
 	link := ui.Link(c, label, url).Label(label).Disabled(disabled).DimDisabled(false).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
 		Padding(3, tagPadX).Radius(tagRadius).
@@ -338,14 +365,14 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o TagOptions) ui.E
 	var colors tagFaceColors
 	if on {
 		tone := resolveTagTone(tok, c.Theme().Accent, activeTone, o.Color)
-		colors = resolveTagColors(tone, o.Variant, o.Borderless)
+		colors = resolveTagColors(tok, tone, o.Variant, o.Borderless)
 	} else {
 		// Unchecked tags use the same quiet face regardless of solid emphasis.
 		variant := TagSubtle
 		if o.Variant == TagOutline {
 			variant = TagOutline
 		}
-		colors = resolveTagColors(tok.Status.Neutral, variant, o.Borderless)
+		colors = resolveTagColors(tok, tok.Status.Neutral, variant, o.Borderless)
 		if colors.edge.A != 0 {
 			colors.edge = tok.Border.Control
 		}
@@ -372,6 +399,9 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o TagOptions) ui.E
 		bg = colors.hoverBg
 		if !on {
 			fg = tok.Text.Primary
+			if o.Variant == TagOutline {
+				fg = outlineTagInk(tok, fg, colors.hoverBg, colors.pressBg)
+			}
 		}
 	}
 	cb.Background(bg).Border(theme.BorderWidthBase, edge)

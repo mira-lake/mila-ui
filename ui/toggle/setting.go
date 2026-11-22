@@ -32,7 +32,7 @@ func switchRow(c *ui.Context, on *bool, o SwitchRowOptions, retainText bool) ui.
 	o.Switch.Label = o.Title
 	o.Switch.Invalid = o.Switch.Invalid || o.Error != ""
 	e, unavailable := switchInput(c, tok, on, o.Switch)
-	e.MinWidth(0).FillWidth().MinHeight(36).Gap(theme.SpaceSection).AlignItems(ui.Start)
+	e.FocusRing(false).MinWidth(0).FillWidth().MinHeight(36).Gap(theme.SpaceSection).AlignItems(ui.Start)
 	titleInk, detailInk := tok.Text.Primary, tok.Text.Muted
 	if unavailable && !retainText {
 		titleInk, detailInk = tok.Disabled.Text, tok.Disabled.Text
@@ -66,7 +66,12 @@ func switchRow(c *ui.Context, on *bool, o SwitchRowOptions, retainText bool) ui.
 				}
 			})
 		})
-		ui.Box(c).Height(36).Center().Shrink(0).AccessHidden(true).Children(func() { switchFace(c, e, tok, *on, unavailable, o.Switch) })
+		ui.Box(c).Height(36).Center().Shrink(0).AccessHidden(true).Children(func() {
+			track := switchFace(c, e, tok, *on, unavailable, o.Switch)
+			if e.FocusVisible() && !e.IsDisabled() {
+				tok.ApplyFocusRingRadius(track, switchTrackRadius, o.Switch.Invalid)
+			}
+		})
 	})
 	return e
 }

@@ -39,8 +39,8 @@ var centerAnimation = ui.Animation{Duration: arcDuration}
 // and positive finite sizes clamp to 16–64 DIP. StrokeWidth defaults to a
 // proportional width and is capped at one quarter of the diameter. Center
 // optionally displays short text (such as the completed count) inside rings at
-// least 22 DIP wide. Label names the accessible indicator. Color defaults to
-// the theme accent.
+// least 22 DIP wide. Label names the accessible indicator. Color overrides the
+// theme's completed arc and tints the active arc toward the same color.
 type Options struct {
 	Total, Completed, InProgress int
 	MaxSegments                  int
@@ -91,12 +91,11 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	inProgress := min(max(0, o.InProgress), total-completed)
 
 	tok := theme.TokensFor(c.Theme())
-	accent := o.Color
-	if accent.A == 0 {
-		accent = tok.Action.Primary
+	track, active, complete := tok.Progress.Track, tok.Progress.Active, tok.Progress.Complete
+	if o.Color.A != 0 {
+		complete = o.Color
+		active = track.Mix(complete, activeLevel)
 	}
-	track := tok.Border.Subtle
-	active := track.Mix(accent, activeLevel)
 
 	label := o.Label
 	if label == "" {
@@ -162,6 +161,12 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	}
 	state.lastDone, state.lastEnd = doneTarget, endTarget
 
+	arcColor := func(level float32) ui.Color {
+		if level <= activeLevel {
+			return track.Mix(active, level/activeLevel)
+		}
+		return active.Mix(complete, (level-activeLevel)/(1-activeLevel))
+	}
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		side := min(r.W, r.H)
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
@@ -175,7 +180,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 			for i, level := range segLevels {
 				start := -math.Pi/2 + float64(i)*step + gap/2
 				end := -math.Pi/2 + float64(i+1)*step - gap/2
-				paintArc(p, cx, cy, radius, stroke, start, end, track.Mix(accent, level))
+				paintArc(p, cx, cy, radius, stroke, start, end, arcColor(level))
 			}
 			return
 		}
@@ -185,7 +190,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 		circle := ui.Rect{X: cx - side/2, Y: cy - side/2, W: side, H: side}
 		if total == 1 {
 			level := doneFrac + max(0, endFrac-doneFrac)*activeLevel
-			p.Stroke(circle, track.Mix(accent, level), side/2, stroke)
+			p.Stroke(circle, arcColor(level), side/2, stroke)
 			return
 		}
 
@@ -197,9 +202,9 @@ func Ring(c *ui.Context, o Options) ui.Element {
 			paintArc(p, cx, cy, radius, stroke, doneAngle, endAngle, active)
 		}
 		if doneFrac == 1 {
-			p.Stroke(circle, accent, side/2, stroke)
+			p.Stroke(circle, complete, side/2, stroke)
 		} else if doneFrac > 0 {
-			paintArc(p, cx, cy, radius, stroke, start, doneAngle, accent)
+			paintArc(p, cx, cy, radius, stroke, start, doneAngle, complete)
 		}
 	})
 

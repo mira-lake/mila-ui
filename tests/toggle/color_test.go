@@ -142,6 +142,83 @@ func TestSwitchTrackColorsAreOpaque(t *testing.T) {
 	}
 }
 
+func TestOLEDSettingSwitchKeyboardRingStaysOnTrack(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		for _, invalid := range []bool{false, true} {
+			t.Run(fmt.Sprintf("rtl=%t/invalid=%t", rtl, invalid), func(t *testing.T) {
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+				tok := theme.TokensForAppearance(a)
+				on, changes := false, 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(16).Children(func() {
+						toggle.SwitchRow(c, &on, toggle.SwitchRowOptions{
+							Title: "Notifications", Description: "Receive task updates", Card: true,
+							Switch: toggle.SwitchOptions{Invalid: invalid, ReduceMotion: true},
+						}).OnChange(func() { changes++ })
+						ui.Button(c, "Next")
+					})
+				}, 300, 140)
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				info := switchAccess(t, tt, "Notifications")
+				if info.Invalid != invalid || info.Description != "Receive task updates" {
+					t.Fatalf("switch accessibility metadata = %+v", info)
+				}
+				r := info.Bounds
+				before := tt.Image()
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Notifications") {
+					t.Fatal("row did not take keyboard focus")
+				}
+				after := tt.Image()
+				const trackW, trackH = 44, 24
+				inset := theme.SpaceControl + theme.BorderWidthBase
+				trackX := r.X + r.W - inset - trackW
+				if rtl {
+					trackX = r.X + inset
+				}
+				trackY := r.Y + inset + (36-trackH)/2
+				outset := tok.Focus.Offset + tok.Focus.Width
+				ringBounds := image.Rect(int(trackX-outset), int(trackY-outset), int(trackX+trackW+outset), int(trackY+trackH+outset))
+				for p := (image.Point{}); p.Y < after.Bounds().Dy(); p.Y++ {
+					for p.X = 0; p.X < after.Bounds().Dx(); p.X++ {
+						if !p.In(ringBounds) && before.RGBAAt(p.X, p.Y) != after.RGBAAt(p.X, p.Y) {
+							t.Fatalf("focus changed a pixel outside the switch track ring at %v", p)
+						}
+					}
+				}
+				ink := tok.Focus.Ring
+				if invalid {
+					ink = tok.Focus.InvalidRing
+				}
+				x := int(trackX + trackW/2)
+				for y := ringBounds.Min.Y; y < ringBounds.Min.Y+int(tok.Focus.Width); y++ {
+					if got := after.RGBAAt(x, y); got != switchPixel(ink) {
+						t.Errorf("track ring at (%d,%d) = %v, want %v", x, y, got, ink)
+					}
+				}
+				tt.Key(0, ui.KeySpace)
+				if !on || changes != 1 {
+					t.Fatal("Space did not toggle exactly once")
+				}
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Next") {
+					t.Fatal("track took a second Tab stop")
+				}
+				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				if on || changes != 2 {
+					t.Fatal("click away from the track did not toggle exactly once")
+				}
+				if tt.Image().RGBAAt(x, ringBounds.Min.Y) != before.RGBAAt(x, ringBounds.Min.Y) {
+					t.Fatal("pointer activation showed the keyboard ring")
+				}
+			})
+		}
+	}
+}
+
 func switchPixel(c ui.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }

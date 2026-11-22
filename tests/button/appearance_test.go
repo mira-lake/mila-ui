@@ -98,6 +98,58 @@ func TestOLEDButtonPointerEdgesStaySeparateFromFocus(t *testing.T) {
 	}
 }
 
+func TestOLEDFaceOwnsNativeButtonPointerPaint(t *testing.T) {
+	for _, styled := range []bool{false, true} {
+		for _, variant := range []button.Variant{button.Neutral, button.Quiet} {
+			t.Run(fmt.Sprintf("styled=%t/variant=%d", styled, variant), func(t *testing.T) {
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+				tok := theme.TokensForAppearance(a)
+				clicks := 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Pressed).Children(func() {
+						var b ui.Element
+						if styled {
+							b = ui.Button(c, "Continue")
+						} else {
+							b = ui.ButtonBase(c).Children(func() { ui.Text(c, "Continue") })
+						}
+						button.StyleButton(c, b, button.ButtonStyle{Variant: variant, ReduceMotion: true}).
+							Label("Action").OnClick(func() { clicks++ })
+					})
+				}, 240, 100)
+				r, ok := tt.Find("Action")
+				if !ok {
+					t.Fatal("missing styled button")
+				}
+				x, y := r.X+r.W/2, r.Y+r.H/2
+				check := func(state string, edge ui.Color) {
+					t.Helper()
+					img := tt.Image()
+					if got := img.RGBAAt(int(x), int(r.Y)); got != buttonPixel(edge) {
+						t.Errorf("%s border = %v, want %v", state, got, edge)
+					}
+					if got := img.RGBAAt(int(x), int(r.Y)+2); got != (color.RGBA{A: 255}) {
+						t.Errorf("%s face = %v, want opaque black", state, got)
+					}
+				}
+				hover, pressed := tok.Action.SecondaryBorderHover, tok.Action.SecondaryBorderPressed
+				if variant == button.Quiet {
+					hover, pressed = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
+				}
+				tt.Move(x, y)
+				check("hover", hover)
+				tt.Press(x, y)
+				check("press", pressed)
+				tt.Release(x, y)
+				if clicks != 1 {
+					t.Errorf("click count = %d, want 1", clicks)
+				}
+			})
+		}
+	}
+}
+
 func buttonPixel(c ui.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }

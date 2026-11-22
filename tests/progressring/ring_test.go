@@ -385,13 +385,13 @@ func BenchmarkProgressRingRebuild(b *testing.B) {
 	}
 }
 
-func TestProgressRingSemanticTrackAndCompletionAcrossAppearances(t *testing.T) {
+func TestProgressRingSemanticArcsAcrossAppearances(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
 				tok := theme.TokensForAppearance(appearance)
-				o := progressring.Options{Size: 48, StrokeWidth: 6, Total: 12, Label: "Progress", ReduceMotion: true}
+				o := progressring.Options{Size: progressring.Small, StrokeWidth: 3, Total: 1, Label: "Progress", ReduceMotion: true}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)
 					ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
@@ -403,31 +403,42 @@ func TestProgressRingSemanticTrackAndCompletionAcrossAppearances(t *testing.T) {
 					t.Fatal("missing progress ring")
 				}
 				b := node.Bounds
-				x, y := int(b.X+b.W)-3, int(b.Y+b.H/2)
-				assertPaint := func(state string, want ui.Color) color.RGBA {
+				x, y := int(b.X+b.W)-2, int(b.Y+b.H/2)
+				minTrackContrast := 3.5
+				if hc {
+					minTrackContrast = 3.6
+				}
+				assertPaint := func(state string, want ui.Color) ui.Color {
 					t.Helper()
 					got := tt.Image().RGBAAt(x, y)
 					if got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
-						t.Errorf("%s paint = %v, want %v", state, got, want)
+						t.Errorf("%d steps, %s paint = %v, want %v", o.Total, state, got, want)
 					}
-					return got
+					return ui.RGB(got.R, got.G, got.B)
 				}
-				track := theme.Composite(tok.Border.Subtle, tok.Surface.Canvas)
-				rest := assertPaint("empty track", track)
-				o.InProgress = o.Total
-				tt.Frame()
-				active := tt.Image().RGBAAt(x, y)
-				if active == rest {
-					t.Error("in-progress arc has the same paint as the empty track")
+				for _, total := range []int{1, 3, 12} {
+					o.Total, o.Completed, o.InProgress = total, 0, 0
+					o.Color = ui.Transparent
+					tt.Frame()
+					track := assertPaint("empty track", tok.Progress.Track)
+					o.InProgress = o.Total
+					tt.Frame()
+					active := assertPaint("active arc", tok.Progress.Active)
+					o.Completed = o.Total
+					tt.Frame()
+					complete := assertPaint("completed arc", tok.Progress.Complete)
+					for _, arc := range []ui.Color{active, complete} {
+						if ratio := theme.ContrastRatio(arc, tok.Surface.Canvas); ratio < 4.5 {
+							t.Errorf("%d steps, arc contrast on canvas = %.2f:1", total, ratio)
+						}
+						if ratio := theme.ContrastRatio(arc, track); ratio < minTrackContrast {
+							t.Errorf("%d steps, arc contrast against track = %.2f:1", total, ratio)
+						}
+					}
+					o.Color = ui.Hex("#bc3276")
+					tt.Frame()
+					assertPaint("host color", o.Color)
 				}
-				o.Completed = o.Total
-				tt.Frame()
-				if complete := assertPaint("completed arc", tok.Action.Primary); complete == active {
-					t.Error("in-progress arc has the same paint as the completed arc")
-				}
-				o.Color = ui.Hex("#bc3276")
-				tt.Frame()
-				assertPaint("host color", o.Color)
 			})
 		}
 	}

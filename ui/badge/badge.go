@@ -101,6 +101,8 @@ const (
 //
 // When Color.A > 0, Color seeds a solid tone in place of Tone or Presence,
 // with automatically matched foreground ink for WCAG contrast.
+// For BadgeBox, a zero CutoutColor uses the enclosing WithCutoutColor value
+// or the theme canvas. NoCutout suppresses the ring.
 type BadgeOptions struct {
 	Count        int
 	Max          int
@@ -419,6 +421,24 @@ type badgeExitSnapshot struct {
 // The target can create its own keyed children in the same scope.
 type badgeBoxKey string
 
+type cutoutScopeKey struct{}
+
+func scopedCutoutColor(c *ui.Context) *ui.Color {
+	return ui.Local(c.Root(), cutoutScopeKey{}, func() ui.Color { return ui.Color{} })
+}
+
+// WithCutoutColor supplies the painted backdrop for corner badges built
+// synchronously inside build. Use it inside a card or panel's Children callback.
+// A nested scope can supply a different backdrop. A zero color restores the
+// theme canvas fallback. Explicit badge colors and NoCutout still take precedence.
+func WithCutoutColor(c *ui.Context, color ui.Color, build func()) {
+	current := scopedCutoutColor(c)
+	previous := *current
+	*current = color
+	defer func() { *current = previous }()
+	build()
+}
+
 // BadgeBox wraps target without changing target's layout dimensions and anchors
 // a corner count, dot or presence badge over it. Toggling Invisible (or Count
 // dropping to zero without ShowZero) scales the badge smoothly around its
@@ -467,8 +487,11 @@ func BadgeBox(c *ui.Context, o BadgeOptions, target func()) ui.Element {
 
 		tok := theme.TokensFor(c.Theme())
 		cutout := renderOpts.CutoutColor
-		if cutout.A == 0 && !renderOpts.NoCutout {
-			cutout = tok.Surface.Canvas
+		if !renderOpts.NoCutout && cutout.A == 0 {
+			cutout = *scopedCutoutColor(c)
+			if cutout.A == 0 {
+				cutout = tok.Surface.Canvas
+			}
 		}
 		ringWidth := float32(0)
 		if !renderOpts.NoCutout && cutout.A != 0 {

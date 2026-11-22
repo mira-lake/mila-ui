@@ -498,6 +498,82 @@ func TestTagInkContrastAcrossAppearances(t *testing.T) {
 	}
 }
 
+func TestOutlineTagInkOnRestingAndPressedParents(t *testing.T) {
+	glyph, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M0 0H16V16H0Z"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
+				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(a)
+				parent := tok.Surface.Canvas
+				checked := true
+				cases := []struct {
+					name string
+					seed ui.Color
+				}{
+					{"Gray seed", ui.Hex("#777777")},
+					{"Bright seed", ui.Hex("#d0d0d0")},
+					{"Processing", ui.Transparent},
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(12).Gap(8).Background(parent).Children(func() {
+						for _, tc := range cases {
+							o := tag.TagOptions{Variant: tag.TagOutline, Tone: tag.TagProcessing, Color: tc.seed, Icon: glyph, ReduceMotion: true}
+							ui.Row(c).Gap(8).Children(func() {
+								tag.Tag(c, "Status", o).Label(tc.name + " status")
+								tag.LinkTag(c, tc.name+" link", "/status", tag.LinkTagOptions{
+									Variant: o.Variant, Tone: o.Tone, Color: o.Color, Icon: glyph, ReduceMotion: true,
+								})
+								tag.CheckableTag(c, &checked, tc.name+" filter", o)
+							})
+						}
+					})
+				}, 560, 140)
+				for _, backdrop := range []struct {
+					name string
+					ink  ui.Color
+				}{{"resting parent", tok.Surface.Canvas}, {"pressed parent", tok.Surface.Pressed}} {
+					parent = backdrop.ink
+					tt.Frame()
+					for _, tc := range cases {
+						for _, kind := range []string{"status", "link", "filter"} {
+							label := tc.name + " " + kind
+							b, ok := tt.Find(label)
+							if !ok {
+								t.Fatalf("missing %s", label)
+							}
+							x, y := int(b.X), int(b.Y+b.H/2)
+							assertContrast := func(state string) {
+								t.Helper()
+								img := tt.Image()
+								ink, fill := img.RGBAAt(x+12, y), img.RGBAAt(x+21, y)
+								if ratio := theme.ContrastRatio(ui.RGB(ink.R, ink.G, ink.B), ui.RGB(fill.R, fill.G, fill.B)); ratio < theme.ContrastNormalText {
+									t.Errorf("%s on %s in %s state: %.2f:1 (ink %v, fill %v)", label, backdrop.name, state, ratio, ink, fill)
+								}
+								if state == "rest" && fill != (color.RGBA{R: parent.R, G: parent.G, B: parent.B, A: 255}) {
+									t.Errorf("%s outline rest fill = %v, want parent %v", label, fill, parent)
+								}
+							}
+							assertContrast("rest")
+							if kind != "status" {
+								tt.Move(float32(x+12), float32(y))
+								assertContrast("hover")
+								tt.Press(float32(x+12), float32(y))
+								assertContrast("press")
+								tt.Release(0, 0)
+							}
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestDisabledTagInkContrast(t *testing.T) {
 	glyph, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M0 0H16V16H0Z"/></svg>`))
 	if err != nil {

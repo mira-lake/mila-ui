@@ -664,3 +664,59 @@ func TestBadgeSemanticPaintAcrossAppearances(t *testing.T) {
 		}
 	}
 }
+
+func TestBadgeBoxCutoutUsesScopedSurface(t *testing.T) {
+	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := theme.TokensForAppearance(a)
+	canvas, raised, base := tok.Surface.Canvas, tok.Surface.Raised, tok.Surface.Base
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(a.Theme)
+		dot := func(label string, override ui.Color, noCutout bool) {
+			badge.BadgeBox(c, badge.BadgeOptions{
+				Label: label, Dot: true, CutoutColor: override, NoCutout: noCutout, ReduceMotion: true,
+			}, func() {
+				ui.Box(c).Size(28, 28).Background(tok.Surface.Inset)
+			})
+		}
+		ui.Row(c).Fill().Padding(12).AlignItems(ui.Start).Gap(16).Background(canvas).Children(func() {
+			dot("Canvas", ui.Transparent, false)
+			ui.Row(c).Padding(10).Gap(16).Background(raised).Children(func() {
+				badge.WithCutoutColor(c, raised, func() {
+					dot("Raised", ui.Transparent, false)
+					ui.Row(c).Padding(8).Background(base).Children(func() {
+						badge.WithCutoutColor(c, base, func() {
+							dot("Base", ui.Transparent, false)
+						})
+					})
+					dot("Raised again", ui.Transparent, false)
+					dot("Explicit", tok.Surface.Hover, false)
+					dot("No cutout", tok.Surface.Hover, true)
+				})
+			})
+			dot("Canvas again", ui.Transparent, false)
+		})
+	}, 380, 100)
+
+	img := tt.Image()
+	for _, tc := range []struct {
+		label string
+		ink   ui.Color
+		width float32
+	}{
+		{"Canvas", canvas, 12}, {"Raised", raised, 12}, {"Base", base, 12},
+		{"Raised again", raised, 12}, {"Explicit", tok.Surface.Hover, 12},
+		{"No cutout", tok.Status.Danger.Mark, 8}, {"Canvas again", canvas, 12},
+	} {
+		info, ok := tt.AccessByRole(ui.RoleStatus, tc.label)
+		if !ok || info.Bounds.W != tc.width {
+			t.Errorf("%s dot is missing or has the wrong size: %+v", tc.label, info)
+			continue
+		}
+		r := info.Bounds
+		got := img.RGBAAt(int(r.X+r.W/2), int(r.Y)+1)
+		want := color.RGBA{R: tc.ink.R, G: tc.ink.G, B: tc.ink.B, A: 255}
+		if got != want {
+			t.Errorf("%s cutout pixel = %v, want %v", tc.label, got, want)
+		}
+	}
+}
