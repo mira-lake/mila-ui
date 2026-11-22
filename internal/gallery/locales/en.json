@@ -5665,5 +5665,12 @@
   "catalog_descriptions_compact_bordered_purpose": "Compact bordered descriptions keeping shaded labels and fine dividers.",
   "foundationOverviewPreviewTitle": "Aa  Text hierarchy",
   "foundationOverviewPreviewScale": "Heading / Body / Caption",
-  "catalog_foundation_purpose": "Shared colors, typography, spacing, and control sizes."
+  "catalog_foundation_purpose": "Shared colors, typography, spacing, and control sizes.",
+  "documentReuseTitle": "Used components",
+  "usageContextReuseStrip": "The usage summary stays visible while the details fold.",
+  "usageContextName": "Context Usage Breakdown",
+  "usageUnknownContext": "Usage unknown",
+  "usageExample": "Example and usage",
+  "usageContractTitle": "Capacity rules",
+  "usageContract": "Capacity must be positive. Zero and unknown are distinct. Categories share one unit and never overlap. If category totals disagree, the track shows only the total. Use the arrow keys to move between legend items. Click or press Space or Enter to pin an item, and press Esc to clear it."
 }

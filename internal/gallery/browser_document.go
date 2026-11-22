@@ -54,7 +54,12 @@ var documentStageProbe func(id string, r ui.Rect)
 type documentExampleOptions struct {
 	ID, Label, Code             string
 	Preview, Settings, Feedback func()
+	Reuse                       []documentReuse
 	Inset                       float32
+}
+
+type documentReuse struct {
+	Code, DescriptionKey string
 }
 
 const (
@@ -326,10 +331,13 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TrackScroll(&d.Scroll).Children(func() {
 		s.Browser.deferringCode = true
 		s.Browser.deferredCode = s.Browser.deferredCode[:0]
+		// The detail host resolves links after catalog registration is complete.
+		s.Browser.renderExampleReuse = (*State).documentReuse
 		defer func() {
 			s.Browser.deferringCode = false
 			clear(s.Browser.deferredCode)
 			s.Browser.deferredCode = s.Browser.deferredCode[:0]
+			s.Browser.renderExampleReuse = nil
 		}()
 		ui.Column(c).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36).Children(func() {
 			if !entry.Legacy {
@@ -772,7 +780,7 @@ func documentTextButton(c *ui.Context, label string, align ui.Align) ui.Element 
 		Padding(0).BorderWidth(0).MinWidth(uibutton.Large.Height()).AlignSelf(ui.Start).Justify(align)
 }
 
-// The same frame owns preview, optional settings and usage for new examples.
+// The same frame owns preview, optional settings, reuse links and usage for new examples.
 // Detail previews render frameless and centered directly on the open canvas;
 // code snippets defer to the bottom of the document so the component leads.
 func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
@@ -845,6 +853,9 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 				o.Feedback()
 			})
 		}
+		if len(o.Reuse) > 0 && s.Browser.renderExampleReuse != nil {
+			s.Browser.renderExampleReuse(s, c, o.Reuse)
+		}
 		if o.Code == "" {
 			return
 		}
@@ -860,6 +871,29 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		ui.Column(c).FillWidth().Padding(12, 0, bottomPad, 0).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.28)).Children(func() {
 			s.documentCode(c, o.ID, o.Label, o.Code)
 		})
+	})
+}
+
+func (s *State) documentReuse(c *ui.Context, references []documentReuse) {
+	c.Key("reuse")
+	ui.Column(c).FillWidth().MinWidth(0).Padding(12, 0, 0, 0).Gap(6).
+		BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.28)).Children(func() {
+		ui.Text(c, galleryText(c.Locale(), "documentReuseTitle")).FontSize(theme.FontCaption).
+			TextColor(c.Theme().TextMuted).Role(ui.RoleHeading)
+		for _, reference := range references {
+			target, ok := LookupCatalogCode(reference.Code)
+			if !ok {
+				continue
+			}
+			ui.Column(c.Key(target.Code)).FillWidth().MinWidth(0).Children(func() {
+				label := sidebarLabel(c.Locale(), target) + " · " + target.Code
+				documentTextButton(c.Key("open"), label, ui.Start).Role(ui.RoleLink).
+					TextColor(theme.TokensFor(c.Theme()).Action.InlineText).OnClick(func() { s.browserNavigateReference(target) })
+				if reference.DescriptionKey != "" {
+					ui.Text(c, galleryText(c.Locale(), reference.DescriptionKey)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				}
+			})
+		}
 	})
 }
 

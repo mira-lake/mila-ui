@@ -44,6 +44,7 @@ type browserState struct {
 	deferringCode                                           bool
 	deferredCode                                            []deferredCodeEntry
 	captureExampleCode                                      func(string)
+	renderExampleReuse                                      func(*State, *ui.Context, []documentReuse)
 	navNodes                                                []sidebar.SidebarNode
 	navLocale, navQuery                                     string
 	VisitedCatalogCards                                     map[int]bool
@@ -263,9 +264,23 @@ func (s *State) browserGroupOpen(group string) *bool {
 }
 
 func (s *State) browserNavigate(page int, group string) {
+	s.navigateBrowser(page, group, false)
+}
+
+func (s *State) browserNavigateReference(target CatalogEntry) {
+	entries, _ := s.cachedCatalogProjection().groupSubsections(navigationGroup(target))
+	excluded := !slices.ContainsFunc(entries, func(e CatalogEntry) bool { return e.Index == target.Index })
+	s.navigateBrowser(target.Index, "~", excluded)
+}
+
+func (s *State) navigateBrowser(page int, group string, clearFilters bool) {
 	s.Recorders.stopMicrophones()
 	s.closeImageViewers()
 	s.browserRemember(true)
+	// Journal the origin before revealing a destination outside its filters.
+	if clearFilters {
+		s.Query, s.Category = "", ""
+	}
 	s.Mode = "catalog"
 	if page >= 0 {
 		if page != s.Page {
