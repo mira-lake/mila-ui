@@ -21,5 +21,8 @@ func TestOfficialCollectionAdapters(t *testing.T) {
 		if motion.SetTableSelectionColors(target, ui.RGB(30, 60, 120), ui.RGB(255, 255, 255)) {
 			t.Fatalf("official SetTableSelectionColors(%p) reported support", target)
 		}
+		if motion.SetTableSelectionBorder(target, ui.RGB(255, 255, 255), 1) {
+			t.Fatalf("official SetTableSelectionBorder(%p) reported support", target)
+		}
 	}
 }

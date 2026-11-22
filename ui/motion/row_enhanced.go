@@ -49,3 +49,14 @@ func SetTableSelectionColors(state *ui.ListState, fill, ink ui.Color) bool {
 	}
 	return true
 }
+
+// SetTableSelectionBorder configures an inner outline for enhanced selected
+// rows. A transparent color or a nonpositive or nonfinite DIP width disables
+// the outline. Call on the owning UI thread before building the table.
+// It returns true to report SDK support, even for a nil state.
+func SetTableSelectionBorder(state *ui.ListState, border ui.Color, width float32) bool {
+	if state != nil {
+		state.SelectedBorder, state.SelectedBorderWidth = border, width
+	}
+	return true
+}

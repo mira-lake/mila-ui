@@ -15,7 +15,9 @@ func TestTreeTableCurrentRowAppearance(t *testing.T) {
 	enhanced := motion.SetRowMotion(&ui.ListState{}, true)
 	for _, options := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceLight, HighContrast: true},
 		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceDark, HighContrast: true},
 		{Mode: theme.AppearanceBlack},
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
@@ -41,19 +43,38 @@ func TestTreeTableCurrentRowAppearance(t *testing.T) {
 			want := app.Theme.Accent
 			if enhanced {
 				want = theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
-				if options.Mode == theme.AppearanceBlack {
-					want = tok.Selection.SurfaceHover
+			}
+			img := tt.Image()
+			const x = 220
+			got := img.RGBAAt(x, int(row.Y+row.H/2))
+			assertTreeSelectionPixel(t, "current row fill", got, want)
+			edge := want
+			if enhanced && options.Mode == theme.AppearanceBlack {
+				black := ui.RGB(0, 0, 0)
+				if got != (color.RGBA{A: 255}) || theme.ContrastRatio(tok.Selection.Border, black) < 3 {
+					t.Fatalf("OLED selection fill=%v, border=%v", got, tok.Selection.Border)
 				}
+				edge = tok.Selection.Border
 			}
-			got := tt.Image().RGBAAt(220, int(row.Y+row.H/2))
-			expected := color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}
-			// Allow one level of rounding for the translucent selection wash.
-			if got.A != expected.A ||
-				int(max(got.R, expected.R))-int(min(got.R, expected.R)) > 1 ||
-				int(max(got.G, expected.G))-int(min(got.G, expected.G)) > 1 ||
-				int(max(got.B, expected.B))-int(min(got.B, expected.B)) > 1 {
-				t.Errorf("current row = %v, want %v", got, expected)
+			current, ok := tt.AccessByRole(ui.RoleTreeItem, "API")
+			if !ok {
+				t.Fatal("missing native current tree row")
 			}
+			b := current.Bounds
+			assertTreeSelectionPixel(t, "top edge", img.RGBAAt(x, int(b.Y)), edge)
+			assertTreeSelectionPixel(t, "bottom edge", img.RGBAAt(x, int(b.Y+b.H)-1), edge)
 		})
+	}
+}
+
+func assertTreeSelectionPixel(t *testing.T, part string, got color.RGBA, want ui.Color) {
+	t.Helper()
+	expected := color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}
+	// Allow one level of rounding for the translucent selection wash.
+	if got.A != expected.A ||
+		int(max(got.R, expected.R))-int(min(got.R, expected.R)) > 1 ||
+		int(max(got.G, expected.G))-int(min(got.G, expected.G)) > 1 ||
+		int(max(got.B, expected.B))-int(min(got.B, expected.B)) > 1 {
+		t.Errorf("%s = %v, want %v", part, got, expected)
 	}
 }

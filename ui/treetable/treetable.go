@@ -150,12 +150,7 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 	motion.SetRowMotion(&s.outline.List, reduced)
 	tok := theme.TokensFor(c.Theme())
 	motion.SetTableSurfaces(&s.outline.List, tok.Surface.Canvas, tok.Surface.Base)
-	currentFill := tok.Selection.Surface
-	if tok.Mode == theme.AppearanceBlack {
-		// The native cursor only exposes a background and text override.
-		currentFill = tok.Selection.SurfaceHover
-	}
-	subtleCurrent := motion.SetTableSelectionColors(&s.outline.List, currentFill, tok.Selection.Text)
+	subtleCurrent := tablepkg.ApplySelectionStyle(&s.outline.List, tok, true)
 	nativeClick := configureTreeClick(s, o)
 	onExpansion := func(key treeTableKey, open bool) {
 		if !key.notice && open && s.LoadState(key.id) == TreeTableUnloaded {

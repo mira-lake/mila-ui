@@ -17,7 +17,7 @@ type TableOptions struct {
 	Label        string
 	ReduceMotion bool
 	EmptyMessage string
-	// SubtleSelection uses a quiet row fill in the enhanced SDK.
+	// SubtleSelection uses a quiet row fill and an OLED outline in the enhanced SDK.
 	SubtleSelection bool
 }
 
@@ -30,21 +30,29 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 	motion.SetRowMotion(state, o.ReduceMotion || c.Preferences().ReduceMotion)
 	tok := theme.TokensFor(c.Theme())
 	motion.SetTableSurfaces(state, tok.Surface.Canvas, tok.Surface.Base)
-	fill, ink := ui.Transparent, ui.Transparent
-	if o.SubtleSelection {
-		fill, ink = tok.Selection.Surface, tok.Selection.Text
-		if tok.Mode == theme.AppearanceBlack {
-			// The native row override has no selection border or leading mark.
-			// Keep a visible current row when its resting face matches the canvas.
-			fill = tok.Selection.SurfaceHover
-		}
-	}
-	motion.SetTableSelectionColors(state, fill, ink)
+	ApplySelectionStyle(state, tok, o.SubtleSelection)
 	table := ApplyStyle(c, ui.Table(c, state, usableTableColumns(state, columns), max(count, 0), cell), o.Label)
 	if count <= 0 {
 		EmptyState(c, table, o.EmptyMessage)
 	}
 	return table
+}
+
+// ApplySelectionStyle configures the shared Table and TreeTable row appearance
+// before building either collection. Subtle selection uses an OLED outline in
+// the enhanced SDK. The official SDK keeps native selection colors.
+// It reports whether subtle selection is in use.
+func ApplySelectionStyle(state *ui.ListState, tok theme.Tokens, subtle bool) bool {
+	border, width := ui.Transparent, float32(0)
+	if subtle && tok.Mode == theme.AppearanceBlack {
+		border, width = tok.Selection.Border, 1
+	}
+	motion.SetTableSelectionBorder(state, border, width)
+	if !subtle {
+		motion.SetTableSelectionColors(state, ui.Transparent, ui.Transparent)
+		return false
+	}
+	return motion.SetTableSelectionColors(state, tok.Selection.Surface, tok.Selection.Text)
 }
 
 func usableTableColumns(state *ui.ListState, columns []ui.TableColumn) []ui.TableColumn {

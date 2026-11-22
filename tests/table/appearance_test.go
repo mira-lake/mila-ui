@@ -14,7 +14,9 @@ import (
 func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 	for _, options := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceLight, HighContrast: true},
 		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceDark, HighContrast: true},
 		{Mode: theme.AppearanceBlack},
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
@@ -25,7 +27,10 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 				tok := theme.TokensForAppearance(app)
 				var selection ui.Selection[int]
 				sort := ui.SortOrder{Column: "name"}
-				state := ui.ListState{Selection: &selection, Sort: &sort, CellSelect: cells}
+				state := ui.ListState{
+					Selection: &selection, Sort: &sort, CellSelect: cells,
+					Label: func(row int) string { return fmt.Sprintf("Record %d", row) },
+				}
 				enhanced := motion.SetRowMotion(&state, true)
 				subtle := true
 				tt := ui.NewTester(func(c *ui.Context) {
@@ -64,6 +69,7 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 					t.Fatal(err)
 				}
 				tt.Move(390, 290)
+				before, _ := tt.Find("row0/col1")
 				for _, quiet := range []bool{true, false} {
 					subtle = quiet
 					tt.Frame()
@@ -72,16 +78,48 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 					}
 					header, _ := tt.AccessByRole(ui.RoleColumnHeader, "Score")
 					row, _ := tt.Find("row0/col1")
+					if row != before {
+						t.Fatalf("selection styling moved the cell from %v to %v", before, row)
+					}
 					want := palette.Accent
 					if enhanced && quiet && !cells {
 						want = theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
-						if options.Mode == theme.AppearanceBlack {
-							want = tok.Selection.SurfaceHover
-						}
 					}
-					got := tt.Image().RGBAAt(int(header.Bounds.X+4), int(row.Y+row.H/2))
+					img := tt.Image()
+					x := int(header.Bounds.X + 4)
+					got := img.RGBAAt(x, int(row.Y+row.H/2))
 					if !tablePixelWithinRounding(got, tableRGBA(want)) {
 						t.Fatalf("chosen row/cell fill=%v, want %v (quiet=%v)", got, want, quiet)
+					}
+					if enhanced && quiet && !cells && options.Mode == theme.AppearanceBlack {
+						black := ui.RGB(0, 0, 0)
+						if got != tableRGBA(black) || theme.ContrastRatio(tok.Selection.Border, black) < 3 {
+							t.Fatalf("OLED selection fill=%v, border=%v", got, tok.Selection.Border)
+						}
+					}
+					chosen, ok := tt.AccessByRole(ui.RoleRow, "Record 0")
+					if !ok {
+						t.Fatal("missing native selected row")
+					}
+					b := chosen.Bounds
+					if cells {
+						unselected, ok := tt.AccessByRole(ui.RoleColumnHeader, "Name")
+						if !ok {
+							t.Fatal("missing header for unselected cell")
+						}
+						if got := img.RGBAAt(int(unselected.Bounds.X+4), int(b.Y)); got != tableRGBA(palette.Background) {
+							t.Errorf("cell selection painted a row edge in the unselected column: %v", got)
+						}
+						continue
+					}
+					edge := want
+					if enhanced && quiet && options.Mode == theme.AppearanceBlack {
+						edge = tok.Selection.Border
+					}
+					for _, y := range []int{int(b.Y), int(b.Y+b.H) - 1} {
+						if got := img.RGBAAt(x, y); !tablePixelWithinRounding(got, tableRGBA(edge)) {
+							t.Errorf("selected row edge at (%d,%d)=%v, want %v (quiet=%v)", x, y, got, edge, quiet)
+						}
 					}
 				}
 			})

@@ -91,7 +91,7 @@
       "kind": "sdk-derived",
       "path": "ui/list.go",
       "before": "e10dcfe58e256a43f181650c7d0094f0b01133bc4e5f4d0712c3aaecfc042f9a",
-      "after": "65ca399629ff939d0df768f3044e7737cfe5e11c0f72e75becdb34f558caa139"
+      "after": "969c1547f18a787a365704e4141d1226174540648d021e215872f0ca2bbef37e"
     },
     {
       "kind": "sdk-derived",

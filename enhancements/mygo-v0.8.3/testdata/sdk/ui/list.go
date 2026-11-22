@@ -95,6 +95,11 @@ type ListState struct {
 	// SelectedBackground and SelectedText override chosen row colors. Zero
 	// keeps each native color. They do not change row selection or cell blocks.
 	SelectedBackground, SelectedText Color
+	// SelectedBorder and SelectedBorderWidth paint an inner outline on chosen
+	// rows without affecting layout. Width is in DIPs. A transparent color or
+	// a nonpositive or nonfinite width disables it. Cell selection is unchanged.
+	SelectedBorder      Color
+	SelectedBorderWidth float32
 	// OnRowClick, with Selected or Selection, runs after native selection
 	// for an unmodified row click.
 	// Descendant controls keep their own actions. With it, a double click
@@ -797,7 +802,8 @@ func (f *listFrame) build(i int) *node {
 		*valueBinding[listRowInput](w) = listRowInput{f: f, i: i}
 		w.onValueInput(listRowValueInput)
 		on := f.chosen(i, key)
-		if f.choosesCells() {
+		choosesCells := f.choosesCells()
+		if choosesCells {
 			// Its cells in the block show the choice (Table); CellsStyle
 			// paints its row here, behind them.
 			w.checked = 1 + int8(b2f(on))
@@ -833,12 +839,20 @@ func (f *listFrame) build(i int) *node {
 		default:
 			w.Radius(r)
 		}
+		border, width := s.SelectedBorder, s.SelectedBorderWidth
+		if on && !choosesCells && border.A != 0 && width > 0 && width <= math.MaxFloat32 {
+			// A departing row can keep this paint callback on its exit copy.
+			radius := w.radius
+			w.DrawOver(func(p *Painter, r Rect) {
+				p.fill(r, radius, Transparent, min(width, r.W/2, r.H/2), border)
+			})
+		}
 		w.styleFn = func(w *node) {
 			if w.checked != 2 && w.Hovered() {
 				w.bg = t.SurfaceHover
 			}
 		}
-		if owner := f.owner; s.Selection != nil && *sel == i && !on && !f.choosesCells() {
+		if owner := f.owner; s.Selection != nil && *sel == i && !on && !choosesCells {
 			// Where the keys moved without choosing.
 			w.DrawOver(func(p *Painter, r Rect) {
 				if owner.FocusVisible() {

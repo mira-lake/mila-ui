@@ -526,7 +526,7 @@
  
  // ListState is a List's place among its rows, how it behaves, and what it
  // knows of the heights of its rows, kept in the app's state. Give each
-@@ -66,6 +70,36 @@
+@@ -66,6 +70,41 @@
  	// goes on from where it is as more comes, and the user scrolling stops
  	// it. It shows the end at once where the desktop asks for less motion.
  	FollowAnimation *Animation
@@ -555,6 +555,11 @@
 +	// SelectedBackground and SelectedText override chosen row colors. Zero
 +	// keeps each native color. They do not change row selection or cell blocks.
 +	SelectedBackground, SelectedText Color
++	// SelectedBorder and SelectedBorderWidth paint an inner outline on chosen
++	// rows without affecting layout. Width is in DIPs. A transparent color or
++	// a nonpositive or nonfinite width disables it. Cell selection is unchanged.
++	SelectedBorder      Color
++	SelectedBorderWidth float32
 +	// OnRowClick, with Selected or Selection, runs after native selection
 +	// for an unmodified row click.
 +	// Descendant controls keep their own actions. With it, a double click
@@ -563,7 +568,7 @@
  	// Selected, when set, lets a click choose a row, as Up, Down, Home and
  	// End do while the list has the keyboard focus, and Page Up and Page
  	// Down on Linux and Windows: *Selected is the chosen row, -1 for none,
-@@ -206,12 +240,17 @@
+@@ -206,12 +245,17 @@
  	// left it, followWas as the frame before left it, and followBase the
  	// glide as it was at the start of followFrame: the layouts of a frame
  	// all start from them.
@@ -587,7 +592,7 @@
  	// wroteY is the offset the list set, to tell it from scrolling.
  	wroteY  float64
  	req     listRequest
-@@ -498,7 +537,25 @@
+@@ -498,7 +542,25 @@
  	gridList
  )
  
@@ -613,7 +618,7 @@
  	flat, tree := kind == tableList || kind == treeTableList, kind == treeList || kind == treeTableList
  	rt := c.rt
  	f := &s.frame
-@@ -706,7 +763,7 @@
+@@ -706,7 +768,7 @@
  	if s.Key != nil {
  		key = s.Key(i)
  	}
@@ -622,7 +627,17 @@
  	w.listRow, w.rowIndex = true, i
  	if s.Label != nil {
  		w.Label(s.Label(i))
-@@ -753,6 +810,12 @@
+@@ -740,7 +802,8 @@
+ 		*valueBinding[listRowInput](w) = listRowInput{f: f, i: i}
+ 		w.onValueInput(listRowValueInput)
+ 		on := f.chosen(i, key)
+-		if f.choosesCells() {
++		choosesCells := f.choosesCells()
++		if choosesCells {
+ 			// Its cells in the block show the choice (Table); CellsStyle
+ 			// paints its row here, behind them.
+ 			w.checked = 1 + int8(b2f(on))
+@@ -753,6 +816,12 @@
  			}
  		} else {
  			w.Selected(on)
@@ -635,7 +650,29 @@
  		}
  		switch r := t.Radius; {
  		case f.flat && !s.RoundRows:
-@@ -794,6 +857,13 @@
+@@ -770,12 +839,20 @@
+ 		default:
+ 			w.Radius(r)
+ 		}
++		border, width := s.SelectedBorder, s.SelectedBorderWidth
++		if on && !choosesCells && border.A != 0 && width > 0 && width <= math.MaxFloat32 {
++			// A departing row can keep this paint callback on its exit copy.
++			radius := w.radius
++			w.DrawOver(func(p *Painter, r Rect) {
++				p.fill(r, radius, Transparent, min(width, r.W/2, r.H/2), border)
++			})
++		}
+ 		w.styleFn = func(w *node) {
+ 			if w.checked != 2 && w.Hovered() {
+ 				w.bg = t.SurfaceHover
+ 			}
+ 		}
+-		if owner := f.owner; s.Selection != nil && *sel == i && !on && !f.choosesCells() {
++		if owner := f.owner; s.Selection != nil && *sel == i && !on && !choosesCells {
+ 			// Where the keys moved without choosing.
+ 			w.DrawOver(func(p *Painter, r Rect) {
+ 				if owner.FocusVisible() {
+@@ -794,6 +871,13 @@
  	saved := c.row
  	c.row = rb
  	w.Children(func() { f.row(i) })
@@ -649,7 +686,7 @@
  	c.row, f.rb = saved, prev
  	f.rows = append(f.rows, listRow{i: i, key: key, e: w})
  	return w
-@@ -1565,6 +1635,19 @@
+@@ -1565,6 +1649,19 @@
  		}
  	}
  	slices.SortFunc(f.rows, func(a, b listRow) int { return a.i - b.i })
@@ -669,7 +706,7 @@
  	var prev *node
  	link := func(ch *node) {
  		ch.next = nil
-@@ -1580,6 +1663,17 @@
+@@ -1580,6 +1677,17 @@
  		link(r.e)
  		r.e.x, r.e.y = e.contentX(), float32(r.y)
  		layoutBox(r.e, cw, float32(ht(r.i)))

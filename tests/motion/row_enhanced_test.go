@@ -3,6 +3,8 @@
 package motion_test
 
 import (
+	"image/color"
+	"math"
 	"testing"
 	"time"
 
@@ -34,6 +36,53 @@ func TestEnhancedRowMotion(t *testing.T) {
 	}
 	if !motion.SetRowMotion(&first, false) || first.ReorderAnimation == nil || first.ReorderAnimation.Spring != want {
 		t.Fatalf("re-enabling did not restore the default animation: %+v", first.ReorderAnimation)
+	}
+}
+
+func TestEnhancedTableSelectionBorder(t *testing.T) {
+	border := ui.RGB(168, 168, 168)
+	if !motion.SetTableSelectionBorder(nil, border, 1) {
+		t.Fatal("nil state changed enhanced selection border support")
+	}
+	selected := 0
+	state := ui.ListState{Selected: &selected, Label: func(int) string { return "Record" }}
+	black := ui.RGB(0, 0, 0)
+	motion.SetTableSelectionColors(&state, black, ui.Transparent)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.List(c, &state, 1, func(int) { ui.Box(c).Height(32) }).Fill()
+	}, 200, 100)
+	tt.SetDirection(ui.RightToLeft)
+	tt.SetScale(2)
+	for _, tc := range []struct {
+		name  string
+		color ui.Color
+		width float32
+		edge  color.RGBA
+	}{
+		{"one DIP", border, 1, color.RGBA{R: 168, G: 168, B: 168, A: 255}},
+		{"zero width", border, 0, color.RGBA{A: 255}},
+		{"negative width", border, -1, color.RGBA{A: 255}},
+		{"nonfinite width", border, float32(math.Inf(1)), color.RGBA{A: 255}},
+		{"zero alpha", border.Alpha(0), 1, color.RGBA{A: 255}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			motion.SetTableSelectionBorder(&state, tc.color, tc.width)
+			tt.Frame()
+			row, ok := tt.AccessByRole(ui.RoleListItem, "Record")
+			if !ok {
+				t.Fatal("missing selected list row")
+			}
+			x, top := int((row.Bounds.X+row.Bounds.W/2)*2), int(row.Bounds.Y*2)
+			img := tt.Image()
+			for y := top; y < top+2; y++ {
+				if got := img.RGBAAt(x, y); got != tc.edge {
+					t.Errorf("edge pixel at (%d,%d) = %v, want %v", x, y, got, tc.edge)
+				}
+			}
+			if got := img.RGBAAt(x, top+2); got != (color.RGBA{A: 255}) {
+				t.Errorf("interior pixel = %v, want opaque black", got)
+			}
+		})
 	}
 }
 
