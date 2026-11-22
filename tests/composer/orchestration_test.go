@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -421,6 +422,150 @@ func TestQueueKeyboardReorderKeepsFocusedBlock(t *testing.T) {
 	}
 }
 
+func TestQueueConsecutiveRemovalAtSamePoint(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		placement composer.OrchestrationPlacement
+	}{
+		{"above top tray", composer.OrchestrationAboveTopTray},
+		{"inside card", composer.OrchestrationInsideCardTop},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, tt := setupOrchestration(1040, 480, func(f *orchFixture) {
+				f.placement = tc.placement
+				f.state.EnqueueBlock("alpha", nil, nil)
+				merged := f.state.EnqueueBlock("review attachment and confirm the full title", nil, []composer.QueuedAttachment{
+					{ID: "spec", Kind: "file", Name: "spec.md"},
+				})
+				extra := f.state.EnqueueBlock("check the result", nil, nil)
+				f.state.MergeBlocks(extra.ID, merged.ID)
+				f.state.EnqueueBarrier("/compact")
+				// Cross a digit boundary in both rail counters during removal.
+				for range 8 {
+					f.state.EnqueueBlock("later turn", nil, nil)
+				}
+			})
+			ids := func() []string {
+				var ids []string
+				for _, block := range f.state.OrchestrationBlocks() {
+					ids = append(ids, block.ID)
+				}
+				return ids
+			}
+			removeCenter := func() (float32, float32) {
+				t.Helper()
+				action, ok := tt.AccessByRole(ui.RoleButton, "Remove block")
+				if !ok || action.Offscreen {
+					t.Fatalf("missing visible remove action: %+v", action)
+				}
+				r := action.Bounds
+				return r.X + r.W/2, r.Y + r.H/2
+			}
+
+			initial := ids()
+			first, ok := tt.AccessByRole(ui.RoleGroup, "#1 alpha")
+			if !ok || first.Offscreen {
+				t.Fatal("missing first queue block")
+			}
+			tt.Move(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+			tt.Advance(200 * time.Millisecond)
+			x, y := removeCenter()
+			tt.Move(x, y)
+			for i := range 3 {
+				gotX, gotY := removeCenter()
+				if gotX != x || gotY != y {
+					t.Fatalf("block %s moved the remove center from (%g, %g) to (%g, %g)", initial[i], x, y, gotX, gotY)
+				}
+				tt.Press(x, y)
+				tt.Release(x, y)
+				if got := ids(); !slices.Equal(got, initial[i+1:]) || f.changes != i+1 {
+					t.Fatalf("click %d should remove only %s: remaining IDs %v, changes %d", i+1, initial[i], got, f.changes)
+				}
+			}
+			t.Logf("removed three queue blocks at (%g, %g) DIP", x, y)
+		})
+	}
+}
+
+func TestQueueNarrowScrollPreviewAndRemovalFocus(t *testing.T) {
+	const barrierLabel = "/compact · Hard barrier"
+	const mergedLabel = "#1 review the attachment b…"
+	f, tt := setupOrchestration(390, 480, func(f *orchFixture) {
+		f.state.EnqueueBlock("alpha", nil, nil)
+		merged := f.state.EnqueueBlock("review the attachment before merging\nThe full note is available here.", nil, []composer.QueuedAttachment{
+			{ID: "spec", Kind: "file", Name: "spec.md"},
+		})
+		extra := f.state.EnqueueBlock("Check the result separately.", nil, nil)
+		f.state.MergeBlocks(extra.ID, merged.ID)
+		f.state.EnqueueBarrier("/compact")
+	})
+	pill := func(name string) ui.AccessInfo {
+		t.Helper()
+		node, ok := tt.AccessByRole(ui.RoleGroup, name)
+		if !ok {
+			t.Fatalf("missing queue pill %q in %q", name, tt.Texts())
+		}
+		return node
+	}
+	focusByTab := func(name string) {
+		t.Helper()
+		for range 30 {
+			if node, ok := tt.Access(name); ok && node.Focused {
+				return
+			}
+			tt.Key(0, ui.KeyTab)
+		}
+		t.Fatalf("Tab did not reach %q", name)
+	}
+
+	if !pill(barrierLabel).Offscreen {
+		t.Fatal("the last pill should initially be outside the narrow scroll viewport")
+	}
+	first := pill("#1 alpha").Bounds
+	x, y := first.X+first.W/2, first.Y+first.H/2
+	tt.Scroll(x, y, 800, 0)
+	barrier := pill(barrierLabel)
+	if barrier.Offscreen || !pill("#1 alpha").Offscreen {
+		t.Fatalf("horizontal scroll did not reveal the barrier at the end: %+v", barrier)
+	}
+	tt.Move(barrier.Bounds.X+barrier.Bounds.W/2, y)
+	tt.Advance(200 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Compact now"); !ok {
+		t.Fatal("the scrolled barrier should expose its compact action")
+	}
+	tt.Scroll(x, y, -800, 0)
+	tt.Move(0, 460)
+	tt.Advance(200 * time.Millisecond)
+	if got := pill("#1 alpha").Bounds; got != first {
+		t.Fatalf("scrolling back moved the first pill from %v to %v", first, got)
+	}
+
+	focusByTab("#1 alpha")
+	focusByTab("Remove block")
+	tt.Key(0, ui.KeyEnter)
+	if merged := pill(mergedLabel); f.changes != 1 || !merged.Focused {
+		t.Fatalf("removing the first block should focus the merged successor; changes=%d pill=%+v",
+			f.changes, merged)
+	}
+	tt.Advance(200 * time.Millisecond)
+	for _, name := range []string{"review the attachment before merging\nThe full note is available here.", "Check the result separately.", "spec.md"} {
+		if !tt.HasText(name) {
+			t.Errorf("the merged preview should show %q", name)
+		}
+	}
+
+	focusByTab("Remove block")
+	tt.Key(0, ui.KeyEnter)
+	if f.changes != 2 || !tt.Focused(barrierLabel) {
+		t.Fatal("removing the merged block should focus the compact barrier")
+	}
+	focusByTab("Remove block")
+	tt.Key(0, ui.KeyEnter)
+	if f.changes != 3 || len(f.state.OrchestrationBlocks()) != 0 || !tt.Focused("Message composer") {
+		t.Fatal("removing the last block should return focus to the editor")
+	}
+}
+
 func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -448,6 +593,10 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 			}
 			first := pillBounds("#1 alpha")
 			second := pillBounds("#2 beta")
+			barrier := pillBounds("/compact · Hard barrier")
+			if first.W != second.W || second.W != barrier.W {
+				t.Fatalf("pill widths differ: merged=%g ordinary=%g barrier=%g", first.W, second.W, barrier.W)
+			}
 			assertBounds := func(phase string) {
 				t.Helper()
 				if got := pillBounds("#1 alpha"); got != first {
@@ -455,6 +604,9 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 				}
 				if got := pillBounds("#2 beta"); got != second {
 					t.Errorf("%s changed second pill bounds from %v to %v", phase, second, got)
+				}
+				if got := pillBounds("/compact · Hard barrier"); got != barrier {
+					t.Errorf("%s changed barrier pill bounds from %v to %v", phase, barrier, got)
 				}
 			}
 			tt.Move(first.X+first.W/4, first.Y+first.H/2)
