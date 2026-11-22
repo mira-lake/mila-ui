@@ -23,9 +23,6 @@ const (
 	basicReasoningTrackHeight   float32 = ReasoningBarTrackHeight
 	basicReasoningTrackRadius   float32 = 7
 	basicReasoningTrackInset    float32 = 10
-	basicReasoningFillInsetX    float32 = 2
-	basicReasoningFillInsetY    float32 = 1
-	basicReasoningFillPad       float32 = basicReasoningTrackInset - basicReasoningFillInsetX
 	basicReasoningTickSize      float32 = 4
 	basicReasoningHandleWidth   float32 = 4
 	basicReasoningHandleRest    float32 = 15
@@ -208,9 +205,8 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			}
 			trackRadius := min(basicReasoningTrackRadius, basicReasoningTrackHeight/2)
 
-			// 1. Neutral rounded track with theme-aware rim (crisp on OLED/HC).
+			// 1. Neutral rounded track surface.
 			p.Fill(trackRect, trackSurface, trackRadius)
-			p.Stroke(trackRect, trackRim, trackRadius, theme.BorderWidthBase)
 
 			// 2. Inset stop geometry (10 DIP from each edge, matching the 4-DIP handle).
 			inset := min(basicReasoningTrackInset, r.W/2)
@@ -223,37 +219,32 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			handleCX := centerLeft + logicalFrac*centerSpan
 			trackCY := trackRect.Y + trackRect.H/2
 
-			// 3. Inset tonal progress fill enclosing the narrow vertical handle at both ends.
+			// 3. Flush tonal progress fill clipped cleanly inside the rounded track.
 			if hasSelection {
-				innerLeft := trackRect.X + basicReasoningFillInsetX
-				innerRight := trackRect.X + trackRect.W - basicReasoningFillInsetX
-				innerY := trackRect.Y + basicReasoningFillInsetY
-				innerH := max(0, trackRect.H-2*basicReasoningFillInsetY)
-				if innerRight > innerLeft && innerH > 0 {
-					innerClip := ui.Rect{X: innerLeft, Y: innerY, W: innerRight - innerLeft, H: innerH}
-					innerRadius := min(max(0, trackRadius-1), innerH/2)
-					var fillRect ui.Rect
-					if rtl {
-						leftEdge := max(innerLeft, handleCX-basicReasoningFillPad)
-						if frac >= 0.995 {
-							leftEdge = innerLeft
-						}
-						fillRect = ui.Rect{X: leftEdge, Y: innerY, W: max(0, innerRight-leftEdge), H: innerH}
-					} else {
-						rightEdge := min(innerRight, handleCX+basicReasoningFillPad)
-						if frac >= 0.995 {
-							rightEdge = innerRight
-						}
-						fillRect = ui.Rect{X: innerLeft, Y: innerY, W: max(0, rightEdge-innerLeft), H: innerH}
+				var fillRect ui.Rect
+				if rtl {
+					leftEdge := max(trackRect.X, handleCX-inset)
+					if frac >= 0.995 {
+						leftEdge = trackRect.X
 					}
-					if fillRect.W > 0 {
-						p.Clip(innerClip, innerRadius, func() {
-							fillRadius := min(innerRadius, fillRect.W/2)
-							p.Fill(fillRect, fillColor, fillRadius)
-						})
+					fillRect = ui.Rect{X: leftEdge, Y: trackRect.Y, W: max(0, trackRect.X+trackRect.W-leftEdge), H: trackRect.H}
+				} else {
+					rightEdge := min(trackRect.X+trackRect.W, handleCX+inset)
+					if frac >= 0.995 {
+						rightEdge = trackRect.X + trackRect.W
 					}
+					fillRect = ui.Rect{X: trackRect.X, Y: trackRect.Y, W: max(0, rightEdge-trackRect.X), H: trackRect.H}
+				}
+				if fillRect.W > 0 {
+					p.Clip(trackRect, trackRadius, func() {
+						fillRadius := min(trackRadius, fillRect.W/2)
+						p.Fill(fillRect, fillColor, fillRadius)
+					})
 				}
 			}
+
+			// 3b. Theme-aware outer rim drawn over the flush fill (crisp on OLED/HC).
+			p.Stroke(trackRect, trackRim, trackRadius, theme.BorderWidthBase)
 
 			// 4. Low-contrast circular stop ticks along the exact inset stop centers.
 			tickR := basicReasoningTickSize / 2

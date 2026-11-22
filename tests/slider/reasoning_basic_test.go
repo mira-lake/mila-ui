@@ -451,3 +451,29 @@ func TestBasicAndCodexReasoningSlidersShareExactHeightContract(t *testing.T) {
 			afterBasic.Bounds.Y-basicSl.Bounds.Y, slider.ReasoningBarTotalHeight)
 	}
 }
+
+func TestBasicReasoningSliderFullStopFillsFlushToTrackEdges(t *testing.T) {
+	levels := sampleBasicReasoningLevels()
+	selected := "xhigh"
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(300).Padding(16).Children(func() {
+			c.Key("basic-flush")
+			slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+				Label:        "Flush Check",
+				ReduceMotion: true,
+			})
+		})
+	}, 340, 120)
+	tt.Frame()
+
+	track := sliderAccess(t, tt, ui.RoleSlider, "Flush Check")
+	img := tt.Image()
+	midY := int(track.Bounds.Y + track.Bounds.H/2)
+	midPx := img.RGBAAt(int(track.Bounds.X+track.Bounds.W/2), midY)
+	leftInner := img.RGBAAt(int(track.Bounds.X)+2, midY)
+	rightInner := img.RGBAAt(int(track.Bounds.X+track.Bounds.W)-2, midY)
+	if leftInner != midPx || rightInner != midPx {
+		t.Fatalf("expected flush full fill with no edge moat: left=%v mid=%v right=%v", leftInner, midPx, rightInner)
+	}
+}
