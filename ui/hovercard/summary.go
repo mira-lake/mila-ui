@@ -50,19 +50,11 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 		if o.Icon != nil || o.Leading != nil || o.Title != "" || o.Subtitle != "" || o.Status != nil {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Start).Children(func() {
 				if o.Icon != nil {
-					tint, face, edge := tok.Text.Secondary, tok.Surface.Base, tok.Border.Subtle
-					if o.IconColor.A != 0 {
-						tint = o.IconColor
-						tone := theme.ToneFromSeed(tint, tok.Mode, tok.HighContrast)
-						face, edge = tone.Surface, tone.Border
-					}
-					ui.Row(c).Size(36, 36).Shrink(0).Radius(9).
-						AlignItems(ui.Center).Justify(ui.Center).
-						Background(face).
-						Border(theme.BorderWidthBase, edge).
-						Children(func() {
-							ui.Icon(c, o.Icon).Size(18, 18).TextColor(tint)
-						})
+					well := ui.Row(c).Size(36, 36).Shrink(0).Radius(9).
+						AlignItems(ui.Center).Justify(ui.Center)
+					tok.ApplyIconWell(well, o.IconColor).Children(func() {
+						ui.Icon(c, o.Icon).Size(18, 18).TextColor(tok.IconWellGlyph(o.IconColor))
+					})
 				} else if o.Leading != nil {
 					o.Leading()
 				}

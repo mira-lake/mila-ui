@@ -3069,7 +3069,7 @@
   "heatmapComfortable": "Comfortable · 16",
   "heatmapCompact": "Compact · 9",
   "heatmapLarge": "Large · 24",
-  "hoverCardContract": "Opens read-only previews after 450ms hover (60ms warm handoff) or immediately on Tab. Esc or outer scroll closes without stealing focus or blocking clicks.",
+  "hoverCardContract": "Opens read-only previews after 160ms hover (immediate warm handoff, 100ms leave grace) or immediately on Tab. Esc or outer scroll closes without stealing focus or blocking clicks.",
   "hoverCardContractTitle": "Behavior",
   "hoverCardDesc0": "Inline file and session links: hover or Tab to preview, click to open.",
   "hoverCardDesc1": "Shared Scope: opens after an initial pause and hands off smoothly across neighboring rows.",

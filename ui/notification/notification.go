@@ -359,12 +359,14 @@ func styleNotificationSurface(root ui.Element, tok theme.Tokens, face notificati
 		}
 		surface.A = tok.Surface.Overlay.A
 		tok.Surface.Overlay, tok.Border.Floating = surface, border
-		tok.Shadow.Floating = tok.Shadow.Card
 	}
 	if tok.HighContrast {
 		tok.Border.Floating = tok.Border.Strong
 	}
 	tok.ApplyFloating(root)
+	if face.tucked {
+		tok.Shadow.Card.Apply(root)
+	}
 }
 
 func renderNotificationIcon(c *ui.Context, icon *ui.SVG, tone theme.Tone) {
