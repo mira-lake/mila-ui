@@ -17,12 +17,24 @@ type Gesture struct {
 func (g *Gesture) cancel() { g.start = time.Time{} }
 
 func Fill(b ui.Element, start time.Time, duration time.Duration, radius float32, color ui.Color) {
+	FillWithEdge(b, start, duration, radius, color, ui.Color{})
+}
+
+// FillWithEdge paints a left-to-right full-height hold fill clipped to radius.
+// When edge is non-transparent, a crisp leading edge marks the advancing front
+// while progress is strictly between 0 and 1.
+func FillWithEdge(b ui.Element, start time.Time, duration time.Duration, radius float32, color, edge ui.Color) {
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
 		fraction := min(max(float32(p.Now().Sub(start))/float32(duration), 0), 1)
 		p.Clip(bounds, radius, func() {
 			fill := bounds
 			fill.W *= fraction
 			p.Fill(fill, color, 0)
+			if edge.A > 0 && fill.W > 0 && fraction < 1 {
+				const edgeWidth = float32(2)
+				w := min(edgeWidth, fill.W)
+				p.Fill(ui.Rect{X: fill.X + fill.W - w, Y: bounds.Y, W: w, H: bounds.H}, edge, 0)
+			}
 		})
 		if fraction < 1 {
 			// A short confirmation fill needs each display refresh; a lower

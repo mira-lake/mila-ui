@@ -207,13 +207,23 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	}
 	// A synchronous receipt may already have replaced the committing phase.
 	b.Disabled(style.Disabled || style.Busy).Busy(style.Busy).Label(shown).Tooltip(shown)
+	tok := theme.TokensFor(c.Theme())
 	if phase == UndoPending {
 		// Keep the whole reservoir legible after the pointer leaves an
 		// otherwise transparent icon action. No extra outline or layout slot.
 		if style.IconOnly && style.Variant != Primary && !b.Pressed() {
-			b.Background(theme.TokensFor(c.Theme()).Action.GhostPressed)
+			if tok.Mode == theme.AppearanceBlack {
+				b.Background(tok.Surface.Canvas)
+				if !b.Hovered() {
+					b.Border(theme.BorderWidthBase, tok.Action.GhostBorderHover)
+				}
+			} else {
+				b.Background(tok.Action.GhostPressed)
+			}
 		}
 		b.Description(i18n.Text(c, "undoHint", map[string]any{"seconds": duration.Seconds()}))
+	} else if phase == UndoSucceeded && tok.Mode == theme.AppearanceBlack {
+		b.Border(theme.BorderWidthBase, tok.Status.Success.Border)
 	}
 	if m.phase != phase {
 		c.Announce(shown)
@@ -255,9 +265,15 @@ func undoButtonLabels(c *ui.Context, label string, o UndoButtonOptions, phase Un
 func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButtonMount, style Style) {
 	tok := theme.TokensFor(c.Theme())
 	color := tok.Selection.SurfacePressed
+	if tok.Mode == theme.AppearanceBlack {
+		color = tok.Border.Hairline
+	}
 	switch {
 	case s.phase == UndoSucceeded:
 		color = tok.Status.Success.Surface
+		if tok.Mode == theme.AppearanceBlack {
+			color = tok.Status.Success.SurfacePressed
+		}
 	case style.Variant == Primary:
 		color = tok.Action.PrimaryPressed
 		if b.Pressed() {
