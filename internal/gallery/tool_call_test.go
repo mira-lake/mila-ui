@@ -351,7 +351,7 @@ func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 	}
 }
 
-func TestToolCallIndexUsesOneGroupedInventory(t *testing.T) {
+func TestToolCallIndexKeepsContextReceiptsOutsideGroups(t *testing.T) {
 	var d toolCallDemo
 	tt := ui.NewTester(d.render, 780, 3800)
 	tt.SetLocale("zh-Hans")
@@ -366,7 +366,15 @@ func TestToolCallIndexUsesOneGroupedInventory(t *testing.T) {
 			t.Fatalf("index is missing the %s group", family.id)
 		}
 	}
+	text := func(key string) string { return galleryText("zh-Hans", key) }
+	indexGroup := text("callFamilySemantic") + " " + galleryText("zh-Hans", "callIndexCount", map[string]any{"count": 9})
+	mustClick(t, tt, indexGroup)
 	compact := inventoryMaterials["callHeadCompact"]
+	recap := inventoryMaterials["callHeadRecap"]
+	recapHead := text("callHeadRecapName") + " " + recap.recap.Summary + " " + text("callDone")
+	if header, ok := tt.AccessByRole(ui.RoleDisclosure, recapHead); !ok || !header.Expanded {
+		t.Fatal("closing the semantic index group should leave the recap open")
+	}
 	mustClick(t, tt, "压缩上下文 "+compact.headerSummary("zh-Hans")+" 已完成")
 	if !tt.HasText("438,335 → 34,985 tokens") {
 		t.Fatal("index did not show the recorded compaction counts")
@@ -707,9 +715,26 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					}
 
 				case "semantic":
+					groupLabel := text("callSectionSession") + " " + galleryText(locale, "callIndexCount", map[string]any{"count": 4})
+					group, ok := tt.AccessByRole(ui.RoleDisclosure, groupLabel)
+					if !ok || !group.Expanded {
+						t.Fatal("missing the plan and context group")
+					}
+					mustClick(t, tt, groupLabel)
+					tt.Advance(350 * time.Millisecond)
+					if folded, ok := tt.AccessByRole(ui.RoleDisclosure, groupLabel); !ok || folded.Expanded {
+						t.Fatal("the plan group should be folded")
+					}
+					compact, compactFound := tt.AccessByRole(ui.RoleDisclosure, label("callHeadCompact"))
+					recapHeader, recapFound := tt.AccessByRole(ui.RoleDisclosure, label("callHeadRecap"))
 					recap := inventoryMaterials["callHeadRecap"].recap
-					if !tt.HasText(recap.Summary) || !tt.HasText(recap.Next) {
-						t.Fatal("the semantic family lost its recap receipt")
+					if !compactFound || compact.Expanded || !recapFound || !recapHeader.Expanded || !tt.HasText(recap.Next) {
+						t.Fatal("the plan group must fold independently of the context receipts")
+					}
+					if compact.Bounds.X != group.Bounds.X || recapHeader.Bounds.X != group.Bounds.X ||
+						compact.Bounds.Y <= group.Bounds.Y || recapHeader.Bounds.Y <= compact.Bounds.Y {
+						t.Fatalf("the receipts must be peers immediately below the group: group=%+v compact=%+v recap=%+v",
+							group.Bounds, compact.Bounds, recapHeader.Bounds)
 					}
 					for key, receipt := range map[string]string{
 						"callHeadNotify":      `Menu keyboard checks finished`,
@@ -940,36 +965,29 @@ func TestToolCallCompactionReplay(t *testing.T) {
 				t.Fatal("missing compaction readings or reduction percentage")
 			}
 		}
-		checkReceipt()
-		if row, ok := tt.AccessByRole(ui.RoleDisclosure, header); !ok || !row.Expanded ||
-			!tt.HasText(text("callCompactReplay")) {
-			t.Fatal("the entire compaction card should start open")
+		checkFolded := func() {
+			t.Helper()
+			row, ok := tt.AccessByRole(ui.RoleDisclosure, header)
+			if !ok || row.Expanded || tt.HasText("34,985") || tt.HasText(text("callCompactReplay")) {
+				t.Fatal("completed compaction should read as one folded line")
+			}
 		}
+		checkFolded()
+		mustClick(t, tt, header)
+		checkReceipt()
 		shot(t, tt, "compaction-"+locale)
-		mustClick(t, tt, header)
-		tt.Frame()
-		if tt.HasText("438,335") || tt.HasText("34,985") || tt.HasText("−92%") ||
-			tt.HasText(text("callCompactReplay")) {
-			t.Fatal("the entire detail should fold with the card")
-		}
-		mustClick(t, tt, header)
-		checkReceipt()
 		mustClick(t, tt, text("callCompactReplay"))
 		tt.Advance(time.Second)
 		if !tt.HasText("438,335") || tt.HasText("34,985") || !tt.HasText(text("callCompactActive")) {
 			t.Fatal("running disclosure did not keep just the known usage")
 		}
-		folded := locale == "en"
-		if folded {
+		if locale == "en" {
 			mustClick(t, tt, text("callHeadCompactName")+" "+text("callCompactActive")+" "+text("callBusy")+" 8.0 s")
 		}
 		tt.Advance(12 * time.Second)
-		if tt.HasText(text("callCompactReplay")) == folded || tt.HasText("34,985") == folded {
-			t.Fatal("completion lost the reader's disclosure choice")
-		}
-		if folded {
-			mustClick(t, tt, header)
-		}
+		checkFolded()
+		mustClick(t, tt, header)
+		tt.Frame()
 		checkReceipt()
 	}
 }

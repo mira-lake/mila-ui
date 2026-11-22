@@ -44,6 +44,7 @@ type toolCallDemo struct {
 	secretRequest   secretRequestReplay
 	compaction      compactionReplay
 	recap           recapReplay
+	indexRecap      card.RecapState
 	retryReplay     capacityRetryReplay
 	group           executionGroupDemo
 	effects         executionEffectsDemo
@@ -148,7 +149,7 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 			}
 			count := 0
 			for _, h := range recordedToolHeads {
-				if int(h.section) == section {
+				if int(h.section) == section && !isContextReceipt(h.key) {
 					count++
 				}
 			}
@@ -158,7 +159,7 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 			frame := d.overviewClock.toolFrame(c, active)
 			d.renderCatalogGroup(c, "family/"+spec.title, spec.title, count, func() {
 				for _, h := range recordedToolHeads {
-					if int(h.section) != section {
+					if int(h.section) != section || isContextReceipt(h.key) {
 						continue
 					}
 					d.renderMaterial(c, h, width, true, frame)
@@ -173,6 +174,9 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 					d.renderQuestionSeries(c, width, frame)
 				}
 			})
+			if section == int(sessionEvents) {
+				d.renderContextReceipts(c, width, true, frame)
+			}
 		}})
 	}
 	return sections

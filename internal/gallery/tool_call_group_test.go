@@ -152,6 +152,13 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 	var d executionEffectsDemo
 	tt := ui.NewTester(func(c *ui.Context) { d.render(c, nil, true) }, 400, 300)
 	tt.SetLocale("en")
+	groupLabel := galleryText("en", "callGroupName")
+	mustClick(t, tt, groupLabel)
+	tt.Advance(350 * time.Millisecond)
+	if !tt.HasText("Play Compact context effect") || !tt.HasText("Play /recap effect") ||
+		tt.HasText("Play Dispatch task effect") {
+		t.Fatal("closing the execution group should leave only the context samples")
+	}
 	mustClick(t, tt, "Play /recap effect")
 	if d.active != "callHeadRecapName" || d.until.IsZero() {
 		t.Fatal("missing selected recap beam")
@@ -160,6 +167,8 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 	if tt.FramePending() {
 		t.Fatal("effects index continued animating after playback")
 	}
+	mustClick(t, tt, groupLabel)
+	tt.Advance(350 * time.Millisecond)
 	for range 2 {
 		mustClick(t, tt, "Play Dispatch task effect")
 		if d.active != "callHeadTaskName" || d.until.IsZero() {

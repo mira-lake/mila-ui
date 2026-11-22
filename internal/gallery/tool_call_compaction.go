@@ -65,16 +65,17 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 	r.reading.render(c.Key(m.Event), o)
 }
 
-// A context card starts open and retains the reader's preference for the
-// rest of this invocation, including a replay of the same recording.
+// Compaction settles to its header once per run. Reading a completed card
+// is a separate disclosure choice.
 type compactionDisclosure struct {
-	open, initialized bool
+	open, running bool
 }
 
 func (d *compactionDisclosure) render(c *ui.Context, o card.ToolCallOptions) {
-	if !d.initialized {
-		d.open, d.initialized = true, true
+	if d.running && o.Succeeded {
+		d.open = false
 	}
+	d.running = o.Busy
 	card.ToolCall(c, &d.open, o)
 }
 

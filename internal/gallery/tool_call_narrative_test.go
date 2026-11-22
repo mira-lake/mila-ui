@@ -234,9 +234,8 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			advanceStory(t, tt, &story, script.events[script.compaction].At+narrativeCompaction.Milliseconds()+narrativeFrameToleranceMs)
 			compactHeader := text("callHeadCompactName") + " 449k → 34k " + text("callDone") + " 1:57"
 			compaction, ok := tt.AccessByRole(ui.RoleDisclosure, compactHeader)
-			if !ok || !compaction.Expanded || !tt.HasText("448,948") || !tt.HasText("33,792") ||
-				!tt.HasText("−92%") || !tt.HasText(text("callCompactReplay")) || tt.HasText(text("callCompactActive")) {
-				t.Fatal("the full compaction card did not settle open")
+			if !ok || compaction.Expanded || tt.HasText("33,792") || tt.HasText(text("callCompactActive")) {
+				t.Fatal("compaction should settle to one folded line")
 			}
 
 			// 5. The question gate pauses inside its execution group.
@@ -258,6 +257,10 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			}
 			if !tt.HasText(text("callGroupFilter_question") + " 1") {
 				t.Fatal("question group should classify the question under the question filter")
+			}
+			mustClick(t, tt, compactHeader)
+			if !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") {
+				t.Fatal("opening the completed card should show the exact readings")
 			}
 			mustClick(t, tt, script.events[script.question].Options[0])
 			if !story.question.open || story.answered {
