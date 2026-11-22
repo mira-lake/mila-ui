@@ -43,8 +43,9 @@ type resolvedRailPool struct {
 }
 
 type railRefresh struct {
-	id string
-	at time.Time
+	id               string
+	at               time.Time
+	waitingForLayout bool
 }
 
 type railLocal struct {
@@ -516,8 +517,11 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 				})
 			})
 
-			// Focus-scoped shortcuts let Escape close the card even with a tooltip visible.
-			if panel.Shortcut(0, ui.KeyEscape) || root.Shortcut(0, ui.KeyEscape) || panel.OverlayShortcut(0, ui.KeyEscape) {
+			// Register the overlay fallback after the card's tooltips, so a
+			// pointer-opened preview closes on the first Escape as well.
+			c.Key("quotapool-rail-escape")
+			escape := ui.Box(c).Absolute().Size(0, 0).IgnoreInput(true).AccessHidden(true)
+			if panel.Shortcut(0, ui.KeyEscape) || root.Shortcut(0, ui.KeyEscape) || escape.OverlayShortcut(0, ui.KeyEscape) {
 				state.restoreFocusID = state.OpenID
 				state.suppressHoverID = hoveredPoolID
 				dismissPopover()
@@ -595,6 +599,12 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 			state.pendingRefresh = railRefresh{}
 		case now.Before(pending.at):
 			c.After(pending.at.Sub(now))
+		case !pending.waitingForLayout:
+			// InView reads committed geometry. Give a hide or a scroll at the
+			// deadline a frame to commit before delivering a host callback.
+			state.pendingRefresh.waitingForLayout = true
+			state.pendingRefresh.at = now.Add(time.Nanosecond)
+			c.After(time.Nanosecond)
 		default:
 			state.pendingRefresh = railRefresh{}
 			requestRefresh(pending.id)

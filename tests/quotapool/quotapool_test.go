@@ -487,6 +487,36 @@ func TestRailBrowseImmediatelyAndDebounceRefresh(t *testing.T) {
 	}
 }
 
+func TestRailHiddenRouteCancelsRefreshAtDeadline(t *testing.T) {
+	var state quotapool.RailState
+	var refreshes []string
+	pools := samplePools()
+	hidden := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Hidden(hidden).Children(func() {
+			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+				ReduceMotion: true,
+				OnRefresh:    func(pool quotapool.Pool) { refreshes = append(refreshes, pool.ID) },
+			})
+			ui.Box(c).Grow(1).FillHeight()
+		})
+	}, 640, 480)
+	if err := tt.Click("Antigravity"); err != nil {
+		t.Fatal(err)
+	}
+	hoverButton(t, tt, "Codex")
+	if state.OpenID != "codex" {
+		t.Fatalf("expected the Codex card to switch before refreshing: open=%q", state.OpenID)
+	}
+	tt.Advance(139 * time.Millisecond)
+	hidden = true
+	tt.Advance(time.Millisecond)
+	tt.Advance(200 * time.Millisecond)
+	if !slices.Equal(refreshes, []string{"agy"}) || state.OpenID != "" {
+		t.Fatalf("hiding at the refresh deadline should retire the card and request: open=%q, refreshes=%v", state.OpenID, refreshes)
+	}
+}
+
 func TestRailBrowseGapRefreshAndDelayedClose(t *testing.T) {
 	var state quotapool.RailState
 	refreshes := 0
@@ -775,6 +805,36 @@ func TestRailEscapeAndClickCloseSuppressHoverReopen(t *testing.T) {
 	tt.Advance(220 * time.Millisecond)
 	if state.OpenID != "codex" {
 		t.Fatalf("re-entering Codex after leaving should allow hover open again: state=%+v", state)
+	}
+}
+
+func TestRailEscapeClosesHoverPreviewWithVisibleTooltip(t *testing.T) {
+	var state quotapool.RailState
+	pools := samplePools()
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+				OpenOnHover:  true,
+				ReduceMotion: true,
+				OnRefresh:    func(quotapool.Pool) {},
+			})
+			ui.Box(c).Grow(1).FillHeight()
+		})
+	}, 640, 480)
+	tt.SetLocale("en")
+	hoverButton(t, tt, "Codex")
+	tt.Advance(210 * time.Millisecond)
+	if state.OpenID != "codex" || state.Pinned {
+		t.Fatalf("expected the unfocused hover preview: open=%q pinned=%t", state.OpenID, state.Pinned)
+	}
+	hoverButton(t, tt, "Refresh quota")
+	tt.Advance(700 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("expected the refresh tooltip to be visible before Escape")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if state.OpenID != "" || !tt.Focused("Codex") {
+		t.Fatalf("first Escape should bypass the tooltip, close the preview and restore focus: open=%q", state.OpenID)
 	}
 }
 
