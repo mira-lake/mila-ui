@@ -34222,6 +34222,112 @@ func (msgs Messages) RecorderToolbarSend() string {
 	return Catalog.Format(msgs.locale, "recorderToolbarSend", nil)
 }
 
+// RecorderAppearance returns a localized message.
+func RecorderAppearance() string { return In(i18n.Locale()).RecorderAppearance() }
+
+// RecorderAppearance returns a localized message.
+func (msgs Messages) RecorderAppearance() string {
+	return Catalog.Format(msgs.locale, "recorderAppearance", nil)
+}
+
+// RecorderAppearanceOutline returns a localized message.
+func RecorderAppearanceOutline() string { return In(i18n.Locale()).RecorderAppearanceOutline() }
+
+// RecorderAppearanceOutline returns a localized message.
+func (msgs Messages) RecorderAppearanceOutline() string {
+	return Catalog.Format(msgs.locale, "recorderAppearanceOutline", nil)
+}
+
+// RecorderAppearanceQuiet returns a localized message.
+func RecorderAppearanceQuiet() string { return In(i18n.Locale()).RecorderAppearanceQuiet() }
+
+// RecorderAppearanceQuiet returns a localized message.
+func (msgs Messages) RecorderAppearanceQuiet() string {
+	return Catalog.Format(msgs.locale, "recorderAppearanceQuiet", nil)
+}
+
+// RecorderAppearanceSoft returns a localized message.
+func RecorderAppearanceSoft() string { return In(i18n.Locale()).RecorderAppearanceSoft() }
+
+// RecorderAppearanceSoft returns a localized message.
+func (msgs Messages) RecorderAppearanceSoft() string {
+	return Catalog.Format(msgs.locale, "recorderAppearanceSoft", nil)
+}
+
+// RecorderInPlaceCancel returns a localized message.
+func RecorderInPlaceCancel() string { return In(i18n.Locale()).RecorderInPlaceCancel() }
+
+// RecorderInPlaceCancel returns a localized message.
+func (msgs Messages) RecorderInPlaceCancel() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceCancel", nil)
+}
+
+// RecorderInPlaceContract returns a localized message.
+func RecorderInPlaceContract() string { return In(i18n.Locale()).RecorderInPlaceContract() }
+
+// RecorderInPlaceContract returns a localized message.
+func (msgs Messages) RecorderInPlaceContract() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceContract", nil)
+}
+
+// RecorderInPlaceDescription returns a localized message.
+func RecorderInPlaceDescription() string { return In(i18n.Locale()).RecorderInPlaceDescription() }
+
+// RecorderInPlaceDescription returns a localized message.
+func (msgs Messages) RecorderInPlaceDescription() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceDescription", nil)
+}
+
+// RecorderInPlaceListening returns a localized message.
+func RecorderInPlaceListening(elapsed string) string {
+	return In(i18n.Locale()).RecorderInPlaceListening(elapsed)
+}
+
+// RecorderInPlaceListening returns a localized message.
+func (msgs Messages) RecorderInPlaceListening(elapsed string) string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceListening", map[string]any{"elapsed": elapsed})
+}
+
+// RecorderInPlaceTitle returns a localized message.
+func RecorderInPlaceTitle() string { return In(i18n.Locale()).RecorderInPlaceTitle() }
+
+// RecorderInPlaceTitle returns a localized message.
+func (msgs Messages) RecorderInPlaceTitle() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceTitle", nil)
+}
+
+// RecorderSize returns a localized message.
+func RecorderSize() string { return In(i18n.Locale()).RecorderSize() }
+
+// RecorderSize returns a localized message.
+func (msgs Messages) RecorderSize() string {
+	return Catalog.Format(msgs.locale, "recorderSize", nil)
+}
+
+// RecorderSizeDefault returns a localized message.
+func RecorderSizeDefault() string { return In(i18n.Locale()).RecorderSizeDefault() }
+
+// RecorderSizeDefault returns a localized message.
+func (msgs Messages) RecorderSizeDefault() string {
+	return Catalog.Format(msgs.locale, "recorderSizeDefault", nil)
+}
+
+// RecorderSizeMedium returns a localized message.
+func RecorderSizeMedium() string { return In(i18n.Locale()).RecorderSizeMedium() }
+
+// RecorderSizeMedium returns a localized message.
+func (msgs Messages) RecorderSizeMedium() string {
+	return Catalog.Format(msgs.locale, "recorderSizeMedium", nil)
+}
+
+// RecorderSizeSmall returns a localized message.
+func RecorderSizeSmall() string { return In(i18n.Locale()).RecorderSizeSmall() }
+
+// RecorderSizeSmall returns a localized message.
+func (msgs Messages) RecorderSizeSmall() string {
+	return Catalog.Format(msgs.locale, "recorderSizeSmall", nil)
+}
+
 // ReelClock24 returns a localized message.
 func ReelClock24() string { return In(i18n.Locale()).ReelClock24() }
 

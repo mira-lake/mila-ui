@@ -35,7 +35,6 @@ type localComposer struct {
 
 // Close returns handles belonging to a composer with locally owned state.
 func (l *localComposer) Close() error {
-	l.pool.Put(l.state.voiceHandle)
 	l.pool.Put(l.state.editorHandle)
 	l.pool.Put(l.state.chooserFilterInput)
 	l.pool.Put(l.state.execState.trigger)
@@ -65,7 +64,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		local := ui.Local(root, "composer-fallback-state", func() localComposer {
 			pool := handlepool.For(c)
 			return localComposer{pool: pool, state: State{
-				voiceHandle: pool.Take(), editorHandle: pool.Take(), chooserFilterInput: pool.Take(),
+				editorHandle: pool.Take(), chooserFilterInput: pool.Take(),
 				execState: ExecutionState{trigger: pool.Take(), panelRoot: pool.Take(), searchInput: pool.Take()},
 			}}
 		})

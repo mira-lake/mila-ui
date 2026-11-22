@@ -125,8 +125,10 @@ type VoiceOptions struct {
 	Enabled bool
 	Phase   recorder.Phase
 	Elapsed time.Duration
-	// Samples carries legacy recorder levels for source compatibility. The in-place
-	// button uses Phase and Elapsed for its display.
+	// Samples supplies normalized [0, 1] microphone amplitudes for the in-place
+	// four-bar equalizer while Recording. When empty or nil, the recorder uses
+	// a calm simulated vocal cadence; when supplied with silent values, bars
+	// settle to the quiet baseline.
 	Samples   []float32
 	OnStart   func()
 	OnConfirm func()
@@ -168,7 +170,6 @@ type State struct {
 	sendMenuOpen       bool
 	plusMenuOpen       bool
 	execState          ExecutionState
-	voiceHandle        ui.Handle
 	editorHandle       ui.Handle
 	editorLines        ui.TextLines
 	hasPendingSel      bool

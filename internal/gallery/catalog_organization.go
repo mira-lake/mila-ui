@@ -27,7 +27,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "验证码输入", "code-input", strings.Fields("CodeInput-01")},
 	{"基础控件", "数字输入", "number-input", strings.Fields("NumberInput-01")},
 	{"基础控件", "快捷键", "shortcuts", strings.Fields("ShortcutKeys-01 ShortcutRecorder-01 ShortcutRecorder-02 ShortcutRecorder-03")},
-	{"基础控件", "录音", "recorder", strings.Fields("Recorder-01 Recorder-02")},
+	{"基础控件", "录音", "recorder", strings.Fields("Recorder-01 Recorder-02 Recorder-03")},
 	{"基础控件", "文件投放区", "file-dropzone", strings.Fields("FileDropzone-01 FileDropzone-02")},
 	{"基础控件", "复选框", "checkbox", strings.Fields("Checkbox-01 Checkbox-02 Checkbox-03 Checkbox-04 CheckboxGroup-01 CheckboxGroup-02")},
 	{"基础控件", "多选卡片", "checkbox-cards", strings.Fields("CheckboxCards-01 CheckboxCards-02 CheckboxCards-03")},
