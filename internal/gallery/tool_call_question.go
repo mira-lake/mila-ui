@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,16 +12,45 @@ import (
 )
 
 type recordedQuestion struct {
-	Question, ResponseCapability, Answer, Status     string
-	QuestionTurn, AnswerTurn                         int
-	AllowCustomAnswer                                *bool
-	IsBlocking                                       bool
-	AskedAt, AskingTurnCompletedAt, AnswerReceivedAt time.Time
-	Options                                          []questionOption
-	canDecline                                       bool // A live elicitation accepts a decline without answers.
+	QuestionID, Question, ResponseCapability, Answer, Status string
+	QuestionTurn, AnswerTurn                                 int
+	AllowCustomAnswer                                        *bool
+	IsBlocking, MultiSelect                                  bool
+	AskedAt, AskingTurnCompletedAt, AnswerReceivedAt         time.Time
+	Options                                                  []questionOption
+	canDecline                                               bool // A live elicitation accepts a decline without answers.
+	prompts                                                  []questionPrompt
 }
 
-type questionOption struct{ Label, Description string }
+type questionOption struct{ ID, Label, Description string }
+
+type questionPrompt struct {
+	id, text            string
+	options             []questionOption
+	multi, allowWriteIn bool
+}
+
+func (p questionPrompt) optionID(i int) string {
+	if id := p.options[i].ID; id != "" {
+		return id
+	}
+	return strconv.Itoa(i + 1)
+}
+
+const writeInChoice = "free"
+
+func optionChoice(id string) string { return "option/" + id }
+
+func (q *recordedQuestion) steps() []questionPrompt {
+	if len(q.prompts) > 0 {
+		return q.prompts
+	}
+	id := q.QuestionID
+	if id == "" {
+		id = "question"
+	}
+	return []questionPrompt{{id: id, text: q.Question, options: q.Options, multi: q.MultiSelect, allowWriteIn: q.allowsWriteIn()}}
+}
 
 func (o questionOption) description() string {
 	if o.Label == o.Description {
@@ -32,27 +62,10 @@ func (o questionOption) description() string {
 func (q *recordedQuestion) message() bool { return q.ResponseCapability == "message" }
 
 func (q *recordedQuestion) allowsWriteIn() bool {
-	return q.AllowCustomAnswer == nil || *q.AllowCustomAnswer
-}
-
-// A text-only receipt establishes an option only for an unambiguous closed choice.
-func (q *recordedQuestion) recordedChoice() string {
-	if q.Answer == "" {
-		return ""
+	if q.AllowCustomAnswer != nil {
+		return *q.AllowCustomAnswer
 	}
-	match := ""
-	for i, option := range q.Options {
-		if option.Label == q.Answer {
-			if match != "" || q.allowsWriteIn() {
-				return ""
-			}
-			match = strconv.Itoa(i + 1)
-		}
-	}
-	if match == "" && q.allowsWriteIn() {
-		return "free"
-	}
-	return match
+	return !q.MultiSelect
 }
 
 // Playback can advance without input only when this message's asking turn
@@ -94,28 +107,118 @@ const (
 	questionSkipped
 )
 
-// A replay belongs to one question event. The submitted text is frozen before
-// queuing, independently of the editable selection and the historical receipt.
-type questionReplay struct {
-	turnEndsAt                time.Time
-	open, noReplay            bool
-	phase                     questionPhase
-	choice                    string // An ordinal from the original question, or "free".
-	draft, submitted, receipt string
+// questionDraft holds the native input bindings for one prompt. Checkbox
+// values are retained independently as the view moves between prompts.
+type questionDraft struct {
+	choice, text string
+	checked      map[string]*bool
 }
 
-func (r *questionReplay) answer(q *recordedQuestion) string {
-	if n, err := strconv.Atoi(r.choice); err == nil && n > 0 && n <= len(q.Options) {
-		return q.Options[n-1].Label
+type questionAnswer struct {
+	options      []string // Original option IDs, in prompt order.
+	unclassified bool     // A legacy text-only receipt has ambiguous provenance.
+	writeIn      string   // Original user text, including whitespace.
+}
+
+func (a questionAnswer) valid() bool { return len(a.options) > 0 || strings.TrimSpace(a.writeIn) != "" }
+
+func (a questionAnswer) summary(p questionPrompt) string {
+	var parts []string
+	for i, option := range p.options {
+		if slices.Contains(a.options, p.optionID(i)) {
+			parts = append(parts, option.Label)
+		}
 	}
-	if q.allowsWriteIn() && (r.choice == "free" || len(q.Options) == 0) && strings.TrimSpace(r.draft) != "" {
-		return r.draft
+	if a.writeIn != "" {
+		parts = append(parts, a.writeIn)
 	}
-	return ""
+	return strings.Join(parts, " · ")
+}
+
+// Historical text identifies an option only when exactly one closed choice
+// matches. The original text remains available when the match is ambiguous.
+func (q *recordedQuestion) historicalAnswer(p questionPrompt) questionAnswer {
+	if q.Answer == "" {
+		return questionAnswer{}
+	}
+	match := ""
+	for i, option := range p.options {
+		if option.Label == q.Answer {
+			if match != "" || p.allowWriteIn {
+				return questionAnswer{writeIn: q.Answer, unclassified: true}
+			}
+			match = p.optionID(i)
+		}
+	}
+	if match == "" {
+		return questionAnswer{writeIn: q.Answer}
+	}
+	return questionAnswer{options: []string{match}}
+}
+
+// A replay belongs to a single request. Only an accepted submit freezes the
+// answers and closes the form. Cross-turn delivery updates that same receipt.
+type questionReplay struct {
+	turnEndsAt, deliveryAt time.Time
+	open, noReplay         bool
+	phase                  questionPhase
+	step                   int
+	drafts                 map[string]*questionDraft
+	submitted              map[string]questionAnswer
+	receipt                string
+	failed                 bool
+	send                   func(answers map[string]questionAnswer, queue bool) error
+}
+
+func (r *questionReplay) draft(p questionPrompt) *questionDraft {
+	if r.drafts == nil {
+		r.drafts = make(map[string]*questionDraft)
+	}
+	d := r.drafts[p.id]
+	if d == nil {
+		d = &questionDraft{}
+		if p.multi {
+			d.checked = make(map[string]*bool, len(p.options))
+			for i := range p.options {
+				d.checked[p.optionID(i)] = new(bool)
+			}
+		}
+		r.drafts[p.id] = d
+	}
+	return d
+}
+
+func (r *questionReplay) answer(p questionPrompt) questionAnswer {
+	var a questionAnswer
+	d := r.drafts[p.id]
+	if d == nil {
+		return a
+	}
+	for i := range p.options {
+		id := p.optionID(i)
+		checked := d.checked[id]
+		if (p.multi && checked != nil && *checked) || (!p.multi && d.choice == optionChoice(id)) {
+			a.options = append(a.options, id)
+		}
+	}
+	if p.allowWriteIn && (p.multi || d.choice == writeInChoice || len(p.options) == 0) && strings.TrimSpace(d.text) != "" {
+		a.writeIn = d.text
+	}
+	return a
+}
+
+func (r *questionReplay) answeredCount(prompts []questionPrompt) int {
+	count := 0
+	for _, p := range prompts {
+		if r.answer(p).valid() {
+			count++
+		}
+	}
+	return count
 }
 
 func (r *questionReplay) canQueue(q *recordedQuestion, now time.Time) bool {
-	return q.message() && !q.IsBlocking && now.Before(r.turnEndsAt)
+	return !r.turnEndsAt.IsZero() && q.message() && !q.IsBlocking && now.Before(r.turnEndsAt)
 }
 
 func (r *questionReplay) turnEnded(now time.Time) bool {
@@ -126,13 +229,37 @@ func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) 
 	if r.phase != questionPending || (queue && !r.canQueue(q, now)) {
 		return
 	}
-	answer := r.answer(q)
-	if answer == "" {
+	prompts := q.steps()
+	if r.step != len(prompts)-1 {
 		return
 	}
-	r.submitted = answer
+	answers := make(map[string]questionAnswer, len(prompts))
+	for _, p := range prompts {
+		answer := r.answer(p)
+		if !answer.valid() {
+			return
+		}
+		answers[p.id] = answer
+	}
+	if r.send != nil {
+		// The transport gets its own copy and cannot mutate the reader's receipt.
+		outbound := make(map[string]questionAnswer, len(answers))
+		for id, answer := range answers {
+			answer.options = slices.Clone(answer.options)
+			outbound[id] = answer
+		}
+		if err := r.send(outbound, queue); err != nil {
+			r.failed, r.open = true, true
+			return
+		}
+	}
+	r.submitted, r.open, r.failed = answers, false, false
 	if queue {
 		r.phase = questionQueued
+		if r.send == nil {
+			// Gallery playback uses the recorded gap between turn end and delivery.
+			r.deliveryAt = r.turnEndsAt.Add(q.AnswerReceivedAt.Sub(q.AskingTurnCompletedAt))
+		}
 		return
 	}
 	r.phase, r.receipt = questionDelivered, "callAskOriginal"
@@ -148,17 +275,32 @@ func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) 
 	}
 }
 
+func (r *questionReplay) receiveQueued(err error) {
+	if r.phase != questionQueued {
+		return
+	}
+	r.deliveryAt = time.Time{}
+	if err != nil {
+		r.phase, r.open, r.failed, r.submitted = questionPending, true, true, nil
+		return
+	}
+	r.phase, r.receipt = questionDelivered, "callAskNext"
+}
+
 func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	q := m.question
 	now := frame.now
-	switch r.phase {
-	case questionPending, questionParked, questionQueued:
-		if r.canQueue(q, now) {
-			frame.after(c, r.turnEndsAt.Sub(now))
-		} else if r.phase == questionQueued && r.turnEnded(now) {
-			r.phase, r.receipt = questionDelivered, "callAskNext"
+	if (r.phase == questionPending || r.phase == questionParked) && r.canQueue(q, now) {
+		frame.after(c, r.turnEndsAt.Sub(now))
+	}
+	if r.phase == questionQueued && !r.deliveryAt.IsZero() {
+		if now.Before(r.deliveryAt) {
+			frame.after(c, r.deliveryAt.Sub(now))
+		} else {
+			r.receiveQueued(nil)
 		}
 	}
+	prompts := q.steps()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	answer, status := "", ""
 	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle(), IconColor: prefs.colorForCategory(c.Theme(), "interaction")}
@@ -166,8 +308,11 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	case questionHistory:
 		answer, status = q.Answer, q.receipt()
 	case questionPending:
-		o.Attention = true
+		o.Attention = !r.failed
+		o.Failed = r.failed
 		switch {
+		case r.failed:
+			status = "callAskSendFailed"
 		case r.turnEnded(now):
 			status = "callNeedsAnswer"
 		case r.canQueue(q, now):
@@ -180,15 +325,40 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	case questionSkipped:
 		status = "callAskSkipped"
 	case questionQueued:
-		answer, status, o.StatusIcon = r.submitted, "callAskQueued", icons.Circle()
+		status, o.StatusIcon = "callAskQueued", icons.Circle()
 	case questionDelivered:
-		answer, status = r.submitted, r.receipt
+		status = r.receipt
+	}
+	if len(prompts) > 1 {
+		o.Name = m.Summary
+		count := r.answeredCount(prompts)
+		if r.phase == questionQueued || r.phase == questionDelivered {
+			count = len(r.submitted)
+		}
+		progress := galleryText(c.Locale(), "callAskProgress", map[string]any{"answered": count, "total": len(prompts)})
+		o.Summary = progress
+		if r.phase == questionPending {
+			step := galleryText(c.Locale(), "callAskStep", map[string]any{"step": r.step + 1, "total": len(prompts)})
+			o.Summary = step + " · " + progress
+			o.HideStatusText = !r.failed
+		}
+		if r.phase == questionDelivered {
+			status, o.Succeeded = "", true
+		}
+	} else if r.phase == questionQueued || r.phase == questionDelivered {
+		answer = r.submitted[prompts[0].id].summary(prompts[0])
 	}
 	if answer != "" {
-		o.Summary += " · " + strings.Join(strings.Fields(answer), " ")
+		answer = strings.Join(strings.Fields(answer), " ")
+		if r.phase == questionHistory {
+			o.Summary += " · " + answer
+		} else {
+			o.Summary = answer + " · " + o.Summary
+		}
 	}
-	o.Status = text(status)
-	o.Detail = func() { r.detail(c, q, answer, now) }
-
+	if status != "" {
+		o.Status = text(status)
+	}
+	o.Detail = func() { r.detail(c, q, prompts, now) }
 	card.ToolCall(c.Key(m.Event), &r.open, o)
 }

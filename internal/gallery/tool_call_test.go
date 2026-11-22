@@ -930,21 +930,30 @@ func TestToolCallCompactionReplay(t *testing.T) {
 		text := func(k string) string { return galleryText(locale, k) }
 		mustClick(t, tt, text("callFamilySemantic"))
 		header := text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 1:41"
-		mustClick(t, tt, header)
-		if !tt.HasText("438,335") || !tt.HasText("34,985") || !tt.HasText("−92%") {
-			t.Fatal("missing compaction readings or reduction percentage")
+		checkReceipt := func() {
+			t.Helper()
+			if !tt.HasText("438,335") || !tt.HasText("34,985") || !tt.HasText("−92%") {
+				t.Fatal("missing compaction readings or reduction percentage")
+			}
 		}
+		checkReceipt()
 		shot(t, tt, "compaction-"+locale)
+		mustClick(t, tt, header)
+		mustClick(t, tt, header)
+		checkReceipt()
+		if tt.HasText(text("callCompactReplay")) {
+			t.Fatal("secondary compaction detail should remain folded")
+		}
+		mustClick(t, tt, header)
 		mustClick(t, tt, text("callCompactReplay"))
 		tt.Advance(time.Second)
 		if tt.HasText("34,985") || !tt.HasText(text("callCompactActive")) {
 			t.Fatal("replay exposed terminal usage early")
 		}
-		mustClick(t, tt, text("callHeadCompactName")+" "+text("callCompactActive")+" "+text("callBusy")+" 8.0 s")
 		tt.Advance(12 * time.Second)
-		mustClick(t, tt, header)
-		if !tt.HasText("34,985") || !tt.HasText(text("callCompactReplay")) {
-			t.Fatal("folded replay failed to finish")
+		checkReceipt()
+		if !tt.HasText(text("callCompactReplay")) {
+			t.Fatal("completion lost the reader's disclosure choice")
 		}
 	}
 }

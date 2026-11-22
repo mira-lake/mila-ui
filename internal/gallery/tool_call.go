@@ -51,6 +51,7 @@ type toolCallDemo struct {
 	story           toolCallStoryDemo
 	summary         summaryReplay
 	questions       map[string]*questionReplay
+	questionSeries  questionReplay
 	history         [4]sessionRowState
 	initial         toolCallRecord
 	planOpen        [4]bool
@@ -151,6 +152,9 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 					count++
 				}
 			}
+			if section == int(humanEvents) {
+				count++
+			}
 			frame := d.overviewClock.toolFrame(c, active)
 			d.renderCatalogGroup(c, "family/"+spec.title, spec.title, count, func() {
 				for _, h := range recordedToolHeads {
@@ -164,6 +168,9 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 					if h.key == "callHeadApproach" {
 						d.summary.render(c, width, &d.iconSettings, frame)
 					}
+				}
+				if section == int(humanEvents) {
+					d.renderQuestionSeries(c, width, frame)
 				}
 			})
 		}})

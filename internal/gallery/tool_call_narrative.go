@@ -759,7 +759,6 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 		story.lastTick = time.Time{}
 		if story.question.phase == questionDelivered || story.question.phase == questionSkipped {
 			story.answered = true
-			story.question.open = false
 			story.playing = true
 		}
 	}
@@ -790,7 +789,6 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 	}
 
 	nameWidth := story.nameWidth.measure(c)
-	cardStyle := prefs.selectedCardStyle()
 	groupStyle := prefs.selectedGroupStyle()
 
 	root.Children(func() {
@@ -901,7 +899,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 				if !story.arrived(script, node.event) {
 					continue
 				}
-				story.renderSolo(c, script, node.event, nameWidth, cardStyle, prefs, &nextWakeup, frame)
+				story.renderSolo(c, script, node.event, nameWidth, prefs, &nextWakeup, frame)
 			case narrativeNodeGroup:
 				story.renderGroup(c, script, node.group, nameWidth, groupStyle, prefs, &nextWakeup, frame)
 			}
@@ -934,26 +932,13 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 }
 
 // renderSolo renders the context operation between turns or after the closing reply.
-func (d *toolCallStoryDemo) renderSolo(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
+func (d *toolCallStoryDemo) renderSolo(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	switch script.events[idx].Kind {
 	case "compaction":
-		d.renderCompaction(c, script, idx, nameWidth, cardStyle, prefs, nextWakeup, frame)
+		d.renderCompaction(c, script, idx, nameWidth, prefs, nextWakeup, frame)
 	case "recap":
-		d.renderRecap(c, script, idx, nameWidth, cardStyle, prefs, nextWakeup, frame)
+		d.renderRecap(c, script, idx, nameWidth, prefs, nextWakeup, frame)
 	}
-}
-
-func (d *toolCallStoryDemo) renderContextGroup(c *ui.Context, kind string, prefs *toolCallIconSettings, outcome card.ToolCallOptions, rows func()) {
-	key := "context/" + kind
-	count := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": 1})
-	card.ToolGroup(c.Key(key), d.group(key), card.ToolGroupOptions{
-		Style: prefs.selectedGroupStyle(),
-		Header: card.ToolCallOptions{
-			Name: galleryText(c.Locale(), "callSectionSession"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"),
-			Summary: count, ExpandedSummary: count, Status: outcome.Status, Busy: outcome.Busy, Succeeded: outcome.Succeeded, HideStatusText: true,
-		},
-		Rows: rows,
-	})
 }
 
 func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, g *narrativeGroup, nameWidth float32, groupStyle card.ToolGroupStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
@@ -1219,9 +1204,8 @@ func (d *toolCallStoryDemo) renderPlanRow(c *ui.Context, script *narrativeScript
 
 // The compaction card shares Button-18's folding pixel field with the
 // context-window action and replays its recorded interval locally.
-func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
+func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	e := &script.events[idx]
-	text := func(key string) string { return galleryText(c.Locale(), key) }
 	if d.compactionRestart {
 		d.compactionStart, d.compactionRestart = frame.now, false
 	}
@@ -1242,34 +1226,13 @@ func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScr
 			*nextWakeup = storyScheduleMin(*nextWakeup, time.Duration(span)*time.Millisecond)
 		}
 	}
-	o := card.ToolCallOptions{
-		Style:           cardStyle,
-		NameWidth:       nameWidth,
-		Name:            text("callHeadCompactName"),
-		Icon:            icons.Layers(),
-		IconColor:       prefs.colorForCategory(c.Theme(), "system"),
-		CompactionField: true,
-		Summary:         compactionShort(e.Before) + " → " + compactionShort(e.After),
-		Status:          text("callDone"),
-		Succeeded:       !running,
-		Elapsed:         toolCallElapsed(time.Duration(e.Real) * time.Millisecond),
-		Busy:            running,
-		HideStatusText:  true,
-	}
-	if running {
-		o.Summary, o.Status = text("callCompactActive"), text("callBusy")
-	}
-	o.Detail = func() {
-		renderCompactionReading(c, e.Before, e.After, running, func() { d.compactionRestart = true })
-	}
-	d.renderContextGroup(c, "compaction", prefs, o, func() {
-		card.ToolCall(c.Key("compaction"), &d.row("compaction").open, o)
-	})
+	o := compactionOptions(c, nameWidth, e.Before, e.After, time.Duration(e.Real)*time.Millisecond, running, prefs, func() { d.compactionRestart = true })
+	card.ToolCall(c.Key("compaction"), &d.row("compaction").open, o)
 }
 
 // The closing /recap receipt comes from the shared inventory recording and
 // replays its observed generating interval.
-func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
+func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	e := &script.events[idx]
 	m := inventoryMaterials["callHeadRecap"]
 	text := func(key string) string { return galleryText(c.Locale(), key) }
@@ -1292,7 +1255,7 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 		}
 	}
 	o := card.ToolCallOptions{
-		Style:     cardStyle,
+		Style:     prefs.selectedCardStyle(),
 		NameWidth: nameWidth,
 		Name:      text("callHeadRecapName"),
 		Icon:      icons.BookOpenText(),
@@ -1304,32 +1267,13 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 		o.Status = text("callBusy")
 	} else if m.recap != nil && strings.TrimSpace(m.recap.Summary) != "" {
 		o.Succeeded = true
-		o.Summary, o.ExpandedSummary = m.recap.Summary, m.Provider
 		o.Status = text("callDone")
 		o.Elapsed = toolCallElapsed(interval)
-		o.Detail = func() {
-			t := c.Theme()
-			ui.Text(c, m.recap.Summary).FillWidth().MinWidth(0).FontSize(14).LineHeight(1.5).Selectable().PreserveSpaces()
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Padding(6, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.34)).Children(func() {
-				if strings.TrimSpace(m.recap.Next) != "" {
-					ui.Row(c).Padding(1.5, 6).Radius(4).Background(t.Focus.Alpha(.13)).Border(1, t.Focus.Alpha(.24)).Shrink(0).Children(func() {
-						ui.Text(c, "Next").FontSize(11).FontWeight(600).TextColor(t.Focus.Mix(t.Text, .32))
-					})
-					ui.Text(c, m.recap.Next).MinWidth(0).Grow(1).FontSize(13).Selectable().PreserveSpaces()
-				} else {
-					ui.Box(c).Grow(1)
-				}
-				label := text("callRecapReplay")
-				button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
-					Shrink(0).Size(26, 26).Tooltip(label).OnClick(func() { d.recapRestart = true })
-			})
-		}
+		setRecapReceipt(c, &o, m, func() { d.recapRestart = true })
 	} else {
 		o.Summary = text("callRecapMissing")
 		o.Status = text("callDone")
 		o.Succeeded = true
 	}
-	d.renderContextGroup(c, "recap", prefs, o, func() {
-		card.Recap(c.Key("story-recap"), &d.recapState, o)
-	})
+	card.Recap(c.Key("story-recap"), &d.recapState, o)
 }

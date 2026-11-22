@@ -208,13 +208,16 @@ type ToolCallOptions struct {
 	// Deprecated: use RetryField.
 	PixelOutline bool
 	// Style controls resting framing for settled rows (ToolCallQuiet default).
-	Style                       ToolCallStyle
+	Style ToolCallStyle
+	// Receipt renders the primary result below the header in both disclosure
+	// states. Keep secondary content in Detail.
+	Receipt                     func()
 	Detail, Actions, ResultMark func()
 }
 
 // ToolCall renders one disclosure row. Keep expanded with the invocation so
-// streaming content and result updates preserve the reader's choice. Actions
-// stay visible while folded. The caller owns execution, timing and approvals.
+// streaming content and result updates preserve the reader's choice. Receipt
+// and Actions stay visible while folded. The caller owns execution and timing.
 func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
@@ -278,6 +281,10 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			triggerEl.Bind(trigger)
 		}
 
+		if o.Receipt != nil {
+			ui.Column(c.Key("receipt")).FillWidth().MinWidth(0).Gap(8).Padding(10, 12, 12).
+				BorderWidth(1, 0, 0, 0).BorderColor(divider).Children(o.Receipt)
+		}
 		if o.Detail != nil {
 			// Keep the clipped slot mounted across frames so body enters under
 			// an existing parent and triggers its 160 ms reveal transition.

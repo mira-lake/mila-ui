@@ -232,8 +232,8 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("compaction did not enter its active particle state")
 			}
 			advanceStory(t, tt, &story, script.events[script.compaction].At+narrativeCompaction.Milliseconds()+narrativeFrameToleranceMs)
-			if !tt.HasText("449k → 34k") || tt.HasText(text("callCompactActive")) {
-				t.Fatal("compaction did not settle to 449k -> 34k")
+			if !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") || tt.HasText(text("callCompactActive")) {
+				t.Fatal("compaction did not settle to its full receipt without disclosure")
 			}
 
 			// 5. The question gate pauses inside its execution group.
@@ -257,6 +257,9 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("question group should classify the question under the question filter")
 			}
 			mustClick(t, tt, script.events[script.question].Options[0])
+			if !story.question.open || story.answered {
+				t.Fatal("selecting an option should keep the question open and pending")
+			}
 			mustClick(t, tt, text("callAskSend"))
 			if !story.answered || !story.playing || story.question.open {
 				t.Fatalf("the reply did not settle, collapse, and resume: answered=%v playing=%v open=%v", story.answered, story.playing, story.question.open)
@@ -271,6 +274,19 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if !ok || qGroup.Expanded {
 				t.Fatalf("the question group stayed open across the following prose: ok=%v expanded=%v", ok, qGroup.Expanded)
 			}
+			if !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") {
+				t.Fatal("following prose hid the compaction receipt")
+			}
+			mustClick(t, tt, qGroupDoneHead)
+			tt.Advance(360 * time.Millisecond)
+			choice := script.events[script.question].Options[0]
+			questionHeader := text("callHeadAskName") + " " + choice + " · " + text("callStoryQuestionTopic") + " " + text("callAskOriginal")
+			mustClick(t, tt, questionHeader)
+			selected, ok := tt.AccessByRole(ui.RoleRadio, choice)
+			if !ok || !selected.Disabled || !selected.Checked || !story.question.open {
+				t.Fatal("the answered narrative question did not reopen in place")
+			}
+			mustClick(t, tt, questionHeader)
 
 			// 6. The approval gate settles in place and continues the group.
 			advanceStory(t, tt, &story, script.events[script.approval].At)
@@ -336,8 +352,14 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatalf("playback did not reach the generating recap")
 			}
 			advanceToEnd(t, tt, &story)
-			if tt.HasText(text("callRecapGenerating")) || !tt.HasText("The chart displays a shared readout") {
+			m := inventoryMaterials["callHeadRecap"]
+			if tt.HasText(text("callRecapGenerating")) || !tt.HasText(m.recap.Summary) || !tt.HasText(m.recap.Next) {
 				t.Fatal("the recorded /recap receipt did not settle")
+			}
+			tt.SetSize(780, 4000)
+			mustClick(t, tt, "/recap "+m.Provider+" "+text("callDone")+" 4.3 s")
+			if tt.HasText(text("callRecapReplay")) || !tt.HasText(m.recap.Summary) || !tt.HasText(m.recap.Next) {
+				t.Fatal("folding detail hid the closing recap")
 			}
 			// Let the closing reveal animations run out; nothing may schedule
 			// afterwards.

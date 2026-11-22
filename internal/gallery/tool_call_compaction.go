@@ -60,54 +60,56 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 		}
 	}
 	running := !r.start.IsZero()
+	o := compactionOptions(c, width, record.Before, record.After, elapsed, running, prefs, func() { r.restart = true })
+	card.ToolCall(c.Key(m.Event), &row.open, o)
+}
+
+func compactionOptions(c *ui.Context, width float32, before, after int, elapsed time.Duration, running bool, prefs *toolCallIconSettings, onReplay func()) card.ToolCallOptions {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	o := card.ToolCallOptions{
-		Style:     prefs.selectedCardStyle(),
-		NameWidth: width, Name: text("callHeadCompactName"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"), CompactionField: true,
-		Summary: compactionShort(record.Before) + " → " + compactionShort(record.After), Status: text("callDone"), Succeeded: !running,
+		Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadCompactName"),
+		Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"), CompactionField: true,
 		Elapsed: toolCallElapsed(elapsed), Busy: running, HideStatusText: true,
 	}
 	if running {
 		o.Summary, o.Status = text("callCompactActive"), text("callBusy")
+		return o
 	}
+	o.Summary, o.Status, o.Succeeded = compactionShort(before)+" → "+compactionShort(after), text("callDone"), true
+	o.Receipt = func() { renderCompactionReading(c, before, after) }
 	o.Detail = func() {
-		renderCompactionReading(c, record.Before, record.After, running, func() { r.restart = true })
+		t := c.Theme()
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+			if before > 0 {
+				ui.Row(c).Grow(1).MinWidth(0).Height(5).Radius(2.5).Clip().Background(t.Text.Alpha(.09)).AccessHidden(true).Children(func() {
+					ui.Box(c).WidthPercent(min(100, 100*float32(after)/float32(before))).Height(5).Radius(2.5).Background(t.Focus.Mix(t.TextMuted, .22))
+				})
+			}
+			label := text("callCompactReplay")
+			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
+				Shrink(0).Size(26, 26).Tooltip(label).OnClick(onReplay)
+		})
 	}
-	card.ToolCall(c.Key(m.Event), &row.open, o)
+	return o
 }
 
-func renderCompactionReading(c *ui.Context, before, after int, running bool, onReplay func()) {
+func renderCompactionReading(c *ui.Context, before, after int) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(7).Children(func() {
 			ui.Text(c, compactionTokens(before)).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(t.TextMuted)
 			ui.Icon(c, icons.ArrowRight()).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
 			ui.Row(c).MinWidth(0).AlignItems(ui.Baseline).Gap(5).Children(func() {
-				value, ink := compactionTokens(after), t.Focus.Mix(t.Text, .55)
-				if running {
-					value, ink = "…", t.TextMuted
-				}
-				ui.Text(c, value).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(ink)
+				ui.Text(c, compactionTokens(after)).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(t.Focus.Mix(t.Text, .55))
 				ui.Text(c, "tokens").FontSize(11).TextColor(t.TextMuted)
 			})
 		})
-		if !running && before > 0 && after < before {
+		if before > 0 && after < before {
 			if pct := int(math.Round(100 * float64(before-after) / float64(before))); pct > 0 {
 				ui.Row(c).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06)).Border(1, t.Border.Alpha(.38)).Shrink(0).Children(func() {
 					ui.Text(c, fmt.Sprintf("−%d%%", pct)).FontFeatures("tnum").FontSize(11).FontWeight(500).TextColor(t.TextMuted)
 				})
 			}
 		}
-		if !running && onReplay != nil {
-			ui.Box(c).Grow(1).AccessHidden(true)
-			label := galleryText(c.Locale(), "callCompactReplay")
-			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
-				Size(26, 26).Tooltip(label).OnClick(onReplay)
-		}
 	})
-	if !running && before > 0 {
-		ui.Row(c).FillWidth().Height(5).Radius(2.5).Clip().Background(t.Text.Alpha(.09)).AccessHidden(true).Children(func() {
-			ui.Box(c).WidthPercent(min(100, 100*float32(after)/float32(before))).Height(5).Radius(2.5).Background(t.Focus.Mix(t.TextMuted, .22))
-		})
-	}
 }
