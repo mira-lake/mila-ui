@@ -22,6 +22,7 @@ type Options struct {
 	// HideSortColumnSurface omits the sorted column's vertical background tint
 	// in the enhanced SDK so inline cell visuals (such as ValueBarCell bars)
 	// sit directly on the table canvas while keeping the native sort indicator.
+	// The official SDK has no sorted-column surface tint and is unaffected.
 	HideSortColumnSurface bool
 }
 
@@ -39,7 +40,15 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 	}
 	motion.SetTableSurfaces(state, tok.Surface.Canvas, sortedSurface)
 	ApplySelectionStyle(state, tok, o.SubtleSelection)
-	table := ApplyStyle(c, ui.Table(c, state, usableTableColumns(state, columns), max(count, 0), cell), o.Label)
+	wrappedCell := cell
+	if cell != nil && state != nil {
+		wrappedCell = func(row, col int) {
+			withActiveTableEntranceClock(c, c.Resolve(state.Handle), func() {
+				cell(row, col)
+			})
+		}
+	}
+	table := ApplyStyle(c, ui.Table(c, state, usableTableColumns(state, columns), max(count, 0), wrappedCell), o.Label)
 	if count <= 0 {
 		EmptyState(c, table, o.EmptyMessage)
 	}

@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,8 +26,16 @@ func TestTableValueBarsSortingReplayAndEmptyStates(t *testing.T) {
 		t.Fatalf("unexpected default ranking: first=%s secondLast=%s last=%s", d.Rows[0].ID, d.Rows[len(d.Rows)-2].ID, d.Rows[len(d.Rows)-1].ID)
 	}
 
+	// Frame 0 exposes exact values (including cost) to assistive technology while animating visually.
+	if _, ok := tt.Access("142.6"); !ok {
+		t.Fatal("frame 0 accessibility tree missing exact hours 142.6")
+	}
+	if _, ok := tt.Access("$64.20"); !ok {
+		t.Fatal("frame 0 accessibility tree missing exact cost $64.20")
+	}
+
 	// Let entrance finish cleanly.
-	tt.Advance(3500 * time.Millisecond)
+	tt.Advance(4000 * time.Millisecond)
 
 	// Display-only ranking table does not select rows or add row-selection shading on click.
 	if d.List.Selection != nil || d.List.Selected != nil {
@@ -81,6 +91,52 @@ func TestTableValueBarsSortingReplayAndEmptyStates(t *testing.T) {
 	}
 }
 
+func TestTableValueBarsNegativeAndNonfiniteConsistency(t *testing.T) {
+	rows := []valueBarRow{
+		{ID: "neg", Name: "Negative", Hours: -5, HoursKnown: true, TokensM: -1, TokensKnown: true, CostUSD: -1.0, CostKnown: true},
+		{ID: "pos", Name: "Positive", Hours: 10, HoursKnown: true, TokensM: 2, TokensKnown: true, CostUSD: 5.0, CostKnown: true},
+		{ID: "inf", Name: "Infinite", Hours: math.Inf(1), HoursKnown: true, TokensM: math.Inf(-1), TokensKnown: true, CostUSD: math.Inf(1), CostKnown: true},
+		{ID: "zero", Name: "Zero", Hours: 0, HoursKnown: true, TokensM: 0, TokensKnown: true, CostUSD: 0, CostKnown: true},
+	}
+	d := &valueBarTableDemo{
+		Rows:       slices.Clone(rows),
+		source:     slices.Clone(rows),
+		Sort:       ui.SortOrder{Column: "cost", Descending: false},
+		sorted:     ui.SortOrder{},
+		Reduced:    true,
+		DurationMs: defaultValueBarDurationMs,
+		StaggerMs:  defaultValueBarStaggerMs,
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		renderValueBarTable(c, d, false)
+	}, 960, 420)
+
+	// Ascending cost: zero (0), positive (5), then negative & infinite last in stable source order.
+	wantAsc := []string{"zero", "pos", "neg", "inf"}
+	for i, id := range wantAsc {
+		if d.Rows[i].ID != id {
+			t.Fatalf("asc row[%d] = %s, want %s (all=%v)", i, d.Rows[i].ID, id, []string{d.Rows[0].ID, d.Rows[1].ID, d.Rows[2].ID, d.Rows[3].ID})
+		}
+	}
+	// Rendered cells must never print negative or infinite currency/metric values.
+	for _, bad := range []string{"$-1.00", "$+Inf", "+Inf", "-5.0", "-1.0"} {
+		if tt.HasText(bad) {
+			t.Fatalf("invalid observation leaked into rendered cells: found %q in %v", bad, tt.Texts())
+		}
+	}
+
+	// Descending hours: positive (10), zero (0), then negative & infinite still last in stable source order.
+	d.Sort = ui.SortOrder{Column: "hours", Descending: true}
+	tt.Frame()
+	wantDesc := []string{"pos", "zero", "neg", "inf"}
+	for i, id := range wantDesc {
+		if d.Rows[i].ID != id {
+			t.Fatalf("desc row[%d] = %s, want %s", i, d.Rows[i].ID, id)
+		}
+	}
+}
+
 func TestTableValueBarsRouteCatalogLocaleAndUsageCode(t *testing.T) {
 	entry, ok := LookupCatalogCode("Table-03")
 	if !ok || entry.ID != "table-value-bars" || entry.Index != 782 {
@@ -98,9 +154,21 @@ func TestTableValueBarsRouteCatalogLocaleAndUsageCode(t *testing.T) {
 
 	d := s.Tables.ValueBarsForm
 	code := valueBarTableCode(d)
-	for _, want := range []string{"table.ValueBarScale", "table.ValueBarCell", "table.ValueBarOptions", "table.ValueBarAccent"} {
+	for _, want := range []string{
+		"table.ValueBarScale",
+		"table.ValueBarCell",
+		"table.ValueBarOptions",
+		"table.ValueBarAccent",
+		"table.ValueBarEntranceProgress",
+		"EntranceKey: entranceKey",
+	} {
 		if !strings.Contains(code, want) {
 			t.Fatalf("copyable usage missing %q:\n%s", want, code)
+		}
+	}
+	for _, forbidden := range []string{"renderModelCell", "renderOptionalCostCell"} {
+		if strings.Contains(code, forbidden) {
+			t.Fatalf("copyable usage still references undefined helper %q:\n%s", forbidden, code)
 		}
 	}
 	if allocs := testing.AllocsPerRun(10, func() { valueBarTableCode(d) }); allocs != 0 {
@@ -118,7 +186,7 @@ func TestTableValueBarsRouteCatalogLocaleAndUsageCode(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		renderValueBarTable(c, s.Tables.valueBarsDemo(true, false), true)
 	}, 420, 260)
-	compactTT.Advance(3500 * time.Millisecond)
+	compactTT.Advance(4000 * time.Millisecond)
 	if !compactTT.HasText("Claude Sonnet 4") || !compactTT.HasText("142.6") {
 		t.Fatal("compact preview missing expected rows")
 	}

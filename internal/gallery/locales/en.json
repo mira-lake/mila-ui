@@ -5687,7 +5687,7 @@
   "tableValueBarReplay": "Replay entrance",
   "tableValueBarDefaultOrder": "Default ranking",
   "tableValueBarUsage": "Value bars and sorting",
-  "tableValueBarContract": "Rows default to descending magnitude order with one shared scale per metric column, tabular right-aligned figures, and distinct units. Measured zero renders a baseline hairline alongside the exact zero value, while unknown observations read \"—\" without a bar. On open, row order and figures settle immediately while only bars grow briefly to target; sorting reorders by real values with unknown rows placed last, and Reduce motion snaps bars immediately.",
+  "tableValueBarContract": "Rows default to descending magnitude order with one shared scale per metric column, tabular right-aligned figures, and distinct units. Measured zero renders a baseline hairline alongside the exact zero value, while unknown observations read \"—\" without a bar. On open or replay, rows hold steady while horizontal bars and tabular figures animate smoothly in lockstep on one table-scoped entrance clock before settling idle, while assistive technology receives exact values from frame 0; virtualized scrolling and sorting preserve settled state with unknown rows last, and Reduce motion snaps immediately.",
   "tableValueBarDuration": "Entrance duration (ms)",
   "tableValueBarStagger": "Row stagger (ms)"
 }
