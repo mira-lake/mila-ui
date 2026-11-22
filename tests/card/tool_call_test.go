@@ -38,6 +38,10 @@ func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
 		}
 		busy = false
 		tt.Frame()
+		if !reduced {
+			// Allow the brief Transition running->succeeded status handoff to settle.
+			tt.Advance(800 * time.Millisecond)
+		}
 		still := bytes.Clone(tt.Image().Pix)
 		tt.Advance(time.Second)
 		if !bytes.Equal(still, tt.Image().Pix) || tt.FramePending() {

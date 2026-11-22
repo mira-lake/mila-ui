@@ -143,6 +143,11 @@ type toolCallLocal struct {
 	initialized bool
 }
 
+type toolCallSummaryExpandState struct {
+	initialized  bool
+	expandedView bool
+}
+
 type toolHeadMode uint8
 
 const (
@@ -195,6 +200,10 @@ type ToolCallOptions struct {
 	IconColor, StatusColor             ui.Color
 	Busy, Attention, Failed, Succeeded bool
 	HideStatusText                     bool
+	// ActivityIndicator selects the running spinner appearance in the 16-DIP
+	// status slot (spinner.Arc default, or spinner.DotMatrix). Retry and
+	// compaction rows retain their dedicated semantics.
+	ActivityIndicator spinner.Variant
 	// ActivityMarkerOnly suppresses the ordinary animated outline around a
 	// running call. The status spinner still identifies the active row.
 	ActivityMarkerOnly bool
@@ -513,6 +522,39 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		iconInk = tok.Status.Info.Mark
 	}
 	summaryInk := tok.Text.Tertiary
+	success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
+	showStatusPill := !success && !o.HideStatusText && o.Status != ""
+	busyInk := tok.Status.Info.Mark
+	busyVariant := o.ActivityIndicator
+	if retry {
+		busyInk = tok.Text.Muted
+		busyVariant = spinner.Arc
+	} else if o.CompactionField {
+		busyVariant = spinner.Arc
+	}
+	instantMotion := c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !box.InView()
+	statusHandoff := ui.Local(box, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
+	wasBusy := statusHandoff.wasBusy
+	handoffActive, handoffProgress := statusHandoff.step(c, box, o.Busy, success, o.ResultMark != nil, instantMotion, busyVariant, busyInk)
+
+	expandTrack := ui.Local(box, "tool-call-summary-expand", func() toolCallSummaryExpandState { return toolCallSummaryExpandState{} })
+	completing := wasBusy && !o.Busy
+	suppressSummaryRoll := !completing || (expandTrack.initialized && expandTrack.expandedView != expandedView && o.ExpandedSummary != "")
+	expandTrack.initialized = true
+	expandTrack.expandedView = expandedView
+
+	summaryRollInk := summaryInk
+	if interactiveSummary {
+		summaryRollInk = tok.Action.InlineText
+	}
+	summaryRollState := ui.Local(box, "tool-call-summary-roll", func() toolCallTextRoll { return toolCallTextRoll{} })
+	var summaryRoll toolCallTextRollFrame
+	if !isGroup && filters == nil {
+		summaryRoll = summaryRollState.step(box, "summary-roll", summary, summaryRollInk, summary != "", suppressSummaryRoll, false, instantMotion || o.Busy)
+	}
+	statusRollState := ui.Local(box, "tool-call-status-roll", func() toolCallTextRoll { return toolCallTextRoll{} })
+	statusRoll := statusRollState.step(box, "status-roll", o.Status, tone.Text, showStatusPill, !completing, completing, instantMotion || o.Busy)
+
 	face.Children(func() {
 		nameWidth := o.NameWidth
 		if nameWidth <= 0 {
@@ -530,7 +572,13 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		dangerInk := tok.Status.Danger.Text
 		if !isGroup && filters == nil {
 			if !interactiveSummary && !hasDiffStats && !showFailure {
-				ui.Text(c, summary).FontSize(12.5).TextColor(summaryInk).Basis(0).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(summary)
+				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, true, summary, func(text string, ink ui.Color, ghost bool) ui.Element {
+					el := ui.Text(c, text).FontSize(12.5).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
+					if !summaryRoll.rolling {
+						el.Basis(0).Grow(1)
+					}
+					return el
+				})
 			} else {
 				summaryRow := ui.Row(c.Key("summary-row")).Basis(0).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center)
 				if splitLayer {
@@ -559,13 +607,22 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 								ink = tok.Action.InlineHover
 							}
 							btn.Children(func() {
-								txt := ui.Text(c, summary).FontSize(12.5).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
-								if btn.Hovered() || btn.FocusVisible() {
-									txt.Underline()
-								}
+								renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, ink, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
+									txt := ui.Text(c, text).FontSize(12.5).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+									if !ghost && (btn.Hovered() || btn.FocusVisible()) {
+										txt.Underline()
+									}
+									return txt
+								})
 							})
 						} else {
-							ui.Text(c, summary).IgnoreInput(splitLayer).FontSize(12.5).TextColor(summaryInk).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+							renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
+								el := ui.Text(c, text).IgnoreInput(splitLayer).FontSize(12.5).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+								if !summaryRoll.rolling {
+									el.Shrink(1)
+								}
+								return el
+							})
 						}
 					}
 					if hasDiffStats {
@@ -634,15 +691,16 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 				ui.Spacer(c)
 			}
 		}
-		success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
-		if !success && !o.HideStatusText && o.Status != "" {
+		if showStatusPill {
 			pill := ui.Row(c.Key("status-pill")).IgnoreInput(splitLayer).Padding(1, 6)
 			theme.ApplyToneSurface(pill, tone, false).Radius(4)
 			if black {
 				pill.Background(tok.Surface.Canvas)
 			}
 			pill.MaxWidthPercent(28).MinWidth(0).AlignItems(ui.Center).Tooltip(o.Status).Children(func() {
-				ui.Text(c, o.Status).FontSize(11).FontWeight(500).TextColor(tone.Text).MinWidth(0).SingleLine().Ellipsis("…")
+				renderToolCallRollText(c.Key("status-roll"), statusRoll, o.Status, tone.Text, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
+					return ui.Text(c, text).FontSize(11).FontWeight(500).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+				})
 			})
 		}
 		if o.Elapsed != "" {
@@ -651,14 +709,8 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			ui.Text(c, o.Elapsed).IgnoreInput(splitLayer).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Muted).
 				MinWidth(42).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 		}
-		ui.Box(c).Size(16, 16).IgnoreInput(splitLayer).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
+		renderSettledMark := func() {
 			switch {
-			case o.Busy:
-				ink := tok.Status.Info.Mark
-				if retry {
-					ink = tok.Text.Muted
-				}
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: ink}).AccessHidden(true)
 			case success && o.ResultMark != nil:
 				o.ResultMark()
 			case !success && o.StatusIcon != nil:
@@ -668,14 +720,24 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 			case !success && !o.Failed && !o.Attention && failureText == "" && o.Status == "":
 				ui.Icon(c, icons.CircleDashed()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
 			default:
-				tone := status.SessionIdle
+				dotTone := status.SessionIdle
 				switch {
 				case o.Attention:
-					tone = status.SessionWaiting
+					dotTone = status.SessionWaiting
 				case o.Failed || failureText != "":
-					tone = status.SessionError
+					dotTone = status.SessionError
 				}
-				status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Label: o.Status}).AccessHidden(true)
+				status.SessionStatusDot(c, status.SessionStatusOptions{Tone: dotTone, Label: o.Status}).AccessHidden(true)
+			}
+		}
+		ui.Box(c.Key("status-slot")).Size(16, 16).IgnoreInput(splitLayer).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
+			switch {
+			case o.Busy:
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Variant: busyVariant, Color: busyInk}).AccessHidden(true)
+			case handoffActive:
+				renderToolCallStatusHandoff(c, statusHandoff, handoffProgress, tok, renderSettledMark)
+			default:
+				renderSettledMark()
 			}
 		})
 		if disclose {
