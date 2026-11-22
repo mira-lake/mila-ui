@@ -2527,13 +2527,6 @@
       }
     }
   },
-  "@quotaPoolRailHintOpen": {
-    "placeholders": {
-      "id": {
-        "type": "String"
-      }
-    }
-  },
   "@quotaPoolRefreshed": {
     "placeholders": {
       "name": {
@@ -7715,7 +7708,7 @@
   "quotaPoolFieldDenseList": "扩展至 12 个订阅池",
   "quotaPoolFieldDenseListDesc": "填充 12 项订阅，体验无滚动条平滑滚动与边缘渐隐。",
   "quotaPoolFieldHoverOpen": "悬停打开详情",
-  "quotaPoolFieldHoverOpenDesc": "点击始终锁定详卡；开启悬停后，扫过列表即可预览各池。",
+  "quotaPoolFieldHoverOpenDesc": "在水池图标上稍作停留，即可打开第一张详卡。",
   "quotaPoolFieldProvider": "品牌标",
   "quotaPoolFieldSecondaryRing": "外圈周期环",
   "quotaPoolFieldSize": "直径",
@@ -7733,10 +7726,11 @@
   "quotaPoolNavTasks": "任务",
   "quotaPoolNavThreads": "会话",
   "quotaPoolPrimaryLevel": "当前可用池",
-  "quotaPoolRailContract": "水池数量不设上限，超出高度后隐藏滚动条，支持滚轮平滑滑动与悬停微推。点击锁定右侧 ReadingRow-04 详卡，悬停预览可按需开启。",
+  "quotaPoolRailContract": "水池数量不设上限，超出高度后可用滚轮和悬停箭头滚动。点击水池打开详卡，打开后可悬停切换。也可以开启悬停打开第一张详卡。",
   "quotaPoolRailDesc": "52 DIP 水池轨配右侧详卡，支持多窗口与 Antigravity 双分组。",
-  "quotaPoolRailHintClosed": "点击左侧水池展开详情。",
-  "quotaPoolRailHintOpen": "已展开 {id} 详情；按 Esc 或点空白处收起。",
+  "quotaPoolRailHintClosed": "选择一个水池查看额度详情。",
+  "quotaPoolRailHintOpen": "悬停在另一水池上即可切换。再次点击当前水池、按 Esc 或点击卡片外部可收起。",
+  "quotaPoolRailHintPreview": "悬停可切换水池。点击当前水池可选中，按 Esc 或点击卡片外部可收起。",
   "quotaPoolRailPurpose": "52 DIP 侧栏水池轨与锚定多窗口详情弹层。",
   "quotaPoolRailTitle": "侧栏水池轨与弹层",
   "quotaPoolRefreshed": "已请求刷新 {name} 额度快照。",
