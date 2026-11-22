@@ -55,6 +55,80 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 	}
 }
 
+func TestCatalogDiscoveryAliases(t *testing.T) {
+	for _, tc := range []struct{ query, group, first string }{
+		{"CoMboBoX", "", "Select-02"},
+		{"combo  box", "", "Select-02"},
+		{"组合框", "", "Select-02"},
+		{"autocomplete", "", "Select-02"},
+		{"自动补全", "", "Select-02"},
+		{"下拉选择", "", "Select-01"},
+		{"searchable select", "", "Select-02"},
+		{"Select-08", "", "Select-08"},
+		{"autocomplete 代码编辑器", "", "CodeEditor-08"},
+		{"code autocomplete", "", "CodeEditor-08"},
+		{"代码补全", "", "CodeEditor-08"},
+		{"tag autocomplete", "", "TagInput-02"},
+		{"autocomplete", "专业组件", "CodeEditor-08"},
+		{"autocomplete", "AI 组件", "Composer-02"},
+		{"combobox", "专业组件", ""},
+		{"combobox impossible-word", "", ""},
+	} {
+		hits := browserMatches(tc.query, tc.group)
+		first := ""
+		if len(hits) > 0 {
+			first = hits[0].Code
+		}
+		if first != tc.first {
+			t.Errorf("search %q / %q = %q, want %q", tc.query, tc.group, first, tc.first)
+		}
+	}
+	hits := browserMatches("下拉选择", "")
+	for _, code := range []string{"Select-02", "InputGroup-03"} {
+		if !slices.ContainsFunc(hits, func(entry CatalogEntry) bool { return entry.Code == code }) {
+			t.Errorf("下拉选择 lost %s", code)
+		}
+	}
+}
+
+func TestCatalogDiscoveryFromSearchField(t *testing.T) {
+	for _, tc := range []struct {
+		width         int
+		locale, query string
+	}{{1440, "en", "autocomplete"}, {390, "zh-Hans", "自动补全"}} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components")
+			tt := ui.NewTester(s.View, tc.width, 900)
+			tt.SetLocale(tc.locale)
+			if tc.width == 390 {
+				mustClick(t, tt, galleryText(tc.locale, "shellDirectory"))
+			}
+			mustClick(t, tt, galleryText(tc.locale, "shellSearchLabel"))
+			tt.Type(tc.query)
+			tt.Key(0, ui.KeyEnter)
+			if s.Query != tc.query || s.Mode != "catalog" {
+				t.Fatal("search phrase did not remain a filter after Enter")
+			}
+			entry, _ := LookupCatalogCode("Select-02")
+			label := sidebarName(tc.locale, entry)
+			result, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+			if !ok || result.Bounds.H <= 0 {
+				t.Fatalf("search did not expose %q in the navigation", label)
+			}
+			if tc.width == 1440 && (len(s.Browser.CatalogMountedRows) == 0 || s.Browser.CatalogMountedRows[0].entries[0].Code != entry.Code) {
+				t.Fatal("searchable chooser was not the first directory card")
+			}
+			tt.ClickAt(result.Bounds.X+result.Bounds.W/2, result.Bounds.Y+result.Bounds.H/2)
+			if s.Mode != "" || s.Page != entry.Index || s.Browser.NavigationOpen {
+				t.Fatalf("result did not open its form: %s", s.BrowserLocation())
+			}
+		})
+	}
+}
+
 func TestRankedCatalogActualProjection(t *testing.T) {
 	s := New()
 	defer s.Close()

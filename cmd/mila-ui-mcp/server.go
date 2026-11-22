@@ -38,7 +38,7 @@ type toolDefinition struct {
 }
 
 var toolDefinitions = []toolDefinition{
-	{"search_components", "Find Gallery forms by code, English or Chinese name, group, package, or guide summary.", objectSchema(
+	{"search_components", "Find Gallery forms by code, English or Chinese name, common use, group, package, or guide summary.", objectSchema(
 		map[string]any{
 			"query": stringProperty("Catalog code, name, or search phrase."),
 			"group": stringProperty("Exact English or Chinese Gallery group name."),
@@ -132,7 +132,7 @@ func dispatch(req request, source fs.FS) (any, *rpcError) {
 		return map[string]any{
 			"protocolVersion": protocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]string{"name": "mila-ui-mcp", "version": "1.1.0"},
+			"serverInfo":      map[string]string{"name": "mila-ui-mcp", "version": "1.1.1"},
 		}, nil
 	case "ping", "tools/list":
 		var params struct{}
