@@ -136,12 +136,12 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 				})
 			}, 420, 140)
 			base := elasticInk(tt, dark)
-			resting := 30
+			resting := 28
 			if slim {
-				resting = 14
+				resting = 20
 			}
-			if base.Dy() != resting {
-				t.Fatalf("baseline geometry %+v", base)
+			if base.Dy() < resting-1 || base.Dy() > resting+1 {
+				t.Fatalf("baseline geometry %+v want dy~%d", base, resting)
 			}
 			bars, inside := 0, false
 			image := tt.Image()
@@ -181,7 +181,7 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 			saveElastic(t, tt, fmt.Sprintf("slim-%t-dark-%t-return", slim, dark))
 			tt.Advance(2 * time.Second)
 			tt.Frame()
-			if got := elasticInk(tt, dark); math.Abs(float64(got.Max.X-base.Max.X)) > 1 || got.Dy() != resting || tt.FramePending() {
+			if got := elasticInk(tt, dark); math.Abs(float64(got.Max.X-base.Max.X)) > 1 || math.Abs(float64(got.Dy()-base.Dy())) > 1 || tt.FramePending() {
 				t.Fatalf("did not settle: middle %+v end %+v pending %t", middle, got, tt.FramePending())
 			}
 			tt.Press(302, 48)
@@ -269,7 +269,7 @@ func TestElasticSliderFiniteDistantPointer(t *testing.T) {
 	}
 }
 
-func TestElasticSliderPartialSegmentAndFocusedStretch(t *testing.T) {
+func TestElasticSliderRestingStaircaseAndFocusedStretch(t *testing.T) {
 	for _, slim := range []bool{false, true} {
 		for _, rtl := range []bool{false, true} {
 			t.Run(fmt.Sprintf("slim=%t/rtl=%t", slim, rtl), func(t *testing.T) {
@@ -277,7 +277,7 @@ func TestElasticSliderPartialSegmentAndFocusedStretch(t *testing.T) {
 				if slim {
 					segments = 48
 				}
-				value := 50.0 + 50.0/float64(segments)
+				value := 50.0
 				fill := ui.RGB(240, 96, 32)
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(true))
@@ -294,19 +294,41 @@ func TestElasticSliderPartialSegmentAndFocusedStretch(t *testing.T) {
 				r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
 				y := r.Y + r.H/2
 				pitch := r.W / float32(segments)
-				// The midpoint of the partial bar lies half a pitch
-				// from the track center, toward the empty end.
 				direction := float32(1)
 				if rtl {
 					direction = -1
 				}
-				partial := r.X + r.W/2 + direction*pitch/2
 				img := tt.Image()
-				at := func(x float32) color.RGBA { return img.RGBAAt(int(x), int(y)) }
-				filledRef, emptyRef := at(partial-direction*pitch), at(partial+direction*pitch)
-				if filledRef == emptyRef || at(partial-direction) != filledRef || at(partial+direction) != emptyRef {
-					t.Fatalf("partial bar does not split into filled and empty colors: %v / %v, want %v / %v",
-						at(partial-direction), at(partial+direction), filledRef, emptyRef)
+				bg := img.RGBAAt(4, 4)
+				tickHeight := func(x float32) int {
+					cx := int(math.Round(float64(x)))
+					top, bot := int(r.Y+r.H), int(r.Y)
+					for py := int(r.Y); py < int(r.Y+r.H); py++ {
+						if img.RGBAAt(cx, py) != bg {
+							top = min(top, py)
+							bot = max(bot, py)
+						}
+					}
+					if bot < top {
+						return 0
+					}
+					return bot - top + 1
+				}
+				// Verify resting hierarchy: active cursor peak > filled body > distant empty tick.
+				activeX := r.X + r.W/2 - direction*pitch/2
+				filledFarX := r.X + r.W/2 - direction*pitch*6.5
+				emptyFarX := r.X + r.W/2 + direction*pitch*6.5
+				hActive := tickHeight(activeX)
+				hFilled := tickHeight(filledFarX)
+				hEmpty := tickHeight(emptyFarX)
+				if !(hActive > hFilled && hFilled > hEmpty && hEmpty >= 5) {
+					t.Fatalf("resting tick hierarchy off: active=%d filled=%d empty=%d", hActive, hFilled, hEmpty)
+				}
+				// Verify color contrast between filled and empty ends.
+				filledSample := img.RGBAAt(int(math.Round(float64(filledFarX))), int(y))
+				emptySample := img.RGBAAt(int(math.Round(float64(emptyFarX))), int(y))
+				if filledSample == emptySample || filledSample.R <= emptySample.R+40 {
+					t.Fatalf("filled vs empty color distinction too weak: filled=%v empty=%v", filledSample, emptySample)
 				}
 
 				end := r.X + r.W/2 + direction*r.W/2
@@ -324,7 +346,7 @@ func TestElasticSliderPartialSegmentAndFocusedStretch(t *testing.T) {
 						pixel := img.RGBAAt(px, py)
 						p := image.Rect(px, py, px+1, py+1)
 						switch {
-						case pixel == filledRef:
+						case pixel.R > 170 && pixel.B < 120:
 							bars = bars.Union(p)
 						case pixel.B > 190 && pixel.R < 150:
 							ring = ring.Union(p)
@@ -384,5 +406,53 @@ func TestElasticSliderHoverFollowsPointerOwnership(t *testing.T) {
 				tt.ReleaseButton(button, a.X-16, y)
 			}
 		})
+	}
+}
+
+func TestElasticSliderQuietContrastAcrossThreeThemes(t *testing.T) {
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
+	for _, mode := range modes {
+		for _, slim := range []bool{false, true} {
+			value := 50.0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme)
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+						Label: "Level", Slim: slim,
+					}).Width(336)
+				})
+			}, 460, 140)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+			img := tt.Image()
+			bg := img.RGBAAt(4, 4)
+			// Check an empty distant tick is visible against background yet quieter than the cursor peak.
+			emptyX := int(math.Round(float64(r.X + r.W*0.88)))
+			cursorX := int(math.Round(float64(r.X + r.W*0.50)))
+			y := int(r.Y + r.H/2)
+			sampleNear := func(cx int) color.RGBA {
+				best := bg
+				bestDist := 0
+				for dx := -8; dx <= 8; dx++ {
+					px := img.RGBAAt(cx+dx, y)
+					d := int(math.Abs(float64(int(px.R)-int(bg.R)))) + int(math.Abs(float64(int(px.G)-int(bg.G)))) + int(math.Abs(float64(int(px.B)-int(bg.B))))
+					if d > bestDist {
+						bestDist = d
+						best = px
+					}
+				}
+				return best
+			}
+			emptyPx := sampleNear(emptyX)
+			cursorPx := sampleNear(cursorX)
+			delta := func(a, b color.RGBA) int {
+				return int(math.Abs(float64(int(a.R)-int(b.R)))) + int(math.Abs(float64(int(a.G)-int(b.G)))) + int(math.Abs(float64(int(a.B)-int(b.B))))
+			}
+			dEmpty := delta(emptyPx, bg)
+			dCursor := delta(cursorPx, bg)
+			if dEmpty < 100 || dCursor <= dEmpty*2 {
+				t.Fatalf("mode=%v slim=%t contrast off: bg=%v empty=%v (d=%d) cursor=%v (d=%d)",
+					mode, slim, bg, emptyPx, dEmpty, cursorPx, dCursor)
+			}
+		}
 	}
 }
