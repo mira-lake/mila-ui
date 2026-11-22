@@ -499,13 +499,6 @@
       }
     }
   },
-  "@quotaPoolRailHintOpen": {
-    "placeholders": {
-      "id": {
-        "type": "String"
-      }
-    }
-  },
   "@quotaPoolRefreshed": {
     "placeholders": {
       "name": {
@@ -2052,6 +2045,8 @@
   "catalog_shortcut_recorder_short": "Shortcut Recorder",
   "catalog_sidebar_arrowless_name": "Arrowless Connected Sidebar",
   "catalog_sidebar_arrowless_purpose": "Chevron-free connected sidebar; click group rows to toggle.",
+  "catalog_sidebar_icon_tree_name": "Connected Sidebar with Leading Icons",
+  "catalog_sidebar_icon_tree_purpose": "Compact navigation with leading icons on groups and destinations. Tree guides start at the center of the group icon.",
   "catalog_sidebar_collapsible_name": "Connected Sidebar",
   "catalog_sidebar_collapsible_purpose": "Collapsible sidebar with connectors that preserves selection when folded.",
   "catalog_sidebar_icons_name": "Icon Sidebar",
@@ -2351,6 +2346,22 @@
   "composerCompletionTitle": "Triggers & Entity Mentions",
   "composerConversationComplete": "Complete Turn",
   "composerConversationCompleted": "Current turn completed.",
+  "composerConversationHistory1Request": "The spike started at 14:07. Did all routes slow down?",
+  "composerConversationHistory1Response": "The customer list saw the biggest change. The detail route stayed within its usual range. Compare requests to the same route before and after 14:07 so the mix of endpoints doesn't skew the timing.",
+  "composerConversationHistory2Request": "I have two ten-minute windows. What should I pull from the traces?",
+  "composerConversationHistory2Response": "For each slow request, keep its total duration, the duration of each attempt, and the wait before that attempt. A request that spent 100 ms on the server and 1,400 ms between tries points somewhere different from one whose first attempt took 1,500 ms.",
+  "composerConversationHistory3Request": "The first attempt still takes about 90 ms. The long wait is before the fourth try.",
+  "composerConversationHistory3Response": "Look at what made the third attempt retry. If most of those responses were rate limited, check where the delay came from. Keep timeouts and rate limits in separate groups so their timing patterns stay visible.",
+  "composerConversationHistory4Request": "Most of the third attempts got rate limited. Their responses included a retry delay.",
+  "composerConversationHistory4Response": "Compare the delay in those responses with the wait the client actually recorded. Use a few complete traces first. When both delays match, the next question is why those requests reached the third attempt more often after the rollout.",
+  "composerConversationHistory5Request": "The new list view requests three pages as soon as it opens.",
+  "composerConversationHistory5Response": "That could bunch the requests together. In the test environment, repeat the same navigation with only the first page loaded up front. Keep the input data and arrival rate the same, and let the next page load on demand.",
+  "composerConversationHistory6Request": "With one page up front, the fourth attempts nearly disappear.",
+  "composerConversationHistory6Response": "Compare the tail latency for both runs and keep the attempt counts beside it. Also check the time to the first visible rows. That tells us whether deferring the later pages improved the part of the flow someone actually waits for.",
+  "composerConversationHistory7Request": "The first rows appear at about the same time. The p95 is down from 1.8 s to 760 ms.",
+  "composerConversationHistory7Response": "Record both timings and keep the retry breakdown in the notes. Repeat the run once at the same traffic level before changing the default. That gives us a comparison to return to if the distribution shifts again.",
+  "composerConversationHistory8Request": "What should I watch on the next run?",
+  "composerConversationHistory8Response": "Watch p95 on the next run.",
   "composerConversationResponse": "Compare the retry intervals on either side of the spike. Check whether requests spent most of their time waiting for the fourth attempt.",
   "composerConversationRunNext": "Run next turn",
   "composerConversationSent": "Message sent.",
@@ -2374,7 +2385,7 @@
   "composerOrchFeedbackDispatchPaused": "Dispatch safely paused: head block is currently checked out for editing.",
   "composerOrchFeedbackDispatched": "Dispatched next head block: {label}",
   "composerOrchFeedbackEnqueued": "Enqueued turn #{turns} ({atts} attachment(s) carried from draft dock).",
-  "composerOrchFeedbackIdle": "Ready · {turns} turns ({messages} messages) orchestrated · Hover any pill for inline actions or click ↩ to test Auto-Stash.",
+  "composerOrchFeedbackIdle": "Ready · {turns} turns ({messages} messages) queued · Hover a block to preview it or withdraw it to edit.",
   "composerOrchFeedbackQueue": "Orchestration updated · {turns} turns ({messages} messages) pending.",
   "composerOrchFeedbackQueueEmpty": "Orchestration queue is empty.",
   "composerOrchFeedbackRejectBarrier": "Merge blocked: cannot merge turns across a /compact hard barrier.",
@@ -3680,6 +3691,7 @@
   "navDemodeployments": "Deployments",
   "navDemofields": "Text fields",
   "navDemofiles": "Files",
+  "navDemoguides": "Guides",
   "navDemoinputs": "Inputs",
   "navDemomenus": "Menus",
   "navDemometrics": "Live metrics",
@@ -4013,6 +4025,7 @@
   "projectNavigationmoreLabel": "Show more",
   "projectNavigationnew": "New conversation",
   "projectNavigationnewRequested": "New conversation requested",
+  "projectNavigationReuseSidebar": "The compact sidebar draws guides from each folder icon to the rows beneath it.",
   "projectNavigationopened": "Opened conversation",
   "projectNavigationrename": "Rename",
   "projectNavigationrenameRequested": "Rename requested",
@@ -4035,7 +4048,7 @@
   "quotaPoolFieldDenseList": "Expand to 12 pools",
   "quotaPoolFieldDenseListDesc": "Load 12 subscriptions to test smooth scrolling, edge fades, and nudge chevrons.",
   "quotaPoolFieldHoverOpen": "Open on hover",
-  "quotaPoolFieldHoverOpenDesc": "Click pins the detail card; enable hover to preview pools while sweeping the rail.",
+  "quotaPoolFieldHoverOpenDesc": "Open the first detail card by pausing over a pool.",
   "quotaPoolFieldProvider": "Provider",
   "quotaPoolFieldSecondaryRing": "Secondary cycle ring",
   "quotaPoolFieldSize": "Diameter",
@@ -4053,10 +4066,11 @@
   "quotaPoolNavTasks": "Tasks",
   "quotaPoolNavThreads": "Threads",
   "quotaPoolPrimaryLevel": "Immediate pool",
-  "quotaPoolRailContract": "Unlimited pools scroll smoothly without visible scrollbars, using edge fades and hover chevrons. Click pins the ReadingRow-04 popover; hover preview is optional.",
+  "quotaPoolRailContract": "Unlimited pools scroll without visible scrollbars, using edge fades and hover chevrons. Click a pool to open its details, then hover over another pool to switch. Opening the first card on hover is optional.",
   "quotaPoolRailDesc": "52-DIP quota rail with anchored ReadingRow-04 popovers for multi-window and dual-bucket providers.",
-  "quotaPoolRailHintClosed": "Select a pool on the left to inspect details.",
-  "quotaPoolRailHintOpen": "Inspecting {id}. Press Esc or click outside to close.",
+  "quotaPoolRailHintClosed": "Select a pool to see its quota details.",
+  "quotaPoolRailHintOpen": "Hover to switch pools. Click the current pool again, click outside, or press Esc to close.",
+  "quotaPoolRailHintPreview": "Hover to switch pools. Click the current pool to select it. Click outside or press Esc to close.",
   "quotaPoolRailPurpose": "52-DIP quota rail with anchored multi-window detail popovers.",
   "quotaPoolRailTitle": "Quota Pool Rail & Popover",
   "quotaPoolRefreshed": "Requested quota refresh for {name}.",
@@ -4140,6 +4154,26 @@
   "recorderToolbarAdd": "Add tool (example)",
   "recorderToolbarModel": "Model ▾",
   "recorderToolbarSend": "Send button (example)",
+  "recorderAppearance": "Appearance",
+  "recorderAppearanceOutline": "Outline",
+  "recorderAppearanceQuiet": "Quiet",
+  "recorderAppearanceSoft": "Soft",
+  "recorderInPlaceCancel": "Cancel recording",
+  "recorderInPlaceContract": "Keeps a fixed square slot and switches in place across microphone, live confirm, and processing states without shifting neighboring controls. Elapsed time appears in the tooltip and accessible value; press Esc while focused to cancel.",
+  "recorderInPlaceDescription": "Fixed square slot beside Send: switches in place between microphone, live confirm, and processing without sliding or moving siblings.",
+  "recorderInPlaceListening": "Recording · {elapsed} (press Esc or Cancel to stop)",
+  "@recorderInPlaceListening": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "recorderInPlaceTitle": "In-Place Voice Recorder",
+  "recorderSize": "Size",
+  "recorderSizeDefault": "40 DIP",
+  "recorderSizeMedium": "36 DIP",
+  "recorderSizeSmall": "28 DIP",
   "reelClock24": "Use 24-hour clock",
   "reelCommitted": "Committed moment: {value}",
   "reelCommittedEmpty": "Committed moment: empty",

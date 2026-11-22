@@ -20,8 +20,6 @@ import (
 const (
 	projectNavigationID          = "project-session-navigation"
 	projectNavigationFormIndex   = len(ordinarySidebarIDs)
-	projectNavigationRowHeight   = 34
-	projectNavigationGroupGap    = 6
 	projectNavigationActionWidth = 28
 )
 
@@ -115,17 +113,12 @@ func (d *projectNavigationForm) render(c *ui.Context, compact bool) {
 	}
 
 	nodes, moreBadges := d.projectNavigationWindow(c)
-	o := sidebar.Options{
-		Label:      sidebarFormLabel(projectNavigationFormIndex, c.Locale()),
-		TreeGuides: true, HideDisclosure: true, AnimateChanges: true, NeutralSelection: true,
-		SelectedID: d.Selected, Disabled: d.Disabled, OnSelect: d.selectNode,
-		GuideRowHeight: projectNavigationRowHeight, Scroll: &d.Scroll,
-		Trailing: func(c *ui.Context, id string, row ui.Element) {
-			d.projectNavigationTrailing(c, id, row, moreBadges[id])
-		},
-	}
-	if !compact {
-		o.ContentPadding = [4]float32{18, 16, 18, 16}
+	o := compactSidebarOptions(compact)
+	o.Label = sidebarFormLabel(projectNavigationFormIndex, c.Locale())
+	o.SelectedID, o.Disabled, o.OnSelect = d.Selected, d.Disabled, d.selectNode
+	o.Scroll = &d.Scroll
+	o.Trailing = func(c *ui.Context, id string, row ui.Element) {
+		d.projectNavigationTrailing(c, id, row, moreBadges[id])
 	}
 	renderSidebarPane(c, nodes, o, projectNavigationFormIndex, compact)
 }
@@ -136,7 +129,7 @@ func (s *State) projectNavigationSections() []documentSection {
 		slot = &s.projectNavigation.module
 	}
 	return []documentSection{
-		{ID: "usage", Title: navCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
+		{ID: "usage", Title: navCopy(s.locale, "Usage"), Reuse: []documentReuse{{Code: sidebarIconTreeCode, DescriptionKey: "projectNavigationReuseSidebar"}}, Body: func(c *ui.Context, width float32) {
 			d := projectNavigationExample(slot)
 			var feedback func()
 			if d.Last != "" {
@@ -252,7 +245,7 @@ func (d *projectNavigationForm) projectNavigationTrailing(c *ui.Context, id stri
 		if project.ID == id {
 			conversation = false
 			if i > 0 {
-				row.Margin(projectNavigationGroupGap, 0, 0, 0)
+				row.Margin(compactSidebarGroupGap, 0, 0, 0)
 			}
 			break
 		}

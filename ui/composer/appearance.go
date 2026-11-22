@@ -7,6 +7,7 @@ import (
 
 const (
 	composerCardRadius      float32 = 16
+	composerCardGap         float32 = 8
 	composerNarrowThreshold float32 = 420
 	composerDefaultMinLines         = 2
 	composerDefaultMaxLines         = 8
@@ -47,7 +48,9 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool) composerPalette {
 	face := tok.Surface.Raised
 	if planMode {
 		border = plan.Border
-		face = plan.Surface
+		// Resolve the Plan wash against the conversation canvas so the card's
+		// surface stays the same when messages pass underneath it.
+		face = theme.Composite(plan.Surface, tok.Surface.Canvas)
 	}
 	return composerPalette{
 		surface:          face,

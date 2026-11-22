@@ -66,6 +66,13 @@ const (
 	// side with more room inside SlideBounds. The direction stays stable until
 	// closing finishes, unless resizing leaves too little room for the actions.
 	SlideAuto
+	// InPlace keeps a fixed square layout slot matching Size and switches
+	// states in place without expanding or sliding a capsule. Idle shows the
+	// microphone, Recording switches in place to a calm accent-tinted live
+	// four-bar equalizer (reactive to Samples when supplied) with elapsed time
+	// in its tooltip and accessible value, and Processing shows a waiting arc
+	// while preserving keyboard focus so Escape can still cancel.
+	InPlace
 )
 
 // Options configures a controlled recording strip. Samples is amplitude
@@ -246,10 +253,13 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 		phase = Idle
 	}
 	metrics := metricsFor(o.Size)
-	active := phase != Idle
-	sliding := o.Expansion >= SlideLeft && o.Expansion <= SlideAuto
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	paused := c.WindowHidden() || !c.WindowActive()
+	if o.Expansion == InPlace {
+		return inPlaceRecorder(c, o, phase, metrics, reduced, paused)
+	}
+	active := phase != Idle
+	sliding := o.Expansion >= SlideLeft && o.Expansion <= SlideAuto
 	width := o.Width
 	if width <= 0 || !finite(width) {
 		width = 320

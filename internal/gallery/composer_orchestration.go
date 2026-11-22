@@ -59,8 +59,7 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	d.LastAction = ""
 	d.LastDetail = ""
 
-	// Pre-populate realistic draft text & compact dock attachments so clicking
-	// Withdraw (↩) immediately showcases In-Place Checkout + Auto-Stash.
+	// Seed a draft and dock attachments so withdrawing a turn exercises auto-stash.
 	d.Composer.ReplaceDraft(composerOrchCopy(locale, "SeedDraft"))
 	d.Composer.AddDraftAttachment(composer.QueuedAttachment{
 		ID:       "seed-att-1",
