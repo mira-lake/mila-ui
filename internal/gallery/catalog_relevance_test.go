@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -92,11 +93,21 @@ func TestCatalogDiscoveryAliases(t *testing.T) {
 }
 
 func TestCatalogDiscoveryFromSearchField(t *testing.T) {
+	selectDetail := []string{"selectContractTitle", "selectContract"}
 	for _, tc := range []struct {
-		width         int
-		locale, query string
-	}{{1440, "en", "autocomplete"}, {390, "zh-Hans", "自动补全"}} {
-		t.Run(tc.locale, func(t *testing.T) {
+		width               int
+		locale, query, code string
+		detailKeys          []string
+	}{
+		{1440, "en", "autocomplete", "Select-02", selectDetail},
+		{390, "zh-Hans", "自动补全", "Select-02", selectDetail},
+		{1440, "en", "dropdown select", "Select-01", selectDetail},
+		{1440, "en", "代码补全", "CodeEditor-08", []string{
+			"codeEditorUsage", "codeEditorContractTitle", "codeEditorContract",
+			"codeBlockWrap", "codeEditorReadOnly", "codeEditorCompletion",
+		}},
+	} {
+		t.Run(tc.locale+"/"+tc.query, func(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
@@ -112,18 +123,51 @@ func TestCatalogDiscoveryFromSearchField(t *testing.T) {
 			if s.Query != tc.query || s.Mode != "catalog" {
 				t.Fatal("search phrase did not remain a filter after Enter")
 			}
-			entry, _ := LookupCatalogCode("Select-02")
+			entry, ok := LookupCatalogCode(tc.code)
+			if !ok {
+				t.Fatalf("form %s is missing", tc.code)
+			}
 			label := sidebarName(tc.locale, entry)
 			result, ok := tt.AccessByRole(ui.RoleTreeItem, label)
 			if !ok || result.Bounds.H <= 0 {
 				t.Fatalf("search did not expose %q in the navigation", label)
 			}
-			if tc.width == 1440 && (len(s.Browser.CatalogMountedRows) == 0 || s.Browser.CatalogMountedRows[0].entries[0].Code != entry.Code) {
-				t.Fatal("searchable chooser was not the first directory card")
+			if tc.width == 1440 {
+				if len(s.Browser.CatalogMountedRows) == 0 || s.Browser.CatalogMountedRows[0].entries[0].Code != entry.Code {
+					t.Fatalf("%s was not the first directory card", tc.code)
+				}
+				summary := catalogSummary(tc.locale, entry)
+				if !tt.HasText(summary) || tc.locale == "en" && summary == catalogSummary("zh-Hans", entry) {
+					t.Fatalf("card did not show a translated summary: %q", summary)
+				}
 			}
 			tt.ClickAt(result.Bounds.X+result.Bounds.W/2, result.Bounds.Y+result.Bounds.H/2)
 			if s.Mode != "" || s.Page != entry.Index || s.Browser.NavigationOpen {
 				t.Fatalf("result did not open its form: %s", s.BrowserLocation())
+			}
+			purpose := catalogText(tc.locale, entry, "purpose")
+			if !tt.HasText(purpose) || tc.locale == "en" && purpose == catalogText("zh-Hans", entry, "purpose") {
+				t.Errorf("detail purpose for %s: %q", tc.locale, purpose)
+			}
+			for _, key := range tc.detailKeys {
+				text := galleryText(tc.locale, key)
+				if !tt.HasText(text) || tc.locale == "en" && text == galleryText("zh-Hans", key) {
+					t.Errorf("detail %s for %s: %q", key, tc.locale, text)
+				}
+			}
+			if tc.code == "CodeEditor-08" {
+				editor := s.CodeEditors.Forms[codeEditorIndex(entry.ID)].Views[0]
+				if !strings.Contains(editor.Buffer.String(), "你好，世界") {
+					t.Fatal("code specimen lost its Unicode example")
+				}
+				mustClick(t, tt, galleryText(tc.locale, "codeEditorCompletion"))
+				if !tt.HasText("Println") || !tt.HasText("Printf") {
+					t.Fatal("host completions did not open")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if !strings.HasPrefix(editor.Buffer.String(), "Println") {
+					t.Fatal("completion did not insert the highlighted suggestion")
+				}
 			}
 		})
 	}
