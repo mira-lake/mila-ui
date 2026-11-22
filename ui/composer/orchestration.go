@@ -16,22 +16,56 @@ import (
 )
 
 const (
-	orchRailHeightGhost    float32 = 28
-	orchRailHeightCard     float32 = 34
-	orchPillHeight         float32 = 24
-	orchMicroBtnSize       float32 = 18
-	orchDragThreshold      float32 = 5
-	orchHoverPreviewWidth  float32 = 340
-	orchPopoverWidth       float32 = 320
-	orchShortLabelMaxRunes         = 9
+	orchRailHeightGhost   float32 = 28
+	orchRailHeightCard    float32 = 34
+	orchRailOutsideGap    float32 = 4
+	orchRailBorder        float32 = 1
+	orchPillHeight        float32 = 24
+	orchPillWidth         float32 = 136
+	orchPillInset         float32 = 6
+	orchPillBorder        float32 = 1
+	orchTrackInset        float32 = 4
+	orchTrackGap          float32 = 4
+	orchSeparatorWidth    float32 = 10
+	orchSummaryWidth      float32 = 72
+	orchMicroBtnSize      float32 = 18
+	orchMicroBtnGap       float32 = 2
+	orchDragThreshold     float32 = 5
+	orchHoverPreviewWidth float32 = 340
+	orchPopoverWidth      float32 = 320
 
 	orchPreviewGraceDuration = 135 * time.Millisecond
 	orchHintGraceDuration    = 85 * time.Millisecond
+	orchRemovalDuration      = 150 * time.Millisecond
 )
 
 var (
-	orchSnappyEase = ui.CubicBezier(.22, 1, .36, 1)
+	orchSnappyEase   = ui.CubicBezier(.22, 1, .36, 1)
+	orchCheckoutIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10l-5 5 5 5M4 15h10.5a5.5 5.5 0 0 0 0-11H11"/></svg>`))
 )
+
+type orchScrollAnchor struct {
+	offset, viewportWidth float32
+}
+
+type orchRemovalMotion struct {
+	started   time.Time
+	successor string
+	remaining int
+}
+
+func (m *orchRemovalMotion) unsettled(c *ui.Context, remaining int, instant bool) float32 {
+	if m.started.IsZero() {
+		return 0
+	}
+	elapsed := c.Now().Sub(m.started)
+	if instant || m.remaining != remaining || elapsed >= orchRemovalDuration {
+		*m = orchRemovalMotion{}
+		return 0
+	}
+	c.AnimationFrame()
+	return 1 - ui.EaseOut(float32(max(elapsed, 0))/float32(orchRemovalDuration))
+}
 
 type orchPreviewState struct {
 	shownID       string
@@ -42,9 +76,6 @@ type orchPreviewState struct {
 	hintLeaveAt   time.Time
 	lastTargetX   float32
 	hasTargetX    bool
-	lastRailTop   float32
-	lastRailBot   float32
-	hasRailY      bool
 	open          bool
 	leaveAt       time.Time
 	leaving       bool
@@ -466,7 +497,10 @@ func (s *State) ClearOrchestration() {
 	stashed := s.orchestration.Clear()
 	s.orchMoreOpen = false
 	s.orchSelectedIDs = nil
+	s.orchFocusID = ""
 	s.orchPreview = orchPreviewState{}
+	s.orchRemoval = orchRemovalMotion{}
+	s.orchScrollAnchor = orchScrollAnchor{}
 	s.orchDrag.resetAll()
 	if checkedOut {
 		s.restoreDraftAfterCheckout(stashed)
@@ -611,28 +645,48 @@ func renderOrchestrationRail(
 	inCard bool,
 	reduced bool,
 ) {
-	if !o.Orchestration.Enabled || state == nil || state.orchestration.Len() == 0 {
-		if state != nil {
-			state.orchMoreOpen = false
-			state.orchPreview = orchPreviewState{}
-			state.orchDrag.resetActive()
+	if state == nil {
+		return
+	}
+	railH := orchRailHeightGhost
+	if inCard {
+		railH = orchRailHeightCard
+	}
+	blocks := state.orchestration.Blocks
+	d := &state.orchDrag
+	moving := state.orchRemoval.unsettled(c, len(blocks), reduced || !o.Orchestration.Enabled || o.Disabled || d.lifted)
+	if !o.Orchestration.Enabled || len(blocks) == 0 {
+		state.orchMoreOpen = false
+		state.orchFocusID = ""
+		state.orchPreview = orchPreviewState{}
+		state.orchScrollAnchor = orchScrollAnchor{}
+		d.resetActive()
+		if moving > 0 {
+			// Collapse the last rail's space along with its contribution to the
+			// parent layout's gap or outside inset.
+			c.Key("orchestration-exit")
+			if inCard {
+				ui.Box(c).Height(railH*moving).Margin(0, 0, -composerCardGap*(1-moving), 0)
+			} else {
+				ui.Box(c).Height((railH + orchRailOutsideGap) * moving)
+			}
 		}
 		return
 	}
 
 	tok := composerTokens(c, o.Appearance)
-	blocks := state.orchestration.Blocks
-	d := &state.orchDrag
-
-	railH := orchRailHeightGhost
-	if inCard {
-		railH = orchRailHeightCard
+	firstMoving := len(blocks)
+	if moving > 0 && state.orchRemoval.successor != "" {
+		if idx := state.orchestration.IndexOf(state.orchRemoval.successor); idx >= 0 {
+			firstMoving = idx
+		}
 	}
 
 	var rail ui.Element
 	var trackEl ui.Element
 	pillEls := make([]ui.Element, len(blocks))
 	hoveredIdx := -1
+	pointerOwnsPreview := false
 	var hoveredHint orchActionHint
 
 	buildRail := func() {
@@ -641,11 +695,11 @@ func renderOrchestrationRail(
 		if inCard {
 			rail.Padding(0, 8, 0, 10).Radius(composerCardRadius-4).
 				Background(tok.Surface.Inset).
-				Border(1, tok.Border.Subtle)
+				Border(orchRailBorder, tok.Border.Subtle)
 		} else if o.TopTray != nil {
 			rail.Padding(0, 8, 0, 8).Radius(8)
 		} else {
-			rail.Padding(0, 12, 0, 12).Margin(0, 0, 4, 0).Radius(8)
+			rail.Padding(0, 12, 0, 12).Margin(0, 0, orchRailOutsideGap, 0).Radius(8)
 		}
 
 		awake := inCard || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
@@ -663,7 +717,7 @@ func renderOrchestrationRail(
 			const ghostOpacity = .92
 			rail.Opacity(ghostOpacity + (1-ghostOpacity)*awakeT)
 			// Keep the rail's content inset constant as its edge fades in.
-			rail.Border(1, theme.ScaleAlpha(tok.Border.Subtle, awakeT))
+			rail.Border(orchRailBorder, theme.ScaleAlpha(tok.Border.Subtle, awakeT))
 			if awakeT > 0.01 {
 				bg := theme.ScaleAlpha(tok.Surface.Base, awakeT)
 				rail.Background(neutralFace(tok, bg))
@@ -681,9 +735,11 @@ func renderOrchestrationRail(
 					"turns":    state.orchestration.TurnCount(),
 					"messages": state.orchestration.MessageCount(),
 				})
-				ui.Row(c).Height(16).Padding(0, 5).Radius(8).AlignItems(ui.Center).
+				// Count changes must leave the start of the scroll track in place.
+				ui.Row(c).Size(orchSummaryWidth, 16).Padding(0, 5).Radius(8).AlignItems(ui.Center).Justify(ui.Center).
 					Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-					ui.Text(c, summary).FontSize(10).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+					ui.Text(c, summary).FontSize(10).FontWeight(500).TextColor(tok.Text.Muted).
+						MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 				})
 			})
 
@@ -694,17 +750,28 @@ func renderOrchestrationRail(
 			c.Key("orch-scroll")
 			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(railH).Scrollbars(false).TrackScroll(&state.orchScroll)
 			maskDockEdges(c, scrollView, state.orchScroll)
+			anchor := &state.orchScrollAnchor
+			if anchor.offset > 0 && (!scrollView.Hovered() || d.lifted || o.Disabled || o.ReadOnly ||
+				state.orchScroll.X != anchor.offset || scrollView.LayoutBounds().W != anchor.viewportWidth) {
+				*anchor = orchScrollAnchor{}
+			}
 			scrollView.Children(func() {
 				c.Key("orch-track")
-				track := ui.Row(c).Height(railH).AlignItems(ui.Center).Gap(4).Padding(0, 4)
+				track := ui.Row(c).Height(railH).AlignItems(ui.Center).Gap(orchTrackGap).Padding(0, orchTrackInset)
 				trackEl = track
+				if anchor.offset > 0 {
+					// Clamping the offset after a removal can put the preceding
+					// block under the pointer. Keep the viewport's current reach
+					// until the user leaves it or scrolls.
+					track.MinWidth(anchor.offset + anchor.viewportWidth)
+				}
 
 				turnIdx := 0
 				track.Children(func() {
 					for i, blk := range blocks {
 						if i > 0 {
 							c.Key(fmt.Sprintf("orch-sep-%d", i))
-							ui.Icon(c, icons.ChevronRight()).Size(10, 10).
+							ui.Icon(c, icons.ChevronRight()).Size(orchSeparatorWidth, orchSeparatorWidth).
 								TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						}
 
@@ -715,12 +782,27 @@ func renderOrchestrationRail(
 						curTurnIdx := turnIdx
 
 						c.Key("orch-blk-" + blk.ID)
-						pill, actionHint := renderOrchBlockPill(c, state, o, blk, i, len(blocks), curTurnIdx, palette, d, reduced)
+						var settle float32
+						if i >= firstMoving {
+							settle = moving
+						}
+						pill, actionHint := renderOrchBlockPill(c, state, o, blk, i, len(blocks), curTurnIdx, palette, d, reduced, settle, i == firstMoving)
 						pillEls[i] = pill
-						if !d.lifted && (pill.Hovered() || pill.FocusWithin()) {
+						underPointer := pill.Hovered()
+						if !d.lifted && (underPointer || (!pointerOwnsPreview && pill.FocusWithin() && pill.InView())) {
 							hoveredIdx = i
 							hoveredHint = actionHint
+							pointerOwnsPreview = underPointer
 						}
+					}
+					if moving > 0 {
+						// The unused tail slot folds away without reserving scroll space.
+						const slotPitch = orchPillWidth + orchSeparatorWidth + 2*orchTrackGap
+						c.Key("orch-removal-tail")
+						ui.Box(c).Absolute().Start(orchTrackInset+float32(len(blocks))*slotPitch).
+							Top((railH-orchPillHeight)/2).Size(orchPillWidth, orchPillHeight).
+							Radius(7).Background(neutralFace(tok, tok.Surface.Raised)).Border(orchPillBorder, tok.Border.Subtle).
+							Scale(.94+.06*moving, .92+.08*moving).Opacity(.6 * moving).IgnoreInput(true).AccessHidden(true)
 					}
 				})
 
@@ -754,10 +836,11 @@ func renderOrchestrationRail(
 	if !inCard && o.TopTray != nil {
 		// Match WorkingBar's 12-DIP horizontal inset via outer padding so the 3-layer stack aligns symmetrically.
 		c.Key("orchestration-rail-inset")
-		ui.Box(c).FillWidth().MinWidth(0).Padding(0, 12, 4, 12).Children(buildRail)
+		ui.Box(c).FillWidth().MinWidth(0).Padding(0, 12, orchRailOutsideGap, 12).Children(buildRail)
 	} else {
 		buildRail()
 	}
+	state.orchFocusID = ""
 
 	// Update shared morphing hover preview lens (grace-bridged across gaps, smooth horizontal glide)
 	stepOrchHoverPreview(c, state, rail, pillEls, blocks, hoveredIdx, hoveredHint, o, reduced)
@@ -767,9 +850,10 @@ func renderOrchestrationRail(
 }
 
 type orchActionHint struct {
-	icon  *ui.SVG
-	label string
-	tone  theme.Tone
+	icon         *ui.SVG
+	label        string
+	tone         theme.Tone
+	underPointer bool
 }
 
 func renderOrchBlockPill(
@@ -782,6 +866,8 @@ func renderOrchBlockPill(
 	palette composerPalette,
 	d *orchDragState,
 	reduced bool,
+	settle float32,
+	replacement bool,
 ) (ui.Element, orchActionHint) {
 	tok := composerTokens(c, o.Appearance)
 	isBarrier := blk.Kind == composercore.TurnBlockBarrier
@@ -797,10 +883,13 @@ func renderOrchBlockPill(
 		pillAccLabel = fmt.Sprintf("#%d %s", turnIdx, pillAccLabel)
 	}
 
-	pill := ui.Row(c).Height(orchPillHeight).Padding(0, 6).Gap(4).Radius(7).
+	pill := ui.Row(c).Size(orchPillWidth, orchPillHeight).Padding(0, orchPillInset).Radius(7).
 		AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(pillAccLabel)
 	if !o.Disabled {
 		pill.Focusable()
+		if state.orchFocusID == blk.ID {
+			pill.Focus()
+		}
 	}
 	if !o.Disabled && !o.ReadOnly && !isCheckedOut {
 		pill.Cursor(ui.CursorPointer)
@@ -826,7 +915,9 @@ func renderOrchBlockPill(
 			pill.OnShortcut(ui.Alt, ui.KeyRight, func() { move(blockIdx + 2) })
 		}
 	}
-	hovered := !d.lifted && (pill.Hovered() || pill.FocusWithin())
+	focusWithin := pill.FocusWithin()
+	underPointer := pill.Hovered()
+	hovered := !d.lifted && (underPointer || focusWithin)
 
 	// Restrained neutral foundation palette: prefixes (+2, ⚡ /compact) carry
 	// structural meaning without noisy permanent blue/yellow background washes.
@@ -868,7 +959,7 @@ func renderOrchBlockPill(
 		}
 	}
 
-	pill.Background(neutralFace(tok, bg)).Border(1, borderCol)
+	pill.Background(neutralFace(tok, bg)).Border(orchPillBorder, borderCol)
 
 	// Subtle neutral stacked-card offset cue for merged multi-message turns
 	if isMerged && !isDraggingSelf {
@@ -876,97 +967,103 @@ func renderOrchBlockPill(
 		pill.Shadow(2, 2, 0, 0, tok.Border.Subtle)
 	}
 
+	canAct := !o.Disabled && !o.ReadOnly
+	openTarget := float32(0)
+	if hovered && canAct {
+		openTarget = 1
+	}
+	expandT := openTarget
+	if !reduced && !(replacement && hovered) {
+		expandT = pill.AnimateTo("orch-act-open", openTarget, ui.Animation{Duration: 140 * time.Millisecond, Ease: orchSnappyEase})
+	} else {
+		pill.Jump("orch-act-open", openTarget)
+	}
 	pill.Children(func() {
-		switch {
-		case isCheckedOut:
-			ui.Icon(c, icons.Pencil()).Size(11, 11).TextColor(textCol).Shrink(0).AccessHidden(true)
-			label := i18n.Text(c, "composerOrchEditingPill", map[string]any{"index": turnIdx})
-			ui.Text(c, label).FontSize(11).FontWeight(600).TextColor(textCol).SingleLine().Shrink(0)
-		case isBarrier:
-			ui.Icon(c, icons.Zap()).Size(11, 11).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			ui.Text(c, blk.ShortLabel(14)).
-				FontSize(11).FontWeight(600).TextColor(textCol).SingleLine().Shrink(0)
-		default:
-			// Neutral turn number badge
-			ui.Row(c).Size(16, 16).Radius(4).Background(tok.Surface.Subtle).
-				AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
-			})
-
-			label := blk.ShortLabel(orchShortLabelMaxRunes)
-			if label == "" {
-				label = "…"
-			}
-			ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(textCol).SingleLine().Shrink(0)
-
-			if attCount > 0 {
-				ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
-					ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
-					ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
-				})
-			}
-
-			if isMerged {
-				ui.Row(c).Height(16).Padding(0, 4).Radius(4).Background(tok.Surface.Subtle).
+		content := ui.Row(c.Key("content")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(4).Children(func() {
+			switch {
+			case isCheckedOut:
+				ui.Icon(c, icons.Pencil()).Size(11, 11).TextColor(textCol).Shrink(0).AccessHidden(true)
+				label := i18n.Text(c, "composerOrchEditingPill", map[string]any{"index": turnIdx})
+				ui.Text(c, label).FontSize(11).FontWeight(600).TextColor(textCol).
+					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+			case isBarrier:
+				ui.Icon(c, icons.Zap()).Size(11, 11).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+				ui.Text(c, blk.ShortLabel(0)).
+					FontSize(11).FontWeight(600).TextColor(textCol).
+					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+			default:
+				// Neutral turn number badge
+				ui.Row(c).Size(16, 16).Radius(4).Background(tok.Surface.Subtle).
 					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
-						FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 				})
-			}
-		}
 
-		canAct := !o.Disabled && !o.ReadOnly
-		openTarget := float32(0)
-		if hovered && canAct {
-			openTarget = 1
-		}
-		expandT := openTarget
-		if !reduced {
-			expandT = pill.AnimateTo("orch-act-open", openTarget, ui.Animation{Duration: 140 * time.Millisecond, Ease: orchSnappyEase})
-		} else {
-			pill.Jump("orch-act-open", openTarget)
+				label := blk.ShortLabel(0)
+				if label == "" {
+					label = "…"
+				}
+				ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(textCol).
+					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+
+				if attCount > 0 {
+					ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
+						ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
+						ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+					})
+				}
+
+				if isMerged {
+					ui.Row(c).Height(16).Padding(0, 4).Radius(4).Background(tok.Surface.Subtle).
+						AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+						ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
+							FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+					})
+				}
+			}
+		})
+		// Only the content glides. The pill and its native action hit targets
+		// take their new slot immediately, including during rapid deletion.
+		shift := 6 * settle
+		rtl := c.Direction() == ui.RightToLeft
+		if shift > 0 {
+			dx := shift
+			if rtl {
+				dx = -dx
+			}
+			content.Translate(dx, 0).Opacity(1 - .55*settle)
 		}
 
 		if canAct {
-			actionCount := 3
-			switch {
-			case isCheckedOut:
-				actionCount = 1
-			case isBarrier:
-				actionCount = 2
-			case isMerged:
-				actionCount = 4
-			}
-			canSteer := o.Status != StatusSubmitting && !isCheckedOut
-			if !canSteer && !isCheckedOut {
-				actionCount--
-			}
-			fullW := float32(7) + float32(actionCount)*orchMicroBtnSize + float32(max(0, actionCount-1))*2
-			// Reserve the full tray width in the drag track. Only its paint
-			// changes as the actions appear.
-			tray := ui.Row(c.Key("actions")).Size(fullW, orchPillHeight).
-				AlignItems(ui.Center).Gap(2).Shrink(0).PassThrough().Opacity(expandT)
-			if expandT <= 0.01 {
+			// Keep the hovered slot actionable while the replacement tray fades in.
+			if !hovered && expandT <= 0.01 {
 				return
 			}
+			// The tray overlays the title so the resting block can use its full width.
+			tray := ui.Row(c.Key("actions")).Absolute().Start(0).End(0).Top(0).Bottom(0).
+				Padding(0, orchPillInset).AlignItems(ui.Center).Justify(ui.End).Gap(orchMicroBtnGap).
+				PassThrough().Opacity(expandT).Disabled(!hovered)
+			actionCount := 0
 			tray.Children(func() {
-				ui.Box(c).Size(1, 12).Background(tok.Border.Subtle).Margin(0, 2, 0, 0).Shrink(0).AccessHidden(true)
+				action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
+					actionCount++
+					renderOrchMicroAction(c, key+blk.ID, icon, label, tone, &activeHint, onClick)
+				}
 				if isCheckedOut {
-					renderOrchMicroAction(c, "cancel-"+blk.ID, icons.CornerUpLeft(),
-						i18n.Text(c, "composerOrchCancelCheckout", nil), tok.Status.Info, &activeHint, func() {
+					action("cancel-", icons.CornerUpLeft(),
+						i18n.Text(c, "composerOrchCancelCheckout", nil), tok.Status.Info, func() {
 							if state.CancelCheckout() && o.Orchestration.OnChange != nil {
 								o.Orchestration.OnChange()
 							}
 						})
 					return
 				}
-				if canSteer {
+				if o.Status != StatusSubmitting {
 					steerLabel, steerTone := "composerOrchSteer", tok.Status.Info
 					if isBarrier {
 						steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
 					}
-					renderOrchMicroAction(c, "steer-"+blk.ID, icons.Zap(),
-						i18n.Text(c, steerLabel, nil), steerTone, &activeHint, func() {
+					action("steer-", icons.Zap(),
+						i18n.Text(c, steerLabel, nil), steerTone, func() {
 							if popped, ok := state.SteerBlock(blk.ID); ok {
 								if o.Orchestration.OnSteer != nil {
 									o.Orchestration.OnSteer(popped)
@@ -978,28 +1075,76 @@ func renderOrchBlockPill(
 						})
 				}
 				if !isBarrier {
-					renderOrchMicroAction(c, "edit-"+blk.ID, icons.CornerUpLeft(),
-						i18n.Text(c, "composerOrchCheckout", nil), tok.Status.Neutral, &activeHint, func() {
+					neutralAction := tok.Status.Neutral
+					neutralAction.SurfaceHover = tok.Surface.Pressed
+					neutralAction.Text = tok.Text.Primary
+					action("edit-", orchCheckoutIcon,
+						i18n.Text(c, "composerOrchCheckout", nil), neutralAction, func() {
 							if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
 								o.Orchestration.OnChange()
 							}
 						})
 					if isMerged {
-						renderOrchMicroAction(c, "split-"+blk.ID, icons.Ungroup(),
-							i18n.Text(c, "composerOrchSplit", nil), tok.Status.Neutral, &activeHint, func() {
+						action("split-", icons.Ungroup(),
+							i18n.Text(c, "composerOrchSplit", nil), neutralAction, func() {
 								if state.SplitBlock(blk.ID) && o.Orchestration.OnChange != nil {
 									o.Orchestration.OnChange()
 								}
 							})
 					}
 				}
-				renderOrchMicroAction(c, "rm-"+blk.ID, icons.X(),
-					i18n.Text(c, "composerOrchRemove", nil), tok.Status.Danger, &activeHint, func() {
-						if _, ok := state.RemoveBlock(blk.ID); ok && o.Orchestration.OnChange != nil {
+				action("rm-", icons.X(),
+					i18n.Text(c, "composerOrchRemove", nil), tok.Status.Danger, func() {
+						idx := state.orchestration.IndexOf(blk.ID)
+						if _, ok := state.RemoveBlock(blk.ID); !ok {
+							return
+						}
+						remaining := state.orchestration.Blocks
+						if underPointer && state.orchScroll.X > 0 {
+							state.orchScrollAnchor = orchScrollAnchor{
+								offset: state.orchScroll.X, viewportWidth: state.orchScroll.Bounds(c).W,
+							}
+						}
+						if !reduced {
+							motion := orchRemovalMotion{started: c.Now(), remaining: len(remaining)}
+							if idx < len(remaining) {
+								motion.successor = remaining[idx].ID
+							}
+							state.orchRemoval = motion
+						}
+						if focusWithin {
+							if len(remaining) == 0 {
+								state.pendingFocusEditor = true
+							} else {
+								state.orchFocusID = remaining[min(idx, len(remaining)-1)].ID
+							}
+						}
+						if o.Orchestration.OnChange != nil {
 							o.Orchestration.OnChange()
 						}
 					})
 			})
+			if expandT > 0 {
+				// Fade the last few DIPs of the visible title, then clear
+				// only the content underneath the rendered buttons.
+				const contentWidth = orchPillWidth - 2*(orchPillInset+orchPillBorder)
+				const fadeWidth float32 = 6
+				actionWidth := float32(actionCount)*(orchMicroBtnSize+orchMicroBtnGap) - orchMicroBtnGap
+				edge := contentWidth - actionWidth - shift
+				angle := float32(90)
+				if rtl {
+					angle = 270
+				}
+				opaque := tok.Text.Primary
+				opaque.A = 255
+				content.MaskLinearGradient(ui.LinearGradient{
+					From:  opaque,
+					To:    opaque.Alpha(1 - expandT),
+					Angle: angle,
+					Start: (edge - fadeWidth) / contentWidth,
+					End:   edge / contentWidth,
+				})
+			}
 		}
 	})
 
@@ -1024,13 +1169,14 @@ func renderOrchMicroAction(
 	b := ui.ButtonBase(c).Size(orchMicroBtnSize, orchMicroBtnSize).Radius(5).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).KeepFocus()
-	hot := b.Hovered() || b.Pressed() || b.Focused()
+	underPointer := b.Hovered() || b.Pressed()
+	hot := underPointer || b.Focused()
 	iconColor := tok.Text.Muted
 	if hot {
 		b.Background(tone.SurfaceHover)
 		iconColor = tone.Text
-		if activeHint != nil {
-			*activeHint = orchActionHint{icon: icon, label: label, tone: tone}
+		if activeHint != nil && (underPointer || !activeHint.underPointer) {
+			*activeHint = orchActionHint{icon: icon, label: label, tone: tone, underPointer: underPointer}
 		}
 	}
 	oledControl(tok, b, false, false)
@@ -1055,6 +1201,10 @@ func stepOrchHoverPreview(
 	reduced bool,
 ) {
 	pv := &state.orchPreview
+	if c.WindowHidden() || o.Disabled || rail.IsDisabled() || !rail.InView() {
+		*pv = orchPreviewState{}
+		return
+	}
 	now := c.Now()
 	blocked := state.orchDrag.lifted || state.orchMoreOpen
 
@@ -1066,17 +1216,8 @@ func stepOrchHoverPreview(
 		return
 	}
 
-	winW, winH := c.Size()
+	winW, _ := c.Size()
 	panelW := min(orchHoverPreviewWidth, max(200, winW-32))
-
-	if rail.Valid() {
-		rr := rail.Bounds()
-		if rr.H > 0 {
-			pv.lastRailTop = rr.Y
-			pv.lastRailBot = rr.Y + rr.H
-			pv.hasRailY = true
-		}
-	}
 
 	wantOpen := false
 	if hoveredIdx >= 0 && hoveredIdx < len(blocks) {
@@ -1169,11 +1310,11 @@ func stepOrchHoverPreview(
 		}
 	}
 
-	if !pv.hasTargetX || !pv.hasRailY || pv.shownID == "" {
+	if !pv.hasTargetX || pv.shownID == "" {
 		return
 	}
 
-	renderOrchHoverPreviewOverlay(c, pv, panelW, winH, wantOpen, o, reduced)
+	renderOrchHoverPreviewOverlay(c, rail, pv, panelW, wantOpen, o, reduced)
 }
 
 // renderOrchHoverPreviewOverlay shows a single persistent, read-only floating
@@ -1181,14 +1322,32 @@ func stepOrchHoverPreview(
 // cursor moves between pills instead of snapping or blinking across gaps.
 func renderOrchHoverPreviewOverlay(
 	c *ui.Context,
+	rail ui.Element,
 	pv *orchPreviewState,
 	panelW float32,
-	winH float32,
 	wantOpen bool,
 	o Options,
 	reduced bool,
 ) {
 	tok := composerTokens(c, o.Appearance)
+	var anchor ui.Element
+	rail.Children(func() {
+		// A native attachment follows the rail's visibility even when a hidden
+		// route still executes its Children.
+		anchor = ui.Box(c.Key("orch-preview-anchor")).Absolute().Width(0).
+			Top(-orchRailBorder).Bottom(-orchRailBorder).AccessHidden(true).PassThrough()
+		glidedX := pv.lastTargetX
+		if reduced || pv.prevContentID == "" {
+			anchor.Jump("orch-pv-x", glidedX)
+		} else {
+			glidedX = anchor.AnimateTo("orch-pv-x", glidedX, ui.Animation{Duration: 165 * time.Millisecond, Ease: orchSnappyEase})
+		}
+		x, _, ok := rail.WindowToLocal(glidedX, rail.Bounds().Y)
+		if ok {
+			anchor.Left(x - orchRailBorder)
+		}
+	})
+
 	ui.Overlay(c, func() {
 		c.Key(pv)
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleTooltip).
@@ -1217,15 +1376,6 @@ func renderOrchHoverPreviewOverlay(
 			return
 		}
 
-		// Smooth horizontal glide across pills; jump cleanly on cold entry so
-		// the card never flies in from X=0.
-		glidedX := pv.lastTargetX
-		if reduced || pv.prevContentID == "" {
-			panel.Jump("orch-pv-x", pv.lastTargetX)
-		} else {
-			glidedX = panel.AnimateTo("orch-pv-x", pv.lastTargetX, ui.Animation{Duration: 165 * time.Millisecond, Ease: orchSnappyEase})
-		}
-
 		// Subtle content soften when morphing from one pill to another
 		contentAlpha := float32(1)
 		if !reduced && pv.prevContentID != "" && pv.prevContentID != pv.shownID {
@@ -1236,12 +1386,12 @@ func renderOrchHoverPreviewOverlay(
 			contentAlpha = panel.AnimateTo("orch-pv-content", 1, ui.Animation{Duration: 105 * time.Millisecond, Ease: ui.EaseOut})
 		}
 
-		lift := (1 - alpha) * 4
-		panel.Left(glidedX).Opacity(alpha)
-		if pv.lastRailTop >= 140 {
-			panel.Bottom(max(8, winH-pv.lastRailTop+8-lift))
+		gap := 8 + (1-alpha)*4
+		panel.Opacity(alpha).AttachEdgeMargin(12)
+		if rail.Bounds().Y >= 140 {
+			panel.AttachTo(anchor, ui.AnchorTopLeft, ui.AnchorBottomLeft).Margin(0, 0, gap, 0)
 		} else {
-			panel.Top(pv.lastRailBot + 8 + lift)
+			panel.AttachTo(anchor, ui.AnchorBottomLeft, ui.AnchorTopLeft).Margin(gap, 0, 0, 0)
 		}
 
 		blk := pv.lastBlock

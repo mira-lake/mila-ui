@@ -233,7 +233,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing, animate bool, onRefresh func()) {
 	label := i18n.Text(c, "quotaPoolRefreshDetail", nil)
 	btn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(6).Center().
-		Label(label).Tooltip(label).Busy(refreshing).Disabled(onRefresh == nil && !refreshing)
+		Label(label).Tooltip(label).KeepFocus().Busy(refreshing).Disabled(onRefresh == nil && !refreshing)
 	if onRefresh != nil && !btn.IsDisabled() {
 		btn.Cursor(ui.CursorPointer).OnClick(onRefresh)
 	}

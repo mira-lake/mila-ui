@@ -207,18 +207,21 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 			ProviderID: "codex", Provider: "Codex", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "codex", Provider: "Codex", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "gpt-6.1-terra", Label: "GPT-6.1 Terra", ShortLabel: "GPT-6.1 Terra",
 			ProviderID: "codex", Provider: "Codex", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 
 		// Claude (Anthropic)
@@ -249,36 +252,42 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: flexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-fast", Label: "GPT-6.2 Astra Fast", ShortLabel: "Astra Fast",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: stdLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "fast", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-pro", Label: "GPT-6.2 Astra Pro", ShortLabel: "Astra Pro",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-ultrafast", Label: "GPT-6.2 Astra Ultrafast", ShortLabel: "Astra UltraFast",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: stdLevels, DefaultEffort: "low",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "ultrafast", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "opencode-go/deepseek-v4.1-r1", Label: "DeepSeek V4.1 R1", ShortLabel: "DeepSeek R1",
@@ -427,6 +436,7 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 			ProviderID: "codex-work", Provider: "Codex Work", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 
 		// Claude Team [CT]
@@ -487,13 +497,13 @@ func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPerm
 	}
 }
 
-// renderDemoCustomLevelSlot demonstrates replacing the built-in 24-DIP capsule
-// ReasoningSlider with a custom stepped energy-block control via RenderLevel.
+// renderDemoCustomLevelSlot demonstrates replacing the default neutral
+// BasicReasoningSlider with a custom stepped energy-block control via RenderLevel.
 func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 	return func(c *ui.Context, ctx composer.ExecutionLevelContext) {
 		t := c.Theme()
 		if len(ctx.Levels) == 0 {
-			ui.Row(c).FillWidth().Height(58).Padding(0, 12).Gap(8).Radius(10).
+			ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(10).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
 				Children(func() {
@@ -512,8 +522,8 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 		}
 		isUltra := ctx.HasActiveLevel && ctx.ActiveLevel.Ultra
 
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Row(c).FillWidth().Gap(4).AlignItems(ui.End).Height(38).Children(func() {
+		ui.Column(c).FillWidth().Gap(slider.ReasoningBarGap).Children(func() {
+			ui.Row(c).FillWidth().Gap(4).AlignItems(ui.End).Height(slider.ReasoningBarControlHeight).Children(func() {
 				n := len(ctx.Levels)
 				for i, lvl := range ctx.Levels {
 					item := lvl
@@ -523,7 +533,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 
 					c.Key("custom-step-" + item.ID)
 					btn := ui.ButtonBase(c).
-						Grow(1).MinWidth(0).Height(38).
+						Grow(1).MinWidth(0).Height(slider.ReasoningBarControlHeight).
 						Column().AlignItems(ui.Center).Justify(ui.End).Gap(4).
 						Radius(6).Background(ui.Transparent).Disabled(ctx.Disabled).AccessSelected(selected).
 						Label(item.Label)
@@ -571,8 +581,10 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 					})
 				}
 			})
-			ui.Text(c, composerToolbarCopy(locale, "CustomSlotHint")).
-				FontSize(11).TextColor(t.TextMuted.Alpha(0.85)).SingleLine()
+			ui.Row(c).FillWidth().Height(slider.ReasoningBarLabelHeight).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, composerToolbarCopy(locale, "CustomSlotHint")).
+					FontSize(11).TextColor(t.TextMuted.Alpha(0.85)).SingleLine()
+			})
 		})
 	}
 }

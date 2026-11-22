@@ -147,6 +147,9 @@ func TestSearchComponents(t *testing.T) {
 		{"Toolbar & Model Selector", "AI Components", "Composer-05", "ui/composer", "composer.md"},
 		{"Calendar-01", "Specialized", "Calendar-01", "ui/calendar", "calendar.md"},
 		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation.md"},
+		{"#components/sidebar-icon-tree", "", "Sidebar-09", "ui/sidebar", "sidebar.md"},
+		{"Connected Sidebar with Leading Icons", "Basic Controls", "Sidebar-09", "ui/sidebar", "sidebar.md"},
+		{"带前置图标与树线的侧边栏", "基础控件", "Sidebar-09", "ui/sidebar", "sidebar.md"},
 		{"identified rich-text paragraphs", "", "TextAnnotation-01", "ui/annotation", "text-annotation.md"},
 		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap.md"},
 	} {

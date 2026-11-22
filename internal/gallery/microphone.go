@@ -89,7 +89,7 @@ func (d *recorderDemo) stopMicrophone() {
 }
 
 func (f *recorderFamily) stopMicrophones() {
-	for _, group := range []*[2]recorderDemo{&f.Forms, &f.Modules, &f.Previews} {
+	for _, group := range []*[3]recorderDemo{&f.Forms, &f.Modules, &f.Previews} {
 		for i := range group {
 			group[i].stopMicrophone()
 		}

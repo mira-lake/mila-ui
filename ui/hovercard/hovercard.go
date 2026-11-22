@@ -53,13 +53,15 @@ type Options struct {
 	MaxHeight float32
 	// Offset sets the gap in DIPs between trigger and card (default 6).
 	Offset float32
-	// OpenDelay overrides DefaultOpenDelay (450ms); negative opens immediately on hover.
+	// OpenDelay overrides DefaultOpenDelay (160ms); negative opens immediately on hover.
 	OpenDelay time.Duration
-	// CloseDelay overrides DefaultCloseDelay (150ms); negative closes immediately on pointer leave.
+	// CloseDelay overrides DefaultCloseDelay (100ms); negative closes immediately on pointer leave.
 	CloseDelay time.Duration
 	// WarmWindow overrides DefaultWarmWindow (320ms); negative disables warm handoff.
 	WarmWindow time.Duration
-	// WarmDelay overrides DefaultWarmDelay (60ms); negative switches with zero delay when warm.
+	// WarmDelay overrides DefaultWarmDelay (0, immediate switch while warm).
+	// Zero uses DefaultWarmDelay, negative forces zero delay, and positive
+	// values add a warm dwell delay; set WarmWindow < 0 to disable warm handoff.
 	WarmDelay time.Duration
 	// Label overrides the card's accessible text. Leave empty to expose all read-only card copy via DescribedBy.
 	Label string
@@ -197,7 +199,7 @@ func handoffOffset(swapped bool, previousY, currentY float32) float32 {
 	}
 }
 
-const coldExitDuration = 110 * time.Millisecond
+const exitFadeDuration = 110 * time.Millisecond
 
 // The native exit copy lives under this layer only while its trigger is mounted.
 func previewLayer(c *ui.Context, st *cardLocal, build func()) {
@@ -205,6 +207,9 @@ func previewLayer(c *ui.Context, st *cardLocal, build func()) {
 	// An animating trigger can keep its locals until its exit copy disappears.
 	// This separate layer releases the same owner as soon as it unmounts.
 	ui.Local(layer, "owner", func() *cardLocal { return st })
+	if build == nil && st.scope != nil && !st.open && !st.exitUntil.IsZero() {
+		layer.Bind(&st.scope.exitLayer)
+	}
 	layer.Children(build)
 }
 
@@ -263,6 +268,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	st.warmWindow = warmWindow
 	st.onOpenChange = o.OnOpenChange
 
+	prefs := c.Preferences()
+	reduced := o.ReduceMotion || prefs.ReduceMotion
 	setOpen := func(next bool, clearWarm bool) {
 		st.hoverSince = time.Time{}
 		if !next {
@@ -274,9 +281,16 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		if next {
 			st.open = true
 			st.exitUntil = time.Time{}
+			o.Scope.clearExiting(st.token)
 		} else {
 			st.resetPreview()
-			st.exitUntil = now.Add(coldExitDuration)
+			if reduced {
+				st.exitUntil = time.Time{}
+				o.Scope.clearExiting(st.token)
+			} else {
+				st.exitUntil = now.Add(exitFadeDuration)
+				o.Scope.markExiting(st.token)
+			}
 		}
 		if o.OnOpenChange != nil {
 			o.OnOpenChange(next)
@@ -296,10 +310,16 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		return ui.Element{}
 	}
 
-	prefs := c.Preferences()
-	reduced := o.ReduceMotion || prefs.ReduceMotion
 	var panel ui.Element
 	defer func() {
+		if !st.open && !st.exitUntil.IsZero() {
+			if o.Scope != nil && o.Scope.IsOpen() && !o.Scope.owns(st.token) {
+				st.exitUntil = time.Time{}
+			} else if !now.Before(st.exitUntil) {
+				st.exitUntil = time.Time{}
+				o.Scope.clearExiting(st.token)
+			}
+		}
 		pending := st.scope != nil && !st.hoverSince.IsZero()
 		if !panel.Valid() && (pending || (!reduced && now.Before(st.exitUntil))) {
 			previewLayer(c, st, nil)
@@ -339,6 +359,12 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			}
 		}
 		setOpen(false, false)
+		if !scopeSwitched && o.Scope.IsOpen() {
+			st.exitUntil = time.Time{}
+			o.Scope.clearExiting(st.token)
+		}
+	} else if !st.open && !st.exitUntil.IsZero() && o.Scope != nil && o.Scope.IsOpen() && !o.Scope.owns(st.token) {
+		st.exitUntil = time.Time{}
 	}
 
 	anchorHovered := rawHovered && !st.hoverSuppressed
@@ -403,11 +429,11 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			if warmWindow > 0 && o.Scope.isWarm(st.token, now) {
 				delay = warmDelay
 			}
-			if o.Scope.armPending(st.token, st.services) {
-				// Let the current panel prepare its exit while the successor waits.
-				c.Invalidate()
-			}
 			if wait := st.hoverSince.Add(delay).Sub(now); wait > 0 {
+				if o.Scope.armPending(st.token, st.services) {
+					// Let the current panel prepare its exit while the successor waits.
+					c.Invalidate()
+				}
 				c.After(wait)
 				return ui.Element{}
 			}
@@ -553,9 +579,9 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			Radius(theme.RadiusPanel).
 			Clip()
 
-		exitDur, warmExit := coldExitDuration, 90*time.Millisecond
+		exitDur := exitFadeDuration
 		if o.Scope != nil && o.Scope.hasPendingOther(st.token) {
-			exitDur, warmExit = -1, -1
+			exitDur = -1
 		}
 		if reduced {
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
@@ -563,7 +589,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			panel.Transition(ui.ElementTransition{
 				Duration:     85 * time.Millisecond,
 				Ease:         enterBezier,
-				ExitDuration: warmExit,
+				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0.80, Y: st.handoffDY},
 				Exit:         &ui.Motion{Opacity: 0},
@@ -572,7 +598,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			panel.Transition(ui.ElementTransition{
 				Duration:     110 * time.Millisecond,
 				Ease:         enterBezier,
-				ExitDuration: warmExit,
+				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0, Scale: 0.985},
 				Exit:         &ui.Motion{Opacity: 0},

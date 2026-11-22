@@ -65,9 +65,21 @@ type reasoningParticle struct {
 	x        float32
 }
 
+// Unified vertical geometry contract shared by every reasoning bar
+// (BasicReasoningSlider, ReasoningSlider, and any custom ExecutionPanel
+// level renderer). Keeping these exact dimensions prevents vertical layout
+// jumps when switching models inside ExecutionPanel.
 const (
-	reasoningControlHeight float32 = 36
-	reasoningTrackHeight   float32 = 24
+	ReasoningBarControlHeight float32 = 36
+	ReasoningBarTrackHeight   float32 = 24
+	ReasoningBarGap           float32 = 6
+	ReasoningBarLabelHeight   float32 = 18
+	ReasoningBarTotalHeight   float32 = ReasoningBarControlHeight + ReasoningBarGap + ReasoningBarLabelHeight
+)
+
+const (
+	reasoningControlHeight float32 = ReasoningBarControlHeight
+	reasoningTrackHeight   float32 = ReasoningBarTrackHeight
 	reasoningInset         float32 = 16
 	reasoningTrackMargin   float32 = 2
 	reasoningThumbRest     float32 = 28
@@ -122,7 +134,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 	}
 	// Consume the caller's key even with no stops so it cannot become
 	// the identity of the next sibling.
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(ReasoningBarGap)
 	if len(levels) == 0 {
 		root.Hidden(true)
 		return ui.Element{}
@@ -548,8 +560,8 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		}
 		const edgePull float32 = 12
 		c.Key("reasoning-slider-labels")
-		ui.Box(c).FillWidth().Height(18).PaddingX(reasoningInset).Children(func() {
-			ui.Box(c).FillWidth().Height(18).Children(func() {
+		ui.Box(c).FillWidth().Height(ReasoningBarLabelHeight).PaddingX(reasoningInset).Children(func() {
+			ui.Box(c).FillWidth().Height(ReasoningBarLabelHeight).Children(func() {
 				for i, lvl := range levels {
 					c.Key(lvl.ID)
 					at := float32(0)

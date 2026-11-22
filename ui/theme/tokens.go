@@ -554,6 +554,7 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 		border.Subtle = t.Border.Alpha(.65)
 		border.Control = ui.Hex("#727068")
 		border.Strong = ui.Hex("#85837a")
+		border.Floating = t.Border.Mix(white, .08)
 		if highContrast {
 			border.Hairline = t.Border.Alpha(.72)
 			border.Subtle = t.Border
@@ -565,6 +566,7 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 		border.Subtle = t.Border.Alpha(.72)
 		border.Control = ui.Hex("#8c877c")
 		border.Strong = ui.Hex("#736f65")
+		border.Floating = t.Border.Alpha(.82)
 		if highContrast {
 			border.Hairline = t.Border.Alpha(.75)
 			border.Subtle = t.Border

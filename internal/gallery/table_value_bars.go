@@ -487,7 +487,7 @@ func (s *State) tableValueBarsSections() []documentSection {
 
 func tableValueBarsCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            782,
+		Index:            784,
 		ID:               "table-value-bars",
 		Name:             galleryText("zh-Hans", "catalog_table_value_bars_name"),
 		ShortName:        galleryText("zh-Hans", "catalog_table_value_bars_name"),

@@ -244,3 +244,123 @@ func TestHoverCardBrowserDetailRemountAndIdle(t *testing.T) {
 	openLog()
 	assertIdle()
 }
+
+func TestHoverCardHandoffRowLayoutStableAcrossStates(t *testing.T) {
+	type rowSnapshot struct {
+		row   ui.Rect
+		title ui.Rect
+		meta  ui.Rect
+	}
+	capture := func(t *testing.T, tt *ui.Tester, locale string) [4]rowSnapshot {
+		t.Helper()
+		var out [4]rowSnapshot
+		for i := range 4 {
+			titleText := hoverCardCopy(locale, fmt.Sprintf("Row%dTitle", i))
+			metaText := hoverCardCopy(locale, fmt.Sprintf("Row%dMeta", i))
+			btn, ok := tt.AccessByRole(ui.RoleButton, titleText)
+			if !ok {
+				t.Fatalf("missing handoff row %d button %q", i, titleText)
+			}
+			tr, ok := tt.Find(titleText)
+			if !ok {
+				t.Fatalf("missing handoff row %d title %q", i, titleText)
+			}
+			mr, ok := tt.Find(metaText)
+			if !ok {
+				t.Fatalf("missing handoff row %d meta %q", i, metaText)
+			}
+			out[i] = rowSnapshot{row: btn.Bounds, title: tr, meta: mr}
+		}
+		return out
+	}
+	assertStable := func(t *testing.T, phase string, want, got [4]rowSnapshot) {
+		t.Helper()
+		for i := range 4 {
+			if got[i].row != want[i].row {
+				t.Errorf("%s row %d bounds shifted: got %+v, want %+v", phase, i, got[i].row, want[i].row)
+			}
+			if got[i].title != want[i].title {
+				t.Errorf("%s row %d title bounds shifted: got %+v, want %+v", phase, i, got[i].title, want[i].title)
+			}
+			if got[i].meta != want[i].meta {
+				t.Errorf("%s row %d meta bounds shifted: got %+v, want %+v", phase, i, got[i].meta, want[i].meta)
+			}
+		}
+	}
+
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
+	widths := []int{760, 1440}
+	for _, locale := range []string{"zh-Hans", "en"} {
+		for _, mode := range modes {
+			for _, width := range widths {
+				t.Run(fmt.Sprintf("%s/%s/%d", locale, mode, width), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly = true
+					s.locale = locale
+					s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+					s.RestoreBrowserLocation("#components/HoverCard-02")
+
+					tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, width, 820)
+					tt.SetLocale(locale)
+					tt.Advance(time.Second)
+
+					scope := &s.HoverCards.Forms[1].Scope
+					base := capture(t, tt, locale)
+
+					// Open row 0 preview.
+					tt.Move(base[0].row.X+24, base[0].row.Y+base[0].row.H/2)
+					tt.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
+					if scope.ActiveID() != "overlay-timing-audit" {
+						t.Fatalf("expected row 0 active, got %q", scope.ActiveID())
+					}
+					assertStable(t, "open-row0", base, capture(t, tt, locale))
+
+					// Both 760 and 1440 DIP keep the preview beside the list so adjacent row
+					// titles remain uncovered and directly hoverable/clickable.
+					tt.Move(base[1].title.X+24, base[1].row.Y+base[1].row.H/2)
+					tt.Advance(hovercard.DefaultWarmDelay + 20*time.Millisecond)
+					if scope.ActiveID() != "wasm-bundle-trim" {
+						t.Fatalf("expected warm handoff via row 1 title, got %q", scope.ActiveID())
+					}
+					assertStable(t, "handoff-row1", base, capture(t, tt, locale))
+
+					tt.Move(base[2].title.X+24, base[2].row.Y+base[2].row.H/2)
+					tt.Advance(hovercard.DefaultWarmDelay + 20*time.Millisecond)
+					if scope.ActiveID() != "internal/http/router.go" {
+						t.Fatalf("expected warm handoff via row 2 title, got %q", scope.ActiveID())
+					}
+					assertStable(t, "handoff-row2", base, capture(t, tt, locale))
+
+					tt.ClickAt(base[2].title.X+24, base[2].row.Y+base[2].row.H/2)
+					if s.HoverCards.Forms[1].Selected != "internal/http/router.go" {
+						t.Fatalf("row 2 title click did not update selection: %q", s.HoverCards.Forms[1].Selected)
+					}
+
+					// OLED Tab focus must render on the single row border without an outer focus ring.
+					if mode == theme.AppearanceBlack {
+						tt.Move(8, 8)
+						tt.Key(0, ui.KeyTab)
+						tt.Frame()
+						img := tt.Image()
+						r3 := base[3].row
+						outsideTop := img.At(int(r3.X+r3.W/2), int(r3.Y)-2)
+						r0, g0, b0, _ := outsideTop.RGBA()
+						if r0 > 0x1000 || g0 > 0x1000 || b0 > 0x1000 {
+							t.Fatalf("OLED focused row drew outer focus ring above border: rgba=(%x,%x,%x)", r0, g0, b0)
+						}
+						tt.Key(0, ui.KeyEscape)
+					}
+
+					// Leave list and close preview back to idle.
+					tt.Move(8, 8)
+					tt.Advance(hovercard.DefaultCloseDelay + 250*time.Millisecond)
+					if scope.IsOpen() {
+						t.Fatalf("preview remained open after leaving list: active=%q", scope.ActiveID())
+					}
+					assertStable(t, "closed-idle", base, capture(t, tt, locale))
+				})
+			}
+		}
+	}
+}
