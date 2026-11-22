@@ -146,13 +146,7 @@ func TestSkillReferencesValid(t *testing.T) {
 			return err
 		}
 		if !entry.IsDir() && filepath.Ext(path) == ".md" {
-			rel, err := filepath.Rel(root, path)
-			if err != nil {
-				return err
-			}
-			// Remove the filename condition once the authored Skill and its
-			// references have been replaced in Phase 3-A.
-			checkSkillMarkdownFile(t, root, path, filepath.ToSlash(rel) == skillIndex)
+			checkSkillMarkdownFile(t, root, path)
 		}
 		return nil
 	})
@@ -161,7 +155,7 @@ func TestSkillReferencesValid(t *testing.T) {
 	}
 }
 
-func checkSkillMarkdownFile(t *testing.T, root, path string, rejectRetired bool) {
+func checkSkillMarkdownFile(t *testing.T, root, path string) {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -184,11 +178,9 @@ func checkSkillMarkdownFile(t *testing.T, root, path string, rejectRetired bool)
 			t.Errorf("%s refers to missing package %q", path, match[1])
 		}
 	}
-	if rejectRetired {
-		for _, retired := range retiredSkillReferences {
-			if match := retired.FindString(text); match != "" {
-				t.Errorf("%s contains retired reference %q", path, match)
-			}
+	for _, retired := range retiredSkillReferences {
+		if match := retired.FindString(text); match != "" {
+			t.Errorf("%s contains retired reference %q", path, match)
 		}
 	}
 }
