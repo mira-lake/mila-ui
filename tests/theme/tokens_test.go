@@ -1012,6 +1012,59 @@ func TestApplyFloatingElevationAndIconWell(t *testing.T) {
 				if wellCenter.R <= wellCenter.B {
 					t.Errorf("%s/hc=%t ApplyIconWell lost warm brand tint: %v", mode, hc, wellCenter)
 				}
+
+				// Verify IconWellGlyph meets WCAG icon contrast (>=3:1 normal, >=4.5:1 HC)
+				// across brand, theme accent, secondary, zero-alpha, and translucent seeds.
+				overlayRef := ui.Hex("#ffffff")
+				fillAlpha := float32(.10)
+				if hc {
+					fillAlpha = .08
+				}
+				switch mode {
+				case theme.AppearanceDark:
+					overlayRef = ui.Hex("#2a2a27")
+					fillAlpha = .16
+					if hc {
+						fillAlpha = .12
+					}
+				case theme.AppearanceBlack:
+					overlayRef = ui.Hex("#000000")
+					fillAlpha = .16
+					if hc {
+						fillAlpha = .12
+					}
+				}
+				minRatio := theme.ContrastNonText
+				if hc {
+					minRatio = theme.ContrastNormalText
+				}
+				seeds := []ui.Color{
+					tok.Brand.Primary,
+					app.Theme.Accent,
+					tok.Text.Secondary,
+					ui.Color{},
+					tok.Brand.Primary.Alpha(.25),
+				}
+				for _, seed := range seeds {
+					glyph := tok.IconWellGlyph(seed)
+					if glyph.A != 255 {
+						t.Fatalf("mode=%v hc=%v seed=%+v: IconWellGlyph must be opaque, got %+v", mode, hc, seed, glyph)
+					}
+					eff := seed
+					if eff.A == 0 {
+						eff = tok.Text.Secondary
+					}
+					opaque := ui.Color{R: eff.R, G: eff.G, B: eff.B, A: 255}
+					var wellBg ui.Color
+					if mode == theme.AppearanceBlack {
+						wellBg = overlayRef.Mix(opaque, fillAlpha)
+					} else {
+						wellBg = theme.Composite(opaque.Alpha(fillAlpha), overlayRef)
+					}
+					if ratio := theme.ContrastRatio(glyph, wellBg); ratio < minRatio {
+						t.Fatalf("mode=%v hc=%v seed=%+v: IconWellGlyph %+v on %+v contrast %.2f < %.1f", mode, hc, seed, glyph, wellBg, ratio, minRatio)
+					}
+				}
 			})
 		}
 	}

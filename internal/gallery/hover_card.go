@@ -361,7 +361,12 @@ func renderHoverCardHandoff(c *ui.Context, d *hoverCardDemo, app *theme.Appearan
 		{"cmd/gallery/main.go", "file-code", pal.Secondary, true, 3},
 	}
 
-	ui.Row(c).FillWidth().MinWidth(0).MinHeight(228).AlignItems(ui.Start).Justify(ui.Center).Children(func() {
+	winW, _ := c.Size()
+	justify := ui.Center
+	if winW > 0 && winW < 960 {
+		justify = ui.Start
+	}
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(228).AlignItems(ui.Start).Justify(justify).Children(func() {
 		surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(396).MinWidth(0).Padding(12).Gap(8).Children(func() {
 			ui.Text(c, hoverCardCopy(locale, "ListHeading")).
 				FontSize(theme.FontCaption).
@@ -410,6 +415,9 @@ func renderHoverCardHandoff(c *ui.Context, d *hoverCardDemo, app *theme.Appearan
 							border = tok.Border.Subtle
 						}
 					}
+					if black {
+						rowBtn.FocusRing(false)
+					}
 					if rowBtn.Pressed() {
 						if black {
 							bg = tok.Surface.Canvas
@@ -418,6 +426,9 @@ func renderHoverCardHandoff(c *ui.Context, d *hoverCardDemo, app *theme.Appearan
 							bg = tok.Surface.Pressed
 							border = tok.Border.Strong
 						}
+					} else if black && rowBtn.FocusVisible() {
+						bg = tok.Surface.Canvas
+						border = tok.Focus.Ring
 					} else if rowBtn.Hovered() && !active {
 						if black {
 							bg = tok.Surface.Canvas

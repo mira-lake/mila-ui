@@ -316,35 +316,40 @@ func TestHoverCardHandoffRowLayoutStableAcrossStates(t *testing.T) {
 					}
 					assertStable(t, "open-row0", base, capture(t, tt, locale))
 
-					// At 760 DIP, EndStart flips to BottomStart (320 DIP wide), covering the
-					// leading side of the row immediately below; hover the trailing side of
-					// the row so warm handoff lands directly on the next row in both widths.
-					hoverX := func(r ui.Rect) float32 {
-						if width <= 760 {
-							return r.X + r.W - 20
-						}
-						return r.X + 24
-					}
-
-					// Fast warm handoff to row 1.
-					tt.Move(hoverX(base[1].row), base[1].row.Y+base[1].row.H/2)
+					// Both 760 and 1440 DIP keep the preview beside the list so adjacent row
+					// titles remain uncovered and directly hoverable/clickable.
+					tt.Move(base[1].title.X+24, base[1].row.Y+base[1].row.H/2)
 					tt.Advance(hovercard.DefaultWarmDelay + 20*time.Millisecond)
 					if scope.ActiveID() != "wasm-bundle-trim" {
-						t.Fatalf("expected warm handoff to row 1, got %q", scope.ActiveID())
+						t.Fatalf("expected warm handoff via row 1 title, got %q", scope.ActiveID())
 					}
 					assertStable(t, "handoff-row1", base, capture(t, tt, locale))
 
-					// Fast warm handoff to row 2 and verify click selection still works.
-					tt.Move(hoverX(base[2].row), base[2].row.Y+base[2].row.H/2)
+					tt.Move(base[2].title.X+24, base[2].row.Y+base[2].row.H/2)
 					tt.Advance(hovercard.DefaultWarmDelay + 20*time.Millisecond)
 					if scope.ActiveID() != "internal/http/router.go" {
-						t.Fatalf("expected warm handoff to row 2, got %q", scope.ActiveID())
+						t.Fatalf("expected warm handoff via row 2 title, got %q", scope.ActiveID())
 					}
 					assertStable(t, "handoff-row2", base, capture(t, tt, locale))
 
-					tt.ClickAt(hoverX(base[2].row), base[2].row.Y+base[2].row.H/2)
+					tt.ClickAt(base[2].title.X+24, base[2].row.Y+base[2].row.H/2)
 					if s.HoverCards.Forms[1].Selected != "internal/http/router.go" {
-						t.Fatalf("row 2 click did not update selection: %q", s.HoverCards.Forms[1].Selected)
+						t.Fatalf("row 2 title click did not update selection: %q", s.HoverCards.Forms[1].Selected)
+					}
+
+					// OLED Tab focus must render on the single row border without an outer focus ring.
+					if mode == theme.AppearanceBlack {
+						tt.Move(8, 8)
+						tt.Key(0, ui.KeyTab)
+						tt.Frame()
+						img := tt.Image()
+						r3 := base[3].row
+						outsideTop := img.At(int(r3.X+r3.W/2), int(r3.Y)-2)
+						r0, g0, b0, _ := outsideTop.RGBA()
+						if r0 > 0x1000 || g0 > 0x1000 || b0 > 0x1000 {
+							t.Fatalf("OLED focused row drew outer focus ring above border: rgba=(%x,%x,%x)", r0, g0, b0)
+						}
+						tt.Key(0, ui.KeyEscape)
 					}
 
 					// Leave list and close preview back to idle.

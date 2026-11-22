@@ -70,9 +70,10 @@ func ApplyControl(el ui.Element, t *ui.Theme) ui.Element {
 
 // ApplyFloating styles el as a floating popover, menu or dialog surface.
 //
+// Elevation (Light dual-layer shadows, Dark 1-DIP top inner highlight +
+// directional shadow, and OLED NoShadow) is delegated to ApplyFloatingElevation.
 // In OLED Pure Black, resting floating panels always render opaque #000000 with
-// Border.Floating and explicitly strip any attached shadows via Shadow.Floating
-// (el.NoShadow()), even if OverlayOpacity is configured below 1.0.
+// Border.Floating, even if OverlayOpacity is configured below 1.0.
 //
 // In Moon Light and Moon Dark, optional Appearance overlay opacity uses a
 // ReduceTransparency-aware frosted material when translucent and an opaque
@@ -127,42 +128,76 @@ func ApplyFloatingElevation(el ui.Element, t *ui.Theme) ui.Element {
 	return TokensFor(t).ApplyFloatingElevation(el)
 }
 
-// ApplyIconWell styles el as a soft tinted icon plinth for a leading glyph of
-// tint color (such as preview-card emblems). Unlike ApplyToneSurface, which
-// reserves WCAG 3:1 control borders for interactive badges and collapses OLED
-// surfaces to #000000, ApplyIconWell keeps a restrained tinted wash and quiet
-// hairline edge across Moon Light, Moon Dark, and OLED Pure Black so the glyph
-// remains the focal point.
-func (tok Tokens) ApplyIconWell(el ui.Element, tint ui.Color) ui.Element {
+func (tok Tokens) iconWellPalette(tint ui.Color) (bg, border, glyph ui.Color) {
 	if tint.A == 0 {
 		tint = tok.Text.Secondary
 	}
+	opaque := ui.Color{R: tint.R, G: tint.G, B: tint.B, A: 255}
+	black := ui.Hex("#000000")
+	var overlayRef ui.Color
 	switch tok.Mode {
 	case AppearanceBlack:
-		black := ui.Hex("#000000")
+		overlayRef = black
 		fillMix, edgeMix := float32(.16), float32(.34)
 		if tok.HighContrast {
-			fillMix, edgeMix = .18, .55
+			fillMix, edgeMix = .12, .55
 		}
-		return el.Background(black.Mix(tint, fillMix)).Border(BorderWidthBase, black.Mix(tint, edgeMix))
+		bg = black.Mix(opaque, fillMix)
+		border = black.Mix(opaque, edgeMix)
 	case AppearanceDark:
+		overlayRef = ui.Hex("#2a2a27")
 		fillAlpha, edgeAlpha := float32(.16), float32(.22)
 		if tok.HighContrast {
-			fillAlpha, edgeAlpha = .20, .48
+			fillAlpha, edgeAlpha = .12, .48
 		}
-		return el.Background(tint.Alpha(fillAlpha)).Border(BorderWidthBase, tint.Alpha(edgeAlpha))
+		bg = opaque.Alpha(fillAlpha)
+		border = opaque.Alpha(edgeAlpha)
 	default:
+		overlayRef = ui.Hex("#ffffff")
 		fillAlpha, edgeAlpha := float32(.10), float32(.14)
 		if tok.HighContrast {
-			fillAlpha, edgeAlpha = .14, .38
+			fillAlpha, edgeAlpha = .08, .38
 		}
-		return el.Background(tint.Alpha(fillAlpha)).Border(BorderWidthBase, tint.Alpha(edgeAlpha))
+		bg = opaque.Alpha(fillAlpha)
+		border = opaque.Alpha(edgeAlpha)
 	}
+	target := ContrastNonText
+	if tok.HighContrast {
+		target = ContrastNormalText
+	}
+	wellSurface := Composite(bg, overlayRef)
+	glyph = adjustContrast(opaque, wellSurface, target, tok.Mode != AppearanceLight)
+	return bg, border, glyph
+}
+
+// ApplyIconWell styles el as a soft tinted icon plinth for a leading glyph of
+// tint color (such as preview-card emblems). Pair it with IconWellGlyph(tint)
+// so the glyph and plinth resolve from the same opaque hue (falling back to
+// Text.Secondary when tint has zero alpha) and preserve WCAG icon contrast
+// (>= 3:1 normal, >= 4.5:1 HighContrast) across Moon Light, Moon Dark, and
+// OLED Pure Black.
+func (tok Tokens) ApplyIconWell(el ui.Element, tint ui.Color) ui.Element {
+	bg, border, _ := tok.iconWellPalette(tint)
+	return el.Background(bg).Border(BorderWidthBase, border)
+}
+
+// IconWellGlyph returns the contrast-verified foreground glyph color paired
+// with ApplyIconWell for tint. Zero-alpha tints fall back to Text.Secondary;
+// non-zero tints normalize to their opaque hue so translucent seeds cannot
+// yield a visible well with a faint glyph.
+func (tok Tokens) IconWellGlyph(tint ui.Color) ui.Color {
+	_, _, glyph := tok.iconWellPalette(tint)
+	return glyph
 }
 
 // ApplyIconWell is the theme-resolved shorthand for TokensFor(t).ApplyIconWell.
 func ApplyIconWell(el ui.Element, t *ui.Theme, tint ui.Color) ui.Element {
 	return TokensFor(t).ApplyIconWell(el, tint)
+}
+
+// IconWellGlyph is the theme-resolved shorthand for TokensFor(t).IconWellGlyph.
+func IconWellGlyph(t *ui.Theme, tint ui.Color) ui.Color {
+	return TokensFor(t).IconWellGlyph(tint)
 }
 
 // ApplyFloating resolves tokens from the adopted Appearance (when provided) or

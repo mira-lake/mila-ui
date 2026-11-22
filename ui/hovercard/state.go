@@ -39,8 +39,10 @@ type Scope struct {
 
 	// Alternate bindings so a successor can hide a panel already built
 	// in this pass. Reuse the pair across triggers in this scope.
-	panels     [2]ui.Handle
-	panelIndex int
+	panels       [2]ui.Handle
+	panelIndex   int
+	exitingToken uint64
+	exitLayer    ui.Handle
 }
 
 // IsOpen reports whether any HoverCard in s is currently open.
@@ -71,6 +73,7 @@ func (s *Scope) Close() {
 	s.activeID = ""
 	s.activeY = 0
 	s.pendingToken = 0
+	s.exitingToken = 0
 	s.clearWarmth()
 }
 
@@ -116,20 +119,41 @@ func (s *Scope) hasPendingOther(token uint64) bool {
 	return s != nil && s.pendingToken != 0 && s.pendingToken != token
 }
 
-// claim makes token active and hides any previous panel already built in this
-// pass. evicted tells the caller to rebuild so the previous trigger observes
-// the loss of ownership. swapped selects warm motion for a direct handoff.
+func (s *Scope) markExiting(token uint64) {
+	if s != nil && token != 0 && s.activeToken == 0 {
+		s.exitingToken = token
+	}
+}
+
+func (s *Scope) clearExiting(token uint64) {
+	if s != nil && s.exitingToken == token {
+		s.exitingToken = 0
+	}
+}
+
+// claim makes token active and hides any previous panel or exit fade layer
+// already built in this pass. evicted tells the caller to rebuild so the
+// previous trigger observes the loss of ownership and drops any residual exit
+// layer. swapped selects warm motion for a direct active-to-active handoff.
 func (s *Scope) claim(c *ui.Context, token uint64, id string, anchorY float32, now time.Time, warmWindow time.Duration) (evicted bool, swapped bool, warm bool, prevY float32) {
 	if s == nil {
 		return false, false, false, 0
 	}
-	evicted = s.activeToken != 0 && s.activeToken != token
+	wasActive := s.activeToken != 0 && s.activeToken != token
+	hadExiting := s.exitingToken != 0 && s.exitingToken != token
+	evicted = wasActive || hadExiting
 	if previous := c.Resolve(s.panels[s.panelIndex]); previous.Valid() {
 		previous.Hidden(true).Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 		s.panelIndex = 1 - s.panelIndex
 	}
+	if hadExiting {
+		if prevExit := c.Resolve(s.exitLayer); prevExit.Valid() {
+			prevExit.Hidden(true).Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
+		}
+	}
+	s.exitingToken = 0
 	warm = warmWindow > 0 && s.isWarm(token, now)
-	swapped = evicted && warm
+	swapped = wasActive && warm
 	if swapped {
 		prevY = s.activeY
 	}
