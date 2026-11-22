@@ -66,6 +66,11 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	if (state.orchScrollAnchor.offset > 0 || !state.orchRemoval.started.IsZero()) &&
+		(c.WindowHidden() || root.IsDisabled() || !root.InView()) {
+		state.orchRemoval = orchRemovalMotion{}
+		state.orchScrollAnchor = orchScrollAnchor{}
+	}
 	svc := c.Services()
 
 	files, viewer := syncAttachments(c, state, o)
@@ -194,7 +199,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		c.Key("composer-shell")
 		shell := ui.Column(c).FillWidth().MinWidth(0)
 		shell.Children(func() {
-			if o.Orchestration.Enabled && o.Orchestration.Placement == OrchestrationAboveTopTray {
+			if o.Orchestration.Placement == OrchestrationAboveTopTray {
 				renderOrchestrationRail(c, state, o, palette, false, reduced)
 			}
 			if o.TopTray != nil {
@@ -243,7 +248,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 			armedRefIdx := -1
 			card.Children(func() {
-				if o.Orchestration.Enabled && o.Orchestration.Placement == OrchestrationInsideCardTop {
+				if o.Orchestration.Placement == OrchestrationInsideCardTop {
 					renderOrchestrationRail(c, state, o, palette, true, reduced)
 				}
 				renderCheckoutBanner(c, state, o, narrow)

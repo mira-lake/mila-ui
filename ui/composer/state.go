@@ -220,6 +220,7 @@ type State struct {
 	orchRemoval        orchRemovalMotion
 	orchDrag           orchDragState
 	orchScroll         ui.ScrollState
+	orchScrollAnchor   orchScrollAnchor
 	draftAttachments   []QueuedAttachment
 	draftExcludedIDs   map[string]bool
 	dockScopeOpen      bool
@@ -310,6 +311,7 @@ func (s *State) Close() {
 	s.orchRemoval = orchRemovalMotion{}
 	s.orchDrag.resetAll()
 	s.orchScroll = ui.ScrollState{}
+	s.orchScrollAnchor = orchScrollAnchor{}
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
 	s.dockScopeOpen = false

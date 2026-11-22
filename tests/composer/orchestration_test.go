@@ -806,3 +806,192 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestQueueRemovalAtScrollEndKeepsPointerTarget(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		direction ui.Direction
+		zoom      float32
+		scroll    float32
+		reduced   bool
+		placement composer.OrchestrationPlacement
+	}{
+		{"left-to-right", ui.LeftToRight, 1, 2000, false, composer.OrchestrationAboveTopTray},
+		{"right-to-left", ui.RightToLeft, 1, -2000, false, composer.OrchestrationAboveTopTray},
+		{"zoomed", ui.LeftToRight, 1.25, 2000, false, composer.OrchestrationAboveTopTray},
+		{"reduced motion", ui.LeftToRight, 1, 2000, true, composer.OrchestrationAboveTopTray},
+		{"inside card", ui.LeftToRight, 1, 2000, false, composer.OrchestrationInsideCardTop},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ids []string
+			f, tt := setupOrchestration(int(490*tc.zoom), 480, func(f *orchFixture) {
+				f.placement = tc.placement
+				for _, title := range []string{"alpha", "beta", "gamma", "delta", "epsilon"} {
+					ids = append(ids, f.state.EnqueueBlock(title, nil, nil).ID)
+				}
+			})
+			tt.SetDirection(tc.direction)
+			tt.SetZoom(tc.zoom)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: tc.reduced})
+			bounds := func(role ui.Role, name string) ui.Rect {
+				t.Helper()
+				item, ok := tt.AccessByRole(role, name)
+				if !ok || item.Offscreen {
+					t.Fatalf("missing visible %q", name)
+				}
+				return item.Bounds
+			}
+			assertQueue := func(wantIDs []string, wantChanges int) {
+				t.Helper()
+				var gotIDs []string
+				for _, block := range f.state.OrchestrationBlocks() {
+					gotIDs = append(gotIDs, block.ID)
+				}
+				if !slices.Equal(gotIDs, wantIDs) || f.changes != wantChanges {
+					t.Fatalf("queue IDs %v, changes %d; want %v, changes %d", gotIDs, f.changes, wantIDs, wantChanges)
+				}
+			}
+			first := bounds(ui.RoleGroup, "#1 alpha")
+			tt.Scroll(first.X+first.W/2, first.Y+first.H/2, tc.scroll, 0)
+			last := bounds(ui.RoleGroup, "#5 epsilon")
+			penultimate := bounds(ui.RoleGroup, "#4 delta")
+			tt.Move(penultimate.X+penultimate.W/2, penultimate.Y+penultimate.H/2)
+			tt.Advance(200 * time.Millisecond)
+			remove := bounds(ui.RoleButton, "Remove block")
+			x, y := remove.X+remove.W/2, remove.Y+remove.H/2
+			tt.Move(x, y)
+			tt.ClickAt(x, y)
+			assertQueue(append(slices.Clone(ids[:3]), ids[4]), 1)
+			tt.Advance(250 * time.Millisecond)
+			if got := bounds(ui.RoleGroup, "#4 epsilon"); got != penultimate {
+				t.Errorf("scrolled successor moved from %v to %v", penultimate, got)
+			}
+			if got := bounds(ui.RoleButton, "Remove block"); got != remove {
+				t.Errorf("scrolled Remove moved from %v to %v", remove, got)
+			}
+			tt.ClickAt(x, y)
+			assertQueue(ids[:3], 2)
+
+			// There is no successor. A third click must leave the predecessor alone.
+			tt.ClickAt(x, y)
+			assertQueue(ids[:3], 2)
+
+			tt.Move(0, 470)
+			tt.Advance(250 * time.Millisecond)
+			if got := bounds(ui.RoleGroup, "#3 gamma"); got != last {
+				t.Errorf("leaving the rail should restore its natural scroll end: %v, want %v", got, last)
+			}
+		})
+	}
+}
+
+func TestQueuePointerOwnsPreviewWithKeyboardFocusElsewhere(t *testing.T) {
+	_, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+		f.state.EnqueueBlock("alpha", nil, []composer.QueuedAttachment{{ID: "a", Kind: "file", Name: "alpha.pdf"}})
+		f.state.EnqueueBlock("beta", nil, []composer.QueuedAttachment{{ID: "b", Kind: "file", Name: "beta.pdf"}})
+	})
+	tabTo := func(role ui.Role, name string) {
+		t.Helper()
+		for range 30 {
+			if item, ok := tt.AccessByRole(role, name); ok && item.Focused {
+				return
+			}
+			tt.Key(0, ui.KeyTab)
+		}
+		t.Fatalf("Tab did not reach %q", name)
+	}
+	center := func(role ui.Role, name string) (float32, float32) {
+		t.Helper()
+		item, ok := tt.AccessByRole(role, name)
+		if !ok || item.Offscreen {
+			t.Fatalf("missing visible %q", name)
+		}
+		return item.Bounds.X + item.Bounds.W/2, item.Bounds.Y + item.Bounds.H/2
+	}
+	preview := func(want string) {
+		t.Helper()
+		tt.Advance(200 * time.Millisecond)
+		item, _ := tt.AccessByRole(ui.RoleTooltip, "")
+		if !strings.Contains(item.Name, want) {
+			t.Fatalf("preview = %q, want %q", item.Name, want)
+		}
+	}
+
+	tabTo(ui.RoleGroup, "#2 beta")
+	preview("beta.pdf")
+	tt.Move(center(ui.RoleGroup, "#1 alpha"))
+	preview("alpha.pdf")
+	tt.Move(0, 460)
+	preview("beta.pdf")
+
+	tabTo(ui.RoleButton, "Remove block")
+	preview("Remove block")
+	tt.Move(center(ui.RoleButton, "Send immediately"))
+	preview("Send immediately")
+}
+
+func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
+	for _, mode := range []string{"queue disabled", "hidden route", "window hidden", "disabled ancestor"} {
+		t.Run(mode, func(t *testing.T) {
+			state := composer.NewState()
+			state.EnqueueBlock("alpha", nil, []composer.QueuedAttachment{{ID: "a", Kind: "file", Name: "alpha.pdf"}})
+			unavailable := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Hidden(unavailable && mode == "hidden route").
+					Disabled(unavailable && mode == "disabled ancestor").Children(func() {
+					composer.Composer(c, state, composer.Options{
+						TopTray:       func(c *ui.Context) { ui.Text(c, "Top tray") },
+						Orchestration: composer.OrchestrationOptions{Enabled: !(unavailable && mode == "queue disabled")},
+					})
+				})
+			}, 760, 480)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			setUnavailable := func(value bool) {
+				if mode == "window hidden" {
+					tt.SetWindowHidden(value)
+				} else {
+					unavailable = value
+					tt.Frame()
+				}
+			}
+			hoverFirst := func() {
+				t.Helper()
+				first, ok := tt.AccessByRole(ui.RoleGroup, "#1 alpha")
+				if !ok || first.Offscreen {
+					t.Fatal("queue block must be visible")
+				}
+				r := first.Bounds
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.Advance(200 * time.Millisecond)
+				if !tt.HasText("alpha.pdf") {
+					t.Fatal("queue preview must be visible before hiding")
+				}
+			}
+
+			hoverFirst()
+			setUnavailable(true)
+			if item, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok && !item.Offscreen {
+				t.Errorf("unavailable queue kept its preview: %q", item.Name)
+			}
+			setUnavailable(false)
+			hoverFirst()
+
+			remove, ok := tt.AccessByRole(ui.RoleButton, "Remove block")
+			if !ok || remove.Offscreen {
+				t.Fatal("missing visible Remove")
+			}
+			r := remove.Bounds
+			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			setUnavailable(true)
+			setUnavailable(false)
+			reopened, open := tt.AccessByRole(ui.RoleTextField, "Message composer")
+			tt.Advance(250 * time.Millisecond)
+			settled, done := tt.AccessByRole(ui.RoleTextField, "Message composer")
+			if !open || !done || reopened.Bounds != settled.Bounds {
+				t.Errorf("empty rail resumed closing after it became available: %v, settled %v", reopened.Bounds, settled.Bounds)
+			}
+		})
+	}
+}
