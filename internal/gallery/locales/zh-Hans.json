@@ -7232,7 +7232,7 @@
   "metadataUsage": "展示与用法",
   "modelSelectorBasicContract": "所有思考条必须遵守统一垂直高度规范（定义于 ui/slider 的 ReasoningBar* 常量）：视觉轨道高 24 DIP（ReasoningBarTrackHeight）、交互命中区高 36 DIP（ReasoningBarControlHeight）、轨道与下方停点/读数行间距 6 DIP（ReasoningBarGap）、读数行高 18 DIP（ReasoningBarLabelHeight），整体固定 60 DIP（ReasoningBarTotalHeight）；上方标题与速度档行固定 24 DIP，无思考档提示卡亦对齐 60 DIP。后续新增任何模型家族思考条或自定义 RenderLevel 都必须对齐这套尺寸，确保在 ModelSelector-01 内切换模型时零跳动。BasicReasoningSlider 以中性语义色承担未提供自定义 RenderLevel 时的默认回退，Codex 专属胶囊继续通过模型级 RenderLevel 挂载。",
   "modelSelectorBasicContractTitle": "统一高度规范与通用回退约定",
-  "modelSelectorBasicDesc": "参考离散轨道滑块的通用思考条：以主题中性色表现圆角轨道、填色、圆点刻度与窄竖形滑块，窄宽或长标签下自动切换紧凑读数。",
+  "modelSelectorBasicDesc": "参考离散轨道滑块的通用思考条：以主题中性灰表现圆角轨道、贴边填色、圆点刻度与窄竖形滑块，拉满至最高档时触发中性灰像素场加速脉冲流，窄宽或长标签下自动切换紧凑读数。",
   "modelSelectorBasicFeedback": "当前档位：{effort} · 共 {count} 档。",
   "modelSelectorBasicMatrixDense": "7 档密集刻度",
   "modelSelectorBasicMatrixDesc": "同屏核对标准 4 档、窄宽（220 DIP）、长标签与 7 档多停点下的刻度与读数表现。",

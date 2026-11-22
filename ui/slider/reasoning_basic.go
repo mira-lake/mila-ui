@@ -45,13 +45,16 @@ type basicReasoningLocalState struct {
 // BasicReasoningSlider selects one discrete reasoning effort stop from levels
 // using native SliderBase input, keyboard navigation (ArrowLeft/ArrowRight/
 // Home/End), and accessibility semantics. It renders a neutral rounded track,
-// an inset tonal progress fill, subtle circular tick dots at each model-supplied
-// stop, and a prominent narrow vertical handle. Dragging tracks the pointer
-// continuously and snaps onto the nearest stop on release; clicks and keyboard
-// input step along the exact same stops. Keep selected non-nil on host state
-// and key the slider before calling. When len(levels) == 0, it renders nothing
-// and returns a zero ui.Element. Unknown or empty *selected values render
-// unfilled until the user picks a stop.
+// a flush tonal progress fill, subtle circular tick dots at each model-supplied
+// stop, and a prominent narrow vertical handle. When maxed out at the final
+// stop of a multi-stop scale, a neutral monochrome pixel field runs an
+// accelerating directional pulse stream inside the filled track (frozen to a
+// still snapshot when motion is reduced, disabled, or the window is inactive).
+// Dragging tracks the pointer continuously and snaps onto the nearest stop on
+// release; clicks and keyboard input step along the exact same stops. Keep
+// selected non-nil on host state and key the slider before calling. When
+// len(levels) == 0, it renders nothing and returns a zero ui.Element. Unknown
+// or empty *selected values render unfilled until the user picks a stop.
 func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o BasicReasoningSliderOptions) ui.Element {
 	if selected == nil {
 		panic("mila: BasicReasoningSlider requires a non-nil selected pointer")
@@ -192,6 +195,13 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		}
 		nStops := len(levels)
 
+		atMax := hasSelection && len(levels) > 1 && selectedIdx == len(levels)-1
+		pixelStill := reduced || c.WindowHidden() || !c.WindowActive()
+		pixels := ui.Local(e, basicReasoningPixelKey{}, func() basicReasoningPixelField {
+			return basicReasoningPixelField{}
+		})
+		pixels.prepare(c.Now(), e, tok, atMax, pixelStill, disabled, rtl)
+
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			if r.W <= 0 || r.H <= 0 {
 				return
@@ -219,7 +229,8 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			handleCX := centerLeft + logicalFrac*centerSpan
 			trackCY := trackRect.Y + trackRect.H/2
 
-			// 3. Flush tonal progress fill clipped cleanly inside the rounded track.
+			// 3. Flush tonal progress fill + maxed-out neutral pixel-field effect,
+			//    both clipped cleanly inside the rounded track.
 			if hasSelection {
 				var fillRect ui.Rect
 				if rtl {
@@ -239,6 +250,9 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 					p.Clip(trackRect, trackRadius, func() {
 						fillRadius := min(trackRadius, fillRect.W/2)
 						p.Fill(fillRect, fillColor, fillRadius)
+						if pixels.shouldPaint() {
+							pixels.paint(p, trackRect, fillRect, r.Y)
+						}
 					})
 				}
 			}

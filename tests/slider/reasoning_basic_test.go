@@ -282,7 +282,8 @@ func TestBasicReasoningSliderEdgeCasesAndIsolation(t *testing.T) {
 	}, 240, 100)
 	emptyTT.Frame()
 
-	// Single stop renders without panic and keeps valid selection.
+	// Single stop renders without panic, keeps valid selection, and does not
+	// falsely trigger maxed-out pixel-field animation.
 	singleLevels := []slider.ReasoningLevel{{ID: "auto", Label: "Auto"}}
 	singleSel := "auto"
 	singleTT := ui.NewTester(func(c *ui.Context) {
@@ -295,6 +296,13 @@ func TestBasicReasoningSliderEdgeCasesAndIsolation(t *testing.T) {
 	singleTT.Frame()
 	if singleSel != "auto" {
 		t.Fatalf("single stop mutated selection: %q", singleSel)
+	}
+	for i := 0; i < 30 && singleTT.FramePending(); i++ {
+		singleTT.Advance(20 * time.Millisecond)
+		singleTT.Frame()
+	}
+	if singleTT.FramePending() {
+		t.Fatalf("single-stop BasicReasoningSlider must settle without continuous animation")
 	}
 
 	// Unknown/empty selection + disabled gating + sibling isolation.
@@ -356,49 +364,194 @@ func TestBasicReasoningSliderNeutralPaletteAcrossAppearances(t *testing.T) {
 	}
 
 	for _, tc := range appearances {
-		t.Run(tc.name, func(t *testing.T) {
-			selected := "high"
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}).Theme)
-				ui.Column(c).Width(288).Padding(16).Children(func() {
-					c.Key("basic-neutral")
-					slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
-						Label:        "Reasoning effort",
-						ReduceMotion: true,
+		for _, sel := range []string{"high", "xhigh"} {
+			t.Run(tc.name+"_"+sel, func(t *testing.T) {
+				selected := sel
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}).Theme)
+					ui.Column(c).Width(288).Padding(16).Children(func() {
+						c.Key("basic-neutral")
+						slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+							Label: "Reasoning effort",
+						})
 					})
-				})
-			}, 340, 120)
-			tt.Frame()
-
-			track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
-			img := tt.Image()
-			if img == nil {
-				t.Fatal("expected non-nil software screenshot")
-			}
-
-			// Verify pixels inside the painted track stay strictly neutral (no Codex blue/violet tint).
-			var maxChroma int
-			x0 := int(track.Bounds.X) + 4
-			x1 := int(track.Bounds.X+track.Bounds.W) - 4
-			y0 := int(track.Bounds.Y) + 4
-			y1 := int(track.Bounds.Y+track.Bounds.H) - 4
-			for y := y0; y < y1; y++ {
-				for x := x0; x < x1; x++ {
-					rgba := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
-					hi := max(int(rgba.R), max(int(rgba.G), int(rgba.B)))
-					lo := min(int(rgba.R), min(int(rgba.G), int(rgba.B)))
-					if hi-lo > maxChroma {
-						maxChroma = hi - lo
+				}, 340, 120)
+				tt.Frame()
+				if sel == "xhigh" {
+					// Advance into the active accelerating pixel wave to inspect lit cells too.
+					for range 12 {
+						tt.Advance(35 * time.Millisecond)
+						tt.Frame()
 					}
 				}
-			}
-			// Theme neutral grays have slight cool/warm undertone (<= 24 channel spread),
-			// whereas Codex blue (#0285ff) has > 240 spread.
-			if maxChroma > 36 {
-				t.Fatalf("%s: expected neutral track palette, observed chromatic channel spread %d", tc.name, maxChroma)
-			}
-		})
+
+				track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+				img := tt.Image()
+				if img == nil {
+					t.Fatal("expected non-nil software screenshot")
+				}
+
+				// Verify pixels inside the painted track stay strictly neutral (no Codex blue/violet tint).
+				var maxChroma int
+				x0 := int(track.Bounds.X) + 4
+				x1 := int(track.Bounds.X+track.Bounds.W) - 4
+				y0 := int(track.Bounds.Y) + 4
+				y1 := int(track.Bounds.Y+track.Bounds.H) - 4
+				for y := y0; y < y1; y++ {
+					for x := x0; x < x1; x++ {
+						rgba := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+						hi := max(int(rgba.R), max(int(rgba.G), int(rgba.B)))
+						lo := min(int(rgba.R), min(int(rgba.G), int(rgba.B)))
+						if hi-lo > maxChroma {
+							maxChroma = hi - lo
+						}
+					}
+				}
+				// Theme neutral grays have slight cool/warm undertone (<= 24 channel spread),
+				// whereas Codex blue (#0285ff) has > 240 spread.
+				if maxChroma > 36 {
+					t.Fatalf("%s (%s): expected neutral track palette, observed chromatic channel spread %d", tc.name, sel, maxChroma)
+				}
+			})
+		}
 	}
+}
+
+func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
+	levels := sampleBasicReasoningLevels()
+
+	t.Run("animates_at_max_and_sleeps_cleanly_below_max", func(t *testing.T) {
+		selected := "high"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Width(300).Padding(16).Children(func() {
+				c.Key("basic-pixel-life")
+				slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+					Label: "Reasoning effort",
+				})
+			})
+		}, 340, 120)
+		tt.Frame()
+		for i := 0; i < 30 && tt.FramePending(); i++ {
+			tt.Advance(20 * time.Millisecond)
+			tt.Frame()
+		}
+		if tt.FramePending() {
+			t.Fatalf("expected non-max BasicReasoningSlider to stay idle")
+		}
+
+		// Reach max -> entry surge + sustained accelerating stream must animate.
+		selected = "xhigh"
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatalf("expected maxed BasicReasoningSlider to schedule pixel-field frames")
+		}
+
+		// Let entry surge pass and verify pixels visibly evolve across frames.
+		track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+		for range 8 {
+			tt.Advance(40 * time.Millisecond)
+			tt.Frame()
+		}
+		snapA := captureTrackSample(tt, track.Bounds)
+		for range 12 {
+			tt.Advance(40 * time.Millisecond)
+			tt.Frame()
+		}
+		snapB := captureTrackSample(tt, track.Bounds)
+		if slices.Equal(snapA, snapB) {
+			t.Fatalf("expected maxed pixel field to animate across timestamps")
+		}
+		if !tt.FramePending() {
+			t.Fatalf("expected maxed pixel field to stay alive while parked at max")
+		}
+
+		// Drop back below max -> fade out cleanly and stop requesting frames.
+		selected = "high"
+		tt.Frame()
+		for i := 0; i < 40 && tt.FramePending(); i++ {
+			tt.Advance(25 * time.Millisecond)
+			tt.Frame()
+		}
+		if tt.FramePending() {
+			t.Fatalf("expected pixel field to fade out and go idle after leaving max")
+		}
+	})
+
+	t.Run("reduce_motion_and_disabled_hold_still_at_max", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			reduce   bool
+			disabled bool
+		}{
+			{name: "reduce_motion", reduce: true},
+			{name: "disabled", disabled: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				selected := "xhigh"
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(true))
+					ui.Column(c).Width(300).Padding(16).Children(func() {
+						c.Key("basic-pixel-still")
+						slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+							Label:        "Reasoning effort",
+							ReduceMotion: tc.reduce,
+							Disabled:     tc.disabled,
+						})
+					})
+				}, 340, 120)
+				tt.Frame()
+				tt.Frame()
+				if tt.FramePending() {
+					t.Fatalf("%s: expected zero pending frames when still at max", tc.name)
+				}
+			})
+		}
+	})
+
+	t.Run("rtl_maxed_animates_cleanly", func(t *testing.T) {
+		selected := "xhigh"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Width(300).Padding(16).Children(func() {
+				c.Key("basic-pixel-rtl")
+				slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+					Label: "Reasoning effort",
+				})
+			})
+		}, 340, 120)
+		tt.SetDirection(ui.RightToLeft)
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatalf("expected RTL maxed slider to animate pixel field")
+		}
+		for range 10 {
+			tt.Advance(35 * time.Millisecond)
+			tt.Frame()
+		}
+		if !tt.FramePending() {
+			t.Fatalf("expected RTL maxed slider to keep animating while parked at max")
+		}
+	})
+}
+
+func captureTrackSample(tt *ui.Tester, bounds ui.Rect) []uint8 {
+	img := tt.Image()
+	if img == nil {
+		return nil
+	}
+	var out []uint8
+	x0 := int(bounds.X) + 6
+	x1 := int(bounds.X+bounds.W) - 18
+	y0 := int(bounds.Y) + 8
+	y1 := int(bounds.Y+bounds.H) - 8
+	for y := y0; y < y1; y += 2 {
+		for x := x0; x < x1; x += 4 {
+			p := img.RGBAAt(x, y)
+			out = append(out, p.R, p.G, p.B)
+		}
+	}
+	return out
 }
 
 func TestBasicAndCodexReasoningSlidersShareExactHeightContract(t *testing.T) {

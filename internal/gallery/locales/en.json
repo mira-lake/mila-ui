@@ -3608,7 +3608,7 @@
   "metadataUsage": "Example and usage",
   "modelSelectorBasicContract": "Every reasoning bar must follow the shared vertical geometry contract exported in ui/slider (ReasoningBarTrackHeight = 24 DIP visual track, ReasoningBarControlHeight = 36 DIP interactive hit box, ReasoningBarGap = 6 DIP gap, ReasoningBarLabelHeight = 18 DIP stop/readout row, ReasoningBarTotalHeight = 60 DIP total), paired with a fixed 24 DIP header row and 60 DIP auto-reasoning fallback card inside ExecutionPanel. Any future model-family bar or custom RenderLevel must match these dimensions so switching models never causes a vertical jump. slider.BasicReasoningSlider provides the neutral default fallback when no custom RenderLevel is set, while the Codex capsule stays opt-in via model-level RenderLevel.",
   "modelSelectorBasicContractTitle": "Unified height contract & universal fallback",
-  "modelSelectorBasicDesc": "Neutral discrete reasoning bar with rounded track, inset tonal fill, dot ticks, and vertical pill handle; switches cleanly to compact readout under narrow widths or long labels.",
+  "modelSelectorBasicDesc": "Neutral discrete reasoning bar with rounded track, flush tonal fill, dot ticks, vertical pill handle, and a maxed-out monochrome accelerating pixel-field surge; switches cleanly to compact readout under narrow widths or long labels.",
   "modelSelectorBasicFeedback": "Current stop: {effort} · {count} stops.",
   "modelSelectorBasicMatrixDense": "Dense 7 stops",
   "modelSelectorBasicMatrixDesc": "Compare standard 4 stops, narrow width (220 DIP), long labels, and dense 7-stop readouts side by side.",
