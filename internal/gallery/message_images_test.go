@@ -13,15 +13,11 @@ import (
 )
 
 func TestMessageImagesRoutes(t *testing.T) {
-	for _, locator := range []string{
-		"SpeechBubble-04", "SpeechBubble-05", "SpeechBubble-06", "SpeechBubble-07",
-		"message-images-single", "message-images-compact", "message-images-collected", "message-attachments-mixed",
-		"632", "633", "634", "711",
-	} {
+	for _, locator := range []string{"SpeechBubble-04", "message-images-single", "632"} {
 		s := New()
 		s.RestoreBrowserLocation("#components/" + locator)
 		if s.Page != 632 || s.BrowserLocation() != "#components/SpeechBubble-04" {
-			t.Fatalf("retired locator did not reach unified attachments: %s %s", locator, s.BrowserLocation())
+			t.Fatalf("locator did not reach attachment messages: %s %s", locator, s.BrowserLocation())
 		}
 		s.Close()
 	}

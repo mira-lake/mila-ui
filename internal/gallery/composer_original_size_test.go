@@ -15,7 +15,7 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/Composer-03")
+			s.RestoreBrowserLocation("#components/Composer-04")
 			tt := ui.NewTester(s.View, w, h)
 			tt.SetLocale("en")
 			tt.Frame()
@@ -53,7 +53,7 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			if !tt.HasText(fmt.Sprintf("%d × %d DIP", w, h)) || tt.HasText("View all 8") {
 				t.Fatal("preview should show the window dimensions in place of the detail")
 			}
-			if location := s.BrowserLocation(); location != "#components/Composer-03" {
+			if location := s.BrowserLocation(); location != "#components/Composer-04" {
 				t.Fatalf("preview changed canonical route: %s", location)
 			}
 			if !tt.Focused("Back to details") || d.Composer.Text != "Keep this draft" {
@@ -112,7 +112,7 @@ func TestComposerOriginalSizeEscape(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Composer-03")
+	s.RestoreBrowserLocation("#components/Composer-04")
 	tt := ui.NewTester(s.View, 390, 844)
 	tt.SetLocale("en")
 	tt.Frame()

@@ -91,7 +91,7 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		s := New()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/spoiler-account")
+		s.RestoreBrowserLocation("#components/spoiler-veil")
 		tt := ui.NewTester(s.View, width, 1000)
 		shot(t, tt, fmt.Sprintf("spoiler-account-detail-%d", width))
 		if s.Page != 414 || s.Spoilers.Details[1].Value.Revealed || s.Spoilers.Previews[1].Value.Revealed {
@@ -116,15 +116,15 @@ func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
 	if forms != 3 {
 		t.Fatalf("expected three visual treatments, got %d", forms)
 	}
-	entry, ok := catalogLocator("spoiler-account")
+	entry, ok := catalogLocator("spoiler-veil")
 	if !ok || entry.Code != "Spoiler-02" || entry.ID != "spoiler-veil" {
-		t.Fatalf("old account link did not resolve to the frosted form: %+v", entry)
+		t.Fatalf("frosted form did not resolve by slug: %+v", entry)
 	}
 	s := New()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/spoiler-account")
+	s.RestoreBrowserLocation("#components/spoiler-veil")
 	if s.Page != 414 {
-		t.Fatalf("old account route opened page %d", s.Page)
+		t.Fatalf("frosted form slug opened page %d", s.Page)
 	}
 	s.Close()
 }
@@ -170,8 +170,8 @@ func TestSpoilerGalleryRouteVisibilityIsolation(t *testing.T) {
 			t.Fatalf("returning to detail lost disclosure for %q", field)
 		}
 	}
-	navigate("#components/spoiler-account")
+	navigate("#components/spoiler-veil")
 	if s.BrowserLocation() != "#components/Spoiler-02" {
-		t.Fatal("legacy detail route failed to preserve canonical identity")
+		t.Fatal("detail slug failed to preserve canonical identity")
 	}
 }

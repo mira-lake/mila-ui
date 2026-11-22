@@ -14,8 +14,9 @@ import (
 )
 
 func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
+	codes := []string{"Descriptions-01", "Descriptions-02", "Descriptions-03", "Descriptions-05", "Descriptions-06", "Descriptions-07"}
 	for i, id := range descriptionsIDs {
-		e, ok := LookupCatalogCode(fmt.Sprintf("Descriptions-%02d", i+1))
+		e, ok := LookupCatalogCode(codes[i])
 		if !ok || e.ID != id || navigationGroup(e) != "基础控件" {
 			t.Fatal("missing discoverable descriptions form")
 		}
@@ -34,7 +35,7 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 					c.SetTheme(theme.Theme(dark))
 					ui.Column(c).Fill().Padding(16).Children(func() { renderDescriptions(c, i) })
 				}, width, 760)
-				saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-%02d-%d-dark-%v", i+1, width, dark))
+				saveDescriptionsEvidence(t, tt, fmt.Sprintf("%s-%d-dark-%v", codes[i], width, dark))
 			}
 		}
 	}
@@ -51,7 +52,7 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 		}
 	}
 	saveDescriptionsEvidence(t, tt, "module-descriptions")
-	s.RestoreBrowserLocation("#components/Descriptions-06")
+	s.RestoreBrowserLocation("#components/Descriptions-07")
 	tt.Frame()
 	if !tt.HasText("复制代码") || !tt.HasText(descCopy("zh-Hans", "ContractTitle")) {
 		t.Fatal("detail lost matched usage")
@@ -65,7 +66,7 @@ func TestWorkingDescriptionsDetailEvidence(t *testing.T) {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
 			s.WorkingBars.Forms[4].Live = false
-			s.RestoreBrowserLocation("#components/Working-02")
+			s.RestoreBrowserLocation("#components/Working-03")
 			tt := ui.NewTester(s.View, width, 1000)
 			mustClick(t, tt, "详情")
 			if !tt.HasText("24,800 Token") || !tt.HasText("0 Token") || !tt.HasText("85.7 %") || !tt.HasText("1m 24s") || !tt.HasText("本轮身份") || !tt.HasText("Token 构成") {

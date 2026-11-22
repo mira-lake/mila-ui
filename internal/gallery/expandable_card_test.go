@@ -127,7 +127,7 @@ func TestExpandableCardLayoutsAndEvidence(t *testing.T) {
 }
 
 func TestExpandableCardIdleAndHidden(t *testing.T) {
-	for _, route := range []string{"ExpandableCard-01", "ExpandableCard-02", "ExpandableCard-03", "ExpandableCard-04", "ExpandableCard-05", "ExpandableCard-06", "ExpandableCard-07", "ExpandableCard-08", "module/expandable-card"} {
+	for _, route := range []string{"ExpandableCard-01", "ExpandableCard-02", "ExpandableCard-03", "ExpandableCard-04", "ExpandableCard-05", "ExpandableCard-06", "ExpandableCard-07", "ExpandableCard-08", "module/collapsible-panels"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + route)
@@ -136,7 +136,7 @@ func TestExpandableCardIdleAndHidden(t *testing.T) {
 		tt.Advance(time.Second)
 		before := builds
 		tt.Advance(time.Second)
-		hasRunningSpinner := route == "ExpandableCard-03" || route == "module/expandable-card"
+		hasRunningSpinner := route == "ExpandableCard-03" || route == "module/collapsible-panels"
 		if builds != before || (!hasRunningSpinner && tt.FramePending()) {
 			t.Fatalf("idle %s did not settle: builds %d->%d pending=%v", route, before, builds, tt.FramePending())
 		}

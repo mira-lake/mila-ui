@@ -24,7 +24,7 @@ func TestHoverCardCatalogIdentitiesAndRoutes(t *testing.T) {
 	}
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != hoverCardIDs[i] || entry.Index != hoverCardBasePage+i || entry.EnglishName != names[i] || entry.NavigationModule != "弹层" {
+		if !ok || entry.ID != hoverCardIDs[i] || entry.Index != hoverCardBasePage+i || entry.EnglishName != names[i] || entry.NavigationModule != "悬浮卡片" {
 			t.Fatalf("unexpected catalog registration for %s: ok=%v entry=%+v", code, ok, entry)
 		}
 		s := New()
@@ -39,9 +39,9 @@ func TestHoverCardCatalogIdentitiesAndRoutes(t *testing.T) {
 
 	s := New()
 	defer s.Close()
-	s.RestoreBrowserLocation("#components/module/overlay")
+	s.RestoreBrowserLocation("#components/module/hover-card")
 	if s.Mode != "module" {
-		t.Fatalf("expected module mode for #components/module/overlay, got %q", s.Mode)
+		t.Fatalf("expected module mode for #components/module/hover-card, got %q", s.Mode)
 	}
 }
 

@@ -13,7 +13,7 @@ import (
 )
 
 func TestCompactBorderedDescriptionsForm(t *testing.T) {
-	entry, ok := LookupCatalogCode("Descriptions-09")
+	entry, ok := LookupCatalogCode("Descriptions-04")
 	if !ok || entry.ID != compactDescriptionsID || entry.Index != 544 {
 		t.Fatal("compact bordered form has no stable locator")
 	}
@@ -45,7 +45,7 @@ func TestCompactBorderedDescriptionsForm(t *testing.T) {
 				if compact.Bounds.H >= base.Bounds.H*.8 || compact.Bounds.X+compact.Bounds.W > float32(width-11) {
 					t.Fatalf("compact form did not reduce footprint within the container: %v / %v", compact.Bounds, base.Bounds)
 				}
-				saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-09-%s-%d-dark-%v", language, width, dark))
+				saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-04-%s-%d-dark-%v", language, width, dark))
 				for _, long := range []bool{false, true} {
 					d.LongText = long
 					code := compactDescriptionsSource(&d, language)
@@ -65,7 +65,7 @@ func TestCompactBorderedDescriptionsSettings(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		s := New()
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/Descriptions-09")
+		s.RestoreBrowserLocation("#components/Descriptions-04")
 		tt := ui.NewTester(s.View, width, 1000)
 		mustClick(t, tt, metadataText("zh-Hans", "Narrow"))
 		mustClick(t, tt, metadataText("zh-Hans", "LongText"))
@@ -76,7 +76,7 @@ func TestCompactBorderedDescriptionsSettings(t *testing.T) {
 		if !tt.HasText(galleryText("zh-Hans", "compactBorderedDescriptionsLongValue")) || !strings.Contains(compactDescriptionsSource(d, "zh-Hans"), "MaxWidth(280)") {
 			t.Fatal("long text or matched usage did not follow settings")
 		}
-		saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-09-long-page-%d", width))
+		saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-04-long-page-%d", width))
 		s.Close()
 	}
 }

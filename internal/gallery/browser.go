@@ -920,11 +920,11 @@ func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, card
 // Everything else keeps the full preview viewport, including captured consumers.
 func catalogPreviewHeight(e CatalogEntry) float32 {
 	if e.ID == composerAttachmentsID {
-		// Composer-03 previews attachment chips inside the bottom toolbar.
+		// Composer-04 previews attachment chips inside the bottom toolbar.
 		return 248
 	}
 	if e.ID == composerToolbarID {
-		// Composer-04 previews the compact execution picker and pinned actions.
+		// Composer-05 previews the compact execution picker and pinned actions.
 		return 236
 	}
 	if e.ID == modelSelectorSessionID || e.ID == modelSelectorCodexID {
@@ -1267,7 +1267,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Gauge()
 	case "上下文窗口":
 		return icons.CircleDot()
-	case "C1区", "信息面板", "可折叠面板":
+	case "会话信息面板", "信息面板", "可折叠面板":
 		return icons.PanelsTopLeft()
 	case "用量条":
 		return icons.ChartNoAxesCombined()
@@ -1387,7 +1387,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Search()
 	case "命令面板":
 		return icons.Command()
-	case "抽屉", "对话框", "弹层":
+	case "抽屉", "对话框", "悬浮卡片":
 		return icons.Layers()
 	case "图片查看器":
 		return icons.Image()
@@ -1423,9 +1423,9 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ListChecks()
 	case "设置开关":
 		return icons.ToggleRight()
-	case "表单与设置":
+	case "快捷键设置":
 		return icons.SlidersVertical()
-	case "A2区", "项目与会话导航":
+	case "会话动作菜单", "项目与会话导航":
 		return icons.Folder()
 	case "工作状态条":
 		return icons.Activity()
@@ -1453,7 +1453,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Cpu()
 	case "上下文与用量":
 		return icons.Gauge()
-	case "工作台外壳", "布局默认":
+	case "工作台外壳", "默认工作台布局":
 		return icons.AppWindow()
 	case "工作台":
 		return icons.PanelsLeftBottom()

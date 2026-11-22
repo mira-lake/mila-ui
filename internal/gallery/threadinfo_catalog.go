@@ -49,7 +49,7 @@ func (s *State) threadInfoSections() []documentSection {
 		{ID: "composition", Title: threadInfoText(s.locale, "Controls"), Body: func(c *ui.Context, _ float32) {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 				for _, item := range []struct{ Code, Key string }{
-					{"Descriptions-07", "UseMetadata"}, {"Select-10", "UsePicker"}, {"ExpandableCard-07", "UseSections"},
+					{"Descriptions-08", "UseMetadata"}, {"Select-10", "UsePicker"}, {"ExpandableCard-07", "UseSections"},
 					{"List-01", "UseList"}, {"FileTree-08", "UseFileTree"}, {"Timeline-01", "UseTimeline"}, {"DiffStats-02", "UseStats"}, {"RelativeTime-01", "UseTime"}, {"SessionStatus-01", "UseCollaboration"},
 				} {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -68,7 +68,7 @@ func (s *State) threadInfoSections() []documentSection {
 
 func threadInfoCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: threadInfoPage, ID: "thread-info", Name: threadInfoText("zh-Hans", "Title"), ShortName: threadInfoText("zh-Hans", "Title"),
-		Purpose: threadInfoText("zh-Hans", "Purpose"), NavigationGroup: "editor组件", NavigationModule: "C1区", Category: "布局与容器",
+		Purpose: threadInfoText("zh-Hans", "Purpose"), NavigationGroup: "工作台与场景", NavigationModule: "会话信息面板", Category: "布局与容器",
 		Doc: "thread-info", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.threadInfoSections() },
 		render:   func(s *State, c *ui.Context, _ demoSize) { renderThreadInfo(c, s.threadInfoModel(), 960) },

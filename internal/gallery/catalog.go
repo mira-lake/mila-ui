@@ -11,7 +11,7 @@ import (
 )
 
 // CatalogEntry registers one discoverable form, its fixed English name, stable
-// component code, original slug and retained numeric alias.
+// component code, entry slug and numeric page index.
 type CatalogEntry struct {
 	ID                                      string
 	Code, EnglishName                       string
@@ -41,7 +41,7 @@ type demoSize struct {
 
 const pendingGroup = "待整理"
 
-var browserGroups = []string{"视觉标准", "基础控件", "专业组件", "场景组合", "AI 组件", "editor组件", pendingGroup}
+var browserGroups = []string{"视觉标准", "基础控件", "专业组件", "工作台与场景", "AI 组件", pendingGroup}
 
 var navigationModules = organizedNavigationModules()
 
@@ -69,34 +69,8 @@ func catalogEntry(page int) CatalogEntry {
 	panic(fmt.Sprintf("unregistered gallery page %d", page))
 }
 
-// Retired locators point to the surviving form for both routing and search.
-var catalogPageAliases = map[int]int{
-	223: 222, // Retired static-fluid form.
-	228: 229, // Read-only context window.
-	377: 230, // Context gauge.
-	633: 632, // Attachment count is content within the unified form.
-	634: 632,
-	711: 632,
-}
-
-var catalogIDAliases = map[string]string{
-	"context-window-details":    contextWindowID,
-	"context-gauge":             contextPercentID,
-	"message-images-compact":    messageAttachmentsID,
-	"message-images-collected":  messageAttachmentsID,
-	"message-attachments-mixed": messageAttachmentsID,
-	"message-search":            "message-chapter-rail",
-	"message-chapter-directory": "message-chapter-rail",
-	"mila-code-03":              "shell-layout",
-	"working-orb-static":        "working-orb",
-	"spoiler-account":           "spoiler-veil",
-}
-
-// LookupCatalogPage resolves retained numeric locators, including retired aliases.
+// LookupCatalogPage resolves a registered numeric page index.
 func LookupCatalogPage(page int) (CatalogEntry, bool) {
-	if canonical, ok := catalogPageAliases[page]; ok {
-		page = canonical
-	}
 	prepareCatalogNavigation()
 	entry, ok := catalogSearch.byPage[page]
 	return entry, ok
@@ -104,9 +78,6 @@ func LookupCatalogPage(page int) (CatalogEntry, bool) {
 
 // LookupCatalogID resolves stable component identity without depending on row order.
 func LookupCatalogID(id string) (CatalogEntry, bool) {
-	if canonical, ok := catalogIDAliases[id]; ok {
-		id = canonical
-	}
 	for _, e := range catalogEntries {
 		if e.ID == id {
 			return e, true
@@ -125,7 +96,6 @@ func legacyPageNames() []string {
 	for _, e := range entries {
 		names[e.Index] = e.Name
 	}
-	names[223] = names[222]
 	return names
 }
 func browserGroup(page int) string      { return navigationGroup(catalogEntry(page)) }
@@ -213,7 +183,6 @@ var catalogSearch struct {
 }
 
 var searchCategoryAliases = map[string]string{
-	"通用组合": "场景组合",
 	"AI组件": "AI 组件",
 	"基础":   "基础与动作",
 	"交互":   "输入与选择",
@@ -266,7 +235,7 @@ var catalogFullText = sync.OnceValue(func() map[string]catalogSearchFields {
 		f := catalogSearchFields{
 			identity:    strings.ToLower(fmt.Sprintf("%s %s %d", e.Code, e.ID, e.Index)),
 			names:       []string{strings.ToLower(e.Name), strings.ToLower(e.EnglishName)},
-			module:      strings.ToLower(e.Category + " " + navigationGroup(e) + " " + e.NavigationModule + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule] + " " + retainedNavigationNames[e.NavigationModule] + " " + retainedNavigationNames[navigationGroup(e)] + " " + retainedFormNames[e.Code]),
+			module:      strings.ToLower(e.Category + " " + navigationGroup(e) + " " + e.NavigationModule + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]),
 			description: strings.ToLower(e.Purpose + " " + e.Doc),
 		}
 		for _, language := range galleryCatalog.Languages() {
@@ -274,28 +243,8 @@ var catalogFullText = sync.OnceValue(func() map[string]catalogSearchFields {
 			f.module += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule))
 			f.description += " " + strings.ToLower(catalogText(language, e, "purpose"))
 		}
-		for alias, target := range catalogModuleAliases {
-			if target == browserModuleKey(navigationGroup(e), e.NavigationModule) {
-				f.module += " " + strings.ToLower(alias)
-			}
-		}
 		if navigationGroup(e) == "AI 组件" {
 			f.module += " ai组件"
-		}
-		for alias, code := range catalogCodeAliases {
-			if code == e.Code {
-				f.identity += " " + alias
-			}
-		}
-		for alias, id := range catalogIDAliases {
-			if id == e.ID {
-				f.identity += " " + alias
-			}
-		}
-		for alias, page := range catalogPageAliases {
-			if page == e.Index {
-				f.identity += fmt.Sprintf(" %d", alias)
-			}
 		}
 		f.locators = strings.Fields(f.identity)
 		fields[e.ID] = f
@@ -473,9 +422,6 @@ func browserModuleSlug(modKey string) string {
 func lookupBrowserModule(value string) (string, bool) {
 	prepareCatalogNavigation()
 	value = strings.TrimSpace(value)
-	if target, ok := catalogModuleAliases[strings.ToLower(value)]; ok {
-		value = target
-	}
 	if value == "" {
 		return "", false
 	}
@@ -485,15 +431,9 @@ func lookupBrowserModule(value string) (string, bool) {
 	if len(catalogSearch.byModule[value]) > 0 {
 		return value, true
 	}
-	for _, group := range browserGroups {
-		for _, module := range navigationModules[group] {
-			modKey := browserModuleKey(group, module)
-			if len(catalogSearch.byModule[modKey]) == 0 {
-				continue
-			}
-			if strings.EqualFold(module, value) || strings.EqualFold(navigationEnglishNames[module], value) {
-				return modKey, true
-			}
+	for _, module := range catalogModules {
+		if strings.EqualFold(module.name, value) || strings.EqualFold(navigationEnglishNames[module.name], value) {
+			return browserModuleKey(module.group, module.name), true
 		}
 	}
 	return "", false

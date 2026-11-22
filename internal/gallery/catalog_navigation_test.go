@@ -10,7 +10,7 @@ import (
 )
 
 func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
-	if !slices.Equal(browserGroups, []string{"视觉标准", "基础控件", "专业组件", "场景组合", "AI 组件", "editor组件", "待整理"}) {
+	if !slices.Equal(browserGroups, []string{"视觉标准", "基础控件", "专业组件", "工作台与场景", "AI 组件", "待整理"}) {
 		t.Fatal("navigation order differs from the adopted taxonomy")
 	}
 	seen := map[string]bool{}
@@ -108,14 +108,19 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 
 func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 	for _, item := range []struct {
-		code, group, module, oldModule string
+		code, group, module, moduleSlug string
 	}{
-		{"ProjectNavigation-01", "AI 组件", "项目与会话导航", "场景组合/项目与会话导航"},
-		{"Working-01", "AI 组件", "工作状态", "working-bar"},
-		{"AIInlineEdit-01", "AI 组件", "AI 行内编辑", "专业组件/AI 行内编辑"},
-		{"ShellLayout-01", "editor组件", "布局默认", "workbench-shell"},
-		{"ThreadInfo-01", "editor组件", "C1区", "c1-area"},
-		{"SessionMenu-01", "editor组件", "A2区", "a2-area"},
+		{"ProjectNavigation-01", "AI 组件", "项目与会话导航", "projects-sessions"},
+		{"Working-02", "AI 组件", "工作状态", "working-state"},
+		{"AIInlineEdit-01", "AI 组件", "AI 行内编辑", "ai-inline-edit"},
+		{"ShellLayout-01", "工作台与场景", "默认工作台布局", "workbench-layout"},
+		{"ThreadInfo-01", "工作台与场景", "会话信息面板", "session-info-panel"},
+		{"SessionMenu-01", "工作台与场景", "会话动作菜单", "session-action-menu"},
+		{"AppearanceCards-01", "工作台与场景", "外观设置", "appearance-settings"},
+		{"SettingSwitch-01", "工作台与场景", "设置开关", "setting-switch"},
+		{"Keybindings-01", "工作台与场景", "快捷键设置", "keybindings-settings"},
+		{"ReversibleAction-01", "工作台与场景", "可撤销操作", "reversible-actions"},
+		{"HoverCard-01", "基础控件", "悬浮卡片", "hover-card"},
 		{"ActionMenu-01", "基础控件", "菜单", "menu"},
 		{"ActionMenu-02", "基础控件", "菜单", "menu"},
 	} {
@@ -132,10 +137,10 @@ func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 					t.Fatalf("form locator %q lost its stable identity", locator)
 				}
 			}
-			s.RestoreBrowserLocation("#components/module/" + item.oldModule)
+			s.RestoreBrowserLocation("#components/module/" + item.moduleSlug)
 			wantModule := browserModuleKey(item.group, item.module)
-			if s.Mode != "module" || s.Browser.Module != wantModule || !*s.browserGroupOpen(item.group) || !*s.browserModuleOpen(item.group, item.module) {
-				t.Fatalf("module link %q did not open its new home", item.oldModule)
+			if s.Mode != "module" || s.Browser.Module != wantModule || s.BrowserLocation() != "#components/module/"+item.moduleSlug || !*s.browserGroupOpen(item.group) || !*s.browserModuleOpen(item.group, item.module) {
+				t.Fatalf("module link %q did not open its canonical module", item.moduleSlug)
 			}
 		})
 	}

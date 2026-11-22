@@ -1217,7 +1217,7 @@ func (d *toolCallStoryDemo) renderPlanRow(c *ui.Context, script *narrativeScript
 	storyRowEnterTransition(c, node, d.elapsed-e.At < 180 && d.playing)
 }
 
-// The compaction card shares Button-20's folding pixel field with the
+// The compaction card shares Button-18's folding pixel field with the
 // context-window action and replays its recorded interval locally.
 func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, cardStyle card.ToolCallStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	e := &script.events[idx]

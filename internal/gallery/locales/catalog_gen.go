@@ -29080,12 +29080,12 @@ func (msgs Messages) ModuleViewAll(count int) string {
 	return Catalog.Format(msgs.locale, "moduleViewAll", map[string]any{"count": count})
 }
 
-// NavA2Area returns a localized message.
-func NavA2Area() string { return In(i18n.Locale()).NavA2Area() }
+// NavSessionActionMenu returns a localized message.
+func NavSessionActionMenu() string { return In(i18n.Locale()).NavSessionActionMenu() }
 
-// NavA2Area returns a localized message.
-func (msgs Messages) NavA2Area() string {
-	return Catalog.Format(msgs.locale, "navA2Area", nil)
+// NavSessionActionMenu returns a localized message.
+func (msgs Messages) NavSessionActionMenu() string {
+	return Catalog.Format(msgs.locale, "navSessionActionMenu", nil)
 }
 
 // NavAIComponents returns a localized message.
@@ -29160,12 +29160,12 @@ func (msgs Messages) NavButtons() string {
 	return Catalog.Format(msgs.locale, "navButtons", nil)
 }
 
-// NavC1Area returns a localized message.
-func NavC1Area() string { return In(i18n.Locale()).NavC1Area() }
+// NavSessionInfoPanel returns a localized message.
+func NavSessionInfoPanel() string { return In(i18n.Locale()).NavSessionInfoPanel() }
 
-// NavC1Area returns a localized message.
-func (msgs Messages) NavC1Area() string {
-	return Catalog.Format(msgs.locale, "navC1Area", nil)
+// NavSessionInfoPanel returns a localized message.
+func (msgs Messages) NavSessionInfoPanel() string {
+	return Catalog.Format(msgs.locale, "navSessionInfoPanel", nil)
 }
 
 // NavCalendar returns a localized message.
@@ -29272,12 +29272,12 @@ func (msgs Messages) NavComposer() string {
 	return Catalog.Format(msgs.locale, "navComposer", nil)
 }
 
-// NavCompositions returns a localized message.
-func NavCompositions() string { return In(i18n.Locale()).NavCompositions() }
+// NavWorkbenchScenarios returns a localized message.
+func NavWorkbenchScenarios() string { return In(i18n.Locale()).NavWorkbenchScenarios() }
 
-// NavCompositions returns a localized message.
-func (msgs Messages) NavCompositions() string {
-	return Catalog.Format(msgs.locale, "navCompositions", nil)
+// NavWorkbenchScenarios returns a localized message.
+func (msgs Messages) NavWorkbenchScenarios() string {
+	return Catalog.Format(msgs.locale, "navWorkbenchScenarios", nil)
 }
 
 // NavContents returns a localized message.
@@ -29328,12 +29328,12 @@ func (msgs Messages) NavDates() string {
 	return Catalog.Format(msgs.locale, "navDates", nil)
 }
 
-// NavDefaultLayout returns a localized message.
-func NavDefaultLayout() string { return In(i18n.Locale()).NavDefaultLayout() }
+// NavWorkbenchLayout returns a localized message.
+func NavWorkbenchLayout() string { return In(i18n.Locale()).NavWorkbenchLayout() }
 
-// NavDefaultLayout returns a localized message.
-func (msgs Messages) NavDefaultLayout() string {
-	return Catalog.Format(msgs.locale, "navDefaultLayout", nil)
+// NavWorkbenchLayout returns a localized message.
+func (msgs Messages) NavWorkbenchLayout() string {
+	return Catalog.Format(msgs.locale, "navWorkbenchLayout", nil)
 }
 
 // NavDemoAccount returns a localized message.
@@ -29880,12 +29880,12 @@ func (msgs Messages) NavFloatingPanel() string {
 	return Catalog.Format(msgs.locale, "navFloatingPanel", nil)
 }
 
-// NavForms returns a localized message.
-func NavForms() string { return In(i18n.Locale()).NavForms() }
+// NavKeybindingsSettings returns a localized message.
+func NavKeybindingsSettings() string { return In(i18n.Locale()).NavKeybindingsSettings() }
 
-// NavForms returns a localized message.
-func (msgs Messages) NavForms() string {
-	return Catalog.Format(msgs.locale, "navForms", nil)
+// NavKeybindingsSettings returns a localized message.
+func (msgs Messages) NavKeybindingsSettings() string {
+	return Catalog.Format(msgs.locale, "navKeybindingsSettings", nil)
 }
 
 // NavFoundation returns a localized message.
@@ -29990,14 +29990,6 @@ func NavMessages() string { return In(i18n.Locale()).NavMessages() }
 // NavMessages returns a localized message.
 func (msgs Messages) NavMessages() string {
 	return Catalog.Format(msgs.locale, "navMessages", nil)
-}
-
-// NavMilacodeComponents returns a localized message.
-func NavMilacodeComponents() string { return In(i18n.Locale()).NavMilacodeComponents() }
-
-// NavMilacodeComponents returns a localized message.
-func (msgs Messages) NavMilacodeComponents() string {
-	return Catalog.Format(msgs.locale, "navMilacodeComponents", nil)
 }
 
 // NavNavigation returns a localized message.
@@ -30144,12 +30136,12 @@ func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
 
-// NavOverlays returns a localized message.
-func NavOverlays() string { return In(i18n.Locale()).NavOverlays() }
+// NavHoverCard returns a localized message.
+func NavHoverCard() string { return In(i18n.Locale()).NavHoverCard() }
 
-// NavOverlays returns a localized message.
-func (msgs Messages) NavOverlays() string {
-	return Catalog.Format(msgs.locale, "navOverlays", nil)
+// NavHoverCard returns a localized message.
+func (msgs Messages) NavHoverCard() string {
+	return Catalog.Format(msgs.locale, "navHoverCard", nil)
 }
 
 // NavPageTransition returns a localized message.
@@ -34278,12 +34270,12 @@ func (msgs Messages) RelatedActivityIndicator() string {
 	return Catalog.Format(msgs.locale, "relatedActivityIndicator", nil)
 }
 
-// RelatedButton returns a localized message.
-func RelatedButton() string { return In(i18n.Locale()).RelatedButton() }
+// RelatedReversibleAction returns a localized message.
+func RelatedReversibleAction() string { return In(i18n.Locale()).RelatedReversibleAction() }
 
-// RelatedButton returns a localized message.
-func (msgs Messages) RelatedButton() string {
-	return Catalog.Format(msgs.locale, "relatedButton", nil)
+// RelatedReversibleAction returns a localized message.
+func (msgs Messages) RelatedReversibleAction() string {
+	return Catalog.Format(msgs.locale, "relatedReversibleAction", nil)
 }
 
 // RelatedSelectionToolbar returns a localized message.

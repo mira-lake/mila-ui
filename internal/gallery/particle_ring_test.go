@@ -14,7 +14,7 @@ func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
 		code, label string
 		index       int
 		drift       bool
-	}{{"ActivityIndicator-02", "Resting", 12, true}, {"Working-10", "Waiting", 11, false}} {
+	}{{"ActivityIndicator-02", "Resting", 12, true}, {"Working-11", "Waiting", 11, false}} {
 		t.Run(sample.code, func(t *testing.T) {
 			s := New()
 			defer s.Close()
@@ -52,7 +52,7 @@ func TestParticleRingWorking10SettlesAfterEndingAndStartsNewRound(t *testing.T) 
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-10")
+	s.RestoreBrowserLocation("#components/Working-11")
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
 	d := &s.WorkingBars.Forms[index]
@@ -75,7 +75,7 @@ func TestParticleRingWorking10SettlesAfterEndingAndStartsNewRound(t *testing.T) 
 		before, count := append([]byte(nil), tt.Image().Pix...), builds
 		tt.Advance(time.Second)
 		if tt.FramePending() || builds != count || d.Tick != 0 || !bytes.Equal(before, tt.Image().Pix) {
-			t.Fatalf("%s left the Working-10 form animating", label)
+			t.Fatalf("%s left the Working-11 form animating", label)
 		}
 		mustClick(t, tt, workCopy("zh-Hans", "Running"))
 		if d.fixture.Terminal || d.fixture.Ref == ref || d.Tick != 0 {

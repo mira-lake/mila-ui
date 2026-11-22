@@ -11,11 +11,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
-func TestWorkingTeachingOrderAndReusedSerial(t *testing.T) {
+func TestWorkingTeachingOrderAndLocators(t *testing.T) {
 	prepareCatalogNavigation()
 	all := catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")]
-	if len(all) != 11 || all[0].Code != "WorkingState-01" || all[0].ID != workingStateID {
-		t.Fatalf("working module did not start with WorkingState-01: len=%d first=%v", len(all), all)
+	if len(all) != 11 || all[0].Code != "Working-01" || all[0].ID != workingStateID {
+		t.Fatalf("working module did not start with Working-01: len=%d first=%v", len(all), all)
 	}
 	entries := all[1:]
 	want := []string{"working-lifecycle", "working-readings", "working-codex", "working-kimi", "working-claude", "working-gemini", "working-raster", "working-orb", "working-particles", "working-particle-ring"}
@@ -24,7 +24,7 @@ func TestWorkingTeachingOrderAndReusedSerial(t *testing.T) {
 	}
 	for i, id := range want {
 		e := entries[i]
-		if e.ID != id || e.Code != fmt.Sprintf("Working-%02d", i+1) {
+		if e.ID != id || e.Code != fmt.Sprintf("Working-%02d", i+2) {
 			t.Fatalf("position %d: %s / %s", i, e.Code, e.ID)
 		}
 		for _, locator := range []string{e.Code, id, fmt.Sprint(e.Index)} {
@@ -70,7 +70,7 @@ func TestWorkingCompositionControlsKeepIndependentFacts(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-01")
+	s.RestoreBrowserLocation("#components/Working-02")
 	tt := ui.NewTester(s.View, 1440, 1200)
 	d := &s.WorkingBars.Forms[5]
 	mustClick(t, tt, workCopy("zh-Hans", "Completed"))
@@ -128,19 +128,19 @@ func TestWorkingOrderedNativeSamples(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			for _, code := range []string{"Working-01", "Working-02", "Working-03", "Working-09", "ActivityIndicator-01"} {
+			for _, code := range []string{"Working-02", "Working-03", "Working-04", "Working-10", "ActivityIndicator-01"} {
 				s.RestoreBrowserLocation("#components/" + code)
 				tt := ui.NewTester(s.View, width, 1200)
 				tt.Advance(400 * time.Millisecond)
 				saveWorkingEvidence(t, tt, fmt.Sprintf("ordered-%s-%d-dark-%v", code, width, dark))
 			}
-			s.RestoreBrowserLocation("#components/module/working-bar")
+			s.RestoreBrowserLocation("#components/module/working-state")
 			tt := ui.NewTester(s.View, width, 1200)
 			got := []string{}
 			for _, e := range catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")] {
 				got = append(got, e.Code)
 			}
-			if len(got) != 11 || got[0] != "WorkingState-01" || !slices.IsSorted(got[1:]) {
+			if len(got) != 11 || got[0] != "Working-01" || !slices.IsSorted(got) {
 				t.Fatalf("module order drifted: %v", got)
 			}
 			saveWorkingEvidence(t, tt, fmt.Sprintf("ordered-module-%d-dark-%v", width, dark))

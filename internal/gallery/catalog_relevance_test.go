@@ -10,10 +10,10 @@ import (
 func TestCatalogRelevanceAndRestoration(t *testing.T) {
 	for _, tc := range []struct{ query, code string }{
 		{"DatePicker-01", "DatePicker-01"}, {"date-picker-basic", "DatePicker-01"},
-		{"词与字符级差异", "TextDiff-01"}, {"中英文词级差异", "TextDiff-01"},
-		{"内存块操作", "DiffViewer-07"}, {"宿主补全接点", "CodeEditor-13"},
+		{"词与字符级差异", "TextDiff-01"},
+		{"Custom Code Completions", "CodeEditor-08"},
 		{"Verification Code Input", "CodeInput-01"},
-		{"Word changes", "TextDiff-01"}, {"正文与原文", "MarkdownReader-10"}, {"分裂按钮", "Button-07"},
+		{"MarkdownReader-10", "MarkdownReader-10"}, {"Split Button", "Button-07"},
 	} {
 		matches := browserMatches(tc.query, "")
 		if len(matches) == 0 || matches[0].Code != tc.code {
@@ -97,7 +97,7 @@ func TestRankedCatalogActualProjection(t *testing.T) {
 }
 
 func TestRelatedControlNavigationUsesCanonicalTarget(t *testing.T) {
-	for _, pair := range [][2]string{{"Button-16", "Button-18"}, {"Button-17", "Button-18"}, {"Toolbar-01", "SelectionToolbar-01"}, {"SelectionToolbar-01", "Toolbar-01"}, {"StatusIndicator-01", "SessionStatus-01"}, {"ActivityIndicator-01", "Working-01"}, {"Working-01", "StatusIndicator-01"}} {
+	for _, pair := range [][2]string{{"Button-16", "ReversibleAction-01"}, {"Button-17", "ReversibleAction-01"}, {"Toolbar-01", "SelectionToolbar-01"}, {"SelectionToolbar-01", "Toolbar-01"}, {"StatusIndicator-01", "SessionStatus-01"}, {"ActivityIndicator-01", "Working-02"}, {"Working-02", "StatusIndicator-01"}} {
 		t.Run(pair[0], func(t *testing.T) {
 			s := New()
 			defer s.Close()

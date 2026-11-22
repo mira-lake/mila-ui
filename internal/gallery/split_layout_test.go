@@ -199,7 +199,7 @@ func TestLayoutGalleryRoutes(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	for _, code := range []string{"Resizable-01", "Resizable-02", "Resizable-03", "Resizable-04", "Resizable-05", "Resizable-06", "mila-code-03"} {
+	for _, code := range []string{"Resizable-01", "Resizable-02", "Resizable-03", "Resizable-04", "Resizable-05", "Resizable-06", "shell-layout"} {
 		s.RestoreBrowserLocation("#components/" + code)
 		tt := ui.NewTester(s.View, 1440, 900)
 		tt.Frame()
@@ -272,7 +272,7 @@ func TestLayoutEvidence(t *testing.T) {
 		for _, width := range []int{1400, 900, 390} {
 			d := newLayoutFamily().Code
 			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); renderCodeLayout(c, &d, float32(width)) }, width, 600)
-			save(tt, filepath.Join(dir, fmt.Sprintf("%s-mila-code-03-%d.png", mode, width)))
+			save(tt, filepath.Join(dir, fmt.Sprintf("%s-shell-layout-%d.png", mode, width)))
 			if width == 1400 && os.Getenv("MILA_LAYOUT_PREVIEWS") != "" {
 				save(tt, fmt.Sprintf("preview-assets/%s-270.png", mode))
 			}
@@ -280,7 +280,7 @@ func TestLayoutEvidence(t *testing.T) {
 		for _, width := range []int{1440, 390} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/mila-code-03")
+			s.RestoreBrowserLocation("#components/shell-layout")
 			tt := ui.NewTester(s.View, width, 900)
 			save(tt, filepath.Join(dir, fmt.Sprintf("%s-gallery-%d.png", mode, width)))
 			s.Close()

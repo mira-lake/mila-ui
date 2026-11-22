@@ -107,24 +107,24 @@ func TestMessageNavHidingLocatedHistoryReleasesReadingSource(t *testing.T) {
 	}
 }
 
-func TestMessageNavWithdrawnFormsResolveToIntegratedDirectory(t *testing.T) {
+func TestMessageNavDirectoryDirectLocators(t *testing.T) {
 	for _, entry := range Catalog() {
 		if entry.Code == "MessageNavigation-03" || entry.Code == "MessageNavigation-04" {
 			t.Fatal("withdrawn form remains active")
 		}
 	}
-	for _, locator := range []string{"MessageNavigation-03", "MessageNavigation-04", "message-search", "message-chapter-directory"} {
+	for _, locator := range []string{"MessageNavigation-02", "message-chapter-rail", "737"} {
 		entry, ok := catalogLocator(locator)
 		if !ok || entry.Code != "MessageNavigation-02" {
-			t.Fatalf("withdrawn locator %s resolved to %+v", locator, entry)
+			t.Fatalf("directory locator %s resolved to %+v", locator, entry)
 		}
 	}
 }
 
 func TestIntegratedNumericLocatorsKeepTheirOwners(t *testing.T) {
 	for page, code := range map[int]string{
-		711: "SpeechBubble-04", 720: "TaskCard-01", 721: "TaskCard-02",
-		722: "Divider-01", 723: "Divider-02", 735: "Button-19",
+		632: "SpeechBubble-04", 720: "TaskCard-01", 721: "TaskCard-02",
+		722: "Divider-01", 723: "Divider-02", 735: "SendButton-01",
 		736: "MessageNavigation-01", 737: "MessageNavigation-02",
 	} {
 		entry, ok := LookupCatalogPage(page)

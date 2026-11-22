@@ -12,7 +12,7 @@ import (
 
 func TestSendButtonCatalogRegistration(t *testing.T) {
 	entry, ok := LookupCatalogPage(735)
-	if !ok || entry.Code != "Button-19" || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "发送按钮" || entry.Doc != "docs/components/send-button.md" {
+	if !ok || entry.Code != "SendButton-01" || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "发送按钮" || entry.Doc != "docs/components/send-button.md" {
 		t.Fatalf("unexpected send button registration: %+v found=%v", entry, ok)
 	}
 	if got := browserModuleSlug("AI 组件/发送按钮"); got != "send-button" {
@@ -138,7 +138,7 @@ func TestSendButtonGalleryArcSleepsOffRoute(t *testing.T) {
 	before := builds
 	tt.Advance(time.Second)
 	if builds != before || tt.FramePending() {
-		t.Fatalf("visited Button-19 kept the catalog awake: builds %d -> %d", before, builds)
+		t.Fatalf("visited SendButton-01 kept the catalog awake: builds %d -> %d", before, builds)
 	}
 	s.RestoreBrowserLocation("#components/" + sendButtonID)
 	tt.Frame()
@@ -146,7 +146,7 @@ func TestSendButtonGalleryArcSleepsOffRoute(t *testing.T) {
 	assertPaintOnly()
 }
 
-// BenchmarkSendButtonGallery measures the full Button-19 software view,
+// BenchmarkSendButtonGallery measures the full SendButton-01 software view,
 // including its permanently submitting variant while the composer is idle.
 func BenchmarkSendButtonGallery(b *testing.B) {
 	for _, mode := range []string{"moving-variant", "reduced-motion-rebuild"} {

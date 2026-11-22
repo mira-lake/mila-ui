@@ -31,7 +31,7 @@ func TestCatalogIdentitiesAreUniqueAndResolvable(t *testing.T) {
 			}
 		}
 	}
-	for code, id := range map[string]string{"Button-01": "button", "MenuBar-01": "menubar-basic", "MenuBar-02": "menubar-submenu", "Switch-01": "switch", "DesignFoundation-01": "foundation", "Legacy-001": "foundation"} {
+	for code, id := range map[string]string{"Button-01": "button", "MenuBar-01": "menubar-basic", "MenuBar-02": "menubar-submenu", "Switch-01": "switch", "DesignFoundation-01": "foundation"} {
 		entry, ok := LookupCatalogCode(code)
 		if !ok || entry.ID != id {
 			t.Fatalf("stable assignment changed: %s", code)
@@ -99,10 +99,10 @@ func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
 
 func TestActionMenuReclassificationKeepsOriginalLocators(t *testing.T) {
 	for _, form := range []struct {
-		code, oldCode, slug, page, name string
+		code, slug, page, name string
 	}{
-		{"ActionMenu-01", "SessionMenu-02", "menu-session-context", "155", "行操作菜单"},
-		{"ActionMenu-02", "SessionMenu-03", "menu-session-hold", "202", "长按确认操作菜单"},
+		{"ActionMenu-01", "menu-session-context", "155", "行操作菜单"},
+		{"ActionMenu-02", "menu-session-hold", "202", "长按确认操作菜单"},
 	} {
 		t.Run(form.code, func(t *testing.T) {
 			entry, ok := LookupCatalogCode(form.code)
@@ -111,39 +111,34 @@ func TestActionMenuReclassificationKeepsOriginalLocators(t *testing.T) {
 			}
 			s := New()
 			defer s.Close()
-			for _, locator := range []string{form.code, strings.ToLower(form.oldCode), form.slug, form.page} {
+			for _, locator := range []string{form.code, strings.ToLower(form.code), form.slug, form.page} {
 				s.RestoreBrowserLocation("#components/" + locator)
 				if s.Mode != "" || s.Page != entry.Index || s.BrowserLocation() != "#components/"+form.code {
 					t.Fatalf("locator %s no longer opens the original form", locator)
-				}
-			}
-			for _, registered := range Catalog() {
-				if registered.Code == form.oldCode {
-					t.Fatalf("old code %s is still discoverable instead of being an alias", form.oldCode)
 				}
 			}
 		})
 	}
 }
 
-func TestDesignFoundationsCurrentNameAndOldRoutes(t *testing.T) {
+func TestDesignFoundationsCurrentNameAndRoutes(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/DesignFoundation-01")
 	tt := ui.NewTester(s.View, 1280, 900)
-	for _, locator := range []string{"DesignFoundation-01", "Legacy-001", "foundation", "0"} {
+	for _, locator := range []string{"DesignFoundation-01", "designfoundation-01", "foundation", "0"} {
 		s.RestoreBrowserLocation("#components/" + locator)
 		tt.Frame()
 		if s.Page != 0 || s.BrowserLocation() != "#components/DesignFoundation-01" || !tt.HasText("DesignFoundation-01") || tt.HasText("Legacy-001") || tt.HasText("FOUNDATION / 01") {
-			t.Fatalf("old locator %q leaked an obsolete display identity or changed its destination", locator)
+			t.Fatalf("locator %q changed the design foundations identity", locator)
 		}
 	}
-	for _, slug := range []string{"design-foundations", "theme-and-scales"} {
+	for _, slug := range []string{"design-foundations", "设计基础", "视觉标准/设计基础"} {
 		s.RestoreBrowserLocation("#components/module/" + slug)
 		tt.Frame()
 		if s.BrowserLocation() != "#components/module/design-foundations" || !tt.HasText(foundationCopy("zh-Hans", "TitleSample")) || tt.HasText("复制代码") || tt.HasText("Legacy-001") {
-			t.Fatal("module alias lost its current name or rendered the full usage body")
+			t.Fatal("module locator lost its current name or rendered the full usage body")
 		}
 	}
 }
@@ -182,7 +177,7 @@ func TestCatalogExactSearchSubmitAndLanguagePreserveOriginal(t *testing.T) {
 		s.RestoreBrowserLocation("#components/156")
 		tt.Frame()
 		if s.Page != 156 {
-			t.Fatal("numeric alias stopped working")
+			t.Fatal("numeric page route stopped working")
 		}
 		tt.SetLocale("zh-Hans")
 		s.RestoreBrowserLocation("#components/Input-01")
@@ -216,11 +211,9 @@ func TestCatalogDocumentationMatchesRegisteredCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	currentCount, legacyCount := 0, 0
+	currentCount := 0
 	for _, entry := range Catalog() {
-		if entry.Legacy {
-			legacyCount++
-		} else {
+		if !entry.Legacy {
 			currentCount++
 		}
 	}
@@ -270,33 +263,6 @@ func TestCatalogNavigationHasFixedNamesIconsAndSlugsForEveryDeclaredModule(t *te
 		if entry.sections == nil {
 			t.Fatalf("non-legacy entry %s (%s) must declare structured sections for Level-2 showcase and Level-3 usage", entry.Code, entry.ID)
 		}
-	}
-}
-
-func TestRetiredWorkingStaticFormAliasesAndCount(t *testing.T) {
-	for _, locator := range []string{"working-orb-static", "223"} {
-		entry, ok := catalogLocator(locator)
-		if !ok || entry.Code != "Working-08" || entry.Index != 222 {
-			t.Fatalf("retired locator %s lost its materials", locator)
-		}
-		s := New()
-		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/" + locator)
-		if s.Page != 222 {
-			t.Fatal("retired route did not canonicalize")
-		}
-		s.Close()
-	}
-	for _, entry := range Catalog() {
-		if entry.Index == 223 {
-			t.Fatal("retired static bar remains discoverable")
-		}
-	}
-	if PageCount() != len(Catalog()) || len(pageNames) <= 227 || catalogEntry(227).Code != "ActivityIndicator-02" {
-		t.Fatal("example count was confused with sparse numeric slots")
-	}
-	if len(browserMatches("", "场景组合")) == 0 {
-		t.Fatal("retirement lost its navigation group")
 	}
 }
 

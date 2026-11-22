@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -29,7 +30,7 @@ func TestCatalogOrderIndependentOfLocatorsAndPhysicalOrder(t *testing.T) {
 
 func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 	for _, item := range []struct{ code, badge string }{
-		{"Checkbox-04", "04"}, {"CheckboxGroup-01", "05"}, {"ActionMenu-01", "13"}, {"WorkingState-01", "01"}, {"Working-01", "02"},
+		{"Checkbox-04", "04"}, {"CheckboxGroup-01", "05"}, {"ActionMenu-01", "13"}, {"Working-01", "01"}, {"Working-02", "02"},
 	} {
 		e, ok := LookupCatalogCode(item.code)
 		if !ok || sidebarBadge(e) != item.badge {
@@ -42,60 +43,65 @@ func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 	}
 }
 
-func TestCatalogRetainsEveryModuleAliasAndLocalizedSearch(t *testing.T) {
-	for alias, target := range catalogModuleAliases {
-		actual, ok := lookupBrowserModule(alias)
-		if !ok || actual != target {
-			t.Fatalf("old module %s resolves to %s, want %s", alias, actual, target)
-		}
+func TestCatalogFormCountAndCodeSequence(t *testing.T) {
+	entries := Catalog()
+	if got := len(entries); got != 494 {
+		t.Fatalf("active forms = %d, want 494", got)
 	}
-	for _, query := range []string{"通用组合", "场景组合", "AI组件", "AI 组件", "Lists & Timelines", "列表与时间线", "SessionMenu-02"} {
-		if len(browserMatches(query, "")) == 0 {
-			t.Fatalf("unsearchable current or retained label %q", query)
+	sortNavigationEntries(entries)
+	prefixModules := make(map[string]string)
+	prefixCounts := make(map[string]int)
+	for _, entry := range entries {
+		module := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
+		prefix, suffix, _ := strings.Cut(entry.Code, "-")
+		prefix = strings.ToLower(prefix)
+		if owner, ok := prefixModules[prefix]; ok && owner != module {
+			t.Errorf("code prefix %q spans modules %q and %q", prefix, owner, module)
+		} else {
+			prefixModules[prefix] = module
 		}
-	}
-	for _, module := range catalogModules {
-		key := browserModuleKey(module.group, module.name)
-		found, ok := lookupBrowserModule(module.slug)
-		if !ok || found != key {
-			t.Fatalf("module %s has no canonical URL", key)
+		prefixCounts[prefix]++
+		number, err := strconv.Atoi(suffix)
+		if want := prefixCounts[prefix]; err != nil || number != want {
+			t.Errorf("%s in %q has suffix %q, want %02d in display order", entry.Code, module, suffix, want)
 		}
 	}
 }
 
-func TestCatalogPositionsAndAliasesAreUnambiguous(t *testing.T) {
-	prepareCatalogNavigation()
+func TestCatalogDirectModuleLookupAndLocalizedSearch(t *testing.T) {
 	for _, module := range catalogModules {
-		entries := catalogSearch.byModule[browserModuleKey(module.group, module.name)]
+		key := browserModuleKey(module.group, module.name)
+		for _, locator := range []string{key, module.name, module.slug, navigationEnglishNames[module.name]} {
+			found, ok := lookupBrowserModule(locator)
+			if !ok || found != key {
+				t.Errorf("module locator %q resolved to %q, want %q", locator, found, key)
+			}
+		}
+	}
+	for _, query := range []string{"工作台与场景", "Workbench & Scenarios", "AI 组件", "Lists & Timelines", "列表与时间线", "ActionMenu-01"} {
+		if len(browserMatches(query, "")) == 0 {
+			t.Errorf("current label %q is not searchable", query)
+		}
+	}
+	for _, locator := range []string{"overlay", "workbench-shell", "a2-area", "c1-area", "form-settings", "通用组合/外观设置"} {
+		if module, ok := lookupBrowserModule(locator); ok {
+			t.Errorf("retired module locator %q still resolves to %q", locator, module)
+		}
+	}
+	for _, locator := range []string{"Legacy-001", "SessionMenu-02", "WorkingState-01", "ContextPercent-01", "Button-19", "Button-20", "working-orb-static", "223"} {
+		if entry, ok := catalogLocator(locator); ok {
+			t.Errorf("retired form locator %q still resolves to %q", locator, entry.Code)
+		}
+	}
+}
+
+func TestCatalogModulePositions(t *testing.T) {
+	for _, module := range catalogModules {
+		entries := browserModuleEntries(browserModuleKey(module.group, module.name))
 		for position, entry := range entries {
 			if entry.NavigationOrder != position+1 || sidebarBadge(entry) != fmtModulePosition(position+1) {
 				t.Fatalf("nonconsecutive display positions in %s", module.name)
 			}
-		}
-	}
-	for alias, target := range catalogModuleAliases {
-		if canonical, exists := catalogSearch.slugModules[alias]; exists && canonical != target {
-			t.Fatalf("module alias shadows canonical route: %s", alias)
-		}
-	}
-	for alias, target := range catalogCodeAliases {
-		entry, ok := LookupCatalogCode(alias)
-		if !ok || entry.Code != target {
-			t.Fatalf("code alias %s lost its form", alias)
-		}
-		for _, e := range catalogEntries {
-			if strings.EqualFold(e.Code, alias) && e.Code != target {
-				t.Fatalf("code alias shadows current form: %s", alias)
-			}
-		}
-	}
-	for _, check := range []struct {
-		code     string
-		position int
-	}{{"Descriptions-09", 4}, {"CodeEditor-13", 8}, {"CodeEditor-12", 13}} {
-		entry, ok := LookupCatalogCode(check.code)
-		if !ok || entry.NavigationOrder != check.position {
-			t.Fatalf("%s not alongside related capabilities", check.code)
 		}
 	}
 }

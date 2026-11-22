@@ -106,8 +106,8 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 	if _, ok := indices[223]; ok {
 		t.Fatal("retired page remains discoverable")
 	}
-	if catalogEntry(223).Index != 222 || !indices[227] {
-		t.Fatal("retirement changed retained numeric locators")
+	if _, ok := LookupCatalogPage(223); ok || !indices[227] {
+		t.Fatal("sparse page lookup did not match the current numeric indices")
 	}
 	// Registration source order is not the public numeric identity or routing.
 	original := append([]CatalogEntry(nil), catalogEntries...)

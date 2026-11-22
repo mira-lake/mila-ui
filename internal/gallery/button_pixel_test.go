@@ -10,7 +10,7 @@ import (
 
 func TestPixelButtonCatalogRegistration(t *testing.T) {
 	entry, ok := LookupCatalogPage(741)
-	if !ok || entry.Code != "Button-20" || entry.NavigationGroup != "基础控件" || entry.NavigationModule != "按钮" || entry.Doc != "docs/components/button.md" {
+	if !ok || entry.Code != "Button-18" || entry.NavigationGroup != "基础控件" || entry.NavigationModule != "按钮" || entry.Doc != "docs/components/button.md" {
 		t.Fatalf("unexpected pixel button registration: %+v found=%v", entry, ok)
 	}
 	if got := browserModuleSlug("基础控件/按钮"); got != "button" {
@@ -94,7 +94,7 @@ func TestPixelButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	const route = "#components/Button-20"
+	const route = "#components/Button-18"
 	s.RestoreBrowserLocation(route)
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -122,7 +122,7 @@ func TestPixelButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 	before := builds
 	tt.Advance(30 * time.Second)
 	if builds != before || tt.FramePending() {
-		t.Fatalf("hidden Button-20 woke the gallery: %d extra builds", builds-before)
+		t.Fatalf("hidden Button-18 woke the gallery: %d extra builds", builds-before)
 	}
 	s.RestoreBrowserLocation(route)
 	tt.Frame()

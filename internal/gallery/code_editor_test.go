@@ -44,8 +44,10 @@ func focusGalleryEditor(t *testing.T, tt *ui.Tester, label string) {
 	tt.Release(a.Bounds.X+80, a.Bounds.Y+20)
 }
 func TestCodeEditorGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
-	for index, id := range codeEditorIDs {
-		code := fmt.Sprintf("CodeEditor-%02d", index+1)
+	// The custom completion form is taught before languages, themes and document workflows.
+	for position, index := range []int{0, 1, 2, 3, 4, 5, 6, 12, 7, 8, 9, 10, 11} {
+		id := codeEditorIDs[index]
+		code := fmt.Sprintf("CodeEditor-%02d", position+1)
 		entry, ok := LookupCatalogCode(code)
 		if !ok || entry.ID != id || entry.NavigationModule != "代码编辑器" || entry.NavigationGroup != "专业组件" {
 			t.Fatalf("invalid code editor registration: %+v", entry)
@@ -97,7 +99,7 @@ func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/CodeEditor-09")
+	s.RestoreBrowserLocation("#components/CodeEditor-10")
 	tt = ui.NewTester(s.View, 1440, 1000)
 	d = s.CodeEditors.Forms[8]
 	focusGalleryEditor(t, tt, "main.go")
@@ -125,7 +127,7 @@ func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/FileTree-02")
 	tt.Frame()
-	s.RestoreBrowserLocation("#components/CodeEditor-09")
+	s.RestoreBrowserLocation("#components/CodeEditor-10")
 	tt.Frame()
 	if d != s.CodeEditors.Forms[8] || !d.Views[0].Buffer.CanRedo() {
 		t.Fatal("hidden route discarded original document history")
@@ -135,7 +137,7 @@ func TestCodeEditorGallerySaveNewerTypingFailureAndUnknown(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/CodeEditor-11")
+	s.RestoreBrowserLocation("#components/CodeEditor-12")
 	tt := ui.NewTester(s.View, 1440, 1000)
 	d := s.CodeEditors.Forms[10]
 	focusGalleryEditor(t, tt, "main.go")
@@ -183,7 +185,7 @@ func TestCodeEditorGallerySaveSettlesAfterLeavingDetail(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/CodeEditor-11")
+	s.RestoreBrowserLocation("#components/CodeEditor-12")
 	tt := ui.NewTester(s.View, 1440, 1000)
 	d := s.CodeEditors.Forms[10]
 	focusGalleryEditor(t, tt, "main.go")
@@ -196,12 +198,12 @@ func TestCodeEditorGallerySaveSettlesAfterLeavingDetail(t *testing.T) {
 		t.Fatal("save did not start")
 	}
 	submitted := d.Pending.Token.Text
-	s.RestoreBrowserLocation("#components/CodeEditor-12")
+	s.RestoreBrowserLocation("#components/CodeEditor-13")
 	tt.Advance(time.Second)
 	if d.Pending != nil || d.Document.Disk.Text != submitted || d.Document.Feedback != status.Confirmed {
 		t.Fatal("original save did not settle while another detail was active")
 	}
-	s.RestoreBrowserLocation("#components/CodeEditor-11")
+	s.RestoreBrowserLocation("#components/CodeEditor-12")
 	tt.Frame()
 	if d != s.CodeEditors.Forms[10] || d.Document.Dirty() || !d.Views[0].Buffer.CanUndo() {
 		t.Fatal("return to original detail lost the confirmed owner or undo")
@@ -225,7 +227,7 @@ func TestCodeEditorGalleryCompletionAndLargeNativeEnd(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/CodeEditor-12")
+	s.RestoreBrowserLocation("#components/CodeEditor-13")
 	tt = ui.NewTester(s.View, 1440, 1000)
 	d = s.CodeEditors.Forms[11]
 	focusGalleryEditor(t, tt, "report.tsx")
@@ -377,7 +379,7 @@ func TestCodeEditorDetailSaveReceiptStaysWithOriginalOwnerAfterModuleNavigation(
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/CodeEditor-11")
+	s.RestoreBrowserLocation("#components/CodeEditor-12")
 	tt := ui.NewTester(s.View, 1440, 1000)
 	detail := s.CodeEditors.Forms[10]
 	focusGalleryEditor(t, tt, "main.go")
@@ -410,7 +412,7 @@ func BenchmarkCodeEditorGalleryLargeRebuild(b *testing.B) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/CodeEditor-12")
+	s.RestoreBrowserLocation("#components/CodeEditor-13")
 	tt := ui.NewTester(s.View, 1440, 1000)
 	d := s.CodeEditors.Forms[11]
 	d.Views[0].Buffer.Edit(editor.Edit{Text: "// edited\n"})

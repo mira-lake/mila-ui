@@ -11,7 +11,7 @@ import (
 )
 
 func TestWorkingDefinitionNavigationAndNativeEvidence(t *testing.T) {
-	entry, ok := LookupCatalogCode("WorkingState-01")
+	entry, ok := LookupCatalogCode("Working-01")
 	if !ok || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "工作状态" || entry.Doc != "docs/components/working-state.md" {
 		t.Fatal("state reference lost its permanent standard destination")
 	}
@@ -19,7 +19,7 @@ func TestWorkingDefinitionNavigationAndNativeEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/WorkingState-01")
+			s.RestoreBrowserLocation("#components/Working-01")
 			tt := ui.NewTester(s.View, width, 1000)
 			if !tt.HasText(stateCopy("zh-Hans", "WaitingMeaning")) || !tt.HasText(stateCopy("zh-Hans", "DisconnectedMeaning")) {
 				t.Fatal("reference omitted task or connection definitions")
@@ -29,7 +29,7 @@ func TestWorkingDefinitionNavigationAndNativeEvidence(t *testing.T) {
 			tt.Frame()
 			saveWorkingEvidence(t, tt, fmt.Sprintf("definitions-end-%d-dark-%v", width, dark))
 			mustClick(t, tt, stateCopy("zh-Hans", "OpenExample"))
-			if s.BrowserLocation() != "#components/Working-01" {
+			if s.BrowserLocation() != "#components/Working-02" {
 				t.Fatal("definition link did not reach its live example")
 			}
 			for _, key := range []string{"Waiting", "Completed", "Disconnected", "Running"} {
@@ -37,7 +37,7 @@ func TestWorkingDefinitionNavigationAndNativeEvidence(t *testing.T) {
 				tt.Advance(400 * time.Millisecond)
 				saveWorkingEvidence(t, tt, fmt.Sprintf("state-%s-%d-dark-%v", key, width, dark))
 			}
-			s.RestoreBrowserLocation("#components/module/state-definitions")
+			s.RestoreBrowserLocation("#components/module/working-state")
 			tt.Frame()
 			if s.Mode != "module" || !tt.HasText(stateCopy("zh-Hans", "WaitingMeaning")) {
 				t.Fatal("standard type menu did not present the definition")
@@ -74,7 +74,7 @@ func TestWorkingLifecycleWaitingAfterEndingUsesNewRound(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-01")
+	s.RestoreBrowserLocation("#components/Working-02")
 	tt := ui.NewTester(s.View, 1280, 1000)
 	d := &s.WorkingBars.Forms[5]
 	tt.Advance(time.Second)

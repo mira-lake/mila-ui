@@ -16,15 +16,15 @@ import (
 
 func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	entry := catalogEntry(229)
-	if entry.ID != contextWindowID || entry.Code != "ContextWindow-01" || entry.sections == nil || entry.Legacy {
+	if entry.ID != contextWindowID || entry.Code != "Context-03" || entry.sections == nil || entry.Legacy {
 		t.Fatalf("bad registration: %+v", entry)
 	}
 	for _, form := range []struct {
 		code     string
 		locators []string
 	}{
-		{entry.Code, []string{"ContextWindow-01", "ContextWindow-02", "context-window-details", "context-window-compaction", "228", "229"}},
-		{"ContextPercent-01", []string{"ContextGauge-01", "context-gauge", "377"}},
+		{entry.Code, []string{"Context-03", "context-window-compaction", "229"}},
+		{"Context-01", []string{"Context-01", contextPercentID, "230"}},
 	} {
 		for _, locator := range form.locators {
 			resolved, ok := catalogLocator(locator)
@@ -65,7 +65,7 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ContextWindow-01")
+	s.RestoreBrowserLocation("#components/Context-03")
 	tt := ui.NewTester(s.View, 1280, 1400)
 	d = &s.ContextWindows.Form
 	mustClick(t, tt, "文件与记忆, 21.2k, 4.5%")
@@ -113,7 +113,7 @@ func TestContextWindowGalleryResetClearsReceipt(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ContextWindow-01")
+	s.RestoreBrowserLocation("#components/Context-03")
 	tt := ui.NewTester(s.View, 1280, 1400)
 
 	mustClick(t, tt, "压缩上下文")
@@ -134,7 +134,7 @@ func TestContextWindowGalleryStopsAtRetainedMessages(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ContextWindow-01")
+	s.RestoreBrowserLocation("#components/Context-03")
 	d := &s.ContextWindows.Form
 	// Start with the last token of the fixture's older prefix.
 	d.Completed, d.extraReleased = true, 29999
@@ -213,7 +213,7 @@ func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 	}
 }
 func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
-	for _, route := range []string{"ContextWindow-01", "module/context-window"} {
+	for _, route := range []string{"Context-03", "module/context"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + route)
@@ -227,7 +227,7 @@ func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
 		}
 		contextWindowEvidence(t, tt, "gallery-"+strings.ReplaceAll(route, "/", "-"))
 		d := &s.ContextWindows.Form
-		if route == "ContextWindow-01" {
+		if route == "Context-03" {
 			mustClick(t, tt, "压缩上下文")
 			if d.Compaction.Phase != uimeter.ContextCompactionRunning {
 				t.Fatal("leaving route did not have an active request")
@@ -241,11 +241,11 @@ func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
 		if builds != before || tt.FramePending() {
 			t.Fatalf("hidden %s kept rebuilding", route)
 		}
-		if route == "ContextWindow-01" {
+		if route == "Context-03" {
 			if d.Completed || s.ContextWindows.Preview.Compaction.Phase != uimeter.ContextCompactionIdle {
 				t.Fatal("a departed form's request executed in another route or preview")
 			}
-			s.RestoreBrowserLocation("#components/ContextWindow-01")
+			s.RestoreBrowserLocation("#components/Context-03")
 			tt.Frame()
 			tt.Advance(time.Second)
 			if !d.Completed || !tt.HasText("122.0k") {

@@ -11,14 +11,14 @@ import (
 )
 
 func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
-	entry, ok := LookupCatalogCode("ContextPercent-01")
+	entry, ok := LookupCatalogCode("Context-01")
 	if !ok || entry.Index != 230 || entry.Legacy || navigationGroup(entry) != "AI 组件" || entry.NavigationModule != "上下文" {
 		t.Fatal("shared reading standard was not discoverable")
 	}
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ContextPercent-01")
+	s.RestoreBrowserLocation("#components/Context-01")
 	tt := ui.NewTester(s.View, 1280, 1200)
 	if !tt.HasText("67.0%") {
 		t.Fatal("missing initial shared reading")
@@ -88,14 +88,14 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	if !tt.HasText("—") || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "Known: false") {
 		t.Fatal("unknown reading or source became a known zero")
 	}
-	s.RestoreBrowserLocation("#components/module/reading-standards")
+	s.RestoreBrowserLocation("#components/module/context")
 	tt.Frame()
 	if s.ContextPercents.Module.capacity == s.ContextPercents.Form.capacity || !tt.HasText("67.0%") {
 		t.Fatal("module and retained detail shared a native anchor or demo state")
 	}
 	s.RestoreBrowserLocation("#components")
 	tt.Frame()
-	s.RestoreBrowserLocation("#components/ContextPercent-01")
+	s.RestoreBrowserLocation("#components/Context-01")
 	tt.Frame()
 	if !s.ContextPercents.Form.Unknown || !tt.HasText("—") {
 		t.Fatal("navigation discarded the original detail state")
@@ -115,7 +115,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 func TestVisualStandardsNativeLayouts(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		for _, dark := range []bool{false, true} {
-			for _, route := range []string{"#components/ContextPercent-01", "#components/module/reading-standards", "#components/module/design-foundations", "#components/DesignFoundation-01"} {
+			for _, route := range []string{"#components/Context-01", "#components/module/context", "#components/module/design-foundations", "#components/DesignFoundation-01"} {
 				s := New()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation(route)

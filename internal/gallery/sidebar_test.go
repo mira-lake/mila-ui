@@ -108,13 +108,12 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 			s.Close()
 		}
 	}
-	// Legacy NavigationMenu-01..04 codes resolve cleanly to unified Sidebar-03..06.
+	// The nested sidebar forms resolve directly by their current codes.
 	for i := 1; i <= 4; i++ {
-		oldCode := fmt.Sprintf("NavigationMenu-%02d", i)
-		wantCode := fmt.Sprintf("Sidebar-%02d", i+2)
-		entry, ok := LookupCatalogCode(oldCode)
-		if !ok || entry.Code != wantCode {
-			t.Fatalf("legacy alias %s did not resolve to %s: %+v", oldCode, wantCode, entry)
+		code := fmt.Sprintf("Sidebar-%02d", i+2)
+		entry, ok := LookupCatalogCode(code)
+		if !ok || entry.ID != sidebarFormIDs[i+1] {
+			t.Fatalf("%s did not resolve to %s: %+v", code, sidebarFormIDs[i+1], entry)
 		}
 	}
 }

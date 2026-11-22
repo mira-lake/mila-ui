@@ -929,13 +929,13 @@ func (s *State) relatedControls(c *ui.Context, entry CatalogEntry) {
 	var codes []string
 	switch {
 	case entry.Code == "Button-16" || entry.Code == "Button-17":
-		codes = []string{"Button-18"}
+		codes = []string{"ReversibleAction-01"}
 	case strings.HasPrefix(entry.Code, "Toolbar-"):
 		codes = []string{"SelectionToolbar-01"}
 	case entry.Code == "SelectionToolbar-01":
 		codes = []string{"Toolbar-01"}
-	case strings.HasPrefix(entry.Code, "StatusIndicator-") || strings.HasPrefix(entry.Code, "ActivityIndicator-") || strings.HasPrefix(entry.Code, "SessionStatus-") || strings.HasPrefix(entry.Code, "Working-") || entry.Code == "WorkingState-01":
-		codes = []string{"StatusIndicator-01", "ActivityIndicator-01", "SessionStatus-01", "Working-01"}
+	case strings.HasPrefix(entry.Code, "StatusIndicator-") || strings.HasPrefix(entry.Code, "ActivityIndicator-") || strings.HasPrefix(entry.Code, "SessionStatus-") || strings.HasPrefix(entry.Code, "Working-"):
+		codes = []string{"StatusIndicator-01", "ActivityIndicator-01", "SessionStatus-01", "Working-02"}
 	}
 	for _, code := range codes {
 		if code == entry.Code {

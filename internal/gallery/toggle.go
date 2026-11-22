@@ -342,7 +342,7 @@ func (s *State) switchSections(index int) []documentSection {
 func switchCatalogEntry(index int, id string) CatalogEntry {
 	group, module := "基础控件", "开关"
 	if index >= 7 {
-		group, module = "场景组合", "设置开关"
+		group, module = "工作台与场景", "设置开关"
 	}
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 121 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Doc: "docs/components/toggle.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,

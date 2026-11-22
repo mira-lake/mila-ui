@@ -92,7 +92,7 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 		t.Fatal("Escape should return to the focused details and retain compact cards")
 	}
 
-	s.RestoreBrowserLocation("#components/module/workbench-shell")
+	s.RestoreBrowserLocation("#components/module/workbench-layout")
 	tt.Frame()
 	if s.Mode != "module" || tt.HasText("Original-size preview") {
 		t.Fatal("the module should keep its embedded form")

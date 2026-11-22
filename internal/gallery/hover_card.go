@@ -746,7 +746,7 @@ func hoverCardCatalogEntry(index int) CatalogEntry {
 		ShortName:        galleryText("zh-Hans", key+"_short"),
 		Purpose:          galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup:  "基础控件",
-		NavigationModule: "弹层",
+		NavigationModule: "悬浮卡片",
 		Category:         "反馈与状态",
 		Doc:              "docs/components/hover-card.md",
 		Measure:          MeasureReading,

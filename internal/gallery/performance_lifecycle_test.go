@@ -29,10 +29,10 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range append(append([]string{}, stepperIDs...), sidebarFormIDs[:]...) {
 		routes = append(routes, "#components/"+id)
 	}
-	for _, id := range append(slices.Clone(resizableIDs), "mila-code-03") {
+	for _, id := range append(slices.Clone(resizableIDs), "shell-layout") {
 		routes = append(routes, "#components/"+id)
 	}
-	routes = append(routes, "#components/module/resizable", "#components/module/workbench-shell")
+	routes = append(routes, "#components/module/resizable", "#components/module/workbench-layout")
 	for _, id := range skeletonIDs {
 		routes = append(routes, "#components/"+id)
 	}

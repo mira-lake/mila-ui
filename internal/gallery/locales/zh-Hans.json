@@ -2387,7 +2387,7 @@
   "@navComposer": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
-  "@navCompositions": {
+  "@navWorkbenchScenarios": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
   "@navData": {
@@ -2402,7 +2402,7 @@
   "@navFiles": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
-  "@navForms": {
+  "@navKeybindingsSettings": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
   "@navFoundation": {
@@ -2435,7 +2435,7 @@
   "@navNumbers": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
-  "@navOverlays": {
+  "@navHoverCard": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
   "@navPageTransition": {
@@ -7291,7 +7291,7 @@
   "moduleFormCount": "{count} 个变种",
   "moduleOpenForm": "查看用法",
   "moduleViewAll": "查看全部 {count} 项",
-  "navA2Area": "会话操作菜单（A2）",
+  "navSessionActionMenu": "会话动作菜单",
   "navAIComponents": "AI 组件",
   "navActivityIndicator": "活动指示器",
   "navAppearanceCards": "外观设置",
@@ -7301,7 +7301,7 @@
   "navBarChart": "柱状图",
   "navBreadcrumbs": "面包屑",
   "navButtons": "按钮",
-  "navC1Area": "会话信息面板（C1）",
+  "navSessionInfoPanel": "会话信息面板",
   "navCalendar": "日历",
   "navCharts": "数据图表",
   "navCheckbox": "复选框",
@@ -7315,14 +7315,14 @@
   "navCombinedInputs": "组合输入框",
   "navCommandPalette": "命令面板",
   "navComposer": "会话输入区",
-  "navCompositions": "通用组合",
+  "navWorkbenchScenarios": "工作台与场景",
   "navContents": "文章目录",
   "navContextWindow": "上下文窗口",
   "navData": "数据展示",
   "navDatePicker": "日期选择",
   "navDateRangePicker": "日期范围",
   "navDates": "日期与时间",
-  "navDefaultLayout": "工作台布局",
+  "navWorkbenchLayout": "默认工作台布局",
   "navDemoAccount": "示例账户 · 区域服务",
   "navDemoActions": "对象菜单",
   "navDemoArchive": "已归档 · 78",
@@ -7391,7 +7391,7 @@
   "navFileDropzone": "文件投放区",
   "navFiles": "文件与 Git",
   "navFloatingPanel": "浮动面板",
-  "navForms": "快捷键设置",
+  "navKeybindingsSettings": "快捷键设置",
   "navFoundation": "基础控件",
   "navGauge": "环形仪表",
   "navIconPicker": "图标选择器",
@@ -7405,7 +7405,6 @@
   "navMenubars": "菜单栏",
   "navMenus": "菜单",
   "navMessages": "消息与过程",
-  "navMilacodeComponents": "editor组件",
   "navNavigation": "导航",
   "navNavigationMenu": "导航菜单",
   "navNotification": "通知提醒",
@@ -7424,7 +7423,7 @@
   "navOrganizedtask_cards": "派工卡片",
   "navOrganizedtask_checklist": "任务清单",
   "navOrganizedworking_state": "工作状态",
-  "navOverlays": "悬浮卡片",
+  "navHoverCard": "悬浮卡片",
   "navPageTransition": "页面过渡",
   "navPages": "完整页面",
   "navPagination": "分页",
@@ -7935,7 +7934,7 @@
   "reelTitle2": "弹出式日期时间滚轮",
   "reelTitle3": "提醒时间",
   "relatedActivityIndicator": "活动过程的视觉指示。",
-  "relatedButton": "可撤销归档与列表行反馈。",
+  "relatedReversibleAction": "可撤销归档与列表行反馈。",
   "relatedSelectionToolbar": "对当前多选项执行批量操作。",
   "relatedSessionStatus": "会话生命周期与协作状态。",
   "relatedStatusIndicator": "单项任务或操作的状态。",

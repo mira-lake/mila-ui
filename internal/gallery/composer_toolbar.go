@@ -79,7 +79,7 @@ func (d *composerToolbarDemo) seed(locale string) {
 		Readable: true,
 		Ref: meter.ContextRef{
 			Program:  "editor",
-			Session:  "sess-composer-04",
+			Session:  "sess-composer-toolbar",
 			Window:   "win-1",
 			Snapshot: "snap-18",
 			Request:  "req-18",

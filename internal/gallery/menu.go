@@ -341,7 +341,7 @@ func menuCatalogEntry(index int, id string) CatalogEntry {
 		module = "菜单栏"
 	}
 	if index == 8 {
-		group, module = "editor组件", "A2区"
+		group, module = "工作台与场景", "会话动作菜单"
 	}
 	doc := "menu"
 	if index >= 11 {

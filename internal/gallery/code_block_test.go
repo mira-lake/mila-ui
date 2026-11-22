@@ -273,7 +273,7 @@ func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
 			d := s.CodeBlocks.Forms[9]
 			return &d.Style, func() string { return codeBlockCode(9, d) }
 		}},
-		{"CodeEditor-08", func(s *State) (*string, func() string) {
+		{"CodeEditor-09", func(s *State) (*string, func() string) {
 			d := s.CodeEditors.Forms[7]
 			return &d.Style, func() string { return codeEditorUsage(7, d) }
 		}},

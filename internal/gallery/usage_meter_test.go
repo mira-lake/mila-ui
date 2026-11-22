@@ -46,7 +46,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	if !tt.HasText("82.0%") {
 		t.Fatal("actual meter did not update")
 	}
-	s.RestoreBrowserLocation("#components/ContextUsage-01")
+	s.RestoreBrowserLocation("#components/Context-02")
 	tt.Frame()
 	if !tt.HasText("67.0%") {
 		t.Fatal("missing context summary")
@@ -62,7 +62,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/ExpandableCard-08")
 	tt.Frame()
-	s.RestoreBrowserLocation("#components/ContextUsage-01")
+	s.RestoreBrowserLocation("#components/Context-02")
 	tt.Frame()
 	if s.UsageMeters.Forms[6].Expanded || !tt.HasText("318.4k / 475.0k") {
 		t.Fatal("returning to context reset its local disclosure or lost the larger reading")
@@ -72,7 +72,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 		index int
 	}{
 		{"CapacityBar-02", 10},
-		{"ReadingRow-03", 11},
+		{"ReadingRow-02", 11},
 		{"ReadingRow-04", 12},
 	} {
 		entry, ok := LookupCatalogCode(tc.code)
@@ -211,7 +211,7 @@ func TestUsageMeterGalleryLayoutsAndEvidence(t *testing.T) {
 }
 
 func TestUsageMeterIdleAndHidden(t *testing.T) {
-	for _, route := range []string{"UsageMeter-02", "UsageMeter-05", "ContextUsage-01", "module/usage-meter"} {
+	for _, route := range []string{"UsageMeter-02", "UsageMeter-05", "Context-02", "module/usage-meter"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + route)
@@ -239,7 +239,7 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ContextUsage-01")
+	s.RestoreBrowserLocation("#components/Context-02")
 	tt := ui.NewTester(s.View, 1280, 1100)
 	d := &s.UsageMeters.Forms[6]
 	code := usageMeterSource(6, d, "zh-Hans")

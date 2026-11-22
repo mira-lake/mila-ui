@@ -75,7 +75,7 @@ func TestMetadataFormsNativeEvidence(t *testing.T) {
 }
 
 func TestMetadataRoutesAndInstanceIsolation(t *testing.T) {
-	codes := []string{"Descriptions-07", "Descriptions-08", "Select-09", "Select-10"}
+	codes := []string{"Descriptions-08", "Descriptions-09", "Select-09", "Select-10"}
 	for index, code := range codes {
 		entry, ok := LookupCatalogCode(code)
 		if !ok || entry.Index != 540+index || entry.ID != metadataIDs[index] {

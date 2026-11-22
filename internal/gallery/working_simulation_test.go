@@ -12,7 +12,7 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-02")
+	s.RestoreBrowserLocation("#components/Working-03")
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
 	d := &s.WorkingBars.Forms[4]
@@ -76,7 +76,7 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	if d.Tick != tick {
 		t.Fatal("hidden retained detail advanced")
 	}
-	s.RestoreBrowserLocation("#components/Working-02")
+	s.RestoreBrowserLocation("#components/Working-03")
 	tt.Frame()
 	tt.Advance(time.Second)
 	if d.Tick != tick+1 {
@@ -95,7 +95,7 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 func TestWorkingSimulationStateModuleAndDisposal(t *testing.T) {
 	s := New()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-01")
+	s.RestoreBrowserLocation("#components/Working-02")
 	tt := ui.NewTester(s.View, 1280, 1000)
 	d := &s.WorkingBars.Forms[5]
 	tt.Advance(2 * time.Second)
@@ -115,7 +115,7 @@ func TestWorkingSimulationStateModuleAndDisposal(t *testing.T) {
 	if d.Tick != 1 {
 		t.Fatal("state resume did not continue the original clock")
 	}
-	s.RestoreBrowserLocation("#components/module/working-bar")
+	s.RestoreBrowserLocation("#components/module/working-state")
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	if s.WorkingBars.Modules[4].Tick != 2 || s.WorkingBars.Modules[5].Tick != 2 || d.Tick != 1 {
@@ -143,7 +143,7 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-02")
+	s.RestoreBrowserLocation("#components/Working-03")
 	tt := ui.NewTester(s.View, 1280, 1000)
 	d := &s.WorkingBars.Forms[4]
 	d.Activity = "working-orb"

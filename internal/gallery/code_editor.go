@@ -135,7 +135,7 @@ func (f *codeEditorFamily) close() {
 }
 
 func (f *codeEditorFamily) advanceSaves(c *ui.Context) {
-	// Only CodeEditor-11 owns a file document in each presentation.
+	// Only CodeEditor-12 owns a file document in each presentation.
 	for _, d := range [3]*codeEditorDemo{f.Forms[10], f.Previews[10], f.Modules[10]} {
 		if d != nil {
 			d.advance(c)
