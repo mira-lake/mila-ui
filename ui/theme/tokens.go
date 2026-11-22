@@ -38,10 +38,10 @@ type BorderTokens struct {
 	Floating ui.Color
 }
 
-// TextTokens define the neutral foreground ink hierarchy and guaranteed-contrast
-// inks on solid accent, inverse and destructive fills. Every readable neutral
-// text level (Primary through Muted) clears WCAG AA (>= 4.5:1) on resting
-// Canvas, Base and Inset surfaces; use Disabled.Text for unavailable controls.
+// TextTokens define the neutral foreground ink hierarchy and the inks for
+// accent, inverse and destructive fills. The neutral text levels
+// (Primary through Muted) target WCAG AA (>= 4.5:1) across the resolved resting
+// surfaces. Use Disabled.Text for unavailable controls.
 type TextTokens struct {
 	Primary       ui.Color
 	Secondary     ui.Color
@@ -105,7 +105,8 @@ type ActionTokens struct {
 // (status or categorical accent), covering both quiet (Surface/SurfaceHover/
 // SurfacePressed + Border + Text + Mark) and solid (Fill/FillHover/FillPressed
 // + OnFill) interaction states. Every Text-on-quiet and OnFill-on-solid pairing
-// clears WCAG AA (4.5:1) on Canvas, Base, and Inset backdrops across all appearances.
+// clears WCAG AA (4.5:1) on the standard Canvas, Base, and Inset backdrops
+// across all appearances.
 type Tone struct {
 	Text           ui.Color
 	Mark           ui.Color
@@ -262,6 +263,7 @@ func TokensForAppearance(a *Appearance) Tokens {
 }
 
 // TokensForOptions constructs an Appearance from o and returns its resolved Tokens.
+// Reuse an adopted Appearance or a window theme to resolve tokens without allocation.
 func TokensForOptions(o AppearanceOptions) Tokens {
 	return TokensForAppearance(NewAppearance(o))
 }
@@ -574,9 +576,8 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 		border.Floating = border.Control
 	}
 
-	// Neutral text hierarchy: Primary > Secondary > Tertiary > Muted, with every
-	// level clearing >= 4.5:1 on resting Canvas, Base, and Inset (and Tertiary
-	// clearing >= 4.5:1 even on Pressed). Preserve explicit host overrides of t.Text.
+	// Select the preset hierarchy. Its ink is checked against the resolved
+	// surfaces below, including the host's choice of primary text.
 	text := TextTokens{
 		Primary:       t.Text,
 		OnAccent:      t.AccentText,
@@ -800,10 +801,9 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 		Track:          selTrack,
 	}
 
-	chart := buildChartTokens(mode, highContrast, status, text)
 	diff := DiffTokensFor(surface.Canvas, mode, ed)
 
-	return Tokens{
+	tokens := Tokens{
 		Mode:         mode,
 		HighContrast: highContrast,
 		Surface:      surface,
@@ -817,10 +817,12 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 		Focus:        focus,
 		Selection:    selection,
 		Shadow:       shadow,
-		Chart:        chart,
 		Diff:         diff,
 		Progress:     buildProgressTokens(mode, highContrast),
 	}
+	tokens.adjustNeutralText()
+	tokens.Chart = buildChartTokens(mode, highContrast, status, tokens.Text)
+	return tokens
 }
 
 func buildProgressTokens(mode AppearanceMode, highContrast bool) ProgressTokens {
