@@ -70,6 +70,23 @@ func BenchmarkCatalogSearch(b *testing.B) {
 	}
 }
 
+func BenchmarkBrowserCatalogQueryChange(b *testing.B) {
+	s := New()
+	b.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components")
+	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	queries := []string{"input", "input group", "保持", "DatePicker-01"}
+	s.Query = queries[0]
+	tt.Frame()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		s.Query = queries[(i+1)%len(queries)]
+		tt.Frame()
+	}
+}
+
 func BenchmarkGalleryModel(b *testing.B) {
 	b.ReportAllocs()
 	for range b.N {

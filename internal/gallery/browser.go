@@ -60,12 +60,9 @@ type browserState struct {
 	CatalogLayoutFont                                       string
 	CatalogTitleOverflow                                    map[int]bool
 	CatalogTitleLayout                                      catalogTitleLayout
-	CatalogFilterGroups                                     []string
 	CatalogFilterReady                                      bool
 	CatalogFilterQuery, CatalogFilterCategory               string
-	CatalogFilterTotal                                      int
-	CatalogFilterEntries                                    map[string][]CatalogEntry
-	CatalogFilterSubsections                                map[string][]catalogSubsection
+	CatalogFilter                                           catalogProjection
 	LastFrameVisiblePreviews                                int
 	LastFrameHiddenPreviews                                 int
 	PhonePreview                                            bool
@@ -629,7 +626,7 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 }
 
 func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
-	total, _ := s.cachedCatalogGroupSubsections()
+	total := s.cachedCatalogProjection().total
 	title := navigationText(c.Locale(), s.Category)
 	if title == "" {
 		title = galleryText(c.Locale(), "shellComponents")
@@ -691,7 +688,13 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 	b.NavigationSelected = target
 
 	if b.navNodes == nil || b.navLocale != locale || b.navQuery != s.Query || (strings.TrimSpace(s.Query) == "" && b.Expanded == nil) {
-		prepareCatalogNavigation()
+		hasQuery := strings.TrimSpace(s.Query) != ""
+		var projection catalogProjection
+		if s.Category == "" {
+			projection = s.cachedCatalogProjection()
+		} else {
+			projection = browserCatalogProjection(s.Query, "")
+		}
 		// Initialize the saved group defaults even when the first drawer view is filtered.
 		for _, group := range browserGroups {
 			s.browserGroupOpen(group)
@@ -708,13 +711,8 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 		}
 		nodes := make([]sidebar.SidebarNode, 0, 1+len(browserGroups))
 		nodes = append(nodes, sidebar.SidebarNode{ID: "catalog-overview", Label: galleryText(locale, "shellAll"), Icon: icons.LayoutGrid()})
-		for _, group := range catalogQueryGroups(s.Query, "") {
-			var entries []CatalogEntry
-			if strings.TrimSpace(s.Query) == "" {
-				entries = catalogSearch.byGroup[group]
-			} else {
-				entries = browserMatches(s.Query, group)
-			}
+		for _, group := range projection.groups {
+			entries, subsections := projection.groupSubsections(group)
 			if len(entries) == 0 {
 				continue
 			}
@@ -726,7 +724,7 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 				Open:       s.browserGroupOpen(group),
 				Children:   []sidebar.SidebarNode{},
 			}
-			if strings.TrimSpace(s.Query) != "" {
+			if hasQuery {
 				g.Open = searchOpen(group)
 			}
 			if group == pendingGroup {
@@ -735,27 +733,24 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 					g.Children = append(g.Children, sidebar.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
 				}
 			} else {
-				for _, sub := range buildGroupSubsections(group, entries) {
+				for _, sub := range subsections {
 					module := sub.module
-					modKey := browserModuleKey(group, module)
+					modKey := sub.key
 					child := sidebar.SidebarNode{
 						ID:         modKey,
 						Label:      navigationText(locale, module),
 						Icon:       browserModuleIcon(module),
 						Selectable: true,
 						Open:       s.browserModuleOpen(group, module),
+						Children:   make([]sidebar.SidebarNode, 0, len(sub.entries)),
 					}
-					if strings.TrimSpace(s.Query) != "" {
+					if hasQuery {
 						child.Open = searchOpen(modKey)
 					}
-					for _, e := range entries {
-						if e.NavigationModule == module {
-							child.Children = append(child.Children, sidebar.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
-						}
+					for _, e := range sub.entries {
+						child.Children = append(child.Children, sidebar.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
 					}
-					if len(child.Children) > 0 {
-						g.Children = append(g.Children, child)
-					}
+					g.Children = append(g.Children, child)
 				}
 			}
 			nodes = append(nodes, g)
@@ -853,14 +848,14 @@ type catalogLayoutRow struct {
 	top, height, previewHeight float32
 }
 
-func (b *browserState) planCatalog(groups []string, groupSubsections func(string) ([]CatalogEntry, []catalogSubsection), columns int, top float32) *catalogLayoutPlan {
+func (b *browserState) planCatalog(projection catalogProjection, columns int, top float32) *catalogLayoutPlan {
 	plan := &b.catalogPlan
 	clear(plan.subsections)
 	clear(plan.rows)
 	plan.groups, plan.subsections, plan.rows = plan.groups[:0], plan.subsections[:0], plan.rows[:0]
 	y := top
-	for _, name := range groups {
-		entries, subsections := groupSubsections(name)
+	for _, name := range projection.groups {
+		entries, subsections := projection.groupSubsections(name)
 		group := catalogLayoutGroup{name: name, entryCount: len(entries), firstSub: len(plan.subsections)}
 		if len(entries) > 0 {
 			y += 44 // Group heading and its gap.
@@ -993,37 +988,22 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, prev
 	}
 }
 
-func (s *State) cachedCatalogGroupSubsections() (int, func(string) ([]CatalogEntry, []catalogSubsection)) {
+func (s *State) cachedCatalogProjection() catalogProjection {
 	category := s.Category
 	if category == "全部组件" || category == "全部分类" {
 		category = ""
 	}
 	if strings.TrimSpace(s.Query) == "" && (category == "" || slices.Contains(browserGroups, category)) {
-		return browserCatalogGroupSubsections("", category)
+		return browserCatalogProjection("", category)
 	}
 	b := &s.Browser
 	if !b.CatalogFilterReady || b.CatalogFilterQuery != s.Query || b.CatalogFilterCategory != category {
-		total, fn := browserCatalogGroupSubsections(s.Query, category)
-		entriesMap := make(map[string][]CatalogEntry, len(browserGroups))
-		subsMap := make(map[string][]catalogSubsection, len(browserGroups))
-		for _, group := range browserGroups {
-			entries, subs := fn(group)
-			if len(entries) > 0 {
-				entriesMap[group] = entries
-				subsMap[group] = subs
-			}
-		}
-		b.CatalogFilterGroups = catalogQueryGroups(s.Query, category)
+		b.CatalogFilter = browserCatalogProjection(s.Query, category)
 		b.CatalogFilterReady = true
 		b.CatalogFilterQuery = s.Query
 		b.CatalogFilterCategory = category
-		b.CatalogFilterTotal = total
-		b.CatalogFilterEntries = entriesMap
-		b.CatalogFilterSubsections = subsMap
 	}
-	return b.CatalogFilterTotal, func(group string) ([]CatalogEntry, []catalogSubsection) {
-		return b.CatalogFilterEntries[group], b.CatalogFilterSubsections[group]
-	}
+	return b.CatalogFilter
 }
 
 func (s *State) renderHiddenCatalogPreview(c *ui.Context, e CatalogEntry) {
@@ -1053,11 +1033,8 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 		}
 		return
 	}
-	total, groupSubsections := s.cachedCatalogGroupSubsections()
-	groups := browserGroups
-	if strings.TrimSpace(s.Query) != "" {
-		groups = b.CatalogFilterGroups
-	}
+	projection := s.cachedCatalogProjection()
+	total := projection.total
 	hasFilterBar := s.Query != "" || s.Category != ""
 	if hasFilterBar {
 		ui.Row(c.Key("catalog-filter-bar")).Bind(&b.catalogFilterBar).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
@@ -1117,7 +1094,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 		}
 		baseY += b.catalogFilterHeight + 24
 	}
-	plan := b.planCatalog(groups, groupSubsections, columns, baseY)
+	plan := b.planCatalog(projection, columns, baseY)
 	viewportH := b.CatalogScroll.Bounds(c).H
 	if viewportH <= 0 {
 		viewportH = max(float32(360), fallbackHeight)

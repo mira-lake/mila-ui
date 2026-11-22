@@ -21,7 +21,7 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 		}
 	}
 	for _, q := range []string{"日期", "撤销"} {
-		groups := catalogQueryGroups(q, "")
+		groups := browserCatalogProjection(q, "").groups
 		want := "专业组件"
 		if q == "撤销" {
 			want = "基础控件"
@@ -66,15 +66,14 @@ func TestRankedCatalogActualProjection(t *testing.T) {
 		s.Browser.CatalogScroll.Y = 0
 		tt.Frame()
 		tt.Frame()
-		groups := catalogQueryGroups(s.Query, "")
+		groups := browserCatalogProjection(s.Query, "").groups
 		if groups[0] != tc.group {
 			t.Fatal(groups)
 		}
 		if len(s.Browser.navNodes) < 2 || s.Browser.navNodes[1].ID != tc.group {
 			t.Fatalf("sidebar still fixed: %+v", s.Browser.navNodes)
 		}
-		_, fn := s.cachedCatalogGroupSubsections()
-		_, subs := fn(tc.group)
+		_, subs := s.cachedCatalogProjection().groupSubsections(tc.group)
 		first := subs[0].entries[0]
 		title, ok := tt.AccessByRole(ui.RoleButton, catalogText("zh-Hans", first, "name"))
 		if !ok {

@@ -59,8 +59,6 @@ func (s *State) Close() {
 	s.Browser.CatalogMountedRows = nil
 	s.Browser.catalogPlan = catalogLayoutPlan{}
 	s.Browser.CatalogTitleOverflow = nil
-	s.Browser.CatalogFilterGroups = nil
 	s.Browser.CatalogFilterReady = false
-	s.Browser.CatalogFilterEntries = nil
-	s.Browser.CatalogFilterSubsections = nil
+	s.Browser.CatalogFilter = catalogProjection{}
 }
