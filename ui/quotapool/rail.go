@@ -17,7 +17,7 @@ import (
 const (
 	hoverOpenDelay      = 160 * time.Millisecond
 	hoverSwitchDelay    = 140 * time.Millisecond
-	hoverCloseDelay     = 260 * time.Millisecond
+	hoverCloseDelay     = 100 * time.Millisecond
 	popoverExitDuration = 110 * time.Millisecond
 )
 

@@ -177,7 +177,7 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 				t.Fatalf("detail should open beside its icon: icon=%+v, card=%+v", icon, card)
 			}
 			tt.Move((card.X+icon.X+icon.W)/2, iconY)
-			tt.Advance(115 * time.Millisecond)
+			tt.Advance(60 * time.Millisecond)
 			tt.Move(card.X+20, iconY)
 			tt.Advance(300 * time.Millisecond)
 			card = bounds(ui.RoleDialog, "Codex")
@@ -191,11 +191,11 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 				t.Fatal("the open detail should retain its interaction hint during refresh")
 			}
 			tt.Move(1250, 100)
-			tt.Advance(100 * time.Millisecond)
+			tt.Advance(70 * time.Millisecond)
 			if rail.OpenID != "codex" {
 				t.Fatal("card closed before the leave delay")
 			}
-			tt.Advance(220 * time.Millisecond)
+			tt.Advance(80 * time.Millisecond)
 			if rail.OpenID != "" {
 				t.Fatalf("card stayed open after leaving: open=%q", rail.OpenID)
 			}

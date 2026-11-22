@@ -502,7 +502,7 @@ func TestRailBrowseGapRefreshAndDelayedClose(t *testing.T) {
 	}
 	gapX := (icon.Bounds.X + icon.Bounds.W + dialog.Bounds.X) / 2
 	tt.Move(gapX, icon.Bounds.Y+icon.Bounds.H/2)
-	tt.Advance(170 * time.Millisecond)
+	tt.Advance(60 * time.Millisecond)
 	if state.OpenID != "codex" {
 		t.Fatal("detail closed while crossing the gap")
 	}
@@ -515,13 +515,48 @@ func TestRailBrowseGapRefreshAndDelayedClose(t *testing.T) {
 	}
 
 	tt.Move(185, 330)
-	tt.Advance(170 * time.Millisecond)
+	tt.Advance(80 * time.Millisecond)
 	if state.OpenID != "codex" {
-		t.Fatal("leaving the card closed it immediately")
+		t.Fatal("card closed before the pointer leave grace period")
 	}
-	tt.Advance(130 * time.Millisecond)
+	tt.Advance(50 * time.Millisecond)
 	if state.OpenID != "" || state.Pinned {
 		t.Fatal("card stayed open after leaving the rail and card")
+	}
+}
+
+func TestRailPointerExitFades(t *testing.T) {
+	var state quotapool.RailState
+	background := ui.RGBA(12, 22, 26, 1)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Background(background).Children(func() {
+			quotapool.Rail(c, &state, samplePools(), quotapool.RailOptions{})
+			ui.Box(c).Grow(1).FillHeight()
+		})
+	}, 540, 360)
+	tt.SetLocale("en")
+	canvas := tt.Image()
+	if err := tt.Click("Codex"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	card, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
+	if !ok {
+		t.Fatal("missing open Codex card")
+	}
+	x, y := int(card.Bounds.X+8), int(card.Bounds.Y+card.Bounds.H/2)
+	open := tt.Image().RGBAAt(x, y)
+
+	tt.Move(480, 300)
+	tt.Advance(145 * time.Millisecond)
+	if state.OpenID != "" {
+		t.Fatalf("pointer exit should already be fading: open=%q", state.OpenID)
+	}
+	fading := tt.Image().RGBAAt(x, y)
+	tt.Advance(100 * time.Millisecond)
+	closed := tt.Image().RGBAAt(x, y)
+	if blank := canvas.RGBAAt(x, y); closed != blank || fading == open || fading == closed {
+		t.Fatalf("expected a fade toward the background: open=%v fading=%v closed=%v background=%v", open, fading, closed, blank)
 	}
 }
 
