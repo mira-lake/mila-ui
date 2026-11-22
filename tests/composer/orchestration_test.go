@@ -3,6 +3,7 @@ package composer_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
@@ -417,5 +418,80 @@ func TestQueueKeyboardReorderKeepsFocusedBlock(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if f.state.Text != "alpha" || !f.state.HasActiveCheckout() {
 		t.Fatalf("Enter checked out %q", f.state.Text)
+	}
+}
+
+func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		placement composer.OrchestrationPlacement
+	}{
+		{"above top tray", composer.OrchestrationAboveTopTray},
+		{"inside card", composer.OrchestrationInsideCardTop},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, tt := setupOrchestration(900, 480, func(f *orchFixture) {
+				f.placement = tc.placement
+				alpha := f.state.EnqueueBlock("alpha", nil, nil)
+				extra := f.state.EnqueueBlock("extra", nil, nil)
+				f.state.MergeBlocks(extra.ID, alpha.ID)
+				f.state.EnqueueBlock("beta", nil, nil)
+				f.state.EnqueueBarrier("/compact")
+			})
+			pillBounds := func(name string) ui.Rect {
+				t.Helper()
+				node, ok := tt.AccessByRole(ui.RoleGroup, name)
+				if !ok || node.Offscreen {
+					t.Fatalf("missing visible queue pill %q: %+v", name, node)
+				}
+				return node.Bounds
+			}
+			first := pillBounds("#1 alpha")
+			second := pillBounds("#2 beta")
+			assertBounds := func(phase string) {
+				t.Helper()
+				if got := pillBounds("#1 alpha"); got != first {
+					t.Errorf("%s changed first pill bounds from %v to %v", phase, first, got)
+				}
+				if got := pillBounds("#2 beta"); got != second {
+					t.Errorf("%s changed second pill bounds from %v to %v", phase, second, got)
+				}
+			}
+			tt.Move(first.X+first.W/4, first.Y+first.H/2)
+			tt.Advance(70 * time.Millisecond)
+			assertBounds("hover transition")
+			tt.Advance(200 * time.Millisecond)
+			assertBounds("hover")
+			if !tt.HasText("Split") {
+				t.Fatal("hover did not reveal the merged pill actions")
+			}
+			tt.Move(0, 400)
+			tt.Advance(200 * time.Millisecond)
+			assertBounds("hover exit")
+			for i := 0; i < 30 && !tt.Focused("#1 alpha"); i++ {
+				tt.Key(0, ui.KeyTab)
+			}
+			if !tt.Focused("#1 alpha") {
+				t.Fatal("could not focus first queue pill")
+			}
+			tt.Advance(70 * time.Millisecond)
+			assertBounds("focus transition")
+			tt.Advance(200 * time.Millisecond)
+			assertBounds("focus")
+			if !tt.HasText("Split") {
+				t.Fatal("keyboard focus did not reveal the merged pill actions")
+			}
+
+			// The neighbor's original center must still be its drop target
+			// when the source starts a drag with an open tray.
+			tt.Press(first.X+first.W/4, first.Y+first.H/2)
+			x, y := second.X+second.W/2, second.Y+second.H/2
+			tt.Move(x, y)
+			tt.Release(x, y)
+			blocks := f.state.OrchestrationBlocks()
+			if f.changes != 1 || len(blocks) != 2 || len(blocks[0].Messages) != 3 {
+				t.Fatalf("drop at the original neighbor center did not merge the turns: changes=%d blocks=%+v", f.changes, blocks)
+			}
+		})
 	}
 }

@@ -2,13 +2,121 @@ package settings_test
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/settings"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestSubNavPillFollowsRealTabBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dir  ui.Direction
+	}{
+		{"LTR", ui.LeftToRight},
+		{"RTL", ui.RightToLeft},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			items := []settings.SubNavItem{
+				{ID: "models", Label: "Models and defaults", Badge: "3"},
+				{ID: "appearance", Label: "Appearance", Modified: true},
+				{ID: "account", Label: "Account and quota"},
+				{ID: "tools", Label: "Tool integration"},
+			}
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+			tok := theme.TokensForAppearance(appearance)
+			border := tok.Selection.Border
+			outline := color.RGBA{R: border.R, G: border.G, B: border.B, A: border.A}
+			active := items[0].ID
+			width := float32(620)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
+					ui.Column(c).Width(width).Children(func() {
+						settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
+							Orientation: settings.SubNavHorizontal,
+						}, nil)
+					})
+				})
+			}, 680, 330)
+			tt.SetDirection(tc.dir)
+			tabBounds := func(i int) ui.Rect {
+				t.Helper()
+				tab, ok := tt.AccessByRole(ui.RoleTab, items[i].Label)
+				if !ok || tab.Selected != (items[i].ID == active) {
+					t.Fatalf("tab %q with active ID %q: %+v", items[i].Label, active, tab)
+				}
+				return tab.Bounds
+			}
+			assertPill := func(i int) {
+				t.Helper()
+				tt.Advance(time.Second)
+				img := tt.Image()
+				for n, item := range items {
+					r := tabBounds(n)
+					samples := [][2]int{
+						{int(r.X + r.W/2), int(r.Y)},
+						{int(r.X + r.W/2), int(r.Y + r.H - 1)},
+					}
+					for _, p := range samples {
+						if got := img.RGBAAt(p[0], p[1]); (got == outline) != (i == n) {
+							t.Errorf("tab %q outline pixel at %v = %v, want selection outline %v present=%t", item.Label, p, got, outline, i == n)
+						}
+					}
+				}
+			}
+			assertPill(0)
+			first, last := tabBounds(0), tabBounds(3)
+			if first.Y != last.Y || (last.X < first.X) != (tc.dir == ui.RightToLeft) {
+				t.Fatalf("unwrapped %s tab order: first=%v last=%v", tc.name, first, last)
+			}
+
+			active = items[3].ID
+			tt.Frame()
+			tt.Advance(30 * time.Millisecond)
+			dest := tabBounds(3)
+			if got := tt.Image().RGBAAt(int(dest.X+dest.W/2), int(dest.Y)); got == outline {
+				t.Fatal("selection pill snapped to the new tab before the spring finished")
+			}
+			assertPill(3)
+
+			width = 260
+			tt.Frame()
+			if tabBounds(3).Y <= tabBounds(0).Y {
+				t.Fatal("narrow layout did not wrap")
+			}
+			assertPill(3)
+			active = items[0].ID
+			tt.Frame()
+			assertPill(0)
+			width = 620
+			tt.Frame()
+			assertPill(0)
+
+			for _, item := range items {
+				// The real tab contributes a named control and its text node.
+				// The active panel also uses the selected tab's label.
+				want := 2
+				if item.ID == active {
+					want++
+				}
+				count := 0
+				for _, label := range tt.Texts() {
+					if label == item.Label {
+						count++
+					}
+				}
+				if count != want {
+					t.Errorf("tab %q has %d label entries, want %d", item.Label, count, want)
+				}
+			}
+		})
+	}
+}
 
 func TestSubNavDynamicTabs(t *testing.T) {
 	items := []settings.SubNavItem{

@@ -1224,6 +1224,66 @@ func TestNarrowViewportStacksManyVariantCapsulesCleanly(t *testing.T) {
 	}
 }
 
+func TestNarrowCompletionRowsKeepTheirHeightOnSelection(t *testing.T) {
+	for _, width := range []int{360, 430} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			items := []composer.CompletionItem{
+				{ID: "a", Label: "Alpha model", ShortToken: "alpha", Variants: []string{
+					"minimal effort", "low effort", "medium effort", "high effort", "maximum effort",
+				}},
+				{ID: "b", Label: "Beta model", ShortToken: "beta", Variants: []string{"quick", "deep"}},
+				{ID: "c", Label: "Gamma model", ShortToken: "gamma"},
+			}
+			for i := range items {
+				items[i].Trigger = composer.TriggerEntity
+				items[i].Category = "model"
+			}
+			_, tt := setupCompletion(t, func(f *completionFixture) {
+				f.width = width
+				f.items = items
+			})
+			click(t, tt, "Message composer")
+			tt.Type("#")
+			variants := items[0].Variants
+			firstVariant, firstOK := tt.AccessByRole(ui.RoleButton, variants[0])
+			lastVariant, lastOK := tt.AccessByRole(ui.RoleButton, variants[len(variants)-1])
+			if !firstOK || !lastOK || lastVariant.Bounds.Y <= firstVariant.Bounds.Y {
+				t.Fatalf("first candidate's variants did not wrap: first=%+v last=%+v", firstVariant.Bounds, lastVariant.Bounds)
+			}
+			rows := func(active int) [3]ui.Rect {
+				t.Helper()
+				var bounds [3]ui.Rect
+				for i, item := range items {
+					node, ok := tt.AccessByRole(ui.RoleButton, item.Label)
+					if !ok || node.Checked != (i == active) {
+						t.Fatalf("candidate %q at selection %d: %+v", item.Label, active, node)
+					}
+					bounds[i] = node.Bounds
+				}
+				return bounds
+			}
+			before := rows(0)
+			// The vertical stride between candidate buttons includes the wrapping
+			// metadata underneath each one.
+			assertRows := func(active int) {
+				t.Helper()
+				after := rows(active)
+				for i := range before {
+					if before[i].Y != after[i].Y || before[i].H != after[i].H {
+						t.Errorf("row %q moved at selection %d: %v -> %v", items[i].Label, active, before[i], after[i])
+					}
+				}
+			}
+			tt.Key(0, ui.KeyDown)
+			assertRows(1)
+			tt.Key(0, ui.KeyDown)
+			assertRows(2)
+			tt.Key(0, ui.KeyUp)
+			assertRows(1)
+		})
+	}
+}
+
 func TestDuplicateCompletionItemIDsRenderAndSelectSafely(t *testing.T) {
 	f, tt := setupCompletion(t, func(f *completionFixture) {
 		f.items = []composer.CompletionItem{

@@ -662,9 +662,11 @@ func renderOrchestrationRail(
 			}
 			const ghostOpacity = .92
 			rail.Opacity(ghostOpacity + (1-ghostOpacity)*awakeT)
+			// Keep the rail's content inset constant as its edge fades in.
+			rail.Border(1, theme.ScaleAlpha(tok.Border.Subtle, awakeT))
 			if awakeT > 0.01 {
 				bg := theme.ScaleAlpha(tok.Surface.Base, awakeT)
-				rail.Background(neutralFace(tok, bg)).Border(1, theme.ScaleAlpha(tok.Border.Subtle, awakeT))
+				rail.Background(neutralFace(tok, bg))
 			}
 		}
 
@@ -913,7 +915,6 @@ func renderOrchBlockPill(
 			}
 		}
 
-		// Smoothly gliding Zero-Aiming Inline Micro-Actions right inside the pill
 		canAct := !o.Disabled && !o.ReadOnly
 		openTarget := float32(0)
 		if hovered && canAct {
@@ -926,7 +927,7 @@ func renderOrchBlockPill(
 			pill.Jump("orch-act-open", openTarget)
 		}
 
-		if canAct && expandT > 0.01 {
+		if canAct {
 			actionCount := 3
 			switch {
 			case isCheckedOut:
@@ -941,8 +942,13 @@ func renderOrchBlockPill(
 				actionCount--
 			}
 			fullW := float32(7) + float32(actionCount)*orchMicroBtnSize + float32(max(0, actionCount-1))*2
-			tray := ui.Row(c).Width(fullW * expandT).Height(orchPillHeight).
-				AlignItems(ui.Center).Gap(2).Shrink(0).Clip().Opacity(expandT)
+			// Reserve the full tray width in the drag track. Only its paint
+			// changes as the actions appear.
+			tray := ui.Row(c.Key("actions")).Size(fullW, orchPillHeight).
+				AlignItems(ui.Center).Gap(2).Shrink(0).PassThrough().Opacity(expandT)
+			if expandT <= 0.01 {
+				return
+			}
 			tray.Children(func() {
 				ui.Box(c).Size(1, 12).Background(tok.Border.Subtle).Margin(0, 2, 0, 0).Shrink(0).AccessHidden(true)
 				if isCheckedOut {

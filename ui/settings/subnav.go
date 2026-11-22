@@ -70,11 +70,7 @@ type subNavLocal struct {
 	panelScroll ui.ScrollState
 	navScroll   ui.ScrollState
 	lastTabID   string
-}
-
-type subNavPillMatch struct {
-	owner    *subNavLocal
-	vertical bool
+	pillAnchor  ui.Handle
 }
 
 var subNavPillSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: .06}}
@@ -198,7 +194,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 
 			var activeTab ui.Element
 			selectedIdx := resolvedIdx
-			renderTabDeck := func() {
+			renderTabDeck := func(deck ui.Element) {
 				tabs := ui.TabsBase(c.Key("tablist"), &index, len(items))
 				list := tabs.List.MinWidth(0)
 				if o.Label != "" {
@@ -262,34 +258,14 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				}
 				local.lastIndex = selectedIdx
 
-				// Non-interactive matched-geometry underlay paints the gliding
-				// active pill behind all real tabs so mid-flight motion never
-				// obscures neighboring labels.
-				underlay := ui.Row(c.Key("underlay")).Absolute().ZIndex(-1).
-					AccessHidden(true).HitTest(passThroughHitTest)
-				if vertical {
-					underlay.Column().Top(0).Bottom(0).Start(0).End(0).Gap(3)
-				} else {
-					underlay.Wrap().Top(0).Bottom(0).Start(0).End(0).Gap(4).AlignItems(ui.Stretch)
+				if activeTab.Valid() {
+					renderSubNavActivePill(c, deck, activeTab, &local.pillAnchor, &tok, vertical, rtl, reduced)
 				}
-				underlay.Children(func() {
-					for i, item := range items {
-						active := i == selectedIdx
-						c.Key(item.ID)
-						slot := styleSubNavGeometry(ui.Row(c), vertical).
-							AccessHidden(true).HitTest(passThroughHitTest)
-						slot.Children(func() {
-							if active {
-								renderSubNavActivePill(c, &tok, local, vertical, rtl, reduced)
-							}
-							renderSubNavTabContent(c, &tok, item, active, vertical, true)
-						})
-					}
-				})
 			}
 
 			navFrame.Children(func() {
-				ui.Column(c.Key("nav-deck")).FillWidth().MinWidth(0).Shrink(0).Children(renderTabDeck)
+				deck := ui.Column(c.Key("nav-deck")).FillWidth().MinWidth(0).Shrink(0)
+				deck.Children(func() { renderTabDeck(deck) })
 			})
 
 			currentID := ""
@@ -354,23 +330,36 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	})
 }
 
-func styleSubNavGeometry(el ui.Element, vertical bool) ui.Element {
-	el.AlignItems(ui.Center).MinWidth(0)
-	if vertical {
-		el.FillWidth().MinHeight(34).Padding(7, 10).PaddingStart(12).Gap(8).Radius(theme.RadiusCard).Justify(ui.Start)
-	} else {
-		// Cap horizontal pill width to 100% of the strip so long labels ellipsize
-		// cleanly instead of overflowing narrow containers.
-		el.Shrink(1).MaxWidthPercent(100).MinHeight(32).Padding(6, 11).Gap(6.5).Radius(theme.RadiusCard)
-	}
-	return el
+func subNavRelativeBounds(tab, deck ui.Rect) ui.Rect {
+	return ui.Rect{X: tab.X - deck.X, Y: tab.Y - deck.Y, W: tab.W, H: tab.H}
 }
 
-func renderSubNavActivePill(c *ui.Context, tok *theme.Tokens, owner *subNavLocal, vertical, rtl, reduced bool) {
+func renderSubNavActivePill(c *ui.Context, deck, tab ui.Element, anchor *ui.Handle, tok *theme.Tokens, vertical, rtl, reduced bool) {
+	tab.Bind(anchor)
+	tabBounds, deckBounds := tab.Bounds(), deck.Bounds()
+	tabLayout, deckLayout := tab.LayoutBounds(), deck.LayoutBounds()
+	// The pill inherits any transform on the deck, so place it in the
+	// untransformed layout space when the host transforms the navigation.
+	if tabBounds != tabLayout || deckBounds != deckLayout {
+		tabBounds, deckBounds = tabLayout, deckLayout
+	}
+	target := subNavRelativeBounds(tabBounds, deckBounds)
+	services := c.Services()
+	deck.DrawOver(func(_ *ui.Painter, currentDeck ui.Rect) {
+		// Build sees the last commit. Check the new geometry after layout,
+		// including when the real tab is clipped by a scroll viewport.
+		if subNavRelativeBounds(anchor.Bounds(c), currentDeck) != target {
+			services.Invalidate()
+		}
+	})
+	if target.W <= 0 || target.H <= 0 {
+		return
+	}
+
 	black := tok.Mode == theme.AppearanceBlack
-	pill := ui.Box(c.Key("active-pill")).Absolute().Top(0).Right(0).Bottom(0).Left(0).
-		Radius(theme.RadiusCard).Background(tok.Selection.Surface).
-		AccessHidden(true).HitTest(passThroughHitTest)
+	pill := ui.Box(c.Key("active-pill")).Absolute().Left(target.X).Top(target.Y).Size(target.W, target.H).
+		ZIndex(-1).Radius(theme.RadiusCard).Background(tok.Selection.Surface).
+		AccessHidden(true).PassThrough()
 
 	// In the OLED rail the leading bar carries selection. The horizontal pill
 	// has no leading bar, so its perimeter carries selection instead.
@@ -398,10 +387,7 @@ func renderSubNavActivePill(c *ui.Context, tok *theme.Tokens, owner *subNavLocal
 		})
 	}
 
-	transition := ui.ElementTransition{
-		Match:     subNavPillMatch{owner: owner, vertical: vertical},
-		Animation: &subNavPillSpring,
-	}
+	transition := ui.ElementTransition{Animation: &subNavPillSpring}
 	if reduced {
 		transition.Animation = nil
 		transition.Duration = -1
@@ -411,9 +397,16 @@ func renderSubNavActivePill(c *ui.Context, tok *theme.Tokens, owner *subNavLocal
 
 func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNavItem, active, vertical, rtl bool) {
 	black := tok.Mode == theme.AppearanceBlack
-	styleSubNavGeometry(tab, vertical).
+	tab.AlignItems(ui.Center).MinWidth(0).Radius(theme.RadiusCard).
 		Selected(active).Disabled(item.Disabled).DimDisabled(false).Label(item.Label).
 		Background(ui.Transparent)
+	if vertical {
+		tab.FillWidth().MinHeight(34).Padding(7, 10).PaddingStart(12).Gap(8).Justify(ui.Start)
+	} else {
+		// Cap horizontal pill width to 100% of the strip so long labels ellipsize
+		// cleanly instead of overflowing narrow containers.
+		tab.Shrink(1).MaxWidthPercent(100).MinHeight(32).Padding(6, 11).Gap(6.5)
+	}
 	tok.ConfigureFocusRing(tab, false).FocusRingOffset(-2)
 	if !item.Disabled {
 		tab.Cursor(ui.CursorPointer)
@@ -461,11 +454,11 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 	}
 
 	tab.Children(func() {
-		renderSubNavTabContent(c, tok, item, active, vertical, false)
+		renderSubNavTabContent(c, tok, item, active, vertical)
 	})
 }
 
-func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, active, vertical, mirror bool) {
+func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, active, vertical bool) {
 	black := tok.Mode == theme.AppearanceBlack
 	ink, iconInk, dotInk := tok.Text.Tertiary, tok.Text.Muted, tok.Selection.Mark
 	weight := 500
@@ -477,25 +470,16 @@ func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, a
 	}
 
 	if item.Icon != nil {
-		ic := ui.Icon(c, item.Icon).Size(14, 14).Shrink(0).TextColor(iconInk).AccessHidden(true)
-		if mirror {
-			ic.Opacity(0).HitTest(passThroughHitTest)
-		}
+		ui.Icon(c, item.Icon).Size(14, 14).Shrink(0).TextColor(iconInk).AccessHidden(true)
 	}
 	labelEl := ui.Text(c, item.Label).FontSize(13).FontWeight(weight).TextColor(ink).
 		MinWidth(0).SingleLine().Ellipsis("…")
 	if vertical {
 		labelEl.Grow(1)
 	}
-	if mirror {
-		labelEl.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
-	}
 	if item.Modified && vertical {
-		dot := ui.Box(c.Key("mod")).Size(5, 5).Radius(2.5).Shrink(0).
+		ui.Box(c.Key("mod")).Size(5, 5).Radius(2.5).Shrink(0).
 			Background(dotInk).AccessHidden(true)
-		if mirror {
-			dot.Opacity(0).HitTest(passThroughHitTest)
-		}
 	}
 	if item.Badge != "" {
 		badge := ui.Row(c.Key("badge")).Shrink(0).AlignItems(ui.Center)
@@ -512,15 +496,9 @@ func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, a
 		} else {
 			badge.Padding(1, 5.5).Radius(theme.RadiusPill).Background(badgeBg)
 		}
-		if mirror {
-			badge.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
-		}
 		badge.Children(func() {
-			txt := ui.Text(c, item.Badge).FontSize(10.5).FontWeight(500).FontFeatures("tnum").
+			ui.Text(c, item.Badge).FontSize(10.5).FontWeight(500).FontFeatures("tnum").
 				TextColor(badgeInk).SingleLine()
-			if mirror {
-				txt.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
-			}
 		})
 	}
 }

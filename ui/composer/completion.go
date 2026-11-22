@@ -1413,7 +1413,7 @@ func renderCompletionRow(
 	item := m.item
 	folder := isFolderMention(item)
 	hasVariants := !folder && len(item.Variants) > 0
-	stackVariants := isActive && hasVariants && shouldStackVariants(popupWidth, item)
+	stackVariants := hasVariants && shouldStackVariants(popupWidth, item)
 
 	c.Key("item-" + m.rowKey)
 	var row ui.Element
@@ -1514,32 +1514,50 @@ func renderCompletionRow(
 				selected := strings.EqualFold(variant, m.selectedVariant)
 				c.Key(fmt.Sprintf("var-%d-%s", vi, variant))
 				capBtn := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(11).Shrink(0).
-					AlignItems(ui.Center).Justify(ui.Center).
-					Label(variant).AccessSelected(selected).KeepFocus().TabStop(false)
-				if selected {
-					capBtn.Background(tok.Selection.Surface).
-						Border(1, tok.Selection.Border).
-						TextColor(tok.Selection.Text)
-				} else {
-					bg := palette.chipBg
-					if capBtn.Hovered() {
-						bg = tok.Surface.Hover
-					}
-					capBtn.Background(bg).
-						Border(1, tok.Border.Subtle).
-						TextColor(tok.Text.Muted)
+					AlignItems(ui.Center).Justify(ui.Center).BorderWidth(1)
+				if stackVariants {
+					capBtn.MinWidth(0).MaxWidthPercent(100)
 				}
-				oledControl(tok, capBtn, true, selected)
+				if !isActive {
+					// Keep wrapped slots measured, with only the current
+					// variant visible and no actions on the inactive row.
+					capBtn.Role(ui.RoleNone).IgnoreInput(true).TextColor(tok.Text.Muted)
+					if !selected {
+						capBtn.Invisible()
+					}
+				} else {
+					capBtn.Label(variant).AccessSelected(selected).KeepFocus().TabStop(false)
+					if stackVariants {
+						capBtn.Tooltip(variant)
+					}
+					if selected {
+						capBtn.Background(tok.Selection.Surface).
+							Border(1, tok.Selection.Border).
+							TextColor(tok.Selection.Text)
+					} else {
+						bg := palette.chipBg
+						if capBtn.Hovered() {
+							bg = tok.Surface.Hover
+						}
+						capBtn.Background(bg).
+							Border(1, tok.Border.Subtle).
+							TextColor(tok.Text.Muted)
+					}
+					oledControl(tok, capBtn, true, selected)
+					capBtn.OnClick(func() {
+						applyCompletionSelection(state, o, session.trigger, m, variant, state.Text, nil)
+						state.editorHandle.Focus(c)
+					})
+				}
 				capBtn.Children(func() {
 					weight := 400
 					if selected {
 						weight = 600
 					}
-					ui.Text(c, variant).FontSize(11).FontWeight(weight).SingleLine()
-				})
-				capBtn.OnClick(func() {
-					applyCompletionSelection(state, o, session.trigger, m, variant, state.Text, nil)
-					state.editorHandle.Focus(c)
+					label := ui.Text(c, variant).FontSize(11).FontWeight(weight).SingleLine()
+					if stackVariants {
+						label.MinWidth(0).Shrink(1).Ellipsis("…")
+					}
 				})
 			}
 		})
@@ -1588,7 +1606,7 @@ func renderCompletionRow(
 			})
 		}
 		if hasVariants {
-			if isActive {
+			if isActive || stackVariants {
 				renderVariantCapsules()
 			} else if m.selectedVariant != "" {
 				ui.Row(c).Shrink(0).Padding(0, 4).Children(func() {
