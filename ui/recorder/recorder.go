@@ -68,9 +68,10 @@ const (
 	SlideAuto
 	// InPlace keeps a fixed square layout slot matching Size and switches
 	// states in place without expanding or sliding a capsule. Idle shows the
-	// microphone, Recording switches in place to a live confirm action with
-	// elapsed time in its tooltip and accessible value, and Processing shows a
-	// waiting arc while preserving keyboard focus so Escape can still cancel.
+	// microphone, Recording switches in place to a calm accent-tinted live
+	// four-bar equalizer (reactive to Samples when supplied) with elapsed time
+	// in its tooltip and accessible value, and Processing shows a waiting arc
+	// while preserving keyboard focus so Escape can still cancel.
 	InPlace
 )
 

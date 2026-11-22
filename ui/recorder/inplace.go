@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	inPlaceTransition  = 150 * time.Millisecond
-	inPlacePulsePeriod = 1400 * time.Millisecond
+	inPlaceTransition  = 180 * time.Millisecond
+	inPlacePulsePeriod = 1500 * time.Millisecond
 )
 
 type inPlaceAction uint8
@@ -24,6 +24,23 @@ const (
 	inPlaceStart
 	inPlaceConfirm
 )
+
+type inPlaceEqSpec struct {
+	peak    float32
+	staticH float32
+	period  time.Duration
+	phase   float64
+	inner   bool
+}
+
+// Asymmetric four-bar vocal cadence:
+// reads immediately as live audio capture in both live motion and static frames.
+var inPlaceEqBars = [4]inPlaceEqSpec{
+	{peak: 0.62, staticH: 0.44, period: 880 * time.Millisecond, phase: 0.42, inner: false},
+	{peak: 1.00, staticH: 0.94, period: 660 * time.Millisecond, phase: 0.14, inner: true},
+	{peak: 0.78, staticH: 0.66, period: 980 * time.Millisecond, phase: 0.67, inner: true},
+	{peak: 0.90, staticH: 0.82, period: 760 * time.Millisecond, phase: 0.29, inner: false},
+}
 
 type inPlaceStateKey struct{}
 
@@ -74,10 +91,51 @@ func (s *inPlaceState) clicked(b ui.Element, action inPlaceAction) bool {
 	return clicked && sameAction
 }
 
+func clampSample(v float32) float32 {
+	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v <= 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+func recentInPlaceSamples(samples []float32) (bins [4]float32, energy float32, active bool) {
+	if len(samples) == 0 {
+		return bins, 0, false
+	}
+	window := samples
+	if len(window) > 12 {
+		window = window[len(window)-12:]
+	}
+	for _, raw := range window {
+		if clampSample(raw) > 0.001 {
+			active = true
+			break
+		}
+	}
+	if !active {
+		return bins, 0, false
+	}
+	var sum float32
+	for i := range bins {
+		idx := len(window) - len(bins) + i
+		if idx < 0 {
+			idx = 0
+		}
+		v := clampSample(window[idx])
+		bins[i] = v
+		sum += v
+	}
+	return bins, sum / float32(len(bins)), true
+}
+
 func inPlaceRecorder(c *ui.Context, o Options, phase Phase, metrics recorderMetrics, reduced, paused bool) ui.Element {
 	active := phase != Idle
 	seconds := int64(max(0, o.Elapsed) / time.Second)
 	reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+	sampleBins, sampleEnergy, hasLiveSamples := recentInPlaceSamples(o.Samples)
 
 	root := ui.Row(c).Size(metrics.slot, metrics.slot).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).
@@ -167,22 +225,19 @@ func inPlaceRecorder(c *ui.Context, o Options, phase Phase, metrics recorderMetr
 		bg, edge, ink := inPlaceFaceColors(tok, o.Appearance, phase, o.Disabled || nativeDisabled, hovered, pressed, focused)
 		b.Background(bg).Border(theme.BorderWidthBase, edge).TextColor(ink)
 
-		// Paint the subtle live recording breath strictly inside the fixed circle.
-		if phase == Recording && !o.Disabled {
-			dangerMark := tok.Status.Danger.Mark
-			dangerBorder := tok.Status.Danger.Border
+		// Paint a restrained inner acoustic breath strictly inside the fixed circle.
+		if phase == Recording && !o.Disabled && !reduced {
+			blueMark := tok.Accent.Blue.Mark
 			black := tok.Mode == theme.AppearanceBlack
 			started := s.recordingAt
+			snapEnergy := sampleEnergy
+			snapHasSamples := hasLiveSamples
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
 				if !rectVisible(p, r) {
 					return
 				}
-				ring := ui.Rect{X: r.X + 1.5, Y: r.Y + 1.5, W: r.W - 3, H: r.H - 3}
+				ring := ui.Rect{X: r.X + 1.0, Y: r.Y + 1.0, W: r.W - 2, H: r.H - 2}
 				if ring.W <= 0 || ring.H <= 0 {
-					return
-				}
-				if reduced {
-					p.Stroke(ring, dangerBorder, ring.H/2, 1)
 					return
 				}
 				pulse := float32(.5)
@@ -192,16 +247,19 @@ func inPlaceRecorder(c *ui.Context, o Options, phase Phase, metrics recorderMetr
 					pulse = float32(0.5 - 0.5*math.Cos(rad))
 					p.AnimationFrameRate(30)
 				}
-				minA, maxA := float32(.08), float32(.38)
+				if snapHasSamples {
+					pulse = 0.55*pulse + 0.45*snapEnergy
+				}
+				minA, maxA := float32(.04), float32(.22)
 				if black {
-					minA, maxA = .12, .48
+					minA, maxA = .08, .32
 				}
 				alpha := minA + (maxA-minA)*pulse
-				p.Stroke(ring, dangerMark.Alpha(alpha), ring.H/2, 1.5)
+				p.Stroke(ring, blueMark.Alpha(alpha), ring.H/2, 2.0)
 			})
 		}
 
-		inPlaceGlyphs(c, b, tok, phase, ink, reduced, paused || o.Disabled, s.processingAt, metrics)
+		inPlaceGlyphs(c, b, tok, phase, ink, o.Disabled || nativeDisabled, reduced, paused || o.Disabled, s.recordingAt, s.processingAt, sampleBins, hasLiveSamples, metrics)
 
 		b.HandleInput(s.handleInput)
 		if s.clicked(b, action) {
@@ -256,27 +314,32 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 		if disabled {
 			return tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
 		}
-		danger := tok.Status.Danger
-		bg = danger.Surface
+		blue := tok.Accent.Blue
+		bg = blue.Surface
 		if pressed {
-			bg = danger.SurfacePressed
+			bg = blue.SurfacePressed
 		} else if hovered {
-			bg = danger.SurfaceHover
+			bg = blue.SurfaceHover
 		}
-		edge = danger.Border
+		edge = blue.Border
 		if tok.HighContrast || hovered || pressed {
-			edge = danger.Mark
+			edge = blue.Mark
 		}
-		return bg, edge, danger.Text
+		ink = blue.Mark
+		if tok.Mode != theme.AppearanceLight {
+			ink = blue.Text
+		}
+		return bg, edge, ink
 
 	case Processing:
 		if disabled {
 			return tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
 		}
+		ink = tok.Accent.Blue.Mark
 		if black {
-			return tok.Surface.Canvas, tok.Border.Control, tok.Text.Primary
+			return tok.Surface.Canvas, tok.Border.Control, ink
 		}
-		return tok.Surface.Subtle, tok.Border.Control, tok.Text.Primary
+		return tok.Surface.Subtle, tok.Border.Control, ink
 
 	default:
 		switch appearance {
@@ -364,28 +427,44 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 	}
 }
 
-func inPlaceGlyphs(c *ui.Context, b ui.Element, tok theme.Tokens, phase Phase, ink ui.Color, reduced, paused bool, processingAt time.Time, metrics recorderMetrics) {
-	micTarget, checkTarget, busyTarget := float32(0), float32(0), float32(0)
+func inPlaceGlyphs(
+	c *ui.Context,
+	b ui.Element,
+	tok theme.Tokens,
+	phase Phase,
+	ink ui.Color,
+	disabled, reduced, paused bool,
+	recordingAt, processingAt time.Time,
+	sampleBins [4]float32,
+	hasLiveSamples bool,
+	metrics recorderMetrics,
+) {
+	micTarget, eqTarget, busyTarget := float32(0), float32(0), float32(0)
 	switch phase {
 	case Recording:
-		checkTarget = 1
+		eqTarget = 1
 	case Processing:
 		busyTarget = 1
 	default:
 		micTarget = 1
 	}
 
-	var micAlpha, checkAlpha, busyAlpha float32
+	var micAlpha, eqAlpha, busyAlpha float32
 	if reduced {
 		b.Jump("recorder-inplace-mic", micTarget)
-		b.Jump("recorder-inplace-check", checkTarget)
+		b.Jump("recorder-inplace-eq", eqTarget)
 		b.Jump("recorder-inplace-busy", busyTarget)
-		micAlpha, checkAlpha, busyAlpha = micTarget, checkTarget, busyTarget
+		micAlpha, eqAlpha, busyAlpha = micTarget, eqTarget, busyTarget
 	} else {
 		anim := ui.Animation{Duration: inPlaceTransition, NonMotion: true}
 		micAlpha = b.AnimateTo("recorder-inplace-mic", micTarget, anim)
-		checkAlpha = b.AnimateTo("recorder-inplace-check", checkTarget, anim)
+		eqAlpha = b.AnimateTo("recorder-inplace-eq", eqTarget, anim)
 		busyAlpha = b.AnimateTo("recorder-inplace-busy", busyTarget, anim)
+	}
+
+	barPrimary, barSecondary := tok.Accent.Blue.Text, tok.Accent.Blue.Mark
+	if disabled {
+		barPrimary, barSecondary = tok.Disabled.Icon, tok.Disabled.Icon
 	}
 
 	inset := (metrics.glyphBox - metrics.iconSize) / 2
@@ -393,7 +472,7 @@ func inPlaceGlyphs(c *ui.Context, b ui.Element, tok theme.Tokens, phase Phase, i
 		c.Key("inplace-glyph")
 		ui.Box(c).Size(metrics.glyphBox, metrics.glyphBox).Shrink(0).AccessHidden(true).Children(func() {
 			if micAlpha > .01 || micTarget > 0 {
-				scale := .88 + .12*micAlpha
+				scale := .84 + .16*micAlpha
 				if reduced {
 					scale = 1
 				}
@@ -401,14 +480,15 @@ func inPlaceGlyphs(c *ui.Context, b ui.Element, tok theme.Tokens, phase Phase, i
 					Size(metrics.iconSize, metrics.iconSize).
 					TextColor(ink).Opacity(micAlpha).Scale(scale, scale)
 			}
-			if checkAlpha > .01 || checkTarget > 0 {
-				scale := .86 + .14*checkAlpha
+			if eqAlpha > .01 || eqTarget > 0 {
+				reveal := eqAlpha
 				if reduced {
-					scale = 1
+					reveal = 1
 				}
-				ui.Icon(c, icons.Check()).Absolute().Top(inset).Left(inset).
-					Size(metrics.iconSize, metrics.iconSize).
-					TextColor(ink).Opacity(checkAlpha).Scale(scale, scale)
+				ui.Box(c).Absolute().Top(0).Left(0).Size(metrics.glyphBox, metrics.glyphBox).
+					Opacity(eqAlpha).Draw(func(p *ui.Painter, r ui.Rect) {
+					drawInPlaceEqualizer(p, r, barPrimary, barSecondary, reveal, reduced, paused, recordingAt, sampleBins, hasLiveSamples, metrics.size)
+				})
 			}
 			if busyAlpha > .01 || busyTarget > 0 {
 				ui.Box(c).Absolute().Top(0).Left(0).Size(metrics.glyphBox, metrics.glyphBox).
@@ -418,4 +498,74 @@ func inPlaceGlyphs(c *ui.Context, b ui.Element, tok theme.Tokens, phase Phase, i
 			}
 		})
 	})
+}
+
+func inPlaceEqualizerMetrics(size Size) (barW, gap, minH, maxH float32) {
+	switch size {
+	case SizeSmall:
+		return 2.0, 2.0, 3.5, 13.0
+	case SizeMedium:
+		return 3.0, 2.0, 4.5, 16.5
+	default:
+		return 3.0, 3.0, 5.0, 18.0
+	}
+}
+
+func drawInPlaceEqualizer(
+	p *ui.Painter,
+	r ui.Rect,
+	barPrimary, barSecondary ui.Color,
+	reveal float32,
+	reduced, paused bool,
+	started time.Time,
+	sampleBins [4]float32,
+	hasLiveSamples bool,
+	size Size,
+) {
+	if !rectVisible(p, r) {
+		return
+	}
+	barW, gap, minH, maxH := inPlaceEqualizerMetrics(size)
+	count := len(inPlaceEqBars)
+	totalW := float32(count)*barW + float32(count-1)*gap
+	startX := r.X + (r.W-totalW)/2
+	midY := r.Y + r.H/2
+	radius := barW / 2
+
+	animated := !reduced && !paused
+	var elapsed time.Duration
+	if animated {
+		elapsed = max(0, p.Now().Sub(started))
+		p.AnimationFrameRate(60)
+	}
+
+	for i, spec := range inPlaceEqBars {
+		ratio := spec.staticH
+		if animated {
+			sec := float64(elapsed) / float64(spec.period)
+			w1 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec+spec.phase))
+			w2 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec*1.87+spec.phase*1.73))
+			organic := float32(0.24 + 0.76*(0.74*w1+0.26*w2))
+			if hasLiveSamples {
+				drive := 0.22 + 0.78*(0.58*sampleBins[i]+0.42*organic)
+				ratio = spec.peak * drive
+			} else {
+				ratio = spec.peak * organic
+			}
+		} else if paused && hasLiveSamples && !reduced {
+			ratio = spec.peak * (0.28 + 0.72*sampleBins[i])
+		}
+
+		// Scale height smoothly out of the vertical centerline during morph-in/out.
+		targetH := minH + (maxH-minH)*ratio
+		h := minH + (targetH-minH)*reveal
+		x := startX + float32(i)*(barW+gap)
+		bar := ui.Rect{X: x, Y: midY - h/2, W: barW, H: h}
+
+		mixWeight := float32(0.18) + 0.52*ratio
+		if spec.inner {
+			mixWeight = float32(0.55) + 0.45*ratio
+		}
+		p.Fill(bar, barSecondary.Mix(barPrimary, mixWeight), radius)
+	}
 }

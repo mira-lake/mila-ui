@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -360,6 +361,41 @@ func TestRecorderInPlaceTooltipWaitsForPointerReentry(t *testing.T) {
 	if !ok || tip.Name != "Finish recording · 0:04 (Esc to cancel)" {
 		t.Fatalf("re-entered recording tooltip = %+v, want elapsed+cancel hint", tip)
 	}
+}
+
+func TestRecorderInPlaceSamplesDriveEqualizer(t *testing.T) {
+	samples := []float32{0.05, 0.05, 0.05, 0.05}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Padding(20).Children(func() {
+			c.Key("voice")
+			recorder.Recorder(c, recorder.Options{
+				Expansion: recorder.InPlace,
+				Size:      recorder.SizeMedium,
+				Phase:     recorder.Recording,
+				Elapsed:   2 * time.Second,
+				Samples:   samples,
+				OnConfirm: func() {},
+				OnCancel:  func() {},
+			})
+		})
+	}, 140, 100)
+	tt.SetLocale("en")
+	tt.Advance(250 * time.Millisecond)
+	tt.SetWindowActive(false) // pause clock so only sample amplitude varies
+	tt.Frame()
+	quietPix := bytes.Clone(tt.Image().Pix)
+
+	samples = []float32{0.95, 1.0, 0.9, 1.0}
+	tt.Frame()
+	loudPix := bytes.Clone(tt.Image().Pix)
+	if bytes.Equal(quietPix, loudPix) {
+		t.Fatal("live samples did not drive in-place equalizer visual output")
+	}
+
+	// Non-finite and out-of-range samples must sanitize cleanly without panicking.
+	samples = []float32{float32(math.NaN()), float32(math.Inf(1)), -2.5, 4.0}
+	tt.Frame()
 }
 
 // TestRecorderInPlaceVisualEvidence renders three-theme contact sheets
