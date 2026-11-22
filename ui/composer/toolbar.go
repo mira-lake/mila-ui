@@ -214,7 +214,7 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, mode SendMode, n
 	interruptSel := mode == SendModeInterrupt
 	groups := []menu.MenuGroup{{
 		ID: "send-modes",
-		Items: []menu.MenuEntry{
+		Items: []menu.Entry{
 			{
 				ID:          sendModeIDQueue,
 				Label:       sendModeLabel(c, SendModeQueue),
@@ -241,14 +241,14 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, mode SendMode, n
 
 	activeLabel := sendModeLabel(c, mode)
 	c.Key("send-mode")
-	trigger := menu.DropdownMenu(c, &state.sendMenuOpen, groups, menu.MenuOptions{
+	trigger := menu.DropdownMenu(c, &state.sendMenuOpen, groups, menu.Options{
 		Label:      activeLabel,
 		Placement:  menu.MenuAboveEnd,
 		Width:      256,
 		Appearance: o.Appearance,
-		Trigger: button.ButtonOptions{
+		Trigger: button.Options{
 			Icon: sendModeIcon(mode),
-			Style: button.ButtonStyle{
+			Style: button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				IconOnly:     narrow,
@@ -314,7 +314,7 @@ func renderVoiceButton(c *ui.Context, state *State, o Options, reduced bool) {
 	hadFocus := state.voiceHandle.Focused(c)
 	c.Key(fmt.Sprintf("voice-recorder-%d", phase))
 	btnDisabled := disabled || phase == recorder.Processing || onClick == nil
-	b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{
+	b := button.StyleButton(c, ui.ButtonBase(c), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		IconOnly:     true,
@@ -418,7 +418,7 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 		commitLabel := checkoutCommitLabel(c, o.SubmitShortcut, false)
 		disabled := o.Disabled || o.ReadOnly || preparing
 		c.Key("send-action")
-		b := button.IconButton(c, commitLabel, icons.Check(), button.ButtonStyle{
+		b := button.IconButton(c, commitLabel, icons.Check(), button.Style{
 			Variant:      button.Primary,
 			Size:         button.Small,
 			IconOnly:     true,

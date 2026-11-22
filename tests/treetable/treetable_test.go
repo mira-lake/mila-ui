@@ -17,7 +17,7 @@ func sampleTreeRows() []treetable.TreeTableRow {
 		{ID: "legacy", Label: "Legacy", HasChildren: true},
 	}
 }
-func treeState(t *testing.T) *treetable.TreeTableState {
+func treeState(t *testing.T) *treetable.State {
 	t.Helper()
 	s, err := treetable.NewTreeTableState(sampleTreeRows())
 	if err != nil {
@@ -140,7 +140,7 @@ func TestTreeTableOfficialKeyboardAndLoadButton(t *testing.T) {
 	activated := ""
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}, {ID: "score", Title: "Score", Width: 90, Sortable: true}}, nil, treetable.TreeTableOptions{Label: "Tree", Selectable: true, ReduceMotion: true, OnLoad: func(r treetable.TreeTableRequest) { requests = append(requests, r) }, OnActivate: func(id string) { activated = id }}).Fill()
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}, {ID: "score", Title: "Score", Width: 90, Sortable: true}}, nil, treetable.Options{Label: "Tree", Selectable: true, ReduceMotion: true, OnLoad: func(r treetable.TreeTableRequest) { requests = append(requests, r) }, OnActivate: func(id string) { activated = id }}).Fill()
 	}, 600, 400)
 	clickTreeRow(t, tt, "Platform")
 	if !s.IsExpanded("platform") {
@@ -258,7 +258,7 @@ func TestTreeTableSortKeepsCurrentAcrossLargeReorder(t *testing.T) {
 	var activated []string
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}, nil, treetable.TreeTableOptions{
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}, nil, treetable.Options{
 			ReduceMotion: true,
 			Compare:      func(_, a, b string) int { return strings.Compare(a, b) },
 			OnActivate:   func(id string) { activated = append(activated, id) },
@@ -285,7 +285,7 @@ func TestTreeTableExpansionAboveCurrentKeepsRowIdentity(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.TreeTableOptions{ReduceMotion: true}).Fill()
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{ReduceMotion: true}).Fill()
 	}, 600, 400)
 	clickTreeRow(t, tt, "Current")
 	s.SetExpanded("root", true)
@@ -300,7 +300,7 @@ func TestTreeTableEmptySnapshotClearsCurrentRow(t *testing.T) {
 	var activated []string
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.TreeTableOptions{
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
 			ReduceMotion: true,
 			OnActivate:   func(id string) { activated = append(activated, id) },
 		}).Fill()
@@ -339,7 +339,7 @@ func TestTreeTablePointerActionsKeepChecksAndControlsIndependent(t *testing.T) {
 					ui.Button(c, "Object action").OnClick(func() { menus++ })
 				}
 			}
-		}, treetable.TreeTableOptions{Label: "Resources", Selectable: true, ReduceMotion: true, OnLoad: func(req treetable.TreeTableRequest) { requests = append(requests, req) }}).Fill()
+		}, treetable.Options{Label: "Resources", Selectable: true, ReduceMotion: true, OnLoad: func(req treetable.TreeTableRequest) { requests = append(requests, req) }}).Fill()
 	}, 700, 420)
 	clickTreeRow(t, tt, "Platform")
 	if !s.IsExpanded("platform") || s.CurrentID() != "platform" || s.CheckState("platform") != ui.CheckOff {
@@ -384,8 +384,8 @@ func TestTreeTableAndTableEmptyStatesKeepHeaders(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
-			table.Table(c, nil, []ui.TableColumn{{ID: "name", Title: "Projects"}}, 0, nil, table.TableOptions{Label: "Empty projects"}).Height(180)
-			treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Resources"}}, nil, treetable.TreeTableOptions{Label: "Empty resources", EmptyMessage: "No matching resources"}).Height(180)
+			table.Table(c, nil, []ui.TableColumn{{ID: "name", Title: "Projects"}}, 0, nil, table.Options{Label: "Empty projects"}).Height(180)
+			treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Resources"}}, nil, treetable.Options{Label: "Empty resources", EmptyMessage: "No matching resources"}).Height(180)
 		})
 	}, 500, 400)
 	for _, label := range []string{"Projects", "Resources", "暂无数据", "No matching resources"} {

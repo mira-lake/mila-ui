@@ -16,11 +16,11 @@ type SegmentOption struct {
 	Disabled               bool
 }
 
-// SegmentedOptions configures a short, finite single-choice control.
+// Options configures a short, finite single-choice control.
 // Block distributes horizontal items equally across the actual parent width.
 // Vertical stacks them; IconOnly hides labels only where an Icon is available.
 // OnChange observes the updated caller-owned ID after native input.
-type SegmentedOptions struct {
+type Options struct {
 	Label        string
 	Size         button.Size
 	Block        bool
@@ -37,7 +37,7 @@ type SegmentedOptions struct {
 // group before calling. Unknown, removed and disabled values are preserved;
 // neither rendering nor reordering invents a replacement selection.
 // Long labels wrap within items; natural-width horizontal tracks can wrap.
-func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o SegmentedOptions) ui.Element {
+func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o Options) ui.Element {
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	innerRadius := t.Radius
@@ -125,7 +125,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	return group
 }
 
-func segmentedTrack(c *ui.Context, o SegmentedOptions) ui.Element {
+func segmentedTrack(c *ui.Context, o Options) ui.Element {
 	track := ui.Row(c).Wrap().MinWidth(0).MaxWidthPercent(100).Gap(2).AlignItems(ui.Stretch)
 	if o.Vertical {
 		track.Column().NoWrap()
@@ -133,7 +133,7 @@ func segmentedTrack(c *ui.Context, o SegmentedOptions) ui.Element {
 	return track
 }
 
-func segmentedItemGeometry(item ui.Element, o SegmentedOptions, radius float32) ui.Element {
+func segmentedItemGeometry(item ui.Element, o Options, radius float32) ui.Element {
 	padding := theme.SpaceControl
 	switch o.Size {
 	case button.Small:
@@ -155,7 +155,7 @@ func segmentedItemGeometry(item ui.Element, o SegmentedOptions, radius float32) 
 	return item
 }
 
-func segmentedContent(c *ui.Context, option SegmentOption, o SegmentedOptions) ui.Element {
+func segmentedContent(c *ui.Context, option SegmentOption, o Options) ui.Element {
 	return ui.Row(c).MinWidth(0).MaxWidthPercent(100).Gap(theme.SpaceInline).Center().AccessHidden(true).Children(func() {
 		if option.Icon != nil {
 			ui.Icon(c, option.Icon).Size(o.Size.IconSize(), o.Size.IconSize()).Shrink(0)

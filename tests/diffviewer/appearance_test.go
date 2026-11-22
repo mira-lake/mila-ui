@@ -37,7 +37,7 @@ func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(parent)
-				diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Height: 130, HideHeader: true, HideStatus: true})
+				diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: 130, HideHeader: true, HideStatus: true})
 			}, 600, 150)
 			img := tt.Image()
 			// Sample the blank right half of each changed row, away from the
@@ -107,7 +107,7 @@ func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 func TestDiffTintFollowsAppearanceAndIndicatorMode(t *testing.T) {
 	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
 	d := &editor.DiffState{}
-	var o diffviewer.DiffViewerOptions
+	var o diffviewer.Options
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(parent)
 		diffviewer.DiffViewer(c, d, o)
@@ -154,8 +154,8 @@ func TestAutomaticBlackDiffReleasesLineTintOnUnmount(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(parent)
 		if mounted {
-			diffviewer.DiffViewer(c.Key("owned"), &owned, diffviewer.DiffViewerOptions{})
-			diffviewer.DiffViewer(c.Key("host"), &host, diffviewer.DiffViewerOptions{})
+			diffviewer.DiffViewer(c.Key("owned"), &owned, diffviewer.Options{})
+			diffviewer.DiffViewer(c.Key("host"), &host, diffviewer.Options{})
 		}
 	}, 450, 440)
 	if !owned.NoBackground {
@@ -175,7 +175,7 @@ func TestDiffViewerSemanticMarkersAndExplicitHighContrastDiff(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, HighContrastDiff: true})
 			d := &editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after")}
-			var o diffviewer.DiffViewerOptions
+			var o diffviewer.Options
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
 				diffviewer.DiffViewer(c, d, o)

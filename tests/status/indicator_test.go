@@ -27,7 +27,7 @@ func TestStatusIndicatorNamesShapesAndNoninteractiveSemantics(t *testing.T) {
 				})
 			}, 390, 400)
 			tt.SetLocale(locale)
-			states := []statusui.StatusState{statusui.StatusUnknown, statusui.StatusPending, statusui.StatusRunning, statusui.StatusDone, statusui.StatusFailed, 255}
+			states := []statusui.State{statusui.StatusUnknown, statusui.StatusPending, statusui.StatusRunning, statusui.StatusDone, statusui.StatusFailed, 255}
 			labels := []string{"状态未知", "等待中", "处理中", "已完成", "失败", "状态未知"}
 			if locale == "en" {
 				labels = []string{"Status unknown", "Pending", "In progress", "Completed", "Failed", "Status unknown"}

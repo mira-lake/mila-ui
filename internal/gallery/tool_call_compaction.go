@@ -101,7 +101,7 @@ func renderCompactionReading(c *ui.Context, before, after int, running bool, onR
 		if !running && onReplay != nil {
 			ui.Box(c).Grow(1).AccessHidden(true)
 			label := galleryText(c.Locale(), "callCompactReplay")
-			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
 				Size(26, 26).Tooltip(label).OnClick(onReplay)
 		}
 	})

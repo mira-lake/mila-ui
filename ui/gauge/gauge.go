@@ -10,11 +10,11 @@ import (
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// GaugeTone names a semantic meter color. Zero uses the theme's accent.
-type GaugeTone uint8
+// Tone names a semantic meter color. Zero uses the theme's accent.
+type Tone uint8
 
 const (
-	GaugeAccent GaugeTone = iota
+	GaugeAccent Tone = iota
 	GaugeSuccess
 	GaugeWarning
 	GaugeDanger
@@ -24,11 +24,11 @@ const (
 // The highest finite From reached wins, independently of slice order.
 type GaugeThreshold struct {
 	From  float64
-	Tone  GaugeTone
+	Tone  Tone
 	Label string
 }
 
-// GaugeOptions describes one measured quantity, not task completion.
+// Options describes one measured quantity, not task completion.
 // Min and Max both zero select 0..100. Other bounds must be finite and increasing
 // with a finite span. Invalid bounds, nonfinite values and Unknown show an
 // unavailable reading.
@@ -37,12 +37,12 @@ type GaugeThreshold struct {
 // Size defaults to 144 DIPs (80..240); Compact uses an 18-DIP ring and inline
 // readout instead. Label, Detail and threshold labels are caller-localized.
 // The host owns readings; ReduceMotion also respects the system preference.
-type GaugeOptions struct {
+type Options struct {
 	Label, Detail                  string
 	Value, Min, Max                float64
 	Unit                           string
 	Decimals                       int
-	Tone                           GaugeTone
+	Tone                           Tone
 	Thresholds                     []GaugeThreshold
 	Size                           float32
 	Compact, Unknown, ReduceMotion bool
@@ -52,7 +52,7 @@ type GaugeOptions struct {
 // readout and band share a bounded, paint-only transition with no overshoot.
 // Accessible meter metadata always exposes the current supplied fact. Use a
 // stable Context key per measurement/window; animation is native local state.
-func Gauge(c *ui.Context, o GaugeOptions) ui.Element {
+func Gauge(c *ui.Context, o Options) ui.Element {
 	lo, hi, value, known := gaugeReading(o)
 	rangeSpan := hi - lo
 	target := (value - lo) / rangeSpan
@@ -182,7 +182,7 @@ func Gauge(c *ui.Context, o GaugeOptions) ui.Element {
 	return root
 }
 
-func gaugeReading(o GaugeOptions) (lo, hi, value float64, known bool) {
+func gaugeReading(o Options) (lo, hi, value float64, known bool) {
 	lo, hi = o.Min, o.Max
 	if lo == 0 && hi == 0 {
 		hi = 100
@@ -203,7 +203,7 @@ func gaugeValueAtFraction(lo, hi, fraction float64) float64 {
 	}
 	return math.FMA(fraction-1, span, hi)
 }
-func gaugeText(value, fraction float64, o GaugeOptions) string {
+func gaugeText(value, fraction float64, o Options) string {
 	unit := o.Unit
 	if unit == "" {
 		value = fraction * 100
@@ -211,7 +211,7 @@ func gaugeText(value, fraction float64, o GaugeOptions) string {
 	}
 	return fmt.Sprintf("%.*f%s", min(max(o.Decimals, 0), 2), value, unit)
 }
-func gaugeBand(o GaugeOptions, reached func(float64) bool) (GaugeTone, string) {
+func gaugeBand(o Options, reached func(float64) bool) (Tone, string) {
 	tone, label, from := o.Tone, "", math.Inf(-1)
 	for _, b := range o.Thresholds {
 		if gaugeFinite(b.From) && b.From >= from && reached(b.From) {
@@ -220,7 +220,7 @@ func gaugeBand(o GaugeOptions, reached func(float64) bool) (GaugeTone, string) {
 	}
 	return tone, label
 }
-func gaugeColor(t *ui.Theme, tone GaugeTone) ui.Color {
+func gaugeColor(t *ui.Theme, tone Tone) ui.Color {
 	switch tone {
 	case GaugeSuccess:
 		return t.Success

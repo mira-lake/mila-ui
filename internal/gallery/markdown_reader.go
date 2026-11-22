@@ -40,8 +40,8 @@ func (f *markdownReaderFamily) module(i int) *markdownReaderDemo {
 }
 
 type markdownReaderDemo struct {
-	Reader                                      uimarkdown.MarkdownState
-	Messages                                    [2]uimarkdown.MarkdownState
+	Reader                                      uimarkdown.State
+	Messages                                    [2]uimarkdown.State
 	Handles                                     [3]ui.Handle
 	Source, StreamBase                          string
 	Raw                                         bool
@@ -231,7 +231,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 			if d.Raw {
 				label = "ViewRendered"
 			}
-			button.Button(c, markdownCopy(c.Locale(), label), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Raw = !d.Raw })
+			button.Button(c, markdownCopy(c.Locale(), label), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Raw = !d.Raw })
 			ui.Column(c.Key("rendered")).FillWidth().Hidden(d.Raw).Children(func() {
 				local := o
 				local.Paused = local.Paused || d.Raw
@@ -281,7 +281,7 @@ func markdownReaderUsage(i int, d *markdownReaderDemo) string {
 			source = "receivedPrefix"
 		}
 		intro := fmt.Sprintf(`// Outside View: one retained state per original object/window/mounted view.
-reader := markdown.MarkdownState{}
+reader := markdown.State{}
 reader.Native.WrapCode = %t
 // Native callbacks remain host-owned. Nil LoadImage performs no media fetch.
 reader.Native.OnLink = openOriginalDocumentLink
@@ -300,14 +300,14 @@ reader.Native.OnLink = openOriginalDocumentLink
 `
 		case 9:
 			return `// Retain both modes and their independent scroll owners outside View.
-reader := markdown.MarkdownState{}
+reader := markdown.State{}
 var sourceScroll ui.ScrollState
 showSource := false
 // In View:
 label := "View source"
 if showSource { label = "View rendered" }
-button.Button(c, label, button.ButtonOptions{
-    Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+button.Button(c, label, button.Options{
+    Style: button.Style{Variant: button.Quiet, Size: button.Small},
 }).KeepFocus().OnClick(func() { showSource = !showSource })
 ui.Column(c.Key("rendered")).Hidden(showSource).Children(func() {
     markdown.MarkdownReader(c, &reader, originalSource, markdown.MarkdownReaderOptions{
@@ -334,7 +334,7 @@ reader.Native.AnchorVersion++
 `
 		case 15:
 			return `// Outside View: retain a state per message and the original list owner.
-var readers [3]markdown.MarkdownState
+var readers [3]markdown.State
 for i := range readers { readers[i].Native.ShareSelection = true }
 list := ui.ListState{FollowEnd:true, FollowAnimation:&ui.Smooth}
 list.Key = func(i int) any { return messages[i].ID }
@@ -413,7 +413,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 					picker.Select(c, &d.Mode, modes, picker.SelectOptions{Label: markdownCopy(locale, "CodeAppearance")}).Width(220)
 					picker.Select(c, &d.Body, []picker.SelectOption{{ID: "14", Label: "14"}, {ID: "16", Label: "16"}}, picker.SelectOptions{Label: markdownCopy(locale, "BodySize")}).Width(220)
 				case 11:
-					button.Button(c, markdownCopy(c.Locale(), "LastSection"), button.ButtonOptions{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Reader.Native.Anchor = "section-24"; d.Reader.Native.AnchorVersion++ })
+					button.Button(c, markdownCopy(c.Locale(), "LastSection"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Reader.Native.Anchor = "section-24"; d.Reader.Native.AnchorVersion++ })
 				case 13:
 					choices := []picker.SelectOption{}
 					for _, p := range markdownPartial {
@@ -426,7 +426,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 							}
 						}
 					})
-					button.Button(c, markdownCopy(c.Locale(), "CompleteSyntax"), button.ButtonOptions{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() {
+					button.Button(c, markdownCopy(c.Locale(), "CompleteSyntax"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() {
 						for _, p := range markdownPartial {
 							if p.ID == d.Choice {
 								d.Source, d.Done = p.Closed, true
@@ -439,7 +439,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 						picker.Select(c, &d.Reveal, opts, picker.SelectOptions{Label: markdownCopy(c.Locale(), "Reveal")}).Width(220)
 					}
 					now := c.Now()
-					button.Button(c, markdownCopy(c.Locale(), "Start"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral}}).AlignSelf(ui.Start).KeepFocus().Disabled(d.Running).OnClick(func() { d.start(now) })
+					button.Button(c, markdownCopy(c.Locale(), "Start"), button.Options{Style: button.Style{Variant: button.Neutral}}).AlignSelf(ui.Start).KeepFocus().Disabled(d.Running).OnClick(func() { d.start(now) })
 				}
 			}
 		}

@@ -20,7 +20,7 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 			name = "bottom-end"
 		}
 		t.Run(name, func(t *testing.T) {
-			var state notification.NotificationState
+			var state notification.State
 			closes := 0
 			openBatch := true
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -35,7 +35,7 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 						{"n3", "Storage at 92%", "Exports pause once workspace storage reaches the limit.", ""},
 						{"n4", "Payment declined", "Card ending 4242 needs verification.", "Retry"},
 					} {
-						state.Show(c, notification.NotificationOptions{
+						state.Show(c, notification.Options{
 							ID:          item.id,
 							Title:       item.title,
 							Description: item.body,
@@ -137,14 +137,14 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 
 func TestExpandedStackLastCardExitsAndReopens(t *testing.T) {
 	const title = "Export ready"
-	var state notification.NotificationState
+	var state notification.State
 	show, closeNotice := false, false
 	closes := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		if show {
 			show = false
-			state.Show(c, notification.NotificationOptions{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
+			state.Show(c, notification.Options{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
 		}
 		if closeNotice {
 			closeNotice = false
@@ -175,12 +175,12 @@ func TestExpandedStackLastCardExitsAndReopens(t *testing.T) {
 }
 
 func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	actions := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		button.Button(c, "Trigger", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}}).OnClick(func() {
-			state.Show(c, notification.NotificationOptions{
+		button.Button(c, "Trigger", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() {
+			state.Show(c, notification.Options{
 				ID:             "back",
 				Title:          "Older notice",
 				Action:         "Review",
@@ -188,7 +188,7 @@ func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 				NoPauseOnHover: true,
 				OnAction:       func() { actions++ },
 			})
-			state.Show(c, notification.NotificationOptions{
+			state.Show(c, notification.Options{
 				ID:             "front",
 				Title:          "Newest notice",
 				Action:         "Open",
@@ -244,7 +244,7 @@ func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 }
 
 func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	builds, closes := 0, 0
 	seed, morph := true, false
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -252,7 +252,7 @@ func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		if seed {
 			seed = false
-			state.Show(c, notification.NotificationOptions{
+			state.Show(c, notification.Options{
 				ID:           "bg",
 				Title:        "Background sync",
 				Description:  "Paused on hover.",
@@ -260,7 +260,7 @@ func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 				ShowProgress: true,
 				OnClose:      func() { closes++ },
 			})
-			state.Show(c, notification.NotificationOptions{
+			state.Show(c, notification.Options{
 				ID:          "job",
 				Title:       "Indexing release notes",
 				Description: "Preparing searchable archive across 14 packages.",
@@ -272,7 +272,7 @@ func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 		}
 		if morph {
 			morph = false
-			state.Show(c, notification.NotificationOptions{
+			state.Show(c, notification.Options{
 				ID:             "job",
 				Title:          "Archive ready",
 				Description:    "All 14 packages indexed.",
@@ -324,14 +324,14 @@ func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 }
 
 func TestCollapsibleStackSmallViewportAndNativeToastCoexistence(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	seed := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		if seed {
 			seed = false
 			c.Toast("Saved locally")
-			state.Show(c, notification.NotificationOptions{
+			state.Show(c, notification.Options{
 				ID:          "long",
 				Title:       " Configuration snapshot exported",
 				Description: "Wrapped multi-line copy stays reachable inside compact windows without clipping the close control.",
@@ -359,7 +359,7 @@ func TestCollapsibleStackSmallViewportAndNativeToastCoexistence(t *testing.T) {
 
 func TestViewportMarginOffsetsAndFits(t *testing.T) {
 	for _, mode := range []notification.NotificationStackMode{notification.NotificationStackExpanded, notification.NotificationStackCollapsible} {
-		var state notification.NotificationState
+		var state notification.State
 		var margin notification.NotificationInsets
 		seed := true
 		var viewport ui.Handle
@@ -367,7 +367,7 @@ func TestViewportMarginOffsetsAndFits(t *testing.T) {
 			c.SetTheme(theme.Theme(false))
 			if seed {
 				seed = false
-				state.Show(c, notification.NotificationOptions{Title: "Margin notice", Action: "Review", Duration: -1})
+				state.Show(c, notification.Options{Title: "Margin notice", Action: "Review", Duration: -1})
 			}
 			notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: mode, Margin: margin}).Bind(&viewport)
 		}, 320, 240)
@@ -384,15 +384,15 @@ func TestViewportMarginOffsetsAndFits(t *testing.T) {
 }
 
 func TestCollapsibleStackRemountAndIdle(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	mounted, seed := true, true
 	builds, closes := 0, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
 		if seed {
 			seed = false
-			state.Show(c, notification.NotificationOptions{ID: "transient", Title: "Transient", Duration: time.Second, ShowProgress: true, OnClose: func() { closes++ }})
-			state.Show(c, notification.NotificationOptions{ID: "persistent", Title: "Persistent", Action: "Inspect", Duration: -1})
+			state.Show(c, notification.Options{ID: "transient", Title: "Transient", Duration: time.Second, ShowProgress: true, OnClose: func() { closes++ }})
+			state.Show(c, notification.Options{ID: "persistent", Title: "Persistent", Action: "Inspect", Duration: -1})
 		}
 		if mounted {
 			notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
@@ -421,15 +421,15 @@ func TestCollapsibleStackRemountAndIdle(t *testing.T) {
 }
 
 func TestCollapsibleStackRemountDoesNotRestoreDismissedFocus(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	mounted, seed := true, true
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Button(c, "Mount").OnClick(func() { mounted = true })
 		c.OnShortcut(0, ui.KeyF8, func() { state.Close(c, "newer") })
 		if seed {
 			seed = false
-			state.Show(c, notification.NotificationOptions{Title: "Older", Duration: -1, Action: "Inspect"})
-			state.Show(c, notification.NotificationOptions{ID: "newer", Title: "Newer", Duration: -1, Action: "Review", OnClose: func() { mounted = false }})
+			state.Show(c, notification.Options{Title: "Older", Duration: -1, Action: "Inspect"})
+			state.Show(c, notification.Options{ID: "newer", Title: "Newer", Duration: -1, Action: "Review", OnClose: func() { mounted = false }})
 		}
 		if mounted {
 			notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
@@ -459,13 +459,13 @@ func BenchmarkNotificationStackAfterChurn(b *testing.B) {
 		history int
 	}{{"fresh", 0}, {"after_4096", 4096}} {
 		b.Run(tc.name, func(b *testing.B) {
-			var state notification.NotificationState
+			var state notification.State
 			show, closeNotice := false, false
 			mode := notification.NotificationStackExpanded
 			tt := ui.NewTester(func(c *ui.Context) {
 				if show {
 					show = false
-					state.Show(c, notification.NotificationOptions{ID: "notice", Title: "Ready", Action: "Open", Duration: -1})
+					state.Show(c, notification.Options{ID: "notice", Title: "Ready", Action: "Open", Duration: -1})
 				}
 				if closeNotice {
 					closeNotice = false

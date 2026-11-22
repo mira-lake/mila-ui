@@ -69,7 +69,7 @@ func paintCheckerPattern(p *ui.Painter, r ui.Rect, cell float32, mode theme.Appe
 	}
 }
 
-func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) ui.Element {
+func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) ui.Element {
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
 	satPct := math.Round(state.hsv.S * 100)
@@ -188,7 +188,7 @@ func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o C
 	return sq
 }
 
-func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) ui.Element {
+func hueSlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) ui.Element {
 	const thumbRadius float32 = 9.5
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
@@ -275,7 +275,7 @@ func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorP
 	return s
 }
 
-func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) ui.Element {
+func opacitySlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) ui.Element {
 	const thumbRadius float32 = 9.5
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly

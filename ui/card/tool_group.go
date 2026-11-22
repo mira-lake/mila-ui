@@ -37,6 +37,14 @@ type ToolGroupState struct {
 	temporary                            map[string]bool
 }
 
+// Close dismisses the category overflow menu. Hosts can call it before
+// unmounting and reuse the state with its disclosure and filter preserved.
+func (s *ToolGroupState) Close() {
+	if s != nil {
+		s.bar.Close()
+	}
+}
+
 // ToolGroupOptions supplies a single stage's heading and chronological rows.
 // FollowingText becomes true when user-facing assistant prose arrives after
 // the stage. Reading protects an expanded child. Reveal brings an actionable
@@ -70,7 +78,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	if state.initialized && state.open != state.lastOpen {
 		state.manualOpen = state.open
 		if !state.open {
-			state.bar.Close()
+			state.Close()
 		}
 	}
 	arrival := false
@@ -95,7 +103,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		state.open = !o.FollowingText || o.Reading || attention
 	case arrival || o.Reveal && !state.reveal:
 		state.open = true
-		state.bar.Close()
+		state.Close()
 	case o.FollowingText && !state.following && !state.manualOpen && !o.Reading && !attention && !state.bar.MoreOpen:
 		state.open = false
 	}

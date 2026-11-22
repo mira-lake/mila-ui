@@ -79,7 +79,7 @@ func (d *hoverCardDemo) placementEnum() (hovercard.Placement, string) {
 func hoverCardTriggerChip(c *ui.Context, label string, icon *ui.SVG, tint ui.Color, active, reduced bool) ui.Element {
 	t := c.Theme()
 	pal := theme.Colors(t.Dark)
-	b := button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Neutral, Size: button.Small, ReduceMotion: reduced}).
+	b := button.StyleFace(c, ui.ButtonBase(c), button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: reduced}).
 		Height(30).
 		Padding(0, 10).
 		Gap(6).
@@ -262,7 +262,7 @@ func renderHoverCardInline(c *ui.Context, d *hoverCardDemo, app *theme.Appearanc
 						Subtitle:  "feat/overlay-focus",
 						Monospace: true,
 						Status: func() {
-							tag.Tag(c, hoverCardCopy(locale, "RefSessionTag"), tag.TagOptions{Tone: tag.TagSuccess})
+							tag.Tag(c, hoverCardCopy(locale, "RefSessionTag"), tag.Options{Tone: tag.TagSuccess})
 						},
 						Body: hoverCardCopy(locale, "RefSessionBody"),
 						Metrics: []hovercard.Metric{
@@ -555,7 +555,7 @@ func hoverCardSource(index int, language string, key hoverCardCodeKey) string {
 		return fmt.Sprintf(`var scope hovercard.Scope
 for _, item := range items {
     c.Key(item.ID)
-    row := button.Button(c, item.Title, button.ButtonOptions{})
+    row := button.Button(c, item.Title, button.Options{})
     row.OnClick(func() { selected = item.ID })
     hovercard.HoverCard(c, row, hovercard.Options{
         ID:           item.ID,
@@ -585,7 +585,7 @@ for _, item := range items {
 			placeSym = "hovercard.StartStart"
 		}
 		return fmt.Sprintf(`c.Key("verification-log")
-trigger := button.Button(c, %q, button.ButtonOptions{})
+trigger := button.Button(c, %q, button.Options{})
 hovercard.HoverCard(c, trigger, hovercard.Options{
     ID:           "verification-log",
     Placement:    %s,
@@ -608,7 +608,7 @@ hovercard.HoverCard(c, trigger, hovercard.Options{
 })`, hoverCardCopy(language, "LogTrigger"), placeSym, key.Reduced, hoverCardCopy(language, "LogTitle"), hoverCardCopy(language, "LogSub"))
 	default:
 		return fmt.Sprintf(`c.Key("ref-file")
-chip := button.Button(c, "internal/http/router.go", button.ButtonOptions{})
+chip := button.Button(c, "internal/http/router.go", button.Options{})
 chip.OnClick(func() { openFile("internal/http/router.go") })
 hovercard.HoverCard(c, chip, hovercard.Options{
     ID:           "ref-file",
@@ -678,9 +678,9 @@ func (s *State) hoverCardSections(index int) []documentSection {
 				},
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: hoverCardCopy(locale, "Reduced")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: hoverCardCopy(locale, "Reduced")})
 						if index == 0 {
-							checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: hoverCardCopy(locale, "Disabled")})
+							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: hoverCardCopy(locale, "Disabled")})
 						}
 					})
 				},

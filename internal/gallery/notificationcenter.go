@@ -126,9 +126,9 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 		})
 
 		ui.Row(c).Wrap().Gap(8).Children(func() {
-			button.Button(c, ncText(c, "Add"), button.ButtonOptions{
+			button.Button(c, ncText(c, "Add"), button.Options{
 				Icon:  icons.Plus(),
-				Style: button.ButtonStyle{Size: button.Small, Disabled: len(d.items) >= notificationcenter.MaxItems},
+				Style: button.Style{Size: button.Small, Disabled: len(d.items) >= notificationcenter.MaxItems},
 			}).OnClick(func() {
 				d.serial++
 				id := fmt.Sprintf("update-%d", d.serial)
@@ -141,9 +141,9 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 				d.adopt()
 			})
 			task := slices.IndexFunc(d.items, func(item notificationcenter.Item) bool { return item.ID == "task" })
-			button.Button(c, ncText(c, "Update"), button.ButtonOptions{
+			button.Button(c, ncText(c, "Update"), button.Options{
 				Icon:  icons.Check(),
-				Style: button.ButtonStyle{Size: button.Small, Disabled: d.completed || task < 0},
+				Style: button.Style{Size: button.Small, Disabled: d.completed || task < 0},
 			}).OnClick(func() {
 				d.completed = true
 				item := &d.items[task]
@@ -155,8 +155,8 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 				item.Icon = icons.Check()
 				d.adopt()
 			})
-			button.ToggleButton(c, &d.reject, ncText(c, "Reject"), button.ButtonOptions{
-				Style: button.ButtonStyle{Size: button.Small},
+			button.ToggleButton(c, &d.reject, ncText(c, "Reject"), button.Options{
+				Style: button.Style{Size: button.Small},
 			})
 		})
 	})

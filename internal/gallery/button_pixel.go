@@ -70,7 +70,7 @@ func (d *pixelButtonDemo) source(locale string) string {
 		return fmt.Sprintf(`c.Key("summary")
 button.PixelButton(c, %q, button.PixelButtonOptions{
     Icon: icons.Sparkles(), // swap in a check after the host result
-    Style: button.ButtonStyle{
+    Style: button.Style{
         Size:         button.Small,
         Busy:         running, // the host owns the work
         Disabled:     unavailable,
@@ -90,7 +90,7 @@ func renderPixelButtonExample(c *ui.Context, d *pixelButtonDemo) {
 	c.Key("pixel-action")
 	button.PixelButton(c, label, button.PixelButtonOptions{
 		Icon: icon,
-		Style: button.ButtonStyle{
+		Style: button.Style{
 			Size:         button.Small,
 			Busy:         d.Busy,
 			Disabled:     d.Disabled,
@@ -125,7 +125,7 @@ func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 				} {
 					c.Key(item.name)
 					button.PixelButton(c, pixelButtonCopy(c.Locale(), item.name), button.PixelButtonOptions{
-						Motion: item.motion, Style: button.ButtonStyle{Size: button.Small, ReduceMotion: d.ReduceMotion, Disabled: d.Disabled},
+						Motion: item.motion, Style: button.Style{Size: button.Small, ReduceMotion: d.ReduceMotion, Disabled: d.Disabled},
 					}).MinWidth(112).OnClick(func() {})
 				}
 			})
@@ -136,7 +136,7 @@ func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 					c.Key(size)
 					button.PixelButton(c, pixelButtonSizeWord(c.Locale(), size), button.PixelButtonOptions{
-						Style: button.ButtonStyle{Size: size, ReduceMotion: d.ReduceMotion},
+						Style: button.Style{Size: size, ReduceMotion: d.ReduceMotion},
 					}).OnClick(func() {})
 				}
 			})
@@ -147,7 +147,7 @@ func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 				c.Key("primary")
 				button.PixelButton(c, pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
 					Icon:  icons.Sparkles(),
-					Style: button.ButtonStyle{Size: button.Medium, Variant: button.Primary, ReduceMotion: d.ReduceMotion},
+					Style: button.Style{Size: button.Medium, Variant: button.Primary, ReduceMotion: d.ReduceMotion},
 				}).OnClick(func() {})
 			})
 		})
@@ -186,13 +186,13 @@ func (s *State) pixelButtonSections() []documentSection {
 				},
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Long, checkbox.CheckboxOptions{Label: pixelButtonCopy(c.Locale(), "LongRun")})
-						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: pixelButtonCopy(c.Locale(), "ReduceMotion")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: pixelButtonCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Long, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "LongRun")})
+						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "ReduceMotion")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "Disabled")})
 					})
 					ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-						button.Button(c, pixelButtonCopy(c.Locale(), "Reset"), button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+						button.Button(c, pixelButtonCopy(c.Locale(), "Reset"), button.Options{
+							Style: button.Style{Size: button.Small, Variant: button.Quiet},
 						}).OnClick(d.reset)
 						ui.Text(c, pixelButtonCopy(c.Locale(), "SettingsNote")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 					})
@@ -208,7 +208,7 @@ func (s *State) pixelButtonSections() []documentSection {
 				Code: `button.PixelButton(c, label, button.PixelButtonOptions{
     Motion: button.PixelThread, // PixelDiamond or PixelStars
     Icon:  icon,
-    Style: button.ButtonStyle{Size: button.Large}, // Small, Medium or Large
+    Style: button.Style{Size: button.Large}, // Small, Medium or Large
 })`,
 				Preview: func() { renderPixelButtonVariants(c, d) },
 			})
@@ -223,7 +223,7 @@ func renderPixelButtonPreview(c *ui.Context) {
 	c.Key("pixel")
 	button.PixelButton(c, pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
 		Icon:  icons.Sparkles(),
-		Style: button.ButtonStyle{Size: button.Small},
+		Style: button.Style{Size: button.Small},
 	}).MinWidth(112).OnClick(func() {})
 }
 

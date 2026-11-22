@@ -16,7 +16,7 @@ import (
 type tableProject struct {
 	ID, Name, Owner, Status string
 	Score, Due              int
-	Tone                    tag.TagTone
+	Tone                    tag.Tone
 }
 
 type tableDemo struct {
@@ -153,7 +153,7 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 			return
 		}
 		all := d.allState(count)
-		checkbox.CheckboxState(c, &all, checkbox.CheckboxOptions{Label: tableCopy(locale, "SelectAll"), HideLabel: true, Disabled: count == 0}).Height(28).
+		checkbox.CheckboxState(c, &all, checkbox.Options{Label: tableCopy(locale, "SelectAll"), HideLabel: true, Disabled: count == 0}).Height(28).
 			OnClick(func() { d.selectAll(count, all == ui.CheckOn) })
 	}
 	defer func() { d.List.HeaderCell = nil }()
@@ -165,7 +165,7 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 				renderColumnMenu(c, d, catalog)
 			}
 			if !compact || d.Managed {
-				button.StyleButton(c, ui.Button(c, tableCopy(locale, "ResetSort")), button.ButtonStyle{Size: button.Small}).Disabled(d.Sort.Column == "").OnClick(func() { d.Sort = ui.SortOrder{} })
+				button.StyleButton(c, ui.Button(c, tableCopy(locale, "ResetSort")), button.Style{Size: button.Small}).Disabled(d.Sort.Column == "").OnClick(func() { d.Sort = ui.SortOrder{} })
 			}
 		})
 		if d.Managed && d.Sort.Column != "" {
@@ -192,7 +192,7 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 				if d.Selected.Has(row.ID) {
 					value = ui.CheckOn
 				}
-				checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() {
+				checkbox.CheckboxState(c, &value, checkbox.Options{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() {
 					if value == ui.CheckOn {
 						d.Selected.Add(row.ID)
 					} else {
@@ -208,19 +208,19 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 				case "owner":
 					ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
 				case "status":
-					tag.Tag(c, tableCopy(locale, row.Status), tag.TagOptions{Tone: row.Tone, Borderless: true})
+					tag.Tag(c, tableCopy(locale, row.Status), tag.Options{Tone: row.Tone, Borderless: true})
 				case "due":
 					ui.Text(c, fmt.Sprintf("11 / %02d", row.Due)).FontFeatures("tnum").SingleLine()
 				case "score":
 					ui.Text(c, fmt.Sprint(row.Score)).FontFeatures("tnum").FontWeight(600).SingleLine()
 				}
 			})
-		}, table.TableOptions{Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced, SubtleSelection: true}).Height(height)
+		}, table.Options{Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced, SubtleSelection: true}).Height(height)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()})).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 			ui.Box(c).Grow(1)
 			c.Key("clear-selection")
-			button.StyleButton(c, ui.Button(c, tableCopy(locale, "Clear")), button.ButtonStyle{Size: button.Small}).Disabled(d.Selected.Len() == 0).OnClick(func() { d.Selected.Clear() })
+			button.StyleButton(c, ui.Button(c, tableCopy(locale, "Clear")), button.Style{Size: button.Small}).Disabled(d.Selected.Len() == 0).OnClick(func() { d.Selected.Clear() })
 		})
 	})
 }
@@ -259,7 +259,7 @@ list.HeaderCell = func(_ ui.Element, col int) {
     all := ui.CheckOff
     if checked > 0 { all = ui.CheckMixed }
     if len(rows) > 0 && checked == len(rows) { all = ui.CheckOn }
-    checkbox.CheckboxState(c, &all, checkbox.CheckboxOptions{
+    checkbox.CheckboxState(c, &all, checkbox.Options{
         Label: "Select all projects", HideLabel: true, Disabled: len(rows) == 0,
     }).Height(28).OnClick(func() {
         for _, row := range rows {
@@ -272,7 +272,7 @@ table.Table(c, &list, columns, len(rows), func(i, col int) {
     if columns[col].ID == "selection" {
         checked := ui.CheckOff
         if selected.Has(row.ID) { checked = ui.CheckOn }
-        checkbox.CheckboxState(c, &checked, checkbox.CheckboxOptions{
+        checkbox.CheckboxState(c, &checked, checkbox.Options{
             Label: "Select " + row.Name, HideLabel: true,
         }).OnClick(func() {
             if checked == ui.CheckOn { selected.Add(row.ID) } else { selected.Remove(row.ID) }
@@ -280,7 +280,7 @@ table.Table(c, &list, columns, len(rows), func(i, col int) {
         return
     }
     renderProjectCellByID(row, columns[col].ID) // Switch on name/owner/status/due/score.
-}, table.TableOptions{
+}, table.Options{
     Label: "Project health", ReduceMotion: %t, SubtleSelection: true,
 }).Height(336)
 list.HeaderCell = nil
@@ -309,8 +309,8 @@ func (s *State) tableSectionsFor(d *tableDemo) []documentSection {
 		{ID: "usage", Title: tableCopy(s.locale, usage), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: "usage", Label: tableCopy(c.Locale(), usage), Code: tableCode(d), Preview: func() { renderTable(c, d, false) }, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: tableCopy(c.Locale(), "ReduceMotion")})
-					checkbox.Checkbox(c, &d.Empty, checkbox.CheckboxOptions{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tableCopy(c.Locale(), "ReduceMotion")})
+					checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
 				})
 			}})
 		}},

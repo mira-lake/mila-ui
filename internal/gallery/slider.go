@@ -42,8 +42,8 @@ func newSliderFamily() sliderFamily {
 	return f
 }
 
-func sliderDemoOptions(index int, d *sliderDemo, language string) slider.SliderOptions {
-	o := slider.SliderOptions{Label: galleryText(language, "sliderLabel"), Disabled: d.Disabled}
+func sliderDemoOptions(index int, d *sliderDemo, language string) slider.Options {
+	o := slider.Options{Label: galleryText(language, "sliderLabel"), Disabled: d.Disabled}
 	if index == 1 || index == 5 {
 		o.StartIcon, o.EndIcon = icons.Volume1(), icons.Volume2()
 	}
@@ -102,7 +102,7 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 		case 4:
 			slider.RangeSlider(c, &d.Low, &d.High, 0, 100, o)
 		case 5:
-			slider.SliderInput(c, &d.Value, 0, 100, slider.SliderInputOptions{SliderOptions: o, InputLabel: galleryText(c.Locale(), "sliderInputLabel")})
+			slider.SliderInput(c, &d.Value, 0, 100, slider.SliderInputOptions{Options: o, InputLabel: galleryText(c.Locale(), "sliderInputLabel")})
 		default:
 			slider.Slider(c, &d.Value, 0, 100, o)
 		}
@@ -128,7 +128,7 @@ func buildSliderCode(index int, d *sliderDemo, language string) string {
 	}
 	var b strings.Builder
 	b.WriteString("// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\n")
-	fmt.Fprintf(&b, "options := slider.SliderOptions{Label: %q, Step: %g, Disabled: %t,\n", o.Label, o.Step, o.Disabled)
+	fmt.Fprintf(&b, "options := slider.Options{Label: %q, Step: %g, Disabled: %t,\n", o.Label, o.Step, o.Disabled)
 	if o.StartIcon != nil {
 		b.WriteString("    StartIcon: icons.Volume1(), EndIcon: icons.Volume2(),\n")
 	}
@@ -140,7 +140,7 @@ func buildSliderCode(index int, d *sliderDemo, language string) string {
 	case 4:
 		b.WriteString("slider.RangeSlider(c, &model.Low, &model.High, 0, 100, options)")
 	case 5:
-		fmt.Fprintf(&b, "slider.SliderInput(c, &model.Value, 0, 100, slider.SliderInputOptions{\n    SliderOptions: options, InputLabel: %q,\n})", galleryText(language, "sliderInputLabel"))
+		fmt.Fprintf(&b, "slider.SliderInput(c, &model.Value, 0, 100, slider.SliderInputOptions{\n    Options: options, InputLabel: %q,\n})", galleryText(language, "sliderInputLabel"))
 	default:
 		b.WriteString("slider.Slider(c, &model.Value, 0, 100, options)")
 	}
@@ -161,11 +161,11 @@ func (s *State) sliderSections(index int) []documentSection {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "sliderUsage"), Code: sliderCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSlider(c, index, d) })
 		}, Settings: func() {
-			checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "sliderDisabled")})
+			checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "sliderDisabled")})
 			if index >= 6 {
-				checkbox.Checkbox(c, &d.Accent, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "sliderElasticAccent")})
-				checkbox.Checkbox(c, &d.Stepped, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "sliderElasticStep")})
-				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "sliderElasticReduced")})
+				checkbox.Checkbox(c, &d.Accent, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticAccent")})
+				checkbox.Checkbox(c, &d.Stepped, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticStep")})
+				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
 			}
 		}})
 	}}, {ID: "contract", Title: galleryText(s.locale, "sliderContractTitle"), Body: func(c *ui.Context, width float32) {

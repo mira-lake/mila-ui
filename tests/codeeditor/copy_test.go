@@ -14,7 +14,7 @@ func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("first document")}
 	copyEnabled := true
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: copyEnabled})
+		codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: copyEnabled})
 	}, 480, 420)
 	tt.SetClipboard("previous")
 	tt.FailClipboard(errors.New("write refused"))
@@ -89,7 +89,7 @@ func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 func TestCodeEditorCopyPressDoesNotCrossBufferSwap(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("original")}
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true})
+		codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true})
 	}, 480, 420)
 	const label = "复制编辑内容"
 	button, ok := tt.Find(label)

@@ -217,7 +217,7 @@ func TestRecorderCaptureSuppressesWindowAndOverlayShortcutsAndRestoresAfter(t *t
 				},
 			})
 			c.Key("other")
-			button.Button(c, "Other Action", button.ButtonOptions{})
+			button.Button(c, "Other Action", button.Options{})
 		})
 	}, 640, 320)
 	tt.SetLocale("en")
@@ -311,7 +311,7 @@ func TestRecorderTabBlurModifierClearAndReset(t *testing.T) {
 				})
 			}
 			c.Key("next")
-			button.Button(c, "Next Control", button.ButtonOptions{})
+			button.Button(c, "Next Control", button.Options{})
 		})
 	}, 640, 320)
 	tt.SetLocale("en")
@@ -793,7 +793,7 @@ func TestRecorderCancelFocusIsolationAndDuplicateMountSafety(t *testing.T) {
 				Disabled: disabled,
 			})
 			c.Key("other")
-			button.Button(c, "Other", button.ButtonOptions{})
+			button.Button(c, "Other", button.Options{})
 		})
 	}, 480, 200)
 	tt.SetLocale("en")

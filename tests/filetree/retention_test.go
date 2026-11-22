@@ -29,8 +29,8 @@ func TestFileTreeMatchingAndRetentionIdentity(t *testing.T) {
 	leaf := &filetree.FileNode{ID: "same", Name: "needle", Path: "/a"}
 	other := &filetree.FileNode{ID: "same", Name: "other", Path: "/b"}
 	parent := &filetree.FileNode{ID: "root", Directory: true, Children: []*filetree.FileNode{leaf, other}}
-	state := filetree.FileTreeState{Query: "needle", Nodes: []*filetree.FileNode{parent}}
-	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &state, filetree.FileTreeOptions{}) }, 500, 400)
+	state := filetree.State{Query: "needle", Nodes: []*filetree.FileNode{parent}}
+	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &state, filetree.Options{}) }, 500, 400)
 	if !tt.HasText("needle") || tt.HasText("other") || parent.Expanded {
 		t.Fatal("match/expansion/identity changed")
 	}
@@ -46,7 +46,7 @@ func TestFileTreeReplacementReadAuthority(t *testing.T) {
 	for _, kind := range []string{"complete", "complete-empty", "unloaded", "partial"} {
 		t.Run(kind, func(t *testing.T) {
 			old := &filetree.FileNode{ID: "dir", Path: "/work", Directory: true, Expanded: true}
-			s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{old}}
+			s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{old}}
 			read := s.Begin(old)
 			next := &filetree.FileNode{ID: old.ID, Path: old.Path, Directory: true, Loaded: kind != "unloaded", Partial: kind == "partial"}
 			if kind != "complete-empty" {
@@ -81,7 +81,7 @@ func TestFileTreeReplacementReadAuthority(t *testing.T) {
 func TestFileTreeCompleteParentRetainsUnloadedChildRead(t *testing.T) {
 	child := &filetree.FileNode{ID: "child", Path: "/work/child", Directory: true}
 	root := &filetree.FileNode{ID: "root", Path: "/work", Directory: true, Loaded: true, Children: []*filetree.FileNode{child}}
-	s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{root}}
+	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{root}}
 	rootRead, childRead := s.Begin(root), s.Begin(child)
 	nextChild := &filetree.FileNode{ID: child.ID, Path: child.Path, Directory: true}
 	s.Replace([]*filetree.FileNode{{ID: root.ID, Path: root.Path, Directory: true, Loaded: true, Children: []*filetree.FileNode{nextChild}}})
@@ -99,7 +99,7 @@ func TestFileTreeSourceReplacementDoesNotInheritAnotherSourcesRead(t *testing.T)
 		ID: "mount", Path: "/mount", Ref: filetree.FileRef{Source: "mount"}, Directory: true, Loaded: true,
 		Children: []*filetree.FileNode{{ID: "inherited", Path: "/mount/inherited"}},
 	}
-	s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{old, explicit}}
+	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{old, explicit}}
 	late := s.Begin(old)
 	s.Ref.Source = "other"
 	next := &filetree.FileNode{ID: old.ID, Name: old.Name, Path: old.Path, Directory: true}
@@ -124,10 +124,10 @@ func TestFileTreeSourceReplacementDoesNotInheritAnotherSourcesRead(t *testing.T)
 
 func TestFileTreeMovedDirectoryCanReadAgainAfterLateResult(t *testing.T) {
 	dir := &filetree.FileNode{ID: "dir", Name: "dir", Path: "/work/dir", Directory: true}
-	s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
+	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
 	var reads []filetree.FileTreeRead
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{Read: func(q filetree.FileTreeRead) { reads = append(reads, q) }})
+		filetree.FileTree(c, &s, filetree.Options{Read: func(q filetree.FileTreeRead) { reads = append(reads, q) }})
 	}, 500, 400)
 	if err := tt.Click("dir"); err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestFileTreeMovedDirectoryCanReadAgainAfterLateResult(t *testing.T) {
 
 func TestFileTreeReadCannotTurnReplacementFileIntoDirectory(t *testing.T) {
 	dir := &filetree.FileNode{ID: "object", Name: "object", Path: "/work/object", Directory: true}
-	s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
+	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
 	late := s.Begin(dir)
 	file := &filetree.FileNode{ID: dir.ID, Name: dir.Name, Path: dir.Path}
 	s.Replace([]*filetree.FileNode{file})

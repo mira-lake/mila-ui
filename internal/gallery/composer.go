@@ -317,7 +317,7 @@ func (s *State) composerSections() []documentSection {
 						ui.Column(c).FillWidth().Gap(6).Children(func() {
 							ui.Text(c, composerCopy(c.Locale(), setting.key)).
 								FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-							segmented.Segmented(c, setting.value, setting.choices, segmented.SegmentedOptions{
+							segmented.Segmented(c, setting.value, setting.choices, segmented.Options{
 								Label:    composerCopy(c.Locale(), setting.key),
 								Size:     button.Small,
 								OnChange: func(string) { c.After(0) },

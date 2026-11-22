@@ -100,7 +100,7 @@ func selectionToolbarStatusText(locale, status string) string {
 	}
 }
 
-func selectionToolbarTone(status string) tag.TagTone {
+func selectionToolbarTone(status string) tag.Tone {
 	switch status {
 	case "review":
 		return tag.TagProcessing
@@ -276,7 +276,7 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 				if col != 0 {
 					return
 				}
-				checkbox.CheckboxState(c, &all, checkbox.CheckboxOptions{
+				checkbox.CheckboxState(c, &all, checkbox.Options{
 					Label: selectionToolbarCopy(locale, "SelectAll"), HideLabel: true,
 					Disabled: len(d.Rows) == 0,
 				}).Height(28).OnClick(func() { d.selectAll(all == ui.CheckOn) })
@@ -289,7 +289,7 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 					if d.Selected.Has(row.ID) {
 						value = ui.CheckOn
 					}
-					checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{
+					checkbox.CheckboxState(c, &value, checkbox.Options{
 						Label:     selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}),
 						HideLabel: true,
 					}).OnClick(func() {
@@ -308,10 +308,10 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 					case 1:
 						ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
 					case 2:
-						tag.Tag(c, selectionToolbarStatusText(locale, row.Status), tag.TagOptions{Tone: selectionToolbarTone(row.Status), Borderless: true})
+						tag.Tag(c, selectionToolbarStatusText(locale, row.Status), tag.Options{Tone: selectionToolbarTone(row.Status), Borderless: true})
 					}
 				})
-			}, table.TableOptions{
+			}, table.Options{
 				Label:           selectionToolbarCopy(locale, "Caption"),
 				ReduceMotion:    reduced,
 				SubtleSelection: true,
@@ -350,7 +350,7 @@ func renderSelectionToolbarPreview(c *ui.Context, d *selectionToolbarDemo) {
 			if d.Selected.Has(row.ID) {
 				value = ui.CheckOn
 			}
-			checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: row.Name}).Height(24).OnClick(func() {
+			checkbox.CheckboxState(c, &value, checkbox.Options{Label: row.Name}).Height(24).OnClick(func() {
 				if value == ui.CheckOn {
 					d.Selected.Add(row.ID)
 				} else {
@@ -378,9 +378,9 @@ func (s *State) selectionToolbarSections() []documentSection {
 			ID: id, Label: label, Code: d.usage(floating, c.Locale()),
 			Preview: func() { renderSelectionToolbar(c, d, floating, d.Reduced) },
 			Settings: func() {
-				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: selectionToolbarCopy(c.Locale(), "ReduceMotion")})
-				button.Button(c, selectionToolbarCopy(c.Locale(), "Restore"), button.ButtonOptions{
-					Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: selectionToolbarCopy(c.Locale(), "ReduceMotion")})
+				button.Button(c, selectionToolbarCopy(c.Locale(), "Restore"), button.Options{
+					Style: button.Style{Size: button.Small, Variant: button.Quiet},
 				}).AlignSelf(ui.Start).OnClick(d.reset)
 			},
 			Feedback: func() { selectionToolbarFeedback(c, d) },

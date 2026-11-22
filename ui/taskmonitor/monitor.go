@@ -35,7 +35,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 	title := resolveTitle(c, opts)
 	desc := triggerDescription(c, counts)
 
-	trigger := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
+	trigger := button.StyleButton(c, ui.Button(c, ""), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: opts.ReduceMotion,
@@ -117,7 +117,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 			}
 			if opts.OnExpandAll != nil {
 				c.Key("expand-all")
-				button.IconButton(c, i18n.Text(c, "taskMonitorExpandAll", nil), icons.PanelRight(), button.ButtonStyle{
+				button.IconButton(c, i18n.Text(c, "taskMonitorExpandAll", nil), icons.PanelRight(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: opts.ReduceMotion,
@@ -127,7 +127,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 				})
 			}
 			c.Key("close")
-			button.IconButton(c, i18n.Text(c, "taskMonitorClose", nil), icons.X(), button.ButtonStyle{
+			button.IconButton(c, i18n.Text(c, "taskMonitorClose", nil), icons.X(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: opts.ReduceMotion,
@@ -226,7 +226,7 @@ func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens) {
 			actions.Children(func() {
 				if canOpen {
 					c.Key("open")
-					button.IconButton(c, i18n.Text(c, "taskMonitorActionOpen", map[string]any{"title": task.Title}), icons.ExternalLink(), button.ButtonStyle{
+					button.IconButton(c, i18n.Text(c, "taskMonitorActionOpen", map[string]any{"title": task.Title}), icons.ExternalLink(), button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Small,
 						ReduceMotion: opts.ReduceMotion,
@@ -234,7 +234,7 @@ func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens) {
 				}
 				if canStop {
 					c.Key("stop")
-					button.IconButton(c, i18n.Text(c, "taskMonitorActionStop", map[string]any{"title": task.Title}), icons.Square(), button.ButtonStyle{
+					button.IconButton(c, i18n.Text(c, "taskMonitorActionStop", map[string]any{"title": task.Title}), icons.Square(), button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Small,
 						ReduceMotion: opts.ReduceMotion,
@@ -242,7 +242,7 @@ func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens) {
 				}
 				if canDismiss {
 					c.Key("dismiss")
-					button.IconButton(c, i18n.Text(c, "taskMonitorActionDismiss", map[string]any{"title": task.Title}), icons.X(), button.ButtonStyle{
+					button.IconButton(c, i18n.Text(c, "taskMonitorActionDismiss", map[string]any{"title": task.Title}), icons.X(), button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Small,
 						ReduceMotion: opts.ReduceMotion,
@@ -296,8 +296,8 @@ func renderTaskFooter(c *ui.Context, opts Options, bordered bool, tok theme.Toke
 	return footer.Children(func() {
 		ui.Box(c).Grow(1)
 		c.Key("clear-finished")
-		button.Button(c, i18n.Text(c, "taskMonitorClearFinished", nil), button.ButtonOptions{
-			Style: button.ButtonStyle{
+		button.Button(c, i18n.Text(c, "taskMonitorClearFinished", nil), button.Options{
+			Style: button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: opts.ReduceMotion,

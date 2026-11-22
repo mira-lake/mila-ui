@@ -279,7 +279,7 @@ func barTransition(c *ui.Context, panel ui.Element, reduced, floating bool) {
 }
 
 func renderBar(c *ui.Context, s *State, o Options, label func(string, string) string, run, stop, discard, accept func(), tok theme.Tokens) {
-	quiet := button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}
+	quiet := button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}
 	if s.phase == Generating {
 		ui.Row(c.Key("working")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			if o.ReduceMotion || c.Preferences().ReduceMotion {
@@ -288,7 +288,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 				ui.Spinner(c).Size(16, 16)
 			}
 			ui.Text(c, label(o.Labels.Generating, "Generating")).Grow(1).MinWidth(0).Role(ui.RoleStatus).Busy(true)
-			stopButton := button.Button(c.Key("stop"), label(o.Labels.Stop, "Stop"), button.ButtonOptions{Style: quiet, Icon: icons.Square()}).OnClick(stop)
+			stopButton := button.Button(c.Key("stop"), label(o.Labels.Stop, "Stop"), button.Options{Style: quiet, Icon: icons.Square()}).OnClick(stop)
 			// Submitting removes the input or retry button. Keep the new
 			// bar in the keyboard scope so Escape can still stop the attempt.
 			if s.focusBar {
@@ -311,7 +311,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(tok.Action.InlineText)
 			ui.Text(c, label(o.Labels.Ask, "Ask")).FontWeight(600).Grow(1)
-			button.Button(c.Key("close"), label(o.Labels.Close, "Close"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(discard)
+			button.Button(c.Key("close"), label(o.Labels.Close, "Close"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(discard)
 		})
 		if s.phase == Failed {
 			message := s.problem
@@ -325,7 +325,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			submit = func(string) { run() }
 		}
 		editor := input.ActionInput(c.Key("instruction"), &s.Instruction, input.ActionInputOptions{
-			Input:  input.InputOptions{Label: label(o.Labels.Instruction, "Instruction"), Placeholder: label(o.Labels.Placeholder, "Placeholder")},
+			Input:  input.Options{Label: label(o.Labels.Instruction, "Instruction"), Placeholder: label(o.Labels.Placeholder, "Placeholder")},
 			Action: label(o.Labels.Submit, "Submit"), Icon: icons.ArrowUp(), IconOnly: true, Submit: submit,
 		})
 		// The OS handles its candidate window. Keep these keys inside the
@@ -349,13 +349,13 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 					slot int
 					Preset
 				}{i, preset}
-				button.Button(c.Key(key), preset.Label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}}).OnClick(func() { s.Instruction = preset.Instruction; run() })
+				button.Button(c.Key(key), preset.Label, button.Options{Style: button.Style{Size: button.Small, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}}).OnClick(func() { s.Instruction = preset.Instruction; run() })
 			}
 		})
 	} else {
 		ui.Row(c.Key("instruction-summary")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(13).TextColor(tok.Text.Muted)
-			button.Button(c.Key("edit"), label(o.Labels.Edit, "Edit"), button.ButtonOptions{Style: quiet, Icon: icons.Pencil()}).OnClick(func() { s.EditInstruction() })
+			button.Button(c.Key("edit"), label(o.Labels.Edit, "Edit"), button.Options{Style: quiet, Icon: icons.Pencil()}).OnClick(func() { s.EditInstruction() })
 		})
 	}
 	if s.proposal != nil && s.phase != Prompt {
@@ -363,13 +363,13 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(12).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 		}
 		ui.Row(c.Key("review")).Wrap().Gap(4).Children(func() {
-			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).OnClick(accept)
+			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).OnClick(accept)
 			if s.focusBar {
 				acceptButton.Focus()
 				s.focusBar = false
 			}
-			button.Button(c.Key("discard"), label(o.Labels.Discard, "Discard"), button.ButtonOptions{Style: quiet}).OnClick(discard)
-			button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.RotateCcw()}).OnClick(run)
+			button.Button(c.Key("discard"), label(o.Labels.Discard, "Discard"), button.Options{Style: quiet}).OnClick(discard)
+			button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.RotateCcw()}).OnClick(run)
 		})
 	}
 }

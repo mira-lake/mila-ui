@@ -23,7 +23,7 @@ func codeBlockIndex(id string) int { return slices.Index(codeBlockIDs, id) }
 type codeBlockFamily struct{ Forms, Previews, Modules [11]*codeBlockDemo }
 
 type codeBlockDemo struct {
-	Readers            map[string]*codeblock.CodeBlockState
+	Readers            map[string]*codeblock.State
 	Language           string
 	Source             string
 	Unknown, Highlight bool
@@ -64,7 +64,7 @@ func (f *codeBlockFamily) module(index int) *codeBlockDemo {
 }
 
 func newCodeBlockDemo(index int) *codeBlockDemo {
-	d := &codeBlockDemo{Readers: map[string]*codeblock.CodeBlockState{}, Language: "go", Highlight: true, Style: "mila", ColorMode: "auto"}
+	d := &codeBlockDemo{Readers: map[string]*codeblock.State{}, Language: "go", Highlight: true, Style: "mila", ColorMode: "auto"}
 	switch index {
 	case 2:
 		d.Language = "typescript"
@@ -94,20 +94,20 @@ func newCodeBlockDemo(index int) *codeBlockDemo {
 	return d
 }
 
-func (d *codeBlockDemo) reader(index int) *codeblock.CodeBlockState {
+func (d *codeBlockDemo) reader(index int) *codeblock.State {
 	key := "default"
 	if index == 4 || index >= 9 {
 		key = d.Language
 	}
 	if d.Readers[key] == nil {
-		d.Readers[key] = &codeblock.CodeBlockState{}
+		d.Readers[key] = &codeblock.State{}
 	}
 	return d.Readers[key]
 }
 
 func codeBlockCopy(language, key string) string { return galleryText(language, "codeBlock"+key) }
 
-func (d *codeBlockDemo) presentation(index int) (string, codeblock.CodeBlockOptions) {
+func (d *codeBlockDemo) presentation(index int) (string, codeblock.Options) {
 	language := d.Language
 	if language == "plain" {
 		language = ""
@@ -123,7 +123,7 @@ func (d *codeBlockDemo) presentation(index int) (string, codeblock.CodeBlockOpti
 	if d.ColorMode == "auto" {
 		mode = codeblock.CodeColorAuto
 	}
-	o := codeblock.CodeBlockOptions{Style: codeblock.CodeStyle(d.Style), ColorMode: mode, Title: codeBlockFilename(d.Language), Language: language, Copy: true}
+	o := codeblock.Options{Style: codeblock.CodeStyle(d.Style), ColorMode: mode, Title: codeBlockFilename(d.Language), Language: language, Copy: true}
 	if index == 2 {
 		o.Height = 200
 	}
@@ -163,7 +163,7 @@ func renderCodeBlock(c *ui.Context, index int, d *codeBlockDemo) {
 		services := c.Services()
 		filename := o.Title
 		o.Actions = func(c *ui.Context) {
-			button.IconButton(c, codeBlockCopy(c.Locale(), "CopyName"), icons.FileText(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { services.WriteClipboard(filename) })
+			button.IconButton(c, codeBlockCopy(c.Locale(), "CopyName"), icons.FileText(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { services.WriteClipboard(filename) })
 		}
 	}
 	key := "default"
@@ -197,14 +197,14 @@ func codeBlockCode(index int, d *codeBlockDemo) string {
 		if index == 5 {
 			extra += `    Actions: func(c *ui.Context) {
         services := c.Services()
-        button.IconButton(c, "Copy filename", icons.FileText(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+        button.IconButton(c, "Copy filename", icons.FileText(), button.Style{Variant: button.Quiet, Size: button.Small}).
             Size(24, 24).KeepFocus().OnClick(func() { services.WriteClipboard("greet.go") })
     },
 `
 		}
 		if index == 10 {
 			return fmt.Sprintf(`// Retain one reader for each comparison panel and original object.
-readers := [3]codeblock.CodeBlockState{
+readers := [3]codeblock.State{
     {Wrap: %t, LineNumbers: %t, Collapsed: %t},
     {Wrap: %t, LineNumbers: %t, Collapsed: %t},
     {Wrap: %t, LineNumbers: %t, Collapsed: %t},
@@ -213,7 +213,7 @@ styles := []codeblock.CodeStyle{codeblock.CodeStyleMila, codeblock.CodeStyleClas
 // In View; the host supplies the same exact source to all panels.
 ui.Column(c).FillWidth().Gap(24).Children(func() {
     for i, style := range styles {
-        codeblock.CodeBlock(c.Key(string(style)), &readers[i], source, codeblock.CodeBlockOptions{
+        codeblock.CodeBlock(c.Key(string(style)), &readers[i], source, codeblock.Options{
             Title: %s, Language: %s, Style: style, ColorMode: %s,
             Copy: true, Controls: true, Collapsible: true, Height: 240,
         })
@@ -223,7 +223,7 @@ ui.Column(c).FillWidth().Gap(24).Children(func() {
 				key.Comparison[2].Wrap, key.Comparison[2].Numbers, key.Comparison[2].Collapsed,
 				strconv.Quote(o.Title), strconv.Quote(o.Language), codeColorConstant(o.ColorMode))
 		}
-		return fmt.Sprintf("// Retain this state per original code object and window.\nstate := codeblock.CodeBlockState{Wrap: %t, LineNumbers: %t, Collapsed: %t}\n\n// In View, under a stable key. source is the host's exact snapshot.\ncodeblock.CodeBlock(c, &state, source, codeblock.CodeBlockOptions{\n    Title: %s, Language: %s, Copy: true,\n    Collapsible: %t, Controls: %t,\n%s})", r.Wrap, r.LineNumbers, r.Collapsed, strconv.Quote(o.Title), strconv.Quote(o.Language), o.Collapsible, o.Controls, extra)
+		return fmt.Sprintf("// Retain this state per original code object and window.\nstate := codeblock.State{Wrap: %t, LineNumbers: %t, Collapsed: %t}\n\n// In View, under a stable key. source is the host's exact snapshot.\ncodeblock.CodeBlock(c, &state, source, codeblock.Options{\n    Title: %s, Language: %s, Copy: true,\n    Collapsible: %t, Controls: %t,\n%s})", r.Wrap, r.LineNumbers, r.Collapsed, strconv.Quote(o.Title), strconv.Quote(o.Language), o.Collapsible, o.Controls, extra)
 	})
 }
 
@@ -241,14 +241,14 @@ func (s *State) codeBlockSections(index int) []documentSection {
 			Settings: func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					if index != 10 {
-						checkbox.Checkbox(c, &r.Wrap, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Wrap")})
-						checkbox.Checkbox(c, &r.LineNumbers, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Numbers")})
+						checkbox.Checkbox(c, &r.Wrap, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Wrap")})
+						checkbox.Checkbox(c, &r.LineNumbers, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Numbers")})
 					}
 					if index == 6 {
-						checkbox.Checkbox(c, &d.Highlight, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Highlight")})
+						checkbox.Checkbox(c, &d.Highlight, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Highlight")})
 					}
 					if index == 4 {
-						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Unknown")})
+						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Unknown")})
 					}
 				})
 				if index == 4 || index >= 9 {
@@ -271,15 +271,15 @@ func (s *State) codeBlockSections(index int) []documentSection {
 				}
 				if index == 7 {
 					ui.Row(c).Wrap().Gap(8).Children(func() {
-						button.Button(c, codeBlockCopy(c.Locale(), "Append"), button.ButtonOptions{Style: button.ButtonStyle{Disabled: d.Step == len(codeBlockUpdateParts)}}).OnClick(func() {
+						button.Button(c, codeBlockCopy(c.Locale(), "Append"), button.Options{Style: button.Style{Disabled: d.Step == len(codeBlockUpdateParts)}}).OnClick(func() {
 							d.Source += codeBlockUpdateParts[d.Step]
 							d.Step++
 						})
-						button.Button(c, codeBlockCopy(c.Locale(), "Reset"), button.ButtonOptions{}).OnClick(func() { d.Source, d.Step = codeBlockUpdateStart, 0 })
+						button.Button(c, codeBlockCopy(c.Locale(), "Reset"), button.Options{}).OnClick(func() { d.Source, d.Step = codeBlockUpdateStart, 0 })
 					})
 				}
 				if index == 8 {
-					button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { r.ScrollTo(10000) })
+					button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).AlignSelf(ui.Start).OnClick(func() { r.ScrollTo(10000) })
 				}
 			},
 		}
@@ -387,10 +387,10 @@ func codeColorConstant(mode codeblock.CodeColorMode) string {
 	}
 }
 
-func (d *codeBlockDemo) comparisonReader(style string) *codeblock.CodeBlockState {
+func (d *codeBlockDemo) comparisonReader(style string) *codeblock.State {
 	key := style + ":" + d.Language
 	if d.Readers[key] == nil {
-		d.Readers[key] = &codeblock.CodeBlockState{LineNumbers: true, Wrap: true}
+		d.Readers[key] = &codeblock.State{LineNumbers: true, Wrap: true}
 	}
 	return d.Readers[key]
 }

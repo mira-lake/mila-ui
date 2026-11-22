@@ -28,7 +28,7 @@ func TestTreeTableCurrentRowAppearance(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
 				treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil,
-					treetable.TreeTableOptions{Label: "Tree", ReduceMotion: true}).Fill()
+					treetable.Options{Label: "Tree", ReduceMotion: true}).Fill()
 			}, 400, 300)
 			clickTreeRow(t, tt, "Platform")
 			tt.Key(0, ui.KeyDown)

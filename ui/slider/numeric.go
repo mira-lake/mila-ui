@@ -15,7 +15,7 @@ import (
 // that distinct editing target. The editor is 80 DIP wide. This edits
 // ordinary floating-point quantities, not exact decimal money or protocol data.
 type SliderInputOptions struct {
-	SliderOptions
+	Options
 	InputLabel string
 }
 
@@ -73,7 +73,7 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 			sliderAdjusted := false
 			c.Key("slider")
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				control := Slider(c, value, min, max, o.SliderOptions).ObserveInput(state.observeSlider)
+				control := Slider(c, value, min, max, o.Options).ObserveInput(state.observeSlider)
 				// Clear the draft before building the editor, including when a
 				// press selects the current value or a key reaches a bound.
 				sliderAdjusted = control.Changed() || (state.sliderIntent && !control.IsDisabled())
@@ -85,7 +85,7 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 			c.Key("number")
 			ui.Box(c).Width(80).Shrink(0).Children(func() {
 				c.Key(value)
-				input := inputpkg.Input(c, &state.text, inputpkg.InputOptions{Label: o.InputLabel, Disabled: o.Disabled, Invalid: state.bad})
+				input := inputpkg.Input(c, &state.text, inputpkg.Options{Label: o.InputLabel, Disabled: o.Disabled, Invalid: state.bad})
 				if rebound && state.focused && !input.IsDisabled() && !c.WindowHidden() {
 					input.Focus()
 				}

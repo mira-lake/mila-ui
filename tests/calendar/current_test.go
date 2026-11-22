@@ -100,10 +100,10 @@ func TestCalendarCurrentShortcutValidatesWholeUnit(t *testing.T) {
 		{"disabled", "Today", calendar.CalendarDay, calendar.DateConstraints{}, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var state calendar.CalendarState
+			var state calendar.State
 			events := 0
 			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.Calendar(c, &state, calendar.CalendarOptions{
+				calendar.Calendar(c, &state, calendar.Options{
 					Mode: tc.mode, Today: calDay(2026, 11, 12), ShowToday: true,
 					Constraints: tc.constraints, ReadOnly: tc.readOnly, Disabled: tc.disabled,
 					OnChange: func(calendar.CalendarValue) { events++ },
@@ -125,11 +125,11 @@ func TestCalendarCurrentShortcutValidatesWholeUnit(t *testing.T) {
 func TestCalendarCollectionCurrentActionOnlyNavigates(t *testing.T) {
 	for _, mode := range []calendar.CalendarMode{calendar.CalendarMultiple, calendar.CalendarRange} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			var state calendar.CalendarState
+			var state calendar.State
 			original := calendar.CalendarValue{DateRange: calendar.DateRange{Start: calDay(2025, 1, 3)}, Days: []time.Time{calDay(2025, 1, 3)}}
 			value, events := original, 0
 			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.Calendar(c, &state, calendar.CalendarOptions{
+				calendar.Calendar(c, &state, calendar.Options{
 					Mode: mode, Value: value, Today: calDay(2026, 11, 12), ShowToday: true, Months: 2,
 					ReadOnly: true, OnChange: func(v calendar.CalendarValue) { value = v; events++ },
 				})
@@ -158,11 +158,11 @@ func TestCalendarCollectionCurrentActionOnlyNavigates(t *testing.T) {
 func TestCalendarCurrentShortcutWeekStartAndZoom(t *testing.T) {
 	for _, first := range []time.Weekday{time.Sunday, time.Monday} {
 		t.Run(first.String(), func(t *testing.T) {
-			var state calendar.CalendarState
+			var state calendar.State
 			var value calendar.CalendarValue
 			today := calDay(2027, 1, 3) // Sunday; Monday-first week begins in 2026.
 			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.Calendar(c, &state, calendar.CalendarOptions{
+				calendar.Calendar(c, &state, calendar.Options{
 					Mode: calendar.CalendarWeek, Today: today, ShowToday: true, WeekStartsOn: &first,
 					Value: value, OnChange: func(v calendar.CalendarValue) { value = v },
 				})

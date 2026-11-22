@@ -19,13 +19,13 @@ import (
 )
 
 func TestStepperRunningArcPaintsWithoutRebuilding(t *testing.T) {
-	for _, style := range []stepper.StepperStyle{stepper.StepperNumbers, stepper.StepperIcons, stepper.StepperDots} {
+	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperIcons, stepper.StepperDots} {
 		for _, reduced := range []bool{false, true} {
 			builds := 0
 			items := []stepper.StepItem{{ID: "run", Title: "Running", State: status.StatusRunning}}
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
-				stepper.Stepper(c, items, stepper.StepperOptions{Style: style, ReduceMotion: reduced})
+				stepper.Stepper(c, items, stepper.Options{Style: style, ReduceMotion: reduced})
 			}, 300, 100)
 			before := builds
 			pixels := bytes.Clone(tt.Image().Pix)
@@ -60,7 +60,7 @@ func TestStepperRunningArcPaintsWithoutRebuilding(t *testing.T) {
 func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, phase := range []struct {
-			state status.StatusState
+			state status.State
 			todo  checklist.TodoStatus
 			name  string
 		}{
@@ -73,7 +73,7 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Width(300).Gap(20).Children(func() {
 					rect = status.TaskMarker(c, status.TaskMarkerOptions{State: phase.state}).Bounds()
-					stepper.Stepper(c, []stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.StepperOptions{Style: stepper.StepperIcons})
+					stepper.Stepper(c, []stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.StepperIcons})
 					checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: "Checklist", Items: []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}})
 					checklist.TodoList(c, checklist.TodoOptions{Items: []checklist.TodoItem{{ID: "task", Title: "Todo", Status: phase.todo}}})
 				})
@@ -160,7 +160,7 @@ func TestStepperDotStatusColors(t *testing.T) {
 					stepper.Stepper(c, []stepper.StepItem{
 						{ID: "done", Title: "Done", State: status.StatusDone},
 						{ID: "failed", Title: "Failed", State: status.StatusFailed},
-					}, stepper.StepperOptions{Style: stepper.StepperDots, Vertical: true})
+					}, stepper.Options{Style: stepper.StepperDots, Vertical: true})
 				})
 			}, 320, 220)
 			tt.SetLocale("en")

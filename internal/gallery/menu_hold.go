@@ -34,7 +34,7 @@ func renderHoldMenu(c *ui.Context, d *holdMenuDemo) {
 		for i, id := range contextSessionIDs {
 			c.Key(id)
 			name := contextSessionName(language, id)
-			row := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet}).FillWidth().Height(44).MinWidth(0).Role(ui.RoleListItem).Label(name).OnClick(func() { d.Current = id })
+			row := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet}).FillWidth().Height(44).MinWidth(0).Role(ui.RoleListItem).Label(name).OnClick(func() { d.Current = id })
 			if d.Current == id {
 				row.Background(c.Theme().Accent.Alpha(.12))
 			}
@@ -64,7 +64,7 @@ func (s *State) holdMenuSections() []documentSection {
 				ui.Text(c, menuCopy(c.Locale(), "HoldDescription")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
 			}
 			s.documentExample(c, documentExampleOptions{ID: holdMenuID, Label: menuCopy(c.Locale(), "HoldTitle"), Code: d.source(c.Locale()), Preview: func() { renderHoldMenu(c, d) }, Settings: func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "HoldDisabled")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "HoldDisabled")})
 			}, Feedback: func() {
 				text := menuCopy(c.Locale(), "HoldHint")
 				if d.Last != "" {

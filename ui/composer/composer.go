@@ -267,7 +267,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					}
 					editorWrap.Children(func() {
 						c.Key("editor")
-						editor := textarea.TextArea(c, &state.Text, textarea.TextAreaOptions{
+						editor := textarea.TextArea(c, &state.Text, textarea.Options{
 							Label:       label,
 							Placeholder: placeholder,
 							MinLines:    minLines,
@@ -413,7 +413,7 @@ func renderExpandButton(c *ui.Context, state *State, o Options, reduced bool) {
 		tip = i18n.Text(c, "composerCollapse", nil)
 	}
 	c.Key("expand-toggle")
-	b := button.IconButton(c, tip, icon, button.ButtonStyle{
+	b := button.IconButton(c, tip, icon, button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		IconOnly:     true,

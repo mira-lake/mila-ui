@@ -53,8 +53,8 @@ func (s *State) actionButtonSections(id string) []documentSection {
 				})
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
 				})
 			}}
 			if d.Last != "" {
@@ -80,14 +80,14 @@ func (d *buttonExample) actionCode(id, language string) string {
 	return d.actionSource.get(actionCodeKey{id, language, d.Disabled, d.Reduced}, func() string {
 		code := fmt.Sprintf(`c.Key("copy-reply")
 button.CopyButton(c, %q, %q, button.CopyButtonOptions{
-    Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet,
+    Style: button.Style{Size: button.Small, Variant: button.Quiet,
         IconOnly: %t, Disabled: %t, ReduceMotion: %t},
     ExpandLabel: %t,
 })`, galleryText(language, "actionCopyLabel"), galleryText(language, "actionSample"), id == "button-copy-icon", d.Disabled, d.Reduced, id == "button-expand")
 		if id == "button-expand" {
 			code = "button.ActionGroup(c).Gap(6).Children(func() {\n" + code + fmt.Sprintf(`
 c.Key("branch-reply")
-button.ExpandingIconButton(c, %q, icons.GitFork(), button.ButtonStyle{
+button.ExpandingIconButton(c, %q, icons.GitFork(), button.Style{
     Size: button.Small, Variant: button.Quiet, Disabled: %t, ReduceMotion: %t,
 }).OnClick(branchFromOriginalReply)
 })`, galleryText(language, "actionBranchLabel"), d.Disabled, d.Reduced)

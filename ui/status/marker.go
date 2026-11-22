@@ -16,7 +16,7 @@ const TaskMarkerSize float32 = 16
 // waiting/unknown steps; Icon optionally decorates waiting/completed steps.
 // Running and failure always retain their distinct symbols. The host owns State.
 type TaskMarkerOptions struct {
-	State        StatusState
+	State        State
 	Text         string
 	Icon         *ui.SVG
 	ReduceMotion bool
@@ -32,7 +32,7 @@ func TaskMarker(c *ui.Context, o TaskMarkerOptions) ui.Element {
 	ink := tok.Text.Primary
 	marker := ui.Box(c).Size(TaskMarkerSize, TaskMarkerSize).Shrink(0).Radius(8).Center().AccessHidden(true)
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	previous := ui.Local(marker, "previous-status", func() StatusState { return o.State })
+	previous := ui.Local(marker, "previous-status", func() State { return o.State })
 	progress := float32(1)
 	if o.State == StatusDone {
 		if *previous != StatusDone {

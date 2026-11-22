@@ -86,7 +86,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 	}
 	label := i18n.Text(c, "composerPlusMenuLabel", nil)
 	c.Key("plus-menu")
-	plusBtn := button.IconButton(c, label, icons.Plus(), button.ButtonStyle{
+	plusBtn := button.IconButton(c, label, icons.Plus(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		IconOnly:     true,

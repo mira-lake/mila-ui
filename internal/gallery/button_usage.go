@@ -21,8 +21,8 @@ func buttonCode(id string, lang ...string) string {
     {%q, button.Danger, remove},
 } {
     c.Key(i)
-    button.Button(c, action.label, button.ButtonOptions{
-        Style: button.ButtonStyle{Variant: action.variant, Disabled: disabled},
+    button.Button(c, action.label, button.Options{
+        Style: button.Style{Variant: action.variant, Disabled: disabled},
     }).OnClick(action.run)
 }`,
 			galleryText(language, "renderButtonFaces01"),
@@ -35,8 +35,8 @@ func buttonCode(id string, lang ...string) string {
     {%q, button.Small}, {%q, button.Medium}, {%q, button.Large},
 } {
     c.Key(i)
-    button.Button(c, item.label, button.ButtonOptions{
-        Style: button.ButtonStyle{Size: item.size},
+    button.Button(c, item.label, button.Options{
+        Style: button.Style{Size: item.size},
     }).OnClick(run)
 }`,
 			galleryText(language, "renderButtonSizes01"),
@@ -45,34 +45,34 @@ func buttonCode(id string, lang ...string) string {
 		)
 	case "disabled":
 		return fmt.Sprintf(`c.Key("unavailable")
-button.Button(c, %q, button.ButtonOptions{
-    Style: button.ButtonStyle{Disabled: true},
+button.Button(c, %q, button.Options{
+    Style: button.Style{Disabled: true},
 })`, galleryText(language, "buttonSections07"))
 	case "leading":
 		return `c.Key("add-project")
-button.Button(c, "添加项目", button.ButtonOptions{
+button.Button(c, "添加项目", button.Options{
     Icon: icons.Plus(),
-    Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
 }).OnClick(addProject)`
 	case "trailing":
 		return `c.Key("continue")
-button.Button(c, "继续", button.ButtonOptions{
+button.Button(c, "继续", button.Options{
     EndIcon: icons.ArrowRight(),
-    Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
 }).OnClick(continueAction)`
 	case "toggle":
 		return `// fast is a persistent host-owned bool.
 c.Key("fast")
-button.ToggleButton(c, &fast, "Fast", button.ButtonOptions{
+button.ToggleButton(c, &fast, "Fast", button.Options{
     Icon: icons.Zap(),
-    Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
 }) // Observe OnChange if needed; do not invert fast in OnClick.`
 	case "star":
 		return `// favorite is a persistent host-owned bool.
 c.Key("favorite")
-button.ToggleButton(c, &favorite, "收藏", button.ButtonOptions{
+button.ToggleButton(c, &favorite, "收藏", button.Options{
     Icon: icons.Star(),
-    Style: button.ButtonStyle{IconOnly: true, Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{IconOnly: true, Disabled: disabled, ReduceMotion: reduced},
 })`
 	case "mode":
 		return `// buildMode is persistent; false shows Plan, true shows Build.
@@ -80,16 +80,16 @@ c.Key("working-mode")
 button.ModeButton(c, &buildMode,
     button.ButtonMode{Label: "Plan", Icon: icons.Lightbulb(), Variant: button.Neutral},
     button.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: button.Primary},
-    button.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
+    button.Style{Disabled: disabled, ReduceMotion: reduced},
 ) // Observe OnChange; this one control changes in place.`
 	case "menu", "icon-menu":
-		start := `menu := button.MenuButton(c, &menuOpen, "操作", button.ButtonOptions{
-    Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
+		start := `menu := button.MenuButton(c, &menuOpen, "操作", button.Options{
+    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
 })`
 		if id == "icon-menu" {
-			start = `menu := button.MenuButton(c, &menuOpen, "更多操作", button.ButtonOptions{
+			start = `menu := button.MenuButton(c, &menuOpen, "更多操作", button.Options{
     Icon: icons.Ellipsis(),
-    Style: button.ButtonStyle{IconOnly: true, Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{IconOnly: true, Disabled: disabled, ReduceMotion: reduced},
 })`
 		}
 		return `// menuOpen is persistent; appearance is the host's shared appearance.
@@ -108,9 +108,9 @@ menu.Popup(func(panel ui.Element) {
 	case "split":
 		return `// exportOpen is persistent; main and menu actions are independent.
 c.Key("export")
-action, menu := button.SplitButton(c, &exportOpen, "导出", "其他导出选项", button.ButtonOptions{
+action, menu := button.SplitButton(c, &exportOpen, "导出", "其他导出选项", button.Options{
     Icon: icons.Download(),
-    Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
 })
 action.OnClick(exportDefault)
 menu.Popup(func(panel ui.Element) {
@@ -129,18 +129,18 @@ menu.Popup(func(panel ui.Element) {
 	case "motion":
 		return `// angle is persistent; only an explicit action changes its target.
 c.Key("rotate-icon")
-button.Button(c, "转动图标", button.ButtonOptions{
+button.Button(c, "转动图标", button.Options{
     Icon: icons.RefreshCw(), IconAngle: angle,
-    Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
 }).OnClick(func() { angle += 360 })`
 	case "motion-toggle":
 		return `// expanded is persistent. Both states keep the same control identity.
 angle := float32(0)
 if expanded { angle = 180 }
 c.Key("expand-detail")
-button.ToggleButton(c, &expanded, "展开详情", button.ButtonOptions{
+button.ToggleButton(c, &expanded, "展开详情", button.Options{
     Icon: icons.ChevronDown(), IconAngle: angle,
-    Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
 })`
 	}
 	return ""

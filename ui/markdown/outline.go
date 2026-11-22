@@ -72,7 +72,7 @@ func (o *outlineState) trackHeading(c *ui.Context, d *parser.Document, i int) {
 	ui.Box(c.Key("heading-position")).Size(0, 0).Bind(&o.markers[n].handle).AccessHidden(true)
 }
 
-func (s *MarkdownState) finishHeadingMarkers() {
+func (s *State) finishHeadingMarkers() {
 	o := &s.outline
 	if o.cursor < len(o.markers) {
 		for i := o.cursor; i < len(o.markers); i++ {
@@ -96,7 +96,7 @@ func (s *MarkdownState) finishHeadingMarkers() {
 // Call after a reader with TrackHeadings. Source changes invalidate the previous
 // snapshot. The host owns layout invalidation and must allow a committed frame
 // before consuming a new layout. No Element or Context is retained.
-func (s *MarkdownState) Headings(c *ui.Context) []Heading {
+func (s *State) Headings(c *ui.Context) []Heading {
 	o := &s.outline
 	r := o.root.Bounds(c)
 	if !o.tracking || r.H <= 0 || o.sourceChanged || (HeadingTrackingAvailable() && !o.ready) {
@@ -114,7 +114,7 @@ func (s *MarkdownState) Headings(c *ui.Context) []Heading {
 // bounded viewport. A new call can repeat the same target; native manual input
 // cancels the glide. Unknown identities return false. Offset is shared with the
 // consuming scroll spy. Focus remains with the navigation control.
-func (s *MarkdownState) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
+func (s *State) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
 	if s.Scroll.Bounds(c).H <= 0 || math.IsNaN(float64(offset)) {
 		return false
 	}
@@ -130,7 +130,7 @@ func (s *MarkdownState) ScrollToHeading(c *ui.Context, id string, offset float32
 	return false
 }
 
-func (s *MarkdownState) stopHeadingJump() {
+func (s *State) stopHeadingJump() {
 	if s.outline.pinned != "" && s.Scroll.Scrolling() {
 		// Retain the viewport binding and committed offset, clearing its glide.
 		scroll := &s.Scroll
@@ -142,7 +142,7 @@ func (s *MarkdownState) stopHeadingJump() {
 // NavigationHeading returns the last clicked heading after its glide settles.
 // Manual article input clears it, so an unreachable short section can remain
 // current at the bottom until the reader resumes scrolling.
-func (s *MarkdownState) NavigationHeading() string {
+func (s *State) NavigationHeading() string {
 	if s.Scroll.Scrolling() {
 		return ""
 	}
@@ -151,7 +151,7 @@ func (s *MarkdownState) NavigationHeading() string {
 	}
 	return s.outline.pinned
 }
-func (s *MarkdownState) outlineInput(ev ui.InputEvent) {
+func (s *State) outlineInput(ev ui.InputEvent) {
 	if ev.Kind == ui.InputScroll || ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 		s.stopHeadingJump()
 	}

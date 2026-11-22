@@ -12,8 +12,8 @@ import (
 
 func TestBlackCodeBlockHighlightsUseNativeGutter(t *testing.T) {
 	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
-	var s codeblock.CodeBlockState
-	o := codeblock.CodeBlockOptions{
+	var s codeblock.State
+	o := codeblock.Options{
 		Title: "sample.go", Language: "go", Controls: true, Height: 140,
 		Highlights: []codeblock.CodeLineRange{{First: 0, Last: 1}, {First: 2, Last: 3}, {First: 4, Last: 99}, {First: 5, Last: 5}},
 	}

@@ -5,15 +5,15 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// CheckboxItem is a finite choice or a group. IDs must be nonempty and unique
+// Item is a finite choice or a group. IDs must be nonempty and unique
 // among siblings. A branch uses Children and ignores Checked; a leaf edits its
 // caller-owned Checked. A nil leaf value is unavailable and shown unchecked.
 // Disabled branches make all descendants unavailable without changing values.
-type CheckboxItem struct {
+type Item struct {
 	ID, Label, Description string
 	Checked                *bool
 	Disabled               bool
-	Children               []CheckboxItem
+	Children               []Item
 }
 
 // CheckboxGroupOptions supplies an all-selector and its finite choice hierarchy.
@@ -24,7 +24,7 @@ type CheckboxGroupOptions struct {
 	// Inline wraps immediate choices horizontally; nested groups keep their own layout.
 	Inline             bool
 	Label, Description string
-	Items              []CheckboxItem
+	Items              []Item
 	Color              ui.Color
 	Disabled           bool
 	OnChange           func()
@@ -41,7 +41,7 @@ func CheckboxGroup(c *ui.Context, o CheckboxGroupOptions) ui.Element {
 	return checkboxGroup(c, o)
 }
 
-func checkboxLeaves(items []CheckboxItem, disabled bool) []*bool {
+func checkboxLeaves(items []Item, disabled bool) []*bool {
 	var leaves []*bool
 	for _, item := range items {
 		if disabled || item.Disabled {
@@ -74,7 +74,7 @@ func checkboxGroup(c *ui.Context, o CheckboxGroupOptions) ui.Element {
 	}
 	return ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro).Role(ui.RoleGroup).Label(o.Label).Children(func() {
 		c.Key("all")
-		CheckboxState(c, &state, CheckboxOptions{Label: o.Label, Description: o.Description, Color: o.Color, Disabled: o.Disabled || len(leaves) == 0}).OnClick(func() {
+		CheckboxState(c, &state, Options{Label: o.Label, Description: o.Description, Color: o.Color, Disabled: o.Disabled || len(leaves) == 0}).OnClick(func() {
 			// The native state binding is applied before this deferred action.
 			for _, v := range leaves {
 				*v = state == ui.CheckOn
@@ -100,7 +100,7 @@ func checkboxGroup(c *ui.Context, o CheckboxGroupOptions) ui.Element {
 					if value == nil {
 						value = new(bool)
 					}
-					e := Checkbox(c, value, CheckboxOptions{Label: item.Label, Description: item.Description, Color: o.Color, Disabled: o.Disabled || item.Disabled || item.Checked == nil})
+					e := Checkbox(c, value, Options{Label: item.Label, Description: item.Description, Color: o.Color, Disabled: o.Disabled || item.Disabled || item.Checked == nil})
 					if o.OnChange != nil {
 						e.OnChange(o.OnChange)
 					}

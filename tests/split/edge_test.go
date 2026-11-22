@@ -25,7 +25,7 @@ func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
 					host.Children(func() {
 						switch layout {
 						case "split":
-							split.SplitLayout(c, split.SplitOptions{Width: 900, SideWidth: value, Reset: 200}, nil, nil).FillHeight()
+							split.SplitLayout(c, split.Options{Width: 900, SideWidth: value, Reset: 200}, nil, nil).FillHeight()
 						case "workbench":
 							split.WorkbenchLayout(c, split.WorkbenchLayoutOptions{Width: 900, NavigationWidth: value, ToolWidth: &tool}, nil, nil, nil).FillHeight()
 						case "shell":
@@ -107,7 +107,7 @@ func TestSplitExtremeCompressionStaysInBounds(t *testing.T) {
 				}
 				switch layout {
 				case "split":
-					split.SplitLayout(c, split.SplitOptions{Width: width, SideWidth: &navigation}, pane("B"), pane("A")).FillHeight()
+					split.SplitLayout(c, split.Options{Width: width, SideWidth: &navigation}, pane("B"), pane("A")).FillHeight()
 				case "workbench":
 					split.WorkbenchLayout(c, split.WorkbenchLayoutOptions{Width: width, NavigationWidth: &navigation, ToolWidth: &tool}, pane("A"), pane("B"), pane("C")).FillHeight()
 				case "shell":
@@ -159,7 +159,7 @@ func TestSplitInvalidSavedWidthCanBeResized(t *testing.T) {
 			width := tc.saved
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
-				split.SplitLayout(c, split.SplitOptions{Width: 600, SideWidth: &width}, nil, nil).FillHeight()
+				split.SplitLayout(c, split.Options{Width: 600, SideWidth: &width}, nil, nil).FillHeight()
 			}, 600, 300)
 			rail, ok := tt.AccessByRole(ui.RoleSplitter, "")
 			wantX := 600 - float32(tc.shown) - 1

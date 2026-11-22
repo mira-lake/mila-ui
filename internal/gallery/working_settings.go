@@ -23,7 +23,7 @@ func workingChoice(c *ui.Context, label string, selected bool, choose func()) {
 	if selected {
 		variant = button.Primary
 	}
-	button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: variant}}).OnClick(choose)
+	button.Button(c, label, button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(choose)
 }
 
 func workingAppearanceOptions(locale string) []picker.SelectOption {
@@ -85,9 +85,9 @@ func (d *workingBarDemo) settings(c *ui.Context, index int) {
 			})
 		}
 		ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-			checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: workCopy(c.Locale(), "ReduceMotion")})
+			checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: workCopy(c.Locale(), "ReduceMotion")})
 			if workingHasReadings(index) {
-				checkbox.Checkbox(c, &d.Live, checkbox.CheckboxOptions{Label: workCopy(c.Locale(), "AutoUpdate")})
+				checkbox.Checkbox(c, &d.Live, checkbox.Options{Label: workCopy(c.Locale(), "AutoUpdate")})
 			}
 		})
 		if workingHasReadings(index) {
@@ -95,14 +95,14 @@ func (d *workingBarDemo) settings(c *ui.Context, index int) {
 			ui.Collapsible(c, workCopy(c.Locale(), "DataSettings"), &d.DataOpen, func() {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(12).Padding(12, 0, 0).Children(func() {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.All, checkbox.CheckboxOptions{Label: workCopy(c.Locale(), "AllMetrics")})
-						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: workCopy(c.Locale(), "UnknownMetrics")})
+						checkbox.Checkbox(c, &d.All, checkbox.Options{Label: workCopy(c.Locale(), "AllMetrics")})
+						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: workCopy(c.Locale(), "UnknownMetrics")})
 					})
 					ui.Row(c).Wrap().Gap(8).Children(func() {
 						c.Key("update-readings")
-						button.Button(c, workCopy(c.Locale(), "UpdateReadings"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Updated = !d.Updated })
+						button.Button(c, workCopy(c.Locale(), "UpdateReadings"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Updated = !d.Updated })
 						c.Key("reset-readings")
-						button.Button(c, workCopy(c.Locale(), "ResetReadings"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Tick, d.Updated = 0, false; d.nextTick = time.Time{} })
+						button.Button(c, workCopy(c.Locale(), "ResetReadings"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Tick, d.Updated = 0, false; d.nextTick = time.Time{} })
 					})
 				})
 			})

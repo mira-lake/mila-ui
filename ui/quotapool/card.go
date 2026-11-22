@@ -201,7 +201,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 					if hasClose {
 						c.Key("quotapool-card-close")
 						closeLabel := i18n.Text(c, "quotaPoolCloseDetail", nil)
-						button.IconButton(c, closeLabel, icons.X(), button.ButtonStyle{
+						button.IconButton(c, closeLabel, icons.X(), button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Small,
 							ReduceMotion: reduced,

@@ -18,7 +18,7 @@ func TestSidebarFixedGroupKeyIsIndependentOfDestinationID(t *testing.T) {
 	}
 	selected := ""
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+		sidebar.Sidebar(c, nodes, sidebar.Options{
 			TreeGuides: true, SelectedID: selected, OnSelect: func(id string) { selected = id },
 		}).Width(250).Height(260)
 	}, 280, 270)
@@ -59,7 +59,7 @@ func TestSidebarKeyboardSkipsDisabledSubtree(t *testing.T) {
 			selected := "first"
 			var calls []string
 			tt := ui.NewTester(func(c *ui.Context) {
-				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+				sidebar.Sidebar(c, nodes, sidebar.Options{
 					TreeGuides: guides, SelectedID: selected, SelectOnFocus: true,
 					OnSelect: func(id string) { selected = id; calls = append(calls, id) },
 				}).Width(250).Height(300)

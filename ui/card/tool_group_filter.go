@@ -46,7 +46,7 @@ func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions) {
 			active := s.filter == f.ID
 			items = append(items, toolbar.Item{
 				ID: f.ID, Label: f.Label, Checked: &active, Pinned: active, Variant: toolbar.VariantFilter,
-				Badge: &badge.BadgeOptions{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral},
+				Badge: &badge.Options{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral},
 			})
 		}
 		// Bound the strip even in a wide transcript so the categories stay

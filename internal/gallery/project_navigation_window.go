@@ -12,9 +12,9 @@ import (
 
 // Project nodes retain the complete list; only this presentation is limited.
 // The selected conversation consumes one of the same five visible seats.
-func (d *projectNavigationForm) projectNavigationWindow(c *ui.Context) ([]sidebar.SidebarNode, map[string]badge.BadgeOptions) {
+func (d *projectNavigationForm) projectNavigationWindow(c *ui.Context) ([]sidebar.SidebarNode, map[string]badge.Options) {
 	display := slices.Clone(d.Nodes)
-	moreBadges := make(map[string]badge.BadgeOptions)
+	moreBadges := make(map[string]badge.Options)
 	for i := range display {
 		project := &display[i]
 		projectID := project.ID
@@ -62,7 +62,7 @@ func (d *projectNavigationForm) projectNavigationWindow(c *ui.Context) ([]sideba
 			OnActivate: func() { d.ShowAll[projectID] = !d.ShowAll[projectID] },
 		}
 		if unread > 0 {
-			moreBadges[more.ID] = badge.BadgeOptions{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()), Label: label + " · " + galleryText(c.Locale(), "projectNavigationhiddenUnread", map[string]any{"count": unread})}
+			moreBadges[more.ID] = badge.Options{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()), Label: label + " · " + galleryText(c.Locale(), "projectNavigationhiddenUnread", map[string]any{"count": unread})}
 		}
 		project.Children = append(project.Children, more)
 	}

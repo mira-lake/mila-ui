@@ -125,7 +125,7 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 					}
 				})
 				c.Key("drawer-close")
-				button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
+				button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
 					Width(closeWidth).Label(i18n.Text(c, "drawerClose", nil)).
 					Children(func() { ui.Icon(c, panelClose).Size(16, 16) }).OnClick(func() { *open = false })
 			})

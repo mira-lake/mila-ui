@@ -16,8 +16,8 @@ func dividerEventAction(c *ui.Context, d *dividerDemo, popover bool) {
 	if !popover && d.Expanded {
 		label = "HideSummary"
 	}
-	anchor := button.Button(c.Key("summary-action"), dividerCopy(c.Locale(), label), button.ButtonOptions{
-		Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+	anchor := button.Button(c.Key("summary-action"), dividerCopy(c.Locale(), label), button.Options{
+		Style: button.Style{Size: button.Small, Variant: button.Quiet},
 	}).FontSize(theme.FontCaption).FontWeight(400).Padding(0, theme.SpaceInline).
 		TextColor(theme.Colors(c.Theme().Dark).Secondary)
 	if !popover {
@@ -35,7 +35,7 @@ func dividerEventAction(c *ui.Context, d *dividerDemo, popover bool) {
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, dividerCopy(c.Locale(), "SummaryTitle")).Grow(1).
 				FontSize(theme.FontBody).FontWeight(600).Role(ui.RoleHeading)
-			button.StyleButton(c, ui.Button(c.Key("summary-close"), ""), button.ButtonStyle{
+			button.StyleButton(c, ui.Button(c.Key("summary-close"), ""), button.Style{
 				Size: button.Small, Variant: button.Quiet, IconOnly: true,
 			}).Label(dividerCopy(c.Locale(), "CloseSummary")).Children(func() {
 				ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
@@ -75,8 +75,8 @@ func dividerEventUsage(index int, locale, align string) string {
 renderSummaryAction := func() {
     label := %q
     if model.Expanded { label = %q }
-    button.Button(c.Key("summary-action"), label, button.ButtonOptions{
-        Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+    button.Button(c.Key("summary-action"), label, button.Options{
+        Style: button.Style{Size: button.Small, Variant: button.Quiet},
     }).FontSize(theme.FontCaption).FontWeight(400).Padding(0, theme.SpaceInline).
         TextColor(theme.Colors(c.Theme().Dark).Secondary).Expanded(model.Expanded).
         OnClick(func() { model.Expanded = !model.Expanded })
@@ -107,8 +107,8 @@ func dividerPopoverUsage(locale, align string) string {
         ui.Text(c, "· 10:42").Shrink(0)
     },
     Action: func() {
-        anchor := button.Button(c.Key("summary-action"), %q, button.ButtonOptions{
-            Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+        anchor := button.Button(c.Key("summary-action"), %q, button.Options{
+            Style: button.Style{Size: button.Small, Variant: button.Quiet},
         }).FontSize(theme.FontCaption).FontWeight(400).Padding(0, theme.SpaceInline).
             TextColor(theme.Colors(c.Theme().Dark).Secondary)
         open := ui.Local(anchor, "summary-open", func() bool { return false })
@@ -118,7 +118,7 @@ func dividerPopoverUsage(locale, align string) string {
             ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
                 ui.Text(c, %q).Grow(1).FontSize(theme.FontBody).
                     FontWeight(600).Role(ui.RoleHeading)
-                button.StyleButton(c, ui.Button(c.Key("summary-close"), ""), button.ButtonStyle{
+                button.StyleButton(c, ui.Button(c.Key("summary-close"), ""), button.Style{
                     Size: button.Small, Variant: button.Quiet, IconOnly: true,
                 }).Label(%q).Children(func() {
                     ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)

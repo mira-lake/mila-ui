@@ -17,7 +17,7 @@ func TestTextAreaKeepsInsetsClearWhileScrolled(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(dark))
 			ui.Column(c).Width(320).Padding(12).Children(func() {
-				textarea.TextArea(c, &value, textarea.TextAreaOptions{
+				textarea.TextArea(c, &value, textarea.Options{
 					Label: "Draft", MinLines: 3, MaxLines: 4,
 				}).TrackScroll(&scroll)
 			})
@@ -49,7 +49,7 @@ func TestTextAreaGrowsForWrappedTextCapsScrollsAndShrinks(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(width).Children(func() {
 			c.Key("draft")
-			textarea.TextArea(c, &value, textarea.TextAreaOptions{Label: "Draft"}).TrackScroll(&scroll)
+			textarea.TextArea(c, &value, textarea.Options{Label: "Draft"}).TrackScroll(&scroll)
 		})
 	}, 600, 600)
 	initial, _ := tt.Find("Draft")
@@ -98,7 +98,7 @@ func TestTextAreaGrowsForWrappedTextCapsScrollsAndShrinks(t *testing.T) {
 
 func TestTextAreaNativeNewlineUndoAndReadOnly(t *testing.T) {
 	value := ""
-	o := textarea.TextAreaOptions{Label: "Draft", Placeholder: "Write here", MinLines: 4, MaxLines: 4}
+	o := textarea.Options{Label: "Draft", Placeholder: "Write here", MinLines: 4, MaxLines: 4}
 	var handle ui.Handle
 	submits := 0
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -158,7 +158,7 @@ func TestTextAreaNativeNewlineUndoAndReadOnly(t *testing.T) {
 
 func TestTextAreaFixedHeightKeepsFullDraft(t *testing.T) {
 	value := "short"
-	o := textarea.TextAreaOptions{Label: "Draft", MinLines: 4, MaxLines: 4}
+	o := textarea.Options{Label: "Draft", MinLines: 4, MaxLines: 4}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(300).Children(func() { textarea.TextArea(c, &value, o) })
 	}, 390, 400)
@@ -172,7 +172,7 @@ func TestTextAreaFixedHeightKeepsFullDraft(t *testing.T) {
 }
 
 func TestTextAreaLineBounds(t *testing.T) {
-	opts := textarea.TextAreaOptions{Label: "Draft"}
+	opts := textarea.Options{Label: "Draft"}
 	value := ""
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(300).Children(func() { textarea.TextArea(c, &value, opts) })
@@ -215,7 +215,7 @@ func TestTextAreaHostValueAndComposition(t *testing.T) {
 	value := initial
 	var changes []string
 	var composing bool
-	opts := textarea.TextAreaOptions{Label: "Draft", MinLines: 1}
+	opts := textarea.Options{Label: "Draft", MinLines: 1}
 	tt := ui.NewTester(func(c *ui.Context) {
 		editor := textarea.TextArea(c.Key("draft"), &value, opts)
 		composing = editor.Composing()
@@ -252,12 +252,12 @@ func TestTextAreaHostValueAndComposition(t *testing.T) {
 func TestTextAreaEditorStopsTakingInputWhenDisabledOrUnmounted(t *testing.T) {
 	first, second := "first", "second"
 	showFirst := true
-	firstOpts := textarea.TextAreaOptions{Label: "First"}
+	firstOpts := textarea.Options{Label: "First"}
 	tt := ui.NewTester(func(c *ui.Context) {
 		if showFirst {
 			textarea.TextArea(c.Key("first"), &first, firstOpts)
 		}
-		textarea.TextArea(c.Key("second"), &second, textarea.TextAreaOptions{Label: "Second"})
+		textarea.TextArea(c.Key("second"), &second, textarea.Options{Label: "Second"})
 	}, 400, 400)
 	if err := tt.Click("First"); err != nil {
 		t.Fatal(err)
@@ -315,7 +315,7 @@ func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T)
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Width(300).Padding(16).Background(surface).Children(func() {
 			c.Key("embedded")
-			ed := textarea.TextArea(c, &value, textarea.TextAreaOptions{
+			ed := textarea.TextArea(c, &value, textarea.Options{
 				Label:       "Prompt",
 				Placeholder: "Ask anything",
 				MinLines:    1,
@@ -473,7 +473,7 @@ func TestTextAreaFillHeightFillsContainerAndScrollsInternally(t *testing.T) {
 		col.Children(func() {
 			ui.Box(c).Height(40).Shrink(0)
 			c.Key("expanded")
-			textarea.TextArea(c, &value, textarea.TextAreaOptions{
+			textarea.TextArea(c, &value, textarea.Options{
 				Label:      "Expanded",
 				MinLines:   2,
 				MaxLines:   4,
@@ -518,7 +518,7 @@ func TestTextAreaStandaloneInvalidBorderUsesDangerColor(t *testing.T) {
 			c.SetTheme(theme.Theme(dark))
 			ui.Column(c).Width(300).Padding(16).Background(c.Theme().Background).Children(func() {
 				c.Key("notes")
-				textarea.TextArea(c, &value, textarea.TextAreaOptions{
+				textarea.TextArea(c, &value, textarea.Options{
 					Label:   "Notes",
 					Invalid: invalid,
 				})

@@ -115,7 +115,7 @@ func (d *projectNavigationForm) render(c *ui.Context, compact bool) {
 	}
 
 	nodes, moreBadges := d.projectNavigationWindow(c)
-	o := sidebar.SidebarOptions{
+	o := sidebar.Options{
 		Label:      sidebarFormLabel(projectNavigationFormIndex, c.Locale()),
 		TreeGuides: true, HideDisclosure: true, AnimateChanges: true, NeutralSelection: true,
 		SelectedID: d.Selected, Disabled: d.Disabled, OnSelect: d.selectNode,
@@ -151,9 +151,9 @@ func (s *State) projectNavigationSections() []documentSection {
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 						c.Key("disabled")
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: navCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: navCopy(c.Locale(), "Disabled")})
 						c.Key("reset-project-navigation")
-						button.Button(c, holdCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() { *d = newProjectNavigationForm() })
+						button.Button(c, holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() { *d = newProjectNavigationForm() })
 					})
 				},
 				Feedback: feedback,
@@ -226,7 +226,7 @@ func projectNavigationFeedback(language, event string) string {
 	return projectNavigationText(language, action) + " · " + projectNavigationText(language, id)
 }
 
-func (d *projectNavigationForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element, moreBadge badge.BadgeOptions) {
+func (d *projectNavigationForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element, moreBadge badge.Options) {
 	if remaining := d.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
 		row.Transition(projectNavigationArchiveTransition)
 		c.After(remaining)
@@ -297,7 +297,7 @@ func (d *projectNavigationForm) projectNavigationTrailing(c *ui.Context, id stri
 		c.Key("primary-action")
 		if conversation {
 			archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
 				UndoLabel:    projectNavigationText(c.Locale(), "undo") + " · " + label,
 				SuccessLabel: projectNavigationText(c.Locale(), "archived") + " · " + label,
 				OnCommit: func(ticket uint64) {

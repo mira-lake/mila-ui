@@ -36,7 +36,7 @@ func renderFileTypeIcons(c *ui.Context) {
 		segmented.Segmented(c, mode, []segmented.SegmentOption{
 			{ID: "color", Label: galleryText(locale, "fileTreeIconsColor")},
 			{ID: "monochrome", Label: galleryText(locale, "fileTreeIconsMonochrome")},
-		}, segmented.SegmentedOptions{
+		}, segmented.Options{
 			Label: galleryText(locale, "fileTreeIconsAppearance"),
 			Size:  button.Small,
 		})

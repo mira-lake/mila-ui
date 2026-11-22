@@ -17,10 +17,10 @@ const (
 	InputUnderlined
 )
 
-// InputOptions describes one native editor and its decorative content.
+// Options describes one native editor and its decorative content.
 // Prefix, Suffix and glyphs are not part of the bound editable string.
 // Keep value and Reveal with the original host; never bind temporary copies.
-type InputOptions struct {
+type Options struct {
 	Label, Placeholder, Prefix, Suffix string
 	Icon, EndIcon                      *ui.SVG
 	Size                               button.Size
@@ -39,21 +39,21 @@ type InputOptions struct {
 // that editor, so labels, handles, OnChange/OnSubmit and selection target the
 // actual input, not the surrounding layout. Key before calling; use the result
 // only in this build. The host owns current text and all application effects.
-func Input(c *ui.Context, value *string, o InputOptions) ui.Element {
+func Input(c *ui.Context, value *string, o Options) ui.Element {
 	_, editor := inputControl(c, value, o, nil, nil)
 	return editor
 }
 
 // PasswordInput edits a local secret, optionally revealing it through o.Reveal.
 // Reveal affects presentation only. Do not supply an existing saved credential.
-func PasswordInput(c *ui.Context, value *string, o InputOptions) ui.Element {
+func PasswordInput(c *ui.Context, value *string, o Options) ui.Element {
 	o.Password = true
 	return Input(c, value, o)
 }
 
 // inputControl keeps layout handles local to the current build. The native
 // editor and frame are separate temporary return values, never retained parts.
-func inputControl(c *ui.Context, value *string, o InputOptions, before, after func()) (ui.Element, ui.Element) {
+func inputControl(c *ui.Context, value *string, o Options, before, after func()) (ui.Element, ui.Element) {
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	frame := ui.Row(c).FillWidth().MinWidth(0).Height(o.Size.Height()).AlignItems(ui.Center).Gap(0).
@@ -130,7 +130,7 @@ func inputControl(c *ui.Context, value *string, o InputOptions, before, after fu
 			if *o.Reveal {
 				label, glyph = i18n.Text(c, "passwordHide", nil), icons.EyeOff()
 			}
-			button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: o.Size, Disabled: o.Disabled, ReduceMotion: true}).
+			button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: o.Size, Disabled: o.Disabled, ReduceMotion: true}).
 				Size(o.Size.Height()-8, o.Size.Height()-8).Margin(3).Radius(max(float32(0), t.Radius-2)).
 				DimDisabled(false).Border(0, ui.Transparent).OnClick(func() { *o.Reveal = !*o.Reveal })
 		}

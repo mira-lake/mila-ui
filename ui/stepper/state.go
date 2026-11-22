@@ -6,11 +6,11 @@ import (
 	"slices"
 )
 
-// StepperState is optional caller-owned presentation data for a finite plan.
+// State is optional caller-owned presentation data for a finite plan.
 // Update it on the original UI thread (Window.Update for background results).
 // It contains no executor, timers, transport, persistence or completion policy.
 // Items can also be passed directly to Stepper without adopting this helper.
-type StepperState struct {
+type State struct {
 	Items     []StepItem
 	CurrentID string
 }
@@ -19,7 +19,7 @@ type StepperState struct {
 // the optional current ID. Validation failure changes nothing. The slice is
 // copied once on adoption; editing the source later does not change this plan.
 // Host labels and item order are preserved. Reordering keeps original IDs.
-func (s *StepperState) Replace(items []StepItem, currentID string) error {
+func (s *State) Replace(items []StepItem, currentID string) error {
 	seen := make(map[string]bool, len(items))
 	for _, item := range items {
 		if item.ID == "" || seen[item.ID] {
@@ -39,7 +39,7 @@ func (s *StepperState) Replace(items []StepItem, currentID string) error {
 // explicitly clears it. Missing IDs return false without changing another step.
 // This does not move CurrentID or infer other steps' completion; unknown states
 // retain the StatusIndicator unknown presentation. It executes no task.
-func (s *StepperState) Update(id string, state status.StatusState, detail string) bool {
+func (s *State) Update(id string, state status.State, detail string) bool {
 	for i := range s.Items {
 		if s.Items[i].ID == id {
 			s.Items[i].State = state
@@ -53,7 +53,7 @@ func (s *StepperState) Update(id string, state status.StatusState, detail string
 // SetCurrent highlights an existing step, or clears the highlight for an empty
 // ID. It never changes any status. Disabled only blocks user selection; a host
 // can still report that original step as current. Unknown IDs change nothing.
-func (s *StepperState) SetCurrent(id string) bool {
+func (s *State) SetCurrent(id string) bool {
 	if id == "" {
 		s.CurrentID = ""
 		return true

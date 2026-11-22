@@ -19,13 +19,13 @@ import (
 func TestNotificationCountdownHoverFocusAndIdle(t *testing.T) {
 	for _, skip := range []bool{false, true} {
 		t.Run(map[bool]string{false: "pause", true: "continue"}[skip], func(t *testing.T) {
-			var state notification.NotificationState
+			var state notification.State
 			builds, closed := 0, 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				c.SetTheme(theme.Theme(false))
-				button.Button(c, "Show", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}}).OnClick(func() {
-					state.Show(c, notification.NotificationOptions{Title: "Countdown", Duration: time.Second, ShowProgress: true, NoPauseOnHover: skip, OnClose: func() { closed++ }})
+				button.Button(c, "Show", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() {
+					state.Show(c, notification.Options{Title: "Countdown", Duration: time.Second, ShowProgress: true, NoPauseOnHover: skip, OnClose: func() { closed++ }})
 				})
 				notification.NotificationViewport(c, &state)
 			}, 640, 400)
@@ -67,11 +67,11 @@ func TestNotificationCountdownHoverFocusAndIdle(t *testing.T) {
 
 func TestNotificationKeyboardActionAndEscape(t *testing.T) {
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
-		var state notification.NotificationState
+		var state notification.State
 		actions, closes := 0, 0
 		tt := ui.NewTester(func(c *ui.Context) {
-			button.Button(c, "Show", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}}).OnClick(func() {
-				state.Show(c, notification.NotificationOptions{Title: "Action notice", Duration: time.Second, NoPauseOnHover: true, Action: "View file", OnAction: func() { actions++ }, OnClose: func() { closes++ }})
+			button.Button(c, "Show", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() {
+				state.Show(c, notification.Options{Title: "Action notice", Duration: time.Second, NoPauseOnHover: true, Action: "View file", OnAction: func() { actions++ }, OnClose: func() { closes++ }})
 			})
 			notification.NotificationViewport(c, &state)
 		}, 640, 400)
@@ -96,7 +96,7 @@ func TestNotificationKeyboardActionAndEscape(t *testing.T) {
 }
 
 func TestNotificationUpdateCapacityAndPersistent(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	closes := 0
 	next, update, clearAll := false, false, false
 	sequence := 0
@@ -104,11 +104,11 @@ func TestNotificationUpdateCapacityAndPersistent(t *testing.T) {
 		if next {
 			next = false
 			sequence++
-			state.Show(c, notification.NotificationOptions{ID: string(rune('a' + sequence)), Title: string(rune('A' + sequence)), Duration: -1, OnClose: func() { closes++ }})
+			state.Show(c, notification.Options{ID: string(rune('a' + sequence)), Title: string(rune('A' + sequence)), Duration: -1, OnClose: func() { closes++ }})
 		}
 		if update {
 			update = false
-			state.Show(c, notification.NotificationOptions{ID: "e", Title: "Updated", Duration: time.Second})
+			state.Show(c, notification.Options{ID: "e", Title: "Updated", Duration: time.Second})
 		}
 		if clearAll {
 			clearAll = false
@@ -147,14 +147,14 @@ func TestNotificationUpdateCapacityAndPersistent(t *testing.T) {
 func TestNotificationNarrowThemesAndRendering(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, width := range []float32{320, 1280} {
-			var state notification.NotificationState
+			var state notification.State
 			show := true
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
 				if show {
 					show = false
-					state.Show(c, notification.NotificationOptions{Title: "导出已完成", Description: "会话记录已准备好，可以继续当前工作。", Tone: notification.NotificationSuccess, Duration: 8 * time.Second, ShowProgress: true, Action: "查看文件"})
+					state.Show(c, notification.Options{Title: "导出已完成", Description: "会话记录已准备好，可以继续当前工作。", Tone: notification.NotificationSuccess, Duration: 8 * time.Second, ShowProgress: true, Action: "查看文件"})
 				}
 				notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Appearance: app})
 			}, int(width), 500)
@@ -194,8 +194,8 @@ func TestNotificationSemanticColors(t *testing.T) {
 					Mode: mode, HighContrast: highContrast, OverlayOpacity: .5,
 				})
 				tok := theme.TokensForAppearance(app)
-				var state notification.NotificationState
-				var next *notification.NotificationOptions
+				var state notification.State
+				var next *notification.Options
 				backdrop := ui.RGB(190, 212, 232)
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(app.Theme)
@@ -214,7 +214,7 @@ func TestNotificationSemanticColors(t *testing.T) {
 					edge = tok.Border.Strong
 				}
 				for _, tc := range []struct {
-					kind notification.NotificationTone
+					kind notification.Tone
 					tone theme.Tone
 				}{
 					{notification.NotificationPlain, tok.Status.Neutral},
@@ -223,7 +223,7 @@ func TestNotificationSemanticColors(t *testing.T) {
 					{notification.NotificationWarning, tok.Status.Warning},
 					{notification.NotificationError, tok.Status.Danger},
 				} {
-					next = &notification.NotificationOptions{
+					next = &notification.Options{
 						ID: "notice", Title: "An update", Tone: tc.kind, Duration: time.Minute, ShowProgress: true,
 					}
 					tt.Frame()
@@ -266,11 +266,11 @@ func TestNotificationDescriptionUsesSpaceBelowClose(t *testing.T) {
 	const description = "最多显示三条，新通知到来时关闭最早的一条。"
 	const closeLabel = "Close notification"
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		var state notification.NotificationState
+		var state notification.State
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(true))
 			ui.Button(c, "Show").OnClick(func() {
-				state.Show(c, notification.NotificationOptions{
+				state.Show(c, notification.Options{
 					Title: title, Description: description, Tone: notification.NotificationInfo,
 					Duration: -1, Action: "View details",
 				})
@@ -315,13 +315,13 @@ func TestNotificationCompactCardRetainsTextAndControls(t *testing.T) {
 	const action = "View files"
 	const closeLabel = "Close notification"
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		var state notification.NotificationState
+		var state notification.State
 		show := true
 		actions, closes := 0, 0
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			if show {
 				show = false
-				state.Show(c, notification.NotificationOptions{
+				state.Show(c, notification.Options{
 					Title: title, Description: description, Tone: notification.NotificationSuccess,
 					Duration: -1, Action: action, OnAction: func() { actions++ }, OnClose: func() { closes++ },
 				})
@@ -346,17 +346,17 @@ func TestNotificationCompactCardRetainsTextAndControls(t *testing.T) {
 }
 
 func TestNotificationIndependentHoverPoliciesAndReset(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	open, update := true, false
 	tt := ui.NewTester(func(c *ui.Context) {
 		if open {
 			open = false
-			state.Show(c, notification.NotificationOptions{ID: "paused", Title: "Paused", Duration: time.Second, ShowProgress: true})
-			state.Show(c, notification.NotificationOptions{ID: "running", Title: "Running", Duration: time.Second, ShowProgress: true, NoPauseOnHover: true})
+			state.Show(c, notification.Options{ID: "paused", Title: "Paused", Duration: time.Second, ShowProgress: true})
+			state.Show(c, notification.Options{ID: "running", Title: "Running", Duration: time.Second, ShowProgress: true, NoPauseOnHover: true})
 		}
 		if update {
 			update = false
-			state.Show(c, notification.NotificationOptions{ID: "paused", Title: "Reset", Duration: time.Second, ShowProgress: true})
+			state.Show(c, notification.Options{ID: "paused", Title: "Reset", Duration: time.Second, ShowProgress: true})
 		}
 		notification.NotificationViewport(c, &state)
 	}, 640, 400)
@@ -381,15 +381,15 @@ func TestNotificationIndependentHoverPoliciesAndReset(t *testing.T) {
 }
 
 func TestNotificationCloseCallbackReplacementSurvivesOldExpiry(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	first := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		if first {
 			first = false
-			state.Show(c, notification.NotificationOptions{ID: "first", Title: "First", Duration: time.Second, OnClose: func() {
-				state.Show(c, notification.NotificationOptions{ID: "second", Title: "Replacement", Duration: -1})
+			state.Show(c, notification.Options{ID: "first", Title: "First", Duration: time.Second, OnClose: func() {
+				state.Show(c, notification.Options{ID: "second", Title: "Replacement", Duration: -1})
 			}})
-			state.Show(c, notification.NotificationOptions{ID: "second", Title: "Second", Duration: time.Second})
+			state.Show(c, notification.Options{ID: "second", Title: "Second", Duration: time.Second})
 		}
 		notification.NotificationViewport(c, &state)
 	}, 640, 400)
@@ -401,13 +401,13 @@ func TestNotificationCloseCallbackReplacementSurvivesOldExpiry(t *testing.T) {
 }
 
 func TestNotificationClosePreservesNativeToastFocus(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	seed, closeManaged := true, false
 	tt := ui.NewTester(func(c *ui.Context) {
 		if seed {
 			seed = false
-			state.Show(c, notification.NotificationOptions{ID: "first", Title: "First", Action: "First action", Duration: -1})
-			state.Show(c, notification.NotificationOptions{ID: "second", Title: "Second", Action: "Second action", Duration: -1})
+			state.Show(c, notification.Options{ID: "first", Title: "First", Action: "First action", Duration: -1})
+			state.Show(c, notification.Options{ID: "second", Title: "Second", Action: "Second action", Duration: -1})
 			c.AddToast(ui.Toast{ID: "native", Title: "Native", Action: "Native action", Timeout: -1})
 		}
 		if closeManaged {
@@ -430,18 +430,18 @@ func TestNotificationClosePreservesNativeToastFocus(t *testing.T) {
 }
 
 func TestNotificationHiddenHandoffDoesNotPauseCountdown(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	seed := true
 	closed := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		if seed {
 			seed = false
-			state.Show(c, notification.NotificationOptions{ID: "older", Title: "Hidden under native toasts", Duration: -1})
+			state.Show(c, notification.Options{ID: "older", Title: "Hidden under native toasts", Duration: -1})
 			for _, id := range []string{"native-a", "native-b", "native-c"} {
 				c.AddToast(ui.Toast{ID: id, Title: id, Timeout: -1})
 			}
-			state.Show(c, notification.NotificationOptions{ID: "front", Title: "Front", Action: "Front action", Duration: -1, OnClose: func() {
-				state.Show(c, notification.NotificationOptions{Title: "Follow-up", Duration: time.Second, OnClose: func() { closed++ }})
+			state.Show(c, notification.Options{ID: "front", Title: "Front", Action: "Front action", Duration: -1, OnClose: func() {
+				state.Show(c, notification.Options{Title: "Follow-up", Duration: time.Second, OnClose: func() { closed++ }})
 			}})
 		}
 		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
@@ -464,17 +464,17 @@ func TestNotificationHiddenHandoffDoesNotPauseCountdown(t *testing.T) {
 }
 
 func TestNotificationSameIDRemovedActionHandsOffToClose(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	seed, replace := true, false
 	closed := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		if seed {
 			seed = false
-			state.Show(c, notification.NotificationOptions{ID: "notice", Title: "Before", Action: "Inspect", Duration: -1, OnClose: func() { t.Error("replacement dismissed old notice") }})
+			state.Show(c, notification.Options{ID: "notice", Title: "Before", Action: "Inspect", Duration: -1, OnClose: func() { t.Error("replacement dismissed old notice") }})
 		}
 		if replace {
 			replace = false
-			state.Show(c, notification.NotificationOptions{ID: "notice", Title: "After", Duration: time.Second, OnClose: func() { closed++ }})
+			state.Show(c, notification.Options{ID: "notice", Title: "After", Duration: time.Second, OnClose: func() { closed++ }})
 		}
 		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
 	}, 640, 400)
@@ -497,14 +497,14 @@ func TestNotificationSameIDRemovedActionHandsOffToClose(t *testing.T) {
 }
 
 func TestNotificationSameIDToneChangeKeepsActionFocus(t *testing.T) {
-	var state notification.NotificationState
+	var state notification.State
 	show, tone := true, notification.NotificationPlain
-	var acted []notification.NotificationTone
+	var acted []notification.Tone
 	tt := ui.NewTester(func(c *ui.Context) {
 		if show {
 			show = false
 			current := tone
-			state.Show(c, notification.NotificationOptions{
+			state.Show(c, notification.Options{
 				ID: "export", Title: "Export ready", Tone: current, Action: "View files", Duration: -1,
 				OnAction: func() { acted = append(acted, current) },
 			})

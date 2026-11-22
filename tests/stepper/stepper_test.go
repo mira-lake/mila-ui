@@ -12,7 +12,7 @@ import (
 )
 
 func TestStepperStateOriginalIDUpdatesAndAtomicReplace(t *testing.T) {
-	var model stepper.StepperState
+	var model stepper.State
 	source := []stepper.StepItem{{ID: "login", Title: "Same", State: status.StatusDone}, {ID: "verify", Title: "Same", State: status.StatusPending}}
 	if err := model.Replace(source, "verify"); err != nil {
 		t.Fatal(err)
@@ -43,14 +43,14 @@ func TestStepperStateOriginalIDUpdatesAndAtomicReplace(t *testing.T) {
 	if model.CurrentID != "login" {
 		t.Fatal("status update moved current step")
 	}
-	model.Update("verify", status.StatusState(255), "")
+	model.Update("verify", status.State(255), "")
 	if model.Items[1].Detail != "" {
 		t.Fatal("explicit detail clear")
 	}
 	if err := model.Replace([]stepper.StepItem{model.Items[1], model.Items[0]}, "verify"); err != nil {
 		t.Fatal(err)
 	}
-	if model.Items[0].ID != "verify" || model.Items[0].State != status.StatusState(255) {
+	if model.Items[0].ID != "verify" || model.Items[0].State != status.State(255) {
 		t.Fatal("reorder changed facts")
 	}
 	if !model.SetCurrent("") {
@@ -62,14 +62,14 @@ func TestStepperStateOriginalIDUpdatesAndAtomicReplace(t *testing.T) {
 }
 func TestStepperReadOnlyFactsAndNativeSelection(t *testing.T) {
 	for _, vertical := range []bool{false, true} {
-		model := stepper.StepperState{Items: []stepper.StepItem{{ID: "login", Title: "Login", State: status.StatusDone}, {ID: "verify", Title: "Verification", State: status.StatusRunning, Icon: icons.BadgeCheck()}, {ID: "pay", Title: "Pay", State: status.StatusPending, Disabled: true}}, CurrentID: "verify"}
+		model := stepper.State{Items: []stepper.StepItem{{ID: "login", Title: "Login", State: status.StatusDone}, {ID: "verify", Title: "Verification", State: status.StatusRunning, Icon: icons.BadgeCheck()}, {ID: "pay", Title: "Pay", State: status.StatusPending, Disabled: true}}, CurrentID: "verify"}
 		interactive, disabled := false, false
 		selected := ""
 		calls := 0
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Column(c).Fill().Padding(12).Children(func() {
 				ui.Button(c, "Before")
-				o := stepper.StepperOptions{Vertical: vertical, Style: stepper.StepperIcons, CurrentID: model.CurrentID, ReduceMotion: true, Disabled: disabled}
+				o := stepper.Options{Vertical: vertical, Style: stepper.StepperIcons, CurrentID: model.CurrentID, ReduceMotion: true, Disabled: disabled}
 				if interactive {
 					o.OnSelect = func(id string) { selected = id; calls++ }
 				}
@@ -122,15 +122,15 @@ func TestStepperReadOnlyFactsAndNativeSelection(t *testing.T) {
 	}
 }
 func TestStepperHostChangesUnknownAndNarrowGeometry(t *testing.T) {
-	for _, style := range []stepper.StepperStyle{stepper.StepperNumbers, stepper.StepperIcons, stepper.StepperDots} {
+	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperIcons, stepper.StepperDots} {
 		for _, vertical := range []bool{false, true} {
-			var model stepper.StepperState
+			var model stepper.State
 			model.Replace([]stepper.StepItem{{ID: "one", Title: strings.Repeat("原始步骤 ", 8), State: status.StatusDone, Icon: icons.UserRound()}, {ID: "two", Title: "Inspect", Detail: "Check original target", State: status.StatusPending}}, "two")
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				ui.Column(c).Fill().Padding(12).Children(func() {
-					stepper.Stepper(c, model.Items, stepper.StepperOptions{CurrentID: model.CurrentID, Style: style, Vertical: vertical, ReduceMotion: true})
+					stepper.Stepper(c, model.Items, stepper.Options{CurrentID: model.CurrentID, Style: style, Vertical: vertical, ReduceMotion: true})
 				})
 			}, 390, 844)
 			model.Update("two", status.StatusFailed, "New failure detail")
@@ -138,7 +138,7 @@ func TestStepperHostChangesUnknownAndNarrowGeometry(t *testing.T) {
 			if !tt.HasText("New failure detail") {
 				t.Fatal("failed update did not reach original step")
 			}
-			model.Update("two", status.StatusState(255), "")
+			model.Update("two", status.State(255), "")
 			tt.Frame()
 			a, ok := tt.AccessByRole(ui.RoleListItem, "Inspect，状态未知")
 			if !ok || a.Current != ui.CurrentStep {
@@ -165,7 +165,7 @@ func TestStepperBelowLabelsShareAvailableWidth(t *testing.T) {
 			{ID: "four", Title: "Finish", Detail: "Confirm the action and next steps."},
 		}
 		tt := ui.NewTester(func(c *ui.Context) {
-			stepper.Stepper(c, items, stepper.StepperOptions{LabelsBelow: true, ReduceMotion: true})
+			stepper.Stepper(c, items, stepper.Options{LabelsBelow: true, ReduceMotion: true})
 		}, width, 400)
 		first, _ := tt.AccessByRole(ui.RoleListItem, "Login，状态未知")
 		last, ok := tt.AccessByRole(ui.RoleListItem, "Finish，状态未知")

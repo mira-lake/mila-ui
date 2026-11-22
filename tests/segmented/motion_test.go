@@ -68,7 +68,7 @@ func TestSegmentedFaceTravelRetargetResizeAndReduction(t *testing.T) {
 		ui.Column(c).Fill().Padding(16).Children(func() {
 			ui.Column(c).Hidden(hidden).Children(func() {
 				c.Key("choice")
-				segmented.Segmented(c, &selected, []segmented.SegmentOption{{ID: "a", Label: "Day"}, {ID: "b", Label: "Longer week"}, {ID: "c", Label: "Month"}}, segmented.SegmentedOptions{Label: "Motion", ReduceMotion: reduced})
+				segmented.Segmented(c, &selected, []segmented.SegmentOption{{ID: "a", Label: "Day"}, {ID: "b", Label: "Longer week"}, {ID: "c", Label: "Month"}}, segmented.Options{Label: "Motion", ReduceMotion: reduced})
 			})
 		})
 	}, 520, 160)
@@ -163,7 +163,7 @@ func TestSegmentedBlockFaceLayoutHiddenAndReducedSettling(t *testing.T) {
 			ui.Column(c).FillWidth().Hidden(hidden).Children(func() {
 				segmented.Segmented(c.Key("mode"), &selected, []segmented.SegmentOption{
 					{ID: "a", Label: "Day"}, {ID: "b", Label: "Week"}, {ID: "c", Label: "Month"},
-				}, segmented.SegmentedOptions{Label: "Motion", Block: true, ReduceMotion: reduced})
+				}, segmented.Options{Label: "Motion", Block: true, ReduceMotion: reduced})
 			})
 		})
 	}, 520, 160)
@@ -213,7 +213,7 @@ func TestSegmentedRejectedSelectionAndInterruptingReduction(t *testing.T) {
 				c.SetTheme(theme.Theme(false))
 				segmented.Segmented(c.Key("mode"), &selected, []segmented.SegmentOption{
 					{ID: "a", Label: "Day"}, {ID: "b", Label: "Longer week"},
-				}, segmented.SegmentedOptions{Label: "Motion", ReduceMotion: reduce, OnChange: func(id string) {
+				}, segmented.Options{Label: "Motion", ReduceMotion: reduce, OnChange: func(id string) {
 					if id != selected {
 						t.Fatalf("callback observed %q, selected %q", id, selected)
 					}
@@ -267,7 +267,7 @@ func TestSegmentedRestingFaceFollowsAppearance(t *testing.T) {
 				c.SetTheme(a.Theme)
 				segmented.Segmented(c, &selected, []segmented.SegmentOption{
 					{ID: "day", Label: "Day"}, {ID: "week", Label: "Week"},
-				}, segmented.SegmentedOptions{ReduceMotion: true})
+				}, segmented.Options{ReduceMotion: true})
 			}, 300, 100)
 			for _, label := range []string{"Day", "Week"} {
 				box := radioMotionBounds(t, tt, label)

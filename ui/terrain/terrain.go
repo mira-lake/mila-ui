@@ -461,7 +461,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	stage.Children(func() {
 		c.Key("camera-controls")
 		ui.Row(c).Absolute().Right(4).Top(4).Gap(2).Children(func() {
-			style := button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: unavailable, ReduceMotion: reduced}
+			style := button.Style{Size: button.Small, Variant: button.Quiet, Disabled: unavailable, ReduceMotion: reduced}
 			button.IconButton(c, i18n.Text(c, "terrainZoomOut", nil), icons.Minus(), style).OnClick(func() { m.Target.Zoom = max(.7, m.Target.Zoom/1.2) })
 			button.IconButton(c, i18n.Text(c, "terrainZoomIn", nil), icons.Plus(), style).OnClick(func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
 			button.IconButton(c, i18n.Text(c, "terrainReset", nil), icons.RotateCcw(), style).OnClick(func() { s.TopView, s.Selected = false, ""; m.Highlight = -1; m.setView(false, narrow) })

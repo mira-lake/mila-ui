@@ -655,7 +655,7 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 						{ID: "36", Label: "36"},
 						{ID: "48", Label: "48"},
 						{ID: "64", Label: "64"},
-					}, segmented.SegmentedOptions{Label: quotaPoolCopy(locale, "FieldSize"), Size: button.Small})
+					}, segmented.Options{Label: quotaPoolCopy(locale, "FieldSize"), Size: button.Small})
 
 					c.Key("seg-brand")
 					segmented.Segmented(c, &d.BrandKey, []segmented.SegmentOption{
@@ -664,7 +664,7 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 						{ID: "claude", Label: "Claude"},
 						{ID: "kimi", Label: "Kimi"},
 						{ID: "opencode", Label: "OpenCode"},
-					}, segmented.SegmentedOptions{Label: quotaPoolCopy(locale, "FieldProvider"), Size: button.Small})
+					}, segmented.Options{Label: quotaPoolCopy(locale, "FieldProvider"), Size: button.Small})
 				})
 				ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					if variant == quotapool.VariantCornerBadge {
@@ -766,14 +766,14 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 				closeVariant = button.Primary
 			}
 			c.Key("btn-open-popover")
-			button.Button(c, quotaPoolCopy(locale, "ActionOpenPopover"), button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: openVariant, Size: button.Small},
+			button.Button(c, quotaPoolCopy(locale, "ActionOpenPopover"), button.Options{
+				Style: button.Style{Variant: openVariant, Size: button.Small},
 			}).OnClick(func() {
 				d.Rail.Open("agy")
 			})
 			c.Key("btn-close-popover")
-			button.Button(c, quotaPoolCopy(locale, "ActionClosePopover"), button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: closeVariant, Size: button.Small},
+			button.Button(c, quotaPoolCopy(locale, "ActionClosePopover"), button.Options{
+				Style: button.Style{Variant: closeVariant, Size: button.Small},
 			}).OnClick(func() {
 				d.Rail.Dismiss()
 			})
@@ -786,7 +786,7 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 			segmented.Segmented(c, &variantKey, []segmented.SegmentOption{
 				{ID: "submerged", Label: quotaPoolCopy(locale, "VariantSubmergedShort")},
 				{ID: "badge", Label: quotaPoolCopy(locale, "VariantBadgeShort")},
-			}, segmented.SegmentedOptions{
+			}, segmented.Options{
 				Label: quotaPoolCopy(locale, "FieldStyle"),
 				Size:  button.Small,
 				OnChange: func(id string) {
@@ -860,7 +860,7 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 	}
 
 	railBg := theme.PaletteFor(t).Inset
-	quietIcon := button.ButtonStyle{Variant: button.Quiet, Size: button.Small}
+	quietIcon := button.Style{Variant: button.Quiet, Size: button.Small}
 
 	displayModified := 0
 	if d.Variant != quotapool.VariantSubmergedLogo {
@@ -967,7 +967,7 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 								segmented.Segmented(c, &variantKey, []segmented.SegmentOption{
 									{ID: "submerged", Label: quotaPoolCopy(locale, "VariantSubmergedShort")},
 									{ID: "badge", Label: quotaPoolCopy(locale, "VariantBadgeShort")},
-								}, segmented.SegmentedOptions{
+								}, segmented.Options{
 									Label: quotaPoolCopy(locale, "FieldStyle"),
 									Size:  button.Small,
 									OnChange: func(id string) {
@@ -1014,7 +1014,7 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 								segmented.Segmented(c, &colorKey, []segmented.SegmentOption{
 									{ID: "semantic", Label: quotaPoolCopy(locale, "ColorSemantic")},
 									{ID: "custom", Label: quotaPoolCopy(locale, "ColorCustom")},
-								}, segmented.SegmentedOptions{
+								}, segmented.Options{
 									Label: quotaPoolCopy(locale, "FieldColorMode"),
 									Size:  button.Small,
 									OnChange: func(id string) {

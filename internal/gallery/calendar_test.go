@@ -51,7 +51,7 @@ func TestCalendarGallerySourceUsesPublicPackage(t *testing.T) {
 			if strings.Contains(source, "mila.") {
 				t.Fatal("source references an unimported legacy package", source)
 			}
-			if i < 3 && (!strings.Contains(source, "state calendar.CalendarState") || !strings.Contains(source, "calendar.Calendar(c, &state,")) {
+			if i < 3 && (!strings.Contains(source, "state calendar.State") || !strings.Contains(source, "calendar.Calendar(c, &state,")) {
 				t.Fatal("inline source must not shadow the calendar package with its state", source)
 			}
 		})

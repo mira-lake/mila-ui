@@ -54,7 +54,7 @@ func tabScrollButton(c *ui.Context, local *tabsLocal, forward, rtl bool) {
 		atEdge = local.strip.X >= local.strip.MaxX-.5
 	}
 	c.Key(key)
-	button.IconButton(c, i18n.Text(c, label, nil), icon, button.ButtonStyle{
+	button.IconButton(c, i18n.Text(c, label, nil), icon, button.Style{
 		Variant: button.Quiet, Size: button.Small, Disabled: atEdge, ReduceMotion: true,
 	}).TabStop(false).OnClick(func() {
 		step := max(float32(40), local.strip.Bounds(c).W*.7)

@@ -53,10 +53,10 @@ func menuShortcut(hint string, mods ui.Modifiers, key ui.Key) *menu.MenuShortcut
 }
 func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []menu.MenuGroup {
 	language := c.Locale()
-	entry := func(id, key string, icon *ui.SVG) menu.MenuEntry {
-		return menu.MenuEntry{ID: id, Label: menuCopy(language, key), Icon: icon}
+	entry := func(id, key string, icon *ui.SVG) menu.Entry {
+		return menu.Entry{ID: id, Label: menuCopy(language, key), Icon: icon}
 	}
-	basic := []menu.MenuEntry{entry("new", "New", icons.Plus()), entry("rename", "Rename", icons.Pencil()), entry("export", "Export", icons.Download())}
+	basic := []menu.Entry{entry("new", "New", icons.Plus()), entry("rename", "Rename", icons.Pencil()), entry("export", "Export", icons.Download())}
 	switch index {
 	case 1:
 		check := entry("timestamps", "Timestamps", nil)
@@ -64,7 +64,7 @@ func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []menu.MenuGroup {
 		check.KeepOpen = true
 		del := entry("delete", "Delete", icons.Trash2())
 		del.Danger = true
-		return []menu.MenuGroup{{ID: "edit", Label: menuCopy(language, "GroupEdit"), Items: basic[:2]}, {ID: "view", Label: menuCopy(language, "GroupView"), Items: []menu.MenuEntry{check}}, {ID: "lifecycle", Items: []menu.MenuEntry{del}}}
+		return []menu.MenuGroup{{ID: "edit", Label: menuCopy(language, "GroupEdit"), Items: basic[:2]}, {ID: "view", Label: menuCopy(language, "GroupView"), Items: []menu.Entry{check}}, {ID: "lifecycle", Items: []menu.Entry{del}}}
 	case 4:
 		setting := entry("settings", "Settings", icons.Settings())
 		if d.Custom {
@@ -72,11 +72,11 @@ func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []menu.MenuGroup {
 		}
 		del := entry("delete", "Delete", icons.Trash2())
 		del.Danger = true
-		return []menu.MenuGroup{{ID: "profile", Items: []menu.MenuEntry{entry("details", "Details", icons.Info()), setting}}, {ID: "lifecycle", Items: []menu.MenuEntry{del}}}
+		return []menu.MenuGroup{{ID: "profile", Items: []menu.Entry{entry("details", "Details", icons.Info()), setting}}, {ID: "lifecycle", Items: []menu.Entry{del}}}
 	case 5:
-		items := make([]menu.MenuEntry, 24)
+		items := make([]menu.Entry, 24)
 		for i := range items {
-			items[i] = menu.MenuEntry{ID: fmt.Sprintf("candidate-%02d", i+1), Label: galleryText(language, "menuCandidate", map[string]any{"number": i + 1})}
+			items[i] = menu.Entry{ID: fmt.Sprintf("candidate-%02d", i+1), Label: galleryText(language, "menuCandidate", map[string]any{"number": i + 1})}
 		}
 		return []menu.MenuGroup{{ID: "candidates", Items: items}}
 	case 6:
@@ -91,9 +91,9 @@ func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []menu.MenuGroup {
 	case 7:
 		move := entry("move", "Move", icons.Folder())
 		more := entry("more", "MoreProjects", icons.FolderOpen())
-		more.Children = []menu.MenuGroup{{ID: "other", Items: []menu.MenuEntry{{ID: "sandbox", Label: "Sandbox"}, {ID: "archive", Label: "Archive"}}}}
-		move.Children = []menu.MenuGroup{{ID: "projects", Label: menuCopy(language, "Projects"), Items: []menu.MenuEntry{{ID: "ui", Label: "Mila UI"}, {ID: "code", Label: "Editor"}, more}}}
-		return []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{basic[1], move, basic[2]}}}
+		more.Children = []menu.MenuGroup{{ID: "other", Items: []menu.Entry{{ID: "sandbox", Label: "Sandbox"}, {ID: "archive", Label: "Archive"}}}}
+		move.Children = []menu.MenuGroup{{ID: "projects", Label: menuCopy(language, "Projects"), Items: []menu.Entry{{ID: "ui", Label: "Mila UI"}, {ID: "code", Label: "Editor"}, more}}}
+		return []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{basic[1], move, basic[2]}}}
 	default:
 		blocked := entry("unavailable", "Unavailable", icons.Lock())
 		blocked.Disabled = true
@@ -101,8 +101,8 @@ func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []menu.MenuGroup {
 		return []menu.MenuGroup{{ID: "actions", Items: append(basic, blocked)}}
 	}
 }
-func menuDemoOptions(c *ui.Context, index int, d *menuDemo) menu.MenuOptions {
-	o := menu.MenuOptions{Label: menuCopy(c.Locale(), "Trigger"), Hover: index == 2, Trigger: button.ButtonOptions{Style: button.ButtonStyle{Disabled: d.Disabled}}}
+func menuDemoOptions(c *ui.Context, index int, d *menuDemo) menu.Options {
+	o := menu.Options{Label: menuCopy(c.Locale(), "Trigger"), Hover: index == 2, Trigger: button.Options{Style: button.Style{Disabled: d.Disabled}}}
 	if index == 3 {
 		o.Placement = menu.MenuPlacement(max(0, slices.Index(menuPlacements, d.Placement)))
 	}
@@ -210,7 +210,7 @@ func menuShortcutCode(s *menu.MenuShortcut) string {
 func menuGroupsCode(b *strings.Builder, groups []menu.MenuGroup) {
 	b.WriteString("[]menu.MenuGroup{\n")
 	for _, g := range groups {
-		fmt.Fprintf(b, "{ID: %q, Label: %q, Items: []menu.MenuEntry{\n", g.ID, g.Label)
+		fmt.Fprintf(b, "{ID: %q, Label: %q, Items: []menu.Entry{\n", g.ID, g.Label)
 		for _, e := range g.Items {
 			fmt.Fprintf(b, "{ID: %q, Label: %q, Prefix: %q, Icon: %s, Disabled: %t, Danger: %t, Description: %q", e.ID, e.Label, e.Prefix, menuIconCode(e.Icon), e.Disabled, e.Danger, e.Description)
 			if e.InlineDescription {
@@ -262,7 +262,7 @@ func buildMenuCode(c *ui.Context, index int, d *menuDemo) string {
 		fmt.Fprintf(&b, "%t {\n    c.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n    c.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}\n", d.Disabled)
 	}
 	placement := []string{"menu.MenuBelowStart", "menu.MenuBelowEnd", "menu.MenuAboveStart", "menu.MenuAboveEnd", "menu.MenuAfter", "menu.MenuBefore"}[int(o.Placement)]
-	fmt.Fprintf(&b, "menu.DropdownMenu(c, &model.Open, groups, menu.MenuOptions{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g,\n    Trigger: button.ButtonOptions{Style: button.ButtonStyle{Disabled: %t}},\n    OnAction: requestedAction,\n})", o.Label, o.Hover, placement, o.Width, o.MaxHeight, d.Disabled)
+	fmt.Fprintf(&b, "menu.DropdownMenu(c, &model.Open, groups, menu.Options{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g,\n    Trigger: button.Options{Style: button.Style{Disabled: %t}},\n    OnAction: requestedAction,\n})", o.Label, o.Hover, placement, o.Width, o.MaxHeight, d.Disabled)
 	return b.String()
 }
 func (s *State) menuSections(index int) []documentSection {
@@ -292,12 +292,12 @@ func (s *State) menuSections(index int) []documentSection {
 			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					if index == 8 || index == 10 {
-						checkbox.Checkbox(c, &d.ShowHints, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "ShowHints")})
+						checkbox.Checkbox(c, &d.ShowHints, checkbox.Options{Label: menuCopy(c.Locale(), "ShowHints")})
 					} else {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
 					}
 					if index == 4 {
-						checkbox.Checkbox(c, &d.Custom, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "Custom")})
+						checkbox.Checkbox(c, &d.Custom, checkbox.Options{Label: menuCopy(c.Locale(), "Custom")})
 					}
 				})
 				if index == 3 {
@@ -310,7 +310,7 @@ func (s *State) menuSections(index int) []documentSection {
 					})
 				}
 				if index == 5 {
-					checkbox.Checkbox(c, &d.Tall, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "Taller")})
+					checkbox.Checkbox(c, &d.Tall, checkbox.Options{Label: menuCopy(c.Locale(), "Taller")})
 				}
 			})
 		}, Feedback: feedback})

@@ -17,7 +17,7 @@ func TestMarkdownReaderUsesSemanticReadingSurfaces(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			parent := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true}).Theme
 			tok := theme.TokensFor(parent)
-			var s markdownui.MarkdownState
+			var s markdownui.State
 			ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(parent)
 				markdownui.MarkdownReader(c, &s, "Inline `value`.\n\n~~~go\nvalue := 42\n~~~\n", markdownui.MarkdownReaderOptions{})
@@ -32,7 +32,7 @@ func TestMarkdownReaderUsesSemanticReadingSurfaces(t *testing.T) {
 
 func TestMarkdownReaderSourceAndNativeCopy(t *testing.T) {
 	source := "# 标题\r\n\r\n**结论。**后文  \r\n\r\n- 甲\r\n- 乙\r\n\r\n```go\r\n\tvalue := 42\r\n```\r\n"
-	state := markdownui.MarkdownState{}
+	state := markdownui.State{}
 	tt := ui.NewTester(func(c *ui.Context) {
 		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{CopySource: true, CopyCode: true})
 	}, 620, 600)
@@ -63,7 +63,7 @@ func TestMarkdownReaderSourceAndNativeCopy(t *testing.T) {
 }
 func TestMarkdownReaderAppendThemeAndStreamCompletion(t *testing.T) {
 	source := "甲乙丙丁 English text.\n\n"
-	state := markdownui.MarkdownState{}
+	state := markdownui.State{}
 	state.Native.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 	o := markdownui.MarkdownReaderOptions{Streaming: true}
 	var revealed bool
@@ -103,7 +103,7 @@ func TestMarkdownReaderAppendThemeAndStreamCompletion(t *testing.T) {
 	}
 }
 func TestMarkdownReaderPacingPauseAndHiddenSettling(t *testing.T) {
-	state := markdownui.MarkdownState{}
+	state := markdownui.State{}
 	state.Native.Reveal = &markdown.Reveal{Unit: markdown.ByWord, CatchUp: time.Second, Fade: time.Second}
 	source := strings.Repeat("Some words of a reply. ", 20)
 	hidden, done := false, false
@@ -145,7 +145,7 @@ func TestMarkdownReaderPacingPauseAndHiddenSettling(t *testing.T) {
 	}
 }
 func TestMarkdownReaderCallbacksAnchorsAndUnknownCode(t *testing.T) {
-	state := markdownui.MarkdownState{}
+	state := markdownui.State{}
 	last := ""
 	calls := 0
 	state.Native.OnLink = func(dest string) { last = dest }
@@ -172,7 +172,7 @@ func TestMarkdownReaderCallbacksAnchorsAndUnknownCode(t *testing.T) {
 	}
 }
 func TestMarkdownReaderFenceCopyWaitsForClose(t *testing.T) {
-	state := markdownui.MarkdownState{}
+	state := markdownui.State{}
 	state.Native.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 	source := "```go\nvalue := 42\n"
 	streaming := true
@@ -194,7 +194,7 @@ func TestMarkdownReaderFenceCopyWaitsForClose(t *testing.T) {
 func BenchmarkMarkdownReaderCached(b *testing.B) {
 	for _, n := range []int{20, 200} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			state := markdownui.MarkdownState{}
+			state := markdownui.State{}
 			source := strings.Repeat("## Heading\n\nA paragraph with **strong text**, 中文🙂 and `code`.\n\n", n)
 			tt := ui.NewTester(func(c *ui.Context) {
 				markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Height: 280})

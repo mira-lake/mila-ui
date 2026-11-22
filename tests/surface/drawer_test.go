@@ -20,7 +20,7 @@ func TestDrawerPresentationAndRetainedDraft(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Button(c, "Open").OnClick(func() { open = true })
 		c.Key("drawer")
-		surface.Drawer(c, &open, surface.DrawerOptions{Title: "Preferences"}, func() { input.Input(c, &draft, input.InputOptions{Label: "Name"}).AutoFocus() }, func() { ui.Button(c, "Done").OnClick(func() { open = false }) }, &scroll)
+		surface.Drawer(c, &open, surface.DrawerOptions{Title: "Preferences"}, func() { input.Input(c, &draft, input.Options{Label: "Name"}).AutoFocus() }, func() { ui.Button(c, "Done").OnClick(func() { open = false }) }, &scroll)
 	}, 1000, 700)
 	tt.Click("Open")
 	tt.Advance(time.Second)
@@ -116,7 +116,7 @@ func TestDrawerLifecycleIsolationAndReducedMotion(t *testing.T) {
 		}
 		for i := range 2 {
 			c.Key(i)
-			surface.Drawer(c, &open[i], surface.DrawerOptions{Title: fmt.Sprint("Panel", i)}, func() { input.Input(c, &values[i], input.InputOptions{Label: fmt.Sprint("Value", i)}) }, nil, nil)
+			surface.Drawer(c, &open[i], surface.DrawerOptions{Title: fmt.Sprint("Panel", i)}, func() { input.Input(c, &values[i], input.Options{Label: fmt.Sprint("Value", i)}) }, nil, nil)
 		}
 	}, 1000, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -376,7 +376,7 @@ func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
 				}
 				host.Children(func() {
 					if tc.legacy {
-						surface.Surface(c, &open, surface.SurfaceOptions{Label: "Panel", Drawer: true, Expanded: tc.expanded}, nil, nil, nil, nil)
+						surface.Surface(c, &open, surface.Options{Label: "Panel", Drawer: true, Expanded: tc.expanded}, nil, nil, nil, nil)
 					} else {
 						surface.Drawer(c, &open, surface.DrawerOptions{Title: "Panel", Side: tc.side, Width: tc.panelWidth}, nil, nil, nil)
 					}

@@ -23,7 +23,7 @@ func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
 			}}}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(themeValue)
-				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: true, SelectedID: "current", NeutralSelection: neutral}).Width(320).Height(200)
+				sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, SelectedID: "current", NeutralSelection: neutral}).Width(320).Height(200)
 			}, 340, 220)
 			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Current conversation")
 			if !ok || !row.Selected {
@@ -87,7 +87,7 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance)
-					sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{SelectedID: "current", SeparateBranchDisclosure: true}).
+					sidebar.Sidebar(c, nodes, sidebar.Options{SelectedID: "current", SeparateBranchDisclosure: true}).
 						Width(320).Height(160).Background(appearance.Background)
 				}, 340, 180)
 				row, ok := tt.AccessByRole(ui.RoleTreeItem, nodes[0].Label)
@@ -190,7 +190,7 @@ func TestBlackNestedSelectionMarkerAndOutlinedStatusChip(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(appearance)
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{SelectedID: "buttons"}).
+		sidebar.Sidebar(c, nodes, sidebar.Options{SelectedID: "buttons"}).
 			Width(320).Height(280).Background(appearance.Background)
 	}, 340, 300)
 

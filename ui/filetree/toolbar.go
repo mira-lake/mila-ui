@@ -8,7 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (s *FileTreeState) fileRefreshRef() FileRef {
+func (s *State) fileRefreshRef() FileRef {
 	ref := s.Ref
 	ref.Path = s.CWD
 	if ref.Path == "" {
@@ -20,12 +20,12 @@ func (s *FileTreeState) fileRefreshRef() FileRef {
 // The keyboard and toolbar share one menu session for the mounted view.
 type fileTreeMenu struct {
 	model    *fileTreeModel
-	target   FileTreeItem
+	target   Item
 	open     bool
 	embedded bool
 }
 
-func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOptions, actions *fileTreeMenu, hidden bool) {
+func (s *State) fileTreeHeader(c *ui.Context, label string, o Options, actions *fileTreeMenu, hidden bool) {
 	m, t := s.model(), c.Theme()
 	services := c.Services()
 	ref := s.fileRefreshRef()
@@ -34,11 +34,11 @@ func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOp
 		ui.Text(c, label).FontSize(theme.FontBody).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		button := func(key, name string, glyph *ui.SVG, disabled bool, action func()) {
 			c.Key(key)
-			buttonpkg.IconButton(c, fileTreeText(c, name), glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, Disabled: disabled}).Size(fileTreeSlot, fileTreeSlot).OnClick(action)
+			buttonpkg.IconButton(c, fileTreeText(c, name), glyph, buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, Disabled: disabled}).Size(fileTreeSlot, fileTreeSlot).OnClick(action)
 		}
 		if o.Action != nil {
 			parent := m.directory(m.current())
-			if parent == (FileTreeItem{}) {
+			if parent == (Item{}) {
 				parent = m.directory(o.Active)
 			}
 			n := m.index[parent]
@@ -48,7 +48,7 @@ func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOp
 		}
 		if o.Refresh != nil {
 			c.Key("refresh")
-			buttonpkg.IconButton(c, fileTreeText(c, "Refresh"), icons.RefreshCw(), buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, Busy: o.Refreshing}).Size(fileTreeSlot, fileTreeSlot).OnClick(func() { o.Refresh(ref) })
+			buttonpkg.IconButton(c, fileTreeText(c, "Refresh"), icons.RefreshCw(), buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, Busy: o.Refreshing}).Size(fileTreeSlot, fileTreeSlot).OnClick(func() { o.Refresh(ref) })
 		}
 		active := o.Active
 		button("reveal", "Reveal", icons.LocateFixed(), !m.revealable(active), func() { s.Reveal(active) })
@@ -63,9 +63,9 @@ func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOp
 		// The menu's own root aligns to Start. Give it the toolbar's slot so
 		// both its trigger and its parent share the neighboring controls' center.
 		ui.Box(c).Size(fileTreeSlot, fileTreeSlot).Shrink(0).Children(func() {
-			menu.DropdownMenu(c, &actions.open, s.fileMenu(c, key, o), menu.MenuOptions{
+			menu.DropdownMenu(c, &actions.open, s.fileMenu(c, key, o), menu.Options{
 				Label: fileTreeText(c, "Actions"), Title: s.fileName(key),
-				Trigger:  buttonpkg.ButtonOptions{Style: buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true, Disabled: hidden}, Icon: icons.Ellipsis()},
+				Trigger:  buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true, Disabled: hidden}, Icon: icons.Ellipsis()},
 				OnAction: func(action string) { s.fileAction(services, key, action, o) },
 			}).Size(fileTreeSlot, fileTreeSlot)
 		})

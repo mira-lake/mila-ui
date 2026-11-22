@@ -86,11 +86,24 @@ type recorderMount struct {
 // Close cancels active capture when the native recorder owner is removed.
 func (m *recorderMount) Close() error {
 	if m.state != nil && m.state.mount == m {
-		m.state.Cancel()
-		m.state.mount = nil
+		m.state.Close()
 	}
 	m.state = nil
 	return nil
+}
+
+// Close ends capture and detaches the native owner when retiring the recorder.
+// Call it on the UI thread. The bound chord stays intact and the state can be
+// mounted again.
+func (s *RecorderState) Close() {
+	if s == nil {
+		return
+	}
+	s.Cancel()
+	if s.mount != nil {
+		s.mount.state = nil
+		s.mount = nil
+	}
 }
 
 // Recording reports whether the recorder is actively listening for a shortcut chord.

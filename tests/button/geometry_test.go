@@ -17,9 +17,9 @@ func TestButtonSizeChangesSpacingWithoutChangingTextScale(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
 			ui.Column(c).Padding(20).Gap(12).AlignItems(ui.Start).Children(func() {
-				button.Button(c, "Save", button.ButtonOptions{Style: button.ButtonStyle{Size: size}})
-				button.Button(c, "Add", button.ButtonOptions{Style: button.ButtonStyle{Size: size}, Icon: icons.Plus()})
-				button.IconButton(c, "Copy", icons.Copy(), button.ButtonStyle{Size: size})
+				button.Button(c, "Save", button.Options{Style: button.Style{Size: size}})
+				button.Button(c, "Add", button.Options{Style: button.Style{Size: size}, Icon: icons.Plus()})
+				button.IconButton(c, "Copy", icons.Copy(), button.Style{Size: size})
 			})
 		}, 400, 240)
 		text, _ := tt.Find("Save")
@@ -46,7 +46,7 @@ func TestModeButtonStableWidthAcrossSizePresets(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
 			ui.Column(c).AlignItems(ui.Start).Children(func() {
-				button.ModeButton(c, &second, button.ButtonMode{Label: "Plan", Icon: icons.Eye()}, button.ButtonMode{Label: "Build changes", Icon: icons.Wrench()}, button.ButtonStyle{Size: size, ReduceMotion: true})
+				button.ModeButton(c, &second, button.ButtonMode{Label: "Plan", Icon: icons.Eye()}, button.ButtonMode{Label: "Build changes", Icon: icons.Wrench()}, button.Style{Size: size, ReduceMotion: true})
 			})
 		}, 400, 120)
 		before, _ := tt.Find("Plan，切换到Build changes")
@@ -65,7 +65,7 @@ func TestMenuTriggerKeepsExpandedFeedbackAfterPointerLeaves(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Padding(20).Children(func() {
-			menu := button.MenuButton(c, &open, "Actions", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+			menu := button.MenuButton(c, &open, "Actions", button.Options{Style: button.Style{ReduceMotion: true}})
 			menu.Popup(func(panel ui.Element) {
 				panel.Width(120).Background(c.Theme().Surface)
 				menu.Item().Label("Open").Children(func() { ui.Text(c, "Open") })
@@ -101,16 +101,16 @@ func TestButtonRenderContentTruncatesWhenConstrainedWithoutShrinkingNaturalWidth
 			// Unconstrained row keeps natural full width.
 			ui.Row(c).Gap(8).Children(func() {
 				c.Key("natural")
-				button.MenuButton(c, &openNatural, longLabel, button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+				button.MenuButton(c, &openNatural, longLabel, button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
 					Icon:  icons.FolderGit(),
 				})
 			})
 			// Explicit MaxWidth clamps trigger while keeping leading icon and trailing chevron intact.
 			ui.Row(c).Gap(8).Children(func() {
 				c.Key("maxed")
-				p := button.MenuButton(c, &openMax, longLabel, button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
+				p := button.MenuButton(c, &openMax, longLabel, button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
 					Icon:  icons.FolderGit(),
 				})
 				p.Trigger.MaxWidth(140).Label("Maxed trigger")
@@ -118,8 +118,8 @@ func TestButtonRenderContentTruncatesWhenConstrainedWithoutShrinkingNaturalWidth
 			// Narrow row with Shrink(1) + MinWidth(0) shares space with a fixed sibling without overflowing.
 			ui.Row(c).Width(200).Gap(8).Children(func() {
 				c.Key("shrunk")
-				p := button.MenuButton(c, &openShrink, longLabel, button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
+				p := button.MenuButton(c, &openShrink, longLabel, button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
 					Icon:  icons.FolderGit(),
 				})
 				p.Trigger.MinWidth(0).Shrink(1).Label("Shrunk trigger")

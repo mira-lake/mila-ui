@@ -11,7 +11,7 @@ import (
 )
 
 func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	source, streaming := "Already read.\n\n", false
 	revealed := false
 	builds := 0
@@ -86,7 +86,7 @@ func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
 }
 
 func TestStreamReducedMotionPresentsAvailableTextImmediately(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	source := "中文与 English remain immediately readable."
 	revealed := false
 	tt := ui.NewTesterWith(func(c *ui.Context) {

@@ -13,7 +13,7 @@ import (
 // defaults to three seconds. ExpandLabel reveals the label on hover or focus,
 // independently of Style.IconOnly. Clipboard writes use native MyGo receipts.
 type CopyButtonOptions struct {
-	Style            ButtonStyle
+	Style            Style
 	FeedbackDuration time.Duration
 	ExpandLabel      bool
 }
@@ -57,7 +57,7 @@ func CopyButton(c *ui.Context, label, content string, o CopyButtonOptions) ui.El
 	return b
 }
 
-func copyButtonIcon(c *ui.Context, b ui.Element, result clipboard.Status, style ButtonStyle) {
+func copyButtonIcon(c *ui.Context, b ui.Element, result clipboard.Status, style Style) {
 	size := style.Size.IconSize()
 	target := float32(0)
 	if result == clipboard.Succeeded {

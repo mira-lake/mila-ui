@@ -16,12 +16,12 @@ import (
 type taskChecklistCodeKey struct {
 	narrow                              bool
 	language                            string
-	states                              [4]status.StatusState
+	states                              [4]status.State
 	details, actions, reduced, reversed bool
 }
 
 type taskChecklistDemo struct {
-	States                              [4]status.StatusState
+	States                              [4]status.State
 	Details, Actions, Reduced, Reversed bool
 	LastID                              string
 	code                                exampleCodeCache[taskChecklistCodeKey]
@@ -30,7 +30,7 @@ type taskChecklistDemo struct {
 type taskChecklistFamily struct{ Standard, Narrow taskChecklistDemo }
 
 func newTaskChecklists() taskChecklistFamily {
-	base := taskChecklistDemo{States: [4]status.StatusState{status.StatusDone, status.StatusRunning, status.StatusFailed, status.StatusPending}, Details: true, Actions: true}
+	base := taskChecklistDemo{States: [4]status.State{status.StatusDone, status.StatusRunning, status.StatusFailed, status.StatusPending}, Details: true, Actions: true}
 	narrow := base
 	narrow.Details, narrow.Actions = false, false
 	return taskChecklistFamily{Standard: base, Narrow: narrow}
@@ -117,7 +117,7 @@ func (s *State) taskChecklistSections() []documentSection {
 						Value *bool
 					}{{"checklistShowDetails", &d.Details}, {"checklistShowActions", &d.Actions}, {"checklistReduced", &d.Reduced}} {
 						text := galleryText(c.Locale(), control.Key)
-						checkbox.Checkbox(c, control.Value, checkbox.CheckboxOptions{Label: text}).Label(controlLabel(text))
+						checkbox.Checkbox(c, control.Value, checkbox.Options{Label: text}).Label(controlLabel(text))
 					}
 				})
 				button.ActionGroup(c).Children(func() {
@@ -126,7 +126,7 @@ func (s *State) taskChecklistSections() []documentSection {
 						Do  func()
 					}{{"checklistMarkDone", func() { d.States[1] = status.StatusDone }}, {"checklistMarkRunning", func() { d.States[1] = status.StatusRunning }}, {"checklistReverse", func() { d.Reversed = !d.Reversed }}, {"checklistReset", func() { d.States = newTaskChecklists().Standard.States; d.LastID = "" }}} {
 						text := galleryText(c.Locale(), change.Key)
-						button.Button(c, text, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, ReduceMotion: true}}).Label(controlLabel(text)).OnClick(change.Do)
+						button.Button(c, text, button.Options{Style: button.Style{Size: button.Small, ReduceMotion: true}}).Label(controlLabel(text)).OnClick(change.Do)
 					}
 				})
 			}}

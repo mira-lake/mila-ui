@@ -397,10 +397,10 @@ func (s *State) toggleGroupSections(index int) []documentSection {
 				Preview: func() { renderToggleGroup(c, index, d) },
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: toggleGroupCopy(c.Locale(), "Disable")})
-						checkbox.Checkbox(c, &d.BlockLast, checkbox.CheckboxOptions{Label: toggleGroupCopy(c.Locale(), "BlockLast")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: toggleGroupCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Reversed, checkbox.CheckboxOptions{Label: toggleGroupCopy(c.Locale(), "Reverse")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "Disable")})
+						checkbox.Checkbox(c, &d.BlockLast, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "BlockLast")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "Reverse")})
 					})
 				},
 			})

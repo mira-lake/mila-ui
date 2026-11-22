@@ -27,7 +27,7 @@ func renderLoadingButton(c *ui.Context, d *buttonExample, icon *ui.SVG, iconOnly
 	completed := galleryText(c.Locale(), "loadingSpecDone")
 	style := buttonStyle(d)
 	style.Busy, style.Variant, style.IconOnly = busy, button.Primary, iconOnly
-	o := button.ButtonOptions{Style: style, Icon: icon}
+	o := button.Options{Style: style, Icon: icon}
 	if done {
 		label = completed
 		if icon != nil || iconOnly {
@@ -82,8 +82,8 @@ if busy {
     c.After(model.Due.Sub(now))
 }
 label := %q
-options := button.ButtonOptions{
-%s    Style: button.ButtonStyle{Variant: button.Primary, %sBusy: busy,
+options := button.Options{
+%s    Style: button.Style{Variant: button.Primary, %sBusy: busy,
         Disabled: %t, ReduceMotion: %t},
 }
 if done {

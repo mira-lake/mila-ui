@@ -79,8 +79,8 @@ type Item struct {
 	Description string
 	Tooltip     string
 	Icon        *ui.SVG
-	IconBadge   *badge.BadgeOptions
-	Badge       *badge.BadgeOptions
+	IconBadge   *badge.Options
+	Badge       *badge.Options
 	Shortcut    *menu.MenuShortcut
 	Variant     ItemVariant
 	ShowLabel   bool
@@ -111,7 +111,7 @@ type Options struct {
 	Label           string
 	MoreLabel       string
 	MoreIcon        *ui.SVG
-	MoreBadge       *badge.BadgeOptions
+	MoreBadge       *badge.Options
 	OverflowSummary OverflowSummary
 	Size            button.Size
 	Align           Align
@@ -383,7 +383,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 				activeParts.Trigger.Focus()
 				c.After(time.Nanosecond)
 			}
-			menu.BuildPopup(c, activeParts, activeItem.Children, menu.MenuOptions{
+			menu.BuildPopup(c, activeParts, activeItem.Children, menu.Options{
 				Label:      activeItem.Label,
 				Width:      measureChildMenuWidth(c, activeItem.Children, o),
 				MaxHeight:  o.MenuMaxHeight,
@@ -444,7 +444,7 @@ func invokeItemCallbacks(item Item, o Options) {
 	}
 }
 
-func formatToolbarBadgeSummary(c *ui.Context, bo badge.BadgeOptions) string {
+func formatToolbarBadgeSummary(c *ui.Context, bo badge.Options) string {
 	s := badge.AccessibleSummary(c, bo)
 	if s == "" {
 		return ""
@@ -504,7 +504,7 @@ func mapButtonVariant(item Item) button.Variant {
 func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly, toggled, open bool, o Options) ui.Color {
 	tok := theme.TokensFor(c.Theme())
 	disabled := o.Disabled || item.Disabled || item.Busy
-	bStyle := button.ButtonStyle{
+	bStyle := button.Style{
 		Variant:      mapButtonVariant(item),
 		Size:         o.Size,
 		IconOnly:     iconOnly,

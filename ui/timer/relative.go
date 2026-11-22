@@ -109,7 +109,7 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	if note != "" {
 		description += " · " + note
 	}
-	root := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+	root := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small}).
 		Height(24).Padding(0, 4).MinWidth(0).AlignSelf(ui.Start).Label(label).Value(value).Description(description)
 	open := ui.Local(root, "relative-time-detail", func() bool { return false })
 	if !*open {
@@ -148,7 +148,7 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 		if note != "" {
 			ui.Text(c, note).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 		}
-		button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.ButtonOptions{Icon: icons.Copy(), Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: o.Time.IsZero()}}).
+		button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: o.Time.IsZero()}}).
 			Margin(2, 0, 0, 0).AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(date) })
 	})
 	return root

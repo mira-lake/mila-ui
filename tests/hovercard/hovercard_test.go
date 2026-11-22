@@ -21,7 +21,7 @@ func TestHoverOpenDelayAndEarlyLeaveCancel(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(24).Children(func() {
 			c.Key("trigger")
-			b := button.Button(c, "router.go", button.ButtonOptions{})
+			b := button.Button(c, "router.go", button.Options{})
 			hovercard.HoverCard(c, b, hovercard.Options{
 				ID:           "router",
 				OnOpenChange: func(open bool) { events = append(events, open) },
@@ -79,7 +79,7 @@ func TestPointerCorridorTriggerToCardAndBackWithoutFlicker(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(24).Children(func() {
 			c.Key("trigger")
-			b := button.Button(c, "session-42", button.ButtonOptions{})
+			b := button.Button(c, "session-42", button.Options{})
 			hovercard.HoverCard(c, b, hovercard.Options{
 				ID:           "session-42",
 				ReduceMotion: true,
@@ -159,7 +159,7 @@ func TestScopedWarmHandoffAndSingleOpenExclusivity(t *testing.T) {
 		ui.Row(c).Fill().Padding(24).Gap(12).AlignItems(ui.Start).Children(func() {
 			for _, name := range items {
 				c.Key(name)
-				b := button.Button(c, name, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet}})
+				b := button.Button(c, name, button.Options{Style: button.Style{Variant: button.Quiet}})
 				hovercard.HoverCard(c, b, hovercard.Options{
 					ID:           name,
 					Scope:        &scope,
@@ -241,7 +241,7 @@ func TestKeyboardFocusEscapeAndDescribedByWithoutFocusTheft(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
 			c.Key("first")
-			b1 := button.Button(c, "spec.md", button.ButtonOptions{})
+			b1 := button.Button(c, "spec.md", button.Options{})
 			hovercard.HoverCard(c, b1, hovercard.Options{
 				ID:           "spec",
 				Scope:        &scope,
@@ -255,7 +255,7 @@ func TestKeyboardFocusEscapeAndDescribedByWithoutFocusTheft(t *testing.T) {
 			})
 
 			c.Key("second")
-			b2 := button.Button(c, "notes.md", button.ButtonOptions{})
+			b2 := button.Button(c, "notes.md", button.Options{})
 			hovercard.HoverCard(c, b2, hovercard.Options{
 				ID:           "notes",
 				Scope:        &scope,
@@ -335,7 +335,7 @@ func TestTriggerPrimaryClickTouchContractAndPlacementEdgeFlip(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(12).AlignItems(ui.End).Justify(ui.End).Children(func() {
 			c.Key("nav-trigger")
-			b := button.Button(c, "Open commit", button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, ReduceMotion: true}})
+			b := button.Button(c, "Open commit", button.Options{Style: button.Style{Variant: button.Primary, ReduceMotion: true}})
 			b.OnClick(func() { clicks++ })
 			hovercard.HoverCard(c, b, hovercard.Options{
 				ID:           "commit",
@@ -413,7 +413,7 @@ func TestScrollContainerDismissalInnerScrollWindowHiddenAndUnmount(t *testing.T)
 		ui.Scroll(c).Fill().TrackScroll(&outerScroll).Padding(16).Gap(24).Children(func() {
 			if mounted {
 				c.Key("mounted-trigger")
-				b := button.Button(c, "diagnostics.log", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+				b := button.Button(c, "diagnostics.log", button.Options{Style: button.Style{ReduceMotion: true}})
 				hovercard.HoverCard(c, b, hovercard.Options{
 					ID:        "diag",
 					Scope:     &scope,
@@ -499,7 +499,7 @@ func TestMultiWindowAndMultiScopeIsolation(t *testing.T) {
 		return ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
 			c.Key(id)
-			b := button.Button(c, id, button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+			b := button.Button(c, id, button.Options{Style: button.Style{ReduceMotion: true}})
 			hovercard.HoverCard(c, b, hovercard.Options{
 				ID:           id,
 				Scope:        scope,
@@ -537,7 +537,7 @@ func TestMotionMidCloseReversalAndWarmCrossfade(t *testing.T) {
 		ui.Row(c).Gap(16).Padding(16).Children(func() {
 			for _, id := range []string{"alpha", "beta"} {
 				c.Key(id)
-				b := button.Button(c, id, button.ButtonOptions{})
+				b := button.Button(c, id, button.Options{})
 				hovercard.HoverCard(c, b, hovercard.Options{
 					ID:           id,
 					Scope:        &scope,
@@ -624,7 +624,7 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 			ui.Row(c).Padding(24).Gap(16).Children(func() {
 				ui.Box(c).Key("slot-a").Width(120).Height(36).Children(func() {
 					if mountA {
-						bA := button.Button(c, "trigger-a", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+						bA := button.Button(c, "trigger-a", button.Options{Style: button.Style{ReduceMotion: true}})
 						hovercard.HoverCard(c, bA, hovercard.Options{
 							ID:           "a",
 							Scope:        &scope,
@@ -637,7 +637,7 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 				})
 				if mountB {
 					c.Key("slot-b")
-					bB := button.Button(c, "trigger-b", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+					bB := button.Button(c, "trigger-b", button.Options{Style: button.Style{ReduceMotion: true}})
 					hovercard.HoverCard(c, bB, hovercard.Options{
 						ID:           "b",
 						Scope:        &scope,
@@ -694,7 +694,7 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 			c.SetTheme(theme.Theme(false))
 			ui.Row(c).Padding(24).Gap(16).Children(func() {
 				c.Key("a")
-				bA := button.Button(c, "switch-a", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+				bA := button.Button(c, "switch-a", button.Options{Style: button.Style{ReduceMotion: true}})
 				hovercard.HoverCard(c, bA, hovercard.Options{
 					ID:           "a",
 					Scope:        aScope,
@@ -705,7 +705,7 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 				})
 
 				c.Key("b")
-				bB := button.Button(c, "stay-b", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+				bB := button.Button(c, "stay-b", button.Options{Style: button.Style{ReduceMotion: true}})
 				hovercard.HoverCard(c, bB, hovercard.Options{
 					ID:           "b",
 					Scope:        &scope1,
@@ -752,7 +752,7 @@ func TestKeyboardFocusAndPointerHoverHandoffWithoutScopeContention(t *testing.T)
 				c.SetTheme(theme.Theme(false))
 				buildA := func() {
 					c.Key("a")
-					bA := button.Button(c, "focus-a", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+					bA := button.Button(c, "focus-a", button.Options{Style: button.Style{ReduceMotion: true}})
 					hovercard.HoverCard(c, bA, hovercard.Options{
 						ID:           "a",
 						Scope:        &scope,
@@ -764,7 +764,7 @@ func TestKeyboardFocusAndPointerHoverHandoffWithoutScopeContention(t *testing.T)
 				}
 				buildB := func() {
 					c.Key("b")
-					bB := button.Button(c, "hover-b", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+					bB := button.Button(c, "hover-b", button.Options{Style: button.Style{ReduceMotion: true}})
 					hovercard.HoverCard(c, bB, hovercard.Options{
 						ID:           "b",
 						Scope:        &scope,
@@ -852,7 +852,7 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 					c.SetTheme(theme.Theme(false))
 					buildA := func() {
 						c.Key("a")
-						bA := button.Button(c, "item-a", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+						bA := button.Button(c, "item-a", button.Options{Style: button.Style{ReduceMotion: true}})
 						hovercard.HoverCard(c, bA, hovercard.Options{
 							ID:           "a",
 							Scope:        &scope,
@@ -867,7 +867,7 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 							if cancelB && mode == "unmounted" {
 								return
 							}
-							bB := button.Button(c, "item-b", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+							bB := button.Button(c, "item-b", button.Options{Style: button.Style{ReduceMotion: true}})
 							var content func()
 							if !(cancelB && mode == "nil-content") {
 								content = func() {
@@ -962,8 +962,8 @@ func TestTinyViewportsObeyTwelveDIPEdgeMargins(t *testing.T) {
 					c.SetTheme(theme.Theme(false))
 					ui.Column(c).Fill().Padding(10).AlignItems(ui.Start).Children(func() {
 						c.Key("tiny-trigger")
-						b := button.Button(c, "ref", button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small, ReduceMotion: true},
+						b := button.Button(c, "ref", button.Options{
+							Style: button.Style{Size: button.Small, ReduceMotion: true},
 						})
 						hovercard.HoverCard(c, b, hovercard.Options{
 							ID:           "tiny",
@@ -1002,7 +1002,7 @@ func TestTinyViewportsObeyTwelveDIPEdgeMargins(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		c.Key("deg")
-		b := button.Button(c, "x", button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, ReduceMotion: true}})
+		b := button.Button(c, "x", button.Options{Style: button.Style{Size: button.Small, ReduceMotion: true}})
 		hovercard.HoverCard(c, b, hovercard.Options{ID: "deg", ReduceMotion: true}, func() {
 			hovercard.Summary(c, hovercard.SummaryOptions{Title: "Degenerate"})
 		})
@@ -1088,7 +1088,7 @@ func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Padding(24).Children(func() {
 			c.Key("hybrid-trigger")
-			b := button.Button(c, "session.go", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+			b := button.Button(c, "session.go", button.Options{Style: button.Style{ReduceMotion: true}})
 			b.OnClick(func() { clicks++ })
 			hovercard.HoverCard(c, b, hovercard.Options{
 				ID:           "hybrid",

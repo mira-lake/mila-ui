@@ -32,10 +32,10 @@ func TestCivilCalendarAcrossMissingMidnight(t *testing.T) {
 		}
 	})
 	t.Run("day navigation advances across the gap", func(t *testing.T) {
-		var state calendar.CalendarState
+		var state calendar.State
 		var picked time.Time
 		tt := ui.NewTester(func(c *ui.Context) {
-			calendar.Calendar(c, &state, calendar.CalendarOptions{
+			calendar.Calendar(c, &state, calendar.Options{
 				Today:    date(3),
 				OnChange: func(v calendar.CalendarValue) { picked = v.Start },
 			})
@@ -54,9 +54,9 @@ func TestCivilCalendarAcrossMissingMidnight(t *testing.T) {
 
 func TestYearGridIncludesSelectedNegativeYear(t *testing.T) {
 	date := time.Date(-1, time.January, 1, 0, 0, 0, 0, time.UTC)
-	var state calendar.CalendarState
+	var state calendar.State
 	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.Calendar(c, &state, calendar.CalendarOptions{
+		calendar.Calendar(c, &state, calendar.Options{
 			Mode: calendar.CalendarYear, Value: calendar.CalendarValue{DateRange: calendar.DateRange{Start: date}},
 		})
 	}, 400, 400)

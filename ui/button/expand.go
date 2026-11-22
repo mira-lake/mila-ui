@@ -9,7 +9,7 @@ import (
 // hover or focus. It executes on the first activation, including touch, and
 // keeps a meaningful accessible name while collapsed. Set c.Key first.
 // Text is capped at 200 DIPs; the tooltip retains the complete label.
-func ExpandingIconButton(c *ui.Context, label string, icon *ui.SVG, style ButtonStyle) ui.Element {
+func ExpandingIconButton(c *ui.Context, label string, icon *ui.SVG, style Style) ui.Element {
 	style.IconOnly = true
 	b := StyleButton(c, ui.ButtonBase(c), style).AlignSelf(ui.Start).Label(label).Tooltip(label)
 	expandingButtonContent(c, b, label, buttonLabelWidth(c, label), style, func() {
@@ -23,7 +23,7 @@ func buttonLabelWidth(c *ui.Context, label string) float32 {
 	return w
 }
 
-func expandingButtonContent(c *ui.Context, b ui.Element, label string, labelWidth float32, style ButtonStyle, icon func()) {
+func expandingButtonContent(c *ui.Context, b ui.Element, label string, labelWidth float32, style Style, icon func()) {
 	target := float32(0)
 	if !b.IsDisabled() && (b.Hovered() || b.Focused()) {
 		target = 1

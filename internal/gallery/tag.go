@@ -102,7 +102,7 @@ func tagCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "tag"+key, args...)
 }
 
-func (d *tagDemo) selectedVariant() tag.TagVariant {
+func (d *tagDemo) selectedVariant() tag.Variant {
 	if d.Solid {
 		return tag.TagSolid
 	}
@@ -131,11 +131,11 @@ func (d *tagDemo) commitDraft() {
 	d.Items = append(d.Items, editableTagItem{ID: id, Label: trimmed})
 }
 
-func renderStatusRow(c *ui.Context, variant tag.TagVariant, d *tagDemo) {
+func renderStatusRow(c *ui.Context, variant tag.Variant, d *tagDemo) {
 	entries := []struct {
 		key  string
 		name string
-		tone tag.TagTone
+		tone tag.Tone
 		icon *ui.SVG
 		spin bool
 	}{
@@ -148,7 +148,7 @@ func renderStatusRow(c *ui.Context, variant tag.TagVariant, d *tagDemo) {
 	ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 		for _, item := range entries {
 			c.Key(item.key)
-			tag.Tag(c, item.name, tag.TagOptions{
+			tag.Tag(c, item.name, tag.Options{
 				Tone:         item.tone,
 				Variant:      variant,
 				Borderless:   d.Borderless,
@@ -170,12 +170,12 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("tag-1")
-				tag.Tag(c, tagCopy(locale, "Basic1"), tag.TagOptions{
+				tag.Tag(c, tagCopy(locale, "Basic1"), tag.Options{
 					Borderless: d.Borderless,
 					Disabled:   d.Disabled,
 				})
 				c.Key("tag-release")
-				tag.Tag(c, "v0.8.3", tag.TagOptions{
+				tag.Tag(c, "v0.8.3", tag.Options{
 					Tone:       tag.TagBrand,
 					Borderless: d.Borderless,
 					Icon:       icons.Tag(),
@@ -206,19 +206,19 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("static")
-				tag.Tag(c, tagCopy(locale, "Basic1"), tag.TagOptions{
+				tag.Tag(c, tagCopy(locale, "Basic1"), tag.Options{
 					Borderless: d.Borderless,
 					Disabled:   d.Disabled,
 				})
 				c.Key("prevent")
-				tag.Tag(c, tagCopy(locale, "PreventDefault"), tag.TagOptions{
+				tag.Tag(c, tagCopy(locale, "PreventDefault"), tag.Options{
 					Borderless: d.Borderless,
 					Disabled:   d.Disabled,
 					OnClose:    func() { d.Intercepted++ },
 				})
 				if d.ShowTag2 {
 					c.Key("tag-2")
-					tag.Tag(c, tagCopy(locale, "Closable2"), tag.TagOptions{
+					tag.Tag(c, tagCopy(locale, "Closable2"), tag.Options{
 						Borderless: d.Borderless,
 						Disabled:   d.Disabled,
 						CloseIcon:  icons.CircleX(),
@@ -227,7 +227,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				}
 				if d.ShowTag3 {
 					c.Key("tag-3")
-					tag.Tag(c, tagCopy(locale, "Closable3"), tag.TagOptions{
+					tag.Tag(c, tagCopy(locale, "Closable3"), tag.Options{
 						Borderless: d.Borderless,
 						Disabled:   d.Disabled,
 						CloseIcon:  icons.Trash2(),
@@ -236,8 +236,8 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				}
 				if !d.ShowTag2 || !d.ShowTag3 {
 					c.Key("restore")
-					button.Button(c, tagCopy(locale, "Restore"), button.ButtonOptions{
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
+					button.Button(c, tagCopy(locale, "Restore"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
 					}).OnClick(func() {
 						d.ShowTag2 = true
 						d.ShowTag3 = true
@@ -281,14 +281,14 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("branch")
-				tag.Tag(c, "release/v0.8", tag.TagOptions{Tone: tag.TagBrand, Variant: v, Borderless: d.Borderless, Icon: icons.GitBranch(), Disabled: d.Disabled})
+				tag.Tag(c, "release/v0.8", tag.Options{Tone: tag.TagBrand, Variant: v, Borderless: d.Borderless, Icon: icons.GitBranch(), Disabled: d.Disabled})
 				c.Key("ai")
-				tag.Tag(c, tagCopy(locale, "ColorCraft"), tag.TagOptions{Tone: tag.TagProcessing, Variant: v, Borderless: d.Borderless, Icon: icons.Sparkles(), Disabled: d.Disabled})
+				tag.Tag(c, tagCopy(locale, "ColorCraft"), tag.Options{Tone: tag.TagProcessing, Variant: v, Borderless: d.Borderless, Icon: icons.Sparkles(), Disabled: d.Disabled})
 				c.Key("fast")
-				tag.Tag(c, tagCopy(locale, "ColorZeroAlloc"), tag.TagOptions{Tone: tag.TagSuccess, Variant: v, Borderless: d.Borderless, Icon: icons.Zap(), Disabled: d.Disabled})
+				tag.Tag(c, tagCopy(locale, "ColorZeroAlloc"), tag.Options{Tone: tag.TagSuccess, Variant: v, Borderless: d.Borderless, Icon: icons.Zap(), Disabled: d.Disabled})
 				if !compact {
 					c.Key("audit")
-					tag.Tag(c, tagCopy(locale, "ColorVerified"), tag.TagOptions{Tone: tag.TagWarning, Variant: v, Borderless: d.Borderless, Icon: icons.Shield(), Disabled: d.Disabled})
+					tag.Tag(c, tagCopy(locale, "ColorVerified"), tag.Options{Tone: tag.TagWarning, Variant: v, Borderless: d.Borderless, Icon: icons.Shield(), Disabled: d.Disabled})
 				}
 			})
 			if !compact {
@@ -303,7 +303,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 					}
 					for _, p := range presets {
 						c.Key(p.key)
-						tag.Tag(c, p.name, tag.TagOptions{
+						tag.Tag(c, p.name, tag.Options{
 							Color:      ui.Hex(p.hex),
 							Variant:    v,
 							Borderless: d.Borderless,
@@ -319,7 +319,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		topics := [5]struct {
 			key   string
 			label string
-			tone  tag.TagTone
+			tone  tag.Tone
 		}{
 			{"mygo", "MyGo", tag.TagProcessing},
 			{"tokens", tagCopy(locale, "FilterTokens"), tag.TagBrand},
@@ -340,7 +340,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				for i := range limit {
 					item := topics[i]
 					c.Key(item.key)
-					tag.CheckableTag(c, &d.Checked[i], item.label, tag.TagOptions{
+					tag.CheckableTag(c, &d.Checked[i], item.label, tag.Options{
 						Tone:         item.tone,
 						Variant:      v,
 						Borderless:   d.Borderless,
@@ -370,7 +370,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				for _, item := range d.Items {
 					id := item.ID
 					c.Key(id)
-					tag.Tag(c, item.Label, tag.TagOptions{
+					tag.Tag(c, item.Label, tag.Options{
 						Borderless: d.Borderless,
 						Disabled:   d.Disabled,
 						OnClose: func() {
@@ -396,8 +396,8 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 						Placeholder(tagCopy(locale, "NewTagPlaceholder")).
 						OnSubmit(d.commitDraft)
 					c.Key("confirm")
-					button.Button(c, tagCopy(locale, "AddConfirm"), button.ButtonOptions{
-						Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small},
+					button.Button(c, tagCopy(locale, "AddConfirm"), button.Options{
+						Style: button.Style{Variant: button.Primary, Size: button.Small},
 					}).Height(26).Padding(0, 8).OnClick(d.commitDraft)
 				})
 				if !d.Editing {
@@ -433,7 +433,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 	}
 }
 
-func tagVariantLiteral(v tag.TagVariant) string {
+func tagVariantLiteral(v tag.Variant) string {
 	switch v {
 	case tag.TagSolid:
 		return "tag.TagSolid"
@@ -461,30 +461,30 @@ func tagCode(index int, d *tagDemo, language string) string {
 		switch index {
 		case 0:
 			return fmt.Sprintf(
-				"tag.Tag(c, %q, tag.TagOptions{Borderless: %t, Disabled: %t})\ntag.LinkTag(c, %q, %q, tag.LinkTagOptions{\n    External: %t, Borderless: %t, Disabled: %t,\n})",
+				"tag.Tag(c, %q, tag.Options{Borderless: %t, Disabled: %t})\ntag.LinkTag(c, %q, %q, tag.LinkTagOptions{\n    External: %t, Borderless: %t, Disabled: %t,\n})",
 				tagCopy(language, "Basic1"), d.Borderless, d.Disabled,
 				tagCopy(language, "LinkLabel"), linkDemoURL,
 				d.External, d.Borderless, d.Disabled,
 			)
 		case 1:
 			return fmt.Sprintf(
-				"// OnClose reports intent only; omitting slice removal prevents closing.\nc.Key(\"prevent\")\ntag.Tag(c, %q, tag.TagOptions{\n    Borderless: %t, Disabled: %t,\n    OnClose: func() { state.Intercepted++ },\n})\nc.Key(\"custom-close\")\ntag.Tag(c, %q, tag.TagOptions{\n    CloseIcon: icons.CircleX(),\n    OnClose:   func() { removeTag(\"tag-2\") },\n})",
+				"// OnClose reports intent only; omitting slice removal prevents closing.\nc.Key(\"prevent\")\ntag.Tag(c, %q, tag.Options{\n    Borderless: %t, Disabled: %t,\n    OnClose: func() { state.Intercepted++ },\n})\nc.Key(\"custom-close\")\ntag.Tag(c, %q, tag.Options{\n    CloseIcon: icons.CircleX(),\n    OnClose:   func() { removeTag(\"tag-2\") },\n})",
 				tagCopy(language, "PreventDefault"), d.Borderless, d.Disabled,
 				tagCopy(language, "Closable2"),
 			)
 		case 2:
 			var b strings.Builder
-			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.TagOptions{Tone: tag.TagSuccess, Icon: icons.CircleCheck()})\n", tagCopy(language, "StatusSuccess"))
-			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.TagOptions{\n    Tone: tag.TagProcessing, Icon: icons.RefreshCw(),\n    Spin: %t, Borderless: %t, ReduceMotion: %t,\n})\n", tagCopy(language, "StatusProcessing"), d.Spin, d.Borderless, d.Reduced)
-			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.TagOptions{\n    Tone: tag.TagDanger, Variant: tag.TagSolid, Icon: icons.CircleX(),\n})", tagCopy(language, "StatusError"))
+			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.Options{Tone: tag.TagSuccess, Icon: icons.CircleCheck()})\n", tagCopy(language, "StatusSuccess"))
+			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.Options{\n    Tone: tag.TagProcessing, Icon: icons.RefreshCw(),\n    Spin: %t, Borderless: %t, ReduceMotion: %t,\n})\n", tagCopy(language, "StatusProcessing"), d.Spin, d.Borderless, d.Reduced)
+			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.Options{\n    Tone: tag.TagDanger, Variant: tag.TagSolid, Icon: icons.CircleX(),\n})", tagCopy(language, "StatusError"))
 			if d.ShowOutline {
-				fmt.Fprintf(&b, "\ntag.Tag(c, %q, tag.TagOptions{\n    Tone: tag.TagWarning, Variant: tag.TagOutline, Icon: icons.CircleAlert(),\n})", tagCopy(language, "StatusWarning"))
+				fmt.Fprintf(&b, "\ntag.Tag(c, %q, tag.Options{\n    Tone: tag.TagWarning, Variant: tag.TagOutline, Icon: icons.CircleAlert(),\n})", tagCopy(language, "StatusWarning"))
 			}
 			return b.String()
 		case 3:
 			v := tagVariantLiteral(d.selectedVariant())
 			return fmt.Sprintf(
-				"tag.Tag(c, \"release/v0.8\", tag.TagOptions{\n    Tone: tag.TagBrand, Variant: %s,\n    Borderless: %t, Icon: icons.GitBranch(), Disabled: %t,\n})\ntag.Tag(c, \"#7c3aed\", tag.TagOptions{\n    Color: ui.Hex(\"#7c3aed\"), Variant: %s,\n    Borderless: %t, Icon: icons.Bookmark(), Disabled: %t,\n})",
+				"tag.Tag(c, \"release/v0.8\", tag.Options{\n    Tone: tag.TagBrand, Variant: %s,\n    Borderless: %t, Icon: icons.GitBranch(), Disabled: %t,\n})\ntag.Tag(c, \"#7c3aed\", tag.Options{\n    Color: ui.Hex(\"#7c3aed\"), Variant: %s,\n    Borderless: %t, Icon: icons.Bookmark(), Disabled: %t,\n})",
 				v, d.Borderless, d.Disabled, v, d.Borderless, d.Disabled,
 			)
 		case 4:
@@ -493,12 +493,12 @@ func tagCode(index int, d *tagDemo, language string) string {
 				v = "tag.TagSolid"
 			}
 			return fmt.Sprintf(
-				"c.Key(\"filter-mygo\")\ntag.CheckableTag(c, &state.MyGo, \"MyGo\", tag.TagOptions{\n    Tone: tag.TagProcessing, Variant: %s,\n    Disabled: %t, ReduceMotion: %t,\n})",
+				"c.Key(\"filter-mygo\")\ntag.CheckableTag(c, &state.MyGo, \"MyGo\", tag.Options{\n    Tone: tag.TagProcessing, Variant: %s,\n    Disabled: %t, ReduceMotion: %t,\n})",
 				v, d.Disabled, d.Reduced,
 			)
 		default:
 			return fmt.Sprintf(
-				"for _, item := range state.Tags {\n    c.Key(item.ID)\n    tag.Tag(c, item.Label, tag.TagOptions{\n        Borderless: %t, Disabled: %t,\n        OnClose: func() { state.remove(item.ID) },\n    })\n}\n// Pair with a keyed TextInput OnSubmit to append new tags.",
+				"for _, item := range state.Tags {\n    c.Key(item.ID)\n    tag.Tag(c, item.Label, tag.Options{\n        Borderless: %t, Disabled: %t,\n        OnClose: func() { state.remove(item.ID) },\n    })\n}\n// Pair with a keyed TextInput OnSubmit to append new tags.",
 				d.Borderless, d.Disabled,
 			)
 		}
@@ -531,31 +531,31 @@ func (s *State) tagSections(index int) []documentSection {
 					Settings: func() {
 						locale := c.Locale()
 						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-							checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptDisabled")})
+							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tagCopy(locale, "OptDisabled")})
 							if index != 4 {
-								checkbox.Checkbox(c, &d.Borderless, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptBorderless")})
+								checkbox.Checkbox(c, &d.Borderless, checkbox.Options{Label: tagCopy(locale, "OptBorderless")})
 							}
 							switch index {
 							case 0:
-								checkbox.Checkbox(c, &d.External, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptExternal")})
+								checkbox.Checkbox(c, &d.External, checkbox.Options{Label: tagCopy(locale, "OptExternal")})
 							case 2:
-								checkbox.Checkbox(c, &d.Spin, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptSpin")})
-								checkbox.Checkbox(c, &d.ShowOutline, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptOutlineRow")})
-								checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptReduceMotion")})
+								checkbox.Checkbox(c, &d.Spin, checkbox.Options{Label: tagCopy(locale, "OptSpin")})
+								checkbox.Checkbox(c, &d.ShowOutline, checkbox.Options{Label: tagCopy(locale, "OptOutlineRow")})
+								checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
 							case 3:
-								checkbox.Checkbox(c, &d.Solid, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptSolid")}).OnChange(func() {
+								checkbox.Checkbox(c, &d.Solid, checkbox.Options{Label: tagCopy(locale, "OptSolid")}).OnChange(func() {
 									if d.Solid {
 										d.Outline = false
 									}
 								})
-								checkbox.Checkbox(c, &d.Outline, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptOutline")}).OnChange(func() {
+								checkbox.Checkbox(c, &d.Outline, checkbox.Options{Label: tagCopy(locale, "OptOutline")}).OnChange(func() {
 									if d.Outline {
 										d.Solid = false
 									}
 								})
 							case 4:
-								checkbox.Checkbox(c, &d.Solid, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptSolid")})
-								checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptReduceMotion")})
+								checkbox.Checkbox(c, &d.Solid, checkbox.Options{Label: tagCopy(locale, "OptSolid")})
+								checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
 							}
 						})
 					},

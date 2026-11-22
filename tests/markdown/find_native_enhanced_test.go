@@ -20,7 +20,7 @@ func TestFindAfterCompletedStreamFinishesReveal(t *testing.T) {
 			if code {
 				source = "阅读说明。\n\n```text\n" + source + "\n```"
 			}
-			var state markdownui.MarkdownState
+			var state markdownui.State
 			state.Native.Reveal = &native.Reveal{Unit: native.ByCharacter, CatchUp: time.Second, Fade: -1}
 			streaming, revealed := true, false
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -81,7 +81,7 @@ func TestFindAfterCompletedStreamFinishesReveal(t *testing.T) {
 }
 
 func TestFindCurrentSurvivesNativeRecordRemoval(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	show := true
 	state.Native.CodeBlock = func(c *ui.Context, b *native.CodeBlockView) {
 		if show {
@@ -117,7 +117,7 @@ func BenchmarkFindWarmDocument(b *testing.B) {
 	for _, size := range []int{8, 64} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
 			source := strings.Repeat(strings.Repeat("阅读文字 ", 256)+"压缩\n\n", size)
-			var state markdownui.MarkdownState
+			var state markdownui.State
 			tt := ui.NewTester(func(c *ui.Context) {
 				markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Find: true, Height: 180})
 			}, 500, 300)

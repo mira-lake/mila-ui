@@ -91,7 +91,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 			})
 			if o.Environment {
 				c.Key("copy")
-				button.CopyButton(c, text("Copy"), content, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: exportErr != nil || !idsOK, ReduceMotion: true}})
+				button.CopyButton(c, text("Copy"), content, button.CopyButtonOptions{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: exportErr != nil || !idsOK, ReduceMotion: true}})
 			}
 		})
 		c.Key("rows")
@@ -111,7 +111,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 						c.Key("key-slot")
 						ui.Column(c).Basis(0).Grow(1).MinWidth(0).Children(func() {
 							c.Key("key")
-							input.Input(c, &r.key, input.InputOptions{Label: label, Placeholder: "KEY", Size: button.Small, ReadOnly: !writable, Invalid: keyInvalid}).Bind(&r.keyHandle).
+							input.Input(c, &r.key, input.Options{Label: label, Placeholder: "KEY", Size: button.Small, ReadOnly: !writable, Invalid: keyInvalid}).Bind(&r.keyHandle).
 								OnChange(func() { emit(s.snapshot(values)) })
 							if focus.targetID == v.ID {
 								r.keyHandle.Focus(c)
@@ -130,7 +130,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							}
 						})
 						c.Key("remove")
-						button.IconButton(c, text("Remove")+": "+label, icons.Trash2(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}).OnClick(func() {
+						button.IconButton(c, text("Remove")+": "+label, icons.Trash2(), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}).OnClick(func() {
 							next := s.snapshot(values)
 							next = append(next[:i:i], next[i+1:]...)
 							s.focus = rowFocus{removedID: v.ID}
@@ -159,7 +159,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		c.Key("footer")
 		ui.Row(c).Wrap().FillWidth().MinWidth(0).Gap(8).Padding(10, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 			c.Key("add")
-			button.Button(c, text("Add"), button.ButtonOptions{Icon: icons.Plus(), Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.add).OnClick(func() {
+			button.Button(c, text("Add"), button.Options{Icon: icons.Plus(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.add).OnClick(func() {
 				next := s.snapshot(values)
 				id := s.id(next)
 				next = append(next, Variable{ID: id})
@@ -171,7 +171,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 			}
 			if o.Environment {
 				c.Key("paste")
-				button.Button(c, text("Paste"), button.ButtonOptions{Icon: icons.ClipboardPaste(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.paste).Expanded(showImport).OnClick(func() {
+				button.Button(c, text("Paste"), button.Options{Icon: icons.ClipboardPaste(), Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.paste).Expanded(showImport).OnClick(func() {
 					s.importing = !s.importing
 					s.importError = ""
 					if s.importing {
@@ -219,7 +219,7 @@ func importPanel(c *ui.Context, s *State, values []Variable, emit func([]Variabl
 		ui.Text(c, text("PasteTitle")).FontSize(theme.FontBody).FontWeight(500)
 		ui.Text(c, text("PasteHelp")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		c.Key("paste-text")
-		editor := textarea.TextArea(c, &s.pasteText, textarea.TextAreaOptions{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.importError != ""}).Bind(&s.pasteInput).
+		editor := textarea.TextArea(c, &s.pasteText, textarea.Options{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.importError != ""}).Bind(&s.pasteInput).
 			OnChange(func() { s.importError = "" })
 		composing := editor.Composing()
 		editor.OnTextKey(func(k ui.TextKey) bool {
@@ -236,9 +236,9 @@ func importPanel(c *ui.Context, s *State, values []Variable, emit func([]Variabl
 		c.Key("import-actions")
 		ui.Row(c).Wrap().Gap(8).Justify(ui.End).Children(func() {
 			c.Key("cancel")
-			button.Button(c, text("Cancel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).OnClick(close)
+			button.Button(c, text("Cancel"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).OnClick(close)
 			c.Key("confirm")
-			button.Button(c, text("Import"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small, Disabled: s.pasteText == "", ReduceMotion: true}}).OnClick(func() {
+			button.Button(c, text("Import"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small, Disabled: s.pasteText == "", ReduceMotion: true}}).OnClick(func() {
 				parsed, err := Parse(s.pasteText)
 				if err != nil {
 					var p *Problem

@@ -23,7 +23,7 @@ func (d *dialogDemo) source(index int, language string) string {
         c.Key("value-field")
         input.SettingRow(c, input.FieldOptions{Label: %q, Help: %q, Error: errorText, Stacked: true}, func() ui.Element {
             c.Key("value")
-            return input.Input(c, &m.Value, input.InputOptions{Label: %q, Placeholder: %q, Invalid: errorText != "", Disabled: m.Busy}).AutoFocus().OnSubmit(m.submit)
+            return input.Input(c, &m.Value, input.Options{Label: %q, Placeholder: %q, Invalid: errorText != "", Disabled: m.Busy}).AutoFocus().OnSubmit(m.submit)
         })`, dialogCopy(language, "Required"), dialogCopy(language, "Field"), dialogCopy(language, "FieldHelp"), dialogCopy(language, "Field"), dialogCopy(language, "Placeholder"))
 		case 3:
 			body = fmt.Sprintf(`for i := range 12 {
@@ -36,12 +36,12 @@ func (d *dialogDemo) source(index int, language string) string {
 		case 5:
 			body = fmt.Sprintf(`ui.Text(c, %q).LineHeight(1.6)
         c.Key("child-trigger")
-        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{}).Bind(&m.ChildTrigger).AutoFocus().OnClick(func() { m.Child = true })
+        button.StyleButton(c, ui.Button(c, %q), button.Style{}).Bind(&m.ChildTrigger).AutoFocus().OnClick(func() { m.Child = true })
         c.Key(&m.Child)
         surface.Dialog(c, &m.Child, surface.DialogOptions{Title: %q, Description: %q, Width: 360}, func() {
             ui.Text(c, %q).LineHeight(1.6)
         }, func() {
-            button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: button.Primary}).AutoFocus().OnClick(func() { m.Child = false })
+            button.StyleButton(c, ui.Button(c, %q), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { m.Child = false })
         }, &m.ChildScroll)
         if m.ChildWasOpen && !m.Child { m.ChildTrigger.Focus(c) }
         m.ChildWasOpen = m.Child`, dialogCopy(language, "NestedBody"), dialogCopy(language, "OpenChild"), dialogCopy(language, "ChildTitle"), dialogCopy(language, "ChildDescription"), dialogCopy(language, "ChildBody"), dialogCopy(language, "Back"))
@@ -58,12 +58,12 @@ func (d *dialogDemo) source(index int, language string) string {
 			variant = "button.Danger"
 			cancelFocus = ".AutoFocus()"
 		}
-		confirmButton := fmt.Sprintf(`button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: %s, Busy: m.Busy}).OnClick(m.submit)`, label, variant)
+		confirmButton := fmt.Sprintf(`button.StyleButton(c, ui.Button(c, %q), button.Style{Variant: %s, Busy: m.Busy}).OnClick(m.submit)`, label, variant)
 		if index == 2 {
-			confirmButton = fmt.Sprintf(`button.LoadingButton(c, %q, button.ButtonOptions{Style: button.ButtonStyle{Variant: %s, Busy: m.Busy}}).OnClick(m.submit)`, label, variant)
+			confirmButton = fmt.Sprintf(`button.LoadingButton(c, %q, button.Options{Style: button.Style{Variant: %s, Busy: m.Busy}}).OnClick(m.submit)`, label, variant)
 		}
 		actions := fmt.Sprintf(`func() {
-        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: button.Quiet})%s.OnClick(func() { m.Open = false })
+        button.StyleButton(c, ui.Button(c, %q), button.Style{Variant: button.Quiet})%s.OnClick(func() { m.Open = false })
         %s
     }`, dialogCopy(language, "Cancel"), cancelFocus, confirmButton)
 		if index == 0 && d.Footerless {
@@ -110,7 +110,7 @@ type DialogExample struct {
 
 func (m *DialogExample) View(c *ui.Context) {
     ui.Row(c).Children(func() {
-        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{}).OnClick(func() { m.Open = true })
+        button.StyleButton(c, ui.Button(c, %q), button.Style{}).OnClick(func() { m.Open = true })
     })
     c.Key(m)
     surface.%s(c, &m.Open, surface.DialogOptions{

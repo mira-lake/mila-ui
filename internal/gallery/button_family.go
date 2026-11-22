@@ -75,8 +75,8 @@ func (s *State) buttonSpecimen(id, title, description, snippet string, preview f
 		if settings {
 			o.Settings = func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
 				})
 			}
 		}
@@ -93,8 +93,8 @@ func (s *State) buttonSpecimen(id, title, description, snippet string, preview f
 	}}
 }
 
-func buttonStyle(d *buttonExample) uibutton.ButtonStyle {
-	return uibutton.ButtonStyle{Disabled: d.Disabled, ReduceMotion: d.Reduced}
+func buttonStyle(d *buttonExample) uibutton.Style {
+	return uibutton.Style{Disabled: d.Disabled, ReduceMotion: d.Reduced}
 }
 
 func (s *State) buttonSections(kind string) []documentSection {
@@ -115,16 +115,16 @@ func (s *State) buttonSections(kind string) []documentSection {
 			spec("button-faces", galleryText(s.locale, "buttonSections01"), galleryText(s.locale, "buttonSections02"), buttonCode("faces", s.locale), renderButtonFaces, true),
 			spec("button-sizes", galleryText(s.locale, "buttonSections03"), galleryText(s.locale, "buttonSections04"), buttonCode("sizes", s.locale), renderButtonSizes, false),
 			spec("button-disabled", galleryText(s.locale, "buttonSections05"), galleryText(s.locale, "buttonSections06"), buttonCode("disabled", s.locale), func(c *ui.Context, d *buttonExample) {
-				uibutton.Button(c, galleryText(c.Locale(), "buttonSections07"), uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Disabled: true}})
+				uibutton.Button(c, galleryText(c.Locale(), "buttonSections07"), uibutton.Options{Style: uibutton.Style{Disabled: true}})
 			}, false),
 		}
 	case "button-icon-text":
 		sections = []documentSection{
 			spec("button-leading", galleryText(s.locale, "buttonSections08"), galleryText(s.locale, "buttonSections09"), buttonCode("leading"), func(c *ui.Context, d *buttonExample) {
-				uibutton.Button(c, galleryText(c.Locale(), "buttonSections10"), uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.Plus()}).OnClick(func() { d.Last, d.LastArgs = "buttonSections11", nil })
+				uibutton.Button(c, galleryText(c.Locale(), "buttonSections10"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Plus()}).OnClick(func() { d.Last, d.LastArgs = "buttonSections11", nil })
 			}, true),
 			spec("button-trailing", galleryText(s.locale, "buttonSections12"), galleryText(s.locale, "buttonSections13"), buttonCode("trailing"), func(c *ui.Context, d *buttonExample) {
-				uibutton.Button(c, galleryText(c.Locale(), "buttonSections14"), uibutton.ButtonOptions{Style: buttonStyle(d), EndIcon: icons.ArrowRight()}).OnClick(func() { d.Last, d.LastArgs = "buttonSections15", nil })
+				uibutton.Button(c, galleryText(c.Locale(), "buttonSections14"), uibutton.Options{Style: buttonStyle(d), EndIcon: icons.ArrowRight()}).OnClick(func() { d.Last, d.LastArgs = "buttonSections15", nil })
 			}, true),
 		}
 	case "button-icon":
@@ -132,12 +132,12 @@ func (s *State) buttonSections(kind string) []documentSection {
 	case "button-toggle":
 		sections = []documentSection{
 			spec("button-fast", galleryText(s.locale, "buttonSections26"), galleryText(s.locale, "buttonSections27"), buttonCode("toggle"), func(c *ui.Context, d *buttonExample) {
-				uibutton.ToggleButton(c, &d.On, "Fast", uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.Zap()})
+				uibutton.ToggleButton(c, &d.On, "Fast", uibutton.Options{Style: buttonStyle(d), Icon: icons.Zap()})
 			}, true),
 			spec("button-star", galleryText(s.locale, "buttonSections28"), galleryText(s.locale, "buttonSections29"), buttonCode("star"), func(c *ui.Context, d *buttonExample) {
 				style := buttonStyle(d)
 				style.IconOnly = true
-				uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections30"), uibutton.ButtonOptions{Style: style, Icon: icons.Star()})
+				uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections30"), uibutton.Options{Style: style, Icon: icons.Star()})
 			}, true),
 		}
 	case "button-mode":
@@ -149,20 +149,20 @@ func (s *State) buttonSections(kind string) []documentSection {
 	case "button-menu":
 		sections = []documentSection{
 			spec("button-menu-text", galleryText(s.locale, "buttonSections33"), galleryText(s.locale, "buttonSections34"), buttonCode("menu"), func(c *ui.Context, d *buttonExample) {
-				menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections35"), uibutton.ButtonOptions{Style: buttonStyle(d)})
+				menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections35"), uibutton.Options{Style: buttonStyle(d)})
 				s.buttonMenu(c, menu, d)
 			}, true),
 			spec("button-menu-icon", galleryText(s.locale, "buttonSections36"), galleryText(s.locale, "buttonSections37"), buttonCode("icon-menu"), func(c *ui.Context, d *buttonExample) {
 				style := buttonStyle(d)
 				style.IconOnly = true
-				menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections38"), uibutton.ButtonOptions{Style: style, Icon: icons.Ellipsis()})
+				menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections38"), uibutton.Options{Style: style, Icon: icons.Ellipsis()})
 				s.buttonMenu(c, menu, d)
 			}, true),
 		}
 	case "button-split":
 		sections = []documentSection{
 			spec("button-split-actions", galleryText(s.locale, "buttonSections39"), galleryText(s.locale, "buttonSections40"), buttonCode("split"), func(c *ui.Context, d *buttonExample) {
-				action, menu := uibutton.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonSections41"), galleryText(c.Locale(), "buttonSections42"), uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.Download()})
+				action, menu := uibutton.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonSections41"), galleryText(c.Locale(), "buttonSections42"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Download()})
 				action.OnClick(func() { d.Last, d.LastArgs = "buttonSections43", nil })
 				menu.Popup(func(panel ui.Element) {
 					uimenu.StyleMenuPanel(c, panel, s.Appearance).AttachTo(menu.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
@@ -184,14 +184,14 @@ func (s *State) buttonSections(kind string) []documentSection {
 	case "button-motion":
 		sections = []documentSection{
 			spec("button-motion-icon", galleryText(s.locale, "buttonSections54"), galleryText(s.locale, "buttonSections55"), buttonCode("motion"), func(c *ui.Context, d *buttonExample) {
-				uibutton.Button(c, galleryText(c.Locale(), "buttonSections56"), uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
+				uibutton.Button(c, galleryText(c.Locale(), "buttonSections56"), uibutton.Options{Style: buttonStyle(d), Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
 			}, true),
 			spec("button-motion-toggle", galleryText(s.locale, "buttonSections57"), galleryText(s.locale, "buttonSections58"), buttonCode("motion-toggle"), func(c *ui.Context, d *buttonExample) {
 				angle := float32(0)
 				if d.On {
 					angle = 180
 				}
-				uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections59"), uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.ChevronDown(), IconAngle: angle})
+				uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections59"), uibutton.Options{Style: buttonStyle(d), Icon: icons.ChevronDown(), IconAngle: angle})
 			}, true),
 		}
 	}
@@ -216,7 +216,7 @@ func (s *State) buttonSections(kind string) []documentSection {
 
 func buttonAPI(kind string, lang ...string) [][2]string {
 	language := exampleLocale(lang)
-	common := [][2]string{{"ButtonStyle", galleryText(language, "buttonAPI01")}, {"ButtonOptions", galleryText(language, "buttonAPI02")}}
+	common := [][2]string{{"button.Style", galleryText(language, "buttonAPI01")}, {"button.Options", galleryText(language, "buttonAPI02")}}
 	var specific [][2]string
 	switch kind {
 	case "button-toggle":
@@ -250,7 +250,7 @@ func renderButtonFaces(c *ui.Context, d *buttonExample) {
 		c.Key(i)
 		style := buttonStyle(d)
 		style.Variant = item.variant
-		uibutton.Button(c, galleryText(c.Locale(), item.labelKey), uibutton.ButtonOptions{Style: style}).OnClick(func() {
+		uibutton.Button(c, galleryText(c.Locale(), item.labelKey), uibutton.Options{Style: style}).OnClick(func() {
 			d.Last, d.LastActionKey = "renderButtonFaces05", item.labelKey
 		})
 	}
@@ -266,7 +266,7 @@ func renderButtonSizes(c *ui.Context, d *buttonExample) {
 		{"renderButtonSizes03", uibutton.Large},
 	} {
 		c.Key(i)
-		uibutton.Button(c, galleryText(c.Locale(), item.labelKey), uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Size: item.size}}).OnClick(func() {
+		uibutton.Button(c, galleryText(c.Locale(), item.labelKey), uibutton.Options{Style: uibutton.Style{Size: item.size}}).OnClick(func() {
 			d.Last, d.LastActionKey = "renderButtonSizes04", item.labelKey
 		})
 	}
@@ -296,8 +296,8 @@ func (s *State) loadingSpec(id, title, description, codeID string, icon *ui.SVG,
 			renderLoadingButton(c, d, icon, iconOnly)
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "loadingSpec04")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "loadingSpec04")})
 			})
 		}})
 	}}

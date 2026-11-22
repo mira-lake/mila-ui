@@ -88,10 +88,10 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		if s.Open {
 			angle = -12
 		}
-		anchor = button.Button(c, fmt.Sprintf("%s, %d %s", l.Title, s.UnreadCount(), l.Unread), button.ButtonOptions{
+		anchor = button.Button(c, fmt.Sprintf("%s, %d %s", l.Title, s.UnreadCount(), l.Unread), button.Options{
 			Icon:      icons.Bell(),
 			IconAngle: angle,
-			Style: button.ButtonStyle{
+			Style: button.Style{
 				IconOnly:     true,
 				Disabled:     o.Disabled,
 				ReduceMotion: o.ReduceMotion,
@@ -152,7 +152,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 					}
 					ui.Text(c, summary).FontSize(12).TextColor(tok.Text.Muted).SingleLine()
 				})
-				button.IconButton(c, l.Close, icons.X(), button.ButtonStyle{
+				button.IconButton(c, l.Close, icons.X(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: o.ReduceMotion,
@@ -170,9 +170,9 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 				})
 				ui.Box(c).Grow(1).MinWidth(0)
 				c.Key("mark-all")
-				markAll := button.Button(c, l.MarkAll, button.ButtonOptions{
+				markAll := button.Button(c, l.MarkAll, button.Options{
 					Icon: icons.CheckCheck(),
-					Style: button.ButtonStyle{
+					Style: button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Small,
 						Disabled:     markDisabled,
@@ -236,8 +236,8 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Text(c, strings.ReplaceAll(l.ReadCount, "{count}", fmt.Sprint(len(s.readIDs)))).
 				FontSize(12).TextColor(tok.Text.Muted).SingleLine().Grow(1)
-			clear := button.Button(c, l.Clear, button.ButtonOptions{
-				Style: button.ButtonStyle{
+			clear := button.Button(c, l.Clear, button.Options{
+				Style: button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					Disabled:     clearDisabled,
@@ -269,7 +269,7 @@ func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, n
 	}
 	c.Key(key)
 	selected := s.UnreadOnly == unread
-	b := button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{
+	b := button.StyleFace(c, ui.ButtonBase(c), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: reduced,

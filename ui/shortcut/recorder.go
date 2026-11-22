@@ -194,8 +194,8 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 		ui.Row(c).Shrink(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 			c.Key("use-anyway")
 			useLabel := i18n.Text(c, "shortcutUseAnyway", nil)
-			button.Button(c, useLabel, button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, ReduceMotion: o.ReduceMotion},
+			button.Button(c, useLabel, button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: o.ReduceMotion},
 			}).OnClick(func() {
 				conflictCopy := conf
 				commitRecorderChange(c, value, state, o, cand, ChangeUseAnyway, &conflictCopy)
@@ -203,8 +203,8 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 			})
 			c.Key("cancel-conflict")
 			keepLabel := i18n.Text(c, "shortcutKeepCurrent", nil)
-			button.Button(c, keepLabel, button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion},
+			button.Button(c, keepLabel, button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion},
 			}).OnClick(func() {
 				state.Cancel()
 				state.focusTrigger = true
@@ -312,9 +312,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		renderClearButton := func() {
 			c.Key("clear")
 			clearLabel := i18n.Text(c, "shortcutClear", nil)
-			btn := button.Button(c, clearLabel, button.ButtonOptions{
+			btn := button.Button(c, clearLabel, button.Options{
 				Icon:  icons.X(),
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
 			}).Size(actionSize, actionSize).Shrink(0).Tooltip(clearLabel)
 			if !btn.Hovered() && !btn.Focused() {
 				btn.TextColor(tok.Text.Muted)
@@ -328,9 +328,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		renderResetButton := func() {
 			c.Key("reset")
 			resetLabel := i18n.Text(c, "shortcutReset", nil)
-			btn := button.Button(c, resetLabel, button.ButtonOptions{
+			btn := button.Button(c, resetLabel, button.Options{
 				Icon:  icons.RotateCcw(),
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
 			}).Size(actionSize, actionSize).Shrink(0).Tooltip(resetLabel)
 			if !btn.Hovered() && !btn.Focused() {
 				btn.TextColor(tok.Text.Muted)
@@ -344,9 +344,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		renderCancelRecButton := func() {
 			c.Key("cancel-rec")
 			cancelLabel := i18n.Text(c, "shortcutCancelRecording", nil)
-			btn := button.Button(c, cancelLabel, button.ButtonOptions{
+			btn := button.Button(c, cancelLabel, button.Options{
 				Icon:  icons.X(),
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
 			}).Size(actionSize, actionSize).Shrink(0).Tooltip(cancelLabel).KeepFocus()
 			btn.OnClick(func() {
 				state.Cancel()

@@ -14,11 +14,11 @@ type SliderMark struct {
 	Label string
 }
 
-// SliderOptions configures a horizontal native slider. Step zero is continuous;
+// Options configures a horizontal native slider. Step zero is continuous;
 // a positive Step divides Max-Min into equal intervals, including both ends.
 // Marks label positions without changing the allowed values. Icons decorate the
 // endpoints; Label supplies the actual control's accessible name.
-type SliderOptions struct {
+type Options struct {
 	Label              string
 	Step               float64
 	Marks              []SliderMark
@@ -31,7 +31,7 @@ type SliderOptions struct {
 // this build, including its Changed notice and native pointer/keyboard behavior.
 // Keep value and a stable key with the original host. Bounds must be finite,
 // min < max, and Step must be zero or a positive divisor of max-min.
-func Slider(c *ui.Context, value *float64, min, max float64, o SliderOptions) ui.Element {
+func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Element {
 	checkSliderBounds(min, max, o)
 	var control ui.Element
 	sliderLayout(c, min, max, o, func(track ui.Element) {
@@ -51,7 +51,7 @@ func Slider(c *ui.Context, value *float64, min, max float64, o SliderOptions) ui
 // The native control clamps supplied values into the ordered range. Initialize
 // finite in-range values in the host; this is not a validator for external data.
 // The returned element is the native range group, with its Changed notice.
-func RangeSlider(c *ui.Context, low, high *float64, min, max float64, o SliderOptions) ui.Element {
+func RangeSlider(c *ui.Context, low, high *float64, min, max float64, o Options) ui.Element {
 	checkSliderBounds(min, max, o)
 	// Clamp both inputs before MyGo orders them. Its native normalization
 	// clamps only one side of each endpoint and can leave the first build
@@ -67,7 +67,7 @@ func RangeSlider(c *ui.Context, low, high *float64, min, max float64, o SliderOp
 	return control
 }
 
-func sliderLayout(c *ui.Context, min, max float64, o SliderOptions, build func(ui.Element)) {
+func sliderLayout(c *ui.Context, min, max float64, o Options, build func(ui.Element)) {
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 		endpoint := func(key string, icon *ui.SVG) {
 			if icon != nil {
@@ -134,7 +134,7 @@ func sliderMarks(c *ui.Context, min, max float64, marks []SliderMark) {
 	})
 }
 
-func checkSliderBounds(min, max float64, o SliderOptions) {
+func checkSliderBounds(min, max float64, o Options) {
 	span := max - min
 	if math.IsNaN(min) || math.IsNaN(max) || math.IsInf(min, 0) || math.IsInf(max, 0) || span <= 0 || math.IsInf(span, 0) {
 		panic("mila: slider requires finite increasing bounds")

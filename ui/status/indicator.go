@@ -13,12 +13,12 @@ import (
 // IndicatorSize is the circular status marker diameter in device-independent pixels.
 const IndicatorSize float32 = 24
 
-// StatusState is a caller-supplied fact, not a selection or an execution command.
+// State is a caller-supplied fact, not a selection or an execution command.
 // Zero and unrecognized values display an unknown state, never completion.
-type StatusState uint8
+type State uint8
 
 const (
-	StatusUnknown StatusState = iota
+	StatusUnknown State = iota
 	StatusPending
 	StatusRunning
 	StatusDone
@@ -30,7 +30,7 @@ const (
 // ReduceMotion additionally disables motion for this instance. System reduced
 // motion is always respected. The host owns the state and any real operation.
 type StatusIndicatorOptions struct {
-	State        StatusState
+	State        State
 	Label        string
 	ReduceMotion bool
 }
@@ -74,12 +74,12 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 
 // Presentation returns the localization key, glyph and theme color for state.
 // Unrecognized states use the unknown presentation; no elements are built.
-func Presentation(c *ui.Context, state StatusState) (string, *ui.SVG, ui.Color) {
+func Presentation(c *ui.Context, state State) (string, *ui.SVG, ui.Color) {
 	key, glyph, tone := presentation(theme.TokensFor(c.Theme()), state)
 	return key, glyph, tone.Mark
 }
 
-func presentation(tok theme.Tokens, state StatusState) (string, *ui.SVG, theme.Tone) {
+func presentation(tok theme.Tokens, state State) (string, *ui.SVG, theme.Tone) {
 	switch state {
 	case StatusPending:
 		return "indicatorPending", icons.Clock(), tok.Status.Neutral
@@ -100,7 +100,7 @@ func presentation(tok theme.Tokens, state StatusState) (string, *ui.SVG, theme.T
 // The caller owns marker geometry. Running spins and Done reveals its check
 // unless reduced is true or the system requests reduced motion. No animation
 // changes the supplied status.
-func Symbol(c *ui.Context, marker ui.Element, state StatusState, glyph *ui.SVG, text string, color ui.Color, size float32, reduced bool) {
+func Symbol(c *ui.Context, marker ui.Element, state State, glyph *ui.SVG, text string, color ui.Color, size float32, reduced bool) {
 	reduced = reduced || c.Preferences().ReduceMotion
 	target := float32(0)
 	if state == StatusDone {

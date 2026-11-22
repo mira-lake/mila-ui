@@ -125,8 +125,8 @@ func renderSendButtonComposer(c *ui.Context, d *sendButtonDemo) {
 			Placeholder(sendButtonCopy(c.Locale(), "Placeholder")).Disabled(d.Disabled).FillWidth()
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, d.hint(c.Locale())).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
-			button.Button(c, sendButtonCopy(c.Locale(), "Reset"), button.ButtonOptions{
-				Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+			button.Button(c, sendButtonCopy(c.Locale(), "Reset"), button.Options{
+				Style: button.Style{Size: button.Small, Variant: button.Quiet},
 			}).OnClick(func() { d.reset(c.Locale()) })
 			c.Key("send")
 			button.SendButton(c, button.SendButtonOptions{
@@ -245,8 +245,8 @@ func (s *State) sendButtonSections() []documentSection {
 				Code: d.source(c.Locale()), Preview: func() { renderSendButtonComposer(c, d) },
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: sendButtonCopy(c.Locale(), "ReduceMotion")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: sendButtonCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: sendButtonCopy(c.Locale(), "ReduceMotion")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: sendButtonCopy(c.Locale(), "Disabled")})
 					})
 				},
 			})

@@ -33,7 +33,7 @@ func ExampleColumnLayout_columnsMenu() {
 		columns := layout.Project(&list.Columns, catalog, hidden)
 		ui.Column(c).Fill().Gap(12).Children(func() {
 			checked := map[string]*bool{}
-			items := []menu.MenuEntry{}
+			items := []menu.Entry{}
 			for _, col := range catalog {
 				on := !hidden[col.ID]
 				checked[col.ID] = &on
@@ -41,7 +41,7 @@ func ExampleColumnLayout_columnsMenu() {
 				if col.ID == "name" {
 					description = "Required, always visible"
 				}
-				items = append(items, menu.MenuEntry{
+				items = append(items, menu.Entry{
 					ID: col.ID, Label: col.Title, Description: description,
 					Checked: &on, Disabled: col.ID == "name", KeepOpen: true,
 				})
@@ -49,9 +49,9 @@ func ExampleColumnLayout_columnsMenu() {
 			c.Key("columns")
 			menu.DropdownMenu(c, &open, []menu.MenuGroup{
 				{ID: "fields", Items: items},
-				{ID: "defaults", Items: []menu.MenuEntry{{ID: "restore", Label: "Restore default visible columns", KeepOpen: true}}},
-			}, menu.MenuOptions{
-				Label: "Columns", Trigger: button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}},
+				{ID: "defaults", Items: []menu.Entry{{ID: "restore", Label: "Restore default visible columns", KeepOpen: true}}},
+			}, menu.Options{
+				Label: "Columns", Trigger: button.Options{Style: button.Style{Size: button.Small}},
 				OnAction: func(id string) {
 					if id == "restore" {
 						hidden = maps.Clone(defaults)
@@ -71,7 +71,7 @@ func ExampleColumnLayout_columnsMenu() {
 				case "score":
 					ui.Text(c, project.Score)
 				}
-			}, table.TableOptions{Label: "Projects"}).Height(200)
+			}, table.Options{Label: "Projects"}).Height(200)
 		})
 	}
 	tt := ui.NewTester(view, 600, 420)

@@ -84,7 +84,7 @@ func (r *secretRequestReplay) render(c *ui.Context, width float32, m inventoryMa
 		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.44)).AccessHidden(true)
 		toolCallFooter(c, func() {
 			pending := len(r.attempts) > 0 && r.attempts[len(r.attempts)-1].phase == "pending"
-			button.Button(c.Key("new-signing-request"), text("callSecretRequest"), button.ButtonOptions{Icon: icons.KeyRound(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: pending}}).
+			button.Button(c.Key("new-signing-request"), text("callSecretRequest"), button.Options{Icon: icons.KeyRound(), Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: pending}}).
 				OnClick(func() {
 					if len(r.attempts) == 0 || r.attempts[len(r.attempts)-1].phase != "pending" {
 						r.open = false
@@ -145,13 +145,13 @@ func (r *signingRequest) editor(c *ui.Context) {
 			if d.generate {
 				mode = "callSecretManual"
 			}
-			button.Button(c.Key("key-source"), text(mode), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
+			button.Button(c.Key("key-source"), text(mode), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
 				OnClick(func() { *d = signingDraft{generate: !d.generate} })
 		})
 		if d.generate {
 			ui.Text(c, text("callSecretEphemeral")).FillWidth().FontSize(13).TextColor(c.Theme().TextMuted)
 		} else {
-			input.PasswordInput(c.Key("private-seed"), &d.seed, input.InputOptions{Label: text("callSecretField"), Placeholder: text("callSecretFormat"), Icon: icons.LockKeyhole(), Size: button.Small, Invalid: d.problem != ""}).
+			input.PasswordInput(c.Key("private-seed"), &d.seed, input.Options{Label: text("callSecretField"), Placeholder: text("callSecretFormat"), Icon: icons.LockKeyhole(), Size: button.Small, Invalid: d.problem != ""}).
 				OnChange(func() { d.problem = "" })
 		}
 		if d.problem != "" {
@@ -159,14 +159,14 @@ func (r *signingRequest) editor(c *ui.Context) {
 		}
 		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.44)).AccessHidden(true)
 		toolCallFooter(c, func() {
-			button.Button(c.Key("decline-secret"), text("callSecretDeny"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
+			button.Button(c.Key("decline-secret"), text("callSecretDeny"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
 				OnClick(func() {
 					if r.phase == "pending" {
 						*d = signingDraft{}
 						r.phase = "denied"
 					}
 				})
-			button.Button(c.Key("grant-secret"), text("callSecretGrant"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small, Disabled: !d.generate && d.seed == ""}}).
+			button.Button(c.Key("grant-secret"), text("callSecretGrant"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small, Disabled: !d.generate && d.seed == ""}}).
 				OnClick(func() {
 					if r.phase != "pending" {
 						return

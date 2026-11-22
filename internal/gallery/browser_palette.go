@@ -29,17 +29,17 @@ func (s *State) openBrowserPalette() {
 
 func (s *State) browserPaletteButton(c *ui.Context) {
 	c.Key("browser-palette-trigger")
-	button.Button(c, galleryText(c.Locale(), "shellPaletteShort"), button.ButtonOptions{
+	button.Button(c, galleryText(c.Locale(), "shellPaletteShort"), button.Options{
 		Icon:  icons.Command(),
-		Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+		Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
 	}).Tooltip(galleryText(c.Locale(), "shellPaletteHint")).OnClick(s.openBrowserPalette)
 }
 
 func (s *State) browserPhonePreviewToggle(c *ui.Context) {
 	c.Key("browser-phone-preview")
-	button.ToggleButton(c, &s.Browser.PhonePreview, galleryText(c.Locale(), "shellPhonePreview"), button.ButtonOptions{
+	button.ToggleButton(c, &s.Browser.PhonePreview, galleryText(c.Locale(), "shellPhonePreview"), button.Options{
 		Icon:  icons.MonitorSmartphone(),
-		Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+		Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
 	}).Tooltip(galleryText(c.Locale(), "shellPhonePreviewHint"))
 }
 

@@ -27,7 +27,7 @@ func TestConnectedSidebarGuideGeometryAndFolding(t *testing.T) {
 					guides := true
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(theme.Theme(dark))
-						sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: guides, SelectedID: "task"}).Width(float32(width)).Height(320)
+						sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: guides, SelectedID: "task"}).Width(float32(width)).Height(320)
 					}, width, 320)
 					if rtl {
 						tt.SetDirection(ui.RightToLeft)
@@ -100,7 +100,7 @@ func TestConnectedSidebarAnchorsCurrentPathAndFiniteMotion(t *testing.T) {
 			selected := "third"
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
-				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: true, SelectedID: selected, NeutralSelection: true,
+				sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, SelectedID: selected, NeutralSelection: true,
 					OnSelect: func(id string) { selected = id },
 				}).Width(300).Height(240)
 			}, 320, 260)
@@ -192,7 +192,7 @@ func TestConnectedSidebarGroupMarkersPersistAcrossDisclosure(t *testing.T) {
 				selected := "files"
 				tt := ui.NewTesterWith(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(dark))
-					sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: true, SelectedID: selected, AnimateChanges: true}).Width(300).Height(260)
+					sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, SelectedID: selected, AnimateChanges: true}).Width(300).Height(260)
 				}, 320, 280, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				if rtl {
 					tt.SetDirection(ui.RightToLeft)
@@ -247,7 +247,7 @@ func TestConnectedSidebarRetargetKeepsVisibleTrunk(t *testing.T) {
 	selected := "a"
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: true, SelectedID: selected}).Width(300).Height(210)
+		sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, SelectedID: selected}).Width(300).Height(210)
 	}, 300, 210)
 	first, ok := tt.AccessByRole(ui.RoleTreeItem, "A")
 	last, found := tt.AccessByRole(ui.RoleTreeItem, "C")
@@ -292,7 +292,7 @@ func TestConnectedSidebarHeadingFeedbackAndMarkerGutter(t *testing.T) {
 			disabled := false
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
-				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+				sidebar.Sidebar(c, nodes, sidebar.Options{
 					TreeGuides: true, HideDisclosure: true, Disabled: disabled, SelectedID: "item",
 					ContentPadding: [4]float32{20, 0, 20, 0},
 				}).Width(300).Height(160)
@@ -345,7 +345,7 @@ func TestConnectedSidebarFullyClippedTitleKeepsTooltip(t *testing.T) {
 	nodes := []sidebar.SidebarNode{{ID: "group", Label: "Group", Expanded: true, Children: []sidebar.SidebarNode{{ID: "item", Label: title}}}}
 	width := float32(155)
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+		sidebar.Sidebar(c, nodes, sidebar.Options{
 			TreeGuides: true,
 			Trailing: func(c *ui.Context, id string, row ui.Element) {
 				if id == "item" {
@@ -379,7 +379,7 @@ func TestConnectedSidebarIconTrunkAlignment(t *testing.T) {
 			}}
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
-				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+				sidebar.Sidebar(c, nodes, sidebar.Options{
 					TreeGuides: true, HideDisclosure: true, SelectedID: "conv", NeutralSelection: true,
 				}).Width(300).Height(180)
 			}, 300, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -421,7 +421,7 @@ func TestConnectedSidebarGuideAlignmentAcrossTrees(t *testing.T) {
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
 				ui.Row(c).Children(func() {
-					options := sidebar.SidebarOptions{TreeGuides: true, HideDisclosure: true, SelectedID: "child", NeutralSelection: true}
+					options := sidebar.Options{TreeGuides: true, HideDisclosure: true, SelectedID: "child", NeutralSelection: true}
 					c.Key("plain")
 					sidebar.Sidebar(c, plain, options).Width(260).Height(180)
 					c.Key("section")

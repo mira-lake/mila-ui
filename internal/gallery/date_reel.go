@@ -431,13 +431,13 @@ func (s *State) dateReelSections(index int) []documentSection {
 						ui.Column(c).Gap(10).Children(func() {
 							ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
 								c.Key("clock24")
-								checkbox.Checkbox(c, &d.TwentyFour, checkbox.CheckboxOptions{Label: reelCopy(c.Locale(), "Clock24")})
+								checkbox.Checkbox(c, &d.TwentyFour, checkbox.Options{Label: reelCopy(c.Locale(), "Clock24")})
 								c.Key("disabled")
-								checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: reelCopy(c.Locale(), "Disabled")})
+								checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: reelCopy(c.Locale(), "Disabled")})
 								c.Key("readonly")
-								checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: reelCopy(c.Locale(), "ReadOnly")})
+								checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: reelCopy(c.Locale(), "ReadOnly")})
 								c.Key("reduced")
-								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: reelCopy(c.Locale(), "ReduceMotion")})
+								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: reelCopy(c.Locale(), "ReduceMotion")})
 							})
 							ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 								ui.Text(c, reelCopy(c.Locale(), "StepLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -448,7 +448,7 @@ func (s *State) dateReelSections(index int) []documentSection {
 									if d.MinuteStep == stepVal {
 										variant = button.Neutral
 									}
-									button.StyleButton(c, ui.Button(c, fmt.Sprintf("%dm", stepVal)), button.ButtonStyle{
+									button.StyleButton(c, ui.Button(c, fmt.Sprintf("%dm", stepVal)), button.Style{
 										Size:    button.Small,
 										Variant: variant,
 									}).AccessSelected(d.MinuteStep == stepVal).OnClick(func() {

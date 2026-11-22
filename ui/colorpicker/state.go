@@ -127,9 +127,9 @@ func ParseColor(input string) (color ui.Color, clamped bool, err error) {
 	return fromCoreRGBA(parsed.RGBA), parsed.Clamped, nil
 }
 
-// ColorPickerState holds window-scoped interactive state for one ColorPicker.
+// State holds window-scoped interactive state for one ColorPicker.
 // Retain it per logical field and window; it stores no build-scoped UI nodes.
-type ColorPickerState struct {
+type State struct {
 	Open   bool
 	Format Format
 
@@ -151,7 +151,7 @@ type ColorPickerState struct {
 }
 
 // Draft returns the current single-line color input text.
-func (s *ColorPickerState) Draft() string {
+func (s *State) Draft() string {
 	if s == nil {
 		return ""
 	}
@@ -159,19 +159,19 @@ func (s *ColorPickerState) Draft() string {
 }
 
 // Invalid reports whether the current text draft failed CSS color parsing.
-func (s *ColorPickerState) Invalid() bool {
+func (s *State) Invalid() bool {
 	return s != nil && s.invalid
 }
 
 // Clamped reports whether the last accepted text input was clamped or
 // perceptually gamut-mapped into 8-bit sRGB.
-func (s *ColorPickerState) Clamped() bool {
+func (s *State) Clamped() bool {
 	return s != nil && s.gamutClamped
 }
 
 // Hue returns the retained working hue angle in [0, 360]. Achromatic grays,
 // pure white, and pure black preserve this hue across drags and format switches.
-func (s *ColorPickerState) Hue() float64 {
+func (s *State) Hue() float64 {
 	if s == nil {
 		return 0
 	}
@@ -184,7 +184,7 @@ func (s *ColorPickerState) Hue() float64 {
 // commit a different 8-bit sRGB color from host code, assign *color directly
 // (which overwrites Draft on the next frame), or call ResetDraft to restore
 // canonical text when *color already holds the target sRGB value.
-func (s *ColorPickerState) SetDraft(text string) {
+func (s *State) SetDraft(text string) {
 	if s == nil {
 		return
 	}
@@ -204,7 +204,7 @@ func (s *ColorPickerState) SetDraft(text string) {
 // ResetDraft overwrites the text draft with the canonical sRGB representation
 // of color in s.Format and clears any invalid or gamut-clamped feedback, even
 // when color.SRGB() matches the previously observed *color value.
-func (s *ColorPickerState) ResetDraft(color ui.Color) {
+func (s *State) ResetDraft(color ui.Color) {
 	if s == nil {
 		return
 	}
@@ -212,14 +212,14 @@ func (s *ColorPickerState) ResetDraft(color ui.Color) {
 	s.normalizeDraft(color)
 }
 
-func (s *ColorPickerState) normalizeDraft(color ui.Color) {
+func (s *State) normalizeDraft(color ui.Color) {
 	s.draft = FormatColor(color, s.Format)
 	s.manualDraft = false
 	s.invalid = false
 	s.gamutClamped = false
 }
 
-func (s *ColorPickerState) sync(color ui.Color) {
+func (s *State) sync(color ui.Color) {
 	s.Format = s.Format.normalized()
 	srgb := color.SRGB()
 	rgba := toCoreRGBA(srgb)
@@ -251,14 +251,14 @@ func (s *ColorPickerState) sync(color ui.Color) {
 	}
 }
 
-func (s *ColorPickerState) applyHSV(hsv colorcore.HSVA, color *ui.Color, onChange func(ui.Color)) {
+func (s *State) applyHSV(hsv colorcore.HSVA, color *ui.Color, onChange func(ui.Color)) {
 	s.hsv = clampWorkingHSV(hsv)
 	next := fromCoreRGBA(s.hsv.ToRGBA8())
 	s.normalizeDraft(next)
 	s.adoptColor(color, next, onChange)
 }
 
-func (s *ColorPickerState) adoptColor(color *ui.Color, next ui.Color, onChange func(ui.Color)) {
+func (s *State) adoptColor(color *ui.Color, next ui.Color, onChange func(ui.Color)) {
 	s.lastColor = next
 	if color.SRGB() == next {
 		return

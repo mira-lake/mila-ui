@@ -12,7 +12,7 @@ import (
 )
 
 func TestOutlineFollowsHostRenderer(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var headings []markdownui.Heading
 	var hiddenID string
 	var jumped, jumpedHidden bool
@@ -76,7 +76,7 @@ func TestOutlineFollowsHostRenderer(t *testing.T) {
 }
 
 func TestOutlineSettlesAfterZoomAndRemount(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var headings []markdownui.Heading
 	mounted, hidden := true, false
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -113,7 +113,7 @@ func TestOutlineSettlesAfterZoomAndRemount(t *testing.T) {
 }
 
 func TestOutlineLabelsFollowParserExtensions(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var headings []markdownui.Heading
 	tt := ui.NewTester(func(c *ui.Context) {
 		markdownui.MarkdownReader(c, &state, "# ~~Draft~~", markdownui.MarkdownReaderOptions{Height: 180, TrackHeadings: true})
@@ -133,7 +133,7 @@ func TestOutlineLabelsFollowParserExtensions(t *testing.T) {
 }
 
 func TestOutlineSourceReplacementStopsOldGlide(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var headings []markdownui.Heading
 	source := "# Original\n\n" + strings.Repeat("Original paragraph.\n\n", 50) + "## Destination\n\n" + strings.Repeat("Original tail.\n\n", 10)
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -165,7 +165,7 @@ func TestOutlineSourceReplacementStopsOldGlide(t *testing.T) {
 }
 
 func TestOutlineRejectsNaNOffset(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var headings []markdownui.Heading
 	const source = "# First\n\n## Second\n"
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -192,7 +192,7 @@ func TestOutlineRejectsNaNOffset(t *testing.T) {
 }
 
 func TestOutlineTrackingOffRejectsPreviousHeadingsInSameBuild(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var headings []markdownui.Heading
 	tracking := true
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -221,7 +221,7 @@ func TestOutlineTrackingOffRejectsPreviousHeadingsInSameBuild(t *testing.T) {
 func TestMarkdownDeactivateCancelsHeadingGlideAndFind(t *testing.T) {
 	for _, cause := range []string{"hidden route", "unmount", "window hidden"} {
 		t.Run(cause, func(t *testing.T) {
-			var state markdownui.MarkdownState
+			var state markdownui.State
 			var headings []markdownui.Heading
 			source := "# First\n\n" + strings.Repeat("Reader paragraph.\n\n", 50) + "## Last\n\n" +
 				strings.Repeat("Reader tail.\n\n", 15)
@@ -281,7 +281,7 @@ func TestMarkdownDeactivateCancelsHeadingGlideAndFind(t *testing.T) {
 }
 
 func TestOutlineOmitsReplacedHeadingAndStopsItsGlide(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var headings []markdownui.Heading
 	replaced := false
 	state.Native.Block = func(c *ui.Context, doc *parser.Document, i int) bool {

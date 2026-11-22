@@ -254,8 +254,8 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 		}
 	}, func() {
 		c.Key("fp-cancel")
-		button.Button(c, cancelLabel, button.ButtonOptions{
-			Style: button.ButtonStyle{
+		button.Button(c, cancelLabel, button.Options{
+			Style: button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: o.ReduceMotion,
@@ -263,8 +263,8 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 		}).OnClick(cancel)
 
 		c.Key("fp-submit")
-		button.LoadingButton(c, submitLabel, button.ButtonOptions{
-			Style: button.ButtonStyle{
+		button.LoadingButton(c, submitLabel, button.Options{
+			Style: button.Style{
 				Variant:      button.Primary,
 				Size:         button.Small,
 				Busy:         o.Busy,

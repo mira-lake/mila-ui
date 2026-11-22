@@ -90,10 +90,10 @@ func (s *State) progressRingSections() []documentSection {
 			Preview: func() { renderProgressRingShowcase(c, d) },
 			Settings: func() {
 				ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-					button.Button(c, galleryText(c.Locale(), "progressRingAdvance"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+					button.Button(c, galleryText(c.Locale(), "progressRingAdvance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 						d.completed = (d.completed + 1) % (d.total + 1)
 					})
-					button.Button(c, galleryText(c.Locale(), "progressRingCycleTotal"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+					button.Button(c, galleryText(c.Locale(), "progressRingCycleTotal"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 						switch d.total {
 						case 5:
 							d.total, d.completed = 8, 5
@@ -103,8 +103,8 @@ func (s *State) progressRingSections() []documentSection {
 							d.total, d.completed = 5, 3
 						}
 					})
-					checkbox.Checkbox(c, &d.inProgress, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "progressRingActive")})
-					checkbox.Checkbox(c, &d.reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "progressRingReduced")})
+					checkbox.Checkbox(c, &d.inProgress, checkbox.Options{Label: galleryText(c.Locale(), "progressRingActive")})
+					checkbox.Checkbox(c, &d.reduced, checkbox.Options{Label: galleryText(c.Locale(), "progressRingReduced")})
 				})
 			},
 		})

@@ -33,7 +33,7 @@ func TestSliderNativeInputStepsAndDisabled(t *testing.T) {
 			c.SetTheme(theme.Theme(true))
 			ui.Column(c).Width(280).Children(func() {
 				c.Key("level")
-				slider.Slider(c, &v, 0, 100, slider.SliderOptions{Label: "Level", Step: 10, Disabled: disabled, StartIcon: icons.Volume1(), EndIcon: icons.Volume2(), OnChange: func() { changes++ }})
+				slider.Slider(c, &v, 0, 100, slider.Options{Label: "Level", Step: 10, Disabled: disabled, StartIcon: icons.Volume1(), EndIcon: icons.Volume2(), OnChange: func() { changes++ }})
 			})
 		}, 320, 150)
 		if rtl {
@@ -91,9 +91,9 @@ func TestSliderDragReleaseAndRangeEndpoints(t *testing.T) {
 			c.SetTheme(theme.Theme(dark))
 			ui.Column(c).Width(260).Gap(20).Children(func() {
 				c.Key("single")
-				slider.Slider(c, &v, 0, 100, slider.SliderOptions{Label: "Single"})
+				slider.Slider(c, &v, 0, 100, slider.Options{Label: "Single"})
 				c.Key("range")
-				slider.RangeSlider(c, &low, &high, 0, 100, slider.SliderOptions{Label: "Budget", Step: 5, OnChange: func() { changes++ }})
+				slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{Label: "Budget", Step: 5, OnChange: func() { changes++ }})
 			})
 		}, 300, 200)
 		a := sliderAccess(t, tt, ui.RoleSlider, "Single")
@@ -140,7 +140,7 @@ func TestSliderInputKeepsDraftAndSharesValue(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Width(300).Children(func() {
 			c.Key("volume")
-			slider.SliderInput(c, &v, 0, 100, slider.SliderInputOptions{SliderOptions: slider.SliderOptions{Label: "Volume", Step: 1, Disabled: disabled, OnChange: func() { changes++ }}, InputLabel: "Exact volume"})
+			slider.SliderInput(c, &v, 0, 100, slider.SliderInputOptions{Options: slider.Options{Label: "Volume", Step: 1, Disabled: disabled, OnChange: func() { changes++ }}, InputLabel: "Exact volume"})
 			ui.Button(c, "Next")
 		})
 	}, 340, 200)
@@ -223,7 +223,7 @@ func TestSliderInputFractionalStops(t *testing.T) {
 	v := .5
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(260).Children(func() {
-			slider.SliderInput(c, &v, 0, 1, slider.SliderInputOptions{SliderOptions: slider.SliderOptions{Label: "Level", Step: .25}, InputLabel: "Number"})
+			slider.SliderInput(c, &v, 0, 1, slider.SliderInputOptions{Options: slider.Options{Label: "Level", Step: .25}, InputLabel: "Number"})
 		})
 	}, 300, 180)
 	if err := tt.Click("Number"); err != nil {
@@ -254,8 +254,8 @@ func TestSliderInputSliderIntentReplacesDraft(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.Key("volume")
 				slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-					SliderOptions: slider.SliderOptions{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value) }},
-					InputLabel:    "Number",
+					Options:    slider.Options{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value) }},
+					InputLabel: "Number",
 				})
 			}, 340, 180)
 			if err := tt.Click("Number"); err != nil {
@@ -285,8 +285,8 @@ func TestSliderInputNoOpSliderIntentReplacesDraft(t *testing.T) {
 	value, changes := 0.0, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-			SliderOptions: slider.SliderOptions{Label: "Level", Step: 1, OnChange: func() { changes++ }},
-			InputLabel:    "Number",
+			Options:    slider.Options{Label: "Level", Step: 1, OnChange: func() { changes++ }},
+			InputLabel: "Number",
 		})
 	}, 340, 180)
 	if err := tt.Click("Number"); err != nil {
@@ -325,8 +325,8 @@ func TestSliderInputSameValuePressDiscardsComposition(t *testing.T) {
 	var changes []float64
 	tt := ui.NewTester(func(c *ui.Context) {
 		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-			SliderOptions: slider.SliderOptions{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value) }},
-			InputLabel:    "Number",
+			Options:    slider.Options{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value) }},
+			InputLabel: "Number",
 		})
 	}, 340, 180)
 	if err := tt.Click("Number"); err != nil {
@@ -351,8 +351,8 @@ func TestSliderInputBlurRefreshesHostReadout(t *testing.T) {
 		ui.Column(c).Width(300).Children(func() {
 			ui.Text(c, fmt.Sprintf("Host value: %g", value))
 			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-				SliderOptions: slider.SliderOptions{Label: "Level", Step: 1},
-				InputLabel:    "Number",
+				Options:    slider.Options{Label: "Level", Step: 1},
+				InputLabel: "Number",
 			})
 			ui.Button(c, "Next")
 		})
@@ -377,8 +377,8 @@ func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
 		ui.Column(c).Hidden(hidden).Disabled(disabled).Children(func() {
 			c.Key("level")
 			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-				SliderOptions: slider.SliderOptions{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value) }},
-				InputLabel:    "Number",
+				Options:    slider.Options{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value) }},
+				InputLabel: "Number",
 			})
 		})
 	}, 340, 180)
@@ -453,8 +453,8 @@ func TestSliderInputWindowFocusAndRetainedUndoRedo(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Hidden(hidden).Children(func() {
 			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-				SliderOptions: slider.SliderOptions{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value) }},
-				InputLabel:    "Number",
+				Options:    slider.Options{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value) }},
+				InputLabel: "Number",
 			})
 			ui.Button(c, "Next")
 		})
@@ -503,7 +503,7 @@ func TestSliderReturnedNativeIdentityAndCurrentCallback(t *testing.T) {
 		ui.Column(c).Width(280).Children(func() {
 			c.Key("level")
 			current := revision
-			control := slider.Slider(c, &value, 0, 100, slider.SliderOptions{
+			control := slider.Slider(c, &value, 0, 100, slider.Options{
 				Label: "Level", Step: step, Disabled: disabled, OnChange: func() {
 					changes = append(changes, value)
 					callbackRevision = current
@@ -554,8 +554,8 @@ func TestSliderNumericScaleBoundaries(t *testing.T) {
 			value := config.min
 			tt := ui.NewTester(func(c *ui.Context) {
 				slider.SliderInput(c, &value, config.min, config.max, slider.SliderInputOptions{
-					SliderOptions: slider.SliderOptions{Label: "Level", Step: config.step},
-					InputLabel:    "Number",
+					Options:    slider.Options{Label: "Level", Step: config.step},
+					InputLabel: "Number",
 				})
 			}, 340, 180)
 			if err := tt.Click("Number"); err != nil {
@@ -584,7 +584,7 @@ func BenchmarkSliderInputRebuild(b *testing.B) {
 	for _, marked := range []bool{false, true} {
 		b.Run(fmt.Sprintf("marks=%t", marked), func(b *testing.B) {
 			value := 50.0
-			options := slider.SliderInputOptions{SliderOptions: slider.SliderOptions{Label: "Level", Step: 1}, InputLabel: "Number"}
+			options := slider.SliderInputOptions{Options: slider.Options{Label: "Level", Step: 1}, InputLabel: "Number"}
 			if marked {
 				options.Marks = []slider.SliderMark{{Value: 0, Label: "Low"}, {Value: 50, Label: "Mid"}, {Value: 100, Label: "High"}}
 			}
@@ -607,7 +607,7 @@ func TestSliderNarrowLayoutAndDraftIdentity(t *testing.T) {
 		c.SetTheme(theme.Theme(dark))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("quantity")
-			slider.SliderInput(c, &v, 0, 100, slider.SliderInputOptions{SliderOptions: slider.SliderOptions{
+			slider.SliderInput(c, &v, 0, 100, slider.SliderInputOptions{Options: slider.Options{
 				Label: "Level", Step: 1, StartIcon: icons.Volume1(), EndIcon: icons.Volume2(),
 			}, InputLabel: "Number"})
 		})
@@ -645,7 +645,7 @@ func TestSliderRangeDisabledAndMirrored(t *testing.T) {
 	low, high, disabled := 20.0, 80.0, false
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(240).Children(func() {
-			slider.RangeSlider(c, &low, &high, 0, 100, slider.SliderOptions{Label: "Range", Step: 10, Disabled: disabled})
+			slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{Label: "Range", Step: 10, Disabled: disabled})
 		})
 	}, 280, 120)
 	tt.SetDirection(ui.RightToLeft)
@@ -703,14 +703,14 @@ func TestSliderRejectsMisleadingScale(t *testing.T) {
 				}()
 				value, low, high := config.min, config.min, config.max
 				ui.NewTester(func(c *ui.Context) {
-					options := slider.SliderOptions{Step: config.step, Marks: config.marks}
+					options := slider.Options{Step: config.step, Marks: config.marks}
 					switch family {
 					case "single":
 						slider.Slider(c, &value, config.min, config.max, options)
 					case "range":
 						slider.RangeSlider(c, &low, &high, config.min, config.max, options)
 					case "numeric":
-						slider.SliderInput(c, &value, config.min, config.max, slider.SliderInputOptions{SliderOptions: options})
+						slider.SliderInput(c, &value, config.min, config.max, slider.SliderInputOptions{Options: options})
 					case "elastic":
 						slider.ElasticSlider(c, &value, config.min, config.max, slider.ElasticSliderOptions{Step: config.step})
 					}
@@ -725,7 +725,7 @@ func TestSliderMarksAlignWithNativeThumbInset(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			slider.Slider(c, &v, 0, 100, slider.SliderOptions{Label: "Level", Step: 10, Marks: []slider.SliderMark{{Value: 0, Label: "Low"}, {Value: 50, Label: "Mid"}, {Value: 100, Label: "High"}}})
+			slider.Slider(c, &v, 0, 100, slider.Options{Label: "Level", Step: 10, Marks: []slider.SliderMark{{Value: 0, Label: "Low"}, {Value: 50, Label: "Mid"}, {Value: 100, Label: "High"}}})
 		})
 	}, 280, 150)
 	s := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
@@ -754,7 +754,7 @@ func TestSliderStartIconTogglePreservesFocus(t *testing.T) {
 		if decorated {
 			start, end = icons.Volume1(), icons.Volume2()
 		}
-		slider.Slider(c, &v, 0, 100, slider.SliderOptions{Label: "Volume", Step: 10, StartIcon: start, EndIcon: end})
+		slider.Slider(c, &v, 0, 100, slider.Options{Label: "Volume", Step: 10, StartIcon: start, EndIcon: end})
 	}, 320, 120)
 	if err := tt.Click("Volume"); err != nil {
 		t.Fatal(err)
@@ -790,7 +790,7 @@ func testSliderDragCanceled(t *testing.T, cause string) {
 			changes := 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Hidden(hidden).Disabled(disabled).Children(func() {
-					o := slider.SliderOptions{Label: "Level", OnChange: func() { changes++ }}
+					o := slider.Options{Label: "Level", OnChange: func() { changes++ }}
 					switch control {
 					case "linear":
 						slider.Slider(c, value, 0, 100, o)
@@ -850,8 +850,8 @@ func TestWaveSliderInputReplacementAtSameValueDiscardsDraft(t *testing.T) {
 	changes := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		slider.SliderInput(c, current, 0, 100, slider.SliderInputOptions{
-			SliderOptions: slider.SliderOptions{Label: "Level", OnChange: func() { changes++ }},
-			InputLabel:    "Exact level",
+			Options:    slider.Options{Label: "Level", OnChange: func() { changes++ }},
+			InputLabel: "Exact level",
 		})
 	}, 340, 120)
 	editor := sliderAccess(t, tt, ui.RoleTextField, "Exact level")
@@ -871,8 +871,8 @@ func TestWaveSliderInputIMECommitKeepsDraft(t *testing.T) {
 	changes := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-			SliderOptions: slider.SliderOptions{OnChange: func() { changes++ }},
-			InputLabel:    "Exact level",
+			Options:    slider.Options{OnChange: func() { changes++ }},
+			InputLabel: "Exact level",
 		})
 	}, 340, 120)
 	if err := tt.Click("Exact level"); err != nil {
@@ -902,7 +902,7 @@ func TestWaveRangeClampsBothEndpointsBeforeReturning(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			low, high := tc.low, tc.high
 			ui.NewTester(func(c *ui.Context) {
-				slider.RangeSlider(c, &low, &high, 0, 100, slider.SliderOptions{Step: 5})
+				slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{Step: 5})
 				if low != tc.endpoint || high != tc.endpoint {
 					t.Fatalf("native construction returned out-of-range endpoints %g, %g; want %g, %g", low, high, tc.endpoint, tc.endpoint)
 				}
@@ -916,7 +916,7 @@ func TestWaveSliderControlSwitchCancelsDrag(t *testing.T) {
 	useRange := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.Key("level")
-		o := slider.SliderOptions{Label: "Level"}
+		o := slider.Options{Label: "Level"}
 		if useRange {
 			slider.RangeSlider(c, &low, &high, 0, 100, o)
 		} else {

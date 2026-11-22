@@ -21,7 +21,7 @@ func TestDisabledInputUsesTokenInkAndRetainsItsValue(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)
 					ui.Column(c).Fill().Padding(20).Children(func() {
-						input.Input(c, &value, input.InputOptions{Label: "Draft", Disabled: disabled})
+						input.Input(c, &value, input.Options{Label: "Draft", Disabled: disabled})
 					})
 				}, 320, 100)
 				info, _ := tt.Access("Draft")
@@ -73,7 +73,7 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(a.Theme)
 						ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-							input.Input(c, &value, input.InputOptions{Label: "Draft", Appearance: face, Invalid: invalid})
+							input.Input(c, &value, input.Options{Label: "Draft", Appearance: face, Invalid: invalid})
 						})
 					}, 320, 100)
 					info, _ := tt.Access("Draft")
@@ -128,7 +128,7 @@ func TestReadonlyInputKeepsSelectionAndFocus(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			input.Input(c, &value, input.InputOptions{Label: "Draft", ReadOnly: readOnly, Invalid: true})
+			input.Input(c, &value, input.Options{Label: "Draft", ReadOnly: readOnly, Invalid: true})
 		})
 	}, 320, 100)
 	if err := tt.Click("Draft"); err != nil {

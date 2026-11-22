@@ -12,17 +12,17 @@ import (
 func TestFileTreeCursorFollowsLargeSnapshotReorder(t *testing.T) {
 	for _, multiple := range []bool{false, true} {
 		t.Run(fmt.Sprintf("multiple=%t", multiple), func(t *testing.T) {
-			s := filetree.FileTreeState{Ref: fileTestRef()}
+			s := filetree.State{Ref: fileTestRef()}
 			for i := range 1200 {
 				s.Nodes = append(s.Nodes, &filetree.FileNode{
 					ID: fmt.Sprint(i), Name: fmt.Sprintf("file-%04d.go", i), Path: fmt.Sprintf("/file-%04d.go", i),
 				})
 			}
-			var activated []filetree.FileTreeItem
+			var activated []filetree.Item
 			tt := ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.FileTreeOptions{
+				filetree.FileTree(c, &s, filetree.Options{
 					Multiple: multiple,
-					Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item) },
+					Activate: func(item filetree.Item, _ bool) { activated = append(activated, item) },
 				})
 			}, 500, 400)
 			if err := tt.Click("file-0000.go"); err != nil {
@@ -35,10 +35,10 @@ func TestFileTreeCursorFollowsLargeSnapshotReorder(t *testing.T) {
 			tt.Frame()
 			activated = nil
 			tt.Key(0, ui.KeyEnter)
-			if !slices.Equal(activated, []filetree.FileTreeItem{original}) {
+			if !slices.Equal(activated, []filetree.Item{original}) {
 				t.Fatalf("reordered cursor lost its original activation: %v", activated)
 			}
-			if got := s.Selection(); !slices.Equal(got, []filetree.FileTreeItem{original}) {
+			if got := s.Selection(); !slices.Equal(got, []filetree.Item{original}) {
 				t.Fatalf("reordered selection changed identity: %v", got)
 			}
 		})
@@ -50,11 +50,11 @@ func TestFileTreeRemovedCursorDoesNotActivateNeighbor(t *testing.T) {
 		for _, replacement := range []string{"removed", "other-source", "ambiguous-paths"} {
 			t.Run(fmt.Sprintf("multiple=%t/%s", multiple, replacement), func(t *testing.T) {
 				s := outlineTestTree()
-				var activated []filetree.FileTreeItem
+				var activated []filetree.Item
 				tt := ui.NewTester(func(c *ui.Context) {
-					filetree.FileTree(c, &s, filetree.FileTreeOptions{
+					filetree.FileTree(c, &s, filetree.Options{
 						Multiple: multiple,
-						Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item) },
+						Activate: func(item filetree.Item, _ bool) { activated = append(activated, item) },
 					})
 				}, 500, 400)
 				if err := tt.Click("one.go"); err != nil {
@@ -94,7 +94,7 @@ func TestFileTreeRemovedCursorKeepsOtherChoicesAndPendingDraft(t *testing.T) {
 	s := outlineTestTree()
 	var requests []filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+		filetree.FileTree(c, &s, filetree.Options{
 			Multiple: true,
 			Action:   func(request filetree.FileTreeActionRequest) { requests = append(requests, request) },
 		})
@@ -121,7 +121,7 @@ func TestFileTreeRemovedCursorKeepsOtherChoicesAndPendingDraft(t *testing.T) {
 	if len(requests) != 1 || !tt.HasText("名称") || !tt.HasText("此对象已不可用") {
 		t.Fatal("cursor removal discarded or resubmitted an unknown pending operation")
 	}
-	if got := s.Selection(); !slices.Equal(got, []filetree.FileTreeItem{remaining}) {
+	if got := s.Selection(); !slices.Equal(got, []filetree.Item{remaining}) {
 		t.Fatalf("cursor removal discarded unrelated choices: %v", got)
 	}
 	if !s.ResolveAction(requests[0], "not renamed") {
@@ -138,14 +138,14 @@ func TestFileTreeRemovedCursorKeepsOtherChoicesAndPendingDraft(t *testing.T) {
 }
 
 func TestFileTreeFilterDoesNotRetargetUnchosenCursor(t *testing.T) {
-	s := filetree.FileTreeState{Nodes: []*filetree.FileNode{
+	s := filetree.State{Nodes: []*filetree.FileNode{
 		{ID: "a", Name: "a.go", Path: "/a.go"}, {ID: "b", Name: "b.go", Path: "/b.go"},
 	}}
-	var activated []filetree.FileTreeItem
+	var activated []filetree.Item
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+		filetree.FileTree(c, &s, filetree.Options{
 			Multiple: true,
-			Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item) },
+			Activate: func(item filetree.Item, _ bool) { activated = append(activated, item) },
 		})
 	}, 500, 400)
 	if err := tt.Click("a.go"); err != nil {
@@ -167,13 +167,13 @@ func TestFileTreeFilterDoesNotRetargetUnchosenCursor(t *testing.T) {
 }
 
 func TestFileTreeSourceSwitchClearsRetainedCursor(t *testing.T) {
-	s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
+	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
 		{ID: "same", Name: "old.go", Path: "/old.go"},
 	}}
-	var activated []filetree.FileTreeItem
+	var activated []filetree.Item
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
-			Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item) },
+		filetree.FileTree(c, &s, filetree.Options{
+			Activate: func(item filetree.Item, _ bool) { activated = append(activated, item) },
 		})
 	}, 400, 300)
 	if err := tt.Click("old.go"); err != nil {

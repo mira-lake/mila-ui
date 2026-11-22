@@ -62,7 +62,7 @@ var (
 	expandedCardEase = ui.CubicBezier(0.22, 1, 0.36, 1)
 )
 
-func notificationScroll(c *ui.Context, s *NotificationState, margin NotificationInsets) (ui.Element, bool) {
+func notificationScroll(c *ui.Context, s *State, margin NotificationInsets) (ui.Element, bool) {
 	w, h := c.Size()
 	width := min(384+2*scrollShadowPadding, max(0, w-2*viewportOuterGutter-margin.Left-margin.Right))
 	c.Key("stack-scroll")
@@ -71,7 +71,7 @@ func notificationScroll(c *ui.Context, s *NotificationState, margin Notification
 		MaxHeight(max(0, h-2*viewportOuterGutter-margin.Top-margin.Bottom)).
 		MinHeight(0)
 	// The native fallback toast viewport can outlive this custom scroll.
-	mount.Bind(c, scroll, "notification-focus", s, func(s *NotificationState) {
+	mount.Bind(c, scroll, "notification-focus", s, func(s *State) {
 		s.keyboardFocusedID = ""
 		s.focusNext = ""
 	})
@@ -86,7 +86,7 @@ func notificationToastActive(toast ui.Toast) bool {
 // NotificationViewportWithOptions styles the window's one native toast viewport
 // with the selected stack presentation, placement and optional appearance.
 // Call once in the window's root view, outside conditional pages.
-func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o NotificationViewportOptions) ui.Element {
+func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationViewportOptions) ui.Element {
 	margin := NotificationInsets{Top: max(0, o.Margin.Top), Right: max(0, o.Margin.Right), Bottom: max(0, o.Margin.Bottom), Left: max(0, o.Margin.Left)}
 	bottom := o.Placement == NotificationBottomEnd
 	if o.Stack != NotificationStackCollapsible {
@@ -168,7 +168,7 @@ func notificationTokens(c *ui.Context, appearance *theme.Appearance) theme.Token
 	return tok
 }
 
-func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom bool, margin NotificationInsets, appearance *theme.Appearance) ui.Element {
+func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margin NotificationInsets, appearance *theme.Appearance) ui.Element {
 	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		justify := ui.Start
 		if bottom {

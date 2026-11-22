@@ -13,7 +13,7 @@ import (
 func TestDiffViewerStatisticsFollowBufferIdentityAndVersion(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("base"), New: editor.NewBuffer("first\nsecond")}
 	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, CopyNew: true})
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, CopyNew: true})
 	}, 620, 440)
 	assertCounts := func(added, deleted int) {
 		t.Helper()
@@ -89,7 +89,7 @@ func TestDiffViewerIndependentToolOverlays(t *testing.T) {
 			}
 			for _, i := range order {
 				ui.Column(c.Key(i)).FillWidth().Hidden(i == 0 && hidden).Children(func() {
-					diffviewer.DiffViewer(c, &states[i], diffviewer.DiffViewerOptions{Title: fmt.Sprint(i), Controls: true, Height: 140})
+					diffviewer.DiffViewer(c, &states[i], diffviewer.Options{Title: fmt.Sprint(i), Controls: true, Height: 140})
 				})
 			}
 		})
@@ -145,7 +145,7 @@ func TestDiffViewerDefaultHunkActionsMutateOnlyIntendedBuffer(t *testing.T) {
 				oldText, newText := "a\nold\nz", "a\nnew\nextra\nz"
 				d := editor.DiffState{Old: editor.NewBuffer(oldText), New: editor.NewBuffer(newText), Layout: layout, HunkActions: true}
 				tt := ui.NewTester(func(c *ui.Context) {
-					diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true})
+					diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true})
 				}, 700, 480)
 				old, new := d.Old, d.New
 				wantHunk := editor.DiffHunk{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 3}
@@ -190,7 +190,7 @@ func TestDiffViewerCustomRenderersSurviveToolbarRebuilds(t *testing.T) {
 	}
 	controls := true
 	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: controls})
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: controls})
 	}, 700, 480)
 	for range 2 {
 		d.GoToHunk(0)
@@ -227,7 +227,7 @@ func TestDiffViewerReplacementResetsScrollAndLineSelection(t *testing.T) {
 		d := editor.DiffState{Old: editor.NewBuffer(source), New: editor.NewBuffer(source + "first"),
 			Layout: layout, ExpandUnchanged: true, LineSelection: true}
 		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Height: 180, Controls: true})
+			diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: 180, Controls: true})
 		}, 500, 320)
 		d.SetScrollY(800)
 		d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffOld, Start: 41, End: 42}, true)

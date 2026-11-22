@@ -24,7 +24,7 @@ type drawerFamily struct{ Forms, Modules, Previews [2]drawerDemo }
 
 func renderDrawer(c *ui.Context, index int, d *drawerDemo) {
 	text := func(key string) string { return galleryText(c.Locale(), "drawer"+key) }
-	button.StyleButton(c, ui.Button(c, text("Open")), button.ButtonStyle{}).OnClick(func() { d.Open = true })
+	button.StyleButton(c, ui.Button(c, text("Open")), button.Style{}).OnClick(func() { d.Open = true })
 	if d.Saved {
 		ui.Text(c, text("Saved")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted)
 	}
@@ -32,7 +32,7 @@ func renderDrawer(c *ui.Context, index int, d *drawerDemo) {
 	surface.Drawer(c, &d.Open, surface.DrawerOptions{Title: text("Title"), Description: text("Description"), Side: surface.DrawerSide(index)}, func() {
 		c.Key("workspace-name")
 		input.SettingRow(c, input.FieldOptions{Label: text("Field"), Stacked: true}, func() ui.Element {
-			return input.Input(c, &d.Draft, input.InputOptions{Label: text("Field")}).AutoFocus()
+			return input.Input(c, &d.Draft, input.Options{Label: text("Field")}).AutoFocus()
 		})
 		for i := range 14 {
 			c.Key(i)
@@ -42,7 +42,7 @@ func renderDrawer(c *ui.Context, index int, d *drawerDemo) {
 			})
 		}
 	}, func() {
-		button.StyleButton(c, ui.Button(c, text("Save")), button.ButtonStyle{Variant: button.Primary}).OnClick(func() { d.Saved = true; d.Open = false })
+		button.StyleButton(c, ui.Button(c, text("Save")), button.Style{Variant: button.Primary}).OnClick(func() { d.Saved = true; d.Open = false })
 	}, &d.Scroll)
 }
 func (s *State) drawerSections(index int) []documentSection {
@@ -89,14 +89,14 @@ type model struct {
 }
 
 func (m *model) View(c *ui.Context) {
- button.StyleButton(c, ui.Button(c, "Open panel"), button.ButtonStyle{}).OnClick(func() { m.Open = true })
+ button.StyleButton(c, ui.Button(c, "Open panel"), button.Style{}).OnClick(func() { m.Open = true })
  if m.Saved { ui.Text(c, "Preferences saved").Role(ui.RoleStatus) }
  c.Key("preferences")
  surface.Drawer(c, &m.Open, surface.DrawerOptions{
   Title: "Reading preferences", Description: "Prepare a comfortable workspace for your next reading session.", Side: surface.%s,
  }, func() {
   input.SettingRow(c, input.FieldOptions{Label: "Workspace name", Stacked: true}, func() ui.Element {
-   return input.Input(c, &m.Draft, input.InputOptions{Label: "Workspace name"}).AutoFocus()
+   return input.Input(c, &m.Draft, input.Options{Label: "Workspace name"}).AutoFocus()
   })
   for i := range 14 {
    c.Key(i)
@@ -106,7 +106,7 @@ func (m *model) View(c *ui.Context) {
    })
   }
  }, func() {
-  button.StyleButton(c, ui.Button(c, "Save preferences"), button.ButtonStyle{Variant: button.Primary}).OnClick(func() { m.Saved = true; m.Open = false })
+  button.StyleButton(c, ui.Button(c, "Save preferences"), button.Style{Variant: button.Primary}).OnClick(func() { m.Saved = true; m.Open = false })
  }, &m.Scroll)
 }
 `, side)

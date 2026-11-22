@@ -23,7 +23,7 @@ type FileNode struct {
 	// These are host facts, not inferred filesystem or Git results.
 	Ignored, Modified, ContainsChanges bool
 	LinkTarget                         string
-	// Request records a read attempt started by FileTreeState.Begin.
+	// Request records a read attempt started by State.Begin.
 	Request uint64
 }
 
@@ -32,7 +32,7 @@ type FileTreeRead struct {
 	Ref     FileRef
 	Node    string
 	Request uint64
-	Item    FileTreeItem
+	Item    Item
 }
 
 // FileSubscription describes the original source and expanded directories a host
@@ -44,10 +44,10 @@ type FileSubscription struct {
 	Active      bool
 }
 
-// FileTreeState retains one window's source, snapshot, selection and name draft.
+// State retains one window's source, snapshot, selection and name draft.
 // Mutate it on the owning UI thread; use Replace, Apply or Invalidate to publish
 // snapshot changes before rendering FileTree again.
-type FileTreeState struct {
+type State struct {
 	Ref                  FileRef
 	CWD, Query, Selected string
 	Nodes                []*FileNode
@@ -62,14 +62,14 @@ var fileTreeAttempts atomic.Uint64
 // Begin starts a directory read attempt and freezes its source, ID and path.
 // Call on the owning UI thread; Apply rejects canceled or superseded attempts.
 // A nil, detached or non-directory node returns a zero attempt.
-func (s *FileTreeState) Begin(n *FileNode) FileTreeRead {
+func (s *State) Begin(n *FileNode) FileTreeRead {
 	if n == nil || !n.Directory || findFileNode(s.Nodes, func(node *FileNode) bool { return node == n }) == nil {
 		return FileTreeRead{}
 	}
 	return s.beginRead(n)
 }
 
-func (s *FileTreeState) beginRead(n *FileNode) FileTreeRead {
+func (s *State) beginRead(n *FileNode) FileTreeRead {
 	if s.reads == nil {
 		s.reads = make(map[uint64]FileTreeRead)
 	}
@@ -95,7 +95,7 @@ func findFileNode(nodes []*FileNode, match func(*FileNode) bool) *FileNode {
 
 // Apply accepts only the original source, node, literal path and read attempt.
 // A failed refresh retains its loaded children. Call on the owning UI thread.
-func (s *FileTreeState) Apply(t FileTreeRead, children []*FileNode, detail string) bool {
+func (s *State) Apply(t FileTreeRead, children []*FileNode, detail string) bool {
 	if original, ok := s.reads[t.Request]; !ok || original != t || t.Ref != s.Ref {
 		return false
 	}
@@ -117,7 +117,7 @@ func (s *FileTreeState) Apply(t FileTreeRead, children []*FileNode, detail strin
 
 // Subscription is invoked by host visibility/connection/expansion actions, never
 // by rendering. False cancels reads only; execution and file drafts are untouched.
-func (s *FileTreeState) Subscription(visible, connected, paused bool, current string) FileSubscription {
+func (s *State) Subscription(visible, connected, paused bool, current string) FileSubscription {
 	q := FileSubscription{Ref: s.Ref, Active: visible && connected && !paused}
 	if !q.Active {
 		s.CancelReads()
@@ -147,7 +147,7 @@ func RetainFileNodes(old, next []*FileNode) {
 }
 
 func retainFileNodes(old, next []*FileNode, source FileRef) {
-	previous := make(map[FileTreeItem]*FileNode, len(old))
+	previous := make(map[Item]*FileNode, len(old))
 	for _, n := range old {
 		key := fileNodeItem(n, source)
 		if _, exists := previous[key]; !exists {
@@ -175,7 +175,7 @@ func retainFileNodes(old, next []*FileNode, source FileRef) {
 	}
 }
 
-func (s *FileTreeState) reconcileReads() {
+func (s *State) reconcileReads() {
 	if len(s.reads) == 0 {
 		return
 	}
@@ -198,7 +198,7 @@ func (s *FileTreeState) reconcileReads() {
 }
 
 // CancelReads rejects pending directory results but preserves loaded rows/expansion.
-func (s *FileTreeState) CancelReads() {
+func (s *State) CancelReads() {
 	var visit func([]*FileNode)
 	visit = func(ns []*FileNode) {
 		for _, n := range ns {

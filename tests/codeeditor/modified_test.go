@@ -23,7 +23,7 @@ func TestCodeEditorModifiedOverrideControlsStatus(t *testing.T) {
 	state := editor.State{Buffer: modifiedOverrideBuffer(true)}
 	var override *bool
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Modified: override})
+		codeeditor.CodeEditor(c, &state, codeeditor.Options{Modified: override})
 	}, 480, 420)
 	if !tt.HasText("已修改") || tt.HasText("未修改") {
 		t.Fatal("native modified state was not preserved without an override")
@@ -62,7 +62,7 @@ func TestCodeEditorModifiedOverrideSkipsEditedBufferComparison(t *testing.T) {
 				t.Fatal("fixture is not natively modified")
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 260, Modified: tc.modified, HideStatus: tc.hideStatus})
+				codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true, Height: 260, Modified: tc.modified, HideStatus: tc.hideStatus})
 			}, 620, 400)
 			tt.Frame()
 			const frames = 16
@@ -90,7 +90,7 @@ func BenchmarkCodeEditorModifiedOverride(b *testing.B) {
 			state := editor.State{Buffer: modifiedOverrideBuffer(edited)}
 			authoritative := false
 			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 260, Modified: &authoritative})
+				codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true, Height: 260, Modified: &authoritative})
 			}, 620, 400)
 			tt.Frame()
 			b.ReportAllocs()
@@ -113,7 +113,7 @@ func BenchmarkCodeEditorNativeModified(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			state := editor.State{Buffer: modifiedOverrideBuffer(true)}
 			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 260, HideStatus: tc.hideStatus})
+				codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true, Height: 260, HideStatus: tc.hideStatus})
 			}, 620, 400)
 			tt.Frame()
 			b.ReportAllocs()

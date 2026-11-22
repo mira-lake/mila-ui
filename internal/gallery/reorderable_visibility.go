@@ -90,7 +90,7 @@ func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 		Icon:   spec.icon(),
 	}
 	item.Trailing = func(c *ui.Context) {
-		tag.Tag(c, reorderListCopy(language, "VisibilityMode"), tag.TagOptions{
+		tag.Tag(c, reorderListCopy(language, "VisibilityMode"), tag.Options{
 			Tone:    tag.TagNeutral,
 			Variant: tag.TagSubtle,
 		})
@@ -233,7 +233,7 @@ func visibilityReorderSource(d *reorderListDemo, language string) string {
 	b.WriteString("            item := &m.Groups[gi].Items[ii]\n")
 	b.WriteString("            model := m.Model(item.ID)\n")
 	b.WriteString("            item.Trailing = func(c *ui.Context) {\n")
-	b.WriteString("                tag.Tag(c, model.Mode, tag.TagOptions{Tone: tag.TagNeutral, Variant: tag.TagSubtle})\n")
+	b.WriteString("                tag.Tag(c, model.Mode, tag.Options{Tone: tag.TagNeutral, Variant: tag.TagSubtle})\n")
 	b.WriteString("            }\n")
 	b.WriteString("            item.Actions = func(c *ui.Context) {\n")
 	b.WriteString("                c.Key(\"visible\")\n")

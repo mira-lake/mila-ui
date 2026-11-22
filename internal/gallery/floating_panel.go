@@ -340,7 +340,7 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 				ui.Box(c).Size(6, 6).Shrink(0).Radius(3).Background(dotColor).AccessHidden(true)
 				ui.Text(c, item.Title).Grow(1).MinWidth(0).FontSize(theme.FontBody).SingleLine()
 				c.Key("rename-btn")
-				button.IconButton(c, floatingPanelCopy(locale, "RenameAction")+": "+item.Title, icons.Pencil(), button.ButtonStyle{
+				button.IconButton(c, floatingPanelCopy(locale, "RenameAction")+": "+item.Title, icons.Pencil(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: d.ReduceMotion,
@@ -384,8 +384,8 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 			prefix := d.ProjectPrefix
 			hasPrefix := strings.HasPrefix(d.RenameState.Draft(), prefix)
 			c.Key("helper-prefix")
-			button.Button(c, floatingPanelCopy(locale, "InsertPrefix")+" "+prefix, button.ButtonOptions{
-				Style: button.ButtonStyle{
+			button.Button(c, floatingPanelCopy(locale, "InsertPrefix")+" "+prefix, button.Options{
+				Style: button.Style{
 					Variant:      button.Neutral,
 					Size:         button.Small,
 					Disabled:     d.AIBusy || hasPrefix,
@@ -400,8 +400,8 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 			})
 
 			c.Key("helper-ai")
-			button.LoadingButton(c, floatingPanelCopy(locale, "AIRename"), button.ButtonOptions{
-				Style: button.ButtonStyle{
+			button.LoadingButton(c, floatingPanelCopy(locale, "AIRename"), button.Options{
+				Style: button.Style{
 					Variant:      button.Neutral,
 					Size:         button.Small,
 					Busy:         d.AIBusy,
@@ -420,8 +420,8 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 
 			if d.RenameState.Draft() != src.Value && !d.AIBusy {
 				c.Key("helper-reset")
-				button.Button(c, floatingPanelCopy(locale, "ResetOriginal"), button.ButtonOptions{
-					Style: button.ButtonStyle{
+				button.Button(c, floatingPanelCopy(locale, "ResetOriginal"), button.Options{
+					Style: button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Small,
 						ReduceMotion: d.ReduceMotion,
@@ -458,7 +458,7 @@ func renderFloatingNote(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			c.Key("note-trigger")
 			floatingpanel.Trigger(c, &d.NoteState, floatingPanelCopy(locale, "AddNote"), floatingpanel.TriggerOptions{
-				Style: button.ButtonStyle{
+				Style: button.Style{
 					Variant:      button.Neutral,
 					Size:         button.Medium,
 					ReduceMotion: d.ReduceMotion,
@@ -506,8 +506,8 @@ func renderFloatingNote(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 		ConfirmUnchanged: true,
 		Actions: func() {
 			c.Key("note-checklist")
-			button.Button(c, floatingPanelCopy(locale, "InsertChecklist"), button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.ReduceMotion},
+			button.Button(c, floatingPanelCopy(locale, "InsertChecklist"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.ReduceMotion},
 				Icon:  icons.Must("list-todo"),
 			}).OnClick(func() {
 				cur := d.NoteState.Draft()
@@ -565,7 +565,7 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 			})
 			c.Key("form-trigger")
 			floatingpanel.Trigger(c, &d.FormState, floatingPanelCopy(locale, "EditProject"), floatingpanel.TriggerOptions{
-				Style: button.ButtonStyle{
+				Style: button.Style{
 					Variant:      button.Neutral,
 					Size:         button.Small,
 					ReduceMotion: d.ReduceMotion,
@@ -608,13 +608,13 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 		renderCompactField(c, "field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), &d.DraftSummary, "", true, nil, applyForm)
 	}, func() {
 		c.Key("form-cancel")
-		button.Button(c, floatingPanelCopy(locale, "CancelButton"), button.ButtonOptions{
-			Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.ReduceMotion},
+		button.Button(c, floatingPanelCopy(locale, "CancelButton"), button.Options{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.ReduceMotion},
 		}).OnClick(func() { d.FormState.Close() })
 
 		c.Key("form-apply")
-		button.Button(c, floatingPanelCopy(locale, "ApplyButton"), button.ButtonOptions{
-			Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small, ReduceMotion: d.ReduceMotion},
+		button.Button(c, floatingPanelCopy(locale, "ApplyButton"), button.Options{
+			Style: button.Style{Variant: button.Primary, Size: button.Small, ReduceMotion: d.ReduceMotion},
 		}).OnClick(applyForm)
 	})
 }
@@ -682,7 +682,7 @@ func floatingPanelSettings(c *ui.Context, d *floatingPanelDemo) {
 				{ID: "auto", Label: floatingPanelCopy(locale, "PlacementAuto")},
 				{ID: "right", Label: floatingPanelCopy(locale, "PlacementRight")},
 				{ID: "above", Label: floatingPanelCopy(locale, "PlacementAbove")},
-			}, segmented.SegmentedOptions{Label: floatingPanelCopy(locale, "PlacementLabel"), Size: button.Small})
+			}, segmented.Options{Label: floatingPanelCopy(locale, "PlacementLabel"), Size: button.Small})
 		})
 		ui.Column(c).Gap(5).MinWidth(0).Children(func() {
 			ui.Text(c, floatingPanelCopy(locale, "BackdropLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -690,9 +690,9 @@ func floatingPanelSettings(c *ui.Context, d *floatingPanelDemo) {
 				{ID: "scrim", Label: floatingPanelCopy(locale, "BackdropScrim")},
 				{ID: "none", Label: floatingPanelCopy(locale, "BackdropNone")},
 				{ID: "blur", Label: floatingPanelCopy(locale, "BackdropBlur")},
-			}, segmented.SegmentedOptions{Label: floatingPanelCopy(locale, "BackdropLabel"), Size: button.Small})
+			}, segmented.Options{Label: floatingPanelCopy(locale, "BackdropLabel"), Size: button.Small})
 		})
-		checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: floatingPanelCopy(locale, "ReduceMotion")})
+		checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: floatingPanelCopy(locale, "ReduceMotion")})
 	})
 }
 

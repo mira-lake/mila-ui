@@ -10,14 +10,14 @@ import (
 )
 
 func barMenus(check *bool) []menubar.MenuBarMenu {
-	leaf := []menu.MenuGroup{{ID: "notes", Items: []menu.MenuEntry{{ID: "notes", Label: "Notes"}}}}
-	recent := []menu.MenuGroup{{ID: "projects", Items: []menu.MenuEntry{{ID: "project", Label: "Project", Children: leaf}}}}
+	leaf := []menu.MenuGroup{{ID: "notes", Items: []menu.Entry{{ID: "notes", Label: "Notes"}}}}
+	recent := []menu.MenuGroup{{ID: "projects", Items: []menu.Entry{{ID: "project", Label: "Project", Children: leaf}}}}
 	return []menubar.MenuBarMenu{
-		{ID: "file", Label: "File", Groups: []menu.MenuGroup{{ID: "documents", Items: []menu.MenuEntry{
+		{ID: "file", Label: "File", Groups: []menu.MenuGroup{{ID: "documents", Items: []menu.Entry{
 			{ID: "new", Label: "New file"}, {ID: "recent", Label: "Recent", Children: recent},
 		}}}},
 		{ID: "blocked", Label: "Blocked", Disabled: true},
-		{ID: "edit", Label: "Edit", Groups: []menu.MenuGroup{{ID: "edit", Items: []menu.MenuEntry{
+		{ID: "edit", Label: "Edit", Groups: []menu.MenuGroup{{ID: "edit", Items: []menu.Entry{
 			{ID: "copy", Label: "Copy"}, {ID: "check", Label: "Show toolbar", Checked: check, KeepOpen: true},
 		}}}},
 	}
@@ -32,7 +32,7 @@ func TestMenuBarSwitchFocusAndNativeSubmenus(t *testing.T) {
 		builds++
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{Label: "Application", Disabled: disabled, OnAction: func(id string) { action = id }})
+			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", Disabled: disabled, OnAction: func(id string) { action = id }})
 			ui.Box(c).Height(260)
 			ui.Button(c, "Outside")
 		})
@@ -115,7 +115,7 @@ func TestMenuBarHoverKeyboardTakeoverAndRemovedMenus(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{Label: "Application", OnAction: func(string) {}})
+			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
 			ui.Box(c).Height(200)
 			ui.Button(c, "Outside")
 		})
@@ -171,7 +171,7 @@ func TestMenuBarNarrowRTLAndTabExit(t *testing.T) {
 		menus := barMenus(&checked)
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Column(c).Fill().Padding(12).Children(func() {
-				menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{Label: "Application", OnAction: func(string) {}})
+				menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
 				ui.Button(c, "After")
 			})
 		}, 180, 360)
@@ -218,7 +218,7 @@ func TestMenuBarNoHoverDynamicIdentityAndOpenIdle(t *testing.T) {
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		builds++
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{Label: "Application", OnAction: func(string) {}})
+			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
 		})
 	}, 500, 400, ui.TesterOptions{Preferences: ui.Preferences{NoHover: true, NoAnyHover: true}})
 	menuClick(t, tt, "File")
@@ -262,7 +262,7 @@ func TestMenuBarStationaryPointerDoesNotSwitchAfterReorder(t *testing.T) {
 	menus := barMenus(&checked)
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{
+			menubar.MenuBar(c, &open, menus, menubar.Options{
 				Label: "Application", OnAction: func(id string) { action = id },
 			})
 		})
@@ -301,7 +301,7 @@ func TestMenuBarKeyboardSwitchRevealsTriggerWithoutHoverTakeover(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ltr", true: "rtl"}[rtl], func(t *testing.T) {
 			open := ""
-			groups := []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{{ID: "run", Label: "Run"}}}}
+			groups := []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{{ID: "run", Label: "Run"}}}}
 			menus := []menubar.MenuBarMenu{
 				{ID: "file", Label: "File", Groups: groups},
 				{ID: "edit", Label: "Edit", Groups: groups},
@@ -310,7 +310,7 @@ func TestMenuBarKeyboardSwitchRevealsTriggerWithoutHoverTakeover(t *testing.T) {
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Padding(12).Children(func() {
-					menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{Label: "Application", OnAction: func(string) {}})
+					menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
 				})
 			}, 160, 320)
 			back := ui.KeyLeft
@@ -345,7 +345,7 @@ func TestMenuBarUsesCurrentCheckedValueAndAction(t *testing.T) {
 	onAction := func(string) { oldCalls++ }
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{Label: "Application", OnAction: onAction})
+			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: onAction})
 		})
 	}, 500, 400)
 	menuClick(t, tt, "Edit")
@@ -377,7 +377,7 @@ func TestMenuBarHostSwitchReturnsFocusToCurrentTrigger(t *testing.T) {
 	var actions []string
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{
+			menubar.MenuBar(c, &open, menus, menubar.Options{
 				Label: "Application", OnAction: func(id string) { actions = append(actions, id) },
 			})
 		})
@@ -404,7 +404,7 @@ func TestMenuBarRootArrowsKeepFocusWithOnlyOneEnabledMenu(t *testing.T) {
 	menus := barMenus(&checked)[:2] // File and a disabled peer.
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{
+			menubar.MenuBar(c, &open, menus, menubar.Options{
 				Label: "Application", OnAction: func(id string) { action = id },
 			})
 		})
@@ -431,7 +431,7 @@ func TestMenuBarRootAndNestedPanelsStayInWindow(t *testing.T) {
 			ui.Column(c).Fill().Justify(ui.End).Padding(12).Children(func() {
 				menus := barMenus(&checked)
 				menus = append([]menubar.MenuBarMenu{{ID: "before", Label: "Before", Groups: menus[2].Groups}}, menus...)
-				menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{Label: "Application", OnAction: func(id string) { action = id }})
+				menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(id string) { action = id }})
 			})
 		}, width, 400)
 		menuClick(t, tt, "File")
@@ -473,7 +473,7 @@ func TestMenuBarPaintsOnlyActiveTriggerAfterKeyboardSwitch(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(style)
 			ui.Column(c).Fill().Padding(20).Background(style.Background).Children(func() {
-				menubar.MenuBar(c, &open, barMenus(nil), menubar.MenuBarOptions{OnAction: func(string) {}})
+				menubar.MenuBar(c, &open, barMenus(nil), menubar.Options{OnAction: func(string) {}})
 			})
 		}, 390, 320)
 		file := menuAccess(t, tt, ui.RoleMenuItem, "File").Bounds
@@ -524,7 +524,7 @@ func TestMenuBarRetiresOpeningWithItsMount(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Padding(20).Hidden(hidden).Children(func() {
 					if mounted {
-						menubar.MenuBar(c, owner, barMenus(&checked), menubar.MenuBarOptions{Label: "Application", OnAction: func(string) {}})
+						menubar.MenuBar(c, owner, barMenus(&checked), menubar.Options{Label: "Application", OnAction: func(string) {}})
 					}
 				})
 			}, 500, 320)

@@ -306,7 +306,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 
 	})
 	t.Run("stepper", func(t *testing.T) {
-		var model stepper.StepperState
+		var model stepper.State
 		tt := ui.NewTester(func(c *ui.Context) {
 ` + stepperCode(0, &stepDemo, "zh-Hans") + `
 		}, 720, 240)

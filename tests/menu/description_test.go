@@ -17,11 +17,11 @@ func TestInlineDescriptionKeepsCompactGeometryAndAccessibleCopy(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Padding(12).Children(func() {
-					menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "tools", Items: []menu.MenuEntry{
+					menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "tools", Items: []menu.Entry{
 						{ID: "files", Label: "Files"},
 						{ID: "goal", Label: "Goal", Description: "Set a goal", InlineDescription: true, Disabled: true},
 						{ID: "plan", Label: "Plan mode", Description: description, InlineDescription: true},
-					}}}, menu.MenuOptions{Label: "Add", Width: 360, OnAction: func(id string) { last = id }})
+					}}}, menu.Options{Label: "Add", Width: 360, OnAction: func(id string) { last = id }})
 				})
 			}, width, 400)
 			menuClick(t, tt, "Add")

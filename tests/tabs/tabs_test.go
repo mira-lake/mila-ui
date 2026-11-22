@@ -20,7 +20,7 @@ func TestTabsNativeSelectionAndCloseIsolation(t *testing.T) {
 		for i, id := range ids {
 			items[i] = tabs.TabItem{ID: id, Label: id, Disabled: id == "two", Closable: true, Content: func(c *ui.Context) { ui.Text(c, "panel "+id) }}
 		}
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{OnClose: func(id string) { closed = id }})
+		tabs.Tabs(c, &selected, items, tabs.Options{OnClose: func(id string) { closed = id }})
 	}, 390, 300)
 	if selected != "one" {
 		t.Fatal(selected)
@@ -67,12 +67,12 @@ func TestTabsKeepNativeDraftUndoAcrossSwitchReorderAndLocale(t *testing.T) {
 			if renamed {
 				label = "renamed " + id
 			}
-			items[i] = tabs.TabItem{ID: id, Label: label, Content: func(c *ui.Context) { input.Input(c, &drafts[idx], input.InputOptions{Label: "notes " + id}) }}
+			items[i] = tabs.TabItem{ID: id, Label: label, Content: func(c *ui.Context) { input.Input(c, &drafts[idx], input.Options{Label: "notes " + id}) }}
 			if id == "two" {
 				items[i].Attention = notice
 			}
 		}
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{})
+		tabs.Tabs(c, &selected, items, tabs.Options{})
 	}, 390, 260)
 	if err := tt.Click("notes one"); err != nil {
 		t.Fatal(err)
@@ -130,7 +130,7 @@ func TestTabsRevealStaysInsideHorizontalStrip(t *testing.T) {
 				for i := range items {
 					items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
 				}
-				tabs.Tabs(c, &selected, items, tabs.TabsOptions{})
+				tabs.Tabs(c, &selected, items, tabs.Options{})
 				ui.Box(c).Height(600)
 			})
 		}, 390, 300)
@@ -159,7 +159,7 @@ func TestTabsCloseActiveInactiveLastAndAdd(t *testing.T) {
 			for i, id := range ids {
 				items[i] = tabs.TabItem{ID: id, Label: id, Closable: true}
 			}
-			tabs.Tabs(c, &selected, items, tabs.TabsOptions{OnClose: func(id string) {
+			tabs.Tabs(c, &selected, items, tabs.Options{OnClose: func(id string) {
 				closed = append(closed, id)
 				for i, x := range ids {
 					if x == id {
@@ -212,7 +212,7 @@ func TestTabsDisabledMissingSelectionAndOverflow(t *testing.T) {
 				for i := range items {
 					items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Page %d long label", i), Disabled: allDisabled || i == 1, Closable: true, Content: func(c *ui.Context) { ui.Text(c, fmt.Sprintf("body %d", i)) }}
 				}
-				tabs.Tabs(c, &selected, items, tabs.TabsOptions{MaxTabWidth: float32(width) - 24, Disabled: disabled, OnClose: func(string) { closes++ }})
+				tabs.Tabs(c, &selected, items, tabs.Options{MaxTabWidth: float32(width) - 24, Disabled: disabled, OnClose: func(string) { closes++ }})
 			})
 		}, width, 300)
 		if selected != "0" {
@@ -270,7 +270,7 @@ func TestTabsCloseRequestPreservesHostSelectionAndCanBeDeclined(t *testing.T) {
 		for i, id := range ids {
 			items[i] = tabs.TabItem{ID: id, Label: id, Closable: true}
 		}
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{OnClose: func(id string) {
+		tabs.Tabs(c, &selected, items, tabs.Options{OnClose: func(id string) {
 			requests++
 			if accept {
 				for i, x := range ids {
@@ -300,12 +300,12 @@ func TestTabsInactivePointerCloseKeepsEditorFocus(t *testing.T) {
 	accept := false
 	items := []tabs.TabItem{
 		{ID: "one", Label: "One", Content: func(c *ui.Context) {
-			input.Input(c, &draft, input.InputOptions{Label: "Draft"})
+			input.Input(c, &draft, input.Options{Label: "Draft"})
 		}},
 		{ID: "two", Label: "Two", Closable: true},
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{OnClose: func(id string) {
+		tabs.Tabs(c, &selected, items, tabs.Options{OnClose: func(id string) {
 			request = id
 			if accept {
 				items = items[:1]
@@ -346,7 +346,7 @@ func TestTabsTooltipOnlyForClippedLabelOrAttention(t *testing.T) {
 				{ID: "short", Label: "Overview"},
 				{ID: "attention", Label: "Plan", Attention: notice},
 				{ID: "long", Label: title},
-			}, tabs.TabsOptions{MaxTabWidth: 110, ReduceMotion: true})
+			}, tabs.Options{MaxTabWidth: 110, ReduceMotion: true})
 		})
 	}, 390, 300)
 
@@ -378,12 +378,12 @@ func TestTabsHostRemovalRecoversLostTabOrPanelFocus(t *testing.T) {
 			items := []tabs.TabItem{
 				{ID: "left", Label: "Left"},
 				{ID: "active", Label: "Active", Content: func(c *ui.Context) {
-					input.Input(c, &draft, input.InputOptions{Label: "Draft"})
+					input.Input(c, &draft, input.Options{Label: "Draft"})
 				}},
 				{ID: "right", Label: "Right"},
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				tabs.Tabs(c, &selected, items, tabs.TabsOptions{})
+				tabs.Tabs(c, &selected, items, tabs.Options{})
 			}, 440, 240)
 			if editorFocused {
 				if err := tt.Click("Draft"); err != nil {

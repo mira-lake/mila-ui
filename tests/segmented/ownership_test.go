@@ -26,7 +26,7 @@ func TestSegmentedCurrentBindingCallbackAndOptionMetadata(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		bound, current := &models[model], generation
-		segmented.Segmented(c.Key("mode"), bound, options, segmented.SegmentedOptions{
+		segmented.Segmented(c.Key("mode"), bound, options, segmented.Options{
 			Label: "Mode", IconOnly: true, ReduceMotion: true,
 			OnChange: func(id string) {
 				if id != string(*bound) {
@@ -111,7 +111,7 @@ func TestSegmentedInheritedDisabledAndNativeDirections(t *testing.T) {
 							segmented.Segmented(c.Key("mode"), &selected, []segmented.SegmentOption{
 								{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"},
 								{ID: "c", Label: "Blocked", Disabled: true}, {ID: "d", Label: "Delta"},
-							}, segmented.SegmentedOptions{Label: "Mode", Vertical: vertical, ReduceMotion: true, OnChange: func(string) { changes++ }})
+							}, segmented.Options{Label: "Mode", Vertical: vertical, ReduceMotion: true, OnChange: func(string) { changes++ }})
 						})
 						ui.Button(c, "After")
 					})
@@ -200,7 +200,7 @@ func TestSegmentedReleaseUsesCurrentAvailabilityAndBinding(t *testing.T) {
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
 				bound := &models[model]
-				segmented.Segmented(c.Key("mode"), bound, options, segmented.SegmentedOptions{
+				segmented.Segmented(c.Key("mode"), bound, options, segmented.Options{
 					Label: "Mode", ReduceMotion: true,
 					OnChange: func(id string) {
 						if mode(id) != *bound {

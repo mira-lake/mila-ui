@@ -47,7 +47,7 @@ func TestHeaderImmediateEscape(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Button(c, "打开").OnClick(func() { open = true })
-		surface.Surface(c, &open, surface.SurfaceOptions{Label: "标题"}, func() {
+		surface.Surface(c, &open, surface.Options{Label: "标题"}, func() {
 			surface.PanelHeader(c, surface.PanelHeaderOptions{Title: "完整的较长中文标题", Close: func() { open = false }})
 		}, func() { ui.Text(c, "正文") }, nil, &scroll)
 	}, 390, 844)
@@ -236,7 +236,7 @@ func TestSurfaceReturnsFocusFromInitialBodyFocus(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
 			ui.Button(c.Key("launch"), "Open notes").OnClick(func() { open = true })
-			surface.Surface(c.Key("notes"), &open, surface.SurfaceOptions{Label: "Notes"}, nil, func() {
+			surface.Surface(c.Key("notes"), &open, surface.Options{Label: "Notes"}, nil, func() {
 				ui.TextInput(c.Key("draft"), &draft).Label("Draft").AutoFocus()
 			}, nil, nil)
 			siblingID = ui.Button(c, "Another action").ID()
@@ -607,7 +607,7 @@ func TestModalSurfacesUseSemanticScrimAndOLEDMaterial(t *testing.T) {
 		build func(*ui.Context, *bool, *theme.Appearance)
 	}{
 		{"Surface", func(c *ui.Context, open *bool, app *theme.Appearance) {
-			surface.Surface(c, open, surface.SurfaceOptions{Label: "Panel", Appearance: app}, nil, nil, nil, nil)
+			surface.Surface(c, open, surface.Options{Label: "Panel", Appearance: app}, nil, nil, nil, nil)
 		}},
 		{"Dialog", func(c *ui.Context, open *bool, app *theme.Appearance) {
 			surface.Dialog(c, open, surface.DialogOptions{Title: "Panel", Appearance: app}, func() { ui.Box(c).Height(160) }, nil, nil)

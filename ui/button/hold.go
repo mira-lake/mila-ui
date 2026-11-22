@@ -15,7 +15,7 @@ import (
 // Like an inline Clicked handler, it runs during construction; defer collection
 // mutations to the consuming host. It must not retain build-scoped elements.
 type HoldButtonOptions struct {
-	Style          ButtonStyle
+	Style          Style
 	Icon           *ui.SVG
 	Duration       time.Duration
 	ConfirmedLabel string
@@ -60,7 +60,7 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 		b.Disabled(true)
 	}
 	b.Label(shown).Description(i18n.Text(c, "holdHint", map[string]any{"seconds": duration.Seconds()}))
-	RenderContent(c, b, shown, ButtonOptions{Style: style, Icon: icon})
+	RenderContent(c, b, shown, Options{Style: style, Icon: icon})
 	if start := hold.Start(b); !start.IsZero() {
 		holdButtonFill(c, b, start, duration, style)
 	}
@@ -68,7 +68,7 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 }
 
 // Paint schedules redraws, with only one view wake-up at the hold deadline.
-func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style ButtonStyle) {
+func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style Style) {
 	tok := theme.TokensFor(c.Theme())
 	color := tok.Selection.SurfacePressed
 	switch style.Variant {

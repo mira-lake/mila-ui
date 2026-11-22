@@ -234,19 +234,19 @@ func (s *State) foundationColorSystemSections() []documentSection {
 								for _, item := range groups {
 									c.Key("grp-" + item.id)
 									selected := *group == item.id
-									button.ToggleButton(c, &selected, foundationCopy(c.Locale(), item.key), button.ButtonOptions{
-										Style: button.ButtonStyle{Size: button.Small},
+									button.ToggleButton(c, &selected, foundationCopy(c.Locale(), item.key), button.Options{
+										Style: button.Style{Size: button.Small},
 									}).OnChange(func() { *group = item.id })
 								}
 							})
 							ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Center).Children(func() {
 								c.Key("catalog-hc")
-								button.ToggleButton(c, &s.HighContrast, foundationCopy(c.Locale(), "HighContrast"), button.ButtonOptions{
-									Style: button.ButtonStyle{Size: button.Small},
+								button.ToggleButton(c, &s.HighContrast, foundationCopy(c.Locale(), "HighContrast"), button.Options{
+									Style: button.Style{Size: button.Small},
 								}).OnChange(func() { s.setHighContrast(s.HighContrast) })
 								c.Key("catalog-hcd")
-								button.ToggleButton(c, &s.HighContrastDiff, foundationCopy(c.Locale(), "HighContrastDiff"), button.ButtonOptions{
-									Style: button.ButtonStyle{Size: button.Small},
+								button.ToggleButton(c, &s.HighContrastDiff, foundationCopy(c.Locale(), "HighContrastDiff"), button.Options{
+									Style: button.Style{Size: button.Small},
 								}).OnChange(func() { s.setHighContrastDiff(s.HighContrastDiff) })
 								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "HighContrastHint"))).TextColor(tok.Text.Tertiary)
 							})
@@ -672,23 +672,23 @@ func (s *State) foundationScalesSections() []documentSection {
 									uitheme.TypeMono.Apply(ui.Text(c, r.label)).TextColor(tok.Text.Tertiary)
 									ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
 										c.Key("btn")
-										button.Button(c, foundationCopy(c.Locale(), "MainAction"), button.ButtonOptions{
-											Style: button.ButtonStyle{Variant: button.Primary, Size: r.size},
+										button.Button(c, foundationCopy(c.Locale(), "MainAction"), button.Options{
+											Style: button.Style{Variant: button.Primary, Size: r.size},
 											Icon:  icons.Check(),
 										})
 										c.Key("neutral")
-										button.Button(c, foundationCopy(c.Locale(), "RegularAction"), button.ButtonOptions{
-											Style: button.ButtonStyle{Variant: button.Neutral, Size: r.size},
+										button.Button(c, foundationCopy(c.Locale(), "RegularAction"), button.Options{
+											Style: button.Style{Variant: button.Neutral, Size: r.size},
 										})
 										ui.Box(c).Width(168).Children(func() {
 											c.Key("input")
-											input.Input(c, r.text, input.InputOptions{
+											input.Input(c, r.text, input.Options{
 												Label: r.id,
 												Size:  r.size,
 											})
 										})
 										c.Key("seg")
-										segmented.Segmented(c, r.seg, r.segItems, segmented.SegmentedOptions{
+										segmented.Segmented(c, r.seg, r.segItems, segmented.Options{
 											Label:        r.id,
 											Size:         r.size,
 											ReduceMotion: true,
@@ -779,16 +779,16 @@ func (s *State) foundationGovernanceSections() []documentSection {
 							tok.ApplyPanel(ui.Row(c).FillWidth().Wrap().Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceControl).AlignItems(ui.Center)).Children(func() {
 								uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), v.key))).TextColor(tok.Text.Secondary).Width(92)
 								c.Key("ready")
-								button.Button(c, foundationCopy(c.Locale(), "Ready"), button.ButtonOptions{
-									Style: button.ButtonStyle{Variant: v.variant, Size: button.Small},
+								button.Button(c, foundationCopy(c.Locale(), "Ready"), button.Options{
+									Style: button.Style{Variant: v.variant, Size: button.Small},
 								})
 								c.Key("busy")
-								button.LoadingButton(c, foundationCopy(c.Locale(), "Busy"), button.ButtonOptions{
-									Style: button.ButtonStyle{Variant: v.variant, Size: button.Small, Busy: true, ReduceMotion: true},
+								button.LoadingButton(c, foundationCopy(c.Locale(), "Busy"), button.Options{
+									Style: button.Style{Variant: v.variant, Size: button.Small, Busy: true, ReduceMotion: true},
 								})
 								c.Key("disabled")
-								button.Button(c, foundationCopy(c.Locale(), "Unavailable"), button.ButtonOptions{
-									Style: button.ButtonStyle{Variant: v.variant, Size: button.Small, Disabled: true},
+								button.Button(c, foundationCopy(c.Locale(), "Unavailable"), button.Options{
+									Style: button.Style{Variant: v.variant, Size: button.Small, Disabled: true},
 								})
 							})
 						}
@@ -976,9 +976,9 @@ tok.Shadow.Modal.Apply(ui.Box(c).Background(tok.Surface.Overlay).Border(theme.Bo
 
 const foundationControlAlignmentCode = `// Buttons, inputs and segmented inner items share theme.ControlHeightSmall/Medium/Large.
 ui.Row(c).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
-    button.Button(c, "Apply", button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Size: button.Medium}})
-    input.Input(c, &query, input.InputOptions{Label: "Filter", Size: button.Medium})
-    segmented.Segmented(c, &mode, options, segmented.SegmentedOptions{Label: "Mode", Size: button.Medium})
+    button.Button(c, "Apply", button.Options{Style: button.Style{Variant: button.Primary, Size: button.Medium}})
+    input.Input(c, &query, input.Options{Label: "Filter", Size: button.Medium})
+    segmented.Segmented(c, &mode, options, segmented.Options{Label: "Mode", Size: button.Medium})
 })`
 
 const foundationMotionScaleCode = `// Honor system ReduceMotion by snapping to theme.DurationInstant.

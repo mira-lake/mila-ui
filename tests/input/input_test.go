@@ -16,7 +16,7 @@ func TestInputDecorationsDoNotChangeDraftAndRetainNativeUndo(t *testing.T) {
 		c.SetTheme(themeui.Theme(false))
 		ui.Column(c).Width(330).Children(func() {
 			c.Key("amount")
-			o := input.InputOptions{Label: "Amount", Prefix: "¥", Suffix: "RMB", Placeholder: "Enter amount"}
+			o := input.Options{Label: "Amount", Prefix: "¥", Suffix: "RMB", Placeholder: "Enter amount"}
 			if icon {
 				o.Icon = icons.Search()
 			}
@@ -48,7 +48,7 @@ func TestActionInputCapturesCurrentValueAndBusyKeepsNewDraft(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(330).Children(func() {
 			c.Key("search")
-			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.InputOptions{Label: "Query", Prefix: "https://"}, Action: "Search", Icon: icons.Search(), Progress: true, Busy: busy, Submit: func(s string) { sent = append(sent, s); busy = true }})
+			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query", Prefix: "https://"}, Action: "Search", Icon: icons.Search(), Progress: true, Busy: busy, Submit: func(s string) { sent = append(sent, s); busy = true }})
 		})
 	}, 390, 200)
 	if err := tt.Click("Query"); err != nil {
@@ -81,7 +81,7 @@ func TestPasswordRevealPreservesValueAndNativeEditor(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(300).Children(func() {
 			c.Key("password")
-			input.PasswordInput(c, &value, input.InputOptions{Label: "Password", Reveal: &visible})
+			input.PasswordInput(c, &value, input.Options{Label: "Password", Reveal: &visible})
 		})
 	}, 390, 200)
 	before, _ := tt.Access("Password")
@@ -197,11 +197,11 @@ func TestInputGroupAndSelectKeepIndependentValues(t *testing.T) {
 		ui.Column(c).Width(340).Gap(20).Children(func() {
 			c.Key("phone")
 			input.InputGroup(c, "Phone", []input.InputSegment{
-				{ID: "area", Value: &area, Width: 88, Options: input.InputOptions{Label: "Area"}},
-				{ID: "number", Value: &phone, Options: input.InputOptions{Label: "Phone number"}},
+				{ID: "area", Value: &area, Width: 88, Options: input.Options{Label: "Area"}},
+				{ID: "number", Value: &phone, Options: input.Options{Label: "Phone number"}},
 			})
 			c.Key("address")
-			input.SelectInput(c, &province, []string{"浙江", "江苏"}, &address, input.SelectInputOptions{SelectLabel: "Province", Input: input.InputOptions{Label: "Address"}})
+			input.SelectInput(c, &province, []string{"浙江", "江苏"}, &address, input.SelectInputOptions{SelectLabel: "Province", Input: input.Options{Label: "Address"}})
 		})
 	}, 390, 300)
 	if err := tt.Click("Area"); err != nil {
@@ -228,7 +228,7 @@ func TestActionInputDoesNotSubmitWhileIMEComposes(t *testing.T) {
 	calls := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(320).Children(func() {
-			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.InputOptions{Label: "IME query"}, Action: "Go", Submit: func(string) { calls++ }})
+			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "IME query"}, Action: "Go", Submit: func(string) { calls++ }})
 		})
 	}, 390, 200)
 	if err := tt.Click("IME query"); err != nil {

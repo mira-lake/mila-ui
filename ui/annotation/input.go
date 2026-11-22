@@ -14,7 +14,7 @@ func selectionInput(c *ui.Context, s *State, o ReaderOptions) {
 		ui.Text(c, i18n.Text(c, "annotationSelection", nil)).FontSize(13).FontWeight(600).Grow(1)
 		ui.Text(c, i18n.Text(c, "annotationShortcut", nil)).FontSize(11).TextColor(c.Theme().TextMuted)
 	})
-	input := textarea.TextArea(c.Key("draft"), &s.Draft, textarea.TextAreaOptions{Label: i18n.Text(c, "annotationComment", nil), Placeholder: i18n.Text(c, "annotationPlaceholder", nil), MinLines: 2, MaxLines: 4}).Bind(&s.editor)
+	input := textarea.TextArea(c.Key("draft"), &s.Draft, textarea.Options{Label: i18n.Text(c, "annotationComment", nil), Placeholder: i18n.Text(c, "annotationPlaceholder", nil), MinLines: 2, MaxLines: 4}).Bind(&s.editor)
 	composing := inputComposing(input)
 	collect := func() {
 		if composing {
@@ -32,8 +32,8 @@ func selectionInput(c *ui.Context, s *State, o ReaderOptions) {
 			}
 		})
 	ui.Row(c).FillWidth().Justify(ui.End).Gap(6).Children(func() {
-		button.Button(c.Key("cancel"), i18n.Text(c, "annotationCancel", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(func() { s.Cancel(); s.reader.Focus(c) })
-		button.Button(c.Key("collect"), i18n.Text(c, "annotationAdd", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Primary, Disabled: strings.TrimSpace(s.Draft) == "", ReduceMotion: o.ReduceMotion}, Icon: icons.Plus()}).OnClick(collect)
+		button.Button(c.Key("cancel"), i18n.Text(c, "annotationCancel", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(func() { s.Cancel(); s.reader.Focus(c) })
+		button.Button(c.Key("collect"), i18n.Text(c, "annotationAdd", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Primary, Disabled: strings.TrimSpace(s.Draft) == "", ReduceMotion: o.ReduceMotion}, Icon: icons.Plus()}).OnClick(collect)
 	})
 }
 

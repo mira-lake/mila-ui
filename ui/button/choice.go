@@ -8,7 +8,7 @@ import (
 
 // ToggleButton is a persistent on/off button, using native toggle semantics.
 // The caller owns on. Observe Changed/OnChange; do not invert it again in OnClick.
-func ToggleButton(c *ui.Context, on *bool, label string, o ButtonOptions) ui.Element {
+func ToggleButton(c *ui.Context, on *bool, label string, o Options) ui.Element {
 	b := ui.ToggleBase(c, on)
 	unavailable := o.Style.Disabled || b.IsDisabled()
 	StyleButton(c, b, o.Style).Label(label)
@@ -48,7 +48,7 @@ type ButtonMode struct {
 // expose the second mode as pressed; the accessible name describes both current
 // and next modes. This is not a segmented choice or a menu. Width accommodates
 // both modes to keep neighboring controls still. Key before calling.
-func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style ButtonStyle) ui.Element {
+func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style Style) ui.Element {
 	current, next := first, alternate
 	if *second {
 		current, next = alternate, first
@@ -69,6 +69,6 @@ func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style 
 		width = max(width, w+2*padding+2)
 	}
 	b.MinWidth(width)
-	RenderContent(c, b, current.Label, ButtonOptions{Style: style, Icon: current.Icon, Progress: first.Icon != nil || alternate.Icon != nil})
+	RenderContent(c, b, current.Label, Options{Style: style, Icon: current.Icon, Progress: first.Icon != nil || alternate.Icon != nil})
 	return b
 }

@@ -48,7 +48,7 @@ func menuIdentityContent(c *ui.Context, identity MenuIdentity, size float32) {
 	})
 }
 
-func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdentity, o MenuOptions, open bool) {
+func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdentity, o Options, open bool) {
 	tok := theme.TokensFor(c.Theme())
 	face := o.Trigger.Style
 	face.Variant, face.IconOnly = button.Neutral, false

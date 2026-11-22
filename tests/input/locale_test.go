@@ -17,7 +17,7 @@ func TestComponentCatalogAndLocalePreserveEditing(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(300).Gap(12).Children(func() {
 			c.Key("secret")
-			input.PasswordInput(c, &secret, input.InputOptions{Label: "Secret", Reveal: &reveal})
+			input.PasswordInput(c, &secret, input.Options{Label: "Secret", Reveal: &reveal})
 			c.Key("code")
 			input.CodeInput(c, code, input.CodeInputOptions{Label: "Code"})
 		})

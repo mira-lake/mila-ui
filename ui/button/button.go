@@ -66,10 +66,10 @@ func (s Size) spacing(t *ui.Theme) (padding, gap float32) {
 	}
 }
 
-// ButtonStyle configures a native button's face and availability.
+// Style configures a native button's face and availability.
 // Busy preserves the label and geometry, blocks activation and exposes the
 // accessibility busy state. Render progress text beside the button if needed.
-type ButtonStyle struct {
+type Style struct {
 	Variant  Variant
 	Size     Size
 	IconOnly bool
@@ -87,7 +87,7 @@ type ButtonStyle struct {
 // then handle OnClick on the returned element (or query Clicked afterward).
 // IconOnly requires a meaningful Label and Tooltip supplied by the caller.
 // Call once per build; never retain the element across build passes.
-func StyleButton(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
+func StyleButton(c *ui.Context, b ui.Element, o Style) ui.Element {
 	t := c.Theme()
 	padding, gap := o.Size.spacing(t)
 	b.Height(o.Size.Height()).Padding(0, padding).Gap(gap)
@@ -101,7 +101,7 @@ func StyleButton(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 // element without imposing a fixed height. The caller supplies content, identity
 // and actions. Existing native disabled state is preserved. Busy blocks activation
 // without starting or completing work.
-func StyleFace(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
+func StyleFace(c *ui.Context, b ui.Element, o Style) ui.Element {
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	unavailable := o.Disabled || b.IsDisabled()
@@ -129,7 +129,7 @@ func StyleFace(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 }
 
 // applyActionFace is also used by open menu triggers, which keep the pressed face.
-func applyActionFace(b ui.Element, tok theme.Tokens, o ButtonStyle, unavailable, hovered, pressed bool) {
+func applyActionFace(b ui.Element, tok theme.Tokens, o Style, unavailable, hovered, pressed bool) {
 	a := tok.Action
 	bg, ink, edge := a.Secondary, a.OnSecondary, tok.Border.Control
 	hover, press := a.SecondaryHover, a.SecondaryPressed

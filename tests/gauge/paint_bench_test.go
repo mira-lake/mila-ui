@@ -16,7 +16,7 @@ func BenchmarkGaugeSettledBuildPaint(b *testing.B) {
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
-				gauge.Gauge(c, gauge.GaugeOptions{
+				gauge.Gauge(c, gauge.Options{
 					Value: 67, Compact: compact, Decimals: 1, ReduceMotion: true,
 					Thresholds: []gauge.GaugeThreshold{
 						{From: 0, Label: "Available", Tone: gauge.GaugeSuccess},

@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func slidePlacement(c *ui.Context, root ui.Element, o RecorderOptions, m *recorderMotion, phase Phase, width, amount float32, metrics recorderMetrics) (right bool, extent float32) {
+func slidePlacement(c *ui.Context, root ui.Element, o Options, m *recorderMotion, phase Phase, width, amount float32, metrics recorderMetrics) (right bool, extent float32) {
 	window, _ := c.Size()
 	left, end := float32(0), window
 	if b := o.SlideBounds; b.W > 0 && finite(b.X) && finite(b.W) {

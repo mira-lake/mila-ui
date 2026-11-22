@@ -330,7 +330,7 @@ func (d *composerTopTray) renderShortcutButton(c *ui.Context, locale, id string,
 	}
 	t := c.Theme()
 	c.Key("rail-cmd-" + id)
-	b := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
+	b := button.StyleButton(c, ui.Button(c, ""), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: compact,
@@ -409,7 +409,7 @@ func (d *composerTopTray) renderExecutionControls(c *ui.Context) {
 			{ID: "completed", Label: workCopy(locale, "Completed")},
 			{ID: "stopped", Label: workCopy(locale, "Stopped")},
 			{ID: "failed", Label: workCopy(locale, "Failed")},
-		}, segmented.SegmentedOptions{Label: workCopy(locale, "ExecutionSettings"), Size: button.Small})
+		}, segmented.Options{Label: workCopy(locale, "ExecutionSettings"), Size: button.Small})
 	})
 }
 
@@ -515,7 +515,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 				if len(overflowCmds) > 0 && !compactPreview {
 					moreLabel := galleryText(locale, "menuBarMore")
 					c.Key("rail-overflow-btn")
-					moreBtn := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
+					moreBtn := button.StyleButton(c, ui.Button(c, ""), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Small,
 					}).Size(24, 24).Padding(0).HasPopup(ui.PopupMenu).Expanded(d.OverflowOpen).
@@ -725,12 +725,12 @@ func renderComposerUtilityRailControls(c *ui.Context, d *composerUtilityRailDemo
 				{ID: "active", Label: composerRailCopy(locale, "GoalActive")},
 				{ID: "paused", Label: composerRailCopy(locale, "GoalPaused")},
 				{ID: "completed", Label: composerRailCopy(locale, "GoalDone")},
-			}, segmented.SegmentedOptions{})
+			}, segmented.Options{})
 
 			c.Key("rail-add-task")
-			button.Button(c, composerRailCopy(locale, "BtnAddTask"), button.ButtonOptions{
+			button.Button(c, composerRailCopy(locale, "BtnAddTask"), button.Options{
 				Icon:  icons.Plus(),
-				Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).OnClick(func() {
 				d.TaskSeq++
 				id := fmt.Sprintf("task-%d", d.TaskSeq)
@@ -749,9 +749,9 @@ func renderComposerUtilityRailControls(c *ui.Context, d *composerUtilityRailDemo
 			})
 
 			c.Key("rail-reset")
-			button.Button(c, composerOrchCopy(locale, "BtnReset"), button.ButtonOptions{
+			button.Button(c, composerOrchCopy(locale, "BtnReset"), button.Options{
 				Icon:  icons.RotateCcw(),
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() {
 				d.resetDemo(locale)
 			})

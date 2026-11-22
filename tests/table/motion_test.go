@@ -20,7 +20,7 @@ func TestTableReorderCapabilityAndIdle(t *testing.T) {
 		builds++
 		table.Table(c, &state, []ui.TableColumn{{ID: "name", Title: "Name"}}, len(rows), func(row, col int) {
 			ui.Text(c, rows[row]).Height(32)
-		}, table.TableOptions{Label: "Records"}).Height(260)
+		}, table.Options{Label: "Records"}).Height(260)
 	}, 400, 320)
 	before, ok := tt.Find("Alpha")
 	if !ok {
@@ -71,7 +71,7 @@ func TestTableMotionInterruptions(t *testing.T) {
 				ui.Column(c).Fill().Hidden(hidden).Children(func() {
 					table.Table(c, &state, []ui.TableColumn{{ID: "name", Title: "Name"}}, len(rows), func(row, col int) {
 						ui.Text(c, rows[row]).Height(30)
-					}, table.TableOptions{Label: "Records", ReduceMotion: reduced}).Height(280)
+					}, table.Options{Label: "Records", ReduceMotion: reduced}).Height(280)
 				})
 			}, 400, 360)
 			before, _ := tt.Find("Row 00")

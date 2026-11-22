@@ -102,7 +102,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 	root.Children(func() {
 		var editor ui.Element
 		if o.Search {
-			editor = input.Input(c.Key("query"), &s.Query, input.InputOptions{Label: i18n.Text(c, "messageNavSearch", nil), Placeholder: i18n.Text(c, "messageNavPlaceholder", nil), Icon: icons.Search()}).Bind(&s.input)
+			editor = input.Input(c.Key("query"), &s.Query, input.Options{Label: i18n.Text(c, "messageNavSearch", nil), Placeholder: i18n.Text(c, "messageNavPlaceholder", nil), Icon: icons.Search()}).Bind(&s.input)
 		}
 		query := ""
 		if o.Search {
@@ -137,7 +137,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			ui.Column(c).FillWidth().Padding(16, 4).Gap(8).Children(func() {
 				ui.Text(c, i18n.Text(c, key, nil)).FontSize(13).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 				if query != "" {
-					button.Button(c.Key("clear-search"), i18n.Text(c, "messageNavClearSearch", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}}).AlignSelf(ui.Start).OnClick(func() {
+					button.Button(c.Key("clear-search"), i18n.Text(c, "messageNavClearSearch", nil), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}}).AlignSelf(ui.Start).OnClick(func() {
 						s.Query = ""
 						s.input.Focus(c)
 					})

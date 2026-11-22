@@ -28,28 +28,28 @@ func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
 		case "button-hold-archive", "button-hold-delete", "button-hold-duration":
 			renderHoldButton(c, id, d)
 		case "button":
-			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview01"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary}})
-			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview02"), button.ButtonOptions{})
+			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview01"), button.Options{Style: button.Style{Variant: button.Primary}})
+			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview02"), button.Options{})
 		case "button-icon-text":
-			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview03"), button.ButtonOptions{Icon: icons.Plus()})
+			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview03"), button.Options{Icon: icons.Plus()})
 		case "button-icon":
 			for _, action := range iconActions[:2] {
-				action.button(c, button.ButtonStyle{})
+				action.button(c, button.Style{})
 			}
 		case "button-toggle":
-			button.ToggleButton(c, &d.On, "Fast", button.ButtonOptions{Icon: icons.Zap()})
+			button.ToggleButton(c, &d.On, "Fast", button.Options{Icon: icons.Zap()})
 		case "button-mode":
-			button.ModeButton(c, &d.Build, button.ButtonMode{Label: "Plan", Icon: icons.Lightbulb()}, button.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: button.Primary}, button.ButtonStyle{})
+			button.ModeButton(c, &d.Build, button.ButtonMode{Label: "Plan", Icon: icons.Lightbulb()}, button.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: button.Primary}, button.Style{})
 		case "button-menu":
-			s.buttonMenu(c, button.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview06"), button.ButtonOptions{}), d)
+			s.buttonMenu(c, button.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview06"), button.Options{}), d)
 		case "button-split":
-			action, menu := button.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview07"), galleryText(c.Locale(), "buttonFamilyPreview08"), button.ButtonOptions{})
+			action, menu := button.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview07"), galleryText(c.Locale(), "buttonFamilyPreview08"), button.Options{})
 			action.OnClick(func() { d.Last, d.LastArgs = "buttonFamilyPreview09", nil })
 			s.buttonMenu(c, menu, d)
 		case "button-loading":
 			renderLoadingButton(c, d, icons.Download(), false)
 		case "button-motion":
-			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview11"), button.ButtonOptions{Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
+			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview11"), button.Options{Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
 		}
 	})
 }

@@ -40,7 +40,7 @@ func renderSessionContextMenu(c *ui.Context, d *menuDemo) {
 			for index, id := range contextSessionIDs {
 				c.Key(id)
 				name := contextSessionName(language, id)
-				row := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet}).FillWidth().Height(48).MinWidth(0).Role(ui.RoleListItem).Label(name).OnClick(func() { d.Current = id })
+				row := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet}).FillWidth().Height(48).MinWidth(0).Role(ui.RoleListItem).Label(name).OnClick(func() { d.Current = id })
 				if d.Current == id {
 					row.Background(c.Theme().Accent.Alpha(.12))
 				}
@@ -78,7 +78,7 @@ func contextMenuCode(c *ui.Context, d *menuDemo) string {
 }
 func sessionContextMenuCode(c *ui.Context, d *menuDemo) string {
 	var b strings.Builder
-	b.WriteString("// model.Menus maps stable object IDs to retained *menu.ActionMenuState.\n// model.Current is separate; opening a menu never changes it.\nfor _, object := range objects {\n    c.Key(object.ID)\n    row := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet}).\n        FillWidth().Height(48).Role(ui.RoleListItem).Label(object.Title).\n        OnClick(func() { model.Current = object.ID })\n    row.Children(func() {\n        ui.Text(c, object.Title).Grow(1).MinWidth(0).SingleLine()\n        actions := []menu.ActionItem{\n")
+	b.WriteString("// model.Menus maps stable object IDs to retained *menu.ActionMenuState.\n// model.Current is separate; opening a menu never changes it.\nfor _, object := range objects {\n    c.Key(object.ID)\n    row := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet}).\n        FillWidth().Height(48).Role(ui.RoleListItem).Label(object.Title).\n        OnClick(func() { model.Current = object.ID })\n    row.Children(func() {\n        ui.Text(c, object.Title).Grow(1).MinWidth(0).SingleLine()\n        actions := []menu.ActionItem{\n")
 	for _, spec := range sessionMenuSpecs(d, c.Locale()) {
 		e := spec.entry
 		if !strings.Contains(" rename export delete details ", " "+e.ID+" ") {

@@ -9,7 +9,7 @@ import (
 )
 
 // buttonProgress is paint-only: the original label and icon keep their geometry.
-func buttonProgress(c *ui.Context, button ui.Element, style ButtonStyle) {
+func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 	tok := theme.TokensFor(c.Theme())
 	color := tok.Action.InlineText
 	switch style.Variant {

@@ -15,7 +15,7 @@ func BenchmarkTimerRebuild(b *testing.B) {
 			name = "Controls"
 		}
 		b.Run(name, func(b *testing.B) {
-			o := timer.TimerOptions{Label: "Remaining", Duration: 12850 * time.Millisecond, Countdown: true, Status: timer.Running}
+			o := timer.Options{Label: "Remaining", Duration: 12850 * time.Millisecond, Countdown: true, Status: timer.Running}
 			actions := timer.ControlOptions{OnStart: func() {}, OnPause: func() {}, OnReset: func() {}, ReduceMotion: true}
 			tt := ui.NewTester(func(c *ui.Context) {
 				if controls {

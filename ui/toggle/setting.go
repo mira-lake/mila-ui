@@ -126,12 +126,12 @@ func AutoSaveSwitch(c *ui.Context, field *status.PreferenceField[bool], o AutoSa
 		}
 		if field.State == status.SaveFailed || field.State == status.Unsaved {
 			c.Key("retry")
-			button.Button(c, i18n.Text(c, "switchRetry", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: disabled, ReduceMotion: o.ReduceMotion}}).
+			button.Button(c, i18n.Text(c, "switchRetry", nil), button.Options{Style: button.Style{Size: button.Small, Disabled: disabled, ReduceMotion: o.ReduceMotion}}).
 				AlignSelf(ui.Start).OnClick(send)
 		}
 		if field.State == status.SaveUnknown && o.OnCheck != nil {
 			c.Key("check")
-			button.Button(c, i18n.Text(c, "switchCheck", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: o.Disabled || field.Closed(), ReduceMotion: o.ReduceMotion}}).
+			button.Button(c, i18n.Text(c, "switchCheck", nil), button.Options{Style: button.Style{Size: button.Small, Disabled: o.Disabled || field.Closed(), ReduceMotion: o.ReduceMotion}}).
 				AlignSelf(ui.Start).
 				OnClick(func() { o.OnCheck(field.PendingRequest()) })
 		}

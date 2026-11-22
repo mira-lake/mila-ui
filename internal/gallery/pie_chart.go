@@ -108,7 +108,7 @@ func renderPieChart(c *ui.Context, index int, d *pieChartDemo, compact bool) {
 	if index == 3 && !compact && d.Mode != 3 {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			ui.Text(c, pieCopy(c.Locale(), "Details")).FontSize(theme.FontBody).FontWeight(600).Grow(1)
-			button.Button(c, pieCopy(c.Locale(), "Clear"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).Disabled(d.Disabled || d.SelectedID == "").OnClick(func() { d.SelectedID = "" })
+			button.Button(c, pieCopy(c.Locale(), "Clear"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).Disabled(d.Disabled || d.SelectedID == "").OnClick(func() { d.SelectedID = "" })
 		})
 		for _, item := range d.snapshot.Items {
 			if d.SelectedID != "" && d.SelectedID != item.ID {
@@ -168,11 +168,11 @@ func (s *State) pieChartSections(index int) []documentSection {
 			}, Settings: func() {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
-						checkbox.Checkbox(c, &d.Missing, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
-						checkbox.Checkbox(c, &d.Zero, checkbox.CheckboxOptions{Label: areaCopy(c.Locale(), "Zero")})
-						checkbox.Checkbox(c, &d.Reversed, checkbox.CheckboxOptions{Label: barCopy(c.Locale(), "Reverse")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: lineCopy(c.Locale(), "Missing")})
+						checkbox.Checkbox(c, &d.Zero, checkbox.Options{Label: areaCopy(c.Locale(), "Zero")})
+						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: barCopy(c.Locale(), "Reverse")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
 					})
 					ui.Row(c).Wrap().Gap(8).Children(func() {
 						for mode := range 4 {
@@ -181,9 +181,9 @@ func (s *State) pieChartSections(index int) []documentSection {
 							if mode == d.Mode {
 								variant = button.Neutral
 							}
-							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: variant}}).OnClick(func() { d.Mode = mode })
+							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(func() { d.Mode = mode })
 						}
-						button.Button(c, lineCopy(c.Locale(), "Update"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Update++ })
+						button.Button(c, lineCopy(c.Locale(), "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Update++ })
 					})
 				})
 			}})

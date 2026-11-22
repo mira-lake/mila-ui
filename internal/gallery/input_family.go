@@ -93,9 +93,9 @@ func inputSpecs(kind string, lang ...string) []inputSpec {
 	return nil
 }
 
-func inputOptions(id string, d *inputExample, lang ...string) input.InputOptions {
+func inputOptions(id string, d *inputExample, lang ...string) input.Options {
 	language := exampleLocale(lang)
-	o := input.InputOptions{Label: galleryText(language, "inputOptions01"), Placeholder: galleryText(language, "inputOptions02"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}
+	o := input.Options{Label: galleryText(language, "inputOptions01"), Placeholder: galleryText(language, "inputOptions02"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}
 	switch id {
 	case "plain":
 		o.Label, o.Placeholder = galleryText(language, "inputOptions03"), galleryText(language, "inputOptions04")
@@ -161,14 +161,14 @@ func (s *State) inputSections(kind string) []documentSection {
 				col.Children(func() { renderInputExample(c, spec.ID, d) })
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections01")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "inputSections01")})
 					if kind != "input-number" {
-						checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections02")})
+						checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: galleryText(c.Locale(), "inputSections02")})
 					}
 					if kind == "input-loading" {
-						checkbox.Checkbox(c, &d.Busy, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections03")})
+						checkbox.Checkbox(c, &d.Busy, checkbox.Options{Label: galleryText(c.Locale(), "inputSections03")})
 					} else if kind != "input-code" && kind != "input-number" {
-						checkbox.Checkbox(c, &d.Invalid, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections04")})
+						checkbox.Checkbox(c, &d.Invalid, checkbox.Options{Label: galleryText(c.Locale(), "inputSections04")})
 					}
 				})
 			}}
@@ -214,7 +214,7 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 			if d.Reveal {
 				label = galleryText(c.Locale(), "renderInputExample06")
 			}
-			button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Disabled: d.Disabled}}).OnClick(func() { d.Reveal = !d.Reveal })
+			button.Button(c, label, button.Options{Style: button.Style{Disabled: d.Disabled}}).OnClick(func() { d.Reveal = !d.Reveal })
 		})
 	case "custom-edge":
 		edge := theme.Colors(c.Theme().Dark).Brand.Alpha(.6)
@@ -224,8 +224,8 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 		input.StyleInput(c, ui.TextArea(c, &d.Value)).Height(100).Label(galleryText(c.Locale(), "renderInputExample07")).Placeholder(galleryText(c.Locale(), "renderInputExample08")).Disabled(d.Disabled).ReadOnly(d.ReadOnly).Invalid(d.Invalid)
 	case "segments":
 		input.InputGroup(c, galleryText(c.Locale(), "renderInputExample09"), []input.InputSegment{
-			{ID: "area", Value: &d.Value, Width: 88, Options: input.InputOptions{Label: galleryText(c.Locale(), "renderInputExample10"), Placeholder: galleryText(c.Locale(), "renderInputExample11"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}},
-			{ID: "phone", Value: &d.Second, Options: input.InputOptions{Label: galleryText(c.Locale(), "renderInputExample12"), Placeholder: galleryText(c.Locale(), "renderInputExample13"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}},
+			{ID: "area", Value: &d.Value, Width: 88, Options: input.Options{Label: galleryText(c.Locale(), "renderInputExample10"), Placeholder: galleryText(c.Locale(), "renderInputExample11"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}},
+			{ID: "phone", Value: &d.Second, Options: input.Options{Label: galleryText(c.Locale(), "renderInputExample12"), Placeholder: galleryText(c.Locale(), "renderInputExample13"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}},
 		})
 	case "select":
 		input.SelectInput(c, &d.Choice, []string{"浙江", "江苏", "上海"}, &d.Value, input.SelectInputOptions{Input: o, SelectLabel: galleryText(c.Locale(), "renderInputExample14")})
@@ -321,7 +321,7 @@ func inputContract(kind string, lang ...string) string {
 func inputAPI(kind string, lang ...string) []string {
 	language := exampleLocale(lang)
 	if kind == "textarea-fixed" || kind == "textarea-auto" {
-		return []string{"TextArea(c, value *string, TextAreaOptions) → ui.Element", galleryText(language, "textAreaAPI"), galleryText(language, "textAreaOwnership")}
+		return []string{"TextArea(c, value *string, textarea.Options) → ui.Element", galleryText(language, "textAreaAPI"), galleryText(language, "textAreaOwnership")}
 	}
 	if kind == "input-code" {
 		return []string{"CodeInput(c, *CodeInputState, CodeInputOptions) → ui.Element", galleryText(language, "inputAPI01"), galleryText(language, "inputAPI02")}

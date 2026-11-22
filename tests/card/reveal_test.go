@@ -13,7 +13,7 @@ func TestFlatHeaderRevealedActionKeepsLayoutAndIndependentKeyboardIntent(t *test
 	tt := ui.NewTester(func(c *ui.Context) {
 		card.ExpandableCard(c, &open, card.ExpandableCardOptions{
 			Title: "Changes", Flat: true, LeadingDisclosure: true, RevealActions: true,
-			Actions: func() { button.Button(c, "Search", button.ButtonOptions{}).OnClick(func() { calls++ }) },
+			Actions: func() { button.Button(c, "Search", button.Options{}).OnClick(func() { calls++ }) },
 		}, func() { ui.Text(c, "Files") }).Width(300)
 	}, 360, 160)
 	action, ok := tt.AccessByRole(ui.RoleButton, "Search")

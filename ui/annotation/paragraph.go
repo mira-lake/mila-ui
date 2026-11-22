@@ -81,7 +81,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 			}
 			for _, n := range s.runs[index].markers {
 				note := s.notes[n]
-				marker := button.Button(c.Key(note.ID), note.number, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: v.options.ReduceMotion}}).
+				marker := button.Button(c.Key(note.ID), note.number, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: v.options.ReduceMotion}}).
 					MinWidth(28).Padding(0, 6).Radius(14).Label(note.openLabel).Tooltip(note.openLabel)
 				v.state.bindNote(c, marker, &note.marker)
 				if s.selected == note.ID {

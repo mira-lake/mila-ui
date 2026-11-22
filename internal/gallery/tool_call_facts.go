@@ -72,7 +72,7 @@ func (r capacityRetry) render(c *ui.Context, session string, cause inventoryMate
 		if replay != nil {
 			ui.Box(c).Grow(1)
 			label := galleryText(c.Locale(), "callRetryReplay")
-			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(26, 26).Tooltip(label).OnClick(replay)
+			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(26, 26).Tooltip(label).OnClick(replay)
 		}
 	})
 }

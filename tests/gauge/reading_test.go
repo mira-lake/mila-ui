@@ -18,16 +18,16 @@ func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
 			t.Run(fmt.Sprintf("compact=%t/reduced=%t", compact, reduced), func(t *testing.T) {
 				for _, tc := range []struct {
 					name            string
-					actual, painted gauge.GaugeOptions
+					actual, painted gauge.Options
 					fact            string
 				}{
 					{
 						name: "threshold-round-trip",
-						actual: gauge.GaugeOptions{Value: 29, Thresholds: []gauge.GaugeThreshold{
+						actual: gauge.Options{Value: 29, Thresholds: []gauge.GaugeThreshold{
 							{From: 0, Label: "Normal", Tone: gauge.GaugeSuccess},
 							{From: 29, Label: "High", Tone: gauge.GaugeWarning},
 						}},
-						painted: gauge.GaugeOptions{Value: 29, Thresholds: []gauge.GaugeThreshold{
+						painted: gauge.Options{Value: 29, Thresholds: []gauge.GaugeThreshold{
 							{From: 0, Label: "Normal", Tone: gauge.GaugeSuccess},
 							{From: 28, Label: "High", Tone: gauge.GaugeWarning},
 						}},
@@ -35,13 +35,13 @@ func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
 					},
 					{
 						name:    "range-endpoint-cancellation",
-						actual:  gauge.GaugeOptions{Min: -1e17, Max: 1, Value: 1, Unit: "u"},
-						painted: gauge.GaugeOptions{Max: 1, Value: 1, Unit: "u"},
+						actual:  gauge.Options{Min: -1e17, Max: 1, Value: 1, Unit: "u"},
+						painted: gauge.Options{Max: 1, Value: 1, Unit: "u"},
 						fact:    "1u",
 					},
 				} {
 					t.Run(tc.name, func(t *testing.T) {
-						makeTester := func(o gauge.GaugeOptions) *ui.Tester {
+						makeTester := func(o gauge.Options) *ui.Tester {
 							o.Compact, o.ReduceMotion = compact, reduced
 							// Keep compact custom-range width differences out of the
 							// comparison: the readout is left-aligned in a fixed parent.
@@ -73,12 +73,12 @@ func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
 func TestGaugeFiniteBoundsAndEqualThresholdStarts(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		o    gauge.GaugeOptions
+		o    gauge.Options
 		want string
 	}{
-		{"overflowing-range", gauge.GaugeOptions{Min: -math.MaxFloat64, Max: math.MaxFloat64}, ""},
-		{"nonfinite-bound", gauge.GaugeOptions{Max: math.Inf(1)}, ""},
-		{"equal-starts", gauge.GaugeOptions{Min: -20, Max: 120, Value: 36, Unit: "°C", Thresholds: []gauge.GaugeThreshold{
+		{"overflowing-range", gauge.Options{Min: -math.MaxFloat64, Max: math.MaxFloat64}, ""},
+		{"nonfinite-bound", gauge.Options{Max: math.Inf(1)}, ""},
+		{"equal-starts", gauge.Options{Min: -20, Max: 120, Value: 36, Unit: "°C", Thresholds: []gauge.GaugeThreshold{
 			{From: 36, Label: "First"},
 			{From: math.Inf(-1), Label: "Invalid"},
 			{From: 0, Label: "Lower"},
@@ -109,7 +109,7 @@ func TestGaugeAnimatedPercentFollowsRingAcrossFiniteRanges(t *testing.T) {
 	makeTester := func(lo, hi float64, compact bool) *ui.Tester {
 		return ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(themeui.Theme(false))
-			gauge.Gauge(c, gauge.GaugeOptions{
+			gauge.Gauge(c, gauge.Options{
 				Value: hi, Min: lo, Max: hi, Decimals: 1, Compact: compact,
 				Thresholds: []gauge.GaugeThreshold{
 					{From: lo, Label: "Available", Tone: gauge.GaugeSuccess},
@@ -162,7 +162,7 @@ func TestGaugeSettledThresholdDoesNotFlashOnRetarget(t *testing.T) {
 			value := tc.from
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(themeui.Theme(false))
-				gauge.Gauge(c, gauge.GaugeOptions{
+				gauge.Gauge(c, gauge.Options{
 					Value: value, Min: tc.lo, Max: tc.hi, Unit: tc.unit,
 					Thresholds: []gauge.GaugeThreshold{{From: tc.from, Label: "Reached", Tone: gauge.GaugeWarning}},
 				})

@@ -21,10 +21,10 @@ func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(a.Theme)
 		ui.Column(c).Fill().Padding(20).Background(bright).Children(func() {
-			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{
+			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{
 				{ID: "current", Label: "Current", Selected: &selected},
 				{ID: "remove", Label: "Remove", Danger: true, Highlight: &menu.MenuHighlight{Background: ui.RGB(255, 0, 0), Text: ui.RGB(0, 255, 0)}},
-			}}}, menu.MenuOptions{Label: "Actions", Appearance: a, OnAction: func(string) { actions++ }})
+			}}}, menu.Options{Label: "Actions", Appearance: a, OnAction: func(string) { actions++ }})
 		})
 	}, 500, 360)
 	menuClick(t, tt, "Actions")
@@ -75,10 +75,10 @@ func TestMenuGlyphPointerAndKeyboardShareHighlightAndSettle(t *testing.T) {
 			builds++
 			c.SetTheme(theme.Theme(dark))
 			ui.Column(c).Fill().Padding(20).Children(func() {
-				menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{
+				menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{
 					{ID: "new", Label: "New", Icon: icons.Plus()},
 					{ID: "locked", Label: "Locked", Icon: icons.Plus(), Disabled: true},
-				}}}, menu.MenuOptions{Label: "Actions", OnAction: func(string) { calls++ }})
+				}}}, menu.Options{Label: "Actions", OnAction: func(string) { calls++ }})
 			})
 		}, 500, 360)
 		menuClick(t, tt, "Actions")
@@ -200,14 +200,14 @@ func TestDropdownMenuUsesLeadingSlotOnlyForDecoratedPanels(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			first := menu.MenuEntry{ID: "toggle", Label: "Show time", KeepOpen: true}
+			first := menu.Entry{ID: "toggle", Label: "Show time", KeepOpen: true}
 			if decorated {
 				first.Checked = &checked
 			}
 			menu.DropdownMenu(c, &open, []menu.MenuGroup{
-				{ID: "view", Items: []menu.MenuEntry{first}},
-				{ID: "edit", Items: []menu.MenuEntry{{ID: "rename", Label: "Rename"}}},
-			}, menu.MenuOptions{Label: "Actions", OnAction: func(string) {}})
+				{ID: "view", Items: []menu.Entry{first}},
+				{ID: "edit", Items: []menu.Entry{{ID: "rename", Label: "Rename"}}},
+			}, menu.Options{Label: "Actions", OnAction: func(string) {}})
 		})
 	}, 390, 260)
 	leadingRegion := func(row ui.Rect) image.Rectangle {

@@ -27,16 +27,16 @@ ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
     c.Key("search")
     ui.Row(c).Grow(1).MinWidth(0).Children(func() {
         c.Key("field")
-        input.Input(c, &host.Query, input.InputOptions{
+        input.Input(c, &host.Query, input.Options{
             Label:       %s,
             Placeholder: %s,
             Icon:        icons.Search(),
         })
     })
     c.Key("add")
-    button.Button(c, %s, button.ButtonOptions{
+    button.Button(c, %s, button.Options{
         Icon:  icons.Plus(),
-        Style: button.ButtonStyle{Variant: button.Neutral},
+        Style: button.Style{Variant: button.Neutral},
     }).OnClick(host.OpenAddKeybindingDialog)
 })
 

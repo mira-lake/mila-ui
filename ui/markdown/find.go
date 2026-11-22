@@ -20,7 +20,7 @@ type readerFind struct {
 	native       nativeFind
 }
 
-func (s *MarkdownState) findCommands(c *ui.Context, enabled, visible bool) {
+func (s *State) findCommands(c *ui.Context, enabled, visible bool) {
 	if !visible {
 		s.find.close(c, false)
 	}
@@ -46,7 +46,7 @@ func (f *readerFind) close(c *ui.Context, restoreFocus bool) {
 	f.input.CancelFocus(c)
 }
 
-func (s *MarkdownState) findBar(c *ui.Context) {
+func (s *State) findBar(c *ui.Context) {
 	tok := theme.TokensFor(c.Theme())
 	codechrome.FindSurface(c, ui.Column(c.Key("find-bar"))).FillWidth().Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -66,13 +66,13 @@ func (s *MarkdownState) findBar(c *ui.Context) {
 				s.find.native.move(delta)
 				return true
 			})
-			button.IconButton(c.Key("find-close"), i18n.Text(c, "codeBlockCloseFind", nil), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { s.find.close(c, true) })
+			button.IconButton(c.Key("find-close"), i18n.Text(c, "codeBlockCloseFind", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { s.find.close(c, true) })
 		})
 		ui.Row(c).FillWidth().MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
 			status := fmt.Sprintf("%d/%d", s.find.native.current(), s.find.native.count())
 			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).Role(ui.RoleStatus).Label(status)
-			button.IconButton(c.Key("find-previous"), i18n.Text(c, "codeBlockPrevious", nil), icons.ArrowUp(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(s.find.native.count() == 0).OnClick(func() { s.find.native.move(-1); s.find.input.Focus(c) })
-			button.IconButton(c.Key("find-next"), i18n.Text(c, "codeBlockNext", nil), icons.ArrowDown(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(s.find.native.count() == 0).OnClick(func() { s.find.native.move(1); s.find.input.Focus(c) })
+			button.IconButton(c.Key("find-previous"), i18n.Text(c, "codeBlockPrevious", nil), icons.ArrowUp(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(s.find.native.count() == 0).OnClick(func() { s.find.native.move(-1); s.find.input.Focus(c) })
+			button.IconButton(c.Key("find-next"), i18n.Text(c, "codeBlockNext", nil), icons.ArrowDown(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(s.find.native.count() == 0).OnClick(func() { s.find.native.move(1); s.find.input.Focus(c) })
 		})
 	})
 }

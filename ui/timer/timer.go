@@ -54,13 +54,13 @@ const (
 	Large
 )
 
-// TimerOptions describes one observed duration. Label names its purpose for
+// Options describes one observed duration. Label names its purpose for
 // accessibility; Caption optionally shows a caller-localized inline label.
 // Countdown rounds a positive Clock/Hours reading up to the next second so it
 // does not show zero prematurely. Decimal retains hundredth-second precision.
 // Status is never inferred from Duration. Unknown and invalid statuses show a
 // dash. Disabled dims the reading; it does not pause an application clock.
-type TimerOptions struct {
+type Options struct {
 	Duration  time.Duration
 	Format    Format
 	Status    Status
@@ -103,7 +103,7 @@ func presentation(tok theme.Tokens, status Status) (string, *ui.SVG, theme.Tone)
 	}
 }
 
-func reading(o TimerOptions) string {
+func reading(o Options) string {
 	if o.Status >= Unknown {
 		return "—"
 	}
@@ -133,7 +133,7 @@ type widthCache struct {
 // Changes are available on inspection rather than announced as a live status.
 // No clock, goroutine or animation is created. Keep a stable Context key for
 // each instance and retain no returned element beyond the current build.
-func Timer(c *ui.Context, o TimerOptions) ui.Element {
+func Timer(c *ui.Context, o Options) ui.Element {
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	height, font, iconSize := metrics(o.Size)

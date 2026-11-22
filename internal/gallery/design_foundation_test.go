@@ -157,7 +157,7 @@ func check_%s(c *ui.Context) {
 	var (
 		role, title, section, body, help, metadata, source, query, mode string
 		selected, fast, edit, applied, hovered, pressed, reduceMotion   bool
-		reader     markdown.MarkdownState
+		reader     markdown.State
 		options    []segmented.SegmentOption
 		appearance = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 		tok        = theme.TokensForAppearance(appearance)

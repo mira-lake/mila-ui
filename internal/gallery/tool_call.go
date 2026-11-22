@@ -102,7 +102,7 @@ func (d *toolCallDemo) navigation(c *ui.Context) {
 		options = append(options, segmented.SegmentOption{ID: family.id, Label: galleryText(c.Locale(), family.title)})
 	}
 	options = append(options, segmented.SegmentOption{ID: "index", Label: galleryText(c.Locale(), "callCardIndex")})
-	segmented.Segmented(c.Key("page"), &d.page, options, segmented.SegmentedOptions{
+	segmented.Segmented(c.Key("page"), &d.page, options, segmented.Options{
 		Size: button.Small, Label: galleryText(c.Locale(), "callOverviewSection"),
 	})
 }
@@ -118,8 +118,8 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
 				d.navigation(c)
 				if d.page == "index" && jumpToCases != nil {
-					button.Button(c.Key("cases-link"), galleryText(c.Locale(), "callSessionCases"), button.ButtonOptions{
-						Icon: icons.ArrowDown(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+					button.Button(c.Key("cases-link"), galleryText(c.Locale(), "callSessionCases"), button.Options{
+						Icon: icons.ArrowDown(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(jumpToCases)
 				}
 			})
@@ -196,7 +196,7 @@ func (d *toolCallDemo) renderCases(c *ui.Context, active bool) {
 			{ID: "session", Label: text("callSessionHistory")},
 			{ID: "directory", Label: text("callSessionDirectory")},
 			{ID: "practice", Label: text("callInventoryExercises")},
-		}, segmented.SegmentedOptions{Size: button.Small, Label: text("callSessionCases")})
+		}, segmented.Options{Size: button.Small, Label: text("callSessionCases")})
 		switch d.selectedCase {
 		case "directory":
 			d.renderSession(c.Key("directory"), directorySession)
@@ -450,7 +450,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 		ui.Divider(c)
 		ui.Row(c).FillWidth().Wrap().Gap(5).Children(func() {
 			for i, k := range []string{"callCheckAction", "callFailAction", "callWriteAction"} {
-				button.Button(c, text(k), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
+				button.Button(c, text(k), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
 					if i == callWrite {
 						d.events = append(d.events, &toolCallRecord{kind: callPermission, expanded: true})
 					} else {
@@ -458,7 +458,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 					}
 				})
 			}
-			button.Button(c, text("callPlanAction"), button.ButtonOptions{Style: button.ButtonStyle{
+			button.Button(c, text("callPlanAction"), button.Options{Style: button.Style{
 				Size: button.Small, Variant: button.Quiet, Disabled: d.planUpdates+2 >= len(exerciseTaskKeys),
 			}}).OnClick(func() {
 				d.planUpdates++

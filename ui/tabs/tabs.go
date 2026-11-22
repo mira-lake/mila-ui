@@ -9,11 +9,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// TabsVariant selects an underlined strip, individually outlined cards, or an inset deck rail.
-type TabsVariant uint8
+// Variant selects an underlined strip, individually outlined cards, or an inset deck rail.
+type Variant uint8
 
 const (
-	TabsLine TabsVariant = iota
+	TabsLine Variant = iota
 	TabsCard
 	TabsDeck
 )
@@ -30,15 +30,15 @@ type TabItem struct {
 	Content            func(*ui.Context)
 }
 
-// TabsOptions configures a finite, host-owned page set. A zero Accent uses the
+// Options configures a finite, host-owned page set. A zero Accent uses the
 // theme's readable emphasis. Custom accent contrast belongs to the host.
 // OnClose/OnAdd/OnReorder are intents; the component never deletes data, creates
 // pages, or mutates caller slice order. Missing callbacks disable the action.
 // Selection changes only local content; an external controller must apply changes
 // on the UI thread.
-type TabsOptions struct {
+type Options struct {
 	Label   string
-	Variant TabsVariant
+	Variant Variant
 	Accent  ui.Color
 	// MaxTabWidth defaults to 260 DIP; constrain it to the host slot for smaller containers.
 	MaxTabWidth  float32
@@ -73,7 +73,7 @@ type tabsLocal struct {
 // Native arrowsWorkspace switch pages; Delete requests close for a focused tab;
 // when OnReorder is set, horizontal pointer drag and Alt+Shift+Left/Right emit
 // reorder intents without replacing page state or accidentally switching selection.
-func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.Element {
+func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Element {
 	var fallbackSelected string
 	if selectedID == nil {
 		selectedID = &fallbackSelected
@@ -246,7 +246,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 							}
 							if item.Closable {
 								c.Key("close")
-								button.IconButton(c, closeLabel, icons.X(), button.ButtonStyle{
+								button.IconButton(c, closeLabel, icons.X(), button.Style{
 									Variant:      button.Quiet,
 									Size:         button.Small,
 									Disabled:     o.OnClose == nil,
@@ -348,7 +348,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 			}
 			if o.OnAdd != nil {
 				c.Key("add")
-				addBtn := button.IconButton(c, i18n.Text(c, "tabsAdd", nil), icons.Plus(), button.ButtonStyle{
+				addBtn := button.IconButton(c, i18n.Text(c, "tabsAdd", nil), icons.Plus(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: true,
@@ -495,7 +495,7 @@ func enabledTabIndex(items []TabItem, from int) int {
 	return -1
 }
 
-func styleTabStrip(c *ui.Context, o TabsOptions, tok theme.Tokens) ui.Element {
+func styleTabStrip(c *ui.Context, o Options, tok theme.Tokens) ui.Element {
 	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 	if o.Variant == TabsDeck {
 		return tok.ApplyInset(row).Radius(c.Theme().Radius + 3)
@@ -503,7 +503,7 @@ func styleTabStrip(c *ui.Context, o TabsOptions, tok theme.Tokens) ui.Element {
 	return row.Border(theme.BorderWidthBase, tok.Border.Subtle).BorderWidth(0, 0, 1, 0)
 }
 
-func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o TabsOptions, tok theme.Tokens, mark ui.Color) {
+func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o Options, tok theme.Tokens, mark ui.Color) {
 	radius := c.Theme().Radius
 	maxWidth := o.MaxTabWidth
 	if maxWidth <= 0 {
@@ -590,7 +590,7 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o T
 	}
 }
 
-func styleDraggedTab(c *ui.Context, tab ui.Element, o TabsOptions, tok theme.Tokens, mark ui.Color) {
+func styleDraggedTab(c *ui.Context, tab ui.Element, o Options, tok theme.Tokens, mark ui.Color) {
 	radius := c.Theme().Radius
 	face, edge := tok.Surface.Raised, selectedTabEdge(tok, o.Accent)
 	switch o.Variant {

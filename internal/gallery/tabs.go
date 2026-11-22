@@ -165,8 +165,8 @@ func tabsOrderSummaryText(d *tabsDemo, language string) string {
 	return tabsCopy(language, "OrderSummary", map[string]any{"order": strings.Join(labels, " → ")})
 }
 
-func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.TabsOptions {
-	o := tabs.TabsOptions{Label: tabsCopy(c.Locale(), "Navigation"), Disabled: d.Disabled}
+func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.Options {
+	o := tabs.Options{Label: tabsCopy(c.Locale(), "Navigation"), Disabled: d.Disabled}
 	switch index {
 	case 2:
 		o.Accent = theme.Colors(c.Theme().Dark).Brand
@@ -203,7 +203,7 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 					ui.Text(c, tabsCopy(c.Locale(), bodyKey, map[string]any{"label": tabsPageLabel(p, c.Locale())})).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 					if !preview {
 						c.Key("draft")
-						input.Input(c, &p.Draft, input.InputOptions{Label: tabsCopy(c.Locale(), "Draft"), Placeholder: tabsCopy(c.Locale(), "DraftHint")}).FillWidth()
+						input.Input(c, &p.Draft, input.Options{Label: tabsCopy(c.Locale(), "Draft"), Placeholder: tabsCopy(c.Locale(), "DraftHint")}).FillWidth()
 					}
 				})
 			},
@@ -245,7 +245,7 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 		if index == 3 || index == 6 {
 			b.WriteString("        Closable: true,\n")
 		}
-		fmt.Fprintf(&b, "        Content: func(c *ui.Context) {\n            ui.Text(c, page.Description)\n            c.Key(\"draft\")\n            input.Input(c, &page.Draft, input.InputOptions{Label: %q, Placeholder: %q}).FillWidth()\n        },\n    }\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
+		fmt.Fprintf(&b, "        Content: func(c *ui.Context) {\n            ui.Text(c, page.Description)\n            c.Key(\"draft\")\n            input.Input(c, &page.Draft, input.Options{Label: %q, Placeholder: %q}).FillWidth()\n        },\n    }\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
 		if index == 1 {
 			b.WriteString("    items[i].Icon = []*ui.SVG{icons.House(), icons.ListChecks(), icons.FileText()}[i%3]\n")
 		}
@@ -256,7 +256,7 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 			fmt.Fprintf(&b, "    if page.ID == \"plan\" { items[i].Attention = %q }\n", tabsCopy(language, "PlanNotice"))
 		}
 		b.WriteString("}\n")
-		fmt.Fprintf(&b, "options := tabs.TabsOptions{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled)
+		fmt.Fprintf(&b, "options := tabs.Options{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled)
 		switch index {
 		case 2:
 			b.WriteString("options.Accent = theme.Colors(c.Theme().Dark).Brand\n")
@@ -289,22 +289,22 @@ func (s *State) tabsSections(index int) []documentSection {
 		}, Settings: func() {
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: tabsCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(c, &d.DisableLast, checkbox.CheckboxOptions{Label: tabsCopy(c.Locale(), "DisableLast")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tabsCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(c, &d.DisableLast, checkbox.Options{Label: tabsCopy(c.Locale(), "DisableLast")})
 					if index == 6 {
-						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: tabsCopy(c.Locale(), "ReduceMotion")})
+						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: tabsCopy(c.Locale(), "ReduceMotion")})
 					}
 				})
 				if index == 5 {
 					ui.Row(c).Wrap().Gap(8).Children(func() {
-						button.Button(c, tabsCopy(c.Locale(), "MarkPlan"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Notice = true })
-						button.Button(c, tabsCopy(c.Locale(), "OpenPlan"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Selected = "plan"; d.Notice = false })
-						button.Button(c, tabsCopy(c.Locale(), "ClearNotice"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Notice = false })
+						button.Button(c, tabsCopy(c.Locale(), "MarkPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice = true })
+						button.Button(c, tabsCopy(c.Locale(), "OpenPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Selected = "plan"; d.Notice = false })
+						button.Button(c, tabsCopy(c.Locale(), "ClearNotice"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice = false })
 					})
 				}
 				if index == 6 {
 					ui.Row(c).Wrap().Gap(8).Children(func() {
-						button.Button(c, tabsCopy(c.Locale(), "ResetOrder"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.resetOrder(index) })
+						button.Button(c, tabsCopy(c.Locale(), "ResetOrder"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.resetOrder(index) })
 					})
 				}
 			})

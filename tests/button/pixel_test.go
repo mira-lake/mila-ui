@@ -40,7 +40,7 @@ func TestPixelButtonPaintsMotionWithoutRebuildingContent(t *testing.T) {
 						c.Key("pixel")
 						button.PixelButton(c, "Compact context", button.PixelButtonOptions{
 							Motion: motion,
-							Style:  button.ButtonStyle{Size: button.Small, Busy: busy},
+							Style:  button.Style{Size: button.Small, Busy: busy},
 							Icon:   icons.Minimize2(),
 						}).MinWidth(112).OnClick(func() { calls++ })
 					})
@@ -139,7 +139,7 @@ func TestPixelButtonReducedMotionKeepsBusyStatic(t *testing.T) {
 		ui.Column(c).Fill().Padding(14).Children(func() {
 			c.Key("pixel")
 			button.PixelButton(c, "Compact context", button.PixelButtonOptions{
-				Style: button.ButtonStyle{Size: button.Medium, Busy: true, ReduceMotion: true},
+				Style: button.Style{Size: button.Medium, Busy: true, ReduceMotion: true},
 				Icon:  icons.Minimize2(),
 			}).OnClick(func() {})
 		})
@@ -170,7 +170,7 @@ func TestPixelButtonDisabledStaysStill(t *testing.T) {
 		ui.Column(c).Fill().Padding(14).Children(func() {
 			c.Key("pixel")
 			button.PixelButton(c, "Compact context", button.PixelButtonOptions{
-				Style: button.ButtonStyle{Size: button.Small, Disabled: true},
+				Style: button.Style{Size: button.Small, Disabled: true},
 				Icon:  icons.Minimize2(),
 			}).OnClick(func() {})
 		})
@@ -201,7 +201,7 @@ func TestPixelButtonDisablingStopsActiveField(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Padding(14).Disabled(inherited && disabled).Children(func() {
 					button.PixelButton(c, "Work", button.PixelButtonOptions{
-						Style: button.ButtonStyle{Busy: true, Disabled: !inherited && disabled},
+						Style: button.Style{Busy: true, Disabled: !inherited && disabled},
 					}).MinWidth(156).OnClick(func() { calls++ })
 				})
 			}, 200, 100)
@@ -243,7 +243,7 @@ func TestPixelButtonFocusActivationAndUnmount(t *testing.T) {
 			if mounted {
 				c.Key("pixel")
 				button.PixelButton(c, "Work", button.PixelButtonOptions{
-					Style: button.ButtonStyle{Busy: busy},
+					Style: button.Style{Busy: busy},
 				}).MinWidth(156).OnClick(func() { calls++ })
 			}
 		})
@@ -296,7 +296,7 @@ func BenchmarkPixelButtonBusyPaint(b *testing.B) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Clip().Children(func() {
 					button.PixelButton(c, "Work", button.PixelButtonOptions{
-						Style: button.ButtonStyle{Busy: true},
+						Style: button.Style{Busy: true},
 					}).Width(tc.width)
 				})
 			}, 240, 100)

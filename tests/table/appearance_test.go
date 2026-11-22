@@ -40,7 +40,7 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 						{ID: "score", Title: "Score", Width: 160, Sortable: true},
 					}, 2, func(row, col int) {
 						ui.Text(c, fmt.Sprintf("row%d/col%d", row, col)).Height(30)
-					}, table.TableOptions{Label: "Records", ReduceMotion: true, SubtleSelection: subtle}).Height(220)
+					}, table.Options{Label: "Records", ReduceMotion: true, SubtleSelection: subtle}).Height(220)
 				}, 400, 300)
 				// The sorted surface follows stable column ID; official builds
 				// keep upstream appearance rather than depending on enhancements.

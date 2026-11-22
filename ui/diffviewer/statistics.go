@@ -148,7 +148,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 	var root ui.Element
 	interactive := o.Variant == StatsBar || o.Variant == StatsCompact
 	if interactive {
-		root = button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+		root = button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small}).
 			Height(24).Padding(0, 4).MinWidth(0).Gap(4).AlignItems(ui.Center).AlignSelf(ui.Start)
 	} else {
 		root = ui.Row(c).MinWidth(0).Gap(4).AlignItems(ui.Center)
@@ -253,7 +253,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			if o.Status == StatsPartial {
 				copied = "≥ " + value
 			}
-			button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.ButtonOptions{Icon: icons.Copy(), Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
+			button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
 				Margin(2, 0, 0, 0).AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(copied) })
 		})
 	}

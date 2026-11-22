@@ -41,7 +41,7 @@ func projectNavigationUsage(language string, disabled bool) string {
 `)
 	b.WriteString(projectNavigationWindowCode(language))
 	b.WriteString(projectNavigationTrailingCode(language))
-	fmt.Fprintf(&b, "sidebar.Sidebar(c, displayNodes, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(projectNavigationFormIndex, language), disabled)
+	fmt.Fprintf(&b, "sidebar.Sidebar(c, displayNodes, sidebar.Options{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(projectNavigationFormIndex, language), disabled)
 	b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{18, 16, 18, 16}, HideDisclosure: true")
 	fmt.Fprintf(&b, ", GuideRowHeight: %d, Trailing: buildTrailing, Scroll: &model.Scroll", projectNavigationRowHeight)
 	b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
@@ -138,7 +138,7 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         c.Key("primary-action")
         if conversation {
             archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-                Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
+                Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
                 UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
                 // The host delivers this receipt on the UI thread.
                 OnCommit: func(ticket uint64) {
@@ -193,7 +193,7 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
 func projectNavigationWindowCode(language string) string {
 	source := `// Project disclosure stays with the original model; the visible list is a projection.
 displayNodes := slices.Clone(model.Nodes)
-moreBadges := make(map[string]badge.BadgeOptions)
+moreBadges := make(map[string]badge.Options)
 for i := range displayNodes {
     project := &displayNodes[i]
     projectID := project.ID
@@ -223,7 +223,7 @@ for i := range displayNodes {
         OnActivate: func() { model.ShowAll[projectID] = !model.ShowAll[projectID] },
     }
     if unread > 0 {
-        moreBadges[more.ID] = badge.BadgeOptions{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()),
+        moreBadges[more.ID] = badge.Options{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()),
             Label: label + " · " + HIDDEN_UNREAD_LABEL + " · " + strconv.Itoa(unread)}
     }
     project.Children = append(project.Children, more)

@@ -13,9 +13,9 @@ import (
 func TestBreadcrumbMenuTargetsInVeryNarrowHost(t *testing.T) {
 	const destination = "https://example.com/a%2Fb?q=c%20d"
 	longLabel := strings.Repeat("Long location name ", 20)
-	items := []breadcrumb.BreadcrumbItem{
+	items := []breadcrumb.Item{
 		{ID: "home", Label: "Home", Icon: icons.House()},
-		{ID: "branch", Label: longLabel, Icon: icons.BookOpen(), Children: []breadcrumb.BreadcrumbItem{
+		{ID: "branch", Label: longLabel, Icon: icons.BookOpen(), Children: []breadcrumb.Item{
 			{ID: "destination", Label: "Destination", URL: destination},
 		}},
 		{ID: "plain", Label: "Plain"},
@@ -25,7 +25,7 @@ func TestBreadcrumbMenuTargetsInVeryNarrowHost(t *testing.T) {
 		for _, width := range []float32{12, 28, 42} {
 			for _, folded := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%v/%g/folded=%t", direction, width, folded), func(t *testing.T) {
-					options := breadcrumb.BreadcrumbOptions{}
+					options := breadcrumb.Options{}
 					label := longLabel
 					if folded {
 						options.MaxItems = 3

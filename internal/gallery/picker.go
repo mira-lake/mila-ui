@@ -158,9 +158,9 @@ func (s *State) selectSections(index int) []documentSection {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSelect(c, index, d) })
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectDisabled")})
-				checkbox.Checkbox(c, &d.Loading, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectLoading")})
-				checkbox.Checkbox(c, &d.Failed, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectFailed")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
+				checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
+				checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
 			})
 		}})
 	}}, {ID: "contract", Title: galleryText(s.locale, contractTitle), Body: func(c *ui.Context, width float32) {

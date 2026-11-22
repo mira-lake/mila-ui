@@ -9,12 +9,12 @@ import (
 // MenuButton builds a styled native menu trigger. Fill its Popup with native
 // menu items, styled with StyleMenuPanel/StyleMenuItem. Native MyGo owns opening,
 // keys, positioning, dismissal and focus return. Parts expire after this build.
-func MenuButton(c *ui.Context, open *bool, label string, o ButtonOptions) ui.MenuParts {
+func MenuButton(c *ui.Context, open *bool, label string, o Options) ui.MenuParts {
 	return styleMenuButton(c, ui.MenuBase(c, open), label, o, o.Style)
 }
 
 // Content can be icon-only while its face belongs to a joined action.
-func styleMenuButton(c *ui.Context, p ui.MenuParts, label string, o ButtonOptions, face ButtonStyle) ui.MenuParts {
+func styleMenuButton(c *ui.Context, p ui.MenuParts, label string, o Options, face Style) ui.MenuParts {
 	StyleButton(c, p.Trigger, face).Label(label)
 	if p.Open() && !p.Trigger.IsDisabled() {
 		applyActionFace(p.Trigger, theme.TokensFor(c.Theme()), face, false, false, true)
@@ -42,7 +42,7 @@ func styleMenuButton(c *ui.Context, p ui.MenuParts, label string, o ButtonOption
 // never opens the menu. menuLabel names the menu's purpose for icon-only use.
 // Keep open non-nil with the split's identity. When the split becomes disabled
 // or busy, its menu closes. The caller owns actions and menu outcomes.
-func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o ButtonOptions) (ui.Element, ui.MenuParts) {
+func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o Options) (ui.Element, ui.MenuParts) {
 	var action ui.Element
 	var menuParts ui.MenuParts
 	ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -50,7 +50,7 @@ func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o ButtonOpt
 		main := o
 		action = Button(c, label, main).Scale(1, 1) // Fix the seam without suppressing progress.
 		c.Key("menu-action")
-		menu := ButtonOptions{Style: main.Style, Icon: icons.ChevronDown()}
+		menu := Options{Style: main.Style, Icon: icons.ChevronDown()}
 		menu.Style.IconOnly = true
 		parts := ui.MenuBase(c, open)
 		if *open && action.IsDisabled() {

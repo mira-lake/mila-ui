@@ -47,7 +47,7 @@ func TestTableHostRowsColumnsAndCellState(t *testing.T) {
 				ui.Text(c, id)
 				ui.Checkbox(c, checked, "Check "+id)
 			})
-		}, table.TableOptions{Label: "Records", ReduceMotion: true}).Height(260).Bind(&handle)
+		}, table.Options{Label: "Records", ReduceMotion: true}).Height(260).Bind(&handle)
 		state.HeaderCell = nil
 	}, 640, 360)
 	if a, ok := tt.AccessByRole(ui.RoleTable, "Records"); !ok || a.Bounds.H != 260 || !a.Multiselectable {
@@ -133,7 +133,7 @@ func TestTableParentDisabledAndIndependentActions(t *testing.T) {
 					ui.Button(c, "Open").OnClick(func() { actions++ })
 					ui.Checkbox(c, &checked, "Check Alpha")
 				}
-			}, table.TableOptions{Label: "Records", ReduceMotion: true}).Height(200)
+			}, table.Options{Label: "Records", ReduceMotion: true}).Height(200)
 		})
 	}, 480, 300)
 	for _, label := range []string{"Name", "Alpha", "Open", "Check Alpha"} {
@@ -202,7 +202,7 @@ func TestTableMenusUseCurrentSuppliedIndexes(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		table.Table(c, &state, columns, len(rows), func(row, col int) {
 			ui.Text(c, rows[row]+"/"+columns[col].ID)
-		}, table.TableOptions{Label: "Records", ReduceMotion: true}).Height(200)
+		}, table.Options{Label: "Records", ReduceMotion: true}).Height(200)
 	}, 400, 280)
 	rows = []string{"b", "a"}
 	columns = []ui.TableColumn{columns[1], columns[0]}
@@ -256,7 +256,7 @@ func TestTableEmptyHeaderAndRemount(t *testing.T) {
 				table.Table(c, state, []ui.TableColumn{{ID: "name", Title: "Name"}}, count, func(row, col int) {
 					cells++
 					ui.Text(c, "Alpha")
-				}, table.TableOptions{Label: "Records", EmptyMessage: message}).Height(180)
+				}, table.Options{Label: "Records", EmptyMessage: message}).Height(180)
 			}, 400, 260)
 			head, headOK := tt.AccessByRole(ui.RoleColumnHeader, "Name")
 			empty, emptyOK := tt.AccessByRole(ui.RoleStatus, message)
@@ -298,7 +298,7 @@ func TestTableViewportWorkAndIdle(t *testing.T) {
 		table.Table(c, &state, columns, count, func(row, col int) {
 			built[row]++
 			ui.Text(c, fmt.Sprintf("%d/%d", row, col)).Height(30)
-		}, table.TableOptions{Label: "Records"}).Height(240)
+		}, table.Options{Label: "Records"}).Height(240)
 	}, 390, 320)
 	for _, target := range []int{0, 5000, 9990} {
 		state.ScrollTo(target, ui.Start)
@@ -331,7 +331,7 @@ func TestTableNegativeCountShowsEmptyState(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		table.Table(c, nil, []ui.TableColumn{{ID: "name", Title: "Name"}}, -1, func(int, int) {
 			t.Fatal("negative row count called cell builder")
-		}, table.TableOptions{Label: "Records", EmptyMessage: "Nothing here"}).Height(160)
+		}, table.Options{Label: "Records", EmptyMessage: "Nothing here"}).Height(160)
 	}, 300, 200)
 	if !tt.HasText("Nothing here") || !tt.HasText("Name") {
 		t.Fatal("negative count did not render the empty table and its header")
@@ -356,7 +356,7 @@ func TestTableNonfiniteColumnWidthsKeepLayoutUsable(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				table.Table(c, &state, columns, 1, func(_ int, col int) {
 					ui.Text(c, []string{"Alpha", "Ready"}[col])
-				}, table.TableOptions{Label: "Records"}).Height(160)
+				}, table.Options{Label: "Records"}).Height(160)
 			}, 310, 200)
 			header, ok := tt.AccessByRole(ui.RoleColumnHeader, "Name")
 			if !ok || !(header.Bounds.W >= 16 && header.Bounds.W <= 200) || !tt.HasText("Alpha") || !tt.HasText("Ready") {

@@ -51,12 +51,12 @@ func (s *State) holdButtonSections(id string) []documentSection {
 				Preview: func() { renderHoldButton(c, id, d) },
 				Settings: func() {
 					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: holdCopy(c.Locale(), "Disabled")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: holdCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: holdCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: holdCopy(c.Locale(), "Reduced")})
 						if index == 2 {
-							checkbox.Checkbox(c, &d.HoldLong, checkbox.CheckboxOptions{Label: holdCopy(c.Locale(), "Long")})
+							checkbox.Checkbox(c, &d.HoldLong, checkbox.Options{Label: holdCopy(c.Locale(), "Long")})
 						}
-						button.Button(c, holdCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: !d.Confirmed}, Icon: icons.RotateCcw()}).OnClick(func() { d.Confirmed = false })
+						button.Button(c, holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small, Disabled: !d.Confirmed}, Icon: icons.RotateCcw()}).OnClick(func() { d.Confirmed = false })
 					})
 				},
 				Feedback: func() {
@@ -110,7 +110,7 @@ func (d *buttonExample) holdCode(id, language string) string {
 // Set it back to false after an undo or a failed request.
 c.Key("confirm-action")
 button.HoldButton(c, &confirmed, %q, button.HoldButtonOptions{
-    Style: button.ButtonStyle{Variant: mila.%s, Disabled: %t, ReduceMotion: %t},
+    Style: button.Style{Variant: mila.%s, Disabled: %t, ReduceMotion: %t},
     Icon: icons.%s(),
     Duration: %s,
     ConfirmedLabel: %q,

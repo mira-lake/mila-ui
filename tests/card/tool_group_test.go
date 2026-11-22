@@ -49,6 +49,41 @@ func TestToolGroupMovesActivityToTheVisibleLevel(t *testing.T) {
 	}
 }
 
+func TestToolGroupCloseDismissesFilterOverflow(t *testing.T) {
+	var state card.ToolGroupState
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		card.ToolGroup(c, &state, card.ToolGroupOptions{
+			Header: card.ToolCallOptions{Name: "Stage", Summary: "Four calls", Status: "Done"},
+			Filters: []card.ToolGroupFilter{
+				{ID: "read", Label: "Read", Count: 1},
+				{ID: "search", Label: "Search historical output", Count: 1},
+				{ID: "edit", Label: "Edit document", Count: 1},
+				{ID: "command", Label: "Run command", Count: 1},
+			},
+			MoreLabel: "More categories",
+			Rows:      func() { ui.Text(c, "Child row") },
+		})
+	}, 390, 280, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	if err := tt.Click("Read 1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("More categories"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleMenu, "More categories"); !ok {
+		t.Fatal("category overflow did not open")
+	}
+	state.Close()
+	state.Close()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleMenu, "More categories"); ok {
+		t.Fatal("category overflow stayed open")
+	}
+	if state.Filter() != "read" || !tt.HasText("Child row") {
+		t.Fatal("closing overflow changed the filter or group disclosure")
+	}
+}
+
 func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
 	for _, mode := range []string{"automatic", "reader", "permission", "reopened"} {
 		t.Run(mode, func(t *testing.T) {

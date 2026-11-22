@@ -11,9 +11,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// TableOptions configures native table presentation. The host owns rows,
+// Options configures native table presentation. The host owns rows,
 // ordering, selection, stable keys and the lifetime of its ListState.
-type TableOptions struct {
+type Options struct {
 	Label        string
 	ReduceMotion bool
 	EmptyMessage string
@@ -26,7 +26,7 @@ type TableOptions struct {
 // order; the host supplies rows in that order. All native column resizing,
 // horizontal scrolling, selection and keyboard behavior remain available.
 // Set a bounded Height or Grow on the returned table in its host layout.
-func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o TableOptions) ui.Element {
+func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o Options) ui.Element {
 	motion.SetRowMotion(state, o.ReduceMotion || c.Preferences().ReduceMotion)
 	tok := theme.TokensFor(c.Theme())
 	motion.SetTableSurfaces(state, tok.Surface.Canvas, tok.Surface.Base)

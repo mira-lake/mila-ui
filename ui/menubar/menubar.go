@@ -16,15 +16,15 @@ import (
 type MenuBarMenu struct {
 	ID, Label        string
 	Icon             *ui.SVG
-	IconBadge, Badge *badge.BadgeOptions
+	IconBadge, Badge *badge.Options
 	Disabled         bool
 	Groups           []menupkg.MenuGroup
 }
 
-// MenuBarOptions describes an in-window application menu bar. Width/MaxHeight
-// bound its popups as in MenuOptions. Commands and shortcut registration belong
+// Options describes an in-window application menu bar. Width/MaxHeight
+// bound its popups as in menu.Options. Commands and shortcut registration belong
 // to the host; displaying a shortcut does not register it.
-type MenuBarOptions struct {
+type Options struct {
 	Label            string
 	Disabled         bool
 	Width, MaxHeight float32
@@ -51,7 +51,7 @@ func closeMenuBar(openID *string) { *openID = "" }
 // pointer entry, or Left/Right at the root (Right opens a highlighted submenu).
 // Native menus own item navigation, typeahead, checks, dismissal and focus return.
 // The returned bar and all native parts expire after this build.
-func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOptions) ui.Element {
+func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.Element {
 	bar := ui.ScrollHorizontal(c).FillWidth().MinWidth(0).Role(ui.RoleMenuBar).
 		Label(o.Label).FocusGroup(ui.Horizontal).Disabled(o.Disabled).
 		Padding(3).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
@@ -85,7 +85,7 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 				parts[i] = ui.MenuBase(c, &opened[i])
 				trigger := parts[i].Trigger
 				trigDisabled := o.Disabled || menu.Disabled
-				button.StyleButton(c, trigger, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: trigDisabled, ReduceMotion: true}).
+				button.StyleButton(c, trigger, button.Style{Variant: button.Quiet, Size: button.Small, Disabled: trigDisabled, ReduceMotion: true}).
 					Role(ui.RoleMenuItem).Label(menu.Label).Gap(theme.SpaceInline).FocusRingOffset(-2)
 				var description string
 				if menu.IconBadge != nil {
@@ -215,7 +215,7 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 				}
 			}
 		}
-		menupkg.BuildPopupNavigation(c, parts[active], menus[active].Groups, menupkg.MenuOptions{
+		menupkg.BuildPopupNavigation(c, parts[active], menus[active].Groups, menupkg.Options{
 			Label: menus[active].Label, Width: o.Width, MaxHeight: o.MaxHeight,
 			Appearance: o.Appearance, OnAction: o.OnAction,
 		}, true, navigate)

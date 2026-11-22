@@ -429,9 +429,9 @@ func (s *State) browserView(c *ui.Context) {
 				}
 				if narrow {
 					c.Key("browser-home")
-					button.IconButton(c, galleryText(c.Locale(), "shellDirectory"), icons.Menu(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { b.NavigationOpen = true })
+					button.IconButton(c, galleryText(c.Locale(), "shellDirectory"), icons.Menu(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { b.NavigationOpen = true })
 				} else {
-					action(c, "browser-home", galleryText(c.Locale(), "shellLibrary"), button.ButtonStyle{Variant: button.Quiet}, func() { s.browserNavigate(-1, "~") })
+					action(c, "browser-home", galleryText(c.Locale(), "shellLibrary"), button.Style{Variant: button.Quiet}, func() { s.browserNavigate(-1, "~") })
 				}
 				if !narrow {
 					s.browserSearch(c).MinWidth(328)
@@ -504,13 +504,13 @@ func (s *State) browserView(c *ui.Context) {
 					detailOuter, _, detailPad := browserDocumentLayout(available, entry.Measure)
 					ui.Row(c).Width(detailOuter).MinHeight(44).Shrink(0).AlignSelf(ui.Center).Padding(8, detailPad, 2, detailPad).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 						c.Key("browser-return")
-						button.Button(c, galleryText(c.Locale(), "shellBack"), button.ButtonOptions{Icon: icons.ArrowLeft(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
+						button.Button(c, galleryText(c.Locale(), "shellBack"), button.Options{Icon: icons.ArrowLeft(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
 						if len(siblings) > 0 {
 							modKey := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
 							c.Key("browser-module-all")
-							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": len(siblings)}), button.ButtonOptions{
+							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": len(siblings)}), button.Options{
 								Icon:  icons.LayoutGrid(),
-								Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+								Style: button.Style{Variant: button.Quiet, Size: button.Small},
 							}).OnClick(func() { s.browserNavigateModule(modKey, true) })
 						} else if entry.Legacy {
 							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
@@ -523,14 +523,14 @@ func (s *State) browserView(c *ui.Context) {
 						if len(siblings) > 1 && siblingIdx >= 0 {
 							ui.Row(c.Key("sibling-pager")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
 								c.Key("sibling-prev")
-								prevBtn := button.IconButton(c, galleryText(c.Locale(), "siblingPrev"), icons.ChevronLeft(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx == 0)
+								prevBtn := button.IconButton(c, galleryText(c.Locale(), "siblingPrev"), icons.ChevronLeft(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx == 0)
 								if siblingIdx > 0 {
 									prevEntry := siblings[siblingIdx-1]
 									prevBtn.Tooltip(sidebarName(c.Locale(), prevEntry)).OnClick(func() { s.browserNavigate(prevEntry.Index, "~") })
 								}
 								ui.Text(c, strconv.Itoa(siblingIdx+1)+" / "+strconv.Itoa(len(siblings))).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
 								c.Key("sibling-next")
-								nextBtn := button.IconButton(c, galleryText(c.Locale(), "siblingNext"), icons.ChevronRight(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx >= len(siblings)-1)
+								nextBtn := button.IconButton(c, galleryText(c.Locale(), "siblingNext"), icons.ChevronRight(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx >= len(siblings)-1)
 								if siblingIdx+1 < len(siblings) {
 									nextEntry := siblings[siblingIdx+1]
 									nextBtn.Tooltip(sidebarName(c.Locale(), nextEntry)).OnClick(func() { s.browserNavigate(nextEntry.Index, "~") })
@@ -538,7 +538,7 @@ func (s *State) browserView(c *ui.Context) {
 							})
 						}
 						if !wide {
-							action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.ButtonStyle{Size: button.Small}, func() { b.InfoOpen = true })
+							action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.Style{Size: button.Small}, func() { b.InfoOpen = true })
 						}
 					})
 					s.browserDocument(c, available, docSections)
@@ -549,10 +549,10 @@ func (s *State) browserView(c *ui.Context) {
 					ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 						ui.Row(c).Width(modOuter).Height(44).Shrink(0).AlignSelf(ui.Center).Padding(0, modPad).Gap(12).AlignItems(ui.Center).Children(func() {
 							c.Key("browser-module-return")
-							button.Button(c, galleryText(c.Locale(), "shellBack"), button.ButtonOptions{Icon: icons.ArrowLeft(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
+							button.Button(c, galleryText(c.Locale(), "shellBack"), button.Options{Icon: icons.ArrowLeft(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
 							ui.Box(c).Grow(1)
 							if !wide {
-								action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.ButtonStyle{Size: button.Small}, func() { b.InfoOpen = true })
+								action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.Style{Size: button.Small}, func() { b.InfoOpen = true })
 							}
 						})
 						s.browserModuleDocument(c, b.Module, available, sections)
@@ -569,7 +569,7 @@ func (s *State) browserView(c *ui.Context) {
 		})
 		if narrow {
 			c.Key("browser-navigation-surface")
-			surface.Surface(c, &b.NavigationOpen, surface.SurfaceOptions{Label: galleryText(c.Locale(), "shellDirectory"), Drawer: true, Appearance: s.Appearance}, func() {
+			surface.Surface(c, &b.NavigationOpen, surface.Options{Label: galleryText(c.Locale(), "shellDirectory"), Drawer: true, Appearance: s.Appearance}, func() {
 				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellDirectory"), Narrow: true, Close: func() { b.NavigationOpen = false }})
 			}, func() {
 				s.browserSearch(c)
@@ -580,7 +580,7 @@ func (s *State) browserView(c *ui.Context) {
 		}
 		if !wide {
 			c.Key("browser-info-surface")
-			surface.Surface(c, &b.InfoOpen, surface.SurfaceOptions{Label: galleryText(c.Locale(), "shellContents"), Drawer: true, Appearance: s.Appearance}, func() {
+			surface.Surface(c, &b.InfoOpen, surface.Options{Label: galleryText(c.Locale(), "shellContents"), Drawer: true, Appearance: s.Appearance}, func() {
 				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellContents"), Narrow: narrow, Close: func() { b.InfoOpen = false }})
 			}, func() { s.browserContents(c, sections) }, nil, &b.InfoScroll)
 		}
@@ -614,7 +614,7 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 		})
 		if s.Query != "" {
 			c.Key("clear")
-			button.IconButton(c, galleryText(c.Locale(), "shellClearSearch"), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}).
+			button.IconButton(c, galleryText(c.Locale(), "shellClearSearch"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}).
 				Size(28, 28).Padding(0).BorderWidth(0).KeepFocus().OnClick(func() {
 				s.Query = ""
 				editor.Focus()
@@ -765,7 +765,7 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 		b.navQuery = s.Query
 	}
 	c.Key("component-sidebar")
-	return sidebar.Sidebar(c, b.navNodes, sidebar.SidebarOptions{
+	return sidebar.Sidebar(c, b.navNodes, sidebar.Options{
 		Label:                    galleryText(c.Locale(), "shellBrowse"),
 		SelectedID:               target,
 		SelectOnFocus:            true,
@@ -968,7 +968,7 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, prev
 		ui.Column(c).FillWidth().Grow(1).Padding(0, 16, 12, 16).Gap(4).Children(func() {
 			c.Key("open")
 			name := sidebarLabel(c.Locale(), e)
-			title := button.StyleButton(c, ui.Button(c, name), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(26).FontSize(16).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
+			title := button.StyleButton(c, ui.Button(c, name), button.Style{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(26).FontSize(16).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
 			if s.catalogTitleOverflows(c, e.Index, name, cardWidth) {
 				title.Tooltip(name)
 			}
@@ -981,7 +981,7 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, prev
 				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(uitheme.PaletteFor(c.Theme()).Secondary).Selectable()
 				ui.Box(c).Grow(1)
 				c.Key("example")
-				button.Button(c, galleryText(c.Locale(), "shellOpen"), button.ButtonOptions{EndIcon: icons.ArrowRight(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).FontSize(12).Height(26).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
+				button.Button(c, galleryText(c.Locale(), "shellOpen"), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).FontSize(12).Height(26).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
 			})
 		})
 	})
@@ -1064,7 +1064,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 			if s.Query != "" {
 				ui.Text(c, galleryText(c.Locale(), "searchQuery", map[string]any{"query": s.Query})).FontSize(14).TextColor(uitheme.PaletteFor(c.Theme()).Secondary)
 			}
-			action(c, "browser-reset", galleryText(c.Locale(), "shellClear"), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}, func() { s.Query = ""; s.browserNavigate(-1, "") })
+			action(c, "browser-reset", galleryText(c.Locale(), "shellClear"), button.Style{Variant: button.Quiet, Size: button.Small}, func() { s.Query = ""; s.browserNavigate(-1, "") })
 		})
 	}
 	if total == 0 {
@@ -1193,9 +1193,9 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 							ui.Text(c, navigationText(c.Locale(), sub.module)+" · "+strconv.Itoa(len(sub.entries))).FontSize(14).FontWeight(600).TextColor(uitheme.PaletteFor(c.Theme()).Secondary)
 							ui.Box(c).Grow(1)
 							c.Key("open-module")
-							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": totalInMod}), button.ButtonOptions{
+							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": totalInMod}), button.Options{
 								EndIcon: icons.ArrowRight(),
-								Style:   button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+								Style:   button.Style{Variant: button.Quiet, Size: button.Small},
 							}).OnClick(func() { s.browserNavigateModule(modKey, true) })
 						})
 					}

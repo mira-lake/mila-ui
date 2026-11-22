@@ -9,7 +9,7 @@ import (
 func inputOptionCode(id string, d *inputExample, lang ...string) string {
 	o := inputOptions(id, d, lang...)
 	var b strings.Builder
-	b.WriteString("input.InputOptions{\n")
+	b.WriteString("input.Options{\n")
 	fmt.Fprintf(&b, "    Label: %q, Placeholder: %q,\n", o.Label, o.Placeholder)
 	if o.Prefix != "" {
 		fmt.Fprintf(&b, "    Prefix: %q,\n", o.Prefix)
@@ -57,10 +57,10 @@ func inputCode(id string, d *inputExample, lang ...string) string {
 		return fmt.Sprintf(`// area and phone are independent persistent strings.
 c.Key("phone-group")
 input.InputGroup(c, "联系电话", []input.InputSegment{
-    {ID: "area", Value: &area, Width: 88, Options: input.InputOptions{
+    {ID: "area", Value: &area, Width: 88, Options: input.Options{
         Label: "区号", Placeholder: "区号", Disabled: %t, ReadOnly: %t, Invalid: %t,
     }},
-    {ID: "phone", Value: &phone, Options: input.InputOptions{
+    {ID: "phone", Value: &phone, Options: input.Options{
         Label: "电话号码", Placeholder: "电话号码", Disabled: %t, ReadOnly: %t, Invalid: %t,
     }},
 })`, d.Disabled, d.ReadOnly, d.Invalid, d.Disabled, d.ReadOnly, d.Invalid)
@@ -132,8 +132,8 @@ input.CodeInput(c, code, input.CodeInputOptions{
     })
     label := "显示"
     if visible { label = "隐藏" }
-    button.Button(c, label, button.ButtonOptions{
-        Style: button.ButtonStyle{Disabled: disabled},
+    button.Button(c, label, button.Options{
+        Style: button.Style{Disabled: disabled},
     }).OnClick(func() { visible = !visible })
 }) // The next build's Password flag follows visible; editor identity is stable.`
 	case "custom-edge":

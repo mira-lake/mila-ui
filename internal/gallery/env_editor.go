@@ -57,14 +57,14 @@ func (m *Example) View(c *ui.Context) {
     })
 }`, envCopy(s.locale, "Heading"), envCopy(s.locale, "Description"), d.ReadOnly, d.Disabled), Preview: func() { renderEnvEditor(c, d) }, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: envCopy(c.Locale(), "Narrow")})
-				checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: envCopy(c.Locale(), "ReadOnly")})
-				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: envCopy(c.Locale(), "Disabled")})
+				checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: envCopy(c.Locale(), "Narrow")})
+				checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: envCopy(c.Locale(), "ReadOnly")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: envCopy(c.Locale(), "Disabled")})
 			})
 			ui.Row(c).Wrap().Gap(8).Children(func() {
 				for _, action := range []string{"External", "Long"} {
 					c.Key(action)
-					button.Button(c, envCopy(c.Locale(), action), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).OnClick(func() {
+					button.Button(c, envCopy(c.Locale(), action), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).OnClick(func() {
 						for i := range d.Values {
 							if action == "External" && d.Values[i].ID == "region" {
 								d.Values[i].Value = "ap-southeast"

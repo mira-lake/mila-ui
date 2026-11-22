@@ -26,9 +26,9 @@ type flatItem struct {
 }
 
 type itemBadges struct {
-	corner       *badge.BadgeOptions
-	fallbackIcon *badge.BadgeOptions
-	trailing     *badge.BadgeOptions
+	corner       *badge.Options
+	fallbackIcon *badge.Options
+	trailing     *badge.Options
 }
 
 func classifyItemBadges(item Item) itemBadges {
@@ -66,7 +66,7 @@ func inlineSwitchTrackDims(s button.Size) (w, h, thumb float32) {
 	return 36, 20, 16
 }
 
-func measureSmallBadgeWidth(c *ui.Context, bo badge.BadgeOptions) float32 {
+func measureSmallBadgeWidth(c *ui.Context, bo badge.Options) float32 {
 	if !badge.BadgeVisible(bo) {
 		return 0
 	}

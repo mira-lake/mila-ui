@@ -13,7 +13,7 @@ import (
 )
 
 func TestReaderFenceCopyReceiptAcrossStreamAndRemount(t *testing.T) {
-	var state markdown.MarkdownState
+	var state markdown.State
 	state.Native.Reveal = &native.Reveal{Unit: native.AtOnce, Fade: -1}
 	o := markdown.MarkdownReaderOptions{CopyCode: true, Streaming: true}
 	source := "```go\r\n\twork()  \r\n"

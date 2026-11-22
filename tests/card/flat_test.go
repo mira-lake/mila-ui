@@ -30,7 +30,7 @@ func TestFlatSectionFocusRingAndInlineSummary(t *testing.T) {
 						card.ExpandableCard(c, &open, card.ExpandableCardOptions{
 							Flat: true, Title: "Plan", Summary: func() { ui.Text(c, "3") },
 							Actions: func() {
-								button.IconButton(c, "Refresh", icons.RefreshCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small})
+								button.IconButton(c, "Refresh", icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small})
 							},
 						}, func() { ui.Text(c, "Details") })
 					})
@@ -138,7 +138,7 @@ func TestFlatSectionStaticAndNilContent(t *testing.T) {
 			card.ExpandableCard(c, nil, card.ExpandableCardOptions{Flat: true, Title: "Static"}, func() { ui.Text(c, "Visible content") })
 			c.Key("empty")
 			card.ExpandableCard(c, &closed, card.ExpandableCardOptions{Flat: true, Title: "No body", Actions: func() {
-				button.Button(c, "Refresh empty", button.ButtonOptions{}).OnClick(func() { actions++ })
+				button.Button(c, "Refresh empty", button.Options{}).OnClick(func() { actions++ })
 			}}, nil)
 		})
 	}, 400, 400)
@@ -166,7 +166,7 @@ func TestFlatSectionKeyboardReversalAndFixedWidth(t *testing.T) {
 		ui.Column(c).FillWidth().Padding(12).Children(func() {
 			e := card.ExpandableCard(c, &open, card.ExpandableCardOptions{
 				Flat: true, Title: "Reference", Width: 280, ExpandedWidth: 420,
-				Actions: func() { button.Button(c, "Refresh", button.ButtonOptions{}).OnClick(func() { actions++ }) },
+				Actions: func() { button.Button(c, "Refresh", button.Options{}).OnClick(func() { actions++ }) },
 			}, func() { ui.TextInput(c, &draft).Label("Editor") })
 			bounds = e.Bounds()
 		})

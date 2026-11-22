@@ -361,9 +361,9 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 				if modifiedCount > 0 {
 					c.Key("reset-modified")
 					resetLabel := txt("ResetModified")
-					resetBtn := button.Button(c, resetLabel, button.ButtonOptions{
+					resetBtn := button.Button(c, resetLabel, button.Options{
 						Icon:  icons.RotateCcw(),
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: isNarrow},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: isNarrow},
 					})
 					if isNarrow {
 						resetBtn.Size(28, 28).Tooltip(resetLabel)
@@ -402,9 +402,9 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 							searchEditor.OnShortcut(0, ui.KeyEscape, func() { d.Query = "" })
 							c.Key("clear-query")
 							clearLabel := txt("ClearSearch")
-							clearBtn := button.Button(c, clearLabel, button.ButtonOptions{
+							clearBtn := button.Button(c, clearLabel, button.Options{
 								Icon:  icons.X(),
-								Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+								Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 							}).Size(26, 26).Margin(0, 4, 0, 0).Shrink(0).Tooltip(clearLabel)
 							if !clearBtn.Hovered() && !clearBtn.Focused() {
 								clearBtn.TextColor(t.TextMuted)
@@ -430,18 +430,18 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					}
 					actRow.Children(func() {
 						c.Key("add-keybinding")
-						button.Button(c, txt("AddKeybinding"), button.ButtonOptions{
+						button.Button(c, txt("AddKeybinding"), button.Options{
 							Icon:  icons.Plus(),
-							Style: button.ButtonStyle{Variant: button.Neutral},
+							Style: button.Style{Variant: button.Neutral},
 						}).OnClick(func() {
 							d.openAddDialog()
 						})
 
 						c.Key("open-json")
 						jsonLabel := txt("OpenJSON")
-						jsonBtn := button.Button(c, jsonLabel, button.ButtonOptions{
+						jsonBtn := button.Button(c, jsonLabel, button.Options{
 							Icon:  icons.Braces(),
-							Style: button.ButtonStyle{Variant: button.Neutral, IconOnly: true},
+							Style: button.Style{Variant: button.Neutral, IconOnly: true},
 						}).Tooltip(jsonLabel)
 						if !jsonBtn.Hovered() && !jsonBtn.Pressed() && !jsonBtn.Focused() {
 							jsonBtn.Background(t.Surface).BorderColor(t.Border)
@@ -476,8 +476,8 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					ui.Text(c, txt("EmptyTitle")).FontSize(theme.FontBody).FontWeight(500)
 					ui.Text(c, txt("EmptyHint")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 					c.Key("empty-clear")
-					button.Button(c, txt("ClearSearch"), button.ButtonOptions{
-						Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+					button.Button(c, txt("ClearSearch"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
 					}).OnClick(func() {
 						d.Query = ""
 						d.searchFocus.Focus(c)
@@ -590,9 +590,9 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 														if !item.Custom && !item.Chord.Equal(item.Default) {
 															c.Key("narrow-reset")
 															resetLbl := txt("ResetModified")
-															btn := button.Button(c, resetLbl, button.ButtonOptions{
+															btn := button.Button(c, resetLbl, button.Options{
 																Icon:  icons.RotateCcw(),
-																Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+																Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 															}).Size(28, 28).Tooltip(resetLbl)
 															if !btn.Hovered() && !btn.Focused() {
 																btn.TextColor(t.TextMuted)
@@ -605,9 +605,9 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 														if !item.Chord.IsZero() {
 															c.Key("narrow-clear")
 															clearLbl := txt("ClearBinding")
-															btn := button.Button(c, clearLbl, button.ButtonOptions{
+															btn := button.Button(c, clearLbl, button.Options{
 																Icon:  icons.X(),
-																Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+																Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 															}).Size(28, 28).Tooltip(clearLbl)
 															if !btn.Hovered() && !btn.Focused() {
 																btn.TextColor(t.TextMuted)
@@ -655,7 +655,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 					ui.Text(c, txt("FieldCommand")).FontSize(theme.FontCaption).FontWeight(500)
 					c.Key("add-title")
-					ed := input.Input(c, &d.AddTitle, input.InputOptions{
+					ed := input.Input(c, &d.AddTitle, input.Options{
 						Label:       txt("FieldCommand"),
 						Placeholder: txt("FieldCommandPlaceholder"),
 						Invalid:     d.AddError != "" && strings.TrimSpace(d.AddTitle) == "",
@@ -724,15 +724,15 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 			})
 		}, func() {
 			c.Key("cancel")
-			button.Button(c, txt("DialogCancel"), button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet},
+			button.Button(c, txt("DialogCancel"), button.Options{
+				Style: button.Style{Variant: button.Quiet},
 			}).OnClick(func() {
 				d.AddRecorder.Cancel()
 				d.AddOpen = false
 			})
 			c.Key("save")
-			button.Button(c, txt("DialogSave"), button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Primary},
+			button.Button(c, txt("DialogSave"), button.Options{
+				Style: button.Style{Variant: button.Primary},
 			}).OnClick(func() {
 				d.submitAddDialog(locale)
 			})
@@ -763,9 +763,9 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 		}, func() {
 			if modifiedCount > 0 {
 				c.Key("reset-all-json")
-				button.Button(c, txt("ResetModified"), button.ButtonOptions{
+				button.Button(c, txt("ResetModified"), button.Options{
 					Icon:  icons.RotateCcw(),
-					Style: button.ButtonStyle{Variant: button.Quiet},
+					Style: button.Style{Variant: button.Quiet},
 				}).OnClick(func() {
 					d.resetAll()
 					d.jsonClose.Focus(c)
@@ -773,11 +773,11 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 			}
 			c.Key("copy-json")
 			button.CopyButton(c, txt("CopyJSON"), jsonText, button.CopyButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Neutral},
+				Style: button.Style{Variant: button.Neutral},
 			})
 			c.Key("close-json")
-			button.Button(c, txt("DialogClose"), button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Neutral},
+			button.Button(c, txt("DialogClose"), button.Options{
+				Style: button.Style{Variant: button.Neutral},
 			}).Bind(&d.jsonClose).AutoFocus().OnClick(func() {
 				d.JSONOpen = false
 			})
@@ -804,12 +804,12 @@ func (s *State) keybindingsSections() []documentSection {
 				Settings: func() {
 					txt := func(k string) string { return keybindingsCopy(c.Locale(), k) }
 					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Mac, checkbox.CheckboxOptions{Label: txt("SettingMac")})
-						checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: txt("SettingNarrow")})
-						checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.CheckboxOptions{Label: txt("SettingReplaceConflict")})
+						checkbox.Checkbox(c, &d.Mac, checkbox.Options{Label: txt("SettingMac")})
+						checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: txt("SettingNarrow")})
+						checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.Options{Label: txt("SettingReplaceConflict")})
 						c.Key("reset-all-btn")
-						button.Button(c, txt("ResetAll"), button.ButtonOptions{
-							Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+						button.Button(c, txt("ResetAll"), button.Options{
+							Style: button.Style{Variant: button.Quiet, Size: button.Small},
 						}).OnClick(func() {
 							d.resetAll()
 						})

@@ -46,7 +46,7 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 		}
 		iconAction := func(key, label string, icon *ui.SVG, fn func()) {
 			c.Key(key)
-			b := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).Label(label).Description(label)
+			b := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).Label(label).Description(label)
 			if o.Narrow {
 				b.Size(32, 32)
 			}
@@ -107,9 +107,9 @@ func popoverInsets(w, h, padding float32) (border, vertical, horizontal float32)
 		min(padding, max(0, (w-2*border-actionSize)/2))
 }
 
-// SurfaceOptions selects local dialog/drawer geometry without changing identity.
+// Options selects local dialog/drawer geometry without changing identity.
 // Narrow drawers and Expanded surfaces fill the viewport. Label names the dialog.
-type SurfaceOptions struct {
+type Options struct {
 	Label            string
 	Drawer, Expanded bool
 	Appearance       *theme.Appearance
@@ -178,7 +178,7 @@ func ownedDialog(c *ui.Context, owner ui.Element, binding, present *bool, style 
 // Surface uses native DialogBase for modal focus, top-layer dismissal and return
 // focus. It only changes *open; submission, cancellation and persistence belong
 // to the caller. Key before calling. Callbacks build while the panel is mounted.
-func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer func(), scroll *ui.ScrollState) ui.Element {
+func Surface(c *ui.Context, open *bool, o Options, header, body, footer func(), scroll *ui.ScrollState) ui.Element {
 	// Consume the caller's key in its own scope whether the overlay is open or closed.
 	owner := modalOwner(c)
 	if !*open || !modalAvailable(c, owner) {

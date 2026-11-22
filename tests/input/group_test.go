@@ -12,8 +12,8 @@ func TestInputGroupReorderRetainsFocusAndIndependentUndo(t *testing.T) {
 	area, phone := "", ""
 	var areaHandle, phoneHandle ui.Handle
 	segments := []input.InputSegment{
-		{ID: "area", Value: &area, Handle: &areaHandle, Width: 88, Options: input.InputOptions{Label: "Area"}},
-		{ID: "phone", Value: &phone, Handle: &phoneHandle, Options: input.InputOptions{Label: "Phone"}},
+		{ID: "area", Value: &area, Handle: &areaHandle, Width: 88, Options: input.Options{Label: "Area"}},
+		{ID: "phone", Value: &phone, Handle: &phoneHandle, Options: input.Options{Label: "Phone"}},
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.Key("contact")
@@ -53,7 +53,7 @@ func TestActionInputObserversRunOnceWithCurrentDraft(t *testing.T) {
 		ui.Column(c).Width(300).Children(func() {
 			c.Key("query")
 			input.ActionInput(c, &value, input.ActionInputOptions{
-				Input: input.InputOptions{Label: "Query"}, Action: "Find",
+				Input: input.Options{Label: "Query"}, Action: "Find",
 				Submit: func(v string) { actions = append(actions, v) },
 			}).Bind(&handle).
 				OnChange(func() { changes = append(changes, value) }).
@@ -87,7 +87,7 @@ func TestActionInputReadOnlyKeyboardSubmission(t *testing.T) {
 	var sent []string
 	tt := ui.NewTester(func(c *ui.Context) {
 		o := input.ActionInputOptions{
-			Input:  input.InputOptions{Label: "Query", ReadOnly: true, Disabled: disabled},
+			Input:  input.Options{Label: "Query", ReadOnly: true, Disabled: disabled},
 			Action: "Find", Busy: busy,
 		}
 		if hasAction {

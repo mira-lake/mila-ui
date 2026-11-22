@@ -107,11 +107,11 @@ func (s *State) undoButtonSections(id string) []documentSection {
 				Preview: func() { renderUndoButton(c, id, d) },
 				Settings: func() {
 					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen02")})
-						checkbox.Checkbox(c, &d.UndoFast, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "undoFast")})
-						checkbox.Checkbox(c, &d.UndoFail, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "undoSimulateFailure")})
-						button.Button(c, galleryText(c.Locale(), "undoReset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() {
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+						checkbox.Checkbox(c, &d.UndoFast, checkbox.Options{Label: galleryText(c.Locale(), "undoFast")})
+						checkbox.Checkbox(c, &d.UndoFail, checkbox.Options{Label: galleryText(c.Locale(), "undoSimulateFailure")})
+						button.Button(c, galleryText(c.Locale(), "undoReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() {
 							d.Undo.Reset()
 							d.UndoTicket = 0
 						})
@@ -163,7 +163,7 @@ func (d *buttonExample) undoCode(id, language string) string {
 // This gallery simulates a 400ms receipt; SimulateFailure = %t.
 c.Key("archive-original-item")
 button.UndoButton(c, &undo, %q, button.UndoButtonOptions{
-    Style: button.ButtonStyle{Variant: button.%s, IconOnly: %t,
+    Style: button.Style{Variant: button.%s, IconOnly: %t,
         Disabled: %t, ReduceMotion: %t},
     Icon: icons.Archive(), Duration: %s,
     UndoLabel: %q, BusyLabel: %q,

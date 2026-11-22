@@ -19,12 +19,12 @@ const (
 	SplitSide
 )
 
-// SplitOptions describes a local horizontal split in DIPs. Width is the actual
+// Options describes a local horizontal split in DIPs. Width is the actual
 // available content width, excluding surrounding padding. SideWidth belongs to
 // the caller and is shared by all content shown in the side pane. Reset is the
 // caller's double-click default. Keep Width at least 81 in SplitBoth mode; use
 // explicit single-pane navigation when the container cannot usefully show both.
-type SplitOptions struct {
+type Options struct {
 	Width     float32
 	SideWidth *float32
 	Reset     float32
@@ -126,7 +126,7 @@ func boundedWidth(c *ui.Context, width float32) float32 {
 // width. The returned container is left-to-right; native RTL puts the controlled
 // first pane on the right while each content pane stays left-to-right.
 // Switching to one pane ends any in-progress divider drag.
-func SplitLayout(c *ui.Context, o SplitOptions, main, side func()) ui.Element {
+func SplitLayout(c *ui.Context, o Options, main, side func()) ui.Element {
 	width := boundedWidth(c, o.Width)
 	minPane, gutter := dividerMetrics(c.Theme())
 	showRail := o.Mode == SplitBoth && width >= 2*minPane+1

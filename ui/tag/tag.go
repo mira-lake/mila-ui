@@ -22,23 +22,23 @@ const (
 	tagGap           float32 = 4
 )
 
-// TagVariant selects a tag's surface treatment without changing its behavior.
-type TagVariant uint8
+// Variant selects a tag's surface treatment without changing its behavior.
+type Variant uint8
 
 const (
 	// TagSubtle pairs a soft semantic tint with a quiet matching border.
-	TagSubtle TagVariant = iota
+	TagSubtle Variant = iota
 	// TagSolid fills the tag with a high-contrast semantic or custom color.
 	TagSolid
 	// TagOutline uses a transparent face with a 1-DIP semantic border.
 	TagOutline
 )
 
-// TagTone selects a semantic role from the active Mila appearance.
-type TagTone uint8
+// Tone selects a semantic role from the active Mila appearance.
+type Tone uint8
 
 const (
-	TagNeutral TagTone = iota
+	TagNeutral Tone = iota
 	TagBrand
 	TagProcessing
 	TagSuccess
@@ -46,14 +46,14 @@ const (
 	TagDanger
 )
 
-// TagOptions configures a compact metadata, status, removable or checkable tag.
+// Options configures a compact metadata, status, removable or checkable tag.
 // OnClose adds a trailing native remove button on Tag; the consuming host owns
 // the collection and may approve, defer or reject removal (preventing default).
 // Spin continuously rotates Icon during painting without rebuilding the view;
 // system and instance ReduceMotion keep the glyph static.
-type TagOptions struct {
-	Tone         TagTone
-	Variant      TagVariant
+type Options struct {
+	Tone         Tone
+	Variant      Variant
 	Color        ui.Color
 	Borderless   bool
 	Icon         *ui.SVG
@@ -69,8 +69,8 @@ type TagOptions struct {
 // External announces an off-app destination without forcing browser tabs or
 // bypassing the host's URL service.
 type LinkTagOptions struct {
-	Tone         TagTone
-	Variant      TagVariant
+	Tone         Tone
+	Variant      Variant
 	Color        ui.Color
 	Borderless   bool
 	Icon         *ui.SVG
@@ -83,7 +83,7 @@ type tagFaceColors struct {
 	bg, fg, edge, hoverBg, pressBg ui.Color
 }
 
-func resolveTagTone(tok theme.Tokens, accent ui.Color, tone TagTone, custom ui.Color) theme.Tone {
+func resolveTagTone(tok theme.Tokens, accent ui.Color, tone Tone, custom ui.Color) theme.Tone {
 	if custom.A != 0 {
 		return theme.ToneFromSeed(custom, tok.Mode, tok.HighContrast)
 	}
@@ -106,7 +106,7 @@ func resolveTagTone(tok theme.Tokens, accent ui.Color, tone TagTone, custom ui.C
 	}
 }
 
-func resolveTagColors(tok theme.Tokens, tone theme.Tone, variant TagVariant, borderless bool) tagFaceColors {
+func resolveTagColors(tok theme.Tokens, tone theme.Tone, variant Variant, borderless bool) tagFaceColors {
 	colors := tagFaceColors{
 		bg: tone.Surface, fg: tone.Text, edge: tone.Border,
 		hoverBg: tone.SurfaceHover, pressBg: tone.SurfacePressed,
@@ -151,7 +151,7 @@ func outlineTagInk(tok theme.Tokens, ink ui.Color, hover, press ui.Color) ui.Col
 	return best
 }
 
-func disabledTagColors(tok theme.Tokens, colors tagFaceColors, variant TagVariant) tagFaceColors {
+func disabledTagColors(tok theme.Tokens, colors tagFaceColors, variant Variant) tagFaceColors {
 	// Disabled tags still communicate metadata. Use the readable muted text
 	// role on the disabled face and keep outline and borderless treatments.
 	colors.fg = tok.Text.Muted
@@ -209,7 +209,7 @@ func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
 // Tag renders a compact metadata, semantic status or host-removable pill.
 // Set c.Key before construction when rendering dynamic lists. Returned elements
 // expire after this build pass.
-func Tag(c *ui.Context, label string, o TagOptions) ui.Element {
+func Tag(c *ui.Context, label string, o Options) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
 	colors := resolveTagColors(tok, tone, o.Variant, o.Borderless)
@@ -349,7 +349,7 @@ func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 // semantics (RoleCheckBox, Space and pointer toggle, Changed/OnChange notices).
 // Unchecked tags rest in a quiet neutral state; checked tags adopt Tone or Color
 // (defaulting to TagProcessing when Tone is TagNeutral and Color is unset).
-func CheckableTag(c *ui.Context, checked *bool, label string, o TagOptions) ui.Element {
+func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Element {
 	fallback := false
 	disabled := o.Disabled
 	if checked == nil {

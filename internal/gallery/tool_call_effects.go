@@ -64,7 +64,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 								RetryField: effect.name == "callHeadRetryName", RecapBeam: effect.name == "callHeadRecapName"})
 						})
 						label := galleryText(c.Locale(), "callEffectPlay", map[string]any{"name": name})
-						button.IconButton(c, label, icons.Play(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Tooltip(label).OnClick(func() {
+						button.IconButton(c, label, icons.Play(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(label).OnClick(func() {
 							d.active, d.until = effect.name, time.Time{}
 							if effect.name == "callHeadTaskName" {
 								*dispatch = taskcard.State{Expanded: dispatch.Expanded}

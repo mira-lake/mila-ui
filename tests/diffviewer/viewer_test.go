@@ -20,7 +20,7 @@ func TestDiffViewerNativeEditingLayoutAndCopy(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("old\n"), New: editor.NewBuffer("new\n"), Editable: true}
 	style := codeblock.CodeStyleMila
 	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, CopyNew: true, Style: style, Height: 240})
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, CopyNew: true, Style: style, Height: 240})
 	}, 620, 420)
 	old, new := d.Old, d.New
 	focusNativeCode(t, tt, "Old text")
@@ -68,7 +68,7 @@ func TestDiffViewerToolbarPanelsBothSidesAndNarrow(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%s", width, side), func(t *testing.T) {
 				d := editor.DiffState{Old: editor.NewBuffer("one\ntwo\n"), New: editor.NewBuffer("one\nthree\n")}
 				tt := ui.NewTester(func(c *ui.Context) {
-					diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, CopyNew: true, Height: 240})
+					diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, CopyNew: true, Height: 240})
 				}, width, 440)
 				focusNativeCode(t, tt, side)
 				for _, panel := range []struct{ button, field string }{{"查找代码", "查找内容"}, {"跳转到行", "共 3 行"}} {
@@ -114,7 +114,7 @@ func TestDiffViewerHunksActionsAndHostRenderers(t *testing.T) {
 	custom := 0
 	d.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) { custom++; editor.DefaultFindBar(c, bar, f) }
 	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, Height: 260})
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260})
 	}, 620, 430)
 	if len(d.Hunks()) != 2 {
 		t.Fatal("fixture does not have two hunks")
@@ -162,7 +162,7 @@ func TestDiffViewerPatchOriginalCoordinatesAndSharedNew(t *testing.T) {
 	}
 	d := editor.DiffState{}
 	d.SetPatch(patches[0])
-	tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true}) }, 620, 450)
+	tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true}) }, 620, 450)
 	if !tt.HasText("@@ -41,2 +41,2 @@") {
 		t.Fatal("partial patch lost original coordinates")
 	}
@@ -170,8 +170,8 @@ func TestDiffViewerPatchOriginalCoordinatesAndSharedNew(t *testing.T) {
 	editing := editor.State{Buffer: d2.New}
 	tt = ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
-			diffviewer.DiffViewer(c.Key("diff"), &d2, diffviewer.DiffViewerOptions{Height: 140})
-			codeeditor.CodeEditor(c.Key("editor"), &editing, codeeditor.CodeEditorOptions{Title: "shared", Height: 140})
+			diffviewer.DiffViewer(c.Key("diff"), &d2, diffviewer.Options{Height: 140})
+			codeeditor.CodeEditor(c.Key("editor"), &editing, codeeditor.Options{Title: "shared", Height: 140})
 		})
 	}, 620, 460)
 	focusNativeCode(t, tt, "shared")
@@ -197,7 +197,7 @@ func BenchmarkDiffViewerReading(b *testing.B) {
 			old := text.String()
 			d := editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer(strings.Replace(old, "item50 = 50", "item50 = 500", 1))}
 			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, Height: 260})
+				diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260})
 			}, 620, 420)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -218,7 +218,7 @@ func TestDiffViewerPanelsStayAboveContextAndHideWithOwner(t *testing.T) {
 			d := editor.DiffState{Old: editor.NewBuffer(source.String()), New: editor.NewBuffer(strings.Replace(source.String(), "item50 = 50", "item50 = 500", 1)), Layout: layout, ContextLines: 2}
 			hidden := false
 			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c.Key("owner")).FillWidth().Hidden(hidden).Children(func() { diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, Height: 260}) })
+				ui.Column(c.Key("owner")).FillWidth().Hidden(hidden).Children(func() { diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260}) })
 			}, 620, 440)
 			tt.Click("查找代码")
 			query, ok := tt.AccessByRole(ui.RoleTextField, "查找内容")
@@ -291,7 +291,7 @@ func TestDiffViewerToolbarEnterInsideNativeList(t *testing.T) {
 	list := ui.ListState{Selected: &selected}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.List(c, &list, 1, func(int) {
-			diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, CopyNew: true, Height: 140})
+			diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, CopyNew: true, Height: 140})
 		}).Height(332).OnSubmit(func() { submitted++ })
 	}, 680, 350)
 	tt.SetLocale("en")
@@ -336,7 +336,7 @@ func TestDiffViewerEscapeFromToolButton(t *testing.T) {
 		t.Run(tool.trigger, func(t *testing.T) {
 			d := editor.DiffState{Old: editor.NewBuffer("old\n"), New: editor.NewBuffer("new\n")}
 			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, Height: 140})
+				diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 140})
 			}, 680, 350)
 			tt.SetLocale("en")
 			focusNativeCode(t, tt, tool.side)
@@ -367,7 +367,7 @@ func TestDiffViewerToolOverlaySuspendsWithDisabledAncestor(t *testing.T) {
 	disabled := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Disabled(disabled).Children(func() {
-			diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Controls: true, Height: 180})
+			diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 180})
 		})
 	}, 520, 330)
 	if err := tt.Click("查找代码"); err != nil {
@@ -391,7 +391,7 @@ func TestDiffViewerInvalidHeightUsesDefaultViewport(t *testing.T) {
 		t.Run(fmt.Sprint(height), func(t *testing.T) {
 			d := editor.DiffState{}
 			ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffViewer(c, &d, diffviewer.DiffViewerOptions{Height: height})
+				diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: height})
 			}, 440, 480)
 			if got := d.ViewportHeight(); got != 340 {
 				t.Fatalf("invalid height produced viewport %g", got)

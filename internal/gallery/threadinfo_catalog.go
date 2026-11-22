@@ -33,8 +33,8 @@ func (s *State) threadInfoSections() []documentSection {
 				},
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: threadInfoText(c.Locale(), "Narrow")})
-						checkbox.Checkbox(c, &d.Extras, checkbox.CheckboxOptions{Label: threadInfoText(c.Locale(), "RelatedSections")})
+						checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: threadInfoText(c.Locale(), "Narrow")})
+						checkbox.Checkbox(c, &d.Extras, checkbox.Options{Label: threadInfoText(c.Locale(), "RelatedSections")})
 					})
 				},
 			}
@@ -53,7 +53,7 @@ func (s *State) threadInfoSections() []documentSection {
 					{"List-01", "UseList"}, {"FileTree-08", "UseFileTree"}, {"Timeline-01", "UseTimeline"}, {"DiffStats-02", "UseStats"}, {"RelativeTime-01", "UseTime"}, {"SessionStatus-01", "UseCollaboration"},
 				} {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
-						button.Button(c, item.Code, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: s.ThreadInfoNavigate == nil}}).Width(170).Justify(ui.Start).OnClick(func() {
+						button.Button(c, item.Code, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: s.ThreadInfoNavigate == nil}}).Width(170).Justify(ui.Start).OnClick(func() {
 							if s.ThreadInfoNavigate != nil {
 								s.ThreadInfoNavigate(item.Code)
 							}

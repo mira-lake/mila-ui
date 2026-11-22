@@ -164,14 +164,14 @@ func (s *State) workingStateSections() []documentSection {
 						key: "Disconnected", exec: working.ExecutionWorking, disconnected: true, code: "Disconnected: true",
 					}, width, true)
 				})
-				descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: stateCopy(c.Locale(), "Connection"), Compact: true, LabelWidth: 116, Items: []descriptions.DescriptionItem{
+				descriptions.Descriptions(c, descriptions.Options{Label: stateCopy(c.Locale(), "Connection"), Compact: true, LabelWidth: 116, Items: []descriptions.DescriptionItem{
 					{ID: "round", Label: stateCopy(c.Locale(), "Round"), Value: stateCopy(c.Locale(), "RoundMeaning"), Detail: stateCopy(c.Locale(), "RoundVisual")},
 				}})
 			})
 		}},
 		{ID: "flow", Title: stateCopy(s.locale, "Flow"), Body: func(c *ui.Context, _ float32) {
 			ui.Text(c, stateCopy(c.Locale(), "FlowExample")).FontSize(theme.FontBody).LineHeight(1.7)
-			button.Button(c, stateCopy(c.Locale(), "OpenExample"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
+			button.Button(c, stateCopy(c.Locale(), "OpenExample"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
 				s.Page, s.Mode = workingBarCatalogEntry(5).Index, ""
 			})
 		}},

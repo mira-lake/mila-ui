@@ -49,7 +49,7 @@ func renderSpoilerField(c *ui.Context, state *spoiler.State, value, label, copyL
 			spoiler.Text(c, state, value, spoiler.Options{Label: label, Variant: spoiler.Veil, Width: 320})
 			c.Key("copy")
 			button.CopyButton(c, copyLabel, value, button.CopyButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: !state.Revealed},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: !state.Revealed},
 			})
 		})
 	})
@@ -99,7 +99,7 @@ var spoilerUsage = sync.OnceValue(func() map[string][3]string {
             })
             c.Key("copy")
             button.CopyButton(c, %q, %q, button.CopyButtonOptions{
-                Style: button.ButtonStyle{
+                Style: button.Style{
                     Variant: button.Quiet, Size: button.Small, IconOnly: true,
                     Disabled: !model.%s.Revealed,
                 },

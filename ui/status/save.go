@@ -22,7 +22,7 @@ const (
 // error or reconciliation action, never a secret. A caller must only supply
 // Confirmed after its authoritative reply; starting an action proves nothing.
 // It does not disable other controls or clear drafts. Use Saving with
-// ButtonStyle.Busy on the corresponding action to block duplicate activation.
+// button.Style.Busy on the corresponding action to block duplicate activation.
 func SaveFeedback(c *ui.Context, state SaveState, detail string) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	label, color := i18n.Text(c, "saveUnchanged", nil), tok.Text.Muted

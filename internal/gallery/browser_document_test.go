@@ -131,10 +131,10 @@ func TestExampleReadingFlowContentAnchors(t *testing.T) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Width(float32(width)).Children(func() {
 					s.documentExample(c, documentExampleOptions{ID: "alignment", Label: "Alignment", Code: "value := true", Preview: func() {
-						checkbox.Checkbox(c, &primary, checkbox.CheckboxOptions{Label: "Primary visible label"}).Label("Primary control")
+						checkbox.Checkbox(c, &primary, checkbox.Options{Label: "Primary visible label"}).Label("Primary control")
 					}, Settings: func() {
 						ui.Column(c).Children(func() {
-							checkbox.Checkbox(c, &setting, checkbox.CheckboxOptions{Label: "Setting visible label"}).Label("Setting control")
+							checkbox.Checkbox(c, &setting, checkbox.Options{Label: "Setting visible label"}).Label("Setting control")
 							documentTextButton(c, "Reset", ui.Start).Label("Reset action").OnClick(func() { primary = false; clicks++ })
 						})
 					}, Feedback: func() { ui.Text(c, "Feedback text") }})

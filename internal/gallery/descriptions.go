@@ -17,9 +17,9 @@ var descriptionsIDs = []string{"descriptions-basic", "descriptions-compact", "de
 func descriptionsIndex(id string) int      { return slices.Index(descriptionsIDs, id) }
 func descCopy(language, key string) string { return galleryText(language, "descriptions"+key) }
 
-func descriptionOptions(index int, language string) descriptions.DescriptionsOptions {
+func descriptionOptions(index int, language string) descriptions.Options {
 	t := func(key string) string { return descCopy(language, key) }
-	o := descriptions.DescriptionsOptions{Label: t("Profile"), Items: []descriptions.DescriptionItem{
+	o := descriptions.Options{Label: t("Profile"), Items: []descriptions.DescriptionItem{
 		{ID: "name", Label: t("Name"), Value: "Editor"},
 		{ID: "model", Label: t("Model"), Value: "Sol"},
 		{ID: "mode", Label: t("Mode"), Value: "Build"},
@@ -68,9 +68,9 @@ func renderDescriptions(c *ui.Context, index int) {
 		if index == 5 {
 			ui.Text(c, descCopy(c.Locale(), "Connection")).FontSize(theme.FontBody).FontWeight(600)
 			status := descriptions.DescriptionItem{ID: "status", Label: descCopy(c.Locale(), "Status"), Content: func() {
-				ui.Row(c).Children(func() { tag.Tag(c, descCopy(c.Locale(), "Connected"), tag.TagOptions{Tone: tag.TagSuccess}) })
+				ui.Row(c).Children(func() { tag.Tag(c, descCopy(c.Locale(), "Connected"), tag.Options{Tone: tag.TagSuccess}) })
 			}}
-			descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: descCopy(c.Locale(), "Connection"), Items: []descriptions.DescriptionItem{status, {ID: "endpoint", Label: descCopy(c.Locale(), "Endpoint"), Value: "local-worker"}}})
+			descriptions.Descriptions(c, descriptions.Options{Label: descCopy(c.Locale(), "Connection"), Items: []descriptions.DescriptionItem{status, {ID: "endpoint", Label: descCopy(c.Locale(), "Endpoint"), Value: "local-worker"}}})
 			ui.Text(c, descCopy(c.Locale(), "Environment")).FontSize(theme.FontBody).FontWeight(600)
 		}
 		descriptions.Descriptions(c, descriptionOptions(index, c.Locale()))
@@ -101,9 +101,9 @@ func buildDescriptionsSource(index int, language string) string {
 	o := descriptionOptions(index, language)
 	var b strings.Builder
 	if index == 5 {
-		fmt.Fprintf(&b, "ui.Column(c).Gap(24).Children(func() {\n    ui.Text(c, %q).FontWeight(600)\n    descriptions.Descriptions(c, descriptions.DescriptionsOptions{\n        Label: %q, Items: []descriptions.DescriptionItem{\n            {ID: \"status\", Label: %q, Content: func() {\n                ui.Row(c).Children(func() { tag.Tag(c, %q, tag.TagOptions{Tone: tag.TagSuccess}) })\n            }},\n            {ID: \"endpoint\", Label: %q, Value: \"local-worker\"},\n        },\n    })\n    ui.Text(c, %q).FontWeight(600)\n", descCopy(language, "Connection"), descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Environment"))
+		fmt.Fprintf(&b, "ui.Column(c).Gap(24).Children(func() {\n    ui.Text(c, %q).FontWeight(600)\n    descriptions.Descriptions(c, descriptions.Options{\n        Label: %q, Items: []descriptions.DescriptionItem{\n            {ID: \"status\", Label: %q, Content: func() {\n                ui.Row(c).Children(func() { tag.Tag(c, %q, tag.Options{Tone: tag.TagSuccess}) })\n            }},\n            {ID: \"endpoint\", Label: %q, Value: \"local-worker\"},\n        },\n    })\n    ui.Text(c, %q).FontWeight(600)\n", descCopy(language, "Connection"), descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Environment"))
 	}
-	fmt.Fprintf(&b, "descriptions.Descriptions(c, descriptions.DescriptionsOptions{\n    Label: %q,\n", o.Label)
+	fmt.Fprintf(&b, "descriptions.Descriptions(c, descriptions.Options{\n    Label: %q,\n", o.Label)
 	if o.Compact {
 		b.WriteString("    Compact: true, ValueEnd: true,\n")
 	}

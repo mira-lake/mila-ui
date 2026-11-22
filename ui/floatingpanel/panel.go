@@ -32,7 +32,7 @@ const (
 // multiple triggers that share one State. OnOpen overrides the default
 // state.Open call when the caller needs to initialize draft state first.
 type TriggerOptions struct {
-	Style  button.ButtonStyle
+	Style  button.Style
 	Icon   *ui.SVG
 	Anchor *ui.Handle
 	OnOpen func()
@@ -80,7 +80,7 @@ func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Ele
 	if anchor == nil {
 		anchor = state.Anchor()
 	}
-	b := button.Button(c, label, button.ButtonOptions{
+	b := button.Button(c, label, button.Options{
 		Style: o.Style,
 		Icon:  o.Icon,
 	}).Bind(anchor)
@@ -445,7 +445,7 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 		})
 		if o.ShowCloseButton {
 			c.Key("fp-header-close")
-			button.IconButton(c, i18n.Text(c, "floatingPanelClose", nil), icons.X(), button.ButtonStyle{
+			button.IconButton(c, i18n.Text(c, "floatingPanelClose", nil), icons.X(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: o.ReduceMotion,

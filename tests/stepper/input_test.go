@@ -15,11 +15,11 @@ import (
 func TestStepperHorizontalKeyboardRevealKeepsFocusRingVisible(t *testing.T) {
 	for _, layout := range []struct {
 		name    string
-		options stepper.StepperOptions
+		options stepper.Options
 	}{
-		{"inline", stepper.StepperOptions{}},
-		{"below", stepper.StepperOptions{LabelsBelow: true}},
-		{"dots", stepper.StepperOptions{Style: stepper.StepperDots}},
+		{"inline", stepper.Options{}},
+		{"below", stepper.Options{LabelsBelow: true}},
+		{"dots", stepper.Options{Style: stepper.StepperDots}},
 	} {
 		for _, direction := range []struct {
 			name  string
@@ -108,7 +108,7 @@ func TestStepperVerticalSelectionFitsNarrowHost(t *testing.T) {
 	items := []stepper.StepItem{{ID: "long", Title: title, Detail: "Wrapped details for the original step", State: status.StatusPending}}
 	var selected string
 	tt := ui.NewTester(func(c *ui.Context) {
-		stepper.Stepper(c, items, stepper.StepperOptions{Vertical: true, OnSelect: func(id string) { selected = id }})
+		stepper.Stepper(c, items, stepper.Options{Vertical: true, OnSelect: func(id string) { selected = id }})
 	}, 170, 220)
 	btn, ok := tt.AccessByRole(ui.RoleButton, title)
 	if !ok || btn.Bounds.X+btn.Bounds.W > 170 {
@@ -127,7 +127,7 @@ func TestStepperVerticalSelectionFitsNarrowHost(t *testing.T) {
 }
 
 func TestStepperFocusedIDSurvivesHostReplacement(t *testing.T) {
-	var model stepper.StepperState
+	var model stepper.State
 	steps := []stepper.StepItem{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}}
 	if err := model.Replace(steps, "a"); err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestStepperFocusedIDSurvivesHostReplacement(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		if visible {
 			c.Key("original-plan")
-			stepper.Stepper(c, model.Items, stepper.StepperOptions{
+			stepper.Stepper(c, model.Items, stepper.Options{
 				CurrentID: model.CurrentID,
 				OnSelect:  func(id string) { selected = append(selected, id) },
 			})
@@ -185,7 +185,7 @@ func TestStepperHorizontalScrollReachesOriginalStep(t *testing.T) {
 	}
 	var selected []string
 	tt := ui.NewTester(func(c *ui.Context) {
-		stepper.Stepper(c, items, stepper.StepperOptions{
+		stepper.Stepper(c, items, stepper.Options{
 			OnSelect:     func(id string) { selected = append(selected, id) },
 			ReduceMotion: true,
 		})
@@ -214,7 +214,7 @@ func TestStepperLongInlineTitleStaysInItsButton(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(look)
 		stepper.Stepper(c, []stepper.StepItem{{ID: "check", Title: title, Caption: "Account ownership"}},
-			stepper.StepperOptions{CurrentID: "check", OnSelect: func(string) {}})
+			stepper.Options{CurrentID: "check", OnSelect: func(string) {}})
 	}, 220, 180)
 	btn, ok := tt.AccessByRole(ui.RoleButton, title)
 	if !ok {

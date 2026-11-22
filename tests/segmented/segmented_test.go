@@ -20,7 +20,7 @@ func TestSegmentedNativeIdentityKeyboardAndAvailability(t *testing.T) {
 		ui.Column(c).Fill().Padding(16).Gap(16).Children(func() {
 			ui.Button(c, "Before")
 			c.Key("segments")
-			segmented.Segmented(c, &selected, options, segmented.SegmentedOptions{Label: "Mode", Disabled: disabled, Vertical: vertical, OnChange: func(id string) {
+			segmented.Segmented(c, &selected, options, segmented.Options{Label: "Mode", Disabled: disabled, Vertical: vertical, OnChange: func(id string) {
 				if id != selected {
 					t.Error("callback before binding")
 				}
@@ -132,7 +132,7 @@ func TestSegmentedActualParentGeometry(t *testing.T) {
 						tt := ui.NewTester(func(c *ui.Context) {
 							c.SetTheme(theme.Theme(dark))
 							ui.Column(c).Width(float32(width)).Padding(12).Children(func() {
-								segmented.Segmented(c, &selected, []segmented.SegmentOption{{ID: "a", Label: "较长的中文显示方式需要完整阅读", Icon: icons.List()}, {ID: "b", Label: "Grid", Icon: icons.LayoutGrid()}}, segmented.SegmentedOptions{Label: "Geometry", Block: block, Vertical: vertical, ReduceMotion: true})
+								segmented.Segmented(c, &selected, []segmented.SegmentOption{{ID: "a", Label: "较长的中文显示方式需要完整阅读", Icon: icons.List()}, {ID: "b", Label: "Grid", Icon: icons.LayoutGrid()}}, segmented.Options{Label: "Geometry", Block: block, Vertical: vertical, ReduceMotion: true})
 							})
 						}, 900, 700)
 						first, _ := tt.AccessByRole(ui.RoleRadio, "较长的中文显示方式需要完整阅读")
@@ -167,9 +167,9 @@ func TestSegmentedIconNamesAndIndependentGroups(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Gap(16).Children(func() {
 			c.Key("a")
-			segmented.Segmented(c, &a, options, segmented.SegmentedOptions{Label: "A", IconOnly: true})
+			segmented.Segmented(c, &a, options, segmented.Options{Label: "A", IconOnly: true})
 			c.Key("b")
-			segmented.Segmented(c, &b, options, segmented.SegmentedOptions{Label: "B", Round: true})
+			segmented.Segmented(c, &b, options, segmented.Options{Label: "B", Round: true})
 		})
 	}, 600, 400)
 	_, named := tt.AccessByRole(ui.RoleRadio, "List")
@@ -191,7 +191,7 @@ func BenchmarkSegmentedRebuild(b *testing.B) {
 	selected := "b"
 	options := []segmented.SegmentOption{{ID: "a", Label: "Day"}, {ID: "b", Label: "Week"}, {ID: "c", Label: "Month"}}
 	tt := ui.NewTester(func(c *ui.Context) {
-		segmented.Segmented(c, &selected, options, segmented.SegmentedOptions{Label: "Range", ReduceMotion: true})
+		segmented.Segmented(c, &selected, options, segmented.Options{Label: "Range", ReduceMotion: true})
 	}, 520, 120)
 	b.ReportAllocs()
 	b.ResetTimer()

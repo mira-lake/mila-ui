@@ -19,7 +19,7 @@ import (
 // Invalid ranges are ignored. Emphasis is display metadata, not source text.
 type CodeLineRange struct{ First, Last int }
 
-// CodeBlockOptions configures a read-only code display. Copy is an explicit
+// Options configures a read-only code display. Copy is an explicit
 // opt-in original-source action; Actions is a build-scoped host toolbar slot.
 // Language is declared by the host; unknown names render as plain text.
 // Style and ColorMode scope one block independently of its enclosing window;
@@ -30,7 +30,7 @@ type CodeLineRange struct{ First, Last int }
 // Embedded adapts the block for placement inside an enclosing card: it softens
 // the outer border, scales the header below the host row, and sizes short
 // snapshots to their content while keeping standard button roles intact.
-type CodeBlockOptions struct {
+type Options struct {
 	Title, Language, Label      string
 	Copy, Collapsible, Controls bool
 	HideHeader, Compact         bool
@@ -51,7 +51,7 @@ type CodeBlockOptions struct {
 // Give the instance a stable Context key and one state per object/window.
 // Height is the body viewport; when zero it estimates short logical content up
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
-func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptions) ui.Element {
+func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	changed := !s.ready || source != s.source
 	follow := o.FollowOutput && changed && s.atEnd() && !s.hasSelection()
 	prefix := ""
@@ -206,7 +206,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	return root
 }
 
-func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, tok theme.Tokens, showLatest, quietToolbar bool) (find ui.Element) {
+func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showLatest, quietToolbar bool) (find ui.Element) {
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center)
 	if o.Compact {
 		row.MinHeight(26).Padding(1, 5).Gap(4)
@@ -253,7 +253,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, tok t
 				if o.Compact && o.Title != "" {
 					label += " · " + o.Title
 				}
-				b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus()
+				b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus()
 				if on {
 					codechrome.StyleActiveTool(c, b, .1)
 				} else if quietToolbar && !b.IsDisabled() {
@@ -294,7 +294,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, tok t
 					suffix = " · " + o.Title
 				}
 				source := struct {
-					*CodeBlockState
+					*State
 					revision uint64
 				}{s, s.revision}
 				b, copyStatus := codechrome.CopyTool(c.Key("copy"), source, s.Source, "codeBlockCopy", "codeBlockCopied", suffix)
@@ -316,7 +316,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, tok t
 	return find
 }
 
-func compactBlockTitle(c *ui.Context, s *CodeBlockState, o CodeBlockOptions, tok theme.Tokens) {
+func compactBlockTitle(c *ui.Context, s *State, o Options, tok theme.Tokens) {
 	if !o.Collapsible {
 		ui.Text(c, o.Title).FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).Padding(0, 3).SingleLine().Ellipsis("…").Tooltip(o.Title)
 		return

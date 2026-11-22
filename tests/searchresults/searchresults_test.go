@@ -135,7 +135,7 @@ func TestNativeSelectionRevealScrollAndIntents(t *testing.T) {
 				reader.Select(m.Start, m.End)
 				reveal = p.Reveal
 			}
-			return codeeditor.CodeEditor(c, &reader, codeeditor.CodeEditorOptions{Title: doc.Title(), Label: "preview", Height: 240})
+			return codeeditor.CodeEditor(c, &reader, codeeditor.Options{Title: doc.Title(), Label: "preview", Height: 240})
 		}})
 	}, 900, 520)
 	tt.SetLocale("en")
@@ -573,7 +573,7 @@ func TestNativeWidePointerAndNarrowFocusRecovery(t *testing.T) {
 		searchresults.Panel(c, &s, searchresults.Options{
 			Width: width, ReduceMotion: true,
 			Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
-				return codeeditor.CodeEditor(c.Key("source"), &reader, codeeditor.CodeEditorOptions{Label: "preview", Height: 220})
+				return codeeditor.CodeEditor(c.Key("source"), &reader, codeeditor.Options{Label: "preview", Height: 220})
 			},
 		})
 	}, 900, 500)

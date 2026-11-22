@@ -29,20 +29,20 @@ type identityMenuFamily struct{ Forms, Previews [2]identityMenuDemo }
 
 func identityMenuCopy(language, key string) string { return galleryText(language, "menuIdentity"+key) }
 
-func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu.MenuGroup, menu.MenuOptions) {
+func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu.MenuGroup, menu.Options) {
 	copy := func(key string) string { return identityMenuCopy(language, key) }
 	identity := &menu.MenuIdentity{Name: copy("Team"), Detail: "studio@example.com", Avatar: badge.PresenceAvatarOptions{Monogram: "S", Background: ui.Hex("#dce7f5"), Foreground: ui.Hex("#315a88"), Shape: badge.AvatarTile}}
-	o := menu.MenuOptions{Label: copy("TeamActions"), TriggerIdentity: identity, HeaderIdentity: identity, Width: 288, MaxHeight: 440}
+	o := menu.Options{Label: copy("TeamActions"), TriggerIdentity: identity, HeaderIdentity: identity, Width: 288, MaxHeight: 440}
 	o.Trigger.Style.Disabled = d.Disabled
 	if index == 0 {
 		return []menu.MenuGroup{
-			{ID: "workspace", Items: []menu.MenuEntry{
+			{ID: "workspace", Items: []menu.Entry{
 				{ID: "overview", Label: copy("Overview"), Icon: icons.LayoutDashboard()},
 				{ID: "projects", Label: copy("Projects"), Icon: icons.Folder()},
-				{ID: "messages", Label: copy("Messages"), Icon: icons.MessageSquare(), Badge: &badge.BadgeOptions{Count: 12, Tone: badge.BadgeNeutral}},
+				{ID: "messages", Label: copy("Messages"), Icon: icons.MessageSquare(), Badge: &badge.Options{Count: 12, Tone: badge.BadgeNeutral}},
 				{ID: "members", Label: copy("Members"), Icon: icons.Users()},
 			}},
-			{ID: "settings", Label: copy("Workspace"), Items: []menu.MenuEntry{
+			{ID: "settings", Label: copy("Workspace"), Items: []menu.Entry{
 				{ID: "settings", Label: copy("Settings"), Icon: icons.Settings()},
 				{ID: "billing", Label: copy("Billing"), Description: copy("Plan"), Icon: icons.CreditCard()},
 			}},
@@ -57,11 +57,11 @@ func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu
 			selected = i
 		}
 	}
-	items := make([]menu.MenuEntry, len(ids))
+	items := make([]menu.Entry, len(ids))
 	for i, id := range ids {
 		chosen := i == selected
 		avatar := &badge.PresenceAvatarOptions{Name: names[i], Background: backgrounds[i]}
-		items[i] = menu.MenuEntry{ID: id, Label: names[i], Description: strings.ToLower(strings.Fields(names[i])[0]) + "@example.com", Avatar: avatar, Selected: &chosen}
+		items[i] = menu.Entry{ID: id, Label: names[i], Description: strings.ToLower(strings.Fields(names[i])[0]) + "@example.com", Avatar: avatar, Selected: &chosen}
 	}
 	identity = &menu.MenuIdentity{Name: names[selected], Detail: copy("Personal"), Avatar: *items[selected].Avatar}
 	o.Label, o.TriggerIdentity, o.HeaderIdentity = copy("AccountActions"), identity, identity
@@ -143,7 +143,7 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 	}
 	b.WriteString("groups := []menu.MenuGroup{\n")
 	for _, group := range groups {
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Items: []menu.MenuEntry{\n", group.ID, group.Label)
+		fmt.Fprintf(&b, "{ID: %q, Label: %q, Items: []menu.Entry{\n", group.ID, group.Label)
 		for _, e := range group.Items {
 			fmt.Fprintf(&b, "{ID: %q, Label: %q, Description: %q", e.ID, e.Label, e.Description)
 			if e.Icon != nil {
@@ -153,14 +153,14 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 				fmt.Fprintf(&b, ", Avatar: &%s, Selected: &selected_%s", identityAvatarSource(*e.Avatar), e.ID)
 			}
 			if e.Badge != nil {
-				fmt.Fprintf(&b, ", Badge: &badge.BadgeOptions{Count: %d, Tone: badge.BadgeNeutral}", e.Badge.Count)
+				fmt.Fprintf(&b, ", Badge: &badge.Options{Count: %d, Tone: badge.BadgeNeutral}", e.Badge.Count)
 			}
 			b.WriteString("},\n")
 		}
 		b.WriteString("}},\n")
 	}
 	b.WriteString("}\n")
-	fmt.Fprintf(&b, "menu.DropdownMenu(c, &model.Open, groups, menu.MenuOptions{\nLabel: %q, TriggerIdentity: identity, HeaderIdentity: identity, Width: 288, MaxHeight: 440,\nTrigger: button.ButtonOptions{Style: button.ButtonStyle{Disabled: %t}},\n", o.Label, d.Disabled)
+	fmt.Fprintf(&b, "menu.DropdownMenu(c, &model.Open, groups, menu.Options{\nLabel: %q, TriggerIdentity: identity, HeaderIdentity: identity, Width: 288, MaxHeight: 440,\nTrigger: button.Options{Style: button.Style{Disabled: %t}},\n", o.Label, d.Disabled)
 	if len(o.Footer) > 0 {
 		fmt.Fprintf(&b, "Footer: []menu.MenuFooterAction{{ID: \"add\", Label: %q, Icon: icons.Plus()}, {ID: \"manage\", Label: %q, Icon: icons.Settings()}},\n", o.Footer[0].Label, o.Footer[1].Label)
 	}
@@ -178,7 +178,7 @@ func (s *State) identityMenuSections(index int) []documentSection {
 		s.documentExample(c, documentExampleOptions{ID: identityMenuIDs[index], Label: menuCopy(c.Locale(), "Usage"), Code: identityMenuCode(c.Locale(), index, d), Preview: func() {
 			ui.Column(c).FillWidth().MinHeight(100).Padding(12, 0).Justify(ui.Center).AlignItems(ui.Center).Children(func() { renderIdentityMenu(c, index, d) })
 		}, Settings: func() {
-			checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "Disabled")})
+			checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
 		}, Feedback: func() {
 			if d.Last != "" {
 				ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus)

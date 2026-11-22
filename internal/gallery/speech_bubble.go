@@ -59,7 +59,7 @@ func renderSpeechBubbleLines(c *ui.Context, index int, preview bool, lines int) 
 		o.PreviewLines = lines
 		o.Actions = func() {
 			button.CopyButton(c, bubbleCopy(c.Locale(), "Copy"), o.Text, button.CopyButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 			})
 		}
 		speechbubble.Bubble(c, o)
@@ -87,7 +87,7 @@ speechbubble.Bubble(c, speechbubble.Options{
     Text: %q, Metadata: %q, MaxWidth: 640, PreviewLines: 6,
     Actions: func() {
         button.CopyButton(c, %q, %q, button.CopyButtonOptions{
-            Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+            Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
         })
     },
 })`, o.Text, o.Metadata, bubbleCopy(language, "Copy"), o.Text)
@@ -121,7 +121,7 @@ func (s *State) speechBubbleSections(index int) []documentSection {
 				if index == 2 {
 					o.Settings = func() {
 						ui.Text(c, bubbleCopy(c.Locale(), "PreviewLines"))
-						slider.Slider(c, lines, 2, 12, slider.SliderOptions{Label: bubbleCopy(c.Locale(), "PreviewLines"), Step: 1})
+						slider.Slider(c, lines, 2, 12, slider.Options{Label: bubbleCopy(c.Locale(), "PreviewLines"), Step: 1})
 					}
 				}
 				s.documentExample(c, o)

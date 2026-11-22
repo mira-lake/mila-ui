@@ -114,7 +114,7 @@ func LocalFeedback(c *ui.Context, o LocalFeedbackOptions) ui.Element {
 		}
 		if o.ActionLabel != "" {
 			c.Key("recovery")
-			button.StyleButton(c, ui.Button(c, o.ActionLabel), button.ButtonStyle{}).Disabled(o.Action == nil).OnClick(o.Action)
+			button.StyleButton(c, ui.Button(c, o.ActionLabel), button.Style{}).Disabled(o.Action == nil).OnClick(o.Action)
 		}
 	})
 }

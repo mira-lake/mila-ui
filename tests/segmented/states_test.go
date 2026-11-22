@@ -15,7 +15,7 @@ func TestSegmentedDisabledFaceAndSizeProportions(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(dark))
 			ui.Column(c).Fill().Padding(16).Children(func() {
-				segmented.Segmented(c, &selected, []segmented.SegmentOption{{ID: "a", Label: "Day"}, {ID: "b", Label: "Week"}}, segmented.SegmentedOptions{Label: "Range", Disabled: disabled, Size: size, ReduceMotion: true})
+				segmented.Segmented(c, &selected, []segmented.SegmentOption{{ID: "a", Label: "Day"}, {ID: "b", Label: "Week"}}, segmented.Options{Label: "Range", Disabled: disabled, Size: size, ReduceMotion: true})
 			})
 		}, 400, 100)
 		small := radioMotionBounds(t, tt, "Day")

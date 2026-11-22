@@ -9,10 +9,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 )
 
-func breadcrumbPath(n int) []breadcrumb.BreadcrumbItem {
-	items := make([]breadcrumb.BreadcrumbItem, n)
+func breadcrumbPath(n int) []breadcrumb.Item {
+	items := make([]breadcrumb.Item, n)
 	for i := range items {
-		items[i] = breadcrumb.BreadcrumbItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Location %d", i), URL: "https://example.com/location"}
+		items[i] = breadcrumb.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Location %d", i), URL: "https://example.com/location"}
 	}
 	return items
 }
@@ -20,7 +20,7 @@ func breadcrumbPath(n int) []breadcrumb.BreadcrumbItem {
 func TestBreadcrumbClosedFoldBuildBytesBoundedByVisiblePath(t *testing.T) {
 	items := breadcrumbPath(4096)
 	tt := ui.NewTester(func(c *ui.Context) {
-		breadcrumb.Breadcrumb(c, items, breadcrumb.BreadcrumbOptions{MaxItems: 3})
+		breadcrumb.Breadcrumb(c, items, breadcrumb.Options{MaxItems: 3})
 	}, 390, 240)
 	tt.Frame()
 	const frames = 16
@@ -42,7 +42,7 @@ func BenchmarkBreadcrumbRebuild(b *testing.B) {
 	for _, name := range []string{"plain", "folded-8", "folded-4096", "closed-tree-4096", "open-menu-8"} {
 		b.Run(name, func(b *testing.B) {
 			items := breadcrumbPath(3)
-			options := breadcrumb.BreadcrumbOptions{}
+			options := breadcrumb.Options{}
 			switch name {
 			case "folded-8":
 				items, options.MaxItems = breadcrumbPath(8), 3

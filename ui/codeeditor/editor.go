@@ -14,12 +14,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// CodeEditorOptions configures an editing surface around a retained native
+// Options configures an editing surface around a retained native
 // editor.State. The host owns the buffer, language, editing options and service
 // callbacks. Save is an intent, not a persistence receipt. Modified overrides
 // Buffer.Modified when a versioned host owns a different saved baseline. A
 // non-nil Modified is used without querying Buffer.Modified.
-type CodeEditorOptions struct {
+type Options struct {
 	Title, Label                           string
 	Height                                 float32
 	Style                                  codeblock.CodeStyle
@@ -49,7 +49,7 @@ type codeEditorLocal struct {
 // current-build configuration. The frame fills its parent; Height sizes the body.
 // Native options and callbacks remain available directly on s. Library find and
 // go-to-line faces are installed only when the caller has supplied none.
-func CodeEditor(c *ui.Context, s *editor.State, o CodeEditorOptions) ui.Element {
+func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	if s.Buffer == nil {
 		s.Buffer = editor.NewBuffer("")
 	}
@@ -125,7 +125,7 @@ func CodeEditor(c *ui.Context, s *editor.State, o CodeEditorOptions) ui.Element 
 	return input
 }
 
-func codeEditorHeader(c *ui.Context, s *editor.State, o CodeEditorOptions, canSave bool) {
+func codeEditorHeader(c *ui.Context, s *editor.State, o Options, canSave bool) {
 	t := c.Theme()
 	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, icons.FileCode()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
@@ -143,7 +143,7 @@ func codeEditorHeader(c *ui.Context, s *editor.State, o CodeEditorOptions, canSa
 			ui.Row(c.Key("host")).Gap(2).Shrink(0).Children(func() { o.Actions(c) })
 		}
 		if o.Save != nil {
-			buttonpkg.IconButton(c.Key("save"), i18n.Text(c, "codeEditorSave", nil), icons.Save(), buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(!canSave).OnClick(o.Save)
+			buttonpkg.IconButton(c.Key("save"), i18n.Text(c, "codeEditorSave", nil), icons.Save(), buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(!canSave).OnClick(o.Save)
 		}
 	})
 }
@@ -151,7 +151,7 @@ func codeEditorHeader(c *ui.Context, s *editor.State, o CodeEditorOptions, canSa
 func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, copyEnabled bool) (find, replace, line ui.Element) {
 	ui.Row(c.Key("tools")).FillWidth().MinWidth(0).MinHeight(32).Padding(3, 8).Gap(2).Wrap().AlignItems(ui.Center).Children(func() {
 		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
-			b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled)
+			b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled)
 			if on {
 				codechrome.StyleActiveTool(c, b, .1)
 			}

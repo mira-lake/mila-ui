@@ -71,7 +71,7 @@ func threadInfoSearchAction(c *ui.Context, sectionOpen, open *bool, query *strin
 	if *open {
 		glyph, label = icons.X(), closeLabel
 	}
-	button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Bind(trigger).Size(24, 24).OnClick(func() {
+	button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: button.Small}).Bind(trigger).Size(24, 24).OnClick(func() {
 		*open = !*open
 		if !*open {
 			*query = ""

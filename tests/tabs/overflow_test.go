@@ -22,7 +22,7 @@ func TestTabsOverflowPagingPreservesSelectionAndSettles(t *testing.T) {
 					for i := range items {
 						items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
 					}
-					tabs.Tabs(c, &selected, items, tabs.TabsOptions{})
+					tabs.Tabs(c, &selected, items, tabs.Options{})
 				})
 			}, 1200, 300)
 			tt.SetLocale("en")
@@ -95,7 +95,7 @@ func TestTabsOverflowLongLabelsDoNotOscillate(t *testing.T) {
 			for i, label := range labels {
 				items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: label}
 			}
-			tabs.Tabs(c, &selected, items, tabs.TabsOptions{})
+			tabs.Tabs(c, &selected, items, tabs.Options{})
 		}, 180, 200)
 		tt.Advance(time.Second)
 		before := builds
@@ -121,7 +121,7 @@ func TestTabsNarrowRTLHostSelectionAndClose(t *testing.T) {
 		{ID: "after", Label: "After"},
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+		tabs.Tabs(c, &selected, items, tabs.Options{
 			Variant: tabs.TabsCard,
 			OnClose: func(id string) {
 				if id != "plan" {
@@ -159,7 +159,7 @@ func TestDeckTabsRevealSelectionAfterNarrowing(t *testing.T) {
 	}
 	selected := items[len(items)-1].ID
 	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{Variant: tabs.TabsDeck, ReduceMotion: true})
+		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.TabsDeck, ReduceMotion: true})
 	}, 950, 220)
 	tt.Advance(time.Second)
 	tt.SetSize(320, 220)

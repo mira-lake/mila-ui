@@ -21,14 +21,14 @@ type DescriptionItem struct {
 	FullWidth, SingleLine    bool
 }
 
-// DescriptionsOptions controls one read-only field list. Compact reduces row
+// Options controls one read-only field list. Compact reduces row
 // spacing; Bordered adds a frame, row dividers and a shaded label column.
 // Vertical places labels above values. ValueEnd aligns plain values to the
 // trailing edge, useful for numeric readings. LabelWidth defaults to 112 DIPs
 // and is capped at 42 percent of each field's width.
 // MinColumnWidth > 0 enables native flex wrapping: fields prefer this width,
 // share the available row and shrink to one column in a narrow container.
-type DescriptionsOptions struct {
+type Options struct {
 	Label                                 string
 	Items                                 []DescriptionItem
 	Compact, Bordered, Vertical, ValueEnd bool
@@ -38,7 +38,7 @@ type DescriptionsOptions struct {
 // Descriptions presents related fields through native text and list semantics.
 // It owns no data, selection model, clock or actions. Text remains selectable;
 // optional Content retains the native behavior of its supplied controls.
-func Descriptions(c *ui.Context, o DescriptionsOptions) ui.Element {
+func Descriptions(c *ui.Context, o Options) ui.Element {
 	withIcons := false
 	for _, item := range o.Items {
 		withIcons = withIcons || item.Icon != nil
@@ -79,7 +79,7 @@ func Descriptions(c *ui.Context, o DescriptionsOptions) ui.Element {
 	})
 }
 
-func descriptionField(c *ui.Context, item DescriptionItem, o DescriptionsOptions, withIcons bool) {
+func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons bool) {
 	padding, font := float32(10), theme.FontBody
 	if o.Compact {
 		padding, font = 5, 13

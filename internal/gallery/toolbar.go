@@ -249,19 +249,19 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 		}
 
 	case 2:
-		reviewBadge := badge.BadgeOptions{
+		reviewBadge := badge.Options{
 			Count: d.ReviewCount,
 			Tone:  badge.BadgeBrand,
 			Label: toolbarCopy(locale, "BadgeReviewsLabel"),
 		}
 		runnerBadge := badge.PresenceBadge(d.RunnerState)
-		alertBadge := badge.BadgeOptions{
+		alertBadge := badge.Options{
 			Dot:       true,
 			Invisible: !d.AlertUnread,
 			Tone:      badge.BadgeDanger,
 			Label:     toolbarCopy(locale, "BadgeAlertsLabel"),
 		}
-		releaseBadge := badge.BadgeOptions{
+		releaseBadge := badge.Options{
 			Text:  "NEW",
 			Tone:  badge.BadgeAccent,
 			Label: toolbarCopy(locale, "BadgeReleaseLabel"),
@@ -338,7 +338,7 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 							{
 								ID:    "envs",
 								Label: toolbarCopy(locale, "GroupTargetEnv"),
-								Items: []menu.MenuEntry{
+								Items: []menu.Entry{
 									{ID: "env:staging", Label: toolbarCopy(locale, "EnvStaging"), Checked: &isStaging},
 									{ID: "env:prod", Label: toolbarCopy(locale, "EnvProd"), Checked: &isProd},
 									{ID: "env:sandbox", Label: toolbarCopy(locale, "EnvSandbox"), Checked: &isSandbox},
@@ -461,19 +461,19 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 				}
 				wVal := p.width
 				c.Key(fmt.Sprintf("preset-%d", int(wVal)))
-				button.Button(c, p.label, button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: v, Size: button.Small},
+				button.Button(c, p.label, button.Options{
+					Style: button.Style{Variant: v, Size: button.Small},
 				}).OnClick(func() { d.StageWidth = wVal })
 			}
 			c.Key("step-narrower")
-			button.Button(c, "-36", button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.StageWidth <= 140},
+			button.Button(c, "-36", button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.StageWidth <= 140},
 			}).Label(toolbarCopy(locale, "StepNarrower")).OnClick(func() {
 				d.StageWidth = max(136, d.StageWidth-36)
 			})
 			c.Key("step-wider")
-			button.Button(c, "+36", button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.StageWidth >= 620},
+			button.Button(c, "+36", button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.StageWidth >= 620},
 			}).Label(toolbarCopy(locale, "StepWider")).OnClick(func() {
 				d.StageWidth = min(620, d.StageWidth+36)
 			})
@@ -484,30 +484,30 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, toolbarCopy(locale, "BadgeControls")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 				c.Key("rev-dec")
-				button.Button(c, "-", button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: d.Disabled || d.ReviewCount <= 0},
+				button.Button(c, "-", button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: d.Disabled || d.ReviewCount <= 0},
 				}).Label(toolbarCopy(locale, "ReviewsDec")).OnClick(func() {
 					if d.ReviewCount > 0 {
 						d.ReviewCount--
 					}
 				})
 				c.Key("rev-inc")
-				button.Button(c, "+", button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: d.Disabled},
+				button.Button(c, "+", button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: d.Disabled},
 				}).Label(toolbarCopy(locale, "ReviewsInc")).OnClick(func() {
 					d.ReviewCount++
 				})
 				c.Key("rev-cap")
-				button.Button(c, "99+ (128)", button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
+				button.Button(c, "99+ (128)", button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
 				}).OnClick(func() { d.ReviewCount = 128 })
 				c.Key("rev-clear")
-				button.Button(c, toolbarCopy(locale, "ReviewsClear"), button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReviewCount == 0},
+				button.Button(c, toolbarCopy(locale, "ReviewsClear"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReviewCount == 0},
 				}).OnClick(func() { d.ReviewCount = 0 })
 				c.Key("runner-cycle")
-				button.Button(c, toolbarCopy(locale, "CycleRunner"), button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
+				button.Button(c, toolbarCopy(locale, "CycleRunner"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
 				}).OnClick(func() {
 					switch d.RunnerState {
 					case badge.PresenceOnline:
@@ -519,7 +519,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 					}
 				})
 				c.Key("alert-dot")
-				checkbox.Checkbox(c, &d.AlertUnread, checkbox.CheckboxOptions{
+				checkbox.Checkbox(c, &d.AlertUnread, checkbox.Options{
 					Label:    toolbarCopy(locale, "ToggleAlertDot"),
 					Disabled: d.Disabled,
 				})
@@ -635,7 +635,7 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 				sum = "toolbar.OverflowSummaryNone"
 			}
 			return fmt.Sprintf(
-				"reviewBadge := badge.BadgeOptions{Count: %d, Tone: badge.BadgeBrand, Label: %q}\nrunnerBadge := badge.PresenceBadge(host.RunnerPresence)\nalertBadge := badge.BadgeOptions{Dot: true, Invisible: !host.AlertUnread, Tone: badge.BadgeDanger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(c, &state, groups, toolbar.Options{\n    Label: %q, OverflowSummary: %s, Size: %s, Chrome: %t, Disabled: %t,\n})",
+				"reviewBadge := badge.Options{Count: %d, Tone: badge.BadgeBrand, Label: %q}\nrunnerBadge := badge.PresenceBadge(host.RunnerPresence)\nalertBadge := badge.Options{Dot: true, Invisible: !host.AlertUnread, Tone: badge.BadgeDanger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(c, &state, groups, toolbar.Options{\n    Label: %q, OverflowSummary: %s, Size: %s, Chrome: %t, Disabled: %t,\n})",
 				d.ReviewCount,
 				toolbarCopy(language, "BadgeReviewsLabel"),
 				toolbarCopy(language, "ActReviews"),
@@ -686,12 +686,12 @@ func (s *State) toolbarSections(index int) []documentSection {
 					Settings: func() {
 						locale := c.Locale()
 						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-							checkbox.Checkbox(c, &d.Small, checkbox.CheckboxOptions{Label: toolbarCopy(locale, "OptSmall")})
-							checkbox.Checkbox(c, &d.Chrome, checkbox.CheckboxOptions{Label: toolbarCopy(locale, "OptChrome")})
-							checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: toolbarCopy(locale, "OptDisabled")})
-							checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: toolbarCopy(locale, "OptReduceMotion")})
+							checkbox.Checkbox(c, &d.Small, checkbox.Options{Label: toolbarCopy(locale, "OptSmall")})
+							checkbox.Checkbox(c, &d.Chrome, checkbox.Options{Label: toolbarCopy(locale, "OptChrome")})
+							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: toolbarCopy(locale, "OptDisabled")})
+							checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: toolbarCopy(locale, "OptReduceMotion")})
 							if index == 2 {
-								checkbox.Checkbox(c, &d.HideSummary, checkbox.CheckboxOptions{Label: toolbarCopy(locale, "OptHideSummary")})
+								checkbox.Checkbox(c, &d.HideSummary, checkbox.Options{Label: toolbarCopy(locale, "OptHideSummary")})
 							}
 						})
 					},

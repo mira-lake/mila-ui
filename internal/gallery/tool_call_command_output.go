@@ -81,10 +81,10 @@ func (r *commandOutputReplay) render(c *ui.Context, width float32, prefs *toolCa
 	o.IconColor = entry.iconColor(c.Theme(), prefs)
 	o.NameWidth, o.Summary, o.Elapsed = width, text("callStreamCommand"), toolCallElapsed(elapsed)
 	o.Detail = func() {
-		r.row.renderBlock(c, "cmd", commandStream.Command, true, codeblock.CodeBlockOptions{
+		r.row.renderBlock(c, "cmd", commandStream.Command, true, codeblock.Options{
 			Title: text("callInputBlock"), Language: "sh", Compact: true,
 		})
-		r.row.renderBlock(c, "out", result, false, codeblock.CodeBlockOptions{
+		r.row.renderBlock(c, "out", result, false, codeblock.Options{
 			Title: text("callFeedbackBlock"), Compact: true, FollowOutput: replayed,
 		})
 		if item.Exit != nil {
@@ -94,8 +94,8 @@ func (r *commandOutputReplay) render(c *ui.Context, width float32, prefs *toolCa
 	if r.row.open && !o.Busy {
 		o.Actions = func() {
 			toolCallFooter(c, func() {
-				button.Button(c.Key("replay"), text("callReplayCommand"), button.ButtonOptions{
-					Icon: icons.RotateCcw(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+				button.Button(c.Key("replay"), text("callReplayCommand"), button.Options{
+					Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(func() { r.restart = true })
 			})
 		}

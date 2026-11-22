@@ -20,7 +20,7 @@ func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 				c.SetTheme(theme.Theme(false))
 				ui.Column(c).Padding(20).Children(func() {
 					button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
-						Style:     button.ButtonStyle{Variant: button.Danger, ReduceMotion: true},
+						Style:     button.Style{Variant: button.Danger, ReduceMotion: true},
 						OnConfirm: func() { calls++ },
 					})
 				})
@@ -83,7 +83,7 @@ func TestHoldButtonCancellationAndKeyboard(t *testing.T) {
 						}
 						c.Key("hold")
 						button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{
-							Duration: duration, Style: button.ButtonStyle{Disabled: disabled, Busy: busy, ReduceMotion: true},
+							Duration: duration, Style: button.Style{Disabled: disabled, Busy: busy, ReduceMotion: true},
 							OnConfirm: func() { calls++ },
 						})
 					})
@@ -169,7 +169,7 @@ func TestHoldButtonResetNeedsFreshInput(t *testing.T) {
 		confirmed, calls := false, 0
 		tt := ui.NewTester(func(c *ui.Context) {
 			button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{
-				Style:     button.ButtonStyle{ReduceMotion: true},
+				Style:     button.Style{ReduceMotion: true},
 				OnConfirm: func() { calls++; confirmed = false },
 			})
 		}, 300, 100)
@@ -248,7 +248,7 @@ func TestHoldButtonHostDisablesAsItHidesAtDeadline(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Hidden(hidden).Children(func() {
 			button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{
-				Style: button.ButtonStyle{Disabled: hidden},
+				Style: button.Style{Disabled: hidden},
 			})
 		})
 	}, 300, 100)

@@ -46,11 +46,11 @@ var checkboxIDs = []string{"checkbox", "checkbox-description", "checkbox-color",
 
 func checkboxIndex(id string) int { return slices.Index(checkboxIDs, id) }
 
-func checkboxOptions(d *checkboxDemo, language string) checkbox.CheckboxOptions {
-	return checkbox.CheckboxOptions{Label: galleryText(language, "checkLabel"), Disabled: d.Disabled}
+func checkboxOptions(d *checkboxDemo, language string) checkbox.Options {
+	return checkbox.Options{Label: galleryText(language, "checkLabel"), Disabled: d.Disabled}
 }
 func checkboxGroupOptions(d *checkboxDemo, language string, nested bool) checkbox.CheckboxGroupOptions {
-	items := []checkbox.CheckboxItem{
+	items := []checkbox.Item{
 		{ID: "mail", Label: galleryText(language, "checkMail"), Checked: &d.Values[0]},
 		{ID: "desktop", Label: galleryText(language, "checkDesktop"), Checked: &d.Values[1]},
 		{ID: "locked", Label: galleryText(language, "checkLocked"), Checked: &d.Values[3], Disabled: true},
@@ -58,9 +58,9 @@ func checkboxGroupOptions(d *checkboxDemo, language string, nested bool) checkbo
 	label := galleryText(language, "checkAllLabel")
 	if nested {
 		label = galleryText(language, "checkParentLabel")
-		items = []checkbox.CheckboxItem{
+		items = []checkbox.Item{
 			{ID: "delivery", Label: galleryText(language, "checkDelivery"), Children: items[:2]},
-			{ID: "system", Label: galleryText(language, "checkSystem"), Children: []checkbox.CheckboxItem{
+			{ID: "system", Label: galleryText(language, "checkSystem"), Children: []checkbox.Item{
 				{ID: "mention", Label: galleryText(language, "checkMention"), Checked: &d.Values[2]},
 				items[2],
 			}},
@@ -85,7 +85,7 @@ func renderCheckbox(c *ui.Context, index int, d *checkboxDemo) {
 		ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
 			for i, color := range checkboxDemoColors {
 				c.Key(i)
-				checkbox.Checkbox(c, &d.Values[i], checkbox.CheckboxOptions{Label: galleryText(c.Locale(), fmt.Sprint("checkColor", i)), Color: ui.Hex(color), Disabled: d.Disabled})
+				checkbox.Checkbox(c, &d.Values[i], checkbox.Options{Label: galleryText(c.Locale(), fmt.Sprint("checkColor", i)), Color: ui.Hex(color), Disabled: d.Disabled})
 			}
 		})
 	case 3:
@@ -112,13 +112,13 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 	fmt.Fprint(&b, "// Keep selection.Values [5]bool in the caller model, outside the view.\nc.Key(\"choices\") // stable per instance and window\n")
 	if index >= 4 {
 		o := checkboxGroupOptions(d, language, index == 5)
-		fmt.Fprintf(&b, "checkbox.CheckboxGroup(c, checkbox.CheckboxGroupOptions{\n    Label: %q, Disabled: %t, Inline: %t,\n    Items: []checkbox.CheckboxItem{\n", o.Label, o.Disabled, o.Inline)
-		var writeItems func([]checkbox.CheckboxItem, string)
-		writeItems = func(items []checkbox.CheckboxItem, indent string) {
+		fmt.Fprintf(&b, "checkbox.CheckboxGroup(c, checkbox.CheckboxGroupOptions{\n    Label: %q, Disabled: %t, Inline: %t,\n    Items: []checkbox.Item{\n", o.Label, o.Disabled, o.Inline)
+		var writeItems func([]checkbox.Item, string)
+		writeItems = func(items []checkbox.Item, indent string) {
 			for _, item := range items {
 				fmt.Fprintf(&b, "%s{ID: %q, Label: %q,", indent, item.ID, item.Label)
 				if len(item.Children) > 0 {
-					b.WriteString(" Children: []checkbox.CheckboxItem{\n")
+					b.WriteString(" Children: []checkbox.Item{\n")
 					writeItems(item.Children, indent+"    ")
 					fmt.Fprintf(&b, "%s}},\n", indent)
 				} else {
@@ -147,7 +147,7 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 	if index == 2 {
 		b.WriteString("ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {\n")
 		for i, color := range checkboxDemoColors {
-			fmt.Fprintf(&b, "c.Key(%d)\ncheckbox.Checkbox(c, &selection.Values[%d], checkbox.CheckboxOptions{\n    Label: %q, Color: ui.Hex(%q), Disabled: %t,\n})\n", i, i, galleryText(language, fmt.Sprint("checkColor", i)), color, d.Disabled)
+			fmt.Fprintf(&b, "c.Key(%d)\ncheckbox.Checkbox(c, &selection.Values[%d], checkbox.Options{\n    Label: %q, Color: ui.Hex(%q), Disabled: %t,\n})\n", i, i, galleryText(language, fmt.Sprint("checkColor", i)), color, d.Disabled)
 		}
 		b.WriteString("})")
 		return b.String()
@@ -157,7 +157,7 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 		o.Label = galleryText(language, "checkDescriptionLabel")
 		o.Description = galleryText(language, "checkDescriptionText")
 	}
-	fmt.Fprintf(&b, "checkbox.Checkbox(c, &selection.Values[0], checkbox.CheckboxOptions{\n    Label: %q, Description: %q, Disabled: %t,\n})", o.Label, o.Description, o.Disabled)
+	fmt.Fprintf(&b, "checkbox.Checkbox(c, &selection.Values[0], checkbox.Options{\n    Label: %q, Description: %q, Disabled: %t,\n})", o.Label, o.Description, o.Disabled)
 	return b.String()
 }
 
@@ -169,9 +169,9 @@ func (s *State) checkboxSections(index int) []documentSection {
 		}, Settings: func() {
 			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "checkDisable")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "checkDisable")})
 					if index >= 4 {
-						checkbox.Checkbox(c, &d.Reversed, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "checkReverse")})
+						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: galleryText(c.Locale(), "checkReverse")})
 					}
 				})
 				documentTextButton(c, galleryText(c.Locale(), "checkReset"), ui.Start).OnClick(func() {
@@ -185,13 +185,13 @@ func (s *State) checkboxSections(index int) []documentSection {
 	if index == 0 {
 		sections = append(sections, documentSection{ID: "states", Title: galleryText(s.locale, "checkStates"), Body: func(c *ui.Context, width float32) {
 			statesSnippet := d.statesCode.get(c.Locale(), func() string {
-				return fmt.Sprintf("on, off := true, false\ncheckbox.Checkbox(c, &on, checkbox.CheckboxOptions{Label: %q, Disabled: true})\ncheckbox.Checkbox(c, &off, checkbox.CheckboxOptions{Label: %q, Disabled: true})", galleryText(c.Locale(), "checkDisabledOn"), galleryText(c.Locale(), "checkDisabledOff"))
+				return fmt.Sprintf("on, off := true, false\ncheckbox.Checkbox(c, &on, checkbox.Options{Label: %q, Disabled: true})\ncheckbox.Checkbox(c, &off, checkbox.Options{Label: %q, Disabled: true})", galleryText(c.Locale(), "checkDisabledOn"), galleryText(c.Locale(), "checkDisabledOff"))
 			})
 			s.documentExample(c, documentExampleOptions{ID: "states", Label: galleryText(c.Locale(), "checkStates"), Code: statesSnippet, Preview: func() {
 				on, off := true, false
 				ui.Column(c).Gap(theme.SpaceControl).Children(func() {
-					checkbox.Checkbox(c, &on, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "checkDisabledOn"), Disabled: true})
-					checkbox.Checkbox(c, &off, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "checkDisabledOff"), Disabled: true})
+					checkbox.Checkbox(c, &on, checkbox.Options{Label: galleryText(c.Locale(), "checkDisabledOn"), Disabled: true})
+					checkbox.Checkbox(c, &off, checkbox.Options{Label: galleryText(c.Locale(), "checkDisabledOff"), Disabled: true})
 				})
 			}})
 		}})

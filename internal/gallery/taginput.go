@@ -78,18 +78,18 @@ taginput.Input(c, &draftState, &tags, taginput.Options{
 			return code
 		}(), Preview: func() { renderTagInputMode(c, d, suggestions) }, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: tagInputCopy(c.Locale(), "Disabled")})
-				checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: tagInputCopy(c.Locale(), "ReadOnly")})
-				checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: tagInputCopy(c.Locale(), "Narrow")})
-				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: tagInputCopy(c.Locale(), "Reduced")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tagInputCopy(c.Locale(), "Disabled")})
+				checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: tagInputCopy(c.Locale(), "ReadOnly")})
+				checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: tagInputCopy(c.Locale(), "Narrow")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagInputCopy(c.Locale(), "Reduced")})
 			})
 			button.ActionGroup(c).Children(func() {
-				button.Button(c, tagInputCopy(c.Locale(), "Replace"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
+				button.Button(c, tagInputCopy(c.Locale(), "Replace"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
 					d.Values = []string{"design", "本周发布", "accessibility"}
 					d.State.Draft = ""
 					d.Seeded = true
 				})
-				button.Button(c, tagInputCopy(c.Locale(), "Clear"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Values = nil; d.State.Draft = ""; d.Seeded = true })
+				button.Button(c, tagInputCopy(c.Locale(), "Clear"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Values = nil; d.State.Draft = ""; d.Seeded = true })
 			})
 		}})
 	}}}

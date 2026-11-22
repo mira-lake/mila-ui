@@ -156,12 +156,12 @@ func (s *State) contextWindowSections() []documentSection {
 			ui.Text(c, windowCopy(c.Locale(), "Purpose")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 		}
 		s.documentExample(c, documentExampleOptions{ID: contextWindowID, Label: windowCopy(c.Locale(), "Name"), Code: contextWindowSource(d, c.Locale()), Preview: func() { renderContextWindow(c, d) }, Settings: func() {
-			checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: windowCopy(c.Locale(), "Unknown")})
-			checkbox.Checkbox(c, &d.Mismatch, checkbox.CheckboxOptions{Label: windowCopy(c.Locale(), "Mismatch")})
-			checkbox.Checkbox(c, &d.Fail, checkbox.CheckboxOptions{Label: windowCopy(c.Locale(), "FailNext")})
+			checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: windowCopy(c.Locale(), "Unknown")})
+			checkbox.Checkbox(c, &d.Mismatch, checkbox.Options{Label: windowCopy(c.Locale(), "Mismatch")})
+			checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
 			ui.Row(c).Wrap().Gap(theme.SpaceInline).Children(func() {
-				button.Button(c, windowCopy(c.Locale(), "Cancel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).Disabled(d.Compaction.Phase != meter.ContextCompactionRunning).OnClick(func() { d.Compaction.Phase = meter.ContextCompactionCancelled; d.due = time.Time{} })
-				button.Button(c, windowCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+				button.Button(c, windowCopy(c.Locale(), "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(d.Compaction.Phase != meter.ContextCompactionRunning).OnClick(func() { d.Compaction.Phase = meter.ContextCompactionCancelled; d.due = time.Time{} })
+				button.Button(c, windowCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 					// Reset starts a fresh fixture, including the window's retained receipt.
 					d.generation++
 					d.Completed = false

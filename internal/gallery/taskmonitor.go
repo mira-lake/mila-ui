@@ -241,8 +241,8 @@ func (s *State) taskMonitorSections() []documentSection {
 				},
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
-						checkbox.Checkbox(c, &d.flat, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "taskMonitorSettingFlat")})
-						checkbox.Checkbox(c, &d.hideWhenEmpty, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "taskMonitorSettingHideEmpty")})
+						checkbox.Checkbox(c, &d.flat, checkbox.Options{Label: galleryText(c.Locale(), "taskMonitorSettingFlat")})
+						checkbox.Checkbox(c, &d.hideWhenEmpty, checkbox.Options{Label: galleryText(c.Locale(), "taskMonitorSettingHideEmpty")})
 					})
 					button.ActionGroup(c).Children(func() {
 						for _, action := range []struct {
@@ -257,8 +257,8 @@ func (s *State) taskMonitorSections() []documentSection {
 								d.lastAction = ""
 							}},
 						} {
-							button.Button(c, galleryText(c.Locale(), action.key), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
+							button.Button(c, galleryText(c.Locale(), action.key), button.Options{
+								Style: button.Style{Size: button.Small},
 							}).OnClick(action.run)
 						}
 					})

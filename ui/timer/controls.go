@@ -21,7 +21,7 @@ type ControlOptions struct {
 // Controls composes a Timer with stable native start/pause and reset buttons.
 // Tab, Enter and Space retain native behavior. The timer itself is not focusable.
 // The row wraps on narrow hosts; each readout keeps its intrinsic width.
-func Controls(c *ui.Context, o TimerOptions, actions ControlOptions) ui.Element {
+func Controls(c *ui.Context, o Options, actions ControlOptions) ui.Element {
 	row := ui.Row(c).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center)
 	row.Children(func() {
 		c.Key("reading")
@@ -46,7 +46,7 @@ func Controls(c *ui.Context, o TimerOptions, actions ControlOptions) ui.Element 
 		} else if o.Size == Large {
 			size = button.Large
 		}
-		style := button.ButtonStyle{Size: size, Disabled: o.Disabled || o.Status >= Unknown || action == nil, ReduceMotion: actions.ReduceMotion}
+		style := button.Style{Size: size, Disabled: o.Disabled || o.Status >= Unknown || action == nil, ReduceMotion: actions.ReduceMotion}
 		c.Key("toggle")
 		toggle := button.IconButton(c, label, glyph, style)
 		// Keep focus on the same button across phase changes. A pointer release

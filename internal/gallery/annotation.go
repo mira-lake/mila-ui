@@ -141,9 +141,9 @@ func (s *State) annotationSections(i int) []documentSection {
 		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Inset: inset, Label: galleryText(c.Locale(), "annotationUsage"), Code: annotationUsage(d), Preview: func() { renderAnnotation(c, d, false) }, Settings: func() {
 			ui.Row(c).Wrap().Gap(8).Children(func() {
-				button.Button(c.Key("reset"), galleryText(c.Locale(), "annotationReset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
+				button.Button(c.Key("reset"), galleryText(c.Locale(), "annotationReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 				if i == 5 {
-					button.Button(c.Key("version"), galleryText(c.Locale(), "annotationNextVersion"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Document = d.Next })
+					button.Button(c.Key("version"), galleryText(c.Locale(), "annotationNextVersion"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Document = d.Next })
 				}
 			})
 		}, Feedback: func() {

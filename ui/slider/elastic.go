@@ -9,7 +9,7 @@ import (
 )
 
 // ElasticSliderOptions configures a segmented horizontal slider. Color defaults
-// to the theme's foreground. Step follows SliderOptions' scale contract.
+// to the theme's foreground. Step follows Options' scale contract.
 type ElasticSliderOptions struct {
 	Label string
 	Step  float64
@@ -28,7 +28,7 @@ var elasticSliderSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * 
 // endpoint; this decoration never extends the actual numeric range. Key the
 // original instance before calling. The returned element is the native slider.
 func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSliderOptions) ui.Element {
-	checkSliderBounds(lo, hi, SliderOptions{Step: o.Step})
+	checkSliderBounds(lo, hi, Options{Step: o.Step})
 	// Consume the caller's key without wrapping the control, which is
 	// itself the element the caller sizes and places in the parent.
 	scope := ui.Box(c).Absolute().Size(1, 1).PassThrough().AccessHidden(true)

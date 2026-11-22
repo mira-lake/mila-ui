@@ -16,7 +16,7 @@ import (
 // OnConfirm, it runs during construction: enqueue work and collection mutations
 // in the host. Report the result with UndoButtonState.Complete on the UI thread.
 type UndoButtonOptions struct {
-	Style                                            ButtonStyle
+	Style                                            Style
 	Icon                                             *ui.SVG
 	Duration, FeedbackDuration                       time.Duration
 	UndoLabel, BusyLabel, SuccessLabel, FailureLabel string
@@ -98,12 +98,23 @@ type undoButtonMount struct {
 	path  ui.Path
 }
 
+// Close detaches the mounted button and invalidates its outstanding ticket.
+// Call it on the UI thread when retiring the action. The state can be mounted again.
+func (s *UndoButtonState) Close() {
+	if s == nil || s.mount == nil {
+		return
+	}
+	s.Reset()
+	s.mount.state = nil
+	s.mount = nil
+}
+
 // Close invalidates presentation receipts when the native owner is removed.
 func (m *undoButtonMount) Close() error {
 	if m.state != nil && m.state.mount == m {
-		m.state.Reset()
-		m.state.mount = nil
+		m.state.Close()
 	}
+	m.state = nil
 	return nil
 }
 
@@ -114,7 +125,7 @@ func (m *undoButtonMount) Close() error {
 // disabling or changing Duration cancels a pending window. Hover and blur do
 // not pause it. Nil state or OnCommit disables the control.
 //
-// It shares ButtonStyle and reserves the largest label width across phases.
+// It shares Style and reserves the largest label width across phases.
 // Icon defaults to Timer; pending uses Undo2 and success uses Check. Reduced
 // motion retains the essential timed fill without ripples or press movement.
 // Use only OnCommit for the action, never the returned element's OnClick or
@@ -216,7 +227,7 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 		}
 		b.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
 	}
-	RenderContent(c, b, shown, ButtonOptions{Style: style, Icon: icon, Progress: true})
+	RenderContent(c, b, shown, Options{Style: style, Icon: icon, Progress: true})
 	if phase == UndoPending || phase == UndoCommitting || phase == UndoSucceeded {
 		undoButtonFill(c, b, state, m, style)
 	}
@@ -241,7 +252,7 @@ func undoButtonLabels(c *ui.Context, label string, o UndoButtonOptions, phase Un
 	return labels
 }
 
-func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButtonMount, style ButtonStyle) {
+func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButtonMount, style Style) {
 	tok := theme.TokensFor(c.Theme())
 	color := tok.Selection.SurfacePressed
 	switch {

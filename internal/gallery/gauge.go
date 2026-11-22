@@ -48,9 +48,9 @@ func (d *gaugeDemo) ensure(index int) {
 		d.Unknown = index == 4
 	}
 }
-func gaugeOptions(index int, d *gaugeDemo, language string) gauge.GaugeOptions {
+func gaugeOptions(index int, d *gaugeDemo, language string) gauge.Options {
 	d.ensure(index)
-	o := gauge.GaugeOptions{Label: gaugeCopy(language, "Label"), Value: d.Value, Unknown: d.Unknown, ReduceMotion: d.Reduced}
+	o := gauge.Options{Label: gaugeCopy(language, "Label"), Value: d.Value, Unknown: d.Unknown, ReduceMotion: d.Reduced}
 	switch index {
 	case 1:
 		o.Label = gaugeCopy(language, "Disk")
@@ -81,7 +81,7 @@ func (d *gaugeDemo) source(index int, language string) string {
 	return d.code.get(gaugeCodeKey{language, d.Value, d.Unknown, d.Reduced}, func() string {
 		o := gaugeOptions(index, d, language)
 		var b strings.Builder
-		fmt.Fprintf(&b, "gauge.Gauge(c, gauge.GaugeOptions{\n    Label: %q, Value: %g,\n", o.Label, o.Value)
+		fmt.Fprintf(&b, "gauge.Gauge(c, gauge.Options{\n    Label: %q, Value: %g,\n", o.Label, o.Value)
 		if o.Min != 0 || o.Max != 0 {
 			fmt.Fprintf(&b, "    Min: %g, Max: %g,\n", o.Min, o.Max)
 		}
@@ -103,7 +103,7 @@ func (d *gaugeDemo) source(index int, language string) string {
 		if len(o.Thresholds) > 0 {
 			b.WriteString("    Thresholds: []gauge.GaugeThreshold{\n")
 			for _, t := range o.Thresholds {
-				fmt.Fprintf(&b, "        {From: %g, Tone: %s, Label: %q},\n", t.From, map[gauge.GaugeTone]string{gauge.GaugeSuccess: "gauge.GaugeSuccess", gauge.GaugeWarning: "gauge.GaugeWarning", gauge.GaugeDanger: "gauge.GaugeDanger"}[t.Tone], t.Label)
+				fmt.Fprintf(&b, "        {From: %g, Tone: %s, Label: %q},\n", t.From, map[gauge.Tone]string{gauge.GaugeSuccess: "gauge.GaugeSuccess", gauge.GaugeWarning: "gauge.GaugeWarning", gauge.GaugeDanger: "gauge.GaugeDanger"}[t.Tone], t.Label)
 			}
 			b.WriteString("    },\n")
 		}
@@ -120,17 +120,17 @@ func (s *State) gaugeSections(index int) []documentSection {
 		}
 		s.documentExample(c, documentExampleOptions{ID: gaugeIDs[index], Label: gaugeCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderGauge(c, index, d) }, Settings: func() {
 			ui.Column(c).FillWidth().MaxWidth(420).Gap(theme.SpaceControl).Children(func() {
-				slider.Slider(c, &d.Value, 0, 100, slider.SliderOptions{Label: gaugeCopy(c.Locale(), "DemoValue"), Step: 1})
+				slider.Slider(c, &d.Value, 0, 100, slider.Options{Label: gaugeCopy(c.Locale(), "DemoValue"), Step: 1})
 				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
 					for _, v := range []float64{0, 67, 85, 100} {
 						c.Key(int(v))
-						button.Button(c, fmt.Sprintf("%.0f%%", v), button.ButtonOptions{}).OnClick(func() { d.Value = v })
+						button.Button(c, fmt.Sprintf("%.0f%%", v), button.Options{}).OnClick(func() { d.Value = v })
 					}
-					button.Button(c, gaugeCopy(c.Locale(), "Replay"), button.ButtonOptions{}).OnClick(func() { d.Replay++ })
+					button.Button(c, gaugeCopy(c.Locale(), "Replay"), button.Options{}).OnClick(func() { d.Replay++ })
 				})
-				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: gaugeCopy(c.Locale(), "Reduced")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: gaugeCopy(c.Locale(), "Reduced")})
 				if index == 4 {
-					checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: gaugeCopy(c.Locale(), "Unknown")})
+					checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: gaugeCopy(c.Locale(), "Unknown")})
 				}
 			})
 		}})

@@ -12,12 +12,12 @@ import (
 
 type statusIndicatorCodeKey struct {
 	language     string
-	state        status.StatusState
+	state        status.State
 	reduceMotion bool
 }
 
 type statusIndicatorDemo struct {
-	State        status.StatusState
+	State        status.State
 	ReduceMotion bool
 	code         exampleCodeCache[statusIndicatorCodeKey]
 	phaseCode    [5]string
@@ -25,7 +25,7 @@ type statusIndicatorDemo struct {
 
 type indicatorSpec struct {
 	ID, TitleKey, DescriptionKey, Symbol string
-	State                                status.StatusState
+	State                                status.State
 }
 
 var indicatorSpecs = []indicatorSpec{
@@ -72,11 +72,11 @@ func (s *State) statusIndicatorSections() []documentSection {
 						variant = button.Neutral
 					}
 					c.Key(spec.ID)
-					button.Button(c, galleryText(c.Locale(), spec.TitleKey), button.ButtonOptions{Style: button.ButtonStyle{Variant: variant, Size: button.Small, ReduceMotion: true}}).
+					button.Button(c, galleryText(c.Locale(), spec.TitleKey), button.Options{Style: button.Style{Variant: variant, Size: button.Small, ReduceMotion: true}}).
 						OnClick(func() { d.State = spec.State })
 				}
 			})
-			checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "indicatorReduceMotion")})
+			checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "indicatorReduceMotion")})
 		}})
 	}}}
 	for i, spec := range indicatorSpecs {

@@ -56,7 +56,7 @@ func TestOutlineLoadingKeepsContentAndPaintsWithoutRebuild(t *testing.T) {
 						return
 					}
 					c.Key("action")
-					o := button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Busy: busy, ReduceMotion: reduced}}
+					o := button.Options{Style: button.Style{Variant: button.Primary, Busy: busy, ReduceMotion: reduced}}
 					if kind != "text" {
 						o.Icon = icons.Download()
 					}

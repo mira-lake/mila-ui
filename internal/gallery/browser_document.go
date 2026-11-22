@@ -286,7 +286,7 @@ func (s *State) trackDocumentScroll(c *ui.Context, d *documentState, width float
 }
 
 func documentBreadcrumbButton(c *ui.Context, label string, onClick func()) {
-	b := uibutton.StyleButton(c, ui.Button(c, label), uibutton.ButtonStyle{
+	b := uibutton.StyleButton(c, ui.Button(c, label), uibutton.Style{
 		Variant:      uibutton.Quiet,
 		Size:         uibutton.Small,
 		ReduceMotion: true,
@@ -529,7 +529,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 					row.Children(func() {
 						c.Key("heading")
 						name := displayName(c.Locale(), entry)
-						uibutton.StyleButton(c, ui.Button(c, name).Tooltip(name), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
+						uibutton.StyleButton(c, ui.Button(c, name).Tooltip(name), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
 							MinWidth(0).Justify(ui.Start).Padding(0, 6).Margin(0, 0, 0, -6).Height(28).
 							FontSize(theme.FontSection).FontWeight(600).TextColor(c.Theme().Text).
 							OnClick(func() { s.browserNavigate(entry.Index, "~") })
@@ -540,9 +540,9 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 						}
 						ui.Box(c).Grow(1)
 						c.Key("open-single")
-						uibutton.Button(c, galleryText(c.Locale(), "moduleOpenForm"), uibutton.ButtonOptions{
+						uibutton.Button(c, galleryText(c.Locale(), "moduleOpenForm"), uibutton.Options{
 							EndIcon: icons.ArrowRight(),
-							Style:   uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small},
+							Style:   uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small},
 						}).TextColor(p.Secondary).OnClick(func() { s.browserNavigate(entry.Index, "~") })
 					})
 					body()
@@ -617,7 +617,7 @@ func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 	for _, section := range sections {
 		c.Key(section.ID)
 		current := section.ID == d.Active
-		button := uibutton.StyleButton(c, ui.Button(c, section.Title), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
+		button := uibutton.StyleButton(c, ui.Button(c, section.Title), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
 			Label(galleryText(c.Locale(), "browserContents01", map[string]any{"section": section.Title})).FillWidth().MinWidth(0).Justify(ui.Start).Height(36).Padding(8, 12)
 		if black {
 			button.AccessSelected(current)
@@ -652,7 +652,7 @@ func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 func documentCodeButton(c *ui.Context, icon *ui.SVG, label string, positive bool) ui.Element {
 	t := c.Theme()
 	p := theme.PaletteFor(t)
-	b := uibutton.StyleButton(c, ui.Button(c, ""), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
+	b := uibutton.StyleButton(c, ui.Button(c, ""), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
 		Height(26).Padding(0, 9).Gap(5).Radius(t.Radius)
 	fg := p.Secondary
 	edge := t.Border.Alpha(.55)
@@ -764,7 +764,7 @@ const documentExampleInset = theme.SpaceSection
 // Ordinary button padding stays with the public button; this frame-owned form
 // retains the native small height and a minimum pointer target width.
 func documentTextButton(c *ui.Context, label string, align ui.Align) ui.Element {
-	return uibutton.Button(c, label, uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small}}).
+	return uibutton.Button(c, label, uibutton.Options{Style: uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small}}).
 		Padding(0).BorderWidth(0).MinWidth(uibutton.Large.Height()).AlignSelf(ui.Start).Justify(align)
 }
 
@@ -877,7 +877,7 @@ func (s *State) documentTarget(entry CatalogEntry) string {
 func (s *State) documentLink(c *ui.Context, entry CatalogEntry) {
 	c.Key("document-source")
 	link.Link(c, galleryText(c.Locale(), "documentLink01"), s.documentTarget(entry),
-		link.LinkOptions{Underline: true, External: true})
+		link.Options{Underline: true, External: true})
 }
 
 func browserPreviewSurface(t *ui.Theme, standard func(bool) ui.Color) ui.Color {
@@ -897,7 +897,7 @@ func browserStageColor(dark bool) ui.Color {
 // One current snippet wrapper per mounted code section. The original remains the
 // source of the existing full-copy action; native selection copies rendered code.
 type usageSyntax struct {
-	Reader           uimarkdown.MarkdownState
+	Reader           uimarkdown.State
 	Source, Markdown string
 	Ready            bool
 }
@@ -952,7 +952,7 @@ func (s *State) relatedControls(c *ui.Context, entry CatalogEntry) {
 		}
 		c.Key("related:" + code)
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			uibutton.StyleButton(c, ui.Button(c, code+" · "+sidebarLabel(c.Locale(), target)), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small}).TextColor(color).OnClick(func() { s.browserNavigate(target.Index, "~") })
+			uibutton.StyleButton(c, ui.Button(c, code+" · "+sidebarLabel(c.Locale(), target)), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small}).TextColor(color).OnClick(func() { s.browserNavigate(target.Index, "~") })
 			ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		})
 	}

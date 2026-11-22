@@ -125,7 +125,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 			if s.Query != s.ran && o.OnSearch != nil {
 				submitVariant = button.Primary
 			}
-			button.StyleButton(c, ui.Button(c.Key("submit"), text("Search")), button.ButtonStyle{Variant: submitVariant, Size: button.Small}).Disabled(o.OnSearch == nil).OnClick(submit)
+			button.StyleButton(c, ui.Button(c.Key("submit"), text("Search")), button.Style{Variant: submitVariant, Size: button.Small}).Disabled(o.OnSearch == nil).OnClick(submit)
 		})
 		s.observeQuery()
 		readerFocused := s.reader.FocusWithin(c)
@@ -226,7 +226,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 						} else if s.failure != "" {
 							ui.Icon(c, icons.Search()).Size(20, 20).TextColor(tok.Text.Muted).AccessHidden(true)
 							if o.OnSearch != nil {
-								button.StyleButton(c, ui.Button(c.Key("retry"), text("Retry")), button.ButtonStyle{Variant: button.Neutral, Size: button.Small}).OnClick(func() { submit(); s.input.Focus(c) })
+								button.StyleButton(c, ui.Button(c.Key("retry"), text("Retry")), button.Style{Variant: button.Neutral, Size: button.Small}).OnClick(func() { submit(); s.input.Focus(c) })
 							}
 						} else {
 							message := text("Empty")
@@ -334,7 +334,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 				ui.Row(c.Key("reader-tools")).Hidden(!ok).FillWidth().Height(readerToolsHeight).Shrink(0).Padding(0, 12).Gap(6).AlignItems(ui.Center).
 					BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
 					if narrow || o.Preview == nil {
-						backButton = button.StyleButton(c, ui.Button(c.Key("back"), text("Back")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(back)
+						backButton = button.StyleButton(c, ui.Button(c.Key("back"), text("Back")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(back)
 						ui.Box(c).Size(1, 14).Shrink(0).Background(dividerColor)
 					}
 					ui.Row(c.Key("source-identity")).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -355,11 +355,11 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 						if step < 0 {
 							label, glyph = text("Previous"), icons.ChevronUp()
 						}
-						button.IconButton(c.Key(step), label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(!ok || s.selected+step < 0 || s.selected+step >= len(s.results)).OnClick(func() { s.Select(s.results[s.selected+step].id); s.focusReader = true })
+						button.IconButton(c.Key(step), label, glyph, button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(!ok || s.selected+step < 0 || s.selected+step >= len(s.results)).OnClick(func() { s.Select(s.results[s.selected+step].id); s.focusReader = true })
 					}
 					if o.OnOpen != nil {
 						ui.Box(c).Size(1, 14).Shrink(0).Background(dividerColor)
-						button.StyleButton(c, ui.Button(c.Key("open"), text("Open")), button.ButtonStyle{Variant: button.Neutral, Size: button.Small}).Disabled(!ok).OnClick(open)
+						button.StyleButton(c, ui.Button(c.Key("open"), text("Open")), button.Style{Variant: button.Neutral, Size: button.Small}).Disabled(!ok).OnClick(open)
 					}
 				})
 				ui.Column(c.Key("content")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Padding(readerPadding).Children(func() {

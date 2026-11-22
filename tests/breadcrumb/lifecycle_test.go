@@ -12,15 +12,15 @@ import (
 func TestBreadcrumbOpenKeyInvalidation(t *testing.T) {
 	for _, change := range []string{"removed", "empty", "new-id", "text", "link", "current", "folded", "item-disabled", "path-disabled", "parent-disabled"} {
 		t.Run(change, func(t *testing.T) {
-			items := []breadcrumb.BreadcrumbItem{
+			items := []breadcrumb.Item{
 				{ID: "home", Label: "Home", URL: "/"},
-				{ID: "branch", Label: "Branch", URL: "/never", Children: []breadcrumb.BreadcrumbItem{{ID: "destination", Label: "Destination", URL: "/destination"}}},
+				{ID: "branch", Label: "Branch", URL: "/never", Children: []breadcrumb.Item{{ID: "destination", Label: "Destination", URL: "/destination"}}},
 				{ID: "section", Label: "Section", URL: "/section"},
 				{ID: "tail", Label: "Tail", URL: "/tail"},
 				{ID: "current", Label: "Current"},
 			}
 			original := slices.Clone(items)
-			options := breadcrumb.BreadcrumbOptions{}
+			options := breadcrumb.Options{}
 			parentDisabled := false
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Disabled(parentDisabled).Children(func() {
@@ -67,7 +67,7 @@ func TestBreadcrumbOpenKeyInvalidation(t *testing.T) {
 			if len(tt.OpenedURLs()) != 0 {
 				t.Fatal("Enter after menu invalidation navigated")
 			}
-			items, options, parentDisabled = original, breadcrumb.BreadcrumbOptions{}, false
+			items, options, parentDisabled = original, breadcrumb.Options{}, false
 			tt.Frame()
 			if tt.HasText("Destination") || tt.Focused("Branch") || len(tt.OpenedURLs()) != 0 {
 				t.Fatal("restoring path resurrected its invalidated menu or focus, or navigated")
@@ -89,15 +89,15 @@ func TestBreadcrumbOpenKeyInvalidation(t *testing.T) {
 func TestBreadcrumbUnfoldDropsNestedMenuAndFocus(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		t.Run(direction.String(), func(t *testing.T) {
-			items := []breadcrumb.BreadcrumbItem{
+			items := []breadcrumb.Item{
 				{ID: "home", Label: "Home"},
-				{ID: "branch", Label: "Branch", Children: []breadcrumb.BreadcrumbItem{
+				{ID: "branch", Label: "Branch", Children: []breadcrumb.Item{
 					{ID: "destination", Label: "Destination", URL: "/destination"},
 				}},
 				{ID: "plain", Label: "Plain"},
 				{ID: "current", Label: "Current"},
 			}
-			options := breadcrumb.BreadcrumbOptions{MaxItems: 3}
+			options := breadcrumb.Options{MaxItems: 3}
 			tt := ui.NewTester(func(c *ui.Context) {
 				breadcrumb.Breadcrumb(c, items, options)
 			}, 640, 360)
@@ -128,17 +128,17 @@ func TestBreadcrumbUnfoldDropsNestedMenuAndFocus(t *testing.T) {
 }
 
 func TestBreadcrumbReorderedPathUsesCurrentTreeAndCallback(t *testing.T) {
-	items := []breadcrumb.BreadcrumbItem{
-		{ID: "branch", Label: "Branch", URL: "https://example.com/never", Children: []breadcrumb.BreadcrumbItem{
+	items := []breadcrumb.Item{
+		{ID: "branch", Label: "Branch", URL: "https://example.com/never", Children: []breadcrumb.Item{
 			{ID: "old", Label: "Removed destination", URL: "https://example.com/old"},
-			{ID: "nested", Label: "Nested", URL: "https://example.com/never-nested", Children: []breadcrumb.BreadcrumbItem{{ID: "target", Label: "Destination", URL: "https://example.com/original"}}},
+			{ID: "nested", Label: "Nested", URL: "https://example.com/never-nested", Children: []breadcrumb.Item{{ID: "target", Label: "Destination", URL: "https://example.com/original"}}},
 		}},
 		{ID: "plain", Label: "Plain ancestor"},
 		{ID: "current", Label: "Current"},
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.Key("path")
-		breadcrumb.Breadcrumb(c, items, breadcrumb.BreadcrumbOptions{})
+		breadcrumb.Breadcrumb(c, items, breadcrumb.Options{})
 	}, 640, 360)
 	if _, ok := tt.AccessByRole(ui.RoleLink, "Plain ancestor"); ok {
 		t.Fatal("ancestor without destination became a link")
@@ -147,11 +147,11 @@ func TestBreadcrumbReorderedPathUsesCurrentTreeAndCallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Replace the host-owned slices at the same keys and reorder path/menu rows.
-	items = []breadcrumb.BreadcrumbItem{items[1], {
-		ID: "branch", Label: "Renamed branch", URL: "https://example.com/never", Children: []breadcrumb.BreadcrumbItem{
-			{ID: "nested", Label: "Nested", URL: "https://example.com/never-nested", Children: []breadcrumb.BreadcrumbItem{{ID: "target", Label: "Replacement", URL: "https://example.com/new?q=a%2Fb#part", Icon: icons.BookOpen()}}},
+	items = []breadcrumb.Item{items[1], {
+		ID: "branch", Label: "Renamed branch", URL: "https://example.com/never", Children: []breadcrumb.Item{
+			{ID: "nested", Label: "Nested", URL: "https://example.com/never-nested", Children: []breadcrumb.Item{{ID: "target", Label: "Replacement", URL: "https://example.com/new?q=a%2Fb#part", Icon: icons.BookOpen()}}},
 			{ID: "empty", Label: "No destination"},
-			{ID: "disabled-parent", Label: "Disabled parent", Disabled: true, Children: []breadcrumb.BreadcrumbItem{{ID: "blocked", Label: "Blocked", URL: "https://example.com/blocked"}}},
+			{ID: "disabled-parent", Label: "Disabled parent", Disabled: true, Children: []breadcrumb.Item{{ID: "blocked", Label: "Blocked", URL: "https://example.com/blocked"}}},
 		},
 	}, items[2]}
 	tt.Frame()
@@ -192,14 +192,14 @@ func TestBreadcrumbOriginalDestinationDispatch(t *testing.T) {
 						router := ui.NewRouter("/base/start")
 						router.Transition = ui.TransitionNone
 						build := func(c *ui.Context) {
-							ancestor := breadcrumb.BreadcrumbItem{ID: "target", Label: "Destination", URL: target}
+							ancestor := breadcrumb.Item{ID: "target", Label: "Destination", URL: target}
 							if presentation == "menu" {
-								ancestor = breadcrumb.BreadcrumbItem{ID: "menu", Label: "Locations", URL: "/never", Children: []breadcrumb.BreadcrumbItem{ancestor}}
+								ancestor = breadcrumb.Item{ID: "menu", Label: "Locations", URL: "/never", Children: []breadcrumb.Item{ancestor}}
 							}
-							breadcrumb.Breadcrumb(c, []breadcrumb.BreadcrumbItem{
+							breadcrumb.Breadcrumb(c, []breadcrumb.Item{
 								ancestor,
 								{ID: "current", Label: "Current"},
-							}, breadcrumb.BreadcrumbOptions{})
+							}, breadcrumb.Options{})
 						}
 						tt := ui.NewTester(func(c *ui.Context) {
 							if routed {
@@ -252,12 +252,12 @@ func TestBreadcrumbOriginalDestinationDispatch(t *testing.T) {
 func TestBreadcrumbNestedDisabledParentClosesSubmenuInRTL(t *testing.T) {
 	disabled := false
 	tt := ui.NewTester(func(c *ui.Context) {
-		breadcrumb.Breadcrumb(c, []breadcrumb.BreadcrumbItem{
-			{ID: "locations", Label: "Locations", Children: []breadcrumb.BreadcrumbItem{
-				{ID: "nested", Label: "Nested", Disabled: disabled, Children: []breadcrumb.BreadcrumbItem{{ID: "target", Label: "Destination", URL: "https://example.com/destination"}}},
+		breadcrumb.Breadcrumb(c, []breadcrumb.Item{
+			{ID: "locations", Label: "Locations", Children: []breadcrumb.Item{
+				{ID: "nested", Label: "Nested", Disabled: disabled, Children: []breadcrumb.Item{{ID: "target", Label: "Destination", URL: "https://example.com/destination"}}},
 			}},
 			{ID: "current", Label: "Current"},
-		}, breadcrumb.BreadcrumbOptions{})
+		}, breadcrumb.Options{})
 	}, 640, 360)
 	tt.SetDirection(ui.RightToLeft)
 	tt.Key(0, ui.KeyTab)
@@ -293,7 +293,7 @@ func TestBreadcrumbNestedDisabledParentClosesSubmenuInRTL(t *testing.T) {
 }
 
 func TestBreadcrumbKeyedInstancesAndFoldReplacement(t *testing.T) {
-	folded := []breadcrumb.BreadcrumbItem{
+	folded := []breadcrumb.Item{
 		{ID: "home", Label: "Home"},
 		{ID: "folded", Label: "Ancestor", URL: "https://example.com/original", Icon: icons.House()},
 		{ID: "current", Label: "Current"},
@@ -302,18 +302,18 @@ func TestBreadcrumbKeyedInstancesAndFoldReplacement(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
 			c.Key("first")
-			breadcrumb.Breadcrumb(c, folded, breadcrumb.BreadcrumbOptions{MaxItems: 3})
+			breadcrumb.Breadcrumb(c, folded, breadcrumb.Options{MaxItems: 3})
 			c.Key("second")
-			breadcrumb.Breadcrumb(c, []breadcrumb.BreadcrumbItem{
-				{ID: "folded", Label: "Other locations", Children: []breadcrumb.BreadcrumbItem{{ID: "folded", Label: "Other destination", URL: "https://example.com/other"}}},
+			breadcrumb.Breadcrumb(c, []breadcrumb.Item{
+				{ID: "folded", Label: "Other locations", Children: []breadcrumb.Item{{ID: "folded", Label: "Other destination", URL: "https://example.com/other"}}},
 				{ID: "last", Label: "Other current"},
-			}, breadcrumb.BreadcrumbOptions{})
+			}, breadcrumb.Options{})
 		})
 	}, 640, 360)
 	if err := tt.Click("更多层级"); err != nil {
 		t.Fatal(err)
 	}
-	folded[1], folded[2] = folded[2], breadcrumb.BreadcrumbItem{ID: "folded", Label: "Replacement ancestor", URL: "https://example.com/replaced", Icon: icons.BookOpen()}
+	folded[1], folded[2] = folded[2], breadcrumb.Item{ID: "folded", Label: "Replacement ancestor", URL: "https://example.com/replaced", Icon: icons.BookOpen()}
 	tt.Frame()
 	if tt.HasText("Ancestor") || tt.HasText("Other destination") || !tt.HasText("Replacement ancestor") {
 		t.Fatal("folded replacement retained old rows or crossed component keys")

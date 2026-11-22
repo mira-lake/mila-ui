@@ -18,10 +18,10 @@ func TestIdentityMenuSelectionFooterAndFocus(t *testing.T) {
 			ui.Column(c).Padding(20).Children(func() {
 				ada, sam := account == "ada", account == "sam"
 				identity := &menu.MenuIdentity{Name: account, Detail: "Personal workspace"}
-				menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "accounts", Label: "Your accounts", Items: []menu.MenuEntry{
+				menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "accounts", Label: "Your accounts", Items: []menu.Entry{
 					{ID: "ada", Label: "Ada Morgan", Avatar: &badge.PresenceAvatarOptions{Name: "Ada Morgan"}, Selected: &ada},
 					{ID: "sam", Label: "Sam Rivera", Description: "sam@example.com", Avatar: &badge.PresenceAvatarOptions{Name: "Sam Rivera"}, Selected: &sam},
-				}}}, menu.MenuOptions{Label: "Switch account", TriggerIdentity: identity, HeaderIdentity: identity, Footer: []menu.MenuFooterAction{{ID: "add", Label: "Add account", Disabled: true}, {ID: "manage", Label: "Manage"}}, OnAction: func(id string) {
+				}}}, menu.Options{Label: "Switch account", TriggerIdentity: identity, HeaderIdentity: identity, Footer: []menu.MenuFooterAction{{ID: "add", Label: "Add account", Disabled: true}, {ID: "manage", Label: "Manage"}}, OnAction: func(id string) {
 					calls++
 					last = id
 					if id == "ada" || id == "sam" {
@@ -67,7 +67,7 @@ func TestIdentityRadioAndAvatarDescriptionAreHostOwned(t *testing.T) {
 	open, selected := true, false
 	calls := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "people", Items: []menu.MenuEntry{{ID: "sam", Label: "Sam", Selected: &selected, Avatar: &badge.PresenceAvatarOptions{Name: "Sam", Presence: badge.PresenceOnline, StatusLabel: "Available"}}}}}, menu.MenuOptions{Label: "People", OnAction: func(string) { calls++ }})
+		menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "people", Items: []menu.Entry{{ID: "sam", Label: "Sam", Selected: &selected, Avatar: &badge.PresenceAvatarOptions{Name: "Sam", Presence: badge.PresenceOnline, StatusLabel: "Available"}}}}}, menu.Options{Label: "People", OnAction: func(string) { calls++ }})
 	}, 500, 400)
 	if menuAccess(t, tt, ui.RoleMenuItemRadio, "Sam").Description != "Available" {
 		t.Fatal("avatar status lost")

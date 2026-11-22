@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, visiblePhase Phase, amount float32, reduced, paused bool, metrics recorderMetrics, tok *theme.Tokens) ui.Element {
+func recorderAnchor(c *ui.Context, o Options, m *recorderMotion, phase, visiblePhase Phase, amount float32, reduced, paused bool, metrics recorderMetrics, tok *theme.Tokens) ui.Element {
 	label, action := recorderLabel(c, o.StartLabel, "recorderStart"), o.OnStart
 	if phase != Idle {
 		label, action = recorderLabel(c, o.ConfirmLabel, "recorderConfirm"), o.OnConfirm
@@ -18,7 +18,7 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 			action = nil
 		}
 	}
-	b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{
+	b := button.StyleButton(c, ui.ButtonBase(c), button.Style{
 		Variant: button.Quiet, Size: metrics.buttonSize, IconOnly: true, Disabled: action == nil, ReduceMotion: reduced,
 	}).Size(metrics.inner, metrics.inner).Radius(metrics.inner/2).Padding(0).Center().Label(label).Description(label).
 		Background(ui.Transparent).Border(0, ui.Transparent).Busy(phase == Processing).

@@ -16,7 +16,7 @@ const colorPickerID = "color-picker"
 
 type colorPickerDemo struct {
 	Seeded                      bool
-	State                       colorpicker.ColorPickerState
+	State                       colorpicker.State
 	Color                       ui.Color
 	Swatches                    []ui.Color
 	Backdrop                    string
@@ -70,10 +70,10 @@ func (d *colorPickerDemo) backdropColor() (*ui.Color, string) {
 	}
 }
 
-func (d *colorPickerDemo) options(c *ui.Context, app *theme.Appearance) colorpicker.ColorPickerOptions {
+func (d *colorPickerDemo) options(c *ui.Context, app *theme.Appearance) colorpicker.Options {
 	d.ensureSeeded()
 	bg, _ := d.backdropColor()
-	return colorpicker.ColorPickerOptions{
+	return colorpicker.Options{
 		Label:        colorPickerCopy(c.Locale(), "Label"),
 		Background:   bg,
 		ShowContrast: true,
@@ -118,23 +118,23 @@ func renderColorPicker(c *ui.Context, d *colorPickerDemo, app *theme.Appearance)
 				c.Key("host-actions")
 				button.ActionGroup(c).Children(func() {
 					c.Key("preset-coral")
-					button.Button(c, colorPickerCopy(c.Locale(), "PresetCoral"), button.ButtonOptions{
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReadOnly},
+					button.Button(c, colorPickerCopy(c.Locale(), "PresetCoral"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReadOnly},
 					}).OnClick(func() {
 						d.Color = ui.Hex("#d97757")
 						d.State.ResetDraft(d.Color)
 					})
 					c.Key("reset-default")
-					button.Button(c, colorPickerCopy(c.Locale(), "ResetDefault"), button.ButtonOptions{
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReadOnly},
+					button.Button(c, colorPickerCopy(c.Locale(), "ResetDefault"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReadOnly},
 					}).OnClick(func() {
 						d.Color = ui.Hex("#2563eb")
 						d.Swatches = defaultColorPickerSwatches()
 						d.State.ResetDraft(d.Color)
 					})
 					c.Key("clear-draft")
-					button.Button(c, colorPickerCopy(c.Locale(), "ClearDraft"), button.ButtonOptions{
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReadOnly},
+					button.Button(c, colorPickerCopy(c.Locale(), "ClearDraft"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReadOnly},
 					}).OnClick(func() {
 						d.State.SetDraft("")
 					})
@@ -220,7 +220,7 @@ func (d *colorPickerDemo) source() string {
 		}
 		return fmt.Sprintf(`// Retain pickerState, accent, and savedSwatches on the window/object model.
 %sc.Key("accent-color")
-colorpicker.ColorPicker(c, &pickerState, &accent, colorpicker.ColorPickerOptions{
+colorpicker.ColorPicker(c, &pickerState, &accent, colorpicker.Options{
     Label: "Accent",
     Background: %s,
     ShowContrast: true,
@@ -263,16 +263,16 @@ func (s *State) colorPickerSections() []documentSection {
 							{ID: "paper", Label: colorPickerCopy(c.Locale(), "BackdropPaper")},
 							{ID: "dark", Label: colorPickerCopy(c.Locale(), "BackdropDark")},
 							{ID: "unknown", Label: colorPickerCopy(c.Locale(), "BackdropUnknown")},
-						}, segmented.SegmentedOptions{
+						}, segmented.Options{
 							Label:    colorPickerCopy(c.Locale(), "BackdropLabel"),
 							Size:     button.Small,
 							OnChange: func(string) { c.After(0) },
 						})
 					})
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: colorPickerCopy(c.Locale(), "ReadOnly")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: colorPickerCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: colorPickerCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: colorPickerCopy(c.Locale(), "ReadOnly")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: colorPickerCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: colorPickerCopy(c.Locale(), "Disabled")})
 					})
 				},
 				Feedback: func() {

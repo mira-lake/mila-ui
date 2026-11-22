@@ -14,9 +14,9 @@ func TestStepperBelowDetailsShareTitleAxis(t *testing.T) {
 		{ID: "one", Title: "Login", Caption: "Account", Detail: "Check access", State: status.StatusDone},
 		{ID: "two", Title: "Verify", Caption: "Identity", Detail: "Check owner", State: status.StatusPending},
 	}
-	for _, style := range []stepper.StepperStyle{stepper.StepperNumbers, stepper.StepperDots} {
+	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperDots} {
 		tt := ui.NewTester(func(c *ui.Context) {
-			stepper.Stepper(c, items, stepper.StepperOptions{Style: style, LabelsBelow: true, ReduceMotion: true})
+			stepper.Stepper(c, items, stepper.Options{Style: style, LabelsBelow: true, ReduceMotion: true})
 		}, 500, 300)
 		paint := tt.Image()
 		background := paint.RGBAAt(0, 0)

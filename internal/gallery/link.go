@@ -39,8 +39,8 @@ func newLinkFamily() linkFamily {
 	return f
 }
 func linkCopy(language, key string) string { return galleryText(language, "link"+key) }
-func linkDemoOptions(index int, d *linkDemo) link.LinkOptions {
-	o := link.LinkOptions{Disabled: d.Disabled, Underline: d.Underline}
+func linkDemoOptions(index int, d *linkDemo) link.Options {
+	o := link.Options{Disabled: d.Disabled, Underline: d.Underline}
 	if index == 2 {
 		o.Icon = icons.BookOpen()
 		o.External = d.External
@@ -64,7 +64,7 @@ func renderLink(c *ui.Context, index int, d *linkDemo) {
 func linkCode(index int, d *linkDemo, language string) string {
 	key := linkCodeKey{index: index, language: language, disabled: d.Disabled, underline: d.Underline, external: d.External}
 	return d.code.get(key, func() string {
-		options := fmt.Sprintf("link.LinkOptions{Disabled: %t, Underline: %t", d.Disabled, d.Underline)
+		options := fmt.Sprintf("link.Options{Disabled: %t, Underline: %t", d.Disabled, d.Underline)
 		if index == 2 {
 			options += fmt.Sprintf(", Icon: icons.BookOpen(), External: %t", d.External)
 		}
@@ -90,10 +90,10 @@ func (s *State) linkSections(index int) []documentSection {
 			col.Children(func() { renderLink(c, index, d) })
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: linkCopy(c.Locale(), "Disabled")})
-				checkbox.Checkbox(c, &d.Underline, checkbox.CheckboxOptions{Label: linkCopy(c.Locale(), "Underline")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: linkCopy(c.Locale(), "Disabled")})
+				checkbox.Checkbox(c, &d.Underline, checkbox.Options{Label: linkCopy(c.Locale(), "Underline")})
 				if index == 2 {
-					checkbox.Checkbox(c, &d.External, checkbox.CheckboxOptions{Label: linkCopy(c.Locale(), "External")})
+					checkbox.Checkbox(c, &d.External, checkbox.Options{Label: linkCopy(c.Locale(), "External")})
 				}
 			})
 		}})

@@ -17,7 +17,7 @@ func TestSplitResetBeyondCurrentRoom(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		w, _ := c.Size()
 		ui.Column(c).Width(w).Padding(0, 20).Direction(ui.RightToLeft).Children(func() {
-			split.SplitLayout(c, split.SplitOptions{Width: w - 40, SideWidth: &width, Reset: 760}, func() {
+			split.SplitLayout(c, split.Options{Width: w - 40, SideWidth: &width, Reset: 760}, func() {
 				ui.Text(c, "main")
 			}, func() {
 				paneDirection = c.Direction()

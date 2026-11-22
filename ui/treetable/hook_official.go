@@ -9,4 +9,4 @@ import (
 func configureTreeExpansion(_ *ui.OutlineState[treeTableKey], _ func(treeTableKey, bool), _ bool) {}
 func clearTreeExpansionHook(_ *ui.OutlineState[treeTableKey])                                     {}
 
-func configureTreeClick(_ *TreeTableState, _ TreeTableOptions) bool { return false }
+func configureTreeClick(_ *State, _ Options) bool { return false }

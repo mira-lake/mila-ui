@@ -23,7 +23,7 @@ func (f *tableFamily) columnsDemo(preview, module bool) *tableDemo {
 
 func renderColumnMenu(c *ui.Context, d *tableDemo, catalog []ui.TableColumn) {
 	checked := make(map[string]*bool, len(catalog))
-	items := make([]menu.MenuEntry, 0, len(catalog))
+	items := make([]menu.Entry, 0, len(catalog))
 	for _, col := range catalog {
 		id := col.ID
 		on := !d.Hidden[id]
@@ -37,12 +37,12 @@ func renderColumnMenu(c *ui.Context, d *tableDemo, catalog []ui.TableColumn) {
 		if required {
 			description = tableCopy(c.Locale(), "RequiredColumn")
 		}
-		items = append(items, menu.MenuEntry{ID: id, Label: label, Description: description, Checked: &on, Disabled: required, KeepOpen: true})
+		items = append(items, menu.Entry{ID: id, Label: label, Description: description, Checked: &on, Disabled: required, KeepOpen: true})
 	}
 	c.Key("column-menu")
-	menu.DropdownMenu(c, &d.ColumnsOpen, []menu.MenuGroup{{ID: "fields", Items: items}, {ID: "defaults", Items: []menu.MenuEntry{{ID: "restore-default-columns", Label: tableCopy(c.Locale(), "RestoreColumns"), KeepOpen: true}}}}, menu.MenuOptions{
+	menu.DropdownMenu(c, &d.ColumnsOpen, []menu.MenuGroup{{ID: "fields", Items: items}, {ID: "defaults", Items: []menu.Entry{{ID: "restore-default-columns", Label: tableCopy(c.Locale(), "RestoreColumns"), KeepOpen: true}}}}, menu.Options{
 		Label: tableCopy(c.Locale(), "Columns"), Placement: menu.MenuBelowEnd,
-		Trigger: button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}},
+		Trigger: button.Options{Style: button.Style{Size: button.Small}},
 		OnAction: func(id string) {
 			// Consume the menu's updated bool; do not toggle it again.
 			if id == "restore-default-columns" {
@@ -76,7 +76,7 @@ const columnSettingsUsage = `
 catalog := columns
 columns = columnLayout.Project(&list.Columns, catalog, hidden)
 checked := map[string]*bool{}
-items := []menu.MenuEntry{}
+items := []menu.Entry{}
 for _, col := range catalog {
     on := !hidden[col.ID]
     checked[col.ID] = &on
@@ -84,7 +84,7 @@ for _, col := range catalog {
     label, description := col.Title, ""
     if col.ID == "selection" { label = "Row selection" }
     if required { description = "Required, always visible" }
-    items = append(items, menu.MenuEntry{
+    items = append(items, menu.Entry{
         ID: col.ID, Label: label, Description: description,
         Checked: &on, Disabled: required, KeepOpen: true,
     })
@@ -92,12 +92,12 @@ for _, col := range catalog {
 c.Key("column-menu")
 menu.DropdownMenu(c, &columnsOpen, []menu.MenuGroup{
     {ID: "fields", Items: items},
-    {ID: "defaults", Items: []menu.MenuEntry{{
+    {ID: "defaults", Items: []menu.Entry{{
         ID: "restore-default-columns", Label: "Restore default visible columns", KeepOpen: true,
     }}},
-}, menu.MenuOptions{
+}, menu.Options{
     Label: "Columns", Placement: menu.MenuBelowEnd,
-    Trigger: button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}},
+    Trigger: button.Options{Style: button.Style{Size: button.Small}},
     OnAction: func(id string) {
         if id == "restore-default-columns" {
             hidden = maps.Clone(defaultHidden) // Host defaults; empty means all visible.

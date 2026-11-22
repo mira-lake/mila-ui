@@ -537,7 +537,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 		}
 		ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
-			anchor = button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Disabled: o.Disabled}).
+			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).
 				Role(ui.RolePopUpButton).
 				Expanded(s.Open).
 				Label(groupLabel).
@@ -568,9 +568,9 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			if o.Clearable && !value.IsZero() {
 				clearText := reelModeText(c, o.Layout, "Clear")
 				c.Key("clear")
-				button.Button(c, clearText, button.ButtonOptions{
+				button.Button(c, clearText, button.Options{
 					Icon: icons.X(),
-					Style: button.ButtonStyle{
+					Style: button.Style{
 						Variant:  button.Quiet,
 						IconOnly: true,
 						Disabled: o.Disabled || o.ReadOnly,
@@ -932,7 +932,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 					}
 					allowed := o.Layout == DateReelTime || dayAllowed(target, minDay, maxDay, o.Constraints)
 					active := sameWallMoment(s.draft, target)
-					chip := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{
+					chip := button.StyleButton(c, ui.ButtonBase(c), button.Style{
 						Variant:  button.Neutral,
 						Size:     button.Small,
 						Disabled: o.Disabled || o.ReadOnly || !allowed,
@@ -977,8 +977,8 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 			row.Children(func() {
 				if showReset {
 					c.Key("cancel")
-					cancelBtn := button.Button(c, cancelText, button.ButtonOptions{
-						Style: button.ButtonStyle{
+					cancelBtn := button.Button(c, cancelText, button.Options{
+						Style: button.Style{
 							Variant:  button.Quiet,
 							Size:     button.Small,
 							Disabled: o.Disabled || (!inPopover && o.ReadOnly && o.OnCancel == nil),
@@ -990,8 +990,8 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 					cancelBtn.OnClick(resetDraft)
 				}
 				c.Key("confirm")
-				confirmBtn := button.Button(c, confirmText, button.ButtonOptions{
-					Style: button.ButtonStyle{
+				confirmBtn := button.Button(c, confirmText, button.Options{
+					Style: button.Style{
 						Variant:  button.Primary,
 						Size:     button.Small,
 						Disabled: !canConfirm,

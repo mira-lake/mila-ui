@@ -122,7 +122,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		}
 		ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
-			anchor = button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Disabled: o.Disabled}).Role(ui.RolePopUpButton).Expanded(s.Open).Label(o.Label).MinWidth(220).MaxWidth(330).Justify(ui.Start)
+			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).Role(ui.RolePopUpButton).Expanded(s.Open).Label(o.Label).MinWidth(220).MaxWidth(330).Justify(ui.Start)
 			anchor.Children(func() {
 				ui.Icon(c, icons.Calendar()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 				ui.Text(c, text).SingleLine().Grow(1)
@@ -145,7 +145,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			})
 			if o.Clearable && !value.Start.IsZero() {
 				c.Key("clear")
-				button.Button(c, calendarText(c, "Clear"), button.ButtonOptions{Icon: icons.X(), Style: button.ButtonStyle{Variant: button.Quiet, IconOnly: true, Disabled: o.Disabled || o.ReadOnly}}).Tooltip(calendarText(c, "Clear")).OnClick(func() { s.Open = false; adopt(CalendarValue{}) })
+				button.Button(c, calendarText(c, "Clear"), button.Options{Icon: icons.X(), Style: button.Style{Variant: button.Quiet, IconOnly: true, Disabled: o.Disabled || o.ReadOnly}}).Tooltip(calendarText(c, "Clear")).OnClick(func() { s.Open = false; adopt(CalendarValue{}) })
 			}
 		})
 		if !s.Open {
@@ -170,12 +170,12 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 					ui.Row(c).Wrap().Gap(theme.SpaceMicro).Children(func() {
 						for _, p := range presets {
 							c.Key(p.ID)
-							button.Button(c, p.Label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(p.Range)}}).OnClick(func() { s.draft = CalendarValue{DateRange: p.Range} })
+							button.Button(c, p.Label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(p.Range)}}).OnClick(func() { s.draft = CalendarValue{DateRange: p.Range} })
 						}
 					})
 				}
 				c.Key("calendar")
-				Calendar(c, &s.calendar, CalendarOptions{Label: o.Label, Value: s.draft, Mode: o.Mode, Constraints: o.Constraints, Today: today, WeekStartsOn: o.WeekStartsOn, Months: months, ReadOnly: o.ReadOnly, ShowToday: o.ShowToday,
+				Calendar(c, &s.calendar, Options{Label: o.Label, Value: s.draft, Mode: o.Mode, Constraints: o.Constraints, Today: today, WeekStartsOn: o.WeekStartsOn, Months: months, ReadOnly: o.ReadOnly, ShowToday: o.ShowToday,
 					OnChange: func(v CalendarValue) {
 						s.draft = v
 						if !o.Confirm {
@@ -197,9 +197,9 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 					}
 					button.ActionGroup(c).FillWidth().Justify(ui.End).Children(func() {
 						c.Key("cancel")
-						button.Button(c, calendarText(c, "Cancel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet}}).OnClick(func() { s.Open = false })
+						button.Button(c, calendarText(c, "Cancel"), button.Options{Style: button.Style{Variant: button.Quiet}}).OnClick(func() { s.Open = false })
 						c.Key("apply")
-						button.Button(c, calendarText(c, "Apply"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(s.draft.DateRange)}}).OnClick(func() { adopt(s.draft); s.Open = false })
+						button.Button(c, calendarText(c, "Apply"), button.Options{Style: button.Style{Variant: button.Primary, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(s.draft.DateRange)}}).OnClick(func() { adopt(s.draft); s.Open = false })
 					})
 				})
 			}

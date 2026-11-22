@@ -43,10 +43,10 @@ func (d *timerDemo) elapsed(now time.Time) time.Duration {
 	}
 	return d.Elapsed
 }
-func (d *timerDemo) options(index int, now time.Time, language string) timer.TimerOptions {
+func (d *timerDemo) options(index int, now time.Time, language string) timer.Options {
 	d.ensure()
 	elapsed := d.elapsed(now)
-	o := timer.TimerOptions{Label: timerCopy(language, "Label"), Duration: elapsed, Status: d.Phase, Variant: timer.Outline, Disabled: d.Disabled}
+	o := timer.Options{Label: timerCopy(language, "Label"), Duration: elapsed, Status: d.Phase, Variant: timer.Outline, Disabled: d.Disabled}
 	if index == 5 {
 		o.Countdown = true
 		o.Caption = timerCopy(language, "Remaining")
@@ -61,24 +61,24 @@ func (d *timerDemo) options(index int, now time.Time, language string) timer.Tim
 	}
 	return o
 }
-func timerSamples(index int, language string) []timer.TimerOptions {
-	base := timer.TimerOptions{Duration: 12800 * time.Millisecond, Format: timer.Decimal, Label: timerCopy(language, "Label")}
+func timerSamples(index int, language string) []timer.Options {
+	base := timer.Options{Duration: 12800 * time.Millisecond, Format: timer.Decimal, Label: timerCopy(language, "Label")}
 	switch index {
 	case 1:
 		a, b, c := base, base, base
 		a.Variant, b.Variant, c.Variant = timer.Soft, timer.Outline, timer.Plain
-		return []timer.TimerOptions{a, b, c}
+		return []timer.Options{a, b, c}
 	case 2:
 		a, b, c := base, base, base
 		a.Size, b.Size, c.Size = timer.Small, timer.Medium, timer.Large
-		return []timer.TimerOptions{a, b, c}
+		return []timer.Options{a, b, c}
 	case 3:
 		a, b, c := base, base, base
 		a.Duration, b.Duration, c.Duration = 3723*time.Second, 3723*time.Second, 3723*time.Second
 		a.Format, b.Format, c.Format = timer.Clock, timer.Decimal, timer.Hours
-		return []timer.TimerOptions{a, b, c}
+		return []timer.Options{a, b, c}
 	case 4:
-		out := make([]timer.TimerOptions, len(timerStates))
+		out := make([]timer.Options, len(timerStates))
 		for i, sample := range timerStates {
 			out[i] = base
 			out[i].Status = sample.status
@@ -92,7 +92,7 @@ func timerSamples(index int, language string) []timer.TimerOptions {
 		}
 		return out
 	default:
-		return []timer.TimerOptions{base}
+		return []timer.Options{base}
 	}
 }
 
@@ -168,8 +168,8 @@ func refreshTimer(c *ui.Context, controls ui.Element, active bool, interval time
 		c.After(interval)
 	}
 }
-func timerOptionsSource(o timer.TimerOptions) string {
-	return fmt.Sprintf("timer.TimerOptions{\n    Label: %q, Duration: %d*time.Millisecond,\n    Format: timer.%s, Variant: timer.%s, Size: timer.%s,\n    Status: timer.%s, Caption: %q, Disabled: %t,\n}", o.Label, o.Duration/time.Millisecond,
+func timerOptionsSource(o timer.Options) string {
+	return fmt.Sprintf("timer.Options{\n    Label: %q, Duration: %d*time.Millisecond,\n    Format: timer.%s, Variant: timer.%s, Size: timer.%s,\n    Status: timer.%s, Caption: %q, Disabled: %t,\n}", o.Label, o.Duration/time.Millisecond,
 		[...]string{"Clock", "Decimal", "Hours"}[o.Format], [...]string{"Soft", "Outline", "Plain"}[o.Variant], [...]string{"Medium", "Small", "Large"}[o.Size],
 		[...]string{"Idle", "Running", "Paused", "Ending", "Finished", "Overdue", "Unknown"}[o.Status], o.Caption, o.Disabled)
 }
@@ -201,12 +201,12 @@ func (s *State) timerSections(index int) []documentSection {
 		}
 		s.documentExample(c, documentExampleOptions{ID: timerIDs[index], Label: timerCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderTimer(c, index, d, false, s.Mode == "" || s.Browser.ModuleStageOnly) }, Settings: func() {
 			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: timerCopy(c.Locale(), "Disabled")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: timerCopy(c.Locale(), "Disabled")})
 				if index == 5 {
 					ui.Row(c).Gap(theme.SpaceInline).Children(func() {
 						for _, seconds := range []int{15, 60} {
 							c.Key(seconds)
-							button.Button(c, fmt.Sprintf("%d s", seconds), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Total = time.Duration(seconds) * time.Second; d.Elapsed = 0; d.Phase = timer.Idle })
+							button.Button(c, fmt.Sprintf("%d s", seconds), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Total = time.Duration(seconds) * time.Second; d.Elapsed = 0; d.Phase = timer.Idle })
 						}
 					})
 				}
@@ -254,7 +254,7 @@ func (m *TimerExample) View(c *ui.Context) {
     now := c.Now()
     elapsed := m.Elapsed
     if m.Phase == timer.Running { elapsed += max(0, now.Sub(m.Started)) }
-    o := timer.TimerOptions{Label: %q, Duration: elapsed, Status: m.Phase, Variant: timer.Outline, Disabled: %t}
+    o := timer.Options{Label: %q, Duration: elapsed, Status: m.Phase, Variant: timer.Outline, Disabled: %t}
     %s
     controls := timer.Controls(c, o, timer.ControlOptions{
         OnStart: func() { %sm.Started = now; m.Phase = timer.Running },

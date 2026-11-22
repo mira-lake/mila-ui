@@ -257,8 +257,8 @@ func (s *State) inlineEditSections(i int) []documentSection {
 			inset = 12
 		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Inset: inset, Label: galleryText(c.Locale(), "inlineEditUsage"), Code: inlineEditUsage(d), Preview: func() { renderInlineEdit(c, d, false) }, Settings: func() {
-			textarea.TextArea(c.Key("document"), &d.Text, textarea.TextAreaOptions{Label: galleryText(c.Locale(), "inlineEditSource"), MinLines: 3, MaxLines: 8})
-			button.Button(c.Key("reset"), galleryText(c.Locale(), "inlineEditReset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
+			textarea.TextArea(c.Key("document"), &d.Text, textarea.Options{Label: galleryText(c.Locale(), "inlineEditSource"), MinLines: 3, MaxLines: 8})
+			button.Button(c.Key("reset"), galleryText(c.Locale(), "inlineEditReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 		}, Feedback: func() {
 			ui.Text(c, galleryText(c.Locale(), "inlineEditContract")).FontSize(12).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			if d.Feedback != "" {

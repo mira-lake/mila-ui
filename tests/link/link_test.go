@@ -20,7 +20,7 @@ func TestLinkNativeActivationDisabledAndFocus(t *testing.T) {
 		c.SetTheme(themeui.Theme(true))
 		ui.Column(c).Fill().Padding(20).Children(func() {
 			c.Key("link")
-			link.Link(c, "Project", target, link.LinkOptions{Underline: true, Disabled: disabled, Icon: icons.BookOpen(), External: true})
+			link.Link(c, "Project", target, link.Options{Underline: true, Disabled: disabled, Icon: icons.BookOpen(), External: true})
 			ui.Button(c, "Next")
 		})
 	}, 400, 280)
@@ -96,7 +96,7 @@ func TestLinkInlineWrapAndRouterOriginalTarget(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.RichText(c).Width(float32(width) - 24).Margin(12).FontSize(16).Children(func() {
 				ui.Text(c, "请先 ")
-				link.Link(c, label, "https://example.com/guide", link.LinkOptions{Underline: true})
+				link.Link(c, label, "https://example.com/guide", link.Options{Underline: true})
 				ui.Text(c, " 再继续。")
 			})
 		}, width, 240)
@@ -118,7 +118,7 @@ func TestLinkInlineWrapAndRouterOriginalTarget(t *testing.T) {
 		router.View(c, func(route *ui.Route) {
 			switch route.Path() {
 			case "/":
-				link.Link(c, "Notes", "/notes/42", link.LinkOptions{})
+				link.Link(c, "Notes", "/notes/42", link.Options{})
 			case "/notes/42":
 				ui.Text(c, "Original note")
 			}
@@ -136,7 +136,7 @@ func TestLinkDecoratedGeometryDirectionAndLocale(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Column(c).Fill().Padding(12).Children(func() {
-				link.Link(c, "Long project destination", "https://example.com", link.LinkOptions{Icon: icons.BookOpen(), External: true})
+				link.Link(c, "Long project destination", "https://example.com", link.Options{Icon: icons.BookOpen(), External: true})
 			})
 		}, 390, 200)
 		if rtl {
@@ -161,7 +161,7 @@ func TestLinkDecoratedGeometryDirectionAndLocale(t *testing.T) {
 func TestLinkSpaceScrollsNativeContainer(t *testing.T) {
 	var scroll ui.ScrollState
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().TrackScroll(&scroll).Children(func() { link.Link(c, "Docs", "https://example.com", link.LinkOptions{}); ui.Box(c).Height(1000) })
+		ui.Scroll(c).Fill().TrackScroll(&scroll).Children(func() { link.Link(c, "Docs", "https://example.com", link.Options{}); ui.Box(c).Height(1000) })
 	}, 400, 180)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeySpace)
@@ -186,7 +186,7 @@ func TestLinkForegroundContrastOnSharedSurfaces(t *testing.T) {
 		theme := themeui.Theme(dark)
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme)
-			ui.Column(c).Fill().Padding(20).Background(theme.Surface).Children(func() { link.Link(c, "Project", "https://example.com", link.LinkOptions{Underline: true}) })
+			ui.Column(c).Fill().Padding(20).Background(theme.Surface).Children(func() { link.Link(c, "Project", "https://example.com", link.Options{Underline: true}) })
 		}, 300, 120)
 		a, _ := tt.AccessByRole(ui.RoleLink, "Project")
 		bg := luminance(theme.Surface.R, theme.Surface.G, theme.Surface.B)

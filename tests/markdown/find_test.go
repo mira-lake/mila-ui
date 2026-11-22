@@ -14,7 +14,7 @@ func TestFindDocumentNavigationAndReplacement(t *testing.T) {
 		t.Skip("native find requires enhanced SDK")
 	}
 	source := "# 压缩\n\n压**缩** [压缩](https://example.test/hidden)\n\n" + strings.Repeat("阅读内容。\n\n", 40) + "末尾压缩\n\n```go\n// 压缩\n```\n"
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	tt := ui.NewTester(func(c *ui.Context) {
 		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Find: true, Height: 220})
 	}, 500, 400)
@@ -106,7 +106,7 @@ func TestFindScopesAndLongParagraph(t *testing.T) {
 	if !markdownui.FindAvailable() {
 		t.Skip("enhanced SDK")
 	}
-	var a, b markdownui.MarkdownState
+	var a, b markdownui.State
 	var bodyA, bodyB ui.Handle
 	source := "开头 " + strings.Repeat("阅读文字 ", 500) + "压缩 结束"
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -145,7 +145,7 @@ func TestFindVisibleSyntaxUnicodeAndTables(t *testing.T) {
 	if !markdownui.FindAvailable() {
 		t.Skip("enhanced SDK")
 	}
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	source := "压**缩** [压缩](https://hidden.test/压缩)\n\n| 词 |\n| --- |\n| 压缩 |\n\n软\n换行与甲&amp;乙、🙂组合。\\*可见星号。Ab ab\n\n```text\n压缩\n```\n\n<!-- secret -->\n"
 	tt := ui.NewTester(func(c *ui.Context) {
 		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Find: true, Height: 250})
@@ -167,7 +167,7 @@ func TestFindEscapeAndHiddenLifecycle(t *testing.T) {
 	if !markdownui.FindAvailable() {
 		t.Skip("enhanced SDK")
 	}
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	open, paused := true, false
 	tt := ui.NewTester(func(c *ui.Context) {
 		surface.Dialog(c, &open, surface.DialogOptions{Title: "阅读资料"}, func() {
@@ -210,7 +210,7 @@ func TestFindPreservesContinuousSelection(t *testing.T) {
 	if !markdownui.FindAvailable() {
 		t.Skip("enhanced SDK")
 	}
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	source := "# 阅读标题\n\n正文压缩内容。\n\n```go\nconst keep = true\n```\n"
 	tt := ui.NewTester(func(c *ui.Context) {
 		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Find: true, Height: 250})

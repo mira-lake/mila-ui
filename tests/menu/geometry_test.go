@@ -18,7 +18,7 @@ func TestShortMenuFitsContentAndKeepsGapAfterFlip(t *testing.T) {
 				parent.Justify(ui.End)
 			}
 			parent.Children(func() {
-				m := button.MenuButton(c, &open, "Actions", button.ButtonOptions{})
+				m := button.MenuButton(c, &open, "Actions", button.Options{})
 				m.Popup(func(panel ui.Element) {
 					menu.StyleMenuPanel(c, panel).Label("Short")
 					menu.StyleMenuItem(c, m.Item()).Label("Open").Children(func() { ui.Text(c, "Open") })
@@ -45,8 +45,8 @@ func TestDropdownMenuKeepsExplicitAndRichWidths(t *testing.T) {
 	for _, variant := range []string{"short", "rich", "explicit"} {
 		open := false
 		tt := ui.NewTester(func(c *ui.Context) {
-			groups := []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{{ID: "open", Label: "Open"}}}}
-			o := menu.MenuOptions{Label: "Actions", OnAction: func(string) {}}
+			groups := []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{{ID: "open", Label: "Open"}}}}
+			o := menu.Options{Label: "Actions", OnAction: func(string) {}}
 			if variant == "rich" {
 				groups[0].Items[0].Description = "A longer explanation of this action"
 			} else if variant == "explicit" {
@@ -66,8 +66,8 @@ func TestDropdownMenuNaNDimensionsUseDefaults(t *testing.T) {
 	open := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.MenuEntry{{ID: "copy", Label: "Copy"}}}},
-				menu.MenuOptions{Label: "Actions", Placement: menu.MenuAfter, Width: float32(math.NaN()), MaxHeight: float32(math.NaN()), OnAction: func(string) {}})
+			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "copy", Label: "Copy"}}}},
+				menu.Options{Label: "Actions", Placement: menu.MenuAfter, Width: float32(math.NaN()), MaxHeight: float32(math.NaN()), OnAction: func(string) {}})
 		})
 	}, 640, 340)
 	menuClick(t, tt, "Actions")

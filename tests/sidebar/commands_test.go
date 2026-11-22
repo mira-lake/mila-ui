@@ -16,7 +16,7 @@ func TestSidebarCommandsAndNativeDisclosureMotion(t *testing.T) {
 		{ID: "more", Label: "Show more", OnActivate: func() { activations++ }},
 	}}, {ID: "next", Label: "Next"}}
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{SelectedID: selected, SelectOnFocus: true, TreeGuides: true, HideDisclosure: true, AnimateChanges: true,
+		sidebar.Sidebar(c, nodes, sidebar.Options{SelectedID: selected, SelectOnFocus: true, TreeGuides: true, HideDisclosure: true, AnimateChanges: true,
 			OnSelect: func(id string) { selected = id; calls++ },
 		}).Width(320).Height(360)
 	}, 340, 380)

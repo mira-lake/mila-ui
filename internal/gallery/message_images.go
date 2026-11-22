@@ -44,7 +44,7 @@ type messageImagesDemo struct {
 	IncludeFiles bool
 	Window       string
 	Messages     []*imageMessage
-	ReplyReader  markdown.MarkdownState
+	ReplyReader  markdown.State
 	Viewer       imageviewer.State
 	WasOpen      bool
 	Return       imageviewer.Origin
@@ -175,7 +175,7 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 				AttachmentCount: attachmentCount,
 				Metadata:        messageCopy(c.Locale(), "Meta0"),
 				Actions: func() {
-					button.CopyButton(c, messageCopy(c.Locale(), "Copy"), body, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+					button.CopyButton(c, messageCopy(c.Locale(), "Copy"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 				},
 				Attachments: func() {
 					ui.Column(c).Width(300).MaxWidthPercent(100).MinWidth(0).Gap(12).Children(func() {
@@ -198,7 +198,7 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 			markdown.MarkdownReader(c, &d.ReplyReader, body, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: theme.FontBody})
 			ui.Row(c).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, messageCopy(c.Locale(), "Meta1")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-				button.CopyButton(c, messageCopy(c.Locale(), "CopyReply"), body, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+				button.CopyButton(c, messageCopy(c.Locale(), "CopyReply"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 			})
 		})
 	})
@@ -213,7 +213,7 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 				icon = "arrow-right"
 			}
 			_, next := d.adjacent(step.delta)
-			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: next == nil}).Label(messageCopy(c.Locale(), step.key)).Children(func() { ui.Icon(c, icons.Must(icon)).Size(14, 14) }).OnClick(func() { d.step(step.delta, c.Locale()) })
+			button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: next == nil}).Label(messageCopy(c.Locale(), step.key)).Children(func() { ui.Icon(c, icons.Must(icon)).Size(14, 14) }).OnClick(func() { d.step(step.delta, c.Locale()) })
 		}
 	}})
 }
@@ -253,8 +253,8 @@ func (s *State) messageImagesSections() []documentSection {
 	return []documentSection{{ID: "usage", Title: messageCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
 		s.documentExample(c, documentExampleOptions{ID: messageAttachmentsID, Label: messageCopy(c.Locale(), "Usage"), Code: messageImagesSource(d, c.Locale()), Preview: func() { renderMessageImages(c, d) }, Settings: func() {
 			ui.Text(c, messageCopy(c.Locale(), "ImageCount"))
-			slider.Slider(c, &d.ImageCount, 1, 8, slider.SliderOptions{Label: messageCopy(c.Locale(), "ImageCount"), Step: 1})
-			checkbox.Checkbox(c, &d.IncludeFiles, checkbox.CheckboxOptions{Label: messageCopy(c.Locale(), "IncludeFiles")})
+			slider.Slider(c, &d.ImageCount, 1, 8, slider.Options{Label: messageCopy(c.Locale(), "ImageCount"), Step: 1})
+			checkbox.Checkbox(c, &d.IncludeFiles, checkbox.Options{Label: messageCopy(c.Locale(), "IncludeFiles")})
 		}})
 	}}}
 }
@@ -304,7 +304,7 @@ ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).AlignSelf(ui.Start).Gap(8).Ch
     ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
         ui.Text(c, %q).FontSize(12).TextColor(c.Theme().TextMuted)
         button.CopyButton(c, %q, reply, button.CopyButtonOptions{
-            Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+            Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
         })
     })
 })

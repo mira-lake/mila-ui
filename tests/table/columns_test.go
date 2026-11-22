@@ -39,7 +39,7 @@ func TestColumnLayoutNativeResizeHideMoveRestore(t *testing.T) {
 		table.Table(c, &list, cols, 40, func(row, col int) {
 			firstBuilt = min(firstBuilt, row)
 			ui.Text(c, "value:"+cols[col].ID)
-		}, table.TableOptions{Label: "Records"}).Bind(&tableHandle).Fill()
+		}, table.Options{Label: "Records"}).Bind(&tableHandle).Fill()
 	}, 650, 240)
 	header := func(id string) ui.Rect {
 		t.Helper()
@@ -181,7 +181,7 @@ func TestColumnLayoutNativeDragKeepsHiddenSlotAcrossFixedColumn(t *testing.T) {
 		columns := projection.Project(&list.Columns, catalog, hidden)
 		table.Table(c, &list, columns, 1, func(_, col int) {
 			ui.Text(c, "value:"+columns[col].ID)
-		}, table.TableOptions{Label: "Records"}).Fill()
+		}, table.Options{Label: "Records"}).Fill()
 	}, 520, 200)
 	header := func(title string) ui.Rect {
 		t.Helper()
@@ -244,7 +244,7 @@ func ExampleColumnLayout() {
 			case "score":
 				ui.Text(c, "92")
 			}
-		}, table.TableOptions{Label: "Projects"}).Height(200)
+		}, table.Options{Label: "Projects"}).Height(200)
 	}, 500, 240)
 	_ = tt
 	// Output:

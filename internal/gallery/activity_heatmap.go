@@ -132,7 +132,7 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 						style = button.Primary
 					}
 					c.Key(year)
-					button.Button(c, fmt.Sprint(year), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: style}}).OnClick(func() {
+					button.Button(c, fmt.Sprint(year), button.Options{Style: button.Style{Size: button.Small, Variant: style}}).OnClick(func() {
 						if d.Year != year {
 							d.Year = year
 							d.adopt(index, c.Locale())
@@ -213,18 +213,18 @@ func (s *State) heatmapSections(index int) []documentSection {
 						}
 						label := heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i])
 						c.Key(size)
-						button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: variant}}).OnClick(func() { d.CellSize = size })
+						button.Button(c, label, button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(func() { d.CellSize = size })
 					}
 				}
-				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
 				if index == 3 {
 					for tone, key := range []string{"Blue", "Clay", "Violet"} {
-						button.Button(c, heatmapCopy(c.Locale(), key), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Tone = tone })
+						button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Tone = tone })
 					}
 				}
 				if index == 5 {
 					for status, key := range []string{"Loaded", "Loading", "Error", "Empty"} {
-						button.Button(c, heatmapCopy(c.Locale(), key), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
+						button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 							d.Status = status
 							if status == 0 || status == 3 {
 								zero := status == 3

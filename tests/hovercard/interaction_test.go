@@ -17,7 +17,7 @@ func TestPendingHoverRestartsAfterUnavailable(t *testing.T) {
 			unavailable := false
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.Key("trigger")
-				b := button.Button(c, "reference", button.ButtonOptions{})
+				b := button.Button(c, "reference", button.Options{})
 				content := func() { ui.Text(c, "Preview") }
 				if mode == "nil content" && unavailable {
 					content = nil
@@ -67,7 +67,7 @@ func TestKeyboardPreviewSurvivesCancelledWarmHandoff(t *testing.T) {
 				ui.Row(c).Padding(24).Gap(20).Children(func() {
 					for _, name := range names {
 						c.Key(name)
-						b := button.Button(c, name, button.ButtonOptions{})
+						b := button.Button(c, name, button.Options{})
 						o := hovercard.Options{ID: name, Scope: &scope, ReduceMotion: true}
 						if name == "successor" {
 							o.Disabled = cancel
@@ -110,7 +110,7 @@ func TestWarmWindowCanDisableWarmHandoff(t *testing.T) {
 		ui.Row(c).Padding(24).Gap(20).Children(func() {
 			for _, name := range []string{"first", "second"} {
 				c.Key(name)
-				b := button.Button(c, name, button.ButtonOptions{})
+				b := button.Button(c, name, button.Options{})
 				hovercard.HoverCard(c, b, hovercard.Options{
 					ID: name, Scope: &scope, WarmWindow: -1, ReduceMotion: true,
 				}, func() { ui.Text(c, name+" preview") })
@@ -135,7 +135,7 @@ func TestIndependentScopesCanReusePreviewID(t *testing.T) {
 		ui.Row(c).Padding(24).Gap(220).Children(func() {
 			for i, name := range []string{"first", "second"} {
 				c.Key(name)
-				b := button.Button(c, name, button.ButtonOptions{})
+				b := button.Button(c, name, button.Options{})
 				hovercard.HoverCard(c, b, hovercard.Options{
 					ID: "reference", Scope: &scopes[i], Width: 130, ReduceMotion: true,
 				}, func() { ui.Text(c, name+" preview") })
@@ -163,7 +163,7 @@ func TestClippedKeyboardTriggerDoesNotReopen(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Scroll(c).Fill().TrackScroll(&scroll).Padding(20).Children(func() {
 			c.Key("trigger")
-			b := button.Button(c, "reference", button.ButtonOptions{})
+			b := button.Button(c, "reference", button.Options{})
 			hovercard.HoverCard(c, b, hovercard.Options{
 				Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) { events = append(events, open) },
 			}, func() { ui.Text(c, "Preview") })

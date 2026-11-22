@@ -14,7 +14,7 @@ import (
 // CopyTool builds the reading toolbar's compact action. Each caller supplies
 // its payload and labels. The suffix identifies named tools in compact blocks.
 func CopyTool[T comparable](c *ui.Context, source T, text func() string, idleKey, copiedKey, suffix string) (ui.Element, clipboard.Status) {
-	style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}
+	style := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}
 	b := button.StyleButton(c, ui.ButtonBase(c), style).Size(24, 24).KeepFocus()
 	status := clipboard.Bind(c, b, source, text, 2*time.Second)
 	key, glyph := idleKey, icons.Copy()
@@ -26,7 +26,7 @@ func CopyTool[T comparable](c *ui.Context, source T, text func() string, idleKey
 	}
 	label := i18n.Text(c, key, nil) + suffix
 	b.Label(label).Tooltip(label)
-	button.RenderContent(c, b, label, button.ButtonOptions{Style: style, Icon: glyph})
+	button.RenderContent(c, b, label, button.Options{Style: style, Icon: glyph})
 	return b, status
 }
 

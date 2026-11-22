@@ -16,11 +16,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// DiffViewerOptions configures the frame around a retained native DiffState.
+// Options configures the frame around a retained native DiffState.
 // Old and New titles describe the comparison, not fixed-width split headers.
 // CopyNew exports the current native buffer (normalized LF), not disk bytes or
 // a generated patch. Actions is a current-build slot for host-owned commands.
-type DiffViewerOptions struct {
+type Options struct {
 	Title, OldTitle, NewTitle                 string
 	Height                                    float32
 	Style                                     codeblock.CodeStyle
@@ -98,7 +98,7 @@ func (l *diffViewerLocal) update(s *editor.DiffState, stats bool) {
 // native owner per mounted surface. It does not reset buffers, export a patch,
 // save files or stage Git changes. Set native options/callbacks on s directly.
 // The returned element is the native diff container, not a focusable text field.
-func DiffViewer(c *ui.Context, s *editor.DiffState, o DiffViewerOptions) ui.Element {
+func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	if s.Old == nil {
 		s.Old = editor.NewBuffer("")
 	}
@@ -187,7 +187,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o DiffViewerOptions) ui.Elem
 	return input
 }
 
-func diffViewerHeader(c *ui.Context, o DiffViewerOptions, muted ui.Color) {
+func diffViewerHeader(c *ui.Context, o Options, muted ui.Color) {
 	title := o.Title
 	if title == "" {
 		title = i18n.Text(c, "diffTitle", nil)
@@ -208,7 +208,7 @@ func diffViewerHeader(c *ui.Context, o DiffViewerOptions, muted ui.Color) {
 func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, copyNew bool, muted ui.Color) (find, line ui.Element) {
 	ui.Row(c.Key("tools")).FillWidth().MinWidth(0).MinHeight(32).Padding(3, 8).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
 		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
-			b := buttonpkg.IconButton(c.Key(key), i18n.Text(c, label, nil), glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled).Checked(on)
+			b := buttonpkg.IconButton(c.Key(key), i18n.Text(c, label, nil), glyph, buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled).Checked(on)
 			if on {
 				codechrome.StyleActiveTool(c, b, .1)
 			}
@@ -264,7 +264,7 @@ func diffHunkActions(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
 			key, text, hint string
 			run             func()
 		}{{"revert", "diffRevert", "diffRevertHint", a.Revert}, {"keep", "diffKeep", "diffKeepHint", a.Keep}} {
-			buttonpkg.Button(c.Key(action.key), i18n.Text(c, action.text, nil), buttonpkg.ButtonOptions{Style: buttonpkg.ButtonStyle{Variant: buttonpkg.Neutral, Size: buttonpkg.Small}}).Height(20).Padding(0, 6).FontSize(11).KeepFocus().Tooltip(i18n.Text(c, action.hint, nil)).OnClick(action.run)
+			buttonpkg.Button(c.Key(action.key), i18n.Text(c, action.text, nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Neutral, Size: buttonpkg.Small}}).Height(20).Padding(0, 6).FontSize(11).KeepFocus().Tooltip(i18n.Text(c, action.hint, nil)).OnClick(action.run)
 		}
 	})
 }

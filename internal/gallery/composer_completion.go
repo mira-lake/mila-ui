@@ -438,8 +438,8 @@ func (s *State) composerCompletionSections() []documentSection {
 							for _, tr := range triggers {
 								sym := tr.sym
 								c.Key(tr.key)
-								button.Button(c, composerCompletionCopy(locale, tr.labelKey), button.ButtonOptions{
-									Style: button.ButtonStyle{Size: button.Small},
+								button.Button(c, composerCompletionCopy(locale, tr.labelKey), button.Options{
+									Style: button.Style{Size: button.Small},
 								}).OnClick(func() {
 									d.insertTrigger(c, sym)
 								})
@@ -454,7 +454,7 @@ func (s *State) composerCompletionSections() []documentSection {
 						segmented.Segmented(c, &d.LoadingKey, []segmented.SegmentOption{
 							{ID: "ready", Label: composerCompletionCopy(locale, "LoadingReady")},
 							{ID: "loading", Label: composerCompletionCopy(locale, "LoadingActive")},
-						}, segmented.SegmentedOptions{
+						}, segmented.Options{
 							Label:    composerCompletionCopy(locale, "LoadingLabel"),
 							Size:     button.Small,
 							OnChange: func(string) { c.After(0) },

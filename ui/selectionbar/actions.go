@@ -19,7 +19,7 @@ func actionButton(c *ui.Context, o Options, index int, a Action) {
 		key = "position-" + strconv.Itoa(index)
 	}
 	c.Key("selection-action:" + key)
-	style := button.ButtonStyle{
+	style := button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		Disabled:     a.Disabled || a.OnClick == nil,
@@ -50,7 +50,7 @@ func actionButton(c *ui.Context, o Options, index int, a Action) {
 // callback and never changes the selection itself.
 func clearButton(c *ui.Context, o Options) {
 	c.Key("selection-clear")
-	b := button.IconButton(c, i18n.Text(c, "selectionBarClear", nil), icons.X(), button.ButtonStyle{
+	b := button.IconButton(c, i18n.Text(c, "selectionBarClear", nil), icons.X(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		IconOnly:     true,

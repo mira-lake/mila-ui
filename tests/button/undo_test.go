@@ -23,7 +23,7 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 				builds++
 				c.SetTheme(theme.Theme(false))
 				button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
-					Style: button.ButtonStyle{ReduceMotion: true, IconOnly: iconOnly}, Icon: icons.Archive(),
+					Style: button.Style{ReduceMotion: true, IconOnly: iconOnly}, Icon: icons.Archive(),
 					OnCommit: func(id uint64) { calls++; ticket = id },
 				})
 			}, 400, 100)
@@ -106,7 +106,7 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 }
 
 func TestUndoButtonCancellationAndLifetime(t *testing.T) {
-	for _, mode := range []string{"disabled", "busy", "hidden", "removed", "window-hidden", "duration", "escape", "owner"} {
+	for _, mode := range []string{"disabled", "busy", "hidden", "removed", "window-hidden", "duration", "escape", "owner", "close"} {
 		t.Run(mode, func(t *testing.T) {
 			var original, replacement button.UndoButtonState
 			owner := &original
@@ -118,7 +118,7 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 						if !removed {
 							c.Key("original")
 							button.UndoButton(c, owner, "Archive", button.UndoButtonOptions{
-								Style: button.ButtonStyle{Disabled: disabled, Busy: busy, ReduceMotion: true}, Duration: duration,
+								Style: button.Style{Disabled: disabled, Busy: busy, ReduceMotion: true}, Duration: duration,
 								OnCommit: func(uint64) { calls++ },
 							})
 						}
@@ -146,6 +146,9 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 				tt.Key(0, ui.KeyEscape)
 			case "owner":
 				owner = &replacement
+			case "close":
+				original.Close()
+				original.Close()
 			}
 			tt.Frame()
 			tt.Advance(3 * time.Second)
@@ -174,7 +177,7 @@ func TestUndoButtonNativeInputsAndReceiptRemoval(t *testing.T) {
 					if !removed {
 						c.Key("undo")
 						button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
-							Duration: 2 * time.Second, Style: button.ButtonStyle{IconOnly: true, ReduceMotion: true},
+							Duration: 2 * time.Second, Style: button.Style{IconOnly: true, ReduceMotion: true},
 							OnCommit: func(id uint64) { calls++; ticket = id },
 						})
 					}
@@ -196,6 +199,21 @@ func TestUndoButtonNativeInputsAndReceiptRemoval(t *testing.T) {
 			tt.Advance(2 * time.Second)
 			if calls != 1 {
 				t.Fatal("2-second window paused on blur")
+			}
+			if key == ui.KeySpace {
+				state.Close()
+				state.Close()
+				if state.Complete(ticket, nil) || state.Phase() != button.UndoIdle {
+					t.Fatal("closed state accepted a late receipt")
+				}
+				tt.Frame()
+				if err := tt.Click("Archive"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(2 * time.Second)
+				if calls != 2 || state.Phase() != button.UndoCommitting {
+					t.Fatal("remounted state did not accept a new action")
+				}
 			}
 			removed = true
 			tt.Frame()
@@ -223,7 +241,7 @@ func TestUndoButtonOffscreenAndSynchronousReceipt(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Padding(10).Children(func() {
 			button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
-				Style:    button.ButtonStyle{Size: button.Large, IconOnly: true, ReduceMotion: true},
+				Style:    button.Style{Size: button.Large, IconOnly: true, ReduceMotion: true},
 				OnCommit: func(ticket uint64) { calls++; state.Complete(ticket, nil) },
 			})
 		})
@@ -286,7 +304,7 @@ func TestUndoButtonSynchronousOutcomes(t *testing.T) {
 			calls := 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
-					Style: button.ButtonStyle{IconOnly: true, ReduceMotion: true},
+					Style: button.Style{IconOnly: true, ReduceMotion: true},
 					OnCommit: func(ticket uint64) {
 						calls++
 						if state.Phase() != button.UndoCommitting {

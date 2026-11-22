@@ -11,7 +11,7 @@ import (
 func TestEmbeddedTreeFitsAndKeepsNativeCommands(t *testing.T) {
 	s := outlineTestTree()
 	s.CollapseAll()
-	options := filetree.FileTreeOptions{Label: "Artifacts", HideHeader: true, FitContent: true, Height: 160}
+	options := filetree.Options{Label: "Artifacts", HideHeader: true, FitContent: true, Height: 160}
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, options)
 	}, 360, 400)
@@ -62,12 +62,12 @@ func TestEmbeddedTreeFitsAndKeepsNativeCommands(t *testing.T) {
 }
 
 func TestFittedTreeCapsAndRevealsOffscreenRows(t *testing.T) {
-	s := filetree.FileTreeState{Ref: fileTestRef()}
+	s := filetree.State{Ref: fileTestRef()}
 	for i := range 1000 {
 		s.Nodes = append(s.Nodes, &filetree.FileNode{ID: fmt.Sprint(i), Name: fmt.Sprintf("file-%04d.go", i), Path: fmt.Sprintf("/file-%04d.go", i)})
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{Label: "Artifacts", HideHeader: true, FitContent: true, Height: 144})
+		filetree.FileTree(c, &s, filetree.Options{Label: "Artifacts", HideHeader: true, FitContent: true, Height: 144})
 	}, 360, 400)
 	outline, _ := tt.AccessByRole(ui.RoleTree, "Artifacts")
 	if outline.Bounds.H > 144 || tt.HasText("file-0999.go") {

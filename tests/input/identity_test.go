@@ -18,7 +18,7 @@ func TestInputReturnedEditorRetainsIdentityAcrossDecorations(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(300).Children(func() {
 			c.Key("draft")
-			o := input.InputOptions{Label: "Draft", Reveal: &visible}
+			o := input.Options{Label: "Draft", Reveal: &visible}
 			if decorated {
 				o.Icon, o.EndIcon = icons.Search(), icons.Mail()
 				o.Prefix, o.Suffix = "$", "USD"
@@ -78,7 +78,7 @@ func TestInputControlsSettleWithoutIdleViewRebuilds(t *testing.T) {
 		builds++
 		ui.Column(c).Width(300).Gap(8).Children(func() {
 			c.Key("action")
-			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.InputOptions{Label: "Query"}, Action: "Find", Submit: func(string) {}})
+			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", Submit: func(string) {}})
 			c.Key("code")
 			input.CodeInput(c, code, input.CodeInputOptions{Label: "Code"})
 			c.Key("number")
@@ -102,9 +102,9 @@ func BenchmarkInputWarmFrame(b *testing.B) {
 				ui.Column(c).Width(300).Children(func() {
 					switch kind {
 					case "decorated":
-						input.Input(c, &value, input.InputOptions{Label: "Amount", Prefix: "$", Suffix: "USD", Icon: icons.Search()})
+						input.Input(c, &value, input.Options{Label: "Amount", Prefix: "$", Suffix: "USD", Icon: icons.Search()})
 					case "action":
-						input.ActionInput(c, &value, input.ActionInputOptions{Input: input.InputOptions{Label: "Query"}, Action: "Find", Submit: func(string) {}})
+						input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", Submit: func(string) {}})
 					case "code":
 						input.CodeInput(c, code, input.CodeInputOptions{Label: "Code", Uppercase: true})
 					case "decimal":

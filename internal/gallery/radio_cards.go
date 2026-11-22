@@ -176,10 +176,10 @@ func (s *State) radioCardSections(index int) []documentSection {
 				ui.Column(c).FillWidth().MaxWidth(720).MinWidth(0).Children(func() { s.renderRadioCards(c, index, d, true) })
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: radioCopy(c.Locale(), "Disable")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: radioCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: radioCopy(c.Locale(), "Disable")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: radioCopy(c.Locale(), "Reduced")})
 					if index != 6 {
-						checkbox.Checkbox(c, &d.Reversed, checkbox.CheckboxOptions{Label: radioCopy(c.Locale(), "Reverse")})
+						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: radioCopy(c.Locale(), "Reverse")})
 					}
 				})
 			}})

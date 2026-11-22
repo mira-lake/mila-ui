@@ -19,7 +19,7 @@ func TestStyleMenuPanelPreservesExplicitUpwardAnchor(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(20).Justify(ui.End).AlignItems(ui.Start).Children(func() {
-			m := button.MenuButton(c, &open, "Actions", button.ButtonOptions{})
+			m := button.MenuButton(c, &open, "Actions", button.Options{})
 			m.Popup(func(panel ui.Element) {
 				panel.AttachTo(m.Trigger, ui.AnchorTopStart, ui.AnchorBottomStart)
 				menu.StyleMenuPanel(c, panel).Label("Upward")
@@ -45,7 +45,7 @@ func TestStyleMenuPanelTracksSameAxisPlacementChange(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(20).Justify(ui.Center).AlignItems(ui.Start).Children(func() {
-			m := button.MenuButton(c, &open, "Actions", button.ButtonOptions{})
+			m := button.MenuButton(c, &open, "Actions", button.Options{})
 			m.Popup(func(panel ui.Element) {
 				if above {
 					panel.AttachTo(m.Trigger, ui.AnchorTopStart, ui.AnchorBottomStart)
@@ -90,16 +90,16 @@ func TestStyleMenuPanelTracksSameAxisPlacementChange(t *testing.T) {
 }
 
 func TestDropdownMenuAboveClampsHeightInShortViewport(t *testing.T) {
-	items := make([]menu.MenuEntry, 16)
+	items := make([]menu.Entry, 16)
 	for i := range items {
-		items[i] = menu.MenuEntry{ID: fmt.Sprintf("item-%02d", i), Label: fmt.Sprintf("Command %02d", i)}
+		items[i] = menu.Entry{ID: fmt.Sprintf("item-%02d", i), Label: fmt.Sprintf("Command %02d", i)}
 	}
 	for _, placement := range []menu.MenuPlacement{menu.MenuAboveStart, menu.MenuAboveEnd} {
 		open := false
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
 			ui.Column(c).Fill().Padding(16).Justify(ui.End).AlignItems(ui.End).Children(func() {
-				menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "cmds", Items: items}}, menu.MenuOptions{
+				menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "cmds", Items: items}}, menu.Options{
 					Label:     "Commands",
 					Placement: placement,
 					OnAction:  func(string) {},
@@ -128,7 +128,7 @@ func TestDropdownMenuCentersInRowAndAvoidsEmptySpaceHover(t *testing.T) {
 			c.SetTheme(theme.Theme(false))
 			ui.Row(c).FillWidth().Padding(16).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Button(c, "Tall").Height(48)
-				menu.DropdownMenu(c, &open, menuChoices(), menu.MenuOptions{Label: "Actions", OnAction: func(string) {}})
+				menu.DropdownMenu(c, &open, menuChoices(), menu.Options{Label: "Actions", OnAction: func(string) {}})
 			})
 		}, 480, 240)
 
@@ -146,7 +146,7 @@ func TestDropdownMenuCentersInRowAndAvoidsEmptySpaceHover(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
 			ui.Column(c).Fill().Padding(20).Children(func() {
-				menu.DropdownMenu(c, &open, menuChoices(), menu.MenuOptions{Label: "Actions", Hover: true, OnAction: func(string) {}})
+				menu.DropdownMenu(c, &open, menuChoices(), menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
 			})
 		}, 520, 280)
 
@@ -170,7 +170,7 @@ func TestStyleMenuItemAndFooterUseNeutralSurfaceHover(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Padding(20).Children(func() {
-					m := button.MenuButton(c, &open, "Actions", button.ButtonOptions{})
+					m := button.MenuButton(c, &open, "Actions", button.Options{})
 					m.Popup(func(panel ui.Element) {
 						menu.StyleMenuPanel(c, panel).Label("Neutral")
 						menu.StyleMenuItem(c, m.Item()).Label("Open").Children(func() { ui.Text(c, "Open") })
@@ -198,13 +198,13 @@ func TestDropdownMenuAutoWidensForInlineDescriptionAndBadge(t *testing.T) {
 	selected := true
 	groups := []menu.MenuGroup{{
 		ID: "models",
-		Items: []menu.MenuEntry{
+		Items: []menu.Entry{
 			{
 				ID:                "pro",
 				Label:             "Extended Reasoning Model",
 				Description:       "Deep multi-step planning",
 				InlineDescription: true,
-				Badge:             &badge.BadgeOptions{Text: "NEW", Tone: badge.BadgeAccent},
+				Badge:             &badge.Options{Text: "NEW", Tone: badge.BadgeAccent},
 				Selected:          &selected,
 			},
 			{
@@ -217,7 +217,7 @@ func TestDropdownMenuAutoWidensForInlineDescriptionAndBadge(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			menu.DropdownMenu(c, &open, groups, menu.MenuOptions{
+			menu.DropdownMenu(c, &open, groups, menu.Options{
 				Label:    "Models",
 				OnAction: func(string) {},
 				Footer:   []menu.MenuFooterAction{{ID: "manage", Label: "Manage", Icon: icons.SlidersHorizontal()}},

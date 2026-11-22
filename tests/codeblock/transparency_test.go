@@ -42,13 +42,13 @@ func TestCodeAppearanceUsesCompositedCustomBackground(t *testing.T) {
 func TestCodeBlockTranslucentThemeFindControls(t *testing.T) {
 	for _, parentDark := range []bool{false, true} {
 		t.Run(fmt.Sprint(parentDark), func(t *testing.T) {
-			var state codeblock.CodeBlockState
+			var state codeblock.State
 			parent := theme.Theme(parentDark)
 			custom := codeblock.CodeTheme(theme.Theme(!parentDark))
 			custom.Background = custom.Background.Alpha(.8)
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(parent)
-				codeblock.CodeBlock(c, &state, "let value = 42;", codeblock.CodeBlockOptions{
+				codeblock.CodeBlock(c, &state, "let value = 42;", codeblock.Options{
 					Title: "custom.ts", Controls: true, Language: "typescript", Theme: custom,
 				})
 			}, 480, 300)

@@ -274,12 +274,12 @@ func (s *State) skeletonSections(index int) []documentSection {
 						if d.Style.Animation == skeleton.Animation(animation) {
 							variant = button.Neutral
 						}
-						button.Button(c, skeletonCopy(c.Locale(), fmt.Sprintf("Animation%d", animation)), button.ButtonOptions{Style: button.ButtonStyle{Variant: variant, Size: button.Small}}).OnClick(func() { d.Style.Animation = skeleton.Animation(animation) })
+						button.Button(c, skeletonCopy(c.Locale(), fmt.Sprintf("Animation%d", animation)), button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).OnClick(func() { d.Style.Animation = skeleton.Animation(animation) })
 					}
 				})
-				checkbox.Checkbox(c, &d.Style.ReduceMotion, checkbox.CheckboxOptions{Label: skeletonCopy(c.Locale(), "Reduced")})
+				checkbox.Checkbox(c, &d.Style.ReduceMotion, checkbox.Options{Label: skeletonCopy(c.Locale(), "Reduced")})
 				if index == 7 {
-					checkbox.Checkbox(c, &d.Loaded, checkbox.CheckboxOptions{Label: skeletonCopy(c.Locale(), "Loaded")})
+					checkbox.Checkbox(c, &d.Loaded, checkbox.Options{Label: skeletonCopy(c.Locale(), "Loaded")})
 				}
 			}})
 		}},

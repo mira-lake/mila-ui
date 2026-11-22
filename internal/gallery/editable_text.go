@@ -96,14 +96,14 @@ func (s *State) editableTextSections(index int) []documentSection {
 		s.documentExample(c, documentExampleOptions{ID: editableTextIDs[index], Label: editableCopy(language, fmt.Sprintf("Title%d", index)), Code: editableTextSource(index, language, d),
 			Preview: func() { renderEditableText(c, index, d) }, Settings: func() {
 				ui.Row(c).Wrap().Gap(12).Children(func() {
-					checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: editableCopy(language, "ReadOnly")})
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: editableCopy(language, "Disabled")})
-					checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: editableCopy(language, "Narrow")})
+					checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: editableCopy(language, "ReadOnly")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: editableCopy(language, "Disabled")})
+					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: editableCopy(language, "Narrow")})
 				})
 				ui.Row(c).Wrap().Gap(8).Children(func() {
 					for _, action := range []string{"Replace", "Clear", "External", "Switch"} {
 						c.Key(action)
-						button.Button(c, editableCopy(language, action), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						button.Button(c, editableCopy(language, action), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 							switch action {
 							case "Replace":
 								d.Fields[0].ReplaceDraft(d.Sources[0].ID, editableCopy(language, "Replacement"))

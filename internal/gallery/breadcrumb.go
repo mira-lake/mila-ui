@@ -31,7 +31,7 @@ type breadcrumbDemo struct {
 }
 type breadcrumbFamily struct{ Forms, Previews [5]breadcrumbDemo }
 
-func breadcrumbItems(index int, language string) []breadcrumb.BreadcrumbItem {
+func breadcrumbItems(index int, language string) []breadcrumb.Item {
 	labels := []string{"Home", "Components", "Current"}
 	ids := []string{"home", "components", "current"}
 	targets := []string{linkDemoURL, linkDemoURL + "/tree/main", ""}
@@ -40,9 +40,9 @@ func breadcrumbItems(index int, language string) []breadcrumb.BreadcrumbItem {
 		ids = []string{"home", "workspace", "design", "components", "current"}
 		targets = []string{linkDemoURL, linkDemoURL + "/tree/main/docs", breadcrumbFoundationURL, linkDemoURL + "/tree/main", ""}
 	}
-	items := make([]breadcrumb.BreadcrumbItem, len(labels))
+	items := make([]breadcrumb.Item, len(labels))
 	for i, label := range labels {
-		items[i] = breadcrumb.BreadcrumbItem{ID: ids[i], Label: breadcrumbCopy(language, label), URL: targets[i]}
+		items[i] = breadcrumb.Item{ID: ids[i], Label: breadcrumbCopy(language, label), URL: targets[i]}
 	}
 	if index == 2 {
 		items[0].Icon = icons.House()
@@ -50,7 +50,7 @@ func breadcrumbItems(index int, language string) []breadcrumb.BreadcrumbItem {
 		items[2].Icon = icons.FileText()
 	}
 	if index == 3 {
-		items[1].Children = []breadcrumb.BreadcrumbItem{
+		items[1].Children = []breadcrumb.Item{
 			{ID: "documentation", Label: breadcrumbCopy(language, "Documentation"), URL: linkDemoURL + "/tree/main/docs", Icon: icons.BookOpen()},
 			{ID: "themes", Label: breadcrumbCopy(language, "Themes"), URL: breadcrumbFoundationURL, Icon: icons.Palette()},
 			{ID: "repository", Label: breadcrumbCopy(language, "Repository"), URL: linkDemoURL, Icon: icons.GitBranch()},
@@ -58,8 +58,8 @@ func breadcrumbItems(index int, language string) []breadcrumb.BreadcrumbItem {
 	}
 	return items
 }
-func breadcrumbOptions(index int, d *breadcrumbDemo, language string) breadcrumb.BreadcrumbOptions {
-	o := breadcrumb.BreadcrumbOptions{Label: breadcrumbCopy(language, "Navigation"), Disabled: d.Disabled}
+func breadcrumbOptions(index int, d *breadcrumbDemo, language string) breadcrumb.Options {
+	o := breadcrumb.Options{Label: breadcrumbCopy(language, "Navigation"), Disabled: d.Disabled}
 	if index == 1 {
 		o.Separator = "·"
 	}
@@ -76,7 +76,7 @@ func breadcrumbCode(index int, d *breadcrumbDemo, language string) string {
 	key := breadcrumbCodeKey{index, language, d.Disabled}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("items := []breadcrumb.BreadcrumbItem{\n")
+		b.WriteString("items := []breadcrumb.Item{\n")
 		for _, item := range breadcrumbItems(index, language) {
 			fmt.Fprintf(&b, "    {ID: %q, Label: %q, URL: %q", item.ID, item.Label, item.URL)
 			if index == 2 {
@@ -84,7 +84,7 @@ func breadcrumbCode(index int, d *breadcrumbDemo, language string) string {
 				fmt.Fprintf(&b, ", Icon: icons.%s()", name)
 			}
 			if len(item.Children) > 0 {
-				b.WriteString(", Children: []breadcrumb.BreadcrumbItem{\n")
+				b.WriteString(", Children: []breadcrumb.Item{\n")
 				for i, child := range item.Children {
 					fmt.Fprintf(&b, "        {ID: %q, Label: %q, URL: %q, Icon: icons.%s()},\n", child.ID, child.Label, child.URL, []string{"BookOpen", "Palette", "GitBranch"}[i])
 				}
@@ -93,7 +93,7 @@ func breadcrumbCode(index int, d *breadcrumbDemo, language string) string {
 			b.WriteString("},\n")
 		}
 		o := breadcrumbOptions(index, d, language)
-		fmt.Fprintf(&b, "}\nc.Key(\"path\")\nbreadcrumb.Breadcrumb(c, items, breadcrumb.BreadcrumbOptions{Label: %q, Disabled: %t, Separator: %q, MaxItems: %d})", o.Label, o.Disabled, o.Separator, o.MaxItems)
+		fmt.Fprintf(&b, "}\nc.Key(\"path\")\nbreadcrumb.Breadcrumb(c, items, breadcrumb.Options{Label: %q, Disabled: %t, Separator: %q, MaxItems: %d})", o.Label, o.Disabled, o.Separator, o.MaxItems)
 		return b.String()
 	})
 }
@@ -103,7 +103,7 @@ func (s *State) breadcrumbSections(index int) []documentSection {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: breadcrumbCopy(c.Locale(), "Usage"), Code: breadcrumbCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).MaxWidth(640).MinWidth(0).Children(func() { renderBreadcrumb(c, index, d) })
 		}, Settings: func() {
-			checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: breadcrumbCopy(c.Locale(), "Disabled")})
+			checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: breadcrumbCopy(c.Locale(), "Disabled")})
 		}})
 	}}, {ID: "contract", Title: breadcrumbCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
 		ui.Text(c, breadcrumbCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)

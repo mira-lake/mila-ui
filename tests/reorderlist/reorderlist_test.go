@@ -128,7 +128,7 @@ func TestGripOnlyInitiationClickThresholdNeighborDisplacementAndIdleFrames(t *te
 					Detail: e.detail,
 					Icon:   icons.Sparkles(),
 					Actions: func(c *ui.Context) {
-						button.IconButton(c, "Pin "+e.id, icons.Zap(), button.ButtonStyle{
+						button.IconButton(c, "Pin "+e.id, icons.Zap(), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
 						}).OnClick(func() {
@@ -421,7 +421,7 @@ func TestKeyboardReorderFocusRetentionStatePreservationAndBoundaries(t *testing.
 					Detail:   e.detail,
 					Disabled: e.disabled,
 					Actions: func(c *ui.Context) {
-						input.Input(c, drafts[e.id], input.InputOptions{
+						input.Input(c, drafts[e.id], input.Options{
 							Label: "note " + e.id,
 						}).Width(120)
 					},
@@ -632,7 +632,7 @@ func TestEmptySingleItemBoundedEdgeAutoScrollWrapAndReduceMotion(t *testing.T) {
 						ui.Text(c, "⌘⇧G")
 					},
 					Actions: func(c *ui.Context) {
-						button.IconButton(c, "Remove "+e.id, icons.X(), button.ButtonStyle{
+						button.IconButton(c, "Remove "+e.id, icons.X(), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
 						})

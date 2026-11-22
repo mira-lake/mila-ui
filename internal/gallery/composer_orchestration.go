@@ -272,16 +272,16 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 			segmented.Segmented(c, &d.PlacementKey, []segmented.SegmentOption{
 				{ID: "above", Label: composerOrchCopy(locale, "PlacementAbove")},
 				{ID: "card", Label: composerOrchCopy(locale, "PlacementCard")},
-			}, segmented.SegmentedOptions{
+			}, segmented.Options{
 				Label: composerOrchCopy(locale, "PlacementLabel"),
 				Size:  button.Small,
 			})
 
 			ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
 				c.Key("sim-dispatch")
-				button.Button(c, composerOrchCopy(locale, "BtnDispatch"), button.ButtonOptions{
+				button.Button(c, composerOrchCopy(locale, "BtnDispatch"), button.Options{
 					Icon:  icons.Play(),
-					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() {
 					if blk, ok := d.Composer.PopNextBlock(); ok {
 						d.startTurn()
@@ -303,9 +303,9 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 				})
 
 				c.Key("sim-add-turn")
-				button.Button(c, composerOrchCopy(locale, "BtnAddTurn"), button.ButtonOptions{
+				button.Button(c, composerOrchCopy(locale, "BtnAddTurn"), button.Options{
 					Icon:  icons.Plus(),
-					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() {
 					d.AddSeq++
 					d.Composer.EnqueueBlock(
@@ -322,9 +322,9 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 				})
 
 				c.Key("sim-add-barrier")
-				button.Button(c, composerOrchCopy(locale, "BtnAddBarrier"), button.ButtonOptions{
+				button.Button(c, composerOrchCopy(locale, "BtnAddBarrier"), button.Options{
 					Icon:  icons.Zap(),
-					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() {
 					d.Composer.EnqueueBarrier("/compact")
 					d.LastAction = "add-barrier"
@@ -332,9 +332,9 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 				})
 
 				c.Key("sim-add-att")
-				button.Button(c, composerOrchCopy(locale, "BtnAddAttach"), button.ButtonOptions{
+				button.Button(c, composerOrchCopy(locale, "BtnAddAttach"), button.Options{
 					Icon:  icons.Paperclip(),
-					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() {
 					d.AttachSeq++
 					name := fmt.Sprintf("capture-%d.png", d.AttachSeq)
@@ -350,9 +350,9 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 				})
 
 				c.Key("sim-reset")
-				button.Button(c, composerOrchCopy(locale, "BtnReset"), button.ButtonOptions{
+				button.Button(c, composerOrchCopy(locale, "BtnReset"), button.Options{
 					Icon:  icons.RotateCcw(),
-					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(func() {
 					d.resetDemo(locale)
 				})

@@ -38,7 +38,7 @@ type stepChecklistKey struct {
 	details  bool
 }
 type stepperDemo struct {
-	Model                      stepper.StepperState
+	Model                      stepper.State
 	Disabled, Details, Reduced bool
 	InspectedID                string
 	language                   string
@@ -114,7 +114,7 @@ func (d *stepperDemo) localize(language string) {
 		}
 	}
 }
-func (d *stepperDemo) updateCurrent(state status.StatusState) {
+func (d *stepperDemo) updateCurrent(state status.State) {
 	key := "Updating"
 	if state == status.StatusFailed {
 		key = "Failure"
@@ -159,8 +159,8 @@ func stepperItems(d *stepperDemo) []stepper.StepItem {
 	}
 	return items
 }
-func stepperOptions(index int, d *stepperDemo, language string) stepper.StepperOptions {
-	o := stepper.StepperOptions{Label: stepCopy(language, "FlowLabel"), CurrentID: d.Model.CurrentID, Disabled: d.Disabled, ReduceMotion: d.Reduced}
+func stepperOptions(index int, d *stepperDemo, language string) stepper.Options {
+	o := stepper.Options{Label: stepCopy(language, "FlowLabel"), CurrentID: d.Model.CurrentID, Disabled: d.Disabled, ReduceMotion: d.Reduced}
 	if index == 1 {
 		o.Style = stepper.StepperIcons
 	}
@@ -210,10 +210,10 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 		var b strings.Builder
 		items := d.Model.Items
 		if index == 7 {
-			b.WriteString("// Retain model (stepper.StepperState) and planInitialized (bool) with the original task group/window.\nif !planInitialized {\n")
+			b.WriteString("// Retain model (stepper.State) and planInitialized (bool) with the original task group/window.\nif !planInitialized {\n")
 		} else {
 			items = stepperItems(d)
-			b.WriteString("// Retain model (stepper.StepperState) with the original task group/window; initialize once.\nif len(model.Items) == 0 {\n")
+			b.WriteString("// Retain model (stepper.State) with the original task group/window; initialize once.\nif len(model.Items) == 0 {\n")
 		}
 		b.WriteString("    if err := model.Replace([]stepper.StepItem{\n")
 		for _, item := range items {
@@ -251,7 +251,7 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 			fmt.Fprintf(&b, "checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: %q, Description: %q, Items: items,\n    ShowSummary: true, ReduceMotion: %t, Action: inspectOriginalTask}).Disabled(%t)\n", stepCopy(language, "TodoTitle"), stepCopy(language, "TodoDescription"), d.Reduced, d.Disabled)
 		} else {
 			style := []string{"stepper.StepperNumbers", "stepper.StepperIcons", "stepper.StepperDots"}[stepperOptions(index, d, language).Style]
-			fmt.Fprintf(&b, "stepper.Stepper(c, model.Items, stepper.StepperOptions{Label: %q, CurrentID: model.CurrentID,\n    Style: %s, Vertical: %t, LabelsBelow: %t, Disabled: %t, ReduceMotion: %t", stepCopy(language, "FlowLabel"), style, index == 3, index == 2, d.Disabled, d.Reduced)
+			fmt.Fprintf(&b, "stepper.Stepper(c, model.Items, stepper.Options{Label: %q, CurrentID: model.CurrentID,\n    Style: %s, Vertical: %t, LabelsBelow: %t, Disabled: %t, ReduceMotion: %t", stepCopy(language, "FlowLabel"), style, index == 3, index == 2, d.Disabled, d.Reduced)
 			if index == 5 {
 				b.WriteString(", OnSelect: inspectOriginalStep")
 			}
@@ -298,16 +298,16 @@ func (s *State) stepperSections(index int) []documentSection {
 		}, Settings: func() {
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-					checkbox.Checkbox(c, &d.Details, checkbox.CheckboxOptions{Label: stepCopy(c.Locale(), "Details")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: stepCopy(c.Locale(), "Reduced")})
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: stepCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(c, &d.Details, checkbox.Options{Label: stepCopy(c.Locale(), "Details")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: stepCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: stepCopy(c.Locale(), "Disabled")})
 				})
 				ui.Text(c, stepCopy(c.Locale(), "UpdateLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				ui.Row(c).Wrap().Gap(8).Children(func() {
-					button.Button(c, stepCopy(c.Locale(), "Advance"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(d.advance)
-					button.Button(c, stepCopy(c.Locale(), "Fail"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusFailed) })
-					button.Button(c, stepCopy(c.Locale(), "Retry"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusRunning) })
-					button.Button(c, stepCopy(c.Locale(), "Replace"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
+					button.Button(c, stepCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(d.advance)
+					button.Button(c, stepCopy(c.Locale(), "Fail"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusFailed) })
+					button.Button(c, stepCopy(c.Locale(), "Retry"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusRunning) })
+					button.Button(c, stepCopy(c.Locale(), "Replace"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 						reduced, details, disabled, revision := d.Reduced, d.Details, d.Disabled, d.revision
 						*d = newStepperDemo(index)
 						d.Reduced, d.Details, d.Disabled, d.revision = reduced, details, disabled, revision+1

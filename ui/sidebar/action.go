@@ -12,7 +12,7 @@ import (
 // Shift+Tab returns to the row, preserving the tree's other navigation keys.
 // Set a stable key before calling; attach the host's OnClick to the result.
 func RowAction(c *ui.Context, row ui.Element, label string, icon *ui.SVG) ui.Element {
-	action := button.IconButton(c, label, icon, button.ButtonStyle{Variant: button.Quiet, Size: button.Small})
+	action := button.IconButton(c, label, icon, button.Style{Variant: button.Quiet, Size: button.Small})
 	return StyleRowAction(row, action, false)
 }
 

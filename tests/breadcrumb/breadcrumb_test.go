@@ -14,12 +14,12 @@ func TestBreadcrumbCurrentLinksDisabledAndWrapping(t *testing.T) {
 	for _, width := range []int{180, 390, 1440} {
 		for _, dark := range []bool{false, true} {
 			disabled := false
-			items := []breadcrumb.BreadcrumbItem{{ID: "home", Label: "Home", URL: "https://example.com/home", Icon: icons.House()}, {ID: "long", Label: strings.Repeat("原始层级位置", 8), URL: "https://example.com/long"}, {ID: "current", Label: "Current", URL: "https://example.com/never", Children: []breadcrumb.BreadcrumbItem{{ID: "no", Label: "Never", URL: "https://example.com/no"}}}}
+			items := []breadcrumb.Item{{ID: "home", Label: "Home", URL: "https://example.com/home", Icon: icons.House()}, {ID: "long", Label: strings.Repeat("原始层级位置", 8), URL: "https://example.com/long"}, {ID: "current", Label: "Current", URL: "https://example.com/never", Children: []breadcrumb.Item{{ID: "no", Label: "Never", URL: "https://example.com/no"}}}}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Padding(12).Children(func() {
 					c.Key("path")
-					breadcrumb.Breadcrumb(c, items, breadcrumb.BreadcrumbOptions{Separator: "·", Disabled: disabled})
+					breadcrumb.Breadcrumb(c, items, breadcrumb.Options{Separator: "·", Disabled: disabled})
 					ui.Button(c, "Next")
 				})
 			}, width, 520)
@@ -70,13 +70,13 @@ func TestBreadcrumbDropdownKeyboardReplacementAndRouter(t *testing.T) {
 	router := ui.NewRouter("/")
 	router.Transition = ui.TransitionNone
 	target := "/docs/original"
-	items := func() []breadcrumb.BreadcrumbItem {
-		return []breadcrumb.BreadcrumbItem{{ID: "home", Label: "Home", URL: "/"}, {ID: "section", Label: "Components", Children: []breadcrumb.BreadcrumbItem{{ID: "disabled", Label: "Unavailable", URL: "/never", Disabled: true}, {ID: "docs", Label: "Documentation", URL: target}}}, {ID: "current", Label: "Current"}}
+	items := func() []breadcrumb.Item {
+		return []breadcrumb.Item{{ID: "home", Label: "Home", URL: "/"}, {ID: "section", Label: "Components", Children: []breadcrumb.Item{{ID: "disabled", Label: "Unavailable", URL: "/never", Disabled: true}, {ID: "docs", Label: "Documentation", URL: target}}}, {ID: "current", Label: "Current"}}
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		router.View(c, func(r *ui.Route) {
 			if r.Path() == "/" {
-				breadcrumb.Breadcrumb(c, items(), breadcrumb.BreadcrumbOptions{})
+				breadcrumb.Breadcrumb(c, items(), breadcrumb.Options{})
 			} else {
 				ui.Text(c, r.Path())
 			}
@@ -107,13 +107,13 @@ func TestBreadcrumbDropdownKeyboardReplacementAndRouter(t *testing.T) {
 
 func TestBreadcrumbFoldKeepsAncestorsAndNativeDismissal(t *testing.T) {
 	for _, width := range []int{390, 1440} {
-		items := []breadcrumb.BreadcrumbItem{{ID: "home", Label: "Home", URL: "https://example.com/home"}, {ID: "folded", Label: "Workspace", URL: "https://example.com/workspace"}, {ID: "design", Label: "Design", URL: "https://example.com/design", Disabled: true}, {ID: "components", Label: "Components", URL: "https://example.com/components"}, {ID: "current", Label: "Current"}}
+		items := []breadcrumb.Item{{ID: "home", Label: "Home", URL: "https://example.com/home"}, {ID: "folded", Label: "Workspace", URL: "https://example.com/workspace"}, {ID: "design", Label: "Design", URL: "https://example.com/design", Disabled: true}, {ID: "components", Label: "Components", URL: "https://example.com/components"}, {ID: "current", Label: "Current"}}
 		disabled := false
 		builds := 0
 		tt := ui.NewTester(func(c *ui.Context) {
 			builds++
 			ui.Column(c).Fill().Padding(12).Children(func() {
-				breadcrumb.Breadcrumb(c, items, breadcrumb.BreadcrumbOptions{MaxItems: 3, Disabled: disabled})
+				breadcrumb.Breadcrumb(c, items, breadcrumb.Options{MaxItems: 3, Disabled: disabled})
 				ui.Button(c, "Outside").Margin(220, 0, 0, 0)
 			})
 		}, width, 400)
@@ -169,11 +169,11 @@ func TestBreadcrumbExclusiveMenusAndLiveDestinationData(t *testing.T) {
 	target := "https://example.com/original"
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(12).Children(func() {
-			breadcrumb.Breadcrumb(c, []breadcrumb.BreadcrumbItem{
-				{ID: "first", Label: "First", Children: []breadcrumb.BreadcrumbItem{{ID: "one", Label: "First destination", URL: "https://example.com/one"}}},
-				{ID: "second", Label: "Second", Children: []breadcrumb.BreadcrumbItem{{ID: "nested", Label: "Nested", Children: []breadcrumb.BreadcrumbItem{{ID: "two", Label: "Second destination", URL: target, Disabled: disabled}}}}},
+			breadcrumb.Breadcrumb(c, []breadcrumb.Item{
+				{ID: "first", Label: "First", Children: []breadcrumb.Item{{ID: "one", Label: "First destination", URL: "https://example.com/one"}}},
+				{ID: "second", Label: "Second", Children: []breadcrumb.Item{{ID: "nested", Label: "Nested", Children: []breadcrumb.Item{{ID: "two", Label: "Second destination", URL: target, Disabled: disabled}}}}},
 				{ID: "current", Label: "Current"},
-			}, breadcrumb.BreadcrumbOptions{})
+			}, breadcrumb.Options{})
 		})
 	}, 390, 360)
 	if err := tt.Click("First"); err != nil {
@@ -222,7 +222,7 @@ func TestBreadcrumbLongMenuTriggerStaysWithinHost(t *testing.T) {
 	label := strings.Repeat("A long original ancestor ", 6)
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(12).Children(func() {
-			breadcrumb.Breadcrumb(c, []breadcrumb.BreadcrumbItem{{ID: "menu", Label: label, Children: []breadcrumb.BreadcrumbItem{{ID: "docs", Label: "Docs", URL: "https://example.com/docs"}}}, {ID: "current", Label: "Current"}}, breadcrumb.BreadcrumbOptions{})
+			breadcrumb.Breadcrumb(c, []breadcrumb.Item{{ID: "menu", Label: label, Children: []breadcrumb.Item{{ID: "docs", Label: "Docs", URL: "https://example.com/docs"}}}, {ID: "current", Label: "Current"}}, breadcrumb.Options{})
 		})
 	}, 180, 400)
 	a, ok := tt.AccessByRole(ui.RoleMenuButton, label)

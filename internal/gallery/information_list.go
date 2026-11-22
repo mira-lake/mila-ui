@@ -84,7 +84,7 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 				if d.Pinned == id {
 					label = listCopy(language, "Unpin")
 				}
-				action := button.IconButton(c, label+" · "+title, icons.Pin(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small})
+				action := button.IconButton(c, label+" · "+title, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small})
 				palette := theme.PaletteFor(c.Theme())
 				ink := palette.Muted.Alpha(.55)
 				if d.Pinned == id {
@@ -158,13 +158,13 @@ func (s *State) listSections(index int) []documentSection {
 		example := documentExampleOptions{ID: listIDs[index], Label: listCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: listSource(index, c.Locale(), d), Preview: func() { renderInformationList(c, index, d, false) }, Settings: func() {
 			ui.Column(c).Gap(8).Children(func() {
 				ui.Row(c).Wrap().Gap(12).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: listCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(c, &d.Wide, checkbox.CheckboxOptions{Label: listCopy(c.Locale(), "Wide")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: listCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(c, &d.Wide, checkbox.Options{Label: listCopy(c.Locale(), "Wide")})
 				})
 				button.ActionGroup(c).Children(func() {
 					for _, key := range []string{"Reverse", "Rename", "Remove", "Clear", "Reset"} {
 						c.Key(key)
-						button.Button(c, listCopy(c.Locale(), key), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						button.Button(c, listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 							switch key {
 							case "Reverse":
 								slices.Reverse(d.Order)
@@ -182,7 +182,7 @@ func (s *State) listSections(index int) []documentSection {
 						})
 					}
 					if index == 2 {
-						button.Button(c, listCopy(c.Locale(), "Locate"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
+						button.Button(c, listCopy(c.Locale(), "Locate"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 							if len(d.Order) > 0 {
 								d.Expanded = true
 								d.State.Reveal(fmt.Sprintf("item-%d", d.Order[len(d.Order)-1]))
@@ -235,7 +235,7 @@ func listSource(index int, language string, d *listDemo) string {
 	}
 	b.WriteString("    }\n")
 	if index == 1 || index == 3 {
-		fmt.Fprintf(&b, "    // Also import ui/theme.\n    for i := range items {\n        id, title := items[i].ID, items[i].Title\n        items[i].Actions = func(c *ui.Context) {\n            label := %q\n            if m.Pinned == id { label = %q }\n            action := button.IconButton(c, label+\" · \"+title, icons.Pin(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small})\n            palette := theme.PaletteFor(c.Theme())\n            ink := palette.Muted.Alpha(.55)\n            if m.Pinned == id { ink = palette.Brand } else if action.Hovered() || action.FocusVisible() { ink = c.Theme().Text }\n            togglePin := func() { if m.Pinned == id { m.Pinned = \"\" } else { m.Pinned = id } }\n            action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)\n        }\n    }\n", listCopy(language, "Action"), listCopy(language, "Unpin"))
+		fmt.Fprintf(&b, "    // Also import ui/theme.\n    for i := range items {\n        id, title := items[i].ID, items[i].Title\n        items[i].Actions = func(c *ui.Context) {\n            label := %q\n            if m.Pinned == id { label = %q }\n            action := button.IconButton(c, label+\" · \"+title, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small})\n            palette := theme.PaletteFor(c.Theme())\n            ink := palette.Muted.Alpha(.55)\n            if m.Pinned == id { ink = palette.Brand } else if action.Hovered() || action.FocusVisible() { ink = c.Theme().Text }\n            togglePin := func() { if m.Pinned == id { m.Pinned = \"\" } else { m.Pinned = id } }\n            action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)\n        }\n    }\n", listCopy(language, "Action"), listCopy(language, "Unpin"))
 	}
 	if index == 1 {
 		b.WriteString("    // Also import ui/theme for shared caption tokens.\n")

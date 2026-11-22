@@ -77,7 +77,7 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 		button.ActionGroup(c).Shrink(0).Children(func() {
 			if !o.More {
 				c.Key("previous")
-				button.StyleButton(c, ui.Button(c, i18n.Text(c, "paginationPrevious", nil)), button.ButtonStyle{}).
+				button.StyleButton(c, ui.Button(c, i18n.Text(c, "paginationPrevious", nil)), button.Style{}).
 					Disabled(o.Busy || o.Page <= 1 || o.Previous == nil).OnClick(o.Previous)
 			}
 			nextKey := "paginationNext"
@@ -85,7 +85,7 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 				nextKey = "paginationLoadMore"
 			}
 			c.Key("next")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, nextKey, nil)), button.ButtonStyle{}).
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, nextKey, nil)), button.Style{}).
 				Disabled(o.Busy || !o.HasMore || o.Next == nil).OnClick(o.Next)
 		})
 	})

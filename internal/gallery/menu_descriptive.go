@@ -25,16 +25,16 @@ func descriptiveMenuCopy(language, key string) string {
 
 func descriptiveMenuGroups(language string) []menu.MenuGroup {
 	copy := func(key string) string { return descriptiveMenuCopy(language, key) }
-	entry := func(id, name string, icon *ui.SVG, description string) menu.MenuEntry {
-		return menu.MenuEntry{ID: id, Label: copy(name), Icon: icon, Description: copy(description), InlineDescription: true}
+	entry := func(id, name string, icon *ui.SVG, description string) menu.Entry {
+		return menu.Entry{ID: id, Label: copy(name), Icon: icon, Description: copy(description), InlineDescription: true}
 	}
 	return []menu.MenuGroup{
-		{ID: "add", Label: copy("Add"), Items: []menu.MenuEntry{
+		{ID: "add", Label: copy("Add"), Items: []menu.Entry{
 			{ID: "attachments", Label: copy("Attachments"), Icon: icons.Paperclip()},
 			entry("goal", "Goal", icons.Target(), "GoalDetail"),
 			entry("plan", "Plan", icons.ListChecks(), "PlanDetail"),
 		}},
-		{ID: "create", Label: copy("Tools"), Items: []menu.MenuEntry{
+		{ID: "create", Label: copy("Tools"), Items: []menu.Entry{
 			entry("document", "Document", icons.FileText(), "DocumentDetail"),
 			entry("spreadsheet", "Spreadsheet", icons.Table2(), "SpreadsheetDetail"),
 			entry("slides", "Slides", icons.Presentation(), "SlidesDetail"),
@@ -45,7 +45,7 @@ func descriptiveMenuGroups(language string) []menu.MenuGroup {
 
 func renderDescriptiveMenu(c *ui.Context, d *descriptiveMenuDemo) {
 	c.Key(descriptiveMenuID)
-	menu.DropdownMenu(c, &d.Open, descriptiveMenuGroups(c.Locale()), menu.MenuOptions{
+	menu.DropdownMenu(c, &d.Open, descriptiveMenuGroups(c.Locale()), menu.Options{
 		Label: descriptiveMenuCopy(c.Locale(), "Add"), Width: 360, MaxHeight: 420,
 		OnAction: func(id string) { d.Last = id },
 	})
@@ -55,7 +55,7 @@ func descriptiveMenuCode(language string) string {
 	var b strings.Builder
 	b.WriteString("// Retain model.Open per window.\nc.Key(\"add-actions\")\ngroups := ")
 	menuGroupsCode(&b, descriptiveMenuGroups(language))
-	fmt.Fprintf(&b, "\nmenu.DropdownMenu(c, &model.Open, groups, menu.MenuOptions{\n    Label: %q, Width: 360, MaxHeight: 420, OnAction: requestedAction,\n})", descriptiveMenuCopy(language, "Add"))
+	fmt.Fprintf(&b, "\nmenu.DropdownMenu(c, &model.Open, groups, menu.Options{\n    Label: %q, Width: 360, MaxHeight: 420, OnAction: requestedAction,\n})", descriptiveMenuCopy(language, "Add"))
 	return b.String()
 }
 

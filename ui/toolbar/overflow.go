@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func badgeSeverityRank(bo badge.BadgeOptions) int {
+func badgeSeverityRank(bo badge.Options) int {
 	if !badge.BadgeVisible(bo) {
 		return 0
 	}
@@ -44,19 +44,19 @@ func badgeSeverityRank(bo badge.BadgeOptions) int {
 	}
 }
 
-func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.BadgeOptions, bool) {
+func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.Options, bool) {
 	if o.MoreBadge != nil && badge.BadgeVisible(*o.MoreBadge) {
 		bo := *o.MoreBadge
 		bo.Size = badge.BadgeSmall
 		return bo, true
 	}
 	if o.OverflowSummary == OverflowSummaryNone {
-		return badge.BadgeOptions{}, false
+		return badge.Options{}, false
 	}
 
 	bestRank := 0
-	var chosen badge.BadgeOptions
-	consider := func(cand *badge.BadgeOptions) {
+	var chosen badge.Options
+	consider := func(cand *badge.Options) {
 		if cand == nil {
 			return
 		}
@@ -76,9 +76,9 @@ func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.BadgeOptio
 		}
 	}
 	if bestRank == 0 {
-		return badge.BadgeOptions{}, false
+		return badge.Options{}, false
 	}
-	return badge.BadgeOptions{
+	return badge.Options{
 		Dot:      true,
 		Tone:     chosen.Tone,
 		Presence: chosen.Presence,
@@ -101,7 +101,7 @@ func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, width 
 	parts := ui.MenuBase(c, open)
 	trig := parts.Trigger
 	iconSz := min(o.Size.IconSize(), width)
-	button.StyleButton(c, trig, button.ButtonStyle{
+	button.StyleButton(c, trig, button.Style{
 		Variant:      button.Quiet,
 		Size:         o.Size,
 		IconOnly:     true,

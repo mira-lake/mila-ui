@@ -74,7 +74,7 @@ const sendButtonTransition = 150 * time.Millisecond
 // While Submitting, normal motion paints an arc and glow without rebuilding
 // the view. ReduceMotion and the system preference keep the crossfade but
 // remove the arrow lift, glyph scaling and blur, and show a static loader glyph
-// instead of the arc. Press feedback follows ButtonStyle.
+// instead of the arc. Press feedback follows Style.
 func SendButton(c *ui.Context, o SendButtonOptions) ui.Element {
 	switch o.Status {
 	case SendIdle, SendSubmitting, SendStreaming:
@@ -101,7 +101,7 @@ func SendButton(c *ui.Context, o SendButtonOptions) ui.Element {
 	}
 
 	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
-	style := ButtonStyle{
+	style := Style{
 		Variant:      Primary,
 		Size:         o.Size,
 		IconOnly:     true,

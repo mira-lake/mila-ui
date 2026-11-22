@@ -46,7 +46,7 @@ func buildMetadataCode(index int, d *metadataDemo, language string) string {
 	t := func(key string) string { return metadataText(language, key) }
 	labelWidth := metadataLabelWidth(language)
 	if index >= 2 {
-		return fmt.Sprintf(`descriptions.Descriptions(c, descriptions.DescriptionsOptions{
+		return fmt.Sprintf(`descriptions.Descriptions(c, descriptions.Options{
     Label: %q, Compact: true, LabelWidth: %g,
     Items: []descriptions.DescriptionItem{
         {ID: "channel", Label: %q, Icon: icons.GitBranch(), SingleLine: true, Content: func() {
@@ -57,7 +57,7 @@ func buildMetadataCode(index int, d *metadataDemo, language string) string {
 	}
 	name, note := metadataContent(d, language)
 	if index == 0 {
-		return fmt.Sprintf(`descriptions.Descriptions(c, descriptions.DescriptionsOptions{
+		return fmt.Sprintf(`descriptions.Descriptions(c, descriptions.Options{
     Label: %q, Compact: true, LabelWidth: %g,
     Items: []descriptions.DescriptionItem{
         {ID: "object", Label: %q, Icon: icons.Box(), Value: %q, SingleLine: true},
@@ -72,22 +72,22 @@ func buildMetadataCode(index int, d *metadataDemo, language string) string {
 	}
 	return fmt.Sprintf(`// Retain model.Selected; host.ChannelChanged handles selection intent.
 path := %q
-descriptions.Descriptions(c, descriptions.DescriptionsOptions{
+descriptions.Descriptions(c, descriptions.Options{
     Label: %q, Compact: true, LabelWidth: %g,
     Items: []descriptions.DescriptionItem{
         {ID: "object", Label: %q, Icon: icons.Box(), SingleLine: true, Content: func() {
-            link.Link(c, "Northstar Archive", "https://example.com/collections/northstar", link.LinkOptions{}).SingleLine().FontSize(13)
+            link.Link(c, "Northstar Archive", "https://example.com/collections/northstar", link.Options{}).SingleLine().FontSize(13)
         }},
         {ID: "availability", Label: %q, Icon: icons.Shield(), SingleLine: true, Content: func() {
             ui.Row(c).Children(func() {
-                tag.Tag(c, %q, tag.TagOptions{Tone: tag.TagSuccess}).Role(ui.RoleStatus).Label(%q)
+                tag.Tag(c, %q, tag.Options{Tone: tag.TagSuccess}).Role(ui.RoleStatus).Label(%q)
             })
         }},
         {ID: "path", Label: %q, Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
             ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
                 descriptions.PathValue(c, path, descriptions.PathValueOptions{Compact: true}).Grow(1)
                 c.Key("copy-path")
-                copy := button.CopyButton(c, %q, path, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Size(24, 24).Shrink(0)
+                copy := button.CopyButton(c, %q, path, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Size(24, 24).Shrink(0)
                 if !copy.Hovered() && !copy.Focused() {
                     copy.TextColor(c.Theme().TextMuted)
                 }

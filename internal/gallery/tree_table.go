@@ -33,7 +33,7 @@ type treeTableCodeKey struct {
 	Empty   bool
 }
 type treeTableDemo struct {
-	Model                          *treetable.TreeTableState
+	Model                          *treetable.State
 	Records                        map[string]treeResource
 	Reduced, FailFirst, FailedOnce bool
 	Empty                          bool
@@ -181,11 +181,11 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 			ui.Box(c).Grow(1)
 			if !compact {
 				c.Key("reset-sort")
-				button.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ResetSort")), button.ButtonStyle{Size: button.Small}).Disabled(d.Model.Sort.Column == "").OnClick(func() { d.Model.Sort = ui.SortOrder{} })
+				button.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ResetSort")), button.Style{Size: button.Small}).Disabled(d.Model.Sort.Column == "").OnClick(func() { d.Model.Sort = ui.SortOrder{} })
 				c.Key("expand-loaded")
-				button.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ExpandLoaded")), button.ButtonStyle{Size: button.Small}).OnClick(d.Model.ExpandLoaded)
+				button.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ExpandLoaded")), button.Style{Size: button.Small}).OnClick(d.Model.ExpandLoaded)
 				c.Key("collapse-all")
-				button.StyleButton(c, ui.Button(c, treeTableCopy(locale, "CollapseAll")), button.ButtonStyle{Size: button.Small}).OnClick(d.Model.CollapseAll)
+				button.StyleButton(c, ui.Button(c, treeTableCopy(locale, "CollapseAll")), button.Style{Size: button.Small}).OnClick(d.Model.CollapseAll)
 			}
 		})
 		columns := []ui.TableColumn{
@@ -198,7 +198,7 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 		if compact {
 			height = 220
 		}
-		options := treetable.TreeTableOptions{Label: treeTableCopy(locale, "Caption"), Selectable: index > 0, ReduceMotion: d.Reduced, Compare: d.compare, OnSelectionChange: d.summarize}
+		options := treetable.Options{Label: treeTableCopy(locale, "Caption"), Selectable: index > 0, ReduceMotion: d.Reduced, Compare: d.compare, OnSelectionChange: d.summarize}
 		if index == 2 {
 			options.OnLoad = func(req treetable.TreeTableRequest) { d.Pending = req; d.Due = time.Time{} }
 		}
@@ -233,7 +233,7 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 			all := d.Model.AllCheckState()
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 				c.Key("all")
-				checkbox.CheckboxState(c, &all, checkbox.CheckboxOptions{Label: treeTableCopy(locale, "SelectAll"), Disabled: !d.Model.HasSelectableRows()}).OnClick(func() { d.Model.SetAllChecked(all == ui.CheckOn); d.summarize() })
+				checkbox.CheckboxState(c, &all, checkbox.Options{Label: treeTableCopy(locale, "SelectAll"), Disabled: !d.Model.HasSelectableRows()}).OnClick(func() { d.Model.SetAllChecked(all == ui.CheckOn); d.summarize() })
 				ui.Text(c, treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.SelectedMonthly)})).FontFeatures("tnum").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 				if d.Model.PendingBranchCount() > 0 {
 					ui.Text(c, treeTableCopy(locale, "PendingSelection")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -275,7 +275,7 @@ columns := []ui.TableColumn{
     {ID: "resources", Title: "Resources", Width: 110, Align: ui.End, Sortable: true},
     {ID: "monthly", Title: "Monthly", Width: 130, Align: ui.End, Sortable: true},
 }
-treetable.TreeTable(c, model, columns, renderResourceCell, treetable.TreeTableOptions{
+treetable.TreeTable(c, model, columns, renderResourceCell, treetable.Options{
     Label: "Resources", ReduceMotion: %t,%s%s
     Compare: compareResourceValues, // column ID, left row ID, right row ID; ascending
 }).Height(480)
@@ -293,10 +293,10 @@ func (s *State) treeTableSections(index int) []documentSection {
 			s.documentExample(c, documentExampleOptions{
 				ID: "usage", Label: treeTableCopy(c.Locale(), "Usage"), Code: treeTableCode(index, d), Preview: func() { renderTreeTable(c, index, d, false) }, Settings: func() {
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: treeTableCopy(c.Locale(), "ReduceMotion")})
-						checkbox.Checkbox(c, &d.Empty, checkbox.CheckboxOptions{Label: treeTableCopy(c.Locale(), "Empty")}).OnClick(func() { d.setEmpty(index) })
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: treeTableCopy(c.Locale(), "ReduceMotion")})
+						checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: treeTableCopy(c.Locale(), "Empty")}).OnClick(func() { d.setEmpty(index) })
 						if index == 2 {
-							checkbox.Checkbox(c, &d.FailFirst, checkbox.CheckboxOptions{Label: treeTableCopy(c.Locale(), "FailFirst")})
+							checkbox.Checkbox(c, &d.FailFirst, checkbox.Options{Label: treeTableCopy(c.Locale(), "FailFirst")})
 						}
 					})
 				},

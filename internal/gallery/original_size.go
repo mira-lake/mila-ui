@@ -11,9 +11,9 @@ import (
 
 func (s *State) originalSizeAction(c *ui.Context, key string) {
 	c.Key(key)
-	trigger := button.Button(c, galleryText(c.Locale(), "composerOriginalSizeOpen"), button.ButtonOptions{
+	trigger := button.Button(c, galleryText(c.Locale(), "composerOriginalSizeOpen"), button.Options{
 		Icon:  icons.Maximize(),
-		Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+		Style: button.Style{Variant: button.Neutral, Size: button.Small},
 	}).AlignSelf(ui.Start).OnClick(func() {
 		s.Browser.OriginalSizeOpen = true
 	})
@@ -33,9 +33,9 @@ func (s *State) originalSizeHeader(c *ui.Context, key string, w, h float32) {
 		Gap(theme.SpaceControl).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 		c.Key(key)
-		button.Button(c, galleryText(c.Locale(), "composerOriginalSizeBack"), button.ButtonOptions{
+		button.Button(c, galleryText(c.Locale(), "composerOriginalSizeBack"), button.Options{
 			Icon:  icons.ArrowLeft(),
-			Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+			Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).AutoFocus().OnClick(s.closeOriginalSize)
 		ui.Spacer(c)
 		ui.Text(c, fmt.Sprintf("%.0f × %.0f DIP", w, h)).FontSize(theme.FontCaption).

@@ -13,10 +13,10 @@ func TestFileTreeDockedDraftIsNotAFileRow(t *testing.T) {
 	s := outlineTestTree()
 	var activated []string
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+		filetree.FileTree(c, &s, filetree.Options{
 			Multiple: true,
 			Action:   func(filetree.FileTreeActionRequest) {},
-			Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item.ID) },
+			Activate: func(item filetree.Item, _ bool) { activated = append(activated, item.ID) },
 		})
 	}, 500, 400)
 	target := s.Item(s.Nodes[0].Children[0])
@@ -40,8 +40,8 @@ func TestFileTreeUnknownSelectedClearsOldCursor(t *testing.T) {
 	s := outlineTestTree()
 	var activated []string
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
-			Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item.ID) },
+		filetree.FileTree(c, &s, filetree.Options{
+			Activate: func(item filetree.Item, _ bool) { activated = append(activated, item.ID) },
 		})
 	}, 500, 400)
 	if err := tt.Click("one.go"); err != nil {
@@ -62,7 +62,7 @@ func TestFileTreeFinishingDraftReturnsOutlineFocus(t *testing.T) {
 			s := outlineTestTree()
 			var request filetree.FileTreeActionRequest
 			tt := ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.FileTreeOptions{
+				filetree.FileTree(c, &s, filetree.Options{
 					Label: "Files", Action: func(q filetree.FileTreeActionRequest) { request = q },
 				})
 				ui.Button(c, "Outside")
@@ -99,7 +99,7 @@ func TestFileTreeMenusCloseWhenHidden(t *testing.T) {
 		t.Run(entry, func(t *testing.T) {
 			s := outlineTestTree()
 			tt := ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.FileTreeOptions{HideHeader: entry == "embedded"})
+				filetree.FileTree(c, &s, filetree.Options{HideHeader: entry == "embedded"})
 			}, 500, 400)
 			if err := tt.Click("one.go"); err != nil {
 				t.Fatal(err)
@@ -135,7 +135,7 @@ func TestFileTreeKeyboardMenuClosesOnUnmount(t *testing.T) {
 			shown := true
 			tt := ui.NewTester(func(c *ui.Context) {
 				if shown {
-					filetree.FileTree(c, &s, filetree.FileTreeOptions{HideHeader: embedded})
+					filetree.FileTree(c, &s, filetree.Options{HideHeader: embedded})
 				}
 			}, 500, 400)
 			if err := tt.Click("one.go"); err != nil {
@@ -159,7 +159,7 @@ func TestFileTreeKeyboardMenuClosesOnUnmount(t *testing.T) {
 func TestFileTreeKeyboardMenuClosesOnTargetRemoval(t *testing.T) {
 	s := outlineTestTree()
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{})
+		filetree.FileTree(c, &s, filetree.Options{})
 	}, 500, 400)
 	if err := tt.Click("one.go"); err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestFileTreeKeyboardMenuClosesOnTargetRemoval(t *testing.T) {
 func TestFileTreeUnrelatedWriteReceiptKeepsDraft(t *testing.T) {
 	s := outlineTestTree()
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{Action: func(filetree.FileTreeActionRequest) {}})
+		filetree.FileTree(c, &s, filetree.Options{Action: func(filetree.FileTreeActionRequest) {}})
 	}, 500, 400)
 	one, two := s.Item(s.Nodes[0].Children[0]), s.Item(s.Nodes[0].Children[1])
 	if !s.Edit(one, filetree.FileTreeRename) {
@@ -186,7 +186,7 @@ func TestFileTreeUnrelatedWriteReceiptKeepsDraft(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Type("draft")
-	req, ok := s.Request(filetree.FileTreeDelete, two, []filetree.FileTreeItem{two}, "")
+	req, ok := s.Request(filetree.FileTreeDelete, two, []filetree.Item{two}, "")
 	if !ok {
 		t.Fatal("could not request deletion of the other file")
 	}
@@ -204,7 +204,7 @@ func TestFileTreeUnrelatedWriteReceiptKeepsDraft(t *testing.T) {
 func TestFileTreePublicStateObservesReplacementBeforeNextFrame(t *testing.T) {
 	s := outlineTestTree()
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{})
+		filetree.FileTree(c, &s, filetree.Options{})
 	}, 500, 400)
 	if err := tt.Click("one.go"); err != nil {
 		t.Fatal(err)
@@ -231,9 +231,9 @@ func TestFileTreeReceiptsBelongToOriginalTree(t *testing.T) {
 		}
 	})
 	t.Run("write", func(t *testing.T) {
-		open := func(s *filetree.FileTreeState) *ui.Tester {
+		open := func(s *filetree.State) *ui.Tester {
 			return ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, s, filetree.FileTreeOptions{})
+				filetree.FileTree(c, s, filetree.Options{})
 			}, 500, 400)
 		}
 		a, b := outlineTestTree(), outlineTestTree()
@@ -270,13 +270,13 @@ func TestFileTreeDetachedNodeCannotSupersedeRetainedRead(t *testing.T) {
 }
 
 func TestFileTreeOffscreenRenameRevealsEditor(t *testing.T) {
-	s := filetree.FileTreeState{Ref: fileTestRef()}
+	s := filetree.State{Ref: fileTestRef()}
 	for i := range 300 {
 		name := fmt.Sprintf("file-%03d.go", i)
 		s.Nodes = append(s.Nodes, &filetree.FileNode{ID: name, Name: name, Path: "/" + name})
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{Action: func(filetree.FileTreeActionRequest) {}})
+		filetree.FileTree(c, &s, filetree.Options{Action: func(filetree.FileTreeActionRequest) {}})
 	}, 500, 400)
 	target := s.Nodes[len(s.Nodes)-1]
 	if tt.HasText(target.Name) || !s.Edit(s.Item(target), filetree.FileTreeRename) {
@@ -295,7 +295,7 @@ func TestFileTreeRowMenuClosesWhenOwnerChanges(t *testing.T) {
 	original, replacement := outlineTestTree(), outlineTestTree()
 	current := &original
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, current, filetree.FileTreeOptions{})
+		filetree.FileTree(c, current, filetree.Options{})
 	}, 500, 400)
 	if err := tt.RightClick("one.go"); err != nil {
 		t.Fatal(err)
@@ -318,10 +318,10 @@ func TestFileTreeRecursiveExpansionSkipsReadsCancelledByHost(t *testing.T) {
 		{ID: "first", Name: "First", Path: "/root/first", Directory: true},
 		{ID: "second", Name: "Second", Path: "/root/second", Directory: true},
 	}}
-	s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{root}}
+	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{root}}
 	var reads []string
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+		filetree.FileTree(c, &s, filetree.Options{
 			Read: func(read filetree.FileTreeRead) {
 				reads = append(reads, read.Node)
 				s.Replace(nil)
@@ -344,7 +344,7 @@ func TestFileTreeRenameButtonsAcceptEnter(t *testing.T) {
 			s := outlineTestTree()
 			var request filetree.FileTreeActionRequest
 			tt := ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.FileTreeOptions{
+				filetree.FileTree(c, &s, filetree.Options{
 					HideHeader: true,
 					Action:     func(q filetree.FileTreeActionRequest) { request = q },
 				})
@@ -376,10 +376,10 @@ func TestFileTreeRenameButtonsAcceptEnter(t *testing.T) {
 
 func TestFileTreeFocusedRetryAcceptsEnter(t *testing.T) {
 	dir := &filetree.FileNode{ID: "src", Name: "Source", Path: "/src", Directory: true, Error: "Offline"}
-	s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
+	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
 	var reads []filetree.FileTreeRead
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+		filetree.FileTree(c, &s, filetree.Options{
 			HideHeader: true,
 			Read:       func(read filetree.FileTreeRead) { reads = append(reads, read) },
 		})
@@ -395,11 +395,11 @@ func TestFileTreeFocusedRetryAcceptsEnter(t *testing.T) {
 }
 
 func TestFileTreeFileErrorDoesNotOfferDirectoryRetry(t *testing.T) {
-	s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
+	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
 		{ID: "file", Name: "report.go", Path: "/report.go", Error: "Offline"},
 	}}
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{Read: func(filetree.FileTreeRead) {}})
+		filetree.FileTree(c, &s, filetree.Options{Read: func(filetree.FileTreeRead) {}})
 	}, 500, 400)
 	if !tt.HasText("Offline") {
 		t.Fatal("file read error was not shown")

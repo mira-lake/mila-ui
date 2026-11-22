@@ -12,11 +12,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// BadgeTone selects a semantic fill from the current Appearance.
-type BadgeTone uint8
+// Tone selects a semantic fill from the current Appearance.
+type Tone uint8
 
 const (
-	BadgeDanger BadgeTone = iota
+	BadgeDanger Tone = iota
 	BadgeBrand
 	BadgeAccent
 	BadgeSuccess
@@ -45,12 +45,12 @@ const (
 	BadgeCircular
 )
 
-// BadgeSize selects standard (18 DIP) or compact (15 DIP) pill geometry.
+// Size selects standard (18 DIP) or compact (15 DIP) pill geometry.
 // BadgeSmall fits 14-16 DIP navigation, menu and toolbar icons without crowding.
-type BadgeSize uint8
+type Size uint8
 
 const (
-	BadgeMedium BadgeSize = iota
+	BadgeMedium Size = iota
 	BadgeSmall
 )
 
@@ -77,15 +77,15 @@ const (
 )
 
 const (
-	// BadgeDefaultMax caps positive Count values at "99+" when BadgeOptions.Max == 0.
+	// BadgeDefaultMax caps positive Count values at "99+" when Options.Max == 0.
 	BadgeDefaultMax = 99
-	// BadgeNoMax disables Count overflow capping when assigned to BadgeOptions.Max.
+	// BadgeNoMax disables Count overflow capping when assigned to Options.Max.
 	BadgeNoMax = -1
 
 	badgeCircularInsetPct float32 = 14.64466
 )
 
-// BadgeOptions configures a standalone Badge, StatusBadge or corner BadgeBox.
+// Options configures a standalone Badge, StatusBadge or corner BadgeBox.
 //
 // Counts, unread flags and presence states are caller-supplied facts; Badge
 // never infers unread totals or polls network/process health on its own.
@@ -103,7 +103,7 @@ const (
 // with automatically matched foreground ink for WCAG contrast.
 // For BadgeBox, a zero CutoutColor uses the enclosing WithCutoutColor value
 // or the theme canvas. NoCutout suppresses the ring.
-type BadgeOptions struct {
+type Options struct {
 	Count        int
 	Max          int
 	ShowZero     bool
@@ -111,9 +111,9 @@ type BadgeOptions struct {
 	Dot          bool
 	Presence     BadgePresence
 	Invisible    bool
-	Tone         BadgeTone
+	Tone         Tone
 	Color        ui.Color
-	Size         BadgeSize
+	Size         Size
 	Anchor       BadgeAnchor
 	AnchorSet    bool
 	Overlap      BadgeOverlap
@@ -146,10 +146,10 @@ type PresenceAvatarOptions struct {
 	ReduceMotion bool
 }
 
-// PresenceBadge returns a corner BadgeOptions preconfigured for circular avatars
+// PresenceBadge returns a corner Options preconfigured for circular avatars
 // or endpoint tiles (bottom-end circular rim dot). PresenceNone hides the indicator.
-func PresenceBadge(presence BadgePresence) BadgeOptions {
-	return BadgeOptions{
+func PresenceBadge(presence BadgePresence) Options {
+	return Options{
 		Presence: presence,
 		Dot:      presence != PresenceNone,
 		Anchor:   BadgeBottomEnd,
@@ -187,13 +187,13 @@ func FormatBadgeCount(count, maxCap int) string {
 	return strconv.Itoa(count)
 }
 
-func badgeHasCount(o BadgeOptions) bool {
+func badgeHasCount(o Options) bool {
 	return o.Count > 0 || (o.Count == 0 && o.ShowZero)
 }
 
 // BadgeDisplayText returns the visible text rendered inside a pill badge, or ""
 // when o renders as a dot or is currently hidden.
-func BadgeDisplayText(o BadgeOptions) string {
+func BadgeDisplayText(o Options) string {
 	if o.Invisible || o.Dot {
 		return ""
 	}
@@ -207,7 +207,7 @@ func BadgeDisplayText(o BadgeOptions) string {
 }
 
 // BadgeVisible reports whether o currently displays a visible indicator.
-func BadgeVisible(o BadgeOptions) bool {
+func BadgeVisible(o Options) bool {
 	return !o.Invisible && (o.Dot || o.Presence != PresenceNone || o.Text != "" || badgeHasCount(o))
 }
 
@@ -215,7 +215,7 @@ func BadgeVisible(o BadgeOptions) bool {
 // an explicit label, then display text, presence or an unread-dot description.
 // Invisible or empty badges return an empty string. Decorative suppresses the
 // rendered indicator's accessibility node, so a parent can expose this summary.
-func AccessibleSummary(c *ui.Context, o BadgeOptions) string {
+func AccessibleSummary(c *ui.Context, o Options) string {
 	if !BadgeVisible(o) {
 		return ""
 	}
@@ -234,7 +234,7 @@ func AccessibleSummary(c *ui.Context, o BadgeOptions) string {
 	return ""
 }
 
-func badgeTone(tok theme.Tokens, accent ui.Color, o BadgeOptions) theme.Tone {
+func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
 	if o.Color.A != 0 {
 		return theme.ToneFromSeed(o.Color, tok.Mode, tok.HighContrast)
 	}
@@ -273,7 +273,7 @@ func badgeTone(tok theme.Tokens, accent ui.Color, o BadgeOptions) theme.Tone {
 	}
 }
 
-func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o BadgeOptions, text string, cutout ui.Color, ringWidth float32) ui.Element {
+func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text string, cutout ui.Color, ringWidth float32) ui.Element {
 	tone := badgeTone(tok, c.Theme().Accent, o)
 	if text == "" {
 		dotD := float32(8)
@@ -361,7 +361,7 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o BadgeOptions, text 
 // Badge renders a standalone inline count pill, text badge or status dot.
 // When BadgeVisible(o) is false, an empty hidden placeholder is returned so
 // callers can render Badge unconditionally inside dynamic rows.
-func Badge(c *ui.Context, o BadgeOptions) ui.Element {
+func Badge(c *ui.Context, o Options) ui.Element {
 	if !BadgeVisible(o) {
 		return ui.Box(c).Size(0, 0).Shrink(0).AccessHidden(true)
 	}
@@ -376,7 +376,7 @@ func Badge(c *ui.Context, o BadgeOptions) ui.Element {
 // example CLI, server, worker or build status rows). Invisible hides the dot
 // and its inferred status, leaving the row label. Decorative hides the entire
 // row from assistive technology.
-func StatusBadge(c *ui.Context, label string, o BadgeOptions) ui.Element {
+func StatusBadge(c *ui.Context, label string, o Options) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	dotOpts := o
 	dotOpts.Decorative = true
@@ -414,7 +414,7 @@ func StatusBadge(c *ui.Context, label string, o BadgeOptions) ui.Element {
 }
 
 type badgeExitSnapshot struct {
-	opts BadgeOptions
+	opts Options
 	text string
 }
 
@@ -444,7 +444,7 @@ func WithCutoutColor(c *ui.Context, color ui.Color, build func()) {
 // dropping to zero without ShowZero) scales the badge smoothly around its
 // corner anchor and omits the overlay node once settled at zero. The overlay
 // leaves pointer input to the target.
-func BadgeBox(c *ui.Context, o BadgeOptions, target func()) ui.Element {
+func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 	wrap := ui.Row(c).Shrink(0).Center().Disabled(o.Disabled)
 
 	visible := BadgeVisible(o)
@@ -591,7 +591,7 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 	if size < 28 {
 		badgeSize = BadgeSmall
 	}
-	bo := BadgeOptions{
+	bo := Options{
 		Presence:     o.Presence,
 		Dot:          o.Presence != PresenceNone,
 		Invisible:    o.Invisible || o.Presence == PresenceNone,

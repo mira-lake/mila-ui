@@ -215,7 +215,7 @@ func init() { pageNames = legacyPageNames() }
 // PageCount reports discoverable examples; retired numeric slots are not examples.
 func PageCount() int { return len(catalogEntries) }
 
-func action(c *ui.Context, key, label string, o button.ButtonStyle, fn func()) {
+func action(c *ui.Context, key, label string, o button.Style, fn func()) {
 	c.Key(key)
 	button.StyleButton(c, ui.Button(c, label), o).OnClick(fn)
 }
@@ -277,7 +277,7 @@ func (s *State) componentView(c *ui.Context) {
 						v = button.Neutral
 					}
 					c.Key(fmt.Sprint("nav", i))
-					button.StyleButton(c, ui.Button(c, catalogLabel(entry, entry.Name)), button.ButtonStyle{Variant: v}).
+					button.StyleButton(c, ui.Button(c, catalogLabel(entry, entry.Name)), button.Style{Variant: v}).
 						FillWidth().Justify(ui.Start).OnClick(func() { s.Recorders.stopMicrophones(); s.Page = i })
 				}
 			})

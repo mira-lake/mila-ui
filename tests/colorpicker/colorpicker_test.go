@@ -12,7 +12,7 @@ import (
 )
 
 func TestOpenCloseFocusReturnAndFlushHeaderGeometry(t *testing.T) {
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	color := ui.Hex("#2f6bff")
 	var openEvents []bool
 
@@ -20,7 +20,7 @@ func TestOpenCloseFocusReturnAndFlushHeaderGeometry(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("accent")
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label:        "Accent",
 				OnOpenChange: func(open bool) { openEvents = append(openEvents, open) },
 			})
@@ -72,12 +72,12 @@ func TestOpenCloseFocusReturnAndFlushHeaderGeometry(t *testing.T) {
 func TestOLEDColorPickerUsesShadowFreeFloatingSurface(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	backdrop := ui.RGB(192, 192, 192)
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	color := ui.Hex("#2f6bff")
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(app.Theme)
 		ui.Column(c).Fill().Padding(16).Background(backdrop).Children(func() {
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label: "Accent", ReduceMotion: true,
 			})
 		})
@@ -109,12 +109,12 @@ func TestColorPickerPanelAcrossAppearances(t *testing.T) {
 				}
 				app := theme.NewAppearance(options)
 				tok := theme.TokensForAppearance(app)
-				state := colorpicker.ColorPickerState{Open: true}
+				state := colorpicker.State{Open: true}
 				value := ui.Hex("#2f6bff")
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(app.Theme)
 					ui.Column(c).Fill().Padding(16).Background(ui.Hex("#c0c0c0")).Children(func() {
-						colorpicker.ColorPicker(c, &state, &value, colorpicker.ColorPickerOptions{
+						colorpicker.ColorPicker(c, &state, &value, colorpicker.Options{
 							Label: "Accent", Appearance: app, ReduceMotion: true,
 						})
 					})
@@ -144,7 +144,7 @@ func TestColorPickerPanelAcrossAppearances(t *testing.T) {
 }
 
 func TestContinuous2DSVSlidersGrayscaleHueRetentionAndFormatCycle(t *testing.T) {
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	state.Open = true
 	color := ui.Hex("#2f6bff") // hue ~223°
 
@@ -152,7 +152,7 @@ func TestContinuous2DSVSlidersGrayscaleHueRetentionAndFormatCycle(t *testing.T) 
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("accent")
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label:        "Accent",
 				ReduceMotion: true,
 			})
@@ -242,7 +242,7 @@ func TestContinuous2DSVSlidersGrayscaleHueRetentionAndFormatCycle(t *testing.T) 
 }
 
 func TestTextInputParsingTwoStepEscapeAndPersistenceAcrossEnvironmentChanges(t *testing.T) {
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	state.Open = true
 	color := ui.Hex("#2f6bff")
 	dark := false
@@ -251,7 +251,7 @@ func TestTextInputParsingTwoStepEscapeAndPersistenceAcrossEnvironmentChanges(t *
 		c.SetTheme(theme.Theme(dark))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("brand")
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label:        "Brand token",
 				ReduceMotion: true,
 			})
@@ -333,7 +333,7 @@ func TestTextInputParsingTwoStepEscapeAndPersistenceAcrossEnvironmentChanges(t *
 }
 
 func TestContrastTruthfulnessAndSavedSwatchesLifecycle(t *testing.T) {
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	state.Open = true
 	color := ui.Color{R: 47, G: 107, B: 255, A: 204} // #2F6BFF at 80% alpha
 	var bg *ui.Color
@@ -343,7 +343,7 @@ func TestContrastTruthfulnessAndSavedSwatchesLifecycle(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("picker")
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label:            "Accent",
 				Background:       bg,
 				ShowContrast:     true,
@@ -420,7 +420,7 @@ func TestContrastTruthfulnessAndSavedSwatchesLifecycle(t *testing.T) {
 }
 
 func TestRTLMirroringAndDisabledReadOnlyProtection(t *testing.T) {
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	state.Open = true
 	color := ui.Hex("#ff0000")
 	readOnly := false
@@ -431,7 +431,7 @@ func TestRTLMirroringAndDisabledReadOnlyProtection(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("rtl-picker")
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label:            "Tint",
 				Swatches:         swatches,
 				ReadOnly:         readOnly,
@@ -523,7 +523,7 @@ func TestNarrowUpwardShortViewportFlushGeometryAndSystemReduceMotion(t *testing.
 		{name: "short-420x260-scrollable", w: 420, h: 260, topSpacerH: 16},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var state colorpicker.ColorPickerState
+			var state colorpicker.State
 			color := ui.Hex("#2f6bff")
 
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -531,7 +531,7 @@ func TestNarrowUpwardShortViewportFlushGeometryAndSystemReduceMotion(t *testing.
 				ui.Column(c).FillWidth().Padding(16).Children(func() {
 					ui.Box(c).Size(10, tc.topSpacerH)
 					c.Key("accent")
-					colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+					colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 						Label: "Accent",
 					})
 				})
@@ -567,7 +567,7 @@ func TestNarrowUpwardShortViewportFlushGeometryAndSystemReduceMotion(t *testing.
 }
 
 func TestSVAccessRangeStepAndFullKeyboardContract(t *testing.T) {
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	state.Open = true
 	color := ui.Hex("#4d80cc")
 
@@ -575,7 +575,7 @@ func TestSVAccessRangeStepAndFullKeyboardContract(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("accent")
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label:        "Accent",
 				ReduceMotion: true,
 			})
@@ -670,7 +670,7 @@ func TestBlurNormalizationSameColorResetAchromaticHueAndPublicHelpers(t *testing
 		t.Fatal("wide color Contrast did not project via SRGB()")
 	}
 
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	state.Open = true
 	color := ui.Hex("#2f6bff")
 	changeCount := 0
@@ -679,7 +679,7 @@ func TestBlurNormalizationSameColorResetAchromaticHueAndPublicHelpers(t *testing
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("accent")
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label:        "Accent",
 				ReduceMotion: true,
 				OnChange:     func(ui.Color) { changeCount++ },
@@ -749,7 +749,7 @@ func TestBlurNormalizationSameColorResetAchromaticHueAndPublicHelpers(t *testing
 }
 
 func TestPointerDragReorderWithDuplicateSwatches(t *testing.T) {
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	state.Open = true
 	dup := ui.Hex("#2f6bff")
 	mid := ui.Hex("#d97757")
@@ -761,7 +761,7 @@ func TestPointerDragReorderWithDuplicateSwatches(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("picker")
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label:            "Accent",
 				Swatches:         swatches,
 				ReduceMotion:     true,
@@ -790,13 +790,13 @@ func TestPointerDragReorderWithDuplicateSwatches(t *testing.T) {
 }
 
 func TestColorPickerUnmountImmediatelyRemovesPaintedPopup(t *testing.T) {
-	var state colorpicker.ColorPickerState
+	var state colorpicker.State
 	color := ui.Hex("#2f6bff")
 	mounted := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(16).Background(ui.Hex("#ccddee")).Children(func() {
 			if mounted {
-				colorpicker.ColorPicker(c.Key("picker"), &state, &color, colorpicker.ColorPickerOptions{Label: "Accent"})
+				colorpicker.ColorPicker(c.Key("picker"), &state, &color, colorpicker.Options{Label: "Accent"})
 			}
 		})
 	}, 440, 560)

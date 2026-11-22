@@ -107,7 +107,7 @@ func setup(width, height int, configure func(*fixture)) (*fixture, *ui.Tester) {
 				ui.Text(c, "HeaderSlot")
 			}
 			opts.LeadingToolbar = func(c *ui.Context) {
-				button.Button(c, "Attach", button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}})
+				button.Button(c, "Attach", button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}})
 			}
 			opts.TrailingToolbar = func(c *ui.Context) {
 				ui.Text(c, "42%")

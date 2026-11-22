@@ -11,7 +11,7 @@ type nativeFind struct{ native.FindState }
 // FindAvailable reports whether this build includes native Markdown search support.
 func FindAvailable() bool { return true }
 
-func (s *MarkdownState) configureFind(enabled bool) {
+func (s *State) configureFind(enabled bool) {
 	s.Native.Find = nil
 	if enabled && s.find.open {
 		s.find.native.Query = s.find.query

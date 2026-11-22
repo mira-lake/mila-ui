@@ -19,7 +19,7 @@ func TestPrimaryButtonTextContrastAcrossPointerStates(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)
 					ui.Column(c).Fill().Padding(20).Children(func() {
-						button.Button(c, "Save", button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, ReduceMotion: true}})
+						button.Button(c, "Save", button.Options{Style: button.Style{Variant: button.Primary, ReduceMotion: true}})
 					})
 				}, 240, 100)
 				r, _ := tt.Find("Save")
@@ -53,7 +53,7 @@ func TestOLEDButtonPointerEdgesStaySeparateFromFocus(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)
 					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-						button.Button(c, "Continue", button.ButtonOptions{Style: button.ButtonStyle{Variant: variant, ReduceMotion: true}})
+						button.Button(c, "Continue", button.Options{Style: button.Style{Variant: variant, ReduceMotion: true}})
 					})
 				}, 240, 100)
 				r, _ := tt.Find("Continue")
@@ -114,7 +114,7 @@ func TestOLEDFaceOwnsNativeButtonPointerPaint(t *testing.T) {
 						} else {
 							b = ui.ButtonBase(c).Children(func() { ui.Text(c, "Continue") })
 						}
-						button.StyleButton(c, b, button.ButtonStyle{Variant: variant, ReduceMotion: true}).
+						button.StyleButton(c, b, button.Style{Variant: variant, ReduceMotion: true}).
 							Label("Action").OnClick(func() { clicks++ })
 					})
 				}, 240, 100)
@@ -161,7 +161,7 @@ func TestSelectedToggleKeepsPointerFeedbackAndDisabledAppearance(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Padding(20).Children(func() {
-					button.ToggleButton(c, &on, "Fast", button.ButtonOptions{Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: true}})
+					button.ToggleButton(c, &on, "Fast", button.Options{Style: button.Style{Disabled: disabled, ReduceMotion: true}})
 				})
 			}, 240, 100)
 			r, _ := tt.Find("Fast")
@@ -200,7 +200,7 @@ func TestBusyFaceHonorsExplicitAndInheritedDisable(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Padding(20).Disabled(parentDisabled).Children(func() {
-					button.Button(c, "Save", button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Busy: busy, Disabled: disabled, ReduceMotion: true}})
+					button.Button(c, "Save", button.Options{Style: button.Style{Variant: button.Primary, Busy: busy, Disabled: disabled, ReduceMotion: true}})
 				})
 			}, 240, 100)
 			r, _ := tt.Find("Save")

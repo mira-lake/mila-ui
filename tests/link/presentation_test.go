@@ -23,7 +23,7 @@ func TestLinkInlineTypographyMatchesNativeAfterReplacement(t *testing.T) {
 				if native {
 					ui.Link(c, label, "archive:guide")
 				} else {
-					link.Link(c, label, "archive:guide", link.LinkOptions{})
+					link.Link(c, label, "archive:guide", link.Options{})
 				}
 				ui.Text(c, " before continuing.")
 			})
@@ -72,7 +72,7 @@ func TestLinkDecorationSlotsShareNativeFocusAndActivation(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					ui.Column(c).Fill().Padding(20).Gap(16).Children(func() {
 						c.Key("guide")
-						link.Link(c, "Project guide", "archive:guide", link.LinkOptions{
+						link.Link(c, "Project guide", "archive:guide", link.Options{
 							Icon: decoration.icon, External: decoration.external,
 						})
 						ui.Button(c, "Continue")
@@ -110,7 +110,7 @@ func TestNavigationUsesCurrentThemeAfterRebuild(t *testing.T) {
 				c.SetTheme(current)
 				ui.Column(c).Fill().Padding(20).Children(func() {
 					c.Key("guide")
-					link.Navigation(c, "Project guide", "archive:guide", link.LinkOptions{
+					link.Navigation(c, "Project guide", "archive:guide", link.Options{
 						Icon: icons.BookOpen(), External: true, Underline: true,
 					}, muted).FontSize(28).Bold()
 					ui.Button(c, "Continue")
@@ -184,9 +184,9 @@ func BenchmarkLinkForcedBuild(b *testing.B) {
 					case "native":
 						ui.Link(c, "Project guide", "archive:guide")
 					case "plain":
-						link.Link(c, "Project guide", "archive:guide", link.LinkOptions{})
+						link.Link(c, "Project guide", "archive:guide", link.Options{})
 					default:
-						link.Navigation(c, "Project guide", "archive:guide", link.LinkOptions{
+						link.Navigation(c, "Project guide", "archive:guide", link.Options{
 							Icon: icon, External: true,
 						}, kind == "muted")
 					}

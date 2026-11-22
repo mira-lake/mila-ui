@@ -53,7 +53,7 @@ func TestBubbleLongTextFooterAndNarrowWidths(t *testing.T) {
 					c.SetTheme(theme.Theme(dark))
 					ui.Column(c).Fill().Padding(16).Children(func() {
 						speechbubble.Bubble(c, speechbubble.Options{Text: body, Metadata: "Turn 73", Actions: func() {
-							button.CopyButton(c, "Copy message", body, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+							button.CopyButton(c, "Copy message", body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 						}})
 					})
 				}, width, 1600)

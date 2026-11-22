@@ -119,7 +119,7 @@ func TestHandleRowDragSelectionAndActionIsolation(t *testing.T) {
 				Title:  e.title,
 				Detail: e.detail,
 				Actions: func(c *ui.Context) {
-					button.IconButton(c, "Run "+e.id, icons.Zap(), button.ButtonStyle{
+					button.IconButton(c, "Run "+e.id, icons.Zap(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Small,
 					}).OnClick(func() {
@@ -348,8 +348,8 @@ func TestGroupsCollapseEmptyPlaceholderShowNumbersHeaderActionsAndMoveToGroup(t 
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		groups[0].HeaderActions = func(c *ui.Context) {
-			button.Button(c, "Add", button.ButtonOptions{
-				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+			button.Button(c, "Add", button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() { headerActionClicks++ })
 		}
 		c.Key("g-rich")

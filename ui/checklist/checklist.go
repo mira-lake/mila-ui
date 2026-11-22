@@ -12,7 +12,7 @@ import (
 // within a checklist. Text is caller-localized; Detail and ActionLabel are optional.
 type TaskChecklistItem struct {
 	ID, Title, Detail, ActionLabel string
-	State                          statuspkg.StatusState
+	State                          statuspkg.State
 }
 
 // TaskChecklistOptions composes a small finite checklist, not a task executor.
@@ -93,7 +93,7 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 						})
 						if item.ActionLabel != "" {
 							c.Key(actionKey)
-							button.Button(c, item.ActionLabel, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Action == nil, ReduceMotion: o.ReduceMotion}}).
+							button.Button(c, item.ActionLabel, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Action == nil, ReduceMotion: o.ReduceMotion}}).
 								Label(i18n.Text(c, "checklistAction", map[string]any{"action": item.ActionLabel, "task": item.Title})).
 								OnClick(func() {
 									if o.Action != nil {

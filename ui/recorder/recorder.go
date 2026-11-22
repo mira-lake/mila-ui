@@ -68,7 +68,7 @@ const (
 	SlideAuto
 )
 
-// RecorderOptions configures a controlled recording strip. Samples is amplitude
+// Options configures a controlled recording strip. Samples is amplitude
 // history ordered oldest to newest; only its newest 56 values are displayed.
 // Values are clamped to [0,1], and nonfinite values are treated as silence.
 // Elapsed is supplied by the caller and never advances on its own.
@@ -87,7 +87,7 @@ const (
 // the caller may show Processing or return straight to Idle. These callbacks do
 // not run from rendering, animation or elapsed-time changes. Nil callbacks
 // disable their corresponding actions. All labels have localized defaults.
-type RecorderOptions struct {
+type Options struct {
 	Phase                                                   Phase
 	Appearance                                              Appearance
 	Size                                                    Size
@@ -240,7 +240,7 @@ type recorderMotion struct {
 // Disabled blocks input without changing caller state. The caller owns capture
 // and result handling, including when the presentation is hidden or removed.
 // System or explicit reduced motion removes expansion, smoothing and shimmer.
-func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
+func Recorder(c *ui.Context, o Options) ui.Element {
 	phase := o.Phase
 	if phase > Processing {
 		phase = Idle
@@ -431,7 +431,7 @@ func recorderLabel(c *ui.Context, value, key string) string {
 }
 
 func recorderButton(c *ui.Context, label string, icon *ui.SVG, action func(), reduced bool, metrics recorderMetrics) ui.Element {
-	b := button.IconButton(c, label, icon, button.ButtonStyle{
+	b := button.IconButton(c, label, icon, button.Style{
 		Variant: button.Quiet, Size: metrics.buttonSize, Disabled: action == nil, ReduceMotion: reduced,
 	}).Size(metrics.cancelSize, metrics.cancelSize).Radius(metrics.cancelSize / 2)
 	if action != nil {

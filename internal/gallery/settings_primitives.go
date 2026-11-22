@@ -214,13 +214,13 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 			segmented.Segmented(c.Key("surface-seg"), &d.surfaceMode, []segmented.SegmentOption{
 				{ID: "grouped", Label: text("settingsDemoSurfaceGrouped")},
 				{ID: "flat", Label: text("settingsDemoSurfaceFlat")},
-			}, segmented.SegmentedOptions{
+			}, segmented.Options{
 				Label: text("settingsDemoSurfaceLabel"),
 				Size:  button.Small,
 			})
-			button.Button(c.Key("sample-modify"), text("settingsDemoSimulateEdits"), button.ButtonOptions{
+			button.Button(c.Key("sample-modify"), text("settingsDemoSimulateEdits"), button.Options{
 				Icon:  icons.SlidersHorizontal(),
-				Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).OnClick(func() {
 				d.autoSave = false
 				d.contextBudget = 85
@@ -234,9 +234,9 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 			Description: text("settingsDemoPageDesc"),
 			Divider:     surface == settings.SurfaceFlat,
 			Actions: func() {
-				button.Button(c.Key("reset-all"), text("settingsDemoResetAll"), button.ButtonOptions{
+				button.Button(c.Key("reset-all"), text("settingsDemoResetAll"), button.Options{
 					Icon: icons.RotateCcw(),
-					Style: button.ButtonStyle{
+					Style: button.Style{
 						Variant:  button.Quiet,
 						Size:     button.Small,
 						Disabled: totalMod == 0,
@@ -283,7 +283,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 					{ID: "quiet", Label: text("settingsDemoNotifyQuiet")},
 					{ID: "balanced", Label: text("settingsDemoNotifyBalanced")},
 					{ID: "all", Label: text("settingsDemoNotifyAll")},
-				}, segmented.SegmentedOptions{
+				}, segmented.Options{
 					Label: text("settingsDemoNotify"),
 					Size:  button.Small,
 				})
@@ -374,9 +374,9 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 				Notice:      cacheNotice,
 				NoticeTone:  cacheNoticeTone,
 			}, func() {
-				button.Button(c.Key("btn-clear-cache"), text("settingsDemoClearCacheAction"), button.ButtonOptions{
+				button.Button(c.Key("btn-clear-cache"), text("settingsDemoClearCacheAction"), button.Options{
 					Icon: icons.Trash2(),
-					Style: button.ButtonStyle{
+					Style: button.Style{
 						Variant: button.Danger,
 						Size:    button.Small,
 					},
@@ -435,13 +435,13 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 				{ID: "auto", Label: text("settingsDemoOrientAuto")},
 				{ID: "vertical", Label: text("settingsDemoOrientVertical")},
 				{ID: "horizontal", Label: text("settingsDemoOrientHorizontal")},
-			}, segmented.SegmentedOptions{
+			}, segmented.Options{
 				Label: text("settingsDemoOrientLabel"),
 				Size:  button.Small,
 			})
-			button.Button(c.Key("pin-subnav"), pinLabel, button.ButtonOptions{
+			button.Button(c.Key("pin-subnav"), pinLabel, button.Options{
 				Icon: pinIcon,
-				Style: button.ButtonStyle{
+				Style: button.Style{
 					Variant: button.Neutral,
 					Size:    button.Small,
 				},
@@ -526,7 +526,7 @@ func (d *settingsPrimitivesDemo) renderModelsPanel(c *ui.Context) {
 				{ID: "standard", Label: text("settingsDemoEffortStandard")},
 				{ID: "high", Label: text("settingsDemoEffortHigh")},
 				{ID: "max", Label: text("settingsDemoEffortMax")},
-			}, segmented.SegmentedOptions{
+			}, segmented.Options{
 				Label: text("settingsDemoEffort"),
 				Size:  button.Small,
 			})
@@ -698,7 +698,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 				segmented.Segmented(c.Key("seg"), &d.densityMode, []segmented.SegmentOption{
 					{ID: "comfortable", Label: text("settingsDemoDensityComfortable")},
 					{ID: "compact", Label: text("settingsDemoDensityCompact")},
-				}, segmented.SegmentedOptions{
+				}, segmented.Options{
 					Label: text("settingsDemoDensity"),
 					Size:  button.Small,
 				})

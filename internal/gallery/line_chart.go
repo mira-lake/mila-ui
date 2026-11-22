@@ -192,10 +192,10 @@ func (s *State) lineChartSections(index int) []documentSection {
 			}, Settings: func() {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
-						checkbox.Checkbox(c, &d.Points, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Points")})
-						checkbox.Checkbox(c, &d.Missing, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Points, checkbox.Options{Label: lineCopy(c.Locale(), "Points")})
+						checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: lineCopy(c.Locale(), "Missing")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
 					})
 					ui.Row(c).Wrap().Gap(8).Children(func() {
 						for mode := 0; mode < 4; mode++ {
@@ -204,14 +204,14 @@ func (s *State) lineChartSections(index int) []documentSection {
 							if d.Mode == mode {
 								variant = button.Neutral
 							}
-							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: variant}}).OnClick(func() { d.Mode = mode })
+							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(func() { d.Mode = mode })
 						}
 						c.Key("update-line")
-						button.Button(c, lineCopy(c.Locale(), "Update"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Update++ })
+						button.Button(c, lineCopy(c.Locale(), "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Update++ })
 						if index == 5 {
-							checkbox.Checkbox(c, &d.Paused, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Pause")})
+							checkbox.Checkbox(c, &d.Paused, checkbox.Options{Label: lineCopy(c.Locale(), "Pause")})
 							c.Key("reset-line")
-							button.Button(c, lineCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Tick = 0; d.nextTick = time.Time{} })
+							button.Button(c, lineCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Tick = 0; d.nextTick = time.Time{} })
 						}
 					})
 				})

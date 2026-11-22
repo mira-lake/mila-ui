@@ -473,8 +473,8 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth fl
 					if d.RangeIdx == rIdx {
 						variant = button.Neutral
 					}
-					button.Button(c, sparklineCopy(lang, rKey), button.ButtonOptions{
-						Style: button.ButtonStyle{Size: button.Small, Variant: variant},
+					button.Button(c, sparklineCopy(lang, rKey), button.Options{
+						Style: button.Style{Size: button.Small, Variant: variant},
 					}).OnClick(func() { d.RangeIdx = rIdx })
 				}
 			})
@@ -790,16 +790,16 @@ func (s *State) sparklineSections(index int) []documentSection {
 					ui.Column(c).FillWidth().Gap(12).Children(func() {
 						ui.Row(c).Wrap().Gap(12).Children(func() {
 							if index != 2 {
-								checkbox.Checkbox(c, &d.Area, checkbox.CheckboxOptions{Label: sparklineCopy(lang, "Area")})
-								checkbox.Checkbox(c, &d.IncludeZero, checkbox.CheckboxOptions{Label: sparklineCopy(lang, "IncludeZero")})
+								checkbox.Checkbox(c, &d.Area, checkbox.Options{Label: sparklineCopy(lang, "Area")})
+								checkbox.Checkbox(c, &d.IncludeZero, checkbox.Options{Label: sparklineCopy(lang, "IncludeZero")})
 							}
 							if index == 1 {
-								checkbox.Checkbox(c, &d.StaticRows, checkbox.CheckboxOptions{Label: sparklineCopy(lang, "StaticRows")})
+								checkbox.Checkbox(c, &d.StaticRows, checkbox.Options{Label: sparklineCopy(lang, "StaticRows")})
 							} else {
-								checkbox.Checkbox(c, &d.Missing, checkbox.CheckboxOptions{Label: sparklineCopy(lang, "Missing")})
+								checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: sparklineCopy(lang, "Missing")})
 							}
-							checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: sparklineCopy(lang, "Reduced")})
-							checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: sparklineCopy(lang, "Disabled")})
+							checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: sparklineCopy(lang, "Reduced")})
+							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: sparklineCopy(lang, "Disabled")})
 						})
 
 						ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
@@ -813,14 +813,14 @@ func (s *State) sparklineSections(index int) []documentSection {
 									if d.DataState == st {
 										variant = button.Neutral
 									}
-									button.Button(c, sparklineCopy(lang, fmt.Sprintf("State%d", st)), button.ButtonOptions{
-										Style: button.ButtonStyle{Size: button.Small, Variant: variant},
+									button.Button(c, sparklineCopy(lang, fmt.Sprintf("State%d", st)), button.Options{
+										Style: button.Style{Size: button.Small, Variant: variant},
 									}).OnClick(func() { d.DataState = st })
 								}
 							}
 							c.Key("push-sparkline")
-							button.Button(c, sparklineCopy(lang, "PushSample"), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
+							button.Button(c, sparklineCopy(lang, "PushSample"), button.Options{
+								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
 								d.DataState = 0
 								d.Step++

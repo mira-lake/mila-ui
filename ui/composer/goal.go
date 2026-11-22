@@ -101,7 +101,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		tooltip = goalLabel + " · " + desc
 	}
 
-	trigger := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
+	trigger := button.StyleButton(c, ui.Button(c, ""), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: o.ReduceMotion,
@@ -188,7 +188,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 				})
 				ui.Spacer(c).MinWidth(4)
 				c.Key("goal-close")
-				button.IconButton(c, i18n.Text(c, "composerGoalClose", nil), icons.X(), button.ButtonStyle{
+				button.IconButton(c, i18n.Text(c, "composerGoalClose", nil), icons.X(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: o.ReduceMotion,
@@ -258,9 +258,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 					case GoalActive:
 						if o.OnPause != nil {
 							c.Key("goal-pause")
-							button.Button(c, i18n.Text(c, "composerGoalPause", nil), button.ButtonOptions{
+							button.Button(c, i18n.Text(c, "composerGoalPause", nil), button.Options{
 								Icon: icons.Pause(),
-								Style: button.ButtonStyle{
+								Style: button.Style{
 									Variant:      button.Neutral,
 									Size:         button.Small,
 									ReduceMotion: o.ReduceMotion,
@@ -271,9 +271,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 						}
 						if o.OnCancel != nil {
 							c.Key("goal-cancel")
-							button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.ButtonOptions{
+							button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.Options{
 								Icon: icons.Square(),
-								Style: button.ButtonStyle{
+								Style: button.Style{
 									Variant:      button.Danger,
 									Size:         button.Small,
 									ReduceMotion: o.ReduceMotion,
@@ -286,9 +286,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 					case GoalPaused:
 						if o.OnResume != nil {
 							c.Key("goal-resume")
-							button.Button(c, i18n.Text(c, "composerGoalResume", nil), button.ButtonOptions{
+							button.Button(c, i18n.Text(c, "composerGoalResume", nil), button.Options{
 								Icon: icons.Play(),
-								Style: button.ButtonStyle{
+								Style: button.Style{
 									Variant:      button.Primary,
 									Size:         button.Small,
 									ReduceMotion: o.ReduceMotion,
@@ -299,9 +299,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 						}
 						if o.OnCancel != nil {
 							c.Key("goal-cancel")
-							button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.ButtonOptions{
+							button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.Options{
 								Icon: icons.Square(),
-								Style: button.ButtonStyle{
+								Style: button.Style{
 									Variant:      button.Danger,
 									Size:         button.Small,
 									ReduceMotion: o.ReduceMotion,
@@ -314,8 +314,8 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 					case GoalCompleted, GoalStopped:
 						if o.OnClear != nil {
 							c.Key("goal-clear")
-							button.Button(c, i18n.Text(c, "composerGoalClear", nil), button.ButtonOptions{
-								Style: button.ButtonStyle{
+							button.Button(c, i18n.Text(c, "composerGoalClear", nil), button.Options{
+								Style: button.Style{
 									Variant:      button.Quiet,
 									Size:         button.Small,
 									ReduceMotion: o.ReduceMotion,

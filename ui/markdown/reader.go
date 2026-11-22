@@ -13,10 +13,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// MarkdownState belongs to one mounted reader/window. Native retains host link,
+// State belongs to one mounted reader/window. Native retains host link,
 // image, extension and block callbacks. Do not copy this state after first use.
 // The parser, selection and code caches stay in the keyed native view.
-type MarkdownState struct {
+type State struct {
 	find     readerFind
 	Native   markdown.Options
 	Scroll   ui.ScrollState
@@ -62,11 +62,11 @@ type markdownStyleKey struct {
 // Return is the current-build native Markdown element, for markdown.Revealed,
 // source mapping and selection queries, not the surrounding frame. Keep a stable
 // key, and independent state for catalog/module/detail owners.
-func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions) ui.Element {
+func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOptions) ui.Element {
 	windowHidden := c.WindowHidden()
 	s.presentation(c.Theme(), o)
 	root := ui.Themed(c, s.face).FillWidth().MinWidth(0).Background(ui.Transparent).Bind(&s.find.scope)
-	mount.Bind(c, root, "reader", s, (*MarkdownState).retire)
+	mount.Bind(c, root, "reader", s, (*State).retire)
 	active := !windowHidden && !root.IsDisabled()
 	visible := root.Bounds().H > 0
 	enabledFind := o.Find && FindAvailable() && !o.Streaming && !o.Paused && active
@@ -161,7 +161,7 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 	return view
 }
 
-func (s *MarkdownState) retire() {
+func (s *State) retire() {
 	s.stopHeadingJump()
 	s.outline.tracking = false
 	s.find.open, s.find.returnFocus = false, false
@@ -171,7 +171,7 @@ func (s *MarkdownState) retire() {
 
 var markdownStillReveal = markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 
-func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions, enabledFind bool) {
+func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownReaderOptions, enabledFind bool) {
 	tok := theme.TokensFor(c.Theme())
 	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(32).Padding(0, 0, 16).Gap(6).AlignItems(ui.Center).Children(func() {
 		if o.Title != "" {
@@ -184,7 +184,7 @@ func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o Mark
 			ui.Row(c.Key("host")).Gap(4).Children(func() { o.Actions(c) })
 		}
 		if enabledFind {
-			button.IconButton(c.Key(&s.find), i18n.Text(c, "markdownFind", nil), icons.Search(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.find.open).OnClick(func() {
+			button.IconButton(c.Key(&s.find), i18n.Text(c, "markdownFind", nil), icons.Search(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.find.open).OnClick(func() {
 				if s.find.open {
 					s.find.close(c, true)
 				} else {
@@ -193,7 +193,7 @@ func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o Mark
 			})
 		}
 		if o.Controls {
-			b := button.IconButton(c.Key("wrap"), i18n.Text(c, "markdownWrapCode", nil), icons.WrapText(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.Native.WrapCode)
+			b := button.IconButton(c.Key("wrap"), i18n.Text(c, "markdownWrapCode", nil), icons.WrapText(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.Native.WrapCode)
 			if s.Native.WrapCode && !b.IsDisabled() {
 				b.Background(tok.Selection.Surface).TextColor(tok.Action.InlineText)
 				if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
@@ -209,7 +209,7 @@ func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o Mark
 	})
 }
 
-func (s *MarkdownState) presentation(parent *ui.Theme, o MarkdownReaderOptions) {
+func (s *State) presentation(parent *ui.Theme, o MarkdownReaderOptions) {
 	body := o.BodySize
 	if body <= 0 {
 		body = theme.FontBody
@@ -262,7 +262,7 @@ func codeFaceForMarkdown(parent *ui.Theme, dark bool) *ui.Theme {
 	face.Background = theme.TokensFor(canvas).Surface.Canvas
 	return face
 }
-func (s *MarkdownState) fence(c *ui.Context, b *markdown.CodeBlockView) {
+func (s *State) fence(c *ui.Context, b *markdown.CodeBlockView) {
 	th := s.theme
 	ui.Column(c).Role(ui.RoleGroup).Label("Code, "+b.Language).FillWidth().MinWidth(0).Background(th.CodeBlockBackground).Border(1, th.CodeBlockBorder).Radius(th.CodeBlockRadius).Clip().Children(func() {
 		if b.Language != "" || s.copyCode {

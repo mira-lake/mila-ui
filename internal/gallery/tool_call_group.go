@@ -184,7 +184,7 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, 
 		{ID: "navigation", Label: galleryText(c.Locale(), "callGroupLong")},
 		{ID: "approval", Label: galleryText(c.Locale(), "callGroupApproval")},
 		{ID: "files", Label: galleryText(c.Locale(), "callGroupFileHistory")},
-	}, segmented.SegmentedOptions{Size: button.Small, Label: galleryText(c.Locale(), "callSessionSource"),
+	}, segmented.Options{Size: button.Small, Label: galleryText(c.Locale(), "callSessionSource"),
 		OnChange: func(id string) { *d = executionGroupDemo{source: id} },
 	})
 	if d.source == "files" {
@@ -286,11 +286,11 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, 
 		}
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 			if d.source == "approval" && d.approval.outcome == "" {
-				button.Button(c.Key("request"), galleryText(c.Locale(), "callGroupRequest"), button.ButtonOptions{Icon: icons.Shield(), Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.approval = commandApprovalReplay{outcome: "pending", request: sessionRowState{open: true}} })
+				button.Button(c.Key("request"), galleryText(c.Locale(), "callGroupRequest"), button.Options{Icon: icons.Shield(), Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.approval = commandApprovalReplay{outcome: "pending", request: sessionRowState{open: true}} })
 				return
 			}
-			button.Button(c.Key("replay"), galleryText(c.Locale(), "callGroupReplay"), button.ButtonOptions{
-				Icon: icons.RotateCcw(), Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+			button.Button(c.Key("replay"), galleryText(c.Locale(), "callGroupReplay"), button.Options{
+				Icon: icons.RotateCcw(), Style: button.Style{Size: button.Small, Variant: button.Quiet},
 			}).OnClick(func() { *d = executionGroupDemo{source: d.source} })
 		})
 		d.fileDrawer.render(c)

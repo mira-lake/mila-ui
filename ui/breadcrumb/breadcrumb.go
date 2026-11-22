@@ -12,23 +12,23 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// BreadcrumbItem is a host-provided location with a stable, nonempty, unique ID. Children
+// Item is a host-provided location with a stable, nonempty, unique ID. Children
 // turn an ancestor into a menu of destinations instead of a link to URL. The
 // final item is always the noninteractive current page, regardless of its URL.
 // IDs in a destination menu must be unique throughout that menu.
-type BreadcrumbItem struct {
+type Item struct {
 	ID, Label, URL string
 	Icon           *ui.SVG
 	Disabled       bool
-	Children       []BreadcrumbItem
+	Children       []Item
 }
 
-// BreadcrumbOptions configures a path, not browsing history. Separator defaults
+// Options configures a path, not browsing history. Separator defaults
 // to a directional chevron; nonempty text (for example "/" or "·") replaces it.
 // MaxItems >= 3 folds middle ancestors into one menu when the path exceeds that
 // count, preserving its first item and final MaxItems-2 items. Zero shows all.
 // Label names the navigation landmark; an empty label uses a localized default.
-type BreadcrumbOptions struct {
+type Options struct {
 	Label, Separator string
 	MaxItems         int
 	Disabled         bool
@@ -41,7 +41,7 @@ type breadcrumbKey struct {
 
 type breadcrumbPopup struct {
 	key  breadcrumbKey
-	item BreadcrumbItem
+	item Item
 	open bool
 }
 
@@ -49,7 +49,7 @@ type breadcrumbPopup struct {
 // Keys identify the original path across rerenders. Paths wrap within the host;
 // each separator stays with the following location. Returned elements and parts
 // are build-scoped. Only the open menu ID is retained locally, never host data.
-func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.Element {
+func Breadcrumb(c *ui.Context, items []Item, o Options) ui.Element {
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "breadcrumbLabel", nil)
@@ -66,7 +66,7 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 			fold := i == 1 && o.MaxItems >= 3 && len(items) > o.MaxItems
 			if fold {
 				end := len(items) - o.MaxItems + 2
-				item = BreadcrumbItem{ID: "folded", Label: i18n.Text(c, "breadcrumbMore", nil), Children: items[1:end]}
+				item = Item{ID: "folded", Label: i18n.Text(c, "breadcrumbMore", nil), Children: items[1:end]}
 				i = end - 1
 			}
 			// The role prefix keeps the synthetic fold key separate from host IDs.
@@ -135,9 +135,9 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 	return root
 }
 
-func breadcrumbTrigger(c *ui.Context, open *bool, item BreadcrumbItem, fold bool) ui.MenuParts {
+func breadcrumbTrigger(c *ui.Context, open *bool, item Item, fold bool) ui.MenuParts {
 	if fold {
-		parts := button.MenuButton(c, open, item.Label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, IconOnly: true, ReduceMotion: true}, Icon: icons.Ellipsis()})
+		parts := button.MenuButton(c, open, item.Label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, IconOnly: true, ReduceMotion: true}, Icon: icons.Ellipsis()})
 		parts.Trigger.MinWidth(0).MaxWidthPercent(100).ClipX()
 		breadcrumbFace(c, parts.Trigger, *open)
 		return parts
@@ -145,7 +145,7 @@ func breadcrumbTrigger(c *ui.Context, open *bool, item BreadcrumbItem, fold bool
 	parts := ui.MenuBase(c, open)
 	// Keep the insets inside the clipped content so they cannot impose a
 	// minimum width on a trigger in a narrow host.
-	button.StyleButton(c, parts.Trigger, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, ReduceMotion: true}).
+	button.StyleButton(c, parts.Trigger, button.Style{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, ReduceMotion: true}).
 		Label(item.Label).Tooltip(item.Label).Padding(0).MinWidth(0).MaxWidthPercent(100).Shrink(1).ClipX()
 	breadcrumbFace(c, parts.Trigger, *open)
 	parts.Trigger.Children(func() {
@@ -177,7 +177,7 @@ func breadcrumbFace(c *ui.Context, e ui.Element, open bool) {
 	e.Background(background).TextColor(color).FontSize(theme.FontBody).FontWeight(400).Radius(t.Radius)
 }
 
-func breadcrumbLink(c *ui.Context, item BreadcrumbItem) {
+func breadcrumbLink(c *ui.Context, item Item) {
 	// A native row with the link role retains Enter activation and Space scrolling.
 	// Own its face here: the SDK Link unconditionally adds a hover underline.
 	router, services := c.Router(), c.Services()
@@ -197,7 +197,7 @@ func breadcrumbLink(c *ui.Context, item BreadcrumbItem) {
 	})
 }
 
-func breadcrumbText(c *ui.Context, item BreadcrumbItem, current bool) {
+func breadcrumbText(c *ui.Context, item Item, current bool) {
 	row := ui.Row(c).MinWidth(0).MinHeight(button.Small.Height()).Padding(0, theme.SpaceInline).
 		Gap(theme.SpaceInline).AlignItems(ui.Center).ClipX().Role(ui.RoleGroup).Label(item.Label)
 	color, weight := c.Theme().TextMuted, 400
@@ -230,13 +230,13 @@ func breadcrumbSeparator(c *ui.Context, text string) {
 	})
 }
 
-func breadcrumbMenu(c *ui.Context, parts ui.MenuParts, item BreadcrumbItem, disabled bool) {
+func breadcrumbMenu(c *ui.Context, parts ui.MenuParts, item Item, disabled bool) {
 	// Native menu entries own activation and dismissal; only destination dispatch
 	// bridges to the same Router/URL services used by native Link. No Context or
 	// Element is captured by the callback.
 	router, services := c.Router(), c.Services()
 	groups := []menupkg.MenuGroup{{ID: "destinations", Items: breadcrumbEntries(item.Children, disabled)}}
-	menupkg.BuildPopup(c, parts, groups, menupkg.MenuOptions{Label: item.Label, Width: 240, OnAction: func(id string) {
+	menupkg.BuildPopup(c, parts, groups, menupkg.Options{Label: item.Label, Width: 240, OnAction: func(id string) {
 		if target, ok := breadcrumbDestination(item.Children, id); ok && target != "" {
 			breadcrumbOpenURL(router, services, target)
 		}
@@ -252,10 +252,10 @@ func breadcrumbOpenURL(router *ui.Router, services ui.Services, target string) {
 	}
 }
 
-func breadcrumbEntries(items []BreadcrumbItem, disabled bool) []menupkg.MenuEntry {
-	entries := make([]menupkg.MenuEntry, len(items))
+func breadcrumbEntries(items []Item, disabled bool) []menupkg.Entry {
+	entries := make([]menupkg.Entry, len(items))
 	for i, item := range items {
-		entries[i] = menupkg.MenuEntry{ID: item.ID, Label: item.Label, Icon: item.Icon, Disabled: disabled || item.Disabled || (item.URL == "" && len(item.Children) == 0)}
+		entries[i] = menupkg.Entry{ID: item.ID, Label: item.Label, Icon: item.Icon, Disabled: disabled || item.Disabled || (item.URL == "" && len(item.Children) == 0)}
 		if len(item.Children) > 0 {
 			entries[i].Children = []menupkg.MenuGroup{{ID: "destinations", Items: breadcrumbEntries(item.Children, disabled || item.Disabled)}}
 		}
@@ -263,7 +263,7 @@ func breadcrumbEntries(items []BreadcrumbItem, disabled bool) []menupkg.MenuEntr
 	return entries
 }
 
-func breadcrumbDestination(items []BreadcrumbItem, id string) (string, bool) {
+func breadcrumbDestination(items []Item, id string) (string, bool) {
 	for _, item := range items {
 		if item.Disabled {
 			continue

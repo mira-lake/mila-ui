@@ -9,9 +9,9 @@ import (
 )
 
 func TestCalendarPairSharesTrailingNavigation(t *testing.T) {
-	var state calendar.CalendarState
+	var state calendar.State
 	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.Calendar(c, &state, calendar.CalendarOptions{Months: 2, Today: calDay(2026, 11, 12)})
+		calendar.Calendar(c, &state, calendar.Options{Months: 2, Today: calDay(2026, 11, 12)})
 	}, 900, 500)
 	tt.SetLocale("zh-Hans")
 	if !tt.HasText("2026年11月") || !tt.HasText("2026年12月") {
@@ -39,9 +39,9 @@ func TestCalendarPairSharesTrailingNavigation(t *testing.T) {
 func TestCalendarSingleVisibleMonthKeepsForwardNavigation(t *testing.T) {
 	for _, months := range []int{1, 2} {
 		t.Run(strconv.Itoa(months), func(t *testing.T) {
-			var state calendar.CalendarState
+			var state calendar.State
 			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.Calendar(c, &state, calendar.CalendarOptions{Months: months, Today: calDay(2026, 11, 12)})
+				calendar.Calendar(c, &state, calendar.Options{Months: months, Today: calDay(2026, 11, 12)})
 			}, 390, 500)
 			tt.SetLocale("zh-Hans")
 			calClick(t, tt, "下一页")
@@ -53,9 +53,9 @@ func TestCalendarSingleVisibleMonthKeepsForwardNavigation(t *testing.T) {
 }
 
 func TestCalendarHeadingLeavesHeaderWhitespaceInactive(t *testing.T) {
-	var state calendar.CalendarState
+	var state calendar.State
 	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.Calendar(c, &state, calendar.CalendarOptions{Today: calDay(2026, 11, 12)})
+		calendar.Calendar(c, &state, calendar.Options{Today: calDay(2026, 11, 12)})
 	}, 390, 500)
 	tt.SetLocale("en")
 	heading, ok := tt.AccessByRole(ui.RoleButton, "November 2026")
@@ -80,10 +80,10 @@ func TestCalendarHeadingLeavesHeaderWhitespaceInactive(t *testing.T) {
 func TestCalendarReadOnlySecondHeadingOpensItsYear(t *testing.T) {
 	today := calDay(2026, 12, 12)
 	value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today}}
-	var state calendar.CalendarState
+	var state calendar.State
 	var picks int
 	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.Calendar(c, &state, calendar.CalendarOptions{
+		calendar.Calendar(c, &state, calendar.Options{
 			Today: today, Value: value, Months: 2, ReadOnly: true,
 			OnChange: func(calendar.CalendarValue) { picks++ },
 		})

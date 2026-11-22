@@ -208,7 +208,7 @@ func renderSettingsSegmentedRow(
 		})
 		ui.Box(c).MinHeight(36).Width(244).MaxWidthPercent(100).Center().Shrink(0).Children(func() {
 			c.Key(key + "-seg")
-			segmented.Segmented(c, value, options, segmented.SegmentedOptions{
+			segmented.Segmented(c, value, options, segmented.Options{
 				Label: title,
 				Size:  button.Small,
 				Block: true,
@@ -258,9 +258,9 @@ func renderComposerPreferenceSheet(c *ui.Context, d *composerInputPreferences, c
 			})
 			ui.Box(c).Height(30).Center().Shrink(0).Children(func() {
 				c.Key("reset-defaults")
-				button.Button(c, composerSettingsCopy(locale, "Reset"), button.ButtonOptions{
+				button.Button(c, composerSettingsCopy(locale, "Reset"), button.Options{
 					Icon:  icons.RotateCcw(),
-					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault()},
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault()},
 				}).FontSize(theme.FontCaption).OnClick(func() {
 					d.resetDefaults()
 				})
@@ -372,8 +372,8 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					} {
 						sym := tr.sym
 						c.Key(tr.key)
-						button.Button(c, tr.label, button.ButtonOptions{
-							Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+						button.Button(c, tr.label, button.Options{
+							Style: button.Style{Variant: button.Neutral, Size: button.Small},
 						}).FontSize(theme.FontCaption).OnClick(func() {
 							d.insertTrigger(c, sym)
 						})

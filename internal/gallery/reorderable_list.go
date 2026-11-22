@@ -176,7 +176,7 @@ func (d *reorderListDemo) items(index int, language string, compact bool) []reor
 			}
 			if !compact && d.GuardTop && len(items) == 0 {
 				it.Trailing = func(c *ui.Context) {
-					tag.Tag(c, reorderListCopy(language, "GuardedBadge"), tag.TagOptions{
+					tag.Tag(c, reorderListCopy(language, "GuardedBadge"), tag.Options{
 						Tone:    tag.TagBrand,
 						Variant: tag.TagSubtle,
 					})
@@ -206,12 +206,12 @@ func (d *reorderListDemo) items(index int, language string, compact bool) []reor
 			locked := spec.locked
 			it.Trailing = func(c *ui.Context) {
 				if locked {
-					tag.Tag(c, reorderListCopy(language, "PinnedBadge"), tag.TagOptions{
+					tag.Tag(c, reorderListCopy(language, "PinnedBadge"), tag.Options{
 						Tone:    tag.TagNeutral,
 						Variant: tag.TagOutline,
 					})
 				}
-				tag.Tag(c, shortcut, tag.TagOptions{
+				tag.Tag(c, shortcut, tag.Options{
 					Tone:    tag.TagNeutral,
 					Variant: tag.TagSubtle,
 				})
@@ -227,7 +227,7 @@ func (d *reorderListDemo) items(index int, language string, compact bool) []reor
 					c,
 					reorderListCopy(language, "RemoveAction", map[string]any{"name": title}),
 					icons.X(),
-					button.ButtonStyle{
+					button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Small,
 						Disabled:     locked,
@@ -335,40 +335,40 @@ func (s *State) reorderListSections(index int) []documentSection {
 									{ID: "cards", Label: reorderListCopy(lang, "SurfaceCards")},
 									{ID: "inset", Label: reorderListCopy(lang, "SurfaceInset")},
 									{ID: "flush", Label: reorderListCopy(lang, "SurfaceFlush")},
-								}, segmented.SegmentedOptions{
+								}, segmented.Options{
 									Label: reorderListCopy(lang, "Surface"),
 									Size:  button.Small,
 								})
-								checkbox.Checkbox(c, &d.RowDrag, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "RowDrag")})
+								checkbox.Checkbox(c, &d.RowDrag, checkbox.Options{Label: reorderListCopy(lang, "RowDrag")})
 							})
 							ui.Row(c).Wrap().Gap(12).Children(func() {
-								checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Disabled")})
+								checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: reorderListCopy(lang, "Disabled")})
 								if index < 2 {
-									checkbox.Checkbox(c, &d.Wrap, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Wrap")})
+									checkbox.Checkbox(c, &d.Wrap, checkbox.Options{Label: reorderListCopy(lang, "Wrap")})
 								} else if index < 4 {
-									checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Narrow")})
+									checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: reorderListCopy(lang, "Narrow")})
 								}
 								if index == 0 || index == 3 {
 									if index == 0 {
-										checkbox.Checkbox(c, &d.HideNumbers, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "HideNumbers")})
+										checkbox.Checkbox(c, &d.HideNumbers, checkbox.Options{Label: reorderListCopy(lang, "HideNumbers")})
 									}
 									if index == 3 {
-										checkbox.Checkbox(c, &d.ShowGroupNumbers, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "ShowGroupNumbers")})
-										checkbox.Checkbox(c, &d.RejectIncoming, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "RejectIncoming")})
+										checkbox.Checkbox(c, &d.ShowGroupNumbers, checkbox.Options{Label: reorderListCopy(lang, "ShowGroupNumbers")})
+										checkbox.Checkbox(c, &d.RejectIncoming, checkbox.Options{Label: reorderListCopy(lang, "RejectIncoming")})
 									}
 									guardLabel := reorderListCopy(lang, "GuardTop")
 									if index == 3 {
 										guardLabel = reorderListCopy(lang, "DeclineMoves")
 									}
-									checkbox.Checkbox(c, &d.GuardTop, checkbox.CheckboxOptions{Label: guardLabel})
+									checkbox.Checkbox(c, &d.GuardTop, checkbox.Options{Label: guardLabel})
 								}
-								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "ReduceMotion")})
-								checkbox.Checkbox(c, &d.Wide, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Wide")})
+								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: reorderListCopy(lang, "ReduceMotion")})
+								checkbox.Checkbox(c, &d.Wide, checkbox.Options{Label: reorderListCopy(lang, "Wide")})
 							})
 							button.ActionGroup(c).Children(func() {
 								c.Key("focus")
-								button.Button(c, reorderListCopy(lang, "FocusFirst"), button.ButtonOptions{
-									Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+								button.Button(c, reorderListCopy(lang, "FocusFirst"), button.Options{
+									Style: button.Style{Variant: button.Neutral, Size: button.Small},
 								}).OnClick(func() {
 									if index == 4 {
 										d.State.FocusHandle(c, d.firstVisibilityID())
@@ -384,38 +384,38 @@ func (s *State) reorderListSections(index int) []documentSection {
 								})
 								if index == 0 {
 									c.Key("reverse")
-									button.Button(c, reorderListCopy(lang, "Reverse"), button.ButtonOptions{
-										Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+									button.Button(c, reorderListCopy(lang, "Reverse"), button.Options{
+										Style: button.Style{Variant: button.Neutral, Size: button.Small},
 									}).OnClick(func() {
 										slices.Reverse(d.Order)
 										d.LastReceipt = ""
 									})
 									c.Key("clear")
-									button.Button(c, reorderListCopy(lang, "Clear"), button.ButtonOptions{
-										Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+									button.Button(c, reorderListCopy(lang, "Clear"), button.Options{
+										Style: button.Style{Variant: button.Neutral, Size: button.Small},
 									}).OnClick(func() {
 										d.Order = []int{}
 										d.LastReceipt = ""
 									})
 								} else if index == 4 {
 									c.Key("hide-all")
-									button.Button(c, reorderListCopy(lang, "VisibilityHideAll"), button.ButtonOptions{
-										Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+									button.Button(c, reorderListCopy(lang, "VisibilityHideAll"), button.Options{
+										Style: button.Style{Variant: button.Neutral, Size: button.Small},
 									}).OnClick(func() {
 										d.setAllVisible(false)
 										d.LastReceipt = reorderListCopy(lang, "VisibilityHiddenAllReceipt")
 									})
 									c.Key("show-all")
-									button.Button(c, reorderListCopy(lang, "VisibilityShowAll"), button.ButtonOptions{
-										Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+									button.Button(c, reorderListCopy(lang, "VisibilityShowAll"), button.Options{
+										Style: button.Style{Variant: button.Neutral, Size: button.Small},
 									}).OnClick(func() {
 										d.setAllVisible(true)
 										d.LastReceipt = reorderListCopy(lang, "VisibilityShownAllReceipt")
 									})
 								} else {
 									c.Key("locate")
-									button.Button(c, reorderListCopy(lang, "LocateLast"), button.ButtonOptions{
-										Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+									button.Button(c, reorderListCopy(lang, "LocateLast"), button.Options{
+										Style: button.Style{Variant: button.Neutral, Size: button.Small},
 									}).OnClick(func() {
 										items := d.items(index, lang, false)
 										if len(items) > 0 {
@@ -424,8 +424,8 @@ func (s *State) reorderListSections(index int) []documentSection {
 									})
 								}
 								c.Key("reset")
-								button.Button(c, reorderListCopy(lang, "Reset"), button.ButtonOptions{
-									Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+								button.Button(c, reorderListCopy(lang, "Reset"), button.Options{
+									Style: button.Style{Variant: button.Neutral, Size: button.Small},
 								}).OnClick(func() {
 									d.reset(index)
 								})
@@ -539,13 +539,13 @@ func reorderListSource(index int, language string, d *reorderListDemo) string {
 	b.WriteString("        items[i] = reorderlist.Item{\n")
 	b.WriteString("            ID: cmd.ID, Title: cmd.Title, Detail: cmd.Detail, Disabled: cmd.Locked,\n")
 	b.WriteString("            Trailing: func(c *ui.Context) {\n")
-	b.WriteString("                tag.Tag(c, shortcut, tag.TagOptions{Tone: tag.TagNeutral, Variant: tag.TagSubtle})\n")
+	b.WriteString("                tag.Tag(c, shortcut, tag.Options{Tone: tag.TagNeutral, Variant: tag.TagSubtle})\n")
 	b.WriteString("            },\n")
 	b.WriteString("            Actions: func(c *ui.Context) {\n")
 	b.WriteString("                c.Key(\"enable\")\n")
 	b.WriteString("                toggle.Switch(c, &cmd.Enabled, toggle.SwitchOptions{Label: title}).AlignSelf(ui.Center)\n")
 	b.WriteString("                c.Key(\"remove\")\n")
-	b.WriteString("                button.IconButton(c, \"Remove \"+title, icons.X(), button.ButtonStyle{\n")
+	b.WriteString("                button.IconButton(c, \"Remove \"+title, icons.X(), button.Style{\n")
 	b.WriteString("                    Variant: button.Quiet, Size: button.Small, Disabled: locked,\n")
 	b.WriteString("                })\n")
 	b.WriteString("            },\n        }\n    }\n")

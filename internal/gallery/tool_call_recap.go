@@ -70,7 +70,7 @@ func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMateri
 				}
 				if playable {
 					label := galleryText(c.Locale(), "callRecapReplay")
-					button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Shrink(0).Size(26, 26).Tooltip(label).OnClick(func() { r.restart = true })
+					button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Shrink(0).Size(26, 26).Tooltip(label).OnClick(func() { r.restart = true })
 				}
 			})
 		}

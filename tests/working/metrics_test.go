@@ -165,7 +165,7 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Children(func() {
 					working.WorkingBar(c, working.WorkingBarOptions{MetricsOptions: working.MetricsOptions{Snapshot: s, Slot: ref, IDs: ids, Scroll: &scroll}, Visible: visible, Status: status}).Bind(&bar)
-					button.StyleButton(c, ui.Button(c, "Host"), button.ButtonStyle{})
+					button.StyleButton(c, ui.Button(c, "Host"), button.Style{})
 				})
 			}
 			tt := ui.NewTester(view, width, 844)
@@ -220,7 +220,7 @@ func TestRoundFooterNeverScrollsOrWraps(t *testing.T) {
 		view := func(c *ui.Context) {
 			c.SetTheme(theme.Theme(true))
 			ui.Column(c).Fill().Children(func() {
-				working.RoundMetrics(c, working.MetricsOptions{Snapshot: snapshot, Slot: ref, Actions: func() { button.StyleButton(c, ui.Button(c, "Copy"), button.ButtonStyle{Size: button.Small}) }})
+				working.RoundMetrics(c, working.MetricsOptions{Snapshot: snapshot, Slot: ref, Actions: func() { button.StyleButton(c, ui.Button(c, "Copy"), button.Style{Size: button.Small}) }})
 				ui.Text(c, "After footer")
 			})
 		}

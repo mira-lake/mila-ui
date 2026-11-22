@@ -25,7 +25,7 @@ func TestSidebarThreeLevelSectionsRetainSelectionAndIndependentDisclosure(t *tes
 							{ID: "icon", Label: "Icon button"},
 						}},
 					}},
-				}, sidebar.SidebarOptions{
+				}, sidebar.Options{
 					Label:         "Nested navigation",
 					SelectedID:    selected,
 					SelectOnFocus: true,
@@ -97,7 +97,7 @@ func TestSidebarIconsAndFixedSectionsPreserveSemantics(t *testing.T) {
 				{ID: "group", Label: "Group", Section: true, Open: &open, Icon: icon, Children: []sidebar.SidebarNode{
 					{ID: "leaf", Label: "Leaf"},
 				}},
-			}, sidebar.SidebarOptions{SelectedID: selected}).Width(260).Height(400)
+			}, sidebar.Options{SelectedID: selected}).Width(260).Height(400)
 		}, 390, 500)
 		fixedHeader, ok := tt.AccessByRole(ui.RoleTreeItem, "Empty Fixed")
 		if !ok || fixedHeader.Expandable {
@@ -143,7 +143,7 @@ func TestSidebarSelectOnFocusAndSingleTabStop(t *testing.T) {
 						{ID: "buttons", Label: "按钮", Icon: icon},
 						{ID: "fields", Label: "输入框"},
 					}},
-				}, sidebar.SidebarOptions{
+				}, sidebar.Options{
 					Label:         "组件导航",
 					SelectedID:    selected,
 					SelectOnFocus: true,
@@ -195,7 +195,7 @@ func TestSidebarNativeTreeDisclosureFocusAndIndependentSelection(t *testing.T) {
 			selected := "a1"
 			calls := 0
 			tt := ui.NewTester(func(c *ui.Context) {
-				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+				sidebar.Sidebar(c, nodes, sidebar.Options{
 					Label: "Projects", SelectedID: selected, Accordion: accordion,
 					OnSelect: func(id string) { selected = id; calls++ },
 				}).Width(280).Height(360)
@@ -250,7 +250,7 @@ func TestSidebarRowActionsAndContextRetainOriginalID(t *testing.T) {
 	current, last := "a", ""
 	menu := new(menuui.ActionMenuState)
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+		sidebar.Sidebar(c, nodes, sidebar.Options{
 			SelectedID: current,
 			OnSelect:   func(id string) { current = id },
 			Trailing: func(c *ui.Context, id string, row ui.Element) {
@@ -313,7 +313,7 @@ func TestSidebarWidthsFooterDisabledScrollAndIdentity(t *testing.T) {
 				var scroll ui.ScrollState
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(dark))
-					sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+					sidebar.Sidebar(c, nodes, sidebar.Options{
 						Label: "Navigation", SelectedID: selected, Disabled: disabled, Scroll: &scroll,
 						Header:   func(c *ui.Context) { ui.Text(c, "Header") },
 						Footer:   func(c *ui.Context) { ui.Button(c, "Footer") },
@@ -358,7 +358,7 @@ func BenchmarkSidebarBuild(b *testing.B) {
 				nodes[i] = sidebar.SidebarNode{ID: fmt.Sprint(i), Label: "Session"}
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{Label: "Sessions"}).Width(300).Height(600)
+				sidebar.Sidebar(c, nodes, sidebar.Options{Label: "Sessions"}).Width(300).Height(600)
 			}, 390, 700)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -376,7 +376,7 @@ func TestSidebarRTLAndReorderedOriginalNodes(t *testing.T) {
 	}}
 	selected := "one"
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{SelectedID: selected, OnSelect: func(id string) { selected = id }}).Width(300).Height(360)
+		sidebar.Sidebar(c, nodes, sidebar.Options{SelectedID: selected, OnSelect: func(id string) { selected = id }}).Width(300).Height(360)
 	}, 390, 440)
 	tt.SetDirection(ui.RightToLeft)
 	tt.Click("Branch")
@@ -403,7 +403,7 @@ func TestSidebarDisabledBranchBlocksDescendantsAndActions(t *testing.T) {
 	}}
 	calls := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+		sidebar.Sidebar(c, nodes, sidebar.Options{
 			OnSelect: func(string) { calls++ },
 			Trailing: func(c *ui.Context, id string, row ui.Element) {
 				ui.Button(c, "Action "+id).OnClick(func() { calls++ })
@@ -433,7 +433,7 @@ func TestSidebarHeaderTogglePreservesTreeFocus(t *testing.T) {
 		if showFooter {
 			footer = func(c *ui.Context) { ui.Text(c, "Account") }
 		}
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+		sidebar.Sidebar(c, nodes, sidebar.Options{
 			Label: "Projects", SelectedID: selected, Header: header, Footer: footer,
 			OnSelect: func(id string) { selected = id },
 		}).Width(280).Height(360)
@@ -465,7 +465,7 @@ func TestSidebarScrollerBleedKeepsScrollbarOutsideRows(t *testing.T) {
 	var scrollBounds ui.Rect
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+		sidebar.Sidebar(c, nodes, sidebar.Options{
 			Label:      "Nav",
 			SelectedID: "0",
 			Scroll:     &scroll,
@@ -497,7 +497,7 @@ func TestSidebarSelectableBranchNavigatesAndFoldsIndependently(t *testing.T) {
 					{ID: "icon", Label: "Icon button"},
 				}},
 			}},
-		}, sidebar.SidebarOptions{
+		}, sidebar.Options{
 			Label:      "Selectable subgroup",
 			SelectedID: selected,
 			OnSelect:   func(id string) { selected = id; changes++ },
@@ -541,7 +541,7 @@ func TestSidebarOrdinaryTooltipOnlyForClippedTitle(t *testing.T) {
 		sidebar.Sidebar(c, []sidebar.SidebarNode{
 			{ID: "short", Label: "Overview"},
 			{ID: "long", Label: currentTitle},
-		}, sidebar.SidebarOptions{}).Width(180).Height(180)
+		}, sidebar.Options{}).Width(180).Height(180)
 	}, 390, 240)
 	tt.Frame()
 	for _, label := range []string{"Overview", title} {

@@ -12,11 +12,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// TreeTableOptions supplies native presentation and host-owned operations.
+// Options supplies native presentation and host-owned operations.
 // Compare sorts siblings only and is reevaluated on Sort/ReplaceRows/replies.
 // OnLoad must dispatch this original request outside the UI thread; publish
 // ReceiveChildren on the owning Window.Update. No host I/O occurs in rendering.
-type TreeTableOptions struct {
+type Options struct {
 	Label                              string
 	EmptyMessage                       string
 	Selectable, ReduceMotion, Disabled bool
@@ -26,7 +26,7 @@ type TreeTableOptions struct {
 	OnActivate                         func(id string)
 }
 
-func treeTableSubmit(s *TreeTableState, key treeTableKey, o TreeTableOptions) {
+func treeTableSubmit(s *State, key treeTableKey, o Options) {
 	if s.closed || o.Disabled || s.nodes[key.id] == nil {
 		return
 	}
@@ -47,7 +47,7 @@ func treeTableSubmit(s *TreeTableState, key treeTableKey, o TreeTableOptions) {
 	}
 }
 
-func treeTableClick(c *ui.Context, s *TreeTableState, key treeTableKey, o TreeTableOptions) {
+func treeTableClick(c *ui.Context, s *State, key treeTableKey, o Options) {
 	if s.closed || o.Disabled || s.nodes[key.id] == nil {
 		return
 	}
@@ -80,7 +80,7 @@ func treeTableGuides(c *ui.Context, body ui.Element, depth int, color ui.Color) 
 	})
 }
 
-func treeTableRequest(s *TreeTableState, id string, o TreeTableOptions) {
+func treeTableRequest(s *State, id string, o Options) {
 	if o.OnLoad == nil {
 		return
 	}
@@ -89,17 +89,17 @@ func treeTableRequest(s *TreeTableState, id string, o TreeTableOptions) {
 	}
 }
 
-func treeTableLoadButton(c *ui.Context, s *TreeTableState, id, label string, o TreeTableOptions) {
+func treeTableLoadButton(c *ui.Context, s *State, id, label string, o Options) {
 	request := func() { treeTableRequest(s, id, o) }
 	// The focused button takes Enter ahead of OutlineTable's row submission.
-	button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Size: button.Small, Disabled: o.OnLoad == nil}).
+	button.StyleButton(c, ui.Button(c, label), button.Style{Size: button.Small, Disabled: o.OnLoad == nil}).
 		Shrink(0).OnClick(request).OnShortcut(0, ui.KeyEnter, request)
 }
 
-func treeTableCheckbox(c *ui.Context, s *TreeTableState, id string, o TreeTableOptions) {
+func treeTableCheckbox(c *ui.Context, s *State, id string, o Options) {
 	value := s.CheckState(id)
 	label := i18n.Text(c, "treeTableSelectRow", map[string]any{"name": s.Label(id)})
-	control := checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: label, HideLabel: true, Disabled: o.Disabled || !s.CanSelect(id)})
+	control := checkbox.CheckboxState(c, &value, checkbox.Options{Label: label, HideLabel: true, Disabled: o.Disabled || !s.CanSelect(id)})
 	control.OnClick(func() {
 		if !s.CanSelect(id) {
 			return
@@ -115,7 +115,7 @@ func treeTableCheckbox(c *ui.Context, s *TreeTableState, id string, o TreeTableO
 // its native arrow/indent is followed by an optional checkbox and host-built
 // content. The host cell callback receives original row IDs and column indexes.
 // Internal load notices never reach it. Bound Height/Grow on the result.
-func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell func(id string, col int), o TreeTableOptions) ui.Element {
+func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id string, col int), o Options) ui.Element {
 	restore := s.prepareRows(o.Compare)
 	s.outline.List.Selected = &s.cursor
 	s.outline.List.Sort = &s.Sort
@@ -176,7 +176,7 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 					selected := focused && current == key
 					switch state {
 					case TreeTableLoading:
-						tag := tagpkg.TagOptions{Tone: tagpkg.TagProcessing, Icon: icons.LoaderCircle(), Spin: !reduced, Borderless: true}
+						tag := tagpkg.Options{Tone: tagpkg.TagProcessing, Icon: icons.LoaderCircle(), Spin: !reduced, Borderless: true}
 						if selected && !subtleCurrent {
 							tag.Color = tok.Text.OnAccent
 							tag.Variant = tagpkg.TagOutline

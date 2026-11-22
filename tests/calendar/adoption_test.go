@@ -16,12 +16,12 @@ func TestCalendarMultiplePayloadDoesNotAliasCallerDays(t *testing.T) {
 	backing[0], backing[1] = today.AddDate(0, 0, 2), today
 	original := slices.Clone(backing)
 	value := calendar.CalendarValue{Days: backing}
-	var state calendar.CalendarState
+	var state calendar.State
 	var got calendar.CalendarValue
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		c.Key("multiple")
-		calendar.Calendar(c, &state, calendar.CalendarOptions{
+		calendar.Calendar(c, &state, calendar.Options{
 			Today: today, Mode: calendar.CalendarMultiple, Value: value,
 			OnChange: func(v calendar.CalendarValue) { got = v },
 		})
@@ -42,13 +42,13 @@ func TestCalendarMultiplePayloadDoesNotAliasCallerDays(t *testing.T) {
 
 func TestCalendarRangeDraftSequence(t *testing.T) {
 	today := calDay(2026, 11, 12)
-	var state calendar.CalendarState
+	var state calendar.State
 	var value calendar.CalendarValue
 	events := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		c.Key("range")
-		calendar.Calendar(c, &state, calendar.CalendarOptions{
+		calendar.Calendar(c, &state, calendar.Options{
 			Today: today, Value: value, Mode: calendar.CalendarRange,
 			OnChange: func(v calendar.CalendarValue) { value = v; events++ },
 		})

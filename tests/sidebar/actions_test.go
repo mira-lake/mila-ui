@@ -23,7 +23,7 @@ func TestSidebarHiddenDisclosureComposesIndependentRowActions(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Children(func() {
 					ui.Button(c, "Before")
-					sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+					sidebar.Sidebar(c, nodes, sidebar.Options{
 						TreeGuides: true, HideDisclosure: true, SelectedID: selected, Disabled: disabled,
 						OnSelect: func(id string) { selected = id },
 						Trailing: func(c *ui.Context, id string, row ui.Element) {

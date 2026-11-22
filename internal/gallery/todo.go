@@ -84,7 +84,7 @@ func (s *State) todoSections() []documentSection {
 					key   string
 					value *bool
 				}{{"aiTodoLoading", &d.loading}, {"aiTodoEmpty", &d.empty}, {"aiTodoLong", &d.long}} {
-					checkbox.Checkbox(c, setting.value, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), setting.key)})
+					checkbox.Checkbox(c, setting.value, checkbox.Options{Label: galleryText(c.Locale(), setting.key)})
 				}
 			})
 			button.ActionGroup(c).Children(func() {
@@ -96,7 +96,7 @@ func (s *State) todoSections() []documentSection {
 					{"aiTodoComplete", func() { d.completed = 5 }},
 					{"aiTodoReset", func() { d.completed = 1; d.loading, d.empty, d.long = false, false, false }},
 				} {
-					button.Button(c, galleryText(c.Locale(), action.key), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(action.run)
+					button.Button(c, galleryText(c.Locale(), action.key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(action.run)
 				}
 			})
 		}})

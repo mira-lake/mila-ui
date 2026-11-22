@@ -264,17 +264,17 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 	ui.Row(c).FillWidth().Shrink(0).Padding(6, theme.SpaceControl).Justify(ui.Center).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth).Gap(6).Wrap().Justify(ui.End).Children(func() {
 			c.Key("preferences")
-			button.Button(c, composerSettingsCopy(locale, "Title"), button.ButtonOptions{
-				Icon: icons.Sliders(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+			button.Button(c, composerSettingsCopy(locale, "Title"), button.Options{
+				Icon: icons.Sliders(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() { d.prefsOpen = true })
 			c.Key("working-bar-settings")
-			button.Button(c, composerRailCopy(locale, "WorkingHeading"), button.ButtonOptions{
-				Icon: icons.Settings(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+			button.Button(c, composerRailCopy(locale, "WorkingHeading"), button.Options{
+				Icon: icons.Settings(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() { d.traySettingsOpen = true })
 			if running && !compacting {
 				c.Key("complete-turn")
-				button.Button(c, galleryText(locale, "composerConversationComplete"), button.ButtonOptions{
-					Icon: icons.Check(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+				button.Button(c, galleryText(locale, "composerConversationComplete"), button.Options{
+					Icon: icons.Check(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(func() {
 					d.tray.WorkingExecKey = "completed"
 					d.tray.LastDetail = galleryText(locale, "composerConversationCompleted")
@@ -282,8 +282,8 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 				})
 			} else if !compacting && d.toolbar.Composer.OrchestrationTurnCount() != 0 {
 				c.Key("run-next")
-				button.Button(c, galleryText(locale, "composerConversationRunNext"), button.ButtonOptions{
-					Icon: icons.Play(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+				button.Button(c, galleryText(locale, "composerConversationRunNext"), button.Options{
+					Icon: icons.Play(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(func() { d.dispatchNext(c) })
 			}
 		})

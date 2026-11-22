@@ -153,11 +153,11 @@ func (s *State) designFoundationSections() []documentSection {
 								// Restrained action color contrast on canvas
 								ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 									c.Key("surface-primary")
-									button.Button(c, foundationCopy(c.Locale(), "MainAction"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small}})
+									button.Button(c, foundationCopy(c.Locale(), "MainAction"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small}})
 									c.Key("surface-neutral")
-									button.Button(c, foundationCopy(c.Locale(), "RegularAction"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}})
+									button.Button(c, foundationCopy(c.Locale(), "RegularAction"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}})
 									c.Key("surface-danger")
-									button.Button(c, foundationCopy(c.Locale(), "RiskAction"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Danger, Size: button.Small}})
+									button.Button(c, foundationCopy(c.Locale(), "RiskAction"), button.Options{Style: button.Style{Variant: button.Danger, Size: button.Small}})
 								})
 							})
 							// Token swatch grid
@@ -183,8 +183,8 @@ func (s *State) designFoundationSections() []documentSection {
 					Settings: func() {
 						ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 							c.Key("foundation-high-contrast")
-							button.ToggleButton(c, &s.HighContrast, foundationCopy(c.Locale(), "HighContrast"), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
+							button.ToggleButton(c, &s.HighContrast, foundationCopy(c.Locale(), "HighContrast"), button.Options{
+								Style: button.Style{Size: button.Small},
 							}).OnChange(func() {
 								s.setHighContrast(s.HighContrast)
 							})
@@ -268,7 +268,7 @@ func (s *State) designFoundationSections() []documentSection {
 						c.Key(item.key)
 						ui.Column(c).Gap(uitheme.SpaceInline).AlignItems(ui.Start).Children(func() {
 							ui.Text(c, foundationCopy(c.Locale(), item.key+"Role")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
-							button.Button(c, foundationCopy(c.Locale(), item.key), button.ButtonOptions{Style: button.ButtonStyle{Variant: item.variant}})
+							button.Button(c, foundationCopy(c.Locale(), item.key), button.Options{Style: button.Style{Variant: item.variant}})
 						})
 					}
 				})
@@ -280,16 +280,16 @@ func (s *State) designFoundationSections() []documentSection {
 				ui.Column(c).FillWidth().Gap(16).Children(func() {
 					button.ActionGroup(c).Gap(12).Children(func() {
 						c.Key("ready")
-						button.Button(c, foundationCopy(c.Locale(), "Ready"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary}})
+						button.Button(c, foundationCopy(c.Locale(), "Ready"), button.Options{Style: button.Style{Variant: button.Primary}})
 						c.Key("busy")
-						button.LoadingButton(c, foundationCopy(c.Locale(), "Busy"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Busy: true, ReduceMotion: true}})
+						button.LoadingButton(c, foundationCopy(c.Locale(), "Busy"), button.Options{Style: button.Style{Variant: button.Primary, Busy: true, ReduceMotion: true}})
 						c.Key("disabled")
-						button.Button(c, foundationCopy(c.Locale(), "Unavailable"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Disabled: true}})
+						button.Button(c, foundationCopy(c.Locale(), "Unavailable"), button.Options{Style: button.Style{Variant: button.Primary, Disabled: true}})
 					})
 					owner := ui.Column(c).FillWidth().Gap(uitheme.SpaceInline)
 					selected := ui.Local(owner, "foundation-selected", func() bool { return true })
 					owner.Children(func() {
-						button.ToggleButton(c, selected, foundationCopy(c.Locale(), "Selected"), button.ButtonOptions{Icon: icons.Zap()}).AlignSelf(ui.Start)
+						button.ToggleButton(c, selected, foundationCopy(c.Locale(), "Selected"), button.Options{Icon: icons.Zap()}).AlignSelf(ui.Start)
 						ui.Text(c, foundationCopy(c.Locale(), "StatesHint")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
 					})
 				})
@@ -306,11 +306,11 @@ func (s *State) designFoundationSections() []documentSection {
 						c.Key("mode")
 						button.ModeButton(c, &d.Edit,
 							button.ButtonMode{Label: foundationCopy(c.Locale(), "Review"), Icon: icons.Eye()},
-							button.ButtonMode{Label: foundationCopy(c.Locale(), "Edit"), Icon: icons.Pencil()}, button.ButtonStyle{})
+							button.ButtonMode{Label: foundationCopy(c.Locale(), "Edit"), Icon: icons.Pencil()}, button.Style{})
 						c.Key("fast")
-						button.ToggleButton(c, &d.Fast, foundationCopy(c.Locale(), "Fast"), button.ButtonOptions{Icon: icons.Zap()})
+						button.ToggleButton(c, &d.Fast, foundationCopy(c.Locale(), "Fast"), button.Options{Icon: icons.Zap()})
 						c.Key("apply")
-						button.Button(c, foundationCopy(c.Locale(), "Apply"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary}, Icon: icons.Check()}).OnClick(func() { d.Applied = true })
+						button.Button(c, foundationCopy(c.Locale(), "Apply"), button.Options{Style: button.Style{Variant: button.Primary}, Icon: icons.Check()}).OnClick(func() { d.Applied = true })
 					})
 					key := "CompositionHint"
 					if d.Applied {
@@ -353,7 +353,7 @@ func (s *State) designFoundationSections() []documentSection {
 			s.documentExample(c, documentExampleOptions{ID: "foundation-reading", Label: foundationCopy(c.Locale(), "ReadingTypography"), Code: foundationReadingCode, Preview: func() {
 				owner := ui.Column(c).Width(min(float32(760), max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).
 					Padding(20).Background(c.Theme().Background).Radius(8)
-				reader := ui.Local(owner, "foundation-reading", func() uimarkdown.MarkdownState { return uimarkdown.MarkdownState{} })
+				reader := ui.Local(owner, "foundation-reading", func() uimarkdown.State { return uimarkdown.State{} })
 				owner.Children(func() {
 					uimarkdown.MarkdownReader(c, reader, foundationCopy(c.Locale(), "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: uitheme.FontReading, HideHeader: true})
 				})
@@ -457,7 +457,7 @@ func (s *State) designFoundationSections() []documentSection {
 			owner := ui.Column(c).FillWidth()
 			last := ui.Local(owner, "size-sample", func() string { return "" })
 			owner.Children(func() {
-				s.documentExample(c, documentExampleOptions{ID: "foundation-sizes", Label: foundationCopy(c.Locale(), "Sizes"), Code: "for _, size := range []button.Size{button.Small, button.Medium, button.Large} {\n    button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Size: size}})\n}", Preview: func() {
+				s.documentExample(c, documentExampleOptions{ID: "foundation-sizes", Label: foundationCopy(c.Locale(), "Sizes"), Code: "for _, size := range []button.Size{button.Small, button.Medium, button.Large} {\n    button.Button(c, label, button.Options{Style: button.Style{Size: size}})\n}", Preview: func() {
 					button.ActionGroup(c).Children(func() {
 						for _, item := range []struct {
 							size button.Size
@@ -465,7 +465,7 @@ func (s *State) designFoundationSections() []documentSection {
 						}{{button.Small, "Small"}, {button.Medium, "Medium"}, {button.Large, "Large"}} {
 							label := foundationCopy(c.Locale(), item.key)
 							c.Key(item.key)
-							button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Size: item.size}}).OnClick(func() { *last = label })
+							button.Button(c, label, button.Options{Style: button.Style{Size: item.size}}).OnClick(func() { *last = label })
 						}
 					})
 				}, Feedback: func() {
@@ -551,24 +551,24 @@ const foundationEmphasisCode = `for _, action := range []struct {
     {"Delete", button.Danger},
 } {
     c.Key(action.label)
-    button.Button(c, action.label, button.ButtonOptions{
-        Style: button.ButtonStyle{Variant: action.variant},
+    button.Button(c, action.label, button.Options{
+        Style: button.Style{Variant: action.variant},
     })
 }`
 
-const foundationStatesCode = `button.Button(c, "Ready", button.ButtonOptions{
-    Style: button.ButtonStyle{Variant: button.Primary},
+const foundationStatesCode = `button.Button(c, "Ready", button.Options{
+    Style: button.Style{Variant: button.Primary},
 })
-button.LoadingButton(c, "Processing", button.ButtonOptions{
-    Style: button.ButtonStyle{
+button.LoadingButton(c, "Processing", button.Options{
+    Style: button.Style{
         Variant: button.Primary, Busy: true, ReduceMotion: true,
     },
 })
-button.Button(c, "Unavailable", button.ButtonOptions{
-    Style: button.ButtonStyle{Variant: button.Primary, Disabled: true},
+button.Button(c, "Unavailable", button.Options{
+    Style: button.Style{Variant: button.Primary, Disabled: true},
 })
 // selected belongs to the caller; it starts true in this example.
-button.ToggleButton(c, &selected, "Fast mode", button.ButtonOptions{
+button.ToggleButton(c, &selected, "Fast mode", button.Options{
     Icon: icons.Zap(),
 })`
 
@@ -578,12 +578,12 @@ button.ActionGroup(c).Gap(12).Children(func() {
     button.ModeButton(c, &edit,
         button.ButtonMode{Label: "Review", Icon: icons.Eye()},
         button.ButtonMode{Label: "Edit", Icon: icons.Pencil()},
-        button.ButtonStyle{},
+        button.Style{},
     )
     c.Key("fast")
-    button.ToggleButton(c, &fast, "Fast", button.ButtonOptions{Icon: icons.Zap()})
+    button.ToggleButton(c, &fast, "Fast", button.Options{Icon: icons.Zap()})
     c.Key("apply")
-    button.Button(c, "Apply changes", button.ButtonOptions{
-        Style: button.ButtonStyle{Variant: button.Primary}, Icon: icons.Check(),
+    button.Button(c, "Apply changes", button.Options{
+        Style: button.Style{Variant: button.Primary}, Icon: icons.Check(),
     }).OnClick(func() { applied = true })
 })`

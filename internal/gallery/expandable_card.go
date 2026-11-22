@@ -113,7 +113,7 @@ func cardOptions(c *ui.Context, index int, d *expandableCardDemo) card.Expandabl
 			ui.Text(c, fmt.Sprintf("v%d", d.Version)).FontSize(theme.FontCaption).SingleLine().FontFeatures("tnum")
 		}
 		o.Actions = func() {
-			button.IconButton(c, cardCopy(c.Locale(), "Refresh"), icons.RefreshCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Version++ })
+			button.IconButton(c, cardCopy(c.Locale(), "Refresh"), icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Version++ })
 		}
 	} else {
 		o.Description = cardCopy(c.Locale(), "EnvironmentDescription")
@@ -221,7 +221,7 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 		}
 		b.WriteString("    },\n")
 		if index == 3 {
-			fmt.Fprintf(&b, "    Actions: func() {\n        button.IconButton(c, %q, icons.RefreshCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { model.Version++ })\n    },\n", cardCopy(locale, "Refresh"))
+			fmt.Fprintf(&b, "    Actions: func() {\n        button.IconButton(c, %q, icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { model.Version++ })\n    },\n", cardCopy(locale, "Refresh"))
 		}
 		b.WriteString("}, func() {\n")
 		if index == 2 {
@@ -250,13 +250,13 @@ func (s *State) expandableCardSections(index int) []documentSection {
 			}
 			s.documentExample(c, documentExampleOptions{ID: expandableCardIDs[index], Label: cardCopy(c.Locale(), fmt.Sprintf("Name%d", index)), Code: expandableCardSource(index, d, c.Locale()), Preview: func() { renderExpandableCard(c, index, d) }, Settings: func() {
 				if index == 2 {
-					button.ToggleButton(c, &d.More, cardCopy(c.Locale(), "Advance"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+					button.ToggleButton(c, &d.More, cardCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
 				}
 				if index == 7 {
-					checkbox.Checkbox(c, &d.More, checkbox.CheckboxOptions{Label: cardCopy(c.Locale(), "StripMore")})
+					checkbox.Checkbox(c, &d.More, checkbox.Options{Label: cardCopy(c.Locale(), "StripMore")})
 				}
 				if index == 1 || index == 2 || index == 5 || index == 6 {
-					checkbox.Checkbox(c, &d.Long, checkbox.CheckboxOptions{Label: cardCopy(c.Locale(), "Long")})
+					checkbox.Checkbox(c, &d.Long, checkbox.Options{Label: cardCopy(c.Locale(), "Long")})
 				}
 				if (index == 5 || index == 6) && d.Version > 1 {
 					ui.Text(c, fmt.Sprintf(flatCardCopy(c.Locale(), "Revision"), d.Version-1)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)

@@ -32,7 +32,7 @@ type SidebarNode struct {
 	// IconColor overrides icon ink when nontransparent; danger retains priority.
 	// The zero value follows the row's normal theme and selection colors.
 	IconColor                ui.Color
-	IconBadge, TrailingBadge *badge.BadgeOptions
+	IconBadge, TrailingBadge *badge.Options
 	Section, Fixed           bool
 	// Selectable allows a branch node to also act as a navigable destination
 	// via OnSelect. Its chevron and tree arrow keys control disclosure.
@@ -46,7 +46,7 @@ type SidebarNode struct {
 	OnActivate func()
 }
 
-// SidebarOptions separates destinations, disclosure and object actions.
+// Options separates destinations, disclosure and object actions.
 //
 // SelectedID highlights the active destination; OnSelect requests navigation
 // to its original ID. By default, moving keyboard focus across tree items
@@ -61,7 +61,7 @@ type SidebarNode struct {
 // Scroll optionally tracks the middle scroller's position. Slots build immediate
 // UI only; Trailing can attach Menu or ActionMenu to the current-build row,
 // keyed to its original ID.
-type SidebarOptions struct {
+type Options struct {
 	// TreeGuides draws rectilinear parent/child paths with 40-DIP indentation.
 	// It changes presentation only; selection never forces a branch open.
 	TreeGuides bool
@@ -133,7 +133,7 @@ func sidebarContainsDestination(items []SidebarNode, target string) bool {
 // returned pane's height (or grow it within a bounded parent). Every row flows
 // through one unified row and progressive-indent pipeline while acting as a
 // single Tab stop.
-func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
+func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	black := tok.Mode == theme.AppearanceBlack

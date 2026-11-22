@@ -11,7 +11,7 @@ import (
 )
 
 type threadInfoFileTree struct {
-	state    filetree.FileTreeState
+	state    filetree.State
 	files    map[string]threadInfoFile
 	counts   map[string]int
 	snapshot []threadInfoFile
@@ -21,7 +21,7 @@ type threadInfoFileTree struct {
 // reads. Full paths identify files; compact directory labels are presentation.
 func newThreadInfoFileTree(id string, files []threadInfoFile) *threadInfoFileTree {
 	tree := &threadInfoFileTree{
-		state: filetree.FileTreeState{Ref: filetree.FileRef{Root: "/workspace/atlas", Source: "git", Window: id}},
+		state: filetree.State{Ref: filetree.FileRef{Root: "/workspace/atlas", Source: "git", Window: id}},
 		files: make(map[string]threadInfoFile), counts: make(map[string]int),
 		snapshot: slices.Clone(files),
 	}
@@ -76,16 +76,16 @@ func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files [
 		tree.state.Replace(next.state.Nodes)
 		tree.files, tree.counts, tree.snapshot = next.files, next.counts, next.snapshot
 	}
-	filetree.FileTree(c.Key(id), &tree.state, filetree.FileTreeOptions{
+	filetree.FileTree(c.Key(id), &tree.state, filetree.Options{
 		Label: threadInfoText(c.Locale(), "FilesChanged"), HideHeader: true, FitContent: true, Height: 800,
 		Compact: true, ReadOnly: true, MonochromeIcons: true,
-		OnSelection: func(items []filetree.FileTreeItem) {
+		OnSelection: func(items []filetree.Item) {
 			if len(items) == 1 {
 				d.Selected[id] = items[0].Ref.Path
 			}
 		},
 		TrailingWidth: 76,
-		Trailing: func(c *ui.Context, item filetree.FileTreeItem) {
+		Trailing: func(c *ui.Context, item filetree.Item) {
 			if file, ok := tree.files[item.Ref.Path]; ok {
 				threadInfoFileStats(c, file.Added, file.Deleted, file.Path, true)
 			} else {

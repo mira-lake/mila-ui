@@ -210,7 +210,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 				actionEpoch uint64
 			}{s, epoch})
 			ui.Row(c).Width(60).Height(max(float32(30), fontSize*1.5+8)).AlignItems(ui.Center).Gap(4).Children(func() {
-				style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}
+				style := button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}
 				if s.editing {
 					button.IconButton(c, actionLabel("editableTextConfirm"), icons.Check(), style).Size(28, 28).OnClick(func() { confirm(s.draft) }).OnShortcut(0, ui.KeyEscape, cancel)
 					button.IconButton(c, actionLabel("editableTextCancel"), icons.X(), style).Size(28, 28).OnClick(cancel).OnShortcut(0, ui.KeyEscape, cancel)

@@ -40,10 +40,10 @@ type DateConstraints struct {
 	MaxDays      int
 }
 
-// CalendarState retains only local navigation and focus for one calendar/window.
+// State retains only local navigation and focus for one calendar/window.
 // Give each instance its own state and stable key. Changing appearance does not
 // clear the selection, which remains caller-owned.
-type CalendarState struct {
+type State struct {
 	units                   [12]ui.Handle
 	unitCursor              int
 	unitFocus               bool
@@ -61,7 +61,7 @@ type CalendarState struct {
 type DateFieldState struct {
 	Open     bool
 	draft    CalendarValue
-	calendar CalendarState
+	calendar State
 }
 
 func civil(d time.Time) time.Time {
@@ -204,7 +204,7 @@ func chosenDate(v CalendarValue, d time.Time, mode CalendarMode) bool {
 	}
 	return sameDate(v.Start, d) || sameDate(v.End, d)
 }
-func (s *CalendarState) sync(v CalendarValue, seed time.Time, mode CalendarMode) {
+func (s *State) sync(v CalendarValue, seed time.Time, mode CalendarMode) {
 	if s.month.IsZero() || !sameDate(s.observed, v.Start) || s.mode != mode {
 		d := v.Start
 		if d.IsZero() {
@@ -254,7 +254,7 @@ type calendarLabels struct {
 	day, number [84]string
 }
 
-func (s *CalendarState) prepareLabels(locale string, first time.Weekday) {
+func (s *State) prepareLabels(locale string, first time.Weekday) {
 	l := &s.labels
 	if l.locale == locale && l.month == dateNumber(s.month) && l.first == first {
 		return

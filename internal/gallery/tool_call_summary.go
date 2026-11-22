@@ -86,7 +86,7 @@ func (r *summaryReplay) render(c *ui.Context, width float32, prefs *toolCallIcon
 	if r.row.open && !o.Busy {
 		o.Actions = func() {
 			toolCallFooter(c, func() {
-				button.Button(c.Key("replay"), galleryText(c.Locale(), "callReplaySummary"), button.ButtonOptions{Icon: icons.RotateCcw(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+				button.Button(c.Key("replay"), galleryText(c.Locale(), "callReplaySummary"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 					r.restart = true
 				})
 			})

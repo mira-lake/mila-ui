@@ -192,12 +192,12 @@ func (d *codeEditorDemo) advance(c *ui.Context) {
 	}
 	pending.Document.ApplySave(pending.Token, reply)
 }
-func (d *codeEditorDemo) options(c *ui.Context, index int) codeeditor.CodeEditorOptions {
+func (d *codeEditorDemo) options(c *ui.Context, index int) codeeditor.Options {
 	mode := codeblock.CodeColorMode(d.ColorMode)
 	if d.ColorMode == "auto" {
 		mode = codeblock.CodeColorAuto
 	}
-	o := codeeditor.CodeEditorOptions{Title: codeBlockFilename(d.Language), Label: codeBlockFilename(d.Language), Style: codeblock.CodeStyle(d.Style), ColorMode: mode, Height: 320, Controls: true, Copy: true}
+	o := codeeditor.Options{Title: codeBlockFilename(d.Language), Label: codeBlockFilename(d.Language), Style: codeblock.CodeStyle(d.Style), ColorMode: mode, Height: 320, Controls: true, Copy: true}
 	if index == 7 {
 		o.Title, o.Label = "playground.go", "playground.go"
 	}
@@ -234,7 +234,7 @@ func renderCodeEditor(c *ui.Context, index int, d *codeEditorDemo) {
 				codeeditor.CodeEditor(c, state, local).Bind(&d.Handles[i])
 			}})
 		}
-		tabs.Tabs(c, &d.Selected, items, tabs.TabsOptions{Label: editorCopy(c.Locale(), "Documents")})
+		tabs.Tabs(c, &d.Selected, items, tabs.Options{Label: editorCopy(c.Locale(), "Documents")})
 	case 9:
 		ui.Column(c).FillWidth().Gap(16).Children(func() {
 			for i, state := range d.Views {
@@ -280,13 +280,13 @@ configView.Buffer.SetLanguage(editor.LanguageNamed("json"))
 // In View:
 items := []tabs.TabItem{
     {ID: "main", Label: "main.go", Content: func(c *ui.Context) {
-        codeeditor.CodeEditor(c, &mainView, codeeditor.CodeEditorOptions{Title: "main.go", Controls: true, Copy: true})
+        codeeditor.CodeEditor(c, &mainView, codeeditor.Options{Title: "main.go", Controls: true, Copy: true})
     }},
     {ID: "config", Label: "config.json", Content: func(c *ui.Context) {
-        codeeditor.CodeEditor(c, &configView, codeeditor.CodeEditorOptions{Title: "config.json", Controls: true, Copy: true})
+        codeeditor.CodeEditor(c, &configView, codeeditor.Options{Title: "config.json", Controls: true, Copy: true})
     }},
 }
-tabs.Tabs(c, &selectedID, items, tabs.TabsOptions{Label: "Documents"})`, d.Views[0].SoftWrap, d.Views[0].LineNumbers, d.Views[1].SoftWrap, d.Views[1].LineNumbers)
+tabs.Tabs(c, &selectedID, items, tabs.Options{Label: "Documents"})`, d.Views[0].SoftWrap, d.Views[0].LineNumbers, d.Views[1].SoftWrap, d.Views[1].LineNumbers)
 	}
 	if index == 9 {
 		native := func(i int) string {
@@ -302,15 +302,15 @@ buffer := editor.NewBuffer(source)
 buffer.SetLanguage(editor.LanguageNamed("go"))
 left, right := %s, %s
 // In View, with independent stable keys:
-codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.CodeEditorOptions{Title: "shared-1.go", Controls: true, Copy: true, Height: 200})
-codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.CodeEditorOptions{Title: "shared-2.go", Controls: true, Copy: true, Height: 200})`, native(0), native(1))
+codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.Options{Title: "shared-1.go", Controls: true, Copy: true, Height: 200})
+codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.Options{Title: "shared-2.go", Controls: true, Copy: true, Height: 200})`, native(0), native(1))
 	}
 
 	if index == 10 {
 		return `// doc is a retained codeeditor.FileDocument with an authoritative host-read snapshot.
 doc.Editor.ReadOnly = !doc.Editable()
 modified := doc.Dirty() // Cache by Buffer.Version + Disk.Version for repeated builds.
-codeeditor.CodeEditor(c, &doc.Editor, codeeditor.CodeEditorOptions{
+codeeditor.CodeEditor(c, &doc.Editor, codeeditor.Options{
     Title: "main.go", Controls: true, Modified: &modified,
     SaveDisabled: doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil,
     Save: func() {
@@ -344,7 +344,7 @@ view := editor.State{
     KeepScrollbars: true, NoScrollPastEnd: true,
 %s}
 // In View; do not call Buffer.Set/Reset from the render path.
-codeeditor.CodeEditor(c.Key("original-document"), &view, codeeditor.CodeEditorOptions{
+codeeditor.CodeEditor(c.Key("original-document"), &view, codeeditor.Options{
     Title: %s, Style: %s, ColorMode: %s,
     Controls: true, Copy: true, Height: 320,
 })`, strconv.Quote(d.Language), view.ReadOnly, view.SoftWrap, numbers, extra, strconv.Quote(func() string {
@@ -379,19 +379,19 @@ func (s *State) codeEditorSections(index int) []documentSection {
 		o := documentExampleOptions{ID: "usage", Label: editorCopy(c.Locale(), "Usage"), Code: codeEditorUsage(index, d), Preview: func() { ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderCodeEditor(c, index, d) }) }, Settings: func() {
 			if index != 8 && index != 9 && index != 10 {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &state.SoftWrap, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Wrap")})
-					checkbox.Checkbox(c, &state.ReadOnly, checkbox.CheckboxOptions{Label: editorCopy(c.Locale(), "ReadOnly")})
+					checkbox.Checkbox(c, &state.SoftWrap, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Wrap")})
+					checkbox.Checkbox(c, &state.ReadOnly, checkbox.Options{Label: editorCopy(c.Locale(), "ReadOnly")})
 				})
 			}
 			if index == 5 {
-				button.Button(c, editorCopy(c.Locale(), "SelectAllMatches"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() {
+				button.Button(c, editorCopy(c.Locale(), "SelectAllMatches"), button.Options{}).AlignSelf(ui.Start).OnClick(func() {
 					d.Handles[0].Focus(c)
 					state.Select(15, 19)
 					state.Run(editor.SelectAllMatches)
 				})
 			}
 			if index == 6 {
-				button.Button(c, editorCopy(c.Locale(), "FoldGreet"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.Fold(3) })
+				button.Button(c, editorCopy(c.Locale(), "FoldGreet"), button.Options{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.Fold(3) })
 			}
 			if index == 7 {
 				languages := []picker.SelectOption{{ID: "go", Label: "Go"}, {ID: "typescript", Label: "TypeScript"}, {ID: "python", Label: "Python"}, {ID: "json", Label: "JSON"}, {ID: "yaml", Label: "YAML"}, {ID: "shell", Label: "Shell"}}
@@ -404,17 +404,17 @@ func (s *State) codeEditorSections(index int) []documentSection {
 				outcomes := []picker.SelectOption{{ID: "success", Label: editorCopy(c.Locale(), "Success")}, {ID: "failed", Label: editorCopy(c.Locale(), "Failed")}, {ID: "unknown", Label: editorCopy(c.Locale(), "Unknown")}}
 				picker.Select(c, &d.Outcome, outcomes, picker.SelectOptions{Label: editorCopy(c.Locale(), "Outcome")}).Width(220).AlignSelf(ui.Start)
 				if token, ok := d.Document.PendingSave(); ok {
-					button.Button(c, editorCopy(c.Locale(), "Reconcile"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() {
+					button.Button(c, editorCopy(c.Locale(), "Reconcile"), button.Options{}).AlignSelf(ui.Start).OnClick(func() {
 						d.SaveSerial++
 						d.Document.ApplySave(token, codeeditor.FileSaveReply{State: status.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+1), Detail: editorCopy(c.Locale(), "ReconciledSimulation")})
 					})
 				}
 			}
 			if index == 11 {
-				button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.GoTo(editor.Pos{Line: 9999}) })
+				button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.GoTo(editor.Pos{Line: 9999}) })
 			}
 			if index == 12 {
-				button.Button(c, editorCopy(c.Locale(), "Completion"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.Run(editor.ShowCompletions) })
+				button.Button(c, editorCopy(c.Locale(), "Completion"), button.Options{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.Run(editor.ShowCompletions) })
 			}
 		}}
 		if index == 10 {

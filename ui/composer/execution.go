@@ -1749,7 +1749,7 @@ func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) 
 				})
 			}
 			c.Key("exec-perm-segmented")
-			segmented.Segmented(c, &permID, segOpts, segmented.SegmentedOptions{
+			segmented.Segmented(c, &permID, segOpts, segmented.Options{
 				Label:        permLabel,
 				Size:         button.Small,
 				Block:        true,

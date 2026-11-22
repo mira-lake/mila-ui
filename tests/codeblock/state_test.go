@@ -12,7 +12,7 @@ import (
 
 func TestCodeBlockOffsetClamping(t *testing.T) {
 	for _, source := range []string{"", "a\r\n中文\r\n"} {
-		var s codeblock.CodeBlockState
+		var s codeblock.State
 		s.SetSource(source)
 		for _, tc := range []struct {
 			offset int
@@ -35,7 +35,7 @@ func TestCodeBlockOffsetClamping(t *testing.T) {
 }
 
 func TestCodeBlockSnapshotBytePositionsAndEquality(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	s.SetSource("ab\r\n中文\r\nend\n")
 	s.Select(10, 4) // Reversed selection of the original UTF-8 bytes.
 	buffer, version := s.Editor().Buffer, s.Editor().Buffer.Version()
@@ -61,12 +61,12 @@ func TestCodeBlockSnapshotBytePositionsAndEquality(t *testing.T) {
 }
 
 func TestCodeBlockScrollToBeforeFirstView(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	source := strings.Repeat("line\r\n", 500)
 	s.SetSource(source)
 	s.ScrollTo(450)
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Height: 160})
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{Height: 160})
 	}, 400, 250)
 	tt.Frame()
 	first, last := s.Editor().VisibleLines()
@@ -81,13 +81,13 @@ func TestCodeBlockScrollToBeforeFirstView(t *testing.T) {
 }
 
 func TestCodeBlockIndependentKeyedFindAndHiddenLifetime(t *testing.T) {
-	var readers [2]codeblock.CodeBlockState
+	var readers [2]codeblock.State
 	hidden := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().Children(func() {
 			for i := range readers {
 				ui.Column(c.Key(i)).FillWidth().Hidden(i == 0 && hidden).Children(func() {
-					codeblock.CodeBlock(c.Key("reader"), &readers[i], strings.Repeat("needle\r\n", 100), codeblock.CodeBlockOptions{
+					codeblock.CodeBlock(c.Key("reader"), &readers[i], strings.Repeat("needle\r\n", 100), codeblock.Options{
 						Title: "source", Height: 120, Controls: true, Collapsible: true,
 					})
 				})

@@ -40,7 +40,7 @@ func ContextMenu(c *ui.Context, target ui.Element, open *bool, groups []MenuGrou
 		return
 	}
 	m := ui.ContextMenuBase(c, target, open)
-	BuildPopup(c, m, groups, MenuOptions{
+	BuildPopup(c, m, groups, Options{
 		Label: o.Label, Title: o.Title, Detail: o.Detail, HeaderIcon: o.HeaderIcon,
 		Width: o.Width, MaxHeight: o.MaxHeight, Appearance: o.Appearance, OnAction: o.OnAction,
 	}, false)

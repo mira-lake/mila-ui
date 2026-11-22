@@ -7,12 +7,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// LinkOptions styles native navigation. Underline keeps the underline visible;
+// Options styles native navigation. Underline keeps the underline visible;
 // otherwise MyGo shows it on hover. Icon and External decorate standalone links;
 // use undecorated links within RichText so native inline wrapping stays intact.
 // External marks a resource outside the current app; it does not force a tab,
 // launch a second URL, or replace the host's navigation policy.
-type LinkOptions struct {
+type Options struct {
 	Disabled, Underline, External bool
 	Icon                          *ui.SVG
 }
@@ -21,14 +21,14 @@ type LinkOptions struct {
 // inside a Router, otherwise the host's URL opener. Give it a meaningful label
 // and a stable key. An empty destination is disabled. Click and Enter activate;
 // Space retains native scrolling. Returned elements expire after this build.
-func Link(c *ui.Context, label, url string, o LinkOptions) ui.Element {
+func Link(c *ui.Context, label, url string, o Options) ui.Element {
 	return Navigation(c, label, url, o, false)
 }
 
 // Navigation builds a native link with optional muted ancestor styling.
 // Empty destinations are disabled; navigation and external opening follow Link's
 // host-owned routing contract. The returned element belongs to this build.
-func Navigation(c *ui.Context, label, url string, o LinkOptions, muted bool) ui.Element {
+func Navigation(c *ui.Context, label, url string, o Options, muted bool) ui.Element {
 	link := ui.Link(c, label, url).Label(label).Disabled(o.Disabled || url == "").AlignSelf(ui.Start).MaxWidthPercent(100)
 	tok := theme.TokensFor(c.Theme())
 	tok.ConfigureFocusRing(link, false)

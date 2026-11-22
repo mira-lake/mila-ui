@@ -69,7 +69,7 @@ func TestTabsPointerDragClickThresholdAndNeighborDisplacement(t *testing.T) {
 					Content:  func(c *ui.Context) { ui.Text(c, "body:"+id) },
 				}
 			}
-			tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+			tabs.Tabs(c, &selected, items, tabs.Options{
 				Variant: tabs.TabsDeck,
 				OnClose: func(string) {},
 				OnAdd:   func() {},
@@ -178,14 +178,14 @@ func TestTabsReorderPreservesDraftUndoAndAttention(t *testing.T) {
 				Label:    "Tab " + id,
 				Closable: true,
 				Content: func(c *ui.Context) {
-					input.Input(c, drafts[id], input.InputOptions{Label: "editor " + id})
+					input.Input(c, drafts[id], input.Options{Label: "editor " + id})
 				},
 			}
 			if id == "two" {
 				items[i].Attention = "Unsaved schema diff"
 			}
 		}
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+		tabs.Tabs(c, &selected, items, tabs.Options{
 			Variant: tabs.TabsDeck,
 			OnClose: func(string) {},
 			OnReorder: func(id string, toIndex int) {
@@ -262,7 +262,7 @@ func TestTabsReorderHostDeclineAndCloseAddIsolation(t *testing.T) {
 		for i, id := range order {
 			items[i] = tabs.TabItem{ID: id, Label: "Page " + id, Closable: true}
 		}
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+		tabs.Tabs(c, &selected, items, tabs.Options{
 			Variant: tabs.TabsDeck,
 			OnClose: func(id string) { closed = id },
 			OnAdd:   func() { added++ },
@@ -332,7 +332,7 @@ func TestTabsDragCancelViaEscapePressCancelAndTargetLoss(t *testing.T) {
 				Disabled: id == "two" && disableTwo,
 			}
 		}
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+		tabs.Tabs(c, &selected, items, tabs.Options{
 			Variant: tabs.TabsDeck,
 			OnReorder: func(id string, toIndex int) {
 				reorders++
@@ -394,7 +394,7 @@ func TestTabsDragOverflowAutoScrollRTLDisabledAndReduceMotion(t *testing.T) {
 			for i, id := range order {
 				items[i] = tabs.TabItem{ID: id, Label: fmt.Sprintf("Workspace %s", id)}
 			}
-			tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+			tabs.Tabs(c, &selected, items, tabs.Options{
 				Variant: tabs.TabsDeck,
 				OnReorder: func(id string, toIndex int) {
 					order = moveSliceItem(order, indexOfString(order, id), toIndex)
@@ -434,7 +434,7 @@ func TestTabsDragOverflowAutoScrollRTLDisabledAndReduceMotion(t *testing.T) {
 					Disabled: id == "c",
 				}
 			}
-			tabs.Tabs(c, &rtlSelected, items, tabs.TabsOptions{
+			tabs.Tabs(c, &rtlSelected, items, tabs.Options{
 				Variant:      tabs.TabsDeck,
 				Disabled:     stripDisabled,
 				ReduceMotion: true,
@@ -501,7 +501,7 @@ func TestTabsRapidConsecutiveDragsMidSpringAndNilSelectedID(t *testing.T) {
 		tabs.Tabs(c, nil, []tabs.TabItem{
 			{ID: "first", Label: "First"},
 			{ID: "second", Label: "Second"},
-		}, tabs.TabsOptions{Variant: tabs.TabsDeck})
+		}, tabs.Options{Variant: tabs.TabsDeck})
 	}, 360, 160)
 	if !ttNil.HasText("First") || !ttNil.HasText("Second") {
 		t.Fatal("nil selectedID failed to render tabs")
@@ -517,7 +517,7 @@ func TestTabsRapidConsecutiveDragsMidSpringAndNilSelectedID(t *testing.T) {
 			for i, id := range order {
 				items[i] = tabs.TabItem{ID: id, Label: "Item " + id, Closable: true}
 			}
-			tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+			tabs.Tabs(c, &selected, items, tabs.Options{
 				Variant: tabs.TabsDeck,
 				OnClose: func(string) {},
 				OnAdd:   func() {},
@@ -560,7 +560,7 @@ func TestTabsDragCancelsWhenHostReordersDuringPress(t *testing.T) {
 		for i, id := range order {
 			items[i] = tabs.TabItem{ID: id, Label: "Document " + id}
 		}
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+		tabs.Tabs(c, &selected, items, tabs.Options{
 			Variant: tabs.TabsDeck, ReduceMotion: true,
 			OnReorder: func(string, int) { reorders++ },
 		})
@@ -599,7 +599,7 @@ func TestTabsHostMoveRevealsSelectionAfterDeclinedDrag(t *testing.T) {
 		for i, id := range order {
 			items[i] = tabs.TabItem{ID: id, Label: "Document " + id}
 		}
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+		tabs.Tabs(c, &selected, items, tabs.Options{
 			Variant: tabs.TabsDeck, ReduceMotion: true,
 			OnReorder: func(string, int) { requests++ },
 		})
@@ -635,7 +635,7 @@ func TestTabsDragDoesNotDropOutsideTheStrip(t *testing.T) {
 						{ID: "first", Label: "First page"},
 						{ID: "middle", Label: "Middle page"},
 						{ID: "last", Label: "Last page"},
-					}, tabs.TabsOptions{Variant: tabs.TabsDeck, ReduceMotion: true,
+					}, tabs.Options{Variant: tabs.TabsDeck, ReduceMotion: true,
 						OnReorder: func(string, int) { reorders++ },
 					})
 				})
@@ -675,7 +675,7 @@ func TestTabsDragAutoScrollStopsWhenPointerLeavesStrip(t *testing.T) {
 		items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace page %d", i)}
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+		tabs.Tabs(c, &selected, items, tabs.Options{
 			Variant: tabs.TabsDeck, ReduceMotion: true, OnReorder: func(string, int) {},
 		})
 	}, 320, 200)
@@ -707,7 +707,7 @@ func TestTabsDragUsesLayoutCoordinatesInScaledStrip(t *testing.T) {
 				{ID: "a", Label: "Page A"},
 				{ID: "b", Label: "Page B"},
 				{ID: "c", Label: "Page C"},
-			}, tabs.TabsOptions{Variant: tabs.TabsDeck, ReduceMotion: true,
+			}, tabs.Options{Variant: tabs.TabsDeck, ReduceMotion: true,
 				OnReorder: func(id string, to int) { movedID, movedTo = id, to },
 			})
 		})

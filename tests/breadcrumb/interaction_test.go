@@ -19,12 +19,12 @@ func TestBreadcrumbFacesShareHoverPressAndOpenFeedback(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(dark))
 					ui.Column(c).Fill().Padding(16).Children(func() {
-						breadcrumb.Breadcrumb(c, []breadcrumb.BreadcrumbItem{
+						breadcrumb.Breadcrumb(c, []breadcrumb.Item{
 							{ID: "home", Label: "Home", URL: "https://example.com/home", Icon: icons.House()},
-							{ID: "menu", Label: "Locations", Children: []breadcrumb.BreadcrumbItem{{ID: "docs", Label: "Docs", URL: "/docs"}}},
+							{ID: "menu", Label: "Locations", Children: []breadcrumb.Item{{ID: "docs", Label: "Docs", URL: "/docs"}}},
 							{ID: "plain", Label: "Plain"},
 							{ID: "current", Label: "Current"},
-						}, breadcrumb.BreadcrumbOptions{Disabled: disabled})
+						}, breadcrumb.Options{Disabled: disabled})
 					})
 				}, 640, 300)
 				tt.SetDirection(direction)
@@ -107,10 +107,10 @@ func TestBreadcrumbPaddedLinkUsesNativeKeyboardAndCurrentRouter(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		router.View(c, func(*ui.Route) {
 			ui.Column(c).Fill().Padding(16).Children(func() {
-				breadcrumb.Breadcrumb(c, []breadcrumb.BreadcrumbItem{
+				breadcrumb.Breadcrumb(c, []breadcrumb.Item{
 					{ID: "home", Label: "Home", URL: target, Icon: icons.House()},
 					{ID: "current", Label: "Current"},
-				}, breadcrumb.BreadcrumbOptions{})
+				}, breadcrumb.Options{})
 				ui.Button(c, "Next")
 			})
 		})

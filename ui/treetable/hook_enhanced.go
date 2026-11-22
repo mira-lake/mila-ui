@@ -18,7 +18,7 @@ func clearTreeExpansionHook(s *ui.OutlineState[treeTableKey]) {
 	s.List.RevealRows = false
 }
 
-func configureTreeClick(s *TreeTableState, o TreeTableOptions) bool {
+func configureTreeClick(s *State, o Options) bool {
 	if s.closed {
 		s.outline.List.OnRowClick = nil
 	} else {

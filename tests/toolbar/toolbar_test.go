@@ -135,7 +135,7 @@ func TestToolbarBadgesInlineGrowthOverflowPreservationAndSummaryNonConflation(t 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			reviewBadge := badge.BadgeOptions{
+			reviewBadge := badge.Options{
 				Count: reviewCount,
 				Tone:  badge.BadgeBrand,
 				Label: "Pending reviews",
@@ -145,7 +145,7 @@ func TestToolbarBadgesInlineGrowthOverflowPreservationAndSummaryNonConflation(t 
 				runnerPresence = badge.PresenceDegraded
 			}
 			runnerBadge := badge.PresenceBadge(runnerPresence)
-			releaseBadge := badge.BadgeOptions{
+			releaseBadge := badge.Options{
 				Text:  "NEW",
 				Tone:  badge.BadgeAccent,
 				Label: "New release ready",
@@ -374,7 +374,7 @@ func TestToolbarPinnedRetentionSubmenuCascadeKeyboardAndFocusRecovery(t *testing
 							Children: []menu.MenuGroup{
 								{
 									ID: "envs",
-									Items: []menu.MenuEntry{
+									Items: []menu.Entry{
 										{ID: "target:staging", Label: "Staging"},
 										{ID: "target:prod", Label: "Production"},
 									},
@@ -499,7 +499,7 @@ func TestToolbarChildMenuContentWidthAndOverride(t *testing.T) {
 					if overflow {
 						w = 60
 					}
-					toolbar.Toolbar(c, nil, []toolbar.Group{{ID: "targets", Items: []toolbar.Item{{ID: "target", Label: "Target", Icon: icons.Folder(), ShowLabel: true, Children: []menu.MenuGroup{{ID: "env", Label: "Environment", Items: []menu.MenuEntry{{ID: "stage", Label: "Staging", Checked: &checked}}}}}}}}, toolbar.Options{Width: w, MenuWidth: requested, ReduceMotion: true, OnAction: func(string) {}})
+					toolbar.Toolbar(c, nil, []toolbar.Group{{ID: "targets", Items: []toolbar.Item{{ID: "target", Label: "Target", Icon: icons.Folder(), ShowLabel: true, Children: []menu.MenuGroup{{ID: "env", Label: "Environment", Items: []menu.Entry{{ID: "stage", Label: "Staging", Checked: &checked}}}}}}}}, toolbar.Options{Width: w, MenuWidth: requested, ReduceMotion: true, OnAction: func(string) {}})
 				}, 720, 400)
 				tt.SetLocale("en")
 				if overflow {
@@ -533,7 +533,7 @@ func TestToolbarFilterSelectionStaysInsideTheHitTarget(t *testing.T) {
 				c.SetTheme(appearance.Theme)
 				toolbar.Toolbar(c, nil, []toolbar.Group{{ID: "events", Items: []toolbar.Item{{
 					ID: "thought", Label: "Thinking", Checked: &active, Variant: toolbar.VariantFilter,
-					Badge: &badge.BadgeOptions{Count: 117, Max: badge.BadgeNoMax},
+					Badge: &badge.Options{Count: 117, Max: badge.BadgeNoMax},
 				}}}}, toolbar.Options{Label: "Categories"})
 			}, 360, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Move(340, 95)
@@ -572,7 +572,7 @@ func TestToolbarSubmenuFitUsesItsRenderedChevron(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
 			{ID: "target", Label: "Execution target", Checked: &checked, Switch: switchFlag,
-				Children: []menu.MenuGroup{{ID: "env", Items: []menu.MenuEntry{{ID: "prod", Label: "Production"}}}}},
+				Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{{ID: "prod", Label: "Production"}}}}},
 		}}}, toolbar.Options{Width: width, MoreLabel: "More", ReduceMotion: true})
 	}, 400, 240)
 	width = mustAccess(t, tt, ui.RoleMenuButton, "Execution target").Bounds.W

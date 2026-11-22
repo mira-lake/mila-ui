@@ -188,10 +188,10 @@ func (s *State) terrainSections(index int) []documentSection {
 	return []documentSection{{ID: "usage", Title: terrainCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		o := documentExampleOptions{ID: terrainIDs[index], Label: terrainCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() { renderTerrain(c, index, d) }, Settings: func() {
 			ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: terrainCopy(c.Locale(), "ReduceMotion")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: terrainCopy(c.Locale(), "ReduceMotion")})
 				if index == 3 {
 					for status, key := range []string{"Loaded", "Loading", "Error", "Zero"} {
-						button.Button(c, terrainCopy(c.Locale(), key), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Status = status; d.adopt(index, c.Locale()) })
+						button.Button(c, terrainCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Status = status; d.adopt(index, c.Locale()) })
 					}
 				}
 			})

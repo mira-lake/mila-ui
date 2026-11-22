@@ -140,11 +140,11 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(6).Children(func() {
 			for _, session := range h.Sessions {
 				c.Key(session.ID)
-				style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small}
+				style := button.Style{Variant: button.Quiet, Size: button.Small}
 				if h.Session == session.ID {
 					style.Variant = button.Neutral
 				}
-				button.Button(c, session.Name, button.ButtonOptions{Style: style}).Selected(h.Session == session.ID).OnClick(func() { h.navigate(session.ID, "") })
+				button.Button(c, session.Name, button.Options{Style: style}).Selected(h.Session == session.ID).OnClick(func() { h.navigate(session.ID, "") })
 			}
 		})
 		// Each conversation retains only the task occurrences addressed to it.
@@ -206,7 +206,7 @@ func (h *dispatchHost) detailView(c *ui.Context, r *dispatchRecord) {
 	panel.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, r.Envelope.Title).Grow(1).MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
-			button.IconButton(c, text("Close"), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { h.Detail = "" })
+			button.IconButton(c, text("Close"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { h.Detail = "" })
 		})
 		ui.Text(c, r.Envelope.Source+" → "+r.Envelope.Target).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 		meta := strings.Join([]string{r.Envelope.Model, r.Envelope.Effort, r.Envelope.DispatchedAt}, " · ")
@@ -215,14 +215,14 @@ func (h *dispatchHost) detailView(c *ui.Context, r *dispatchRecord) {
 		ui.Scroll(c).FillWidth().MaxHeight(224).Label(text("Instruction")).Children(func() {
 			ui.Text(c, r.Envelope.Instruction).FillWidth().MinWidth(0).FontSize(theme.FontBody).LineHeight(1.6).PreserveSpaces().Selectable()
 		})
-		button.CopyButton(c, text("Copy"), r.Envelope.Instruction, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+		button.CopyButton(c, text("Copy"), r.Envelope.Instruction, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 	})
 }
 
 func (h *dispatchHost) controls(c *ui.Context) {
 	text := func(key string) string { return taskCopy(c.Locale(), key) }
 	c.Key("compact")
-	checkbox.Checkbox(c, &h.Narrow, checkbox.CheckboxOptions{Label: text("Narrow")})
+	checkbox.Checkbox(c, &h.Narrow, checkbox.Options{Label: text("Narrow")})
 	var tasks []picker.SelectOption
 	for i := range h.Records {
 		r := &h.Records[i]
@@ -255,9 +255,9 @@ func (h *dispatchHost) controls(c *ui.Context) {
 		}
 	}})
 	c.Key("attention")
-	checkbox.Checkbox(c, &r.Fact.Attention, checkbox.CheckboxOptions{Label: text("Attention")})
+	checkbox.Checkbox(c, &r.Fact.Attention, checkbox.Options{Label: text("Attention")})
 	c.Key("unread")
-	checkbox.Checkbox(c, &r.Fact.Unread, checkbox.CheckboxOptions{Label: text("Unread")})
+	checkbox.Checkbox(c, &r.Fact.Unread, checkbox.Options{Label: text("Unread")})
 }
 
 func taskcardSource(compact bool, side taskcard.Side) string {

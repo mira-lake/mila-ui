@@ -29,7 +29,7 @@ var swatchItemSpring = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.08},
 }
 
-func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) {
+func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) {
 	focus := state.swatchFocus
 	state.swatchFocus = nil
 	canMutate := !o.Disabled && !o.ReadOnly && o.OnSwatchesChange != nil

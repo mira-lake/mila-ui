@@ -31,13 +31,13 @@ func TestBadgeCountOverflowAndZeroVisibility(t *testing.T) {
 	if got := badge.FormatBadgeCount(1200, badge.BadgeNoMax); got != "1200" {
 		t.Fatalf("FormatBadgeCount(1200, BadgeNoMax) = %q, want 1200", got)
 	}
-	if badge.BadgeVisible(badge.BadgeOptions{Count: 0}) {
+	if badge.BadgeVisible(badge.Options{Count: 0}) {
 		t.Fatal("zero count without ShowZero should be hidden")
 	}
-	if !badge.BadgeVisible(badge.BadgeOptions{Count: 0, ShowZero: true}) {
+	if !badge.BadgeVisible(badge.Options{Count: 0, ShowZero: true}) {
 		t.Fatal("zero count with ShowZero should be visible")
 	}
-	if badge.BadgeVisible(badge.BadgeOptions{Count: 9, Invisible: true}) {
+	if badge.BadgeVisible(badge.Options{Count: 9, Invisible: true}) {
 		t.Fatal("Invisible should hide positive count")
 	}
 
@@ -47,15 +47,15 @@ func TestBadgeCountOverflowAndZeroVisibility(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		ui.Row(c).Gap(20).Padding(20).Children(func() {
 			c.Key("zero")
-			badge.BadgeBox(c, badge.BadgeOptions{Count: count, ShowZero: showZero}, func() {
+			badge.BadgeBox(c, badge.Options{Count: count, ShowZero: showZero}, func() {
 				ui.Icon(c, icons.Mail()).Size(20, 20).Label("Zero mail")
 			})
 			c.Key("overflow")
-			badge.BadgeBox(c, badge.BadgeOptions{Count: 120}, func() {
+			badge.BadgeBox(c, badge.Options{Count: 120}, func() {
 				ui.Icon(c, icons.Mail()).Size(20, 20).Label("Overflow mail")
 			})
 			c.Key("text")
-			badge.Badge(c, badge.BadgeOptions{Text: "NEW", Tone: badge.BadgeAccent})
+			badge.Badge(c, badge.Options{Text: "NEW", Tone: badge.BadgeAccent})
 		})
 	}, 420, 160)
 
@@ -81,7 +81,7 @@ func TestBadgeVisibilityPreservesTargetGeometryAndSettles(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		ui.Row(c).Padding(24).Gap(16).AlignItems(ui.Center).Children(func() {
 			c.Key("mail")
-			badge.BadgeBox(c, badge.BadgeOptions{Count: 4, Tone: badge.BadgeAccent, Invisible: invisible}, func() {
+			badge.BadgeBox(c, badge.Options{Count: 4, Tone: badge.BadgeAccent, Invisible: invisible}, func() {
 				ui.Box(c).Size(24, 24).Center().Label("Mail target").Children(func() {
 					ui.Icon(c, icons.Mail()).Size(20, 20).AccessHidden(true)
 				})
@@ -138,7 +138,7 @@ func TestBadgeDotAndPresenceAccessibility(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Padding(20).Gap(12).Children(func() {
-			badge.BadgeBox(c, badge.BadgeOptions{Dot: true, Tone: badge.BadgeBrand}, func() {
+			badge.BadgeBox(c, badge.Options{Dot: true, Tone: badge.BadgeBrand}, func() {
 				ui.Icon(c, icons.Bell()).Size(20, 20).Label("Notifications")
 			})
 			badge.PresenceAvatar(c, badge.PresenceAvatarOptions{
@@ -151,7 +151,7 @@ func TestBadgeDotAndPresenceAccessibility(t *testing.T) {
 				Shape:    badge.AvatarTile,
 				Presence: badge.PresenceOffline,
 			})
-			badge.StatusBadge(c, "West Gateway", badge.BadgeOptions{Presence: badge.PresenceOnline})
+			badge.StatusBadge(c, "West Gateway", badge.Options{Presence: badge.PresenceOnline})
 		})
 	}, 420, 280)
 
@@ -193,21 +193,21 @@ func TestNavigationMenuBarMenuAndSidebarBadges(t *testing.T) {
 					ID:    "mail",
 					Label: "Mail",
 					Icon:  icons.Mail(),
-					Badge: &badge.BadgeOptions{Count: 4, Tone: badge.BadgeAccent},
+					Badge: &badge.Options{Count: 4, Tone: badge.BadgeAccent},
 					Groups: []menu.MenuGroup{{
 						ID: "folders",
-						Items: []menu.MenuEntry{
+						Items: []menu.Entry{
 							{
 								ID:        "inbox",
 								Label:     "Inbox",
 								Icon:      icons.Inbox(),
-								IconBadge: &badge.BadgeOptions{Count: 4, Tone: badge.BadgeAccent},
+								IconBadge: &badge.Options{Count: 4, Tone: badge.BadgeAccent},
 							},
 							{
 								ID:    "alerts",
 								Label: "Server alerts",
 								Icon:  icons.Server(),
-								Badge: &badge.BadgeOptions{Count: 2, Tone: badge.BadgeDanger},
+								Badge: &badge.Options{Count: 2, Tone: badge.BadgeDanger},
 							},
 						},
 					}},
@@ -216,16 +216,16 @@ func TestNavigationMenuBarMenuAndSidebarBadges(t *testing.T) {
 					ID:        "nodes",
 					Label:     "Nodes",
 					Icon:      icons.Terminal(),
-					IconBadge: &badge.BadgeOptions{Presence: badge.PresenceOnline},
+					IconBadge: &badge.Options{Presence: badge.PresenceOnline},
 					Groups: []menu.MenuGroup{{
 						ID: "runners",
-						Items: []menu.MenuEntry{
-							{ID: "cli", Label: "claude-code CLI", Icon: icons.Terminal(), IconBadge: &badge.BadgeOptions{Presence: badge.PresenceOnline}},
+						Items: []menu.Entry{
+							{ID: "cli", Label: "claude-code CLI", Icon: icons.Terminal(), IconBadge: &badge.Options{Presence: badge.PresenceOnline}},
 						},
 					}},
 				},
 			}
-			menubar.MenuBar(c, &openBar, menus, menubar.MenuBarOptions{
+			menubar.MenuBar(c, &openBar, menus, menubar.Options{
 				Label:    "Workspace bar",
 				OnAction: func(id string) { lastAction = id },
 			})
@@ -235,13 +235,13 @@ func TestNavigationMenuBarMenuAndSidebarBadges(t *testing.T) {
 					ID:        "inbox",
 					Label:     "Inbox",
 					Icon:      icons.Inbox(),
-					IconBadge: &badge.BadgeOptions{Count: 4, Tone: badge.BadgeAccent},
+					IconBadge: &badge.Options{Count: 4, Tone: badge.BadgeAccent},
 				},
 				{
 					ID:            "sent",
 					Label:         "Sent",
 					Icon:          icons.Send(),
-					TrailingBadge: &badge.BadgeOptions{Count: 12, Tone: badge.BadgeNeutral},
+					TrailingBadge: &badge.Options{Count: 12, Tone: badge.BadgeNeutral},
 				},
 				{
 					ID:    "drafts",
@@ -249,7 +249,7 @@ func TestNavigationMenuBarMenuAndSidebarBadges(t *testing.T) {
 					Icon:  icons.MailOpen(),
 				},
 			}
-			sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+			sidebar.Sidebar(c, nodes, sidebar.Options{
 				Label:      "Mailbox",
 				SelectedID: selected,
 				OnSelect:   func(id string) { selected = id },
@@ -273,19 +273,19 @@ func TestNavigationMenuBarMenuAndSidebarBadges(t *testing.T) {
 	}
 	inboxItem, ok := tt.Access("Inbox")
 	if !ok || inboxItem.Description != "4" {
-		t.Fatalf("MenuEntry Inbox description = %q, ok = %v", inboxItem.Description, ok)
+		t.Fatalf("menu.Entry Inbox description = %q, ok = %v", inboxItem.Description, ok)
 	}
 	if err := tt.Click("Server alerts"); err != nil {
 		t.Fatal(err)
 	}
 	if lastAction != "alerts" {
-		t.Fatalf("MenuEntry action = %q, want alerts", lastAction)
+		t.Fatalf("menu.Entry action = %q, want alerts", lastAction)
 	}
 }
 
 func TestBadgeCornerOverflowTextFits(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		for _, size := range []badge.BadgeSize{badge.BadgeMedium, badge.BadgeSmall} {
+		for _, size := range []badge.Size{badge.BadgeMedium, badge.BadgeSmall} {
 			for _, cap := range []int{99, 999} {
 				var measured float32
 				text := badge.FormatBadgeCount(cap+1, cap)
@@ -297,7 +297,7 @@ func TestBadgeCornerOverflowTextFits(t *testing.T) {
 					}
 					measured, _ = c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600})
 					ui.Column(c).Fill().Padding(40).Children(func() {
-						badge.BadgeBox(c, badge.BadgeOptions{Count: cap + 1, Max: cap, Size: size, ReduceMotion: true}, func() {
+						badge.BadgeBox(c, badge.Options{Count: cap + 1, Max: cap, Size: size, ReduceMotion: true}, func() {
 							ui.Icon(c, icons.Bell()).Size(20, 20)
 						})
 					})
@@ -314,26 +314,26 @@ func TestBadgeCornerOverflowTextFits(t *testing.T) {
 func TestBadgeDisplayAndAccessibleSummaryPriority(t *testing.T) {
 	for _, test := range []struct {
 		name          string
-		opts          badge.BadgeOptions
+		opts          badge.Options
 		visible       bool
 		text, summary string
 	}{
-		{name: "empty labeled badge", opts: badge.BadgeOptions{Label: "Unread"}},
-		{name: "hidden overrides all", opts: badge.BadgeOptions{Invisible: true, Label: "Unread", Text: "new", Dot: true, Presence: badge.PresenceOnline, Count: 123}},
-		{name: "negative count is not zero", opts: badge.BadgeOptions{Count: math.MinInt, ShowZero: true}},
-		{name: "zero", opts: badge.BadgeOptions{ShowZero: true}, visible: true, text: "0", summary: "0"},
-		{name: "exact cap", opts: badge.BadgeOptions{Count: 99}, visible: true, text: "99", summary: "99"},
-		{name: "overflow", opts: badge.BadgeOptions{Count: math.MaxInt}, visible: true, text: "99+", summary: "99+"},
-		{name: "uncapped", opts: badge.BadgeOptions{Count: math.MaxInt, Max: -2}, visible: true, text: strconv.Itoa(math.MaxInt), summary: strconv.Itoa(math.MaxInt)},
-		{name: "presence and zero", opts: badge.BadgeOptions{Presence: badge.PresenceOnline, ShowZero: true}, visible: true, text: "0", summary: "0"},
-		{name: "negative count leaves presence dot", opts: badge.BadgeOptions{Presence: badge.PresenceOnline, Count: -1, ShowZero: true}, visible: true, summary: "Online"},
-		{name: "text before count and presence", opts: badge.BadgeOptions{Text: "new", Count: 3, Presence: badge.PresenceOnline}, visible: true, text: "new", summary: "new"},
-		{name: "dot before text and count", opts: badge.BadgeOptions{Dot: true, Text: "new", Count: 3}, visible: true, summary: "Unread notification"},
-		{name: "presence before unread dot", opts: badge.BadgeOptions{Dot: true, Presence: badge.PresenceOnline, Count: 3}, visible: true, summary: "Online"},
+		{name: "empty labeled badge", opts: badge.Options{Label: "Unread"}},
+		{name: "hidden overrides all", opts: badge.Options{Invisible: true, Label: "Unread", Text: "new", Dot: true, Presence: badge.PresenceOnline, Count: 123}},
+		{name: "negative count is not zero", opts: badge.Options{Count: math.MinInt, ShowZero: true}},
+		{name: "zero", opts: badge.Options{ShowZero: true}, visible: true, text: "0", summary: "0"},
+		{name: "exact cap", opts: badge.Options{Count: 99}, visible: true, text: "99", summary: "99"},
+		{name: "overflow", opts: badge.Options{Count: math.MaxInt}, visible: true, text: "99+", summary: "99+"},
+		{name: "uncapped", opts: badge.Options{Count: math.MaxInt, Max: -2}, visible: true, text: strconv.Itoa(math.MaxInt), summary: strconv.Itoa(math.MaxInt)},
+		{name: "presence and zero", opts: badge.Options{Presence: badge.PresenceOnline, ShowZero: true}, visible: true, text: "0", summary: "0"},
+		{name: "negative count leaves presence dot", opts: badge.Options{Presence: badge.PresenceOnline, Count: -1, ShowZero: true}, visible: true, summary: "Online"},
+		{name: "text before count and presence", opts: badge.Options{Text: "new", Count: 3, Presence: badge.PresenceOnline}, visible: true, text: "new", summary: "new"},
+		{name: "dot before text and count", opts: badge.Options{Dot: true, Text: "new", Count: 3}, visible: true, summary: "Unread notification"},
+		{name: "presence before unread dot", opts: badge.Options{Dot: true, Presence: badge.PresenceOnline, Count: 3}, visible: true, summary: "Online"},
 		{name: "presence preset", opts: badge.PresenceBadge(badge.PresenceOnline), visible: true, summary: "Online"},
 		{name: "unset presence preset", opts: badge.PresenceBadge(badge.PresenceNone)},
-		{name: "label before visible text", opts: badge.BadgeOptions{Text: "new", Label: "Release"}, visible: true, text: "new", summary: "Release"},
-		{name: "decorative configuration supports caller summary", opts: badge.BadgeOptions{Count: 3, Decorative: true}, visible: true, text: "3", summary: "3"},
+		{name: "label before visible text", opts: badge.Options{Text: "new", Label: "Release"}, visible: true, text: "new", summary: "Release"},
+		{name: "decorative configuration supports caller summary", opts: badge.Options{Count: 3, Decorative: true}, visible: true, text: "3", summary: "3"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := badge.BadgeVisible(test.opts); got != test.visible {
@@ -361,7 +361,7 @@ func TestBadgeDisplayAndAccessibleSummaryPriority(t *testing.T) {
 }
 
 func TestBadgeBoxTargetKeysAndFocusSurviveVisibilityChanges(t *testing.T) {
-	opts := badge.BadgeOptions{Dot: true, ReduceMotion: true}
+	opts := badge.Options{Dot: true, ReduceMotion: true}
 	var clicks int
 	var hovered bool
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -408,7 +408,7 @@ func TestBadgeBoxTargetKeysAndFocusSurviveVisibilityChanges(t *testing.T) {
 }
 
 func TestBadgeBoxExitKeepsVisualWithoutAnnouncement(t *testing.T) {
-	opts := badge.BadgeOptions{Count: 42, Label: "Unread mail", Offset: [2]float32{12, 8}}
+	opts := badge.Options{Count: 42, Label: "Unread mail", Offset: [2]float32{12, 8}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Row(c).Padding(24).Children(func() {
 			badge.BadgeBox(c, opts, func() {
@@ -460,7 +460,7 @@ func TestBadgeBoxVisibilityMotionPreferences(t *testing.T) {
 		{name: "animated"},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
-			opts := badge.BadgeOptions{ReduceMotion: mode.option}
+			opts := badge.Options{ReduceMotion: mode.option}
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				ui.Row(c).Padding(24).Children(func() {
 					badge.BadgeBox(c, opts, func() { ui.Box(c).Size(32, 32) })
@@ -496,7 +496,7 @@ func TestBadgeBoxVisibilityMotionPreferences(t *testing.T) {
 
 func TestStatusBadgeNarrowLabelAndAccessibility(t *testing.T) {
 	const label = "Synchronization gateway"
-	opts := badge.BadgeOptions{Presence: badge.PresenceOnline}
+	opts := badge.Options{Presence: badge.PresenceOnline}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(82).Children(func() {
 			badge.StatusBadge(c, label, opts)
@@ -551,7 +551,7 @@ func TestPresenceAvatarHidesCustomStatusWithIndicator(t *testing.T) {
 }
 
 func BenchmarkBadgeVisibleOverflow(b *testing.B) {
-	opts := [2]badge.BadgeOptions{{Count: 1240, Max: 999}, {Count: 128}}
+	opts := [2]badge.Options{{Count: 1240, Max: 999}, {Count: 128}}
 	b.ReportAllocs()
 	for i := range b.N {
 		if !badge.BadgeVisible(opts[i%len(opts)]) {
@@ -564,7 +564,7 @@ func BenchmarkBadgeBoxRebuild(b *testing.B) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Row(c).Gap(20).Padding(16).Children(func() {
 			for range 6 {
-				badge.BadgeBox(c, badge.BadgeOptions{Count: 1240, Max: 999}, func() {
+				badge.BadgeBox(c, badge.Options{Count: 1240, Max: 999}, func() {
 					ui.Box(c).Size(32, 32)
 				})
 			}
@@ -588,16 +588,16 @@ func TestBadgeSemanticPaintAcrossAppearances(t *testing.T) {
 				tok := theme.TokensForAppearance(appearance)
 				cases := []struct {
 					label string
-					opts  badge.BadgeOptions
+					opts  badge.Options
 					tone  theme.Tone
 				}{
-					{"Danger", badge.BadgeOptions{Tone: badge.BadgeDanger}, tok.Status.Danger},
-					{"Brand", badge.BadgeOptions{Tone: badge.BadgeBrand}, tok.Accent.Brand},
-					{"Accent", badge.BadgeOptions{Tone: badge.BadgeAccent}, theme.ToneFromSeed(appearance.Theme.Accent, mode, hc)},
-					{"Success", badge.BadgeOptions{Tone: badge.BadgeSuccess}, tok.Status.Success},
-					{"Warning", badge.BadgeOptions{Tone: badge.BadgeWarning}, tok.Status.Warning},
-					{"Neutral", badge.BadgeOptions{Tone: badge.BadgeNeutral}, tok.Status.Neutral},
-					{"Custom", badge.BadgeOptions{Tone: badge.BadgeWarning, Presence: badge.PresenceError, Color: seed}, theme.ToneFromSeed(seed, mode, hc)},
+					{"Danger", badge.Options{Tone: badge.BadgeDanger}, tok.Status.Danger},
+					{"Brand", badge.Options{Tone: badge.BadgeBrand}, tok.Accent.Brand},
+					{"Accent", badge.Options{Tone: badge.BadgeAccent}, theme.ToneFromSeed(appearance.Theme.Accent, mode, hc)},
+					{"Success", badge.Options{Tone: badge.BadgeSuccess}, tok.Status.Success},
+					{"Warning", badge.Options{Tone: badge.BadgeWarning}, tok.Status.Warning},
+					{"Neutral", badge.Options{Tone: badge.BadgeNeutral}, tok.Status.Neutral},
+					{"Custom", badge.Options{Tone: badge.BadgeWarning, Presence: badge.PresenceError, Color: seed}, theme.ToneFromSeed(seed, mode, hc)},
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)
@@ -613,7 +613,7 @@ func TestBadgeSemanticPaintAcrossAppearances(t *testing.T) {
 								badge.Badge(c, o)
 							}
 						})
-						badge.Badge(c, badge.BadgeOptions{Presence: badge.PresenceOnline, Label: "Online"})
+						badge.Badge(c, badge.Options{Presence: badge.PresenceOnline, Label: "Online"})
 						badge.PresenceAvatar(c, badge.PresenceAvatarOptions{Name: "Runner"})
 					})
 				}, 320, 100)
@@ -672,7 +672,7 @@ func TestBadgeBoxCutoutUsesScopedSurface(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(a.Theme)
 		dot := func(label string, override ui.Color, noCutout bool) {
-			badge.BadgeBox(c, badge.BadgeOptions{
+			badge.BadgeBox(c, badge.Options{
 				Label: label, Dot: true, CutoutColor: override, NoCutout: noCutout, ReduceMotion: true,
 			}, func() {
 				ui.Box(c).Size(28, 28).Background(tok.Surface.Inset)

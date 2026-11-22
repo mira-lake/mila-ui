@@ -12,27 +12,27 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// NotificationTone selects an optional semantic icon. The surface stays neutral.
-type NotificationTone uint8
+// Tone selects an optional semantic icon. The surface stays neutral.
+type Tone uint8
 
 const (
-	NotificationPlain NotificationTone = iota
+	NotificationPlain Tone = iota
 	NotificationInfo
 	NotificationSuccess
 	NotificationWarning
 	NotificationError
 )
 
-// NotificationOptions describes a transient window notification, not a task or
+// Options describes a transient window notification, not a task or
 // delivery receipt. Reusing ID replaces that notice and restarts its countdown.
 // Duration defaults to 4.5 seconds (8 with an Action); negative means persistent.
 // Progress measures remaining display time, never business progress. Hovering
 // the stack pauses time unless NoPauseOnHover; keyboard focus always pauses it.
 // The native Action button calls OnAction and dismisses the notice. OnClose runs
 // on dismissal, timeout or capacity eviction, but not on an in-place replacement.
-type NotificationOptions struct {
+type Options struct {
 	ID, Title, Description string
-	Tone                   NotificationTone
+	Tone                   Tone
 	Duration               time.Duration
 	ShowProgress           bool
 	NoPauseOnHover         bool
@@ -40,13 +40,13 @@ type NotificationOptions struct {
 	OnAction, OnClose      func()
 }
 
-// NotificationState belongs to one window, alongside its single viewport.
+// State belongs to one window, alongside its single viewport.
 // The zero value is ready to use. Native MyGo owns the overlay, announcements,
 // identity, action/close controls and Escape. These three bounded clocks add
 // optional hover-independent timeouts and paint-only countdowns to that base.
 // Call all methods on the UI thread; do not copy a state after first use.
 // Keep rendering NotificationViewport even when the originating page is hidden.
-type NotificationState struct {
+type State struct {
 	clocks            []*notificationClock
 	controls          [notificationLimit]notificationControls
 	keyboardFocusedID string
@@ -68,7 +68,7 @@ func (v *notificationControls) focused(c *ui.Context) bool {
 
 type notificationClock struct {
 	id             string
-	options        NotificationOptions
+	options        Options
 	life, left     time.Duration
 	at             time.Time
 	paused, active bool
@@ -78,7 +78,7 @@ type notificationClock struct {
 // Show opens or replaces a notice. At most three are retained; opening a fourth
 // dismisses the oldest. The returned ID can be used to update or close it.
 // Labels and callbacks belong to the host; this method performs no host I/O.
-func (s *NotificationState) Show(c *ui.Context, o NotificationOptions) string {
+func (s *State) Show(c *ui.Context, o Options) string {
 	life := o.Duration
 	if life == 0 {
 		life = 4500 * time.Millisecond
@@ -148,7 +148,7 @@ func (s *NotificationState) Show(c *ui.Context, o NotificationOptions) string {
 
 // Close dismisses this state's notice by ID; empty ID dismisses its whole stack.
 // Closing a notice does not cancel or acknowledge the underlying operation.
-func (s *NotificationState) Close(c *ui.Context, id string) {
+func (s *State) Close(c *ui.Context, id string) {
 	// Callbacks may open notices, so close only the original snapshot.
 	for _, clock := range slices.Clone(s.clocks) {
 		if clock.active && (id == "" || clock.id == id) {
@@ -157,7 +157,7 @@ func (s *NotificationState) Close(c *ui.Context, id string) {
 	}
 }
 
-func (s *NotificationState) hasFocus(c *ui.Context) bool {
+func (s *State) hasFocus(c *ui.Context) bool {
 	if s == nil {
 		return false
 	}
@@ -172,7 +172,7 @@ func (s *NotificationState) hasFocus(c *ui.Context) bool {
 	return false
 }
 
-func (s *NotificationState) tick(c *ui.Context, toasts []ui.Toast, hover, extraFocus bool) bool {
+func (s *State) tick(c *ui.Context, toasts []ui.Toast, hover, extraFocus bool) bool {
 	if s == nil {
 		return extraFocus
 	}
@@ -213,11 +213,11 @@ func (s *NotificationState) tick(c *ui.Context, toasts []ui.Toast, hover, extraF
 // NotificationViewport styles the window's one native toast viewport using the
 // default expanded top-end column. Call once in the window's root view, outside
 // conditional pages. It does not steal focus or block the rest of the window.
-func NotificationViewport(c *ui.Context, s *NotificationState) ui.Element {
+func NotificationViewport(c *ui.Context, s *State) ui.Element {
 	return NotificationViewportWithOptions(c, s, NotificationViewportOptions{})
 }
 
-func notificationSymbol(status *theme.StatusTokens, tone NotificationTone) (*ui.SVG, theme.Tone) {
+func notificationSymbol(status *theme.StatusTokens, tone Tone) (*ui.SVG, theme.Tone) {
 	switch tone {
 	case NotificationInfo:
 		return icons.Info(), status.Info
@@ -239,7 +239,7 @@ type notificationCardFace struct {
 	compact     bool
 }
 
-func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock *notificationClock, tok *theme.Tokens, face notificationCardFace) ui.Element {
+func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificationClock, tok *theme.Tokens, face notificationCardFace) ui.Element {
 	parts := ui.ToastBase(c, toast)
 	tone := NotificationPlain
 	if clock != nil {
@@ -304,7 +304,7 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 				}
 				if toast.Action != "" {
 					c.Key("action")
-					b := button.StyleButton(c, parts.ActionButton(), button.ButtonStyle{Size: button.Small}).AlignSelf(ui.Start).Margin(6, 0, 0, 0).
+					b := button.StyleButton(c, parts.ActionButton(), button.Style{Size: button.Small}).AlignSelf(ui.Start).Margin(6, 0, 0, 0).
 						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(7).FontSize(13).FontWeight(500).Label(toast.Action)
 					tok.ConfigureFocusRing(b, false)
 					if utf8.RuneCountInString(toast.Action) > 20 {
@@ -320,7 +320,7 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 				}
 			})
 			c.Key("close")
-			b := button.StyleButton(c, parts.CloseButton(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
+			b := button.StyleButton(c, parts.CloseButton(), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
 				Size(closeSize, closeSize).Radius(6).Absolute().Top(closeTop).End(0).Label(i18n.Text(c, "notificationClose", nil))
 			tok.ConfigureFocusRing(b, false)
 			if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
@@ -332,7 +332,7 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 					s.keyboardFocusedID = clock.id
 				}
 			}
-			button.RenderContent(c, b, "", button.ButtonOptions{Icon: icons.X(), Style: button.ButtonStyle{IconOnly: true, Size: button.Small}})
+			button.RenderContent(c, b, "", button.Options{Icon: icons.X(), Style: button.Style{IconOnly: true, Size: button.Small}})
 		})
 		if hasProgress {
 			c.Key("countdown")

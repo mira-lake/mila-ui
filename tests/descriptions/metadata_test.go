@@ -26,7 +26,7 @@ func TestCompactIconsAndSingleLineRetainReadingEdges(t *testing.T) {
 						tt := ui.NewTester(func(c *ui.Context) {
 							c.SetTheme(theme.Theme(dark))
 							ui.Column(c).Fill().Padding(12).Children(func() {
-								descriptions.Descriptions(c, descriptions.DescriptionsOptions{Compact: true, Vertical: vertical, Bordered: bordered, Items: []descriptions.DescriptionItem{
+								descriptions.Descriptions(c, descriptions.Options{Compact: true, Vertical: vertical, Bordered: bordered, Items: []descriptions.DescriptionItem{
 									{ID: "icon", Label: "图标", Icon: icons.Folder(), Value: long, SingleLine: true},
 									{ID: "plain", Label: "无图", Value: "Available", SingleLine: true},
 									{ID: "wrap", Label: "正文", Value: long + long},
@@ -116,11 +116,11 @@ func TestRichValuesKeepIndependentNativeActionsThroughRebuilds(t *testing.T) {
 		ui.Column(c).Width(300).Children(func() {
 			if visible {
 				items := []descriptions.DescriptionItem{
-					{ID: "link", Label: "Object", Content: func() { link.Link(c, "Northstar", "https://example.com/northstar", link.LinkOptions{}) }},
+					{ID: "link", Label: "Object", Content: func() { link.Link(c, "Northstar", "https://example.com/northstar", link.Options{}) }},
 					{ID: "path", Label: "Path", SingleLine: true, Content: func() {
 						ui.Row(c).MinWidth(0).FillWidth().Children(func() {
 							descriptions.PathValue(c, path, descriptions.PathValueOptions{Compact: true}).Grow(1)
-							button.CopyButton(c, "Copy original", path, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Bind(&copyHandle).Shrink(0)
+							button.CopyButton(c, "Copy original", path, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Bind(&copyHandle).Shrink(0)
 						})
 					}},
 					{ID: "select", Label: "Channel", SingleLine: true, Content: func() {
@@ -131,7 +131,7 @@ func TestRichValuesKeepIndependentNativeActionsThroughRebuilds(t *testing.T) {
 					// Move the focused path slot as well as its siblings.
 					items[0], items[1], items[2] = items[2], items[0], items[1]
 				}
-				descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: "Metadata", Compact: true, Items: items})
+				descriptions.Descriptions(c, descriptions.Options{Label: "Metadata", Compact: true, Items: items})
 			}
 		})
 		focused = copyHandle.Focused(c)

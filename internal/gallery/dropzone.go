@@ -479,7 +479,7 @@ func (s *State) renderDropzone(c *ui.Context, d *dropzoneDemo) {
 	stage.Children(func() {
 		if d.Folding && !d.PreviewCard {
 			c.Key("dropzone-companion-note")
-			input.Input(c, &d.NoteDraft, input.InputOptions{
+			input.Input(c, &d.NoteDraft, input.Options{
 				Label:       dropzoneCopy(locale, "CompanionNoteLabel"),
 				Placeholder: dropzoneCopy(locale, "CompanionNotePlaceholder"),
 				Size:        button.Small,
@@ -552,7 +552,7 @@ dropzone.View(c, attachments, dropzone.Options{
 		return fmt.Sprintf(`// Companion text inputs keep their own clipboard paste; the dropzone only
 // accepts file/image paste when hovered or focused outside text fields.
 c.Key("release-note")
-input.Input(c, &noteDraft, input.InputOptions{
+input.Input(c, &noteDraft, input.Options{
     Label:       "Release note",
     Placeholder: "Paste prose here without triggering file attachment...",
     Size:        button.Small,
@@ -599,7 +599,7 @@ func (s *State) dropzoneSections(index int) []documentSection {
 						segmented.Segmented(c, &d.Placement, []segmented.SegmentOption{
 							{ID: "below", Label: dropzoneCopy(locale, "PlaceBelow")},
 							{ID: "inside", Label: dropzoneCopy(locale, "PlaceInside")},
-						}, segmented.SegmentedOptions{Label: dropzoneCopy(locale, "PlacementLabel"), Size: button.Small})
+						}, segmented.Options{Label: dropzoneCopy(locale, "PlacementLabel"), Size: button.Small})
 					})
 
 					c.Key("delivery")
@@ -609,7 +609,7 @@ func (s *State) dropzoneSections(index int) []documentSection {
 							{ID: "upload", Label: dropzoneCopy(locale, "DeliverUpload")},
 							{ID: "fail", Label: dropzoneCopy(locale, "DeliverFail")},
 							{ID: "local", Label: dropzoneCopy(locale, "DeliverLocal")},
-						}, segmented.SegmentedOptions{Label: dropzoneCopy(locale, "DeliveryLabel"), Size: button.Small})
+						}, segmented.Options{Label: dropzoneCopy(locale, "DeliveryLabel"), Size: button.Small})
 					})
 
 					if d.Folding {
@@ -620,7 +620,7 @@ func (s *State) dropzoneSections(index int) []documentSection {
 								{ID: "1", Label: "1"},
 								{ID: "2", Label: "2"},
 								{ID: "3", Label: "3"},
-							}, segmented.SegmentedOptions{Label: dropzoneCopy(locale, "CompactAtLabel"), Size: button.Small})
+							}, segmented.Options{Label: dropzoneCopy(locale, "CompactAtLabel"), Size: button.Small})
 						})
 
 						c.Key("size-limit")
@@ -629,28 +629,28 @@ func (s *State) dropzoneSections(index int) []documentSection {
 							segmented.Segmented(c, &d.SizeLimitChoice, []segmented.SegmentOption{
 								{ID: "5mb", Label: "5 MB"},
 								{ID: "1mb", Label: "1 MB"},
-							}, segmented.SegmentedOptions{Label: dropzoneCopy(locale, "SizeLimitLabel"), Size: button.Small})
+							}, segmented.Options{Label: dropzoneCopy(locale, "SizeLimitLabel"), Size: button.Small})
 						})
 					}
 
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 						if !d.Folding {
-							checkbox.Checkbox(c, &d.SingleFile, checkbox.CheckboxOptions{Label: dropzoneCopy(locale, "SingleFile")})
+							checkbox.Checkbox(c, &d.SingleFile, checkbox.Options{Label: dropzoneCopy(locale, "SingleFile")})
 						}
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: dropzoneCopy(locale, "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: dropzoneCopy(locale, "Disabled")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: dropzoneCopy(locale, "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: dropzoneCopy(locale, "Disabled")})
 					})
 
 					ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 						c.Key("dropzone-replace-kit")
-						button.Button(c, dropzoneCopy(locale, "ReplaceStarterKit"), button.ButtonOptions{
-							Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+						button.Button(c, dropzoneCopy(locale, "ReplaceStarterKit"), button.Options{
+							Style: button.Style{Variant: button.Quiet, Size: button.Small},
 						}).Disabled(d.Disabled).OnClick(func() {
 							d.replaceWithStarterKit(locale)
 						})
 						c.Key("dropzone-clear")
-						button.Button(c, dropzoneCopy(locale, "ClearSelection"), button.ButtonOptions{
-							Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+						button.Button(c, dropzoneCopy(locale, "ClearSelection"), button.Options{
+							Style: button.Style{Variant: button.Quiet, Size: button.Small},
 						}).Disabled(d.Disabled).OnClick(func() {
 							d.clearSelection(locale)
 						})

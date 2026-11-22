@@ -15,7 +15,7 @@ func TestRevealedActionsKeepRowSelectionAndKeyboardAccess(t *testing.T) {
 		list.List(c, &state, []list.Item{{
 			ID: "commit", Title: "Preserve review state",
 			Actions: func(c *ui.Context) {
-				button.Button(c, "Copy", button.ButtonOptions{}).Size(40, 24).OnClick(func() { calls++ })
+				button.Button(c, "Copy", button.Options{}).Size(40, 24).OnClick(func() { calls++ })
 			},
 		}}, list.Options{
 			Label: "Commits", RevealActions: true, ActionsWidth: 40,

@@ -58,11 +58,11 @@ func renderFilter(c *ui.Context, d *filterDemo, index int) {
 func filterSettings(c *ui.Context, d *filterDemo) {
 	language := c.Locale()
 	ui.Row(c).Wrap().Gap(8).Children(func() {
-		button.StyleButton(c, ui.Button(c, filterCopy(language, "filterDemoReplace")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() {
+		button.StyleButton(c, ui.Button(c, filterCopy(language, "filterDemoReplace")), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() {
 			d.Revision++
 			d.setConditions([]filter.Condition{{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}}})
 		})
-		button.StyleButton(c, ui.Button(c, filterCopy(language, "filterDemoRefreshOptions")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Retired = !d.Retired })
+		button.StyleButton(c, ui.Button(c, filterCopy(language, "filterDemoRefreshOptions")), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Retired = !d.Retired })
 	})
 }
 func filterCatalogEntry(index int) CatalogEntry {

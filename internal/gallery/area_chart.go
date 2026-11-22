@@ -160,12 +160,12 @@ func (s *State) areaChartSections(index int) []documentSection {
 			}, Settings: func() {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
-						checkbox.Checkbox(c, &d.Points, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Points")})
-						checkbox.Checkbox(c, &d.Missing, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
-						checkbox.Checkbox(c, &d.Zero, checkbox.CheckboxOptions{Label: areaCopy(c.Locale(), "Zero")})
-						checkbox.Checkbox(c, &d.Negative, checkbox.CheckboxOptions{Label: areaCopy(c.Locale(), "Negative")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Points, checkbox.Options{Label: lineCopy(c.Locale(), "Points")})
+						checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: lineCopy(c.Locale(), "Missing")})
+						checkbox.Checkbox(c, &d.Zero, checkbox.Options{Label: areaCopy(c.Locale(), "Zero")})
+						checkbox.Checkbox(c, &d.Negative, checkbox.Options{Label: areaCopy(c.Locale(), "Negative")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
 					})
 					ui.Row(c).Wrap().Gap(8).Children(func() {
 						for mode := range 4 {
@@ -174,10 +174,10 @@ func (s *State) areaChartSections(index int) []documentSection {
 							if mode == d.Mode {
 								variant = button.Neutral
 							}
-							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.ButtonOptions{Style: button.ButtonStyle{Variant: variant, Size: button.Small}}).OnClick(func() { d.Mode = mode })
+							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).OnClick(func() { d.Mode = mode })
 						}
 						c.Key("update-area")
-						button.Button(c, lineCopy(c.Locale(), "Update"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Update++ })
+						button.Button(c, lineCopy(c.Locale(), "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Update++ })
 					})
 				})
 			}})

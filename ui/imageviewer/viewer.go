@@ -730,7 +730,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 		buildPrimary := func() {
 			c.Key("zoom-out")
-			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
+			button.StyleButton(c, ui.Button(c, ""), button.Style{
 				Variant:  button.Quiet,
 				Size:     button.Small,
 				IconOnly: true,
@@ -755,7 +755,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 
 			c.Key("zoom-in")
-			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
+			button.StyleButton(c, ui.Button(c, ""), button.Style{
 				Variant:  button.Quiet,
 				Size:     button.Small,
 				IconOnly: true,
@@ -773,7 +773,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			if atFit && hasImage {
 				fitVariant = button.Neutral
 			}
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerFit", nil)), button.ButtonStyle{
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerFit", nil)), button.Style{
 				Variant:  fitVariant,
 				Size:     button.Small,
 				Disabled: !hasImage || atFit,
@@ -787,7 +787,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			if atActual {
 				actualVariant = button.Neutral
 			}
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerActual", nil)), button.ButtonStyle{
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerActual", nil)), button.Style{
 				Variant:  actualVariant,
 				Size:     button.Small,
 				Disabled: !hasImage || atActual,
@@ -801,7 +801,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			toolbarDivider(c, divMargin, tok.Border.Hairline)
 
 			c.Key("viewer-close")
-			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{
+			button.StyleButton(c, ui.Button(c, ""), button.Style{
 				Variant:  button.Quiet,
 				Size:     button.Small,
 				IconOnly: true,

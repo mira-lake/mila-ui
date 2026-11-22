@@ -43,7 +43,7 @@ func renderFlatSections(c *ui.Context, index int, d *expandableCardDemo) {
 			Flat: true, Title: flatCardTitle(locale, d.Long),
 			Summary: func() { flatCardCount(c, "3") },
 			Actions: func() {
-				button.IconButton(c, flatCardCopy(locale, "Refresh"), icons.RefreshCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+				button.IconButton(c, flatCardCopy(locale, "Refresh"), icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).
 					OnClick(func() { d.Version++ })
 			},
 		}, func() {
@@ -91,7 +91,7 @@ func flatSectionsSource(index int, d *expandableCardDemo, locale string) string 
 	b.WriteString("// Count styling belongs to this caller, not to every Summary.\ncount := func(value string) {\n    ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted)\n}\n")
 	b.WriteString("// The host supplies column boundaries; sections stay unframed.\nui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).Gap(0).AlignSelf(ui.Start).BorderWidth(1, 1, 0, 1).BorderColor(c.Theme().Border.Mix(c.Theme().Surface, .45)).Background(c.Theme().Background).Children(func() {\n    c.Key(\"documents\")\n")
 	fmt.Fprintf(&b, "    card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{\n        Flat: true, Title: %q,\n        Summary: func() { count(\"3\") },\n", flatCardTitle(locale, d.Long))
-	fmt.Fprintf(&b, "        Actions: func() {\n            button.IconButton(c, %q, icons.RefreshCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { model.Version++ })\n        },\n    }, func() {\n", flatCardCopy(locale, "Refresh"))
+	fmt.Fprintf(&b, "        Actions: func() {\n            button.IconButton(c, %q, icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { model.Version++ })\n        },\n    }, func() {\n", flatCardCopy(locale, "Refresh"))
 	b.WriteString("        for i, pair := range [][2]string{\n")
 	for _, pair := range flatCardRows(locale) {
 		fmt.Fprintf(&b, "            {%q, %q},\n", pair[0], pair[1])

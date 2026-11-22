@@ -75,7 +75,7 @@ type recorderCodeKey struct {
 
 func recorderCopy(language, key string) string { return galleryText(language, "recorder"+key) }
 
-func (d *recorderDemo) options(c *ui.Context) recorder.RecorderOptions {
+func (d *recorderDemo) options(c *ui.Context) recorder.Options {
 	now := c.Now()
 	if d.Phase == recorder.Recording {
 		if d.Started.IsZero() {
@@ -98,7 +98,7 @@ func (d *recorderDemo) options(c *ui.Context) recorder.RecorderOptions {
 	}
 	appearance, _ := d.appearance()
 	expansion, _ := d.expansion()
-	return recorder.RecorderOptions{
+	return recorder.Options{
 		Phase: d.Phase, Elapsed: d.Elapsed, Samples: d.Samples[:],
 		Expansion: expansion, Appearance: appearance, Disabled: d.Disabled || d.input != nil && d.input.pending, ReduceMotion: d.Reduced,
 		OnStart: func() {
@@ -154,10 +154,10 @@ func renderRecorder(c *ui.Context, d *recorderDemo) {
 				c.Key("toolbar-tools")
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
 					c.Key("toolbar-add")
-					button.IconButton(c, recorderCopy(c.Locale(), "ToolbarAdd"), icons.Plus(), button.ButtonStyle{Variant: button.Quiet}).Size(32, 32).Radius(16)
+					button.IconButton(c, recorderCopy(c.Locale(), "ToolbarAdd"), icons.Plus(), button.Style{Variant: button.Quiet}).Size(32, 32).Radius(16)
 					if stage.Bounds().W >= 400 {
 						c.Key("toolbar-model")
-						button.Button(c, recorderCopy(c.Locale(), "ToolbarModel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet}})
+						button.Button(c, recorderCopy(c.Locale(), "ToolbarModel"), button.Options{Style: button.Style{Variant: button.Quiet}})
 					}
 				})
 			}
@@ -180,7 +180,7 @@ func renderRecorder(c *ui.Context, d *recorderDemo) {
 				recording()
 			}
 			c.Key("toolbar-send")
-			button.IconButton(c, recorderCopy(c.Locale(), "ToolbarSend"), icons.ArrowUp(), button.ButtonStyle{Variant: button.Neutral}).Size(40, 40)
+			button.IconButton(c, recorderCopy(c.Locale(), "ToolbarSend"), icons.ArrowUp(), button.Style{Variant: button.Neutral}).Size(40, 40)
 		})
 	})
 	if !c.WindowHidden() && stage.InView() {
@@ -236,7 +236,7 @@ func (d *recorderDemo) source() string {
 // Capture callbacks update that model; finishCapture may show Processing.
 // Supply microphone amplitudes or a simulated signal from the host.
 c.Key("voice-recorder")
-recorder.Recorder(c, recorder.RecorderOptions{
+recorder.Recorder(c, recorder.Options{
     Phase: phase, Elapsed: elapsed, Samples: samples,%s
     Appearance: recorder.%s, Disabled: %t, ReduceMotion: %t,
     OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
@@ -253,12 +253,12 @@ area.Children(func() {
 		tools := `c.Key("toolbar-tools")
 ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
     c.Key("toolbar-add")
-    button.IconButton(c, "Add tool (example)", icons.Plus(), button.ButtonStyle{
+    button.IconButton(c, "Add tool (example)", icons.Plus(), button.Style{
         Variant: button.Quiet,
     }).Size(32,32).Radius(16)
     if toolbar.Bounds().W >= 400 {
         c.Key("toolbar-model")
-        button.Button(c, "Model ▾", button.ButtonOptions{Style: button.ButtonStyle{Variant:button.Quiet}})
+        button.Button(c, "Model ▾", button.Options{Style: button.Style{Variant:button.Quiet}})
     }
 })`
 		body := tools + "\n" + recording
@@ -272,7 +272,7 @@ toolbar := ui.Row(c).FillWidth().MinWidth(0).Height(48).Padding(4,0).Gap(8).
 toolbar.Children(func() {
 ` + "    " + strings.ReplaceAll(body, "\n", "\n    ") + `
     c.Key("toolbar-send")
-    button.IconButton(c, "Send button (example)", icons.ArrowUp(), button.ButtonStyle{
+    button.IconButton(c, "Send button (example)", icons.ArrowUp(), button.Style{
         Variant: button.Neutral,
     }).Size(40,40)
 })`
@@ -308,21 +308,21 @@ func (s *State) recorderSections(index int) []documentSection {
 							c.Key(setting.key)
 							ui.Column(c).FillWidth().Gap(6).Children(func() {
 								ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-								segmented.Segmented(c, setting.value, setting.choices, segmented.SegmentedOptions{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
+								segmented.Segmented(c, setting.value, setting.choices, segmented.Options{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
 							})
 						}
 					}
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 						if d.input != nil {
-							checkbox.Checkbox(c, &d.Microphone, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Microphone")}).OnChange(func() {
+							checkbox.Checkbox(c, &d.Microphone, checkbox.Options{Label: recorderCopy(c.Locale(), "Microphone")}).OnChange(func() {
 								d.stopMicrophone()
 								d.Phase, d.Last = recorder.Idle, ""
 							})
 						}
-						checkbox.Checkbox(c, &d.Soft, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Soft")})
-						checkbox.Checkbox(c, &d.Muted, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Muted"), Disabled: d.Microphone})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Disabled")}).OnChange(func() {
+						checkbox.Checkbox(c, &d.Soft, checkbox.Options{Label: recorderCopy(c.Locale(), "Soft")})
+						checkbox.Checkbox(c, &d.Muted, checkbox.Options{Label: recorderCopy(c.Locale(), "Muted"), Disabled: d.Microphone})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: recorderCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: recorderCopy(c.Locale(), "Disabled")}).OnChange(func() {
 							if d.Disabled {
 								d.stopMicrophone()
 							}
@@ -339,7 +339,7 @@ func (s *State) recorderSections(index int) []documentSection {
 					}
 					ui.Text(c, recorderCopy(c.Locale(), key)).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 					if d.input != nil && d.input.pending {
-						button.Button(c, recorderCopy(c.Locale(), "MicCancelWait"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
+						button.Button(c, recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
 					}
 				},
 			})

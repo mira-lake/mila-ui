@@ -413,7 +413,7 @@ func (d *sidebarForm) localize(index int, language string) {
 func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.localize(index, c.Locale())
 	d.syncIcons(index)
-	o := sidebar.SidebarOptions{
+	o := sidebar.Options{
 		Label:            sidebarFormLabel(index, c.Locale()),
 		TreeGuides:       index >= 6,
 		HideDisclosure:   index >= 7,
@@ -467,7 +467,7 @@ func (d *sidebarForm) selectNode(id string) {
 	d.Last = "view · " + id
 }
 
-func renderSidebarPane(c *ui.Context, nodes []sidebar.SidebarNode, o sidebar.SidebarOptions, index int, compact bool) ui.Element {
+func renderSidebarPane(c *ui.Context, nodes []sidebar.SidebarNode, o sidebar.Options, index int, compact bool) ui.Element {
 	c.Key("sidebar")
 	pane := sidebar.Sidebar(c, nodes, o).Width(float32(sidebarFormWidth(index))).MaxWidthPercent(100).Height(sidebarFormHeight(index, compact))
 	if !compact {
@@ -533,7 +533,7 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		if index == 5 {
 			fmt.Fprintf(&b, "header := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Icon(c, icons.Layers()).Size(15, 15).AccessHidden(true)\n        ui.Text(c, %q).FontSize(13.5).FontWeight(600)\n    })\n}\nfooter := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(10, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)\n        ui.Text(c, \"v0.8\").FontSize(11.5).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted)\n    })\n}\n\n", navCopy(language, "WorkspaceTitle"), navCopy(language, "ScrollSummary"))
 		}
-		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
+		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.Options{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
 		if index >= 6 {
 			b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{26, 24, 26, 24}")
 		} else if index == 5 {
@@ -582,10 +582,10 @@ func (s *State) sidebarSections(index int) []documentSection {
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 						if index == 1 {
 							c.Key("with-icons")
-							checkbox.Checkbox(c, &d.WithIcons, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "sidebarSections06")})
+							checkbox.Checkbox(c, &d.WithIcons, checkbox.Options{Label: galleryText(c.Locale(), "sidebarSections06")})
 						}
 						c.Key("disabled")
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: navCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: navCopy(c.Locale(), "Disabled")})
 					})
 				},
 				Feedback: feedback,
@@ -601,7 +601,7 @@ func (s *State) sidebarAPISection() documentSection {
 		sig := "Sidebar(c, nodes, options) ui.Element"
 		rows := [][2]string{
 			{"nodes · []SidebarNode", galleryText(c.Locale(), "sidebarSections16")},
-			{"SidebarOptions", galleryText(c.Locale(), "sidebarSections18")},
+			{"sidebar.Options", galleryText(c.Locale(), "sidebarSections18")},
 			{"SelectOnFocus · bool", galleryText(c.Locale(), "sidebarSections15")},
 			{"StyleNavigationRow", galleryText(c.Locale(), "sidebarSections17")},
 		}

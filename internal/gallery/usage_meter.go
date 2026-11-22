@@ -198,18 +198,18 @@ func (s *State) usageMeterSections(index int) []documentSection {
 			}
 			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
 				if index >= 7 {
-					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
-					checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "ReadingUnknown")})
+					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+					checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "ReadingUnknown")})
 				} else if index == 5 {
-					checkbox.Checkbox(c, &d.Known, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Known")})
+					checkbox.Checkbox(c, &d.Known, checkbox.Options{Label: usageCopy(c.Locale(), "Known")})
 				} else {
 					addKey := "Add"
 					if index == 6 {
 						addKey = "SwitchSnapshot"
 					}
-					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), addKey), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), addKey), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
 					if index == 6 {
-						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "UnknownContext")})
+						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "UnknownContext")})
 					}
 				}
 			}})

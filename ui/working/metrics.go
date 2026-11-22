@@ -295,7 +295,7 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 				if g.title != "" {
 					listLabel = g.title
 				}
-				descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: listLabel, Items: g.items, Compact: true, ValueEnd: true, LabelWidth: 104})
+				descriptions.Descriptions(c, descriptions.Options{Label: listLabel, Items: g.items, Compact: true, ValueEnd: true, LabelWidth: 104})
 			})
 		}
 		if s.RequestCount != "" || s.SpeedBasis != "" {
@@ -313,7 +313,7 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		if o.Settings != nil {
 			ui.Row(c).FillWidth().Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Justify(ui.End).Children(func() {
 				c.Key("metrics-settings")
-				button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsSettings", nil)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
+				button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsSettings", nil)), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
 			})
 		}
 	}
@@ -326,7 +326,7 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 
 func metricsDetailButton(c *ui.Context, open *bool) ui.Element {
 	c.Key("metrics-detail")
-	b := button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsDetails", nil)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).Width(52).Shrink(0).Padding(0, 6).FontSize(themepkg.FontCaption).FontWeight(400)
+	b := button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsDetails", nil)), button.Style{Size: button.Small, Variant: button.Quiet}).Width(52).Shrink(0).Padding(0, 6).FontSize(themepkg.FontCaption).FontWeight(400)
 	if b.Hovered() || b.Pressed() || *open {
 		b.TextColor(c.Theme().Text)
 	} else {

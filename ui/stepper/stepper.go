@@ -16,27 +16,27 @@ import (
 // Disabled blocks user selection, not host updates to this original ID.
 type StepItem struct {
 	ID, Title, Detail, Caption string
-	State                      status.StatusState
+	State                      status.State
 	Icon                       *ui.SVG
 	Disabled                   bool
 }
 
-// StepperStyle chooses numbered, custom-icon or small-dot markers.
-type StepperStyle uint8
+// Style chooses numbered, custom-icon or small-dot markers.
+type Style uint8
 
 const (
-	StepperNumbers StepperStyle = iota
+	StepperNumbers Style = iota
 	StepperIcons
 	StepperDots
 )
 
-// StepperOptions describes a finite sequence, not the numeric ui.Stepper.
+// Options describes a finite sequence, not the numeric ui.Stepper.
 // CurrentID only marks a current step. OnSelect is an original-ID viewing intent,
 // not a command to execute or complete work. Without it the whole flow is read-only.
 // Horizontal flows use native scrolling; vertical flows wrap within their host.
-type StepperOptions struct {
+type Options struct {
 	Label, CurrentID                              string
-	Style                                         StepperStyle
+	Style                                         Style
 	Vertical, LabelsBelow, Disabled, ReduceMotion bool
 	OnSelect                                      func(string)
 }
@@ -47,7 +47,7 @@ const stepperMarkerSize float32 = 28
 // layout, scrolling and optional buttons. Give the group a stable Context key.
 // Keep domain updates and any stale-result/authorization checks with the host.
 // Returned elements and all children expire after this build.
-func Stepper(c *ui.Context, items []StepItem, o StepperOptions) ui.Element {
+func Stepper(c *ui.Context, items []StepItem, o Options) ui.Element {
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "stepperLabel", nil)
@@ -66,7 +66,7 @@ func Stepper(c *ui.Context, items []StepItem, o StepperOptions) ui.Element {
 	})
 	return root
 }
-func buildSteps(c *ui.Context, items []StepItem, o StepperOptions) {
+func buildSteps(c *ui.Context, items []StepItem, o Options) {
 	var group ui.Element
 	if o.Vertical {
 		group = ui.Column(c).FillWidth().MinWidth(0)
@@ -120,12 +120,12 @@ func buildSteps(c *ui.Context, items []StepItem, o StepperOptions) {
 		}
 	})
 }
-func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int, o StepperOptions) {
+func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int, o Options) {
 	var header ui.Element
 	if o.OnSelect == nil {
 		header = ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceControl).MinHeight(button.Medium.Height()).MinWidth(0)
 	} else {
-		header = button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).BorderWidth(0).Padding(4, 0).Gap(theme.SpaceControl)
+		header = button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).BorderWidth(0).Padding(4, 0).Gap(theme.SpaceControl)
 		stepAction(c, header, item.ID, title, stateName, o).Tooltip(title)
 	}
 	header.MaxWidth(240).Children(func() {
@@ -136,7 +136,7 @@ func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int
 		}
 	})
 }
-func stepMarker(c *ui.Context, item StepItem, index int, o StepperOptions) {
+func stepMarker(c *ui.Context, item StepItem, index int, o Options) {
 	ui.Box(c).Size(stepperMarkerSize, stepperMarkerSize).Shrink(0).Center().AccessHidden(true).Children(func() {
 		if o.Style == StepperDots && item.State != status.StatusRunning {
 			tok := theme.TokensFor(c.Theme())
@@ -160,7 +160,7 @@ func stepMarker(c *ui.Context, item StepItem, index int, o StepperOptions) {
 		status.TaskMarker(c, marker)
 	})
 }
-func stepTextColor(c *ui.Context, item StepItem, o StepperOptions) ui.Color {
+func stepTextColor(c *ui.Context, item StepItem, o Options) ui.Color {
 	tok := theme.TokensFor(c.Theme())
 	if item.State == status.StatusFailed {
 		return tok.Status.Danger.Text
@@ -171,7 +171,7 @@ func stepTextColor(c *ui.Context, item StepItem, o StepperOptions) ui.Color {
 	return tok.Text.Secondary
 }
 
-func stepConnectorColor(c *ui.Context, state status.StatusState) ui.Color {
+func stepConnectorColor(c *ui.Context, state status.State) ui.Color {
 	tok := theme.TokensFor(c.Theme())
 	switch state {
 	case status.StatusDone:
@@ -183,7 +183,7 @@ func stepConnectorColor(c *ui.Context, state status.StatusState) ui.Color {
 	}
 }
 
-func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, align ui.Align, o StepperOptions) {
+func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, align ui.Align, o Options) {
 	if item.Detail == "" && item.Caption == "" && o.Style != StepperDots {
 		return
 	}
@@ -199,7 +199,7 @@ func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, 
 		}
 	})
 }
-func verticalStep(c *ui.Context, item StepItem, title, stateName string, index, total int, o StepperOptions) {
+func verticalStep(c *ui.Context, item StepItem, title, stateName string, index, total int, o Options) {
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch).Gap(theme.SpaceControl).Children(func() {
 		ui.Column(c).Width(stepperMarkerSize).Shrink(0).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Height(button.Medium.Height()).Center().Children(func() { stepMarker(c, item, index, o) })
@@ -213,14 +213,14 @@ func verticalStep(c *ui.Context, item StepItem, title, stateName string, index, 
 					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).TextColor(stepTextColor(c, item, o))
 				})
 			} else {
-				b := button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}}).Padding(4, 0)
+				b := button.Button(c, title, button.Options{Style: button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}}).Padding(4, 0)
 				stepAction(c, b, item.ID, title, stateName, o)
 			}
 			stepDetail(c, item, stateName, 0, ui.Start, o)
 		})
 	})
 }
-func belowStep(c *ui.Context, item StepItem, title, stateName string, index int, items []StepItem, o StepperOptions) {
+func belowStep(c *ui.Context, item StepItem, title, stateName string, index int, items []StepItem, o Options) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 		before := ui.Transparent
 		if index > 0 {
@@ -230,7 +230,7 @@ func belowStep(c *ui.Context, item StepItem, title, stateName string, index int,
 		if o.OnSelect == nil {
 			stepMarker(c, item, index, o)
 		} else {
-			b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).Padding(4)
+			b := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).Padding(4)
 			stepAction(c, b, item.ID, title, stateName, o).Children(func() { stepMarker(c, item, index, o) })
 		}
 		after := ui.Transparent
@@ -244,7 +244,7 @@ func belowStep(c *ui.Context, item StepItem, title, stateName string, index int,
 		stepDetail(c, item, stateName, 0, ui.Center, o)
 	})
 }
-func stepAction(c *ui.Context, b ui.Element, id, title, stateName string, o StepperOptions) ui.Element {
+func stepAction(c *ui.Context, b ui.Element, id, title, stateName string, o Options) ui.Element {
 	if !o.Vertical {
 		// Native focus reveal aligns the button box to the scroll viewport.
 		// Paint the ring inside that box so it survives the viewport clip.
@@ -260,7 +260,7 @@ func stepAction(c *ui.Context, b ui.Element, id, title, stateName string, o Step
 	return b.Label(title).Description(stateName).OnClick(func() { o.OnSelect(id) })
 }
 
-func stepTitleWeight(state status.StatusState) int {
+func stepTitleWeight(state status.State) int {
 	if state == status.StatusRunning {
 		return 500
 	}

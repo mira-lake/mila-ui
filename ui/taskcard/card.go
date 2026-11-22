@@ -138,7 +138,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 		ui.Row(c).FillWidth().MinWidth(0).Padding(0, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
 			sessionAction(c, o, l, tok.Text.Muted)
 			c.Key("copy")
-			button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+			button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 			if o.Side == Received {
 				action(c, o, OpenOrigin, o.Actions.Origin)
 			}
@@ -194,7 +194,7 @@ func sessionAction(c *ui.Context, o Options, l Labels, ink ui.Color) {
 	if o.Side == Received {
 		name, relation, icon = o.Attempt.Source, l.From, icons.ArrowUpLeft()
 	}
-	b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+	b := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small}).
 		Grow(1).Shrink(1).MinWidth(0).Justify(ui.Start).AlignItems(ui.Center).Label(o.Actions.Session).Description(relation + " " + name).Tooltip(relation + " " + name)
 	b.Children(func() {
 		ui.Icon(c, icon).Size(14, 14).Shrink(0).TextColor(ink).AccessHidden(true)
@@ -217,7 +217,7 @@ func action(c *ui.Context, o Options, kind IntentKind, label string) {
 	case OpenDetails:
 		icon = icons.PanelRightOpen()
 	}
-	button.IconButton(c, label, icon, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+	button.IconButton(c, label, icon, button.Style{Variant: button.Quiet, Size: button.Small}).
 		OnClick(func() { o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: kind}) })
 }
 

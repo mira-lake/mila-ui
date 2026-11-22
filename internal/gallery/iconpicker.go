@@ -48,8 +48,8 @@ func (s *State) iconPickerSections() []documentSection {
 	return []documentSection{{ID: "usage", Title: iconPickerCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
 		s.documentExample(c, documentExampleOptions{ID: "icon-picker", Label: iconPickerCopy(c.Locale(), "Title"), Code: code, Preview: func() { d.render(c, s.Appearance) }, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: iconPickerCopy(c.Locale(), "Disabled")})
-				checkbox.Checkbox(c, &d.Compact, checkbox.CheckboxOptions{Label: iconPickerCopy(c.Locale(), "Compact")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Disabled")})
+				checkbox.Checkbox(c, &d.Compact, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Compact")})
 			})
 		}})
 	}}}

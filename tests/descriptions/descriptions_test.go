@@ -16,7 +16,7 @@ func TestDescriptionsResponsivePairsAndFullWidth(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
 			ui.Column(c).Fill().Padding(16).Children(func() {
-				descriptions.Descriptions(c, descriptions.DescriptionsOptions{Items: items, MinColumnWidth: 240})
+				descriptions.Descriptions(c, descriptions.Options{Items: items, MinColumnWidth: 240})
 			})
 		}, width, 600)
 		model, _ := tt.Find("Model")
@@ -57,7 +57,7 @@ func TestDescriptionsExactUpdatesAndNativeContentIdentity(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: "Readings", Compact: true, ValueEnd: true, Items: items(c)})
+			descriptions.Descriptions(c, descriptions.Options{Label: "Readings", Compact: true, ValueEnd: true, Items: items(c)})
 		})
 		focused = rich.Focused(c)
 	}, 320, 600)
@@ -95,7 +95,7 @@ func TestDescriptionsLongContentAndVerticalOrder(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(false))
 					ui.Column(c).Fill().Padding(12).Children(func() {
-						descriptions.Descriptions(c, descriptions.DescriptionsOptions{Vertical: vertical, Bordered: bordered, Items: []descriptions.DescriptionItem{{ID: "path", Label: "Workspace", Value: path, Detail: "Caller-provided location"}, {ID: "next", Label: "Next", Value: "Ready"}}})
+						descriptions.Descriptions(c, descriptions.Options{Vertical: vertical, Bordered: bordered, Items: []descriptions.DescriptionItem{{ID: "path", Label: "Workspace", Value: path, Detail: "Caller-provided location"}, {ID: "next", Label: "Next", Value: "Ready"}}})
 					})
 				}, 280, 700)
 				labelText, _ := tt.AccessByRole(ui.RoleText, "Workspace")

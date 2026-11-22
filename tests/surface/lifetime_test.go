@@ -26,7 +26,7 @@ func TestModalFollowsHiddenAndDisabledOwner(t *testing.T) {
 						body := func() { ui.TextInput(c, &draft).Label("Inside").AutoFocus() }
 						switch kind {
 						case "surface":
-							surface.Surface(c, &open, surface.SurfaceOptions{Label: "Settings"}, nil, body, nil, nil)
+							surface.Surface(c, &open, surface.Options{Label: "Settings"}, nil, body, nil, nil)
 						case "dialog":
 							surface.Dialog(c, &open, surface.DialogOptions{Title: "Settings"}, body, nil, nil)
 						case "alert":

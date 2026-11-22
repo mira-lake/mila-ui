@@ -61,7 +61,7 @@ func TestRecorderConflictEscapeFromClearButton(t *testing.T) {
 }
 
 func TestRecorderCaptureDoesNotResumeAfterVisibilityChanges(t *testing.T) {
-	for _, mode := range []string{"ancestor hidden", "window hidden", "unmounted", "disabled"} {
+	for _, mode := range []string{"ancestor hidden", "window hidden", "unmounted", "disabled", "close"} {
 		t.Run(mode, func(t *testing.T) {
 			bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
 			var state shortcut.RecorderState
@@ -79,7 +79,7 @@ func TestRecorderCaptureDoesNotResumeAfterVisibilityChanges(t *testing.T) {
 							})
 						}
 					})
-					button.Button(c, "Other", button.ButtonOptions{})
+					button.Button(c, "Other", button.Options{})
 				})
 			}, 480, 240)
 			tt.SetLocale("en")
@@ -89,6 +89,10 @@ func TestRecorderCaptureDoesNotResumeAfterVisibilityChanges(t *testing.T) {
 				t.Fatal("recorder did not arm")
 			}
 			blocked = true
+			if mode == "close" {
+				state.Close()
+				state.Close()
+			}
 			if mode == "window hidden" {
 				tt.SetWindowHidden(true)
 			} else {

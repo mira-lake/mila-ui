@@ -805,7 +805,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 					{ID: "outlined", Label: text("callStyleOutlined")},
 					{ID: "quiet", Label: text("callStyleQuiet")},
 					{ID: "soft", Label: text("callStyleSoft")},
-				}, segmented.SegmentedOptions{
+				}, segmented.Options{
 					Size:     button.Small,
 					Label:    text("callStyleCardSection"),
 					OnChange: func(string) { prefs.savePersisted() },
@@ -813,7 +813,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 				segmented.Segmented(c.Key("group-style"), &prefs.groupStyle, []segmented.SegmentOption{
 					{ID: "contained", Label: text("callStyleContained")},
 					{ID: "separated", Label: text("callStyleSeparated")},
-				}, segmented.SegmentedOptions{
+				}, segmented.Options{
 					Size:     button.Small,
 					Label:    text("callStyleGroupSection"),
 					OnChange: func(string) { prefs.savePersisted() },
@@ -825,7 +825,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 					{ID: narrativeSpeed2x, Label: "2×"},
 					{ID: narrativeSpeed4x, Label: "4×"},
 					{ID: narrativeSpeed8x, Label: "8×"},
-				}, segmented.SegmentedOptions{
+				}, segmented.Options{
 					Size:  button.Small,
 					Label: text("callStorySpeed"),
 					// Switching speed rescales only future progression.
@@ -837,37 +837,37 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 					if story.paused {
 						pauseLabel, pauseIcon = text("callStoryResume"), icons.Play()
 					}
-					button.Button(c.Key("toggle-pause"), pauseLabel, button.ButtonOptions{
+					button.Button(c.Key("toggle-pause"), pauseLabel, button.Options{
 						Icon:  pauseIcon,
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(func() {
 						story.paused = !story.paused
 						story.lastTick = time.Time{}
 					})
-					button.Button(c.Key("skip-story"), text("callStorySkipToEnd"), button.ButtonOptions{
+					button.Button(c.Key("skip-story"), text("callStorySkipToEnd"), button.Options{
 						Icon:  icons.SkipForward(),
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(func() { story.skipToEnd() })
-					button.Button(c.Key("reset-story"), text("callStoryReplay"), button.ButtonOptions{
+					button.Button(c.Key("reset-story"), text("callStoryReplay"), button.Options{
 						Icon:  icons.RotateCcw(),
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(func() { story.replayFromStart() })
 				case story.elapsed < script.endAt:
 					ui.Row(c.Key("await-pill")).Padding(2, 7).Radius(4).Background(t.Warning.Alpha(.12)).Border(1, t.Warning.Alpha(.26)).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, text("callStoryAwaitingInput")).FontSize(11).FontWeight(500).TextColor(t.Warning.Mix(t.Text, .26))
 					})
-					button.Button(c.Key("skip-story"), text("callStorySkipToEnd"), button.ButtonOptions{
+					button.Button(c.Key("skip-story"), text("callStorySkipToEnd"), button.Options{
 						Icon:  icons.SkipForward(),
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(func() { story.skipToEnd() })
-					button.Button(c.Key("reset-story"), text("callStoryReplay"), button.ButtonOptions{
+					button.Button(c.Key("reset-story"), text("callStoryReplay"), button.Options{
 						Icon:  icons.RotateCcw(),
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(func() { story.replayFromStart() })
 				default:
-					button.Button(c.Key("reset-story"), text("callStoryReplayLive"), button.ButtonOptions{
+					button.Button(c.Key("reset-story"), text("callStoryReplayLive"), button.Options{
 						Icon:  icons.RotateCcw(),
-						Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
 					}).OnClick(func() { story.replayFromStart() })
 				}
 			})
@@ -1320,7 +1320,7 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 					ui.Box(c).Grow(1)
 				}
 				label := text("callRecapReplay")
-				button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+				button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
 					Shrink(0).Size(26, 26).Tooltip(label).OnClick(func() { d.recapRestart = true })
 			})
 		}

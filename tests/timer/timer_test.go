@@ -33,7 +33,7 @@ func TestReadoutFactsNoClockAndStableTicks(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
 		c.SetTheme(theme.Theme(false))
-		timer.Timer(c, timer.TimerOptions{Label: "Task duration", Duration: value, Format: timer.Decimal, Status: timer.Running})
+		timer.Timer(c, timer.Options{Label: "Task duration", Duration: value, Format: timer.Decimal, Status: timer.Running})
 	}, 390, 100)
 	a, ok := tt.AccessByRole(ui.RoleTimer, "Task duration")
 	if !ok || a.Value != "12.80" || a.Focusable || a.Description == "" {
@@ -77,7 +77,7 @@ func TestStatusesCountdownAndUnavailable(t *testing.T) {
 		{timer.Status(255), 12 * time.Second, timer.Clock, false, "—"},
 	} {
 		tt := ui.NewTester(func(c *ui.Context) {
-			timer.Timer(c, timer.TimerOptions{Label: "Reading", Duration: tc.value, Format: tc.format, Status: tc.status, Countdown: tc.countdown})
+			timer.Timer(c, timer.Options{Label: "Reading", Duration: tc.value, Format: tc.format, Status: tc.status, Countdown: tc.countdown})
 		}, 390, 80)
 		a, ok := tt.AccessByRole(ui.RoleTimer, "Reading")
 		if !ok || a.Value != tc.want {
@@ -94,7 +94,7 @@ func TestControlsKeyboardDisableAndFocusIdentity(t *testing.T) {
 			return
 		}
 		c.Key("original-clock")
-		timer.Controls(c, timer.TimerOptions{Label: "Clock", Status: status, Disabled: disabled}, timer.ControlOptions{
+		timer.Controls(c, timer.Options{Label: "Clock", Status: status, Disabled: disabled}, timer.ControlOptions{
 			ReduceMotion: true,
 			OnStart:      func() { starts++; status = timer.Running },
 			OnPause:      func() { pauses++; status = timer.Paused },
@@ -147,7 +147,7 @@ func TestControlsKeyboardDisableAndFocusIdentity(t *testing.T) {
 func TestMissingActionsAndUnknownAreDisabled(t *testing.T) {
 	calls := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		timer.Controls(c, timer.TimerOptions{Status: timer.Unknown}, timer.ControlOptions{OnStart: func() { calls++ }})
+		timer.Controls(c, timer.Options{Status: timer.Unknown}, timer.ControlOptions{OnStart: func() { calls++ }})
 	}, 390, 80)
 	tt.SetLocale("en")
 	for _, label := range []string{"Start timer", "Reset timer"} {
@@ -166,7 +166,7 @@ func TestControlsActionChangesBeforeRelease(t *testing.T) {
 	status := timer.Ending
 	starts, pauses := 0, 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		timer.Controls(c, timer.TimerOptions{Status: status}, timer.ControlOptions{
+		timer.Controls(c, timer.Options{Status: status}, timer.ControlOptions{
 			ReduceMotion: true,
 			OnStart:      func() { starts++ },
 			OnPause:      func() { pauses++ },
@@ -203,7 +203,7 @@ func TestReadoutLayoutMatrix(t *testing.T) {
 						ui.Row(c).Wrap().Gap(12).Children(func() {
 							for _, v := range []timer.Variant{timer.Soft, timer.Outline, timer.Plain} {
 								c.Key(v)
-								timer.Timer(c, timer.TimerOptions{Label: fmt.Sprint(v), Caption: "剩余", Duration: 90 * time.Second, Countdown: true, Status: timer.Ending, Size: size, Variant: v})
+								timer.Timer(c, timer.Options{Label: fmt.Sprint(v), Caption: "剩余", Duration: 90 * time.Second, Countdown: true, Status: timer.Ending, Size: size, Variant: v})
 							}
 						})
 					}, width, 180)
@@ -230,7 +230,7 @@ func TestControlsMissingCallbacksInKnownStates(t *testing.T) {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			resets := 0
 			tt := ui.NewTester(func(c *ui.Context) {
-				timer.Controls(c, timer.TimerOptions{Status: status}, timer.ControlOptions{StartLabel: "Run clock", PauseLabel: "Hold clock", ResetLabel: "Clear clock", OnReset: func() { resets++ }, ReduceMotion: true})
+				timer.Controls(c, timer.Options{Status: status}, timer.ControlOptions{StartLabel: "Run clock", PauseLabel: "Hold clock", ResetLabel: "Clear clock", OnReset: func() { resets++ }, ReduceMotion: true})
 			}, 390, 100)
 			label := "Run clock"
 			if status == timer.Running || status == timer.Ending {

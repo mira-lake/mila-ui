@@ -176,7 +176,7 @@ func TestFileTreeVisualScrollEdges(t *testing.T) {
 					} else {
 						ref := d.Tree.Ref
 						ref.Path = ref.Root + "/src/components/tree/view.tsx"
-						if !d.Tree.Reveal(filetree.FileTreeItem{Ref: ref, ID: name}) {
+						if !d.Tree.Reveal(filetree.Item{Ref: ref, ID: name}) {
 							t.Fatal("could not reveal the nested original file")
 						}
 						tt.Frame()
@@ -255,7 +255,7 @@ func TestFileTreeGalleryConcurrentReadsAndRefreshRetainRenameUndo(t *testing.T) 
 	if got := d.Tree.Nodes[0].Children[0].Name; got != "basic-probes.test.mjs" {
 		t.Fatalf("refresh discarded native name undo: %s", got)
 	}
-	if d.Tree.Ref.Source != "memory" || d.Active == (filetree.FileTreeItem{}) {
+	if d.Tree.Ref.Source != "memory" || d.Active == (filetree.Item{}) {
 		t.Fatal("demo changed its original source or active document")
 	}
 }

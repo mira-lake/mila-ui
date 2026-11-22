@@ -1835,7 +1835,7 @@
     "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
   },
   "@inputOptionsReference": {
-    "description": "Public InputOptions fields; preserve API names."
+    "description": "Public input.Options fields; preserve API names."
   },
   "@inputSections01": {
     "description": "internal/gallery/input_family.go · inputSections; keep API identifiers unchanged."
@@ -3778,7 +3778,7 @@
   "actionCopyLabel": "复制回复",
   "actionCopyTextName": "图文复制按钮",
   "actionCopyTextPurpose": "用文字说明复制目标，真实回执更新图标与文字。",
-  "actionExpandAPI": "ExpandingIconButton(c, label, icon, ButtonStyle) → ui.Element\nOnClick 绑定动作；文字限 200 DIP，完整名称见提示。",
+  "actionExpandAPI": "ExpandingIconButton(c, label, icon, button.Style) → ui.Element\nOnClick 绑定动作；文字限 200 DIP，完整名称见提示。",
   "actionExpandContract": "悬停或 Tab 聚焦展开，移出失焦收起；触屏直接触发。截断保留完整提示，减少动效即刻切换。",
   "actionExpandDescription": "默认仅显示图标，悬停或聚焦时展开名称。",
   "actionExpandName": "展开式图标按钮",
@@ -6719,8 +6719,8 @@
   "inputAPI02": "CodeInputOptions：Label、Alphanumeric、Uppercase、Disabled、ReadOnly。",
   "inputAPI03": "DecimalInputOptions：Label、Min、Max、Step、Disabled。",
   "inputAPI04": "编辑、格式化与步进由原生 DecimalInput 提供。",
-  "inputAPI05": "Input(c, value *string, InputOptions) → ui.Element",
-  "inputAPI06": "PasswordInput(c, value *string, InputOptions) → ui.Element",
+  "inputAPI05": "Input(c, value *string, input.Options) → ui.Element",
+  "inputAPI06": "PasswordInput(c, value *string, input.Options) → ui.Element",
   "inputAPI07": "InputGroup(c, label, []InputSegment) → ui.Element",
   "inputAPI08": "ActionInput(c, value, ActionInputOptions) → ui.Element",
   "inputAPI09": "构造前设置稳定 c.Key；仅持有值、模型与 ui.Handle，不跨帧保存 Element。",
@@ -6759,7 +6759,7 @@
   "inputOptions26": "输入街道地址",
   "inputOptions27": "搜索内容",
   "inputOptions28": "输入搜索内容",
-  "inputOptionsReference": "InputOptions：Label、Placeholder、Icon／EndIcon、Prefix／Suffix、Size、Appearance、BorderColor、Disabled／ReadOnly／Invalid、Password／Reveal。",
+  "inputOptionsReference": "input.Options：Label、Placeholder、Icon／EndIcon、Prefix／Suffix、Size、Appearance、BorderColor、Disabled／ReadOnly／Invalid、Password／Reveal。",
   "inputSections01": "禁用此示例",
   "inputSections02": "只读此示例",
   "inputSections03": "模拟处理中",
@@ -8516,7 +8516,7 @@
   "stepTodoDescription": "演示用本地任务步骤动态更新。",
   "stepTodoTitle": "实现计划",
   "stepUpdateLabel": "宿主更新演示（仅本地模拟）",
-  "stepUpdatesContract": "StepperState.Replace 换快照；Update 按 ID 改状态与说明；SetCurrent 只切当前步，不完成前置项。",
+  "stepUpdatesContract": "stepper.State.Replace 换快照；Update 按 ID 改状态与说明；SetCurrent 只切当前步，不完成前置项。",
   "stepUpdatesTitle": "按 ID 更新",
   "stepUpdating": "宿主已更新当前步骤的状态。",
   "stepUsage": "用法与交互",

@@ -11,7 +11,7 @@ import (
 
 func TestMarkdownReaderCopySourceFeedbackExpiresAtTwoSeconds(t *testing.T) {
 	source := "# Original\n"
-	state := &markdownui.MarkdownState{}
+	state := &markdownui.State{}
 	tt := ui.NewTester(func(c *ui.Context) {
 		markdownui.MarkdownReader(c, state, source, markdownui.MarkdownReaderOptions{CopySource: true})
 	}, 620, 420)
@@ -35,7 +35,7 @@ func TestMarkdownReaderCopySourceFeedbackInvalidates(t *testing.T) {
 	for _, scenario := range []string{"source-updated", "reader-replaced", "copy-disabled"} {
 		t.Run(scenario, func(t *testing.T) {
 			source := "# Original\n"
-			state := &markdownui.MarkdownState{}
+			state := &markdownui.State{}
 			copySource := true
 			tt := ui.NewTester(func(c *ui.Context) {
 				markdownui.MarkdownReader(c, state, source, markdownui.MarkdownReaderOptions{CopySource: copySource})
@@ -47,7 +47,7 @@ func TestMarkdownReaderCopySourceFeedbackInvalidates(t *testing.T) {
 			case "source-updated":
 				source = "# Replacement\n"
 			case "reader-replaced":
-				state = &markdownui.MarkdownState{}
+				state = &markdownui.State{}
 			case "copy-disabled":
 				copySource = false
 			}
@@ -77,7 +77,7 @@ func TestMarkdownReaderCopySourceFeedbackInvalidates(t *testing.T) {
 
 func TestMarkdownSourceCopyRefusalAndImmediateRetry(t *testing.T) {
 	const source = "**Before**\r\n\r\n```go\r\n\tvalue := 42  \r\n```\r\n"
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	tt := ui.NewTester(func(c *ui.Context) {
 		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{CopySource: true})
 	}, 620, 420)
@@ -101,7 +101,7 @@ func TestMarkdownSourceCopyRefusalAndImmediateRetry(t *testing.T) {
 
 func TestMarkdownFenceReceiptDoesNotFollowReplacedReader(t *testing.T) {
 	const source = "```go\npackage document\n```\n"
-	var first, second markdownui.MarkdownState
+	var first, second markdownui.State
 	shown := &first
 	tt := ui.NewTester(func(c *ui.Context) {
 		markdownui.MarkdownReader(c.Key("reader"), shown, source, markdownui.MarkdownReaderOptions{CopyCode: true})

@@ -11,7 +11,7 @@ import (
 // TestOutlineProbe checks an additive zero-height block marker against the
 // default renderer, without replacing a heading or measuring a second document.
 func TestOutlineProbe(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var marks [3]ui.Handle
 	var count int
 	source := "# 中文 **标题**\n\n" + strings.Repeat("Prose with selectable text.\n\n", 20) + "## 重名\n\nTail.\n\n## 重名\n\nLast.\n\n```\n# Not a heading\n```\n"

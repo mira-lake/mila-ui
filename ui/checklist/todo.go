@@ -122,7 +122,7 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 		}
 	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	trigger := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).
+	trigger := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).
 		Bind(&s.trigger).FontFeatures("tnum").Label(title).Description(summary).Tooltip(title + " · " + summary).HasPopup(ui.PopupDialog).Expanded(s.Open)
 	countState := ui.Local(trigger, "todo-count", func() todoCountState { return todoCountState{} })
 	down := countState.initialized && done < countState.lastDone
@@ -202,7 +202,7 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 				if len(o.Items) > 0 && !reduced {
 					cnt.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
 				}
-				button.IconButton(c, i18n.Text(c, "todoClose", nil), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}).Size(24, 24).
+				button.IconButton(c, i18n.Text(c, "todoClose", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}).Size(24, 24).
 					OnClick(func() { s.Open = false; s.trigger.Focus(c) })
 			})
 		})

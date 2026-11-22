@@ -34,7 +34,7 @@ func TestNavigationKeyedReplacementReorderAndRemoval(t *testing.T) {
 							continue
 						}
 						c.Key(item.id)
-						link.Navigation(c, item.label, item.url, link.LinkOptions{
+						link.Navigation(c, item.label, item.url, link.Options{
 							Icon: icons.BookOpen(), External: item.external,
 						}, muted)
 					}
@@ -118,7 +118,7 @@ func TestNavigationInheritedDisabledAndEmptyDestination(t *testing.T) {
 				ui.Column(c).Fill().Children(func() {
 					ui.Column(c).Disabled(parentDisabled).Children(func() {
 						c.Key("destination")
-						link.Navigation(c, "Destination", target, link.LinkOptions{
+						link.Navigation(c, "Destination", target, link.Options{
 							Disabled: disabled, Icon: icons.BookOpen(), External: true,
 						}, muted)
 					})
@@ -191,7 +191,7 @@ func TestLinkDestinationDispatchMatchesNative(t *testing.T) {
 							if native {
 								ui.Link(c, "Destination", target)
 							} else {
-								link.Link(c, "Destination", target, link.LinkOptions{External: true})
+								link.Link(c, "Destination", target, link.Options{External: true})
 							}
 						}
 						if inRouter {
@@ -234,7 +234,7 @@ func TestNavigationTracksCurrentRouterOwner(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		render := func() {
 			c.Key("destination")
-			link.Navigation(c, "Destination", target, link.LinkOptions{External: true}, true)
+			link.Navigation(c, "Destination", target, link.Options{External: true}, true)
 		}
 		if active != nil {
 			active.View(c, func(*ui.Route) { render() })

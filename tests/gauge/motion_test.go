@@ -9,7 +9,7 @@ import (
 )
 
 func TestGaugeThresholdBoundariesUseOriginalUnits(t *testing.T) {
-	o := gauge.GaugeOptions{Thresholds: []gauge.GaugeThreshold{{From: 90, Tone: gauge.GaugeDanger, Label: "Critical"}, {From: 0, Tone: gauge.GaugeSuccess, Label: "Normal"}, {From: 70, Tone: gauge.GaugeWarning, Label: "High"}, {From: math.NaN(), Label: "Invalid"}}}
+	o := gauge.Options{Thresholds: []gauge.GaugeThreshold{{From: 90, Tone: gauge.GaugeDanger, Label: "Critical"}, {From: 0, Tone: gauge.GaugeSuccess, Label: "Normal"}, {From: 70, Tone: gauge.GaugeWarning, Label: "High"}, {From: math.NaN(), Label: "Invalid"}}}
 	for _, tc := range []struct {
 		value float64
 		want  string

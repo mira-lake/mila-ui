@@ -8,7 +8,7 @@ import (
 )
 
 type contentsDemo struct {
-	reader markdown.MarkdownState
+	reader markdown.State
 	nav    tableofcontents.State
 	source string
 }

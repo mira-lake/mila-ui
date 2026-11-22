@@ -16,7 +16,7 @@ func TestReadingEntrypointsShareProseTypography(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			legacy := markdownui.ReadingMarkdown()
-			var reader markdownui.MarkdownState
+			var reader markdownui.State
 			view := func(modern bool) func(*ui.Context) {
 				return func(c *ui.Context) {
 					c.SetTheme(theme.Theme(dark))

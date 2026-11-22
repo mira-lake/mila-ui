@@ -11,7 +11,7 @@ import (
 )
 
 func TestReaderHeadingIdentityReflowAndIsolation(t *testing.T) {
-	var a, b markdownui.MarkdownState
+	var a, b markdownui.State
 	source := "Introduction.\n\n# 中文 **标题**\n\n" + strings.Repeat("Body wraps and remains selectable. ", 30) + "\n\n### 重复\n\nTail.\n\n## 重复\n\nEnd.\n\n```md\n# false heading\n```\n"
 	width := float32(520)
 	size := float32(14)
@@ -72,7 +72,7 @@ func TestReaderHeadingIdentityReflowAndIsolation(t *testing.T) {
 	}
 }
 func TestMeasuredJumpRepeatAndManualInterrupt(t *testing.T) {
-	var a markdownui.MarkdownState
+	var a markdownui.State
 	var heads []markdownui.Heading
 	source := "# First\n\n" + strings.Repeat("Selectable body paragraph.\n\n", 50) + "## Last\n\nShort.\n"
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -113,7 +113,7 @@ func TestMeasuredJumpRepeatAndManualInterrupt(t *testing.T) {
 }
 
 func BenchmarkHeadingScrollSnapshot(b *testing.B) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var source strings.Builder
 	for i := 0; i < 120; i++ {
 		source.WriteString("## A heading\n\n")
@@ -142,7 +142,7 @@ func BenchmarkHeadingScrollSnapshot(b *testing.B) {
 }
 
 func TestReaderHeadingHandlesStayBoundedAcrossSourceEdits(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var source string
 	var headings []markdownui.Heading
 	var registered int

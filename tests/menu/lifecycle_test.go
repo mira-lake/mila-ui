@@ -13,11 +13,11 @@ func TestDropdownMenuRecoversFocusAfterSubmenuDisabled(t *testing.T) {
 	open, disabled := false, false
 	selected := ""
 	tt := ui.NewTester(func(c *ui.Context) {
-		groups := []menu.MenuGroup{{ID: "root", Items: []menu.MenuEntry{
-			{ID: "projects", Label: "Projects", Children: []menu.MenuGroup{{ID: "destinations", Items: []menu.MenuEntry{{ID: "one", Label: "Project One"}}}}, Disabled: disabled},
+		groups := []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
+			{ID: "projects", Label: "Projects", Children: []menu.MenuGroup{{ID: "destinations", Items: []menu.Entry{{ID: "one", Label: "Project One"}}}}, Disabled: disabled},
 			{ID: "refresh", Label: "Refresh"},
 		}}}
-		menu.DropdownMenu(c, &open, groups, menu.MenuOptions{Label: "Actions", OnAction: func(id string) { selected = id }})
+		menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Actions", OnAction: func(id string) { selected = id }})
 	}, 660, 400)
 	menuClick(t, tt, "Actions")
 	tt.Key(0, ui.KeyHome)
@@ -41,10 +41,10 @@ func TestHoverMenuTypeaheadRetainsKeyboardSession(t *testing.T) {
 	open := false
 	selected := ""
 	tt := ui.NewTester(func(c *ui.Context) {
-		menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "general", Items: []menu.MenuEntry{
+		menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "general", Items: []menu.Entry{
 			{ID: "new", Label: "New"},
 			{ID: "export", Label: "Export"},
-		}}}, menu.MenuOptions{Label: "Actions", Hover: true, OnAction: func(id string) { selected = id }})
+		}}}, menu.Options{Label: "Actions", Hover: true, OnAction: func(id string) { selected = id }})
 	}, 500, 320)
 	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
 	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
@@ -150,9 +150,9 @@ func TestDropdownMenuRetiresOpenOnUnavailableAnchor(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Padding(20).Hidden(hidden).Disabled(disabled).Children(func() {
 					if mounted {
-						menu.DropdownMenu(c, owner, []menu.MenuGroup{{ID: "root", Items: []menu.MenuEntry{
+						menu.DropdownMenu(c, owner, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
 							{ID: "copy", Label: "Copy"},
-						}}}, menu.MenuOptions{Label: "Actions", OnAction: func(string) {}})
+						}}}, menu.Options{Label: "Actions", OnAction: func(string) {}})
 					}
 				})
 			}, 500, 320)
@@ -197,9 +197,9 @@ func TestDropdownMenuRetiresOpenOnUnavailableAnchor(t *testing.T) {
 func TestDropdownMenuDisableCancelsHoverUntilFreshEntry(t *testing.T) {
 	open, disabled := false, false
 	tt := ui.NewTester(func(c *ui.Context) {
-		menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.MenuEntry{
+		menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
 			{ID: "copy", Label: "Copy"},
-		}}}, menu.MenuOptions{Label: "Actions", Hover: true, Trigger: button.ButtonOptions{Style: button.ButtonStyle{Disabled: disabled}}, OnAction: func(string) {}})
+		}}}, menu.Options{Label: "Actions", Hover: true, Trigger: button.Options{Style: button.Style{Disabled: disabled}}, OnAction: func(string) {}})
 	}, 500, 320)
 	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
 	x, y := trigger.X+trigger.W/2, trigger.Y+trigger.H/2
@@ -232,7 +232,7 @@ func TestContextMenuRetiresOpenWhenBindingEnds(t *testing.T) {
 					target := ui.Button(c, "Target")
 					if mounted {
 						c.Key("menu")
-						menu.ContextMenu(c, target, &open, []menu.MenuGroup{{ID: "root", Items: []menu.MenuEntry{
+						menu.ContextMenu(c, target, &open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
 							{ID: "copy", Label: "Copy"},
 						}}}, menu.ContextMenuOptions{Label: "Context", OnAction: func(string) {}})
 					}

@@ -55,7 +55,7 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 			ui.Text(c, dialogCopy(language, "PreviewHint")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.55)
 		}
 		ui.Row(c).Children(func() {
-			button.StyleButton(c, ui.Button(c, dialogCopy(language, "Open")), button.ButtonStyle{Variant: button.Neutral}).OnClick(func() { d.Open = true })
+			button.StyleButton(c, ui.Button(c, dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(func() { d.Open = true })
 		})
 		if d.Confirmed && !compact {
 			ui.Text(c, dialogCopy(language, "Receipt")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted).FontSize(theme.FontCaption)
@@ -80,7 +80,7 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 			c.Key("value-field")
 			input.SettingRow(c, input.FieldOptions{Label: dialogCopy(language, "Field"), Help: dialogCopy(language, "FieldHelp"), Error: errorText, Stacked: true}, func() ui.Element {
 				c.Key("value")
-				return input.Input(c, &d.Value, input.InputOptions{Label: dialogCopy(language, "Field"), Placeholder: dialogCopy(language, "Placeholder"), Invalid: errorText != "", Disabled: d.Busy}).AutoFocus().OnSubmit(func() { d.submit(index) })
+				return input.Input(c, &d.Value, input.Options{Label: dialogCopy(language, "Field"), Placeholder: dialogCopy(language, "Placeholder"), Invalid: errorText != "", Disabled: d.Busy}).AutoFocus().OnSubmit(func() { d.submit(index) })
 			})
 		case 3:
 			section, paragraph := dialogCopy(language, "Section"), dialogCopy(language, "Paragraph")
@@ -94,12 +94,12 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 		case 5:
 			ui.Text(c, dialogCopy(language, "NestedBody")).LineHeight(1.6)
 			c.Key("child-trigger")
-			button.StyleButton(c, ui.Button(c, dialogCopy(language, "OpenChild")), button.ButtonStyle{}).Bind(&d.ChildTrigger).AutoFocus().OnClick(func() { d.Child = true })
+			button.StyleButton(c, ui.Button(c, dialogCopy(language, "OpenChild")), button.Style{}).Bind(&d.ChildTrigger).AutoFocus().OnClick(func() { d.Child = true })
 			c.Key(&d.Child)
 			surface.Dialog(c, &d.Child, surface.DialogOptions{Title: dialogCopy(language, "ChildTitle"), Description: dialogCopy(language, "ChildDescription"), Width: 360}, func() {
 				ui.Text(c, dialogCopy(language, "ChildBody")).LineHeight(1.6)
 			}, func() {
-				button.StyleButton(c, ui.Button(c, dialogCopy(language, "Back")), button.ButtonStyle{Variant: button.Primary}).AutoFocus().OnClick(func() { d.Child = false })
+				button.StyleButton(c, ui.Button(c, dialogCopy(language, "Back")), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { d.Child = false })
 			}, &d.ChildScroll)
 			// Explicitly target the nested trigger: MyGo may first move focus to
 			// the parent's first control when its top modal scope disappears.
@@ -114,7 +114,7 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 	var actions func()
 	if !d.Footerless || index != 0 {
 		actions = func() {
-			cancel := button.StyleButton(c, ui.Button(c, dialogCopy(language, "Cancel")), button.ButtonStyle{Variant: button.Quiet}).OnClick(func() { d.Open = false })
+			cancel := button.StyleButton(c, ui.Button(c, dialogCopy(language, "Cancel")), button.Style{Variant: button.Quiet}).OnClick(func() { d.Open = false })
 			if index == 4 {
 				cancel.AutoFocus()
 			}
@@ -126,11 +126,11 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 				label, variant = dialogCopy(language, "Confirm"), button.Danger
 			}
 			if index == 2 {
-				button.LoadingButton(c, label, button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: variant, Busy: d.Busy},
+				button.LoadingButton(c, label, button.Options{
+					Style: button.Style{Variant: variant, Busy: d.Busy},
 				}).OnClick(func() { d.submit(index) })
 			} else {
-				button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Variant: variant, Busy: d.Busy}).OnClick(func() { d.submit(index) })
+				button.StyleButton(c, ui.Button(c, label), button.Style{Variant: variant, Busy: d.Busy}).OnClick(func() { d.submit(index) })
 			}
 		}
 	}
@@ -180,7 +180,7 @@ func (s *State) dialogSections(index int) []documentSection {
 							{ID: "360", Label: "360"},
 							{ID: "440", Label: "440"},
 							{ID: "640", Label: "640"},
-						}, segmented.SegmentedOptions{
+						}, segmented.Options{
 							Label: dialogCopy(c.Locale(), "Width"),
 							Size:  button.Small,
 							OnChange: func(v string) {
@@ -196,10 +196,10 @@ func (s *State) dialogSections(index int) []documentSection {
 						})
 					})
 					if index == 0 {
-						checkbox.Checkbox(c, &d.Footerless, checkbox.CheckboxOptions{Label: dialogCopy(c.Locale(), "Footerless")})
+						checkbox.Checkbox(c, &d.Footerless, checkbox.Options{Label: dialogCopy(c.Locale(), "Footerless")})
 					}
 					if index == 2 {
-						checkbox.Checkbox(c, &d.Busy, checkbox.CheckboxOptions{Label: dialogCopy(c.Locale(), "Busy")})
+						checkbox.Checkbox(c, &d.Busy, checkbox.Options{Label: dialogCopy(c.Locale(), "Busy")})
 					}
 				})
 			}})

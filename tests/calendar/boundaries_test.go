@@ -11,13 +11,13 @@ import (
 
 func TestCalendarBlockedSeedKeepsGridTabStop(t *testing.T) {
 	today := calDay(2026, 11, 12)
-	var state calendar.CalendarState
+	var state calendar.State
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Children(func() {
 			ui.ButtonBase(c).Label("Before").Size(80, 28)
 			c.Key("calendar")
-			calendar.Calendar(c, &state, calendar.CalendarOptions{
+			calendar.Calendar(c, &state, calendar.Options{
 				Today: today,
 				Constraints: calendar.DateConstraints{DisabledDate: func(d time.Time) bool {
 					return d.Day() == 12
@@ -65,11 +65,11 @@ func TestCalendarUnitFocusSkipsBlockedCurrentUnit(t *testing.T) {
 
 func TestCalendarHeaderNavigationRetainsFocusWithBlockedCursor(t *testing.T) {
 	today := calDay(2026, 11, 12)
-	var state calendar.CalendarState
+	var state calendar.State
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		c.Key("calendar")
-		calendar.Calendar(c, &state, calendar.CalendarOptions{
+		calendar.Calendar(c, &state, calendar.Options{
 			Today: today,
 			Constraints: calendar.DateConstraints{DisabledDate: func(d time.Time) bool {
 				return d.Month() == time.December && d.Day() == 12
@@ -204,14 +204,14 @@ func TestCalendarWholeUnitBoundariesAndBlockedInteriors(t *testing.T) {
 		{"Year", "2024", calendar.CalendarYear, calDay(2024, 1, 1), calDay(2024, 12, 31), 15},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var state calendar.CalendarState
+			var state calendar.State
 			var value calendar.CalendarValue
 			blocked := false
 			events := 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
 				c.Key("unit")
-				calendar.Calendar(c, &state, calendar.CalendarOptions{
+				calendar.Calendar(c, &state, calendar.Options{
 					Today: today, Mode: tc.mode, WeekStartsOn: &first,
 					Constraints: calendar.DateConstraints{DisabledDate: func(d time.Time) bool {
 						return blocked && d.Month() == time.February && d.Day() == tc.block

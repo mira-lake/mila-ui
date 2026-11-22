@@ -16,7 +16,7 @@ func TestSplitNativeRailLifetime(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		w, _ := c.Size()
 		c.Key("split")
-		split.SplitLayout(c, split.SplitOptions{
+		split.SplitLayout(c, split.Options{
 			Width: w, SideWidth: &width, Reset: 480, Mode: mode,
 		}, func() { ui.Text(c, "main") }, func() { ui.Text(c, "side") }).FillHeight()
 	}, 720, 240)
@@ -91,7 +91,7 @@ func TestSplitNativeRailFollowsKeyedReorder(t *testing.T) {
 		ui.Column(c).Fill().Children(func() {
 			for _, i := range order {
 				c.Key(i)
-				split.SplitLayout(c, split.SplitOptions{
+				split.SplitLayout(c, split.Options{
 					Width: 720, SideWidth: &widths[i], Reset: 180,
 				}, func() { ui.Text(c, "main") }, func() { ui.Text(c, "side") }).Height(160)
 			}
@@ -128,7 +128,7 @@ func TestSplitReopenedRailRequiresNewPress(t *testing.T) {
 			mode := split.SplitBoth
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
-				split.SplitLayout(c, split.SplitOptions{
+				split.SplitLayout(c, split.Options{
 					Width: 720, SideWidth: &width, Reset: 180, Mode: mode,
 				}, func() { ui.Text(c, "main") }, func() { ui.Text(c, "side") }).FillHeight()
 			}, 720, 240)
@@ -208,7 +208,7 @@ func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 					}
 				}
 				c.Key(d.key)
-				split.SplitLayout(c, split.SplitOptions{
+				split.SplitLayout(c, split.Options{
 					Width: w, SideWidth: &d.width, Reset: 180, Mode: d.mode,
 				}, pane(0), pane(1)).Height(160)
 			}
@@ -283,7 +283,7 @@ func TestSplitSlotsBuildWhileHiddenAndSettleWhenIdle(t *testing.T) {
 		builds++
 		c.SetTheme(theme.Theme(false))
 		c.Key("split")
-		split.SplitLayout(c, split.SplitOptions{
+		split.SplitLayout(c, split.Options{
 			Width: 720, SideWidth: &width, Reset: 180, Mode: mode,
 		}, func() { slots[0]++; ui.Text(c, "main") }, func() { slots[1]++; ui.Text(c, "side") }).FillHeight()
 	}, 720, 240)

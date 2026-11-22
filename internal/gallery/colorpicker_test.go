@@ -124,7 +124,7 @@ func TestCopiedColorPicker(t *testing.T) {
 				d.Disabled = disabled
 				fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", fmt.Sprintf("%s/ro-%t/dis-%t", backdrop, readOnly, disabled))
 				source.WriteString(`
-	var pickerState colorpicker.ColorPickerState
+	var pickerState colorpicker.State
 	accent := ui.Hex("#2f6bff")
 	savedSwatches := []ui.Color{ui.Hex("#2867a8"), ui.Hex("#a64e35")}
 	changed := 0

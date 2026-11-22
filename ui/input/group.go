@@ -11,7 +11,7 @@ import (
 type InputSegment struct {
 	ID      string
 	Value   *string
-	Options InputOptions
+	Options Options
 	Width   float32
 	Handle  *ui.Handle
 }
@@ -60,7 +60,7 @@ func InputGroup(c *ui.Context, label string, segments []InputSegment) ui.Element
 // Busy disables repeated submission, not editing. Submit receives current text
 // at activation; it must own the actual request and subsequent outcome.
 type ActionInputOptions struct {
-	Input          InputOptions
+	Input          Options
 	Action         string
 	Icon           *ui.SVG
 	IconOnly, Busy bool
@@ -79,8 +79,8 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 	}
 	_, input := inputControl(c, value, o.Input, nil, func() {
 		c.Key("action")
-		style := buttonpkg.ButtonStyle{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: o.Input.Disabled || o.Submit == nil, IconOnly: o.IconOnly}
-		button := buttonpkg.Button(c, o.Action, buttonpkg.ButtonOptions{Style: style, Icon: o.Icon, Progress: o.Progress}).Height(o.Input.Size.Height()-2).
+		style := buttonpkg.Style{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: o.Input.Disabled || o.Submit == nil, IconOnly: o.IconOnly}
+		button := buttonpkg.Button(c, o.Action, buttonpkg.Options{Style: style, Icon: o.Icon, Progress: o.Progress}).Height(o.Input.Size.Height()-2).
 			Radius(0, c.Theme().Radius-1, c.Theme().Radius-1, 0).Border(0, ui.Transparent).
 			Scale(1, 1) // Keep the joined edge fixed without freezing busy progress.
 		if c.Direction() == ui.RightToLeft {
@@ -108,7 +108,7 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 
 // SelectInputOptions configures the independent choice preceding an editor.
 type SelectInputOptions struct {
-	Input       InputOptions
+	Input       Options
 	SelectLabel string
 }
 

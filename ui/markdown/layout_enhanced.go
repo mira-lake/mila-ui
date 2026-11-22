@@ -4,7 +4,7 @@ package markdown
 
 import "github.com/egoist/mygo/ui"
 
-func afterReaderLayout(c *ui.Context, s *MarkdownState) {
+func afterReaderLayout(c *ui.Context, s *State) {
 	services := c.Services()
 	ui.AfterLayout(c, func() {
 		r := s.outline.root.Bounds(c)

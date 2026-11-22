@@ -388,7 +388,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 
 	return root.Children(func() {
 		c.Key("trigger")
-		style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: o.Compact}
+		style := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: o.Compact}
 		b := button.StyleButton(c, ui.ButtonBase(c), style).Bind(&s.anchor).
 			Label(label).HasPopup(ui.PopupDialog).Expanded(s.open)
 		if s.open && !b.IsDisabled() {
@@ -749,7 +749,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				cb := button.PixelButton(c, compactLabel, button.PixelButtonOptions{
 					SummaryGlyph: true,
 					Icon:         glyph,
-					Style: button.ButtonStyle{
+					Style: button.Style{
 						Variant:      button.Neutral,
 						Size:         button.Small,
 						Busy:         running,

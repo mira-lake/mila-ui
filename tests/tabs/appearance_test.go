@@ -13,7 +13,7 @@ import (
 func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 	variants := []struct {
 		name string
-		kind tabs.TabsVariant
+		kind tabs.Variant
 	}{
 		{"line", tabs.TabsLine}, {"card", tabs.TabsCard}, {"deck", tabs.TabsDeck},
 	}
@@ -34,7 +34,7 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 							tabs.Tabs(c, &selected, []tabs.TabItem{
 								{ID: "first", Label: "Overview"}, {ID: "second", Label: "History"},
 								{ID: "third", Label: "Archived", Disabled: true},
-							}, tabs.TabsOptions{Variant: variant.kind})
+							}, tabs.Options{Variant: variant.kind})
 						})
 					}, 320, 150)
 					tab := func(label string) ui.AccessInfo {

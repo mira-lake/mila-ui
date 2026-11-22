@@ -421,9 +421,9 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 			Title:       text("callIconSettingsTitle"),
 			Description: text("callStyleCardHint"),
 			Actions: func() {
-				button.Button(c.Key("reset"), text("callIconSettingsReset"), button.ButtonOptions{
+				button.Button(c.Key("reset"), text("callIconSettingsReset"), button.Options{
 					Icon: icons.RotateCcw(),
-					Style: button.ButtonStyle{
+					Style: button.Style{
 						Variant:  button.Quiet,
 						Size:     button.Small,
 						Disabled: s.isDefault(),

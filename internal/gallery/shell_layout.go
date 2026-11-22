@@ -28,7 +28,7 @@ func renderCodeLayout(c *ui.Context, d *codeLayoutDemo, width float32) {
 			pane = split.WorkbenchConversation
 		}
 	}
-	quiet := uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small}
+	quiet := uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small}
 	split.ShellLayout(c, split.ShellLayoutOptions{
 		Width: width, NavigationWidth: &d.Navigation, ToolWidth: &d.Tool,
 		NavigationClosed: d.NavigationClosed, ToolClosed: d.ToolClosed,
@@ -156,7 +156,7 @@ func (s *State) codeLayoutSections() []documentSection {
 					renderCodeLayout(c, d, stageWidth-2)
 				})
 			}, Settings: func() {
-				uibutton.Button(c, layoutCopy(c.Locale(), "ResetLayout"), uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Size: uibutton.Small}}).OnClick(func() {
+				uibutton.Button(c, layoutCopy(c.Locale(), "ResetLayout"), uibutton.Options{Style: uibutton.Style{Size: uibutton.Small}}).OnClick(func() {
 					*d = newLayoutFamily().Code
 				})
 			}})

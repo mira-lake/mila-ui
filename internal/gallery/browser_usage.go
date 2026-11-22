@@ -54,16 +54,16 @@ speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", 
 	"docs/components/tool-call.md": `card.ToolCall(c.Key(call.ID), &row.Open, card.ToolCallOptions{
     Name: call.Name, Summary: call.Summary, Status: call.Status,
     Detail: func() {
-        codeblock.CodeBlock(c.Key("call"), &row.Input, call.Command, codeblock.CodeBlockOptions{
+        codeblock.CodeBlock(c.Key("call"), &row.Input, call.Command, codeblock.Options{
             Title: "Input", Language: "sh", Controls: true, Copy: true, MaxHeight: 300,
         })
-        codeblock.CodeBlock(c.Key("result"), &row.Output, call.Result, codeblock.CodeBlockOptions{
+        codeblock.CodeBlock(c.Key("result"), &row.Output, call.Result, codeblock.Options{
             Title: "Output", Language: call.ResultLanguage, Controls: true, Copy: true, MaxHeight: 300,
         })
     },
 })`,
 	"docs/components/quota-pool.md": `quotapool.Rail(c, &state, pools, quotapool.RailOptions{Variant: quotapool.VariantSubmergedLogo, AlignBottom: true})`,
-	"docs/components/timer.md":      `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
+	"docs/components/timer.md":      `timer.Timer(c, timer.Options{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
 	"docs/components/skeleton.md": `style := skeleton.Style{Animation: skeleton.Pulse}
 skeleton.Group(c, "Loading report", func() {
     skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 4})
@@ -75,7 +75,7 @@ skeleton.Group(c, "Loading report", func() {
 	"docs/components/sparkline.md":     `chart.Sparkline(c, &model.Sparkline, chart.SparklineOptions{Label: "Generation speed", Unit: "tok/s", Area: true})`,
 	"docs/components/particle-ring.md": `working.ParticleRing(c, working.ParticleRingOptions{Size: 144, Phase: working.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 	"docs/components/particle-orb.md":  `working.ParticleOrb(c, working.ParticleOrbOptions{Size: 144, Phase: working.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
-	"docs/components/descriptions.md":  `descriptions.Descriptions(c, descriptions.DescriptionsOptions{Items: []descriptions.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,
+	"docs/components/descriptions.md":  `descriptions.Descriptions(c, descriptions.Options{Items: []descriptions.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,
 	"docs/components/working-bar.md":   `if hasObservation { working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Status: status, Activity: working.WorkingCodex, AnimateActivity: connected && active && working}) }`,
 	"docs/components/working-state.md": `working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWaiting, AnimateActivity: true})`,
 	"docs/components/session-status.md": `status.SessionProgramTag(c, program, unread)
@@ -85,44 +85,44 @@ tone := meter.ContextPercentColor(c, snapshot)`,
 	"docs/components/context-window.md":  `meter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,
 	"docs/components/expandable-card.md": `card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{Title: "Details"}, func() { ui.Text(c, "Content") })`,
 	"docs/components/usage-meter.md":     `meter.UsageMeter(c, meter.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 12.4, Limit: 20})`,
-	"docs/components/segmented.md":       `segmented.Segmented(c, &model.Selected, options, segmented.SegmentedOptions{Label: "View"})`,
+	"docs/components/segmented.md":       `segmented.Segmented(c, &model.Selected, options, segmented.Options{Label: "View"})`,
 	"docs/components/checkbox-cards.md":  `checkboxcard.CheckboxCards(c, options, checkboxcard.Options{Label: "Notification channels"})`,
 	"docs/components/toggle-group.md":    `button.ToggleGroup(c, items, button.ToggleGroupOptions{Label: "Text formatting", IconOnly: true})`,
 	"docs/components/radio-cards.md":     `radiocard.RadioCards(c, &model.Selected, options, radiocard.RadioCardsOptions{Label: "Layout"})`,
 	"docs/components/markdown-reader.md": `markdown.MarkdownReader(c, &reader, source, markdown.MarkdownReaderOptions{CopySource:true})`,
-	"docs/components/diff-viewer.md":     `diffviewer.DiffViewer(c, &comparison, diffviewer.DiffViewerOptions{Title: "config.go", Controls: true})`,
+	"docs/components/diff-viewer.md":     `diffviewer.DiffViewer(c, &comparison, diffviewer.Options{Title: "config.go", Controls: true})`,
 	"docs/components/code-editor.md": `// Retain editor.State and Buffer outside View; preserve stable object identity.
-codeeditor.CodeEditor(c, &view, codeeditor.CodeEditorOptions{Title: "main.go", Controls: true})`,
+codeeditor.CodeEditor(c, &view, codeeditor.Options{Title: "main.go", Controls: true})`,
 	"docs/components/code-block.md": `// Retain state per original object and window.
-state := codeblock.CodeBlockState{LineNumbers: true}
+state := codeblock.State{LineNumbers: true}
 // In View, with a stable key:
-codeblock.CodeBlock(c, &state, source, codeblock.CodeBlockOptions{Language: "go", Copy: true})`,
-	"docs/components/gauge.md":            `gauge.Gauge(c, gauge.GaugeOptions{Label: "Context usage", Value: 67, Compact: true, Decimals: 1})`,
+codeblock.CodeBlock(c, &state, source, codeblock.Options{Language: "go", Copy: true})`,
+	"docs/components/gauge.md":            `gauge.Gauge(c, gauge.Options{Label: "Context usage", Value: 67, Compact: true, Decimals: 1})`,
 	"docs/components/activity-terrain.md": `terrain.ActivityTerrain(c, &chart, terrain.ActivityTerrainOptions{Label: "Hourly activity", Unit: "sessions", ShowSummary: true})`,
 	"docs/components/activity-heatmap.md": `heatmap.ActivityHeatmap(c, &chart, heatmap.ActivityHeatmapOptions{Label: "Daily activity", ShowLegend: true})`,
 	"docs/components/notification.md": `// Keep notices on the window model and mount once in the root.
 notification.NotificationViewport(c, &notices)
 // In the corresponding UI event:
-notices.Show(c, notification.NotificationOptions{
+notices.Show(c, notification.Options{
     ID: "export", Title: "Export ready", Tone: notification.NotificationSuccess,
     ShowProgress: true, // Remaining display time, not task progress.
 })`,
-	"docs/components/tree-table.md":        `treetable.TreeTable(c, model, columns, renderCell, treetable.TreeTableOptions{Label: "Resources", Compare: compareValues}).Height(480)`,
-	"docs/components/table.md":             `table.Table(c, &model.List, columns, len(rows), cell, table.TableOptions{Label: "Projects"}).Height(318)`,
+	"docs/components/tree-table.md":        `treetable.TreeTable(c, model, columns, renderCell, treetable.Options{Label: "Resources", Compare: compareValues}).Height(480)`,
+	"docs/components/table.md":             `table.Table(c, &model.List, columns, len(rows), cell, table.Options{Label: "Projects"}).Height(318)`,
 	"docs/components/toolbar.md":           `toolbar.Toolbar(c, &bar, groups, toolbar.Options{Label: "Actions"})`,
 	"docs/components/selection-toolbar.md": `selectionbar.Bar(c, selectionbar.Options{Count: selection.Len(), Total: len(rows), Actions: actions, OnClear: selection.Clear, ReturnFocus: &tableFocus})`,
-	"docs/components/stepper.md":           `stepper.Stepper(c, model.Items, stepper.StepperOptions{CurrentID: model.CurrentID})`,
+	"docs/components/stepper.md":           `stepper.Stepper(c, model.Items, stepper.Options{CurrentID: model.CurrentID})`,
 	"docs/components/page-transition.md":   `pagetransition.Region(c, model.Page, pagetransition.Options{Effect: pagetransition.Slide, Direction: pagetransition.Forward}, pageBody).Grow(1).MinHeight(0)`,
 	"docs/components/floating-panel.md":    `floatingpanel.TextPanel(c, &model.Rename, model.Source, floatingpanel.TextPanelOptions{PanelOptions: floatingpanel.PanelOptions{Title: "Rename session"}, OnConfirm: model.Confirm})`,
-	"docs/components/tabs.md":              `tabs.Tabs(c, &model.SelectedID, pages, tabs.TabsOptions{Label: "Content tabs"})`,
-	"docs/components/breadcrumb.md":        `breadcrumb.Breadcrumb(c, items, breadcrumb.BreadcrumbOptions{Label: "Page path"})`,
-	"docs/components/link.md":              `link.Link(c, "Project", "https://github.com/mira-lake/mila-ui", link.LinkOptions{Underline: true})`,
-	"docs/components/menubar.md":           `menubar.MenuBar(c, &model.OpenMenuID, menus, menubar.MenuBarOptions{Label: "Application", OnAction: requestAction})`,
-	"docs/components/menu.md":              `menu.DropdownMenu(c, &model.Open, groups, menu.MenuOptions{Label: "Actions", OnAction: requestAction})`,
-	"docs/components/slider.md":            `slider.Slider(c, &model.Level, 0, 100, slider.SliderOptions{Label: "Level", Step: 10})`,
+	"docs/components/tabs.md":              `tabs.Tabs(c, &model.SelectedID, pages, tabs.Options{Label: "Content tabs"})`,
+	"docs/components/breadcrumb.md":        `breadcrumb.Breadcrumb(c, items, breadcrumb.Options{Label: "Page path"})`,
+	"docs/components/link.md":              `link.Link(c, "Project", "https://github.com/mira-lake/mila-ui", link.Options{Underline: true})`,
+	"docs/components/menubar.md":           `menubar.MenuBar(c, &model.OpenMenuID, menus, menubar.Options{Label: "Application", OnAction: requestAction})`,
+	"docs/components/menu.md":              `menu.DropdownMenu(c, &model.Open, groups, menu.Options{Label: "Actions", OnAction: requestAction})`,
+	"docs/components/slider.md":            `slider.Slider(c, &model.Level, 0, 100, slider.Options{Label: "Level", Step: 10})`,
 	"docs/components/picker.md":            `picker.Select(c, &model.ID, choices, picker.SelectOptions{Label: "Provider"})`,
 	"docs/components/toggle.md":            `toggle.Switch(c, &enabled, toggle.SwitchOptions{Label: "Enable notifications"})`,
-	"docs/components/checkbox.md":          `checkbox.Checkbox(c, &checked, checkbox.CheckboxOptions{Label: "Enable notifications"})`,
+	"docs/components/checkbox.md":          `checkbox.Checkbox(c, &checked, checkbox.Options{Label: "Enable notifications"})`,
 	"docs/components/task-checklist.md": `c.Key(taskGroupWindowKey)
 checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
     Title: title, Items: currentItems, ShowSummary: true,
@@ -134,26 +134,26 @@ status.StatusIndicator(c, status.StatusIndicatorOptions{
     Label: taskLabel,
 })`,
 	"docs/components/textarea.md": `c.Key("draft")
-textarea.TextArea(c, &draft, textarea.TextAreaOptions{
+textarea.TextArea(c, &draft, textarea.Options{
     Label: "Draft", Placeholder: "Write multiple lines…",
     MinLines: 3, MaxLines: 8,
 })`,
 	"docs/components/input.md": `c.Key("name")
-input.Input(c, &name, input.InputOptions{Label: "Name", Placeholder: "Project name"})`,
+input.Input(c, &name, input.Options{Label: "Name", Placeholder: "Project name"})`,
 	"docs/components/sidebar.md": `// Retain nodes ([]sidebar.SidebarNode) and selectedID with this window.
-sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+sidebar.Sidebar(c, nodes, sidebar.Options{
     Label:      "Components",
     SelectedID: selectedID,
     OnSelect:   navigate,
 }).Width(280).Height(500)`,
-	"docs/components/button.md":               "c.Key(\"apply\")\nbutton.StyleButton(c,\n    ui.Button(c, \"应用\"),\n    button.ButtonStyle{\n        Variant: button.Primary,\n    },\n).OnClick(apply)\n\nc.Key(\"copy-reply\")\nbutton.CopyButton(c, \"Copy reply\", replyText, button.CopyButtonOptions{\n    Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true},\n})",
+	"docs/components/button.md":               "c.Key(\"apply\")\nbutton.StyleButton(c,\n    ui.Button(c, \"应用\"),\n    button.Style{\n        Variant: button.Primary,\n    },\n).OnClick(apply)\n\nc.Key(\"copy-reply\")\nbutton.CopyButton(c, \"Copy reply\", replyText, button.CopyButtonOptions{\n    Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},\n})",
 	"docs/components/send-button.md":          "c.Key(\"send\")\nbutton.SendButton(c, button.SendButtonOptions{\n    Status: status,\n    Empty:  strings.TrimSpace(draft) == \"\",\n    OnSend: send,\n    OnStop: stop,\n})",
 	"docs/components/calendar.md":             `calendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{Label: "Date"})`,
 	"docs/components/foundation.md":           "c.SetTheme(theme.Theme(dark))",
-	"docs/components/surface.md":              "c.Key(\"notes\")\nsurface.Surface(c, &state.Open, surface.SurfaceOptions{\n    Label: \"Notes\", Drawer: true, Expanded: state.Expanded,\n}, func() {\n    surface.PanelHeader(c, surface.PanelHeaderOptions{\n        Title: \"Notes\", Narrow: narrow, Expanded: state.Expanded,\n        Expand: func() { state.Expanded = !state.Expanded },\n        Close: func() { state.Open = false },\n    })\n}, func() {\n    c.Key(\"draft\")\n    input.StyleInput(c, ui.TextInput(c, &state.Draft)).Label(\"Note\")\n}, func() {\n    // Explicit consumer actions. No implicit persistence or task cancellation.\n}, &state.Scroll)",
-	"docs/components/file-tree.md":            `filetree.FileTree(c, &state, filetree.FileTreeOptions{Label: "Project", Height: 352})`,
-	"docs/components/badge.md":                "badge.BadgeBox(c, badge.BadgeOptions{Count: state.Unread, Max: 99, Tone: badge.BadgeAccent}, func() { ui.Icon(c, icons.Mail()).Size(20, 20) })\nbadge.PresenceAvatar(c, badge.PresenceAvatarOptions{Name: \"claude-code CLI\", Icon: icons.Terminal(), Shape: badge.AvatarTile, Presence: badge.PresenceOnline})\nbadge.Badge(c, badge.BadgeOptions{Text: \"NEW\", Tone: badge.BadgeBrand})",
-	"docs/components/tag.md":                  "tag.Tag(c, \"processing\", tag.TagOptions{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true})\ntag.LinkTag(c, \"Docs\", \"https://example.com\", tag.LinkTagOptions{External: true})\ntag.CheckableTag(c, &state.Selected, \"MyGo\", tag.TagOptions{})",
+	"docs/components/surface.md":              "c.Key(\"notes\")\nsurface.Surface(c, &state.Open, surface.Options{\n    Label: \"Notes\", Drawer: true, Expanded: state.Expanded,\n}, func() {\n    surface.PanelHeader(c, surface.PanelHeaderOptions{\n        Title: \"Notes\", Narrow: narrow, Expanded: state.Expanded,\n        Expand: func() { state.Expanded = !state.Expanded },\n        Close: func() { state.Open = false },\n    })\n}, func() {\n    c.Key(\"draft\")\n    input.StyleInput(c, ui.TextInput(c, &state.Draft)).Label(\"Note\")\n}, func() {\n    // Explicit consumer actions. No implicit persistence or task cancellation.\n}, &state.Scroll)",
+	"docs/components/file-tree.md":            `filetree.FileTree(c, &state, filetree.Options{Label: "Project", Height: 352})`,
+	"docs/components/badge.md":                "badge.BadgeBox(c, badge.Options{Count: state.Unread, Max: 99, Tone: badge.BadgeAccent}, func() { ui.Icon(c, icons.Mail()).Size(20, 20) })\nbadge.PresenceAvatar(c, badge.PresenceAvatarOptions{Name: \"claude-code CLI\", Icon: icons.Terminal(), Shape: badge.AvatarTile, Presence: badge.PresenceOnline})\nbadge.Badge(c, badge.Options{Text: \"NEW\", Tone: badge.BadgeBrand})",
+	"docs/components/tag.md":                  "tag.Tag(c, \"processing\", tag.Options{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true})\ntag.LinkTag(c, \"Docs\", \"https://example.com\", tag.LinkTagOptions{External: true})\ntag.CheckableTag(c, &state.Selected, \"MyGo\", tag.Options{})",
 	"docs/components/shell-layout.md":         codeLayoutUsage,
 	"docs/components/split.md":                "// Retain FirstWidth on the window model.\nui.Split(c, &model.FirstWidth, paneA, paneB).SplitReset(180).Fill()",
 	"docs/components/keybindings-settings.md": "// Compose ui/input, ui/picker, ui.Scroll, and ui/shortcut over caller-owned grouped bindings.\nc.Key(item.ID)\nshortcut.Recorder(c, &item.Chord, &item.State, shortcut.RecorderOptions{BindingID: item.ID, Scope: item.Scope, Compact: true, AutoHideActions: true, Clearable: true, HasReset: true, ResetValue: item.Default, Bindings: activeBindings})",

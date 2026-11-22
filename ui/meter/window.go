@@ -171,7 +171,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			if o.Reasoning != "" {
 				label += " · " + o.Reasoning
 			}
-			tag.Tag(c, o.Model, tag.TagOptions{Icon: o.ModelIcon, Borderless: true}).
+			tag.Tag(c, o.Model, tag.Options{Icon: o.ModelIcon, Borderless: true}).
 				MinHeight(20).Background(tok.Surface.Subtle).Tooltip(label).Children(func() {
 				if o.Reasoning != "" {
 					ui.Text(c, "· "+o.Reasoning).FontSize(theme.FontCaption).
@@ -238,7 +238,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 				})
 				if o.OnCompact != nil {
 					label, glyph := s.compaction.button(c)
-					button.PixelButton(c, label, button.PixelButtonOptions{SummaryGlyph: true, Icon: glyph, Style: button.ButtonStyle{
+					button.PixelButton(c, label, button.PixelButtonOptions{SummaryGlyph: true, Icon: glyph, Style: button.Style{
 						Variant: button.Neutral, Size: button.Small,
 						Busy: o.Compaction.Phase == ContextCompactionRunning, Disabled: o.CompactDisabled, ReduceMotion: reduced,
 					}}).MinWidth(148).OnClick(o.OnCompact)

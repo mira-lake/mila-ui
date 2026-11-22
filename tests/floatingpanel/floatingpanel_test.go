@@ -75,8 +75,8 @@ func newRenameFixture(multiline bool) (*renameFixture, *ui.Tester) {
 				BusyText:    f.busyText,
 				Actions: func() {
 					c.Key("insert-prefix")
-					button.Button(c, "Insert prefix", button.ButtonOptions{
-						Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: f.busy},
+					button.Button(c, "Insert prefix", button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: f.busy},
 					}).OnClick(func() {
 						draft := f.state.Draft()
 						if !strings.HasPrefix(draft, "atlas-") {
@@ -532,8 +532,8 @@ func TestViewportPlacementScrollableBodyAndFooterReachable(t *testing.T) {
 				Actions: func() {
 					for i := range extraHelpers {
 						c.Key(i)
-						button.Button(c, "Helper Action", button.ButtonOptions{
-							Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+						button.Button(c, "Helper Action", button.Options{
+							Style: button.Style{Variant: button.Neutral, Size: button.Small},
 						})
 					}
 				},
@@ -937,7 +937,7 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 		ui.Column(c).Fill().Padding(24).Children(func() {
 			c.Key("trig")
 			floatingpanel.Trigger(c, &state, "Open panel", floatingpanel.TriggerOptions{
-				Style: button.ButtonStyle{ReduceMotion: true},
+				Style: button.Style{ReduceMotion: true},
 			})
 			c.Key("panel")
 			dlg := floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
@@ -1025,11 +1025,11 @@ func TestComposablePanelCustomForm(t *testing.T) {
 				ui.TextInputBase(c, &name).Label("Project name")
 				ui.TextInputBase(c, &prefix).Label("Session prefix")
 			}, func() {
-				button.Button(c, "Close", button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+				button.Button(c, "Close", button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(func() { state.Close() })
-				button.Button(c, "Apply", button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small},
+				button.Button(c, "Apply", button.Options{
+					Style: button.Style{Variant: button.Primary, Size: button.Small},
 				}).OnClick(func() {
 					saved = true
 					state.Close()

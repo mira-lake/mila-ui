@@ -48,7 +48,7 @@ func TestTreeTableResolvedNoticeReturnsCurrentToBranch(t *testing.T) {
 		t.Fatal("could not start a read")
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.TreeTableOptions{ReduceMotion: true}).Fill()
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{ReduceMotion: true}).Fill()
 	}, 500, 400)
 	clickTreeRow(t, tt, "Legacy")
 	tt.Key(0, ui.KeyDown)
@@ -79,7 +79,7 @@ func TestTreeTableEmbeddedEnterDoesNotSubmitCurrentRow(t *testing.T) {
 			if id == "stage" {
 				ui.Button(c, "Object action").OnClick(func() {})
 			}
-		}, treetable.TreeTableOptions{
+		}, treetable.Options{
 			ReduceMotion: true,
 			OnActivate:   func(id string) { activated = append(activated, id) },
 		}).Fill()
@@ -111,7 +111,7 @@ func TestTreeTableRetryRequiresLoadHandler(t *testing.T) {
 	var load func(treetable.TreeTableRequest)
 	var retryFocused bool
 	tt := ui.NewTester(func(c *ui.Context) {
-		table := treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.TreeTableOptions{ReduceMotion: true, OnLoad: load}).Fill()
+		table := treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{ReduceMotion: true, OnLoad: load}).Fill()
 		// Retry is the table's only focusable descendant in this view.
 		retryFocused = table.FocusWithin() && !table.Focused()
 	}, 500, 400)
@@ -135,7 +135,7 @@ func TestTreeTableResolvedNoticeSurvivesSameFrameReorder(t *testing.T) {
 	s := treeState(t)
 	req, _ := s.RequestChildren("legacy")
 	tt := ui.NewTester(func(c *ui.Context) {
-		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.TreeTableOptions{ReduceMotion: true}).Fill()
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{ReduceMotion: true}).Fill()
 	}, 500, 400)
 	clickTreeRow(t, tt, "Legacy")
 	tt.Key(0, ui.KeyDown)
@@ -174,7 +174,7 @@ func TestTreeTableFocusedLoadButtonsAcceptEnter(t *testing.T) {
 			var loads []treetable.TreeTableRequest
 			var buttonFocused bool
 			tt := ui.NewTester(func(c *ui.Context) {
-				table := treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.TreeTableOptions{
+				table := treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
 					ReduceMotion: true,
 					OnLoad:       func(req treetable.TreeTableRequest) { loads = append(loads, req) },
 				}).Fill()

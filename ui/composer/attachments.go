@@ -562,9 +562,9 @@ func renderPastedSnippetChip(
 					BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Subtle).
 					Children(func() {
 						c.Key("popover-remove")
-						button.Button(c, i18n.Text(c, "composerAttachmentRemoveTip", nil), button.ButtonOptions{
+						button.Button(c, i18n.Text(c, "composerAttachmentRemoveTip", nil), button.Options{
 							Icon: icons.Trash2(),
-							Style: button.ButtonStyle{
+							Style: button.Style{
 								Variant:      button.Quiet,
 								Size:         button.Small,
 								ReduceMotion: reduced,
@@ -577,9 +577,9 @@ func renderPastedSnippetChip(
 						ui.Spacer(c).MinWidth(4)
 
 						c.Key("popover-restore")
-						button.Button(c, i18n.Text(c, "composerPastedRestore", nil), button.ButtonOptions{
+						button.Button(c, i18n.Text(c, "composerPastedRestore", nil), button.Options{
 							Icon: icons.CornerDownLeft(),
-							Style: button.ButtonStyle{
+							Style: button.Style{
 								Variant:      button.Neutral,
 								Size:         button.Small,
 								ReduceMotion: reduced,

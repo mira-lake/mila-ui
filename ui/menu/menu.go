@@ -36,18 +36,18 @@ type MenuShortcut struct {
 	Key       ui.Key
 }
 
-// MenuEntry is one finite action, checkbox or submenu. IDs must be stable and
+// Entry is one finite action, checkbox or submenu. IDs must be stable and
 // unique for distinct actions throughout this menu. Prefix is secondary command
 // notation. A nil
 // Checked makes an ordinary action; a nonnil value uses a native check item.
 // Children open a native submenu and do not invoke the parent action.
-type MenuEntry struct {
+type Entry struct {
 	ID, Label, Prefix, Description string
 	// InlineDescription puts Description after Label on the same baseline.
 	// Both use body size; weight and color distinguish their roles.
 	InlineDescription          bool
 	Icon, TrailingIcon         *ui.SVG
-	IconBadge, Badge           *badge.BadgeOptions
+	IconBadge, Badge           *badge.Options
 	Shortcut                   *MenuShortcut
 	Disabled, Danger, KeepOpen bool
 	Checked                    *bool
@@ -63,22 +63,22 @@ type MenuEntry struct {
 // sibling groups. Empty groups produce neither headings nor separators.
 type MenuGroup struct {
 	ID, Label string
-	Items     []MenuEntry
+	Items     []Entry
 }
 
-// MenuOptions configures one menu instance. The host owns open, data and actions.
+// Options configures one menu instance. The host owns open, data and actions.
 // Width zero fits short vertical menus to content; rich or side-opening menus
 // start at 280 DIP. MaxHeight defaults to 360; both respect the current window.
 // Hover adds delayed pointer entry/leave while retaining native click/keys.
 // Title/Detail optionally identify the original target, without selecting it.
-type MenuOptions struct {
+type Options struct {
 	Label, Title, Detail string
 	HeaderIcon           *ui.SVG
 	// TriggerIdentity replaces the ordinary button face without changing Label.
 	// HeaderIdentity replaces Title/Detail/HeaderIcon in the popup.
 	TriggerIdentity, HeaderIdentity *MenuIdentity
 	Footer                          []MenuFooterAction
-	Trigger                         buttonpkg.ButtonOptions
+	Trigger                         buttonpkg.Options
 	Placement                       MenuPlacement
 	Width, MaxHeight                float32
 	Hover                           bool
@@ -90,7 +90,7 @@ type MenuOptions struct {
 // trigger for this build. Give each instance a stable key and retained open bool.
 // Opening, highlighting and hovering never invoke an action. Disabled actions
 // remain readable and are skipped by native keyboard/typeahead navigation.
-func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) ui.Element {
+func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o Options) ui.Element {
 	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Disabled(o.Trigger.Style.Disabled || o.Trigger.Style.Busy || c.WindowHidden())
 	mount.Bind(c, root, menuMountKey{}, open, closeMenu)
 	var trigger ui.Element
@@ -152,18 +152,18 @@ func menuAnchorUnavailable(anchor ui.Element) bool {
 // BuildPopup builds grouped menu content in this build's native menu popup and
 // reports whether the pointer is inside it. When button is true, it attaches the
 // popup to the menu trigger using the configured placement.
-func BuildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool) bool {
+func BuildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, button bool) bool {
 	return BuildPopupNavigation(c, m, groups, o, button, nil)
 }
 
 // BuildPopupNavigation builds the popup as BuildPopup does, invoking navigate
 // once for the root panel when supplied. The callback receives the panel and
 // whether it contains a submenu; native submenus retain their keyboard navigation.
-func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool, navigate func(ui.Element, bool)) bool {
+func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, button bool, navigate func(ui.Element, bool)) bool {
 	return buildPopup(c, m, groups, o, button, navigate, nil)
 }
 
-func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool, navigate func(ui.Element, bool), hover *menuHoverState) bool {
+func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, button bool, navigate func(ui.Element, bool), hover *menuHoverState) bool {
 	inside := false
 	m.Popup(func(panel ui.Element) {
 		requestedHeight := o.MaxHeight
@@ -332,7 +332,7 @@ func styleMenuPopup(c *ui.Context, panel ui.Element, width, height float32, appe
 	return panel
 }
 
-func simpleMenu(groups []MenuGroup, o MenuOptions) bool {
+func simpleMenu(groups []MenuGroup, o Options) bool {
 	if o.Title != "" || o.Detail != "" || o.HeaderIcon != nil || o.HeaderIdentity != nil || len(o.Footer) > 0 || o.Placement == MenuAfter || o.Placement == MenuBefore {
 		return false
 	}

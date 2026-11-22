@@ -110,22 +110,22 @@ func pageTransitionSettings(c *ui.Context, d *pageTransitionDemo) {
 	directionDisabled := d.Effect != "slide" || d.Reduced || c.Preferences().ReduceMotion
 	ui.Row(c).Wrap().Gap(12).AlignItems(ui.End).Children(func() {
 		pageTransitionLabel(c, pageTransitionCopy(locale, "Effect"), func() {
-			segmented.Segmented(c, &d.Effect, pageTransitionEffectOptions(locale), segmented.SegmentedOptions{
+			segmented.Segmented(c, &d.Effect, pageTransitionEffectOptions(locale), segmented.Options{
 				Label: pageTransitionCopy(locale, "Effect"), Size: button.Small,
 			})
 		})
 		pageTransitionLabel(c, pageTransitionCopy(locale, "Direction"), func() {
-			segmented.Segmented(c, &d.Direction, pageTransitionDirectionOptions(locale, directionDisabled), segmented.SegmentedOptions{
+			segmented.Segmented(c, &d.Direction, pageTransitionDirectionOptions(locale, directionDisabled), segmented.Options{
 				Label: pageTransitionCopy(locale, "Direction"), Size: button.Small, Disabled: directionDisabled,
 			})
 		})
-		checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: pageTransitionCopy(locale, "ReduceMotion")})
+		checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: pageTransitionCopy(locale, "ReduceMotion")})
 	})
 }
 
 func pageTransitionNavigation(c *ui.Context, d *pageTransitionDemo) {
 	locale := c.Locale()
-	segmented.Segmented(c, &d.Page, pageTransitionPageOptions(locale), segmented.SegmentedOptions{
+	segmented.Segmented(c, &d.Page, pageTransitionPageOptions(locale), segmented.Options{
 		Label: pageTransitionCopy(locale, "Page"), Size: button.Small,
 	})
 }

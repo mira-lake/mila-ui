@@ -65,12 +65,12 @@ func segmentedOptions(index int, d *segmentedDemo, locale string) []segmented.Se
 	}
 	return opts
 }
-func segmentedSettings(index int, d *segmentedDemo, locale string) segmented.SegmentedOptions {
+func segmentedSettings(index int, d *segmentedDemo, locale string) segmented.Options {
 	label := segmentedCopy(locale, "Range")
 	if index == 1 || index == 2 || index == 6 {
 		label = segmentedCopy(locale, "Group")
 	}
-	return segmented.SegmentedOptions{Label: label, Block: index == 3, IconOnly: index == 2, Round: index == 5, Vertical: index == 6, Disabled: d.Disabled, ReduceMotion: d.Reduced}
+	return segmented.Options{Label: label, Block: index == 3, IconOnly: index == 2, Round: index == 5, Vertical: index == 6, Disabled: d.Disabled, ReduceMotion: d.Reduced}
 }
 func renderSegmented(c *ui.Context, index int, d *segmentedDemo) {
 	options := segmentedOptions(index, d, c.Locale())
@@ -115,7 +115,7 @@ func segmentedCode(index int, d *segmentedDemo, locale string) string {
 		} else {
 			b.WriteString("c.Key(\"choice\")\n")
 		}
-		fmt.Fprintf(&b, "%ssegmented.Segmented(c, &model.Selected, options, segmented.SegmentedOptions{\n%s    Label: %q,\n", indent, indent, o.Label)
+		fmt.Fprintf(&b, "%ssegmented.Segmented(c, &model.Selected, options, segmented.Options{\n%s    Label: %q,\n", indent, indent, o.Label)
 		if index == 4 {
 			fmt.Fprintf(&b, "%s    Size: size,\n", indent)
 		}
@@ -144,12 +144,12 @@ func (s *State) segmentedSections(index int) []documentSection {
 		{ID: "usage", Title: segmentedCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: "usage", Label: segmentedCopy(c.Locale(), "Usage"), Code: segmentedCode(index, d, c.Locale()), Preview: func() { renderSegmented(c, index, d) }, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: segmentedCopy(c.Locale(), "Disable")})
-					checkbox.Checkbox(c, &d.BlockLast, checkbox.CheckboxOptions{Label: segmentedCopy(c.Locale(), "BlockLast")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: segmentedCopy(c.Locale(), "Reduced")})
-					checkbox.Checkbox(c, &d.Reversed, checkbox.CheckboxOptions{Label: segmentedCopy(c.Locale(), "Reverse")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: segmentedCopy(c.Locale(), "Disable")})
+					checkbox.Checkbox(c, &d.BlockLast, checkbox.Options{Label: segmentedCopy(c.Locale(), "BlockLast")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: segmentedCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: segmentedCopy(c.Locale(), "Reverse")})
 					if index != 2 {
-						checkbox.Checkbox(c, &d.Long, checkbox.CheckboxOptions{Label: segmentedCopy(c.Locale(), "LongSetting")})
+						checkbox.Checkbox(c, &d.Long, checkbox.Options{Label: segmentedCopy(c.Locale(), "LongSetting")})
 					}
 				})
 			}})

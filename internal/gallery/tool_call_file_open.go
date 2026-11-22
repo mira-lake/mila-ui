@@ -37,8 +37,8 @@ type toolCallFileDrawer struct {
 	target     toolCallFileTarget
 	mode       string
 	scroll     ui.ScrollState
-	sourceCode codeblock.CodeBlockState
-	diffCode   codeblock.CodeBlockState
+	sourceCode codeblock.State
+	diffCode   codeblock.State
 }
 
 func (d *toolCallFileDrawer) openTarget(t toolCallFileTarget) {
@@ -83,7 +83,7 @@ func (d *toolCallFileDrawer) render(c *ui.Context) {
 				segmented.Segmented(c.Key("mode"), &d.mode, []segmented.SegmentOption{
 					{ID: string(toolCallFileViewSource), Label: text("callOpenSource")},
 					{ID: string(toolCallFileViewDiff), Label: text("callViewModeDiff")},
-				}, segmented.SegmentedOptions{Size: button.Small, Label: text("callFileDrawerView")})
+				}, segmented.Options{Size: button.Small, Label: text("callFileDrawerView")})
 			} else {
 				ui.Text(c, modeLabel).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 			}
@@ -99,11 +99,11 @@ func (d *toolCallFileDrawer) render(c *ui.Context) {
 			}
 		})
 		if d.mode == string(toolCallFileViewDiff) && hasDiff {
-			codeblock.CodeBlock(c.Key("diff-view"), &d.diffCode, d.target.Diff, codeblock.CodeBlockOptions{
+			codeblock.CodeBlock(c.Key("diff-view"), &d.diffCode, d.target.Diff, codeblock.Options{
 				Title: d.target.Path, Language: "diff", Controls: true, Copy: true, MaxHeight: 560,
 			})
 		} else if hasSource {
-			codeblock.CodeBlock(c.Key("source-view"), &d.sourceCode, d.target.Source, codeblock.CodeBlockOptions{
+			codeblock.CodeBlock(c.Key("source-view"), &d.sourceCode, d.target.Source, codeblock.Options{
 				Title: d.target.Path, Language: d.target.Language, Controls: true, Copy: true, MaxHeight: 560,
 			})
 		}
@@ -255,7 +255,7 @@ func fileCodeBlockActions(openFile func(toolCallFileTarget), target toolCallFile
 			label := galleryText(locale, "callOpenFile") + " · " + target.Path
 			src := target
 			src.Mode = toolCallFileViewSource
-			button.IconButton(c.Key("open-file"), label, icons.FileText(), button.ButtonStyle{
+			button.IconButton(c.Key("open-file"), label, icons.FileText(), button.Style{
 				Variant: button.Quiet, Size: button.Small,
 			}).Size(24, 24).Tooltip(galleryText(locale, "callOpenFile")).OnClick(func() { openFile(src) })
 		}
@@ -263,7 +263,7 @@ func fileCodeBlockActions(openFile func(toolCallFileTarget), target toolCallFile
 			label := galleryText(locale, "callOpenDiff") + " · " + target.Path
 			diff := target
 			diff.Mode = toolCallFileViewDiff
-			button.IconButton(c.Key("open-diff"), label, icons.FileDiff(), button.ButtonStyle{
+			button.IconButton(c.Key("open-diff"), label, icons.FileDiff(), button.Style{
 				Variant: button.Quiet, Size: button.Small,
 			}).Size(24, 24).Tooltip(galleryText(locale, "callOpenDiff")).OnClick(func() { openFile(diff) })
 		}

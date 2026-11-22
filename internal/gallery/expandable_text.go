@@ -62,7 +62,7 @@ func renderExpandableTextConfigured(c *ui.Context, index int, settings expandabl
 	value := galleryText(c.Locale(), "etBody")
 	root.Children(func() {
 		ui.Row(c).Children(func() {
-			button.CopyButton(c, galleryText(c.Locale(), "etCopy"), value, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}})
+			button.CopyButton(c, galleryText(c.Locale(), "etCopy"), value, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small}})
 		})
 		c.Key("message")
 		expandabletext.Text(c, open, value, expandabletext.Options{
@@ -74,12 +74,12 @@ func renderExpandableTextConfigured(c *ui.Context, index int, settings expandabl
 }
 
 func renderExpandableTextSettings(c *ui.Context, settings *expandableTextSettings) {
-	checkbox.Checkbox(c, &settings.Narrow, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "etNarrow")})
+	checkbox.Checkbox(c, &settings.Narrow, checkbox.Options{Label: galleryText(c.Locale(), "etNarrow")})
 	ui.Row(c).FillWidth().MaxWidth(400).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, galleryText(c.Locale(), "etDuration")).FontSize(13)
 		c.Key("duration")
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			slider.Slider(c, &settings.Duration, 100, 600, slider.SliderOptions{Label: galleryText(c.Locale(), "etDuration"), Step: 20})
+			slider.Slider(c, &settings.Duration, 100, 600, slider.Options{Label: galleryText(c.Locale(), "etDuration"), Step: 20})
 		})
 		ui.Text(c, fmt.Sprintf("%.0f ms", settings.Duration)).FontSize(13).Shrink(0)
 	})

@@ -28,7 +28,7 @@ func TestCodeEditorEditingUndoPresentationAndUnicodePosition(t *testing.T) {
 	controls := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Title: "sample", Style: style, ColorMode: mode, Controls: controls, Copy: true})
+		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "sample", Style: style, ColorMode: mode, Controls: controls, Copy: true})
 	}, 480, 500)
 	buffer := state.Buffer
 	focusNativeCode(t, tt, "sample")
@@ -61,7 +61,7 @@ func TestCodeEditorEditingUndoPresentationAndUnicodePosition(t *testing.T) {
 func TestCodeEditorReadonlyAndNativeBufferCopy(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("中文  \r\nnext\r\n"), ReadOnly: true}
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Title: "readonly", Controls: true, Copy: true})
+		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "readonly", Controls: true, Copy: true})
 	}, 400, 460)
 	focusNativeCode(t, tt, "readonly")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -94,7 +94,7 @@ func TestCodeEditorFindReplaceAndGotoNarrow(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			state := editor.State{Buffer: editor.NewBuffer("cat dog cat\ncat\n")}
 			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Title: "replace", Controls: true, Copy: true, Height: 260})
+				codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "replace", Controls: true, Copy: true, Height: 260})
 			}, width, 420)
 			tt.Click("查找与替换")
 			tt.Type("cat")
@@ -135,7 +135,7 @@ func TestCodeEditorToolbarPanelsToggleAndTrackNativeClose(t *testing.T) {
 		t.Run(panel.button, func(t *testing.T) {
 			state := editor.State{Buffer: editor.NewBuffer("alpha alpha\nsecond\n")}
 			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Title: "toggle.go", Controls: true})
+				codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "toggle.go", Controls: true})
 			}, 390, 480)
 			click := func() {
 				t.Helper()
@@ -185,7 +185,7 @@ func TestCodeEditorToolbarPanelsToggleAndTrackNativeClose(t *testing.T) {
 func TestCodeEditorToolbarSwitchesPanelsAndPreservesEditing(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("alpha alpha\nsecond\n")}
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Title: "switch.go", Controls: true})
+		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "switch.go", Controls: true})
 	}, 390, 480)
 	focusNativeCode(t, tt, "switch.go")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
@@ -239,8 +239,8 @@ func TestCodeEditorMultipleCaretsAndSharedUndo(t *testing.T) {
 	left, right := editor.State{Buffer: buffer}, editor.State{Buffer: buffer, SoftWrap: true}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().Children(func() {
-			codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.CodeEditorOptions{Title: "left", Height: 100, Controls: true})
-			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.CodeEditorOptions{Title: "right", Height: 100, Controls: true})
+			codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.Options{Title: "left", Height: 100, Controls: true})
+			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.Options{Title: "right", Height: 100, Controls: true})
 		})
 	}, 600, 520)
 	focusNativeCode(t, tt, "left")
@@ -267,8 +267,8 @@ func TestCodeEditorSaveIntentIsScopedAndHostGated(t *testing.T) {
 	hostModified := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().Children(func() {
-			codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.CodeEditorOptions{Title: "left", Height: 100, Modified: &hostModified, SaveDisabled: blocked, Save: func() { calls[0]++ }})
-			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.CodeEditorOptions{Title: "right", Height: 100, HideStatus: true, Save: func() { calls[1]++ }})
+			codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.Options{Title: "left", Height: 100, Modified: &hostModified, SaveDisabled: blocked, Save: func() { calls[0]++ }})
+			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.Options{Title: "right", Height: 100, HideStatus: true, Save: func() { calls[1]++ }})
 		})
 	}, 600, 500)
 	focusNativeCode(t, tt, "left")
@@ -307,7 +307,7 @@ func TestCodeEditorPreservesHostRendererAndNativeHandle(t *testing.T) {
 	var handle ui.Handle
 	focus := false
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Title: "host", Controls: true}).Bind(&handle)
+		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "host", Controls: true}).Bind(&handle)
 		if focus {
 			handle.Focus(c)
 		}
@@ -339,7 +339,7 @@ func BenchmarkCodeEditorReading(b *testing.B) {
 		b.Run(fmt.Sprint(lines), func(b *testing.B) {
 			state := editor.State{Buffer: editor.NewBuffer(strings.Repeat("const value = 42; // source\n", lines))}
 			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 260})
+				codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true, Height: 260})
 			}, 620, 400)
 			tt.Frame()
 			b.ReportAllocs()
@@ -355,7 +355,7 @@ func TestCodeEditorNarrowToolbarKeepsCopyReachable(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		s := editor.State{Buffer: editor.NewBuffer("copy this")}
 		tt := ui.NewTester(func(c *ui.Context) {
-			codeeditor.CodeEditor(c, &s, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 140})
+			codeeditor.CodeEditor(c, &s, codeeditor.Options{Controls: true, Copy: true, Height: 140})
 		}, 280, 330)
 		tt.SetLocale("en")
 		tt.SetDirection(direction)
@@ -374,7 +374,7 @@ func TestCodeEditorLineNumberPreferenceFollowsViewOwner(t *testing.T) {
 	second := editor.State{Buffer: editor.NewBuffer("second"), LineNumbers: editor.LineNumbersOff}
 	state := &first
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, state, codeeditor.CodeEditorOptions{Controls: true})
+		codeeditor.CodeEditor(c, state, codeeditor.Options{Controls: true})
 	}, 600, 450)
 	tt.SetLocale("en")
 	if err := tt.Click("Line numbers"); err != nil {
@@ -398,7 +398,7 @@ func TestCodeEditorInvalidHeightUsesDefaultViewport(t *testing.T) {
 		t.Run(fmt.Sprint(height), func(t *testing.T) {
 			s := editor.State{Buffer: editor.NewBuffer("source")}
 			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &s, codeeditor.CodeEditorOptions{Label: "Source", Height: height})
+				codeeditor.CodeEditor(c, &s, codeeditor.Options{Label: "Source", Height: height})
 			}, 440, 480)
 			node, ok := tt.AccessByRole(ui.RoleTextField, "Source")
 			if !ok || node.Bounds.H != 320 {
@@ -415,7 +415,7 @@ func TestCodeEditorRetainsDraftAndSearchAcrossVisibility(t *testing.T) {
 	hidden := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Hidden(hidden).Children(func() {
-			codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Label: "Source", Controls: true})
+			codeeditor.CodeEditor(c, &state, codeeditor.Options{Label: "Source", Controls: true})
 		})
 	}, 520, 450)
 	tt.SetLocale("en")

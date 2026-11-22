@@ -303,11 +303,11 @@ func (s *State) switchSections(index int) []documentSection {
 				col.Children(func() { renderSwitch(c, index, d, false) })
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "switchDisable")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "switchReduced")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "switchDisable")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "switchReduced")})
 					if index == 7 {
-						checkbox.Checkbox(c, &d.Fail, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "switchSimulateFailure")})
-						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "switchSimulateUnknown")})
+						checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: galleryText(c.Locale(), "switchSimulateFailure")})
+						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: galleryText(c.Locale(), "switchSimulateUnknown")})
 					}
 				})
 			}})

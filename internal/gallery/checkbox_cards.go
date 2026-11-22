@@ -108,9 +108,9 @@ func (s *State) checkboxCardSections(index int) []documentSection {
 				ui.Column(c).FillWidth().MaxWidth(720).MinWidth(0).Children(func() { renderCheckboxCards(c, index, d) })
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: checkboxCardCopy(c.Locale(), "Disable")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: checkboxCardCopy(c.Locale(), "Reduced")})
-					checkbox.Checkbox(c, &d.Reversed, checkbox.CheckboxOptions{Label: checkboxCardCopy(c.Locale(), "Reverse")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: checkboxCardCopy(c.Locale(), "Disable")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: checkboxCardCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: checkboxCardCopy(c.Locale(), "Reverse")})
 				})
 			}})
 		}},

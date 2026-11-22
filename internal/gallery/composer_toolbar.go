@@ -973,7 +973,7 @@ func (s *State) composerToolbarSections() []documentSection {
 						segmented.Segmented(c, &d.WidthKey, []segmented.SegmentOption{
 							{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
 							{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
-						}, segmented.SegmentedOptions{
+						}, segmented.Options{
 							Label:    composerCopy(locale, "WidthLabel"),
 							Size:     button.Small,
 							OnChange: func(string) { c.After(0) },

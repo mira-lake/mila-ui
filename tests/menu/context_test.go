@@ -77,7 +77,7 @@ func TestContextMenuWindowEdgesAndCheck(t *testing.T) {
 		open, checked := false, false
 		tt := ui.NewTester(func(c *ui.Context) {
 			target := ui.Box(c).Fill().Focusable().Label("Canvas")
-			menu.ContextMenu(c, target, &open, []menu.MenuGroup{{ID: "view", Items: []menu.MenuEntry{{ID: "show", Label: "Show", Checked: &checked, KeepOpen: true}}}}, menu.ContextMenuOptions{Label: "Canvas actions", MaxHeight: 140})
+			menu.ContextMenu(c, target, &open, []menu.MenuGroup{{ID: "view", Items: []menu.Entry{{ID: "show", Label: "Show", Checked: &checked, KeepOpen: true}}}}, menu.ContextMenuOptions{Label: "Canvas actions", MaxHeight: 140})
 		}, 390, 260)
 		tt.RightClickAt(point.X, point.Y)
 		p := menuAccess(t, tt, ui.RoleMenu, "Canvas actions").Bounds

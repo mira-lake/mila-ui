@@ -207,7 +207,7 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 						segmented.Segmented(c, &d.PanelWidthKey, []segmented.SegmentOption{
 							{ID: "wide", Label: composerToolbarCopy(locale, "ExecLayoutWide")},
 							{ID: "narrow", Label: composerToolbarCopy(locale, "ExecLayoutNarrow")},
-						}, segmented.SegmentedOptions{
+						}, segmented.Options{
 							Label:    composerToolbarCopy(locale, "ExecPanelLayout"),
 							Size:     button.Small,
 							OnChange: func(string) { c.After(0) },
@@ -221,7 +221,7 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 						segmented.Segmented(c, &d.LevelSlotKey, []segmented.SegmentOption{
 							{ID: "default", Label: composerToolbarCopy(locale, "ExecLevelDefault")},
 							{ID: "custom", Label: composerToolbarCopy(locale, "ExecLevelCustom")},
-						}, segmented.SegmentedOptions{
+						}, segmented.Options{
 							Label:    composerToolbarCopy(locale, "ExecLevelSlot"),
 							Size:     button.Small,
 							OnChange: func(string) { c.After(0) },
@@ -231,14 +231,14 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 					c.Key("exec-quick-toggles")
 					ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 						c.Key("toggle-perm-label")
-						button.Button(c, composerToolbarCopy(locale, "ExecShowPerm"), button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, composerToolbarCopy(locale, "ExecShowPerm"), button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.ShowPermInTrigger = !d.ShowPermInTrigger
 						})
 						c.Key("preset-ultra-ultrafast")
-						button.Button(c, "Ultra + Ultrafast", button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, "Ultra + Ultrafast", button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.Provider = "codex"
 							d.Model = "gpt-6.2-sol"
@@ -247,8 +247,8 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 							d.Fast = true
 						})
 						c.Key("preset-ultra-fast")
-						button.Button(c, "Ultra + Fast", button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, "Ultra + Fast", button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.Provider = "codex"
 							d.Model = "gpt-6.2-sol"
@@ -257,8 +257,8 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 							d.Fast = true
 						})
 						c.Key("preset-opencode")
-						button.Button(c, "OpenCode (18)", button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, "OpenCode (18)", button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.Provider = "opencode"
 						})
@@ -689,7 +689,7 @@ func (s *State) modelSelectorCodexSections() []documentSection {
 							{ID: "codex6", Label: modelSelectorCopy(locale, "CodexPreset6")},
 							{ID: "compact4", Label: modelSelectorCopy(locale, "CodexPreset4")},
 							{ID: "flex6", Label: modelSelectorCopy(locale, "CodexPresetFlex")},
-						}, segmented.SegmentedOptions{
+						}, segmented.Options{
 							Label:    modelSelectorCopy(locale, "CodexPresetLabel"),
 							Size:     button.Small,
 							OnChange: func(string) { c.After(0) },
@@ -699,44 +699,44 @@ func (s *State) modelSelectorCodexSections() []documentSection {
 					c.Key("codex-quick-states")
 					ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 						c.Key("codex-state-ultra-std")
-						button.Button(c, "Ultra · Standard", button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, "Ultra · Standard", button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.PresetKey = "codex6"
 							d.Effort = "ultra"
 							d.Speed = "standard"
 						})
 						c.Key("codex-state-high-fast")
-						button.Button(c, "High · Fast", button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, "High · Fast", button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.Effort = "high"
 							d.Speed = "fast"
 						})
 						c.Key("codex-state-high-ufast")
-						button.Button(c, "High · Ultrafast", button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, "High · Ultrafast", button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.Effort = "high"
 							d.Speed = "ultrafast"
 						})
 						c.Key("codex-state-ultra-ufast")
-						button.Button(c, "Ultra · Ultrafast", button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, "Ultra · Ultrafast", button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.PresetKey = "codex6"
 							d.Effort = "ultra"
 							d.Speed = "ultrafast"
 						})
 						c.Key("codex-toggle-disabled")
-						button.Button(c, modelSelectorCopy(locale, "ToggleDisabled"), button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.Disabled = !d.Disabled
 						})
 						c.Key("codex-toggle-reduce")
-						button.Button(c, modelSelectorCopy(locale, "ToggleReduceMotion"), button.ButtonOptions{
-							Style: button.ButtonStyle{Size: button.Small},
+						button.Button(c, modelSelectorCopy(locale, "ToggleReduceMotion"), button.Options{
+							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.ReduceMotion = !d.ReduceMotion
 						})

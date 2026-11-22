@@ -267,7 +267,7 @@ func selectPlaceholder(c *ui.Context, o SelectOptions) string {
 	return i18n.Text(c, "selectPlaceholder", nil)
 }
 func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool, variant SelectVariant) ui.Element {
-	action := button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: true}).
+	action := button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: true}).
 		Size(28, 28).Padding(0).BorderWidth(0).KeepFocus()
 	if variant == SelectMinimal {
 		action.Size(20, 20).Radius(4)

@@ -21,7 +21,7 @@ func TestCopyButtonReceiptsRetryAndFeedbackClock(t *testing.T) {
 				c.SetTheme(theme.Theme(false))
 				if shown {
 					c.Key("original-reply")
-					button.CopyButton(c, "Copy reply", content, button.CopyButtonOptions{Style: button.ButtonStyle{IconOnly: iconOnly, Disabled: disabled, ReduceMotion: true}})
+					button.CopyButton(c, "Copy reply", content, button.CopyButtonOptions{Style: button.Style{IconOnly: iconOnly, Disabled: disabled, ReduceMotion: true}})
 				}
 			}, 390, 120)
 			tt.SetLocale("en")
@@ -100,9 +100,9 @@ func TestExpandingButtonNativeFocusAndIndependentActions(t *testing.T) {
 					}
 					row.Children(func() {
 						c.Key("branch")
-						button.ExpandingIconButton(c, "Branch from here", icons.GitFork(), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: disabled, ReduceMotion: mode == "local-reduced"}).Bind(&original).OnClick(func() { calls++ })
+						button.ExpandingIconButton(c, "Branch from here", icons.GitFork(), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: disabled, ReduceMotion: mode == "local-reduced"}).Bind(&original).OnClick(func() { calls++ })
 						c.Key("next")
-						button.IconButton(c, "Next", icons.Plus(), button.ButtonStyle{Size: button.Small}).OnClick(func() { calls += 10 })
+						button.IconButton(c, "Next", icons.Plus(), button.Style{Size: button.Small}).OnClick(func() { calls += 10 })
 					})
 				}, 390, 120)
 				if mode == "system-reduced" {
@@ -156,7 +156,7 @@ func TestCopyButtonMotionAndIdle(t *testing.T) {
 		t.Run(fmt.Sprint(reduced), func(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
-				button.CopyButton(c, "Copy", "text", button.CopyButtonOptions{Style: button.ButtonStyle{IconOnly: true, ReduceMotion: reduced}})
+				button.CopyButton(c, "Copy", "text", button.CopyButtonOptions{Style: button.Style{IconOnly: true, ReduceMotion: reduced}})
 			}, 120, 90)
 			tt.Click("Copy")
 			tt.Move(110, 80)
@@ -175,7 +175,7 @@ func TestExpandingButtonLongLabelAndTouch(t *testing.T) {
 	calls := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		button.ExpandingIconButton(c, label, icons.GitFork(), button.ButtonStyle{Size: button.Small, ReduceMotion: true}).OnClick(func() { calls++ })
+		button.ExpandingIconButton(c, label, icons.GitFork(), button.Style{Size: button.Small, ReduceMotion: true}).OnClick(func() { calls++ })
 	}, 390, 120)
 	tt.UsePointer(ui.PointerTouch, 1)
 	if err := tt.Click(label); err != nil {

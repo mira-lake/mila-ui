@@ -26,7 +26,7 @@ type compactDescriptionsFamily struct {
 	Form, Preview compactDescriptionsDemo
 }
 
-func compactDescriptionsOptions(d *compactDescriptionsDemo, language string) descriptions.DescriptionsOptions {
+func compactDescriptionsOptions(d *compactDescriptionsDemo, language string) descriptions.Options {
 	// Keep the original bordered example's data and column treatment, so the
 	// denser form is directly comparable without adding another visual system.
 	o := descriptionOptions(2, language)
@@ -59,7 +59,7 @@ func compactDescriptionsSource(d *compactDescriptionsDemo, language string) stri
 	return d.code.get(key, func() string {
 		o := compactDescriptionsOptions(d, language)
 		var source strings.Builder
-		fmt.Fprintf(&source, "ui.Column(c).FillWidth().MaxWidth(%g).MinWidth(0).Children(func() {\n    descriptions.Descriptions(c, descriptions.DescriptionsOptions{\n        Label: %q, Compact: true, Bordered: true,\n        Items: []descriptions.DescriptionItem{\n", compactDescriptionsWidth(d), o.Label)
+		fmt.Fprintf(&source, "ui.Column(c).FillWidth().MaxWidth(%g).MinWidth(0).Children(func() {\n    descriptions.Descriptions(c, descriptions.Options{\n        Label: %q, Compact: true, Bordered: true,\n        Items: []descriptions.DescriptionItem{\n", compactDescriptionsWidth(d), o.Label)
 		for _, item := range o.Items {
 			fmt.Fprintf(&source, "            {ID: %q, Label: %q, Value: %q},\n", item.ID, item.Label, item.Value)
 		}
@@ -76,8 +76,8 @@ func (s *State) compactDescriptionsSections() []documentSection {
 				renderCompactDescriptions(c, d)
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: metadataText(c.Locale(), "Narrow")})
-					checkbox.Checkbox(c, &d.LongText, checkbox.CheckboxOptions{Label: metadataText(c.Locale(), "LongText")})
+					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: metadataText(c.Locale(), "Narrow")})
+					checkbox.Checkbox(c, &d.LongText, checkbox.Options{Label: metadataText(c.Locale(), "LongText")})
 				})
 			}})
 		}},

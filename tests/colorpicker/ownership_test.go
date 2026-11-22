@@ -10,12 +10,12 @@ import (
 )
 
 func TestRejectedSwatchReorderKeepsFocus(t *testing.T) {
-	state := colorpicker.ColorPickerState{Open: true}
+	state := colorpicker.State{Open: true}
 	color := ui.Hex("#112233")
 	swatches := []ui.Color{color, ui.Hex("#445566")}
 	proposals := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 			Swatches: swatches, ReduceMotion: true,
 			OnSwatchesChange: func(next []ui.Color) { proposals++ },
 		})
@@ -31,7 +31,7 @@ func TestRejectedSwatchReorderKeepsFocus(t *testing.T) {
 }
 
 func TestNoOpColorEditPreservesHostColor(t *testing.T) {
-	state := colorpicker.ColorPickerState{Open: true}
+	state := colorpicker.State{Open: true}
 	original := ui.Oklch(0.75, 0.35, 145)
 	if original == original.SRGB() {
 		t.Fatal("test needs wide-gamut color")
@@ -39,7 +39,7 @@ func TestNoOpColorEditPreservesHostColor(t *testing.T) {
 	color := original
 	changes := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 			ReduceMotion: true, OnChange: func(ui.Color) { changes++ },
 			Swatches: []ui.Color{original.SRGB()},
 		})
@@ -62,11 +62,11 @@ func TestNoOpColorEditPreservesHostColor(t *testing.T) {
 }
 
 func TestResetBeforeMountDoesNotFocusSwatch(t *testing.T) {
-	state := colorpicker.ColorPickerState{Open: true}
+	state := colorpicker.State{Open: true}
 	color := ui.Hex("#112233")
 	state.ResetDraft(color)
 	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 			Swatches: []ui.Color{color}, ReduceMotion: true,
 		})
 	}, 440, 580)
@@ -77,12 +77,12 @@ func TestResetBeforeMountDoesNotFocusSwatch(t *testing.T) {
 }
 
 func TestRejectedSwatchDragCanChooseAnotherDestination(t *testing.T) {
-	state := colorpicker.ColorPickerState{Open: true}
+	state := colorpicker.State{Open: true}
 	color := ui.Hex("#112233")
 	swatches := []ui.Color{color, ui.Hex("#445566"), ui.Hex("#778899")}
 	var destinations []int
 	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 			Swatches: swatches, ReduceMotion: true,
 			OnSwatchesChange: func(next []ui.Color) {
 				for i, swatch := range next {
@@ -111,13 +111,13 @@ func TestRejectedSwatchDragCanChooseAnotherDestination(t *testing.T) {
 }
 
 func TestHostCanReplaceInteractiveColor(t *testing.T) {
-	state := colorpicker.ColorPickerState{Open: true}
+	state := colorpicker.State{Open: true}
 	original := ui.Hex("#112233")
 	replacement := ui.Hex("#2255CC")
 	color := original
 	proposals := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 			ReduceMotion: true,
 			OnChange: func(next ui.Color) {
 				if color != next {
@@ -159,14 +159,14 @@ func TestHostCanReplaceInteractiveColor(t *testing.T) {
 func BenchmarkColorPickerWarmFrames(b *testing.B) {
 	for _, count := range []int{0, 7, 1024} {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {
-			state := colorpicker.ColorPickerState{Open: count > 0}
+			state := colorpicker.State{Open: count > 0}
 			color := ui.Hex("#112233")
 			swatches := make([]ui.Color, count)
 			for i := range swatches {
 				swatches[i] = ui.Color{R: uint8(i), G: uint8(i >> 8), A: 255}
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+				colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 					Swatches: swatches, ReduceMotion: true,
 				})
 			}, 440, 580)

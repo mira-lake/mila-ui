@@ -11,7 +11,7 @@ import (
 )
 
 func threadInfoCopy(c *ui.Context, label, value string) ui.Element {
-	b := button.CopyButton(c, label, value, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Size(24, 24).Shrink(0)
+	b := button.CopyButton(c, label, value, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Size(24, 24).Shrink(0)
 	if !b.Hovered() && !b.FocusVisible() {
 		b.TextColor(c.Theme().TextMuted)
 	}
@@ -80,5 +80,5 @@ func renderThreadInfoMetadata(c *ui.Context, d *threadInfoModel) {
 	if strings.HasPrefix(c.Locale(), "en") {
 		labelWidth = 132
 	}
-	descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Metadata"), Compact: true, LabelWidth: labelWidth, Items: items}).Padding(0, 12, 12).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5))
+	descriptions.Descriptions(c, descriptions.Options{Label: t("Metadata"), Compact: true, LabelWidth: labelWidth, Items: items}).Padding(0, 12, 12).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5))
 }

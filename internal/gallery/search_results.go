@@ -138,7 +138,7 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 	}
 	ui.Column(c).Width(width).MaxWidthPercent(100).MinWidth(0).Gap(10).Children(func() {
 		ui.Row(c.Key("entry")).Gap(8).AlignItems(ui.Center).Children(func() {
-			paletteBtn := button.StyleButton(c, ui.ButtonBase(c.Key("palette-entry")).Label(text("Palette")), button.ButtonStyle{Variant: button.Neutral, Size: button.Small}).OnClick(func() { d.Palette.Query = d.Search.Query; d.Palette.Open = true })
+			paletteBtn := button.StyleButton(c, ui.ButtonBase(c.Key("palette-entry")).Label(text("Palette")), button.Style{Variant: button.Neutral, Size: button.Small}).OnClick(func() { d.Palette.Query = d.Search.Query; d.Palette.Open = true })
 			paletteBtn.Children(func() {
 				ui.Icon(c, icons.Search()).Size(14, 14).TextColor(c.Theme().TextMuted).Shrink(0).AccessHidden(true)
 				ui.Text(c, text("Palette")).FontSize(theme.FontCaption).SingleLine()
@@ -172,7 +172,7 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 						}
 						frame := ui.Column(c.Key(original.ID())).FillWidth().MinWidth(0).Hidden(original != doc)
 						frame.Children(func() {
-							e := codeeditor.CodeEditor(c.Key("preview"), reader.State, codeeditor.CodeEditorOptions{Title: original.Title(), Label: text("Preview"), Height: p.Height - 28, HideHeader: true}).Bind(&reader.Handle)
+							e := codeeditor.CodeEditor(c.Key("preview"), reader.State, codeeditor.Options{Title: original.Title(), Label: text("Preview"), Height: p.Height - 28, HideHeader: true}).Bind(&reader.Handle)
 							if original == doc {
 								selectedEditor = e
 							}
@@ -192,7 +192,7 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 			doc := d.Opened
 			r := d.reader(doc)
 			ui.Row(c.Key("source-tools")).FillWidth().Height(36).Gap(8).AlignItems(ui.Center).Children(func() {
-				button.StyleButton(c, ui.Button(c, text("Return")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Opened = nil; d.Search.FocusQuery(c) })
+				button.StyleButton(c, ui.Button(c, text("Return")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Opened = nil; d.Search.FocusQuery(c) })
 				sep := c.Theme().Border.Alpha(.6)
 				if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
 					sep = c.Theme().Border
@@ -200,7 +200,7 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 				ui.Box(c).Size(1, 14).Shrink(0).Background(sep)
 				ui.Text(c, doc.Path()).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(doc.Path())
 			})
-			source := codeeditor.CodeEditor(c.Key(doc.ID()), r.Source, codeeditor.CodeEditorOptions{Title: doc.Title(), Label: text("Source"), Height: 380, Controls: true, Copy: true})
+			source := codeeditor.CodeEditor(c.Key(doc.ID()), r.Source, codeeditor.Options{Title: doc.Title(), Label: text("Source"), Height: 380, Controls: true, Copy: true})
 			if d.FocusSource {
 				source.Focus()
 				d.FocusSource = false
@@ -222,9 +222,9 @@ func (s *State) searchResultsSections() []documentSection {
 			renderSearchResults(c, d, max(0, stageWidth), s.Reduced)
 		}, Settings: func() {
 			ui.Row(c).Gap(8).Wrap().Children(func() {
-				button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), "Width")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Narrow = !d.Narrow })
+				button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), "Width")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Narrow = !d.Narrow })
 				for _, phase := range []string{"Loading", "Partial", "Failed"} {
-					button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), phase)), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() {
+					button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), phase)), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() {
 						d.Pending = nil
 						r := d.Search.Begin(d.Search.Query)
 						switch phase {
@@ -281,7 +281,7 @@ func (m *SearchWorkspace) View(c *ui.Context, parentWidth float32) {
   },
   Preview:func(c *ui.Context,p searchresults.Preview) ui.Element {
    if p.Active && p.Reveal!=m.Reveal { at:=p.Result.Match(); m.Reader.Select(at.Start,at.End); m.Reveal=p.Reveal }
-   return codeeditor.CodeEditor(c.Key("source"),&m.Reader,codeeditor.CodeEditorOptions{Height:p.Height-62,Title:m.Document.Title()})
+   return codeeditor.CodeEditor(c.Key("source"),&m.Reader,codeeditor.Options{Height:p.Height-62,Title:m.Document.Title()})
   },
  })
 }`

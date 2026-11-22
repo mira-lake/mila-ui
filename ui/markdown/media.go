@@ -68,7 +68,7 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 		ui.Row(c).Gap(theme.SpaceControl).AlignItems(ui.Center).Children(func() {
 			if item.Picture != nil {
 				c.Key("thumbnail")
-				button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Disabled: item.Preview == nil}).Size(72, 56).Padding(0).
+				button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Disabled: item.Preview == nil}).Size(72, 56).Padding(0).
 					Label("预览缩略图：" + item.Name).Children(func() { ui.Image(c, item.Picture).Size(72, 56).Fit(ui.Contain) }).
 					OnClick(func() {
 						if item.Preview != nil {
@@ -80,7 +80,7 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 				c.Key("name")
-				b := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet}).FillWidth().MinWidth(0).Justify(ui.Start).Label("查看完整名称：" + item.Name)
+				b := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet}).FillWidth().MinWidth(0).Justify(ui.Start).Label("查看完整名称：" + item.Name)
 				full := ui.Local(b, "full-name", func() bool { return false })
 				b.Children(func() { ui.Text(c, item.Name).SingleLine().MinWidth(0).FontWeight(600) }).OnClick(func() { *full = !*full })
 				surfacepkg.Popover(c, b, full, func() { ui.Text(c, item.Name).Selectable() })
@@ -91,13 +91,13 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 		ui.Text(c, mediaStatus(item.Availability)+" · "+item.Detail).FontSize(theme.FontCaption).TextColor(muted)
 		button.ActionGroup(c).Children(func() {
 			c.Key("preview")
-			button.StyleButton(c, ui.Button(c, "预览"), button.ButtonStyle{Disabled: item.Preview == nil}).OnClick(func() {
+			button.StyleButton(c, ui.Button(c, "预览"), button.Style{Disabled: item.Preview == nil}).OnClick(func() {
 				if item.Preview != nil {
 					item.Preview(item.Ref)
 				}
 			})
 			c.Key("download")
-			button.StyleButton(c, ui.Button(c, "下载"), button.ButtonStyle{Disabled: item.Download == nil}).OnClick(func() {
+			button.StyleButton(c, ui.Button(c, "下载"), button.Style{Disabled: item.Download == nil}).OnClick(func() {
 				if item.Download != nil {
 					item.Download(item.Ref)
 				}
@@ -205,7 +205,7 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 	item, ref := p.item, p.request.Ref
 	w, h := c.Size()
 	vw, vh := max(float32(1), min(float32(512), w-72)), max(float32(80), min(float32(280), h-420))
-	surface := surfacepkg.Surface(c, &p.open, surfacepkg.SurfaceOptions{Label: "图片预览"}, func() {
+	surface := surfacepkg.Surface(c, &p.open, surfacepkg.Options{Label: "图片预览"}, func() {
 		surfacepkg.PanelHeader(c, surfacepkg.PanelHeaderOptions{Title: item.Name, Close: p.Close})
 	}, func() {
 		ui.Text(c, item.Source).FontSize(theme.FontCaption).Selectable()
@@ -239,10 +239,10 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 				disabled   bool
 			}{{"fit", "适合", 0, false}, {"actual", "原尺寸", 1, false}, {"out", "缩小", zoomOut, zoomOut == scale}, {"in", "放大", zoomIn, zoomIn == scale}} {
 				c.Key(a.key)
-				button.StyleButton(c, ui.Button(c, a.label), button.ButtonStyle{Size: button.Small, Disabled: a.disabled}).OnClick(func() { p.scale = a.scale; p.Scroll.X, p.Scroll.Y = 0, 0 })
+				button.StyleButton(c, ui.Button(c, a.label), button.Style{Size: button.Small, Disabled: a.disabled}).OnClick(func() { p.scale = a.scale; p.Scroll.X, p.Scroll.Y = 0, 0 })
 			}
 			c.Key("origin")
-			button.StyleButton(c, ui.Button(c, "回到左上"), button.ButtonStyle{Size: button.Small}).OnClick(func() { p.Scroll.X, p.Scroll.Y = 0, 0 })
+			button.StyleButton(c, ui.Button(c, "回到左上"), button.Style{Size: button.Small}).OnClick(func() { p.Scroll.X, p.Scroll.Y = 0, 0 })
 		})
 		ui.Text(c, fmt.Sprintf("%.0f%% · 100%% = 源图片像素按 DIP 显示", scale*100)).FontSize(theme.FontCaption).FontFeatures("tnum")
 		c.Key("picture-scroll")
@@ -252,7 +252,7 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 	}, func() {
 		if item.Download != nil {
 			c.Key("preview-download")
-			button.StyleButton(c, ui.Button(c, "下载原对象"), button.ButtonStyle{}).OnClick(func() { item.Download(ref) })
+			button.StyleButton(c, ui.Button(c, "下载原对象"), button.Style{}).OnClick(func() { item.Download(ref) })
 		}
 	}, &p.bodyScroll)
 	if !p.open {

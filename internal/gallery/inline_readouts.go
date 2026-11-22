@@ -197,7 +197,7 @@ func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact
 func inlineReadoutRow(c *ui.Context, name string, action func(), trailing func(*ui.Context)) {
 	ui.Row(c).FillWidth().MinWidth(0).MinHeight(30).Gap(12).AlignItems(ui.Center).Children(func() {
 		if action != nil {
-			b := button.StyleButton(c, ui.ButtonBase(c.Key("original-item")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+			b := button.StyleButton(c, ui.ButtonBase(c.Key("original-item")), button.Style{Variant: button.Quiet, Size: button.Small}).
 				Width(0).Grow(1).MinWidth(0).Padding(0).Justify(ui.Start).Label(name).Tooltip(name)
 			b.Children(func() {
 				ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).FontWeight(400).AccessHidden(true)
@@ -215,19 +215,19 @@ func renderInlineReadoutSettings(c *ui.Context, index int, d *inlineReadoutDemo)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 		if index < 3 {
 			ui.Text(c, inlineCopy(c.Locale(), "Data")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-			segmented.Segmented(c.Key("data"), &d.Sample, inlineStatsChoices(c.Locale()), segmented.SegmentedOptions{Label: inlineCopy(c.Locale(), "Data"), Size: button.Small, ReduceMotion: true})
+			segmented.Segmented(c.Key("data"), &d.Sample, inlineStatsChoices(c.Locale()), segmented.Options{Label: inlineCopy(c.Locale(), "Data"), Size: button.Small, ReduceMotion: true})
 		} else {
 			ui.Text(c, inlineCopy(c.Locale(), "TimeData")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-			segmented.Segmented(c.Key("time-data"), &d.TimeSample, inlineTimeChoices(c.Locale(), index), segmented.SegmentedOptions{Label: inlineCopy(c.Locale(), "TimeData"), Size: button.Small, ReduceMotion: true})
+			segmented.Segmented(c.Key("time-data"), &d.TimeSample, inlineTimeChoices(c.Locale(), index), segmented.Options{Label: inlineCopy(c.Locale(), "TimeData"), Size: button.Small, ReduceMotion: true})
 		}
 		if index == 3 {
 			ui.Row(c.Key("controls")).Wrap().Gap(4).Children(func() {
-				button.Button(c.Key("advance"), inlineCopy(c.Locale(), "Advance"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Offset += time.Minute })
+				button.Button(c.Key("advance"), inlineCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Offset += time.Minute })
 				label := "Start"
 				if d.Live {
 					label = "Pause"
 				}
-				button.Button(c.Key("clock"), inlineCopy(c.Locale(), label), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
+				button.Button(c.Key("clock"), inlineCopy(c.Locale(), label), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 					if d.Live {
 						d.Offset += max(0, frame.Sub(d.Started))
 					} else {
@@ -235,7 +235,7 @@ func renderInlineReadoutSettings(c *ui.Context, index int, d *inlineReadoutDemo)
 					}
 					d.Live = !d.Live
 				})
-				button.Button(c.Key("reset"), inlineCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Offset = 0; d.Live = false })
+				button.Button(c.Key("reset"), inlineCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Offset = 0; d.Live = false })
 			})
 		}
 	})

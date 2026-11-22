@@ -234,7 +234,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			} else {
 				add = ui.ButtonBase(c)
 			}
-			add = button.StyleButton(c, add, button.ButtonStyle{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Label(l.Add).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(5).Radius(filterChipRadius)
+			add = button.StyleButton(c, add, button.Style{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Label(l.Add).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(5).Radius(filterChipRadius)
 			if !addDisabled {
 				bg, edge := ui.Transparent, tok.Border.Control
 				if len(conditions) == 0 {
@@ -271,7 +271,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
 			}
 			if len(conditions) > 0 {
-				clearBtn := button.StyleButton(c, ui.Button(c, l.Clear), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(filterChipRadius).FontSize(12.5)
+				clearBtn := button.StyleButton(c, ui.Button(c, l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(filterChipRadius).FontSize(12.5)
 				if clearBtn.Hovered() && !clearBtn.IsDisabled() {
 					clearBtn.TextColor(tok.Text.Primary)
 				} else {
@@ -354,7 +354,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			title = f.Label
 			listState, active = &s.valuesList, &s.valueIndex
 			ui.Row(c).FillWidth().Padding(0, 0, 4, 0).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-				button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(filterRowRadius).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
+				button.StyleButton(c, ui.ButtonBase(c), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(filterRowRadius).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
 					backIcon := icons.ChevronLeft()
 					if c.Direction() == ui.RightToLeft {
 						backIcon = icons.ChevronRight()

@@ -75,11 +75,11 @@ func readSession(data []byte) []sessionEntry {
 type sessionRowState struct {
 	open   bool
 	blocks map[string]*sessionBlock
-	reader *markdown.MarkdownState
+	reader *markdown.State
 }
 
 type sessionBlock struct {
-	codeblock.CodeBlockState
+	codeblock.State
 	inferredLanguage string
 }
 
@@ -116,7 +116,7 @@ func (s *sessionRowState) reasoning(c *ui.Context, source string, streaming bool
 		return
 	}
 	if s.reader == nil {
-		s.reader = &markdown.MarkdownState{}
+		s.reader = &markdown.State{}
 	}
 	ui.Scroll(c.Key("summary")).FillWidth().MinWidth(0).MaxHeight(300).TrackScroll(&s.reader.Scroll).Children(func() {
 		markdown.MarkdownReader(c.Key("text"), s.reader, source, markdown.MarkdownReaderOptions{
@@ -138,10 +138,10 @@ func (s *sessionRowState) feedback(c *ui.Context, key, language, value string) {
 }
 
 func (s *sessionRowState) block(c *ui.Context, key, title, language, value string, wrap bool) {
-	s.renderBlock(c, key, value, wrap, codeblock.CodeBlockOptions{Title: title, Language: language})
+	s.renderBlock(c, key, value, wrap, codeblock.Options{Title: title, Language: language})
 }
 
-func (s *sessionRowState) renderBlock(c *ui.Context, key, value string, wrap bool, options codeblock.CodeBlockOptions) {
+func (s *sessionRowState) renderBlock(c *ui.Context, key, value string, wrap bool, options codeblock.Options) {
 	if s.blocks == nil {
 		s.blocks = make(map[string]*sessionBlock)
 	}
@@ -159,7 +159,7 @@ func (s *sessionRowState) renderBlock(c *ui.Context, key, value string, wrap boo
 		options.Language = state.inferredLanguage
 	}
 	options.Controls, options.Copy, options.Embedded, options.MaxHeight = true, true, true, 300
-	codeblock.CodeBlock(c.Key(key), &state.CodeBlockState, value, options)
+	codeblock.CodeBlock(c.Key(key), &state.State, value, options)
 }
 
 // A combined read has one source language only when every path agrees.
@@ -357,7 +357,7 @@ func (i *sessionItem) detailWithOpener(c *ui.Context, row *sessionRowState, open
 					lang = l.Name
 				}
 			}
-			opts := codeblock.CodeBlockOptions{Title: title, Language: lang}
+			opts := codeblock.Options{Title: title, Language: lang}
 			if multi && openFile != nil {
 				src := change.Content
 				if src == "" {
@@ -439,7 +439,7 @@ func (i *sessionItem) renderMessage(c *ui.Context) ui.Element {
 	message := ui.Column(c.Key(i.ID)).FillWidth().MinWidth(0).Padding(8, 0, 4)
 	return message.Children(func() {
 		for index, part := range i.Content {
-			state := ui.Local(message, index, func() markdown.MarkdownState { return markdown.MarkdownState{} })
+			state := ui.Local(message, index, func() markdown.State { return markdown.State{} })
 			markdown.MarkdownReader(c.Key(index), state, part.Text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
 		}
 	})

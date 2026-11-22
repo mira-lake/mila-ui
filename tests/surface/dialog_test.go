@@ -22,7 +22,7 @@ func TestDialogInputDismissalAndFocus(t *testing.T) {
 		ui.Button(c, "Open").OnClick(func() { open = true })
 		c.Key("dialog")
 		surface.Dialog(c, &open, surface.DialogOptions{Title: "Title", Description: "Description"}, func() {
-			input.Input(c, &value, input.InputOptions{Label: "Value"}).AutoFocus()
+			input.Input(c, &value, input.Options{Label: "Value"}).AutoFocus()
 		}, func() { ui.Button(c, "Cancel").OnClick(func() { open = false }) }, &scroll)
 	}, 390, 420)
 	if err := tt.Click("Open"); err != nil {
@@ -70,7 +70,7 @@ func TestDialogContentSizingAndScrollBounds(t *testing.T) {
 						c.Key(i)
 						ui.Button(c, fmt.Sprintf("Row %02d", i)).FillWidth()
 					}
-				}, func() { button.StyleButton(c, ui.Button(c, "Done"), button.ButtonStyle{Variant: button.Primary}) }, &scroll)
+				}, func() { button.StyleButton(c, ui.Button(c, "Done"), button.Style{Variant: button.Primary}) }, &scroll)
 			}, size[0], size[1])
 			short, _ := tt.AccessByRole(ui.RoleDialog, "Content")
 			if short.Bounds.H >= float32(size[1])-24 {
@@ -156,14 +156,14 @@ func TestDialogShortViewportKeepsActionsReachable(t *testing.T) {
 		}, func() {
 			ui.Text(c, "Project settings")
 		}, func() {
-			button.StyleButton(c, ui.Button(c, "Keep current settings"), button.ButtonStyle{})
+			button.StyleButton(c, ui.Button(c, "Keep current settings"), button.Style{})
 			if tallFooter {
 				for i := range 4 {
 					c.Key(i)
 					ui.Button(c, fmt.Sprintf("Additional action %d", i)).FillWidth()
 				}
 			}
-			button.StyleButton(c, ui.Button(c, "Apply project changes"), button.ButtonStyle{Variant: button.Primary}).
+			button.StyleButton(c, ui.Button(c, "Apply project changes"), button.Style{Variant: button.Primary}).
 				OnClick(func() { submitted = true })
 		}, nil)
 	}, 260, 220)
@@ -279,7 +279,7 @@ func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
 				ui.Text(c, fmt.Sprintf("Line %02d", i))
 			}
 		}, func() {
-			button.StyleButton(c, ui.Button(c, "Close"), button.ButtonStyle{Variant: button.Primary})
+			button.StyleButton(c, ui.Button(c, "Close"), button.Style{Variant: button.Primary})
 		}, nil)
 	}, 420, 260)
 	dlgScroll, ok := ttScroll.AccessByRole(ui.RoleDialog, "Scroll Nil")

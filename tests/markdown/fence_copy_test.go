@@ -25,7 +25,7 @@ func TestMarkdownFenceUsesNativeCopyLabels(t *testing.T) {
 		{"zh-Hant", "Copy code", "Copy", "Copied"}, // language pack not linked
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			var state markdown.MarkdownState
+			var state markdown.State
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Button(c, "Keep focus")
 				markdown.MarkdownReader(c, &state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
@@ -51,7 +51,7 @@ func TestMarkdownFenceUsesNativeCopyLabels(t *testing.T) {
 }
 
 func TestMarkdownFenceKeyboardCopy(t *testing.T) {
-	var state markdown.MarkdownState
+	var state markdown.State
 	tt := ui.NewTester(func(c *ui.Context) {
 		markdown.MarkdownReader(c, &state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
 	}, 540, 320)

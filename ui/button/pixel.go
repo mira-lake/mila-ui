@@ -29,7 +29,7 @@ type PixelButtonOptions struct {
 	// SummaryGlyph gathers three lines in the leading icon slot while busy.
 	SummaryGlyph  bool
 	Motion        PixelMotion
-	Style         ButtonStyle
+	Style         Style
 	Icon, EndIcon *ui.SVG
 }
 
@@ -55,7 +55,7 @@ func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
 			}
 		})
 	} else {
-		RenderContent(c, b, label, ButtonOptions{Style: o.Style, Icon: o.Icon, EndIcon: o.EndIcon})
+		RenderContent(c, b, label, Options{Style: o.Style, Icon: o.Icon, EndIcon: o.EndIcon})
 	}
 	if o.Style.IconOnly {
 		b.Tooltip(label)
@@ -73,7 +73,7 @@ func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
 // control. Running folds the cells while the host retains its own input,
 // content and accessibility. Reduced motion keeps the texture still.
 func SummaryField(c *ui.Context, target ui.Element, running bool) {
-	paintPixelField(c, target, PixelButtonOptions{SummaryGlyph: true, Style: ButtonStyle{Busy: running, Variant: Neutral}}, c.Preferences().ReduceMotion || target.IsDisabled())
+	paintPixelField(c, target, PixelButtonOptions{SummaryGlyph: true, Style: Style{Busy: running, Variant: Neutral}}, c.Preferences().ReduceMotion || target.IsDisabled())
 }
 
 func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bool) {
@@ -89,7 +89,7 @@ func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bo
 
 // pixelFieldInk keeps the rest texture an ink tint, while light neutral faces
 // use the accent for lit cells so activity reads as light rather than specks.
-func pixelFieldInk(t *ui.Theme, style ButtonStyle) (base, lit ui.Color) {
+func pixelFieldInk(t *ui.Theme, style Style) (base, lit ui.Color) {
 	tok := theme.TokensFor(t)
 	switch style.Variant {
 	case Primary:
@@ -104,7 +104,7 @@ func pixelFieldInk(t *ui.Theme, style ButtonStyle) (base, lit ui.Color) {
 	}
 }
 
-func summaryGlyph(c *ui.Context, style ButtonStyle, still bool) {
+func summaryGlyph(c *ui.Context, style Style, still bool) {
 	size := style.Size.IconSize()
 	ink, lit := pixelFieldInk(c.Theme(), style)
 	ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {

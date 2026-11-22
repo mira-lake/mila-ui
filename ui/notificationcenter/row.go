@@ -50,7 +50,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 		c.Key("header")
 		ui.Row(c).FillWidth().MinWidth(0).Children(func() {
 			c.Key("disclosure")
-			b = button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).
+			b = button.StyleFace(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).
 				FillWidth().MinWidth(0).MinHeight(38).Padding(0).Gap(12).AlignItems(ui.Center).
 				Label(item.Title).Background(ui.Transparent).BorderWidth(0).Expanded(r.expanded)
 			if item.Read {
@@ -197,7 +197,7 @@ func renderItemWell(c *ui.Context, tok *theme.Tokens, tone theme.Tone, item Item
 // rowIcon reports whether an action that owned focus is now disabled.
 func rowIcon(c *ui.Context, tok *theme.Tokens, key, label string, glyph *ui.SVG, disabled, reduced bool, fn func()) bool {
 	c.Key(key)
-	b := button.IconButton(c, label, glyph, button.ButtonStyle{
+	b := button.IconButton(c, label, glyph, button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		Disabled:     disabled,

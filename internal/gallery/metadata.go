@@ -96,7 +96,7 @@ func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 	}
 	ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).Children(func() {
 		if index >= 2 {
-			descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: []descriptions.DescriptionItem{
+			descriptions.Descriptions(c, descriptions.Options{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: []descriptions.DescriptionItem{
 				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
 					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, index == 3, c.Locale()))
 				}},
@@ -116,18 +116,18 @@ func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 		if index == 1 {
 			items = []descriptions.DescriptionItem{
 				{ID: "object", Label: t("Object"), Icon: icons.Box(), SingleLine: true, Content: func() {
-					link.Link(c, "Northstar Archive", "https://example.com/collections/northstar", link.LinkOptions{}).SingleLine().FontSize(13)
+					link.Link(c, "Northstar Archive", "https://example.com/collections/northstar", link.Options{}).SingleLine().FontSize(13)
 				}},
 				{ID: "availability", Label: t("Availability"), Icon: icons.Shield(), SingleLine: true, Content: func() {
 					ui.Row(c).Children(func() {
-						tag.Tag(c, t("Ready"), tag.TagOptions{Tone: tag.TagSuccess}).Role(ui.RoleStatus).Label(t("Ready"))
+						tag.Tag(c, t("Ready"), tag.Options{Tone: tag.TagSuccess}).Role(ui.RoleStatus).Label(t("Ready"))
 					})
 				}},
 				{ID: "path", Label: t("Directory"), Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 						descriptions.PathValue(c, metadataPath, descriptions.PathValueOptions{Compact: true}).Grow(1)
 						c.Key("copy-path")
-						copy := button.CopyButton(c, t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Size(24, 24).Shrink(0)
+						copy := button.CopyButton(c, t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Size(24, 24).Shrink(0)
 						if !copy.Hovered() && !copy.Focused() {
 							copy.TextColor(c.Theme().TextMuted)
 						}
@@ -141,7 +141,7 @@ func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 				{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), Value: note},
 			}
 		}
-		descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: items})
+		descriptions.Descriptions(c, descriptions.Options{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: items})
 	})
 }
 
@@ -156,14 +156,14 @@ func (s *State) metadataSections(index int) []documentSection {
 		}
 		s.documentExample(c, documentExampleOptions{ID: metadataIDs[index], Label: metadataText(c.Locale(), "Usage"), Code: metadataCode(index, d, c.Locale()), Preview: func() { renderMetadata(c, index, d) }, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: metadataText(c.Locale(), "Narrow")})
+				checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: metadataText(c.Locale(), "Narrow")})
 				if index < 2 {
-					checkbox.Checkbox(c, &d.LongText, checkbox.CheckboxOptions{Label: metadataText(c.Locale(), "LongText")})
+					checkbox.Checkbox(c, &d.LongText, checkbox.Options{Label: metadataText(c.Locale(), "LongText")})
 				}
 				if index >= 2 {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectDisabled")})
-					checkbox.Checkbox(c, &d.Loading, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectLoading")})
-					checkbox.Checkbox(c, &d.Failed, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectFailed")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
+					checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
+					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
 				}
 			})
 		}, Feedback: feedback})

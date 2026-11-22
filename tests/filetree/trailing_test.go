@@ -8,7 +8,7 @@ import (
 )
 
 func TestTrailingSlotUsesOriginalCompactItemAndIndependentAction(t *testing.T) {
-	s := filetree.FileTreeState{
+	s := filetree.State{
 		Ref: fileTestRef(),
 		Nodes: []*filetree.FileNode{{
 			ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: true,
@@ -18,14 +18,14 @@ func TestTrailingSlotUsesOriginalCompactItemAndIndependentAction(t *testing.T) {
 			}},
 		}},
 	}
-	var action filetree.FileTreeItem
+	var action filetree.Item
 	activations := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+		filetree.FileTree(c, &s, filetree.Options{
 			Label: "Changes", HideHeader: true, FitContent: true, Compact: true,
-			Activate:      func(filetree.FileTreeItem, bool) { activations++ },
+			Activate:      func(filetree.Item, bool) { activations++ },
 			TrailingWidth: 68,
-			Trailing: func(c *ui.Context, item filetree.FileTreeItem) {
+			Trailing: func(c *ui.Context, item filetree.Item) {
 				ui.Button(c, "Stats").Label("Stats "+item.ID).Size(68, 24).OnClick(func() { action = item })
 			},
 		})
@@ -47,7 +47,7 @@ func TestTrailingSlotUsesOriginalCompactItemAndIndependentAction(t *testing.T) {
 		if action.Ref.Path != "/src/review/view.go" || s.Selected != "" || activations != 0 {
 			t.Fatal("file accessory leaked into native selection/activation")
 		}
-		action = filetree.FileTreeItem{}
+		action = filetree.Item{}
 		tt.Key(0, ui.KeySpace)
 		if action.ID != "file" || s.Selected != "" || activations != 0 {
 			t.Fatal("focused accessory lost independent keyboard activation")
@@ -56,12 +56,12 @@ func TestTrailingSlotUsesOriginalCompactItemAndIndependentAction(t *testing.T) {
 }
 
 func TestHierarchyGuideMirrorsWithNativeDirection(t *testing.T) {
-	s := filetree.FileTreeState{Nodes: []*filetree.FileNode{{
+	s := filetree.State{Nodes: []*filetree.FileNode{{
 		ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: true,
 		Children: []*filetree.FileNode{{ID: "leaf", Name: "leaf.go", Path: "/src/leaf.go"}},
 	}}}
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{HideHeader: true, FitContent: true}).BorderWidth(0)
+		filetree.FileTree(c, &s, filetree.Options{HideHeader: true, FitContent: true}).BorderWidth(0)
 	}, 300, 100)
 	leaf, ok := tt.AccessByRole(ui.RoleTreeItem, "leaf.go")
 	if !ok {
@@ -82,19 +82,19 @@ func TestHierarchyGuideMirrorsWithNativeDirection(t *testing.T) {
 }
 
 func TestTrailingEnterDoesNotOpenAnotherSelectedFile(t *testing.T) {
-	s := filetree.FileTreeState{Selected: "a", Nodes: []*filetree.FileNode{
+	s := filetree.State{Selected: "a", Nodes: []*filetree.FileNode{
 		{ID: "a", Name: "a.go", Path: "/a.go"}, {ID: "b", Name: "b.go", Path: "/b.go"},
 	}}
 	var opened []string
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+		filetree.FileTree(c, &s, filetree.Options{
 			HideHeader: true, FitContent: true,
-			Activate: func(item filetree.FileTreeItem, permanent bool) {
+			Activate: func(item filetree.Item, permanent bool) {
 				if permanent {
 					opened = append(opened, item.ID)
 				}
 			},
-			Trailing: func(c *ui.Context, item filetree.FileTreeItem) {
+			Trailing: func(c *ui.Context, item filetree.Item) {
 				ui.Button(c, "Action "+item.ID).OnClick(func() {})
 			},
 		})
@@ -109,14 +109,14 @@ func TestTrailingEnterDoesNotOpenAnotherSelectedFile(t *testing.T) {
 }
 
 func TestTrailingFocusDoesNotRenameAnotherSelectedFile(t *testing.T) {
-	s := filetree.FileTreeState{Selected: "a", Nodes: []*filetree.FileNode{
+	s := filetree.State{Selected: "a", Nodes: []*filetree.FileNode{
 		{ID: "a", Name: "a.go", Path: "/a.go"}, {ID: "b", Name: "b.go", Path: "/b.go"},
 	}}
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+		filetree.FileTree(c, &s, filetree.Options{
 			HideHeader: true, FitContent: true,
 			Action: func(filetree.FileTreeActionRequest) {},
-			Trailing: func(c *ui.Context, item filetree.FileTreeItem) {
+			Trailing: func(c *ui.Context, item filetree.Item) {
 				ui.Button(c, "Action "+item.ID).OnClick(func() {})
 			},
 		})

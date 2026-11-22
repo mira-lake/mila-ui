@@ -68,7 +68,7 @@ func renderCommandPalette(c *ui.Context, d *commandPaletteDemo, compact bool) {
 			ui.Text(c, paletteCopy(language, "Hint")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.55)
 		}
 		ui.Row(c).Children(func() {
-			button.StyleButton(c, ui.Button(c, paletteCopy(language, "Open")), button.ButtonStyle{Variant: button.Neutral}).OnClick(open)
+			button.StyleButton(c, ui.Button(c, paletteCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(open)
 		})
 		if !compact && d.Receipt != "" {
 			ui.Text(c, d.Receipt).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -107,13 +107,13 @@ func (s *State) commandPaletteSections() []documentSection {
 			}
 			s.documentExample(c, documentExampleOptions{ID: "command-palette", Label: paletteCopy(c.Locale(), "Title"), Code: code, Preview: func() { renderCommandPalette(c, d, false) }, Settings: func() {
 				ui.Column(c).Gap(12).Children(func() {
-					checkbox.Checkbox(c, &d.Loading, checkbox.CheckboxOptions{Label: paletteCopy(c.Locale(), "Loading")})
-					checkbox.Checkbox(c, &d.Failed, checkbox.CheckboxOptions{Label: paletteCopy(c.Locale(), "Failed")})
-					checkbox.Checkbox(c, &d.NoSearch, checkbox.CheckboxOptions{Label: paletteCopy(c.Locale(), "NoSearch")})
+					checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: paletteCopy(c.Locale(), "Loading")})
+					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: paletteCopy(c.Locale(), "Failed")})
+					checkbox.Checkbox(c, &d.NoSearch, checkbox.Options{Label: paletteCopy(c.Locale(), "NoSearch")})
 					ui.Row(c).Gap(8).Children(func() {
 						for _, width := range []float32{400, 640} {
 							c.Key(width)
-							button.StyleButton(c, ui.Button(c, fmt.Sprintf("%.0f", width)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Width = width })
+							button.StyleButton(c, ui.Button(c, fmt.Sprintf("%.0f", width)), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Width = width })
 						}
 					})
 				})
@@ -190,7 +190,7 @@ func (m *CommandPaletteExample) View(c *ui.Context) {
 %s    }
     open := func() { m.Palette.Query = ""; m.Palette.Open = true }
     ui.Column(c).Gap(12).Children(func() {
-        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: button.Neutral}).OnClick(open)
+        button.StyleButton(c, ui.Button(c, %q), button.Style{Variant: button.Neutral}).OnClick(open)
         if m.Receipt != "" { ui.Text(c, m.Receipt).Role(ui.RoleStatus) }
     })
     c.OnShortcut(ui.Ctrl, ui.KeyK, open)

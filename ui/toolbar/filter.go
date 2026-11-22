@@ -24,7 +24,7 @@ func (item Item) accessibleLabel() string {
 	return item.Label
 }
 
-func measureTrailingBadge(c *ui.Context, item Item, b badge.BadgeOptions) float32 {
+func measureTrailingBadge(c *ui.Context, item Item, b badge.Options) float32 {
 	if value := item.filterValue(); value != "" {
 		w, _ := c.MeasureText(0, ui.Span{Text: value, Font: c.Theme().Font, Size: filterValueSize, Weight: 400, Features: "tnum"})
 		return float32(math.Ceil(float64(w)))

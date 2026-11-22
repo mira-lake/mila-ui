@@ -64,10 +64,10 @@ func threadInfoArtifactDetails(c *ui.Context, d *threadInfoModel, artifact threa
 	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, threadInfoArtifactGlyph(artifact.Kind)).Size(16, 16).Shrink(0).TextColor(c.Theme().TextMuted)
 		ui.Text(c, t(artifact.Title)).FontSize(14).FontWeight(500).MinWidth(0).Grow(1)
-		button.IconButton(c.Key("close-details"), t("CloseDetails"), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+		button.IconButton(c.Key("close-details"), t("CloseDetails"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).
 			Size(24, 24).OnClick(func() { state.Open = false; state.anchor.Focus(c) })
 	})
-	descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("ArtifactDetails"), Compact: true, LabelWidth: 76, Items: []descriptions.DescriptionItem{
+	descriptions.Descriptions(c, descriptions.Options{Label: t("ArtifactDetails"), Compact: true, LabelWidth: 76, Items: []descriptions.DescriptionItem{
 		{ID: "version", Label: t("ArtifactVersion"), SingleLine: true, Content: func() {
 			picker.Select(c, &state.Version, options, picker.SelectOptions{Label: t("ArtifactVersion"), Variant: picker.SelectMinimal})
 		}},
@@ -77,7 +77,7 @@ func threadInfoArtifactDetails(c *ui.Context, d *threadInfoModel, artifact threa
 				return
 			}
 			source := threadInfoCollaboratorByID(artifact.Source)
-			button.Button(c, t(source.Title), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
+			button.Button(c, t(source.Title), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
 				Padding(0).Height(24).FillWidth().MinWidth(0).Justify(ui.Start).TextColor(c.Theme().Accent).
 				Label(t("LocateArtifactSource")).Tooltip(t(source.Title)).OnClick(func() {
 				state.Open = false
@@ -124,7 +124,7 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 				}
 				tTheme := c.Theme()
 				black := theme.ModeOf(tTheme) == theme.AppearanceBlack
-				anchor := button.Button(c, "v"+state.Version, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
+				anchor := button.Button(c, "v"+state.Version, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
 					Bind(&state.anchor).
 					Label(t("ArtifactDetails")+": "+t(artifact.Title)).Description(t("ArtifactDetails")).
 					Padding(0, 6).Height(20).MinWidth(28).Radius(4).

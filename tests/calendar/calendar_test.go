@@ -124,7 +124,7 @@ func TestCalendarRangeConstraintsAndPresets(t *testing.T) {
 }
 func TestCalendarMultipleAndReadonly(t *testing.T) {
 	today := calDay(2026, 11, 12)
-	var state calendar.CalendarState
+	var state calendar.State
 	value := calendar.CalendarValue{}
 	readonly := false
 	events := 0
@@ -132,7 +132,7 @@ func TestCalendarMultipleAndReadonly(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Padding(16).Children(func() {
 			c.Key("inline")
-			calendar.Calendar(c, &state, calendar.CalendarOptions{Today: today, Value: value, Mode: calendar.CalendarMultiple, ReadOnly: readonly, OnChange: func(v calendar.CalendarValue) { value = v; events++ }})
+			calendar.Calendar(c, &state, calendar.Options{Today: today, Value: value, Mode: calendar.CalendarMultiple, ReadOnly: readonly, OnChange: func(v calendar.CalendarValue) { value = v; events++ }})
 		})
 	}, 390, 600)
 	calClick(t, tt, "November 12, 2026")

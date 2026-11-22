@@ -110,15 +110,15 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 					if note.expanded {
 						label, icon = "annotationCollapseQuote", icons.ChevronUp()
 					}
-					button.IconButton(c.Key("expand"), i18n.Text(c, label, nil), icon, button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).OnClick(func() { note.expanded = !note.expanded })
+					button.IconButton(c.Key("expand"), i18n.Text(c, label, nil), icon, button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).OnClick(func() { note.expanded = !note.expanded })
 					if !o.ReadOnly {
-						button.IconButton(c.Key("remove"), i18n.Text(c, "annotationRemove", nil), icons.X(), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).OnClick(func() { s.Remove(note.ID) })
+						button.IconButton(c.Key("remove"), i18n.Text(c, "annotationRemove", nil), icons.X(), button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).OnClick(func() { s.Remove(note.ID) })
 					}
 				})
 				editing := s.editing == note.ID && !o.ReadOnly
 				// Keep the native editor mounted while reading so focus, selection
 				// and undo belong to this stable note rather than its list index.
-				input := textarea.TextArea(c.Key("comment"), &note.Comment, textarea.TextAreaOptions{Label: note.label, ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5}).Hidden(!editing)
+				input := textarea.TextArea(c.Key("comment"), &note.Comment, textarea.Options{Label: note.label, ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5}).Hidden(!editing)
 				s.bindNote(c, input, &note.editor)
 				composing := inputComposing(input)
 				done := func() {
@@ -129,7 +129,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 				}
 				input.OnShortcut(ui.Ctrl, ui.KeyEnter, done).OnShortcut(ui.Super, ui.KeyEnter, done).OnShortcut(0, ui.KeyEscape, done)
 				if editing {
-					button.Button(c.Key("done"), i18n.Text(c, "annotationDone", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).AlignSelf(ui.End).OnClick(done)
+					button.Button(c.Key("done"), i18n.Text(c, "annotationDone", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).AlignSelf(ui.End).OnClick(done)
 				} else {
 					comment := note.Comment
 					if comment == "" {
@@ -154,14 +154,14 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 		}
 		ui.Column(c.Key("overall-section")).FillWidth().MinWidth(0).MarginY(8).Gap(8).Children(func() {
 			ui.Text(c, i18n.Text(c, "annotationOverall", nil)).FontSize(13).FontWeight(600)
-			textarea.TextArea(c.Key(s), &s.Message, textarea.TextAreaOptions{Label: i18n.Text(c, "annotationOverall", nil), Placeholder: i18n.Text(c, "annotationOverallPlaceholder", nil), ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5})
+			textarea.TextArea(c.Key(s), &s.Message, textarea.Options{Label: i18n.Text(c, "annotationOverall", nil), Placeholder: i18n.Text(c, "annotationOverallPlaceholder", nil), ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5})
 		})
 		eligible := strings.TrimSpace(s.Message) != ""
 		for _, note := range s.notes {
 			eligible = eligible || strings.TrimSpace(note.Comment) != ""
 		}
 		if !o.ReadOnly {
-			button.Button(c.Key("submit"), i18n.Text(c, "annotationSubmit", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small, Disabled: !valid || !eligible || o.OnSubmit == nil, Busy: o.Busy, ReduceMotion: o.ReduceMotion}, Icon: icons.Send()}).AlignSelf(ui.End).OnClick(func() {
+			button.Button(c.Key("submit"), i18n.Text(c, "annotationSubmit", nil), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small, Disabled: !valid || !eligible || o.OnSubmit == nil, Busy: o.Busy, ReduceMotion: o.ReduceMotion}, Icon: icons.Send()}).AlignSelf(ui.End).OnClick(func() {
 				if o.Busy || o.OnSubmit == nil {
 					return
 				}

@@ -19,10 +19,10 @@ var panelExpandSpring = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.04},
 }
 
-// ColorPickerOptions configures one ColorPicker trigger and floating panel.
+// Options configures one ColorPicker trigger and floating panel.
 // Color values, contrast backgrounds, and saved swatches remain owned by the
 // host; ColorPicker never persists preferences or fabricates contrast grades.
-type ColorPickerOptions struct {
+type Options struct {
 	Label            string
 	Background       *ui.Color
 	ShowContrast     bool
@@ -45,7 +45,7 @@ type ColorPickerOptions struct {
 // model so label, value, working hue, and active draft survive appearance,
 // locale, and viewport width changes. OnChange reports interactive changes
 // to the 8-bit sRGB value after writing them to color.
-func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions) ui.Element {
+func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Element {
 	if state == nil || color == nil {
 		panic("mila: colorpicker requires non-nil state and color")
 	}
@@ -278,7 +278,7 @@ func stylePickerPanel(panel ui.Element, tok *theme.Tokens, appearance *theme.App
 	return panel
 }
 
-func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool, tok *theme.Tokens) {
+func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) {
 	radius := c.Theme().Radius
 	editable := !o.Disabled && !o.ReadOnly
 
@@ -420,7 +420,7 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 	})
 }
 
-func contrastSection(c *ui.Context, foreground ui.Color, o ColorPickerOptions, tok *theme.Tokens) {
+func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.Tokens) {
 	if !o.ShowContrast && o.Background == nil {
 		return
 	}

@@ -6,7 +6,7 @@ import (
 )
 
 func TestFileTreeRetainsAndSubscriptions(t *testing.T) {
-	s := filetree.FileTreeState{Ref: fileTestRef()}
+	s := filetree.State{Ref: fileTestRef()}
 	n := &filetree.FileNode{ID: "dir", Path: "/项目", Directory: true, Expanded: true, Children: []*filetree.FileNode{{ID: "a", Name: "same"}}}
 	s.Nodes = []*filetree.FileNode{n}
 	tok := s.Begin(n)
@@ -33,7 +33,7 @@ func TestFileTreeRetainsAndSubscriptions(t *testing.T) {
 	}
 }
 func TestFileTreeExpansionRetained(t *testing.T) {
-	s := filetree.FileTreeState{Ref: fileTestRef()}
+	s := filetree.State{Ref: fileTestRef()}
 	old := &filetree.FileNode{ID: "child", Path: "/same", Directory: true, Expanded: true, Loaded: true, Children: []*filetree.FileNode{{ID: "leaf", Path: "/same/leaf"}}}
 	root := &filetree.FileNode{ID: "root", Directory: true, Children: []*filetree.FileNode{old}}
 	s.Nodes = []*filetree.FileNode{root}

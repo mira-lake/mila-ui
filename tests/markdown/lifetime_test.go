@@ -12,7 +12,7 @@ import (
 )
 
 func TestMarkdownReaderWarmFramesKeepNativeCaches(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var document *parser.Document
 	var nativeID uint64
 	mathCalls, iconCalls := 0, 0
@@ -51,7 +51,7 @@ func TestMarkdownReaderWarmFramesKeepNativeCaches(t *testing.T) {
 }
 
 func TestMarkdownReaderRendererOwnershipAndCurrentSource(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	var destination string
 	state.Native.OnLink = func(dest string) { destination = "initial:" + dest }
 	source := "[Reference](https://example.test/first)\n\n```go\nfirst := 1\n```\n"
@@ -112,7 +112,7 @@ func TestMarkdownReaderRendererOwnershipAndCurrentSource(t *testing.T) {
 }
 
 func TestMarkdownReaderWindowHiddenFlushKeepsStreamingSyntax(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	reveal := &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: time.Second, Fade: time.Second}
 	state.Native.Reveal = reveal
 	source := strings.Repeat("Words arriving in the original reply. ", 20) + "\n\n```go\nvalue := 42\n"
@@ -154,7 +154,7 @@ func TestMarkdownReaderWindowHiddenFlushKeepsStreamingSyntax(t *testing.T) {
 }
 
 func TestMarkdownReaderReducedMotionSkipsFadeAndSettles(t *testing.T) {
-	var state markdownui.MarkdownState
+	var state markdownui.State
 	reveal := &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: time.Second, Fade: time.Hour}
 	state.Native.Reveal = reveal
 	builds, revealed := 0, false

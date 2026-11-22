@@ -78,7 +78,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	}
 	var anchor ui.Element
 	root.Children(func() {
-		triggerOptions := button.ButtonOptions{Icon: icons.ListTree(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}
+		triggerOptions := button.Options{Icon: icons.ListTree(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}
 		triggerSize := float32(28)
 		if coarse {
 			triggerSize = 44
@@ -156,11 +156,11 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		panel.Children(func() {
 			ui.Row(c.Key("header")).FillWidth().Height(42).Shrink(0).Padding(10, 12, 4, 14).Gap(4).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}
+				style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}
 				if o.OnRefresh != nil {
 					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(6).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(o.OnRefresh)
 				}
-				button.ToggleButton(c.Key("pin"), &s.Pinned, text("Pin"), button.ButtonOptions{Icon: icons.Pin(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(6)
+				button.ToggleButton(c.Key("pin"), &s.Pinned, text("Pin"), button.Options{Icon: icons.Pin(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(6)
 				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(26, 26).Radius(6).OnClick(dismiss)
 			})
 			summary := i18n.Text(c, "messageNavIndex", map[string]any{"indexed": indexed, "total": o.TotalTurns, "saved": o.SavedTurns})
@@ -195,13 +195,13 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			})
 			ui.Column(c.Key("footer")).FillWidth().Shrink(0).Padding(8, 10, 10, 10).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 				ui.Box(c).FillWidth().Padding(0, 4).Children(func() {
-					checkbox.Checkbox(c.Key("reverted"), &s.IncludeReverted, checkbox.CheckboxOptions{Label: text("IncludeReverted")}).OnChange(func() {
+					checkbox.Checkbox(c.Key("reverted"), &s.IncludeReverted, checkbox.Options{Label: text("IncludeReverted")}).OnChange(func() {
 						if o.OnIncludeRevertedChange != nil {
 							o.OnIncludeRevertedChange(s.IncludeReverted)
 						}
 					})
 				})
-				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(7).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
+				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(7).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
 				arrowColor := tok.Text.Muted
 				if latest.IsDisabled() {
 					arrowColor = tok.Disabled.Icon

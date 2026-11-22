@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// ButtonOptions selects content for an ordinary action, independently of its face.
+// Options selects content for an ordinary action, independently of its face.
 // Icon and EndIcon are decorative, caller-supplied, read-only SVG resources.
-type ButtonOptions struct {
-	Style         ButtonStyle
+type Options struct {
+	Style         Style
 	Icon, EndIcon *ui.SVG
 	// Progress paints a traveling line on the outline while Busy, without changing content.
 	// Reduced motion uses a static outline. It never starts work.
@@ -21,7 +21,7 @@ type ButtonOptions struct {
 // Button builds a native action with shared appearance and explicit content.
 // Set c.Key before construction. OnClick runs the caller's action; the library
 // never changes Busy or claims completion. See docs/components/button.md for each form.
-func Button(c *ui.Context, label string, o ButtonOptions) ui.Element {
+func Button(c *ui.Context, label string, o Options) ui.Element {
 	b := StyleButton(c, ui.ButtonBase(c), o.Style).Label(label)
 	RenderContent(c, b, label, o)
 	if o.Style.IconOnly {
@@ -32,21 +32,21 @@ func Button(c *ui.Context, label string, o ButtonOptions) ui.Element {
 
 // IconButton builds a square action with a required meaningful label and tooltip.
 // Busy keeps the glyph and paints progress around the outline.
-func IconButton(c *ui.Context, label string, icon *ui.SVG, style ButtonStyle) ui.Element {
+func IconButton(c *ui.Context, label string, icon *ui.SVG, style Style) ui.Element {
 	style.IconOnly = true
-	return Button(c, label, ButtonOptions{Style: style, Icon: icon, Progress: true})
+	return Button(c, label, Options{Style: style, Icon: icon, Progress: true})
 }
 
 // LoadingButton paints progress on the outline without inserting content. It shares
 // Button's native action semantics; the host owns Busy and the actual outcome.
-func LoadingButton(c *ui.Context, label string, o ButtonOptions) ui.Element {
+func LoadingButton(c *ui.Context, label string, o Options) ui.Element {
 	o.Progress = true
 	return Button(c, label, o)
 }
 
 // RenderContent adds label and decorative icons to this build's button, plus
 // outline progress when requested and busy. It sets no action or accessible label.
-func RenderContent(c *ui.Context, b ui.Element, label string, o ButtonOptions) {
+func RenderContent(c *ui.Context, b ui.Element, label string, o Options) {
 	b.Children(func() {
 		if o.Icon != nil || o.Style.IconOnly {
 			buttonIcon(c, o)
@@ -63,7 +63,7 @@ func RenderContent(c *ui.Context, b ui.Element, label string, o ButtonOptions) {
 	}
 }
 
-func buttonIcon(c *ui.Context, o ButtonOptions) {
+func buttonIcon(c *ui.Context, o Options) {
 	size := o.Style.Size.IconSize()
 	c.Key("button-icon")
 	ui.Box(c).Size(size, size).Shrink(0).Center().AccessHidden(true).Children(func() {

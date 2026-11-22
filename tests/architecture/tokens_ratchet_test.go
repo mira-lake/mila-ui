@@ -280,6 +280,23 @@ type goListPkg struct {
 
 func scanUITokenDebt(t *testing.T, root string) (map[string]tokenDebt, map[string]string) {
 	t.Helper()
+	packages, exports := listGoPackages(t, root)
+	counts := make(map[string]tokenDebt)
+	for _, pkg := range packages {
+		rel, ok := strings.CutPrefix(pkg.ImportPath, milaUIPrefix)
+		if !ok || rel == "theme" || rel == "icons/brands" {
+			continue
+		}
+		debt := typeCheckAndCountPackage(t, rel, pkg, exports)
+		if debt.colorLit > 0 || debt.staticAlpha > 0 {
+			counts[rel] = debt
+		}
+	}
+	return counts, exports
+}
+
+func listGoPackages(t *testing.T, root string) ([]goListPkg, map[string]string) {
+	t.Helper()
 	cmd := exec.Command("go", "list", "-deps", "-export", "-json", "./ui/...")
 	cmd.Dir = root
 	out, err := cmd.Output()
@@ -291,7 +308,7 @@ func scanUITokenDebt(t *testing.T, root string) (map[string]tokenDebt, map[strin
 	}
 
 	exports := make(map[string]string)
-	var uiPkgs []goListPkg
+	var packages []goListPkg
 	dec := json.NewDecoder(bytes.NewReader(out))
 	for dec.More() {
 		var p goListPkg
@@ -301,24 +318,9 @@ func scanUITokenDebt(t *testing.T, root string) (map[string]tokenDebt, map[strin
 		if p.Export != "" {
 			exports[p.ImportPath] = p.Export
 		}
-		if strings.HasPrefix(p.ImportPath, milaUIPrefix) {
-			rel := strings.TrimPrefix(p.ImportPath, milaUIPrefix)
-			if rel == "theme" || rel == "icons/brands" {
-				continue
-			}
-			uiPkgs = append(uiPkgs, p)
-		}
+		packages = append(packages, p)
 	}
-
-	counts := make(map[string]tokenDebt, len(uiPkgs))
-	for _, pkg := range uiPkgs {
-		rel := strings.TrimPrefix(pkg.ImportPath, milaUIPrefix)
-		debt := typeCheckAndCountPackage(t, rel, pkg, exports)
-		if debt.colorLit > 0 || debt.staticAlpha > 0 {
-			counts[rel] = debt
-		}
-	}
-	return counts, exports
+	return packages, exports
 }
 
 func newExportImporter(fset *token.FileSet, exports map[string]string) types.Importer {

@@ -10,13 +10,13 @@ import (
 )
 
 func TestCodeBlockEditorQueryBeforeFirstSource(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	// Host code can inspect the retained editor before building its first view.
 	view := s.Editor()
 	_ = view.Selection()
 	buffer := view.Buffer
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c.Key("reader"), &s, "α needle\r\nneedle", codeblock.CodeBlockOptions{
+		codeblock.CodeBlock(c.Key("reader"), &s, "α needle\r\nneedle", codeblock.Options{
 			Title: "source", Controls: true, Height: 160,
 		})
 	}, 400, 250)
@@ -36,12 +36,12 @@ func TestCodeBlockEditorQueryBeforeFirstSource(t *testing.T) {
 }
 
 func TestCodeBlockFindFocusAfterUnmount(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	mounted := true
 	source := strings.Repeat("α needle\r\n", 100)
 	tt := ui.NewTester(func(c *ui.Context) {
 		if mounted {
-			codeblock.CodeBlock(c.Key("reader"), &s, source, codeblock.CodeBlockOptions{
+			codeblock.CodeBlock(c.Key("reader"), &s, source, codeblock.Options{
 				Title: "source", Controls: true, Height: 160,
 			})
 		} else {
@@ -88,10 +88,10 @@ func TestCodeBlockFindFocusAfterUnmount(t *testing.T) {
 }
 
 func TestCodeBlockOwnerReplacementDoesNotCarryNativeFocus(t *testing.T) {
-	var first, second codeblock.CodeBlockState
+	var first, second codeblock.State
 	shown := &first
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c.Key("reader"), shown, "needle\nneedle", codeblock.CodeBlockOptions{
+		codeblock.CodeBlock(c.Key("reader"), shown, "needle\nneedle", codeblock.Options{
 			Title: "source", Controls: true, Copy: true, Height: 140,
 		})
 	}, 400, 250)
@@ -118,9 +118,9 @@ func TestCodeBlockNonfiniteHeightsUseContentDefaults(t *testing.T) {
 	for name, value := range map[string]float32{"NaN": float32(math.NaN()), "infinity": float32(math.Inf(1))} {
 		t.Run(name, func(t *testing.T) {
 			for _, compact := range []bool{false, true} {
-				var state codeblock.CodeBlockState
+				var state codeblock.State
 				tt := ui.NewTester(func(c *ui.Context) {
-					codeblock.CodeBlock(c, &state, "single line", codeblock.CodeBlockOptions{
+					codeblock.CodeBlock(c, &state, "single line", codeblock.Options{
 						Label: "source", Compact: compact, Height: value, MaxHeight: value,
 					})
 				}, 260, 300)
@@ -140,9 +140,9 @@ func TestCodeBlockNonfiniteHeightsUseContentDefaults(t *testing.T) {
 
 func TestCodeBlockNarrowRTLToolbarKeepsCopyAndCollapseReachable(t *testing.T) {
 	const source = "package example\r\n"
-	var state codeblock.CodeBlockState
+	var state codeblock.State
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &state, source, codeblock.CodeBlockOptions{
+		codeblock.CodeBlock(c, &state, source, codeblock.Options{
 			Title: "Long source name", Language: "go", Controls: true, Collapsible: true, Copy: true,
 			Height: 120,
 		})

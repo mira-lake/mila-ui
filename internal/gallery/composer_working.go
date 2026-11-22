@@ -128,7 +128,7 @@ func (d *composerWorkingSettings) render(c *ui.Context, tray *composerTopTray) {
 				Label: workCopy(locale, "AppearanceSettings"),
 			})
 			c.Key("reduce-motion")
-			checkbox.Checkbox(c, &d.data.Reduced, checkbox.CheckboxOptions{Label: workCopy(locale, "ReduceMotion")})
+			checkbox.Checkbox(c, &d.data.Reduced, checkbox.Options{Label: workCopy(locale, "ReduceMotion")})
 		})
 		metrics := d.snapshot(locale).Metrics
 		inlineLabel := composerRailCopy(locale, "InlineReadings")

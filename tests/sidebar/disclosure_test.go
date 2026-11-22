@@ -13,7 +13,7 @@ func TestSidebarBranchDisclosureOptionDoesNotChangeLeafActivation(t *testing.T) 
 	}
 	calls := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+		sidebar.Sidebar(c, nodes, sidebar.Options{
 			SeparateBranchDisclosure: true, SelectedID: "items", OnSelect: func(string) { calls++ },
 		}).Width(260).Height(320)
 	}, 300, 340)
@@ -35,7 +35,7 @@ func TestSidebarBranchDisclosureOptionDoesNotChangeLeafActivation(t *testing.T) 
 
 func TestSidebarDisabledRowActionDoesNotTrapTab(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.SidebarOptions{
+		sidebar.Sidebar(c, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
 			Label: "Navigation", SelectedID: "item",
 			Trailing: func(c *ui.Context, _ string, row ui.Element) {
 				sidebar.StyleRowAction(row, ui.Button(c, "Unavailable action").Disabled(true), false)
@@ -55,7 +55,7 @@ func TestSidebarDisabledRowActionDoesNotTrapTab(t *testing.T) {
 func TestSidebarTabRevealsActionAfterPointerLeavesFocusedRow(t *testing.T) {
 	var actionFocused bool
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.SidebarOptions{
+		sidebar.Sidebar(c, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
 			Label: "Navigation", SelectedID: "item",
 			Trailing: func(c *ui.Context, _ string, row ui.Element) {
 				action := sidebar.StyleRowAction(row, ui.Button(c, "Item action"), false)

@@ -25,11 +25,11 @@ func TestCalendarRangeSelectionColors(t *testing.T) {
 			today := calDay(2026, time.November, 20)
 			start := calDay(2026, time.November, 10)
 			value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: start, End: start.AddDate(0, 0, 2)}}
-			var state calendar.CalendarState
+			var state calendar.State
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(a.Theme)
 				ui.Column(c).Fill().Padding(20).Children(func() {
-					calendar.Calendar(c, &state, calendar.CalendarOptions{
+					calendar.Calendar(c, &state, calendar.Options{
 						Today: today, Value: value, Mode: calendar.CalendarRange,
 						OnChange: func(next calendar.CalendarValue) { value = next },
 					})

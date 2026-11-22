@@ -501,7 +501,7 @@ func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, app *t
 			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icons.Image()).Size(15, 15).Shrink(0).TextColor(pal.Brand)
 				ui.Text(c, item.Title).Grow(1).MinWidth(0).FontSize(13).FontWeight(600).SingleLine().Ellipsis("…")
-				tag.Tag(c, item.Metadata, tag.TagOptions{Tone: tag.TagNeutral})
+				tag.Tag(c, item.Metadata, tag.Options{Tone: tag.TagNeutral})
 			})
 
 			ui.Text(c, imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).
@@ -530,7 +530,7 @@ func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, app *t
 		if index == 0 {
 			actions = func() {
 				c.Key("bookmark-figure")
-				button.StyleButton(c, ui.Button(c, imageViewerCopy(locale, "PinAction")), button.ButtonStyle{
+				button.StyleButton(c, ui.Button(c, imageViewerCopy(locale, "PinAction")), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Small,
 				}).
@@ -555,7 +555,7 @@ func imageViewerSource(index int, language string, key imageViewerCodeKey) strin
 		bitmap = "schematicBitmap"
 		actions = fmt.Sprintf(`    Actions: func() {
         c.Key("pin")
-        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{
+        button.StyleButton(c, ui.Button(c, %q), button.Style{
             Variant: button.Quiet,
             Size:    button.Small,
         }).OnClick(pinFigure)
@@ -627,7 +627,7 @@ func (s *State) imageViewerSections(index int) []documentSection {
 								{ID: "tall", Label: imageViewerCopy(locale, "SpecTall")},
 								{ID: "wide", Label: imageViewerCopy(locale, "SpecWide")},
 								{ID: "compact", Label: imageViewerCopy(locale, "SpecCompact")},
-							}, segmented.SegmentedOptions{
+							}, segmented.Options{
 								Label:        imageViewerCopy(locale, "SpecLabel"),
 								Size:         button.Small,
 								ReduceMotion: d.Reduced,
@@ -636,8 +636,8 @@ func (s *State) imageViewerSections(index int) []documentSection {
 								},
 							})
 						}
-						checkbox.Checkbox(c, &d.ShowCaption, checkbox.CheckboxOptions{Label: imageViewerCopy(locale, "ShowCaption")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: imageViewerCopy(locale, "Reduced")})
+						checkbox.Checkbox(c, &d.ShowCaption, checkbox.Options{Label: imageViewerCopy(locale, "ShowCaption")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: imageViewerCopy(locale, "Reduced")})
 					})
 				},
 				Feedback: func() {

@@ -14,7 +14,7 @@ func TestGaugeHiddenAndClippedStopScheduling(t *testing.T) {
 	for _, mode := range []string{"hidden", "clipped"} {
 		t.Run(mode, func(t *testing.T) {
 			hidden, builds := false, 0
-			o := gauge.GaugeOptions{Value: 67, Label: "Usage"}
+			o := gauge.Options{Value: 67, Label: "Usage"}
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				c.SetTheme(themeui.Theme(false))
@@ -59,12 +59,12 @@ func TestGaugeRemountDoesNotReuseAnotherInstancesMotion(t *testing.T) {
 			ui.Column(c).Size(240, 240).Children(func() {
 				if visible {
 					c.Key("first")
-					gauge.Gauge(c, gauge.GaugeOptions{Label: "First", Value: 67})
+					gauge.Gauge(c, gauge.Options{Label: "First", Value: 67})
 				}
 			})
 			ui.Column(c).Size(240, 240).Children(func() {
 				c.Key("second")
-				gauge.Gauge(c, gauge.GaugeOptions{Label: "Second", Value: 42})
+				gauge.Gauge(c, gauge.Options{Label: "Second", Value: 42})
 			})
 		})
 	}
@@ -101,7 +101,7 @@ func TestGaugeRapidRetargetsPreservePaintContinuity(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(themeui.Theme(false))
 		c.Key("usage")
-		gauge.Gauge(c, gauge.GaugeOptions{
+		gauge.Gauge(c, gauge.Options{
 			Value: value, Label: "Usage", Decimals: 2,
 			Thresholds: []gauge.GaugeThreshold{
 				{From: 0, Label: "Available", Tone: gauge.GaugeSuccess},

@@ -6,7 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// TextAreaOptions describes an ordinary multiline editor. MinLines and MaxLines
+// Options describes an ordinary multiline editor. MinLines and MaxLines
 // bound its height in wrapped visual lines, not the number of newline characters.
 // Nonpositive bounds default to 3 and 8; MaxLines is raised to MinLines if needed.
 // Equal bounds give a fixed-height editor. Longer content scrolls internally;
@@ -17,7 +17,7 @@ import (
 // FillHeight grows the editor to fill remaining height inside a bounded column
 // or box and scroll internally, falling back to MinLines/MaxLines when the
 // parent height is unbounded.
-type TextAreaOptions struct {
+type Options struct {
 	Label, Placeholder          string
 	MinLines, MaxLines          int
 	Disabled, ReadOnly, Invalid bool
@@ -30,7 +30,7 @@ type TextAreaOptions struct {
 // valid only in this build and accepts labels, handles and native input hooks.
 // Use SettingRow for a visible label, help or error, and compose host actions
 // outside the editor. Do not rebuild its identity when its height changes.
-func TextArea(c *ui.Context, value *string, o TextAreaOptions) ui.Element {
+func TextArea(c *ui.Context, value *string, o Options) ui.Element {
 	minLines, maxLines := o.MinLines, o.MaxLines
 	if minLines <= 0 {
 		minLines = 3

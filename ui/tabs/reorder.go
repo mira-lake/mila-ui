@@ -103,7 +103,7 @@ func stepTabDrag(
 	elements []ui.Element,
 	items []TabItem,
 	selectedID string,
-	o TabsOptions,
+	o Options,
 	canReorder, rtl, reduced bool,
 ) (activeIdx, targetIdx int) {
 	d := &local.drag
@@ -200,7 +200,7 @@ func stepTabDrag(
 
 func advanceTabDrag(
 	c *ui.Context, strip *ui.ScrollState, list, viewport ui.Element, elements []ui.Element,
-	items []TabItem, d *tabDragState, from int, dx float32, variant TabsVariant, rtl bool,
+	items []TabItem, d *tabDragState, from int, dx float32, variant Variant, rtl bool,
 ) {
 	d.rawDX += dx
 	if !d.lifted {
@@ -235,7 +235,7 @@ func applyTabPoses(
 	activeIdx, targetIdx int,
 	slots []tabSlot,
 	rtl, reduced bool,
-	o TabsOptions,
+	o Options,
 ) {
 	if activeIdx >= 0 {
 		visX := d.dragVisualX
@@ -333,7 +333,7 @@ func applyTabPoses(
 	d.skipNeighborPose = false
 }
 
-func captureTabSlots(list ui.Element, elements []ui.Element, items []TabItem, variant TabsVariant, rtl bool) []tabSlot {
+func captureTabSlots(list ui.Element, elements []ui.Element, items []TabItem, variant Variant, rtl bool) []tabSlot {
 	lb := list.LayoutBounds()
 	if lb.W <= 0 || len(elements) != len(items) {
 		return nil

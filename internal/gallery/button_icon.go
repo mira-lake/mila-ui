@@ -25,7 +25,7 @@ var iconActions = []iconAction{
 	{"icon-remove", "buttonSections22", "trash", button.Danger, "remove"},
 }
 
-func (action iconAction) button(c *ui.Context, style button.ButtonStyle) ui.Element {
+func (action iconAction) button(c *ui.Context, style button.Style) ui.Element {
 	c.Key(action.id)
 	style.Variant = action.variant
 	return button.IconButton(c, galleryText(c.Locale(), action.labelKey), icons.Must(action.glyph), style)
@@ -52,7 +52,7 @@ func (s *State) iconButtonSection() documentSection {
 func iconButtonCode(d *buttonExample, language string) string {
 	variants := [...]string{button.Quiet: "Quiet", button.Primary: "Primary", button.Neutral: "Neutral", button.Danger: "Danger"}
 	var b strings.Builder
-	fmt.Fprintf(&b, "button.ActionGroup(c).Gap(12).Children(func() {\n    style := button.ButtonStyle{Disabled: %t, ReduceMotion: %t}\n", d.Disabled, d.Reduced)
+	fmt.Fprintf(&b, "button.ActionGroup(c).Gap(12).Children(func() {\n    style := button.Style{Disabled: %t, ReduceMotion: %t}\n", d.Disabled, d.Reduced)
 	for _, action := range iconActions {
 		fmt.Fprintf(&b, `
     c.Key(%q)

@@ -96,15 +96,15 @@ func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 				if d.Expanded {
 					label, icon = "HideEarlier", icons.ChevronDown()
 				}
-				button.Button(c, dividerCopy(locale, label), button.ButtonOptions{
-					Icon: icon, Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+				button.Button(c, dividerCopy(locale, label), button.Options{
+					Icon: icon, Style: button.Style{Size: button.Small, Variant: button.Quiet},
 				}).Expanded(d.Expanded).OnClick(func() { d.Expanded = !d.Expanded })
 			}})
 			activity("latest", "Latest")
 			if !preview {
 				c.Key("unread")
 				divider.Divider(c, divider.Options{Align: dividerAlign(d.Align), Content: func() {
-					tag.Tag(c, dividerCopy(locale, "Unread"), tag.TagOptions{Tone: tag.TagNeutral, Borderless: true})
+					tag.Tag(c, dividerCopy(locale, "Unread"), tag.Options{Tone: tag.TagNeutral, Borderless: true})
 				}})
 				activity("review", "Review")
 			}
@@ -136,9 +136,9 @@ divider.Divider(c, divider.Options{
         if model.Expanded {
             label, icon = %q, icons.ChevronDown()
         }
-        button.Button(c, label, button.ButtonOptions{
+        button.Button(c, label, button.Options{
             Icon: icon,
-            Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+            Style: button.Style{Size: button.Small, Variant: button.Quiet},
         }).Expanded(model.Expanded).OnClick(func() { model.Expanded = !model.Expanded })
     },
 })
@@ -146,7 +146,7 @@ divider.Divider(c, divider.Options{
 divider.Divider(c.Key("unread"), divider.Options{
     Align: divider.%s,
     Content: func() {
-        tag.Tag(c, %q, tag.TagOptions{Tone: tag.TagNeutral, Borderless: true})
+        tag.Tag(c, %q, tag.Options{Tone: tag.TagNeutral, Borderless: true})
     },
 })`, dividerCopy(locale, "Earlier"), align, dividerCopy(locale, "ShowEarlier"), dividerCopy(locale, "HideEarlier"), align, dividerCopy(locale, "Unread"))
 		}
@@ -174,7 +174,7 @@ func (s *State) dividerSections(index int) []documentSection {
 						{ID: "start", Label: dividerCopy(c.Locale(), "Start")},
 						{ID: "center", Label: dividerCopy(c.Locale(), "Center")},
 						{ID: "end", Label: dividerCopy(c.Locale(), "End")},
-					}, segmented.SegmentedOptions{Label: dividerCopy(c.Locale(), "Alignment"), Size: button.Small}).AlignSelf(ui.Start)
+					}, segmented.Options{Label: dividerCopy(c.Locale(), "Alignment"), Size: button.Small}).AlignSelf(ui.Start)
 				},
 			})
 		}},

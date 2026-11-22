@@ -84,9 +84,9 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion, now time.Ti
 		if primary {
 			variant = button.Primary
 		}
-		button.Button(c.Key(key), galleryText(c.Locale(), key), button.ButtonOptions{
+		button.Button(c.Key(key), galleryText(c.Locale(), key), button.Options{
 			Icon:  icon,
-			Style: button.ButtonStyle{Variant: variant, Size: button.Small, Disabled: !enabled},
+			Style: button.Style{Variant: variant, Size: button.Small, Disabled: !enabled},
 		}).OnClick(click)
 	}
 	switch r.phase {
@@ -182,7 +182,7 @@ func (r *questionReplay) choices(c *ui.Context, q *recordedQuestion, answer stri
 			label = galleryText(c.Locale(), "callAnswerLabel")
 			value = &answer
 		}
-		textarea.TextArea(c.Key("draft"), value, textarea.TextAreaOptions{Label: label, Placeholder: label, MinLines: 2, MaxLines: 5, ReadOnly: locked}).
+		textarea.TextArea(c.Key("draft"), value, textarea.Options{Label: label, Placeholder: label, MinLines: 2, MaxLines: 5, ReadOnly: locked}).
 			FillWidth().MinWidth(0).FontSize(theme.FontBody)
 	}
 }

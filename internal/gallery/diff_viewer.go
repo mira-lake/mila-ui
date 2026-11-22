@@ -122,7 +122,7 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 		v.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
 			request := diffReviewRequest{Hunk: a.Hunk, Old: v.Old, New: v.New, OldVersion: v.Old.Version(), NewVersion: v.New.Version(), Due: c.Now().Add(700 * time.Millisecond)}
 			bar.Row().Children(func() {
-				button.Button(c, diffCopy(c.Locale(), "Review"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).Height(20).Padding(0, 6).FontSize(11).KeepFocus().Disabled(d.Pending != nil).OnClick(func() { d.Pending = &request; d.Feedback = "" })
+				button.Button(c, diffCopy(c.Locale(), "Review"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Height(20).Padding(0, 6).FontSize(11).KeepFocus().Disabled(d.Pending != nil).OnClick(func() { d.Pending = &request; d.Feedback = "" })
 			})
 		}
 	case 10:
@@ -191,11 +191,11 @@ func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
 			note := d.Notes[a.Key.(string)]
 			ui.Column(c).Fill().Padding(8).Gap(4).Background(c.Theme().Surface).Children(func() {
 				ui.Text(c, diffCopy(c.Locale(), "Note")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-				textarea.TextArea(c, note, textarea.TextAreaOptions{Label: diffCopy(c.Locale(), "Draft"), MinLines: 2, MaxLines: 2}).FillWidth()
+				textarea.TextArea(c, note, textarea.Options{Label: diffCopy(c.Locale(), "Draft"), MinLines: 2, MaxLines: 2}).FillWidth()
 			})
 		}
 	}
-	o := diffviewer.DiffViewerOptions{Title: "config.go", OldTitle: "base", NewTitle: "working", Height: 340, Controls: true, CopyNew: true, Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.ColorMode)}
+	o := diffviewer.Options{Title: "config.go", OldTitle: "base", NewTitle: "working", Height: 340, Controls: true, CopyNew: true, Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.ColorMode)}
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
 		if i == 12 {
 			// Keep the real diff mounted under its own key when an unavailable
@@ -204,7 +204,7 @@ func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
 				o.OldTitle, o.NewTitle = "a/config.go", "b/config.go"
 				o.Actions = func(c *ui.Context) {
 					services := c.Services()
-					button.Button(c, diffCopy(c.Locale(), "CopyPatch"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).Height(24).OnClick(func() { services.WriteClipboard(diffPatch) })
+					button.Button(c, diffCopy(c.Locale(), "CopyPatch"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Height(24).OnClick(func() { services.WriteClipboard(diffPatch) })
 				}
 				diffviewer.DiffViewer(c, v, o)
 			})
@@ -234,7 +234,7 @@ func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
 		}
 		diffviewer.DiffViewer(c.Key("comparison"), v, o)
 		if i == 10 {
-			codeeditor.CodeEditor(c.Key("shared-editor"), d.Editor, codeeditor.CodeEditorOptions{Title: "config.go", Height: 200, Controls: true, Copy: true, Style: o.Style, ColorMode: o.ColorMode})
+			codeeditor.CodeEditor(c.Key("shared-editor"), d.Editor, codeeditor.Options{Title: "config.go", Height: 200, Controls: true, Copy: true, Style: o.Style, ColorMode: o.ColorMode})
 		}
 	})
 }
@@ -278,8 +278,8 @@ for _, v := range []*editor.DiffState{&first,&second} {
 }
 // In View:
 ui.Column(c).FillWidth().Gap(16).Children(func() {
-    diffviewer.DiffViewer(c.Key("first"), &first, diffviewer.DiffViewerOptions{Title:%s, Height:200, Controls:true, CopyNew:true})
-    diffviewer.DiffViewer(c.Key("second"), &second, diffviewer.DiffViewerOptions{Title:%s, Height:200, Controls:true, CopyNew:true})
+    diffviewer.DiffViewer(c.Key("first"), &first, diffviewer.Options{Title:%s, Height:200, Controls:true, CopyNew:true})
+    diffviewer.DiffViewer(c.Key("second"), &second, diffviewer.Options{Title:%s, Height:200, Controls:true, CopyNew:true})
 })`, strconv.Quote(firstOld), strconv.Quote(firstNew), v.Layout, v.Wrap, v.NoLineNumbers, v.ExpandUnchanged, strconv.Quote(secondOld), strconv.Quote(secondNew), d.Views[1].Layout, d.Views[1].Wrap, d.Views[1].NoLineNumbers, d.Views[1].ExpandUnchanged, strconv.Quote(titles[0]), strconv.Quote(titles[1]))
 		}
 		intro := fmt.Sprintf(`// Outside View: retain buffers and one DiffState per mounted view.
@@ -308,7 +308,7 @@ comparison.OnGutterButton = func(r editor.DiffLineRange) { addNoteToOriginalDocu
 comparison.Annotations = annotations // Stable keys, side/line and measured height.
 comparison.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
     // Draft belongs to the original comment ID; no Context/parts in retained data.
-    textarea.TextArea(c, drafts[a.Key], textarea.TextAreaOptions{Label: "Comment draft", MinLines: 2, MaxLines: 2})
+    textarea.TextArea(c, drafts[a.Key], textarea.Options{Label: "Comment draft", MinLines: 2, MaxLines: 2})
 }
 `
 		case 9:
@@ -317,7 +317,7 @@ comparison.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.Dif
     // Copy values NOW; never retain a or a Context for asynchronous work.
     hunk, oldVersion, newVersion := a.Hunk, comparison.Old.Version(), comparison.New.Version()
     bar.Row().Children(func() {
-        button.Button(c, "Request review", button.ButtonOptions{}).OnClick(func() {
+        button.Button(c, "Request review", button.Options{}).OnClick(func() {
             requestReview(originalDocumentID, hunk, oldVersion, newVersion)
             // Dispatch replies to the original owner; reject stale versions.
         })
@@ -328,7 +328,7 @@ comparison.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.Dif
 			extra = `// Outside View: same document text/undo, independently retained native views.
 editing := editor.State{Buffer: comparison.New}
 // With a separate stable key in View:
-codeeditor.CodeEditor(c.Key("editor"), &editing, codeeditor.CodeEditorOptions{Title: "config.go", Controls: true})
+codeeditor.CodeEditor(c.Key("editor"), &editing, codeeditor.Options{Title: "config.go", Controls: true})
 // For versioned saves use FileDocument.Editor.Buffer; see docs/files.md.
 `
 		case 12:
@@ -357,7 +357,7 @@ comparison.New.SetLanguage(editor.LanguageNamed("go"))
 `
 		}
 		return intro + extra + fmt.Sprintf(`// In View:
-diffviewer.DiffViewer(c.Key("comparison"), &comparison, diffviewer.DiffViewerOptions{
+diffviewer.DiffViewer(c.Key("comparison"), &comparison, diffviewer.Options{
     Title: "config.go", OldTitle: "base", NewTitle: "working",
     Controls: true, CopyNew: true, Height: 340,
     Style: %s, ColorMode: %s,
@@ -387,7 +387,7 @@ func (s *State) diffViewerSections(i int) []documentSection {
 					modes := []picker.SelectOption{{ID: "text", Label: diffCopy(c.Locale(), "TextPatch")}, {ID: "binary", Label: diffCopy(c.Locale(), "BinaryPatch")}, {ID: "invalid", Label: diffCopy(c.Locale(), "InvalidPatch")}}
 					picker.Select(c, &d.PatchMode, modes, picker.SelectOptions{Label: diffCopy(c.Locale(), "PatchInput")}).Width(220)
 				case 15:
-					button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Views[0].GoToHunk(len(d.Views[0].Hunks()) - 1) })
+					button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).AlignSelf(ui.Start).OnClick(func() { d.Views[0].GoToHunk(len(d.Views[0].Hunks()) - 1) })
 				}
 			}
 		}

@@ -77,7 +77,7 @@ func renderResizable(c *ui.Context, index int, d *resizableDemo, width float32) 
 			ui.SplitVertical(c, &d.Second, b, third).SplitReset(130).Fill()
 		}).SplitReset(180).Fill()
 	case 5:
-		split.SplitLayout(c, split.SplitOptions{Width: width, SideWidth: &d.First, Reset: 180, Mode: d.Mode}, a, b).FillHeight()
+		split.SplitLayout(c, split.Options{Width: width, SideWidth: &d.First, Reset: 180, Mode: d.Mode}, a, b).FillHeight()
 	}
 }
 
@@ -106,7 +106,7 @@ func buildResizableCode(index int, d *resizableDemo) string {
 		mode := []string{"split.SplitBoth", "split.SplitMain", "split.SplitSide"}[d.Mode]
 		return prefix + fmt.Sprintf(`// Initialize SideWidth to 180. Use the actual local content width.
 c.Key("retained-panes")
-split.SplitLayout(c, split.SplitOptions{
+split.SplitLayout(c, split.Options{
     Width: availableWidth, SideWidth: &model.SideWidth,
     Reset: 180, Mode: %s,
 }, paneA, paneB).FillHeight()`, mode)
@@ -140,10 +140,10 @@ func (s *State) resizableSections(index int) []documentSection {
 						for mode, key := range []string{"Both", "OnlyA", "OnlyB"} {
 							mode := split.SplitMode(mode)
 							c.Key(key)
-							button.Button(c, layoutCopy(c.Locale(), key), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Mode = mode })
+							button.Button(c, layoutCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Mode = mode })
 						}
 					}
-					button.Button(c, layoutCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
+					button.Button(c, layoutCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 						*d = newResizableDemo(index)
 					})
 				})

@@ -19,7 +19,7 @@ func TestExpandableCardIndependentActionsKeysAndRetainedEditor(t *testing.T) {
 				ui.Column(c).Width(360).Gap(12).Children(func() {
 					c.Key("first")
 					card.ExpandableCard(c, &open, card.ExpandableCardOptions{Flat: flat, Title: "First", Actions: func() {
-						button.Button(c, "Refresh", button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { actions++ })
+						button.Button(c, "Refresh", button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { actions++ })
 					}}, func() { ui.TextInput(c, &draft).Label("Draft") })
 					c.Key("second")
 					card.ExpandableCard(c, &other, card.ExpandableCardOptions{Flat: flat, Title: "Second"}, func() { ui.Text(c, "Other details") })

@@ -37,8 +37,8 @@ func (s *State) spinnerSections() []documentSection {
 			})
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.hideTrack, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "spinnerHideTrack")})
-				checkbox.Checkbox(c, &d.reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "spinnerReduced")})
+				checkbox.Checkbox(c, &d.hideTrack, checkbox.Options{Label: galleryText(c.Locale(), "spinnerHideTrack")})
+				checkbox.Checkbox(c, &d.reduced, checkbox.Options{Label: galleryText(c.Locale(), "spinnerReduced")})
 			})
 		}})
 	}}}

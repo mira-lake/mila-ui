@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// CalendarOptions configures an inline shared calendar. Value and OnChange are
+// Options configures an inline shared calendar. Value and OnChange are
 // caller-owned. Today is an optional deterministic local-day seed, otherwise
 // the window clock is used. WeekStartsOn nil follows Context.Region.
-type CalendarOptions struct {
+type Options struct {
 	Label              string
 	Value              CalendarValue
 	Mode               CalendarMode
@@ -47,7 +47,7 @@ func calendarFirst(c *ui.Context, first *time.Weekday) time.Weekday {
 // ButtonBase owns activation, focus, disabled state and accessibility. The
 // shared date navigation adds arrows, week Home/End, PageUp/Down and Shift+Page
 // for years without changing the selection. Enter/Space selects. No host I/O.
-func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
+func Calendar(c *ui.Context, s *State, o Options) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	today := calendarToday(c, o.Today)
 	s.sync(o.Value, today, o.Mode)
@@ -219,7 +219,7 @@ func calendarSelectionFace(tok theme.Tokens, cell ui.Element, readOnly bool) ui.
 	}
 }
 
-func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month time.Time, index, months int, pick func(time.Time)) {
+func calendarHeader(c *ui.Context, s *State, o Options, month time.Time, index, months int, pick func(time.Time)) {
 	ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 		arrow := func(back bool) {
 			key, label, icon := "next", calendarText(c, "Next"), icons.ChevronRight()
@@ -228,7 +228,7 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 				key, label, icon, delta = "previous", calendarText(c, "Previous"), icons.ChevronLeft(), -1
 			}
 			c.Key(key)
-			button.Button(c, label, button.ButtonOptions{Icon: icon, Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Disabled(o.Disabled).OnClick(func() {
+			button.Button(c, label, button.Options{Icon: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Disabled(o.Disabled).OnClick(func() {
 				n := delta
 				if o.Mode == CalendarYear {
 					n *= 144
@@ -251,7 +251,7 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 		if o.Mode >= CalendarMonth {
 			ui.Text(c, title).Grow(1).FontSize(theme.FontBody).FontWeight(600)
 		} else {
-			heading := button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0)
+			heading := button.Button(c, title, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0)
 			calendarHeaderText(c, heading).OnClick(func() {
 				s.zoom = !s.zoom
 				if s.zoom {
@@ -291,7 +291,7 @@ func calendarHeaderText(c *ui.Context, b ui.Element) ui.Element {
 	return b
 }
 
-func calendarCurrentAction(c *ui.Context, s *CalendarState, o CalendarOptions, months int, pick func(time.Time)) {
+func calendarCurrentAction(c *ui.Context, s *State, o Options, months int, pick func(time.Time)) {
 	today := calendarToday(c, o.Today)
 	first := calendarFirst(c, o.WeekStartsOn)
 	key := "Today"
@@ -317,7 +317,7 @@ func calendarCurrentAction(c *ui.Context, s *CalendarState, o CalendarOptions, m
 		disabled = disabled || o.ReadOnly || !o.Constraints.AllowsRange(dateUnit(today, o.Mode, first))
 	}
 	c.Key("today")
-	action := button.Button(c, calendarText(c, key), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).FontSize(theme.FontCaption).Padding(0, theme.SpaceMicro).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+	action := button.Button(c, calendarText(c, key), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).FontSize(theme.FontCaption).Padding(0, theme.SpaceMicro).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 	calendarHeaderText(c, action).OnClick(func() {
 		if !navigate {
 			pick(today)
@@ -330,7 +330,7 @@ func calendarCurrentAction(c *ui.Context, s *CalendarState, o CalendarOptions, m
 	})
 }
 
-func calendarAllows(o CalendarOptions, first time.Weekday, day time.Time) bool {
+func calendarAllows(o Options, first time.Weekday, day time.Time) bool {
 	if !o.Constraints.allows(day) {
 		return false
 	}
@@ -343,7 +343,7 @@ func calendarAllows(o CalendarOptions, first time.Weekday, day time.Time) bool {
 	return true
 }
 
-func calendarKeys(b ui.Element, s *CalendarState, day time.Time, o CalendarOptions, first time.Weekday) {
+func calendarKeys(b ui.Element, s *State, day time.Time, o Options, first time.Weekday) {
 	move := func(d time.Time) {
 		// Disabled buttons cannot receive focus. Find a valid nearby day in the
 		// direction of travel, bounded to a year; an empty window leaves focus put.
@@ -374,7 +374,7 @@ func calendarKeys(b ui.Element, s *CalendarState, day time.Time, o CalendarOptio
 	b.OnShortcut(ui.Shift, ui.KeyPageUp, func() { move(ShiftMonth(day, -12)) })
 	b.OnShortcut(ui.Shift, ui.KeyPageDown, func() { move(ShiftMonth(day, 12)) })
 }
-func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month time.Time, pick func(time.Time)) {
+func calendarUnits(c *ui.Context, s *State, o Options, month time.Time, pick func(time.Time)) {
 	if s.focus {
 		s.unitFocus = true
 		s.focus = false
@@ -430,7 +430,7 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 				r := dateUnit(d, unit, first)
 				selected := !o.Value.Start.IsZero() && dateNumber(o.Value.Start) >= dateNumber(r.Start) && dateNumber(o.Value.Start) <= dateNumber(r.End)
 				c.Key(col)
-				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Disabled: o.Disabled || !enabled[n]}}).
+				b := button.Button(c, label, button.Options{Style: button.Style{Variant: button.Quiet, Disabled: o.Disabled || !enabled[n]}}).
 					Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).MinWidth(0).Shrink(1).Height(48).
 					AccessSelected(selected).Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(o.ReadOnly && !s.zoom)
 				if selected && !b.IsDisabled() {

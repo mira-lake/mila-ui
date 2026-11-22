@@ -14,7 +14,7 @@ import (
 )
 
 type sessionMenuSpec struct {
-	entry        menu.MenuEntry
+	entry        menu.Entry
 	section      int
 	confirm      string
 	holdDuration time.Duration
@@ -23,7 +23,7 @@ type sessionMenuSpec struct {
 func sessionMenuSpecs(d *menuDemo, language string) []sessionMenuSpec {
 	specs := []sessionMenuSpec{}
 	add := func(id, key, prefix string, icon *ui.SVG, section int) {
-		specs = append(specs, sessionMenuSpec{entry: menu.MenuEntry{ID: id, Label: menuCopy(language, key), Prefix: prefix, Icon: icon}, section: section})
+		specs = append(specs, sessionMenuSpec{entry: menu.Entry{ID: id, Label: menuCopy(language, key), Prefix: prefix, Icon: icon}, section: section})
 	}
 	add("label", "SessionLabel", "", icons.Smile(), 0)
 	add("pin", "Pin", "", icons.Pin(), 0)

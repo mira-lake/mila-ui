@@ -13,7 +13,7 @@ const menuItemGap float32 = 10
 
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
-func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32) {
+func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32) {
 	tok := theme.TokensFor(c.Theme())
 	selected := e.Checked == nil && e.Selected != nil && *e.Selected && !item.IsDisabled()
 	cutout := styleMenuItem(c, item, tok, selected)
@@ -196,7 +196,7 @@ func menuCommandWidth(c *ui.Context, command string) float32 {
 	return w
 }
 
-func menuBadgeWidth(c *ui.Context, o *badge.BadgeOptions) float32 {
+func menuBadgeWidth(c *ui.Context, o *badge.Options) float32 {
 	if o == nil || !badge.BadgeVisible(*o) {
 		return 0
 	}
@@ -208,7 +208,7 @@ func menuBadgeWidth(c *ui.Context, o *badge.BadgeOptions) float32 {
 	return max(float32(15), w+8)
 }
 
-func menuCommandRowWidth(c *ui.Context, e MenuEntry, prefixWidth float32, leadingSlot bool) float32 {
+func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlot bool) float32 {
 	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: 600})
 	// Row padding, optional leading slot, panel padding/border and scrollbar allowance.
 	w := float32(20) + label + 22

@@ -197,7 +197,7 @@ func TestCopiedTaskChecklists(t *testing.T) {
 		}
 	})
 	t.Run("live", func(t *testing.T) {
-		var model stepper.StepperState
+		var model stepper.State
 		var planInitialized bool
 		taskGroupWindowKey := "live-plan"
 		var inspected string

@@ -437,21 +437,21 @@ func (s *State) shortcutSections(index int) []documentSection {
 				Settings: func() {
 					t := func(key string) string { return shortcutCopy(c.Locale(), key) }
 					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Mac, checkbox.CheckboxOptions{Label: t("MacSymbols")})
-						checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: t("NarrowWidth")})
+						checkbox.Checkbox(c, &d.Mac, checkbox.Options{Label: t("MacSymbols")})
+						checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: t("NarrowWidth")})
 						switch index {
 						case 0:
-							checkbox.Checkbox(c, &d.SmallCaps, checkbox.CheckboxOptions{Label: t("SmallCaps")})
-							checkbox.Checkbox(c, &d.LivePressed, checkbox.CheckboxOptions{Label: t("LivePressed")})
-							checkbox.Checkbox(c, &d.Muted, checkbox.CheckboxOptions{Label: t("MutedCaps")})
+							checkbox.Checkbox(c, &d.SmallCaps, checkbox.Options{Label: t("SmallCaps")})
+							checkbox.Checkbox(c, &d.LivePressed, checkbox.Options{Label: t("LivePressed")})
+							checkbox.Checkbox(c, &d.Muted, checkbox.Options{Label: t("MutedCaps")})
 						case 1:
-							checkbox.Checkbox(c, &d.AllowSingleKey, checkbox.CheckboxOptions{Label: t("AllowSingleKey")})
-							checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: t("Disabled")})
+							checkbox.Checkbox(c, &d.AllowSingleKey, checkbox.Options{Label: t("AllowSingleKey")})
+							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: t("Disabled")})
 						case 2, 3:
-							checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.CheckboxOptions{Label: t("ReplaceConflict")})
-							checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: t("Disabled")})
+							checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.Options{Label: t("ReplaceConflict")})
+							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: t("Disabled")})
 							c.Key("reset-all-rows")
-							button.Button(c, t("ResetAllRows"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+							button.Button(c, t("ResetAllRows"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 								for i := range d.Rows {
 									d.Rows[i].Chord = d.Rows[i].Default
 									d.Rows[i].State.Cancel()

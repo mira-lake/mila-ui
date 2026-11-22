@@ -175,7 +175,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 				}
 				if !alert {
 					c.Key("dialog-close")
-					button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
+					button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
 						Size(closeWidth, closeSize).AlignSelf(ui.Start).Radius(8).
 						Label(i18n.Text(c, "dialogClose", nil)).Children(func() { ui.Icon(c, panelClose).Size(15, 15) }).
 						OnClick(func() { *open = false })

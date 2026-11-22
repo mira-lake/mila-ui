@@ -79,8 +79,8 @@ func renderTextDiff(c *ui.Context, d *textDiffDemo, preview bool) {
 			ui.Row(c).Wrap().Gap(8).Children(func() {
 				options := []picker.SelectOption{{ID: "combined", Label: galleryText(c.Locale(), "textDiffCombined")}, {ID: "original", Label: galleryText(c.Locale(), "textDiffOriginal")}, {ID: "replacement", Label: galleryText(c.Locale(), "textDiffReplacement")}}
 				picker.Select(c.Key("display"), &d.Display, options, picker.SelectOptions{Label: galleryText(c.Locale(), "textDiffDisplay")}).Width(180)
-				button.CopyButton(c.Key("copy-original"), galleryText(c.Locale(), "textDiffCopyOriginal"), d.Comparison.Original(), button.CopyButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}})
-				button.CopyButton(c.Key("copy-replacement"), galleryText(c.Locale(), "textDiffCopyReplacement"), d.Comparison.Replacement(), button.CopyButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}})
+				button.CopyButton(c.Key("copy-original"), galleryText(c.Locale(), "textDiffCopyOriginal"), d.Comparison.Original(), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
+				button.CopyButton(c.Key("copy-replacement"), galleryText(c.Locale(), "textDiffCopyReplacement"), d.Comparison.Replacement(), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
 			})
 		}
 		mode := textdiff.Combined
@@ -156,9 +156,9 @@ func (s *State) textDiffSections(i int) []documentSection {
 		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "textDiffUsage"), Code: code, Preview: func() { ui.Column(c).FillWidth().MaxWidth(previewMax).Children(func() { renderTextDiff(c, d, false) }) }, Settings: func() {
 			ui.Column(c).FillWidth().MaxWidth(760).Gap(12).Children(func() {
-				textarea.TextArea(c.Key("before"), &d.Before, textarea.TextAreaOptions{Label: galleryText(c.Locale(), "textDiffOriginal"), MinLines: 2, MaxLines: 4})
-				textarea.TextArea(c.Key("after"), &d.After, textarea.TextAreaOptions{Label: galleryText(c.Locale(), "textDiffReplacement"), MinLines: 2, MaxLines: 4})
-				button.Button(c.Key("compare"), galleryText(c.Locale(), "textDiffCompare"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(d.compare)
+				textarea.TextArea(c.Key("before"), &d.Before, textarea.Options{Label: galleryText(c.Locale(), "textDiffOriginal"), MinLines: 2, MaxLines: 4})
+				textarea.TextArea(c.Key("after"), &d.After, textarea.Options{Label: galleryText(c.Locale(), "textDiffReplacement"), MinLines: 2, MaxLines: 4})
+				button.Button(c.Key("compare"), galleryText(c.Locale(), "textDiffCompare"), button.Options{}).AlignSelf(ui.Start).OnClick(d.compare)
 			})
 		}, Feedback: func() {
 			ui.Text(c, galleryText(c.Locale(), "textDiffContract")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)

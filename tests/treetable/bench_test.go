@@ -27,7 +27,7 @@ func BenchmarkTreeTableRebuild(b *testing.B) {
 			columns := []ui.TableColumn{{ID: "name", Title: "Name"}, {ID: "value", Title: "Value", Width: 100}}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme)
-				treetable.TreeTable(c, model, columns, nil, treetable.TreeTableOptions{Label: "Resources", ReduceMotion: true}).Fill()
+				treetable.TreeTable(c, model, columns, nil, treetable.Options{Label: "Resources", ReduceMotion: true}).Fill()
 			}, 800, 480)
 			b.ReportAllocs()
 			b.ResetTimer()

@@ -103,7 +103,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 	var trigger ui.Element
 	if showTrigger {
 		m = ui.MenuBase(c, &s.Open)
-		trigger = button.StyleButton(c, m.Trigger, button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).Label(o.TriggerLabel)
+		trigger = button.StyleButton(c, m.Trigger, button.Style{Size: button.Small, Variant: button.Quiet}).Label(o.TriggerLabel)
 		mount.Bind(c, trigger, menuMountKey{}, s, (*ActionMenuState).close)
 		if windowHidden || menuAnchorUnavailable(trigger) {
 			s.Open = false
@@ -192,7 +192,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							item.KeepOpen()
 						}
 						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.Dispatched == a.ID)
-						menuEntryContent(c, item, MenuEntry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth)
+						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
 								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children)
@@ -241,7 +241,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			if s.Armed != "" {
 				c.Key(actionMenuKey{cancel: true})
 				item := m.Item().KeepOpen()
-				menuEntryContent(c, item, MenuEntry{Label: o.CancelLabel}, nil, false, true, 0)
+				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, true, 0)
 				item.OnClick(func() { s.Armed = "" })
 			}
 			if o.Outcome != "" {
@@ -317,7 +317,7 @@ func NavigationSearch(c *ui.Context, s *NavigationSearchState, openLabel, closeL
 			label = closeLabel
 		}
 		c.Key("search-toggle")
-		button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() {
+		button.StyleButton(c, ui.Button(c, label), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() {
 			s.Open = !s.Open
 			if s.Open {
 				s.input.Focus(c)
@@ -330,7 +330,7 @@ func NavigationSearch(c *ui.Context, s *NavigationSearchState, openLabel, closeL
 		if s.Query != "" {
 			ui.Text(c, s.Query).FontSize(theme.FontCaption)
 			c.Key("search-clear")
-			button.StyleButton(c, ui.Button(c, clearLabel), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { s.Query = "" })
+			button.StyleButton(c, ui.Button(c, clearLabel), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { s.Query = "" })
 		}
 	})
 }
@@ -345,7 +345,7 @@ func objectMenuCommandLayout(c *ui.Context, actions []ActionItem) (prefixWidth, 
 		return
 	}
 	for _, action := range actions {
-		e := MenuEntry{Label: action.Label, Prefix: action.Command, Shortcut: action.Shortcut, TrailingIcon: action.TrailingIcon}
+		e := Entry{Label: action.Label, Prefix: action.Command, Shortcut: action.Shortcut, TrailingIcon: action.TrailingIcon}
 		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, true))
 		if action.ConfirmLabel != "" {
 			e.Label = action.ConfirmLabel

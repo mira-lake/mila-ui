@@ -309,13 +309,13 @@ func (s *State) contextPercentSections() []documentSection {
 					name string
 					used float64
 				}{{"Normal", 67}, {"Elevated", 82}, {"High", 95}, {"Zero", 0}, {"Overflow", 110}} {
-					button.Button(c, percentCopy(c.Locale(), item.name), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+					button.Button(c, percentCopy(c.Locale(), item.name), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 						d.Compaction, d.compactDue = meter.ContextCompaction{}, time.Time{}
 						d.summaryTokens = 0
 						d.Used, d.Unknown, d.lastFeedback = item.used, false, ""
 					})
 				}
-				button.Button(c, windowCopy(c.Locale(), "Cancel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).
+				button.Button(c, windowCopy(c.Locale(), "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
 					Disabled(d.Compaction.Phase != meter.ContextCompactionRunning).
 					OnClick(func() {
 						d.Compaction.Phase = meter.ContextCompactionCancelled
@@ -323,9 +323,9 @@ func (s *State) contextPercentSections() []documentSection {
 						d.lastFeedback = ""
 					})
 			})
-			checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: percentCopy(c.Locale(), "Unknown")})
-			checkbox.Checkbox(c, &d.Categories, checkbox.CheckboxOptions{Label: percentCopy(c.Locale(), "Categories")})
-			checkbox.Checkbox(c, &d.Fail, checkbox.CheckboxOptions{Label: windowCopy(c.Locale(), "FailNext")})
+			checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: percentCopy(c.Locale(), "Unknown")})
+			checkbox.Checkbox(c, &d.Categories, checkbox.Options{Label: percentCopy(c.Locale(), "Categories")})
+			checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
 			ui.Text(c, percentCopy(c.Locale(), "Bands")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		}, Feedback: feedback})
 	}}, {ID: "contract", Title: percentCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {

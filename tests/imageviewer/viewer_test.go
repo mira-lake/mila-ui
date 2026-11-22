@@ -179,7 +179,7 @@ func TestModalDismissalAndFocusReturn(t *testing.T) {
 			ReduceMotion: true,
 			Actions: func() {
 				c.Key("download")
-				button.StyleButton(c, ui.Button(c, "Save"), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+				button.StyleButton(c, ui.Button(c, "Save"), button.Style{Variant: button.Quiet, Size: button.Small}).
 					OnClick(func() { downloads++ })
 			},
 		})
@@ -788,12 +788,12 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 					ReduceMotion: true,
 					Actions: func() {
 						c.Key("copy")
-						button.StyleButton(c, ui.Button(c, "Copy"), button.ButtonStyle{
+						button.StyleButton(c, ui.Button(c, "Copy"), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
 						}).OnClick(func() { copied++ })
 						c.Key("remove")
-						button.StyleButton(c, ui.Button(c, "Remove"), button.ButtonStyle{
+						button.StyleButton(c, ui.Button(c, "Remove"), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
 						}).OnClick(func() { removed++ })
@@ -879,12 +879,12 @@ func TestNarrowViewportWideCallerActionsDoNotOverlapClose(t *testing.T) {
 					ReduceMotion: true,
 					Actions: func() {
 						c.Key("act-a")
-						button.StyleButton(c, ui.Button(c, "Download Full"), button.ButtonStyle{
+						button.StyleButton(c, ui.Button(c, "Download Full"), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
 						}).Width(144).Shrink(0).OnClick(func() { actionA++ })
 						c.Key("act-b")
-						button.StyleButton(c, ui.Button(c, "Copy Markdown"), button.ButtonStyle{
+						button.StyleButton(c, ui.Button(c, "Copy Markdown"), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
 						}).Width(144).Shrink(0).OnClick(func() { actionB++ })

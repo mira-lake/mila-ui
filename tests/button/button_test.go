@@ -21,7 +21,7 @@ func TestNativeActionsAndIdentity(t *testing.T) {
 			}
 			for _, key := range keys {
 				c.Key(key)
-				button.StyleButton(c, ui.Button(c, key), button.ButtonStyle{Busy: busy && key == "first", Disabled: disabled && key == "first"}).OnClick(func() {
+				button.StyleButton(c, ui.Button(c, key), button.Style{Busy: busy && key == "first", Disabled: disabled && key == "first"}).OnClick(func() {
 					if key == "first" {
 						count++
 					} else {
@@ -96,7 +96,7 @@ func TestStyleButtonPreservesNativeDisabled(t *testing.T) {
 				c.SetTheme(theme.Theme(false))
 				ui.Column(c).Padding(12).Background(c.Theme().Background).Children(func() {
 					b := ui.Button(c, "Action").Disabled(disabled)
-					button.StyleButton(c, b, button.ButtonStyle{Variant: button.Primary, Busy: busy}).OnClick(func() { calls++ })
+					button.StyleButton(c, b, button.Style{Variant: button.Primary, Busy: busy}).OnClick(func() { calls++ })
 					ui.Button(c, "Next")
 				})
 			}, 300, 120)

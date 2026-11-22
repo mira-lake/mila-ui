@@ -39,7 +39,7 @@ func TestToolbarHostReplacementCancelsPopupAndPress(t *testing.T) {
 		h := current
 		toolbar.Toolbar(c, &h.bar, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
 			{ID: "run", Label: "Run"},
-			{ID: "target", Label: "Target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.MenuEntry{
+			{ID: "target", Label: "Target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{
 				{ID: "stage", Label: "Staging"},
 			}}}},
 		}}}, toolbar.Options{Width: 300, OnAction: func(id string) { h.calls = append(h.calls, id) }})
@@ -167,7 +167,7 @@ func TestToolbarOpenInlineMenuFoldsAndReturnsFocus(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		toolbar.Toolbar(c, nil, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
 			{ID: "first", Label: "First", Icon: icons.Play()},
-			{ID: "target", Label: "Target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.MenuEntry{
+			{ID: "target", Label: "Target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{
 				{ID: "stage", Label: "Staging"},
 			}}}},
 			{ID: "last", Label: "Long secondary command"},
@@ -202,7 +202,7 @@ func TestToolbarSubmenuRadioAndViewportContract(t *testing.T) {
 		selected := true
 		tt := ui.NewTester(func(c *ui.Context) {
 			toolbar.Toolbar(c, nil, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
-				{ID: "target", Label: "Execution target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.MenuEntry{
+				{ID: "target", Label: "Execution target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{
 					{ID: "prod", Label: "Production", Selected: &selected},
 				}}}},
 			}}}, toolbar.Options{Width: 40, MenuWidth: width, OnAction: func(id string) { calls = append(calls, id) }})

@@ -60,7 +60,7 @@ func (s *State) appearanceSegments(c *ui.Context, width float32) {
 		choices[2].Icon = icons.Eclipse()
 	}
 	c.Key("showcase-theme")
-	segmented.Segmented(c, &s.appearanceSelection, choices, segmented.SegmentedOptions{
+	segmented.Segmented(c, &s.appearanceSelection, choices, segmented.Options{
 		Label: galleryText(locale, "shellAppearance"), Size: button.Small, IconOnly: compact,
 		OnChange: func(id string) { s.selectAppearance(theme.AppearanceMode(id)) },
 	}).Shrink(0)

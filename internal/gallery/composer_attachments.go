@@ -345,8 +345,8 @@ func (s *State) composerAttachmentsSections() []documentSection {
 							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 							c.Key("insert-image")
-							button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
+							button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.Options{
+								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
 								d.CaptureCount++
 								name := fmt.Sprintf("capture-%02d.png", d.CaptureCount)
@@ -354,23 +354,23 @@ func (s *State) composerAttachmentsSections() []documentSection {
 							})
 
 							c.Key("insert-log")
-							button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
+							button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.Options{
+								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
 								d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
 							})
 
 							c.Key("reset-attachments")
-							button.Button(c, composerAttachmentsCopy(locale, "Reset"), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
+							button.Button(c, composerAttachmentsCopy(locale, "Reset"), button.Options{
+								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
 								d.LastAction = ""
 								d.resetAttachments()
 							})
 
 							c.Key("clear-attachments")
-							button.Button(c, composerAttachmentsCopy(locale, "Clear"), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
+							button.Button(c, composerAttachmentsCopy(locale, "Clear"), button.Options{
+								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
 								d.Composer.ClearAttachments(d.Files)
 							})
@@ -385,7 +385,7 @@ func (s *State) composerAttachmentsSections() []documentSection {
 							{ID: "default", Label: composerAttachmentsCopy(locale, "ThresholdDefault")},
 							{ID: "compact", Label: composerAttachmentsCopy(locale, "ThresholdCompact")},
 							{ID: "off", Label: composerAttachmentsCopy(locale, "ThresholdOff")},
-						}, segmented.SegmentedOptions{
+						}, segmented.Options{
 							Label:    composerAttachmentsCopy(locale, "ThresholdLabel"),
 							Size:     button.Small,
 							OnChange: func(string) { c.After(0) },

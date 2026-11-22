@@ -247,7 +247,7 @@ func TestReplacementCallbacksAndDisabledSlots(t *testing.T) {
 	makeItem := func(id, title string) list.Item {
 		return list.Item{ID: id, Title: title, Context: "Context " + title,
 			Actions: func(c *ui.Context) {
-				button.Button(c, "Action "+title, button.ButtonOptions{}).OnClick(func() { acted = id })
+				button.Button(c, "Action "+title, button.Options{}).OnClick(func() { acted = id })
 			}}
 	}
 	items := []list.Item{makeItem("a", "Alpha"), makeItem("b", "Beta")}

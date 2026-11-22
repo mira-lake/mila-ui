@@ -23,7 +23,7 @@ func TestSelectionActivationAndIndependentActions(t *testing.T) {
 	selected, activated, actions := "a", []string{}, 0
 	items := []list.Item{{ID: "a", Title: "Alpha", Context: "collection/alpha"}, {ID: "b", Title: "Beta", Context: "collection/beta"}, {ID: "c", Title: "Unavailable", Disabled: true}}
 	items[1].Actions = func(c *ui.Context) {
-		button.IconButton(c, "Pin Beta", icons.Pin(), button.ButtonStyle{Size: button.Small}).OnClick(func() { actions++ })
+		button.IconButton(c, "Pin Beta", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { actions++ })
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		list.List(c, &state, items, list.Options{Label: "Records", SelectedID: selected, OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = append(activated, id) }}).Width(330)
@@ -81,7 +81,7 @@ func TestControlledSelectionAndRetainedActionFocus(t *testing.T) {
 	items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
 	for i := range items {
 		label := "Action " + items[i].Title
-		items[i].Actions = func(c *ui.Context) { button.IconButton(c, label, icons.Pin(), button.ButtonStyle{Size: button.Small}) }
+		items[i].Actions = func(c *ui.Context) { button.IconButton(c, label, icons.Pin(), button.Style{Size: button.Small}) }
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		list.List(c, &state, items, list.Options{Label: "Items", SelectedID: selected, OnSelect: func(id string) { selected = id }}).Width(300)
@@ -222,7 +222,7 @@ func TestLayoutThemesLongTextAndDisabled(t *testing.T) {
 					var state list.State
 					calls := 0
 					items := []list.Item{{ID: "long", Title: "为多语言阅读整理紧凑面板中的名称与上下文呈现方式 / Refine multilingual compact panel names", Context: "documents/very-long-collection/design/reference-notes.md", Time: "12 min", Icon: icons.FileText(), Actions: func(c *ui.Context) {
-						button.IconButton(c, "Pin record", icons.Pin(), button.ButtonStyle{Size: button.Small}).OnClick(func() { calls++ })
+						button.IconButton(c, "Pin record", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { calls++ })
 					}}, {ID: "last", Title: "Summary", Time: "18 min"}}
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(theme.Theme(dark))

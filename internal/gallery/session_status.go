@@ -79,12 +79,12 @@ func (s *State) sessionStatusSections() []documentSection {
 						d.Unread = true
 					}
 				}})
-				checkbox.Checkbox(c, &d.Unread, checkbox.CheckboxOptions{Label: sessionStatusCopy(c.Locale(), "Unread")}).OnClick(func() {
+				checkbox.Checkbox(c, &d.Unread, checkbox.Options{Label: sessionStatusCopy(c.Locale(), "Unread")}).OnClick(func() {
 					if !d.Unread && d.Tone == string(status.SessionUnread) {
 						d.Tone = string(status.SessionIdle)
 					}
 				})
-				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: sessionStatusCopy(c.Locale(), "Reduced")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: sessionStatusCopy(c.Locale(), "Reduced")})
 				ui.Text(c, sessionStatusCopy(c.Locale(), "ReadRule")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}})
 		}},

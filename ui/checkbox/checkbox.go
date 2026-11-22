@@ -6,11 +6,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// CheckboxOptions supplies caller-localized text and an optional selection color.
+// Options supplies caller-localized text and an optional selection color.
 // A transparent Color uses the window accent. Custom colors become opaque;
 // the mark uses whichever of black and white has better contrast.
 // Description is associated with the checkbox, below its wrapping label.
-type CheckboxOptions struct {
+type Options struct {
 	Label, Description string
 	Color              ui.Color
 	Disabled, Invalid  bool
@@ -22,7 +22,7 @@ type CheckboxOptions struct {
 // Checkbox edits the caller's value using native checkbox input and semantics.
 // Click the mark or label, or press Space while focused. Observe OnChange rather
 // than toggling the value again. Key before construction to retain identity.
-func Checkbox(c *ui.Context, checked *bool, o CheckboxOptions) ui.Element {
+func Checkbox(c *ui.Context, checked *bool, o Options) ui.Element {
 	e := ui.CheckboxBase(c, checked).Disabled(o.Disabled).Invalid(o.Invalid)
 	state := ui.CheckOff
 	if *checked {
@@ -34,7 +34,7 @@ func Checkbox(c *ui.Context, checked *bool, o CheckboxOptions) ui.Element {
 // CheckboxState is the same face over native off/on/mixed input. A mixed box
 // becomes checked when activated. Derive a group state from its children and
 // write a derived local value back from OnClick, after native input is applied.
-func CheckboxState(c *ui.Context, state *ui.CheckState, o CheckboxOptions) ui.Element {
+func CheckboxState(c *ui.Context, state *ui.CheckState, o Options) ui.Element {
 	return checkboxFace(c, ui.CheckboxStateBase(c, state).Disabled(o.Disabled).Invalid(o.Invalid), *state, o, nil)
 }
 
@@ -67,7 +67,7 @@ func IconCheckbox(c *ui.Context, checked *bool, o IconCheckboxOptions) ui.Elemen
 	if o.Label != "" {
 		iconCheckboxTooltip(c, e, o.Label)
 	}
-	return checkboxFace(c, e, state, CheckboxOptions{Label: o.Label, Color: o.Color, Disabled: o.Disabled}, glyph)
+	return checkboxFace(c, e, state, Options{Label: o.Label, Color: o.Color, Disabled: o.Disabled}, glyph)
 }
 
 func iconCheckboxTooltip(c *ui.Context, anchor ui.Element, label string) {
@@ -104,7 +104,7 @@ func opaqueCheckColors(color ui.Color) (ui.Color, ui.Color) {
 	return color, theme.ContrastInk(color, checkLightInk, checkDarkInk)
 }
 
-func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOptions, glyph *ui.SVG) ui.Element {
+func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, glyph *ui.SVG) ui.Element {
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	disabled := e.IsDisabled()
@@ -156,7 +156,7 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOp
 	return e
 }
 
-func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.CheckState, o CheckboxOptions) {
+func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.CheckState, o Options) {
 	disabled := e.IsDisabled()
 	checked := state == ui.CheckOn || state == ui.CheckMixed
 	fill, border, ink := tok.Surface.Inset, tok.Border.Control, tok.Action.OnPrimary

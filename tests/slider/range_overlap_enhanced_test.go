@@ -29,7 +29,7 @@ func TestRangeSliderSeparatesOverlappingThumbs(t *testing.T) {
 				var changes [][2]float64
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(false))
-					slider.RangeSlider(c, &low, &high, 0, 100, slider.SliderOptions{
+					slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
 						Label: "Budget", Step: 5, OnChange: func() { changes = append(changes, [2]float64{low, high}) },
 					})
 				}, 300, 100)
@@ -114,7 +114,7 @@ func TestRangeSliderOverlapContinuousGrab(t *testing.T) {
 	low, high, changes := 20.0, 20.0, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		slider.RangeSlider(c, &low, &high, 0, 100, slider.SliderOptions{
+		slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
 			Label: "Budget", OnChange: func() { changes++ },
 		})
 	}, 300, 100)

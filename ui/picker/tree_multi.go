@@ -204,7 +204,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			}
 			if len(targets) > 0 || blocked {
 				value := check
-				checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: n.Label, HideLabel: true, Disabled: blocked, Color: tok.Selection.Mark}).TabStop(false).OnClick(func() {
+				checkbox.CheckboxState(c, &value, checkbox.Options{Label: n.Label, HideLabel: true, Disabled: blocked, Color: tok.Selection.Mark}).TabStop(false).OnClick(func() {
 					if !blocked {
 						confirm(n.ID)
 						ns.handle.Focus(c)

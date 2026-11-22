@@ -18,7 +18,7 @@ import (
 func TestCodeBlockOriginalBytesAndSelectionMapping(t *testing.T) {
 	for _, source := range []string{"", "a\nb\n", "\t中文  \r\nnext\nlast\r\n", "a\r\nb\r\nc", "literal \\n and \\t  "} {
 		t.Run(fmt.Sprintf("%q", source), func(t *testing.T) {
-			var s codeblock.CodeBlockState
+			var s codeblock.State
 			s.SetSource(source)
 			s.Select(0, len(source))
 			if s.Source() != source || s.SelectedSource() != source {
@@ -35,7 +35,7 @@ func TestCodeBlockOriginalBytesAndSelectionMapping(t *testing.T) {
 			}
 		})
 	}
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	s.SetSource("first\r\n中文\nlast")
 	s.Select(7, 13)
 	if s.SelectedSource() != "中文" {
@@ -58,10 +58,10 @@ func clickCodeBody(t *testing.T, tt *ui.Tester, label string) {
 }
 
 func TestCodeBlockReadonlyAndOriginalClipboard(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	source := "\tpackage sample  \r\n\n// 中文\r\n"
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Title: "sample.go", Language: "go", Copy: true})
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{Title: "sample.go", Language: "go", Copy: true})
 	}, 480, 300)
 	clickCodeBody(t, tt, "sample.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -92,12 +92,12 @@ func TestCodeBlockReadonlyAndOriginalClipboard(t *testing.T) {
 }
 
 func TestCodeBlockPresentationKeepsNativeReadingState(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	source := strings.Repeat("// A long original line stays readable without editing it.\n", 300)
 	dark, hiddenHeader := false, false
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(themeui.Theme(dark))
-		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Title: "sample.go", Language: "go", Copy: true, Collapsible: true, HideHeader: hiddenHeader, Height: 160})
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{Title: "sample.go", Language: "go", Copy: true, Collapsible: true, HideHeader: hiddenHeader, Height: 160})
 	}, 480, 400)
 	s.Select(10, 30)
 	tt.Frame()
@@ -128,9 +128,9 @@ func TestCodeBlockPresentationKeepsNativeReadingState(t *testing.T) {
 }
 
 func TestCodeBlockSnapshotsKeepPositionWithoutDocumentUndo(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	source := strings.Repeat("// original\r\n", 200)
-	tt := ui.NewTester(func(c *ui.Context) { codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Height: 160}) }, 400, 250)
+	tt := ui.NewTester(func(c *ui.Context) { codeblock.CodeBlock(c, &s, source, codeblock.Options{Height: 160}) }, 400, 250)
 	s.Select(3, 22)
 	tt.Frame()
 	s.Editor().SetScrollY(800)
@@ -152,11 +152,11 @@ func TestCodeBlockSnapshotsKeepPositionWithoutDocumentUndo(t *testing.T) {
 }
 
 func TestCodeBlockFollowsOutputUntilReading(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	s.Wrap = true
 	source := ""
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{
 			Title: "Output", Compact: true, Controls: true, Copy: true, MaxHeight: 140, FollowOutput: true,
 		})
 	}, 360, 320)
@@ -209,11 +209,11 @@ func TestCodeBlockFollowsOutputUntilReading(t *testing.T) {
 }
 
 func TestCodeBlockLanguageAndSharedTheme(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	language, dark := "go", false
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(themeui.Theme(dark))
-		codeblock.CodeBlock(c, &s, "package sample\n", codeblock.CodeBlockOptions{Language: language})
+		codeblock.CodeBlock(c, &s, "package sample\n", codeblock.Options{Language: language})
 	}, 320, 220)
 	buffer := s.Editor().Buffer
 	s.Select(0, 7)
@@ -237,10 +237,10 @@ func TestCodeBlockLanguageAndSharedTheme(t *testing.T) {
 func TestCodeBlockNarrowToolbarAndNativeFind(t *testing.T) {
 	for _, width := range []int{240, 280, 390, 720} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
-			var s codeblock.CodeBlockState
+			var s codeblock.State
 			title := "a-very-long-original-file-name-that-does-not-fit.tsx"
 			tt := ui.NewTester(func(c *ui.Context) {
-				codeblock.CodeBlock(c, &s, "const a = 1;\nreturn a;\nreturn a + 1;\n", codeblock.CodeBlockOptions{Title: title, Language: "typescript", Height: 220, Copy: true, Collapsible: true, Controls: true})
+				codeblock.CodeBlock(c, &s, "const a = 1;\nreturn a;\nreturn a + 1;\n", codeblock.Options{Title: title, Language: "typescript", Height: 220, Copy: true, Collapsible: true, Controls: true})
 			}, width, 320)
 			for _, label := range []string{"查找代码", "自动换行", "显示行号", "复制原文", "收起代码"} {
 				a, ok := tt.AccessByRole(ui.RoleButton, label)
@@ -279,10 +279,10 @@ func TestCodeBlockNarrowToolbarAndNativeFind(t *testing.T) {
 func BenchmarkCodeBlockReading(b *testing.B) {
 	for _, lines := range []int{100, 10000} {
 		b.Run(fmt.Sprint(lines), func(b *testing.B) {
-			var s codeblock.CodeBlockState
+			var s codeblock.State
 			source := strings.Repeat("const value = 42; // original code\n", lines)
 			tt := ui.NewTester(func(c *ui.Context) {
-				codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Language: "typescript", Height: 260, Copy: true})
+				codeblock.CodeBlock(c, &s, source, codeblock.Options{Language: "typescript", Height: 260, Copy: true})
 			}, 600, 340)
 			tt.Frame()
 			b.ReportAllocs()
@@ -328,9 +328,9 @@ func codeBlockTestContrast(a, b ui.Color) float64 {
 }
 
 func TestCodeBlockExplicitRevealAfterSnapshot(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	source := strings.Repeat("// original\n", 500)
-	tt := ui.NewTester(func(c *ui.Context) { codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Height: 160}) }, 400, 250)
+	tt := ui.NewTester(func(c *ui.Context) { codeblock.CodeBlock(c, &s, source, codeblock.Options{Height: 160}) }, 400, 250)
 	s.Select(0, 10)
 	tt.Frame()
 	source += "// appended\n"
@@ -350,10 +350,10 @@ func TestCodeBlockExplicitRevealAfterSnapshot(t *testing.T) {
 }
 
 func TestCodeBlockFindUsesNativeQueryPolicy(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	source := "const a = 1;\nreturn a;\n"
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Controls: true, Height: 180})
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{Controls: true, Height: 180})
 	}, 400, 260)
 	s.Select(0, len(source))
 	tt.Frame()
@@ -368,10 +368,10 @@ func TestCodeBlockFindUsesNativeQueryPolicy(t *testing.T) {
 }
 
 func TestCodeBlockCollapsedCopyUsesCurrentSnapshot(t *testing.T) {
-	s := codeblock.CodeBlockState{Collapsed: true}
+	s := codeblock.State{Collapsed: true}
 	source := "old\r\n"
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Title: "source", Copy: true, Collapsible: true})
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{Title: "source", Copy: true, Collapsible: true})
 	}, 420, 240)
 	for _, snapshot := range []string{"old\r\n", "\t中文  \r\n9007199254740993\n", ""} {
 		source = snapshot
@@ -410,10 +410,10 @@ func TestCodeBlockCollapsedCopyUsesCurrentSnapshot(t *testing.T) {
 }
 
 func TestCompactBlockSizesShortAndLongContent(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	source := "ok"
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Compact: true, Controls: true, Title: "Result", MaxHeight: 140})
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{Compact: true, Controls: true, Title: "Result", MaxHeight: 140})
 	}, 360, 360)
 	body, ok := tt.AccessByRole(ui.RoleTextField, "Result")
 	if !ok || body.Bounds.H < 19 || body.Bounds.H > 40 {
@@ -444,10 +444,10 @@ func TestCompactBlockSizesShortAndLongContent(t *testing.T) {
 }
 
 func TestEmbeddedBlockSizesContentAndKeepsStandardButtonRoles(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	source := "go test ./tests/export"
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Embedded: true, Controls: true, Copy: true, Title: "Input", Language: "sh", MaxHeight: 160})
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{Embedded: true, Controls: true, Copy: true, Title: "Input", Language: "sh", MaxHeight: 160})
 	}, 360, 360)
 	body, ok := tt.AccessByRole(ui.RoleTextField, "Input")
 	if !ok || body.Bounds.H < 19 || body.Bounds.H > 40 {
@@ -468,7 +468,7 @@ func TestEmbeddedBlockSizesContentAndKeepsStandardButtonRoles(t *testing.T) {
 }
 
 func TestEmbeddedCodeBlockDiffHunkAndOLEDAdaptiveBorder(t *testing.T) {
-	var s codeblock.CodeBlockState
+	var s codeblock.State
 	diff := "@@ -1,2 +1,2 @@\n-old\n+new\n"
 	oled := ui.DarkTheme()
 	oled.Background = ui.RGB(0, 0, 0)
@@ -477,7 +477,7 @@ func TestEmbeddedCodeBlockDiffHunkAndOLEDAdaptiveBorder(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(oled)
 		ui.Column(c).Fill().Background(oled.Background).Padding(12).Children(func() {
-			codeblock.CodeBlock(c, &s, diff, codeblock.CodeBlockOptions{
+			codeblock.CodeBlock(c, &s, diff, codeblock.Options{
 				Embedded: true, Controls: true, Copy: true, Title: "patch.diff", Language: "diff", MaxHeight: 160,
 			})
 		})

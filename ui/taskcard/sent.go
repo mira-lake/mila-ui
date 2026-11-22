@@ -150,7 +150,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 			dispatchBody(c, state, o, l, tok.Text.Muted)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
 				ui.Text(c, l.Instruction).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
-				button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true}})
+				button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true}})
 				action(c, o, OpenDetails, o.Actions.Details)
 			})
 		})

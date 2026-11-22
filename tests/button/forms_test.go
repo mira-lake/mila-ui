@@ -20,8 +20,8 @@ func TestSplitButtonProgressRespectsMotionPreference(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
 				ui.Column(c).Padding(20).Children(func() {
-					_, menu := button.SplitButton(c, &open, "Save", "Save options", button.ButtonOptions{
-						Style: button.ButtonStyle{Busy: true, ReduceMotion: mode == "local-reduced"}, Progress: true,
+					_, menu := button.SplitButton(c, &open, "Save", "Save options", button.Options{
+						Style: button.Style{Busy: true, ReduceMotion: mode == "local-reduced"}, Progress: true,
 					})
 					menu.Popup(func(ui.Element) {})
 				})
@@ -52,7 +52,7 @@ func TestLoadingButtonKeepsGeometryAndBlocksDuplicateActivation(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(dark))
 					c.Key("submit")
-					button.LoadingButton(c, "Submit", button.ButtonOptions{Style: button.ButtonStyle{Busy: busy, IconOnly: iconOnly, ReduceMotion: true}, Icon: icons.Download()}).
+					button.LoadingButton(c, "Submit", button.Options{Style: button.Style{Busy: busy, IconOnly: iconOnly, ReduceMotion: true}, Icon: icons.Download()}).
 						OnClick(func() { busy = true; activations++ })
 				}, 390, 200)
 				before, _ := tt.AccessByRole(ui.RoleButton, "Submit")
@@ -91,12 +91,12 @@ func TestButtonToggleAndInPlaceModePreserveNativeStateAndFocus(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Gap(16).Children(func() {
 			c.Key("fast")
-			button.ToggleButton(c, &on, "Fast", button.ButtonOptions{Icon: icons.Zap(), Style: button.ButtonStyle{Disabled: disabled, ReduceMotion: true}})
+			button.ToggleButton(c, &on, "Fast", button.Options{Icon: icons.Zap(), Style: button.Style{Disabled: disabled, ReduceMotion: true}})
 			c.Key("mode")
 			button.ModeButton(c, &second,
 				button.ButtonMode{Label: "Plan", Icon: icons.Lightbulb()},
 				button.ButtonMode{Label: "Build mode", Icon: icons.Wrench(), Variant: button.Primary},
-				button.ButtonStyle{Disabled: disabled, ReduceMotion: true},
+				button.Style{Disabled: disabled, ReduceMotion: true},
 			).Bind(&mode).OnChange(func() { changes++ })
 		})
 	}, 390, 300)
@@ -145,7 +145,7 @@ func TestSplitButtonKeepsMainActionSeparateFromNativeMenu(t *testing.T) {
 				}
 				ui.Column(c).Direction(direction).Padding(20).Children(func() {
 					c.Key("export")
-					action, menu := button.SplitButton(c, &open, "Export", "Export options", button.ButtonOptions{Icon: icons.Download()})
+					action, menu := button.SplitButton(c, &open, "Export", "Export options", button.Options{Icon: icons.Download()})
 					action.OnClick(func() { main++ })
 					menu.Popup(func(panel ui.Element) {
 						menuui.StyleMenuPanel(c, panel)
@@ -191,14 +191,14 @@ func TestSplitButtonKeepsJoinedFaceWithoutChangingStandaloneIcons(t *testing.T) 
 						bg = c.Theme().Background
 						ui.Column(c).Fill().Background(bg).Padding(20).Gap(16).Children(func() {
 							c.Key("split")
-							action, menu := button.SplitButton(c, &open, "Export", "Export options", button.ButtonOptions{Style: button.ButtonStyle{Variant: variant, Disabled: disabled, ReduceMotion: true}, Icon: icons.Download()})
+							action, menu := button.SplitButton(c, &open, "Export", "Export options", button.Options{Style: button.Style{Variant: variant, Disabled: disabled, ReduceMotion: true}, Icon: icons.Download()})
 							action.OnClick(func() { actions++ })
 							menu.Popup(func(panel ui.Element) {
 								menuui.StyleMenuPanel(c, panel)
 								menu.Item().Label("PDF").Children(func() { ui.Text(c, "PDF") })
 							})
 							c.Key("standalone")
-							button.IconButton(c, "Standalone", icons.Download(), button.ButtonStyle{ReduceMotion: true}).AlignSelf(ui.Start)
+							button.IconButton(c, "Standalone", icons.Download(), button.Style{ReduceMotion: true}).AlignSelf(ui.Start)
 						})
 					}, 360, 240)
 					tt.SetDirection(direction)
@@ -266,8 +266,8 @@ func TestSplitButtonAvailabilityClosesOpenMenuBeforeDispatch(t *testing.T) {
 			var mainCalls, menuCalls int
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Disabled(unavailable && mode == "ancestor").Children(func() {
-					action, menu := button.SplitButton(c, &open, "Export", "Export options", button.ButtonOptions{
-						Style: button.ButtonStyle{
+					action, menu := button.SplitButton(c, &open, "Export", "Export options", button.Options{
+						Style: button.Style{
 							Busy: unavailable && mode == "busy", Disabled: unavailable && mode == "disabled",
 						},
 					})

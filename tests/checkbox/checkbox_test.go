@@ -36,7 +36,7 @@ func TestCheckboxNativeInputDescriptionAndDisabled(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Width(300).Children(func() {
 			c.Key("option")
-			checkbox.Checkbox(c, &checked, checkbox.CheckboxOptions{Label: "Notifications", Description: description, Disabled: disabled, Invalid: true}).OnChange(func() { changes++ })
+			checkbox.Checkbox(c, &checked, checkbox.Options{Label: "Notifications", Description: description, Disabled: disabled, Invalid: true}).OnChange(func() { changes++ })
 			ui.Button(c, "Next")
 		})
 	}, 320, 300)
@@ -75,7 +75,7 @@ func TestCheckboxMixedAndIconSemantics(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Children(func() {
 			c.Key("mixed")
-			checkbox.CheckboxState(c, &state, checkbox.CheckboxOptions{Label: "All"})
+			checkbox.CheckboxState(c, &state, checkbox.Options{Label: "All"})
 			c.Key("heart")
 			checkbox.IconCheckbox(c, &on, checkbox.IconCheckboxOptions{Label: "Favorite", Icon: icons.Heart(), CheckedIcon: icons.HeartFilled()})
 		})
@@ -151,7 +151,7 @@ func TestCheckboxStateColorsUseOpaqueFill(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(palette)
 				fill, ink = checkbox.StateColors(c, tc.color)
-				checkbox.CheckboxState(c, &state, checkbox.CheckboxOptions{Label: "Select all", Color: tc.color, HideLabel: true})
+				checkbox.CheckboxState(c, &state, checkbox.Options{Label: "Select all", Color: tc.color, HideLabel: true})
 			}, 100, 100)
 			if fill != tc.fill || ink != tc.markInk {
 				t.Errorf("StateColors = (%v, %v), want (%v, %v)", fill, ink, tc.fill, tc.markInk)
@@ -181,7 +181,7 @@ func TestCheckboxMarkAndFocusAcrossAppearances(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)
 					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-						checkbox.Checkbox(c, &checked, checkbox.CheckboxOptions{Label: "Select", HideLabel: true, Invalid: invalid, Disabled: disabled})
+						checkbox.Checkbox(c, &checked, checkbox.Options{Label: "Select", HideLabel: true, Invalid: invalid, Disabled: disabled})
 					})
 				}, 100, 100)
 				r := checkboxAccess(t, tt, "Select").Bounds
@@ -225,7 +225,7 @@ func TestCheckboxStateAdoptsValueAfterInterruptedPress(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				if mounted {
 					derived := adopted
-					checkbox.CheckboxState(c.Key("all"), &derived, checkbox.CheckboxOptions{
+					checkbox.CheckboxState(c.Key("all"), &derived, checkbox.Options{
 						Label: label, HideLabel: true, Disabled: disabled,
 					}).OnClick(func() {
 						adopted = derived
@@ -280,7 +280,7 @@ func TestCheckboxGroupDerivesMixedSkipsDisabledAndNotifiesOnce(t *testing.T) {
 	first, second, locked := true, false, true
 	changes := 0
 	disabled := false
-	items := []checkbox.CheckboxItem{{ID: "a", Label: "First", Checked: &first}, {ID: "b", Label: "Second", Checked: &second}, {ID: "locked", Label: "Locked", Checked: &locked, Disabled: true}}
+	items := []checkbox.Item{{ID: "a", Label: "First", Checked: &first}, {ID: "b", Label: "Second", Checked: &second}, {ID: "locked", Label: "Locked", Checked: &locked, Disabled: true}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.Key("group")
 		checkbox.CheckboxGroup(c, checkbox.CheckboxGroupOptions{Label: "All", Items: items, Disabled: disabled, OnChange: func() { changes++ }})
@@ -323,7 +323,7 @@ func TestCheckboxGroupDerivesMixedSkipsDisabledAndNotifiesOnce(t *testing.T) {
 }
 func TestCheckboxNestedSelectionAndEmptyAvailability(t *testing.T) {
 	a, b, locked := true, false, true
-	items := []checkbox.CheckboxItem{{ID: "branch", Label: "Branch", Children: []checkbox.CheckboxItem{{ID: "a", Label: "A", Checked: &a}, {ID: "b", Label: "B", Checked: &b}}}, {ID: "frozen", Label: "Frozen branch", Disabled: true, Children: []checkbox.CheckboxItem{{ID: "lock", Label: "Frozen value", Checked: &locked}}}, {ID: "nil", Label: "Unavailable"}}
+	items := []checkbox.Item{{ID: "branch", Label: "Branch", Children: []checkbox.Item{{ID: "a", Label: "A", Checked: &a}, {ID: "b", Label: "B", Checked: &b}}}, {ID: "frozen", Label: "Frozen branch", Disabled: true, Children: []checkbox.Item{{ID: "lock", Label: "Frozen value", Checked: &locked}}}, {ID: "nil", Label: "Unavailable"}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		checkbox.CheckboxGroup(c, checkbox.CheckboxGroupOptions{Label: "Root", Items: items})
 	}, 300, 500)
@@ -355,7 +355,7 @@ func TestCheckboxWrapAndCustomColorsRetainState(t *testing.T) {
 			c.SetTheme(theme.Theme(dark))
 			ui.Column(c).Width(width).Children(func() {
 				c.Key("long")
-				checkbox.Checkbox(c, &on, checkbox.CheckboxOptions{Label: label, Description: strings.Repeat("描述内容 ", 12), Color: color})
+				checkbox.Checkbox(c, &on, checkbox.Options{Label: label, Description: strings.Repeat("描述内容 ", 12), Color: color})
 			})
 		}, 700, 800)
 		a := checkboxAccess(t, tt, label)
