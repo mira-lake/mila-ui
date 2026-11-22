@@ -683,7 +683,7 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.Dispatch.Title, text(statusKey)}, " ")
 				}
 				if key == "callHeadRecap" {
-					return text("callHeadRecapName") + " " + m.recap.Summary + " " + text("callDone") + " 4.3 s"
+					return text("callHeadRecapName") + " " + m.Provider + " " + text("callDone") + " 4.3 s"
 				}
 				if key == "callHeadCompact" {
 					return text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 1:41"
@@ -707,6 +707,10 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					}
 
 				case "semantic":
+					recap := inventoryMaterials["callHeadRecap"].recap
+					if !tt.HasText(recap.Summary) || !tt.HasText(recap.Next) {
+						t.Fatal("the semantic family lost its recap receipt")
+					}
 					for key, receipt := range map[string]string{
 						"callHeadNotify":      `Menu keyboard checks finished`,
 						"callHeadServerError": "Selected model is at capacity. Please try a different model.",
@@ -947,12 +951,16 @@ func TestToolCallCompactionReplay(t *testing.T) {
 		mustClick(t, tt, header)
 		mustClick(t, tt, text("callCompactReplay"))
 		tt.Advance(time.Second)
-		if tt.HasText("34,985") || !tt.HasText(text("callCompactActive")) {
-			t.Fatal("replay exposed terminal usage early")
+		if !tt.HasText("438,335") || tt.HasText("34,985") || !tt.HasText(text("callCompactActive")) {
+			t.Fatal("running disclosure did not keep just the known usage")
+		}
+		folded := locale == "en"
+		if folded {
+			mustClick(t, tt, text("callHeadCompactName")+" "+text("callCompactActive")+" "+text("callBusy")+" 8.0 s")
 		}
 		tt.Advance(12 * time.Second)
 		checkReceipt()
-		if !tt.HasText(text("callCompactReplay")) {
+		if tt.HasText(text("callCompactReplay")) == folded {
 			t.Fatal("completion lost the reader's disclosure choice")
 		}
 	}

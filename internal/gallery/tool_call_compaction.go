@@ -73,10 +73,11 @@ func compactionOptions(c *ui.Context, width float32, before, after int, elapsed 
 	}
 	if running {
 		o.Summary, o.Status = text("callCompactActive"), text("callBusy")
+		o.Detail = func() { renderCompactionReading(c, before, after, true) }
 		return o
 	}
 	o.Summary, o.Status, o.Succeeded = compactionShort(before)+" → "+compactionShort(after), text("callDone"), true
-	o.Receipt = func() { renderCompactionReading(c, before, after) }
+	o.Receipt = func() { renderCompactionReading(c, before, after, false) }
 	o.Detail = func() {
 		t := c.Theme()
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -93,18 +94,22 @@ func compactionOptions(c *ui.Context, width float32, before, after int, elapsed 
 	return o
 }
 
-func renderCompactionReading(c *ui.Context, before, after int) {
+func renderCompactionReading(c *ui.Context, before, after int, running bool) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(7).Children(func() {
 			ui.Text(c, compactionTokens(before)).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(t.TextMuted)
 			ui.Icon(c, icons.ArrowRight()).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
 			ui.Row(c).MinWidth(0).AlignItems(ui.Baseline).Gap(5).Children(func() {
-				ui.Text(c, compactionTokens(after)).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(t.Focus.Mix(t.Text, .55))
+				value, ink := compactionTokens(after), t.Focus.Mix(t.Text, .55)
+				if running {
+					value, ink = "…", t.TextMuted
+				}
+				ui.Text(c, value).FontFeatures("tnum").FontSize(19).FontWeight(600).TextColor(ink)
 				ui.Text(c, "tokens").FontSize(11).TextColor(t.TextMuted)
 			})
 		})
-		if before > 0 && after < before {
+		if !running && before > 0 && after < before {
 			if pct := int(math.Round(100 * float64(before-after) / float64(before))); pct > 0 {
 				ui.Row(c).Padding(1.5, 6).Radius(4).Background(t.Text.Alpha(.06)).Border(1, t.Border.Alpha(.38)).Shrink(0).Children(func() {
 					ui.Text(c, fmt.Sprintf("−%d%%", pct)).FontFeatures("tnum").FontSize(11).FontWeight(500).TextColor(t.TextMuted)
