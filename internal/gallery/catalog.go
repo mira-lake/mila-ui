@@ -79,12 +79,9 @@ func LookupCatalogPage(page int) (CatalogEntry, bool) {
 
 // LookupCatalogID resolves stable component identity without depending on row order.
 func LookupCatalogID(id string) (CatalogEntry, bool) {
-	for _, e := range catalogEntries {
-		if e.ID == id {
-			return e, true
-		}
-	}
-	return CatalogEntry{}, false
+	prepareCatalogNavigation()
+	entry, ok := catalogSearch.byID[id]
+	return entry, ok
 }
 
 func legacyPageNames() []string {
@@ -175,6 +172,7 @@ var catalogSearch struct {
 	once               sync.Once
 	numeric            []CatalogEntry
 	byPage             map[int]CatalogEntry
+	byCode, byID       map[string]CatalogEntry
 	navigation         []CatalogEntry
 	byGroup            map[string][]CatalogEntry
 	byGroupSubsections map[string][]catalogSubsection
@@ -210,8 +208,12 @@ func prepareCatalogNavigation() {
 	catalogSearch.once.Do(func() {
 		catalogSearch.numeric = Catalog()
 		catalogSearch.byPage = make(map[int]CatalogEntry, len(catalogSearch.numeric))
+		catalogSearch.byCode = make(map[string]CatalogEntry, len(catalogSearch.numeric))
+		catalogSearch.byID = make(map[string]CatalogEntry, len(catalogSearch.numeric))
 		for _, entry := range catalogSearch.numeric {
 			catalogSearch.byPage[entry.Index] = entry
+			catalogSearch.byCode[strings.ToLower(entry.Code)] = entry
+			catalogSearch.byID[entry.ID] = entry
 		}
 		catalogSearch.navigation = slices.Clone(catalogSearch.numeric)
 		sortNavigationEntries(catalogSearch.navigation)
@@ -331,6 +333,7 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 	if alias, ok := searchCategoryAliases[category]; ok {
 		category = alias
 	}
+	_, references := catalogReferences(query)
 	query = strings.TrimSpace(strings.ToLower(query))
 	words := strings.Fields(query)
 	aliasPhrase := strings.Join(words, " ")
@@ -349,11 +352,19 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 	if len(words) > 0 {
 		fullText = catalogFullText()
 	}
-	for i, e := range entries {
-		if navigationFilter && navigationGroup(e) != category {
-			continue
+	inCategory := func(e CatalogEntry) bool {
+		if navigationFilter {
+			return navigationGroup(e) == category
 		}
-		if !navigationFilter && category != "" && category != "全部分类" && category != e.Category {
+		return category == "" || category == "全部分类" || category == e.Category
+	}
+	for _, code := range references {
+		if e, ok := LookupCatalogCode(code); ok && inCategory(e) {
+			out = append(out, e)
+		}
+	}
+	for i, e := range entries {
+		if !inCategory(e) || slices.Contains(references, e.Code) {
 			continue
 		}
 		if len(words) == 0 {
@@ -366,9 +377,9 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 		// Matching already walks navigation order, so a stable score sort
 		// preserves that order for ties.
 		slices.SortStableFunc(matches, func(a, b match) int { return cmp.Compare(b.score, a.score) })
-		out = make([]CatalogEntry, len(matches))
-		for i, hit := range matches {
-			out[i] = entries[hit.index]
+		out = slices.Grow(out, len(matches))
+		for _, hit := range matches {
+			out = append(out, entries[hit.index])
 		}
 	}
 	return out

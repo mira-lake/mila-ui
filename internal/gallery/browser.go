@@ -610,14 +610,21 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 	}
 	// Keep ordinary editor Escape semantics so the surrounding drawer can
 	// dismiss without clearing its query. The separate native button clears it.
+	services := c.Services()
 	frame := input.StyleInput(c, ui.Row(c)).Grow(1).MaxWidth(420).Padding(0, 8, 0, 12).AlignItems(ui.Center)
 	frame.Children(func() {
 		c.Key("editor")
 		editor := ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(button.Medium.Height() - 2).
 			FontSize(uitheme.FontBody).FocusRing(false).Label(galleryText(c.Locale(), "shellSearchLabel")).
 			Tooltip(galleryText(c.Locale(), "shellSearchHelp")).
-			Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).OnChange(changed).OnSubmit(func() {
-			if entry, ok := catalogLocator(s.Query); ok {
+			Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).OnPaste(func(text string) bool {
+			// The native editor may receive the clipboard after the result list was built.
+			if text != "" {
+				services.Invalidate()
+			}
+			return false
+		}).OnChange(changed).OnSubmit(func() {
+			if entry, ok := submittedCatalogEntry(s.Query); ok {
 				s.Category = ""
 				s.browserNavigate(entry.Index, "~")
 			} else if modKey, ok := lookupBrowserModule(s.Query); ok {
