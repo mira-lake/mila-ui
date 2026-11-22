@@ -20,6 +20,9 @@ type form struct {
 	DocPath     string `json:"doc_path"`
 
 	name, groupLocal, moduleLocal, slug string
+	id                                  string
+	page                                int
+	hasPage                             bool
 	sources                             []sourceLocation
 }
 
@@ -161,10 +164,12 @@ func (g *gallerySource) navigation(rows map[string]bindings, guides map[string]c
 				return nil, fmt.Errorf("%s points to missing guide %q", code, docPath)
 			}
 			sources, _ := row["sources"].([]sourceLocation)
+			page, hasPage := row["Index"].(int)
 			m.forms = append(m.forms, form{
 				Code: code, EnglishName: asString(row["EnglishName"]), Group: englishGroup, Module: englishName,
 				Package: guide.pkg, DocPath: docPath, name: asString(row["Name"]),
-				groupLocal: group, moduleLocal: name, slug: slug, sources: sources,
+				groupLocal: group, moduleLocal: name, slug: slug, id: asString(row["ID"]), page: page, hasPage: hasPage,
+				sources: sources,
 			})
 			delete(rows, key)
 		}

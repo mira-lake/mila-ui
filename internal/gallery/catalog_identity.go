@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
 
 // Canonical names and component codes are registration data, not translations.
@@ -258,13 +260,9 @@ func sidebarBadge(entry CatalogEntry) string {
 // LookupCatalogCode resolves an exact component code independently of locale,
 // classification, display order or numeric page index.
 func LookupCatalogCode(code string) (CatalogEntry, bool) {
-	code = strings.TrimSpace(code)
-	for _, entry := range catalogEntries {
-		if entry.Code != "" && strings.EqualFold(entry.Code, code) {
-			return entry, true
-		}
-	}
-	return CatalogEntry{}, false
+	prepareCatalogNavigation()
+	entry, ok := catalogSearch.byCode[strings.ToLower(strings.TrimSpace(code))]
+	return entry, ok
 }
 
 // Explicit locators accept current codes, entry slugs and numeric page indices.
@@ -281,6 +279,26 @@ func catalogLocator(value string) (CatalogEntry, bool) {
 		return LookupCatalogPage(index)
 	}
 	return CatalogEntry{}, false
+}
+
+func catalogReferences(query string) (string, []string) {
+	code := func(value string) string {
+		return catalogSearch.byCode[strings.ToLower(value)].Code
+	}
+	route := func(value string) string {
+		entry, _ := catalogLocator(value)
+		return entry.Code
+	}
+	prepareCatalogNavigation()
+	return catalogref.Read(query, code, route)
+}
+
+func submittedCatalogEntry(query string) (CatalogEntry, bool) {
+	if entry, ok := catalogLocator(query); ok {
+		return entry, true
+	}
+	code, _ := catalogReferences(query)
+	return LookupCatalogCode(code)
 }
 
 func fmtModulePosition(position int) string {

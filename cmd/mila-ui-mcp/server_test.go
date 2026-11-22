@@ -76,7 +76,7 @@ func TestStdioProtocol(t *testing.T) {
 		switch ids[i] {
 		case `"init"`, "7":
 			if !strings.Contains(string(rpc.Result), `"protocolVersion":"2024-11-05"`) ||
-				!strings.Contains(string(rpc.Result), `"version":"1.1.1"`) ||
+				!strings.Contains(string(rpc.Result), `"version":"1.1.2"`) ||
 				!strings.Contains(string(rpc.Result), `"tools":{}`) {
 				t.Errorf("bad initialization: %s", rpc.Result)
 			}
@@ -174,6 +174,41 @@ func TestSearchComponents(t *testing.T) {
 		if len(got) != tc.want || got == nil {
 			t.Errorf("%s returned %d matches, want %d", tc.args, len(got), tc.want)
 		}
+	}
+}
+
+func TestSearchComponentsCopiedReferences(t *testing.T) {
+	source := checkout(t)
+	for _, tc := range []struct {
+		query, group string
+		limit        int
+		codes        []string
+	}{
+		{"\x60context-02\x60", "", 5, []string{"Context-02"}},
+		{"Compare Context-02 and Button-01, Context-02.", "", 5, []string{"Context-02", "Button-01"}},
+		{"看Context-02、Button-01", "基础控件", 5, []string{"Button-01"}},
+		{"See Context-02 and Button-01", "", 1, []string{"Context-02"}},
+		{"[Context](https://ui.withmila.dev/?font=system#components/Context-02?q=Button-01)", "", 5, []string{"Context-02"}},
+		{"https://commit.preview.example.test/#components/button", "", 5, []string{"Button-01"}},
+		{"#components/86?next=Context-02", "", 5, []string{"Button-01"}},
+		{"https://example.test/docs/Context-02?q=Button-01", "", 5, nil},
+		{"http://127.0.0.1:8000/#components/Context-02", "", 5, []string{"Context-02"}},
+		{"https://example.test/style/gallery/#components/Context-02", "", 5, []string{"Context-02"}},
+		{"https://example.test/#notes/Context-02", "", 5, nil},
+		{"#components?search=Context-02", "", 5, nil},
+		{"Context-020", "", 5, nil},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			var hits []form
+			readToolResult(t, source, "search_components", fmt.Sprintf(`{"query":%q,"group":%q,"limit":%d}`, tc.query, tc.group, tc.limit), &hits)
+			var codes []string
+			for _, hit := range hits {
+				codes = append(codes, hit.Code)
+			}
+			if !slices.Equal(codes, tc.codes) {
+				t.Fatalf("search codes = %v, want %v", codes, tc.codes)
+			}
+		})
 	}
 }
 

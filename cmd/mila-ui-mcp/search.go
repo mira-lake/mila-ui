@@ -5,7 +5,10 @@ import (
 	"go/ast"
 	"io/fs"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
 
 type searchArguments struct {
@@ -21,6 +24,19 @@ func searchComponents(source fs.FS, args searchArguments) ([]form, error) {
 	}
 	query := strings.ToLower(strings.TrimSpace(args.Query))
 	group := strings.TrimSpace(args.Group)
+	inGroup := func(f form) bool {
+		return group == "" || strings.EqualFold(group, f.Group) || strings.EqualFold(group, f.groupLocal)
+	}
+	references := catalogReferences(catalog, args.Query)
+	result := make([]form, 0, args.Limit)
+	for _, f := range references {
+		if len(result) == args.Limit {
+			return result, nil
+		}
+		if inGroup(f) {
+			result = append(result, f)
+		}
+	}
 	terms := strings.Fields(query)
 	aliasPhrase := strings.Join(terms, " ")
 	type match struct {
@@ -30,7 +46,7 @@ func searchComponents(source fs.FS, args searchArguments) ([]form, error) {
 	var matches []match
 	for _, m := range catalog.modules {
 		for _, f := range m.forms {
-			if group != "" && !strings.EqualFold(group, f.Group) && !strings.EqualFold(group, f.groupLocal) {
+			if !inGroup(f) || slices.ContainsFunc(references, func(ref form) bool { return ref.Code == f.Code }) {
 				continue
 			}
 			summary := catalog.guides[f.DocPath].summary + " " + catalog.packages[f.Package]
@@ -48,11 +64,51 @@ func searchComponents(source fs.FS, args searchArguments) ([]form, error) {
 		}
 	}
 	slices.SortStableFunc(matches, func(a, b match) int { return b.score - a.score })
-	result := make([]form, 0, min(len(matches), args.Limit))
-	for _, hit := range matches[:min(len(matches), args.Limit)] {
+	for _, hit := range matches[:min(len(matches), args.Limit-len(result))] {
 		result = append(result, hit.form)
 	}
 	return result, nil
+}
+
+func catalogReferences(catalog componentCatalog, query string) []form {
+	if !strings.ContainsAny(query, "-#") {
+		return nil
+	}
+	byCode := make(map[string]form)
+	byID := make(map[string]string)
+	byPage := make(map[int]string)
+	for _, module := range catalog.modules {
+		for _, entry := range module.forms {
+			byCode[strings.ToLower(entry.Code)] = entry
+			byID[entry.id] = entry.Code
+			if entry.hasPage {
+				byPage[entry.page] = entry.Code
+			}
+		}
+	}
+	code := func(v string) string { return byCode[strings.ToLower(v)].Code }
+	route := func(v string) string {
+		if v == "" {
+			return ""
+		}
+		if match := code(v); match != "" {
+			return match
+		}
+		if match := byID[v]; match != "" {
+			return match
+		}
+		page, err := strconv.Atoi(v)
+		if err != nil {
+			return ""
+		}
+		return byPage[page]
+	}
+	_, codes := catalogref.Read(query, code, route)
+	out := make([]form, 0, len(codes))
+	for _, c := range codes {
+		out = append(out, byCode[strings.ToLower(c)])
+	}
+	return out
 }
 
 func relevance(query, aliasPhrase string, terms, fields, aliases []string) int {

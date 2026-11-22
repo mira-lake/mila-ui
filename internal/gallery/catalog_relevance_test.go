@@ -43,7 +43,7 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 			t.Fatalf("AND/filter leak: %s", e.Code)
 		}
 	}
-	if len(browserMatches("DatePicker-01 impossible-word", "")) != 0 {
+	if len(browserMatches("date-picker-basic impossible-word", "")) != 0 {
 		t.Fatal("OR replaced AND")
 	}
 	if len(browserMatches("DatePicker-01", "基础控件")) != 0 {

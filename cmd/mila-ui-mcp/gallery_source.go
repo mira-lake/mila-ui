@@ -223,7 +223,7 @@ func (g *gallerySource) entry(literal *ast.CompositeLit, scope bindings, depth i
 		if field, ok := elt.(*ast.KeyValueExpr); ok {
 			if key, ok := field.Key.(*ast.Ident); ok {
 				switch key.Name {
-				case "Code", "EnglishName", "Doc", "ID", "Name", "ShortName":
+				case "Code", "EnglishName", "Doc", "ID", "Index", "Name", "ShortName":
 					row[key.Name] = g.eval(field.Value, scope, depth+1)
 				case "render", "sections":
 					row[key.Name] = field.Value
