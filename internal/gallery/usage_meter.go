@@ -196,11 +196,11 @@ func (s *State) usageMeterSections(index int) []documentSection {
 		reuse = []documentReuse{{Code: "ExpandableCard-08", DescriptionKey: "usageContextReuseStrip"}}
 	}
 	return []documentSection{
-		{ID: "usage", Title: usageCopy(s.locale, exampleKey), Body: func(c *ui.Context, width float32) {
+		{ID: "usage", Title: usageCopy(s.locale, exampleKey), Reuse: reuse, Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly && index < 7 {
 				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
-			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Reuse: reuse, Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
+			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
 				if index >= 7 {
 					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
 					checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "ReadingUnknown")})

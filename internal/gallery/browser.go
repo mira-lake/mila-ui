@@ -44,7 +44,6 @@ type browserState struct {
 	deferringCode                                           bool
 	deferredCode                                            []deferredCodeEntry
 	captureExampleCode                                      func(string)
-	renderExampleReuse                                      func(*State, *ui.Context, []documentReuse)
 	navNodes                                                []sidebar.SidebarNode
 	navLocale, navQuery                                     string
 	VisitedCatalogCards                                     map[int]bool

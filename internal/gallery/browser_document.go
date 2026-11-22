@@ -20,6 +20,7 @@ type documentSection struct {
 	ID, Title     string
 	HeadingInBody bool
 	Body          func(*ui.Context, float32)
+	Reuse         []documentReuse
 }
 
 type documentState struct {
@@ -54,7 +55,6 @@ var documentStageProbe func(id string, r ui.Rect)
 type documentExampleOptions struct {
 	ID, Label, Code             string
 	Preview, Settings, Feedback func()
-	Reuse                       []documentReuse
 	Inset                       float32
 }
 
@@ -331,13 +331,10 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TrackScroll(&d.Scroll).Children(func() {
 		s.Browser.deferringCode = true
 		s.Browser.deferredCode = s.Browser.deferredCode[:0]
-		// The detail host resolves links after catalog registration is complete.
-		s.Browser.renderExampleReuse = (*State).documentReuse
 		defer func() {
 			s.Browser.deferringCode = false
 			clear(s.Browser.deferredCode)
 			s.Browser.deferredCode = s.Browser.deferredCode[:0]
-			s.Browser.renderExampleReuse = nil
 		}()
 		ui.Column(c).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36).Children(func() {
 			if !entry.Legacy {
@@ -378,6 +375,9 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 						}
 					} else {
 						section.Body(c, sectionWidth)
+					}
+					if len(section.Reuse) > 0 {
+						s.documentReuse(c, section.Reuse)
 					}
 				})
 			}
@@ -780,7 +780,7 @@ func documentTextButton(c *ui.Context, label string, align ui.Align) ui.Element 
 		Padding(0).BorderWidth(0).MinWidth(uibutton.Large.Height()).AlignSelf(ui.Start).Justify(align)
 }
 
-// The same frame owns preview, optional settings, reuse links and usage for new examples.
+// The same frame owns preview, optional settings and usage for new examples.
 // Detail previews render frameless and centered directly on the open canvas;
 // code snippets defer to the bottom of the document so the component leads.
 func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
@@ -852,9 +852,6 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 				ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Feedback()
 			})
-		}
-		if len(o.Reuse) > 0 && s.Browser.renderExampleReuse != nil {
-			s.Browser.renderExampleReuse(s, c, o.Reuse)
 		}
 		if o.Code == "" {
 			return
