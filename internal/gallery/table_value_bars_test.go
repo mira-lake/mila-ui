@@ -27,6 +27,21 @@ func TestTableValueBarsSortingReplayAndEmptyStates(t *testing.T) {
 	// Let entrance finish cleanly.
 	tt.Advance(500 * time.Millisecond)
 
+	// Display-only ranking table does not select rows or add row-selection shading on click.
+	if d.List.Selection != nil || d.List.Selected != nil {
+		t.Fatalf("display-only Table-03 should not enable row selection: selection=%v selected=%v", d.List.Selection, d.List.Selected)
+	}
+	rowRect, ok := tt.Find("Claude Sonnet 4")
+	if !ok {
+		t.Fatal("missing first row label")
+	}
+	beforeRowPx := tt.Image().RGBAAt(int(rowRect.X)-10, int(rowRect.Y+rowRect.H/2))
+	mustClick(t, tt, "Claude Sonnet 4")
+	afterRowPx := tt.Image().RGBAAt(int(rowRect.X)-10, int(rowRect.Y+rowRect.H/2))
+	if afterRowPx != beforeRowPx {
+		t.Fatalf("clicking a display-only row added selection shading: before=%v after=%v", beforeRowPx, afterRowPx)
+	}
+
 	// Clicking Active hours toggles to ascending: measured 0.0 h first, unknown still last!
 	mustClick(t, tt, "活跃时长")
 	if d.Sort.Column != "hours" || d.Sort.Descending {

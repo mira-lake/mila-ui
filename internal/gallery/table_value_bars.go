@@ -29,7 +29,6 @@ type valueBarTableDemo struct {
 	Rows         []valueBarRow
 	source       []valueBarRow
 	List         ui.ListState
-	Selected     ui.Selection[string]
 	Sort, sorted ui.SortOrder
 	Reduced      bool
 	Empty        bool
@@ -116,7 +115,6 @@ func (d *valueBarTableDemo) prepare() {
 	d.List.Key = func(i int) any { return d.Rows[i].ID }
 	d.List.Label = func(i int) string { return d.Rows[i].Name }
 	d.List.Sort = &d.Sort
-	d.List.Selection = &d.Selected
 	d.List.KeepOffset = true
 }
 
@@ -219,9 +217,8 @@ func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 				})
 			}
 		}, table.Options{
-			Label:           tableCopy(locale, "ValueBarCaption"),
-			ReduceMotion:    d.Reduced,
-			SubtleSelection: true,
+			Label:        tableCopy(locale, "ValueBarCaption"),
+			ReduceMotion: d.Reduced,
 		}).Height(height)
 	})
 }
@@ -276,7 +273,7 @@ table.Table(c, &list, columns, len(rows), func(i, col int) {
         renderOptionalCostCell(c, row.CostUSD, row.CostKnown)
     }
 }, table.Options{
-    Label: "Model usage ranking", ReduceMotion: %t, SubtleSelection: true,
+    Label: "Model usage ranking", ReduceMotion: %t,
 }).Height(308)`, empty, d.Reduced, d.Reduced, d.Reduced)
 	})
 }
@@ -295,7 +292,7 @@ func (s *State) tableValueBarsSections() []documentSection {
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tableCopy(c.Locale(), "ReduceMotion")})
-						checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
+						checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(c.Locale(), "Empty")})
 					})
 				},
 			})
