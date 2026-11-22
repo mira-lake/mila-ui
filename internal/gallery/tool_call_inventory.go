@@ -351,7 +351,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		return
 	}
 	if m.Compaction != nil && classified {
-		d.compaction.render(c, nameWidth, m, state, prefs, frame)
+		d.compaction.render(c, nameWidth, m, prefs, frame)
 		return
 	}
 	if head.key == "callHeadSecret" && classified {

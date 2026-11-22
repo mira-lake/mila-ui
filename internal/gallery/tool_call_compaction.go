@@ -37,11 +37,12 @@ func compactionShort(count int) string {
 }
 
 type compactionReplay struct {
+	reading compactionDisclosure
 	start   time.Time
 	restart bool
 }
 
-func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMaterial, row *sessionRowState, prefs *toolCallIconSettings, frame toolReplayFrame) {
+func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	const speed = 8
 	record := m.Compaction
 	duration := time.Duration(record.CompletedAtMs-record.StartedAtMs) * time.Millisecond
@@ -61,7 +62,20 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 	}
 	running := !r.start.IsZero()
 	o := compactionOptions(c, width, record.Before, record.After, elapsed, running, prefs, func() { r.restart = true })
-	card.ToolCall(c.Key(m.Event), &row.open, o)
+	r.reading.render(c.Key(m.Event), o)
+}
+
+// A context card starts open and retains the reader's preference for the
+// rest of this invocation, including a replay of the same recording.
+type compactionDisclosure struct {
+	open, initialized bool
+}
+
+func (d *compactionDisclosure) render(c *ui.Context, o card.ToolCallOptions) {
+	if !d.initialized {
+		d.open, d.initialized = true, true
+	}
+	card.ToolCall(c, &d.open, o)
 }
 
 func compactionOptions(c *ui.Context, width float32, before, after int, elapsed time.Duration, running bool, prefs *toolCallIconSettings, onReplay func()) card.ToolCallOptions {
@@ -69,32 +83,17 @@ func compactionOptions(c *ui.Context, width float32, before, after int, elapsed 
 	o := card.ToolCallOptions{
 		Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadCompactName"),
 		Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"), CompactionField: true,
+		Summary: compactionShort(before) + " → " + compactionShort(after), Status: text("callDone"), Succeeded: !running,
 		Elapsed: toolCallElapsed(elapsed), Busy: running, HideStatusText: true,
 	}
 	if running {
 		o.Summary, o.Status = text("callCompactActive"), text("callBusy")
-		o.Detail = func() { renderCompactionReading(c, before, after, true) }
-		return o
 	}
-	o.Summary, o.Status, o.Succeeded = compactionShort(before)+" → "+compactionShort(after), text("callDone"), true
-	o.Receipt = func() { renderCompactionReading(c, before, after, false) }
-	o.Detail = func() {
-		t := c.Theme()
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-			if before > 0 {
-				ui.Row(c).Grow(1).MinWidth(0).Height(5).Radius(2.5).Clip().Background(t.Text.Alpha(.09)).AccessHidden(true).Children(func() {
-					ui.Box(c).WidthPercent(min(100, 100*float32(after)/float32(before))).Height(5).Radius(2.5).Background(t.Focus.Mix(t.TextMuted, .22))
-				})
-			}
-			label := text("callCompactReplay")
-			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
-				Shrink(0).Size(26, 26).Tooltip(label).OnClick(onReplay)
-		})
-	}
+	o.Detail = func() { renderCompactionReading(c, before, after, running, onReplay) }
 	return o
 }
 
-func renderCompactionReading(c *ui.Context, before, after int, running bool) {
+func renderCompactionReading(c *ui.Context, before, after int, running bool, onReplay func()) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(7).Children(func() {
@@ -116,5 +115,16 @@ func renderCompactionReading(c *ui.Context, before, after int, running bool) {
 				})
 			}
 		}
+		if !running && onReplay != nil {
+			ui.Box(c).Grow(1).AccessHidden(true)
+			label := galleryText(c.Locale(), "callCompactReplay")
+			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
+				Size(26, 26).Tooltip(label).OnClick(onReplay)
+		}
 	})
+	if !running && before > 0 {
+		ui.Row(c).FillWidth().Height(5).Radius(2.5).Clip().Background(t.Text.Alpha(.09)).AccessHidden(true).Children(func() {
+			ui.Box(c).WidthPercent(min(100, 100*float32(after)/float32(before))).Height(5).Radius(2.5).Background(t.Focus.Mix(t.TextMuted, .22))
+		})
+	}
 }

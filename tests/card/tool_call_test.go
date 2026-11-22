@@ -551,28 +551,3 @@ func TestToolCallSummaryTargetAndTrailingActionNarrowAndNonExpandable(t *testing
 		t.Fatalf("non-expandable callbacks failed: file=%d diff=%d", fileClicks, diffClicks)
 	}
 }
-
-func TestToolCallPrimaryReceiptStaysMountedDuringDisclosure(t *testing.T) {
-	open := false
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		card.ToolCall(c, &open, card.ToolCallOptions{
-			Name: "Compact", Status: "Done", Succeeded: true,
-			Receipt: func() { ui.Text(c, "144,000 → 18,000").Selectable() },
-			Detail:  func() { ui.Text(c, "Source timing") },
-		})
-	}, 360, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	receipt, ok := tt.AccessByRole(ui.RoleText, "144,000 → 18,000")
-	if !ok || tt.HasText("Source timing") {
-		t.Fatal("a folded card must start with its primary receipt")
-	}
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeySpace)
-	if !open || !tt.HasText("Source timing") {
-		t.Fatal("keyboard disclosure did not reveal the details")
-	}
-	tt.Key(0, ui.KeySpace)
-	again, ok := tt.AccessByRole(ui.RoleText, "144,000 → 18,000")
-	if open || tt.HasText("Source timing") || !ok || again.Bounds != receipt.Bounds {
-		t.Fatal("closing the details hid or moved the primary receipt")
-	}
-}

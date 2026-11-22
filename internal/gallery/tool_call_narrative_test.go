@@ -232,8 +232,11 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("compaction did not enter its active particle state")
 			}
 			advanceStory(t, tt, &story, script.events[script.compaction].At+narrativeCompaction.Milliseconds()+narrativeFrameToleranceMs)
-			if !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") || tt.HasText(text("callCompactActive")) {
-				t.Fatal("compaction did not settle to its full receipt without disclosure")
+			compactHeader := text("callHeadCompactName") + " 449k → 34k " + text("callDone") + " 1:57"
+			compaction, ok := tt.AccessByRole(ui.RoleDisclosure, compactHeader)
+			if !ok || !compaction.Expanded || !tt.HasText("448,948") || !tt.HasText("33,792") ||
+				!tt.HasText("−92%") || !tt.HasText(text("callCompactReplay")) || tt.HasText(text("callCompactActive")) {
+				t.Fatal("the full compaction card did not settle open")
 			}
 
 			// 5. The question gate pauses inside its execution group.
@@ -274,8 +277,9 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if !ok || qGroup.Expanded {
 				t.Fatalf("the question group stayed open across the following prose: ok=%v expanded=%v", ok, qGroup.Expanded)
 			}
-			if !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") {
-				t.Fatal("following prose hid the compaction receipt")
+			compaction, ok = tt.AccessByRole(ui.RoleDisclosure, compactHeader)
+			if !ok || !compaction.Expanded || !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") {
+				t.Fatal("following prose closed the compaction card")
 			}
 			mustClick(t, tt, qGroupDoneHead)
 			tt.Advance(360 * time.Millisecond)
@@ -357,9 +361,14 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("the recorded /recap receipt did not settle")
 			}
 			tt.SetSize(780, 4000)
-			mustClick(t, tt, "/recap "+m.Provider+" "+text("callDone")+" 4.3 s")
-			if tt.HasText(text("callRecapReplay")) || !tt.HasText(m.recap.Summary) || !tt.HasText(m.recap.Next) {
-				t.Fatal("folding detail hid the closing recap")
+			recapHeader := "/recap " + m.recap.Summary + " " + text("callDone") + " 4.3 s"
+			recap, ok := tt.AccessByRole(ui.RoleDisclosure, recapHeader)
+			if !ok || !recap.Expanded || !tt.HasText(text("callRecapReplay")) {
+				t.Fatal("the full recap card did not settle open")
+			}
+			mustClick(t, tt, recapHeader)
+			if tt.HasText(text("callRecapReplay")) || tt.HasText(m.recap.Next) {
+				t.Fatal("manual disclosure did not fold the whole recap")
 			}
 			// Let the closing reveal animations run out; nothing may schedule
 			// afterwards.

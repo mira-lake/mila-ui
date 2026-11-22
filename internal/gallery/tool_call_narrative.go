@@ -336,6 +336,7 @@ type toolCallStoryDemo struct {
 	nameWidth         narrativeNameWidth
 	compactionStart   time.Time
 	compactionRestart bool
+	compactionReading compactionDisclosure
 
 	recapRestart     bool
 	recapReplayUntil time.Time
@@ -366,6 +367,7 @@ func (d *toolCallStoryDemo) resetPlaybackState() {
 	d.lastTick = time.Time{}
 	d.compactionStart = time.Time{}
 	d.compactionRestart = false
+	d.compactionReading = compactionDisclosure{}
 	d.recapRestart = false
 	d.recapReplayUntil = time.Time{}
 	d.recapState = card.RecapState{}
@@ -1227,7 +1229,7 @@ func (d *toolCallStoryDemo) renderCompaction(c *ui.Context, script *narrativeScr
 		}
 	}
 	o := compactionOptions(c, nameWidth, e.Before, e.After, time.Duration(e.Real)*time.Millisecond, running, prefs, func() { d.compactionRestart = true })
-	card.ToolCall(c.Key("compaction"), &d.row("compaction").open, o)
+	d.compactionReading.render(c.Key("compaction"), o)
 }
 
 // The closing /recap receipt comes from the shared inventory recording and
@@ -1269,7 +1271,7 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 		o.Succeeded = true
 		o.Status = text("callDone")
 		o.Elapsed = toolCallElapsed(interval)
-		setRecapReceipt(c, &o, m, func() { d.recapRestart = true })
+		setRecapDetail(c, &o, m, func() { d.recapRestart = true })
 	} else {
 		o.Summary = text("callRecapMissing")
 		o.Status = text("callDone")

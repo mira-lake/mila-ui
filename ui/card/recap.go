@@ -10,10 +10,9 @@ type RecapState struct {
 }
 
 // Recap renders a conversation recap with the standard tool header. Busy
-// paints its lower-edge beam. Use Receipt for content that stays visible
-// throughout disclosure. The first successful result with a Detail opens
-// that detail once, including for a saved result. Later updates preserve
-// the reader's choice.
+// paints its lower-edge beam. Supply Detail when the full result is available.
+// The first successful result opens automatically, including a saved result.
+// Later updates preserve the reader's choice.
 func Recap(c *ui.Context, state *RecapState, o ToolCallOptions) ui.Element {
 	if !state.revealed && o.Succeeded && !o.Busy && !o.Failed && o.Detail != nil {
 		state.Expanded, state.revealed = true, true

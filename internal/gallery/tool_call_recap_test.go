@@ -19,7 +19,7 @@ func TestRecapOpensCompleteNativeReceiptOnce(t *testing.T) {
 				ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
 			tt.SetLocale(tc.locale)
 			text := func(key string) string { return galleryText(tc.locale, key) }
-			label := "/recap " + m.Provider + " " + text("callDone") + " 4.3 s"
+			label := "/recap " + m.recap.Summary + " " + text("callDone") + " 4.3 s"
 			header, ok := tt.AccessByRole(ui.RoleDisclosure, label)
 			if !ok || !header.Expanded || !tt.HasText(m.recap.Next) {
 				t.Fatal("saved recap should open with the full native result")
@@ -38,10 +38,15 @@ func TestRecapOpensCompleteNativeReceiptOnce(t *testing.T) {
 			}
 			mustClick(t, tt, label)
 			tt.Frame()
-			if r.reading.Expanded || tt.HasText(text("callRecapReplay")) ||
-				!tt.HasText(m.recap.Summary) || !tt.HasText(text("callRecapNext")) || !tt.HasText(m.recap.Next) {
-				t.Fatal("folding recap details hid the receipt or a repeated frame reopened details")
+			if r.reading.Expanded || tt.HasText(text("callRecapReplay")) || tt.HasText(m.recap.Next) {
+				t.Fatal("the recap body should stay folded until the reader reopens it")
 			}
+			mustClick(t, tt, label)
+			if !r.reading.Expanded || !tt.HasText(text("callRecapNext")) || !tt.HasText(m.recap.Next) ||
+				!tt.HasText(text("callRecapReplay")) {
+				t.Fatal("reopening should show the whole recap in one detail")
+			}
+			tt.Advance(220 * time.Millisecond)
 			shot(t, tt, "recap-receipt-"+tc.locale)
 		})
 	}

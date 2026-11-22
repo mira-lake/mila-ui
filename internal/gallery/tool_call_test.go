@@ -683,7 +683,7 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.Dispatch.Title, text(statusKey)}, " ")
 				}
 				if key == "callHeadRecap" {
-					return text("callHeadRecapName") + " " + m.Provider + " " + text("callDone") + " 4.3 s"
+					return text("callHeadRecapName") + " " + m.recap.Summary + " " + text("callDone") + " 4.3 s"
 				}
 				if key == "callHeadCompact" {
 					return text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 1:41"
@@ -941,14 +941,19 @@ func TestToolCallCompactionReplay(t *testing.T) {
 			}
 		}
 		checkReceipt()
+		if row, ok := tt.AccessByRole(ui.RoleDisclosure, header); !ok || !row.Expanded ||
+			!tt.HasText(text("callCompactReplay")) {
+			t.Fatal("the entire compaction card should start open")
+		}
 		shot(t, tt, "compaction-"+locale)
 		mustClick(t, tt, header)
-		mustClick(t, tt, header)
-		checkReceipt()
-		if tt.HasText(text("callCompactReplay")) {
-			t.Fatal("secondary compaction detail should remain folded")
+		tt.Frame()
+		if tt.HasText("438,335") || tt.HasText("34,985") || tt.HasText("−92%") ||
+			tt.HasText(text("callCompactReplay")) {
+			t.Fatal("the entire detail should fold with the card")
 		}
 		mustClick(t, tt, header)
+		checkReceipt()
 		mustClick(t, tt, text("callCompactReplay"))
 		tt.Advance(time.Second)
 		if !tt.HasText("438,335") || tt.HasText("34,985") || !tt.HasText(text("callCompactActive")) {
@@ -959,10 +964,13 @@ func TestToolCallCompactionReplay(t *testing.T) {
 			mustClick(t, tt, text("callHeadCompactName")+" "+text("callCompactActive")+" "+text("callBusy")+" 8.0 s")
 		}
 		tt.Advance(12 * time.Second)
-		checkReceipt()
-		if tt.HasText(text("callCompactReplay")) == folded {
+		if tt.HasText(text("callCompactReplay")) == folded || tt.HasText("34,985") == folded {
 			t.Fatal("completion lost the reader's disclosure choice")
 		}
+		if folded {
+			mustClick(t, tt, header)
+		}
+		checkReceipt()
 	}
 }
 
