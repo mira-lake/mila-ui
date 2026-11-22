@@ -14,6 +14,8 @@ import (
 
 var descriptionsIDs = []string{"descriptions-basic", "descriptions-compact", "descriptions-bordered", "descriptions-flow", "descriptions-vertical", "descriptions-grouped"}
 
+const groupedDescriptionsWidth = 560
+
 func descriptionsIndex(id string) int      { return slices.Index(descriptionsIDs, id) }
 func descCopy(language, key string) string { return galleryText(language, "descriptions"+key) }
 
@@ -62,7 +64,7 @@ func renderDescriptions(c *ui.Context, index int) {
 	case 4:
 		maxWidth = 460
 	case 5:
-		maxWidth = 760
+		maxWidth = groupedDescriptionsWidth
 	}
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(maxWidth).Gap(24).Children(func() {
 		if index == 5 {
@@ -101,7 +103,7 @@ func buildDescriptionsSource(index int, language string) string {
 	o := descriptionOptions(index, language)
 	var b strings.Builder
 	if index == 5 {
-		fmt.Fprintf(&b, "ui.Column(c).Gap(24).Children(func() {\n    ui.Text(c, %q).FontWeight(600)\n    descriptions.Descriptions(c, descriptions.Options{\n        Label: %q, Items: []descriptions.DescriptionItem{\n            {ID: \"status\", Label: %q, Content: func() {\n                ui.Row(c).Children(func() { tag.Tag(c, %q, tag.Options{Tone: tag.TagSuccess}) })\n            }},\n            {ID: \"endpoint\", Label: %q, Value: \"local-worker\"},\n        },\n    })\n    ui.Text(c, %q).FontWeight(600)\n", descCopy(language, "Connection"), descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Environment"))
+		fmt.Fprintf(&b, "ui.Column(c).FillWidth().MinWidth(0).MaxWidth(%d).AlignSelf(ui.Center).Gap(24).Children(func() {\n    ui.Text(c, %q).FontWeight(600)\n    descriptions.Descriptions(c, descriptions.Options{\n        Label: %q, Items: []descriptions.DescriptionItem{\n            {ID: \"status\", Label: %q, Content: func() {\n                ui.Row(c).Children(func() { tag.Tag(c, %q, tag.Options{Tone: tag.TagSuccess}) })\n            }},\n            {ID: \"endpoint\", Label: %q, Value: \"local-worker\"},\n        },\n    })\n    ui.Text(c, %q).FontWeight(600)\n", groupedDescriptionsWidth, descCopy(language, "Connection"), descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Environment"))
 	}
 	fmt.Fprintf(&b, "descriptions.Descriptions(c, descriptions.Options{\n    Label: %q,\n", o.Label)
 	if o.Compact {

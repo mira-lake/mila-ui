@@ -2,6 +2,8 @@ package gallery
 
 import (
 	"fmt"
+	"image"
+	"image/color"
 	"math"
 	"sort"
 	"strings"
@@ -10,11 +12,41 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const maxPreviewInkImbalance = 48
+
 func absDiffUint8(a, b uint8) int {
 	if a > b {
 		return int(a - b)
 	}
 	return int(b - a)
+}
+
+func previewInkGaps(im *image.RGBA, r ui.Rect, bg color.RGBA) (left, right float32, ok bool) {
+	x0 := max(0, int(math.Ceil(float64(r.X)))+1)
+	x1 := min(im.Bounds().Dx()-1, int(math.Floor(float64(r.X+r.W)))-1)
+	y0 := max(58, int(math.Ceil(float64(r.Y)))+1)
+	y1 := min(im.Bounds().Dy()-1, int(math.Floor(float64(r.Y+r.H)))-1)
+	if x1-x0 < 80 || y1-y0 < 20 {
+		return 0, 0, false
+	}
+	minX, maxX := x1+1, x0-1
+	for y := y0; y <= y1; y++ {
+		for x := x0; x <= x1; x++ {
+			px := im.RGBAAt(x, y)
+			if absDiffUint8(px.R, bg.R) > 8 || absDiffUint8(px.G, bg.G) > 8 || absDiffUint8(px.B, bg.B) > 8 {
+				if x < minX {
+					minX = x
+				}
+				if x > maxX {
+					maxX = x
+				}
+			}
+		}
+	}
+	if maxX < minX {
+		return 0, 0, false
+	}
+	return float32(minX) - r.X, r.X + r.W - float32(maxX), true
 }
 
 // galleryPreviewCenteringAllowlist lists forms whose rendered preview is
@@ -73,39 +105,17 @@ func TestGalleryAllPreviewsHorizontallyCentered(t *testing.T) {
 		bg := im.RGBAAt(400, 120)
 
 		analyze := func(stageID string, r ui.Rect, custom bool) {
-			x0 := max(0, int(math.Ceil(float64(r.X)))+1)
-			x1 := min(im.Bounds().Dx()-1, int(math.Floor(float64(r.X+r.W)))-1)
-			y0 := max(58, int(math.Ceil(float64(r.Y)))+1)
-			y1 := min(im.Bounds().Dy()-1, int(math.Floor(float64(r.Y+r.H)))-1)
-			if x1-x0 < 80 || y1-y0 < 20 {
-				return
-			}
-			minX, maxX := x1+1, x0-1
-			for y := y0; y <= y1; y++ {
-				for x := x0; x <= x1; x++ {
-					px := im.RGBAAt(x, y)
-					if absDiffUint8(px.R, bg.R) > 8 || absDiffUint8(px.G, bg.G) > 8 || absDiffUint8(px.B, bg.B) > 8 {
-						if x < minX {
-							minX = x
-						}
-						if x > maxX {
-							maxX = x
-						}
-					}
-				}
-			}
-			if maxX < minX {
+			leftGap, rightGap, ok := previewInkGaps(im, r, bg)
+			if !ok {
 				return
 			}
 			checkedStages++
-			leftGap := float32(minX) - r.X
-			rightGap := (r.X + r.W) - float32(maxX)
 			asym := rightGap - leftGap
-			if math.Abs(float64(asym)) > 48 {
+			if math.Abs(float64(asym)) > maxPreviewInkImbalance {
 				hits = append(hits, offCenterHit{
 					code: entry.Code, module: entry.NavigationModule, stageID: stageID,
 					customSection: custom,
-					stageW:        r.W, contentW: float32(maxX - minX),
+					stageW:        r.W, contentW: r.W - leftGap - rightGap,
 					leftGap: leftGap, rightGap: rightGap, asym: asym,
 				})
 			}
