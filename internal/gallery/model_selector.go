@@ -16,11 +16,13 @@ import (
 
 const (
 	modelSelectorSessionID = "model-selector-session"
+	modelSelectorBasicID   = "model-selector-basic-reasoning"
 	modelSelectorCodexID   = "model-selector-codex-ultra"
 )
 
 type modelSelectorFamily struct {
 	SessionForm, SessionModule, SessionPreview modelSelectorSessionDemo
+	BasicForm, BasicModule, BasicPreview       basicReasoningBarDemo
 	CodexForm, CodexModule, CodexPreview       codexUltraBarDemo
 }
 
@@ -74,6 +76,9 @@ func (d *modelSelectorSessionDemo) executionOptions(locale string) composer.Exec
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
 	})
 	if d.LevelSlotKey == "custom" {
+		for i := range opts.Models {
+			opts.Models[i].RenderLevel = nil
+		}
 		opts.RenderLevel = renderDemoCustomLevelSlot(locale)
 	}
 	opts.ShowPermissionInTrigger = d.ShowPermInTrigger
@@ -161,7 +166,7 @@ composer.ExecutionPicker(c, &execState, composer.ExecutionOptions{
 	Providers:          providers,   // vertical icon rail + ★ Favorites + overflow fade
 	ProviderID:         providerID,
 	OnProviderChange:   setProvider,
-	Models:             models,      // SupportedEfforts, SupportedSpeeds, optional RenderLevel
+	Models:             models,      // SupportedEfforts (default: BasicReasoningSlider; Codex: RenderLevel: composer.CodexLevelRenderer)
 	ModelID:            modelID,
 	OnModelChange:      setModel,
 	OnToggleFavorite:   toggleFav,
@@ -313,7 +318,361 @@ func modelSelectorSessionCatalogEntry() CatalogEntry {
 }
 
 // ---------------------------------------------------------------------------
-// ModelSelector-02: Codex Ultra 思考条 (Codex Ultra Reasoning Bar)
+// ModelSelector-02: 通用基础思考条 (Basic Reasoning Bar)
+// ---------------------------------------------------------------------------
+
+type basicReasoningBarDemo struct {
+	Effort       string
+	PresetKey    string
+	WidthKey     string
+	Disabled     bool
+	ReduceMotion bool
+	LastAction   string
+	Seeded       bool
+}
+
+func (d *basicReasoningBarDemo) seed() {
+	if d.Seeded {
+		return
+	}
+	d.Seeded = true
+	d.Effort = "high"
+	d.PresetKey = "four"
+	d.WidthKey = "regular"
+}
+
+func basicReasoningLevels(preset string) []slider.ReasoningLevel {
+	switch preset {
+	case "std3":
+		return []slider.ReasoningLevel{
+			{ID: "low", Label: "Low", ShortLabel: "low"},
+			{ID: "medium", Label: "Medium", ShortLabel: "med"},
+			{ID: "high", Label: "High", ShortLabel: "high"},
+		}
+	case "long":
+		return []slider.ReasoningLevel{
+			{ID: "minimal", Label: "Minimal"},
+			{ID: "balanced", Label: "Balanced"},
+			{ID: "deep", Label: "Deep Thinking"},
+			{ID: "extended", Label: "Extended Reasoning"},
+			{ID: "max", Label: "Maximum Budget"},
+		}
+	case "dense7":
+		return []slider.ReasoningLevel{
+			{ID: "off", Label: "Off", ShortLabel: "off"},
+			{ID: "minimal", Label: "Minimal", ShortLabel: "min"},
+			{ID: "low", Label: "Low", ShortLabel: "low"},
+			{ID: "medium", Label: "Medium", ShortLabel: "med"},
+			{ID: "high", Label: "High", ShortLabel: "high"},
+			{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
+			{ID: "max", Label: "Max", ShortLabel: "max"},
+		}
+	default:
+		return []slider.ReasoningLevel{
+			{ID: "low", Label: "Low", ShortLabel: "low"},
+			{ID: "medium", Label: "Medium", ShortLabel: "med"},
+			{ID: "high", Label: "High", ShortLabel: "high"},
+			{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
+		}
+	}
+}
+
+func renderBasicReasoningBar(c *ui.Context, d *basicReasoningBarDemo, compactPreview bool) {
+	locale := c.Locale()
+	d.seed()
+	tok := theme.TokensFor(c.Theme())
+	levels := basicReasoningLevels(d.PresetKey)
+
+	var activeLevel slider.ReasoningLevel
+	hasActive := false
+	for _, lvl := range levels {
+		if lvl.ID == d.Effort {
+			activeLevel = lvl
+			hasActive = true
+			break
+		}
+	}
+	if !hasActive && len(levels) > 0 {
+		activeLevel = levels[len(levels)/2]
+		d.Effort = activeLevel.ID
+		hasActive = true
+	}
+	activeLabel := activeLevel.Label
+	if activeLabel == "" {
+		activeLabel = activeLevel.ShortLabel
+	}
+
+	if compactPreview {
+		c.Key("basic-reasoning-preview")
+		ui.Column(c).FillWidth().MaxWidth(340).Gap(8).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				ui.Text(c, composerToolbarCopy(locale, "FieldEffort")).
+					FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+				badge := ui.Box(c).Padding(2, 8).Radius(10).Background(tok.Status.Neutral.Surface).Shrink(0)
+				if tok.Mode == theme.AppearanceBlack {
+					badge.Border(1, tok.Status.Neutral.Border)
+				}
+				badge.Children(func() {
+					ui.Text(c, activeLabel).FontSize(11.5).FontWeight(600).TextColor(tok.Status.Neutral.Text).SingleLine()
+				})
+			})
+			c.Key("preview-basic-slider")
+			slider.BasicReasoningSlider(c, &d.Effort, levels, slider.BasicReasoningSliderOptions{
+				Label:        modelSelectorCopy(locale, "BasicTitle"),
+				ReduceMotion: d.ReduceMotion,
+			})
+		})
+		return
+	}
+
+	cardW := float32(420)
+	if d.WidthKey == "narrow" {
+		// 220 DIP slider width + 2*18 DIP card padding + 2*1 DIP card border.
+		cardW = 258
+	}
+	panelBorder := tok.Border.Base
+	if tok.Mode == theme.AppearanceBlack {
+		panelBorder = tok.Border.Control
+	}
+
+	c.Key("basic-reasoning-stage")
+	ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Width(cardW).MaxWidthPercent(100).Padding(18).Gap(12).
+			Radius(theme.RadiusPanel).Background(tok.Surface.Canvas).Border(1, panelBorder).
+			Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(7).MinWidth(0).Grow(1).Children(func() {
+						ui.Icon(c, brands.Claude()).Size(17, 17).TextColor(tok.Text.Primary).Shrink(0).AccessHidden(true)
+						ui.Text(c, "Claude Opus 5.5").MinWidth(0).FontSize(14).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+					})
+					badge := ui.Box(c).Padding(2, 8).Radius(10).Background(tok.Status.Neutral.Surface).Shrink(0)
+					if tok.Mode == theme.AppearanceBlack {
+						badge.Border(1, tok.Status.Neutral.Border)
+					}
+					badge.Children(func() {
+						ui.Text(c, activeLabel).FontSize(11.5).FontWeight(600).TextColor(tok.Status.Neutral.Text).SingleLine()
+					})
+				})
+
+				ui.Text(c, composerToolbarCopy(locale, "FieldEffort")).
+					FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+
+				c.Key("basic-reasoning-slider")
+				slider.BasicReasoningSlider(c, &d.Effort, levels, slider.BasicReasoningSliderOptions{
+					Label:        modelSelectorCopy(locale, "BasicTitle"),
+					Disabled:     d.Disabled,
+					ReduceMotion: d.ReduceMotion,
+					OnChange: func(id string) {
+						d.LastAction = id
+					},
+				})
+			})
+	})
+}
+
+func renderBasicReasoningMatrix(c *ui.Context, locale string, reduceMotion bool) {
+	tok := theme.TokensFor(c.Theme())
+	cardBorder := tok.Border.Subtle
+	if tok.Mode == theme.AppearanceBlack {
+		cardBorder = tok.Border.Control
+	}
+	type caseCard struct {
+		key    string
+		title  string
+		preset string
+		effort string
+		maxW   float32
+	}
+	cards := []caseCard{
+		{key: "four", title: modelSelectorCopy(locale, "BasicMatrixStandard"), preset: "four", effort: "high", maxW: 0},
+		{key: "narrow", title: modelSelectorCopy(locale, "BasicMatrixNarrow"), preset: "dense7", effort: "high", maxW: 220},
+		{key: "long", title: modelSelectorCopy(locale, "BasicMatrixLong"), preset: "long", effort: "extended", maxW: 0},
+		{key: "dense7", title: modelSelectorCopy(locale, "BasicMatrixDense"), preset: "dense7", effort: "xhigh", maxW: 0},
+	}
+
+	ui.Column(c).FillWidth().Gap(10).Children(func() {
+		for row := 0; row < len(cards); row += 2 {
+			c.Key(fmt.Sprintf("basic-matrix-row-%d", row/2))
+			ui.Row(c).FillWidth().Wrap().Gap(12).Children(func() {
+				for col := 0; col < 2 && row+col < len(cards); col++ {
+					card := cards[row+col]
+					levels := basicReasoningLevels(card.preset)
+					frame := ui.Column(c.Key("basic-matrix-"+card.key)).Grow(1).MinWidth(260).Padding(14).Gap(8).
+						Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, cardBorder)
+					effort := ui.Local(frame, "effort", func() string { return card.effort })
+					frame.Children(func() {
+						ui.Text(c, card.title).FontSize(12).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
+						slot := ui.Box(c).FillWidth().MinWidth(0)
+						if card.maxW > 0 {
+							slot.MaxWidth(card.maxW)
+						}
+						slot.Children(func() {
+							c.Key("slider")
+							slider.BasicReasoningSlider(c, effort, levels, slider.BasicReasoningSliderOptions{
+								Label:        card.title,
+								ReduceMotion: reduceMotion,
+							})
+						})
+					})
+				}
+			})
+		}
+	})
+}
+
+func basicReasoningUsageSnippet() string {
+	return `levels := []slider.ReasoningLevel{
+	{ID: "low", Label: "Low", ShortLabel: "low"},
+	{ID: "medium", Label: "Medium", ShortLabel: "med"},
+	{ID: "high", Label: "High", ShortLabel: "high"},
+	{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
+}
+
+slider.BasicReasoningSlider(c, &effort, levels, slider.BasicReasoningSliderOptions{
+	Label:    "Reasoning effort",
+	OnChange: setEffort,
+})`
+}
+
+func (s *State) modelSelectorBasicSections() []documentSection {
+	d := &s.ModelSelectors.BasicForm
+	if s.Browser.ModuleStageOnly {
+		d = &s.ModelSelectors.BasicModule
+	}
+	sections := make([]documentSection, 0, 3)
+
+	sections = append(sections, documentSection{
+		ID:    "usage",
+		Title: modelSelectorCopy(s.locale, "BasicTitle"),
+		Body: func(c *ui.Context, _ float32) {
+			locale := c.Locale()
+			d.seed()
+			code := ""
+			if !s.Browser.ModuleStageOnly {
+				code = basicReasoningUsageSnippet()
+				ui.Text(c, modelSelectorCopy(locale, "BasicDesc")).
+					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			}
+			s.documentExample(c, documentExampleOptions{
+				ID:    modelSelectorBasicID,
+				Label: modelSelectorCopy(locale, "BasicTitle"),
+				Code:  code,
+				Preview: func() {
+					renderBasicReasoningBar(c, d, false)
+				},
+				Settings: func() {
+					c.Key("basic-preset")
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, modelSelectorCopy(locale, "CodexPresetLabel")).
+							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						segmented.Segmented(c, &d.PresetKey, []segmented.SegmentOption{
+							{ID: "std3", Label: modelSelectorCopy(locale, "BasicPreset3")},
+							{ID: "four", Label: modelSelectorCopy(locale, "BasicPreset4")},
+							{ID: "long", Label: modelSelectorCopy(locale, "BasicPresetLong")},
+							{ID: "dense7", Label: modelSelectorCopy(locale, "BasicPresetDense")},
+						}, segmented.Options{
+							Label:    modelSelectorCopy(locale, "CodexPresetLabel"),
+							Size:     button.Small,
+							OnChange: func(string) { c.After(0) },
+						})
+					})
+
+					c.Key("basic-width")
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
+							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						segmented.Segmented(c, &d.WidthKey, []segmented.SegmentOption{
+							{ID: "regular", Label: modelSelectorCopy(locale, "BasicWidthRegular")},
+							{ID: "narrow", Label: modelSelectorCopy(locale, "BasicWidthNarrow")},
+						}, segmented.Options{
+							Label:    composerToolbarCopy(locale, "ExecPanelLayout"),
+							Size:     button.Small,
+							OnChange: func(string) { c.After(0) },
+						})
+					})
+
+					c.Key("basic-quick-states")
+					ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+						c.Key("basic-toggle-disabled")
+						button.Button(c, modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(func() {
+							d.Disabled = !d.Disabled
+						})
+						c.Key("basic-toggle-reduce")
+						button.Button(c, modelSelectorCopy(locale, "ToggleReduceMotion"), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(func() {
+							d.ReduceMotion = !d.ReduceMotion
+						})
+					})
+				},
+				Feedback: func() {
+					levels := basicReasoningLevels(d.PresetKey)
+					status := galleryText(c.Locale(), "modelSelectorBasicFeedback", map[string]any{
+						"effort": d.Effort,
+						"count":  len(levels),
+					})
+					ui.Text(c, status).
+						Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				},
+			})
+		},
+	})
+
+	if !s.Browser.ModuleStageOnly {
+		sections = append(sections, documentSection{
+			ID:    "readouts",
+			Title: modelSelectorCopy(s.locale, "BasicMatrixTitle"),
+			Body: func(c *ui.Context, _ float32) {
+				locale := c.Locale()
+				ui.Text(c, modelSelectorCopy(locale, "BasicMatrixDesc")).
+					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				renderBasicReasoningMatrix(c, locale, d.ReduceMotion)
+			},
+		})
+
+		sections = append(sections, documentSection{
+			ID:    "contract",
+			Title: modelSelectorCopy(s.locale, "BasicContractTitle"),
+			Body: func(c *ui.Context, _ float32) {
+				ui.Text(c, modelSelectorCopy(c.Locale(), "BasicContract")).FontSize(theme.FontBody).LineHeight(1.7)
+			},
+		})
+	}
+
+	return sections
+}
+
+func modelSelectorBasicCatalogEntry() CatalogEntry {
+	return CatalogEntry{
+		Index:            783,
+		ID:               modelSelectorBasicID,
+		Name:             modelSelectorCopy("zh-Hans", "BasicTitle"),
+		ShortName:        modelSelectorCopy("zh-Hans", "BasicTitle"),
+		Purpose:          modelSelectorCopy("zh-Hans", "BasicPurpose"),
+		NavigationGroup:  "AI 组件",
+		NavigationModule: "模型选择器",
+		Category:         "AI 输入",
+		Doc:              "docs/components/slider.md",
+		Measure:          MeasureReading,
+		LivePreview:      true,
+		frame:            scrollFrame,
+		sections:         func(s *State) []documentSection { return s.modelSelectorBasicSections() },
+		render: func(s *State, c *ui.Context, d demoSize) {
+			for _, section := range s.modelSelectorBasicSections() {
+				c.Key(section.ID)
+				ui.Column(c).FillWidth().Gap(14).Children(func() {
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					section.Body(c, d.ContentWidth)
+				})
+			}
+		},
+	}
+}
+
+// ---------------------------------------------------------------------------
+// ModelSelector-03: Codex Ultra 思考条 (Codex Ultra Reasoning Bar)
 // ---------------------------------------------------------------------------
 
 type codexUltraBarDemo struct {

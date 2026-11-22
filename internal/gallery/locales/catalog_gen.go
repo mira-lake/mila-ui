@@ -29034,6 +29034,160 @@ func (msgs Messages) MetadataUsage() string {
 	return Catalog.Format(msgs.locale, "metadataUsage", nil)
 }
 
+// ModelSelectorBasicContract returns a localized message.
+func ModelSelectorBasicContract() string { return In(i18n.Locale()).ModelSelectorBasicContract() }
+
+// ModelSelectorBasicContract returns a localized message.
+func (msgs Messages) ModelSelectorBasicContract() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicContract", nil)
+}
+
+// ModelSelectorBasicContractTitle returns a localized message.
+func ModelSelectorBasicContractTitle() string {
+	return In(i18n.Locale()).ModelSelectorBasicContractTitle()
+}
+
+// ModelSelectorBasicContractTitle returns a localized message.
+func (msgs Messages) ModelSelectorBasicContractTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicContractTitle", nil)
+}
+
+// ModelSelectorBasicDesc returns a localized message.
+func ModelSelectorBasicDesc() string { return In(i18n.Locale()).ModelSelectorBasicDesc() }
+
+// ModelSelectorBasicDesc returns a localized message.
+func (msgs Messages) ModelSelectorBasicDesc() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicDesc", nil)
+}
+
+// ModelSelectorBasicFeedback returns a localized message.
+func ModelSelectorBasicFeedback(effort string, count int) string {
+	return In(i18n.Locale()).ModelSelectorBasicFeedback(effort, count)
+}
+
+// ModelSelectorBasicFeedback returns a localized message.
+func (msgs Messages) ModelSelectorBasicFeedback(effort string, count int) string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicFeedback", map[string]any{"effort": effort, "count": count})
+}
+
+// ModelSelectorBasicMatrixDense returns a localized message.
+func ModelSelectorBasicMatrixDense() string { return In(i18n.Locale()).ModelSelectorBasicMatrixDense() }
+
+// ModelSelectorBasicMatrixDense returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixDense() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixDense", nil)
+}
+
+// ModelSelectorBasicMatrixDesc returns a localized message.
+func ModelSelectorBasicMatrixDesc() string { return In(i18n.Locale()).ModelSelectorBasicMatrixDesc() }
+
+// ModelSelectorBasicMatrixDesc returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixDesc() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixDesc", nil)
+}
+
+// ModelSelectorBasicMatrixLong returns a localized message.
+func ModelSelectorBasicMatrixLong() string { return In(i18n.Locale()).ModelSelectorBasicMatrixLong() }
+
+// ModelSelectorBasicMatrixLong returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixLong() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixLong", nil)
+}
+
+// ModelSelectorBasicMatrixNarrow returns a localized message.
+func ModelSelectorBasicMatrixNarrow() string {
+	return In(i18n.Locale()).ModelSelectorBasicMatrixNarrow()
+}
+
+// ModelSelectorBasicMatrixNarrow returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixNarrow() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixNarrow", nil)
+}
+
+// ModelSelectorBasicMatrixStandard returns a localized message.
+func ModelSelectorBasicMatrixStandard() string {
+	return In(i18n.Locale()).ModelSelectorBasicMatrixStandard()
+}
+
+// ModelSelectorBasicMatrixStandard returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixStandard() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixStandard", nil)
+}
+
+// ModelSelectorBasicMatrixTitle returns a localized message.
+func ModelSelectorBasicMatrixTitle() string { return In(i18n.Locale()).ModelSelectorBasicMatrixTitle() }
+
+// ModelSelectorBasicMatrixTitle returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixTitle", nil)
+}
+
+// ModelSelectorBasicPreset3 returns a localized message.
+func ModelSelectorBasicPreset3() string { return In(i18n.Locale()).ModelSelectorBasicPreset3() }
+
+// ModelSelectorBasicPreset3 returns a localized message.
+func (msgs Messages) ModelSelectorBasicPreset3() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPreset3", nil)
+}
+
+// ModelSelectorBasicPreset4 returns a localized message.
+func ModelSelectorBasicPreset4() string { return In(i18n.Locale()).ModelSelectorBasicPreset4() }
+
+// ModelSelectorBasicPreset4 returns a localized message.
+func (msgs Messages) ModelSelectorBasicPreset4() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPreset4", nil)
+}
+
+// ModelSelectorBasicPresetDense returns a localized message.
+func ModelSelectorBasicPresetDense() string { return In(i18n.Locale()).ModelSelectorBasicPresetDense() }
+
+// ModelSelectorBasicPresetDense returns a localized message.
+func (msgs Messages) ModelSelectorBasicPresetDense() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPresetDense", nil)
+}
+
+// ModelSelectorBasicPresetLong returns a localized message.
+func ModelSelectorBasicPresetLong() string { return In(i18n.Locale()).ModelSelectorBasicPresetLong() }
+
+// ModelSelectorBasicPresetLong returns a localized message.
+func (msgs Messages) ModelSelectorBasicPresetLong() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPresetLong", nil)
+}
+
+// ModelSelectorBasicPurpose returns a localized message.
+func ModelSelectorBasicPurpose() string { return In(i18n.Locale()).ModelSelectorBasicPurpose() }
+
+// ModelSelectorBasicPurpose returns a localized message.
+func (msgs Messages) ModelSelectorBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPurpose", nil)
+}
+
+// ModelSelectorBasicTitle returns a localized message.
+func ModelSelectorBasicTitle() string { return In(i18n.Locale()).ModelSelectorBasicTitle() }
+
+// ModelSelectorBasicTitle returns a localized message.
+func (msgs Messages) ModelSelectorBasicTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicTitle", nil)
+}
+
+// ModelSelectorBasicWidthNarrow returns a localized message.
+func ModelSelectorBasicWidthNarrow() string { return In(i18n.Locale()).ModelSelectorBasicWidthNarrow() }
+
+// ModelSelectorBasicWidthNarrow returns a localized message.
+func (msgs Messages) ModelSelectorBasicWidthNarrow() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicWidthNarrow", nil)
+}
+
+// ModelSelectorBasicWidthRegular returns a localized message.
+func ModelSelectorBasicWidthRegular() string {
+	return In(i18n.Locale()).ModelSelectorBasicWidthRegular()
+}
+
+// ModelSelectorBasicWidthRegular returns a localized message.
+func (msgs Messages) ModelSelectorBasicWidthRegular() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicWidthRegular", nil)
+}
+
 // ModelSelectorCodexContract returns a localized message.
 func ModelSelectorCodexContract() string { return In(i18n.Locale()).ModelSelectorCodexContract() }
 

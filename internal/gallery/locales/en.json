@@ -438,6 +438,16 @@
   "@etUsage": {
     "description": "Expandable text gallery and usage."
   },
+  "@modelSelectorBasicFeedback": {
+    "placeholders": {
+      "effort": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@modelSelectorCodexFeedback": {
     "placeholders": {
       "effort": {
@@ -3607,7 +3617,25 @@
   "metadataTitle2": "Minimal select",
   "metadataTitle3": "Minimal Searchable Select",
   "metadataUsage": "Example and usage",
-  "modelSelectorCodexContract": "slider.ReasoningSlider adds 16-DIP edge insets and ReduceMotion support, and swaps per model family via ExecutionOptions.RenderLevel.",
+  "modelSelectorBasicContract": "Every reasoning bar must follow the shared vertical geometry contract exported in ui/slider (ReasoningBarTrackHeight = 24 DIP visual track, ReasoningBarControlHeight = 36 DIP interactive hit box, ReasoningBarGap = 6 DIP gap, ReasoningBarLabelHeight = 18 DIP stop/readout row, ReasoningBarTotalHeight = 60 DIP total), paired with a fixed 24 DIP header row and 60 DIP auto-reasoning fallback card inside ExecutionPanel. Any future model-family bar or custom RenderLevel must match these dimensions so switching models never causes a vertical jump. slider.BasicReasoningSlider provides the neutral default fallback when no custom RenderLevel is set, while the Codex capsule stays opt-in via model-level RenderLevel.",
+  "modelSelectorBasicContractTitle": "Unified height contract & universal fallback",
+  "modelSelectorBasicDesc": "Neutral discrete reasoning bar with rounded track, flush tonal fill, dot ticks, vertical pill handle, and a maxed-out monochrome accelerating pixel-field surge; switches cleanly to compact readout under narrow widths or long labels.",
+  "modelSelectorBasicFeedback": "Current stop: {effort} · {count} stops.",
+  "modelSelectorBasicMatrixDense": "Dense 7 stops",
+  "modelSelectorBasicMatrixDesc": "Compare standard 4 stops, narrow width (220 DIP), long labels, and dense 7-stop readouts side by side.",
+  "modelSelectorBasicMatrixLong": "Long-label adaptive readout",
+  "modelSelectorBasicMatrixNarrow": "Narrow width (220 DIP)",
+  "modelSelectorBasicMatrixStandard": "Standard 4 stops (low..xhigh)",
+  "modelSelectorBasicMatrixTitle": "Narrow, long-label & multi-stop readouts",
+  "modelSelectorBasicPreset3": "Standard 3 stops",
+  "modelSelectorBasicPreset4": "General 4 stops",
+  "modelSelectorBasicPresetDense": "Dense 7 stops",
+  "modelSelectorBasicPresetLong": "Long-label 5 stops",
+  "modelSelectorBasicPurpose": "Neutral discrete reasoning bar generated from a model's stops; default fallback when no family renderer is attached.",
+  "modelSelectorBasicTitle": "Basic Reasoning Bar",
+  "modelSelectorBasicWidthNarrow": "Narrow (220 DIP)",
+  "modelSelectorBasicWidthRegular": "Regular width",
+  "modelSelectorCodexContract": "slider.ReasoningSlider follows the shared reasoning-bar height contract (24 DIP visual track, 36 DIP hit box, 6 DIP gap, 18 DIP label row, 60 DIP total) while preserving the Codex blue capsule, 28→32 DIP white circular knob, Ultra violet glow, and Fast/Ultrafast particle streams. Attach it per model via ExecutionModel.RenderLevel (e.g. composer.CodexLevelRenderer); other models fall back to the same-height BasicReasoningSlider with zero layout shift.",
   "modelSelectorCodexContractTitle": "Family reasoning bar architecture",
   "modelSelectorCodexDesc": "Codex capsule reasoning bar with Standard, Fast, and Ultrafast particle effects.",
   "modelSelectorCodexFeedback": "Current stop: {effort} · Speed tier: {speed}.",
@@ -3625,7 +3653,7 @@
   "modelSelectorFieldSpeed": "Speed tier",
   "modelSelectorPreviewTrigger": "Session capsule",
   "modelSelectorSessionActionTitle": "Choose a model",
-  "modelSelectorSessionContract": "ExecutionPicker opens a popover; ExecutionPanel embeds inline. Wide panels show a 44-DIP provider rail (horizontal when narrow), cross-provider search, and custom effort slots.",
+  "modelSelectorSessionContract": "ExecutionPicker opens a popover; ExecutionPanel embeds inline. Wide panels show a 44-DIP provider rail (horizontal when narrow) and cross-provider search. The reasoning level slot locks to a 24 DIP header row plus a 60 DIP control zone (24 DIP visual track / 36 DIP hit box + 6 DIP gap + 18 DIP label row), so switching between BasicReasoningSlider, Codex ReasoningSlider, custom RenderLevel, and no-effort models never shifts panel height.",
   "modelSelectorSessionContractTitle": "Layout & Usage",
   "modelSelectorSessionFeedbackIdle": "Ready · {provider} / {model} · effort: {effort} · speed: {speed} · permission: {permission}.",
   "modelSelectorSessionTitle": "Session Model Selector",
