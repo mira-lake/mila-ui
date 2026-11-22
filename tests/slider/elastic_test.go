@@ -138,7 +138,7 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 			base := elasticInk(tt, dark)
 			resting := 28
 			if slim {
-				resting = 20
+				resting = 22
 			}
 			if base.Dy() < resting-1 || base.Dy() > resting+1 {
 				t.Fatalf("baseline geometry %+v want dy~%d", base, resting)
@@ -156,9 +156,9 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 				}
 				inside = ink
 			}
-			wantBars := 44
+			wantBars := 40
 			if slim {
-				wantBars = 72
+				wantBars = 56
 			}
 			if bars != wantBars {
 				t.Fatalf("segment density: got %d want %d", bars, wantBars)
@@ -273,9 +273,9 @@ func TestElasticSliderRestingStaircaseAndFocusedStretch(t *testing.T) {
 	for _, slim := range []bool{false, true} {
 		for _, rtl := range []bool{false, true} {
 			t.Run(fmt.Sprintf("slim=%t/rtl=%t", slim, rtl), func(t *testing.T) {
-				segments := 44
+				segments := 40
 				if slim {
-					segments = 72
+					segments = 56
 				}
 				value := 50.0
 				fill := ui.RGB(240, 96, 32)
@@ -484,9 +484,9 @@ func TestElasticSliderContinuousPartialColorAcrossBoundary(t *testing.T) {
 	for _, slim := range []bool{false, true} {
 		for _, rtl := range []bool{false, true} {
 			t.Run(fmt.Sprintf("slim=%t/rtl=%t", slim, rtl), func(t *testing.T) {
-				segments := 44
+				segments := 40
 				if slim {
-					segments = 72
+					segments = 56
 				}
 				value := 50.0
 				tt := ui.NewTester(func(c *ui.Context) {
@@ -589,9 +589,9 @@ func TestElasticSliderDisabledHierarchyMonotonic(t *testing.T) {
 			img := tt.Image()
 			bg := img.RGBAAt(4, 4)
 			y := int(r.Y + r.H/2)
-			segments := 44
+			segments := 40
 			if slim {
-				segments = 72
+				segments = 56
 			}
 			pitch := r.W / float32(segments)
 			sampleTick := func(idx int) color.RGBA {

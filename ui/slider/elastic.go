@@ -134,17 +134,17 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		filledBase = quietInk.Mix(active, .72)
 	}
 
-	segments := 44
-	emptyH, filledH, cursorBoost := float32(10), float32(16), float32(12)
+	segments := 40
+	emptyH, filledH, cursorBoost := float32(11), float32(17), float32(11)
 	peakH, pressBoost := float32(34), float32(3)
 	maxBarW, minBarW, widthRatio, minPitch := float32(3.2), float32(1.5), float32(.38), float32(3.2)
-	cursorSigma2, hoverSigma2 := 5.0, 12.5
+	cursorSigma2, hoverSigma2 := 4.2, 10.5
 	if o.Slim {
-		segments = 72
-		emptyH, filledH, cursorBoost = 6, 10, 10
+		segments = 56
+		emptyH, filledH, cursorBoost = 9, 14, 8
 		peakH, pressBoost = 26, 2
-		maxBarW, minBarW, widthRatio, minPitch = 2, 1, .34, 2.4
-		cursorSigma2, hoverSigma2 = 7.0, 26.0
+		maxBarW, minBarW, widthRatio, minPitch = 2.2, 1, .36, 2.8
+		cursorSigma2, hoverSigma2 = 5.2, 17.0
 	}
 
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
