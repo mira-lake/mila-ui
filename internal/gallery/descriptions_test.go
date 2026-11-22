@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -64,6 +65,32 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 		}
 	}
 	s.Close()
+}
+
+func TestGroupedDescriptionsPreviewCentersPaintedContentInBothLanguages(t *testing.T) {
+	s := New()
+	defer s.Close()
+	defer func() { documentStageProbe = nil }()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Descriptions-07")
+	var stage ui.Rect
+	documentStageProbe = func(id string, r ui.Rect) {
+		if id == "descriptions-grouped" {
+			stage = r
+		}
+	}
+	tt := ui.NewTesterWith(s.View, 1920, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	for _, language := range []string{"zh-Hans", "en"} {
+		stage = ui.Rect{}
+		tt.SetLocale(language)
+		tt.Frame()
+		tt.Frame()
+		im := tt.Image()
+		left, right, ok := previewInkGaps(im, stage, im.RGBAAt(400, 120))
+		if !ok || math.Abs(float64(left-right)) > maxPreviewInkImbalance {
+			t.Errorf("%s grouped preview at %+v has uneven painted margins: left %.0f, right %.0f", language, stage, left, right)
+		}
+	}
 }
 
 func TestWorkingDescriptionsDetailEvidence(t *testing.T) {
