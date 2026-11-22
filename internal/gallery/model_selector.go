@@ -646,7 +646,7 @@ func (s *State) modelSelectorBasicSections() []documentSection {
 
 func modelSelectorBasicCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            782,
+		Index:            783,
 		ID:               modelSelectorBasicID,
 		Name:             modelSelectorCopy("zh-Hans", "BasicTitle"),
 		ShortName:        modelSelectorCopy("zh-Hans", "BasicTitle"),

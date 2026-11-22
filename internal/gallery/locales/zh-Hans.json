@@ -2537,13 +2537,6 @@
       }
     }
   },
-  "@quotaPoolRailHintOpen": {
-    "placeholders": {
-      "id": {
-        "type": "String"
-      }
-    }
-  },
   "@quotaPoolRefreshed": {
     "placeholders": {
       "name": {
@@ -5167,6 +5160,8 @@
   "catalog_shortcut_recorder_short": "快捷键录入器",
   "catalog_sidebar_arrowless_name": "无箭头带线侧栏",
   "catalog_sidebar_arrowless_purpose": "无箭头带线侧栏，点击分组行直接展开或收起。",
+  "catalog_sidebar_icon_tree_name": "带前置图标与树线的侧边栏",
+  "catalog_sidebar_icon_tree_purpose": "紧凑导航，父子行均有前置图标，树线沿分组图标的中线连接下级条目。",
   "catalog_sidebar_collapsible_name": "带线侧栏",
   "catalog_sidebar_collapsible_purpose": "带连接线的可折叠侧栏，收起后重开仍保留选中项。",
   "catalog_sidebar_icons_name": "图标分组侧栏",
@@ -5608,6 +5603,22 @@
   "composerCompletionTitle": "触发补全与活实体引用",
   "composerConversationComplete": "完成当前回合",
   "composerConversationCompleted": "当前回合已完成。",
+  "composerConversationHistory1Request": "尖峰从 14:07 开始。所有接口都慢了吗？",
+  "composerConversationHistory1Response": "客户列表接口的变化最大，详情接口还在平时的范围内。先单独比较客户列表接口在 14:07 前后的请求，这样不同接口的请求占比就不会影响对照。",
+  "composerConversationHistory2Request": "我取了前后各十分钟的记录。链路里要看哪些时间？",
+  "composerConversationHistory2Response": "对每条慢请求记下总耗时、每次尝试的耗时和尝试前的等待时间。服务端只用了 100 毫秒、两次尝试之间却等了 1,400 毫秒，这和第一次请求本身就花了 1,500 毫秒是两种情况。",
+  "composerConversationHistory3Request": "第一次尝试还是 90 毫秒左右。最长的一段等在第四次尝试前面。",
+  "composerConversationHistory3Response": "看第三次请求为什么要重试。如果大部分是限流，就查清等待时间来自哪里。把超时和限流分开看，避免两类请求的耗时混在一起。",
+  "composerConversationHistory4Request": "第三次尝试大多被限流了，响应里给了重试等待时间。",
+  "composerConversationHistory4Response": "拿几条完整链路做对照，比较响应给出的延迟和客户端实际等待的时间。如果两边一致，就继续看为什么发布后有更多请求走到了第三次尝试。",
+  "composerConversationHistory5Request": "新版列表一打开就会一起请求前三页。",
+  "composerConversationHistory5Response": "这些请求可能集中在了同一段时间。用相同的测试数据和请求速率再走一遍列表，只在打开时请求第一页，后两页等用到时再请求。",
+  "composerConversationHistory6Request": "只提前请求第一页以后，几乎没有请求走到第四次尝试了。",
+  "composerConversationHistory6Response": "对照两轮的尾部延迟，把重试次数也放在旁边。再记录首批内容出现的时间，这样能看出延后请求对用户真正等的那一步有什么影响。",
+  "composerConversationHistory7Request": "首批内容出现的时间差不多，p95 从 1.8 秒降到了 760 毫秒。",
+  "composerConversationHistory7Response": "把两个时间和各次尝试的次数记在一起。改默认行为前，按同样的流量再跑一遍。如果延迟分布又变了，也能回头找到这次的对照。",
+  "composerConversationHistory8Request": "下一轮我先看哪个数字？",
+  "composerConversationHistory8Response": "先看下一轮的 p95。",
   "composerConversationResponse": "先比较尖峰前后的重试间隔，确认请求耗时是否主要集中在等待第四次重试。",
   "composerConversationRunNext": "运行下一回合",
   "composerConversationSent": "消息已发送。",
@@ -5631,7 +5642,7 @@
   "composerOrchFeedbackDispatchPaused": "自动派发已安全暂停：队首轮次正在编辑器中修改。",
   "composerOrchFeedbackDispatched": "已派发队首方块：{label}",
   "composerOrchFeedbackEnqueued": "已入队为第 {turns} 轮（随附 {atts} 个草稿附件）。",
-  "composerOrchFeedbackIdle": "就绪 · 已编排 {turns} 轮（共 {messages} 条）· 悬停方块可预览与微操，点击 ↩ 立即体验原草稿自动暂存。",
+  "composerOrchFeedbackIdle": "就绪 · 已编排 {turns} 轮（共 {messages} 条）· 悬停方块即可预览，也可撤回至输入框修改。",
   "composerOrchFeedbackQueue": "编排队列已更新 · 待发 {turns} 轮（共 {messages} 条）。",
   "composerOrchFeedbackQueueEmpty": "编排队列已全部派发完毕。",
   "composerOrchFeedbackRejectBarrier": "已拦截合并：不可跨越 /compact 硬屏障合并轮次。",
@@ -6483,7 +6494,7 @@
   "holdLongHint": "按住 1.5 秒；键盘可持续按住空格或回车，Esc 取消。",
   "holdReduced": "减少动效",
   "holdReset": "重新体验",
-  "hoverCardContract": "悬停 450ms 或 Tab 聚焦展开预览，同组切换 60ms；Esc 或滚动关闭，不抢焦点不拦截点击。",
+  "hoverCardContract": "悬停 160ms 或 Tab 聚焦展开预览，同组悬停立即切换，移出 100ms 后关闭；Esc 或滚动关闭，不抢焦点不拦截点击。",
   "hoverCardContractTitle": "交互说明",
   "hoverCardDesc0": "在正文中嵌入文件与会话引用，悬停或按 Tab 预览详情，点击直接打开。",
   "hoverCardDesc1": "同组行共享作用域：首次悬停按标准延迟打开，相邻行间快速无缝切换。",
@@ -7312,7 +7323,7 @@
   "navDemoArchive": "已归档 · 78",
   "navDemoCancel": "取消",
   "navDemoConfirmDelete": "确认模拟删除",
-  "navDemoContract": "方向键移动焦点，Enter/Space 激活项，点击分支仅展开折叠而不改变当前选中会话。",
+  "navDemoContract": "方向键移动焦点，Enter 或空格激活条目。点击分支可展开或收起，保留当前选中条目。",
   "navDemoContractTitle": "键盘与展开",
   "navDemoCreate": "新建会话",
   "navDemoDelete": "删除",
@@ -7342,6 +7353,7 @@
   "navDemodeployments": "发布环境",
   "navDemofields": "文本输入",
   "navDemofiles": "文件",
+  "navDemoguides": "指南",
   "navDemoinputs": "输入",
   "navDemomenus": "菜单",
   "navDemometrics": "实时指标",
@@ -7717,6 +7729,7 @@
   "projectNavigationmoreLabel": "展开更多",
   "projectNavigationnew": "新建会话",
   "projectNavigationnewRequested": "已请求新建会话",
+  "projectNavigationReuseSidebar": "紧凑侧边栏的树线从文件夹图标中线连到下级条目。",
   "projectNavigationopened": "已打开会话",
   "projectNavigationrename": "重命名",
   "projectNavigationrenameRequested": "已请求重命名",
@@ -7739,7 +7752,7 @@
   "quotaPoolFieldDenseList": "扩展至 12 个订阅池",
   "quotaPoolFieldDenseListDesc": "填充 12 项订阅，体验无滚动条平滑滚动与边缘渐隐。",
   "quotaPoolFieldHoverOpen": "悬停打开详情",
-  "quotaPoolFieldHoverOpenDesc": "点击始终锁定详卡；开启悬停后，扫过列表即可预览各池。",
+  "quotaPoolFieldHoverOpenDesc": "在水池图标上稍作停留，即可打开第一张详卡。",
   "quotaPoolFieldProvider": "品牌标",
   "quotaPoolFieldSecondaryRing": "外圈周期环",
   "quotaPoolFieldSize": "直径",
@@ -7757,10 +7770,11 @@
   "quotaPoolNavTasks": "任务",
   "quotaPoolNavThreads": "会话",
   "quotaPoolPrimaryLevel": "当前可用池",
-  "quotaPoolRailContract": "水池数量不设上限，超出高度后隐藏滚动条，支持滚轮平滑滑动与悬停微推。点击锁定右侧 ReadingRow-04 详卡，悬停预览可按需开启。",
+  "quotaPoolRailContract": "水池数量不设上限，超出高度后可用滚轮和悬停箭头滚动。点击水池打开详卡，打开后可悬停切换。也可以开启悬停打开第一张详卡。",
   "quotaPoolRailDesc": "52 DIP 水池轨配右侧详卡，支持多窗口与 Antigravity 双分组。",
-  "quotaPoolRailHintClosed": "点击左侧水池展开详情。",
-  "quotaPoolRailHintOpen": "已展开 {id} 详情；按 Esc 或点空白处收起。",
+  "quotaPoolRailHintClosed": "选择一个水池查看额度详情。",
+  "quotaPoolRailHintOpen": "悬停在另一水池上即可切换。再次点击当前水池、按 Esc 或点击卡片外部可收起。",
+  "quotaPoolRailHintPreview": "悬停可切换水池。点击当前水池可选中，按 Esc 或点击卡片外部可收起。",
   "quotaPoolRailPurpose": "52 DIP 侧栏水池轨与锚定多窗口详情弹层。",
   "quotaPoolRailTitle": "侧栏水池轨与弹层",
   "quotaPoolRefreshed": "已请求刷新 {name} 额度快照。",
@@ -7886,6 +7900,26 @@
   "recorderToolbarAdd": "添加工具（示意）",
   "recorderToolbarModel": "模型 ▾",
   "recorderToolbarSend": "发送按钮（示意）",
+  "recorderAppearance": "外观",
+  "recorderAppearanceOutline": "描边",
+  "recorderAppearanceQuiet": "静默",
+  "recorderAppearanceSoft": "柔和",
+  "recorderInPlaceCancel": "取消录音",
+  "recorderInPlaceContract": "保持固定方形占位，在麦克风、录音确认与处理中三态间原位切换，不挤压邻近控件。时长展示在提示与无障碍读数中，聚焦时按 Esc 可取消。",
+  "recorderInPlaceDescription": "固定占位紧邻发送键，在麦克风、录音确认与处理中之间原位切换，不展开也不移动邻近控件。",
+  "recorderInPlaceListening": "录音中 · {elapsed}（按 Esc 或点取消放弃）",
+  "@recorderInPlaceListening": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "recorderInPlaceTitle": "原位录音",
+  "recorderSize": "尺寸",
+  "recorderSizeDefault": "40 DIP",
+  "recorderSizeMedium": "36 DIP",
+  "recorderSizeSmall": "28 DIP",
   "reelClock24": "使用 24 小时制",
   "reelCommitted": "已提交时刻：{value}",
   "reelCommittedEmpty": "已提交时刻：未选择",

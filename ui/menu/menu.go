@@ -235,7 +235,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 						if entry.KeepOpen {
 							item.KeepOpen()
 						}
-						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth)
+						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, o.Appearance)
 						if len(entry.Children) > 0 {
 							if root && item.Highlighted() && !disabled {
 								rootSubmenu = true

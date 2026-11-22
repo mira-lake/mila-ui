@@ -125,8 +125,10 @@ type VoiceOptions struct {
 	Enabled bool
 	Phase   recorder.Phase
 	Elapsed time.Duration
-	// Samples carries legacy recorder levels for source compatibility. The in-place
-	// button uses Phase and Elapsed for its display.
+	// Samples supplies normalized [0, 1] microphone amplitudes for the in-place
+	// four-bar equalizer while Recording. When empty or nil, the recorder uses
+	// a calm simulated vocal cadence; when supplied with silent values, bars
+	// settle to the quiet baseline.
 	Samples   []float32
 	OnStart   func()
 	OnConfirm func()
@@ -168,7 +170,6 @@ type State struct {
 	sendMenuOpen       bool
 	plusMenuOpen       bool
 	execState          ExecutionState
-	voiceHandle        ui.Handle
 	editorHandle       ui.Handle
 	editorLines        ui.TextLines
 	hasPendingSel      bool
@@ -215,9 +216,12 @@ type State struct {
 	orchestrationFiles *dropzone.State
 	orchMoreOpen       bool
 	orchSelectedIDs    map[string]bool
+	orchFocusID        string
 	orchPreview        orchPreviewState
+	orchRemoval        orchRemovalMotion
 	orchDrag           orchDragState
 	orchScroll         ui.ScrollState
+	orchScrollAnchor   orchScrollAnchor
 	draftAttachments   []QueuedAttachment
 	draftExcludedIDs   map[string]bool
 	dockScopeOpen      bool
@@ -303,9 +307,12 @@ func (s *State) Close() {
 	s.orchestration = composercore.OrchestrationQueue{}
 	s.orchestrationFiles = nil
 	s.orchSelectedIDs = nil
+	s.orchFocusID = ""
 	s.orchPreview = orchPreviewState{}
+	s.orchRemoval = orchRemovalMotion{}
 	s.orchDrag.resetAll()
 	s.orchScroll = ui.ScrollState{}
+	s.orchScrollAnchor = orchScrollAnchor{}
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
 	s.dockScopeOpen = false
@@ -694,7 +701,10 @@ func (s *State) resetCompletionPopup() {
 
 // Options configures one Composer build. All labels have localized defaults.
 // MinLines and MaxLines default to 2 and 8 in compact mode; ExpandedHeight
-// defaults to 280 DIP when State.Expanded is true. Synchronous slot callbacks
+// defaults to 280 DIP when State.Expanded is true. A positive MaxHeight
+// budgets the whole composer, including trays, toolbar and footer. The editor
+// yields space to that chrome and scrolls internally. Allow room for the
+// supplied slots and at least one line of editing. Synchronous slot callbacks
 // run during construction and must not retain build-scoped Elements.
 type Options struct {
 	Label, Placeholder string
@@ -714,6 +724,7 @@ type Options struct {
 	ReadOnly           bool
 	ReduceMotion       bool
 	MaxWidth           float32
+	MaxHeight          float32
 	Appearance         *theme.Appearance
 
 	TopTray         func(c *ui.Context)

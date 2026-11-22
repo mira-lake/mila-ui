@@ -21,10 +21,7 @@ func (d *projectNavigationForm) projectNavigationWindow(c *ui.Context) ([]sideba
 		if project.Open == nil {
 			project.Open = &d.Nodes[i].Expanded
 		}
-		project.Icon = icons.Folder()
-		if *project.Open {
-			project.Icon = icons.FolderOpen()
-		}
+		project.Icon = sidebarFolderIcon(*project.Open)
 		all := d.ShowAll[projectID]
 		children := project.Children
 		count := len(children)

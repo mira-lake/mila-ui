@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"image/color"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
@@ -26,8 +29,12 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 						tt := ui.NewTester(s.View, width, 844)
 						tt.SetLocale(locale)
 						label := galleryText(locale, "undoArchive")
+						minTarget := float32(36)
+						if id == "button-undo-row" {
+							minTarget = 28
+						}
 						a, ok := tt.AccessByRole(ui.RoleButton, label)
-						if !ok || a.Bounds.W < 36 || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width) || a.Bounds.Y+a.Bounds.H > 844 {
+						if !ok || a.Bounds.W < minTarget || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width) || a.Bounds.Y+a.Bounds.H > 844 {
 							t.Fatalf("first example is not usable: %+v", a)
 						}
 						mustClick(t, tt, label)
@@ -79,6 +86,208 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 					})
 				}
 			}
+		}
+	}
+}
+
+func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
+	shotDir := os.Getenv("MILA_MENU_UNDO_SHOTS")
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hc=%t", mode, highContrast), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}))
+				s.RestoreBrowserLocation("#components/ReversibleAction-01")
+				tt := ui.NewTester(s.View, 1280, 844)
+				tt.SetLocale("zh-Hans")
+				tok := theme.TokensForAppearance(s.Appearance)
+
+				label := galleryText("zh-Hans", "undoArchive")
+				btn, ok := tt.AccessByRole(ui.RoleButton, label)
+				if !ok {
+					t.Fatalf("missing archive button %q", label)
+				}
+				r := btn.Bounds
+				if r.W != 28 || r.H != 28 {
+					t.Fatalf("archive button bounds = %.0fx%.0f, want 28x28", r.W, r.H)
+				}
+				// Verify vertical centering inside the 44 DIP archive row by locating
+				// the row's top and bottom borders around the button's horizontal span.
+				idleImg := cloneRGBA(tt.Image())
+				if shotDir != "" && !highContrast {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("undo-row-%s-idle.png", mode))
+				}
+				// Sample canvas color well above the row to locate exact row top/bottom edges.
+				canvasPx := idleImg.RGBAAt(int(r.X+r.W/2), int(r.Y)-24)
+				rowTop, rowBot := -1, -1
+				probeX := int(r.X) - 20
+				for y := int(r.Y) - 16; y <= int(r.Y); y++ {
+					if idleImg.RGBAAt(probeX, y) != canvasPx {
+						rowTop = y
+						break
+					}
+				}
+				for y := int(r.Y+r.H) + 16; y >= int(r.Y+r.H); y-- {
+					if idleImg.RGBAAt(probeX, y) != canvasPx {
+						rowBot = y
+						break
+					}
+				}
+				rowH := rowBot - rowTop + 1
+				if rowH < 43 || rowH > 45 {
+					t.Fatalf("archive row rendered height = %d (y=%d..%d), want 44", rowH, rowTop, rowBot)
+				}
+				rowCenterY := float64(rowTop+rowBot) / 2.0
+				btnCenterY := float64(r.Y) + float64(r.H)/2.0
+				if math.Abs(btnCenterY-rowCenterY) > 1.0 {
+					t.Fatalf("archive button vertically off-center: btnCenterY=%.1f rowCenterY=%.1f", btnCenterY, rowCenterY)
+				}
+
+				// Hover must change pixels inside the button bounds in ALL 3 themes
+				// while keeping hit bounds and undo phase stable.
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.Advance(180 * time.Millisecond)
+				hoverImg := cloneRGBA(tt.Image())
+				if shotDir != "" && !highContrast {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("undo-row-%s-hover.png", mode))
+				}
+				changed := 0
+				for y := int(r.Y); y < int(r.Y+r.H); y++ {
+					for x := int(r.X); x < int(r.X+r.W); x++ {
+						if idleImg.RGBAAt(x, y) != hoverImg.RGBAAt(x, y) {
+							changed++
+						}
+					}
+				}
+				if changed < 40 {
+					t.Fatalf("%s hover changed only %d pixels inside archive button, want visible hover feedback", mode, changed)
+				}
+				afterHover, _ := tt.AccessByRole(ui.RoleButton, label)
+				d := buttonExampleState(&s.ButtonFamily.Examples, "button-undo-row")
+				if afterHover.Bounds != r || d.Undo.Phase() != button.UndoIdle {
+					t.Fatalf("hover moved button or mutated phase: bounds %v->%v phase=%v", r, afterHover.Bounds, d.Undo.Phase())
+				}
+
+				// Move pointer off, Tab to focus the archive button, and confirm an
+				// unclipped focus ring outside the button bounds (bottom edge is clear
+				// of the tooltip floating above the button).
+				tt.Move(0, 0)
+				tt.Frame()
+				var focusedRect ui.Rect
+				focused := false
+				for range 40 {
+					tt.Key(0, ui.KeyTab)
+					if info, ok := tt.AccessByRole(ui.RoleButton, label); ok && info.Focused {
+						focused = true
+						focusedRect = info.Bounds
+						break
+					}
+				}
+				if !focused {
+					t.Fatal("could not reach archive button by keyboard Tab")
+				}
+				focusImg := cloneRGBA(tt.Image())
+				if shotDir != "" && !highContrast {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("undo-row-%s-focus.png", mode))
+				}
+				ringWant := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: 255}
+				ringPixels := 0
+				for y := int(focusedRect.Y+focusedRect.H) + 1; y < int(focusedRect.Y+focusedRect.H)+7; y++ {
+					if focusImg.RGBAAt(int(focusedRect.X+focusedRect.W/2), y) == ringWant {
+						ringPixels++
+					}
+				}
+				if ringPixels < int(tok.Focus.Width) {
+					t.Fatalf("focus ring pixels below archive button = %d, want at least %g (ring %v)", ringPixels, tok.Focus.Width, ringWant)
+				}
+
+				// Click -> 2.5s bottom-up reservoir fill -> pending hover check -> commit -> check -> collapse.
+				mustClick(t, tt, label)
+				tt.Move(0, 0)
+				tt.Advance(400 * time.Millisecond)
+				earlyUndo := cloneRGBA(tt.Image())
+				// Hovering the active OLED reservoir must visibly upgrade its border.
+				if mode == theme.AppearanceBlack {
+					midX, topEdgeY := int(r.X+r.W/2), int(r.Y)
+					restingTop := earlyUndo.RGBAAt(midX, topEdgeY)
+					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.Frame()
+					hoveredTop := tt.Image().RGBAAt(midX, topEdgeY)
+					if restingTop == hoveredTop {
+						t.Fatalf("OLED pending hover lost border feedback at (%d,%d): %v", midX, topEdgeY, hoveredTop)
+					}
+					tt.Move(0, 0)
+					tt.Frame()
+				}
+				tt.Advance(1200 * time.Millisecond)
+				lateUndo := cloneRGBA(tt.Image())
+				if shotDir != "" && !highContrast {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("undo-row-%s-undo-mid.png", mode))
+				}
+				risingChanged := 0
+				for y := int(r.Y) + 2; y < int(r.Y+r.H)-2; y++ {
+					for x := int(r.X) + 2; x < int(r.X+r.W)-2; x++ {
+						if earlyUndo.RGBAAt(x, y) != lateUndo.RGBAAt(x, y) {
+							risingChanged++
+						}
+					}
+				}
+				if risingChanged < 20 {
+					t.Fatalf("%s undo reservoir did not visibly rise (%d changed pixels)", mode, risingChanged)
+				}
+				pendingBtn, _ := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "undoCancel"))
+				if pendingBtn.Bounds != r {
+					t.Fatalf("pending phase changed hit bounds: %v -> %v", r, pendingBtn.Bounds)
+				}
+				tt.Advance(900 * time.Millisecond)
+				if d.Undo.Phase() != button.UndoCommitting {
+					t.Fatalf("phase at 2.5s = %v, want UndoCommitting", d.Undo.Phase())
+				}
+				tt.Advance(400 * time.Millisecond)
+				if d.Undo.Phase() != button.UndoSucceeded {
+					t.Fatalf("phase after receipt = %v, want UndoSucceeded", d.Undo.Phase())
+				}
+				if mode == theme.AppearanceBlack {
+					succImg := tt.Image()
+					wantBorder := color.RGBA{R: tok.Status.Success.Border.R, G: tok.Status.Success.Border.G, B: tok.Status.Success.Border.B, A: 255}
+					borderHits := 0
+					for x := int(r.X) + 6; x < int(r.X+r.W)-6; x++ {
+						if succImg.RGBAAt(x, int(r.Y)) == wantBorder || succImg.RGBAAt(x, int(r.Y)+1) == wantBorder {
+							borderHits++
+						}
+					}
+					if borderHits < 4 {
+						t.Fatalf("OLED success border missing on ReversibleAction-01: hits=%d want >= 4", borderHits)
+					}
+					peakContrast := 1.0
+					for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
+						for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
+							p := succImg.RGBAAt(x, y)
+							if cr := theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), tok.Status.Success.SurfacePressed); cr > peakContrast {
+								peakContrast = cr
+							}
+						}
+					}
+					if peakContrast < theme.ContrastNormalText {
+						t.Fatalf("OLED success check contrast = %.2f, want >= 4.5:1", peakContrast)
+					}
+				}
+				if shotDir != "" && !highContrast {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("undo-row-%s-success.png", mode))
+				}
+				tt.Advance(900 * time.Millisecond)
+				if !d.Undo.Settled() {
+					t.Fatal("success did not settle")
+				}
+				if _, exists := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "undoArchived")); exists {
+					t.Fatal("completed row did not collapse")
+				}
+				if shotDir != "" && !highContrast {
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("undo-row-%s-collapsed.png", mode))
+				}
+			})
 		}
 	}
 }

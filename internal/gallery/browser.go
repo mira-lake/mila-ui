@@ -111,6 +111,7 @@ var browserModuleKeys = func() map[[2]string]string {
 const (
 	browserToolbarHeight float32 = 56
 	browserNarrowWidth   float32 = 900
+	catalogPreviewInset  float32 = 16
 )
 
 func browserModuleKey(group, module string) string {
@@ -937,6 +938,9 @@ func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, card
 // catalogPreviewHeight groups small controls by their existing navigation module.
 // Everything else keeps the full preview viewport, including captured consumers.
 func catalogPreviewHeight(e CatalogEntry) float32 {
+	if e.Code == sidebarIconTreeCode {
+		return sidebarFormHeight(sidebarIconTreeFormIndex, true) + 2*catalogPreviewInset
+	}
 	if e.ID == composerAttachmentsID {
 		// Composer-04 previews attachment chips inside the bottom toolbar.
 		return 248
@@ -982,7 +986,7 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, prev
 	c.Key(e.Index)
 	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.35)).Background(browserPreviewSurface(c.Theme(), browserCatalogSurface)).Clip().Children(func() {
 		c.Key("preview")
-		ui.Column(c).Bind(&hdl.preview).FillWidth().Height(previewHeight).Clip().Padding(16).Center().Children(func() { s.browserPreview(c, e) })
+		ui.Column(c).Bind(&hdl.preview).FillWidth().Height(previewHeight).Clip().Padding(catalogPreviewInset).Center().Children(func() { s.browserPreview(c, e) })
 		ui.Column(c).FillWidth().Grow(1).Padding(0, 16, 12, 16).Gap(4).Children(func() {
 			c.Key("open")
 			name := sidebarLabel(c.Locale(), e)

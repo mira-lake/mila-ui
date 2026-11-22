@@ -68,7 +68,7 @@ func TestKeyboardPreviewSurvivesCancelledWarmHandoff(t *testing.T) {
 					for _, name := range names {
 						c.Key(name)
 						b := button.Button(c, name, button.Options{})
-						o := hovercard.Options{ID: name, Scope: &scope, ReduceMotion: true}
+						o := hovercard.Options{ID: name, Scope: &scope, WarmDelay: 60 * time.Millisecond, ReduceMotion: true}
 						if name == "successor" {
 							o.Disabled = cancel
 						} else {
@@ -87,7 +87,7 @@ func TestKeyboardPreviewSurvivesCancelledWarmHandoff(t *testing.T) {
 			}
 			moveToHoverTrigger(t, tt, "successor")
 			cancel = true
-			tt.Advance(hovercard.DefaultWarmDelay + 5*time.Millisecond)
+			tt.Advance(65 * time.Millisecond)
 			if scope.ActiveID() != "focused" || !tt.HasText("focused preview") || !slices.Equal(events, []bool{true}) {
 				t.Fatalf("cancelled successor displaced focused preview: active=%q events=%v", scope.ActiveID(), events)
 			}
@@ -293,9 +293,11 @@ func TestScopeCloseCancelsPendingHoverUntilPointerLeaves(t *testing.T) {
 	for _, withActiveCard := range []bool{false, true} {
 		name := "cold hover"
 		delay := hovercard.DefaultOpenDelay
+		var warmDelay time.Duration
 		if withActiveCard {
 			name = "warm successor"
-			delay = hovercard.DefaultWarmDelay
+			warmDelay = 60 * time.Millisecond
+			delay = warmDelay
 		}
 		t.Run(name, func(t *testing.T) {
 			var scope hovercard.Scope
@@ -309,7 +311,7 @@ func TestScopeCloseCancelsPendingHoverUntilPointerLeaves(t *testing.T) {
 					}
 					anchor := ui.Button(c.Key("pending"), "Pending")
 					hovercard.HoverCard(c, anchor, hovercard.Options{
-						ID: "pending", Scope: &scope, ReduceMotion: true,
+						ID: "pending", Scope: &scope, WarmDelay: warmDelay, ReduceMotion: true,
 						OnOpenChange: func(open bool) { events = append(events, open) },
 					}, func() { ui.Text(c, "Pending preview") })
 				})

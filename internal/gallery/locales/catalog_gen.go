@@ -11918,6 +11918,22 @@ func (msgs Messages) CatalogSidebarArrowlessPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_sidebar_arrowless_purpose", nil)
 }
 
+// CatalogSidebarIconTreeName returns a localized message.
+func CatalogSidebarIconTreeName() string { return In(i18n.Locale()).CatalogSidebarIconTreeName() }
+
+// CatalogSidebarIconTreeName returns a localized message.
+func (msgs Messages) CatalogSidebarIconTreeName() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_icon_tree_name", nil)
+}
+
+// CatalogSidebarIconTreePurpose returns a localized message.
+func CatalogSidebarIconTreePurpose() string { return In(i18n.Locale()).CatalogSidebarIconTreePurpose() }
+
+// CatalogSidebarIconTreePurpose returns a localized message.
+func (msgs Messages) CatalogSidebarIconTreePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_icon_tree_purpose", nil)
+}
+
 // CatalogSidebarCollapsibleName returns a localized message.
 func CatalogSidebarCollapsibleName() string { return In(i18n.Locale()).CatalogSidebarCollapsibleName() }
 
@@ -15626,6 +15642,166 @@ func ComposerConversationCompleted() string { return In(i18n.Locale()).ComposerC
 // ComposerConversationCompleted returns a localized message.
 func (msgs Messages) ComposerConversationCompleted() string {
 	return Catalog.Format(msgs.locale, "composerConversationCompleted", nil)
+}
+
+// ComposerConversationHistory1Request returns a localized message.
+func ComposerConversationHistory1Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory1Request()
+}
+
+// ComposerConversationHistory1Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory1Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory1Request", nil)
+}
+
+// ComposerConversationHistory1Response returns a localized message.
+func ComposerConversationHistory1Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory1Response()
+}
+
+// ComposerConversationHistory1Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory1Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory1Response", nil)
+}
+
+// ComposerConversationHistory2Request returns a localized message.
+func ComposerConversationHistory2Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory2Request()
+}
+
+// ComposerConversationHistory2Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory2Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory2Request", nil)
+}
+
+// ComposerConversationHistory2Response returns a localized message.
+func ComposerConversationHistory2Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory2Response()
+}
+
+// ComposerConversationHistory2Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory2Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory2Response", nil)
+}
+
+// ComposerConversationHistory3Request returns a localized message.
+func ComposerConversationHistory3Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory3Request()
+}
+
+// ComposerConversationHistory3Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory3Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory3Request", nil)
+}
+
+// ComposerConversationHistory3Response returns a localized message.
+func ComposerConversationHistory3Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory3Response()
+}
+
+// ComposerConversationHistory3Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory3Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory3Response", nil)
+}
+
+// ComposerConversationHistory4Request returns a localized message.
+func ComposerConversationHistory4Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory4Request()
+}
+
+// ComposerConversationHistory4Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory4Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory4Request", nil)
+}
+
+// ComposerConversationHistory4Response returns a localized message.
+func ComposerConversationHistory4Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory4Response()
+}
+
+// ComposerConversationHistory4Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory4Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory4Response", nil)
+}
+
+// ComposerConversationHistory5Request returns a localized message.
+func ComposerConversationHistory5Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory5Request()
+}
+
+// ComposerConversationHistory5Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory5Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory5Request", nil)
+}
+
+// ComposerConversationHistory5Response returns a localized message.
+func ComposerConversationHistory5Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory5Response()
+}
+
+// ComposerConversationHistory5Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory5Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory5Response", nil)
+}
+
+// ComposerConversationHistory6Request returns a localized message.
+func ComposerConversationHistory6Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory6Request()
+}
+
+// ComposerConversationHistory6Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory6Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory6Request", nil)
+}
+
+// ComposerConversationHistory6Response returns a localized message.
+func ComposerConversationHistory6Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory6Response()
+}
+
+// ComposerConversationHistory6Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory6Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory6Response", nil)
+}
+
+// ComposerConversationHistory7Request returns a localized message.
+func ComposerConversationHistory7Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory7Request()
+}
+
+// ComposerConversationHistory7Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory7Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory7Request", nil)
+}
+
+// ComposerConversationHistory7Response returns a localized message.
+func ComposerConversationHistory7Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory7Response()
+}
+
+// ComposerConversationHistory7Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory7Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory7Response", nil)
+}
+
+// ComposerConversationHistory8Request returns a localized message.
+func ComposerConversationHistory8Request() string {
+	return In(i18n.Locale()).ComposerConversationHistory8Request()
+}
+
+// ComposerConversationHistory8Request returns a localized message.
+func (msgs Messages) ComposerConversationHistory8Request() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory8Request", nil)
+}
+
+// ComposerConversationHistory8Response returns a localized message.
+func ComposerConversationHistory8Response() string {
+	return In(i18n.Locale()).ComposerConversationHistory8Response()
+}
+
+// ComposerConversationHistory8Response returns a localized message.
+func (msgs Messages) ComposerConversationHistory8Response() string {
+	return Catalog.Format(msgs.locale, "composerConversationHistory8Response", nil)
 }
 
 // ComposerConversationResponse returns a localized message.
@@ -29778,6 +29954,14 @@ func (msgs Messages) NavDemofiles() string {
 	return Catalog.Format(msgs.locale, "navDemofiles", nil)
 }
 
+// NavDemoguides returns a localized message.
+func NavDemoguides() string { return In(i18n.Locale()).NavDemoguides() }
+
+// NavDemoguides returns a localized message.
+func (msgs Messages) NavDemoguides() string {
+	return Catalog.Format(msgs.locale, "navDemoguides", nil)
+}
+
 // NavDemoinputs returns a localized message.
 func NavDemoinputs() string { return In(i18n.Locale()).NavDemoinputs() }
 
@@ -32814,6 +32998,14 @@ func (msgs Messages) ProjectNavigationnewRequested() string {
 	return Catalog.Format(msgs.locale, "projectNavigationnewRequested", nil)
 }
 
+// ProjectNavigationReuseSidebar returns a localized message.
+func ProjectNavigationReuseSidebar() string { return In(i18n.Locale()).ProjectNavigationReuseSidebar() }
+
+// ProjectNavigationReuseSidebar returns a localized message.
+func (msgs Messages) ProjectNavigationReuseSidebar() string {
+	return Catalog.Format(msgs.locale, "projectNavigationReuseSidebar", nil)
+}
+
 // ProjectNavigationopened returns a localized message.
 func ProjectNavigationopened() string { return In(i18n.Locale()).ProjectNavigationopened() }
 
@@ -33163,11 +33355,19 @@ func (msgs Messages) QuotaPoolRailHintClosed() string {
 }
 
 // QuotaPoolRailHintOpen returns a localized message.
-func QuotaPoolRailHintOpen(id string) string { return In(i18n.Locale()).QuotaPoolRailHintOpen(id) }
+func QuotaPoolRailHintOpen() string { return In(i18n.Locale()).QuotaPoolRailHintOpen() }
 
 // QuotaPoolRailHintOpen returns a localized message.
-func (msgs Messages) QuotaPoolRailHintOpen(id string) string {
-	return Catalog.Format(msgs.locale, "quotaPoolRailHintOpen", map[string]any{"id": id})
+func (msgs Messages) QuotaPoolRailHintOpen() string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailHintOpen", nil)
+}
+
+// QuotaPoolRailHintPreview returns a localized message.
+func QuotaPoolRailHintPreview() string { return In(i18n.Locale()).QuotaPoolRailHintPreview() }
+
+// QuotaPoolRailHintPreview returns a localized message.
+func (msgs Messages) QuotaPoolRailHintPreview() string {
+	return Catalog.Format(msgs.locale, "quotaPoolRailHintPreview", nil)
 }
 
 // QuotaPoolRailPurpose returns a localized message.
@@ -34174,6 +34374,112 @@ func RecorderToolbarSend() string { return In(i18n.Locale()).RecorderToolbarSend
 // RecorderToolbarSend returns a localized message.
 func (msgs Messages) RecorderToolbarSend() string {
 	return Catalog.Format(msgs.locale, "recorderToolbarSend", nil)
+}
+
+// RecorderAppearance returns a localized message.
+func RecorderAppearance() string { return In(i18n.Locale()).RecorderAppearance() }
+
+// RecorderAppearance returns a localized message.
+func (msgs Messages) RecorderAppearance() string {
+	return Catalog.Format(msgs.locale, "recorderAppearance", nil)
+}
+
+// RecorderAppearanceOutline returns a localized message.
+func RecorderAppearanceOutline() string { return In(i18n.Locale()).RecorderAppearanceOutline() }
+
+// RecorderAppearanceOutline returns a localized message.
+func (msgs Messages) RecorderAppearanceOutline() string {
+	return Catalog.Format(msgs.locale, "recorderAppearanceOutline", nil)
+}
+
+// RecorderAppearanceQuiet returns a localized message.
+func RecorderAppearanceQuiet() string { return In(i18n.Locale()).RecorderAppearanceQuiet() }
+
+// RecorderAppearanceQuiet returns a localized message.
+func (msgs Messages) RecorderAppearanceQuiet() string {
+	return Catalog.Format(msgs.locale, "recorderAppearanceQuiet", nil)
+}
+
+// RecorderAppearanceSoft returns a localized message.
+func RecorderAppearanceSoft() string { return In(i18n.Locale()).RecorderAppearanceSoft() }
+
+// RecorderAppearanceSoft returns a localized message.
+func (msgs Messages) RecorderAppearanceSoft() string {
+	return Catalog.Format(msgs.locale, "recorderAppearanceSoft", nil)
+}
+
+// RecorderInPlaceCancel returns a localized message.
+func RecorderInPlaceCancel() string { return In(i18n.Locale()).RecorderInPlaceCancel() }
+
+// RecorderInPlaceCancel returns a localized message.
+func (msgs Messages) RecorderInPlaceCancel() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceCancel", nil)
+}
+
+// RecorderInPlaceContract returns a localized message.
+func RecorderInPlaceContract() string { return In(i18n.Locale()).RecorderInPlaceContract() }
+
+// RecorderInPlaceContract returns a localized message.
+func (msgs Messages) RecorderInPlaceContract() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceContract", nil)
+}
+
+// RecorderInPlaceDescription returns a localized message.
+func RecorderInPlaceDescription() string { return In(i18n.Locale()).RecorderInPlaceDescription() }
+
+// RecorderInPlaceDescription returns a localized message.
+func (msgs Messages) RecorderInPlaceDescription() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceDescription", nil)
+}
+
+// RecorderInPlaceListening returns a localized message.
+func RecorderInPlaceListening(elapsed string) string {
+	return In(i18n.Locale()).RecorderInPlaceListening(elapsed)
+}
+
+// RecorderInPlaceListening returns a localized message.
+func (msgs Messages) RecorderInPlaceListening(elapsed string) string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceListening", map[string]any{"elapsed": elapsed})
+}
+
+// RecorderInPlaceTitle returns a localized message.
+func RecorderInPlaceTitle() string { return In(i18n.Locale()).RecorderInPlaceTitle() }
+
+// RecorderInPlaceTitle returns a localized message.
+func (msgs Messages) RecorderInPlaceTitle() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceTitle", nil)
+}
+
+// RecorderSize returns a localized message.
+func RecorderSize() string { return In(i18n.Locale()).RecorderSize() }
+
+// RecorderSize returns a localized message.
+func (msgs Messages) RecorderSize() string {
+	return Catalog.Format(msgs.locale, "recorderSize", nil)
+}
+
+// RecorderSizeDefault returns a localized message.
+func RecorderSizeDefault() string { return In(i18n.Locale()).RecorderSizeDefault() }
+
+// RecorderSizeDefault returns a localized message.
+func (msgs Messages) RecorderSizeDefault() string {
+	return Catalog.Format(msgs.locale, "recorderSizeDefault", nil)
+}
+
+// RecorderSizeMedium returns a localized message.
+func RecorderSizeMedium() string { return In(i18n.Locale()).RecorderSizeMedium() }
+
+// RecorderSizeMedium returns a localized message.
+func (msgs Messages) RecorderSizeMedium() string {
+	return Catalog.Format(msgs.locale, "recorderSizeMedium", nil)
+}
+
+// RecorderSizeSmall returns a localized message.
+func RecorderSizeSmall() string { return In(i18n.Locale()).RecorderSizeSmall() }
+
+// RecorderSizeSmall returns a localized message.
+func (msgs Messages) RecorderSizeSmall() string {
+	return Catalog.Format(msgs.locale, "recorderSizeSmall", nil)
 }
 
 // ReelClock24 returns a localized message.

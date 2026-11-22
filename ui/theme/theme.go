@@ -241,8 +241,10 @@ func OverlaySurfaceColor(t *ui.Theme) ui.Color {
 	}
 }
 
-// FloatingBorderColor returns the perimeter color for floating panels.
-// The black appearance uses the full edge to separate the panel from its surroundings.
+// FloatingBorderColor returns the legacy theme-only perimeter color for
+// floating panels (full Border in OLED Black, 65% alpha otherwise). Prefer
+// Tokens.Border.Floating for V3 floating surfaces, which calibrates Light (.82
+// alpha), Dark (white-mixed rim), and HighContrast borders.
 func FloatingBorderColor(t *ui.Theme) ui.Color {
 	if ModeOf(t) == AppearanceBlack {
 		return t.Border

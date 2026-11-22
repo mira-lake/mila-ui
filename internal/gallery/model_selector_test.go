@@ -205,7 +205,7 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("ModelSelector-02 not registered")
 	}
-	if entry.ID != modelSelectorBasicID || entry.Index != 782 || !entry.LivePreview {
+	if entry.ID != modelSelectorBasicID || entry.Index != 783 || !entry.LivePreview {
 		t.Fatalf("unexpected ModelSelector-02 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "模型选择器" {
