@@ -2,6 +2,7 @@ package composer_test
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"testing"
 	"time"
@@ -1838,5 +1839,131 @@ func TestExecutionProviderArrowsMoveButtonFocus(t *testing.T) {
 		if provider != "second" || !tt.Focused("Second provider") {
 			t.Fatalf("width %v focused %v selected %q", width, tt.Focused("Second provider"), provider)
 		}
+	}
+}
+
+func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
+	codexEfforts := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "low"},
+		{ID: "medium", Label: "Medium", ShortLabel: "med"},
+		{ID: "high", Label: "High", ShortLabel: "high"},
+		{ID: "ultra", Label: "Ultra", ShortLabel: "ultra", Ultra: true},
+	}
+	genericEfforts := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "low"},
+		{ID: "medium", Label: "Medium", ShortLabel: "med"},
+		{ID: "high", Label: "High", ShortLabel: "high"},
+		{ID: "max", Label: "Max", ShortLabel: "max"},
+	}
+	models := []composer.ExecutionModel{
+		{
+			ID:               "claude-opus",
+			Label:            "Claude Opus",
+			Provider:         "Anthropic",
+			Icon:             brands.Claude(),
+			SupportedEfforts: genericEfforts,
+			DefaultEffort:    "high",
+		},
+		{
+			ID:               "gpt-codex",
+			Label:            "GPT Codex",
+			Provider:         "OpenAI",
+			Icon:             brands.OpenAI(),
+			SupportedEfforts: codexEfforts,
+			DefaultEffort:    "high",
+			RenderLevel:      composer.CodexLevelRenderer,
+		},
+		{
+			ID:       "haiku-fast",
+			Label:    "Haiku Auto",
+			Provider: "Anthropic",
+			Icon:     brands.Claude(),
+		},
+	}
+
+	var state composer.ExecutionState
+	modelID := "claude-opus"
+	effort := "high"
+	tt := newStep4Tester(820, 560, true, func(c *ui.Context) {
+		composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
+			Models:         models,
+			ModelID:        modelID,
+			OnModelChange:  func(id string) { modelID = id; effort = "high" },
+			Effort:         effort,
+			OnEffortChange: func(id string) { effort = id },
+			ReduceMotion:   true,
+		}, 0)
+	})
+
+	measureTrackChroma := func(track ui.Rect) int {
+		img := tt.Image()
+		if img == nil {
+			t.Fatal("expected non-nil screenshot")
+		}
+		var maxChroma int
+		for y := int(track.Y) + 4; y < int(track.Y+track.H)-4; y++ {
+			for x := int(track.X) + 4; x < int(track.X+track.W)-4; x++ {
+				rgba := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+				hi := max(int(rgba.R), max(int(rgba.G), int(rgba.B)))
+				lo := min(int(rgba.R), min(int(rgba.G), int(rgba.B)))
+				if hi-lo > maxChroma {
+					maxChroma = hi - lo
+				}
+			}
+		}
+		return maxChroma
+	}
+
+	// 1. Generic model defaults to neutral BasicReasoningSlider (low chroma) and supports captured drag.
+	basicTrack := executionReasoningTrack(t, tt)
+	if chroma := measureTrackChroma(basicTrack); chroma > 36 {
+		t.Fatalf("generic model fallback should render neutral BasicReasoningSlider, got chroma=%d", chroma)
+	}
+	tt.Press(basicTrack.X+10, basicTrack.Y+basicTrack.H/2)
+	tt.Frame()
+	tt.Move(basicTrack.X+basicTrack.W-10, basicTrack.Y-10)
+	tt.Frame()
+	if effort != "max" {
+		t.Fatalf("generic model captured drag: effort=%q want max", effort)
+	}
+	tt.Release(basicTrack.X+basicTrack.W-10, basicTrack.Y-10)
+	tt.Frame()
+
+	// 2. Switching to Codex model renders blue Codex capsule (high chroma) and supports captured drag.
+	if err := tt.Click("GPT Codex"); err != nil {
+		t.Fatalf("switch to GPT Codex: %v", err)
+	}
+	tt.Frame()
+	codexTrack := executionReasoningTrack(t, tt)
+	if chroma := measureTrackChroma(codexTrack); chroma < 100 {
+		t.Fatalf("Codex model with CodexLevelRenderer should render vivid blue/violet capsule, got chroma=%d", chroma)
+	}
+	tt.Press(codexTrack.X+codexTrack.W-16, codexTrack.Y+codexTrack.H/2)
+	tt.Frame()
+	tt.Move(codexTrack.X+16, codexTrack.Y-10)
+	tt.Frame()
+	if effort != "low" {
+		t.Fatalf("Codex model captured drag: effort=%q want low", effort)
+	}
+	tt.Release(codexTrack.X+16, codexTrack.Y-10)
+	tt.Frame()
+
+	// 3. Switching to a model with no SupportedEfforts removes the slider and shows automatic reasoning card.
+	if err := tt.Click("Haiku Auto"); err != nil {
+		t.Fatalf("switch to Haiku Auto: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
+		t.Fatalf("no-effort model should not render a reasoning slider")
+	}
+
+	// 4. Switching back to generic model restores neutral BasicReasoningSlider cleanly.
+	if err := tt.Click("Claude Opus"); err != nil {
+		t.Fatalf("switch back to Claude Opus: %v", err)
+	}
+	tt.Frame()
+	restoredTrack := executionReasoningTrack(t, tt)
+	if chroma := measureTrackChroma(restoredTrack); chroma > 36 {
+		t.Fatalf("returning to generic model should restore neutral BasicReasoningSlider, got chroma=%d", chroma)
 	}
 }

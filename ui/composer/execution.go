@@ -104,6 +104,7 @@ type ExecutionProvider struct {
 // the model offers an enabled booster or the legacy binary Fast switch.
 // ReduceMotion reflects both the instance option and the system preference.
 type ExecutionLevelContext struct {
+	Label           string
 	Model           ExecutionModel
 	Levels          []slider.ReasoningLevel
 	SelectedID      string
@@ -125,11 +126,9 @@ type ExecutionLevelContext struct {
 
 // ExecutionLevelRenderer builds the replaceable level control inside the
 // Session Execution Box's level slot. Leave RenderLevel nil to use the built-in
-// 24-DIP capsule slider.ReasoningSlider (with Ultra glow and independent Fast /
-// Ultrafast streaming particles) and automatic-reasoning fallback card, or
-// supply a custom renderer on ExecutionOptions or individual ExecutionModels to
-// drop in custom thinking-block treatments (for example provider-specific
-// effects).
+// neutral slider.BasicReasoningSlider and automatic-reasoning fallback card, or
+// supply CodexLevelRenderer or a custom renderer on ExecutionOptions or
+// individual ExecutionModels for family-specific treatments.
 type ExecutionLevelRenderer func(c *ui.Context, ctx ExecutionLevelContext)
 
 // ExecutionModel describes one selectable session model inside ExecutionPicker.
@@ -231,9 +230,10 @@ func (s *ExecutionState) Close() {
 // ExecutionOptions configures ExecutionPicker and ExecutionPanel: a unified
 // session selector combining an optional vertical Provider icon rail (with
 // Favorites), searchable Model selection, a pluggable Level slot (defaulting to
-// the 24-DIP capsule ReasoningSlider + speed tier or Fast toggle), and an
-// adaptive Permission posture selector (segmented bar for <= 3 modes, 2-column
-// tile grid for 4+ modes).
+// the neutral BasicReasoningSlider + speed tier or Fast toggle, with
+// CodexLevelRenderer for Codex capsule models), and an adaptive Permission
+// posture selector (segmented bar for <= 3 modes, 2-column tile grid for 4+
+// modes).
 type ExecutionOptions struct {
 	Providers        []ExecutionProvider
 	ProviderID       string
@@ -1479,6 +1479,10 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 		})
 	}
 	isUltra := hasEffort && activeEffort.Ultra
+	renderer := activeModel.RenderLevel
+	if renderer == nil {
+		renderer = o.RenderLevel
+	}
 
 	// 1. Single-line active model identity header: [Icon] Name [1M] ... [effort pill]
 	if hasModel {
@@ -1499,7 +1503,10 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				if effortName == "" {
 					effortName = activeEffort.ShortLabel
 				}
-				tone := executionSpeedTone(tok, activeSpeed.Speed, isUltra)
+				tone := tok.Status.Neutral
+				if renderer != nil || activeSpeed.Speed != slider.ReasoningSpeedStandard {
+					tone = executionSpeedTone(tok, activeSpeed.Speed, isUltra)
+				}
 				c.Key("exec-effort-badge")
 				badge := ui.Box(c).Padding(2, 8).Radius(10).Background(tone.Surface).Shrink(0)
 				if tok.Mode == theme.AppearanceBlack {
@@ -1512,13 +1519,14 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 		})
 	}
 
-	// 2. Pluggable Level Slot (default: 24-DIP capsule ReasoningSlider + multi-tier speed pill bar or binary Fast switch).
+	// 2. Pluggable Level Slot (default: neutral BasicReasoningSlider + multi-tier speed pill bar or binary Fast switch).
 	if hasModel {
 		levelTitle := o.LevelTitle
 		if levelTitle == "" {
 			levelTitle = i18n.Text(c, "composerEffortLabel", nil)
 		}
 		lvlCtx := ExecutionLevelContext{
+			Label:           levelTitle,
 			Model:           activeModel,
 			Levels:          activeModel.SupportedEfforts,
 			SelectedID:      o.Effort,
@@ -1564,10 +1572,6 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				}
 			})
 
-			renderer := activeModel.RenderLevel
-			if renderer == nil {
-				renderer = o.RenderLevel
-			}
 			if renderer != nil {
 				c.Key("exec-custom-level")
 				renderer(c, lvlCtx)
@@ -1587,14 +1591,26 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 	}
 }
 
-func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLevelContext, label string) {
-	if len(ctx.Levels) > 0 {
-		// The host owns the effort value. Keep the binding address stable so
-		// rebuilding the slot during a drag preserves native pointer capture.
+// CodexLevelRenderer renders the Codex 24-DIP capsule slider.ReasoningSlider
+// (with Ultra blue-violet glow and independent Fast/Ultrafast particle motion)
+// for models that opt into the Codex reasoning bar through
+// ExecutionModel.RenderLevel or ExecutionOptions.RenderLevel. It keeps a stable
+// local effort binding and model-scoped key so pointer capture survives rebuilds
+// during dragging.
+func CodexLevelRenderer(c *ui.Context, ctx ExecutionLevelContext) {
+	if len(ctx.Levels) == 0 {
+		renderExecutionEffortUnsupported(c)
+		return
+	}
+	label := ctx.Label
+	if label == "" {
+		label = i18n.Text(c, "composerEffortLabel", nil)
+	}
+	slot := ui.Box(c).FillWidth().MinWidth(0)
+	slot.Children(func() {
 		selected := ui.Local(slot, "effort", func() string { return "" })
 		*selected = ctx.SelectedID
-		// A press belongs to the model whose stops the user saw.
-		c.Key("exec-reasoning-slider:" + ctx.Model.ID)
+		c.Key("exec-codex-reasoning-slider:" + ctx.Model.ID)
 		slider.ReasoningSlider(c, selected, ctx.Levels, slider.ReasoningSliderOptions{
 			Label:        label,
 			Fast:         ctx.Fast,
@@ -1603,9 +1619,29 @@ func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLe
 			ReduceMotion: ctx.ReduceMotion,
 			OnChange:     ctx.OnSelect,
 		})
+	})
+}
+
+func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLevelContext, label string) {
+	if len(ctx.Levels) > 0 {
+		// The host owns the effort value. Keep the binding address stable so
+		// rebuilding the slot during a drag preserves native pointer capture.
+		selected := ui.Local(slot, "effort", func() string { return "" })
+		*selected = ctx.SelectedID
+		// A press belongs to the model whose stops the user saw.
+		c.Key("exec-reasoning-slider:" + ctx.Model.ID)
+		slider.BasicReasoningSlider(c, selected, ctx.Levels, slider.BasicReasoningSliderOptions{
+			Label:        label,
+			Disabled:     ctx.Disabled,
+			ReduceMotion: ctx.ReduceMotion,
+			OnChange:     ctx.OnSelect,
+		})
 		return
 	}
+	renderExecutionEffortUnsupported(c)
+}
 
+func renderExecutionEffortUnsupported(c *ui.Context) {
 	tok := theme.TokensFor(c.Theme())
 	c.Key("exec-reasoning-unsupported")
 	ui.Row(c).FillWidth().Height(56).Padding(0, 12).Gap(8).Radius(10).

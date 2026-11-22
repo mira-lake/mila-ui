@@ -207,18 +207,21 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 			ProviderID: "codex", Provider: "Codex", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "codex", Provider: "Codex", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "gpt-6.1-terra", Label: "GPT-6.1 Terra", ShortLabel: "GPT-6.1 Terra",
 			ProviderID: "codex", Provider: "Codex", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 
 		// Claude (Anthropic)
@@ -249,36 +252,42 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: flexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-fast", Label: "GPT-6.2 Astra Fast", ShortLabel: "Astra Fast",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: stdLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "fast", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-pro", Label: "GPT-6.2 Astra Pro", ShortLabel: "Astra Pro",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-ultrafast", Label: "GPT-6.2 Astra Ultrafast", ShortLabel: "Astra UltraFast",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: stdLevels, DefaultEffort: "low",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "ultrafast", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "opencode-go/deepseek-v4.1-r1", Label: "DeepSeek V4.1 R1", ShortLabel: "DeepSeek R1",
@@ -427,6 +436,7 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 			ProviderID: "codex-work", Provider: "Codex Work", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.CodexLevelRenderer,
 		},
 
 		// Claude Team [CT]
@@ -487,8 +497,8 @@ func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPerm
 	}
 }
 
-// renderDemoCustomLevelSlot demonstrates replacing the built-in 24-DIP capsule
-// ReasoningSlider with a custom stepped energy-block control via RenderLevel.
+// renderDemoCustomLevelSlot demonstrates replacing the default neutral
+// BasicReasoningSlider with a custom stepped energy-block control via RenderLevel.
 func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 	return func(c *ui.Context, ctx composer.ExecutionLevelContext) {
 		t := c.Theme()

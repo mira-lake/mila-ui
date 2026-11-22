@@ -945,7 +945,7 @@ func catalogPreviewHeight(e CatalogEntry) float32 {
 		// Composer-05 previews the compact execution picker and pinned actions.
 		return 236
 	}
-	if e.ID == modelSelectorSessionID || e.ID == modelSelectorCodexID {
+	if e.ID == modelSelectorSessionID || e.ID == modelSelectorBasicID || e.ID == modelSelectorCodexID {
 		return 184
 	}
 	if e.LivePreview {

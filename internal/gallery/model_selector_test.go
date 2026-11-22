@@ -88,6 +88,35 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	}
 	shot(t, tt, "model_selector_01_dark_ultrafast")
 
+	// Switch to Claude provider -> generic BasicReasoningSlider on Claude Opus 5.5 -> auto card on Claude Haiku 5.5.
+	if err := tt.Click("Claude"); err != nil {
+		t.Fatalf("switch provider rail to Claude in ModelSelector-01: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Claude Opus 5.5"); err != nil {
+		t.Fatalf("select Claude Opus 5.5 in ModelSelector-01: %v", err)
+	}
+	tt.Frame()
+	if sl, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); !ok || sl.Max != 5 || sl.Bounds.H != 40 {
+		t.Fatalf("expected 6-stop 40-DIP BasicReasoningSlider for Claude Opus 5.5, got %+v (ok=%v)", sl, ok)
+	}
+	if err := tt.Click("Claude Haiku 5.5"); err != nil {
+		t.Fatalf("select Claude Haiku 5.5 in ModelSelector-01: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
+		t.Fatalf("expected no-effort model Claude Haiku 5.5 to hide reasoning slider")
+	}
+	// Return to Codex provider and GPT-6.2 Sol.
+	if err := tt.Click("Codex"); err != nil {
+		t.Fatalf("switch back to Codex in ModelSelector-01: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("GPT-6.2 Sol"); err != nil {
+		t.Fatalf("select GPT-6.2 Sol in ModelSelector-01: %v", err)
+	}
+	tt.Frame()
+
 	// Switch permission, provider, and custom RenderLevel slot.
 	if err := tt.Click("Full Access"); err != nil {
 		t.Fatalf("select Full Access in ModelSelector-01: %v", err)
@@ -138,8 +167,8 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	if s.ModelSelectors.SessionPreview.Speed != "fast" {
 		t.Fatalf("SessionPreview.Speed = %q, want fast", s.ModelSelectors.SessionPreview.Speed)
 	}
-	if s.ModelSelectors.SessionForm.Speed != "ultrafast" {
-		t.Fatalf("preview click mutated Form owner: %q", s.ModelSelectors.SessionForm.Speed)
+	if s.ModelSelectors.SessionForm.Speed != "standard" {
+		t.Fatalf("preview click mutated Form owner: got %q, want standard", s.ModelSelectors.SessionForm.Speed)
 	}
 
 	// Capture light-theme ModelSelector-01 detail screenshot when MILA_EVIDENCE is set.
@@ -154,12 +183,12 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	shot(t, lightTT, "model_selector_01_light_zh")
 }
 
-func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
+func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	entry, ok := LookupCatalogCode("ModelSelector-02")
 	if !ok {
 		t.Fatal("ModelSelector-02 not registered")
 	}
-	if entry.ID != modelSelectorCodexID || entry.Index != 748 || !entry.LivePreview {
+	if entry.ID != modelSelectorBasicID || entry.Index != 782 || !entry.LivePreview {
 		t.Fatalf("unexpected ModelSelector-02 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "模型选择器" {
@@ -174,9 +203,89 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	s.RestoreBrowserLocation("#components/ModelSelector-02")
 	tt.Frame()
 
+	// Click "low" stop on the default 4-stop BasicReasoningSlider without leaking to Module or Preview owners.
+	if err := tt.Click("Low"); err != nil {
+		t.Fatalf("click Low stop in ModelSelector-02: %v", err)
+	}
+	if s.ModelSelectors.BasicForm.Effort != "low" {
+		t.Fatalf("BasicForm.Effort = %q, want low", s.ModelSelectors.BasicForm.Effort)
+	}
+	if s.ModelSelectors.BasicModule.Effort == "low" || s.ModelSelectors.BasicPreview.Effort == "low" {
+		t.Fatal("BasicForm effort leaked into Module or Preview owners")
+	}
+
+	// Switch to Long-label 5 stops preset and Narrow (220 DIP) width.
+	if err := tt.Click("Long-label 5 stops"); err != nil {
+		t.Fatalf("select Long-label 5 stops in ModelSelector-02: %v", err)
+	}
+	tt.Frame()
+	if s.ModelSelectors.BasicForm.PresetKey != "long" {
+		t.Fatalf("BasicForm.PresetKey = %q, want long", s.ModelSelectors.BasicForm.PresetKey)
+	}
+	if err := tt.Click("Narrow (220 DIP)"); err != nil {
+		t.Fatalf("select Narrow (220 DIP) in ModelSelector-02: %v", err)
+	}
+	tt.Frame()
+	if s.ModelSelectors.BasicForm.WidthKey != "narrow" {
+		t.Fatalf("BasicForm.WidthKey = %q, want narrow", s.ModelSelectors.BasicForm.WidthKey)
+	}
+	shot(t, tt, "model_selector_02_basic_dark_narrow")
+
+	// Preview owner renders independently in light theme.
+	previewTT := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		s.browserPreview(c, entry)
+	}, 420, 220)
+	previewTT.SetLocale("en")
+	previewTT.Frame()
+	if err := previewTT.Click("Medium"); err != nil {
+		t.Fatalf("click Medium in ModelSelector-02 preview: %v", err)
+	}
+	if s.ModelSelectors.BasicPreview.Effort != "medium" {
+		t.Fatalf("BasicPreview.Effort = %q, want medium", s.ModelSelectors.BasicPreview.Effort)
+	}
+
+	// Verify zh-Hans localization has no leaked i18n keys.
+	sLight := New()
+	t.Cleanup(sLight.Close)
+	sLight.ComponentsOnly = true
+	sLight.Dark = false
+	lightTT := ui.NewTester(func(c *ui.Context) { sLight.View(c) }, 1280, 1200)
+	lightTT.SetLocale("zh-Hans")
+	sLight.RestoreBrowserLocation("#components/ModelSelector-02")
+	lightTT.Frame()
+	if !lightTT.HasText("通用基础思考条") {
+		t.Fatalf("expected ModelSelector-02 zh-Hans workbench to render localized 通用基础思考条 heading")
+	}
+	if lightTT.HasText("modelSelectorBasicTitle") {
+		t.Fatalf("ModelSelector-02 leaked raw i18n key modelSelectorBasicTitle")
+	}
+	shot(t, lightTT, "model_selector_02_basic_light_zh")
+}
+
+func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
+	entry, ok := LookupCatalogCode("ModelSelector-03")
+	if !ok {
+		t.Fatal("ModelSelector-03 not registered")
+	}
+	if entry.ID != modelSelectorCodexID || entry.Index != 748 || !entry.LivePreview {
+		t.Fatalf("unexpected ModelSelector-03 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "模型选择器" {
+		t.Fatalf("unexpected ModelSelector-03 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1200)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/ModelSelector-03")
+	tt.Frame()
+
 	// Select Ultrafast speed tier and verify stop independence & owner isolation.
 	if err := tt.Click("Ultrafast"); err != nil {
-		t.Fatalf("select Ultrafast in ModelSelector-02: %v", err)
+		t.Fatalf("select Ultrafast in ModelSelector-03: %v", err)
 	}
 	if s.ModelSelectors.CodexForm.Speed != "ultrafast" {
 		t.Fatalf("CodexForm.Speed = %q, want ultrafast", s.ModelSelectors.CodexForm.Speed)
@@ -188,32 +297,32 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 		t.Fatal("CodexForm speed leaked into Module or Preview owners")
 	}
 	tt.Frame()
-	shot(t, tt, "model_selector_02_dark_ultrafast")
+	shot(t, tt, "model_selector_03_dark_ultrafast")
 
 	// Click "high" stop label on the Codex Ultra slider.
 	if err := tt.Click("high"); err != nil {
-		t.Fatalf("click high stop in ModelSelector-02: %v", err)
+		t.Fatalf("click high stop in ModelSelector-03: %v", err)
 	}
 	if s.ModelSelectors.CodexForm.Effort != "high" {
 		t.Fatalf("CodexForm.Effort = %q, want high", s.ModelSelectors.CodexForm.Effort)
 	}
 
-	// Capture light-theme ModelSelector-02 detail screenshot when MILA_EVIDENCE is set.
+	// Capture light-theme ModelSelector-03 detail screenshot when MILA_EVIDENCE is set.
 	sLight := New()
 	t.Cleanup(sLight.Close)
 	sLight.ComponentsOnly = true
 	sLight.Dark = false
 	lightTT := ui.NewTester(func(c *ui.Context) { sLight.View(c) }, 1280, 1200)
 	lightTT.SetLocale("zh-Hans")
-	sLight.RestoreBrowserLocation("#components/ModelSelector-02")
+	sLight.RestoreBrowserLocation("#components/ModelSelector-03")
 	lightTT.Frame()
 	if !lightTT.HasText("思考等级") {
-		t.Fatalf("expected ModelSelector-02 zh-Hans workbench to render localized 思考等级 heading")
+		t.Fatalf("expected ModelSelector-03 zh-Hans workbench to render localized 思考等级 heading")
 	}
 	if lightTT.HasText("modelSelectorFieldEffort") {
-		t.Fatalf("ModelSelector-02 leaked raw i18n key modelSelectorFieldEffort")
+		t.Fatalf("ModelSelector-03 leaked raw i18n key modelSelectorFieldEffort")
 	}
-	shot(t, lightTT, "model_selector_02_light_zh")
+	shot(t, lightTT, "model_selector_03_light_zh")
 
 	// Module view route #components/module/model-selector loads cleanly.
 	s.RestoreBrowserLocation("#components/module/model-selector")

@@ -2292,6 +2292,16 @@
   "@menuUsage": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   },
+  "@modelSelectorBasicFeedback": {
+    "placeholders": {
+      "effort": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@modelSelectorCodexFeedback": {
     "placeholders": {
       "effort": {
@@ -7220,7 +7230,25 @@
   "metadataTitle2": "极简单选",
   "metadataTitle3": "极简搜索单选",
   "metadataUsage": "展示与用法",
-  "modelSelectorCodexContract": "ReasoningSlider 适配 16 DIP 缩进与减弱动效，可按模型家族插拔替换。",
+  "modelSelectorBasicContract": "BasicReasoningSlider 以中性语义色绘制圆角轨道、轨道内填色、离散圆点刻度与窄竖形滑块，按模型实际档位生成停点，作为 ExecutionPanel 未提供自定义 RenderLevel 时的默认思考条；Codex 专属胶囊继续通过模型级 RenderLevel 挂载。",
+  "modelSelectorBasicContractTitle": "通用默认思考条与插拔分工",
+  "modelSelectorBasicDesc": "参考离散轨道滑块的通用思考条：以主题中性色表现圆角轨道、填色、圆点刻度与窄竖形滑块，窄宽或长标签下自动切换紧凑读数。",
+  "modelSelectorBasicFeedback": "当前档位：{effort} · 共 {count} 档。",
+  "modelSelectorBasicMatrixDense": "7 档密集刻度",
+  "modelSelectorBasicMatrixDesc": "同屏核对标准 4 档、窄宽（220 DIP）、长标签与 7 档多停点下的刻度与读数表现。",
+  "modelSelectorBasicMatrixLong": "长标签自动读数",
+  "modelSelectorBasicMatrixNarrow": "窄宽（220 DIP）",
+  "modelSelectorBasicMatrixStandard": "标准 4 档（low..xhigh）",
+  "modelSelectorBasicMatrixTitle": "窄宽、长标签与多档读数对照",
+  "modelSelectorBasicPreset3": "标准 3 档",
+  "modelSelectorBasicPreset4": "通用 4 档",
+  "modelSelectorBasicPresetDense": "密集 7 档",
+  "modelSelectorBasicPresetLong": "长标签 5 档",
+  "modelSelectorBasicPurpose": "按模型实际档位生成停点的中性通用思考条，未提供专属渲染器时的默认回退。",
+  "modelSelectorBasicTitle": "通用基础思考条",
+  "modelSelectorBasicWidthNarrow": "窄宽（220 DIP）",
+  "modelSelectorBasicWidthRegular": "常规宽度",
+  "modelSelectorCodexContract": "ReasoningSlider 保留 Codex 蓝色胶囊、Ultra 蓝紫光效与 Fast/Ultrafast 粒子流，适配 16 DIP 缩进与减弱动效；通过 ExecutionModel.RenderLevel（如 composer.CodexLevelRenderer）按模型专属挂载，其余模型默认使用通用基础思考条。",
   "modelSelectorCodexContractTitle": "家族思考条演进架构",
   "modelSelectorCodexDesc": "Codex 思考条与三档速度动效演示：Ultra 蓝紫光效与加速粒子流。",
   "modelSelectorCodexFeedback": "当前档位：{effort} · 速度档位：{speed}。",
@@ -7238,7 +7266,7 @@
   "modelSelectorFieldSpeed": "速度档位",
   "modelSelectorPreviewTrigger": "收起态胶囊",
   "modelSelectorSessionActionTitle": "选择模型",
-  "modelSelectorSessionContract": "ExecutionPicker 弹层选模型，ExecutionPanel 嵌页面。宽栏竖排服务商、窄栏横排，支持跨商搜索。",
+  "modelSelectorSessionContract": "ExecutionPicker 弹层选模型，ExecutionPanel 嵌页面。宽栏竖排服务商、窄栏横排，支持跨商搜索；思考档默认回退为中性通用基础思考条，Codex 等模型可挂专属 RenderLevel。",
   "modelSelectorSessionContractTitle": "使用与布局",
   "modelSelectorSessionFeedbackIdle": "当前：{provider} / {model} · 思考：{effort} · 速度：{speed} · 权限：{permission}。",
   "modelSelectorSessionTitle": "会话模型选择器",
