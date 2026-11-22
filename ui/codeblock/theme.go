@@ -14,7 +14,15 @@ const (
 	CodeStyleMila       CodeStyle = "mila"
 	CodeStyleClassic    CodeStyle = "classic"
 	CodeStyleCatppuccin CodeStyle = "catppuccin"
+	CodeStyleGitHub     CodeStyle = "github"
+	CodeStyleTokyoNight CodeStyle = "tokyo-night"
+	CodeStyleDracula    CodeStyle = "dracula"
 )
+
+// CodeStyles returns the built-in code styles in display order as a caller-owned slice.
+func CodeStyles() []CodeStyle {
+	return []CodeStyle{CodeStyleMila, CodeStyleClassic, CodeStyleCatppuccin, CodeStyleGitHub, CodeStyleTokyoNight, CodeStyleDracula}
+}
 
 // CodeColorMode chooses the appearance of one code surface, without changing
 // its window. Empty and unknown values follow the enclosing UI theme.
@@ -31,8 +39,7 @@ const (
 func CodeTheme(t *ui.Theme) *editor.Theme { return CodeThemeFor(t, CodeStyleMila) }
 
 // CodeThemeFor returns a caller-owned native code theme for a style and window appearance.
-// Classic adapts VS Code's Light+/Dark+ colors; Catppuccin adapts Latte/Mocha.
-// Colors map to MyGo's token classes, not TextMate scopes or semantic tokens.
+// The IDE palettes adapt their upstream colors to MyGo's token classes.
 // Small token text is adjusted to at least 4.5:1 against the code surface.
 func CodeThemeFor(t *ui.Theme, style CodeStyle) *editor.Theme {
 	style = ResolveStyle(style)
@@ -42,7 +49,7 @@ func CodeThemeFor(t *ui.Theme, style CodeStyle) *editor.Theme {
 // ResolveStyle normalizes unknown and empty styles to CodeStyleMila.
 func ResolveStyle(style CodeStyle) CodeStyle {
 	switch style {
-	case CodeStyleClassic, CodeStyleCatppuccin:
+	case CodeStyleMila, CodeStyleClassic, CodeStyleCatppuccin, CodeStyleGitHub, CodeStyleTokyoNight, CodeStyleDracula:
 		return style
 	default:
 		return CodeStyleMila
@@ -71,11 +78,17 @@ func ApplyFace(parent *ui.Theme, style CodeStyle, dark bool) *ui.Theme {
 	}
 	face.Dark = dark
 	if palette := syntaxPaletteFor(style, dark); palette != nil {
-		palette.applyFace(&face, highContrast)
+		palette.applyFace(&face)
 	} else {
 		tok := theme.TokensFor(&face)
 		face.Background = tok.Surface.Inset
 		face.Surface = tok.Surface.Base
+		if highContrast {
+			applyCodeChromeInk(&face)
+		}
+	}
+	if highContrast {
+		applyHighContrastFace(&face)
 	}
 	return &face
 }

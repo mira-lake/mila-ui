@@ -2,6 +2,8 @@ package gallery
 
 import (
 	"fmt"
+	"go/parser"
+	"go/token"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -9,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -248,6 +251,79 @@ func TestCodeBlockGalleryThemeSelectionUsesNativeSelect(t *testing.T) {
 	tt.Click("复制原文")
 	if tt.Clipboard() != reader.Source() {
 		t.Fatal("theme selection changed full original copy")
+	}
+}
+
+func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
+	styles := codeblock.CodeStyles()
+	constants := []string{"Mila", "Classic", "Catppuccin", "GitHub", "TokyoNight", "Dracula"}
+	if len(codeBlockStyles) != len(styles) || len(styles) != len(constants) {
+		t.Fatal("Gallery style options and public styles differ in length")
+	}
+	for i, style := range styles {
+		if codeBlockStyles[i].ID != string(style) {
+			t.Fatalf("Gallery style %d = %s, want %s", i, codeBlockStyles[i].ID, style)
+		}
+	}
+	for _, form := range []struct {
+		code string
+		demo func(*State) (*string, func() string)
+	}{
+		{"CodeBlock-10", func(s *State) (*string, func() string) {
+			d := s.CodeBlocks.Forms[9]
+			return &d.Style, func() string { return codeBlockCode(9, d) }
+		}},
+		{"CodeEditor-08", func(s *State) (*string, func() string) {
+			d := s.CodeEditors.Forms[7]
+			return &d.Style, func() string { return codeEditorUsage(7, d) }
+		}},
+		{"DiffViewer-12", func(s *State) (*string, func() string) {
+			d := s.DiffViewers.Forms[11]
+			return &d.Style, func() string { return diffViewerUsage(11, d) }
+		}},
+		{"MarkdownReader-09", func(s *State) (*string, func() string) {
+			d := s.MarkdownReaders.Forms[8]
+			return &d.Style, func() string { return markdownReaderUsage(8, d) }
+		}},
+	} {
+		t.Run(form.code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + form.code)
+			tt := ui.NewTester(s.View, 1440, 1100)
+			if !tt.HasText(form.code) {
+				t.Fatal("style form was not mounted")
+			}
+			selected, usage := form.demo(s)
+			for i, option := range codeBlockStyles {
+				if *selected != option.ID {
+					for _, current := range codeBlockStyles {
+						if current.ID == *selected {
+							if err := tt.Click(current.Label); err != nil {
+								t.Fatal(err)
+							}
+							break
+						}
+					}
+					if err := tt.Click(option.Label); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if *selected != option.ID {
+					t.Fatalf("picker selected %q, want %q", *selected, option.ID)
+				}
+				snippet := usage()
+				want := "codeblock.CodeStyle" + constants[i]
+				if !strings.Contains(snippet, want) {
+					t.Fatalf("%s usage omitted %s", option.Label, want)
+				}
+				source := "package usage\nfunc view() {\n" + snippet + "\n}"
+				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", source, 0); err != nil {
+					t.Errorf("%s usage is invalid Go syntax: %v", option.Label, err)
+				}
+			}
+		})
 	}
 }
 

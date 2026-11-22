@@ -40,7 +40,7 @@ type codeBlockConfig struct {
 	Highlight                bool
 	Style                    codeblock.CodeStyle
 	ColorMode                codeblock.CodeColorMode
-	Comparison               [3]codeBlockReaderConfig
+	Comparison               [len(codeBlockComparisonStyles)]codeBlockReaderConfig
 }
 
 type codeBlockReaderConfig struct{ Wrap, Numbers, Collapsed bool }
@@ -149,7 +149,7 @@ func renderCodeBlock(c *ui.Context, index int, d *codeBlockDemo) {
 	source, o := d.presentation(index)
 	if index == 10 {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
-			for _, style := range codeBlockStyles {
+			for _, style := range codeBlockComparisonStyles {
 				ui.Column(c.Key(style.ID)).FillWidth().Gap(8).Children(func() {
 					ui.Text(c, style.Label).FontSize(theme.FontBody).FontWeight(500)
 					o.Style = codeblock.CodeStyle(style.ID)
@@ -178,7 +178,7 @@ func codeBlockCode(index int, d *codeBlockDemo) string {
 	_, o := d.presentation(index)
 	key := codeBlockConfig{Index: index, Language: o.Language, Wrap: r.Wrap, Numbers: r.LineNumbers, Collapsed: r.Collapsed, Highlight: d.Highlight, Style: o.Style, ColorMode: o.ColorMode}
 	if index == 10 {
-		for i, style := range codeBlockStyles {
+		for i, style := range codeBlockComparisonStyles {
 			r := d.comparisonReader(style.ID)
 			key.Comparison[i] = codeBlockReaderConfig{r.Wrap, r.LineNumbers, r.Collapsed}
 		}
@@ -348,7 +348,17 @@ const current: Report = { title: "本轮结果", count: 42 };
 	"plain":    "原始文本 · Plain text\n\n  Keep leading spaces.\nKeep trailing spaces.  \n\\n is a literal escape here.\n",
 }
 
-var codeBlockStyles = []picker.SelectOption{{ID: "mila", Label: "Mila / GitHub"}, {ID: "classic", Label: "VS Code Classic"}, {ID: "catppuccin", Label: "Catppuccin"}}
+var codeBlockComparisonStyles = [...]picker.SelectOption{
+	{ID: string(codeblock.CodeStyleMila), Label: "Mila"},
+	{ID: string(codeblock.CodeStyleClassic), Label: "VS Code Classic"},
+	{ID: string(codeblock.CodeStyleCatppuccin), Label: "Catppuccin"},
+}
+
+var codeBlockStyles = slices.Concat(codeBlockComparisonStyles[:], []picker.SelectOption{
+	{ID: string(codeblock.CodeStyleGitHub), Label: "GitHub"},
+	{ID: string(codeblock.CodeStyleTokyoNight), Label: "Tokyo Night"},
+	{ID: string(codeblock.CodeStyleDracula), Label: "Dracula"},
+})
 
 func codeStyleConstant(style codeblock.CodeStyle) string {
 	switch style {
@@ -356,6 +366,12 @@ func codeStyleConstant(style codeblock.CodeStyle) string {
 		return "codeblock.CodeStyleClassic"
 	case codeblock.CodeStyleCatppuccin:
 		return "codeblock.CodeStyleCatppuccin"
+	case codeblock.CodeStyleGitHub:
+		return "codeblock.CodeStyleGitHub"
+	case codeblock.CodeStyleTokyoNight:
+		return "codeblock.CodeStyleTokyoNight"
+	case codeblock.CodeStyleDracula:
+		return "codeblock.CodeStyleDracula"
 	default:
 		return "codeblock.CodeStyleMila"
 	}
