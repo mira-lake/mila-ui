@@ -5676,5 +5676,16 @@
   "usageUnknownContext": "Usage unknown",
   "usageExample": "Example and usage",
   "usageContractTitle": "Capacity rules",
-  "usageContract": "Capacity must be positive. Zero and unknown are distinct. Categories share one unit and never overlap. If category totals disagree, the track shows only the total. Use the arrow keys to move between legend items. Click or press Space or Enter to pin an item, and press Esc to clear it."
+  "usageContract": "Capacity must be positive. Zero and unknown are distinct. Categories share one unit and never overlap. If category totals disagree, the track shows only the total. Use the arrow keys to move between legend items. Click or press Space or Enter to pin an item, and press Esc to clear it.",
+  "catalog_table_value_bars_name": "Value Bar Ranking Table",
+  "catalog_table_value_bars_purpose": "Compare names, relative magnitude bars, and exact tabular readings per row.",
+  "tableValueBarCaption": "Model usage ranking",
+  "tableValueBarModel": "Model",
+  "tableValueBarHours": "Active hours",
+  "tableValueBarTokens": "Tokens",
+  "tableValueBarCost": "Est. cost",
+  "tableValueBarReplay": "Replay entrance",
+  "tableValueBarDefaultOrder": "Default ranking",
+  "tableValueBarUsage": "Value bars and sorting",
+  "tableValueBarContract": "Rows default to descending magnitude order with one shared scale per metric column, tabular right-aligned figures, and distinct units. Measured zero renders a baseline hairline alongside the exact zero value, while unknown observations read \"—\" without a bar. On open, row order and figures settle immediately while only bars grow briefly to target; sorting reorders by real values with unknown rows placed last, and Reduce motion snaps bars immediately."
 }

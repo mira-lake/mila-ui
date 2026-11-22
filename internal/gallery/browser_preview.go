@@ -233,6 +233,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderTreeTable(c, index, s.TreeTables.demo(index, true, false), true)
 		return
 	}
+	if e.ID == "table-value-bars" {
+		renderValueBarTable(c, s.Tables.valueBarsDemo(true, false), true)
+		return
+	}
 	if e.ID == "table-columns" {
 		renderTable(c, s.Tables.columnsDemo(true, false), true)
 		return

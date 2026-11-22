@@ -46139,3 +46139,91 @@ func UsageContextReuseStrip() string { return In(i18n.Locale()).UsageContextReus
 func (msgs Messages) UsageContextReuseStrip() string {
 	return Catalog.Format(msgs.locale, "usageContextReuseStrip", nil)
 }
+
+// CatalogTableValueBarsName returns a localized message.
+func CatalogTableValueBarsName() string { return In(i18n.Locale()).CatalogTableValueBarsName() }
+
+// CatalogTableValueBarsName returns a localized message.
+func (msgs Messages) CatalogTableValueBarsName() string {
+	return Catalog.Format(msgs.locale, "catalog_table_value_bars_name", nil)
+}
+
+// CatalogTableValueBarsPurpose returns a localized message.
+func CatalogTableValueBarsPurpose() string { return In(i18n.Locale()).CatalogTableValueBarsPurpose() }
+
+// CatalogTableValueBarsPurpose returns a localized message.
+func (msgs Messages) CatalogTableValueBarsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_table_value_bars_purpose", nil)
+}
+
+// TableValueBarCaption returns a localized message.
+func TableValueBarCaption() string { return In(i18n.Locale()).TableValueBarCaption() }
+
+// TableValueBarCaption returns a localized message.
+func (msgs Messages) TableValueBarCaption() string {
+	return Catalog.Format(msgs.locale, "tableValueBarCaption", nil)
+}
+
+// TableValueBarModel returns a localized message.
+func TableValueBarModel() string { return In(i18n.Locale()).TableValueBarModel() }
+
+// TableValueBarModel returns a localized message.
+func (msgs Messages) TableValueBarModel() string {
+	return Catalog.Format(msgs.locale, "tableValueBarModel", nil)
+}
+
+// TableValueBarHours returns a localized message.
+func TableValueBarHours() string { return In(i18n.Locale()).TableValueBarHours() }
+
+// TableValueBarHours returns a localized message.
+func (msgs Messages) TableValueBarHours() string {
+	return Catalog.Format(msgs.locale, "tableValueBarHours", nil)
+}
+
+// TableValueBarTokens returns a localized message.
+func TableValueBarTokens() string { return In(i18n.Locale()).TableValueBarTokens() }
+
+// TableValueBarTokens returns a localized message.
+func (msgs Messages) TableValueBarTokens() string {
+	return Catalog.Format(msgs.locale, "tableValueBarTokens", nil)
+}
+
+// TableValueBarCost returns a localized message.
+func TableValueBarCost() string { return In(i18n.Locale()).TableValueBarCost() }
+
+// TableValueBarCost returns a localized message.
+func (msgs Messages) TableValueBarCost() string {
+	return Catalog.Format(msgs.locale, "tableValueBarCost", nil)
+}
+
+// TableValueBarReplay returns a localized message.
+func TableValueBarReplay() string { return In(i18n.Locale()).TableValueBarReplay() }
+
+// TableValueBarReplay returns a localized message.
+func (msgs Messages) TableValueBarReplay() string {
+	return Catalog.Format(msgs.locale, "tableValueBarReplay", nil)
+}
+
+// TableValueBarDefaultOrder returns a localized message.
+func TableValueBarDefaultOrder() string { return In(i18n.Locale()).TableValueBarDefaultOrder() }
+
+// TableValueBarDefaultOrder returns a localized message.
+func (msgs Messages) TableValueBarDefaultOrder() string {
+	return Catalog.Format(msgs.locale, "tableValueBarDefaultOrder", nil)
+}
+
+// TableValueBarUsage returns a localized message.
+func TableValueBarUsage() string { return In(i18n.Locale()).TableValueBarUsage() }
+
+// TableValueBarUsage returns a localized message.
+func (msgs Messages) TableValueBarUsage() string {
+	return Catalog.Format(msgs.locale, "tableValueBarUsage", nil)
+}
+
+// TableValueBarContract returns a localized message.
+func TableValueBarContract() string { return In(i18n.Locale()).TableValueBarContract() }
+
+// TableValueBarContract returns a localized message.
+func (msgs Messages) TableValueBarContract() string {
+	return Catalog.Format(msgs.locale, "tableValueBarContract", nil)
+}

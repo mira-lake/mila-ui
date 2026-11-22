@@ -1,0 +1,333 @@
+package gallery
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/table"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+type valueBarRow struct {
+	ID, Name    string
+	Icon        *ui.SVG
+	Hours       float64
+	HoursKnown  bool
+	TokensM     float64
+	TokensKnown bool
+	CostUSD     float64
+	CostKnown   bool
+}
+
+type valueBarTableDemo struct {
+	Rows         []valueBarRow
+	source       []valueBarRow
+	List         ui.ListState
+	Selected     ui.Selection[string]
+	Sort, sorted ui.SortOrder
+	Reduced      bool
+	Empty        bool
+	EntranceGen  int
+	code         exampleCodeCache[valueBarCodeKey]
+}
+
+type valueBarCodeKey struct{ Reduced, Empty bool }
+
+var defaultValueBarSort = ui.SortOrder{Column: "hours", Descending: true}
+
+func newValueBarTableDemo() *valueBarTableDemo {
+	rows := []valueBarRow{
+		{ID: "claude-sonnet", Name: "Claude Sonnet 4", Icon: brands.Claude(), Hours: 142.6, HoursKnown: true, TokensM: 18.4, TokensKnown: true, CostUSD: 64.20, CostKnown: true},
+		{ID: "gpt-4-1", Name: "GPT-4.1", Icon: brands.OpenAI(), Hours: 98.2, HoursKnown: true, TokensM: 14.1, TokensKnown: true, CostUSD: 42.80, CostKnown: true},
+		{ID: "gemini-pro", Name: "Gemini 2.5 Pro", Icon: brands.Gemini(), Hours: 64.5, HoursKnown: true, TokensM: 10.6, TokensKnown: true, CostUSD: 19.40, CostKnown: true},
+		{ID: "qwen-coder", Name: "Qwen3 Coder", Icon: brands.Qwen(), Hours: 31.0, HoursKnown: true, TokensM: 5.8, TokensKnown: true, CostUSD: 4.15, CostKnown: true},
+		{ID: "kimi-k2", Name: "Kimi K2", Icon: brands.Kimi(), Hours: 4.2, HoursKnown: true, TokensM: 0.9, TokensKnown: true, CostUSD: 0.65, CostKnown: true},
+		{ID: "codex-mini", Name: "Codex Mini", Icon: brands.Codex(), Hours: 0.0, HoursKnown: true, TokensM: 0.0, TokensKnown: true, CostUSD: 0.00, CostKnown: true},
+		{ID: "local-llama", Name: "Local Llama", Icon: nil, Hours: math.NaN(), HoursKnown: false, TokensM: math.NaN(), TokensKnown: false, CostUSD: math.NaN(), CostKnown: false},
+	}
+	return &valueBarTableDemo{
+		Rows:   rows,
+		source: slices.Clone(rows),
+		Sort:   defaultValueBarSort,
+		sorted: defaultValueBarSort,
+	}
+}
+
+func (f *tableFamily) valueBarsDemo(preview, module bool) *valueBarTableDemo {
+	target := &f.ValueBarsForm
+	if preview {
+		target = &f.ValueBarsPreview
+	} else if module {
+		target = &f.ValueBarsModule
+	}
+	if *target == nil {
+		*target = newValueBarTableDemo()
+	}
+	return *target
+}
+
+func compareOptionalMetric(aVal float64, aKnown bool, bVal float64, bKnown bool, descending bool) int {
+	aValid := aKnown && !math.IsNaN(aVal) && !math.IsInf(aVal, 0)
+	bValid := bKnown && !math.IsNaN(bVal) && !math.IsInf(bVal, 0)
+	switch {
+	case !aValid && !bValid:
+		return 0
+	case !aValid:
+		return 1 // Unknown values stay at the end in both directions.
+	case !bValid:
+		return -1
+	}
+	n := cmp.Compare(aVal, bVal)
+	if descending {
+		n = -n
+	}
+	return n
+}
+
+func (d *valueBarTableDemo) prepare() {
+	if d.Sort != d.sorted {
+		d.Rows = slices.Clone(d.source)
+		if d.Sort.Column != "" {
+			slices.SortStableFunc(d.Rows, func(a, b valueBarRow) int {
+				switch d.Sort.Column {
+				case "hours":
+					return compareOptionalMetric(a.Hours, a.HoursKnown, b.Hours, b.HoursKnown, d.Sort.Descending)
+				case "tokens":
+					return compareOptionalMetric(a.TokensM, a.TokensKnown, b.TokensM, b.TokensKnown, d.Sort.Descending)
+				case "cost":
+					return compareOptionalMetric(a.CostUSD, a.CostKnown, b.CostUSD, b.CostKnown, d.Sort.Descending)
+				default:
+					n := cmp.Compare(a.Name, b.Name)
+					if d.Sort.Descending {
+						n = -n
+					}
+					return n
+				}
+			})
+		}
+		d.sorted = d.Sort
+	}
+	d.List.Key = func(i int) any { return d.Rows[i].ID }
+	d.List.Label = func(i int) string { return d.Rows[i].Name }
+	d.List.Sort = &d.Sort
+	d.List.Selection = &d.Selected
+	d.List.KeepOffset = true
+}
+
+func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
+	d.prepare()
+	locale := c.Locale()
+	tok := theme.TokensFor(c.Theme())
+
+	columns := []ui.TableColumn{
+		{ID: "model", Title: tableCopy(locale, "ValueBarModel"), MinWidth: 168, Sortable: true},
+		{ID: "hours", Title: tableCopy(locale, "ValueBarHours"), Width: 196, MinWidth: 148, Align: ui.End, Sortable: true},
+		{ID: "tokens", Title: tableCopy(locale, "ValueBarTokens"), Width: 176, MinWidth: 136, Align: ui.End, Sortable: true},
+		{ID: "cost", Title: tableCopy(locale, "ValueBarCost"), Width: 96, MinWidth: 80, Align: ui.End, Sortable: true},
+	}
+	if compact {
+		columns = columns[:2]
+	}
+
+	rows := d.Rows
+	height := float32(308)
+	if compact {
+		height = 176
+		if len(rows) > 4 {
+			rows = rows[:4]
+		}
+	}
+	count := len(rows)
+	if d.Empty {
+		count = 0
+	}
+
+	hoursScale := table.ValueBarScale(len(d.Rows), func(i int) (float64, bool) {
+		return d.Rows[i].Hours, d.Rows[i].HoursKnown
+	})
+	tokensScale := table.ValueBarScale(len(d.Rows), func(i int) (float64, bool) {
+		return d.Rows[i].TokensM, d.Rows[i].TokensKnown
+	})
+	entranceKey := fmt.Sprintf("gen-%d", d.EntranceGen)
+
+	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		if !compact {
+			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, tableCopy(locale, "ValueBarCaption")).FontSize(theme.FontBody).FontWeight(600)
+				ui.Box(c).Grow(1)
+				c.Key("replay-entrance")
+				button.StyleButton(c, ui.Button(c, tableCopy(locale, "ValueBarReplay")), button.Style{Size: button.Small}).
+					Disabled(d.Reduced || d.Empty).
+					OnClick(func() { d.EntranceGen++ })
+				c.Key("reset-ranking")
+				button.StyleButton(c, ui.Button(c, tableCopy(locale, "ValueBarDefaultOrder")), button.Style{Size: button.Small}).
+					Disabled(d.Sort == defaultValueBarSort).
+					OnClick(func() { d.Sort = defaultValueBarSort })
+			})
+		}
+
+		c.Key("value-bar-ranking")
+		table.Table(c, &d.List, columns, count, func(i, col int) {
+			row := rows[i]
+			switch columns[col].ID {
+			case "model":
+				ui.Row(c).FillWidth().MinWidth(0).MinHeight(26).AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Box(c).Size(16, 16).Shrink(0).Center().Children(func() {
+						if row.Icon != nil {
+							ui.Icon(c, row.Icon).Size(14, 14).TextColor(tok.Text.Tertiary).AccessHidden(true)
+						}
+					})
+					ui.Text(c, row.Name).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0)
+				})
+			case "hours":
+				table.ValueBarCell(c, table.ValueBarOptions{
+					Value:        row.Hours,
+					Scale:        hoursScale,
+					Text:         fmt.Sprintf("%.1f", row.Hours),
+					Unit:         "h",
+					Unknown:      !row.HoursKnown,
+					Tone:         table.ValueBarAccent,
+					RowIndex:     i,
+					EntranceKey:  entranceKey,
+					ReduceMotion: d.Reduced,
+				})
+			case "tokens":
+				table.ValueBarCell(c, table.ValueBarOptions{
+					Value:        row.TokensM,
+					Scale:        tokensScale,
+					Text:         fmt.Sprintf("%.1f", row.TokensM),
+					Unit:         "M",
+					Unknown:      !row.TokensKnown,
+					Tone:         table.ValueBarNeutral,
+					RowIndex:     i,
+					EntranceKey:  entranceKey,
+					ReduceMotion: d.Reduced,
+				})
+			case "cost":
+				ui.Row(c).FillWidth().MinWidth(0).MinHeight(26).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+					if !row.CostKnown || math.IsNaN(row.CostUSD) {
+						ui.Text(c, "—").FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+						return
+					}
+					ui.Text(c, fmt.Sprintf("$%.2f", row.CostUSD)).FontFeatures("tnum").TextColor(tok.Text.Secondary).SingleLine()
+				})
+			}
+		}, table.Options{
+			Label:           tableCopy(locale, "ValueBarCaption"),
+			ReduceMotion:    d.Reduced,
+			SubtleSelection: true,
+		}).Height(height)
+	})
+}
+
+func valueBarTableCode(d *valueBarTableDemo) string {
+	return d.code.get(valueBarCodeKey{d.Reduced, d.Empty}, func() string {
+		empty := ""
+		if d.Empty {
+			empty = "\nrows = nil // An empty supplied snapshot."
+		}
+		return fmt.Sprintf(`// Retain source rows, sorted rows, list state and sort per window.
+// Default descending by hours; sort unknown observations to the end in both directions.%s
+list.Key = func(i int) any { return rows[i].ID }
+list.Label = func(i int) string { return rows[i].Name }
+list.Sort = &sort
+list.KeepOffset = true
+
+hoursScale := table.ValueBarScale(len(rows), func(i int) (float64, bool) {
+    return rows[i].Hours, rows[i].HoursKnown
+})
+tokensScale := table.ValueBarScale(len(rows), func(i int) (float64, bool) {
+    return rows[i].TokensM, rows[i].TokensKnown
+})
+
+columns := []ui.TableColumn{
+    {ID: "model", Title: "Model", MinWidth: 168, Sortable: true},
+    {ID: "hours", Title: "Active hours", Width: 196, MinWidth: 148, Align: ui.End, Sortable: true},
+    {ID: "tokens", Title: "Tokens", Width: 176, MinWidth: 136, Align: ui.End, Sortable: true},
+    {ID: "cost", Title: "Est. cost", Width: 96, MinWidth: 80, Align: ui.End, Sortable: true},
+}
+
+table.Table(c, &list, columns, len(rows), func(i, col int) {
+    row := rows[i]
+    switch columns[col].ID {
+    case "model":
+        renderModelCell(c, row.Icon, row.Name) // Leading optional 14px icon + single-line name.
+    case "hours":
+        table.ValueBarCell(c, table.ValueBarOptions{
+            Value: row.Hours, Scale: hoursScale,
+            Text: fmt.Sprintf("%%.1f", row.Hours), Unit: "h",
+            Unknown: !row.HoursKnown, Tone: table.ValueBarAccent,
+            RowIndex: i, ReduceMotion: %t,
+        })
+    case "tokens":
+        table.ValueBarCell(c, table.ValueBarOptions{
+            Value: row.TokensM, Scale: tokensScale,
+            Text: fmt.Sprintf("%%.1f", row.TokensM), Unit: "M",
+            Unknown: !row.TokensKnown, Tone: table.ValueBarNeutral,
+            RowIndex: i, ReduceMotion: %t,
+        })
+    case "cost":
+        renderOptionalCostCell(c, row.CostUSD, row.CostKnown)
+    }
+}, table.Options{
+    Label: "Model usage ranking", ReduceMotion: %t, SubtleSelection: true,
+}).Height(308)`, empty, d.Reduced, d.Reduced, d.Reduced)
+	})
+}
+
+func (s *State) tableValueBarsSections() []documentSection {
+	d := s.Tables.valueBarsDemo(false, s.Browser.ModuleStageOnly)
+	return []documentSection{
+		{ID: "usage", Title: tableCopy(s.locale, "ValueBarUsage"), Body: func(c *ui.Context, _ float32) {
+			s.documentExample(c, documentExampleOptions{
+				ID:    "usage",
+				Label: tableCopy(c.Locale(), "ValueBarUsage"),
+				Code:  valueBarTableCode(d),
+				Preview: func() {
+					renderValueBarTable(c, d, false)
+				},
+				Settings: func() {
+					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tableCopy(c.Locale(), "ReduceMotion")})
+						checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
+					})
+				},
+			})
+		}},
+		{ID: "contract", Title: tableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
+			ui.Text(c, tableCopy(c.Locale(), "ValueBarContract")).FontSize(theme.FontBody).LineHeight(1.7)
+		}},
+	}
+}
+
+func tableValueBarsCatalogEntry() CatalogEntry {
+	return CatalogEntry{
+		Index:            782,
+		ID:               "table-value-bars",
+		Name:             galleryText("zh-Hans", "catalog_table_value_bars_name"),
+		ShortName:        galleryText("zh-Hans", "catalog_table_value_bars_name"),
+		Purpose:          galleryText("zh-Hans", "catalog_table_value_bars_purpose"),
+		NavigationGroup:  "基础控件",
+		NavigationModule: "表格",
+		Category:         "数据展示",
+		Doc:              "docs/components/table.md",
+		Measure:          MeasureWide,
+		LivePreview:      true,
+		frame:            scrollFrame,
+		render: func(s *State, c *ui.Context, size demoSize) {
+			for _, section := range s.tableValueBarsSections() {
+				c.Key(section.ID)
+				ui.Column(c).FillWidth().Gap(14).Children(func() {
+					section.Body(c, size.ContentWidth)
+				})
+			}
+		},
+		sections: func(s *State) []documentSection { return s.tableValueBarsSections() },
+	}
+}
