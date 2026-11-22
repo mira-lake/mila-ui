@@ -16,7 +16,7 @@ import (
 
 const (
 	hoverOpenDelay      = 160 * time.Millisecond
-	hoverSwitchDelay    = 140 * time.Millisecond
+	hoverRefreshDelay   = 140 * time.Millisecond
 	hoverCloseDelay     = 100 * time.Millisecond
 	popoverExitDuration = 110 * time.Millisecond
 )
@@ -40,6 +40,11 @@ type resolvedRailPool struct {
 	pool   Pool
 	key    poolItemKey
 	openID string
+}
+
+type railRefresh struct {
+	id string
+	at time.Time
 }
 
 type railLocal struct {
@@ -67,6 +72,7 @@ type RailState struct {
 	hoverCandidateID string
 	hoverDeadline    time.Time
 	closeDeadline    time.Time
+	pendingRefresh   railRefresh
 	suppressHoverID  string
 	restoreFocusID   string
 }
@@ -103,14 +109,15 @@ func (s *RailState) Dismiss() {
 	s.hoverCandidateID = ""
 	s.hoverDeadline = time.Time{}
 	s.closeDeadline = time.Time{}
+	s.pendingRefresh = railRefresh{}
 }
 
 // Rail renders a vertical, unbounded subscription quota pool rail sized for a
 // narrow navigation bar (default 52 DIP wide). Overflowing pools scroll smoothly
 // without intrusive scrollbars, using soft gradient edge fades and hover
 // micro-nudge chevrons. Click a pool to open its anchored detail card, then
-// pause over another pool to switch. [RailOptions.OpenOnHover] also allows
-// opening the first card by hovering.
+// hover over another pool to switch immediately. [RailOptions.OpenOnHover]
+// also allows opening the first card by hovering.
 func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Element {
 	if state == nil {
 		local := ui.Local(ui.Box(c).Size(0, 0).AccessHidden(true), "quotapool-rail-fallback", func() RailState {
@@ -153,7 +160,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 
 	resolved, poolIdxByID := resolveRailPools(pools)
 
-	commitOpen := func(id string, pinned bool) {
+	commitOpen := func(id string, pinned bool) bool {
 		prevID, prevPinned := state.OpenID, state.Pinned
 		if id == "" {
 			state.Dismiss()
@@ -165,10 +172,11 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		if o.OnOpenChange != nil && (state.OpenID != prevID || state.Pinned != prevPinned) {
 			o.OnOpenChange(state.OpenID, state.Pinned)
 		}
-		if id != "" && id != prevID && state.OpenID == id && o.OnRefresh != nil {
-			if idx, ok := poolIdxByID[id]; ok {
-				o.OnRefresh(resolved[idx].pool)
-			}
+		return id != "" && id != prevID && state.OpenID == id
+	}
+	requestRefresh := func(id string) {
+		if idx, ok := poolIdxByID[id]; ok && o.OnRefresh != nil {
+			o.OnRefresh(resolved[idx].pool)
 		}
 	}
 
@@ -330,7 +338,10 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 								dismissPopover()
 							} else {
 								focusCard = btnFocusVis
-								commitOpen(id, true)
+								refreshPending := state.pendingRefresh.id == id
+								if commitOpen(id, true) || (refreshPending && state.OpenID == id) {
+									requestRefresh(id)
+								}
 								c.Invalidate()
 							}
 						}
@@ -475,9 +486,13 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 
 			var onRefresh func()
 			if o.OnRefresh != nil {
-				p := openPool
+				id := state.OpenID
 				onRefresh = func() {
-					o.OnRefresh(p)
+					if state.OpenID != id {
+						return
+					}
+					state.pendingRefresh = railRefresh{}
+					requestRefresh(id)
 					c.Invalidate()
 				}
 			}
@@ -527,30 +542,35 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		state.hoverCandidateID = ""
 		state.hoverDeadline = time.Time{}
 		state.closeDeadline = time.Time{}
+		state.pendingRefresh = railRefresh{}
 		return root
 	}
 
-	// Confirm each pointer target before switching cards or asking the host to
-	// refresh. Moving into the card or onto another icon discards the candidate.
+	// Switch the displayed card immediately. Delay only the host refresh, so
+	// another switch or dismissal can discard requests for pass-through pools.
 	canSwitch := (state.OpenID != "" || o.OpenOnHover) && !poolPressed && !pointerOnCard && !cardFocused
-	if canSwitch && hoveredPoolID != "" && hoveredPoolID != state.OpenID && hoveredPoolID != state.suppressHoverID {
+	switch {
+	case !canSwitch || hoveredPoolID == "" || hoveredPoolID == state.OpenID || hoveredPoolID == state.suppressHoverID:
+		state.hoverCandidateID = ""
+		state.hoverDeadline = time.Time{}
+	case state.OpenID != "":
+		if commitOpen(hoveredPoolID, state.Pinned) && o.OnRefresh != nil {
+			state.pendingRefresh = railRefresh{id: hoveredPoolID, at: now.Add(hoverRefreshDelay)}
+		}
+		c.Invalidate()
+	default:
 		if state.hoverCandidateID != hoveredPoolID {
-			delay := hoverSwitchDelay
-			if state.OpenID == "" {
-				delay = hoverOpenDelay
-			}
 			state.hoverCandidateID = hoveredPoolID
-			state.hoverDeadline = now.Add(delay)
+			state.hoverDeadline = now.Add(hoverOpenDelay)
 		}
 		if wait := state.hoverDeadline.Sub(now); wait > 0 {
 			c.After(wait)
 		} else {
-			commitOpen(hoveredPoolID, state.Pinned)
+			if commitOpen(hoveredPoolID, false) {
+				requestRefresh(hoveredPoolID)
+			}
 			c.Invalidate()
 		}
-	} else {
-		state.hoverCandidateID = ""
-		state.hoverDeadline = time.Time{}
 	}
 
 	// Keep the same card live while crossing the gap. Programmatic opens
@@ -567,6 +587,19 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		}
 	} else {
 		state.closeDeadline = time.Time{}
+	}
+
+	if pending := state.pendingRefresh; pending.id != "" {
+		switch {
+		case pending.id != state.OpenID || o.OnRefresh == nil:
+			state.pendingRefresh = railRefresh{}
+		case now.Before(pending.at):
+			c.After(pending.at.Sub(now))
+		default:
+			state.pendingRefresh = railRefresh{}
+			requestRefresh(pending.id)
+			c.Invalidate()
+		}
 	}
 
 	return root

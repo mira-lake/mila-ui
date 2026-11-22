@@ -159,11 +159,17 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 				t.Fatalf("Antigravity did not open and refresh on click: open=%q, refresh=%q", rail.OpenID, refresh.PoolID)
 			}
 			refreshDeadline := refresh.Until
-			for _, label := range []string{"Codex", "OpenCode", "Kimi", "Codex"} {
-				hover(label)
+			for _, pool := range []struct{ id, label string }{
+				{"codex", "Codex"}, {"opencode", "OpenCode"}, {"kimi", "Kimi"}, {"codex", "Codex"},
+			} {
+				hover(pool.label)
+				if rail.OpenID != pool.id {
+					t.Fatalf("hover over %q should switch immediately: open=%q", pool.label, rail.OpenID)
+				}
+				bounds(ui.RoleDialog, pool.label)
 				tt.Advance(35 * time.Millisecond)
-				if rail.OpenID != "agy" || refresh.Until != refreshDeadline || refresh.PoolID != "agy" {
-					t.Fatalf("a brief hover over %q switched or refreshed: open=%q, refresh=%q", label, rail.OpenID, refresh.PoolID)
+				if refresh.Until != refreshDeadline || refresh.PoolID != "agy" {
+					t.Fatalf("brief hover over %q requested a refresh: refresh=%q", pool.label, refresh.PoolID)
 				}
 			}
 			tt.Advance(180 * time.Millisecond)
@@ -187,7 +193,7 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 			if refresh.PoolID != "codex" || !refresh.Until.After(beforeManualRefresh) {
 				t.Fatalf("refresh action unavailable in the Codex card: %+v", refresh)
 			}
-			if !tt.HasText("Pause over another pool to switch. Click the current pool again, press Esc, or click outside to close.") {
+			if !tt.HasText("Hover to switch pools. Click the current pool again, click outside, or press Esc to close.") {
 				t.Fatal("the open detail should retain its interaction hint during refresh")
 			}
 			tt.Move(1250, 100)

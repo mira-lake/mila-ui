@@ -406,7 +406,7 @@ func hoverButton(t *testing.T, tt *ui.Tester, label string) {
 	tt.Move(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
 }
 
-func TestRailBrowseDwellAndRefresh(t *testing.T) {
+func TestRailBrowseImmediatelyAndDebounceRefresh(t *testing.T) {
 	var state quotapool.RailState
 	var refreshes, changes []string
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -431,29 +431,28 @@ func TestRailBrowseDwellAndRefresh(t *testing.T) {
 	if err := tt.Click("Antigravity"); err != nil {
 		t.Fatal(err)
 	}
-	for _, label := range []string{"Codex", "OpenCode", "Kimi", "Codex"} {
-		hoverButton(t, tt, label)
+	for _, pool := range samplePools()[1:4] {
+		hoverButton(t, tt, pool.Label)
+		if _, ok := tt.AccessByRole(ui.RoleDialog, pool.Label); !ok || state.OpenID != pool.ID || !state.Pinned {
+			t.Fatalf("hover over %q did not immediately switch: open=%q", pool.Label, state.OpenID)
+		}
 		tt.Advance(45 * time.Millisecond)
 	}
-	if state.OpenID != "agy" || !slices.Equal(changes, []string{"agy"}) || !slices.Equal(refreshes, changes) {
-		t.Fatalf("sweeping the rail changed the card or refreshed: open=%q, changes=%v, refreshes=%v", state.OpenID, changes, refreshes)
-	}
-	tt.Advance(130 * time.Millisecond)
-	if state.OpenID != "codex" || !state.Pinned || !slices.Equal(changes, []string{"agy", "codex"}) || !slices.Equal(refreshes, changes) {
-		t.Fatalf("only the settled hover should switch and refresh: open=%q, changes=%v, refreshes=%v", state.OpenID, changes, refreshes)
+	if !slices.Equal(changes, []string{"agy", "codex", "opencode", "kimi"}) || !slices.Equal(refreshes, []string{"agy"}) {
+		t.Fatalf("cards should follow the sweep without refreshing each pool: changes=%v, refreshes=%v", changes, refreshes)
 	}
 
-	// Leaving a candidate for the card cancels its pending switch.
-	hoverButton(t, tt, "OpenCode")
+	// Entering the card keeps the pending refresh for that pool.
+	hoverButton(t, tt, "Codex")
 	tt.Advance(45 * time.Millisecond)
 	dialog, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
 	if !ok {
 		t.Fatal("missing Codex detail card")
 	}
 	tt.Move(dialog.Bounds.X+20, dialog.Bounds.Y+20)
-	tt.Advance(350 * time.Millisecond)
-	if state.OpenID != "codex" || len(refreshes) != 2 {
-		t.Fatalf("canceled candidate switched or refreshed: open=%q, refreshes=%v", state.OpenID, refreshes)
+	tt.Advance(130 * time.Millisecond)
+	if state.OpenID != "codex" || !slices.Equal(refreshes, []string{"agy", "codex"}) {
+		t.Fatalf("only the settled card should refresh: open=%q, refreshes=%v", state.OpenID, refreshes)
 	}
 	sibling, _ := tt.AccessByRole(ui.RoleButton, "OpenCode")
 	x, y := sibling.Bounds.X+sibling.Bounds.W/2, sibling.Bounds.Y+sibling.Bounds.H/2
@@ -465,6 +464,26 @@ func TestRailBrowseDwellAndRefresh(t *testing.T) {
 	tt.Release(x, y)
 	if state.OpenID != "opencode" || !slices.Equal(refreshes, []string{"agy", "codex", "opencode"}) {
 		t.Fatalf("click did not switch and refresh immediately: open=%q, refreshes=%v", state.OpenID, refreshes)
+	}
+
+	hoverButton(t, tt, "Kimi")
+	if err := tt.Click("Refresh quota"); err != nil {
+		t.Fatal(err)
+	}
+	wantRefreshes := []string{"agy", "codex", "opencode", "kimi"}
+	if !slices.Equal(refreshes, wantRefreshes) {
+		t.Fatalf("manual refresh should fire immediately: refreshes=%v", refreshes)
+	}
+	tt.Advance(200 * time.Millisecond)
+	if !slices.Equal(refreshes, wantRefreshes) {
+		t.Fatalf("manual refresh should consume the pending request: refreshes=%v", refreshes)
+	}
+
+	hoverButton(t, tt, "Antigravity")
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(200 * time.Millisecond)
+	if state.OpenID != "" || !slices.Equal(refreshes, wantRefreshes) {
+		t.Fatalf("closing a freshly switched card should cancel its pending refresh: open=%q, refreshes=%v", state.OpenID, refreshes)
 	}
 }
 
@@ -665,15 +684,10 @@ func TestRailClickPinHoverToggleAndEscape(t *testing.T) {
 		t.Fatal("Antigravity hover detail card missing Secondary bucket")
 	}
 
-	// Switching from a preview also requires a deliberate pause.
+	// The open preview also follows a sibling hover immediately.
 	hoverButton(t, tt, "Codex")
-	tt.Advance(60 * time.Millisecond)
-	if state.OpenID != "agy" {
-		t.Fatalf("passing over a sibling should keep the original preview: state=%+v", state)
-	}
-	tt.Advance(120 * time.Millisecond)
 	if state.OpenID != "codex" || state.Pinned {
-		t.Fatalf("settled sibling hover should switch the preview: state=%+v", state)
+		t.Fatalf("sibling hover should switch the preview immediately: state=%+v", state)
 	}
 
 	// Disabling OpenOnHover while an unpinned card is open closes it immediately.

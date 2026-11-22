@@ -7725,7 +7725,7 @@
   "quotaPoolRailContract": "水池数量不设上限，超出高度后可用滚轮和悬停箭头滚动。点击水池打开详卡，打开后可悬停切换。也可以开启悬停打开第一张详卡。",
   "quotaPoolRailDesc": "52 DIP 水池轨配右侧详卡，支持多窗口与 Antigravity 双分组。",
   "quotaPoolRailHintClosed": "选择一个水池查看额度详情。",
-  "quotaPoolRailHintOpen": "在另一水池上稍作停留即可切换。再次点击当前水池、按 Esc 或点击卡片外部可收起。",
+  "quotaPoolRailHintOpen": "悬停在另一水池上即可切换。再次点击当前水池、按 Esc 或点击卡片外部可收起。",
   "quotaPoolRailPurpose": "52 DIP 侧栏水池轨与锚定多窗口详情弹层。",
   "quotaPoolRailTitle": "侧栏水池轨与弹层",
   "quotaPoolRefreshed": "已请求刷新 {name} 额度快照。",
