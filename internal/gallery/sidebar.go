@@ -13,6 +13,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	sidebarIconTreeFormIndex = 8
+	sidebarIconTreeCode      = "Sidebar-09"
+	compactSidebarRowHeight  = 34
+	compactSidebarGroupGap   = 6
+)
+
 var ordinarySidebarIDs = [...]string{
 	"sidebar-navigation",
 	"sidebar-icons",
@@ -22,11 +29,12 @@ var ordinarySidebarIDs = [...]string{
 	"navigation-scroll",
 	"sidebar-collapsible",
 	"sidebar-arrowless",
+	"sidebar-icon-tree",
 }
 
 var sidebarFormIDs = append(ordinarySidebarIDs[:], projectNavigationID)
 
-var sidebarFormIndices = [...]int{85, 95, 182, 183, 184, 185, 421, 422, 423}
+var sidebarFormIndices = [...]int{85, 95, 182, 183, 184, 185, 421, 422, 429, 423}
 
 func sidebarIndex(id string) int { return slices.Index(sidebarFormIDs[:], id) }
 
@@ -170,6 +178,17 @@ func newSidebarForm(index int) sidebarForm {
 				{ID: "files", Icon: icons.FileText()}, {ID: "archive", Icon: icons.Archive(), Disabled: true},
 			}},
 		}
+	case sidebarIconTreeFormIndex:
+		d.Nodes = []sidebar.SidebarNode{
+			{ID: "components", Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "buttons", Icon: icons.MousePointer()},
+				{ID: "fields", Icon: icons.TextCursorInput()},
+			}},
+			{ID: "resources", Children: []sidebar.SidebarNode{
+				{ID: "files", Icon: icons.FileText()},
+				{ID: "guides", Icon: icons.BookOpen()},
+			}},
+		}
 	case projectNavigationFormIndex:
 		return newProjectNavigationSidebar()
 	default:
@@ -298,6 +317,8 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "MousePointer"
 	case "fields":
 		return "TextCursorInput"
+	case "guides":
+		return "BookOpen"
 	case "archive":
 		return "Archive"
 	case "trash":
@@ -344,6 +365,8 @@ func sidebarFormLabel(index int, language string) string {
 		return galleryText(language, "catalog_sidebar_collapsible_name")
 	case 7:
 		return galleryText(language, "catalog_sidebar_arrowless_name")
+	case sidebarIconTreeFormIndex:
+		return galleryText(language, "catalog_sidebar_icon_tree_name")
 	case projectNavigationFormIndex:
 		return galleryText(language, "catalog_project_session_navigation_name")
 	default:
@@ -353,6 +376,9 @@ func sidebarFormLabel(index int, language string) string {
 
 func sidebarFormHeight(index int, compact bool) float32 {
 	if compact {
+		if index == sidebarIconTreeFormIndex {
+			return 160
+		}
 		return 148
 	}
 	switch index {
@@ -369,6 +395,8 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	case 6, 7:
 		// Both groups fit when opened; keep the controls below the preview steady.
 		return 380
+	case sidebarIconTreeFormIndex:
+		return 280
 	case projectNavigationFormIndex:
 		return 360
 	default:
@@ -380,7 +408,7 @@ func sidebarFormWidth(index int) int {
 	switch index {
 	case 6, 7:
 		return 384
-	case projectNavigationFormIndex:
+	case sidebarIconTreeFormIndex, projectNavigationFormIndex:
 		return 340
 	default:
 		return 344
@@ -414,18 +442,16 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.localize(index, c.Locale())
 	d.syncIcons(index)
 	o := sidebar.Options{
-		Label:            sidebarFormLabel(index, c.Locale()),
 		TreeGuides:       index >= 6,
-		HideDisclosure:   index >= 7,
+		HideDisclosure:   index == 7,
 		AnimateChanges:   index >= 6,
 		NeutralSelection: index >= 6,
-		SelectedID:       d.Selected,
-		Disabled:         d.Disabled,
 		Accordion:        index == 3,
 		SelectOnFocus:    index <= 1,
-		OnSelect:         d.selectNode,
 	}
-	if !compact {
+	if index == sidebarIconTreeFormIndex {
+		o = compactSidebarOptions(compact)
+	} else if !compact {
 		if index >= 6 {
 			o.ContentPadding = [4]float32{26, 24, 26, 24}
 		} else if index == 5 {
@@ -434,6 +460,8 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 			o.ContentPadding = [4]float32{16, 14, 16, 14}
 		}
 	}
+	o.Label = sidebarFormLabel(index, c.Locale())
+	o.SelectedID, o.Disabled, o.OnSelect = d.Selected, d.Disabled, d.selectNode
 	if index == 5 {
 		o.Scroll = &d.Scroll
 		if !compact {
@@ -455,10 +483,42 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 			}
 		}
 	}
+	if index == sidebarIconTreeFormIndex {
+		for i := range d.Nodes {
+			node := &d.Nodes[i]
+			node.Icon = sidebarFolderIcon(node.Expanded)
+		}
+		o.Trailing = func(_ *ui.Context, id string, row ui.Element) {
+			for _, group := range d.Nodes[1:] {
+				if group.ID == id {
+					row.Margin(compactSidebarGroupGap, 0, 0, 0)
+					break
+				}
+			}
+		}
+	}
 	pane := renderSidebarPane(c, d.Nodes, o, index, compact)
-	if !compact && index >= 6 {
+	if !compact && (index == 6 || index == 7) {
 		pane.Radius(16)
 	}
+}
+
+func compactSidebarOptions(compact bool) sidebar.Options {
+	o := sidebar.Options{
+		TreeGuides: true, HideDisclosure: true, AnimateChanges: true, NeutralSelection: true,
+		GuideRowHeight: compactSidebarRowHeight,
+	}
+	if !compact {
+		o.ContentPadding = [4]float32{18, 16, 18, 16}
+	}
+	return o
+}
+
+func sidebarFolderIcon(open bool) *ui.SVG {
+	if open {
+		return icons.FolderOpen()
+	}
+	return icons.Folder()
 }
 
 func (d *sidebarForm) selectNode(id string) {
@@ -530,18 +590,40 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		initial.localize(index, language)
 		writeSidebarNodeCode(&b, initial.Nodes, func(id string) string { return "icons." + sidebarNodeIconExpr(index, id) })
 		b.WriteString("}\n\n")
+		if index == sidebarIconTreeFormIndex {
+			b.WriteString(`for i := range model.Nodes {
+    group := &model.Nodes[i]
+    group.Icon = icons.Folder()
+    if group.Expanded {
+        group.Icon = icons.FolderOpen()
+    }
+}
+
+`)
+		}
 		if index == 5 {
 			fmt.Fprintf(&b, "header := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Icon(c, icons.Layers()).Size(15, 15).AccessHidden(true)\n        ui.Text(c, %q).FontSize(13.5).FontWeight(600)\n    })\n}\nfooter := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(10, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)\n        ui.Text(c, \"v0.8\").FontSize(11.5).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted)\n    })\n}\n\n", navCopy(language, "WorkspaceTitle"), navCopy(language, "ScrollSummary"))
 		}
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.Options{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
-		if index >= 6 {
+		if index == sidebarIconTreeFormIndex {
+			writeCompactSidebarOptionsCode(&b)
+			fmt.Fprintf(&b, `,
+    Trailing: func(_ *ui.Context, id string, row ui.Element) {
+        for _, group := range model.Nodes[1:] {
+            if group.ID == id {
+                row.Margin(%d, 0, 0, 0)
+                break
+            }
+        }
+    }`, compactSidebarGroupGap)
+		} else if index >= 6 {
 			b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{26, 24, 26, 24}")
 		} else if index == 5 {
 			b.WriteString(", ContentPadding: [4]float32{10, 14, 10, 14}, Scroll: &model.Scroll, Header: header, Footer: footer")
 		} else {
 			b.WriteString(", ContentPadding: [4]float32{16, 14, 16, 14}")
 		}
-		if index >= 7 {
+		if index == 7 {
 			b.WriteString(", HideDisclosure: true")
 		}
 		if index == 3 {
@@ -556,6 +638,13 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 	})
 }
 
+func writeCompactSidebarOptionsCode(b *strings.Builder) {
+	o := compactSidebarOptions(false)
+	p := o.ContentPadding
+	fmt.Fprintf(b, ", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{%g, %g, %g, %g}, HideDisclosure: true, GuideRowHeight: %g",
+		p[0], p[1], p[2], p[3], o.GuideRowHeight)
+}
+
 func (s *State) sidebarSections(index int) []documentSection {
 	if index == projectNavigationFormIndex {
 		return s.projectNavigationSections()
@@ -567,7 +656,7 @@ func (s *State) sidebarSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: navCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 			var feedback func()
-			if index >= 2 && d.Last != "" {
+			if index >= 2 && index != sidebarIconTreeFormIndex && d.Last != "" {
 				feedback = func() {
 					label := navCopy(c.Locale(), "Intent") + " · " + d.Last
 					ui.Text(c, label).FontSize(theme.FontCaption)

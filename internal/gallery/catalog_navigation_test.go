@@ -29,9 +29,13 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	if !ok || foundation.Index != 0 || foundation.ID != "foundation" || foundation.Legacy || navigationGroup(foundation) != "视觉标准" || foundation.NavigationModule != "设计基础" {
 		t.Fatal("design foundations lost its current identity or visual-standards home")
 	}
-	entries := browserMatches("侧边栏", "基础控件")
-	if len(entries) != 8 || entries[0].ID != "sidebar-navigation" || entries[1].ID != "sidebar-icons" || entries[2].ID != "navigation-nested" || entries[5].ID != "navigation-scroll" || entries[6].ID != "sidebar-collapsible" || entries[7].ID != "sidebar-arrowless" {
-		t.Fatalf("unified sidebar module entries unexpected: %d", len(entries))
+	entries := browserModuleEntries(browserModuleKey("基础控件", "侧边栏"))
+	var ids []string
+	for _, entry := range entries {
+		ids = append(ids, entry.ID)
+	}
+	if want := []string{"sidebar-navigation", "sidebar-icons", "navigation-nested", "navigation-accordion", "navigation-decorated", "navigation-scroll", "sidebar-collapsible", "sidebar-arrowless", "sidebar-icon-tree"}; !slices.Equal(ids, want) {
+		t.Fatalf("sidebar module order = %v, want %v", ids, want)
 	}
 	if navigationGroup(CatalogEntry{NavigationGroup: "unknown"}) != pendingGroup {
 		t.Fatal("unmapped work disappeared instead of entering the holding group")
