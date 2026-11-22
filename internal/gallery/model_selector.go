@@ -427,7 +427,8 @@ func renderBasicReasoningBar(c *ui.Context, d *basicReasoningBarDemo, compactPre
 
 	cardW := float32(420)
 	if d.WidthKey == "narrow" {
-		cardW = 240
+		// 220 DIP slider width + 2*18 DIP card padding + 2*1 DIP card border.
+		cardW = 258
 	}
 	panelBorder := tok.Border.Base
 	if tok.Mode == theme.AppearanceBlack {

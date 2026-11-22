@@ -38,8 +38,8 @@ type basicPixelCell struct {
 // basicReasoningPixelField paints a Button-18-inspired neutral monochrome
 // micro-pixel field when BasicReasoningSlider is maxed out (at the final stop).
 // It stays completely idle and invisible below max, launches an accelerating
-// entry surge with a handle lock-in burst on reaching max, and runs a
-// velocity-shaped accelerating chevron pixel stream toward the maxed handle
+// entry surge with a handle lock-in burst when the user reaches max, and runs
+// a velocity-shaped accelerating chevron pixel stream toward the maxed handle
 // while parked at max.
 type basicReasoningPixelField struct {
 	cells     []basicPixelCell
@@ -49,14 +49,17 @@ type basicReasoningPixelField struct {
 	intensity float32
 	maxAlpha  float32
 
-	atMax    bool
-	still    bool
-	rtl      bool
-	hovering bool
-	px, py   float32
+	initialized bool
+	atMax       bool
+	still       bool
+	rtl         bool
+	hovering    bool
+	px, py      float32
 
 	last        time.Time
 	fade        float32
+	exitStart   time.Time
+	exitFade    float32
 	surgeStart  time.Time
 	impactStart time.Time
 	impactFired bool
@@ -81,19 +84,43 @@ func basicPixelPalette(tok theme.Tokens, disabled bool) (baseInk, litInk ui.Colo
 	}
 }
 
+func (f *basicReasoningPixelField) reset() {
+	f.fade = 0
+	f.exitStart = time.Time{}
+	f.exitFade = 0
+	f.surgeStart = time.Time{}
+	f.impactStart = time.Time{}
+	f.impactFired = false
+	f.echoStart = time.Time{}
+	f.hovering = false
+	for i := range f.cells {
+		f.cells[i].lit = 0
+	}
+}
+
 // prepare updates host-owned state during element build so repainting only
 // touches local field state.
 func (f *basicReasoningPixelField) prepare(
 	now time.Time,
 	el ui.Element,
 	tok theme.Tokens,
-	atMax, still, disabled, rtl bool,
+	hasSelection, atMax, still, disabled, rtl bool,
 ) {
-	wasMax, wasStill := f.atMax, f.still
+	wasInit, wasMax, wasStill := f.initialized, f.atMax, f.still
+	f.initialized = true
 	f.atMax = atMax
 	f.still = still
 	f.rtl = rtl
 	f.baseInk, f.litInk, f.intensity, f.maxAlpha = basicPixelPalette(tok, disabled)
+
+	if !hasSelection {
+		// Clearing the selection immediately drops all residual glow so a
+		// later non-max selection can never flash stale pixels from an earlier
+		// maxed state.
+		f.reset()
+		f.last = now
+		return
+	}
 
 	if still {
 		f.hovering = false
@@ -101,6 +128,8 @@ func (f *basicReasoningPixelField) prepare(
 		f.impactStart = time.Time{}
 		f.impactFired = false
 		f.echoStart = time.Time{}
+		f.exitStart = time.Time{}
+		f.exitFade = 0
 		if atMax {
 			f.fade = 1
 		} else {
@@ -114,32 +143,71 @@ func (f *basicReasoningPixelField) prepare(
 		return
 	}
 
-	if atMax && (!wasMax || wasStill) {
-		// Launch the accelerating entry surge immediately on reaching max.
-		f.surgeStart = now
-		f.impactStart = time.Time{}
-		f.impactFired = false
-		f.echoStart = time.Time{}
-		f.cycleIndex++
-		f.cycleStart = now.Add(basicPixelSurgeDur - 40*time.Millisecond)
-		f.cycleRest = basicPixelRestDuration(f.cycleIndex)
-	} else if atMax && f.cycleStart.IsZero() {
-		// Initial mount already parked at max: start directly in the live stream.
-		f.cycleIndex = 1
-		f.cycleStart = now.Add(-260 * time.Millisecond)
-		f.cycleRest = basicPixelRestDuration(f.cycleIndex)
-	} else if !atMax && wasMax {
-		f.surgeStart = time.Time{}
-		f.impactStart = time.Time{}
-		f.impactFired = false
-		f.echoStart = time.Time{}
-	}
-
 	if atMax {
+		f.exitStart = time.Time{}
+		f.exitFade = 0
+		if !wasInit {
+			// Initial mount already parked at max: enter the live stream
+			// directly without a synthetic user-triggered surge.
+			f.fade = 1
+			f.cycleIndex = 1
+			f.cycleStart = now.Add(-260 * time.Millisecond)
+			f.cycleRest = basicPixelRestDuration(f.cycleIndex)
+		} else if !wasMax || wasStill {
+			// User reached max (or resumed from ReduceMotion / inactive window):
+			// launch the accelerating entry surge immediately.
+			f.surgeStart = now
+			f.impactStart = time.Time{}
+			f.impactFired = false
+			f.echoStart = time.Time{}
+			f.cycleIndex++
+			f.cycleStart = now.Add(basicPixelSurgeDur - 40*time.Millisecond)
+			f.cycleRest = basicPixelRestDuration(f.cycleIndex)
+		} else if f.cycleStart.IsZero() {
+			f.cycleIndex = 1
+			f.cycleStart = now.Add(-260 * time.Millisecond)
+			f.cycleRest = basicPixelRestDuration(f.cycleIndex)
+		}
 		px, py, over := el.PointerPosition()
 		f.hovering, f.px, f.py = over, px, py
-	} else {
-		f.hovering = false
+		return
+	}
+
+	// Below max: drive exit fade from wall-clock elapsed time so offscreen
+	// culling or skipped paints still converge cleanly to zero.
+	f.hovering = false
+	f.surgeStart = time.Time{}
+	f.impactStart = time.Time{}
+	f.impactFired = false
+	f.echoStart = time.Time{}
+	if wasMax && f.fade > 0.004 {
+		f.exitStart = now
+		f.exitFade = f.fade
+	}
+	f.advanceExitFade(now)
+}
+
+func (f *basicReasoningPixelField) advanceExitFade(now time.Time) {
+	if f.atMax {
+		return
+	}
+	if f.exitStart.IsZero() {
+		if f.fade > 0 {
+			f.reset()
+		}
+		return
+	}
+	elapsed := now.Sub(f.exitStart)
+	if elapsed >= basicPixelFadeOut {
+		f.reset()
+		return
+	}
+	if elapsed > 0 {
+		frac := 1 - float32(elapsed)/float32(basicPixelFadeOut)
+		f.fade = f.exitFade * frac
+		if f.fade <= 0.004 {
+			f.reset()
+		}
 	}
 }
 
@@ -161,14 +229,22 @@ func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.R
 		math.IsInf(float64(trackRect.W+trackRect.H), 0) {
 		return
 	}
+	now := p.Now()
+	if !f.atMax {
+		f.advanceExitFade(now)
+		if f.fade <= 0.004 {
+			return
+		}
+	}
+	// Cull against the actual filled region so exposing only the unfilled track
+	// cannot keep a fading or hidden pixel field scheduling frames.
 	vis := p.Visible()
-	if max(vis.X, trackRect.X) >= min(vis.X+vis.W, trackRect.X+trackRect.W) ||
-		max(vis.Y, trackRect.Y) >= min(vis.Y+vis.H, trackRect.Y+trackRect.H) {
+	if max(vis.X, fillRect.X) >= min(vis.X+vis.W, fillRect.X+fillRect.W) ||
+		max(vis.Y, fillRect.Y) >= min(vis.Y+vis.H, fillRect.Y+fillRect.H) {
 		return
 	}
 
 	f.ensureSize(trackRect)
-	now := p.Now()
 
 	if f.still {
 		f.last = now
@@ -193,15 +269,6 @@ func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.R
 			f.fade = 0.45
 		} else {
 			f.fade = min(1, f.fade+dt/float32(basicPixelFadeIn.Seconds()))
-		}
-	} else {
-		f.fade = max(0, f.fade-dt/float32(basicPixelFadeOut.Seconds()))
-		if f.fade <= 0.004 {
-			f.fade = 0
-			for i := range f.cells {
-				f.cells[i].lit = 0
-			}
-			return
 		}
 	}
 

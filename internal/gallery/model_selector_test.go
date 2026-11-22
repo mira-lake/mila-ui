@@ -246,6 +246,14 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	if s.ModelSelectors.BasicForm.WidthKey != "narrow" {
 		t.Fatalf("BasicForm.WidthKey = %q, want narrow", s.ModelSelectors.BasicForm.WidthKey)
 	}
+	if sl, ok := tt.AccessByRole(ui.RoleSlider, "Basic Reasoning Bar"); !ok {
+		t.Fatalf("missing Basic Reasoning Bar slider in narrow mode")
+	} else if sl.Bounds.W < 219 || sl.Bounds.W > 221 {
+		t.Fatalf("narrow mode slider width = %.1f, want 220 DIP", sl.Bounds.W)
+	}
+	if !tt.HasText("3 / 5") {
+		t.Fatalf("expected narrow 220 DIP long-label preset to render compact readout 3 / 5")
+	}
 	shot(t, tt, "model_selector_02_basic_dark_narrow")
 
 	// Preview owner renders independently in light theme.

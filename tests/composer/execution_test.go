@@ -1993,3 +1993,72 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 		t.Fatalf("returning to generic model should restore neutral BasicReasoningSlider, got chroma=%d", chroma)
 	}
 }
+
+func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *testing.T) {
+	efforts := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "low"},
+		{ID: "medium", Label: "Medium", ShortLabel: "med"},
+		{ID: "high", Label: "High", ShortLabel: "high"},
+		{ID: "max", Label: "Max", ShortLabel: "max"},
+	}
+	perms := sampleExecutionPermissions()
+	models := []composer.ExecutionModel{
+		{ID: "basic", Label: "Basic Model", SupportedEfforts: efforts, DefaultEffort: "high"},
+		{ID: "codex", Label: "Codex Model", SupportedEfforts: efforts, DefaultEffort: "high", SupportsFast: true, RenderLevel: composer.CodexLevelRenderer},
+		{ID: "auto", Label: "Auto Model"},
+		{
+			ID:               "custom24",
+			Label:            "Custom 24 Model",
+			SupportedEfforts: efforts,
+			DefaultEffort:    "high",
+			RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+				c.Key("custom-24-btn")
+				ui.ButtonBase(c).Size(120, 24).Label("Custom 24px").OnClick(func() {
+					ctx.OnSelect("max")
+				})
+			},
+		},
+	}
+
+	for _, width := range []float32{560, 340} {
+		t.Run(fmt.Sprintf("width=%.0f", width), func(t *testing.T) {
+			execState := &composer.ExecutionState{}
+			modelID := "basic"
+			effort := "high"
+			permID := "ask"
+
+			tt := newStep4Tester(int(width)+80, 620, true, func(c *ui.Context) {
+				c.Key("panel-height-contract")
+				composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+					Models:        models,
+					ModelID:       modelID,
+					OnModelChange: func(id string) { modelID = id },
+					Effort:        effort,
+					OnEffortChange: func(id string) {
+						effort = id
+					},
+					Permissions:  perms,
+					PermissionID: permID,
+					ReduceMotion: true,
+				}, width)
+			})
+
+			permY := func(label string) float32 {
+				r, ok := tt.AccessByRole(ui.RoleRadio, "Read-only")
+				if !ok {
+					t.Fatalf("%s: missing Read-only permission tile", label)
+				}
+				return r.Bounds.Y
+			}
+
+			baseY := permY("basic")
+			for _, id := range []string{"codex", "auto", "custom24", "basic"} {
+				modelID = id
+				tt.Frame()
+				if got := permY(id); got != baseY {
+					t.Fatalf("width=%.0f model=%q shifted permissions Y: got %.1f want %.1f", width, id, got, baseY)
+				}
+			}
+		})
+	}
+}

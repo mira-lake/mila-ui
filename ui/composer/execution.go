@@ -1574,12 +1574,18 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				}
 			})
 
-			if renderer != nil {
-				c.Key("exec-custom-level")
-				renderer(c, lvlCtx)
-			} else {
-				renderDefaultExecutionLevel(c, levelSlot, lvlCtx, levelTitle)
-			}
+			// Lock the reasoning slot body to ReasoningBarTotalHeight (60 DIP)
+			// so default, Codex, auto-reasoning, and arbitrary custom RenderLevel
+			// callbacks never shift the permissions section below.
+			c.Key("exec-level-body")
+			ui.Column(c).FillWidth().MinWidth(0).Height(slider.ReasoningBarTotalHeight).Justify(ui.Center).Children(func() {
+				if renderer != nil {
+					c.Key("exec-custom-level")
+					renderer(c, lvlCtx)
+				} else {
+					renderDefaultExecutionLevel(c, levelSlot, lvlCtx, levelTitle)
+				}
+			})
 		})
 	}
 

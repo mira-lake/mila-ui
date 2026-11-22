@@ -630,3 +630,277 @@ func TestBasicReasoningSliderFullStopFillsFlushToTrackEdges(t *testing.T) {
 		t.Fatalf("expected flush full fill with no edge moat: left=%v mid=%v right=%v", leftInner, midPx, rightInner)
 	}
 }
+
+func TestBasicReasoningSliderFastFlickDoesNotOvershootTrack(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rtl=%v", rtl), func(t *testing.T) {
+			levels := sampleBasicReasoningLevels()
+			selected := "low"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Width(360).Padding(40).Children(func() {
+					c.Key("basic-flick")
+					slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+						Label: "Flick Check",
+					})
+				})
+			}, 440, 140)
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Frame()
+
+			track := sliderAccess(t, tt, ui.RoleSlider, "Flick Check")
+			r := track.Bounds
+			midY := r.Y + r.H/2
+			img0 := tt.Image()
+			bgLeft := img0.RGBAAt(int(r.X)-10, int(midY))
+			bgRight := img0.RGBAAt(int(r.X+r.W)+10, int(midY))
+
+			startX := r.X + 0.20*r.W
+			endX := r.X + 0.96*r.W
+			if rtl {
+				startX = r.X + 0.80*r.W
+				endX = r.X + 0.04*r.W
+			}
+			tt.Press(startX, midY)
+			tt.Frame()
+			tt.Advance(16 * time.Millisecond)
+			tt.Move(endX, midY)
+			tt.Frame()
+			tt.Release(endX, midY)
+			tt.Frame()
+
+			// Step frame-by-frame across the snap animation; handle must never
+			// paint outside the track bounds on either side.
+			for step := range 24 {
+				tt.Advance(10 * time.Millisecond)
+				tt.Frame()
+				img := tt.Image()
+				for dx := 2; dx <= 28; dx += 2 {
+					if px := img.RGBAAt(int(r.X)-dx, int(midY)); px != bgLeft {
+						t.Fatalf("rtl=%v step=%d: handle overshot left of track by %dpx: got %v want %v", rtl, step, dx, px, bgLeft)
+					}
+					if px := img.RGBAAt(int(r.X+r.W)+dx, int(midY)); px != bgRight {
+						t.Fatalf("rtl=%v step=%d: handle overshot right of track by %dpx: got %v want %v", rtl, step, dx, px, bgRight)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestBasicReasoningSliderLevelSwapEndsStaleDragCapture(t *testing.T) {
+	levels := sampleBasicReasoningLevels()
+	selected := "low"
+	var changes []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(288).Padding(16).Children(func() {
+			c.Key("basic-level-swap")
+			slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+				Label:        "Reasoning effort",
+				ReduceMotion: true,
+				OnChange: func(id string) {
+					changes = append(changes, id)
+				},
+			})
+		})
+	}, 340, 140)
+	tt.Frame()
+
+	track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+	r := track.Bounds
+	midY := r.Y + r.H/2
+	rightX := r.X + r.W - 10
+
+	// Start dragging at the right end.
+	tt.Press(rightX, midY)
+	tt.Frame()
+	if selected != "xhigh" {
+		t.Fatalf("press right end: got %q want xhigh", selected)
+	}
+
+	// Updating only labels keeps active capture alive.
+	levels = []slider.ReasoningLevel{
+		{ID: "low", Label: "Low Renamed", ShortLabel: "lo"},
+		{ID: "medium", Label: "Medium Renamed", ShortLabel: "md"},
+		{ID: "high", Label: "High Renamed", ShortLabel: "hi"},
+		{ID: "xhigh", Label: "Extra High Renamed", ShortLabel: "xh"},
+	}
+	tt.Frame()
+	tt.Move(r.X+10, midY)
+	tt.Frame()
+	if selected != "low" {
+		t.Fatalf("label-only update should preserve active drag capture: got %q want low", selected)
+	}
+	tt.Move(rightX, midY)
+	tt.Frame()
+
+	// Swapping the ordered stop IDs must retire the old capture so residual
+	// pointer moves cannot overwrite the new model's initial stop.
+	changes = nil
+	levels = []slider.ReasoningLevel{
+		{ID: "fast", Label: "Fast"},
+		{ID: "balanced", Label: "Balanced"},
+		{ID: "deep", Label: "Deep"},
+	}
+	selected = "fast"
+	tt.Frame()
+	tt.Move(rightX-2, midY)
+	tt.Frame()
+	tt.Release(rightX-2, midY)
+	tt.Frame()
+	if selected != "fast" || len(changes) != 0 {
+		t.Fatalf("stale drag capture mutated swapped levels: selected=%q changes=%v", selected, changes)
+	}
+}
+
+func TestBasicReasoningSliderNarrowTwoStopCollapsesInsteadOfOverlappingClicks(t *testing.T) {
+	twoStops := []slider.ReasoningLevel{
+		{ID: "a", Label: "Alpha", ShortLabel: "Al"},
+		{ID: "b", Label: "Beta", ShortLabel: "B"},
+	}
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rtl=%v", rtl), func(t *testing.T) {
+			selected := "a"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Width(44).Padding(0).Children(func() {
+					c.Key("basic-tiny-2stop")
+					slider.BasicReasoningSlider(c, &selected, twoStops, slider.BasicReasoningSliderOptions{
+						Label:        "Tiny",
+						ReduceMotion: true,
+					})
+				})
+			}, 120, 120)
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Frame()
+			// Because two 28-DIP button slots cannot fit side-by-side inside a
+			// 44-DIP track without overlapping, it must collapse to compact readout.
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Alpha"); ok {
+				t.Fatalf("rtl=%v expected overlapping 28-DIP stop buttons to collapse into compact readout", rtl)
+			}
+			if !tt.HasText("1 / 2") {
+				t.Fatalf("rtl=%v expected compact step readout 1 / 2", rtl)
+			}
+		})
+	}
+}
+
+func TestBasicReasoningSliderClearSelectionAndWindowTransitions(t *testing.T) {
+	levels := sampleBasicReasoningLevels()
+	selected := "xhigh"
+	reduce := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(300).Padding(16).Children(func() {
+			c.Key("basic-pixel-transitions")
+			slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+				Label:        "Reasoning effort",
+				ReduceMotion: reduce,
+			})
+		})
+	}, 340, 120)
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatalf("expected active pixel stream on maxed slider")
+	}
+
+	// 1. Window inactive pauses frames; active resumes.
+	tt.SetWindowActive(false)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatalf("expected zero pending frames when window is inactive")
+	}
+	tt.SetWindowActive(true)
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatalf("expected pixel stream to resume when window becomes active again")
+	}
+
+	// 2. Window hidden pauses frames; visible resumes.
+	tt.SetWindowHidden(true)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatalf("expected zero pending frames when window is hidden")
+	}
+	tt.SetWindowHidden(false)
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatalf("expected pixel stream to resume when window becomes visible again")
+	}
+
+	// 3. Runtime ReduceMotion toggle stops and resumes cleanly.
+	reduce = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatalf("expected zero pending frames after enabling ReduceMotion at runtime")
+	}
+	reduce = false
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatalf("expected pixel stream to resume after disabling ReduceMotion at runtime")
+	}
+
+	// 4. Clearing selection to "" after being maxed must drop residual pixel
+	//    state immediately so selecting a non-max stop later never flashes or
+	//    requests stale frames.
+	for range 6 {
+		tt.Advance(35 * time.Millisecond)
+		tt.Frame()
+	}
+	selected = ""
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatalf("expected cleared selection to stay completely idle")
+	}
+	selected = "high"
+	tt.Frame()
+	// Allow only the glide animation (180ms) to settle, never residual pixel frames.
+	for i := 0; i < 15 && tt.FramePending(); i++ {
+		tt.Advance(20 * time.Millisecond)
+		tt.Frame()
+	}
+	if tt.FramePending() {
+		t.Fatalf("expected high selection after empty reset to settle without stale pixel frames")
+	}
+}
+
+func TestBasicReasoningSliderHighContrastTickAndRimContrast(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{name: "LightHC", mode: theme.AppearanceLight},
+		{name: "DarkHC", mode: theme.AppearanceDark},
+		{name: "BlackHC", mode: theme.AppearanceBlack},
+	}
+	for _, tc := range modes {
+		t.Run(tc.name, func(t *testing.T) {
+			tok := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{
+				Mode:         tc.mode,
+				HighContrast: true,
+			}))
+			trackBg := theme.Composite(tok.Surface.Inset, tok.Surface.Canvas)
+			fillBg := theme.Composite(tok.Status.Neutral.SurfacePressed, trackBg)
+			rim := theme.Composite(tok.Border.Control, trackBg)
+			tickUnfilled := theme.Composite(tok.Text.Secondary, trackBg)
+			tickFilled := theme.Composite(tok.Text.Primary, fillBg)
+
+			if cr := theme.ContrastRatio(rim, trackBg); cr < 3.0 {
+				t.Errorf("%s: track rim contrast %.2f < 3.0", tc.name, cr)
+			}
+			if cr := theme.ContrastRatio(tickUnfilled, trackBg); cr < 3.0 {
+				t.Errorf("%s: unfilled tick contrast %.2f < 3.0", tc.name, cr)
+			}
+			if cr := theme.ContrastRatio(tickFilled, fillBg); cr < 3.0 {
+				t.Errorf("%s: filled tick contrast %.2f < 3.0", tc.name, cr)
+			}
+		})
+	}
+}

@@ -3,6 +3,7 @@ package slider
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -28,18 +29,40 @@ const (
 	basicReasoningHandleRest    float32 = 15
 	basicReasoningHandleDrag    float32 = 19
 	basicReasoningLabelHeight   float32 = ReasoningBarLabelHeight
-	basicReasoningLabelGap      float32 = 8
+	basicReasoningLabelGap      float32 = 2
 	basicReasoningEdgePull      float32 = 8
 	basicReasoningFallbackWidth float32 = 280
 )
 
 var (
-	basicReasoningGlideAnim  = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: 0}}
+	// Use a bounded ease-out duration rather than a velocity-carrying spring so
+	// fast flick-and-release drags snap smoothly without flinging the handle
+	// outside the track bounds.
+	basicReasoningGlideAnim  = ui.Animation{Duration: 180 * time.Millisecond}
 	basicReasoningHandleAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.28}}
 )
 
 type basicReasoningLocalState struct {
 	numeric float64
+}
+
+type basicReasoningControlSource struct {
+	selected *string
+	levelKey string
+}
+
+func basicReasoningLevelSignature(levels []ReasoningLevel) string {
+	if len(levels) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, lvl := range levels {
+		if i > 0 {
+			b.WriteByte(0)
+		}
+		b.WriteString(lvl.ID)
+	}
+	return b.String()
 }
 
 // BasicReasoningSlider selects one discrete reasoning effort stop from levels
@@ -81,7 +104,13 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		return basicReasoningLocalState{}
 	})
 	root.Children(func() {
-		keySliderControl(c, root, selected, o.Disabled)
+		// Include the ordered stop ID signature so swapping levels mid-drag
+		// cleanly retires the old pointer capture while label/theme/size
+		// updates preserve active dragging.
+		keySliderControl(c, root, basicReasoningControlSource{
+			selected: selected,
+			levelKey: basicReasoningLevelSignature(levels),
+		}, o.Disabled)
 		maxVal := float64(max(1, len(levels)-1))
 		if hasSelection {
 			local.numeric = float64(selectedIdx)
@@ -159,6 +188,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		} else {
 			frac = e.AnimateTo("basic-reasoning-frac", targetFrac, basicReasoningGlideAnim)
 		}
+		frac = max(float32(0), min(float32(1), frac))
 
 		targetHandleH := basicReasoningHandleRest
 		if dragging && !reduced {
@@ -173,24 +203,25 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 
 		tok := theme.TokensFor(c.Theme())
 		trackSurface := tok.Surface.Inset
-		trackRim := tok.Border.Subtle
-		if tok.HighContrast || tok.Mode == theme.AppearanceBlack {
-			trackRim = tok.Border.Control
-		}
+		// Always use Border.Control so unfilled tracks maintain a crisp
+		// V3-compliant control boundary across Light, Dark, OLED, and HC.
+		trackRim := tok.Border.Control
 		fillColor := tok.Status.Neutral.SurfacePressed
+		tickUnfilled := tok.Border.Control
+		tickFilled := tok.Text.Muted
 		if tok.HighContrast {
-			fillColor = tok.Border.Base
-		}
-		tickColor := tok.Border.Control
-		if tok.HighContrast {
-			tickColor = tok.Border.Strong
+			// Keep strong contrast (>= 3:1) for both filled and unfilled stop
+			// dots in High Contrast across Light, Dark, and OLED Black.
+			tickUnfilled = tok.Text.Secondary
+			tickFilled = tok.Text.Primary
 		}
 		handleColor := tok.Text.Primary
 		if disabled {
 			trackSurface = tok.Disabled.Surface
 			trackRim = tok.Disabled.Border
 			fillColor = tok.Disabled.Border
-			tickColor = tok.Disabled.Border
+			tickUnfilled = tok.Disabled.Border
+			tickFilled = tok.Disabled.Icon
 			handleColor = tok.Disabled.Icon
 		}
 		nStops := len(levels)
@@ -200,7 +231,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		pixels := ui.Local(e, basicReasoningPixelKey{}, func() basicReasoningPixelField {
 			return basicReasoningPixelField{}
 		})
-		pixels.prepare(c.Now(), e, tok, atMax, pixelStill, disabled, rtl)
+		pixels.prepare(c.Now(), e, tok, hasSelection, atMax, pixelStill, disabled, rtl)
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			if r.W <= 0 || r.H <= 0 {
@@ -231,8 +262,8 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 
 			// 3. Flush tonal progress fill + maxed-out neutral pixel-field effect,
 			//    both clipped cleanly inside the rounded track.
+			var fillRect ui.Rect
 			if hasSelection {
-				var fillRect ui.Rect
 				if rtl {
 					leftEdge := max(trackRect.X, handleCX-inset)
 					if frac >= 0.995 {
@@ -257,10 +288,11 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 				}
 			}
 
-			// 3b. Theme-aware outer rim drawn over the flush fill (crisp on OLED/HC).
+			// 3b. Theme-aware outer rim drawn over the flush fill.
 			p.Stroke(trackRect, trackRim, trackRadius, theme.BorderWidthBase)
 
-			// 4. Low-contrast circular stop ticks along the exact inset stop centers.
+			// 4. Circular stop ticks along the exact inset stop centers, using
+			//    distinct filled/unfilled tokens so dots remain legible even in HC.
 			tickR := basicReasoningTickSize / 2
 			for i := range nStops {
 				stopFrac := float32(0)
@@ -274,8 +306,13 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 					visFrac = 1 - stopFrac
 				}
 				tx := centerLeft + visFrac*centerSpan
+				inFill := hasSelection && fillRect.W > 0 && tx >= fillRect.X && tx <= fillRect.X+fillRect.W
+				dotColor := tickUnfilled
+				if inFill {
+					dotColor = tickFilled
+				}
 				dot := ui.Rect{X: tx - tickR, Y: trackCY - tickR, W: basicReasoningTickSize, H: basicReasoningTickSize}
-				p.Fill(dot, tickColor, tickR)
+				p.Fill(dot, dotColor, tickR)
 			}
 
 			// 5. Prominent narrow vertical pill handle (4 DIP wide, 15->19 DIP tall inside the 24 DIP track).
@@ -316,6 +353,10 @@ func basicReasoningStopFullText(lvl ReasoningLevel) string {
 	return lvl.ShortLabel
 }
 
+func basicReasoningStopSlotWidth(textW float32) float32 {
+	return max(float32(28), textW+8)
+}
+
 func basicReasoningLabelsFit(c *ui.Context, levels []ReasoningLevel, trackW, labelFont float32) (bool, []float32) {
 	n := len(levels)
 	widths := make([]float32, n)
@@ -340,19 +381,21 @@ func basicReasoningLabelsFit(c *ui.Context, levels []ReasoningLevel, trackW, lab
 	span := max(0, measureW-2*inset)
 	var prevRight float32
 	for i := range n {
-		w := widths[i]
+		// Check actual clickable button hit bounds (slotW >= 28 DIP) rather than
+		// raw text width so adjacent stop buttons can never overlap or steal clicks.
+		slotW := basicReasoningStopSlotWidth(widths[i])
 		var left, right float32
 		switch i {
 		case 0:
-			left = max(0, inset-basicReasoningEdgePull)
-			right = left + w
+			left = inset - basicReasoningEdgePull
+			right = left + slotW
 		case n - 1:
-			right = min(measureW, measureW-inset+basicReasoningEdgePull)
-			left = right - w
+			right = measureW - inset + basicReasoningEdgePull
+			left = right - slotW
 		default:
 			cx := inset + span*float32(i)/float32(n-1)
-			left = cx - w/2
-			right = cx + w/2
+			left = cx - slotW/2
+			right = cx + slotW/2
 		}
 		if left < -1 || right > measureW+1 {
 			return false, widths
@@ -421,7 +464,7 @@ func renderBasicReasoningLabels(
 				}
 				text := basicReasoningStopDisplayText(lvl)
 				accName := basicReasoningStopFullText(lvl)
-				slotW := max(28, measured[i]+8)
+				slotW := basicReasoningStopSlotWidth(measured[i])
 				active := i == selectedIdx
 				color := tok.Text.Muted
 				weight := 400
