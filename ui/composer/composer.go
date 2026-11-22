@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -17,9 +18,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Use a gentler midpoint so the compact floor and short-window cap leave
+// more of the transition visible.
+var composerExpansionEase = ui.CubicBezier(1.0/3, 0, 2.0/3, 1)
+
 type composerLayoutState struct {
 	narrow    bool
 	narrowSet bool
+	extent    float32
 }
 
 type localComposer struct {
@@ -29,7 +35,6 @@ type localComposer struct {
 
 // Close returns handles belonging to a composer with locally owned state.
 func (l *localComposer) Close() error {
-	l.pool.Put(l.state.voiceHandle)
 	l.pool.Put(l.state.editorHandle)
 	l.pool.Put(l.state.chooserFilterInput)
 	l.pool.Put(l.state.execState.trigger)
@@ -51,11 +56,15 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	if o.MaxWidth > 0 {
 		root.MaxWidth(o.MaxWidth)
 	}
+	bounded := o.MaxHeight > 0 && !math.IsInf(float64(o.MaxHeight), 0)
+	if bounded {
+		root.MinHeight(0).MaxHeight(o.MaxHeight)
+	}
 	if state == nil {
 		local := ui.Local(root, "composer-fallback-state", func() localComposer {
 			pool := handlepool.For(c)
 			return localComposer{pool: pool, state: State{
-				voiceHandle: pool.Take(), editorHandle: pool.Take(), chooserFilterInput: pool.Take(),
+				editorHandle: pool.Take(), chooserFilterInput: pool.Take(),
 				execState: ExecutionState{trigger: pool.Take(), panelRoot: pool.Take(), searchInput: pool.Take()},
 			}}
 		})
@@ -118,9 +127,10 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	maxLines = max(minLines, maxLines)
 
 	expandedHeight := o.ExpandedHeight
-	if expandedHeight <= 0 {
+	if !(expandedHeight > 0) || math.IsInf(float64(expandedHeight), 0) {
 		expandedHeight = composerDefaultExpanded
 	}
+	expanded := state.Expanded && !o.DisableExpand
 
 	label := o.Label
 	if label == "" {
@@ -193,6 +203,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		var session completionSession
 		c.Key("composer-shell")
 		shell := ui.Column(c).FillWidth().MinWidth(0)
+		if bounded {
+			shell.MinHeight(0)
+		}
 		shell.Children(func() {
 			if o.Orchestration.Enabled && o.Orchestration.Placement == OrchestrationAboveTopTray {
 				renderOrchestrationRail(c, state, o, palette, false, reduced)
@@ -211,6 +224,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			c.Key("card")
 			card := ui.Column(c).FillWidth().MinWidth(0).
 				Padding(padTop, padX, padBottom, padX).Gap(8)
+			if bounded {
+				card.MinHeight(0)
+			}
 			card.Radius(composerCardRadius).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
 			tok.Shadow.Card.Apply(card)
 			if focused && !o.Disabled {
@@ -258,12 +274,34 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				renderAttachmentErrorRow(c, state, files, o)
 
 				c.Key("editor-region")
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
+				region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start)
+				target := float32(0)
+				if expanded {
+					target = 1
+				}
+				extent := target
+				switch {
+				case reduced || o.DisableExpand:
+					region.Jump("composer-expansion", target)
+				default:
+					extent = region.AnimateTo("composer-expansion", target, ui.Animation{
+						Duration: theme.DurationFast, Ease: composerExpansionEase,
+					})
+				}
+				shrinking := extent < layout.extent
+				layout.extent = extent
+				if extent == 1 {
+					region.Height(expandedHeight)
+				}
+				if bounded {
+					region.MinHeight(button.Small.Height())
+				}
+				region.Children(func() {
 					c.Key("editor-wrap")
 					editorWrap := ui.Column(c).Grow(1).MinWidth(0).Padding(3, 0, 0, 0).
 						Background(tok.Surface.Inset).Radius(theme.RadiusSmall)
-					if state.Expanded && !o.DisableExpand {
-						editorWrap.Height(expandedHeight)
+					if extent > 0 || bounded {
+						editorWrap.AlignSelf(ui.Stretch)
 					}
 					editorWrap.Children(func() {
 						c.Key("editor")
@@ -275,7 +313,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							Disabled:    o.Disabled,
 							ReadOnly:    o.ReadOnly,
 							Borderless:  true,
-							FillHeight:  state.Expanded && !o.DisableExpand,
+							FillHeight:  extent > 0 || bounded,
 						}).Bind(&state.editorHandle).TrackLines(&state.editorLines).
 							TextColor(tok.Text.Primary).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface)
 
@@ -304,6 +342,10 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							editor.SetTextSelection(start, end)
 							selStart, selEnd = min(start, end), max(start, end)
 							state.hasPendingSel = false
+						} else if shrinking && editor.Focused() {
+							// Ask MyGo to reveal the caret in the shrinking viewport.
+							// Preserve the selection direction as well as its endpoints.
+							editor.SetTextSelection(editor.TextAnchorCaret())
 						}
 
 						if ranges := buildHighlightRanges(state.Text, state.refs, o.Completion.Items, state.selectedCommand, palette); len(ranges) > 0 {
@@ -353,6 +395,18 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						}
 					})
 
+					if extent > 0 && extent < 1 {
+						// A zero-width child contributes a preferred height to
+						// the row. The native compact editor keeps its natural
+						// height and the host's budget can still shrink the row.
+						height := expandedHeight
+						if h := root.LayoutBounds().H; bounded && h > 0 {
+							chrome := h - region.LayoutBounds().H
+							height = min(height, max(0, o.MaxHeight-chrome))
+						}
+						c.Key("expansion-height")
+						ui.Box(c).Width(0).Height(height * extent).PassThrough().AccessHidden(true)
+					}
 					if !o.DisableExpand {
 						renderExpandButton(c, state, o, reduced)
 					}
@@ -419,7 +473,7 @@ func renderExpandButton(c *ui.Context, state *State, o Options, reduced bool) {
 		IconOnly:     true,
 		Disabled:     o.Disabled,
 		ReduceMotion: reduced,
-	}).Tooltip(tip).KeepFocus()
+	}).MarginStart(6).Tooltip(tip).KeepFocus()
 	tok := composerTokens(c, o.Appearance)
 	oledControl(tok, b, false, false)
 	if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {

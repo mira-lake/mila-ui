@@ -133,11 +133,11 @@ type DetailCardOptions struct {
 }
 
 // RailOptions configures a vertical [Rail] of subscription quota pools and its
-// anchored detail popover. Clicking a pool always toggles and pins its detail
-// card; OpenOnHover optionally enables hover preview with warm sibling handoff.
-// OnRefresh, when provided, fires immediately whenever a pool's detail card
-// opens interactively (by click or hover) or when the user activates the card's
-// refresh control.
+// anchored detail popover. Click to open a card, then hover over another pool
+// to switch immediately. OpenOnHover also allows the first card to open on hover.
+// OnRefresh fires when a card first opens interactively, on a direct click
+// switch, or when the user activates the card's refresh control. A hover
+// switch refreshes only after the card stays open for a short delay.
 type RailOptions struct {
 	Variant          Variant
 	HidePercent      bool
