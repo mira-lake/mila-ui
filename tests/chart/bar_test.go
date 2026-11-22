@@ -95,6 +95,51 @@ func TestBarChartNativeHorizontalKeysAndStatusFocus(t *testing.T) {
 		t.Fatal("disabled chart accepted input")
 	}
 }
+
+func TestBarChartCategoryTicksFollowOrientationAndSnapshot(t *testing.T) {
+	var s chart.BarChartState
+	data := chart.BarChartSnapshot{
+		Series: []chart.BarChartSeries{{ID: "series", Label: "Usage", Values: []float64{1, 2, 3, 4, 5, 6}}},
+	}
+	for i := range 6 {
+		data.Categories = append(data.Categories, chart.BarChartCategory{ID: fmt.Sprint(i), Label: fmt.Sprintf("Category %d", i+1)})
+	}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	horizontal := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.BarChart(c, &s, chart.BarChartOptions{Horizontal: horizontal, ReduceMotion: true})
+	}, 800, 400)
+	check := func(label string, visible bool) {
+		t.Helper()
+		if _, got := tt.Find(label); got != visible {
+			t.Fatalf("axis label %q present = %v, want %v", label, got, visible)
+		}
+	}
+	check("Category 1", true)
+	check("Category 2", false)
+	check("Category 6", true)
+
+	horizontal = true
+	tt.Frame()
+	check("Category 2", true)
+	data.Categories[0].Label = "New first category"
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	check("Category 1", false)
+	check("New first category", true)
+	check("Category 2", true)
+
+	horizontal = false
+	tt.Frame()
+	check("New first category", true)
+	check("Category 2", false)
+	check("Category 6", true)
+}
+
 func TestBarChartNormalizedMissingAndLegend(t *testing.T) {
 	var s chart.BarChartState
 	data := chart.BarChartSnapshot{Categories: []chart.BarChartCategory{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}}, Series: []chart.BarChartSeries{{ID: "first", Label: "Input", Values: []float64{10, math.NaN()}}, {ID: "second", Label: "Output", Values: []float64{30, 5}}}}

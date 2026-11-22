@@ -90,42 +90,11 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			return
 		}
 		value, ticks := state.barScale(g, o)
-		labels := make([]string, len(s.data.Points))
-		xs := make([]float32, len(labels))
-		for i, p := range s.data.Points {
-			labels[i] = p.Label
-		}
-		band := chart.NewBand(labels...).Padding(.3, .18)
-		categoryTicks := band.Ticks()
-		for i := range xs {
-			xs[i] = band.At(i)
-		}
+		categories := state.categories
+		band := categories.band
+		axis := chart.Axes{Left: ticks, Bottom: categories.bottom}
 		if o.Horizontal {
-			for i := range categoryTicks {
-				categoryTicks[i].At = 1 - categoryTicks[i].At
-			}
-		}
-		if !o.Horizontal && len(categoryTicks) > 5 {
-			sparse := []chart.Tick{}
-			for i, tick := range categoryTicks {
-				if i == 0 || i == len(categoryTicks)-1 || i%max(1, (len(categoryTicks)+3)/4) == 0 {
-					sparse = append(sparse, tick)
-				}
-			}
-			categoryTicks = sparse
-		}
-		axis := chart.Axes{Left: ticks, Bottom: categoryTicks}
-		if o.Horizontal {
-			labels := ticks
-			if len(ticks) > 5 {
-				labels = nil
-				for i, tick := range ticks {
-					if i == 0 || i == len(ticks)-1 || i%max(1, (len(ticks)+3)/4) == 0 {
-						labels = append(labels, tick)
-					}
-				}
-			}
-			axis = chart.Axes{Left: categoryTicks, Bottom: labels}
+			axis = chart.Axes{Left: categories.left, Bottom: barSparseTicks(ticks)}
 		}
 		axis.Label = func(side chart.Side, tick chart.Tick) {
 			text := ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.Chart.Axis).FontFeatures("tnum")
@@ -144,7 +113,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				}
 				return text
 			}
-			activated = barSelect(c, area, state, xs, reading, o.Horizontal, o.OnActivate != nil)
+			activated = barSelect(c, area, state, categories.centers, reading, o.Horizontal, o.OnActivate != nil)
 			selected := s.selected
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				if o.Horizontal {
@@ -333,6 +302,20 @@ func barTargetLabel(c *ui.Context, t BarChartTarget) string {
 		return t.Label
 	}
 	return i18n.Text(c, "barTarget", nil)
+}
+
+func barSparseTicks(ticks []chart.Tick) []chart.Tick {
+	if len(ticks) <= 5 {
+		return ticks
+	}
+	sparse := make([]chart.Tick, 0, 5)
+	step := (len(ticks) + 3) / 4
+	for i, tick := range ticks {
+		if i%step == 0 || i == len(ticks)-1 {
+			sparse = append(sparse, tick)
+		}
+	}
+	return sparse
 }
 
 // Reuse native focus/commands and nearest-point lookup for either orientation,

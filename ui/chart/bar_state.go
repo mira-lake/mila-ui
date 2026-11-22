@@ -3,6 +3,9 @@ package chart
 import (
 	"fmt"
 	"math"
+	"slices"
+
+	"github.com/egoist/mygo/ui/chart"
 )
 
 // BarChartCategory preserves host order and original identity through ranking.
@@ -27,10 +30,33 @@ type BarChartSnapshot struct {
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
-	trend     LineChartState
-	targets   map[string]BarChartTarget
-	geometry  *areaChartGeometry
-	stackEnds []barStackEnds
+	trend      LineChartState
+	targets    map[string]BarChartTarget
+	geometry   *areaChartGeometry
+	stackEnds  []barStackEnds
+	categories barCategoryLayout
+}
+
+type barCategoryLayout struct {
+	band         chart.Band
+	centers      []float32
+	bottom, left []chart.Tick
+}
+
+func barCategories(points []LineChartPoint) barCategoryLayout {
+	labels := make([]string, len(points))
+	for i, p := range points {
+		labels[i] = p.Label
+	}
+	band := chart.NewBand(labels...).Padding(.3, .18)
+	ticks := band.Ticks()
+	left := slices.Clone(ticks)
+	centers := make([]float32, len(ticks))
+	for i, tick := range ticks {
+		centers[i] = tick.At
+		left[i].At = 1 - tick.At
+	}
+	return barCategoryLayout{band: band, centers: centers, bottom: barSparseTicks(ticks), left: left}
 }
 
 // A zero end means that side has no nonempty segment. Other ends are
@@ -60,6 +86,7 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	s.targets = targets
 	s.geometry = nil
 	s.stackEnds = nil
+	s.categories = barCategories(points)
 	return nil
 }
 
