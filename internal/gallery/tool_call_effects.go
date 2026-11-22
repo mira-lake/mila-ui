@@ -152,56 +152,56 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 	transitionGroup := ui.Local(owner, "transition-group", func() card.ToolGroupState { return card.ToolGroupState{} })
 
 	owner.Children(func() {
-		// 1. Existing execution effects index (all ToolCalls use default Arc spinner).
+		// 1. Existing execution effects index (context receipts sit outside the execution group; all ToolCalls use default Arc spinner).
+		renderRows := func(contextReceipts bool) {
+			for _, effect := range []struct {
+				name, caption string
+				icon          *ui.SVG
+				category      string
+			}{
+				{"callCommand", "callEffectOutline", icons.Terminal(), "command"},
+				{"callHeadCompactName", "callEffectFold", icons.Layers(), "system"},
+				{"callHeadRetryName", "callEffectWave", icons.RotateCw(), "system"},
+				{"callHeadRecapName", "callEffectBeam", icons.BookOpenText(), "system"},
+				{"callHeadTaskName", "", nil, "agent"},
+			} {
+				if isContextReceipt(strings.TrimSuffix(effect.name, "Name")) != contextReceipts {
+					continue
+				}
+				name := galleryText(c.Locale(), effect.name)
+				busy := on && d.active == effect.name
+				status := "callEffectIdle"
+				if busy {
+					status = "callBusy"
+				}
+				ui.Row(c.Key(effect.name)).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						if effect.name == "callHeadTaskName" {
+							record := inventoryMaterials["callHeadTask"]
+							taskcard.Card(c, dispatch, taskcard.Options{Attempt: *record.Dispatch, ToolName: name, IconColor: prefs.colorForCategory(c.Theme(), effect.category), Style: prefs.selectedCardStyle(),
+								Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Labels: taskLabels(c.Locale()), ReduceMotion: !busy})
+							return
+						}
+						card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: name, Icon: effect.icon, IconColor: prefs.colorForCategory(c.Theme(), effect.category), Summary: galleryText(c.Locale(), effect.caption),
+							Status: galleryText(c.Locale(), status), Busy: busy, HideStatusText: true, CompactionField: effect.name == "callHeadCompactName",
+							RetryField: effect.name == "callHeadRetryName", RecapBeam: effect.name == "callHeadRecapName"})
+					})
+					label := galleryText(c.Locale(), "callEffectPlay", map[string]any{"name": name})
+					button.IconButton(c, label, icons.Play(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(label).OnClick(func() {
+						d.active, d.until = effect.name, time.Time{}
+						if effect.name == "callHeadTaskName" {
+							*dispatch = taskcard.State{Expanded: dispatch.Expanded}
+						}
+					})
+				})
+			}
+		}
 		card.ToolGroup(c.Key("effects"), group, card.ToolGroupOptions{
 			Style:  prefs.selectedGroupStyle(),
 			Header: card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), Succeeded: true, HideStatusText: true},
-			Rows: func() {
-				for _, effect := range []struct {
-					name, caption string
-					icon          *ui.SVG
-					category      string
-				}{
-					{"callCommand", "callEffectOutline", icons.Terminal(), "command"},
-					{"callHeadCompactName", "callEffectFold", icons.Layers(), "system"},
-					{"callHeadRetryName", "callEffectWave", icons.RotateCw(), "system"},
-					{"callHeadRecapName", "callEffectBeam", icons.BookOpenText(), "system"},
-					{"callHeadTaskName", "", nil, "agent"},
-				} {
-					name := galleryText(c.Locale(), effect.name)
-					busy := on && d.active == effect.name
-					status := "callEffectIdle"
-					if busy {
-						status = "callBusy"
-					}
-					ui.Row(c.Key(effect.name)).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-							if effect.name == "callHeadTaskName" {
-								record := inventoryMaterials["callHeadTask"]
-								taskcard.Card(c, dispatch, taskcard.Options{Attempt: *record.Dispatch, ToolName: name, IconColor: prefs.colorForCategory(c.Theme(), effect.category), Style: prefs.selectedCardStyle(),
-									Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Labels: taskLabels(c.Locale()), ReduceMotion: !busy})
-								return
-							}
-							card.ToolCall(c, nil, card.ToolCallOptions{
-								Style: prefs.selectedCardStyle(), Name: name, Icon: effect.icon, IconColor: prefs.colorForCategory(c.Theme(), effect.category),
-								Summary: galleryText(c.Locale(), effect.caption), Status: galleryText(c.Locale(), status),
-								Busy: busy, HideStatusText: true,
-								CompactionField: effect.name == "callHeadCompactName",
-								RetryField:      effect.name == "callHeadRetryName",
-								RecapBeam:       effect.name == "callHeadRecapName",
-							})
-						})
-						label := galleryText(c.Locale(), "callEffectPlay", map[string]any{"name": name})
-						button.IconButton(c, label, icons.Play(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(label).OnClick(func() {
-							d.active, d.until = effect.name, time.Time{}
-							if effect.name == "callHeadTaskName" {
-								*dispatch = taskcard.State{Expanded: dispatch.Expanded}
-							}
-						})
-					})
-				}
-			},
+			Rows:   func() { renderRows(false) },
 		})
+		renderRows(true)
 
 		// 2. Transition: Running -> Settled status & summary roll transition workbench (default Arc spinner).
 		ui.Column(c.Key("transition-section")).FillWidth().MinWidth(0).Gap(8).Children(func() {

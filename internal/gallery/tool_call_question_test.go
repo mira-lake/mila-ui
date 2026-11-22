@@ -53,7 +53,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			tt.Type("review before sending")
 			checkSend(false)
 			r := d.questions[m.Event]
-			if r.phase != questionPending || r.submitted != "" {
+			if r.phase != questionPending || r.submitted != nil {
 				t.Fatal("editing submitted an answer")
 			}
 			click("callAskLater")
@@ -70,23 +70,35 @@ func TestToolCallQuestionRouting(t *testing.T) {
 				t.Fatalf("lost parked draft %q", field.Value)
 			}
 			click("callAskQueue")
-			queuedSummary := m.Summary + " · review before sending"
-			frozen, ok := tt.AccessByRole(ui.RoleTextField, text("callAnswerLabel"))
-			if !r.open || !ok || !frozen.ReadOnly || frozen.Value != "  review before sending" {
-				t.Fatal("queued write-in did not lock in place", frozen)
-			}
-			if !tt.HasText(text("callAskQueuedHint")) || r.phase != questionQueued || r.receipt != "" {
-				t.Fatal("queued answer presented as delivered")
+			queuedSummary := "review before sending · " + m.Summary
+			queuedHeader := header(queuedSummary, "callAskQueued")
+			if r.open || !tt.HasText(queuedHeader) || r.phase != questionQueued || r.receipt != "" {
+				t.Fatal("accepted queue did not collapse to a pending-delivery summary")
 			}
 			shot(t, tt, "question-queue-"+tc.locale)
-			remaining := r.turnEndsAt.Sub(tt.Now())
-			tt.Advance(remaining - time.Millisecond)
+			mustClick(t, tt, queuedHeader)
+			frozen, ok := tt.AccessByRole(ui.RoleTextField, text("callAnswerLabel"))
+			if !ok || !frozen.ReadOnly || frozen.Value != "  review before sending" || !tt.HasText(text("callAskQueuedHint")) {
+				t.Fatal("queued write-in lost its exact value or delivery hint", frozen)
+			}
+			if tc.locale == "en" {
+				mustClick(t, tt, queuedHeader)
+			}
+			tt.Advance(r.turnEndsAt.Sub(tt.Now()))
 			if r.phase != questionQueued {
-				t.Fatal("answer was delivered before the asking turn ended")
+				t.Fatal("the turn boundary alone marked the answer as delivered")
+			}
+			tt.Advance(r.deliveryAt.Sub(tt.Now()) - time.Millisecond)
+			if r.phase != questionQueued {
+				t.Fatal("answer was delivered before its recorded receipt")
 			}
 			tt.Advance(time.Millisecond)
-			if r.phase != questionDelivered || !r.open || !tt.HasText(header(queuedSummary, "callAskNext")) {
-				t.Fatal("queued answer needs another user action, or receipt closed itself")
+			deliveredHeader := header(queuedSummary, "callAskNext")
+			if r.phase != questionDelivered || r.open != (tc.locale == "zh-Hans") || !tt.HasText(deliveredHeader) {
+				t.Fatal("delivery did not update the same summary and preserve disclosure")
+			}
+			if !r.open {
+				mustClick(t, tt, deliveredHeader)
 			}
 			for _, idle := range []bool{false, true} {
 				click("callAskReplay")
@@ -105,11 +117,15 @@ func TestToolCallQuestionRouting(t *testing.T) {
 				if idle {
 					status = "callAskNext"
 				}
-				if !tt.HasText(header(m.Summary+" · "+m.question.Options[0].Label, status)) || !r.open {
-					t.Fatal("submitted answer did not stay open in place")
+				replied := header(m.question.Options[0].Label+" · "+m.Summary, status)
+				_, replyVisible := tt.AccessByRole(ui.RoleButton, text("callAskSend"))
+				if !tt.HasText(replied) || r.open || replyVisible {
+					t.Fatal("accepted reply did not collapse into its answer summary")
+				}
+				if !idle {
+					mustClick(t, tt, replied)
 				}
 			}
-			mustClick(t, tt, header(m.Summary+" · "+m.question.Options[0].Label, "callAskNext"))
 			mustClick(t, tt, header(n.headerSummary(tc.locale), "callAskOriginal"))
 			checkLocked := func(chosen string) {
 				t.Helper()
@@ -141,6 +157,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			}
 			shot(t, tt, "question-native-"+tc.locale)
 			click("callAskSend")
+			mustClick(t, tt, header(n.question.Options[0].Label+" · "+n.Summary, "callAskOriginal"))
 			checkLocked(n.question.Options[0].Label)
 			lockedRow, _ := tt.AccessByRole(ui.RoleRadio, n.question.Options[2].Label)
 			tt.ClickAt(lockedRow.Bounds.X+8, lockedRow.Bounds.Y+8)
@@ -148,7 +165,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			if _, offered := tt.AccessByRole(ui.RoleButton, text("callAskSend")); offered {
 				t.Fatal("a second submit was offered")
 			}
-			if !tt.HasText(text("callAskNativeReceipt")) || !tt.HasText(header(m.Summary+" · "+m.question.Options[0].Label, "callAskNext")) {
+			if !tt.HasText(text("callAskNativeReceipt")) || !tt.HasText(header(m.question.Options[0].Label+" · "+m.Summary, "callAskNext")) {
 				t.Fatal("answer altered the other question")
 			}
 			shot(t, tt, "question-answered-"+tc.locale)
@@ -186,11 +203,11 @@ func TestToolCallQuestionRequiresIndependentTurnForQueuing(t *testing.T) {
 			}
 			r.submit(&source, true, tt.Now())
 			tt.Advance(time.Minute)
-			if r.phase != questionPending || !r.open || r.submitted != "" {
+			if r.phase != questionPending || !r.open || r.submitted != nil {
 				t.Fatal("guard accepted a deferred submit or synthesized a turn end")
 			}
 			mustClick(t, tt, "Reply")
-			if r.phase != questionDelivered || r.submitted != source.Options[0].Label {
+			if r.phase != questionDelivered || r.submitted[source.steps()[0].id].summary(source.steps()[0]) != source.Options[0].Label {
 				t.Fatal("could not answer in place")
 			}
 		})
@@ -216,7 +233,8 @@ func TestToolCallQuestionWriteInCapability(t *testing.T) {
 				t.Fatal("unexpected write-in availability")
 			}
 			if !tc.want {
-				r.choice, r.draft = "free", "unsupported"
+				draft := r.draft(q.steps()[0])
+				draft.choice, draft.text = writeInChoice, "unsupported"
 				r.submit(&q, false, tt.Now())
 				if r.phase != questionPending {
 					t.Fatal("fixed-choice request accepted free text")
@@ -227,6 +245,7 @@ func TestToolCallQuestionWriteInCapability(t *testing.T) {
 			mustClick(t, tt, galleryText("en", "callAskDraft"))
 			tt.Type(q.Options[0].Label)
 			mustClick(t, tt, "Reply")
+			mustClick(t, tt, "Ask question "+q.Options[0].Label+" · "+record.Summary+" Replied to tool")
 			free, ok := tt.AccessByRole(ui.RoleRadio, "Write my own answer")
 			field, found := tt.AccessByRole(ui.RoleTextField, galleryText("en", "callAnswerLabel"))
 			if !ok || !free.Disabled || !free.Checked || !found || !field.ReadOnly || field.Value != q.Options[0].Label {
@@ -244,11 +263,14 @@ func TestToolCallQuestionDecline(t *testing.T) {
 	material := m.Related
 	q := material.question
 	for _, draft := range []string{"", "1"} {
-		r := questionReplay{phase: questionPending, open: true, choice: draft}
+		r := questionReplay{phase: questionPending, open: true}
+		if draft != "" {
+			r.draft(q.steps()[0]).choice = optionChoice(draft)
+		}
 		tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, material, nil, toolReplayFrame{c.Now(), !c.WindowHidden()}) }, 360, 720)
 		tt.SetLocale("en")
 		mustClick(t, tt, "Skip question")
-		if !r.open || r.phase != questionSkipped || r.submitted != "" || !tt.HasText(galleryText("en", "callAskSkippedHint")) {
+		if !r.open || r.phase != questionSkipped || r.submitted != nil || !tt.HasText(galleryText("en", "callAskSkippedHint")) {
 			t.Fatal("decline did not settle without an answer", r)
 		}
 		for _, o := range q.Options {
@@ -261,7 +283,7 @@ func TestToolCallQuestionDecline(t *testing.T) {
 			t.Fatal("declined request still accepts replies")
 		}
 		mustClick(t, tt, "Replay question")
-		if r.phase != questionPending || r.choice != "" || q.Answer != "Expanded" {
+		if r.phase != questionPending || r.draft(q.steps()[0]).choice != "" || q.Answer != "Expanded" {
 			t.Fatal("decline affected the original record or next attempt")
 		}
 	}
