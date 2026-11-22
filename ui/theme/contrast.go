@@ -46,8 +46,10 @@ func Composite(foreground, background ui.Color) ui.Color {
 // surface must composite that backing surface onto its underlying canvas via
 // Composite before passing it as background.
 func ContrastRatio(foreground, background ui.Color) float64 {
-	l1 := RelativeLuminance(Composite(foreground, background))
-	l2 := RelativeLuminance(background)
+	return luminanceContrast(RelativeLuminance(Composite(foreground, background)), RelativeLuminance(background))
+}
+
+func luminanceContrast(l1, l2 float64) float64 {
 	if l1 < l2 {
 		l1, l2 = l2, l1
 	}
