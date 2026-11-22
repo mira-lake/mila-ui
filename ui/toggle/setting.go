@@ -121,8 +121,8 @@ func AutoSaveSwitch(c *ui.Context, field *status.PreferenceField[bool], o AutoSa
 		if unknown && o.Card {
 			row.BorderColor(theme.TokensFor(c.Theme()).Status.Warning.Mark)
 		}
-		if field.State != status.Unchanged || field.Detail != "" {
-			row.DescribedBy(status.SaveFeedback(c, field.State, field.Detail))
+		if detail := field.ReceiptDetail(c); field.State != status.Unchanged || detail != "" {
+			row.DescribedBy(status.SaveFeedback(c, field.State, detail))
 		}
 		if field.State == status.SaveFailed || field.State == status.Unsaved {
 			c.Key("retry")

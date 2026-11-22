@@ -601,6 +601,7 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 		c.Key("editor")
 		editor := ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(button.Medium.Height() - 2).
 			FontSize(uitheme.FontBody).FocusRing(false).Label(galleryText(c.Locale(), "shellSearchLabel")).
+			Tooltip(galleryText(c.Locale(), "shellSearchHelp")).
 			Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).OnChange(changed).OnSubmit(func() {
 			if entry, ok := catalogLocator(s.Query); ok {
 				s.Category = ""

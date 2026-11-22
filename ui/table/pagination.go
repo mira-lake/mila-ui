@@ -15,7 +15,8 @@ import (
 // QueryBar groups caller-built query fields and distinct actions. Children wrap
 // at the available width; caller owns query, filters and request lifecycle.
 func QueryBar(c *ui.Context, children func()) ui.Element {
-	return button.ActionGroup(c).FillWidth().AlignItems(ui.Center).Role(ui.RoleToolbar).Label("查询工具条").Children(children)
+	return button.ActionGroup(c).FillWidth().AlignItems(ui.Center).Role(ui.RoleToolbar).
+		Label(i18n.Text(c, "collectionQueryToolbar", nil)).Children(children)
 }
 
 // CollectionStatus describes data availability separately from retained rows.
@@ -30,21 +31,21 @@ type CollectionStatus struct {
 func CollectionNotice(c *ui.Context, s CollectionStatus) {
 	switch {
 	case s.Error != "":
-		suffix := "；尚无可显示内容"
+		key := "collectionError"
 		if s.Count > 0 {
-			suffix = "；保留已有内容"
+			key = "collectionErrorRetained"
 		}
-		ui.Text(c, "读取失败："+s.Error+suffix).Role(ui.RoleStatus).TextColor(theme.TokensFor(c.Theme()).Status.Danger.Text)
+		ui.Text(c, i18n.Text(c, key, map[string]any{"error": s.Error})).Role(ui.RoleStatus).TextColor(theme.TokensFor(c.Theme()).Status.Danger.Text)
 	case s.Loading:
-		label := "正在读取；等待内容"
+		key := "collectionLoading"
 		if s.Count > 0 {
-			label = "正在读取；已有内容仍可查看"
+			key = "collectionLoadingRetained"
 		}
-		ui.Text(c, label).Role(ui.RoleStatus)
+		ui.Text(c, i18n.Text(c, key, nil)).Role(ui.RoleStatus)
 	case s.Unknown:
-		ui.Text(c, "内容尚未读取；数量未知").Role(ui.RoleStatus)
+		ui.Text(c, i18n.Text(c, "collectionUnknown", nil)).Role(ui.RoleStatus)
 	case s.Count == 0:
-		ui.Text(c, "没有匹配项").Role(ui.RoleStatus).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+		ui.Text(c, i18n.Text(c, "collectionEmpty", nil)).Role(ui.RoleStatus).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 	}
 }
 

@@ -73,6 +73,40 @@ func TestPaginationIntentsAndAvailability(t *testing.T) {
 	}
 }
 
+func TestCollectionNoticeAndQueryBarFollowLocale(t *testing.T) {
+	status := table.CollectionStatus{Count: 2, Error: "host service offline"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Children(func() {
+			table.QueryBar(c, func() { ui.Text(c, "Caller filter") })
+			table.CollectionNotice(c, status)
+		})
+	}, 700, 280)
+	if _, ok := tt.AccessByRole(ui.RoleToolbar, "查询工具条"); !ok {
+		t.Fatal("missing Chinese query toolbar name")
+	}
+	tt.SetLocale("en-GB")
+	if _, ok := tt.AccessByRole(ui.RoleToolbar, "Query toolbar"); !ok {
+		t.Fatal("missing English query toolbar name")
+	}
+	for _, tc := range []struct {
+		status table.CollectionStatus
+		text   string
+	}{
+		{status, "Couldn’t refresh results: host service offline. Previous results are still available."},
+		{table.CollectionStatus{Error: "offline"}, "Couldn’t load results: offline. There are no results to display."},
+		{table.CollectionStatus{Loading: true, Count: 2}, "Refreshing results. Previous results are still available."},
+		{table.CollectionStatus{Loading: true}, "Loading results…"},
+		{table.CollectionStatus{Unknown: true}, "Results haven’t been loaded. The total is unknown."},
+		{table.CollectionStatus{}, "No matches"},
+	} {
+		status = tc.status
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleStatus, tc.text); !ok || !tt.HasText("Caller filter") {
+			t.Errorf("status %+v missing %q in %v", status, tc.text, tt.Texts())
+		}
+	}
+}
+
 func TestPaginationFooterKeepsActionsStableAcrossDigitCount(t *testing.T) {
 	for _, width := range []float32{380, 733, 1280} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 
 func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 	forms := []string{"button", "button-icon-text", "button-icon", "button-toggle", "button-mode", "button-menu", "button-split", "button-loading", "button-motion"}
-	firstAction := map[string]string{"button": "保存", "button-icon-text": "添加项目", "button-icon": "复制示例", "button-toggle": "Fast", "button-mode": "Plan，切换到Build", "button-menu": "操作", "button-split": "导出", "button-loading": "提交", "button-motion": "转动图标"}
+	firstAction := map[string]string{"button": "保存", "button-icon-text": "添加项目", "button-icon": "复制", "button-toggle": "Fast", "button-mode": "Plan，切换到Build", "button-menu": "操作", "button-split": "导出", "button-loading": "提交", "button-motion": "转动图标"}
 	for _, id := range forms {
 		entry, ok := LookupCatalogID(id)
 		if !ok || entry.Legacy || entry.NavigationModule != "按钮" || entry.sections == nil || !entry.LivePreview {

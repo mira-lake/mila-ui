@@ -110,7 +110,7 @@ func (d *buttonExample) holdCode(id, language string) string {
 // Set it back to false after an undo or a failed request.
 c.Key("confirm-action")
 button.HoldButton(c, &confirmed, %q, button.HoldButtonOptions{
-    Style: button.Style{Variant: mila.%s, Disabled: %t, ReduceMotion: %t},
+    Style: button.Style{Variant: button.%s, Disabled: %t, ReduceMotion: %t},
     Icon: icons.%s(),
     Duration: %s,
     ConfirmedLabel: %q,

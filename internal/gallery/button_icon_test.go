@@ -27,9 +27,17 @@ func TestIconButtonToolbarUsage(t *testing.T) {
 	}
 
 	tt.SetClipboard("previous content")
-	mustClick(t, tt, "复制示例")
-	if tt.Clipboard() != "previous content" || !tt.HasText(galleryText("zh-Hans", "buttonSections24", map[string]any{"action": "复制示例"})) {
-		t.Fatal("the icon action should report the local intent")
+	mustClick(t, tt, "复制")
+	if tt.Clipboard() != "previous content" || !tt.HasText(galleryText("zh-Hans", "buttonSections24", map[string]any{"action": "复制"})) {
+		t.Fatal("the status should report the press and leave the clipboard alone")
+	}
+	tt.SetLocale("en")
+	if !tt.HasText("Icon actions") || !tt.HasText("Square icon buttons with accessible names and tooltips.") || !tt.HasText("Pressed “Copy”.") {
+		t.Fatal("English Button-03 did not translate its heading, summary and previous action")
+	}
+	mustClick(t, tt, "Refresh")
+	if !tt.HasText("Pressed “Refresh”.") {
+		t.Fatal("Button-03 did not report the English action that ran")
 	}
 
 	var cases strings.Builder
@@ -108,7 +116,7 @@ func TestCopiedIconActions(t *testing.T) {
 
 func copyIconHasFill(t *testing.T, tt *ui.Tester) bool {
 	t.Helper()
-	item, ok := tt.AccessByRole(ui.RoleButton, "复制示例")
+	item, ok := tt.AccessByRole(ui.RoleButton, "复制")
 	if !ok {
 		t.Fatal("missing Copy icon")
 	}

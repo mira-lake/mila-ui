@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -21,7 +22,7 @@ type SearchOptions struct {
 	Label             string
 	Disabled, Loading bool
 	Error             string
-	// Empty copy fields retain the original Chinese defaults.
+	// Empty copy fields use the current locale's built-in messages.
 	Placeholder, LoadingText, ErrorPrefix, EmptyText string
 	// RetainOptions allows a known catalog during background refresh. The
 	// caller remains responsible for authoritative availability.
@@ -42,15 +43,15 @@ type searchEditorKey struct {
 // query remains available until the caller clears it. Native parts own candidate
 // highlight, keyboard navigation and focus. Key the control before calling.
 func SearchSelect(c *ui.Context, query *string, selectedID string, options []SearchOption, o SearchOptions) (ui.Element, string, bool) {
-	copyOr := func(s, fallback string) string {
+	copyOr := func(s, key string) string {
 		if s != "" {
 			return s
 		}
-		return fallback
+		return i18n.Text(c, key, nil)
 	}
 	owner := ui.Box(c).Absolute().Size(0, 0).PassThrough().AccessHidden(true)
 	cb := ui.ComboboxBase(c.Key(searchEditorKey{owner.ID(), query}), query)
-	in := input.StyleInput(c, cb.Input).Label(o.Label).Placeholder(copyOr(o.Placeholder, "搜索候选…")).AutoComplete(ui.AutoCompleteList).Disabled(o.Disabled).Busy(o.Loading)
+	in := input.StyleInput(c, cb.Input).Label(o.Label).Placeholder(copyOr(o.Placeholder, "searchSelectPlaceholder")).AutoComplete(ui.AutoCompleteList).Disabled(o.Disabled).Busy(o.Loading)
 	composition := ui.Local(in, "search-composition", func() comboComposition { return comboComposition{} })
 	suppress := composition.prepare(cb)
 	unavailable := selectUnavailable(c, in)
@@ -64,68 +65,71 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 	cb.Popup(func(panel ui.Element) {
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Width(min(480, max(0, width-40))).Padding(4).Radius(t.Radius).Border(1, tok.Border.Floating)
 		ui.Scroll(c).MaxHeight(min(280, max(0, height-24))).Children(func() {
-			switch {
-			case o.Loading && !o.RetainOptions:
-				ui.Text(c, copyOr(o.LoadingText, "正在读取目录…")).Padding(8, 12).TextColor(tok.Text.Muted)
-			case o.Error != "" && !o.RetainOptions:
-				ui.Text(c, copyOr(o.ErrorPrefix, "目录读取失败：")+o.Error).Padding(8, 12).TextColor(tok.Status.Danger.Text)
-			default:
-				if o.RetainOptions && o.Loading {
-					ui.Text(c, copyOr(o.LoadingText, "正在读取目录…")).Padding(8, 12).TextColor(tok.Text.Muted)
+			if o.Loading {
+				ui.Text(c, copyOr(o.LoadingText, "searchSelectLoading")).Padding(8, 12).TextColor(tok.Text.Muted)
+				if !o.RetainOptions {
+					return
 				}
-				if o.RetainOptions && o.Error != "" {
-					ui.Text(c, copyOr(o.ErrorPrefix, "目录读取失败：")+o.Error).Padding(8, 12).TextColor(tok.Status.Danger.Text)
+			}
+			if o.Error != "" {
+				message := o.ErrorPrefix + o.Error
+				if o.ErrorPrefix == "" {
+					message = i18n.Text(c, "searchSelectError", map[string]any{"error": o.Error})
 				}
-				count, group := 0, ""
-				filtering := cb.Filtering() || composition.filterOnReopen
-				needle := ""
-				if filtering {
-					needle = strings.ToLower(*query)
+				ui.Text(c, message).Padding(8, 12).TextColor(tok.Status.Danger.Text)
+				if !o.RetainOptions {
+					return
 				}
-				for _, option := range uniqueChoices(options, func(o SearchOption) string { return o.ID }) {
-					if filtering && !strings.Contains(strings.ToLower(option.ID+" "+option.Label+" "+option.Group+" "+o.Detail[option.ID]), needle) {
-						continue
+			}
+			count, group := 0, ""
+			filtering := cb.Filtering() || composition.filterOnReopen
+			needle := ""
+			if filtering {
+				needle = strings.ToLower(*query)
+			}
+			for _, option := range uniqueChoices(options, func(o SearchOption) string { return o.ID }) {
+				if filtering && !strings.Contains(strings.ToLower(option.ID+" "+option.Label+" "+option.Group+" "+o.Detail[option.ID]), needle) {
+					continue
+				}
+				if option.Group != group {
+					group = option.Group
+					if group != "" {
+						ui.Text(c, group).Padding(6, 12).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 					}
-					if option.Group != group {
-						group = option.Group
-						if group != "" {
-							ui.Text(c, group).Padding(6, 12).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+				}
+				c.Key(option.ID)
+				if reason := o.BlockedReason[option.ID]; reason != "" {
+					ui.Column(c).Padding(8, 12).Gap(theme.SpaceMicro).Children(func() {
+						ui.Text(c, option.Label).TextColor(tok.Text.Muted)
+						if detail := o.Detail[option.ID]; detail != "" {
+							ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 						}
-					}
-					c.Key(option.ID)
-					if reason := o.BlockedReason[option.ID]; reason != "" {
-						ui.Column(c).Padding(8, 12).Gap(theme.SpaceMicro).Children(func() {
-							ui.Text(c, option.Label).TextColor(tok.Text.Muted)
-							if detail := o.Detail[option.ID]; detail != "" {
-								ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
-							}
-							ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
-						})
-						count++
-						continue
-					}
-					if firstEnabled == "" {
-						firstEnabled = option.ID
-					}
-					item := cb.Item(option.ID).Padding(8, 12).Radius(t.Radius).Label(option.Label)
-					selected := option.ID == selectedID
-					styleSelectRow(tok, item, selected, item.Highlighted(), false, t.Radius)
-					item.Children(func() {
-						ui.Column(c).MinWidth(0).Grow(1).Gap(theme.SpaceMicro).Children(func() {
-							ui.Text(c, option.Label)
-							if detail := o.Detail[option.ID]; detail != "" {
-								ui.Text(c, detail).FontSize(theme.FontCaption)
-							}
-						})
-						if selected {
-							ui.Text(c, "✓").TextColor(tok.Selection.Mark).Shrink(0)
-						}
+						ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 					})
 					count++
+					continue
 				}
-				if count == 0 {
-					ui.Text(c, copyOr(o.EmptyText, "没有匹配项")).Padding(8, 12).TextColor(tok.Text.Muted)
+				if firstEnabled == "" {
+					firstEnabled = option.ID
 				}
+				item := cb.Item(option.ID).Padding(8, 12).Radius(t.Radius).Label(option.Label)
+				selected := option.ID == selectedID
+				styleSelectRow(tok, item, selected, item.Highlighted(), false, t.Radius)
+				item.Children(func() {
+					ui.Column(c).MinWidth(0).Grow(1).Gap(theme.SpaceMicro).Children(func() {
+						ui.Text(c, option.Label)
+						if detail := o.Detail[option.ID]; detail != "" {
+							ui.Text(c, detail).FontSize(theme.FontCaption)
+						}
+					})
+					if selected {
+						ui.Text(c, "✓").TextColor(tok.Selection.Mark).Shrink(0)
+					}
+				})
+				count++
+			}
+			if count == 0 {
+				ui.Text(c, copyOr(o.EmptyText, "searchSelectEmpty")).Padding(8, 12).TextColor(tok.Text.Muted)
 			}
 		})
 	})

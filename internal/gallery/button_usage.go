@@ -49,17 +49,17 @@ button.Button(c, %q, button.Options{
     Style: button.Style{Disabled: true},
 })`, galleryText(language, "buttonSections07"))
 	case "leading":
-		return `c.Key("add-project")
-button.Button(c, "添加项目", button.Options{
+		return fmt.Sprintf(`c.Key("add-project")
+button.Button(c, %q, button.Options{
     Icon: icons.Plus(),
     Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
-}).OnClick(addProject)`
+}).OnClick(addProject)`, galleryText(language, "buttonSections10"))
 	case "trailing":
-		return `c.Key("continue")
-button.Button(c, "继续", button.Options{
+		return fmt.Sprintf(`c.Key("continue")
+button.Button(c, %q, button.Options{
     EndIcon: icons.ArrowRight(),
     Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
-}).OnClick(continueAction)`
+}).OnClick(continueAction)`, galleryText(language, "buttonSections14"))
 	case "toggle":
 		return `// fast is a persistent host-owned bool.
 c.Key("fast")
@@ -68,12 +68,12 @@ button.ToggleButton(c, &fast, "Fast", button.Options{
     Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
 }) // Observe OnChange if needed; do not invert fast in OnClick.`
 	case "star":
-		return `// favorite is a persistent host-owned bool.
+		return fmt.Sprintf(`// favorite is a persistent host-owned bool.
 c.Key("favorite")
-button.ToggleButton(c, &favorite, "收藏", button.Options{
+button.ToggleButton(c, &favorite, %q, button.Options{
     Icon: icons.Star(),
     Style: button.Style{IconOnly: true, Disabled: disabled, ReduceMotion: reduced},
-})`
+})`, galleryText(language, "buttonSections30"))
 	case "mode":
 		return `// buildMode is persistent; false shows Plan, true shows Build.
 c.Key("working-mode")
@@ -83,65 +83,65 @@ button.ModeButton(c, &buildMode,
     button.Style{Disabled: disabled, ReduceMotion: reduced},
 ) // Observe OnChange; this one control changes in place.`
 	case "menu", "icon-menu":
-		start := `menu := button.MenuButton(c, &menuOpen, "操作", button.Options{
+		start := fmt.Sprintf(`parts := button.MenuButton(c, &menuOpen, %q, button.Options{
     Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
-})`
+})`, galleryText(language, "buttonSections35"))
 		if id == "icon-menu" {
-			start = `menu := button.MenuButton(c, &menuOpen, "更多操作", button.Options{
+			start = fmt.Sprintf(`parts := button.MenuButton(c, &menuOpen, %q, button.Options{
     Icon: icons.Ellipsis(),
     Style: button.Style{IconOnly: true, Disabled: disabled, ReduceMotion: reduced},
-})`
+})`, galleryText(language, "buttonSections38"))
 		}
 		return `// menuOpen is persistent; appearance is the host's shared appearance.
 c.Key("object-actions")
-` + start + `
-menu.Popup(func(panel ui.Element) {
+` + start + fmt.Sprintf(`
+parts.Popup(func(panel ui.Element) {
     menu.StyleMenuPanel(c, panel, appearance)
     for i, action := range []struct { label string; run func() }{
-        {"复制链接", copyLink}, {"重命名", rename}, {"归档", archive},
+        {%q, copyLink}, {%q, rename}, {%q, archive},
     } {
         c.Key(i)
-        menu.StyleMenuItem(c, menu.Item()).Label(action.label).
+        menu.StyleMenuItem(c, parts.Item()).Label(action.label).
             Children(func() { ui.Text(c, action.label) }).OnClick(action.run)
     }
-})`
+})`, galleryText(language, "buttonMenu01"), galleryText(language, "buttonMenu02"), galleryText(language, "buttonMenu03"))
 	case "split":
-		return `// exportOpen is persistent; main and menu actions are independent.
+		return fmt.Sprintf(`// exportOpen is persistent; main and menu actions are independent.
 c.Key("export")
-action, menu := button.SplitButton(c, &exportOpen, "导出", "其他导出选项", button.Options{
+action, parts := button.SplitButton(c, &exportOpen, %q, %q, button.Options{
     Icon: icons.Download(),
     Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
 })
 action.OnClick(exportDefault)
-menu.Popup(func(panel ui.Element) {
+parts.Popup(func(panel ui.Element) {
     menu.StyleMenuPanel(c, panel, appearance).
-        AttachTo(menu.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+        AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
     for i, action := range []struct { label string; run func() }{
-        {"导出 Markdown", exportMarkdown}, {"导出 JSON", exportJSON},
+        {%q, exportMarkdown}, {%q, exportJSON},
     } {
         c.Key(i)
-        menu.StyleMenuItem(c, menu.Item()).Label(action.label).
+        menu.StyleMenuItem(c, parts.Item()).Label(action.label).
             Children(func() { ui.Text(c, action.label) }).OnClick(action.run)
     }
-})`
+})`, galleryText(language, "buttonSections41"), galleryText(language, "buttonSections42"), galleryText(language, "buttonSections44"), galleryText(language, "buttonSections45"))
 	case "loading-text", "loading-replace", "loading-icon":
-		return loadingButtonCode(id, &buttonExample{}, "zh-Hans")
+		return loadingButtonCode(id, &buttonExample{}, language)
 	case "motion":
-		return `// angle is persistent; only an explicit action changes its target.
+		return fmt.Sprintf(`// angle is persistent; only an explicit action changes its target.
 c.Key("rotate-icon")
-button.Button(c, "转动图标", button.Options{
+button.Button(c, %q, button.Options{
     Icon: icons.RefreshCw(), IconAngle: angle,
     Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
-}).OnClick(func() { angle += 360 })`
+}).OnClick(func() { angle += 360 })`, galleryText(language, "buttonSections56"))
 	case "motion-toggle":
-		return `// expanded is persistent. Both states keep the same control identity.
+		return fmt.Sprintf(`// expanded is persistent. Both states keep the same control identity.
 angle := float32(0)
 if expanded { angle = 180 }
 c.Key("expand-detail")
-button.ToggleButton(c, &expanded, "展开详情", button.Options{
+button.ToggleButton(c, &expanded, %q, button.Options{
     Icon: icons.ChevronDown(), IconAngle: angle,
     Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
-})`
+})`, galleryText(language, "buttonSections59"))
 	}
 	return ""
 }
