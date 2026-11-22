@@ -2,6 +2,9 @@ package architecture_test
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/url"
 	"os"
 	"os/exec"
@@ -22,9 +25,25 @@ var indexPackageRow = regexp.MustCompile("(?m)^\\| `(ui/[^ `]+)` \\|")
 var indexCodeRange = regexp.MustCompile(`([A-Za-z]+)-(\d+)(?:\.\.([A-Za-z]+)-(\d+))?`)
 var skillPackageReference = regexp.MustCompile("`(?:github\\.com/mira-lake/mila-ui/)?(ui/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)`")
 var skillLinkDefinition = regexp.MustCompile(`(?m)^ {0,3}\[[^\]\n]+\]:\s*(<[^>]+>|\S+)`)
+var skillSymbolReference = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9_]*)(\*)?`)
+
+func strictSkillIndex() bool {
+	return os.Getenv("CI") != "" || os.Getenv("MILA_STRICT_SKILL") == "1"
+}
+
+func reportSkillIndexDrift(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if strictSkillIndex() {
+		t.Errorf(format, args...)
+		return
+	}
+	t.Logf("NOTICE (run `python3 scripts/generate-skill-index.py` before push/release; set MILA_STRICT_SKILL=1 to enforce): "+format, args...)
+}
 
 // TestSkillCatalogIndexUpToDate keeps the generated index in sync with its
 // sources and checks its displayed ranges against the running Gallery catalog.
+// Locally it logs an actionable notice so WIP iterations stay fast; in CI or
+// with MILA_STRICT_SKILL=1 it fails the test.
 func TestSkillCatalogIndexUpToDate(t *testing.T) {
 	root := repoRoot(t)
 	data, err := os.ReadFile(filepath.Join(root, skillIndex))
@@ -34,13 +53,13 @@ func TestSkillCatalogIndexUpToDate(t *testing.T) {
 	command := exec.Command("python3", "scripts/generate-skill-index.py", "--check")
 	command.Dir = root
 	if out, err := command.CombinedOutput(); err != nil {
-		t.Errorf("regenerate the Skill catalog index: %v\n%s", err, out)
+		reportSkillIndexDrift(t, "regenerate the Skill catalog index: %v\n%s", err, out)
 	}
 
 	foundPackages := map[string]bool{}
 	for _, match := range indexPackageRow.FindAllStringSubmatch(string(data), -1) {
 		if foundPackages[match[1]] {
-			t.Errorf("duplicate package row for %s", match[1])
+			reportSkillIndexDrift(t, "duplicate package row for %s", match[1])
 		}
 		foundPackages[match[1]] = true
 	}
@@ -50,11 +69,11 @@ func TestSkillCatalogIndexUpToDate(t *testing.T) {
 	}
 	for _, pkg := range packages {
 		if pkg.IsDir() && !foundPackages["ui/"+pkg.Name()] {
-			t.Errorf("missing index row for ui/%s", pkg.Name())
+			reportSkillIndexDrift(t, "missing index row for ui/%s", pkg.Name())
 		}
 	}
 	if !foundPackages["ui/icons/brands"] {
-		t.Error("missing index row for ui/icons/brands")
+		reportSkillIndexDrift(t, "missing index row for ui/icons/brands")
 	}
 	checkIndexedCatalog(t, string(data))
 }
@@ -86,7 +105,7 @@ func checkIndexedCatalog(t *testing.T, index string) {
 		for _, code := range codes {
 			entry, exists := entries[code]
 			if !exists {
-				t.Errorf("index contains unknown or repeated code %s", code)
+				reportSkillIndexDrift(t, "index contains unknown or repeated code %s", code)
 				continue
 			}
 			delete(entries, code)
@@ -94,24 +113,24 @@ func checkIndexedCatalog(t *testing.T, index string) {
 			if module == [2]string{} {
 				module = key
 			} else if module != key {
-				t.Errorf("row %q mixes Gallery modules at %s", label, code)
+				reportSkillIndexDrift(t, "row %q mixes Gallery modules at %s", label, code)
 			}
 			if !slices.Contains(docs, "../../../../"+entry.Doc) {
 				docs = append(docs, "../../../../"+entry.Doc)
 			}
 		}
 		if len(codes) != moduleSizes[module] {
-			t.Errorf("row %q has %d forms, Gallery module has %d", label, len(codes), moduleSizes[module])
+			reportSkillIndexDrift(t, "row %q has %d forms, Gallery module has %d", label, len(codes), moduleSizes[module])
 		}
 		slices.Sort(docs)
 		links := markdownLinkTargets(cells[3])
 		slices.Sort(links)
 		if !slices.Equal(links, docs) {
-			t.Errorf("row %q guides = %v, Gallery guides = %v", label, links, docs)
+			reportSkillIndexDrift(t, "row %q guides = %v, Gallery guides = %v", label, links, docs)
 		}
 	}
 	for code := range entries {
-		t.Errorf("missing live Gallery code %s", code)
+		reportSkillIndexDrift(t, "missing live Gallery code %s", code)
 	}
 }
 
@@ -138,15 +157,17 @@ func expandIndexCodes(t *testing.T, item string) []string {
 	return codes
 }
 
-// TestSkillReferencesValid verifies links and import references throughout the Skill.
+// TestSkillReferencesValid verifies links, package imports, exported Go
+// symbols, and retired-reference exclusions across all Skill markdown guides.
 func TestSkillReferencesValid(t *testing.T) {
 	root := repoRoot(t)
+	exports := loadPublicUIExports(t, root)
 	err := filepath.WalkDir(filepath.Join(root, skillDirectory), func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if !entry.IsDir() && filepath.Ext(path) == ".md" {
-			checkSkillMarkdownFile(t, root, path)
+			checkSkillMarkdownFile(t, root, path, exports)
 		}
 		return nil
 	})
@@ -155,7 +176,68 @@ func TestSkillReferencesValid(t *testing.T) {
 	}
 }
 
-func checkSkillMarkdownFile(t *testing.T, root, path string) {
+func loadPublicUIExports(t *testing.T, root string) map[string]map[string]bool {
+	t.Helper()
+	exports := map[string]map[string]bool{}
+	uiRoot := filepath.Join(root, "ui")
+	entries, err := os.ReadDir(uiRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs := make([]string, 0, len(entries)+1)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			dirs = append(dirs, filepath.Join(uiRoot, entry.Name()))
+		}
+	}
+	dirs = append(dirs, filepath.Join(uiRoot, "icons", "brands"))
+
+	fset := token.NewFileSet()
+	for _, dir := range dirs {
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkgName := filepath.Base(dir)
+		symbols := map[string]bool{}
+		for _, f := range files {
+			if f.IsDir() || !strings.HasSuffix(f.Name(), ".go") || strings.HasSuffix(f.Name(), "_test.go") {
+				continue
+			}
+			parsed, err := parser.ParseFile(fset, filepath.Join(dir, f.Name()), nil, 0)
+			if err != nil {
+				t.Fatalf("parse %s: %v", filepath.Join(dir, f.Name()), err)
+			}
+			for _, decl := range parsed.Decls {
+				switch d := decl.(type) {
+				case *ast.FuncDecl:
+					if d.Recv == nil && d.Name.IsExported() {
+						symbols[d.Name.Name] = true
+					}
+				case *ast.GenDecl:
+					for _, spec := range d.Specs {
+						switch s := spec.(type) {
+						case *ast.TypeSpec:
+							if s.Name.IsExported() {
+								symbols[s.Name.Name] = true
+							}
+						case *ast.ValueSpec:
+							for _, name := range s.Names {
+								if name.IsExported() {
+									symbols[name.Name] = true
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		exports[pkgName] = symbols
+	}
+	return exports
+}
+
+func checkSkillMarkdownFile(t *testing.T, root, path string, exports map[string]map[string]bool) {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -182,6 +264,63 @@ func checkSkillMarkdownFile(t *testing.T, root, path string) {
 		if match := retired.FindString(text); match != "" {
 			t.Errorf("%s contains retired reference %q", path, match)
 		}
+	}
+	checkSkillSymbols(t, path, text, exports)
+}
+
+func checkSkillSymbols(t *testing.T, path, text string, exports map[string]map[string]bool) {
+	t.Helper()
+	for _, msg := range unknownSkillSymbols(path, text, exports) {
+		t.Error(msg)
+	}
+}
+
+func unknownSkillSymbols(path, text string, exports map[string]map[string]bool) []string {
+	seen := map[string]bool{}
+	var errs []string
+	for _, match := range skillSymbolReference.FindAllStringSubmatch(text, -1) {
+		pkg, sym, wildcard := match[1], match[2], match[3] == "*"
+		pkgExports, ok := exports[pkg]
+		if !ok {
+			continue
+		}
+		key := pkg + "." + sym
+		if wildcard {
+			key += "*"
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if wildcard {
+			matched := false
+			for exported := range pkgExports {
+				if strings.HasPrefix(exported, sym) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				errs = append(errs, fmt.Sprintf("%s refers to unknown exported symbol prefix %q in ui/%s", path, key, pkg))
+			}
+			continue
+		}
+		if !pkgExports[sym] {
+			errs = append(errs, fmt.Sprintf("%s refers to unknown exported symbol %q in ui/%s", path, key, pkg))
+		}
+	}
+	return errs
+}
+
+func TestSkillSymbolCheckDetectsStaleExports(t *testing.T) {
+	exports := loadPublicUIExports(t, repoRoot(t))
+	valid := "Use `button.Options`, `codeblock.CodeStyle*`, and `theme.TokensFor`."
+	if got := unknownSkillSymbols("sample.md", valid, exports); len(got) != 0 {
+		t.Fatalf("unexpected errors for valid symbols: %v", got)
+	}
+	stale := "Use `button.DoesNotExist` and `theme.NoSuchPrefix*`."
+	if got := unknownSkillSymbols("sample.md", stale, exports); len(got) != 2 {
+		t.Fatalf("expected 2 stale symbol errors, got %d: %v", len(got), got)
 	}
 }
 

@@ -1,0 +1,49 @@
+name: Agent Skill & MCP health
+
+on:
+  pull_request:
+    paths:
+      - 'ui/**'
+      - 'docs/components/**'
+      - '.agents/skills/**'
+      - 'cmd/mila-mcp/**'
+      - 'internal/gallery/**'
+      - 'scripts/generate-skill-index.py'
+      - 'tests/architecture/skill_drift_test.go'
+      - '.github/workflows/agent-assets.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ui/**'
+      - 'docs/components/**'
+      - '.agents/skills/**'
+      - 'cmd/mila-mcp/**'
+      - 'internal/gallery/**'
+      - 'scripts/generate-skill-index.py'
+      - 'tests/architecture/skill_drift_test.go'
+      - '.github/workflows/agent-assets.yml'
+  schedule:
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  skill-and-mcp:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+      MILA_STRICT_SKILL: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify Skill catalog index
+        run: python3 scripts/generate-skill-index.py --check
+      - name: Test local MCP server
+        run: go test -count=1 ./cmd/mila-mcp/...
+      - name: Verify Skill links, symbols, and Gallery parity
+        run: go test -count=1 -run 'TestSkill' ./tests/architecture/...
