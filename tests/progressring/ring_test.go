@@ -502,3 +502,139 @@ func TestProgressRingActiveBreathingAndSettling(t *testing.T) {
 		t.Fatal("offscreen in-progress ring kept scheduling frames")
 	}
 }
+
+func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing.T) {
+	// 1. Rendered peak & trough contrast across all 6 appearances + custom host Color.
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
+				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(appearance)
+				o := progressring.Options{Size: progressring.Small, StrokeWidth: 3, Total: 1, InProgress: 1, Label: "Breathing"}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Box(c).Fill().Center().Background(tok.Surface.Raised).Children(func() {
+						progressring.Ring(c, o)
+					})
+				}, 72, 72)
+				node, ok := tt.AccessByRole(ui.RoleMeter, "Breathing")
+				if !ok {
+					t.Fatal("missing breathing ring")
+				}
+				x, y := int(node.Bounds.X+node.Bounds.W)-2, int(node.Bounds.Y+node.Bounds.H/2)
+				minBgCR := 99.0
+				minTrackCR := 99.0
+				maxBgCR := 0.0
+				for step := 0; step < 30; step++ {
+					px := tt.Image().RGBAAt(x, y)
+					col := ui.RGB(px.R, px.G, px.B)
+					bgCR := theme.ContrastRatio(col, tok.Surface.Raised)
+					if bgCR < minBgCR {
+						minBgCR = bgCR
+					}
+					if bgCR > maxBgCR {
+						maxBgCR = bgCR
+					}
+					if trCR := theme.ContrastRatio(col, tok.Progress.Track); trCR < minTrackCR {
+						minTrackCR = trCR
+					}
+					tt.Advance(50 * time.Millisecond)
+				}
+				completeBgCR := theme.ContrastRatio(tok.Progress.Complete, tok.Surface.Raised)
+				if minBgCR < 3.0 {
+					t.Errorf("breathing trough contrast on Raised = %.2f:1, want >= 3.0:1", minBgCR)
+				}
+				if minBgCR+0.25 < completeBgCR {
+					t.Errorf("breathing trough inverted Complete prominence on Raised: trough=%.2f:1 complete=%.2f:1", minBgCR, completeBgCR)
+				}
+				if hc && minTrackCR < 3.0 {
+					t.Errorf("HC breathing trough contrast vs Track = %.2f:1, want >= 3.0:1", minTrackCR)
+				}
+				if maxBgCR <= minBgCR+0.5 {
+					t.Errorf("breathing produced negligible contrast swing: min=%.2f max=%.2f", minBgCR, maxBgCR)
+				}
+
+				// Custom host Color retains meaningful caller weight and chroma at trough.
+				o.Color = tok.Accent.Rose.Mark
+				tt.Frame()
+				minCustomBgCR := 99.0
+				minChroma := 255
+				for step := 0; step < 30; step++ {
+					px := tt.Image().RGBAAt(x, y)
+					col := ui.RGB(px.R, px.G, px.B)
+					if bgCR := theme.ContrastRatio(col, tok.Surface.Raised); bgCR < minCustomBgCR {
+						minCustomBgCR = bgCR
+					}
+					chroma := int(max(px.R, max(px.G, px.B)) - min(px.R, min(px.G, px.B)))
+					if chroma < minChroma {
+						minChroma = chroma
+					}
+					tt.Advance(50 * time.Millisecond)
+				}
+				if minCustomBgCR < 2.2 || minChroma < 24 {
+					t.Errorf("custom Color trough washed out: minBgCR=%.2f:1 minChroma=%d", minCustomBgCR, minChroma)
+				}
+			})
+		}
+	}
+
+	// 2. Window inactive pauses breathing; active resumes; completing at trough never flashes bright.
+	inProgress, completed := 1, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Fill().Center().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+			progressring.Ring(c, progressring.Options{
+				Size: progressring.Small, StrokeWidth: 3, Total: 1,
+				Completed: completed, InProgress: inProgress, Label: "Lifecycle",
+			})
+		})
+	}, 72, 72)
+	node, _ := tt.AccessByRole(ui.RoleMeter, "Lifecycle")
+	x, y := int(node.Bounds.X+node.Bounds.W)-2, int(node.Bounds.Y+node.Bounds.H/2)
+
+	tt.SetWindowActive(false)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("inactive window kept scheduling breathing frames")
+	}
+	inactiveSnap := bytes.Clone(tt.Image().Pix)
+	tt.Advance(500 * time.Millisecond)
+	if !bytes.Equal(inactiveSnap, tt.Image().Pix) || tt.FramePending() {
+		t.Fatal("inactive window mutated pixels or scheduled frames")
+	}
+	tt.SetWindowActive(true)
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("restoring active window did not resume breathing")
+	}
+
+	// Step until we hit the dark-theme breathing trough (near ActiveDim R <= 135).
+	darkTok := theme.TokensFor(theme.Theme(true))
+	var troughR uint8 = 255
+	for step := 0; step < 35; step++ {
+		px := tt.Image().RGBAAt(x, y)
+		if px.R < troughR {
+			troughR = px.R
+		}
+		if px.R <= darkTok.Progress.ActiveDim.R+6 {
+			break
+		}
+		tt.Advance(50 * time.Millisecond)
+	}
+	if troughR > darkTok.Progress.ActiveDim.R+10 {
+		t.Fatalf("did not reach breathing trough: minR=%d activeDimR=%d", troughR, darkTok.Progress.ActiveDim.R)
+	}
+	// Complete right at the trough: pixel brightness must move smoothly from the
+	// trough toward Complete (#9c9991, R=156) and never flash up toward Active (#cfccc3, R=207).
+	beforeCompleteR := tt.Image().RGBAAt(x, y).R
+	completed, inProgress = 1, 0
+	tt.Frame()
+	for step := 0; step < 8; step++ {
+		gotR := tt.Image().RGBAAt(x, y).R
+		if gotR > beforeCompleteR+2 {
+			t.Fatalf("completing at trough flashed bright at step %d: R=%d > before=%d (Complete=%d, Active=%d)",
+				step, gotR, beforeCompleteR, darkTok.Progress.Complete.R, darkTok.Progress.Active.R)
+		}
+		tt.Advance(40 * time.Millisecond)
+	}
+}

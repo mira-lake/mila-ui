@@ -24,11 +24,12 @@ const (
 const defaultMaxSegments = 8
 
 const (
-	segmentDuration = 180 * time.Millisecond
-	arcDuration     = 200 * time.Millisecond
-	breathPeriod    = 1500 * time.Millisecond
-	breathDepth     = .72
-	activeLevel     = .42
+	segmentDuration    = 180 * time.Millisecond
+	arcDuration        = 200 * time.Millisecond
+	breathPeriod       = 1500 * time.Millisecond
+	activeLevel        = .42
+	customActivePeak   = .76
+	customActiveTrough = .52
 )
 
 var centerAnimation = ui.Animation{Duration: arcDuration}
@@ -59,16 +60,17 @@ type ringState struct {
 	lastCompleted     int
 	lastCenter        string
 	centerDown        bool
+	lastWave          float32
 }
 
 type segmentKey int
 
 // Ring renders a compact monochrome progress ring with smooth value
-// transitions. In-progress arcs breathe gently only while visible; completed,
-// empty, offscreen and reduced-motion rings schedule no idle frames. Segments
-// light clockwise starting from twelve o'clock. MaxSegments defaults to 8, or 6
-// below 22 DIP. The ring switches to a continuous arc when the count or stroke
-// leaves too little space for gaps.
+// transitions. In-progress arcs breathe gently only while visible in an active
+// window; completed, empty, inactive, offscreen, hidden and reduced-motion
+// rings schedule no idle frames. Segments light clockwise starting from twelve
+// o'clock. MaxSegments defaults to 8, or 6 below 22 DIP. The ring switches to a
+// continuous arc when the count or stroke leaves too little space for gaps.
 func Ring(c *ui.Context, o Options) ui.Element {
 	diameter := o.Size
 	if diameter <= 0 || math.IsNaN(float64(diameter)) || math.IsInf(float64(diameter), 0) {
@@ -95,10 +97,11 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	inProgress := min(max(0, o.InProgress), total-completed)
 
 	tok := theme.TokensFor(c.Theme())
-	track, active, complete := tok.Progress.Track, tok.Progress.Active, tok.Progress.Complete
+	track, active, activeDim, complete := tok.Progress.Track, tok.Progress.Active, tok.Progress.ActiveDim, tok.Progress.Complete
 	if o.Color.A != 0 {
 		complete = o.Color
-		active = track.Mix(complete, activeLevel)
+		active = track.Mix(complete, customActivePeak)
+		activeDim = track.Mix(complete, customActiveTrough)
 	}
 
 	label := o.Label
@@ -115,6 +118,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 
 	state := ui.Local(box, "ring-state", func() ringState { return ringState{} })
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	breathing := !reduced && !c.WindowHidden() && c.WindowActive()
 	if o.Center != state.lastCenter {
 		state.lastCenter = o.Center
 		state.centerDown = completed < state.lastCompleted
@@ -129,6 +133,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	}
 	var segLevels []float32
 	var doneFrac, endFrac float32
+	transitioning := false
 	if gap > 0 {
 		segLevels = make([]float32, total)
 		animate := !reduced && state.lastSegmentCount == total
@@ -145,6 +150,9 @@ func Ring(c *ui.Context, o Options) ui.Element {
 			} else {
 				segLevels[i] = box.Jump(key, target)
 			}
+			if segLevels[i] != target {
+				transitioning = true
+			}
 		}
 		state.lastSegmentCount = total
 	} else {
@@ -160,10 +168,14 @@ func Ring(c *ui.Context, o Options) ui.Element {
 			}
 			doneFrac = box.AnimateTo("done-frac", doneTarget, ui.Animation{Duration: arcDuration})
 			endFrac = box.AnimateTo("end-frac", endTarget, ui.Animation{Duration: arcDuration})
+			transitioning = doneFrac != doneTarget || endFrac != endTarget
 		}
 		state.lastSegmentCount = 0
 	}
 	state.lastDone, state.lastEnd = doneTarget, endTarget
+	if reduced || (inProgress == 0 && !transitioning) {
+		state.lastWave = 0
+	}
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		side := min(r.W, r.H)
@@ -174,7 +186,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 		}
 
 		activePaint := active
-		if !reduced && inProgress > 0 {
+		if breathing && inProgress > 0 {
 			clip := p.Visible()
 			// Schedule paint-only breathing only while the ring intersects the visible clip.
 			if clip.W > 0 && clip.H > 0 &&
@@ -182,9 +194,14 @@ func Ring(c *ui.Context, o Options) ui.Element {
 				r.Y < clip.Y+clip.H && r.Y+r.H > clip.Y {
 				phase := float64(p.Now().UnixNano()%int64(breathPeriod)) / float64(breathPeriod)
 				wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
-				activePaint = active.Mix(track, breathDepth*wave)
+				state.lastWave = wave
+				activePaint = active.Mix(activeDim, wave)
 				p.AnimationFrameRate(30)
 			}
+		} else if !reduced && transitioning && state.lastWave > 0 {
+			// Hold the last painted breathing shade while settling out of
+			// InProgress so completion at the trough never flashes bright first.
+			activePaint = active.Mix(activeDim, state.lastWave)
 		}
 
 		arcColor := func(level float32) ui.Color {

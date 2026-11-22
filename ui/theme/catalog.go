@@ -259,9 +259,10 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupDiff, Name: "Diff.ModifiedText", GoExpr: "tok.Diff.ModifiedText", Role: "Modified code or prose ink", Color: tok.Diff.ModifiedText, Against: Composite(tok.Diff.ModifiedSurface, base), AgainstName: "Diff.ModifiedSurface/Base", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupDiff, Name: "Diff.ModifiedSurface", GoExpr: "tok.Diff.ModifiedSurface", Role: "Modified line wash", Color: tok.Diff.ModifiedSurface},
 
-		// Progress arcs (3)
+		// Progress arcs (4)
 		TokenSpec{Group: GroupProgress, Name: "Progress.Track", GoExpr: "tok.Progress.Track", Role: "Unfilled progress track", Color: tok.Progress.Track, Against: base, AgainstName: "Surface.Base", IsStroke: true},
-		TokenSpec{Group: GroupProgress, Name: "Progress.Active", GoExpr: "tok.Progress.Active", Role: "Active progress arc", Color: tok.Progress.Active, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
+		TokenSpec{Group: GroupProgress, Name: "Progress.Active", GoExpr: "tok.Progress.Active", Role: "Active progress arc peak", Color: tok.Progress.Active, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
+		TokenSpec{Group: GroupProgress, Name: "Progress.ActiveDim", GoExpr: "tok.Progress.ActiveDim", Role: "Active progress arc breathing trough", Color: tok.Progress.ActiveDim, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
 		TokenSpec{Group: GroupProgress, Name: "Progress.Complete", GoExpr: "tok.Progress.Complete", Role: "Completed progress arc", Color: tok.Progress.Complete, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
 	)
 

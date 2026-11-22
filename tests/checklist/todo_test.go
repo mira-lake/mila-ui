@@ -231,6 +231,9 @@ func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 	tt.Advance(300 * time.Millisecond)
 	// Closed popup unmounts row spinners while the visible trigger ring keeps
 	// paint-only breathing with zero extra view builds until completion.
+	if _, ok := tt.AccessByRole(ui.RoleListItem, ""); ok {
+		t.Fatal("closed popup still mounted TodoList item rows")
+	}
 	closedBuilds := builds
 	tt.Advance(time.Second)
 	if builds != closedBuilds {
@@ -241,6 +244,74 @@ func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("completed closed trigger did not settle to idle")
+	}
+
+	// Independently isolate the trigger offscreen while keeping the task InProgress:
+	// closing the popup must stop all frame scheduling (no leaked hidden row spinner).
+	var offState checklist.TodoState
+	offState.Open = true
+	offItems := []checklist.TodoItem{{ID: "run", Title: "Run", Status: checklist.TodoInProgress}}
+	offTT := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Size(200, 60).Children(func() {
+			ui.Box(c).Height(200).Shrink(0)
+			checklist.TodoPopover(c, &offState, checklist.TodoOptions{Items: offItems})
+		})
+	}, 200, 60)
+	offState.Open = false
+	offTT.Frame()
+	offTT.Advance(time.Second)
+	if offTT.FramePending() {
+		t.Fatal("closed popup with offscreen trigger leaked hidden spinner frames while task stayed in progress")
+	}
+}
+
+func TestTodoRailBreathingWindowActiveAndTroughCompletion(t *testing.T) {
+	items := []checklist.TodoItem{{ID: "a", Title: "Active", Status: checklist.TodoInProgress}}
+	var railBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(200).Padding(16).Children(func() {
+			railBounds = checklist.TodoRail(c, checklist.TodoOptions{Items: items}).Bounds()
+		})
+	}, 240, 80)
+	if !tt.FramePending() {
+		t.Fatal("in-progress TodoRail did not start breathing")
+	}
+	rx, ry := int(railBounds.X+railBounds.W/2), int(railBounds.Y+1)
+
+	tt.SetWindowActive(false)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("inactive window TodoRail kept scheduling frames")
+	}
+	inactiveSnap := bytes.Clone(tt.Image().Pix)
+	tt.Advance(500 * time.Millisecond)
+	if !bytes.Equal(inactiveSnap, tt.Image().Pix) || tt.FramePending() {
+		t.Fatal("inactive window TodoRail mutated pixels or scheduled frames")
+	}
+	tt.SetWindowActive(true)
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("active window did not resume TodoRail breathing")
+	}
+
+	darkTok := theme.TokensFor(theme.Theme(true))
+	for step := 0; step < 35; step++ {
+		if tt.Image().RGBAAt(rx, ry).R <= darkTok.Progress.ActiveDim.R+6 {
+			break
+		}
+		tt.Advance(50 * time.Millisecond)
+	}
+	beforeCompleteR := tt.Image().RGBAAt(rx, ry).R
+	items[0].Status = checklist.TodoCompleted
+	tt.Frame()
+	for step := 0; step < 8; step++ {
+		gotR := tt.Image().RGBAAt(rx, ry).R
+		if gotR > beforeCompleteR+2 {
+			t.Fatalf("TodoRail completing at trough flashed bright at step %d: R=%d > before=%d (Complete=%d, Active=%d)",
+				step, gotR, beforeCompleteR, darkTok.Progress.Complete.R, darkTok.Progress.Active.R)
+		}
+		tt.Advance(40 * time.Millisecond)
 	}
 }
 

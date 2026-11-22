@@ -65,6 +65,13 @@ type todoCountState struct {
 	lastDone    int
 }
 
+type todoRailSegState struct {
+	initialized bool
+	from        ui.Color
+	target      ui.Color
+	lastPaint   ui.Color
+}
+
 func todoSummary(c *ui.Context, o TodoOptions) (string, int, int) {
 	done, active := 0, 0
 	for _, item := range o.Items {
@@ -234,39 +241,63 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 	row.Gap(min(4, max(0, width)/float32(len(o.Items))*.18))
 	tok := theme.TokensFor(c.Theme())
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	breathing := !reduced && !c.WindowHidden() && c.WindowActive()
 	const breathPeriod = 1500 * time.Millisecond
 	return row.Children(func() {
 		for _, item := range o.Items {
 			c.Key(item.ID)
 			segment := ui.Box(c).Width(0).Grow(1).MinWidth(0).Height(2).Radius(1)
-			color := tok.Progress.Track
+			st := ui.Local(segment, "rail-state", func() todoRailSegState { return todoRailSegState{} })
+			target := tok.Progress.Track
 			switch item.Status {
 			case TodoCompleted:
-				color = tok.Progress.Complete
+				target = tok.Progress.Complete
 			case TodoInProgress:
-				color = tok.Progress.Active
+				target = tok.Progress.Active
 			}
-			if !reduced {
-				color = segment.AnimateColor("item-status", color, ui.Animation{Duration: 180 * time.Millisecond})
+			if !st.initialized {
+				st.initialized = true
+				st.from = target
+				st.target = target
+				st.lastPaint = target
+				segment.Jump("rail-t", 1)
+			} else if target != st.target {
+				st.from = st.lastPaint
+				st.target = target
+				if reduced {
+					st.from = target
+					segment.Jump("rail-t", 1)
+				} else {
+					segment.Jump("rail-t", 0)
+				}
 			}
-			if item.Status == TodoInProgress && !reduced {
-				track := tok.Progress.Track
-				base := color
+			progress := float32(1)
+			if reduced {
+				segment.Jump("rail-t", 1)
+			} else {
+				progress = segment.AnimateTo("rail-t", 1, ui.Animation{Duration: 180 * time.Millisecond})
+			}
+			if item.Status == TodoInProgress && breathing {
+				from, active, activeDim := st.from, tok.Progress.Active, tok.Progress.ActiveDim
 				segment.Draw(func(p *ui.Painter, r ui.Rect) {
-					paint := base
+					activePaint := active
 					clip := p.Visible()
 					if clip.W > 0 && clip.H > 0 &&
 						r.X < clip.X+clip.W && r.X+r.W > clip.X &&
 						r.Y < clip.Y+clip.H && r.Y+r.H > clip.Y {
 						phase := float64(p.Now().UnixNano()%int64(breathPeriod)) / float64(breathPeriod)
 						wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
-						paint = base.Mix(track, .72*wave)
+						activePaint = active.Mix(activeDim, wave)
 						p.AnimationFrameRate(30)
 					}
+					paint := from.Mix(activePaint, progress)
+					st.lastPaint = paint
 					p.Fill(r, paint, 1)
 				})
 			} else {
-				segment.Background(color)
+				paint := st.from.Mix(st.target, progress)
+				st.lastPaint = paint
+				segment.Background(paint)
 			}
 		}
 	})

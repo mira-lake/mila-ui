@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -390,6 +391,139 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 			assertColor("focused plan card face", 360, 20, wantFace)
 			if tc.options.Mode == theme.AppearanceBlack {
 				assertBandColor("focused OLED plan pill border stays green", px, py, py+2, tok.Accent.Green.Border)
+			}
+		})
+	}
+}
+
+func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T) {
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensForAppearance(appearance)
+
+	closeColor := func(got color.RGBA, want ui.Color) bool {
+		diff := func(a, b uint8) int {
+			if a > b {
+				return int(a - b)
+			}
+			return int(b - a)
+		}
+		return diff(got.R, want.R) <= 2 && diff(got.G, want.G) <= 2 && diff(got.B, want.B) <= 2 && got.A == want.A
+	}
+	hasColorInRect := func(img *image.RGBA, r ui.Rect, want ui.Color) bool {
+		x0, y0 := max(0, int(r.X)), max(0, int(r.Y))
+		x1, y1 := min(img.Bounds().Max.X-1, int(r.X+r.W)), min(img.Bounds().Max.Y-1, int(r.Y+r.H))
+		for y := y0; y <= y1; y++ {
+			for x := x0; x <= x1; x++ {
+				if closeColor(img.RGBAAt(x, y), want) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	for _, pinned := range []bool{false, true} {
+		name := "standalone-pill"
+		if pinned {
+			name = "pinned-action"
+		}
+		t.Run(name, func(t *testing.T) {
+			state := composer.NewState()
+			state.PlanMode = true
+			if pinned {
+				state.PinnedActions = []string{"plan"}
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+					composer.Composer(c, state, composer.Options{
+						Appearance:   appearance,
+						ReduceMotion: true,
+						OnSubmit:     func(composer.SubmitEvent) {},
+						Toolbar: composer.ToolbarOptions{
+							Actions: []composer.ToolbarAction{{
+								ID: "plan", Label: "Plan mode", ShortLabel: "Plan",
+								Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true,
+							}},
+							Execution: composer.ExecutionOptions{
+								Models: []composer.ExecutionModel{{
+									ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
+									SupportedEfforts: []slider.ReasoningLevel{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
+									DefaultEffort:    "ultra",
+								}},
+								ModelID: "gpt-6.2-sol",
+								Effort:  "ultra",
+							},
+						},
+					})
+				})
+			}, 760, 260)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			targetName := "Plan mode active"
+			if pinned {
+				targetName = "Plan mode"
+			}
+			btn, ok := tt.AccessByRole(ui.RoleButton, targetName)
+			if !ok {
+				t.Fatalf("missing OLED plan control %q", targetName)
+			}
+			// Rest: pure-black interior + Accent.Green.Border outline.
+			if !hasColorInRect(tt.Image(), btn.Bounds, tok.Accent.Green.Border) {
+				t.Fatalf("resting %s missing Accent.Green.Border outline", name)
+			}
+			// Rendered Ultra capsule uses Accent.Purple distinct from Accent.Green.
+			execBtn, ok := tt.AccessByRole(ui.RoleButton, "GPT-6.2 Sol · ultra")
+			if !ok {
+				for _, cand := range []string{"GPT-6.2 Sol", "Model and reasoning"} {
+					if b, found := tt.AccessByRole(ui.RoleButton, cand); found {
+						execBtn, ok = b, true
+						break
+					}
+				}
+			}
+			if !ok {
+				// Fallback: locate via Find text on the execution capsule.
+				if r, found := tt.Find("ultra"); found {
+					execBtn.Bounds = ui.Rect{X: r.X - 6, Y: r.Y - 6, W: r.W + 12, H: r.H + 12}
+					ok = true
+				}
+			}
+			if !ok {
+				t.Fatal("missing rendered Ultra execution control")
+			}
+			if !hasColorInRect(tt.Image(), execBtn.Bounds, tok.Accent.Purple.Text) && !hasColorInRect(tt.Image(), execBtn.Bounds, tok.Accent.Purple.Border) {
+				t.Fatal("rendered Ultra control did not paint Accent.Purple pixels distinct from Plan Accent.Green")
+			}
+
+			// Hover strengthens OLED border from Border -> Mark while preserving black face.
+			tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.Frame()
+			if !hasColorInRect(tt.Image(), btn.Bounds, tok.Accent.Green.Mark) {
+				t.Fatalf("hovered %s did not strengthen OLED outline to Accent.Green.Mark", name)
+			}
+			facePx := tt.Image().RGBAAt(int(btn.Bounds.X+btn.Bounds.W-4), int(btn.Bounds.Y+btn.Bounds.H/2))
+			if facePx.R != 0 || facePx.G != 0 || facePx.B != 0 {
+				t.Fatalf("hovered %s face = %v, want pure black", name, facePx)
+			}
+
+			// Keyboard Tab focus switches outline to Focus.Ring.
+			tt.Move(1, 1)
+			focused := false
+			for i := 0; i < 12; i++ {
+				tt.Key(0, ui.KeyTab)
+				if tt.Focused(targetName) {
+					focused = true
+					break
+				}
+			}
+			if !focused {
+				t.Fatalf("Tab did not reach %s", targetName)
+			}
+			if !hasColorInRect(tt.Image(), btn.Bounds, tok.Focus.Ring) {
+				t.Fatalf("keyboard-focused %s did not switch OLED outline to Focus.Ring", name)
 			}
 		})
 	}

@@ -146,10 +146,13 @@ func TestExpandableCardIdleAndHidden(t *testing.T) {
 			tt.Advance(time.Second)
 			before = builds
 			tt.Advance(time.Second)
-			// Folded card unmounts body spinners; the visible header ProgressRing
+			// Folded card unmounts body rows & spinners; the visible header ProgressRing
 			// breathes paint-only with zero rebuilds while an item is in progress.
 			if builds != before {
 				t.Fatalf("folded %s triggered extra builds: builds %d->%d", route, before, builds)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleList, ""); ok {
+				t.Fatalf("folded %s still mounted detail TodoList while in progress", route)
 			}
 			s.ExpandableCards.Forms[2].More = true
 			tt.Frame()

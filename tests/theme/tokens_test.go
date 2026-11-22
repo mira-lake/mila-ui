@@ -311,6 +311,7 @@ func TestProgressContrastAcrossAllAppearances(t *testing.T) {
 				color ui.Color
 			}{
 				{"Active", tok.Progress.Active},
+				{"ActiveDim", tok.Progress.ActiveDim},
 				{"Complete", tok.Progress.Complete},
 			}
 			if opts.HighContrast {
@@ -326,14 +327,18 @@ func TestProgressContrastAcrossAllAppearances(t *testing.T) {
 			}{
 				{"Canvas", tok.Surface.Canvas},
 				{"Base", tok.Surface.Base},
+				{"Raised", tok.Surface.Raised},
 				{"Inset", tok.Surface.Inset},
 			} {
 				track := theme.ContrastRatio(tok.Progress.Track, bg.color)
-				if opts.HighContrast && track < 2.0 {
+				if opts.HighContrast && bg.name != "Raised" && track < 2.0 {
 					t.Errorf("Progress.Track on %s has contrast %.2f:1, want >= 2:1", bg.name, track)
 				}
-				if activeCR, completeCR := theme.ContrastRatio(tok.Progress.Active, bg.color), theme.ContrastRatio(tok.Progress.Complete, bg.color); activeCR <= completeCR {
-					t.Errorf("Progress.Active on %s (%.2f:1) should be more prominent than Complete (%.2f:1)", bg.name, activeCR, completeCR)
+				activeCR := theme.ContrastRatio(tok.Progress.Active, bg.color)
+				activeDimCR := theme.ContrastRatio(tok.Progress.ActiveDim, bg.color)
+				completeCR := theme.ContrastRatio(tok.Progress.Complete, bg.color)
+				if !(activeCR > activeDimCR && activeDimCR > completeCR) {
+					t.Errorf("Progress prominence order inverted on %s: Active=%.2f ActiveDim=%.2f Complete=%.2f", bg.name, activeCR, activeDimCR, completeCR)
 				}
 				for _, arc := range arcs {
 					ratio := theme.ContrastRatio(arc.color, bg.color)

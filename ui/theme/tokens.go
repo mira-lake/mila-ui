@@ -174,14 +174,15 @@ type SelectionTokens struct {
 	Track          ui.Color
 }
 
-// ProgressTokens define unfilled, active, and completed progress arcs.
-// Active and Complete clear 3:1 on Canvas, Base, and Inset in the standard
-// appearances. High Contrast strengthens the track while keeping both arcs
-// visually prominent.
+// ProgressTokens define unfilled, active, breathing-trough, and completed
+// progress arcs. Active, ActiveDim, and Complete maintain strict prominence
+// (Active > ActiveDim > Complete >= 3:1) on Canvas, Base, Inset, and Raised;
+// High Contrast strengthens Track while keeping all three tones >= 3:1 against Track.
 type ProgressTokens struct {
-	Track    ui.Color
-	Active   ui.Color
-	Complete ui.Color
+	Track     ui.Color
+	Active    ui.Color
+	ActiveDim ui.Color
+	Complete  ui.Color
 }
 
 // ChartTokens define structural data-visualization ink and an eight-color
@@ -829,19 +830,19 @@ func buildProgressTokens(mode AppearanceMode, highContrast bool) ProgressTokens 
 	switch mode {
 	case AppearanceBlack:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#515151"), Active: ui.Hex("#ededed"), Complete: ui.Hex("#bdbdbd")}
+			return ProgressTokens{Track: ui.Hex("#515151"), Active: ui.Hex("#f2f2f2"), ActiveDim: ui.Hex("#c2c2c2"), Complete: ui.Hex("#bdbdbd")}
 		}
-		return ProgressTokens{Track: ui.Hex("#343434"), Active: ui.Hex("#bdbdbd"), Complete: ui.Hex("#8c8c8c")}
+		return ProgressTokens{Track: ui.Hex("#343434"), Active: ui.Hex("#c4c4c4"), ActiveDim: ui.Hex("#929292"), Complete: ui.Hex("#8c8c8c")}
 	case AppearanceDark:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#605e56"), Active: ui.Hex("#eceae4"), Complete: ui.Hex("#c8c5bd")}
+			return ProgressTokens{Track: ui.Hex("#605e56"), Active: ui.Hex("#f2f0ea"), ActiveDim: ui.Hex("#ccc9c1"), Complete: ui.Hex("#c8c5bd")}
 		}
-		return ProgressTokens{Track: ui.Hex("#41413b"), Active: ui.Hex("#c7c4bb"), Complete: ui.Hex("#9c9991")}
+		return ProgressTokens{Track: ui.Hex("#41413b"), Active: ui.Hex("#cfccc3"), ActiveDim: ui.Hex("#a09d95"), Complete: ui.Hex("#9c9991")}
 	default:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#aaa499"), Active: ui.Hex("#24231f"), Complete: ui.Hex("#45433e")}
+			return ProgressTokens{Track: ui.Hex("#aaa499"), Active: ui.Hex("#1e1d1a"), ActiveDim: ui.Hex("#42403b"), Complete: ui.Hex("#45433e")}
 		}
-		return ProgressTokens{Track: ui.Hex("#d5d1c7"), Active: ui.Hex("#42403b"), Complete: ui.Hex("#6a675f")}
+		return ProgressTokens{Track: ui.Hex("#d5d1c7"), Active: ui.Hex("#3a3833"), ActiveDim: ui.Hex("#646159"), Complete: ui.Hex("#6a675f")}
 	}
 }
 

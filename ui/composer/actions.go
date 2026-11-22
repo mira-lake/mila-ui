@@ -416,7 +416,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 		b.Border(1, border)
 	}
 	if a.IsPlanMode && active {
-		oledToneControl(tok, b, palette.plan.Border)
+		oledToneControl(tok, b, palette.plan)
 	} else {
 		oledControl(tok, b, active, false)
 	}

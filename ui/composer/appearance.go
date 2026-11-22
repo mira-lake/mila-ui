@@ -133,10 +133,19 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
 }
 
 // oledToneControl preserves a semantic tone outline on OLED Pure Black while
-// keeping a true-black face and switching to Focus.Ring on keyboard focus.
-func oledToneControl(tok theme.Tokens, e ui.Element, edge ui.Color) {
+// keeping a true-black face, strengthening the outline on pointer hover/press,
+// and switching to Focus.Ring on keyboard focus.
+func oledToneControl(tok theme.Tokens, e ui.Element, tone theme.Tone) {
 	if tok.Mode != theme.AppearanceBlack {
 		return
+	}
+	edge := tone.Border
+	if !e.IsDisabled() {
+		if e.Pressed() {
+			edge = tone.Text
+		} else if e.Hovered() || e.Focused() {
+			edge = tone.Mark
+		}
 	}
 	width := theme.BorderWidthBase
 	if !e.IsDisabled() && e.FocusVisible() {

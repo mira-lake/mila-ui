@@ -66,7 +66,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 		// so the header, recessed OverviewStrip (Surface.Inset #eeece6), and
 		// collapsible details (Surface.Subtle #f3f2ed) preserve the same
 		// Header > Details > Strip three-tier hierarchy as Moon Dark.
-		if tok.Mode == theme.AppearanceLight && o.OverviewStyle == OverviewStrip {
+		if tok.Mode == theme.AppearanceLight && o.Overview != nil && o.OverviewStyle == OverviewStrip {
 			root.Background(tok.Surface.Raised)
 		}
 		tok.Shadow.Subtle.Apply(root)
