@@ -18,7 +18,7 @@ var (
 	alphaRest   = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0, Precision: .005}}
 	pressAnim   = ui.Animation{Duration: 60 * time.Millisecond, Ease: ui.EaseOut}
 	inkAnim     = ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut, Oklab: true}
-	previewAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 190 * time.Millisecond, Bounce: .04, Precision: .1}}
+	previewAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 190 * time.Millisecond, Bounce: 0, Precision: .1}}
 )
 
 const (
@@ -41,11 +41,9 @@ func quietTickColor(tok *theme.Tokens) ui.Color {
 	}
 	switch tok.Mode {
 	case theme.AppearanceBlack:
-		return tok.Border.Hairline.Mix(tok.Border.Subtle, .55)
-	case theme.AppearanceDark:
-		return tok.Border.Base.Mix(tok.Border.Control, .42)
+		return tok.Border.Subtle.Mix(tok.Border.Control, .50)
 	default:
-		return tok.Border.Base.Mix(tok.Border.Control, .42)
+		return tok.Border.Control
 	}
 }
 
@@ -70,8 +68,8 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	tok := theme.TokensFor(t)
 	chapterInk := tok.Action.InlineText
 	quietInk := quietTickColor(&tok)
-	neighborInk := quietInk.Mix(tok.Text.Muted, .45)
-	farNeighborInk := quietInk.Mix(tok.Text.Muted, .20)
+	neighborInk := quietInk.Mix(tok.Text.Primary, .36)
+	farNeighborInk := quietInk.Mix(tok.Text.Primary, .16)
 	prefs := c.Preferences()
 	reduced := o.ReduceMotion || prefs.ReduceMotion
 	rtl := c.Direction() == ui.RightToLeft
@@ -94,6 +92,11 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	quiet.Background = ui.Transparent
 	quiet.SurfaceHover, quiet.SurfacePressed = ui.Transparent, ui.Transparent
 	root := ui.Themed(c, &quiet).Column().Background(ui.Transparent).Width(railWidth).Height(height).Role(ui.RoleNavigation).Label(o.Label)
+	disabled := root.IsDisabled()
+	if disabled {
+		canHover = false
+		s.resetPreview()
+	}
 	var hoveredEntry, kbEntry Entry
 	var hoveredAnchor, kbAnchor ui.Element
 	var over, keyboardActive bool
@@ -257,14 +260,17 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				if rtl {
 					x = r.X + r.W - inset - drawW
 				}
-				// Center around an integer half-pixel so 1 DIP resting hairlines snap
-				// cleanly onto a whole pixel row while thicker hover strokes grow evenly.
-				cy := r.Y + float32(math.Floor(float64(r.H/2))) + .5
-				p.Fill(ui.Rect{X: x, Y: cy - h/2, W: drawW, H: h}, ink, h/2)
+				// Snap 1 DIP resting hairlines onto an integer DIP row so thickness stays
+				// uniform under fractional DPI and half-DIP parent offsets.
+				y := r.Y + (r.H-h)/2
+				if h <= 1.05 {
+					y = float32(math.Floor(float64(r.Y + r.H/2)))
+				}
+				p.Fill(ui.Rect{X: x, Y: y, W: drawW, H: h}, ink, h/2)
 			})
 		})
 	})
-	if hidden {
+	if hidden || disabled {
 		return root
 	}
 	if s.hoveredID != hoveredEntry.ID {
@@ -303,8 +309,10 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		s.previewShowing = false
 		s.lastPreviewAt = now
 	}
-	key := railPreviewLayerKey{id: root.ID(), reduced: reduced}
-	overlay.Owner(c, key).Children(func() {
+	key := railPreviewLayerKey{id: root.ID(), state: s, reduced: reduced}
+	layer := overlay.Owner(c, key)
+	layer.AttachTo(root, ui.AnchorStart, ui.AnchorStart).AttachEdgeMargin(0)
+	layer.Children(func() {
 		if previewAnchor.Valid() && railPreview(c, previewAnchor, previewEntry, o.ActiveID, reduced) {
 			s.preview = false
 			s.dismissedHover = hoveredEntry.ID
@@ -315,6 +323,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 
 type railPreviewLayerKey struct {
 	id      uint64
+	state   *State
 	reduced bool
 }
 
@@ -338,6 +347,7 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 	styleFloatingCard(tip, &tok, true)
 	transition := ui.ElementTransition{
 		Position:     true,
+		Height:       true,
 		Animation:    &previewAnim,
 		ExitDuration: previewExitTime,
 		ExitEase:     ui.EaseIn,

@@ -409,6 +409,35 @@ func TestElasticSliderHoverFollowsPointerOwnership(t *testing.T) {
 	}
 }
 
+func elasticRelLum(c color.RGBA) float64 {
+	chanLum := func(v uint8) float64 {
+		f := float64(v) / 255.0
+		if f <= 0.03928 {
+			return f / 12.92
+		}
+		return math.Pow((f+0.055)/1.055, 2.4)
+	}
+	return 0.2126*chanLum(c.R) + 0.7152*chanLum(c.G) + 0.0722*chanLum(c.B)
+}
+
+func elasticContrast(a, b color.RGBA) float64 {
+	la, lb := elasticRelLum(a), elasticRelLum(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+func elasticColorDist(a, b color.RGBA) int {
+	abs := func(v int) int {
+		if v < 0 {
+			return -v
+		}
+		return v
+	}
+	return abs(int(a.R)-int(b.R)) + abs(int(a.G)-int(b.G)) + abs(int(a.B)-int(b.B))
+}
+
 func TestElasticSliderQuietContrastAcrossThreeThemes(t *testing.T) {
 	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
 	for _, mode := range modes {
@@ -425,34 +454,220 @@ func TestElasticSliderQuietContrastAcrossThreeThemes(t *testing.T) {
 			r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
 			img := tt.Image()
 			bg := img.RGBAAt(4, 4)
-			// Check an empty distant tick is visible against background yet quieter than the cursor peak.
 			emptyX := int(math.Round(float64(r.X + r.W*0.88)))
 			cursorX := int(math.Round(float64(r.X + r.W*0.50)))
 			y := int(r.Y + r.H/2)
 			sampleNear := func(cx int) color.RGBA {
 				best := bg
-				bestDist := 0
+				bestCR := 1.0
 				for dx := -8; dx <= 8; dx++ {
 					px := img.RGBAAt(cx+dx, y)
-					d := int(math.Abs(float64(int(px.R)-int(bg.R)))) + int(math.Abs(float64(int(px.G)-int(bg.G)))) + int(math.Abs(float64(int(px.B)-int(bg.B))))
-					if d > bestDist {
-						bestDist = d
+					if cr := elasticContrast(px, bg); cr > bestCR {
+						bestCR = cr
 						best = px
 					}
 				}
 				return best
 			}
-			emptyPx := sampleNear(emptyX)
-			cursorPx := sampleNear(cursorX)
-			delta := func(a, b color.RGBA) int {
-				return int(math.Abs(float64(int(a.R)-int(b.R)))) + int(math.Abs(float64(int(a.G)-int(b.G)))) + int(math.Abs(float64(int(a.B)-int(b.B))))
-			}
-			dEmpty := delta(emptyPx, bg)
-			dCursor := delta(cursorPx, bg)
-			if dEmpty < 100 || dCursor <= dEmpty*2 {
-				t.Fatalf("mode=%v slim=%t contrast off: bg=%v empty=%v (d=%d) cursor=%v (d=%d)",
-					mode, slim, bg, emptyPx, dEmpty, cursorPx, dCursor)
+			emptyCR := elasticContrast(sampleNear(emptyX), bg)
+			cursorCR := elasticContrast(sampleNear(cursorX), bg)
+			if emptyCR < 3.0 || cursorCR < 10.0 {
+				t.Fatalf("mode=%v slim=%t contrast off: empty=%.2f:1 (want >=3.0) cursor=%.2f:1 (want >=10.0)",
+					mode, slim, emptyCR, cursorCR)
 			}
 		}
+	}
+}
+
+func TestElasticSliderContinuousPartialColorAcrossBoundary(t *testing.T) {
+	fill := ui.RGB(240, 96, 32)
+	for _, slim := range []bool{false, true} {
+		for _, rtl := range []bool{false, true} {
+			t.Run(fmt.Sprintf("slim=%t/rtl=%t", slim, rtl), func(t *testing.T) {
+				segments := 28
+				if slim {
+					segments = 48
+				}
+				value := 50.0
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme)
+					ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+						slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+							Label: "Level", Slim: slim, Color: fill,
+						}).Width(336)
+					})
+				}, 460, 140)
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+				y := int(r.Y + r.H/2)
+				pitch := r.W / float32(segments)
+				tickCenterX := func(logicalIdx int) int {
+					vis := logicalIdx
+					if rtl {
+						vis = segments - 1 - logicalIdx
+					}
+					return int(math.Round(float64(r.X + (float32(vis)+0.5)*pitch)))
+				}
+				sampleAt := func(v float64, logicalIdx int) color.RGBA {
+					value = v
+					tt.Frame()
+					return tt.Image().RGBAAt(tickCenterX(logicalIdx), y)
+				}
+
+				// 50% -> 50.001% must not jump abruptly on the next boundary tick.
+				midIdx := segments / 2
+				c50 := sampleAt(50.0, midIdx)
+				c50eps := sampleAt(50.001, midIdx)
+				if d := elasticColorDist(c50, c50eps); d > 6 {
+					t.Fatalf("abrupt color jump across 50%% boundary: 50%%=%v 50.001%%=%v (dist=%d)", c50, c50eps, d)
+				}
+				// 0% -> 0.001% must not jump abruptly on the first tick.
+				c0 := sampleAt(0.0, 0)
+				c0eps := sampleAt(0.001, 0)
+				if d := elasticColorDist(c0, c0eps); d > 6 {
+					t.Fatalf("abrupt color jump across 0%% boundary: 0%%=%v 0.001%%=%v (dist=%d)", c0, c0eps, d)
+				}
+				// True half-filled segment (50% + 50%/segments) must sit cleanly between empty and filled colors.
+				cHalf := sampleAt(50.0+50.0/float64(segments), midIdx)
+				cFull := sampleAt(50.0+100.0/float64(segments), midIdx)
+				if !(cHalf.R > c50.R+25 && cHalf.R < cFull.R-25) {
+					t.Fatalf("half-segment color not intermediate: empty=%v half=%v full=%v", c50, cHalf, cFull)
+				}
+			})
+		}
+	}
+}
+
+func TestElasticSliderNarrowWidthPreservesSeparation(t *testing.T) {
+	for _, width := range []float32{72, 48} {
+		for _, slim := range []bool{false, true} {
+			t.Run(fmt.Sprintf("w=%g/slim=%t", width, slim), func(t *testing.T) {
+				value := 100.0
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(false))
+					ui.Column(c).Fill().Padding(16).Background(c.Theme().Background).Children(func() {
+						slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+							Label: "Narrow", Slim: slim,
+						}).Width(width)
+					})
+				}, 160, 100)
+				r := sliderAccess(t, tt, ui.RoleSlider, "Narrow").Bounds
+				img := tt.Image()
+				bg := img.RGBAAt(2, 2)
+				y := int(r.Y + r.H/2)
+				bars, inside := 0, false
+				for x := int(r.X); x < int(r.X+r.W); x++ {
+					hit := img.RGBAAt(x, y) != bg
+					if hit && !inside {
+						bars++
+					}
+					inside = hit
+				}
+				if bars < 6 {
+					t.Fatalf("narrow width %g slim=%t merged ticks into %d blobs (want >= 6 separated ticks)", width, slim, bars)
+				}
+			})
+		}
+	}
+}
+
+func TestElasticSliderDisabledHierarchyMonotonic(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, slim := range []bool{false, true} {
+			value := 50.0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme)
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+						Label: "Disabled", Slim: slim, Disabled: true,
+					}).Width(336)
+				})
+			}, 460, 140)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Disabled").Bounds
+			img := tt.Image()
+			bg := img.RGBAAt(4, 4)
+			y := int(r.Y + r.H/2)
+			segments := 28
+			if slim {
+				segments = 48
+			}
+			pitch := r.W / float32(segments)
+			sampleTick := func(idx int) color.RGBA {
+				cx := int(math.Round(float64(r.X + (float32(idx)+0.5)*pitch)))
+				return img.RGBAAt(cx, y)
+			}
+			filledNeighbor := sampleTick(segments/2 - 1)
+			emptyNeighbor := sampleTick(segments / 2)
+			emptyFar := sampleTick(segments - 2)
+			dFilled := elasticColorDist(filledNeighbor, bg)
+			dEmptyNear := elasticColorDist(emptyNeighbor, bg)
+			dEmptyFar := elasticColorDist(emptyFar, bg)
+			if !(dFilled > dEmptyNear && dEmptyNear >= dEmptyFar && dEmptyFar > 0) {
+				t.Fatalf("mode=%v slim=%t disabled hierarchy inverted: filled=%v(d=%d) emptyNear=%v(d=%d) emptyFar=%v(d=%d)",
+					mode, slim, filledNeighbor, dFilled, emptyNeighbor, dEmptyNear, emptyFar, dEmptyFar)
+			}
+		}
+	}
+}
+
+func TestElasticSliderHoverLeaveFadesInPlace(t *testing.T) {
+	for _, slim := range []bool{false, true} {
+		t.Run(fmt.Sprintf("slim=%t", slim), func(t *testing.T) {
+			value := 15.0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+						Label: "Level", Slim: slim,
+					}).Width(336)
+				})
+			}, 460, 140)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+			y := r.Y + r.H/2
+			hoverX := r.X + r.W*0.88
+			midX := r.X + r.W*0.50
+
+			colHeight := func(x float32) int {
+				img := tt.Image()
+				bg := img.RGBAAt(4, 4)
+				cx := int(math.Round(float64(x)))
+				best := 0
+				for dx := -6; dx <= 6; dx++ {
+					top, bot := int(r.Y+r.H), int(r.Y)
+					for py := int(r.Y); py < int(r.Y+r.H); py++ {
+						if img.RGBAAt(cx+dx, py) != bg {
+							top = min(top, py)
+							bot = max(bot, py)
+						}
+					}
+					if bot >= top && bot-top+1 > best {
+						best = bot - top + 1
+					}
+				}
+				return best
+			}
+			midRestH := colHeight(midX)
+
+			// Hover at 88% until crest settles, then leave vertically.
+			tt.Move(hoverX, y)
+			tt.Advance(300 * time.Millisecond)
+			hoverPeakH := colHeight(hoverX)
+			if hoverPeakH <= midRestH+10 {
+				t.Fatalf("hover crest did not rise at 88%%: hover=%d midRest=%d", hoverPeakH, midRestH)
+			}
+			tt.Move(hoverX, r.Y+r.H+40)
+			for _, dt := range []time.Duration{40 * time.Millisecond, 40 * time.Millisecond, 40 * time.Millisecond} {
+				tt.Advance(dt)
+				if midH := colHeight(midX); midH > midRestH+1 {
+					t.Fatalf("leaving from 88%% swept hover crest across midpoint 50%%: midH=%d want<=%d", midH, midRestH+1)
+				}
+			}
+			tt.Advance(1 * time.Second)
+			if tt.FramePending() {
+				t.Fatal("hover fade-out did not settle")
+			}
+		})
 	}
 }

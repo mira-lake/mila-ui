@@ -488,7 +488,362 @@ func TestRailRestingStaircaseStartAlignedChaptersAndRTL(t *testing.T) {
 				if !rtl && l != baseLeft {
 					t.Fatalf("LTR hover moved fixed left edge: got %d want %d", l, baseLeft)
 				}
+				// Verify ListTree directory icon stem aligns with the ticks' outer baseline in both LTR and RTL.
+				img := tt.Image()
+				bg := img.RGBAAt(120, int(trigger.Bounds.Y+trigger.Bounds.H/2))
+				iconLeft, iconRight := 1<<30, -1
+				for py := int(trigger.Bounds.Y); py < int(trigger.Bounds.Y+trigger.Bounds.H); py++ {
+					for px := int(trigger.Bounds.X); px < int(trigger.Bounds.X+trigger.Bounds.W); px++ {
+						if img.RGBAAt(px, py) != bg {
+							if px < iconLeft {
+								iconLeft = px
+							}
+							if px > iconRight {
+								iconRight = px
+							}
+						}
+					}
+				}
+				// Find the column with the tallest vertical stroke (the ListTree stem).
+				stemX, stemSpan := -1, 0
+				for px := iconLeft; px <= iconRight; px++ {
+					span := 0
+					for py := int(trigger.Bounds.Y); py < int(trigger.Bounds.Y+trigger.Bounds.H); py++ {
+						if img.RGBAAt(px, py) != bg {
+							span++
+						}
+					}
+					if span > stemSpan || (rtl && span == stemSpan) {
+						stemSpan = span
+						stemX = px
+					}
+				}
+				if rtl {
+					if diff := stemX - baseRight; diff < -2 || diff > 2 {
+						t.Fatalf("RTL ListTree stem misaligned from tick right baseline: stemX=%d baseRight=%d icon=%d..%d", stemX, baseRight, iconLeft, iconRight)
+					}
+				} else {
+					if diff := stemX - baseLeft; diff < -2 || diff > 2 {
+						t.Fatalf("LTR ListTree stem misaligned from tick left baseline: stemX=%d baseLeft=%d icon=%d..%d", stemX, baseLeft, iconLeft, iconRight)
+					}
+				}
 			})
 		}
 	})
+}
+
+func relLumRGBA(c color.RGBA) float64 {
+	chanLum := func(v uint8) float64 {
+		f := float64(v) / 255.0
+		if f <= 0.03928 {
+			return f / 12.92
+		}
+		return math.Pow((f+0.055)/1.055, 2.4)
+	}
+	return 0.2126*chanLum(c.R) + 0.7152*chanLum(c.G) + 0.0722*chanLum(c.B)
+}
+
+func contrastRatioRGBA(a, b color.RGBA) float64 {
+	la, lb := relLumRGBA(a), relLumRGBA(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+func hasPaintedOverlayPixels(tt *ui.Tester, x0, x1, y0, y1 int, bg color.RGBA) bool {
+	img := tt.Image()
+	b := img.Bounds()
+	x0, x1 = max(x0, b.Min.X), min(x1, b.Max.X)
+	y0, y1 = max(y0, b.Min.Y), min(y1, b.Max.Y)
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			if img.RGBAAt(x, y) != bg {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func TestRailPreviewClearedOnStateSwapHideAndDisable(t *testing.T) {
+	entries := []messagenav.Entry{
+		{ID: "t1", Label: "First turn", Detail: "Opening context.", Meta: "Turn 1"},
+		{ID: "t2", Label: "Second turn", Detail: "Middle context.", Meta: "Turn 2"},
+		{ID: "t3", Label: "Third turn", Detail: "Closing context.", Meta: "Turn 3"},
+	}
+
+	t.Run("state-swap-during-exit-clears-first-frame", func(t *testing.T) {
+		var navA, navB messagenav.NavigatorState
+		activeNav := &navA
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Background(c.Theme().Background).Children(func() {
+				messagenav.Navigator(c.Key("nav-slot"), activeNav, entries, messagenav.NavigatorOptions{
+					Options: messagenav.Options{Label: "Turns", ActiveID: "t1", Height: 200},
+				})
+			})
+		}, 480, 300)
+		bg := tt.Image().RGBAAt(460, 280)
+		row, ok := tt.Find("Second turn")
+		if !ok {
+			t.Fatal("target tick missing")
+		}
+		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		tt.Advance(250 * time.Millisecond)
+		if !hasPaintedOverlayPixels(tt, 60, 460, 0, 300, bg) {
+			t.Fatal("preview did not paint before state swap")
+		}
+		// Leave the rail and let exit start (20ms into 100ms exit).
+		tt.Move(420, 250)
+		tt.Advance(20 * time.Millisecond)
+		// Swap to a fresh NavigatorState in the same slot; old exit ghost must disappear on frame 1.
+		activeNav = &navB
+		tt.Frame()
+		if hasPaintedOverlayPixels(tt, 60, 460, 0, 300, bg) {
+			t.Fatal("swapping NavigatorState left old session preview pixels painted on frame 1")
+		}
+	})
+
+	t.Run("ancestor-hidden-during-exit-clears-first-frame", func(t *testing.T) {
+		var state messagenav.State
+		hide := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Background(c.Theme().Background).Children(func() {
+				ui.Column(c).Hidden(hide).Children(func() {
+					messagenav.Rail(c.Key("rail"), &state, entries, messagenav.Options{Label: "Turns", ActiveID: "t1", Height: 200})
+				})
+			})
+		}, 480, 300)
+		bg := tt.Image().RGBAAt(460, 280)
+		row, _ := tt.Find("Second turn")
+		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		tt.Advance(250 * time.Millisecond)
+		if !hasPaintedOverlayPixels(tt, 60, 460, 0, 300, bg) {
+			t.Fatal("preview did not paint before hide")
+		}
+		tt.Move(420, 250)
+		tt.Advance(20 * time.Millisecond)
+		hide = true
+		tt.Frame()
+		if hasPaintedOverlayPixels(tt, 60, 460, 0, 300, bg) {
+			t.Fatal("hiding ancestor during exit left preview pixels painted on frame 1")
+		}
+	})
+
+	t.Run("ancestor-disabled-clears-hovered-preview", func(t *testing.T) {
+		var state messagenav.State
+		disabled := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Background(c.Theme().Background).Children(func() {
+				ui.Column(c).Disabled(disabled).Children(func() {
+					messagenav.Rail(c.Key("rail"), &state, entries, messagenav.Options{Label: "Turns", ActiveID: "t1", Height: 200})
+				})
+			})
+		}, 480, 300)
+		bg := tt.Image().RGBAAt(460, 280)
+		row, _ := tt.Find("Second turn")
+		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		tt.Advance(250 * time.Millisecond)
+		if !hasPaintedOverlayPixels(tt, 60, 460, 0, 300, bg) {
+			t.Fatal("preview did not paint before disable")
+		}
+		disabled = true
+		tt.Frame()
+		if hasPaintedOverlayPixels(tt, 60, 460, 0, 300, bg) {
+			t.Fatal("disabling ancestor left hovered preview pixels painted on frame 1")
+		}
+	})
+}
+
+func TestRailBottomEdgeShortToLongHandoffStaysInsideWindow(t *testing.T) {
+	const winW, winH, edge = 600, 300, 12
+	entries := make([]messagenav.Entry, 0, 22)
+	for i := 1; i <= 20; i++ {
+		entries = append(entries, messagenav.Entry{
+			ID:    fmt.Sprintf("turn-%d", i),
+			Label: fmt.Sprintf("Turn %d summary", i),
+		})
+	}
+	entries = append(entries,
+		messagenav.Entry{
+			ID:    "turn-short",
+			Label: "Short penultimate",
+		},
+		messagenav.Entry{
+			ID:     "turn-long",
+			Label:  "Long final turn with enough headline text to wrap across multiple lines inside the preview card",
+			Detail: "Detailed multi-line reply summary that forces the bottom preview card to expand significantly upward so every line stays inside the viewport without clipping past the window bottom.",
+			Meta:   "Turn 22",
+		},
+	)
+	for _, tc := range []struct {
+		name         string
+		appearance   theme.AppearanceMode
+		shadowMargin int
+	}{
+		{"light", theme.AppearanceLight, 6},
+		{"oled", theme.AppearanceBlack, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state messagenav.State
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.appearance}).Theme)
+				ui.Column(c).Fill().Padding(12).Background(c.Theme().Background).Children(func() {
+					messagenav.Rail(c, &state, entries, messagenav.Options{
+						Label:    "Turns",
+						ActiveID: "turn-1",
+						Height:   276,
+					})
+				})
+			}, winW, winH)
+
+			shortRow, ok := tt.Find("Short penultimate")
+			if !ok {
+				t.Fatal("penultimate row missing")
+			}
+			longRow, ok := tt.Find("Long final turn with enough headline text to wrap across multiple lines inside the preview card")
+			if !ok {
+				t.Fatal("last row missing")
+			}
+			// Hover short card near bottom until settled.
+			tt.Move(shortRow.X+shortRow.W/2, shortRow.Y+shortRow.H/2)
+			tt.Advance(350 * time.Millisecond)
+
+			bg := tt.Image().RGBAAt(winW-4, 4)
+			findTip := func() (ui.Rect, bool) {
+				tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+				return tip.Bounds, ok
+			}
+			paintedSpan := func() (top, bot int, ok bool) {
+				img := tt.Image()
+				top, bot = winH, -1
+				for y := 0; y < winH; y++ {
+					for x := 56; x < winW-4; x++ {
+						px := img.RGBAAt(x, y)
+						d := absInt(int(px.R)-int(bg.R)) + absInt(int(px.G)-int(bg.G)) + absInt(int(px.B)-int(bg.B))
+						if d > 18 {
+							if y < top {
+								top = y
+							}
+							if y > bot {
+								bot = y
+							}
+						}
+					}
+				}
+				return top, bot, bot >= top
+			}
+			checkSequence := func(label string, target ui.Rect) {
+				tt.Move(target.X+target.W/2, target.Y+target.H/2)
+				for step := range 22 {
+					if step > 0 {
+						tt.Advance(16 * time.Millisecond)
+					}
+					b, found := findTip()
+					if !found {
+						t.Fatalf("%s step %d: preview missing", label, step)
+					}
+					if b.Y < edge-1 || b.Y+b.H > float32(winH-edge)+1 {
+						t.Fatalf("%s step %d: preview clipped outside safe window [%d..%d]: bounds=%+v (bottom=%.1f)",
+							label, step, edge, winH-edge, b, b.Y+b.H)
+					}
+					if top, bot, ok := paintedSpan(); ok {
+						if top < edge-tc.shadowMargin || bot > winH-edge+tc.shadowMargin || bot >= winH-1 {
+							t.Fatalf("%s step %d: painted preview clipped outside window: top=%d bot=%d (winH=%d)",
+								label, step, top, bot, winH)
+						}
+					}
+				}
+			}
+
+			checkSequence("short-to-long", longRow)
+			checkSequence("long-to-short", shortRow)
+		})
+	}
+}
+
+func TestRailDistantTickContrastAndFractionalDPI(t *testing.T) {
+	entries := []messagenav.Entry{
+		{ID: "t1", Label: "One"},
+		{ID: "t2", Label: "Two"},
+		{ID: "t3", Label: "Three"},
+		{ID: "t4", Label: "Four"},
+		{ID: "t5", Label: "Five"},
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		var state messagenav.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme)
+			ui.Column(c).Fill().Padding(16).Background(c.Theme().Background).Children(func() {
+				messagenav.Rail(c, &state, entries, messagenav.Options{Label: "Turns", ActiveID: "t1", ReduceMotion: true})
+			})
+		}, 200, 140)
+		img := tt.Image()
+		bg := img.RGBAAt(180, 100)
+		farRow, _ := tt.Find("Five")
+		actRow, _ := tt.Find("One")
+		samplePeak := func(r ui.Rect) color.RGBA {
+			best, bestCR := bg, 1.0
+			for py := int(r.Y); py < int(r.Y+r.H); py++ {
+				for px := int(r.X); px < int(r.X+r.W); px++ {
+					pxc := img.RGBAAt(px, py)
+					if cr := contrastRatioRGBA(pxc, bg); cr > bestCR {
+						bestCR = cr
+						best = pxc
+					}
+				}
+			}
+			return best
+		}
+		farCR := contrastRatioRGBA(samplePeak(farRow), bg)
+		actCR := contrastRatioRGBA(samplePeak(actRow), bg)
+		if farCR < 3.0 || actCR <= farCR*3 {
+			t.Fatalf("mode=%v contrast off: far=%.2f:1 (want >=3.0) active=%.2f:1", mode, farCR, actCR)
+		}
+	}
+
+	// Verify 1.5x fractional DPI keeps distant tick physical thickness consistent across 0 and 0.5 DIP parent offset.
+	measureThick := func(padTop float32) int {
+		var state messagenav.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(padTop, 16, 16, 16).Background(c.Theme().Background).Children(func() {
+				messagenav.Rail(c, &state, entries, messagenav.Options{Label: "Turns", ActiveID: "t1", ReduceMotion: true})
+			})
+		}, 200, 140)
+		tt.SetScale(1.5)
+		img := tt.Image()
+		bg := img.RGBAAt(img.Bounds().Max.X-4, img.Bounds().Max.Y-4)
+		farRow, _ := tt.Find("Five")
+		y0, y1 := int(math.Floor(float64(farRow.Y*1.5))), int(math.Ceil(float64((farRow.Y+farRow.H)*1.5)))
+		x0, x1 := int(math.Floor(float64(farRow.X*1.5))), int(math.Ceil(float64((farRow.X+farRow.W)*1.5)))
+		rows := 0
+		for py := y0; py < y1; py++ {
+			hit := false
+			for px := x0; px < x1; px++ {
+				if img.RGBAAt(px, py) != bg {
+					hit = true
+					break
+				}
+			}
+			if hit {
+				rows++
+			}
+		}
+		return rows
+	}
+	r0, rHalf := measureThick(16), measureThick(16.5)
+	if r0 == 0 || r0 != rHalf {
+		t.Fatalf("1.5x fractional DPI tick thickness drifted across 0.5 DIP parent offset: pad16=%dpx pad16.5=%dpx", r0, rHalf)
+	}
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

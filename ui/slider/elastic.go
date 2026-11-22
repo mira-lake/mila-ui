@@ -33,9 +33,9 @@ func elasticQuietColor(tok *theme.Tokens) ui.Color {
 	}
 	switch tok.Mode {
 	case theme.AppearanceBlack:
-		return tok.Border.Hairline.Mix(tok.Border.Subtle, .55)
+		return tok.Border.Subtle.Mix(tok.Border.Control, .50)
 	default:
-		return tok.Border.Base.Mix(tok.Border.Control, .42)
+		return tok.Border.Control
 	}
 }
 
@@ -71,9 +71,9 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	if rtl {
 		at = 1 - at
 	}
-	pointer := at
+	lastPointer := ui.Local(e, "elastic-last-pointer", func() float32 { return at })
 	if width > 0 && (over || pressed) {
-		pointer = x / width
+		*lastPointer = max(0, min(1, x/width))
 	}
 	pull := float32(0)
 	if pressed && !reduced && width > 0 {
@@ -103,14 +103,19 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	bloom := animate("elastic-bloom", amount, false, waveAnim)
 	hold := animate("elastic-hold", held, false, waveAnim)
 	pull = animate("elastic-pull", pull, pressed, elasticPullSpring)
-	pointer = animate("elastic-pointer", max(0, min(1, pointer)), pressed || over, elasticWaveRest)
 	if reduced {
 		bloom, hold, pull = 0, 0, 0
 	}
+	// Keep the hover wave fading out in place at the last pointer position
+	// rather than sweeping horizontally back to the active value.
+	if bloom <= 0.001 && !over && !pressed {
+		*lastPointer = at
+	}
+	pointer := *lastPointer
 
 	tok := theme.TokensFor(c.Theme())
 	quietInk := elasticQuietColor(&tok)
-	neighborInk := quietInk.Mix(tok.Text.Muted, .45)
+	neighborInk := quietInk.Mix(tok.Text.Primary, .34)
 	customColor := o.Color != (ui.Color{})
 	active := o.Color
 	if !customColor {
@@ -122,62 +127,71 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	}
 	if disabled {
 		active = tok.Disabled.Icon
-		filledBase = quietInk.Mix(active, .58)
+		// Derive the disabled ramp monotonically from canvas toward Disabled.Icon
+		// so empty neighbors never appear brighter than filled ticks on any theme.
+		quietInk = tok.Surface.Canvas.Mix(active, .38)
+		neighborInk = quietInk.Mix(active, .28)
+		filledBase = quietInk.Mix(active, .72)
 	}
 
 	segments := 28
 	emptyH, filledH, cursorBoost := float32(10), float32(16), float32(12)
 	peakH, pressBoost := float32(34), float32(3)
-	maxBarW, minBarW, widthRatio := float32(3.5), float32(1.5), float32(.36)
+	maxBarW, minBarW, widthRatio, minPitch := float32(3.5), float32(1.5), float32(.36), float32(3.0)
 	cursorSigma2, hoverSigma2 := 2.4, 5.5
 	if o.Slim {
 		segments = 48
 		emptyH, filledH, cursorBoost = 6, 10, 10
 		peakH, pressBoost = 26, 2
-		maxBarW, minBarW, widthRatio = 2, 1, .30
+		maxBarW, minBarW, widthRatio, minPitch = 2, 1, .30, 2.0
 		cursorSigma2, hoverSigma2 = 3.2, 12.0
 	}
-	count := float32(segments)
-	cursorIdx := at * float32(segments-1)
-	pointerIdx := pointer * float32(segments-1)
 
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
 		// Paint only: no retained Element, timer, state write or view rebuild.
+		drawSegments := segments
+		if r.W > 0 && r.W < float32(segments)*minPitch {
+			drawSegments = max(6, int(r.W/minPitch))
+		}
+		count := float32(drawSegments)
 		pitch := r.W / count
 		barW := min(maxBarW, max(minBarW, pitch*widthRatio))
+		if maxAllowed := pitch - 1; maxAllowed > 0 && barW > maxAllowed {
+			barW = max(1, maxAllowed)
+		}
 		rounding := barW / 2
 		midY := r.Y + float32(math.Floor(float64(r.H/2)))
-		for i := range segments {
+		densityScale := float64(drawSegments) / float64(segments)
+		scaledCursorSigma2 := max(1.0, cursorSigma2*densityScale*densityScale)
+		scaledHoverSigma2 := max(1.5, hoverSigma2*densityScale*densityScale)
+		cursorIdx := at * float32(drawSegments-1)
+		pointerIdx := pointer * float32(drawSegments-1)
+		snapCenter := pull == 0 && pitch >= barW+1.5
+
+		for i := range drawSegments {
 			logical := i
 			if rtl {
-				logical = segments - 1 - i
+				logical = drawSegments - 1 - i
 			}
 			coverage := max(0, min(1, fraction*count-float32(logical)))
 			cDist := float64(float32(i) - cursorIdx)
-			restCrest := float32(math.Exp(-cDist * cDist / cursorSigma2))
+			restCrest := float32(math.Exp(-cDist * cDist / scaledCursorSigma2))
 			hDist := float64(float32(i) - pointerIdx)
-			hoverWave := bloom * float32(math.Exp(-hDist*hDist/hoverSigma2))
+			hoverWave := bloom * float32(math.Exp(-hDist*hDist/scaledHoverSigma2))
 
 			baseH := emptyH + (filledH-emptyH)*coverage
 			restH := baseH + cursorBoost*restCrest
 			targetH := restH + (peakH-restH)*hoverWave + pressBoost*hold
 
-			var ink ui.Color
-			if coverage > 0 {
-				ink = quietInk.Mix(filledBase, coverage)
-				ink = ink.Mix(active, min(1, restCrest*.95))
-			} else if fraction > 0 {
-				ink = quietInk.Mix(neighborInk, restCrest)
-			} else {
-				ink = quietInk.Mix(neighborInk, restCrest*.8)
-			}
+			// Compute continuous empty and filled colors independently, then
+			// blend by fractional coverage so tiny value crossings never jump.
+			emptyInk := quietInk.Mix(neighborInk, restCrest)
+			fullInk := filledBase.Mix(active, min(1, restCrest*.95))
+			ink := emptyInk.Mix(fullInk, coverage)
 			if hoverWave > 0 && !disabled {
 				glow := float32(math.Pow(float64(hoverWave), 1.3))
-				if coverage > 0 {
-					ink = ink.Mix(active, glow)
-				} else {
-					ink = ink.Mix(active, glow*.75)
-				}
+				glowWeight := float32(.75) + .25*coverage
+				ink = ink.Mix(active, glow*glowWeight)
 			}
 
 			// Pull stretches toward the active edge while the opposite edge stays
@@ -195,7 +209,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 				cellW += pull / count
 			}
 			cx := cellStart + cellW/2
-			if pull == 0 {
+			if snapCenter {
 				cx = float32(math.Round(float64(cx)))
 			}
 			bar := ui.Rect{
