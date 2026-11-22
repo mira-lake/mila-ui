@@ -21,6 +21,9 @@ window.prepareMilaTypeface = async function () {
   const faces = [];
   let timer;
   try {
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Font loading timed out')), 30000);
+    });
     await Promise.race([
       Promise.all(window.milaFontFaces.map(async item => {
         const row = {family: item.family, weight: item.weight, style: item.style, status: 'loading'};
@@ -31,11 +34,11 @@ window.prepareMilaTypeface = async function () {
         try { await face.load(); row.status = face.status; }
         catch (error) { row.status = 'error'; throw error; }
       })),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Font loading timed out')), 30000); })
+      deadline,
     ]);
     // Atomic adoption: no partially loaded candidate is visible to the SDK.
     faces.forEach(face => document.fonts.add(face));
-    await document.fonts.ready;
+    await Promise.race([document.fonts.ready, deadline]);
     for (const weight of [400, 500, 600, 700]) {
       for (const family of ['Mila UI Geist', 'Mila UI Noto Sans SC']) {
         if (!document.fonts.check(`${weight} 14px "${family}"`)) throw new Error(`Font weight unavailable: ${family} ${weight}`);

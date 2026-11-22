@@ -214,6 +214,7 @@ def build_and_publish(config, build_only, publish_main, source, commit, dirty):
     build_env = dict(env, GOOS='js', GOARCH='wasm')
     subprocess.run(['python3', str(source/'enhancements/mygo-v0.8.3/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w -X main.previewVersion='+version+' -X main.previewCommit='+commit, '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=source, env=build_env, check=True)
     wasm = (output/'app.wasm').read_bytes()
+    # Store gzip to keep the app within Pages' per-file size limit.
     compressed = gzip.compress(wasm, compresslevel=6, mtime=0)
     wasm_name = 'app.' + hashlib.sha256(wasm).hexdigest()[:12] + '.wasm.gz'
     (assets/wasm_name).write_bytes(compressed)
@@ -221,19 +222,32 @@ def build_and_publish(config, build_only, publish_main, source, commit, dirty):
     runtime = (goroot/'lib/wasm/wasm_exec.js').read_bytes()
     runtime_name = 'wasm_exec.' + hashlib.sha256(runtime).hexdigest()[:12] + '.js'
     (assets/runtime_name).write_bytes(runtime)
-    # Gzip keeps the asset below Pages' per-file limit. Decode the stored gzip
-    # stream explicitly, independent of HTTP transport compression.
-    html = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mila UI · VERSION</title><style>html,body{margin:0;height:100%;background:#1e1e1e;color:#ccc;font:14px system-ui}#loading{padding:24px}#error{padding:24px;white-space:pre-wrap}</style><body><div id="loading">Mila UI · 正在载入组件展厅…</div><script src="assets/RUNTIME"></script><script>
-(async()=>{try{
-const response=await fetch('assets/WASM');
-if(!response.ok)throw new Error('组件载入失败：'+response.status);
-const source=new Response(response.body.pipeThrough(new DecompressionStream('gzip')),{headers:{'Content-Type':'application/wasm'}});
-const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.importObject);await go.run(app.instance);
-}catch(error){const p=document.createElement('div');p.id='error';p.textContent='组件展厅暂时未能载入，请刷新重试。\\n'+error;document.body.replaceChildren(p)}})();
-</script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('WASM', wasm_name)
     typeface_name = copy_typeface_assets(public, source)
-    html = html.replace('<script>\n', '<script src="assets/' + typeface_name + '"></script><script>\n', 1)
-    html = html.replace('(async()=>{try{', '(async()=>{try{\nawait window.prepareMilaTypeface();', 1)
+    html = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mila UI · VERSION</title><style>html,body{margin:0;height:100%;background:#1e1e1e;color:#ccc;font:14px system-ui}#loading{padding:24px}#error{padding:24px;white-space:pre-wrap}</style><body><div id="loading">Mila UI · 正在载入组件展厅…</div><script src="assets/RUNTIME"></script><script src="assets/TYPEFACE"></script><script>
+(async () => {
+  async function instantiateGallery(imports) {
+    const response = await fetch('assets/WASM');
+    if (!response.ok) throw new Error('组件载入失败：' + response.status);
+    // Decode the stored gzip stream independently of HTTP transport compression.
+    const source = new Response(response.body.pipeThrough(new DecompressionStream('gzip')),
+                                {headers: {'Content-Type': 'application/wasm'}});
+    return WebAssembly.instantiateStreaming(source, imports);
+  }
+  try {
+    const go = new Go();
+    const [app] = await Promise.all([
+      instantiateGallery(go.importObject),
+      window.prepareMilaTypeface?.(),
+    ]);
+    await go.run(app.instance);
+  } catch (error) {
+    const message = document.createElement('div');
+    message.id = 'error';
+    message.textContent = '组件展厅暂时未能载入，请刷新重试。\\n' + error;
+    document.body.replaceChildren(message);
+  }
+})();
+</script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('TYPEFACE', typeface_name).replace('WASM', wasm_name)
     (public/'index.html').write_text(html)
     info = {'version': version, 'build_number': build_number, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty, 'interface_font': 'geist-noto-sc'}
     (public/'version.json').write_text(json.dumps(info, indent=2)+'\n')

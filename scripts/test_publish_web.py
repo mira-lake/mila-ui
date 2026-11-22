@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import subprocess
 import unittest
@@ -218,42 +219,52 @@ class TypefaceAssetsTest(unittest.TestCase):
 
 
 class LocalPreviewTest(unittest.TestCase):
-    def test_empty_home_builds_without_configuration_or_credentials(self):
+    def build_local_preview(self, root, custom_output=False):
         from build_job import BuildJob
+        goroot = root/'go'
+        (goroot/'lib/wasm').mkdir(parents=True)
+        (goroot/'lib/wasm/wasm_exec.js').write_text('runtime')
+        output_root = root/'chosen' if custom_output else root/'.cache/mila-ui/web-preview'
+        argv = ['publish-web.py', '--build-only']
+        if custom_output:
+            argv += ['--output', str(output_root)]
+
+        def output(args, **_):
+            if args[:2] == ['git', 'rev-parse']:
+                return 'source-sha\n'
+            if args[:2] == ['git', 'status']:
+                return ''
+            return str(goroot)+'\n'
+
+        def build(args, **_):
+            if '-o' in args:
+                Path(args[args.index('-o')+1]).write_bytes(b'wasm')
+
+        with BuildJob(root/'scratch', root/'cache-store') as job, patch.dict(os.environ, job.env), patch.object(publisher.Path, 'home', return_value=root), patch.object(publisher.sys, 'argv', argv), patch.object(publisher.subprocess, 'run', side_effect=build), patch.object(publisher.subprocess, 'check_output', side_effect=output), patch.object(publisher, 'api', side_effect=AssertionError('local build attempted publication')):
+            publisher.main()
+        return output_root/'build-1'
+
+    def test_empty_home_builds_without_configuration_or_credentials(self):
         for custom_output in (False, True):
             with self.subTest(custom_output=custom_output), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                goroot = root/'go'
-                (goroot/'lib/wasm').mkdir(parents=True)
-                (goroot/'lib/wasm/wasm_exec.js').write_text('runtime')
-                output_root = root/'chosen' if custom_output else root/'.cache/mila-ui/web-preview'
-                argv = ['publish-web.py', '--build-only']
-                if custom_output:
-                    argv += ['--output', str(output_root)]
-
-                def output(args, **_):
-                    if args[:2] == ['git', 'rev-parse']:
-                        return 'source-sha\n'
-                    if args[:2] == ['git', 'status']:
-                        return ''
-                    return str(goroot)+'\n'
-
-                def build(args, **_):
-                    if '-o' in args:
-                        Path(args[args.index('-o')+1]).write_bytes(b'wasm')
-
-                with BuildJob(root/'scratch', root/'cache-store') as job, patch.dict(os.environ, job.env), patch.object(publisher.Path, 'home', return_value=root), patch.object(publisher.sys, 'argv', argv), patch.object(publisher.subprocess, 'run', side_effect=build), patch.object(publisher.subprocess, 'check_output', side_effect=output), patch.object(publisher, 'api', side_effect=AssertionError('local build attempted publication')):
-                    publisher.main()
-                public = output_root/'build-1/public'
+                record = self.build_local_preview(Path(temp), custom_output)
+                public = record/'public'
                 self.assertTrue((public/'index.html').is_file())
-                html = (public/'index.html').read_text()
-                self.assertLess(html.index('await window.prepareMilaTypeface();'), html.index('new Go()'))
                 self.assertNotIn('font-trial', (public/'index.html').read_text())
                 self.assertTrue((public/'fonts.json').is_file())
                 self.assertEqual(json.loads((public/'version.json').read_text())['interface_font'], 'geist-noto-sc')
                 self.assertEqual(len(list((public/'assets').glob('*.wasm.gz'))), 1)
                 self.assertEqual(json.loads((public/'version.json').read_text())['commit'], 'source-sha')
-                self.assertFalse((output_root/'build-1/deployment.json').exists())
+                self.assertFalse((record/'deployment.json').exists())
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is optional for the Web startup behavior test')
+    def test_web_startup_waits_for_wasm_and_the_font_decision(self):
+        with tempfile.TemporaryDirectory() as temp:
+            public = self.build_local_preview(Path(temp))/'public'
+            result = subprocess.run(['node', '--unhandled-rejections=strict',
+                                     str(Path(__file__).with_name('test_web_startup.js')), str(public)],
+                                    capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_unconfigured_publication_fails_before_compilation(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(publisher.Path, 'home', return_value=Path(temp)), patch.object(publisher.sys, 'argv', ['publish-web.py']), patch.object(publisher.subprocess, 'run') as build, patch.object(publisher, 'api') as api, patch('sys.stderr', new_callable=io.StringIO) as errors:
