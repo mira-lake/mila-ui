@@ -26,8 +26,8 @@ const defaultMaxSegments = 8
 const (
 	segmentDuration = 180 * time.Millisecond
 	arcDuration     = 200 * time.Millisecond
-	breathPeriod    = 2200 * time.Millisecond
-	breathDepth     = .36
+	breathPeriod    = 1500 * time.Millisecond
+	breathDepth     = .72
 	activeLevel     = .42
 )
 

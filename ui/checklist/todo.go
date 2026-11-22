@@ -234,7 +234,7 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 	row.Gap(min(4, max(0, width)/float32(len(o.Items))*.18))
 	tok := theme.TokensFor(c.Theme())
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	const breathPeriod = 2200 * time.Millisecond
+	const breathPeriod = 1500 * time.Millisecond
 	return row.Children(func() {
 		for _, item := range o.Items {
 			c.Key(item.ID)
@@ -260,7 +260,7 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 						r.Y < clip.Y+clip.H && r.Y+r.H > clip.Y {
 						phase := float64(p.Now().UnixNano()%int64(breathPeriod)) / float64(breathPeriod)
 						wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
-						paint = base.Mix(track, .36*wave)
+						paint = base.Mix(track, .72*wave)
 						p.AnimationFrameRate(30)
 					}
 					p.Fill(r, paint, 1)
