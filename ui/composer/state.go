@@ -168,7 +168,6 @@ type State struct {
 	sendMenuOpen       bool
 	plusMenuOpen       bool
 	execState          ExecutionState
-	voiceHandle        ui.Handle
 	editorHandle       ui.Handle
 	editorLines        ui.TextLines
 	hasPendingSel      bool

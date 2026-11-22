@@ -4140,6 +4140,26 @@
   "recorderToolbarAdd": "Add tool (example)",
   "recorderToolbarModel": "Model ▾",
   "recorderToolbarSend": "Send button (example)",
+  "recorderAppearance": "Appearance",
+  "recorderAppearanceOutline": "Outline",
+  "recorderAppearanceQuiet": "Quiet",
+  "recorderAppearanceSoft": "Soft",
+  "recorderInPlaceCancel": "Cancel recording",
+  "recorderInPlaceContract": "Keeps a fixed square slot and switches in place across microphone, live confirm, and processing states without shifting neighboring controls. Elapsed time appears in the tooltip and accessible value; press Esc while focused to cancel.",
+  "recorderInPlaceDescription": "Fixed square slot beside Send: switches in place between microphone, live confirm, and processing without sliding or moving siblings.",
+  "recorderInPlaceListening": "Recording · {elapsed} (press Esc or Cancel to stop)",
+  "@recorderInPlaceListening": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "recorderInPlaceTitle": "In-Place Voice Recorder",
+  "recorderSize": "Size",
+  "recorderSizeDefault": "40 DIP",
+  "recorderSizeMedium": "36 DIP",
+  "recorderSizeSmall": "28 DIP",
   "reelClock24": "Use 24-hour clock",
   "reelCommitted": "Committed moment: {value}",
   "reelCommittedEmpty": "Committed moment: empty",

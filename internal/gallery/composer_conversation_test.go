@@ -2,6 +2,10 @@ package gallery
 
 import (
 	"bytes"
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestComposerConversationOrderAndPayload(t *testing.T) {
@@ -255,5 +260,258 @@ func TestComposerConversationEscapeCancelsRecordingBeforeLeaving(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if s.Browser.OriginalSizeOpen {
 		t.Fatal("Escape did not leave the composer after recording ended")
+	}
+}
+
+func TestComposerConversationInPlaceVoiceLifecycleAndMatrix(t *testing.T) {
+	t.Run("desktop_full_lifecycle_expand_existing_draft_and_ime", func(t *testing.T) {
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Composer-08")
+		tt := ui.NewTester(s.View, 1280, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		clickOriginalSize(t, tt, "Original-size preview")
+
+		d := &s.Composers.ConversationForm
+		state := &d.toolbar.Composer
+
+		micIdle := originalSizeBounds(t, tt, "Start recording")
+		stopIdle := originalSizeBounds(t, tt, "Stop")
+		if micIdle.W != 28 || micIdle.H != 28 {
+			t.Fatalf("voice button bounds = %+v, want 28x28", micIdle)
+		}
+		if micIdle.X+micIdle.W > stopIdle.X {
+			t.Fatalf("voice button overlaps Send/Stop: voice=%+v stop=%+v", micIdle, stopIdle)
+		}
+
+		// Start -> Recording: exact same footprint and sibling positions.
+		clickOriginalSize(t, tt, "Start recording")
+		tt.Advance(1100 * time.Millisecond)
+		micRec := originalSizeBounds(t, tt, "Finish recording")
+		stopRec := originalSizeBounds(t, tt, "Stop")
+		if micRec != micIdle || stopRec != stopIdle {
+			t.Fatalf("recording shifted toolbar: mic %+v->%+v stop %+v->%+v", micIdle, micRec, stopIdle, stopRec)
+		}
+		if acc, ok := tt.AccessByRole(ui.RoleButton, "Finish recording"); !ok || acc.Value != "0:01" {
+			t.Fatalf("recording elapsed value = %+v (ok=%v)", acc, ok)
+		}
+
+		// Confirm -> Processing -> Escape cancels processing without closing Original-size.
+		clickOriginalSize(t, tt, "Finish recording")
+		tt.Advance(150 * time.Millisecond)
+		micBusy := originalSizeBounds(t, tt, "Processing")
+		if micBusy != micIdle {
+			t.Fatalf("processing shifted voice bounds: idle=%+v busy=%+v", micIdle, micBusy)
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if d.voice.VoicePhase != recorder.Idle || state.Text != "" || !s.Browser.OriginalSizeOpen {
+			t.Fatalf("Escape during Processing did not cancel cleanly: phase=%v text=%q open=%v", d.voice.VoicePhase, state.Text, s.Browser.OriginalSizeOpen)
+		}
+
+		// Complete voice capture -> backfill empty draft -> send message.
+		clickOriginalSize(t, tt, "Start recording")
+		clickOriginalSize(t, tt, "Finish recording")
+		tt.Advance(500 * time.Millisecond)
+		tt.Frame()
+		if d.voice.VoicePhase != recorder.Idle || strings.TrimSpace(state.Text) == "" {
+			t.Fatalf("transcript did not backfill empty draft: phase=%v text=%q", d.voice.VoicePhase, state.Text)
+		}
+		transcript := state.Text
+		clickOriginalSize(t, tt, "Message composer")
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if state.Text != "" || state.OrchestrationTurnCount() != 1 {
+			t.Fatalf("sending backfilled transcript failed: text=%q turns=%d", state.Text, state.OrchestrationTurnCount())
+		}
+		if got := state.OrchestrationBlocks()[0].Messages[0].Text; got != transcript {
+			t.Fatalf("sent message = %q, want %q", got, transcript)
+		}
+
+		// Expand editor, add existing draft + structured reference, verify IME preedit shields Escape,
+		// then confirm transcription appends while preserving existing draft & reference.
+		clickOriginalSize(t, tt, "Expand composer")
+		if !state.Expanded {
+			t.Fatal("composer did not expand")
+		}
+		clickOriginalSize(t, tt, "Message composer")
+		tt.Type("@docs")
+		tt.Key(0, ui.KeyEnter)
+		tt.Type("Keep existing ")
+		existing := state.Text
+		if len(state.References()) != 1 {
+			t.Fatalf("expected 1 structured reference before voice: %+v", state.References())
+		}
+
+		micExpanded := originalSizeBounds(t, tt, "Start recording")
+		clickOriginalSize(t, tt, "Start recording")
+		if got := originalSizeBounds(t, tt, "Finish recording"); got != micExpanded {
+			t.Fatalf("expanded voice bounds shifted: %+v -> %+v", micExpanded, got)
+		}
+		clickOriginalSize(t, tt, "Message composer")
+		tt.Compose("ni", 2)
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if d.voice.VoicePhase != recorder.Recording {
+			t.Fatalf("Escape during IME preedit canceled recording: phase=%v", d.voice.VoicePhase)
+		}
+		tt.Compose("", 0)
+		clickOriginalSize(t, tt, "Finish recording")
+		tt.Advance(500 * time.Millisecond)
+		tt.Frame()
+		if d.voice.VoicePhase != recorder.Idle || !strings.HasPrefix(state.Text, existing) || !strings.Contains(state.Text, transcript) {
+			t.Fatalf("voice did not append onto existing draft: got=%q existing=%q", state.Text, existing)
+		}
+		if len(state.References()) != 1 {
+			t.Fatalf("voice backfill lost structured reference: %+v", state.References())
+		}
+		clickOriginalSize(t, tt, "Collapse composer")
+		if state.Expanded {
+			t.Fatal("composer did not collapse")
+		}
+	})
+
+	t.Run("narrow_viewport_fits_and_escape_priority", func(t *testing.T) {
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Composer-08")
+		tt := ui.NewTester(s.View, 390, 844)
+		tt.SetLocale("en")
+		tt.Frame()
+		clickOriginalSize(t, tt, "Original-size preview")
+
+		micIdle := originalSizeBounds(t, tt, "Start recording")
+		stopIdle := originalSizeBounds(t, tt, "Stop")
+		if micIdle.X+micIdle.W > stopIdle.X || stopIdle.X+stopIdle.W > 390 {
+			t.Fatalf("narrow toolbar overflow: mic=%+v stop=%+v", micIdle, stopIdle)
+		}
+		clickOriginalSize(t, tt, "Start recording")
+		if got := originalSizeBounds(t, tt, "Finish recording"); got != micIdle {
+			t.Fatalf("narrow recording bounds shifted: %+v -> %+v", micIdle, got)
+		}
+		// Escape on focused voice button cancels recording first without leaving Original-size.
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if s.Composers.ConversationForm.voice.VoicePhase != recorder.Idle || !s.Browser.OriginalSizeOpen {
+			t.Fatal("narrow Escape did not prioritize cancelling recording")
+		}
+		// Complete full round-trip on narrow width.
+		clickOriginalSize(t, tt, "Start recording")
+		clickOriginalSize(t, tt, "Finish recording")
+		if got := originalSizeBounds(t, tt, "Processing"); got != micIdle {
+			t.Fatalf("narrow processing bounds shifted: %+v -> %+v", micIdle, got)
+		}
+		tt.Advance(500 * time.Millisecond)
+		tt.Frame()
+		if strings.TrimSpace(s.Composers.ConversationForm.toolbar.Composer.Text) == "" {
+			t.Fatal("narrow transcript did not backfill")
+		}
+	})
+
+	t.Run("composer_01_reuse_entrypoint", func(t *testing.T) {
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Composer-01")
+		tt := ui.NewTester(s.View, 1280, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		micIdle, ok := tt.Find("Start recording")
+		if !ok || micIdle.W != 28 || micIdle.H != 28 {
+			t.Fatalf("Composer-01 voice button = %+v ok=%v", micIdle, ok)
+		}
+		mustClick(t, tt, "Start recording")
+		micRec, ok := tt.Find("Finish recording")
+		if !ok || micRec != micIdle {
+			t.Fatalf("Composer-01 recording shifted: idle=%+v rec=%+v ok=%v", micIdle, micRec, ok)
+		}
+		mustClick(t, tt, "Finish recording")
+		tt.Advance(500 * time.Millisecond)
+		tt.Frame()
+		if strings.TrimSpace(s.Composers.Form.Composer.Text) == "" {
+			t.Fatal("Composer-01 transcript did not backfill")
+		}
+		if s.Composers.ConversationForm.voice.VoicePhase != recorder.Idle {
+			t.Fatal("Composer-01 voice affected Composer-08")
+		}
+	})
+}
+
+func TestComposerConversationVoiceThemeScreenshots(t *testing.T) {
+	dir := os.Getenv("MILA_COMPOSER_VOICE_SHOTS")
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	presets := []struct {
+		name string
+		opts theme.AppearanceOptions
+	}{
+		{"light", theme.AppearanceOptions{Mode: theme.AppearanceLight}},
+		{"dark", theme.AppearanceOptions{Mode: theme.AppearanceDark}},
+		{"oled", theme.AppearanceOptions{Mode: theme.AppearanceBlack}},
+	}
+	for _, preset := range presets {
+		for _, width := range []int{760, 390} {
+			app := theme.NewAppearance(preset.opts)
+			s := New()
+			d := &s.Composers.ConversationForm
+			d.seed("en")
+			d.tray.WorkingExecKey = "completed"
+			d.toolbar.Composer.ReplaceDraft("Review in-place voice")
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				tok := theme.TokensForAppearance(app)
+				opts := s.composerConversationOptions(c, d, false)
+				opts.Appearance = app
+				opts.ReduceMotion = true
+				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Justify(ui.End).Children(func() {
+					c.Key("composer-08")
+					composer.Composer(c, &d.toolbar.Composer, opts)
+				})
+			}, width, 340)
+			tt.SetLocale("en")
+			save := func(suffix string) {
+				t.Helper()
+				tt.Frame()
+				var buf bytes.Buffer
+				if err := png.Encode(&buf, tt.Image()); err != nil {
+					t.Fatal(err)
+				}
+				name := fmt.Sprintf("composer08-%s-%d-%s.png", preset.name, width, suffix)
+				if err := os.WriteFile(filepath.Join(dir, name), buf.Bytes(), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			d.voice.VoicePhase = recorder.Idle
+			save("idle")
+
+			d.voice.VoicePhase = recorder.Recording
+			d.voice.VoiceElapsed = 4 * time.Second
+			save("recording")
+
+			d.voice.VoicePhase = recorder.Processing
+			save("processing")
+
+			// Keyboard focus ring on voice button during Recording beside active SendButton
+			d.voice.VoicePhase = recorder.Recording
+			tt.Frame()
+			for i := 0; i < 20; i++ {
+				if tt.Focused("Finish recording") {
+					break
+				}
+				tt.Key(0, ui.KeyTab)
+			}
+			save("focus-recording")
+			s.Close()
+		}
 	}
 }

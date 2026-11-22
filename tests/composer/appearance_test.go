@@ -271,11 +271,20 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 			if !ok {
 				t.Fatal("missing recording confirmation")
 			}
-			face := tok.Status.Danger.Fill
-			if tc.options.Mode == theme.AppearanceBlack {
-				face = tok.Status.Danger.Surface
+			// In-place Recorder uses tinted Danger.Surface over Surface.Raised across all themes
+			// (pure black at rest on OLED); allow +-1 LSB for alpha-premultiplication rounding.
+			face := theme.Composite(tok.Status.Danger.Surface, tok.Surface.Raised)
+			vx, vy := int(voice.Bounds.X+voice.Bounds.W/2), int(voice.Bounds.Y+5)
+			gotFace := tt.Image().RGBAAt(vx, vy)
+			diff := func(a, b uint8) int {
+				if a > b {
+					return int(a - b)
+				}
+				return int(b - a)
 			}
-			assertPixel("recording face", int(voice.Bounds.X+voice.Bounds.W/2), int(voice.Bounds.Y+5), face)
+			if diff(gotFace.R, face.R) > 1 || diff(gotFace.G, face.G) > 1 || diff(gotFace.B, face.B) > 1 || gotFace.A != 255 {
+				t.Errorf("recording face at (%d, %d) = %v, want %v (+/-1)", vx, vy, gotFace, face)
+			}
 		})
 	}
 }

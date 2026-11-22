@@ -7858,6 +7858,26 @@
   "recorderToolbarAdd": "添加工具（示意）",
   "recorderToolbarModel": "模型 ▾",
   "recorderToolbarSend": "发送按钮（示意）",
+  "recorderAppearance": "外观",
+  "recorderAppearanceOutline": "描边",
+  "recorderAppearanceQuiet": "静默",
+  "recorderAppearanceSoft": "柔和",
+  "recorderInPlaceCancel": "取消录音",
+  "recorderInPlaceContract": "保持固定方形占位，在麦克风、录音确认与处理中三态间原位切换，不挤压邻近控件。时长展示在提示与无障碍读数中，聚焦时按 Esc 可取消。",
+  "recorderInPlaceDescription": "固定占位紧邻发送键，在麦克风、录音确认与处理中之间原位切换，不展开也不移动邻近控件。",
+  "recorderInPlaceListening": "录音中 · {elapsed}（按 Esc 或点取消放弃）",
+  "@recorderInPlaceListening": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "recorderInPlaceTitle": "原位录音",
+  "recorderSize": "尺寸",
+  "recorderSizeDefault": "40 DIP",
+  "recorderSizeMedium": "36 DIP",
+  "recorderSizeSmall": "28 DIP",
   "reelClock24": "使用 24 小时制",
   "reelCommitted": "已提交时刻：{value}",
   "reelCommittedEmpty": "已提交时刻：未选择",

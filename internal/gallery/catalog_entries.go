@@ -34,6 +34,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("FileDropzone-02", "Folding Compact File Dropzone", dropzoneCatalogEntry(1)),
 	catalogIdentity("Recorder-01", "Expanding Voice Recorder", recorderCatalogEntry(0)),
 	catalogIdentity("Recorder-02", "Sliding Voice Recorder", recorderCatalogEntry(1)),
+	catalogIdentity("Recorder-03", "In-Place Voice Recorder", recorderCatalogEntry(2)),
 	catalogIdentity("Drawer-01", "Right Drawer", drawerCatalogEntry(0)),
 	catalogIdentity("Drawer-02", "Left Drawer", drawerCatalogEntry(1)),
 	catalogIdentity("Dialog-01", "Basic Dialog", dialogCatalogEntry(0)),
