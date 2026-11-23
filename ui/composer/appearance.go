@@ -6,12 +6,16 @@ import (
 )
 
 const (
-	composerCardRadius      float32 = 16
-	composerCardGap         float32 = 8
-	composerNarrowThreshold float32 = 420
-	composerDefaultMinLines         = 2
-	composerDefaultMaxLines         = 8
-	composerDefaultExpanded float32 = 280
+	composerCardRadius             float32 = 16
+	composerCardGap                float32 = 8
+	composerNarrowThreshold        float32 = 420
+	composerDefaultMinLines                = 2
+	composerDefaultMaxLines                = 8
+	composerDefaultExpanded        float32 = 280
+	composerExpandBadgeSize        float32 = 22
+	composerExpandBadgeIconSize    float32 = 12
+	composerExpandBadgeRadius      float32 = 6
+	composerExpandBadgeRestOpacity float32 = 0.62
 )
 
 type composerPalette struct {
@@ -75,6 +79,35 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool) composerPalette {
 		dropVeilBorder:   tok.Selection.Mark,
 		dropAccent:       tok.Selection.Text,
 		dropPillBg:       tok.Selection.Surface,
+	}
+}
+
+func expandBadgeColors(tok theme.Tokens, palette composerPalette, hovered, pressed, focused bool) (bg, border, ink ui.Color) {
+	if tok.Mode == theme.AppearanceBlack {
+		switch {
+		case pressed:
+			return tok.Surface.Canvas.Alpha(0.92), tok.Text.Primary, tok.Text.Primary
+		case hovered:
+			return tok.Surface.Canvas.Alpha(0.82), tok.Border.Strong, tok.Text.Primary
+		case focused:
+			return tok.Surface.Canvas.Alpha(0.84), tok.Border.Control, tok.Text.Primary
+		default:
+			return tok.Surface.Canvas.Alpha(0.55), tok.Border.Control.Alpha(0.60), tok.Text.Muted
+		}
+	}
+	switch {
+	case pressed:
+		return tok.Surface.Pressed.Alpha(0.92), tok.Border.Strong.Alpha(0.85), tok.Text.Primary
+	case hovered:
+		return tok.Surface.Hover.Alpha(0.84), tok.Border.Control.Alpha(0.75), tok.Text.Primary
+	case focused:
+		return palette.surface.Alpha(0.86), tok.Border.Control, tok.Text.Primary
+	default:
+		edge := tok.Border.Subtle.Alpha(0.55)
+		if tok.HighContrast {
+			edge = tok.Border.Control.Alpha(0.75)
+		}
+		return palette.surface.Alpha(0.55), edge, tok.Text.Muted
 	}
 }
 

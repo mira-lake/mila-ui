@@ -260,7 +260,7 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 				t.Fatal("missing editor bounds")
 			}
 			x, y := int(editorBounds.X+editorBounds.W-12), int(editorBounds.Y+editorBounds.H/2)
-			assertPixel("editor inset", x, y, tok.Surface.Inset)
+			assertPixel("editor unified surface", x, y, tok.Surface.Raised)
 
 			click(t, tt, "Message composer")
 			tt.Frame()
