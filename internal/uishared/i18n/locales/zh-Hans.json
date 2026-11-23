@@ -1684,5 +1684,22 @@
   "mediaResetScroll": "回到左上",
   "mediaScale": "{scale} · 100% = 源图片像素按 DIP 显示",
   "mediaDownloadOriginal": "下载原对象",
-  "preferenceEarlierReceipt": "原版本回执已核对；当前稿未保存"
+  "preferenceEarlierReceipt": "原版本回执已核对；当前稿未保存",
+  "composerAnchorImage": "[截图{index}]",
+  "composerAnchorImageBadge": "截图{index}",
+  "composerAnchorFile": "[文件{index}]",
+  "composerAnchorFileBadge": "文件{index}",
+  "composerAnchorPaste": "[粘贴{index}]",
+  "composerAnchorPasteBadge": "粘贴{index}",
+  "composerShortcutSend": "发送消息",
+  "composerShortcutSendOrQueue": "发送 / 运行中排队等待",
+  "composerShortcutSendOrSteer": "发送 / 运行中立即发送",
+  "composerShortcutNewline": "换行",
+  "composerShortcutOverrideSteer": "运行中立即发送（插队）",
+  "composerShortcutOverrideQueue": "运行中排队等待（入队）",
+  "composerShortcutPlanMode": "切换规划模式",
+  "composerShortcutCollapse": "收起展开输入框",
+  "composerShortcutStopDouble": "空草稿下双击停止当前生成",
+  "composerShortcutStopSingle": "空草稿下停止当前生成",
+  "composerEscapeStopArmedHint": "再按一次 Esc 停止当前生成"
 }

@@ -6,12 +6,16 @@ import (
 )
 
 const (
-	composerCardRadius      float32 = theme.RadiusPanel
-	composerCardGap         float32 = 8
-	composerNarrowThreshold float32 = 420
-	composerDefaultMinLines         = 2
-	composerDefaultMaxLines         = 8
-	composerDefaultExpanded float32 = 280
+	composerCardRadius             float32 = theme.RadiusPanel
+	composerCardGap                float32 = 8
+	composerNarrowThreshold        float32 = 420
+	composerDefaultMinLines                = 2
+	composerDefaultMaxLines                = 8
+	composerDefaultExpanded        float32 = 280
+	composerExpandBadgeSize        float32 = 22
+	composerExpandBadgeIconSize    float32 = 12
+	composerExpandBadgeRadius      float32 = theme.RadiusControl
+	composerExpandBadgeRestOpacity float32 = 0.62
 )
 
 type composerPalette struct {
@@ -75,6 +79,35 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool) composerPalette {
 		dropVeilBorder:   tok.Selection.Mark,
 		dropAccent:       tok.Selection.Text,
 		dropPillBg:       tok.Selection.Surface,
+	}
+}
+
+func expandBadgeColors(tok theme.Tokens, palette composerPalette, hovered, pressed, focused bool) (bg, border, ink ui.Color) {
+	if tok.Mode == theme.AppearanceBlack {
+		switch {
+		case pressed:
+			return tok.Surface.Canvas, tok.Text.Primary, tok.Text.Primary
+		case hovered:
+			return tok.Surface.Canvas, tok.Border.Strong, tok.Text.Primary
+		case focused:
+			return tok.Surface.Canvas, tok.Border.Control, tok.Text.Primary
+		default:
+			return tok.Surface.Canvas, tok.Border.Subtle, tok.Text.Muted
+		}
+	}
+	switch {
+	case pressed:
+		return tok.Surface.Pressed, tok.Border.Strong, tok.Text.Primary
+	case hovered:
+		return tok.Surface.Hover, tok.Border.Control, tok.Text.Primary
+	case focused:
+		return palette.surface, tok.Border.Control, tok.Text.Primary
+	default:
+		edge := tok.Border.Subtle
+		if tok.HighContrast {
+			edge = tok.Border.Control
+		}
+		return palette.surface, edge, tok.Text.Muted
 	}
 }
 

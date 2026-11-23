@@ -60,8 +60,13 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 		maskDockEdges(c, scroll, state.dockScroll)
 		scroll.Children(func() {
 			ui.Row(c).Height(compactDockChipHeight+2).AlignItems(ui.Center).Gap(4).Padding(0, 2, 0, 0).Children(func() {
+				armedAttachmentID := ""
+				if armedRefIdx >= 0 && armedRefIdx < len(state.refs) &&
+					state.refs[armedRefIdx].Trigger == composercore.TriggerAttachment {
+					armedAttachmentID = state.refs[armedRefIdx].ID
+				}
 				for i, item := range images {
-					renderDockFile(c, state, files, viewer, item, true, chipOrder, i, o, palette)
+					renderDockFile(c, state, files, viewer, item, true, chipOrder, i, armedAttachmentID == item.ID, o, palette)
 				}
 				for _, att := range state.draftAttachments {
 					if att.Kind == "image" {
@@ -69,7 +74,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 					}
 				}
 				for i, item := range documents {
-					renderDockFile(c, state, files, viewer, item, false, chipOrder, len(images)+i, o, palette)
+					renderDockFile(c, state, files, viewer, item, false, chipOrder, len(images)+i, armedAttachmentID == item.ID, o, palette)
 				}
 				for _, att := range state.draftAttachments {
 					if att.Kind != "image" && att.Kind != "ref" {
@@ -80,9 +85,12 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 					renderPreparingAttachmentChip(c, palette)
 				}
 				for i, sn := range state.pastedSnippets {
-					renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, o, palette, reduced)
+					renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, palette, reduced)
 				}
 				for i, ref := range state.refs {
+					if ref.Trigger == composercore.TriggerAttachment {
+						continue
+					}
 					renderDockReference(c, state, ref, i, armedRefIdx == i, o, palette)
 				}
 				for _, att := range state.draftAttachments {

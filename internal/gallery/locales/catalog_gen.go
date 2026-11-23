@@ -47277,3 +47277,371 @@ func CallQuestionStoryProse5Custom(answer string) string {
 func (msgs Messages) CallQuestionStoryProse5Custom(answer string) string {
 	return Catalog.Format(msgs.locale, "callQuestionStoryProse5Custom", map[string]any{"answer": answer})
 }
+
+// ComposerAttachmentsAnchorToggle returns a localized message.
+func ComposerAttachmentsAnchorToggle() string {
+	return In(i18n.Locale()).ComposerAttachmentsAnchorToggle()
+}
+
+// ComposerAttachmentsAnchorToggle returns a localized message.
+func (msgs Messages) ComposerAttachmentsAnchorToggle() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsAnchorToggle", nil)
+}
+
+// ComposerConversationSettingsButton returns a localized message.
+func ComposerConversationSettingsButton() string {
+	return In(i18n.Locale()).ComposerConversationSettingsButton()
+}
+
+// ComposerConversationSettingsButton returns a localized message.
+func (msgs Messages) ComposerConversationSettingsButton() string {
+	return Catalog.Format(msgs.locale, "composerConversationSettingsButton", nil)
+}
+
+// ComposerConversationSettingsTitle returns a localized message.
+func ComposerConversationSettingsTitle() string {
+	return In(i18n.Locale()).ComposerConversationSettingsTitle()
+}
+
+// ComposerConversationSettingsTitle returns a localized message.
+func (msgs Messages) ComposerConversationSettingsTitle() string {
+	return Catalog.Format(msgs.locale, "composerConversationSettingsTitle", nil)
+}
+
+// ComposerSettingsSectionInputTitle returns a localized message.
+func ComposerSettingsSectionInputTitle() string {
+	return In(i18n.Locale()).ComposerSettingsSectionInputTitle()
+}
+
+// ComposerSettingsSectionInputTitle returns a localized message.
+func (msgs Messages) ComposerSettingsSectionInputTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionInputTitle", nil)
+}
+
+// ComposerSettingsSectionInputDesc returns a localized message.
+func ComposerSettingsSectionInputDesc() string {
+	return In(i18n.Locale()).ComposerSettingsSectionInputDesc()
+}
+
+// ComposerSettingsSectionInputDesc returns a localized message.
+func (msgs Messages) ComposerSettingsSectionInputDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionInputDesc", nil)
+}
+
+// ComposerSettingsShortcutsButton returns a localized message.
+func ComposerSettingsShortcutsButton() string {
+	return In(i18n.Locale()).ComposerSettingsShortcutsButton()
+}
+
+// ComposerSettingsShortcutsButton returns a localized message.
+func (msgs Messages) ComposerSettingsShortcutsButton() string {
+	return Catalog.Format(msgs.locale, "composerSettingsShortcutsButton", nil)
+}
+
+// ComposerSettingsShortcutsHeading returns a localized message.
+func ComposerSettingsShortcutsHeading() string {
+	return In(i18n.Locale()).ComposerSettingsShortcutsHeading()
+}
+
+// ComposerSettingsShortcutsHeading returns a localized message.
+func (msgs Messages) ComposerSettingsShortcutsHeading() string {
+	return Catalog.Format(msgs.locale, "composerSettingsShortcutsHeading", nil)
+}
+
+// ComposerSettingsFollowUpTitle returns a localized message.
+func ComposerSettingsFollowUpTitle() string { return In(i18n.Locale()).ComposerSettingsFollowUpTitle() }
+
+// ComposerSettingsFollowUpTitle returns a localized message.
+func (msgs Messages) ComposerSettingsFollowUpTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpTitle", nil)
+}
+
+// ComposerSettingsFollowUpDescQueue returns a localized message.
+func ComposerSettingsFollowUpDescQueue(override string) string {
+	return In(i18n.Locale()).ComposerSettingsFollowUpDescQueue(override)
+}
+
+// ComposerSettingsFollowUpDescQueue returns a localized message.
+func (msgs Messages) ComposerSettingsFollowUpDescQueue(override string) string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpDescQueue", map[string]any{"override": override})
+}
+
+// ComposerSettingsFollowUpDescSteer returns a localized message.
+func ComposerSettingsFollowUpDescSteer(override string) string {
+	return In(i18n.Locale()).ComposerSettingsFollowUpDescSteer(override)
+}
+
+// ComposerSettingsFollowUpDescSteer returns a localized message.
+func (msgs Messages) ComposerSettingsFollowUpDescSteer(override string) string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpDescSteer", map[string]any{"override": override})
+}
+
+// ComposerSettingsFollowUpQueue returns a localized message.
+func ComposerSettingsFollowUpQueue() string { return In(i18n.Locale()).ComposerSettingsFollowUpQueue() }
+
+// ComposerSettingsFollowUpQueue returns a localized message.
+func (msgs Messages) ComposerSettingsFollowUpQueue() string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpQueue", nil)
+}
+
+// ComposerSettingsFollowUpSteer returns a localized message.
+func ComposerSettingsFollowUpSteer() string { return In(i18n.Locale()).ComposerSettingsFollowUpSteer() }
+
+// ComposerSettingsFollowUpSteer returns a localized message.
+func (msgs Messages) ComposerSettingsFollowUpSteer() string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpSteer", nil)
+}
+
+// ComposerSettingsSendTitle returns a localized message.
+func ComposerSettingsSendTitle() string { return In(i18n.Locale()).ComposerSettingsSendTitle() }
+
+// ComposerSettingsSendTitle returns a localized message.
+func (msgs Messages) ComposerSettingsSendTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSendTitle", nil)
+}
+
+// ComposerSettingsSendDesc returns a localized message.
+func ComposerSettingsSendDesc() string { return In(i18n.Locale()).ComposerSettingsSendDesc() }
+
+// ComposerSettingsSendDesc returns a localized message.
+func (msgs Messages) ComposerSettingsSendDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSendDesc", nil)
+}
+
+// ComposerSettingsCollapseTitle returns a localized message.
+func ComposerSettingsCollapseTitle() string { return In(i18n.Locale()).ComposerSettingsCollapseTitle() }
+
+// ComposerSettingsCollapseTitle returns a localized message.
+func (msgs Messages) ComposerSettingsCollapseTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsCollapseTitle", nil)
+}
+
+// ComposerSettingsCollapseDesc returns a localized message.
+func ComposerSettingsCollapseDesc() string { return In(i18n.Locale()).ComposerSettingsCollapseDesc() }
+
+// ComposerSettingsCollapseDesc returns a localized message.
+func (msgs Messages) ComposerSettingsCollapseDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsCollapseDesc", nil)
+}
+
+// ComposerSettingsLongPasteTitle returns a localized message.
+func ComposerSettingsLongPasteTitle() string {
+	return In(i18n.Locale()).ComposerSettingsLongPasteTitle()
+}
+
+// ComposerSettingsLongPasteTitle returns a localized message.
+func (msgs Messages) ComposerSettingsLongPasteTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsLongPasteTitle", nil)
+}
+
+// ComposerSettingsLongPasteDesc returns a localized message.
+func ComposerSettingsLongPasteDesc() string { return In(i18n.Locale()).ComposerSettingsLongPasteDesc() }
+
+// ComposerSettingsLongPasteDesc returns a localized message.
+func (msgs Messages) ComposerSettingsLongPasteDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsLongPasteDesc", nil)
+}
+
+// ComposerSettingsLongPasteCollapse returns a localized message.
+func ComposerSettingsLongPasteCollapse() string {
+	return In(i18n.Locale()).ComposerSettingsLongPasteCollapse()
+}
+
+// ComposerSettingsLongPasteCollapse returns a localized message.
+func (msgs Messages) ComposerSettingsLongPasteCollapse() string {
+	return Catalog.Format(msgs.locale, "composerSettingsLongPasteCollapse", nil)
+}
+
+// ComposerSettingsLongPasteDirect returns a localized message.
+func ComposerSettingsLongPasteDirect() string {
+	return In(i18n.Locale()).ComposerSettingsLongPasteDirect()
+}
+
+// ComposerSettingsLongPasteDirect returns a localized message.
+func (msgs Messages) ComposerSettingsLongPasteDirect() string {
+	return Catalog.Format(msgs.locale, "composerSettingsLongPasteDirect", nil)
+}
+
+// ComposerSettingsAnchorsTitle returns a localized message.
+func ComposerSettingsAnchorsTitle() string { return In(i18n.Locale()).ComposerSettingsAnchorsTitle() }
+
+// ComposerSettingsAnchorsTitle returns a localized message.
+func (msgs Messages) ComposerSettingsAnchorsTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsAnchorsTitle", nil)
+}
+
+// ComposerSettingsAnchorsDesc returns a localized message.
+func ComposerSettingsAnchorsDesc() string { return In(i18n.Locale()).ComposerSettingsAnchorsDesc() }
+
+// ComposerSettingsAnchorsDesc returns a localized message.
+func (msgs Messages) ComposerSettingsAnchorsDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsAnchorsDesc", nil)
+}
+
+// ComposerSettingsEscapeStopTitle returns a localized message.
+func ComposerSettingsEscapeStopTitle() string {
+	return In(i18n.Locale()).ComposerSettingsEscapeStopTitle()
+}
+
+// ComposerSettingsEscapeStopTitle returns a localized message.
+func (msgs Messages) ComposerSettingsEscapeStopTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopTitle", nil)
+}
+
+// ComposerSettingsEscapeStopDesc returns a localized message.
+func ComposerSettingsEscapeStopDesc() string {
+	return In(i18n.Locale()).ComposerSettingsEscapeStopDesc()
+}
+
+// ComposerSettingsEscapeStopDesc returns a localized message.
+func (msgs Messages) ComposerSettingsEscapeStopDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopDesc", nil)
+}
+
+// ComposerSettingsEscapeStopDouble returns a localized message.
+func ComposerSettingsEscapeStopDouble() string {
+	return In(i18n.Locale()).ComposerSettingsEscapeStopDouble()
+}
+
+// ComposerSettingsEscapeStopDouble returns a localized message.
+func (msgs Messages) ComposerSettingsEscapeStopDouble() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopDouble", nil)
+}
+
+// ComposerSettingsEscapeStopSingle returns a localized message.
+func ComposerSettingsEscapeStopSingle() string {
+	return In(i18n.Locale()).ComposerSettingsEscapeStopSingle()
+}
+
+// ComposerSettingsEscapeStopSingle returns a localized message.
+func (msgs Messages) ComposerSettingsEscapeStopSingle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopSingle", nil)
+}
+
+// ComposerSettingsEscapeStopOff returns a localized message.
+func ComposerSettingsEscapeStopOff() string { return In(i18n.Locale()).ComposerSettingsEscapeStopOff() }
+
+// ComposerSettingsEscapeStopOff returns a localized message.
+func (msgs Messages) ComposerSettingsEscapeStopOff() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopOff", nil)
+}
+
+// ComposerSettingsSectionCompletionTitle returns a localized message.
+func ComposerSettingsSectionCompletionTitle() string {
+	return In(i18n.Locale()).ComposerSettingsSectionCompletionTitle()
+}
+
+// ComposerSettingsSectionCompletionTitle returns a localized message.
+func (msgs Messages) ComposerSettingsSectionCompletionTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionCompletionTitle", nil)
+}
+
+// ComposerSettingsSectionCompletionDesc returns a localized message.
+func ComposerSettingsSectionCompletionDesc() string {
+	return In(i18n.Locale()).ComposerSettingsSectionCompletionDesc()
+}
+
+// ComposerSettingsSectionCompletionDesc returns a localized message.
+func (msgs Messages) ComposerSettingsSectionCompletionDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionCompletionDesc", nil)
+}
+
+// ComposerSettingsSectionWorkingTitle returns a localized message.
+func ComposerSettingsSectionWorkingTitle() string {
+	return In(i18n.Locale()).ComposerSettingsSectionWorkingTitle()
+}
+
+// ComposerSettingsSectionWorkingTitle returns a localized message.
+func (msgs Messages) ComposerSettingsSectionWorkingTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionWorkingTitle", nil)
+}
+
+// ComposerSettingsSectionWorkingDesc returns a localized message.
+func ComposerSettingsSectionWorkingDesc() string {
+	return In(i18n.Locale()).ComposerSettingsSectionWorkingDesc()
+}
+
+// ComposerSettingsSectionWorkingDesc returns a localized message.
+func (msgs Messages) ComposerSettingsSectionWorkingDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionWorkingDesc", nil)
+}
+
+// ComposerSettingsPreviewIdle returns a localized message.
+func ComposerSettingsPreviewIdle() string { return In(i18n.Locale()).ComposerSettingsPreviewIdle() }
+
+// ComposerSettingsPreviewIdle returns a localized message.
+func (msgs Messages) ComposerSettingsPreviewIdle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsPreviewIdle", nil)
+}
+
+// ComposerSettingsPreviewStreaming returns a localized message.
+func ComposerSettingsPreviewStreaming() string {
+	return In(i18n.Locale()).ComposerSettingsPreviewStreaming()
+}
+
+// ComposerSettingsPreviewStreaming returns a localized message.
+func (msgs Messages) ComposerSettingsPreviewStreaming() string {
+	return Catalog.Format(msgs.locale, "composerSettingsPreviewStreaming", nil)
+}
+
+// ComposerSettingsResetAll returns a localized message.
+func ComposerSettingsResetAll() string { return In(i18n.Locale()).ComposerSettingsResetAll() }
+
+// ComposerSettingsResetAll returns a localized message.
+func (msgs Messages) ComposerSettingsResetAll() string {
+	return Catalog.Format(msgs.locale, "composerSettingsResetAll", nil)
+}
+
+// ComposerSettingsSummaryQueue returns a localized message.
+func ComposerSettingsSummaryQueue() string { return In(i18n.Locale()).ComposerSettingsSummaryQueue() }
+
+// ComposerSettingsSummaryQueue returns a localized message.
+func (msgs Messages) ComposerSettingsSummaryQueue() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSummaryQueue", nil)
+}
+
+// ComposerSettingsSummarySteer returns a localized message.
+func ComposerSettingsSummarySteer() string { return In(i18n.Locale()).ComposerSettingsSummarySteer() }
+
+// ComposerSettingsSummarySteer returns a localized message.
+func (msgs Messages) ComposerSettingsSummarySteer() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSummarySteer", nil)
+}
+
+// ComposerSettingsSummaryAnchorsOn returns a localized message.
+func ComposerSettingsSummaryAnchorsOn() string {
+	return In(i18n.Locale()).ComposerSettingsSummaryAnchorsOn()
+}
+
+// ComposerSettingsSummaryAnchorsOn returns a localized message.
+func (msgs Messages) ComposerSettingsSummaryAnchorsOn() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSummaryAnchorsOn", nil)
+}
+
+// ComposerSettingsSummaryAnchorsOff returns a localized message.
+func ComposerSettingsSummaryAnchorsOff() string {
+	return In(i18n.Locale()).ComposerSettingsSummaryAnchorsOff()
+}
+
+// ComposerSettingsSummaryAnchorsOff returns a localized message.
+func (msgs Messages) ComposerSettingsSummaryAnchorsOff() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSummaryAnchorsOff", nil)
+}
+
+// ComposerAttachmentsSeedDraft returns a localized message.
+func ComposerAttachmentsSeedDraft(image string, file string, paste string) string {
+	return In(i18n.Locale()).ComposerAttachmentsSeedDraft(image, file, paste)
+}
+
+// ComposerAttachmentsSeedDraft returns a localized message.
+func (msgs Messages) ComposerAttachmentsSeedDraft(image string, file string, paste string) string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsSeedDraft", map[string]any{"image": image, "file": file, "paste": paste})
+}
+
+// ComposerAttachmentsClearAll returns a localized message.
+func ComposerAttachmentsClearAll() string { return In(i18n.Locale()).ComposerAttachmentsClearAll() }
+
+// ComposerAttachmentsClearAll returns a localized message.
+func (msgs Messages) ComposerAttachmentsClearAll() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsClearAll", nil)
+}

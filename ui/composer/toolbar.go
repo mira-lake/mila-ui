@@ -1,6 +1,8 @@
 package composer
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -113,6 +115,19 @@ func buildToolbar(
 				state.execState.Close()
 			}
 			renderContextCapacity(c, o)
+			if status == StatusStreaming && draftEmpty && o.EscapeStop == EscapeStopDouble {
+				if now := time.Now(); state.EscapeStopArmed(now) {
+					remaining := escapeStopDoubleWindow - now.Sub(state.lastEscapeStopAt)
+					if remaining < time.Millisecond {
+						remaining = time.Millisecond
+					}
+					c.After(remaining)
+					c.Key("escape-stop-armed-hint")
+					ui.Text(c, i18n.Text(c, "composerEscapeStopArmedHint", nil)).
+						Role(ui.RoleStatus).FontSize(theme.FontCaption).
+						TextColor(theme.TokensFor(c.Theme()).Accent.Amber.Text).SingleLine()
+				}
+			}
 			if showSendModeSelector(o.SendModeVisibility, status) {
 				renderSendModeMenu(c, state, o, mode, narrow, reduced)
 			}

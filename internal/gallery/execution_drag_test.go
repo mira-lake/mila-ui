@@ -25,7 +25,7 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 		effort func(*State) string
 	}{
 		{
-			name: "Composer-05", code: "Composer-05", height: 1900, trigger: "GPT-6.2 Sol · xhigh · Auto Review",
+			name: "Composer-04", code: "Composer-04", height: 1900, trigger: "GPT-6.2 Sol · xhigh · Auto Review",
 			label: "Reasoning effort", inset: 16, wantMax: 5,
 			dragStops: []struct {
 				idx  float64
@@ -34,7 +34,7 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 			effort: func(s *State) string { return s.Composers.ToolbarForm.Effort },
 		},
 		{
-			name: "Composer-08", code: "Composer-08", height: 900, originalSize: true, trigger: "GPT-6.2 Sol · xhigh · Auto Review",
+			name: "Composer-07", code: "Composer-07", height: 900, originalSize: true, trigger: "GPT-6.2 Sol · xhigh · Auto Review",
 			label: "Reasoning effort", inset: 16, wantMax: 5,
 			dragStops: []struct {
 				idx  float64

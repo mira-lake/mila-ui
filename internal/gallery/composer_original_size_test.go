@@ -15,7 +15,7 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/Composer-04")
+			s.RestoreBrowserLocation("#components/Composer-03")
 			tt := ui.NewTester(s.View, w, h)
 			tt.SetLocale("en")
 			tt.Frame()
@@ -53,7 +53,7 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			if !tt.HasText(fmt.Sprintf("%d × %d DIP", w, h)) || tt.HasText("View all 8") {
 				t.Fatal("preview should show the window dimensions in place of the detail")
 			}
-			if location := s.BrowserLocation(); location != "#components/Composer-04" {
+			if location := s.BrowserLocation(); location != "#components/Composer-03" {
 				t.Fatalf("preview changed canonical route: %s", location)
 			}
 			if !tt.Focused("Back to details") || d.Composer.Text != "Keep this draft" {
@@ -94,14 +94,16 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 				t.Fatalf("editor should grow upward and give up conversation space: before %+v after %+v", before, after)
 			}
 			draft := d.Composer.Text
+			beforeSnippets := len(d.Composer.PastedSnippets())
 			tt.SetClipboard(strings.Repeat("retry interval\n", 6))
 			tt.Key(ui.Cmd, ui.KeyV)
-			if len(d.Composer.PastedSnippets()) != 2 || d.Composer.Text != draft {
-				t.Fatal("paste should add exactly one card using the detail thresholds")
+			if len(d.Composer.PastedSnippets()) != beforeSnippets+1 || !strings.HasPrefix(d.Composer.Text, draft) || !strings.Contains(d.Composer.Text, "[Paste ") {
+				t.Fatalf("paste should add one card and insert an inline anchor: text=%q snippets=%d want=%d", d.Composer.Text, len(d.Composer.PastedSnippets()), beforeSnippets+1)
 			}
+			afterPasteDraft := d.Composer.Text
 			clickOriginalSize(t, tt, "Back to details")
 			if !tt.Focused("Original-size preview") || doc.Scroll.Y != detailY ||
-				d.Composer.Text != draft || len(d.Composer.PastedSnippets()) != 2 {
+				d.Composer.Text != afterPasteDraft || len(d.Composer.PastedSnippets()) != beforeSnippets+1 {
 				t.Fatalf("return lost focus, scroll or draft state: focus=%t scroll=%v want=%v", tt.Focused("Original-size preview"), doc.Scroll.Y, detailY)
 			}
 		})
@@ -112,7 +114,7 @@ func TestComposerOriginalSizeEscape(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Composer-04")
+	s.RestoreBrowserLocation("#components/Composer-03")
 	tt := ui.NewTester(s.View, 390, 844)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -133,16 +135,21 @@ func TestComposerOriginalSizeEscape(t *testing.T) {
 		t.Fatal("first Escape should close the popover and keep the preview")
 	}
 
+	beforeDraft := s.Composers.AttachmentsForm.Composer.Text
 	clickOriginalSize(t, tt, "Message composer")
 	tt.Compose("nihao", 5)
 	tt.Key(0, ui.KeyEscape)
-	if !s.Browser.OriginalSizeOpen || s.Composers.AttachmentsForm.Composer.Text != "" {
+	if !s.Browser.OriginalSizeOpen || s.Composers.AttachmentsForm.Composer.Text != beforeDraft {
 		t.Fatal("Escape during preedit should leave the preview open and draft uncommitted")
 	}
 	tt.Compose("", 0)
 	clickOriginalSize(t, tt, "Expand composer")
 	if !s.Composers.AttachmentsForm.Composer.Expanded {
 		t.Fatal("inline expansion did not reach the shared Composer")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !s.Browser.OriginalSizeOpen || s.Composers.AttachmentsForm.Composer.Expanded {
+		t.Fatal("Escape while expanded should collapse the composer first and keep the preview open")
 	}
 	tt.Key(0, ui.KeyEscape)
 	if s.Browser.OriginalSizeOpen || !tt.Focused("Original-size preview") {

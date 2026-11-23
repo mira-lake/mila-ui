@@ -43,14 +43,16 @@ type PastedSnippet struct {
 // clipboard image and file paste, compact attachment chips with ImageViewer
 // inspection, and long-paste auto-collapse cards inside Composer.
 type AttachmentOptions struct {
-	Enabled                bool
-	Files                  *dropzone.State
-	Dropzone               dropzone.Options
-	ImageViewer            *imageviewer.State
-	LongPasteThreshold     int
-	LongPasteLineThreshold int
-	DropLabel              string
-	OnAttachmentsChange    func()
+	Enabled                  bool
+	Files                    *dropzone.State
+	Dropzone                 dropzone.Options
+	ImageViewer              *imageviewer.State
+	LongPasteThreshold       int
+	LongPasteLineThreshold   int
+	DisableLongPasteCollapse bool
+	InlineAnchors            bool
+	DropLabel                string
+	OnAttachmentsChange      func()
 }
 
 func resolveAttachmentFiles(state *State, opts AttachmentOptions) *dropzone.State {
@@ -248,7 +250,7 @@ func pastedSnippetPreview(normText string) string {
 }
 
 func shouldCollapseLongPaste(text string, opts AttachmentOptions) bool {
-	if strings.TrimSpace(text) == "" {
+	if opts.DisableLongPasteCollapse || strings.TrimSpace(text) == "" {
 		return false
 	}
 	charLimit := opts.LongPasteThreshold
@@ -287,7 +289,14 @@ func isPasteKey(k ui.TextKey) bool {
 	return hasMod && noOther
 }
 
-func handleAttachmentPasteKey(k ui.TextKey, svc ui.Services, files *dropzone.State, o Options) bool {
+func handleAttachmentPasteKey(
+	k ui.TextKey,
+	svc ui.Services,
+	state *State,
+	files *dropzone.State,
+	o Options,
+	selStart, selEnd int,
+) bool {
 	if !o.Attachments.Enabled || o.Disabled || o.ReadOnly || files == nil {
 		return false
 	}
@@ -297,20 +306,39 @@ func handleAttachmentPasteKey(k ui.TextKey, svc ui.Services, files *dropzone.Sta
 	if !files.HasClipboardAttachment(svc, false) {
 		return false
 	}
-	return files.PasteClipboard(svc, false)
+	if !files.PasteClipboard(svc, false) {
+		return false
+	}
+	if o.Attachments.InlineAnchors {
+		queuePendingFileAnchor(state, selStart, selEnd)
+	}
+	return true
 }
 
-func handleEditorPaste(pasted string, svc ui.Services, state *State, files *dropzone.State, o Options) bool {
+func handleEditorPaste(
+	pasted string,
+	svc ui.Services,
+	state *State,
+	files *dropzone.State,
+	o Options,
+	selStart, selEnd int,
+) bool {
 	if !o.Attachments.Enabled || o.Disabled || o.ReadOnly {
 		return false
 	}
 	if files != nil && files.HasClipboardAttachment(svc, false) {
 		if files.PasteClipboard(svc, false) {
+			if o.Attachments.InlineAnchors {
+				queuePendingFileAnchor(state, selStart, selEnd)
+			}
 			return true
 		}
 	}
 	if shouldCollapseLongPaste(pasted, o.Attachments) {
-		state.AddPastedSnippet(pasted)
+		snip := state.AddPastedSnippet(pasted)
+		if o.Attachments.InlineAnchors && snip.ID != "" {
+			queuePendingTextAnchor(state, snip.ID, "paste", snip.Preview, selStart, selEnd)
+		}
 		if o.Attachments.OnAttachmentsChange != nil {
 			o.Attachments.OnAttachmentsChange()
 		}
@@ -395,11 +423,26 @@ func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewe
 	})
 }
 
-func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, o Options, palette composerPalette) {
+func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o Options, palette composerPalette) {
 	tok := composerTokens(c, o.Appearance)
-	spec := dockChip{text: item.Name, tooltip: item.Name}
+	chipText := item.Name
+	chipTip := item.Name
+	if anchor := state.attachmentAnchors[item.ID]; anchor.Badge != "" {
+		if image {
+			chipText = anchor.Badge
+		} else {
+			chipText = anchor.Badge + " · " + item.Name
+		}
+		chipTip = anchor.Token + " · " + item.Name
+	}
+	spec := dockChip{text: chipText, tooltip: chipTip}
 	if item.Size > 0 {
 		spec.tooltip += " · " + dropzone.FormatFileSize(item.Size)
+	}
+	if armed {
+		spec.bg = tok.Status.Danger.Surface
+		spec.border = tok.Status.Danger.Border
+		spec.fg = tok.Status.Danger.Text
 	}
 
 	icon, iconColor := attachmentFileIcon(item), tok.Text.Muted
@@ -447,6 +490,8 @@ func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *
 			if state.viewerItemID == item.ID {
 				clearViewerTracking(state)
 			}
+			removeAttachmentAnchorsForID(state, item.ID)
+			delete(state.knownFileIDs, item.ID)
 			schedulePostRemoveFocus(state, chipOrder, chipIndex)
 			files.Remove(item.ID)
 		}
@@ -468,6 +513,7 @@ func renderPastedSnippetChip(
 	snip PastedSnippet,
 	chipOrder []string,
 	chipIndex int,
+	armed bool,
 	o Options,
 	palette composerPalette,
 	reduced bool,
@@ -477,9 +523,19 @@ func renderPastedSnippetChip(
 	isOpen := state.expandedSnippetID == sn.ID
 	lineStr := fmt.Sprint(sn.LineCount)
 	charStr := fmt.Sprint(sn.CharCount)
+	chipText := lineStr + "L"
+	chipTip := sn.Preview
+	if anchor := state.attachmentAnchors[sn.ID]; anchor.Badge != "" {
+		chipText = anchor.Badge + " · " + lineStr + "L"
+		if chipTip != "" {
+			chipTip = anchor.Token + " · " + chipTip
+		} else {
+			chipTip = anchor.Token
+		}
+	}
 	spec := dockChip{
-		text:     lineStr + "L",
-		tooltip:  sn.Preview,
+		text:     chipText,
+		tooltip:  chipTip,
 		label:    i18n.Text(c, "composerPastedInspect", map[string]any{"lines": lineStr}),
 		cursor:   ui.CursorPointer,
 		popup:    ui.PopupDialog,
@@ -488,7 +544,11 @@ func renderPastedSnippetChip(
 			ui.Icon(c, icons.ClipboardList()).Size(13, 13).TextColor(palette.pasteAccent).Shrink(0).AccessHidden(true)
 		},
 	}
-	if isOpen {
+	if armed {
+		spec.bg = tok.Status.Danger.Surface
+		spec.border = tok.Status.Danger.Border
+		spec.fg = tok.Status.Danger.Text
+	} else if isOpen {
 		spec.border = palette.chipActiveBorder
 		spec.bg = palette.chipHoverBg
 	}
@@ -502,6 +562,7 @@ func renderPastedSnippetChip(
 		}
 	}
 	remove := func() {
+		removeAttachmentAnchorsForID(state, sn.ID)
 		schedulePostRemoveFocus(state, chipOrder, chipIndex)
 		if state.RemovePastedSnippet(sn.ID) && o.Attachments.OnAttachmentsChange != nil {
 			o.Attachments.OnAttachmentsChange()

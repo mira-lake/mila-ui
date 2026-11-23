@@ -117,6 +117,34 @@ func (d *composerUtilityRailDemo) resetDemo(locale string) {
 	d.LastDetail = ""
 }
 
+var defaultComposerRailSnapshot = [...]composerUtilityRailEntry{
+	{ID: "todo", Mode: "auto"},
+	{ID: "goal", Mode: "auto"},
+	{ID: "tasks", Mode: "auto"},
+	{ID: "side", Mode: "off"},
+	{ID: "recap", Mode: "off"},
+}
+
+func (d *composerTopTray) resetWorkingDefaults() {
+	d.WorkingSettings = newComposerWorkingSettings()
+	d.RailItems = append([]composerUtilityRailEntry(nil), defaultComposerRailSnapshot[:]...)
+}
+
+func (d *composerTopTray) isWorkingDefault() bool {
+	if !d.WorkingSettings.isDefault() {
+		return false
+	}
+	if len(d.RailItems) != len(defaultComposerRailSnapshot) {
+		return false
+	}
+	for i := range defaultComposerRailSnapshot {
+		if d.RailItems[i] != defaultComposerRailSnapshot[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func (d *composerTopTray) reset(locale string) {
 	d.Todo.Open = false
 	d.Goal.Close()
@@ -128,14 +156,7 @@ func (d *composerTopTray) reset(locale string) {
 	d.GoalStatusKey = "active"
 	d.GoalTitle = composerRailCopy(locale, "SeedGoalTitle")
 	if d.WorkingSettings == nil {
-		d.WorkingSettings = newComposerWorkingSettings()
-		d.RailItems = []composerUtilityRailEntry{
-			{ID: "todo", Mode: "auto"},
-			{ID: "goal", Mode: "auto"},
-			{ID: "tasks", Mode: "auto"},
-			{ID: "side", Mode: "off"},
-			{ID: "recap", Mode: "off"},
-		}
+		d.resetWorkingDefaults()
 	}
 	d.Todos = []checklist.TodoItem{
 		{

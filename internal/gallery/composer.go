@@ -58,7 +58,7 @@ func (f *composerFamily) close() {
 		d.close()
 	}
 	for _, d := range []*composerSettingsDemo{&f.SettingsForm, &f.SettingsModule, &f.SettingsPreview} {
-		d.Composer.Close()
+		d.close()
 	}
 	for _, d := range []*composerOrchestrationDemo{&f.OrchestrationForm, &f.OrchestrationModule, &f.OrchestrationPreview} {
 		d.close()

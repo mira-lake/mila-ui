@@ -1542,5 +1542,22 @@
   "mediaResetScroll": "Back to top left",
   "mediaScale": "{scale} · At 100%, one image pixel equals one DIP",
   "mediaDownloadOriginal": "Download original",
-  "preferenceEarlierReceipt": "The previous version’s save result was checked. Your current changes are unsaved."
+  "preferenceEarlierReceipt": "The previous version’s save result was checked. Your current changes are unsaved.",
+  "composerAnchorImage": "[Image {index}]",
+  "composerAnchorImageBadge": "Image {index}",
+  "composerAnchorFile": "[File {index}]",
+  "composerAnchorFileBadge": "File {index}",
+  "composerAnchorPaste": "[Paste {index}]",
+  "composerAnchorPasteBadge": "Paste {index}",
+  "composerShortcutSend": "Send message",
+  "composerShortcutSendOrQueue": "Send / Queue while running",
+  "composerShortcutSendOrSteer": "Send / Send immediately while running",
+  "composerShortcutNewline": "Insert newline",
+  "composerShortcutOverrideSteer": "Send immediately while running",
+  "composerShortcutOverrideQueue": "Queue follow-up while running",
+  "composerShortcutPlanMode": "Toggle Plan mode",
+  "composerShortcutCollapse": "Collapse expanded editor",
+  "composerShortcutStopDouble": "Double-press to stop generating (empty draft)",
+  "composerShortcutStopSingle": "Stop generating (empty draft)",
+  "composerEscapeStopArmedHint": "Press Esc again to stop generating"
 }

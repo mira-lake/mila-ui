@@ -7,8 +7,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/settings"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -17,25 +22,53 @@ const composerSettingsID = "composer-settings"
 
 type composerSettingsDemo struct {
 	Composer composer.State
+	Files    *dropzone.State
+	Viewer   imageviewer.State
 	composerInputPreferences
+	tray         composerTopTray
+	StreamingKey string // "idle" or "streaming"
+	CaptureCount int
 	LastAction   string
 	LastEvent    composer.SubmitEvent
 	editorHandle ui.Handle
+	DemoSeeded   bool
 }
 
 type composerInputPreferences struct {
+	// Card 1: Input & submission interaction preferences
+	FollowUpMode         string // "queue" or "steer"
+	DefaultShortcutKey   string
+	ShortcutKey          string // "mod-enter" or "enter"
+	CollapseOnSubmit     bool
+	LongPasteMode        string // "collapse" or "direct"
+	InlineAnchors        bool
+	EscapeStop           string // "double", "single", or "off"
+	ShortcutsPopoverOpen bool
+
+	// Card 2: Command palette & completion preferences
 	MentionOrder            string // "file" or "folder"
 	EntityOrder             string // "model" or "session"
 	PrioritizeRecent        bool
 	FolderDrillDown         bool
 	IncludeHidden           bool
 	IncludeSiblingWorkspace bool
-	DefaultShortcutKey      string
-	ShortcutKey             string // "mod-enter" or "enter"
 	RecentSeq               int
 	RecentRanks             map[string]int
 	LastPicked              string
 	Seeded                  bool
+
+	cachedItemsKey   composerItemsCacheKey
+	cachedItemsValid bool
+	cachedItems      []composer.CompletionItem
+}
+
+type composerItemsCacheKey struct {
+	locale          string
+	baseLen         int
+	includeHidden   bool
+	includeSibling  bool
+	prioritizeRec   bool
+	recentSeq       int
 }
 
 func composerSettingsCopy(language, key string) string {
@@ -51,27 +84,90 @@ func (d *composerInputPreferences) seed() {
 }
 
 func (d *composerInputPreferences) resetDefaults() {
+	d.resetInputDefaults()
+	d.resetCompletionDefaults()
+}
+
+func (d *composerInputPreferences) resetInputDefaults() {
+	d.FollowUpMode = "queue"
+	d.ShortcutKey = d.defaultShortcutKey()
+	d.CollapseOnSubmit = true
+	d.LongPasteMode = "collapse"
+	d.InlineAnchors = true
+	d.EscapeStop = "double"
+}
+
+func (d *composerInputPreferences) resetCompletionDefaults() {
 	d.MentionOrder = "file"
 	d.EntityOrder = "model"
 	d.PrioritizeRecent = true
 	d.FolderDrillDown = true
 	d.IncludeHidden = false
 	d.IncludeSiblingWorkspace = true
-	d.ShortcutKey = d.defaultShortcutKey()
 	d.RecentSeq = 0
 	d.RecentRanks = nil
 	d.LastPicked = ""
 }
 
+func (d *composerInputPreferences) inputModifiedCount(showOrchestration bool) int {
+	n := 0
+	if showOrchestration && d.FollowUpMode != "queue" {
+		n++
+	}
+	if d.ShortcutKey != d.defaultShortcutKey() {
+		n++
+	}
+	if !d.CollapseOnSubmit {
+		n++
+	}
+	if d.LongPasteMode != "collapse" {
+		n++
+	}
+	if !d.InlineAnchors {
+		n++
+	}
+	if showOrchestration && d.EscapeStop != "double" {
+		n++
+	}
+	return n
+}
+
+func (d *composerInputPreferences) completionModifiedCount() int {
+	n := 0
+	if d.MentionOrder != "file" {
+		n++
+	}
+	if d.EntityOrder != "model" {
+		n++
+	}
+	if !d.PrioritizeRecent {
+		n++
+	}
+	if !d.FolderDrillDown {
+		n++
+	}
+	if d.IncludeHidden {
+		n++
+	}
+	if !d.IncludeSiblingWorkspace {
+		n++
+	}
+	if len(d.RecentRanks) > 0 {
+		n++
+	}
+	return n
+}
+
+func (d *composerInputPreferences) isInputDefault(showOrchestration bool) bool {
+	return d.inputModifiedCount(showOrchestration) == 0
+}
+
+func (d *composerInputPreferences) isCompletionDefault() bool {
+	return d.completionModifiedCount() == 0
+}
+
 func (d *composerInputPreferences) isDefault() bool {
-	return d.MentionOrder == "file" &&
-		d.EntityOrder == "model" &&
-		d.PrioritizeRecent &&
-		d.FolderDrillDown &&
-		!d.IncludeHidden &&
-		d.IncludeSiblingWorkspace &&
-		d.ShortcutKey == d.defaultShortcutKey() &&
-		len(d.RecentRanks) == 0
+	return d.isInputDefault(true) && d.isCompletionDefault()
 }
 
 func (d *composerInputPreferences) defaultShortcutKey() string {
@@ -86,6 +182,28 @@ func (d *composerInputPreferences) submitShortcut() composer.SubmitShortcut {
 		return composer.SubmitEnter
 	}
 	return composer.SubmitModEnter
+}
+
+func (d *composerInputPreferences) sendMode() composer.SendMode {
+	if d.FollowUpMode == "steer" {
+		return composer.SendModeSteer
+	}
+	return composer.SendModeQueue
+}
+
+func (d *composerInputPreferences) escapeStop() composer.EscapeStopMode {
+	switch d.EscapeStop {
+	case "single":
+		return composer.EscapeStopSingle
+	case "off":
+		return composer.EscapeStopOff
+	default:
+		return composer.EscapeStopDouble
+	}
+}
+
+func (d *composerInputPreferences) disableLongPasteCollapse() bool {
+	return d.LongPasteMode == "direct"
 }
 
 func (d *composerInputPreferences) categories(locale string) []composer.CompletionCategory {
@@ -112,6 +230,17 @@ func (d *composerInputPreferences) categories(locale string) []composer.Completi
 }
 
 func (d *composerInputPreferences) items(locale string, base []composer.CompletionItem) []composer.CompletionItem {
+	key := composerItemsCacheKey{
+		locale:         locale,
+		baseLen:        len(base),
+		includeHidden:  d.IncludeHidden,
+		includeSibling: d.IncludeSiblingWorkspace,
+		prioritizeRec:  d.PrioritizeRecent,
+		recentSeq:      d.RecentSeq,
+	}
+	if d.cachedItemsValid && d.cachedItemsKey == key {
+		return d.cachedItems
+	}
 	items := make([]composer.CompletionItem, 0, len(base)+4)
 	for _, item := range base {
 		if item.Trigger == composer.TriggerMention && !d.IncludeSiblingWorkspace && strings.HasPrefix(item.ShortToken, "../") {
@@ -140,6 +269,9 @@ func (d *composerInputPreferences) items(locale string, base []composer.Completi
 			items = append(items, item)
 		}
 	}
+	d.cachedItemsKey = key
+	d.cachedItemsValid = true
+	d.cachedItems = items
 	return items
 }
 
@@ -161,12 +293,7 @@ func (d *composerInputPreferences) completionOptions(locale string, items []comp
 	}
 }
 
-func (d *composerSettingsDemo) insertTrigger(c *ui.Context, sym string) {
-	d.Composer.ReplaceDraft(sym)
-	d.editorHandle.Focus(c)
-}
-
-func (d *composerInputPreferences) summaryLine(locale string) string {
+func (d *composerInputPreferences) completionSummaryLine(locale string) string {
 	mention := composerSettingsCopy(locale, "SummaryMentionFile")
 	if d.MentionOrder == "folder" {
 		mention = composerSettingsCopy(locale, "SummaryMentionFolder")
@@ -182,271 +309,530 @@ func (d *composerInputPreferences) summaryLine(locale string) string {
 	return mention + " · " + entity + " · " + drill
 }
 
-func renderSettingsSegmentedRow(
-	c *ui.Context,
-	key string,
-	icon *ui.SVG,
-	title, description string,
-	value *string,
-	options []segmented.SegmentOption,
-) {
-	t := c.Theme()
-	c.Key(key)
-	ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).Wrap().AlignItems(ui.Start).Gap(12).Children(func() {
-		ui.Row(c).MinWidth(200).Grow(1).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
-			if icon != nil {
-				ui.Box(c).Height(36).Center().Shrink(0).Children(func() {
-					ui.Icon(c, icon).Size(theme.IconLarge, theme.IconLarge).TextColor(t.TextMuted).AccessHidden(true)
-				})
-			}
-			ui.Column(c).MinWidth(0).Grow(1).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
-				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.5).TextColor(t.Text)
-				if description != "" {
-					ui.Text(c, description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
+func (d *composerInputPreferences) overviewSummaryLine(locale string) string {
+	key := "Ctrl+Enter"
+	if d.ShortcutKey == "enter" {
+		key = "Enter"
+	}
+	follow := composerSettingsCopy(locale, "SummaryQueue")
+	if d.FollowUpMode == "steer" {
+		follow = composerSettingsCopy(locale, "SummarySteer")
+	}
+	anchors := composerSettingsCopy(locale, "SummaryAnchorsOff")
+	if d.InlineAnchors {
+		anchors = composerSettingsCopy(locale, "SummaryAnchorsOn")
+	}
+	return key + " · " + follow + " · " + anchors
+}
+
+func renderSettingsRowIcon(c *ui.Context, icon *ui.SVG) func() {
+	if icon == nil {
+		return nil
+	}
+	return func() {
+		ui.Icon(c, icon).Size(theme.IconLarge, theme.IconLarge).TextColor(c.Theme().TextMuted).AccessHidden(true)
+	}
+}
+
+func renderShortcutGuidePopover(c *ui.Context, d *composerInputPreferences, rows []composer.ShortcutRow) {
+	locale := c.Locale()
+	tok := theme.TokensFor(c.Theme())
+
+	c.Key("shortcuts-info-trigger")
+	btn := button.Button(c, composerSettingsCopy(locale, "ShortcutsButton"), button.Options{
+		Icon:  icons.Info(),
+		Style: button.Style{Variant: button.Quiet, Size: button.Small},
+	}).FontSize(theme.FontCaption).HasPopup(ui.PopupDialog).Expanded(d.ShortcutsPopoverOpen).OnClick(func() {
+		d.ShortcutsPopoverOpen = !d.ShortcutsPopoverOpen
+	})
+
+	c.Key("shortcuts-info-popover")
+	surface.Popover(c, btn, &d.ShortcutsPopoverOpen, func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+			ui.Text(c, composerSettingsCopy(locale, "ShortcutsHeading")).
+				FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary)
+			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
+				for i, row := range rows {
+					c.Key(fmt.Sprintf("shortcut-row-%d", i))
+					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
+						ui.Text(c, row.Action).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0)
+						ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(3).Children(func() {
+							parts := strings.Split(row.Keys, "+")
+							for j, part := range parts {
+								if j > 0 {
+									ui.Text(c, "+").FontSize(10).TextColor(tok.Text.Tertiary).AccessHidden(true)
+								}
+								c.Key(fmt.Sprintf("cap-%d", j))
+								shortcut.Kbd(c, strings.TrimSpace(part), shortcut.KbdOptions{Size: shortcut.CapSmall})
+							}
+						})
+					})
 				}
 			})
 		})
-		ui.Box(c).MinHeight(36).Width(244).MaxWidthPercent(100).Center().Shrink(0).Children(func() {
-			c.Key(key + "-seg")
-			segmented.Segmented(c, value, options, segmented.Options{
-				Label: title,
-				Size:  button.Small,
-				Block: true,
-			})
-		})
-	})
+	}).Role(ui.RoleDialog).Label(composerSettingsCopy(locale, "ShortcutsButton"))
 }
 
-func renderSettingsDivider(c *ui.Context) {
-	ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.45)).AccessHidden(true)
-}
-
-func renderSettingsSectionLabel(c *ui.Context, text string) {
-	ui.Text(c, text).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted).Padding(0, 0, 2, 0)
-}
-
-func renderComposerPreferenceSheet(c *ui.Context, d *composerInputPreferences, compactPreview bool) {
+// Card 1: Shared Input & Submission interaction settings section.
+// Reused in Composer-07 (unified settings dialog) and Composer-08 (settings overview page).
+func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferences, showOrchestration bool) {
+	d.seed()
 	locale := c.Locale()
-	t := c.Theme()
-
-	sheetBg := theme.OverlaySurfaceColor(t).Mix(t.Surface, .14)
-	sheetBorder := t.Border.Alpha(.72)
-	if t.Dark {
-		sheetBg = t.Surface.Mix(t.SurfaceHover, .22)
-		sheetBorder = t.Border.Mix(t.Text, .07)
+	guide := composer.ShortcutGuide(c, d.submitShortcut(), d.sendMode(), showOrchestration, d.escapeStop())
+	overrideKeys := "Ctrl+Enter"
+	if showOrchestration && len(guide) > 2 {
+		overrideKeys = guide[2].Keys
+	}
+	followUpDesc := galleryText(locale, "composerSettingsFollowUpDescQueue", map[string]any{"override": overrideKeys})
+	if d.FollowUpMode == "steer" {
+		followUpDesc = galleryText(locale, "composerSettingsFollowUpDescSteer", map[string]any{"override": overrideKeys})
 	}
 
-	c.Key("preferences-sheet")
-	sheet := ui.Column(c).FillWidth().MinWidth(0).
-		Padding(18, 20).Gap(14).Radius(12).
-		Background(sheetBg).Border(1, sheetBorder)
-	if !t.Dark {
-		sheet.Shadow(0, 2, 10, 0, ui.RGBA(0, 0, 0, .04))
-	}
-	sheet.Children(func() {
-		// Header row
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(12).Children(func() {
-			ui.Box(c).Size(30, 30).Radius(8).Center().Shrink(0).
-				Background(t.SurfaceHover).Border(1, t.Border.Alpha(.55)).AccessHidden(true).Children(func() {
-				ui.Icon(c, icons.Sliders()).Size(15, 15).TextColor(t.TextMuted).AccessHidden(true)
+	c.Key("composer-input-settings-card")
+	settings.Section(c, settings.SectionOptions{
+		Title:         composerSettingsCopy(locale, "SectionInputTitle"),
+		Description:   composerSettingsCopy(locale, "SectionInputDesc"),
+		ModifiedCount: d.inputModifiedCount(showOrchestration),
+		ResetLabel:    composerSettingsCopy(locale, "Reset"),
+		OnReset:       d.resetInputDefaults,
+		Actions: func() {
+			renderShortcutGuidePopover(c, d, guide)
+		},
+	}, func(s *settings.Scope) {
+		if showOrchestration {
+			s.Row(c.Key("follow-up-mode"), settings.RowOptions{
+				Title:       composerSettingsCopy(locale, "FollowUpTitle"),
+				Description: followUpDesc,
+				Leading:     renderSettingsRowIcon(c, icons.ListOrdered()),
+				Modified:    d.FollowUpMode != "queue",
+				OnReset:     func() { d.FollowUpMode = "queue" },
+			}, func() {
+				ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
+					c.Key("follow-up-seg")
+					segmented.Segmented(c, &d.FollowUpMode, []segmented.SegmentOption{
+						{ID: "queue", Label: composerSettingsCopy(locale, "FollowUpQueue")},
+						{ID: "steer", Label: composerSettingsCopy(locale, "FollowUpSteer")},
+					}, segmented.Options{
+						Label: composerSettingsCopy(locale, "FollowUpTitle"),
+						Size:  button.Small,
+						Block: true,
+					})
+				})
 			})
-			ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
-				ui.Text(c, composerSettingsCopy(locale, "SheetTitle")).
-					FontSize(theme.FontBody).FontWeight(600).LineHeight(1.4).TextColor(t.Text)
-				ui.Text(c, composerSettingsCopy(locale, "SheetSubtitle")).
-					FontSize(theme.FontCaption).LineHeight(1.45).TextColor(t.TextMuted)
-			})
-			ui.Box(c).Height(30).Center().Shrink(0).Children(func() {
-				c.Key("reset-defaults")
-				button.Button(c, composerSettingsCopy(locale, "Reset"), button.Options{
-					Icon:  icons.RotateCcw(),
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault()},
-				}).FontSize(theme.FontCaption).OnClick(func() {
-					d.resetDefaults()
+		}
+
+		s.Row(c.Key("submit-shortcut"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "SendTitle"),
+			Description: composerSettingsCopy(locale, "SendDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.CornerDownLeft()),
+			Modified:    d.ShortcutKey != d.defaultShortcutKey(),
+			OnReset:     func() { d.ShortcutKey = d.defaultShortcutKey() },
+		}, func() {
+			ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
+				c.Key("submit-shortcut-seg")
+				segmented.Segmented(c, &d.ShortcutKey, []segmented.SegmentOption{
+					{ID: "enter", Label: "Enter"},
+					{ID: "mod-enter", Label: "Ctrl+Enter"},
+				}, segmented.Options{
+					Label: composerSettingsCopy(locale, "SendTitle"),
+					Size:  button.Small,
+					Block: true,
 				})
 			})
 		})
 
-		renderSettingsDivider(c)
-
-		// Group 1: Triggers & group order
-		ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
-			renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionTriggers"))
-			renderSettingsSegmentedRow(
-				c, "mention-order", icons.FolderClosed(),
-				composerSettingsCopy(locale, "MentionOrderTitle"),
-				composerSettingsCopy(locale, "MentionOrderDesc"),
-				&d.MentionOrder,
-				[]segmented.SegmentOption{
-					{ID: "file", Label: composerSettingsCopy(locale, "OrderFilesFirst")},
-					{ID: "folder", Label: composerSettingsCopy(locale, "OrderFoldersFirst")},
-				},
-			)
-			renderSettingsSegmentedRow(
-				c, "entity-order", icons.Sparkles(),
-				composerSettingsCopy(locale, "EntityOrderTitle"),
-				composerSettingsCopy(locale, "EntityOrderDesc"),
-				&d.EntityOrder,
-				[]segmented.SegmentOption{
-					{ID: "model", Label: composerSettingsCopy(locale, "OrderModelsFirst")},
-					{ID: "session", Label: composerSettingsCopy(locale, "OrderSessionsFirst")},
-				},
-			)
-			c.Key("mru-toggle")
-			toggle.SwitchRow(c, &d.PrioritizeRecent, toggle.SwitchRowOptions{
-				Icon:        icons.History(),
-				Title:       composerSettingsCopy(locale, "MRUTitle"),
-				Description: composerSettingsCopy(locale, "MRUDesc"),
+		s.Row(c.Key("collapse-on-submit"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "CollapseTitle"),
+			Description: composerSettingsCopy(locale, "CollapseDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Minimize2()),
+			Modified:    !d.CollapseOnSubmit,
+			OnReset:     func() { d.CollapseOnSubmit = true },
+		}, func() {
+			c.Key("collapse-on-submit-switch")
+			toggle.Switch(c, &d.CollapseOnSubmit, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "CollapseTitle"),
 			})
 		})
 
-		renderSettingsDivider(c)
-
-		// Group 2: Directory navigation & scope
-		ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
-			renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionNavigation"))
-			c.Key("drill-down-toggle")
-			toggle.SwitchRow(c, &d.FolderDrillDown, toggle.SwitchRowOptions{
-				Icon:        icons.FolderOpen(),
-				Title:       composerSettingsCopy(locale, "DrillDownTitle"),
-				Description: composerSettingsCopy(locale, "DrillDownDesc"),
-			})
-			c.Key("hidden-files-toggle")
-			toggle.SwitchRow(c, &d.IncludeHidden, toggle.SwitchRowOptions{
-				Icon:        icons.Eye(),
-				Title:       composerSettingsCopy(locale, "HiddenFilesTitle"),
-				Description: composerSettingsCopy(locale, "HiddenFilesDesc"),
-			})
-			c.Key("sibling-workspace-toggle")
-			toggle.SwitchRow(c, &d.IncludeSiblingWorkspace, toggle.SwitchRowOptions{
-				Icon:        icons.GitBranch(),
-				Title:       composerSettingsCopy(locale, "SiblingTitle"),
-				Description: composerSettingsCopy(locale, "SiblingDesc"),
+		s.Row(c.Key("long-paste-mode"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "LongPasteTitle"),
+			Description: composerSettingsCopy(locale, "LongPasteDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.FileText()),
+			Modified:    d.LongPasteMode != "collapse",
+			OnReset:     func() { d.LongPasteMode = "collapse" },
+		}, func() {
+			ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
+				c.Key("long-paste-seg")
+				segmented.Segmented(c, &d.LongPasteMode, []segmented.SegmentOption{
+					{ID: "collapse", Label: composerSettingsCopy(locale, "LongPasteCollapse")},
+					{ID: "direct", Label: composerSettingsCopy(locale, "LongPasteDirect")},
+				}, segmented.Options{
+					Label: composerSettingsCopy(locale, "LongPasteTitle"),
+					Size:  button.Small,
+					Block: true,
+				})
 			})
 		})
 
-		if !compactPreview {
-			renderSettingsDivider(c)
+		s.Row(c.Key("inline-anchors"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "AnchorsTitle"),
+			Description: composerSettingsCopy(locale, "AnchorsDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Anchor()),
+			Modified:    !d.InlineAnchors,
+			OnReset:     func() { d.InlineAnchors = true },
+		}, func() {
+			c.Key("inline-anchors-switch")
+			toggle.Switch(c, &d.InlineAnchors, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "AnchorsTitle"),
+			})
+		})
 
-			// Group 3: Sending & editing
-			ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
-				renderSettingsSectionLabel(c, composerSettingsCopy(locale, "SectionSending"))
-				renderSettingsSegmentedRow(
-					c, "submit-shortcut", icons.CornerDownLeft(),
-					composerSettingsCopy(locale, "SubmitTitle"),
-					composerSettingsCopy(locale, "SubmitDesc"),
-					&d.ShortcutKey,
-					[]segmented.SegmentOption{
-						{ID: "mod-enter", Label: "Ctrl+Enter"},
-						{ID: "enter", Label: "Enter"},
-					},
-				)
+		if showOrchestration {
+			s.Row(c.Key("escape-stop-mode"), settings.RowOptions{
+				Title:       composerSettingsCopy(locale, "EscapeStopTitle"),
+				Description: composerSettingsCopy(locale, "EscapeStopDesc"),
+				Leading:     renderSettingsRowIcon(c, icons.CircleStop()),
+				Modified:    d.EscapeStop != "double",
+				OnReset:     func() { d.EscapeStop = "double" },
+			}, func() {
+				ui.Box(c).Width(256).MaxWidthPercent(100).Children(func() {
+					c.Key("escape-stop-seg")
+					segmented.Segmented(c, &d.EscapeStop, []segmented.SegmentOption{
+						{ID: "double", Label: composerSettingsCopy(locale, "EscapeStopDouble")},
+						{ID: "single", Label: composerSettingsCopy(locale, "EscapeStopSingle")},
+						{ID: "off", Label: composerSettingsCopy(locale, "EscapeStopOff")},
+					}, segmented.Options{
+						Label: composerSettingsCopy(locale, "EscapeStopTitle"),
+						Size:  button.Small,
+						Block: true,
+					})
+				})
 			})
 		}
 	})
 }
 
-func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPreview bool) {
+// Card 2: Shared Command Palette & Completion rules section.
+// Reused in Composer-02 (in-place debugging), Composer-07 (unified settings dialog), and Composer-08 (settings overview page).
+func renderComposerCompletionSettingsSection(c *ui.Context, d *composerInputPreferences) {
 	d.seed()
 	locale := c.Locale()
-	t := c.Theme()
-	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680).Gap(18)
-	stage.Children(func() {
-		c.Key("live-composer-stage")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Text(c, composerSettingsCopy(locale, "LiveStageTitle")).
-						FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).SingleLine().Shrink(0)
-					ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(t.TextMuted.Alpha(.6)).SingleLine().Shrink(0).AccessHidden(true)
-					ui.Text(c, d.summaryLine(locale)).
-						FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+
+	c.Key("composer-completion-settings-card")
+	settings.Section(c, settings.SectionOptions{
+		Title:         composerSettingsCopy(locale, "SectionCompletionTitle"),
+		Description:   composerSettingsCopy(locale, "SectionCompletionDesc"),
+		ModifiedCount: d.completionModifiedCount(),
+		ResetLabel:    composerSettingsCopy(locale, "Reset"),
+		OnReset:       d.resetCompletionDefaults,
+	}, func(s *settings.Scope) {
+		s.Row(c.Key("mention-order"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "MentionOrderTitle"),
+			Description: composerSettingsCopy(locale, "MentionOrderDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.FolderClosed()),
+			Modified:    d.MentionOrder != "file",
+			OnReset:     func() { d.MentionOrder = "file" },
+		}, func() {
+			ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
+				c.Key("mention-order-seg")
+				segmented.Segmented(c, &d.MentionOrder, []segmented.SegmentOption{
+					{ID: "file", Label: composerSettingsCopy(locale, "OrderFilesFirst")},
+					{ID: "folder", Label: composerSettingsCopy(locale, "OrderFoldersFirst")},
+				}, segmented.Options{
+					Label: composerSettingsCopy(locale, "MentionOrderTitle"),
+					Size:  button.Small,
+					Block: true,
 				})
-				ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
-					for _, tr := range []struct {
-						key, label, sym string
-					}{
-						{"try-at", "@", "@"},
-						{"try-docs", "@docs/", "@docs/"},
-						{"try-hash", "#", "#"},
-					} {
-						sym := tr.sym
-						c.Key(tr.key)
-						button.Button(c, tr.label, button.Options{
-							Style: button.Style{Variant: button.Neutral, Size: button.Small},
-						}).FontSize(theme.FontCaption).OnClick(func() {
-							d.insertTrigger(c, sym)
-						})
-					}
+			})
+		})
+
+		s.Row(c.Key("entity-order"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "EntityOrderTitle"),
+			Description: composerSettingsCopy(locale, "EntityOrderDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Sparkles()),
+			Modified:    d.EntityOrder != "model",
+			OnReset:     func() { d.EntityOrder = "model" },
+		}, func() {
+			ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
+				c.Key("entity-order-seg")
+				segmented.Segmented(c, &d.EntityOrder, []segmented.SegmentOption{
+					{ID: "model", Label: composerSettingsCopy(locale, "OrderModelsFirst")},
+					{ID: "session", Label: composerSettingsCopy(locale, "OrderSessionsFirst")},
+				}, segmented.Options{
+					Label: composerSettingsCopy(locale, "EntityOrderTitle"),
+					Size:  button.Small,
+					Block: true,
+				})
+			})
+		})
+
+		s.Row(c.Key("mru-toggle"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "MRUTitle"),
+			Description: composerSettingsCopy(locale, "MRUDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.History()),
+			Modified:    !d.PrioritizeRecent,
+			OnReset:     func() { d.PrioritizeRecent = true },
+		}, func() {
+			c.Key("mru-switch")
+			toggle.Switch(c, &d.PrioritizeRecent, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "MRUTitle"),
+			})
+		})
+
+		s.Row(c.Key("drill-down-toggle"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "DrillDownTitle"),
+			Description: composerSettingsCopy(locale, "DrillDownDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.FolderOpen()),
+			Modified:    !d.FolderDrillDown,
+			OnReset:     func() { d.FolderDrillDown = true },
+		}, func() {
+			c.Key("drill-down-switch")
+			toggle.Switch(c, &d.FolderDrillDown, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "DrillDownTitle"),
+			})
+		})
+
+		s.Row(c.Key("hidden-files-toggle"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "HiddenFilesTitle"),
+			Description: composerSettingsCopy(locale, "HiddenFilesDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Eye()),
+			Modified:    d.IncludeHidden,
+			OnReset:     func() { d.IncludeHidden = false },
+		}, func() {
+			c.Key("hidden-files-switch")
+			toggle.Switch(c, &d.IncludeHidden, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "HiddenFilesTitle"),
+			})
+		})
+
+		s.Row(c.Key("sibling-workspace-toggle"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "SiblingTitle"),
+			Description: composerSettingsCopy(locale, "SiblingDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.GitBranch()),
+			Modified:    !d.IncludeSiblingWorkspace,
+			OnReset:     func() { d.IncludeSiblingWorkspace = true },
+		}, func() {
+			c.Key("sibling-workspace-switch")
+			toggle.Switch(c, &d.IncludeSiblingWorkspace, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "SiblingTitle"),
+			})
+		})
+	})
+}
+
+// Card 3: Shared WorkingBar & Top Utility Rail settings section wrapper.
+// Reused in Composer-07 (unified settings dialog) and Composer-08 (settings overview page).
+func renderComposerWorkingSettingsSection(c *ui.Context, tray *composerTopTray) {
+	locale := c.Locale()
+	c.Key("composer-working-settings-card")
+	settings.Section(c, settings.SectionOptions{
+		Title:       composerSettingsCopy(locale, "SectionWorkingTitle"),
+		Description: composerSettingsCopy(locale, "SectionWorkingDesc"),
+	}, func(s *settings.Scope) {
+		s.Block(c.Key("working-block"), settings.BlockOptions{}, func() {
+			tray.WorkingSettings.render(c, tray)
+		})
+	})
+}
+
+// --- Composer-08: AI Composer Settings Overview ---
+
+func (d *composerSettingsDemo) seedDemo(locale string) {
+	if d.DemoSeeded {
+		return
+	}
+	d.DemoSeeded = true
+	d.DefaultShortcutKey = "enter"
+	d.composerInputPreferences.seed()
+	d.StreamingKey = "idle"
+	if d.Files == nil {
+		d.Files = dropzone.NewState()
+	}
+	d.tray.reset(locale)
+	d.tray.WorkingExecKey = "idle"
+}
+
+func (d *composerSettingsDemo) close() {
+	d.Composer.Close()
+	if d.Files != nil {
+		d.Files.Close()
+		d.Files = nil
+	}
+	d.Viewer.Close()
+	d.tray.close()
+}
+
+func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPreview bool) {
+	locale := c.Locale()
+	d.seedDemo(locale)
+	if compactPreview {
+		// Compact catalog card preview highlights the Input & submission settings card.
+		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680).Gap(10).Children(func() {
+			renderComposerInputSettingsSection(c, &d.composerInputPreferences, true)
+		})
+		return
+	}
+
+	t := c.Theme()
+	d.Composer.SendMode = d.sendMode()
+	status := composer.StatusIdle
+	if d.StreamingKey == "streaming" {
+		status = composer.StatusStreaming
+		d.tray.WorkingExecKey = "working"
+	} else {
+		d.tray.WorkingExecKey = "idle"
+	}
+
+	c.Key("composer-settings-page")
+	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 24}, func() {
+		c.Key("settings-page-header")
+		settings.PageHeader(c, settings.PageHeaderOptions{
+			Title:       composerSettingsCopy(locale, "Title"),
+			Context:     d.overviewSummaryLine(locale),
+			Description: composerSettingsCopy(locale, "Description"),
+			Divider:     true,
+			Actions: func() {
+				c.Key("reset-all-settings")
+				button.Button(c, composerSettingsCopy(locale, "ResetAll"), button.Options{
+					Icon:  icons.RotateCcw(),
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault() && d.tray.isWorkingDefault()},
+				}).FontSize(theme.FontCaption).OnClick(func() {
+					d.resetDefaults()
+					d.tray.resetWorkingDefaults()
+					d.tray.reset(locale)
+				})
+			},
+		})
+
+		// Live sandbox synced with all three settings cards below.
+		c.Key("live-composer-stage")
+		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				ui.Text(c, composerSettingsCopy(locale, "LiveStageTitle")).
+					FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).SingleLine()
+				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+					c.Key("preview-stream-seg")
+					segmented.Segmented(c, &d.StreamingKey, []segmented.SegmentOption{
+						{ID: "idle", Label: composerSettingsCopy(locale, "PreviewIdle")},
+						{ID: "streaming", Label: composerSettingsCopy(locale, "PreviewStreaming")},
+					}, segmented.Options{
+						Label: composerSettingsCopy(locale, "LiveStageTitle"),
+						Size:  button.Small,
+					})
+					c.Key("preview-insert-image")
+					button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					}).FontSize(theme.FontCaption).OnClick(func() {
+						d.CaptureCount++
+						name := fmt.Sprintf("capture-%02d.png", d.CaptureCount)
+						if item, ok := d.Files.AddPNGBytes(name, composerAttachmentsChartPNG()); ok && d.InlineAnchors {
+							d.Composer.QueueAttachmentAnchor(item.ID, "image", item.Name)
+						}
+					})
+					c.Key("preview-insert-log")
+					button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					}).FontSize(theme.FontCaption).OnClick(func() {
+						sn := d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
+						if d.InlineAnchors {
+							d.Composer.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
+						}
+					})
 				})
 			})
 
-			minLines, maxLines := 2, 6
-			if compactPreview {
-				minLines, maxLines = 2, 4
-			}
 			c.Key("composer-settings-live")
 			composer.Composer(c, &d.Composer, composer.Options{
-				Placeholder:    composerSettingsCopy(locale, "Placeholder"),
-				MinLines:       minLines,
-				MaxLines:       maxLines,
-				DisableExpand:  compactPreview,
-				SubmitShortcut: d.submitShortcut(),
-				Completion:     d.completionOptions(locale, composerCompletionItems(locale)),
+				Placeholder:        composerSettingsCopy(locale, "Placeholder"),
+				Status:             status,
+				SendModeVisibility: composer.SendModeHidden,
+				SubmitShortcut:     d.submitShortcut(),
+				CollapseOnSubmit:   d.CollapseOnSubmit,
+				EscapeStop:         d.escapeStop(),
+				MinLines:           2,
+				MaxLines:           6,
+				Completion:         d.completionOptions(locale, composerCompletionItems(locale)),
+				Attachments: composer.AttachmentOptions{
+					Enabled:                  true,
+					Files:                    d.Files,
+					ImageViewer:              &d.Viewer,
+					DisableLongPasteCollapse: d.disableLongPasteCollapse(),
+					InlineAnchors:            d.InlineAnchors,
+				},
+				Orchestration: composer.OrchestrationOptions{
+					Enabled:   true,
+					Placement: composer.OrchestrationAboveTopTray,
+				},
+				TopTray: func(c *ui.Context) {
+					d.tray.renderTopTray(c, locale, "composer-08-settings", false)
+				},
 				OnEditor: func(ed ui.Element) {
 					ed.Bind(&d.editorHandle)
 				},
 				OnSubmit: func(ev composer.SubmitEvent) {
 					d.LastAction = "submitted"
 					d.LastEvent = ev
+					if d.StreamingKey == "streaming" && ev.Mode != composer.SendModeSteer {
+						d.Composer.EnqueueSubmission(ev)
+					}
 					d.Composer.PushHistory(ev.Text)
 					d.Composer.ClearDraft()
+					d.Files.Clear()
+				},
+				OnStop: func() {
+					d.StreamingKey = "idle"
+					d.LastAction = "stopped"
 				},
 			})
 
-			if !compactPreview {
-				status := composerSettingsCopy(locale, "StatusIdle")
-				switch {
-				case d.LastAction == "submitted":
-					status = galleryText(locale, "composerCompletionFeedbackSubmitted", map[string]any{
-						"count": fmt.Sprint(len(d.LastEvent.References)),
-						"text":  d.LastEvent.Text,
-					})
-				case d.LastPicked != "":
-					status = galleryText(locale, "composerSettingsStatusPicked", map[string]any{
-						"token": d.LastPicked,
-					})
-				}
-				ui.Text(c, status).Role(ui.RoleStatus).
-					FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+			statusLine := composerSettingsCopy(locale, "StatusIdle")
+			switch {
+			case d.LastAction == "stopped":
+				statusLine = galleryText(locale, "composerConversationStopped")
+			case d.LastAction == "submitted":
+				statusLine = galleryText(locale, "composerCompletionFeedbackSubmitted", map[string]any{
+					"count": fmt.Sprint(len(d.LastEvent.References)),
+					"text":  d.LastEvent.Text,
+				})
+			case d.LastPicked != "":
+				statusLine = galleryText(locale, "composerSettingsStatusPicked", map[string]any{
+					"token": d.LastPicked,
+				})
 			}
+			ui.Text(c, statusLine).Role(ui.RoleStatus).
+				FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 		})
-		renderComposerPreferenceSheet(c, &d.composerInputPreferences, compactPreview)
+
+		// Card 1: Input & submission
+		renderComposerInputSettingsSection(c, &d.composerInputPreferences, true)
+
+		// Card 2: Command palette & completion
+		renderComposerCompletionSettingsSection(c, &d.composerInputPreferences)
+
+		// Card 3: WorkingBar & top utility rail
+		renderComposerWorkingSettingsSection(c, &d.tray)
 	})
 }
 
 func (d *composerSettingsDemo) source() string {
-	return `// Imports: MyGo ui; Mila ui/composer.
-// Feed user preference state into composer.Options without storing persistence in Composer.
-categories := []composer.CompletionCategory{
-    {ID: "file", Trigger: composer.TriggerMention, Label: "Files"},
-    {ID: "folder", Trigger: composer.TriggerMention, Label: "Folders"},
-    {ID: "model", Trigger: composer.TriggerEntity, Label: "Models"},
-    {ID: "session", Trigger: composer.TriggerEntity, Label: "Sessions"},
-}
-if prefs.FoldersFirst {
-    categories[0], categories[1] = categories[1], categories[0]
-}
+	return `// Imports: MyGo ui; Mila ui/composer, ui/settings.
+// Bind host settings state directly to composer.Options; Composer owns zero persistence.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
-    SubmitShortcut: prefs.SubmitShortcut,
-    Completion: composer.CompletionOptions{
-        Items:                  m.indexedCandidates(prefs.IncludeHidden, prefs.IncludeSibling, prefs.MRU),
-        Categories:             categories,
-        DisableFolderDrillDown: !prefs.FolderDrillDown,
-        OnSelect:               m.recordMRU,
+    Status:           m.status(),
+    SubmitShortcut:   m.prefs.SubmitShortcut,
+    CollapseOnSubmit: m.prefs.CollapseOnSubmit,
+    EscapeStop:       m.prefs.EscapeStop,
+    Attachments: composer.AttachmentOptions{
+        Enabled:                  true,
+        Files:                    m.Files,
+        ImageViewer:              &m.Viewer,
+        DisableLongPasteCollapse: m.prefs.DisableLongPasteCollapse,
+        InlineAnchors:            m.prefs.InlineAnchors,
     },
-    OnSubmit: m.sendMessage,
+    Completion: m.prefs.CompletionOptions(m.Candidates),
+    OnSubmit:   m.sendMessage,
+    OnStop:     m.stopTurn,
 })`
 }
 
@@ -455,14 +841,12 @@ func (s *State) composerSettingsSections() []documentSection {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.SettingsModule
 	}
-	d.seed()
+	d.seedDemo(s.locale)
 	return []documentSection{
 		{ID: "usage", Title: composerSettingsCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
 			code := ""
 			if !s.Browser.ModuleStageOnly {
 				code = d.source()
-				ui.Text(c, composerSettingsCopy(c.Locale(), "Description")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    composerSettingsID,

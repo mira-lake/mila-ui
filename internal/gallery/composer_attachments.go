@@ -9,6 +9,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -17,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 const composerAttachmentsID = "composer-attachments"
@@ -156,45 +158,116 @@ func composerAttachmentsChartPNG() []byte {
 }
 
 type composerAttachmentsDemo struct {
-	Composer     composer.State
-	Files        *dropzone.State
-	Viewer       imageviewer.State
-	ThresholdKey string
-	CaptureCount int
-	LastAction   string
-	LastEvent    composer.SubmitEvent
-	Seeded       bool
+	Composer      composer.State
+	Files         *dropzone.State
+	Viewer        imageviewer.State
+	ThresholdKey  string
+	InlineAnchors bool
+	CaptureCount  int
+	LastAction    string
+	LastEvent     composer.SubmitEvent
+	Seeded        bool
+	SeededLocale  string
+	SeededText    string
 }
 
 func composerAttachmentsCopy(language, key string) string {
 	return galleryText(language, "composerAttachments"+key)
 }
 
-func (d *composerAttachmentsDemo) seed() {
-	if d.Seeded {
-		return
+func composerAttachmentsSeedAnchor(locale, category string) (token, badge string) {
+	zh := strings.HasPrefix(strings.ToLower(locale), "zh")
+	switch category {
+	case "image":
+		if zh {
+			return "[截图1]", "截图1"
+		}
+		return "[Image 1]", "Image 1"
+	case "paste":
+		if zh {
+			return "[粘贴1]", "粘贴1"
+		}
+		return "[Paste 1]", "Paste 1"
+	default:
+		if zh {
+			return "[文件1]", "文件1"
+		}
+		return "[File 1]", "File 1"
 	}
-	d.Seeded = true
-	d.ThresholdKey = "default"
-	if d.Files == nil {
-		d.Files = dropzone.NewState()
-	}
-	d.resetAttachments()
 }
 
-func (d *composerAttachmentsDemo) resetAttachments() {
+func replaceSeedAnchor(st *composer.State, placeholder, id, category, label, token, badge string) {
+	if st == nil || id == "" {
+		return
+	}
+	bIdx := strings.Index(st.Text, placeholder)
+	if bIdx < 0 {
+		return
+	}
+	start := utf8.RuneCountInString(st.Text[:bIdx])
+	end := start + utf8.RuneCountInString(placeholder)
+	st.InsertAttachmentAnchor(id, category, label, token, badge, start, end)
+}
+
+func (d *composerAttachmentsDemo) seed(locale string) {
+	if !d.Seeded {
+		d.Seeded = true
+		d.ThresholdKey = "default"
+		d.InlineAnchors = true
+		if d.Files == nil {
+			d.Files = dropzone.NewState()
+		}
+		d.resetAttachments(locale)
+		return
+	}
+	if locale != "" && d.SeededLocale != locale && d.LastAction == "" && d.Composer.Text == d.SeededText {
+		d.resetAttachments(locale)
+	}
+}
+
+func (d *composerAttachmentsDemo) resetAttachments(locale string) {
 	if d.Files == nil {
 		d.Files = dropzone.NewState()
 	}
-	d.Composer.ClearAttachments(d.Files)
-	d.Files.AddPNGBytes("latency-overview.png", composerAttachmentsChartPNG())
-	d.Files.AddCandidates([]dropzone.Candidate{{
+	d.Composer.ClearDraft()
+	d.Files.Clear()
+	d.CaptureCount = 0
+
+	imgItem, imgOK := d.Files.AddPNGBytes("latency-overview.png", composerAttachmentsChartPNG())
+	fileAdded := d.Files.AddCandidates([]dropzone.Candidate{{
 		Name:     "router_retry.go",
 		Size:     4820,
 		MIMEType: "text/x-go",
 		Source:   dropzone.SourceInitial,
 	}})
-	d.Composer.AddPastedSnippet(composerAttachmentsInitialLog)
+	snip := d.Composer.AddPastedSnippet(composerAttachmentsInitialLog)
+
+	if d.InlineAnchors {
+		const (
+			imgMark   = "\x00img\x00"
+			fileMark  = "\x00file\x00"
+			pasteMark = "\x00paste\x00"
+		)
+		d.Composer.Text = galleryText(locale, "composerAttachmentsSeedDraft", map[string]any{
+			"image": imgMark,
+			"file":  fileMark,
+			"paste": pasteMark,
+		})
+		if imgOK {
+			tok, badge := composerAttachmentsSeedAnchor(locale, "image")
+			replaceSeedAnchor(&d.Composer, imgMark, imgItem.ID, "image", imgItem.Name, tok, badge)
+		}
+		if len(fileAdded) > 0 {
+			tok, badge := composerAttachmentsSeedAnchor(locale, "file")
+			replaceSeedAnchor(&d.Composer, fileMark, fileAdded[0].ID, "file", fileAdded[0].Name, tok, badge)
+		}
+		if snip.ID != "" {
+			tok, badge := composerAttachmentsSeedAnchor(locale, "paste")
+			replaceSeedAnchor(&d.Composer, pasteMark, snip.ID, "paste", snip.Preview, tok, badge)
+		}
+	}
+	d.SeededLocale = locale
+	d.SeededText = d.Composer.Text
 }
 
 func (d *composerAttachmentsDemo) close() {
@@ -218,8 +291,8 @@ func (d *composerAttachmentsDemo) thresholds() (chars, lines int) {
 }
 
 func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compactPreview bool, onEditor func(ui.Element)) {
-	d.seed()
 	locale := c.Locale()
+	d.seed(locale)
 
 	minLines, maxLines := 2, 7
 	if compactPreview {
@@ -237,11 +310,13 @@ func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compac
 			DisableExpand: compactPreview,
 			OnEditor:      onEditor,
 			Attachments: composer.AttachmentOptions{
-				Enabled:                true,
-				Files:                  d.Files,
-				ImageViewer:            &d.Viewer,
-				LongPasteThreshold:     charThreshold,
-				LongPasteLineThreshold: lineThreshold,
+				Enabled:                  true,
+				Files:                    d.Files,
+				ImageViewer:              &d.Viewer,
+				LongPasteThreshold:       charThreshold,
+				LongPasteLineThreshold:   lineThreshold,
+				DisableLongPasteCollapse: d.ThresholdKey == "off",
+				InlineAnchors:            d.InlineAnchors,
 			},
 			OnSubmit: func(ev composer.SubmitEvent) {
 				d.LastAction = "submitted"
@@ -295,18 +370,20 @@ func (d *composerAttachmentsDemo) feedback(locale string) string {
 func (d *composerAttachmentsDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer, ui/dropzone, ui/imageviewer.
 // Retain composer.State, dropzone.State, and imageviewer.State on the host model.
-// File and long-paste chips share the bottom toolbar. Click a chip to inspect
-// an image or open the full pasted-text preview.
+// Enable InlineAnchors to insert localized [Image N]/[Paste N] cursor anchors
+// synced bidirectionally with the bottom dock chips.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
     Attachments: composer.AttachmentOptions{
-        Enabled:     true,
-        Files:       m.Files,
-        ImageViewer: &m.Viewer,
+        Enabled:       true,
+        Files:         m.Files,
+        ImageViewer:   &m.Viewer,
+        InlineAnchors: true,
     },
     OnSubmit: func(ev composer.SubmitEvent) {
-        // Read raw bytes on demand from m.Files.ItemData(att.ID).
-        m.sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets)
+        // Read raw bytes on demand from m.Files.ItemData(att.ID);
+        // ev.References contains exact rune ranges for inline attachment anchors.
+        m.sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets, ev.References)
         m.Composer.ClearDraft()
         m.Files.Clear()
     },
@@ -318,7 +395,7 @@ func (s *State) composerAttachmentsSections() []documentSection {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.AttachmentsModule
 	}
-	d.seed()
+	d.seed(s.locale)
 	return []documentSection{
 		{ID: "usage", Title: composerAttachmentsCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
 			code := ""
@@ -350,14 +427,19 @@ func (s *State) composerAttachmentsSections() []documentSection {
 							}).OnClick(func() {
 								d.CaptureCount++
 								name := fmt.Sprintf("capture-%02d.png", d.CaptureCount)
-								d.Files.EnqueuePNGBytes(c.Services(), name, composerAttachmentsChartPNG())
+								if item, ok := d.Files.AddPNGBytes(name, composerAttachmentsChartPNG()); ok && d.InlineAnchors {
+									d.Composer.QueueAttachmentAnchor(item.ID, "image", item.Name)
+								}
 							})
 
 							c.Key("insert-log")
 							button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.Options{
 								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
-								d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
+								sn := d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
+								if d.InlineAnchors {
+									d.Composer.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
+								}
 							})
 
 							c.Key("reset-attachments")
@@ -365,7 +447,7 @@ func (s *State) composerAttachmentsSections() []documentSection {
 								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
 								d.LastAction = ""
-								d.resetAttachments()
+								d.resetAttachments(locale)
 							})
 
 							c.Key("clear-attachments")
@@ -373,8 +455,28 @@ func (s *State) composerAttachmentsSections() []documentSection {
 								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
 								d.Composer.ClearAttachments(d.Files)
+								d.CaptureCount = 0
+							})
+
+							c.Key("clear-all")
+							button.Button(c, composerAttachmentsCopy(locale, "ClearAll"), button.Options{
+								Style: button.Style{Size: button.Small},
+							}).OnClick(func() {
+								d.LastAction = ""
+								d.Composer.ClearDraft()
+								d.Files.Clear()
+								d.CaptureCount = 0
 							})
 						})
+					})
+
+					c.Key("inline-anchors-toggle")
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+						toggle.Switch(c, &d.InlineAnchors, toggle.SwitchOptions{
+							Label: composerAttachmentsCopy(locale, "AnchorToggle"),
+						})
+						ui.Text(c, composerAttachmentsCopy(locale, "AnchorToggle")).
+							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 					})
 
 					c.Key("threshold-mode")

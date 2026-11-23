@@ -17,13 +17,14 @@ import (
 const composerCompletionID = "composer-completion"
 
 type composerCompletionDemo struct {
-	Composer     composer.State
+	Composer composer.State
+	composerInputPreferences
 	LoadingKey   string
 	LastAction   string
 	LastCommand  string
 	LastEvent    composer.SubmitEvent
 	editorHandle ui.Handle
-	Seeded       bool
+	DemoSeeded   bool
 }
 
 func composerCompletionCopy(language, key string) string {
@@ -31,11 +32,12 @@ func composerCompletionCopy(language, key string) string {
 }
 
 func (d *composerCompletionDemo) seed() {
-	if d.Seeded {
+	if d.DemoSeeded {
 		return
 	}
-	d.Seeded = true
+	d.DemoSeeded = true
 	d.LoadingKey = "ready"
+	d.composerInputPreferences.seed()
 }
 
 func composerCompletionCategories(locale string) []composer.CompletionCategory {
@@ -313,6 +315,20 @@ func renderComposerCompletion(c *ui.Context, d *composerCompletionDemo, compactP
 		items = nil
 	}
 
+	completionOpts := d.completionOptions(locale, items)
+	completionOpts.Loading = loading
+	completionOpts.OnCommand = func(item composer.CompletionItem, args string) {
+		d.LastAction = "command"
+		d.LastCommand = item.Label
+		switch item.ID {
+		case "cmd-plan":
+			d.Composer.PlanMode = !d.Composer.PlanMode
+		case "cmd-clear":
+			d.Composer.ClearDraft()
+		}
+		_ = args
+	}
+
 	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680)
 	stage.Children(func() {
 		c.Key("composer-completion")
@@ -321,22 +337,7 @@ func renderComposerCompletion(c *ui.Context, d *composerCompletionDemo, compactP
 			MinLines:      minLines,
 			MaxLines:      maxLines,
 			DisableExpand: compactPreview,
-			Completion: composer.CompletionOptions{
-				Items:      items,
-				Categories: composerCompletionCategories(locale),
-				Loading:    loading,
-				OnCommand: func(item composer.CompletionItem, args string) {
-					d.LastAction = "command"
-					d.LastCommand = item.Label
-					switch item.ID {
-					case "cmd-plan":
-						d.Composer.PlanMode = !d.Composer.PlanMode
-					case "cmd-clear":
-						d.Composer.ClearDraft()
-					}
-					_ = args
-				},
-			},
+			Completion:    completionOpts,
 			OnEditor: func(ed ui.Element) {
 				ed.Bind(&d.editorHandle)
 			},
@@ -378,15 +379,14 @@ func (d *composerCompletionDemo) insertTrigger(c *ui.Context, sym string) {
 func (d *composerCompletionDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer.
 // Retain composer.State on the host window model per conversation.
-// Composer shows inserted references in the bottom toolbar with a remove control.
+// Feed command-palette rules (category order, MRU, drill-down, scope) into CompletionOptions.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
     Completion: composer.CompletionOptions{
-        Items: m.Candidates,
-        Categories: []composer.CompletionCategory{
-            {ID: "model", Label: "Models"},
-            {ID: "session", Label: "Sessions"},
-        },
+        Items:                  m.indexedCandidates(prefs),
+        Categories:             m.orderedCategories(prefs),
+        DisableFolderDrillDown: !prefs.FolderDrillDown,
+        OnSelect:               m.recordMRU,
         OnCommand: func(item composer.CompletionItem, args string) {
             m.runSlashCommand(item.ID, args)
         },
@@ -404,7 +404,7 @@ func (s *State) composerCompletionSections() []documentSection {
 		d = &s.Composers.CompletionModule
 	}
 	d.seed()
-	return []documentSection{
+	sections := []documentSection{
 		{ID: "usage", Title: composerCompletionCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
 			code := ""
 			if !s.Browser.ModuleStageOnly {
@@ -465,15 +465,19 @@ func (s *State) composerCompletionSections() []documentSection {
 					locale := c.Locale()
 					t := c.Theme()
 					statusText := composerCompletionCopy(locale, "FeedbackIdle")
-					switch d.LastAction {
-					case "submitted":
+					switch {
+					case d.LastAction == "submitted":
 						statusText = galleryText(locale, "composerCompletionFeedbackSubmitted", map[string]any{
 							"count": fmt.Sprint(len(d.LastEvent.References)),
 							"text":  d.LastEvent.Text,
 						})
-					case "command":
+					case d.LastAction == "command":
 						statusText = galleryText(locale, "composerCompletionFeedbackCommand", map[string]any{
 							"command": d.LastCommand,
+						})
+					case d.LastPicked != "":
+						statusText = galleryText(locale, "composerSettingsStatusPicked", map[string]any{
+							"token": d.LastPicked,
 						})
 					}
 
@@ -507,10 +511,22 @@ func (s *State) composerCompletionSections() []documentSection {
 				},
 			})
 		}},
-		{ID: "contract", Title: composerCompletionCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerCompletionCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		{ID: "completion-settings", Title: composerSettingsCopy(s.locale, "SectionCompletionTitle"), Body: func(c *ui.Context, _ float32) {
+			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680).Children(func() {
+				renderComposerCompletionSettingsSection(c, &d.composerInputPreferences)
+			})
 		}},
 	}
+	if s.Browser.ModuleStageOnly {
+		return sections
+	}
+	return append(sections, documentSection{
+		ID:    "contract",
+		Title: composerCompletionCopy(s.locale, "ContractTitle"),
+		Body: func(c *ui.Context, _ float32) {
+			ui.Text(c, composerCompletionCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		},
+	})
 }
 
 func composerCompletionCatalogEntry() CatalogEntry {

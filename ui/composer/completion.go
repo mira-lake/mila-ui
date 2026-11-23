@@ -9,7 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -36,6 +38,9 @@ const (
 	TriggerSkill TriggerKind = "skill"
 	// TriggerCommand ('/') targets leading slash commands at the start of a draft.
 	TriggerCommand TriggerKind = "command"
+	// TriggerAttachment marks an inline attachment or pasted-snippet anchor
+	// (such as "[截图1]" or "[Image 1]") placed directly in the draft.
+	TriggerAttachment TriggerKind = "attachment"
 )
 
 // CompletionCategory configures a filter tab for entity or mention completion.
@@ -171,6 +176,8 @@ func toCoreTriggerKind(kind TriggerKind) composercore.TriggerKind {
 		return composercore.TriggerSkill
 	case TriggerCommand:
 		return composercore.TriggerCommand
+	case TriggerAttachment:
+		return composercore.TriggerAttachment
 	default:
 		return composercore.TriggerNone
 	}
@@ -186,6 +193,8 @@ func fromCoreTriggerKind(kind composercore.TriggerKind) TriggerKind {
 		return TriggerSkill
 	case composercore.TriggerCommand:
 		return TriggerCommand
+	case composercore.TriggerAttachment:
+		return TriggerAttachment
 	default:
 		return ""
 	}
@@ -365,6 +374,15 @@ func referenceTone(kind composercore.TriggerKind, category string, palette compo
 		return palette.skill
 	case composercore.TriggerCommand:
 		return palette.command
+	case composercore.TriggerAttachment:
+		if strings.EqualFold(category, "paste") {
+			return theme.Tone{
+				Text:    palette.pasteAccent,
+				Surface: palette.chipBg,
+				Border:  palette.chipBorder,
+			}
+		}
+		return palette.mention
 	default:
 		return palette.mention
 	}
@@ -1750,6 +1768,8 @@ func atomicRefDeleteTarget(text string, refs []composercore.TrackedRef, key ui.K
 func handleAtomicRefDeleteKey(
 	k ui.TextKey,
 	state *State,
+	files *dropzone.State,
+	viewer *imageviewer.State,
 	o Options,
 	selStart, selEnd int,
 ) bool {
@@ -1778,7 +1798,11 @@ func handleAtomicRefDeleteKey(
 		if idx < 0 {
 			return false
 		}
+		before := composercore.CloneTrackedRefs(state.refs)
 		removeTrackedReferenceAt(state, idx)
+		if dropped := collectDroppedAttachmentRefs(before, state.refs); len(dropped) > 0 {
+			removeBackingAttachmentsForDroppedAnchors(state, files, viewer, o, dropped)
+		}
 		if state.historyActive && state.Text != state.historyRecalled {
 			state.ResetHistoryNavigation()
 		}
@@ -1809,7 +1833,11 @@ func removeTrackedReferenceAt(state *State, idx int) {
 	}
 	start := target.ByteStart
 	end := target.ByteEnd
-	if end < len(state.Text) && state.Text[end] == ' ' {
+	if target.Trigger == composercore.TriggerAttachment {
+		if start > 0 && state.Text[start-1] == ' ' && end < len(state.Text) && state.Text[end] == ' ' {
+			end++
+		}
+	} else if end < len(state.Text) && state.Text[end] == ' ' {
 		end++
 	} else if start > 0 && state.Text[start-1] == ' ' {
 		start--
