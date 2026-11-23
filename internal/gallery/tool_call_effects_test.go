@@ -48,12 +48,12 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 
 	// Resting page must schedule no frames on initial mount.
 	if tt.FramePending() {
-		t.Fatal("ToolCall-05 scheduled frames at rest on initial mount")
+		t.Fatal("ToolCall-06 scheduled frames at rest on initial mount")
 	}
 	tt.SetLocale("en")
 	tt.Frame()
 	if tt.FramePending() {
-		t.Fatal("ToolCall-05 scheduled frames at rest after locale switch")
+		t.Fatal("ToolCall-06 scheduled frames at rest after locale switch")
 	}
 
 	// Replay Transition transitions and verify an expanded streaming card remains open through completion.
@@ -84,7 +84,7 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 	gotSlot := galleryRegionPixels(tt, slotX, slotY, slotX+16, slotY+16)
 	wantSlot := galleryRegionPixels(tt, int(refNode.Bounds.X), int(refNode.Bounds.Y), int(refNode.Bounds.X)+16, int(refNode.Bounds.Y)+16)
 	if !bytes.Equal(gotSlot, wantSlot) {
-		t.Fatalf("running ToolCall-05 status slot did not match public Arc spinner at identical phase (slot=(%d,%d) ref=%v)", slotX, slotY, refNode.Bounds)
+		t.Fatalf("running ToolCall-06 status slot did not match public Arc spinner at identical phase (slot=(%d,%d) ref=%v)", slotX, slotY, refNode.Bounds)
 	}
 
 	showArcRef = false
@@ -96,7 +96,7 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 	buildsWhenPaused := builds
 	tt.Advance(600 * time.Millisecond)
 	if builds != buildsWhenPaused {
-		t.Fatalf("ToolCall-05 replay clock rebuilt the view %d times while window was inactive", builds-buildsWhenPaused)
+		t.Fatalf("ToolCall-06 replay clock rebuilt the view %d times while window was inactive", builds-buildsWhenPaused)
 	}
 	tt.SetWindowActive(true)
 	tt.Frame()
@@ -123,7 +123,7 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 		t.Fatalf("Transition success row did not reach settled summary: %v", tt.Texts())
 	}
 	if tt.FramePending() {
-		t.Fatal("ToolCall-05 Transition workbench did not settle with zero pending frames after replay")
+		t.Fatal("ToolCall-06 Transition workbench did not settle with zero pending frames after replay")
 	}
 
 	// Toggle ActivityMarkerOnly and replay again to confirm clean settle.
@@ -134,6 +134,6 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 	mustClick(t, tt, "Replay all")
 	tt.Advance(3600 * time.Millisecond)
 	if tt.FramePending() {
-		t.Fatal("ToolCall-05 Transition workbench did not settle after marker-only replay")
+		t.Fatal("ToolCall-06 Transition workbench did not settle after marker-only replay")
 	}
 }

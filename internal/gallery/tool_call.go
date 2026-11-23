@@ -50,6 +50,7 @@ type toolCallDemo struct {
 	effects         executionEffectsDemo
 	iconSettings    toolCallIconSettings
 	story           toolCallStoryDemo
+	questionStory   toolCallQuestionStoryDemo
 	summary         summaryReplay
 	questions       map[string]*questionReplay
 	questionSeries  questionReplay
@@ -149,17 +150,14 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 			}
 			count := 0
 			for _, h := range recordedToolHeads {
-				if int(h.section) == section && !isContextReceipt(h.key) {
+				if int(h.section) == section && !isTopLevelToolCard(h.key) {
 					count++
 				}
-			}
-			if section == int(humanEvents) {
-				count++
 			}
 			frame := d.overviewClock.toolFrame(c, active)
 			d.renderCatalogGroup(c, "family/"+spec.title, spec.title, count, func() {
 				for _, h := range recordedToolHeads {
-					if int(h.section) != section || isContextReceipt(h.key) {
+					if int(h.section) != section || isTopLevelToolCard(h.key) {
 						continue
 					}
 					d.renderMaterial(c, h, width, true, frame)
@@ -170,10 +168,10 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 						d.summary.render(c, width, &d.iconSettings, frame)
 					}
 				}
-				if section == int(humanEvents) {
-					d.renderQuestionSeries(c, width, frame)
-				}
 			})
+			if section == int(humanEvents) {
+				d.renderStandaloneQuestions(c, width, true, frame)
+			}
 			if section == int(sessionEvents) {
 				d.renderContextReceipts(c, width, true, frame)
 			}

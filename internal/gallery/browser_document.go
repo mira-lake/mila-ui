@@ -594,6 +594,9 @@ func (s *State) pauseModulePlayback(entry CatalogEntry, now time.Time) {
 		case "tool-call-story":
 			d.story.clock.now(now, false)
 			d.story.lastTick = time.Time{}
+		case "tool-call-question-story":
+			d.questionStory.clock.now(now, false)
+			d.questionStory.lastTick = time.Time{}
 		case "tool-call-groups":
 			d.group.clock.now(now, false)
 		case "tool-call-effects":

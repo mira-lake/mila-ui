@@ -1451,6 +1451,7 @@
   "ToolCall-04": [],
   "ToolCall-05": [],
   "ToolCall-06": [],
+  "ToolCall-07": [],
   "Toolbar-01": [
     "var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"session\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: \"Overview\", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},\n        {ID: \"run-checks\", Label: \"Run checks\", Icon: icons.Play(), ShowLabel: true},\n    }},\n    {ID: \"workspace\", Items: []toolbar.Item{\n        {ID: \"switch-branch\", Label: \"Switch branch\", Icon: icons.GitBranch(), ShowLabel: true},\n        {ID: \"audit-policy\", Label: \"Audit policy\", Icon: icons.Lock(), Disabled: true},\n    }},\n    {ID: \"danger\", Items: []toolbar.Item{\n        {ID: \"clear-cache\", Label: \"Clear cache\", Icon: icons.Trash2(), ShowLabel: true, Danger: true},\n    }},\n}\ntoolbar.Toolbar(c, &state, groups, toolbar.Options{\n    Label: \"Workspace actions toolbar\", Size: button.Medium, Chrome: true, Disabled: false, ReduceMotion: false,\n    OnAction: host.Dispatch,\n})"
   ],

@@ -163,7 +163,7 @@ func readNarrativePlayback() *narrativeScript {
 	}
 	groupKind := func(e *narrativeEvent) bool {
 		switch e.Kind {
-		case "tool", "plan", "question", "approval":
+		case "tool", "plan", "approval":
 			return true
 		}
 		return false
@@ -212,15 +212,18 @@ func readNarrativePlayback() *narrativeScript {
 				kind = narrativeNodeUser
 			}
 			s.nodes = append(s.nodes, narrativeNode{kind: kind, event: i})
-		case "compaction", "recap":
+		case "compaction", "recap", "question":
 			closeGroup(-1)
 			s.nodes = append(s.nodes, narrativeNode{kind: narrativeNodeSolo, event: i})
-			if e.Kind == "compaction" {
+			switch e.Kind {
+			case "compaction":
 				s.compaction = i
 				s.busyDur[i] = narrativeCompaction.Milliseconds()
-			} else {
+			case "recap":
 				s.recap = i
 				s.busyDur[i] = e.Dur
+			case "question":
+				s.question = i
 			}
 		default:
 			if !groupKind(e) {
@@ -232,8 +235,6 @@ func readNarrativePlayback() *narrativeScript {
 			}
 			open.events = append(open.events, i)
 			switch e.Kind {
-			case "question":
-				s.question = i
 			case "approval":
 				s.approval = i
 			case "plan":
@@ -795,7 +796,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 
 	root.Children(func() {
 		// Compact live comparison & playback control bar synchronized with
-		// ToolCall-06 & localStorage: card and group framing on the left,
+		// ToolCall-07 & localStorage: card and group framing on the left,
 		// speed and transport on the right.
 		ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().Gap(8).Padding(8, 10).Radius(10).
 			Background(t.Surface.Alpha(.30)).Border(1, t.Border.Alpha(.52)).
@@ -933,13 +934,18 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 	}
 }
 
-// renderSolo renders the context operation between turns or after the closing reply.
+// renderSolo renders top-level cards (compaction, recap, and standalone
+// questions) outside execution groups.
 func (d *toolCallStoryDemo) renderSolo(c *ui.Context, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
 	switch script.events[idx].Kind {
 	case "compaction":
 		d.renderCompaction(c, script, idx, nameWidth, prefs, nextWakeup, frame)
 	case "recap":
 		d.renderRecap(c, script, idx, nameWidth, prefs, nextWakeup, frame)
+	case "question":
+		material := script.questionMaterial(c.Locale())
+		node := d.question.render(c, nameWidth, &material, prefs, frame)
+		storyRowEnterTransition(c, node, d.elapsed-script.events[idx].At < 180 && d.playing)
 	}
 }
 

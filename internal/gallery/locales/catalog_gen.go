@@ -46993,3 +46993,265 @@ func CallEffectNarrowInterrupted() string { return In(i18n.Locale()).CallEffectN
 func (msgs Messages) CallEffectNarrowInterrupted() string {
 	return Catalog.Format(msgs.locale, "callEffectNarrowInterrupted", nil)
 }
+
+// CatalogToolCallQuestionStoryName returns a localized message.
+func CatalogToolCallQuestionStoryName() string {
+	return In(i18n.Locale()).CatalogToolCallQuestionStoryName()
+}
+
+// CatalogToolCallQuestionStoryName returns a localized message.
+func (msgs Messages) CatalogToolCallQuestionStoryName() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_question_story_name", nil)
+}
+
+// CatalogToolCallQuestionStoryPurpose returns a localized message.
+func CatalogToolCallQuestionStoryPurpose() string {
+	return In(i18n.Locale()).CatalogToolCallQuestionStoryPurpose()
+}
+
+// CatalogToolCallQuestionStoryPurpose returns a localized message.
+func (msgs Messages) CatalogToolCallQuestionStoryPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_question_story_purpose", nil)
+}
+
+// CallAskReceiptName returns a localized message.
+func CallAskReceiptName() string { return In(i18n.Locale()).CallAskReceiptName() }
+
+// CallAskReceiptName returns a localized message.
+func (msgs Messages) CallAskReceiptName() string {
+	return Catalog.Format(msgs.locale, "callAskReceiptName", nil)
+}
+
+// CallAskReceiptDeliveredHint returns a localized message.
+func CallAskReceiptDeliveredHint() string { return In(i18n.Locale()).CallAskReceiptDeliveredHint() }
+
+// CallAskReceiptDeliveredHint returns a localized message.
+func (msgs Messages) CallAskReceiptDeliveredHint() string {
+	return Catalog.Format(msgs.locale, "callAskReceiptDeliveredHint", nil)
+}
+
+// CallQuestionStoryTitle returns a localized message.
+func CallQuestionStoryTitle() string { return In(i18n.Locale()).CallQuestionStoryTitle() }
+
+// CallQuestionStoryTitle returns a localized message.
+func (msgs Messages) CallQuestionStoryTitle() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryTitle", nil)
+}
+
+// CallQuestionStoryMode returns a localized message.
+func CallQuestionStoryMode() string { return In(i18n.Locale()).CallQuestionStoryMode() }
+
+// CallQuestionStoryMode returns a localized message.
+func (msgs Messages) CallQuestionStoryMode() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryMode", nil)
+}
+
+// CallQuestionStoryAuto returns a localized message.
+func CallQuestionStoryAuto() string { return In(i18n.Locale()).CallQuestionStoryAuto() }
+
+// CallQuestionStoryAuto returns a localized message.
+func (msgs Messages) CallQuestionStoryAuto() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryAuto", nil)
+}
+
+// CallQuestionStoryInteractive returns a localized message.
+func CallQuestionStoryInteractive() string { return In(i18n.Locale()).CallQuestionStoryInteractive() }
+
+// CallQuestionStoryInteractive returns a localized message.
+func (msgs Messages) CallQuestionStoryInteractive() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInteractive", nil)
+}
+
+// CallQuestionStoryUserTurn1 returns a localized message.
+func CallQuestionStoryUserTurn1() string { return In(i18n.Locale()).CallQuestionStoryUserTurn1() }
+
+// CallQuestionStoryUserTurn1 returns a localized message.
+func (msgs Messages) CallQuestionStoryUserTurn1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryUserTurn1", nil)
+}
+
+// CallQuestionStoryProse1 returns a localized message.
+func CallQuestionStoryProse1() string { return In(i18n.Locale()).CallQuestionStoryProse1() }
+
+// CallQuestionStoryProse1 returns a localized message.
+func (msgs Messages) CallQuestionStoryProse1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse1", nil)
+}
+
+// CallQuestionStoryBlockingTopic returns a localized message.
+func CallQuestionStoryBlockingTopic() string {
+	return In(i18n.Locale()).CallQuestionStoryBlockingTopic()
+}
+
+// CallQuestionStoryBlockingTopic returns a localized message.
+func (msgs Messages) CallQuestionStoryBlockingTopic() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryBlockingTopic", nil)
+}
+
+// CallQuestionStoryProse2 returns a localized message.
+func CallQuestionStoryProse2() string { return In(i18n.Locale()).CallQuestionStoryProse2() }
+
+// CallQuestionStoryProse2 returns a localized message.
+func (msgs Messages) CallQuestionStoryProse2() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse2", nil)
+}
+
+// CallQuestionStoryInTurnTopic returns a localized message.
+func CallQuestionStoryInTurnTopic() string { return In(i18n.Locale()).CallQuestionStoryInTurnTopic() }
+
+// CallQuestionStoryInTurnTopic returns a localized message.
+func (msgs Messages) CallQuestionStoryInTurnTopic() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnTopic", nil)
+}
+
+// CallQuestionStoryInTurnPrompt returns a localized message.
+func CallQuestionStoryInTurnPrompt() string { return In(i18n.Locale()).CallQuestionStoryInTurnPrompt() }
+
+// CallQuestionStoryInTurnPrompt returns a localized message.
+func (msgs Messages) CallQuestionStoryInTurnPrompt() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnPrompt", nil)
+}
+
+// CallQuestionStoryInTurnOpt1 returns a localized message.
+func CallQuestionStoryInTurnOpt1() string { return In(i18n.Locale()).CallQuestionStoryInTurnOpt1() }
+
+// CallQuestionStoryInTurnOpt1 returns a localized message.
+func (msgs Messages) CallQuestionStoryInTurnOpt1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnOpt1", nil)
+}
+
+// CallQuestionStoryInTurnOpt2 returns a localized message.
+func CallQuestionStoryInTurnOpt2() string { return In(i18n.Locale()).CallQuestionStoryInTurnOpt2() }
+
+// CallQuestionStoryInTurnOpt2 returns a localized message.
+func (msgs Messages) CallQuestionStoryInTurnOpt2() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnOpt2", nil)
+}
+
+// CallQuestionStorySkipTopic returns a localized message.
+func CallQuestionStorySkipTopic() string { return In(i18n.Locale()).CallQuestionStorySkipTopic() }
+
+// CallQuestionStorySkipTopic returns a localized message.
+func (msgs Messages) CallQuestionStorySkipTopic() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipTopic", nil)
+}
+
+// CallQuestionStorySkipPrompt returns a localized message.
+func CallQuestionStorySkipPrompt() string { return In(i18n.Locale()).CallQuestionStorySkipPrompt() }
+
+// CallQuestionStorySkipPrompt returns a localized message.
+func (msgs Messages) CallQuestionStorySkipPrompt() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipPrompt", nil)
+}
+
+// CallQuestionStorySkipOpt1 returns a localized message.
+func CallQuestionStorySkipOpt1() string { return In(i18n.Locale()).CallQuestionStorySkipOpt1() }
+
+// CallQuestionStorySkipOpt1 returns a localized message.
+func (msgs Messages) CallQuestionStorySkipOpt1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt1", nil)
+}
+
+// CallQuestionStorySkipOpt1Desc returns a localized message.
+func CallQuestionStorySkipOpt1Desc() string { return In(i18n.Locale()).CallQuestionStorySkipOpt1Desc() }
+
+// CallQuestionStorySkipOpt1Desc returns a localized message.
+func (msgs Messages) CallQuestionStorySkipOpt1Desc() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt1Desc", nil)
+}
+
+// CallQuestionStorySkipOpt2 returns a localized message.
+func CallQuestionStorySkipOpt2() string { return In(i18n.Locale()).CallQuestionStorySkipOpt2() }
+
+// CallQuestionStorySkipOpt2 returns a localized message.
+func (msgs Messages) CallQuestionStorySkipOpt2() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt2", nil)
+}
+
+// CallQuestionStorySkipOpt2Desc returns a localized message.
+func CallQuestionStorySkipOpt2Desc() string { return In(i18n.Locale()).CallQuestionStorySkipOpt2Desc() }
+
+// CallQuestionStorySkipOpt2Desc returns a localized message.
+func (msgs Messages) CallQuestionStorySkipOpt2Desc() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt2Desc", nil)
+}
+
+// CallQuestionStorySkipOpt3 returns a localized message.
+func CallQuestionStorySkipOpt3() string { return In(i18n.Locale()).CallQuestionStorySkipOpt3() }
+
+// CallQuestionStorySkipOpt3 returns a localized message.
+func (msgs Messages) CallQuestionStorySkipOpt3() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt3", nil)
+}
+
+// CallQuestionStorySkipOpt3Desc returns a localized message.
+func CallQuestionStorySkipOpt3Desc() string { return In(i18n.Locale()).CallQuestionStorySkipOpt3Desc() }
+
+// CallQuestionStorySkipOpt3Desc returns a localized message.
+func (msgs Messages) CallQuestionStorySkipOpt3Desc() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt3Desc", nil)
+}
+
+// CallQuestionStoryProse3 returns a localized message.
+func CallQuestionStoryProse3() string { return In(i18n.Locale()).CallQuestionStoryProse3() }
+
+// CallQuestionStoryProse3 returns a localized message.
+func (msgs Messages) CallQuestionStoryProse3() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse3", nil)
+}
+
+// CallQuestionStoryQueueTopic returns a localized message.
+func CallQuestionStoryQueueTopic() string { return In(i18n.Locale()).CallQuestionStoryQueueTopic() }
+
+// CallQuestionStoryQueueTopic returns a localized message.
+func (msgs Messages) CallQuestionStoryQueueTopic() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryQueueTopic", nil)
+}
+
+// CallQuestionStoryQueuePrompt returns a localized message.
+func CallQuestionStoryQueuePrompt() string { return In(i18n.Locale()).CallQuestionStoryQueuePrompt() }
+
+// CallQuestionStoryQueuePrompt returns a localized message.
+func (msgs Messages) CallQuestionStoryQueuePrompt() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryQueuePrompt", nil)
+}
+
+// CallQuestionStoryQueueOpt1 returns a localized message.
+func CallQuestionStoryQueueOpt1() string { return In(i18n.Locale()).CallQuestionStoryQueueOpt1() }
+
+// CallQuestionStoryQueueOpt1 returns a localized message.
+func (msgs Messages) CallQuestionStoryQueueOpt1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryQueueOpt1", nil)
+}
+
+// CallQuestionStoryQueueOpt2 returns a localized message.
+func CallQuestionStoryQueueOpt2() string { return In(i18n.Locale()).CallQuestionStoryQueueOpt2() }
+
+// CallQuestionStoryQueueOpt2 returns a localized message.
+func (msgs Messages) CallQuestionStoryQueueOpt2() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryQueueOpt2", nil)
+}
+
+// CallQuestionStoryProse4 returns a localized message.
+func CallQuestionStoryProse4() string { return In(i18n.Locale()).CallQuestionStoryProse4() }
+
+// CallQuestionStoryProse4 returns a localized message.
+func (msgs Messages) CallQuestionStoryProse4() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse4", nil)
+}
+
+// CallQuestionStoryProse4Direct returns a localized message.
+func CallQuestionStoryProse4Direct() string { return In(i18n.Locale()).CallQuestionStoryProse4Direct() }
+
+// CallQuestionStoryProse4Direct returns a localized message.
+func (msgs Messages) CallQuestionStoryProse4Direct() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse4Direct", nil)
+}
+
+// CallQuestionStoryProse5 returns a localized message.
+func CallQuestionStoryProse5() string { return In(i18n.Locale()).CallQuestionStoryProse5() }
+
+// CallQuestionStoryProse5 returns a localized message.
+func (msgs Messages) CallQuestionStoryProse5() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse5", nil)
+}
