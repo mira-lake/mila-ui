@@ -1057,8 +1057,8 @@ func buildAccentTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast
 				FillPressed:    ui.Hex("#214532"),
 				OnFill:         white,
 			},
-			Amber:  mkTone(ui.Hex("#f0cc86"), ui.Hex("#dfae54"), ui.Hex("#8c5800"), ui.Hex("#7a4c00"), ui.Hex("#694100")),
-			Rose:   mkTone(ui.Hex("#faa4b7"), ui.Hex("#eb7891"), ui.Hex("#a83150"), ui.Hex("#942845"), ui.Hex("#80203a")),
+			Amber: mkTone(ui.Hex("#f0cc86"), ui.Hex("#dfae54"), ui.Hex("#8c5800"), ui.Hex("#7a4c00"), ui.Hex("#694100")),
+			Rose:  mkTone(ui.Hex("#faa4b7"), ui.Hex("#eb7891"), ui.Hex("#a83150"), ui.Hex("#942845"), ui.Hex("#80203a")),
 		}
 	default:
 		bAlpha := float32(.36)
