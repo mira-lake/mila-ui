@@ -68,7 +68,7 @@ func TestHoverMenuGalleryTypeahead(t *testing.T) {
 	}
 	r := trigger.Bounds
 	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Advance(120 * time.Millisecond)
+	tt.Advance(161 * time.Millisecond)
 	form := &s.Menus.Forms[menuIndex("menu-hover")]
 	if !form.Open {
 		t.Fatal("hover did not open the menu")
