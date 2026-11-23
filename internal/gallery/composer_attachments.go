@@ -17,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 const composerAttachmentsID = "composer-attachments"
@@ -156,14 +157,15 @@ func composerAttachmentsChartPNG() []byte {
 }
 
 type composerAttachmentsDemo struct {
-	Composer     composer.State
-	Files        *dropzone.State
-	Viewer       imageviewer.State
-	ThresholdKey string
-	CaptureCount int
-	LastAction   string
-	LastEvent    composer.SubmitEvent
-	Seeded       bool
+	Composer      composer.State
+	Files         *dropzone.State
+	Viewer        imageviewer.State
+	ThresholdKey  string
+	InlineAnchors bool
+	CaptureCount  int
+	LastAction    string
+	LastEvent     composer.SubmitEvent
+	Seeded        bool
 }
 
 func composerAttachmentsCopy(language, key string) string {
@@ -176,6 +178,7 @@ func (d *composerAttachmentsDemo) seed() {
 	}
 	d.Seeded = true
 	d.ThresholdKey = "default"
+	d.InlineAnchors = true
 	if d.Files == nil {
 		d.Files = dropzone.NewState()
 	}
@@ -237,11 +240,13 @@ func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compac
 			DisableExpand: compactPreview,
 			OnEditor:      onEditor,
 			Attachments: composer.AttachmentOptions{
-				Enabled:                true,
-				Files:                  d.Files,
-				ImageViewer:            &d.Viewer,
-				LongPasteThreshold:     charThreshold,
-				LongPasteLineThreshold: lineThreshold,
+				Enabled:                  true,
+				Files:                    d.Files,
+				ImageViewer:              &d.Viewer,
+				LongPasteThreshold:       charThreshold,
+				LongPasteLineThreshold:   lineThreshold,
+				DisableLongPasteCollapse: d.ThresholdKey == "off",
+				InlineAnchors:            d.InlineAnchors,
 			},
 			OnSubmit: func(ev composer.SubmitEvent) {
 				d.LastAction = "submitted"
@@ -295,18 +300,20 @@ func (d *composerAttachmentsDemo) feedback(locale string) string {
 func (d *composerAttachmentsDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer, ui/dropzone, ui/imageviewer.
 // Retain composer.State, dropzone.State, and imageviewer.State on the host model.
-// File and long-paste chips share the bottom toolbar. Click a chip to inspect
-// an image or open the full pasted-text preview.
+// Enable InlineAnchors to insert localized [Image N]/[Paste N] cursor anchors
+// synced bidirectionally with the bottom dock chips.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
     Attachments: composer.AttachmentOptions{
-        Enabled:     true,
-        Files:       m.Files,
-        ImageViewer: &m.Viewer,
+        Enabled:       true,
+        Files:         m.Files,
+        ImageViewer:   &m.Viewer,
+        InlineAnchors: true,
     },
     OnSubmit: func(ev composer.SubmitEvent) {
-        // Read raw bytes on demand from m.Files.ItemData(att.ID).
-        m.sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets)
+        // Read raw bytes on demand from m.Files.ItemData(att.ID);
+        // ev.References contains exact rune ranges for inline attachment anchors.
+        m.sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets, ev.References)
         m.Composer.ClearDraft()
         m.Files.Clear()
     },
@@ -350,14 +357,19 @@ func (s *State) composerAttachmentsSections() []documentSection {
 							}).OnClick(func() {
 								d.CaptureCount++
 								name := fmt.Sprintf("capture-%02d.png", d.CaptureCount)
-								d.Files.EnqueuePNGBytes(c.Services(), name, composerAttachmentsChartPNG())
+								if item, ok := d.Files.AddPNGBytes(name, composerAttachmentsChartPNG()); ok && d.InlineAnchors {
+									d.Composer.QueueAttachmentAnchor(item.ID, "image", item.Name)
+								}
 							})
 
 							c.Key("insert-log")
 							button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.Options{
 								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
-								d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
+								sn := d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
+								if d.InlineAnchors {
+									d.Composer.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
+								}
 							})
 
 							c.Key("reset-attachments")
@@ -375,6 +387,15 @@ func (s *State) composerAttachmentsSections() []documentSection {
 								d.Composer.ClearAttachments(d.Files)
 							})
 						})
+					})
+
+					c.Key("inline-anchors-toggle")
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+						toggle.Switch(c, &d.InlineAnchors, toggle.SwitchOptions{
+							Label: composerAttachmentsCopy(locale, "AnchorToggle"),
+						})
+						ui.Text(c, composerAttachmentsCopy(locale, "AnchorToggle")).
+							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 					})
 
 					c.Key("threshold-mode")

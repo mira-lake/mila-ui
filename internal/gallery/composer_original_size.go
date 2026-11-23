@@ -16,6 +16,7 @@ func (s *State) composerOriginalSize(c *ui.Context) {
 		gutter = theme.SpaceControl
 	}
 	d := &s.Composers.AttachmentsForm
+	expandedBefore := d.Composer.Expanded
 	var composing bool
 
 	// The detail and stage are mutually exclusive mounts of the same Form.
@@ -54,9 +55,10 @@ func (s *State) composerOriginalSize(c *ui.Context) {
 		})
 	})
 
-	// Window-scope shortcuts run behind native overlay shortcuts. Some hosts
-	// can also deliver Escape alongside preedit; leave that key to the IME.
-	if c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() && !composing {
+	// Window-scope shortcuts run behind native overlay shortcuts. Yield Escape
+	// when the composer was expanded (so Esc collapses it first) or during IME
+	// composition.
+	if !expandedBefore && !composing && c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
 		s.closeOriginalSize()
 	}
 }

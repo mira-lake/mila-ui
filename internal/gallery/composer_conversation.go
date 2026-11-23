@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -49,13 +50,13 @@ type composerConversationDemo struct {
 	tray        composerTopTray
 	voice       composerVoice
 
-	prefsOpen, traySettingsOpen, composing bool
-	prefsScroll, traySettingsScroll        ui.ScrollState
-	transcriptScroll                       ui.ScrollState
-	transcriptOffset                       float32
-	readingHistory                         bool
-	draftScroll                            ui.ScrollState
-	messages                               []composerConversationMessage
+	settingsOpen, composing bool
+	settingsScroll          ui.ScrollState
+	transcriptScroll        ui.ScrollState
+	transcriptOffset        float32
+	readingHistory          bool
+	draftScroll             ui.ScrollState
+	messages                []composerConversationMessage
 }
 
 func (d *composerConversationDemo) seed(locale string) {
@@ -178,6 +179,7 @@ func (d *composerConversationDemo) advance(c *ui.Context) {
 func (s *State) composerConversationOptions(c *ui.Context, d *composerConversationDemo, compact bool) composer.Options {
 	locale := c.Locale()
 	toolbar := &d.toolbar
+	toolbar.Composer.SendMode = d.preferences.sendMode()
 	var status composer.Status
 	if _, running := d.tray.workingExecution(); running {
 		status = composer.StatusStreaming
@@ -215,11 +217,19 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 	}
 	return composer.Options{
 		SendModeVisibility: composer.SendModeHidden,
-		Status:             status, SubmitShortcut: d.preferences.submitShortcut(),
-		MinLines: 2, MaxLines: maxLines, DisableExpand: compact,
+		Status:             status,
+		SubmitShortcut:     d.preferences.submitShortcut(),
+		CollapseOnSubmit:   d.preferences.CollapseOnSubmit,
+		EscapeStop:         d.preferences.escapeStop(),
+		MinLines:           2, MaxLines: maxLines, DisableExpand: compact,
 		ReduceMotion: compact, Voice: d.voice.options(c), Completion: completion,
-		Attachments: composer.AttachmentOptions{Enabled: true, Files: d.toolbar.Files},
-		TopTray:     func(c *ui.Context) { d.tray.renderTopTray(c, locale, "composer-08", compact) },
+		Attachments: composer.AttachmentOptions{
+			Enabled:                  true,
+			Files:                    d.toolbar.Files,
+			DisableLongPasteCollapse: d.preferences.disableLongPasteCollapse(),
+			InlineAnchors:            d.preferences.InlineAnchors,
+		},
+		TopTray: func(c *ui.Context) { d.tray.renderTopTray(c, locale, "composer-07", compact) },
 		Toolbar: composer.ToolbarOptions{
 			Actions: composerContextActions(locale, s.Dropzones.pick != nil), Execution: toolbar.executionOptions(locale),
 			Context: composer.ContextOptions{
@@ -367,14 +377,10 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 				}
 			})
 			ui.Row(c).MinWidth(0).Grow(1).Gap(6).Wrap().Justify(ui.End).Children(func() {
-				c.Key("preferences")
-				button.Button(c, composerSettingsCopy(locale, "Title"), button.Options{
+				c.Key("composer-settings-open")
+				button.Button(c, galleryText(locale, "composerConversationSettingsButton"), button.Options{
 					Icon: icons.Sliders(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { d.prefsOpen = true })
-				c.Key("working-bar-settings")
-				button.Button(c, composerRailCopy(locale, "WorkingHeading"), button.Options{
-					Icon: icons.Settings(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { d.traySettingsOpen = true })
+				}).OnClick(func() { d.settingsOpen = true })
 				if running && !compacting {
 					c.Key("complete-turn")
 					button.Button(c, galleryText(locale, "composerConversationComplete"), button.Options{
@@ -393,18 +399,16 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 			})
 		})
 	})
-	c.Key("conversation-preferences")
-	surface.Dialog(c, &d.prefsOpen, surface.DialogOptions{
-		Title: composerSettingsCopy(locale, "Title"), Width: 580,
+	c.Key("conversation-unified-settings")
+	surface.Dialog(c, &d.settingsOpen, surface.DialogOptions{
+		Title: galleryText(locale, "composerConversationSettingsTitle"), Width: 680,
 	}, func() {
-		renderComposerPreferenceSheet(c, &d.preferences, false)
-	}, nil, &d.prefsScroll)
-	c.Key("working-bar-preferences")
-	surface.Dialog(c, &d.traySettingsOpen, surface.DialogOptions{
-		Title: composerRailCopy(locale, "WorkingHeading"), Width: 560,
-	}, func() {
-		d.tray.WorkingSettings.render(c, &d.tray)
-	}, nil, &d.traySettingsScroll)
+		ui.Column(c).FillWidth().MinWidth(0).Gap(22).Children(func() {
+			renderComposerInputSettingsSection(c, &d.preferences, true)
+			renderComposerCompletionSettingsSection(c, &d.preferences)
+			renderComposerWorkingSettingsSection(c, &d.tray)
+		})
+	}, nil, &d.settingsScroll)
 }
 
 func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
@@ -444,7 +448,12 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 
 func (s *State) composerConversationOriginalSize(c *ui.Context) {
 	d := &s.Composers.ConversationForm
-	handlingEscape := d.prefsOpen || d.traySettingsOpen ||
+	_, running := d.tray.workingExecution()
+	escapeStopReady := running && d.preferences.escapeStop() != composer.EscapeStopOff &&
+		strings.TrimSpace(d.toolbar.Composer.Text) == "" &&
+		d.toolbar.Files.Len() == 0 && len(d.toolbar.Composer.PastedSnippets()) == 0
+	handlingEscape := d.settingsOpen ||
+		d.toolbar.Composer.Expanded || escapeStopReady ||
 		d.tray.Goal.Open || d.tray.Todo.Open || d.tray.TasksPopover.Open || d.toolbar.Context.Open() ||
 		d.toolbar.Composer.HasActiveCheckout() || d.voice.VoicePhase != recorder.Idle
 	w, h := c.Size()
@@ -486,16 +495,23 @@ func (s *State) composerConversationSections() []documentSection {
 const composerConversationSource = `c.Key("conversation-composer")
 composer.Composer(c, &m.Draft, composer.Options{
     SendModeVisibility: composer.SendModeHidden,
-    Status: m.status(),
-    SubmitShortcut: m.inputPreferences.SubmitShortcut,
-    Completion: m.completionOptions(),
-    Attachments: composer.AttachmentOptions{Enabled: true},
+    Status:             m.status(),
+    SubmitShortcut:     m.inputPreferences.SubmitShortcut,
+    CollapseOnSubmit:   m.inputPreferences.CollapseOnSubmit,
+    EscapeStop:         m.inputPreferences.EscapeStop,
+    Completion:         m.completionOptions(),
+    Attachments: composer.AttachmentOptions{
+        Enabled:                  true,
+        Files:                    m.Files,
+        DisableLongPasteCollapse: m.inputPreferences.DisableLongPasteCollapse,
+        InlineAnchors:            m.inputPreferences.InlineAnchors,
+    },
     Toolbar: m.toolbarOptions(),
     TopTray: m.renderWorkingAndUtilities,
     Orchestration: composer.OrchestrationOptions{
-        Enabled: true,
+        Enabled:   true,
         Placement: composer.OrchestrationAboveTopTray,
-        OnSteer: m.steerPending,
+        OnSteer:   m.steerPending,
     },
     OnSubmit: func(ev composer.SubmitEvent) {
         if m.shouldEnqueue(ev) {

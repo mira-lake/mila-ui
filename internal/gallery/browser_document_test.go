@@ -19,7 +19,7 @@ func TestOLEDContentsShowsSelectionWithALeadingLine(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-	s.RestoreBrowserLocation("#components/Composer-05")
+	s.RestoreBrowserLocation("#components/Composer-04")
 	tt := ui.NewTester(s.View, 1280, 900)
 	row, ok := tt.AccessByRole(ui.RoleButton, "跳转到工具栏与模型选择器")
 	if !ok || !row.Checked {

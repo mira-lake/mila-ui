@@ -52,6 +52,22 @@ func (s *State) AnchorBadge(id string) string {
 	return s.attachmentAnchors[id].Badge
 }
 
+// QueueAttachmentAnchor schedules a localized inline anchor token (for example
+// "[截图1]" / "[Image 1]" or "[粘贴1]" / "[Paste 1]") for attachment or snippet
+// id to be inserted at the last caret position on the next build frame when
+// AttachmentOptions.InlineAnchors is enabled.
+func (s *State) QueueAttachmentAnchor(id, category, label string) {
+	if s == nil || id == "" {
+		return
+	}
+	start, end := s.lastSelStart, s.lastSelEnd
+	if start == 0 && end == 0 && s.lastText == "" && s.Text != "" {
+		total := utf8.RuneCountInString(s.Text)
+		start, end = total, total
+	}
+	queuePendingTextAnchor(s, id, category, label, start, end)
+}
+
 // InsertAttachmentAnchor inserts an inline attachment anchor token at
 // [selStart, selEnd] (rune offsets; negative values append at the end of Text),
 // tracks it as an atomic TriggerAttachment reference, and binds badge metadata

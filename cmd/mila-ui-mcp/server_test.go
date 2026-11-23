@@ -144,7 +144,7 @@ func TestSearchComponents(t *testing.T) {
 		{"button-01", "", "Button-01", "ui/button", "button.md"},
 		{"Text Button", "Basic Controls", "Button-01", "ui/button", "button.md"},
 		{"文字按钮", "基础控件", "Button-01", "ui/button", "button.md"},
-		{"Toolbar & Model Selector", "AI Components", "Composer-05", "ui/composer", "composer.md"},
+		{"Toolbar & Model Selector", "AI Components", "Composer-04", "ui/composer", "composer.md"},
 		{"Calendar-01", "Specialized", "Calendar-01", "ui/calendar", "calendar.md"},
 		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation.md"},
 		{"#components/sidebar-icon-tree", "", "Sidebar-09", "ui/sidebar", "sidebar.md"},

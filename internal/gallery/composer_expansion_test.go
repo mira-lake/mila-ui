@@ -20,7 +20,7 @@ func openComposerConversation(t *testing.T, w, h int, mode theme.AppearanceMode)
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-	s.RestoreBrowserLocation("#components/Composer-08")
+	s.RestoreBrowserLocation("#components/Composer-07")
 	tt := ui.NewTester(s.View, w, h)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -176,7 +176,7 @@ func TestComposerConversationExpandedDraft(t *testing.T) {
 			const latest = "Transcript message 64"
 			last := originalSizeBounds(t, tt, latest)
 			controlsEnd := float32(0)
-			for _, label := range []string{"Composer Preferences", "WorkingBar settings", "Complete Turn"} {
+			for _, label := range []string{"Composer settings", "Complete Turn"} {
 				r := originalSizeBounds(t, tt, label)
 				controlsEnd = max(controlsEnd, r.Y+r.H)
 			}
@@ -408,7 +408,7 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 				}
 				pixel("canvas", img.RGBAAt(20, 650), tok.Surface.Canvas)
 				pixel("card face", img.RGBAAt(int(r.X)-6, int(r.Y)+12), face)
-				pixel("editor inset", img.RGBAAt(int(r.X+r.W)-24, int(r.Y)+6), tok.Surface.Inset)
+				pixel("editor surface", img.RGBAAt(int(r.X+r.W)-24, int(r.Y)+6), face)
 				pixel("card edge", img.RGBAAt(int(r.X)-15, int(r.Y)+12), theme.Composite(border, face))
 				b := send.Bounds
 				pixel("Send face", img.RGBAAt(int(b.X)+5, int(b.Y+b.H/2)), sendFace)
@@ -461,7 +461,7 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 			}
 			// Long message bubbles extend underneath the trailing card pad.
 			for y := int(r.Y) + 18; y < int(r.Y+r.H)-10; y++ {
-				if px := img.RGBAAt(int(r.X+r.W)+40, y); !composerPixelNear(px, planFace) {
+				if px := img.RGBAAt(int(r.X+r.W)+10, y); !composerPixelNear(px, planFace) {
 					t.Fatalf("transcript influenced the Plan face at y=%d: %v, want %+v", y, px, planFace)
 				}
 			}

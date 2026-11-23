@@ -34,7 +34,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Composer-08")
+	s.RestoreBrowserLocation("#components/Composer-07")
 	tt := ui.NewTester(s.View, 1280, 900)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -48,7 +48,26 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	if _, ok := tt.Find("Queue"); ok || d.preferences.submitShortcut() != composer.SubmitEnter {
 		t.Fatal("the working composer must hide the delivery menu and default to Enter")
 	}
-	clickOriginalSize(t, tt, "WorkingBar settings")
+	// Open unified Settings dialog mounting Card 1 (Input) + Card 2 (Completion) + Card 3 (WorkingBar).
+	clickOriginalSize(t, tt, "Composer settings")
+	clickOriginalSize(t, tt, "Ctrl+Enter")
+	if d.preferences.submitShortcut() != composer.SubmitModEnter {
+		t.Fatal("could not choose modified Enter to submit")
+	}
+	clickOriginalSize(t, tt, "Keyboard shortcuts")
+	if !tt.HasText("Alt+Enter") {
+		t.Fatal("Keyboard shortcuts popover did not dynamically show Alt+Enter override in Ctrl+Enter mode")
+	}
+	tt.Key(0, ui.KeyEscape)
+	clickOriginalSize(t, tt, "Enter")
+	clickOriginalSize(t, tt, "Keyboard shortcuts")
+	if !tt.HasText("Ctrl+Enter") && !tt.HasText("⌘+Enter") {
+		t.Fatal("Keyboard shortcuts popover did not dynamically switch override to Ctrl/⌘+Enter in Enter mode")
+	}
+	tt.Key(0, ui.KeyEscape)
+	// Scroll down inside the unified dialog to Card 3 (WorkingBar) and toggle shared WorkingBar settings.
+	d.settingsScroll.Y = 1200
+	tt.Frame()
 	clickComposerSelect(t, tt, "Activity mark")
 	clickOriginalSize(t, tt, "Fluid Orb")
 	clickOriginalSize(t, tt, "On the bar · Output speed")
@@ -58,19 +77,8 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	metrics := settings.metrics("en", settings.snapshot("en").Ref, false, "", false)
 	if settings.data.Activity != workingIDs[7] || !slices.Contains(metrics.IDs, "speed") ||
 		!slices.Equal(metrics.DetailIDs, workingMetricIDs) ||
-		d.traySettingsOpen || !s.Browser.OriginalSizeOpen {
-		t.Fatal("the complete Composer did not adopt the shared WorkingBar settings")
-	}
-	clickOriginalSize(t, tt, "Composer Preferences")
-	clickOriginalSize(t, tt, "Ctrl+Enter")
-	if d.preferences.submitShortcut() != composer.SubmitModEnter {
-		t.Fatal("could not choose modified Enter to submit")
-	}
-	clickOriginalSize(t, tt, "Enter")
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if d.preferences.submitShortcut() != composer.SubmitEnter || !s.Browser.OriginalSizeOpen {
-		t.Fatal("preferences did not configure the mounted composer or closed the conversation")
+		d.settingsOpen || d.preferences.submitShortcut() != composer.SubmitEnter || !s.Browser.OriginalSizeOpen {
+		t.Fatal("the complete Composer unified settings dialog did not apply all shared cards cleanly")
 	}
 	clickOriginalSize(t, tt, "More actions")
 	clickOriginalSize(t, tt, "Commands")
@@ -101,8 +109,8 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 		t.Fatalf("Enter did not enqueue and clear the sent draft: blocks=%+v, text=%q", blocks, state.Text)
 	}
 	message := blocks[0].Messages[0]
-	if len(message.References) != 1 || len(message.Attachments) != 2 {
-		t.Fatalf("queued reference, image, and long paste were not carried: %+v", message)
+	if len(message.References) != 2 || len(message.Attachments) != 2 {
+		t.Fatalf("queued reference, inline paste anchor, image, and long paste were not carried: %+v", message)
 	}
 	file, ok := message.Attachments[0].File()
 	if !ok || !bytes.Equal(file.Data, png) {
@@ -129,7 +137,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	}
 	tt.Frame()
 	if items, pastes := d.toolbar.Files.Summaries(), state.PastedSnippets(); len(items) != 1 || items[0].Name != "queue.png" ||
-		len(pastes) != 1 || pastes[0].Text != paste || len(state.References()) != 1 {
+		len(pastes) != 1 || pastes[0].Text != paste || len(state.References()) != 2 {
 		t.Fatalf("checkout did not restore the selected payload: files=%+v, pastes=%+v", items, pastes)
 	}
 
@@ -170,7 +178,7 @@ func TestComposerConversationNarrowAndBarrier(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Composer-08")
+	s.RestoreBrowserLocation("#components/Composer-07")
 	tt := ui.NewTester(s.View, 390, 844)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -246,7 +254,7 @@ func TestComposerConversationEscapeCancelsRecordingBeforeLeaving(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Composer-08")
+	s.RestoreBrowserLocation("#components/Composer-07")
 	tt := ui.NewTester(s.View, 430, 780)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -257,9 +265,18 @@ func TestComposerConversationEscapeCancelsRecordingBeforeLeaving(t *testing.T) {
 	if s.Composers.ConversationForm.voice.VoicePhase != recorder.Idle || !s.Browser.OriginalSizeOpen {
 		t.Fatal("Escape must cancel recording and leave the composer open")
 	}
+	// Streaming is active with double-Esc stop protection: first Esc arms, second stops, third leaves Original-size.
+	tt.Key(0, ui.KeyEscape)
+	if !tt.HasText("Press Esc again to stop") || !s.Browser.OriginalSizeOpen {
+		t.Fatal("first idle Escape while streaming should arm double-Esc stop without leaving Original-size")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Composers.ConversationForm.tray.WorkingExecKey != "stopped" || !s.Browser.OriginalSizeOpen {
+		t.Fatal("second Escape within window should stop streaming without leaving Original-size")
+	}
 	tt.Key(0, ui.KeyEscape)
 	if s.Browser.OriginalSizeOpen {
-		t.Fatal("Escape did not leave the composer after recording ended")
+		t.Fatal("Escape did not leave the composer after streaming stopped")
 	}
 }
 
@@ -268,7 +285,7 @@ func TestComposerConversationInPlaceVoiceLifecycleAndMatrix(t *testing.T) {
 		s := New()
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/Composer-08")
+		s.RestoreBrowserLocation("#components/Composer-07")
 		tt := ui.NewTester(s.View, 1280, 900)
 		tt.SetLocale("en")
 		tt.Frame()
@@ -377,7 +394,7 @@ func TestComposerConversationInPlaceVoiceLifecycleAndMatrix(t *testing.T) {
 		s := New()
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/Composer-08")
+		s.RestoreBrowserLocation("#components/Composer-07")
 		tt := ui.NewTester(s.View, 390, 844)
 		tt.SetLocale("en")
 		tt.Frame()
