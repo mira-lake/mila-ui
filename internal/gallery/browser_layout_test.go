@@ -258,11 +258,15 @@ func TestBrowserDetailToolbarFitsNarrowWindows(t *testing.T) {
 					defer s.Close()
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/Sidebar-02")
+					siblings, _ := siblingModuleEntries(catalogEntry(s.Page))
+					if len(siblings) == 0 {
+						t.Fatal("Sidebar-02 has no sibling module entries")
+					}
 					tt := ui.NewTester(s.View, width, 844)
 					tt.SetLocale(language)
 					for _, label := range []string{
 						galleryText(language, "shellBack"),
-						galleryText(language, "moduleViewAll", map[string]any{"count": 8}),
+						galleryText(language, "moduleViewAll", map[string]any{"count": len(siblings)}),
 						galleryText(language, "siblingPrev"), galleryText(language, "siblingNext"),
 						galleryText(language, "shellContents"),
 					} {
