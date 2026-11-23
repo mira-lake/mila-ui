@@ -2,12 +2,15 @@ package theme_test
 
 import (
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
 func TestOLEDCornerSpecZeroAllocs(t *testing.T) {
@@ -67,6 +70,43 @@ func TestOLEDCornerSpecStandardAndHighContrast(t *testing.T) {
 	}
 }
 
+func TestPaintCornerBracketsExtremeGeometry(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensForAppearance(app)
+	spec := tok.OLEDCornerSpec(false, theme.CornerBracketFocus)
+	nan := float32(math.NaN())
+	inf := float32(math.Inf(1))
+
+	// Nil painter must be a safe no-op.
+	theme.PaintCornerBrackets(nil, ui.Rect{W: 40, H: 40}, 4, spec)
+
+	var smallBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Column(c).Fill().Padding(12).Background(tok.Surface.Canvas).Children(func() {
+			// Tiny box triggers the single-stroke fast path (W <= 2*Arm && H <= 2*Arm).
+			box := ui.Box(c).Size(20, 20).Background(tok.Surface.Canvas).DrawOver(func(p *ui.Painter, r ui.Rect) {
+				theme.PaintCornerBrackets(p, ui.Rect{W: 0, H: 20}, 4, spec)
+				theme.PaintCornerBrackets(p, ui.Rect{X: nan, Y: 0, W: 20, H: 20}, 4, spec)
+				theme.PaintCornerBrackets(p, ui.Rect{W: inf, H: 20}, nan, spec)
+				theme.PaintCornerBrackets(p, r, 4, theme.CornerBracketSpec{Arm: nan, Bracket: spec.Bracket})
+				theme.PaintCornerBrackets(p, r, 4, theme.CornerBracketSpec{Arm: inf, Bracket: spec.Bracket})
+				theme.PaintCornerBrackets(p, r, 4, spec)
+			})
+			smallBounds = box.Bounds()
+		})
+	}, 100, 100)
+	tt.Frame()
+	tt.Frame()
+
+	img := tt.Image()
+	midX := int(smallBounds.X + smallBounds.W/2)
+	topY := int(smallBounds.Y)
+	if got, want := img.RGBAAt(midX, topY), rgbaOf(spec.Bracket); got != want {
+		t.Errorf("small-box single-stroke fast path top pixel (%d,%d) = %v, want %v", midX, topY, got, want)
+	}
+}
+
 func TestTableOLEDKeepsKeyboardFocusRing(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := theme.TokensForAppearance(app)
@@ -102,24 +142,114 @@ func TestTableOLEDKeepsKeyboardFocusRing(t *testing.T) {
 		t.Errorf("resting OLED table corner bracket at (%d,%d) = %v, want %v", cornerX, topY, got, want)
 	}
 
-	// Tab focuses the table; native keyboard focus ring must NOT be erased by OLED corner brackets.
+	// Tab focuses the table; outer keyboard focus ring must paint cleanly without
+	// overwriting the focused corner brackets or mid-border.
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
 	if !tt.Focused("OLED table") {
 		t.Fatal("Tab did not focus OLED table")
 	}
 	img = tt.Image()
+	focusSpec := tok.OLEDCornerSpec(true, theme.CornerBracketFocus)
+	if got, want := img.RGBAAt(cornerX, topY), rgbaOf(focusSpec.Bracket); got != want {
+		t.Errorf("focused OLED table corner bracket at (%d,%d) = %v, want %v", cornerX, topY, got, want)
+	}
+	wantRing := rgbaOf(tok.Focus.Ring)
+	foundOuterRing := false
+	for dy := 1; dy <= int(tok.Focus.Offset+tok.Focus.Width)+2; dy++ {
+		if img.RGBAAt(midX, topY-dy) == wantRing {
+			foundOuterRing = true
+			break
+		}
+	}
+	if !foundOuterRing {
+		t.Errorf("focused OLED table lost its outer keyboard focus ring above (%d,%d)", midX, topY)
+	}
+}
+
+func TestDialogOLEDCornerBrackets(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensForAppearance(app)
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Box(c).Fill().Background(tok.Surface.Canvas)
+		surface.Dialog(c, &open, surface.DialogOptions{
+			Title:       "OLED Dialog",
+			Description: "Corner bracket regression",
+			Appearance:  app,
+		}, func() {
+			ui.Text(c, "Body")
+		}, nil, nil)
+	}, 640, 400)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	tt.Frame()
+
+	dlg, ok := tt.AccessByRole(ui.RoleDialog, "OLED Dialog")
+	if !ok {
+		t.Fatal("missing dialog")
+	}
+	img := tt.Image()
+	spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
+	midX := int(dlg.Bounds.X + dlg.Bounds.W/2)
+	cornerX := int(dlg.Bounds.X + 10)
+	topY := int(math.Round(float64(dlg.Bounds.Y)))
+	if got, want := img.RGBAAt(midX, topY), rgbaOf(spec.MidBorder); got != want {
+		t.Errorf("OLED dialog midline at (%d,%d) = %v, want %v", midX, topY, got, want)
+	}
+	if got, want := img.RGBAAt(cornerX, topY), rgbaOf(spec.Bracket); got != want {
+		t.Errorf("OLED dialog corner bracket at (%d,%d) = %v, want %v", cornerX, topY, got, want)
+	}
+	if got, want := img.RGBAAt(midX, topY+4), rgbaOf(ui.Hex("#000000")); got != want {
+		t.Errorf("OLED dialog interior at (%d,%d) = %v, want pure black %v", midX, topY+4, got, want)
+	}
+}
+
+func TestToolbarSelectedOLEDKeepsFocusRing(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensForAppearance(app)
+	var bar toolbar.State
+	checkedAll := true
+	checkedOpen := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+			toolbar.Toolbar(c, &bar, []toolbar.Group{
+				{
+					ID: "filters",
+					Items: []toolbar.Item{
+						{ID: "all", Label: "All", Variant: toolbar.VariantFilter, Checked: &checkedAll, ShowLabel: true, OnClick: func() {}},
+						{ID: "open", Label: "Open", Variant: toolbar.VariantFilter, Checked: &checkedOpen, ShowLabel: true, OnClick: func() {}},
+					},
+				},
+			}, toolbar.Options{Label: "Filters"})
+		})
+	}, 360, 120)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+
+	bounds, ok := tt.Find("All")
+	if !ok {
+		t.Fatal("missing selected toolbar filter item")
+	}
+	if !tt.Focused("All") {
+		t.Fatal("Tab did not focus selected toolbar filter item")
+	}
+	img := tt.Image()
+	midX := int(bounds.X + bounds.W/2)
+	topY := int(bounds.Y)
 	wantRing := rgbaOf(tok.Focus.Ring)
 	foundRing := false
-	for dy := 0; dy < 3; dy++ {
-		if img.RGBAAt(midX, topY+dy) == wantRing {
+	for dy := 1; dy <= int(tok.Focus.Offset+tok.Focus.Width)+2; dy++ {
+		if img.RGBAAt(midX, topY-dy) == wantRing {
 			foundRing = true
 			break
 		}
 	}
 	if !foundRing {
-		t.Errorf("focused OLED table lost its keyboard focus ring around (%d,%d): top pixels = %v, %v",
-			midX, topY, img.RGBAAt(midX, topY), img.RGBAAt(midX, topY+1))
+		t.Errorf("selected OLED toolbar filter item lost its outer keyboard focus ring above (%d,%d)", midX, topY)
 	}
 }
 

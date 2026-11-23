@@ -915,7 +915,7 @@ func renderExecutionProviderRail(
 		btn := ui.ButtonBase(c).
 			Size(providerBtnSize, providerBtnSize).
 			Shrink(0).
-			Radius(8).
+			Radius(theme.RadiusControl).
 			AlignItems(ui.Center).
 			Justify(ui.Center).
 			Disabled(effDisabled).
@@ -1351,7 +1351,7 @@ func renderExecutionModelList(
 				row := ui.ButtonBase(c).
 					Grow(1).MinWidth(0).FillHeight().
 					Gap(7).
-					Radius(7).
+					Radius(theme.RadiusControl).
 					Background(ui.Transparent).
 					AlignItems(ui.Center).
 					Justify(ui.Start).
@@ -1848,7 +1848,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		Height(32).
 		Padding(0, 9).
 		Gap(6).
-		Radius(8).
+		Radius(theme.RadiusControl).
 		AlignItems(ui.Center).
 		Justify(ui.Start).
 		Disabled(disabled).

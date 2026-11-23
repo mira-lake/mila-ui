@@ -182,14 +182,16 @@ func newChartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeomet
 
 func (r chartReadout) render(c *ui.Context, panel ui.Element) {
 	t := theme.TokensFor(c.Theme())
-	t.Shadow.Floating.Apply(panel)
+	if t.Mode == theme.AppearanceBlack {
+		theme.ApplyCornerBrackets(panel, theme.RadiusPanel, t.OLEDCornerSpec(true, theme.CornerBracketRest))
+	} else {
+		t.Shadow.Floating.Apply(panel)
+		panel.Radius(theme.RadiusPanel).Background(t.Surface.Overlay).Border(1, t.Border.Floating)
+	}
 	panel.
 		Clip().
 		Padding(10, readoutPaddingX).
 		Gap(6).
-		Radius(8).
-		Background(t.Surface.Overlay).
-		Border(1, t.Border.Floating).
 		Children(func() {
 			ui.Text(c, r.title).FontSize(readoutTitleSize).FontWeight(600).TextColor(t.Text.Primary).SingleLine()
 			chartReadoutDivider(c)

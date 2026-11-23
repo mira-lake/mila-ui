@@ -1,6 +1,10 @@
 package theme
 
-import "github.com/egoist/mygo/ui"
+import (
+	"math"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // CornerBracketState selects the luminance tier of OLED pure-black corner
 // brackets across resting, hovered, and focused containers.
@@ -79,22 +83,39 @@ func (tok Tokens) OLEDCornerSpec(panel bool, state CornerBracketState) CornerBra
 	return spec
 }
 
+func finiteFloat32(v float32) bool {
+	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
+}
+
 // PaintCornerBrackets draws four micro-rounded L-shaped corner brackets aligned
 // identically to r's continuous rounded rectangle border with zero blur, zero
 // shadow, and zero extra layout nodes.
 func PaintCornerBrackets(p *ui.Painter, r ui.Rect, radius float32, spec CornerBracketSpec) {
-	if r.W <= 0 || r.H <= 0 || spec.Bracket.A == 0 || spec.Arm <= 0 {
+	if p == nil || spec.Bracket.A == 0 ||
+		!finiteFloat32(r.X) || !finiteFloat32(r.Y) || !finiteFloat32(r.W) || !finiteFloat32(r.H) ||
+		!(r.W > 0) || !(r.H > 0) || !finiteFloat32(spec.Arm) || !(spec.Arm > 0) {
 		return
 	}
 	w := spec.StrokeWidth
-	if w <= 0 {
+	if !finiteFloat32(w) || !(w > 0) {
 		w = BorderWidthBase
 	}
-	armX := min(spec.Arm, r.W*0.5)
-	armY := min(spec.Arm, r.H*0.5)
-	// Expand outer clip sides by 1 DIP so snapped corner pixels are never clipped
-	// while inner arm ends cut cleanly at armX/armY.
-	const pad float32 = 1
+	if !finiteFloat32(radius) || !(radius > 0) {
+		radius = 0
+	}
+	halfW := r.W * 0.5
+	halfH := r.H * 0.5
+	armX := min(spec.Arm, halfW)
+	armY := min(spec.Arm, halfH)
+	// Fast path: when all four arms meet along both axes, one continuous stroke
+	// paints the exact perimeter without four clip passes.
+	if armX >= halfW && armY >= halfH {
+		p.Stroke(r, spec.Bracket, radius, w)
+		return
+	}
+	// Expand outer clip sides by at least 1 DIP (or half stroke width) so snapped
+	// corner pixels are never clipped while inner arm ends cut cleanly at armX/armY.
+	pad := max(float32(1), w*0.5)
 	corners := [4]ui.Rect{
 		{X: r.X - pad, Y: r.Y - pad, W: armX + pad, H: armY + pad},
 		{X: r.X + r.W - armX, Y: r.Y - pad, W: armX + pad, H: armY + pad},

@@ -166,7 +166,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			hdr := ui.ButtonBase(c).
 				Row().FillWidth().MinWidth(0).Height(42).
 				Padding(5, 9, 5, 5).Gap(10).AlignItems(ui.Center).
-				Radius(10).Background(ui.Transparent).
+				Radius(theme.RadiusCard).Background(ui.Transparent).
 				Label(collapseLabel)
 			tok.ConfigureFocusRing(hdr, false)
 			if hdr.Pressed() {

@@ -148,21 +148,18 @@ func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
 			brState = theme.CornerBracketFocus
 		}
 		spec := tok.OLEDCornerSpec(true, brState)
-		ringColor := tok.Focus.Ring
-		ringWidth := float32(2)
-		if tok.HighContrast {
-			ringWidth = 3
-		}
+		focused := table.FocusVisible()
 		styled.Background(tok.Surface.Canvas).
 			Border(theme.BorderWidthBase, spec.MidBorder).
 			Radius(r).
 			NoShadow().
 			DrawOver(func(p *ui.Painter, box ui.Rect) {
 				theme.PaintCornerBrackets(p, box, r, spec)
-				if table.FocusVisible() {
-					// Preserve native keyboard focus visibility: MyGo ui.Table sets
-					// flagOwnRing and relies on DrawOver to paint its focus ring.
-					p.Stroke(box, ringColor, r, ringWidth)
+				if focused {
+					// Preserve native outer focus ring geometry without painting over
+					// the corner brackets: MyGo ui.Table sets flagOwnRing and relies on
+					// DrawOver to draw its focus ring.
+					tok.PaintFocusRing(p, box, r, false)
 				}
 			})
 	}

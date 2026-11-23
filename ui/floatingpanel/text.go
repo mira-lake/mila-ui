@@ -151,7 +151,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 				FontSize(theme.FontBody).LineHeight(1.5).
 				Label(label).Placeholder(o.Placeholder).
 				ReadOnly(o.Busy).FocusRing(false).
-				Radius(8).
+				Radius(theme.RadiusControl).
 				Background(tok.Surface.Inset).
 				Border(1, borderColor).
 				Invalid(state.errorText != "").

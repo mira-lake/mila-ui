@@ -836,7 +836,7 @@ func renderFileRow(
 		c.Key("card")
 		card := ui.Row(c).FillWidth().MinWidth(0).MinHeight(58).
 			Padding(8).PaddingStart(padStart).PaddingEnd(8).Gap(12).AlignItems(ui.Center).
-			Radius(8).Background(rowFill).Border(1, rowEdge)
+			Radius(theme.RadiusCard).Background(rowFill).Border(1, rowEdge)
 
 		if item.shakeSeq > 0 && !reduced {
 			dx := card.Keyframes("row-shake", shakeKeyframes, ui.KeyframeOptions{Run: item.shakeSeq})
