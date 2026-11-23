@@ -9,6 +9,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -166,39 +167,107 @@ type composerAttachmentsDemo struct {
 	LastAction    string
 	LastEvent     composer.SubmitEvent
 	Seeded        bool
+	SeededLocale  string
+	SeededText    string
 }
 
 func composerAttachmentsCopy(language, key string) string {
 	return galleryText(language, "composerAttachments"+key)
 }
 
-func (d *composerAttachmentsDemo) seed() {
-	if d.Seeded {
-		return
+func composerAttachmentsSeedAnchor(locale, category string) (token, badge string) {
+	zh := strings.HasPrefix(strings.ToLower(locale), "zh")
+	switch category {
+	case "image":
+		if zh {
+			return "[截图1]", "截图1"
+		}
+		return "[Image 1]", "Image 1"
+	case "paste":
+		if zh {
+			return "[粘贴1]", "粘贴1"
+		}
+		return "[Paste 1]", "Paste 1"
+	default:
+		if zh {
+			return "[文件1]", "文件1"
+		}
+		return "[File 1]", "File 1"
 	}
-	d.Seeded = true
-	d.ThresholdKey = "default"
-	d.InlineAnchors = true
-	if d.Files == nil {
-		d.Files = dropzone.NewState()
-	}
-	d.resetAttachments()
 }
 
-func (d *composerAttachmentsDemo) resetAttachments() {
+func replaceSeedAnchor(st *composer.State, placeholder, id, category, label, token, badge string) {
+	if st == nil || id == "" {
+		return
+	}
+	bIdx := strings.Index(st.Text, placeholder)
+	if bIdx < 0 {
+		return
+	}
+	start := utf8.RuneCountInString(st.Text[:bIdx])
+	end := start + utf8.RuneCountInString(placeholder)
+	st.InsertAttachmentAnchor(id, category, label, token, badge, start, end)
+}
+
+func (d *composerAttachmentsDemo) seed(locale string) {
+	if !d.Seeded {
+		d.Seeded = true
+		d.ThresholdKey = "default"
+		d.InlineAnchors = true
+		if d.Files == nil {
+			d.Files = dropzone.NewState()
+		}
+		d.resetAttachments(locale)
+		return
+	}
+	if locale != "" && d.SeededLocale != locale && d.LastAction == "" && d.Composer.Text == d.SeededText {
+		d.resetAttachments(locale)
+	}
+}
+
+func (d *composerAttachmentsDemo) resetAttachments(locale string) {
 	if d.Files == nil {
 		d.Files = dropzone.NewState()
 	}
-	d.Composer.ClearAttachments(d.Files)
+	d.Composer.ClearDraft()
+	d.Files.Clear()
 	d.CaptureCount = 0
-	d.Files.AddPNGBytes("latency-overview.png", composerAttachmentsChartPNG())
-	d.Files.AddCandidates([]dropzone.Candidate{{
+
+	imgItem, imgOK := d.Files.AddPNGBytes("latency-overview.png", composerAttachmentsChartPNG())
+	fileAdded := d.Files.AddCandidates([]dropzone.Candidate{{
 		Name:     "router_retry.go",
 		Size:     4820,
 		MIMEType: "text/x-go",
 		Source:   dropzone.SourceInitial,
 	}})
-	d.Composer.AddPastedSnippet(composerAttachmentsInitialLog)
+	snip := d.Composer.AddPastedSnippet(composerAttachmentsInitialLog)
+
+	if d.InlineAnchors {
+		const (
+			imgMark   = "\x00img\x00"
+			fileMark  = "\x00file\x00"
+			pasteMark = "\x00paste\x00"
+		)
+		d.Composer.Text = galleryText(locale, "composerAttachmentsSeedDraft", map[string]any{
+			"image": imgMark,
+			"file":  fileMark,
+			"paste": pasteMark,
+		})
+		if imgOK {
+			tok, badge := composerAttachmentsSeedAnchor(locale, "image")
+			replaceSeedAnchor(&d.Composer, imgMark, imgItem.ID, "image", imgItem.Name, tok, badge)
+		}
+		if len(fileAdded) > 0 {
+			tok, badge := composerAttachmentsSeedAnchor(locale, "file")
+			replaceSeedAnchor(&d.Composer, fileMark, fileAdded[0].ID, "file", fileAdded[0].Name, tok, badge)
+		}
+		if snip.ID != "" {
+			tok, badge := composerAttachmentsSeedAnchor(locale, "paste")
+			replaceSeedAnchor(&d.Composer, pasteMark, snip.ID, "paste", snip.Preview, tok, badge)
+		}
+	}
+	d.SeededLocale = locale
+	d.SeededText = d.Composer.Text
 }
 
 func (d *composerAttachmentsDemo) close() {
@@ -222,8 +291,8 @@ func (d *composerAttachmentsDemo) thresholds() (chars, lines int) {
 }
 
 func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compactPreview bool, onEditor func(ui.Element)) {
-	d.seed()
 	locale := c.Locale()
+	d.seed(locale)
 
 	minLines, maxLines := 2, 7
 	if compactPreview {
@@ -326,7 +395,7 @@ func (s *State) composerAttachmentsSections() []documentSection {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.AttachmentsModule
 	}
-	d.seed()
+	d.seed(s.locale)
 	return []documentSection{
 		{ID: "usage", Title: composerAttachmentsCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
 			code := ""
@@ -378,7 +447,7 @@ func (s *State) composerAttachmentsSections() []documentSection {
 								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
 								d.LastAction = ""
-								d.resetAttachments()
+								d.resetAttachments(locale)
 							})
 
 							c.Key("clear-attachments")

@@ -279,61 +279,67 @@ func TestComposerAttachmentsInlineAnchorsAndResetSync(t *testing.T) {
 	tt.Frame()
 
 	d := &s.Composers.AttachmentsForm
-	// Insert a screenshot via the demo control -> [Image 1] appears in draft.
+	// Initial seeded state has a realistic draft bound 1-to-1 with all 3 attachments.
+	for _, want := range []string{"[Image 1]", "[File 1]", "[Paste 1]"} {
+		if !strings.Contains(d.Composer.Text, want) {
+			t.Fatalf("expected seeded draft to contain %q, got %q", want, d.Composer.Text)
+		}
+	}
+
+	// Removing the seeded screenshot chip from the Dock removes [Image 1] while keeping [File 1] & [Paste 1].
+	if err := tt.Click("Remove latency-overview.png"); err != nil {
+		t.Fatalf("click Remove latency-overview.png: %v", err)
+	}
+	tt.Frame()
+	if d.Files.Len() != 1 || strings.Contains(d.Composer.Text, "[Image 1]") {
+		t.Fatalf("removing seeded screenshot chip must also remove [Image 1]; files=%d text=%q", d.Files.Len(), d.Composer.Text)
+	}
+	if !strings.Contains(d.Composer.Text, "[File 1]") || !strings.Contains(d.Composer.Text, "[Paste 1]") {
+		t.Fatalf("expected remaining seeded anchors preserved, got %q", d.Composer.Text)
+	}
+
+	// Inserting a new screenshot continues cleanly at [Image 2] and removes cleanly via its chip.
 	if err := tt.Click("Insert screenshot"); err != nil {
 		t.Fatalf("click Insert screenshot: %v", err)
 	}
 	tt.Frame()
-	if d.Files.Len() != 3 || !strings.Contains(d.Composer.Text, "[Image 1]") {
-		t.Fatalf("expected 3 files and [Image 1] after Insert screenshot, got files=%d text=%q", d.Files.Len(), d.Composer.Text)
+	if d.Files.Len() != 2 || !strings.Contains(d.Composer.Text, "[Image 2]") {
+		t.Fatalf("expected 2 files and [Image 2] after Insert screenshot, got files=%d text=%q", d.Files.Len(), d.Composer.Text)
 	}
-
-	// Removing that screenshot chip from the Dock removes [Image 1] from the draft too.
 	if err := tt.Click("Remove capture-01.png"); err != nil {
 		t.Fatalf("click Remove capture-01.png: %v", err)
 	}
 	tt.Frame()
-	if d.Files.Len() != 2 || strings.Contains(d.Composer.Text, "[Image 1]") {
-		t.Fatalf("removing screenshot chip must also remove [Image 1]; files=%d text=%q", d.Files.Len(), d.Composer.Text)
+	if d.Files.Len() != 1 || strings.Contains(d.Composer.Text, "[Image 2]") {
+		t.Fatalf("removing capture-01.png must also remove [Image 2]; files=%d text=%q", d.Files.Len(), d.Composer.Text)
 	}
 
-	// Insert screenshot + long log, then click Reset attachments -> both anchors cleared cleanly.
-	if err := tt.Click("Insert screenshot"); err != nil {
-		t.Fatalf("click Insert screenshot #2: %v", err)
-	}
-	tt.Frame()
-	if err := tt.Click("Insert long log"); err != nil {
-		t.Fatalf("click Insert long log: %v", err)
-	}
-	tt.Frame()
-	if !strings.Contains(d.Composer.Text, "[Image 2]") || !strings.Contains(d.Composer.Text, "[Paste 1]") {
-		t.Fatalf("expected [Image 2] and [Paste 1], got %q", d.Composer.Text)
-	}
+	// Reset attachments restores all 3 attachments and their matching 3 inline anchors cleanly.
 	if err := tt.Click("Reset attachments"); err != nil {
 		t.Fatalf("click Reset attachments: %v", err)
 	}
 	tt.Frame()
-	if d.Composer.Text != "" {
-		t.Fatalf("Reset attachments left orphan anchors in draft text: %q", d.Composer.Text)
-	}
 	if d.Files.Len() != 2 || len(d.Composer.PastedSnippets()) != 1 {
 		t.Fatalf("Reset attachments expected 2 files & 1 snippet, got files=%d snippets=%d", d.Files.Len(), len(d.Composer.PastedSnippets()))
 	}
+	for _, want := range []string{"[Image 1]", "[File 1]", "[Paste 1]"} {
+		if !strings.Contains(d.Composer.Text, want) {
+			t.Fatalf("Reset attachments missing seeded anchor %q in %q", want, d.Composer.Text)
+		}
+	}
 
-	// Insert screenshot again -> cleanly starts from [Image 1], then Clear attachments empties both.
-	if err := tt.Click("Insert screenshot"); err != nil {
-		t.Fatalf("click Insert screenshot after reset: %v", err)
-	}
-	tt.Frame()
-	if !strings.Contains(d.Composer.Text, "[Image 1]") {
-		t.Fatalf("expected fresh [Image 1] after reset, got %q", d.Composer.Text)
-	}
+	// Clear attachments removes all chips and strips all 3 anchors while preserving surrounding prose.
 	if err := tt.Click("Clear attachments"); err != nil {
 		t.Fatalf("click Clear attachments: %v", err)
 	}
 	tt.Frame()
-	if d.Composer.Text != "" || d.Files.Len() != 0 || len(d.Composer.PastedSnippets()) != 0 {
-		t.Fatalf("Clear attachments left state behind: text=%q files=%d snippets=%d", d.Composer.Text, d.Files.Len(), len(d.Composer.PastedSnippets()))
+	if d.Files.Len() != 0 || len(d.Composer.PastedSnippets()) != 0 {
+		t.Fatalf("Clear attachments left attachments behind: files=%d snippets=%d", d.Files.Len(), len(d.Composer.PastedSnippets()))
+	}
+	for _, orphan := range []string{"[Image 1]", "[File 1]", "[Paste 1]"} {
+		if strings.Contains(d.Composer.Text, orphan) {
+			t.Fatalf("Clear attachments left orphan anchor %q in %q", orphan, d.Composer.Text)
+		}
 	}
 }
 

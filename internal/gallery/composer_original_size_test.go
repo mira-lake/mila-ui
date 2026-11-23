@@ -134,10 +134,11 @@ func TestComposerOriginalSizeEscape(t *testing.T) {
 		t.Fatal("first Escape should close the popover and keep the preview")
 	}
 
+	beforeDraft := s.Composers.AttachmentsForm.Composer.Text
 	clickOriginalSize(t, tt, "Message composer")
 	tt.Compose("nihao", 5)
 	tt.Key(0, ui.KeyEscape)
-	if !s.Browser.OriginalSizeOpen || s.Composers.AttachmentsForm.Composer.Text != "" {
+	if !s.Browser.OriginalSizeOpen || s.Composers.AttachmentsForm.Composer.Text != beforeDraft {
 		t.Fatal("Escape during preedit should leave the preview open and draft uncommitted")
 	}
 	tt.Compose("", 0)

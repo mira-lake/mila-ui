@@ -101,6 +101,28 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	tokenRunes := utf8.RuneCountInString(token)
 	newCaret := start + tokenRunes
 
+	if s.attachmentAnchors == nil {
+		s.attachmentAnchors = make(map[string]attachmentAnchor)
+	}
+	existing := s.attachmentAnchors[id]
+	if existing.Seq == 0 {
+		switch category {
+		case "image":
+			s.nextImageAnchorSeq++
+			existing.Seq = s.nextImageAnchorSeq
+		case "paste":
+			s.nextPasteAnchorSeq++
+			existing.Seq = s.nextPasteAnchorSeq
+		default:
+			s.nextFileAnchorSeq++
+			existing.Seq = s.nextFileAnchorSeq
+		}
+	}
+	existing.Token = token
+	existing.Badge = badge
+	existing.Category = category
+	s.attachmentAnchors[id] = existing
+
 	reconciled := composercore.ReconcileRefsAfterEdit(oldText, newText, newCaret, s.refs)
 	meta := map[string]string{
 		"anchor_kind": category,
@@ -110,8 +132,8 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	} else {
 		meta["attachment_id"] = id
 	}
-	if seq := s.attachmentAnchors[id].Seq; seq > 0 {
-		meta["anchor_seq"] = strconv.Itoa(seq)
+	if existing.Seq > 0 {
+		meta["anchor_seq"] = strconv.Itoa(existing.Seq)
 	}
 	tracked := composercore.TrackedRef{
 		ID:        id,
@@ -131,15 +153,6 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	s.lastText = newText
 	s.ResetHistoryNavigation()
 	s.setPendingCaret(newCaret)
-
-	if s.attachmentAnchors == nil {
-		s.attachmentAnchors = make(map[string]attachmentAnchor)
-	}
-	existing := s.attachmentAnchors[id]
-	existing.Token = token
-	existing.Badge = badge
-	existing.Category = category
-	s.attachmentAnchors[id] = existing
 	return true
 }
 

@@ -47343,3 +47343,13 @@ func ComposerSettingsSummaryAnchorsOff() string {
 func (msgs Messages) ComposerSettingsSummaryAnchorsOff() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSummaryAnchorsOff", nil)
 }
+
+// ComposerAttachmentsSeedDraft returns a localized message.
+func ComposerAttachmentsSeedDraft(image string, file string, paste string) string {
+	return In(i18n.Locale()).ComposerAttachmentsSeedDraft(image, file, paste)
+}
+
+// ComposerAttachmentsSeedDraft returns a localized message.
+func (msgs Messages) ComposerAttachmentsSeedDraft(image string, file string, paste string) string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsSeedDraft", map[string]any{"image": image, "file": file, "paste": paste})
+}
