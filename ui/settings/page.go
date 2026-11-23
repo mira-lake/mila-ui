@@ -71,10 +71,10 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 						TextColor(tok.Text.Primary)
 				}
 				if o.Context != "" {
-					ui.Row(c.Key("context")).Shrink(0).Padding(2, 8).Radius(theme.RadiusPill).AlignItems(ui.Center).
+					ui.Row(c.Key("context")).Shrink(1).MinWidth(0).MaxWidthPercent(100).Padding(2, 8).Radius(theme.RadiusPill).AlignItems(ui.Center).
 						Background(tok.Surface.Base).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
 						ui.Text(c, o.Context).FontSize(11.5).FontWeight(500).
-							TextColor(tok.Text.Secondary).LineHeight(1.3).SingleLine()
+							TextColor(tok.Text.Secondary).LineHeight(1.3).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Context)
 					})
 				}
 				if o.ContextSlot != nil {
@@ -185,10 +185,16 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 			if o.Title != "" || o.Status != "" || o.HeaderExtra != nil || canToggle {
 				ui.Row(c.Key("stage-head")).FillWidth().MinWidth(0).Wrap().Gap(8).
 					AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-					ui.Row(c.Key("stage-meta")).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+					meta := ui.Row(c.Key("stage-meta")).Grow(1).MinWidth(0).MaxWidthPercent(100).Gap(6).AlignItems(ui.Center)
+					if o.Title != "" || o.Status != "" {
+						// Leave enough room for a short title and status before
+						// wrapping the actions onto their own line.
+						meta.Basis(96)
+					}
+					meta.Children(func() {
 						if o.Title != "" {
 							ui.Text(c, o.Title).FontSize(12).FontWeight(600).TextColor(tok.Text.Secondary).
-								Shrink(0).SingleLine()
+								Shrink(1).MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").Tooltip(o.Title)
 						}
 						if o.Title != "" && o.Status != "" {
 							ui.Text(c, "·").FontSize(12).TextColor(tok.Text.Muted).
@@ -199,7 +205,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 								TextColor(tok.Text.Tertiary).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)
 						}
 					})
-					ui.Row(c.Key("stage-actions")).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key("stage-actions")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 						if o.HeaderExtra != nil {
 							o.HeaderExtra()
 						}

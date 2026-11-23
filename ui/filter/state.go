@@ -91,21 +91,20 @@ type State struct {
 	pointerX, pointerY            float32
 	pointerKnown                  bool
 
-	scope         string
-	revision      uint64
-	snapshot      []Condition
-	initialized   bool
-	open          bool
-	menuStyle     MenuStyle
-	viewportWidth float32
-	field         string
-	stage         uint64
-	scrollStage   uint64
-	scrollIndex   int
-	serial        uint64
-	focusRemove   conditionKey
-	focusAdd      bool
-	announcement  string
+	scope        string
+	revision     uint64
+	snapshot     []Condition
+	initialized  bool
+	open         bool
+	menuStyle    MenuStyle
+	field        string
+	stage        uint64
+	scrollStage  uint64
+	scrollIndex  int
+	serial       uint64
+	focusRemove  conditionKey
+	focusAdd     bool
+	announcement string
 }
 
 func (s *State) sync(scope string, revision uint64, values []Condition) {

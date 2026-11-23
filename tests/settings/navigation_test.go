@@ -177,6 +177,42 @@ func TestSubNavDynamicTabs(t *testing.T) {
 	}
 }
 
+func TestSubNavSelectionKeepsTabIdentityWhenCallbackReordersItems(t *testing.T) {
+	items := []settings.SubNavItem{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}}
+	active := "a"
+	changes := 0
+	var firstPanel string
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
+			Orientation: settings.SubNavHorizontal,
+			OnChange: func(string) {
+				changes++
+				items[0], items[1] = items[1], items[0]
+				items[0].Disabled = true
+				items[1].Label = "Renamed A"
+			},
+		}, func(id string) {
+			if changes > 0 && firstPanel == "" {
+				firstPanel = id
+			}
+			ui.Text(c, "Inside "+id)
+		})
+	}, 420, 250, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyRight)
+	if active != "b" || changes != 1 || firstPanel != "b" {
+		t.Fatalf("selection = %q after %d changes, first panel = %q, want b after one change", active, changes, firstPanel)
+	}
+	tt.Frame()
+	tab, ok := tt.AccessByRole(ui.RoleTab, "Renamed A")
+	_, panelOK := tt.AccessByRole(ui.RoleRegion, "Renamed A")
+	if !ok || !tab.Focused || !tab.Selected || !slices.Equal(tab.Controls, []string{"Renamed A"}) ||
+		!panelOK || !tt.HasText("Inside a") {
+		t.Fatalf("host fallback lost focus or panel linkage: tab %+v, panel present %t", tab, panelOK)
+	}
+}
+
 func TestBoundedSubNavResizeAndIndependentScroll(t *testing.T) {
 	var scroll ui.ScrollState
 	items := make([]settings.SubNavItem, 16)

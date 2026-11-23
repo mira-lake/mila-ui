@@ -81,12 +81,6 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	wasOpen := s.open
 	s.sync(o.Scope, o.Revision, conditions)
 	width, _ := c.Size()
-	// Resize commits toolbar bounds after this build. Follow once so responsive
-	// composition settles before the next input, even when menu style is unchanged.
-	if s.viewportWidth != width {
-		s.viewportWidth = width
-		c.After(0)
-	}
 	menuStyle := o.MenuStyle
 	if menuStyle != CascadingMenu || width < 800 {
 		menuStyle = ClickMenu
@@ -94,10 +88,6 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	if s.menuStyle != menuStyle {
 		s.open, s.field, s.menuStyle = false, "", menuStyle
 		s.focusAdd = s.focusAdd || wasOpen
-	}
-	addDisabled := o.Disabled || len(fields) == 0
-	if addDisabled || c.WindowHidden() {
-		s.open = false
 	}
 	cascade := menuStyle == CascadingMenu
 	l := labels(c, o.Labels)
@@ -119,7 +109,22 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	tok := theme.TokensFor(t)
 	root := ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 8).Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
 	mount.Bind(c, root, "filter-mount", s, func(s *State) { *s = State{} })
-	narrow := o.Stacked || (root.Bounds().W > 0 && root.Bounds().W < 520)
+	effectiveDisabled := root.IsDisabled()
+	addDisabled := effectiveDisabled || len(fields) == 0
+	if addDisabled || c.WindowHidden() {
+		s.open = false
+	}
+
+	layoutWidth := root.LayoutBounds().W
+	narrow := o.Stacked || (layoutWidth > 0 && layoutWidth < 520)
+	if !o.Stacked {
+		services := c.Services()
+		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+			if r.W != layoutWidth {
+				services.Invalidate()
+			}
+		})
+	}
 	if narrow {
 		root.Column().Gap(8).Padding(8, 10).AlignItems(ui.Stretch)
 	} else {
@@ -181,7 +186,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}
 				if invalid {
 					chip.Background(tok.Status.Danger.Surface).BorderColor(tok.Status.Danger.Border)
-				} else if chip.Hovered() && !o.Disabled {
+				} else if chip.Hovered() && !effectiveDisabled {
 					chip.BorderColor(tok.Border.Control)
 				}
 				chip.Children(func() {
@@ -191,7 +196,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 						ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					}
 					ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: tok.Text.Muted, Weight: 400}, ui.Span{Text: value, Color: tok.Text.Primary, Weight: 500}).FontSize(13).MinWidth(0).Shrink(1).LineHeight(1.3)
-					removeBtn := ui.ButtonBase(c.Key("remove")).Label(l.Remove+" "+f.Label+": "+value).Description(description).Size(20, 20).Radius(filterRemoveRadius).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Disabled(o.Disabled || o.OnChange == nil)
+					removeBtn := ui.ButtonBase(c.Key("remove")).Label(l.Remove+" "+f.Label+": "+value).Description(description).Size(20, 20).Radius(filterRemoveRadius).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Disabled(effectiveDisabled || o.OnChange == nil)
 					if key == s.focusRemove {
 						focusRemove = removeBtn
 					}
@@ -234,7 +239,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			} else {
 				add = ui.ButtonBase(c)
 			}
-			add = button.StyleButton(c, add, button.Style{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Label(l.Add).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(5).Radius(filterChipRadius)
+			add = button.StyleButton(c, add, button.Style{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Label(l.Add).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(5).Radius(theme.RadiusControl)
 			if !addDisabled {
 				bg, edge := ui.Transparent, tok.Border.Control
 				if len(conditions) == 0 {
@@ -271,7 +276,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
 			}
 			if len(conditions) > 0 {
-				clearBtn := button.StyleButton(c, ui.Button(c, l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(filterChipRadius).FontSize(12.5)
+				clearBtn := button.StyleButton(c, ui.Button(c, l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(theme.RadiusControl).FontSize(12.5)
 				if clearBtn.Hovered() && !clearBtn.IsDisabled() {
 					clearBtn.TextColor(tok.Text.Primary)
 				} else {
@@ -297,7 +302,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	}
 	if cascade {
 		if !addDisabled {
-			cascadingPopup(c, tok, cascadeMenu, root, narrow, conditions, fields, o, l, chooseValue)
+			cascadingPopup(c, tok, cascadeMenu, root, narrow, conditions, fields, effectiveDisabled, o.OnChange != nil, l, chooseValue)
 		}
 		return root
 	}
@@ -312,7 +317,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	buildPanel := func(panel ui.Element) {
 		w, h := c.Size()
 		width := min(float32(248), max(0, w-24))
-		surface.StylePopover(c, panel).Width(width).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachedOrigin().Role(ui.RoleDialog).Label(l.Add).Disabled(o.Disabled)
+		surface.StylePopover(c, panel).Width(width).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachedOrigin().Role(ui.RoleDialog).Label(l.Add).Disabled(effectiveDisabled)
 		if narrow {
 			panel.AttachTo(root, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		} else {
@@ -342,7 +347,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			facetMenuHeader(c, tok, l.Add)
 			for _, f := range fields {
 				hint, disabled := fieldHint(c, f, conditions)
-				rows = append(rows, facetRow{id: f.ID, label: f.Label, hint: hint, icon: f.Icon, disabled: disabled})
+				rows = append(rows, facetRow{id: f.ID, label: f.Label, hint: hint, icon: f.Icon, disabled: disabled || effectiveDisabled})
 			}
 		} else {
 			f, ok := findField(fields, s.field)
@@ -354,7 +359,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			title = f.Label
 			listState, active = &s.valuesList, &s.valueIndex
 			ui.Row(c).FillWidth().Padding(0, 0, 4, 0).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-				button.StyleButton(c, ui.ButtonBase(c), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(filterRowRadius).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
+				button.StyleButton(c, ui.ButtonBase(c), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(filterRowRadius).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
 					backIcon := icons.ChevronLeft()
 					if c.Direction() == ui.RightToLeft {
 						backIcon = icons.ChevronRight()
@@ -369,7 +374,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			_, disabled := fieldHint(c, f, conditions)
 			current, _ := fieldCondition(conditions, f.ID)
 			for _, v := range f.Options {
-				rows = append(rows, valueRow(v, current, disabled || o.Disabled || o.OnChange == nil))
+				rows = append(rows, valueRow(v, current, disabled || effectiveDisabled || o.OnChange == nil))
 			}
 		}
 		choose := func(index int) {

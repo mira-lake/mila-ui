@@ -52,6 +52,46 @@ func TestGroupedDividerReachesBothEdgesOnHover(t *testing.T) {
 	}
 }
 
+func TestOLEDModifiedInactiveTabPaintsDotAndPerimeter(t *testing.T) {
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensForAppearance(appearance)
+	active := "general"
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(appearance.Theme)
+		ui.Column(c).Fill().Padding(12).Background(tok.Surface.Canvas).Children(func() {
+			settings.SubNavLayout(c, &active, []settings.SubNavItem{
+				{ID: "general", Label: "General"},
+				{ID: "account", Label: "Account", Modified: true},
+			}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
+		})
+	}, 420, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tab, ok := tt.AccessByRole(ui.RoleTab, "Account")
+	if !ok || tab.Selected {
+		t.Fatalf("expected an inactive Account tab, got %+v", tab)
+	}
+	r := tab.Bounds
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	edgeX, edgeY := int(x), int(r.Y)
+	dotX, dotY := int(r.X+r.W-6), int(r.Y+7)
+	check := func(state string, wantEdge ui.Color) {
+		t.Helper()
+		img := tt.Image()
+		edge := img.RGBAAt(edgeX, edgeY)
+		dot := img.RGBAAt(dotX, dotY)
+		if want := (color.RGBA{R: wantEdge.R, G: wantEdge.G, B: wantEdge.B, A: wantEdge.A}); edge != want {
+			t.Errorf("%s perimeter pixel = %v, want %v", state, edge, want)
+		}
+		mark := tok.Selection.Mark
+		if want := (color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: mark.A}); dot != want {
+			t.Errorf("%s modified dot pixel = %v, want %v", state, dot, want)
+		}
+	}
+	tt.Move(x, y)
+	check("hovered", tok.Action.GhostBorderHover)
+	tt.Press(x, y)
+	check("pressed", tok.Action.GhostBorderPressed)
+}
+
 func TestSettingsSemanticAppearance(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {

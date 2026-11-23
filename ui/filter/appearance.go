@@ -7,10 +7,10 @@ import (
 
 const (
 	filterControlHeight float32 = 28
-	filterChipRadius    float32 = 6
-	filterRemoveRadius  float32 = 4
+	filterChipRadius            = theme.RadiusSmall
+	filterRemoveRadius          = theme.RadiusSmall
 	filterRowHeight     float32 = 30
-	filterRowRadius     float32 = 6
+	filterRowRadius             = theme.RadiusControl
 	filterPopoverPad    float32 = 6
 )
 

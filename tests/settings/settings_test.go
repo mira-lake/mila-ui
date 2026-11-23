@@ -3,6 +3,7 @@ package settings_test
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -1187,6 +1188,45 @@ func TestNarrowSettingRowsConstrainMetadataAndControls(t *testing.T) {
 		if !ok || r.W <= 0 || r.X < 17.5 || r.X+r.W > width-17.5 {
 			t.Errorf("%q overflowed the narrow row padding: %+v", label, r)
 		}
+	}
+}
+
+func TestNarrowHeadersConstrainContextAndStageTitle(t *testing.T) {
+	for _, tc := range []struct{ name, text string }{
+		{"English", strings.Repeat("Long workspace configuration ", 5)},
+		{"CJK", strings.Repeat("工作区账户和偏好设置", 9)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const width = 210
+			pinned := true
+			actions := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Column(c).Width(width).Gap(12).Children(func() {
+					settings.PageHeader(c.Key("page"), settings.PageHeaderOptions{
+						Title: "Settings", Context: tc.text + " · Account",
+						Actions: func() { ui.Button(c, "Reset").OnClick(func() { actions++ }) },
+					})
+					settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+						Title: tc.text + " · Preview", Status: "Ready", ViewportHeight: 360,
+						PinLabel: "Pin preview", UnpinLabel: "Unpin preview",
+						HeaderExtra: func() { ui.Button(c, "Details").OnClick(func() { actions++ }) },
+					}, func() { ui.Box(c).Height(24) }, nil)
+				})
+			}, 420, 510, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+			for _, label := range []string{tc.text + " · Account", tc.text + " · Preview", "Ready", "Reset", "Details", "Unpin preview"} {
+				r, ok := tt.Find(label)
+				if !ok || r.W <= 0 || r.X < 0 || r.X+r.W > width {
+					t.Errorf("%q exceeded the header width: %+v", label, r)
+				}
+			}
+			for _, label := range []string{"Reset", "Details", "Unpin preview"} {
+				clickNode(t, tt, ui.RoleButton, label)
+			}
+			if actions != 2 || pinned {
+				t.Fatalf("header actions are unreachable: actions = %d, pinned = %t", actions, pinned)
+			}
+		})
 	}
 }
 
