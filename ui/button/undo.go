@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -99,12 +100,7 @@ func (s *UndoButtonState) Reset() {
 type undoButtonMount struct {
 	state      *UndoButtonState
 	phase      UndoButtonPhase
-	wasPending bool
-	lastStart  time.Time
-	lastDur    time.Duration
-	drainStart time.Time
-	drainDur   time.Duration
-	drainFrom  float32
+	drain      hold.RetractTracker
 	drainColor ui.Color
 }
 
@@ -147,7 +143,7 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	if m.state != state {
 		_ = m.Close()
 		m.state = state
-		m.wasPending, m.drainStart = false, time.Time{}
+		m.drain.Clear()
 		if state != nil {
 			state.Reset()
 			state.mount = m
@@ -259,38 +255,21 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
 	switch phase {
 	case UndoPending:
-		m.wasPending = true
-		m.lastStart, m.lastDur = state.start, state.duration
-		m.drainStart = time.Time{}
+		m.drain.TrackActive(state.start, state.duration)
 		m.drainColor = undoFillColor(tok, style, phase, b.Pressed())
 		undoButtonFill(c, b, state, style)
 	case UndoCommitting, UndoSucceeded:
-		m.wasPending, m.drainStart = false, time.Time{}
+		m.drain.Clear()
 		undoButtonFill(c, b, state, style)
 	case UndoIdle:
-		if m.wasPending {
-			m.wasPending = false
-			if !reduced && !b.IsDisabled() && b.InView() && !c.WindowHidden() && m.lastDur > 0 {
-				if reached := min(max(float32(c.Now().Sub(m.lastStart))/float32(m.lastDur), 0), 1); reached > 0.01 {
-					m.drainStart, m.drainFrom = c.Now(), reached
-					m.drainDur = undoDrainDuration(reached)
-				}
-			}
-		} else if !m.drainStart.IsZero() && (reduced || b.IsDisabled() || !b.InView() || c.WindowHidden() || c.Now().Sub(m.drainStart) >= m.drainDur) {
-			m.drainStart = time.Time{}
-		}
-		if !m.drainStart.IsZero() {
+		allow := !reduced && !b.IsDisabled() && b.InView() && !c.WindowHidden()
+		if m.drain.Sync(c.Now(), allow, false, undoDrainBaseDuration, undoDrainExtraDuration) {
 			undoButtonDrain(c, b, m, style)
 		}
 	default:
-		m.wasPending, m.drainStart = false, time.Time{}
+		m.drain.Clear()
 	}
 	return b
-}
-
-func undoDrainDuration(from float32) time.Duration {
-	f := min(max(from, 0), 1)
-	return undoDrainBaseDuration + time.Duration(float32(undoDrainExtraDuration)*f)
 }
 
 func undoButtonLabels(c *ui.Context, label string, o UndoButtonOptions, phase UndoButtonPhase) [5]string {
@@ -333,11 +312,6 @@ func undoFillColor(tok theme.Tokens, style Style, phase UndoButtonPhase, pressed
 	return color
 }
 
-func undoSmoothstep(u float32) float32 {
-	x := min(max(u, 0), 1)
-	return x * x * (3 - 2*x)
-}
-
 func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, color ui.Color, feathered bool) {
 	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 || color.A == 0 {
 		return
@@ -349,22 +323,23 @@ func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, 
 			return
 		}
 		if feathered {
-			// Render the entire liquid body and its C1 smoothstep meniscus as
-			// ONE continuous translated gradient op. A single op eliminates
-			// both the 1px Porter-Duff seam on opaque OLED/Primary fills and
-			// pixel-stepping stair artifacts on 28-36 DIP slow-rising controls.
+			// Render the entire liquid body and its 4-stop C1 smoothstep
+			// meniscus as ONE continuous translated gradient op. Both GPU and
+			// CPU renderers clamp t >= stops[3].At to color, eliminating both
+			// the 1px Porter-Duff seam on opaque OLED/Primary fills and
+			// unnecessary extra scene.Stops growth while keeping 28-36 DIP
+			// slow-rising motion completely stair-free.
 			feather := min(max(bounds.H*0.24, 5), 9)
 			totalH := bounds.H + feather
 			dy := totalH * (1 - f)
 			pStop := feather / totalH
-			var stops [6]ui.GradientStop
+			var stops [4]ui.GradientStop
 			stops[0] = ui.GradientStop{At: 0, Color: ui.Transparent}
-			for i := 1; i <= 3; i++ {
-				u := float32(i) / 4
-				stops[i] = ui.GradientStop{At: u * pStop, Color: theme.ScaleAlpha(color, undoSmoothstep(u))}
+			for i := 1; i <= 2; i++ {
+				u := float32(i) / 3
+				stops[i] = ui.GradientStop{At: u * pStop, Color: theme.ScaleAlpha(color, hold.Smoothstep(u))}
 			}
-			stops[4] = ui.GradientStop{At: pStop, Color: color}
-			stops[5] = ui.GradientStop{At: 1, Color: color}
+			stops[3] = ui.GradientStop{At: pStop, Color: color}
 			p.Transform(ui.Translation(0, dy), 0, 0, func() {
 				p.FillGradient(
 					ui.Rect{X: bounds.X, Y: bounds.Y - feather, W: bounds.W, H: totalH},
@@ -408,7 +383,10 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
 		}
 		if phase == UndoPending && fraction < 1 {
-			p.AnimationFrame()
+			// Cap the multi-second rising reservoir at 60 FPS so high-refresh
+			// displays (120/240 Hz) do not waste 2-4x paint work or retained
+			// gradient stops on a ~11 DIP/s rise while keeping 60 Hz fluid.
+			p.AnimationFrameRate(60)
 		}
 	})
 }
@@ -416,7 +394,8 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Style) {
 	tok := theme.TokensFor(c.Theme())
 	radius := c.Theme().Radius
-	drainStart, drainDur, drainFrom, baseColor := m.drainStart, m.drainDur, m.drainFrom, m.drainColor
+	drainStart, drainDur, drainFrom := m.drain.RetractTiming()
+	baseColor := m.drainColor
 	hovered := b.Hovered() && !b.IsDisabled()
 	pressed := b.Pressed() && !b.IsDisabled()
 	// When an IconOnly Quiet undo button cancels while unhovered (e.g. Escape
@@ -441,10 +420,7 @@ func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Styl
 		if t >= 1 {
 			return
 		}
-		rem := 1 - t
-		fraction := drainFrom * rem * rem * (0.45 + 0.55*rem)
-		fillFade := 1 - t*t
-		wellFade := rem * rem
+		fraction, fillFade, wellFade := hold.RetractSample(drainFrom, t)
 		if fadeWellBg.A > 0 {
 			if well := theme.ScaleAlpha(fadeWellBg, wellFade); well.A > 0 {
 				p.Clip(bounds, radius, func() {
@@ -460,7 +436,7 @@ func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Styl
 				p.Stroke(bounds, wb, radius, theme.BorderWidthBase)
 			}
 		}
-		p.AnimationFrame()
+		p.AnimationFrameRate(60)
 	})
 }
 

@@ -32,7 +32,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 	if highlighted && tok.Mode != theme.AppearanceBlack {
 		bg := cutout
 		if e.Danger {
-			bg = tok.Action.DangerSurfaceHover
+			bg = resolveDangerRowSurface(tok)
 			cutout = theme.Composite(bg, tok.Surface.Overlay)
 			foreground = tok.Action.DangerText
 			secondary = tok.Text.Secondary

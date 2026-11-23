@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	retractBaseDuration  = 210 * time.Millisecond
-	retractExtraDuration = 90 * time.Millisecond
+	DefaultRetractBase  = 210 * time.Millisecond
+	DefaultRetractExtra = 90 * time.Millisecond
 )
 
 type Gesture struct {
@@ -22,12 +22,9 @@ type Gesture struct {
 
 func (g *Gesture) cancel() { g.start = time.Time{} }
 
-// RetractDuration scales early-release retract time gently with the reached
-// hold fraction (210ms..300ms) so shallow holds recover crisply and deeper
-// holds glide back with damped inertia.
-func RetractDuration(from float32) time.Duration {
+func scaledRetractDuration(from float32, base, extra time.Duration) time.Duration {
 	f := min(max(from, 0), 1)
-	return retractBaseDuration + time.Duration(float32(retractExtraDuration)*f)
+	return base + time.Duration(float32(extra)*f)
 }
 
 // RetractSample evaluates the damped retract progress, fill opacity, and
@@ -41,14 +38,74 @@ func RetractSample(from, t float32) (fraction, fillFade, edgeFade float32) {
 	return fraction, fillFade, edgeFade
 }
 
+// RetractTracker manages the active -> damped retract -> idle lifecycle shared
+// by HoldButton, Menu hold items, and UndoButton cancel drain.
+type RetractTracker struct {
+	active       bool
+	start        time.Time
+	duration     time.Duration
+	retractStart time.Time
+	retractDur   time.Duration
+	retractFrom  float32
+}
+
+// TrackActive records an active progression window and cancels any prior retract.
+func (r *RetractTracker) TrackActive(start time.Time, duration time.Duration) {
+	r.active = true
+	r.start = start
+	r.duration = duration
+	r.retractStart = time.Time{}
+}
+
+// Clear resets both active and retracting state immediately.
+func (r *RetractTracker) Clear() {
+	r.active = false
+	r.retractStart = time.Time{}
+}
+
+// Sync transitions a previously active progression into a proportional damped
+// retract when allow is true and cancelImmediate is false, or clears active
+// retracting state once it completes or is disallowed. It returns true while a
+// retract animation should continue painting.
+func (r *RetractTracker) Sync(now time.Time, allow, cancelImmediate bool, baseDur, extraDur time.Duration) bool {
+	if cancelImmediate || !allow {
+		r.Clear()
+		return false
+	}
+	if r.active {
+		r.active = false
+		if r.duration > 0 {
+			if reached := min(max(float32(now.Sub(r.start))/float32(r.duration), 0), 1); reached > 0.01 {
+				r.retractStart = now
+				r.retractFrom = reached
+				r.retractDur = scaledRetractDuration(reached, baseDur, extraDur)
+			}
+		}
+	} else if !r.retractStart.IsZero() && now.Sub(r.retractStart) >= r.retractDur {
+		r.retractStart = time.Time{}
+	}
+	return !r.retractStart.IsZero()
+}
+
+// RetractTiming returns the current retract window snapshot for paint closures.
+func (r *RetractTracker) RetractTiming() (start time.Time, dur time.Duration, from float32) {
+	return r.retractStart, r.retractDur, r.retractFrom
+}
+
+// Smoothstep evaluates the C1 cubic smoothstep polynomial on [0, 1].
+func Smoothstep(u float32) float32 {
+	x := min(max(u, 0), 1)
+	return x * x * (3 - 2*x)
+}
+
 // PaintFill paints a continuous subpixel left-to-right hold fill inside bounds
 // clipped to radius. When feathered is true:
 //   - with an explicit leading edge, the edge fades smoothly into and out of
-//     the row boundaries and carries a tight optical trailing sheen directly
-//     behind it (while preserving exact interior wash colors and >= 3:1 edge
-//     contrast across the active middle span);
-//   - without a leading edge, the wash itself advances with a C1 smoothstep
-//     feathered wave front in a single gradient op (zero hard vertical cut).
+//     the row boundaries and carries a tight 2-stop optical trailing sheen
+//     directly behind it (preserving >= 3:1 edge contrast across the active
+//     middle span with zero scene.Stops growth);
+//   - without a leading edge, the wash itself advances with a 4-stop C1
+//     smoothstep feathered wave front in a single gradient op (zero hard cut).
 func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, edge, edgeBack ui.Color, showEdge, feathered bool) {
 	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 {
 		return
@@ -62,19 +119,18 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 			return
 		}
 		// Edge-less holds (e.g. Neutral/Primary HoldButton) use a single
-		// continuous C1 smoothstep gradient when motion is enabled so there
-		// is no harsh vertical cut or subpixel seam.
+		// continuous 4-stop C1 smoothstep gradient when motion is enabled so
+		// there is no harsh vertical cut or subpixel seam. Both GPU and CPU
+		// renderers clamp t <= stops[0].At to stops[0].Color.
 		if (!showEdge || edge.A == 0) && feathered && fill.A > 0 && f < 1 {
 			feather := min(max(bounds.W*0.09, 6), 14)
 			totalW := bounds.W + feather
 			dx := -totalW * (1 - f)
 			pStop := feather / totalW
-			stops := [6]ui.GradientStop{
-				{At: 0, Color: fill},
+			stops := [4]ui.GradientStop{
 				{At: 1 - pStop, Color: fill},
-				{At: 1 - 0.75*pStop, Color: scaleAlpha(fill, smoothstep(0.75))},
-				{At: 1 - 0.50*pStop, Color: scaleAlpha(fill, smoothstep(0.50))},
-				{At: 1 - 0.25*pStop, Color: scaleAlpha(fill, smoothstep(0.25))},
+				{At: 1 - (2.0/3.0)*pStop, Color: scaleAlpha(fill, Smoothstep(2.0/3.0))},
+				{At: 1 - (1.0/3.0)*pStop, Color: scaleAlpha(fill, Smoothstep(1.0/3.0))},
 				{At: 1, Color: ui.Transparent},
 			}
 			p.Transform(ui.Translation(dx, 0), 0, 0, func() {
@@ -118,14 +174,16 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 							if paintedEdge.A == 255 {
 								overlap = 0.5
 							}
-							stops := [3]ui.GradientStop{
-								{At: 0, Color: ui.Transparent},
-								{At: 0.55, Color: scaleAlpha(edge, 0.06*sheenEnv)},
-								{At: 1, Color: scaleAlpha(edge, 0.20*sheenEnv)},
-							}
+							// Use a 2-stop From/To linear gradient (PaintLinear)
+							// so Danger holds append zero entries to scene.Stops
+							// during retained repaintParts() frames.
 							p.FillGradient(
 								ui.Rect{X: edgeX - sheenW, Y: bounds.Y, W: sheenW + overlap, H: bounds.H},
-								ui.LinearGradient{Angle: 90, Stops: stops[:]},
+								ui.LinearGradient{
+									From:  ui.Transparent,
+									To:    scaleAlpha(edge, 0.16*sheenEnv),
+									Angle: 90,
+								},
 								0,
 							)
 						}
@@ -144,11 +202,6 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 	})
 }
 
-func smoothstep(u float32) float32 {
-	x := min(max(u, 0), 1)
-	return x * x * (3 - 2*x)
-}
-
 func smoothstepRange(lo, hi, v float32) float32 {
 	if hi <= lo {
 		if v >= hi {
@@ -156,7 +209,7 @@ func smoothstepRange(lo, hi, v float32) float32 {
 		}
 		return 0
 	}
-	return smoothstep((v - lo) / (hi - lo))
+	return Smoothstep((v - lo) / (hi - lo))
 }
 
 func scaleAlpha(c ui.Color, factor float32) ui.Color {

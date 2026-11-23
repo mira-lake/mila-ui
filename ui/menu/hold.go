@@ -1,8 +1,6 @@
 package menu
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -10,15 +8,10 @@ import (
 )
 
 type menuHoldMotion struct {
-	active       bool
-	start        time.Time
-	duration     time.Duration
-	retractStart time.Time
-	retractDur   time.Duration
-	retractFrom  float32
-	fill         ui.Color
-	edge         ui.Color
-	edgeBack     ui.Color
+	retract  hold.RetractTracker
+	fill     ui.Color
+	edge     ui.Color
+	edgeBack ui.Color
 }
 
 func menuTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
@@ -30,6 +23,36 @@ func menuTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 
 func menuPureBlack(tok theme.Tokens, whitePole ui.Color) ui.Color {
 	return theme.ToneFromSeed(whitePole, tok.Mode, tok.HighContrast).OnFill
+}
+
+// resolveDangerRowSurface returns the highlighted background for a default
+// danger menu row. On standard opaque panels it stays translucent
+// DangerSurfaceHover; on translucent overlay panels where arbitrary backdrops
+// could push DangerText below AA (>= 4.5:1), it promotes the row to the exact
+// deterministic opaque rose surface derived from the theme panel.
+func resolveDangerRowSurface(tok theme.Tokens) ui.Color {
+	bg := tok.Action.DangerSurfaceHover
+	if bg.A == 255 || tok.Surface.Overlay.A == 255 {
+		return bg
+	}
+	whitePole := tok.Status.Danger.OnFill
+	pureBlack := menuPureBlack(tok, whitePole)
+	surfaceDark := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, pureBlack))
+	surfaceLight := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, whitePole))
+	fg := tok.Action.DangerText
+	lMin := theme.RelativeLuminance(surfaceDark)
+	lMax := theme.RelativeLuminance(surfaceLight)
+	if lMin > lMax {
+		lMin, lMax = lMax, lMin
+	}
+	lf := theme.RelativeLuminance(fg)
+	if (lf <= lMin || lf >= lMax) &&
+		theme.ContrastRatio(fg, surfaceDark) >= theme.ContrastNormalText &&
+		theme.ContrastRatio(fg, surfaceLight) >= theme.ContrastNormalText {
+		return bg
+	}
+	panelBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+	return theme.Composite(bg, panelBg)
 }
 
 // The row remains a native menu item. KeepOpen prevents short clicks from
@@ -48,7 +71,7 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 	if start := hold.Start(item); !start.IsZero() {
 		tok := menuTokens(c, appearance)
 		fill, edge, edgeBack := holdMenuColors(tok, a, item.Pressed() && !item.IsDisabled())
-		m.active, m.start, m.duration, m.retractStart = true, start, a.HoldDuration, time.Time{}
+		m.retract.TrackActive(start, a.HoldDuration)
 		m.fill, m.edge, m.edgeBack = fill, edge, edgeBack
 		item.Draw(func(p *ui.Painter, bounds ui.Rect) {
 			fraction := min(max(float32(p.Now().Sub(start))/float32(a.HoldDuration), 0), 1)
@@ -58,21 +81,9 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 			}
 		})
 	} else {
-		if fired || reduced || item.IsDisabled() || !item.InView() || c.WindowHidden() {
-			m.active, m.retractStart = false, time.Time{}
-		} else if m.active {
-			m.active = false
-			if m.duration > 0 {
-				if reached := min(max(float32(c.Now().Sub(m.start))/float32(m.duration), 0), 1); reached > 0.01 {
-					m.retractStart, m.retractFrom = c.Now(), reached
-					m.retractDur = hold.RetractDuration(reached)
-				}
-			}
-		} else if !m.retractStart.IsZero() && c.Now().Sub(m.retractStart) >= m.retractDur {
-			m.retractStart = time.Time{}
-		}
-		if !m.retractStart.IsZero() {
-			retractStart, retractDur, retractFrom := m.retractStart, m.retractDur, m.retractFrom
+		allow := !reduced && !item.IsDisabled() && item.InView() && !c.WindowHidden()
+		if m.retract.Sync(c.Now(), allow, fired, hold.DefaultRetractBase, hold.DefaultRetractExtra) {
+			retractStart, retractDur, retractFrom := m.retract.RetractTiming()
 			fill, edge, edgeBack := m.fill, m.edge, m.edgeBack
 			item.Draw(func(p *ui.Painter, bounds ui.Rect) {
 				t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
@@ -187,7 +198,7 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, e
 		}
 		fallbackFg := tok.Text.Primary
 		if a.Danger {
-			fallbackBg = tok.Action.DangerSurfaceHover
+			fallbackBg = resolveDangerRowSurface(tok)
 			fallbackFg = tok.Action.DangerText
 		}
 		bg, fg := resolveMenuHighlight(tok, a.Highlight, fallbackBg, fallbackFg)
@@ -211,11 +222,10 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, e
 		return fill, edge, ui.Color{}
 	}
 	if a.Danger {
-		// The highlighted danger row uses a translucent tinted surface. Layer
-		// a matching danger wash over the filled span and mark its advancing
-		// front with Danger.Mark so progress feels airy and restrained while
-		// holding >= 3:1 edge visibility and >= 4.5:1 label legibility.
-		unfilled := theme.Composite(tok.Action.DangerSurfaceHover, panelBg)
+		// Use the same backdrop-safe resolved danger surface as item.go so
+		// translucent overlay panels stay >= 4.5:1 AA over arbitrary backdrops
+		// while opaque panels keep the airy translucent danger wash.
+		unfilled := theme.Composite(resolveDangerRowSurface(tok), panelBg)
 		fill = tok.Status.Danger.SurfaceHover
 		filledBg := theme.Composite(fill, unfilled)
 		edge = tok.Status.Danger.Mark

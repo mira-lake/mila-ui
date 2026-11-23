@@ -3,6 +3,7 @@ package menu_test
 import (
 	"bytes"
 	"fmt"
+	"image"
 	"image/color"
 	"testing"
 	"time"
@@ -972,5 +973,92 @@ func TestActionMenuHoldSmoothRetractOnEarlyRelease(t *testing.T) {
 				t.Fatalf("menu hold retract did not settle: calls=%d pending=%v", calls, tt.FramePending())
 			}
 		})
+	}
+}
+
+func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
+	backdrops := []struct {
+		name  string
+		color ui.Color
+	}{
+		{name: "black", color: ui.Hex("#000000")},
+		{name: "midgray", color: ui.Hex("#808080")},
+		{name: "white", color: ui.Hex("#ffffff")},
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		for _, backdrop := range backdrops {
+			for _, highContrast := range []bool{false, true} {
+				for _, pointer := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s/%s/hc=%t/ptr=%t", mode, backdrop.name, highContrast, pointer), func(t *testing.T) {
+						a := theme.NewAppearance(theme.AppearanceOptions{
+							Mode:           mode,
+							HighContrast:   highContrast,
+							OverlayOpacity: .5,
+						})
+						tok := theme.TokensForAppearance(a)
+						var state menu.ActionMenuState
+						tt := ui.NewTester(func(c *ui.Context) {
+							c.SetTheme(a.Theme)
+							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
+								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+									ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+									Actions: []menu.ActionItem{{
+										ID: "delete", Label: "Hold to delete", Danger: true,
+										HoldDuration: time.Second,
+										Invoke:       func(string) { t.Fatal("hold confirmed early") },
+									}},
+								}, ui.Element{})
+							})
+						}, 400, 220)
+						menuClick(t, tt, "Actions")
+						tt.Advance(time.Second)
+						r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to delete").Bounds
+						sampleAt := func(img *image.RGBA, x, y int) ui.Color {
+							p := img.RGBAAt(x, y)
+							return ui.RGB(p.R, p.G, p.B)
+						}
+						topY := int(r.Y + 4)
+						if pointer {
+							tt.Move(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.Key(0, ui.KeyEnd)
+						}
+						// Idle highlighted default danger row over translucent panel must stay AA (>= 4.5:1)
+						// regardless of arbitrary host content behind the panel.
+						idleBg := sampleAt(tt.Image(), int(r.X+r.W-12), topY)
+						if ratio := theme.ContrastRatio(tok.Action.DangerText, idleBg); ratio < theme.ContrastNormalText {
+							t.Fatalf("idle highlighted danger contrast = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, idleBg)
+						}
+						if pointer {
+							tt.Press(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.KeyDown(ui.KeySpace)
+						}
+						tt.Advance(300 * time.Millisecond)
+						img := tt.Image()
+						unfilled := sampleAt(img, int(r.X+r.W-12), topY)
+						filled := sampleAt(img, int(r.X+r.W*.12), topY)
+						edge := sampleAt(img, int(r.X+r.W*.30-1), topY)
+						if ratio := theme.ContrastRatio(tok.Action.DangerText, unfilled); ratio < theme.ContrastNormalText {
+							t.Fatalf("hold unfilled danger contrast = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, unfilled)
+						}
+						if ratio := theme.ContrastRatio(tok.Action.DangerText, filled); ratio < theme.ContrastNormalText {
+							t.Fatalf("hold filled danger contrast = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, filled)
+						}
+						if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
+						}
+						if ratio := theme.ContrastRatio(edge, filled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
+						}
+						if pointer {
+							tt.Release(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.KeyUp(ui.KeySpace)
+						}
+					})
+				}
+			}
+		}
 	}
 }

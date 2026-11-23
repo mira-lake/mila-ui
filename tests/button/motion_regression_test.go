@@ -225,3 +225,142 @@ func TestUndoButtonSmoothstepMeniscusContinuityAcrossThemes(t *testing.T) {
 		}
 	}
 }
+
+func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
+	t.Run("rapid-cancel-and-repress-mid-retract", func(t *testing.T) {
+		confirmed, calls := false, 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+				Duration:  600 * time.Millisecond,
+				Style:     button.Style{Variant: button.Danger},
+				OnConfirm: func() { calls++ },
+			})
+		}, 360, 120)
+		r, ok := tt.Find("Hold to delete")
+		if !ok {
+			t.Fatal("missing hold button")
+		}
+		x, y := r.X+r.W/2, r.Y+r.H/2
+		tt.Press(x, y)
+		tt.Advance(360 * time.Millisecond)
+		tt.Release(x, y)
+		// Interrupt retract mid-flight with a fresh press.
+		tt.Advance(60 * time.Millisecond)
+		if !tt.FramePending() {
+			t.Fatal("expected active retract before re-press")
+		}
+		tt.Press(x, y)
+		tt.Advance(400 * time.Millisecond)
+		if confirmed || calls != 0 {
+			t.Fatalf("re-press mid-retract confirmed early: confirmed=%v calls=%d", confirmed, calls)
+		}
+		tt.Advance(200 * time.Millisecond)
+		if !confirmed || calls != 1 {
+			t.Fatalf("re-press mid-retract did not confirm at full 600ms: confirmed=%v calls=%d", confirmed, calls)
+		}
+		tt.Release(x, y)
+		tt.Advance(400 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("settled hold button kept requesting frames")
+		}
+	})
+
+	for _, interrupt := range []string{"disable", "hidden", "window-hidden", "reduce-motion"} {
+		t.Run("interrupt-mid-retract/"+interrupt, func(t *testing.T) {
+			confirmed, disabled, hidden, reduced := false, false, false, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(16).Hidden(hidden).Children(func() {
+					button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+						Duration: 600 * time.Millisecond,
+						Style:    button.Style{Variant: button.Danger, Disabled: disabled, ReduceMotion: reduced},
+					})
+				})
+			}, 360, 120)
+			tt.Key(0, ui.KeyTab)
+			tt.KeyDown(ui.KeySpace)
+			tt.Advance(350 * time.Millisecond)
+			tt.KeyUp(ui.KeySpace)
+			tt.Advance(40 * time.Millisecond)
+			if !tt.FramePending() {
+				t.Fatal("expected active retract frames before interruption")
+			}
+			switch interrupt {
+			case "disable":
+				disabled = true
+			case "hidden":
+				hidden = true
+			case "window-hidden":
+				tt.SetWindowHidden(true)
+			case "reduce-motion":
+				reduced = true
+			}
+			tt.Frame()
+			if interrupt == "hidden" {
+				// MyGo updates InView after layout; one extra build reflects the hidden state.
+				tt.Frame()
+			}
+			if tt.FramePending() {
+				t.Fatalf("interrupt %s mid-retract left pending frames", interrupt)
+			}
+		})
+	}
+
+	for _, interrupt := range []string{"hidden", "window-hidden", "reduce-motion"} {
+		t.Run("interrupt-mid-confirm-settle/"+interrupt, func(t *testing.T) {
+			confirmed, hidden, reduced := false, false, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(16).Hidden(hidden).Children(func() {
+					button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+						Duration: 600 * time.Millisecond,
+						Style:    button.Style{Variant: button.Danger, ReduceMotion: reduced},
+					})
+				})
+			}, 360, 120)
+			tt.Key(0, ui.KeyTab)
+			tt.KeyDown(ui.KeySpace)
+			tt.Advance(600 * time.Millisecond)
+			if !confirmed || !tt.FramePending() {
+				t.Fatalf("expected active confirm settle: confirmed=%v pending=%v", confirmed, tt.FramePending())
+			}
+			switch interrupt {
+			case "hidden":
+				hidden = true
+			case "window-hidden":
+				tt.SetWindowHidden(true)
+			case "reduce-motion":
+				reduced = true
+			}
+			tt.Frame()
+			if interrupt == "hidden" {
+				tt.Frame()
+			}
+			if tt.FramePending() {
+				t.Fatalf("interrupt %s mid-confirm-settle left pending frames", interrupt)
+			}
+		})
+	}
+
+	t.Run("sync-reset-in-onconfirm-skips-settle", func(t *testing.T) {
+		confirmed, calls := false, 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			button.HoldButton(c, &confirmed, "Hold to trigger", button.HoldButtonOptions{
+				Duration: 600 * time.Millisecond,
+				Style:    button.Style{Variant: button.Danger},
+				OnConfirm: func() {
+					calls++
+					confirmed = false
+				},
+			})
+		}, 360, 120)
+		tt.Key(0, ui.KeyTab)
+		tt.KeyDown(ui.KeySpace)
+		tt.Advance(600 * time.Millisecond)
+		if confirmed || calls != 1 {
+			t.Fatalf("sync OnConfirm reset mismatch: confirmed=%v calls=%d", confirmed, calls)
+		}
+		if tt.FramePending() {
+			t.Fatal("sync OnConfirm reset should not start a confirm-settle animation")
+		}
+		tt.KeyUp(ui.KeySpace)
+	})
+}

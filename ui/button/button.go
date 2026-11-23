@@ -128,10 +128,12 @@ func StyleFace(c *ui.Context, b ui.Element, o Style) ui.Element {
 	return b
 }
 
-// applyActionFace is also used by open menu triggers, which keep the pressed face.
-func applyActionFace(b ui.Element, tok theme.Tokens, o Style, unavailable, hovered, pressed bool) {
+// resolveActionFace computes the semantic background, ink, and border tokens
+// for an action button state so StyleFace and hold-retract rendering share a
+// single source of truth across variants, OLED Black, and High Contrast.
+func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed bool) (bg, ink, edge ui.Color) {
 	a := tok.Action
-	bg, ink, edge := a.Secondary, a.OnSecondary, tok.Border.Control
+	bg, ink, edge = a.Secondary, a.OnSecondary, tok.Border.Control
 	hover, press := a.SecondaryHover, a.SecondaryPressed
 	hoverEdge, pressEdge := a.SecondaryBorderHover, a.SecondaryBorderPressed
 	switch o.Variant {
@@ -171,6 +173,12 @@ func applyActionFace(b ui.Element, tok theme.Tokens, o Style, unavailable, hover
 	case hovered:
 		bg, edge = hover, hoverEdge
 	}
+	return bg, ink, edge
+}
+
+// applyActionFace is also used by open menu triggers, which keep the pressed face.
+func applyActionFace(b ui.Element, tok theme.Tokens, o Style, unavailable, hovered, pressed bool) {
+	bg, ink, edge := resolveActionFace(tok, o, unavailable, hovered, pressed)
 	b.Background(bg).TextColor(ink).Border(theme.BorderWidthBase, edge)
 	if tok.Mode == theme.AppearanceBlack && (hovered || pressed) && bg == tok.Surface.Canvas {
 		// MyGo's styled Button substitutes its hover/press color when the

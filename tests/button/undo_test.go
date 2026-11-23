@@ -591,7 +591,6 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 				}
 				return
 			}
-			drainBefore := builds
 			drainPrev := bytes.Clone(tt.Image().Pix)
 			drainSteps := 0
 			for range 6 {
@@ -602,16 +601,43 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 				}
 			}
 			if drainSteps < 3 {
-				t.Fatalf("cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
+				t.Fatalf("pointer cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
 			}
-			if builds != drainBefore {
-				// Release spring may still settle; once settled, advance past both
-				// drain (180ms) and release spring (220ms) and verify zero idle frames.
-				_ = drainBefore
-			}
-			tt.Advance(400 * time.Millisecond)
+			// Advance past the scaled cancel drain (220..320ms) and release spring,
+			// verifying zero idle frames once settled.
+			tt.Advance(450 * time.Millisecond)
 			if tt.FramePending() {
-				t.Fatal("completed cancel drain kept requesting frames")
+				t.Fatal("completed pointer cancel drain kept requesting frames")
+			}
+
+			// Re-open via keyboard and cancel with Escape (no pointer press spring):
+			// the drain must paint smoothly via repaintParts with zero view rebuilds.
+			tt.Move(0, 0)
+			tt.Key(0, ui.KeySpace)
+			tt.Advance(700 * time.Millisecond)
+			tt.Key(0, ui.KeyEscape)
+			if state.Phase() != button.UndoIdle {
+				t.Fatalf("phase after Escape cancel = %v, want UndoIdle", state.Phase())
+			}
+			escBuilds := builds
+			drainPrev = bytes.Clone(tt.Image().Pix)
+			drainSteps = 0
+			for range 6 {
+				tt.Advance(time.Second / 60)
+				if !bytes.Equal(drainPrev, tt.Image().Pix) {
+					drainSteps++
+					copy(drainPrev, tt.Image().Pix)
+				}
+			}
+			if drainSteps < 3 {
+				t.Fatalf("Escape cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
+			}
+			if builds != escBuilds {
+				t.Fatalf("Escape cancel drain rebuilt view: %d -> %d", escBuilds, builds)
+			}
+			tt.Advance(450 * time.Millisecond)
+			if tt.FramePending() {
+				t.Fatal("completed Escape cancel drain kept requesting frames")
 			}
 		})
 	}

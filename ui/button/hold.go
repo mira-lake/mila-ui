@@ -13,12 +13,7 @@ import (
 const holdConfirmSettleDuration = 220 * time.Millisecond
 
 type holdButtonMotion struct {
-	active       bool
-	start        time.Time
-	duration     time.Duration
-	retractStart time.Time
-	retractDur   time.Duration
-	retractFrom  float32
+	retract      hold.RetractTracker
 	confirmStart time.Time
 	base         ui.Color
 	fill         ui.Color
@@ -95,11 +90,11 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 	}
 	if start := hold.Start(b); !start.IsZero() {
 		base, fill, edge := holdButtonFill(c, b, start, duration, style, reduced)
-		m.active, m.start, m.duration = true, start, duration
-		m.retractStart, m.confirmStart = time.Time{}, time.Time{}
+		m.retract.TrackActive(start, duration)
+		m.confirmStart = time.Time{}
 		m.base, m.fill, m.edge = base, fill, edge
-	} else if fired && !reduced && b.InView() && !c.WindowHidden() {
-		m.active, m.retractStart = false, time.Time{}
+	} else if fired && done && !reduced && b.InView() && !c.WindowHidden() {
+		m.retract.Clear()
 		m.confirmStart = c.Now()
 		holdButtonConfirmSettle(c, b, m, style)
 	} else if !m.confirmStart.IsZero() {
@@ -109,20 +104,8 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 			holdButtonConfirmSettle(c, b, m, style)
 		}
 	} else {
-		if fired || done || reduced || b.IsDisabled() || !b.InView() || c.WindowHidden() {
-			m.active, m.retractStart = false, time.Time{}
-		} else if m.active {
-			m.active = false
-			if m.duration > 0 {
-				if reached := min(max(float32(c.Now().Sub(m.start))/float32(m.duration), 0), 1); reached > 0.01 {
-					m.retractStart, m.retractFrom = c.Now(), reached
-					m.retractDur = hold.RetractDuration(reached)
-				}
-			}
-		} else if !m.retractStart.IsZero() && c.Now().Sub(m.retractStart) >= m.retractDur {
-			m.retractStart = time.Time{}
-		}
-		if !m.retractStart.IsZero() {
+		allow := !reduced && !b.IsDisabled() && b.InView() && !c.WindowHidden()
+		if m.retract.Sync(c.Now(), allow, fired || done, hold.DefaultRetractBase, hold.DefaultRetractExtra) {
 			holdButtonRetract(c, b, m, style)
 		}
 	}
@@ -133,7 +116,7 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style Style, reduced bool) (base, color, edge ui.Color) {
 	tok := theme.TokensFor(c.Theme())
 	radius := c.Theme().Radius
-	base = holdRestingBase(tok, style, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
+	base, _, _ = resolveActionFace(tok, style, false, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
 	color = tok.Selection.SurfacePressed
 	edge = ui.Color{}
 	strokeBorder := ui.Transparent
@@ -172,50 +155,6 @@ func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.
 	return base, color, edge
 }
 
-func holdRestingBase(tok theme.Tokens, style Style, hovered, pressed bool) ui.Color {
-	a := tok.Action
-	switch style.Variant {
-	case Primary:
-		if pressed {
-			return a.PrimaryPressed
-		}
-		if hovered {
-			return a.PrimaryHover
-		}
-		return a.Primary
-	case Quiet:
-		if tok.Mode == theme.AppearanceBlack {
-			return tok.Surface.Canvas
-		}
-		if pressed {
-			return a.GhostPressed
-		}
-		if hovered {
-			return a.GhostHover
-		}
-		return ui.Transparent
-	case Danger:
-		if pressed {
-			return a.DangerSurfacePressed
-		}
-		if hovered {
-			return a.DangerSurfaceHover
-		}
-		return a.DangerSurface
-	default:
-		if tok.Mode == theme.AppearanceBlack {
-			return tok.Surface.Canvas
-		}
-		if pressed {
-			return a.SecondaryPressed
-		}
-		if hovered {
-			return a.SecondaryHover
-		}
-		return a.Secondary
-	}
-}
-
 func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style) {
 	tok := theme.TokensFor(c.Theme())
 	radius := c.Theme().Radius
@@ -224,7 +163,7 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 		b.Border(theme.BorderWidthBase, ui.Transparent)
 		strokeBorder = tok.Action.DangerBorder
 	}
-	targetBase := holdRestingBase(tok, style, b.Hovered() && !b.IsDisabled(), false)
+	targetBase, _, _ := resolveActionFace(tok, style, false, b.Hovered() && !b.IsDisabled(), false)
 	crossfadeBase := m.base != targetBase
 	if crossfadeBase {
 		// Let Draw paint the single cross-faded base surface so translucent
@@ -232,7 +171,7 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 		// without a double-composited flash on the release frame.
 		b.Background(ui.Transparent)
 	}
-	retractStart, retractDur, retractFrom := m.retractStart, m.retractDur, m.retractFrom
+	retractStart, retractDur, retractFrom := m.retract.RetractTiming()
 	baseFrom, fill, edge := m.base, m.fill, m.edge
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
 		t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
