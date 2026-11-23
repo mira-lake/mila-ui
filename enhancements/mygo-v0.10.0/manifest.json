@@ -41,6 +41,12 @@
     },
     {
       "kind": "sdk-derived",
+      "path": "ui/access.go",
+      "before": "79c8350f3b29470d509f6be5f339bf91a5f356b98635dc7256c2852646eed8c5",
+      "after": "a6fc09c457a04c15c8b3943a4e98b2ca1cdfb4ab7ef90ebf323d6a3612793f52"
+    },
+    {
+      "kind": "sdk-derived",
       "path": "ui/afterlayout.go",
       "before": null,
       "after": "1f46248b37fbc3887eb83ab6378d81989b68d069f2c2c992786102794467ea39"
@@ -91,7 +97,7 @@
       "kind": "sdk-derived",
       "path": "ui/list.go",
       "before": "7aaa3c3d75558cca05c06ee656729d1acb4fedc5810447967cdfb5cd728fe3a3",
-      "after": "e01183153c18b430f424e45a9d5a3e90ea5fbc70c445ccca93cdc097680d88fe"
+      "after": "1ec6e01e842b6fe3fd6b640cbee8011253e7644450217d675fccdf5921bcb66e"
     },
     {
       "kind": "sdk-derived",
@@ -133,7 +139,7 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/review_motion_test.go",
       "before": null,
-      "after": "0722a4d38dcd93d2215f804eb06685245a8b2fb5e5f14cbf4804a9fffb29127f"
+      "after": "0d5c5ac20b469bcc564a0fb1c5d4ff52cb90a60ec3fc7c90dd4cf9d3f9d23cc2"
     },
     {
       "kind": "sdk-derived",
@@ -163,7 +169,7 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/view.go",
       "before": "d1a756855d1a6fafbf51c4417d408f35de821af1ff2eac2bb21f229173a40b4b",
-      "after": "5aff55412c15608102a6afca2559ff824c378faa9749ff4408c409fe2d7e468f"
+      "after": "209fded6ca24d71e6beb257e2448edcbe87965304eabdbd422984b5eda6fdc67"
     },
     {
       "kind": "sdk-derived",
@@ -211,7 +217,7 @@
       "kind": "sdk-derived",
       "path": "ui/review_independent_test.go",
       "before": null,
-      "after": "e07389e68fee3a284bcf922c1ca5cd6d2c68ad7c76b3d11124f26818e8e93214"
+      "after": "3d984ed09db06434e7e5aa5e5eba5773bb7dad12049bb41ac05a3269c78ad82f"
     },
     {
       "kind": "sdk-derived",
@@ -229,7 +235,7 @@
       "kind": "sdk-derived",
       "path": "ui/row_reorder_motion_test.go",
       "before": null,
-      "after": "56e7cc47fe16943e454ffdd4b0f0776fb6241341036661cbca1737fbab134488"
+      "after": "87b9d843be00e02c0709a7abf9347c1547883e937a09906109ec2530d184d3b2"
     },
     {
       "kind": "sdk-derived",
@@ -283,13 +289,13 @@
       "kind": "sdk-derived",
       "path": "ui/textselection.go",
       "before": "c5f8d3aa826a19b7fbac6a3bea6da5ab6d6d0149d4c9fc0a56925167e2e0c758",
-      "after": "1136a1900a5702fa649e26e43bcaf054ab42d1a443df4dc3635facd6f284a8f3"
+      "after": "94c79ee351d507547be8230f8794a207562bec3ddfc91d982ee4a554de086265"
     },
     {
       "kind": "sdk-derived",
       "path": "ui/textselection_test.go",
       "before": "f777d50f598aba33284b0d70a6d205872db3c5f203771c10c908a65f9454bec7",
-      "after": "b47b884808668181a0a7dfe613574b6794c9c71063c0268139a778fbb66c0543"
+      "after": "8b898df657a00cf0989edf64be11f9b948cc8eab8d16352c30157900aba9b96a"
     },
     {
       "kind": "sdk-derived",

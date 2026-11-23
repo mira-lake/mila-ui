@@ -1444,7 +1444,8 @@ func SourceRangeRects(view ui.Element, expectedSource string, r ByteRange) ([]ui
 }
 
 // RevealSourceRange reveals the first source-backed fragment, through native
-// horizontal code and vertical ancestor scroll containers. Syntax-only ranges fail.
+// horizontal code and vertical ancestor scroll containers. A syntax-only range
+// uses the nearest source-backed glyph in its block when one exists.
 func RevealSourceRange(view ui.Element, expectedSource string, r ByteRange) error {
 	st, err := sourceState(view, expectedSource)
 	if err != nil {

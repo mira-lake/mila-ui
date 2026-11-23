@@ -599,8 +599,8 @@ func SnapshotSelection(owner Element) (SelectionSnapshot, bool) {
 		return SelectionSnapshot{}, false
 	}
 	s := SelectionSnapshot{window: readerWindow(rt), scope: n.id, born: n.st.born, gesture: rt.readerGesture, anchor: rt.selection.anchor, caret: rt.selection.caret}
-	for i := rt.textPointIndex(a); i <= rt.textPointIndex(b); i++ {
-		p := rt.texts[i]
+	first, last := rt.textPointIndex(a), rt.textPointIndex(b)
+	for _, p := range rt.texts[first : last+1] {
 		if p.textScope == n.id {
 			s.guards = append(s.guards, selectionGuard{p.id, p.born, sha256.Sum256([]byte(p.editor.source))})
 		}
@@ -659,11 +659,15 @@ func (rt *engine) applySelectionRestores(root *node) {
 		return
 	}
 	rt.readerRestorePending = false
+	positions := make(map[uint64]int, len(rt.texts))
+	for i, p := range rt.texts {
+		positions[p.id] = i
+	}
 	var walk func(*node)
 	walk = func(n *node) {
 		if n.st != nil {
 			if s, ok := n.st.locals[selectionRestoreKey{}].(*selectionRestoreState); ok && s.status == RestorePending {
-				rt.applySelectionRestore(n, s)
+				rt.applySelectionRestore(n, s, positions)
 				if s.status == RestorePending {
 					rt.readerRestorePending = true
 				}
@@ -675,7 +679,7 @@ func (rt *engine) applySelectionRestores(root *node) {
 	}
 	walk(root)
 }
-func (rt *engine) applySelectionRestore(n *node, request *selectionRestoreState) {
+func (rt *engine) applySelectionRestore(n *node, request *selectionRestoreState, positions map[uint64]int) {
 	s := request.saved
 	finish := func(status RestoreStatus) {
 		request.status = status
@@ -697,29 +701,16 @@ func (rt *engine) applySelectionRestore(n *node, request *selectionRestoreState)
 			finish(RestoreInvalid)
 			return
 		}
-		visible := false
-		for _, v := range rt.texts {
-			if v.id == g.id {
-				visible = true
-				break
-			}
-		}
+		_, visible := positions[g.id]
 		pending = pending || !visible
 	}
 	if pending {
 		return
 	}
 	// Compare the full interval: a newly inserted paragraph must not be silently selected.
-	first, last := -1, -1
-	for i, p := range rt.texts {
-		if p.id == s.anchor.id {
-			first = i
-		}
-		if p.id == s.caret.id {
-			last = i
-		}
-	}
-	if first < 0 || last < 0 {
+	first, firstVisible := positions[s.anchor.id]
+	last, lastVisible := positions[s.caret.id]
+	if !firstVisible || !lastVisible {
 		finish(RestoreInvalid)
 		return
 	}

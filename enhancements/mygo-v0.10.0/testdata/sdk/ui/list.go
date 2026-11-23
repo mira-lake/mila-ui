@@ -309,7 +309,7 @@ type ListState struct {
 	rowMotionFrame   uint64
 	rowMotionInstant bool
 	rowMotionScroll  float64
-	rowMotionWidth   float32
+	rowMotionSize    [3]float32 // viewport width, viewport height and row width
 	// wroteY is the offset the list set, to tell it from scrolling.
 	wroteY  float64
 	req     listRequest
@@ -1808,19 +1808,20 @@ func (e *node) layoutList(w, h float32) {
 		}
 	}
 	slices.SortFunc(f.rows, func(a, b listRow) int { return a.i - b.i })
-	// Scrolling changes the local coordinates of every virtual row. Keep it
-	// immediate, including later layout passes of this same frame.
-	if s.rowMotionFrame != e.c.rt.frame {
-		s.rowMotionFrame, s.rowMotionInstant = e.c.rt.frame, false
+	// Scrolling and viewport resizes show their virtual rows immediately,
+	// including later layout passes of this same frame.
+	if s.rowMotionFrame != rt.frame {
+		s.rowMotionFrame, s.rowMotionInstant = rt.frame, false
 	}
-	if s.rowMotionFrame != 0 && (scroll != s.rowMotionScroll || float32(cw) != s.rowMotionWidth) {
+	size := [3]float32{w, h, cw}
+	if s.rowMotionFrame != 0 && (scroll != s.rowMotionScroll || size != s.rowMotionSize) {
 		s.rowMotionInstant = true
 	}
 	if s.rowMotionInstant {
-		cancelListRowExits(e.c.rt, e)
+		cancelListRowExits(rt, e)
 	}
 	s.rowRevealActive = s.RevealRows && s.ReorderAnimation != nil
-	s.rowMotionScroll, s.rowMotionWidth = scroll, cw
+	s.rowMotionScroll, s.rowMotionSize = scroll, size
 	var prev *node
 	link := func(ch *node) {
 		ch.next = nil

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"slices"
 	"strings"
@@ -1255,6 +1256,198 @@ func TestRootNativeClientSupersedesReaderRestore(t *testing.T) {
 			tt.Frame()
 			if status != RestoreCanceled {
 				t.Fatalf("native %s stole focus: %v", mode, status)
+			}
+		})
+	}
+}
+
+func TestAccessibilityTextActionSupersedesReaderRestore(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		action platform.AccessActionKind
+		custom bool
+		taken  bool
+	}{
+		{name: "editor-select", action: platform.AccessSelectText, taken: true},
+		{name: "custom-select", action: platform.AccessSelectText, custom: true, taken: true},
+		{name: "custom-declines-select", action: platform.AccessSelectText, custom: true},
+		{name: "editor-replace", action: platform.AccessSetValue, taken: true},
+		{name: "editor-insert", action: platform.AccessInsertText, taken: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hidden := false
+			value := "other editor"
+			snapshot, restore := false, false
+			var saved SelectionSnapshot
+			var ticket SelectionRestore
+			var status RestoreStatus
+			var target uint64
+			var seen InputEvent
+			tt := NewTester(func(c *Context) {
+				Column(c).Children(func() {
+					owner := Column(c.Key("reader")).Selectable().Children(func() {
+						Column(c).Hidden(hidden).Children(func() { Text(c, "reader text") })
+					})
+					if tc.custom {
+						target = Box(c).Size(200, 40).Focusable().Role(RoleTextField).HandleInput(func(ev InputEvent) bool {
+							if ev.Kind != InputSelect {
+								return false
+							}
+							seen = ev
+							return tc.taken
+						}).ID()
+					} else {
+						target = TextInput(c, &value).ID()
+					}
+					if snapshot {
+						var ok bool
+						saved, ok = SnapshotSelection(owner)
+						if !ok {
+							t.Error("reader selection was not captured")
+						}
+						snapshot = false
+					}
+					if restore {
+						var err error
+						ticket, err = RestoreSelection(owner, saved)
+						if err != nil {
+							t.Error(err)
+						}
+						restore = false
+					}
+					status = SelectionRestoreStatus(owner, ticket)
+				})
+			}, 400, 200)
+			selectBetween(t, tt, "reader text", 0, "reader text", 6)
+			snapshot = true
+			tt.Frame()
+			hidden = true
+			tt.Frame()
+			tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
+			tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: target, Action: platform.AccessFocus})
+			restore = true
+			tt.Frame()
+			tt.Frame()
+			if status != RestorePending || tt.h.access.Focus != target {
+				t.Fatalf("expected pending restore and focus in other editor, got %v / %d", status, tt.h.access.Focus)
+			}
+			tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: target, Action: tc.action, From: 1, To: 5, Text: "new"})
+			hidden = false
+			tt.Frame()
+			tt.Frame()
+			want := RestoreApplied
+			if tc.taken {
+				want = RestoreCanceled
+			}
+			if status != want {
+				t.Fatalf("restore after accessibility action = %v, want %v", status, want)
+			}
+			if tc.taken && tt.h.access.Focus != target {
+				t.Fatal("old reader selection stole the editor's focus")
+			}
+			if tc.custom {
+				if seen.Kind != InputSelect || seen.Start != 1 || seen.End != 5 {
+					t.Fatalf("custom editor received %+v", seen)
+				}
+			} else if tc.action == platform.AccessSelectText {
+				field := accessNode(t, tt.h.access, platform.RoleTextField, "")
+				if field.SelStart != 1 || field.SelEnd != 5 {
+					t.Fatalf("editor selection = [%d, %d]", field.SelStart, field.SelEnd)
+				}
+			} else if !strings.Contains(value, "new") {
+				t.Fatalf("editor did not accept the change: %q", value)
+			}
+		})
+	}
+}
+
+func TestLargeReaderRestoreWaitsForHiddenMiddleParagraph(t *testing.T) {
+	const paragraphs = 2048
+	hidden, snapshot, restore := false, false, false
+	var saved SelectionSnapshot
+	var ticket SelectionRestore
+	var status RestoreStatus
+	tt := NewTester(func(c *Context) {
+		owner := Column(c).Selectable().Children(func() {
+			for i := range paragraphs {
+				row := Column(c.Key(i)).Hidden(hidden && i == paragraphs/2)
+				row.Children(func() { Text(c, fmt.Sprint("Paragraph ", i)) })
+			}
+		})
+		if snapshot {
+			saved, _ = SnapshotSelection(owner)
+			snapshot = false
+		}
+		if restore {
+			var err error
+			ticket, err = RestoreSelection(owner, saved)
+			if err != nil {
+				t.Error(err)
+			}
+			restore = false
+		}
+		status = SelectionRestoreStatus(owner, ticket)
+	}, 400, 200)
+	selectBetween(t, tt, "Paragraph 0", 0, "Paragraph 0", 6)
+	tt.Key(Cmd, KeyA)
+	snapshot = true
+	tt.Frame()
+	if len(saved.guards) != paragraphs {
+		t.Fatalf("snapshot guards = %d, want %d", len(saved.guards), paragraphs)
+	}
+	hidden, restore = true, true
+	tt.Frame()
+	tt.Frame()
+	if status != RestorePending {
+		t.Fatalf("restore with a hidden middle paragraph = %v", status)
+	}
+	hidden = false
+	tt.Frame()
+	tt.Frame()
+	if status != RestoreApplied {
+		t.Fatalf("restore after the middle paragraph returned = %v", status)
+	}
+	tt.Command("copy")
+	if copied := tt.Clipboard(); !strings.HasPrefix(copied, "Paragraph 0\n") || !strings.HasSuffix(copied, fmt.Sprint("Paragraph ", paragraphs-1)) {
+		t.Fatalf("restored copy has %d bytes and lost a boundary", len(copied))
+	}
+}
+
+func BenchmarkReaderRestoreVisibility(b *testing.B) {
+	for _, count := range []int{128, 1024, 4096} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			const scope = 1
+			saved := SelectionSnapshot{
+				scope:  scope,
+				born:   1,
+				anchor: textPoint{id: 2},
+				caret:  textPoint{id: uint64(count + 1)},
+				guards: make([]selectionGuard, 0, count),
+			}
+			rt := engine{frame: 1, states: make(map[uint64]*state, count), readerRestorePending: true}
+			text := &editor{source: "A paragraph"}
+			digest := sha256.Sum256([]byte(text.source))
+			for i := range count {
+				id := uint64(i + 2)
+				s := &state{id: id, born: 1, seen: 1, textScope: scope, editor: text}
+				rt.states[id] = s
+				saved.guards = append(saved.guards, selectionGuard{id, s.born, digest})
+				// Leave one guarded paragraph hidden so the request waits.
+				if i < count-1 {
+					rt.texts = append(rt.texts, s)
+				}
+			}
+			request := &selectionRestoreState{saved: saved, status: RestorePending}
+			owner := &node{
+				flags: flagSelectable,
+				st:    &state{born: 1, locals: map[any]any{selectionRestoreKey{}: request}},
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				rt.applySelectionRestores(owner)
+			}
+			if request.status != RestorePending {
+				b.Fatalf("restore status = %v", request.status)
 			}
 		})
 	}

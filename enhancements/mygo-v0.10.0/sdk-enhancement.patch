@@ -76,6 +76,52 @@
    "copyAsMarkdown": "複製為 Markdown",
    "image": "影像",
    "menuSpeech": "語音",
+--- a/ui/access.go
++++ b/ui/access.go
+@@ -1260,6 +1260,7 @@
+ 		}
+ 	case platform.AccessSelectText:
+ 		if ed := s.editor; ed != nil && s.flags&flagEditable != 0 {
++			rt.readerGesture++
+ 			n := ed.buf.n
+ 			ed.editorSelection = editorSelection{anchor: max(0, min(ev.From, n)), caret: max(0, min(ev.To, n))}
+ 			if ed.area != nil {
+@@ -1267,11 +1268,12 @@
+ 			}
+ 			break
+ 		}
+-		if s.input != nil {
+-			s.input(InputEvent{Kind: InputSelect, Start: ev.From, End: ev.To, Time: rt.now()})
++		if s.input != nil && s.input(InputEvent{Kind: InputSelect, Start: ev.From, End: ev.To, Time: rt.now()}) {
++			rt.readerGesture++
+ 		}
+ 	case platform.AccessSetValue:
+ 		if s.textClient != nil && (s.editor == nil || s.flags&flagEditable == 0) {
++			rt.readerGesture++
+ 			rt.focusOn(s)
+ 			_, span := s.textClient.TextForRange(TextInputRange{End: int(^uint(0) >> 1)})
+ 			s.textClient.ReplaceText(&span, ev.Text)
+@@ -1280,10 +1282,12 @@
+ 		if s.editor == nil || s.flags&flagEditable == 0 || s.editor.readOnly {
+ 			return
+ 		}
++		rt.readerGesture++
+ 		rt.focusOn(s)
+ 		s.editor.queue = append(s.editor.queue, editEvent{kind: editCommand, text: "selectAll"}, editEvent{kind: editInsert, text: ev.Text})
+ 	case platform.AccessInsertText:
+ 		if s.textClient != nil && (s.editor == nil || s.flags&flagEditable == 0) {
++			rt.readerGesture++
+ 			rt.focusOn(s)
+ 			s.textClient.ReplaceText(nil, ev.Text)
+ 			break
+@@ -1291,6 +1295,7 @@
+ 		if s.editor == nil || s.flags&flagEditable == 0 || s.editor.readOnly {
+ 			return
+ 		}
++		rt.readerGesture++
+ 		rt.focusOn(s)
+ 		s.editor.queue = append(s.editor.queue, editEvent{kind: editInsert, text: ev.Text})
+ 	}
 --- /dev/null
 +++ b/ui/afterlayout.go
 @@ -0,0 +1,12 @@
@@ -608,7 +654,7 @@
 +	rowMotionFrame   uint64
 +	rowMotionInstant bool
 +	rowMotionScroll  float64
-+	rowMotionWidth   float32
++	rowMotionSize    [3]float32 // viewport width, viewport height and row width
  	// wroteY is the offset the list set, to tell it from scrolling.
  	wroteY  float64
  	req     listRequest
@@ -706,27 +752,28 @@
  	c.row, f.rb = saved, prev
  	f.rows = append(f.rows, listRow{i: i, key: key, e: w})
  	return w
-@@ -1723,6 +1808,19 @@
+@@ -1723,6 +1808,20 @@
  		}
  	}
  	slices.SortFunc(f.rows, func(a, b listRow) int { return a.i - b.i })
-+	// Scrolling changes the local coordinates of every virtual row. Keep it
-+	// immediate, including later layout passes of this same frame.
-+	if s.rowMotionFrame != e.c.rt.frame {
-+		s.rowMotionFrame, s.rowMotionInstant = e.c.rt.frame, false
++	// Scrolling and viewport resizes show their virtual rows immediately,
++	// including later layout passes of this same frame.
++	if s.rowMotionFrame != rt.frame {
++		s.rowMotionFrame, s.rowMotionInstant = rt.frame, false
 +	}
-+	if s.rowMotionFrame != 0 && (scroll != s.rowMotionScroll || float32(cw) != s.rowMotionWidth) {
++	size := [3]float32{w, h, cw}
++	if s.rowMotionFrame != 0 && (scroll != s.rowMotionScroll || size != s.rowMotionSize) {
 +		s.rowMotionInstant = true
 +	}
 +	if s.rowMotionInstant {
-+		cancelListRowExits(e.c.rt, e)
++		cancelListRowExits(rt, e)
 +	}
 +	s.rowRevealActive = s.RevealRows && s.ReorderAnimation != nil
-+	s.rowMotionScroll, s.rowMotionWidth = scroll, cw
++	s.rowMotionScroll, s.rowMotionSize = scroll, size
  	var prev *node
  	link := func(ch *node) {
  		ch.next = nil
-@@ -1744,6 +1842,17 @@
+@@ -1744,6 +1843,17 @@
  		}
  		r.e.x, r.e.y = e.contentX(), float32(y)
  		layoutBox(r.e, cw, float32(ht(r.i)))
@@ -1288,31 +1335,108 @@
 +}
 --- /dev/null
 +++ b/ui/markdown/review_motion_test.go
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,102 @@
 +package markdown
-+import("testing";"time";"fmt";"strings";"github.com/egoist/mygo/ui")
-+func TestReviewTailEvents(t *testing.T){
-+ for _,chunks:=range [][]string{{"e","\u0301","中"},{"👩","\u200d","👩","\u200d👧\u200d👦","!"},{"🇨","🇳","🇺","🇸"}}{
-+ var s tailState;now:=time.Unix(100,0);src:="old ";s.step(now,src,AcceptedTail{Historical:true,Event:"h"},false)
-+ for i,x:=range chunks{src+=x;e:=AcceptedTail{Append:true,Event:fmt.Sprint(i)};s.step(now,src,e,false);before:=append([]tailMark{},s.marks...);s.step(now.Add(time.Millisecond),src,e,false);if fmt.Sprint(before)!=fmt.Sprint(s.marks){t.Fatal("same-event replay")}}
-+ if s.step(now.Add(3*time.Second),src,AcceptedTail{Append:true,Event:"last"},false)!=nil{t.Fatal("unsettled")}
-+ }
++
++import (
++	"fmt"
++	"github.com/egoist/mygo/ui"
++	"strings"
++	"testing"
++	"time"
++)
++
++func TestReviewTailEvents(t *testing.T) {
++	for _, chunks := range [][]string{{"e", "\u0301", "中"}, {"👩", "\u200d", "👩", "\u200d👧\u200d👦", "!"}, {"🇨", "🇳", "🇺", "🇸"}} {
++		var s tailState
++		now := time.Unix(100, 0)
++		src := "old "
++		s.step(now, src, AcceptedTail{Historical: true, Event: "h"}, false)
++		for i, x := range chunks {
++			src += x
++			e := AcceptedTail{Append: true, Event: fmt.Sprint(i)}
++			s.step(now, src, e, false)
++			before := append([]tailMark{}, s.marks...)
++			s.step(now.Add(time.Millisecond), src, e, false)
++			if fmt.Sprint(before) != fmt.Sprint(s.marks) {
++				t.Fatal("same-event replay")
++			}
++		}
++		if s.step(now.Add(3*time.Second), src, AcceptedTail{Append: true, Event: "last"}, false) != nil {
++			t.Fatal("unsettled")
++		}
++	}
 +}
-+func TestReviewTailSyntaxSource(t *testing.T){
-+ for _,suffix:=range []string{" **粗体** [link](https://example.com)"," `inline` é","\n\n```go\nsecret\n```","\n\n| a | b |\n|---|---|\n| x | y |"}{
-+ src:="original";o:=Options{Tail:&AcceptedTail{Event:"h",Historical:true}};tt,get:=rvView(&src,&o);src+=suffix;o.Tail=&AcceptedTail{Event:"a",Append:true};tt.Frame();if get().doc.Source()!=src{t.Fatal("source changed")};tt.Advance(3*time.Second);if len(get().tail.marks)!=0{t.Fatal("unsettled")}
-+ }
++func TestReviewTailSyntaxSource(t *testing.T) {
++	for _, suffix := range []string{" **粗体** [link](https://example.com)", " `inline` é", "\n\n```go\nsecret\n```", "\n\n| a | b |\n|---|---|\n| x | y |"} {
++		src := "original"
++		o := Options{Tail: &AcceptedTail{Event: "h", Historical: true}}
++		tt, get := rvView(&src, &o)
++		src += suffix
++		o.Tail = &AcceptedTail{Event: "a", Append: true}
++		tt.Frame()
++		if get().doc.Source() != src {
++			t.Fatal("source changed")
++		}
++		tt.Advance(3 * time.Second)
++		if len(get().tail.marks) != 0 {
++			t.Fatal("unsettled")
++		}
++	}
 +}
-+func BenchmarkReviewTailBuildFrame(b *testing.B){
-+ for _,n:=range []int{20,200,2000}{for _,live:=range []bool{false,true}{b.Run(fmt.Sprintf("paras=%d/live=%v",n,live),func(b *testing.B){
-+ src:=strings.Repeat("历史中文 **bold** 与 `code`。\n\n",n);o:=Options{Tail:&AcceptedTail{Historical:true,Event:"h"}};builds:=0
-+ tt:=ui.NewTester(func(c *ui.Context){builds++;View(c,src,&o)},700,900)
-+ if live{src+="新尾";o.Tail=&AcceptedTail{Append:true,Event:"a"};tt.Frame()};builds=0;b.ReportAllocs();b.ResetTimer()
-+ for b.Loop(){tt.Frame()};b.StopTimer();b.ReportMetric(float64(builds)/float64(b.N),"builds/op")
-+ })}}
++func BenchmarkReviewTailBuildFrame(b *testing.B) {
++	for _, n := range []int{20, 200, 2000} {
++		for _, live := range []bool{false, true} {
++			b.Run(fmt.Sprintf("paras=%d/live=%v", n, live), func(b *testing.B) {
++				src := strings.Repeat("历史中文 **bold** 与 `code`。\n\n", n)
++				o := Options{Tail: &AcceptedTail{Historical: true, Event: "h"}}
++				builds := 0
++				tt := ui.NewTester(func(c *ui.Context) { builds++; View(c, src, &o) }, 700, 900)
++				if live {
++					src += "新尾"
++					o.Tail = &AcceptedTail{Append: true, Event: "a"}
++					tt.Frame()
++				}
++				builds = 0
++				b.ReportAllocs()
++				b.ResetTimer()
++				for b.Loop() {
++					tt.Frame()
++				}
++				b.StopTimer()
++				b.ReportMetric(float64(builds)/float64(b.N), "builds/op")
++			})
++		}
++	}
 +}
-+func TestReviewInactiveFlushNoReplay(t *testing.T){
-+ src:="old";o:=Options{Tail:&AcceptedTail{Historical:true,Event:"h"}};tt,get:=rvView(&src,&o);src+=" new tail";o.Tail=&AcceptedTail{Append:true,Event:"a"};tt.Frame();if len(get().tail.marks)==0{t.Fatal("no marks")};tt.SetWindowActive(false);tt.Frame();if len(get().tail.marks)>0 || tt.FramePending(){t.Fatal("inactive animates")};tt.SetWindowActive(true);tt.Frame();if len(get().tail.marks)>0{t.Fatal("replayed on activation")};src+=" next";o.Tail=&AcceptedTail{Append:true,Event:"b"};tt.Frame();o.Tail=&AcceptedTail{Flush:true,Event:"c"};tt.Frame();if len(get().tail.marks)>0 || tt.FramePending(){t.Fatal("flush animates")}
++func TestReviewInactiveFlushNoReplay(t *testing.T) {
++	src := "old"
++	o := Options{Tail: &AcceptedTail{Historical: true, Event: "h"}}
++	tt, get := rvView(&src, &o)
++	src += " new tail"
++	o.Tail = &AcceptedTail{Append: true, Event: "a"}
++	tt.Frame()
++	if len(get().tail.marks) == 0 {
++		t.Fatal("no marks")
++	}
++	tt.SetWindowActive(false)
++	tt.Frame()
++	if len(get().tail.marks) > 0 || tt.FramePending() {
++		t.Fatal("inactive animates")
++	}
++	tt.SetWindowActive(true)
++	tt.Frame()
++	if len(get().tail.marks) > 0 {
++		t.Fatal("replayed on activation")
++	}
++	src += " next"
++	o.Tail = &AcceptedTail{Append: true, Event: "b"}
++	tt.Frame()
++	o.Tail = &AcceptedTail{Flush: true, Event: "c"}
++	tt.Frame()
++	if len(get().tail.marks) > 0 || tt.FramePending() {
++		t.Fatal("flush animates")
++	}
 +}
 --- /dev/null
 +++ b/ui/markdown/root_tail_nil_test.go
@@ -2077,7 +2201,7 @@
  	return el
  }
  
-@@ -993,3 +1054,437 @@
+@@ -993,3 +1054,438 @@
  		})
  	}
  }
@@ -2471,7 +2595,8 @@
 +}
 +
 +// RevealSourceRange reveals the first source-backed fragment, through native
-+// horizontal code and vertical ancestor scroll containers. Syntax-only ranges fail.
++// horizontal code and vertical ancestor scroll containers. A syntax-only range
++// uses the nearest source-backed glyph in its block when one exists.
 +func RevealSourceRange(view ui.Element, expectedSource string, r ByteRange) error {
 +	st, err := sourceState(view, expectedSource)
 +	if err != nil {
@@ -3632,72 +3757,170 @@
 +}
 --- /dev/null
 +++ b/ui/review_independent_test.go
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,164 @@
 +package ui
++
 +import (
-+ "testing"
-+ "time"
-+ "github.com/egoist/mygo/internal/platform"
++	"github.com/egoist/mygo/internal/platform"
++	"testing"
++	"time"
 +)
++
 +func TestReviewHorizontalKeepsVerticalAnchor(t *testing.T) {
-+ var s ScrollState; var h Handle
-+ before:=float32(100); calls:=0
-+ tt:=NewTester(func(c *Context){
-+  s.UserScroll=func(e ConsumedScroll){calls++;t.Logf("horizontal callback %+v",e)}
-+  ScrollBoth(c).Size(250,200).TrackScroll(&s).Children(func(){Column(c).Width(800).Children(func(){Box(c).Height(before);Text(c,"exact row").Bind(&h);Box(c).Height(700)})})
-+ },300,250)
-+ s.ReadAnchor=&ScrollReadAnchor{Target:h,Offset:30};tt.Frame()
-+ old:=s.Y
-+ tt.Scroll(80,80,60,0)
-+ before+=100;tt.Frame()
-+ if s.ReadAnchor==nil || s.Y!=old+100 {t.Fatalf("horizontal input discarded vertical anchor: callbacks=%d anchor=%v Y=%g expected=%g",calls,s.ReadAnchor,s.Y,old+100)}
++	var s ScrollState
++	var h Handle
++	before := float32(100)
++	calls := 0
++	tt := NewTester(func(c *Context) {
++		s.UserScroll = func(e ConsumedScroll) { calls++; t.Logf("horizontal callback %+v", e) }
++		ScrollBoth(c).Size(250, 200).TrackScroll(&s).Children(func() {
++			Column(c).Width(800).Children(func() { Box(c).Height(before); Text(c, "exact row").Bind(&h); Box(c).Height(700) })
++		})
++	}, 300, 250)
++	s.ReadAnchor = &ScrollReadAnchor{Target: h, Offset: 30}
++	tt.Frame()
++	old := s.Y
++	tt.Scroll(80, 80, 60, 0)
++	before += 100
++	tt.Frame()
++	if s.ReadAnchor == nil || s.Y != old+100 {
++		t.Fatalf("horizontal input discarded vertical anchor: callbacks=%d anchor=%v Y=%g expected=%g", calls, s.ReadAnchor, s.Y, old+100)
++	}
 +}
-+func TestReviewMomentumSingleSequence(t *testing.T){
-+ var s ScrollState;var events []ConsumedScroll
-+ tt:=coreNewTester(func(c *context){s.UserScroll=func(e ConsumedScroll){events=append(events,e)};coreScroll(c).Size(250,200).TrackScroll(&s).Children(func(){coreBox(c).Size(200,1200)})},300,250)
-+ tt.Scroll(80,80,0,100)
-+ tt.send(platform.SurfaceEvent{Kind:platform.PointerScroll,X:80,Y:80,DY:50,Precise:true,Momentum:true})
-+ tt.send(platform.SurfaceEvent{Kind:platform.PointerScroll,X:80,Y:80,DY:25,Precise:true,Momentum:true})
-+ t.Logf("finger + momentum events: %+v",events)
-+ for _,e:=range events[1:] {if e.Sequence!=events[0].Sequence {t.Fatalf("one trackpad gesture has distinct pagination sequences: %+v",events)}}
++func TestReviewMomentumSingleSequence(t *testing.T) {
++	var s ScrollState
++	var events []ConsumedScroll
++	tt := coreNewTester(func(c *context) {
++		s.UserScroll = func(e ConsumedScroll) { events = append(events, e) }
++		coreScroll(c).Size(250, 200).TrackScroll(&s).Children(func() { coreBox(c).Size(200, 1200) })
++	}, 300, 250)
++	tt.Scroll(80, 80, 0, 100)
++	tt.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 80, Y: 80, DY: 50, Precise: true, Momentum: true})
++	tt.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 80, Y: 80, DY: 25, Precise: true, Momentum: true})
++	t.Logf("finger + momentum events: %+v", events)
++	for _, e := range events[1:] {
++		if e.Sequence != events[0].Sequence {
++			t.Fatalf("one trackpad gesture has distinct pagination sequences: %+v", events)
++		}
++	}
 +}
-+func TestReviewProgramAndNestedAnchorNegative(t *testing.T){
-+ var s,inner ScrollState;var h Handle;events:=0;hidden:=false
-+ tt:=NewTester(func(c *Context){s.UserScroll=func(e ConsumedScroll){events++};Scroll(c).TrackScroll(&s).Size(250,200).Children(func(){Column(c).Children(func(){Scroll(c).TrackScroll(&inner).Size(200,100).Hidden(hidden).Children(func(){Text(c,"nested target").Bind(&h);Box(c).Height(500)});Box(c).Height(1500)})})},300,250)
-+ s.ReadAnchor=&ScrollReadAnchor{Target:h};tt.Frame();if s.ReadAnchor.Found{t.Fatal("nested target accepted")}
-+ hidden=true;tt.Frame();if s.ReadAnchor.Found{t.Fatal("hidden nested accepted")}
-+ s.ReadAnchor=nil;s.ScrollTo(0,500,Smooth);tt.Frame();tt.Advance(time.Second)
-+ if events!=0 || s.Y<499.5 || s.Y>500.5 {t.Fatalf("programmatic animation events=%d Y=%g",events,s.Y)}
++func TestReviewProgramAndNestedAnchorNegative(t *testing.T) {
++	var s, inner ScrollState
++	var h Handle
++	events := 0
++	hidden := false
++	tt := NewTester(func(c *Context) {
++		s.UserScroll = func(e ConsumedScroll) { events++ }
++		Scroll(c).TrackScroll(&s).Size(250, 200).Children(func() {
++			Column(c).Children(func() {
++				Scroll(c).TrackScroll(&inner).Size(200, 100).Hidden(hidden).Children(func() { Text(c, "nested target").Bind(&h); Box(c).Height(500) })
++				Box(c).Height(1500)
++			})
++		})
++	}, 300, 250)
++	s.ReadAnchor = &ScrollReadAnchor{Target: h}
++	tt.Frame()
++	if s.ReadAnchor.Found {
++		t.Fatal("nested target accepted")
++	}
++	hidden = true
++	tt.Frame()
++	if s.ReadAnchor.Found {
++		t.Fatal("hidden nested accepted")
++	}
++	s.ReadAnchor = nil
++	s.ScrollTo(0, 500, Smooth)
++	tt.Frame()
++	tt.Advance(time.Second)
++	if events != 0 || s.Y < 499.5 || s.Y > 500.5 {
++		t.Fatalf("programmatic animation events=%d Y=%g", events, s.Y)
++	}
 +}
-+func TestReviewWheelContinuationSequences(t *testing.T){
-+ var s ScrollState;var es []ConsumedScroll
-+ tt:=NewTester(func(c *Context){s.UserScroll=func(e ConsumedScroll){es=append(es,e)};Scroll(c).Size(250,200).TrackScroll(&s).Children(func(){Box(c).Size(200,1200)})},300,250)
-+ tt.Wheel(80,80,0,200);tt.Advance(50*time.Millisecond);tt.Advance(50*time.Millisecond);tt.Advance(100*time.Millisecond)
-+ if s.Y!=200 {t.Fatalf("wheel final %g",s.Y)}
-+ for _,e:=range es {if e.Sequence!=es[0].Sequence{t.Fatalf("sequence %+v",es)}}
-+ t.Logf("wheel events %+v",es)
++func TestReviewWheelContinuationSequences(t *testing.T) {
++	var s ScrollState
++	var es []ConsumedScroll
++	tt := NewTester(func(c *Context) {
++		s.UserScroll = func(e ConsumedScroll) { es = append(es, e) }
++		Scroll(c).Size(250, 200).TrackScroll(&s).Children(func() { Box(c).Size(200, 1200) })
++	}, 300, 250)
++	tt.Wheel(80, 80, 0, 200)
++	tt.Advance(50 * time.Millisecond)
++	tt.Advance(50 * time.Millisecond)
++	tt.Advance(100 * time.Millisecond)
++	if s.Y != 200 {
++		t.Fatalf("wheel final %g", s.Y)
++	}
++	for _, e := range es {
++		if e.Sequence != es[0].Sequence {
++			t.Fatalf("sequence %+v", es)
++		}
++	}
++	t.Logf("wheel events %+v", es)
 +}
-+func TestReviewMomentumPagesOnce(t *testing.T){
-+ var s ScrollState; height:=float32(1200);var last uint64;pages:=0
-+ tt:=coreNewTester(func(c *context){
-+  s.UserScroll=func(e ConsumedScroll){
-+   if e.ToY<e.FromY && e.Y<=0 && e.Sequence!=last {last=e.Sequence;pages++;height+=100;s.Y=100}
-+  }
-+  coreScroll(c).Size(250,200).TrackScroll(&s).Children(func(){coreBox(c).Size(200,height)})
-+ },300,250)
-+ tt.Scroll(80,80,0,-2000)
-+ tt.send(platform.SurfaceEvent{Kind:platform.PointerScroll,X:80,Y:80,DY:-120,Precise:true,Momentum:true})
-+ tt.send(platform.SurfaceEvent{Kind:platform.PointerScroll,X:80,Y:80,DY:-120,Precise:true,Momentum:true})
-+ if pages!=1 {t.Fatalf("single finger action plus two Momentum=true packets issued %d pages",pages)}
++func TestReviewMomentumPagesOnce(t *testing.T) {
++	var s ScrollState
++	height := float32(1200)
++	var last uint64
++	pages := 0
++	tt := coreNewTester(func(c *context) {
++		s.UserScroll = func(e ConsumedScroll) {
++			if e.ToY < e.FromY && e.Y <= 0 && e.Sequence != last {
++				last = e.Sequence
++				pages++
++				height += 100
++				s.Y = 100
++			}
++		}
++		coreScroll(c).Size(250, 200).TrackScroll(&s).Children(func() { coreBox(c).Size(200, height) })
++	}, 300, 250)
++	tt.Scroll(80, 80, 0, -2000)
++	tt.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 80, Y: 80, DY: -120, Precise: true, Momentum: true})
++	tt.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 80, Y: 80, DY: -120, Precise: true, Momentum: true})
++	if pages != 1 {
++		t.Fatalf("single finger action plus two Momentum=true packets issued %d pages", pages)
++	}
 +}
-+func TestReviewExactAnchorHideVariableHeightClamp(t *testing.T){
-+ var s ScrollState;var h Handle;before:=float32(150);hidden:=false
-+ tt:=NewTester(func(c *Context){Scroll(c).Size(250,200).TrackScroll(&s).Children(func(){Column(c).Children(func(){Box(c).Height(before);Text(c,"identical").Key("original").Bind(&h).Hidden(hidden);Text(c,"identical").Key("other");Box(c).Height(900)})})},300,250)
-+ a:=&ScrollReadAnchor{Target:h,Offset:25};s.ReadAnchor=a;tt.Frame();if !a.Found || s.Y!=125{t.Fatalf("initial %+v Y=%g",a,s.Y)}
-+ before=300;tt.Frame();if !a.Found || s.Y!=275 {t.Fatal("variable-height lost exact offset")}
-+ hidden=true;tt.Frame();if a.Found{t.Fatal("hidden original matched duplicate")}
-+ hidden=false;tt.Frame();if !a.Found || s.Y!=275{t.Fatal("visible identity did not recover")}
-+ a.Offset=1000;tt.Frame();if s.Y!=0{t.Fatal("negative offset not clamped")}
++func TestReviewExactAnchorHideVariableHeightClamp(t *testing.T) {
++	var s ScrollState
++	var h Handle
++	before := float32(150)
++	hidden := false
++	tt := NewTester(func(c *Context) {
++		Scroll(c).Size(250, 200).TrackScroll(&s).Children(func() {
++			Column(c).Children(func() {
++				Box(c).Height(before)
++				Text(c, "identical").Key("original").Bind(&h).Hidden(hidden)
++				Text(c, "identical").Key("other")
++				Box(c).Height(900)
++			})
++		})
++	}, 300, 250)
++	a := &ScrollReadAnchor{Target: h, Offset: 25}
++	s.ReadAnchor = a
++	tt.Frame()
++	if !a.Found || s.Y != 125 {
++		t.Fatalf("initial %+v Y=%g", a, s.Y)
++	}
++	before = 300
++	tt.Frame()
++	if !a.Found || s.Y != 275 {
++		t.Fatal("variable-height lost exact offset")
++	}
++	hidden = true
++	tt.Frame()
++	if a.Found {
++		t.Fatal("hidden original matched duplicate")
++	}
++	hidden = false
++	tt.Frame()
++	if !a.Found || s.Y != 275 {
++		t.Fatal("visible identity did not recover")
++	}
++	a.Offset = 1000
++	tt.Frame()
++	if s.Y != 0 {
++		t.Fatal("negative offset not clamped")
++	}
 +}
 --- a/ui/richtext.go
 +++ b/ui/richtext.go
@@ -3881,7 +4104,7 @@
 +}
 --- /dev/null
 +++ b/ui/row_reorder_motion_test.go
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,213 @@
 +package ui
 +
 +import (
@@ -4030,6 +4253,67 @@
 +			b.ResetTimer()
 +			for b.Loop() {
 +				tt.Frame()
++			}
++		})
++	}
++}
++
++func TestCollectionHeightResizePresentsRowsImmediately(t *testing.T) {
++	for _, kind := range []string{"List", "Table", "OutlineTable"} {
++		t.Run(kind, func(t *testing.T) {
++			order := make([]int, 100)
++			for i := range order {
++				order[i] = i
++			}
++			animation := Animation{Duration: 200 * time.Millisecond, Ease: Linear}
++			s := ListState{KeepOffset: true, RevealRows: true, ReorderAnimation: &animation}
++			outline := OutlineState[int]{List: s}
++			tt, now := clockTester(func(c *context) {
++				s.Key = func(i int) any { return order[i] }
++				cell := func(id int) { coreText(c, fmt.Sprintf("row %d", id)).Height(30) }
++				switch kind {
++				case "List":
++					coreList(c, &s, len(order), func(i int) { cell(order[i]) }).Fill()
++				case "Table":
++					coreTable(c, &s, []TableColumn{{Title: "Name"}}, len(order), func(i, _ int) { cell(order[i]) }).Fill()
++				case "OutlineTable":
++					coreOutlineTable(c, &outline, []TableColumn{{Title: "Name"}}, order, func(int) []int { return nil }, func(id, _ int) { cell(id) }).Fill()
++				}
++			}, 300, 120)
++			*now = now.Add(time.Second)
++			tt.Frame()
++			if tt.HasText("row 6") {
++				t.Fatal("row 6 should start outside the viewport")
++			}
++			tt.h.h = 360
++			tt.Frame()
++			if !tt.HasText("row 6") {
++				t.Fatal("height-only growth did not materialize row 6")
++			}
++			for _, r := range tt.rt.trans {
++				if r.t.Enter != nil || r.entering != 0 || r.ghost != nil {
++					t.Fatal("height-only growth animated virtual rows")
++				}
++			}
++
++			// A data removal still animates at a stable size. The next
++			// height-only shrink must remove any active exit copies.
++			tt.Frame()
++			order = slices.Delete(order, 1, 2)
++			tt.Frame()
++			ghost := false
++			for _, r := range tt.rt.trans {
++				ghost = ghost || r.ghost != nil
++			}
++			if !ghost {
++				t.Fatal("data removal at a stable size did not animate its exit")
++			}
++			tt.h.h = 120
++			tt.Frame()
++			for _, r := range tt.rt.trans {
++				if r.moving != 0 || r.ghost != nil {
++					t.Fatal("height-only shrink retained row motion")
++				}
 +			}
 +		})
 +	}
@@ -4609,7 +4893,7 @@
  	if s.textScope == 0 {
  		return false
  	}
-@@ -530,3 +539,387 @@
+@@ -530,3 +539,378 @@
  	rt.focused, rt.focusVisible = s.id, false
  	return true
  }
@@ -4673,8 +4957,8 @@
 +		return SelectionSnapshot{}, false
 +	}
 +	s := SelectionSnapshot{window: readerWindow(rt), scope: n.id, born: n.st.born, gesture: rt.readerGesture, anchor: rt.selection.anchor, caret: rt.selection.caret}
-+	for i := rt.textPointIndex(a); i <= rt.textPointIndex(b); i++ {
-+		p := rt.texts[i]
++	first, last := rt.textPointIndex(a), rt.textPointIndex(b)
++	for _, p := range rt.texts[first : last+1] {
 +		if p.textScope == n.id {
 +			s.guards = append(s.guards, selectionGuard{p.id, p.born, sha256.Sum256([]byte(p.editor.source))})
 +		}
@@ -4733,11 +5017,15 @@
 +		return
 +	}
 +	rt.readerRestorePending = false
++	positions := make(map[uint64]int, len(rt.texts))
++	for i, p := range rt.texts {
++		positions[p.id] = i
++	}
 +	var walk func(*node)
 +	walk = func(n *node) {
 +		if n.st != nil {
 +			if s, ok := n.st.locals[selectionRestoreKey{}].(*selectionRestoreState); ok && s.status == RestorePending {
-+				rt.applySelectionRestore(n, s)
++				rt.applySelectionRestore(n, s, positions)
 +				if s.status == RestorePending {
 +					rt.readerRestorePending = true
 +				}
@@ -4749,7 +5037,7 @@
 +	}
 +	walk(root)
 +}
-+func (rt *engine) applySelectionRestore(n *node, request *selectionRestoreState) {
++func (rt *engine) applySelectionRestore(n *node, request *selectionRestoreState, positions map[uint64]int) {
 +	s := request.saved
 +	finish := func(status RestoreStatus) {
 +		request.status = status
@@ -4771,29 +5059,16 @@
 +			finish(RestoreInvalid)
 +			return
 +		}
-+		visible := false
-+		for _, v := range rt.texts {
-+			if v.id == g.id {
-+				visible = true
-+				break
-+			}
-+		}
++		_, visible := positions[g.id]
 +		pending = pending || !visible
 +	}
 +	if pending {
 +		return
 +	}
 +	// Compare the full interval: a newly inserted paragraph must not be silently selected.
-+	first, last := -1, -1
-+	for i, p := range rt.texts {
-+		if p.id == s.anchor.id {
-+			first = i
-+		}
-+		if p.id == s.caret.id {
-+			last = i
-+		}
-+	}
-+	if first < 0 || last < 0 {
++	first, firstVisible := positions[s.anchor.id]
++	last, lastVisible := positions[s.caret.id]
++	if !firstVisible || !lastVisible {
 +		finish(RestoreInvalid)
 +		return
 +	}
@@ -4999,7 +5274,15 @@
 +}
 --- a/ui/textselection_test.go
 +++ b/ui/textselection_test.go
-@@ -811,3 +811,451 @@
+@@ -1,6 +1,7 @@
+ package ui
+ 
+ import (
++	"crypto/sha256"
+ 	"fmt"
+ 	"slices"
+ 	"strings"
+@@ -811,3 +812,643 @@
  		tt.rt.close()
  	}
  }
@@ -5447,6 +5730,198 @@
 +			tt.Frame()
 +			if status != RestoreCanceled {
 +				t.Fatalf("native %s stole focus: %v", mode, status)
++			}
++		})
++	}
++}
++
++func TestAccessibilityTextActionSupersedesReaderRestore(t *testing.T) {
++	for _, tc := range []struct {
++		name   string
++		action platform.AccessActionKind
++		custom bool
++		taken  bool
++	}{
++		{name: "editor-select", action: platform.AccessSelectText, taken: true},
++		{name: "custom-select", action: platform.AccessSelectText, custom: true, taken: true},
++		{name: "custom-declines-select", action: platform.AccessSelectText, custom: true},
++		{name: "editor-replace", action: platform.AccessSetValue, taken: true},
++		{name: "editor-insert", action: platform.AccessInsertText, taken: true},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			hidden := false
++			value := "other editor"
++			snapshot, restore := false, false
++			var saved SelectionSnapshot
++			var ticket SelectionRestore
++			var status RestoreStatus
++			var target uint64
++			var seen InputEvent
++			tt := NewTester(func(c *Context) {
++				Column(c).Children(func() {
++					owner := Column(c.Key("reader")).Selectable().Children(func() {
++						Column(c).Hidden(hidden).Children(func() { Text(c, "reader text") })
++					})
++					if tc.custom {
++						target = Box(c).Size(200, 40).Focusable().Role(RoleTextField).HandleInput(func(ev InputEvent) bool {
++							if ev.Kind != InputSelect {
++								return false
++							}
++							seen = ev
++							return tc.taken
++						}).ID()
++					} else {
++						target = TextInput(c, &value).ID()
++					}
++					if snapshot {
++						var ok bool
++						saved, ok = SnapshotSelection(owner)
++						if !ok {
++							t.Error("reader selection was not captured")
++						}
++						snapshot = false
++					}
++					if restore {
++						var err error
++						ticket, err = RestoreSelection(owner, saved)
++						if err != nil {
++							t.Error(err)
++						}
++						restore = false
++					}
++					status = SelectionRestoreStatus(owner, ticket)
++				})
++			}, 400, 200)
++			selectBetween(t, tt, "reader text", 0, "reader text", 6)
++			snapshot = true
++			tt.Frame()
++			hidden = true
++			tt.Frame()
++			tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
++			tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: target, Action: platform.AccessFocus})
++			restore = true
++			tt.Frame()
++			tt.Frame()
++			if status != RestorePending || tt.h.access.Focus != target {
++				t.Fatalf("expected pending restore and focus in other editor, got %v / %d", status, tt.h.access.Focus)
++			}
++			tt.send(platform.SurfaceEvent{Kind: platform.AccessAction, ID: target, Action: tc.action, From: 1, To: 5, Text: "new"})
++			hidden = false
++			tt.Frame()
++			tt.Frame()
++			want := RestoreApplied
++			if tc.taken {
++				want = RestoreCanceled
++			}
++			if status != want {
++				t.Fatalf("restore after accessibility action = %v, want %v", status, want)
++			}
++			if tc.taken && tt.h.access.Focus != target {
++				t.Fatal("old reader selection stole the editor's focus")
++			}
++			if tc.custom {
++				if seen.Kind != InputSelect || seen.Start != 1 || seen.End != 5 {
++					t.Fatalf("custom editor received %+v", seen)
++				}
++			} else if tc.action == platform.AccessSelectText {
++				field := accessNode(t, tt.h.access, platform.RoleTextField, "")
++				if field.SelStart != 1 || field.SelEnd != 5 {
++					t.Fatalf("editor selection = [%d, %d]", field.SelStart, field.SelEnd)
++				}
++			} else if !strings.Contains(value, "new") {
++				t.Fatalf("editor did not accept the change: %q", value)
++			}
++		})
++	}
++}
++
++func TestLargeReaderRestoreWaitsForHiddenMiddleParagraph(t *testing.T) {
++	const paragraphs = 2048
++	hidden, snapshot, restore := false, false, false
++	var saved SelectionSnapshot
++	var ticket SelectionRestore
++	var status RestoreStatus
++	tt := NewTester(func(c *Context) {
++		owner := Column(c).Selectable().Children(func() {
++			for i := range paragraphs {
++				row := Column(c.Key(i)).Hidden(hidden && i == paragraphs/2)
++				row.Children(func() { Text(c, fmt.Sprint("Paragraph ", i)) })
++			}
++		})
++		if snapshot {
++			saved, _ = SnapshotSelection(owner)
++			snapshot = false
++		}
++		if restore {
++			var err error
++			ticket, err = RestoreSelection(owner, saved)
++			if err != nil {
++				t.Error(err)
++			}
++			restore = false
++		}
++		status = SelectionRestoreStatus(owner, ticket)
++	}, 400, 200)
++	selectBetween(t, tt, "Paragraph 0", 0, "Paragraph 0", 6)
++	tt.Key(Cmd, KeyA)
++	snapshot = true
++	tt.Frame()
++	if len(saved.guards) != paragraphs {
++		t.Fatalf("snapshot guards = %d, want %d", len(saved.guards), paragraphs)
++	}
++	hidden, restore = true, true
++	tt.Frame()
++	tt.Frame()
++	if status != RestorePending {
++		t.Fatalf("restore with a hidden middle paragraph = %v", status)
++	}
++	hidden = false
++	tt.Frame()
++	tt.Frame()
++	if status != RestoreApplied {
++		t.Fatalf("restore after the middle paragraph returned = %v", status)
++	}
++	tt.Command("copy")
++	if copied := tt.Clipboard(); !strings.HasPrefix(copied, "Paragraph 0\n") || !strings.HasSuffix(copied, fmt.Sprint("Paragraph ", paragraphs-1)) {
++		t.Fatalf("restored copy has %d bytes and lost a boundary", len(copied))
++	}
++}
++
++func BenchmarkReaderRestoreVisibility(b *testing.B) {
++	for _, count := range []int{128, 1024, 4096} {
++		b.Run(fmt.Sprint(count), func(b *testing.B) {
++			const scope = 1
++			saved := SelectionSnapshot{
++				scope:  scope,
++				born:   1,
++				anchor: textPoint{id: 2},
++				caret:  textPoint{id: uint64(count + 1)},
++				guards: make([]selectionGuard, 0, count),
++			}
++			rt := engine{frame: 1, states: make(map[uint64]*state, count), readerRestorePending: true}
++			text := &editor{source: "A paragraph"}
++			digest := sha256.Sum256([]byte(text.source))
++			for i := range count {
++				id := uint64(i + 2)
++				s := &state{id: id, born: 1, seen: 1, textScope: scope, editor: text}
++				rt.states[id] = s
++				saved.guards = append(saved.guards, selectionGuard{id, s.born, digest})
++				// Leave one guarded paragraph hidden so the request waits.
++				if i < count-1 {
++					rt.texts = append(rt.texts, s)
++				}
++			}
++			request := &selectionRestoreState{saved: saved, status: RestorePending}
++			owner := &node{
++				flags: flagSelectable,
++				st:    &state{born: 1, locals: map[any]any{selectionRestoreKey{}: request}},
++			}
++			b.ReportAllocs()
++			for b.Loop() {
++				rt.applySelectionRestores(owner)
++			}
++			if request.status != RestorePending {
++				b.Fatalf("restore status = %v", request.status)
 +			}
 +		})
 +	}

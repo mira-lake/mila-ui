@@ -150,3 +150,64 @@ func BenchmarkCollectionRowMotion(b *testing.B) {
 		})
 	}
 }
+
+func TestCollectionHeightResizePresentsRowsImmediately(t *testing.T) {
+	for _, kind := range []string{"List", "Table", "OutlineTable"} {
+		t.Run(kind, func(t *testing.T) {
+			order := make([]int, 100)
+			for i := range order {
+				order[i] = i
+			}
+			animation := Animation{Duration: 200 * time.Millisecond, Ease: Linear}
+			s := ListState{KeepOffset: true, RevealRows: true, ReorderAnimation: &animation}
+			outline := OutlineState[int]{List: s}
+			tt, now := clockTester(func(c *context) {
+				s.Key = func(i int) any { return order[i] }
+				cell := func(id int) { coreText(c, fmt.Sprintf("row %d", id)).Height(30) }
+				switch kind {
+				case "List":
+					coreList(c, &s, len(order), func(i int) { cell(order[i]) }).Fill()
+				case "Table":
+					coreTable(c, &s, []TableColumn{{Title: "Name"}}, len(order), func(i, _ int) { cell(order[i]) }).Fill()
+				case "OutlineTable":
+					coreOutlineTable(c, &outline, []TableColumn{{Title: "Name"}}, order, func(int) []int { return nil }, func(id, _ int) { cell(id) }).Fill()
+				}
+			}, 300, 120)
+			*now = now.Add(time.Second)
+			tt.Frame()
+			if tt.HasText("row 6") {
+				t.Fatal("row 6 should start outside the viewport")
+			}
+			tt.h.h = 360
+			tt.Frame()
+			if !tt.HasText("row 6") {
+				t.Fatal("height-only growth did not materialize row 6")
+			}
+			for _, r := range tt.rt.trans {
+				if r.t.Enter != nil || r.entering != 0 || r.ghost != nil {
+					t.Fatal("height-only growth animated virtual rows")
+				}
+			}
+
+			// A data removal still animates at a stable size. The next
+			// height-only shrink must remove any active exit copies.
+			tt.Frame()
+			order = slices.Delete(order, 1, 2)
+			tt.Frame()
+			ghost := false
+			for _, r := range tt.rt.trans {
+				ghost = ghost || r.ghost != nil
+			}
+			if !ghost {
+				t.Fatal("data removal at a stable size did not animate its exit")
+			}
+			tt.h.h = 120
+			tt.Frame()
+			for _, r := range tt.rt.trans {
+				if r.moving != 0 || r.ghost != nil {
+					t.Fatal("height-only shrink retained row motion")
+				}
+			}
+		})
+	}
+}
