@@ -309,7 +309,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 				duration = 12 * time.Second
 			}
 			running := !record.started.IsZero() && elapsed < duration
-			o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), IconColor: prefs.colorForCategory(t, "command"), Status: text("callDone"), Elapsed: toolCallElapsed(duration)}
+			o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), IconColor: prefs.colorForCategory(t, "command"), BusyIconAccent: prefs.busyIconAccentEnabled(), Status: text("callDone"), Elapsed: toolCallElapsed(duration)}
 			preface, result := "callCheckIntro", "callCheckOutput"
 			switch record.kind {
 			case callFail:
@@ -400,7 +400,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 						outcome = "denied"
 					}
 					options := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
-						Icon: icons.Shield(), IconColor: prefs.colorForCategory(t, "interaction"), Status: text(label),
+						Icon: icons.Shield(), IconColor: prefs.colorForCategory(t, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Status: text(label),
 						Detail: func() {
 							proposal := permissionProposal{
 								description: text("callWriteContent"), targetLabel: text("callApprovalFile"), target: "notes/review.md",

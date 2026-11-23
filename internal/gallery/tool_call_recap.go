@@ -41,7 +41,7 @@ func (r *recapReplay) render(c *ui.Context, nameWidth float32, m inventoryMateri
 		m.Status = "running"
 		frame.after(c, r.replayUntil.Sub(now))
 	}
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadRecapName"), NameWidth: nameWidth, Icon: icons.BookOpenText(), IconColor: prefs.colorForCategory(c.Theme(), "system"), Summary: m.Provider,
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadRecapName"), NameWidth: nameWidth, Icon: icons.BookOpenText(), IconColor: prefs.colorForCategory(c.Theme(), "system"), BusyIconAccent: prefs.busyIconAccentEnabled(), Summary: m.Provider,
 		Status: galleryText(c.Locale(), inventoryStatus(m))}
 	applyToolCallOutcome(c, &o, m.Status)
 	if o.Busy || m.Status == "starting" || m.Status == "submitted" {

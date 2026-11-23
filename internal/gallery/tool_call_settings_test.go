@@ -24,7 +24,7 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if len(toolSemanticCategories) != 13 {
 		t.Fatalf("expected 13 canonical categories, got %d", len(toolSemanticCategories))
 	}
-	if !s.isDefault() || !s.globalEnabled || s.tintedCount() != 8 || s.intensity != defaultToolIconIntensity ||
+	if !s.isDefault() || !s.globalEnabled || s.busyIconAccentEnabled() || s.tintedCount() != 8 || s.intensity != defaultToolIconIntensity ||
 		s.selectedCardStyle() != card.ToolCallOutlined || s.selectedGroupStyle() != card.ToolGroupContained {
 		t.Fatalf("unexpected initial state: default=%v global=%v tinted=%d intensity=%v card=%v group=%v",
 			s.isDefault(), s.globalEnabled, s.tintedCount(), s.intensity, s.cardStyle, s.groupStyle)
@@ -145,6 +145,20 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatal("clicking Unpin preview should release preview into scroll flow")
 	}
 
+	// Busy icon accent toggle defaults off (preserve category tint) and toggles cleanly.
+	busyAccent, ok := tt.AccessByRole(ui.RoleSwitch, "Use running accent while busy")
+	if !ok {
+		t.Fatal("missing Use running accent while busy switch")
+	}
+	tt.ClickAt(busyAccent.Bounds.X+busyAccent.Bounds.W/2, busyAccent.Bounds.Y+busyAccent.Bounds.H/2)
+	if !s.busyIconAccentEnabled() || s.tintingModifiedCount() != 1 {
+		t.Fatalf("busy accent switch did not enable: enabled=%v mod=%d", s.busyIconAccent, s.tintingModifiedCount())
+	}
+	tt.ClickAt(busyAccent.Bounds.X+busyAccent.Bounds.W/2, busyAccent.Bounds.Y+busyAccent.Bounds.H/2)
+	if s.busyIconAccentEnabled() {
+		t.Fatal("second click did not restore busy accent switch to off")
+	}
+
 	// Master switch turns all tinting off at once (the sole off-switch).
 	master, ok := tt.AccessByRole(ui.RoleSwitch, "Enable tool icon tinting")
 	if !ok {
@@ -223,6 +237,7 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	var src toolCallIconSettings
 	src.ensureInit()
 	src.globalEnabled = false
+	src.busyIconAccent = true
 	src.intensity = 85
 	src.cardStyle = "quiet"
 	src.groupStyle = "separated"
@@ -239,7 +254,7 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	if !dst.applySnapshot(raw) {
 		t.Fatalf("applySnapshot rejected valid payload: %s", string(raw))
 	}
-	if dst.globalEnabled != false || dst.intensity != 85 ||
+	if dst.globalEnabled != false || !dst.busyIconAccent || dst.intensity != 85 ||
 		dst.selectedCardStyle() != card.ToolCallQuiet ||
 		dst.selectedGroupStyle() != card.ToolGroupSeparated ||
 		dst.tones[toolSemanticCategoryIndex("system")] != card.ToolIconIndigo ||

@@ -321,7 +321,7 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	prompts := q.steps()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	answer, status := "", ""
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle(), IconColor: prefs.colorForCategory(c.Theme(), "interaction")}
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle(), IconColor: prefs.colorForCategory(c.Theme(), "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled()}
 	switch r.phase {
 	case questionHistory:
 		answer, status = q.Answer, q.receipt()

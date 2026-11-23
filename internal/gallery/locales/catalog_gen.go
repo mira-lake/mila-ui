@@ -47645,3 +47645,207 @@ func ComposerAttachmentsClearAll() string { return In(i18n.Locale()).ComposerAtt
 func (msgs Messages) ComposerAttachmentsClearAll() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsClearAll", nil)
 }
+
+// CallEffectIconGroup returns a localized message.
+func CallEffectIconGroup() string { return In(i18n.Locale()).CallEffectIconGroup() }
+
+// CallEffectIconGroup returns a localized message.
+func (msgs Messages) CallEffectIconGroup() string {
+	return Catalog.Format(msgs.locale, "callEffectIconGroup", nil)
+}
+
+// CallEffectIconsRunAll returns a localized message.
+func CallEffectIconsRunAll() string { return In(i18n.Locale()).CallEffectIconsRunAll() }
+
+// CallEffectIconsRunAll returns a localized message.
+func (msgs Messages) CallEffectIconsRunAll() string {
+	return Catalog.Format(msgs.locale, "callEffectIconsRunAll", nil)
+}
+
+// CallEffectIconsStopAll returns a localized message.
+func CallEffectIconsStopAll() string { return In(i18n.Locale()).CallEffectIconsStopAll() }
+
+// CallEffectIconsStopAll returns a localized message.
+func (msgs Messages) CallEffectIconsStopAll() string {
+	return Catalog.Format(msgs.locale, "callEffectIconsStopAll", nil)
+}
+
+// CallEffectIconsHint returns a localized message.
+func CallEffectIconsHint() string { return In(i18n.Locale()).CallEffectIconsHint() }
+
+// CallEffectIconsHint returns a localized message.
+func (msgs Messages) CallEffectIconsHint() string {
+	return Catalog.Format(msgs.locale, "callEffectIconsHint", nil)
+}
+
+// CallEffectIconTogglePlay returns a localized message.
+func CallEffectIconTogglePlay(name string) string {
+	return In(i18n.Locale()).CallEffectIconTogglePlay(name)
+}
+
+// CallEffectIconTogglePlay returns a localized message.
+func (msgs Messages) CallEffectIconTogglePlay(name string) string {
+	return Catalog.Format(msgs.locale, "callEffectIconTogglePlay", map[string]any{"name": name})
+}
+
+// CallEffectIconToggleStop returns a localized message.
+func CallEffectIconToggleStop(name string) string {
+	return In(i18n.Locale()).CallEffectIconToggleStop(name)
+}
+
+// CallEffectIconToggleStop returns a localized message.
+func (msgs Messages) CallEffectIconToggleStop(name string) string {
+	return Catalog.Format(msgs.locale, "callEffectIconToggleStop", map[string]any{"name": name})
+}
+
+// CallEffectIconReadName returns a localized message.
+func CallEffectIconReadName() string { return In(i18n.Locale()).CallEffectIconReadName() }
+
+// CallEffectIconReadName returns a localized message.
+func (msgs Messages) CallEffectIconReadName() string {
+	return Catalog.Format(msgs.locale, "callEffectIconReadName", nil)
+}
+
+// CallEffectIconSyncName returns a localized message.
+func CallEffectIconSyncName() string { return In(i18n.Locale()).CallEffectIconSyncName() }
+
+// CallEffectIconSyncName returns a localized message.
+func (msgs Messages) CallEffectIconSyncName() string {
+	return Catalog.Format(msgs.locale, "callEffectIconSyncName", nil)
+}
+
+// CallEffectIconPlanName returns a localized message.
+func CallEffectIconPlanName() string { return In(i18n.Locale()).CallEffectIconPlanName() }
+
+// CallEffectIconPlanName returns a localized message.
+func (msgs Messages) CallEffectIconPlanName() string {
+	return Catalog.Format(msgs.locale, "callEffectIconPlanName", nil)
+}
+
+// CallEffectIconFallbackSummary returns a localized message.
+func CallEffectIconFallbackSummary() string { return In(i18n.Locale()).CallEffectIconFallbackSummary() }
+
+// CallEffectIconFallbackSummary returns a localized message.
+func (msgs Messages) CallEffectIconFallbackSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconFallbackSummary", nil)
+}
+
+// CallEffectIconCompactSummary returns a localized message.
+func CallEffectIconCompactSummary() string { return In(i18n.Locale()).CallEffectIconCompactSummary() }
+
+// CallEffectIconCompactSummary returns a localized message.
+func (msgs Messages) CallEffectIconCompactSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconCompactSummary", nil)
+}
+
+// CallEffectIconCommandSummary returns a localized message.
+func CallEffectIconCommandSummary() string { return In(i18n.Locale()).CallEffectIconCommandSummary() }
+
+// CallEffectIconCommandSummary returns a localized message.
+func (msgs Messages) CallEffectIconCommandSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconCommandSummary", nil)
+}
+
+// CallEffectIconSearchSummary returns a localized message.
+func CallEffectIconSearchSummary() string { return In(i18n.Locale()).CallEffectIconSearchSummary() }
+
+// CallEffectIconSearchSummary returns a localized message.
+func (msgs Messages) CallEffectIconSearchSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconSearchSummary", nil)
+}
+
+// CallEffectIconReadSummary returns a localized message.
+func CallEffectIconReadSummary() string { return In(i18n.Locale()).CallEffectIconReadSummary() }
+
+// CallEffectIconReadSummary returns a localized message.
+func (msgs Messages) CallEffectIconReadSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconReadSummary", nil)
+}
+
+// CallEffectIconEditSummary returns a localized message.
+func CallEffectIconEditSummary() string { return In(i18n.Locale()).CallEffectIconEditSummary() }
+
+// CallEffectIconEditSummary returns a localized message.
+func (msgs Messages) CallEffectIconEditSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconEditSummary", nil)
+}
+
+// CallEffectIconRetrySummary returns a localized message.
+func CallEffectIconRetrySummary() string { return In(i18n.Locale()).CallEffectIconRetrySummary() }
+
+// CallEffectIconRetrySummary returns a localized message.
+func (msgs Messages) CallEffectIconRetrySummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconRetrySummary", nil)
+}
+
+// CallEffectIconSyncSummary returns a localized message.
+func CallEffectIconSyncSummary() string { return In(i18n.Locale()).CallEffectIconSyncSummary() }
+
+// CallEffectIconSyncSummary returns a localized message.
+func (msgs Messages) CallEffectIconSyncSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconSyncSummary", nil)
+}
+
+// CallEffectIconApproveSummary returns a localized message.
+func CallEffectIconApproveSummary() string { return In(i18n.Locale()).CallEffectIconApproveSummary() }
+
+// CallEffectIconApproveSummary returns a localized message.
+func (msgs Messages) CallEffectIconApproveSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconApproveSummary", nil)
+}
+
+// CallEffectIconPlanSummary returns a localized message.
+func CallEffectIconPlanSummary() string { return In(i18n.Locale()).CallEffectIconPlanSummary() }
+
+// CallEffectIconPlanSummary returns a localized message.
+func (msgs Messages) CallEffectIconPlanSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconPlanSummary", nil)
+}
+
+// CallEffectIconAskSummary returns a localized message.
+func CallEffectIconAskSummary() string { return In(i18n.Locale()).CallEffectIconAskSummary() }
+
+// CallEffectIconAskSummary returns a localized message.
+func (msgs Messages) CallEffectIconAskSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconAskSummary", nil)
+}
+
+// CallEffectIconWebSummary returns a localized message.
+func CallEffectIconWebSummary() string { return In(i18n.Locale()).CallEffectIconWebSummary() }
+
+// CallEffectIconWebSummary returns a localized message.
+func (msgs Messages) CallEffectIconWebSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconWebSummary", nil)
+}
+
+// CallEffectIconMcpSummary returns a localized message.
+func CallEffectIconMcpSummary() string { return In(i18n.Locale()).CallEffectIconMcpSummary() }
+
+// CallEffectIconMcpSummary returns a localized message.
+func (msgs Messages) CallEffectIconMcpSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconMcpSummary", nil)
+}
+
+// CallEffectIconRecapSummary returns a localized message.
+func CallEffectIconRecapSummary() string { return In(i18n.Locale()).CallEffectIconRecapSummary() }
+
+// CallEffectIconRecapSummary returns a localized message.
+func (msgs Messages) CallEffectIconRecapSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconRecapSummary", nil)
+}
+
+// CallIconBusyAccentTitle returns a localized message.
+func CallIconBusyAccentTitle() string { return In(i18n.Locale()).CallIconBusyAccentTitle() }
+
+// CallIconBusyAccentTitle returns a localized message.
+func (msgs Messages) CallIconBusyAccentTitle() string {
+	return Catalog.Format(msgs.locale, "callIconBusyAccentTitle", nil)
+}
+
+// CallIconBusyAccentDesc returns a localized message.
+func CallIconBusyAccentDesc() string { return In(i18n.Locale()).CallIconBusyAccentDesc() }
+
+// CallIconBusyAccentDesc returns a localized message.
+func (msgs Messages) CallIconBusyAccentDesc() string {
+	return Catalog.Format(msgs.locale, "callIconBusyAccentDesc", nil)
+}
