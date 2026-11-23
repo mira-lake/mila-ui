@@ -135,7 +135,10 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	frameFill := tok.Surface.Base
 	containerFill := tok.Surface.Subtle
 	containerEdge := tok.Border.Subtle
-	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+	if tok.Mode == theme.AppearanceBlack {
+		containerFill = tok.Surface.Base
+		containerEdge = tok.OLEDCornerSpec(false, theme.CornerBracketRest).MidBorder
+	} else if tok.HighContrast {
 		containerEdge = tok.Border.Base
 	}
 	if o.Header.Attention && !state.open {
@@ -233,13 +236,13 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	return root.Children(func() {
 		if o.Style == ToolGroupSeparated {
 			var head ui.Element
-			ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(7).Background(frameFill).Border(1, containerEdge).Children(func() {
+			ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Background(frameFill).Border(1, containerEdge).Children(func() {
 				head = renderHeader()
 			})
 			renderPanel(head, false)
 			return
 		}
-		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(11).Clip().Background(containerFill).Border(1, containerEdge).Children(func() {
+		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Clip().Background(containerFill).Border(1, containerEdge).Children(func() {
 			var head ui.Element
 			headBar := ui.Column(c.Key("head-bar")).FillWidth().MinWidth(0).Background(frameFill)
 			if panelVisible {

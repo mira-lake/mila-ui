@@ -76,7 +76,7 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 			hexName := FormatColor(projected, FormatHex)
 			selected := projected == current
 
-			btn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(7).
+			btn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(theme.RadiusControl).
 				Label(i18n.Text(c, "colorPickerSwatchSelect", map[string]any{"color": hexName})).
 				Selected(selected).
 				Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled).FocusRing(false)
@@ -164,7 +164,7 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 				cm := ui.ContextMenuBase(c, btn, menuOpen)
 				cm.Popup(func(panel ui.Element) {
 					stylePickerPanel(panel, tok, o.Appearance).
-						Column().MinWidth(164).Padding(4).Gap(2).Radius(8)
+						Column().MinWidth(164).Padding(4).Gap(2).Radius(theme.RadiusCard)
 					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveLeft", nil), earlierIcon, idx == 0, false, tok, func() {
 						*menuOpen = false
 						stepOrder(-1)
@@ -217,10 +217,10 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 		if o.OnSwatchesChange != nil && len(o.Swatches) < maxSwatches {
 			c.Key("swatch-add")
 			addLabel := i18n.Text(c, "colorPickerSwatchAdd", nil)
-			addBtn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(7).
+			addBtn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(theme.RadiusControl).
 				Center().Label(addLabel).
 				Disabled(!canMutate).DimDisabled(o.Disabled)
-			tok.ConfigureFocusRing(tok.ApplyControl(addBtn).Radius(7), false)
+			tok.ConfigureFocusRing(tok.ApplyControl(addBtn), false)
 			if canMutate && focus.adopted(o.Swatches, -1) {
 				addBtn.Focus()
 			}

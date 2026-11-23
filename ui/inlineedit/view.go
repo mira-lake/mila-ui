@@ -224,8 +224,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			}
 		}
 		if o.Embedded {
-			panel := ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8).
-				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(12).
+			panel := tok.ApplyPanel(ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8)).
 				Bind(&s.bar).
 				OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).
 				OnShortcut(0, ui.KeyEscape, escape)

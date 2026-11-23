@@ -499,10 +499,10 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			displayed = face.from.mix(face.target, t)
 		}
 		if o.Docked {
-			root.Padding(0, 10).Radius(10, 10, 0, 0).Background(displayed.surface).
+			root.Padding(0, 10).Radius(themepkg.RadiusCard, themepkg.RadiusCard, 0, 0).Background(displayed.surface).
 				BorderWidth(1, 1, 0, 1).BorderColor(displayed.border)
 		} else {
-			root.Padding(0, 9).Radius(8).Background(displayed.surface).Border(1, displayed.border)
+			root.Padding(0, 9).Radius(themepkg.RadiusCard).Background(displayed.surface).Border(1, displayed.border)
 		}
 		if tok.Mode == themepkg.AppearanceDark && displayed.sheen > 0 {
 			sheen := tok.Border.Hairline.Alpha(displayed.sheen)

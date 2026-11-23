@@ -23,16 +23,17 @@ const (
 )
 
 // Corner radius scale shared across indicators, controls, cards, floating panels
-// and capsule pills. RadiusPanel (12) remains defined in theme.go.
+// and capsule pills. RadiusPanel (6) remains defined in theme.go. All three
+// appearances share this exact small-radius ladder with zero shape shift.
 const (
 	// RadiusMicro is a 2 DIP corner radius for compact status bars and ticks.
 	RadiusMicro float32 = 2
-	// RadiusSmall is a 4 DIP corner radius for tags, compact chips and inner controls.
-	RadiusSmall float32 = 4
-	// RadiusControl is the standard 6 DIP corner radius for buttons, inputs and rows.
-	RadiusControl float32 = 6
-	// RadiusCard is an 8 DIP corner radius for cards, callouts and grouped sections.
-	RadiusCard float32 = 8
+	// RadiusSmall is a 3 DIP corner radius for tags, compact chips and inner controls.
+	RadiusSmall float32 = 3
+	// RadiusControl is the standard 4 DIP corner radius for buttons, inputs and rows.
+	RadiusControl float32 = 4
+	// RadiusCard is a 5 DIP corner radius for cards, callouts and grouped sections.
+	RadiusCard float32 = 5
 	// RadiusPill produces a full-capsule corner radius on bounded controls and badges.
 	RadiusPill float32 = 999
 )

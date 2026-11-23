@@ -446,7 +446,7 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: o.ReduceMotion,
-			}).Size(28, 28).Radius(7).OnClick(func() {
+			}).Size(28, 28).Radius(theme.RadiusControl).OnClick(func() {
 				state.Close()
 			})
 		}

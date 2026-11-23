@@ -83,7 +83,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		if coarse {
 			triggerSize = 44
 		}
-		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(7).HasPopup(ui.PopupDialog).Expanded(s.Open)
+		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(theme.RadiusControl).HasPopup(ui.PopupDialog).Expanded(s.Open)
 		anchor.TextColor(tok.Text.Muted)
 		if s.Open {
 			anchor.TextColor(tok.Text.Primary)
@@ -210,7 +210,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 						}
 					})
 				})
-				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(7).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
+				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(theme.RadiusControl).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
 				arrowColor := tok.Text.Muted
 				if latest.IsDisabled() {
 					arrowColor = tok.Disabled.Icon

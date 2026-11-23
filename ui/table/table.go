@@ -137,8 +137,31 @@ func EmptyState(c *ui.Context, table ui.Element, message string) {
 // to this build's table without changing its rows, selection or ordering.
 func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
 	tok := theme.TokensFor(c.Theme())
-	return table.
+	styled := table.
 		FillWidth().MinWidth(0).FontSize(theme.FontBody).
 		Background(tok.Surface.Canvas).Border(1, tok.Border.Base).FocusRingColor(tok.Focus.Ring).
 		Radius(c.Theme().Radius).Label(label)
+	if tok.Mode == theme.AppearanceBlack {
+		r := c.Theme().Radius
+		brState := theme.CornerBracketRest
+		if table.FocusVisible() {
+			brState = theme.CornerBracketFocus
+		}
+		spec := tok.OLEDCornerSpec(true, brState)
+		focused := table.FocusVisible()
+		styled.Background(tok.Surface.Canvas).
+			Border(theme.BorderWidthBase, spec.MidBorder).
+			Radius(r).
+			NoShadow().
+			DrawOver(func(p *ui.Painter, box ui.Rect) {
+				theme.PaintCornerBrackets(p, box, r, spec)
+				if focused {
+					// Preserve native outer focus ring geometry without painting over
+					// the corner brackets: MyGo ui.Table sets flagOwnRing and relies on
+					// DrawOver to draw its focus ring.
+					tok.PaintFocusRing(p, box, r, false)
+				}
+			})
+	}
+	return styled
 }

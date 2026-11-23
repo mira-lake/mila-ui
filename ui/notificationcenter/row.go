@@ -17,7 +17,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 		r.root = s.rowPool.Take()
 	}
 	root := ui.Column(c).Bind(&r.root).Role(ui.RoleGroup).Label(item.Title).
-		FillWidth().MinWidth(0).Padding(10, 12).Gap(0).Radius(10).
+		FillWidth().MinWidth(0).Padding(10, 12).Gap(0).Radius(theme.RadiusCard).
 		Border(1, ui.Transparent)
 
 	transition := ui.ElementTransition{
@@ -41,7 +41,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 		showActions := root.Hovered() || r.root.FocusWithin(c)
 		switch {
 		case r.expanded:
-			tok.ApplyPanel(root).Radius(10)
+			tok.ApplyPanel(root)
 		case showActions:
 			root.Background(tok.Surface.Hover).BorderColor(tok.Border.Hairline)
 		}
@@ -109,7 +109,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				rightOffset = 56
 			}
 			toolbar := ui.Row(c).Absolute().Right(rightOffset).TopPercent(50).TranslatePercent(0, -50).
-				Gap(2).Padding(2).Radius(7).AlignItems(ui.Center).
+				Gap(2).Padding(2).Radius(theme.RadiusControl).AlignItems(ui.Center).
 				Disabled(!showActions).DimDisabled(false).AccessHidden(!showActions)
 			if showActions {
 				toolbar.Background(tok.Surface.Raised).Border(1, tok.Border.Subtle)
@@ -185,9 +185,9 @@ func renderItemWell(c *ui.Context, tok *theme.Tokens, tone theme.Tone, item Item
 	well := ui.Box(c).Size(32, 32).Shrink(0).Center().AccessHidden(true)
 	if item.Read {
 		// Read rows keep the status glyph but use a quieter well.
-		well.Background(tok.Surface.Inset).Border(1, tok.Border.Hairline).Radius(8)
+		well.Background(tok.Surface.Inset).Border(1, tok.Border.Hairline).Radius(theme.RadiusControl)
 	} else {
-		theme.ApplyToneSurface(well, tone, false).Radius(8)
+		theme.ApplyToneSurface(well, tone, false).Radius(theme.RadiusControl)
 	}
 	well.Children(func() {
 		ui.Icon(c, glyph).Size(16, 16).TextColor(tone.Mark)

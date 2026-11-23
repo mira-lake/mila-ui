@@ -52,18 +52,31 @@ func StyleMenuPanel(c *ui.Context, panel ui.Element, appearance ...*theme.Appear
 		at, self = mem.askedAt, mem.askedSelf
 	}
 	menuPanelGap(panel, at, self)
-	panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-		if panel.Valid() {
-			mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
-			mem.hasPlaced = true
-		}
-	})
 	tok := theme.TokensFor(c.Theme())
 	if len(appearance) > 0 && appearance[0] != nil {
 		tok = theme.TokensForAppearance(appearance[0])
 	}
-	tok.ApplyFloating(panel, appearance...)
-	return panel.MinWidth(min(120, limit)).MaxWidth(limit).Padding(6).Radius(theme.RadiusPanel + 2)
+	menuRadius := theme.RadiusPanel
+	tok.ApplyFloatingMaterial(panel, appearance...)
+	panel.MinWidth(min(120, limit)).MaxWidth(limit).Padding(6).Radius(menuRadius)
+	if tok.Mode == theme.AppearanceBlack {
+		spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
+		panel.Border(theme.BorderWidthBase, spec.MidBorder).DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if panel.Valid() {
+				mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
+				mem.hasPlaced = true
+			}
+			theme.PaintCornerBrackets(p, r, menuRadius, spec)
+		})
+	} else {
+		panel.Border(theme.BorderWidthBase, tok.Border.Floating).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+			if panel.Valid() {
+				mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
+				mem.hasPlaced = true
+			}
+		})
+	}
+	return panel
 }
 
 func menuPanelGap(panel ui.Element, at, self ui.Anchor) {

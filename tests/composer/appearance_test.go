@@ -223,6 +223,7 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 		{"Light", theme.AppearanceOptions{Mode: theme.AppearanceLight}},
 		{"Dark", theme.AppearanceOptions{Mode: theme.AppearanceDark}},
 		{"OLED", theme.AppearanceOptions{Mode: theme.AppearanceBlack}},
+		{"OLEDHighContrast", theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}},
 		{"HighContrast", theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -255,7 +256,13 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 				}
 			}
 			assertPixel("shell face", 320, 20, tok.Surface.Raised)
-			assertPixel("shell boundary", 320, 16, tok.Border.Control)
+			wantRestEdge := tok.Border.Control
+			if tc.options.Mode == theme.AppearanceBlack {
+				restSpec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
+				wantRestEdge = restSpec.MidBorder
+				assertPixel("OLED rest corner bracket", 24, 16, restSpec.Bracket)
+			}
+			assertPixel("shell boundary", 320, 16, wantRestEdge)
 			if editorBounds.W <= 0 {
 				t.Fatal("missing editor bounds")
 			}
@@ -264,7 +271,13 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 
 			click(t, tt, "Message composer")
 			tt.Frame()
-			assertPixel("focused shell boundary", 320, 16, tok.Focus.Ring)
+			wantFocusEdge := tok.Focus.Ring
+			if tc.options.Mode == theme.AppearanceBlack {
+				focusSpec := tok.OLEDCornerSpec(true, theme.CornerBracketFocus)
+				wantFocusEdge = focusSpec.MidBorder
+				assertPixel("OLED focused corner bracket", 24, 16, focusSpec.Bracket)
+			}
+			assertPixel("focused shell boundary", 320, 16, wantFocusEdge)
 			if tc.options.HighContrast {
 				assertPixel("high-contrast focus width", 320, 18, tok.Focus.Ring)
 			}

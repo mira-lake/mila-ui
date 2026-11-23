@@ -26,10 +26,14 @@ func (m floatingBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4
 
 // ApplyPanel styles el as a resting card or grouped container using the active
 // appearance's surface and border hierarchy. In OLED Black it keeps a pure
-// #000000 face with a crisp neutral border.
+// #000000 face with a dark-gray mid-edge hairline and white corner brackets.
 func (tok Tokens) ApplyPanel(el ui.Element) ui.Element {
+	if tok.Mode == AppearanceBlack {
+		spec := tok.OLEDCornerSpec(false, CornerBracketRest)
+		return ApplyCornerBrackets(el, RadiusCard, spec)
+	}
 	border := tok.Border.Subtle
-	if tok.Mode == AppearanceBlack || tok.HighContrast {
+	if tok.HighContrast {
 		border = tok.Border.Base
 	}
 	return el.Background(tok.Surface.Base).Border(BorderWidthBase, border).Radius(RadiusCard)
@@ -73,13 +77,19 @@ func ApplyControl(el ui.Element, t *ui.Theme) ui.Element {
 // Elevation (Light dual-layer shadows, Dark 1-DIP top inner highlight +
 // directional shadow, and OLED NoShadow) is delegated to ApplyFloatingElevation.
 // In OLED Pure Black, resting floating panels always render opaque #000000 with
-// Border.Floating, even if OverlayOpacity is configured below 1.0.
+// dark-gray perimeter hairline and white corner brackets, even if OverlayOpacity
+// is configured below 1.0.
 //
 // In Moon Light and Moon Dark, optional Appearance overlay opacity uses a
 // ReduceTransparency-aware frosted material when translucent and an opaque
 // Surface.Overlay background otherwise.
 func (tok Tokens) ApplyFloating(el ui.Element, appearances ...*Appearance) ui.Element {
-	return tok.ApplyFloatingMaterial(el, appearances...).Border(BorderWidthBase, tok.Border.Floating).Radius(RadiusPanel)
+	styled := tok.ApplyFloatingMaterial(el, appearances...)
+	if tok.Mode == AppearanceBlack {
+		spec := tok.OLEDCornerSpec(true, CornerBracketRest)
+		return ApplyCornerBrackets(styled, RadiusPanel, spec)
+	}
+	return styled.Border(BorderWidthBase, tok.Border.Floating).Radius(RadiusPanel)
 }
 
 // ApplyFloatingMaterial applies the floating surface fill and shadow using

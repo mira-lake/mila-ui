@@ -375,7 +375,16 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 					}
 					border = tok.Accent.Green.Border
 				}
-				if focused {
+				if mode == theme.AppearanceBlack && !plan {
+					st := theme.CornerBracketRest
+					if focused {
+						st = theme.CornerBracketFocus
+					} else if state.Expanded {
+						// Pointer remains inside the composer card right after clicking Expand.
+						st = theme.CornerBracketHover
+					}
+					border = tok.OLEDCornerSpec(true, st).MidBorder
+				} else if focused {
 					border = tok.Focus.Ring
 				}
 				sendFace, sendInk := tok.Disabled.Surface, tok.Disabled.Icon

@@ -45,7 +45,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	if !*open || !modalAvailable(c, owner) {
 		return ui.Element{}
 	}
-	const dialogRadius float32 = 14
+	const dialogRadius float32 = theme.RadiusPanel
 	w, h := c.Size()
 	width := o.Width
 	if !(width > 0) {
@@ -63,6 +63,11 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	borderColor := tok.Border.Floating
 	if highContrast || tok.Mode == theme.AppearanceDark {
 		borderColor = tok.Border.Base
+	}
+	var oledSpec theme.CornerBracketSpec
+	if tok.Mode == theme.AppearanceBlack {
+		oledSpec = tok.OLEDCornerSpec(true, theme.CornerBracketRest)
+		borderColor = oledSpec.MidBorder
 	}
 
 	panel := ownedDialog(c, owner, open, open, func(back, panel ui.Element) {
@@ -82,14 +87,20 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			Label(o.Title).Description(o.Description).Radius(dialogRadius).
 			Border(border, borderColor).
 			Clip()
-		tok.Shadow.Modal.Apply(panel)
-		if tok.Mode == theme.AppearanceDark {
-			highlight := tok.Border.Hairline
-			panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if r.W > dialogRadius*2 {
-					p.Line(r.X+dialogRadius, r.Y+1.5, r.X+r.W-dialogRadius, r.Y+1.5, 1, highlight)
-				}
+		if tok.Mode == theme.AppearanceBlack {
+			panel.NoShadow().DrawOver(func(p *ui.Painter, r ui.Rect) {
+				theme.PaintCornerBrackets(p, r, dialogRadius, oledSpec)
 			})
+		} else {
+			tok.Shadow.Modal.Apply(panel)
+			if tok.Mode == theme.AppearanceDark {
+				highlight := tok.Border.Hairline
+				panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if r.W > dialogRadius*2 {
+						p.Line(r.X+dialogRadius, r.Y+1.5, r.X+r.W-dialogRadius, r.Y+1.5, 1, highlight)
+					}
+				})
+			}
 		}
 	})
 
@@ -143,7 +154,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			}
 			ui.Row(c).Padding(min(20, max(0, headerHeight-closeSize)), headerGutter, 12, headerGutter).Gap(headerGap).AlignItems(align).Children(func() {
 				if showIcon {
-					tile := ui.Box(c).Size(36, 36).Shrink(0).Center().Radius(10).AccessHidden(true)
+					tile := ui.Box(c).Size(36, 36).Shrink(0).Center().Radius(theme.RadiusCard).AccessHidden(true)
 					if o.Description != "" {
 						tile.Margin(1, 0, 0, 0)
 					}
@@ -176,7 +187,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 				if !alert {
 					c.Key("dialog-close")
 					button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-						Size(closeWidth, closeSize).AlignSelf(ui.Start).Radius(8).
+						Size(closeWidth, closeSize).AlignSelf(ui.Start).Radius(theme.RadiusControl).
 						Label(i18n.Text(c, "dialogClose", nil)).Children(func() { ui.Icon(c, panelClose).Size(15, 15) }).
 						OnClick(func() { *open = false })
 				}

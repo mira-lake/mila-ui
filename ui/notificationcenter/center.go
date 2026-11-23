@@ -96,7 +96,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 				Disabled:     o.Disabled,
 				ReduceMotion: o.ReduceMotion,
 			},
-		}).Bind(&s.trigger).Expanded(s.Open).Size(40, 40).Radius(10)
+		}).Bind(&s.trigger).Expanded(s.Open).Size(40, 40).Radius(theme.RadiusControl)
 		switch {
 		case anchor.IsDisabled():
 			anchor.BorderColor(tok.Disabled.Border)
@@ -137,7 +137,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).
 			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		tok.ApplyFloating(panel, o.Appearance)
-		if tok.HighContrast {
+		if tok.HighContrast && tok.Mode != theme.AppearanceBlack {
 			panel.BorderColor(tok.Border.Strong)
 		}
 
@@ -164,7 +164,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				filter := ui.Row(c).Shrink(0).Padding(2).Gap(2)
-				tok.ApplyInset(filter).Radius(8).Children(func() {
+				tok.ApplyInset(filter).Children(func() {
 					renderViewFilter(c, s, &tok, false, l.All, o.ReduceMotion)
 					renderViewFilter(c, s, &tok, true, l.Unread, o.ReduceMotion)
 				})
@@ -178,7 +178,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 						Disabled:     markDisabled,
 						ReduceMotion: o.ReduceMotion,
 					},
-				}).Bind(&s.markAll).FontSize(12).Radius(7).OnClick(func() {
+				}).Bind(&s.markAll).FontSize(12).Radius(theme.RadiusControl).OnClick(func() {
 					o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true})
 				})
 				if !markAll.IsDisabled() {
@@ -243,7 +243,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 					Disabled:     clearDisabled,
 					ReduceMotion: o.ReduceMotion,
 				},
-			}).Bind(&s.clear).FontSize(12).Radius(7).OnClick(func() {
+			}).Bind(&s.clear).FontSize(12).Radius(theme.RadiusControl).OnClick(func() {
 				o.OnIntent(Intent{IDs: slices.Clone(s.readIDs), Remove: true})
 			})
 			if !clear.IsDisabled() {
@@ -330,7 +330,7 @@ func renderEmptyState(c *ui.Context, s *State, tok *theme.Tokens, l Labels) {
 	}
 	ui.Column(c).FillWidth().Padding(32, 20).AlignItems(ui.Center).Gap(10).Children(func() {
 		well := ui.Box(c).Size(36, 36).Center().AccessHidden(true)
-		theme.ApplyToneSurface(well, tone, false).Radius(10).Children(func() {
+		theme.ApplyToneSurface(well, tone, false).Radius(theme.RadiusCard).Children(func() {
 			ui.Icon(c, glyph).Size(18, 18).TextColor(tone.Mark)
 		})
 		ui.Text(c, text).FontSize(13).FontWeight(500).TextColor(tok.Text.Secondary).TextAlign(ui.Center)

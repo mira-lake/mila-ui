@@ -65,10 +65,14 @@ func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 	}
 	if selected || open {
 		mark := tok.Selection.Mark
+		paintOLEDFocus := tok.Mode == theme.AppearanceBlack && !elem.IsDisabled() && elem.FocusVisible()
 		elem.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			w := min(float32(24), r.W-10)
 			if w > 0 {
 				p.Fill(ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + r.H - 4, W: w, H: 1.75}, mark, .875)
+			}
+			if paintOLEDFocus {
+				tok.PaintFocusRing(p, r, theme.RadiusControl, false)
 			}
 		})
 	}

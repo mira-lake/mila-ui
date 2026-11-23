@@ -104,7 +104,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 
 	trigger.Children(func() {
 		c.Key("well")
-		ui.Box(c).Size(32, 32).Shrink(0).Radius(8).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c).Size(32, 32).Shrink(0).Radius(theme.RadiusControl).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintColorWell(p, r, 8, current, tok.Mode, tok.Border.Subtle)
 		})
 		c.Key("meta")
@@ -166,7 +166,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			hdr := ui.ButtonBase(c).
 				Row().FillWidth().MinWidth(0).Height(42).
 				Padding(5, 9, 5, 5).Gap(10).AlignItems(ui.Center).
-				Radius(10).Background(ui.Transparent).
+				Radius(theme.RadiusCard).Background(ui.Transparent).
 				Label(collapseLabel)
 			tok.ConfigureFocusRing(hdr, false)
 			if hdr.Pressed() {
@@ -184,7 +184,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			}
 			hdr.Children(func() {
 				c.Key("hdr-well")
-				ui.Box(c).Size(32, 32).Shrink(0).Radius(8).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+				ui.Box(c).Size(32, 32).Shrink(0).Radius(theme.RadiusControl).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 					paintColorWell(p, r, 8, current, tok.Mode, tok.Border.Subtle)
 				})
 				c.Key("hdr-meta")

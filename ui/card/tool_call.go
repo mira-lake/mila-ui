@@ -227,7 +227,7 @@ type ToolCallOptions struct {
 func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(7).Role(ui.RoleGroup)
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Role(ui.RoleGroup)
 	var fill, edge ui.Color
 	switch o.Style {
 	case ToolCallSoft:
@@ -272,6 +272,15 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField && !o.PixelOutline
 	if activeOutline && !showingDetail {
 		toolCallActivity(c, root, tok, false)
+	} else if tok.Mode == theme.AppearanceBlack && edge.A > 0 && !o.Attention && !o.Failed {
+		state := theme.CornerBracketRest
+		if showingDetail && !root.IsDisabled() {
+			state = theme.CornerBracketFocus
+		} else if root.Hovered() && !root.IsDisabled() {
+			state = theme.CornerBracketHover
+		}
+		spec := tok.OLEDCornerSpec(false, state)
+		root.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, spec.MidBorder).Radius(theme.RadiusCard).NoShadow()
 	}
 	local := ui.Local(root, "tool-call-local", func() toolCallLocal { return toolCallLocal{} })
 	trigger := handlepool.Local(c, root, "trigger-handle")
@@ -294,7 +303,8 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			if showingDetail {
 				detail.BorderWidth(1, 0, 0, 0).BorderColor(divider).Background(tok.Surface.Inset).Padding(10, 12, 12)
 				if o.Actions == nil {
-					detail.Radius(0, 0, 6, 6)
+					inner := max(float32(0), theme.RadiusCard-1)
+					detail.Radius(0, 0, inner, inner)
 				}
 				detail.Children(func() {
 					body := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(8)
@@ -314,7 +324,8 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		}
 		if o.Actions != nil {
 			c.Key("actions")
-			actions := ui.Row(c).FillWidth().Wrap().Justify(ui.End).Gap(6).Radius(0, 0, 6, 6)
+			inner := max(float32(0), theme.RadiusCard-1)
+			actions := ui.Row(c).FillWidth().Wrap().Justify(ui.End).Gap(6).Radius(0, 0, inner, inner)
 			if showingDetail {
 				actions.BorderWidth(1, 0, 0, 0).BorderColor(divider).Padding(8, 12, 10)
 			} else {
@@ -466,25 +477,26 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		}
 	}
 	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, fullSummary, statusLabel, o.Elapsed}, " ")))
+	innerRadius := theme.RadiusCard - 1
 	switch {
 	case mode == toolHeadGroupContained && openness > 0:
-		head.Radius(10, 10, 0, 0)
-		face.Radius(10, 10, 0, 0)
+		head.Radius(innerRadius, innerRadius, 0, 0)
+		face.Radius(innerRadius, innerRadius, 0, 0)
 	case mode == toolHeadGroupContained:
-		head.Radius(10)
-		face.Radius(10)
+		head.Radius(innerRadius)
+		face.Radius(innerRadius)
 	case mode == toolHeadCall && hasTrailing && showingDetail:
-		head.Radius(6, 0, 0, 0)
-		face.Radius(6, 0, 0, 0)
+		head.Radius(innerRadius, 0, 0, 0)
+		face.Radius(innerRadius, 0, 0, 0)
 	case mode == toolHeadCall && hasTrailing:
-		head.Radius(6, 0, 0, 6)
-		face.Radius(6, 0, 0, 6)
+		head.Radius(innerRadius, 0, 0, innerRadius)
+		face.Radius(innerRadius, 0, 0, innerRadius)
 	case mode == toolHeadCall && showingDetail:
-		head.Radius(6, 6, 0, 0)
-		face.Radius(6, 6, 0, 0)
+		head.Radius(innerRadius, innerRadius, 0, 0)
+		face.Radius(innerRadius, innerRadius, 0, 0)
 	default:
-		head.Radius(6)
-		face.Radius(6)
+		head.Radius(innerRadius)
+		face.Radius(innerRadius)
 	}
 	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).AlignItems(ui.Center)
 	if black && disclose {

@@ -152,7 +152,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 			if o.Tone != ToneNeutral {
 				container.Background(theme.Composite(tone.Surface, tok.Surface.Base)).Border(theme.BorderWidthBase, tone.Border)
 			}
-			container.Radius(theme.RadiusPanel).Clip()
+			container.Clip()
 			if tok.Mode == theme.AppearanceLight {
 				tok.Shadow.Subtle.Apply(container)
 			}

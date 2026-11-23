@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	composerCardRadius      float32 = 16
+	composerCardRadius      float32 = theme.RadiusPanel
 	composerCardGap         float32 = 8
 	composerNarrowThreshold float32 = 420
 	composerDefaultMinLines         = 2
