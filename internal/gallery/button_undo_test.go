@@ -249,8 +249,10 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 				if d.Undo.Phase() != button.UndoSucceeded {
 					t.Fatalf("phase after receipt = %v, want UndoSucceeded", d.Undo.Phase())
 				}
+				succImg := tt.Image()
+				interiorPx := succImg.RGBAAt(int(r.X)+3, int(r.Y)+3)
+				interiorColor := ui.RGB(interiorPx.R, interiorPx.G, interiorPx.B)
 				if mode == theme.AppearanceBlack {
-					succImg := tt.Image()
 					wantBorder := color.RGBA{R: tok.Status.Success.Border.R, G: tok.Status.Success.Border.G, B: tok.Status.Success.Border.B, A: 255}
 					borderHits := 0
 					for x := int(r.X) + 6; x < int(r.X+r.W)-6; x++ {
@@ -261,18 +263,21 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 					if borderHits < 4 {
 						t.Fatalf("OLED success border missing on ReversibleAction-01: hits=%d want >= 4", borderHits)
 					}
-					peakContrast := 1.0
-					for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
-						for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
-							p := succImg.RGBAAt(x, y)
-							if cr := theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), tok.Status.Success.SurfacePressed); cr > peakContrast {
-								peakContrast = cr
-							}
+					if interiorColor != tok.Status.Success.SurfaceHover {
+						t.Fatalf("OLED success interior = %v, want Status.Success.SurfaceHover %v", interiorColor, tok.Status.Success.SurfaceHover)
+					}
+				}
+				peakContrast := 1.0
+				for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
+					for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
+						p := succImg.RGBAAt(x, y)
+						if cr := theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), interiorColor); cr > peakContrast {
+							peakContrast = cr
 						}
 					}
-					if peakContrast < theme.ContrastNormalText {
-						t.Fatalf("OLED success check contrast = %.2f, want >= 4.5:1", peakContrast)
-					}
+				}
+				if peakContrast < theme.ContrastNormalText {
+					t.Fatalf("%s success check contrast = %.2f (on %v), want >= 4.5:1", mode, peakContrast, interiorColor)
 				}
 				if shotDir != "" && !highContrast {
 					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("undo-row-%s-success.png", mode))

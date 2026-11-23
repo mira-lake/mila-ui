@@ -1,9 +1,15 @@
 package hold
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+)
+
+const (
+	DefaultRetractBase  = 210 * time.Millisecond
+	DefaultRetractExtra = 90 * time.Millisecond
 )
 
 type Gesture struct {
@@ -16,51 +22,205 @@ type Gesture struct {
 
 func (g *Gesture) cancel() { g.start = time.Time{} }
 
-func Fill(b ui.Element, start time.Time, duration time.Duration, radius float32, color ui.Color) {
-	FillWithDualEdge(b, start, duration, radius, color, ui.Color{}, ui.Color{})
+func scaledRetractDuration(from float32, base, extra time.Duration) time.Duration {
+	f := min(max(from, 0), 1)
+	return base + time.Duration(float32(extra)*f)
 }
 
-// FillWithEdge paints a left-to-right full-height hold fill clipped to radius.
-// When edge is non-transparent, a crisp leading edge marks the advancing front
-// while progress is strictly between 0 and 1.
-func FillWithEdge(b ui.Element, start time.Time, duration time.Duration, radius float32, color, edge ui.Color) {
-	FillWithDualEdge(b, start, duration, radius, color, edge, ui.Color{})
+// RetractSample evaluates the damped retract progress, fill opacity, and
+// leading-edge opacity at normalized elapsed time t in [0, 1].
+func RetractSample(from, t float32) (fraction, fillFade, edgeFade float32) {
+	u := min(max(t, 0), 1)
+	rem := 1 - u
+	fraction = min(max(from, 0), 1) * rem * rem * (0.45 + 0.55*rem)
+	fillFade = 1 - u*u
+	edgeFade = rem * rem
+	return fraction, fillFade, edgeFade
 }
 
-// FillWithDualEdge extends FillWithEdge with an optional contrasting backing
-// stripe (edgeBack) paired beside edge so the advancing progress mark stays
-// >= 3:1 visible over arbitrary unknown backdrops behind translucent panels.
-func FillWithDualEdge(b ui.Element, start time.Time, duration time.Duration, radius float32, color, edge, edgeBack ui.Color) {
-	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
-		fraction := min(max(float32(p.Now().Sub(start))/float32(duration), 0), 1)
-		p.Clip(bounds, radius, func() {
-			fill := bounds
-			fill.W *= fraction
-			if color.A > 0 {
-				p.Fill(fill, color, 0)
+// RetractTracker manages the active -> damped retract -> idle lifecycle shared
+// by HoldButton, Menu hold items, and UndoButton cancel drain.
+type RetractTracker struct {
+	active       bool
+	start        time.Time
+	duration     time.Duration
+	retractStart time.Time
+	retractDur   time.Duration
+	retractFrom  float32
+}
+
+// TrackActive records an active progression window and cancels any prior retract.
+func (r *RetractTracker) TrackActive(start time.Time, duration time.Duration) {
+	r.active = true
+	r.start = start
+	r.duration = duration
+	r.retractStart = time.Time{}
+}
+
+// Clear resets both active and retracting state immediately.
+func (r *RetractTracker) Clear() {
+	r.active = false
+	r.retractStart = time.Time{}
+}
+
+// Sync transitions a previously active progression into a proportional damped
+// retract when allow is true and cancelImmediate is false, or clears active
+// retracting state once it completes or is disallowed. It returns true while a
+// retract animation should continue painting.
+func (r *RetractTracker) Sync(now time.Time, allow, cancelImmediate bool, baseDur, extraDur time.Duration) bool {
+	if cancelImmediate || !allow {
+		r.Clear()
+		return false
+	}
+	if r.active {
+		r.active = false
+		if r.duration > 0 {
+			if reached := min(max(float32(now.Sub(r.start))/float32(r.duration), 0), 1); reached > 0.01 {
+				r.retractStart = now
+				r.retractFrom = reached
+				r.retractDur = scaledRetractDuration(reached, baseDur, extraDur)
 			}
-			if edge.A > 0 && fill.W > 0 && fraction < 1 {
-				const edgeWidth = float32(2)
-				w := min(edgeWidth, fill.W)
-				edgeX := fill.X + fill.W - w
-				if edgeBack.A > 0 {
-					if edgeX > fill.X {
-						bw := min(edgeWidth, edgeX-fill.X)
-						p.Fill(ui.Rect{X: edgeX - bw, Y: bounds.Y, W: bw, H: bounds.H}, edgeBack, 0)
-					} else if right := bounds.X + bounds.W - (edgeX + w); right > 0 {
-						bw := min(edgeWidth, right)
-						p.Fill(ui.Rect{X: edgeX + w, Y: bounds.Y, W: bw, H: bounds.H}, edgeBack, 0)
+		}
+	} else if !r.retractStart.IsZero() && now.Sub(r.retractStart) >= r.retractDur {
+		r.retractStart = time.Time{}
+	}
+	return !r.retractStart.IsZero()
+}
+
+// RetractTiming returns the current retract window snapshot for paint closures.
+func (r *RetractTracker) RetractTiming() (start time.Time, dur time.Duration, from float32) {
+	return r.retractStart, r.retractDur, r.retractFrom
+}
+
+// Smoothstep evaluates the C1 cubic smoothstep polynomial on [0, 1].
+func Smoothstep(u float32) float32 {
+	x := min(max(u, 0), 1)
+	return x * x * (3 - 2*x)
+}
+
+// PaintFill paints a continuous subpixel left-to-right hold fill inside bounds
+// clipped to radius. When feathered is true:
+//   - with an explicit leading edge, the edge fades smoothly into and out of
+//     the row boundaries and carries a tight 2-stop optical trailing sheen
+//     directly behind it (preserving >= 3:1 edge contrast across the active
+//     middle span with zero scene.Stops growth);
+//   - without a leading edge, the wash itself advances with a 4-stop C1
+//     smoothstep feathered wave front in a single gradient op (zero hard cut).
+func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, edge, edgeBack ui.Color, showEdge, feathered bool) {
+	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 {
+		return
+	}
+	f := min(max(fraction, 0), 1)
+	p.Clip(bounds, radius, func() {
+		if f >= 1 && !showEdge {
+			if fill.A > 0 {
+				p.Fill(bounds, fill, 0)
+			}
+			return
+		}
+		// Edge-less holds (e.g. Neutral/Primary HoldButton) use a single
+		// continuous 4-stop C1 smoothstep gradient when motion is enabled so
+		// there is no harsh vertical cut or subpixel seam. Both GPU and CPU
+		// renderers clamp t <= stops[0].At to stops[0].Color.
+		if (!showEdge || edge.A == 0) && feathered && fill.A > 0 && f < 1 {
+			feather := min(max(bounds.W*0.09, 6), 14)
+			totalW := bounds.W + feather
+			dx := -totalW * (1 - f)
+			pStop := feather / totalW
+			stops := [4]ui.GradientStop{
+				{At: 1 - pStop, Color: fill},
+				{At: 1 - (2.0/3.0)*pStop, Color: scaleAlpha(fill, Smoothstep(2.0/3.0))},
+				{At: 1 - (1.0/3.0)*pStop, Color: scaleAlpha(fill, Smoothstep(1.0/3.0))},
+				{At: 1, Color: ui.Transparent},
+			}
+			p.Transform(ui.Translation(dx, 0), 0, 0, func() {
+				p.FillGradient(
+					ui.Rect{X: bounds.X, Y: bounds.Y, W: totalW, H: bounds.H},
+					ui.LinearGradient{Angle: 90, Stops: stops[:]},
+					0,
+				)
+			})
+			return
+		}
+
+		const edgeWidth = float32(2)
+		edgeEnv := float32(1)
+		if feathered && showEdge {
+			edgeEnv = smoothstepRange(0, 0.04, f) * smoothstepRange(0, 0.06, 1-f)
+		}
+		paintedEdge := scaleAlpha(edge, edgeEnv)
+		paintedBack := scaleAlpha(edgeBack, edgeEnv)
+
+		dx := -bounds.W * (1 - f)
+		// Translate the full-width wash, tight trailing sheen, and leading edge
+		// together by continuous floating-point dx so GPU/CPU OpFill applies
+		// exact subpixel antialiasing without Painter.snap integer stepping
+		// or 1px fill/edge seam shimmer.
+		p.Transform(ui.Translation(dx, 0), 0, 0, func() {
+			if fill.A > 0 {
+				fillRect := bounds
+				if showEdge && paintedEdge.A == 255 && fillRect.W > 1 {
+					fillRect.W -= 1
+				}
+				p.Fill(fillRect, fill, 0)
+			}
+			if showEdge && paintedEdge.A > 0 {
+				edgeX := bounds.X + bounds.W - edgeWidth
+				if feathered && fill.A > 0 && edgeBack.A == 0 {
+					if sheenW := min(bounds.W*0.035, 8); sheenW >= 3 {
+						sheenEnv := edgeEnv * min(f/0.10, 1)
+						if sheenEnv > 0 {
+							overlap := float32(0)
+							if paintedEdge.A == 255 {
+								overlap = 0.5
+							}
+							// Use a 2-stop From/To linear gradient (PaintLinear)
+							// so Danger holds append zero entries to scene.Stops
+							// during retained repaintParts() frames.
+							p.FillGradient(
+								ui.Rect{X: edgeX - sheenW, Y: bounds.Y, W: sheenW + overlap, H: bounds.H},
+								ui.LinearGradient{
+									From:  ui.Transparent,
+									To:    scaleAlpha(edge, 0.16*sheenEnv),
+									Angle: 90,
+								},
+								0,
+							)
+						}
 					}
 				}
-				p.Fill(ui.Rect{X: edgeX, Y: bounds.Y, W: w, H: bounds.H}, edge, 0)
+				if paintedBack.A > 0 {
+					if bounds.W*f > edgeWidth {
+						p.Fill(ui.Rect{X: edgeX - edgeWidth, Y: bounds.Y, W: edgeWidth, H: bounds.H}, paintedBack, 0)
+					} else {
+						p.Fill(ui.Rect{X: bounds.X + bounds.W, Y: bounds.Y, W: edgeWidth, H: bounds.H}, paintedBack, 0)
+					}
+				}
+				p.Fill(ui.Rect{X: edgeX, Y: bounds.Y, W: edgeWidth, H: bounds.H}, paintedEdge, 0)
 			}
 		})
-		if fraction < 1 {
-			// A short confirmation fill needs each display refresh; a lower
-			// repaint rate makes its leading edge visibly jump between steps.
-			p.AnimationFrame()
-		}
 	})
+}
+
+func smoothstepRange(lo, hi, v float32) float32 {
+	if hi <= lo {
+		if v >= hi {
+			return 1
+		}
+		return 0
+	}
+	return Smoothstep((v - lo) / (hi - lo))
+}
+
+func scaleAlpha(c ui.Color, factor float32) ui.Color {
+	if factor <= 0 || c.A == 0 {
+		return ui.Color{R: c.R, G: c.G, B: c.B, A: 0}
+	}
+	if factor >= 1 {
+		return c
+	}
+	a := uint8(min(max(math.Round(float64(c.A)*float64(factor)), 0), 255))
+	return ui.Color{R: c.R, G: c.G, B: c.B, A: a}
 }
 
 // Input adds a deadline to native capture/focus. Menu items pass the focused

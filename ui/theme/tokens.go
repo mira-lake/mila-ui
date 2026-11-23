@@ -984,15 +984,15 @@ func buildAccentTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast
 				OnFill:         white,
 			},
 			Green: Tone{
-				Text:           ui.Hex("#8fd0ab"),
-				Mark:           ui.Hex("#64b487"),
+				Text:           ui.Hex("#98c4aa"),
+				Mark:           ui.Hex("#6ea385"),
 				Surface:        t.Background,
-				SurfaceHover:   ui.Hex("#102118"),
-				SurfacePressed: ui.Hex("#173023"),
-				Border:         ui.Hex("#529e74"),
-				Fill:           ui.Hex("#266e49"),
-				FillHover:      ui.Hex("#1f5e3e"),
-				FillPressed:    ui.Hex("#184f33"),
+				SurfaceHover:   ui.Hex("#0f1a14"),
+				SurfacePressed: ui.Hex("#16261d"),
+				Border:         ui.Hex("#5c8c72"),
+				Fill:           ui.Hex("#326349"),
+				FillHover:      ui.Hex("#29543d"),
+				FillPressed:    ui.Hex("#214532"),
 				OnFill:         white,
 			},
 			Amber: Tone{
@@ -1045,7 +1045,18 @@ func buildAccentTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast
 			Indigo: mkTone(ui.Hex("#a6b0ff"), ui.Hex("#8895f7"), ui.Hex("#4b54b5"), ui.Hex("#3f48a1"), ui.Hex("#353d8c")),
 			Purple: mkTone(ui.Hex("#cbb8ff"), ui.Hex("#ad93f7"), ui.Hex("#694ab8"), ui.Hex("#5b3ea3"), ui.Hex("#4e348f")),
 			Teal:   mkTone(ui.Hex("#74e0d8"), ui.Hex("#4cc7be"), ui.Hex("#19736e"), ui.Hex("#14635e"), ui.Hex("#0f524e")),
-			Green:  mkTone(ui.Hex("#8fd0ab"), ui.Hex("#64b487"), ui.Hex("#266e49"), ui.Hex("#1f5e3e"), ui.Hex("#184f33")),
+			Green: Tone{
+				Text:           ui.Hex("#98c4aa"),
+				Mark:           ui.Hex("#6ea385"),
+				Surface:        ui.Hex("#6ea385").Alpha(.10),
+				SurfaceHover:   ui.Hex("#6ea385").Alpha(.15),
+				SurfacePressed: ui.Hex("#6ea385").Alpha(.21),
+				Border:         ui.Hex("#6ea385").Alpha(bAlpha),
+				Fill:           ui.Hex("#326349"),
+				FillHover:      ui.Hex("#29543d"),
+				FillPressed:    ui.Hex("#214532"),
+				OnFill:         white,
+			},
 			Amber:  mkTone(ui.Hex("#f0cc86"), ui.Hex("#dfae54"), ui.Hex("#8c5800"), ui.Hex("#7a4c00"), ui.Hex("#694100")),
 			Rose:   mkTone(ui.Hex("#faa4b7"), ui.Hex("#eb7891"), ui.Hex("#a83150"), ui.Hex("#942845"), ui.Hex("#80203a")),
 		}
@@ -1074,7 +1085,7 @@ func buildAccentTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast
 			Indigo: mkTone(ui.Hex("#3d429e"), ui.Hex("#4e54b8"), ui.Hex("#474db0"), ui.Hex("#3c419c"), ui.Hex("#323788")),
 			Purple: mkTone(ui.Hex("#633ea6"), ui.Hex("#734db8"), ui.Hex("#6a45ad"), ui.Hex("#5b3999"), ui.Hex("#4d2f85")),
 			Teal:   mkTone(ui.Hex("#14615c"), ui.Hex("#1b7873"), ui.Hex("#176b66"), ui.Hex("#125c57"), ui.Hex("#0d4d49")),
-			Green:  mkTone(ui.Hex("#1f5e3e"), ui.Hex("#2b754f"), ui.Hex("#246644"), ui.Hex("#1d5739"), ui.Hex("#17482f")),
+			Green:  mkTone(ui.Hex("#2b5c42"), ui.Hex("#3c7356"), ui.Hex("#316148"), ui.Hex("#28523c"), ui.Hex("#204431")),
 			Amber:  mkTone(ui.Hex("#734600"), ui.Hex("#9e6300"), ui.Hex("#855200"), ui.Hex("#734600"), ui.Hex("#613b00")),
 			Rose:   mkTone(ui.Hex("#942343"), ui.Hex("#b83358"), ui.Hex("#a3294c"), ui.Hex("#8f2140"), ui.Hex("#7a1a35")),
 		}
@@ -1115,15 +1126,15 @@ func buildStatusTokens(t *ui.Theme, p Palette, accent AccentTokens, mode Appeara
 				OnFill:         white,
 			},
 			Danger: Tone{
-				Text:           ui.Hex("#f7aab0"),
-				Mark:           ui.Hex("#e67881"),
+				Text:           ui.Hex("#e8a5ab"),
+				Mark:           ui.Hex("#d47a82"),
 				Surface:        t.Background,
-				SurfaceHover:   ui.Hex("#261215"),
-				SurfacePressed: ui.Hex("#36191e"),
-				Border:         ui.Hex("#cc666f"),
+				SurfaceHover:   ui.Hex("#1f1113"),
+				SurfacePressed: ui.Hex("#2c171a"),
+				Border:         ui.Hex("#ba6c73"),
 				Fill:           p.DestructiveFill,
-				FillHover:      ui.Hex("#912631"),
-				FillPressed:    ui.Hex("#7c1e28"),
+				FillHover:      ui.Hex("#8b373f"),
+				FillPressed:    ui.Hex("#782e35"),
 				OnFill:         p.OnDestructive,
 			},
 		}
@@ -1133,7 +1144,7 @@ func buildStatusTokens(t *ui.Theme, p Palette, accent AccentTokens, mode Appeara
 			bAlpha = .72
 		}
 		warnMark := ui.Hex("#d9a954")
-		dangerMark := ui.Hex("#e67881")
+		dangerMark := ui.Hex("#d47a82")
 		status = StatusTokens{
 			Neutral: Tone{
 				Text:           ui.Hex("#c2bfb6"),
@@ -1162,15 +1173,15 @@ func buildStatusTokens(t *ui.Theme, p Palette, accent AccentTokens, mode Appeara
 				OnFill:         white,
 			},
 			Danger: Tone{
-				Text:           ui.Hex("#f7aab0"),
+				Text:           ui.Hex("#e8a5ab"),
 				Mark:           dangerMark,
-				Surface:        dangerMark.Alpha(.12),
-				SurfaceHover:   dangerMark.Alpha(.18),
-				SurfacePressed: dangerMark.Alpha(.24),
+				Surface:        dangerMark.Alpha(.10),
+				SurfaceHover:   dangerMark.Alpha(.15),
+				SurfacePressed: dangerMark.Alpha(.22),
 				Border:         dangerMark.Alpha(bAlpha),
 				Fill:           p.DestructiveFill,
-				FillHover:      ui.Hex("#912631"),
-				FillPressed:    ui.Hex("#7c1e28"),
+				FillHover:      ui.Hex("#8b373f"),
+				FillPressed:    ui.Hex("#782e35"),
 				OnFill:         p.OnDestructive,
 			},
 		}
@@ -1180,7 +1191,7 @@ func buildStatusTokens(t *ui.Theme, p Palette, accent AccentTokens, mode Appeara
 			bAlpha = .74
 		}
 		warnMark := ui.Hex("#9c6200")
-		dangerMark := ui.Hex("#b83542")
+		dangerMark := ui.Hex("#ad444e")
 		status = StatusTokens{
 			Neutral: Tone{
 				Text:           ui.Hex("#525049"),
@@ -1209,15 +1220,15 @@ func buildStatusTokens(t *ui.Theme, p Palette, accent AccentTokens, mode Appeara
 				OnFill:         white,
 			},
 			Danger: Tone{
-				Text:           ui.Hex("#962430"),
+				Text:           ui.Hex("#94323c"),
 				Mark:           dangerMark,
 				Surface:        dangerMark.Alpha(.08),
 				SurfaceHover:   dangerMark.Alpha(.13),
-				SurfacePressed: dangerMark.Alpha(.18),
+				SurfacePressed: dangerMark.Alpha(.19),
 				Border:         dangerMark.Alpha(bAlpha),
 				Fill:           p.DestructiveFill,
-				FillHover:      ui.Hex("#912631"),
-				FillPressed:    ui.Hex("#7c1e28"),
+				FillHover:      ui.Hex("#8b373f"),
+				FillPressed:    ui.Hex("#782e35"),
 				OnFill:         p.OnDestructive,
 			},
 		}

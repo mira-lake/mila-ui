@@ -7,6 +7,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type menuHoldMotion struct {
+	retract  hold.RetractTracker
+	fill     ui.Color
+	edge     ui.Color
+	edgeBack ui.Color
+}
+
 func menuTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	if appearance != nil {
 		return theme.TokensForAppearance(appearance)
@@ -18,6 +25,36 @@ func menuPureBlack(tok theme.Tokens, whitePole ui.Color) ui.Color {
 	return theme.ToneFromSeed(whitePole, tok.Mode, tok.HighContrast).OnFill
 }
 
+// resolveDangerRowSurface returns the highlighted background for a default
+// danger menu row. On standard opaque panels it stays translucent
+// DangerSurfaceHover; on translucent overlay panels where arbitrary backdrops
+// could push DangerText below AA (>= 4.5:1), it promotes the row to the exact
+// deterministic opaque rose surface derived from the theme panel.
+func resolveDangerRowSurface(tok theme.Tokens) ui.Color {
+	bg := tok.Action.DangerSurfaceHover
+	if bg.A == 255 || tok.Surface.Overlay.A == 255 {
+		return bg
+	}
+	whitePole := tok.Status.Danger.OnFill
+	pureBlack := menuPureBlack(tok, whitePole)
+	surfaceDark := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, pureBlack))
+	surfaceLight := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, whitePole))
+	fg := tok.Action.DangerText
+	lMin := theme.RelativeLuminance(surfaceDark)
+	lMax := theme.RelativeLuminance(surfaceLight)
+	if lMin > lMax {
+		lMin, lMax = lMax, lMin
+	}
+	lf := theme.RelativeLuminance(fg)
+	if (lf <= lMin || lf >= lMax) &&
+		theme.ContrastRatio(fg, surfaceDark) >= theme.ContrastNormalText &&
+		theme.ContrastRatio(fg, surfaceLight) >= theme.ContrastNormalText {
+		return bg
+	}
+	panelBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+	return theme.Composite(bg, panelBg)
+}
+
 // The row remains a native menu item. KeepOpen prevents short clicks from
 // dismissing it; the focused panel retains arrows, typeahead, Tab and Escape.
 func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearance *theme.Appearance) bool {
@@ -26,11 +63,45 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 		hint = a.Reason + "\n" + hint
 	}
 	item.KeepOpen().Description(hint)
-	fired := hold.Input(c, item, panel, item.Highlighted() && panel.Focused(), a.HoldDuration)
+	active := item.Highlighted() && panel.Focused()
+	fired := hold.Input(c, item, panel, active, a.HoldDuration)
+	m := ui.Local(item, "mila-menu-hold-motion", func() menuHoldMotion { return menuHoldMotion{} })
+	reduced := c.Preferences().ReduceMotion
+	radius := c.Theme().Radius
 	if start := hold.Start(item); !start.IsZero() {
 		tok := menuTokens(c, appearance)
 		fill, edge, edgeBack := holdMenuColors(tok, a, item.Pressed() && !item.IsDisabled())
-		hold.FillWithDualEdge(item, start, a.HoldDuration, c.Theme().Radius, fill, edge, edgeBack)
+		m.retract.TrackActive(start, a.HoldDuration)
+		m.fill, m.edge, m.edgeBack = fill, edge, edgeBack
+		item.Draw(func(p *ui.Painter, bounds ui.Rect) {
+			fraction := min(max(float32(p.Now().Sub(start))/float32(a.HoldDuration), 0), 1)
+			hold.PaintFill(p, bounds, radius, fraction, fill, edge, edgeBack, fraction < 1, !reduced)
+			if fraction < 1 {
+				p.AnimationFrame()
+			}
+		})
+	} else {
+		allow := !reduced && !item.IsDisabled() && item.InView() && !c.WindowHidden()
+		if m.retract.Sync(c.Now(), allow, fired, hold.DefaultRetractBase, hold.DefaultRetractExtra) {
+			retractStart, retractDur, retractFrom := m.retract.RetractTiming()
+			fill, edge, edgeBack := m.fill, m.edge, m.edgeBack
+			item.Draw(func(p *ui.Painter, bounds ui.Rect) {
+				t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
+				if t >= 1 {
+					return
+				}
+				fraction, fillFade, edgeFade := hold.RetractSample(retractFrom, t)
+				hold.PaintFill(
+					p, bounds, radius, fraction,
+					theme.ScaleAlpha(fill, fillFade),
+					theme.ScaleAlpha(edge, edgeFade),
+					theme.ScaleAlpha(edgeBack, edgeFade),
+					true,
+					true,
+				)
+				p.AnimationFrame()
+			})
+		}
 	}
 	return fired
 }
@@ -95,10 +166,18 @@ func resolveMenuHighlight(tok theme.Tokens, h *MenuHighlight, fallbackBg, fallba
 func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, edgeBack ui.Color) {
 	if tok.Mode == theme.AppearanceBlack {
 		if a.Danger {
-			// Keep Danger.Mark in both normal and High Contrast OLED so the
-			// leading edge stays distinct from Danger.Text while holding >= 3:1
-			// against both pure black and Danger.FillPressed.
-			return tok.Status.Danger.FillPressed, tok.Status.Danger.Mark, ui.Color{}
+			// Restrained dark-rose tint over pure black with Danger.Mark as the
+			// advancing edge, keeping >= 3:1 edge separation and >= 4.5:1 text.
+			fill = tok.Status.Danger.SurfacePressed
+			edge = tok.Status.Danger.Mark
+			if theme.ContrastRatio(edge, tok.Surface.Canvas) < theme.ContrastNonText ||
+				theme.ContrastRatio(edge, fill) < theme.ContrastNonText ||
+				edgeMatchesLabel(tok.Action.DangerText, tok.Surface.Canvas, fill, edge) {
+				whitePole := tok.Status.Danger.OnFill
+				darkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)
+				edge = holdEdgeColor(tok, tok.Surface.Canvas, fill, tok.Action.DangerText, whitePole, darkPole)
+			}
+			return fill, edge, ui.Color{}
 		}
 		edge = tok.Focus.Ring
 		if edge == tok.Text.Primary {
@@ -119,8 +198,8 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, e
 		}
 		fallbackFg := tok.Text.Primary
 		if a.Danger {
-			fallbackBg = tok.Action.DangerFill
-			fallbackFg = tok.Action.OnDangerFill
+			fallbackBg = resolveDangerRowSurface(tok)
+			fallbackFg = tok.Action.DangerText
 		}
 		bg, fg := resolveMenuHighlight(tok, a.Highlight, fallbackBg, fallbackFg)
 		if bg.A < 255 && tok.Surface.Overlay.A < 255 {
@@ -143,12 +222,20 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, e
 		return fill, edge, ui.Color{}
 	}
 	if a.Danger {
-		// The highlighted row uses a solid danger fill. Fill the full row with
-		// the pressed danger shade and mark its advancing edge with a rose-white
-		// mix that stays >= 3:1 against both danger fills without matching the
-		// white label ink.
-		edge = tok.Status.Danger.Fill.Mix(tok.Status.Danger.OnFill, .60)
-		return tok.Status.Danger.FillPressed, edge, ui.Color{}
+		// Use the same backdrop-safe resolved danger surface as item.go so
+		// translucent overlay panels stay >= 4.5:1 AA over arbitrary backdrops
+		// while opaque panels keep the airy translucent danger wash.
+		unfilled := theme.Composite(resolveDangerRowSurface(tok), panelBg)
+		fill = tok.Status.Danger.SurfaceHover
+		filledBg := theme.Composite(fill, unfilled)
+		edge = tok.Status.Danger.Mark
+		if theme.ContrastRatio(edge, unfilled) < theme.ContrastNonText ||
+			theme.ContrastRatio(edge, filledBg) < theme.ContrastNonText ||
+			edgeMatchesLabel(tok.Action.DangerText, unfilled, filledBg, edge) ||
+			edgeLabelContrast(tok.Action.DangerText, unfilled, filledBg, edge) < 1.30 {
+			edge = holdEdgeColor(tok, unfilled, filledBg, tok.Action.DangerText, whitePole, darkPole)
+		}
+		return fill, edge, ui.Color{}
 	}
 	unfilled := tok.Surface.Hover
 	if pressed {

@@ -30,17 +30,21 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		iconColor = foreground
 	}
 	if highlighted && tok.Mode != theme.AppearanceBlack {
+		bg := cutout
 		if e.Danger {
-			cutout = tok.Action.DangerFill
-			foreground, secondary = tok.Action.OnDangerFill, tok.Action.OnDangerFill
+			bg = resolveDangerRowSurface(tok)
+			cutout = theme.Composite(bg, tok.Surface.Overlay)
+			foreground = tok.Action.DangerText
+			secondary = tok.Text.Secondary
 		}
 		if e.Highlight != nil {
-			cutout, foreground = resolveMenuHighlight(tok, e.Highlight, cutout, foreground)
+			bg, foreground = resolveMenuHighlight(tok, e.Highlight, bg, foreground)
+			cutout = theme.Composite(bg, tok.Surface.Overlay)
 			if e.Highlight.Background.A > 0 || e.Highlight.Text.A > 0 {
 				secondary = foreground
 			}
 		}
-		item.Background(cutout)
+		item.Background(bg)
 	}
 	if highlighted {
 		iconColor = foreground

@@ -3,6 +3,7 @@ package menu_test
 import (
 	"bytes"
 	"fmt"
+	"image"
 	"image/color"
 	"testing"
 	"time"
@@ -79,8 +80,18 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 						if filledTop == unfilledColor {
 							t.Fatalf("filled region matches unfilled face %v", unfilledColor)
 						}
-						if row.danger && filledTop != tok.Status.Danger.FillPressed {
-							t.Fatalf("danger hold fill = %v, want Danger.FillPressed %v", filledTop, tok.Status.Danger.FillPressed)
+						if row.danger {
+							wantDangerFill := theme.Composite(tok.Status.Danger.SurfaceHover, unfilledColor)
+							if mode == theme.AppearanceBlack {
+								wantDangerFill = tok.Status.Danger.SurfacePressed
+							}
+							if !rgbaNear(
+								color.RGBA{R: filledTop.R, G: filledTop.G, B: filledTop.B, A: 255},
+								color.RGBA{R: wantDangerFill.R, G: wantDangerFill.G, B: wantDangerFill.B, A: 255},
+								1,
+							) {
+								t.Fatalf("danger hold fill = %v, want restrained danger fill %v", filledTop, wantDangerFill)
+							}
 						}
 						if sampleAt(int(r.X+r.W*.5), topY) != unfilledColor || sampleAt(int(r.X+r.W*.5), botY) != unfilledColor {
 							t.Fatalf("unfilled half at 25%% changed unexpectedly")
@@ -102,12 +113,10 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 						// and that the leading edge never equals the label ink (which would swallow strokes).
 						labelInk := tok.Text.Primary
 						switch {
-						case mode == theme.AppearanceBlack && row.danger:
-							labelInk = tok.Action.DangerText
 						case mode != theme.AppearanceBlack && row.highlight != nil:
 							labelInk = row.highlight.Text
-						case mode != theme.AppearanceBlack && row.danger:
-							labelInk = tok.Action.OnDangerFill
+						case row.danger:
+							labelInk = tok.Action.DangerText
 						}
 						if edgeTop == labelInk {
 							t.Fatalf("leading edge %v matches label ink %v and would swallow strokes", edgeTop, labelInk)
@@ -911,5 +920,145 @@ func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 				t.Fatal("canceled hold keeps scheduling")
 			}
 		})
+	}
+}
+
+func TestActionMenuHoldSmoothRetractOnEarlyRelease(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			state := menu.ActionMenuState{}
+			builds, calls := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+					ObjectID: "original", TriggerLabel: "Actions",
+					Actions: []menu.ActionItem{{
+						ID: "delete", Label: "Hold delete", Danger: true,
+						HoldDuration: 600 * time.Millisecond,
+						Invoke:       func(string) { calls++ },
+					}},
+				}, ui.Element{})
+			}, 400, 200)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
+			menuClick(t, tt, "Actions")
+			tt.Advance(time.Second)
+			tt.Key(0, ui.KeyEnd)
+			tt.KeyDown(ui.KeySpace)
+			tt.Advance(300 * time.Millisecond)
+			tt.KeyUp(ui.KeySpace)
+			if reduced {
+				if tt.FramePending() {
+					t.Fatal("reduced-motion menu hold cancel kept scheduling retract frames")
+				}
+				return
+			}
+			retractBuilds := builds
+			prev := bytes.Clone(tt.Image().Pix)
+			steps := 0
+			for range 6 {
+				tt.Advance(time.Second / 60)
+				if !bytes.Equal(prev, tt.Image().Pix) {
+					steps++
+					copy(prev, tt.Image().Pix)
+				}
+			}
+			if steps < 3 {
+				t.Fatalf("menu hold retract painted only %d changing frames, want smooth multi-frame retract", steps)
+			}
+			if builds != retractBuilds {
+				t.Fatalf("menu hold retract rebuilt view: %d -> %d", retractBuilds, builds)
+			}
+			tt.Advance(300 * time.Millisecond)
+			if calls != 0 || tt.FramePending() {
+				t.Fatalf("menu hold retract did not settle: calls=%d pending=%v", calls, tt.FramePending())
+			}
+		})
+	}
+}
+
+func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
+	backdrops := []struct {
+		name  string
+		color ui.Color
+	}{
+		{name: "black", color: ui.Hex("#000000")},
+		{name: "midgray", color: ui.Hex("#808080")},
+		{name: "white", color: ui.Hex("#ffffff")},
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		for _, backdrop := range backdrops {
+			for _, highContrast := range []bool{false, true} {
+				for _, pointer := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s/%s/hc=%t/ptr=%t", mode, backdrop.name, highContrast, pointer), func(t *testing.T) {
+						a := theme.NewAppearance(theme.AppearanceOptions{
+							Mode:           mode,
+							HighContrast:   highContrast,
+							OverlayOpacity: .5,
+						})
+						tok := theme.TokensForAppearance(a)
+						var state menu.ActionMenuState
+						tt := ui.NewTester(func(c *ui.Context) {
+							c.SetTheme(a.Theme)
+							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
+								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+									ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+									Actions: []menu.ActionItem{{
+										ID: "delete", Label: "Hold to delete", Danger: true,
+										HoldDuration: time.Second,
+										Invoke:       func(string) { t.Fatal("hold confirmed early") },
+									}},
+								}, ui.Element{})
+							})
+						}, 400, 220)
+						menuClick(t, tt, "Actions")
+						tt.Advance(time.Second)
+						r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to delete").Bounds
+						sampleAt := func(img *image.RGBA, x, y int) ui.Color {
+							p := img.RGBAAt(x, y)
+							return ui.RGB(p.R, p.G, p.B)
+						}
+						topY := int(r.Y + 4)
+						if pointer {
+							tt.Move(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.Key(0, ui.KeyEnd)
+						}
+						// Idle highlighted default danger row over translucent panel must stay AA (>= 4.5:1)
+						// regardless of arbitrary host content behind the panel.
+						idleBg := sampleAt(tt.Image(), int(r.X+r.W-12), topY)
+						if ratio := theme.ContrastRatio(tok.Action.DangerText, idleBg); ratio < theme.ContrastNormalText {
+							t.Fatalf("idle highlighted danger contrast = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, idleBg)
+						}
+						if pointer {
+							tt.Press(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.KeyDown(ui.KeySpace)
+						}
+						tt.Advance(300 * time.Millisecond)
+						img := tt.Image()
+						unfilled := sampleAt(img, int(r.X+r.W-12), topY)
+						filled := sampleAt(img, int(r.X+r.W*.12), topY)
+						edge := sampleAt(img, int(r.X+r.W*.30-1), topY)
+						if ratio := theme.ContrastRatio(tok.Action.DangerText, unfilled); ratio < theme.ContrastNormalText {
+							t.Fatalf("hold unfilled danger contrast = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, unfilled)
+						}
+						if ratio := theme.ContrastRatio(tok.Action.DangerText, filled); ratio < theme.ContrastNormalText {
+							t.Fatalf("hold filled danger contrast = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, filled)
+						}
+						if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
+						}
+						if ratio := theme.ContrastRatio(edge, filled); ratio < theme.ContrastNonText {
+							t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
+						}
+						if pointer {
+							tt.Release(r.X+r.W-8, r.Y+r.H/2)
+						} else {
+							tt.KeyUp(ui.KeySpace)
+						}
+					})
+				}
+			}
+		}
 	}
 }

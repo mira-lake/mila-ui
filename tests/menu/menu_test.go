@@ -277,7 +277,7 @@ func TestDropdownMenuHeightKeyboardRevealAndSubmenu(t *testing.T) {
 func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 	for _, options := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
-		{Mode: theme.AppearanceLight, HighContrast: true}, {Mode: theme.AppearanceBlack, HighContrast: true},
+		{Mode: theme.AppearanceLight, HighContrast: true}, {Mode: theme.AppearanceDark, HighContrast: true}, {Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		appearance := theme.NewAppearance(options)
 		tok := theme.TokensForAppearance(appearance)
@@ -293,14 +293,29 @@ func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 		a := menuAccess(t, tt, ui.RoleMenuItem, "Delete").Bounds
 		// Sample the highlighted row's empty right end, away from glyphs/radii.
 		pixel := tt.Image().RGBAAt(int(a.X+a.W-12), int(a.Y+a.H/2))
-		want := tok.Action.DangerFill
+		panelBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+		want := theme.Composite(tok.Action.DangerSurfaceHover, panelBg)
 		if options.Mode == theme.AppearanceBlack {
 			want = tok.Surface.Canvas
 		}
-		if pixel != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
-			t.Fatalf("danger fill %s/high contrast=%t = %v, want %v", options.Mode, options.HighContrast, pixel, want)
+		if !rgbaNear(pixel, color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}, 1) {
+			t.Fatalf("danger highlight %s/high contrast=%t = %v, want %v", options.Mode, options.HighContrast, pixel, want)
+		}
+		got := ui.RGB(pixel.R, pixel.G, pixel.B)
+		if ratio := theme.ContrastRatio(tok.Action.DangerText, got); ratio < theme.ContrastNormalText {
+			t.Fatalf("danger highlight text contrast %s/hc=%t = %.2f (%v on %v), want >= 4.5:1", options.Mode, options.HighContrast, ratio, tok.Action.DangerText, got)
 		}
 	}
+}
+
+func rgbaNear(a, b color.RGBA, tol int) bool {
+	diff := func(x, y uint8) int {
+		if x > y {
+			return int(x - y)
+		}
+		return int(y - x)
+	}
+	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol && diff(a.A, b.A) <= tol
 }
 
 func TestDropdownMenuHoverSubmenuStaysInsideNarrowWindow(t *testing.T) {

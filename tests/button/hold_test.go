@@ -3,6 +3,7 @@ package button_test
 import (
 	"bytes"
 	"fmt"
+	"image/color"
 	"testing"
 	"time"
 
@@ -66,6 +67,84 @@ func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 				t.Fatal("host reset did not rearm")
 			}
 		})
+	}
+}
+
+func TestHoldButtonDangerRestrainedFillAcrossThemes(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		tok := theme.TokensForAppearance(a)
+		for _, pointer := range []bool{false, true} {
+			input := "keyboard"
+			if pointer {
+				input = "pointer"
+			}
+			t.Run(fmt.Sprintf("%s/%s", mode, input), func(t *testing.T) {
+				confirmed := false
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
+						button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+							Duration:  time.Second,
+							Style:     button.Style{Variant: button.Danger, ReduceMotion: true},
+							OnConfirm: func() { t.Fatal("confirmed early") },
+						})
+					})
+				}, 400, 140)
+				r, ok := tt.Find("Hold to delete")
+				if !ok {
+					t.Fatal("missing hold button")
+				}
+				if pointer {
+					tt.Press(r.X+r.W-8, r.Y+r.H/2)
+				} else {
+					tt.Key(0, ui.KeyTab)
+					tt.KeyDown(ui.KeySpace)
+				}
+				tt.Advance(400 * time.Millisecond)
+				img := tt.Image()
+				sampleAt := func(x, y int) ui.Color {
+					p := img.RGBAAt(x, y)
+					return ui.RGB(p.R, p.G, p.B)
+				}
+				topY := int(r.Y + 4)
+				filled := sampleAt(int(r.X+r.W*.12), topY)
+				unfilled := sampleAt(int(r.X+r.W-10), topY)
+				edge := sampleAt(int(r.X+r.W*.40-1), topY)
+				if filled == unfilled {
+					t.Fatalf("filled region matches unfilled face %v", unfilled)
+				}
+				if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
+					t.Fatalf("edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
+				}
+				if ratio := theme.ContrastRatio(edge, filled); ratio < theme.ContrastNonText {
+					t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
+				}
+				if ratio := theme.ContrastRatio(tok.Action.DangerText, filled); ratio < theme.ContrastNormalText {
+					t.Fatalf("DangerText contrast on filled = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, filled)
+				}
+				if mode == theme.AppearanceBlack {
+					if filled != tok.Action.DangerSurfacePressed {
+						t.Fatalf("OLED danger hold fill = %v, want DangerSurfacePressed %v", filled, tok.Action.DangerSurfacePressed)
+					}
+					wantBorder := color.RGBA{R: tok.Action.DangerBorder.R, G: tok.Action.DangerBorder.G, B: tok.Action.DangerBorder.B, A: 255}
+					borderHits := 0
+					for x := int(r.X) + 8; x < int(r.X+r.W*.35); x++ {
+						if img.RGBAAt(x, int(r.Y)) == wantBorder || img.RGBAAt(x, int(r.Y)+1) == wantBorder {
+							borderHits++
+						}
+					}
+					if borderHits < 4 {
+						t.Fatalf("OLED danger border covered by hold fill: hits=%d want >= 4", borderHits)
+					}
+				}
+				if pointer {
+					tt.Release(r.X+r.W-8, r.Y+r.H/2)
+				} else {
+					tt.KeyUp(ui.KeySpace)
+				}
+			})
+		}
 	}
 }
 
@@ -260,4 +339,64 @@ func TestHoldButtonHostDisablesAsItHidesAtDeadline(t *testing.T) {
 	if confirmed {
 		t.Fatal("host disable did not cancel the hold at the deadline")
 	}
+}
+
+func TestHoldButtonSubpixelProgressAndSmoothRetract(t *testing.T) {
+	confirmed, builds := false, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(20).Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+			button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+				Duration:  time.Second,
+				Style:     button.Style{Variant: button.Danger},
+				OnConfirm: func() { t.Fatal("early release confirmed") },
+			})
+		})
+	}, 400, 140)
+	r, ok := tt.Find("Hold to delete")
+	if !ok {
+		t.Fatal("missing hold button")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.KeyDown(ui.KeySpace)
+	// Advance past initial frames so only Draw progress paints.
+	tt.Advance(150 * time.Millisecond)
+	before := builds
+	prev := bytes.Clone(tt.Image().Pix)
+	for frame := range 10 {
+		tt.Advance(time.Second / 60)
+		if bytes.Equal(prev, tt.Image().Pix) {
+			t.Fatalf("hold button skipped 60Hz refresh %d", frame+1)
+		}
+		copy(prev, tt.Image().Pix)
+	}
+	if builds != before {
+		t.Fatalf("hold progress rebuilt view: %d -> %d", before, builds)
+	}
+
+	// Release early at ~32%: retract smoothly across multiple 60Hz frames
+	// without rebuilding the view, then stop requesting frames cleanly.
+	tt.KeyUp(ui.KeySpace)
+	retractBuilds := builds
+	retractPrev := bytes.Clone(tt.Image().Pix)
+	retractSteps := 0
+	for range 6 {
+		tt.Advance(time.Second / 60)
+		if !bytes.Equal(retractPrev, tt.Image().Pix) {
+			retractSteps++
+			copy(retractPrev, tt.Image().Pix)
+		}
+	}
+	if retractSteps < 3 {
+		t.Fatalf("early-release retract painted only %d changing frames, want smooth multi-frame retract", retractSteps)
+	}
+	if builds != retractBuilds {
+		t.Fatalf("retract rebuilt view: %d -> %d", retractBuilds, builds)
+	}
+	tt.Advance(300 * time.Millisecond)
+	if tt.FramePending() || confirmed {
+		t.Fatalf("retract did not settle cleanly: pending=%v confirmed=%v", tt.FramePending(), confirmed)
+	}
+	_ = r
 }
