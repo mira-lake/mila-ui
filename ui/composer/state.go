@@ -585,7 +585,7 @@ func (s *State) ClearAttachments(files *dropzone.State) {
 		s.expandedSnippetID = ""
 		s.attachmentAnchors = nil
 		s.knownFileIDs = nil
-	s.knownFilesSynced = false
+		s.knownFilesSynced = false
 		s.pendingFileAnchors = nil
 		s.pendingTextAnchors = nil
 		s.nextImageAnchorSeq = 0

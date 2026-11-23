@@ -63,12 +63,12 @@ type composerInputPreferences struct {
 }
 
 type composerItemsCacheKey struct {
-	locale          string
-	baseLen         int
-	includeHidden   bool
-	includeSibling  bool
-	prioritizeRec   bool
-	recentSeq       int
+	locale         string
+	baseLen        int
+	includeHidden  bool
+	includeSibling bool
+	prioritizeRec  bool
+	recentSeq      int
 }
 
 func composerSettingsCopy(language, key string) string {
