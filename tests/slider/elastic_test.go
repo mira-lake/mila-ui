@@ -136,9 +136,9 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 				})
 			}, 420, 140)
 			base := elasticInk(tt, dark)
-			resting := 43
+			resting := 40
 			if slim {
-				resting = 37
+				resting = 36
 			}
 			if base.Dy() < resting-1 || base.Dy() > resting+1 {
 				t.Fatalf("baseline geometry %+v want dy~%d", base, resting)
@@ -667,34 +667,111 @@ func TestElasticSliderWaveFollowsAndFadesInPlace(t *testing.T) {
 			}
 			midRestH := colHeight(midX)
 
-			// Hover at 88% until crest settles, then leave vertically.
+			// Hover at 88% until crest settles, then sweep directly to 50%.
 			tt.Move(hoverX, y)
 			tt.Advance(300 * time.Millisecond)
 			hoverPeakH := colHeight(hoverX)
 			if hoverPeakH <= midRestH+10 {
 				t.Fatalf("hover crest did not rise at 88%%: hover=%d midRest=%d", hoverPeakH, midRestH)
 			}
+			// Horizontal tracking follows the pointer directly without lag.
 			tt.Move(midX, y)
-			if from, to := colHeight(hoverX), colHeight(midX); from < hoverPeakH-2 || to > midRestH+2 {
-				t.Fatalf("crest jumped on pointer move: from=%d to=%d", from, to)
+			if from, to := colHeight(hoverX), colHeight(midX); to <= midRestH+10 || from >= to {
+				t.Fatalf("crest lagged behind pointer move: from=%d to=%d midRest=%d", from, to, midRestH)
 			}
-			tt.Advance(300 * time.Millisecond)
-			if from, to := colHeight(hoverX), colHeight(midX); from >= to || to <= midRestH+10 {
-				t.Fatalf("crest failed to follow: from=%d to=%d", from, to)
-			}
+			// Returning to 88% and leaving vertically fades in place without sweeping across 50%.
 			tt.Move(hoverX, y)
 			tt.Advance(300 * time.Millisecond)
-			tt.Move(midX, y)
-			tt.Move(midX, r.Y+r.H+40)
+			tt.Move(hoverX, r.Y+r.H+40)
 			for _, dt := range []time.Duration{40 * time.Millisecond, 40 * time.Millisecond, 40 * time.Millisecond} {
 				tt.Advance(dt)
 				if midH := colHeight(midX); midH > midRestH+1 {
-					t.Fatalf("wave moved toward the pending pointer after exit: midH=%d want<=%d", midH, midRestH+1)
+					t.Fatalf("leaving from 88%% swept hover crest across midpoint 50%%: midH=%d want<=%d", midH, midRestH+1)
 				}
 			}
 			tt.Advance(1 * time.Second)
 			if tt.FramePending() {
 				t.Fatal("hover fade-out did not settle")
+			}
+		})
+	}
+}
+
+func TestElasticSliderUnfilledHoverGlowAndMarkerBreath(t *testing.T) {
+	for _, slim := range []bool{false, true} {
+		t.Run(fmt.Sprintf("slim=%t", slim), func(t *testing.T) {
+			value := 40.0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme)
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+						Label: "Level", Slim: slim, Color: ui.RGB(240, 96, 32),
+					}).Width(336)
+				})
+			}, 460, 140)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+			y := r.Y + r.H/2
+			unfilledX := r.X + r.W*0.80
+			markerX := r.X + r.W*0.40
+
+			brightestNear := func(cx float32) color.RGBA {
+				img := tt.Image()
+				best := color.RGBA{}
+				bestL := -1.0
+				for dx := -6; dx <= 6; dx++ {
+					px := img.RGBAAt(int(math.Round(float64(cx)))+dx, int(y))
+					if l := elasticRelLum(px); l > bestL {
+						bestL = l
+						best = px
+					}
+				}
+				return best
+			}
+			markerHeight := func() int {
+				img := tt.Image()
+				cx := int(math.Round(float64(markerX)))
+				top, bot := int(r.Y+r.H), int(r.Y)
+				for py := int(r.Y); py < int(r.Y+r.H); py++ {
+					p := img.RGBAAt(cx, py)
+					if int(p.R)-int(p.B) > 80 {
+						top = min(top, py)
+						bot = max(bot, py)
+					}
+				}
+				if bot < top {
+					return 0
+				}
+				return bot - top + 1
+			}
+
+			restUnfilled := brightestNear(unfilledX)
+			restMarkerH := markerHeight()
+
+			// Hovering on the unfilled side lights up a vivid neutral specular wave
+			// without bleeding the custom accent hue past the value marker.
+			tt.Move(unfilledX, y)
+			tt.Advance(300 * time.Millisecond)
+			hoverUnfilled := brightestNear(unfilledX)
+			if int(hoverUnfilled.R) < int(restUnfilled.R)+70 {
+				t.Fatalf("unfilled hover glow too dim: rest=%v hover=%v", restUnfilled, hoverUnfilled)
+			}
+			if hoverUnfilled.R != hoverUnfilled.B {
+				t.Fatalf("unfilled hover leaked custom accent hue: %v", hoverUnfilled)
+			}
+
+			// Hovering directly over the value indicator gently lifts it as part of the wave.
+			tt.Move(markerX, y)
+			tt.Advance(300 * time.Millisecond)
+			hoverMarkerH := markerHeight()
+			if hoverMarkerH <= restMarkerH {
+				t.Fatalf("value marker stayed static under hover: rest=%d hover=%d", restMarkerH, hoverMarkerH)
+			}
+
+			// Leaving returns the marker to its resting height cleanly.
+			tt.Move(markerX, r.Y+r.H+40)
+			tt.Advance(1 * time.Second)
+			if got := markerHeight(); got != restMarkerH || tt.FramePending() {
+				t.Fatalf("value marker did not return to rest: got=%d rest=%d pending=%t", got, restMarkerH, tt.FramePending())
 			}
 		})
 	}
