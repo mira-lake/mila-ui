@@ -5819,5 +5819,7 @@
   "callQuestionStoryQueueOpt2": "Use a wide viewport",
   "callQuestionStoryProse4": "The viewer tests passed. Your viewport choice is queued for the next turn.",
   "callQuestionStoryProse4Direct": "The viewer tests passed and the viewport choice is saved.",
-  "callQuestionStoryProse5": "The next preview will use a compact viewport."
+  "callQuestionStoryProse5": "The next preview will use a compact viewport.",
+  "callQuestionStoryProse5WaitMax": "Example",
+  "callQuestionStoryProse5Custom": "I’ll check the preview using your setting: {answer}."
 }

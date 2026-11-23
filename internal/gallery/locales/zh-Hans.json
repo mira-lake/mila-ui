@@ -9494,5 +9494,7 @@
   "callQuestionStoryQueueOpt2": "使用宽窗口",
   "callQuestionStoryProse4": "查看器测试已通过。你选择的窗口宽度会在下一轮使用。",
   "callQuestionStoryProse4Direct": "查看器测试已通过，已保存窗口宽度。",
-  "callQuestionStoryProse5": "下一份预览将使用窄窗口。"
+  "callQuestionStoryProse5": "下一份预览将使用窄窗口。",
+  "callQuestionStoryProse5WaitMax": "示例",
+  "callQuestionStoryProse5Custom": "我会按你指定的设置检查预览：{answer}。"
 }

@@ -202,11 +202,154 @@ func TestToolCallQuestionStorySkipToEndAndInteractiveMode(t *testing.T) {
 		t.Fatal("interactive question gate kept FramePending spinning")
 	}
 
-	// Manually answer Scenario 1 -> timeline resumes.
-	mustClick(t, tt, text("callAskSeriesCustomers"))
+	// Manually pick the non-default audience ("Internal team") -> prose-2 must reflect it.
+	mustClick(t, tt, text("callAskSeriesTeam"))
 	mustClick(t, tt, text("callAskSend"))
 	if !d.playing || d.qBlocking.phase != questionDelivered {
 		t.Fatalf("manual blocking reply did not resume story: playing=%v phase=%v", d.playing, d.qBlocking.phase)
+	}
+
+	// Advance through Scenario 2 and verify prose-2 reflects "Internal team".
+	advanceQuestionStory(t, tt, &d, qStoryInTurnAtMs+200)
+	expectedProse2 := galleryText("zh-Hans", "callQuestionStoryProse2", map[string]any{"audience": text("callAskSeriesTeam")})
+	if !tt.HasText(expectedProse2) {
+		t.Fatalf("prose-2 did not reflect chosen audience %q: texts=%v", expectedProse2, tt.Texts())
+	}
+	mustClick(t, tt, text("callQuestionStoryInTurnOpt2"))
+	mustClick(t, tt, text("callAskSend"))
+
+	// Advance through Scenario 3 and skip it manually.
+	advanceQuestionStory(t, tt, &d, qStorySkipAtMs+200)
+	mustClick(t, tt, text("callAskSkip"))
+
+	advanceQuestionStory(t, tt, &d, qStoryQueueAtMs+200)
+	mustClick(t, tt, text("callQuestionStoryQueueOpt2"))
+	mustClick(t, tt, text("callAskQueue"))
+	if d.qQueued.phase != questionQueued || !d.playing {
+		t.Fatalf("scenario 4 manual queue did not enter queued state: phase=%v playing=%v", d.qQueued.phase, d.playing)
+	}
+
+	advanceQuestionStory(t, tt, &d, qStoryEndMs+50)
+	tt.Advance(900 * time.Millisecond)
+	if d.playing || !d.receiptDispatched {
+		t.Fatalf("Turn 2 did not finish cleanly: playing=%v dispatched=%v", d.playing, d.receiptDispatched)
+	}
+	if !tt.HasText(text("callQuestionStoryProse5Wide")) {
+		t.Fatalf("Turn 2 prose-5 did not adapt to wide viewport choice: texts=%v", tt.Texts())
+	}
+	if tt.HasText(text("callQuestionStoryProse5")) {
+		t.Fatal("Turn 2 rendered compact-view continuation after selecting a wide viewport")
+	}
+	if tt.FramePending() {
+		t.Fatal("completed wide viewport flow left FramePending active")
+	}
+}
+
+func TestToolCallQuestionStoryDirectReplyEndsWithoutIdleTail(t *testing.T) {
+	var d toolCallQuestionStoryDemo
+	var prefs toolCallIconSettings
+	tt := newQuestionStoryTester(t, &d, &prefs, "en", 780, 3200, false, false)
+	text := func(k string) string { return galleryText("en", k) }
+
+	mustClick(t, tt, text("callQuestionStoryInteractive"))
+	advanceQuestionStory(t, tt, &d, qStoryBlockingAtMs+100)
+	mustClick(t, tt, text("callAskSeriesCustomers"))
+	mustClick(t, tt, text("callAskSend"))
+
+	advanceQuestionStory(t, tt, &d, qStoryInTurnAtMs+100)
+	mustClick(t, tt, text("callQuestionStoryInTurnOpt1"))
+	mustClick(t, tt, text("callAskSend"))
+
+	advanceQuestionStory(t, tt, &d, qStorySkipAtMs+100)
+	mustClick(t, tt, text("callAskSkip"))
+
+	// Scenario 4: choose direct in-turn "Reply" instead of "Send next turn".
+	advanceQuestionStory(t, tt, &d, qStoryQueueAtMs+100)
+	mustClick(t, tt, text("callQuestionStoryQueueOpt1"))
+	mustClick(t, tt, text("callAskSend"))
+	if d.qQueued.phase != questionDelivered || d.receiptDispatched || d.hasTurn2() {
+		t.Fatalf("direct reply should settle in Turn 1 without Turn 2: phase=%v dispatched=%v hasTurn2=%v", d.qQueued.phase, d.receiptDispatched, d.hasTurn2())
+	}
+
+	// Playback must finish right at qStoryTurn1EndMs (never idling through unused Turn 2 milestones).
+	advanceQuestionStory(t, tt, &d, qStoryEndMs)
+	tt.Advance(900 * time.Millisecond)
+	if d.playing {
+		t.Fatal("direct reply story did not stop after Turn 1 closing prose")
+	}
+	if d.elapsed >= qStoryTurn2DispatchMs {
+		t.Fatalf("direct reply idled into Turn 2 window: elapsed=%d turn1End=%d turn2Dispatch=%d", d.elapsed, qStoryTurn1EndMs, qStoryTurn2DispatchMs)
+	}
+	if !tt.HasText(text("callQuestionStoryProse4Direct")) {
+		t.Fatal("direct reply did not render Turn 1 direct closing prose")
+	}
+	if tt.HasText(text("callAskReceiptName")) {
+		t.Fatal("direct reply must not drop a Turn 2 answer receipt card")
+	}
+	if !tt.HasText(text("callStoryReplayLive")) {
+		t.Fatal("completed direct reply flow should show Replay live button, not awaiting input")
+	}
+	if tt.FramePending() {
+		t.Fatal("completed direct reply flow kept FramePending active")
+	}
+}
+
+func TestToolCallQuestionStoryPlaybackControlsAndLocaleSwitch(t *testing.T) {
+	var d toolCallQuestionStoryDemo
+	var prefs toolCallIconSettings
+	tt := newQuestionStoryTester(t, &d, &prefs, "zh-Hans", 780, 3200, true, false)
+	text := func(k string) string { return galleryText("zh-Hans", k) }
+
+	// Advance briefly, then pause -> elapsed must freeze and resume must continue.
+	advanceQuestionStory(t, tt, &d, 900)
+	mustClick(t, tt, text("callStoryPause"))
+	if !d.paused {
+		t.Fatal("Pause button did not pause playback")
+	}
+	frozenAt := d.elapsed
+	tt.Advance(500 * time.Millisecond)
+	if d.elapsed != frozenAt {
+		t.Fatalf("paused timeline still advanced: before=%d after=%d", frozenAt, d.elapsed)
+	}
+
+	// Switch speed to 4x and resume -> 200ms wall clock advances ~800ms story time.
+	mustClick(t, tt, "4×")
+	if d.speed != qStorySpeed4x {
+		t.Fatalf("speed did not switch to 4x: %q", d.speed)
+	}
+	mustClick(t, tt, text("callStoryResume"))
+	if d.paused {
+		t.Fatal("Resume button did not unpause playback")
+	}
+	tt.Advance(200 * time.Millisecond)
+	if d.elapsed-frozenAt < 700 {
+		t.Fatalf("4x speed did not accelerate timeline: delta=%dms", d.elapsed-frozenAt)
+	}
+
+	// Mid-playback locale switch zh-Hans -> en preserves progress and updates rendered copy + name width.
+	zhNameWidth := d.nameWidth.width
+	elapsedBeforeLocale := d.elapsed
+	tt.SetLocale("en")
+	tt.Frame()
+	if d.elapsed < elapsedBeforeLocale {
+		t.Fatalf("locale switch reset elapsed time: before=%d after=%d", elapsedBeforeLocale, d.elapsed)
+	}
+	if d.nameWidth.locale != "en" || d.nameWidth.width == 0 || d.nameWidth.width == zhNameWidth {
+		t.Fatalf("locale switch did not recalculate name width: locale=%q zh=%.1f en=%.1f", d.nameWidth.locale, zhNameWidth, d.nameWidth.width)
+	}
+	if !tt.HasText(galleryText("en", "callQuestionStoryUserTurn1")) {
+		t.Fatal("locale switch to en did not update Turn 1 user bubble")
+	}
+
+	// Finish playback and replay from start via Replay live button.
+	mustClick(t, tt, galleryText("en", "callStorySkipToEnd"))
+	if d.playing || !tt.HasText(galleryText("en", "callStoryReplayLive")) {
+		t.Fatal("skip to end did not reveal Replay live button")
+	}
+	mustClick(t, tt, galleryText("en", "callStoryReplayLive"))
+	if !d.playing || d.elapsed != 0 || d.receiptDispatched || d.speed != qStorySpeed4x {
+		t.Fatalf("Replay live did not cleanly restart while preserving speed: playing=%v elapsed=%d dispatched=%v speed=%q",
+			d.playing, d.elapsed, d.receiptDispatched, d.speed)
 	}
 }
 

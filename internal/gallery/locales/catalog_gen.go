@@ -47089,11 +47089,13 @@ func (msgs Messages) CallQuestionStoryBlockingTopic() string {
 }
 
 // CallQuestionStoryProse2 returns a localized message.
-func CallQuestionStoryProse2() string { return In(i18n.Locale()).CallQuestionStoryProse2() }
+func CallQuestionStoryProse2(audience string) string {
+	return In(i18n.Locale()).CallQuestionStoryProse2(audience)
+}
 
 // CallQuestionStoryProse2 returns a localized message.
-func (msgs Messages) CallQuestionStoryProse2() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryProse2", nil)
+func (msgs Messages) CallQuestionStoryProse2(audience string) string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse2", map[string]any{"audience": audience})
 }
 
 // CallQuestionStoryInTurnTopic returns a localized message.
@@ -47254,4 +47256,24 @@ func CallQuestionStoryProse5() string { return In(i18n.Locale()).CallQuestionSto
 // CallQuestionStoryProse5 returns a localized message.
 func (msgs Messages) CallQuestionStoryProse5() string {
 	return Catalog.Format(msgs.locale, "callQuestionStoryProse5", nil)
+}
+
+// CallQuestionStoryProse5WaitMax returns a localized message.
+func CallQuestionStoryProse5WaitMax() string {
+	return In(i18n.Locale()).CallQuestionStoryProse5WaitMax()
+}
+
+// CallQuestionStoryProse5WaitMax returns a localized message.
+func (msgs Messages) CallQuestionStoryProse5WaitMax() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse5WaitMax", nil)
+}
+
+// CallQuestionStoryProse5Custom returns a localized message.
+func CallQuestionStoryProse5Custom(answer string) string {
+	return In(i18n.Locale()).CallQuestionStoryProse5Custom(answer)
+}
+
+// CallQuestionStoryProse5Custom returns a localized message.
+func (msgs Messages) CallQuestionStoryProse5Custom(answer string) string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse5Custom", map[string]any{"answer": answer})
 }

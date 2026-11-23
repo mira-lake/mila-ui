@@ -904,7 +904,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 				}
 				story.renderSolo(c, script, node.event, nameWidth, prefs, &nextWakeup, frame)
 			case narrativeNodeGroup:
-				story.renderGroup(c, script, node.group, nameWidth, groupStyle, prefs, &nextWakeup, frame)
+				story.renderGroup(c, script, node.group, nameWidth, groupStyle, prefs, &nextWakeup)
 			}
 		}
 		story.fileDrawer.render(c)
@@ -949,7 +949,7 @@ func (d *toolCallStoryDemo) renderSolo(c *ui.Context, script *narrativeScript, i
 	}
 }
 
-func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, g *narrativeGroup, nameWidth float32, groupStyle card.ToolGroupStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
+func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, g *narrativeGroup, nameWidth float32, groupStyle card.ToolGroupStyle, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
 	visible := make([]int, 0, len(g.events))
 	for _, i := range g.events {
 		if d.arrived(script, i) {
@@ -978,25 +978,16 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 			*nextWakeup = storyScheduleMin(*nextWakeup, tick)
 		}
 		counts[e.category()]++
-		switch e.Kind {
-		case "question", "approval":
+		if e.Kind == "approval" {
 			requests++
-		default:
-			if e.countsTowardInvocations() {
-				invocations++
-			}
+		} else if e.countsTowardInvocations() {
+			invocations++
 		}
 		reading = reading || d.row(narrativeRowID(script, i)).open
 		if e.Item != nil && (e.Item.Status == "failed" || e.Item.Exit != nil && *e.Item.Exit != 0) {
 			failed++
 		}
-		switch e.Kind {
-		case "question":
-			if !d.answered {
-				revealIDs = append(revealIDs, "narrative-question")
-			}
-			reading = reading || d.question.open
-		case "approval":
+		if e.Kind == "approval" {
 			if d.decision == "" {
 				revealIDs = append(revealIDs, "command-approval")
 			}
@@ -1056,7 +1047,7 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 				if !state.Includes(narrativeRowID(script, i), e.category()) {
 					continue
 				}
-				d.renderGroupRow(c, script, i, busy[j], nameWidth, prefs, nextWakeup, frame)
+				d.renderGroupRow(c, script, i, busy[j], nameWidth, prefs, nextWakeup)
 			}
 		},
 	})
@@ -1072,7 +1063,7 @@ func narrativeFilters(locale string, counts map[string]int) []card.ToolGroupFilt
 	return filters
 }
 
-func (d *toolCallStoryDemo) renderGroupRow(c *ui.Context, script *narrativeScript, idx int, busy bool, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration, frame toolReplayFrame) {
+func (d *toolCallStoryDemo) renderGroupRow(c *ui.Context, script *narrativeScript, idx int, busy bool, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
 	e := &script.events[idx]
 	fresh := d.elapsed-e.At < 180
 	switch {
@@ -1080,9 +1071,6 @@ func (d *toolCallStoryDemo) renderGroupRow(c *ui.Context, script *narrativeScrip
 		d.renderWebRow(c, script, idx, busy, nameWidth, prefs, nextWakeup)
 	case e.Kind == "plan":
 		d.renderPlanRow(c, script, idx, busy, nameWidth, prefs, nextWakeup)
-	case e.Kind == "question":
-		material := script.questionMaterial(c.Locale())
-		d.question.render(c, nameWidth, &material, prefs, frame)
 	case e.Kind == "approval":
 		m := inventoryMaterials["callHeadPermission"]
 		d.approval.renderRequest(c, nameWidth, m, &d.approval.request, false, prefs)
