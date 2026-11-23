@@ -21,6 +21,11 @@ def main():
     if not active_job():
         return run_owned([sys.executable, str(Path(__file__).resolve()), sdk])
 
+    go_version_match = re.search(r"^go\s+(\S+)$", (ROOT / "go.mod").read_text(), re.M)
+    if not go_version_match:
+        raise SystemExit("go.mod must declare a Go version")
+    go_version = go_version_match.group(1)
+
     complete = []
     fragments = 0
     for path in [ROOT / "README.md", *sorted((ROOT / "docs/components").glob("*.md"))]:
@@ -38,7 +43,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mila-doc-examples-", dir=os.environ["TMPDIR"]) as temporary:
         work = Path(temporary)
         (work / "go.mod").write_text(
-            "module example.test/mila-ui-docs\n\ngo 1.27.3\n\n"
+            f"module example.test/mila-ui-docs\n\ngo {go_version}\n\n"
             "require (\n github.com/mira-lake/mila-ui v0.0.0\n github.com/egoist/mygo v0.8.3\n)\n\n"
             f'replace github.com/mira-lake/mila-ui => "{ROOT}"\n'
         )
