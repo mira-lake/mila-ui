@@ -469,6 +469,7 @@ func (s *State) RemovePastedSnippet(id string) bool {
 			if s.expandedSnippetID == id {
 				s.expandedSnippetID = ""
 			}
+			removeAttachmentAnchorsForID(s, id)
 			return true
 		}
 	}
@@ -553,10 +554,12 @@ func (s *State) setPendingSelection(start, end int) {
 	s.hasPendingSel = true
 }
 
-// ClearAttachments removes all collapsed pasted snippets, clears transient drop
-// errors, and clears files (or internal attachment state when owned).
+// ClearAttachments removes all collapsed pasted snippets, strips inline
+// attachment anchors from Text while preserving user prose, clears transient
+// drop errors, and clears files (or internal attachment state when owned).
 func (s *State) ClearAttachments(files *dropzone.State) {
 	if s != nil {
+		removeAllAttachmentAnchors(s)
 		s.pastedSnippets = nil
 		s.expandedSnippetID = ""
 		s.attachmentAnchors = nil

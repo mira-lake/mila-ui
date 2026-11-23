@@ -111,7 +111,7 @@ func (d *composerWorkingReadingList) render(c *ui.Context, label string, metrics
 	}
 	reorderlist.List(c, &d.order, items, reorderlist.Options{
 		Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
-		Label: label, HideNumbers: true, Compact: true, MaxHeight: 420, ReduceMotion: reduceMotion,
+		Label: label, HideNumbers: true, Compact: true, ReduceMotion: reduceMotion,
 		OnReorder: func(m reorderlist.Move) {
 			d.rows = reorderlist.MoveSlice(d.rows, m.From, m.To)
 		},

@@ -268,6 +268,75 @@ func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T
 	s.Close()
 }
 
+func TestComposerAttachmentsInlineAnchorsAndResetSync(t *testing.T) {
+	s := New()
+	s.ComponentsOnly = true
+	t.Cleanup(func() { s.Close() })
+
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt.SetLocale("en")
+	s.RestoreBrowserLocation("#components/Composer-03")
+	tt.Frame()
+
+	d := &s.Composers.AttachmentsForm
+	// Insert a screenshot via the demo control -> [Image 1] appears in draft.
+	if err := tt.Click("Insert screenshot"); err != nil {
+		t.Fatalf("click Insert screenshot: %v", err)
+	}
+	tt.Frame()
+	if d.Files.Len() != 3 || !strings.Contains(d.Composer.Text, "[Image 1]") {
+		t.Fatalf("expected 3 files and [Image 1] after Insert screenshot, got files=%d text=%q", d.Files.Len(), d.Composer.Text)
+	}
+
+	// Removing that screenshot chip from the Dock removes [Image 1] from the draft too.
+	if err := tt.Click("Remove capture-01.png"); err != nil {
+		t.Fatalf("click Remove capture-01.png: %v", err)
+	}
+	tt.Frame()
+	if d.Files.Len() != 2 || strings.Contains(d.Composer.Text, "[Image 1]") {
+		t.Fatalf("removing screenshot chip must also remove [Image 1]; files=%d text=%q", d.Files.Len(), d.Composer.Text)
+	}
+
+	// Insert screenshot + long log, then click Reset attachments -> both anchors cleared cleanly.
+	if err := tt.Click("Insert screenshot"); err != nil {
+		t.Fatalf("click Insert screenshot #2: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Insert long log"); err != nil {
+		t.Fatalf("click Insert long log: %v", err)
+	}
+	tt.Frame()
+	if !strings.Contains(d.Composer.Text, "[Image 2]") || !strings.Contains(d.Composer.Text, "[Paste 1]") {
+		t.Fatalf("expected [Image 2] and [Paste 1], got %q", d.Composer.Text)
+	}
+	if err := tt.Click("Reset attachments"); err != nil {
+		t.Fatalf("click Reset attachments: %v", err)
+	}
+	tt.Frame()
+	if d.Composer.Text != "" {
+		t.Fatalf("Reset attachments left orphan anchors in draft text: %q", d.Composer.Text)
+	}
+	if d.Files.Len() != 2 || len(d.Composer.PastedSnippets()) != 1 {
+		t.Fatalf("Reset attachments expected 2 files & 1 snippet, got files=%d snippets=%d", d.Files.Len(), len(d.Composer.PastedSnippets()))
+	}
+
+	// Insert screenshot again -> cleanly starts from [Image 1], then Clear attachments empties both.
+	if err := tt.Click("Insert screenshot"); err != nil {
+		t.Fatalf("click Insert screenshot after reset: %v", err)
+	}
+	tt.Frame()
+	if !strings.Contains(d.Composer.Text, "[Image 1]") {
+		t.Fatalf("expected fresh [Image 1] after reset, got %q", d.Composer.Text)
+	}
+	if err := tt.Click("Clear attachments"); err != nil {
+		t.Fatalf("click Clear attachments: %v", err)
+	}
+	tt.Frame()
+	if d.Composer.Text != "" || d.Files.Len() != 0 || len(d.Composer.PastedSnippets()) != 0 {
+		t.Fatalf("Clear attachments left state behind: text=%q files=%d snippets=%d", d.Composer.Text, d.Files.Len(), len(d.Composer.PastedSnippets()))
+	}
+}
+
 func TestComposerAttachmentsCatalogCardKeepsSendVisible(t *testing.T) {
 	entry, ok := LookupCatalogCode("Composer-03")
 	if !ok {

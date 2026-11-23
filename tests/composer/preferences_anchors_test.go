@@ -359,3 +359,97 @@ func TestComposerEscapeStopDoubleProtection(t *testing.T) {
 		t.Fatalf("Esc with non-empty draft should not stop generation, stops=%d", stops)
 	}
 }
+
+func TestComposerClearAttachmentsAndDirectRemovalStripInlineAnchors(t *testing.T) {
+	st := composer.NewState()
+	files := dropzone.NewState()
+	t.Cleanup(func() {
+		st.Close()
+		files.Close()
+	})
+	st.Text = "请看 "
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		composer.Composer(c, st, composer.Options{
+			Attachments: composer.AttachmentOptions{
+				Enabled:       true,
+				Files:         files,
+				InlineAnchors: true,
+			},
+		})
+	}, 760, 340)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	png1 := makeTestPNG(t, 16, 16, color.RGBA{R: 220, G: 60, B: 60, A: 255})
+	item1, ok := files.AddPNGBytes("capture-01.png", png1)
+	if !ok {
+		t.Fatal("AddPNGBytes capture-01.png failed")
+	}
+	st.QueueAttachmentAnchor(item1.ID, "image", item1.Name)
+	tt.Frame()
+	if !strings.Contains(st.Text, "[截图1]") {
+		t.Fatalf("expected [截图1] after QueueAttachmentAnchor, got %q", st.Text)
+	}
+
+	// Dock × removal removes both file and [截图1] while keeping prose.
+	if err := tt.Click("移除 capture-01.png"); err != nil {
+		t.Fatalf("click dock remove capture-01.png: %v", err)
+	}
+	tt.Frame()
+	if files.Len() != 0 || strings.Contains(st.Text, "[截图1]") {
+		t.Fatalf("expected file and [截图1] removed together; files=%d text=%q", files.Len(), st.Text)
+	}
+	if !strings.Contains(st.Text, "请看") {
+		t.Fatalf("expected user prose preserved, got %q", st.Text)
+	}
+
+	// Direct RemovePastedSnippet removes both snippet and [粘贴1].
+	sn1 := st.AddPastedSnippet("line1\nline2\nline3")
+	st.QueueAttachmentAnchor(sn1.ID, "paste", sn1.Preview)
+	tt.Frame()
+	if !strings.Contains(st.Text, "[粘贴1]") {
+		t.Fatalf("expected [粘贴1], got %q", st.Text)
+	}
+	if !st.RemovePastedSnippet(sn1.ID) {
+		t.Fatal("RemovePastedSnippet returned false")
+	}
+	tt.Frame()
+	if strings.Contains(st.Text, "[粘贴1]") || len(st.PastedSnippets()) != 0 {
+		t.Fatalf("expected [粘贴1] and snippet removed; text=%q snippets=%d", st.Text, len(st.PastedSnippets()))
+	}
+
+	// ClearAttachments strips all inline anchors while preserving prose.
+	item2, _ := files.AddPNGBytes("capture-02.png", png1)
+	st.QueueAttachmentAnchor(item2.ID, "image", item2.Name)
+	sn2 := st.AddPastedSnippet("err1\nerr2\nerr3")
+	st.QueueAttachmentAnchor(sn2.ID, "paste", sn2.Preview)
+	tt.Frame()
+	if !strings.Contains(st.Text, "[截图2]") || !strings.Contains(st.Text, "[粘贴2]") {
+		t.Fatalf("expected [截图2] and [粘贴2], got %q", st.Text)
+	}
+	st.ClearAttachments(files)
+	tt.Frame()
+	if files.Len() != 0 || len(st.PastedSnippets()) != 0 {
+		t.Fatalf("expected attachments cleared; files=%d snippets=%d", files.Len(), len(st.PastedSnippets()))
+	}
+	if strings.Contains(st.Text, "[截图2]") || strings.Contains(st.Text, "[粘贴2]") {
+		t.Fatalf("ClearAttachments left orphan inline anchors in Text: %q", st.Text)
+	}
+	if !strings.Contains(st.Text, "请看") {
+		t.Fatalf("ClearAttachments should preserve non-anchor prose, got %q", st.Text)
+	}
+
+	// Direct host files.Clear() without ClearAttachments also prunes orphan anchor on next build.
+	item3, _ := files.AddPNGBytes("capture-03.png", png1)
+	st.QueueAttachmentAnchor(item3.ID, "image", item3.Name)
+	tt.Frame()
+	if !strings.Contains(st.Text, "[截图1]") {
+		t.Fatalf("expected reset sequence [截图1], got %q", st.Text)
+	}
+	files.Clear()
+	tt.Frame()
+	if strings.Contains(st.Text, "[截图1]") {
+		t.Fatalf("direct files.Clear() left orphan [截图1] in Text: %q", st.Text)
+	}
+}

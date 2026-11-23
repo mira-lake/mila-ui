@@ -190,6 +190,7 @@ func (d *composerAttachmentsDemo) resetAttachments() {
 		d.Files = dropzone.NewState()
 	}
 	d.Composer.ClearAttachments(d.Files)
+	d.CaptureCount = 0
 	d.Files.AddPNGBytes("latency-overview.png", composerAttachmentsChartPNG())
 	d.Files.AddCandidates([]dropzone.Candidate{{
 		Name:     "router_retry.go",
@@ -385,6 +386,7 @@ func (s *State) composerAttachmentsSections() []documentSection {
 								Style: button.Style{Size: button.Small},
 							}).OnClick(func() {
 								d.Composer.ClearAttachments(d.Files)
+								d.CaptureCount = 0
 							})
 						})
 					})

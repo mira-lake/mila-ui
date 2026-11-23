@@ -249,6 +249,13 @@ func syncInlineAttachmentAnchors(
 			added = append(added, item)
 		}
 	}
+	for prevID := range state.knownFileIDs {
+		if _, stillPresent := current[prevID]; !stillPresent {
+			if anchor, ok := state.attachmentAnchors[prevID]; ok && anchor.Category != "paste" {
+				removeAttachmentAnchorsForID(state, prevID)
+			}
+		}
+	}
 	state.knownFileIDs = current
 
 	if len(added) > 0 && o.Attachments.InlineAnchors && len(state.pendingFileAnchors) > 0 {
@@ -273,6 +280,20 @@ func syncInlineAttachmentAnchors(
 		// Drop stale pending paste anchors if preparation produced no new items
 		// (for example rejected MIME/size or canceled paste).
 		state.pendingFileAnchors = nil
+	}
+}
+
+func removeAllAttachmentAnchors(state *State) {
+	if state == nil || len(state.refs) == 0 {
+		return
+	}
+	if state.Text != state.lastText {
+		state.reconcileRefsWithCaret(-1)
+	}
+	for i := len(state.refs) - 1; i >= 0; i-- {
+		if state.refs[i].Trigger == composercore.TriggerAttachment {
+			removeTrackedReferenceAt(state, i)
+		}
 	}
 }
 
