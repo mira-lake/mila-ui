@@ -3,6 +3,7 @@ package composer
 import (
 	"math"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -209,6 +210,12 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			DraftAttachments: state.IncludedDraftAttachments(),
 			attachmentData:   readData,
 		})
+		if o.CollapseOnSubmit && state.Expanded && !o.DisableExpand {
+			state.Expanded = false
+			if o.OnExpandedChange != nil {
+				o.OnExpandedChange(false)
+			}
+		}
 		return true
 	}
 
@@ -317,6 +324,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						editorWrap.AlignSelf(ui.Stretch)
 					}
 					editorWrap.Children(func() {
+						syncInlineAttachmentAnchors(c, state, files, o, state.lastSelStart, state.lastSelEnd)
 						c.Key("editor")
 						editor := textarea.TextArea(c, &state.Text, textarea.Options{
 							Label:       label,
@@ -343,7 +351,11 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							if selStart == selEnd {
 								caret = selEnd
 							}
+							beforeRefs := composercore.CloneTrackedRefs(state.refs)
 							state.reconcileRefsWithCaret(caret)
+							if dropped := collectDroppedAttachmentRefs(beforeRefs, state.refs); len(dropped) > 0 {
+								removeBackingAttachmentsForDroppedAnchors(state, files, viewer, o, dropped)
+							}
 							if state.historyActive && state.Text != state.historyRecalled {
 								state.ResetHistoryNavigation()
 							}
@@ -360,6 +372,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							// Preserve the selection direction as well as its endpoints.
 							editor.SetTextSelection(editor.TextAnchorCaret())
 						}
+						state.lastSelStart, state.lastSelEnd = selStart, selEnd
 
 						if ranges := buildHighlightRanges(state.Text, state.refs, o.Completion.Items, state.selectedCommand, palette); len(ranges) > 0 {
 							editor.TextRanges(ranges...)
@@ -375,7 +388,11 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						session = resolveCompletionSession(state, o, selStart, selEnd, composing, editorFocused || chooserFocused)
 
 						editor.OnChange(func() {
+							beforeRefs := composercore.CloneTrackedRefs(state.refs)
 							state.reconcileRefsWithCaret(-1)
+							if dropped := collectDroppedAttachmentRefs(beforeRefs, state.refs); len(dropped) > 0 {
+								removeBackingAttachmentsForDroppedAnchors(state, files, viewer, o, dropped)
+							}
 							if state.historyActive && state.Text != state.historyRecalled {
 								state.ResetHistoryNavigation()
 							}
@@ -387,20 +404,20 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 								}
 								return false
 							}
-							if handleAttachmentPasteKey(k, svc, files, o) {
+							if handleAttachmentPasteKey(k, svc, state, files, o, selStart, selEnd) {
 								return true
 							}
 							if handleCompletionKey(k, state, o, session) {
 								return true
 							}
-							if handleAtomicRefDeleteKey(k, state, o, selStart, selEnd) {
+							if handleAtomicRefDeleteKey(k, state, files, viewer, o, selStart, selEnd) {
 								return true
 							}
 							return handleTextKey(k, state, o, status, buildText, selStart, selEnd, submitText)
 						})
 						if o.Attachments.Enabled {
 							editor.OnPaste(func(pasted string) bool {
-								return handleEditorPaste(pasted, svc, state, files, o)
+								return handleEditorPaste(pasted, svc, state, files, o, selStart, selEnd)
 							})
 						}
 						if o.OnEditor != nil {
@@ -598,16 +615,33 @@ func handleTextKey(
 			}
 			return true
 		}
+		if status == StatusStreaming && !o.Disabled && o.OnStop != nil &&
+			o.EscapeStop != EscapeStopOff && strings.TrimSpace(k.Text()) == "" {
+			switch o.EscapeStop {
+			case EscapeStopSingle:
+				state.lastEscapeStopAt = time.Time{}
+				o.OnStop()
+				return true
+			case EscapeStopDouble:
+				now := time.Now()
+				if state.EscapeStopArmed(now) {
+					state.lastEscapeStopAt = time.Time{}
+					o.OnStop()
+				} else {
+					state.lastEscapeStopAt = now
+				}
+				return true
+			}
+		}
 		return false
 	}
 
-	if isSteerShortcutKey(k, o) && !state.HasActiveCheckout() {
+	if overrideMode, ok := oppositeSendModeShortcut(k, state, o); ok && !state.HasActiveCheckout() {
 		current := k.Text()
 		if state.historyActive && current != state.historyRecalled {
 			state.ResetHistoryNavigation()
 		}
-		steer := SendModeSteer
-		if submitText(current, &steer) && state.Text != current {
+		if submitText(current, &overrideMode) && state.Text != current {
 			k.SetText(state.Text)
 		}
 		return true

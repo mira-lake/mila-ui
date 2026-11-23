@@ -450,6 +450,9 @@ func findValidTokenOccurrences(text, token string, kind TriggerKind) []byteRange
 }
 
 func validRefBoundaries(text string, start, end int, kind TriggerKind) bool {
+	if kind == TriggerAttachment {
+		return true
+	}
 	if kind == TriggerCommand {
 		if !isStartOfDraft(text[:start]) {
 			return false

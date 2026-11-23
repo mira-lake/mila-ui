@@ -1919,14 +1919,3 @@ func turnNumberAt(blocks []composercore.TurnBlock, targetIdx int) int {
 
 // isSteerShortcutKey reports Ctrl+Enter or Cmd+Enter when orchestration is
 // enabled alongside SubmitEnter (plain Enter enqueues, Ctrl+Enter steers).
-func isSteerShortcutKey(k ui.TextKey, o Options) bool {
-	if !o.Orchestration.Enabled || o.SubmitShortcut != SubmitEnter {
-		return false
-	}
-	if k.Key != ui.KeyEnter {
-		return false
-	}
-	hasMod := k.Mods&(ui.Ctrl|ui.Super) != 0
-	noOther := k.Mods&(ui.Shift|ui.Alt) == 0
-	return hasMod && noOther
-}

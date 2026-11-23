@@ -175,6 +175,8 @@ type State struct {
 	hasPendingSel      bool
 	pendingSelStart    int
 	pendingSelEnd      int
+	lastSelStart       int
+	lastSelEnd         int
 
 	lastText            string
 	chooserKind         TriggerKind
@@ -211,6 +213,14 @@ type State struct {
 	viewerImage         ui.ImageSource
 	viewerFiles         *dropzone.State
 	viewerEpoch         uint64
+	attachmentAnchors   map[string]attachmentAnchor
+	knownFileIDs        map[string]struct{}
+	pendingFileAnchors  []pendingFileAnchor
+	pendingTextAnchors  []pendingTextAnchor
+	nextImageAnchorSeq  int
+	nextFileAnchorSeq   int
+	nextPasteAnchorSeq  int
+	lastEscapeStopAt    time.Time
 
 	orchestration      composercore.OrchestrationQueue
 	orchestrationFiles *dropzone.State
@@ -488,8 +498,24 @@ func (s *State) RestorePastedSnippet(id string) bool {
 		s.expandedSnippetID = ""
 	}
 	oldText := s.Text
-	if s.Text == "" {
+	delete(s.attachmentAnchors, id)
+	anchorIdx := -1
+	for i, ref := range s.refs {
+		if ref.Trigger == composercore.TriggerAttachment && ref.ID == id &&
+			ref.ByteStart >= 0 && ref.ByteEnd <= len(oldText) &&
+			oldText[ref.ByteStart:ref.ByteEnd] == ref.Token {
+			anchorIdx = i
+			break
+		}
+	}
+	caretPos := 0
+	if anchorIdx >= 0 {
+		ref := s.refs[anchorIdx]
+		s.Text = oldText[:ref.ByteStart] + snip.Text + oldText[ref.ByteEnd:]
+		caretPos = ref.RuneStart + utf8.RuneCountInString(snip.Text)
+	} else if s.Text == "" {
 		s.Text = snip.Text
+		caretPos = utf8.RuneCountInString(s.Text)
 	} else {
 		sep := ""
 		if !strings.HasSuffix(s.Text, "\n") && !strings.HasSuffix(s.Text, " ") && !strings.HasSuffix(s.Text, "\t") {
@@ -500,11 +526,12 @@ func (s *State) RestorePastedSnippet(id string) bool {
 			}
 		}
 		s.Text = s.Text + sep + snip.Text
+		caretPos = utf8.RuneCountInString(s.Text)
 	}
-	s.refs = composercore.ReconcileRefsAfterEdit(oldText, s.Text, -1, s.refs)
+	s.refs = composercore.ReconcileRefsAfterEdit(oldText, s.Text, caretPos, s.refs)
 	s.lastText = s.Text
 	s.ResetHistoryNavigation()
-	s.setPendingCaret(utf8.RuneCountInString(s.Text))
+	s.setPendingCaret(caretPos)
 	return true
 }
 
@@ -532,6 +559,13 @@ func (s *State) ClearAttachments(files *dropzone.State) {
 	if s != nil {
 		s.pastedSnippets = nil
 		s.expandedSnippetID = ""
+		s.attachmentAnchors = nil
+		s.knownFileIDs = nil
+		s.pendingFileAnchors = nil
+		s.pendingTextAnchors = nil
+		s.nextImageAnchorSeq = 0
+		s.nextFileAnchorSeq = 0
+		s.nextPasteAnchorSeq = 0
 		if s.internalFiles != nil && s.internalFiles != files {
 			s.internalFiles.Clear()
 		}
@@ -633,6 +667,14 @@ func (s *State) ClearDraft() {
 	s.selectedCommand = nil
 	s.pastedSnippets = nil
 	s.expandedSnippetID = ""
+	s.attachmentAnchors = nil
+	s.knownFileIDs = nil
+	s.pendingFileAnchors = nil
+	s.pendingTextAnchors = nil
+	s.nextImageAnchorSeq = 0
+	s.nextFileAnchorSeq = 0
+	s.nextPasteAnchorSeq = 0
+	s.lastEscapeStopAt = time.Time{}
 	s.ConsumeIncludedDraftAttachments()
 	s.dockScopeOpen = false
 	if s.internalFiles != nil {
@@ -699,6 +741,21 @@ func (s *State) resetCompletionPopup() {
 	s.scrollToActive = false
 }
 
+const escapeStopDoubleWindow = 700 * time.Millisecond
+
+// EscapeStopArmed reports whether a first Escape press has armed double-Escape
+// streaming cancellation within the active 700 ms confirmation window.
+func (s *State) EscapeStopArmed(now time.Time) bool {
+	if s == nil || s.lastEscapeStopAt.IsZero() {
+		return false
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	delta := now.Sub(s.lastEscapeStopAt)
+	return delta >= 0 && delta <= escapeStopDoubleWindow
+}
+
 // Options configures one Composer build. All labels have localized defaults.
 // MinLines and MaxLines default to 2 and 8 in compact mode; ExpandedHeight
 // defaults to 280 DIP when State.Expanded is true. A positive MaxHeight
@@ -715,6 +772,8 @@ type Options struct {
 	MinLines, MaxLines int
 	ExpandedHeight     float32
 	DisableExpand      bool
+	CollapseOnSubmit   bool
+	EscapeStop         EscapeStopMode
 	Voice              VoiceOptions
 	Completion         CompletionOptions
 	Attachments        AttachmentOptions

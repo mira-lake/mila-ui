@@ -21,6 +21,9 @@ const (
 	TriggerSkill TriggerKind = "skill"
 	// TriggerCommand ('/') targets leading slash commands at the start of a draft.
 	TriggerCommand TriggerKind = "command"
+	// TriggerAttachment marks an inline attachment or pasted-snippet anchor
+	// (such as "[截图1]" or "[Image 1]") placed directly in the draft.
+	TriggerAttachment TriggerKind = "attachment"
 )
 
 // TriggerSpec configures recognition rules for one trigger symbol.
