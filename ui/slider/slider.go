@@ -99,7 +99,7 @@ type sliderControlState[T comparable] struct {
 
 type sliderControlKey struct{ _ byte }
 
-func keySliderControl[T comparable](c *ui.Context, scope ui.Element, source T, disabled bool) {
+func keySliderControl[T comparable](c *ui.Context, scope ui.Element, source T, disabled bool) bool {
 	s := ui.Local(scope, "slider-control", func() sliderControlState[T] {
 		return sliderControlState[T]{source: source, key: new(sliderControlKey)}
 	})
@@ -113,6 +113,7 @@ func keySliderControl[T comparable](c *ui.Context, scope ui.Element, source T, d
 	}
 	s.source, s.cut = source, cut
 	c.Key(s.key)
+	return cut
 }
 
 func sliderMarks(c *ui.Context, min, max float64, marks []SliderMark) {

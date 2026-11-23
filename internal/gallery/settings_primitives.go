@@ -27,6 +27,7 @@ type settingsPrimitivesDemo struct {
 	autoSave          bool
 	notifyMode        string // "balanced" | "quiet" | "all"
 	contextBudget     float64
+	contextBudgetEdit settings.SliderEdit
 	disclosureOpen    bool
 	overrideTelemetry bool
 	overrideFormat    bool
@@ -39,13 +40,16 @@ type settingsPrimitivesDemo struct {
 	activeTab       string // "models" | "appearance" | "account" | "cli"
 	reasoningEffort string // "standard" | "high" | "max"
 	temperature     float64
+	temperatureEdit settings.SliderEdit
 	endpointOpen    bool
 	customEndpoint  bool
 	retryLimit      float64
+	retryLimitEdit  settings.SliderEdit
 	streamKeepalive bool
 	pinnedPreview   bool
 	densityMode     string // "comfortable" | "compact"
 	fontScale       float64
+	fontScaleEdit   settings.SliderEdit
 	highContrast    bool
 	showLineNumbers bool
 	cliAutoApprove  bool
@@ -292,11 +296,11 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 			sc.StackedRow(c.Key("budget"), settings.StackedRowOptions{
 				Title:       text("settingsDemoBudget"),
 				Description: text("settingsDemoBudgetDesc"),
-				Value:       fmt.Sprintf("%d%%", int(math.Round(d.contextBudget))),
+				Value:       fmt.Sprintf("%d%%", int(math.Round(d.contextBudgetEdit.Preview(d.contextBudget)))),
 				Modified:    math.Round(d.contextBudget) != 60,
 				OnReset:     func() { d.contextBudget = 60 },
 			}, func() {
-				slider.ElasticSlider(c.Key("sl"), &d.contextBudget, 20, 100, slider.ElasticSliderOptions{
+				d.contextBudgetEdit.ElasticSlider(c.Key("sl"), &d.contextBudget, 20, 100, slider.ElasticSliderOptions{
 					Label: text("settingsDemoBudget"),
 					Step:  5,
 					Slim:  true,
@@ -534,11 +538,11 @@ func (d *settingsPrimitivesDemo) renderModelsPanel(c *ui.Context) {
 
 		sc.StackedRow(c.Key("temp"), settings.StackedRowOptions{
 			Title:    text("settingsDemoTemp"),
-			Value:    fmt.Sprintf("%.2f", d.temperature/100.0),
+			Value:    fmt.Sprintf("%.2f", d.temperatureEdit.Preview(d.temperature)/100.0),
 			Modified: math.Round(d.temperature) != 30,
 			OnReset:  func() { d.temperature = 30 },
 		}, func() {
-			slider.ElasticSlider(c.Key("sl"), &d.temperature, 0, 100, slider.ElasticSliderOptions{
+			d.temperatureEdit.ElasticSlider(c.Key("sl"), &d.temperature, 0, 100, slider.ElasticSliderOptions{
 				Label: text("settingsDemoTemp"),
 				Step:  5,
 				Slim:  true,
@@ -585,11 +589,11 @@ func (d *settingsPrimitivesDemo) renderModelsPanel(c *ui.Context) {
 		sc.StackedRow(c.Key("retry"), settings.StackedRowOptions{
 			Title:       text("settingsDemoRetryLimit"),
 			Description: text("settingsDemoRetryLimitDesc"),
-			Value:       fmt.Sprintf("%d", int(math.Round(d.retryLimit))),
+			Value:       fmt.Sprintf("%d", int(math.Round(d.retryLimitEdit.Preview(d.retryLimit)))),
 			Modified:    math.Round(d.retryLimit) != 2,
 			OnReset:     func() { d.retryLimit = 2 },
 		}, func() {
-			slider.ElasticSlider(c.Key("sl"), &d.retryLimit, 0, 5, slider.ElasticSliderOptions{
+			d.retryLimitEdit.ElasticSlider(c.Key("sl"), &d.retryLimit, 0, 5, slider.ElasticSliderOptions{
 				Label: text("settingsDemoRetryLimit"),
 				Step:  1,
 				Slim:  true,
@@ -706,11 +710,11 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 
 			sc.StackedRow(c.Key("scale"), settings.StackedRowOptions{
 				Title:    text("settingsDemoFontScale"),
-				Value:    fmt.Sprintf("%d%%", int(math.Round(d.fontScale))),
+				Value:    fmt.Sprintf("%d%%", int(math.Round(d.fontScaleEdit.Preview(d.fontScale)))),
 				Modified: math.Round(d.fontScale) != 100,
 				OnReset:  func() { d.fontScale = 100 },
 			}, func() {
-				slider.ElasticSlider(c.Key("sl"), &d.fontScale, 85, 125, slider.ElasticSliderOptions{
+				d.fontScaleEdit.ElasticSlider(c.Key("sl"), &d.fontScale, 85, 125, slider.ElasticSliderOptions{
 					Label: text("settingsDemoFontScale"),
 					Step:  5,
 					Slim:  true,

@@ -18,7 +18,12 @@ type ElasticSliderOptions struct {
 	Slim         bool
 	Disabled     bool
 	ReduceMotion bool
-	OnChange     func()
+	// OnChange reports each native value change, including pointer previews.
+	OnChange func()
+	// OnCommit reports a changed value once on primary pointer release, or
+	// immediately after a keyboard or accessibility edit. When supplied,
+	// canceling or retiring the control discards an unfinished pointer preview.
+	OnCommit func()
 }
 
 var (
@@ -49,9 +54,9 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	// Consume the caller's key without wrapping the control, which is
 	// itself the element the caller sizes and places in the parent.
 	scope := ui.Box(c).Absolute().Size(1, 1).PassThrough().AccessHidden(true)
-	keySliderControl(c, scope, value, o.Disabled)
+	cut := keySliderControl(c, scope, value, o.Disabled)
 	e := ui.SliderBase(c, value, lo, hi).FillWidth().MinWidth(0).Height(48).
-		Step(o.Step).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange).FocusRing(false)
+		Step(o.Step).Label(o.Label).Disabled(o.Disabled).FocusRing(false)
 	scope.AttachTo(e, ui.AnchorCenter, ui.AnchorCenter).AttachEdgeMargin(0)
 	disabled := e.IsDisabled()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
@@ -60,6 +65,11 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	// at its edge and would lose the rubber-band feedback.
 	button, heldByPointer := e.PressedButton()
 	pressed := heldByPointer && button == 0
+	if o.OnCommit != nil {
+		bindElasticCommit(c, scope, e, value, pressed, cut, o)
+	} else {
+		e.OnChange(o.OnChange)
+	}
 	x, _, inside := e.PointerPosition()
 	// PointerPosition checks geometry. Native hover also respects which
 	// control has the pointer, including while another control is pressed.

@@ -10,6 +10,48 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestGroupedDividerReachesBothEdgesOnHover(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			var row ui.Handle
+			var bounds ui.Rect
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				bounds = row.Bounds(c)
+				ui.Column(c).Fill().Padding(24).Background(appearance.Theme.Background).Children(func() {
+					settings.Section(c, settings.SectionOptions{Title: "General"}, func(s *settings.Scope) {
+						s.Row(c.Key("autosave"), settings.RowOptions{Title: "Auto save"}, nil)
+						s.Row(c.Key("notifications"), settings.RowOptions{Title: "Notifications"}, nil).Bind(&row)
+						s.Row(c.Key("updates"), settings.RowOptions{Title: "Updates"}, nil)
+					})
+				})
+			}, 460, 300)
+			tt.Frame()
+			if bounds.W == 0 || bounds.H == 0 {
+				t.Fatal("missing grouped notifications row")
+			}
+			center := int(bounds.X + bounds.W/2)
+			y := int(bounds.Y)
+			before := tt.Image().RGBAAt(center, y+4)
+			tt.Move(float32(center), bounds.Y+bounds.H/2)
+			img := tt.Image()
+			if mode != theme.AppearanceBlack && img.RGBAAt(center, y+4) == before {
+				t.Fatal("notifications row did not enter its hover state")
+			}
+			rule := img.RGBAAt(center, y)
+			if rule == img.RGBAAt(center, y-1) {
+				t.Fatalf("missing divider at y=%d: %v", y, rule)
+			}
+			for _, x := range []int{int(bounds.X) + 4, int(bounds.X+bounds.W) - 5} {
+				if pixel := img.RGBAAt(x, y); pixel != rule {
+					t.Errorf("divider at (%d,%d) = %v, center = %v", x, y, pixel, rule)
+				}
+			}
+		})
+	}
+}
+
 func TestSettingsSemanticAppearance(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
