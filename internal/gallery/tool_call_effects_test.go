@@ -137,4 +137,3 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 		t.Fatal("ToolCall-05 Transition workbench did not settle after marker-only replay")
 	}
 }
-
