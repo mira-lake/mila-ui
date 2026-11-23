@@ -31,18 +31,20 @@ func TestElasticSliderCommitsOncePerEdit(t *testing.T) {
 			t.Fatalf("drag at %v: live=%v, commits=%v", v, value, commits)
 		}
 	}
-	tt.Release(x(80), y)
+	// The release itself moves the pointer again. MyGo applies this last
+	// sample before ending capture, even though no Move event drew it.
+	tt.Release(x(85), y)
 	tt.Frame()
-	if !slices.Equal(previews, []float64{25, 35, 50, 65, 80}) || !slices.Equal(commits, []float64{80}) {
+	if !slices.Equal(previews, []float64{25, 35, 50, 65, 80, 85}) || !slices.Equal(commits, []float64{85}) {
 		t.Fatalf("drag previews=%v, commits=%v", previews, commits)
 	}
 
 	tt.Press(x(40), y)
-	tt.Move(x(80), y)
-	tt.Release(x(80), y)
+	tt.Move(x(85), y)
+	tt.Release(x(85), y)
 	tt.ClickAt(x(30), y)
 	tt.Key(0, ui.KeyRight)
-	if !slices.Equal(commits, []float64{80, 30, 35}) {
+	if !slices.Equal(commits, []float64{85, 30, 35}) {
 		t.Fatalf("commits after return-to-start, track click and key step=%v", commits)
 	}
 }

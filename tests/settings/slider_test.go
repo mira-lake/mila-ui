@@ -64,24 +64,24 @@ func TestSliderEditKeepsSettingsChromeOnCommittedValue(t *testing.T) {
 		tt.Move(x(v), y)
 		check(v, 60)
 	}
-	tt.Release(x(80), y)
-	check(80, 80, 80)
-	tt.Press(x(80), y)
+	tt.Release(x(85), y)
+	check(85, 85, 85)
+	tt.Press(x(85), y)
 	for _, v := range []float32{60, 40, 80, 60} {
 		tt.Move(x(v), y)
-		check(v, 80, 80)
+		check(v, 85, 85)
 	}
 	tt.Release(x(60), y)
-	check(60, 60, 80, 60)
+	check(60, 60, 85, 60)
 	tt.ClickAt(x(35), y)
-	check(35, 35, 80, 60, 35)
+	check(35, 35, 85, 60, 35)
 	tt.Key(0, ui.KeyRight)
-	check(40, 40, 80, 60, 35, 40)
+	check(40, 40, 85, 60, 35, 40)
 
 	tt.Press(x(90), y)
-	check(90, 40, 80, 60, 35, 40)
+	check(90, 40, 85, 60, 35, 40)
 	value = 60
 	tt.Frame()
 	tt.Release(x(95), y)
-	check(60, 60, 80, 60, 35, 40)
+	check(60, 60, 85, 60, 35, 40)
 }
