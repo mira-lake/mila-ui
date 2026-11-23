@@ -1,7 +1,6 @@
 package button
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -10,7 +9,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const undoDrainDuration = 180 * time.Millisecond
+const (
+	undoDrainBaseDuration  = 220 * time.Millisecond
+	undoDrainExtraDuration = 100 * time.Millisecond
+)
 
 // UndoButtonOptions configures a delayed action with a reversible waiting window.
 // Duration defaults to 2.5 seconds; FeedbackDuration defaults to 600 milliseconds.
@@ -101,6 +103,7 @@ type undoButtonMount struct {
 	lastStart  time.Time
 	lastDur    time.Duration
 	drainStart time.Time
+	drainDur   time.Duration
 	drainFrom  float32
 	drainColor ui.Color
 }
@@ -270,9 +273,10 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 			if !reduced && !b.IsDisabled() && b.InView() && !c.WindowHidden() && m.lastDur > 0 {
 				if reached := min(max(float32(c.Now().Sub(m.lastStart))/float32(m.lastDur), 0), 1); reached > 0.01 {
 					m.drainStart, m.drainFrom = c.Now(), reached
+					m.drainDur = undoDrainDuration(reached)
 				}
 			}
-		} else if !m.drainStart.IsZero() && (reduced || b.IsDisabled() || !b.InView() || c.WindowHidden() || c.Now().Sub(m.drainStart) >= undoDrainDuration) {
+		} else if !m.drainStart.IsZero() && (reduced || b.IsDisabled() || !b.InView() || c.WindowHidden() || c.Now().Sub(m.drainStart) >= m.drainDur) {
 			m.drainStart = time.Time{}
 		}
 		if !m.drainStart.IsZero() {
@@ -282,6 +286,11 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 		m.wasPending, m.drainStart = false, time.Time{}
 	}
 	return b
+}
+
+func undoDrainDuration(from float32) time.Duration {
+	f := min(max(from, 0), 1)
+	return undoDrainBaseDuration + time.Duration(float32(undoDrainExtraDuration)*f)
 }
 
 func undoButtonLabels(c *ui.Context, label string, o UndoButtonOptions, phase UndoButtonPhase) [5]string {
@@ -324,34 +333,52 @@ func undoFillColor(tok theme.Tokens, style Style, phase UndoButtonPhase, pressed
 	return color
 }
 
+func undoSmoothstep(u float32) float32 {
+	x := min(max(u, 0), 1)
+	return x * x * (3 - 2*x)
+}
+
 func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, color ui.Color, feathered bool) {
 	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 || color.A == 0 {
 		return
 	}
+	f := min(max(fraction, 0), 1)
 	p.Clip(bounds, radius, func() {
-		if fraction >= 1 {
+		if f >= 1 {
 			p.Fill(bounds, color, 0)
 			return
 		}
-		// Translate the fixed full-size rect by exact floating-point dy inside
-		// the rounded clip so GPU/CPU OpFill applies continuous subpixel
-		// coverage without Painter.snap integer stepping or per-frame path
-		// atlas rasterization.
-		dy := bounds.H * (1 - fraction)
+		if feathered {
+			// Render the entire liquid body and its C1 smoothstep meniscus as
+			// ONE continuous translated gradient op. A single op eliminates
+			// both the 1px Porter-Duff seam on opaque OLED/Primary fills and
+			// pixel-stepping stair artifacts on 28-36 DIP slow-rising controls.
+			feather := min(max(bounds.H*0.24, 5), 9)
+			totalH := bounds.H + feather
+			dy := totalH * (1 - f)
+			pStop := feather / totalH
+			var stops [6]ui.GradientStop
+			stops[0] = ui.GradientStop{At: 0, Color: ui.Transparent}
+			for i := 1; i <= 3; i++ {
+				u := float32(i) / 4
+				stops[i] = ui.GradientStop{At: u * pStop, Color: theme.ScaleAlpha(color, undoSmoothstep(u))}
+			}
+			stops[4] = ui.GradientStop{At: pStop, Color: color}
+			stops[5] = ui.GradientStop{At: 1, Color: color}
+			p.Transform(ui.Translation(0, dy), 0, 0, func() {
+				p.FillGradient(
+					ui.Rect{X: bounds.X, Y: bounds.Y - feather, W: bounds.W, H: totalH},
+					ui.LinearGradient{Angle: 180, Stops: stops[:]},
+					0,
+				)
+			})
+			return
+		}
+		// Reduced motion keeps a crisp flat subpixel-translated edge with no
+		// feathered meniscus.
+		dy := bounds.H * (1 - f)
 		p.Transform(ui.Translation(0, dy), 0, 0, func() {
 			p.Fill(bounds, color, 0)
-			if feathered {
-				const feather = float32(3)
-				taper := float32(math.Sin(float64(fraction) * math.Pi))
-				crest := theme.ScaleAlpha(color, taper)
-				if crest.A > 0 {
-					p.FillGradient(
-						ui.Rect{X: bounds.X, Y: bounds.Y - feather, W: bounds.W, H: feather},
-						ui.LinearGradient{From: ui.Transparent, To: crest, Angle: 180},
-						0,
-					)
-				}
-			}
 		})
 	})
 }
@@ -389,22 +416,49 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Style) {
 	tok := theme.TokensFor(c.Theme())
 	radius := c.Theme().Radius
-	drainStart, drainFrom, baseColor := m.drainStart, m.drainFrom, m.drainColor
+	drainStart, drainDur, drainFrom, baseColor := m.drainStart, m.drainDur, m.drainFrom, m.drainColor
+	hovered := b.Hovered() && !b.IsDisabled()
+	pressed := b.Pressed() && !b.IsDisabled()
+	// When an IconOnly Quiet undo button cancels while unhovered (e.g. Escape
+	// or moving pointer away right after clicking), fade its reservoir well
+	// out alongside the draining liquid instead of snapping the well off on
+	// frame 0.
+	fadeWellBg := ui.Transparent
+	fadeWellBorder := ui.Transparent
+	if style.IconOnly && style.Variant != Primary && !hovered && !pressed {
+		if tok.Mode == theme.AppearanceBlack {
+			fadeWellBorder = tok.Border.Subtle
+		} else {
+			fadeWellBg = tok.Action.GhostPressed
+		}
+	}
 	strokeBorder := ui.Transparent
-	if tok.Mode == theme.AppearanceBlack {
-		strokeBorder = undoOLEDActiveBorder(tok, style, UndoIdle, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
+	if tok.Mode == theme.AppearanceBlack && (hovered || pressed || (style.Variant != Quiet && !style.IconOnly)) {
+		strokeBorder = undoOLEDActiveBorder(tok, style, UndoIdle, hovered, pressed)
 	}
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
-		t := min(max(float32(p.Now().Sub(drainStart))/float32(undoDrainDuration), 0), 1)
+		t := min(max(float32(p.Now().Sub(drainStart))/float32(drainDur), 0), 1)
 		if t >= 1 {
 			return
 		}
-		inv := 1 - t
-		fraction := drainFrom * inv * inv * inv
-		faded := theme.ScaleAlpha(baseColor, inv*inv)
-		drawUndoReservoir(p, bounds, radius, fraction, faded, true)
+		rem := 1 - t
+		fraction := drainFrom * rem * rem * (0.45 + 0.55*rem)
+		fillFade := 1 - t*t
+		wellFade := rem * rem
+		if fadeWellBg.A > 0 {
+			if well := theme.ScaleAlpha(fadeWellBg, wellFade); well.A > 0 {
+				p.Clip(bounds, radius, func() {
+					p.Fill(bounds, well, 0)
+				})
+			}
+		}
+		drawUndoReservoir(p, bounds, radius, fraction, theme.ScaleAlpha(baseColor, fillFade), true)
 		if strokeBorder.A > 0 {
 			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
+		} else if fadeWellBorder.A > 0 {
+			if wb := theme.ScaleAlpha(fadeWellBorder, wellFade); wb.A > 0 {
+				p.Stroke(bounds, wb, radius, theme.BorderWidthBase)
+			}
 		}
 		p.AnimationFrame()
 	})

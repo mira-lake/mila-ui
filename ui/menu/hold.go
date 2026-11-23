@@ -9,13 +9,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const menuHoldRetractDuration = 180 * time.Millisecond
-
 type menuHoldMotion struct {
 	active       bool
 	start        time.Time
 	duration     time.Duration
 	retractStart time.Time
+	retractDur   time.Duration
 	retractFrom  float32
 	fill         ui.Color
 	edge         ui.Color
@@ -53,7 +52,7 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 		m.fill, m.edge, m.edgeBack = fill, edge, edgeBack
 		item.Draw(func(p *ui.Painter, bounds ui.Rect) {
 			fraction := min(max(float32(p.Now().Sub(start))/float32(a.HoldDuration), 0), 1)
-			drawMenuHoldFill(p, bounds, radius, fraction, fill, edge, edgeBack, fraction < 1)
+			hold.PaintFill(p, bounds, radius, fraction, fill, edge, edgeBack, fraction < 1, !reduced)
 			if fraction < 1 {
 				p.AnimationFrame()
 			}
@@ -66,27 +65,27 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 			if m.duration > 0 {
 				if reached := min(max(float32(c.Now().Sub(m.start))/float32(m.duration), 0), 1); reached > 0.01 {
 					m.retractStart, m.retractFrom = c.Now(), reached
+					m.retractDur = hold.RetractDuration(reached)
 				}
 			}
-		} else if !m.retractStart.IsZero() && c.Now().Sub(m.retractStart) >= menuHoldRetractDuration {
+		} else if !m.retractStart.IsZero() && c.Now().Sub(m.retractStart) >= m.retractDur {
 			m.retractStart = time.Time{}
 		}
 		if !m.retractStart.IsZero() {
-			retractStart, retractFrom := m.retractStart, m.retractFrom
+			retractStart, retractDur, retractFrom := m.retractStart, m.retractDur, m.retractFrom
 			fill, edge, edgeBack := m.fill, m.edge, m.edgeBack
 			item.Draw(func(p *ui.Painter, bounds ui.Rect) {
-				t := min(max(float32(p.Now().Sub(retractStart))/float32(menuHoldRetractDuration), 0), 1)
+				t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
 				if t >= 1 {
 					return
 				}
-				inv := 1 - t
-				fraction := retractFrom * inv * inv * inv
-				fade := inv * inv
-				drawMenuHoldFill(
+				fraction, fillFade, edgeFade := hold.RetractSample(retractFrom, t)
+				hold.PaintFill(
 					p, bounds, radius, fraction,
-					theme.ScaleAlpha(fill, fade),
-					theme.ScaleAlpha(edge, fade),
-					theme.ScaleAlpha(edgeBack, fade),
+					theme.ScaleAlpha(fill, fillFade),
+					theme.ScaleAlpha(edge, edgeFade),
+					theme.ScaleAlpha(edgeBack, edgeFade),
+					true,
 					true,
 				)
 				p.AnimationFrame()
@@ -94,39 +93,6 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 		}
 	}
 	return fired
-}
-
-func drawMenuHoldFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, edge, edgeBack ui.Color, showEdge bool) {
-	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 {
-		return
-	}
-	p.Clip(bounds, radius, func() {
-		const edgeWidth = float32(2)
-		dx := -bounds.W * (1 - fraction)
-		// Translate the full-width wash and leading edge together by continuous
-		// floating-point dx so GPU/CPU OpFill applies subpixel antialiasing
-		// without Painter.snap integer stepping or 1px fill/edge seam shimmer.
-		p.Transform(ui.Translation(dx, 0), 0, 0, func() {
-			if fill.A > 0 {
-				fillRect := bounds
-				if showEdge && edge.A == 255 && fillRect.W > 1 {
-					fillRect.W -= 1
-				}
-				p.Fill(fillRect, fill, 0)
-			}
-			if showEdge && edge.A > 0 {
-				edgeX := bounds.X + bounds.W - edgeWidth
-				if edgeBack.A > 0 {
-					if bounds.W*fraction > edgeWidth {
-						p.Fill(ui.Rect{X: edgeX - edgeWidth, Y: bounds.Y, W: edgeWidth, H: bounds.H}, edgeBack, 0)
-					} else {
-						p.Fill(ui.Rect{X: bounds.X + bounds.W, Y: bounds.Y, W: edgeWidth, H: bounds.H}, edgeBack, 0)
-					}
-				}
-				p.Fill(ui.Rect{X: edgeX, Y: bounds.Y, W: edgeWidth, H: bounds.H}, edge, 0)
-			}
-		})
-	})
 }
 
 // resolveMenuHighlight resolves host-supplied MenuHighlight colors against the
