@@ -57,13 +57,25 @@ type heatmapMotion struct {
 	readoutBlocked     bool
 	pointerKnown       bool
 	pointerX, pointerY float32
+	readoutOwner       *ActivityHeatmapState
 	graceDate          string
 	leaveGrace         overlay.LeaveGrace
 	readoutShowing     bool
 	exitUntil          time.Time
 }
 
-type heatmapReadoutKey uint64
+func (m *heatmapMotion) resetReadoutMotion() {
+	m.graceDate = ""
+	m.leaveGrace.Reset()
+	m.readoutShowing = false
+	m.exitUntil = time.Time{}
+}
+
+type heatmapReadoutKey struct {
+	id      uint64
+	state   *ActivityHeatmapState
+	reduced bool
+}
 
 func heatmapScale(s *ActivityHeatmapState, requested [3]float64) [3]float64 {
 	valid := requested[0] > 0 && requested[0] < requested[1] && requested[1] < requested[2] && !math.IsInf(requested[2], 0)
@@ -152,15 +164,18 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	disabled := root.IsDisabled() || o.Disabled || o.Loading || o.Error != ""
 	windowHidden := c.WindowHidden()
 	readoutAvailable := !windowHidden && !disabled && root.InView()
-	if !readoutAvailable {
-		motion.graceDate = ""
-		motion.leaveGrace.Reset()
-		motion.readoutShowing = false
-		motion.exitUntil = time.Time{}
-		if motion.pointerKnown {
-			motion.readoutBlocked = true
-			motion.keyboardReadout = false
-		}
+	if motion.readoutOwner != s {
+		motion.readoutOwner = s
+		motion.dismissed = ""
+		motion.lastReadout = ""
+		motion.resetReadoutMotion()
+	}
+	if !readoutAvailable || len(s.days) == 0 {
+		motion.resetReadoutMotion()
+	}
+	if !readoutAvailable && motion.pointerKnown {
+		motion.readoutBlocked = true
+		motion.keyboardReadout = false
 	}
 	// Native input observation leaves focus-group keys and button activation intact.
 	// Compare window positions so keyboard-driven scrolling is not a mouse move.
@@ -320,10 +335,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 								cell.OnShortcut(0, ui.KeyRight, func() { motion.handles[min(len(s.days)-1, i+7)].Focus(c) })
 								cell.OnShortcut(0, ui.KeyEscape, func() {
 									motion.dismissed = day.Date
-									motion.graceDate = ""
-									motion.leaveGrace.Reset()
-									motion.readoutShowing = false
-									motion.exitUntil = time.Time{}
+									motion.resetReadoutMotion()
 								})
 								hovered, focused, pressed := cell.Hovered(), cell.Focused(), cell.Pressed()
 								if focused {
@@ -431,7 +443,8 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							}
 							left := max(motion.scroll.X, min(motion.scroll.X+max(0, viewWidth-tooltipWidth), (float32(col)+.5)*pitch-tooltipWidth/2))
 							anchor := ui.Box(c).Absolute().Size(0, 0).Left(left + tooltipWidth/2).Top(0)
-							layer := overlay.Owner(c, heatmapReadoutKey(root.ID()))
+							ownerKey := heatmapReadoutKey{id: root.ID(), state: s, reduced: reduced}
+							layer := overlay.Owner(c, ownerKey)
 							layer.Children(func() {
 								readout := ui.Text(c.Key("readout"), day.Label).Role(ui.RoleTooltip).Width(tooltipWidth).MinWidth(0).MaxLines(2).FontSize(theme.FontCaption).TextColor(t.Text).Background(theme.OverlaySurfaceColor(t)).Padding(theme.SpaceInline, theme.SpaceControl).Radius(t.Radius).Border(1, t.Border).PassThrough()
 								readout.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 18+2*theme.SpaceInline, 0)
@@ -449,15 +462,12 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 								}
 								if readout.OverlayShortcut(0, ui.KeyEscape) {
 									motion.dismissed = day.Date
-									motion.graceDate = ""
-									motion.leaveGrace.Reset()
-									motion.readoutShowing = false
-									motion.exitUntil = time.Time{}
+									motion.resetReadoutMotion()
 									c.After(0)
 								}
 							})
 						} else if !reduced && readoutAvailable && !motion.readoutBlocked && now.Before(motion.exitUntil) {
-							overlay.Owner(c, heatmapReadoutKey(root.ID()))
+							overlay.Owner(c, heatmapReadoutKey{id: root.ID(), state: s, reduced: reduced})
 							c.After(motion.exitUntil.Sub(now))
 						} else {
 							motion.exitUntil = time.Time{}

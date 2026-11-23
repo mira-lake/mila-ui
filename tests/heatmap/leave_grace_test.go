@@ -159,3 +159,55 @@ func TestActivityHeatmapReadoutLeaveGraceEscapeWindowHiddenAndReducedMotion(t *t
 		}
 	})
 }
+
+func TestActivityHeatmapStateSwapClearsReadoutGraceAndExitGhost(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		after time.Duration
+	}{
+		{name: "during-leave-grace", after: 40 * time.Millisecond},
+		{name: "during-exit-fade", after: 105 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stateA, stateB heatmap.ActivityHeatmapState
+			if err := stateA.Replace("2025-01-01", "2025-01-31", []heatmap.HeatmapDay{{Date: "2025-01-02", Value: 7}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := stateB.Replace("2025-06-01", "2025-06-30", []heatmap.HeatmapDay{{Date: "2025-06-02", Value: 3}}); err != nil {
+				t.Fatal(err)
+			}
+			active := &stateA
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(themeui.Theme(false))
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					heatmap.ActivityHeatmap(c.Key("slot"), active, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+				})
+			}, 640, 300)
+			tt.Advance(time.Second)
+			bg := tt.Image().RGBAAt(630, 290)
+
+			cell, ok := tt.AccessByRole(ui.RoleButton, "2025-01-02 · 7")
+			if !ok {
+				t.Fatal("stateA cell missing")
+			}
+			tt.Move(cell.Bounds.X+cell.Bounds.W/2, cell.Bounds.Y+cell.Bounds.H/2)
+			tip, ok := tt.AccessByRole(ui.RoleTooltip, "2025-01-02 · 7")
+			if !ok {
+				t.Fatal("stateA readout missing")
+			}
+
+			// Move off grid into leave grace or exit fade, then swap state pointer in the same slot.
+			tt.Move(600, 270)
+			tt.Advance(tc.after)
+			active = &stateB
+			tt.Frame()
+
+			if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+				t.Fatal("swapping ActivityHeatmapState retained stale tooltip")
+			}
+			if regionHasNonBackground(tt, tip.Bounds, bg) {
+				t.Fatal("swapping ActivityHeatmapState left stale readout ghost pixels on frame 1")
+			}
+		})
+	}
+}
