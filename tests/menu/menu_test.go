@@ -102,7 +102,7 @@ func TestDropdownMenuHoverGapEscapeAndIdle(t *testing.T) {
 	}, 600, 420)
 	a := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
 	tt.Move(a.X+a.W/2, a.Y+a.H/2)
-	tt.Advance(119 * time.Millisecond)
+	tt.Advance(159 * time.Millisecond)
 	if open {
 		t.Fatal("hover opened before delay")
 	}
@@ -117,7 +117,7 @@ func TestDropdownMenuHoverGapEscapeAndIdle(t *testing.T) {
 		t.Fatal("transition into panel closed menu")
 	}
 	tt.Move(580, 400)
-	tt.Advance(199 * time.Millisecond)
+	tt.Advance(149 * time.Millisecond)
 	if !open {
 		t.Fatal("left before grace elapsed")
 	}
@@ -131,7 +131,7 @@ func TestDropdownMenuHoverGapEscapeAndIdle(t *testing.T) {
 		t.Fatalf("idle kept scheduling frames %d→%d", before, builds)
 	}
 	tt.Move(a.X+a.W/2, a.Y+a.H/2)
-	tt.Advance(121 * time.Millisecond)
+	tt.Advance(161 * time.Millisecond)
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
 	if open {
@@ -139,7 +139,7 @@ func TestDropdownMenuHoverGapEscapeAndIdle(t *testing.T) {
 	}
 	tt.Move(580, 400)
 	tt.Move(a.X+a.W/2, a.Y+a.H/2)
-	tt.Advance(121 * time.Millisecond)
+	tt.Advance(161 * time.Millisecond)
 	if !open {
 		t.Fatal("reentry did not open")
 	}
@@ -329,7 +329,7 @@ func TestDropdownMenuHoverSubmenuStaysInsideNarrowWindow(t *testing.T) {
 	}, 390, 400)
 	b := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
 	tt.Move(b.X+10, b.Y+10)
-	tt.Advance(121 * time.Millisecond)
+	tt.Advance(161 * time.Millisecond)
 	for _, name := range []string{"Move", "More"} {
 		a := menuAccess(t, tt, ui.RoleMenuItem, name).Bounds
 		tt.Move(a.X+a.W/2, a.Y+a.H/2)

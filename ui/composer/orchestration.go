@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -34,8 +35,8 @@ const (
 	orchHoverPreviewWidth float32 = 340
 	orchPopoverWidth      float32 = 320
 
-	orchPreviewGraceDuration = 135 * time.Millisecond
-	orchHintGraceDuration    = 85 * time.Millisecond
+	orchPreviewGraceDuration = overlay.HoverPreviewCloseDelay
+	orchHintGraceDuration    = overlay.HoverPreviewCloseDelay
 	orchRemovalDuration      = 150 * time.Millisecond
 )
 
@@ -72,13 +73,11 @@ type orchPreviewState struct {
 	lastBlock     composercore.TurnBlock
 	lastTurnIdx   int
 	lastHint      orchActionHint
-	hintLeaving   bool
-	hintLeaveAt   time.Time
+	hintGrace     overlay.LeaveGrace
 	lastTargetX   float32
 	hasTargetX    bool
 	open          bool
-	leaveAt       time.Time
-	leaving       bool
+	leaveGrace    overlay.LeaveGrace
 	prevContentID string
 }
 
@@ -1210,7 +1209,8 @@ func stepOrchHoverPreview(
 
 	if blocked {
 		pv.open = false
-		pv.leaving = false
+		pv.leaveGrace.Reset()
+		pv.hintGrace.Reset()
 		pv.shownID = ""
 		pv.hasTargetX = false
 		return
@@ -1226,7 +1226,7 @@ func stepOrchHoverPreview(
 		pv.shownID = blk.ID
 		pv.lastBlock = blk
 		pv.lastTurnIdx = turnNumberAt(blocks, hoveredIdx)
-		pv.leaving = false
+		pv.leaveGrace.Reset()
 		pv.open = true
 		wantOpen = true
 
@@ -1235,26 +1235,13 @@ func stepOrchHoverPreview(
 		// back to the turn badge mid-sweep.
 		if !sameBlock {
 			pv.lastHint = hoveredHint
-			pv.hintLeaving = false
+			pv.hintGrace.Reset()
 		} else if hoveredHint.label != "" {
 			pv.lastHint = hoveredHint
-			pv.hintLeaving = false
+			pv.hintGrace.Reset()
 		} else if pv.lastHint.label != "" {
-			if reduced {
+			if !pv.hintGrace.Hold(c, now, orchHintGraceDuration) {
 				pv.lastHint = orchActionHint{}
-				pv.hintLeaving = false
-			} else {
-				if !pv.hintLeaving {
-					pv.hintLeaving = true
-					pv.hintLeaveAt = now
-				}
-				hintElapsed := now.Sub(pv.hintLeaveAt)
-				if hintElapsed < orchHintGraceDuration {
-					c.After(orchHintGraceDuration - hintElapsed)
-				} else {
-					pv.lastHint = orchActionHint{}
-					pv.hintLeaving = false
-				}
 			}
 		}
 
@@ -1280,33 +1267,18 @@ func stepOrchHoverPreview(
 		}
 		if !stillExists {
 			pv.open = false
-			pv.leaving = false
-			pv.hintLeaving = false
+			pv.leaveGrace.Reset()
+			pv.hintGrace.Reset()
 			pv.lastHint = orchActionHint{}
 			pv.shownID = ""
-		} else if reduced {
-			pv.open = false
-			pv.leaving = false
-			pv.hintLeaving = false
+		} else if pv.leaveGrace.Hold(c, now, orchPreviewGraceDuration) {
+			wantOpen = true
 			pv.lastHint = orchActionHint{}
-			pv.shownID = ""
+			pv.hintGrace.Reset()
 		} else {
-			if !pv.leaving {
-				pv.leaving = true
-				pv.leaveAt = now
-			}
-			elapsed := now.Sub(pv.leaveAt)
-			if elapsed < orchPreviewGraceDuration {
-				wantOpen = true
-				pv.lastHint = orchActionHint{}
-				pv.hintLeaving = false
-				c.After(orchPreviewGraceDuration - elapsed)
-			} else {
-				pv.open = false
-				pv.leaving = false
-				pv.hintLeaving = false
-				pv.lastHint = orchActionHint{}
-			}
+			pv.open = false
+			pv.hintGrace.Reset()
+			pv.lastHint = orchActionHint{}
 		}
 	}
 
@@ -1362,10 +1334,12 @@ func renderOrchHoverPreviewOverlay(
 		alpha := targetAlpha
 		if !reduced {
 			dur := 115 * time.Millisecond
+			ease := ui.EaseOut
 			if !wantOpen {
-				dur = 95 * time.Millisecond
+				dur = overlay.ExitDuration
+				ease = ui.EaseIn
 			}
-			alpha = panel.AnimateTo("orch-pv-alpha", targetAlpha, ui.Animation{Duration: dur, Ease: ui.EaseOut})
+			alpha = panel.AnimateTo("orch-pv-alpha", targetAlpha, ui.Animation{Duration: dur, Ease: ease})
 		} else {
 			panel.Jump("orch-pv-alpha", targetAlpha)
 		}

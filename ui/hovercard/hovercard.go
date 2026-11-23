@@ -55,7 +55,7 @@ type Options struct {
 	Offset float32
 	// OpenDelay overrides DefaultOpenDelay (160ms); negative opens immediately on hover.
 	OpenDelay time.Duration
-	// CloseDelay overrides DefaultCloseDelay (100ms); negative closes immediately on pointer leave.
+	// CloseDelay overrides DefaultCloseDelay (150ms); negative closes immediately on pointer leave.
 	CloseDelay time.Duration
 	// WarmWindow overrides DefaultWarmWindow (320ms); negative disables warm handoff.
 	WarmWindow time.Duration
@@ -98,7 +98,7 @@ type cardLocal struct {
 	dismissedFocus  bool
 	panelWasHovered bool
 	hoverSince      time.Time
-	closingSince    time.Time
+	leaveGrace      overlay.LeaveGrace
 	exitUntil       time.Time
 	openAnchor      ui.Rect
 	openWinW        float32
@@ -134,7 +134,7 @@ func (l *cardLocal) resetPreview() {
 	l.openedByFocus = false
 	l.panelWasHovered = false
 	l.hoverSince = time.Time{}
-	l.closingSince = time.Time{}
+	l.leaveGrace.Reset()
 }
 
 func resolveDuration(val, def time.Duration) time.Duration {
@@ -199,7 +199,7 @@ func handoffOffset(swapped bool, previousY, currentY float32) float32 {
 	}
 }
 
-const exitFadeDuration = 110 * time.Millisecond
+const exitFadeDuration = overlay.ExitDuration
 
 // The native exit copy lives under this layer only while its trigger is mounted.
 func previewLayer(c *ui.Context, st *cardLocal, build func()) {
@@ -467,11 +467,9 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 
 	// Expire close grace before building the overlay when neither anchor, focus, nor last-frame panel held it.
-	if !anchorHovered && !focusHeld && !st.panelWasHovered && !st.closingSince.IsZero() {
-		if wait := closeDelay - now.Sub(st.closingSince); wait <= 0 {
-			setOpen(false, false)
-			return ui.Element{}
-		}
+	if !anchorHovered && !focusHeld && !st.panelWasHovered && st.leaveGrace.Expired(now, closeDelay) {
+		setOpen(false, false)
+		return ui.Element{}
 	}
 
 	if o.Scope != nil {
@@ -637,23 +635,11 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			enclosing.panelWasHovered = true
 		}
 		if anchorHovered || panelHovered || focusHeld {
-			st.closingSince = time.Time{}
-		} else {
-			if closeDelay <= 0 {
-				setOpen(false, false)
-				c.Invalidate()
-				return
-			}
-			if st.closingSince.IsZero() {
-				st.closingSince = now
-			}
-			if wait := closeDelay - now.Sub(st.closingSince); wait > 0 {
-				c.After(wait)
-			} else {
-				setOpen(false, false)
-				c.Invalidate()
-				return
-			}
+			st.leaveGrace.Reset()
+		} else if !st.leaveGrace.Hold(c, now, closeDelay) {
+			setOpen(false, false)
+			c.Invalidate()
+			return
 		}
 	})
 

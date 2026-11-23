@@ -15,10 +15,10 @@ import (
 )
 
 const (
-	hoverOpenDelay      = 160 * time.Millisecond
+	hoverOpenDelay      = overlay.HoverOpenDelay
 	hoverRefreshDelay   = 140 * time.Millisecond
-	hoverCloseDelay     = 100 * time.Millisecond
-	popoverExitDuration = 110 * time.Millisecond
+	hoverCloseDelay     = overlay.HoverPanelCloseDelay
+	popoverExitDuration = overlay.ExitDuration
 )
 
 var (
@@ -72,7 +72,7 @@ type RailState struct {
 	browsing         bool
 	hoverCandidateID string
 	hoverDeadline    time.Time
-	closeDeadline    time.Time
+	leaveGrace       overlay.LeaveGrace
 	pendingRefresh   railRefresh
 	suppressHoverID  string
 	restoreFocusID   string
@@ -109,7 +109,7 @@ func (s *RailState) Dismiss() {
 	s.browsing = false
 	s.hoverCandidateID = ""
 	s.hoverDeadline = time.Time{}
-	s.closeDeadline = time.Time{}
+	s.leaveGrace.Reset()
 	s.pendingRefresh = railRefresh{}
 }
 
@@ -545,7 +545,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	if !canHover || railDisabled || clickedAnyPool || dismissedThisFrame {
 		state.hoverCandidateID = ""
 		state.hoverDeadline = time.Time{}
-		state.closeDeadline = time.Time{}
+		state.leaveGrace.Reset()
 		state.pendingRefresh = railRefresh{}
 		return root
 	}
@@ -581,16 +581,11 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	// remain pinned until a user switches pools or dismisses them.
 	autoClose := state.OpenID != "" && (state.browsing || !state.Pinned)
 	if autoClose && !pointerOnRail && !pointerOnCard && !cardFocused && !openAnchor.FocusVisible() {
-		if state.closeDeadline.IsZero() {
-			state.closeDeadline = now.Add(hoverCloseDelay)
-		}
-		if wait := state.closeDeadline.Sub(now); wait > 0 {
-			c.After(wait)
-		} else {
+		if !state.leaveGrace.Hold(c, now, hoverCloseDelay) {
 			dismissPopover()
 		}
 	} else {
-		state.closeDeadline = time.Time{}
+		state.leaveGrace.Reset()
 	}
 
 	if pending := state.pendingRefresh; pending.id != "" {

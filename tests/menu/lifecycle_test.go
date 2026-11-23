@@ -48,7 +48,7 @@ func TestHoverMenuTypeaheadRetainsKeyboardSession(t *testing.T) {
 	}, 500, 320)
 	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
 	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
-	tt.Advance(121 * time.Millisecond)
+	tt.Advance(161 * time.Millisecond)
 	if !open {
 		t.Fatal("hover did not open the menu")
 	}
@@ -215,7 +215,7 @@ func TestDropdownMenuDisableCancelsHoverUntilFreshEntry(t *testing.T) {
 	}
 	tt.Move(490, 310)
 	tt.Move(x, y)
-	tt.Advance(121 * time.Millisecond)
+	tt.Advance(161 * time.Millisecond)
 	if !open {
 		t.Fatal("fresh pointer entry did not open")
 	}

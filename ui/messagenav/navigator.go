@@ -153,7 +153,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		styleFloatingCard(panel, &tok, false)
 		transition := ui.ElementTransition{
 			Animation:    &directoryEnterAnim,
-			ExitDuration: 100 * time.Millisecond,
+			ExitDuration: overlay.ExitDuration,
 			ExitEase:     ui.EaseIn,
 			Enter:        &ui.Motion{Opacity: 0, Scale: .96, X: -8, Flip: true},
 			Exit:         &ui.Motion{Opacity: 0, Scale: .98, X: -4, Flip: true},

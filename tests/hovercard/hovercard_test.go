@@ -1306,8 +1306,8 @@ func TestHoverTimingAlignedWithQuotaPoolAndImmediateWarmSwitch(t *testing.T) {
 	if hovercard.DefaultOpenDelay != 160*time.Millisecond {
 		t.Fatalf("DefaultOpenDelay = %v, want 160ms", hovercard.DefaultOpenDelay)
 	}
-	if hovercard.DefaultCloseDelay != 100*time.Millisecond {
-		t.Fatalf("DefaultCloseDelay = %v, want 100ms", hovercard.DefaultCloseDelay)
+	if hovercard.DefaultCloseDelay != 150*time.Millisecond {
+		t.Fatalf("DefaultCloseDelay = %v, want 150ms", hovercard.DefaultCloseDelay)
 	}
 	if hovercard.DefaultWarmDelay != 0 {
 		t.Fatalf("DefaultWarmDelay = %v, want 0 (immediate warm switch)", hovercard.DefaultWarmDelay)
@@ -1349,7 +1349,7 @@ func TestHoverTimingAlignedWithQuotaPoolAndImmediateWarmSwitch(t *testing.T) {
 		t.Fatalf("reverse immediate switch failed: active=%q hasFirst=%v hasSecond=%v", scope.ActiveID(), tt.HasText("Card first"), tt.HasText("Card second"))
 	}
 
-	// Leaving trigger starts 100ms leave grace followed by 110ms fade-out, settling with zero pending frames.
+	// Leaving trigger starts 150ms leave grace followed by 110ms fade-out, settling with zero pending frames.
 	tt.Move(480, 290)
 	tt.Advance(hovercard.DefaultCloseDelay + 150*time.Millisecond)
 	if scope.IsOpen() || tt.FramePending() {

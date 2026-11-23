@@ -326,7 +326,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			}
 		}
 		if !c.Preferences().ReduceMotion {
-			panel.Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, ExitDuration: 100 * time.Millisecond, Position: true, Size: true, Enter: &ui.Motion{Opacity: 0, Scale: .97}, Exit: &ui.Motion{Opacity: 0, Scale: .98}})
+			panel.Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, ExitDuration: overlay.ExitDuration, ExitEase: ui.EaseIn, Position: true, Size: true, Enter: &ui.Motion{Opacity: 0, Scale: .97}, Exit: &ui.Motion{Opacity: 0, Scale: .98}})
 		} else {
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 		}

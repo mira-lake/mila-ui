@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -449,7 +450,8 @@ func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {
 
 type menuHoverState struct {
 	over, session, suppressed bool
-	enter, leave              time.Time
+	enter                     time.Time
+	leaveGrace                overlay.LeaveGrace
 }
 
 func (s *menuHoverState) before(c *ui.Context, open *bool, enabled, over bool) bool {
@@ -458,7 +460,7 @@ func (s *menuHoverState) before(c *ui.Context, open *bool, enabled, over bool) b
 		return false
 	}
 	if over && !s.over && !*open {
-		s.enter = c.Now().Add(120 * time.Millisecond)
+		s.enter = c.Now().Add(overlay.HoverOpenDelay)
 	}
 	s.over = over
 	if !over || *open {
@@ -501,22 +503,16 @@ func (s *menuHoverState) observePanel(panel ui.Element) {
 func (s *menuHoverState) after(c *ui.Context, open *bool, enabled, inside bool) {
 	if !enabled || !*open {
 		s.session = false
-		s.leave = time.Time{}
+		s.leaveGrace.Reset()
 		return
 	}
 	if inside || !s.session {
-		s.leave = time.Time{}
+		s.leaveGrace.Reset()
 		return
 	}
-	if s.leave.IsZero() {
-		s.leave = c.Now().Add(200 * time.Millisecond)
-	}
-	if !c.Now().Before(s.leave) {
+	if !s.leaveGrace.Hold(c, c.Now(), overlay.HoverPanelCloseDelay) {
 		*open = false
 		s.session = false
-		s.leave = time.Time{}
 		c.After(0)
-	} else {
-		c.After(s.leave.Sub(c.Now()))
 	}
 }

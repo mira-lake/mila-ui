@@ -199,11 +199,11 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 				t.Fatal("the open detail should retain its interaction hint during refresh")
 			}
 			tt.Move(1250, 100)
-			tt.Advance(70 * time.Millisecond)
+			tt.Advance(110 * time.Millisecond)
 			if rail.OpenID != "codex" {
 				t.Fatal("card closed before the leave delay")
 			}
-			tt.Advance(80 * time.Millisecond)
+			tt.Advance(60 * time.Millisecond)
 			if rail.OpenID != "" {
 				t.Fatalf("card stayed open after leaving: open=%q", rail.OpenID)
 			}

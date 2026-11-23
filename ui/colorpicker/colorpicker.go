@@ -144,7 +144,8 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 		if !reduced {
 			panel.Transition(ui.ElementTransition{
 				Animation:    &panelExpandSpring,
-				ExitDuration: 130 * time.Millisecond,
+				ExitDuration: overlay.ExitDuration,
+				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0, Scale: 0.94},
 				Exit:         &ui.Motion{Opacity: 0, Scale: 0.96},
 			})

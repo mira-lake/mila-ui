@@ -564,11 +564,11 @@ func TestRailBrowseGapRefreshAndDelayedClose(t *testing.T) {
 	}
 
 	tt.Move(185, 330)
-	tt.Advance(80 * time.Millisecond)
+	tt.Advance(130 * time.Millisecond)
 	if state.OpenID != "codex" {
 		t.Fatal("card closed before the pointer leave grace period")
 	}
-	tt.Advance(50 * time.Millisecond)
+	tt.Advance(30 * time.Millisecond)
 	if state.OpenID != "" || state.Pinned {
 		t.Fatal("card stayed open after leaving the rail and card")
 	}
@@ -597,7 +597,7 @@ func TestRailPointerExitFades(t *testing.T) {
 	open := tt.Image().RGBAAt(x, y)
 
 	tt.Move(480, 300)
-	tt.Advance(145 * time.Millisecond)
+	tt.Advance(195 * time.Millisecond)
 	if state.OpenID != "" {
 		t.Fatalf("pointer exit should already be fading: open=%q", state.OpenID)
 	}
