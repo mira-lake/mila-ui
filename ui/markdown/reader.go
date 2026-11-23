@@ -110,7 +110,7 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 	}
 	defer func() { s.Native.Reveal = reveal }()
 	if o.ColorMode == codeblock.CodeColorLight || o.ColorMode == codeblock.CodeColorDark {
-		root.Background(theme.TokensFor(s.face).Surface.Canvas).Radius(8)
+		root.Background(theme.TokensFor(s.face).Surface.Canvas).Radius(theme.RadiusCard)
 	}
 	var view ui.Element
 	root.Children(func() {
@@ -248,7 +248,7 @@ func (s *State) presentation(parent *ui.Theme, o MarkdownReaderOptions) {
 			th.CodeBlockBorder = codeEdge
 		}
 		if th.CodeBlockRadius <= 0 {
-			th.CodeBlockRadius = 8
+			th.CodeBlockRadius = theme.RadiusCard
 		}
 	}
 	s.key, s.face, s.theme = key, face, th

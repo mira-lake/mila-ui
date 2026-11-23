@@ -160,6 +160,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	tok := theme.TokensForAppearance(s.Appearance)
 	pixel := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
 	border := color.RGBA{107, 107, 107, 255}
+	oledFloatingMid := pixel(tok.OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder)
 	black := color.RGBA{0, 0, 0, 255}
 	control := pixel(tok.Border.Control)
 	fieldX, fieldY := int(field.Bounds.X+field.Bounds.W/2), int(field.Bounds.Y)
@@ -187,7 +188,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 		t.Fatal("missing actual dialog")
 	}
 	x, y := int(dialog.Bounds.X+dialog.Bounds.W/2), int(dialog.Bounds.Y)
-	assertPixel(x, y, border)
+	assertPixel(x, y, oledFloatingMid)
 	assertPixel(x, y+4, black)
 	tt.Key(0, ui.KeyEscape)
 
@@ -220,7 +221,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 		t.Fatal("missing actual dropdown menu")
 	}
 	x, y = int(menu.Bounds.X+menu.Bounds.W/2), int(menu.Bounds.Y)
-	assertPixel(x, y, border)
+	assertPixel(x, y, oledFloatingMid)
 	assertPixel(x, y+3, black)
 }
 

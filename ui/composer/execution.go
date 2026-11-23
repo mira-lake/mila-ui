@@ -532,7 +532,7 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 	// Consume the caller's pending c.Key directly on the outer card so sibling
 	// panels with distinct caller keys never collide.
 	card := ui.Column(c).Width(panelW).MaxWidthPercent(100).Clip()
-	tok.ApplyPanel(card).Radius(theme.RadiusPanel)
+	tok.ApplyPanel(card)
 	track := ui.Local(card, "exec-panel-width", func() execPanelWidthTrack {
 		return execPanelWidthTrack{}
 	})
@@ -935,7 +935,7 @@ func renderExecutionProviderRail(
 		if label != "" {
 			tipText := label
 			ui.TooltipBase(c, btn, func(tip ui.Element) {
-				tok.ApplyFloating(tip).MaxWidth(220).Padding(4, 9).Radius(6).Children(func() {
+				tok.ApplyFloating(tip).MaxWidth(220).Padding(4, 9).Children(func() {
 					ui.Text(c, tipText).FontSize(12).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
 				})
 				if narrow {
@@ -1322,7 +1322,7 @@ func renderExecutionModelList(
 			disabled := o.Disabled || model.Disabled
 
 			c.Key(model.ID)
-			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(32).Radius(7).AlignItems(ui.Center)
+			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(32).Radius(theme.RadiusControl).AlignItems(ui.Center)
 			if state.revealHighlight && model.ID == state.highlightID {
 				rowWrap.ScrollIntoView()
 				state.revealHighlight = false
@@ -1652,7 +1652,7 @@ func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLe
 func renderExecutionEffortUnsupported(c *ui.Context) {
 	tok := theme.TokensFor(c.Theme())
 	c.Key("exec-reasoning-unsupported")
-	ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(10).
+	ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(theme.RadiusCard).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Background(tok.Surface.Base).Border(1, tok.Border.Subtle).
 		Children(func() {

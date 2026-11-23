@@ -94,7 +94,7 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	}
 	canSave := o.Save != nil && !o.SaveDisabled && !s.ReadOnly && modified
 	root.Children(func() {
-		frame := ui.Themed(c.Key("frame"), face).FillWidth().MinWidth(0).Border(1, face.Border).Radius(8).Clip()
+		frame := ui.Themed(c.Key("frame"), face).FillWidth().MinWidth(0).Border(1, face.Border).Radius(theme.RadiusCard).Clip()
 		if o.Save != nil {
 			save := func() {
 				if canSave {

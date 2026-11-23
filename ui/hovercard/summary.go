@@ -50,7 +50,7 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 		if o.Icon != nil || o.Leading != nil || o.Title != "" || o.Subtitle != "" || o.Status != nil {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Start).Children(func() {
 				if o.Icon != nil {
-					well := ui.Row(c).Size(36, 36).Shrink(0).Radius(9).
+					well := ui.Row(c).Size(36, 36).Shrink(0).Radius(theme.RadiusCard).
 						AlignItems(ui.Center).Justify(ui.Center)
 					tok.ApplyIconWell(well, o.IconColor).Children(func() {
 						ui.Icon(c, o.Icon).Size(18, 18).TextColor(tok.IconWellGlyph(o.IconColor))

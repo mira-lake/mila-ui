@@ -149,7 +149,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 			}
 			ui.Box(c).
 				Absolute().Right(8).Bottom(8).
-				Size(26, 26).Radius(8).Center().
+				Size(26, 26).Radius(theme.RadiusControl).Center().
 				Background(badgeBg).
 				Border(1, media.Border.Control).
 				IgnoreInput(true).
@@ -709,7 +709,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			MinWidth(0).
 			Padding(4, barPadX).Gap(4).
 			AlignItems(ui.End)
-		styleViewerFloating(bar, &tok, o.Appearance).Radius(10)
+		styleViewerFloating(bar, &tok, o.Appearance)
 
 		barState := ui.Local(bar, "toolbar-layout", func() viewerToolbarState { return viewerToolbarState{} })
 		closeRef := handlepool.Local(c, bar, "close-handle")
@@ -846,7 +846,15 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 		if o.Actions != nil && !stacked {
 			services := c.Services()
-			bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
+			blackBar := tok.Mode == theme.AppearanceBlack
+			var barSpec theme.CornerBracketSpec
+			if blackBar {
+				barSpec = tok.OLEDCornerSpec(true, theme.CornerBracketRest)
+			}
+			bar.DrawOver(func(p *ui.Painter, br ui.Rect) {
+				if blackBar {
+					theme.PaintCornerBrackets(p, br, theme.RadiusPanel, barSpec)
+				}
 				closeBox := closeRef.Bounds(c)
 				actionsBox := actionsRef.Bounds(c)
 				overflows := closeBox.X+closeBox.W > br.X+br.W+0.5 ||
@@ -870,7 +878,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				Padding(6, 12).Gap(2).
 				AlignItems(ui.Center).
 				IgnoreInput(true)
-			styleViewerFloating(pill, &tok, o.Appearance).Radius(10)
+			styleViewerFloating(pill, &tok, o.Appearance)
 			pill.Children(func() {
 				if title != "" || metadata != "" {
 					ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -919,7 +927,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 func styleViewerFloating(panel ui.Element, tok *theme.Tokens, appearance *theme.Appearance) ui.Element {
 	tok.ApplyFloating(panel, appearance)
-	if tok.HighContrast {
+	if tok.HighContrast && tok.Mode != theme.AppearanceBlack {
 		panel.BorderColor(tok.Border.Control)
 	}
 	return panel

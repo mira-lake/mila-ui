@@ -437,7 +437,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, palette composerPal
 				attID := att.ID
 				inc := state.IsDraftAttachmentIncluded(attID)
 				c.Key("dock-scope-row-" + attID)
-				row := ui.CheckboxBase(c, &inc).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
+				row := ui.CheckboxBase(c, &inc).FillWidth().MinWidth(0).Padding(5, 7).Radius(theme.RadiusControl).Gap(7).
 					AlignItems(ui.Center).Border(1, ui.Transparent).Label(att.Name)
 				if inc {
 					row.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)

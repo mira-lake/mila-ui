@@ -64,7 +64,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 			ui.Text(c, i18n.Text(c, "annotationEmpty", nil)).Padding(8, 0).FontSize(13).TextColor(tok.Text.Muted).LineHeight(1.6)
 		}
 		for _, note := range s.notes {
-			card := ui.Column(c.Key(note)).Role(ui.RoleGroup).Label(note.cardLabel).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(8).Border(1, tok.Border.Base)
+			card := ui.Column(c.Key(note)).Role(ui.RoleGroup).Label(note.cardLabel).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(theme.RadiusCard).Border(1, tok.Border.Base)
 			if !o.ReduceMotion && !c.Preferences().ReduceMotion {
 				// Editing and removal change flow geometry immediately. Animating a
 				// card's height independently of its siblings overlaps their bounds.

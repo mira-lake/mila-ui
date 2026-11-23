@@ -104,7 +104,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 
 	trigger.Children(func() {
 		c.Key("well")
-		ui.Box(c).Size(32, 32).Shrink(0).Radius(8).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c).Size(32, 32).Shrink(0).Radius(theme.RadiusControl).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintColorWell(p, r, 8, current, tok.Mode, tok.Border.Subtle)
 		})
 		c.Key("meta")
@@ -184,7 +184,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			}
 			hdr.Children(func() {
 				c.Key("hdr-well")
-				ui.Box(c).Size(32, 32).Shrink(0).Radius(8).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+				ui.Box(c).Size(32, 32).Shrink(0).Radius(theme.RadiusControl).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 					paintColorWell(p, r, 8, current, tok.Mode, tok.Border.Subtle)
 				})
 				c.Key("hdr-meta")

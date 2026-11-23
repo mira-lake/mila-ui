@@ -526,10 +526,10 @@ func (s *State) foundationScalesSections() []documentSection {
 						val  float32
 					}{
 						{"RadiusMicro · 2", uitheme.RadiusMicro},
-						{"RadiusSmall · 4", uitheme.RadiusSmall},
-						{"RadiusControl · 6", uitheme.RadiusControl},
-						{"RadiusCard · 8", uitheme.RadiusCard},
-						{"RadiusPanel · 12", uitheme.RadiusPanel},
+						{"RadiusSmall · 3", uitheme.RadiusSmall},
+						{"RadiusControl · 4", uitheme.RadiusControl},
+						{"RadiusCard · 5", uitheme.RadiusCard},
+						{"RadiusPanel · 6", uitheme.RadiusPanel},
 						{"RadiusPill · 999", uitheme.RadiusPill},
 					}
 					ui.Column(c).FillWidth().Gap(uitheme.SpacePanel).Children(func() {
@@ -563,8 +563,8 @@ func (s *State) foundationScalesSections() []documentSection {
 									name       string
 									outer, pad float32
 								}{
-									{"Panel 12 - (pad 4 + border 1)", uitheme.RadiusPanel, uitheme.SpaceMicro},
-									{"Card 8 - (pad 4 + border 1)", uitheme.RadiusCard, uitheme.SpaceMicro},
+									{"Panel 6 - (pad 2 + border 1)", uitheme.RadiusPanel, uitheme.SpaceHairline},
+									{"Card 5 - (pad 2 + border 1)", uitheme.RadiusCard, uitheme.SpaceHairline},
 								}
 								for _, p := range pairs {
 									c.Key(p.name)
@@ -964,7 +964,7 @@ theme.TypeSection.Apply(ui.Text(c, "Section heading"))
 theme.TypeBody.Apply(ui.Text(c, "Explanatory copy with 1.6 line height."))
 theme.TypeMono.Apply(ui.Text(c, "tok.Surface.Canvas"))`
 
-const foundationSpaceRadiusCode = `inner := theme.NestedRadius(theme.RadiusPanel, theme.SpaceMicro+theme.BorderWidthBase) // 7 DIP
+const foundationSpaceRadiusCode = `inner := theme.NestedRadius(theme.RadiusPanel, theme.SpaceHairline+theme.BorderWidthBase) // 3 DIP
 ui.Column(c).Gap(theme.SpaceTight).Padding(theme.SpaceMicro).Border(theme.BorderWidthBase, tok.Border.Base).Radius(theme.RadiusPanel).Children(func() {
     ui.Box(c).Height(theme.ControlHeightSmall).Radius(inner)
     ui.Box(c).Height(theme.ControlHeightCompact).Radius(theme.RadiusPill)

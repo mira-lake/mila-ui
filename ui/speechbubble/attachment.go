@@ -40,7 +40,7 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 		card = ui.Row(c).Role(ui.RoleGroup)
 	}
 	card.FillWidth().MinWidth(0).Height(66).Shrink(0).Padding(12).
-		Gap(12).AlignItems(ui.Center).Radius(16).Label(o.Name).Description(o.Metadata)
+		Gap(12).AlignItems(ui.Center).Radius(theme.RadiusCard).Label(o.Name).Description(o.Metadata)
 	bg, border := tok.Surface.Subtle, tok.Border.Subtle
 	if o.OnOpen != nil {
 		tok.ConfigureFocusRing(card, false)

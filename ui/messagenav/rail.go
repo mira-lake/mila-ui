@@ -383,10 +383,10 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 
 func styleFloatingCard(panel ui.Element, tok *theme.Tokens, compact bool) {
 	tok.ApplyFloating(panel)
-	if compact {
-		tok.Shadow.Card.Apply(panel.Radius(10))
+	if compact && tok.Mode != theme.AppearanceBlack {
+		tok.Shadow.Card.Apply(panel)
 	}
-	if tok.HighContrast {
+	if tok.HighContrast && tok.Mode != theme.AppearanceBlack {
 		panel.BorderColor(tok.Border.Control)
 	}
 }

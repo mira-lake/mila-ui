@@ -124,7 +124,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		bar := func() { selectionInput(c, s, o) }
 		if o.Embedded {
 			ui.Column(c.Key("comment")).FillWidth().MinWidth(0).Gap(8).Padding(12).
-				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(8).Children(bar)
+				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(theme.RadiusCard).Children(bar)
 		} else if anchor.Valid() {
 			panel := ui.PopoverBase(c.Key(scope.ID()), anchor, &s.open, func(panel ui.Element) {
 				width := readerWidth(c, root, 24)

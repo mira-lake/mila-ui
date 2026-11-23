@@ -76,7 +76,7 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 	valPct := math.Round(state.hsv.V * 100)
 
 	c.Key("sv-spectrum")
-	sq := ui.Box(c).FillWidth().MinWidth(0).Height(152).Radius(8).
+	sq := ui.Box(c).FillWidth().MinWidth(0).Height(152).Radius(theme.RadiusCard).
 		Role(ui.RoleSlider).
 		Label(i18n.Text(c, "colorPickerSVLabel", nil)).
 		Range(0, 100, satPct).Step(1).

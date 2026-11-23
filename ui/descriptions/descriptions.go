@@ -48,7 +48,7 @@ func Descriptions(c *ui.Context, o Options) ui.Element {
 		root.Row().Wrap().AlignItems(ui.Stretch).Gap(20)
 	}
 	if o.Bordered {
-		root.Border(1, c.Theme().Border).Radius(8).Clip()
+		root.Border(1, c.Theme().Border).Radius(theme.RadiusCard).Clip()
 		if o.MinColumnWidth > 0 {
 			root.Gap(1).Background(c.Theme().Border)
 		}
