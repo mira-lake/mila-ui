@@ -55,7 +55,7 @@ type State struct {
 
 const notificationLimit = 3
 
-// MyGo v0.8.3 keeps each bound handle registered until the window closes.
+// MyGo v0.10.0 keeps each bound handle registered until the window closes.
 // Reuse the bindings across notices so focus work is bounded by stack capacity.
 type notificationControls struct {
 	close, action ui.Handle

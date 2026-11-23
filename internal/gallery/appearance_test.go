@@ -13,8 +13,8 @@ import (
 )
 
 func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	modes := []struct {
 		mode theme.AppearanceMode

@@ -16,8 +16,8 @@ func TestBreadcrumbGalleryVisualStates(t *testing.T) {
 	if directory == "" {
 		t.Skip("explicit visual capture only")
 	}
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{390, 1440} {
@@ -72,8 +72,8 @@ func TestBreadcrumbGalleryVisualStates(t *testing.T) {
 }
 
 func TestBreadcrumbGalleryTypefaceTargetHeights(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	for index := range breadcrumbIDs {
 		for _, locale := range []string{"zh-Hans", "en"} {

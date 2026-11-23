@@ -175,7 +175,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 					Disabled:   d.Disabled,
 				})
 				c.Key("tag-release")
-				tag.Tag(c, "v0.8.3", tag.Options{
+				tag.Tag(c, "v0.10.0", tag.Options{
 					Tone:       tag.TagBrand,
 					Borderless: d.Borderless,
 					Icon:       icons.Tag(),

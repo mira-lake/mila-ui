@@ -628,7 +628,7 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
 			ui.Row(c).Padding(24).Gap(16).Children(func() {
-				ui.Box(c).Key("slot-a").Width(120).Height(36).Children(func() {
+				ui.Box(c.Key("slot-a")).Width(120).Height(36).Children(func() {
 					if mountA {
 						bA := button.Button(c, "trigger-a", button.Options{Style: button.Style{ReduceMotion: true}})
 						hovercard.HoverCard(c, bA, hovercard.Options{
@@ -869,7 +869,7 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 						})
 					}
 					buildB := func() {
-						ui.Box(c).Key("slot-b").Width(120).Height(36).Children(func() {
+						ui.Box(c.Key("slot-b")).Width(120).Height(36).Children(func() {
 							if cancelB && mode == "unmounted" {
 								return
 							}

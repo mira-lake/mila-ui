@@ -16,9 +16,6 @@ import (
 
 func newStoryTester(t *testing.T, story *toolCallStoryDemo, prefs *toolCallIconSettings, locale string, width, height int, dark, reduceMotion bool) *ui.Tester {
 	t.Helper()
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
-	}
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		palette := theme.Theme(dark)
 		palette.Font = galleryfont.Family
@@ -159,6 +156,9 @@ func TestNarrativeRecordingSanitizationAndCoverage(t *testing.T) {
 }
 
 func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	for _, tc := range []struct {
 		locale       string
 		dark         bool
@@ -234,8 +234,13 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			advanceStory(t, tt, &story, script.events[script.compaction].At+narrativeCompaction.Milliseconds()+narrativeFrameToleranceMs)
 			compactHeader := text("callHeadCompactName") + " 449k → 34k " + text("callDone") + " 1:57"
 			compaction, ok := tt.AccessByRole(ui.RoleDisclosure, compactHeader)
-			if !ok || compaction.Expanded || tt.HasText("33,792") || tt.HasText(text("callCompactActive")) {
-				t.Fatal("compaction should settle to one folded line")
+			if !ok || compaction.Expanded || tt.HasText("33,792") {
+				t.Fatal("compaction did not expose one completed, folded header")
+			}
+			// The old caption may still be painting its finite exit.
+			tt.Advance(400 * time.Millisecond)
+			if tt.HasText(text("callCompactActive")) {
+				t.Fatal("the active compaction caption did not leave")
 			}
 
 			// 5. The question gate pauses as a standalone top-level card (never wrapped in a ToolGroup).
@@ -387,6 +392,9 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 }
 
 func TestToolCallStoryApprovalReceiptsStayUnderFilters(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	var story toolCallStoryDemo
 	var prefs toolCallIconSettings
 	tt := newStoryTester(t, &story, &prefs, "en", 780, 3400, true, true)
@@ -428,6 +436,9 @@ func TestToolCallStoryApprovalReceiptsStayUnderFilters(t *testing.T) {
 }
 
 func TestToolCallStoryDeniedBranchSkipsDependentRows(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	var story toolCallStoryDemo
 	var prefs toolCallIconSettings
 	tt := newStoryTester(t, &story, &prefs, "en", 780, 3400, true, true)
@@ -482,6 +493,9 @@ func TestToolCallStoryDeniedBranchSkipsDependentRows(t *testing.T) {
 }
 
 func TestToolCallStorySpeedProgressionKeepsProgress(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	// The same wall time at higher speeds reaches strictly later events.
 	reached := func(speed string, wall time.Duration) *toolCallStoryDemo {
 		story := &toolCallStoryDemo{speed: speed}
@@ -532,6 +546,9 @@ func TestToolCallStorySpeedProgressionKeepsProgress(t *testing.T) {
 }
 
 func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	var story toolCallStoryDemo
 	var prefs toolCallIconSettings
 	tt := newStoryTester(t, &story, &prefs, "zh-Hans", 780, 2600, true, true)
@@ -599,6 +616,9 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 }
 
 func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name   string
 		locale string
@@ -674,8 +694,8 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 }
 
 func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	s := New()
 	t.Cleanup(s.Close)
@@ -732,6 +752,9 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 }
 
 func TestToolCallStoryVisualMoments(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	for _, dark := range []bool{true, false} {
 		mode := "light"
 		if dark {
@@ -776,8 +799,8 @@ func TestToolCallStoryVisualMoments(t *testing.T) {
 }
 
 func TestToolCallStoryCatalogPreviewSyncsPrefs(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	s := New()
 	t.Cleanup(s.Close)

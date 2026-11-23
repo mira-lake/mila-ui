@@ -155,6 +155,8 @@ func fileTextReason(s FileSnapshot) string {
 	return ""
 }
 
+var fileLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
 func (d *FileDocument) adopt(s FileSnapshot) {
 	if d.Disk.Version != "" && d.Disk.Version != s.Version && d.LocationFeedback != "" {
 		d.LocationFeedback = "原定位版本已变化；请显式重新定位"
@@ -168,7 +170,7 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 	d.Disk = s
 	d.ReadOnlyReason = fileTextReason(s)
 	d.ReadError = ""
-	normalized := strings.ReplaceAll(s.Text, "\r\n", "\n")
+	normalized := fileLineEndings.Replace(s.Text)
 	if d.Editor.Buffer.String() != normalized {
 		d.Editor.Buffer.Reset(s.Text)
 	}
@@ -267,7 +269,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 		}
 		d.Disk.Text = t.Text
 		d.Disk.Version = r.Version
-		d.baseline = strings.ReplaceAll(t.Text, "\r\n", "\n")
+		d.baseline = fileLineEndings.Replace(t.Text)
 		d.Code.Buffer.Reset(t.Text)
 		if d.Dirty() {
 			d.Feedback = status.Unsaved

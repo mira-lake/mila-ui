@@ -541,15 +541,15 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth fl
 
 			if narrow {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
-					ui.Column(c).Key("card-speed").FillWidth().MinWidth(0).Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildSpeed)
-					ui.Column(c).Key("card-latency").FillWidth().MinWidth(0).Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildLatency)
-					ui.Column(c).Key("card-cache").FillWidth().MinWidth(0).Children(buildCache)
+					ui.Column(c.Key("card-speed")).FillWidth().MinWidth(0).Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildSpeed)
+					ui.Column(c.Key("card-latency")).FillWidth().MinWidth(0).Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildLatency)
+					ui.Column(c.Key("card-cache")).FillWidth().MinWidth(0).Children(buildCache)
 				})
 			} else {
 				ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(24).Children(func() {
-					ui.Column(c).Key("card-speed").MinWidth(210).Grow(1).Padding(2, 20, 2, 0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildSpeed)
-					ui.Column(c).Key("card-latency").MinWidth(210).Grow(1).Padding(2, 20, 2, 0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildLatency)
-					ui.Column(c).Key("card-cache").MinWidth(196).Grow(1).Padding(2, 0).Children(buildCache)
+					ui.Column(c.Key("card-speed")).MinWidth(210).Grow(1).Padding(2, 20, 2, 0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildSpeed)
+					ui.Column(c.Key("card-latency")).MinWidth(210).Grow(1).Padding(2, 20, 2, 0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildLatency)
+					ui.Column(c.Key("card-cache")).MinWidth(196).Grow(1).Padding(2, 0).Children(buildCache)
 				})
 			}
 		})
@@ -685,13 +685,13 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth fl
 		ui.Column(c).FillWidth().MaxWidth(860).MinWidth(0).Children(func() {
 			if narrow {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
-					ui.Column(c).Key("bar-daily-card").FillWidth().MinWidth(0).Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildDaily)
-					ui.Column(c).Key("bar-delta-card").FillWidth().MinWidth(0).Children(buildDelta)
+					ui.Column(c.Key("bar-daily-card")).FillWidth().MinWidth(0).Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildDaily)
+					ui.Column(c.Key("bar-delta-card")).FillWidth().MinWidth(0).Children(buildDelta)
 				})
 			} else {
 				ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(28).Children(func() {
-					ui.Column(c).Key("bar-daily-card").MinWidth(250).Grow(1).Padding(2, 24, 2, 0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildDaily)
-					ui.Column(c).Key("bar-delta-card").MinWidth(250).Grow(1).Padding(2, 0).Children(buildDelta)
+					ui.Column(c.Key("bar-daily-card")).MinWidth(250).Grow(1).Padding(2, 24, 2, 0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildDaily)
+					ui.Column(c.Key("bar-delta-card")).MinWidth(250).Grow(1).Padding(2, 0).Children(buildDelta)
 				})
 			}
 		})

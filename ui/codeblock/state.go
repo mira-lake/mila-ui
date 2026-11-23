@@ -58,13 +58,19 @@ func (s *State) setSource(source string, prefixBytes int) {
 	s.source, s.ready = source, true
 	s.revision++
 	s.breaks = s.breaks[:0]
-	for i := 0; i+1 < len(source); i++ {
-		if source[i] == '\r' && source[i+1] == '\n' {
-			s.breaks = append(s.breaks, i-len(s.breaks))
-			i++
+	s.lines = 1
+	for i := 0; i < len(source); i++ {
+		switch source[i] {
+		case '\r':
+			s.lines++
+			if i+1 < len(source) && source[i+1] == '\n' {
+				s.breaks = append(s.breaks, i-len(s.breaks))
+				i++
+			}
+		case '\n':
+			s.lines++
 		}
 	}
-	s.lines = strings.Count(source, "\n") + 1
 	if s.view.Buffer == nil {
 		s.view = editor.State{Buffer: editor.NewBuffer(source), ReadOnly: true,
 			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,

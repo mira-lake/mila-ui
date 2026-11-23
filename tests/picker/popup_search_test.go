@@ -374,9 +374,13 @@ func TestPopupSearchIMECompositionEnterDoesNotImmediatelySelect(t *testing.T) {
 	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
 	tt.Frame()
 	tt.Compose("Al", 2)
-	tt.Key(0, ui.KeyEnter) // Commits IME composition only; must not select Alpha yet.
+	tt.Key(0, ui.KeyEnter) // The input method owns this press.
+	if selected != "beta" || query != "" {
+		t.Fatal("composition Enter reached the picker")
+	}
+	tt.Type("Al")
 	if query != "Al" {
-		t.Fatalf("IME commit Enter did not populate query: got %q, want %q", query, "Al")
+		t.Fatalf("IME commit did not populate query: got %q, want %q", query, "Al")
 	}
 	if selected != "beta" {
 		t.Fatalf("IME commit Enter prematurely selected %q", selected)
@@ -492,6 +496,10 @@ func TestWavePickerSearchComposition(t *testing.T) {
 			tt.Key(0, ui.KeyDown)
 			tt.Compose("Gam", 3)
 			tt.Key(0, ui.KeyEnter)
+			if value != "" || len(ids) != 0 || query != "" {
+				t.Fatal("composition Enter reached the picker")
+			}
+			tt.Type("Gam")
 			if value != "" || len(ids) != 0 || query != "Gam" || !tt.HasText("Gamma") {
 				t.Fatalf("IME confirmed or lost the draft: value=%q IDs=%v query=%q", value, ids, query)
 			}

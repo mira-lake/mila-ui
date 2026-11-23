@@ -41,7 +41,7 @@ func descriptionOptions(index int, language string) descriptions.Options {
 		o.Bordered = true
 	case 3:
 		o.MinColumnWidth = 240
-		o.Items = append(o.Items, descriptions.DescriptionItem{ID: "version", Label: t("Version"), Value: "v0.8.3"}, descriptions.DescriptionItem{ID: "updated", Label: t("Updated"), Value: "2026-11-12 19:00"})
+		o.Items = append(o.Items, descriptions.DescriptionItem{ID: "version", Label: t("Version"), Value: "v0.10.0"}, descriptions.DescriptionItem{ID: "updated", Label: t("Updated"), Value: "2026-11-12 19:00"})
 		o.Items = append(o.Items, descriptions.DescriptionItem{ID: "note", Label: t("Note"), Value: t("LongValue"), FullWidth: true})
 	case 4:
 		o.Vertical, o.MinColumnWidth = true, 100

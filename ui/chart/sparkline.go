@@ -300,7 +300,7 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 	}
 
 	if primaryText != "" {
-		valEl := ui.Text(c, primaryText).Key("sparkline-value").FontSize(valSize).FontWeight(600).FontFeatures("tnum").NoWrap()
+		valEl := ui.Text(c.Key("sparkline-value"), primaryText).FontSize(valSize).FontWeight(600).FontFeatures("tnum").NoWrap()
 		if isMissing {
 			valEl.TextColor(t.Text.Secondary)
 		} else {
@@ -325,7 +325,7 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 		} else if !inspecting && o.Color != (ui.Color{}) {
 			subColor = toneColor
 		}
-		ui.Text(c, secondaryText).Key("sparkline-aside").FontSize(subSize).FontWeight(500).FontFeatures("tnum").NoWrap().TextColor(subColor)
+		ui.Text(c.Key("sparkline-aside"), secondaryText).FontSize(subSize).FontWeight(500).FontFeatures("tnum").NoWrap().TextColor(subColor)
 	}
 }
 

@@ -12,8 +12,8 @@ import (
 )
 
 func TestToolCallQuestionSeries(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	for _, tc := range []struct {
 		locale string

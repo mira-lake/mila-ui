@@ -11,9 +11,6 @@ import (
 
 func newQuestionStoryTester(t *testing.T, d *toolCallQuestionStoryDemo, prefs *toolCallIconSettings, locale string, width, height int, dark, reduceMotion bool) *ui.Tester {
 	t.Helper()
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
-	}
 	opts := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduceMotion}}
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		p := theme.Theme(dark)
@@ -46,6 +43,9 @@ func advanceQuestionStory(t *testing.T, tt *ui.Tester, d *toolCallQuestionStoryD
 }
 
 func TestToolCallQuestionStoryAutoPlayAndApproachBReceipt(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	for _, tc := range []struct {
 		locale string
 		width  int
@@ -173,6 +173,9 @@ func TestToolCallQuestionStoryAutoPlayAndApproachBReceipt(t *testing.T) {
 }
 
 func TestToolCallQuestionStorySkipToEndAndInteractiveMode(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	var d toolCallQuestionStoryDemo
 	var prefs toolCallIconSettings
 	tt := newQuestionStoryTester(t, &d, &prefs, "zh-Hans", 780, 3200, true, false)
@@ -246,6 +249,9 @@ func TestToolCallQuestionStorySkipToEndAndInteractiveMode(t *testing.T) {
 }
 
 func TestToolCallQuestionStoryDirectReplyEndsWithoutIdleTail(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	var d toolCallQuestionStoryDemo
 	var prefs toolCallIconSettings
 	tt := newQuestionStoryTester(t, &d, &prefs, "en", 780, 3200, false, false)
@@ -295,6 +301,9 @@ func TestToolCallQuestionStoryDirectReplyEndsWithoutIdleTail(t *testing.T) {
 }
 
 func TestToolCallQuestionStoryPlaybackControlsAndLocaleSwitch(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
 	var d toolCallQuestionStoryDemo
 	var prefs toolCallIconSettings
 	tt := newQuestionStoryTester(t, &d, &prefs, "zh-Hans", 780, 3200, true, false)

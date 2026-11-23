@@ -76,6 +76,8 @@ func TestHoldButtonDangerRetractNoFlashAndConfirmSettle(t *testing.T) {
 					t.Fatalf("confirmation frame did not immediately latch disabled state: %+v", info)
 				}
 				if reduced {
+					// Commit the native disabled control's input cleanup.
+					tt.Advance(time.Second / 60)
 					if tt.FramePending() {
 						t.Fatal("reduced-motion confirmation kept scheduling settle frames")
 					}
@@ -112,6 +114,8 @@ func TestHoldButtonDangerRetractNoFlashAndConfirmSettle(t *testing.T) {
 				if !confirmed || calls != 2 {
 					t.Fatalf("keyboard confirm failed: confirmed=%v calls=%d", confirmed, calls)
 				}
+				// One native frame may settle focus after the button disables itself.
+				tt.Advance(time.Second / 60)
 				settleBuilds := builds
 				prev = bytes.Clone(tt.Image().Pix)
 				changes = 0

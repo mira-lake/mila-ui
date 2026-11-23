@@ -193,7 +193,7 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 					c.Key("pill-new")
 					badge.Badge(c, badge.Options{Text: badgeCopy(locale, "InlineRelease"), Tone: badge.BadgeAccent, Size: d.sizeOpt(), Disabled: d.Disabled})
 					c.Key("pill-ver")
-					badge.Badge(c, badge.Options{Text: "v0.8.3", Tone: badge.BadgeBrand, Size: d.sizeOpt(), Disabled: d.Disabled})
+					badge.Badge(c, badge.Options{Text: "v0.10.0", Tone: badge.BadgeBrand, Size: d.sizeOpt(), Disabled: d.Disabled})
 					c.Key("pill-queue")
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 10).Radius(6).Background(t.SurfaceHover.Alpha(.5)).Border(1, t.Border).Children(func() {
 						ui.Text(c, badgeCopy(locale, "InlineQueue")).FontSize(theme.FontCaption)

@@ -516,8 +516,8 @@ func TestSnapshotCoordinatesSurviveNativeBufferNormalization(t *testing.T) {
 	if got := reader.SelectedText(); got != "\n🧭 hit" {
 		t.Fatalf("native selection = %q", got)
 	}
-	if !strings.Contains(doc.Text(), "hit\rkept") {
-		t.Fatal("standalone carriage return was removed")
+	if got := doc.Text(); got != "中文\n\n🧭 hit\nkept\n" {
+		t.Fatalf("snapshot lost a native logical line: %q", got)
 	}
 }
 

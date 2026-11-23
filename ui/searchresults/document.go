@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // Range is a nonempty half-open UTF-8 byte range in a Document's LF-normalized
@@ -14,27 +16,14 @@ type Range struct{ Start, End int }
 // version; a changed source requires a new Document and a new result batch.
 type Document struct{ id, version, title, path, text string }
 
-// NewDocument creates an immutable snapshot with LF line endings. It also
-// collapses repeated CRs before an LF so passing Text to a native editor buffer
-// cannot change the byte offsets. Identity and version must be nonempty.
+// NewDocument creates an immutable snapshot with native editor line endings.
+// CRLF and lone CR become LF. Identity and version must be nonempty.
 func NewDocument(id, version, title, path, text string) *Document {
 	if id == "" || version == "" || !utf8.ValidString(text) {
 		return nil
 	}
-	if strings.Contains(text, "\r\n") {
-		var normalized strings.Builder
-		normalized.Grow(len(text))
-		for {
-			before, rest, found := strings.Cut(text, "\r\n")
-			if !found {
-				normalized.WriteString(before)
-				break
-			}
-			normalized.WriteString(strings.TrimRight(before, "\r"))
-			normalized.WriteByte('\n')
-			text = rest
-		}
-		text = normalized.String()
+	if strings.ContainsRune(text, '\r') {
+		text = editor.NewBuffer(text).String()
 	}
 	return &Document{id, version, title, path, text}
 }

@@ -16,7 +16,7 @@ import (
 )
 
 func TestCodeBlockOriginalBytesAndSelectionMapping(t *testing.T) {
-	for _, source := range []string{"", "a\nb\n", "\t中文  \r\nnext\nlast\r\n", "a\r\nb\r\nc", "literal \\n and \\t  "} {
+	for _, source := range []string{"", "a\nb\n", "\t中文  \r\nnext\nlast\r\n", "a\r\nb\r\nc", "a\rb\r\r\nc", "literal \\n and \\t  "} {
 		t.Run(fmt.Sprintf("%q", source), func(t *testing.T) {
 			var s codeblock.State
 			s.SetSource(source)

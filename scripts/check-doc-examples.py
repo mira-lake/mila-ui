@@ -21,10 +21,15 @@ def main():
     if not active_job():
         return run_owned([sys.executable, str(Path(__file__).resolve()), sdk])
 
-    go_version_match = re.search(r"^go\s+(\S+)$", (ROOT / "go.mod").read_text(), re.M)
+    module = (ROOT / "go.mod").read_text()
+    go_version_match = re.search(r"^go\s+(\S+)$", module, re.M)
+    mygo_version_match = re.search(r"^\s*github\.com/egoist/mygo\s+(v\S+)$", module, re.M)
     if not go_version_match:
         raise SystemExit("go.mod must declare a Go version")
+    if not mygo_version_match:
+        raise SystemExit("go.mod must pin the MyGo SDK")
     go_version = go_version_match.group(1)
+    mygo_version = mygo_version_match.group(1)
 
     complete = []
     fragments = 0
@@ -44,7 +49,8 @@ def main():
         work = Path(temporary)
         (work / "go.mod").write_text(
             f"module example.test/mila-ui-docs\n\ngo {go_version}\n\n"
-            "require (\n github.com/mira-lake/mila-ui v0.0.0\n github.com/egoist/mygo v0.8.3\n)\n\n"
+            "require (\n github.com/mira-lake/mila-ui v0.0.0\n"
+            f" github.com/egoist/mygo {mygo_version}\n)\n\n"
             f'replace github.com/mira-lake/mila-ui => "{ROOT}"\n'
         )
         (work / "go.sum").write_bytes((ROOT / "go.sum").read_bytes())

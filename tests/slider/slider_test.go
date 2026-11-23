@@ -881,6 +881,10 @@ func TestWaveSliderInputIMECommitKeepsDraft(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Compose("62", 2)
 	tt.Key(0, ui.KeyEnter)
+	if value != 25 || changes != 0 {
+		t.Fatal("composition Enter committed the slider")
+	}
+	tt.Type("62")
 	draft := sliderAccess(t, tt, ui.RoleTextField, "Exact level").Value
 	if value != 25 || changes != 0 || draft != "62" {
 		t.Fatalf("IME commit changed value or lost the draft: value=%g changes=%d draft=%q", value, changes, draft)

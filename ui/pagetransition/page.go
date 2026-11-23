@@ -73,7 +73,7 @@ type regionState struct {
 // pages, so a page that does not paint its own background lets the page behind
 // show through. The region does not move keyboard focus by itself; keep focus
 // on navigation outside the region, or move it into the new page with a host
-// handle once the page is visible. In MyGo v0.8.3, the fade-through hold can
+// handle once the page is visible. In MyGo v0.10.0, the fade-through hold can
 // discard a focus request made on a descendant before it appears.
 //
 // The region owns only presentation: a rebuild that keeps the same page

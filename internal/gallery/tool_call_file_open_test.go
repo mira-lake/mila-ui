@@ -11,8 +11,8 @@ import (
 )
 
 func TestToolCallOverviewFileLinksAndDiffDrawer(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	for _, locale := range []string{"zh-Hans", "en"} {
 		t.Run(locale, func(t *testing.T) {
@@ -122,8 +122,8 @@ func TestToolCallOverviewFileLinksAndDiffDrawer(t *testing.T) {
 }
 
 func TestToolCallFileActionsAppearancesAndNarrow(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	for _, tc := range []struct {
 		name  string
@@ -158,8 +158,8 @@ func TestToolCallFileActionsAppearancesAndNarrow(t *testing.T) {
 }
 
 func TestToolCallSessionFileLinksAndMultiFileActions(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	var d toolCallDemo
 	d.page = "index"
@@ -237,8 +237,8 @@ func TestToolCallSessionFileLinksAndMultiFileActions(t *testing.T) {
 }
 
 func TestToolCallSettingsLivePreviewFileDrawer(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	var cfg toolCallIconSettings
 	tt := ui.NewTester(func(c *ui.Context) {

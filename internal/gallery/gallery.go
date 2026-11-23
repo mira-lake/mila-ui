@@ -313,7 +313,7 @@ func (s *State) componentBody(c *ui.Context, viewportWidth, pad float32, narrow 
 		}
 		entry.render(s, c, size)
 		if entry.frame == scrollFrame {
-			text(c, "mila-ui · MyGo 0.8.3 · 本地组件示例", 12, theme.Colors(s.Dark).Tertiary)
+			text(c, "mila-ui · MyGo 0.10.0 · 本地组件示例", 12, theme.Colors(s.Dark).Tertiary)
 		}
 	})
 }

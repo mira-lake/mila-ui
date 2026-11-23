@@ -191,6 +191,10 @@ func TestWavePaletteIMECommit(t *testing.T) {
 	}, 600, 450)
 	tt.Compose("Beta", 4)
 	tt.Key(0, ui.KeyEnter)
+	if !s.Open || s.Query != "" || chosen != "" {
+		t.Fatal("composition Enter reached the command palette")
+	}
+	tt.Type("Beta")
 	if !s.Open || s.Query != "Beta" || chosen != "" {
 		t.Fatalf("IME commit invoked a command: open=%t query=%q chosen=%q", s.Open, s.Query, chosen)
 	}

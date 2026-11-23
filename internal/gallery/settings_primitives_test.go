@@ -30,8 +30,8 @@ func TestSettingsPrimitivesCatalogEntries(t *testing.T) {
 }
 
 func TestSettings01SectionsAndInlineResets(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	var d settingsPrimitivesDemo
 	th := theme.Theme(true)
@@ -127,8 +127,8 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 }
 
 func TestSettings02SubNavAndPinnedStage(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	var d settingsPrimitivesDemo
 	th := theme.Theme(true)

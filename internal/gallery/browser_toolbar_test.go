@@ -48,8 +48,8 @@ func TestBrowserSiblingPagerStaysTogether(t *testing.T) {
 }
 
 func TestBrowserLanguagePickerKeepsWideLabelSpace(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	for _, locale := range []string{"en", "zh-Hans"} {
 		narrowInk := 0

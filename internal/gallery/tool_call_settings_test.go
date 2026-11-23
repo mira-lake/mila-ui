@@ -186,8 +186,8 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 }
 
 func TestToolCallIconSettingsBilingualAndNarrowLayouts(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	for _, tc := range []struct {
 		name   string

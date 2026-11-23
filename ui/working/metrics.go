@@ -619,11 +619,11 @@ func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
 	if !o.Snapshot.Terminal || o.Slot != o.Snapshot.Ref {
 		return ui.Element{}
 	}
-	root := ui.Row(c).Height(36).FillWidth().MinWidth(0).Gap(themepkg.SpaceInline).AlignItems(ui.Center)
-	root.Key(struct {
+	key := struct {
 		Kind string
 		Ref  MetricsRef
-	}{"round", o.Snapshot.Ref})
+	}{"round", o.Snapshot.Ref}
+	root := ui.Row(c.Key(key)).Height(36).FillWidth().MinWidth(0).Gap(themepkg.SpaceInline).AlignItems(ui.Center)
 	open := ui.Local(root, "metrics-open", func() bool { return false })
 	return root.Children(func() {
 		if o.Actions != nil {

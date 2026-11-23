@@ -32,7 +32,11 @@ func renderDrawer(c *ui.Context, index int, d *drawerDemo) {
 	surface.Drawer(c, &d.Open, surface.DrawerOptions{Title: text("Title"), Description: text("Description"), Side: surface.DrawerSide(index)}, func() {
 		c.Key("workspace-name")
 		input.SettingRow(c, input.FieldOptions{Label: text("Field"), Stacked: true}, func() ui.Element {
-			return input.Input(c, &d.Draft, input.Options{Label: text("Field")}).AutoFocus()
+			field := input.Input(c, &d.Draft, input.Options{Label: text("Field")})
+			if d.Scroll.Y == 0 {
+				field.AutoFocus()
+			}
+			return field
 		})
 		for i := range 14 {
 			c.Key(i)
@@ -96,7 +100,9 @@ func (m *model) View(c *ui.Context) {
   Title: "Reading preferences", Description: "Prepare a comfortable workspace for your next reading session.", Side: surface.%s,
  }, func() {
   input.SettingRow(c, input.FieldOptions{Label: "Workspace name", Stacked: true}, func() ui.Element {
-   return input.Input(c, &m.Draft, input.Options{Label: "Workspace name"}).AutoFocus()
+   field := input.Input(c, &m.Draft, input.Options{Label: "Workspace name"})
+   if m.Scroll.Y == 0 { field.AutoFocus() }
+   return field
   })
   for i := range 14 {
    c.Key(i)

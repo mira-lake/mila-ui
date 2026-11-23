@@ -161,31 +161,24 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		edit := func() bool { return act() && !o.ReadOnly }
 		ui.PopoverBase(c.Key(datePopupKey{anchor.ID(), s}), anchor, &s.Open, func(panel ui.Element) {
 			width := float32(320)
-			w, h := c.Size()
+			w, _ := c.Size()
 			if months == 2 && w >= 700 && !s.calendar.zoom {
 				width = 624
 			}
 			surface.StylePopover(c, panel).Width(min(width, w-24)).Label(o.Label)
-			r := anchor.Bounds()
-			room := max(r.Y, h-r.Y-r.H) - 62
-			if o.Confirm {
-				// Bound the whole composition so draft updates cannot push its
-				// fixed actions beyond the attached popup's visible height.
-				panel.MaxHeight(max(80, room))
+			if len(presets) > 0 {
+				ui.Row(c.Key("presets")).Shrink(0).Wrap().Gap(theme.SpaceMicro).Children(func() {
+					for _, p := range presets {
+						c.Key(p.ID)
+						button.Button(c, p.Label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(p.Range)}}).OnClick(func() {
+							if edit() {
+								s.draft = CalendarValue{DateRange: p.Range}
+							}
+						})
+					}
+				})
 			}
-			ui.Scroll(c).MaxHeight(max(80, room)).MinHeight(0).MinWidth(0).Shrink(1).Clip().Gap(theme.SpaceControl).Children(func() {
-				if len(presets) > 0 {
-					ui.Row(c).Wrap().Gap(theme.SpaceMicro).Children(func() {
-						for _, p := range presets {
-							c.Key(p.ID)
-							button.Button(c, p.Label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(p.Range)}}).OnClick(func() {
-								if edit() {
-									s.draft = CalendarValue{DateRange: p.Range}
-								}
-							})
-						}
-					})
-				}
+			ui.Scroll(c.Key("calendar-scroll")).MinHeight(0).MinWidth(0).Shrink(1).Clip().Children(func() {
 				c.Key("calendar")
 				Calendar(c, &s.calendar, Options{Label: o.Label, Value: s.draft, Mode: o.Mode, Constraints: o.Constraints, Today: today, WeekStartsOn: o.WeekStartsOn, Months: months, ReadOnly: o.ReadOnly, ShowToday: o.ShowToday,
 					OnChange: func(v CalendarValue) {

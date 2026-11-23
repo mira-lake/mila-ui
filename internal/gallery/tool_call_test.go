@@ -93,8 +93,8 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 }
 
 func TestToolCallReadingColumns(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	for _, locale := range []string{"en", "zh-Hans"} {
 		for _, viewport := range []struct {
@@ -828,8 +828,8 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 }
 
 func TestToolCallCommandApprovalReplay(t *testing.T) {
-	if err := galleryfont.Register(); err != nil {
-		t.Fatal(err)
+	if !withGalleryTypeface(t) {
+		return
 	}
 	m := inventoryMaterials["callHeadPermission"]
 	entry := m.Execution

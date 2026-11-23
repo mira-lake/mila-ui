@@ -74,8 +74,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		case g.total == 0:
 			status = i18n.Text(c, "pieZero", nil)
 		}
-		c.Key("plot")
-		area := ui.Box(c).Key("pie-plot").FillWidth().Height(o.Height).Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
+		area := ui.Box(c.Key("pie-plot")).FillWidth().Height(o.Height).Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
 		motion := ui.Local(area, "pie-motion", func() pieChartPaint { return pieChartPaint{} })
 		reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 		motion.prepare(c.Now(), g, reduced)

@@ -51,10 +51,12 @@ func TestCodeInputCompositionArrowsLeavePreeditWithNativeEditor(t *testing.T) {
 			}
 			tt.Compose("a", 1)
 			tt.Key(0, tc.key)
-			// In the software native editor an arrow commits preedit before
-			// editing. It must not be discarded by cross-cell navigation.
+			if state.Value() != "4" || !tt.Focused("Code, digit 2") {
+				t.Fatalf("composition arrow moved out of its cell: cells=%q", state.Cells)
+			}
+			tt.Type("a")
 			if state.Value() != "4A" || !tt.Focused("Code, digit 3") {
-				t.Fatalf("arrow discarded native composition: cells=%q", state.Cells)
+				t.Fatalf("IME commit lost the code or focus: cells=%q", state.Cells)
 			}
 		})
 	}

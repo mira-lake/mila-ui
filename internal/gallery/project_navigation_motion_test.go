@@ -98,7 +98,12 @@ func TestProjectNavigationArchiveReducedMotionSettles(t *testing.T) {
 	}
 	tt.Move(350, 535)
 	tt.Advance(3100*time.Millisecond + time.Millisecond)
-	if !d.Archived["conversation-review"] || !d.ArchiveReflowUntil.IsZero() || tt.FramePending() {
-		t.Fatal("reduced motion retained an exit window or animation work")
+	if !d.Archived["conversation-review"] || !d.ArchiveReflowUntil.IsZero() {
+		t.Fatal("reduced motion retained a row exit")
+	}
+	// Give native hover and focus reconciliation its next frame after removal.
+	tt.Advance(time.Second / 60)
+	if tt.FramePending() {
+		t.Fatal("reduced motion kept requesting frames")
 	}
 }
