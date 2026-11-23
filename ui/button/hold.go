@@ -10,6 +10,18 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const holdRetractDuration = 180 * time.Millisecond
+
+type holdButtonMotion struct {
+	active       bool
+	start        time.Time
+	duration     time.Duration
+	retractStart time.Time
+	retractFrom  float32
+	fill         ui.Color
+	edge         ui.Color
+}
+
 // HoldButtonOptions configures a deliberate, continuous press. Duration defaults
 // to 0.6 seconds. ConfirmedLabel describes confirmation, not a business outcome.
 // OnConfirm runs once at the threshold, after confirmed has been set to true.
@@ -62,14 +74,59 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 	}
 	b.Label(shown).Description(i18n.Text(c, "holdHint", map[string]any{"seconds": duration.Seconds()}))
 	RenderContent(c, b, shown, Options{Style: style, Icon: icon})
+	m := ui.Local(b, "mila-hold-motion", func() holdButtonMotion { return holdButtonMotion{} })
+	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
 	if start := hold.Start(b); !start.IsZero() {
-		holdButtonFill(c, b, start, duration, style)
+		fill, edge := holdButtonFill(c, b, start, duration, style)
+		m.active, m.start, m.duration, m.retractStart = true, start, duration, time.Time{}
+		m.fill, m.edge = fill, edge
+	} else {
+		if fired || done || reduced || b.IsDisabled() || !b.InView() || c.WindowHidden() {
+			m.active, m.retractStart = false, time.Time{}
+		} else if m.active {
+			m.active = false
+			if m.duration > 0 {
+				if reached := min(max(float32(c.Now().Sub(m.start))/float32(m.duration), 0), 1); reached > 0.01 {
+					m.retractStart, m.retractFrom = c.Now(), reached
+				}
+			}
+		} else if !m.retractStart.IsZero() && c.Now().Sub(m.retractStart) >= holdRetractDuration {
+			m.retractStart = time.Time{}
+		}
+		if !m.retractStart.IsZero() {
+			holdButtonRetract(c, b, m, style)
+		}
 	}
 	return b
 }
 
+func drawHoldFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, color, edge ui.Color, showEdge bool) {
+	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 {
+		return
+	}
+	p.Clip(bounds, radius, func() {
+		const edgeWidth = float32(2)
+		dx := -bounds.W * (1 - fraction)
+		// Translate the full-size fill and leading edge together by continuous
+		// floating-point dx so GPU/CPU OpFill applies subpixel antialiasing
+		// without Painter.snap integer stepping or 1px seam shimmer.
+		p.Transform(ui.Translation(dx, 0), 0, 0, func() {
+			if color.A > 0 {
+				fillRect := bounds
+				if showEdge && edge.A == 255 && fillRect.W > 1 {
+					fillRect.W -= 1
+				}
+				p.Fill(fillRect, color, 0)
+			}
+			if showEdge && edge.A > 0 {
+				p.Fill(ui.Rect{X: bounds.X + bounds.W - edgeWidth, Y: bounds.Y, W: edgeWidth, H: bounds.H}, edge, 0)
+			}
+		})
+	})
+}
+
 // Paint schedules redraws, with only one view wake-up at the hold deadline.
-func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style Style) {
+func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style Style) (ui.Color, ui.Color) {
 	tok := theme.TokensFor(c.Theme())
 	radius := c.Theme().Radius
 	color := tok.Selection.SurfacePressed
@@ -90,5 +147,34 @@ func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.
 	case Primary:
 		color = tok.Action.PrimaryHover
 	}
-	hold.FillWithEdge(b, start, duration, radius, color, edge)
+	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		fraction := min(max(float32(p.Now().Sub(start))/float32(duration), 0), 1)
+		drawHoldFill(p, bounds, radius, fraction, color, edge, fraction < 1)
+		if fraction < 1 {
+			p.AnimationFrame()
+		}
+	})
+	return color, edge
+}
+
+func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style) {
+	tok := theme.TokensFor(c.Theme())
+	radius := c.Theme().Radius
+	if style.Variant == Danger && tok.Mode == theme.AppearanceBlack {
+		b.DrawOver(func(p *ui.Painter, bounds ui.Rect) {
+			p.Stroke(bounds, tok.Action.DangerBorder, radius, theme.BorderWidthBase)
+		})
+	}
+	retractStart, retractFrom, fill, edge := m.retractStart, m.retractFrom, m.fill, m.edge
+	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		t := min(max(float32(p.Now().Sub(retractStart))/float32(holdRetractDuration), 0), 1)
+		if t >= 1 {
+			return
+		}
+		inv := 1 - t
+		fraction := retractFrom * inv * inv * inv
+		fade := inv * inv
+		drawHoldFill(p, bounds, radius, fraction, theme.ScaleAlpha(fill, fade), theme.ScaleAlpha(edge, fade), true)
+		p.AnimationFrame()
+	})
 }

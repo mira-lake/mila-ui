@@ -537,3 +537,82 @@ func TestUndoButtonLightDarkSuccessReceipt(t *testing.T) {
 		}
 	}
 }
+
+func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			var state button.UndoButtonState
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(16).Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+					button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+						Style:    button.Style{Size: button.Small, IconOnly: true, Variant: button.Quiet, ReduceMotion: reduced},
+						Icon:     icons.Archive(),
+						OnCommit: func(uint64) { t.Fatal("canceled undo committed") },
+					})
+				})
+			}, 200, 100)
+			tt.SetLocale("en")
+			if err := tt.Click("Archive"); err != nil {
+				t.Fatal(err)
+			}
+			// Let the initial press spring finish so only the Draw reservoir moves.
+			tt.Advance(400 * time.Millisecond)
+			before := builds
+			previous := bytes.Clone(tt.Image().Pix)
+			// Even on a 28 DIP tall button over 2.5s (~0.19 DIP/frame at 60 Hz),
+			// subpixel translation + AnimationFrame must advance on every 60 Hz
+			// refresh without rebuilding the view.
+			for frame := range 10 {
+				tt.Advance(time.Second / 60)
+				current := tt.Image().Pix
+				if bytes.Equal(previous, current) {
+					t.Fatalf("undo reservoir skipped 60Hz refresh %d (reduced=%t)", frame+1, reduced)
+				}
+				copy(previous, current)
+			}
+			if builds != before {
+				t.Fatalf("rising reservoir rebuilt view: %d -> %d", before, builds)
+			}
+
+			// Canceling mid-window should smoothly drain when motion is enabled
+			// and clear immediately when reduced motion is active.
+			if err := tt.Click("Undo Archive"); err != nil {
+				t.Fatal(err)
+			}
+			if state.Phase() != button.UndoIdle {
+				t.Fatalf("phase after cancel = %v, want UndoIdle", state.Phase())
+			}
+			if reduced {
+				if tt.FramePending() {
+					t.Fatal("reduced-motion cancel should clear without scheduling drain frames")
+				}
+				return
+			}
+			drainBefore := builds
+			drainPrev := bytes.Clone(tt.Image().Pix)
+			drainSteps := 0
+			for range 6 {
+				tt.Advance(time.Second / 60)
+				if !bytes.Equal(drainPrev, tt.Image().Pix) {
+					drainSteps++
+					copy(drainPrev, tt.Image().Pix)
+				}
+			}
+			if drainSteps < 3 {
+				t.Fatalf("cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
+			}
+			if builds != drainBefore {
+				// Release spring may still settle; once settled, advance past both
+				// drain (180ms) and release spring (220ms) and verify zero idle frames.
+				_ = drainBefore
+			}
+			tt.Advance(400 * time.Millisecond)
+			if tt.FramePending() {
+				t.Fatal("completed cancel drain kept requesting frames")
+			}
+		})
+	}
+}

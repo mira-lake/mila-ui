@@ -340,3 +340,63 @@ func TestHoldButtonHostDisablesAsItHidesAtDeadline(t *testing.T) {
 		t.Fatal("host disable did not cancel the hold at the deadline")
 	}
 }
+
+func TestHoldButtonSubpixelProgressAndSmoothRetract(t *testing.T) {
+	confirmed, builds := false, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(20).Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+			button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+				Duration:  time.Second,
+				Style:     button.Style{Variant: button.Danger},
+				OnConfirm: func() { t.Fatal("early release confirmed") },
+			})
+		})
+	}, 400, 140)
+	r, ok := tt.Find("Hold to delete")
+	if !ok {
+		t.Fatal("missing hold button")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.KeyDown(ui.KeySpace)
+	// Advance past initial frames so only Draw progress paints.
+	tt.Advance(150 * time.Millisecond)
+	before := builds
+	prev := bytes.Clone(tt.Image().Pix)
+	for frame := range 10 {
+		tt.Advance(time.Second / 60)
+		if bytes.Equal(prev, tt.Image().Pix) {
+			t.Fatalf("hold button skipped 60Hz refresh %d", frame+1)
+		}
+		copy(prev, tt.Image().Pix)
+	}
+	if builds != before {
+		t.Fatalf("hold progress rebuilt view: %d -> %d", before, builds)
+	}
+
+	// Release early at ~32%: retract smoothly across multiple 60Hz frames
+	// without rebuilding the view, then stop requesting frames cleanly.
+	tt.KeyUp(ui.KeySpace)
+	retractBuilds := builds
+	retractPrev := bytes.Clone(tt.Image().Pix)
+	retractSteps := 0
+	for range 6 {
+		tt.Advance(time.Second / 60)
+		if !bytes.Equal(retractPrev, tt.Image().Pix) {
+			retractSteps++
+			copy(retractPrev, tt.Image().Pix)
+		}
+	}
+	if retractSteps < 3 {
+		t.Fatalf("early-release retract painted only %d changing frames, want smooth multi-frame retract", retractSteps)
+	}
+	if builds != retractBuilds {
+		t.Fatalf("retract rebuilt view: %d -> %d", retractBuilds, builds)
+	}
+	tt.Advance(300 * time.Millisecond)
+	if tt.FramePending() || confirmed {
+		t.Fatalf("retract did not settle cleanly: pending=%v confirmed=%v", tt.FramePending(), confirmed)
+	}
+	_ = r
+}

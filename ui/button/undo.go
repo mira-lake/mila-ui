@@ -10,6 +10,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const undoDrainDuration = 180 * time.Millisecond
+
 // UndoButtonOptions configures a delayed action with a reversible waiting window.
 // Duration defaults to 2.5 seconds; FeedbackDuration defaults to 600 milliseconds.
 // OnCommit receives an attempt ticket once the window expires. Like HoldButton's
@@ -93,9 +95,14 @@ func (s *UndoButtonState) Reset() {
 }
 
 type undoButtonMount struct {
-	state *UndoButtonState
-	phase UndoButtonPhase
-	path  ui.Path
+	state      *UndoButtonState
+	phase      UndoButtonPhase
+	wasPending bool
+	lastStart  time.Time
+	lastDur    time.Duration
+	drainStart time.Time
+	drainFrom  float32
+	drainColor ui.Color
 }
 
 // Close detaches the mounted button and invalidates its outstanding ticket.
@@ -127,15 +134,17 @@ func (m *undoButtonMount) Close() error {
 //
 // It shares Style and reserves the largest label width across phases.
 // Icon defaults to Timer; pending uses Undo2 and success uses Check. Reduced
-// motion retains the essential timed fill without ripples or press movement.
-// Use only OnCommit for the action, never the returned element's OnClick or
-// Clicked. The returned element supports this build's layout/focus configuration.
+// motion retains the essential timed fill without feathered crest or press
+// movement. Use only OnCommit for the action, never the returned element's
+// OnClick or Clicked. The returned element supports this build's layout/focus
+// configuration.
 func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButtonOptions) ui.Element {
 	b := ui.ButtonBase(c).Role(ui.RoleButton)
 	m := ui.Local(b, "mila-undo", func() undoButtonMount { return undoButtonMount{} })
 	if m.state != state {
 		_ = m.Close()
 		m.state = state
+		m.wasPending, m.drainStart = false, time.Time{}
 		if state != nil {
 			state.Reset()
 			state.mount = m
@@ -244,8 +253,33 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 		b.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
 	}
 	RenderContent(c, b, shown, Options{Style: style, Icon: icon, Progress: true})
-	if phase == UndoPending || phase == UndoCommitting || phase == UndoSucceeded {
-		undoButtonFill(c, b, state, m, style)
+	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
+	switch phase {
+	case UndoPending:
+		m.wasPending = true
+		m.lastStart, m.lastDur = state.start, state.duration
+		m.drainStart = time.Time{}
+		m.drainColor = undoFillColor(tok, style, phase, b.Pressed())
+		undoButtonFill(c, b, state, style)
+	case UndoCommitting, UndoSucceeded:
+		m.wasPending, m.drainStart = false, time.Time{}
+		undoButtonFill(c, b, state, style)
+	case UndoIdle:
+		if m.wasPending {
+			m.wasPending = false
+			if !reduced && !b.IsDisabled() && b.InView() && !c.WindowHidden() && m.lastDur > 0 {
+				if reached := min(max(float32(c.Now().Sub(m.lastStart))/float32(m.lastDur), 0), 1); reached > 0.01 {
+					m.drainStart, m.drainFrom = c.Now(), reached
+				}
+			}
+		} else if !m.drainStart.IsZero() && (reduced || b.IsDisabled() || !b.InView() || c.WindowHidden() || c.Now().Sub(m.drainStart) >= undoDrainDuration) {
+			m.drainStart = time.Time{}
+		}
+		if !m.drainStart.IsZero() {
+			undoButtonDrain(c, b, m, style)
+		}
+	default:
+		m.wasPending, m.drainStart = false, time.Time{}
 	}
 	return b
 }
@@ -268,26 +302,63 @@ func undoButtonLabels(c *ui.Context, label string, o UndoButtonOptions, phase Un
 	return labels
 }
 
-func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButtonMount, style Style) {
-	tok := theme.TokensFor(c.Theme())
+func undoFillColor(tok theme.Tokens, style Style, phase UndoButtonPhase, pressed bool) ui.Color {
 	color := tok.Selection.SurfacePressed
 	if tok.Mode == theme.AppearanceBlack {
 		color = tok.Border.Hairline
 	}
 	switch {
-	case s.phase == UndoSucceeded:
+	case phase == UndoSucceeded:
 		color = tok.Status.Success.Surface
 		if tok.Mode == theme.AppearanceBlack {
 			color = tok.Status.Success.SurfaceHover
 		}
 	case style.Variant == Primary:
 		color = tok.Action.PrimaryPressed
-		if b.Pressed() {
+		if pressed {
 			color = tok.Action.PrimaryHover
 		}
 	case style.Variant == Danger:
 		color = tok.Action.DangerSurfacePressed
 	}
+	return color
+}
+
+func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, color ui.Color, feathered bool) {
+	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 || color.A == 0 {
+		return
+	}
+	p.Clip(bounds, radius, func() {
+		if fraction >= 1 {
+			p.Fill(bounds, color, 0)
+			return
+		}
+		// Translate the fixed full-size rect by exact floating-point dy inside
+		// the rounded clip so GPU/CPU OpFill applies continuous subpixel
+		// coverage without Painter.snap integer stepping or per-frame path
+		// atlas rasterization.
+		dy := bounds.H * (1 - fraction)
+		p.Transform(ui.Translation(0, dy), 0, 0, func() {
+			p.Fill(bounds, color, 0)
+			if feathered {
+				const feather = float32(3)
+				taper := float32(math.Sin(float64(fraction) * math.Pi))
+				crest := theme.ScaleAlpha(color, taper)
+				if crest.A > 0 {
+					p.FillGradient(
+						ui.Rect{X: bounds.X, Y: bounds.Y - feather, W: bounds.W, H: feather},
+						ui.LinearGradient{From: ui.Transparent, To: crest, Angle: 180},
+						0,
+					)
+				}
+			}
+		})
+	})
+}
+
+func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style) {
+	tok := theme.TokensFor(c.Theme())
+	color := undoFillColor(tok, style, s.phase, b.Pressed())
 	// MyGo draws Element.Border before Draw. In OLED Black the opaque reservoir
 	// and success fills would otherwise paint over the border, so re-stroke the
 	// active OLED boundary after the fill. In Light/Dark, UndoSucceeded also
@@ -305,31 +376,37 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButt
 		if phase == UndoPending {
 			fraction = min(max(float32(p.Now().Sub(start))/float32(duration), 0), 1)
 		}
-		p.Clip(bounds, radius, func() {
-			y := bounds.Y + bounds.H*(1-fraction)
-			if reduced || fraction == 1 {
-				p.Fill(ui.Rect{X: bounds.X, Y: y, W: bounds.W, H: bounds.H * fraction}, color, 0)
-				return
-			}
-			// A sub-DIP ripple tapers to zero at both ends, leaving the rising
-			// level as the primary cue. The retained path reuses its storage.
-			amplitude := .7 * math.Sin(float64(fraction)*math.Pi)
-			clock := p.Now().Sub(start).Seconds() * 2.8
-			path := m.path.Reset().MoveTo(bounds.X, bounds.Y+bounds.H)
-			const steps = 24
-			for i := 0; i <= steps; i++ {
-				x := float32(i) / steps
-				path.LineTo(bounds.X+bounds.W*x, y+float32(amplitude*math.Sin(float64(x)*2*math.Pi+clock)))
-			}
-			path.LineTo(bounds.X+bounds.W, bounds.Y+bounds.H).Close()
-			p.FillPath(path, color)
-		})
+		drawUndoReservoir(p, bounds, radius, fraction, color, !reduced)
 		if strokeBorder.A > 0 {
 			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
 		}
 		if phase == UndoPending && fraction < 1 {
-			p.AnimationFrameRate(30)
+			p.AnimationFrame()
 		}
+	})
+}
+
+func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Style) {
+	tok := theme.TokensFor(c.Theme())
+	radius := c.Theme().Radius
+	drainStart, drainFrom, baseColor := m.drainStart, m.drainFrom, m.drainColor
+	strokeBorder := ui.Transparent
+	if tok.Mode == theme.AppearanceBlack {
+		strokeBorder = undoOLEDActiveBorder(tok, style, UndoIdle, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
+	}
+	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		t := min(max(float32(p.Now().Sub(drainStart))/float32(undoDrainDuration), 0), 1)
+		if t >= 1 {
+			return
+		}
+		inv := 1 - t
+		fraction := drainFrom * inv * inv * inv
+		faded := theme.ScaleAlpha(baseColor, inv*inv)
+		drawUndoReservoir(p, bounds, radius, fraction, faded, true)
+		if strokeBorder.A > 0 {
+			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
+		}
+		p.AnimationFrame()
 	})
 }
 

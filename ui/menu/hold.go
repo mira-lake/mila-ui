@@ -1,11 +1,26 @@
 package menu
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+const menuHoldRetractDuration = 180 * time.Millisecond
+
+type menuHoldMotion struct {
+	active       bool
+	start        time.Time
+	duration     time.Duration
+	retractStart time.Time
+	retractFrom  float32
+	fill         ui.Color
+	edge         ui.Color
+	edgeBack     ui.Color
+}
 
 func menuTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	if appearance != nil {
@@ -26,13 +41,92 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 		hint = a.Reason + "\n" + hint
 	}
 	item.KeepOpen().Description(hint)
-	fired := hold.Input(c, item, panel, item.Highlighted() && panel.Focused(), a.HoldDuration)
+	active := item.Highlighted() && panel.Focused()
+	fired := hold.Input(c, item, panel, active, a.HoldDuration)
+	m := ui.Local(item, "mila-menu-hold-motion", func() menuHoldMotion { return menuHoldMotion{} })
+	reduced := c.Preferences().ReduceMotion
+	radius := c.Theme().Radius
 	if start := hold.Start(item); !start.IsZero() {
 		tok := menuTokens(c, appearance)
 		fill, edge, edgeBack := holdMenuColors(tok, a, item.Pressed() && !item.IsDisabled())
-		hold.FillWithDualEdge(item, start, a.HoldDuration, c.Theme().Radius, fill, edge, edgeBack)
+		m.active, m.start, m.duration, m.retractStart = true, start, a.HoldDuration, time.Time{}
+		m.fill, m.edge, m.edgeBack = fill, edge, edgeBack
+		item.Draw(func(p *ui.Painter, bounds ui.Rect) {
+			fraction := min(max(float32(p.Now().Sub(start))/float32(a.HoldDuration), 0), 1)
+			drawMenuHoldFill(p, bounds, radius, fraction, fill, edge, edgeBack, fraction < 1)
+			if fraction < 1 {
+				p.AnimationFrame()
+			}
+		})
+	} else {
+		if fired || reduced || item.IsDisabled() || !item.InView() || c.WindowHidden() {
+			m.active, m.retractStart = false, time.Time{}
+		} else if m.active {
+			m.active = false
+			if m.duration > 0 {
+				if reached := min(max(float32(c.Now().Sub(m.start))/float32(m.duration), 0), 1); reached > 0.01 {
+					m.retractStart, m.retractFrom = c.Now(), reached
+				}
+			}
+		} else if !m.retractStart.IsZero() && c.Now().Sub(m.retractStart) >= menuHoldRetractDuration {
+			m.retractStart = time.Time{}
+		}
+		if !m.retractStart.IsZero() {
+			retractStart, retractFrom := m.retractStart, m.retractFrom
+			fill, edge, edgeBack := m.fill, m.edge, m.edgeBack
+			item.Draw(func(p *ui.Painter, bounds ui.Rect) {
+				t := min(max(float32(p.Now().Sub(retractStart))/float32(menuHoldRetractDuration), 0), 1)
+				if t >= 1 {
+					return
+				}
+				inv := 1 - t
+				fraction := retractFrom * inv * inv * inv
+				fade := inv * inv
+				drawMenuHoldFill(
+					p, bounds, radius, fraction,
+					theme.ScaleAlpha(fill, fade),
+					theme.ScaleAlpha(edge, fade),
+					theme.ScaleAlpha(edgeBack, fade),
+					true,
+				)
+				p.AnimationFrame()
+			})
+		}
 	}
 	return fired
+}
+
+func drawMenuHoldFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, edge, edgeBack ui.Color, showEdge bool) {
+	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 {
+		return
+	}
+	p.Clip(bounds, radius, func() {
+		const edgeWidth = float32(2)
+		dx := -bounds.W * (1 - fraction)
+		// Translate the full-width wash and leading edge together by continuous
+		// floating-point dx so GPU/CPU OpFill applies subpixel antialiasing
+		// without Painter.snap integer stepping or 1px fill/edge seam shimmer.
+		p.Transform(ui.Translation(dx, 0), 0, 0, func() {
+			if fill.A > 0 {
+				fillRect := bounds
+				if showEdge && edge.A == 255 && fillRect.W > 1 {
+					fillRect.W -= 1
+				}
+				p.Fill(fillRect, fill, 0)
+			}
+			if showEdge && edge.A > 0 {
+				edgeX := bounds.X + bounds.W - edgeWidth
+				if edgeBack.A > 0 {
+					if bounds.W*fraction > edgeWidth {
+						p.Fill(ui.Rect{X: edgeX - edgeWidth, Y: bounds.Y, W: edgeWidth, H: bounds.H}, edgeBack, 0)
+					} else {
+						p.Fill(ui.Rect{X: bounds.X + bounds.W, Y: bounds.Y, W: edgeWidth, H: bounds.H}, edgeBack, 0)
+					}
+				}
+				p.Fill(ui.Rect{X: edgeX, Y: bounds.Y, W: edgeWidth, H: bounds.H}, edge, 0)
+			}
+		})
+	})
 }
 
 // resolveMenuHighlight resolves host-supplied MenuHighlight colors against the

@@ -921,3 +921,56 @@ func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 		})
 	}
 }
+
+func TestActionMenuHoldSmoothRetractOnEarlyRelease(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			state := menu.ActionMenuState{}
+			builds, calls := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+					ObjectID: "original", TriggerLabel: "Actions",
+					Actions: []menu.ActionItem{{
+						ID: "delete", Label: "Hold delete", Danger: true,
+						HoldDuration: 600 * time.Millisecond,
+						Invoke:       func(string) { calls++ },
+					}},
+				}, ui.Element{})
+			}, 400, 200)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
+			menuClick(t, tt, "Actions")
+			tt.Advance(time.Second)
+			tt.Key(0, ui.KeyEnd)
+			tt.KeyDown(ui.KeySpace)
+			tt.Advance(300 * time.Millisecond)
+			tt.KeyUp(ui.KeySpace)
+			if reduced {
+				if tt.FramePending() {
+					t.Fatal("reduced-motion menu hold cancel kept scheduling retract frames")
+				}
+				return
+			}
+			retractBuilds := builds
+			prev := bytes.Clone(tt.Image().Pix)
+			steps := 0
+			for range 6 {
+				tt.Advance(time.Second / 60)
+				if !bytes.Equal(prev, tt.Image().Pix) {
+					steps++
+					copy(prev, tt.Image().Pix)
+				}
+			}
+			if steps < 3 {
+				t.Fatalf("menu hold retract painted only %d changing frames, want smooth multi-frame retract", steps)
+			}
+			if builds != retractBuilds {
+				t.Fatalf("menu hold retract rebuilt view: %d -> %d", retractBuilds, builds)
+			}
+			tt.Advance(300 * time.Millisecond)
+			if calls != 0 || tt.FramePending() {
+				t.Fatalf("menu hold retract did not settle: calls=%d pending=%v", calls, tt.FramePending())
+			}
+		})
+	}
+}
