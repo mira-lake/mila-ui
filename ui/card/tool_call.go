@@ -560,7 +560,9 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	}
 	outcome := classifyToolCallOutcome(o, failureText, o.Busy)
 	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
-	instantMotion := reduceMotion || c.WindowHidden() || !c.WindowActive() || !viewOwner.InView()
+	windowLive := !c.WindowHidden() && c.WindowActive()
+	iconHovered := !head.IsDisabled() && (head.Hovered() || box.Hovered())
+	instantMotion := reduceMotion || !windowLive || !viewOwner.InView()
 	statusHandoff := ui.Local(stateOwner, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
 	handoffActive, handoffProgress, completedNow, reclassified := statusHandoff.step(c, stateOwner, o.Busy, visualBusy, outcome, o.ResultMark != nil, instantMotion, busyInk)
 
@@ -594,11 +596,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		if nameWidth <= 0 {
 			nameWidth = 92
 		}
-		if o.Icon != nil {
-			ui.Icon(c, o.Icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(iconInk).AccessHidden(true)
-		} else {
-			ui.Box(c).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true)
-		}
+		renderToolCallIcon(c, stateOwner, viewOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, reduceMotion, windowLive)
 		name := ui.Text(c, o.Name).IgnoreInput(splitLayer).FontSize(13).FontWeight(600).TextColor(nameInk).
 			Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
 		showFailure := failureText != "" && (!expandedView || o.ExpandedSummary == "")

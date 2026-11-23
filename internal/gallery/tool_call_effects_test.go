@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -44,7 +45,7 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 				})
 			}
 		})
-	}, 780, 1200)
+	}, 780, 1800)
 
 	// Resting page must schedule no frames on initial mount.
 	if tt.FramePending() {
@@ -135,5 +136,72 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 	tt.Advance(3600 * time.Millisecond)
 	if tt.FramePending() {
 		t.Fatal("ToolCall-06 Transition workbench did not settle after marker-only replay")
+	}
+}
+
+func TestExecutionEffectsSemanticIconsRunStopAndHover(t *testing.T) {
+	// Ensure the ToolCall-06 workbench covers every registered animated recipe plus a static fallback.
+	animatedCount := 0
+	for _, row := range semanticIconRows {
+		if _, ok := icons.AnimatedFor(row.icon()); ok {
+			animatedCount++
+		}
+	}
+	if animatedCount != len(icons.AnimatedNames()) {
+		t.Fatalf("semanticIconRows covers %d animated icons, want all %d registered recipes", animatedCount, len(icons.AnimatedNames()))
+	}
+
+	var d executionEffectsDemo
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		tok := theme.TokensFor(c.Theme())
+		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Children(func() {
+			d.render(c, nil, true)
+		})
+	}, 780, 1800)
+
+	tt.SetLocale("en")
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("semantic icons workbench scheduled frames at rest")
+	}
+
+	// Run all 14 rows (13 animated + 1 static fallback) and verify frames advance.
+	mustClick(t, tt, galleryText("en", "callEffectIconsRunAll"))
+	if !tt.FramePending() {
+		t.Fatal("clicking Run all icons did not schedule animation frames")
+	}
+	tt.Advance(450 * time.Millisecond)
+	if !tt.HasText(galleryText("en", "callEffectIconsStopAll")) {
+		t.Fatal("toggle button did not switch to Stop all while icons are running")
+	}
+
+	// Stop all rows and verify every icon + completion handoff settles cleanly to 0 pending frames.
+	mustClick(t, tt, galleryText("en", "callEffectIconsStopAll"))
+	tt.Advance(900 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("semantic icons workbench still had pending frames after Stop all settled")
+	}
+
+	// Hover a resting semantic icon row: one-shot micro-motion plays and stops cleanly.
+	rowLabel := galleryText("en", "callEffectIconSyncName") + " " + galleryText("en", "callEffectIconSyncSummary") + " " + galleryText("en", "callDone")
+	rowRect, ok := tt.Find(rowLabel)
+	if !ok {
+		t.Fatalf("missing semantic icon row %q", rowLabel)
+	}
+	tt.Move(rowRect.X+rowRect.W/2, rowRect.Y+rowRect.H/2)
+	if !tt.FramePending() {
+		t.Fatal("hovering resting Sync workspace row did not trigger one-shot icon pulse")
+	}
+	tt.Advance(600 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("hovering Sync workspace row kept scheduling frames after one-shot pulse ended")
+	}
+
+	// Verify Chinese locale renders cleanly without leaking untranslated keys.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText(galleryText("zh-Hans", "callEffectIconGroup")) {
+		t.Fatal("Chinese locale missing semantic tool icons group heading")
 	}
 }

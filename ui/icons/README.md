@@ -27,3 +27,12 @@ Run it twice and compare the generated files to check reproducibility.
 `HeartFilled()` and `BookmarkFilled()` are lazy read-only filled selection
 derivatives of the pinned outline path resources. They do not change the shared
 outline glyphs or the generated source inventory.
+
+## Animated semantic recipes
+
+`AnimatedByName`, `AnimatedFor`, and `AnimatedNames` expose lightweight,
+data-driven MyGo vector motion recipes (`animated.go`, `animated_recipes.go`)
+aligned to the exact 24×24 Lucide stroke geometry. Consuming controls (such as
+`card.ToolCall`) render the static `*ui.SVG` at rest with zero animation cost
+and invoke `Animated.Paint` / `Animated.PaintSettle` only while running,
+settling, or playing a single-shot hover pulse.

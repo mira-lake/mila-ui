@@ -21,6 +21,32 @@ type executionEffectsDemo struct {
 	transitionPending [5]bool
 	transitionStarts  [5]time.Time
 	transitionOpen    [5]bool
+	iconBusy   [14]bool
+}
+
+type semanticIconRow struct {
+	id         string
+	toolKey    string
+	summaryKey string
+	icon       func() *ui.SVG
+	category   string
+}
+
+var semanticIconRows = [14]semanticIconRow{
+	{"icon-layers", "callHeadCompactName", "callEffectIconCompactSummary", icons.Layers, "system"},
+	{"icon-terminal", "callCommand", "callEffectIconCommandSummary", icons.Terminal, "command"},
+	{"icon-search", "callHeadLookupName", "callEffectIconSearchSummary", icons.Search, "search"},
+	{"icon-file-text", "callEffectIconReadName", "callEffectIconReadSummary", icons.FileText, "read"},
+	{"icon-file-pen", "callHeadEditName", "callEffectIconEditSummary", icons.FilePenLine, "edit"},
+	{"icon-rotate-cw", "callHeadRetryName", "callEffectIconRetrySummary", icons.RotateCw, "system"},
+	{"icon-refresh-cw", "callEffectIconSyncName", "callEffectIconSyncSummary", icons.RefreshCw, "system"},
+	{"icon-shield", "callHeadPermissionName", "callEffectIconApproveSummary", icons.Shield, "interaction"},
+	{"icon-list-todo", "callEffectIconPlanName", "callEffectIconPlanSummary", icons.ListTodo, "plan"},
+	{"icon-message", "callHeadAskName", "callEffectIconAskSummary", icons.MessageCircle, "interaction"},
+	{"icon-globe", "callHeadWebSearchName", "callEffectIconWebSummary", icons.Globe, "web"},
+	{"icon-plug", "callHeadMcpName", "callEffectIconMcpSummary", icons.Plug, "mcp"},
+	{"icon-recap", "callHeadRecapName", "callEffectIconRecapSummary", icons.BookOpenText, "system"},
+	{"icon-fallback", "callHeadUnrecognizedName", "callEffectIconFallbackSummary", icons.Box, "other"},
 }
 
 type transitionScenario struct {
@@ -150,6 +176,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 	dispatch := ui.Local(owner, "dispatch", func() taskcard.State { return taskcard.State{} })
 	group := ui.Local(owner, "group", func() card.ToolGroupState { return card.ToolGroupState{} })
 	transitionGroup := ui.Local(owner, "transition-group", func() card.ToolGroupState { return card.ToolGroupState{} })
+	iconGroup := ui.Local(owner, "icon-group", func() card.ToolGroupState { return card.ToolGroupState{} })
 
 	owner.Children(func() {
 		// 1. Existing execution effects index (context receipts sit outside the execution group; all ToolCalls use default Arc spinner).
@@ -284,6 +311,82 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 							replayLabel := galleryText(c.Locale(), "callEffectReplayRow", map[string]any{"name": o.Name + " " + scenario.id})
 							button.IconButton(c.Key("replay"), replayLabel, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(replayLabel).OnClick(func() {
 								d.transitionPending[idx] = true
+							})
+						})
+					}
+				},
+			})
+		})
+
+		// 3. Semantic tool icons: all 13 animated 14 DIP Lucide recipes plus one static fallback.
+		iconRunningCount := 0
+		for _, busy := range d.iconBusy {
+			if busy {
+				iconRunningCount++
+			}
+		}
+		ui.Column(c.Key("semantic-icons-section")).FillWidth().MinWidth(0).Gap(8).Children(func() {
+			ui.Row(c.Key("semantic-icons-bar")).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+				toggleLabelKey := "callEffectIconsRunAll"
+				toggleIcon := icons.Play()
+				if iconRunningCount > 0 {
+					toggleLabelKey = "callEffectIconsStopAll"
+					toggleIcon = icons.Square()
+				}
+				button.Button(c.Key("toggle-all-icons"), galleryText(c.Locale(), toggleLabelKey), button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					Icon:  toggleIcon,
+				}).OnClick(func() {
+					next := iconRunningCount == 0
+					for i := range d.iconBusy {
+						d.iconBusy[i] = next
+					}
+				})
+				ui.Text(c, galleryText(c.Locale(), "callEffectIconsHint")).FontSize(12).TextColor(tok.Text.Muted)
+			})
+			card.ToolGroup(c.Key("semantic-icons-group"), iconGroup, card.ToolGroupOptions{
+				Style: prefs.selectedGroupStyle(),
+				Header: card.ToolCallOptions{
+					Name:           galleryText(c.Locale(), "callEffectIconGroup"),
+					Icon:           icons.Layers(),
+					Busy:           iconRunningCount > 0,
+					Succeeded:      iconRunningCount == 0,
+					HideStatusText: true,
+				},
+				Rows: func() {
+					for i, item := range semanticIconRows {
+						idx := i
+						row := item
+						busy := d.iconBusy[idx]
+						name := galleryText(c.Locale(), row.toolKey)
+						statusKey := "callDone"
+						if busy {
+							statusKey = "callBusy"
+						}
+						ui.Row(c.Key(row.id)).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+								card.ToolCall(c.Key("card"), nil, card.ToolCallOptions{
+									Style:              prefs.selectedCardStyle(),
+									Name:               name,
+									Icon:               row.icon(),
+									IconColor:          prefs.colorForCategory(c.Theme(), row.category),
+									Summary:            galleryText(c.Locale(), row.summaryKey),
+									Status:             galleryText(c.Locale(), statusKey),
+									Busy:               busy,
+									Succeeded:          !busy,
+									HideStatusText:     true,
+									ActivityMarkerOnly: d.markerOnly,
+								})
+							})
+							btnIcon := icons.Play()
+							btnLabelKey := "callEffectIconTogglePlay"
+							if busy {
+								btnIcon = icons.Square()
+								btnLabelKey = "callEffectIconToggleStop"
+							}
+							btnLabel := galleryText(c.Locale(), btnLabelKey, map[string]any{"name": name})
+							button.IconButton(c.Key("toggle"), btnLabel, btnIcon, button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(btnLabel).OnClick(func() {
+								d.iconBusy[idx] = !d.iconBusy[idx]
 							})
 						})
 					}
