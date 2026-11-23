@@ -315,9 +315,18 @@ func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 			}
 			status := galleryText(lang, inventoryStatus(m))
 			label := name + " " + subject + " " + status
-			mustClick(t, tt, label)
+			opened := func() bool {
+				if m.recap != nil {
+					return d.indexRecap.Expanded
+				}
+				row := d.replay["inventory/"+head.key]
+				return row != nil && row.open
+			}
+			if m.recap == nil {
+				mustClick(t, tt, label)
+			}
 			row := d.replay["inventory/"+head.key]
-			if row == nil || !row.open {
+			if row == nil || !opened() {
 				t.Fatal("missing disclosure", head.key)
 			}
 			if m.Input != "" && row.blocks["in"].Source() != m.Input {
@@ -346,6 +355,9 @@ func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 				}
 			}
 			mustClick(t, tt, label)
+			if opened() {
+				t.Fatal("disclosure did not close", head.key)
+			}
 		}
 		shot(t, tt, "material-index-"+lang)
 	}
